@@ -71,21 +71,15 @@ class RunItemTests(unittest.TestCase):
                 self.assertEqual([path.name for path in self.root.glob('runs.sqlite*') if said.encode() in path.read_bytes()], [])
 
     def test_items_follow_history_retention_keep_by_default_or_7d(self):
-        self.store.close()
-        with patch('character_agent.services.store.threading.Timer') as timer:
-            self.store = RunStore(self.root / 'runs.sqlite')
-            self.store.item(item())
-            self.store.db.execute('UPDATE character_run_items SET updated_at=?', (time.time() - 400 * 86400,))
-            self.store.db.commit()
-            timer.call_args.args[1]()
-            self.assertEqual(len(self.store.items('run')), 1)
-            self.store.close()
-            self.store = RunStore(self.root / 'runs.sqlite', retention=lambda: 7 * 86400)
-            self.addCleanup(self.store.close)
+        with patch('character_agent.services.store.time.time', return_value=time.time() - 400 * 86400):
+            self.store.item(item('oldest', 0))
+        with patch('character_agent.services.store.time.time', return_value=time.time() - 8 * 86400):
+            self.store.item(item('older'))
+        with patch('character_agent.services.store.time.time', return_value=time.time() - 6 * 86400):
             self.store.item(item('recent', 2))
-            self.store.item(item('older', 3))
-            self.store.db.execute("UPDATE character_run_items SET updated_at=? WHERE item_id='older'",
-                                  (time.time() - 8 * 86400,))
-            self.store.db.commit()
-            timer.call_args.args[1]()
-            self.assertEqual([r['item_id'] for r in self.store.items('run')], ['recent'])
+        self.store.expire()
+        self.assertEqual([r['item_id'] for r in self.store.items('run')], ['oldest', 'older', 'recent'])
+        self.store.close()
+        self.store = RunStore(self.root / 'runs.sqlite', retention=lambda: 7 * 86400)
+        self.addCleanup(self.store.close)
+        self.assertEqual([r['item_id'] for r in self.store.items('run')], ['recent'])

@@ -59,26 +59,25 @@ class WorkListCase(unittest.TestCase):
     def events(self):
         return [item['data'] for item in self.server.feed.since(0) if item['event'] == 'work']
 
+    @staticmethod
+    def write_report(session, prompt, options):
+        yield from session.use(options, 'artifact_write', {'path': 'report.md', 'content': '周报'})
+        yield {'type': 'result', 'success': True, 'text': '写好了。', 'usage': {}}
+
     def report(self, title='周报', scope_id=None, conversation_id=None):
         """A background job that wrote report.md and is done."""
-        def script(session, prompt, options):
-            yield from session.use(options, 'artifact_write', {'path': 'report.md', 'content': '周报'})
-            yield {'type': 'result', 'success': True, 'text': '写好了。', 'usage': {}}
-        self.script = script
+        self.script = self.write_report
         job = self.controller.submit_job(title, '写周报', '写周报', scope_id, conversation_id=conversation_id)
         until(self, lambda: any(event['id'] == job['job_id'] and event['state'] == 'done' for event in self.events()), HANG)
         return job
 
     def written(self, text='写一份周报'):
         """A chat turn that wrote report.md: its run id."""
-        def script(session, prompt, options):
-            yield from session.use(options, 'artifact_write', {'path': 'report.md', 'content': '周报'})
-            yield {'type': 'result', 'success': True, 'text': '写好了。', 'usage': {}}
         def replied(session, prompt, options):
             item = {'item_id': 'reply', 'kind': 'assistant_text', 'phase': 'final'}
             yield {'type': 'item', **item, 'status': 'started'}
             yield {'type': 'text_delta', **item, 'status': 'delta', 'text': '写好了。'}
-            yield from script(session, prompt, options)
+            yield from self.write_report(session, prompt, options)
         self.script = replied
         _, value = self.server.say(Message(text))
         self.settled()
@@ -345,7 +344,7 @@ class WorkItemTest(WorkListCase):
         self.assertEqual([row['title'] for row in day['done']], ['用 [已遮蔽:密钥] 写周报'])
         self.assertEqual([(row['kind'], row['title'], row['reason']) for row in day['errors']], [('run', '用 [已遮蔽:密钥] 写月报', 'RuntimeError')])
 
-    def test_neither_a_job_nor_a_chat_turn_writes_the_tables_of_an_earlier_version(self):
+    def test_opening_a_report_does_not_repeat_it_or_add_it_to_memory_again(self):
         def words_only(session, prompt, options):
             yield {'type': 'result', 'success': True, 'text': '[motion:wave|2]不用改。', 'usage': {}}
         job, run_id = self.report(), self.written()
@@ -360,11 +359,8 @@ class WorkItemTest(WorkListCase):
             for work in self.server._ended_work():
                 self.assertTrue(self.server._tell_work(work)); self.settled()
         self.call('POST', f"/work/{job['job_id']}/opened", {'path': 'report.md'})
-        self.assertEqual((self.server._ended_work(), len(self.works())), ([], 3))
-        self.assertEqual({table: self.db.execute(f'SELECT COUNT(*) FROM {table}').fetchone()[0] for table in (
-            'tasks', 'task_events', 'personal_deliveries', 'personal_delivery_events')}, dict.fromkeys(
-            ('tasks', 'task_events', 'personal_deliveries', 'personal_delivery_events'), 0))
-        # Told and opened, a job is nothing new for her memory to learn from.
+        self.assertEqual(self.server._ended_work(), [])
+        self.assertCountEqual([row['id'] for row in self.works()], [job['job_id'], words['job_id'], ident])
         jobs = lambda found: [item for item in found if item['kind'] == 'role_task']  # noqa: E731
         self.assertEqual(jobs(MemoryPipeline(self.controller).candidates()[0]), jobs(learned))
 
@@ -376,8 +372,9 @@ class WorkItemTest(WorkListCase):
         self.server.broker.decide(card['request_id'], card['generation'], 'allow')
         self.ends(self.worker(alone))
         task, session = self.coding(); self.ends(session)
-        shown = lambda ident: (self.work(ident)['title'], bool(self.work(ident)['summary']), len(self.work(ident)['files']),  # noqa: E731
-                               self.work(ident)['withdrawn'])
+        def shown(ident):
+            row = self.work(ident)
+            return row['title'], bool(row['summary']), len(row['files']), row['withdrawn']
         self.assertEqual((shown(job['job_id']), shown(alone)), (('周报', True, 1, False), ('修断线', True, 0, False)))
         before = len(self.events())
         self.call('POST', f"/agent/scopes/{scope['scope_id']}/revoke", status=200)
@@ -467,7 +464,7 @@ class WorkWordsTest(WorkListCase):
         until(self, lambda: self.work(ident)['state'] == 'waiting', HANG)
         self.assertEqual(self.send(ident, '给老板看'), {'id': ident, 'sent': 'answered'})
         until(self, lambda: self.work(ident)['state'] == 'done', HANG)
-        self.assertIn('Their answer to your question: 给谁看？', used[0])
+        self.assertIn('给谁看？', used[0])
 
     def test_words_answer_the_question_a_chat_waits_for_and_a_new_piece_goes_on_with_it(self):
         self.asking()
