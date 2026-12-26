@@ -169,7 +169,7 @@ class TurnsMixin:
             body["command"] = "look"
             controls = self._controls_target(window) if window or not self.screen_paused() else None
             if look and controls is not None and plugins.on("screen_reading"):
-                image_later = (window,)
+                image_later = (window, self.clock())
             else:
                 with self._turn_lock:  # a stop comes before the request, or finds it in self._look
                     if not line.is_set():
@@ -233,18 +233,20 @@ class TurnsMixin:
             return 200, {"command": "deny", "request_id": pending[0]["request_id"]}
         return 200, {"command": action}
 
-    def look(self, window=None, image=True):
+    def look(self, window=None, image=True, *, since=None):
         """window: its look_window, None for the focus window. image False: its text is asked for, not its image.
         Only an ask that names its window is answered while the screen intake is paused."""
         self.sync_privacy()
-        if window is None and self.screen_paused():
+        paused = self.screen_paused(since=since)
+        if window is None and paused:
             status, looked = 409, {"error": "paused", "reason": "paused", "status": "unavailable"}
         elif window is None:
             status, looked = self.capture.look()
         else:
-            status, looked = self.capture.look(window_id=window["window_id"], mode="image" if image else "text", named=window)
+            status, looked = self.capture.look(window_id=window["window_id"], mode="image" if image else "text", named=window,
+                                               one_shot=paused)
             if image and looked.get("error") == "vision_off":
-                text_status, text = self.capture.look(window_id=window["window_id"])
+                text_status, text = self.capture.look(window_id=window["window_id"], one_shot=paused)
                 if text_status == 202:
                     status, looked = text_status, text
         if status != 202:
@@ -252,9 +254,9 @@ class TurnsMixin:
                              "detail": looked.get("reason") or looked["error"], "at": time.time()}
         return status, looked
 
-    def _ask_look(self, trace, window, image):
+    def _ask_look(self, trace, window, image, *, since=None):
         """(its request_id, None), or (None, why capture refused it)."""
-        code, looked = self.look(window=window, image=image)
+        code, looked = self.look(window=window, image=image, since=since)
         if code == 202:
             wait = looked["request_id"]
             asked = self.capture.observation(wait)

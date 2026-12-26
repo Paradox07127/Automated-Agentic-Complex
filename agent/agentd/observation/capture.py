@@ -176,9 +176,10 @@ class CaptureManager:
             answered = self.observations.get(body.get("request_id"))
             checking = answered is not None and answered["window_id"] == window_id and answered["mode"] == "text" \
                 and answered["status"] == "pending" and answered["policy_epoch"] == self.policy_epoch
+            named = checking and answered["_reason"] == "look_window"
             if body.get("request_id") is not None and body["source"] == "ax" and not checking:
                 return {"accepted": False, "reason": "unknown_request"}
-            if one_shot and not (checking and answered.get("_look_window")):
+            if one_shot and not named:
                 return {"accepted": False, "reason": "unknown_request"}
             if body["source"] == "ocr":
                 # A rejected OCR must not create the window's state: _blocked needs its "meta".
@@ -197,11 +198,11 @@ class CaptureManager:
             blocked = self._blocked(window_id)
             if checking or body["source"] == "ocr":
                 self._settle(answered["request_id"], "declined" if blocked else "ready", blocked,
-                             body["text"] if checking and answered.get("_look_window") and not blocked else None)
+                             body["text"] if named and not blocked else None)
             if blocked:
                 return {"accepted": False, "reason": blocked}
-            if one_shot:
-                return {"accepted": True}
+            if named and (one_shot or answered.get("_one_shot")):
+                return {"accepted": True, "one_shot": True}
             content = body["text"]
             digest = hashlib.sha256(f"{body['source']}\0{content}".encode()).hexdigest()
             preserve_ocr = body["source"] == "ax" and digest == state.get("ax_hash") and state["ocr_chars"] > 0
@@ -280,7 +281,7 @@ class CaptureManager:
                    and r["_period"] == self.windows[window_id]["period"] and r["policy_epoch"] == self.policy_epoch
                    for r in self.observations.values())
 
-    def look(self, window_id=None, mode="text", named=None):
+    def look(self, window_id=None, mode="text", named=None, *, one_shot=False):
         with self._lock:
             self._sync_policy()
             if (window_id is None or mode == "image") and (self.vision is None or not self._allowed("screenshots")):
@@ -295,23 +296,33 @@ class CaptureManager:
             blocked = self._blocked(window["window_id"])
             if blocked:
                 return 409, {"error": "blocked", "reason": blocked, "status": "declined"}
-            if window_id is not None and mode == "text":
-                if not self._allowed("window_text"):
-                    return 409, {"error": "permission_unavailable", "status": "unavailable"}
-                request_id = self._request(window_id, "text", "look_window")
-                self.observations[request_id]["_look_window"] = True
-                return 202, {"request_id": request_id, "status": "pending"}
-            if window_id is not None and window_id not in self.windows and (self.focus() or {}).get("window_id") != window_id:
+            if mode == "image" and window_id is not None and window_id not in self.windows and (self.focus() or {}).get("window_id") != window_id:
                 if not named or not (named.get("app") or named.get("bundle_id")):
                     # No metadata to check against the blacklist: the image could show a hidden app.
                     return 409, {"error": "blocked", "reason": "unknown_window", "status": "declined"}
                 if self.blacklist.hides(named):
                     return 409, {"error": "blocked", "reason": "blacklisted", "status": "declined"}
-            reason = "look" if window_id is None else "look_window"
-            denied, request_id = self._image_request(window["window_id"], reason, named)
-            if denied:
-                return 409, {"error": denied, "status": "unavailable"}
+            if window_id is not None and mode == "text":
+                if not self._allowed("window_text"):
+                    return 409, {"error": "permission_unavailable", "status": "unavailable"}
+                request_id = self._request(window_id, "text", "look_window")
+            else:
+                reason = "look" if window_id is None else "look_window"
+                denied, request_id = self._image_request(window["window_id"], reason, named)
+                if denied:
+                    return 409, {"error": denied, "status": "unavailable"}
+            self.observations[request_id]["_one_shot"] = one_shot
             return 202, {"request_id": request_id, "status": "pending"}
+
+    def image_after_text(self, request_id, paused):
+        with self._lock:
+            self._sync_policy()
+            record = self.observations.get(request_id)
+            if record is None or record["mode"] != "text" or record["_reason"] != "look_window" \
+                    or record["policy_epoch"] != self.policy_epoch or record["reason"] not in ("ax_empty", "ax_unavailable"):
+                return None
+            _, answer = self.look(window_id=record["window_id"], mode="image", one_shot=paused or record["_one_shot"])
+            return answer.get("request_id")
 
     def readable(self, window_id):
         """None, or why privacy keeps the window unread (secure input, blacklist, incognito); share settings aside."""
@@ -342,7 +353,9 @@ class CaptureManager:
                 self.budget.release(request_id)
                 self._settle(request_id, "declined", blocked)
                 return 409, {"error": "blocked", "reason": blocked, "status": "declined"}
-            meta = self.observations[request_id]["_meta"]
+            record = self.observations[request_id]
+            keep = keep and not record.get("_one_shot")
+            meta = record["_meta"]
             if url_host:
                 meta["url_host"] = url_host
             epoch = self.policy_epoch
@@ -352,7 +365,7 @@ class CaptureManager:
         try:
             stored = keep and self.on_image is not None and self.on_image(
                 window_id, request_id, image, meta, consent=_image_consent(reason), capture_valid=lambda: epoch == self.policy_epoch and not self._secure
-                and self.observations.get(request_id, {}).get("status") == "pending")
+                and not record.get("_one_shot") and self.observations.get(request_id, {}).get("status") == "pending")
         except sqlite3.Error:
             if not look:
                 with self._lock:
@@ -393,9 +406,9 @@ class CaptureManager:
             self._expire()
             record = self.observations.get(request_id)
             if record is None or record["window_id"] != window_id or record["status"] != "pending" \
-                    or not (record["mode"] == "ocr" or record.get("_look_window") or request_id in self.open):
+                    or record["mode"] == "image" and request_id not in self.open:
                 return 404, {"error": "unknown_request"}
-            status = (TEXT_FAILURES if record.get("_look_window") else FAILURES).get(error)
+            status = (TEXT_FAILURES if record["mode"] == "text" else FAILURES).get(error)
             if status is None:
                 return 400, {"error": "invalid_payload"}
             if self.open.pop(request_id, None) is not None:
@@ -507,12 +520,11 @@ class CaptureManager:
 
     def cancel(self, request_id, reason):
         with self._lock:
+            record = self.observations.get(request_id)
+            if record is None or record["status"] != "pending":
+                return False
             if self.open.pop(request_id, None) is not None:
                 self.budget.release(request_id)
-            else:
-                record = self.observations.get(request_id)
-                if record is None or not record.get("_look_window") or record["status"] != "pending":
-                    return False
             self._settle(request_id, "cancelled", reason)
             return True
 
@@ -521,14 +533,15 @@ class CaptureManager:
         with self._lock:
             for request_id, record in self.observations.items():
                 if record["_reason"] == "look_window":
+                    record["_one_shot"] = True
                     continue
-                if record["mode"] == "ocr" and record["status"] == "pending":
+                if record["status"] != "pending":
+                    continue
+                if record["mode"] == "ocr":
                     state = self.windows.get(record["window_id"])
                     if state is not None and state.get("ocr_request") == request_id:
                         state["judged"] = None
-                    self._settle(request_id, "cancelled", reason)
-                else:
-                    self.cancel(request_id, reason)
+                self.cancel(request_id, reason)
 
     def clear(self):
         with self._lock:
@@ -670,24 +683,27 @@ class CaptureManager:
         try:
             text = vision.describe(image)
         except Exception:
-            with self._lock:
-                self._settle(request_id, "failed", "vision_error")
-                if self._view is not None and self._view["window_id"] == window_id:
-                    self._view = None
-            return
+            text = None
         with self._lock:
             self._sync_policy()
             record = self.observations.get(request_id)
             if record is None or record["status"] != "pending" or record["policy_epoch"] != self.policy_epoch:
                 return
-            self._settle(request_id, "ready", text=text)
-            if not keep:
+            if text is None:
+                self._settle(request_id, "failed", "vision_error")
+            else:
+                self._settle(request_id, "ready", text=text)
+            if not keep or record.get("_one_shot"):
                 return
             # A late description of a window that lost the focus must not replace the focus window's view.
-            focus = self.focus()
             newest = next(i for i, r in reversed(self.observations.items())
                           if r["mode"] == "image" and r["window_id"] == window_id)
-            if keep and newest == request_id and focus is not None and focus.get("window_id") == window_id:
+            if newest != request_id:
+                return
+            if text is None:
+                if self._view is not None and self._view["window_id"] == window_id:
+                    self._view = None
+            elif (self.focus() or {}).get("window_id") == window_id:
                 self._view = {"window_id": window_id, "request_id": request_id, "text": text, "ts": self.clock(),
                               "policy_epoch": self.policy_epoch}
 

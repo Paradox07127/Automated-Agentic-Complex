@@ -275,8 +275,10 @@ class SwitchesMixin:
     def hidden(self):
         return not self.avatar["visible"]
 
-    def screen_paused(self):
-        return self.hidden() or self.observation_paused()
+    def screen_paused(self, *, since=None):
+        """A pause during a controls read still applies to a picture requested after the read."""
+        return self.hidden() or self.observation_paused() or since is not None and any(
+            end > since for _, end in self._quiets + self._hides)
 
     def paused_at(self, ts):
         return any(start <= ts <= end for start, end in self._quiets + self._hides)

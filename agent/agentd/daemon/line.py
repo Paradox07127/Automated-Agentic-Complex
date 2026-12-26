@@ -184,6 +184,7 @@ class Line(threading.Event):
     def gather(self, wait, refused, controls, image_later, looked):
         """What it reads off the screen first -> (wait, refused) for its context."""
         daemon, trace = self.daemon, self.trace
+        window, since = image_later or (None, None)
         if not self.stale():
             if motion_service_available(daemon):
                 daemon.motion.warm(effective(daemon)["motion"]["driver"])
@@ -192,7 +193,7 @@ class Line(threading.Event):
                 if read is not None and self.stale():
                     LOG.info("guide snapshot dropped: the turn went stale")
                     trace["controls_read"] = {"reason": "stale"}
-                elif read is not None and "look_window" not in trace and daemon.screen_paused():
+                elif read is not None and "look_window" not in trace and daemon.screen_paused(since=since):
                     LOG.info("guide snapshot dropped: she is hidden or observation is paused")
                     trace["controls_read"] = {"reason": "paused"}
                 elif read is not None:
@@ -207,7 +208,7 @@ class Line(threading.Event):
         if image_later is not None:
             with daemon._turn_lock:  # a stop comes before the picture is asked for, or finds it in daemon._look
                 if not self.stale():
-                    wait, refused = daemon._ask_look(trace, image_later[0], True)
+                    wait, refused = daemon._ask_look(trace, window, True, since=since)
                     if wait is not None:
                         daemon._looks.add(wait)
                         if daemon._look is None:
@@ -232,17 +233,19 @@ class Line(threading.Event):
         daemon, deadline = self.daemon, time.monotonic() + LOOK_WAIT
         while True:
             self._wait_while(lambda: daemon.capture.result(wait) == "pending", deadline)
-            seen = daemon.capture.observation(wait)
-            if self.stale() or time.monotonic() >= deadline or seen is None \
-                    or seen["mode"] != "text" or seen["reason"] not in ("ax_empty", "ax_unavailable"):
+            if time.monotonic() >= deadline or daemon.capture.result(wait) != "unavailable":
                 return wait
-            status, looked = daemon.capture.look(window_id=seen["window_id"], mode="image")
-            if status != 202:
-                return wait
-            previous = wait
-            wait = looked["request_id"]
-            if daemon._look == previous:
-                daemon._look = wait
+            with daemon._turn_lock:
+                if self.stale():
+                    return wait
+                retry = daemon.capture.image_after_text(wait, daemon.screen_paused())
+                if retry is None:
+                    return wait
+                if daemon._look == wait:
+                    daemon._look = retry
+                else:
+                    daemon._looks.add(retry)
+                wait = retry
 
     def generate(self, prepare):
         """(its reply, the thread that still writes it or None). A line that tells a result has its reply whole, or None when

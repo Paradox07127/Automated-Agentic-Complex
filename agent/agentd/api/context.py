@@ -187,7 +187,7 @@ class ContextInputMixin:
         paused, timeline = server.screen_paused(), server.timeline
         counts = server.consent.counts()  # before consent, so a revocation in between drops the text
         result = server.capture.text(body, one_shot=paused or not plugins.on("screen_awareness"))
-        if timeline is not None and result.get("accepted") and not paused and body["text"].strip() \
+        if not result.pop("one_shot", False) and timeline is not None and result.get("accepted") and body["text"].strip() \
                 and server.consent.snapshot()[0]["window_text"]:
             server.keep_scope()
             # Recorded actions bring the text the window's controls give; other text only comes here.
