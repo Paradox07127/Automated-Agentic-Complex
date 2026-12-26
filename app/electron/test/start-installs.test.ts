@@ -14,13 +14,17 @@ function app(available: WireComponentEntry[], poll: () => void, disk: { wishes: 
   const body: WireComponents = { store: { installed: [] }, index: { state: 'ready', reason: null, at: null, url_set: true }, available, jobs: [] };
   const tell = (id: string, changed: boolean) =>
     installs.ended(JSON.stringify({ seq: 1, id, changed }));
-  const state = { body, sent, used, live: true, shown: {} as StartInstalls, tell,
+  const state = { body, sent, used, live: true, failReads: [] as string[], shown: {} as StartInstalls, tell,
     job: (id: string, over: Partial<WireComponentJob>) => {
       body.jobs = body.jobs.map((j) => (j.id === id ? { ...j, ...over } : j));
       if (over.state) tell(id, over.state === 'done');
     } };
   const installs = startInstalls({
     agentd: { json: async (method: string, path: string, json?: unknown) => {
+      if (state.failReads[0] === path) {
+        state.failReads.shift();
+        return { status: 500, body: { error: 'internal_error' } };
+      }
       if (method === 'POST') sent.push([path.slice('/components/'.length), ...Object.values(json ?? {})].join(' '));
       const { id } = (json ?? {}) as { id: string }, running = body.jobs.some((j) => j.id === id && j.state === 'downloading');
       if (path === '/components/cancel' && !running) return { status: 404, body: {} };
@@ -157,6 +161,66 @@ test('a value saved while its download runs is not overwritten once the download
   disk.config.voice_provider = 'openai_api';
   await t.settled();
   assert.deepEqual([t.sent, disk.config.voice_provider], [['install voice.gsv 1.0.0', 'save {"plugins.voice":true}', 'restart voice.gsv,plugins.voice'], 'openai_api']);
+});
+
+test('polling finishes installs through a feed gap, once even if the events arrive later', async () => {
+  const disk = { wishes: { 'voice.gsv': { voice_provider: 'gsv_cpp' }, 'props.cardtable': { 'plugins.card_game': true } } as InstallWishes,
+    config: { ...BREEZE } as Record<string, SettingValue> };
+  const t = app(both, () => {
+    const job = t.body.jobs.find((j) => j.state === 'downloading')!;
+    if (job.id === 'voice.gsv') {
+      disk.config.voice_provider = 'openai_api';
+      t.installs.chosen(['voice_provider']);
+    }
+    t.body.store.installed.push(stored(job.id, job.version));
+    job.state = 'done';
+  }, disk);
+  await t.run();
+  assert.deepEqual(disk, { wishes: {}, config: { ...BREEZE, voice_provider: 'openai_api', 'plugins.card_game': true } });
+  assert.equal(t.state.shown['props.cardtable'], undefined);
+  for (const job of t.body.jobs) t.tell(job.id, true);
+  assert.deepEqual(t.sent.filter((s) => s.startsWith('restart')), ['restart voice.gsv']);
+  assert.deepEqual(t.sent.filter((s) => s.startsWith('recompose')), ['recompose plugins.card_game']);
+});
+
+test('an event lost for good does not hide a later change of the same component', async () => {
+  const id = 'voice.gsv';
+  for (const change of ['new backend', 'new request', 'remove']) {
+    let first = true;
+    const t = app(both, () => {
+      if (first) {
+        t.body.jobs[0]!.state = 'done';
+        first = false;
+      } else {
+        t.job(id, { state: 'done' });
+        t.state.live = false;
+      }
+    }, { wishes: { [id]: {} }, config: {} });
+    await t.run();
+    t.sent.length = 0;
+    t.body.jobs = [];
+    if (change === 'new backend') {
+      await t.run();
+      t.tell(id, true);
+    } else if (change === 'new request') {
+      t.body.available = [offer(id, '1.1.0')];
+      t.installs.install(id, {});
+    } else await t.installs.remove(id);
+    await t.settled();
+    assert.deepEqual(t.sent.filter((s) => s.startsWith('restart')), ['restart voice.gsv'], change);
+  }
+});
+
+test('a failed catalog read or refresh leaves the choice pending until the installer recovers', async () => {
+  const disk = { wishes: { 'props.cardtable': { 'plugins.card_game': true } }, config: {} };
+  const t = app([], () => {
+    if (t.failReads.length) return;
+    if (!t.body.available.length) t.body.available.push(...both);
+    else t.job('props.cardtable', { state: 'done' });
+  }, disk);
+  t.failReads.push('/components', '/components/refresh');
+  await t.run();
+  assert.deepEqual(disk, { wishes: {}, config: { 'plugins.card_game': true } });
 });
 
 test('a choice waits through a start without a network, and its download begins at the next start or once the network is back', async () => {

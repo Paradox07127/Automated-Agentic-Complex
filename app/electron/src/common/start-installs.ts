@@ -56,6 +56,8 @@ export function startInstalls(o: {
   const unread = new Set<string>();
   /** Installs this agentd took. */
   const begun = new Set<string>();
+  /** A progress read can beat the feed's completion event, or the event can be lost in a gap. */
+  const finishedByRead = new Set<string>();
   let turn: object | null = null, retry: object | null = null;
 
   const wanted = () => [...new Set([...needed, ...Object.keys(wishes)])].filter((id) => !ended.has(id));
@@ -74,7 +76,7 @@ export function startInstalls(o: {
   };
   const ask = async (method: string, path: string, json?: unknown) => {
     const { status, body } = await o.agentd.json(method, path, json);
-    return { status, body: body as unknown as WireComponents };
+    return { status, body: status === 200 || status === 202 ? body as unknown as WireComponents | null : null };
   };
   const place = (id: string, version: string) => { placed[id] = { id, version, op: 'install', state: 'installing', fraction: null, reason: null }; };
 
@@ -107,10 +109,18 @@ export function startInstalls(o: {
 
   const follow = async (alive: () => boolean) => {
     const mine = turn = {};
-    for (;;) {
+    const current = () => alive() && turn === mine;
+    while (current()) {
+      if (wanted().length === 0) {
+        turn = null;
+        under = {};
+        return tell();
+      }
       let body = (await ask('GET', '/components').catch(() => null))?.body;
+      if (!current()) return;
       if (body?.index.url_set && wanted().some((id) => !begun.has(id) && !offerOf(body!, id))) {
         body = (await ask('POST', '/components/refresh').catch(() => null))?.body;
+        if (!current()) return;
       }
       // A stored copy the app does not launch with is not whole or does not fit it: only another version is worth a download.
       for (const id of needed) {
@@ -120,7 +130,6 @@ export function startInstalls(o: {
         ended.set(id, why?.state === 'failed' ? why : null);
         if (!offer && body!.index.state === 'failed') unread.add(id);
       }
-      if (!alive() || turn !== mine) return;
       if (body) {
         const now: StartInstalls = {}, stored: string[] = [], seen = wanted();
         for (const id of seen) {
@@ -130,7 +139,13 @@ export function startInstalls(o: {
             if (!job || job.state === 'failed') end(id, job ?? null);
             else if (job.state !== 'done') now[id] = job;
             else if (isServiceComponent(id)) drop(id);
-            else place(id, job.version);
+            else if (!placed[id]) {
+              finishedByRead.add(id);
+              place(id, job.version);
+              delete under[id];
+              finish([id]);
+              if (!current()) return;
+            }
             continue;
           }
           const copy = copyOf(body, id);
@@ -151,7 +166,7 @@ export function startInstalls(o: {
           }
           else {
             const taken = await ask('POST', '/components/install', { id, version: offer.version }).catch(() => null);
-            if (!alive() || turn !== mine) return;
+            if (!current()) return;
             // Canceled while agentd was asked.
             if (!wanted().includes(id)) {
               void ask('POST', '/components/cancel', { id }).catch(() => {});
@@ -159,7 +174,7 @@ export function startInstalls(o: {
             }
             // Not taken: an install canceled just before is still ending, and the next read asks again.
             if (taken?.status === 202) begun.add(id);
-            now[id] = (taken?.status === 202 && taken.body.jobs.find((j) => j.id === id)) || at;
+            now[id] = (taken?.status === 202 && taken.body?.jobs.find((j) => j.id === id)) || at;
           }
         }
         under = now;
@@ -188,6 +203,7 @@ export function startInstalls(o: {
       live = alive;
       turn = null;
       begun.clear();
+      finishedByRead.clear();
       under = {};
       placed = {};
       const used = o.used(), saved = o.saved();
@@ -201,6 +217,8 @@ export function startInstalls(o: {
     install(id, values) {
       ended.delete(id);
       begun.delete(id);
+      finishedByRead.delete(id);
+      delete placed[id];
       wishes[id] = values;
       o.wishes.write(wishes);
       under = { ...under, [id]: { id, version: '', op: 'install', state: 'downloading', fraction: null, reason: null } };
@@ -230,6 +248,7 @@ export function startInstalls(o: {
     async remove(id) {
       // Before agentd tells of the end: nothing is saved for it.
       end(id, null);
+      finishedByRead.delete(id);
       const removed = (await ask('POST', '/components/remove', { id })).status === 200;
       // The page reads the list again at this answer, which agentd's event can come after.
       if (removed && id === CARD_TABLE) o.recompose([]);
@@ -240,7 +259,7 @@ export function startInstalls(o: {
       if (!isObject(e) || e.changed !== true) return;
       const id = String(e.id), at = under[id];
       // A service is started when used.
-      if (isServiceComponent(id)) return;
+      if (isServiceComponent(id) || finishedByRead.delete(id)) return;
       if (at && 'version' in at) place(id, at.version);
       delete under[id];
       finish([id]);
