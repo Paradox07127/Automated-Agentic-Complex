@@ -219,6 +219,7 @@ class LiveChatTest(unittest.TestCase):
         self.addCleanup(fixture.tearDown)
         engine, usage = fixture.c.engine, fixture.c.semantic.usage
         engine.session_factory_override = lambda definitions: FakeSession(lambda *_: iter([done("ok")]))
+        engine.discovery = None
         engine.public()
         self.assertTrue(usable(engine), engine.capability())
         ChatModel(engine).test()
