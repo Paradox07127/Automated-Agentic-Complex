@@ -223,6 +223,8 @@ A release has one harness: Pi, in the `harness.pi` component. No Claude Agent SD
 
 `tools/release/publish_github.py` uploads both platforms' packages to one GitHub draft. It reads the `release-receipt.json` beside `releases/` and refuses packages for your own use and trial packages; both platforms' packages must come from one commit, and the draft keeps, for each platform, an `app-<platform>.json` with that commit and which components the app can run (`accepts` in the receipt: what it provides, and the oldest version of each it runs with).
 
+Push the build commit to the target repository before publishing the draft. `--publish` checks all platform receipts in the draft and the current upload, including when you supply only a version and release notes. It targets the single build commit even if the default branch has moved. If the commit is unavailable or an existing tag points elsewhere, publishing stops and the tag stays in place.
+
 Components are not in each version's release but in one fixed release with the tag `downloads` (a prerelease, which the script creates when there is none). It is public: what is uploaded can be downloaded at once. So a run uploads the archives of `components/` only with `--downloads`; without it only what `--component` names goes there. The script first checks each archive's size and sha256 against its entry. It uploads the archives, then reads the index again, adds the new entries, and uploads it as the backup `components-index.backup.json` and last as `components-index.json`:
 
 - An archive whose id, version and platform are in the index, and which is there, is not uploaded again; the published one stays. So a component whose content changed always needs a new version.

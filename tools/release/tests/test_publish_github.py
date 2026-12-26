@@ -27,6 +27,8 @@ class GitHub:
 
     def __init__(self):
         self.releases, self.uploaded, self.public, self.cut = {}, [], [], None
+        self.tags, self.main, self.commits = {}, 'd' * 40, {'c' * 40, 'd' * 40}
+        self.beta = False
 
     def index(self):
         return json.loads(self.releases[DOWNLOADS][INDEX])['components']
@@ -35,13 +37,29 @@ class GitHub:
         command = [str(part) for part in command]
         if command[0] != 'gh':
             tag = command[command.index('--tag') + 1]
+            if tag not in self.releases: self.beta = '--pre' in command
             for path in Path(command[command.index('--outputDir') + 1]).iterdir(): self.add(tag, path)
             return subprocess.CompletedProcess(command, 0)
+        if command[1] == 'api':
+            route = command[2].removeprefix('repos/example/test-releases/')
+            if route.startswith('git/matching-refs/tags/'):
+                prefix = route.rsplit('/', 1)[1]
+                answer = '\n'.join('refs/tags/' + tag for tag in self.tags if tag.startswith(prefix))
+            elif route.startswith('commits/'):
+                ref = route.removeprefix('commits/')
+                answer = self.tags[ref[5:]] if ref.startswith('tags/') else ref
+                if answer not in self.commits: return subprocess.CompletedProcess(command, 1, stderr='commit not found')
+            else: raise AssertionError(route)
+            return subprocess.CompletedProcess(command, 0, stdout=answer)
         verb, tag = command[2:4]
         if verb == 'create':
             if tag in self.releases: raise subprocess.CalledProcessError(1, command)
             self.releases[tag] = {}
-        elif verb == 'edit': self.public.append(tag)
+        elif verb == 'edit' and '--draft=false' in command:
+            self.tags.setdefault(tag, command[command.index('--target') + 1] if '--target' in command else self.main)
+            for field in command:
+                if field.startswith('--prerelease='): self.beta = field.endswith('=true')
+            self.public.append(tag)
         elif tag not in self.releases:
             return subprocess.CompletedProcess(command, 1, stdout='', stderr='release not found')
         elif verb == 'upload':
@@ -111,22 +129,45 @@ class PublishGithubTests(unittest.TestCase):
                 # vpk takes the token from its environment; it is in no argument.
                 self.assertFalse([part for part in call.args[0] if 'secret-token' in part])
 
-    def test_publish_makes_the_draft_public_last_with_its_title_notes_and_the_channel_s_prerelease_flag(self):
+    def test_publishing_uses_the_commit_in_the_draft_even_when_main_has_moved(self):
         with tempfile.TemporaryDirectory() as tmp:
-            win = self.releases(tmp, 'win-x64-stable'); self.offered(win, 'windows-x64'); notes = Path(tmp) / 'notes.md'; notes.write_text(NOTES, encoding='utf-8')
-            (Path(tmp) / 'Agentic Complex.dmg').write_bytes(b'dmg')
-            run = mock.Mock(return_value=subprocess.CompletedProcess([], 0, stdout=''))
-            with mock.patch.dict('os.environ', {'VPK_TOKEN': 'secret-token'}):
-                publish_github.publish(VERSION, [win], repo='https://github.com/example/test-releases', vpk=Path('/tools/vpk'), run=run,
-                                       dmg=Path(tmp) / 'Agentic Complex.dmg', notes=notes, title='Agentic Complex 0.3', publish=True, downloads=True)
-            last = run.call_args_list[-1]
-            self.assertEqual(last.args[0][:4], ['gh', 'release', 'edit', 'v' + VERSION])
-            self.assertLess({'--draft=false', '--prerelease=false'}, set(last.args[0]))
-            beta = self.releases(tmp, 'osx-arm64-beta'); self.offered(beta, 'macos-arm64')
-            with mock.patch.dict('os.environ', {'VPK_TOKEN': 'secret-token'}):
-                publish_github.publish(VERSION, [beta], repo='https://github.com/example/test-releases', vpk=Path('/tools/vpk'), run=run,
-                                       notes=notes, publish=True, downloads=True)
-            self.assertLess({'--draft=false', '--prerelease=true'}, set(run.call_args_list[-1].args[0]))
+            github, win = GitHub(), self.releases(tmp, 'win-x64-stable')
+            self.offered(win, 'windows-x64')
+            notes = Path(tmp) / 'notes.md'
+            notes.write_text(NOTES, encoding='utf-8')
+            self.publish(github, [win])
+            github.tags[DRAFT + '0'] = github.main
+            self.publish(github, [], notes=notes, publish=True)
+            self.assertEqual((github.tags[DRAFT], github.beta), ('c' * 40, False))
+
+            github, mac = GitHub(), self.releases(tmp, 'osx-arm64-beta')
+            self.offered(mac, 'macos-arm64')
+            github.tags[DRAFT] = 'c' * 40
+            self.publish(github, [mac], notes=notes, publish=True)
+            self.assertEqual((github.public, github.tags[DRAFT], github.beta), ([DRAFT], 'c' * 40, True))
+
+    def test_publishing_refuses_a_wrong_tag_missing_source_or_mixed_draft_before_upload(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            github, mac = GitHub(), self.releases(tmp, 'osx-arm64-beta')
+            self.offered(mac, 'macos-arm64')
+            notes = Path(tmp) / 'notes.md'
+            notes.write_text(NOTES, encoding='utf-8')
+            win = self.releases(tmp, 'win-x64-beta')
+            self.offered(win, 'windows-x64')
+            self.publish(github, [mac, win])
+            dmg = Path(tmp) / 'Test.dmg'
+            dmg.write_bytes(b'dmg')
+            github.uploaded.clear()
+            for mismatch in ('old tag', 'missing commit', 'mixed commits'):
+                if mismatch == 'old tag': github.tags[DRAFT] = github.main
+                elif mismatch == 'missing commit': github.commits.clear()
+                else:
+                    github.releases[DRAFT]['app-windows-x64.json'] = json.dumps(dict(commit=github.main, accepts=ACCEPTS)).encode()
+                with self.subTest(mismatch), self.assertRaisesRegex(ValueError, 'resolves|not found|different commits'):
+                    self.publish(github, [], notes=notes, publish=True, dmg=dmg)
+                github.tags.clear()
+                github.commits.add('c' * 40)
+            self.assertEqual((github.public, github.uploaded), ([], []))
 
     def test_a_draft_makes_no_component_public_unless_asked(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -167,7 +208,7 @@ class PublishGithubTests(unittest.TestCase):
             github, mac = GitHub(), self.releases(tmp, 'osx-arm64-stable')
             self.publish(github, [mac])
             before, other = len(github.uploaded), self.releases(tmp, 'win-x64-stable', commit='d' * 40)
-            with self.assertRaisesRegex(ValueError, 'both platforms publish one commit'): self.publish(github, [other])
+            with self.assertRaisesRegex(ValueError, 'different commits'): self.publish(github, [other])
             self.assertEqual(len(github.uploaded), before)
 
     def test_a_run_stopped_while_it_replaced_the_index_loses_no_entry(self):

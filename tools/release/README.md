@@ -225,6 +225,8 @@ Windows 由 `tools/release/package_windows.py` 把构建产物装成目录 `Agen
 
 `tools/release/publish_github.py` 把两个平台的包传到同一个 GitHub 草稿。它读 `releases/` 旁边的 `release-receipt.json`，拒绝自己用的包和试用包；两个平台的包必须来自同一个提交，草稿里每个平台一份 `app-<平台>.json`，记着这个提交和这个 app 能用哪些组件（取自 receipt 的 `accepts`：它提供什么、各组件最低要哪个版本）。
 
+公开草稿前，先把构建所用的提交推到目标仓库。`--publish` 会核对本次上传和草稿里的全部平台回执，用唯一的构建提交创建版本标签。即使只传版本号和发布说明也会检查。查不到构建提交，或现有同名标签指向其他提交时，发布会停止，原标签保持不变。
+
 组件不放在每个版本的 release 里，而是放在 tag 为 `downloads` 的固定 release（预发布，没有时由脚本建）。它是公开的，传上去马上就能下载，所以只有加了 `--downloads` 才会传 `components/` 里的压缩包；不加时只传 `--component` 点名的。脚本先核对每个压缩包的大小和 sha256 与它的条目一致，再传压缩包，最后重读一次目录、并进新条目，先传备份 `components-index.backup.json`，再传 `components-index.json`：
 
 - 同一 id、版本和平台已经在目录里、压缩包也在时不再传，保留已发布的那一份。所以组件内容变了一定要加版本。

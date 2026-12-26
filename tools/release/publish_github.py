@@ -5,6 +5,7 @@ A release goes public in three runs:
   1. macOS:   --version V --releases <release.py output>/releases --dmg <the DMG>          (creates the draft)
   2. Windows: --version V --releases <package_windows.py output>/releases --vpk <vpk>     (joins the same draft)
   3. --version V --notes <notes.md> --title <title> --publish                             (makes it public)
+Push the build commit before --publish. The tag names that commit even if the default branch has moved.
 The notes are the mail of this version in the app: README.md has their template, and --publish refuses notes without its marks.
 Updaters do not see a draft. A beta channel's release is a prerelease, which only beta builds read; a stable release also
 carries its feed as the beta channel's. The token is VPK_TOKEN, so it is not on the command line. The release-receipt.json beside
@@ -67,15 +68,23 @@ def platform_of(name):
     return PLATFORMS[name.rpartition('-')[0]]
 
 
+def build_commit(apps):
+    commits = {app.get('commit') for app in apps}
+    if not commits or not all(commits): raise ValueError('missing build commit in the release receipts')
+    if len(commits) > 1: raise ValueError('packages of different commits in one publish: ' + ', '.join(sorted(commits)))
+    return commits.pop()
+
+
 def built_from(releases):
     """{platform: the APP_FIELDS} of the packages in these releases directories, all of one commit."""
     apps = {}
     for path in releases:
         receipt = json.loads((Path(path).parent / 'release-receipt.json').read_bytes())
         if not receipt['publish']: raise ValueError(f'{path} is a {"trial" if receipt.get("trial") else "local"} package; publish one packed for publishing')
-        apps[platform_of(channel(path))] = {field: receipt[field] for field in APP_FIELDS}
-    commits = {app['commit'] for app in apps.values()}
-    if len(commits) > 1: raise ValueError('packages of different commits in one publish: ' + ', '.join(sorted(commits)))
+        platform = platform_of(channel(path))
+        if platform in apps: raise ValueError(f'two releases for {platform} in one publish')
+        apps[platform] = {field: receipt[field] for field in APP_FIELDS}
+    if apps: build_commit(apps.values())
     return apps
 
 
@@ -98,9 +107,9 @@ def create_downloads_command(repo):
             '--title', 'Component downloads', '--notes', DOWNLOADS_NOTES]
 
 
-def publish_command(repo, version, releases, notes=None, title=None):
+def publish_command(repo, version, releases, commit, notes=None, title=None):
     """A beta channel among releases makes it a prerelease."""
-    return ['gh', 'release', 'edit', 'v' + version, '--repo', repo.removeprefix('https://github.com/'), '--draft=false',
+    return ['gh', 'release', 'edit', 'v' + version, '--repo', repo.removeprefix('https://github.com/'), '--draft=false', '--target', commit,
             *(['--title', title] if title else []), *(['--notes-file', str(notes)] if notes else []),
             *([f"--prerelease={str(any(channel(path).endswith('-beta') for path in releases)).lower()}"] if releases else [])]
 
@@ -175,7 +184,7 @@ def publish(version, releases, repo=DEFAULT_REPO, vpk=None, run=subprocess.run, 
     if not os.environ.get('VPK_TOKEN'): raise ValueError('VPK_TOKEN is not set')
     if publish: check_notes(notes)
     env = {}
-    if vpk is None:
+    if releases and vpk is None:
         import release
         vpk, env = release.prepare_vpk(ROOT / '.local/cache/velopack')
     gh = os.environ | {'GH_TOKEN': os.environ['VPK_TOKEN']}
@@ -196,6 +205,12 @@ def publish(version, releases, repo=DEFAULT_REPO, vpk=None, run=subprocess.run, 
     def gh_run(command):
         commands.append(command)
         run(command, env=gh, check=True)
+
+    def remote(route, query):
+        result = run(['gh', 'api', f"repos/{repo.removeprefix('https://github.com/')}/{route}", '--jq', query],
+                     env=gh, capture_output=True, text=True, encoding='utf-8')
+        if result.returncode: raise ValueError(f'cannot verify {route} on GitHub: {result.stderr.strip()}')
+        return result.stdout.strip()
 
     def assets(tag):
         """{name: state} of what the release tag holds, None when there is no such release."""
@@ -225,10 +240,14 @@ def publish(version, releases, repo=DEFAULT_REPO, vpk=None, run=subprocess.run, 
         draft = assets(tag) or {}
         uploaded = {platform: json.loads(download(tag, APP.format(platform), out).read_bytes())
                     for platform in PLATFORMS.values() if APP.format(platform) in draft}
-        for app in apps.values():
-            for other in uploaded.values():
-                if app['commit'] != other['commit']:
-                    raise ValueError(f"this package is built from {app['commit']}, the draft's from {other['commit']}; both platforms publish one commit")
+        if publish or (apps and uploaded):
+            commit = build_commit([*uploaded.values(), *apps.values()])
+        if publish:
+            # GitHub ignores --target for an existing tag. Resolve annotated and lightweight tags to commits.
+            refs = remote(f'git/matching-refs/tags/{tag}', '.[].ref').splitlines()
+            ref = f'tags/{tag}' if f'refs/tags/{tag}' in refs else commit
+            target = remote(f'commits/{ref}', '.sha')
+            if target != commit: raise ValueError(f'GitHub resolves {ref} to {target}, but the app was built from {commit}')
         base_url, restore = f'{repo}/{DOWNLOADS_PATH}/', False
         if components or publish:
             there = assets(DOWNLOADS_TAG) or {}
@@ -267,7 +286,7 @@ def publish(version, releases, repo=DEFAULT_REPO, vpk=None, run=subprocess.run, 
     if dmg is not None:
         gh_run(asset_command(repo, tag, dmg))
     if publish:
-        gh_run(publish_command(repo, version, releases, notes, title))
+        gh_run(publish_command(repo, version, releases, commit, notes, title))
     return commands
 
 
