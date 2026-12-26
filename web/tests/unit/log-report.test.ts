@@ -1,5 +1,4 @@
-import { readFileSync } from 'node:fs';
-import { resolve } from 'node:path';
+import redaction from '../../../protocol/C10-shared-files/fixtures/redaction-cases.json';
 import { expect, it } from 'vitest';
 import type { AppInfo } from '../../src/bridge/appInfo';
 import { logReport } from '../../src/pages/trace/logReport';
@@ -34,11 +33,8 @@ it.each([
   expect(report('failed', [text])).not.toContain(secret);
 });
 
-/** agentd and the shell hide the same sample keys. */
-const KEYS = (JSON.parse(readFileSync(resolve(import.meta.dirname, '../../../protocol/C10-shared-files/fixtures/redaction-cases.json'), 'utf8')) as { keys: string[] }).keys;
-
 it('a copied log line keeps no key of any provider', () => {
-  for (const key of KEYS) expect(report(`use ${key} now`)).toContain('\nuse [REDACTED] now');
+  for (const key of redaction.keys) expect(report(`use ${key} now`)).toContain('\nuse [REDACTED] now');
 });
 
 it('a token on the line after its header is no exception', () => {
