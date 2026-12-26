@@ -57,34 +57,30 @@ function importContext() {
 }
 
 test('a drag let go over a window reads its title only with Option down, window text shared and 屏幕识读 on', async () => {
-  const run = async (settings: Record<string, unknown>, alt = true) => {
+  const run = async (settings: Record<string, unknown>, alt = true, onReply = settings) => {
     const asked: string[] = [], desktop = fakeDesktop();
     const answers: Record<string, FakeAnswer> = { 'input.modifiers': { ok: true, result: { alt } },
       'windows.at_point': { ok: true, result: { window: { window_id: 7, pid: 42, title: 'Secret plan', app_name: 'Pages', app_id: 'com.apple.Pages' } } } };
-    await dragRelease({ helper: { request: async (op: string) => { asked.push(op); return answers[op]!; } }, settings: () => settings,
+    await dragRelease({ helper: { request: async (op: string) => {
+      asked.push(op);
+      if (op === 'windows.at_point') settings = onReply;
+      return answers[op]!;
+    } }, settings: () => settings,
       helperY: appKitY, mainHeight: () => 900, desktop: () => desktop }, { x: 1, y: 1 }, []);
     return { read: asked.includes('windows.at_point'), calls: desktop.calls };
   };
   const on = { share_screen_text: true, plugins: { screen_reading: true } };
   const textOff = 'notice 未开启「读取屏幕文字」，可在「功能 › 屏幕感知」中启用';
+  const readingOff = 'notice 「屏幕识读」未开启，没有读取这个窗口：请在「功能」中开启「屏幕识读」';
   for (const settings of [{ plugins: on.plugins }, { ...on, share_screen_text: false }, { ...on, share_screen_text: 'ask' }]) {
     assert.deepEqual(await run(settings), { read: false, calls: [textOff] }, JSON.stringify(settings));
   }
   for (const plugins of [undefined, {}, { screen_reading: false }]) {
-    assert.deepEqual(await run({ ...on, plugins }), { read: false,
-      calls: ['notice 「屏幕识读」未开启，没有读取这个窗口：请在「功能」中开启「屏幕识读」'] }, JSON.stringify(plugins));
+    assert.deepEqual(await run({ ...on, plugins }), { read: false, calls: [readingOff] }, JSON.stringify(plugins));
   }
+  assert.deepEqual(await run(on, true, { ...on, share_screen_text: false }), { read: true, calls: [textOff] });
+  assert.deepEqual(await run(on, true, { ...on, plugins: { screen_reading: false } }), { read: true, calls: [readingOff] });
   assert.deepEqual(await run(on, false), { read: false, calls: [] });
   assert.deepEqual(await run(on), { read: true,
     calls: ['quickInput {"kind":"window","windowId":7,"pid":42,"title":"Secret plan","app":"Pages","bundleId":"com.apple.Pages"}'] });
-});
-
-test('window text turned off while the title is being read hands no title over', async () => {
-  const desktop = fakeDesktop(), settings = { share_screen_text: true, plugins: { screen_reading: true } };
-  await dragRelease({ helper: { request: async (op: string): Promise<FakeAnswer> => {
-    if (op === 'input.modifiers') return { ok: true, result: { alt: true } };
-    settings.share_screen_text = false;
-    return { ok: true, result: { window: { window_id: 7, pid: 42, title: 'Secret plan', app_name: 'Pages', app_id: 'com.apple.Pages' } } };
-  } }, settings: () => settings, helperY: appKitY, mainHeight: () => 900, desktop: () => desktop }, { x: 1, y: 1 }, []);
-  assert.deepEqual(desktop.calls, ['notice 未开启「读取屏幕文字」，可在「功能 › 屏幕感知」中启用']);
 });
