@@ -37,15 +37,13 @@ class Shell:
         self.read = lambda method, params: {**VIEW, "snapshot_id": f"s{len(self.acts)}"}
 
         def exchange(client, method, params, timeout):
-            return self.answer(client.session_id, method, lambda: self.read(method, params))
+            result = self.answer(client.session_id, method, lambda: self.read(method, params))
+            if method == "desktop_watch" and params.get("aside") and self.live:
+                self.live.frame(self.live.provider.frames[-1] + 1)
+            return result
         mock = patch.object(ComputerControlClient, "_exchange", exchange)
         mock.start()
         test.addCleanup(mock.stop)
-
-    @staticmethod
-    def key(run):
-        """A run, as the desktop tools are given it."""
-        return run
 
     def answer(self, session, method, read):
         if method in ("desktop_release", "desktop_cancel"):
@@ -119,11 +117,10 @@ class ChatRules(unittest.TestCase):
 
     def act(self, run):
         """The code an act of run is refused with, None when it went out. It looks first."""
-        key = self.shell.key(run)
-        seen = self.leases.call(key, "desktop_observe", {"target": {"pid": 88}}, timeout=5)
+        seen = self.leases.call(run, "desktop_observe", {"target": {"pid": 88}}, timeout=5)
         if "error" in seen:
             return seen["error"]["code"]
-        return self.leases.call(key, "desktop_act", {"snapshot_id": seen["snapshot_id"], **SAVE},
+        return self.leases.call(run, "desktop_act", {"snapshot_id": seen["snapshot_id"], **SAVE},
                                 timeout=5).get("error", {}).get("code")
 
     def test_a_stopped_run_never_acts_again_and_the_next_line_does(self):
@@ -133,7 +130,7 @@ class ChatRules(unittest.TestCase):
             with self.subTest(n):
                 run, side, later = f"run-{n}", f"side-{n}", f"next-{n}"
                 for one in (run, side):
-                    self.leases.enter(self.shell.key(one))
+                    self.leases.enter(one)
                     self.assertIsNone(self.act(one))
                 before = len(self.shell.acts)
                 self.shell.stop()
@@ -143,12 +140,12 @@ class ChatRules(unittest.TestCase):
                 self.assertEqual(len(self.shell.acts), before)
                 for one in (run, side):
                     self.leases.release(one, "run_end")
-                self.leases.enter(self.shell.key(later))
+                self.leases.enter(later)
                 self.assertIsNone(self.act(later))
                 self.leases.release(later, "run_end")
 
     def test_an_act_whose_reply_was_lost_is_not_repeated(self):
-        key = self.shell.key("run")
+        key = "run"
         self.leases.enter(key)
         seen = self.leases.call(key, "desktop_observe", {"target": {"pid": 88}}, timeout=5)
         act = {"snapshot_id": seen["snapshot_id"], **SAVE}
@@ -177,7 +174,7 @@ class CollaborationRules(unittest.TestCase):
         self.assertTrue(support.wait_for(lambda: self.s.live._live.turn is None or self.s.live._live.turn.yields))
 
     def click(self, title):
-        self.s.provider.emit(Command("click", (title,), 1, self.s.provider.revision))
+        self.s.provider.emit(Command("click", (title,), self.s.provider.frames[-1], self.s.provider.revision))
 
     def went(self, count):
         self.assertTrue(support.wait_for(lambda: len(self.shell.acts) == count), self.shell.acts)
@@ -225,6 +222,7 @@ class CollaborationRules(unittest.TestCase):
         self.assertEqual(len(self.shell.acts), 1)
         self.shell.rest()
         self.assertTrue(support.wait_for(lambda: self.s.provider.receipts[-1].get("skipped") == "user_input", timeout=8))
+        self.s.provider.emit(Command("click", ("旧控件",), 1, self.s.provider.revision))
         self.click("审核")
         self.went(2)
 

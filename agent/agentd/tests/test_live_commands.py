@@ -131,7 +131,7 @@ class DesktopStream(unittest.TestCase):
         self.after = lambda _: {}
 
     def frame(self, n, bounds=BOUNDS):
-        self.live.frame(n, "dGVzdA==", 1600, 1040, 123, n, pid=88, **window_view(bounds, 1600, 1040))
+        self.live.frame(n, "dGVzdA==", 1600, 1040, 123, time.time(), pid=88, **window_view(bounds, 1600, 1040))
 
     def open(self, config):
         self.provider = ScriptedSession(config)
@@ -921,8 +921,7 @@ class StepLoop(unittest.TestCase):
 
         def advance(_):
             s.state = f"Step {min(int(s.state.split()[1]) + 1, last)} of {last}"
-            self.seq += 1
-            s.live.frame(self.seq, "dGVzdA==", 1600, 1040, 123, time.time(), pid=88, **window_view(BOUNDS, 1600, 1040))
+            self.picture()
             return {}
         s.after = advance
 
@@ -1107,7 +1106,7 @@ class StepLoop(unittest.TestCase):
     def picture(self):
         """A new picture of the window, taken now."""
         self.seq += 1
-        self.s.live.frame(self.seq, "dGVzdA==", 1600, 1040, 123, time.time(), pid=88, **window_view(BOUNDS, 1600, 1040))
+        self.s.frame(self.seq)
 
     def test_a_dictated_insert_does_not_follow_focus_the_user_moved_while_she_waited(self):
         s = self.s
