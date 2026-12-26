@@ -49,6 +49,40 @@ test('the tray menu brings her back while hidden and hides her while she is ther
   assert.equal(find(menu({}), '隐藏角色').enabled, false);
 });
 
+test('reconnecting keeps cleared chat and read badges clear and recovers missed messages after a failed read', async () => {
+  const alert = { id: 'a', text: '提醒', at: 1, unread: true };
+  const old = { recent: [alert], unread: { count: 1, text: '旧对话' } };
+  const cleared = { recent: [{ ...alert, unread: false }], unread: null };
+  const slow = Promise.withResolvers<void>();
+  let answer: Promise<{ status: number; body: typeof old | typeof cleared }> = slow.promise.then(() => ({ status: 200, body: old }));
+  const inbox = new Inbox({ json: () => answer }, () => {});
+  const push = (event: string, value: object) => inbox.receive({ event, id: null, data: JSON.stringify(value) });
+  const previews: string[] = [];
+  inbox.onChange = () => previews.push(inbox.unread()?.text ?? '');
+  push('stream', { latest_seq: 20 });
+  answer = Promise.resolve({ status: 200, body: cleared });
+  push('stream', { latest_seq: 3 });
+  push('inbox', { seq: 1, ...old });
+  await settle();
+  push('inbox', { seq: 2, ...old });
+  slow.resolve();
+  await settle();
+  assert.ok(!previews.includes('旧对话'));
+  assert.equal(inbox.rows()[0]?.unread, false);
+
+  answer = Promise.reject(new Error('offline'));
+  push('stream', { latest_seq: 6 });
+  push('inbox', { seq: 5, recent: [alert], unread: { count: 1, text: '新对话' } });
+  await settle();
+  assert.equal(inbox.unread()?.text, '新对话');
+  answer = Promise.resolve({ status: 200, body: old });
+  push('stream', { latest_seq: 6 });
+  push('inbox', { seq: 7, ...cleared });
+  await settle();
+  assert.equal(inbox.unread(), null);
+  assert.equal(inbox.rows()[0]?.unread, false);
+});
+
 test('menus: ⌘W closes the focused window, never a desktop overlay', () => {
   const close = (appMenu(ports())[1]!.submenu as MenuItem[])[0]!;
   const closed: string[] = [];

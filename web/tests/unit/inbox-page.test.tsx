@@ -97,21 +97,31 @@ it('looks for new mails again by itself once agentd is back', async () => {
 it('消息 lists a reminder that made no sound; reading it there clears it in the menu bar popover', async () => {
   const bridge = getBridge();
   let recent = [{ id: 'announce-2', text: '提醒：开会', at: 1_798_000_000, session_id: null, unread: true }];
-  const feeds: Array<(e: StreamEvent) => void> = [];
-  vi.spyOn(bridge.feed, 'subscribe').mockImplementation((cb) => (feeds.push(cb), () => {}));
+  const feeds: Array<[onEvent: (e: StreamEvent) => void, reload: () => void]> = [];
+  vi.spyOn(bridge.feed, 'subscribe').mockImplementation((cb, reload) => (feeds.push([cb, reload]), () => {}));
+  let hold: Promise<void> | undefined;
   const { request } = await mount([RUNNING], true, '');
   const other = request.getMockImplementation()!;
   request.mockImplementation(async (method, path, body, headers) => {
     if (!path.startsWith('/desktop/inbox')) return other(method, path, body, headers);
-    if (method === 'GET') return { status: 200, body: { unread: null, recent } as never };
+    if (method === 'GET') {
+      const snapshot = { unread: null, recent };
+      await hold;
+      return { status: 200, body: snapshot as never };
+    }
     recent = recent.map((m) => ({ ...m, unread: false }));
-    act(() => feeds.forEach((f) => f({ event: 'inbox', id: null, data: JSON.stringify({ unread: null, recent }) })));
+    act(() => feeds.forEach(([f]) => f({ event: 'inbox', id: null, data: JSON.stringify({ unread: null, recent }) })));
     return { status: 200, body: { session_id: null } as never };
   });
   render(<QueryClientProvider client={createQueryClient()}><ConsoleSlot state={null} presence={null} close={() => {}} /></QueryClientProvider>);
   const banner = () => screen.queryByRole('button', { name: /^消息：提醒：开会/ });
   await waitFor(() => expect(banner()).toBeTruthy());
+  let release!: () => void;
+  hold = new Promise((resolve) => (release = resolve));
+  act(() => feeds.forEach(([, reload]) => reload()));
   fireEvent.click(await screen.findByRole('button', { name: /^提醒：开会/ }));
   await waitFor(() => expect(banner()).toBeNull());
+  await act(async () => release());
+  expect(banner()).toBeNull();
   expect(isNew('提醒：开会')).toBe(false);
 });

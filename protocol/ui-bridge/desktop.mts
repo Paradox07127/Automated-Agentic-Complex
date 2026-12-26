@@ -1,5 +1,6 @@
 // The desktop panels' contract shared by their pages and the shell's layout: `desktop.action`'s names, the gift action's
 // pick, agentd's `/say` limit, and the chip's, console's and wheel's page geometry in CSS px.
+import { asObject, finiteNumber } from './values.mts';
 
 export const DESKTOP_ACTIONS = [
   'look', 'hide', 'show',
@@ -118,4 +119,59 @@ export interface UnreadItem {
   kind: 'line' | 'thought';
   id: string;
   text: string;
+}
+
+function inboxSnapshot(value: unknown) {
+  const o = asObject(value), unread = asObject(o?.unread);
+  if (!o || !Array.isArray(o.recent) || !('unread' in o)) return null;
+  const recent = o.recent.flatMap((r) => {
+    const x = asObject(r), at = finiteNumber(x?.at);
+    return x && typeof x.id === 'string' && typeof x.text === 'string' && at !== null && typeof x.unread === 'boolean'
+      ? [{ id: x.id, text: x.text, at, session_id: typeof x.session_id === 'string' ? x.session_id : null, unread: x.unread }] : [];
+  });
+  return { recent, unread: unread && typeof unread.count === 'number' && typeof unread.text === 'string' ? { count: unread.count, text: unread.text } : null };
+}
+
+export type InboxSnapshot = NonNullable<ReturnType<typeof inboxSnapshot>>;
+interface InboxRead { reconnect: boolean; replay?: InboxSnapshot }
+
+/** Events through stream.latest_seq predate the reconnect read. Keep the last replay only if that read fails. */
+export function inboxFeed(load: () => Promise<unknown>, take: (value: InboxSnapshot) => void, failed?: (error: unknown) => void) {
+  let replayThrough = 0;
+  let pending: InboxRead | null = null;
+  const cancel = () => { pending = null; };
+  const read = async (reconnect = false) => {
+    // A gap/reset immediately after stream already has its own fresh read.
+    if (!reconnect && pending?.reconnect) return;
+    const mine: InboxRead = { reconnect };
+    pending = mine;
+    let body: unknown, error: unknown;
+    try { body = await load(); } catch (e) { error = e; }
+    if (pending !== mine) return;
+    cancel();
+    const snapshot = inboxSnapshot(body);
+    if (snapshot) return take(snapshot);
+    replayThrough = 0;
+    if (mine.replay) take(mine.replay);
+    else failed?.(error);
+  };
+  const receive = ({ event, data }: { event: string; data: string }) => {
+    if (event !== 'stream' && event !== 'inbox') return;
+    let value;
+    try { value = asObject(JSON.parse(data)); } catch { return; }
+    if (event === 'stream') {
+      replayThrough = finiteNumber(value?.latest_seq) ?? 0;
+      void read(true);
+      return;
+    }
+    const snapshot = inboxSnapshot(value);
+    if (!snapshot) return;
+    if (typeof value?.seq === 'number' && value.seq <= replayThrough) {
+      if (pending) pending.replay = snapshot;
+    } else {
+      cancel();
+      take(snapshot);
+    }
+  };
+  return { read, receive, cancel };
 }

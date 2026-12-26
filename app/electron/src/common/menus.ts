@@ -1,9 +1,8 @@
-import type { UnreadItem } from '../../../../protocol/ui-bridge/desktop.mts';
+import { inboxFeed, type InboxSnapshot, type UnreadItem } from '../../../../protocol/ui-bridge/desktop.mts';
 import { formatClock } from '../../../../protocol/ui-bridge/time.mts';
-import { asObject, errorText, finiteNumber } from '../../../../protocol/ui-bridge/values.mts';
+import { asObject, errorText } from '../../../../protocol/ui-bridge/values.mts';
 import type { ChildState } from './agentd.ts';
 import type { AgentdApi } from './c6.ts';
-import { parseJson } from './json.ts';
 import type { StreamEvent } from './page.ts';
 
 export interface MenuOption { id: string; name: string }
@@ -16,11 +15,8 @@ export function unreadItem(v: unknown): UnreadItem | null {
     ? { kind: o.kind, id: o.id, text: o.text } : null;
 }
 
-interface InboxRow { id: string; text: string; at: number; sessionId: string | null; unread: boolean }
-
 export class Inbox {
-  private rowsNow: InboxRow[] = [];
-  private unreadNow: { count: number; text: string } | null = null;
+  private snapshot: InboxSnapshot = { recent: [], unread: null };
   onChange: (() => void) | null = null;
   private readonly agentd: Pick<AgentdApi, 'json'>;
   private readonly log: (line: string) => void;
@@ -30,38 +26,26 @@ export class Inbox {
     this.log = log;
   }
 
-  receive(e: StreamEvent): void {
-    if (e.event === 'inbox') this.take(parseJson(e.data));
-    else if (e.event === 'stream') void this.send('GET', '/desktop/inbox').then((body) => { if (body) this.take(body); });
-  }
+  readonly receive: (e: StreamEvent) => void = inboxFeed(() => this.send('GET', '/desktop/inbox'), (snapshot) => {
+    this.snapshot = snapshot;
+    this.onChange?.();
+  }).receive;
 
   rows(): MenuAnnouncement[] {
-    return this.rowsNow.map((x) => ({ id: x.id, text: x.text, time: formatClock(x.at * 1000), unread: x.unread }));
+    return this.snapshot.recent.map((x) => ({ id: x.id, text: x.text, time: formatClock(x.at * 1000), unread: x.unread }));
   }
 
   unread(): { count: number; text: string } | null {
-    return this.unreadNow;
+    return this.snapshot.unread;
   }
 
   open(id: string): string | null {
     void this.send('POST', '/desktop/inbox/read', { id });
-    return this.rowsNow.find((x) => x.id === id)?.sessionId ?? null;
+    return this.snapshot.recent.find((x) => x.id === id)?.session_id ?? null;
   }
 
   markAllRead(): void {
     void this.send('POST', '/desktop/inbox/read', { all: true });
-  }
-
-  private take(v: unknown): void {
-    const o = asObject(v), unread = asObject(o?.unread);
-    if (!o || !Array.isArray(o.recent)) return;
-    this.rowsNow = o.recent.flatMap((r) => {
-      const x = asObject(r), at = finiteNumber(x?.at);
-      return x && typeof x.id === 'string' && typeof x.text === 'string' && at !== null && typeof x.unread === 'boolean'
-        ? [{ id: x.id, text: x.text, at, sessionId: typeof x.session_id === 'string' ? x.session_id : null, unread: x.unread }] : [];
-    });
-    this.unreadNow = unread && typeof unread.count === 'number' && typeof unread.text === 'string' ? { count: unread.count, text: unread.text } : null;
-    this.onChange?.();
   }
 
   private async send(method: string, path: string, body?: unknown): Promise<Record<string, unknown> | null> {
