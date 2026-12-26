@@ -69,7 +69,8 @@ def give_stores(case, server, root=None):
     from personal.memory import Memory
     root = root or server.state_dir
     if root is None:
-        tmp = tempfile.TemporaryDirectory()
+        # A character agent keeps its workspace database open to the end of the process.
+        tmp = tempfile.TemporaryDirectory(ignore_cleanup_errors=sys.platform == "win32")
         case.addCleanup(tmp.cleanup)
         root = tmp.name
     server.state_dir = Path(root)
