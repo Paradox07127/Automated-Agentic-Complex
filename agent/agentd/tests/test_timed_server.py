@@ -11,6 +11,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from personal.timed import Timed  # noqa: E402
 from daemon.agentd_server import AgentdServer  # noqa: E402
+from daemon.line import Line  # noqa: E402
 from infra.store import open_store  # noqa: E402
 import test_server  # noqa: E402
 import support
@@ -148,6 +149,7 @@ class TimedServerTest(unittest.TestCase):
         self.now += 20
         self.server._timed_due()
         speech.busy = lambda: False
+        self.assertTrue(support.wait_for(lambda: not self.server._live_lines))
         for _ in range(3):
             self.server._timed_due()
             self.server._announce_due()
@@ -325,27 +327,33 @@ class TimedServerTest(unittest.TestCase):
         self.assertEqual(states, {once["id"]: ("missed", due_at), daily["id"]: ("on", local(24, 10, 11)),
                                   soon["id"]: ("done", due_at + 400)})
 
-    def test_a_reminder_due_during_her_dance_shows_its_card_unsaid_and_is_said_once_after_it(self):
-        item = self.server.timed.add("喝水", at=self.now + 60)
-        with mock.patch.object(self.server.spatial, "dancing", return_value=True):
-            self.now += 60
-            self.server._timed_due()
-            [due] = self.feed("announce")
-            self.assertEqual((due["kind"], due["level"], due["speak"], due["gate"], due["origin"]),
-                             ("reminder_due", "P0", False, "dancing", item["id"]))
-            self.now += 900  # the dance runs on long past the reminder's time
-            self.server._timed_due()
-            self.assertEqual(self.server.speech.calls, [])
-            self.assertEqual([c["state"] for c in self.server.timed.list()], ["due"])
-        self.assertTrue(self.server._timed_waiting())
-        self.server._timed_due()
-        self.assertEqual([c[2] for c in self.server.speech.calls], ["日程提醒：喝水"])
-        self.assertEqual(len(self.feed("announce")), 1, "the card shown during the dance stands for it")
-        [done] = self.server.timed.list()
-        self.assertEqual(done["state"], "done")
-        self.server._timed_due()
-        self.assertEqual(len(self.server.speech.calls), 1)
-        self.assertFalse(self.server._timed_waiting())
+    def test_a_reminder_due_during_her_dance_or_her_answer_shows_its_card_unsaid_and_is_said_once_after_it(self):
+        server = self.server
+        for doing, gate, during in (("her dance", "dancing", mock.patch.object(server.spatial, "dancing", return_value=True)),
+                                    ("a sentence", "busy", mock.patch.object(support.FakeRelay, "busy", return_value=True)),
+                                    ("between two sentences", "busy", mock.patch.object(server, "_live_lines", {Line(server)}))):
+            with self.subTest(doing):
+                server.speech = support.FakeRelay()
+                shown = len(self.feed("announce"))
+                item = server.timed.add("喝水", at=self.now + 60)
+                with during:
+                    self.now += 60
+                    server._timed_due()
+                    [due] = self.feed("announce")[shown:]
+                    self.assertEqual((due["kind"], due["level"], due["speak"], due["gate"], due["origin"]),
+                                     ("reminder_due", "P0", False, gate, item["id"]))
+                    self.now += 900  # it runs on long past the reminder's time
+                    server._timed_due()
+                    self.assertEqual(server.speech.calls, [])
+                    self.assertEqual(server.timed.get(item["id"])["state"], "due")
+                self.assertTrue(server._timed_waiting())
+                server._timed_due()
+                self.assertEqual([c[2] for c in server.speech.calls], ["日程提醒：喝水"])
+                self.assertEqual(len(self.feed("announce")), shown + 1, "the card shown meanwhile stands for it")
+                self.assertEqual(server.timed.get(item["id"])["state"], "done")
+                server._timed_due()
+                self.assertEqual(len(server.speech.calls), 1)
+                self.assertFalse(server._timed_waiting())
 
     def test_a_reminder_of_a_dance_waits_for_the_user_who_speaks_as_it_falls_due_or_as_the_dance_ends(self):
         for speaks_at_due in (True, False):

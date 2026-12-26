@@ -55,7 +55,7 @@ class TimedMixin:
                               **({"silent": True} if self._reminders_off() else {})})
 
     def _say_later(self):
-        if self.gate.check("reminder_due", TIMED) == "user_speaking" or self.speech is not None and self.speech.busy():
+        if self.gate.check("reminder_due", TIMED) == "user_speaking" or self.talks():
             return
         later, self._later = self._later, ()
         revisions = {ident: revision for _, due in later for ident, revision in due.items()}

@@ -334,7 +334,7 @@ class AnnounceMixin:
         if level == TIMED and not announcement.get("silent") and self._announces_aloud():
             refused = self.gate.check(kind, level)
             if refused in (None, "user_speaking"):
-                later = "dancing" if self.spatial.dancing() else refused
+                later = "dancing" if self.spatial.dancing() else refused or ("busy" if self.talks() else None)
         if announcement.get("silent"):
             speak, reason = False, None
         elif later is not None:
