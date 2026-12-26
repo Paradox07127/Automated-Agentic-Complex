@@ -1,5 +1,6 @@
 """Stage component payloads before signing, then write their manifests."""
 import hashlib
+import importlib.util
 import json
 import os
 from pathlib import Path, PurePosixPath
@@ -208,25 +209,19 @@ SITE_UNUSED = {
 # Type stubs, what a C or Cython build reads, and dist-info files neither an import nor importlib.metadata reads.
 SITE_UNUSED_FILES = ('*.pyi', 'py.typed', '*.c', '*.h', '*.hpp', '*.pyx', '*.pxd', '*.pxi', '*.a', '*.lib',
                      'RECORD', 'INSTALLER', 'REQUESTED', 'WHEEL')
-# The packages agentd imports at its start: only these ship their bytecode in runtime.python. The others load on demand,
-# where compiling them takes under 0.3 s.
-START_PACKAGES = ('anyio', 'certifi', 'h11', 'httpcore', 'httpx', 'idna', 'urllib3')
+# Precompile the pure Python startup dependencies. certifi reads its certificate file from disk.
+START_PACKAGES = ('anyio', 'h11', 'httpcore', 'httpx', 'idna', 'urllib3')
 
 # Standard library left out of python312.zip: getpath finds the prefix by os.py, and venv copies the scripts beside its __file__.
 STDLIB_UNZIPPED = ('os.py', 'venv')
-# Each .pyc names its source by its path in the zip, not the build host's.
-COMPILE_STDLIB = ('import pathlib, py_compile, sys\n'
-                  'root = pathlib.Path(sys.argv[1])\n'
-                  'for source in root.rglob("*.py"):\n'
-                  '    py_compile.compile(str(source), str(source.with_suffix(".pyc")), source.relative_to(root).as_posix(),\n'
-                  '                       doraise=True, invalidation_mode=py_compile.PycInvalidationMode.UNCHECKED_HASH)\n')
 # The runtime runs with -B and cannot write __pycache__ into the signed app, so without these every start compiles agentd
 # and what it imports again. Unchecked hash: the build's file dates do not survive signing and installing.
-COMPILE_TREE = ('import importlib.util, pathlib, py_compile, sys\n'
+COMPILE_TREE = ('import pathlib, py_compile, sys\n'
                 'root = pathlib.Path(sys.argv[1])\n'
-                'for source in [source for name in sys.argv[2:] for source in (root / name).rglob("*.py")]:\n'
-                '    py_compile.compile(str(source), importlib.util.cache_from_source(str(source)), source.relative_to(root).as_posix(),\n'
-                '                       doraise=True, invalidation_mode=py_compile.PycInvalidationMode.UNCHECKED_HASH)\n')
+                'for name in sys.argv[2:]:\n'
+                '    for source in (root / name).rglob("*.py"):\n'
+                '        py_compile.compile(str(source), dfile=source.relative_to(root).as_posix(), doraise=True,\n'
+                '                           invalidation_mode=py_compile.PycInvalidationMode.UNCHECKED_HASH)\n')
 
 
 def remove_empty_directories(root):
@@ -234,22 +229,28 @@ def remove_empty_directories(root):
         if not any(directory.iterdir()): directory.rmdir()
 
 
+def write_python_zip(archive, root, files, bytecode=zipfile.ZIP_DEFLATED):
+    """zipimport looks for .pyc beside .py."""
+    with zipfile.ZipFile(archive, 'x') as packed:
+        for path in sorted(files):
+            name, method = path, zipfile.ZIP_DEFLATED
+            if path.suffix == '.pyc':
+                name, method = Path(importlib.util.source_from_cache(path)).with_suffix('.pyc'), bytecode
+            packed.writestr(zipfile.ZipInfo(name.relative_to(root).as_posix()), path.read_bytes(), method)
+
+
 def zip_stdlib(python, stdlib, archive):
     """Move the .py files under stdlib, less _sysconfigdata_*.py and STDLIB_UNZIPPED, into archive as the .pyc the interpreter
     python compiles from each. Runs before site-packages is copied in; extension modules are no .py files."""
-    sources = sorted(path.relative_to(stdlib) for path in stdlib.rglob('*.py'))
-    sources = [relative for relative in sources
-               if relative.parts[0] not in STDLIB_UNZIPPED and not relative.parts[0].startswith('_sysconfigdata_')]
+    sources = [p.relative_to(stdlib) for p in stdlib.rglob('*.py')]
     with tempfile.TemporaryDirectory(prefix='.stdlib-', dir=archive.parent) as temporary:
         temporary = Path(temporary)
         for relative in sources:
+            if relative.parts[0] in STDLIB_UNZIPPED or relative.parts[0].startswith('_sysconfigdata_'): continue
             (temporary / relative).parent.mkdir(parents=True, exist_ok=True)
             (stdlib / relative).rename(temporary / relative)
-        subprocess.check_call([str(python), '-I', '-B', '-c', COMPILE_STDLIB, str(temporary)])
-        with zipfile.ZipFile(archive, 'x') as packed:
-            for relative in sources:
-                name = relative.with_suffix('.pyc')
-                packed.writestr(zipfile.ZipInfo(name.as_posix()), (temporary / name).read_bytes(), zipfile.ZIP_DEFLATED)
+        compile_tree(python, temporary)
+        write_python_zip(archive, temporary, temporary.rglob('*.pyc'))
     remove_empty_directories(stdlib)
 
 
@@ -273,6 +274,19 @@ def stage_site(prepared_site, site, platform):
     remove_empty_directories(site)
 
 
+def stage_libraries(python, stdlib, prepared_site, platform):
+    zip_stdlib(python, stdlib, stdlib.parent / 'python312.zip')
+    site = stdlib / 'site-packages'
+    stage_site(prepared_site, site, platform)
+    compile_tree(python, site, (*START_PACKAGES, 'certifi'))
+    # Keep source for inspect, and let the installer alone compress the bytecode read on every start.
+    packages = [path for path in site.iterdir() if path.name in START_PACKAGES]
+    files = (p for folder in packages for p in folder.rglob('*') if p.is_file())
+    write_python_zip(site / 'startup.zip', site, files, zipfile.ZIP_STORED)
+    (site / 'startup.pth').write_text('startup.zip\n', encoding='utf-8')
+    for folder in packages: shutil.rmtree(folder)
+
+
 def stage_runtime_python(stage, *, python, prepared_site):
     """Stage the stripped CPython prefix with its standard library in lib/python312.zip, and locked site-packages."""
     python = python.resolve()
@@ -286,10 +300,7 @@ def stage_runtime_python(stage, *, python, prepared_site):
     # The installer rewrote the build prefixes to its install path; /install is the prefix python-build-standalone builds with.
     for sysconfig in (runtime / 'lib/python3.12').glob('_sysconfigdata_*.py'):
         sysconfig.write_text(sysconfig.read_text(encoding='utf-8').replace(str(python), '/install'), encoding='utf-8')
-    zip_stdlib(python / 'bin/python3', runtime / 'lib/python3.12', runtime / 'lib/python312.zip')
-    runtime_site = runtime / 'lib/python3.12/site-packages'
-    stage_site(prepared_site, runtime_site, 'macos-arm64')
-    compile_tree(python / 'bin/python3', runtime_site, START_PACKAGES)
+    stage_libraries(python / 'bin/python3', runtime / 'lib/python3.12', prepared_site, 'macos-arm64')
     wrapper = runtime / 'bin/agentic-complex-python'
     wrapper.write_text('#!/bin/sh\nexec "$(dirname "$0")/python3" -I -B "$@"\n', encoding='utf-8'); wrapper.chmod(0o755)
     return dict(id='runtime.python', version=version, entrypoints={'python': 'bin/agentic-complex-python'},
@@ -312,10 +323,7 @@ def stage_runtime_python_windows(stage, *, python, prepared_site):
     runtime = stage / 'runtime.python/payload'
     shutil.copytree(python, runtime, ignore=lambda directory, names: [
         name for name in names if name == '__pycache__' or name.endswith('.pyc') or Path(directory, name) in skipped])
-    zip_stdlib(python / 'python.exe', runtime / 'Lib', runtime / 'python312.zip')
-    runtime_site = runtime / 'Lib/site-packages'
-    stage_site(prepared_site, runtime_site, 'windows-x64')
-    compile_tree(python / 'python.exe', runtime_site, START_PACKAGES)
+    stage_libraries(python / 'python.exe', runtime / 'Lib', prepared_site, 'windows-x64')
     return dict(id='runtime.python', version=version, entrypoints={'python': 'python.exe'}, provides={}, requires={})
 
 

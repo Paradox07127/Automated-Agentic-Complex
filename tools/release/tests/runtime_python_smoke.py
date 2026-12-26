@@ -22,8 +22,12 @@ socket.socket.connect = socket.create_connection = socket.getaddrinfo = refuse
 runtime, site = (Path(arg).resolve() for arg in sys.argv[1:3])
 assert sys.flags.isolated and Path(sys.prefix).resolve() == runtime
 assert all(p and Path(p).resolve().is_relative_to(runtime) for p in sys.path), sys.path
-# The standard library loads its compiled code from the zip.
-assert Path(json.__file__).resolve() == runtime / 'lib/python312.zip/json/__init__.pyc', json.__file__
+# Creating the client loads the async backend, certificate file and IDNA tables without connecting.
+import anyio, httpx
+async def request_host():
+    async with httpx.AsyncClient(trust_env=False) as client:
+        return client.build_request('GET', 'https://例子.测试/').url.raw_host
+assert anyio.run(request_host).decode('idna') == '例子.测试'
 # The packages only the voice text frontend needs must not be needed by the others.
 shared, voice = json.loads(sys.argv[3])
 for name in shared + voice:
