@@ -290,6 +290,13 @@ static napi_value RendezvousJS(napi_env env, napi_callback_info info) {
   return result;
 }
 
+static void SetReceiver(napi_env env, napi_value callback) {
+  generation++;
+  if (receiver) napi_delete_reference(env, receiver);
+  receiver = NULL;
+  if (callback) napi_create_reference(env, callback, 1, &receiver);
+}
+
 // start(onMessage: (json: string, surface: object | null, sequence: number) => void): drops
 // any earlier connection and sends the host `connected`, or does so right after the next hello when no host has said one. The
 // host's dead port, and a new host's hello, come as `{"event":"disconnected"}`.
@@ -303,9 +310,7 @@ static napi_value Start(napi_env env, napi_callback_info info) {
     Throw(env, "start(onMessage)");
     return NULL;
   }
-  generation++;
-  if (receiver) napi_delete_reference(env, receiver);
-  napi_create_reference(env, argv[0], 1, &receiver);
+  SetReceiver(env, argv[0]);
   if (!tsfn) {
     napi_value resource;
     napi_create_string_utf8(env, "preview", NAPI_AUTO_LENGTH, &resource);
@@ -353,7 +358,7 @@ static napi_value Send(napi_env env, napi_callback_info info) {
 
 // stop(): sends the host `disconnected`; nothing more of this connection reaches onMessage.
 static napi_value Stop(napi_env env, napi_callback_info info) {
-  generation++;
+  SetReceiver(env, NULL);
   if (queue) {
     dispatch_sync(queue, ^{
       if (started) SendText(host, DISCONNECTED);

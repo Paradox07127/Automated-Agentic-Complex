@@ -431,7 +431,6 @@ export class PreviewSession<S> {
         return;
       case 'disconnected':
         if (!this.connected) return;
-        this.connected = false;
         this.endConnection();
         // A service that is there but refuses this process (a `reason`) stays refused; one that went away comes back.
         const returns = this.selection !== null && failureOf(message) === null;

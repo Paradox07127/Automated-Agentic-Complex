@@ -89,7 +89,6 @@ export class PipeTransport implements PreviewTransport<PreviewSurface> {
   private readonly options: PipeTransportOptions;
   private peer: Peer | null = null;
   private receiver: ((message: Json, surface: PreviewSurface | null, sequence: number) => void) | null = null;
-  private started = false;
   private pending: Json[] = [];
   /** Bumped by start and stop; a disconnect of an older connection is not delivered. */
   private generation = 0;
@@ -105,14 +104,13 @@ export class PipeTransport implements PreviewTransport<PreviewSurface> {
   start(onMessage: (message: Json, surface: PreviewSurface | null, sequence: number) => void): void {
     this.generation += 1;
     this.receiver = onMessage;
-    this.started = true;
     this.pending = [];
     if (this.peer?.adapter === 'same') this.write({ event: 'connected' });
     else if (this.peer?.adapter === 'other') this.endStarted('preview_adapter_mismatch');
   }
 
   send(message: Json): boolean {
-    if (!this.started) return false;
+    if (!this.receiver) return false;
     if (this.peer?.adapter === 'same') return this.write(message);
     if (this.pending.length === MAX_PENDING) return false;
     this.pending.push(message);
@@ -121,8 +119,8 @@ export class PipeTransport implements PreviewTransport<PreviewSurface> {
 
   stop(): void {
     this.generation += 1;
-    if (this.started && this.peer?.adapter === 'same') this.write({ event: 'disconnected' });
-    this.started = false;
+    if (this.receiver && this.peer?.adapter === 'same') this.write({ event: 'disconnected' });
+    this.receiver = null;
     this.pending = [];
     // The efw frees the ring on `disconnected`; the handles here would keep its textures.
     if (this.peer) this.closeRing(this.peer);
@@ -135,10 +133,10 @@ export class PipeTransport implements PreviewTransport<PreviewSurface> {
   private message(message: Json): void {
     if (message.event === 'hello') return this.hello(message);
     const peer = this.peer;
-    if (!this.started || peer?.adapter !== 'same') return;
+    if (!this.receiver || peer?.adapter !== 'same') return;
     if (message.event === 'ring') return this.ring(peer, message);
     if (message.event === 'frame') return this.frame(peer, message);
-    this.receiver!(message, null, 0);
+    this.receiver(message, null, 0);
   }
 
   private hello(message: Json): void {
@@ -162,7 +160,7 @@ export class PipeTransport implements PreviewTransport<PreviewSurface> {
       }
       peer.adapter = 'same';
       this.options.log(`character preview adapter luid=${String(message.luid)} gpu=${cardIds(gpu)} (the GPU process's and the efw's)`);
-      if (!this.started) return;
+      if (!this.receiver) return;
       this.write({ event: 'connected' });
       for (const kept of this.pending) this.write(kept);
       this.pending = [];
@@ -215,10 +213,10 @@ export class PipeTransport implements PreviewTransport<PreviewSurface> {
 
   /** The started connection ends with one `disconnected`, `reason` the page's when it is not the service's going away. */
   private endStarted(reason?: string): void {
-    if (!this.started) return;
-    this.started = false;
+    const receiver = this.receiver, generation = this.generation;
+    if (!receiver) return;
+    this.receiver = null;
     this.pending = [];
-    const receiver = this.receiver!, generation = this.generation;
     const message = reason === undefined ? { event: 'disconnected' } : { event: 'disconnected', reason };
     // As the macOS addon delivers it: after the call that caused it, so a start's caller has seen start return.
     queueMicrotask(() => { if (generation === this.generation) receiver(message, null, 0); });
