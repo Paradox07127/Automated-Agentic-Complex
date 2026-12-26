@@ -71,13 +71,13 @@ In [Claude Code Desktop Approvals](app:features/hooks), click “Uninstall” an
 In [Features › Agent Sessions](app:features/plugins.coding_sessions), click “Turn Off”.
 
 > [!WARNING]
-> Turning it off asks you first. It turns off only when you click “Turn Off and Delete”. The session content she recorded and the projects organized from it are deleted. All segments in [Recap](review.en.md) and the daily and weekly reports that used them are deleted too. This cannot be undone. An installed desktop approval is uninstalled by itself, and requests still waiting for approval go back to the terminal, where you answer them. Claude Code’s and Codex’s own records are not affected.
+> Clicking “Turn Off and Delete” deletes the sessions the app recorded, project updates and reports based on them, and all raw screen records and screenshots. This cannot be undone. [Recap](review.en.md) keeps segments based solely on screen activity. The app uninstalls desktop approvals and returns pending requests to your terminal. Claude Code and Codex keep their own records.
 
 ## Privacy
 
 - What she reads is stored on your computer. Each step is one short line: at most 2,000 characters of what you send, the first 1,500 of a reply, and a tool call’s command or file path, with one more sentence for a test or a failure. This text stays 24 hours. Session titles, project folders and the names of tools used stay 50 hours. Projects organized from them stay until you delete them.
 - The feature itself uses no model usage. But when you chat with her, or when she writes reports or organizes projects, session content is sent to the model you chose.
-- What you type to a coding tool is session content, and only this switch governs it. [Read What I Type](app:features/typing) covers the text in input fields; turning it off leaves session records and projects as they are, and session content not organized yet too. Turning off that switch, or any other that shares what is on screen, deletes only the screen observations and the daily and weekly reports that used them.
+- Agent Sessions controls what the app records from your conversations with coding tools. Turning off [Read What I Type](app:features/typing) clears raw screen records and deletes summaries, memories and reports that used that option. Session records stay, including any that she has yet to organize.
 - Exclude by window title in the [Exclusion List](../privacy/filters.en.md), and sessions whose title or project folder matches are not recorded.
 - While DND is on, she does not read sessions either.
 

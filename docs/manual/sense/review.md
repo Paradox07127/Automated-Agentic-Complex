@@ -15,9 +15,9 @@ related: memory, screen-awareness, daily-brief, coding-sessions, local-data
 | 页签 | 要打开 |
 | --- | --- |
 | [回顾](app:memory/activity) | [屏幕感知](app:features/plugins.screen_awareness)，再打开它下面至少一项，例如[读取屏幕文字](app:features/wintext) |
-| [项目](app:memory/projects) | [屏幕感知](app:features/plugins.screen_awareness)、[每日简报](app:features/plugins.daily_brief)、[智能体会话](app:features/plugins.coding_sessions)，三个都开着才整理新的；开着每日简报时，以前整理好的照常能看 |
+| [项目](app:memory/projects) | 打开记忆页顶部的「自动记录」和[每日简报](app:features/plugins.daily_brief)。要整理新的编程会话，还要打开[屏幕感知](app:features/plugins.screen_awareness)和[智能体会话](app:features/plugins.coding_sessions) |
 
-记忆页顶上的「自动记录」也要开着。关着时，她不再整理新的片段和项目。
+关掉「自动记录」会暂停自动记忆和整理项目。**屏幕感知仍会记录并整理工作片段**。要停止后台观察，请关掉[屏幕感知](app:features/plugins.screen_awareness)。这两个开关都不会删除已有记录。
 
 整理要用你选的模型，会花一点用量，也受[每日上限](../basics/usage-cap.md)限制。
 
@@ -40,7 +40,7 @@ related: memory, screen-awareness, daily-brief, coding-sessions, local-data
 
 点一段，右边是全文。想看她当时读到的文字或截图，在左边换到「原始观察」，找同一时间的那几条。文字太长时，点「继续读取」。
 
-写着「该来源已过期、已被排除或无读取权限」，是原文已经到期删掉了，片段本身还在。
+看到「该来源已过期、已被排除或无读取权限」时，原文可能已到期，或被排除名单、读取权限挡住了。原文到期后，工作片段还可以保留一段时间。
 
 ### 写错了怎么办
 
@@ -75,8 +75,8 @@ related: memory, screen-awareness, daily-brief, coding-sessions, local-data
 | --- | --- | --- |
 | [清除最近观察记录](app:features/delrecent)，选 15 分钟、1 小时或今日 | 那段时间的片段和原始观察，由它们得出的记忆，以及用到它们的日报和周报。别的日报和周报留着 | 会话留着，每天的进展随日报走 |
 | [清空活动记录](app:features/delact) | 所有片段和原始观察，由它们得出的记忆，全部日报和周报，以及全部对话轮次的执行轨迹 | 会话留着，每天的进展删掉 |
-| 关掉[智能体会话](app:features/plugins.coding_sessions) | 会话内容、所有片段和原始观察，以及用到它们的日报和周报 | 会话和用到它们的进展都删掉 |
-| 关掉屏幕感知里的读取选项，例如[读取屏幕文字](app:features/wintext) | 所有片段和原始观察，以及用到那项内容的日报、周报 | 会话留着，用到那项内容的进展删掉 |
+| 关掉[智能体会话](app:features/plugins.coding_sessions) | 应用记下的会话内容、用到它的日报和周报，以及全部原始屏幕记录和截图。仅根据屏幕整理的工作片段留着 | 会话和用到它们的进展都删掉 |
+| 关掉屏幕感知里的读取选项，例如[读取屏幕文字](app:features/wintext) | 全部原始屏幕记录和截图，以及用到该选项的工作片段、衍生记忆、日报和周报 | 会话留着，用到该选项的进展删掉 |
 | [删除所有本地数据](app:settings/privacy/delall) | 全部，包括对话和记忆 | 删掉 |
 
 清空活动记录时，读过观察的回复也一并收回：聊天气泡里的话不变，但它们在任务页和诊断页里的步骤文字、它们派出的后台任务的标题、指令和结果都会清空，还没做完的任务会停下，交付的内容会隐藏，写着「该版本已撤回」。清除最近观察记录时，只收回那段时间里还在进行、并且读过观察的回复。

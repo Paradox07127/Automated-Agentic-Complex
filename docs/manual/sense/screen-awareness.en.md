@@ -33,7 +33,7 @@ These three switches decide what else she knows. You were asked once when you tu
 | [Background Screenshots](app:features/bgshot) | What is in a window with too little text; with “Read Text on Screen” off, what is in every front window. See below |
 
 > [!WARNING]
-> When you turn off one of them, the app asks you first. Once you confirm, what that option collected is deleted. All segments in [Recap](review.en.md) and the daily and weekly reports that used it are deleted too. This cannot be undone. Turning off “Read Text on Screen” also deletes the memories made from text on screen.
+> Turning off any of these options asks for confirmation. Once you confirm, the app deletes all raw screen records and screenshots. It also deletes [Recap segments](review.en.md), derived memories, daily reports and weekly reports that used that option. This cannot be undone. Segments that used only other options stay available.
 
 “Read Window Text”, “Allow Reading Web Page Text” and “Record Action Timeline” are now one switch, “Read Text on Screen”. If only some of them were on, it is off after the update and the app asks you once whether to turn it on. If “Background Screenshots” was on and those three were not all on, background screenshots stop too, and the same card asks about them. Until you answer, nothing new is read or captured. What was collected is kept: you can still see it in Review, she no longer uses it, and it stays until you turn that option off or it expires. “Cancel” leaves it that way. For each one still off when you click “OK”, the app asks before it deletes what that one collected.
 
@@ -47,7 +47,7 @@ On Windows, apps installed from the Microsoft Store (such as Notepad) are read l
 
 - It adds model usage. Together with the screenshots of Read My Screen, the limit is 1500 screenshots in 24 hours.
 - Screenshots stay on your computer for 2 hours. **Text in screenshots is not masked.**
-- Turning it off asks you first. Once you confirm, the summaries and memories made from these screenshots are deleted, and all segments and the daily and weekly reports that used them are deleted too.
+- Turning it off also clears all raw screen records and screenshots. It deletes segments, derived memories and reports that used background screenshots.
 
 It does not affect “Attach Screenshots” of Read My Screen, which only covers the times you ask her to look.
 

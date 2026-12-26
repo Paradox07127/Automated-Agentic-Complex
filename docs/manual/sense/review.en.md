@@ -15,9 +15,9 @@ Besides “Profile”, the [Memory](app:memory) page has two more tabs. “Recap
 | Tab | Turn on |
 | --- | --- |
 | [Recap](app:memory/activity) | [Screen Awareness](app:features/plugins.screen_awareness), and at least one option under it, such as [Read Text on Screen](app:features/wintext) |
-| [Projects](app:memory/projects) | [Screen Awareness](app:features/plugins.screen_awareness), [Daily Report](app:features/plugins.daily_brief) and [Agent Sessions](app:features/plugins.coding_sessions), all three to organize new work; with Daily Report on, what is already organized still shows |
+| [Projects](app:memory/projects) | Turn on “Auto Record” at the top of Memory and [Daily Report](app:features/plugins.daily_brief). To organize new coding sessions, also turn on [Screen Awareness](app:features/plugins.screen_awareness) and [Agent Sessions](app:features/plugins.coding_sessions) |
 
-“Auto Record” at the top of the Memory page must be on too. While it is off, she organizes no new segments or projects.
+Turning off “Auto Record” pauses automatic memory and project updates. **Screen Awareness still records activity and writes segments.** To stop background observation, turn off [Screen Awareness](app:features/plugins.screen_awareness). Both switches leave existing records in place.
 
 Organizing uses the model you chose. It costs a little usage and is subject to the [daily limit](../basics/usage-cap.en.md).
 
@@ -40,7 +40,7 @@ The middle is in time order, in groups of 10 minutes.
 
 Click a segment to read all of it on the right. To see the text or screenshots she read at the time, switch to “Observations” on the left and find the entries of the same time. If the text is long, click “Continue Reading”.
 
-“This source has expired, been excluded or can’t be read” means the original has expired and was deleted. The segment itself is still there.
+If you see “This source has expired, been excluded or can’t be read”, the original may have expired or your exclusion list or permissions may block access. A segment can remain available after the original expires.
 
 ### If something is wrong
 
@@ -75,8 +75,8 @@ For how long other records are kept, see [Local Data](../privacy/local-data.en.m
 | --- | --- | --- |
 | [Clear Recent Observations](app:features/delrecent), choosing 15 minutes, 1 hour or today | Segments and observations of that period, memories taken from them, and the daily and weekly reports that used them. Other daily and weekly reports stay | Sessions are kept; the daily progress goes with its reports |
 | [Clear Activity Records](app:features/delact) | All segments and observations, memories taken from them, every daily and weekly report, and the steps of all chat turns | Sessions are kept; the daily progress is deleted |
-| Turning off [Agent Sessions](app:features/plugins.coding_sessions) | Session content, all segments and observations, and the daily and weekly reports that used them | Sessions and the progress that used them are deleted |
-| Turning off a reading option of Screen Awareness, such as [Read Text on Screen](app:features/wintext) | All segments and observations, and the daily and weekly reports that used that content | Sessions are kept; the progress that used that content is deleted |
+| Turning off [Agent Sessions](app:features/plugins.coding_sessions) | Session content recorded by the app, reports that used it, and all raw screen records and screenshots. Segments based solely on screen activity stay available | Sessions and progress based on them are deleted |
+| Turning off a Screen Awareness option such as [Read Text on Screen](app:features/wintext) | All raw screen records and screenshots, plus segments, derived memories, daily reports and weekly reports that used that option | Sessions stay. Progress based on that option is deleted |
 | [Delete All Local Data](app:settings/privacy/delall) | Everything, conversations and memories included | Deleted |
 
 Clearing activity records also takes back the replies that read observations. The words in the chat bubbles stay. But their step text on the Tasks and diagnostics pages, and the titles, instructions and results of the background tasks they sent, are emptied. Unfinished tasks stop, and what they delivered is hidden and says “This version was withdrawn”. Clearing recent observations takes back only replies of that period that are still running and read observations.
