@@ -19,6 +19,12 @@ it.each([
   [JSON.stringify({ path: 'C:\\Users\\Alice\\Desktop\\a.txt' }), 'Alice'],
   ['Authorization: Bearer abc123', 'abc123'],
   ['api_key=syntheticProviderKey123456789', 'synthetic'],
+  ['API Key = "sample fields 42"', 'sample'],
+  ['passphrase="sample phrase 42"', 'phrase 42'],
+  ['账户密码：SampleOnly42', 'SampleOnly'],
+  ['APIキー：SampleOnly42', 'SampleOnly'],
+  ['密码：“SampleOnly42”，请重试', 'SampleOnly'],
+  ['{"アクセストークン":"SampleOnly42"}', 'SampleOnly'],
   ['{"password":"hunter2-very-secret"}', 'hunter2'],
   ['password="correct horse battery staple"', 'staple'],
   ["{'token': 'abc def'}", 'def'],
@@ -39,7 +45,11 @@ it('a token on the line after its header is no exception', () => {
   expect(report('request headers:', ['  Authorization: Bearer', '    s3cr3tOpaqueTokenValue123456'])).not.toContain('s3cr3t');
 });
 
+it.each(['访问令牌：已过期，请重新登录后再试', 'パスワード：入力してください'])('keeps a sentence after a Chinese or Japanese label: %s', (line) => {
+  expect(report(line)).toContain(line);
+});
+
 it('keeps the words a fix needs', () => {
-  const out = report('request failed for /Users/alice/work code=rate_limited trace_id=9f3a77 {"model": "gpt-5"}');
-  for (const word of ['/work', 'code=rate_limited', 'trace_id=9f3a77', '{"model": "gpt-5"}']) expect(out).toContain(word);
+  const out = report('pplx-api-client-for-python request failed for /Users/alice/work code=rate_limited trace_id=9f3a77 {"model": "gpt-5"}');
+  for (const word of ['pplx-api-client-for-python', '/work', 'code=rate_limited', 'trace_id=9f3a77', '{"model": "gpt-5"}']) expect(out).toContain(word);
 });

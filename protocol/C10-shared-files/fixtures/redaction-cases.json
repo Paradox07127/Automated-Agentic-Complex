@@ -3,6 +3,7 @@
   "keys": [
     "sk-ant-api03-AbCdEf1234567890xyz", "sk-proj-AbCdEf1234567890xyzW", "xai-AbCdEfGhIjKlMnOpQrStUvWxYz0123456789", "AIzaSyA1234567890abcdefghijklmnopqrstuv",
     "ghp_AbCdEfGhIjKlMnOpQrStUvWxYz0123456789", "github_pat_11ABCDEFG0abcdefghijkl_mnop", "glpat-AbCdEfGhIjKlMnOpQrSt", "hf_AbCdEfGhIjKlMnOpQrStUvWxYzAbCdEfGh",
+    "gsk_ExampleExampleExample1", "pplx-ExampleExampleExample1",
     "npm_AbCdEfGh1234567890IjKlMnOpQrStUvWx01", "xoxb-1234567890-abcdefABCDEF", "AKIA1234567890ABCDEF", "AGE-SECRET-KEY-1QPZRY9X8GF2TVDW0S3JN54KHCE6MUA7LQPZRY9X8GF2TVDW0S3JN54KH",
     "eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjM0NTY3ODkwIn0.SflKxwRJSMeKKF2QT4fwpMeJf36POk6yJV"
   ],
@@ -167,6 +168,9 @@
     {"name": "Chinese and Japanese labels of a key, a token or a password", "text": "密钥：abcd1234efgh5678\nAPI 密钥：abcd1234\n密鑰: abcd1234\n秘钥=abcd1234\n金钥：abcd1234\n访问令牌：abcd1234\n密钥是abcd1234\nパスワード：hunter22x\n暗証番号：4821\n令牌：\nabcd1234", "redacted": "密钥：[已遮蔽:密钥]\nAPI 密钥：[已遮蔽:密钥]\n密鑰: [已遮蔽:密钥]\n秘钥=[已遮蔽:密钥]\n金钥：[已遮蔽:密钥]\n访问令牌：[已遮蔽:密钥]\n密钥是[已遮蔽:密钥]\nパスワード：[已遮蔽:密钥]\n暗証番号：[已遮蔽:密钥]\n令牌：\n[已遮蔽:密钥]"},
     {"name": "those labels in prose stay", "text": "密钥：请联系管理员\n令牌是什么\n密钥：256 位\nパスワード：忘れた場合", "redacted": "密钥：请联系管理员\n令牌是什么\n密钥：256 位\nパスワード：忘れた場合"},
     {"name": "a passcode", "text": "Passcode: 12345678", "redacted": "Passcode: [已遮蔽:密钥]"},
+    {"name": "labeled passphrases and Japanese API keys", "text": "Passphrase = \"sample phrase 42\"\nAPIキー：Abcd4567\nAPI キー:\nAbcd4567\nパスコード：Abcd4567\nアクセストークン: Abcd4567", "redacted": "Passphrase = \"[已遮蔽:密钥]\"\nAPIキー：[已遮蔽:密钥]\nAPI キー:\n[已遮蔽:密钥]\nパスコード：[已遮蔽:密钥]\nアクセストークン: [已遮蔽:密钥]"},
+    {"name": "localized API key and token fields in JSON", "text": "{\"API 密钥\":\"演示\",\"API金鑰\":\"範例\",\"访问令牌\":\"样例\",\"apiキー\":\"サンプル\",\"トークン\":\"テスト\",\"トークン数\":720}", "redacted": "{\"API 密钥\":\"[已遮蔽:密钥]\",\"API金鑰\":\"[已遮蔽:密钥]\",\"访问令牌\":\"[已遮蔽:密钥]\",\"apiキー\":\"[已遮蔽:密钥]\",\"トークン\":\"[已遮蔽:密钥]\",\"トークン数\":720}"},
+    {"name": "instructions and token counts stay visible", "text": "パスコードを入力してください。APIキー：未設定。トークン数：3200。Passphrase length: 20", "redacted": "パスコードを入力してください。APIキー：未設定。トークン数：3200。Passphrase length: 20"},
     {"name": "xAI, Groq and Perplexity keys; words with their heads stay", "text": "use xai-ExampleExampleExample1, gsk_ExampleExampleExample1 or pplx-ExampleExampleExample1; not xai-powered-search-assistant or pplx-api-client-for-python", "redacted": "use [已遮蔽:密钥], [已遮蔽:密钥] or [已遮蔽:密钥]; not xai-powered-search-assistant or pplx-api-client-for-python"}
   ],
   "generated": {

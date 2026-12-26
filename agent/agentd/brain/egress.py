@@ -12,22 +12,23 @@ import threading
 import unicodedata
 
 
+_PASSWORD = r"pass(?:word|wd|code|phrase)"
 _SECRET_WORD = r"client[_-]?secret|secret key|secret|private[ _-]?key|access[ _-]?key|api[ _-]?key"
 _SECRET_NAME = (rf"(?i:(?:{_SECRET_WORD})"
                 rf"(?:(?:[_-]|(?-i:(?<=[a-z0-9])(?=[A-Z])))"
                 rf"(?!(?:{_SECRET_WORD})(?-i:(?![A-Za-z0-9])|(?<=[a-z0-9])(?=[A-Z])))"
                 r"(?-i:[A-Z]+[a-z0-9]*|[a-z0-9]+))*+|"
-                r"access[_-]?token|refresh[_-]?token|token|passwd|passcode|password|authorization)")
+                rf"access[_-]?token|refresh[_-]?token|token|{_PASSWORD}|authorization)")
 _NAME_START = r"(?:(?<![A-Za-z0-9])|(?<=[a-z0-9])(?=[A-Z]))"
 _NAMED = r"(?:(?<![A-Za-z0-9])[\"']?|(?<=[a-z0-9])(?=[A-Z]))"
 _SPACE = r"[ \t\u00a0\u2000-\u200a\u202f\u3000]"
 _SEP = rf"(?:[\"']{_SPACE}*:{_SPACE}*\r?\n{_SPACE}*(?=[\"'])|[\"']?{_SPACE}*[:=]{_SPACE}*)"
-_GLUED = (r"(?<![A-Za-z0-9_])(?!gh[pousr]_|github_pat_)[A-Za-z0-9_]+"
-          r"(?i:password|passwd|secret|token|access[_-]?key|api[_-]?key|private[_-]?key|authorization)"
-          rf"[\"']?{_SPACE}*[:=]{_SPACE}*")
+_LINE_NAME = (r"(?<![A-Za-z0-9_])(?!gh[pousr]_|github_pat_)[A-Za-z0-9_]+"
+              rf"(?i:{_PASSWORD}|secret|token|access[_-]?key|api[_-]?key|private[_-]?key|authorization)")
+_GLUED = rf"{_LINE_NAME}[\"']?{_SPACE}*[:=]{_SPACE}*"
 _QUOTED = r"\"(?:\\[\s\S]|[^\"\\])*(?:\"|\\?\Z)|'(?:\\[\s\S]|[^'\\])*(?:'|\\?\Z)"
 _VALUE = (rf"(?:[^\s,;，；。、\"'<>}}]|>(?=[^\s,;，；。、\"'}}])|<(?![^<>\r\n]*>(?:(?![^\s,;，；。、\"'}}])|"
-          rf"[A-Za-z0-9_-]*(?i:password|passwd|secret|token|key|authorization)[\"']?{_SPACE}*[:=])))"
+          rf"[A-Za-z0-9_-]*(?i:{_PASSWORD}|secret|token|key|authorization)[\"']?{_SPACE}*[:=])))"
           r"(?:[^\s,;，；。、\"'}]|；(?![A-Za-z0-9_-]+[:=])(?=[\x21-\x7e])(?![,;\"'}]))*"
           rf"(?:(?<=[:=：＝]){_SPACE}*(?:{_QUOTED}))?")
 _GAP = rf"(?:{_SPACE}|[\r\n\u2028\u2029])+"
@@ -305,15 +306,14 @@ _URL_PASSWORD = re.compile(r"(?<=[A-Za-z0-9])://[^\x00-\x20\x7f-\U0010ffff\"'#/:
 _PASSWORD_CHAR = r"(?:(?!\[已遮蔽:)[!#-&(-+\--:=?-|~])"
 _PASSWORD_END = rf"(?!{_PASSWORD_CHAR}|[位个個字])"
 _PASSWORD_QUOTED = r"\"([ !#-~]{4,})\"|'([ -&(-~]{4,})'"
-_PASSWORD_LABEL = "(?:密码|密碼|口令|密钥|密鑰|秘钥|金钥|令牌|パスワード|暗証番号)"
-_CHINESE_PASSWORD = re.compile(
+_PASSWORD_LABEL = (rf"(?:密码|密碼|口令|(?:(?i:api){_SPACE}*)?(?:密钥|密鑰|秘钥|秘鑰|金钥|金鑰)|(?:访问|存取|刷新)?令牌|"
+                   rf"パスワード|パスコード|パスフレーズ|暗証番号|(?i:api){_SPACE}*キー|(?:アクセス|リフレッシュ)?トークン)")
+_CJK_SECRET = re.compile(
     rf"{_PASSWORD_LABEL}[\"']?{_SPACE}*(?:(?:(?:是|为|為){_SPACE}*)?[:：=＝]{_SPACE}*"
     rf"(?:{_PASSWORD_QUOTED}|[“‘「『]?({_PASSWORD_CHAR}{{4,}}){_PASSWORD_END})|"
     rf"(?:是|为|為){_SPACE}*(?:{_PASSWORD_QUOTED}|[“‘「『]?((?={_PASSWORD_CHAR}*[0-9]){_PASSWORD_CHAR}{{6,}}){_PASSWORD_END}))")
 _LINE_BREAK = rf"[\"']?{_SPACE}*[:=：＝]{_SPACE}*(?:\r?\n{_SPACE}*)+"
 _LABEL_END = re.compile(rf"[:=：＝]{_SPACE}*\r?\n")
-_LINE_NAME = (r"(?:(?<![A-Za-z0-9_])(?!gh[pousr]_|github_pat_)[A-Za-z0-9_]+"
-              r"(?i:password|passwd|secret|token|access[_-]?key|api[_-]?key|private[_-]?key|authorization))")
 _LINE_TOKEN = r"[^\t-\r\x1c-\x20\x85\xa0\u1680\u2000-\u200a\u2028\u2029\u202f\u205f\u3000,;\"'}]"
 _NEXT_LINE = tuple(re.compile(pattern) for pattern in (
     rf"{_PASSWORD_LABEL}{_LINE_BREAK}(?:{_PASSWORD_QUOTED}|[“‘「『]?({_PASSWORD_CHAR}{{4,}}){_PASSWORD_END})",
@@ -443,7 +443,7 @@ def _prefixed_spans(text):
 
 def _password_spans(text):
     next_line = _NEXT_LINE if _LABEL_END.search(text) else ()
-    return [m.span(m.lastindex) for pattern in (_URL_PASSWORD, _CHINESE_PASSWORD, *next_line)
+    return [m.span(m.lastindex) for pattern in (_URL_PASSWORD, _CJK_SECRET, *next_line)
             for m in pattern.finditer(text)]
 
 
