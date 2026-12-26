@@ -40,7 +40,8 @@ function TextSetting({ title, value, onSave }: { title: string; value: string; o
   return <Field label={title} size="sm" value={draft} onChange={setDraft} onBlur={() => void save()} />;
 }
 
-function SettingRow({ row, onSave }: { row: UserPluginSetting; onSave: (value: unknown) => Promise<boolean> }) {
+function SettingRow({ row, onSave, disabled }: { row: UserPluginSetting; onSave: (value: unknown) => Promise<boolean>; disabled: boolean }) {
+  const { t } = useTranslation('settings');
   const title = localized(row.title);
   let control: ReactNode;
   if (row.kind === 'switch') control = <Switch checked={row.value} label={title} onChange={onSave} />;
@@ -49,7 +50,7 @@ function SettingRow({ row, onSave }: { row: UserPluginSetting; onSave: (value: u
   else if (row.kind === 'slider')
     control = <SettleSlider value={row.value} min={row.min} max={row.max} step={row.step} defaultValue={row.default} label={title} onSettle={onSave} />;
   else control = <TextSetting title={title} value={row.value} onSave={onSave} />;
-  return <SRow id={`plugin-${row.key}`} title={title} control={control} data-row={row.key} />;
+  return <SRow id={`plugin-${row.key}`} title={title} control={control} data-row={row.key} disabled={disabled} disabledReason={t('featureBoard.settingsOff')} />;
 }
 
 /** A user plug-in's switch and settings, saved with agentd's PUT /plugins/:id; false when agentd refused. */
@@ -180,7 +181,7 @@ export function PluginDetail({ entry, graph, items, on, onPick, onRemoved }: Plu
             {p.settings.length ? (
               <div className={styles.rows}>
                 {p.settings.map((row) => (
-                  <SettingRow key={row.key} row={row} onSave={(value) => save({ settings: { [row.key]: value } })} />
+                  <SettingRow key={row.key} row={row} disabled={!p.on} onSave={(value) => save({ settings: { [row.key]: value } })} />
                 ))}
               </div>
             ) : (

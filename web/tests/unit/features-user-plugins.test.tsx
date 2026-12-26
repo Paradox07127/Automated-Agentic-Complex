@@ -60,6 +60,17 @@ describe('功能 canvas from GET /plugins', () => {
       expect(panel.textContent).not.toContain('屏幕录制 · 未授权');
     });
 
+    it('keeps a plug-in’s own settings disabled while it is off', async () => {
+      await mount(`&item=${USER_PLUGIN.id}`);
+      const panel = await screen.findByRole('complementary', { name: '截图翻译' });
+      const setting = () => within(panel).getByRole('group', { name: '翻成' });
+      await act(async () => void fireEvent.click(within(panel).getByRole('button', { name: '关闭' })));
+      await waitFor(() => expect(within(panel).getByRole('button', { name: '开启' })).toBeTruthy());
+      expect(setting().getAttribute('aria-disabled')).toBe('true');
+      await act(async () => void fireEvent.click(within(panel).getByRole('button', { name: '开启' })));
+      await waitFor(() => expect(setting().getAttribute('aria-disabled')).toBeNull());
+    });
+
     it('makes a plug-in with the form, turns on what it reads with, and edits it with the same form', async () => {
       pluginsOn('light_ai');
       await mount();
