@@ -182,6 +182,9 @@ export class RendererSupervisor extends ChildSupervisor<RendererOptions> {
     const character = this.options.character();
     // A text-only character, or none, has nothing to show; stopped hides the loading panel without an error.
     if (character === '' || this.config.characters.find((c) => c.id === character)?.renderEnabled === false) {
+      // A load failure can also leave no launchable character. Do not call that an empty library.
+      if (character) this.log('avatar idle=text');
+      else if (!this.config.characters.length && !this.config.warnings.length) this.log('avatar idle=empty');
       return this.setState({ kind: 'stopped' });
     }
     const link = this.options.link;

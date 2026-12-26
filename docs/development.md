@@ -65,7 +65,7 @@ config.json 在主检出的 `.local/cache/dev-console/support/`（外壳的支�
 python3 -I tools/dev/dev_console.py --check [--catalog <current.json>] [外壳参数…]
 ```
 
-`--check` 不起开发控制台，用一个临时支持目录（日志也在里面）起 web 和外壳，依次等 vite 监听、外壳构建完并起来、agentd 的 `/health` 回 `ok`、渲染器的 hello（`companion.log` 里的 `HOSTLINK hello character=`；没有渲染器源码时不等这一步），然后全部停下，打印一行 `DEV-CONSOLE-CHECK pass: …` 或 `DEV-CONSOLE-CHECK fail at <步骤> (…); passed …; logs in <临时目录>`，退出码 0 或 1。通过时删掉临时目录，失败时留着。它会开外壳和渲染器的窗口，要在有桌面的会话里跑。
+运行 `--check` 需要桌面会话。它在临时目录暂存语音引擎、配置、服务数据和日志，打开开发版外壳，依次检查 Vite、外壳构建与启动、agentd 的 `/health` 和渲染器握手。没有渲染器源码时跳过握手。角色库为空或当前角色只支持文字时，外壳说明无需启动渲染器，检查据此结束。需要绘制角色时，仍须在 `companion.log` 中收到 `HOSTLINK hello character=`。检查结束后停止各进程。通过时打印 `DEV-CONSOLE-CHECK pass`，删除临时目录，以 0 退出。失败时打印失败步骤、已通过的步骤和日志目录，保留临时目录，以 1 退出。
 
 若只需脱离外壳调试网页 UI 与样式，可直接在 `web/` 启动开发服务器（使用内置 Fake Bridge 与 Mock 数据）：
 

@@ -65,7 +65,7 @@ The console's own arguments (not passed to the shell): `--help`; `--release-rend
 python3 -I tools/dev/dev_console.py --check [--catalog <current.json>] [shell arguments…]
 ```
 
-`--check` starts no console. With a temporary support directory (logs included) it starts web and the shell, waits in turn for vite to listen, the shell to build and start, agentd's `/health` to answer `ok` and the renderer's hello (`HOSTLINK hello character=` in `companion.log`; not waited for without the renderer source), then stops everything and prints one line, `DEV-CONSOLE-CHECK pass: …` or `DEV-CONSOLE-CHECK fail at <step> (…); passed …; logs in <temporary dir>`, with exit code 0 or 1. A pass deletes the temporary directory; a failure keeps it. It opens the shell's and renderer's windows, so run it in a session with a desktop.
+Run `--check` in a desktop session. It stages the voice engines, configuration, service data and logs in a temporary directory and opens the development shell. It checks Vite, the shell build and launch, agentd’s `/health` and the renderer’s handshake in order. Without renderer sources it skips the last check. For an empty library or a text-only character, the shell reports that no renderer is needed. When the character is drawn, the check still waits for `HOSTLINK hello character=` in `companion.log`. It stops the processes when done. A pass prints `DEV-CONSOLE-CHECK pass`, removes the temporary directory and exits 0. A failure prints the failed step, completed steps and log directory, keeps the directory and exits 1.
 
 To debug only Web UI layout and styling with the built-in fake bridge and mock fixtures:
 

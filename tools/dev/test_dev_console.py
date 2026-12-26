@@ -121,6 +121,24 @@ class ShellTest(unittest.TestCase):
             shell.phase = 'running'
             self.assertEqual(shell.snapshot()['phase'], 'gpuHold')
 
+    def test_a_check_requires_a_handshake_only_for_a_rendered_character(self):
+        root = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        log = root / 'support/logs/companion.log'
+        log.parent.mkdir(parents=True)
+        parts = {name: mock.Mock() for name in dc.COMPONENTS}
+        for part in parts.values():
+            part.snapshot.return_value = {'phase': 'running'}
+        self.enterContext(mock.patch.multiple(dc, COMPONENTS=parts, SUPPORT_DIR=root / 'support', CATALOG=FIXTURE_LIBRARY / 'current.json',
+                                             renderer_sources=lambda _: True, web_listening=lambda: True, agentd_ready=lambda: True,
+                                             CHECK_SECONDS=dict.fromkeys(dc.CHECK_SECONDS, 0)))
+        for events, expected in ((['avatar idle=empty'], 0), (['avatar idle=text'], 0),
+                                 (['avatar idle=empty', 'STATUS avatar=starting'], 1),
+                                 (['STATUS avatar=starting', 'HOSTLINK hello character= capabilities='], 1),
+                                 (['STATUS avatar=starting', 'HOSTLINK hello character=fixture'], 0)):
+            log.write_text(''.join(f'pid=1 supervisor: {event}\n' for event in events), encoding='utf-8')
+            with self.subTest(events=events), mock.patch('builtins.print'):
+                self.assertEqual(dc.run_check(root / 'check', []), expected)
+
     def test_a_fresh_check_uses_its_own_voice_engines_and_the_default_switches(self):
         root = Path(self.enterContext(tempfile.TemporaryDirectory()))
         self.enterContext(mock.patch.multiple(dc, PYTHON=sys.executable, STATE_DIR=root / 'agentd-state', SUPPORT_DIR=root / 'support'))

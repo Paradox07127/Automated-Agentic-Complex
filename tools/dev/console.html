@@ -330,6 +330,8 @@ function describe(name, s) {
   return {
     connected: ['已连接', 'ok', r.character, ''],
     connecting: ['握手中', 'wait', '等 hello', ''],
+    empty: ['未运行', 'off', '角色库为空', ''],
+    text: ['未运行', 'off', '纯文字角色', ''],
     waiting: ['等连接', 'wait', '', ''],
     disconnected: ['已断开', 'bad', '', ''],
   }[r.state];

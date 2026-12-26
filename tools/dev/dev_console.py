@@ -10,7 +10,7 @@ Arguments are passed on to the shell after the default ones (SHELL_ARGS), except
   --catalog PATH      the character library (default: the console's own copy of the release profile's library, or an
                       empty library when it names none, in .local/dev-library of the main checkout)
   --check             starts everything with a temporary support dir, waits for vite, the builds, agentd's health and
-                      the renderer's hello (none without the renderer's sources), prints one DEV-CONSOLE-CHECK line and
+                      the renderer's hello when a character is drawn, prints one DEV-CONSOLE-CHECK line and
                       stops everything
   --help, -h          prints this and exits
 A start that fails before the shell runs and agentd answers (a step, or a config error in the shell's log) prints one
@@ -746,10 +746,14 @@ def agentd_ready():
 
 
 def renderer_link(start):
-    """The renderer's link by the last HOSTLINK line companion.log has past byte `start`."""
+    """The last renderer launch decision or link event in companion.log past byte `start`."""
     for line in reversed(tail(companion_log(), LOG_TAIL, start).splitlines()):
-        if 'HOSTLINK hello character=' in line:
-            return {'state': 'connected', 'character': line.split('character=', 1)[1].split()[0]}
+        if idle := re.search(r' supervisor: avatar idle=(empty|text)$', line):
+            return {'state': idle[1], 'character': None}
+        if ' supervisor: STATUS avatar=starting' in line:
+            break
+        if hello := re.search(r'HOSTLINK hello character=(\S+)', line):
+            return {'state': 'connected', 'character': hello[1]}
         if 'HOSTLINK avatar disconnected' in line:
             return {'state': 'disconnected', 'character': None}
         if 'HOSTLINK avatar connected' in line:
@@ -787,17 +791,19 @@ def run_check(tmp, args):
         try:
             probes = [('vite', web_listening), ('builds', shell_running), ('agentd health', agentd_ready)]
             if renderer_sources(Path(PARTS['renderer'])):
-                probes.append(('renderer hello', lambda: renderer_link(0)['state'] == 'connected'))
+                ready = {'connected': 'renderer hello', 'empty': 'empty library (no renderer)', 'text': 'text-only character (no renderer)'}
+                probes.append(('renderer hello', lambda: ready.get(renderer_link(0)['state'])))
             for name, probe in probes:
                 deadline = time.time() + CHECK_SECONDS[name]
-                while failure is None and not probe():
+                while not (result := probe()):
                     ended = [f'{n} {p}' for n in ('web', 'shell') if (p := COMPONENTS[n].snapshot()['phase']) not in ('preparing', 'gpuHold', 'running')]
                     if ended or time.time() > deadline:
                         failure = f'{name} ({", ".join(ended) or f"not within {CHECK_SECONDS[name]} s"})'
+                        break
                     time.sleep(0.5)
                 if failure:
                     break
-                passed.append(name)
+                passed.append(result if isinstance(result, str) else name)
         finally:
             stop_all()
     if failure is None:
