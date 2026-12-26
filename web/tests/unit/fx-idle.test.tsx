@@ -19,9 +19,6 @@ class FakeAnimation {
     this.finished = new Promise((resolve, reject) => (this.settle = { resolve, reject }));
     this.finished.catch(() => undefined);
   }
-  get effect() {
-    return { getComputedTiming: () => ({ iterations: this.iterations }) };
-  }
   play() {
     if (this.playState !== 'finished') this.playState = 'running';
   }
@@ -96,13 +93,21 @@ describe('useGameClip', () => {
     expect(loops.every((a) => a.playState === 'running')).toBe(true);
   });
 
-  it('stops a running loop when Reduce Motion is turned on', async () => {
-    render(<Watch on />);
-    await settle();
-    const loops = [...live];
-    expect(loops.length).toBeGreaterThan(0);
-    document.documentElement.setAttribute('data-reduce-motion', '');
-    await settle();
-    expect(loops.every((a) => a.playState === 'idle')).toBe(true);
+  it('resumes the visible watch after Reduce Motion, unless the window lost focus', async () => {
+    const running = () => document.getAnimations().some((a) => a.playState === 'running');
+    const reduce = async (on: boolean) => {
+      document.documentElement.toggleAttribute('data-reduce-motion', on);
+      await settle();
+    };
+    const { rerender } = render(<Watch on />);
+    expect(running()).toBe(true);
+    await reduce(true);
+    expect(running()).toBe(false);
+    await reduce(false);
+    expect(running()).toBe(true);
+    await reduce(true);
+    rerender(<Watch on={false} />);
+    await reduce(false);
+    expect(running()).toBe(false);
   });
 });

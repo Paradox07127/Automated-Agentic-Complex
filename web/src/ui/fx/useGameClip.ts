@@ -60,16 +60,16 @@ export function keyframes(track: GameClip['tracks'][number]): Keyframe[] {
 export function useGameClip(clip: GameClip, rootRef: RefObject<Element | null>, opts: GameClipOptions = {}): GameClipControls {
   const anims = useRef<Animation[]>([]);
   const done = useRef<Promise<void>>(Promise.resolve());
-  // The caller paused or rested it: showing the document again must not resume it.
-  const held = useRef(false);
+  // Only a requested play can resume when the document becomes visible or motion returns.
+  const held = useRef(true);
   // The undelayed clip whose autoplayed entrance last ran to its end.
   const entered = useRef<GameClip | null>(null);
 
   const controls = useMemo(() => {
     const run = (rate: 1 | -1): Promise<void> => {
-      held.current = false;
       const root = rootRef.current;
       if (!root) return done.current;
+      held.current = false;
       const calm = fxCalm();
       if (clip.loop && calm) return done.current;
       if (anims.current.length === 0) {
@@ -101,6 +101,7 @@ export function useGameClip(clip: GameClip, rootRef: RefObject<Element | null>, 
         for (const a of anims.current) a.pause();
       },
       settle: () => {
+        held.current = true;
         for (const a of anims.current) {
           a.commitStyles();
           a.cancel();
@@ -136,6 +137,7 @@ export function useGameClip(clip: GameClip, rootRef: RefObject<Element | null>, 
     }
     return () => {
       document.removeEventListener('visibilitychange', shown);
+      held.current = true;
       entered.current = opts.autoplay && anims.current.length > 0 && anims.current.every((a) => a.playState === 'finished') ? undelayed(clip) : null;
       for (const a of anims.current) a.cancel();
       anims.current = [];
@@ -145,12 +147,12 @@ export function useGameClip(clip: GameClip, rootRef: RefObject<Element | null>, 
   useEffect(() => {
     if (!clip.loop) return;
     const sync = () => {
-      // Reduce Motion turned on while the loop exists drops it to rest; play() starts it again once motion is back.
       if (fxCalm()) {
         for (const a of anims.current) a.cancel();
         anims.current = [];
         return;
       }
+      if (!held.current && !document.hidden && !anims.current.length) void controls.play();
       for (const a of anims.current) {
         if (document.hidden) a.pause();
         else if (!held.current && a.playState === 'paused') a.play();
@@ -163,7 +165,7 @@ export function useGameClip(clip: GameClip, rootRef: RefObject<Element | null>, 
       document.removeEventListener('visibilitychange', sync);
       calm.disconnect();
     };
-  }, [clip.loop]);
+  }, [clip.loop, controls]);
 
   return controls;
 }
