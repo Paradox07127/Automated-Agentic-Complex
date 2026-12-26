@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createFakeBridge } from '../../src/bridge/fake';
 import { componentsBody, componentsInUse } from '../../src/mock/components';
 import { demoNative } from '../../src/mock/settings';
-import { ComponentsSection, ServiceComponentLine, useComponents } from '../../src/pages/settings/groups/Components';
+import { ComponentsSection, readServiceSetup, ServiceComponentLine, useComponents } from '../../src/pages/settings/groups/Components';
 import type { Native } from '../../src/pages/settings/native';
 import { SettingsHost } from './settingsHarness';
 
@@ -144,16 +144,37 @@ describe('settings › 服务 › 组件', () => {
     expect(row('牌桌素材').textContent).toContain('已撤下：素材有误');
   });
 
+  it('ignores service versions and withdrawals on other platforms, keeping a working local copy', async () => {
+    const app = cardTable(null, []);
+    const mocap = componentsBody().available.find((e) => e.id === 'service.mocap')!;
+    const other = { ...mocap, platform: 'windows-x64', installable: false };
+    app.body.available = [other, { ...other, id: 'service.motion', revoked: '仅限其他系统' }];
+    app.body.store.installed = [{ id: 'service.motion', version: '1.2', bytes: 1, platform: 'macos-arm64', broken: null }];
+    await draw(app);
+    expect(await readServiceSetup('mocap')).toMatchObject({ off: true, unpublished: true });
+    expect(within(row('动捕组件')).getByText('还没有适合这台电脑的版本')).toBeTruthy();
+    expect(await readServiceSetup('motion')).toMatchObject({ off: false, unpublished: false });
+    expect(row('动作组件').textContent).not.toContain('已撤下');
+    expect(within(row('动作组件')).getByRole('button', { name: '移除动作组件' })).toBeTruthy();
+    app.body.available.push(mocap);
+    await act(async () => void fireEvent.click(within(row('动捕组件')).getByRole('button', { name: '刷新' })));
+    await settle();
+    expect(within(row('动捕组件')).getByRole('button', { name: '安装动捕组件' })).toBeTruthy();
+  });
+
   it('刷新 stays while the list is not published and an installed component no longer fits', async () => {
     for (const [stored, there, motion] of [['1.0.0', true, null], [null, false, null], [null, true, '1.1']] as const) {
       const app = cardTable(stored, []);
       if (motion) app.body.store.installed.push({ id: 'service.motion', version: motion, bytes: 1, platform: 'macos-arm64', broken: null });
       Object.assign(app.body.index, { state: 'failed', reason: 'unpublished' });
       await draw(app);
-      // The services with nothing installed have one each.
-      expect(screen.getAllByRole('button', { name: '刷新' })).toHaveLength((there ? 1 : 0) + (motion ? 1 : 2));
-      for (const title of motion ? ['动捕组件'] : ['动作组件', '动捕组件']) expect(row(title).textContent).toContain('还没有发布适合这台电脑的版本');
-      expect(screen.queryByText('还没有适合这台电脑的版本') !== null).toBe(there);
+      const catalog = within(screen.getByRole('region', { name: '组件' }));
+      expect(catalog.queryByRole('button', { name: '刷新' }) !== null).toBe(there);
+      for (const title of motion ? ['动捕组件'] : ['动作组件', '动捕组件']) {
+        const service = within(row(title));
+        expect(service.getByText('还没有适合这台电脑的版本')).toBeTruthy();
+        expect(service.getByRole('button', { name: '刷新' })).toBeTruthy();
+      }
       cleanup();
     }
   });

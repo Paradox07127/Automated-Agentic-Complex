@@ -57,7 +57,7 @@ function tryReason(reason: string): string {
 export function GenerateTry(p: GenerateTryProps) {
   const { t } = useTranslation(['character', 'common']);
   // null until it is read; a failed read leaves it to the model's own answer.
-  const [setup, setSetup] = useState<{ app: boolean; off: boolean; old?: boolean } | null>(null);
+  const [setup, setSetup] = useState<Awaited<ReturnType<typeof readServiceSetup>> | null>(null);
   const [text, setText] = useState('');
   const [run, setRun] = useState<{ character: string; run: Run }>({ character: p.character, run: { phase: 'idle' } });
   const [made, setMade] = useState(0);
@@ -69,7 +69,7 @@ export function GenerateTry(p: GenerateTryProps) {
   // Read again when an install of the component begins or ends.
   const installing = useRuntimeSnapshot()?.installs[SERVICE_COMPONENT.motion]?.state;
   useEffect(() => {
-    if (enabled) readServiceSetup('motion').then(setSetup, () => setSetup({ app: false, off: false }));
+    if (enabled) readServiceSetup('motion').then(setSetup, () => setSetup({ app: false, off: false, unpublished: false }));
   }, [enabled, installing]);
   const now = run.character === p.character ? run.run : ({ phase: 'idle' } as const);
 
@@ -98,11 +98,14 @@ export function GenerateTry(p: GenerateTryProps) {
 
   if (enabled && setup === null) return null;
   if (!enabled || setup?.off) {
-    const install = enabled && setup?.app;
+    const install = enabled && setup?.app && !setup.unpublished;
+    const why = !enabled ? offReason('motion_generation')
+      : setup?.unpublished ? i18next.t('settingsGroups:components.motion.none')
+      : install ? t(setup.old ? 'generate.oldComponent' : 'generate.noComponent') : t('generate.noService');
     return (
       <div className={styles.pane}>
         <div className={styles.connect} data-generate={enabled ? 'off' : 'plugin-off'}>
-          <p className={styles.why}>{install ? t(setup.old ? 'generate.oldComponent' : 'generate.noComponent') : enabled ? t('generate.noService') : offReason('motion_generation')}</p>
+          <p className={styles.why}>{why}</p>
           <Btn variant="primary" go onClick={() => navigate(enabled ? { page: 'features', item: 'svc_motion', ...(install && { focus: `set-comp_${SERVICE_COMPONENT.motion}` }) } : switchRoute('motion_generation'))}>
             {t(install ? (setup.old ? 'generate.update' : 'generate.install') : enabled ? 'generate.connect' : 'generate.turnOn')}
           </Btn>

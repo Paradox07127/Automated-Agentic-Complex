@@ -233,10 +233,18 @@ describe('角色的动作 under 生成', () => {
     expect(calls).toEqual([['DELETE', '/motions/library/gm-000000000000000a', undefined]]);
   });
 
-  it('leads to the component\'s row while the built-in service has none installed or an old one, and to the words once it has', async () => {
+  it('offers a connection without a local build, then installation, update and generation as each becomes available', async () => {
     const body = componentsBody();
     bridge = createFakeBridge({ surface: 'main', still: true, routes: [...routes(), { method: 'GET', path: '/components', handler: () => ({ status: 200, body }) }] });
     window.agenticComplex = bridge;
+    const available = body.available;
+    body.available = [];
+    render(<Try />);
+    await click(await screen.findByRole('button', { name: /前往连接/ }));
+    expect(screen.getByText(/还没有发布适合这台电脑的版本/)).toBeTruthy();
+    expect(hashQuery().get('focus')).toBe('set-svc_motion');
+    cleanup();
+    body.available = available;
     render(<Try />);
     await click(await screen.findByRole('button', { name: /前往安装/ }));
     expect(hashQuery().get('focus')).toBe('set-comp_service.motion');

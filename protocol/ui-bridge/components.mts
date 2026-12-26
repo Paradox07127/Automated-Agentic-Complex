@@ -1,5 +1,8 @@
 // agentd's `GET /components` body (agent/agentd/api/components.py), and the downloads the shell follows.
-import type { ServiceId } from './shell.mts';
+import type { ServiceId, ShellPlatform } from './shell.mts';
+
+/** The same platform names in the download index and in installed components. */
+export const COMPONENT_PLATFORM = { mac: 'macos-arm64', windows: 'windows-x64' } as const satisfies Record<ShellPlatform, string>;
 
 /** The card table's art, downloaded when first used (web/src/pages/settings/firstUse.tsx) as the built-in voice engine is. */
 export const CARD_TABLE = 'props.cardtable';

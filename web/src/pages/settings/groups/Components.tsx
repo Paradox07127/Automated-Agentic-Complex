@@ -3,11 +3,12 @@ import { create } from 'zustand';
 import { useTranslation } from 'react-i18next';
 import i18next, { tKey } from '../../../i18n';
 import { getBridge } from '../../../bridge';
+import { shellPlatform } from '../../../bridge/platformText';
 import { formatClock } from '../../../../../protocol/ui-bridge/time.mts';
 import { get, post } from '../../../bridge/agentd';
 import type { ComponentInUse } from '../../../bridge/components';
 import { useRuntimeSnapshot } from '../../../data/runtimeSnapshot';
-import { type AppService, CARD_TABLE, compareVersions, fits, isServiceComponent, offerOf, refusal, RUNNING, SERVICE_COMPONENT, type StartInstalls, VOICE_ENGINE, type WireComponentEntry, type WireComponentJob, type WireComponents } from '../../../../../protocol/ui-bridge/components.mts';
+import { type AppService, CARD_TABLE, compareVersions, COMPONENT_PLATFORM, fits, isServiceComponent, offerOf, refusal, RUNNING, SERVICE_COMPONENT, type StartInstalls, VOICE_ENGINE, type WireComponentEntry, type WireComponentJob, type WireComponents } from '../../../../../protocol/ui-bridge/components.mts';
 import { Btn } from '../../../ui';
 import { LoadBar } from '../../../ui/game';
 import { failure } from '../api';
@@ -132,6 +133,14 @@ export const useFirstUses = create<Record<string, FirstUse>>(() => ({}));
 export const setFirstUse = (id: string, at: FirstUse | null) =>
   useFirstUses.setState(({ [id]: _old, ...rest }) => (at ? { ...rest, [id]: at } : rest), true);
 
+/** Service cards and the pages that use them see only versions and withdrawals for this computer. */
+async function readComponents(refreshIfAbsent = false): Promise<WireComponents> {
+  let body = await get<WireComponents>('/components');
+  if (refreshIfAbsent && body.index.url_set && body.index.state === 'absent') body = await post<WireComponents>('/components/refresh');
+  const platform = COMPONENT_PLATFORM[shellPlatform()];
+  return { ...body, available: body.available.filter((e) => !isServiceComponent(e.id) || e.platform === platform) };
+}
+
 /** The shell's components and downloads merged with agentd's catalog. One per page. */
 export function useComponents({ enabled = true }: { enabled?: boolean } = {}) {
   const { t } = useTranslation('settingsGroups');
@@ -145,9 +154,7 @@ export function useComponents({ enabled = true }: { enabled?: boolean } = {}) {
   const load = useCallback(async () => {
     const used = await getBridge().components.list();
     try {
-      const first = await get<WireComponents>('/components');
-      const body = first.index.url_set && first.index.state === 'absent' ? await post<WireComponents>('/components/refresh') : first;
-      useInUse.setState({ body });
+      useInUse.setState({ body: await readComponents(true) });
       setFailed(false);
     } catch {
       setFailed(true);
@@ -269,7 +276,7 @@ export const noServiceVersion = (b: WireComponents, id: AppService) =>
 export async function readServiceSetup(id: AppService): Promise<{ app: boolean; off: boolean; old?: boolean; unpublished: boolean }> {
   const { mode } = (await getBridge().services.read())[id];
   if (mode !== 'app') return { app: false, off: mode === 'off', unpublished: false };
-  const b = await get<WireComponents>('/components');
+  const b = await readComponents();
   const copy = serviceCopy(b, id);
   return { app: true, off: copy !== 'ok', old: copy === 'old', unpublished: noServiceVersion(b, id) };
 }
@@ -320,14 +327,14 @@ export function ServiceComponentLine({ c, id }: { c: Components; id: AppService 
       />
     );
   }
-  const state = c.body?.index.state;
-  const reading = !c.failed && (c.body === null || state === 'loading');
-  const none = state === 'ready' || c.body?.index.reason === 'unpublished';
+  const reading = !c.failed && (c.body === null || c.body.index.state === 'loading');
+  const none = !c.failed && c.body && noServiceVersion(c.body, id);
   return (
     <SetRow
       id={`comp_${component}`}
       title={nameOf(component)!}
-      desc={c.failed ? t('components.readFailed') : none ? t(`components.${id}.none`) : indexText(c.body)}
+      desc={c.failed ? t('components.readFailed') : none ? t('components.firstUse.noVersion') : indexText(c.body)}
+      info={none ? t(`components.${id}.none`) : undefined}
       descTone={reading ? undefined : 'attention'}
       keepDesc
       control={<Refresh c={c} reading={reading} />}

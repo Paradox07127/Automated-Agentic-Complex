@@ -3,7 +3,7 @@ import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import type { ConfigPaths } from '../common/config.ts';
 import { finite, isObject, parseJson } from '../common/json.ts';
-import { compareVersions, fits, OLDEST } from '../../../../protocol/ui-bridge/components.mts';
+import { compareVersions, COMPONENT_PLATFORM, fits, OLDEST } from '../../../../protocol/ui-bridge/components.mts';
 import { asObject } from '../../../../protocol/ui-bridge/values.mts';
 import type { ShellPlatform } from '../../../../protocol/ui-bridge/shell.mts';
 
@@ -30,7 +30,7 @@ function readObject(path: string): Record<string, unknown> | null {
 /** The component `id` for `platform` at `dir`; null when there is none, its manifest is another's or an entrypoint is gone. */
 function component(dir: string, id: string, platform: ShellPlatform): Component | null {
   const doc = readObject(join(dir, 'component.json')), payload = join(dir, 'payload');
-  if (doc === null || doc.id !== id || doc.platform !== (platform === 'windows' ? 'windows-x64' : 'macos-arm64')
+  if (doc === null || doc.id !== id || doc.platform !== COMPONENT_PLATFORM[platform]
     || typeof doc.version !== 'string' || !finite(doc.bytes) || !isObject(doc.entrypoints)) return null;
   const entrypoints = Object.fromEntries(Object.entries(doc.entrypoints).map(([name, path]) => [name, join(payload, String(path))]));
   return Object.values(entrypoints).every((path) => existsSync(path)) ? { version: doc.version, bytes: doc.bytes, payload, entrypoints, requires: asObject(doc.requires) ?? {} } : null;
