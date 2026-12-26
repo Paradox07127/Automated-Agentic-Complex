@@ -261,6 +261,33 @@ test('a presence event reaches the page without a request, over a read still und
   h.done();
 });
 
+test('an agentd away for 3 s is told to the chip, a restart within them is not, and the next presence clears it', (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const listeners = new Set<(e: StreamEvent) => void>();
+  const presence = { role: { state: 'working' }, pending: { waiting: 2 }, sessions: [] };
+  const h = setup({ feed: { subscribe: (onEvent) => { listeners.add(onEvent); return () => { listeners.delete(onEvent); }; } } });
+  const event = () => { for (const l of listeners) l({ id: null, event: 'presence', data: JSON.stringify(presence) }); };
+  h.desktop.start();
+  h.desktop.agentd(true);
+  event();
+  const told = h.watch('/chip', 'desktop.onPresence');
+  h.desktop.agentd(false);
+  t.mock.timers.tick(2900);
+  h.desktop.agentd(true);
+  t.mock.timers.tick(2900);
+  assert.deepEqual(told, [presence]);
+  // Each state of the supervisor that is not running: the time counts from the first.
+  h.desktop.agentd(false);
+  t.mock.timers.tick(2900);
+  h.desktop.agentd(false);
+  t.mock.timers.tick(100);
+  assert.deepEqual(told, [presence, { offline: true }]);
+  h.desktop.agentd(true);
+  event();
+  assert.deepEqual(told, [presence, { offline: true }, presence]);
+  h.done();
+});
+
 /** The bubble page showing its confirm card, as BubbleRoot reports it. */
 const confirmCard = (h: { call: (route: string, op: string, args: unknown[]) => unknown }) => {
   h.call('/bubble', 'window.setContentSize', [{ width: 380, height: 200 }]);

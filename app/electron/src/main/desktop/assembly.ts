@@ -83,7 +83,7 @@ type Reads = Pick<DesktopOptions, 'sample' | 'mouse'>;
 const TICK_MS = 1000 / 30;
 /** Without input this long, the user is not at the computer. */
 const AWAY_S = 60;
-const PRESENCE_MS = 10_000;
+/** An agentd away for less, as in a restart, is not told. */
 const PRESENCE_OFFLINE_MS = 3000;
 const TEST_COMMAND = /^--open-desktop-command=(ring|input|console)(?:@(\d+))?$/;
 const OFFSETS_FILE = 'desktop-offsets.json';
@@ -132,7 +132,6 @@ export class DesktopAssembly {
   private readonly panels: Record<PanelKind, DesktopPanel>;
   private readonly follow: DesktopFollow;
   private timer: ReturnType<typeof setInterval> | null = null;
-  private presenceTimer: ReturnType<typeof setInterval> | null = null;
   /** `toDip` changes only with the displays, and so does the array `screens` returns. */
   private units: { screens: ScreenInfo[]; unit: Map<ScreenInfo, number> } | null = null;
   private started = false;
@@ -145,7 +144,9 @@ export class DesktopAssembly {
   private dockHeard = false;
   private commSent: { open: boolean; side: 'left' | 'right' } | null = null;
   private ringPress: number | null = null;
-  private failingSince: number | null = null;
+  /** Runs from when agentd went, kept once it ran out; null while agentd runs. */
+  private offlineTimer: ReturnType<typeof setTimeout> | null = null;
+  private offline = false;
   private statusItem: Rect | null = null;
   private unlisten: Cancel | null = null;
   private stopOutsideClicks: Cancel | null = null;
@@ -270,6 +271,7 @@ export class DesktopAssembly {
       }, Number(test[2] ?? 1) * 1000);
     }
     this.started = true;
+    this.awaitAgentd();
     this.tellRemovedVoice();
     this.tellOldRules();
     this.pushState();
@@ -322,11 +324,29 @@ export class DesktopAssembly {
   }
 
   agentd(running: boolean): void {
-    if (running) this.source.start(this.o.feed);
-    else {
+    if (running) {
+      this.stopAwaiting();
+      this.source.start(this.o.feed);
+    } else {
       this.source.stop();
       this.setAsked(0);
+      this.awaitAgentd();
     }
+  }
+
+  private awaitAgentd(): void {
+    if (!this.started) return;
+    this.offlineTimer ??= setTimeout(() => {
+      this.offline = true;
+      this.presence.send({ offline: true });
+      if (this.chipWanted()) this.startPanel('chip');
+    }, PRESENCE_OFFLINE_MS);
+  }
+
+  private stopAwaiting(): void {
+    clearTimeout(this.offlineTimer ?? undefined);
+    this.offlineTimer = null;
+    this.offline = false;
   }
 
   private setAsked(count: number): void {
@@ -340,8 +360,8 @@ export class DesktopAssembly {
     this.stopOutsideClicks?.();
     this.stopOutsideClicks = null;
     if (this.timer) clearInterval(this.timer);
-    if (this.presenceTimer) clearInterval(this.presenceTimer);
-    this.timer = this.presenceTimer = null;
+    this.timer = null;
+    this.stopAwaiting();
     this.unlisten?.();
     this.unlisten = null;
     this.source.stop();
@@ -578,7 +598,6 @@ export class DesktopAssembly {
     if (want === this.presenceWanted) return;
     this.presenceWanted = want;
     if (want) void this.pollPresence();
-    else this.presencePolling();
   }
 
   private async pollPresence(): Promise<void> {
@@ -589,15 +608,9 @@ export class DesktopAssembly {
       if (reply.status !== 200) throw new Error(`HTTP ${reply.status}`);
       if (this.presenceWanted && this.presenceRead === read) this.takePresence(JSON.parse(reply.body));
     } catch {
-      if (this.presenceRead !== read) return;
-      const now = Date.now();
-      this.failingSince ??= now;
-      if (this.started && now - this.failingSince >= PRESENCE_OFFLINE_MS) {
-        this.presence.send({ offline: true });
-        if (this.chipWanted()) this.startPanel('chip');
-      }
+      // She was hidden when agentd went.
+      if (this.offline && this.chipWanted()) this.startPanel('chip');
     }
-    this.presencePolling();
   }
 
   /** The feed's replay keeps only the newest presence; the older ones come without their value. */
@@ -608,11 +621,9 @@ export class DesktopAssembly {
     if (!this.presenceWanted) return this.setAsked(presence.pending.waiting);
     this.presenceRead = null;
     this.takePresence(presence);
-    this.presencePolling();
   }
 
   private takePresence(presence: Record<string, unknown>): void {
-    this.failingSince = null;
     this.presence.send(presence);
     this.setAsked((presence.pending as { waiting: number }).waiting);
     if (!this.panels.chip.loaded && this.chipWanted()) this.startPanel('chip');
@@ -620,18 +631,6 @@ export class DesktopAssembly {
 
   private chipWanted(): boolean {
     return !this.o.avatarHidden() && this.presenceShown !== false;
-  }
-
-  private presencePolling(): void {
-    const want = this.presenceWanted && (!this.o.feed || this.failingSince !== null);
-    if (want && !this.presenceTimer) {
-      this.presenceTimer = setInterval(() => {
-        if (!this.o.systemPaused()) void this.pollPresence();
-      }, PRESENCE_MS);
-    } else if (!want && this.presenceTimer) {
-      clearInterval(this.presenceTimer);
-      this.presenceTimer = null;
-    }
   }
 
   private kick(reads: Reads = this.o): void {
