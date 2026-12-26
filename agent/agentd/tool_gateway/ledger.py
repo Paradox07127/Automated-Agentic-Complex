@@ -83,12 +83,16 @@ class EffectLedger:
             rows = self.db.execute("SELECT e.run_id, e.state, e.receipt, e.at FROM character_effects e JOIN character_runs r USING (run_id)"
                                    " WHERE e.tool=? AND r.conversation_id=(SELECT conversation_id FROM character_runs WHERE run_id=?)"
                                    " ORDER BY e.at", (ACT, run_id)).fetchall()
-        old = [n for n, row in enumerate(rows) if row[1] == "done"][:-40]
-        return [(run, state, json.loads(act), at) for n, (run, state, act, at) in enumerate(rows) if n not in old]
+        done = [n for n, row in enumerate(rows) if row[1] == "done"]
+        first = done[-40] if len(done) >= 40 else 0
+        return [(run, state, json.loads(act), at) for n, (run, state, act, at) in enumerate(rows) if n >= first or state != "done"]
 
     def acknowledge(self, run_id):
         """The tools whose effect in that run was never confirmed. The user's going on settles them: no later run is told again."""
-        left = [e for e in self.effects(run_id) if e["state"] not in ("committed", "acknowledged")]
-        for effect in left:
-            self.settle(effect["effect_id"], "acknowledged", effect["receipt"])
-        return [e["tool"] for e in left]
+        with self.lock, self.db:
+            left = self.db.execute("SELECT effect_id,run_id,tool,state,at FROM character_effects WHERE run_id=? AND tool!=?"
+                                   " AND state NOT IN ('committed','acknowledged') ORDER BY at", (run_id, ACT)).fetchall()
+            if left:
+                self.db.executemany("UPDATE character_effects SET state='acknowledged' WHERE effect_id=? AND run_id=?"
+                                    " AND tool=? AND state=? AND at=?", left)
+            return [row["tool"] for row in left]
