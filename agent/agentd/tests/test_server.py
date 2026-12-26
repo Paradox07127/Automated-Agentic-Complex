@@ -737,7 +737,7 @@ class CharacterSwitchTest(FeedServerCase):
         self.assertEqual("".join(e["text_delta"] for e in events), "哼。")
         self.assertEqual(self.switch(), (200, {"id": "birch", "changed": False}))
 
-    def said_while_switching(self, meanwhile=lambda: None, ends=True):
+    def said_while_switching(self, meanwhile=lambda: None, ends=True, path="/say"):
         """What a message sent while the line a switch cut still runs is answered; meanwhile runs after it."""
         cut, cut_done, said = self.server._switch_cut, threading.Event(), []
         def cutting():
@@ -745,23 +745,36 @@ class CharacterSwitchTest(FeedServerCase):
             with self.server._mouth_cv: self.server._streaming_lines += 1  # the line cut, which ends in a moment
             cut_done.set()
         with unittest.mock.patch.object(self.server, "_switch_cut", cutting):
-            switching = threading.Thread(target=self.switch); switching.start(); cut_done.wait(5)
-        saying = threading.Thread(target=lambda: said.append(self.say("你好")[0])); saying.start()
-        time.sleep(0.2); meanwhile(); time.sleep(0.2)
-        if ends:
-            with self.server._mouth_cv: self.server._streaming_lines -= 1; self.server._mouth_cv.notify_all()
+            switching = threading.Thread(target=self.switch); switching.start()
+            self.assertTrue(cut_done.wait(5))
+        saying = threading.Thread(target=lambda: said.append(self.request("POST", path, {"text": "你好"})[0]))
+        saying.start()
+        try:
+            support.until(self, lambda: self.server._switched._waiters, support.HANG)
+            meanwhile()
+        finally:
+            if ends:
+                with self.server._mouth_cv: self.server._streaming_lines -= 1; self.server._mouth_cv.notify_all()
         switching.join(5); saying.join(5)
         return said
 
     def test_a_message_sent_while_she_switches_waits_for_the_one_who_stands_at_the_end(self):
         self.server.mouth_factory = lambda cid: FakeMouth([f"[intent:greet]{cid}。"])
         again = threading.Thread(target=self.switch, args=("aster",))
-        for meanwhile, answered in ((lambda: None, "birch。"), (again.start, "aster。")):
+        def switch_back():
+            again.start()
+            support.until(self, lambda: self.server._switching == 2, support.HANG)
+        for meanwhile, answered in ((lambda: None, "birch。"), (switch_back, "aster。")):
             conn, response = self.open_feed()
             self.assertEqual(self.said_while_switching(meanwhile), [202])
             self.assertEqual("".join(e["text_delta"] for e in self.lines_until_final(response)), answered); conn.close()
             self.server.set_character("aster")
         again.join(5)
+
+    def test_a_message_to_a_named_topic_cannot_follow_a_switch_to_another_character(self):
+        path = f"/conversations/{self.server.history.conversations.active}/messages"
+        self.assertEqual(self.said_while_switching(path=path), [409])
+        self.assertEqual(self.server.history.page()[0], [])
 
     def test_a_stop_ends_a_message_that_waits_for_a_switch(self):
         self.assertEqual(self.said_while_switching(lambda: self.server.cancel_turn("client_cancel")), [409])

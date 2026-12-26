@@ -82,12 +82,13 @@ class TurnsMixin:
         if said.remember and plugins.on("personal_agent"):
             scope_id = said.scope_id or self.character_agent.asked_scope() or self.character_agent.settings.snapshot().get("scope_id")
         with self._switch_lock:
-            if self._switching:  # the new character answers, in her own conversation
+            if self._switching:
                 stops = self._stops
                 self._switched.wait_for(lambda: not self._switching)
                 if self._stops != stops:
                     return 409, {"error": "cancelled"}
-            elif self._other_topic(said.conversation_id):
+            # Only a message without a named topic follows a character switch.
+            if self._other_topic(said.conversation_id):
                 return 409, {"error": "conversation_not_active"}
             if self.closing:
                 return 503, {"error": "shutting_down"}
