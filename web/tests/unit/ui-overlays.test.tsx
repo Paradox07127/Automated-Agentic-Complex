@@ -45,7 +45,11 @@ it('a confirm over a sheet keeps Tab inside, and Esc closes the top layer only',
   }
   render(<Stacked />);
   const dialog = screen.getByRole('dialog', { name: '确认停止' });
-  screen.getByRole('textbox').focus();
+  const field = screen.getByRole('textbox');
+  field.focus();
+  field.blur();
+  fireEvent.keyDown(document.body, { key: 'Tab', shiftKey: true });
+  expect(document.activeElement).toBe(field);
   for (let i = 0; i < 4; i++) {
     fireEvent.keyDown(document.activeElement!, { key: 'Tab' });
     expect(dialog.contains(document.activeElement)).toBe(true);

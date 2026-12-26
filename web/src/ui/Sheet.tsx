@@ -2,7 +2,7 @@ import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from 
 import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
 import { IconBtn } from './IconBtn';
-import { OverlayPortal, useOverlayFocus } from './Dialog';
+import { OverlayPortal, scrimPress, useOverlayFocus } from './Dialog';
 import { useExitFade } from './overlay';
 import { IssuesInPlace } from './PageIssues';
 import styles from './Sheet.module.css';
@@ -107,9 +107,7 @@ function SheetBody(props: SheetProps & { take: (el: HTMLDivElement | null) => vo
       ref={scrim}
       className={styles.scrim}
       data-stub="Sheet"
-      onMouseDown={(e) => {
-        if (e.target === e.currentTarget) onClose?.();
-      }}
+      onMouseDown={scrimPress(onClose)}
     >
       <aside
         ref={panel}

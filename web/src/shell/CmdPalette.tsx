@@ -17,7 +17,7 @@ import { SAVED_QUERY, useSavedSettings } from '../data/settings';
 import { useHotkeyLabels } from './hotkeys';
 import { canContinue, StopConfirm } from '../features/task';
 import { explain } from '../domain/errorText';
-import { Empty, Icon, Kbd, Spinner, useExitFade, useGameClip, useOverlayFocus } from '../ui';
+import { Empty, Icon, Kbd, scrimPress, Spinner, useExitFade, useGameClip, useOverlayFocus } from '../ui';
 import { FeatureIcon, FootBar, isKitGlyph, KitGlyph, PalRow } from '../ui/game';
 import { paletteItems, type PaletteItem, type PaletteRun, type PluginFlipRequest } from './CmdPalette.data';
 import { PLUGIN_TABLE_KEY, pluginActions, readPluginTable } from './pluginTable';
@@ -110,7 +110,7 @@ function Popup({ label, onClose, children }: { label: string; onClose: () => voi
   };
   return (
     <div ref={root} className={styles.scrim} data-g="popup">
-      <span className={styles.veil} data-g="blur" data-part="veil" aria-hidden="true" onMouseDown={onClose} />
+      <span className={styles.veil} data-g="blur" data-part="veil" aria-hidden="true" onMouseDown={scrimPress(onClose)} />
       {/* The panel is light paper in both themes, so its content reads light-theme tokens. */}
       <div ref={panel} className={styles.panel} role="dialog" aria-modal="true" aria-label={label} data-theme="light" data-g="body" onKeyDown={onKeyDown}>
         {children}

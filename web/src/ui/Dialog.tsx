@@ -1,4 +1,4 @@
-import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
+import { useEffect, useId, useLayoutEffect, useRef, useState, type MouseEvent, type ReactNode, type RefObject } from 'react';
 import { createPortal } from 'react-dom';
 import { FOCUSABLE, focusTitle, holdFocus, tabStops } from './focus';
 import { MODAL_ROOT_ID, useExitFade } from './overlay';
@@ -43,14 +43,23 @@ export function useOverlayFocus(panel: RefObject<HTMLElement | null>, onClose: (
     const prev = active ?? lastPressed?.deref();
     const back = prev ? holdFocus(prev) : focusTitle;
     const el = panel.current;
-    const first = el && tabStops(el).find((n) => !n.closest('[data-part="head"], [data-stub="InfoTip"]'));
-    (first ?? el)?.focus({ preventScroll: true });
+    const enter = () => {
+      const first = el && tabStops(el).find((n) => !n.closest('[data-part="head"], [data-stub="InfoTip"]'));
+      (first ?? el)?.focus({ preventScroll: true });
+    };
+    enter();
     const self = {};
     openStack.push(self);
     const onKey = (e: globalThis.KeyboardEvent) => {
-      if (e.key !== 'Escape' || e.isComposing || e.defaultPrevented || openStack.at(-1) !== self) return;
-      e.preventDefault();
-      latest.current?.();
+      if (e.isComposing || e.defaultPrevented || openStack.at(-1) !== self) return;
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        latest.current?.();
+      } else if (e.key === 'Tab' && e.target === document.body && el) {
+        // A field can lose focus while the panel stays open. Its own key handler then misses Tab.
+        e.preventDefault();
+        enter();
+      }
     };
     document.addEventListener('keydown', onKey);
     return () => {
@@ -76,6 +85,15 @@ export function useOverlayFocus(panel: RefObject<HTMLElement | null>, onClose: (
     const to = next ?? list[0]!;
     to.focus({ preventScroll: true });
     to.scrollIntoView({ block: 'nearest' });
+  };
+}
+
+/** A press on the scrim must not blur the panel or the control just refocused on close. */
+export function scrimPress(onPress?: (e: MouseEvent) => void) {
+  return (e: MouseEvent) => {
+    if (e.target !== e.currentTarget) return;
+    e.preventDefault();
+    onPress?.(e);
   };
 }
 
@@ -109,13 +127,12 @@ function DialogBody({ title, children, footer, onClose, danger, alarm }: DialogP
       ref={scrim}
       className={styles.scrim}
       data-stub="Dialog"
-      onMouseDown={(e) => {
-        if (e.target !== e.currentTarget) return;
+      onMouseDown={scrimPress((e) => {
         // The band spans the scrim's full width but takes no pointer: a press on it lands here.
         const band = panel.current?.querySelector('[data-part="band"]')?.getBoundingClientRect();
         if (band && e.clientY >= band.top && e.clientY <= band.bottom) return;
         onClose?.();
-      }}
+      })}
     >
       {/* The band is white in both themes, so its content reads light-theme tokens. */}
       <div

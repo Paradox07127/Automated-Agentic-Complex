@@ -8,7 +8,7 @@ import { gameClips } from '../../design/gameClips.generated';
 import { fillKeys } from '../../guide/engine';
 import { useSavedSettings } from '../../data/settings';
 import { navigate } from '../../shell/nav';
-import { Empty, isTyping, OverlayPortal, SearchField, useExitFade, useGameClip, useOverlayFocus } from '../../ui';
+import { Empty, isTyping, OverlayPortal, scrimPress, SearchField, useExitFade, useGameClip, useOverlayFocus } from '../../ui';
 import { CloseKey, Diamond } from '../../ui/game';
 import { BUILTIN_ENTRIES, codexEntry } from '../codex/data';
 import type { CodexNotice, CodexOpenDetail, CodexTab } from '../codex/types';
@@ -167,7 +167,7 @@ function HelpWindow({ page, notices, place, stale, onPlace, onClose }: HelpWindo
 
   return (
     <div ref={root} className={styles.scrim} data-g="popup">
-      <span className={styles.veil} data-g="blur" data-part="veil" aria-hidden="true" onMouseDown={onClose} />
+      <span className={styles.veil} data-g="blur" data-part="veil" aria-hidden="true" onMouseDown={scrimPress(onClose)} />
       <div ref={panel} className={styles.window} role="dialog" aria-modal="true" aria-label={t('help.title')} tabIndex={-1} data-g="body" onKeyDown={onKey}>
         <header className={styles.head} data-part="head">
           <i className={styles.contour} />

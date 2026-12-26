@@ -1,6 +1,6 @@
 import { useId, useRef, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
-import { OverlayPortal, useOverlayFocus } from '../Dialog';
+import { OverlayPortal, scrimPress, useOverlayFocus } from '../Dialog';
 import { useKeepFocus } from '../focus';
 import { useExitFade } from '../overlay';
 import { RoundKey } from './RoundKey';
@@ -38,9 +38,7 @@ function PopBody({ title, children, actions, onClose, keepOnScrim, width = 380 }
       ref={scrim}
       className={styles.scrim}
       data-stub="Pop"
-      onMouseDown={(e) => {
-        if (!keepOnScrim && e.target === e.currentTarget) onClose?.();
-      }}
+      onMouseDown={scrimPress(keepOnScrim ? undefined : onClose)}
     >
       {/* The body is light grey in both themes, so its content reads light-theme tokens. */}
       <section

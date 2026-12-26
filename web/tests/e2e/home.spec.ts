@@ -35,6 +35,22 @@ test('home list: in 开发者模式 the wheel reaches 诊断', async ({ page }) 
   await expect(page).toHaveURL(/#\/diag/);
 });
 
+test('the quit dialog keeps keyboard focus across the white band and returns it on dismissal', async ({ page }) => {
+  await open(page);
+  const power = page.getByRole('button', { name: '退出 Agentic Complex' });
+  await power.press('Enter');
+  const dialog = page.getByRole('dialog');
+  await expect(dialog.getByRole('button', { name: '取消' })).toBeFocused();
+  const box = (await dialog.boundingBox())!;
+  await page.mouse.click(12, box.y + box.height / 2);
+  await page.keyboard.press('Shift+Tab');
+  await expect(dialog.getByRole('button', { name: '退出', exact: true })).toBeFocused();
+  await page.keyboard.press('Tab');
+  await expect(dialog.getByRole('button', { name: '取消' })).toBeFocused();
+  await page.mouse.click(12, box.y / 2);
+  await expect(power).toBeFocused();
+});
+
 test('the stop key of the computer-use banner takes a click under the window-drag strip', async ({ page }) => {
   await page.goto('main.html#/home?demo=computer-use');
   await page.locator('[data-stub="Banner"]').getByRole('button').click({ trial: true, timeout: 5000 });
