@@ -227,8 +227,9 @@ class TraceStore:
 
     def turn(self, trace_id, with_text=False):
         self.flush()
+        columns = EVENT + ", text" if with_text else EVENT
         with self.lock:
-            rows = self.db.execute(f"SELECT {EVENT}, text FROM trace_events WHERE trace_id = ? ORDER BY id",
+            rows = self.db.execute(f"SELECT {columns} FROM trace_events WHERE trace_id = ? ORDER BY id",
                                    (trace_id,)).fetchall()
         events = []
         for row in rows:
