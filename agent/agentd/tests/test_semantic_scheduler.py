@@ -1,4 +1,5 @@
 """Offline admission, replay, scheduling and private generation regressions."""
+import itertools
 import json
 import threading
 import time
@@ -132,10 +133,10 @@ class SemanticAdmissionTests(unittest.TestCase):
 
     def test_a_call_an_engine_that_is_away_failed_leaves_the_days_share_as_it_was(self):
         meter = self.meter()
+        self.c.semantic.monotonic = itertools.count(0,3600).__next__  # no call waits for the one before
         for code, held in (('rate_limited',None),('context_too_long','day_cap')):
             self.engine(code)
             for _ in range(PURPOSES['worklog_deep'].day):
-                self.c.engine.mended()
                 self.code('worklog_deep')
             self.assertEqual((self.asked,meter.refusal('worklog_deep')),(PURPOSES['worklog_deep'].day,held),code)
         self.assertEqual(meter.today()['by_call']['worklog_deep']['calls'],2*PURPOSES['worklog_deep'].day)

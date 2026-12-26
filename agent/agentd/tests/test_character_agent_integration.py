@@ -795,6 +795,7 @@ class IntegrationTests(IntegrationFixture):
         self.assertNotIn('folder-secret-1234', seen[0])
 
     def test_a_job_on_claude_code_is_told_of_the_instructions_in_the_workspace_and_the_folders_the_user_chose(self):
+        self.server._stopped.set(); self.server._ticker.join(2)  # she would tell each end in a chat run of her own
         systems = []
         def script(session, prompt, options):
             systems.append(options['system_prompt'])
