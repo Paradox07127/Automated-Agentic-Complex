@@ -419,18 +419,21 @@ class PiSDKTests(unittest.TestCase):
         definitions = [{'name': 'knowledge_search', 'description': 'Search her memory', 'input_schema': schema},
                        {'name': 'avatar_outfit', 'description': 'Change the outfit she wears', 'input_schema': schema, 'deferred': True}]
         declared = lambda request: {tool['function']['name'] for tool in request.get('tools') or []}
-        model = self.model([{'name': 'tool_search', 'args': {'query': 'outfit'}}, {'name': 'avatar_outfit', 'args': {}}, 'Changed.'])
-        calls = []
-        session, _ = self.workspace_session(model, definitions, lambda name, args, **_: calls.append(name) or {'ok': True})
-        self.assertTrue(self.run_session(session, 'Wear something else.')[-1]['success'])
-        self.assertLessEqual({'knowledge_search', 'tool_search'}, declared(model.requests[0]))
-        self.assertNotIn('avatar_outfit', declared(model.requests[0]))
-        self.assertIn('avatar_outfit', json.dumps(model.requests[0]['messages'][0]))
-        self.assertIn('avatar_outfit', declared(model.requests[1]))
-        self.assertEqual(calls, ['avatar_outfit'])
-        model = self.model()
-        self.run_session(self.session(model, definitions))
-        self.assertEqual(declared(model.requests[0]), {'knowledge_search', 'avatar_outfit'})
+        for native in (False, True):
+            with self.subTest(native=native):
+                model = self.model([{'name': 'tool_search', 'args': {'query': 'outfit'}}, {'name': 'avatar_outfit', 'args': {}}, 'Changed.'])
+                options = (model, definitions, lambda *a, **k: {'worn': 'blue'})
+                session = self.workspace_session(*options)[0] if native else self.session(*options)
+                self.assertTrue(self.run_session(session, 'Wear something else.')[-1]['success'])
+                self.assertIn('avatar_outfit', json.dumps(model.requests[0]['messages'][0]))
+                self.assertNotIn('avatar_outfit', declared(model.requests[0]))
+                self.assertIn('avatar_outfit', declared(model.requests[1]))
+                self.assertIn('blue', json.dumps(model.requests[2]['messages'][-1]))
+                if native:
+                    self.assertLessEqual({'knowledge_search', 'tool_search', 'read'}, declared(model.requests[0]))
+                else:
+                    self.assertEqual(declared(model.requests[0]), {'knowledge_search', 'tool_search'})
+                    self.assertEqual(declared(model.requests[1]), {'knowledge_search', 'tool_search', 'avatar_outfit'})
 
     # What the permission handler gives back for each answer; the shapes with side writes are in approval_handler.
     ANSWERS = {'allow_once': 'allow_once', 'reject_once': 'reject_once', 'none': None, 'raises': None,

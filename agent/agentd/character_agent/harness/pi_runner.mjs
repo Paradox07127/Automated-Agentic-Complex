@@ -392,10 +392,10 @@ async function init(message) {
     observe.description = "Read the window's controls as text, including element IDs. Images are unavailable.";
   }
   const names = definitions.map(tool => tool.name);
-  // Loaded through Pi's tool_search, which a session without Pi's own tools does not have.
-  const later = config.native_tools ? definitions.filter(tool => tool.deferred).map(tool => tool.name) : [];
+  const later = definitions.filter(tool => tool.deferred).map(tool => tool.name);
+  const search = later.length ? ["tool_search"] : [];
   const customTools = definitions.map(tool => ({ name: tool.name, label: tool.name,
-    description: tool.description, parameters: tool.input_schema, ...(later.includes(tool.name) ? { exposure: "deferred" } : {}),
+    description: tool.description, parameters: tool.input_schema, ...(tool.deferred ? { exposure: "deferred" } : {}),
     executionMode: READS.test(tool.name) ? "parallel" : "sequential", execute: (id, args, signal) => callTool(tool.name, id, args, signal) }));
   const cwd = config.workspace_dir || path.join(config.state_dir, "workspace");
   // With Pi's own tools the user's own Pi settings hold too; they are read here and never written.
@@ -426,6 +426,7 @@ async function init(message) {
   // With Pi's own tools, the MCP servers, Skills and AGENTS.md files Pi finds in the user's Pi configuration and the
   // Workspace. Choosing the Workspace is the trust Pi asks for before it loads a folder's Skills.
   const extensionRuntime = sdk.createExtensionRuntime();
+  let factories;
   const resources = { skills: [], agentsFiles: [] }, mcp = { servers: [], errors: [] };
   if (config.native_tools) {
     const loader = new sdk.DefaultResourceLoader({ cwd, agentDir: config.user_agent_dir, settingsManager,
@@ -440,9 +441,14 @@ async function init(message) {
     const credentials = mcp.servers.some(server => server.config.url)
       ? new (await sdk.loadMcpRuntime()).McpOAuthCredentialStore(
         new sdk.FileAuthStorageBackend(path.join(config.user_agent_dir, "mcp-auth.json")), config.user_agent_dir) : undefined;
-    const eventBus = sdk.createEventBus();
-    const factories = { codemode: sdk.createCodemodeExtension({ models: false }), tool_search: sdk.createToolSearchExtension(),
+    factories = { codemode: sdk.createCodemodeExtension({ models: false }), tool_search: sdk.createToolSearchExtension(),
       mcp: sdk.createMcpExtension({ loadConfig: () => mcp, credentials }) };
+  } else if (later.length) {
+    // With tasks off, search can load only the app tools of this turn.
+    factories = { tool_search: sdk.createToolSearchExtension() };
+  }
+  if (factories) {
+    const eventBus = sdk.createEventBus();
     for (const [name, factory] of Object.entries(factories)) {
       own.push(await sdk.loadExtensionFromFactory(factory, cwd, eventBus, extensionRuntime, `<inline:${name}>`));
     }
@@ -453,11 +459,12 @@ async function init(message) {
     + (later.length ? `\nMore tools of this app, not loaded yet; load one with tool_search before you call it: ${later.join(", ")}.` : "");
   ({ session } = await sdk.createAgentSession({ cwd,
     agentDir: path.join(config.state_dir, "agent"), modelRuntime, model,
-    ...(config.effort ? { thinkingLevel: config.effort } : {}), ...(config.native_tools ? { tools: [...expected, ...MCP_TOOLS] } : { noTools: "builtin", tools: expected }),
+    ...(config.effort ? { thinkingLevel: config.effort } : {}),
+    ...(config.native_tools ? { tools: [...expected, ...MCP_TOOLS] } : { noTools: "builtin", tools: [...expected, ...search] }),
     customTools, settingsManager, sessionManager: sdk.SessionManager.inMemory(path.join(config.state_dir, "workspace")),
     resourceLoader: ownResources(systemPrompt, own, extensionRuntime, resources) }));
   // The allowlist lets codemode, tool_search and MCP tools register; the MCP extension activates them as servers connect.
-  if (config.native_tools) session.setActiveToolsByName([...expected.filter(name => !later.includes(name)), ...(later.length ? ["tool_search"] : [])]);
+  if (factories) session.setActiveToolsByName([...expected.filter(name => !later.includes(name)), ...search]);
   const actual = session.getActiveToolNames().sort();
   if (config.native_tools) {
     // Pi's one report of its MCP servers' start, after they all connected or failed: a line for each that needs the user.
@@ -470,8 +477,8 @@ async function init(message) {
       // After this turn of the event loop: a report without servers comes before the ready event.
       if (names.length) setImmediate(() => emit("mcp_unavailable", { names }));
     };
-    await session.bindExtensions({});
   }
+  if (factories) await session.bindExtensions({});
   const maxBudget = config.max_budget_usd, rate = config.unpriced_usd_per_mtok;
   // An unpriced model's cost is 0; agentd's estimate rate stands in so max_budget still stops it.
   const spent = usage => config.plan ? 0 : priced ? Number(usage?.cost?.total || 0) :
