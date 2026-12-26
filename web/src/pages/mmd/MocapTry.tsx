@@ -87,14 +87,12 @@ const OPTIONS_KEY = ['mmd', 'mocap-options'];
 
 export function MocapTry(p: MocapTryProps) {
   const { t } = useTranslation(['mmd', 'common', 'features']);
-  // Why the set-up service did not answer 设置 › 测试's call on entering; null while it did or is not asked yet.
-  const [down, setDown] = useState<string | null>(null);
   const [sourceMode, setSourceMode] = useState<'live' | 'file'>('live');
   const [video, setVideo] = useState<PickedHandle | null>(null);
   // A clip belongs to the video and settings it was made from.
   const [run, setRun] = useState<{ character: string; inputs: string; run: Run }>({ character: p.character, inputs: '', run: { phase: 'idle' } });
-  const [sources, setSources] = useState<MocapScreenSource[]>([]);
-  const [sourcesLoaded, setSourcesLoaded] = useState(false);
+  const [sources, setSources] = useState<MocapScreenSource[] | null>(null);
+  const [refresh, setRefresh] = useState(0);
   const [selectedSourceId, setSelectedSourceId] = useState('');
   const [loadingSources, setLoadingSources] = useState(false);
   const [starting, setStarting] = useState(false);
@@ -133,49 +131,50 @@ export function MocapTry(p: MocapTryProps) {
     queryFn: () => readServiceSetup('mocap'),
   });
   const off = services.data?.off ?? null;
-  const optionsRead = useQuery({ queryKey: OPTIONS_KEY, enabled: enabled && !p.hidden && off === false, gcTime: 0, queryFn: readMocap });
+  const ready = enabled && !p.hidden && off === false;
+  const optionsRead = useQuery({ queryKey: OPTIONS_KEY, enabled: ready, gcTime: 0, queryFn: readMocap });
   const options = optionsRead.data;
   const noService = () => qc.setQueryData<Awaited<ReturnType<typeof readServiceSetup>>>(SERVICES_KEY, (s) => s && { ...s, off: true });
-  useEffect(() => {
-    setDown(null);
-    if (off !== false) return;
-    void testMocap().then(
-      (r) => setDown(r.ok ? null : mocapReason(r.reason ?? '', 'unreachable')),
-      (e: unknown) => setDown(errorReason(e, 'unreachable')),
-    );
-  }, [off, services.dataUpdatedAt]);
+  // A health check can start the built-in service. Only the current setup on the open tab needs one.
+  const health = useQuery({
+    queryKey: ['mmd', 'mocap-health', services.dataUpdatedAt],
+    enabled: ready && !services.isFetching,
+    gcTime: 0,
+    staleTime: Infinity,
+    queryFn: testMocap,
+  });
 
   useEffect(() => () => stopLiveStream(), [p.character]);
 
-  const refreshSources = () => {
+  const choosing = ready && sourceMode === 'live';
+  useEffect(() => {
+    if (!choosing) {
+      stopLiveStream();
+      setSources(null);
+      setLoadingSources(false);
+      return;
+    }
+    let current = true;
     setLoadingSources(true);
     setLiveError(null);
     void getBridge()
       .mocap.listSources()
       .then(
         (list) => {
+          if (!current) return;
           setSources(list);
           setSelectedSourceId((prev) => (list.some((s) => s.id === prev) ? prev : list[0]?.id ?? ''));
-          setSourcesLoaded(true);
           setLoadingSources(false);
         },
         (e: unknown) => {
-          setSourcesLoaded(true);
+          if (!current) return;
+          setSources(null);
           setLoadingSources(false);
           setLiveError(errorReason(e));
         },
       );
-  };
-
-  useEffect(() => {
-    if (p.hidden || !enabled || off === true || sourceMode !== 'live') {
-      stopLiveStream();
-      // Shown again, the tab reads them anew; till then their thumbnails are only held.
-      if (p.hidden) setSources((s) => (s.length ? [] : s));
-    } else if (off === false) {
-      refreshSources();
-    }
-  }, [enabled, off, sourceMode, p.hidden]);
+    return () => { current = false; };
+  }, [choosing, refresh]);
 
   const inputs = `${video?.handle ?? ''}|${options?.include_hands}`;
   const now = run.character === p.character && run.inputs === inputs ? run.run : ({ phase: 'idle' } as const);
@@ -307,7 +306,8 @@ export function MocapTry(p: MocapTryProps) {
 
   const busy = now.phase === 'busy';
   const file = sourceMode === 'file';
-  const cut = pluginOff ? null : down;
+  const cut = !ready ? null : health.isError ? errorReason(health.error, 'unreachable')
+    : health.data?.ok === false ? mocapReason(health.data.reason ?? '', 'unreachable') : null;
   const body = t(liveStats?.detected ? 'mocap.bodyLocked' : 'mocap.bodySearching');
   const row = (id: string, title: string, desc: string | undefined, control: ReactNode, children?: ReactNode) => (
     <SRow id={id} title={title} desc={desc} className={`${rowStyles.row} ${styles.row}`} control={control}>
@@ -363,11 +363,11 @@ export function MocapTry(p: MocapTryProps) {
           : row(
               'mocap_screen',
               t('mocap.screen'),
-              sourcesLoaded && !loadingSources && sources.length === 0 && !liveError && pluginOff == null ? t('mocap.noSources') : t('mocap.screenDesc'),
-              <Btn variant="secondary" disabled={pluginOff != null || liveActive || starting || loadingSources} disabledReason={pluginOff ?? undefined} onClick={refreshSources}>
+              sources?.length === 0 && !loadingSources && !liveError && pluginOff == null ? t('mocap.noSources') : t('mocap.screenDesc'),
+              <Btn variant="secondary" disabled={pluginOff != null || liveActive || starting || loadingSources} disabledReason={pluginOff ?? undefined} onClick={() => setRefresh((n) => n + 1)}>
                 {t(loadingSources ? 'mocap.refreshing' : 'mocap.refresh')}
               </Btn>,
-              sources.length > 0 && (
+              !!sources?.length && (
                 <div className={styles.sources} role="listbox" aria-label={t('mocap.sourcesAria')}>
                   {sources.map((src) => {
                     const selected = selectedSourceId === src.id;
@@ -407,7 +407,7 @@ export function MocapTry(p: MocapTryProps) {
                 {t('mocap.stopLive')}
               </Btn>
             ) : (
-              <Btn variant={pluginOff ? 'secondary' : 'primary'} icon="bolt" loading={starting} disabled={pluginOff != null || cut != null || loadingSources || !selectedSourceId} disabledReason={pluginOff ?? cut ?? (loadingSources ? t('mocap.refreshing') : t('mocap.noSources'))} onClick={() => void startLive()}>
+              <Btn variant={pluginOff ? 'secondary' : 'primary'} icon="bolt" loading={starting} disabled={pluginOff != null || cut != null || loadingSources || !sources?.length} disabledReason={pluginOff ?? cut ?? (loadingSources ? t('mocap.refreshing') : t('mocap.noSources'))} onClick={() => void startLive()}>
                 {t('mocap.startLive')}
               </Btn>
             )}

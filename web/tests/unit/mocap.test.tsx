@@ -52,16 +52,13 @@ it('makes a clip of the picked video, plays it on the stage and keeps it among h
 });
 
 it('saves the hands and the face at once, for a follow under way and for the next clip', async () => {
-  const request = vi.spyOn(bridge.agentd, 'request');
   render(pane(), { wrapper: WithQuery });
   await begin();
   await click(screen.getByRole('switch', { name: '3D 手指' }));
   await click(screen.getByRole('switch', { name: '表情与眼神' }));
-  expect(request.mock.calls.map((c) => c.slice(0, 3))).toContainEqual(['PUT', '/mocap/settings', { include_hands: false }]);
-  expect(request.mock.calls.map((c) => c.slice(0, 3))).toContainEqual(['PUT', '/mocap/settings', { include_face: false }]);
   cleanup();
   render(pane(), { wrapper: WithQuery });
-  await waitFor(() => expect(screen.getByRole('switch', { name: '3D 手指' }).getAttribute('aria-checked')).toBe('false'));
+  for (const name of ['3D 手指', '表情与眼神']) await screen.findByRole('switch', { name, checked: false });
 });
 
 it.each([[false], [true]])('shows the figures of a follow only in developer mode (%s)', async (dev) => {
@@ -87,10 +84,9 @@ it.each(['停止跟跳', 'the tab is hidden', 'another character'])('ends the sc
   else if (how === 'the tab is hidden') view.rerender(pane({ hidden: true }));
   else view.rerender(pane({ character: 'si' }));
   expect(stop).toHaveBeenCalledWith({ streamId });
-  await act(async () => new Promise((r) => setTimeout(r, 50)));
-  const sent = push.mock.calls.length;
-  await act(async () => new Promise((r) => setTimeout(r, 50)));
-  expect(push.mock.calls.length).toBe(sent);
+  push.mockClear();
+  await act(async () => new Promise(requestAnimationFrame));
+  expect(push).not.toHaveBeenCalled();
 });
 
 it('goes on following while the main window is hidden', async () => {
@@ -118,13 +114,44 @@ it('a capture still opening when the character changes is closed and sends no fr
   expect(push).not.toHaveBeenCalled();
 });
 
-it('lets go of the pictures of the user’s windows while its tab is hidden', async () => {
-  vi.spyOn(bridge.mocap, 'listSources').mockResolvedValue([{ id: 'window:77:0', name: '私人窗口', kind: 'window', thumbnailDataUrl: 'data:image/png;base64,AAAA' }]);
+it.each(['hide', 'disable'])('discards window previews even when a refresh finishes late (%s)', async (how) => {
+  const list = [{ id: 'window:77:0', name: '私人窗口', kind: 'window' as const, thumbnailDataUrl: 'data:image/png;base64,AAAA' }];
+  let finish!: (sources: typeof list) => void;
+  vi.mocked(bridge.mocap.listSources).mockResolvedValueOnce(list).mockReturnValueOnce(new Promise((resolve) => (finish = resolve)));
   const view = render(pane(), { wrapper: WithQuery });
   await screen.findByRole('button', { name: '私人窗口' });
   expect(view.container.querySelector('img')).not.toBeNull();
-  view.rerender(pane({ hidden: true }));
+  await click(screen.getByRole('button', { name: '刷新画面' }));
+  if (how === 'hide') view.rerender(pane({ hidden: true }));
+  else act(() => pluginsReset());
+  await act(async () => finish(list));
   expect(view.container.querySelector('img')).toBeNull();
+  expect(view.container.textContent).not.toContain('私人窗口');
+});
+
+it('does not offer a former window for capture after a failed refresh', async () => {
+  render(pane(), { wrapper: WithQuery });
+  await screen.findByRole('button', { name: 'Bilibili Dance' });
+  vi.mocked(bridge.mocap.listSources).mockRejectedValueOnce(new Error('offline'));
+  await click(screen.getByRole('button', { name: '刷新画面' }));
+  await screen.findByRole('alert');
+  expect(screen.queryByRole('button', { name: 'Bilibili Dance' })).toBeNull();
+  expect(screen.getByRole('button', { name: /开始实时跟跳/ }).matches(':disabled,[aria-disabled=true]')).toBe(true);
+  await click(screen.getByRole('button', { name: '刷新画面' }));
+  await begin();
+  await screen.findByRole('button', { name: /停止跟跳/ });
+});
+
+it('does not start the service if setup answers after leaving the tab', async () => {
+  const services = await bridge.services.read();
+  let answer!: (value: typeof services) => void;
+  vi.mocked(bridge.services.read).mockReturnValueOnce(new Promise((resolve) => (answer = resolve)));
+  const requests = vi.spyOn(bridge.agentd, 'request');
+  const view = render(pane(), { wrapper: WithQuery });
+  view.rerender(pane({ hidden: true }));
+  await act(async () => answer(services));
+  await screen.findByRole('button', { name: /开始实时跟跳/ });
+  expect(requests.mock.calls.map(([, path]) => path)).not.toContain('/mocap/health');
 });
 
 it.each<[string, (m: AgenticComplexBridge['mocap']) => unknown]>([
@@ -140,8 +167,9 @@ it.each<[string, (m: AgenticComplexBridge['mocap']) => unknown]>([
   await screen.findByRole('alert');
   expect(stop).toHaveBeenCalled();
   expect(screen.getByRole('button', { name: /开始实时跟跳/ })).toBeTruthy();
-  await act(async () => new Promise((r) => setTimeout(r, 50)));
-  expect(push.mock.calls.length).toBeLessThanOrEqual(1);
+  push.mockClear();
+  await act(async () => new Promise(requestAnimationFrame));
+  expect(push).not.toHaveBeenCalled();
 });
 
 it('switching to 舞蹈库 ends the follow of the screen', async () => {

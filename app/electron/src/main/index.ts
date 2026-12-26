@@ -548,7 +548,9 @@ function syncPlugins(): void {
   syncAttentionDemand();
   context?.agentd(running && plan().has('context'));
   live?.agentd(running);
-  if (!running || !pluginsNow().motion_capture) endLiveFollows();
+  const capture = pluginsNow().motion_capture;
+  if (!capture) mocap.clearSources();
+  if (!running || !capture) endLiveFollows();
   recorders?.agentd(running);
 }
 /** agentd has read config.json's voice engine and its service again. */

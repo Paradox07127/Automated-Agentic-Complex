@@ -28,22 +28,28 @@ export class MocapLive {
   /** Null while the screen must not be followed. */
   private get frames(): FrameHub | null { return this.o.enabled() && !this.o.link.hidden ? this.o.frames : null; }
 
+  // A pending refresh still owns the old set, even if the plug-in is turned back on before it answers.
+  clearSources(): void { this.offered = new Set(); }
+
   async listSources(): Promise<{ id: string; name: string; kind: 'screen' | 'window'; thumbnailDataUrl: string }[]> {
+    this.clearSources();
+    const offered = this.offered;
     const { frames } = this;
-    if (!frames) {
-      this.offered.clear();
-      return [];
-    }
+    if (!frames) return [];
+    const current = () => offered === this.offered && this.frames === frames;
     const sources = await desktopCapturer.getSources({ types: ['window', 'screen'], thumbnailSize: { width: 240, height: 150 }, fetchWindowIcons: false });
+    if (!current()) return [];
     const avatarWindow = this.o.link.avatarWindowNumber;
     const own = [...BrowserWindow.getAllWindows().map((w) => w.getMediaSourceId()), ...(avatarWindow != null ? [`window:${avatarWindow}:0`] : [])];
-    const choices = await frames.filterMotionSources(sources.map((s) => ({
+    const allowed = await frames.filterMotionSources(sources, own);
+    if (!current()) return [];
+    const choices = allowed.map((s) => ({
       id: s.id,
       name: s.name || s.id,
       kind: s.id.startsWith('screen:') ? 'screen' as const : 'window' as const,
       thumbnailDataUrl: s.thumbnail.isEmpty() ? '' : s.thumbnail.toDataURL(),
-    })), own);
-    this.offered = new Set(choices.map((c) => c.id));
+    }));
+    for (const { id } of choices) offered.add(id);
     return choices;
   }
 

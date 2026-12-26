@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { registerHooks } from 'node:module';
 import { test } from 'node:test';
 import { parseBlacklist, type AttentionSample } from '../src/common/attention.ts';
 import { type MotionRequest, type Part, type RenderRequest } from '../src/common/capture.ts';
@@ -568,6 +569,43 @@ test('a field that hides what is typed stops the pictures, not the share: they g
     assert.deepEqual(events, ['paused', 42]);
     assert.equal(h.stopped, 0);
   } finally { stop(); }
+});
+
+test('only windows in the latest successful refresh can start a live follow', async (t) => {
+  const fake = 'export const desktopCapturer = {}, BrowserWindow = { getAllWindows: () => [] };';
+  const hooks = registerHooks({ resolve: (id, context, next) => id === 'electron'
+    ? { url: 'data:text/javascript,' + encodeURIComponent(fake), shortCircuit: true } : next(id, context) });
+  t.after(() => hooks.deregister());
+  const { desktopCapturer } = await import('electron');
+  const { MocapLive } = await import('../src/main/stream/mocap.ts');
+  const { h, hub } = fixture();
+  let enabled = true;
+  const live = new MocapLive({ frames: hub, link: { hidden: false, avatarWindowNumber: null, sendLivePose: () => true },
+    enabled: () => enabled, changed() {} });
+  const source = (id: string) => ({ id, name: id, thumbnail: { isEmpty: () => true } });
+  const slow = Promise.withResolvers<ReturnType<typeof source>[]>();
+  const old = 'window:42:0', fresh = 'window:43:0';
+  Object.assign(desktopCapturer, { getSources: () => slow.promise });
+  const first = live.listSources();
+  Object.assign(desktopCapturer, { getSources: async () => [source(fresh)] });
+  await live.listSources();
+  slow.resolve([source(old)]);
+  await first;
+  await assert.rejects(live.start('a', old));
+  await live.start('b', fresh);
+  live.stop('b');
+  h.onList = () => {
+    enabled = false;
+    live.clearSources();
+    enabled = true;
+  };
+  assert.deepEqual(await live.listSources(), []);
+  await assert.rejects(live.start('c', fresh));
+  h.onList = () => {};
+  await live.listSources();
+  Object.assign(desktopCapturer, { getSources: async () => { throw new Error('offline'); } });
+  await assert.rejects(live.listSources());
+  await assert.rejects(live.start('d', fresh));
 });
 
 test('the motion sources are not offered when observation pauses or the screen locks while the window list is read', async () => {
