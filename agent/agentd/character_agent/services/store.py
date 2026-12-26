@@ -392,19 +392,21 @@ class RunStore:
 
     def forget_runs(self, run_ids, *, conversation_id=None):
         with self.lock:
+            run_ids = set(run_ids)
             # Before the caller deletes the conversation in another database: a crash then leaves no run without one.
             synchronous = self.db.execute("PRAGMA synchronous").fetchone()[0]
             self.db.execute("PRAGMA synchronous=FULL")
             try:
                 with self.db:
                     if conversation_id is not None:
-                        run_ids = set(run_ids) | {r[0] for r in self.db.execute(
-                            'SELECT run_id FROM character_runs WHERE conversation_id=?', (conversation_id,))}
+                        run_ids.update(r[0] for r in self.db.execute(
+                            'SELECT run_id FROM character_runs WHERE conversation_id=?', (conversation_id,)))
                         self.db.execute('DELETE FROM character_interactions WHERE conversation_id=?', (conversation_id,))
                     self.forget_files(run_ids, scope_ids=self._scopes_of_no_other(run_ids))
-                    for ident in run_ids:
+                    if run_ids:
+                        targets = (json.dumps(list(run_ids)),)
                         for table in RUN_TABLES:
-                            self.db.execute(f'DELETE FROM {table} WHERE run_id=?', (ident,))
+                            self.db.execute(f'DELETE FROM {table} WHERE run_id IN (SELECT value FROM json_each(?))', targets)
             finally:
                 self.db.execute(f"PRAGMA synchronous={synchronous}")
             self.db.truncate_wal()

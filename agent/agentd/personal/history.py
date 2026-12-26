@@ -53,16 +53,11 @@ def is_conversation_id(ident):
 
 def forget_index(db, run_ids=(), *, conversation_id=None):
     """What an earlier version kept of the results of these runs, and which job had them. Runs in the caller's transaction."""
-    if conversation_id is not None:
-        db.execute('DELETE FROM personal_delivery_events WHERE delivery_id IN '
-                   '(SELECT delivery_id FROM personal_deliveries WHERE conversation_id=?)', (conversation_id,))
-        db.execute('DELETE FROM personal_deliveries WHERE conversation_id=?', (conversation_id,))
-        db.execute('DELETE FROM personal_job_runs WHERE conversation_id=?', (conversation_id,))
-    for run_id in run_ids:
-        db.execute('DELETE FROM personal_delivery_events WHERE delivery_id IN '
-                   '(SELECT delivery_id FROM personal_deliveries WHERE run_id=?)', (run_id,))
-        db.execute('DELETE FROM personal_deliveries WHERE run_id=?', (run_id,))
-        db.execute('DELETE FROM personal_job_runs WHERE run_id=?', (run_id,))
+    where = 'conversation_id=? OR run_id IN (SELECT value FROM json_each(?))'
+    targets = conversation_id, json.dumps(list(run_ids))
+    db.execute(f'DELETE FROM personal_delivery_events WHERE delivery_id IN (SELECT delivery_id FROM personal_deliveries WHERE {where})', targets)
+    db.execute(f'DELETE FROM personal_deliveries WHERE {where}', targets)
+    db.execute(f'DELETE FROM personal_job_runs WHERE {where}', targets)
 
 
 def joined(before, text):
@@ -472,9 +467,11 @@ class Conversations:
         with (runs.lock if runs is not None else nullcontext()), self.lock:
             character, run_ids, task_ids = self._deletion_targets(ident, body, runs, busy_character)
             with self.db:  # before the run store, which alone ties them to the conversation
-                for task_id in task_ids:
-                    self.db.execute("DELETE FROM task_events WHERE task_id IN (SELECT task_id FROM tasks WHERE task_id=? AND target='character')", (task_id,))
-                    self.db.execute("DELETE FROM tasks WHERE task_id=? AND target='character'", (task_id,))
+                if task_ids:
+                    tasks = "target='character' AND task_id IN (SELECT value FROM json_each(?))"
+                    targets = (json.dumps(list(task_ids)),)
+                    self.db.execute(f"DELETE FROM task_events WHERE task_id IN (SELECT task_id FROM tasks WHERE {tasks})", targets)
+                    self.db.execute(f"DELETE FROM tasks WHERE {tasks}", targets)
             with self.db:
                 found = JobStore(self).take_back(run_ids, runs)
                 if traces is not None:
