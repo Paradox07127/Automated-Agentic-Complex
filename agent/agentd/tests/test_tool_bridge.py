@@ -4,10 +4,14 @@ import ctypes
 import json
 import os
 from pathlib import Path
+import queue
 import stat
 import subprocess
 import sys
+import threading
+from types import SimpleNamespace
 import unittest
+from unittest.mock import patch
 
 
 AGENTD = Path(__file__).resolve().parents[1]
@@ -66,6 +70,41 @@ class IpcTests(unittest.TestCase):
 
 
 class BridgeTests(unittest.TestCase):
+    def test_disconnect_returns_a_queued_call_without_sending_it_after_a_blocked_write(self):
+        incoming, answers = queue.Queue(), queue.Queue()
+        incoming.put(b'{"ok":true,"tools":[]}')
+        writing, queued, release, closed = (threading.Event() for _ in range(4))
+        sent = []
+
+        def write(data):
+            if name := json.loads(data).get("name"):
+                sent.append(name)
+                writing.set()
+                release.wait(5)
+
+        pipe = SimpleNamespace(write=write, readline=lambda _: incoming.get(timeout=5), close=closed.set)
+        with patch("character_agent.harness.tool_bridge.connect_ipc", return_value=pipe):
+            client = Upstream("fixture", "fixture")
+
+        def call(name):
+            if name == "second":
+                queued.set()
+            answers.put((name, client.call(name, {})))
+
+        threading.Thread(target=call, args=("first",), daemon=True).start()
+        self.assertTrue(writing.wait(2))
+        threading.Thread(target=call, args=("second",), daemon=True).start()
+        self.assertTrue(queued.wait(2))
+        incoming.put(b"")
+        try:
+            name, result = answers.get(timeout=2)
+            self.assertEqual((name, result["isError"], closed.is_set()), ("second", True, False))
+        finally:
+            release.set()
+        self.assertTrue(closed.wait(2))
+        self.assertEqual(answers.get(timeout=2)[0], "first")
+        self.assertEqual(sent, ["first"])
+
     def run_bridge(self, client, call=None):
         """Starts a BridgeServer, runs client(server) in a thread and returns what it returns."""
         async def answer(name, arguments):

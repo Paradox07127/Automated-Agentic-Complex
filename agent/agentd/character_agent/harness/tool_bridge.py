@@ -2,6 +2,7 @@
 """A connection's first line must carry the per-process token."""
 import argparse
 import asyncio
+from contextlib import suppress
 import hmac
 import json
 import os
@@ -81,22 +82,47 @@ class Upstream:
 
     def __init__(self, address, token):
         self.connection = connect_ipc(address)
-        self.write_lock = threading.Lock()
-        self.send({"token": token})
-        reply = json.loads(self.connection.readline(MAX_FRAME + 1))
-        if reply["ok"] is not True:
-            raise PermissionError("token rejected")
-        self.tools = reply["tools"]
-        self.lock = threading.Lock()
+        self.lock = threading.Condition()
         self.waiting = {}
         self.next_id = 0
-        self.closed = False
-        threading.Thread(target=self.read, daemon=True).start()
+        self.closed = self.writing = False
+        try:
+            self.send({"token": token})
+            reply = json.loads(self.connection.readline(MAX_FRAME + 1))
+            if reply["ok"] is not True:
+                raise PermissionError("token rejected")
+            self.tools = reply["tools"]
+            threading.Thread(target=self.read, daemon=True).start()
+        except BaseException:
+            self._close()
+            raise
 
     def send(self, message):
         raw = json.dumps(message, ensure_ascii=False, allow_nan=False).encode() + b"\n"
-        with self.write_lock:
+        with self.lock:
+            self.lock.wait_for(lambda: self.closed or not self.writing)
+            if self.closed:
+                raise BrokenPipeError
+            self.writing = True
+        try:
             self.connection.write(raw)
+        finally:
+            with self.lock:
+                self.writing = False
+                self.lock.notify()
+
+    def _close(self):
+        with self.lock:
+            if self.closed:
+                return
+            self.closed = True
+            self.lock.notify_all()
+            for event, _ in self.waiting.values():
+                event.set()
+            # Wake pending calls first. A Windows pipe handle must outlive its outstanding write.
+            self.lock.wait_for(lambda: not self.writing)
+        with suppress(OSError):  # A close error must not replace the failure that ended the connection.
+            self.connection.close()
 
     def read(self):
         try:
@@ -110,11 +136,7 @@ class Upstream:
         except (OSError, ValueError):
             pass
         finally:
-            with self.lock:
-                self.closed = True
-                slots = list(self.waiting.values())
-            for event, _ in slots:
-                event.set()
+            self._close()
 
     def call(self, name, arguments):
         event, box = threading.Event(), []
