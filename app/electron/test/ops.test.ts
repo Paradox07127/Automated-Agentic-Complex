@@ -345,7 +345,7 @@ test('settings.wipeLocalData deletes only while agentd is stopped, whether or no
       mkdirSync(join(f, '..'));
       writeFileSync(f, 'error\n');
     }
-    const reply = await caller(opsContext(dir, {
+    const call = caller(opsContext(dir, {
       agentd: fakeAgentd((method, path) => { calls.push(`${method} ${path}`); return { status: 200 }; }),
       supervisor: supervisor({ state: () => ({ kind }) as never,
         whileStopped: async (work) => {
@@ -357,8 +357,10 @@ test('settings.wipeLocalData deletes only while agentd is stopped, whether or no
           }
         },
         resetLocalData: async () => { calls.push('reset'); return ok ? { status: 0, last: '{}', stderr: '' } : { status: 1, last: '{"error":"reset_failed"}', stderr: '' }; } }),
-    }))('settings.wipeLocalData');
-    assert.deepEqual([reply, calls], [ok ? null : kind === 'portInUse' ? 'op_failed' : 'reset_failed', expected], kind);
+    }));
+    const once = ok ? null : kind === 'portInUse' ? 'busy' : 'reset_failed';
+    assert.deepEqual(await Promise.all([call('settings.wipeLocalData'), call('settings.wipeLocalData')]), [once, once]);
+    assert.deepEqual(calls, expected, kind);
     assert.deepEqual([statSync(log).size, existsSync(pasted), existsSync(dump), configOf(dir)], [ok ? 0 : 6, !ok, !ok, { mute: true }], kind);
   }
 });

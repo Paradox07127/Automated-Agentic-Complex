@@ -51,7 +51,7 @@ const allowed: Record<Surface, ReadonlySet<string>> = { main: opsOn('main'), sta
 
 const fail = (code: string, detail: string): Reply => ({ ok: false, error: { code, detail } });
 
-/** Thrown by a handler: the page's promise rejects with this `BridgeError`. Under `failed`, and no other code, `detail` is a
+/** Thrown by a handler: the page's promise rejects with this `BridgeError`. Under `failed` and `busy`, `detail` is a
  *  finished sentence in the display language, which the page shows as it is. */
 export class BridgeFailure extends Error {
   readonly code: string;

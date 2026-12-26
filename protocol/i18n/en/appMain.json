@@ -287,6 +287,9 @@
     "notListening": "Port {{port}} didn’t start listening within {{seconds}} s"
   },
   "settings": {
+    "wipeBusy": "Another process is using the data folder or service port. No data was deleted",
+    "wipeIncomplete": "Some local records or files remain",
+    "wipeUnknownData": "The app stopped deleting because it could not identify some of the stored data",
     "wipeFilesFailed": "Some logs, crash reports or pasted images could not be removed",
     "shortcutFailed": "Couldn’t update the desktop shortcut. Check permissions and try again"
   },

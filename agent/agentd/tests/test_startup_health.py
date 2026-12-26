@@ -178,6 +178,12 @@ class MainStartupTest(unittest.TestCase):
                                 stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=20)
         self.assertEqual(second.returncode, 1, second.stdout)
         self.assertIn(b"another agentd is still running", second.stdout)
+        trace = self.state / "trace-archive" / "old.jsonl"
+        trace.parent.mkdir(exist_ok=True)
+        trace.write_bytes(b"kept")
+        reset = subprocess.run([sys.executable, "-I", str(AGENTD / "server.py"), "--state-dir", str(self.state), "--reset-local-data"],
+                               env=home_env(self.tmp.name), capture_output=True, timeout=20)
+        self.assertEqual((reset.returncode, json.loads(reset.stdout).get("error"), trace.exists()), (1, "state_in_use", True))
         self.assertEqual({path.name: path.read_bytes() for path in self.state.glob("*-runtime.json")}, files)
         self.assertEqual(request(self.port, "GET", "/state", self.ui)[0], 200)
 

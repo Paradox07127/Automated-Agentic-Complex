@@ -20,6 +20,7 @@ from daemon import (client_entries, start_agent, start_behavior, start_character
 from daemon.agentd_server import AgentdServer
 from daemon.arguments import carried_silence, carry_over_silence, parse_args
 from daemon.error_record import FILE as ERROR_FILE, ErrorLog, appender
+from daemon.lifecycle import hold_state_dir
 from daemon.optional import start_optional
 from daemon.remote_services import earlier_addresses
 from daemon.split_store import move_out
@@ -32,7 +33,7 @@ from models import plugin_state
 from plugins.store import UserPlugins
 from infra import paths, plugins
 from infra.localtime import wall
-from infra.platform import lock_file, make_private_tree
+from infra.platform import make_private_tree
 from infra.store import NewerStoreError, check_derived, open_store, path_of, sound
 from infra.tokens import ensure_state_dir, read_token, write_secret
 
@@ -74,21 +75,6 @@ def refuse(code, detail):
     raise SystemExit(2)
 
 
-def hold_state_dir(state_dir):
-    """The open file whose lock keeps every other agentd out of state_dir until it closes."""
-    file = open(state_dir / "agentd.lock", "a", encoding="utf-8")
-    deadline = time.monotonic() + LOCK_WAIT
-    while True:
-        try:
-            lock_file(file, blocking=False)
-            return file
-        except BlockingIOError:
-            if time.monotonic() >= deadline:
-                LOG.error("another agentd is still running on %s", state_dir)
-                raise SystemExit(1) from None
-            time.sleep(.1)
-
-
 def main(secret_store=None):
     stages = [("open", time.perf_counter())]
     os.umask(0o077)
@@ -121,7 +107,10 @@ def run(args, secret_store, stages):
     free = shutil.disk_usage(state_dir).free
     if free < DISK_ROOM:
         refuse("no_disk_space", f"{free} bytes free")
-    state_lock = hold_state_dir(state_dir)  # noqa: F841 -- held to the end of the process
+    state_lock = hold_state_dir(state_dir, LOCK_WAIT)
+    if state_lock is None:
+        LOG.error("another agentd is still running on %s", state_dir)
+        raise SystemExit(1)
     make_private_tree(state_dir)
     for name in paths.OLD_LOGS:
         (state_dir / name).unlink(missing_ok=True)

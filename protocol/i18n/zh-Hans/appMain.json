@@ -285,6 +285,9 @@
     "notListening": "在 {{seconds}} 秒内端口 {{port}} 未进入监听状态"
   },
   "settings": {
+    "wipeBusy": "另一个进程正在使用数据目录或后台服务端口，本次未删除数据",
+    "wipeIncomplete": "仍有部分本地记录或文件未能清除",
+    "wipeUnknownData": "应用无法识别部分存储内容，已停止清除",
     "wipeFilesFailed": "有些日志、崩溃报告或粘贴的图片无法清除",
     "shortcutFailed": "未能更新桌面快捷方式，请检查权限后重试"
   },

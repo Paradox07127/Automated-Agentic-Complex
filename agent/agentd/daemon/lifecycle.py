@@ -8,6 +8,7 @@ import time
 
 from daemon.inbox import forget_set_aside
 from infra import paths
+from infra.platform import lock_file
 from infra.store import SUFFIXES, USER_VERSION, DataLifecycle, checkpoint, compact
 from motion.installed import RUN_DIR
 from motion.performer import TRIED_DIR
@@ -38,13 +39,40 @@ def usable(path):
         return False
 
 
+def hold_state_dir(state_dir, wait=0):
+    """The open lock file for a launch or a reset. A reset never waits behind another writer."""
+    file = open(state_dir / "agentd.lock", "a", encoding="utf-8")
+    deadline = time.monotonic() + wait
+    while True:
+        try:
+            lock_file(file, blocking=False)
+            return file
+        except BlockingIOError:
+            if time.monotonic() >= deadline:
+                file.close()
+                return None
+            time.sleep(.1)
+
+
 def reset_local_data(state_dir):
-    """Call with no agentd running."""
+    state_dir = Path(state_dir)
+    try:
+        lock = hold_state_dir(state_dir)
+    except FileNotFoundError:
+        if state_dir.exists():
+            raise
+        return 200, {"deleted": {}, "rows": {}, "removed_corrupt": []}
+    if lock is None:
+        return 409, {"error": "state_in_use"}
+    with lock:
+        return _reset(state_dir)
+
+
+def _reset(state_dir):
     from character.binding import FILE as BINDINGS, forget_user_titles
     from character_agent.services.settings import change_stored, stored
     from character_agent.services.store import RunStore
     from daemon.split_store import drop_moved
-    state_dir = Path(state_dir)
     user_store, runs, workspace = paths.agentd_db(state_dir), paths.runs_db(state_dir), paths.character_files(state_dir) / paths.WORKSPACE_DB
     rebuilt = (paths.activity_db(state_dir), paths.attention_db(state_dir), paths.timeline_db(state_dir))
     corrupt = [path for path in (user_store, runs, workspace) if path.is_file() and not usable(path)]

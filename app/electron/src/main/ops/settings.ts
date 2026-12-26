@@ -1,7 +1,6 @@
 // `settings.*` over config.json, and what a save has the running parts do.
 import { lstatSync, rmSync, truncateSync } from 'node:fs';
 import { basename, dirname, join } from 'node:path';
-import { stateText } from '../../common/agentd.ts';
 import { i18n } from '../../common/i18n.ts';
 import { BridgeFailure } from '../../common/bridge.ts';
 import { GUIDE_SETTINGS } from '../../common/onboarding.ts';
@@ -95,6 +94,8 @@ export async function tellAgentd(ctx: OpsContext, keys: string[]): Promise<strin
 /** Without `tells` the running agentd does not hear of a save. */
 export function settingsOps(ctx: OpsContext, tells = true): PageOps {
   const path = ctx.config.path, platform = ctx.platform;
+  // Main keeps this registry when the user reopens the page. A second confirmation joins the same stop and restart.
+  let wiping: Promise<void> | undefined;
   const refused = () => ctx.unregisteredHotkeys();
   const load = () => {
     try {
@@ -234,9 +235,13 @@ export function settingsOps(ctx: OpsContext, tells = true): PageOps {
     'settings.wipeLocalData': async () => {
       const { supervisor } = ctx, state = supervisor.state();
       // Another process holds agentd's port and may be writing to its state dir.
-      if (state.kind === 'portInUse') throw new BridgeFailure('op_failed', stateText(state));
-      await supervisor.whileStopped(async () => {
+      const busy = () => new BridgeFailure('busy', i18n.t('appMain:settings.wipeBusy'));
+      if (state.kind === 'portInUse') throw busy();
+      wiping ??= supervisor.whileStopped(async () => {
         const result = await supervisor.resetLocalData(), body = asObject(parseJson(result.last));
+        if (body?.error === 'state_in_use') throw busy();
+        if (body?.error === 'reset_incomplete') throw new BridgeFailure('failed', i18n.t('appMain:settings.wipeIncomplete'));
+        if (body?.error === 'reset_schema_unclassified') throw new BridgeFailure('failed', i18n.t('appMain:settings.wipeUnknownData'));
         if (result.status !== 0 || body === null) {
           const cause = result.stderr.trim().split('\n').at(-1);
           throw new BridgeFailure(typeof body?.error === 'string' ? body.error : 'op_failed',
@@ -247,7 +252,8 @@ export function settingsOps(ctx: OpsContext, tells = true): PageOps {
         } catch {
           throw new BridgeFailure('failed', i18n.t('appMain:settings.wipeFilesFailed'));
         }
-      });
+      }).finally(() => { wiping = undefined; });
+      await wiping;
       return null;
     },
     'settings.onChange': watch('settings.onChange', ctx.settingsChanges),
