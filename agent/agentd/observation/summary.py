@@ -50,6 +50,10 @@ Title, summary and threads take at most 1200 characters in all; fewer threads an
 </output>"""
 
 
+def summary_cutoff(now, retention):
+    return now - min(SUMMARY_KEEP_S, retention or SUMMARY_KEEP_S)
+
+
 class Summaries:
     """The ten-minute summaries in agentd.sqlite. A method whose name starts with _ runs under self.lock."""
 
@@ -127,7 +131,7 @@ class Summaries:
             return list(itertools.islice(shown, limit))
 
     def expire(self, now):
-        self._forget("segment < ?", (now - min(SUMMARY_KEEP_S, self.retention() or SUMMARY_KEEP_S),))
+        self._forget("segment < ?", (summary_cutoff(now, self.retention()),))
 
     def clear(self, since=None):
         self._forget("segment > ?", (float("-inf") if since is None else since - SEGMENT_S,))

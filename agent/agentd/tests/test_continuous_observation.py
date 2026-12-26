@@ -422,6 +422,22 @@ class ObservationTests(unittest.TestCase):
         for days,stays in ((13,True),(15,False)):
             s.expire_stored(now+days*86400);self.assertEqual(copy.exists(),stays)
 
+    def test_reports_still_expire_when_daily_brief_is_off_and_the_surviving_week_keeps_its_sources(self):
+        work, now = self.server.worklog, time.time()
+        self.c.worklog.close()
+        self.c.worklog = None
+        self.enterContext(patch.dict(plugins.resolved, daily_brief=False))
+        self.c.follow_choices({'history_retention': '7d'})
+        row = {'headline': 'Report', 'body': {}, 'inject': '', 'partial': False, 'requires': []}
+        work.clock = lambda: now
+        day = work.put_day('day', '2026-11-04', {**row, 'sources': ['task-role-build']})
+        work.clock = lambda: now + 60
+        week = work.put_day('week', '2026-11-02', {**row, 'sources': [day]})
+        self.server.expire_stored(now + 7 * 86400 + 60)
+        self.assertEqual([r['id'] for r in work.reports()], [week])
+        work.forget_days('task-role-build'.__eq__)
+        self.assertEqual(work.reports(), [])
+
     def test_quiet_ending_between_check_and_commit_does_not_deadlock_memory_lock(self):
         self.ready()
         lock=threading.Lock();self.server.memory.lock=self.o.lock=lock

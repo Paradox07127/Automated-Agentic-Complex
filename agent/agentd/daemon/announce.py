@@ -16,7 +16,7 @@ from character_agent.services.work import coding_session
 from daemon.error_record import WINDOW_S
 from daemon.line import TEXT_HOLD_MAX_MS, TEXT_HOLD_MS
 from observation.privacy import saved_value
-from observation.summary import Summarizer
+from observation.summary import Summarizer, summary_cutoff
 from observation.user_now import ABSENT
 from sessions.registry import APPS
 from traces.trace_store import new_trace_id
@@ -132,6 +132,15 @@ class AnnounceMixin:
         for name, store in self.seen_stores.items():
             with FAILURES(name + ".expire"):
                 store.expire(now)
+        log = self.worklog
+        if log is not None and not plugins.on("daily_brief"):
+            with FAILURES("worklog.expire"):
+                # A stopped worker or a report requested by hand may still be finishing.
+                if not log.tick_lock.locked() and log.write_lock.acquire(blocking=False):
+                    try:
+                        log.expire_days(summary_cutoff(now, self.history_retention()))
+                    finally:
+                        log.write_lock.release()
         if self.state_dir is not None:
             old = before_update(self.state_dir)
             with FAILURES("before_update.expire"):

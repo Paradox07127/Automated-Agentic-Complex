@@ -13,6 +13,7 @@ from infra import canonical_json
 from infra.localtime import day_span
 from infra.schema import TEXT, array_of, closed
 from models.usage import CAPS, DEFERRED, UNSURE
+from observation.summary import SUMMARY_KEEP_S, summary_cutoff
 from observation.timeline import SEGMENT_S
 
 LOG = logging.getLogger(__name__)
@@ -27,7 +28,6 @@ TITLE = (2, 40)
 GOAL_AUTHORITIES = ("user_said", "inferred")
 OWN_TASKS = 20  # latest tasks of her own a day's report sees
 SETTINGS = {"weekly": True, "minute": 9 * 60}  # minute: of the local day, from which the day before is written
-KEEP_S = 30 * 86400
 REFRESH = (3, 2 * 3600, 6)  # today's partial report: new sources, seconds since the last refresh, refreshes a day
 DAY_CHARS = 60000  # characters the call sees of what a day's summaries, sessions and conversations tell
 BACKFILL_DAYS = 7  # days before today a missing report is still written for
@@ -178,7 +178,7 @@ class WorkLogService:
         if not self.tick_lock.acquire(blocking=False):
             return
         try:
-            self.log.expire_days(now - min(KEEP_S, self.controller.retention() or KEEP_S))
+            self.log.expire_days(summary_cutoff(now, self.controller.retention()))
             if self.held_generation != self.log.generation:
                 self.held, self.failed, self.refreshed, self.held_generation = {}, {}, (None, 0), self.log.generation
             if self.server.screen_paused() or self.server.character is None:
@@ -522,7 +522,7 @@ class WorkLogService:
             day -= datetime.timedelta(days=day.weekday())
         if day + datetime.timedelta(days=1 if period == "day" else 7) > today:
             raise ValueError("brief_period_incomplete")
-        if day_span(day)[0] < now - KEEP_S:
+        if day_span(day)[0] < now - SUMMARY_KEEP_S:
             raise ValueError("brief_period_expired")
         if server.character is None:
             raise ValueError("no_character")
