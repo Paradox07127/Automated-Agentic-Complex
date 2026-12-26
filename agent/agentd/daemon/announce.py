@@ -313,7 +313,7 @@ class AnnounceMixin:
             if refused == "user_speaking":
                 return
             del self._announce_slots[key]
-            if refused is None:
+            if refused is None and not (kind.startswith("reminder_") and self._reminders_off()):
                 self._voice_announcement(seq, headline, kind)
 
     def approval_missed(self, request, line):

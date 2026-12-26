@@ -139,7 +139,7 @@ class StackView:
             else "done" if terminal else "external" if a["kind"].startswith("integration_") else "brief"
         settings = self._notify()
         mode = "card" if kind == "external" else settings["modes"].get(kind, "silent")
-        if mode == "silent":
+        if mode == "silent" or reminder and a.get("silent"):
             return
         noted = settings["system"] and kind not in ("brief", "external")
         if settings["hidden"] and not noted:

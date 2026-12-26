@@ -13,6 +13,7 @@ from personal.timed import Timed  # noqa: E402
 from daemon.agentd_server import AgentdServer  # noqa: E402
 from daemon.line import Line  # noqa: E402
 from infra.store import open_store  # noqa: E402
+from observation.desktop_presence import snapshot  # noqa: E402
 import test_server  # noqa: E402
 import support
 from support import give_stores, serve_in_thread, local, user  # noqa: E402
@@ -262,22 +263,48 @@ class TimedServerTest(unittest.TestCase):
     def test_a_reminder_set_to_no_alert_is_only_in_the_recent_messages(self):
         config = Path(self.tmp.name) / "config.json"
         config.write_text(json.dumps({"notify_reminder": "silent"}), encoding="utf-8")
-        self.server.privacy_config = str(config)
         for mode in ("voiced", "muted", "missed"):
             with self.subTest(mode=mode):
+                self.server.privacy_config = str(config)
                 self.server.muted = mode == "muted"
                 before = self.server.feed.seq
                 item = self.due(mode, late=700 if mode == "missed" else 0)
+                self.assertEqual(snapshot(self.server, self.now)["pending"]["reminders"], [])
                 self.server._timed_due()
                 [said] = [i["data"] for i in self.server.feed.since(before) if i["event"] == "announce"]
                 self.assertFalse(said["speak"])
                 self.assertEqual(self.server.speech.calls, [])
+                if mode == "voiced":
+                    self.server.privacy_config = None  # sound back on by the time the desktop reads its feed
                 self.server.stack_view.announce(said)
                 self.server.stack_view.refresh()
                 self.assertEqual(self.server.stack_view.view()["cards"], [])
-                self.assertIn(mode, self.server.inbox.view()["recent"][0]["text"])
+                latest = self.server.inbox.view()["recent"][0]
+                self.assertTrue(latest["unread"])
+                self.assertIn(mode, latest["text"])
                 [kept] = [c for c in self.server.timed.list() if c["id"] == item["id"]]
                 self.assertEqual(kept["state"], "missed" if mode == "missed" else "done")
+
+    def test_no_alert_while_reminders_wait_for_the_user_to_finish_speaking(self):
+        server = self.server
+        server.gate.user = lambda: user(user_speaking=True)
+        self.due("late", late=700)
+        item = self.due("now")
+        server._timed_due()
+        for note in self.feed("announce"):
+            server.stack_view.announce(note)
+        config = Path(self.tmp.name) / "config.json"
+        config.write_text(json.dumps({"notify_reminder": "silent"}), encoding="utf-8")
+        server.privacy_config = str(config)
+        server.gate.user = user
+        server._timed_due()
+        server._announce_due()
+        server.stack_view.refresh()
+        self.assertEqual(server.speech.calls, [])
+        self.assertEqual(server.stack_view.view()["cards"], [])
+        self.assertEqual(len([x for x in server.inbox.view()["recent"] if x["unread"]]), 2)
+        kept = server.timed.get(item["id"])
+        self.assertEqual((kept["state"], kept["seen_at"]), ("done", None))
 
     def test_a_snoozed_daily_reminder_is_said_only_at_the_new_time_and_keeps_its_own_time(self):
         item = self.due("吃药", clock="09:00")

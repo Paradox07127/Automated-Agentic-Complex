@@ -71,10 +71,9 @@ class ServerSources:
         return ended_since(self.server, self.server.clock() - DELIVERY_LIFE)
 
     def reminders(self):
-        if self.server.timed is None:
+        if self.server.timed is None or self.server._reminders_off():
             return None
-        silent = notify(self.server)["modes"]["reminder"] == "silent"
-        return [c for c in self.server.timed.list() if c["does"] == "tell" and not (silent and c["state"] == "due")]
+        return [c for c in self.server.timed.list() if c["does"] == "tell"]
 
     def seen(self, timed_id, revision):
         with suppress(ValueError):  # the user changed it meanwhile

@@ -61,12 +61,14 @@ class TimedMixin:
         revisions = {ident: revision for _, due in later for ident, revision in due.items()}
         items = [item for item in self.timed.list(("due", "done", "on")) if item["handled_at"] is None
                  and item["id"] in revisions and item["revision"] == revisions[item["id"]] + (item["state"] != "due")]
-        if not items or self._reminders_off() or not self._announces_aloud() \
-                or not self.gate.admit("reminder_due", TIMED)[0]:
+        if not items:
             return
-        words = self._headlines()
-        self._voice_announcement(later[-1][0], words["due"].format(items=words["separator"].join(c["text"] for c in items)),
-                                 "reminder_due")
+        if not self._reminders_off():
+            if not self._announces_aloud() or not self.gate.admit("reminder_due", TIMED)[0]:
+                return
+            words = self._headlines()
+            self._voice_announcement(later[-1][0], words["due"].format(items=words["separator"].join(c["text"] for c in items)),
+                                     "reminder_due")
         self.focus.count("reminders", len(items))
         for item in items:
             if item["state"] == "due":

@@ -116,7 +116,7 @@ def snapshot(server, now=None):
     pending = {}
     for kind, rows in (('questions', questions), ('approvals', approvals)):
         pending[kind], pending[kind + '_more'] = _titled(rows)
-    reminders = _reminders(server.timed, now) if server.timed is not None else []
+    reminders = _reminders(server.timed, now) if server.timed is not None and not server._reminders_off() else []
     pending['reminders'] = reminders[:REMINDERS_SHOWN]
     # what is stuck until the user answers; an approval and the session it holds are one
     pending['waiting'] = len(waiting) + sum(s['status'] == 'needs_you' and s['id'] not in asking for s in shown)
