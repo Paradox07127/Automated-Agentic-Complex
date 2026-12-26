@@ -17,6 +17,7 @@ import { current, ROWS, settingValues } from '../src/common/settings.ts';
 import type { Installs } from '../src/common/start-installs.ts';
 import { ORIGIN } from '../src/common/ui.ts';
 import { AgentdClient } from '../src/main/agentd/client.ts';
+import { appendLog, flushErrors, flushLogs, recordError } from '../src/main/log.ts';
 import { type OpsContext, registry, unloadedRegistry } from '../src/main/ops/index.ts';
 import { localPath } from '../src/main/platform/index.ts';
 import { takesLook } from './look-shape.ts';
@@ -362,12 +363,34 @@ test('settings.wipeLocalData deletes only while agentd is stopped, whether or no
   }
 });
 
+test('a wipe leaves no old diagnostics after pending writes and error counts drain, and keeps unrelated files', async (t) => {
+  const dir = scratch(t), call = caller(opsContext(dir));
+  const say = () => recordError(dir, { component: 'shell', code: 'shell_exception', message: 'repeated before wipe' });
+  say();
+  say();
+  await flushLogs();
+  const kept = join(dir, 'logs', 'notes.txt');
+  writeFileSync(kept, 'mine');
+  const voice = join(dir, 'agentd', 'breeze_cpp', 'logs', 'server.out');
+  mkdirSync(join(voice, '..'), { recursive: true });
+  writeFileSync(voice, 'before wake\n');
+  appendLog(dir, 'companion', 'old line');
+  assert.equal(await call('settings.wipeLocalData'), null);
+  flushErrors();
+  appendLog(dir, 'companion', 'new line');
+  await flushLogs();
+  const { lines } = await call('logs.read', { sources: ['companion', 'voiceBreeze'] }) as { lines: { text: string }[] };
+  assert.deepEqual(lines.map((l) => l.text), ['companion: new line']);
+  assert.deepEqual(await call('logs.errors'), { records: [] });
+  assert.equal(readFileSync(kept, 'utf8'), 'mine');
+});
+
 test('settings.wipeLocalData empties no file a link in the logs folder points to', { skip: process.platform === 'win32' }, async (t) => {
   const dir = scratch(t), kept = join(dir, 'mine.txt');
   writeFileSync(kept, 'mine');
   mkdirSync(join(dir, 'logs'));
-  symlinkSync(kept, join(dir, 'logs', 'link.log'));
-  assert.equal(await caller(opsContext(dir, { supervisor: supervisor() }))('settings.wipeLocalData'), null);
+  symlinkSync(kept, join(dir, 'logs', 'companion.log'));
+  assert.equal(await caller(opsContext(dir))('settings.wipeLocalData'), 'failed');
   assert.equal(readFileSync(kept, 'utf8'), 'mine');
 });
 

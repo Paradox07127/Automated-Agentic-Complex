@@ -55,13 +55,16 @@ export function readTail(path: string, bytes: number): string {
   return readLines(path, start, st.size, start > 0).rows.map((r) => `${r.text}\n`).join('');
 }
 
+export function sourcePath({ supportDir, agentdStateDir }: OpsContext['config'], { id, dir, file }: (typeof LOG_SOURCES)[number]): string {
+  return dir === 'agentd' ? join(agentdStateDir, file) : logPath(supportDir, id);
+}
+
 export function logsOps(ctx: OpsContext): PageOps {
-  const { supportDir, agentdStateDir } = ctx.config;
-  const pathOf = ({ id, dir, file }: (typeof LOG_SOURCES)[number]): string => dir === 'agentd' ? join(agentdStateDir, file) : logPath(supportDir, id);
+  const { supportDir } = ctx.config;
   return {
     'logs.sources': () => ({
       dirs: { support: join(supportDir, 'logs'), web: webLogs(supportDir) },
-      sources: LOG_SOURCES.map((s) => logInfo(s, statFile(pathOf(s)))),
+      sources: LOG_SOURCES.map((s) => logInfo(s, statFile(sourcePath(ctx.config, s)))),
     }),
     // `after` holds the cursor a source's last read returned: lines written since; without one, the file's last lines.
     'logs.read': ([req]) => {
@@ -75,7 +78,7 @@ export function logsOps(ctx: OpsContext): PageOps {
       const lines: LogLine[] = [], read: { id: LogSourceId; lines: LogLine[]; next: number }[] = [];
       const sources = r.includeSources === true ? [] as ReturnType<typeof logInfo>[] : null;
       for (const id of ids) {
-        const source = LOG_SOURCES.find((s) => s.id === id)!, path = pathOf(source), st = statFile(path);
+        const source = LOG_SOURCES.find((s) => s.id === id)!, path = sourcePath(ctx.config, source), st = statFile(path);
         sources?.push(logInfo(source, st));
         const size = st?.size ?? 0, asked = after[id] as number | undefined, tail = asked === undefined;
         // A file shorter than the cursor was rotated or emptied: read the new one from its start.

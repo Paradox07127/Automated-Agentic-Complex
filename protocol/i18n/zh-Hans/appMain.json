@@ -285,6 +285,7 @@
     "notListening": "在 {{seconds}} 秒内端口 {{port}} 未进入监听状态"
   },
   "settings": {
+    "wipeFilesFailed": "有些日志、崩溃报告或粘贴的图片无法清除",
     "shortcutFailed": "未能更新桌面快捷方式，请检查权限后重试"
   },
   "packaged": {

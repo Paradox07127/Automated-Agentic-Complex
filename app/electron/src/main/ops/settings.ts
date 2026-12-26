@@ -1,6 +1,6 @@
 // `settings.*` over config.json, and what a save has the running parts do.
-import { existsSync, readdirSync, rmSync, truncateSync, lstatSync } from 'node:fs';
-import { basename, join, resolve } from 'node:path';
+import { lstatSync, rmSync, truncateSync } from 'node:fs';
+import { basename, dirname, join } from 'node:path';
 import { stateText } from '../../common/agentd.ts';
 import { i18n } from '../../common/i18n.ts';
 import { BridgeFailure } from '../../common/bridge.ts';
@@ -12,7 +12,9 @@ import {
 } from '../../common/settings.ts';
 import { configStore } from '../config-store.ts';
 import { crashDumps } from '../crash.ts';
-import { logPath, webLogs } from '../log.ts';
+import { ERROR_FILES, LOG_SOURCES } from '../../common/log-line.ts';
+import { flushErrors, flushLogs } from '../log.ts';
+import { sourcePath } from './logs.ts';
 import { DEFAULTS_MARK } from '../packaged.ts';
 import { stopDances } from './avatar.ts';
 import { danceOn } from '../dances.ts';
@@ -29,22 +31,38 @@ export function saveSettings(path: string, values: Record<string, SettingValue>)
   configStore.update(path, (doc) => withSettings(doc, values));
 }
 
-/** Empties the logs and the web log (their writers hold them open); returns how many files. */
-function wipeLocalFiles(supportDir: string): number {
+/** Writers keep logs open. Drain pending lines and repeat counts before emptying their files in place. */
+async function wipeLocalFiles(config: OpsContext['config']): Promise<number> {
+  const { supportDir } = config;
   clearPasted(supportDir);
-  for (const dump of crashDumps(supportDir)) rmSync(dump, { force: true });
+  const logsDir = join(supportDir, 'logs');
+  for (const path of [logsDir, join(logsDir, 'crashes')]) {
+    if (lstatSync(path, { throwIfNoEntry: false })?.isSymbolicLink()) throw new Error('linked log directory');
+  }
+  for (const dump of crashDumps(supportDir, true)) rmSync(dump, { force: true });
+  flushErrors();
+  await flushLogs();
+  const logs: string[] = [];
+  for (const source of LOG_SOURCES) {
+    const path = sourcePath(config, source);
+    const dir = dirname(path);
+    if (source.dir === 'agentd' && lstatSync(dirname(dir), { throwIfNoEntry: false })?.isSymbolicLink()) throw new Error('linked voice directory');
+    if (dir !== logsDir && lstatSync(dir, { throwIfNoEntry: false })?.isSymbolicLink()) throw new Error('linked log directory');
+    logs.push(path);
+    if (source.dir !== 'agentd') logs.push(path + '.1');
+  }
+  for (const name of Object.values(ERROR_FILES)) logs.push(join(logsDir, name), join(logsDir, name + '.1'));
   let count = 0;
-  const logs = join(supportDir, 'logs'), ui = logPath(supportDir, 'ui');
-  const logFiles = [
-    ...(existsSync(logs) ? readdirSync(logs).map((name) => join(logs, name)) : []),
-    ...(resolve(webLogs(supportDir)) === resolve(logs) ? [] : [ui, `${ui}.1`].filter((p) => existsSync(p))),
-  ];
-  for (const file of logFiles) {
+  for (const path of logs) {
     try {
-      if (!lstatSync(file).isFile()) continue;
-      truncateSync(file, 0);
+      const st = lstatSync(path, { throwIfNoEntry: false });
+      if (!st) continue;
+      if (!st.isFile() || st.nlink > 1) throw new Error('not a private log file');
+      truncateSync(path, 0);
       count += 1;
-    } catch { /* gone meanwhile */ }
+    } catch (e) {
+      if ((e as NodeJS.ErrnoException).code !== 'ENOENT') throw e;
+    }
   }
   return count;
 }
@@ -85,8 +103,6 @@ export function settingsOps(ctx: OpsContext, tells = true): PageOps {
       throw new BridgeFailure('config_unreadable', basename(path));
     }
   };
-  /** The local files, once agentd's own are gone. */
-  const wipeLocal = () => ctx.log(`settings wipe local data: files=${wipeLocalFiles(ctx.config.supportDir)}`);
   /** The config keys whose effect failed. */
   const run = async (effect: ReturnType<typeof planSave>['effects'][number]): Promise<string[]> => {
     switch (effect.kind) {
@@ -226,7 +242,11 @@ export function settingsOps(ctx: OpsContext, tells = true): PageOps {
           throw new BridgeFailure(typeof body?.error === 'string' ? body.error : 'op_failed',
             `agentd --reset-local-data status ${result.status}${cause ? `: ${cause}` : ''}`);
         }
-        wipeLocal();
+        try {
+          ctx.log(`settings wipe local data: files=${await wipeLocalFiles(ctx.config)}`);
+        } catch {
+          throw new BridgeFailure('failed', i18n.t('appMain:settings.wipeFilesFailed'));
+        }
       });
       return null;
     },

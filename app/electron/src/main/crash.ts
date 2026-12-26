@@ -10,12 +10,18 @@ const KEPT_DUMPS = 3;
 const crashDir = (supportDir: string) => join(supportDir, 'logs', 'crashes');
 
 /** The shell's dumps, the newest first. They hold parts of its memory: only their names leave this machine. */
-export function crashDumps(supportDir: string): string[] {
+export function crashDumps(supportDir: string, strict = false): string[] {
   const dir = crashDir(supportDir);
-  let names: string[];
-  try { names = readdirSync(dir, { recursive: true, encoding: 'utf8' }); } catch { return []; }
+  let files: string[];
+  try {
+    files = readdirSync(dir, { recursive: true, withFileTypes: true })
+      .filter((entry) => entry.isFile() && entry.name.endsWith('.dmp')).map((entry) => join(entry.parentPath, entry.name));
+  } catch (e) {
+    if (strict && (e as NodeJS.ErrnoException).code !== 'ENOENT') throw e;
+    return [];
+  }
   const at = (path: string) => statSync(path, { throwIfNoEntry: false })?.mtimeMs ?? 0;
-  return names.filter((name) => name.endsWith('.dmp')).map((name) => join(dir, name)).toSorted((a, b) => at(b) - at(a));
+  return files.sort((a, b) => at(b) - at(a));
 }
 
 /** To be called before `ready`. An exception does not end the app: with a listener Electron shows no error box either. */

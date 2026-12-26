@@ -287,6 +287,7 @@
     "notListening": "Port {{port}} didn’t start listening within {{seconds}} s"
   },
   "settings": {
+    "wipeFilesFailed": "Some logs, crash reports or pasted images could not be removed",
     "shortcutFailed": "Couldn’t update the desktop shortcut. Check permissions and try again"
   },
   "packaged": {
