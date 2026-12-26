@@ -1,4 +1,4 @@
-import { memo, useCallback, useEffect, useRef, type KeyboardEvent, type ReactNode } from 'react';
+import { memo, useCallback, useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { MmdEntry } from '../../bridge';
 import { minSec } from '../../domain/time';
@@ -45,14 +45,15 @@ interface RowProps {
   on: boolean;
   place: number | undefined;
   addOff: string | null;
-  act: { pick: (e: MmdEntry) => void; add: (id: string) => void; key: (e: MmdEntry, k: KeyboardEvent<HTMLLIElement>) => void };
+  act: { pick: (e: MmdEntry) => void; add: (id: string) => void; focus: (id: string) => void; key: (e: MmdEntry, k: KeyboardEvent<HTMLLIElement>) => void };
   children: ReactNode;
 }
 
 const Row = memo(function Row({ e, why, on, place, addOff, act, children }: RowProps) {
   const { t } = useTranslation(['mmd', 'game']);
   return (
-    <li className={styles.row} role="group" aria-label={e.title} data-row="" data-mmd={e.id} data-failed={why != null || undefined} data-selected={on || undefined} onKeyDown={(k) => act.key(e, k)}>
+    <li className={styles.row} role="group" aria-label={e.title} data-row="" data-mmd={e.id} data-failed={why != null || undefined} data-selected={on || undefined}
+      onFocus={() => act.focus(e.id)} onKeyDown={(k) => act.key(e, k)}>
       <DarkRow
         kind="dance"
         mark={why != null ? 'warn' : 'play'}
@@ -97,7 +98,9 @@ export function Library(p: LibraryProps) {
   const list = useRef<HTMLUListElement>(null);
   const d = p.data;
   const { rows } = p;
-  const near = useRowWindow(list, rows.length);
+  const [focus, setFocus] = useState('');
+  const at = rows.findIndex((e) => e.id === p.sel);
+  const draw = useRowWindow(list, rows.length, at, rows.findIndex((e) => e.id === focus));
   const latest = useRef(p);
   latest.current = p;
   const pick = useCallback((e: MmdEntry) => latest.current.onPick(e), []);
@@ -114,11 +117,11 @@ export function Library(p: LibraryProps) {
       list.current?.querySelector<HTMLButtonElement>(`[data-mmd="${next.id}"] button[aria-pressed]`)?.focus();
     } else if (e.id === sel && onKey(e, k.key)) k.preventDefault();
   }, []);
-  const act = useRef({ pick, add, key }).current;
+  const act = useRef({ pick, add, key, focus: setFocus }).current;
   // An import or a link picks a dance that may be out of sight.
   useEffect(() => {
     list.current?.querySelector('[data-selected]')?.scrollIntoView({ block: 'nearest' });
-  }, [p.sel]);
+  }, [p.sel, rows.length]);
 
   const head = (action: ReactNode = p.action) => (
     <>
@@ -144,27 +147,14 @@ export function Library(p: LibraryProps) {
       </>
     );
 
-  // The rows near the visible part, and the selected one, which holds the focus and its inspector, with those the arrow keys go to.
-  const at = rows.findIndex((e) => e.id === p.sel);
-  const drawn = [...new Set([...Array.from({ length: Math.max(0, near.to - near.from) }, (_, i) => near.from + i), ...(at >= 0 ? [at - 1, at, at + 1] : [])])]
-    .filter((i) => i >= 0 && i < rows.length).sort((a, b) => a - b);
-  const out: ReactNode[] = [];
-  let next = 0;
-  const gap = (to: number) => {
-    // A flex gap stands beside it too.
-    if (to > next) out.push(<li key={`gap-${next}`} role="none" aria-hidden="true" style={{ height: `calc(${(to - next) * near.pitch}px - var(--ef-sp-5))` }} />);
-    next = to + 1;
-  };
-  for (const i of drawn) {
-    gap(i);
+  const out = draw((i) => {
     const e = rows[i]!, on = i === at;
-    out.push(
+    return (
       <Row key={e.id} e={e} why={notPlayable(e, p.current)} on={on} place={p.queue.get(e.id)} addOff={p.addOff} act={act}>
         {on && p.open(e)}
-      </Row>,
+      </Row>
     );
-  }
-  gap(rows.length);
+  });
   return (
     <>
       {head()}

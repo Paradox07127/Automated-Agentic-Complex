@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { getBridge, type MotionPlaylist, type PlaylistState } from '../../bridge';
 import { ONCE, type PlayModes } from '../../features/character/PlayBar';
 import { toast } from '../../shell/toast';
@@ -30,7 +30,7 @@ export interface Setlist {
 }
 
 /** The MMD list of every character as far as it is hers, and the desktop's run of it, read only while she has `mmd_` actions (`ids`). */
-export function useSetlist(character: string, ids: string[], active: boolean): Setlist {
+export function useSetlist(character: string, ids: ReadonlySet<string>, active: boolean): Setlist {
   const [saved, setSaved] = useState<MotionPlaylist>(EMPTY);
   // Whom `saved` was read for; edits wait for it, or a save would write over the list on disk.
   const [read, setRead] = useState<string | null>(null);
@@ -43,7 +43,7 @@ export function useSetlist(character: string, ids: string[], active: boolean): S
   const saves = useRef(Promise.resolve());
   const newest = useRef<MotionPlaylist>(EMPTY);
   const [now, setNow] = useState<PlaylistState>(IDLE);
-  const shown = ids.length > 0;
+  const shown = ids.size > 0;
 
   useEffect(() => {
     if (!shown) return;
@@ -114,7 +114,7 @@ export function useSetlist(character: string, ids: string[], active: boolean): S
     };
   }, [shown, active, character]);
 
-  const items = saved.items.filter((id) => ids.includes(id));
+  const items = useMemo(() => saved.items.filter((id) => ids.has(id)), [saved.items, ids]);
   const save = (next: MotionPlaylist) => {
     if (read !== character) return;
     setSaved(next);
@@ -132,9 +132,13 @@ export function useSetlist(character: string, ids: string[], active: boolean): S
   };
   // Her new order fills her places in the list; the ids she lacks keep theirs, her added ones go last.
   const put = (next: string[]) => {
-    const rest = [...next];
-    const kept = saved.items.flatMap((id) => (ids.includes(id) ? rest.splice(0, 1) : [id]));
-    save({ ...saved, items: [...kept, ...rest] });
+    const kept: string[] = [];
+    let i = 0;
+    for (const id of saved.items) {
+      if (!ids.has(id)) kept.push(id);
+      else if (i < next.length) kept.push(next[i++]!);
+    }
+    save({ ...saved, items: kept.concat(next.slice(i)) });
   };
   // The desktop plays the list on disk, so it starts once the edits are there.
   const play = (...from: Parameters<ReturnType<typeof getBridge>['avatar']['playPlaylist']>) =>

@@ -1,21 +1,17 @@
-import { useState, type KeyboardEvent } from 'react';
+import { useRef, useState, type KeyboardEvent } from 'react';
 import { useTranslation } from 'react-i18next';
+import type { MmdEntry } from '../../bridge';
 import { Btn, ReadIssue, SecHead } from '../../ui';
 import { DarkRow } from '../../ui/game';
 import { PlayBar } from '../../features/character/PlayBar';
 import { length } from './Library';
 import type { Setlist as SetlistState } from './useSetlist';
+import { useRowWindow } from './useRowWindow';
 import styles from './Setlist.module.css';
-
-interface SetlistCard {
-  id: string;
-  title: string;
-  durationS: number | null;
-}
 
 interface SetlistProps {
   who: string;
-  cards: SetlistCard[];
+  cards: MmdEntry[];
   list: SetlistState;
   /** Why the list cannot change or play now; null when it can. */
   blocked: string | null;
@@ -23,16 +19,20 @@ interface SetlistProps {
 
 export function Setlist({ who, cards, list, blocked: off }: SetlistProps) {
   const { t } = useTranslation(['mmd', 'common', 'features']);
-  const [drag, setDrag] = useState<number | null>(null);
+  const track = useRef<HTMLOListElement>(null);
+  const [focus, setFocus] = useState('');
+  const [drag, setDrag] = useState('');
   const { items, now } = list;
+  const from = items.indexOf(drag);
+  const draw = useRowWindow(track, items.length, items.indexOf(focus), from);
   const playOff = off ?? (items.length === 0 ? t('setlist.addFirst') : null);
-  const total = cards.reduce((s, c) => s + (c.durationS ?? 0), 0);
+  const total = cards.reduce((s, c) => s + c.durationS, 0);
   const drop = (to: number) => {
-    if (drag == null || drag === to || off != null) return setDrag(null);
+    setDrag('');
+    if (from < 0 || from === to || off != null) return;
     const next = [...items];
-    const [id] = next.splice(drag, 1);
-    next.splice(to, 0, id!);
-    setDrag(null);
+    next.splice(from, 1);
+    next.splice(to, 0, drag);
     list.put(next);
   };
   const onKey = (i: number) => (e: KeyboardEvent<HTMLLIElement>) => {
@@ -64,28 +64,33 @@ export function Setlist({ who, cards, list, blocked: off }: SetlistProps) {
       {cards.length === 0 ? (
         list.off == null && <p className={styles.ghost}>{t('setlist.empty')}</p>
       ) : (
-        <ol className={styles.track} data-theme="dark" aria-label={t('setlist.tracks')}>
-          {cards.map((c, i) => {
+        <ol ref={track} className={styles.track} data-theme="dark" aria-label={t('setlist.tracks')}>
+          {draw((i) => {
+            const c = cards[i]!;
             const on = now.playing && now.id === c.id;
             return (
               <li
                 key={c.id}
                 className={styles.card}
+                data-row=""
                 data-playlist-row={c.id}
+                aria-posinset={i + 1}
+                aria-setsize={items.length}
                 aria-current={on || undefined}
-                data-drag={drag === i || undefined}
+                data-drag={from === i || undefined}
                 tabIndex={0}
+                onFocus={() => setFocus(c.id)}
                 draggable={off == null}
                 onDragStart={(e) => {
                   e.dataTransfer.effectAllowed = 'move';
-                  setDrag(i);
+                  setDrag(c.id);
                 }}
-                onDragOver={(e) => drag != null && e.preventDefault()}
+                onDragOver={(e) => from >= 0 && e.preventDefault()}
                 onDrop={(e) => {
                   e.preventDefault();
                   drop(i);
                 }}
-                onDragEnd={() => setDrag(null)}
+                onDragEnd={() => setDrag('')}
                 onKeyDown={onKey(i)}
               >
                 <DarkRow
@@ -95,7 +100,7 @@ export function Setlist({ who, cards, list, blocked: off }: SetlistProps) {
                   title={<span className={styles.nm} title={c.title}>{c.title}</span>}
                   end={
                     <>
-                      {c.durationS != null && <span className={styles.d}>{length(c.durationS)}</span>}
+                      <span className={styles.d}>{length(c.durationS)}</span>
                       <Btn variant="text" size="mini" dense label={t('setlist.earlier')} disabled={off != null || i === 0} disabledReason={off ?? t('setlist.first')} onClick={() => list.move(i, -1)}>
                         ◀
                       </Btn>

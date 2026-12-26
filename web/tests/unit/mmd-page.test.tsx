@@ -108,11 +108,18 @@ describe('舞蹈 page', () => {
     expect(restore).toHaveBeenCalledWith('mmd_a');
   });
 
-  it('draws only the rows in reach of 2000 dances, and any of them can be searched for and picked', async () => {
+  it('can put all 2000 dances in the show while both lists draw only the rows in reach', async () => {
     vi.mocked(bridge.mmd.list).mockResolvedValue({ ok: true, entries: Array.from({ length: 2000 }, (_, i) => ({ ...DANCE, id: `mmd_${i}`, title: `舞蹈 ${i}` })) });
     await mount();
     const list = await screen.findByRole('list', { name: '舞蹈' });
     expect(list.querySelectorAll('[data-mmd]').length).toBeLessThan(60);
+    const all = screen.getByRole('button', { name: '全部加入演出列表' });
+    await waitFor(() => expect(all.hasAttribute('aria-disabled')).toBe(false));
+    await click(all);
+    const saved = await bridge.character.getPlaylist('si');
+    expect(saved.items).toHaveLength(2000);
+    expect(saved.items.at(-1)).toBe('mmd_1999');
+    expect(document.querySelectorAll('[data-playlist-row]').length).toBeLessThan(60);
     fireEvent.change(screen.getByLabelText('搜索舞蹈'), { target: { value: '舞蹈 1987' } });
     await waitFor(() => expect([...list.querySelectorAll('[data-mmd]')].map((r) => r.getAttribute('aria-label'))).toEqual(['舞蹈 1987']));
   });
@@ -181,6 +188,7 @@ describe('舞蹈 page', () => {
 
 describe('演出列表 on disk', () => {
   const IDS = ['mmd_a', 'mmd_b'];
+  const playable = new Set(IDS);
   const LIST: MotionPlaylist = { items: IDS, loop: 'off', speed: 1 };
   function deferred<T>() {
     let resolve!: (v: T) => void;
@@ -193,7 +201,7 @@ describe('演出列表 on disk', () => {
     const read = deferred<MotionPlaylist>();
     vi.spyOn(bridge.character, 'getPlaylist').mockReturnValue(read.promise);
     const set = vi.spyOn(bridge.character, 'setPlaylist');
-    const { result } = renderHook(() => useSetlist('si', IDS, true));
+    const { result } = renderHook(() => useSetlist('si', playable, true));
     await act(async () => result.current.put(['mmd_b']));
     expect(set).not.toHaveBeenCalled();
     await act(async () => read.resolve(LIST));
@@ -205,7 +213,7 @@ describe('演出列表 on disk', () => {
     const first = deferred<{ ok: true }>();
     const second = deferred<{ ok: true }>();
     const set = vi.spyOn(bridge.character, 'setPlaylist').mockReturnValueOnce(first.promise).mockReturnValueOnce(second.promise);
-    const { result } = renderHook(() => useSetlist('si', IDS, true));
+    const { result } = renderHook(() => useSetlist('si', playable, true));
     await act(async () => {});
     await act(async () => result.current.move(0, 1));
     await act(async () => result.current.setModes({ speed: 1, loop: 'all' }));

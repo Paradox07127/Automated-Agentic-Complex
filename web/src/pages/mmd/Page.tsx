@@ -196,9 +196,8 @@ export function MmdPage({ shell }: { shell: MmdShell }) {
   const picked = rows.find((e) => e.id === sel) ?? rows[0];
   const why = picked ? notPlayable(picked, current) : null;
   const playable = picked != null && why == null;
-  const ids = useMemo(() => entries.filter((e) => e.failed[current] === undefined).map((e) => e.id), [list.data, dance, ch == null, current]);
-  const playableIds = useMemo(() => new Set(ids), [ids]);
-  const setlist = useSetlist(current, ids, lib && dance && !offline && !switching);
+  const playableIds = useMemo(() => new Set(entries.filter((e) => e.failed[current] === undefined).map((e) => e.id)), [list.data, dance, ch == null, current]);
+  const setlist = useSetlist(current, playableIds, lib && dance && !offline && !switching);
   const listOff = playOff ?? setlist.off;
   // Only the dance the desktop plays: her reports, 4 a second, draw the timeline alone.
   const [deskId, setDeskId] = useState<string | null>(null);
@@ -270,11 +269,10 @@ export function MmdPage({ shell }: { shell: MmdShell }) {
       : mmdImport.note && mmdImport.note !== seen
         ? { kind: 'note', ...mmdImport.note }
         : null;
-  const band = ch != null && ids.length > 0;
+  const band = ch != null && playableIds.size > 0;
   const byId = useMemo(() => new Map(list.data?.map((e) => [e.id, e])), [list.data]);
-  const cards = setlist.items.map((id) => ({ id, title: byId.get(id)?.title ?? id, durationS: byId.get(id)?.durationS ?? null }));
-  const queued = setlist.items.join(' ');
-  const queue = useMemo(() => new Map(setlist.items.map((id, i) => [id, i + 1])), [queued]);
+  const cards = useMemo(() => setlist.items.map((id) => byId.get(id)!), [setlist.items, byId]);
+  const queue = useMemo(() => new Map(setlist.items.map((id, i) => [id, i + 1])), [setlist.items]);
 
   // A row's own + adds one dance; these keys are for several.
   const addKey = (more: string[], label: string) =>
