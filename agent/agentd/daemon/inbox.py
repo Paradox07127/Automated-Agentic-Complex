@@ -2,6 +2,7 @@ import logging
 import os
 import re
 import secrets
+import sqlite3
 import threading
 import time
 
@@ -12,6 +13,13 @@ LOG = logging.getLogger(__name__)
 UNREAD_LIMIT = 5
 RECENT_LIMIT = 20
 FEED_ID = re.compile(r"announce-\d+")
+
+
+def _unread_item(item, topic):
+    entry = {"kind": item["kind"], "id": item["id"], "text": item["text"]}
+    if item["kind"] == "line" and isinstance(topic, str) and topic:
+        entry["conversation_id"] = topic
+    return entry
 
 
 def forget_set_aside(path):
@@ -43,6 +51,7 @@ class Inbox:
         self._launch = None
         self._run = secrets.token_hex(4)
         self._unread = []
+        self._pending = set()  # topic deletes whose file write must be retried
         self._recent = []  # {id, text, at, session_id, unread}, newest first; at in epoch seconds
         self._progress = {}
 
@@ -91,20 +100,28 @@ class Inbox:
             self._changed()
             return self._view()
 
-    def add_unread(self, item):
+    def add_unread(self, item, owner=None):
         with self._lock:
-            entry = {"kind": item["kind"], "id": item["id"], "text": item["text"]}
+            entry = _unread_item(item, owner)
             self._unread = [entry, *(x for x in self._unread if x["id"] != entry["id"])][:UNREAD_LIMIT]
             self._changed()
             return self._view()
 
-    def open_unread(self):
+    def open_unread(self, conversations=None):
         with self._lock:
             if not self._unread:
                 return None
-            item = self._unread.pop(0)
+            item = self._unread[0]
+        topic = item.get("conversation_id")
+        if conversations is not None and item["kind"] == "line" and topic is None:
+            key = item["id"], item["text"]
+            topic = conversations.unread_owners([key]).get(key)
+        with self._lock:
+            if not self._unread or self._unread[0] is not item:
+                return None  # already answered
+            self._unread.pop(0)
             self._changed()
-            return item
+            return _unread_item(item, topic)
 
     def drop_unread(self, ident):
         with self._lock:
@@ -112,6 +129,50 @@ class Inbox:
             if len(kept) != len(self._unread):
                 self._unread = kept
                 self._changed()
+
+    def mark_topic(self, topic, conversations, replay):
+        """Before the history goes, tag any unbound copies we can prove are its own. A failed save leaves it intact."""
+        with self._lock:
+            lines = [x for x in self._unread if x["kind"] == "line" and "conversation_id" not in x]
+        # A copy that was opened or fell out of the inbox may still be in a replayed snapshot.
+        copies = {(x["id"], x["text"]) for x in lines}
+        for item in replay:
+            data = item["data"]
+            if item.get("event") == "inbox" and "unread_line_id" in data:
+                copies.add((data["unread_line_id"], data["unread"]["text"]))
+        marked = {key for key, owner in conversations.unread_owners(copies).items() if owner == topic}
+        matches = [x for x in lines if (x["id"], x["text"]) in marked]
+        if not matches:
+            return marked
+        with self._lock:
+            for entry in matches:
+                entry["conversation_id"] = topic
+            if not self._save():
+                for entry in matches:
+                    del entry["conversation_id"]
+                raise OSError("could not save the unread lines of the topic")
+            return marked
+
+    def forget_topics(self, topics):
+        """After the history commit. A retry must also finish the file write when the topic itself is already gone."""
+        with self._lock:
+            kept = [x for x in self._unread if x.get("conversation_id") not in topics]
+            if len(kept) == len(self._unread):
+                return self._pending.isdisjoint(topics) or self._save()
+            self._unread = kept
+            if self._changed():
+                return True
+            self._pending.update(topics)
+            return False
+
+    def finish_deletes(self, conversations):
+        """A restart in this launch may have kept the inbox from just before a topic was deleted."""
+        with self._lock:
+            topics = {x["conversation_id"] for x in self._unread if x["kind"] == "line" and x.get("conversation_id")}
+        try:
+            self.forget_topics({topic for topic in topics if not conversations.exists(topic)})
+        except sqlite3.Error as error:
+            LOG.warning("could not read the topics of unread lines: %s", type(error).__name__)
 
     def forget_unread(self):
         """False when a file may still hold them."""
@@ -146,7 +207,15 @@ class Inbox:
 
     def _changed(self):
         saved = self._save()
-        self._publish("inbox", self._view())
+        view = self._view()
+        # Only the newest line contributes words. Deleting its topic also removes this snapshot from /feed.
+        if self._unread and self._unread[0]["kind"] == "line":
+            newest = self._unread[0]
+            if "conversation_id" in newest:
+                view["conversation_id"] = newest["conversation_id"]
+            else:
+                view["unread_line_id"] = newest["id"]
+        self._publish("inbox", view)
         return saved
 
     def _save(self):
@@ -157,6 +226,7 @@ class Inbox:
         try:
             atomic_write_json(self._path, {"launch": self._launch, "run": self._run, "unread": self._unread,
                                            "recent": self._recent, "progress": self._progress}, ensure_ascii=False)
+            self._pending.clear()
         except OSError as error:
             LOG.warning("inbox not saved: %s", error)
             return False
@@ -165,7 +235,7 @@ class Inbox:
     def _restore(self, saved):
         def mark(ident):
             return f"{ident}.{saved['run']}" if FEED_ID.fullmatch(ident) else ident
-        self._unread = [{"kind": x["kind"], "id": x["id"], "text": x["text"]} for x in saved["unread"]]
+        self._unread = [_unread_item(x, x.get("conversation_id")) for x in saved["unread"]]
         self._recent = [{"id": mark(x["id"]), "text": x["text"], "at": x["at"], "session_id": x["session_id"],
                          "unread": x["unread"]} for x in saved["recent"]]
         self._progress = {slot: [mark(i) for i in ids] for slot, ids in saved["progress"].items()}

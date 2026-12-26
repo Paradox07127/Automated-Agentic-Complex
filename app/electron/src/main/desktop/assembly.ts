@@ -107,7 +107,8 @@ export class DesktopAssembly {
   private readonly command = new PushSource('command', { replay: false });
   private readonly consoleCommand = new PushSource('command', { replay: false });
   private bubbleStartup: DesktopCommand[] = [];
-  private unreadRound = 0;
+  /** For each pending open, the topics deleted since it began. */
+  private readonly openingUnread = new Set<Set<string>>();
   private bubbleStartupPage: { page: PageSession; generation: number } | null = null;
   /** `kind`'s commands: what opened it goes out before the page it loads listens, so a new subscriber gets it first. */
   private commands(kind: PanelKind, page: PageSession): EventSource {
@@ -512,9 +513,13 @@ export class DesktopAssembly {
   }
 
   /** Discard the old talk, including a reopened unread still on the way to its page. */
-  private forgetOpening(): void {
-    this.unreadRound++;
-    this.bubbleStartup = this.bubbleStartup.filter((command) => command.kind !== 'reopen');
+  private forgetOpening(topic?: string): void {
+    this.bubbleStartup = this.bubbleStartup.filter((c) => c.kind !== 'reopen' || (topic !== undefined && c.item.conversation_id !== topic));
+    if (topic !== undefined) {
+      for (const deleted of this.openingUnread) deleted.add(topic);
+      return;
+    }
+    this.openingUnread.clear();
     for (const kind of ['bubble', 'chip'] as const) if (this.openingFeed[kind]) this.openingFeed[kind] = [];
   }
 
@@ -523,6 +528,7 @@ export class DesktopAssembly {
     const data = event.event === 'conversation' ? asObject(parseJson(event.data)) : null;
     if (data?.action === 'cleared') this.forgetOpening();
     const deleted = data?.action === 'deleted' && typeof data.conversation_id === 'string' ? data.conversation_id : null;
+    if (deleted !== null) this.forgetOpening(deleted);
     for (const kind of ['bubble', 'chip'] as const) {
       const queued = this.openingFeed[kind]?.filter((e) => deleted === null || asObject(parseJson(e.data))?.conversation_id !== deleted);
       if (!queued) continue;
@@ -679,11 +685,16 @@ export class DesktopAssembly {
       resetBoxes: () => this.resetOffsets(),
       openStack: () => this.bringToFront(),
       openUnread: () => {
-        const round = this.unreadRound;
+        const deleted = new Set<string>();
+        this.openingUnread.add(deleted);
         void this.o.request('POST', '/desktop/inbox/unread/open').then((reply) => {
+          if (!this.openingUnread.delete(deleted)) return;
           const item = reply.status === 200 ? unreadItem(asObject(parseJson(reply.body))?.item) : null;
-          if (item && round === this.unreadRound) this.tellBubble({ kind: 'reopen', item });
-        }, (e) => this.o.log(`desk: unread not opened: ${errorText(e)}`));
+          if (item && (!item.conversation_id || !deleted.has(item.conversation_id))) this.tellBubble({ kind: 'reopen', item });
+        }, (e) => {
+          this.openingUnread.delete(deleted);
+          this.o.log(`desk: unread not opened: ${errorText(e)}`);
+        });
       },
       ...(talk && { talk: (phase: PressPhase, page: unknown) => {
         if (phase === 'down') {

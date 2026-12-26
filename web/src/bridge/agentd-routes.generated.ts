@@ -956,6 +956,9 @@ export interface DesktopInboxResponse {
   recent: Array<{ id: string; text: string; at: number; session_id: string | null; unread: boolean }>;
 }
 
+/** protocol/C6-agentd-api/schemas/desktop-inbox-unread-open.json */
+export interface DesktopInboxUnreadOpenResponse { item: { kind: 'line' | 'thought'; id: string; text: string; conversation_id?: string } | null }
+
 /** protocol/C6-agentd-api/schemas/desktop-inbox-read.json */
 export interface DesktopInboxReadResponse { session_id: string | null }
 
@@ -2236,6 +2239,7 @@ export interface AgentdResponses {
   'GET /desktop/presence': DesktopPresenceResponse;
   'GET /desktop/inbox': DesktopInboxResponse;
   'POST /desktop/inbox/unread': DesktopInboxResponse;
+  'POST /desktop/inbox/unread/open': DesktopInboxUnreadOpenResponse;
   'POST /desktop/inbox/notice': DesktopInboxResponse;
   'POST /desktop/inbox/read': DesktopInboxReadResponse;
   'GET /stack': StackResponse;
@@ -2363,7 +2367,7 @@ export interface AgentdResponses {
 export interface DesktopSessionsSeenRequestRequest { session_id: string; updated_at?: number | null }
 
 /** protocol/C6-agentd-api/schemas/desktop-inbox-unread-request.json */
-export interface DesktopInboxUnreadRequestRequest { kind: 'line' | 'thought'; id: string; text: string }
+export interface DesktopInboxUnreadRequestRequest { kind: 'line' | 'thought'; id: string; text: string; conversation_id?: string }
 
 /** protocol/C6-agentd-api/schemas/desktop-inbox-notice-request.json */
 export interface DesktopInboxNoticeRequestRequest { id: string; text: string }

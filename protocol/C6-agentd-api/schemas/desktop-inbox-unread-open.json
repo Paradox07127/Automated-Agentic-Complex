@@ -1,0 +1,13 @@
+{
+  "type": "object",
+  "properties": {
+    "item": {
+      "anyOf": [
+        { "$ref": "desktop-inbox-unread-request.json" },
+        { "type": "null" }
+      ]
+    }
+  },
+  "required": ["item"],
+  "additionalProperties": false
+}

@@ -119,6 +119,7 @@ export interface UnreadItem {
   kind: 'line' | 'thought';
   id: string;
   text: string;
+  conversation_id?: string;
 }
 
 function inboxSnapshot(value: unknown) {

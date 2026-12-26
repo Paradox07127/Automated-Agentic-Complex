@@ -768,6 +768,22 @@ describe('what she says', () => {
 
   const UNREAD = '/desktop/inbox/unread';
 
+  it('an unread report still belongs to its topic when reopened from the desktop icon', async () => {
+    const h = mount();
+    const item = { kind: 'line' as const, id: 'report', text: '报告的摘要', conversation_id: 'topic' };
+    await h.push.state(state({ showBubble: false }));
+    await h.push.line(item.id, item.text, { final: true, reason: { code: 'work_report' }, conversation_id: item.conversation_id });
+    expect(h.posted(UNREAD)).toEqual([item]);
+    await h.push.state(state());
+    await h.push.command({ kind: 'reopen', item });
+    await h.push.event('conversation', { action: 'deleted', conversation_id: 'other' });
+    expect(said(item.text)).toBeTruthy();
+    await h.push.event('conversation', { action: 'deleted', conversation_id: 'topic' });
+    expect(screen.queryByText(item.text)).toBeNull();
+    await h.push.command({ kind: 'open', mode: 'input' });
+    expect(screen.queryByText(item.text)).toBeNull();
+  });
+
   it('on her own goes unread when its time passes while the user is away, and stays while agentd cannot keep it', async () => {
     vi.useFakeTimers();
     const answers: AgentdResponse<unknown>[] = [{ status: 0, body: null, error: { code: 'offline' } }];

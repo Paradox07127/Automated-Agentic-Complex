@@ -586,14 +586,14 @@ test('a loading bubble replays no line of a conversation deleted meanwhile and k
 
 test('a clear drops queued and in-flight unread words while a loading bubble still gets the next line', async () => {
   const listeners = new Set<(e: StreamEvent) => void>();
-  let finish!: (text: string) => void;
+  let finish!: (text: string, topic?: string) => void;
   const h = setup({
     feed: { subscribe: (listener) => {
       listeners.add(listener);
       return () => { listeners.delete(listener); };
     } },
     request: async (_method, path) => path !== '/desktop/inbox/unread/open' ? { status: 503, body: '{}' }
-      : new Promise((resolve) => { finish = (text) => resolve({ status: 200, body: JSON.stringify({ item: { kind: 'line', id: 'a', text } }) }); }),
+      : new Promise((resolve) => { finish = (text, conversation_id) => resolve({ status: 200, body: JSON.stringify({ item: { kind: 'line', id: 'a', text, conversation_id } }) }); }),
   });
   try {
     h.desktop.start();
@@ -608,10 +608,18 @@ test('a clear drops queued and in-flight unread words while a loading bubble sti
     finish('刚返回');
     await settle();
     send('line', '{"line_id":"b","text_delta":"新话题"}');
-    assert.deepEqual(h.watch('/bubble', 'desktop.onCommand'), []);
+    const commands = h.watch('/bubble', 'desktop.onCommand');
+    assert.deepEqual(commands, []);
     assert.deepEqual(h.watch('/bubble', 'feed.subscribe'), [
       { action: 'cleared', conversation_id: null }, { line_id: 'b', text_delta: '新话题' },
     ]);
+    for (const topic of ['gone', 'kept']) {
+      await h.call('/cmd', 'desktop.action', ['openUnread']);
+      send('conversation', '{"action":"deleted","conversation_id":"gone"}');
+      finish('同一句', topic);
+      await settle();
+    }
+    assert.deepEqual(commands, [{ kind: 'reopen', item: { kind: 'line', id: 'a', text: '同一句', conversation_id: 'kept' } }]);
   } finally {
     h.done();
   }

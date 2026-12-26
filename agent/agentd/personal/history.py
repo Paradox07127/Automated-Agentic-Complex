@@ -394,6 +394,20 @@ class Conversations:
                 "ORDER BY h.id", turn_ids).fetchall()
         return dict(rows)
 
+    def unread_owners(self, copies):
+        """(Line id, displayed words) -> topic for unambiguous copies of her own lines only."""
+        if not copies:
+            return {}
+        with self.lock:
+            rows = self.db.execute("SELECT h.turn_id, t.conversation_id, h.reply FROM history_turns h"
+                                   " JOIN conversation_turns t USING(event_id)"
+                                   " WHERE h.turn_id IN (SELECT value FROM json_each(?))"
+                                   " GROUP BY h.turn_id HAVING count(*)=1 AND h.source='proactive'",
+                                   (json.dumps(list({ident for ident, _ in copies})),)).fetchall()
+        # History trims the final text. The bubble keeps the spaces around the same words.
+        owners = {(ident, reply): topic for ident, topic, reply in rows if reply}
+        return {(ident, text): owner for ident, text in copies if (owner := owners.get((ident, text.strip())))}
+
     def turns(self, ident, before=None, limit=100, model=False):
         if not 1 <= limit <= 200 or before is not None and before < 1: raise ValueError('invalid_cursor')
         columns = SHOWN.replace("h.reply", MODEL_REPLY) if model else SHOWN
@@ -461,11 +475,13 @@ class Conversations:
                         self.db.execute("INSERT OR REPLACE INTO conversation_settings VALUES(?,?)", (active_key, ident))
         return self.get(ident)
 
-    def delete(self, ident, body, *, runs=None, traces=None, busy_character=None):
+    def delete(self, ident, body, *, runs=None, traces=None, busy_character=None, before_delete=None):
         """Its run ids and what take_back() found, for stop_readers(). The other files forget them first: a failure after that leaves the conversation listed, to be deleted again."""
         # RunStore readers take its lock before the shared-store lock.
         with (runs.lock if runs is not None else nullcontext()), self.lock:
             character, run_ids, task_ids = self._deletion_targets(ident, body, runs, busy_character)
+            if before_delete is not None:
+                before_delete()
             with self.db:  # before the run store, which alone ties them to the conversation
                 if task_ids:
                     tasks = "target='character' AND task_id IN (SELECT value FROM json_each(?))"

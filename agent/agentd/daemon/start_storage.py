@@ -139,6 +139,7 @@ def open_stores(server, store_db, memory, lists):
     server.trace = TraceStore(server.activity_db, producer_epoch=server.registry.epoch, retention=server.history_retention)
     server.memory, memory.blacklist = memory, lists
     server.history = History(store_db, character_id=server.character if plugins.on("light_ai") else None)
+    server.inbox.finish_deletes(server.history.conversations)
     server.runs = memory.runs = RunStore(paths.runs_db(state_dir), retention=server.history_retention,
                                          accepts_run=server.history.conversations.accepts_run,
                                          forget_files=lambda run_ids, scope_ids=(), **kept: forget_workspace(

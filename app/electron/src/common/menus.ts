@@ -12,7 +12,8 @@ interface MenuAnnouncement { id: string; text: string; time: string; unread: boo
 export function unreadItem(v: unknown): UnreadItem | null {
   const o = asObject(v);
   return o && (o.kind === 'line' || o.kind === 'thought') && typeof o.id === 'string' && typeof o.text === 'string'
-    ? { kind: o.kind, id: o.id, text: o.text } : null;
+    ? { kind: o.kind, id: o.id, text: o.text,
+      ...(o.kind === 'line' && typeof o.conversation_id === 'string' && { conversation_id: o.conversation_id }) } : null;
 }
 
 export class Inbox {

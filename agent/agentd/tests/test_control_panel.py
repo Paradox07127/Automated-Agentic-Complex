@@ -1,5 +1,6 @@
 """Product HTTP + persistence regressions for the native agent control panel."""
 import json
+import sqlite3
 import sys
 import tempfile
 from pathlib import Path
@@ -214,6 +215,78 @@ class ControlPanelTest(test_server.FeedServerCase):
         self.assertNotIn('deleted item', str(self.server.feed.since(0)))
         self.assertIn('retained item', str(self.server.feed.since(0)))
         self.assertEqual(self.request('DELETE', path, body), (200, {'deleted': True}))  # a retry after a lost answer
+
+    def test_deleting_a_topic_removes_only_its_own_unread_report_and_replay(self):
+        def report(name):
+            self.history.record(turn_id=name, source='proactive', character_id=self.server.character, persona_revision='1',
+                                user_text='', reply=name, state='completed', started_at=1)
+
+        post = '/desktop/inbox/unread'
+        report('opened')
+        self.server.inbox.add_unread({'kind': 'line', 'id': 'opened', 'text': 'opened'})
+        self.assertEqual(self.request('POST', post + '/open')[1]['item']['conversation_id'], self.history.conversations.active)
+        report('gone')
+        report('shared')
+        report('different')
+        gone = self.conversations()[0]
+        current = self.request('POST', '/conversations', {})[1]
+        report('shared')
+        report('kept')
+        for item in ({'kind': 'line', 'id': 'kept', 'text': 'kept'},
+                     {'kind': 'thought', 'id': 'thought', 'text': 'an idea'},
+                     {'kind': 'line', 'id': 'shared', 'text': 'shared'},
+                     {'kind': 'line', 'id': 'different', 'text': 'something else'}):
+            self.assertEqual(self.request('POST', post, item)[0], 200)
+        last = {'kind': 'line', 'id': 'gone', 'text': ' gone ', 'conversation_id': gone['id']}
+        self.assertEqual(self.request('POST', post, last)[1]['unread'], {'count': 5, 'text': ' gone '})
+        self.assertEqual(self.request('DELETE', '/conversations/' + gone['id'], {'expected_version': gone['revision']})[0], 200)
+        self.assertNotIn(' gone ', str(self.server.feed.since(0)))
+        self.assertNotIn('opened', str(self.server.feed.since(0)))
+        # A report the bubble sent just before the deletion can also arrive afterwards.
+        with patch.object(self.history.conversations, 'exists', side_effect=sqlite3.OperationalError('busy')):
+            self.assertEqual(self.request('POST', post, last)[0], 503)
+        self.assertEqual(self.request('POST', post, last)[1]['unread'], {'count': 4, 'text': 'something else'})
+        opened = [self.request('POST', post + '/open')[1]['item'] for _ in range(4)]
+        self.assertEqual([item['id'] for item in opened], ['different', 'shared', 'thought', 'kept'])
+        self.assertEqual(opened[-1]['conversation_id'], current['id'])
+
+    def test_an_unread_copy_is_not_restored_after_a_file_error_on_delete_even_across_a_restart(self):
+        from daemon.inbox import Inbox, atomic_write_json
+        path, inbox = Path(self.tmp.name) / 'inbox.json', self.server.inbox
+        inbox.keep(path, 'launch')
+        self.history.record(turn_id='own', source='proactive', character_id=self.server.character, persona_revision='1',
+                            user_text='', reply='private words', state='completed', started_at=1)
+        inbox.add_unread({'kind': 'line', 'id': 'own', 'text': 'private words'})
+        topic = self.conversations()[0]
+        delete = ('DELETE', '/conversations/' + topic['id'], {'expected_version': topic['revision']})
+        before = path.read_bytes()
+        self.assertEqual(self.request('DELETE', delete[1], {'expected_version': topic['revision'] + 1})[0], 409)
+        with patch('daemon.inbox.atomic_write_json', side_effect=OSError), patch.object(self.server, 'handle_error'):
+            self.assertEqual(self.request(*delete)[0], 500)
+        self.assertEqual(self.history.conversations.get(topic['id'])['turn_count'], 1)
+        self.assertEqual(path.read_bytes(), before)
+
+        def save(name, data, **options):
+            if not data['unread']:
+                raise OSError('file busy')
+            atomic_write_json(name, data, **options)
+
+        with patch('daemon.inbox.atomic_write_json', save), patch.object(self.server, 'handle_error'):
+            code, error = self.request(*delete)
+            self.assertEqual(code, 500, error)
+        self.assertIsNone(inbox.open_unread())
+        self.assertNotIn('private words', str(self.server.feed.since(0)))
+        saved = path.read_bytes()
+        self.assertIn(b'private words', saved)
+        restart = path.with_name('restart.json')
+        restart.write_bytes(saved)
+        again = Inbox(lambda *_: None)
+        again.keep(restart, 'launch')
+        again.finish_deletes(self.history.conversations)
+        self.assertIsNone(again.open_unread())
+        self.assertNotIn(b'private words', restart.read_bytes())
+        self.assertEqual(self.request(*delete)[0], 200)
+        self.assertNotIn(b'private words', path.read_bytes())
 
     def test_a_failed_turn_says_why_from_its_run_else_its_trace(self):
         ident = self.conversations()[0]['id']

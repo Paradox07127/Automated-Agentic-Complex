@@ -197,11 +197,15 @@ def delete(h, ident):
     server, body, store = h.server, h.body(), h.server.history.conversations
     item = store.get(ident)
     if item is None:
+        if not server.inbox.forget_topics({ident}):
+            raise OSError("the inbox file still holds this topic")
         return 200, {'deleted': True}  # a retry after a lost answer
     present = item['character_id'] == server.character
     server.character_agent.end_waiting(ident)
     with server._write_lock:
+        marked = set()
         deleted, found = store.delete(ident, body, runs=server.runs, traces=server.trace,
+                                      before_delete=lambda: marked.update(server.inbox.mark_topic(ident, store, server.feed.since(0))),
                                       busy_character=server.character if present and _busy(server) else None)
         # A stopped reply can still have words on their way to the feed.
         for line in tuple(server._live_lines):
@@ -211,11 +215,15 @@ def delete(h, ident):
         server.diag.redact(lambda item: None if item['data'].get('turn_id') in deleted else item)
         def scrub(item):
             data = item['data']
+            if item.get('event') == 'inbox' and (data.get('unread_line_id'), (data.get('unread') or {}).get('text')) in marked:
+                return None
             if data.get('conversation_id') != ident and data.get('run_id') not in deleted \
                     and data.get('line_id') not in deleted:
                 return item
             return {**item, 'data': line_end(data)} \
                 if item.get('event') == 'line' and data.get('final') else None
+        # A concurrent notice publishes the whole inbox, including its newest unread. Remove that copy first.
+        unread_gone = server.inbox.forget_topics({ident})
         server.feed.redact(scrub)
         server.feed.publish('conversation', {'action': 'deleted', 'conversation_id': ident})
     stop_readers(server, found, 'context_changed', server.character_agent.jobs)
@@ -225,6 +233,8 @@ def delete(h, ident):
     server.stack_view.refresh()
     if present: _reload(server)
     checkpoint(store)  # the WAL keeps no copy of the deleted turns
+    if not unread_gone:
+        raise OSError("the inbox file still holds this topic")
     return 200, {'deleted': True}
 
 

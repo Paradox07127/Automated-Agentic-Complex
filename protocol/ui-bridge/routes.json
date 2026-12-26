@@ -37,7 +37,7 @@
   {"method": "POST", "path": "/desktop/sessions/seen", "surfaces": ["main", "stack"], "plugin": "coding_sessions"},
   {"method": "GET", "path": "/desktop/inbox", "surfaces": ["main", "stack"], "response": "desktop-inbox.json"},
   {"method": "POST", "path": "/desktop/inbox/unread", "surfaces": ["stack"], "response": "desktop-inbox.json"},
-  {"method": "POST", "path": "/desktop/inbox/unread/open", "surfaces": []},
+  {"method": "POST", "path": "/desktop/inbox/unread/open", "surfaces": [], "response": "desktop-inbox-unread-open.json"},
   {"method": "POST", "path": "/desktop/inbox/notice", "surfaces": [], "response": "desktop-inbox.json"},
   {"method": "POST", "path": "/desktop/inbox/read", "surfaces": ["main", "stack"], "response": "desktop-inbox-read.json"},
   {"method": "GET", "path": "/stack", "surfaces": ["main", "stack"], "response": "stack.json"},

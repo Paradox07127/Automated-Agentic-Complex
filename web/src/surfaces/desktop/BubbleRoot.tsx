@@ -173,8 +173,8 @@ export function BubbleRoot() {
   const removals = deleted.slice(forgotten.current.length);
   forgotten.current = deleted;
   const cleared = removals.some((d) => d.conversation === null);
-  const again = cleared ? null : openedUnread;
-  if (cleared && openedUnread) setAgain(null);
+  const again = cleared || removals.some((d) => d.conversation === openedUnread?.conversation_id) ? null : openedUnread;
+  if (!again && openedUnread) setAgain(null);
   for (const deletion of removals) {
     const gone = talk.forget(deletion);
     if (input.open?.replyTo && (cleared || gone.has(input.open.replyTo.id))) input.unquote();
@@ -298,7 +298,9 @@ export function BubbleRoot() {
     if (b.phase !== 'error' && asksFeedback(b.reason)) void feedback(b.id, 'dismissed').catch(logError);
     dispatch({ type: 'close', id: b.id });
   };
-  const itemOf = (b: Bar): UnreadItem => ({ kind: isThought(b) ? 'thought' : 'line', id: b.id, text: b.text });
+  const itemOf = (b: Bar, kind: UnreadItem['kind'] = isThought(b) ? 'thought' : 'line'): UnreadItem => ({
+    kind, id: b.id, text: b.text, ...(kind === 'line' && b.conversation && { conversation_id: b.conversation }),
+  });
   /** Her own line or thought put away unseen goes to agentd's 未读, which the status chip counts. */
   const putUnread = (item: UnreadItem) => post('/desktop/inbox/unread', item).then(() => void reported.current.add(item.id));
   const unseen = (id: string) => !seen.current.has(id) && !reported.current.has(id)
@@ -368,7 +370,7 @@ export function BubbleRoot() {
   const ends = typing ? talk.rows().flatMap((r) => (r.kind === 'her' && isLive(r.bar) && cut.has(r.bar.id) && !lines.some((b) => b.id === r.bar.id) ? [{ ...r.bar, phase: 'interrupted' as const }] : [])) : [];
   const heard: Heard[] = [
     ...[...ends, ...lines].map((b) => ({ of: itemOf(b).kind, bar: b })),
-    ...(reopened ? [{ of: reopened.kind, bar: saidBar(reopened.id, reopened.text) }] : []),
+    ...(reopened ? [{ of: reopened.kind, bar: saidBar(reopened.id, reopened.text, reopened.conversation_id) }] : []),
   ];
   const log = talk.hear(heard, typing);
   // A thinking line that never said a word has no row once something else is said.
@@ -464,7 +466,7 @@ export function BubbleRoot() {
         vote: asksFeedback(bar.reason) && bar.reason?.code !== 'work_report' ? voteOn(bar.id) : null,
         onClose: () => closeLine(bar),
         ms: spoken ? lingerMs(bar.text) : undefined,
-        own: spoken && asksFeedback(bar.reason) ? { ...item, text: bar.text } : undefined,
+        own: spoken && asksFeedback(bar.reason) ? itemOf(bar) : undefined,
         line: true,
         wide: !spoken || bar.unsaved === true,
       };
@@ -497,7 +499,7 @@ export function BubbleRoot() {
   };
   // Her own lines and thoughts shown now: unread once their time puts them away unseen.
   const owns: UnreadItem[] = windowed && current != null
-    ? herRows.filter((r) => r.of === 'thought' || asksFeedback(r.bar.reason)).map((r) => ({ kind: r.of, id: r.bar.id, text: r.bar.text }))
+    ? herRows.filter((r) => r.of === 'thought' || asksFeedback(r.bar.reason)).map((r) => itemOf(r.bar, r.of))
     : say?.own ? [say.own] : [];
 
   for (const b of [...before, bar]) if (b?.utterance) voiceOf.current.set(b.id, b.utterance);
