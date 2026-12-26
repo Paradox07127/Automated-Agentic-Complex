@@ -90,6 +90,48 @@ class ObservationTests(unittest.TestCase):
 
     def found(self,query='',kind='raw'): return [item['id'] for item in self.o.search(query,kind=kind)['items']]
 
+    def test_search_pages_reach_older_matches_and_keep_other_sources_at_the_same_time(self):
+        self.ready()
+        now = int(time.time() // SEGMENT_S) * SEGMENT_S
+        segments = [now - n * SEGMENT_S for n in range(90)]
+        for segment in segments:
+            self.server.summaries.add(segment, 'Report', 1, 0, set(), lambda: True)
+        self.o.clock = lambda: now
+        image = self.picture(title='Report')
+        text = self.record('Report', at=now)
+        path = f'/observation/sources?query=Report&since={segments[-2]}'
+        found, cursor = [], ''
+        for _ in segments:
+            status, result = fetch(self.server, 'GET', path + ('&limit=18' if cursor else '&limit=1') + cursor)
+            self.assertEqual(status, 200)
+            found.extend(item['id'] for item in result['items'])
+            if not result['next_cursor']:
+                break
+            cursor = '&cursor=' + result['next_cursor']
+        self.assertEqual(found, [f'tl-{now}', text, image, *(f'tl-{s}' for s in segments[1:-1])])
+
+    def test_a_page_in_flight_does_not_return_text_read_before_a_clear_or_character_switch(self):
+        observations = self.ready()
+        self.server.memory.character_came(self.server.character)
+        for i in range(4):
+            self.record(f'Line {i}')
+        first = observations.search(limit=1, kind='raw', own_page=True)
+        read = observations.get
+        for change in ('switch', 'clear'):
+            with self.subTest(change):
+                def during(ident, **options):
+                    row = read(ident, **options)
+                    if row:
+                        if change == 'switch':
+                            self.server.set_character('birch')
+                        else:
+                            self.assertEqual(fetch(self.server, 'DELETE', '/observation?range=15m')[0], 200)
+                    return row
+                with patch.object(observations, 'get', during):
+                    page = observations.search(limit=2, kind='raw', own_page=True, cursor=first['next_cursor'])
+                self.server.set_character('aster')
+                self.assertEqual((page['items'], page['next_cursor']), ([], None))
+
     def test_nothing_waits_for_the_user_store_while_it_holds_the_consent_or_the_activity_store(self):
         """A chat turn reads the consent with the store's lock held, a summary's tasks take both files': the other way round, two threads
         would wait for each other for ever."""

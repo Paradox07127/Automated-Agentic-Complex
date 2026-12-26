@@ -183,7 +183,8 @@ class ObservationService:
 
     def search(self, query='', since=None, limit=12, cursor=None, kind='all', own_page=False):
         if not 1<=limit<=30 or kind not in ('all','raw','summaries') or since is not None and not math.isfinite(since): raise ValueError('invalid_observation_query')
-        signature = digest([query, since, kind])
+        character, arrived = self.character, self.server.character_since
+        signature = digest([query, since, kind, character])
         before, ident = float('inf'), '~'
         if cursor is not None:
             try:
@@ -195,9 +196,9 @@ class ObservationService:
         coverage = 'retained_authorized_observations_and_summaries'
         if not self.allowed(own_page=own_page):
             return {'items': [], 'next_cursor': None, 'coverage': coverage}
-        character, epoch = self.character, self.server.consent.snapshot()[1]
+        generation, epoch = self.epoch, self.server.consent.snapshot()[1]
         oldest = max(self._oldest(), since or 0)
-        batch_size = 64
+        batch_size = limit + 1 if kind == 'summaries' else 64
         results = []
         timeline = self.server.timeline
         while len(results) <= limit:
@@ -214,12 +215,8 @@ class ObservationService:
                 candidates += [(f'hook-{row}', at) for row, at in
                                self.server.coding.search(character, query, oldest, (before, ident), batch_size)]
             if timeline is not None and kind in ('all', 'summaries'):
-                rows = self.server.summaries.search(query, limit=batch_size, own_page=own_page) if query.strip() else self.server.summaries.latest(
-                    since=since, before=None if before == float('inf') else before + 1, limit=batch_size, own_page=own_page)
-                for row in rows:
-                    seg_at, seg_id = float(row['segment']), f"tl-{row['segment']}"
-                    if (since is None or seg_at >= since) and (seg_at, seg_id) < (before, ident):
-                        candidates.append((seg_id, seg_at))
+                rows = self.server.summaries.search(query, limit=batch_size, own_page=own_page, since=since, before=(before, ident))
+                candidates.extend((f"tl-{row['segment']}", float(row['segment'])) for row in rows)
             candidates.sort(key=lambda row: (row[1], row[0]), reverse=True)
             scanned = candidates[:batch_size]
             for ident, at in scanned:
@@ -235,7 +232,8 @@ class ObservationService:
             if len(scanned) < batch_size:
                 break
             ident, before = scanned[-1]
-        if not self.allowed(own_page=own_page) or self.server.consent.snapshot()[1] != epoch:
+        if (not self.allowed(own_page=own_page) or self.server.consent.snapshot()[1] != epoch
+                or self.epoch != generation or self.character != character or self.server.character_since != arrived):
             return {'items': [], 'next_cursor': None, 'coverage': coverage}
         more = len(results) > limit
         results = results[:limit]

@@ -100,15 +100,23 @@ class Summaries:
         return [{"segment": segment, "text": text, "windows": json.loads(windows), "requires": summary_requires(screen, typed)}
                 for segment, text, screen, typed, windows in rows if not made_hidden(hides, windows)]
 
-    def latest(self, since=None, before=None, limit=50, own_page=False):
+    def latest(self, since=None, before=None, limit=50):
         return self._read("segment >= ? AND segment < ? ORDER BY segment DESC",
                           (float("-inf") if since is None else since,
-                           float("inf") if before is None else before), limit, own_page=own_page)
+                           float("inf") if before is None else before), limit)
 
-    def search(self, query, limit=10, own_page=False):
+    def search(self, query, limit=10, own_page=False, *, since=None, before=(float("inf"), "")):
         match = match_query(query, " AND ")
-        return self._read("body MATCH ? ORDER BY rank", (match,), limit,
-                          " JOIN screen_summaries_fts f ON f.rowid = segment", own_page) if match else []
+        if query.strip() and not match:
+            return []
+        # Ordering by the FTS rowid lets SQLite read the matching time range backwards without sorting the texts.
+        key = "f.rowid" if match else "segment"
+        span = f"{key} >= ? AND ({key}, 'tl-' || {key}) < (?, ?) ORDER BY {key} DESC"
+        args = (float("-inf") if since is None else since, *before)
+        if match:
+            return self._read("body MATCH ? AND " + span, (match, *args), limit,
+                              " JOIN screen_summaries_fts f ON f.rowid = segment", own_page)
+        return self._read(span, args, limit, own_page=own_page)
 
     def _read(self, where, args, limit=None, join="", own_page=False):
         with self.lock:
