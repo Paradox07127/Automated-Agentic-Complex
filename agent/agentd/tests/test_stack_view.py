@@ -47,7 +47,8 @@ def asked(ident, kind="approval", run_id="run-1", text="忘记记忆"):
 
 
 def reminder(**extra):
-    return {"id": "c1", "revision": 2, "text": "交周报", "at": 990.0, "state": "due", "handled_at": None, "seen_at": None, **extra}
+    return {"id": "c1", "revision": 2, "text": "交周报", "at": 990.0, "state": "due", "does": "tell",
+            "last_run_at": 990.0, "handled_at": None, "seen_at": None, **extra}
 
 
 class Sources:
@@ -171,7 +172,7 @@ class StackViewTest(unittest.TestCase):
         self.view.refresh()
         self.assertTrue(self.view.presented("d-noted", True) and self.view.presented("d-noted-b", True))
         self.view.forget_runs({"noted", "live"})
-        self.assertEqual(list(self.cards()), ["b" * 32, "d-live-b", "rem-c1"])
+        self.assertEqual([card["kind"] for card in self.cards().values()], ["question", "delivery", "notice"])
         self.assertEqual(self.view.view()["notes"], ["d-noted-b"])  # the shell withdraws a notification once it leaves notes
         self.assertNotIn("被清的", self.shown())
 
@@ -204,15 +205,31 @@ class StackViewTest(unittest.TestCase):
     def test_a_reminder_seen_on_its_card_stays_until_the_user_settles_it(self):
         self.sources.rows["reminders"] = [reminder()]
         self.view.refresh()
+        [ident] = self.cards()
         self.sources.rows["reminders"] = [reminder(state="done", revision=3, seen_at=1000.0)]
         self.view.refresh()
-        self.assertEqual(self.cards()["rem-c1"]["timed_revisions"], {"c1": 2})
+        self.assertEqual(self.cards()[ident]["timed_revisions"], {"c1": 2})
         self.sources.rows["reminders"] = [reminder(state="done", revision=3, seen_at=1000.0, handled_at=1001.0)]
         self.view.refresh()
         self.assertEqual(self.cards(), {})
         self.sources.rows["reminders"] = [reminder(state="done", revision=3, seen_at=1000.0)]
         self.view.refresh()  # as after a restart: no second alert
         self.assertEqual(self.cards(), {})
+        self.settings["system"] = True
+        self.sources.rows["reminders"] = [reminder(revision=4)]
+        self.view.refresh()
+        self.assertFalse(self.view.presented(ident, True))
+        [current] = self.cards().values()
+        self.assertEqual(current["timed_revisions"], {"c1": 4})
+
+    def test_a_merged_card_keeps_only_the_reminders_still_due_on_it(self):
+        self.settings["system"] = True
+        self.view.announce(announce(1, kind="reminder_due", headline="交周报；浇花", timed_revisions={"c1": 2, "c2": 2}))
+        self.sources.rows["reminders"] = [reminder(revision=4), reminder(id="c2", text="浇花")]
+        self.view.refresh()
+        cards = list(self.cards().values())
+        self.assertEqual([(c["title"], c["timed_revisions"]) for c in cards], [("浇花", {"c2": 2}), ("交周报", {"c1": 4})])
+        self.assertEqual(cards[0]["presentation"]["note"]["text"], "浇花")
 
     def test_a_finished_session_takes_its_progress_off_the_tray_and_the_desk(self):
         self.view.announce(announce(1, session_id="s1"))

@@ -2847,11 +2847,11 @@ export interface ApprovalDecisionRequestRequest {
   message?: string | null;
 }
 
-/** protocol/C6-agentd-api/schemas/timed-snooze-request.json */
-export interface TimedSnoozeRequestRequest { minutes: number }
-
 /** protocol/C6-agentd-api/schemas/timed-seen-request.json */
 export interface TimedSeenRequestRequest { revision: number }
+
+/** protocol/C6-agentd-api/schemas/timed-snooze-request.json */
+export interface TimedSnoozeRequestRequest { revision: number; minutes: number }
 
 /** protocol/C6-agentd-api/schemas/conversation-create-request.json */
 export interface ConversationCreateRequestRequest { title?: string; character_id?: string }
@@ -3140,6 +3140,7 @@ export interface AgentdRequests {
   'POST /model/chatgpt/select': ModelChatgptRequestRequest;
   'POST /model/chatgpt/logout': ModelChatgptRequestRequest;
   'POST /approvals/:request_id/decision': ApprovalDecisionRequestRequest;
+  'POST /timed/:timed_id/complete': TimedSeenRequestRequest;
   'POST /timed/:timed_id/snooze': TimedSnoozeRequestRequest;
   'POST /timed/:timed_id/seen': TimedSeenRequestRequest;
   'POST /conversations': ConversationCreateRequestRequest;

@@ -104,10 +104,10 @@ class SessionsMixin:
         return self._timed(lambda _: self.server.change_timed(ident, self.body(), self._chosen_scope()))
 
     def _timed_complete(self, ident, body):
-        return self._timed(lambda store: store.complete(ident))
+        return self._timed(lambda store: store.complete(ident, revision=body["revision"]))
 
     def _timed_snooze(self, ident, body):
-        return self._timed(lambda store: store.snooze(ident, store.clock() + body["minutes"] * 60))
+        return self._timed(lambda store: store.snooze(ident, store.clock() + body["minutes"] * 60, revision=body["revision"]))
 
     def _timed_seen(self, ident, body):
         return self._timed(lambda store: store.seen(ident, body["revision"]))

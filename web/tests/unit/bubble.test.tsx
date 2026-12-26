@@ -338,13 +338,19 @@ describe('a due reminder', () => {
       expect(h.posted(`/timed/${id}/complete`)).toHaveLength(0);
     }
     await click('关闭');
-    for (const id of ['a', 'b']) {
-      expect(h.posted(`/timed/${id}/seen`)).toHaveLength(1);
-      expect(h.posted(`/timed/${id}/complete`)).toHaveLength(1);
-    }
+    expect(h.posted('/timed/a/complete')).toEqual([{ revision: 2 }]);
+    expect(h.posted('/timed/b/complete')).toEqual([{ revision: 4 }]);
     expect(said('关台灯')).toBeNull();
     // agentd drops the card itself once they are settled, and answers a later collapse with 404.
     expect(h.posted('/stack/cards/rem-1/collapse')).toEqual([]);
+  });
+
+  it('tells the user when a newer reminder replaced the one they tried to snooze', async () => {
+    const h = mount({ 'POST /timed/a/snooze': { status: 409, body: null, error: { code: 'timed_changed' } } });
+    await h.push.cards({ ...reminder, timed_revisions: { a: 2 } });
+    await click('15 分钟后再提醒');
+    expect(h.posted('/timed/a/snooze')).toEqual([{ minutes: 15, revision: 2 }]);
+    screen.getByText(/已在其他位置更新/);
   });
 
   it.each([['关闭', '/timed/a/complete'], ['15 分钟后再提醒', '/timed/a/snooze']])('stays and says why when agentd refuses %s', async (key, path) => {

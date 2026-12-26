@@ -429,7 +429,7 @@ REGISTRY = (
     Route("POST", "/approvals/:request_id/decision", UI, ("main", "stack"), plugins=APPROVALS, action="_decision",
           request="approval-decision-request.json"),
     Route("POST", "/timed/:timed_id/complete", UI, ("main", "stack"), plugins=(), action="_timed_complete",
-          response="timed-entry.json"),
+          request="timed-seen-request.json", response="timed-entry.json"),
     Route("POST", "/timed/:timed_id/snooze", UI, ("main", "stack"), plugins=(), action="_timed_snooze",
           request="timed-snooze-request.json", response="timed-entry.json"),
     Route("POST", "/timed/:timed_id/seen", UI, ("stack",), plugins=(), action="_timed_seen",

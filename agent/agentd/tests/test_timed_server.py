@@ -310,7 +310,8 @@ class TimedServerTest(unittest.TestCase):
         item = self.due("吃药", clock="09:00")
         self.server.muted = True
         self.server._timed_due()
-        status, body = self.request("POST", f"/timed/{item['id']}/snooze", {"minutes": 15})
+        revision = self.feed("announce")[-1]["timed_revisions"][item["id"]]
+        status, body = self.request("POST", f"/timed/{item['id']}/snooze", {"minutes": 15, "revision": revision})
         self.assertEqual(status, 200)
         snoozed = body["entry"]
         self.assertEqual((snoozed["at"], snoozed["snoozed"]), (self.now + 900, True))
@@ -324,6 +325,42 @@ class TimedServerTest(unittest.TestCase):
         self.assertEqual([a["headline"] for a in self.feed("announce")], ["日程提醒：吃药", "日程提醒：吃药"])
         [again] = self.server.timed.list()
         self.assertEqual((again["state"], again["at"], again["snoozed"]), ("on", item["at"] + 86400, False))
+        self.assertEqual(self.request("POST", f"/timed/{item['id']}/complete", {"revision": revision})[0], 409)
+        self.assertEqual(self.server.timed.get(item["id"]), again)
+
+    def test_an_old_card_cannot_undo_a_snooze_or_change_a_rescheduled_reminder(self):
+        item = self.due("浇花")
+        self.server._timed_due()
+        path = f"/timed/{item['id']}"
+        card = {"revision": self.feed("announce")[-1]["timed_revisions"][item["id"]]}
+        self.assertEqual(self.request("POST", path + "/seen", card)[0], 200)
+        status, body = self.request("POST", path + "/snooze", {**card, "minutes": 15})
+        self.assertEqual(status, 200)
+        self.assertEqual(self.request("POST", path + "/complete", card), (409, {"error": "timed_changed"}))
+        self.assertEqual(self.server.timed.get(item["id"]), body["entry"])
+        self.now += 900
+        self.server._timed_due()
+        card = {"revision": self.feed("announce")[-1]["timed_revisions"][item["id"]]}
+        status, moved = self.request("PUT", path, {"at": self.now + 3600})
+        self.assertEqual(status, 200)
+        self.assertEqual(self.request("POST", path + "/snooze", {**card, "minutes": 15})[0], 409)
+        self.assertEqual(self.request("POST", path + "/complete", card)[0], 409)
+        self.assertEqual(self.server.timed.get(item["id"]), moved["entry"])
+
+    def test_new_words_for_a_reminder_already_told_keep_its_card_and_its_actions(self):
+        for clock in (False, True):
+            with self.subTest(repeats=clock):
+                item = self.due("浇花", **{"clock": "08:00"} if clock else {})
+                self.server._timed_due()
+                told = self.feed("announce")[-1]
+                self.server.stack_view.announce(told)
+                path, card = f"/timed/{item['id']}", {"revision": told["timed_revisions"][item["id"]]}
+                self.assertEqual(self.request("PUT", path, {"does": "tell", "text": "浇花和换水", **({"clock": "08:00"} if clock else {})})[0], 200)
+                self.server.stack_view.refresh()
+                [shown] = [c for c in self.server.stack_view.view()["cards"] if item["id"] in c.get("timed_revisions", {})]
+                self.assertEqual(shown["timed_revisions"], {item["id"]: card["revision"]})
+                status, body = self.request("POST", path + "/complete", card)
+                self.assertEqual((status, body["entry"]["text"]), (200, "浇花和换水"))
 
     def test_a_reminder_shown_to_nobody_before_agentd_ended_is_told_at_the_next_start(self):
         self.server.muted = True

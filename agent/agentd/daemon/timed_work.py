@@ -6,7 +6,7 @@ from infra import plugins
 from infra.loop_failures import LoopFailures
 from character.moment import RESULT, TIMED
 from daemon.tracing import trace_error
-from personal.timed import repeats
+from personal.timed import reminder_revision, repeats
 
 FAILURES = LoopFailures(logging.getLogger(__name__))
 
@@ -59,8 +59,8 @@ class TimedMixin:
             return
         later, self._later = self._later, ()
         revisions = {ident: revision for _, due in later for ident, revision in due.items()}
-        items = [item for item in self.timed.list(("due", "done", "on")) if item["handled_at"] is None
-                 and item["id"] in revisions and item["revision"] == revisions[item["id"]] + (item["state"] != "due")]
+        items = [item for item in self.timed.list(("due", "done", "on"))
+                 if item["id"] in revisions and reminder_revision(item) == revisions[item["id"]]]
         if not items:
             return
         if not self._reminders_off():

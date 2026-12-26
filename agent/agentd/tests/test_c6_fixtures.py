@@ -88,7 +88,7 @@ BAD_BODIES = {
     "privacy-preview-request.json": ({"revoke": ["camera"]}, "revoke[0]"),
     "approval-decision-request.json": ({"decision": "allow", "generation": 1, "note": "x"}, "note"),
     "session-start-request.json": ({"target": "gemini", "cwd": "/tmp", "prompt": "p"}, "target"),
-    "timed-snooze-request.json": ({"minutes": 1441}, "minutes"),
+    "timed-snooze-request.json": ({"minutes": 1441, "revision": 2}, "minutes"),
     "observation-quiet-request.json": ({"on": True, "until": float("inf")}, "until"),
 }
 # The fixture has no motion table, rendered package or model runtime.

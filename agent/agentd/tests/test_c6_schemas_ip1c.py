@@ -111,12 +111,15 @@ class WriteBodiesTest(unittest.TestCase):
 
     def test_reminders_and_votes(self):
         timed = self.server.timed
-        first = next(item["id"] for item in timed.list() if item["text"] == "提醒喝水")
-        self.call("POST", f"/timed/{first}/snooze", {"minutes": 10})
-        timed.clock = lambda: time.time() + 700
-        [due] = timed.due()[0] or timed.due()[1]
-        self.call("POST", f"/timed/{first}/seen", {"revision": due["revision"]})
-        self.call("POST", f"/timed/{first}/complete")
+        first = next(item for item in timed.list() if item["text"] == "提醒喝水")
+        path = f"/timed/{first['id']}"
+        timed.clock = lambda: first["at"]
+        [due] = timed.due()[0]
+        self.call("POST", path + "/snooze", {"minutes": 10, "revision": due["revision"]})
+        timed.clock = lambda: first["at"] + 600
+        [due] = timed.due()[0]
+        self.call("POST", path + "/seen", {"revision": due["revision"]})
+        self.call("POST", path + "/complete", {"revision": due["revision"]})
         self.server.proactive_log.shown("line-1", "thought", "comment", None, "x", None, None, time.time())
         self.call("POST", "/feedback", {"line_id": "line-1", "value": "useful"})
 

@@ -3,12 +3,12 @@ import type { TimedEntryResponse } from '../bridge/agentd-routes.generated';
 import { AgentdCallError, post, seg } from '../bridge/agentd';
 
 /** The reminder's new time in unix seconds. */
-export const snoozeReminder = (id: string, minutes: number): Promise<number> =>
-  post<TimedEntryResponse>(`/timed/${seg(id)}/snooze`, { minutes }).then((r) => r.entry.at!);
+export const snoozeReminder = ([id, revision]: [string, number], minutes: number): Promise<number> =>
+  post<TimedEntryResponse>(`/timed/${seg(id)}/snooze`, { revision, minutes }).then((r) => r.entry.at!);
 
 /** One deleted meanwhile is done too. */
-export const completeReminder = (id: string): Promise<void> =>
-  post(`/timed/${seg(id)}/complete`).then(
+export const completeReminder = ([id, revision]: [string, number]): Promise<void> =>
+  post(`/timed/${seg(id)}/complete`, { revision }).then(
     () => undefined,
     (e: unknown) => {
       if (!(e instanceof AgentdCallError && e.code === 'unknown_timed')) throw e;

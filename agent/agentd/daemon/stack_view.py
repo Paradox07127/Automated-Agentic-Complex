@@ -3,6 +3,7 @@ import threading
 import time
 
 from brain.egress import redact
+from personal.timed import reminder_revision
 
 LOG = logging.getLogger(__name__)
 DONE_LIFE = 20.0
@@ -39,8 +40,8 @@ class StackView:
         self._entries = {}
         self._notes = []
         self._note_runs = {}
-        self._away = {}
-        self._unposted = {}
+        self._away = set()
+        self._unposted = set()
         self._last = self._view()
 
     def refresh(self):
@@ -85,27 +86,37 @@ class StackView:
         self._sync("deliveries", fresh)
 
     def _sync_reminders(self, rows, now):
-        def covered(c):
-            return any(e["part"] == "announce" and e["card"].get("timed_revisions", {}).get(c["id"]) == c["revision"]
-                       for e in self._entries.values())
-        fresh = []
-        for c in rows:
-            ident = f"rem-{c['id']}"
+        current = {c["id"]: (revision, c) for c in rows if (revision := reminder_revision(c)) is not None}
+        covered = set()
+        for ident, e in list(self._entries.items()):
+            revisions = e["card"].get("timed_revisions")
+            if e["part"] != "announce" or not revisions:
+                continue
+            kept = {k: v for k, v in revisions.items() if k in current and current[k][0] == v}
+            if not kept:
+                del self._entries[ident]
+                continue
+            if kept != revisions:
+                title = "\n".join(current[k][1]["text"] for k in kept)
+                e["card"] = {**e["card"], "timed_revisions": kept, "title": title}
+                if "note" in e:
+                    e["note"] = _note("reminder", redact(title, contacts=False)[0])
+            covered.update(kept)
+        fresh, active = [], set()
+        for key, (revision, c) in current.items():
+            # A late system notification receipt or a closed bubble belongs to just one firing.
+            ident = f"rem-{key}-{revision}"
+            active.add(ident)
             shown = self._entries.get(ident)
-            if shown and c["seen_at"] is not None and c["handled_at"] is None:
+            if shown and c["seen_at"] is not None:
                 fresh.append(shown)  # seen on this card, which stays until the user closes it
-            elif c["state"] == "due" and not covered(c) and self._away.get(ident) != c["revision"]:
+            elif c["state"] == "due" and key not in covered and ident not in self._away:
                 fresh.append({"card": {"id": ident, "kind": "notice", "variant": "reminder", "title": c["text"],
-                                       "timed_revisions": {c["id"]: c["revision"]}},
-                              "key": c["revision"], "at": ms(c["at"]), "level": "reminder",
+                                       "timed_revisions": {key: revision}},
+                              "key": (revision, c["text"]), "at": ms(c["at"]), "level": "reminder",
                               "note": _note("reminder", redact(c["text"], contacts=False)[0])})
         self._sync("reminders", fresh)
-        self._let_go("rem-", {f"rem-{c['id']}" for c in rows})
-        open_ = {c["id"] for c in rows if c["handled_at"] is None}
-        for ident, e in list(self._entries.items()):
-            ids = e["card"].get("timed_revisions")
-            if e["part"] == "announce" and ids and open_.isdisjoint(ids):
-                del self._entries[ident]
+        self._let_go("rem-", active)
 
     def _sync(self, part, fresh):
         for e in fresh:
@@ -119,8 +130,7 @@ class StackView:
 
     def _let_go(self, prefix, kept):
         for marks in (self._away, self._unposted):
-            for ident in [i for i in marks if i.startswith(prefix) and i not in kept]:
-                del marks[ident]
+            marks.difference_update({i for i in marks if i.startswith(prefix) and i not in kept})
 
     def announce(self, data):
         with self._lock:
@@ -157,9 +167,7 @@ class StackView:
             card = {"id": ident, "kind": "notice", "variant": "reminder", "title": a["headline"],
                     "timed_revisions": a["timed_revisions"]}
             for c, revision in a["timed_revisions"].items():
-                listed = self._entries.get(f"rem-{c}")
-                if listed is not None and listed["key"] == revision:
-                    del self._entries[f"rem-{c}"]
+                self._entries.pop(f"rem-{c}-{revision}", None)
         else:
             card = {"id": ident, "kind": "notice", "variant": "usage" if a["kind"] == "usage_near_cap" else "brief",
                     "title": a["headline"]}
@@ -187,14 +195,13 @@ class StackView:
             e = self._entries.get(ident)
             if e is None or not self._noted(e):
                 return False
-            revision = self._revision(e)
             if not posted:
-                self._unposted[ident] = revision
+                self._unposted.add(ident)
                 self._changed()
                 return True
             silent = self._mode(e) == "silent"
             del self._entries[ident]
-            self._away[ident] = revision
+            self._away.add(ident)
             if not silent:
                 self._notes = [*(x for x in self._notes if x != ident), ident][-NOTES_KEEP:]
                 self._note_runs[ident] = e.get("run_id")
@@ -214,12 +221,8 @@ class StackView:
             self._notes = [x for x in self._notes if self._note_runs.get(x) not in run_ids]
             self._changed()
 
-    @staticmethod
-    def _revision(e):
-        return e["key"] if e["part"] == "reminders" else 0
-
     def _noted(self, e):
-        return "note" in e and self._unposted.get(e["card"]["id"]) != self._revision(e) \
+        return "note" in e and e["card"]["id"] not in self._unposted \
             and (e["part"] == "announce" or self._notify()["system"])
 
     def _mode(self, e):

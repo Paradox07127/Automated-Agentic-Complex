@@ -404,13 +404,13 @@ export function BubbleRoot() {
       return { text: reopened.text, replyTo: { kind: reopened.kind, id: reopened.id }, onClose: () => setAgain(null), ms: lingerMs(reopened.text) };
     if (due && pick === `card:${due.id}`) {
       // An announce card may merge several reminders.
-      const ids = Object.keys(due.timed_revisions ?? {});
+      const reminders = Object.entries(due.timed_revisions ?? {});
       return {
         text: unmasked(due.title),
         strip: { tone: 'remind', icon: 'ui_main_menu_notice_btn', word: t('bubble.kind.remind'), sub: due.body, time: formatAgo(Date.now() - due.at) },
-        one: link(t('bubble.snooze15'), () => act({ type: 'snooze', id: due.id, reminders: ids, minutes: 15 })),
+        one: link(t('bubble.snooze15'), () => act({ type: 'snooze', reminders, minutes: 15 })),
         // It has no time of its own: it stays until 关闭. A failed complete keeps the card up, so 关闭 can be pressed again.
-        onClose: () => void Promise.all(ids.map(completeReminder)).then(
+        onClose: () => void Promise.all(reminders.map(completeReminder)).then(
           () => {
             setActionError(null);
             // agentd drops the card of the reminders it settled itself.

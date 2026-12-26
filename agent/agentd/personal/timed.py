@@ -57,6 +57,12 @@ def repeats(item):
     return item["clock"] is not None or _every(item)
 
 
+def reminder_revision(item):
+    """A card keeps the due revision even after seen() or told() advances the reminder once."""
+    if item["does"] == "tell" and item["last_run_at"] is not None and item["handled_at"] is None:
+        return item["revision"] - (item["state"] in ("on", "done"))
+
+
 def _after(item, now):
     """The columns once the occurrence at hand is over."""
     if item["clock"]:
@@ -132,10 +138,10 @@ class Timed:
             return item
         raise ValueError("unknown_timed")
 
-    def _set(self, ident, **columns):
+    def _set(self, ident, turn=1, **columns):
         columns["updated_at"] = self.clock()
-        self.db.execute(f"UPDATE timed SET {', '.join(f'{name} = ?' for name in columns)}, revision = revision + 1 WHERE id = ?",
-                        (*columns.values(), ident))
+        self.db.execute(f"UPDATE timed SET {', '.join(f'{name} = ?' for name in columns)}, revision = revision + ? WHERE id = ?",
+                        (*columns.values(), turn, ident))
         return self.get(ident)
 
     def _rezone(self, now):
@@ -185,19 +191,28 @@ class Timed:
             elif columns.get("state") == "on" != item["state"]:
                 kept = ("clock", "days") if item["clock"] else ("event",) if item["event"] else ("at",)
                 columns.update(_when({name: item[name] for name in kept}, now))
-            return self._set(ident, last_error=None, **columns)
+            # New words alone leave the card of a reminder that came due valid.
+            words = reminder_revision(item) is not None and all(name == "text" or value == item[name] for name, value in columns.items())
+            return self._set(ident, 0 if words else 1, last_error=None, **columns)
 
-    def snooze(self, ident, at):
+    def _for_action(self, ident, revision):
+        """A card names one firing. A direct instruction in chat acts on the current entry."""
+        item = self.get(ident)
+        if revision is not None and revision != reminder_revision(item):
+            raise ValueError("timed_changed")
+        return item
+
+    def snooze(self, ident, at, *, revision=None):
         """Puts off this occurrence alone."""
         with self._writing() as now:
-            self.get(ident)
+            self._for_action(ident, revision)
             if at <= now:
                 raise ValueError("time_passed")
             return self._set(ident, state="on", at=at, snoozed=1, handled_at=now)
 
-    def complete(self, ident):
+    def complete(self, ident, *, revision=None):
         with self._writing() as now:
-            item = self.get(ident)
+            item = self._for_action(ident, revision)
             # A repeating one that came due already waits for its next time: that one stays.
             over = item["state"] in ("done", "off") or repeats(item) and item["state"] == "on" and not item["snoozed"] \
                 and item["last_run_at"] is not None
@@ -206,9 +221,7 @@ class Timed:
     def seen(self, ident, revision):
         """The card of the time it came due with this revision is on screen."""
         with self._writing() as now:
-            item = self.get(ident)
-            if item["handled_at"] is not None or revision != item["revision"] - (item["state"] in ("on", "done")):
-                raise ValueError("timed_changed")
+            item = self._for_action(ident, revision)
             if item["seen_at"] is None:
                 self.db.execute("UPDATE timed SET seen_at = ? WHERE id = ?", (now, ident))
                 if item["state"] == "due":

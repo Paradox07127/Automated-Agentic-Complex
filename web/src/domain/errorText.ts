@@ -76,6 +76,7 @@ export function shellReason(e: unknown): string {
 /** 409 codes meaning someone else changed the row first; reload and say conflictText. agentd's other 409 codes are refusals. */
 const CONFLICT_CODES: ReadonlySet<string> = new Set([
   'generation_mismatch',
+  'timed_changed',
   'already_decided',
   'expired',
   'cancelled',

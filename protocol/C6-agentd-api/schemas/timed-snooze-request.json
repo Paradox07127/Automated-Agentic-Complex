@@ -1,6 +1,10 @@
 {
   "type": "object",
   "properties": {
+    "revision": {
+      "type": "integer",
+      "minimum": 2
+    },
     "minutes": {
       "type": "integer",
       "minimum": 1,
@@ -8,11 +12,13 @@
     }
   },
   "required": [
+    "revision",
     "minutes"
   ],
   "additionalProperties": false,
   "examples": [
     {
+      "revision": 2,
       "minutes": 15
     }
   ]
