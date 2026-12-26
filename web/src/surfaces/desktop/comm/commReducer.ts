@@ -54,7 +54,7 @@ export interface Bar {
   offline?: boolean;
   /** ms left in the current phase; Infinity while agentd works on the line, which it always ends itself. */
   left: number;
-  /** The line's `speak` and the first `utterance_id` it carried; absent on a thinking bar. */
+  /** The line's `speak` and the last `utterance_id` it carried; absent on a thinking bar. */
   speak?: boolean;
   utterance?: string | null;
   /** `<id>.<action>` of the user plug-in action the line answers. */
@@ -152,7 +152,7 @@ function onLine(s: CommState, e: LineEvent): CommState {
   const run = e.lane === 'agent' ? (e.final ? (s.run === id ? null : s.run) : id) : s.run;
   if (s.closed.includes(id)) return { ...s, run, closed: e.final ? s.closed.filter((x) => x !== id) : s.closed };
   const old = s.bars.find((b) => b.id === id);
-  const said = { speak: e.speak, utterance: old?.utterance ?? e.utterance_id, phase: 'streaming' as const, error: null, left: Infinity };
+  const said = { speak: e.speak, utterance: e.utterance_id ?? old?.utterance, phase: 'streaming' as const, error: null, left: Infinity };
   if (old) {
     const waiting = old.phase === 'thinking';
     if (waiting ? !e.text_delta && !e.final : old.phase !== 'streaming') return { ...s, run };

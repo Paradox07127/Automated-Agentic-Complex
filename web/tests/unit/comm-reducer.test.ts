@@ -24,3 +24,11 @@ it('a reply that stays quiet for ten minutes still comes, and says while the net
   act(() => void vi.advanceTimersByTime(600_000));
   expect(bar()).toMatchObject({ phase: 'streaming', text: '先说', offline: false });
 });
+
+it('the bar follows the voice that says the rest after the first was cut', async () => {
+  const h = desktopHarness('');
+  const { result } = renderHook(() => useComm(false));
+  await h.push.line('a', '先看一下。', { speak: true, utterance_id: 'u1' });
+  await h.push.line('a', '看完了。', { speak: true, utterance_id: 'u2' });
+  expect(result.current[0].bars[0]).toMatchObject({ text: '先看一下。看完了。', utterance: 'u2' });
+});
