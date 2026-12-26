@@ -135,6 +135,7 @@ class PiProcess:
             receive({"type": "error", "code": "runner_protocol_error", "message": "Invalid harness response"})
             self.end()
         finally:
+            stdout.close()
             receive(None)
 
     def end(self):
