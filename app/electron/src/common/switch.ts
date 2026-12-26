@@ -338,14 +338,7 @@ export class CharacterSwitch {
       if (relaunched && failure.code !== 'role_not_saved') this.goBack(o, kept);
       return;
     }
-    if (this.ports.agentdRunning()) {
-      const result = await this.bringAgentd(x);
-      // agentd does not load her package: no later try will either.
-      if (result.kind === 'rejected' && result.status === 400) {
-        this.failed(o, x, 'commit', failureFrom(result));
-        return relaunched ? this.goBack(o, kept) : this.restore(o);
-      }
-    }
+    if (this.ports.agentdRunning() && !await this.bringAgentd(x, o, kept, relaunched)) return;
     this.change({ current: x });
     this.ports.persist(x);
   }
@@ -396,13 +389,27 @@ export class CharacterSwitch {
     this.ports.record({ component: 'shell', ...failure, code: 'switch_failed', message: `${o} -> ${x} ${failure.code}` });
   }
 
-  /** A refusal leaves agentd's character unknown until a later POST, or agentd's report, settles it. */
-  private async bringAgentd(id: string): Promise<SetResult> {
+  /** False when agentd does not load `id`'s package (400), as no later try will either: the failure is told, the picture goes back
+   *  to `o`, whom agentd speaks as, and `kept` is remembered. Another refusal leaves agentd's character unknown until a later
+   *  POST, or agentd's report, settles it. */
+  private async bringAgentd(id: string, o = this.values.agentd, kept = o, relaunched = false): Promise<boolean> {
     const result = await this.ports.setAgentdCharacter(id);
     this.ports.log(`agentd character=${id} ${text(result)}`);
     if (result.kind === 'changed') {
       this.setAgentd(id);
-      return result;
+      return true;
+    }
+    if (result.kind === 'rejected' && result.status === 400) {
+      if (o === null) this.setAgentd(o = (await this.ports.readAgentd())?.character ?? null);
+      this.failed(o ?? id, id, 'commit', failureFrom(result));
+      if (o === null) return false;
+      this.change({ current: o });
+      if (relaunched || !this.ports.renderable(o)) this.goBack(o, kept ?? o);
+      else {
+        this.ports.persist(kept ?? o);
+        await this.restore(o);
+      }
+      return false;
     }
     const refusals = (this.reconcile?.refusals ?? 0) + 1;
     this.setAgentd(null);
@@ -411,7 +418,7 @@ export class CharacterSwitch {
       this.next();
     }, Math.min(AGENTD_RETRY.first * 2 ** (refusals - 1), AGENTD_RETRY.max)) };
     this.reconcile = reconcile;
-    return result;
+    return true;
   }
 
   /** Puts the picture on `o`; restarts the renderer as `o` when that fails too. */

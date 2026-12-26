@@ -78,6 +78,22 @@ test('a package operation keeps every other choice out until it ends, and a char
   assert.equal(sw.held, false);
 });
 
+test('a character chosen while agentd was away that agentd does not load is told, and the picture goes back to the one agentd speaks as', async () => {
+  const asked: string[] = [];
+  let up = false;
+  const { sw, now } = setup({ agentdRunning: () => up, readAgentd: async () => ({ character: 'a' }),
+    setCharacter: (id) => { now.renderer = id; queueMicrotask(() => sw.avatar({ kind: 'changed', id })); return true; },
+    setAgentdCharacter: async (id) => { asked.push(id); return { kind: 'rejected', status: 400, reason: 'invalid_persona_or_lore' }; } });
+  sw.avatar({ kind: 'current', id: 'a' });
+  assert.deepEqual(await sw.switchOutcome('b'), { kind: 'switched' });
+  up = true;
+  await sw.agentdReady();
+  await settle(20);
+  assert.deepEqual([now.renderer, sw.current, now.saved, sw.failure], ['a', 'a', 'a', { target: 'b', stage: 'commit', reason: 'invalid_persona_or_lore' }]);
+  await new Promise((r) => setTimeout(r, 1100));
+  assert.deepEqual(asked, ['b']);
+});
+
 test('a hold that may wait runs after the switch and the holds before it, one at a time, and one stopped meanwhile never runs', async () => {
   const { sw } = setup({ setCharacter: () => true }), ran: string[] = [], stop = new AbortController(), wait = new AbortController().signal;
   sw.avatar({ kind: 'current', id: 'a' });
