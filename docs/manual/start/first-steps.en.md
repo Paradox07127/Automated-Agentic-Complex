@@ -7,34 +7,53 @@ target: {"page":"settings","group":"about","item":"onb"}
 related: import-pack, ai-chat, voice, hotkeys, menu-icon
 ---
 
-From opening the app to her first answer takes about 5 minutes, plus the time to download the voice model.
+Import an Operator Pack to see her on your desktop. Connect a model to chat by text. You can set up voice later.
 
 ## Before you start
 
-- **An Operator Pack**: a file ending in `.acchar`. The installer comes without Operators.
-- **A model that can answer**: a ChatGPT account, an API Key from a model provider, or Ollama, Claude Code or Codex already on your computer. Any one of them is enough.
+- The installer comes without Operators. Have an **Operator Pack** ending in `.acchar` ready.
+- For chat, you can use a ChatGPT account, an API Key from a model provider, or Ollama, LM Studio, Claude Code or Codex on your computer. You only need one.
 - If the app is not installed yet, see [Install, update and uninstall](install.en.md) first.
 
 ## Follow the setup wizard
 
-The first time you open the app, **First-Time Setup** appears. It has 4 steps. What you choose is saved at once; skip a step you are unsure about with **Next**.
+The first time you open the app, **First-Time Setup** appears. Click **Next** to skip a step, or click a step at the top to go back. The wizard saves your choices as you go. After entering an API Key or a local service address, click **Save** beside it.
 
-1. **Choose an Operator**: click **Import Operator** and pick your `.acchar` Operator Pack. Once it is installed, she appears on your desktop by herself. With one pack in, you can import your own models here too (`.vrm`, `.pmx`, `.glb`, `.gltf`, `.fbx`). **Graphics quality** below starts at High; lower it if things stutter.
-2. **Set Up the AI Engine**: choose the engine first. To use Claude Code or Codex on your computer, just pick it; if it says **Not signed in**, sign in on this step. To connect a model yourself, stay with the default, **Pi (Built-in)**: choose a **Model Provider**, enter the API Key and click **Save**, or sign in to ChatGPT; then choose a **Model**. For Ollama or LM Studio on your computer, download a model in it and keep it running, stay with **Pi (Built-in)**, choose **Compatible API** as the Model Provider, enter its address (`http://127.0.0.1:11434/v1` for Ollama, `http://127.0.0.1:1234/v1` for LM Studio) and click **Save**; no key is needed. The app tests the connection once; when you see "The model is connected and ready to chat", you are done.
-3. **Set Up Voice & Hold to Talk**: under **Voice Base Model**, click **Download** (about 3.6 GB); a sample plays when it is done. On a Mac, also allow Microphone and Input Monitoring. If you only want text, skip this whole step.
-4. **Finish**: lists the results of the first three steps, with a link back to any step that is not set up yet. Click **Finish**.
+### 1. Choose an Operator
+
+Click **Import Operator**, choose the `.acchar` file, review the details and confirm the import. She appears on your desktop once the pack is installed. Lower **Graphics quality** if movement stutters. With a pack installed, you can also [import your own models](../character/import-pack.en.md) here (`.vrm`, `.pmx`, `.glb`, `.gltf`, `.fbx`).
+
+### 2. Set Up the AI Engine
+
+Turn on **AI Chat** and choose the option that matches what you already have.
+
+- If you have **Claude Code or Codex** on your computer, select it in the engine list. If it says **Not signed in**, follow the sign-in instructions.
+- For **ChatGPT or an API Key**, choose **Pi (Built-in)**. Under **Model Provider**, choose ChatGPT and sign in, or select the provider that issued your API Key, enter it and click **Save**.
+- For **Ollama or LM Studio**, download a model in that app and start its local server. Choose **Pi (Built-in)** and set **Model Provider** to **Compatible API**. Enter the address, click **Save** and wait for the background service to restart. The default local addresses usually need no key. Use `http://127.0.0.1:11434/v1` for Ollama or `http://127.0.0.1:1234/v1` for LM Studio.
+
+Choose an available **Model**. If the list fails to load, enter the model ID by hand. Once you finish configuring the connection, the wizard tests it automatically. This may use a little of your account quota. If you see **Not tested yet**, click **Test**. If the account settings are read-only, wait for the background service to start and click **Reconnect**.
 
 ![Step 2 of the wizard, Set Up the AI Engine: choose an AI Engine, a Model Provider, enter the API Key, then choose a Model](../../images/first-setup-chat.webp)
 
+### 3. Set Up Voice & Hold to Talk
+
+- **To hear her replies**, select **Speak Aloud**. For the built-in Breeze engine, click **Download** next to **Voice model** (about 3.6 GB by default). If your Operator has a voice, the wizard tests speech synthesis after the download and shows the result in that row. To hear a sample, open [Operator › Voice](app:character/voice), type a **Preview Line** and click **Preview**.
+- **To speak to her**, allow microphone access. On a Mac, holding Right Option on its own also needs **Input Monitoring**. To use a key combination instead, click **Change** next to **Hold to Talk** and press the new shortcut.
+- **For text chat**, choose **Text Only**. You can skip the voice download and microphone access.
+
+### 4. Finish
+
+Review the results. To change anything, click the button in that row or the step at the top. Click **Finish** to close the wizard.
+
 > [!NOTE]
-> Closing the wizard window does not finish it; it appears again at the next start. If you do not want to see it again, click **Skip Setup**.
+> If you close the wizard window, it appears again the next time you start the app. To dismiss it for good, click **Skip Setup**.
 
 ## Say your first words
 
 1. Press {key:hk_quick}, or rest the mouse on her and click **Say something to the Operator** when it appears.
 2. Type a sentence and press Enter.
 
-When her answer appears in the bubble next to her, everything is connected. Next, hold {key:hk_ptt} and speak to her; see [Voice](../talk/voice.en.md).
+When her answer appears in the bubble next to her, chat is connected. After setting up **Hold to Talk**, hold {key:hk_ptt} to speak to her. See [Voice](../talk/voice.en.md).
 
 ## Finding her day to day
 
