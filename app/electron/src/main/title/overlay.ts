@@ -1,6 +1,4 @@
-// 雷霆大字: the new character's name in the game's white big area-title layout over the screen she stands on, from a character
-// switch's start until the avatar shows her. `stack.html#/title` shows it in a transparent overlay; the page has no bridge, its
-// name and English name come in its URL. Frames are in the placement space.
+// The title page has no bridge. Its names travel in the URL.
 import type { BrowserWindow, Rectangle } from 'electron';
 import type { Rect, ScreenInfo } from '../../common/placement.ts';
 import type { CharacterView } from '../../common/runtime.ts';
@@ -33,14 +31,9 @@ export function titleScreen(current: string | null, screens: readonly ScreenInfo
 export class TitleOverlay {
   private readonly o: TitleOverlayOptions;
   private win: BrowserWindow | null = null;
-  /** The character the open title names. */
   private target: string | null = null;
-  /** The user's last choice not yet started: the switch sets `pending`, then clears it just before it starts running. */
-  private picked: string | null = null;
-  private switching = false;
   /** When the open title showed, in ms; null while its page loads. */
   private shownAt: number | null = null;
-  /** She has appeared, or the run ended without her: the title goes once it has shown TITLE_MIN_MS. */
   private done = false;
   private readonly timers: ReturnType<typeof setTimeout>[] = [];
 
@@ -48,20 +41,10 @@ export class TitleOverlay {
     this.o = options;
   }
 
-  /** CharacterSwitch.onChange: a run that starts on the user's choice of another character opens the title; it goes once the
-   *  avatar shows that character or the run ends without it, after showing TITLE_MIN_MS. Launch, a reconnect, a restore or an
-   *  agentd catch-up start no run on a choice, so they show nothing. */
   view(view: CharacterView): void {
-    if (view.pending !== null) this.picked = view.pending;
-    // The pick of the character she is starts no run.
-    else if (!view.switching && this.picked === view.current) this.picked = null;
-    if (view.switching && !this.switching) {
-      const id = this.picked;
-      this.picked = null;
-      if (id !== null && id !== view.current) this.open(id);
-    }
-    this.switching = view.switching;
-    if (this.target !== null && !this.done && (!view.switching || view.shown === this.target)) {
+    if (this.target === null) return;
+    if (view.failure?.target === this.target || (!view.switching && view.current !== this.target)) return this.stop();
+    if (!this.done && (!view.switching || view.shown === this.target)) {
       this.done = true;
       if (this.shownAt !== null) this.closeAfterFloor();
     }
@@ -69,36 +52,37 @@ export class TitleOverlay {
 
   stop(): void {
     for (const timer of this.timers.splice(0)) clearTimeout(timer);
-    if (this.win && !this.win.isDestroyed()) this.win.destroy();
+    const win = this.win;
     this.win = null;
     this.target = null;
+    if (win && !win.isDestroyed()) win.destroy();
   }
 
-  /** A new title replaces the open one. */
-  private open(id: string): void {
-    this.stop();
-    if (!this.o.enabled()) return;
-    const frame = this.o.screen();
-    if (!frame) return;
-    const { name, en } = this.o.names(id);
-    const win = this.win = this.o.makeWindow();
-    this.target = id;
-    this.shownAt = null;
-    this.done = false;
-    this.timers.push(setTimeout(() => this.stop(), TITLE_MAX_MS));
-    win.setBounds(this.o.toDip(frame));
-    win.webContents.once('did-finish-load', () => {
+  async open(id: string): Promise<void> {
+    let win: BrowserWindow | null = null;
+    try {
+      this.stop();
+      if (!this.o.enabled()) return;
+      const frame = this.o.screen();
+      if (!frame) return;
+      const { name, en } = this.o.names(id);
+      win = this.win = this.o.makeWindow();
+      this.target = id;
+      this.shownAt = null;
+      this.done = false;
+      this.timers.push(setTimeout(() => this.stop(), TITLE_MAX_MS));
+      win.setBounds(this.o.toDip(frame));
+      await win.loadURL(`${this.o.url}?${new URLSearchParams({ name, ...(en ? { en } : {}) })}`);
       if (this.win !== win) return;
+      if (win.isDestroyed() || !this.o.enabled()) return this.stop();
       win.showInactive();
       this.shownAt = Date.now();
       if (this.done) this.closeAfterFloor();
-    });
-    // Destroying a window rejects its pending load.
-    void win.loadURL(`${this.o.url}?${new URLSearchParams({ name, ...(en ? { en } : {}) }).toString()}`).catch((e: unknown) => {
-      if (win.isDestroyed()) return;
+    } catch (e) {
+      if (this.win !== win) return;
       this.o.log(`TITLE load failed: ${String(e)}`);
-      if (this.win === win) this.stop();
-    });
+      this.stop();
+    }
   }
 
   private closeAfterFloor(): void {

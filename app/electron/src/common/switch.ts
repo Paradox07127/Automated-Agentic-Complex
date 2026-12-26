@@ -104,6 +104,7 @@ export class CharacterSwitch {
   private reloading = false;
   /** Told `view` once after the sets of one tick. */
   onChange: (view: CharacterView) => void = () => {};
+  onUserSwitch?: (id: string) => void;
   private readonly ports: SwitchPorts;
   private readonly values: CharacterView = { current: null, shown: null, agentd: null, pending: null, switching: false, failure: null };
   private waiter: { id: string; resolve(r: Reply): void } | null = null;
@@ -322,8 +323,9 @@ export class CharacterSwitch {
   private async run(o: string, x: string): Promise<void> {
     this.change({ failure: null });
     const kept = this.ports.remembered() ?? o; // another than `o` while `o` stands in for her
-    // A text-only character has no renderer to answer.
-    let relaunched = !this.ports.renderable(o) || !this.ports.renderable(x), failure: Failure | null = null;
+    const renderable = this.ports.renderable(x);
+    if (!this.holding && renderable) this.onUserSwitch?.(x);
+    let relaunched = !this.ports.renderable(o) || !renderable, failure: Failure | null = null;
     if (!relaunched) {
       const reply = await this.show(x);
       // efw takes its characters as launch arguments, so one imported after it started is known only to a new renderer; one

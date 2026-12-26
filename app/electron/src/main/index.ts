@@ -692,7 +692,7 @@ const titleOverlay = new TitleOverlay({
     const c = roster.of(id);
     return { name: characterName(id), en: c && 'en' in c ? c.en : '' };
   },
-  enabled: () => readObject().switch_title !== false,
+  enabled: () => !stopping && !hostLink.hidden && !appHidden() && peekObject().switch_title !== false,
   log: companionLog,
 });
 /** agentd says more of the characters than the catalog's rows, and which of them do not load. */
@@ -713,6 +713,7 @@ const genderOf = (id: string | null) => {
 };
 runtime.set(genderOf(launched || null));
 avatarChanged();
+switcher.onUserSwitch = (id) => void titleOverlay.open(id);
 switcher.onChange = (view) => {
   avatarChanged();
   runtime.set({ character: view, ...(!view.switching && genderOf(view.current)) });
@@ -768,6 +769,7 @@ function settingsKeysChanged(keys: string[]): void {
   }
   if (['plugins.card_game', 'voice_provider'].some((key) => keys.includes(key)) && agentdState.kind === 'running') downloadNeeded();
   if (keys.includes('render_camera_auto_closeup')) camera.closeup.end();
+  if (keys.includes('switch_title') && peekObject().switch_title === false) titleOverlay.stop();
   if (keys.includes('dance_cache_gb')) void dances?.trim().catch((e: unknown) => companionLog(`AVATAR dance cache not trimmed: ${errorText(e)}`));
 }
 const sharedBlacklist = readsUser || process.argv.includes('--control')
@@ -1434,6 +1436,7 @@ function setAvatarHidden(hidden: boolean, reason = 'user'): void {
   renderer.setEnabled(!hidden);
   if (hidden) {
     annotations.clear();
+    titleOverlay.stop();
     camera.closeup.end();
     // The service revokes sharing on hide. Drop the window immediately so an outstanding
     // draft_begin reply cannot open the microphone after the character disappears.
