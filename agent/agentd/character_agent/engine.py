@@ -176,7 +176,7 @@ class Engine:
         backend = config["backend"]
         way = (backend, "existing_login" if backend == "pi" else config["auth_source"])
         ways = next((group for group in WAYS if way in group), ())
-        if self.session_factory_override is not None or backend == "pi" and (
+        if not ways or self.session_factory_override is not None or backend == "pi" and (
                 config["provider"] or self.server.models.snapshot()["provider"] != "chatgpt"):
             return config
         if self._signed_in(config, wait) is not False:
@@ -242,18 +242,20 @@ class Engine:
         return Path(node).is_file() and (Path(runtime) / "node_modules/@earendil-works/pi-coding-agent/package.json").is_file()
 
     def available_backends(self, *, wait=True, engine=None):
-        engines = [engine] if engine else self._engines()
-        # Pi and an ACP agent need no word from the CLIs.
-        need_list = any(HARNESSES[item["backend"]].discovery_name and not (engine and item["executable"]) for item in engines)
-        rows = self.installed_runtimes(wait=wait and need_list)
-        pi = plugins.on("light_ai") and self._pi_available()
-        acp = self.discovery is not None and bool(acp_agents.find_local())
-        found = {row["backend"] for row in rows if row["entry_supported"]}
-        found |= {engine["backend"] for engine in engines if engine["executable"] and engine["backend"] not in found and
-                  HARNESSES[engine["backend"]].discovery_name and self._selected_runtime(engine, wait=wait)}
-        if pi: found.add("pi")
-        if acp: found.add("acp")
-        return [self._backend_row(key, found) for key in HARNESSES]
+        keys = (engine["backend"],) if engine else HARNESSES
+        found = set()
+        if not engine or HARNESSES[engine["backend"]].discovery_name:
+            engines = [engine] if engine else self._engines()
+            cli = [e for e in engines if HARNESSES[e["backend"]].discovery_name]
+            need_list = bool(cli) and not (engine and engine["executable"])
+            rows = self.installed_runtimes(wait=wait and need_list)
+            found = {row["backend"] for row in rows if row["entry_supported"]}
+            found |= {e["backend"] for e in cli if e["executable"] and e["backend"] not in found and self._selected_runtime(e, wait=wait)}
+        if "pi" in keys and plugins.on("light_ai") and self._pi_available():
+            found.add("pi")
+        if "acp" in keys and self.discovery is not None and acp_agents.find_local(engine["acp_agent"] if engine else None):
+            found.add("acp")
+        return [self._backend_row(key, found) for key in keys]
 
     def route(self, *, background=False):
         """Check only the requested engine. A turn need not wait for the other route or the settings page."""
@@ -357,9 +359,7 @@ class Engine:
 
     def route_error(self, config):
         """The readiness error of a run that keeps the harness's own tools off and needs no character, else None."""
-        available = ([self._backend_row("pi", {"pi"} if self._pi_available() else set())] if config["backend"] == "pi"
-                     else self.available_backends(engine=config))
-        error = self._readiness(config, available, False, True)[0]
+        error = self._readiness(config, self.available_backends(engine=config), False, True)[0]
         return None if error == NO_CHARACTER_CONTEXT else error
 
     def _readiness(self, config, available, pending, wait, error=None):

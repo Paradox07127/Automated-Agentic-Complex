@@ -134,7 +134,8 @@ class RuntimeRouteTests(unittest.TestCase):
                 release.wait()
             return inspect(candidate)
 
-        with patch.object(self.discovery, '_inspect', probe), ThreadPoolExecutor() as pool:
+        with patch.object(self.discovery, '_inspect', probe), \
+                patch('character_agent.harness.acp_agents.search_path', lambda: release.wait() and ''), ThreadPoolExecutor() as pool:
             self.discovery.warm()
             try:
                 self.assertTrue(checking.wait(5))

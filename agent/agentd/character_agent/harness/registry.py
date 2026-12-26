@@ -133,7 +133,8 @@ def _claude_session(integration, config, common, definitions):
 
 def acp_agent(config):
     """The configured ACP agent as {id, name, command, env} when it is on this computer, else None."""
-    return next((a for a in acp_agents.find_local() if a["id"] == config["acp_agent"]), None)
+    ident = config["acp_agent"]
+    return next((agent for agent in acp_agents.find_local(ident) if agent["id"] == ident), None)
 
 
 def acp_launch(integration, config, agent, native_tools):

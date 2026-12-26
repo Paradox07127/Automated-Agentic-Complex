@@ -91,9 +91,11 @@ def acp_child_env(extra=None):
     return {**without_own_env(), "PATH": search_path(), **(extra or {})}
 
 
-def find_local():
+def find_local(only=None):
     path, found = search_path(), []
     for agent_id, (name, command, args, env) in LOCAL_COMMANDS.items():
+        if only is not None and agent_id != only:
+            continue
         if executable := shutil.which(command, path=path):
             found.append({"id": agent_id, "name": name, "command": [os.path.abspath(executable), *args], "env": env})
     return found
