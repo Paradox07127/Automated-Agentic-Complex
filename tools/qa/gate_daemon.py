@@ -817,6 +817,24 @@ def status(daemon, as_json):
     return 0
 
 
+def prune_releases(kept):
+    """A custom output root can hold other work, and an old build may still be running from here."""
+    try:
+        running = subprocess.check_output(['ps', '-axww', '-o', 'comm='], encoding='utf-8', errors='surrogateescape').splitlines()
+    except (OSError, subprocess.CalledProcessError) as exc:
+        print(f'pack: cannot check which builds are running, skipping cleanup: {exc}')
+        return
+    for old in kept.parent.iterdir():
+        if old == kept or old.is_symlink() or not re.fullmatch(r'[0-9]{8}-[0-9]{6}-[0-9a-f]{8}', old.name):
+            continue
+        if not (old / 'source-manifest.json').is_file():
+            continue
+        if any(path.startswith(str(old) + os.sep) for path in running):
+            print(f'pack: still running from {old}, keeping this build')
+        else:
+            shutil.rmtree(old)
+
+
 def pack(daemon, profile=None, local=False, beta=False):
     sha = rev(daemon.root, MAIN)
     if not local and (failed := daemon.night(sha)):
@@ -838,10 +856,7 @@ def pack(daemon, profile=None, local=False, beta=False):
         # One-line receipts only: a failed smoke prints its JSON across lines, opening with a lone "{".
         receipts = [line for line in built.stdout.splitlines() if line.startswith('{') and line.endswith('}')]
         if built.returncode == 0 and receipts:
-            kept = (daemon.pk / json.loads(receipts[-1])['app']).parent
-            for old in kept.parent.glob('*'):
-                if old.is_dir() and old != kept:
-                    shutil.rmtree(old)
+            prune_releases((daemon.pk / json.loads(receipts[-1])['app']).parent)
     (daemon.state / 'pack.log').write_text(built.stdout, encoding='utf-8')
     if receipts:
         print(receipts[-1])

@@ -476,14 +476,24 @@ class GateDaemonTest(unittest.TestCase):
             self.assertEqual(gate_daemon.pack(self.daemon), 3)
             (self.ctl / f'{name}-exit').unlink()
 
-    def test_pack_prunes_only_beside_the_release_it_kept(self):
+    def test_pack_prunes_only_old_releases_that_are_not_running(self):
         self.electron_pack()
-        self.write('app/' + 'build_app.sh', 'mkdir -p app/build/releases/old out/old "out/new/Agentic Complex.app"\n'
-                                            'echo "{\\"release_ready\\": true, \\"app\\": \\"$PWD/out/new/Agentic Complex.app\\"}"\n')
+        old, running, kept = (f'20261201-12000{n}-abcd1234' for n in range(3))
+        for name in (old, running):
+            self.write(f'out/{name}/source-manifest.json', '{}')
+        self.write('out/drafts/keep.txt', 'mine')
+        self.write('app/build/releases/old/keep.txt', 'outside')
+        self.write('app/' + 'build_app.sh', f'mkdir -p "out/{kept}/Agentic Complex.app"\n'
+                   f'echo "{{\\"release_ready\\": true, \\"app\\": \\"$PWD/out/{kept}/Agentic Complex.app\\"}}"\n')
         self.commit('Build into out')
-        self.assertEqual(gate_daemon.pack(self.daemon, local=True), 0)
-        self.assertEqual(sorted(p.name for p in (self.daemon.pk / 'out').iterdir()), ['new'])
-        self.assertTrue((self.daemon.pk / 'app/build/releases/old').is_dir())
+        out = self.daemon.pk / 'out'
+        ps = self.tmp / 'ps'
+        ps.write_text(f'#!/bin/sh\necho "{out / running}/Agentic Complex.app/Contents/MacOS/AgenticComplex"\n', encoding='utf-8')
+        ps.chmod(0o755)
+        with mock.patch.dict(os.environ, PATH=f'{self.tmp}:{os.environ["PATH"]}'):
+            self.assertEqual(gate_daemon.pack(self.daemon, local=True), 0)
+        self.assertEqual({p.name for p in out.iterdir()}, {running, kept, 'drafts'})
+        self.assertTrue((self.daemon.pk / 'app/build/releases/old/keep.txt').is_file())
 
     def test_checkout_refuses_a_runner_path_that_is_not_its_worktree(self):
         self.daemon.gr.mkdir(parents=True)
