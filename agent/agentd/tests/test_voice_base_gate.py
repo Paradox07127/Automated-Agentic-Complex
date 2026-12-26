@@ -43,7 +43,7 @@ class FakeBase:
     def retired(self):
         return ["gsv-v5dev-dit-f16all.gguf"]
 
-    def state(self):
+    def state(self, *, progress=False):
         return self.now
 
     def start(self, source=None):
@@ -52,7 +52,9 @@ class FakeBase:
 
 
 def base_voice(base):
-    return EngineVoice(FakeRelay(), base=base)
+    relay = FakeRelay()
+    relay.engine = mock.Mock(provider="gsv_cpp", wire_provider="local-gsv", **{"health.return_value": (True, None)})
+    return EngineVoice(relay, base=base)
 
 
 class ServerBaseGateTest(FeedServerCase):
@@ -135,6 +137,33 @@ class ServerBaseManageTest(FeedServerCase):
         self.server.gsv_base = self.base
 
     request = support.request
+
+    def test_replacing_a_ready_base_keeps_it_usable_until_the_whole_import_is_ready(self):
+        folder = Path(self.tmp.name) / "picked"
+        folder.mkdir()
+        model = self.base.root / "a.bin"
+        own = self.base.root / "notes.txt"
+        own.write_bytes(b"keep")
+        running = base_voice(self.base)
+        running.processes = processes = Processes(self.base)
+        self.server.voice = running
+        self.server.rebuild_voice = lambda cid: setattr(self.server, "voice", base_voice(self.base))
+
+        def replace():
+            status, body = self.request("POST", "/voice/base/import", {"folder": str(folder)})
+            self.assertEqual(status, 200, body)
+            return support.until(self, lambda: (r := self.request("GET", "/voice/base")[1])["state"] == "ready" and r)
+
+        self.assertEqual(replace()["reason"], "import_missing:1")
+        self.assertTrue(running.voiced())
+        self.assertEqual((processes.stops, model.read_bytes()), ([], DATA))
+        # Same size as the original, so a missing-files-only import would leave the damaged file in place.
+        model.write_bytes(b"x" * len(DATA))
+        (folder / "a.bin").write_bytes(DATA)
+        self.assertIsNone(replace()["reason"])
+        self.assertTrue(self.server.voice.voiced())
+        self.assertEqual((model.read_bytes(), own.read_bytes()), (DATA, b"keep"))
+        self.assertEqual(BaseModel(self.base.root, REAL).state().state, "ready")
 
     def test_delete_under_gsv_cpp_stops_its_processes_then_reads_absent(self):
         running = base_voice(self.base)

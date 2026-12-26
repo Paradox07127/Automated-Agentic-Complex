@@ -1,4 +1,5 @@
 import copy
+from functools import partial
 import json
 import os
 import secrets
@@ -19,6 +20,12 @@ from voice.voice_provider import ENGINE_INFO, SERVICES, EngineVoice, NoVoice, ba
 from voice.voice_test import engine_preview, failed, header_token, hello, synthesized
 
 PREVIEW = ("ok", "reason", "first_audio_ms", "total_ms", "audio_ms", "rtf", "sample_rate", "pcm_base64")
+
+
+def _release_base(server):
+    voice = server.voice
+    if isinstance(voice, EngineVoice) and voice.base is server.gsv_base:
+        server.renew_voice()
 
 
 def clause(relay, *said, emotion=None):
@@ -195,15 +202,14 @@ class SpeechMixin:
         if not os.path.isdir(body["folder"]):
             return self.json(400, {"error": "invalid_payload"})
         base = self.server.gsv_base
-        if base.state().state in ("absent", "failed"):
-            base.start(source=body["folder"])
+        if not base.start(source=body["folder"], release=partial(_release_base, self.server)):
+            return self.json(409, {"error": "busy"})
         self._base_reply(base)
 
     def _voice_base_delete(self):
-        base, voice = self.server.gsv_base, self.server.voice
-        release = self.server.renew_voice if isinstance(voice, EngineVoice) and voice.base is base else None
+        base = self.server.gsv_base
         try:
-            if not base.delete(release):
+            if not base.delete(partial(_release_base, self.server)):
                 return self.json(409, {"error": "busy"})
         except OSError as error:
             return self.json(500, _incomplete(error))

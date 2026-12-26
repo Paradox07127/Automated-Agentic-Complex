@@ -188,7 +188,7 @@ class EngineVoice:
 
 def base_wire(base, in_use):
     """GET /voice/base body. in_use: whether the running engine runs from base."""
-    job = base.state().wire()
+    job = base.state(progress=True).wire()
     return {**{key: job[key] for key in ("state", "fraction", "bytes_done", "bytes_total", "reason")},
             "version": base.manifest.version, "in_use": in_use}
 

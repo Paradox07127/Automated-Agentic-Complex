@@ -47,7 +47,7 @@ Breeze 也可以跑在用户自己运行的 Breeze 服务上（官方 Breeze-TTS
 - `GET /voice/base` 回 `{state, fraction, bytes_done, bytes_total, reason, version, in_use}`：`bytes_total` 在 `absent` 时只算缺的文件，其余时候是底模的总大小，`version` 是清单版本，`in_use` 在当前引擎是 `gsv_cpp` 时为真。
 - `DELETE /voice/base` 删掉当前版本的目录；下载或导入在跑时答 `409 busy`。`gsv_cpp` 在跑时先让底模读作缺失，再像删当前 Breeze 模型那样重建声音，旧进程随之停下（Windows 删不了打开着的文件），然后才删文件；之后回复只出文字，直到重新下载或导入。
 - app 换了新版清单后，新版的文件都核对过时 agentd 删掉 `<支持目录>/voice-base/` 下旧版本的目录（只删有校验记录的）。
-- 删除回删除后的 `GET /voice/base`。替换是先删再导入或下载：导入本来就只复制缺的或大小不对的文件。
+- 底模已就绪时，`POST /voice/base/import` 先在临时目录准备同一版本的全部文件并解压。准备期间仍可用原底模，取消后回到 `ready`。文件齐全后才停止使用底模的进程，逐个原子替换对应文件，保留目录里的其他文件。替换失败时，若底模仍可用，`GET /voice/base` 返回 `ready` 和失败原因 `reason`。
 
 ### 参考音
 

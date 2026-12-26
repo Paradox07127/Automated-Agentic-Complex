@@ -47,7 +47,7 @@ The local gsv.cpp (`gsv_cpp`) runs on the shared base model; its download and ch
 - `GET /voice/base` returns `{state, fraction, bytes_done, bytes_total, reason, version, in_use}`: `bytes_total` counts only the missing files while `absent`, else the whole base model, `version` is the manifest version, and `in_use` true while the running engine is `gsv_cpp`.
 - `DELETE /voice/base` deletes the current version's directory and answers `409 busy` while a download or import runs. While `gsv_cpp` runs, the base model first reads absent and the voice is rebuilt as for deleting the current Breeze model, which stops the old processes (Windows cannot delete an open file), and only then do the files go; replies are text only until it is downloaded or imported again.
 - Once the app ships a new manifest and all of its files are checked, agentd removes the directories of earlier versions under `<support dir>/voice-base/` (only those with a record of checked files).
-- The delete answers `GET /voice/base` as it is after it. Replacing is a delete, then an import or download: an import copies only the files that are missing or of the wrong size anyway.
+- With a ready base, `POST /voice/base/import` prepares all files of the same version in a temporary directory and unpacks its archives there. The engine keeps using the installed base during preparation. Cancelling returns it to `ready`. Once the files are ready, agentd stops the processes that use them and replaces each file atomically, leaving unrelated files alone. If replacement fails and the base is usable, `GET /voice/base` returns `ready` with the failure in `reason`.
 
 ### Reference clips
 

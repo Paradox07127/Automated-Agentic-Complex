@@ -43,7 +43,8 @@ beforeEach(() => {
     if (path === '/voice/models/download') lib = { ...lib, job: { id: 'q8_0', source: 'huggingface', fraction: 0.42, bytes_done: 1_498_914_681, bytes_total: 3_568_844_480, state: 'downloading', reason: null } };
     if (path === '/voice/models/cancel') lib = { ...lib, job: null };
     if (method === 'DELETE' && !forBase) lib = { models: [MODEL], job: null, current: null };
-    if (path === '/voice/base/retry' || path === '/voice/base/import') base = { ...base, state: 'downloading', fraction: 0.42 };
+    if (path === '/voice/base/retry') base = { ...base, state: 'downloading', fraction: 0.42 };
+    if (path === '/voice/base/import') base = { ...base, reason: 'import_missing:1' };
     if (path === '/voice/base/cancel' || (method === 'DELETE' && path === '/voice/base')) base = ABSENT;
     return Promise.resolve({ status: 200, body: forBase ? base : lib });
   }) as AgenticComplexBridge['agentd']['request']);
@@ -149,16 +150,21 @@ it('deletes the base model only after a confirm, which says she falls silent wit
   expect(writes).toEqual([['DELETE', '/voice/base', undefined]]);
 });
 
-it('replaces the base model after a confirm: deletes it, then imports the folder picked', async () => {
+it('keeps the installed base when the picker is cancelled and replaces it in one import when confirmed', async () => {
   base = READY;
   const folder = { handle: 'base-handle', displayName: 'GSV.CPP' };
-  vi.spyOn(window.agenticComplex!.files, 'pickFolder').mockResolvedValue(folder);
+  vi.spyOn(window.agenticComplex!.files, 'pickFolder').mockResolvedValueOnce(null).mockResolvedValue(folder);
   await drawBase();
-  await click(row('当前版本').getByRole('button', { name: '更多' }));
-  await click(screen.getByRole('menuitem', { name: '替换' }));
+  const replace = async () => {
+    await click(row('当前版本').getByRole('button', { name: '更多' }));
+    await click(screen.getByRole('menuitem', { name: '替换' }));
+    await click(dialog('替换 GPT-SoVITS 底模 gsv-v5-9bee803？').getByRole('button', { name: '替换' }));
+  };
+  await replace();
   expect(writes).toEqual([]);
-  await click(dialog('替换 GPT-SoVITS 底模 gsv-v5-9bee803？').getByRole('button', { name: '替换' }));
-  await waitFor(() => expect(writes).toEqual([['DELETE', '/voice/base', undefined], ['POST', '/voice/base/import', { folder }]]));
+  await replace();
+  await waitFor(() => expect(writes).toEqual([['POST', '/voice/base/import', { folder }]]));
+  expect(await screen.findByText(/当前底模仍可用.*缺少 1 个/)).toBeTruthy();
 });
 
 it('downloads a missing base model with its progress, and cancels it', async () => {

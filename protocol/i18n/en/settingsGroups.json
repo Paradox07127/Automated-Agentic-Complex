@@ -823,7 +823,9 @@
       "deleteTitle": "Delete the GPT-SoVITS base model {{version}}?",
       "deleteInUse": "This is the base model in use. Once it is deleted, replies are text only until it is downloaded or imported again.",
       "replaceTitle": "Replace the GPT-SoVITS base model {{version}}?",
-      "replaceNote": "Its files are deleted first, then imported from the folder you pick.",
+      "replaceInUse": "Switching base models interrupts speech in progress.",
+      "replaceNote": "Choose a folder containing the full base model. The app prepares the new files before switching.",
+      "replaceFailed": "The replacement didn’t finish. The current base model is still available. {{reason}}",
       "deleteFailed": "Couldn’t delete the base model: {{error}}"
     },
     "unsaved": "Not saved"

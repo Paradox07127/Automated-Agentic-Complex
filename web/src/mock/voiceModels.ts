@@ -34,20 +34,24 @@ const BASE_READY: WireVoiceBaseModel = {
 };
 
 let base = BASE_READY;
+let previous: WireVoiceBaseModel = BASE_READY;
 const baseSet = (patch: Partial<WireVoiceBaseModel>): MockResponse => {
   base = { ...base, ...patch };
   return ok(base);
 };
 const baseRuns = () => base.state === 'downloading' || base.state === 'verifying';
-const baseStart = (fraction: number): MockResponse =>
-  baseRuns() || base.state === 'ready' ? baseSet({}) : baseSet({ state: 'downloading', fraction, bytes_done: Math.round(fraction * base.bytes_total), reason: null });
+const baseStart = (fraction: number, importing = false): MockResponse => {
+  if (baseRuns() || (!importing && base.state === 'ready')) return baseSet({});
+  previous = base;
+  return baseSet({ state: 'downloading', fraction, bytes_done: Math.round(fraction * base.bytes_total), reason: null });
+};
 const baseAbsent: Partial<WireVoiceBaseModel> = { state: 'absent', fraction: null, bytes_done: null, reason: null };
 
 export const routes: MockRoute[] = [
   { method: 'GET', path: '/voice/base', handler: () => baseSet({}) },
   { method: 'POST', path: '/voice/base/retry', handler: () => baseStart(0.05) },
-  { method: 'POST', path: '/voice/base/cancel', handler: () => baseSet(baseAbsent) },
-  { method: 'POST', path: '/voice/base/import', handler: () => baseStart(0.1) },
+  { method: 'POST', path: '/voice/base/cancel', handler: () => baseSet(baseRuns() ? previous : {}) },
+  { method: 'POST', path: '/voice/base/import', handler: () => baseStart(0.1, true) },
   { method: 'DELETE', path: '/voice/base', handler: () => (baseRuns() ? bad('busy', 409) : baseSet(baseAbsent)) },
   { method: 'GET', path: '/voice/models', handler: () => ok(now()) },
   {

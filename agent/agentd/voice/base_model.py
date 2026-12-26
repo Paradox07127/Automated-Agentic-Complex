@@ -7,9 +7,10 @@ import json
 import logging
 import os
 from pathlib import Path
+import tempfile
 import threading
 
-from fsutil import atomic_write_json
+from fsutil import atomic_write_json, replace
 from infra import paths
 from infra.platform import lock_file, open_private_file
 from voice import transfer
@@ -21,6 +22,7 @@ LOG = logging.getLogger(__name__)
 # the directory the file's archive was extracted to.
 MARKER = ".verified.json"
 LOCK = ".lock"  # held for a whole download: agentd processes of one user share the root
+STAGE = ".voice-base-import-"
 RETIRED = ("gsv-v5dev-*", "voices/v5dev")  # under root: a second GPT-SoVITS model of about 800 MB, no longer offered
 IMPORT_DEPTH = 4  # directory levels below an import's folder that it searches
 
@@ -96,17 +98,21 @@ class BaseModel:
         self.manifest = manifest
         self._total = sum(f.bytes for f in manifest.files)
         self._lock = threading.Lock()
+        self._replacement = None  # phase of the last job if replacing a ready base: preparing, then switching
         self._worker = transfer.Worker("voice-base-model", self.root / "downloading", opener, free_space, hf_source,
                                        self._changed)
         self._verified = self._read_marker()
 
-    def state(self):
-        """The running or failed Job, else one that is "ready" or "absent" and counts what a download would bring."""
+    def state(self, *, progress=False):
+        """The engine keeps using an installed base while a replacement is prepared. Only the UI needs its progress."""
         job = self._worker.job
         if job is not None and job.state != "done":
-            return job
+            if self._replacement is None or (job.state != "failed" and (progress or self._replacement == "switching")):
+                return job
         if all(self._done(f) for f in self.manifest.files):
-            return Job(self.manifest.version, self._total, "ready", self._total)
+            return Job(self.manifest.version, self._total, "ready", self._total, reason=job.reason if job else None)
+        if job is not None and job.state == "failed":
+            return job
         return Job(self.manifest.version, self.missing_bytes(), "absent")
 
     def missing_bytes(self):
@@ -117,18 +123,30 @@ class BaseModel:
         """RETIRED's paths under root."""
         return [found for pattern in RETIRED for found in self.root.glob(pattern)]
 
-    def start(self, source=None):
+    def start(self, source=None, release=None):
         """Downloads the missing files on a background thread, or with source (a folder) copies them from the files
-        found under it without any request; does nothing while one runs."""
+        found under it without any request. For a replacement, release() stops the engine just before the swap."""
         with self._lock:
             if self._worker.running():
-                return
-            self._worker.start(Job(self.manifest.version, self._total), functools.partial(self._bring, source),
+                return False
+            self._replacement = "preparing" if release is not None else None
+            self._worker.start(Job(self.manifest.version, self._total), functools.partial(self._bring, source, release),
                                "" if source is None else None, self._drop_old)
         self._changed()
+        return True
 
     def resume(self):
         """Goes on with the download an agentd that stopped left."""
+        for stage in self.root.glob(STAGE + "*"):
+            try:
+                with os.fdopen(open_private_file(self.root / LOCK, os.O_RDWR), "rb+") as lock:
+                    lock_file(lock, blocking=False)
+                    if real_dir(stage) and (stage / ".copying").is_file():
+                        remove_tree(stage)
+            except BlockingIOError:
+                break  # another process is still using it
+            except OSError as error:
+                LOG.warning("%s stays: %s", stage, error)
         if self._worker.left() is not None:
             self.start()
         else:
@@ -167,7 +185,7 @@ class BaseModel:
             remove_tree(self.root)
         return True
 
-    def _bring(self, source):
+    def _bring(self, source, release):
         self.root.mkdir(parents=True, exist_ok=True)
         lock = open_private_file(self.root / LOCK, os.O_RDWR | os.O_CREAT)
         try:
@@ -175,12 +193,17 @@ class BaseModel:
             verified = self._read_marker()  # what another process finished while this one waited
             with self._lock:
                 self._verified = verified
+            if release is not None:
+                if all(self._done(f) for f in self.manifest.files):
+                    return self._replace(Path(source), release)
+                self._replacement = None
+                self._changed()
             missing = [f for f in self.manifest.files if not self._fetched(f)]
             lost = 0
             if source is None:
                 self._worker.bring(self.root, missing, got=self._record)
             else:
-                lost = self._import(Path(source), missing)
+                lost = self._import(Path(source), missing, self.root, self._record)
             for f in self.manifest.files:
                 if self._fetched(f) and not self._done(f):
                     self._worker.update(state="verifying")
@@ -191,15 +214,38 @@ class BaseModel:
         finally:
             os.close(lock)
 
-    def _import(self, folder, missing):
+    def _replace(self, folder, release):
+        # Both sets are the same manifest. Each file can be switched atomically, leaving a usable set even if Windows
+        # holds a later file open. The lock, verification record and any unrelated files in the directory stay put.
+        with tempfile.TemporaryDirectory(dir=self.root, prefix=STAGE) as temp:
+            (Path(temp) / ".copying").touch()
+            stage = Path(temp) / "files"
+            stage.mkdir()
+            lost = self._import(folder, self.manifest.files, stage)
+            if lost:
+                raise transfer.Failed(f"import_missing:{lost}")
+            for f in self.manifest.files:
+                if f.unpack:
+                    transfer.unpack(stage, f)
+            if self._worker.stop.is_set():
+                raise transfer.Cancelled
+            self._replacement = "switching"
+            release()
+            for path in stage.rglob("*"):
+                if not real_dir(path):
+                    name = path.relative_to(stage)
+                    transfer.make_parents(self.root, name.as_posix())
+                    replace(path, self.root / name)
+
+    def _import(self, folder, missing, root, got=lambda f: None):
         """Copies missing from folder; how many it lacks."""
         found = _candidates(folder, missing)
-        self._worker.need_space(self.root, sum(f.bytes for f in found))
+        self._worker.need_space(root, sum(f.bytes for f in found))
         lost, done = 0, self._total - sum(f.bytes for f in missing)
         for f in missing:
-            transfer.make_parents(self.root, f.name)
-            if any(self._worker.copy(self.root, f, path, done) for path in found.get(f, ())):
-                self._record(f)
+            transfer.make_parents(root, f.name)
+            if any(self._worker.copy(root, f, path, done) for path in found.get(f, ())):
+                got(f)
                 done += f.bytes
             else:
                 lost += 1
@@ -213,7 +259,7 @@ class BaseModel:
         atomic_write_json(self.root / MARKER, {"files": marker})
 
     def _changed(self):
-        if self.on_change is not None:
+        if self.on_change is not None and self._replacement != "preparing":
             self.on_change()
 
     def _fetched(self, f):

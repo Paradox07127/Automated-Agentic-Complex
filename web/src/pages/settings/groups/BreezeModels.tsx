@@ -107,19 +107,14 @@ export function useVoiceBase(on: boolean) {
       confirmLabel: t('common:actions.delete'),
       onConfirm: () => del<WireVoiceBaseModel>('/voice/base').then(took, failed('services.baseModel.deleteFailed')),
     });
-  /** Delete, then import from the folder picked after it: an import copies only what is missing, so the old files go first. */
   const replace = (x: WireVoiceBaseModel) =>
     model.ask({
       title: t('services.baseModel.replaceTitle', { version: x.version }),
       danger: true,
-      alarm: x.in_use ? t('services.baseModel.deleteInUse') : undefined,
+      alarm: x.in_use ? t('services.baseModel.replaceInUse') : undefined,
       note: t('services.baseModel.replaceNote'),
       confirmLabel: t('services.baseModel.replace'),
-      onConfirm: () =>
-        del<WireVoiceBaseModel>('/voice/base').then((after) => {
-          took(after);
-          return importFolder();
-        }, failed('services.baseModel.deleteFailed')),
+      onConfirm: importFolder,
     });
   return { base: q.data ?? null, q, failed: q.isError, retry, cancel, importFolder, remove, replace };
 }
@@ -135,6 +130,7 @@ function BaseRows({ v, base: x, estimate, disabled }: { v: VoiceBase; base: Wire
     : x.state === 'absent' ? ['stopped', t('breeze.notInstalled')]
     : ['broken', t('services.baseModel.failed')];
   const missing = x.reason?.match(/^import_missing:(\d+)$/)?.[1];
+  const problem = missing ? t('services.baseMissing', { count: Number(missing) }) : undefined;
   return (
     <>
       <SecHead title={t('services.baseModel.group')} />
@@ -147,7 +143,7 @@ function BaseRows({ v, base: x, estimate, disabled }: { v: VoiceBase; base: Wire
           </span>
         }
         state={x.state === 'downloading' ? null : <StatusTag state={tone} label={label} />}
-        desc={x.state === 'failed' ? (missing ? t('services.baseMissing', { count: Number(missing) }) : t('services.baseFailed')) : undefined}
+        desc={x.state === 'failed' ? (problem ?? t('services.baseFailed')) : undefined}
         descTone="bad"
         indent
         control={
@@ -181,7 +177,11 @@ function BaseRows({ v, base: x, estimate, disabled }: { v: VoiceBase; base: Wire
             </>
           )
         }
-      />
+      >
+        {x.state === 'ready' && x.reason && (
+          <p role="status" className={styles.stateNote}>{t('services.baseModel.replaceFailed', { reason: problem ?? jobFailure(x.reason) })}</p>
+        )}
+      </SetRow>
     </>
   );
 }
