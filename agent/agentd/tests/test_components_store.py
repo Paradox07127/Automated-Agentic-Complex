@@ -95,6 +95,18 @@ class StoreTest(unittest.TestCase):
         self.assertEqual((job["state"], job["reason"]), ("failed", "disk_space"))
         self.assertNothingInstalled()
 
+    def test_service_reinstall_distinguishes_a_missing_payload_from_missing_metadata(self):
+        entry = self.add(*archive(id="service.motion", version="1.2"))
+        store, _ = self.install(entry)
+        payload = store.payload(entry["id"])
+        payload.rename(self.root.parent / "moved")
+        self.assertIsNone(store.payload(entry["id"]))
+        self.assertEqual(store.installed()[0]["broken"], "missing")
+        self.install(entry, store)
+        (payload.parent / "component.json").unlink()
+        self.assertEqual(store.installed()[0]["broken"], "manifest")
+        self.assertTrue((store.payload(entry["id"]) / "bin/run").is_file())
+
     def test_a_download_cut_off_goes_on_where_it_stopped_after_a_restart_and_a_cancel_drops_it(self):
         entry = self.add(*archive())
         with mock.patch("voice.transfer.BACKOFF_S", 0):

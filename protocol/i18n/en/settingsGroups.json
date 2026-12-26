@@ -263,6 +263,7 @@
     },
     "installFailed": "Install failed: {{reason}}",
     "broken": "Damaged: {{reason}}",
+    "brokenDownload": "Using the built-in version. You can remove the damaged download ({{reason}}).",
     "revoked": "Withdrawn: {{reason}}",
     "index": {
       "reading": "Loading",

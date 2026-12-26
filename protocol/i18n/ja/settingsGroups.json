@@ -262,6 +262,7 @@
     },
     "installFailed": "インストール失敗：{{reason}}",
     "broken": "破損：{{reason}}",
+    "brokenDownload": "アプリ内蔵版を使用中です。破損したダウンロード版（{{reason}}）は削除できます。",
     "revoked": "取り下げ済み：{{reason}}",
     "index": {
       "reading": "読み込み中",

@@ -262,6 +262,7 @@
     },
     "installFailed": "安装失败：{{reason}}",
     "broken": "已损坏：{{reason}}",
+    "brokenDownload": "正在使用应用自带的版本。另装的版本已损坏（{{reason}}），可以移除",
     "revoked": "已撤下：{{reason}}",
     "index": {
       "reading": "读取中",

@@ -100,10 +100,12 @@ class Store:
         for id, version in sorted(self._read().items()):
             item = {"id": id, "version": version, "bytes": None, "platform": None, "broken": None}
             directory = self.root / id / version
+            out.append(item)
             try:
+                if not (directory / "payload").is_dir():
+                    item["broken"] = "missing"
+                    continue
                 doc = json.loads((directory / "component.json").read_bytes())
-            except FileNotFoundError:
-                item["broken"] = "missing"
             except (OSError, ValueError):
                 item["broken"] = "manifest"
             else:
@@ -112,7 +114,6 @@ class Store:
                     item["broken"] = problem
                 else:
                     item.update(bytes=doc["bytes"], platform=doc["platform"])
-            out.append(item)
         return out
 
     def payload(self, id, oldest="0"):

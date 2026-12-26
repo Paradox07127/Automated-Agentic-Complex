@@ -89,6 +89,31 @@ describe('settings › 服务 › 组件', () => {
     expect(install.mock.calls).toEqual([['props.cardtable', {}]]);
   });
 
+  it('can reinstall a missing service without first removing its record', async () => {
+    const app = cardTable(null, []);
+    const motion = componentsBody().available.find((e) => e.id === 'service.motion')!;
+    app.body.available = [motion];
+    app.body.store.installed = [{ id: motion.id, version: motion.version, bytes: null, platform: null, broken: 'missing' }];
+    const { install } = await draw(app);
+    const component = row('动作组件');
+    expect(component.textContent).toContain('已损坏');
+    expect(within(component).getByRole('button', { name: '移除动作组件' })).toBeTruthy();
+    await act(async () => void fireEvent.click(within(component).getByRole('button', { name: '安装动作组件' })));
+    await act(async () => void fireEvent.click(screen.getByRole('button', { name: '下载并安装' })));
+    expect(install.mock.calls).toEqual([[motion.id, {}]]);
+  });
+
+  it('distinguishes a broken download from the working copy in the app', async () => {
+    const app = cardTable('1.1.0', [['1.1.0', true, false]]);
+    app.used = componentsInUse();
+    app.body.store.installed[0]!.broken = 'manifest';
+    await draw(app);
+    const table = row('牌桌素材');
+    expect(table.textContent).toContain('正在使用应用自带的版本');
+    expect(within(table).getByRole('button', { name: '移除牌桌素材' })).toBeTruthy();
+    expect(within(table).queryByRole('button', { name: '安装牌桌素材' })).toBeNull();
+  });
+
   it('a service\'s component this app no longer runs with says so on its row, with its update or that there is none', async () => {
     const app = cardTable(null, []), motion = componentsBody().available.find((e) => e.id === 'service.motion')!, old = { ...motion, version: '1.1' };
     app.body.store.installed = [{ id: motion.id, version: '1.1', bytes: 1, platform: 'macos-arm64', broken: null }];

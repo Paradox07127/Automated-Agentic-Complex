@@ -35,7 +35,7 @@ export const reasonText = (of: 'jobReason' | 'brokenReason' | 'indexReason', rea
   return { text, info: i18next.t('settingsGroups:components.reasonInfo', { detail: reason.replace(/^error:/, '') }) };
 };
 
-type ComponentAction = { kind: 'install' | 'update'; version: string } | { kind: 'remove' };
+type ComponentAction = 'install' | 'update' | 'remove';
 
 interface ComponentRow {
   id: string;
@@ -43,7 +43,7 @@ interface ComponentRow {
   version: string | null;
   bytes: number | null;
   offered: WireComponentEntry | null;
-  action: ComponentAction | null;
+  actions: ComponentAction[];
   job: WireComponentJob | null;
   /** A failed install, a broken store copy, one this app cannot use, or an entry it cannot or that is revoked; `bad` for the first two. */
   note: { text: string; bad: boolean; info?: string } | null;
@@ -76,21 +76,24 @@ function componentRows(launched: readonly ComponentInUse[] | null, body: WireCom
     const refused = body !== null && offer === null ? refusal(body, id) : null;
     // What the app launches with needs no other version.
     const why = refused === 'needs_app' && (inUse !== null || (stored !== null && !unfit)) ? null : refused;
-    let action: ComponentAction | null = null;
-    if (offer !== null && current !== null && (unfit ? offer.version !== current : compareVersions(offer.version, current) > 0)) action = { kind: 'update', version: offer.version };
-    else if (stored !== null || inUse?.source === 'store') action = { kind: 'remove' };
-    else if (offer !== null && current === null) action = { kind: 'install', version: offer.version };
+    const bundled = inUse?.source === 'bundle';
+    const actions: ComponentAction[] = [];
+    if (offer) {
+      if (!current || (stored?.broken && !bundled)) actions.push('install');
+      else if (unfit ? offer.version !== current : compareVersions(offer.version, current) > 0) actions.push('update');
+    }
+    if (stored?.broken || (!actions.length && (stored || inUse?.source === 'store'))) actions.push('remove');
     const failed = job?.state === 'failed' ? reasonText('jobReason', job.reason ?? '') : null;
     const broken = stored?.broken ? reasonText('brokenReason', stored.broken) : null;
     const note = failed ? { text: i18next.t('settingsGroups:components.installFailed', { reason: failed.text }), bad: true, info: failed.info }
-      : broken ? { text: i18next.t('settingsGroups:components.broken', { reason: broken.text }), bad: true, info: broken.info }
+      : broken ? { text: i18next.t(bundled ? 'settingsGroups:components.brokenDownload' : 'settingsGroups:components.broken', { reason: broken.text }), bad: !bundled, info: broken.info }
       : why !== null ? { text: reasonText('indexReason', why).text, bad: false }
       : unfit ? { text: i18next.t('settingsGroups:components.outdated'), bad: false }
       : null;
     const named: WireComponentEntry | null = offer ?? entries[0] ?? null;
     return {
       id, title: nameOf(id) ?? named?.title ?? id, version: current ?? offer?.version ?? named?.version ?? null,
-      bytes: inUse?.bytes ?? stored?.bytes ?? offer?.bytes ?? null, offered: offer, action,
+      bytes: inUse?.bytes ?? stored?.bytes ?? offer?.bytes ?? null, offered: offer, actions,
       job: job !== null && RUNNING.has(job.state) ? job : null, note, unfit,
     };
   });
@@ -206,13 +209,35 @@ export function JobCtl({ job, title, onCancel, busy = false, disabled = false }:
 export function ComponentLine({ c, row, info, confirm }: { c: Components; row: ComponentRow; info?: string; confirm?: (what: string, install: () => void) => ConfirmSpec }) {
   const { t } = useTranslation('settingsGroups');
   const { ro, model } = useSettings();
-  const what = row.action && t(`components.action.${row.action.kind}`, { title: row.title });
   const cancel = t('components.action.cancel', { title: row.title });
+  const action = (kind: ComponentAction) => {
+    const what = t(`components.action.${kind}`, { title: row.title });
+    const install = () => void c.act(what, () => getBridge().components.install(row.id, {}));
+    return (
+      <Btn
+        key={kind}
+        size="sm"
+        variant={kind === 'remove' ? 'danger' : 'ghost'}
+        label={what}
+        loading={c.busy === what}
+        disabled={ro || c.busy !== null}
+        disabledReason={t('shared.cantOperate')}
+        onClick={() => {
+          if (kind === 'remove') void c.act(what, () => getBridge().components.remove(row.id));
+          else if (confirm) model.ask(confirm(what, install));
+          else install();
+        }}
+      >
+        {t(`components.verb.${kind}`)}
+      </Btn>
+    );
+  };
   return (
     <SetRow
       id={`comp_${row.id}`}
       title={row.title}
       desc={row.note?.text}
+      keepDesc={row.actions.length > 1}
       descTone={row.note ? (row.note.bad ? 'bad' : 'attention') : undefined}
       info={[info, row.note?.info].filter(Boolean).join(' ') || undefined}
       control={
@@ -223,37 +248,17 @@ export function ComponentLine({ c, row, info, confirm }: { c: Components; row: C
           </span>
           {row.job ? (
             <JobCtl job={row.job} title={row.title} busy={c.busy === cancel} disabled={ro || c.busy !== null} onCancel={() => void c.cancel(cancel, row)} />
-          ) : row.action && what ? (
-            <Btn
-              size="sm"
-              variant={row.action.kind === 'remove' ? 'danger' : 'ghost'}
-              label={what}
-              loading={c.busy === what}
-              disabled={ro || c.busy !== null}
-              disabledReason={t('shared.cantOperate')}
-              onClick={() => {
-                const action = row.action!;
-                if (action.kind === 'remove') void c.act(what, () => getBridge().components.remove(row.id));
-                else {
-                  const install = () => void c.act(what, () => getBridge().components.install(row.id, {}));
-                  if (confirm) model.ask(confirm(what, install));
-                  else install();
-                }
-              }}
-            >
-              {t(`components.verb.${row.action.kind}`)}
-            </Btn>
-          ) : null}
+          ) : row.actions.map(action)}
         </span>
       }
     />
   );
 }
 
-/** Built-in service `id`'s component: none, a version this app does not run with (`old`), or one it does. */
+/** Built-in services use the installed payload even when its metadata cannot be read. */
 export function serviceCopy(b: WireComponents, id: AppService): 'none' | 'old' | 'ok' {
   const copy = b.store.installed.find((c) => c.id === SERVICE_COMPONENT[id]);
-  return copy === undefined ? 'none' : fits(copy.id, copy.version) ? 'ok' : 'old';
+  return !copy || copy.broken === 'missing' ? 'none' : fits(copy.id, copy.version) ? 'ok' : 'old';
 }
 
 /** The index has no built-in service `id` for this computer and none is installed, so 应用内置 cannot be installed here. */
