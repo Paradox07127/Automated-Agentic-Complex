@@ -400,16 +400,22 @@ describe('a drop on her', () => {
     expect(sent.text).not.toContain('/a/资料');
   });
 
-  it('put away while agentd still scopes it sends and opens nothing', async () => {
+  it.each(['closed', 'withdrawn', 'disabled'])('%s while agentd still scopes it sends and opens nothing', async (how) => {
     let answer: (r: AgentdResponse<unknown>) => void = () => {};
     const h = mount({ 'POST /agent/scopes': () => new Promise((r) => (answer = r)) });
     await agentOn(h);
     const action = opens(h);
     const say = vi.spyOn(h.bridge.desktop, 'say');
     await h.push.cards(drop(PDF));
-    await click('关闭', card()!);
+    if (how === 'closed') await click('关闭', card()!);
+    else if (how === 'withdrawn') await h.push.cards();
+    else await h.push.state(state());
     await act(async () => answer(scope(['/a/a.pdf'])));
-    expect(card()).toBeNull();
+    if (how === 'disabled') {
+      await agentOn(h);
+      expect(h.posted('/agent/scopes')).toHaveLength(1);
+      expect(within(card()!).queryByRole('button', { name: '读取文件' })).toBeNull();
+    } else expect(card()).toBeNull();
     expect(action).not.toHaveBeenCalled();
     expect(say).not.toHaveBeenCalled();
   });

@@ -71,22 +71,29 @@ export function useBubbleCards(agent: boolean) {
   const [cards, setCards] = useState<StackCard[]>([]);
   const [offer, setOffer] = useState<DropOffer | null>(null);
   const asked = useRef(new Set<string>());
-  const latestDrop = useRef<string | null>(null);
-  const agentOn = useRef(agent);
-  agentOn.current = agent;
+  const latestDrop = useRef<string | undefined>(undefined);
 
   useEffect(() => watchStack((p) => setCards(p.cards)), []);
 
   const drop = newestNotice(cards, 'drop');
   useEffect(() => {
-    // A drop a newer one displaced is offered again once that one leaves; `asked` holds the ones collapsed.
-    if (!drop || latestDrop.current === drop.id || asked.current.has(drop.id)) return;
-    latestDrop.current = drop.id;
-    const agent = agentOn.current;
-    const gone = () => latestDrop.current !== drop.id || asked.current.has(drop.id);
+    const same = latestDrop.current === drop?.id;
+    latestDrop.current = drop?.id;
+    if (!drop || asked.current.has(drop.id)) return setOffer(null);
+    // Turning the agent back on must not submit a file dropped while it was off.
+    if (same) {
+      if (!agent) {
+        const plain = dropChoices(drop.items, null, false, false) ?? { kind: 'files' as const, acts: [] };
+        setOffer((o) => ({ card: drop, scope: null, ...plain, busy: o?.busy ?? null, note: o?.note ?? null }));
+      }
+      return;
+    }
+    let live = true;
+    const gone = () => !live || asked.current.has(drop.id);
     setOffer(waitingOffer(drop, agent));
     void scopeOf(drop, agent)
       .then(async (scope) => {
+        if (gone()) return;
         const web = agent && drop.items.length === 1 && drop.items[0]!.kind === 'url' && await webOn();
         if (gone()) return;
         const choices = dropChoices(drop.items, scope, agent, web);
@@ -100,7 +107,8 @@ export function useBubbleCards(agent: boolean) {
         const kind = dropChoices(drop.items, null, false, false)?.kind ?? 'files';
         setOffer({ card: drop, scope: null, kind, acts: [], busy: null, note: i18next.t('surfaces:bubble.dropFailed', { reason: reasonOrOff(e) }) });
       });
-  }, [drop]);
+    return () => { live = false; };
+  }, [drop?.id, agent]);
 
   /** The card goes from here and from native's stack. */
   const putDrop = (id: string) => {
