@@ -373,14 +373,18 @@ class ComputerControlClient:
             with closing(connect_ipc_until(socket_path, deadline)) as connection:
                 connection.send(payload)
                 data = bytearray()
-                while b"\n" not in data:
+                while True:
                     chunk = connection.recv(min(65536, MAX_REPLY + 1 - len(data)))
                     if not chunk:
                         raise ComputerUseError("bridge_protocol", "Desktop endpoint closed before its reply")
                     data.extend(chunk)
                     if len(data) > MAX_REPLY:
                         raise ComputerUseError("bridge_protocol", "Desktop reply exceeds the bounded response limit")
-            reply = json.loads(bytes(data).split(b"\n", 1)[0])
+                    end = data.find(b"\n", -len(chunk))
+                    if end >= 0:
+                        del data[end:]
+                        break
+            reply = json.loads(data)
             if not isinstance(reply, dict) or reply.get("id") != request_id:
                 raise ComputerUseError("bridge_protocol", "Desktop response identity does not match")
             if "error" in reply:
