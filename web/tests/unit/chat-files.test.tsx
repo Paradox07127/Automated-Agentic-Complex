@@ -28,23 +28,33 @@ it('a file under her reply opens and is marked opened in its work, not in a late
   expect(report(thread).getAttribute('aria-description')).toBeNull();
 });
 
-it('恢复至 v1 under a reply writes it back and shows the new version; files taken back leave the reply', async () => {
+it('a stale 恢复 refreshes the reply before the next restore, and files taken back leave the reply', async () => {
   let turns = C1_TURNS;
+  let version = 2;
   const { of, emit } = chatBridge([
     { method: 'GET', path: '/conversations/:id/turns', handler: ({ params }): AgentdResponse<unknown> => ({ status: 200, body: { turns: params.id === C1 ? turns : [], before: null, running: [] } }) },
     { method: 'POST', path: '/agent/artifacts/revert', handler: () => {
-      turns = turns.map((t) => (t.files ? { ...t, files: t.files.map((f) => (f.path === REPORT!.path ? { ...f, version: 3 } : f)) } : t));
-      return { status: 200, body: {} };
+      version++;
+      turns = turns.map((t) => (t.files ? { ...t, files: t.files.map((f) => (f.path === REPORT!.path ? { ...f, version } : f)) } : t));
+      return version === 3 ? { status: 409, body: { error: 'version_conflict' } } : { status: 200, body: { version } };
     } },
   ]);
   const thread = await mountChat();
+  const restore = async (name: string) => {
+    fireEvent.contextMenu(report(thread));
+    fireEvent.click(await screen.findByRole('menuitem', { name }));
+    const ask = await screen.findByRole('dialog', { name: new RegExp(name) });
+    await act(async () => void fireEvent.click(within(ask).getByRole('button', { name: '恢复版本' })));
+  };
+  await restore('恢复至 v1');
+  await screen.findByText(/已在其他位置更新/);
+  expect(screen.queryByText(/已恢复版本/)).toBeNull();
+  await restore('恢复至 v2');
+  await screen.findByText(/现为 v4，内容与 v2 一致/);
+  expect(screen.queryByText(/已在其他位置更新/)).toBeNull();
+  expect(of('POST', '/agent/artifacts/revert')).toEqual([2, 3].map((expected_version) => ({ run_id: REPORT!.run_id, path: REPORT!.path, expected_version })));
   fireEvent.contextMenu(report(thread));
-  fireEvent.click(screen.getByRole('menuitem', { name: '恢复至 v1' }));
-  fireEvent.click(within(await screen.findByRole('dialog', { name: /恢复至 v1/ })).getByRole('button', { name: '恢复版本' }));
-  await screen.findByText(/现为 v3/);
-  expect(of('POST', '/agent/artifacts/revert')).toEqual([{ run_id: REPORT!.run_id, path: REPORT!.path }]);
-  fireEvent.contextMenu(report(thread));
-  expect(await screen.findByRole('menuitem', { name: '恢复至 v2' })).toBeTruthy();
+  expect(await screen.findByRole('menuitem', { name: '恢复至 v3' })).toBeTruthy();
   turns = turns.map(({ files: _, ...t }) => t);
   await act(async () => emit('work', { id: null, state: null, run_id: null, conversation_id: null }));
   await waitFor(() => expect(within(thread).queryByRole('list', { name: '产物' })).toBeNull());

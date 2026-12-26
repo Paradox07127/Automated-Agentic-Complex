@@ -53,7 +53,7 @@ class WorkspaceTests(WorkspaceCase):
                 patch('character_agent.services.workspace.time.sleep'):
             self.write('second')
         self.assertEqual(self.target().read_text(encoding='utf-8'), 'second')
-        self.service.revert_artifact('run', 'out/report.md')
+        self.service.revert_artifact('run', 'out/report.md', expected_version=2)
         self.assertEqual(self.target().read_text(encoding='utf-8'), 'saved by the user')
 
     def test_a_write_the_disk_refused_or_the_user_stopped_leaves_the_file_as_it_was(self):
@@ -70,18 +70,20 @@ class WorkspaceTests(WorkspaceCase):
     def test_the_user_goes_back_to_the_content_before_the_last_write_and_forth_again(self):
         self.write('first'); self.write('second'); self.write('third')
         text = lambda: self.target().read_text(encoding='utf-8')
-        self.assertEqual((self.service.revert_artifact('run', 'out/report.md')['version'], text()), (4, 'second'))
-        self.assertEqual((self.service.revert_artifact('run', 'out/report.md')['version'], text()), (5, 'third'))
+        self.assertCode('version_conflict', lambda: self.service.revert_artifact('run', 'out/report.md', expected_version=2))
+        self.assertEqual(text(), 'third')
+        self.assertEqual((self.service.revert_artifact('run', 'out/report.md', expected_version=3)['version'], text()), (4, 'second'))
+        self.assertEqual((self.service.revert_artifact('run', 'out/report.md', expected_version=4)['version'], text()), (5, 'third'))
         self.assertEqual(len(os.listdir(self.target().parent / '.versions')), 1)
 
     def test_a_file_carried_into_the_next_run_can_go_back_to_the_earlier_runs_content(self):
         self.write('first')
         later = self.call('artifact_write', {'path': 'out/report.md', 'content': 'second'}, run='later', previous_run_id='run')
         self.assertEqual(later['version'], 2)
-        self.service.revert_artifact('later', 'out/report.md')
+        self.service.revert_artifact('later', 'out/report.md', expected_version=2)
         self.assertEqual(Path(later['absolute_path']).read_text(encoding='utf-8'), 'first')
         self.assertEqual(self.target().read_text(encoding='utf-8'), 'first')
-        self.assertCode('no_previous_version', lambda: self.service.revert_artifact('run', 'out/report.md'))
+        self.assertCode('no_previous_version', lambda: self.service.revert_artifact('run', 'out/report.md', expected_version=1))
 
     def test_a_file_the_user_named_counts_wherever_the_work_wrote_it(self):
         scope = self.service.create_scope([str(self.inputs)])['scope_id']
@@ -167,7 +169,7 @@ class DropScopeTests(WorkspaceCase):
         for text in ('one', 'two'): self.service.write_artifact(scope, 'run', 'out.md', text)
         now += 90_000
         self.assertEqual([self.service.validate_scope(ident)['revoked'] for ident in (scope, old)], [False, False])
-        self.service.revert_artifact('run', 'out.md')
+        self.service.revert_artifact('run', 'out.md', expected_version=2)
         self.assertEqual(self.service.read_artifact('run', 'out.md')['text'], 'one')
         self.service.revoke_scope(scope)
         self.assertCode('scope_revoked', lambda: self.service.validate_scope(scope))

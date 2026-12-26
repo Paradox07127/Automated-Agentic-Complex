@@ -490,9 +490,10 @@ class WorkspaceService:
             text = _read(output, self._run_path(run_id, path))
             return {**self._public(row), 'text': self.egress.observed(text)[:MAX_TEXT], 'truncated': len(text) > MAX_TEXT}
 
-    def revert_artifact(self, run_id, path):
+    def revert_artifact(self, run_id, path, *, expected_version):
         with self.lock:
             row, output = self._row(run_id, path)
+            if row['version'] != expected_version: raise WorkspaceError('version_conflict')
             before = _version(_resolve(output, self._run_path(run_id, path)), row['version'] - 1)
             if not before.is_file(): raise WorkspaceError('no_previous_version')
             return self._write(row['scope_id'], run_id, row['path'], before.read_bytes())

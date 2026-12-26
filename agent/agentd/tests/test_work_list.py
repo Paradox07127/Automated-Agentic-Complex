@@ -313,7 +313,7 @@ class WorkItemTest(WorkListCase):
         [row] = self.works()
         [file] = row['files']  # of the last run that wrote any, which can still be put back
         self.assertEqual((file['path'], file['opened'], file['run_id'] == row['run_id']), ('report.md', True, False))
-        self.assertEqual(self.call('POST', '/agent/artifacts/revert', {'run_id': file['run_id'], 'path': file['path']}, status=400)['error'], 'no_previous_version')
+        self.assertEqual(self.call('POST', '/agent/artifacts/revert', {'run_id': file['run_id'], 'path': file['path'], 'expected_version': file['version']}, status=400)['error'], 'no_previous_version')
 
     def test_a_chat_turn_s_work_says_what_it_left_undone_and_which_files_were_opened(self):
         run_id = self.written()
@@ -810,7 +810,7 @@ class TurnFilesTest(WorkListCase):
         self.assertEqual(files(), {first: of(first), stopped: of(stopped), scoped: of(scoped, str(made), odd(scoped))})
         self.assertEqual(self.controller.workspace.written([once]), {})
         self.assertEqual([file['path'] for file in self.work('character-' + first)['files']], [str(made)])
-        self.assertEqual(self.call('POST', '/agent/artifacts/revert', {'run_id': first, 'path': str(made)}, status=400)['error'], 'invalid_path')
+        self.assertEqual(self.call('POST', '/agent/artifacts/revert', {'run_id': first, 'path': str(made), 'expected_version': 1}, status=400)['error'], 'invalid_path')
         self.call('POST', f'/agent/scopes/{scope}/revoke', status=200)
         self.controller.store.redact_items({first})
         self.assertEqual(files(), {first: None, stopped: of(stopped), scoped: None})
@@ -898,6 +898,6 @@ class TurnFilesTest(WorkListCase):
             told = [event['run_id'] for event in self.events()]
             files = {turn['turn_id']: [(file['absolute_path'], file['version']) for file in turn['files']] for turn in self.turns()}
             self.assertEqual(files, {twice: [(report['absolute_path'], 2)], ident: [(made, 1)]})
-            self.call('POST', '/agent/artifacts/revert', {'run_id': twice, 'path': 'report.md'}, status=200)
+            self.call('POST', '/agent/artifacts/revert', {'run_id': twice, 'path': 'report.md', 'expected_version': 2}, status=200)
             self.assertEqual(Path(report['absolute_path']).read_text(encoding='utf-8'), '周报')
             self.assertEqual((self.controller.store.get(ident)['task_id'], ident in told), (None, False))

@@ -4,9 +4,9 @@ import { useTranslation } from 'react-i18next';
 import { getBridge } from '../../bridge';
 import { post } from '../../bridge/agentd';
 import type { Artifact } from '../../domain';
-import { explain, shellReason } from '../../domain/errorText';
+import { explain, isConflict, shellReason } from '../../domain/errorText';
 import { Confirm } from '../../shell/feedback';
-import { toast } from '../../shell/toast';
+import { settled, toast } from '../../shell/toast';
 import { ContextMenu, Icon, type MenuItem } from '../../ui';
 import { KitGlyph } from '../../ui/game';
 
@@ -38,7 +38,7 @@ export function useFileKeys<F extends Omit<Artifact, 'opened'>>({ onOpened, relo
   const [broken, setBroken] = useState<Readonly<Record<string, string | null>>>({});
   const bridge = getBridge();
   const where = t('shell:fileManager');
-  const fail = (e: unknown) => toast(explain(e).text, { severity: 'danger' });
+  const fail = (e: unknown, about: string[] = []) => toast(explain(e).text, { severity: 'danger', about });
   const shell = async (f: F, op: Promise<'opened' | 'shown'>) => {
     try {
       toast(t(await op === 'opened' ? 'actions.opened' : 'actions.revealed', { where, name: f.name }));
@@ -58,10 +58,18 @@ export function useFileKeys<F extends Omit<Artifact, 'opened'>>({ onOpened, relo
   const copy = (f: F) => bridge.clipboard.writeText(f.absolute_path).then(() => toast(t('actions.copied', { path: f.absolute_path })), (e: unknown) => toast(shellReason(e), { severity: 'danger' }));
   const putBack = async (f: F) => {
     setReverting((r) => [...r, f.absolute_path]);
-    await post('/agent/artifacts/revert', { run_id: f.run_id, path: f.path }).then(() => {
-      toast(t('actions.reverted', { name: f.name, next: f.version + 1, prev: f.version - 1 }));
-      return reload();
-    }).catch(fail);
+    const about = [`restore:${f.run_id}:${f.path}`];
+    await post<{ version: number }>('/agent/artifacts/revert', { run_id: f.run_id, path: f.path, expected_version: f.version }).then(
+      ({ version }) => {
+        settled(about);
+        toast(t('actions.reverted', { name: f.name, next: version, prev: f.version - 1 }));
+        return reload();
+      },
+      (e: unknown) => {
+        fail(e, about);
+        if (isConflict(e)) return reload();
+      },
+    ).catch(fail);
     setReverting((r) => r.filter((p) => p !== f.absolute_path));
   };
   const items = (f: F): MenuItem[] => [

@@ -128,7 +128,9 @@ class WriteBodiesTest(unittest.TestCase):
         self.agent.store.begin("write-run", self.fixture.params["conversation_id"], self.server.character, 1, scope)
         for text in ("第一版", "第二版"):
             written = self.agent.workspace.write_artifact(scope, "write-run", "notes.md", text)
-        self.call("POST", "/agent/artifacts/revert", {"run_id": "write-run", "path": "notes.md"})
+        revert = {"run_id": "write-run", "path": "notes.md", "expected_version": written["version"]}
+        self.call("POST", "/agent/artifacts/revert", revert)
+        self.assertEqual(self.call("POST", "/agent/artifacts/revert", revert, status=409)["error"], "version_conflict")
         self.assertEqual(Path(written["absolute_path"]).read_text(encoding="utf-8"), "第一版")
         self.call("POST", f"/agent/scopes/{scope}/revoke")
 

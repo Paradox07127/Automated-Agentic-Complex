@@ -76,9 +76,9 @@ it('恢复至 v1 asks first, then writes that file back once', async () => {
   fireEvent.click(within(ask).getByRole('button', { name: '恢复版本' }));
   restore();
   expect(screen.queryByRole('dialog', { name: /恢复至 v1/ })).toBeNull();
-  const { run_id, path } = pick(TASKS, T1).files[0]!;
+  const { run_id, path, version } = pick(TASKS, T1).files[0]!;
   expect(run_id).not.toBe(pick(TASKS, T1).run_id); // an earlier run wrote it
-  expect(writes()).toEqual([{ method: 'POST', path: '/agent/artifacts/revert', body: { run_id, path } }]);
+  expect(writes()).toEqual([{ method: 'POST', path: '/agent/artifacts/revert', body: { run_id, path, expected_version: version } }]);
   await act(async () => land());
   await screen.findByText(/现为 v3/);
 });

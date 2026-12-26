@@ -2878,7 +2878,7 @@ export type AgentScopeRequestRequest = { roots: string[]; output_root?: string |
 export type AgentScopeRevokeRequestRequest = Record<string, unknown>;
 
 /** protocol/C6-agentd-api/schemas/agent-artifact-revert-request.json */
-export interface AgentArtifactRevertRequestRequest { run_id: string; path: string }
+export interface AgentArtifactRevertRequestRequest { run_id: string; path: string; expected_version: number }
 
 /** protocol/C6-agentd-api/schemas/character-login-start-request.json */
 export interface CharacterLoginStartRequestRequest { method_id?: string }

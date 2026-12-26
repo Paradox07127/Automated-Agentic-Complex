@@ -46,7 +46,7 @@ def _answered(server, action):
         code = getattr(error, "code", str(error))
         code = code if code and all(c.isalnum() or c == "_" for c in code) else "invalid_payload"
         return 409 if code in ("interaction_version_changed", "interaction_cancelled", "interaction_character_changed",
-                               "conversation_not_active") else 400, {"error": code}
+                               "conversation_not_active", "version_conflict") else 400, {"error": code}
     except OSError:
         return 503, {"error": "runtime_storage_unavailable"}
 
@@ -272,7 +272,7 @@ def revoke_scope(h, controller, ident, body):
 
 @_action
 def revert_artifact(h, controller, body):
-    return 200, controller.workspace.revert_artifact(body["run_id"], body["path"])
+    return 200, controller.workspace.revert_artifact(**body)
 
 
 @_action
