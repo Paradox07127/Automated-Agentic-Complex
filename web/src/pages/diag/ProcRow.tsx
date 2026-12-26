@@ -63,7 +63,7 @@ export function ProcRow({ p, metric, samples, mins, uptime, stale, action, onLog
         </b>
         <small className={styles.sub} title={sub}>{sub}</small>
         <span className={styles.state}>
-          {busy ? <span className={styles.busy}>{t('proc.restartingMark')}</span> : <StatusLamp state={state} label={stale ? t('common:status.notResponding') : p.state_text} onDark />}
+          {busy ? <span className={styles.busy}>{t('proc.restartingMark')}</span> : <StatusLamp state={state} label={stale ? t('common:status.notResponding') : p.state_text} onDark wrap />}
           <small title={since}>{since}</small>
           {p.cause && !busy && !stale && <ErrorNotice onDark failure={p.cause} component={PART_OF[p.key]} noLogs />}
         </span>

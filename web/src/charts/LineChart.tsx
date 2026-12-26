@@ -65,9 +65,13 @@ export function LineChart({ points, metric, fmtY, label, stale, empty, limits }:
     const peak = full.reduce((m, p) => p[1] > m[1] ? p : m);
     const low = full.reduce((m, p) => Math.min(m, p[1]), Infinity);
     const max = Math.max(...limits.map((l) => l.v * 1.15), peak[1] * 1.05);
+    const yt = niceTicks(max);
     const narrow = W < 260;
-    const L = narrow ? 6 : 34;
-    const PW = Math.max(10, W - L - (narrow ? 6 : 36));
+    // Room for a number with its unit at up to 8 px per character and a 6 px gap.
+    const room = Math.max(...yt.map((v) => fmtY(v).length * 8 + 6));
+    const L = narrow ? 6 : Math.max(34, room);
+    const right = narrow ? 6 : L + 2;
+    const PW = Math.max(10, W - L - right);
     const X = (at: number) => L + ((at - t0) / (t1 - t0 || 1)) * PW;
     const Y = (v: number) => T + (1 - v / max) * PH;
     const aria = t('line.aria', {
@@ -79,8 +83,7 @@ export function LineChart({ points, metric, fmtY, label, stale, empty, limits }:
     });
     return {
       ...paths(points, X, Y), full, last, t0, t1, narrow, L, PW, X, Y, aria,
-      yt: niceTicks(max),
-      ruler: rulerTicks(t0, t1, PW),
+      yt, ruler: rulerTicks(t0, t1, W, narrow, X),
       showPeak: full.length > 2 && X(last[0]) - X(peak[0]) > 24 && X(peak[0]) > L + 24 ? peak : null,
     };
   }, [points, metric, limits, W, fmtY, label, t]);
@@ -138,12 +141,8 @@ export function LineChart({ points, metric, fmtY, label, stale, empty, limits }:
         <line x1={L} x2={L + PW} y1={T + PH} y2={T + PH} className={s.ax} />
         <g>
           {ruler.shorts.map((at) => <line key={at} x1={X(at)} x2={X(at)} y1={T + PH} y2={T + PH + 3} className={s.ax} />)}
-          {ruler.longs.map((at) => (
-            <g key={at}>
-              <line x1={X(at)} x2={X(at)} y1={T + PH} y2={T + PH + 6} className={s.ax} />
-              {ruler.lab(at) && <text x={X(at) + 3} y={T + PH + 15}>{fmtT(at)}</text>}
-            </g>
-          ))}
+          {ruler.longs.map((at) => <line key={at} x1={X(at)} x2={X(at)} y1={T + PH} y2={T + PH + 6} className={s.ax} />)}
+          {ruler.labels.map(({ at, x }) => <text key={`label-${at}`} x={x} y={T + PH + 15}>{fmtT(at)}</text>)}
         </g>
         {limits.map((l) => (
           <g key={l.v} data-limit={l.tone} className={s[l.tone]}>

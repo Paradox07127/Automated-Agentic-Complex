@@ -132,6 +132,27 @@
     min-height: 84px;
   }
 
+  .plate {
+    gap: 2px 6px;
+    align-items: center;
+  }
+
+  .glyph {
+    grid-row: auto;
+  }
+
+  .sub,
+  .state {
+    grid-column: 1 / -1;
+  }
+
+  .name,
+  .sub,
+  .state small {
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+
   .reads {
     grid-template-columns: 1fr;
     gap: 4px;
