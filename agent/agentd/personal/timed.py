@@ -1,14 +1,20 @@
 """The one list of what comes later: she tells the user (does "tell") or does a piece of work (does "work")."""
 import calendar
-from contextlib import contextmanager
+from contextlib import closing, contextmanager
 from datetime import date, timedelta
 import json
+import logging
 import math
+import os
 from pathlib import Path
 import secrets
+import sqlite3
 import time
 
+from infra import paths
 from infra.localtime import epoch, zone_offset
+
+LOG = logging.getLogger(__name__)
 
 COLUMNS = ("id", "does", "text", "instruction", "at", "clock", "days", "event", "state", "snoozed", "conversation_id", "scope_id",
            "last_run_at", "last_job_id", "last_error", "seen_at", "handled_at", "revision", "created_at", "updated_at")
@@ -76,6 +82,23 @@ def _row(row):
     item = dict(zip(COLUMNS, row))
     return {**item, "days": item["days"] and json.loads(item["days"]), "event": item["event"] and json.loads(item["event"]),
             "snoozed": bool(item["snoozed"])}
+
+
+def _delete_from_copy(copy, ident):
+    """copy: the file infra.store._back_up wrote before an update."""
+    if not copy.exists():
+        return
+    try:
+        times = copy.stat()
+        with closing(sqlite3.connect(copy)) as db, db:
+            db.execute("PRAGMA secure_delete=ON")
+            tables = {name for name, in db.execute("SELECT name FROM sqlite_master WHERE type = 'table'")}
+            for table, column in (("commitments", "id"), ("schedules", "schedule_id"), ("schedule_runs", "schedule_id")):
+                if table in tables:
+                    db.execute(f"DELETE FROM {table} WHERE {column} = ?", (ident,))
+        os.utime(copy, ns=(times.st_atime_ns, times.st_mtime_ns))  # its age decides when it goes
+    except (sqlite3.Error, OSError) as error:
+        LOG.warning("a deleted entry may stay in the copy made before the update: %s", type(error).__name__)
 
 
 class Timed:
@@ -195,6 +218,7 @@ class Timed:
     def delete(self, ident):
         with self._writing():
             item = self.get(ident)
+            _delete_from_copy(paths.before_update(Path(self.db.execute("PRAGMA database_list").fetchone()[2]).parent), ident)
             self.db.execute("DELETE FROM timed WHERE id = ?", (ident,))
             return item
 

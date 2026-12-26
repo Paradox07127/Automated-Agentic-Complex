@@ -2,6 +2,7 @@
 from contextlib import closing
 import hashlib
 import json
+import os
 from pathlib import Path
 import shutil
 import sqlite3
@@ -311,6 +312,22 @@ class UserStoreMigrationsTest(unittest.TestCase):
         self.assertEqual(rows(copy), {name: before[name] for name in set(before) - same})
         if sys.platform != "win32":
             self.assertEqual(copy.stat().st_mode & 0o777, 0o600)
+
+    def test_a_deleted_entry_leaves_the_copy_made_before_the_update_too(self):
+        self.version_3()
+        copy = paths.before_update(self.path.parent)
+        with closing(open_store(self.path, move_out, merge)) as db:
+            timed = Timed(db, clock=lambda: local(5, 12))
+            os.utime(copy, (1000, 1000))
+            timed.delete("once")
+            timed.delete("days")
+            self.assertEqual([text in copy.read_bytes() for text in ("提醒 once".encode(), "做 days".encode(), "提醒 daily".encode())],
+                             [False, False, True])
+            self.assertEqual(copy.stat().st_mtime, 1000)  # its 14 days do not start again
+            copy.write_bytes(b"damaged" * 1000)
+            with self.assertLogs("personal.timed", "WARNING"):
+                timed.delete("daily")
+            self.assertNotIn("daily", [item["id"] for item in timed.list()])
 
     def test_a_merge_that_fails_at_any_statement_leaves_the_old_store_and_the_next_start_does_it_all(self):
         before, execute, failed = self.version_3(), store.StoreConnection.execute, 0
