@@ -244,12 +244,14 @@ export function NowView({ dev, tabs }: { dev: boolean; tabs?: ReactNode }) {
         right={
           <span className={bars.reads}>
             {!loading && (
-              <Trans
-                t={t}
-                i18nKey="now.linkReads"
-                values={{ ok: linkOk, bad: linkBad }}
-                components={{ long: <span className={styles.long} data-fold="1" />, num: <b className="num" />, sl: <span className={bars.sl} />, bad: <b className="num" data-bad={linkBad > 0 || undefined} /> }}
-              />
+              <span className={bars.reads}>
+                <Trans
+                  t={t}
+                  i18nKey="now.linkReads"
+                  values={{ ok: linkOk, bad: linkBad }}
+                  components={{ long: <span className={styles.long} data-fold="1" />, num: <b className="num" />, sl: <span className={bars.sl} />, bad: <b className="num" data-bad={linkBad > 0 || undefined} /> }}
+                />
+              </span>
             )}
             <span className={styles.lamp} role="status" data-as-of={staleAt || unreadAt ? '' : undefined}>
               <StatusLamp
@@ -263,7 +265,7 @@ export function NowView({ dev, tabs }: { dev: boolean; tabs?: ReactNode }) {
       />
       <BottomBarSlot
         lead={
-          <span aria-hidden="true">
+          <span className={styles.keys} aria-hidden="true">
             <Kbd
               variant="bar"
               held

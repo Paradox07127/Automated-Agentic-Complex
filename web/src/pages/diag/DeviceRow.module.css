@@ -197,6 +197,12 @@
   }
 }
 
+@media (max-width: 820px) {
+  .device:has(.acts > *) {
+    grid-template-columns: minmax(180px, 240px) minmax(0, 1fr) auto max-content 30px;
+  }
+}
+
 /* English and Japanese names one size smaller, clear of the plate's edge. */
 .device:not(:lang(zh)) .name {
   font-size: var(--ef-fs-body);

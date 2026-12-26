@@ -80,8 +80,26 @@
 
 /* In the window's header, outside the page container. */
 @media (max-width: 1100px) {
+  :global([data-slot='status']):has(.lamp) {
+    container-type: normal;
+  }
+
   .long {
     display: none;
+  }
+}
+
+@media (max-width: 820px) {
+  :global([data-slot='status']) > :has(> .lamp[data-as-of]) {
+    flex-direction: column;
+    gap: var(--ef-sp-2);
+    align-items: flex-end;
+  }
+
+  .keys [data-stub='Kbd'] {
+    flex-direction: column;
+    gap: var(--ef-sp-2);
+    align-items: flex-start;
   }
 }
 
