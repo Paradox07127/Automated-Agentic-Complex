@@ -116,6 +116,15 @@ describe('删除 and 清空', () => {
     await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
     expect(writes()).toEqual([]);
   });
+
+  it('an open 新增 closes when the address drops the character, so her memory is not saved for everyone', async () => {
+    const { router } = mount('&owner=si');
+    fireEvent.click(await screen.findByRole('button', { name: /^新增/ }));
+    type(within(await screen.findByRole('dialog', { name: '新增一条记忆' })).getByRole('textbox', { name: '内容' }), '只给她');
+    await act(async () => router.history.push('/?still=1&view=about'));
+    await waitFor(() => expect(factRow('p1')).not.toBeNull());
+    expect(screen.queryByRole('dialog', { name: '新增一条记忆' })).toBeNull();
+  });
 });
 
 describe('what is private', () => {
@@ -278,6 +287,18 @@ describe('an edit is not lost', () => {
     expect(editor().value).toBe('回答先给结论，再给理由');
     answered = hold('PATCH');
     fireEvent.keyDown(editor(), { key: 'Enter' });
+    fireEvent.keyDown(factRow('p2'), { key: 'Enter' });
+    type(editor(), '晚上 9 点后不主动提醒');
+    await answered();
+    expect(editor().value).toBe('晚上 9 点后不主动提醒');
+  });
+
+  it('text typed in another memory stays while 删除 of the one before is answered', async () => {
+    mount(`&sel=${v31Id('p1')}`);
+    await detail();
+    const answered = hold('DELETE');
+    fireEvent.keyDown(factRow('p1'), { key: 'Delete' });
+    fireEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: '删除' }));
     fireEvent.keyDown(factRow('p2'), { key: 'Enter' });
     type(editor(), '晚上 9 点后不主动提醒');
     await answered();

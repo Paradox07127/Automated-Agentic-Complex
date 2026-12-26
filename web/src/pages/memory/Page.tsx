@@ -181,7 +181,7 @@ export function MemoryPage() {
   );
   const archive = (
     <Archive
-      key={sel ?? ''}
+      key={`${owner ?? ''} ${sel ?? ''}`}
       facts={facts}
       failed={mem.isError}
       now={now}

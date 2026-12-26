@@ -75,6 +75,8 @@ export function Archive({ facts, failed, now, interactive, fresh, initialSel, q,
   const all = facts ?? EMPTY_FACTS;
   const [cat, setCat] = useState<Pick>('all');
   const [sel, setSel] = useState<string | null>(initialSel);
+  const selected = useRef(sel);
+  selected.current = sel;
   const [drawer, setDrawer] = useState(initialSel != null);
   const [editing, setEditing] = useState(false);
   const [deleting, setDeleting] = useState<Fact | null>(null);
@@ -263,8 +265,10 @@ export function Archive({ facts, failed, now, interactive, fresh, initialSel, q,
             const f = deleting;
             setDeleting(null);
             void write.forget(f).then((ok) => {
-              if (ok && sel === f.id) setSel(null);
-              if (ok) setDrawer(false);
+              // Another memory may have been opened, and edited, while the delete ran.
+              if (!ok || selected.current !== f.id) return;
+              setSel(null);
+              setDrawer(false);
             });
           }}
         />
