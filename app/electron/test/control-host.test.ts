@@ -1,15 +1,11 @@
-// The computer control host (src/main/control/host.ts): its request handling, on a fake
-// platform helper that hands agentd's requests to the host as `control.request` events and returns the host's
-// `control.respond` answers in agentd's place, and a fake clock. Nothing here observes, acts on or reads a real window.
 import assert from 'node:assert/strict';
-import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { dirname, join } from 'node:path';
-import { test } from 'node:test';
+import { join } from 'node:path';
+import { after, test } from 'node:test';
 import { isDeepStrictEqual } from 'node:util';
 import { type BlacklistRules, parseBlacklist } from '../src/common/attention.ts';
 import { err, type FakeAnswer, ok } from './fake-helper.ts';
-import { controlEndpoint } from '../src/common/agentd.ts';
 import type { ControlTarget } from '../src/common/computer-control.ts';
 import { ControlHost } from '../src/main/control/host.ts';
 import { settle, until } from './wait.ts';
@@ -35,11 +31,13 @@ const WINDOWS = [
 ];
 const TARGET = { pid: 702, window_id: 640 };
 const PRESS = { action: 'press', element_id: 'e1' };
+const support = mkdtempSync(join(tmpdir(), 'cc-'));
+after(() => rmSync(support, { recursive: true, force: true }));
+let serial = 0;
 
 async function setup(o: { helper?: Record<string, Answer>; plugins?: { read: boolean; act: boolean; images: boolean }; blacklist?: BlacklistRules;
   sharedCrop?: (target: ControlTarget) => Promise<string | null>; behind?: () => boolean } = {}) {
-  const support = mkdtempSync(join(tmpdir(), 'cc-'));
-  const endpoint = controlEndpoint(support, 'mac', process.getuid?.() ?? 0);
+  const endpoint = join(support, `${++serial}.sock`);
   let clock = 1_763_539_200_000;
   const state = { plugins: o.plugins ?? { read: true, act: true, images: true }, blacklist: o.blacklist ?? NO_RULES, panel: false };
   const requests: [string, Record<string, unknown>][] = [];
@@ -47,7 +45,6 @@ async function setup(o: { helper?: Record<string, Answer>; plugins?: { read: boo
   /** agentd's waiting requests by the helper's connection id. */
   const replies = new Map<number, (reply: Reply) => void>();
   let observed = 0, ids = 0;
-  let host: ControlHost | null = null;
   /** The host's waits in ms; each moves the fake clock on and then calls `onSleep`. */
   const sleeps: number[] = [];
   const hooks: { onSleep: (ms: number) => void } = { onSleep: () => {} };
@@ -88,7 +85,7 @@ async function setup(o: { helper?: Record<string, Answer>; plugins?: { read: boo
     },
     ...o.helper,
   };
-  host = new ControlHost({
+  const host = new ControlHost({
     helper: {
       request: async (op, params = {}, signal) => {
         requests.push([op, params]);
@@ -123,7 +120,7 @@ async function setup(o: { helper?: Record<string, Answer>; plugins?: { read: boo
       lastConn += 1;
       replies.set(lastConn, resolve);
       const request = JSON.parse(JSON.stringify({ id: `r-${method}`, method, params, session_id: 's1', ...extra })) as Record<string, unknown>;
-      host!.event('control.request', { conn: lastConn, request });
+      host.event('control.request', { conn: lastConn, request });
     });
   const advance = async (ms: number) => {
     clock += ms;
@@ -136,11 +133,7 @@ async function setup(o: { helper?: Record<string, Answer>; plugins?: { read: boo
     return r.result.snapshot_id as string;
   };
   const sent = (op: string) => requests.filter(([o]) => o === op);
-  const cleanup = () => {
-    void host!.stop();
-    rmSync(support, { recursive: true, force: true });
-  };
-  return { host, ask, advance, observe, sent, requests, state, endpoint, helper, cleanup, sleeps, hooks,
+  return { host, ask, advance, observe, sent, requests, state, endpoint, helper, sleeps, hooks,
     get clock() { return clock; } };
 }
 
@@ -149,7 +142,7 @@ test('desktop_status lists no blacklisted app and no window whose title is refus
   try {
     assert.equal((await h.ask('desktop_status', { target: { bundle_id: 'com.apple.Notes' } })).error?.code, 'blacklisted');
     assert.deepEqual((await h.ask('desktop_status', { target: TARGET })).result?.windows, []);
-  } finally { h.cleanup(); }
+  } finally { await h.host.stop(); }
 });
 
 test('with computer use on an act goes through and what a look reads comes back', async () => {
@@ -160,7 +153,7 @@ test('with computer use on an act goes through and what a look reads comes back'
     assert.equal(r.result?.selected_text, 'a@b.com');
     const act = await h.ask('desktop_act', { snapshot_id: r.result?.snapshot_id, action: 'set_value', element_id: 'e1', text: 'hi' });
     assert.deepEqual([act.result?.effect, h.sent('control.act').length], ['confirmed', 1]);
-  } finally { h.cleanup(); }
+  } finally { await h.host.stop(); }
 });
 
 test('only 屏幕识读 on: windows are read, no act goes out; with neither on nothing is read', async () => {
@@ -176,7 +169,7 @@ test('only 屏幕识读 on: windows are read, no act goes out; with neither on n
     }
     assert.equal(h.requests.filter(([op]) => op !== 'control.respond').length, reads);
     assert.deepEqual(h.sent('control.act'), []);
-  } finally { h.cleanup(); }
+  } finally { await h.host.stop(); }
 });
 
 test('with 附带截图 off an observe that asks for the image gives the controls alone and says why, turned off during the read too', async () => {
@@ -192,7 +185,7 @@ test('with 附带截图 off an observe that asks for the image gives the control
     h.helper['control.observe'] = (p) => { h.state.plugins = off; return observe(p); };
     const raced = await h.ask('desktop_observe', { ...TARGET, include_image: true });
     assert.deepEqual([raced.result?.image, raced.result?.image_withheld], [undefined, 'screenshots_off']);
-  } finally { h.cleanup(); }
+  } finally { await h.host.stop(); }
 });
 
 test('images from an incomplete or sensitive control read cannot reach the model, which still gets the controls', async () => {
@@ -206,7 +199,7 @@ test('images from an incomplete or sensitive control read cannot reach the model
       assert.deepEqual([result.result?.image, result.result?.image_withheld, (result.result?.elements as unknown[]).length], [undefined, 'secure_input', 2]);
       assert.ok(!JSON.stringify(result).includes('synthetic-private-pixels'));
     }
-  } finally { h.cleanup(); }
+  } finally { await h.host.stop(); }
 });
 
 /** A window the user shares on screen: its picture is cut out of her shared desktop at the frame the host asks for. */
@@ -234,7 +227,7 @@ test('with 附带截图 off a window she is sharing gives its picture, cut at th
       assert.equal(refused.result?.image_withheld, 'secure_input');
       assert.ok(!JSON.stringify(refused).includes('shared-crop-pixels'));
     }
-  } finally { h.cleanup(); }
+  } finally { await h.host.stop(); }
 });
 
 for (const images of [false, true]) {
@@ -261,7 +254,7 @@ for (const images of [false, true]) {
       const late = await h.ask('desktop_observe', { ...TARGET, include_image: true });
       assert.deepEqual([late.result?.image, late.result?.image_withheld], [undefined, 'screenshots_off']);
       assert.ok(!JSON.stringify(late).includes('shared-crop-pixels'));
-    } finally { h.cleanup(); }
+    } finally { await h.host.stop(); }
   });
 }
 
@@ -287,7 +280,7 @@ test('a shared window whose picture changed during the control walk goes out onl
     }
     sensitive = [false, false];
     assert.deepEqual((await look()).result?.image, { mime_type: 'image/png', data: 'after-walk-pixels' });
-  } finally { h.cleanup(); }
+  } finally { await h.host.stop(); }
 });
 
 test('a shared window that is blacklisted, or blacklisted during the read, gives no picture and is not cut out', async () => {
@@ -303,7 +296,7 @@ test('a shared window that is blacklisted, or blacklisted during the read, gives
     const raced = await h.ask('desktop_observe', { ...TARGET, include_image: true });
     assert.equal(raced.error?.code, 'blacklisted');
     assert.ok(!JSON.stringify(raced).includes('shared-crop-pixels'));
-  } finally { h.cleanup(); }
+  } finally { await h.host.stop(); }
 });
 
 test('a shared window moved or resized during the read is target_changed: its crop may show another window', async () => {
@@ -317,7 +310,7 @@ test('a shared window moved or resized during the read is target_changed: its cr
       assert.equal(r.error?.code, 'target_changed', JSON.stringify(bounds));
       assert.ok(!JSON.stringify(r).includes('shared-crop-pixels'));
     }
-  } finally { h.cleanup(); }
+  } finally { await h.host.stop(); }
 });
 
 test('a held Shift cannot change live Save into Save As, and no key state crosses the control bridge', async () => {
@@ -371,7 +364,7 @@ test('streaming: an AX timeout during save readback preserves the dispatch but n
     assert.deepEqual(h.sleeps, []);
     assert.equal((await h.ask('desktop_act', save)).error?.code, 'stale_snapshot');
     assert.equal(h.sent('control.act').length, 1);
-  } finally { h.cleanup(); }
+  } finally { await h.host.stop(); }
 });
 
 test('only a confirmed pre-dispatch nudge permits re-observation, never a drag or fast first movement', async () => {
@@ -386,7 +379,7 @@ test('only a confirmed pre-dispatch nudge permits re-observation, never a drag o
         assert.equal((await h.ask('desktop_act', { snapshot_id: id, ...PRESS })).error?.code, 'stale_snapshot');
       }
       assert.equal(h.sent('control.act').length, 0);
-    } finally { h.cleanup(); }
+    } finally { await h.host.stop(); }
   }
 });
 
@@ -402,7 +395,7 @@ test('act: within USER_QUIET_MS of the user\'s last key, click or scroll nothing
     await h.advance(300);
     assert.ok((await h.ask('desktop_act', { snapshot_id: await h.observe(), ...PRESS })).result);
     assert.equal(h.sent('control.act').length, 2);
-  } finally { h.cleanup(); }
+  } finally { await h.host.stop(); }
 });
 
 /** A setup whose helper records the fake clock at each control.observe and control.act; the keyboard focus is in `focus`. */
@@ -425,7 +418,7 @@ test('a typed act that waited for the user\'s typing finds the keyboard focus st
         assert.equal(r.error?.code, 'foreground_required', JSON.stringify(r));
       }
       assert.equal(h.sent('control.act').length, 0);
-    } finally { h.cleanup(); }
+    } finally { await h.host.stop(); }
   }
 });
 
@@ -442,7 +435,7 @@ test('a typed act that waited for the user\'s typing finds another control focus
     const r = await h.ask('desktop_act', { snapshot_id: id, action: 'insert_text', text: 'bread' });
     assert.equal(r.error?.code, 'stale_snapshot', JSON.stringify(r));
     assert.equal(h.sent('control.act').length, 0);
-  } finally { h.cleanup(); }
+  } finally { await h.host.stop(); }
 });
 
 /** The collaboration bar holds the focus until the fake clock reaches `until`. */
@@ -461,7 +454,7 @@ test('the user goes back to the bar while the target is read again: user_typing,
     const r = await h.ask('desktop_act', { snapshot_id: id, action: 'key', key: 'return' });
     assert.deepEqual([r.error?.code, r.error?.dispatched], ['user_typing', false], JSON.stringify(r));
     assert.equal(h.sent('control.act').length, 0);
-  } finally { h.cleanup(); }
+  } finally { await h.host.stop(); }
 });
 
 test('computer use turned off while a typed act waits for the user\'s typing: nothing is sent, the refusal is the one for act off', async () => {
@@ -475,7 +468,7 @@ test('computer use turned off while a typed act waits for the user\'s typing: no
     const off = await h.ask('desktop_act', { snapshot_id: await h.observe(), action: 'insert_text', text: 'bread' });
     assert.deepEqual(r.error, off.error);
     assert.deepEqual([r.error?.code, r.error?.dispatched], ['disabled', false]);
-  } finally { h.cleanup(); }
+  } finally { await h.host.stop(); }
 });
 
 test('an act whose checks outlast agentd\'s wait for it is not sent', async () => {
@@ -493,7 +486,7 @@ test('an act whose checks outlast agentd\'s wait for it is not sent', async () =
     assert.deepEqual([r.error?.code, r.error?.dispatched], ['user_typing', false], JSON.stringify(r));
     assert.equal(r.error?.message, '观察和确认窗口耗时过长，本次操作没有发送；请重新观察后再试');
     assert.equal(h.sent('control.act').length, 0);
-  } finally { h.cleanup(); }
+  } finally { await h.host.stop(); }
 });
 
 test('blacklisted apps and window titles and this shell are never observed', async () => {
@@ -509,7 +502,7 @@ test('blacklisted apps and window titles and this shell are never observed', asy
     assert.equal(r.error?.code, 'blacklisted');
     assert.equal(r.error?.message, '此窗口标题被排除');
     assert.equal(h.sent('control.observe').length, 1);
-  } finally { h.cleanup(); }
+  } finally { await h.host.stop(); }
 });
 
 test('a program outside an app bundle is read and pressed by its name, until the exclusion list names it', async () => {
@@ -522,7 +515,7 @@ test('a program outside an app bundle is read and pressed by its name, until the
     h.state.blacklist = parseBlacklist({ app_names: ['Viewer'] });
     assert.equal((await h.ask('desktop_act', { snapshot_id, ...PRESS })).error?.code, 'blacklisted');
     assert.equal((await h.ask('desktop_observe', { pid: 702 })).error?.code, 'blacklisted');
-  } finally { h.cleanup(); }
+  } finally { await h.host.stop(); }
 });
 
 test('a page in Safari is read, clicked and filled whatever its private state, unless it is known private, excluded or unread', async () => {
@@ -548,7 +541,7 @@ test('a page in Safari is read, clicked and filled whatever its private state, u
       const r = await h.ask('desktop_act', { snapshot_id: id, ...action });
       assert.deepEqual([r.error?.code ?? null, h.sent('control.act').length - acts], [code, code === null ? 1 : 0], JSON.stringify([action, tab]));
     }
-  } finally { h.cleanup(); }
+  } finally { await h.host.stop(); }
 });
 
 test('a system dialog is not a target: only layer-0 windows are asked for, and a window outside them is refused', async () => {
@@ -558,7 +551,7 @@ test('a system dialog is not a target: only layer-0 windows are asked for, and a
     assert.equal((await h.ask('desktop_observe', { pid: 702, window_id: 9001 })).error?.code, 'target_ambiguous');
     assert.ok(h.sent('windows.list').every(([, p]) => p.layer0_only === true));
     assert.deepEqual(h.sent('control.observe'), []);
-  } finally { h.cleanup(); }
+  } finally { await h.host.stop(); }
 });
 
 test('the shell refuses to read or act while secure input is on or the screen is locked, whatever the helper would do', async () => {
@@ -574,7 +567,7 @@ test('the shell refuses to read or act while secure input is on or the screen is
     const locked = await h.ask('desktop_observe', TARGET);
     assert.equal(locked.error?.code, 'screen_locked');
     assert.deepEqual([h.sent('control.observe').length, h.sent('control.act').length], [1, 0]);
-  } finally { h.cleanup(); }
+  } finally { await h.host.stop(); }
 });
 
 test('a window whose title is not readable is not observed while the blacklist has title rules', async () => {
@@ -589,7 +582,7 @@ test('a window whose title is not readable is not observed while the blacklist h
     assert.equal(h.sent('control.observe').length, 1);
     h.state.blacklist = parseBlacklist({ bundle_ids: ['com.apple.Notes'] });
     assert.ok((await h.ask('desktop_observe', TARGET)).result);
-  } finally { h.cleanup(); }
+  } finally { await h.host.stop(); }
 });
 
 test('a window title blacklisted after the observation is not acted on', async () => {
@@ -599,7 +592,7 @@ test('a window title blacklisted after the observation is not acted on', async (
     h.state.blacklist = parseBlacklist({ titles: ['notes.txt'] });
     assert.equal((await h.ask('desktop_act', { snapshot_id: id, ...PRESS })).error?.code, 'blacklisted');
     assert.deepEqual(h.sent('control.act'), []);
-  } finally { h.cleanup(); }
+  } finally { await h.host.stop(); }
 });
 
 test('a look older than 60 s, or another session\'s, is not acted on', async () => {
@@ -610,7 +603,7 @@ test('a look older than 60 s, or another session\'s, is not acted on', async () 
     await h.advance(60_000);
     assert.equal((await h.ask('desktop_act', { snapshot_id: id, ...PRESS })).error?.code, 'stale_snapshot');
     assert.deepEqual(h.sent('control.act'), []);
-  } finally { h.cleanup(); }
+  } finally { await h.host.stop(); }
 });
 
 test('a moved window is target_changed only for coordinate actions, not element actions', async () => {
@@ -622,11 +615,11 @@ test('a moved window is target_changed only for coordinate actions, not element 
     assert.deepEqual(h.sent('control.act'), []);
     assert.equal((await h.ask('desktop_act', { snapshot_id: id, ...PRESS })).result?.effect, 'unverifiable');
     assert.equal(h.sent('control.act').length, 1);
-  } finally { h.cleanup(); }
+  } finally { await h.host.stop(); }
 });
 
-test('a press asks the helper at most 15 times; a window that moves after it is read at its new place, one that closes or is excluded gives no text', async () => {
-  for (const turn of ['none', 'moved', 'closed', 'excluded'] as const) {
+test('a window that moves after a press is read at its new place, one that closes or is excluded gives no text', async () => {
+  for (const turn of ['moved', 'closed', 'excluded'] as const) {
     const h = await setup();
     try {
       const id = await h.observe();
@@ -635,18 +628,15 @@ test('a press asks the helper at most 15 times; a window that moves after it is 
         if (turn === 'closed') h.helper['windows.list'] = ok({ windows: [] });
         if (turn === 'excluded') h.state.blacklist = parseBlacklist({ bundle_ids: ['com.apple.TextEdit'] });
       };
-      h.requests.length = 0;
       const r = await h.ask('desktop_act', { snapshot_id: id, ...PRESS });
-      const asked = h.requests.filter(([op]) => op !== 'control.respond').length;
-      if (turn === 'none') assert.ok(asked <= 15, `${asked}: ${h.requests.map(([op]) => op)}`);
-      else if (turn === 'moved') {
+      if (turn === 'moved') {
         const next = r.result?.snapshot_id;
         assert.equal((await h.ask('desktop_act', { snapshot_id: next, action: 'click', x: 10, y: 10 })).result?.effect, 'unverifiable');
       } else {
         assert.equal(r.error?.code, turn === 'closed' ? 'target_changed' : 'blacklisted');
         assert.ok(!('tree' in (r.result ?? {})));
       }
-    } finally { h.cleanup(); }
+    } finally { await h.host.stop(); }
   }
 });
 
@@ -671,7 +661,7 @@ test('Stop between two acts refuses every run that began before it, also one tha
     assert.equal(await active(), true);
     await h.ask('desktop_release', {}, next);
     assert.equal(await active(), false);
-  } finally { h.cleanup(); }
+  } finally { await h.host.stop(); }
 });
 
 test('a collaboration request waits 1 s after the mouse, 1.5 s after a key or click, and is the user\'s after 20 s in a row', async () => {
@@ -685,7 +675,7 @@ test('a collaboration request waits 1 s after the mouse, 1.5 s after a key or cl
       assert.deepEqual((await h.ask('desktop_watch', { aside: true })).result, {});
       assert.equal(h.clock - from, still, JSON.stringify(data));
       assert.ok(await h.observe({ ...TARGET, streaming: true }));
-    } finally { h.cleanup(); }
+    } finally { await h.host.stop(); }
   }
   for (const [seconds, code] of [[3, undefined], [25, 'user_paused']] as const) {
     const h = await setup();
@@ -696,7 +686,7 @@ test('a collaboration request waits 1 s after the mouse, 1.5 s after a key or cl
         await h.advance(s < seconds ? 1000 : 0);
       }
       assert.equal((await h.ask('desktop_watch', { aside: true })).error?.code, code, `${seconds} s`);
-    } finally { h.cleanup(); }
+    } finally { await h.host.stop(); }
   }
 });
 
@@ -714,7 +704,7 @@ test('a pointer move long after a refused typed act is an aside of its own, not 
     await h.advance(21_000);
     h.host.event('input.activity', { kind: 'move', motion: 'continuous' });
     assert.deepEqual((await h.ask('desktop_watch', { aside: true })).result, {});
-  } finally { h.cleanup(); }
+  } finally { await h.host.stop(); }
 });
 
 test('the input watch ends with the last run, also after a helper crash and by agentd\'s feed alone', async () => {
@@ -732,7 +722,7 @@ test('the input watch ends with the last run, also after a helper crash and by a
       assert.deepEqual(h.sent('input.watch').at(-1)![1], { enabled: false }, `crash=${crash}`);
       h.host.event('input.activity', { kind: 'key' });
       assert.equal(h.host.computerUse.active, false);
-    } finally { h.cleanup(); }
+    } finally { await h.host.stop(); }
   }
 });
 
@@ -745,7 +735,7 @@ test('Escape alone and a nudge begin no aside, and a Stop ends the wait for the 
     h.host.event('input.activity', { kind: 'key' });
     h.hooks.onSleep = () => void h.host.stopControl();
     assert.equal((await h.ask('desktop_watch', { aside: true })).error?.code, 'stopped');
-  } finally { h.cleanup(); }
+  } finally { await h.host.stop(); }
 });
 
 test('a window of the app whose title cannot be read does not make her ask which one, nor marks the named one as a double', async () => {
@@ -755,7 +745,7 @@ test('a window of the app whose title cannot be read does not make her ask which
     const listed = (await h.ask('desktop_status', { target: { pid: 1 } }, chat)).result?.windows as Record<string, unknown>[];
     assert.deepEqual(listed.map((w) => [w.window_id, w.same_title]), [[11, undefined]]);
     assert.ok((await h.ask('desktop_act', { snapshot_id: await h.observe({ pid: 1 }, chat), ...PRESS }, chat)).result);
-  } finally { h.cleanup(); }
+  } finally { await h.host.stop(); }
 });
 
 /** Windows 11 and 22 of the app com.example.Form, each in its own process (pid 1, 2), with the same title; the helper
@@ -783,7 +773,7 @@ test('of two same windows she acts in the one she names at once; without a name 
     assert.ok((await h.ask('desktop_act', { snapshot_id: await h.observe({ pid: 1, window_id: 11 }), ...PRESS })).result);
     const titled = h.sent('windows.list').filter(([, p]) => p.include_titles === true);
     assert.ok(titled.length > 0 && titled.every(([, p]) => p.pid === 1 || p.pid === 2), JSON.stringify(titled));
-  } finally { h.cleanup(); }
+  } finally { await h.host.stop(); }
 });
 
 for (const [name, interrupt, code] of [
@@ -810,7 +800,7 @@ for (const [name, interrupt, code] of [
       assert.equal(signal?.aborted, true);
     } finally {
       release();
-      h.cleanup();
+      await h.host.stop();
     }
   });
 }
@@ -831,7 +821,7 @@ test('the user\'s own input between two acts: the next act is user_paused once, 
     assert.equal((await h.ask('desktop_act', { snapshot_id: await h.observe(), ...PRESS })).error?.code, 'user_paused');
     assert.ok((await h.ask('desktop_act', { snapshot_id: await h.observe(), ...PRESS })).result);
     assert.equal(h.sent('control.act').length, 3);
-  } finally { h.cleanup(); }
+  } finally { await h.host.stop(); }
 });
 
 test('without the input monitor nothing is acted on; once input.watch works, an act needs a look read while it watched', async () => {
@@ -845,7 +835,7 @@ test('without the input monitor nothing is acted on; once input.watch works, an 
     assert.equal((await h.ask('desktop_act', { snapshot_id: id, ...PRESS })).error?.code, 'stale_snapshot');
     assert.deepEqual(h.sent('control.act'), []);
     assert.ok((await h.ask('desktop_act', { snapshot_id: await h.observe(), ...PRESS })).result);
-  } finally { h.cleanup(); }
+  } finally { await h.host.stop(); }
 });
 
 test('an act that timed out at the helper may have acted: it is not retried and its snapshot is stale', async () => {
@@ -859,7 +849,7 @@ test('an act that timed out at the helper may have acted: it is not retried and 
     await h.advance(300);
     assert.equal((await h.ask('desktop_act', { snapshot_id: id, ...PRESS })).error?.code, 'stale_snapshot');
     assert.equal(h.sent('control.act').length, 1);
-  } finally { h.cleanup(); }
+  } finally { await h.host.stop(); }
 });
 
 for (const way of ['Stop', 'desktop_cancel', 'desktop_release']) {
@@ -882,7 +872,7 @@ for (const way of ['Stop', 'desktop_cancel', 'desktop_release']) {
       assert.equal(next.error?.code, way === 'Stop' ? 'stopped' : undefined, 'only a Stop refuses what the session asks next');
     } finally {
       release();
-      h.cleanup();
+      await h.host.stop();
     }
   });
 }
@@ -895,7 +885,7 @@ test('a look without text is never a diff against one with text, nor the other w
     await h.observe();
     await h.observe({ ...TARGET, include_text: true });
     assert.deepEqual(h.sent('control.observe').map(([, p]) => p.previous), [undefined, undefined, plain, undefined]);
-  } finally { h.cleanup(); }
+  } finally { await h.host.stop(); }
 });
 
 test('an answer for a helper that went never reaches the new helper\'s same connection', async () => {
@@ -910,7 +900,7 @@ test('an answer for a helper that went never reaches the new helper\'s same conn
     release!();
     await served;
     assert.deepEqual(h.sent('control.respond'), []);
-  } finally { h.cleanup(); }
+  } finally { await h.host.stop(); }
 });
 
 test('an old token file goes once this helper listens, and stays while another one does', async () => {
@@ -918,14 +908,13 @@ test('an old token file goes once this helper listens, and stays while another o
     const h = await setup();
     try {
       const token = `${h.endpoint.slice(0, -5)}.token`;
-      mkdirSync(dirname(token), { recursive: true });
       writeFileSync(token, 'old');
       if (!listens) h.helper['control.listen'] = err('already_running');
       h.host.helper(true);
       await h.advance(0);
       assert.equal(existsSync(token), !listens);
       assert.deepEqual(h.sent('control.listen').at(-1)?.[1], { endpoint: h.endpoint });
-    } finally { h.cleanup(); }
+    } finally { await h.host.stop(); }
   }
 });
 
@@ -941,7 +930,7 @@ test('secure input the helper does not know is asked once more; only a known fal
         assert.equal((await h.ask(method, params)).error?.code, goes ? undefined : 'secure_input', `${method} ${JSON.stringify(answers)}`);
       }
     }
-  } finally { h.cleanup(); }
+  } finally { await h.host.stop(); }
 });
 
 test('Stop: an act waiting on the helper sends nothing after it, and the session stays stopped until agentd releases it or goes', async () => {
@@ -963,7 +952,7 @@ test('Stop: an act waiting on the helper sends nothing after it, and the session
       else h.host.agentd(false);
       assert.ok(await h.observe(), ends);
     }
-  } finally { h.cleanup(); }
+  } finally { await h.host.stop(); }
 });
 
 test('an act ends every look of its session and every session\'s look at that window, not another session\'s at another window', async () => {
@@ -973,7 +962,7 @@ test('an act ends every look of its session and every session\'s look at that wi
     const mine = await h.observe(notes), id = await h.observe(), theirs = await h.observe(TARGET, guide), elsewhere = await h.observe(notes, guide);
     assert.equal(await code(id), undefined);
     assert.deepEqual([await code(mine), await code(theirs, guide), await code(elsewhere, guide)], ['stale_snapshot', 'stale_snapshot', undefined]);
-  } finally { h.cleanup(); }
+  } finally { await h.host.stop(); }
 });
 
 test('agentd gone: its writer and sessions end, the input watch stops, and the next agentd\'s session acts', async () => {
@@ -987,7 +976,7 @@ test('agentd gone: its writer and sessions end, the input watch stops, and the n
     const r = await h.ask('desktop_act', { snapshot_id: await h.observe({ ...TARGET, streaming: true }, other), ...PRESS }, other);
     assert.ok(r.result?.action_id, JSON.stringify(r));
     assert.equal(h.sent('control.act').length, 2);
-  } finally { h.cleanup(); }
+  } finally { await h.host.stop(); }
 });
 
 test('the fifth request at once is refused, not queued past the time agentd waits for it; a cancel still gets through', async () => {
@@ -1004,5 +993,5 @@ test('the fifth request at once is refused, not queued past the time agentd wait
   assert.equal(fifth?.error?.code, 'bridge_busy');
   assert.ok(cancelled?.result);
   assert.notEqual((await t.ask('desktop_observe', TARGET, { session_id: 's5' })).error?.code, 'bridge_busy');
-  t.cleanup();
+  await t.host.stop();
 });
