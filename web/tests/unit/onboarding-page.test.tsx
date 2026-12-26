@@ -201,13 +201,45 @@ describe('首次设置', () => {
   it('asks the system for a permission only when its 请求授权 is pressed, then opens the drag card when that did not grant it', async () => {
     const request = vi.fn();
     const guide = vi.fn(async () => 'granted' as const);
-    open({}, (fake) => ({ permissions: { ...fake.permissions, request: (kind) => (request(kind), fake.permissions.request(kind)), guide } }));
+    open({}, (fake) => ({
+      settings: { ...fake.settings, read: async () => {
+        const s = await fake.settings.read();
+        return { ...s, saved: { ...s.saved, hk_ptt: '' }, statusActions: { hk_ptt: ['open_permissions'] } };
+      } },
+      permissions: { ...fake.permissions, request: (kind) => (request(kind), fake.permissions.request(kind)), guide },
+    }));
     await toStep(3);
     const key = within(await screen.findByRole('group', { name: '输入监控' })).getByRole('button', { name: '请求授权' });
     expect(request).not.toHaveBeenCalled();
     fireEvent.click(key);
     await waitFor(() => expect(guide).toHaveBeenCalledWith('inputMonitoring', expect.anything()));
     expect(request.mock.calls).toEqual([['inputMonitoring']]);
+  });
+
+  it('stops asking for Input Monitoring when a shortcut replaces Right Option', async () => {
+    open({}, (fake) => ({ settings: { ...fake.settings, recordHotkey: async () => 'control+option+v' } }));
+    await toStep(3);
+    await screen.findByRole('group', { name: '输入监控' });
+    fireEvent.click(row('hk_ptt').getByRole('button', { name: '更改' }));
+    await row('hk_ptt').findByText('V');
+    expect(screen.queryByRole('group', { name: '输入监控' })).toBeNull();
+    expect(row('microphone').getByText('已允许')).toBeTruthy();
+    press('下一步');
+    await screen.findByText('已就绪');
+    expect(screen.queryByRole('button', { name: '前往授权' })).toBeNull();
+  });
+
+  it('offers to set a cleared Hold to Talk shortcut instead of requesting access or reporting it ready', async () => {
+    open({}, (fake) => {
+      void fake.settings.save({ hk_ptt: '' });
+      return {};
+    });
+    await toStep(4);
+    const status = within(screen.getByText('按住说话').parentElement!);
+    await status.findByText('未配置');
+    fireEvent.click(status.getByRole('button', { name: '前往配置' }));
+    await screen.findByRole('group', { name: '按住说话' });
+    expect(screen.queryByRole('group', { name: '输入监控' })).toBeNull();
   });
 
   it('reports a new microphone grant on return, even if an older check finishes last', async () => {

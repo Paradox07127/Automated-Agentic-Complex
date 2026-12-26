@@ -377,6 +377,7 @@ export function StepDone({ o, g, v, missing, goto }: { o: Onboarding; g: GuideSe
       : g.blocker === 'missing_model' ? (g.modelsFailed ? ['broken', t('chat.modelsFailed', { reason: g.modelsFailed })] : ['waiting', blockerText('missing_model')])
       : ['waiting', t('done.noAccount')];
   const muted = model.value('mute') === true;
+  const ptt = model.value('hk_ptt');
   const names = (perms: PermRow[]) => perms.map((p) => p.label).join(t('listSep'));
   const lines: Array<[string, Lamp, ReactNode]> = [
     [
@@ -400,8 +401,9 @@ export function StepDone({ o, g, v, missing, goto }: { o: Onboarding; g: GuideSe
         : !voicePlugin ? ['stopped', t('done.voiceOff')]
         : lacking.length ? ['waiting', t('done.missingPerms', { list: names(lacking) })]
         : missing.length ? ['idle', t('done.permsUnread', { list: names(missing) })]
+        : !ptt ? ['idle', t('common:status.notSetUp')]
         : ['ok', t('done.ready')],
-      g.talks && voicePlugin && missing.length > 0 && <Btn size="sm" onClick={() => goto(3)}>{t('done.grant')}</Btn>,
+      g.talks && voicePlugin && (missing.length > 0 || !ptt) && <Btn size="sm" onClick={() => goto(3)}>{missing.length ? t('done.grant') : t('done.goConfigure')}</Btn>,
     ],
   ];
   return (

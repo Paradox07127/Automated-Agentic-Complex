@@ -21,7 +21,6 @@ import { usePerms } from '../settings/perms';
 import { labelOf } from '../settings/registry';
 import type { WireModelSettings } from '../settings/wire';
 import { backendReachable, useGuideBackend } from './useGuideBackend';
-import type { PermissionKind } from '../../../../protocol/ui-bridge/shell.mts';
 
 /** A test of the account or the voice, with its line. */
 export interface ModelTest {
@@ -51,9 +50,6 @@ const signInEnded = (error: string | null) =>
   error === null || error === 'sign_in_expired' || error === 'sign_in_denied'
     ? i18next.t(`onboarding:signIn.${error ?? 'canceled'}`)
     : i18next.t('onboarding:signIn.failed', { reason: codeText(error) ?? i18next.t('settings:api.refused') });
-
-/** The kinds the guide asks for (按住说话), and what a grant unlocks. */
-export const GUIDE_PERMS: readonly PermissionKind[] = ['microphone', 'inputMonitoring'];
 
 const NO_KERNELS: LocalKernel[] = [];
 
@@ -119,7 +115,12 @@ export function useGuideSettings(goRow: SettingsCtxValue['goRow']) {
   const fileError = providersQ.data?.user_models_error;
   const piFileError = fileError ? runtimeErrorOr(fileError).label : null;
 
-  const { perms, recheckPerms } = usePerms(bridge);
+  const { perms: allPerms, recheckPerms } = usePerms(bridge);
+  const ptt = native?.saved.hk_ptt;
+  // A refused Right Option reads as an empty key with a link to permissions.
+  const listen = ptt === 'right_option' || (ptt === '' && native?.statusActions?.hk_ptt?.includes('open_permissions'));
+  const perms = useMemo(() => allPerms.filter((p) => p.state !== 'unsupported'
+    && (p.kind === 'microphone' || (p.kind === 'inputMonitoring' && listen))), [allPerms, listen]);
 
   const merge = useCallback((target: Target, reply: unknown) => {
     const { queryKey } = target === 'runtime' ? RUNTIME_QUERY : MODELS_QUERY;
@@ -296,7 +297,7 @@ export function useGuideSettings(goRow: SettingsCtxValue['goRow']) {
   useEffect(() => {
     const onFocus = () => {
       void recheckPerms(undefined, (states) => {
-        const granted = perms.filter((p) => GUIDE_PERMS.includes(p.kind) && states[p.kind] === 'granted'
+        const granted = perms.filter((p) => states[p.kind] === 'granted'
           && (p.state === 'denied' || p.state === 'notDetermined'));
         if (granted.length) toast(i18next.t('settingsGroups:act.perm.stateNow', {
           name: granted.map((p) => p.label).join(i18next.t('onboarding:listSep')), state: i18next.t('settings:perms.state.granted'),

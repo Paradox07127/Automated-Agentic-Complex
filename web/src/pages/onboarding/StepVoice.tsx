@@ -19,7 +19,7 @@ import { labelOf } from '../settings/registry';
 import { SetRow } from '../settings/SetRow';
 import { SetSection } from '../settings/SetSection';
 import band from '../settings/band.module.css';
-import { GUIDE_PERMS, type GuideSettings } from './useGuideSettings';
+import type { GuideSettings } from './useGuideSettings';
 import styles from './Steps.module.css';
 import type { GuideVoice } from './useGuideVoice';
 import { Frame } from './Steps';
@@ -181,9 +181,7 @@ function YourVoice() {
           </>
         }
       />
-      {perms
-        .filter((p) => GUIDE_PERMS.includes(p.kind) && p.state !== 'unsupported')
-        .map((p) => <PermissionRow key={p.kind} p={p} guide />)}
+      {perms.map((p) => <PermissionRow key={p.kind} p={p} guide />)}
     </>
   );
 }

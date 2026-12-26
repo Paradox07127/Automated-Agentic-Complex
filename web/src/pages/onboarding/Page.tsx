@@ -20,7 +20,7 @@ import { GuideCard } from './GuideCard';
 import { MediaIn, Primary, useGuideMotion } from './guideMotion';
 import { Frame, StepChar, StepChat, StepDone } from './Steps';
 import { StepVoice } from './StepVoice';
-import { GUIDE_PERMS, useGuideSettings, type GuideSettings } from './useGuideSettings';
+import { useGuideSettings, type GuideSettings } from './useGuideSettings';
 import { useGuideVoice } from './useGuideVoice';
 import { useOnboarding, type Onboarding } from './useOnboarding';
 import type { PermissionKind } from '../../../../protocol/ui-bridge/shell.mts';
@@ -34,8 +34,8 @@ export function OnboardingPage() {
   const [seek, setSeek] = useState<PermissionKind | null>(null);
   const goRow = useCallback(
     (id: string) => {
-      const kind = id === 'perms' ? GUIDE_PERMS[0] : GUIDE_PERMS.find((k) => k === id);
-      if (!kind) return;
+      const kind = id === 'perms' ? 'microphone' : id;
+      if (kind !== 'microphone' && kind !== 'inputMonitoring') return;
       if (step !== 3) goto(3);
       setSeek(kind);
     },
@@ -63,7 +63,7 @@ function Guide({ o, g }: { o: Onboarding; g: GuideSettings }) {
   const media = useRef<HTMLDivElement>(null);
   const out = useGuideMotion(root);
   // A permission still being read, or unreadable, is not granted either.
-  const missing = g.ctx.perms.filter((p) => GUIDE_PERMS.includes(p.kind) && p.state !== 'granted' && p.state !== 'unsupported');
+  const missing = g.ctx.perms.filter((p) => p.state !== 'granted');
   // Her voice and 按住说话 work only with 对话 and the voice plug-in on.
   const plugins = usePlugins();
   const voiceOn = g.talks && plugins.voice;
@@ -93,7 +93,7 @@ function Guide({ o, g }: { o: Onboarding; g: GuideSettings }) {
         t('skip.rest', {
           account: g.test.state === 'ok' ? t('skip.accountTested') : g.configured ? t('skip.accountSet') : t('skip.accountNone'),
           voice: voiceName ? t('skip.voiceReady', { name: voiceName }) : t('skip.textOnly'),
-          ptt: missing.length === 0 && voiceOn ? t('skip.pttReady') : t('skip.pttOff'),
+          ptt: missing.length === 0 && voiceOn && g.ctx.model.value('hk_ptt') ? t('skip.pttReady') : t('skip.pttOff'),
         }),
       ],
       note: t('skip.note'),
