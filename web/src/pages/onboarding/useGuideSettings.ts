@@ -293,21 +293,20 @@ export function useGuideSettings(goRow: SettingsCtxValue['goRow']) {
   }, [signingIn, connected, touched, local, signInError, notify]);
 
   // Back from the system settings: read the permissions again and say which one now works.
-  const permsNow = useRef(perms);
-  permsNow.current = perms;
   useEffect(() => {
     const onFocus = () => {
-      const before = new Map(permsNow.current.map((p) => [p.kind, p.state]));
-      void recheckPerms().then(() => {
-        for (const p of permsNow.current) {
-          if (GUIDE_PERMS.includes(p.kind) && p.state === 'granted' && before.get(p.kind) !== 'granted') toast(i18next.t('settingsGroups:act.perm.granted', { name: p.label, features: p.features.join(i18next.t('onboarding:listSep')) }), { severity: 'success' });
-        }
+      void recheckPerms(undefined, (states) => {
+        const granted = perms.filter((p) => GUIDE_PERMS.includes(p.kind) && states[p.kind] === 'granted'
+          && (p.state === 'denied' || p.state === 'notDetermined'));
+        if (granted.length) toast(i18next.t('settingsGroups:act.perm.stateNow', {
+          name: granted.map((p) => p.label).join(i18next.t('onboarding:listSep')), state: i18next.t('settings:perms.state.granted'),
+        }), { severity: 'success' });
       });
       refresh();
     };
     window.addEventListener('focus', onFocus);
     return () => window.removeEventListener('focus', onFocus);
-  }, [recheckPerms, refresh]);
+  }, [perms, recheckPerms, refresh]);
 
   const reload = useCallback<SettingsCtxValue['reload']>((what) => {
     if (what === 'models' || what === 'runtime') reread(what);

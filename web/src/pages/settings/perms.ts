@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { AgenticComplexBridge, PermissionState } from '../../bridge';
 import type { PermissionRow } from '../../domain';
 import type { VisualStateKey } from '../../domain/states';
@@ -44,40 +44,51 @@ export function useNoMicrophone(): boolean {
   useEffect(() => {
     const media = navigator.mediaDevices;
     if (!media) return;
-    let live = true;
-    const count = () =>
+    let latest = 0;
+    const count = () => {
+      const read = ++latest;
       void media.enumerateDevices().then(
-        (list) => live && setNone(!list.some((d) => d.kind === 'audioinput')),
+        (list) => read === latest && setNone(!list.some((d) => d.kind === 'audioinput')),
         () => {},
       );
+    };
     count();
     media.addEventListener('devicechange', count);
     return () => {
-      live = false;
+      latest++;
       media.removeEventListener('devicechange', count);
     };
   }, []);
   return none;
 }
 
+type PermissionStates = Partial<Record<PermissionKind, PermissionState>>;
+
 /** The permission rows with the states the shell reports; a kind it leaves out (Windows asks for the microphone and notifications only) reads `unsupported`. */
 export function usePerms(bridge: AgenticComplexBridge, enabled = true) {
-  const [reading, setReading] = useState<'loading' | 'unread' | Partial<Record<PermissionKind, PermissionState>>>('loading');
+  const [reading, setReading] = useState<'loading' | 'unread' | PermissionStates>('loading');
+  const latest = useRef(0);
   const recheckPerms = useCallback(
-    async (kind?: PermissionKind): Promise<PermissionState | null> => {
+    async (kind?: PermissionKind, checked?: (states: PermissionStates) => void): Promise<PermissionState | null> => {
+      const read = ++latest.current;
+      let states;
       try {
-        const s = await bridge.permissions.status();
-        setReading(s);
-        return kind ? (s[kind] ?? null) : null;
+        states = await bridge.permissions.status();
       } catch {
-        setReading('unread');
+        if (read === latest.current) setReading('unread');
         return null;
       }
+      if (read === latest.current) {
+        setReading(states);
+        checked?.(states);
+      }
+      return kind ? (states[kind] ?? null) : null;
     },
     [bridge],
   );
   useEffect(() => {
     if (enabled) void recheckPerms();
+    return () => { latest.current++; };
   }, [enabled, recheckPerms]);
   const perms = useMemo(
     () =>

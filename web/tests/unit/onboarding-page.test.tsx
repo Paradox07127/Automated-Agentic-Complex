@@ -76,6 +76,7 @@ afterEach(() => {
   cleanup();
   vi.useRealTimers();
   vi.restoreAllMocks();
+  vi.unstubAllGlobals();
   delete window.agenticComplex;
   window.location.hash = '';
   sessionStorage.clear();
@@ -207,6 +208,45 @@ describe('首次设置', () => {
     fireEvent.click(key);
     await waitFor(() => expect(guide).toHaveBeenCalledWith('inputMonitoring', expect.anything()));
     expect(request.mock.calls).toEqual([['inputMonitoring']]);
+  });
+
+  it('reports a new microphone grant on return, even if an older check finishes last', async () => {
+    const status = vi.fn<Fake['permissions']['status']>().mockResolvedValue({ microphone: 'denied' });
+    const focus = () => act(async () => void window.dispatchEvent(new Event('focus')));
+    const notices = () => screen.queryAllByText(/^麦克风与语音识别：.*已允许/);
+    open({}, (fake) => ({ permissions: { ...fake.permissions, status } }));
+    await toStep(3);
+    await screen.findByText('未允许');
+    let finish!: () => void;
+    status.mockReturnValueOnce(new Promise((r) => { finish = () => r({ microphone: 'denied' }); }));
+    await focus();
+    status.mockResolvedValue({ microphone: 'granted' });
+    await focus();
+    expect(notices()).toHaveLength(1);
+    await act(async () => finish());
+    expect(row('microphone').getByText('已允许')).toBeTruthy();
+    await focus();
+    status.mockRejectedValueOnce(new Error('offline'));
+    await focus();
+    await focus();
+    expect(notices()).toHaveLength(1);
+  });
+
+  it('drops the missing microphone warning once reconnected, despite a late device list', async () => {
+    const enumerateDevices = vi.fn(async (): Promise<{ kind: string }[]> => []);
+    const media = Object.assign(new EventTarget(), { enumerateDevices });
+    vi.stubGlobal('navigator', Object.assign(Object.create(navigator), { mediaDevices: media }));
+    const change = () => act(async () => void media.dispatchEvent(new Event('devicechange')));
+    open();
+    await toStep(3);
+    await screen.findByText(/^没有找到麦克风/);
+    let finish!: () => void;
+    enumerateDevices.mockReturnValueOnce(new Promise((r) => { finish = () => r([]); }));
+    await change();
+    enumerateDevices.mockResolvedValue([{ kind: 'audioinput' }]);
+    await change();
+    await act(async () => finish());
+    expect(screen.queryByText(/^没有找到麦克风/)).toBeNull();
   });
 
   it('starts the voice model’s download only on 下载, and 取消 stops it', async () => {
