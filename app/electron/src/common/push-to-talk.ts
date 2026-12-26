@@ -212,6 +212,9 @@ export class PushToTalk {
   /** A new object once the helper goes, which drops its registration. */
   private key: HelperKey = { held: null, refusal: null };
   private registering: Promise<void> = Promise.resolve();
+  private unregistering = false;
+  /** A transcript can still be waiting for the front window after its press ended. */
+  private voiceRun = 0;
   /** A hot key is being recorded: the helper holds no key. */
   private paused = false;
   private phase: Phase = 'idle';
@@ -316,9 +319,11 @@ export class PushToTalk {
     if (!running) {
       this.invalidateLocale();
       this.lastPrewarmAt = -Infinity;
+      this.voiceRun++;
       this.dropAsk();
       // A recording of 按一下说话 or 说话 ends without /say, and before the hot key's unregistering could send it.
-      if (this.phase !== 'idle') this.drop('', 'dropped: voice off');
+      const spoken = this.phase === 'stopping' && this.dropAs === null && this.box === null;
+      if (this.phase !== 'idle') this.drop(spoken ? words('notSent') : '', 'dropped: voice off');
     }
     this.sync();
   }
@@ -489,7 +494,6 @@ export class PushToTalk {
     this.ports.log('VOICE asset_download');
     this.show({ kind: 'downloading', fraction: 0, receivedMB: 0, totalMB: (asked.bytes ?? 0) / 1e6 });
     const code = await this.fetchModel(fetching, asked.locale);
-    // Voice went off meanwhile (dropAsk).
     if (this.fetching !== fetching) return;
     this.fetching = null;
     this.cancelDismissal?.();
@@ -510,8 +514,6 @@ export class PushToTalk {
   event(name: string, data: Record<string, unknown>): void {
     // A keyboard release or modifier chord cannot finish a press from a different surface.
     if (name.startsWith('ptt.') && this.recorder.keep !== 'key') return;
-    // While a hot key is recorded the key is being let go: its press would wait on a release the helper never sends.
-    if (name === 'ptt.down' && this.paused) return;
     if (name === 'ptt.down') return this.pressed();
     if (name === 'ptt.up') return this.released();
     if (name === 'ptt.typed') return this.typed();
@@ -535,11 +537,15 @@ export class PushToTalk {
     this.registering = this.registering.then(() => this.register());
   }
 
+  private get wantedKey(): string | null {
+    return !this.paused && this.agentdRunning && this.helperCapable ? this.name : null;
+  }
+
   /** The helper holds the wanted name, or none; a refused name leaves the key held before, as the helper does. A reply that
    *  does not say which key it holds marks the wanted name as not registered until a later sync registers it. Only the
    *  reply to the name still wanted changes it, its status or config.json. */
   private async register(): Promise<void> {
-    const wanted = this.name !== null && !this.paused && this.agentdRunning && this.helperCapable ? this.name : null;
+    const wanted = this.wantedKey;
     const { key } = this;
     if (key.held === wanted) return;
     // A missing grant is lifted in the system's settings, outside the app: a later sync asks again.
@@ -547,7 +553,9 @@ export class PushToTalk {
     if (wanted === null) {
       this.dropRelease();
       key.held = null;
+      this.unregistering = true;
       await this.ports.helper.request('ptt.unregister');
+      this.unregistering = false;
       return;
     }
     const reply = await this.ports.helper.request('ptt.register', { combo: wanted });
@@ -584,14 +592,16 @@ export class PushToTalk {
     if (grants.ok) this.recorder.mic = grants.result.microphone;
   }
 
-  /** Only the registered key loses its release. Never submit a live utterance on a settings change. */
+  /** Only the registered key loses its release. Never submit a live utterance on a settings change; one already let go is still sent. */
   private dropRelease(): void {
     if (this.recorder.keep !== 'key') return;
-    if (this.phase !== 'idle') this.dropAs = '';
+    if (this.phase !== 'idle' && this.phase !== 'stopping') this.dropAs = '';
     this.released();
   }
 
   private pressed(): void {
+    // Unregistering loses the release, even if the key is enabled again before the answer.
+    if (!this.wantedKey || this.unregistering || this.dropAs !== null) return;
     this.held = true;
     // A press while the last one still records or starts to: its release was lost, so that recording goes unsent.
     if (this.phase === 'collaboration' || this.phase === 'recording' || (this.phase === 'starting' && this.releasedAt === null)) {
@@ -602,7 +612,6 @@ export class PushToTalk {
       if (this.phase === 'starting') {
         this.recorder.pause(false);
         this.releasedAt = null;
-        this.dropAs = null;
       }
       return;
     }
@@ -671,8 +680,14 @@ export class PushToTalk {
     return this.record();
   }
 
+  /** Queued requests and retries belong to the run that heard the words. */
+  private inRun(run: number): AgentdApi['text'] {
+    return (...args) => run === this.voiceRun ? this.ports.agentd(...args) : Promise.resolve({ status: 0, body: '' });
+  }
+
   private ask(path: '/speech/hold' | '/turn/cancel', body: object): Promise<{ status: number; body: string }> {
-    const answer = this.asks.then(() => this.ports.agentd('POST', path, body)).catch(() => ({ status: 0, body: '' }));
+    const send = this.inRun(this.voiceRun);
+    const answer = this.asks.then(() => send('POST', path, body)).catch(() => ({ status: 0, body: '' }));
     this.asks = answer;
     return answer;
   }
@@ -681,16 +696,18 @@ export class PushToTalk {
    *  that would be lost, so the press then ends her turn, as a short one does. Resolves once she is silent, or after
    *  HOLD_WAIT_MS. */
   private hold(): Promise<void> {
+    const { pressedAt, voiceRun } = this;
     const renew = () => {
       this.endRenewal = this.ports.after(HOLD_RENEW_MS, renew);
       return this.ask('/speech/hold', { on: true });
     };
     this.silentAt = Infinity;
     const silent = renew().then(({ status }) => {
+      if (voiceRun !== this.voiceRun || pressedAt !== this.pressedAt || this.endRenewal === null) return;
       if (status === 200) {
         this.ports.stopSpeech();
         this.silentAt = this.ports.now();
-      } else if (this.endRenewal !== null) this.bargeIn();
+      } else this.bargeIn();
     });
     return this.within(HOLD_WAIT_MS, silent, undefined);
   }
@@ -711,7 +728,9 @@ export class PushToTalk {
     this.endRenewal = null;
     // After synthesis ends agentd has nothing left to cancel while the avatar still plays its buffer.
     this.ports.stopSpeech();
+    const { voiceRun } = this;
     void this.ask('/turn/cancel', { reason: 'barge_in', speaking: this.speaking }).then(({ status, body }) => {
+      if (voiceRun !== this.voiceRun) return;
       const generation = asObject(parseJson(body))?.generation;
       if (status !== 202) this.ports.log(`VOICE barge_in status=${status}`);
       // The avatar also drops queued speech older than the new generation.
@@ -753,6 +772,7 @@ export class PushToTalk {
   }
 
   private async record(): Promise<void> {
+    const run = this.voiceRun;
     // The download hint stays.
     if (this.box === null && this.recorder.mic === 'granted' && this.fetching === null) {
       this.cancelDismissal?.();
@@ -770,8 +790,13 @@ export class PushToTalk {
       } });
     if (prompted) {
       // The new press keeps its hint, its recording and its box.
-      if (this.phase !== 'idle') return box?.({ why: startFailed(why) });
+      if (this.phase !== 'idle' || this.voiceRun !== run) return box?.({ why: startFailed(why) });
       this.box = box;
+    }
+    if (why !== null && this.dropAs !== null) {
+      const reason = this.dropAs;
+      this.idle();
+      return this.discarded(reason);
     }
     if (why === null) {
       this.phase = 'recording';
@@ -837,7 +862,8 @@ export class PushToTalk {
         return;
       case 'starting':
         this.releasedAt ??= this.ports.now();
-        this.recorder.pause(true);
+        if (this.dropAs === null) this.recorder.pause(true);
+        else void this.recorder.cancel(this.sink);
         return;
       case 'recording':
         this.releasedAt = this.ports.now();
@@ -853,13 +879,19 @@ export class PushToTalk {
 
   private async stop(): Promise<void> {
     this.phase = 'stopping';
-    const dropAs = this.dropAs, inPressLanguage = this.inPressLanguage;
+    const { dropAs, inPressLanguage, voiceRun } = this;
     if (dropAs !== null) {
       await this.recorder.cancel(this.sink);
       this.idle();
       return this.discarded(dropAs);
     }
     const heard = await this.recorder.stop();
+    // Esc can already have cleared the dictation box while the helper was finishing.
+    if (this.dropAs !== null) {
+      const reason = this.dropAs;
+      this.idle();
+      return this.discarded(reason);
+    }
     const short = this.releasedAt! - this.pressedAt < MIN_HOLD_MS;
     if (short || 'text' in heard) this.bargeIn();
     const finalAt = this.ports.now(), releasedAt = this.releasedAt!;
@@ -874,8 +906,9 @@ export class PushToTalk {
     const { text } = heard as { text: string };
     const { box } = this;
     this.box = null;
-    const pressedAt = this.pressedAt, on = await this.pressedOn;
-    if (!(await inPressLanguage)) {
+    const pressedAt = this.pressedAt, on = await this.pressedOn, language = await inPressLanguage;
+    if (box !== null && voiceRun !== this.voiceRun) return box({ why: words('stopped') });
+    if (!language) {
       this.ports.log('VOICE discarded: heard in another language');
       if (box !== null) return box({ why: words('recognitionFailed') });
       if (this.pressedAt !== pressedAt) return;
@@ -884,7 +917,7 @@ export class PushToTalk {
     }
     if (box !== null) return box({ text });
     await this.asks;
-    const { status, body } = await postSay(this.ports.agentd, { text, source: 'voice',
+    const { status, body } = await postSay(this.inRun(voiceRun), { text, source: 'voice',
       voice_timing: { pressed_ms: Math.round(startedAt), released_ms: Math.round(releasedAt), final_ms: Math.round(finalAt) },
       ...(on && { look_window: { window_id: on.windowId, pid: on.pid } }) });
     const sent = (status === 202 && typeof body?.line_id === 'string') || ((status === 200 || status === 202) && typeof body?.command === 'string');
@@ -904,12 +937,12 @@ export class PushToTalk {
     this.show({ kind: 'downloadAsk', bytes, source });
   }
 
-  /** Voice went off: the model's ask, its download or its failure no longer holds, so 下载 on it does nothing. */
+  /** The model's ask, its download or its failure no longer holds, so 下载 on it does nothing. */
   private dropAsk(): void {
     this.asked = null;
     this.fetching?.abort.abort();
     this.fetching = null;
-    if (this.hint !== null && ['downloadAsk', 'downloading', 'downloadFailed'].includes(this.hint.kind)) this.show(null);
+    if (this.hint !== null && ['downloadAsk', 'downloading', 'downloadFailed', 'listening'].includes(this.hint.kind)) this.show(null);
   }
 
   private show(hint: VoiceHint | null): void {

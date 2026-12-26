@@ -626,6 +626,8 @@ test('a press silences her once the microphone can open, and only speech or a sh
 });
 
 /** A dictation's answer once what is queued has run; 'pending' while none came. */
+type Setup = ReturnType<typeof setup>;
+
 async function answered(heard: Promise<Heard>): Promise<Heard | 'pending'> {
   await settle(20);
   return Promise.race([heard, Promise.resolve('pending' as const)]);
@@ -654,27 +656,94 @@ test('a press whose page closes, loads again or crashes ends as cancelled: the m
   }
 });
 
-test('a press the helper sends while the key is let go for a recording starts nothing; its release is taken', async () => {
-  const unregistered = later<FakeAnswer>();
-  const s = setup({ helper: { 'ptt.unregister': () => unregistered.promise } });
-  await s.up();
-  s.ptt.pause(true);
-  await s.settle(20);
-  await s.event('ptt.down');
-  assert.equal(s.ptt.held, false);
-  unregistered.resolve(ok({ unregistered: true }));
-  await s.advance(900);
-  assert.ok(!s.ops().includes('mic.start'), 'no recording waits for a release that never comes');
-  await s.event('ptt.up');
-  await s.advance(900);
-  assert.deepEqual([s.ptt.held, s.posts.filter(([p]) => p === 'POST /say').length], [false, 0]);
-  s.ptt.pause(false);
-  await s.settle(20);
-  await s.hold(900);
-  await s.advance(900);
-  assert.equal(s.posts.filter(([p]) => p === 'POST /say').length, 1, 'the key registered again records');
+test('a key being unregistered can no longer start a recording without a release', async () => {
+  for (const reason of ['record key', 'voice off', 'clear key', 'restart']) {
+    const unregistered = later<FakeAnswer>();
+    const s = setup({ helper: { 'ptt.unregister': () => unregistered.promise } });
+    await s.up();
+    if (reason === 'record key') s.ptt.pause(true);
+    else if (reason === 'clear key') s.ptt.hotkeySaved('');
+    else s.ptt.agentd(false);
+    await s.settle(20);
+    if (reason === 'restart') s.ptt.agentd(true);
+    await s.event('ptt.down');
+    unregistered.resolve(ok({ unregistered: true }));
+    await s.advance(900);
+    assert.deepEqual([s.ptt.held, s.ops().includes('mic.start'), s.posts], [false, false, []], reason);
+    s.ptt.pause(false);
+    s.ptt.agentd(true);
+    if (reason === 'clear key') s.ptt.hotkeySaved('control+option+space');
+    await s.settle(20);
+    await s.hold(900);
+    assert.equal(s.posts.filter(([p]) => p === 'POST /say').length, 1, reason);
+  }
 });
 
+test('a cancelled transcript never reaches chat, even when recognition finishes after Esc or shutdown', async () => {
+  for (const end of ['dictate', 'talk', 'page', 'voice']) {
+    const late = later<FakeAnswer>(), page = fakePage(), s = setup({ helper: { 'mic.stop': () => late.promise } });
+    await s.up();
+    const heard = end === 'dictate' ? s.ptt.dictate('down', page) : null;
+    if (heard) void s.ptt.dictate('up', page);
+    else if (end === 'page') s.ptt.talk('down', page);
+    else s.ptt.tap();
+    await s.advance(900);
+    if (end === 'page') {
+      s.ptt.talk('up', page);
+      page.emit('destroyed');
+    } else {
+      await s.event('mic.silence', { session: s.requests.find(([op]) => op === 'mic.start')![1].session, heard: true });
+      if (end === 'voice') s.ptt.agentd(false);
+      else s.escape.pressed!();
+    }
+    late.resolve(ok({ text: 'cancelled' }));
+    await s.advance(900);
+    if (heard) assert.deepEqual(await answered(heard), { text: '' });
+    assert.deepEqual([s.micOpen.size, s.ptt.held, s.posts.some(([p]) => p === 'POST /say')], [0, false, false], end);
+  }
+});
+
+test('words already spoken are sent, or said to be unsent, when agentd, the helper or the hot key goes before /say', async () => {
+  const unsent = [{ kind: 'discarded', reason: '消息未发送' }], sent = [{ kind: 'sent', text: '明天下午三点开会' }];
+  for (const [during, change, says, hints] of [
+    ['recognition', (s: Setup) => s.ptt.agentd(false), 0, unsent],
+    ['recognition', (s: Setup) => s.ptt.hotkeySaved('control+option+j'), 1, sent],
+    ['barge-in', (s: Setup) => s.ptt.agentd(false), 0, unsent],
+    ['barge-in', (s: Setup) => s.ptt.helper(false), 1, sent],
+    ['say', (s: Setup) => s.ptt.agentd(false), 1, unsent],
+  ] as const) {
+    const heard = later<FakeAnswer>(), cancelled = later<Reply>(), said = later<Reply>();
+    const s = setup({ helper: during === 'recognition' ? { 'mic.stop': () => heard.promise } : {},
+      agentd: { ...(during === 'barge-in' && { 'POST /turn/cancel': () => cancelled.promise }), ...(during === 'say' && { 'POST /say': () => said.promise }) } });
+    await s.up();
+    await s.hold(900);
+    s.hints.length = 0;
+    change(s);
+    await s.settle(20);
+    heard.resolve(ok({ text: '明天下午三点开会' }));
+    cancelled.resolve({ status: 202, body: { generation: 7 } });
+    said.resolve({ status: 0, body: '' } as unknown as Reply);
+    await s.advance(900);
+    assert.equal(s.posts.filter(([p]) => p === 'POST /say').length, says, `${during}: /say`);
+    assert.deepEqual(s.hints.filter((h) => h !== null), hints, during);
+  }
+});
+
+test('a restart while the front window is pending drops the old words and leaves the new destination alone', async () => {
+  const front = later<null>(), live: string[] = [];
+  let shared: SharedVoicePress | null = null;
+  const s = setup({ frontWindow: () => front.promise, sharedVoice: () => shared });
+  await s.up();
+  await s.hold(900);
+  s.ptt.agentd(false);
+  shared = (action) => live.push(action);
+  await s.up();
+  await s.event('ptt.down');
+  front.resolve(null);
+  await s.advance(900);
+  await s.event('ptt.up');
+  assert.deepEqual([live, s.posts.some(([p]) => p === 'POST /say')], [['start', 'stop'], false]);
+});
 
 test('a chat take shows one listening hint and warms the chat once as it records, at most every 30 s', async () => {
   const s = setup();
