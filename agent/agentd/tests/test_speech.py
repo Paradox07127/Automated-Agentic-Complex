@@ -326,6 +326,19 @@ class UtteranceTest(unittest.TestCase):
                                  [(text, n, 2) for n, text in enumerate(texts[1:])])
                 self.assertEqual((relay.heard_utterance(utterance_id), relay.interrupted()), (texts[0], None))
 
+    def test_a_long_reply_can_be_held_and_stopped_while_the_first_clause_plays(self):
+        tts, relay, _ = self.held(1)
+        first = "先读完这一句。"
+        utterance, ids = self.spoken(relay, [first] + ["后面还有很多句。"] * 300)
+        self.assertTrue(wait_for(lambda: len(tts.bodies) == 2))
+        self.assertEqual(relay.receipt(ids[0], "started", 0, 48000), (True, None))
+        again = relay.hold(60)
+        self.assertEqual(again[0]["clause_id"], f"{utterance}.c0")
+        self.assertEqual(relay.receipt(ids[0], "ended", 89600, 48000), (True, None))
+        self.assertEqual(relay.heard_utterance(utterance), first)
+        self.assertEqual(relay.cancel_speech(relay.utterance(utterance)[1]["speech_id"]), "cancelled")
+        self.assertFalse(relay.busy())
+
     def test_a_chinese_voice_is_sent_the_spoken_text_and_keeps_the_written_one(self):
         tts, relay = self.relay()
         utterance_id, _ = self.spoken(relay, ["打开了Chrome，", "有3个新的PR。"])

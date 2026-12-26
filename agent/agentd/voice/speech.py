@@ -24,7 +24,7 @@ EXPIRES_MS = 120_000  # how long an engine may take to become ready for a clause
 CONNECT_S = 5  # seconds a TTS host gets to accept the connection
 ENDS = ("complete", "cancelled")
 EVENTS = ("speech.begin", "segment", "audio") + ENDS
-HISTORY = 256  # recent speeches kept for cancel-by-id
+HISTORY = 256  # recent utterances kept for playback receipts and cancellation
 # The TTS text language of each reply language.
 TEXT_LANGUAGES = {"zh-Hans": "zh", "en": "en", "ja": "ja"}
 MAX_BODY = 1 << 20  # bytes of a JSON reply from a TTS service read at most
@@ -174,10 +174,10 @@ class _Out:
 
 
 def _remember(table, key, value):
-    """Puts value in the OrderedDict table under key, dropping the oldest entries beyond HISTORY."""
+    """Puts value in the OrderedDict table under key, returning the value evicted beyond HISTORY."""
     table[key] = value
-    while len(table) > HISTORY:
-        table.popitem(last=False)
+    if len(table) > HISTORY:
+        return table.popitem(last=False)[1]
 
 
 Endpoint = namedtuple("Endpoint", "scheme host port base token")
@@ -244,7 +244,7 @@ class SpeechRelay:
         self.epoch = str(epoch)
         self.lines = Feed(512)  # C2 lines for /speech, the server's own feed once she speaks there
         self._current = None
-        self._speeches = OrderedDict()
+        self._speeches = {}  # speech_id -> clause, for as long as its utterance is kept
         self._lock = threading.Lock()
         self._wake = threading.Condition(self._lock)  # an utterance got a clause, was ended or stopped
         self._utterance = None  # the latest begin_utterance
@@ -272,7 +272,11 @@ class SpeechRelay:
                 before.cut = before.cut or self._audible(before)
                 self._end(before, "superseded", stopped)
             self._utterance = utterance
-            _remember(self._utterances, utterance.utterance_id, utterance)
+            if expired := _remember(self._utterances, utterance.utterance_id, utterance):
+                for clause in expired.clauses:
+                    while clause is not None:
+                        del self._speeches[clause.speech_id]
+                        clause = clause.replaces
         threading.Thread(target=self._work, args=(utterance, before), daemon=True).start()
         return utterance.utterance_id
 
@@ -294,7 +298,7 @@ class SpeechRelay:
             speech.after = utterance.clauses[-1] if utterance.clauses else None
             utterance.clauses.append(speech)
             utterance.queue.append(speech)
-            _remember(self._speeches, speech.speech_id, speech)
+            self._speeches[speech.speech_id] = speech
             self._wake.notify_all()
             return speech.speech_id
 
@@ -331,7 +335,7 @@ class SpeechRelay:
                 self._stop(old, "superseded", [])
                 clauses[n] = new
                 queue.append(new)
-                _remember(self._speeches, new.speech_id, new)
+                self._speeches[new.speech_id] = new
             if utterance.finished.is_set():
                 utterance.finished = threading.Event()
                 threading.Thread(target=self._work, args=(utterance, None), daemon=True).start()
@@ -546,8 +550,8 @@ class SpeechRelay:
     def goes_on(self, speech_id):
         """Whether the user is still to hear some of the clause's line: a clause plays or waits, or another may come."""
         with self._lock:
-            speech = self._speeches[speech_id]
-            if speech.interrupted and speech.replaced_by is None:
+            speech = self._speeches.get(speech_id)
+            if speech is None or speech.interrupted and speech.replaced_by is None:
                 return False
             utterance = self._utterances[speech.v2["utterance_id"]]
             return not utterance.closed and utterance.stopped is None or any(self._playing(c) for c in utterance.clauses)
