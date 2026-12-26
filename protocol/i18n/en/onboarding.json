@@ -52,7 +52,7 @@
     "voice": {
       "label": "Voice",
       "title": "Set Up Voice & Hold to Talk",
-      "lead": "Configure the Operator’s voice output, Hold to Talk, and required system permissions. You can skip this to use text replies only and adjust anytime in Features › Voice."
+      "lead": "Skipping this step keeps your current settings. Choose Text Only for written replies. You can change this later in Features › Voice."
     },
     "done": {
       "label": "Done",
