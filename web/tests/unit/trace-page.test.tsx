@@ -135,3 +135,14 @@ it('日志 picks every line a folded row holds, so a copy leaves none out', () =
   fireEvent.mouseDown(screen.getByText('same'));
   expect(onSelect).toHaveBeenCalledWith(['k2', 'k3'], false);
 });
+
+it('日志 copies only the picked lines the search still shows', async () => {
+  mount('&tab=logs');
+  const copied = vi.spyOn(getBridge().clipboard, 'writeText').mockResolvedValue(undefined);
+  await screen.findByText(/Address already in use/);
+  fireEvent.keyDown(document.body, { key: 'a', ctrlKey: true });
+  fireEvent.change(screen.getByRole('textbox', { name: '搜索日志' }), { target: { value: 'Address already in use' } });
+  fireEvent.keyDown(document.body, { key: 'c', ctrlKey: true });
+  expect(copied.mock.calls[0]![0]).toContain('Address already in use');
+  expect(copied.mock.calls[0]![0]).not.toContain('supervisor: STATUS');
+});

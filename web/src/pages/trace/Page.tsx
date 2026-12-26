@@ -114,7 +114,9 @@ export function TraceView({ tab, tabs }: TraceViewProps) {
   const reveal = () => {
     getBridge().app.action('reveal_logs').then(() => toast(tr('page.revealed'))).catch((e: unknown) => toast(tr('page.revealFailed', { reason: shellReason(e) }), { severity: 'danger' }));
   };
-  const copySel = () => sel.size > 0 && copy(logReport(logs.lines.filter((l) => sel.has(l.key)), app.data ?? null), tr('page.copiedLines', { count: sel.size }));
+  /** The picked lines the filters still show: a copy holds nothing the user cannot see. */
+  const picked = useMemo(() => (sel.size ? shownLines(logs, f).filter((l) => sel.has(l.key)) : []), [logs.lines, logs.sources, f, sel]);
+  const copySel = () => copy(logReport(picked, app.data ?? null), tr('page.copiedLines', { count: picked.length }));
 
   const start = selRow ? isoToMs(selRow.started_at) : 0;
   const win = selRow ? { no, t0: start - 2000, t1: start + selRow.duration_ms + 3000 } : null;
@@ -179,7 +181,7 @@ export function TraceView({ tab, tabs }: TraceViewProps) {
   const keyed = useRef<(e: KeyboardEvent) => void>(() => {});
   keyed.current = (e: KeyboardEvent) => {
     if (e.defaultPrevented || pageKeysOff(e)) return;
-    if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'c' && tab === 'logs' && sel.size && !window.getSelection()?.toString()) {
+    if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'c' && tab === 'logs' && picked.length && !window.getSelection()?.toString()) {
       e.preventDefault();
       copySel();
       return;
@@ -301,7 +303,7 @@ export function TraceView({ tab, tabs }: TraceViewProps) {
             ) : undefined
           ) : (
             <>
-              <Btn variant="ghost" icon="copy" disabled={sel.size === 0} disabledReason={tr('page.pickLinesFirst')} onClick={copySel}>{sel.size ? tr('page.copyLines', { count: sel.size }) : tr('page.copySelected')}</Btn>
+              <Btn variant="ghost" icon="copy" disabled={picked.length === 0} disabledReason={tr('page.pickLinesFirst')} onClick={copySel}>{picked.length ? tr('page.copyLines', { count: picked.length }) : tr('page.copySelected')}</Btn>
               <Btn variant="secondary" tail="folder" onClick={reveal}>{tr('page.reveal')}</Btn>
             </>
           )
