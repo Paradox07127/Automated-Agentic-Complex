@@ -9,9 +9,7 @@ import support
 from infra import plugins
 from mocap.installed import Server
 
-# The statement with which mocap/server.py says where it listens.
-LISTENS = next(line.strip() for line in (Path(__file__).resolve().parents[3] / "mocap/server.py").read_text(encoding="utf-8").splitlines()
-               if line.lstrip().startswith("print(f'mocap service listening on"))
+# The live routes test reads the real startup line with the installed service's parser.
 SCRIPT = """import argparse, http.server
 p = argparse.ArgumentParser()
 p.add_argument('--host', default='127.0.0.1')
@@ -22,9 +20,9 @@ class H(http.server.BaseHTTPRequestHandler):
         self.send_response(200); self.end_headers(); self.wfile.write(b'{"ok": true}')
     def log_message(self, *a): pass
 srv = http.server.HTTPServer(('127.0.0.1', args.port), H)
-LISTENS
+print(f'mocap service listening on http://{args.host}:{srv.server_port}', flush=True)
 srv.serve_forever()
-""".replace("LISTENS", LISTENS)
+"""
 
 
 class ServerTest(unittest.TestCase):
@@ -40,7 +38,7 @@ class ServerTest(unittest.TestCase):
         self.addCleanup(self.server.close)
 
     def test_it_runs_while_used_and_stops_once_idle(self):
-        self.server.IDLE_S = 0.2
+        self.server.IDLE_S, self.server.POLL_S = 0.05, 0.01
         left = self.server.root / "tmp/mocap-killed/video.mp4"  # of a run that was killed
         left.parent.mkdir(parents=True)
         left.write_bytes(b"video")
@@ -49,9 +47,11 @@ class ServerTest(unittest.TestCase):
             with self.server.running() as (other, _):
                 self.assertEqual(other, url)
             self.assertFalse(left.parent.exists())
-            support.until(self, lambda: self.server._streams == 1)
+            # Well past idle, the outer request still needs the process.
+            self.assertIsNone(self.server.wait_for(lambda s: s.state != "ready", 0.15))
             self.assertEqual(urllib.request.urlopen(url + "/v1/health", timeout=5).status, 200)
-        support.until(self, lambda: self.server.status().state == "stopped")
+        support.until(self, lambda: self.server.status().server_pid is None)
+        self.assertEqual(self.server.status().state, "stopped")
         with self.assertRaises(OSError):
             urllib.request.urlopen(url + "/v1/health", timeout=1)
         with self.server.running() as (url, _):  # and again after an idle stop

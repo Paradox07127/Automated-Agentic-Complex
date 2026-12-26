@@ -1,9 +1,7 @@
 """Tests for the agentd mocap domain package and live HTTP roundtrip against mocap/server.py with a mock backend."""
 import contextlib
 import json
-import os
 from pathlib import Path
-import re
 import socket
 import struct
 import subprocess
@@ -22,6 +20,7 @@ AGENTD = Path(__file__).resolve().parents[1]
 REPO = AGENTD.parents[1]
 
 import support  # noqa: E402
+from components.service import LISTENING  # noqa: E402
 from daemon.agentd_server import AgentdServer  # noqa: E402
 from infra import plugins  # noqa: E402
 from infra.secrets import MemorySecrets  # noqa: E402
@@ -62,25 +61,20 @@ class MocapRoutesTests(unittest.TestCase):
         tok_file.write_text(self.token + "\n", encoding="utf-8")
         self.proc = subprocess.Popen(
             [
-                sys.executable,
+                sys.executable, "-IB",
                 str(REPO / "mocap/tests/mock_service.py"),
                 "--port", "0",
                 "--token-file", str(tok_file),
             ],
             cwd=str(REPO),
-            env={**os.environ, "PYTHONPATH": str(REPO)},
             stdout=subprocess.PIPE,
-            stderr=subprocess.PIPE,
             text=True,
             encoding="utf-8",
         )
         self.addCleanup(self.stop_mocap)
         line = self.proc.stdout.readline()
-        m = re.search(r"http://127\.0\.0\.1:(\d+)", line)
-        if not m:
-            err = self.proc.stderr.read()
-            raise RuntimeError(f"mocap server failed to start: {line!r} {err!r}")
-        self.mport = int(m.group(1))
+        listening = LISTENING.match(line)
+        self.assertIsNotNone(listening, f"unrecognized mocap startup line: {line!r}")
 
         with patch.object(AgentdServer, "server_bind"), patch.object(AgentdServer, "server_activate"):
             server = AgentdServer(("127.0.0.1", 48810), "hook", support.UI)
@@ -95,7 +89,7 @@ class MocapRoutesTests(unittest.TestCase):
             lambda: self.pkg,
             server.motion,
             root / "fits",
-            service_url=f"http://127.0.0.1:{self.mport}",
+            service_url=f"http://{listening[1]}",
             retarget=MocapRetarget,
         )
 
@@ -105,8 +99,8 @@ class MocapRoutesTests(unittest.TestCase):
             self.proc.wait(timeout=5)
         except subprocess.TimeoutExpired:
             self.proc.kill()
+            self.proc.wait()
         self.proc.stdout.close()
-        self.proc.stderr.close()
 
     def test_a_captured_motion_joins_her_motions_with_motion_generation_off(self):
         with patch.dict(plugins.resolved, motion_capture=True, motion_generation=False):
@@ -242,8 +236,6 @@ class LoopbackTests(unittest.TestCase):
         with self.assertRaises(ServiceError):
             MocapClient().analyze(f"http://127.0.0.1:{port}", None, b"video", timeout=1)
         self.assertFalse(proxied())
-
-
 
 
 class ServiceTokenTests(unittest.TestCase):
