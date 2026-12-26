@@ -12,7 +12,7 @@ from types import SimpleNamespace
 from unittest.mock import Mock, patch
 
 import support
-from support import give_stores, kill, link_dir, old_task, until, HANG, dev_character, model_services, user
+from support import kill, link_dir, old_task, until, HANG, dev_character, model_services, user
 from brain.egress import EgressPolicy
 from brain.provider import Mouth
 from character_agent import turn_context
@@ -56,9 +56,8 @@ class IntegrationFixture(test_server.FeedServerCase):
 
     def setUp(self):
         super().setUp()
-        self.root = Path(self.tmp.name) / 'personal'; self.root.mkdir()
         s = self.server
-        self.db = give_stores(self, s, self.root)
+        self.root, self.db = s.state_dir, s.memory.db
         s.egress = EgressPolicy()
         model_services(s, self.root, self.db)
         s.mouth = Mouth(**dev_character())
@@ -67,10 +66,6 @@ class IntegrationFixture(test_server.FeedServerCase):
         self.controller.engine.discovery = SimpleNamespace(scan=lambda **_: {'runtimes': [], 'scanned_at': 0})
         self.controller.configure({'backend': 'pi', 'runtime_source': 'bundled'})
         self.inputs = self.root / 'inputs'; self.inputs.mkdir(); (self.inputs / 'info.md').write_text('A quiet place.', encoding='utf-8')
-
-    def tearDown(self):
-        super().tearDown()
-        self.db.close()
 
     def factory(self, definitions):
         self.definitions.append(definitions)
