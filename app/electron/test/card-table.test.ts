@@ -193,6 +193,28 @@ test('离场 takes the overlay down at once, and a game asked for while she stil
   });
 });
 
+test('hidden or without a renderer while she still leaves the last game: the next table never shows, and agentd is told', async () => {
+  for (const end of ['hidden', 'lost'] as const) {
+    await withTable(async ({ a, table, overlay, posted }) => {
+      table.feed(event(OPEN));
+      await ackRoom(a, 0, SEAT);
+      assert.ok(await until(2, () => overlay.open));
+      table.feed(LEFT);
+      table.feed(event(CLOSE));
+      assert.ok(await until(2, () => rooms(a) === 2));
+      const leaving = a.last('room')!;
+      table.feed(event({ ...OPEN, seq: 7 }));
+      if (end === 'hidden') {
+        table.hidden();
+        a.send({ type: 'ack', req: leaving.req, ok: true });
+      } else a.close();
+      const receipt = () => posted.map(([, b]) => b as { seq?: number; ok?: boolean }).find((b) => b.seq === 7);
+      assert.ok(await until(2, () => receipt() !== undefined), end);
+      assert.deepEqual([receipt()!.ok, overlay.open, rooms(a)], [false, false, 2], end);
+    });
+  }
+});
+
 test('left again before she stood up from the last game: the next open waits for both closes', async () => {
   await withTable(async ({ a, table }) => {
     table.feed(event(CLOSE));

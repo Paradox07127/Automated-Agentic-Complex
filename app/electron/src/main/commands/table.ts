@@ -69,6 +69,8 @@ export class CardTable {
   /** Bumped at each room event and each end: an ack that comes after either changes nothing. */
   private turn = 0;
   private table = false;
+  /** An open waits for her to leave the last table. */
+  private waiting = false;
   private seat: RoomSeat | null = null;
   /** Until she has left the last table: the renderer refuses an open before. */
   private left: Promise<unknown> = Promise.resolve();
@@ -92,6 +94,7 @@ export class CardTable {
         ({ status }) => this.o.log(`FEED room request=${c.requestId} ok=${r.ok}${r.ok ? '' : ` reason=${r.reason}`} receipt=${status}`),
         (error: unknown) => this.o.log(`FEED room request=${c.requestId} failed: ${errorText(error)}`));
     };
+    this.waiting = false;
     if (!c.open) {
       // The overlay stays up for the final results of a game played to its end.
       this.table = false;
@@ -121,8 +124,10 @@ export class CardTable {
       this.o.overlay()?.start(() => this.quit());
       this.push();
     };
+    this.waiting = true;
     void this.left.then(() => {
-      if (turn !== this.turn) return;
+      if (turn !== this.turn) return answer({ ok: false, reason: 'the table was given up before it opened' });
+      this.waiting = false;
       this.table = true;
       this.seat = null;
       if (!this.o.link.sendRoom({ open: true }, opened)) refuse('unsupported', 'unsupported');
@@ -173,7 +178,7 @@ export class CardTable {
   }
 
   hidden(): void {
-    if (this.table || this.o.overlay()?.open) this.leave();
+    if (this.waiting || this.table || this.o.overlay()?.open) this.leave();
   }
 
   screensChanged(): void {
@@ -183,7 +188,7 @@ export class CardTable {
 
   private linkEvent(e: LinkEvent): void {
     if (e.kind === 'lost') {
-      if (this.table || this.o.overlay()?.open) this.quit();
+      if (this.waiting || this.table || this.o.overlay()?.open) this.quit();
       return;
     }
     if (e.kind !== 'message' || !this.table) return;
@@ -218,6 +223,7 @@ export class CardTable {
   }
 
   private end(): void {
+    this.waiting = false;
     this.table = false;
     this.seat = null;
     this.o.overlay()?.stop();
