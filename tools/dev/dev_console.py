@@ -54,7 +54,6 @@ FIELD_CHARS = 400
 STATE_DIR = RUN / 'agentd-state'
 SUPPORT_DIR = RUN / 'support'
 CONFIG = SUPPORT_DIR / 'config.json'
-VOICE_ENGINE = RUN / 'voice-engine'
 LOCK_DIR = fifo_lock.lock_dir()
 NOTES = MAIN / 'notes/ui-feedback/index.md'
 GATE_STATUS = MAIN / '.local/gate-daemon/status.json'
@@ -71,6 +70,11 @@ SHELL_ARGS = ['--no-push-to-talk', '--no-attention', f'--remote-debugging-port={
 # 'debug', or 'release' with --release-renderer: the renderer at the app's frame rate, a whole-module recompile per edit.
 RENDERER_BUILD = 'debug'
 RENDERER = 'private/renderer'
+
+
+def voice_engine():
+    # The staging script replaces this directory on every launch, including a temporary --check.
+    return STATE_DIR.parent / 'voice-engine'
 
 
 def frame_log():
@@ -208,12 +212,13 @@ def shell_config(existing, agentd, renderer, platform=sys.platform):
               'avatar_executable': str(executable)}
     if not renderer_sources(renderer):
         config.pop('avatar_app'); config.pop('avatar_executable')
-    server = VOICE_ENGINE / 'bin' / ('gsv_server.exe' if platform == 'win32' else 'gsv_server')
+    engine = voice_engine()
+    server = engine / 'bin' / ('gsv_server.exe' if platform == 'win32' else 'gsv_server')
     if server.is_file():
-        config.update(gsv_server=str(server), gsv_sidecar_script=str(VOICE_ENGINE / 'text-frontend/tools/text_sidecar.py'))
+        config.update(gsv_server=str(server), gsv_sidecar_script=str(engine / 'text-frontend/tools/text_sidecar.py'))
     else:
         config.pop('gsv_server', None); config.pop('gsv_sidecar_script', None)
-    breeze = VOICE_ENGINE / 'breeze' / ('breeze-server.exe' if platform == 'win32' else 'breeze-server')
+    breeze = engine / 'breeze' / ('breeze-server.exe' if platform == 'win32' else 'breeze-server')
     if breeze.is_file():
         config['breeze_server'] = str(breeze)
     else:
@@ -365,7 +370,7 @@ class Component:
         return steps + [
             ([npm, 'run', 'build'], {'cwd': electron}, 'wait'),
             *builds,
-            ([sys.executable, '-I', checkout / 'tools/dev/voice_engine.py', VOICE_ENGINE], {}, 'wait'),
+            ([sys.executable, '-I', checkout / 'tools/dev/voice_engine.py', voice_engine()], {}, 'wait'),
             (lambda: write_config(agentd, renderer, platform), {}, 'call'),
             (wait_for_web, {}, 'call'),
             (shell_command(checkout, self.args, platform), {'env': env}, 'run'),

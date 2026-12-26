@@ -121,10 +121,16 @@ class ShellTest(unittest.TestCase):
             shell.phase = 'running'
             self.assertEqual(shell.snapshot()['phase'], 'gpuHold')
 
-    def test_a_new_profile_leaves_the_users_switches_to_the_shells_defaults(self):
-        with mock.patch.object(dc, 'PYTHON', sys.executable):
-            config = dc.shell_config(None, dc.ROOT, dc.ROOT)
-        self.assertEqual({'proactive_speech', 'system_notifications', 'sense_input_counts', 'plugins'} & config.keys(), set())
+    def test_a_fresh_check_uses_its_own_voice_engines_and_the_default_switches(self):
+        root = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        self.enterContext(mock.patch.multiple(dc, PYTHON=sys.executable, STATE_DIR=root / 'agentd-state', SUPPORT_DIR=root / 'support'))
+        for platform, suffix in (('darwin', ''), ('win32', '.exe')):
+            server = root / 'voice-engine/bin' / ('gsv_server' + suffix)
+            server.parent.mkdir(parents=True, exist_ok=True)
+            server.touch()
+            config = dc.shell_config(None, dc.ROOT, dc.ROOT, platform)
+            self.assertEqual(Path(config['gsv_server']), server)
+            self.assertEqual({'proactive_speech', 'system_notifications', 'sense_input_counts', 'plugins'} & config.keys(), set())
 
 
 class ReviewTest(unittest.TestCase):
