@@ -56,13 +56,13 @@ export function rendererReports(o: ReportPorts) {
    *  each put after the one before it. One that `early` says agentd cannot take yet is tried again after 250 ms
    *  doubling to 5 s until it takes the table or the table, run or link is another. */
   const putter = <T extends object>(path: string, table: () => T | null, early: (a: { status: number; reply: Record<string, unknown> }) => boolean,
-    taken: (sent: T, reply: Record<string, unknown>) => void = () => {}, put = (sent: T) => request('PUT', path, sent)) => {
+    taken?: (sent: T, reply: Record<string, unknown>) => void, put = (sent: T) => request('PUT', path, sent)) => {
     let tail: Promise<void> = Promise.resolve(), delivered = '';
-    const key = () => JSON.stringify([run, link, table()]);
+    const key = (value = table()) => JSON.stringify([run, link, value]);
     return (again = false) => {
       tail = tail.then(async () => {
         if (again) delivered = '';
-        const sent = table(), sentKey = key(), sentLink = link;
+        const sent = table(), sentKey = key(sent);
         if (sent === null || sentKey === delivered) return;
         for (let pause = 250; ; pause = Math.min(pause * 2, 5000)) {
           const answer = await put(sent);
@@ -73,9 +73,9 @@ export function rendererReports(o: ReportPorts) {
             continue;
           }
           if (answer.status < 200 || answer.status >= 300) return o.log(`${path} status=${answer.status}`);
-          if (sentLink !== link) return;
           delivered = sentKey;
-          return taken(sent, answer.reply);
+          if (taken && key() === sentKey) taken(sent, answer.reply);
+          return;
         }
       });
     };
@@ -86,9 +86,9 @@ export function rendererReports(o: ReportPorts) {
   const deliver = putter('/behavior/capabilities', () => capabilities, (a) => a.status === 409, undefined,
     (sent) => o.withBodyState((body_state) => request('PUT', '/behavior/capabilities', { ...sent, body_state })));
 
-  // Asked again for each list of hers, in the renderer's order.
-  let character: string | null = null;
-  const deliverMotion = putter('/behavior/motion_edits', () => (character === null || !o.agentdRunning() ? null : { character }),
+  // A reload can replace the motion list without changing the character id.
+  let character: string | null = null, list = 0;
+  const deliverMotion = putter('/behavior/motion_edits', () => (character === null || !o.agentdRunning() ? null : { character, list }),
     (a) => a.reply.error === 'character_changed', (sent, reply) => o.motionEdits(sent.character, reply as unknown as MotionEdits),
     (sent) => request('GET', `/behavior/motion_edits?character_id=${encodeURIComponent(sent.character)}`, undefined));
 
@@ -148,14 +148,18 @@ export function rendererReports(o: ReportPorts) {
         return;
       }
       if (e.kind === 'layers') putVisibility();
-      if (e.kind === 'character' && (e.event.kind === 'changed' || e.event.kind === 'lateChanged')) clearSpeech();
+      if (e.kind === 'character' && (e.event.kind === 'changed' || e.event.kind === 'lateChanged')) {
+        clearSpeech();
+        if (e.event.id !== character) character = null;
+      }
       // Loaded again with the same table: agentd lets her try the motions the old package's files refused.
       if (e.kind === 'character' && e.event.kind === 'changed' && e.event.id === capabilities?.character_id) deliver(true);
       if (e.kind === 'hello') dispatchesUnit = e.hello.capabilities.includes('dispatch_unit');
       if (e.kind !== 'message' || e.message.type !== 'actions') return;
       if (e.message.error === undefined) {
         character = e.message.character;
-        deliverMotion(true);
+        list += 1;
+        deliverMotion();
       }
       const table = behaviorCapabilities(e.message);
       if (table === null) return;

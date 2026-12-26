@@ -12,14 +12,17 @@ import { settle, until } from './wait.ts';
 
 const LINKS = { think_loop: { hold_seconds: 4 } };
 
-function setup(settings: Record<string, unknown> = {}) {
+function setup(settings: Record<string, unknown> = {}, holdEdits?: Promise<void>) {
   const calls: [string, unknown][] = [], state = { running: true, lost: 0, settings, switches: { wave: false } as Record<string, boolean>, link: null as HostLink | null, hidden: [] as string[] };
   const shown: [string, Record<string, boolean>][] = [];
   const reports = rendererReports({
     agentd: { request: async (_method, path, json) => {
       calls.push([path, json]);
       if (state.lost > 0 && state.lost--) throw new Error('connection dropped');
-      return { status: 200, body: Buffer.from(JSON.stringify(path.startsWith('/behavior/motion_edits') ? { switches: state.switches, links: LINKS, motion_overrides: { pools: {}, blend_in: { nod: 0.5 } } } : {})) };
+      const edits = path.startsWith('/behavior/motion_edits');
+      const body = Buffer.from(JSON.stringify(edits ? { switches: state.switches, links: LINKS, motion_overrides: { pools: {}, blend_in: { nod: 0.5 } } } : {}));
+      if (edits && holdEdits) await holdEdits;
+      return { status: 200, body };
     } },
     agentdRunning: () => state.running, withBodyState: (put) => put(null), settings: () => state.settings, weaponHidden: () => state.hidden.includes('weapon'), log: () => {},
     motionEdits: (character, edits) => {
@@ -128,6 +131,23 @@ test('agentd hears what she can do again once she has loaded her package again, 
   reports.linkEvent({ kind: 'character', event: { kind: 'changed', id: 'aster' } });
   assert.ok(await until(1, () => puts().length === 2));
   assert.deepEqual(puts()[1], puts()[0]);
+});
+
+test('only the current motion list and service can put edits on the renderer', async () => {
+  for (const change of ['restart', 'reload', 'switch']) {
+    const release = Promise.withResolvers<void>();
+    const { reports, state, shown } = setup({}, release.promise);
+    const list = (character: string) => reports.linkEvent({ kind: 'message', message: { v: 1, type: 'actions', character, actions: [], switches: {} } });
+    list('aster');
+    await settle();
+    state.switches = { wave: true };
+    const next = change === 'switch' ? 'iris' : 'aster';
+    if (change === 'restart') reports.agentdReady();
+    else list(next);
+    release.resolve();
+    await settle();
+    assert.deepEqual(shown, [[next, { wave: true }]], change);
+  }
 });
 
 test('her motion edits are asked of agentd with each list and go to the renderer, her switches beside the settings; a stopped speech and one cut by a lost link reach agentd', async () => {
