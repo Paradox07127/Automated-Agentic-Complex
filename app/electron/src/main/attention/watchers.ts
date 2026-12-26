@@ -240,6 +240,7 @@ interface RecorderOptions {
 }
 
 interface ShellRecorders {
+  settingsChanged(): void;
   helper(running: boolean): void;
   event(name: string, data: Record<string, unknown>): void;
   sampled(s: AttentionSample): void;
@@ -269,6 +270,11 @@ export function shellRecorders(o: RecorderOptions): ShellRecorders {
     ownPids: o.ownPids, now: Date.now, every: clock.every, log: o.log,
   });
   return {
+    settingsChanged() {
+      // This notification precedes agentd() when the same save also turns off Screen Awareness.
+      if (!o.plan().has('timeline')) timeline.stop();
+      timeline.settingsChanged();
+    },
     helper: (running) => timeline.helper(running),
     event: (name, data) => timeline.event(name, data),
     sampled: (s) => timeline.update(s),

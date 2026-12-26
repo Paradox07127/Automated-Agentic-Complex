@@ -45,7 +45,7 @@ export function decodeElement(raw: unknown, pid: number, app: string | null, bun
   };
 }
 
-interface TypedRun { element: FocusedField; first: number; last: number }
+interface TypedRun { element: FocusedField; first: number; last: number; count: boolean }
 
 /** Turns AX notifications into few records: where the input is, what was typed there and what was selected. Every record
  *  leaves through `tick`, stamped with the time it was closed, so a batch stays in time order. Times in Unix seconds. */
@@ -58,7 +58,7 @@ export class TypingCoalescer {
   private run: TypedRun | null = null;
   private focusedKey: string | null = null;
   private knownLength: number | null = null;
-  private selection: { element: FocusedField; at: number } | null = null;
+  private selection: { element: FocusedField; at: number; count: boolean } | null = null;
   private lastSelection: { key: string; text: string } | null = null;
   private lastPlace: Place | null = null;
 
@@ -78,7 +78,7 @@ export class TypingCoalescer {
   }
 
   /** `e.valueLength` is the length right after the change. */
-  valueChanged(e: FocusedField, ts: number): void {
+  valueChanged(e: FocusedField, ts: number, count: boolean): void {
     const open = this.run;
     // A field emptied in one change (sent on Return, cleared) ends the run at its last edit, before the Return's submit,
     // else the run's text would be '' and the submit would come before the typing.
@@ -87,15 +87,18 @@ export class TypingCoalescer {
     else if (open && (open.element.key !== e.key || ts - open.first >= TypingCoalescer.VALUE_MAX_SPAN)) this.close(ts);
     if (this.focusedKey !== e.key) this.knownLength = null;
     this.focusedKey = e.key;
-    const next = this.run ?? { element: e, first: ts, last: ts };
     if (e.valueLength !== null) this.knownLength = e.valueLength;
-    next.element = e;
-    next.last = ts;
-    this.run = next;
+    this.run = { element: e, first: this.run?.first ?? ts, last: ts, count };
   }
 
-  selectionChanged(e: FocusedField, ts: number): void {
-    this.selection = { element: e, at: ts };
+  selectionChanged(e: FocusedField, ts: number, count: boolean): void {
+    this.selection = { element: e, at: ts, count };
+  }
+
+  forgetCounts(): void {
+    for (const r of this.outbox) r.value_len = null;
+    if (this.run) this.run.count = false;
+    if (this.selection) this.selection.count = false;
   }
 
   /** A `text_input` carries the length and the text the last change reported. */
@@ -109,7 +112,7 @@ export class TypingCoalescer {
       const last = this.lastSelection;
       if (text !== '' && (last === null || last.key !== pending.element.key || last.text !== text)) {
         this.lastSelection = { key: pending.element.key, text };
-        this.outbox.push({ ...inField('selection', pending.element, now), text, value_len: [...text].length });
+        this.outbox.push({ ...inField('selection', pending.element, now), text, value_len: pending.count ? [...text].length : null });
       }
     }
     const out = this.outbox;
@@ -120,9 +123,9 @@ export class TypingCoalescer {
   /** Into the outbox in time order: a run closed at its last edit can be older than records queued since. */
   private close(ts: number): void {
     if (!this.run) return;
-    const { element } = this.run, after = this.outbox.findIndex((e) => e.ts > ts);
+    const { element, count } = this.run, after = this.outbox.findIndex((e) => e.ts > ts);
     this.outbox.splice(after === -1 ? this.outbox.length : after, 0,
-      { ...inField('text_input', element, ts), text: element.value, value_len: element.valueLength });
+      { ...inField('text_input', element, ts), text: element.value, value_len: count ? element.valueLength : null });
     this.run = null;
   }
 }

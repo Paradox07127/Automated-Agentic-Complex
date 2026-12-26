@@ -4,7 +4,7 @@ import { BoundedQueue } from '../../common/bounded-queue.ts';
 import { type CaptureWindow, captureBlockReason, readGate, type ReadRefusal } from '../../common/capture-rules.ts';
 import type { HelperAnswer, HelperPort } from '../../common/push-to-talk.ts';
 import {
-  filterRecord, isAction, type TimelinePolicy, timelineRecord, type TimelineRecord, type TimelineTree, toTarget,
+  filterRecord, keepRecord, type TimelinePolicy, timelineRecord, type TimelineRecord, type TimelineTree, toTarget,
 } from '../../common/timeline.ts';
 import { captureWindow } from '../../common/typing.ts';
 import type { AxWatchMux } from '../attention/ax-watch.ts';
@@ -108,14 +108,16 @@ export class TimelineRecorder {
    *  before the next beat. */
   private early: { data: Record<string, unknown>; ts: number }[] = [];
   private cancelRead: (() => void) | null = null;
-  private posting = false;
+  /** A failed request can return after a permission was withdrawn and granted again. */
+  private retryBatch: TimelineRecord[] | null = null;
+  private policy: TimelinePolicy | null = null;
   private lastPost = 0;
   private loggedFailure: string | null = null;
   private loggedRefusal = false;
 
   constructor(ports: TimelinePorts) {
     this.ports = ports;
-    this.typing = new TypingWatch({ ...ports, typedText: () => ports.policy().allowTypedText });
+    this.typing = new TypingWatch(ports);
   }
 
   private get running(): boolean {
@@ -126,7 +128,7 @@ export class TimelineRecorder {
     if (this.running) return;
     this.lastPost = this.seconds();
     this.cancelTick = this.ports.every(TICK_MS, () => this.tick());
-    if (this.ports.policy().allowText && this.on && !this.stopping) this.setActions(true);
+    this.settingsChanged();
     this.typing.start();
   }
 
@@ -143,7 +145,6 @@ export class TimelineRecorder {
     if (on) return;
     // A new one, so a batch on its way is not put back into it.
     this.queue = new BoundedQueue();
-    this.early = [];
     if (this.actions) this.setActions(false);
   }
 
@@ -152,7 +153,6 @@ export class TimelineRecorder {
     if (!this.running) return;
     this.cancelTick?.();
     this.cancelTick = null;
-    this.early = [];
     this.typing.stop();
     if (this.actions) this.setActions(false);
   }
@@ -254,6 +254,7 @@ export class TimelineRecorder {
     this.actions = on;
     this.actionsFailed = false;
     if (!on) {
+      this.early = [];
       this.leaveWindow();
       this.shown = null;
       this.stopping = true;
@@ -375,30 +376,49 @@ export class TimelineRecorder {
     return kept;
   }
 
-  private tick(): void {
+  settingsChanged(): void {
+    if (!this.running && !this.policy) return;
+    const before = this.policy;
     const policy = this.ports.policy();
+    this.policy = policy;
+    if (before) {
+      this.typing.settingsChanged(before, policy);
+      if ((before.allowText && !policy.allowText) || (before.allowTypedText && !policy.allowTypedText)
+        || (before.senseCounts && !policy.senseCounts)) {
+        const keep = (r: TimelineRecord) => keepRecord(r, policy);
+        this.queue.retain(keep);
+        if (this.retryBatch) this.retryBatch = this.retryBatch.map(r => (
+          r.text === null && r.value_len === null && r.target?.value == null ? r : { ...r, target: r.target && { ...r.target } }
+        )).filter(keep);
+      }
+    }
+    if (!this.running) return;
     const on = policy.allowText && this.on;
     // A restart's stop is answered before the start goes: a helper that runs requests side by side may take them out of order.
     if ((on !== this.actions && !(on && this.stopping)) || this.actionsFailed) this.setActions(on);
-    if (!policy.allowText) this.queue.retain((r) => !isAction(r));
+  }
+
+  private tick(): void {
+    this.settingsChanged();
     const s = this.latestSample;
     for (const r of s ? this.typing.tick() : []) {
       const window = captureWindow(r, s!.front, s!.frontIncognito, s!.secureInput);
       this.enqueue({ record: { ...r, window_id: window.window.windowId, window_title: window.window.title }, window });
     }
     const now = this.seconds();
-    if (this.posting || this.queue.count === 0
+    if (this.retryBatch || this.queue.count === 0
       || (this.queue.count < BoundedQueue.BATCH && now - this.lastPost < POST_SECONDS)) return;
     const queue = this.queue, batch = queue.drain();
-    this.posting = true;
+    this.retryBatch = batch;
     this.lastPost = now;
     void this.ports.post({ records: batch }).then((status) => {
-      this.posting = false;
+      const retry = this.retryBatch!;
+      this.retryBatch = null;
       if (status >= 400 && status < 500) {
         if (!this.loggedRefusal) this.ports.log(`TIMELINE post refused status=${status}`);
         this.loggedRefusal = true;
       } else if (status < 200 || status >= 300) {
-        queue.putBack(batch);
+        queue.putBack(retry);
       } else {
         this.loggedRefusal = false;
         if (this.unsent && batch.includes(this.unsent.record)) {

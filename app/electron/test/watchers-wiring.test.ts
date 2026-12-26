@@ -21,10 +21,10 @@ test('nothing is watched without screen awareness, before agentd first answers o
     requests.push([op, params]);
     return { ok: true, result: op === 'attention.sample' ? { front: { pid: 702, name: 'TextEdit', app_id: 'com.apple.TextEdit' } } : { watching: true } };
   } };
-  let screen_awareness = false;
+  let screen_awareness = false, share_typed_text = false;
   const recorders = shellRecorders({
     helper, workspace: new WorkspaceWatch(helper), axWatch: new AxWatchMux(helper), blacklist: new BlacklistFile(join(dir, 'blacklist.json')),
-    agentd: { request: async () => ({ status: 202, body: Buffer.alloc(0) }) }, saved: () => ({ share_screen_text: true }), ownPids: () => [77],
+    agentd: { request: async () => ({ status: 202, body: Buffer.alloc(0) }) }, saved: () => ({ share_screen_text: true, share_typed_text }), ownPids: () => [77],
     plan: () => shellPlan({ ...DEFAULT_PLUGINS, screen_awareness }), log: () => {},
     clock: { every: (_ms, fn) => { timers.add(fn); return () => { timers.delete(fn); }; } },
   })!;
@@ -48,6 +48,12 @@ test('nothing is watched without screen awareness, before agentd first answers o
       recorders.intake(reading);
       assert.deepEqual(await watched(), [reading ? 702 : null, reading], `reading ${reading}`);
     }
+    screen_awareness = false;
+    share_typed_text = true;
+    recorders.settingsChanged();
+    recorders.agentd(true);
+    assert.deepEqual(await watched(), [null, false]);
+    assert.equal(requests.some(([op, params]) => op === 'ax.watch' && params.read_value), false, 'the same save disabled Screen Awareness');
   } finally {
     recorders.stop();
     rmSync(dir, { recursive: true, force: true });

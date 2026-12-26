@@ -177,6 +177,60 @@ test('a value or selection change whose source_key is not the element last focus
   assert.deepEqual(t.records().map((r) => r.kind), ['focus']);
 });
 
+test('turning typing back on leaves out old text, even from a pending edit or a failed post', async () => {
+  const sent = later<number>();
+  let status: number | Promise<number> = sent.promise;
+  const t = setup({ post: async () => status });
+  await t.start();
+  t.type('in flight');
+  await t.run(5000);
+  t.posts.length = 0;
+  t.type('queued');
+  await t.run(2000);
+  t.type('pending');
+  t.policy = { ...ON, allowTypedText: false };
+  t.recorder.settingsChanged();
+  await t.run(100);
+  t.type('late');
+  t.policy = ON;
+  t.recorder.settingsChanged();
+  status = 200;
+  sent.resolve(503);
+  await t.run(5500);
+  t.type('new');
+  await t.run(5500);
+  assert.deepEqual(t.records().filter(r => r.text !== null).map(r => [r.kind, r.text]), [['selection', 'new'], ['text_input', 'new']]);
+});
+
+test('a change of the typing switch while the app that came to the front is being read still watches that app', async () => {
+  const t = setup({ policy: { ...ON, allowTypedText: false } });
+  await t.start();
+  const front = later<FakeAnswer>();
+  t.helper['attention.sample'] = () => front.promise;
+  t.workspace.event('workspace.changed', { reason: 'front_app', front_pid: 703 });
+  await settle(20);
+  t.policy = ON;
+  t.recorder.settingsChanged();
+  front.resolve(frontOf({ ...TEXTEDIT, pid: 703 }));
+  await settle(20);
+  assert.deepEqual([t.ops('ax.watch').at(-1)!.pid, t.ops('ax.watch').at(-1)!.read_value], [703, true]);
+});
+
+test('revoking counts keeps the text but removes lengths, including a pending selection', async () => {
+  const t = setup();
+  await t.start();
+  t.type('queued');
+  await t.run(2000);
+  t.type('pending');
+  t.policy = { ...ON, senseCounts: false };
+  t.recorder.settingsChanged();
+  t.policy = ON;
+  t.recorder.settingsChanged();
+  await t.run(5500);
+  assert.deepEqual(t.records().filter(r => r.text !== null).map(r => [r.text, r.value_len]),
+    [['queued', null], ['queued', null], ['pending', null], ['pending', null]]);
+});
+
 test('our own process, an app excluded by its id or its program file name, or no front app is not watched for typing', async () => {
   const packaged = { pid: 702, name: 'Notepad', app_id: 'Microsoft.WindowsNotepad_8wekyb3d8bbwe!App', exe: 'Notepad.exe' };
   for (const [front, rules] of [[{ ...TEXTEDIT, pid: 4000 }, {}], [TEXTEDIT, { bundle_ids: ['com.apple.TextEdit'] }],
@@ -365,9 +419,12 @@ test('actions queued while share_screen_text is on are dropped when it turns off
   t.act('shortcut', { keys: 'command+s', target: null });
   t.type('milk');
   await t.run(2000);
+  t.act('shortcut', { pid: 800, keys: 'command+a', target: null });
   t.policy = { ...ON, allowText: false };
   await t.run(500);
   t.policy = ON;
+  t.recorder.settingsChanged();
+  t.show(attentionSample({ front: NOTES }));
   await t.run(5000);
   assert.deepEqual(t.records().map((r) => r.kind), ['focus', 'selection', 'text_input', 'window'],
     'of the windows only the one sampled again once share_screen_text is back');

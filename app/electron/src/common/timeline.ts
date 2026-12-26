@@ -42,7 +42,7 @@ export function timelineRecord(kind: TimelineKind, ts: number, w: AttentionWindo
 }
 
 /** The records that say what the user did, kept only with share_screen_text. The others only say where and what the input was. */
-export const isAction = (r: TimelineRecord): boolean => r.kind !== 'focus' && r.kind !== 'text_input' && r.kind !== 'selection';
+const isAction = (r: TimelineRecord): boolean => r.kind !== 'focus' && r.kind !== 'text_input' && r.kind !== 'selection';
 
 /** An `input.action`'s `target`, whose `label` is AXTitle, else AXDescription, else the placeholder. */
 export function toTarget(raw: unknown): TimelineTarget | null {
@@ -58,10 +58,20 @@ export interface TimelinePolicy { allowText: boolean; allowTypedText: boolean; s
 
 export const DEFAULT_TIMELINE_POLICY: TimelinePolicy = { allowText: false, allowTypedText: false, senseCounts: true };
 
+/** Strip withdrawn fields from a private copy before queuing it or trying again. */
+export function keepRecord(record: TimelineRecord, policy: TimelinePolicy): boolean {
+  if (!policy.allowText && isAction(record)) return false;
+  if (!policy.allowTypedText) {
+    record.text = null;
+    if (record.target) record.target.value = null;
+  }
+  if (!policy.senseCounts) record.value_len = null;
+  return true;
+}
+
 /** The record as it may be queued, or null when it is dropped. Secure input keeps the record without what was typed or shown. */
 export function filterRecord(record: TimelineRecord, window: CaptureWindow, rules: BlacklistRules, ownPids: readonly number[],
   policy: TimelinePolicy): TimelineRecord | null {
-  if (!policy.allowText && isAction(record)) return null;
   const reason = captureBlockReason(window, rules, ownPids);
   if (reason !== null && reason !== 'secure_input') return null;
   const target = record.target && { ...record.target };
@@ -74,10 +84,5 @@ export function filterRecord(record: TimelineRecord, window: CaptureWindow, rule
     if (target) target.value = null;
     if (target?.role === 'AXStaticText') target.title = null;  // the helper names clicked text by the text itself
   }
-  if (!policy.allowTypedText) {
-    out.text = null;
-    if (target) target.value = null;
-  }
-  if (!policy.senseCounts) out.value_len = null;
-  return out;
+  return keepRecord(out, policy) ? out : null;
 }

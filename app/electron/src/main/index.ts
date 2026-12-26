@@ -1104,6 +1104,7 @@ let hotkeysReading: 'off' | 'unanswered' | 'on' | null = null;
 /** `settings.onChange`: config.json keys something other than a settings page changed. */
 const settingsChanges = new SettingsChanges();
 settingsChanges.subscribe(() => {
+  recorders?.settingsChanged();
   attention?.refresh();
   collaboration.refresh();
   desktop?.pushState();

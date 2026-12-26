@@ -1,8 +1,8 @@
 // The front app's focused field as timeline records: the window and document the input is in, what was typed and what was selected.
 import { type AttentionSample, type BlacklistRules, hides } from '../../common/attention.ts';
 import { str } from '../../common/json.ts';
-import type { HelperAnswer, HelperPort } from '../../common/push-to-talk.ts';
-import type { TimelineRecord } from '../../common/timeline.ts';
+import type { HelperPort } from '../../common/push-to-talk.ts';
+import type { TimelinePolicy, TimelineRecord } from '../../common/timeline.ts';
 import { decodeElement, type FocusedField, TypingCoalescer } from '../../common/typing.ts';
 import type { AxWatchMux } from '../attention/ax-watch.ts';
 import type { WorkspaceWatch } from '../helper/workspace.ts';
@@ -13,8 +13,7 @@ export interface TypingPorts {
   axWatch: AxWatchMux;
   workspace: WorkspaceWatch;
   blacklist(): BlacklistRules;
-  /** share_typed_text, read at each notification and tick. */
-  typedText(): boolean;
+  policy(): TimelinePolicy;
   ownPids(): readonly number[];
   /** Unix milliseconds. */
   now(): number;
@@ -95,10 +94,14 @@ export class TypingWatch {
 
   /** The records closed by now; none while the screen is locked or asleep. */
   tick(): TimelineRecord[] {
-    const typed = this.ports.typedText();
-    // `ax.watch` reads the selected text and the value only when asked: a change of share_typed_text watches again.
-    if (this.target && this.watched !== null && this.watched !== typed) void this.rewatch(this.target, typed);
     return this.away ? [] : this.coalescer.tick(this.seconds());
+  }
+
+  settingsChanged(before: TimelinePolicy, now: TimelinePolicy): void {
+    // A pending edit gets its timestamp only when closed, possibly after consent returns.
+    if (before.allowTypedText && !now.allowTypedText) this.coalescer = new TypingCoalescer();
+    if (before.senseCounts && !now.senseCounts) this.coalescer.forgetCounts();
+    if (this.target && before.allowTypedText !== now.allowTypedText) void this.attachFront();
   }
 
   private workspaceChanged(data: Record<string, unknown>): void {
@@ -113,6 +116,7 @@ export class TypingWatch {
 
   private async watchWorkspace(): Promise<void> {
     const reply = await this.ports.workspace.ensure();
+    if (!this.running) return;
     if (reply.ok) this.workspaceWatched = true;
     else this.ports.log(`TIMELINE workspace.watch failed code=${reply.error.code}`);
     await this.attachFront();
@@ -137,21 +141,25 @@ export class TypingWatch {
       await this.unwatch();
       return;
     }
-    const selected = this.ports.typedText();
-    const reply = await this.requestWatch(front, selected);
+    this.target = front;
+    this.watched = null;
+    const selected = this.ports.policy().allowTypedText;
+    const reply = await this.ports.axWatch.set(WATCH_ID, {
+      pid: front.pid, notifications: NOTIFICATIONS, readSelectedText: selected, readValue: selected,
+      onNotification: (data) => this.handle(data),
+    });
     if (!this.running || generation !== this.generation) return;
-    if (!reply.ok) {
-      this.watched = null;
-      if (reply.error.code !== this.loggedFailure) this.ports.log(`TIMELINE ax.watch failed pid=${front.pid} code=${reply.error.code}`);
-      this.loggedFailure = reply.error.code;
+    if (!reply?.ok) {
+      void this.unwatch();
+      const code = reply?.error.code ?? 'unavailable';
+      if (code !== this.loggedFailure) this.ports.log(`TIMELINE ax.watch failed pid=${front.pid} code=${code}`);
+      this.loggedFailure = code;
       return;
     }
     this.loggedFailure = null;
     this.watched = selected;
-    this.target = front;
     if (this.away) return;
     const now = this.seconds();
-    // The watch's answer carries the window and the focus once (not on Windows).
     const { window } = reply.result;
     if (window !== undefined) this.windowChanged(front, window?.title ?? null, window?.doc ?? null, now);
     this.focusChanged(decodeElement(reply.result.element, front.pid, front.name, front.app_id), now);
@@ -164,7 +172,7 @@ export class TypingWatch {
 
   private focusChanged(element: FocusedField | null, now: number): void {
     if (!element) return;
-    this.focused = element;
+    this.focused = { ...element, value: null, selectedText: null };
     this.coalescer.focus(element, now);
   }
 
@@ -179,11 +187,11 @@ export class TypingWatch {
   }
 
   /** The helper sends the focused element and, with `source_key`, the key of the one notified: a
-   *  value or selection change counts when that is the element last focused. Without `source_key` (Windows) the focused
+   *  value or selection change counts when that is the element last focused. Without `source_key` the focused
    *  element stands in for the one notified. */
   private handle(data: Record<string, unknown>): void {
     const target = this.target;
-    if (!target || data.pid !== target.pid || this.away) return;
+    if (!target || data.pid !== target.pid || this.away || this.watched === null) return;
     const now = this.seconds();
     const element = decodeElement(data.element, target.pid, target.name, target.app_id);
     const source = str(data.source_key);
@@ -202,31 +210,16 @@ export class TypingWatch {
         } else if (element) this.windowChanged(target, element.windowTitle, element.doc, now);
         return;
       case 'value':
+      case 'selection': {
         if (!fromFocused || !focused || !element) return;
-        this.focused = { ...focused, valueLength: element.valueLength, value: element.value };
-        this.coalescer.valueChanged(this.focused, now);
-        return;
-      case 'selection':
-        if (!fromFocused || !focused || !element) return;
-        this.coalescer.selectionChanged({ ...focused, selectedText: this.ports.typedText() ? element.selectedText : null }, now);
-        return;
+        const policy = this.ports.policy(), typed = this.watched && policy.allowTypedText;
+        if (data.notification === 'selection') {
+          this.coalescer.selectionChanged({ ...focused, selectedText: typed ? element.selectedText : null }, now, policy.senseCounts);
+        } else {
+          this.focused = { ...focused, valueLength: element.valueLength, value: typed ? element.value : null };
+          this.coalescer.valueChanged(this.focused, now, policy.senseCounts);
+        }
+      }
     }
-  }
-
-  /** `selected` is share_typed_text, which the selected text and the value are read for. */
-  private requestWatch(front: Front, selected: boolean): Promise<HelperAnswer<'ax.watch'>> {
-    return this.ports.axWatch.set(WATCH_ID, {
-      pid: front.pid,
-      notifications: NOTIFICATIONS,
-      readSelectedText: selected,
-      readValue: selected,
-      onNotification: (data) => this.handle(data),
-    }).then((r) => r ?? { ok: false as const, error: { code: 'unavailable', message: 'axWatch' } });
-  }
-
-  private async rewatch(front: Front, selected: boolean): Promise<void> {
-    this.watched = selected;
-    const reply = await this.requestWatch(front, selected);
-    if (!reply.ok) this.ports.log(`TIMELINE ax.watch failed pid=${front.pid} code=${reply.error.code}`);
   }
 }
