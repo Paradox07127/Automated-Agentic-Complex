@@ -8,7 +8,7 @@ from infra import paths, plugins
 from infra.platform import MODEL_MEMORY, port_program
 from infra.service_http import ServiceError
 from infra.urls import is_loopback
-from motion.installed import COMPONENT as MOTION, InstalledProvider, OLDEST as OLDEST_MOTION, RUN_DIR, Server as InstalledMotion
+from motion.installed import COMPONENT as MOTION, InstalledProvider, OLDEST as OLDEST_MOTION, Server as InstalledMotion
 from motion.provider import HttpMotionProvider
 from observation.privacy import saved_value
 from voice.providers.breeze_cpp_proc import list_devices, run_device
@@ -91,7 +91,7 @@ def start(server, args, motion_settings, mocap_settings):
     from mocap.service import MocapService
     state_dir = server.state_dir
     motion_settings.follow(vars(args))
-    installed = InstalledMotion(state_dir / RUN_DIR, lambda: server.component_store.payload(MOTION, OLDEST_MOTION)) \
+    installed = InstalledMotion(state_dir / paths.MOTION_RUN, lambda: server.component_store.payload(MOTION, OLDEST_MOTION)) \
         if args.motion_app else None
     server.motion = Performer(motion_settings, server.registry.publish_event,
                               lambda: server.characters.package(server.character), paths.rig_cache(state_dir),
@@ -120,13 +120,13 @@ def start(server, args, motion_settings, mocap_settings):
         args.component_store or paths.local_support_dir(state_dir) / "components",
         on_end=lambda id, changed: server.feed.publish("components_changed", {"id": id, "changed": changed}),
         hf_source=lambda: saved_value(args.privacy_config, "voice_model_source"))
-    for old in ("motion-cache", "mocap-cache"):  # an earlier version's, the second with clips of the user's videos
+    for old in paths.OLD_MOTION_CACHES:  # an earlier version's, the second with clips of the user's videos
         shutil.rmtree(state_dir / old, ignore_errors=True)
     server.mocap = MocapService(mocap_settings,
                                 lambda: server.characters.package(server.character), server.motion,
                                 paths.rig_cache(state_dir),
                                 service_url=args.mocap_url,
-                                installed=InstalledMocap(state_dir / "mocap-run", lambda: server.component_store.payload(MOCAP))
+                                installed=InstalledMocap(state_dir / paths.MOCAP_RUN, lambda: server.component_store.payload(MOCAP))
                                 if args.mocap_app else None)
 
     def follow(on):

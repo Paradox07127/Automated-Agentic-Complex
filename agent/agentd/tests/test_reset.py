@@ -32,7 +32,6 @@ from character_agent.services.workspace import WorkspaceService  # noqa: E402
 from infra import paths  # noqa: E402
 from infra.store import open_activity, open_store  # noqa: E402
 from test_sessions import fake_argv  # noqa: E402
-from motion.installed import RUN_DIR  # noqa: E402
 from motion.performer import TRIED_DIR  # noqa: E402
 import test_user_store_migrations as migrations  # noqa: E402
 
@@ -132,10 +131,13 @@ class ResetTest(unittest.TestCase):
         settings.save({**settings.kept(), "scope_id": scope})
         outside = Path(self.enterContext(tempfile.TemporaryDirectory()), "the user's.txt")
         outside.write_text("text", encoding="utf-8")
-        for directory in (gone := (self.state / TRIED_DIR, self.state / RUN_DIR, paths.rig_cache(self.state),
-                                   paths.runner(self.state))):
-            (directory / "codex/logs").mkdir(parents=True)
-            (directory / "codex/logs/keys.bin").write_bytes(b"keys")
+        gone = {self.state / TRIED_DIR: "aster/test/keys.bin", self.state / "motion-run": "logs/server.out",
+                self.state / "mocap-run": "tmp/mocap-interrupted/video.mp4", self.state / "motion-cache": "keys.bin",
+                self.state / "mocap-cache": "keys.bin", paths.rig_cache(self.state): "rig", paths.runner(self.state): "codex/logs/run"}
+        for directory, member in gone.items():
+            path = directory / member
+            path.parent.mkdir(parents=True)
+            path.write_bytes(b"private")
             support.link_dir(directory / "link", outside.parent)
         self.stop()
         code, line = reset_local_data(self.state)

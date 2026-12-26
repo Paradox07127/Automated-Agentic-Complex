@@ -13,6 +13,10 @@ COMPANION_SUPPORT_DIR = Path.home() / "Library/Application Support/local.agentic
 
 # Files earlier versions wrote window titles into; nothing reads them.
 OLD_LOGS = ("capture.jsonl", "capture-judge.jsonl", "proactive-judge.jsonl")
+# Local service logs and temporary uploads belong to the state directory, outside the installed components.
+MOTION_RUN = "motion-run"
+MOCAP_RUN = "mocap-run"
+OLD_MOTION_CACHES = ("motion-cache", "mocap-cache")
 CHARACTER_AGENT = "character-agent"
 RUNNER = "runner"
 WORKSPACE_DB = "character-workspace.sqlite"

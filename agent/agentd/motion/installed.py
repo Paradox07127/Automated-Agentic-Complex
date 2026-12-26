@@ -11,7 +11,6 @@ from voice.providers.local_proc import FAILED
 
 COMPONENT = "service.motion"
 OLDEST = "1.2"  # the first whose models server.py reads; the shell's is in protocol/ui-bridge/components.mts
-RUN_DIR = "motion-run"  # in the state directory
 
 
 class Server(InstalledService):

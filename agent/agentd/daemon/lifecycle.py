@@ -10,7 +10,6 @@ from daemon.inbox import forget_set_aside
 from infra import paths
 from infra.platform import lock_file
 from infra.store import SUFFIXES, USER_VERSION, DataLifecycle, checkpoint, compact
-from motion.installed import RUN_DIR
 from motion.performer import TRIED_DIR
 from observation.blacklist import Blacklist
 
@@ -105,10 +104,14 @@ def _reset(state_dir):
     for path in (state_dir / "inbox.json", paths.focus(state_dir),
                  *(Path(f"{store}{suffix}") for store in (runs, workspace) for suffix in SUFFIXES)):
         kept += forget_set_aside(path)
-    for directory in (state_dir / TRIED_DIR, state_dir / RUN_DIR, paths.rig_cache(state_dir), state_dir / "trace-archive",
-                      paths.runner(state_dir)):
-        if directory.exists():
-            shutil.rmtree(directory)
+    # An interrupted video upload can remain here until the next use of motion capture, which may never come.
+    names = (TRIED_DIR, paths.MOTION_RUN, paths.MOCAP_RUN, *paths.OLD_MOTION_CACHES, "trace-archive")
+    for directory in (paths.rig_cache(state_dir), paths.runner(state_dir), *(state_dir / name for name in names)):
+        try:
+            if directory.exists():
+                shutil.rmtree(directory)
+        except OSError:
+            kept.append(directory)
     # Last: one that cannot be saved stops no deletion.
     forget_user_titles(state_dir)
     kept += forget_set_aside(state_dir / BINDINGS)
