@@ -19,6 +19,7 @@ type Kind = (typeof PLUGINS)[number]['outbound'][number];
 /** One reading that can leave the machine: on (null: a switch it depends on was not read), and the row its switch lives on. */
 interface Source {
   kind: Kind;
+  lane: Lane;
   label: string;
   row: string;
   detail?: string;
@@ -36,10 +37,10 @@ interface Stop {
   dim?: boolean;
 }
 
-type Lane = Kind | 'external' | 'background';
+type Lane = 'kernel' | 'background' | 'tts' | 'motion' | 'mocap' | 'collaboration' | 'handoff' | 'external';
 
-/** The outbound kinds that name a service, with the row that sets it up; the other kinds are readings the engines interpret. */
-const SERVICE: Partial<Record<Lane, { readonly label: string; row: string }>> = {
+/** Where each lane ends, with the row that sets it up. */
+const SERVICE: Record<Lane, { readonly label: string; row: string }> = {
   kernel: { get label() { return i18next.t('settings:outbound.modelService'); }, row: 'kcur' },
   background: { get label() { return labelOf('background'); }, row: 'background' },
   tts: { get label() { return i18next.t('settings:outbound.ttsService'); }, row: 'voiceProvider' },
@@ -53,8 +54,6 @@ const SERVICE: Partial<Record<Lane, { readonly label: string; row: string }>> = 
 /** The speech engines that run on this computer, as agentd reports them and as `voice_provider` names them. */
 const LOCAL_VOICE: ReadonlySet<string> = new Set(['local-gsv', 'local-breeze']);
 const LOCAL_VOICE_PROVIDER: ReadonlySet<string> = new Set(['gsv_cpp', 'breeze_cpp']);
-
-const laneOf = ({ kind }: Source): Lane => (kind === 'memory' || kind === 'timeline' ? 'external' : SERVICE[kind] ? kind : 'kernel');
 
 /** The engine in force for the chat or the background work: `of` is the ACP agent, or the service Pi asks, `svc` unless it has its own. */
 function engineOf(w: WireRuntimePublic, where: keyof WireRuntimePublic['routes'], svc: string) {
@@ -96,27 +95,28 @@ function useSources(): Source[] {
   const readsWindow = plugins.computer_use || plugins.screen_reading;
   const wintext = read('wintext', 'wintext');
   const shots = read('shot', 'shot', shot);
-  return [
-    { kind: 'kernel', label: label('chat'), row: 'plugins.light_ai', on: plugins.light_ai },
-    { kind: 'activity', label: i18next.t('settings:feature.outbound.activity'), row: 'plugins.screen_awareness', on: sending('activity', plugins) },
-    { kind: 'actions', label: i18next.t('settings:feature.outbound.actions'), row: 'wintext', on: read('actions', 'wintext') },
+  // In the page's order; null: no row while its feature is off.
+  const table: Record<Kind, Omit<Source, 'kind'> | null> = {
+    kernel: { lane: 'kernel', label: label('chat'), row: 'plugins.light_ai', on: plugins.light_ai },
+    activity: { lane: 'kernel', label: i18next.t('settings:feature.outbound.activity'), row: 'plugins.screen_awareness', on: sending('activity', plugins) },
+    actions: { lane: 'kernel', label: i18next.t('settings:feature.outbound.actions'), row: 'wintext', on: read('actions', 'wintext') },
     // Computer use and 屏幕识读 read the window they work in whatever the switch says; without Accessibility none is read.
-    { kind: 'wintext', label: label('wintext'), row: 'wintext', ...(noAccess && { detail: i18next.t('settings:outbound.noAccessibility') }), on: readsWindow || wintext, background: plugins.computer_use || wintext },
-    { kind: 'typing', label: label('typing'), row: 'typing', on: read('typing', 'typing') },
+    wintext: { lane: 'kernel', label: label('wintext'), row: 'wintext', ...(noAccess && { detail: i18next.t('settings:outbound.noAccessibility') }), on: readsWindow || wintext, background: plugins.computer_use || wintext },
+    typing: { lane: 'kernel', label: label('typing'), row: 'typing', on: read('typing', 'typing') },
     // The background engine describes what 屏幕识读 takes; computer use shows its own to the chat engine alone.
-    { kind: 'shot', label: label('shot'), row: 'shot', ...(used && { detail: i18next.t('settings:outbound.shotsToday', { used: used.used, limit: used.limit }) }), on: shots, background: allowed(plugins.screen_reading, shots) },
-    { kind: 'bgshot', label: label('bgshot'), row: 'bgshot', on: read('bgshot', 'bgshot', shot) },
-    { kind: 'agent_sessions', label: label('agentSessions'), row: 'plugins.coding_sessions', on: read('agent_sessions', 'agent_sessions') },
-    { kind: 'tts', label: label('tts'), row: 'plugins.voice', on: sending('tts', plugins) },
-    { kind: 'collaboration', label: i18next.t('settings:feature.outbound.collaboration'), row: 'plugins.screen_live', on: sending('collaboration', plugins) },
-    ...(['motion', 'mocap'] as const).filter((k) => sending(k, plugins)).map((k) => ({ kind: k, label: label(k), row: k === 'motion' ? 'plugins.motion_generation' : 'plugins.motion_capture', on: true })),
-    ...(sending('handoff', plugins) ? [{ kind: 'handoff' as const, label: i18next.t('settings:feature.outbound.handoff'), row: 'plugins.personal_agent', on: true }] : []),
+    shot: { lane: 'kernel', label: label('shot'), row: 'shot', ...(used && { detail: i18next.t('settings:outbound.shotsToday', { used: used.used, limit: used.limit }) }), on: shots, background: allowed(plugins.screen_reading, shots) },
+    bgshot: { lane: 'kernel', label: label('bgshot'), row: 'bgshot', on: read('bgshot', 'bgshot', shot) },
+    agent_sessions: { lane: 'kernel', label: label('agentSessions'), row: 'plugins.coding_sessions', on: read('agent_sessions', 'agent_sessions') },
+    tts: { lane: 'tts', label: label('tts'), row: 'plugins.voice', on: sending('tts', plugins) },
+    collaboration: { lane: 'collaboration', label: i18next.t('settings:feature.outbound.collaboration'), row: 'plugins.screen_live', on: sending('collaboration', plugins) },
+    motion: sending('motion', plugins) ? { lane: 'motion', label: label('motion'), row: 'plugins.motion_generation', on: true } : null,
+    mocap: sending('mocap', plugins) ? { lane: 'mocap', label: label('mocap'), row: 'plugins.motion_capture', on: true } : null,
+    handoff: sending('handoff', plugins) ? { lane: 'handoff', label: i18next.t('settings:feature.outbound.handoff'), row: 'plugins.personal_agent', on: true } : null,
     // An outside program reads her shared memories and /integration/timeline.
-    ...(sending('memory', plugins) ? [
-      { kind: 'memory' as const, label: i18next.t('settings:feature.outbound.memory'), row: 'plugins.external_access', on: true },
-      { kind: 'timeline' as const, label: i18next.t('settings:outbound.timeline'), row: 'wintext', on: allowed(plugins.screen_awareness, on('wintext')) },
-    ] : []),
-  ];
+    memory: sending('memory', plugins) ? { lane: 'external', label: i18next.t('settings:feature.outbound.memory'), row: 'plugins.external_access', on: true } : null,
+    timeline: sending('timeline', plugins) ? { lane: 'external', label: i18next.t('settings:outbound.timeline'), row: 'wintext', on: allowed(plugins.screen_awareness, on('wintext')) } : null,
+  };
+  return (Object.keys(table) as Kind[]).flatMap((kind) => (table[kind] ? [{ kind, ...table[kind] }] : []));
 }
 
 /** 外部数据流向: what she reads, redaction and the lists, then one lane per service, the background engine's own while it is another one; each node opens its row. */
@@ -141,15 +141,15 @@ export function OutboundPlate() {
   const chatReady = !split || chat.ready;
 
   const laneTo = (lane: Lane, from: Source[], ready = true) => ({ lane, from, ready, live: ready && from.some((s) => s.on === true) });
-  const lanes = [...new Set(sources.map(laneOf))].map((lane) => laneTo(lane, sources.filter((s) => laneOf(s) === lane), lane !== 'kernel' || chatReady));
-  const toWork = split ? sources.filter((s) => laneOf(s) === 'kernel').map((s) => ({ ...s, on: s.background === undefined ? s.on : s.background })).filter((s) => s.on !== false) : [];
+  const lanes = [...new Set(sources.map((s) => s.lane))].map((lane) => laneTo(lane, sources.filter((s) => s.lane === lane), lane !== 'kernel' || chatReady));
+  const toWork = split ? sources.filter((s) => s.lane === 'kernel').map((s) => ({ ...s, on: s.background === undefined ? s.on : s.background })).filter((s) => s.on !== false) : [];
   const second = toWork.length ? laneTo('background', toWork, work!.ready) : null;
   if (second) lanes.splice(lanes.findIndex((l) => l.lane === 'kernel') + 1, 0, second);
   const voiceLocal = diag.voiceSource ? LOCAL_VOICE.has(diag.voiceSource.provider) : LOCAL_VOICE_PROVIDER.has(String(model.value('voiceProvider')));
   const live = model.value('liveModel');
   const voiceName = (diag.voiceSource && voiceSource(diag.voiceSource.provider)) ?? VOICE_PROVIDERS.find((p) => p.value === model.value('voiceProvider'))?.label ?? null;
   // The lanes of the motion services, outside programs and sessions show only while their features run.
-  const value: Record<string, string | null> = {
+  const value: Record<Lane, string | null> = {
     kernel: chat ? engineValue(chat, chatReady) : kernelName,
     background: work && engineValue(work, work.ready),
     tts: voiceLocal ? t('outbound.local') : voiceName,
@@ -173,7 +173,7 @@ export function OutboundPlate() {
         <span className={styles.head} data-col="3">{t('outbound.colFilter')}</span>
         <span className={styles.head} data-col="5">{t('outbound.colDest')}</span>
         {lanes.map(({ lane, from, ready, live }) => {
-          const dest = SERVICE[lane]!;
+          const dest = SERVICE[lane];
           return [
             <div key={`${lane}-src`} className={styles.cell} data-col="1" data-live={live}>
               {from.map((s) => (
@@ -191,7 +191,7 @@ export function OutboundPlate() {
             ),
             <span key={`${lane}-g2`} className={styles.gut} data-col="4" data-live={live} aria-hidden="true" />,
             <div key={`${lane}-dst`} className={styles.cell} data-col="5">
-              <StopNode stop={{ label: dest.label, value: value[lane] ?? null, row: dest.row, dim: !live }} onGo={() => goRow(dest.row)} />
+              <StopNode stop={{ label: dest.label, value: value[lane], row: dest.row, dim: !live }} onGo={() => goRow(dest.row)} />
             </div>,
           ];
         })}
