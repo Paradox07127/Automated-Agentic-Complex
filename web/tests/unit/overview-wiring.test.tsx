@@ -8,7 +8,7 @@ import { createDispatcher } from '../../src/bridge/fake/agentd';
 import { createQueryClient } from '../../src/data/queryClient';
 import { sortPending, versionOf, type Approval, type Question } from '../../src/domain';
 import { mockRoutes, type MockRoute } from '../../src/mock';
-import { NOW, WIRE_DIAG_BUDGET, WIRE_DIAG_CONNECTIONS, WIRE_DIAG_GATE, WIRE_RUNTIME } from '../../src/mock/fixtures';
+import { NOW, WIRE_APPROVALS, WIRE_DIAG_BUDGET, WIRE_DIAG_CONNECTIONS, WIRE_DIAG_GATE, WIRE_RUNTIME } from '../../src/mock/fixtures';
 import { A1, A2, A3, Q1 } from '../../src/mock/fixtures/ids';
 import { overviewOf, readSnapshot, type OverviewSnapshot } from '../../src/data/overview';
 import { useOverview } from '../../src/data/overview';
@@ -24,13 +24,8 @@ const WIRE_SIDE: MockRoute[] = [
   { method: 'GET', path: '/diag/state', handler: () => ({ status: 200, body: { budget: WIRE_DIAG_BUDGET, gate: WIRE_DIAG_GATE, connections: WIRE_DIAG_CONNECTIONS } }) },
 ];
 
-/** `hold(path)` keeps a request waiting until it answers its own promise; it answers immediately with `null`. */
-function serve(extra: MockRoute[] = [], hold: (path: string) => Promise<void> | null = () => null) {
-  const dispatch = createDispatcher([...mockRoutes, ...WIRE_SIDE, ...extra]);
-  return vi.spyOn(getBridge().agentd, 'request').mockImplementation(async (method, path, body) => {
-    await hold(path);
-    return dispatch(method, path, body);
-  });
+function serve(extra: MockRoute[] = []) {
+  return vi.spyOn(getBridge().agentd, 'request').mockImplementation(createDispatcher([...mockRoutes, ...WIRE_SIDE, ...extra]));
 }
 
 function gate() {
@@ -113,14 +108,13 @@ describe('overview writes', () => {
 });
 
 describe('overview feed', () => {
-  function live(on = true, client = createQueryClient(), hold?: (path: string) => Promise<void> | null) {
-    const spy = serve([], hold);
+  function live(on = true, client = createQueryClient(), handler?: MockRoute['handler']) {
+    serve(handler ? [{ method: 'GET', path: '/agent/snapshot', handler }] : []);
     let emit: (e: StreamEvent) => void = () => {};
     const feed = vi.spyOn(getBridge().feed, 'subscribe').mockImplementation((onEvent) => ((emit = onEvent), () => {}));
     const wrapper = ({ children }: { children: ReactNode }) => <QueryClientProvider client={client}>{children}</QueryClientProvider>;
     const hook = renderHook(() => useOverview(on), { wrapper });
-    const snapshots = () => spy.mock.calls.filter(([, p]) => p.startsWith('/agent/snapshot')).length;
-    return { hook, feed, snapshots, send: (event: string) => act(() => emit({ event, id: null, data: '{}' })) };
+    return { hook, feed, send: (event: string) => act(() => emit({ event, id: null, data: '{}' })) };
   }
 
   it('shows no cached request and holds no feed once the plug-ins that own the snapshot are off', async () => {
@@ -132,26 +126,31 @@ describe('overview feed', () => {
     expect(feed).not.toHaveBeenCalled();
   });
 
-  it('reads a cached snapshot again when a page comes back, so a settled or expired approval goes', async () => {
+  it('drops a cached approval already settled when the page reopens', async () => {
     const client = createQueryClient();
     serve();
     client.setQueryData(['overview', 'snapshot'], await readSnapshot());
     vi.restoreAllMocks();
-    const { snapshots } = live(undefined, client);
-    await waitFor(() => expect(snapshots()).toBe(1));
+    const { hook } = live(true, client, () => ({ status: 200, body: { approvals: null } }));
+    await waitFor(() => expect(hook.result.current.data.pending).toEqual([]));
   });
 
-  it('an event that lands while a read is under way reads again once that read ends', async () => {
-    let held: ReturnType<typeof gate> | null = null;
-    const { hook, snapshots, send } = live(undefined, undefined, (p) => (p.startsWith('/agent/snapshot') && held ? held.wait : null));
-    await waitFor(() => expect(hook.result.current.q.isSuccess && !hook.result.current.q.isFetching).toBe(true));
-    const n = snapshots();
-    const first = (held = gate());
+  it.each(['first', 'later'])('keeps an approval arriving during the %s read', async (when) => {
+    const held = gate();
+    let hold = when === 'first', arrived = false;
+    const { hook, send } = live(true, createQueryClient(), async () => {
+      const approvals = arrived ? WIRE_APPROVALS : [];
+      if (hold) await held.wait;
+      return { status: 200, body: { approvals: { approvals } } };
+    });
+    if (!hold) {
+      await waitFor(() => expect(hook.result.current.q.isSuccess).toBe(true));
+      hold = true;
+      send('approval');
+    }
+    arrived = true;
     send('approval');
-    await waitFor(() => expect(snapshots()).toBe(n + 1));
-    send('approval');
-    held = null;
-    first.open();
-    await waitFor(() => expect(snapshots()).toBe(n + 2));
+    held.open();
+    await waitFor(() => expect(hook.result.current.data.pending.some((p) => p.id === A2)).toBe(true));
   });
 });

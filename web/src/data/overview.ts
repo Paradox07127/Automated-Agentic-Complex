@@ -56,9 +56,8 @@ export function useOverview(on: boolean) {
   // A page that mounts reads it again: an approval in a cached one may be settled or expired.
   const q = useKeptError(useQuery({ queryKey: ['overview', 'snapshot'], queryFn: readSnapshot, enabled: on, staleTime: Number.POSITIVE_INFINITY, refetchOnMount: 'always' }));
 
-  const live = on && q.data !== undefined;
   useEffect(() => {
-    if (!live) return;
+    if (!on) return;
     let busy = false;
     let due: 'snapshot' | 'all' | null = null;
     let briefDue = false;
@@ -92,7 +91,7 @@ export function useOverview(on: boolean) {
         void reload('all');
       },
     );
-  }, [live, client]);
+  }, [on, client]);
 
   // A disabled query still returns what it cached while it was on.
   const read = on ? q.data : undefined;
