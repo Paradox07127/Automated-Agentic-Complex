@@ -39,7 +39,7 @@ function harness(o: { panel?: LiveStreamPorts['panel']; enabled?: boolean; state
     feed: null as ((e: { event: string; data: string }) => void) | null,
     reload: null as (() => void) | null,
     now: 1_000_000,
-    stateStatus: 200, taken: true,
+    stateStatus: 200, taken: true, interruptStatus: 200,
     panel: false, paused: false,
     /** Each share opened: what it was asked for, its receivers, whether it was stopped, and how often a picture was asked for at once. */
     shares: [] as { options: ShareOptions; send(f: DesktopFrame): Promise<void>; failed(reason: string): void; stopped: boolean; refreshed: number }[],
@@ -77,6 +77,7 @@ function harness(o: { panel?: LiveStreamPorts['panel']; enabled?: boolean; state
       }
       if (method === 'POST' && path === '/live/input') {
         h.inputs.push(body);
+        if ((body as { phase: string }).phase === 'interrupt') return { status: h.interruptStatus, body: {} };
         if ((body as { phase: string }).phase === 'panel' && o.review) return { status: 200, body: await o.review };
         return { status: 200, body: { ok: true } };
       }
@@ -113,8 +114,9 @@ async function streaming(o: Parameters<typeof harness>[0] = {}) {
   return { h, stream };
 }
 
-test('Escape pressed twice within a second elsewhere stops her as the bar\'s stop does; once, too slow or our own does not', async () => {
-  const { h, stream } = await streaming({ state: { ...ON, watch_input: true } });
+test('Escape twice elsewhere stops the current step and can be retried after a failed stop', async () => {
+  const shown: string[] = [];
+  const { h, stream } = await streaming({ state: { ...ON, watch_input: true }, notice: code => shown.push(code) });
   const acting = (token: string) =>
     h.feed?.({ event: 'live.notice', data: JSON.stringify({ session_id: 'session', code: 'acting', token }) });
   const escape = (at: number, own = false) => stream.event('input.activity', { kind: 'key', own, key: 'escape', at });
@@ -127,20 +129,37 @@ test('Escape pressed twice within a second elsewhere stops her as the bar\'s sto
   escape(11.5, true);
   escape(12.2);
   assert.deepEqual(h.inputs, []);
+  h.interruptStatus = 503;
   escape(13.1);
   assert.deepEqual(h.inputs,
     [{ session_id: 'session', phase: 'interrupt', mode: 'act', token: 'one' }]);
+  await settle();
+  assert.equal(shown.at(-1), 'connectionError');
+  h.interruptStatus = 200;
   escape(13.2);
-  assert.equal(h.inputs.filter(i => (i as { phase: string }).phase === 'interrupt').length, 1);
+  escape(13.3);
+  await settle();
+  assert.deepEqual(h.inputs[1], h.inputs[0]);
+  escape(13.4);
+  escape(13.5);
+  assert.equal(h.inputs.length, 2, 'the acknowledged stop disarms Escape');
   acting('two');
   escape(14);
   acting('three');
   escape(14.1);
-  assert.equal(h.inputs.filter(i => (i as { phase: string }).phase === 'interrupt').length, 1);
+  assert.equal(h.inputs.length, 2);
   h.feed?.({ event: 'live.notice', data: JSON.stringify({ session_id: 'session', code: 'interrupted' }) });
   await settle();
-  assert.deepEqual(h.calls.filter(([op]) => op === 'input.watch').map(([, p]) => p).slice(1),
+  assert.deepEqual(h.calls.filter(([op]) => op === 'input.watch').map(([, p]) => p).slice(-2),
     [{ enabled: true, escape: false }, { enabled: false }]);
+  h.interruptStatus = 503;
+  acting('four');
+  escape(16);
+  escape(16.1);
+  h.live({ ...ON, session_id: 'next', watch_input: true });
+  h.feed?.({ event: 'live.notice', data: JSON.stringify({ session_id: 'next', code: 'acting', token: 'four' }) });
+  await settle();
+  assert.equal(shown.at(-1), 'acting', 'the old session lost its stop reply');
   stream.agentd(false);
 });
 

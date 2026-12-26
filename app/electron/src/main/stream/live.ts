@@ -1,7 +1,7 @@
 // User-initiated collaboration only: the shared pictures of the displays, or of the front window alone.
 import { createHash } from 'node:crypto';
 import type { CollaborationState } from '../../../../../protocol/ui-bridge/desktop.mts';
-import { collaborationState } from './summary.ts';
+import { collaborationState, interruptDone } from './summary.ts';
 import { FrameChanges, type DecodePixels } from './changes.ts';
 import type { PageAnchor, PageFit, PageSurface } from './page-surface.ts';
 import { barFocusSafe, focusClear, type FrameHub, type DesktopFrame, type Share } from './frames.ts';
@@ -282,9 +282,14 @@ export class LiveStream {
       return;
     }
     this.escapeAt = null;
-    this.inputToken = null;
     this.ports.log('LIVE stop by escape twice');
-    void this.input('interrupt', 'act', { token });
+    const id = this.sessionId;
+    void this.input('interrupt', 'act', { token }).then(reply => {
+      if (id !== this.sessionId || token !== this.inputToken) return;
+      if (!interruptDone(reply)) return this.ports.notice('connectionError');
+      this.inputToken = null;
+      this.syncWatch();
+    });
   }
 
   ownCaptureRecent(): boolean {

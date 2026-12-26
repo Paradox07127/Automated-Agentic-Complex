@@ -1,6 +1,7 @@
 // The collaboration bar without its window: what it shows, the user's words on their way to agentd, and the microphone.
 // While 协作时一直听我说 is on it opens takes by itself, and never while she speaks: nothing takes her own voice out.
 import { randomUUID } from 'node:crypto';
+import { interruptDone } from './summary.ts';
 import { type PanelRequest, RESPONDING_PHASES } from '../../common/capture.ts';
 import { i18n } from '../../common/i18n.ts';
 import { normalizeTranscript, type Recorder, type StartFailure, type StopFailure, type TakeSink } from '../../common/recorder.ts';
@@ -211,7 +212,8 @@ export class Bar {
   }
 
   notice(code: string, request?: PanelRequest): void {
-    this.told(code, request);
+    if (code === 'connectionError') this.say(code);
+    else this.told(code, request);
     this.draw();
   }
 
@@ -416,7 +418,6 @@ export class Bar {
   private stop(): void {
     if (!this.acting) return;
     this.post('interrupt', { mode: 'act', token: this.acting.token });
-    this.acting = null;
   }
 
   private decide(act: 'confirm' | 'decline' | 'dismiss', text?: string): void {
@@ -671,17 +672,18 @@ export class Bar {
 
   /** `asked` false: a take that opened by itself begins, which never takes the keyboard from the user. */
   private post(phase: string, fields: Record<string, unknown>, asked = true): void {
-    const pauses = this.pauses;
-    this.chain = this.chain.then(() => this.deliver(phase, fields, pauses, asked)).catch(() => {
-      if (this.closed || this.ended) return;
+    const pauses = this.pauses, draft = fields.draft_id;
+    const gone = () => this.closed || !!this.ended || (phase === 'interrupt' && this.acting?.token !== fields.token) ||
+      (phase === 'draft_begin' && this.take?.id !== draft && this.draft?.id !== draft);
+    this.chain = this.chain.then(() => this.deliver(phase, fields, pauses, asked, gone)).catch(() => {
+      if (gone()) return;
       this.o.log(phase + ' connection failed');
       this.refuse(phase, 'connectionError', 'uncertain');
     }).then(() => this.draw());
   }
 
-  private async deliver(phase: string, fields: Record<string, unknown>, pauses: number, asked: boolean): Promise<void> {
+  private async deliver(phase: string, fields: Record<string, unknown>, pauses: number, asked: boolean, gone: () => boolean): Promise<void> {
     const draft = fields.draft_id, begins = phase === 'draft_begin', acts = phase === 'text' || phase === 'confirm';
-    const gone = () => this.closed || !!this.ended || (begins && this.take?.id !== draft && this.draft?.id !== draft);
     if (gone()) return;
     let unbound = false;
     if ((begins || acts) && ((!asked && this.o.hasKeyboard()) || !await this.o.yieldFocus())) {
@@ -706,7 +708,11 @@ export class Bar {
     const r = await this.o.input({ mode: 'auto', ...fields, phase, ...(unbound && { unbound }), ...(target && { target }) });
     // Also when the session ended meanwhile: what agentd took is not left as unsent.
     if (phase === 'text' && r.status === 200) this.sent('accepted');
-    if (gone() || phase === 'draft_discard' || (phase === 'interrupt' && r.status === 409 && r.body?.error === 'stale_turn')) return;
+    if (gone() || phase === 'draft_discard') return;
+    if (phase === 'interrupt' && interruptDone(r)) {
+      this.acting = null;
+      return;
+    }
     this.o.log(phase + ' status=' + r.status);
     if (r.status === 200) {
       if (begins && this.take?.asked && this.take.id === draft) void this.open(this.take);
@@ -716,6 +722,7 @@ export class Bar {
   }
 
   private refuse(phase: string, code: string, text: 'failed' | 'uncertain'): void {
+    if (phase === 'interrupt') return this.say(code);
     if (phase === 'text') this.sent(text);
     else if (phase === 'draft_begin') this.drop();
     this.told(code, undefined, true);

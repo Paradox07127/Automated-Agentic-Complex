@@ -1,6 +1,11 @@
 // Only these fields reach the desktop panels: no action token, request, audio, image or proposal.
 import type { CollaborationState } from '../../../../../protocol/ui-bridge/desktop.mts';
 import { RESPONDING_PHASES } from '../../common/capture.ts';
+import type { AgentdReply } from '../../common/screen-context.ts';
+
+export function interruptDone(r: AgentdReply): boolean {
+  return r.status === 200 || r.status === 409 && r.body?.error === 'stale_turn';
+}
 
 const phases: CollaborationState['phase'][] = ['review', 'manual', 'acting', 'listening', 'transcribing', 'responding',
   'dormant', 'waking', 'reconnecting'];

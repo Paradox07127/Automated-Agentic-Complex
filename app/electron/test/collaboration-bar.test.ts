@@ -234,6 +234,28 @@ test('a request that waited can be stopped once it starts, and a late notice of 
   }
 });
 
+test('stop can be retried after a lost request, without a late failure changing the next step', async () => {
+  const s = setup(), late = Promise.withResolvers<AgentdReply>();
+  s.bar.notice('acting', { token: 'one', label: '填写合计' });
+  s.reply = () => ({ status: 503, body: {} });
+  s.bar.act('stop', {});
+  await settle();
+  assert.deepEqual([s.view!.stops, s.view!.status], [true, said('failed')]);
+  s.reply = () => late.promise;
+  s.bar.act('stop', {});
+  await settle();
+  s.bar.notice('interrupted');
+  s.bar.notice('acting', { token: 'two', label: '显示报表' });
+  late.reject(new Error('lost response'));
+  await settle();
+  assert.deepEqual([s.view!.stops, s.view!.status], [true, '显示报表']);
+  s.reply = () => ({ status: 200, body: {} });
+  s.bar.act('stop', {});
+  await settle();
+  assert.deepEqual(s.posts.map(p => p.token), ['one', 'one', 'two']);
+  assert.equal(s.view!.stops, false);
+});
+
 test('a late notice of a request that began while the user spoke brings no stop back', async () => {
   const s = setup(), press = s.bar.press();
   press('start');
