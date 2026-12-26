@@ -93,6 +93,12 @@ export function rendererReports(o: ReportPorts) {
     (sent) => request('GET', `/behavior/motion_edits?character_id=${encodeURIComponent(sent.character)}`, undefined));
 
   let shown = { visible: true, reason: null as string | null };
+  // The host orders playback receipts, but their HTTP replies can cross.
+  let cameraPlayback: Body<A2c['playback']> | null = null;
+  const clearSpeech = () => {
+    if (cameraPlayback) o.ownLine?.(false);
+    cameraPlayback = null;
+  };
   const putVisibility = putter('/avatar/visibility', () => (o.agentdRunning()
     ? { ...shown, dock_open: o.dockOpen?.() ?? false, weapon_hidden: o.weaponHidden() } : null), (a) => a.status === 0 || a.status >= 500);
   // The link's own connection_lost receipt has no utterance_id: an open speech's comes from its started.
@@ -119,9 +125,10 @@ export function rendererReports(o: ReportPorts) {
       onPlayback: (body: Body<A2c['playback']>) => {
         o.speechChanged?.();
         notePlayback(body);
+        if (shown.visible && (body.state === 'started' || cameraPlayback?.speech_id === body.speech_id)) cameraPlayback = body;
         void request('POST', '/speech/playback', body).then(({ status: answer, reply }) => {
           if (answer !== 200) o.log(`playback forward speech_id=${body.speech_id} status=${answer}`);
-          else o.ownLine?.(reply.own === true);
+          else if (cameraPlayback === body) o.ownLine?.(reply.own === true);
         });
       },
       touchSettings: () => touchSettings(o.settings(), shellPlatform()),
@@ -132,6 +139,7 @@ export function rendererReports(o: ReportPorts) {
     linkEvent: (e: LinkEvent) => {
       // agentd forgets her body at each PUT, so the renderer that connects next puts its table even if it is the same.
       if (e.kind === 'lost') {
+        clearSpeech();
         capabilities = null;
         character = null;
         link += 1;
@@ -140,6 +148,7 @@ export function rendererReports(o: ReportPorts) {
         return;
       }
       if (e.kind === 'layers') putVisibility();
+      if (e.kind === 'character' && (e.event.kind === 'changed' || e.event.kind === 'lateChanged')) clearSpeech();
       // Loaded again with the same table: agentd lets her try the motions the old package's files refused.
       if (e.kind === 'character' && e.event.kind === 'changed' && e.event.id === capabilities?.character_id) deliver(true);
       if (e.kind === 'hello') dispatchesUnit = e.hello.capabilities.includes('dispatch_unit');
@@ -155,10 +164,12 @@ export function rendererReports(o: ReportPorts) {
       deliver();
     },
     visibility: (hidden: boolean, reason: string) => {
+      if (hidden) clearSpeech();
       shown = { visible: !hidden, reason };
       putVisibility();
     },
     agentdReady: () => {
+      clearSpeech();
       run += 1;
       putVisibility();
       deliver();

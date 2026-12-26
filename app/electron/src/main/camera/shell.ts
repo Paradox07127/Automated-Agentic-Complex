@@ -37,17 +37,20 @@ export function shellCamera(o: ShellCameraOptions): ShellCamera {
   const closeup = new CameraCloseupDriver({ setting: () => settings().render_camera_auto_closeup, link: o.link });
   let heard = () => {};
   const unlink = o.link.on((e) => {
-    if (e.kind === 'hello' || e.kind === 'lost') closeup.end();
+    if (e.kind === 'hello' || e.kind === 'lost') { heard(); closeup.end(); }
     if (e.kind !== 'message') return;
     if (e.message.type === 'reaction') closeup[e.message.phase](e.message.trigger);
     if (e.message.type !== 'playback') return;
     heard();
-    heard = o.link.speaking ? () => {} : afterSeconds(SILENCE, () => closeup.ended('speech'));
+    if (!o.link.speaking && closeup.holdsSpeech) heard = afterSeconds(SILENCE, () => closeup.ended('speech'));
   });
   const poses = new AvatarPoses(o);
   return {
     camera, closeup, poses,
-    ownLine: (goesOn) => closeup[goesOn ? 'began' : 'ended']('speech'),
+    ownLine: (goesOn) => {
+      if (!goesOn) { heard(); closeup.ended('speech'); }
+      else if (o.link.speaking) closeup.began('speech');
+    },
     stop: () => { unlink(); heard(); closeup.end(); },
   };
 }

@@ -8,7 +8,7 @@ import { settingRows } from '../src/common/looks.ts';
 import { HostLink } from '../src/main/renderer/link.ts';
 import { rendererReports } from '../src/main/renderer/reports.ts';
 import { FakeAvatar, linkEnd } from './fake-avatar.ts';
-import { until } from './wait.ts';
+import { settle, until } from './wait.ts';
 
 const LINKS = { think_loop: { hold_seconds: 4 } };
 
@@ -44,6 +44,49 @@ test('the bubble plays from a clause\'s start, and ends or stops with it, also w
   clause('2', 'started', 'u2');
   clause('2', 'failed', 'u2');
   assert.deepEqual(reports.playback(), { u1: 'stopped', u2: 'stopped' });
+});
+
+test('late speech replies cannot move the camera after a stop, a new line or a change of renderer', async () => {
+  const pending: ((own: boolean) => void)[] = [];
+  let near = false;
+  const reports = rendererReports({
+    agentd: { request: () => new Promise((resolve) => pending.push((own) => resolve({ status: 200, body: Buffer.from(JSON.stringify({ own })) }))) },
+    agentdRunning: () => false, withBodyState: (put) => put(null), settings: () => ({}), weaponHidden: () => false, log: () => {},
+    motionEdits: () => {}, ownLine: (speaking) => { near = speaking; },
+  });
+  const play = (speech_id: string, state: 'started' | 'ended') => {
+    reports.options.onPlayback({ speech_id, clause_id: 'c', state, sample: 0, rate: 48000 });
+    const answer = pending.shift()!;
+    return (own: boolean) => { answer(own); return settle(); };
+  };
+  const first = play('one', 'started');
+  await play('one', 'ended')(false);
+  await first(true);
+  assert.equal(near, false, 'already over');
+  const older = play('two', 'started');
+  await play('three', 'started')(true);
+  await older(false);
+  await play('two', 'ended')(false);
+  assert.equal(near, true, 'still speaking');
+  await play('three', 'ended')(false);
+  assert.equal(near, false);
+  for (const reset of [
+    () => reports.linkEvent({ kind: 'lost', reason: 'EOF' }),
+    () => reports.linkEvent({ kind: 'character', event: { kind: 'changed', id: 'other' } }),
+    () => reports.agentdReady(),
+    () => reports.visibility(true, 'user'),
+  ]) {
+    const delayed = play('before', 'started');
+    reset();
+    reports.visibility(false, 'user');
+    await delayed(true);
+    assert.equal(near, false);
+  }
+  reports.visibility(true, 'user');
+  const hidden = play('hidden', 'started');
+  reports.visibility(false, 'user');
+  await hidden(true);
+  assert.equal(near, false);
 });
 
 test('agentd hears whether she is shown at each change while it runs, and when it starts, again when that is lost and her renderer went meanwhile', async () => {

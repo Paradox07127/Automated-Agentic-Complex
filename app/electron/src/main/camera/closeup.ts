@@ -24,6 +24,8 @@ export class CameraCloseupDriver {
     this.ports = ports;
   }
 
+  get holdsSpeech(): boolean { return this.running.has('speech'); }
+
   began(event: CloseupEvent): void {
     if (this.ports.link.hidden || this.ports.setting() !== 'events') return;
     this.running.add(event);

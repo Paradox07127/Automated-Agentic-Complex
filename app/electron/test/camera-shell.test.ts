@@ -72,6 +72,7 @@ async function closeupRig(saved: Record<string, unknown>, own: string[] = []) {
     agentdRunning: () => false, withBodyState: (put) => put(null), settings: () => ({}), weaponHidden: () => false, log: () => {},
     motionEdits: () => {}, ownLine: (goesOn) => camera!.ownLine(goesOn) });
   const link = new HostLink({ ...linkEnd(dir), pid: 4242, build: { git: 't', version: 't' }, fps: () => ({ userFps: 60, batteryLow: true }), log: () => {}, ...reports.options });
+  link.on(reports.linkEvent);
   camera = shellCamera({ link, configPath, save: () => {}, restartAvatar: () => {}, figure: () => link.avatarFrame, overlay: null, log: () => {} });
   await link.start();
   link.rendererStarted();
@@ -172,8 +173,8 @@ test('nothing brings her near while the setting is off or she is hidden; turned 
   }
 });
 
-test('a link lost during a pat takes her back once the same avatar connects again', async () => {
-  const rig = await closeupRig({ render_camera_auto_closeup: 'events' });
+test('after a link loss only a new line can bring her back into close-up', async () => {
+  const rig = await closeupRig({ render_camera_auto_closeup: 'events' }, ['next']);
   try {
     const first = await rig.connect();
     rig.touch(first, 'pat', 'began');
@@ -182,7 +183,12 @@ test('a link lost during a pat takes her back once the same avatar connects agai
     assert.ok(await until(2, () => !rig.link.connected));
     const again = await rig.connect();
     assert.ok(await until(1, () => rig.asked(again).length === 1));
+    rig.camera.ownLine(true);
+    await new Promise<void>((resolve) => rig.link.sendSetRender({ camera: { zoom: 1 } }, () => resolve()));
     assert.deepEqual(rig.asked(again), [false]);
+    rig.clause(again, 'next', 'started');
+    assert.ok(await until(1, () => rig.asked(again).length === 2));
+    assert.deepEqual(rig.asked(again), [false, true]);
   } finally {
     rig.close();
   }
