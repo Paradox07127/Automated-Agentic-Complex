@@ -66,26 +66,34 @@ export function RingSlot({ state, at, close }: { state: DesktopState | null; at:
   // Its own subscription: each forwarded move counts, not only the last command.
   useEffect(() => bridge.desktop.onCommand((c) => c.kind === 'ringPointer' && setPress(c)), [bridge]);
 
-  // Each open reads her action list, the songs and the setlist again: a gift action she lacks greys 送礼物 with why, and the
-  // songs and the setlist name 舞蹈's dances. Until it reads, 送礼物 stays open, 播放歌单 is off and 舞蹈 has no dances; a failed read greys 送礼物.
   const [actions, setActions] = useState<AvatarAction[] | 'unread' | null>(null);
-  const [songs, setSongs] = useState<MmdEntry[]>([]);
-  const [setlist, setSetlist] = useState<string[]>([]);
-  const [resume, setResume] = useState<string | null>(null);
   const who = state?.character?.id ?? null;
   useEffect(() => {
     if (!bridge.capabilities.avatar) return;
     let live = true;
     bridge.avatar.actions().then((list) => live && setActions(list), () => live && setActions('unread'));
-    void bridge.mmd.list().then((r) => live && r.ok && setSongs(who === null ? r.entries : r.entries.filter((e) => e.failed[who] === undefined)), () => {});
-    // The setlist of the character the ring names; another one current by then is refused.
-    const read = who === null ? Promise.resolve([]) : bridge.character.getPlaylist(who).then((list) => list.items, () => []);
-    void read.then((items) => live && setSetlist(items));
-    bridge.avatar.playlistState().then((s) => live && setResume(s.resume), () => {});
-    return () => {
-      live = false;
-    };
+    return () => { live = false; };
   }, [bridge, who]);
+
+  const dance = state?.plugins.includes('dance') === true;
+  const [songs, setSongs] = useState<MmdEntry[]>();
+  const [setlist, setSetlist] = useState<string[]>();
+  const [resume, setResume] = useState<string | null>(null);
+  useEffect(() => {
+    setSongs(undefined);
+    setSetlist(undefined);
+    setResume(null);
+    if (!dance) {
+      setLevel((l) => l === 'dances' ? 'actions' : l);
+      return;
+    }
+    if (!bridge.capabilities.avatar) return;
+    let live = true;
+    void bridge.mmd.list().then((r) => live && r.ok && setSongs(who === null ? r.entries : r.entries.filter((e) => e.failed[who] === undefined)), () => {});
+    if (who !== null) void bridge.character.getPlaylist(who).then((list) => live && setSetlist(list.items), () => {});
+    bridge.avatar.playlistState().then((s) => live && setResume(s.resume), () => {});
+    return () => { live = false; };
+  }, [bridge, who, dance]);
 
   // 结束协作 does not wait on the pick out: the shell stops a share while its start still awaits consent.
   const go = (item: RunItem) => {
@@ -124,16 +132,16 @@ export function RingSlot({ state, at, close }: { state: DesktopState | null; at:
     const names = Array.isArray(actions) ? actions : [];
     if (level === null)
       return {
-        items: wheelItems(state, names, songs, actions === 'unread' ? t('ring.actionsUnread') : actions && giftOff(actions)),
+        items: wheelItems(state, names, songs ?? [], actions === 'unread' ? t('ring.actionsUnread') : actions && giftOff(actions)),
         center: { en: 'AGENTIC COMPLEX', name: state?.character?.name ?? t('common:nav.operator'), desc: sharing ? liveLabel(sharing) : t('ring.standby') },
       };
-    const motions = actionItems(state, setlist, resume, songs);
-    const levels: Record<CmdLevel, (CmdItem | null)[]> = {
-      play: playItems(state), quiet: quietItems(), view: viewItems(state), place: placeItems(state),
-      poses: poseItems(state), dances: danceItems(state, setlist, songs), actions: motions,
+    const levels = {
+      play: playItems, quiet: quietItems, view: viewItems, place: placeItems, poses: poseItems,
+      dances: () => danceItems(state, setlist ?? [], songs ?? []),
+      actions: () => actionItems(state, setlist ?? [], resume, songs ?? []),
     };
     const [en, name] = OPENED_BY[level];
-    return { items: levels[level], center: { en: en ?? `0${motions.length}`, name: t(name), desc: '' } };
+    return { items: levels[level](state), center: { en: en ?? `0${actionItems(state, [], null, []).length}`, name: t(name), desc: '' } };
   }, [level, state, setlist, resume, songs, actions, sharing, t]);
   return (
     <div data-theme="dark" data-keys={keys || undefined} data-region={custom ? undefined : ''} className={styles.box} style={{ width: WHEEL_BOX, height: WHEEL_BOX }}>

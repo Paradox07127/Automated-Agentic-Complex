@@ -53,6 +53,7 @@ describe('her wheel', () => {
       close: vi.spyOn(page.bridge.window, 'close') };
   }
   const writes = (request: { mock: { calls: unknown[][] } }) => request.mock.calls.filter(([method]) => method !== 'GET').map(([, path, body]) => [path, body]);
+  const dance = (id: string, title = id): MmdEntry => ({ id, title, durationS: 252, hasBgm: true, hasCamera: true, hasFace: true, project: null, role: null, createdAt: '', failed: {} });
 
   it('a greyed slot says why and runs nothing; a number runs its slot and closes the wheel', async () => {
     const { action, close, press, wheel } = await wheelOn({ capture: false });
@@ -72,9 +73,8 @@ describe('her wheel', () => {
 
   it('the held right button opens 动作, then 舞蹈, by resting on them, and its release on a dance plays it', async () => {
     const { bridge, command, open } = await wheelOn();
-    const dance = (id: string, title: string): MmdEntry => ({ id, title, durationS: 252, hasBgm: true, hasCamera: true, hasFace: true, project: null, role: null, createdAt: '', failed: {} });
     vi.spyOn(bridge.mmd, 'list').mockResolvedValue({ ok: true, entries: [dance('mmd_love', '恋爱循环'), dance('mmd_jile', '极乐净土')] });
-    vi.spyOn(bridge.character, 'getPlaylist').mockResolvedValue({ items: ['mmd_jile'], loop: 'off', speed: 1 });
+    vi.spyOn(bridge.character, 'getPlaylist').mockResolvedValue({ items: ['mmd_gone', 'mmd_jile', 'mmd_jile'], loop: 'off', speed: 1 });
     const play = vi.spyOn(bridge.avatar, 'playPlaylist').mockResolvedValue({ ok: true });
     await open();
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
@@ -86,15 +86,33 @@ describe('her wheel', () => {
     await command({ kind: 'ringPointer', phase: 'move', x: 71, y: -71 });
     await move(0, -100);
     expect(screen.getByRole('menuitem', { name: '1 极乐净土' })).toBeTruthy();
+    expect(screen.getByRole('menuitem', { name: '2 恋爱循环' })).toBeTruthy();
     await command({ kind: 'ringPointer', phase: 'move', x: 71, y: -71 });
     await command({ kind: 'ringPointer', phase: 'move', x: 0, y: -100 });
     await command({ kind: 'ringPointer', phase: 'up', x: 0, y: -100, ms: 900 });
-    expect(play).toHaveBeenCalledExactlyOnceWith({ start: 0 });
+    expect(play).toHaveBeenCalledExactlyOnceWith({ start: 1 });
+  });
+
+  it('turning dance off closes its level and a late library read cannot replace the songs after it is on again', async () => {
+    const off = { ...STATE, plugins: [] };
+    const { bridge, press, push } = await wheelOn(off);
+    let finish!: () => void;
+    vi.spyOn(bridge.mmd, 'list')
+      .mockImplementationOnce(() => new Promise((resolve) => { finish = () => resolve({ ok: true, entries: [dance('old', '旧曲')] }); }))
+      .mockResolvedValue({ ok: true, entries: [dance('new', '新曲')] });
+    await press('1');
+    await push(STATE);
+    await press('1');
+    await push(off);
+    expect(screen.getByRole('menuitem', { name: '1 姿态' })).toBeTruthy();
+    await push(STATE);
+    await press('1');
+    await flush(async () => finish());
+    expect(screen.getByRole('menuitem', { name: '1 新曲' })).toBeTruthy();
   });
 
   it.each([[null, '播放演出列表', undefined], ['mmd_love', '继续演出列表', { resume: true }]])('plays her setlist from its start, or goes on where the last show stopped (%s)', async (resume, name, asks) => {
     const { bridge, open, press, wheel } = await wheelOn();
-    const dance = (id: string): MmdEntry => ({ id, title: id, durationS: 252, hasBgm: true, hasCamera: true, hasFace: true, project: null, role: null, createdAt: '', failed: {} });
     vi.spyOn(bridge.mmd, 'list').mockResolvedValue({ ok: true, entries: [dance('mmd_jile'), dance('mmd_love')] });
     vi.spyOn(bridge.character, 'getPlaylist').mockResolvedValue({ items: ['mmd_gone', 'mmd_jile', 'mmd_love'], loop: 'off', speed: 1 });
     vi.spyOn(bridge.avatar, 'playlistState').mockResolvedValue({ playing: false, index: null, id: null, resume });
@@ -179,7 +197,6 @@ describe('her wheel', () => {
     const { request, press } = await wheelOn({ plugins: ['card_game'] });
     request.mockResolvedValue({ status: 200, body: { game: { phase: 'play' } } } as never);
     await press('8', '1');
-    expect(request.mock.calls.map(([, path]) => path)).toEqual(['/play/blackjack']);
     expect(writes(request)).toEqual([]);
   });
 

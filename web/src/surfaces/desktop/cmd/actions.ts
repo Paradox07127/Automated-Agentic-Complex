@@ -130,45 +130,44 @@ export function placeItems(s: DesktopState | null): CmdItem[] {
   ];
 }
 
-/** 动作's level: 舞蹈 and 播放演出列表 (off while the setlist holds no dance of the library; 继续演出列表 once a show stopped at `resume`)
- *  while 舞蹈 is on, and 姿态. */
 export function actionItems(s: DesktopState | null, setlist: readonly string[], resume: string | null, songs: readonly Song[]): CmdItem[] {
   const t = i18next.t;
-  const listed = setlistDances(setlist, songs), left = listed.findIndex((d) => d.a.id === resume);
-  const dances: CmdItem[] = [
+  const poses: CmdItem = { id: 'poses', label: t('surfaces:ring.poses'), icon: 'pin', ...(s?.poses ? { deeper: true } : { off: t('surfaces:ring.noPoses') }) };
+  if (s && !s.plugins.includes('dance')) return [poses];
+  const available = new Set(songs.map((e) => e.id));
+  const listed = setlist.filter((id) => available.has(id));
+  const left = resume === null ? -1 : listed.indexOf(resume);
+  return [
     { id: 'dances', label: t('surfaces:ring.dances'), icon: 'play', deeper: true },
     left < 0
       ? { id: 'playlist', label: t('surfaces:ring.playlist'), icon: 'radio', desc: t('surfaces:ring.playlistDesc'), ...(listed.length === 0 && { off: t('surfaces:ring.emptySetlist') }) }
       : { id: 'playlist', label: t('surfaces:ring.playlistGoOn'), icon: 'radio', desc: t('surfaces:ring.playlistGoOnDesc', { n: left + 1 }), resume: true },
-  ];
-  return [
-    ...(!s || s.plugins.includes('dance') ? dances : []),
-    { id: 'poses', label: t('surfaces:ring.poses'), icon: 'pin', ...(s?.poses ? { deeper: true } : { off: t('surfaces:ring.noPoses') }) },
+    poses,
   ];
 }
 
-/** The setlist's dances as the MMD page lists them: those of the library, each keeping its place in the saved list. */
-function setlistDances(setlist: readonly string[], songs: readonly Song[]): { a: Song; start: number }[] {
-  const byId = new Map(songs.map((e) => [e.id, e]));
-  return setlist.flatMap((id, start) => {
-    const a = byId.get(id);
-    return a ? [{ a, start }] : [];
-  });
-}
-
-/** 舞蹈's level: her setlist's dances in its order, each once, then the library's others, a shorter list leaving holes; 打开 MMD
- *  页 at 08. */
+/** The first occurrence in the saved list gives the play index. Unlisted dances follow in library order. */
 export function danceItems(s: DesktopState | null, setlist: readonly string[], songs: readonly Song[]): (CmdItem | null)[] {
   const t = i18next.t;
-  const listed = new Map(setlistDances(setlist, songs).reverse().map((d) => [d.a.id, d.start]));
-  const inList = setlistDances(setlist, songs).filter((d) => listed.get(d.a.id) === d.start).map((d) => d.a);
-  const dances = [...inList, ...songs.filter((e) => !listed.has(e.id))];
+  const byId = new Map(songs.map((song) => [song.id, song]));
+  const picks: { song: Song; start?: number }[] = [];
+  for (const [start, id] of setlist.entries()) {
+    const song = byId.get(id);
+    if (!song) continue;
+    picks.push({ song, start });
+    byId.delete(id);
+    if (picks.length === DANCES) break;
+  }
+  for (const song of songs) {
+    if (picks.length === DANCES) break;
+    if (byId.has(song.id)) picks.push({ song });
+  }
   return [
     ...Array.from({ length: DANCES }, (_, i): CmdItem | null => {
-      const a = dances[i];
-      if (!a) return null;
-      const start = listed.get(a.id);
-      return { id: 'dance', label: a.title, icon: 'play', desc: formatElapsed(a.durationS * 1000), on: s?.playing === a.id, ...(start === undefined ? { play: a.id } : { start }) };
+      const pick = picks[i];
+      if (!pick) return null;
+      const { song, start } = pick;
+      return { id: 'dance', label: song.title, icon: 'play', desc: formatElapsed(song.durationS * 1000), on: s?.playing === song.id, ...(start === undefined ? { play: song.id } : { start }) };
     }),
     { id: 'goMmd', label: t('surfaces:ring.goMmd'), icon: 'ext', desc: t('surfaces:ring.goMmdDesc'), to: { page: 'character', pane: 'mmd' } },
   ];
