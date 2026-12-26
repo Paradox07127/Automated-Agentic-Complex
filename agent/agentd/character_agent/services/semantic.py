@@ -375,7 +375,7 @@ class SemanticVision:
         if not isinstance(value.get('description'),str) or not value['description'].strip():
             raise ValueError('invalid_observation')
 
-    def describe(self, png):
+    def describe(self, png, valid):
         value = self.service.run('user_vision',
             '<vision>\nLook at the screenshot authorized for this run and write a scene record for later analysis; return '
             '{"description":"..."}. description covers, in order: the foreground app and what its window shows; the key text you can '
@@ -384,5 +384,5 @@ class SemanticVision:
             'Say so for parts that are blurred, covered or cut off, and do not guess. For passwords, verification codes, keys, tokens, '
             'card numbers and private chat text, note only that sensitive content is there, never the text itself. '
             'Do not judge the user\'s mood or intent without evidence.\n</vision>', {},
-            image=png, schema=closed(description=TEXT), validate_output=self.validate_output)['value']
+            image=png, valid=valid, schema=closed(description=TEXT), validate_output=self.validate_output)['value']
         return value['description']

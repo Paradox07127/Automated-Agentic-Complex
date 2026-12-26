@@ -38,7 +38,7 @@ class FakeVision:
     def __init__(self):
         self.images = []
 
-    def describe(self, png):
+    def describe(self, png, valid):
         self.images.append(png)
         return "用户在看代码"
 
@@ -51,7 +51,7 @@ class GatedVision:
         self.started = threading.Event()
         self.gate = threading.Event()
 
-    def describe(self, png):
+    def describe(self, png, valid):
         self.started.set()
         self.gate.wait(5)
         if self.fail:

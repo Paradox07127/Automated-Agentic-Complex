@@ -358,14 +358,18 @@ class CaptureManager:
             meta = record["_meta"]
             if url_host:
                 meta["url_host"] = url_host
-            epoch = self.policy_epoch
             look = reason in LOOKS
             if look:
                 self.budget.sent(request_id)
+
+        def valid():
+            return record["policy_epoch"] == self.policy_epoch and not self._secure \
+                and self.observations.get(request_id) is record and record["status"] == "pending"
+
         try:
             stored = keep and self.on_image is not None and self.on_image(
-                window_id, request_id, image, meta, consent=_image_consent(reason), capture_valid=lambda: epoch == self.policy_epoch and not self._secure
-                and not record.get("_one_shot") and self.observations.get(request_id, {}).get("status") == "pending")
+                window_id, request_id, image, meta, consent=_image_consent(reason),
+                capture_valid=lambda: valid() and not record.get("_one_shot"))
         except sqlite3.Error:
             if not look:
                 with self._lock:
@@ -375,7 +379,7 @@ class CaptureManager:
             raise
         finally:
             if look:
-                threading.Thread(target=self._describe, args=(window_id, request_id, image, keep), daemon=True).start()
+                threading.Thread(target=self._describe, args=(record, image, keep, valid), daemon=True).start()
         with self._lock:
             if stored and not look:
                 self.budget.sent(request_id)
@@ -673,22 +677,21 @@ class CaptureManager:
                                       "reason": reason})
         return request_id
 
-    def _describe(self, window_id, request_id, image, keep):
+    def _describe(self, record, image, keep, valid):
         with self._lock:
             self._sync_policy()
-            record = self.observations.get(request_id)
-            if record is None or record["status"] != "pending" or not self._allowed(_image_consent(record["_reason"])):
+            if not valid() or not self._allowed(_image_consent(record["_reason"])):
                 return
             vision = self.vision  # POST /settings/changed may take it away under the lock
         try:
-            text = vision.describe(image)
+            text = vision.describe(image, valid)
         except Exception:
             text = None
         with self._lock:
             self._sync_policy()
-            record = self.observations.get(request_id)
-            if record is None or record["status"] != "pending" or record["policy_epoch"] != self.policy_epoch:
+            if not valid():
                 return
+            window_id, request_id = record["window_id"], record["request_id"]
             if text is None:
                 self._settle(request_id, "failed", "vision_error")
             else:

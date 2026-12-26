@@ -8,11 +8,12 @@ import time
 import unittest
 from unittest.mock import patch
 
-from support import open_timeline, give_stores, enable_plugins, dev_character, model_services
+from support import open_timeline, give_stores, enable_plugins, dev_character, model_services, wait_for
 from brain.egress import EgressPolicy
 from brain.provider import Mouth
 from character_agent.integration import CharacterAgentController
 from character_agent.services.memory_service import MemoryTurn
+from character_agent.services.semantic import SemanticVision
 from observation.blacklist import Blacklist
 from personal.history import PAGE_MAX
 from daemon.agentd_server import AgentdServer
@@ -265,6 +266,23 @@ class SemanticTests(unittest.TestCase):
         run=self.c.semantic.run('user_vision','读取图片',{},image=b'synthetic-pixel-private')
         kept=str([self.c.store.detail(run['run_id']),self.c.store.items(run['run_id'])])
         self.assertNotIn('c3ludGhldGljLXBpeGVsLXByaXZhdGU=',kept)
+
+    def test_stopping_a_look_before_the_model_asks_for_the_picture_withholds_its_pixels(self):
+        capture, answers = self.server.capture, []
+        capture.focus = lambda: {'window_id': 2, 'app': 'Code'}
+        capture.vision = SemanticVision(self.c.semantic)
+        ident = self.server.look()[1]['request_id']
+
+        def script(session, prompt, options):
+            capture.cancel(ident, 'turn_cancelled')
+            answers.append(options['tool_handler']('observation_image', {}))
+            yield {'type': 'result', 'success': True, 'text': '{"description":"code"}'}
+
+        self.c.engine.session_factory_override = lambda definitions: FakeSession(script)
+        capture.image(ident, 2, b'synthetic-pixel-private')
+        self.assertTrue(wait_for(lambda: any(row['state'] in ('completed', 'cancelled') for row in self.c.store.list())))
+        self.assertNotIn('content', answers[0])
+        self.assertEqual(capture.budget.today()['used'], 1)
 
     def test_the_engine_or_else_the_instructions_carry_the_answers_schema(self):
         from infra.schema import TEXT, closed
