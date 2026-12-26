@@ -181,6 +181,12 @@ def _schema(properties, required=()):
     return {'type': 'object', 'properties': properties, 'required': list(required), 'additionalProperties': False}
 
 
+def _scope(row):
+    value = json.loads(row['data'])
+    value['revoked'] = bool(row['revoked'])
+    return value
+
+
 class WorkspaceService:
     def __init__(self, state_dir, egress=None, clock=time.time, pasted=None):
         """pasted: the folder of the app's own copies of pasted pictures, which go with the last scope that names them."""
@@ -313,13 +319,12 @@ class WorkspaceService:
         with self.lock:
             row = self.db.execute('SELECT data,revoked FROM scopes WHERE id=?', (scope_id,)).fetchone()
             if not row: raise WorkspaceError('unknown_scope')
-            value = json.loads(row['data']); value['revoked'] = bool(row['revoked'])
-            return value
+            return _scope(row)
 
     def list_scopes(self):
         with self.lock:
-            scopes = [self.get_scope(r[0]) for r in self.db.execute('SELECT id FROM scopes ORDER BY rowid DESC')]
-        scopes = [scope for scope in scopes if scope['kind'] != 'output']
+            rows = self.db.execute('SELECT data,revoked FROM scopes ORDER BY rowid DESC')
+            scopes = [scope for scope in map(_scope, rows) if scope['kind'] != 'output']
         return [scope for scope in scopes if not scope['revoked']] + [scope for scope in scopes if scope['revoked']][:50]
 
     def revoke_scope(self, scope_id):

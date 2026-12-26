@@ -166,13 +166,6 @@ class WorkTurn:
         snapshot = server.registry.snapshot()
         # A session the lists hide lends no folder: neither by its project name nor as the focus.
         shown = [s for s in snapshot['sessions'] if not server._session_hidden(s)]
-        paths = [s['cwd'] for s in shown if s.get('cwd')] + c.workspace.folders()
-        with server.memory.lock:
-            paths += [row[0] for row in server.memory.db.execute(
-                "SELECT cwd FROM own_sessions UNION SELECT json_extract(payload,'$.folder') FROM personal_jobs"
-                " WHERE json_extract(payload,'$.folder') IS NOT NULL").fetchall()]
-        front = snapshot['focus']['session']
-        focused = next((s.get('cwd') for s in shown if s['display_session'] == front), None)
 
         def usable(path):
             try:
@@ -181,12 +174,19 @@ class WorkTurn:
                 return None
             return found if found != home_folder() else None  # only the user names all of it
         if value:
+            paths = [s['cwd'] for s in shown if s.get('cwd')] + c.workspace.folders()
+            with server.memory.lock:
+                paths += [row[0] for row in server.memory.db.execute(
+                    "SELECT cwd FROM own_sessions UNION SELECT json_extract(payload,'$.folder') FROM personal_jobs"
+                    " WHERE json_extract(payload,'$.folder') IS NOT NULL")]
             known = {path for path in map(usable, paths) if path}
             matches = sorted(path for path in known if Path(path).name.casefold() == value.casefold())
             if len(matches) == 1:
                 return {'cwd': matches[0], 'matched': 'project'}
             return {'error': {'code': 'which_folder', 'candidates': matches}} if matches else \
                 {'error': {'code': 'unknown_folder', 'known': sorted({Path(path).name for path in known})}}
+        front = snapshot['focus']['session']
+        focused = next((s.get('cwd') for s in shown if s['display_session'] == front), None)
         if focused and (cwd := usable(focused)):
             return {'cwd': cwd, 'matched': 'focus'}
         return {'cwd': self._directory(str(c.settings.workspace())), 'matched': 'workspace'}

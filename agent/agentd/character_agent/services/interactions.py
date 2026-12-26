@@ -47,6 +47,14 @@ GIVE_BACK = ("UPDATE character_interactions SET state='pending',answer=json_set(
              "generation=generation+1 WHERE ")
 
 
+def _question(row):
+    if row is None: return None
+    result = dict(row)
+    for key in ('data', 'answer'):
+        result[key] = json.loads(result[key]) if result[key] else None
+    return result
+
+
 class InteractionService:
     """Her question cards. A question waits until it is answered or dismissed, a restart included. States: pending, with the answer
     and the reason when she could not go on with one; answered, its answer waits until she is free; resuming, her turn took the
@@ -62,23 +70,16 @@ class InteractionService:
             self.db.execute(GIVE_BACK + "state IN ('answered','resuming')", ('interrupted',))
             self.db.commit()
 
-    def _get(self, ident):
-        row = self.db.execute('SELECT * FROM character_interactions WHERE request_id=?', (ident,)).fetchone()
-        if row is None: return None
-        result = dict(row)
-        for key in ('data', 'answer'): result[key] = json.loads(result[key]) if result[key] else None
-        return result
-
     def get(self, ident):
-        with self.lock: return self._get(ident)
+        with self.lock:
+            return _question(self.db.execute('SELECT * FROM character_interactions WHERE request_id=?', (ident,)).fetchone())
 
     def list(self):
         with self.lock:
             self.db.execute("DELETE FROM character_interactions WHERE created_at<? AND state NOT IN ('pending','answered','resuming')",
                             (self.clock() - 48 * 3600,)); self.db.commit()
-            ids = [r[0] for r in self.db.execute("SELECT request_id FROM character_interactions WHERE state='pending' "
-                                                 "ORDER BY created_at DESC LIMIT 100")]
-            return [self._get(ident) for ident in ids]
+            return [_question(row) for row in self.db.execute("SELECT * FROM character_interactions WHERE state='pending' "
+                                                              "ORDER BY created_at DESC LIMIT 100")]
 
     def ask(self, run_id, questions, *, valid, character_id, scope_id=None, user_text='', job_id=None, conversation_id=None):
         """conversation_id: where it is asked, for a run the run store does not hold."""
@@ -122,7 +123,7 @@ class InteractionService:
             changed = self.db.execute("UPDATE character_interactions SET state='resuming' WHERE request_id=? AND state=?",
                                       (ident, state)).rowcount
             self.db.commit()
-            return self._get(ident) if changed else None
+            return self.get(ident) if changed else None
 
     def hold(self, ident):
         """Gives a claim back: its answer waits until she is free."""
@@ -149,9 +150,9 @@ class InteractionService:
     def held(self, *, resuming=False):
         """The answers that wait until she is free, oldest question first; with resuming, also those she has not begun on."""
         with self.lock:
-            return [self._get(row[0]) for row in self.db.execute("SELECT request_id FROM character_interactions "
+            return [_question(row) for row in self.db.execute("SELECT * FROM character_interactions "
                 "WHERE (state='answered' OR ? AND state='resuming') AND json_extract(data,'$.job_id') IS NULL "
-                "ORDER BY created_at,rowid", (resuming,)).fetchall()]
+                "ORDER BY created_at,rowid", (resuming,))]
 
     def dismiss(self, ident, revision):
         with self.lock:
