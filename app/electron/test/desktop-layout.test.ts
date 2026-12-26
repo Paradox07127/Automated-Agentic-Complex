@@ -200,6 +200,28 @@ test('hidden, the bubble is the subtitle bar under the menu bar; a bubble page w
   assert.equal(b.anchors.at(-1)?.docked, 'hidden');
 });
 
+test('a pinned status column returns when only its transparent margin is left on a display', () => {
+  const left = { id: 2, frame: r(-1920, 0, 1920, 1080), visibleFrame: r(-1920, 0, 1920, 1040) };
+  const chip = new Panel({ w: 682, h: 256 });
+  const f = new DesktopFollow({ chip }, () => {}, () => {}, () => {}, memoryStore(), (s) => s.id === left.id ? 1.5 : 1);
+  let now = 0;
+  const tick = (...screens: ScreenInfo[]) => f.tick({ ...sample(r(800, 40, 180, 460), ++now), screens }, { x: 0, y: 0 });
+  tick(main, left);
+  chip.isFrozen = true;
+  f.userMoved('chip', r(-341, 400, 682, 256));
+  tick(main);
+  assert.ok(overlaps(f.placedCard('chip')!.card, main.visibleFrame), 'part of the column remains on the main display');
+  assert.ok(f.placedCard('chip')!.card.x < 0, 'the user can leave it straddling the edge');
+  tick(main, left);
+  f.userMoved('chip', r(-530, 400, 682, 256));
+  tick();
+  tick(main, left);
+  assert.ok(overlaps(f.placedCard('chip')!.card, left.visibleFrame), 'a transient empty display list keeps the pin');
+  tick(main);
+  assert.ok(inside(chip.moves.at(-1)!.frame, main.visibleFrame));
+  assert.ok(inside(f.placedCard('chip')!.card, main.visibleFrame));
+});
+
 test('a presenting card is placed on the first tick with her gesture, which ends once as the card goes; a refused gesture changes nothing', () => {
   for (const reaches of [true, false]) {
     const b = new Panel({ w: 380, h: 200 }), sent: unknown[] = [];

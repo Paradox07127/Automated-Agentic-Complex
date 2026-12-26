@@ -6,7 +6,7 @@ import type { WindowCommand } from './handover.ts';
 import { gap } from './keepclear.ts';
 import {
   anchorPayload, type AnchorPayload, type Bust, cardIn, type CardInsets, EDGE, facingInset, fallbackInsets, type FollowState, GAP,
-  headTop, inset, keepOutOf, type LayoutInput, layoutScreen, place, type PanelKind, type PanelPlacement, type PanelRequest, type SideMemory,
+  headTop, inset, keepOutOf, type LayoutInput, layoutScreen, overlaps, place, type PanelKind, type PanelPlacement, type PanelRequest, type SideMemory,
   type UserOffset, userOffset, wheelFrame,
 } from './desktop-layout.ts';
 import { contains, maxX, maxY, midX, midY, type Point, type Rect, sameRect, type ScreenInfo } from './placement.ts';
@@ -135,7 +135,7 @@ export class DesktopFollow {
   private anchors: Partial<Record<PanelKind, AnchorPayload>> = {};
   private loggedPhase: string | null = null;
   private readonly offsets: OffsetStore;
-  private pins: Partial<Record<PanelKind, { topLeft: { x: number; y: number }; screen: number | null }>> = {};
+  private pins: Partial<Record<PanelKind, { topLeft: Point; card: Rect; screen: number | null }>> = {};
   private wheel: Rect | null = null;
   private placeNow = new Set<PanelKind>();
   private lastInput: LayoutInput | null = null;
@@ -283,8 +283,20 @@ export class DesktopFollow {
     const home = layoutScreen({ head: lastHead, screen: snapshot.screen?.id ?? null, lastScreen: snapshot.lastScreen?.id ?? null, screens, mouse });
     this.unit = home ? this.pixelsPerDip(home) : 1;
     for (const kind of KINDS) {
-      const f = this.applied[kind], on = (f && screens.find((s) => contains(s.frame, midX(f), midY(f)))) || home;
+      const pin = this.pins[kind], f = this.applied[kind] ?? pin?.card, ratio = this.ratios[kind];
+      const on = (f && screens.find((s) => contains(s.frame, midX(f), midY(f)))) || home;
       this.ratios[kind] = on ? this.pixelsPerDip(on) : 1;
+      if (!pin || !snapshot.screen) continue;
+      if (pin.screen !== null && pin.screen !== snapshot.screen.id) delete this.pins[kind];
+      if (screens === this.lastInput?.screens && ratio === this.ratios[kind] && this.applied[kind]) continue;
+      if (laid.includes(kind) && !docked) {
+        const { w, h } = this.size(kind);
+        pin.card = cardIn(this.insets(kind), { x: pin.topLeft.x, y: pin.topLeft.y - h, w, h });
+      }
+      if (screens.some((s) => overlaps(s.visibleFrame, pin.card))) continue;
+      delete this.pins[kind];
+      delete this.applied[kind];
+      this.ratios[kind] = this.unit;
     }
 
     let next: FollowState;
@@ -296,13 +308,6 @@ export class DesktopFollow {
     let follow = next !== 'frozen' && next !== 'moving' && !snapshot.stalled;
     const { box } = snapshot;
     if (!docked && box) this.live = box;
-    const screenId = snapshot.screen?.id;
-    if (screenId != null) {
-      for (const kind of KINDS) {
-        const pin = this.pins[kind];
-        if (pin && pin.screen !== null && pin.screen !== screenId) delete this.pins[kind];
-      }
-    }
     const face = box && keepOutOf('bubble', box, this.face ? headTop(this.face) : this.head(box), this.scale, this.bust, this.face, this.unit);
     const onFace = !!face && this.attached(shown).some((p) => p.kind === 'bubble' && depth(p.card, face) > FACE_SLACK * this.unit);
     this.faceSince = onFace ? this.faceSince ?? now : null;
@@ -440,7 +445,7 @@ export class DesktopFollow {
       this.offsets.clear(kind);
     } else if (gap(frame, live) > PIN_DISTANCE * u) {
       this.offsets.clear(kind);
-      this.pins[kind] = { topLeft: { x: frame.x, y: maxY(frame) }, screen: this.lastInput?.screen ?? null };
+      this.pins[kind] = { topLeft: { x: frame.x, y: maxY(frame) }, card: cardIn(this.insets(kind), frame), screen: this.lastInput?.screen ?? null };
     } else {
       const face = kind === 'bubble' || kind === 'chip' ? this.face : null;
       const head = face ? headTop(face) : this.head(live);
