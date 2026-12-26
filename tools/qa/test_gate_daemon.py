@@ -14,7 +14,6 @@ from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import gate_daemon  # noqa: E402
-import source_fingerprint  # noqa: E402
 
 real_utc = gate_daemon.utc
 DAEMON = Path(__file__).resolve().parent / 'gate_daemon.py'
@@ -55,18 +54,10 @@ class GateDaemonTest(unittest.TestCase):
         self.repo = self.tmp / 'repo'
         self.ctl = self.tmp / 'ctl'
         self.ctl.mkdir()
-        env = mock.patch.dict(os.environ, GATE_STUB_CTL=str(self.ctl))
-        env.start()
-        self.addCleanup(env.stop)
-        patch = mock.patch.object(gate_daemon, 'notify', lambda title, text: None)
-        patch.start()
-        self.addCleanup(patch.stop)
-        idle = mock.patch.object(gate_daemon, 'idle_seconds', lambda: None)
-        idle.start()
-        self.addCleanup(idle.stop)
-        quiet = contextlib.redirect_stdout(io.StringIO())
-        quiet.__enter__()
-        self.addCleanup(quiet.__exit__, None, None, None)
+        self.enterContext(mock.patch.dict(os.environ, GATE_STUB_CTL=str(self.ctl)))
+        self.enterContext(mock.patch.object(gate_daemon, 'notify', lambda title, text: None))
+        self.enterContext(mock.patch.object(gate_daemon, 'idle_seconds', lambda: None))
+        self.enterContext(contextlib.redirect_stdout(io.StringIO()))
         self.repo.mkdir()
         self.git('init', '-q', '-b', 'main')
         self.git('config', 'user.name', 'Test')
@@ -101,9 +92,7 @@ class GateDaemonTest(unittest.TestCase):
         uv_bin.mkdir()
         (uv_bin / 'uv').write_text('#!/bin/sh\n', encoding='utf-8')
         (uv_bin / 'uv').chmod(0o755)
-        path = mock.patch.dict(os.environ, PATH=f'{uv_bin}:{os.environ["PATH"]}')
-        path.start()
-        self.addCleanup(path.stop)
+        self.enterContext(mock.patch.dict(os.environ, PATH=f'{uv_bin}:{os.environ["PATH"]}'))
         self.c0 = self.commit('base')
         self.daemon = gate_daemon.Daemon(self.repo)
         self.at(2)
@@ -112,7 +101,7 @@ class GateDaemonTest(unittest.TestCase):
 
     def git(self, *args):
         return subprocess.run(['git', '-C', str(self.repo), *args], check=True, capture_output=True,
-                              text=True).stdout.strip()
+                              text=True, encoding='utf-8').stdout.strip()
 
     def write(self, name, text):
         path = self.repo / name
@@ -138,14 +127,10 @@ class GateDaemonTest(unittest.TestCase):
         """Sets the runner's clock to hour of today, or days later."""
         moment = datetime.datetime.now().astimezone().replace(hour=int(hour), minute=int(hour % 1 * 60)) + datetime.timedelta(days=days)
         for name, value in (('now', lambda: moment), ('utc', lambda m=None: real_utc((m or moment).astimezone(datetime.timezone.utc)))):
-            patch = mock.patch.object(gate_daemon, name, value)
-            patch.start()
-            self.addCleanup(patch.stop)
+            self.enterContext(mock.patch.object(gate_daemon, name, value))
 
     def idle(self, seconds):
-        patch = mock.patch.object(gate_daemon, 'idle_seconds', seconds if callable(seconds) else lambda: seconds)
-        patch.start()
-        self.addCleanup(patch.stop)
+        self.enterContext(mock.patch.object(gate_daemon, 'idle_seconds', seconds if callable(seconds) else lambda: seconds))
 
     def test_the_whole_dev_profile_runs_once_a_night_and_a_red_one_shows_in_status_and_takes_green_away(self):
         self.daemon.poll()
@@ -245,8 +230,9 @@ class GateDaemonTest(unittest.TestCase):
         self.daemon.win = mock.Mock(**{'poll.return_value': None})
         self.assertFalse(self.daemon.poll())
         self.daemon.win.poll.return_value = self.daemon.win.returncode = 0
-        with mock.patch.object(self.daemon, 'sync_venv', side_effect=OSError('no network')):
+        with mock.patch.object(self.daemon, 'sync_venv', side_effect=OSError('no network')), contextlib.redirect_stderr(io.StringIO()) as err:
             self.assertFalse(self.daemon.poll())
+            self.assertIn('no network', err.getvalue())
         self.assertTrue(self.daemon.poll())
         self.assertEqual(gate_daemon.rev(self.daemon.gr, 'HEAD'), self.ref('main'))
 
@@ -298,6 +284,8 @@ class GateDaemonTest(unittest.TestCase):
     def test_input_stops_a_mac_run_which_goes_on_when_the_mac_is_idle_again(self):
         self.daemon.poll()
         (self.ctl / 'hold').touch()
+        # Poll at the stub's 50 ms interval.
+        self.enterContext(mock.patch.object(gate_daemon, 'STOP_S', 0.05))
         # Somebody touches the mouse once the run has started.
         self.idle(lambda: 0 if 'mac' in self.profiles() else 9999)
         self.daemon.poll()
@@ -424,21 +412,10 @@ class GateDaemonTest(unittest.TestCase):
         self.assertEqual(shown(), noted())
 
     def electron_pack(self):
-        """A main whose sources the fingerprint reads, with npm, build_app and winhost stubs."""
-        for relative in source_fingerprint.EXTRA_FILES:
-            if not (self.repo / relative).exists():
-                self.write(relative, 'stub\n')
-        self.write('app/electron/src/main.ts', 'main\n')
-        bin_dir = self.tmp / 'bin'
-        bin_dir.mkdir()
-        (bin_dir / 'npm').write_text('#!/bin/bash\n', encoding='utf-8')
-        (bin_dir / 'npm').chmod(0o755)
+        """Build and host stubs that run inside the test repository."""
         self.write('app/' + 'build_app.sh', f'touch {self.ctl}/built\n')
         self.write(gate_daemon.WINHOST, '')
         self.commit('Add build stub')
-        path = mock.patch.dict(os.environ, PATH=f'{bin_dir}:{os.environ["PATH"]}')
-        path.start()
-        self.addCleanup(path.stop)
 
     def test_a_pack_for_publishing_needs_every_check_and_a_local_one_none(self):
         self.write('broken', 'web')
