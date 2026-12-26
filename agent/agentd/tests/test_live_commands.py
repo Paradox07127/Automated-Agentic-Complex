@@ -1,6 +1,5 @@
 """Fault injection at the native boundary, with a real lease and a streaming provider."""
 from pathlib import Path
-import re
 import subprocess
 import sys
 import threading
@@ -849,17 +848,17 @@ class DesktopStream(unittest.TestCase):
             self.assertTrue(support.wait_for(lambda: len(self.provider.texts) == 2))
         launch.assert_not_called()
 
-    def test_every_code_the_shell_refuses_an_act_with_has_its_own_words(self):
-        # No user can act on these: they mean a broken bridge or a bad command.
-        internal = {"native_error", "unsupported", "invalid_text", "invalid_point", "invalid_scroll", "invalid_key",
-                    "invalid_range", "image_too_large", "unknown_method"}
-        source = "".join((Path(__file__).resolve().parents[3] / "app/electron/src" / name).read_text(encoding="utf-8")
-                         for name in ("common/computer-control.ts", "main/control/host.ts"))
-        codes = set(re.findall(r"new ControlError\('(\w+)'", source))
-        codes |= set(re.findall(r"^  \w+: \['(\w+)', '\w+'\]", source, re.M))
-        self.assertIn("elevated_window", codes)
-        vague = {code for code in codes if message(code, "en") == message("unavailable", "en")}
-        self.assertEqual(vague - internal, set())
+    def test_a_refusal_explains_why_nothing_else_was_done(self):
+        for code in ("ax_permission_required", "elevated_window", "secure_input", "stale_snapshot", "bridge_timeout"):
+            with self.subTest(code=code):
+                self.events.clear()
+                self.client.call = Mock(side_effect=ComputerUseError(code, "native detail"))
+                self.request("点击审核")
+                self.emit("click", "审核")
+                answer = self.done()
+                self.assertIn(message(code, "zh-Hans"), answer)
+                self.assertNotIn(message("unavailable", "zh-Hans"), answer)
+                self.assertNotIn("native detail", answer)
 
 
 class SessionRecord(unittest.TestCase):

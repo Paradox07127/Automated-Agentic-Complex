@@ -146,10 +146,17 @@ _MESSAGES = {
     "no_action": ("这次我没有操作电脑。", "I did not operate the computer this time.", "今回はパソコンを操作していません。"),
     "read_only": ("我没动手。请再说清楚要我做什么。", "I didn't act. What would you like me to do?", "操作していません。何をすればいいか、もう一度詳しく教えてください。"),
     "invalid": ("我没能解析这一步，已暂停操作。", "I couldn't understand this step, so I stopped.", "この操作を判断できないので止めました。"),
+    "bridge_timeout": ("等待电脑回应超时了。再试之前，请先看看刚才的操作有没有生效。",
+                       "The computer took too long to respond. Check whether the action worked before trying again.",
+                       "PC からの応答がタイムアウトしました。再試行する前に、操作が反映されたか確認してください。"),
+    "bridge_unavailable": ("电脑操作连接异常。请先核对窗口里的结果，再重新开启实时桌面协作。",
+                           "I lost contact with Computer Control. Check the window, then restart Live Desktop Collaboration.",
+                           "PC操作との通信に問題がありました。ウィンドウの状態を確認してから、リアルタイムデスクトップ共同作業を再開してください。"),
     "unavailable": ("现在没法继续操作，请检查目标窗口和权限。", "I stopped. Check the window and permissions.", "これ以上操作できません。対象のウィンドウと権限を確認してください。"),
     "unverified": ("没能核实结果，我先停下了。", "I couldn't verify the result, so I stopped.", "結果を確認できなかったので止めました。"),
 }
-_SAME = {"element_required": "not_found", "blacklisted": "blocked", "target_ambiguous": "ambiguous", "user_typing": "user_paused"}
+_SAME = {"element_required": "not_found", "blacklisted": "blocked", "target_ambiguous": "ambiguous", "user_typing": "user_paused",
+         "unknown_snapshot": "stale_snapshot", "bridge_protocol": "bridge_unavailable", "desktop_unavailable": "bridge_unavailable"}
 
 
 def message(code, language, expected=""):

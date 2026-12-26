@@ -241,7 +241,7 @@ class DesktopLeases:
                 if told is not None:
                     return told if "error" in told else self._answer(run, name, told)
         except ComputerUseError as error:
-            return self._refused(run, name, error)
+            return self._refused(run, name, error, own)
         except Refused as refused:
             return tool_error(refused.code, message=UNAIMED, dispatched=False)
         try:
@@ -275,7 +275,7 @@ class DesktopLeases:
         except ComputerUseError as error:
             if noted and error.dispatched is False:
                 self._ledger.became(noted, None)
-            return self._refused(run, name, error)
+            return self._refused(run, name, error, own)
         finally:
             if pointing:
                 guide.after_act(ran)
@@ -317,13 +317,13 @@ class DesktopLeases:
         return cleaned
 
     @staticmethod
-    def _refused(run, name, error):
+    def _refused(run, name, error, own):
         if error.code == "stopped" and name == "desktop_act" and run.halted:
             # stop() came while the act was out: the shell stopped waiting for it, not the helper doing it.
             return tool_error("stopped", effect_may_have_completed=True)
         if error.code == "unknown_snapshot":
             return tool_error(error.code, message=OBSERVE_AGAIN)
-        if error.code == "ax_permission_required":
+        if own and error.code == "ax_permission_required":
             return tool_error("permission_denied", **({"message": error.message} if AX_DENIED in error.message else {}))
         if error.code == "invalid_arguments":
             return tool_error(error.code, message=error.message)

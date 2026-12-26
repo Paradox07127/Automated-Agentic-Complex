@@ -102,6 +102,7 @@ test('an app is controlled unless a title rule excludes its window', () => {
   assert.equal(appRefusal(app(702), HIDE_ALL, [])?.code, 'blacklisted');
 });
 
-test('a password field, secure input, an administrator window and a gone snapshot refuse an act under a code of their own', () => {
+test('the shell distinguishes missing accessibility permission from blocked input, an elevated window and an old snapshot', () => {
+  assert.equal(helperFailure('permission_denied', '').code, 'ax_permission_required');
   for (const c of ['secure_element', 'secure_input', 'elevated_window', 'stale_snapshot']) assert.equal(helperFailure(c, '').code, c);
 });
