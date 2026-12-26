@@ -160,6 +160,8 @@
 }
 
 .err {
+  max-width: 24em;
+  overflow-wrap: anywhere;
   color: var(--ef-danger-vivid);
 }
 

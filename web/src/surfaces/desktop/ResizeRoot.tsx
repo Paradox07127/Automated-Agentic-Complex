@@ -49,8 +49,11 @@ export function ResizeRoot() {
   const { frame, ground, minGround, maxPercent } = state;
   const stops = SIZE_STOPS.filter((p) => p <= maxPercent);
   const page = { width: window.innerWidth, height: window.innerHeight };
-  const at = placed.current ?? panelBeside(frame, page, { width: own.w, height: own.h });
-  if (own.w > 0) placed.current = at;
+  const size = { width: own.w, height: own.h };
+  const anchor = placed.current ?? panelBeside(frame, page, size);
+  if (own.w > 0 && !placed.current) placed.current = anchor;
+  const at = note?.kind === 'err' && (anchor.x + own.w > page.width || anchor.y + own.h > page.height)
+    ? panelBeside(frame, page, size) : anchor;
   const percent = Math.round(state.scale * 100);
   const scaleTo = (p: number) => {
     setNote(null);
