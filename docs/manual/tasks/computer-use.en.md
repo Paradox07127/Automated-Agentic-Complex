@@ -62,7 +62,7 @@ To check every step, say “ask me before each step”. She then asks you in the
 
 | Not touched | Details |
 | --- | --- |
-| Browsers | She does not touch private windows, sites on the Exclusion List or pages whose address she cannot read |
+| Browsers | She skips recognized private windows, sites on the Exclusion List and pages whose address she cannot read. If she can read the address but cannot tell whether the window is private, she may read and act on that page |
 | Apps and titles on the Exclusion List | See [Exclusion List and Redaction](../privacy/filters.en.md) |
 | Password fields | Not read and not filled in. While you are typing a password, she stops completely |
 | System permission, sign-in and password dialogs | You handle these yourself |

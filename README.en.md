@@ -45,7 +45,8 @@
 - **Characters, Appearances, Motion & MMD**: Self-contained Operator packs with import, export, and batch management; EFMI appearance mods with live part/color switches; **VMD, BVH, glTF, GLB, VRMA, FBX**, and complete **MMD project** import (body/facial/camera/audio with `[fN]` sync) into a shared dance library; optional text-to-motion generation and video motion capture.
 - **Local-First Voice**: Local push-to-talk (Apple Speech on macOS / local SenseVoice on Windows) with barge-in; built-in local **Breeze** synthesis by default, cloning the voice from the character's reference clip (downloads a speech model in Features › Voice on first use, or imports one from a local folder); the built-in local **GPT-SoVITS (`gsv.cpp`)** engine is a choice, synthesizing from the reference clips in the Operator pack (the engine and the shared base model download on first use after consent; the base model can also be imported from a local folder); plus standard GPT-SoVITS and OpenAI TTS services. When voice is unavailable, replies are shown as text only with the reason; it never falls back silently to OS speech.
 - **Personal Agent with Switchable AI Engines**: 3D watch-face Home and full control panel; bundled **Pi** AI Engine (Anthropic, OpenAI, DeepSeek, Grok/xAI, ChatGPT subscription, compatible/local loopback APIs) plus optional local **Claude Code / Codex / ACP** bridge and per-purpose routing; web search/fetch, user-confirmed memory, reminders, scoped background tasks & schedules, and per-run/daily usage caps.
-- **Opt-In Awareness, Collaboration & Privacy**: Optional screen awareness & daily/weekly reports, on-demand screen/selection reading, Claude Code/Codex session tracking & desktop approvals, per-window authorized computer control, and MCP/CLI external access. Nothing on the exclusion list is ever read (password managers, chat and banking apps and sites built in); incognito windows and secure inputs are never read; secrets live in macOS Keychain / Windows DPAPI.
+- **Opt-in awareness and collaboration** include screen reading, daily and weekly reports, Claude Code and Codex session tracking and approvals, and MCP and CLI access. Enabling [Computer Control](docs/manual/tasks/computer-use.en.md) lets the Operator read windows, click and type on request without a separate prompt for each window.
+- **Privacy settings** let you [exclude apps and sites](docs/manual/privacy/filters.en.md). Live Desktop Collaboration and Computer Control skip recognized private windows. Private windows that go undetected can still be visible. Live Follow in Video Motion Capture reads the view you choose, including excluded windows. The app uses macOS Keychain or Windows DPAPI to store credentials.
 
 ---
 
@@ -62,7 +63,7 @@ All capabilities are declared in [`protocol/plugins/plugins.json`](protocol/plug
 | **Agent Sessions** | Off | Features | Local Claude Code / Codex log tracking & desktop approvals |
 | **Daily Report** | Off | Features | Scheduled daily & weekly reports, with a tally of the character’s day |
 | **Tasks & Schedules** | Off | Features | Background tasks & recurring schedules in scoped folders |
-| **Computer Control** | Off | Features | Per-window authorized inspection & native UI actions |
+| **Computer Control** | Off | Features | Click, type and scroll in eligible apps and web pages |
 | **External Agent Access** | Off | Features | Let other local agents talk to the character via MCP/CLI |
 | **Motion Generation** | Off | Features | Synthesize & retarget motions from text prompts; its component installs in the app |
 | **Video Motion Capture** | Off | Features | Extract body, 3D fingers, face & gaze motion from video, with a separately installed component or your own service |

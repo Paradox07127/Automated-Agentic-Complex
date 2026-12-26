@@ -111,17 +111,17 @@ If the network drops, she reconnects once by herself and goes on with unfinished
 
 - While a collaboration runs, your computer keeps one picture ready and the system’s screen recording mark stays on until standby. If you ask nothing, or your question does not need the screen, no picture is uploaded.
 - She is not in the picture she sees, so nothing is hidden behind her. On Windows, your own recordings do not show her during this time either; see [Show or hide her](../her/hide.en.md).
-- What you say is turned into text on your computer. Sound is not uploaded.
-- Apps on the [Exclusion List](../privacy/filters.en.md) and private windows are blacked out. Capture stops while you type a password.
+- Speech is transcribed on your computer. The recording stays there. The transcript is sent automatically after a two-second countdown. To review it first, click the input field or press Esc during the countdown.
+- Apps and sites on the [Exclusion List](../privacy/filters.en.md) and recognized private windows are blacked out. Capture pauses when the system reports secure input. A browser may supply the site address without identifying a private window. Its contents can then reach the model. Close private windows before sharing.
 - Changing or removing the key in use ends a running collaboration.
 
 ## Common questions
 
 **I clicked start and nothing happened**: read the message. If a permission is missing, grant it in [System Permissions](app:settings/privacy/perms). If she is hidden, show her first.
 
-**She will not click buttons on a web page**: check whether it is a private window, or a site on the Exclusion List. She touches neither. If it is not, wait until the page has loaded and ask again.
+**If she cannot click a button on a web page**, check whether the site is excluded or the browser marks the window as private. Wait for the page to load and try again in a regular window.
 
-**It says “Blocked by privacy settings”**: this window or site is on the Exclusion List, or this is a private window.
+**It says “Blocked by privacy settings”**: this window or site is on the Exclusion List, or the browser marked it as private.
 
 **It says “Target changed. Undo and retry.”**: you switched windows or selection while talking. Click “Undo”, select again and say it again.
 
@@ -169,7 +169,7 @@ In VS Code, VSCodium and Cursor, the editor easily changes text that has bracket
 In a normal window of Chrome, Safari, Edge and other browsers she can click, fill in, scroll, go back and reload, as in any other app. For example, “Fill in this form, but don’t submit it yet” or “Go back a page”.
 
 - Just say what you want. She does not ask before she types or clicks. She asks only before a step that cannot be taken back and that you did not ask for, such as send, pay or delete.
-- She does not touch private windows, sites on the Exclusion List or password fields.
+- She skips recognized private windows, sites on the Exclusion List and password fields.
 - She steps aside when you move the mouse, and stops when you press Esc twice.
 
 ### Hand work to the background
@@ -204,4 +204,4 @@ If web access is off, or the search service is missing or has no key, she tells 
 
 If you move the pointer to another display while she answers or acts, she stays with the one she was looking at.
 
-When she sees the whole screen, private windows, sites on the Exclusion List and browser windows whose address cannot be read are blacked out.
+When you share the whole screen, the app blacks out recognized private windows, sites on the Exclusion List and browser windows whose address it cannot read.
