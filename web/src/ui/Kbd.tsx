@@ -14,13 +14,10 @@ export interface KbdProps {
   held?: boolean;
 }
 
-const cjk = (text: string) => /[㐀-鿿]/.test(text) || undefined;
-
 export function Kbd({ children = '', paper, variant = 'key', items = [], held }: KbdProps) {
-  // The cap's 10 px letters are drawn hidden from screen readers (under the 11 px floor otherwise); the wrapper names the key.
   const cap = (k: string, stub?: string, key?: string) => (
     <span key={key} role="img" aria-label={k} className={styles.cap} data-stub={stub}>
-      <kbd className={styles.kbd} aria-hidden="true" data-paper={paper || undefined} data-cjk={cjk(k)}>
+      <kbd className={styles.kbd} aria-hidden="true" data-paper={paper || undefined}>
         {k}
       </kbd>
     </span>

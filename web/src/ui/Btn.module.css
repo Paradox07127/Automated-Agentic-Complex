@@ -134,12 +134,6 @@
   display: inline-flex;
 }
 
-.kbd > kbd {
-  border-color: currentColor;
-  background: transparent;
-  color: inherit;
-}
-
 .lg {
   gap: var(--ef-sp-18);
   min-width: 150px;

@@ -22,11 +22,6 @@
   white-space: nowrap;
 }
 
-/* Chinese key names take the 12px floor for Chinese text. */
-.kbd[data-cjk] {
-  font-size: var(--ef-fs-caption);
-}
-
 .kbd[data-paper] {
   --bg: var(--ef-kit-key-paper);
   border-color: var(--ef-kit-key-paper-rim);

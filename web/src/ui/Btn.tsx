@@ -64,7 +64,7 @@ export function Btn({ variant: v = 'ghost', size: asked, minWidth, dense, icon, 
     <button
       ref={btn}
       type="button"
-      className={`${styles.btn} ${styles[v]} ${styles[size]} ${styles.press}${dense ? ` ${styles.dense}` : ''}`}
+      className={`${styles.btn} ${styles[v]} ${styles.press}${size === 'md' ? '' : ` ${styles[size]}`}${dense ? ` ${styles.dense}` : ''}`}
       style={minWidth ? { minWidth } : undefined}
       data-stub="Btn"
       data-variant={v}
