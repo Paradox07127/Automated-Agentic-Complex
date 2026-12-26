@@ -28,7 +28,9 @@ The download size and the space it takes are shown when you install. The models 
 
 The component stays only in the app's own folder and doesn't change other software on your computer. If you don't want it anymore, click "Remove" on the same row. ARDY, the model that makes the motions, is from NVIDIA and is used under the NVIDIA Open Model Agreement; the model that reads the text is one we trained from a Jina AI model, and is used under CC BY-NC 4.0, for non-commercial use only.
 
-If you have deployed your own motion generation service, choose "Address" as the connection mode, fill it in, and click "Save"; then paste the service's token into [Motion Generation Service Token](app:features/motionToken) and click "Save". When you change the address, the old token is not sent to the new one: enter a new token. It works again if you go back to the old address, or click "Remove" to delete it. `http://` works only for this computer, the local network, `.local` and Tailscale addresses; every other address must use `https://`.
+If you run your own motion generation service, choose "Address", enter it and click "Save". Paste the service's token into [Motion Generation Service Token](app:features/motionToken) and click "Save". Use `https://` unless the service is on this computer, the local network, a `.local` address or Tailscale.
+
+The app keeps your token when you select "Off" or "Built-In". It reuses the token when you return to the original address or change only the path. If the protocol, host or port changes, the app won't send the old token. Saving a new token replaces the old one. To delete it, click "Remove" next to "Token" and confirm before disconnecting.
 
 > [!NOTE]
 > Generating motions isn't billed per use and doesn't use your chat model's quota. With the built-in component, the descriptions you write are handled only on this computer; when the service runs on another computer, they are sent to that computer.

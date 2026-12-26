@@ -113,14 +113,13 @@ export function useSaveService(): (id: ServiceId, draft: ServiceDraft) => Promis
   };
 }
 
-/** Asks before a service leaves its address by one click: the token or key saved for that address is deleted with it. */
 export function useCredentialAsk(): (id: ServiceId, onConfirm: () => Promise<unknown>) => void {
   const { model } = useSettings();
   return (id, onConfirm) =>
     model.ask({
       title: i18next.t('settings:services.leave.title', { name: serviceName(id) }),
       danger: true,
-      alarm: i18next.t('settings:services.leave.warning'),
+      alarm: i18next.t(id === 'motion' || id === 'mocap' ? 'settings:services.leave.keepsToken' : 'settings:services.leave.warning'),
       confirmLabel: i18next.t('settings:services.leave.confirm'),
       onConfirm: async () => void (await onConfirm()),
     });

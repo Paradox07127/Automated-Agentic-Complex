@@ -199,21 +199,29 @@ describe('service cards', () => {
     expect(services).toHaveBeenLastCalledWith('tts_openai', url('https://api.example.com'));
   });
 
-  it('asks before an address goes, whose token is deleted with it', async () => {
+  it('says which credentials are deleted or kept before disconnecting a service', async () => {
     voice('openai_speech');
     const services = vi.spyOn(bridge().services, 'save');
-    drawCards({ tts_openai: url('http://127.0.0.1:48931'), motion: url('http://127.0.0.1:7860') });
+    const motion = url('http://127.0.0.1:7860'), mocap = url('http://127.0.0.1:48840');
+    drawCards({ tts_openai: url('http://127.0.0.1:48931'), motion, mocap });
     const confirm = async (key: string) => click(within(screen.getByRole('alertdialog')).getByRole('button', { name: key }));
     await click(inRow(VOICE, '地址').getByRole('button', { name: '移除' }));
+    expect(screen.getByRole('alertdialog').textContent).toContain('API Key 会一并删除');
     await confirm('取消');
     expect(services).not.toHaveBeenCalled();
     await click(inRow(VOICE, '地址').getByRole('button', { name: '移除' }));
     await confirm('断开');
     expect(services).toHaveBeenLastCalledWith('tts_openai', OFF);
-    await click(within(card('动作生成服务')).getByRole('radio', { name: '关闭' }));
-    expect(services).toHaveBeenCalledTimes(1);
-    await confirm('断开');
-    expect(services).toHaveBeenLastCalledWith('motion', { ...url('http://127.0.0.1:7860'), mode: 'off' });
+    for (const [id, name, option, mode, record] of [
+      ['motion', '动作生成服务', '关闭', 'off', motion],
+      ['mocap', '动捕服务', '应用内置', 'app', mocap],
+    ] as const) {
+      await click(within(card(name)).getByRole('radio', { name: option }));
+      expect(screen.getByRole('alertdialog').textContent).toContain('断开后仍会保留');
+      expect(services).not.toHaveBeenCalledWith(id, expect.anything());
+      await confirm('断开');
+      expect(services).toHaveBeenLastCalledWith(id, { ...record, mode });
+    }
   });
 
   it('says the token was cleared when the address it was saved for changed', async () => {

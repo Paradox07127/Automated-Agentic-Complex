@@ -236,6 +236,7 @@
     "leave": {
       "title": "Disconnect {{name}}?",
       "warning": "The token or API Key saved for it is deleted too and can’t be recovered",
+      "keepsToken": "The app keeps any saved token when you disconnect. To delete it, click “Cancel”, then “Remove” next to “Token” and confirm.",
       "confirm": "Disconnect"
     }
   },

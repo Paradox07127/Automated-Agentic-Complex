@@ -80,6 +80,8 @@ Choose in [Features › Voice › Voice interface](app:features/voiceProvider). 
 
 The first two can use “Built-In”, with nothing to host yourself. A new interface takes effect at once: the line she is speaking stops, its text still shows, and her next line uses the new interface.
 
+Switching to “Built-In” keeps the saved address and its token or API key. Changing only the path also keeps the token or key. The app clears it for that voice interface when you change the protocol, host, port or “Local Command” switch and save. Clicking “Remove” beside the address and confirming “Disconnect” clears both the address and its token or key.
+
 ### Use an online voice service
 
 Any online service that offers an OpenAI-compatible voice API (`/v1/audio/speech`) connects the same way:
@@ -126,7 +128,7 @@ When you change the main “Voice” switch, the background service restarts by 
 | This Operator has no reference audio yet | In “Voice Style” on [Operator › Voice](app:character/voice), upload an audio file of 2 to 30 seconds and enter exactly what it says |
 | Breeze doesn’t support this language yet | This voice style is Japanese. Switch to the GPT-SoVITS API |
 | Service unavailable, Connection lost, or Response timed out | The service you host is not running or too busy. Check the service, then click “Reconnect” |
-| Invalid token | Enter the token again. When you change the address, the old token is cleared |
+| Invalid token | Check the service address, enter the token again and click “Save” |
 | No voice chosen for the OpenAI-compatible API yet | Click “Choose a Voice” and enter the model and voice in “Voice Style” |
 
 **It keeps failing and gives no reason**: most likely there is not enough memory or graphics memory. Switch to the “Compact” model, or close other programs that use graphics memory.
