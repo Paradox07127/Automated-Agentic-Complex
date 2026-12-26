@@ -1,6 +1,7 @@
 // The songs' cache as the shell reads it, over a fake dance_tool.
 import assert from 'node:assert/strict';
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, utimesSync, writeFileSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
+import { mkdirSync, mkdtempSync, rmSync, statSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -13,8 +14,6 @@ import type { PreviewSelection } from '../src/main/preview/session.ts';
 import { writeLibrary } from './character-library.ts';
 import { opsContext } from './ops-context.ts';
 import { settle } from './wait.ts';
-
-const BAKE = /^BAKE = (\d+)/m.exec(readFileSync(new URL('../../../agent/agentd/dance_tool.py', import.meta.url), 'utf8'))![1];
 
 interface Run { args: string[]; signal: AbortSignal; progress: ((p: ImportProgress) => void) | undefined; made(folder: string): void }
 
@@ -44,7 +43,18 @@ const patience = () => new AbortController();
 
 over('a song made for her package plays at once and counts as played now; one made for her package before it is made again', async ({ library, dances, runs }) => {
   const file = join(library, 'packages', 'si', '1.0.0.acchar'), song = join(library, 'mmd-library', 'cache', 'mmd_1');
-  const folder = join(song, `si@${Math.floor(statSync(file).mtimeMs)}.${BAKE}`);
+  // A package 100 ns short of a millisecond: read the folder name the actual writer gives it.
+  const name = execFileSync(process.env.AGENTD_PYTHON ?? 'python3', ['-IB', '-c', `
+import os, sys
+from pathlib import Path
+from types import SimpleNamespace
+sys.path.insert(0, sys.argv[1])
+from dance_tool import bake_name
+path = Path(sys.argv[2])
+os.utime(path, ns=(0, 1_750_000_000_123_999_900))
+print(bake_name(SimpleNamespace(id="si", path=path)))
+`, join(import.meta.dirname, '../../../agent/agentd'), file], { encoding: 'utf8' }).trim();
+  const folder = join(song, name);
   mkdirSync(folder, { recursive: true });
   writeFileSync(join(folder, 'dance.json'), '{}');
   utimesSync(song, 1000, 1000);

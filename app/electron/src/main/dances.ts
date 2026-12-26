@@ -104,7 +104,10 @@ export class Dances {
     const { root, entries } = readCatalogDocument(this.options.catalog), entry = entries.find((e) => e.id === character);
     if (entry === undefined) return null;
     const song = join(root, 'mmd-library', 'cache', id);
-    const folder = join(song, `${character}@${Math.floor(statSync(join(root, entry.package)).mtimeMs)}.${BAKE}`);
+    // Match dance_tool.bake_name's floor. Floats can round up, and bigint truncates pre-epoch times toward zero.
+    const { mtimeMs, mtimeNs } = statSync(join(root, entry.package), { bigint: true });
+    const stamp = mtimeNs % 1_000_000n < 0n ? mtimeMs - 1n : mtimeMs;
+    const folder = join(song, `${character}@${stamp}.${BAKE}`);
     if (!existsSync(join(folder, 'dance.json'))) return null;
     const now = new Date();
     utimesSync(song, now, now);
