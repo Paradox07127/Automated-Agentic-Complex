@@ -26,7 +26,7 @@ agentd 给模型的每个工具调用，由 `agent/agentd/tool_gateway/` 决定�
 | 角色的 `app_config_change`（插件开关、主动发言、静音的主动类型、免打扰和时段、她的声音开关、语音引擎、回复语言；密钥、密码和其他设置不在其中） | `product_guide.py` `ProductGuideTurn._change` | 无；只在用户自己的一轮里能用，直接生效，不发卡，回复下面给一个「撤销」（`POST /settings/undo`） | `none` | 无 | 无 |
 | 内核自带工具（含用户自己的 MCP 服务）的审批 | 内核 runner 的权限请求 → `integration.py` `_harness_permission` → `approvals.ask` | 设置 `approval_mode`，见[动手前要不要问](#动手前要不要问) | `card` | broker 卡片 | `approval.*` |
 | own 会话的 `desktop_*`（MCP facade） | `tools/computer_use_mcp.py` | 无；Companion 决定 | `native_panel` | Companion 执行端 | — |
-| 角色的其它内置工具 | `runtime.py` → `registry.offer(mode, ...)` | 无；只提供该模式允许的工具，调用其他已传入的工具返回 `tool_not_allowed_in_mode`；记忆、编排、提问工具只在有对应会话的 run 里传入 | `none`, `run_actions`, `scope` | 无 | 无 |
+| 角色的其他内置工具 | `runtime.offer(mode, …)` → `Offer.admit` | 模型只能看到本次会话提供且运行模式允许的工具。调用已提供但当前模式不允许的工具时返回 `tool_not_allowed_in_mode`。 | `none`, `run_actions`, `scope` | 无 | 无 |
 | 角色的 `web_search`、`web_fetch` | `runtime.py` → `tool_gateway/web.py` `WebTurn.call` → `approvals.ask` | 搜索不发卡。抓取用户在这个对话最近几句里给的链接或网站名（不写 `https://` 也算）、这个对话里搜到的网页，和它们跳转到的网页不发卡；`all` 里引擎有自己的 shell 时，什么网页都不发卡；其他网页在一次 run 里每个新主机发一次卡；不跟往别的主机的跳转。用户在这个对话最近几句里给的链接按真实地址请求。这个对话里出现过的搜索结果和跳转目标也按真实地址请求：模型读到的是遮蔽后的写法，遮蔽标记后面带几个只属于这个地址的字母；真实地址由 run store 只放在内存里，agentd 重启或用户删掉消息后就没有了。其他地址遮蔽后再请求，网页正文里带遮蔽标记的地址也一样。搜索词只遮密钥和写明的密码。请求的 User-Agent 写应用名、版本（外壳经 `AAC_APP_VERSION` 给）和文档站地址 | `none`, `card` | broker 卡片 | `approval.*` |
 
 `tool.verdict` 字段为 `tool, method, dangerous, rule, reason`，经 `ApprovalBroker.report` 进决策 trace（格式见 [trace_checks.py](../../agent/agentd/tests/trace_checks.py)）；own 会话以 session id 为键。
@@ -63,7 +63,7 @@ agentd 给模型的每个工具调用，由 `agent/agentd/tool_gateway/` 决定�
 | 方法 | 含义 | 窗口 | 授权寿命 |
 |---|---|---|---|
 | `none` | 不经授权：只读工具、撤销自身授权的工具 | 无 | 本次调用 |
-| `run_actions` | 由 run 的模式决定能否调用（`actions` 是前台 text/voice 且记入记忆的 run）；其它模式调用时返回 `tool_not_allowed_in_mode` | 无 | 本次 run |
+| `run_actions` | `BUILTIN` 为每个工具列出可用的运行模式，注册表拒绝在其他模式下调用。 | 无 | 本次运行 |
 | `scope` | 限定在 run 的 `scope_id` 工作区内 | 无 | 本次 run |
 | `card` | broker 卡片；危险时不给「本会话都允许同类操作」。终端会话和自有 Claude Code 会话由 `api/hooks.py` 的 `session_grant` 决定给不给：命令按上面的规则，改文件按整个工作区，读文件按文件夹，点开头的路径和家目录本身都不给；外部工具只限名字表明只读的，之后的调用只能数字不同；网页按网站。放行记在 agentd，不写成 Claude Code 的规则，每次调用照样判断；自有会话结束、关掉「智能体会话」或退出应用就作废，终端会话结束时 agentd 收不到通知，所以接着开同一个会话时仍然有效 | 终端会话的 hook 卡片为 `hook_timeout - margin`（默认 55 s），外部程序建提醒的卡片 600 s；其余一直等到用户回答或这件事结束 | 本次调用，或用户选的会话范围 |
 | `native_panel` | 由 Companion 执行端把关：插件开着就允许，不逐窗口授权；agentd 只命名方法 | 无 | 本次调用 |
@@ -133,25 +133,31 @@ own 会话的原生会话 id 就是它的 session id。每个回合结束时以 
 
 ## 注册表
 
-`BUILTIN` 给每个内置工具一条 `ToolSpec`；schema 仍在各自模块里。一次 run 的工具来自一列 `ToolSource`（每个有 `open`、`tool_definitions`、`call`），由 `runtime.offer(mode, knowledge, …)` 按固定顺序合成一个 `Offer`；未注册的名字被丢弃（默认拒绝）。模型的每次调用都先过 `Offer.admit`：该模式不允许的工具返回 `tool_not_allowed_in_mode`；参数按工具的 schema 用 `check` 查一次，不合的返回 `invalid_arguments` 和原因，不进到工具里。桌面工具除外，它们在每条路径上都由 `computer_use.validate` 检查。后台整理用的 `semantic.py` 也调用同一个 `check`。
+`runtime.offer(mode, knowledge, …)` 按固定顺序合并各个 `ToolSource` 提供的工具，丢弃未注册的名字，再根据 `ToolSpec` 中的模式筛选提供给模型的定义。`Offer.admit` 按同一注册表核对模型的调用。`check` 按工具的参数格式检查输入，出错时返回 `invalid_arguments` 和原因。桌面工具由 `computer_use.validate` 检查参数。后台整理模块 `semantic.py` 也使用 `check`。
 
-对话（`actions`）和后台任务（`background`）开始时只带 `STARTS` 里的常用工具，其余标成 `deferred`，由内核自己的搜索在用到时载入：Claude Code 用它的工具搜索（常用的标 `anthropic/alwaysLoad`），Codex 用命名空间里的 `deferLoading`（只在它的模型目录里有这个模型时），Pi 用 `tool_search`。ACP 智能体、不在 Codex 目录里的模型和其他模式一开始就带全部。own 会话的 MCP facade 列出 `computer_use.TOOLS`。
+对话（`actions`）和后台任务（`background`）开始时载入 `STARTS` 中当前可用的工具。引擎按需载入标为 `deferred` 的其余工具。Claude Code 使用工具搜索，并给常用工具标上 `anthropic/alwaysLoad`。Codex 对目录内的模型使用命名空间里的 `deferLoading`。ACP 智能体、Codex 目录外的模型和其他运行模式一开始就载入全部可用工具。应用内创建的编程会话通过 MCP 列出 `computer_use.TOOLS`。
 
-| 族 | 工具 | 方法 | 调用者 | 模式 |
-|---|---|---|---|---|
-| `knowledge` | `knowledge_search`, `knowledge_read`, `lore_read`, `observation_changes`, `observation_image`, `observation_refresh` | `none` | `character`, `character_side`, `character_background` | `actions`, `read_only`, `background` |
-| `desktop` | `desktop_status`, `desktop_observe`, `desktop_act` | `none`, `native_panel`, `card` | `character`, `own_session` | `actions` |
-| `desktop` | `desktop_show`, `desktop_wait_user` | `none`, `native_panel` | `character` | `actions`, `read_only`, `side` |
-| `embodied` | `avatar_face`, `avatar_move`, `avatar_outfits_list`, `avatar_outfit` | `none` | `character` | `actions`, `embodied_only`；`avatar_outfit` 只在 `actions` |
-| `workspace` | `artifact_write`, `artifact_read`, `document_read` | `scope`, `card` | `character`, `character_background` | `actions`, `background` |
-| `task` | `artifact_read_previous` | `run_actions`, `scope` | `character`, `character_background` | `actions`, `background` |
-| `memory` | `memory_propose` | `run_actions` | `character` | `actions`, `side` |
-| `orchestration` | `desktop_live`, `work_start`, `work_manage`, `timed`, `focus_start`, `focus_stop` | `none`, `card`, `run_actions` | `character` | `actions`；`timed` 和专注的工具也在 `side` |
-| `orchestration` | `focus_status` | `none` | `character` | `actions`, `read_only` |
-| `interaction` | `ask_user` | `none` | `character`, `character_background` | `actions`, `background` |
-| `web` | `web_search`, `web_fetch` | `none`, `card` | `character`, `character_background` | `actions`, `read_only`, `side`, `background` |
-| `product_guide` | `app_capabilities_read`, `app_docs_search`, `app_docs_read`, `app_diagnostics_read`, `app_guide_action` | `none` | `character`, `character_side` | `actions`, `read_only` |
-| `product_guide` | `app_config_change` | `none` | `character` | `actions` |
+Pi 会在有待载入工具时提供 `tool_search`。关闭任务功能后，它只能查找本次会话可用的应用工具，Pi 自带的文件工具、命令行、技能和 MCP 服务保持关闭。这样能减少首个请求的输入量。首次查找可能多调用一次模型，找到的工具在本次会话中可以继续使用。
+
+表中列出每个工具允许的运行模式。工具还要由本次会话已启用的来源提供才能使用。例如，主对话进行中临时回复用户时，应用不会提供桌面工具。
+
+| 族 | 工具 | 方法 | 模式 |
+|---|---|---|---|
+| `knowledge` | `knowledge_search`, `knowledge_read`, `lore_read`, `observation_changes`, `observation_image`, `observation_refresh` | `none` | `actions`, `read_only`, `side`, `background` |
+| `desktop` | `desktop_status`, `desktop_observe`, `desktop_act` | `none`, `native_panel`, `card` | `actions` |
+| `desktop` | `desktop_show`, `desktop_wait_user` | `none`, `native_panel` | `actions`, `read_only`, `side` |
+| `embodied` | `avatar_face`, `avatar_move`, `avatar_outfits_list` | `none` | `actions`, `embodied_only` |
+| `embodied` | `avatar_outfit` | `none` | `actions` |
+| `workspace` | `artifact_write`, `artifact_read`, `document_read` | `scope`, `card` | `actions`, `background` |
+| `task` | `artifact_read_previous` | `run_actions`, `scope` | `actions`, `background` |
+| `memory` | `memory_propose` | `run_actions` | `actions`, `side` |
+| `orchestration` | `desktop_live`, `work_start`, `work_manage` | `none`, `card`, `run_actions` | `actions` |
+| `orchestration` | `timed`, `focus_start`, `focus_stop` | `none`, `run_actions` | `actions`, `side` |
+| `orchestration` | `focus_status` | `none` | `actions`, `side` |
+| `interaction` | `ask_user` | `none` | `actions`, `background` |
+| `web` | `web_search`, `web_fetch` | `none`, `card` | `actions`, `read_only`, `side`, `background` |
+| `product_guide` | `app_capabilities_read`, `app_docs_search`, `app_docs_read`, `app_diagnostics_read`, `app_guide_action` | `none` | `actions`, `read_only`, `side` |
+| `product_guide` | `app_config_change` | `none` | `actions` |
 
 角色的 `desktop_act` 进账本。
 

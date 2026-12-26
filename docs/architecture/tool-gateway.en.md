@@ -26,7 +26,7 @@ The rules are one table in [danger.py](../../agent/agentd/sessions/danger.py): a
 | Character `app_config_change` (plug-in switches, speaking on her own, muted line kinds, Do Not Disturb and its hours, her voice, the voice engine, reply language; never keys, passwords or any other setting) | `ProductGuideTurn._change` in `product_guide.py` | —. Only in the user's own turn. Applied at once, without a card; an Undo button appears under the reply (`POST /settings/undo`). | `none` | — | — |
 | App-owned session `desktop_*` (MCP facade) | `tools/computer_use_mcp.py` | Companion decides | `native_panel` | Companion executor | — |
 | Approval for an AI Engine's own tools, including the user's own MCP servers | AI Engine runner permission request → `_harness_permission` in `integration.py` → `approvals.ask` | The `approval_mode` setting; see [Asking before acting](#asking-before-acting) | `card` | Broker card | `approval.*` |
-| Other built-in character tools | `runtime.py` → `registry.offer(mode, ...)` | —. Only the tools the mode allows are offered; a call to another one passed in returns `tool_not_allowed_in_mode`. Memory, orchestration and question tools are passed in only for runs that have the matching session. | `none`, `run_actions`, `scope` | — | — |
+| Other built-in character tools | `runtime.offer(mode, …)` → `Offer.admit` | The model sees only the tools supplied for this session and allowed in its mode. A call outside the allowed modes returns `tool_not_allowed_in_mode`. | `none`, `run_actions`, `scope` | — | — |
 | Character `web_search`, `web_fetch` | `runtime.py` → `WebTurn.call` in `tool_gateway/web.py` → `approvals.ask` | Search shows no card. Fetching a link or a site name (also without `https://`) from the user's last few messages in the conversation, a page found by a search in it, or a page one of these redirects to shows none either, and in `all` no page does when the engine has its own shell; any other page shows one card per new host in a run. A redirect to another host is not followed. A link from the user's last few messages in the conversation is requested at its real address. So are the search results and redirect targets shown in the conversation: the model reads them masked, with letters after the mask that belong to that address alone. The run store holds their real addresses in memory until agentd restarts or the user deletes the messages. Any other address, also a masked one in the text of a page, is masked before the request. In a search query only keys and labeled passwords are masked. The User-Agent names the app, its version (from the shell in `AAC_APP_VERSION`) and the documentation site. | `none`, `card` | Broker card | `approval.*` |
 
 `tool.verdict` carries `tool, method, dangerous, rule, reason`. `ApprovalBroker.report` writes it to the decision trace (see [trace_checks.py](../../agent/agentd/tests/trace_checks.py)). App-owned sessions use the session ID.
@@ -63,7 +63,7 @@ What the user handed over is read without a card on every engine: files dropped 
 | Method | Meaning | Prompt window | Authorization lifetime |
 |---|---|---|---|
 | `none` | Available without prompting for read-only tools, and tools that revoke their own grant. | — | Current call |
-| `run_actions` | The run mode determines whether the tool may be called (`actions` is a foreground text or voice run recorded in memory); a call in any other mode returns `tool_not_allowed_in_mode`. | — | Current run |
+| `run_actions` | Each tool lists its allowed modes in `BUILTIN`. The registry rejects calls outside those modes. | — | Current run |
 | `scope` | Restricted to the workspace in the run's `scope_id`. | — | Current run |
 | `card` | Broker card. Dangerous calls offer a one-time grant only. For terminal sessions and the user's own Claude Code sessions `session_grant` in `api/hooks.py` decides what to offer: commands as above, file changes for the whole workspace, reads by folder, neither for a path with a dot file or folder in it nor for the home folder itself, outside tools whose name says that they only read, where a later call may differ only in its numbers, and web pages by site. agentd keeps the grant instead of giving Claude Code a rule, so each call is still judged; it ends with the user's own session, when the coding-session feature is turned off or when the app quits; agentd does not hear of a terminal session's end, so the grant still holds when that session is resumed. | A hook card of a terminal session: `hook_timeout - margin` (55 s by default). A reminder an outside program asks for: 600 s. Every other card waits until the user answers or its work is over | Current call or a user-selected session scope |
 | `native_panel` | Companion's executor decides: allowed while the plug-in is on, with no per-window grant. agentd only names the method. | — | Current call |
@@ -133,25 +133,31 @@ An app-owned session uses its session ID as the native session ID. Each turn end
 
 ## Registry
 
-`BUILTIN` provides a `ToolSpec` for each built-in tool. The schemas live in their owning modules. The tools of a run come from a list of `ToolSource`s (each has `open`, `tool_definitions` and `call`), which `runtime.offer(mode, knowledge, …)` joins in a fixed order into one `Offer`; unregistered names are dropped (deny by default). Every call of the model goes through `Offer.admit` first: a tool the mode does not allow returns `tool_not_allowed_in_mode`, and `check` compares the arguments with the tool's schema once; arguments that do not fit return `invalid_arguments` with the reason and never reach the tool. Desktop tools are the exception: `computer_use.validate` checks them on every path. The background work in `semantic.py` calls the same `check`.
+`runtime.offer(mode, knowledge, …)` combines the active `ToolSource` objects in a fixed order. It drops unregistered names and uses the modes in each `ToolSpec` to select definitions for the model. `Offer.admit` checks calls against the same registry. `check` compares arguments with the tool’s schema and reports `invalid_arguments` with a reason. Desktop tools use `computer_use.validate` for this step. `semantic.py` also uses `check`.
 
-A chat (`actions`) and a background job (`background`) start with the usual tools in `STARTS`; the others are marked `deferred`, and the AI Engine's own search loads them when they are needed: Claude Code through its tool search (the usual ones are marked `anthropic/alwaysLoad`), Codex through `deferLoading` in a namespace (only for a model in its own catalog), Pi through `tool_search`. ACP agents, models outside the Codex catalog and the other modes hold all their tools from the start. The app-owned session MCP facade lists `computer_use.TOOLS`.
+Chat (`actions`) and background jobs (`background`) start with the available tools listed in `STARTS`. The engine loads other tools marked `deferred` on demand. Claude Code uses tool search and marks common tools `anthropic/alwaysLoad`. Codex uses `deferLoading` in a namespace for models in its catalog. ACP agents, Codex models outside that catalog and other run modes start with all available tools. The MCP facade for app-owned sessions lists `computer_use.TOOLS`.
 
-| Family | Tools | Methods | Callers | Modes |
-|---|---|---|---|---|
-| `knowledge` | `knowledge_search`, `knowledge_read`, `lore_read`, `observation_changes`, `observation_image`, `observation_refresh` | `none` | `character`, `character_side`, `character_background` | `actions`, `read_only`, `background` |
-| `desktop` | `desktop_status`, `desktop_observe`, `desktop_act` | `none`, `native_panel`, `card` | `character`, `own_session` | `actions` |
-| `desktop` | `desktop_show`, `desktop_wait_user` | `none`, `native_panel` | `character` | `actions`, `read_only`, `side` |
-| `embodied` | `avatar_face`, `avatar_move`, `avatar_outfits_list`, `avatar_outfit` | `none` | `character` | `actions`, `embodied_only`; `avatar_outfit` only `actions` |
-| `workspace` | `artifact_write`, `artifact_read`, `document_read` | `scope`, `card` | `character`, `character_background` | `actions`, `background` |
-| `task` | `artifact_read_previous` | `run_actions`, `scope` | `character`, `character_background` | `actions`, `background` |
-| `memory` | `memory_propose` | `run_actions` | `character` | `actions`, `side` |
-| `orchestration` | `desktop_live`, `work_start`, `work_manage`, `timed`, `focus_start`, `focus_stop` | `none`, `card`, `run_actions` | `character` | `actions`; `timed` and the focus tools also `side` |
-| `orchestration` | `focus_status` | `none` | `character` | `actions`, `read_only` |
-| `interaction` | `ask_user` | `none` | `character`, `character_background` | `actions`, `background` |
-| `web` | `web_search`, `web_fetch` | `none`, `card` | `character`, `character_background` | `actions`, `read_only`, `side`, `background` |
-| `product_guide` | `app_capabilities_read`, `app_docs_search`, `app_docs_read`, `app_diagnostics_read`, `app_guide_action` | `none` | `character`, `character_side` | `actions`, `read_only` |
-| `product_guide` | `app_config_change` | `none` | `character` | `actions` |
+Pi uses `tool_search` when the session has deferred tools. With Tasks off, search covers only the app tools offered to that session. Pi’s file and shell tools, Skills and MCP servers stay off. This saves space in the first request. Finding a tool can take an extra model call, and the tool can stay loaded for the session.
+
+The table lists the modes each tool permits. A session only gets a tool if one of its active sources supplies it. For example, a side reply has no desktop tools.
+
+| Family | Tools | Methods | Modes |
+|---|---|---|---|
+| `knowledge` | `knowledge_search`, `knowledge_read`, `lore_read`, `observation_changes`, `observation_image`, `observation_refresh` | `none` | `actions`, `read_only`, `side`, `background` |
+| `desktop` | `desktop_status`, `desktop_observe`, `desktop_act` | `none`, `native_panel`, `card` | `actions` |
+| `desktop` | `desktop_show`, `desktop_wait_user` | `none`, `native_panel` | `actions`, `read_only`, `side` |
+| `embodied` | `avatar_face`, `avatar_move`, `avatar_outfits_list` | `none` | `actions`, `embodied_only` |
+| `embodied` | `avatar_outfit` | `none` | `actions` |
+| `workspace` | `artifact_write`, `artifact_read`, `document_read` | `scope`, `card` | `actions`, `background` |
+| `task` | `artifact_read_previous` | `run_actions`, `scope` | `actions`, `background` |
+| `memory` | `memory_propose` | `run_actions` | `actions`, `side` |
+| `orchestration` | `desktop_live`, `work_start`, `work_manage` | `none`, `card`, `run_actions` | `actions` |
+| `orchestration` | `timed`, `focus_start`, `focus_stop` | `none`, `run_actions` | `actions`, `side` |
+| `orchestration` | `focus_status` | `none` | `actions`, `side` |
+| `interaction` | `ask_user` | `none` | `actions`, `background` |
+| `web` | `web_search`, `web_fetch` | `none`, `card` | `actions`, `read_only`, `side`, `background` |
+| `product_guide` | `app_capabilities_read`, `app_docs_search`, `app_docs_read`, `app_diagnostics_read`, `app_guide_action` | `none` | `actions`, `read_only`, `side` |
+| `product_guide` | `app_config_change` | `none` | `actions` |
 
 The character's `desktop_act` is recorded in the ledger.
 
