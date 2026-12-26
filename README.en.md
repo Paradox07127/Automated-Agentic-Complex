@@ -33,7 +33,7 @@
 >
 > This is an **unofficial, experimental fan project for development and learning**, not finished consumer software. You may encounter rendering glitches, unexpected API/token costs, or incomplete features.
 > - Background awareness, daily reports, proactive speech, and background tasks make ongoing LLM requests. Configure usage caps under **Settings › AI Engine** and disable unused plug-ins; an AI coding assistant plus the in-app **Diagnostics** page (shown after enabling **Developer Mode** under **Settings › About**) is recommended for troubleshooting.
-> - **Assets & open-source boundary**: Neither this repository nor official releases include **any game assets, Operator packs, personas, or voice weights**. The 3D renderer is closed source and ships only as prebuilt binaries in official releases; building from this public repo runs characters in text-only mode.
+> - **Import an Operator Pack to get started.** Operator packs, personas and voice weights are supplied separately. Official releases include additional interface artwork and a prebuilt closed-source 3D renderer. A build from the public repository runs in text-only mode.
 
 ---
 
@@ -80,7 +80,8 @@ Local Claude Code, Codex and ACP agents are not a plug-in; switch to them under 
 | --- | :---: | :---: | --- |
 | Shell, Web UI, `agentd`, OS helpers, protocols & tooling | Full source | Prebuilt components | Core framework is fully open source |
 | 3D character renderer (macOS Metal / Windows Vulkan) | Source not included | Prebuilt binaries | Closed source; public builds run text-only |
-| Game assets, Operator packs, personas & voice weights | Not included | Not included | Zero bundled characters; import compatible Operator packs in-app |
+| Operator packs, personas & voice weights | Not included | Not included | Import a compatible `.acchar` Operator Pack in the app |
+| Additional interface artwork for the bust window, card table and other views | Not included | Included | Part of the web interface component |
 | Breeze speech model (~2.5–6.3 GB), voice base model (`gsv.cpp` ~2.6 GB) & Windows ASR model | Not included | On-demand download | Downloaded on first use (the base model and ASR model after consent); local import supported for the Breeze model and base model |
 | Optional external services (TTS / Motion / Mocap) | Full source | Not bundled | Motion and Mocap install from the **Features** page; or self-host and connect there |
 
@@ -93,8 +94,8 @@ Local Claude Code, Codex and ACP agents are not a plug-in; switch to them under 
 
 **Quick Start**:
 1. Download the installer for your OS from [GitHub Releases](https://github.com/Paradox07127/Automated-Agentic-Complex/releases).
-2. Complete or skip the first-run setup assistant, then import compatible Operator packs under **Operator › Manage Operators**.
-3. Enter a model API Key or sign in under **Settings › AI Engine** (bundled Pi works out of the box); enable optional plug-ins as needed.
+2. In the setup wizard, click **Import Operator**, choose an `.acchar` file and confirm. If you skip setup, you can also import a pack under **Operator › Manage Operators**.
+3. To chat, choose an engine in the wizard or in **Settings › AI Engine**. Sign in or save your API Key, then pick a model. Pi comes with the app. To start with text chat, select **Text Only** in the voice step.
 
 See the [Product guide](docs/product.en.md) for full usage details and shortcuts, and [Release components](docs/components.en.md) for installation and upgrades.
 
