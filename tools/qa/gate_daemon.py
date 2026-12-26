@@ -293,14 +293,14 @@ class Daemon:
         if not checkout.exists():
             checkout.parent.mkdir(parents=True, exist_ok=True)
             git(self.root, 'worktree', 'add', '--detach', str(checkout), MAIN)
+        if not gate.is_worktree(self.root, checkout):
+            raise RuntimeError(f'{checkout} is not a worktree of {self.root}')
         if not os.path.lexists(checkout / 'agent/.venv'):
             (checkout / 'agent').mkdir(parents=True, exist_ok=True)
             subprocess.run(['cp', '-c', '-R', str(self.root / 'agent/.venv'), str(checkout / 'agent/.venv')], check=True)
 
     def checkout(self, checkout, sha):
         self.prepare(checkout)
-        if not gate.is_worktree(self.root, checkout):
-            raise RuntimeError(f'{checkout} is not a worktree of {self.root}; move it away')
         git(checkout, 'checkout', '-q', '--force', '--detach', sha)
         git(checkout, 'clean', '-fd')
         self.sync_venv(checkout)
@@ -872,16 +872,17 @@ def main(argv=None):
     if args.command == 'ensure':
         return ensure(daemon)
     if args.command == 'link':
-        if args.checkout.resolve() == daemon.root.resolve():
+        checkout = args.checkout.resolve()
+        if checkout == daemon.root.resolve():
             print('gate-daemon: link is for a worktree, not the main checkout', file=sys.stderr)
             return 1
-        daemon.prepare(args.checkout.resolve())
-        daemon.sync_venv(args.checkout.resolve())
-        own = args.checkout.resolve() / 'private'
+        daemon.prepare(checkout)
+        daemon.sync_venv(checkout)
+        own = checkout / 'private'
         if args.clone_private and (own.is_symlink() or not own.exists()):
             own.unlink(missing_ok=True)
             clone_private(daemon.root / 'private', own)
-        daemon.link(args.checkout.resolve())
+        daemon.link(checkout)
         print(f'gate-daemon: linked inputs and agent/.venv into {args.checkout}')
         return 0
     if args.command == 'serve':

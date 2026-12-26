@@ -487,10 +487,10 @@ class GateDaemonTest(unittest.TestCase):
 
     def test_checkout_refuses_a_runner_path_that_is_not_its_worktree(self):
         self.daemon.gr.mkdir(parents=True)
-        (self.daemon.gr / 'agent/.venv').mkdir(parents=True)
         self.write('characters/library/current.json', '{"edited": true}')
         with self.assertRaisesRegex(RuntimeError, 'not a worktree'):
             self.daemon.checkout(self.daemon.gr, self.c0)
+        self.assertEqual(list(self.daemon.gr.iterdir()), [])
         self.assertEqual((self.repo / 'characters/library/current.json').read_text(encoding='utf-8'), '{"edited": true}')
 
     def commit_file(self, name, text, subject):
