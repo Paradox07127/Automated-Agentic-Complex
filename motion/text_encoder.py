@@ -22,7 +22,7 @@ class LazyTextEncoder:
         self._lock = threading.Lock()  # held while the encoder loads, encodes or closes
 
     def status(self):
-        return {'loaded': self._encoder is not None, 'cache_size': self._read.cache_info().currsize}
+        return {'kind': 'multilingual', 'loaded': self._encoder is not None, 'cache_size': self._read.cache_info().currsize}
 
     def encode(self, prompt):
         """The float32 [4096] vector."""

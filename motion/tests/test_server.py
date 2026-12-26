@@ -28,6 +28,7 @@ class FakeBackend:
     """SOMA-30-shaped zeros."""
     model_name = 'ARDY-SOMA-RP-30FPS-KimodoRep-Horizon60'
     device = 'cpu'
+    lora = None
     min_steps = 1
     max_steps = 10
     default_steps = 4
@@ -100,6 +101,9 @@ class ServerTest(unittest.TestCase):
         self.assertEqual(self.backend.requests, [])
 
     def test_a_request_reaches_the_model_in_frames_and_the_motion_comes_back_whole(self):
+        # The demo identifies direct multilingual input even before the first prompt loads the model.
+        text = json.loads(self.call('/v1/health')[2])['text_encoder']
+        self.assertEqual((text['kind'], text['loaded']), ('multilingual', False))
         body = {'prompt': 'a person waves their right hand', 'seconds': 4, 'seed': 7, 'steps': 6,
                 'constraints': {'root': [{'t': 0, 'x': 0, 'z': 0, 'yaw': 0}, {'t': 4, 'x': 0.5, 'z': 1}],
                                 'effectors': [{'joint': 'RightHand', 't': 2, 'pos': [0.2, 1.3, 0.4]}]}}
