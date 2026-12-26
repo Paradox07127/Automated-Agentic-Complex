@@ -134,16 +134,22 @@ describe('简报 section', () => {
   it.each([
     ['written', { attempts: [] }, '前一日的日报已写好'],
     ['failed', { reports: [], attempts: [attempt('failed')] }, '已开始生成前一日的日报'],
-  ])('shows the report 立即生成 asked for as being written until it is %s', async (_end, ended, words) => {
+  ])('shows the report 立即生成 asked for as being written until it is %s', async (end, ended, words) => {
     const page = await mountList({ reports: [], attempts: [attempt('running')] });
-    const writing = () => within(page.sec).queryByRole('button', { name: /^日报 │ 10月28日/ })?.textContent ?? '';
+    const sec = within(page.sec);
+    const report = { name: /^日报 │ 10月28日/ };
     await ask(page.sec);
     await waitFor(() => expect(last()).toContain('已开始生成前一日的日报'));
-    expect(writing()).toContain('生成中');
+    expect(sec.getByText('生成中')).toBeTruthy();
+    expect(sec.queryByRole('button', report)).toBeNull();
     const done = observeRoutes.find((r) => r.method === 'GET' && r.path === '/observation/briefs')!.handler({} as never) as { body: ObservationBriefsResponse };
     await page.tell({ reports: done.body.reports, ...ended });
-    await waitFor(() => expect(writing()).not.toContain('生成中'));
+    await waitFor(() => expect(sec.queryByText('生成中')).toBeNull());
     await waitFor(() => expect(last()).toContain(words));
+    if (end === 'written') {
+      fireEvent.keyDown(sec.getByRole('button', report), { key: 'Enter' });
+      await screen.findByRole('dialog', { name: '简报' });
+    }
   });
 
   it.each([

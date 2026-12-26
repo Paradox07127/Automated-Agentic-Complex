@@ -79,7 +79,7 @@
   box-shadow: var(--ef-k-plate-drop);
 }
 
-:global([data-theme='light']) .row:is(:hover, :active, :focus-visible):not([aria-disabled='true']):not([aria-pressed='true']) {
+:global([data-theme='light']) .row[role='button']:is(:hover, :active, :focus-visible):not([aria-disabled='true']):not([aria-pressed='true']) {
   background: var(--row-plate-hover);
 }
 
@@ -101,16 +101,16 @@
 
 .row:not([data-category='none'])::before,
 .row[data-attention]::before,
-.row:is(:hover, :active, :focus-visible):not([aria-disabled='true'])::before,
+.row[role='button']:is(:hover, :active, :focus-visible):not([aria-disabled='true'])::before,
 .row[aria-pressed='true']::before {
   transform: none;
 }
 
-.row:is(:hover, :active, :focus-visible):not([aria-disabled='true']):not([aria-pressed='true']) {
+.row[role='button']:is(:hover, :active, :focus-visible):not([aria-disabled='true']):not([aria-pressed='true']) {
   background: var(--ef-base);
 }
 
-.row:is(:hover, :active, :focus-visible):not([aria-disabled='true']) .inner {
+.row[role='button']:is(:hover, :active, :focus-visible):not([aria-disabled='true']) .inner {
   transform: translateX(6px);
 }
 

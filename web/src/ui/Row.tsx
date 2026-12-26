@@ -23,34 +23,32 @@ export interface RowProps {
 
 export function Row({ title, sub, icon, category = 'none', attention, height = 'task', badge, right, selected, disabled, disabledReason, onClick, tip, track, ref, ...data }: RowProps) {
   const reasonId = useId();
-  const activate = (e: MouseEvent<HTMLDivElement> | KeyboardEvent<HTMLDivElement>) => {
-    if (!disabled) onClick?.(e);
-  };
+  const activate = disabled ? undefined : onClick;
   const onKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
     if (e.target !== e.currentTarget) return;
     if (e.key === 'Enter' || e.key === ' ') {
       e.preventDefault();
-      activate(e);
+      activate?.(e);
     }
   };
   return (
     <div
       {...data}
       ref={ref}
-      role="button"
-      tabIndex={0}
+      role={onClick && 'button'}
+      tabIndex={onClick && 0}
       className={styles.row}
       data-stub="Row"
       data-category={category}
       data-attention={attention || undefined}
       data-height={height}
       data-theme={selected ? undefined : 'dark'}
-      aria-pressed={!!selected}
+      aria-pressed={onClick && !!selected}
       aria-disabled={disabled || undefined}
       aria-describedby={disabled && disabledReason ? reasonId : undefined}
       title={disabled ? disabledReason : tip}
       onClick={activate}
-      onKeyDown={onKeyDown}
+      onKeyDown={onClick && onKeyDown}
     >
       <i className={styles.lit} data-g={selected ? 'line' : undefined} aria-hidden="true" />
       <div className={styles.inner}>
