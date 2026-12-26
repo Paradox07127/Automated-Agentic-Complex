@@ -1,4 +1,5 @@
 from collections import namedtuple
+from copy import copy
 import hashlib
 import json
 import logging
@@ -464,10 +465,12 @@ class Performer:
     def library_prompts(self):
         seen, prompts = {prompt_key(prompt) for prompt in self.recent_prompts()}, []
         for row in sorted(self.library_rows(), key=lambda row: (not row["kept"], -row["plays"])):
-            if row["key"] and row["prompt"] and row["checks"] == [] and prompt_key(row["prompt"]) not in seen:
-                seen.add(prompt_key(row["prompt"]))
+            if row["key"] and row["prompt"] and row["checks"] == [] and (key := prompt_key(row["prompt"])) not in seen:
+                seen.add(key)
                 prompts.append(row["prompt"])
-        return prompts[:REMINDED]
+                if len(prompts) == REMINDED:
+                    break
+        return prompts
 
     def change(self, motion_id, body):
         """PUT /motions/library/<id>: (the changed row, None), or (None, unknown_motion or library_full)."""
@@ -972,8 +975,9 @@ class TriedStore:
             return held and held[1]
 
     def _rig_of(self, package):
-        if self._body[0] != package.key:
-            self._body = package.key, _rig(package)
+        key = package.key
+        if self._body[0] != key:
+            self._body = key, _rig(package)
         return self._body[1]
 
     def _index(self, package):
@@ -986,7 +990,7 @@ class TriedStore:
             self._rows[folder] = rows
             if dropped := self._excess(folder, rows):
                 self._drop(folder, rows, dropped)
-        return [dict(row) for row in self._rows[folder]]
+        return self._rows[folder]  # Never mutate the cached list or its rows before the disk write succeeds.
 
     def _read(self, folder):
         try:
@@ -1022,10 +1026,15 @@ class TriedStore:
             shutil.rmtree(old, ignore_errors=True)
         return moved
 
-    def _seen(self, package, row):
-        return {**row, "playable": row["rig"] == self._rig_of(package)}
+    @staticmethod
+    def _seen(row, rig):
+        path = row.get("path")
+        return {**row, "playable": row.get("rig") == rig, "checks": copy(row["checks"]),
+                "path": [copy(point) for point in path] if isinstance(path, list) else path}
 
     def _excess(self, folder, index):
+        if len(index) <= LIBRARY_LOOSE:
+            return set()
         now, tabled = self.clock(), self.tabled(folder.name)
         loose = sorted((row for row in index if not row["kept"] and row["id"] not in tabled), key=lambda row: row["created"])
         old = [row for row in loose if now - self._offered.get(row["id"], -math.inf) > HOST_WAIT]
@@ -1043,7 +1052,7 @@ class TriedStore:
         package, folder = draft.package, self._dir(draft.package)
         with self._lock:
             self.check(draft)
-            index = self._index(package)
+            index = self._index(package).copy()
             clip = folder / motion_id
             try:
                 clip.mkdir(parents=True, exist_ok=True)
@@ -1073,7 +1082,7 @@ class TriedStore:
         self._rows[folder] = index
 
     def _drop(self, folder, index, dropped):
-        self._write(folder, [row for row in index if row["id"] not in dropped])
+        self._write(folder, [row for row in index if row["id"] not in dropped] if dropped else index)
         for motion in dropped:
             shutil.rmtree(folder / motion, ignore_errors=True)
 
@@ -1102,16 +1111,19 @@ class TriedStore:
             clip = self._dir(package).absolute() / motion_id
             return {"meta": str(clip / "meta.json"), "keys": str(clip / "keys.bin")} if known else None
 
-    def rows(self, package):
+    def rows(self, package, key=None):
         with self._lock:
             try:
-                return [self._seen(package, row) for row in self._index(package)]
+                index = self._index(package)
+                rig = self._rig_of(package) if index else None
+                return [self._seen(row, rig) for row in index if key is None or row["key"] == key]
             except OSError:
                 return []
 
     def choose(self, package, key, fits):
-        rows = [row for row in self.rows(package) if key and row["key"] == key and row["checks"] == []
-                and row["playable"] and fits(row.get("path"))]
+        if not key:
+            return None
+        rows = [row for row in self.rows(package, key) if row["checks"] == [] and row["playable"] and fits(row["path"])]
         return (min(rows, key=longest_ago), len(rows)) if rows else None
 
     def played(self, package, motion_id):
@@ -1139,15 +1151,17 @@ class TriedStore:
         folder = self._dir(package)
         with self._lock:
             index = self._index(package)
-            row = next((r for r in index if r["id"] == motion_id), None)
-            if row is None:
+            at = next((i for i, row in enumerate(index) if row["id"] == motion_id), None)
+            if at is None:
                 return None, "unknown_motion"
+            row = index[at]
             problem = refused(index, row)
             if problem:
                 return None, problem
-            row.update(fields(row))
+            index = index.copy()
+            index[at] = row = {**row, **fields(row)}
             self._drop(folder, index, self._excess(folder, index))
-            return self._seen(package, row), None
+            return self._seen(row, self._rig_of(package)), None
 
 
 # Geometry: rig root frame, Unity left-handed, metres, +z her forward, +x her right hand, yaw degrees toward +x.
