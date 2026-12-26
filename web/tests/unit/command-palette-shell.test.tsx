@@ -6,6 +6,7 @@ import { getBridge } from '../../src/bridge';
 import type { AgentdResponse } from '../../src/bridge/protocol';
 import { FACTS_KEY, type MemoryView } from '../../src/data/memory';
 import { createQueryClient } from '../../src/data/queryClient';
+import { rereadOnCharacterSwitch } from '../../src/data/characterSwitch';
 import { RUNTIME_QUERY } from '../../src/data/runtime';
 import { pick, TASKS, WIRE_WORK } from '../../src/mock/fixtures';
 import { T1, T2, T3, T4, T8 } from '../../src/mock/fixtures/ids';
@@ -439,14 +440,26 @@ it.each([
   expect(posts(spy, path)).toHaveLength(1);
 });
 
-it('her memories and topics are read only once a letter is typed', async () => {
-  const spy = serve();
-  const { input } = mount();
+it('reads private text only when searching and drops the old topics at a desktop switch', async () => {
+  const client = createQueryClient();
+  const snap = await getBridge().app.runtime();
+  let push!: (s: typeof snap) => void;
+  rereadOnCharacterSwitch(client, (cb) => ((push = cb), () => {}));
+  let title = '';
+  const change = (id: string) => {
+    title = '搜索话题' + id;
+    push({ ...snap, character: { ...snap.character, current: id, switching: false } });
+  };
+  change('a');
+  const spy = serve((_, p) => p === '/conversations' ? { status: 200, body: { conversations: [{ id: title, title, turn_count: 1 }] } } : null);
+  render(<QueryClientProvider client={client}><Palette onClose={() => {}} /></QueryClientProvider>);
   await screen.findByRole('option', { name: /^停止/ });
-  const read = () => spy.mock.calls.map(([, path]) => path).filter((p) => /^\/(memory|conversations)/.test(p));
-  expect(read()).toEqual([]);
-  fireEvent.change(input, { target: { value: '周' } });
-  await waitFor(() => expect(read().sort()).toEqual(['/conversations', '/memory']));
+  expect(spy.mock.calls.some(([, path]) => /^\/(memory|conversations)/.test(path))).toBe(false);
+  fireEvent.change(screen.getByRole('combobox'), { target: { value: '搜索话题' } });
+  await screen.findByRole('option', { name: /搜索话题a/ });
+  act(() => change('b'));
+  await screen.findByRole('option', { name: /搜索话题b/ });
+  expect(screen.queryByRole('option', { name: /搜索话题a/ })).toBeNull();
 });
 
 it('a memory deleted on the memory page is gone from search at once', async () => {
