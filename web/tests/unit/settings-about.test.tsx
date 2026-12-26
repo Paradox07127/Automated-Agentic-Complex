@@ -5,12 +5,35 @@ import type { UpdateOffer } from '../../../protocol/ui-bridge/shell.mts';
 import { createFakeBridge } from '../../src/bridge/fake';
 import { demoNative } from '../../src/mock/settings';
 import { AboutGroup } from '../../src/pages/settings/groups/About';
+import { followDevMode } from '../../src/shell/devMode';
 import { SettingsHost } from './settingsHarness';
 
 afterEach(() => {
   cleanup();
   vi.restoreAllMocks();
+  localStorage.clear();
   delete window.agenticComplex;
+});
+
+it('reports a failed developer mode change and keeps a successful retry after reopening', async () => {
+  window.agenticComplex = createFakeBridge({ surface: 'main', still: true });
+  const { settings } = window.agenticComplex;
+  await settings.save({ dev: true });
+  localStorage.setItem('ef.devMode', '1');
+  const refused = { error: 'write_failed', restart: 'none' as const, values: {}, notApplied: [] };
+  vi.spyOn(settings, 'save').mockResolvedValueOnce(refused).mockResolvedValueOnce(refused);
+  await followDevMode();
+  render(<SettingsHost native={{ ...await demoNative(), ...await settings.read() }}><AboutGroup /></SettingsHost>);
+  const toggle = screen.getByRole('switch', { name: '开发者模式' });
+  await act(async () => void fireEvent.click(toggle));
+  expect(screen.getByRole('alert').textContent).toContain('开发者模式');
+  screen.getByRole('group', { name: '日志目录' });
+  await act(async () => void fireEvent.click(toggle));
+  expect(screen.queryByRole('alert')).toBeNull();
+  expect(screen.queryByRole('group', { name: '日志目录' })).toBeNull();
+  await act(() => followDevMode());
+  expect((await settings.read()).saved.dev).toBe(false);
+  expect(toggle.getAttribute('aria-checked')).toBe('false');
 });
 
 it('offers a found version for download, shows how far it is, then installs on a click', async () => {

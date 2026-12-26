@@ -5,11 +5,10 @@ import { getBridge, type AppInfo } from '../../../bridge';
 import { useBackendRecovering, useRuntimeSnapshot } from '../../../data/runtimeSnapshot';
 import { openWeb } from '../../../features/help/open';
 import i18next from '../../../i18n';
-import { setDevMode, useDevMode } from '../../../shell/devMode';
 import { appAction } from '../api';
 import { useControls } from '../controls';
 import { useSettings } from '../ctx';
-import { Btn, StatusTag, Switch } from '../../../ui';
+import { Btn, StatusTag } from '../../../ui';
 import { Diamond } from '../../../ui/game';
 import { labelOf } from '../registry';
 import { SetRow } from '../SetRow';
@@ -26,7 +25,6 @@ export function AboutGroup() {
   const { model, agentdOff, goPage } = useSettings();
   const c = useControls();
   const components = useComponents();
-  const devMode = useDevMode();
   const bridge = getBridge();
   const [info, setInfo] = useState<AppInfo | null>(null);
   const runtime = useRuntimeSnapshot();
@@ -119,7 +117,7 @@ export function AboutGroup() {
           title={labelOf('dev')}
           desc={t('about.dev.desc')}
           info={t('about.dev.info')}
-          control={<Switch checked={devMode} label={labelOf('dev')} onChange={setDevMode} />}
+          control={c.toggle('dev')}
         />
         <SetRow
           id="agentd"

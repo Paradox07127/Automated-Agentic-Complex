@@ -1,6 +1,7 @@
 import { useMemo } from 'react';
 import { useQuery, type QueryClient } from '@tanstack/react-query';
 import { getBridge, type SettingSchema, type SettingsSnapshot, type SettingValue } from '../bridge';
+import { setDevMode } from '../shell/devMode';
 
 /** The rows by id, readable also when config.json is not. */
 export const SCHEMA_QUERY = {
@@ -40,9 +41,13 @@ export function useNative() {
 const mergeSaved = (client: QueryClient, changes: Record<string, SettingValue>) =>
   void client.setQueryData<SettingsSnapshot>(SAVED_QUERY.queryKey, (s) => s && { ...s, saved: { ...s.saved, ...changes } });
 
-/** Saves rows for every reader: the shell pushes `settings.onChange` only for changes made outside the pages. */
+/** A successful save reaches every reader, even without a change event. */
 export async function writeSettings(client: QueryClient, changes: Record<string, SettingValue>) {
   const reply = await getBridge().settings.save(changes);
-  if (!reply.error) mergeSaved(client, { ...changes, ...reply.values });
+  if (!reply.error) {
+    const values = { ...changes, ...reply.values };
+    mergeSaved(client, values);
+    if (typeof values.dev === 'boolean') setDevMode(values.dev);
+  }
   return reply;
 }
