@@ -486,7 +486,8 @@ function Stage(p: StageProps) {
   const preview = useLivePreview(p.character ? el : null, { character: p.character, action: p.action, request: p.request, loop: p.loop, stage: true, blocked: p.blocked || p.desk });
   const on = !!p.character;
   useEffect(() => (el && on ? followStage(el).stop : undefined), [el, on]);
-  const failed = !p.why && preview.phase === 'failed' ? preview.message : null;
+  const why = p.why ?? (p.action && preview.phase === 'failed' && preview.failure.code === 'plugin_off' ? offReason('dance') : null);
+  const failed = !why && preview.phase === 'failed' ? preview.message : null;
   const making = p.making != null ? t('page.making') : null;
   return (
     <div ref={setEl} className={styles.stage} data-preview-stage="" data-live={preview.phase === 'live' || undefined}>
@@ -522,9 +523,9 @@ function Stage(p: StageProps) {
           </Btn>
         </span>
       )}
-      {(p.why ?? failed ?? making) && (
+      {(why ?? failed ?? making) && (
         <span className={styles.tag} role="status">
-          {p.why ?? failed ?? making}
+          {why ?? failed ?? making}
           {failed && (
             <Btn variant="link" onClick={preview.retry}>
               {t('page.retryPreview')}

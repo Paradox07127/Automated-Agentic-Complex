@@ -101,7 +101,8 @@ function fixture(extra: Partial<OpsContext> = {}) {
         f.tools.push([script, ...args]);
         return f.tool(script, args, progress, signal);
       } },
-    dances: new Dances({ catalog: join(library, 'current.json'), limitBytes: () => 5e9, playing: () => [], log: (line) => { f.logged.push(line); },
+    dances: new Dances({ config: { path: join(dir, 'config.json') }, catalog: join(library, 'current.json'),
+      limitBytes: () => 5e9, playing: () => [], log: (line) => { f.logged.push(line); },
       runTool: async (script, args, progress, signal) => {
         f.tools.push([script, ...args]);
         return f.tool(script, args, progress, signal);

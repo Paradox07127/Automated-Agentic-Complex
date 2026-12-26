@@ -25,9 +25,10 @@ function over(name: string, body: (f: { library: string; dances: Dances; runs: R
     mkdirSync(join(library, 'packages', 'si'), { recursive: true });
     writeFileSync(join(library, 'packages', 'si', '1.0.0.acchar'), '');
     const logs: string[] = [];
-    const dances = new Dances({ catalog, limitBytes: () => 7e9, playing: () => ['mmd_on', 'wave'], log: (line) => logs.push(line),
+    const dances = new Dances({ config: { path: join(library, 'config.json') }, catalog,
+      limitBytes: () => 7e9, playing: () => ['mmd_on', 'wave'], log: (line) => logs.push(line),
       runTool: (_script, args, progress, signal) => new Promise((resolve) => {
-        signal.addEventListener('abort', () => resolve({ status: 1, last: '', stderr: '{"reason": "stopped", "detail": ""}' }));
+        signal.addEventListener('abort', () => resolve({ status: -1, last: '', stderr: '' }));
         runs.push({ args, signal, progress, made: (folder) => resolve({ status: 0, last: JSON.stringify({ ok: true, folder }), stderr: '' }) });
       }) });
     let waited: unknown = null;
@@ -79,7 +80,7 @@ over('all who wait for a song share its one bake, which ends once each gave up; 
 
 over('turning Dance off cancels the next song and the timeline read without logging a bake failure', async ({ library, dances, runs, logs }) => {
   dances.ahead('si', 'mmd_next');
-  const reading = assert.rejects(dances.detail('si', 'mmd_1'), { code: 'stopped' });
+  const reading = assert.rejects(dances.detail('si', 'mmd_1'), { code: 'plugin_off' });
   runs[1]!.made('/song');
   await settle();
   const ctx = opsContext(library, { dances });
@@ -89,7 +90,7 @@ over('turning Dance off cancels the next song and the timeline read without logg
   assert.deepEqual(logs, []);
 });
 
-over('the page previews a song once it is made; another song chosen meanwhile gives the first up', async ({ dances, runs }) => {
+over('the page only prepares the selected song while Dance is on and keeps the ordinary preview', async ({ library, dances, runs }) => {
   const loads: PreviewSelection[] = [];
   const view = { place: () => {}, load: async (s: PreviewSelection) => { loads.push(s); return true; }, hide: () => {}, onReload: () => {}, progress: null, position: null } as unknown as PreviewView;
   const page = new PreviewController({ view, avatar: () => ({ character: 'si', appearance: null }), modSettings: () => ({}), look: () => ({}),
@@ -103,4 +104,13 @@ over('the page previews a song once it is made; another song chosen meanwhile gi
   runs[1]!.made('/cache/mmd_2');
   assert.deepEqual([await first, await second], [true, true]);
   assert.deepEqual(loads.map((s) => s.dance), [{ id: 'mmd_2', folder: '/cache/mmd_2' }]);
+
+  // The switch changes while the page is waiting for the character's library.
+  const late = assert.rejects(page.show(rect, 'mmd_3', false, 0, true), { code: 'plugin_off' });
+  writeFileSync(join(library, 'config.json'), '{"plugins":{"dance":false}}');
+  await settle();
+  assert.equal(runs.length, 2, 'no new bake started');
+  await late;
+  assert.equal(await page.show(rect, null, false, 0), true);
+  assert.equal(loads.at(-1)?.dance, undefined);
 });

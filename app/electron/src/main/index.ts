@@ -648,6 +648,7 @@ const switcher = (() => {
   return sw;
 })();
 const dances = config.characterCatalog ? new Dances({
+  config: { path: configPath },
   catalog: config.characterCatalog,
   runTool: (script, args, progress, signal) => runAgentdTool(config.python, PYTHON_FLAGS, config.agentdDir, script, args, progress, signal),
   limitBytes: () => danceCacheBytes(readObject()),

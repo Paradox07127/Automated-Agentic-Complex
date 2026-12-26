@@ -18,6 +18,13 @@ const DANCE: MmdEntry = {
 };
 const click = (el: Element) => act(async () => void fireEvent.click(el));
 
+function deferred<T>() {
+  let resolve!: (v: T) => void;
+  let reject!: (e: unknown) => void;
+  const promise = new Promise<T>((r, j) => ((resolve = r), (reject = j)));
+  return { promise, resolve, reject };
+}
+
 beforeEach(() => {
   bridge = createFakeBridge({ surface: 'main', still: true });
   window.agenticComplex = bridge;
@@ -136,15 +143,21 @@ describe('舞蹈 page', () => {
     expect(within(screen.getByRole('group', { name: '舞蹈乙' })).getByRole('button', { name: '加入演出列表' })).toBeTruthy();
   });
 
-  it('says a dance is being made while the preview waits for it', async () => {
+  it('says when the preview is preparing a dance and when Dance was switched off', async () => {
+    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue(new DOMRect(400, 80, 360, 640));
+    const making = deferred<boolean>();
+    const show = vi.spyOn(bridge.avatar.preview, 'show').mockImplementation(async (r) => r.stage ? making.promise : true);
     let tell!: Parameters<typeof bridge.mmd.onBake>[0];
     vi.spyOn(bridge.mmd, 'onBake').mockImplementation((cb) => ((tell = cb), () => {}));
     await mount();
     await screen.findByRole('group', { name: '舞蹈甲' });
+    await waitFor(() => expect(show).toHaveBeenCalledWith(expect.objectContaining({ stage: true })));
     await act(async () => tell([{ id: 'mmd_a', fraction: 0.4 }]));
     expect(screen.getByText(/^首次播放/)).toBeTruthy();
     await act(async () => tell([]));
     expect(screen.queryByText(/^首次播放/)).toBeNull();
+    await act(async () => making.reject({ code: 'plugin_off' }));
+    expect(await screen.findByText(/已关闭.*舞蹈/)).toBeTruthy();
   });
 
   it('a long wait for a dance being made is not told a second time as a slow read', async () => {
@@ -190,12 +203,6 @@ describe('演出列表 on disk', () => {
   const IDS = ['mmd_a', 'mmd_b'];
   const playable = new Set(IDS);
   const LIST: MotionPlaylist = { items: IDS, loop: 'off', speed: 1 };
-  function deferred<T>() {
-    let resolve!: (v: T) => void;
-    let reject!: (e: unknown) => void;
-    const promise = new Promise<T>((r, j) => ((resolve = r), (reject = j)));
-    return { promise, resolve, reject };
-  }
 
   it('is not written before it is read', async () => {
     const read = deferred<MotionPlaylist>();

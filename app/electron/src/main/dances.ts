@@ -19,17 +19,19 @@ const BAKE = 2;
 
 export const isDance = (id: string): boolean => id.startsWith('mmd_');
 
+interface DanceConfig { config: Pick<OpsContext['config'], 'path'> }
+
 /** The switch as saved, even before every page has heard of it. */
-export function danceOn(ctx: { config: Pick<OpsContext['config'], 'path'> }): boolean {
+export function danceOn(ctx: DanceConfig): boolean {
   const on = asObject(configStore.peek(ctx.config.path)?.plugins)?.dance;
   return typeof on === 'boolean' ? on : DEFAULT_PLUGINS.dance;
 }
 
-export function needDance(ctx: OpsContext): void {
+export function needDance(ctx: DanceConfig): void {
   if (!danceOn(ctx)) throw new BridgeFailure('plugin_off', i18n.t('appMain:shared.danceOff'));
 }
 
-interface DancesOptions {
+interface DancesOptions extends DanceConfig {
   /** config.json `character_catalog`. */
   catalog: string;
   runTool(script: string, args: string[], progress: ((p: ImportProgress) => void) | undefined, signal: AbortSignal): Promise<ToolResult>;
@@ -60,6 +62,7 @@ export class Dances {
 
   private async tool(args: string[], signal: AbortSignal = new AbortController().signal, progress?: (p: ImportProgress) => void): Promise<Record<string, unknown>> {
     const { last, status, stderr } = await this.options.runTool('dance_tool.py', args, progress, signal);
+    if (signal.aborted) needDance(this.options);
     if (status !== 0) {
       const { reason, detail } = toolFailure(stderr);
       throw new BridgeFailure(reason, detail);
@@ -110,6 +113,8 @@ export class Dances {
 
   /** At once for a song that is baked, else once it is. The bake ends when each one waiting for it has given up by its `signal`. */
   folder(character: string, id: string, signal: AbortSignal): string | Promise<string> {
+    // A preview can wait for the character's library before reaching the dance.
+    needDance(this.options);
     const found = this.cached(character, id);
     if (found !== null) return found;
     const bake = this.bake(character, id, false);

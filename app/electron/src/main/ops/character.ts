@@ -1214,7 +1214,6 @@ export function mmdOps(ctx: OpsContext, picker: ImportPicker = electronPicker(ct
       return replying(async () => {
         needDance(ctx);
         const character = await currentCharacter(ctx);
-        needDance(ctx);
         if (character === null) throw fail('failed', i18n.t('appMain:shared.noLink'));
         return { ok: true as const, detail: mmdDetail(await dances().detail(character, id)) };
       });
