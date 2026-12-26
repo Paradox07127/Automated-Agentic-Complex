@@ -1,4 +1,5 @@
 """gate_daemon.py on a temporary git repo whose tools/qa/gate.py is a stub driven by $GATE_STUB_CTL."""
+from concurrent.futures import ThreadPoolExecutor
 import contextlib
 import datetime
 import io
@@ -9,6 +10,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import time
 import unittest
 from unittest import mock
 
@@ -475,6 +477,18 @@ class GateDaemonTest(unittest.TestCase):
             (self.ctl / f'{name}-exit').write_text('3', encoding='utf-8')
             self.assertEqual(gate_daemon.pack(self.daemon), 3)
             (self.ctl / f'{name}-exit').unlink()
+
+    def test_stopping_a_pack_releases_both_builds(self):
+        self.enterContext(mock.patch.object(self.daemon, 'night', return_value=[]))
+        self.write('app/' + 'build_app.sh', f'touch "{self.ctl}/mac"\nexec sleep 8\n')
+        self.write(gate_daemon.WINHOST, f'import time, pathlib\npathlib.Path("{self.ctl}/win").touch()\ntime.sleep(8)\n')
+        self.commit('Build until stopped')
+        with ThreadPoolExecutor() as pool:
+            pack = pool.submit(gate_daemon.pack, self.daemon)
+            while not pack.done() and not all((self.ctl / side).exists() for side in ('mac', 'win')):
+                time.sleep(0.01)
+            self.daemon.terminate_children()
+            self.assertLess(pack.result(timeout=3), 0)
 
     def test_pack_prunes_only_old_releases_that_are_not_running(self):
         self.electron_pack()

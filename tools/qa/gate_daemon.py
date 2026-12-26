@@ -281,12 +281,15 @@ class Daemon:
                     os.dup2(new.fileno(), 1)
                     os.dup2(new.fileno(), 2)
 
-    def stop_children(self, signum, _frame):
-        """The SIGTERM handler. Each child has a session of its own, and one of its own that kills what it runs."""
+    def terminate_children(self):
+        """Each runner or build starts a separate process group."""
         for child in (self.child, self.win):
-            if child:
+            if child and child.returncode is None:
                 with contextlib.suppress(ProcessLookupError, PermissionError):
                     os.killpg(child.pid, signal.SIGTERM)
+
+    def stop_children(self, signum, _frame):
+        self.terminate_children()
         os._exit(128 + signum)
 
     def prepare(self, checkout):
@@ -848,16 +851,25 @@ def pack(daemon, profile=None, local=False, beta=False):
         version, windows, windows_log = default_build_version(now()), None, daemon.state / 'pack-win.log'
         if not local and not profile:  # the host packs with the default profile
             with open(windows_log, 'w', encoding='utf-8') as out:
-                windows = subprocess.Popen([sys.executable, '-I', str(daemon.pk / WINHOST), 'pack', '--checkout', str(daemon.pk), '--publish',
-                                            '--build-version', version, *(['--beta'] if beta else [])],
-                                           cwd=daemon.pk, stdin=subprocess.DEVNULL, stdout=out, stderr=subprocess.STDOUT)
-        built = subprocess.run(['bash', 'app/build_app.sh', '--build-version', version, *(['--skip-notarization'] if local else []), *(['--channel', 'beta'] if beta else [])], cwd=daemon.pk, stdout=subprocess.PIPE, text=True, encoding='utf-8', errors='replace')
-        windows_code = windows.wait() if windows else 0
+                windows = daemon.win = subprocess.Popen(
+                    [sys.executable, '-I', str(daemon.pk / WINHOST), 'pack', '--checkout', str(daemon.pk), '--publish',
+                     '--build-version', version, *(['--beta'] if beta else [])],
+                    cwd=daemon.pk, stdin=subprocess.DEVNULL, stdout=out, stderr=subprocess.STDOUT, start_new_session=True)
+        try:
+            built = daemon.child = subprocess.Popen(
+                ['bash', 'app/build_app.sh', '--build-version', version, *(['--skip-notarization'] if local else []),
+                 *(['--channel', 'beta'] if beta else [])],
+                cwd=daemon.pk, stdout=subprocess.PIPE, text=True, encoding='utf-8', errors='replace', start_new_session=True)
+            output, _ = built.communicate()
+            windows_code = windows.wait() if windows else 0
+        finally:
+            daemon.terminate_children()
+            daemon.child = daemon.win = None
         # One-line receipts only: a failed smoke prints its JSON across lines, opening with a lone "{".
-        receipts = [line for line in built.stdout.splitlines() if line.startswith('{') and line.endswith('}')]
+        receipts = [line for line in output.splitlines() if line.startswith('{') and line.endswith('}')]
         if built.returncode == 0 and receipts:
             prune_releases((daemon.pk / json.loads(receipts[-1])['app']).parent)
-    (daemon.state / 'pack.log').write_text(built.stdout, encoding='utf-8')
+    (daemon.state / 'pack.log').write_text(output, encoding='utf-8')
     if receipts:
         print(receipts[-1])
         print(f'app: {json.loads(receipts[-1]).get("app")}')
@@ -904,6 +916,7 @@ def main(argv=None):
         return serve(daemon)
     if args.command in ('night', 'win', 'pack'):
         signal.signal(signal.SIGTERM, daemon.stop_children)
+        signal.signal(signal.SIGHUP, daemon.stop_children)
     if args.command == 'night':
         failed = daemon.night(rev(daemon.root, MAIN))
         print(f'night: {", ".join(failed)} did not pass; see gate_daemon.py status' if failed else 'night: every check passed')
