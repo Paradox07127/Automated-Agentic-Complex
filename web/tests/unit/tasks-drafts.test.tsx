@@ -11,7 +11,7 @@ afterEach(() => {
   pluginsReset();
 });
 
-const form = () => screen.queryByRole('form', { name: '新建定时任务' });
+const form = () => screen.queryByRole('form', { name: /定时任务$/ });
 const title = () => within(form()!).getByLabelText('标题') as HTMLInputElement;
 
 const discardAsk = async () => within(await screen.findByRole('dialog', { name: '确认放弃未保存的更改？' }));
@@ -19,13 +19,13 @@ const discardAsk = async () => within(await screen.findByRole('dialog', { name: 
 /** Opens a new schedule's editor over the list and types a title into it. */
 async function editor(override?: Parameters<typeof installBridge>[0]) {
   pluginsOn('personal_agent');
-  installBridge(override);
+  const { writes } = installBridge(override);
   const { router } = mountTasksPage('&tab=sched');
   await waitFor(() => expect(document.querySelectorAll('[data-row]').length).toBeGreaterThan(1));
   fireEvent.click(screen.getByRole('button', { name: '新建定时任务' }));
   await screen.findByRole('form', { name: '新建定时任务' });
   fireEvent.change(title(), { target: { value: '迁移桌面层' } });
-  return router;
+  return { router, writes };
 }
 
 const otherRow = () => [...document.querySelectorAll<HTMLElement>('[data-row]')].find((r) => r.getAttribute('aria-pressed') !== 'true')!;
@@ -54,7 +54,7 @@ describe('a changed draft is not dropped without asking', () => {
   });
 
   it('leaving the page asks first: 继续编辑 stays with what was typed, 放弃更改 leaves', async () => {
-    const router = await editor();
+    const { router } = await editor();
     act(() => void router.navigate({ to: '/chat' }));
     fireEvent.click((await discardAsk()).getByRole('button', { name: /继续编辑/ }));
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
@@ -65,14 +65,24 @@ describe('a changed draft is not dropped without asking', () => {
     await waitFor(() => expect(router.state.location.pathname).toBe('/chat'));
   });
 
-  it('a change made while 保存定时 is on its way stays in the editor after it lands', async () => {
+  it('edits while 保存定时 is on its way update that same task on the next save', async () => {
     let land!: (r: AgentdResponse<unknown>) => void;
-    await editor((method, path) => (path === '/timed' && method === 'POST' ? new Promise((r) => (land = r)) : null));
+    const saved = { status: 201, body: { entry: { id: 's-new' } } };
+    const { writes } = await editor((method, path) => path === '/timed/s-new' ? saved :
+      path === '/timed' && method === 'POST' ? new Promise((r) => (land = r)) : null);
     fireEvent.change(within(form()!).getByLabelText('执行指令'), { target: { value: '把桌面层迁到新进程' } });
-    fireEvent.keyDown(document, { key: 'Enter', metaKey: true });
+    const save = screen.getByRole('button', { name: '保存定时' });
+    fireEvent.click(save);
+    fireEvent.click(save);
     await waitFor(() => expect(land).toBeTruthy());
     fireEvent.change(title(), { target: { value: '迁移桌面层（第二版）' } });
-    await act(async () => land({ status: 201, body: { entry: { id: 's-new' } } }));
+    await act(async () => land(saved));
     expect(title().value).toBe('迁移桌面层（第二版）');
+    fireEvent.keyDown(document, { key: 'Enter', metaKey: true });
+    await waitFor(() => expect(form()).toBeNull());
+    expect(writes()).toMatchObject([
+      { method: 'POST', path: '/timed', body: { text: '迁移桌面层' } },
+      { method: 'PUT', path: '/timed/s-new', body: { text: '迁移桌面层（第二版）' } },
+    ]);
   });
 });

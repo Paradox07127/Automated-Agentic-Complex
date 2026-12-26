@@ -77,6 +77,7 @@ export function TasksPage() {
   const root = useRef<HTMLDivElement>(null);
   useKeepFocus(root);
   const [draft, setDraft] = useState<EditDraft | null>(null);
+  const editor = useRef(0);
   const [base, setBase] = useState<string>('');
   const [leave, setLeave] = useState<(() => void) | null>(null);
   const [note, setNote] = useState(false);
@@ -187,6 +188,7 @@ export function TasksPage() {
   const problem = draft ? problemOf(draft, now) : null;
   const dirty = draft != null && JSON.stringify(draft) !== base;
   const open = (d: EditDraft) => {
+    editor.current++;
     setDraft(d);
     setBase(JSON.stringify(d));
     setNote(false);
@@ -228,21 +230,26 @@ export function TasksPage() {
   const submit = async () => {
     if (!draft || problem || busy) return;
     setBusy(true);
-    const sent = draft;
-    // A draft changed or opened while the request was on its way stays open, and the selection stays with it.
-    const untouched = () => latest.current.draft === sent || latest.current.draft === null;
-    const id = await writes.save(draft.id, payloadOf(draft));
+    const session = editor.current;
+    const body = payloadOf(draft);
+    const id = await writes.save(draft.id, body);
     setBusy(false);
-    if (id && untouched()) {
+    if (!id || !root.current || session !== editor.current || !latest.current.draft) return;
+    if (latest.current.draft === draft && !latest.current.leave) {
       close();
       put({ tab: 'sched', sel: id });
+    } else {
+      // Keep edits made in flight. The next save updates this entry and preserves an unchanged one-off time.
+      const was = draft.trig === 'once' ? body.at ?? draft.was : null;
+      setBase(JSON.stringify({ ...draft, id, was }));
+      setDraft((d) => d && { ...d, id, was });
     }
   };
 
   // F (补充说明 in the foot) opens the note of the task in the detail.
   const noteKey = !draft && !!task && canNote(task);
-  const latest = useRef({ draft, dirty, note, ids, sel, tab, submit, goTo, noteKey, openNote });
-  latest.current = { draft, dirty, note, ids, sel, tab, submit, goTo, noteKey, openNote };
+  const latest = useRef({ draft, dirty, leave, note, ids, sel, tab, submit, goTo, noteKey, openNote });
+  latest.current = { draft, dirty, leave, note, ids, sel, tab, submit, goTo, noteKey, openNote };
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const l = latest.current;
