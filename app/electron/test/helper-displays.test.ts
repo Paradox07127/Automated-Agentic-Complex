@@ -2,24 +2,26 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { VideoPicture } from '../src/common/capture.ts';
 import { HelperDisplays } from '../src/main/stream/helper-displays.ts';
+import { settle } from './wait.ts';
 
 const main = { id: 1, bounds: { x: 0, y: 0, width: 1512, height: 982 } };
 const side = { id: 3, bounds: { x: 1512, y: 0, width: 1920, height: 1080 } };
 
 function fixture() {
-  const h = { starts: [] as Record<string, unknown>[], stops: 0, pushed: [] as [string, VideoPicture | null][],
+  const h = { starts: [] as Record<string, unknown>[], active: false, pushed: [] as [string, VideoPicture | null][],
+    sources: async () => {}, draw: async () => {},
     answer: { ok: true, result: {} } as { ok: boolean; result?: object; error?: { code: string } } };
   const displays = new HelperDisplays({
     page: {
-      async sources() {},
+      sources: () => h.sources(),
       async read() { return null; },
       async motion() { throw new Error('unused'); },
-      async push(id, frame) { h.pushed.push([id, frame]); },
+      async push(id, frame) { h.pushed.push([id, frame]); if (frame) await h.draw(); },
       dispose() {},
     },
     helper: { async request(op, params) {
-      if (op === 'desktop.start') h.starts.push(params!);
-      if (op === 'desktop.stop') h.stops++;
+      if (op === 'desktop.start') { h.starts.push(params!); h.active = h.answer.ok; }
+      if (op === 'desktop.stop') h.active = false;
       return h.answer as never;
     } },
     screens: () => [main, side],
@@ -32,8 +34,6 @@ function fixture() {
   leftOut(700);
   return { displays, h, video, leftOut };
 }
-
-const settle = () => new Promise(resolve => setTimeout(resolve, 0));
 
 test('the desktop is shared from the helper with her window left out, once each display has a picture', async () => {
   const { displays, h, video, leftOut } = fixture();
@@ -86,7 +86,68 @@ test('a display capture that ends, or a refused start, fails the share instead o
   h.answer = { ok: false, error: { code: 'permission_denied' } };
   await assert.rejects(displays.sources(['display:1'], 30, -1, null), /permission_denied/);
   displays.dispose();
-  assert.equal(h.stops, 1);
+  assert.equal(h.active, false);
+});
+
+test('stopping sharing releases the desktop even if the remaining motion source fails to load', async () => {
+  const { displays, h, video } = fixture();
+  const opening = displays.sources(['display:1'], 30, 1, 'window:42');
+  await settle();
+  video(1, []);
+  await opening;
+  h.sources = async () => { throw new Error('no_frames'); };
+  await assert.rejects(displays.sources([], 30, null, 'window:42'), /no_frames/);
+  video(1, []);
+  assert.deepEqual([h.active, h.pushed.length], [false, 1]);
+});
+
+test('a media page that opens after disposal cannot restart desktop capture', async () => {
+  const { displays, h, video } = fixture();
+  const opening = displays.sources(['display:1'], 30, 1, null).catch(() => {});
+  displays.dispose();
+  await settle();
+  video(1, []);
+  await opening;
+  assert.deepEqual([h.active, h.pushed], [false, []]);
+});
+
+test('a late picture or failure cannot unmask or stop a new share of the same display', async () => {
+  for (const fails of [false, true]) {
+    const { displays, h, video, leftOut } = fixture(), old = Promise.withResolvers<void>();
+    h.draw = () => old.promise;
+    const opening = displays.sources(['display:1'], 30, 1, null).catch(() => {});
+    await settle();
+    video(1, [700]);
+    displays.dispose();
+    await opening;
+    h.draw = async () => {};
+    const ready = displays.sources(['display:1'], 30, 2, null).then(() => true, () => false);
+    await settle();
+    if (fails) old.reject(new Error('stream_ended'));
+    else old.resolve();
+    await settle();
+    const masked = !leftOut(700);
+    video(1, []);
+    assert.deepEqual([masked, await ready, h.active], [true, true, true]);
+    displays.dispose();
+  }
+});
+
+test('a missing or undecodable first picture closes every display', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  for (const lost of [false, true]) {
+    const { displays, h, video } = fixture();
+    const closed = assert.rejects(displays.sources(['display:1', 'display:3'], 30, 1, null), /capture_failed/);
+    await settle();
+    video(1, []);
+    await settle();
+    if (lost) {
+      h.draw = async () => { throw new Error('no_picture'); };
+      video(3, []);
+    } else t.mock.timers.tick(6000);
+    await closed;
+    assert.equal(h.active, false);
+  }
 });
 
 test('a capture started again before its first picture fails the first share instead of leaving it waiting', async () => {

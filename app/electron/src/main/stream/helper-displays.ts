@@ -18,19 +18,20 @@ interface Ports {
 }
 
 type Frame = VideoPicture & { excluded: number[] };
+type Feed = { drawn?: number[]; latest?: Frame; busy?: boolean };
+type Capture = { displays: number[]; fps: number; exclude: number[]; first?: PromiseWithResolvers<void> };
 
 const FIRST_FRAME_MS = 5000;
 
 export class HelperDisplays implements MediaReader {
   private readonly p: Ports;
-  private wanted: { displays: number[]; fps: number; exclude: number[] } | null = null;
+  private wanted: Capture | null = null;
+  private change = 0;
+  private stopping?: Promise<unknown>;
   /** The windows the captures are to leave out, sorted. */
   private leave: number[] = [];
-  /** The windows the picture on each display's feed leaves out. */
-  private readonly drawn = new Map<number, number[]>();
-  private readonly latest = new Map<number, Frame>();
-  private readonly busy = new Set<number>();
-  private readonly firsts = new Map<number, { resolve(): void; reject(error: Error): void }>();
+  /** A display id can be reused while a previous feed's last picture is still being drawn. */
+  private readonly feeds = new Map<number, Feed>();
 
   constructor(p: Ports) { this.p = p; }
 
@@ -39,8 +40,15 @@ export class HelperDisplays implements MediaReader {
   }
 
   async sources(ids: string[], fps: number, sharing: number | null, motion: string | null) {
-    await this.p.page.sources(ids, fps, sharing, motion);
-    await this.capture(ids.filter(id => id.startsWith(PUSHED_FEED)).map(id => Number(id.slice(PUSHED_FEED.length))), fps);
+    const displays = ids.filter(id => id.startsWith(PUSHED_FEED)).map(id => Number(id.slice(PUSHED_FEED.length)));
+    if (!displays.length) {
+      this.stopDesktop();
+      return this.p.page.sources(ids, fps, sharing, motion);
+    }
+    const change = ++this.change;
+    // Only the stop answer guarantees that no more frames of the previous share can arrive.
+    await Promise.all([this.p.page.sources(ids, fps, sharing, motion), this.stopping]);
+    if (change === this.change) await this.capture(displays, fps);
   }
 
   read(request: Parameters<MediaReader['read']>[0]) { return this.p.page.read(request); }
@@ -48,8 +56,7 @@ export class HelperDisplays implements MediaReader {
   motion(request: MotionRequest) { return this.p.page.motion(request); }
 
   dispose() {
-    this.end();
-    void this.p.helper.request('desktop.stop').catch(() => {});
+    this.stopDesktop();
     this.p.page.dispose();
   }
 
@@ -58,13 +65,15 @@ export class HelperDisplays implements MediaReader {
     this.leave = [...new Set(windowIds)].sort((a, b) => a - b);
     const w = this.wanted;
     if (!w) return [];
-    if (JSON.stringify(w.exclude) !== JSON.stringify(this.leave)) void this.capture(w.displays, w.fps).catch(() => this.fail());
-    return windowIds.filter(windowId => w.displays.every(id => this.drawn.get(id)?.includes(windowId)));
+    if (JSON.stringify(w.exclude) !== JSON.stringify(this.leave)) void this.capture(w.displays, w.fps).catch(() => {});
+    return windowIds.filter(windowId => w.displays.every(id => this.feeds.get(id)?.drawn?.includes(windowId)));
   }
 
   event(name: string, data: Record<string, unknown>) {
-    const w = this.wanted, id = data.display_id;
-    if (!w || typeof id !== 'number' || !w.displays.includes(id)) return;
+    const id = data.display_id;
+    if (typeof id !== 'number') return;
+    const feed = this.feeds.get(id);
+    if (!feed) return;
     if (name === 'desktop.ended') {
       this.p.log(`LIVE desktop ended display=${id}`);
       return this.fail();
@@ -73,72 +82,73 @@ export class HelperDisplays implements MediaReader {
     if (name !== 'desktop.video' || typeof avc !== 'string' || typeof width !== 'number' || typeof height !== 'number'
         || typeof at !== 'number' || !Array.isArray(excluded)
         || !excluded.every(x => typeof x === 'number')) return;
-    this.latest.set(id, { avc, width, height, at: at * 1000, excluded });
-    if (!this.busy.has(id)) void this.forward(id);
+    feed.latest = { avc, width, height, at: at * 1000, excluded };
+    if (!feed.busy) void this.forward(id, feed);
   }
 
   private async capture(displays: number[], fps: number) {
     const exclude = this.leave, w = this.wanted;
     if (w && JSON.stringify([w.displays, w.fps, w.exclude]) === JSON.stringify([displays, fps, exclude])) return;
-    if (!displays.length) {
-      this.end();
-      await this.p.helper.request('desktop.stop');
-      return;
-    }
-    const wanted = this.wanted = { displays, fps, exclude };
-    for (const id of this.drawn.keys()) if (!displays.includes(id)) this.drawn.delete(id);
-    const firsts = Promise.all(displays.filter(id => !this.drawn.has(id)).map(id => new Promise<void>((resolve, reject) => {
-      this.firsts.get(id)?.reject(new Error('capture_failed'));
-      this.firsts.set(id, { resolve, reject });
-    })));
-    firsts.catch(() => {});
-    const r = await this.p.helper.request('desktop.start', { displays, ...(exclude.length && { exclude }), max_fps: fps });
-    if (this.wanted !== wanted) return;
-    if (!r.ok) {
-      this.p.log(`LIVE desktop.start failed displays=${displays} code=${r.error.code}`);
-      this.fail();
-      throw new Error(r.error.code === 'permission_denied' ? 'permission_denied' : 'capture_failed');
-    }
-    this.p.log(`LIVE desktop displays=${displays} excluded=${JSON.stringify(r.result.excluded)}`);
+    w?.first?.reject(new Error('capture_failed'));
+    const wanted: Capture = this.wanted = { displays, fps, exclude };
+    for (const id of this.feeds.keys()) if (!displays.includes(id) || fps !== w?.fps) this.feeds.delete(id);
+    for (const id of displays) if (!this.feeds.has(id)) this.feeds.set(id, {});
     let timer: ReturnType<typeof setTimeout> | undefined;
-    const late = new Promise<never>((_, reject) => { timer = setTimeout(() => {
-      this.p.log(`LIVE desktop no first picture displays=${displays}`);
-      reject(new Error('capture_failed'));
-    }, FIRST_FRAME_MS); });
-    try { await Promise.race([firsts, late]); } finally { clearTimeout(timer); }
+    try {
+      const r = await this.p.helper.request('desktop.start', { displays, ...(exclude.length && { exclude }), max_fps: fps });
+      if (this.wanted !== wanted) return;
+      if (!r.ok) {
+        this.p.log(`LIVE desktop.start failed displays=${displays} code=${r.error.code}`);
+        throw new Error(r.error.code === 'permission_denied' ? 'permission_denied' : 'capture_failed');
+      }
+      if (this.ready()) return;
+      const first = wanted.first = Promise.withResolvers<void>();
+      timer = setTimeout(() => {
+        this.p.log('LIVE desktop no first picture');
+        first.reject(new Error('capture_failed'));
+      }, FIRST_FRAME_MS);
+      await first.promise;
+      wanted.first = undefined;
+    } catch (error) {
+      if (this.wanted === wanted) this.fail();
+      throw error;
+    } finally { clearTimeout(timer); }
   }
 
+  private ready() { return this.wanted?.displays.every(id => this.feeds.get(id)?.drawn); }
+
   /** One picture in flight per display; a newer one replaces any still waiting. */
-  private async forward(id: number) {
-    this.busy.add(id);
+  private async forward(id: number, feed: Feed) {
+    feed.busy = true;
     try {
-      for (let frame = this.latest.get(id); frame; frame = this.latest.get(id)) {
-        this.latest.delete(id);
-        const { excluded, ...picture } = frame;
+      while (feed.latest) {
+        const { excluded, ...picture } = feed.latest;
+        feed.latest = undefined;
         await this.p.page.push(PUSHED_FEED + id, picture);
-        if (!this.wanted?.displays.includes(id)) return;
-        this.drawn.set(id, excluded);
-        this.firsts.get(id)?.resolve();
-        this.firsts.delete(id);
+        if (this.feeds.get(id) !== feed) return;
+        feed.drawn = excluded;
+        if (this.wanted?.first && this.ready()) this.wanted.first.resolve();
       }
     } catch (error) {
+      if (this.feeds.get(id) !== feed) return;
       this.p.log(`LIVE desktop picture failed display=${id} error=${error instanceof Error ? error.message : 'unknown'}`);
       this.fail();
-    } finally { this.busy.delete(id); }
+    } finally { feed.busy = false; }
   }
 
   /** A capture ended or moving it failed: each feed ends, so that the share fails instead of keeping an old picture. */
   private fail() {
     const displays = this.wanted?.displays ?? [];
-    this.end();
+    this.stopDesktop();
     for (const id of displays) void this.p.page.push(PUSHED_FEED + id, null).catch(() => {});
   }
 
-  private end() {
+  stopDesktop() {
+    this.change++;
+    if (!this.wanted) return;
+    this.wanted.first?.reject(new Error('capture_failed'));
     this.wanted = null;
-    this.drawn.clear();
-    this.latest.clear();
-    for (const first of this.firsts.values()) first.reject(new Error('capture_failed'));
-    this.firsts.clear();
+    this.feeds.clear();
+    this.stopping = this.p.helper.request('desktop.stop').catch(() => {});
   }
 }

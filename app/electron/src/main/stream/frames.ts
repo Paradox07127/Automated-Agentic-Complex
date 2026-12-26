@@ -39,7 +39,7 @@ const TRACK_FPS = 10;
 const BUSY_MS = 100, IDLE_MS = 500;
 
 interface Ports {
-  reader: MediaReader;
+  reader: MediaReader & { stopDesktop?(): void };
   displays(): Promise<SourceTile[]>;
   /** Chromium's whole-screen sources (`screen:` ids), which motion picks from. */
   screens(): Promise<SourceTile[]>;
@@ -383,6 +383,8 @@ export class FrameHub {
       this.focus = this.aside = null;
       this.only = false;
       this.desktop = null;
+      // Motion keeps the page alive, but a native share must not wait behind its own first frame.
+      if (this.motion) this.p.reader.stopDesktop?.();
       void this.sync().catch(() => {});
     };
     const run = async () => {
