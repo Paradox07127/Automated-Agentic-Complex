@@ -293,7 +293,7 @@ export class Bar {
     this.draw();
   }
 
-  /** The session ended by itself: the bar stays, to start another, which gets the words still `unsent`. */
+  /** The session or agentd ended by itself: the bar stays, to start another, which gets the words still `unsent`. */
   standby(): void {
     this.ended = 'offer';
     if (this.take?.begun) this.text += this.joined(this.take.words);

@@ -185,8 +185,12 @@ export class LiveStream {
 
   /** agentd runs (true) or stopped (false); the stream works only while the plug-in is on too. */
   agentd(running: boolean): void {
-    const active = running && this.ports.enabled();
-    if (active === this.active) return;
+    const on = this.ports.enabled(), active = running && on;
+    if (active === this.active) {
+      // The plug-in can go off while the bar is on standby for an agentd that ended.
+      if (!on) this.ports.panel(null, this.scope);
+      return;
+    }
     this.active = active;
     if (active) {
       this.unsubscribe = this.ports.feed((e) => this.feed(e), () => { void this.readState(); });
@@ -199,7 +203,7 @@ export class LiveStream {
     this.states += 1;
     this.captureId = this.sessionId = this.inputToken = this.panelPhase = null;
     this.watch(false);
-    this.ports.panel(null, this.scope);
+    this.ports.panel(null, this.scope, on);
     this.stopShare();
     this.layouts.clear();
     this.report({});

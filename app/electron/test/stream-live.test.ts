@@ -384,6 +384,16 @@ test('a lost connection keeps only the entry while manual end and permission los
   }
 });
 
+test('an end of agentd keeps the bar on standby while the plug-in is on, and the plug-in going off closes it, also while agentd is away', async () => {
+  const shown: [string | null, boolean][] = [], o = { enabled: true, panel: ((id, _, keep) => { shown.push([id, !!keep]); }) satisfies LiveStreamPorts['panel'] };
+  const { stream } = await streaming(o);
+  stream.agentd(false);
+  assert.deepEqual(shown, [['session', false], [null, true]]);
+  o.enabled = false;
+  stream.agentd(false);
+  assert.deepEqual(shown.at(-1), [null, false]);
+});
+
 test('she may not act, and the view is dropped, under secure input, an unverified bar focus or an unclear focus', async () => {
   const signals = (o: Record<string, unknown>) => (): FakeAnswer => ({ ok: true, result: { focus_clear: true, locked: false, secure_input: false, ...o } });
   const cases: [boolean, Record<string, () => FakeAnswer>][] = [
