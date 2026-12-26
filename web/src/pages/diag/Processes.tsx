@@ -67,7 +67,7 @@ export function Processes({ runtime, connection, live, base, uptime, agentdGone,
                 p={p}
                 metric={metric}
                 samples={samples}
-                now={now}
+                mins={mins}
                 uptime={uptime[p.key] ?? null}
                 stale={agentdGone && p.key === 'agentd'}
                 action={actions[p.key]}

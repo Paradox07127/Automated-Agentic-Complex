@@ -46,7 +46,6 @@
 }
 
 .node {
-  position: relative;
   display: flex;
   flex: none;
   flex-direction: column;
@@ -98,22 +97,4 @@
   font: var(--ef-fw-medium) var(--ef-fs-caption) / 1.2 var(--ef-font-ui);
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
-}
-
-.node[data-tip]:hover::after,
-.node[data-tip]:focus-visible::after {
-  content: attr(data-tip);
-  position: absolute;
-  bottom: calc(100% + 6px);
-  left: 50%;
-  z-index: var(--ef-z-tooltip);
-  padding: var(--ef-sp-4) var(--ef-sp-8);
-  border: 1px solid var(--ef-rule);
-  background: var(--ef-overlay);
-  color: var(--ef-text-1);
-  font: var(--ef-t-meta);
-  text-align: left;
-  white-space: pre;
-  transform: translateX(-50%);
-  pointer-events: none;
 }

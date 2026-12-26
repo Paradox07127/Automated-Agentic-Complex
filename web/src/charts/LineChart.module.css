@@ -1,7 +1,4 @@
 .box {
-  --v3-ink-1: var(--ef-text-1);
-  --v3-ink-2: var(--ef-text-2);
-  --v3-bg: var(--ef-base);
   position: relative;
   width: 100%;
   min-width: 0;
@@ -110,16 +107,12 @@
 
 .box text.halo {
   paint-order: stroke;
-  stroke: var(--v3-bg);
+  stroke: var(--ef-base);
   stroke-width: 3px;
   stroke-linejoin: bevel;
 }
 
 .box text.end {
-  fill: var(--ef-text-3);
-}
-
-.box text.end.key {
   fill: var(--ef-chart-value);
   font-weight: var(--ef-fw-semibold);
 }
@@ -131,28 +124,6 @@
 .hatchP {
   fill: var(--ef-text-1);
   opacity: 0.3;
-}
-
-.lg {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: var(--ef-sp-4) 14px;
-  margin-top: var(--ef-sp-6);
-  color: var(--ef-text-2);
-  font: var(--ef-t-meta);
-}
-
-.lg i {
-  display: inline-block;
-  width: 10px;
-  height: 2px;
-  margin-right: var(--ef-sp-6);
-  vertical-align: 3px;
-}
-
-.lg .num {
-  color: var(--ef-text-1);
 }
 
 .num {

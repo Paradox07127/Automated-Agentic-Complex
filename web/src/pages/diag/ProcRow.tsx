@@ -1,7 +1,5 @@
 import { useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
-import { formatClock } from '../../../../protocol/ui-bridge/time.mts';
-import { MINUTE } from '../../domain/units';
 import { LineChart, type Pt } from '../../charts';
 import { Btn, Icon, type IconName } from '../../ui';
 import { ErrorNotice } from '../../features/error';
@@ -14,15 +12,12 @@ import type { ProcSample } from './useProcSamples';
 import styles from './Proc.module.css';
 
 const GLYPH: Record<ProcKey, IconName> = { agentd: 'data', avatar: 'user', tts_api: 'sync', tts_openai: 'sync', tts_breeze: 'sync', motion: 'sync', mocap: 'sync', llm: 'sync', voice: 'voice', voiceText: 'keys' };
-/** Fits the row's shortest height. */
-const CHART_H = 96;
-const fmtT = (at: number) => formatClock(at, { seconds: true });
 
 export interface ProcRowProps {
   p: DiagProcess;
   metric: 'cpu' | 'mem';
   samples: readonly ProcSample[];
-  now: number;
+  mins: number;
   /** 运行 1 小时 12 分; null while the process does not report its start. */
   uptime: string | null;
   /** agentd is gone: its row reads 没有响应 and its numbers stop. */
@@ -34,19 +29,14 @@ export interface ProcRowProps {
   onFix?: (() => void) | undefined;
 }
 
-export function ProcRow({ p, metric, samples, now, uptime, stale, action, onLogs, onRestart, onFix }: ProcRowProps) {
+export function ProcRow({ p, metric, samples, mins, uptime, stale, action, onLogs, onRestart, onFix }: ProcRowProps) {
   const { t } = useTranslation(['diag', 'common', 'trace']);
   const thresholds = LIMITS[p.key];
   const lim = { mem: thresholds.mem, cpu: [thresholds.cpu[0] / p.cores, thresholds.cpu[1] / p.cores] as [number, number] };
   const metricName = metric === 'cpu' ? 'CPU' : t('shared.memory');
   const [warn, bad] = lim[metric];
-  const pts = useMemo(() => samples.map((s): Pt => [s.at, (metric === 'cpu' ? s.cpu : s.mem)[p.key] ?? null]), [samples, metric, p.key]);
-  const t0 = samples[0]?.at ?? now;
-  const peak = Math.max(0, ...pts.map(([, v]) => v ?? 0));
-  const max = Math.max(bad * 1.15, peak * 1.05);
-  const mins = Math.max(1, Math.round((now - t0) / MINUTE));
+  const pts = useMemo(() => samples.map((s): Pt => [s.at, s[metric][p.key] ?? null]), [samples, metric, p.key]);
   const fmt = metric === 'cpu' ? usageText : memText;
-  const series = useMemo(() => [{ id: p.key, label: metricName, pts }], [p.key, metricName, pts]);
   const limit = useMemo(
     () => [
       { v: warn, label: t('proc.warnAt', { value: fmt(warn) }), tone: 'warning' as const, name: t('proc.warnLine') },
@@ -62,7 +52,6 @@ export function ProcRow({ p, metric, samples, now, uptime, stale, action, onLogs
   const busy = action?.phase === 'busy';
   const sub = p.pid != null ? `${p.sub} │ pid ${p.pid}` : p.sub;
   const since = p.backoff_s != null && !busy ? t('proc.backoff', { count: p.backoff_s }) : t('proc.uptime', { time: uptime ?? '—' });
-  const few = pts.filter(([, v]) => v != null).length < 2;
   return (
     <div className={styles.row} data-tone={state === 'failed' ? 'bad' : undefined} data-proc={p.key}>
       <div className={styles.plate}>
@@ -83,19 +72,12 @@ export function ProcRow({ p, metric, samples, now, uptime, stale, action, onLogs
       <div className={styles.cv}>
         <LineChart
           label={t('proc.chartLabel', { name: p.name, metric: metricName, count: mins })}
-          series={series}
-          t0={t0}
-          t1={now}
-          yMin={0}
-          yMax={max}
-          h={CHART_H}
-          area
+          points={pts}
+          metric={metricName}
           limits={limit}
           fmtY={fmt}
-          fmtT={fmtT}
-          st={few ? 'empty' : stale ? 'disconnected' : 'ok'}
+          stale={stale}
           empty={t('proc.justStarted')}
-          {...(stale && !few ? { stoppedAt: samples.at(-1)?.at ?? now } : {})}
         />
       </div>
       <div className={styles.reads}>

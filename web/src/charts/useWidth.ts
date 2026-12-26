@@ -1,9 +1,9 @@
 import { useLayoutEffect, useRef, useState } from 'react';
 
-/** Rendered width of a box, so an SVG can use a 1:1 viewBox and keep its text at the token size; `fallback` until measured. */
-export function useWidth<T extends HTMLElement>(fallback: number) {
-  const ref = useRef<T>(null);
-  const [width, setWidth] = useState(fallback);
+/** CSS px for a 1:1 SVG viewBox, 480 until measured. */
+export function useWidth() {
+  const ref = useRef<HTMLDivElement>(null);
+  const [width, setWidth] = useState(480);
   useLayoutEffect(() => {
     const el = ref.current;
     if (!el) return;
