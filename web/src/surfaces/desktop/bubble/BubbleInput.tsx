@@ -1,5 +1,6 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { post } from '../../../bridge/agentd';
 import type { DesktopState } from '../../../bridge/protocol';
 import { QuickInput } from '../cmd/input/QuickInput';
 import type { Attachment } from '../cmd/input/selection';
@@ -34,6 +35,11 @@ export function BubbleInput({ open, inWindow, state, attachment, onDrop, onClose
   const [still] = useState(() => pageQuery().get('still') === '1');
   const [sent, setSent] = useState({ n: 0, count: 0 });
   const rounds = sent.n === open.n ? sent.count : 0;
+  // Wait for the desktop's switches before warming a new input. A failed warm-up is reported on send.
+  const chatOn = state?.plugins.includes('light_ai');
+  useEffect(() => {
+    if (chatOn) void post('/chat/prewarm', {}).catch(() => {});
+  }, [chatOn, open.n, rounds]);
   const first = rounds === 0;
   return (
     <div

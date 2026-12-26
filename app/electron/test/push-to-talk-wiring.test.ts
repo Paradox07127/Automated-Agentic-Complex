@@ -83,6 +83,7 @@ test('ptt.down → hold, mic.start, speech.started → barge-in, ptt.up → mic.
   const helper = new HelperSupervisor({ executable: process.execPath, prefix: [script], supportDir: join(dir, 's'),
     clientVersion: 'test', onStatus: (s) => ptt?.helper(s.kind === 'running'), onEvent: (e) => ptt?.event(e.event, e.data) });
   ptt = new PushToTalk('control+option+space', {
+    chatOn: () => true,
     helper, agentd: async (method, path, json) => {
       const r = await client.request(method, path, json);
       return { status: r.status, body: r.body.toString('utf8') };

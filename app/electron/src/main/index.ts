@@ -847,6 +847,7 @@ const pushToTalk = !process.argv.includes('--no-push-to-talk') ? new PushToTalk(
   helper,
   platform: shellPlatform(),
   sharedVoice: () => collaboration.press(),
+  chatOn: () => pluginsNow().light_ai,
   onDockEnd: () => desktop?.endDockTalk(),
   agentd: agentdClient.text.bind(agentdClient),
   stopSpeech: (generation) => { hostLink.stopSpeech(generation); },

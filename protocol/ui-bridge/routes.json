@@ -111,7 +111,7 @@
   {"method": "GET", "path": "/integration/timeline", "surfaces": [], "plugin": "external_access"},
   {"method": "POST", "path": "/integrations/hooks/disconnect", "surfaces": ["main"], "plugin": "coding_sessions", "response": "hooks-disconnect.json"},
   {"method": "POST", "path": "/context/privacy/preview", "surfaces": []},
-  {"method": "POST", "path": "/chat/prewarm", "surfaces": ["main", "stack"]},
+  {"method": "POST", "path": "/chat/prewarm", "surfaces": ["main", "stack"], "plugin": "light_ai"},
   {"method": "POST", "path": "/say", "surfaces": ["main"], "plugin": "light_ai", "response": "say.json"},
   {"method": "POST", "path": "/speech/cancel", "surfaces": [], "plugin": "voice"},
   {"method": "POST", "path": "/speech/hold", "surfaces": [], "plugin": "voice"},

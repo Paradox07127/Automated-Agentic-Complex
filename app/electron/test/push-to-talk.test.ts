@@ -32,7 +32,7 @@ function later<T>() {
   return { promise, resolve };
 }
 
-function setup(o: { sharedVoice?: () => SharedVoicePress | null; name?: string; helper?: Record<string, Answer>; agentd?: Record<string, AgentdAnswer>; ops?: string[];
+function setup(o: { chat?: boolean; sharedVoice?: () => SharedVoicePress | null; name?: string; helper?: Record<string, Answer>; agentd?: Record<string, AgentdAnswer>; ops?: string[];
   platform?: 'mac' | 'windows'; locale?: () => Promise<string>; frontWindow?: () => Promise<{ windowId: number; pid: number } | null>; savedHotkey?: () => unknown } = {}) {
   let clock = 1_800_000_000_000;
   const timers: { at: number; fn: () => void; live: boolean }[] = [];
@@ -70,6 +70,7 @@ function setup(o: { sharedVoice?: () => SharedVoicePress | null; name?: string; 
     ...o.agentd,
   };
   const ptt = new PushToTalk(o.name ?? 'control+option+space', {
+    chatOn: () => o.chat !== false,
     helper: {
       hello: { ops: o.ops ?? Object.keys(helper) },
       request: async (op, params = {}, signal) => {
@@ -713,7 +714,7 @@ test('the microphone inside an input box answers the box once, with the words or
     [{ 'mic.stop': ok({ text: ' ' }) }, { why: hint('nothingHeard') }, []],
   ];
   for (const [helper, answer, cards] of ends) {
-    const s = setup({ helper, sharedVoice: () => () => assert.fail('taken by the collaboration bar'), frontWindow: () => assert.fail('read the window in front') });
+    const s = setup({ helper, chat: false, sharedVoice: () => () => assert.fail('taken by the collaboration bar'), frontWindow: () => assert.fail('read the window in front') });
     const at = JSON.stringify(helper).slice(0, 90);
     await s.up();
     const heard = s.ptt.dictate('down', null);
@@ -721,7 +722,7 @@ test('the microphone inside an input box answers the box once, with the words or
     void s.ptt.dictate('up', null);
     await s.advance(900);
     assert.deepEqual([await answered(heard), s.hints.filter((h) => h !== null)], [answer, cards], at);
-    assert.deepEqual([s.micOpen.size, s.ptt.speaking, s.posts.some(([p]) => p === 'POST /say')], [0, false, false], at);
+    assert.deepEqual([s.micOpen.size, s.ptt.speaking, s.posts.some(([p]) => p === 'POST /say' || p === 'POST /chat/prewarm')], [0, false, false], at);
   }
 });
 

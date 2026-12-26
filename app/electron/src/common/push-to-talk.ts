@@ -93,6 +93,7 @@ interface PushToTalkPorts {
   /** `hello` is the running helper's last hello answer, null while none runs. */
   helper: HelperPort & { readonly hello: Record<string, unknown> | null };
   agentd: AgentdApi['text'];
+  chatOn(): boolean;
   /** C3 `stop_speech` with reason `barge_in`. */
   stopSpeech(turnGeneration?: number): void;
   /** Every change of the recording hint; null is none shown. */
@@ -525,7 +526,7 @@ export class PushToTalk {
   /** Warms the chat session as a recording begins. */
   private prewarm(): void {
     const now = this.ports.now();
-    if (!this.agentdRunning || now - this.lastPrewarmAt < PREWARM_COOLDOWN_MS) return;
+    if (!this.agentdRunning || now - this.lastPrewarmAt < PREWARM_COOLDOWN_MS || !this.ports.chatOn()) return;
     this.lastPrewarmAt = now;
     void this.ports.agentd('POST', '/chat/prewarm', {}).catch(() => {});
   }
