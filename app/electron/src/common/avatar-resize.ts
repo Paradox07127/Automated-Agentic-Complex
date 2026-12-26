@@ -1,7 +1,7 @@
 // 调整大小's resize mode: one uniform scale with her foot's midpoint fixed, and the height of her standing line. Rects are in
 // the placement space (y up).
 import { placementBox } from './desktop-anchor.ts';
-import { type Point, type Rect, sameRect, type ScreenInfo, screenUnderFoot } from './placement.ts';
+import { type AvatarPlacement, contains, type Point, type Rect, sameRect, type ScreenInfo, screenUnderFoot } from './placement.ts';
 
 type ResizePhase = 'editing' | 'committed' | 'cancelled';
 
@@ -123,14 +123,13 @@ export interface ResizeStart {
   visible: Rect;
 }
 
-/** Her rect at her scale and her screen; null without a frame or a
- *  screen. `placement` is her last reported one, `windowFrame` the last `window_frame`'s; `unitAt` the placement units
- *  per point at a point. */
-export function resizeStart(placement: { x: number; y: number; scale: number } | null, windowFrame: Rect | null,
+/** Below the bottom edge the anchor has no screen or DPI of its own. Use the display reported with it. */
+export function resizeStart(placement: AvatarPlacement | null, windowFrame: Rect | null,
   screens: ScreenInfo[], unitAt: (p: Point) => number): ResizeStart | null {
-  const frame = placement ? placementBox(placement.x, placement.y, placement.scale * unitAt(placement)) : windowFrame;
-  if (!frame) return null;
-  const screen = screenUnderFoot(frame, screens);
+  const screen = placement
+    ? screens.find((s) => contains(s.frame, placement.x, placement.y)) ?? screens.find((s) => s.id === placement.displayId) ?? screens[0]
+    : windowFrame && screenUnderFoot(windowFrame, screens);
   if (!screen) return null;
+  const frame = placement ? placementBox(placement.x, placement.y, placement.scale * unitAt(screen.frame)) : windowFrame!;
   return { frame, scale: placement?.scale ?? 1, visible: screen.visibleFrame };
 }

@@ -9,7 +9,7 @@ import type { A2cMessage } from '../src/common/c3.generated.ts';
 import { AnchorTracker } from '../src/common/desktop-anchor.ts';
 import { DesktopFollow } from '../src/common/desktop-follow.ts';
 import { avatarHovered } from '../src/common/desktop-hover.ts';
-import { defaultAnchor, type ScreenInfo } from '../src/common/placement.ts';
+import { contains, defaultAnchor, type Point, type ScreenInfo } from '../src/common/placement.ts';
 import { PageSession } from '../src/common/page.ts';
 import { type OpsContext, registry } from '../src/main/ops/index.ts';
 import { opsContext } from './ops-context.ts';
@@ -74,9 +74,9 @@ class FakeLink implements PlacementLink {
   take(): C3Message[] { return this.sent.splice(0); }
 }
 
-function placer(space: PlacementSpace) {
+function placer(space: PlacementSpace, unitAt: (p: Point) => number = () => 1) {
   const t = tempDir(), link = new FakeLink(), lines: (GroundLine | null)[] = [];
-  const p = new AvatarPlacer({ link, supportDir: t.dir, space, stayInPlace: () => false, keyIdle: () => 60, unitAt: () => 1,
+  const p = new AvatarPlacer({ link, supportDir: t.dir, space, stayInPlace: () => false, keyIdle: () => 60, unitAt,
     mainWindow: () => null, keepClearSources: () => [], groundChanged: (g) => { lines.push(g); }, log: () => {} });
   p.start();
   return { p, link, lines, dir: t.dir, done: () => { p.stop(); t.done(); } };
@@ -109,8 +109,10 @@ test('地面高度: saved per character on 完成, told to every new renderer an
 });
 
 test('地面高度 from 设置: refused without her figure, else kept within her screen, sent, saved, and told to the pages', async () => {
+  const screens = [main, side];
   const s = placer({ fromDip: () => ({ x: 0, y: 0, w: 0, h: 0 }), rectFromC3: (r) => r, rectToC3: (r) => r, pointFromC3: (p) => p,
-    pointToC3: (p) => p, displayFromC3: (id) => id, displayKey: String, rectToHelper: (r) => r, screens: () => [main] });
+    pointToC3: (p) => p, displayFromC3: (id) => id, displayKey: String, rectToHelper: (r) => r, screens: () => screens },
+  (p) => contains(side.frame, p.x, p.y) ? 2 : 1);
   const set = registry(opsContext(s.dir, { avatar: {} as OpsContext['avatar'], placement: s.p })).get('avatar.setGround')!;
   const page = {} as PageSession;
   const max = main.visibleFrame.h / 3;
@@ -124,6 +126,12 @@ test('地面高度 from 设置: refused without her figure, else kept within her
     assert.deepEqual([s.link.take().map((m) => m.ground), readState(s.dir).ground, s.lines.at(-1)?.at], [[60], { aster: 60 }, 60]);
     await set([-900], page);
     assert.deepEqual([readState(s.dir).ground, s.lines.at(-1)?.at], [{ aster: -160 }, -160]);
+    // Her feet are below the second display. The panel and the figure it outlines stay on it at its 200% DPI.
+    s.link.message({ type: 'placement', x: 2200, y: -120, scale: 1, display_id: 2, reason: 'drag' });
+    const start = s.p.resizeStart()!;
+    assert.deepEqual([start.visible, start.frame.w, s.lines.at(-1)?.min], [side.visibleFrame, 1080, -side.visibleFrame.h / 6]);
+    screens.pop();
+    assert.deepEqual(s.p.resizeStart()?.visible, main.visibleFrame);
   } finally {
     s.done();
   }
