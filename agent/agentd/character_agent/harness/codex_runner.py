@@ -505,9 +505,8 @@ class CodexRunner(Runner):
             if asked != self.approval_mode:
                 native.update(turn_policy(asked, self.effective.get("sandbox_workspace_write") or {}))
                 self.approval_mode = asked
-        result = await self.client.request("turn/start", {"threadId": self.thread_id, "input": [{"type": "text", "text": text}], **native,
+        self.turn_id = await self.client.begin_turn({"threadId": self.thread_id, "input": [{"type": "text", "text": text}], **native,
             **({"outputSchema": self.config["output_schema"]} if self.config.get("output_schema") else {})})
-        self.turn_id = result["turn"]["id"]
         if run["cancelled"]:
             # The cancel came while the turn started, when interrupt() had no turn id to send.
             try:

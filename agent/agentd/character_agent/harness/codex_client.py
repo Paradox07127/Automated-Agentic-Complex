@@ -52,23 +52,68 @@ class AppServer(JsonRpcChild):
         # (method, params) of each notification on_notification does not take, then None once the reader has stopped.
         self.events = asyncio.Queue()
         self.ask_user = on_request
-        self.begun = defaultdict(asyncio.Event)  # by turn id: turn/started has come
+        self.thread = None  # a notification without a thread id is for the main thread
+        self.begun = defaultdict(asyncio.Event)  # (thread, turn) -> turn/started has come
+        self.starting = {}  # each turn/start can receive both notifications before its reply
+
+        def exited(failure):
+            for ready in self.begun.values():
+                ready.set()
+            self.begun.clear()
+            self.events.put_nowait(None)
+            on_exit(failure)
+
         super().__init__(argv, env, cwd, self.reply, on_notification or (lambda *event: self.events.put_nowait(event)),
-                         lambda failure: (self.events.put_nowait(None), on_exit(failure)), **options)
+                         exited, **options)
+
+    def _turn_id(self, payload):
+        turn = payload.get("turn") if isinstance(payload, dict) else None
+        ident = turn.get("id") if isinstance(turn, dict) else None
+        if not isinstance(ident, str) or not ident:
+            raise RunnerFailure(self.INVALID)
+        return ident
+
+    async def begin_turn(self, params):
+        self.thread = params["threadId"]
+        task = asyncio.current_task()
+        ended = self.starting[task] = set()
+        try:
+            ident = self._turn_id(await self.request("turn/start", params))
+            key = params["threadId"], ident
+            if not self.closed and key not in ended:
+                self.begun.setdefault(key, asyncio.Event())
+            return ident
+        finally:
+            del self.starting[task]
 
     def dispatch(self, message):
-        if message.get("method") == "turn/started":
-            self.begun[message["params"]["turn"]["id"]].set()
+        if message.get("method") in ("turn/started", "turn/completed"):
+            params = message["params"]
+            if params.get("threadId") is None:
+                params["threadId"] = self.thread
+            key = params["threadId"], self._turn_id(params)
+            if message["method"] == "turn/started":
+                self.begun[key].set()
+            else:
+                if ready := self.begun.pop(key, None):
+                    ready.set()
+                for ended in self.starting.values():
+                    ended.add(key)
         super().dispatch(message)
 
     async def interrupt(self, thread_id, turn_id, timeout=30):
         """Codex answers turn/start before the turn runs, and refuses to interrupt it until it has said that it started."""
+        key = thread_id, turn_id
+        ready = self.begun.get(key)
+        if ready is None:
+            return
         try:
             async with asyncio.timeout(timeout):
-                await self.begun[turn_id].wait()
+                await ready.wait()
         except TimeoutError:
             raise RunnerFailure(self.TIMEOUT) from None
-        await self.request("turn/interrupt", {"threadId": thread_id, "turnId": turn_id}, timeout)
+        if self.begun.get(key) is ready:
+            await self.request("turn/interrupt", {"threadId": thread_id, "turnId": turn_id}, timeout)
 
     async def reply(self, method, params):
         reply = await self.ask_user(method, params)

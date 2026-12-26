@@ -12,6 +12,7 @@ from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
+from character_agent.harness import stdio  # noqa: E402
 from sessions.approvals import ApprovalBroker  # noqa: E402
 from sessions.events import fingerprint  # noqa: E402
 from sessions.own import LOOK_ONLY, ClaudeBackend, CodexBackend, OwnSession, SessionManager, SessionRun, real_argv  # noqa: E402
@@ -852,7 +853,7 @@ class UnheededStopTest(OwnSessionTestCase):
 
 # A Codex that is stuck at its first turn/start until the second, then lets that turn begin ("late") or refuses it.
 STUCK_CODEX = r'''
-import json, sys
+import json, sys, time
 def emit(message):
     print(json.dumps(message), flush=True)
 def turn(kind, id, **fields):
@@ -870,6 +871,13 @@ for line in sys.stdin:
             stop = json.loads(sys.stdin.readline())
             assert (stop["method"], stop["params"]["turnId"]) == ("turn/interrupt", "t1"), stop
             turn("completed", "t1", status="interrupted")
+        elif sys.argv[1] == "incomplete":
+            emit({"id": stuck, "result": {}})
+        elif sys.argv[1] == "silent":
+            time.sleep(1)
+            turn("started", "t1")
+            emit({"method": "item/completed", "params": {"threadId": "thr", "item": {"type": "agentMessage", "id": "m", "text": "stopped work"}}})
+            turn("completed", "t1", status="completed")
         else:
             emit({"id": stuck, "error": {"code": -1, "message": "refused"}})
         emit({"id": message["id"], "result": {"turn": {"id": "t2"}}})
@@ -881,8 +889,25 @@ for line in sys.stdin:
 
 
 class CodexStopTest(OwnSessionTestCase):
+    def test_a_reply_without_a_turn_fails_and_the_user_can_resume_immediately(self):
+        missing = """
+import json, sys
+for request in map(json.loads, sys.stdin):
+    if "id" in request:
+        print(json.dumps({"id": request["id"], "result": {"thread": {"id": "native-1"}}}), flush=True)
+"""
+        manager = self.manager(lambda _, settings=None, resume=None, **__: [sys.executable, "-c", HANGING_CODEX if resume else missing])
+        failed = threading.Event()
+        manager.announce = lambda _: failed.set()
+        session = manager.create("codex", self.folder, "first")
+        self.assertTrue(failed.wait(5))
+        self.assertEqual(session.state, "error")
+        self.assertEqual(manager.message(session.session_id, "retry"), "started")
+        self.wait(lambda: not session.busy)
+        self.assertEqual((session.state, session.last_line), ("done", "native-1 retry"))
+
     def test_stop_ends_a_turn_codex_has_not_begun_and_leaves_the_next_one_alone(self):
-        for mode in ("late", "refused"):
+        for mode in ("late", "refused", "incomplete"):
             with self.subTest(mode):
                 manager = self.manager(lambda *_, **__: [sys.executable, "-c", STUCK_CODEX, mode])
                 session = manager.create("codex", self.folder, "x")
@@ -893,6 +918,20 @@ class CodexStopTest(OwnSessionTestCase):
                 self.wait(lambda: not session.busy)
                 self.assertEqual((session.state, self.announced), ("done", []))
                 self.assertNotIn("error", [line["role"] for line in manager.lines(session.session_id, 0)[0]])
+
+    def test_a_stopped_turn_codex_never_answered_does_no_work_inside_the_next_one(self):
+        request, limits = stdio.JsonRpcChild.request, iter([.3])  # s, for the first turn/start alone
+
+        async def impatient(client, method, params, timeout=30):
+            return await request(client, method, params, next(limits, timeout) if method == "turn/start" else timeout)
+        with patch.object(stdio.JsonRpcChild, "request", impatient):
+            manager = self.manager(lambda *_, **__: [sys.executable, "-c", STUCK_CODEX, "silent"])
+            session = manager.create("codex", self.folder, "x")
+            manager.interrupt(session.session_id)
+            self.wait(lambda: not session.busy)
+            manager.message(session.session_id, "y")
+            self.wait(lambda: not session.busy)
+        self.assertNotIn("stopped work", [line["text"] for line in manager.lines(session.session_id, 0)[0]])
 
 
 class CodexApprovalTest(OwnSessionTestCase):

@@ -28,6 +28,30 @@ class NativeRequestTests(unittest.IsolatedAsyncioTestCase):
         self.runner.emit = self.events.append
         self.client = self.runner.client = ProtocolFake(self.runner.server_request)
 
+    async def test_a_stop_reaches_only_the_turn_that_still_runs(self):
+        def tell(ident, status, **scope):
+            self.client.dispatch({"method": "turn/" + status, "params": {**scope, "turn": {"id": ident}}})
+
+        late, live = [asyncio.create_task(self.client.begin_turn({"threadId": "main"})) for _ in range(2)]
+        await asyncio.sleep(0)
+        tell("old", "started")
+        tell("old", "completed")
+        tell("new", "started", threadId="sub")
+        for start, ident in zip(self.client.writes, ("old", "new")):
+            self.client.dispatch({"id": start["id"], "result": {"turn": {"id": ident}}})
+        await asyncio.gather(late, live)
+        self.client.writes.clear()
+        await self.client.interrupt("main", "old", timeout=1)
+        stop = asyncio.create_task(self.client.interrupt("main", "new"))
+        await asyncio.sleep(0)
+        self.assertFalse(self.client.writes)
+        tell("new", "started")
+        await asyncio.sleep(0)
+        [request] = self.client.writes
+        self.assertEqual(request["params"], {"threadId": "main", "turnId": "new"})
+        self.client.dispatch({"id": request["id"], "result": {}})
+        await stop
+
     async def approval(self, ident, method, params, option_id):
         task = asyncio.create_task(self.client.answer({'id': ident, 'method': method, 'params': {
             'threadId': 'thread', 'turnId': 'turn', 'itemId': 'item', 'startedAtMs': 0, **params}}))

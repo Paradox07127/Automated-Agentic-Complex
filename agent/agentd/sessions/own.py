@@ -321,8 +321,8 @@ class CodexBackend(Backend):
 
     def send(self, text, policy=None):
         self.session.text, self.turn_id = "", None
-        started = on_loop(self.client.request("turn/start", {"threadId": self.session.native_id,
-                                                             "input": [{"type": "text", "text": text}], **(policy or {})}))
+        started = on_loop(self.client.begin_turn({"threadId": self.session.native_id,
+                                                  "input": [{"type": "text", "text": text}], **(policy or {})}))
         threading.Thread(target=self._started, args=(started, self.session.run), daemon=True).start()
 
     def steer(self, text):
@@ -331,15 +331,24 @@ class CodexBackend(Backend):
 
     def _started(self, started, run):
         try:
-            turn_id = started.result()["turn"]["id"]
+            turn_id = started.result()
         except RunnerFailure as error:
             if self.client.closed:
                 return  # its end is told by exited()
+            unusable = not isinstance(error, RpcError)
             with self.manager.lock:
-                if self.manager.run_current(self.session, run):
-                    self.manager.error_line(self.session, self.manager.text("turn_failed", error=type(error).__name__))
-                    self.manager.turn_ended(self.session, "failed", None, backend=self, run=run)
-            if not isinstance(error, RpcError):
+                if self.session.backend is not self or self.session.run is not run:
+                    # A later turn uses this connection. One that got no answer may still begin, inside that turn.
+                    unusable = str(error) == self.client.TIMEOUT
+                else:
+                    current = self.manager.run_current(self.session, run)
+                    if unusable and (current or not self.session.busy):
+                        self.session.backend = None  # an immediate retry must not use a process that is about to stop
+                        self.manager.cancel_cards(self.session)
+                    if current:
+                        self.manager.error_line(self.session, self.manager.text("turn_failed", error=type(error).__name__))
+                        self.manager.turn_ended(self.session, "failed", None, backend=self.session.backend, run=run)
+            if unusable:
                 self.stop(0)  # what it may still start would run unseen
             return
         with self.manager.lock:
