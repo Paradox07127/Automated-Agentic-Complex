@@ -175,9 +175,7 @@ class Spatial:
         self._retry_at = -math.inf
         self._told = None  # (gate, attending) at the last poll
         self._user_play = False  # the shell asked for a play of the user's and no body_state has shown it yet
-        self._user_dance = False  # the user's play asked for last is a dance
         self._user_clip = None  # the user's clip that reported started
-        self._clip_dances = False  # it is a dance's
         self._table = None
         self._covered_at = -math.inf
         self.asked_acting = lambda: False
@@ -960,9 +958,7 @@ class Spatial:
                 return
             if body["origin"] == "user":
                 if body["phase"] == "started":
-                    self._user_clip, self._clip_dances = body["clip"], self._user_dance
-                    if self.dancing():
-                        self._cancel_each(lambda r: True, "replaced", "user_play")
+                    self._user_clip = body["clip"]
                 elif body["phase"] == "ended" or not body["busy"]:
                     self._user_play_over()
                 return
@@ -986,14 +982,19 @@ class Spatial:
             self._motion_wake.set()
 
     def body_report(self, state):
+        """state None: its renderer is gone."""
         with self._lock:
-            before, taken = self.body_state.holder, self._taken_from_chooser()
+            if state is None:
+                return self.body_state.lost()
+            before, danced, taken = self.body_state.holder, self.dancing(), self._taken_from_chooser()
             if not self.body_state.update(state):
                 return
             self.lane.write("body.state", self.trace_id(), None, dict(state), input=True)
             if self.chooser is not None:
                 self.chooser.set_framing(self._framing())
                 self._publish_reactions()
+            if state["user_dances"] and not danced:
+                self._cancel_each(lambda r: True, "replaced", "user_play")
             if state["holder"] == "user":
                 self._user_play = False
             elif state["holder"] != "drag" and (before == "user" or self._user_clip is not None):
@@ -1006,20 +1007,19 @@ class Spatial:
                 self._drop_deferred("user_drag")
             self._motion_wake.set()
 
-    def user_play(self, playing, dance=False):
+    def user_play(self, playing):
         with self._lock:
             if not playing:
                 if self._user_plays():
                     self._user_play_over()
                 return
-            self._user_play, self._user_dance = True, dance
+            self._user_play = True
             for record in list(self.active.values()):
                 if _holds_body(record["behavior"]):
                     self.cancel(record, "replaced", "user_play")
 
     def dancing(self):
-        with self._lock:
-            return self._clip_dances and self._user_clip is not None
+        return self.body_state.user_dances
 
     def table(self, actions):
         """The card table's seat holds her body (play/seat.py). actions: its performs' action ids, None at its close."""

@@ -68,11 +68,11 @@ test('body_state and body_action lines reach their routes unchanged and in order
   });
 });
 
-test('her capabilities go after the states she sent before, with the latest; a lost renderer\'s state goes nowhere', async () => {
+test('her capabilities go after the states she sent before, with the latest; a lost renderer\'s state goes nowhere and is taken back', async () => {
   const posted: unknown[] = [];
   let running = false;
   const f = agentdForwarding({ agentdRunning: () => running, log: () => {}, post: async (_path, body) => {
-    posted.push((body as { rev: number }).rev);
+    posted.push((body as { rev: number } | null)?.rev ?? null);
     return { status: 204, body: null };
   } });
   const state = (rev: number) => f.onBodyState({ rev, at_ms: rev, holder: null, blocks: [], places: { floor_seat: true, window_tops: [], edges: [], walk: null } } as never);
@@ -86,6 +86,6 @@ test('her capabilities go after the states she sent before, with the latest; a l
   state(4);
   f.linkLost();
   await put();
-  assert.deepEqual(posted, [['put', 1], 2, 3, ['put', 3], ['put', null]]);
+  assert.deepEqual(posted, [['put', 1], 2, 3, ['put', 3], null, ['put', null]]);
   f.stop();
 });

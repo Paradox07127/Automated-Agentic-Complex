@@ -57,7 +57,7 @@ class DirectedCase(SpatialCase):
 
 def body(holder=None, rev=1):
     """A renderer's body_state: she can sit on the floor and walks on 1000 points of her screen."""
-    return {"rev": rev, "at_ms": rev, "holder": holder, "blocks": [],
+    return {"rev": rev, "at_ms": rev, "holder": holder, "user_dances": False, "blocks": [],
             "places": {"floor_seat": True, "window_tops": [], "edges": [],
                        "walk": {"left_pt": 0, "right_pt": 1000, "free_left": 100, "free_right": 100}}}
 

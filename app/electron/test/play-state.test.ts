@@ -110,12 +110,12 @@ test('after any run of plays, stops, setlist steps, 舞蹈 off and renderer answ
   const dir = mkdtempSync(join(tmpdir(), 'play-state-'));
   const config = join(dir, 'config.json');
   writeFileSync(config, JSON.stringify({ plugins: { dance: true }, motion_playlist: { items: ['mmd_a', 'mmd_b'], loop: 'off', speed: 1 } }));
-  /** [playing, dance], as agentd is told. */
-  const userPlays: [boolean, boolean][] = [];
+  /** `playing`, as agentd is told. */
+  const userPlays: boolean[] = [];
   /** The dances being made, oldest first: mmd_a is made already, mmd_b never. */
   const bakes: { signal: AbortSignal; made(): void; failed(): void }[] = [];
   const link = new HostLink({ ...linkEnd(dir), pid: 4242, build: { git: 't', version: 't' }, timeScale: WAIT_OUT_SCALE,
-    fps: () => ({ userFps: 60, batteryLow: false }), onUserPlay: (playing, dance) => userPlays.push([playing, dance]), log: () => {},
+    fps: () => ({ userFps: 60, batteryLow: false }), onUserPlay: (playing) => userPlays.push(playing), log: () => {},
     dance: (_character, id, signal) => (id === 'mmd_a' ? '/cache/mmd_a' : id !== 'mmd_b' ? null
       : new Promise((resolve, reject) => bakes.push({ signal, made: () => resolve('/cache/mmd_b'), failed: () => reject(new Error('no bones')) }))) });
   await link.start();
@@ -191,8 +191,7 @@ test('after any run of plays, stops, setlist steps, 舞蹈 off and renderer answ
         const plays = stage.playing;
         assert.deepEqual(stage.stale, [], `a play is not sent again once a newer one was; ${why}`);
         assert.equal(link.playingAction, plays?.id ?? null, `the page shows what she plays; ${why}`);
-        assert.deepEqual(userPlays.at(-1) ?? [false, false], [plays !== null, plays?.id.startsWith('mmd_') === true],
-          `agentd keeps her body given up exactly while a user play plays, and knows a dance from it; ${why}`);
+        assert.equal(userPlays.at(-1) ?? false, plays !== null, `agentd keeps her body given up exactly while a user play plays; ${why}`);
         const list = await call('avatar.playlistState') as { playing: boolean; id: string | null };
         if (list.playing) assert.equal(plays?.id, list.id, `a setlist shown playing plays; ${why}`);
         if (listStopped) assert.equal(list.playing, false, `a stopped setlist stays stopped; ${why}`);
@@ -257,7 +256,7 @@ test('after any run of plays, stops, setlist steps, 舞蹈 off and renderer answ
         await drain(rng);
         assert.equal(stage.playing, null, `the stop stopped what the page showed; ${why}`);
         assert.equal(link.playingAction, null, why);
-        assert.deepEqual(userPlays.at(-1), [false, false], why);
+        assert.equal(userPlays.at(-1), false, why);
       }
       await call('avatar.stopPlaylist');
       await call('settings.save', { 'plugins.dance': true });

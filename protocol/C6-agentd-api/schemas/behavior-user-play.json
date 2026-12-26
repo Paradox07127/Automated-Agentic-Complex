@@ -3,20 +3,15 @@
   "properties": {
     "playing": {
       "type": "boolean"
-    },
-    "dance": {
-      "type": "boolean"
     }
   },
   "required": [
-    "playing",
-    "dance"
+    "playing"
   ],
   "additionalProperties": false,
   "examples": [
     {
-      "playing": true,
-      "dance": false
+      "playing": true
     }
   ]
 }

@@ -2697,10 +2697,11 @@ export interface BehaviorMotionStateRequestRequest {
 }
 
 /** protocol/C6-agentd-api/schemas/behavior-body-state-request.json */
-export interface BehaviorBodyStateRequestRequest {
+export type BehaviorBodyStateRequestRequest = {
   rev: number;
   at_ms: number;
   holder: 'agent' | 'local' | 'user' | 'drag' | 'pose' | 'give_way' | 'seat' | 'window_seat' | 'edge' | 'walk' | 'turn' | null;
+  user_dances: boolean;
   blocks: Array<'local_holds' | 'body_locked:pose' | 'body_locked:give_way' | 'user_plays' | 'framing_fixed' | 'framing_locked' | 'dragging'>;
   places: {
     floor_seat: boolean;
@@ -2718,7 +2719,7 @@ export interface BehaviorBodyStateRequestRequest {
     };
   };
   facing_yaw?: number;
-}
+} | null;
 
 /** protocol/C6-agentd-api/schemas/behavior-body-action-request.json */
 export interface BehaviorBodyActionRequestRequest {
@@ -2770,7 +2771,7 @@ export interface BehaviorWindowSceneRequestRequest {
 }
 
 /** protocol/C6-agentd-api/schemas/behavior-user-play.json */
-export interface BehaviorUserPlayRequest { playing: boolean; dance: boolean }
+export interface BehaviorUserPlayRequest { playing: boolean }
 
 /** protocol/C6-agentd-api/schemas/shell-receipts-request.json */
 export interface ShellReceiptsRequestRequest {
@@ -2913,6 +2914,7 @@ export interface BehaviorCapabilitiesRequestRequest {
     rev: number;
     at_ms: number;
     holder: 'agent' | 'local' | 'user' | 'drag' | 'pose' | 'give_way' | 'seat' | 'window_seat' | 'edge' | 'walk' | 'turn' | null;
+    user_dances: boolean;
     blocks: Array<'local_holds' | 'body_locked:pose' | 'body_locked:give_way' | 'user_plays' | 'framing_fixed' | 'framing_locked' | 'dragging'>;
     places: {
       floor_seat: boolean;

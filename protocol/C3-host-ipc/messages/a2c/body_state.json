@@ -34,6 +34,9 @@
         "turn"
       ]
     },
+    "user_dances": {
+      "type": "boolean"
+    },
     "blocks": {
       "type": "array",
       "items": {
@@ -201,6 +204,7 @@
     "rev",
     "at_ms",
     "holder",
+    "user_dances",
     "blocks",
     "places"
   ],
@@ -212,6 +216,7 @@
       "rev": 1,
       "at_ms": 1763700000000,
       "holder": null,
+      "user_dances": false,
       "blocks": [],
       "places": {
         "floor_seat": true,

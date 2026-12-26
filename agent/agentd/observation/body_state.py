@@ -14,7 +14,7 @@ class BodyState:
     def update(self, state):
         with self._lock:
             old, self._state = self._state, state
-            moved = old is None or any(state[k] != old[k] for k in ("holder", "blocks"))
+            moved = old is None or any(state[k] != old[k] for k in ("holder", "user_dances", "blocks"))
             self._changes += moved
             return moved or settled(state["places"]) != settled(old["places"])
 
@@ -37,6 +37,11 @@ class BodyState:
     def holder(self):
         state = self._state
         return None if state is None else state["holder"]
+
+    @property
+    def user_dances(self):
+        state = self._state
+        return state is not None and state["user_dances"]
 
     @property
     def places(self):

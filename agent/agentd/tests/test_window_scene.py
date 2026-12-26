@@ -190,7 +190,7 @@ class DepthTest(WindowSceneCase):
 
 class WalkTest(WindowSceneCase):
     def body_state(self, holder):
-        self.sp.body_report({"rev": self.seq + 100, "at_ms": 1, "holder": holder, "blocks": [], "places": {
+        self.sp.body_report({"rev": self.seq + 100, "at_ms": 1, "holder": holder, "user_dances": False, "blocks": [], "places": {
             "floor_seat": True, "window_tops": [], "edges": [{"window_id": 500, "generation": 1, "side": "left", "reach": True, "why": None}],
             "walk": {"left_pt": 0, "right_pt": 1000, "free_left": 100, "free_right": 100}}})
 

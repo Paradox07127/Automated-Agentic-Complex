@@ -1,5 +1,8 @@
 {
-  "type": "object",
+  "type": [
+    "object",
+    "null"
+  ],
   "properties": {
     "rev": {
       "type": "integer",
@@ -24,6 +27,9 @@
         "turn",
         null
       ]
+    },
+    "user_dances": {
+      "type": "boolean"
     },
     "blocks": {
       "$ref": "../../C3-host-ipc/messages/a2c/body_state.json#/properties/blocks"
@@ -126,6 +132,7 @@
     "rev",
     "at_ms",
     "holder",
+    "user_dances",
     "blocks",
     "places"
   ],
@@ -135,6 +142,7 @@
       "rev": 1,
       "at_ms": 1763700000000,
       "holder": null,
+      "user_dances": false,
       "blocks": [],
       "places": {
         "floor_seat": true,

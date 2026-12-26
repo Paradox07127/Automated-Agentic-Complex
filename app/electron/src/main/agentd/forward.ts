@@ -53,11 +53,11 @@ export function agentdForwarding(o: ForwardPorts) {
     linkLost: () => {
       latest = null;
       link += 1;
+      ofLink('/behavior/body_state', null, 'body_state forward of a lost link');
     },
     onBodyAction: (m: BodyAction) => ofLink('/behavior/body_action', m, `body_action forward kind=${m.kind} phase=${m.phase}`),
     /** In the same order: agentd's stand-down starts before her user `started` and ends after it. */
-    onUserPlay: (playing: boolean, dance: boolean) =>
-      queued('/behavior/user_play', { playing, dance }, 204, `user_play forward playing=${playing} dance=${dance}`),
+    onUserPlay: (playing: boolean) => queued('/behavior/user_play', { playing }, 204, `user_play forward playing=${playing}`),
     onMotionRequest: (m: Body<A2c['motion_request']>) => {
       void post('/motions/generate', m, 202, `motion request forward request_id=${m.request_id}`);
     },

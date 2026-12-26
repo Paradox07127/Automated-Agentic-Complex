@@ -16,14 +16,20 @@ DANCE = "round_dance"
 CAPS = {"perform": True}
 
 
+def user_state(dances):
+    return {**BODY, "holder": "user", "user_dances": dances, "blocks": ["user_plays"]}
+
+
 def start_play(sp, clip, dance=True):
     """The shell asks for the user's play and the renderer starts its clip."""
-    sp.user_play(True, dance)
+    sp.user_play(True)
     sp.motion_state({**USER_ENDED, "phase": "started", "resting": False, "busy": True, "clip": clip})
+    sp.body_report(user_state(dance))
 
 
 def end_play(sp, clip):
     sp.motion_state({**USER_ENDED, "clip": clip})
+    sp.body_report(BODY)
 
 
 class UserPlayTest(SpatialCase):
@@ -42,26 +48,28 @@ class UserPlayTest(SpatialCase):
             with self.subTest(told=told):
                 self.setUp()
                 start_play(self.spatial, DANCE)
-                self.spatial.body_report({**BODY, "holder": "user", "blocks": ["user_plays"]})
                 self.assertEqual((self.spatial.dancing(), self.performs()), (True, []))
                 if told:
                     self.spatial.user_play(False)
+                    self.spatial.body_report(None)
+                    self.assertFalse(self.spatial.dancing())
                 self.connect("aster", CAPS)
                 self.assertFalse(self.spatial.dancing())
                 self.assertTrue(self.performs())
 
-    def test_only_the_play_asked_for_as_a_dance_is_one(self):
+    def test_she_dances_as_long_as_the_renderer_says_so(self):
         start_play(self.spatial, "wave", dance=False)
         self.assertFalse(self.spatial.dancing())
-        self.spatial.user_play(True, True)
-        end_play(self.spatial, "wave")
-        start = {**USER_ENDED, "phase": "started", "resting": False, "busy": True, "clip": DANCE}
-        self.spatial.motion_state(start)
+        start_play(self.spatial, DANCE)
+        self.spatial.user_play(True)  # another play, asked for while she still dances
         self.assertTrue(self.spatial.dancing())
-        self.spatial.user_play(True, False)  # another play, asked for while she still dances
-        self.assertTrue(self.spatial.dancing())
-        self.spatial.motion_state({**start, "clip": "wave"})
+        self.spatial.body_report(user_state(False))
         self.assertFalse(self.spatial.dancing())
+
+    def test_an_agentd_started_anew_during_a_dance_knows_of_it(self):
+        self.spatial.set_capabilities("aster", CAPS)
+        self.spatial.body_report(user_state(True))
+        self.assertTrue(self.spatial.dancing())
 
     def test_her_body_is_the_user_s_from_the_asking_until_the_play_ends_or_fails(self):
         self.spatial.user_play(True)

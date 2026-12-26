@@ -12,11 +12,7 @@
       }
     },
     "body_state": {
-      "$ref": "behavior-body-state-request.json",
-      "type": [
-        "object",
-        "null"
-      ]
+      "$ref": "behavior-body-state-request.json"
     }
   },
   "required": [

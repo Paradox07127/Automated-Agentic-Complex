@@ -31,7 +31,7 @@ from test_motion_chooser import acting_pack, add_clips, edit, prefs_pack  # noqa
 
 T0 = 1760900000.0
 COMPLETED_BY = ("speech_end", "session_state", "focus_change")  # these exits complete; the rest cancel
-BODY = {"rev": 1, "at_ms": 1, "holder": None, "blocks": [], "places": {  # her body free, every place within reach
+BODY = {"rev": 1, "at_ms": 1, "holder": None, "user_dances": False, "blocks": [], "places": {  # her body free, every place within reach
     "floor_seat": True, "window_tops": [{"window_id": 101, "generation": 1, "sit": True, "why": None}],
     "edges": [{"window_id": 101, "generation": 1, "side": side, "reach": True, "why": None} for side in ("left", "right")],
     "walk": {"left_pt": 0, "right_pt": 1000, "free_left": 100, "free_right": 100}}}
@@ -880,7 +880,7 @@ class BodyHolderTest(SpatialCase):
 
     def body(self, holder, blocks=()):
         self.rev = getattr(self, "rev", 0) + 1
-        self.spatial.body_report({"rev": self.rev, "at_ms": int(self.now * 1000), "holder": holder,
+        self.spatial.body_report({"rev": self.rev, "at_ms": int(self.now * 1000), "holder": holder, "user_dances": False,
                                   "blocks": list(blocks), "places": self.PLACES})
 
     def test_a_renderer_whose_body_state_has_not_come_yet_is_sent_no_clip(self):
