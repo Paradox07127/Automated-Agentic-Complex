@@ -29,12 +29,9 @@ export function ForgetRows() {
       danger: true,
       alarm: t('data.noUndo'),
       onConfirm: () =>
-        run().then(
-          (done) => {
-            // agentd sends no feed reset for these deletes, so cached overview and palette reads would still show them.
-            reload('purged');
-            model.notify({ message: done, severity: 'success' });
-          },
+        // The records may be gone even when the last disk cleanup fails.
+        run().finally(() => reload('purged')).then(
+          (done) => model.notify({ message: done, severity: 'success' }),
           (e) => model.notify({ message: failed(e instanceof AgentdCallError && e.code === 'delete_incomplete' ? t('data.incomplete') : failure(e).text), severity: 'danger' }),
         ),
     });

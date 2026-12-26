@@ -1,9 +1,11 @@
 import type { Query, QueryClient } from '@tanstack/react-query';
 import type { SettingsChange, Unsubscribe } from '../bridge/protocol';
 import { BLACKLIST_KEY } from './blacklist';
+import { CONVERSATIONS_KEY } from './conversations';
 import { DIAG_STATE_KEY } from './diag';
 import { EPISODES_KEY } from './episodes';
 import { reread } from './queryClient';
+import { TASKS_KEY } from './tasksBase';
 import { SAVED_QUERY } from './settings';
 
 export const RECAP_KEY = ['memory', 'activity'] as const;
@@ -18,9 +20,19 @@ const ACCESS_SETTINGS = new Set(['wintext', 'typing', 'agent_sessions', 'shot', 
 
 export const isAccessChange = (ids: readonly string[]) => ids.some((id) => ACCESS_SETTINGS.has(id));
 
-/** Drops every cached read of what agentd recorded or lets the pages see; open pages read again. */
-export function dropRecordReads(client: QueryClient): void {
-  for (const queryKey of [['today'], ['overview'], ['memory'], ['observe'], ['brief'], EPISODES_KEY, BLACKLIST_KEY, DIAG_STATE_KEY]) void client.resetQueries({ queryKey });
+const RECORDS = new Set<unknown>(['today', 'overview', 'memory', 'observe', 'brief', EPISODES_KEY[0], BLACKLIST_KEY[0]]);
+// Deleting observations can retract replies based on them, including their stored text and traces.
+const REPLIES = new Set<unknown>([
+  'trace-exact', 'trace-turn-text', 'chat-trace-rows', 'chat-settled', 'chat-run-items',
+  'chat-said', 'chat-turns', CONVERSATIONS_KEY[0], 'chat-tasks', 'task-extras', TASKS_KEY[0],
+]);
+
+/** Drop old records and their effects in one pass. Pausing observation by itself leaves conversations alone. */
+export function dropRecordReads(client: QueryClient, reason: 'purge' | 'quiet' = 'purge'): void {
+  void client.resetQueries({ predicate: ({ queryKey: [area, part] }) => {
+    if (area === DIAG_STATE_KEY[0]) return part === DIAG_STATE_KEY[1] || (reason === 'purge' && part === 'turns');
+    return RECORDS.has(area) || (reason === 'purge' && REPLIES.has(area));
+  } });
 }
 
 /** A full wipe covers chat, tasks, granted folders and logs too. Even a partial failure may have deleted them.

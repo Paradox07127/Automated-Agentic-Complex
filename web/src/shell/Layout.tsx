@@ -94,7 +94,7 @@ export function Layout() {
     let last: DesktopState | null = null;
     return getBridge().desktop.onState((s) => {
       if (last && s.plugins.join() !== last.plugins.join()) rereadPlugins(qc);
-      if (last && (s.quiet !== last.quiet || s.quietUntil !== last.quietUntil)) dropRecordReads(qc);
+      if (last && (s.quiet !== last.quiet || s.quietUntil !== last.quietUntil)) dropRecordReads(qc, 'quiet');
       last = s;
     });
   }, [qc]);

@@ -6,6 +6,7 @@ import { PLUGINS } from '../../../protocol/plugins/plugins.generated.mts';
 import { createFakeBridge } from '../../src/bridge/fake';
 import type { AgenticComplexBridge } from '../../src/bridge/protocol';
 import { createQueryClient } from '../../src/data/queryClient';
+import { FACTS_KEY } from '../../src/data/memory';
 import i18n from '../../src/i18n';
 import { FeaturesPage } from '../../src/pages/features/Page';
 import { bandTip, sendsOf } from '../../src/pages/settings/Band';
@@ -13,11 +14,11 @@ import { getPlugins, pluginKey } from '../../src/shell/plugins';
 import { ToastHost } from '../../src/shell/toast';
 import { pluginsOn, pluginsReset, pluginsSaved, setPlugins } from './plugins';
 
-async function mount(search: string) {
+async function mount(search: string, client = createQueryClient()) {
   await pluginsSaved();
   const router = createRouter({ routeTree: createRootRoute({ component: FeaturesPage }), history: createMemoryHistory({ initialEntries: [`/?still=1${search}`] }) });
   render(
-    <QueryClientProvider client={createQueryClient()}>
+    <QueryClientProvider client={client}>
       <RouterProvider router={router} />
     </QueryClientProvider>,
   );
@@ -88,16 +89,26 @@ describe('Screen Awareness\'s records while it is off', () => {
     setPlugins({ [pluginKey('screen_awareness')]: false });
     await pluginsSaved();
     render(<ToastHost />);
-    await mount('&item=plugins.screen_awareness');
+    const client = createQueryClient();
+    client.setQueryData(FACTS_KEY, { facts: [{ text: 'old' }] });
+    await mount('&item=plugins.screen_awareness', client);
     const row = await within(await screen.findByRole('complementary')).findByRole('group', { name: '清除最近观察记录' });
     fireEvent.click(within(row).getByRole('button', { name: '15 分钟' }));
     await act(async () => void fireEvent.click(await screen.findByRole('button', { name: '删除' })));
     await waitFor(() => expect(sent).toHaveBeenCalledWith('DELETE', '/observation?range=15m', undefined, undefined));
+    // The rows have already gone when the final disk cleanup reports an error.
+    expect(client.getQueryData(FACTS_KEY)).toBeUndefined();
+    return client;
   };
 
   it('clears the recent observations from its details without turning it on', async () => {
-    await clearOff(false);
+    const client = await clearOff(false);
     expect(await screen.findByText(/^已删除最近 15 分钟/)).toBeTruthy();
+    const trace = ['trace-turn-text', 'old'];
+    client.setQueryData(trace, { events: [{ text: 'old' }] });
+    fireEvent.click(screen.getByRole('button', { name: '清空' }));
+    await act(async () => void fireEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: '清空' })));
+    expect(client.getQueryData(trace)).toBeUndefined();
     expect(getPlugins().screen_awareness).toBe(false);
   });
 
