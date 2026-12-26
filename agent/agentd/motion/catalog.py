@@ -15,7 +15,9 @@ def sentence(text):
     text = text.strip().rstrip(".! ")
     if text.casefold().startswith("she "):
         text = text[4:]
-    return f"{text if _SUBJECT.match(text) else 'A person ' + text[:1].lower() + text[1:]}."
+    if not _SUBJECT.match(text):
+        text = "A person " + text[:1].lower() + text[1:]
+    return text if text.endswith(("。", "！", "？", "?")) else text + "."
 
 
 def prompt_key(prompt):

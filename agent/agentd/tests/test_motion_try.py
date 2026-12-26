@@ -14,9 +14,17 @@ class TryRouteTest(base.MotionCase):
 
     def test_a_tried_motion_is_served_by_the_next_performer_on_the_same_state(self):
         self.performer()
+
+        def generate(prompt):
+            return self.request("POST", "/motions/try", {"prompt": prompt, "seconds": 3})[1]["motion"]["id"]
+
+        for short in ("向右走。", "左に歩く！", "要转身？", "looks back?"):
+            with self.subTest(short):
+                keys = self.fetch(f"/motions/{generate(short)}/keys")[2]
+                self.assertTrue(keys.endswith(f"A person {short}".encode()))
         prompt = "向右走" * 100  # A full prompt must reach the service intact, without exceeding its limit.
-        motion = self.request("POST", "/motions/try", {"prompt": prompt, "seconds": 3})[1]["motion"]
-        files = [f"/motions/{motion['id']}/{name}" for name in ("meta", "keys")]
+        motion = generate(prompt)
+        files = [f"/motions/{motion}/{name}" for name in ("meta", "keys")]
         served = [self.fetch(path) for path in files]
         self.assertTrue(served[1][2].endswith(prompt.encode()))
         self.performer()
