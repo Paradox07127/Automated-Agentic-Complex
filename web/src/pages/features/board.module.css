@@ -96,22 +96,6 @@
   box-shadow: inset var(--ef-lw-hair) 0 0 var(--ef-slab);
 }
 
-/* Below the smallest window the canvas at its least zoom needs the full width: the details lie over its right side. */
-@media (max-width: 899px) {
-  .board {
-    position: relative;
-    grid-template-columns: minmax(0, 1fr);
-  }
-
-  .side {
-    position: absolute;
-    top: 0;
-    right: 0;
-    bottom: 0;
-    background: var(--ef-surface-1);
-  }
-}
-
 .detail {
   display: flex;
   flex: 1;
@@ -141,6 +125,7 @@
 
 .dt {
   min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 .dname {

@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
 import '../../src/i18n';
 import { Canvas } from '../../src/ui/canvas';
@@ -39,6 +39,28 @@ it('goes back to the view it opened with on 看全部 after a pan', () => {
   expect(view()).not.toBe(first);
   fireEvent.click(screen.getByRole('button', { name: '查看全部' }));
   expect(view()).toBe(first);
+});
+
+it('a new window size moves a panned tree only to keep a selected node that was in view', () => {
+  let width = 1200;
+  const resized: (() => void)[] = [];
+  vi.stubGlobal('ResizeObserver', class { constructor(changed: () => void) { resized.push(changed); } observe() {} disconnect() {} });
+  vi.spyOn(Element.prototype, 'clientWidth', 'get').mockImplementation(() => width);
+  vi.spyOn(Element.prototype, 'clientHeight', 'get').mockReturnValue(800);
+  render(<Canvas label="画布" nodes={[{ id: 'a', x: 700, y: 0, w: 100, h: 40, label: '节点 a' }]} selected="a" onSelect={() => {}} onMove={() => {}} onArrange={() => {}} legend={[]} ground="hatch" />);
+  const root = screen.getByRole('group', { name: '画布' });
+  const view = () => root.querySelector<HTMLElement>('[data-world]')!.style.transform;
+  const resize = (to: number) => { width = to; act(() => resized.forEach((changed) => changed())); };
+  fireEvent.wheel(root, { deltaX: 0, deltaY: -20 });
+  const near = view();
+  resize(100);
+  expect(view()).not.toBe(near);
+  resize(1200);
+  fireEvent.wheel(root, { deltaX: 3000, deltaY: 0 });
+  const away = view();
+  resize(1190);
+  expect(view()).toBe(away);
+  vi.unstubAllGlobals();
 });
 
 it('opens at full size where the nodes do not all fit, with the selected one in view, and 查看全部 shrinks them to fit', () => {

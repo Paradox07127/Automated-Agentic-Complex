@@ -104,11 +104,10 @@ const WHEEL_IDLE = 200;
 type Drag =
   | { kind: 'node'; pointer: number; id: string; sx: number; sy: number; from: CanvasPoint; last: CanvasPoint; moved: boolean; paint?: (p: CanvasPoint | null) => void }
   | { kind: 'pan'; pointer: number; sx: number; sy: number; from: CanvasView; moved: boolean; wire: string | null };
-/** Room kept between the editor's fit and the legend along the bottom: the legend's own inset. */
+/** Bottom inset of the tree footer, also the editor's gap above the legend, in px. */
 const LEGEND_GAP = 16;
-/** The tree's fit: the margin round the frames, and the height kept clear for the legend. */
+/** Margin round the tree's frames, in px. */
 const FIT_PAD = 16;
-const LEGEND_ROW = 24;
 
 /** The view at 100 % with the rects' top left corner in the canvas's. */
 const corner = (rects: CanvasRect[]): CanvasView => {
@@ -197,12 +196,13 @@ export function Canvas({
 }: CanvasProps) {
   const root = useRef<HTMLDivElement>(null);
   const worldRef = useRef<HTMLDivElement>(null);
-  const legendRef = useRef<HTMLDivElement>(null);
+  const bottomRef = useRef<HTMLDivElement>(null);
   const drag = useRef<Drag | null>(null);
   const justDragged = useRef(false);
   const pointerFocus = useRef(false);
   const [size, setSize] = useState({ w: 0, h: 0 });
   const [legendH, setLegendH] = useState(0);
+  const lastSize = useRef(size);
   const [panning, setPanning] = useState(false);
   const [dropping, setDropping] = useState(false);
 
@@ -216,7 +216,7 @@ export function Canvas({
   const shown = live ?? HOME;
   const liveRef = useRef(shown);
   const report = useRef(onView);
-  // What a new size does to the view: opens it again, fits it again, or leaves it where the user moved it.
+  // What a new size does to the view: opens it again, fits it again, or leaves it where the user moved it, with a selected node that was in view kept in view.
   const held = useRef<'open' | 'all' | 'moved'>('open');
   useLayoutEffect(() => {
     liveRef.current = shown;
@@ -239,7 +239,7 @@ export function Canvas({
   const fitAll = () => {
     const all = [...nodes, ...geo.frames.values()];
     if (look === 'editor') return fitView(all, { w: size.w, h: size.h - legendH - LEGEND_GAP });
-    const whole = fitView(all, { w: size.w, h: size.h - LEGEND_ROW }, FIT_PAD);
+    const whole = fitView(all, size, FIT_PAD);
     return whole.zoom < 1 ? whole : corner(all);
   };
   const fit = () => {
@@ -256,20 +256,30 @@ export function Canvas({
 
   useLayoutEffect(() => {
     const el = root.current;
-    if (!el) return;
+    const bottom = bottomRef.current;
+    if (!el || !bottom) return;
     const measure = () => {
-      setSize({ w: el.clientWidth, h: el.clientHeight });
-      setLegendH(legendRef.current!.offsetHeight);
+      // On the tree, a keyboard target must clear both the legend and the minimap.
+      setSize({ w: el.clientWidth, h: look === 'tree' ? el.clientHeight - bottom.offsetHeight - LEGEND_GAP : el.clientHeight });
+      setLegendH(bottom.offsetHeight);
     };
     measure();
     const ro = new ResizeObserver(measure);
     ro.observe(el);
-    ro.observe(legendRef.current!);
+    ro.observe(bottom);
     return () => ro.disconnect();
-  }, []);
+  }, [look]);
 
   useLayoutEffect(() => {
-    if (view === undefined && (live == null || held.current !== 'moved') && size.w > 0 && size.h > 0) (look === 'editor' || held.current === 'all' ? fit : open)();
+    const before = lastSize.current;
+    lastSize.current = size;
+    if (view !== undefined || size.w <= 0 || size.h <= 0) return;
+    if (live == null || held.current !== 'moved') (look === 'editor' || held.current === 'all' ? fit : open)();
+    else if (look === 'tree' && sel != null) {
+      const box = geo.boxes.get(sel);
+      const v = liveRef.current;
+      if (box && revealView(v, box, before) === v) setView(revealView(v, box, size));
+    }
   }, [view, size]);
 
   useEffect(() => {
@@ -494,15 +504,15 @@ export function Canvas({
           {zoomBar}
         </div>
       )}
-      <div className={styles.foot}>
-        <Legend items={legend} box={legendRef} />
+      <div className={styles.foot} ref={look === 'tree' ? bottomRef : null}>
+        <Legend items={legend} box={look === 'editor' ? bottomRef : null} />
         {hint && (
           <span className={styles.hint}>
             <span>{hint}</span>
           </span>
         )}
         <div className={styles.dock} data-dock="">
-          <CanvasMinimap look={look} items={nodes} view={shown} size={size} selected={sel} />
+          <CanvasMinimap look={look} items={nodes} view={shown} size={look === 'tree' ? { w: size.w, h: size.h + legendH + LEGEND_GAP } : size} selected={sel} />
           {look === 'tree' && zoomBar}
         </div>
       </div>

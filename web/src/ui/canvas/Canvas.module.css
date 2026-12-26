@@ -17,6 +17,10 @@
   cursor: grabbing;
 }
 
+.root[data-look='tree'] {
+  container: tree / inline-size;
+}
+
 /* Something from outside is dragged over and can be dropped. */
 .root[data-drop] {
   outline: var(--ef-lw-focus) solid var(--ef-accent);
@@ -223,4 +227,31 @@
 
 .root[data-look='editor'] .mark:is([data-mark='lit'], [data-mark='off'], [data-mark='missing'], [data-mark='hard']) {
   width: 18px;
+}
+
+@container tree (max-width: 439px) {
+  .foot {
+    inset-inline: var(--ef-sp-8);
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: var(--ef-sp-6);
+  }
+
+  .legend {
+    max-width: 100%;
+    padding-inline: var(--ef-sp-6);
+  }
+
+  .hint {
+    display: none;
+  }
+
+  .dock {
+    display: contents;
+  }
+
+  .dock > [data-stub='CanvasZoomBar'] {
+    grid-column: 1 / -1;
+    justify-self: center;
+  }
 }

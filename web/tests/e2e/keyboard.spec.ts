@@ -45,15 +45,18 @@ test('⌘F goes to the search box of the page that is open', async ({ page }) =>
   }
 });
 
-test('功能 in the smallest window: Tab reaches every feature, Enter opens its details, whose key works, and Esc goes back to it', async ({ page }) => {
-  await page.setViewportSize({ width: 900, height: 600 });
+test('功能 in the smallest window at 125% keeps keyboard targets clear of the details and legend', async ({ page }) => {
+  await page.setViewportSize({ width: 720, height: 480 });
   await open(page, 'features?plugins=all&still=1');
   const nodes = page.locator('[data-node]');
-  const names = await nodes.evaluateAll((all) => all.map((n) => (n as HTMLElement).dataset.node!));
   await nodes.first().focus();
-  for (const name of names) {
-    await expect(page.locator(`[data-node="${name}"]`)).toBeFocused();
-    await expect(page.locator(`[data-node="${name}"]`)).toBeInViewport();
+  const zoom = page.getByRole('group', { name: '缩放', exact: true });
+  for (const target of await nodes.or(zoom.getByRole('button')).all()) {
+    await expect(target).toBeFocused();
+    await expect.poll(() => target.evaluate((el) => {
+      const r = el.getBoundingClientRect();
+      return el.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2));
+    })).toBe(true);
     await page.keyboard.press('Tab');
   }
   await page.locator('[data-node="voice"]').press('Enter');
