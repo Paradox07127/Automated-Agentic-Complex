@@ -55,6 +55,7 @@ class SessionLogs:
         self._lock = threading.Lock()
         self._tailers = []
         self._claude, self._codex = OrderedDict(), OrderedDict()
+        self._new_codex = set()
         self._titles = {}
         self._hidden = set()
         self._found = []
@@ -99,6 +100,8 @@ class SessionLogs:
             for tailer in self._tailers:
                 tailer.stop()
             self._tailers, self._claude, self._codex, self._titles, self._hidden = [], OrderedDict(), OrderedDict(), {}, set()
+            self._new_codex.clear()
+            self._found.clear()
             self._generation += 1
             self._stopped.set()
 
@@ -123,7 +126,16 @@ class SessionLogs:
         with self._lock:
             generation, self._found = self._generation, []
             for tailer in self._tailers:
-                tailer.poll_once()
+                try:
+                    tailer.poll_once()
+                finally:
+                    # Load earlier titles before the index tailer applies renames, even if a later rollout failed.
+                    if self._new_codex:
+                        opened, self._new_codex = self._new_codex, set()
+                        index = os.path.join(os.path.expanduser(codex_home()), INDEX)
+                        for ident, title in _names(index, b'"thread_name"', thread_name):
+                            if ident in opened:
+                                self._titles["codex", ident] = title
             found, self._found = self._found, []
         # The registry drops an event older than its session's last: a sub-agent's file may be read after its parent's.
         found.sort(key=lambda item: item[0].ts)
@@ -142,11 +154,11 @@ class SessionLogs:
             mapper = ClaudeLog(agent_id_of(path))
             remember(self._claude, path, mapper, MAPPERS)
             if mapper.agent_id is None:
-                for earlier in _names(path, b'"custom-title"', custom_title):
-                    self._named("claude", *earlier)
+                for ident, title in _names(path, b'"custom-title"', custom_title):
+                    self._titles["claude", ident] = title
         named = custom_title(record)
         if named is not None and mapper.agent_id is None:
-            self._named("claude", *named)
+            self._titles["claude", named[0]] = named[1]
         self._found += [(normalize_claude(payload), payload) for payload in mapper.payloads(record)]
 
     def _codex_line(self, path, line):
@@ -161,20 +173,15 @@ class SessionLogs:
             if record.get("type") != "session_meta":
                 mapper.feed(_first_line(path))
         found = mapper.feed(record)
-        if first and mapper.session_id is not None:
-            for earlier in _names(os.path.join(os.path.expanduser(codex_home()), INDEX), b'"thread_name"', thread_name):
-                if earlier[0] == mapper.session_id:
-                    self._named("codex", *earlier)
+        if first and isinstance(mapper.session_id, str):
+            self._new_codex.add(mapper.session_id)
         if not mapper.own:
             self._found += found
 
     def _index_line(self, path, line):
         named = thread_name(_parse(line))
         if named is not None:
-            self._named("codex", *named)
-
-    def _named(self, source, session_id, name):
-        self._titles[(source, session_id)] = name
+            self._titles["codex", named[0]] = named[1]
 
 
 def _latest(mappers, path):
@@ -193,16 +200,13 @@ def _parse(line):
 
 
 def _names(path, marker, parse):
-    found = []
     try:
         with os.fdopen(open_private_file(path, os.O_RDONLY), "rb") as stream:
             for line in stream:
-                named = parse(_parse(line)) if marker in line else None
-                if named is not None:
-                    found.append(named)
+                if marker in line and (named := parse(_parse(line))) is not None:
+                    yield named
     except OSError:
         pass
-    return found
 
 
 def _first_line(path):
