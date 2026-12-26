@@ -229,6 +229,8 @@ class CharacterSwitchMixin:
         if hiding or showing:
             self._hides = self._spans(self._hides, math.inf if hiding else None)
         self.avatar = {"visible": visible, "reason": reason, "since": since}
+        if self.motion is not None and self.motion.show(visible and self.character is not None) and motion_service_available(self):
+            self.motion.prewarm(effective(self)["motion"]["driver"])
         self.avatar_reported.set()
         self.user_now.set_overrides(hidden=not visible)
         self.spatial.wake()

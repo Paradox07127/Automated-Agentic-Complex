@@ -51,6 +51,7 @@ class GenerateRouteTest(base.MotionCase):
                                             offer=self.server.spatial.offer, trace=self.trace,
                                             client=self.client, retarget=GeometryRetarget, clock=self.clock,
                                             service_url=base.SERVICE_URL)
+        self.server.motion.show(True)
 
     def test_a_request_publishes_one_motion_whose_files_match(self):
         self.performer()

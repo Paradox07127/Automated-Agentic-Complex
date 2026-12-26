@@ -105,6 +105,7 @@ class InstalledMotionTest(base.MotionCase):
         self.server.motion = Performer(self.settings, lambda *args: None, lambda: base.fixture_package(self.state / "pkg"),
                                        self.state / "cache", offer=lambda spec: (True, None), client=self.provider,
                                        retarget=base.FakeRetarget, installed=self.installed, service_url=COMPONENT)
+        self.server.motion.show(True)
         for version in (None, "1.1"):  # the second has the models of an earlier app's service
             with self.subTest(version), self.assertNoLogs("voice.providers.local_proc"):
                 if version is not None:

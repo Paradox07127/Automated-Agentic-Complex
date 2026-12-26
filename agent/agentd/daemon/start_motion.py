@@ -113,9 +113,8 @@ def start(server, args, motion_settings, mocap_settings):
         server.motion.serve(None if not on else args.motion_url if installed is None else MOTION)
         if installed is not None:
             installed.recheck()
-        if on:
-            server.motion.prewarm(server.motion.settings.backend if server.character is None
-                                  else effective(server)["motion"]["driver"])
+        if on and server.character is not None:
+            server.motion.prewarm(effective(server)["motion"]["driver"])
     server.on_switch["motion_generation"] = generate
     server.component_store = ComponentStore(
         args.component_store or paths.local_support_dir(state_dir) / "components",

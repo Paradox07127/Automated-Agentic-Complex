@@ -126,6 +126,7 @@ class MotionCase(unittest.TestCase):
                                        package or (lambda: fixture_package(self.state / "pkg")), self.state / "cache",
                                        offer=self.server.spatial.offer, trace=self.trace, client=self.client, retarget=FakeRetarget, clock=self.clock,
                                        service_url=SERVICE_URL, generation=lambda: self.server.turn_generation)
+        self.server.motion.show(True)
         return self.server.motion
 
     def trace(self, kind, trace_id, **fields):
@@ -214,11 +215,15 @@ class PerformerTest(MotionCase):
         performer, speaking = self.handed_off()
         performer.start([("慢慢转一圈", 3.0)], 4, "turn-1", remember=False)
         self.assertTrue(wait_for(lambda: len(self.traced) == 1))
-        for cut in ("stop", "switch"):
+        for cut in ("stop", "switch", "hide"):
             count = len(self.traced)
             performer.start([("bows deeply", 3.0)], self.server.turn_generation, "turn-2")
             self.assertTrue(wait_for(lambda: len(self.traced) > count))
-            self.server._cut(cut)
+            if cut == "hide":
+                performer.show(False)
+                performer.show(True)
+            else:
+                self.server._cut(cut)
         speaking.clear()
         time.sleep(0.2)
         self.assertEqual((self.client.calls, performer.library()), ([], []))

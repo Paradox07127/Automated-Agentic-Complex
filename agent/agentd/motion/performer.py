@@ -84,6 +84,7 @@ def _reason(error, other):
 
 Clip = namedtuple("Clip", "id quality meta keys tracks length_s")
 Draft = namedtuple("Draft", "package parts owner")
+Ended = namedtuple("Ended", "off hidden")  # switch-offs and hides since launch; manual trials ignore hides
 
 
 class Performer:
@@ -112,7 +113,8 @@ class Performer:
         self._varying = False
         self._owed = {}
         self._owing = False
-        self._ended = 0  # times the feature was switched off
+        self._ended = Ended(0, 0)
+        self._shown = False  # the shell reports visibility after agentd starts
         self._requests = {}
         self._requesting = False
         self._warmed = None
@@ -133,14 +135,28 @@ class Performer:
         with self._lock:
             self._service_url = url
             if url is None:
-                self._ended += 1
-                self._warmed = None
-                self._pending = None
-                self._owed.clear()
-                self._service.notify_all()
+                self._ended = Ended(self._ended.off + 1, self._ended.hidden)
+                self._stop_automatic()
+
+    def show(self, visible):
+        """True the first time she is shown and when she returns."""
+        with self._lock:
+            if self._shown == visible:
+                return False
+            self._shown = visible
+            if not visible:
+                self._ended = Ended(self._ended.off, self._ended.hidden + 1)
+                self._stop_automatic()
+            return visible
+
+    def _stop_automatic(self):
+        self._warmed = self._pending = None
+        self._owed.clear()
+        self._service.notify_all()
 
     def _active(self, ended):
-        return self._ended == ended and plugins.on("motion_generation")
+        return plugins.on("motion_generation") and (self._ended == ended and self._shown
+                                                     or ended.hidden is None and self._ended.off == ended.off)
 
     def _still_asked(self, ended):
         if not self._active(ended):
@@ -157,7 +173,10 @@ class Performer:
         """parts: a marker's [(prompt, seconds)], done in a row as one motion; a newer one replaces one still waiting
         for the worker. remember False (「这一轮不记」): its traces leave the prompt out and the library keeps nothing.
         asked: the user began the turn, which its spec tells Spatial."""
-        ended, prompt = self._ended, written(parts)
+        ended = self._ended
+        if not self._active(ended):
+            return
+        prompt = written(parts)
         texts = {"prompt": prompt} if remember else {}
         try:
             draft = self.tried.begin(self.package, parts, texts.get("prompt"))
@@ -391,7 +410,7 @@ class Performer:
 
     def _foreground_generate(self, left, token, parts, ended, draft=None, **options):
         with self._service:
-            self._service.wait_for(lambda: self._ended != ended or not self._background, left())
+            self._service.wait_for(lambda: not self._active(ended) or not self._background, left())
             self._sending += 1
         try:
             if draft is not None:
@@ -543,6 +562,8 @@ class Performer:
         """Runs a checked POST /motions/generate body on the geometry thread; a newer request for the same
         behavior_id replaces one still waiting, which is answered busy."""
         began, ended = self.clock(), self._ended
+        if not self._active(ended):
+            return self.refuse(body, "no_service")
         try:
             draft = self.tried.begin(self.package)
         except ServiceError:
@@ -645,7 +666,7 @@ class Performer:
 
     def warm(self, driver):
         with self._lock:
-            if driver != "generated" or self.service_url is None or not plugins.on("motion_generation") \
+            if driver != "generated" or not self._active(self._ended) or self.service_url is None \
                     or self._warmed is not None and self.clock() - self._warmed < WARM_EVERY:
                 return
             self._warmed, ended = self.clock(), self._ended
@@ -664,7 +685,7 @@ class Performer:
         """POST /motion/test, on the caller's thread, within TRY_BUDGET once an installed service runs: the service's
         health and skeleton, then one short clip generated and retargeted but not stored. token: the page's unsaved one,
         else the saved one."""
-        stage, ended = "generate", self._ended
+        stage, ended = "generate", Ended(self._ended.off, None)
         try:
             token = self.settings.token() if token is None else token
             self._start_service(ended, TRY_BUDGET)
@@ -707,7 +728,7 @@ class Performer:
     def try_motion(self, prompt, seconds):
         """POST /motions/try: the user's own words generated, retargeted and stored, on the caller's thread;
         {id, package, length_s}. ServiceError with its reason, or generate_failed / retarget_failed."""
-        parts, stage, ended = [(prompt, seconds)], "generate", self._ended
+        parts, stage, ended = [(prompt, seconds)], "generate", Ended(self._ended.off, None)
         try:
             if self.service_url is None:
                 raise ServiceError("no_service")
