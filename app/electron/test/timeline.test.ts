@@ -1,6 +1,7 @@
 // What the timeline recorder may queue of a record (src/common/timeline.ts), and the window a typed one is judged by (src/common/typing.ts).
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import names from '../../../protocol/C12-platform-helper/examples/secure-names.json' with { type: 'json' };
 import { type AttentionWindow, parseBlacklist } from '../src/common/attention.ts';
 import type { CaptureWindow } from '../src/common/capture-rules.ts';
 import { filterRecord, type TimelinePolicy, type TimelineRecord } from '../src/common/timeline.ts';
@@ -43,8 +44,13 @@ test('filter: secure input or a secure target loses the text, the value, the tre
     value: 'hunter2' } });
   const out = filterRecord(field, open(), NO_RULES, [], ALL)!;
   assert.deepEqual([out.text, out.target!.value, out.tree], [null, null, null]);
-  const labelled = filterRecord(record({ target: { ...record().target!, role: 'AXTextField', title: '密码' } }), open(), NO_RULES, [], ALL)!;
-  assert.deepEqual([labelled.text, labelled.target!.value, labelled.tree], [null, null, null]);
+  for (const { title, description, secure } of names.cases) {
+    const target = { ...field.target!, subrole: null, title: title ?? null, description: description ?? null };
+    const row = record({ kind: 'shortcut', target, keys: 'ctrl+h' });
+    const saved = filterRecord(row, open(), NO_RULES, [], ALL)!;
+    assert.deepEqual([saved.text, saved.target!.value, saved.tree, saved.value_len, saved.keys],
+      secure ? [null, null, null, null, null] : [row.text, target.value, row.tree, row.value_len, row.keys], title ?? description);
+  }
   const keyed = record({ kind: 'shortcut', keys: 'ctrl+h' });
   assert.equal(filterRecord(keyed, open({ secureInput: true }), NO_RULES, [], ALL)!.keys, null);
   assert.equal(filterRecord({ ...keyed, target: field.target }, open(), NO_RULES, [], ALL)!.keys, null);

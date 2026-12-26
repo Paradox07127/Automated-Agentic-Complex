@@ -1,3 +1,4 @@
+import helper from '../../../../protocol/C12-platform-helper/ops.json' with { type: 'json' };
 import { type AttentionWindow, type BlacklistRules, hides } from './attention.ts';
 
 /** `incognito` null is a browser window whose incognito state and URL host couldn't be read. */
@@ -44,15 +45,14 @@ export function readGate(w: CaptureWindow, s: ReadState): ReadRefusal | null {
   return refusal ?? (s.screenOff ? 'screen_off' : captureBlockReason(asked ? { ...w, incognito: false } : w, s.rules, s.ownPids));
 }
 
-const PASSWORD_ROLES = new Set(['AXSecureTextField', 'IsPassword']);
+const { substrings, words } = helper.secure_keywords;
+const secureName = (s: string) => substrings.some((part) => s.includes(part));
 const EDITABLE_ROLES = new Set(['AXTextField', 'AXTextArea', 'AXComboBox', 'Edit']);
-const EDITABLE_SUBROLES = new Set(['AXSearchField']);
-const SECURE_WORDS = ['secure', 'password', 'passcode', '密码', '口令'];
 
 /** A password field by role/subrole, or an editable input control whose title or description names a secret. */
 export function isSecureNode(role: string, subrole: string | null, title: string | null, description: string | null = null): boolean {
-  if (PASSWORD_ROLES.has(role) || (subrole !== null && PASSWORD_ROLES.has(subrole))) return true;
-  if (!EDITABLE_ROLES.has(role) && !(subrole !== null && EDITABLE_SUBROLES.has(subrole))) return false;
-  const identity = [title ?? '', description ?? ''].join(' ').toLowerCase();
-  return SECURE_WORDS.some((w) => identity.includes(w));
+  if (secureName(`${role} ${subrole ?? ''}`.toLowerCase())) return true;
+  if (!EDITABLE_ROLES.has(role) && subrole !== 'AXSearchField') return false;
+  const identity = `${title ?? ''} ${description ?? ''}`.toLowerCase();
+  return secureName(identity) || identity.split(/[^a-z0-9]+/).some((word) => words.includes(word));
 }
