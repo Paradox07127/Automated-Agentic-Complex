@@ -16,15 +16,12 @@ from infra import paths
 
 class WorkspaceCase(unittest.TestCase):
     def setUp(self):
-        self.temp = tempfile.TemporaryDirectory()
+        self.temp = tempfile.TemporaryDirectory(); self.addCleanup(self.temp.cleanup)
         self.root = Path(self.temp.name)
         self.inputs = self.root / 'inputs'; self.inputs.mkdir()
         self.output = self.root / 'output'
-        self.service = WorkspaceService(self.root / 'state', egress=SimpleNamespace(observed=lambda text: text.replace('SECRET', '[hidden]')))
+        self.service = WorkspaceService(self.root / 'state', egress=SimpleNamespace(observed=lambda text: text.replace('SECRET', '[hidden]'))); self.addCleanup(self.service.close)
         self.scope = self.service.create_scope([str(self.inputs)], str(self.output))['scope_id']
-
-    def tearDown(self):
-        self.service.close(); self.temp.cleanup()
 
     def call(self, name, args, run='run', **kwargs):
         return self.service.call(name, args, scope_id=self.scope, run_id=run, **kwargs)
