@@ -17,13 +17,12 @@ enum Attention {
     private static var gpuBase: (pid: pid_t, gpuNs: UInt64, wallNs: UInt64)?
     private static var gpuLast: Double?
 
-    // Screen sharing explicitly asks for this check. Never request the focused value or selection.
-    // A nil focus, a slow owner and an unreadable role cannot establish that an image is safe to transmit.
-    private static func clearFocus() -> Bool {
-        guard AX.trusted, let element = AXReader(pid: 0, limit: AX.probe).element(AX.systemWide, kAXFocusedUIElementAttribute),
-              let pid = AX.pid(element), !AX.skipped(pid) else { return false }
-        let reader = AXReader(pid: pid, limit: AX.probe), id = reader.identity(element).id
-        return !reader.timedOut && !id.maybeSecure
+    // A password field can give focus to a plain child. Check the chain without reading values or selections.
+    static func clearFocus(_ element: AXUIElement?) -> Bool {
+        guard let element, let pid = AX.pid(element), !AX.skipped(pid) else { return false }
+        let reader = AXReader(pid: pid, limit: AX.probe), begin = Date()
+        let id = reader.identity(element).id
+        return !reader.timedOut && !AXOps.secureOrUnder(element, id, reader, since: begin)
     }
 
     // The capture indicator can itself be a layer-zero window above the document it belongs
@@ -76,7 +75,8 @@ enum Attention {
             "screen_mode": JSON.optional(mode),
         ]
         if flag(params, "guard_focus") {
-            result["focus_clear"] = !IsSecureEventInputEnabled() && clearFocus()
+            result["focus_clear"] = !IsSecureEventInputEnabled() && AX.trusted
+                && clearFocus(AXReader(pid: 0, limit: AX.probe).element(AX.systemWide, kAXFocusedUIElementAttribute))
         }
         if media && flag(params, "include_audio") { result["audio_clients"] = JSON.optional(Devices.audioClients()) }
         if flag(params, "include_input") {

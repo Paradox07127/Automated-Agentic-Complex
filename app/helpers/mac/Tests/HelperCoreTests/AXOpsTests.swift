@@ -162,13 +162,13 @@ final class AXOpsTests: XCTestCase {
             defer { pending = pending.suffix(from: min(end + 1, pending.endIndex)) }
             return String(decoding: pending[pending.startIndex..<end], as: UTF8.self)
         }
-        let pid = Int(line().split(separator: " ").first ?? "")
-        XCTAssertNotNil(pid, "the replay panel did not start")
+        let pid = try XCTUnwrap(Int32(line().split(separator: " ").first ?? ""), "the replay panel did not start")
         var texts: [String: Any] = [:]
         for parent in ["secret", "field"] {
             input.fileHandleForWriting.write(Data("focus inner \(parent)\n".utf8))
             XCTAssertEqual(line(), "done")
-            let outcome = try AXOps.selectedText(["pid": pid ?? 0], focus: { $0.focus() })
+            XCTAssertEqual(Attention.clearFocus(AXReader(pid: pid, limit: AX.probe).focus()), parent == "field")
+            let outcome = try AXOps.selectedText(["pid": Int(pid)], focus: { $0.focus() })
             guard case let .success(result) = outcome else { return XCTFail("\(outcome)") }
             texts[parent] = result["text"]
         }
