@@ -260,15 +260,16 @@ def compile_tree(python, root, packages=('.',)):
 def stage_site(prepared_site, site, platform):
     """Copy prepared_site, one of SITE_UNUSED, into site without its unused parts, test suites and SITE_UNUSED_FILES."""
     # pip --target puts console-script launchers in bin/; they name the build host's python by absolute path.
-    shutil.copytree(prepared_site, site, symlinks=True, ignore=lambda directory, names: [
-        *shutil.ignore_patterns('__pycache__', '*.pyc', 'tests', *SITE_UNUSED_FILES)(directory, names),
-        *(['bin'] if Path(directory) == prepared_site else [])])
+    skip = {prepared_site: {'bin'}}
+    ignore = shutil.ignore_patterns('__pycache__', '*.pyc', 'tests', *SITE_UNUSED_FILES)
     unused = SITE_UNUSED[prepared_site.name]
     for pattern in unused['all'] + unused.get(platform, ()):
-        found = list(site.glob(pattern))
+        found = [p for p in prepared_site.glob(pattern) if not ignore(p.parent, [p.name])]
         # A new version of the package moved it.
         if not found: raise ValueError(f'site_unused_path_missing: {pattern} in {prepared_site}')
-        for path in found: shutil.rmtree(path) if path.is_dir() else path.unlink()
+        for path in found: skip.setdefault(path.parent, set()).add(path.name)
+    shutil.copytree(prepared_site, site, symlinks=True, ignore=lambda directory, names:
+                    ignore(directory, names) | skip.get(Path(directory), set()))
     remove_empty_directories(site)
 
 
