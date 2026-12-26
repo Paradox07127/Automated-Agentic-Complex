@@ -1,9 +1,9 @@
-import { useEffect, useRef, useState, type CSSProperties } from 'react';
+import { useRef, useState, type CSSProperties } from 'react';
 import { useTranslation } from 'react-i18next';
 import { getBridge } from '../../bridge';
 import type { ResizeAction, ResizeOverlayState } from '../../bridge/overlays';
 import { Btn, Slider } from '../../ui';
-import { DeskRow, NoteLine, ValueBox } from './DeskPanel';
+import { DeskRow, NoteLine, useAdjustmentKeys, ValueBox } from './DeskPanel';
 import panel from './DeskPanel.module.css';
 import { useOverlay } from './hooks/useOverlay';
 import { reasonText } from './reason';
@@ -34,16 +34,7 @@ export function ResizeRoot() {
     setNote(null);
     void resize.act(a).then(() => a === 'restoreDefault' && setNote({ kind: 'ok', text: t('resize.restored') }), fail);
   };
-  useEffect(() => {
-    const key = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') act('cancel');
-      else if (e.key === 'Enter' && !(e.target instanceof Element && e.target.closest('button, input'))) act('done');
-      else return;
-      e.preventDefault();
-    };
-    window.addEventListener('keydown', key);
-    return () => window.removeEventListener('keydown', key);
-  }, []);
+  useAdjustmentKeys(() => act('cancel'), () => act('done'));
 
   if (!state) return <div ref={ref} className={styles.root} />;
   const { frame, ground, minGround, maxPercent } = state;

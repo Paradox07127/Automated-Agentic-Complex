@@ -38,6 +38,9 @@ it('Esc in a box with a typed angle puts the angle back; the next one leaves', (
   const calls = mount(FULL);
   const box = screen.getByRole<HTMLInputElement>('spinbutton', { name: '水平' });
   fireEvent.change(box, { target: { value: '90' } });
+  fireEvent.keyDown(box, { key: 'Enter', isComposing: true });
+  fireEvent.keyDown(box, { key: 'Escape', isComposing: true });
+  expect(box.value).toBe('90');
   fireEvent.keyDown(box, { key: 'Escape' });
   expect(box.value).toBe('12.0');
   expect(calls.act).not.toHaveBeenCalled();

@@ -59,6 +59,16 @@ afterEach(() => {
 });
 
 describe('试听', () => {
+  it('waits for a separate Enter after the input method accepts a word', async () => {
+    await open();
+    const line = await screen.findByRole('textbox', { name: '试听台词' });
+    await change(line, '测试');
+    await act(async () => void fireEvent.keyDown(line, { key: 'Enter', isComposing: true }));
+    expect(sent('POST', '/voice/preview')).toEqual([]);
+    fireEvent.keyDown(line, { key: 'Enter' });
+    await waitFor(() => expect(played).toHaveLength(1));
+  });
+
   it('synthesizes a clicked line with the values shown and plays it once, then from the cache', async () => {
     await open();
     await toCfg();

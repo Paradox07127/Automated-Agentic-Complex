@@ -118,11 +118,13 @@ export function TypeIn({
       onChange={(e) => setDraft(e.currentTarget.value)}
       onBlur={commit}
       onKeyDown={(e) => {
+        if (e.nativeEvent.isComposing) return e.stopPropagation();
         if (e.key === 'Enter') {
           commit();
           onDone?.();
         }
         if (e.key === 'Escape') {
+          e.stopPropagation();
           setDraft(null);
           onDone?.();
         }

@@ -41,6 +41,10 @@ describe('NumberField', () => {
     const onChange = vi.fn();
     render(<NumberField label="费用上限" value={20} min={0} nullable onChange={onChange} />);
     const box = screen.getByRole('spinbutton', { name: '费用上限' }) as HTMLInputElement;
+    fireEvent.change(box, { target: { value: '１' } });
+    fireEvent.keyDown(box, { key: 'ArrowUp', isComposing: true });
+    fireEvent.keyDown(box, { key: 'Enter', isComposing: true });
+    expect(box.value).toBe('１');
     commit(box, '1,5');
     commit(box, ',');
     expect(onChange).not.toHaveBeenCalled();
@@ -56,6 +60,9 @@ it('a slider reads a typed number as every other box does, and says when it took
     fireEvent.click(screen.getByRole('button', { name: '音量：50，点击输入' }));
     const box = screen.getByRole('spinbutton');
     fireEvent.change(box, { target: { value: text } });
+    fireEvent.keyDown(box, { key: 'ArrowDown', isComposing: true });
+    fireEvent.keyDown(box, { key: 'Enter', isComposing: true });
+    expect(screen.getByRole<HTMLInputElement>('spinbutton').value).toBe(text);
     fireEvent.keyDown(box, { key: 'Enter' });
     expect(onChange).toHaveBeenLastCalledWith(saved);
   }

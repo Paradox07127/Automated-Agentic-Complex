@@ -19,7 +19,7 @@ export interface FieldProps extends Omit<InputHTMLAttributes<HTMLInputElement>, 
   inputRef?: Ref<HTMLInputElement>;
 }
 
-export function Field({ label, value, onChange, size: asked, disabled, disabledReason, invalid, error, prefix, suffix, mono, look, inputRef, ...rest }: FieldProps) {
+export function Field({ label, value, onChange, onKeyDown, size: asked, disabled, disabledReason, invalid, error, prefix, suffix, mono, look, inputRef, ...rest }: FieldProps) {
   const compact = useCompact();
   const size = asked ?? (compact ? 'sm' : 'md');
   const id = useId();
@@ -40,6 +40,7 @@ export function Field({ label, value, onChange, size: asked, disabled, disabledR
           aria-describedby={note && id}
           aria-errormessage={err && id}
           onChange={(e) => onChange?.(e.currentTarget.value)}
+          onKeyDown={(e) => e.nativeEvent.isComposing ? e.stopPropagation() : onKeyDown?.(e)}
         />
         <Slot>{suffix}</Slot>
       </span>

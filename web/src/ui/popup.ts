@@ -62,7 +62,7 @@ export function useAway(on: boolean, close: () => void, inside: RefObject<HTMLEl
       if (!inside.some((r) => r.current?.contains(e.target as Node))) latest.current();
     };
     const esc = (e: KeyboardEvent) => {
-      if (!opener || e.key !== 'Escape') return;
+      if (!opener || e.key !== 'Escape' || e.isComposing) return;
       e.preventDefault();
       e.stopPropagation();
       latest.current();

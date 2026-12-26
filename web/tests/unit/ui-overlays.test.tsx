@@ -57,20 +57,29 @@ it('a confirm over a sheet keeps Tab inside, and Esc closes the top layer only',
   expect(screen.queryByRole('dialog')).toBeNull();
 });
 
-it('Esc on an open tip or a filled search box leaves the dialog around it open', () => {
-  const onClose = vi.fn(), onChange = vi.fn();
-  render(
-    <Dialog open title="导入动作" onClose={onClose}>
+it('Esc dismisses the input method, tip, search and dialog one at a time', () => {
+  function Search() {
+    const [query, setQuery] = useState('挥手');
+    const [open, setOpen] = useState(true);
+    return <Dialog open={open} title="导入动作" onClose={() => setOpen(false)}>
       <InfoTip label="说明">只看本机</InfoTip>
-      <SearchField label="搜索" value="挥手" onChange={onChange} />
-    </Dialog>,
-  );
+      <SearchField label="搜索" value={query} onChange={setQuery} />
+    </Dialog>;
+  }
+  render(<Search />);
   const tip = screen.getByRole('button', { name: '说明' });
   act(() => tip.focus());
+  fireEvent.keyDown(tip, { key: 'Escape', isComposing: true });
+  expect(screen.getByRole('tooltip')).toBeTruthy();
   fireEvent.keyDown(tip, { key: 'Escape' });
-  fireEvent.keyDown(screen.getByRole('textbox', { name: '搜索' }), { key: 'Escape' });
-  expect(onChange).toHaveBeenCalledWith('');
-  expect(onClose).not.toHaveBeenCalled();
+  expect(screen.queryByRole('tooltip')).toBeNull();
+  const input = screen.getByRole<HTMLInputElement>('textbox');
+  fireEvent.keyDown(input, { key: 'Escape', isComposing: true });
+  expect(input.value).toBe('挥手');
+  fireEvent.keyDown(input, { key: 'Escape' });
+  expect(screen.getByRole<HTMLInputElement>('textbox').value).toBe('');
+  fireEvent.keyDown(input, { key: 'Escape' });
+  expect(screen.queryByRole('dialog')).toBeNull();
 });
 
 it('focus goes back to a field that dropped it on Enter before the dialog opened', () => {

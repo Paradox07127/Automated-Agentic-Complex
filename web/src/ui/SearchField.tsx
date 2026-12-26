@@ -26,7 +26,7 @@ export function SearchField({ value, label, placeholder, inputRef, onChange, onS
     const ctrl = shortcut.startsWith('Ctrl');
     const want = shortcut.at(-1)!.toLowerCase();
     const onKey = (e: KeyboardEvent) => {
-      if (e.defaultPrevented || overlayOpen() || e.altKey || e.shiftKey || e.metaKey === ctrl || e.ctrlKey !== ctrl || e.key.toLowerCase() !== want) return;
+      if (e.isComposing || e.defaultPrevented || e.altKey || e.shiftKey || e.metaKey === ctrl || e.ctrlKey !== ctrl || e.key.toLowerCase() !== want || overlayOpen()) return;
       // A tab kept mounted under another one leaves the key to the box in view.
       if (own.current?.closest('[hidden]')) return;
       e.preventDefault();
@@ -50,11 +50,12 @@ export function SearchField({ value, label, placeholder, inputRef, onChange, onS
         aria-label={label}
         onChange={(e) => onChange?.(e.currentTarget.value)}
         onKeyDown={(e) => {
+          if (e.nativeEvent.isComposing) return e.stopPropagation();
           if (e.key === 'Escape' && value) {
             // Handled: an overlay around the box closes on the next Esc, not this one.
             e.preventDefault();
             onChange?.('');
-          } else if (e.key === 'Enter' && !e.nativeEvent.isComposing) onSubmit?.(value);
+          } else if (e.key === 'Enter') onSubmit?.(value);
         }}
       />
       {shortcut && (

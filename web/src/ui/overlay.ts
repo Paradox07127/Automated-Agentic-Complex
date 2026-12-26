@@ -19,7 +19,7 @@ export function isTyping(t: EventTarget | null): boolean {
 export const overlayOpen = (): boolean => [...document.querySelectorAll(OVERLAY)].some((el) => !el.closest('[data-closing]'));
 
 /** Page hotkeys stay off while the key is typed into a field or an overlay is open. */
-export const pageKeysOff = (e: KeyboardEvent): boolean => isTyping(e.target) || overlayOpen();
+export const pageKeysOff = (e: KeyboardEvent): boolean => e.isComposing || isTyping(e.target) || overlayOpen();
 
 /** The tab an arrow key, Home or End moves to from the one at `at` (-1: none selected) of `count`; undefined for any other key. */
 export const stepTab = (key: string, at: number, count: number): number | undefined =>

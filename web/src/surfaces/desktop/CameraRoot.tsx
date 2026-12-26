@@ -1,11 +1,11 @@
-import { useEffect, type MouseEvent, type WheelEvent } from 'react';
+import type { MouseEvent, WheelEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import { SETTINGS } from '../../../../protocol/settings/settings.generated.mts';
 import { clamp } from '../../../../protocol/ui-bridge/values.mts';
 import { getBridge, type CameraAction, type CameraOverlayState, type CameraValue } from '../../bridge';
 import { ViewCube } from '../../features/character/ViewCube';
 import { Btn, Slider, Switch } from '../../ui';
-import { DeskRow, NoteLine, ValueBox } from './DeskPanel';
+import { DeskRow, NoteLine, useAdjustmentKeys, ValueBox } from './DeskPanel';
 import panel from './DeskPanel.module.css';
 import { useOverlay } from './hooks/useOverlay';
 import { reasonText } from './reason';
@@ -39,16 +39,7 @@ export function CameraRoot() {
     setNote(null);
     void camera.act(a).then(() => a === 'reset' && setNote({ kind: 'ok', text: t('camera.resetDone') }), fail);
   };
-  useEffect(() => {
-    const key = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') act('cancel');
-      else if (e.key === 'Enter' && !(e.target instanceof Element && e.target.closest('button, input'))) act('commit');
-      else return;
-      e.preventDefault();
-    };
-    window.addEventListener('keydown', key);
-    return () => window.removeEventListener('keydown', key);
-  }, []);
+  useAdjustmentKeys(() => act('cancel'), () => act('commit'));
 
   const drag = (e: MouseEvent) => {
     if (e.button !== 0) return;

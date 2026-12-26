@@ -37,6 +37,8 @@ it('Esc in a box with a typed size puts the size back; the next one leaves', () 
   const calls = mount();
   const box = screen.getByRole<HTMLInputElement>('spinbutton', { name: '角色大小' });
   fireEvent.change(box, { target: { value: '137' } });
+  fireEvent.keyDown(box, { key: 'Escape', isComposing: true });
+  expect(box.value).toBe('137');
   fireEvent.keyDown(box, { key: 'Escape' });
   expect(box.value).toBe('100');
   expect(calls.act).not.toHaveBeenCalled();

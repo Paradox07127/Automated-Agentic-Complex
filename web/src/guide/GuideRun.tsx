@@ -183,7 +183,7 @@ export function GuideRun({ tour, saved, her, voice, onEnd }: GuideRunProps) {
   useEffect(() => {
     const over = () => [...document.querySelectorAll(OVERLAY)].some((el) => !el.closest('[data-closing], [data-guide-layer]') && !(anchor.current && el.contains(anchor.current)));
     const onKey = (e: KeyboardEvent) => {
-      if (e.key !== 'Escape' || over()) return;
+      if (e.key !== 'Escape' || e.isComposing || over()) return;
       e.preventDefault();
       e.stopPropagation();
       live.current.end();

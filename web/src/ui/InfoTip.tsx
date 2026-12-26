@@ -30,7 +30,7 @@ export function useTip(anchor: RefObject<HTMLElement | null>, text: string | und
     };
     // Capture: Esc closes the tip wherever focus is, before a surrounding Dialog or Sheet sees the key.
     const onKey = (e: KeyboardEvent) => {
-      if (e.key !== 'Escape') return;
+      if (e.key !== 'Escape' || e.isComposing) return;
       e.preventDefault();
       setOpen(false);
     };

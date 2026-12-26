@@ -1,9 +1,23 @@
-import { useState, type CSSProperties, type HTMLAttributes, type KeyboardEvent, type ReactNode } from 'react';
+import { useEffect, useEffectEvent, useState, type CSSProperties, type HTMLAttributes, type KeyboardEvent, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { clamp } from '../../../../protocol/ui-bridge/values.mts';
 import { parseNumber } from '../../ui/fieldParts';
 import type { Note } from './hooks/useNote';
 import styles from './DeskPanel.module.css';
+
+export function useAdjustmentKeys(cancel: () => void, apply: () => void) {
+  const key = useEffectEvent((e: globalThis.KeyboardEvent) => {
+    if (e.isComposing || e.defaultPrevented) return;
+    if (e.key === 'Escape') cancel();
+    else if (e.key === 'Enter' && !(e.target instanceof Element && e.target.closest('button, input'))) apply();
+    else return;
+    e.preventDefault();
+  });
+  useEffect(() => {
+    window.addEventListener('keydown', key);
+    return () => window.removeEventListener('keydown', key);
+  }, []);
+}
 
 /** A dark row: the label, the control and the reading at the right; `below`, a control that needs the row's whole width, goes on a
  *  second line. */
@@ -58,6 +72,7 @@ export function ValueBox({ label, value, min, max, unit, digits = 0, onCommit, o
   };
   // Enter and Esc stay in the box: the page's own Enter and Esc finish or leave the overlay.
   const key = (e: KeyboardEvent<HTMLInputElement>) => {
+    if (e.nativeEvent.isComposing) return;
     if (e.key === 'Enter') {
       e.stopPropagation();
       commit();

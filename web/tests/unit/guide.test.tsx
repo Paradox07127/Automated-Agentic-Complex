@@ -37,6 +37,8 @@ it('her box covers no key it speaks of while there is room beside them', () => {
 it('a page tour passes over a step whose target is not on screen and can be finished', () => {
   anchor('here');
   const onEnd = run([{ target: 'gone', speaker: 'tip', text: '一' }, { target: 'here', speaker: 'tip', text: '二' }, { speaker: 'her', text: '三' }]);
+  fireEvent.keyDown(document.body, { key: 'Escape', isComposing: true });
+  expect(onEnd).not.toHaveBeenCalled();
   expect(screen.getByRole('dialog').textContent).toContain('二');
   fireEvent.click(screen.getByRole('button', { name: '下一步' }));
   expect(screen.getByRole('dialog').textContent).toContain('三');

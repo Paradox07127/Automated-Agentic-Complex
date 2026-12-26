@@ -157,7 +157,7 @@ export function Layout() {
   useEffect(() => {
     if (guide) return;
     const onKey = (e: KeyboardEvent) => {
-      if (!(e.metaKey || e.ctrlKey) || e.altKey || e.shiftKey) return;
+      if (!(e.metaKey || e.ctrlKey) || e.altKey || e.shiftKey || e.isComposing) return;
       // An open dialog or sheet keeps ⌘K: the palette would open under it and take its keys.
       if (e.key.toLowerCase() === 'k') {
         e.preventDefault();
