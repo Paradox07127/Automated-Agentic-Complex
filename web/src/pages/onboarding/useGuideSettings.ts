@@ -131,7 +131,7 @@ export function useGuideSettings(goRow: SettingsCtxValue['goRow']) {
   const view = useMemo(() => diagView(diag), [diag]);
   const model = useSettingsModel({ native, models, runtime, merge, reload: reread });
 
-  const { notify, save } = model;
+  const { notify, save, value } = model;
 
   useEffect(() => {
     if (savedQ.isError) notify({ message: i18next.t('settings:page.nativeRo'), severity: 'danger' });
@@ -150,6 +150,7 @@ export function useGuideSettings(goRow: SettingsCtxValue['goRow']) {
   const set = useCallback(
     (id: string, v: SettingValue): Promise<boolean> => {
       if (targetOf(id)) {
+        if (value(id) === v) return Promise.resolve(false);
         return save({ [id]: v }, labelOf(id)).then((saved) => {
           if (saved) touched();
           return saved;
@@ -172,7 +173,7 @@ export function useGuideSettings(goRow: SettingsCtxValue['goRow']) {
         },
       );
     },
-    [client, save, notify, restarts, touched],
+    [client, save, value, notify, restarts, touched],
   );
   const guideModel = useMemo(() => ({ ...model, set: (id: string, v: SettingValue) => void set(id, v) }), [model, set]);
 

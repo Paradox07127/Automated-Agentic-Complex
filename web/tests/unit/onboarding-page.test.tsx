@@ -354,13 +354,37 @@ describe('首次设置', () => {
     await waitFor(() => expect(bodies('POST /model/settings').at(-1)).toEqual({ provider: 'openai', api_key: 'sk-openai-0123456789' }));
   });
 
-  it('saves the key typed for a provider of Pi’s catalog under that provider', async () => {
-    open({ 'GET /model/settings': () => ({ status: 200, body: { ...MODELS, provider: 'pi_catalog', backends: { ...MODELS.backends, pi_catalog: { ...MODELS.backends.pi_catalog, pi_provider: 'groq' } } } }) });
+  it('keeps drafts and late saves separate across providers in Pi’s catalog', async () => {
+    let saved!: () => void;
+    open({ 'POST /model/settings': (body) => {
+      if ((body as { api_key?: string }).api_key === 'first-draft') return new Promise((resolve) => {
+        saved = () => resolve({ status: 200, body: MODELS });
+      });
+    } });
     await toStep(2);
-    await waitFor(() => expect(isDisabled(row('apikey').getByLabelText('API Key', { selector: 'input' }))).toBe(false));
-    fireEvent.change(row('apikey').getByLabelText('API Key', { selector: 'input' }), { target: { value: 'gsk_0123456789' } });
+    await screen.findByText('Anthropic API');
+    const field = () => row('apikey').getByLabelText('API Key', { selector: 'input' }) as HTMLInputElement;
+    const change = async (name: string) => {
+      await pick('模型提供方', name);
+      await waitFor(() => expect(row('svc').getByText(name)).toBeTruthy());
+      expect(field().value).toBe('');
+    };
+    await change('Groq');
+    fireEvent.change(field(), { target: { value: 'unsaved-draft' } });
+    await change('OpenRouter');
+    await change('Groq');
+    fireEvent.change(field(), { target: { value: 'first-draft' } });
     fireEvent.click(row('apikey').getByRole('button', { name: '保存' }));
-    await waitFor(() => expect(bodies('POST /model/settings')).toEqual([{ provider: 'pi_catalog', pi_provider: 'groq', api_key: 'gsk_0123456789' }]));
+    await change('OpenRouter');
+    fireEvent.change(field(), { target: { value: 'second-draft' } });
+    await act(async () => saved());
+    await screen.findByText('API Key 已保存');
+    expect(field().value).toBe('second-draft');
+    fireEvent.click(row('apikey').getByRole('button', { name: '保存' }));
+    await waitFor(() => expect(bodies('POST /model/settings').filter((b) => 'api_key' in (b as object))).toEqual([
+      { provider: 'pi_catalog', pi_provider: 'groq', api_key: 'first-draft' },
+      { provider: 'pi_catalog', pi_provider: 'openrouter', api_key: 'second-draft' },
+    ]));
   });
 
   it('leaves 无需密钥 behind when another service than the compatible API is picked', async () => {
@@ -408,6 +432,8 @@ describe('首次设置', () => {
     await toStep(2);
     const settled = () => act(() => vi.advanceTimersByTimeAsync(2000));
     await screen.findByText('尚未测试');
+    await pick('模型提供方', 'Anthropic API');
+    await pick('模型', 'Claude Haiku 5.5');
     await settled();
     expect(bodies('POST /model/test')).toEqual([]);
     await pick('模型', 'Claude Sonnet 5');

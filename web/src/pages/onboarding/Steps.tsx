@@ -27,7 +27,7 @@ import type { PermRow } from '../settings/perms';
 import { labelOf } from '../settings/registry';
 import { SetRow } from '../settings/SetRow';
 import { Slab } from '../settings/Slab';
-import type { WireCatalog } from '../settings/wire';
+import type { ModelProvider, WireCatalog } from '../settings/wire';
 import { backendIndicator, doneCopy } from './copy';
 import { GuideCard } from './GuideCard';
 import { KernelRow } from './KernelRow';
@@ -191,47 +191,20 @@ function LocalRows({ g }: { g: GuideSettings }) {
   );
 }
 
-/** The service's account row: ChatGPT sign-in, or an API key kept by agentd and never read back. */
-function AccountRows({ g, onKey, onService }: { g: GuideSettings; onKey: () => void; onService: () => void }) {
-  const { t } = useTranslation(['onboarding', 'common', 'settingsGroups']);
-  const { model, ro, models, reload } = useSettings();
-  const c = useControls();
-  const svc = String(model.value('svc') ?? models?.provider ?? 'chatgpt');
-  // A typed key belongs to the service it was typed for: picking another one starts empty.
-  const [typed, setTyped] = useState({ svc, key: '', replacing: false });
-  const [saving, setSaving] = useState(false);
-  const [keys, setKeys] = useState(0);
-  const mine = typed.svc === svc ? typed : { svc, key: '', replacing: false };
-  const { key, replacing } = mine;
-  const setKey = (k: string) => setTyped({ ...mine, key: k });
-  const setReplacing = (r: boolean) => setTyped({ ...mine, replacing: r });
-  const cfg = models?.backends[svc as keyof NonNullable<typeof models>['backends']];
+function ProviderRows({ g }: { g: GuideSettings }) {
+  const { t } = useTranslation('settingsGroups');
+  const { model, ro, models } = useSettings();
+  const svc = models?.provider ?? 'chatgpt';
   const catalogId = models?.backends.pi_catalog?.pi_provider ?? '';
-  const services = [...GUIDE_SVC, ...g.providers.map((p) => ({ value: PI + p.id, label: p.user_key ? t('settingsGroups:model.piUserKey', { name: p.name }) : p.name }))];
   const picked = svc === 'pi_catalog' ? PI + catalogId : svc;
+  const services = [...GUIDE_SVC, ...g.providers.map((p) => ({ value: PI + p.id, label: p.user_key ? t('model.piUserKey', { name: p.name }) : p.name }))];
   if (!services.some((o) => o.value === picked)) services.push({ value: picked, label: catalogId });
-  const noKey = svc === 'compatible' && model.value('acct') === 'local_no_auth';
   const pickService = (v: string) => {
+    if (v === picked) return;
     const to: Record<string, string> = v.startsWith(PI) ? { svc: 'pi_catalog', piProvider: v.slice(PI.length) } : { svc: v };
     // agentd takes no key only for the compatible API.
-    void model.save(noKey && v !== 'compatible' ? { ...to, acct: 'api_key' } : to, labelOf('svc')).then((saved) => saved && onKey());
-  };
-  const saveKey = () => {
-    if (key.trim().length < 8) return model.notify({ message: t('chat.keyTooShort'), severity: 'warning' });
-    setSaving(true);
-    void saveModels({ provider: svc, ...(svc === 'pi_catalog' ? { pi_provider: catalogId } : {}), api_key: key.trim() })
-      .then(
-        () => {
-          setTyped((t) => (t.svc === svc ? { svc, key: '', replacing: false } : t));
-          setKeys((n) => n + 1);
-          reload('models');
-          onKey();
-          settled(['guideKey']);
-          model.notify({ message: t('chat.keySaved'), severity: 'success' });
-        },
-        (e: unknown) => model.notify({ message: t('chat.keyFailed', { reason: failure(e).text }), severity: 'danger', about: ['guideKey'] }),
-      )
-      .finally(() => setSaving(false));
+    if (svc === 'compatible' && model.value('acct') === 'local_no_auth') to.acct = 'api_key';
+    void model.save(to, labelOf('svc')).then((saved) => saved && g.touched());
   };
   return (
     <>
@@ -242,11 +215,48 @@ function AccountRows({ g, onKey, onService }: { g: GuideSettings; onKey: () => v
         descTone="attention"
         control={<Select label={labelOf('svc')} value={picked} options={services} disabled={ro} onChange={pickService} />}
       />
+      <AccountRows key={picked} g={g} svc={svc} />
+    </>
+  );
+}
+
+/** A draft belongs to one provider, including each individual provider in Pi's catalog. */
+function AccountRows({ g, svc }: { g: GuideSettings; svc: ModelProvider }) {
+  const { t } = useTranslation(['onboarding', 'common', 'settingsGroups']);
+  const { model, ro, models, reload } = useSettings();
+  const c = useControls();
+  const [key, setKey] = useState('');
+  const [replacing, setReplacing] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [keys, setKeys] = useState(0);
+  const { touched } = g;
+  // A save that finishes after a provider switch must not test the new provider.
+  useEffect(() => { if (keys) touched(); }, [keys, touched]);
+  const cfg = models?.backends[svc];
+  const saveKey = () => {
+    if (key.trim().length < 8) return model.notify({ message: t('chat.keyTooShort'), severity: 'warning' });
+    setSaving(true);
+    void saveModels({ provider: svc, ...(svc === 'pi_catalog' ? { pi_provider: cfg?.pi_provider } : {}), api_key: key.trim() })
+      .then(
+        () => {
+          setKey('');
+          setReplacing(false);
+          setKeys((n) => n + 1);
+          reload('models');
+          settled(['guideKey']);
+          model.notify({ message: t('chat.keySaved'), severity: 'success' });
+        },
+        (e: unknown) => model.notify({ message: t('chat.keyFailed', { reason: failure(e).text }), severity: 'danger', about: ['guideKey'] }),
+      )
+      .finally(() => setSaving(false));
+  };
+  return (
+    <>
       {(svc === 'anthropic' || svc === 'openai') && <SetRow id="apiBase" title={labelOf('apiBase')} control={c.text('apiBase', labelOf('apiBase'), 'https://…', ro)} />}
       {svc === 'chatgpt' ? (
         <ChatgptRow list={false} />
       ) : svc === 'compatible' ? (
-        <OwnModelRows onAddress={onService} onKey={() => (setKeys((n) => n + 1), onKey())} />
+        <OwnModelRows onAddress={g.serviceSaved} onKey={() => setKeys((n) => n + 1)} />
       ) : (
         <SetRow
           id="apikey"
@@ -263,7 +273,7 @@ function AccountRows({ g, onKey, onService }: { g: GuideSettings; onKey: () => v
               </>
             ) : (
               <>
-                <Field type="password" label="API Key" placeholder={cfg?.has_key ? t('chat.newKey') : t('chat.pasteKey')} value={key} disabled={ro} onChange={setKey} />
+                <Field type="password" label="API Key" placeholder={cfg?.has_key ? t('chat.newKey') : t('chat.pasteKey')} value={key} disabled={ro || saving} onChange={setKey} />
                 <Btn loading={saving} disabled={ro || !key || saving} onClick={saveKey}>
                   {t('common:actions.save')}
                 </Btn>
@@ -297,7 +307,7 @@ export function StepChat({ g }: { g: GuideSettings }) {
       <Band plugin="light_ai" open={g.talks} fold={t('chat.fold')}>
         <SettingsCtx.Provider value={{ ...ctx, ro, roReason }}>
           <KernelRow g={g} />
-          {pi ? <AccountRows g={g} onKey={g.touched} onService={g.serviceSaved} /> : <LocalRows g={g} />}
+          {pi ? <ProviderRows g={g} /> : <LocalRows g={g} />}
           {!ro && <SetRow
             id="mtest"
             title={labelOf('mtest')}
