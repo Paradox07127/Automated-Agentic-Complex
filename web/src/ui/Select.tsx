@@ -33,11 +33,12 @@ export function Select({ value, options, label, prefix, disabled, width, look = 
   const compact = useCompact();
   // md 27 high; in an SRowCompactScope xs: 22 high, 12 px text, as wide as its words within 96–150 (.fc-dd).
   const size = compact ? 'xs' : 'md';
-  const text = (v: string) => options.find((o) => o.value === v)?.label ?? v;
+  const selected = options.findIndex((o) => o.value === value);
+  const text = options[selected]?.label ?? value;
 
   const { open, root, list, layer, trigger, box, row } = useListbox({
     count: options.length,
-    selected: Math.max(0, options.findIndex((o) => o.value === value)),
+    selected: Math.max(0, selected),
     disabled,
     place,
     choose: (i) => {
@@ -56,14 +57,14 @@ export function Select({ value, options, label, prefix, disabled, width, look = 
         type="button"
         className={styles.head}
         aria-label={label}
-        title={text(value) || prefix}
+        title={text || prefix}
       >
         {prefix && (
           <span className={styles.prefix} aria-hidden="true">
             {prefix}
           </span>
         )}
-        <span className={styles.value}>{text(value)}</span>
+        <span className={styles.value}>{text}</span>
         <span className={styles.tri} aria-hidden="true" />
       </button>
       {open && createPortal(
@@ -81,9 +82,9 @@ export function Select({ value, options, label, prefix, disabled, width, look = 
               className={styles.opt}
               aria-selected={o.value === value}
               aria-disabled={o.off !== undefined || undefined}
-              title={o.off ?? text(o.value)}
+              title={o.off ?? o.label}
             >
-              <span className={styles.optLabel}>{text(o.value)}</span>
+              <span className={styles.optLabel}>{o.label}</span>
               {o.value === value && <Icon name="check" size={12} />}
             </li>
           ))}
