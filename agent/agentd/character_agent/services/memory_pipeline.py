@@ -137,7 +137,7 @@ class MemoryPipeline:
         cutoff = float(s.memory.setting('agent_memory_since') or 0)
         result = []
         knowledge = c.knowledge()
-        held = {cid for cid in s.characters.ids() if not s.characters.available(cid)}
+        held = {entry["id"] for entry, package, _ in s.characters.entries() if package is None}
         cursor = int(s.memory.setting('agent_memory_history_cursor') or 0)
         # The cursor passes unprocessed eligible rows only in commit().
         after, held_row = cursor, None

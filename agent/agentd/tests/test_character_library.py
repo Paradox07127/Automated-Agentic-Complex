@@ -12,6 +12,7 @@ from unittest import mock
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from character_library import (SUFFIX, Library, Package, PackageError, container, export_package,
                                read_json, relative, write_json)
+from brain.characters import Repository
 import package_format
 from support import pack
 
@@ -307,6 +308,16 @@ class CharacterLibraryTests(unittest.TestCase):
         library.install(published(self.root / "namesake", "1.0.2", snapshot="another"))
         self.assertEqual(library.package("fixture").path.name, "1.0.2.acchar")
         with self.assertRaisesRegex(PackageError, "upgrade_base_changed"): library.install(newer, replace=True, expect_installed=shown)
+
+    def test_reinstalling_between_two_turns_gives_the_second_turn_the_new_character(self):
+        library = Library(self.root / "library")
+        characters = Repository(library.root / "current.json")
+        for style in ("brief", "talkative"):
+            root = self.root / style
+            text_fixture(root, personality=style)
+            library.install(pack(root))
+            self.assertEqual(characters.load_card("aide")["personality"], style)
+            library.remove("aide")
 
     def test_a_package_whose_card_makes_no_prompt_does_not_open(self):
         for change in ({"tone_rules": None}, {"user_title": ""}, {"knowledge": {}}, {"i18n": {"en": {"name": 1}}}):

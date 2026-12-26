@@ -1,3 +1,4 @@
+from collections import namedtuple
 from contextlib import suppress
 import copy
 import hashlib
@@ -12,6 +13,7 @@ from infra.platform import long_path
 
 DEV_CATALOG = os.environ.get("AGENTD_DEV_CATALOG") or None
 LOG = logging.getLogger(__name__)
+_Entry = namedtuple("_Entry", "ref watch seen package card revision error broken", defaults=(None, None, None, None, False))
 
 
 def _stamps(paths):
@@ -31,13 +33,10 @@ class Repository:
         catalog = catalog or DEV_CATALOG
         self.catalog = None if catalog is None else Path(long_path(Path(catalog).resolve()))
         self._refresh_lock = threading.Lock()
-        self._packages = {}
-        self._unavailable = {}
         self._damaged = []
         self._entries = []
         self._checks = {}
         self._verified = None
-        self._cards = {}
         self._default = None
 
     def _current(self, cid):
@@ -47,7 +46,7 @@ class Repository:
             return False
         paths, stamps = verified
         if (check := self._checks.get(cid)) is not None:
-            paths, stamps = [self.catalog, *check[1]], [stamps[0], *check[2]]
+            paths, stamps = [self.catalog, *check.watch], [stamps[0], *check.seen]
         return _stamps(paths) == stamps
 
     def _refresh(self, cid=None):
@@ -55,11 +54,7 @@ class Repository:
             return
         with self._refresh_lock:
             if not self._current(cid):
-                try:
-                    self._reload()
-                finally:
-                    keys = ((package.key, package.card_ref["file"]) for package in self._packages.values())
-                    self._cards = {key: cached for key in keys if (cached := self._cards.get(key)) is not None}
+                self._reload()
 
     def _reload(self):
         from character_library import PackageError, package_failure, refused_read
@@ -71,21 +66,21 @@ class Repository:
         except ValueError as error:
             LOG.warning("character catalog unreadable, no characters until it changes: %s", error)
             snapshot = dict(revision="", characters=[])
-        checks, packages, unavailable, damaged, entries = {}, {}, {}, [], []
+        checks, damaged, entries = {}, [], []
         for entry in snapshot["characters"]:
             cid, ref = entry["id"], entry["package"]
             previous = self._checks.get(cid)
-            watch = previous[1] if previous is not None and previous[0] == ref else []
+            watch = previous.watch if previous and previous.ref == ref else []
             seen = _stamps(watch)
             # One that was only held or denied is tried again: no stamp tells when it is let go.
-            if previous is not None and previous[:3] == (ref, watch, seen) and (previous[3] is not None or previous[5]):
-                package, error, broken = previous[3:]
+            if previous and previous.ref == ref and previous.seen == seen and (previous.package or previous.broken):
+                check = previous
             else:
                 try:
-                    package, error, broken = library.load_entry(entry), None, False
+                    package = library.load_entry(entry)
                     watch = [package.path, package.overlay]
                     seen = _stamps(watch)
-                    self._read_package_card(package, preparing=True)
+                    check = _Entry(ref, watch, seen, package, *self._read_package_card(package))
                 except (ValueError, OSError, KeyError, TypeError, AttributeError, IndexError) as caught:
                     if not watch:
                         with suppress(PackageError, OSError):
@@ -96,21 +91,18 @@ class Repository:
                         code = "missing_or_escaping_file"
                     elif not isinstance(caught, (PackageError, OSError)):
                         code = "invalid_persona_or_lore"
-                    package, error, broken = None, code + (f": {detail}" if detail else ""), not refused_read(caught)
-                    if previous is None or previous[4] is None:
+                    check = _Entry(ref, watch, seen, error=code + (f": {detail}" if detail else ""), broken=not refused_read(caught))
+                    if previous is None or previous.error is None:
                         LOG.warning("character package %s unavailable: %s", cid, code)
-            checks[cid] = (ref, watch, seen, package, error, broken)
+            checks[cid] = check
             paths.extend(watch)
             stamps.extend(seen)
-            if package is None:
-                unavailable[cid] = error
-                if broken: damaged.append(self._refusal(cid, error))
-            else:
-                packages[cid] = package
-            entries.append((entry, package, None if package else self._refusal(cid, error)))
-        self._checks, self._packages, self._unavailable, self._damaged, self._entries = checks, packages, unavailable, damaged, entries
+            refusal = self._refusal(cid, check.error) if check.error else None
+            if check.broken: damaged.append(refusal)
+            entries.append((entry, check.package, refusal))
+        self._checks, self._damaged, self._entries = checks, damaged, entries
         self._default = snapshot.get("default_character")
-        self._verified = (paths, stamps) if len(packages) + len(damaged) == len(checks) else None
+        self._verified = None if any(c.error and not c.broken for c in checks.values()) else (paths, stamps)
 
     def library(self):
         from character_library import Library
@@ -123,18 +115,18 @@ class Repository:
 
     def ids(self):
         self._refresh()
-        return sorted(self._packages.keys() | self._unavailable.keys())
+        return sorted(self._checks)
 
     def available(self, cid):
-        self._refresh()
-        return cid in self._packages
+        self._refresh(cid)
+        return (check := self._checks.get(cid)) is not None and check.package is not None
 
     def default(self):
         self._refresh(); return self._default
 
     def registered(self, cid):
-        self._refresh()
-        return cid in self._packages or cid in self._unavailable
+        self._refresh(cid)
+        return cid in self._checks
 
     def motion_titles(self, cid):
         """{action id: the name the user gave it} of cid's motions."""
@@ -146,17 +138,18 @@ class Repository:
 
     def startup(self, requested=None):
         self._refresh()
-        cid = self.default() if requested is None else requested or None
-        if cid is None or cid in self._unavailable:
-            return None
-        self.load_card(cid)
-        return cid
+        cid = self._default if requested is None else requested or None
+        if cid is None: return None
+        check = self._checks.get(cid)
+        if check is None: raise ValueError(f"unknown character {cid!r}")
+        return cid if check.package else None
 
     def refusal(self, requested=None):
         """What GET /state says of the character startup did not take, None for no character."""
         self._refresh()
-        cid = self.default() if requested is None else requested
-        return self._refusal(cid, self._unavailable[cid]) if cid in self._unavailable else None
+        cid = self._default if requested is None else requested
+        check = self._checks.get(cid)
+        return self._refusal(cid, check.error) if check and check.error else None
 
     @staticmethod
     def _refusal(cid, error):
@@ -168,62 +161,51 @@ class Repository:
         self._refresh()
         return self._damaged
 
-    def package(self, cid):
+    def _loaded(self, cid):
         self._refresh(cid)
-        if cid in self._unavailable:
+        checked = self._checks.get(cid)
+        if checked is None: raise ValueError(f"unknown character {cid!r}")
+        if checked.error:
             from character_library import PackageError
-            raise PackageError(self._unavailable[cid])
-        package = self._packages.get(cid)
-        if package is None: raise ValueError(f"unknown character {cid!r}")
-        return package
+            raise PackageError(checked.error)
+        return checked
+
+    def package(self, cid):
+        return self._loaded(cid).package
 
     def lore_file(self, cid):
         package = self.package(cid)
         return package.resolve(package.lore_ref)
 
-    def _read_package_card(self, package, *, preparing=False):
-        key = (package.key, package.card_ref["file"])
-        cached = self._cards.get(key)
-        if cached is None:
-            data = package.resolve(package.card_ref).read_bytes()
-            card = json.loads(data.decode("utf-8"))
-            lines = card.get("lines", {})
-            if not isinstance(lines, dict):
-                raise ValueError("persona card lines must be an object mapping events to lists")
-            for event, entries in lines.items():
-                if not isinstance(entries, list):
-                    raise ValueError(f"persona card lines.{event} must be a list")
-                for index, entry in enumerate(entries):
-                    if not isinstance(entry, dict) or not entry or not all(
-                            code in SUPPORTED and isinstance(text, str) and text.strip() for code, text in entry.items()):
-                        raise ValueError(f"persona card lines.{event}[{index}] must map reply languages to non-empty text")
-            cached = (card, data)
-            # A reader that already holds a retired generation must not put it back in the cache.
-            if preparing or self._packages.get(package.id) is package:
-                self._cards[key] = cached
-        return cached
+    @staticmethod
+    def _read_package_card(package):
+        data = package.resolve(package.card_ref).read_bytes()
+        card = json.loads(data.decode("utf-8"))
+        lines = card.get("lines", {})
+        if not isinstance(lines, dict):
+            raise ValueError("persona card lines must be an object mapping events to lists")
+        for event, entries in lines.items():
+            if not isinstance(entries, list):
+                raise ValueError(f"persona card lines.{event} must be a list")
+            for index, entry in enumerate(entries):
+                if not isinstance(entry, dict) or not entry or not all(
+                        code in SUPPORTED and isinstance(text, str) and text.strip() for code, text in entry.items()):
+                    raise ValueError(f"persona card lines.{event}[{index}] must map reply languages to non-empty text")
+        return card, hashlib.sha256(data).hexdigest()[:12]
 
     def load_card(self, cid):
-        return copy.deepcopy(self._read_package_card(self.package(cid))[0])
+        return copy.deepcopy(self._loaded(cid).card)
 
     def named_cards(self):
-        cards = {}
-        for cid in self.ids():
-            if cid in self._unavailable:
-                continue
-            try:
-                cards[cid] = self._read_package_card(self.package(cid))[0]
-            except (ValueError, FileNotFoundError, NotADirectoryError):
-                if cid not in self._unavailable:
-                    raise
-        return cards
+        self._refresh()
+        return {cid: check.card for cid, check in sorted(self._checks.items()) if check.package}
 
     def names(self):
         return list(dict.fromkeys(name for card in self.named_cards().values() for name in
                                   [card["name"], *(entry["name"] for entry in card.get("i18n", {}).values() if "name" in entry)]))
 
     def revision(self, cid):
-        return hashlib.sha256(self._read_package_card(self.package(cid))[1]).hexdigest()[:12]
+        return self._loaded(cid).revision
 
     def voice(self, cid):
         voice = self.package(cid).components.get("voice")
