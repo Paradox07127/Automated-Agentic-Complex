@@ -14,6 +14,7 @@ from character.moment import RESULT
 from character_agent.harness.transport import failure_detail
 from daemon.constants import LINE_ENTRIES
 from daemon.error_record import failure
+from daemon.lifecycle import line_end
 from infra import plugins
 from infra.localtime import ms_since
 from infra.secrets import ModelError
@@ -96,6 +97,7 @@ class Line(threading.Event):
         self.shown = None  # of text, as in Message
         self.took_up = None  # turn_id of the user's message before, which this line answers too
         self.running = None  # what a page that opens now shows of the turn
+        self.forgotten = False  # its conversation was deleted before it ended
         self.answer = None  # the StreamedReply its run writes to
         self.consent = None  # the consent epoch it may use, once it is read
         self.kinds = set()  # of the live context its model was given
@@ -673,20 +675,25 @@ class Line(threading.Event):
         stale = daemon.closing if self.consent is None and error is not None else self.stale()
         with daemon._write_lock:
             run_id = trace.get("run_id")
-            daemon.feed.publish("line", {"line_id": self.line_id, "text_delta": text, "intents": intents,
+            identity = {"line_id": self.line_id, "run_id": run_id, "generation": self.generation,
+                        "lane": "agent" if run_id else "side" if self.side else "character",
+                        "conversation_id": trace.get("conversation_id")}
+            if self.forgotten or trace.get("history") != daemon.history_generation:
+                self.running = None
+                if final:
+                    daemon.feed.publish("line", line_end({**identity, "final": True, "cancelled": True}))
+                return
+            daemon.feed.publish("line", {**identity, "text_delta": text, "intents": intents,
                                          "final": final,
                                          "speak": daemon.speech is not None and not self.held and not daemon._text_only(self.source),
                                          "utterance_id": self.utterance_id,
                                          "cancelled": stale or self.is_set() or daemon.turn_generation != self.generation, "error": error,
                                          **({"detail": self.detail} if error and self.detail else {}),
-                                         "generation": self.generation, "reason": self.why,
+                                         "reason": self.why,
                                          **({"quiet": True} if self.quiet else {}),
                                          "remembered": bool(trace["remember"] and plugins.on("light_ai")),
-                                         "run_id": run_id,
                                          **(self.model_route if final else {}),
                                          **({"saved": False} if final and self.unsaved else {}),
-                                         "lane": "agent" if run_id else "side" if self.side else "character",
-                                         "conversation_id": trace["conversation_id"],
                                          **({"final_item_id": self.end[0]} if final and self.end else {}),
                                          **({"guide_actions": actions} if final and actions else {})})
             if final:

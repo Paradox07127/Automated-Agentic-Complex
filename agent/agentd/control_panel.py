@@ -203,6 +203,11 @@ def delete(h, ident):
     with server._write_lock:
         deleted, found = store.delete(ident, body, runs=server.runs, traces=server.trace,
                                       busy_character=server.character if present and _busy(server) else None)
+        # A stopped reply can still have words on their way to the feed.
+        for line in tuple(server._live_lines):
+            if line.trace.get('conversation_id') == ident or line.conversation_id == ident or line.line_id in deleted:
+                line.forgotten = True
+                line.running = None
         server.diag.redact(lambda item: None if item['data'].get('turn_id') in deleted else item)
         def scrub(item):
             data = item['data']

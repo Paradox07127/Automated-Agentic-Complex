@@ -1,6 +1,6 @@
 import { useRef, useState } from 'react';
 import type { SayReplyTo } from '../../../bridge/desktop';
-import type { Bar } from '../comm/commReducer';
+import type { Bar, Deletion } from '../comm/commReducer';
 import type { SentLine } from './useQuickInput';
 
 /** A row of the talk: one of her lines or thoughts as it last showed, or a line the user sent; `at` is when it first came. */
@@ -27,6 +27,14 @@ const TALK_KEEP = 12;
 const TALK_TTL_MS = 90_000;
 
 const EMPTY_TALK: TalkLog = { rows: [], until: Infinity, from: 0 };
+
+/** A send and a clear may reach the page in either order. Keep a line accepted after the clear on that stream. */
+export function deletedSend(line: SentLine | undefined, deletion: Deletion): boolean {
+  if (deletion.conversation !== null) return line?.conversation === deletion.conversation;
+  const [stream, accepted] = line?.cursor?.split('-') ?? [];
+  const [epoch, cleared] = deletion.cursor?.split('-') ?? [];
+  return !stream || stream !== epoch || !(Number(accepted) > Number(cleared));
+}
 
 export const rowId = (r: TalkRow) => (r.kind === 'her' ? r.bar.id : r.id);
 
@@ -97,9 +105,14 @@ export function useTalkLog() {
         log.current = EMPTY_TALK;
         bump((n) => n + 1);
       },
-      /** The user deleted the conversation: her rows of it go. Before `hear`. */
-      forget: (conversation: string) => {
-        log.current = { ...log.current, rows: log.current.rows.filter((r) => r.kind === 'you' || r.bar.conversation !== conversation) };
+      /** Both sides of a turn go. A send without a topic can still be paired with her answer by line id. */
+      forget: (deletion: Deletion) => {
+        const gone = new Set(log.current.rows.flatMap((r) => r.kind === 'her'
+          && (deletion.conversation === null || r.bar.conversation === deletion.conversation) ? [r.bar.id] : []));
+        const rows = log.current.rows.filter((r) => r.kind === 'her' ? !gone.has(r.bar.id)
+          : !deletedSend(r.sent, deletion) && !(r.sent && !r.sent.conversation && gone.has(r.sent.line)));
+        log.current = rows.length ? { ...log.current, rows } : EMPTY_TALK;
+        return gone;
       },
     };
   });

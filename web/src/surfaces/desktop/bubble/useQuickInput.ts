@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { getBridge, type SayReplyTo, type SayRequest } from '../../../bridge';
+import { getBridge, type SayReplyTo, type SayRequest, type SayResult } from '../../../bridge';
 import { reasonOrOff } from '../reason';
 import { useAttachment, type Attachment } from '../cmd/input/selection';
 
@@ -16,7 +16,14 @@ export interface OpenInput {
 /** A line that went out: the id of her answer and what 重试 sends again. */
 export interface SentLine {
   line: string;
+  conversation?: string | undefined;
+  /** /feed id of the acceptance, which can reach the bubble after the send returns. */
+  cursor?: string | undefined;
   request: SayRequest;
+}
+
+export function sentLine({ line, conversation, cursor }: Extract<SayResult, { ok: true }>, request?: SayRequest): SentLine | undefined {
+  return line && request ? { line, conversation, cursor, request } : undefined;
 }
 
 /** 快速输入, a capsule alone or the talk window's foot; its attachment stays until ✕ or a sent line. */
@@ -43,6 +50,7 @@ export function useQuickInput() {
 
   return {
     open,
+    unquote: () => setOpen((o) => o && { n: o.n, prefill: o.prefill }),
     /** Native gives the panel the key for a card's field; `takeBack` once the card is done with it. Beside the open input the key stays with the panel. */
     lend: () => {
       lent.current = !open;

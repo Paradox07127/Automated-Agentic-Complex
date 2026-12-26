@@ -419,9 +419,30 @@ class IntegrationTests(IntegrationFixture):
         self.assertEqual((run['detail'], run['redacted_reason'], run['result']['outcome']), (None, 'context_changed', 'committed'))
 
     def test_after_history_clear_her_next_turn_starts_a_session_without_the_cleared_lines(self):
+        from character_agent.services.taken_back import stop_readers
+
         self.line('第一句清掉的话')
-        self.server.clear_history()
-        self.line('清空之后的话')
+        started, finish = threading.Event(), threading.Event()
+
+        def reply(session, prompt, options):
+            started.set()
+            finish.wait(HANG)
+            yield from chat(session, prompt, options)
+
+        def during_cleanup(*args):
+            stop_readers(*args)
+            # The clear is on the feed. The new line may already be answering before the request returns.
+            self.assertEqual(self.request('POST', '/say', {'text': '清空之后的话'})[0], 202)
+            self.assertTrue(started.wait(HANG))
+
+        self.script = reply
+        try:
+            with patch('character_agent.services.taken_back.stop_readers', during_cleanup):
+                self.server.clear_history()
+        finally:
+            finish.set()
+        until(self, lambda: not self.server._live_lines, HANG)
+        self.assertEqual([row['reply'] for row in history_rows(self.server.history)], ['Hello'])
         self.assertEqual(len(self.sessions), 2)
         self.assertNotIn('第一句清掉的话', str(self.sessions[-1].calls))
 

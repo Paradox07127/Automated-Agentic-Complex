@@ -26,12 +26,12 @@ export const forgetRequest = () => setState(({ failure }) => ({ failure: failure
 
 /** Sends the draft by `go`. A line that failed after its panel closed comes back with its reason unless something newer is
  *  typed. Resolves, for one that went out in this round, with agentd's answer and whether its panel is still open. */
-export async function send(go: () => Promise<SayResult>, request: SayRequest | null = null): Promise<{ line?: string | undefined; open: boolean } | null> {
+export async function send(go: () => Promise<SayResult>, request: SayRequest | null = null): Promise<(Extract<SayResult, { ok: true }> & { open: boolean }) | null> {
   const mine = { draft: getState().draft }, began = round;
   setState({ sending: mine, failure: null });
   const res = await go();
   const open = getState().sending === mine;
   if (open) setState(res.ok ? { sending: null, draft: '' } : { sending: null, failure: { res, request } });
   else if (!res.ok && getState().draft === '') setState({ draft: mine.draft, failure: { res, request: null } });
-  return res.ok && began === round ? { line: res.line, open } : null;
+  return res.ok && began === round ? { ...res, open } : null;
 }

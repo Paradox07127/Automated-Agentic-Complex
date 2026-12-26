@@ -6,6 +6,16 @@
         "line_id": {
           "type": "string"
         },
+        "conversation_id": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "accepted_cursor": {
+          "type": "string",
+          "description": "The /feed event id of turn_accepted."
+        },
         "generation": {
           "type": "number"
         },
@@ -33,6 +43,8 @@
       },
       "required": [
         "line_id",
+        "conversation_id",
+        "accepted_cursor",
         "generation",
         "trace_id",
         "run_id",

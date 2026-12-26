@@ -129,7 +129,7 @@ export function chatRoutes({ present, said }: ChatMockHooks): MockRoute[] {
     own.push(turn);
     Object.assign(row, { turn_count: row.turn_count + 1, updated_at: started + 4, preview: previewOf(own, row.preview) });
     runs[row.id] = { run_id: line_id, generation: 43, turn, stop: said?.({ line_id, conversation_id: row.id, character_id: row.character_id }) };
-    return { line_id, generation: 43, run_id: line_id, runtime: 'codex', side: WIRE_RUNS.some((r) => r.state === 'running' && !/^(bg|semantic)-/.test(r.run_id)) };
+    return { line_id, conversation_id: row.id, accepted_cursor: `demo-${n + 1}`, generation: 43, trace_id: turn.turn_id, run_id: line_id, runtime: 'codex', side: WIRE_RUNS.some((r) => r.state === 'running' && !/^(bg|semantic)-/.test(r.run_id)) };
   };
   return [
     {

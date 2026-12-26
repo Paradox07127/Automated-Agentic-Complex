@@ -51,7 +51,7 @@ export function desktopHarness(hash: string, answers: Record<string, Answer> = {
       command: tap<DesktopCommand>(bridge.desktop, 'onCommand'),
       anchor: tap<DesktopAnchor>(bridge.window, 'onAnchor'),
       cards: (...list: StackPayload['cards']) => cards({ now: 0, cards: list }),
-      event: (name: string, data: Record<string, unknown> = {}) => feed(event(name, data)),
+      event: (name: string, data: Record<string, unknown> = {}, id: string | null = null) => feed({ ...event(name, data), id }),
       /** The user's turn as agentd accepts it: she thinks. */
       accepted: (id: string, conversation: string | null = null) => feed(event('turn_accepted', { line_id: id, conversation_id: conversation, side: false })),
       line: (id: string, text: string, extra?: Record<string, unknown>) => feed(line(id, text, extra)),

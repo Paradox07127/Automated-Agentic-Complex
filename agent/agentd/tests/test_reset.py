@@ -167,6 +167,7 @@ class ResetTest(unittest.TestCase):
         with patch("personal.history.forget_index", side_effect=RuntimeError), patch.object(self.server, "handle_error"):
             self.request("DELETE", "/memory?scope=history")  # as a process that ends between the two stores' commits
         self.assertEqual((self.count("agentd.sqlite", "history_turns"), ledger()), (1, {job['run_id']}))
+        self.assertFalse(any(i["event"] == "conversation" and i["data"]["action"] == "cleared" for i in self.server.feed.since(0)))
         self.request("DELETE", "/memory?scope=history")
         self.assertEqual((self.count("agentd.sqlite", "history_turns"), ledger()), (0, {job['run_id']}))
         runs.begin('again', conversation, 'aster', 0)  # the kept job may start another run

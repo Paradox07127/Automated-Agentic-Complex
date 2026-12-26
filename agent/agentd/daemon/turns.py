@@ -129,7 +129,8 @@ class TurnsMixin:
                         "trace_id": trace["trace_id"], "side": side}
             if said.plugin:
                 accepted["plugin"] = said.plugin
-            self.feed.publish("turn_accepted", accepted)
+            event = self.feed.publish("turn_accepted", accepted)
+            body["accepted_cursor"] = f"{self.feed.stream_epoch}-{event['seq']}"
             self.spatial.wake()
             self.wake_voice(said.source)
             threading.Thread(target=line.run, kwargs={
@@ -137,7 +138,8 @@ class TurnsMixin:
                 "read_url": said.read_url, **asked}, daemon=True).start()
         # outside _switch_lock: user_now's subscribers claim lines, which takes it
         self.user_now.user_turn(lambda: line in self._live_lines)
-        return 202, {"line_id": line.line_id, "generation": line.generation, "trace_id": trace["trace_id"], **body}
+        return 202, {"line_id": line.line_id, "conversation_id": line.conversation_id,
+                     "generation": line.generation, "trace_id": trace["trace_id"], **body}
 
     def _open_line(self, line, said, words, shown, took_up, body):
         """Opens its trace and asks for what it looks at -> what Line.run gathers."""

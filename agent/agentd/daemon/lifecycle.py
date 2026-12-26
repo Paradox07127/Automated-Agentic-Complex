@@ -165,38 +165,48 @@ class LifecycleMixin:
     def clear_history(self):
         from character_agent.services.taken_back import stop_readers
         from character_agent.services.work_list import many_changed
-        self.cancel_turn("client_cancel")
-        with self._write_lock:
-            self.history_generation += 1
-            self._voiced_lines.clear()
-        run_ids, found = self.history.clear(self.runs)
+
+        def scrub(item):
+            event, data = item.get("event"), item["data"]
+            if event == "inbox" and data.get("unread") is not None:
+                return None
+            # Even a line that was never saved may still be on a page or in the replay.
+            if event == "line":
+                return {**item, "data": line_end(data)} if data.get("final") else None
+            if event == "turn_accepted" or data.get("line_id") in run_ids or data.get("run_id") in run_ids:
+                return None
+            return item
+
+        # Admit no line between cancelling the old one and retiring its session: invalidation would cut the new one.
+        with self._switch_lock:
+            self.cancel_turn("client_cancel")
+            with self._write_lock:
+                run_ids, found = self.history.clear(self.runs)
+                self.history_generation += 1
+                self._voiced_lines.clear()
+                for line in tuple(self._live_lines):
+                    line.running = None
+                unread_gone = self.inbox.forget_unread()
+                self.feed.redact(scrub)
+                self.feed.publish("conversation", {"action": "cleared", "conversation_id": None})
+            for runtime in (self.character_agent.runtime, self.character_agent._embodied):
+                if runtime is not None:
+                    runtime.invalidate("history_cleared")
+            self.forget_said()  # her own lines are worded with the chat
+            self.memory.forget_prompts("context_changed")
+            if self.trace is not None:
+                self.trace.clear()
+                checkpoint(self.trace)
+            # the copies on /diag/stream's replay go too
+            self.diag.redact(lambda item: None if item.get("event") in ("trace", "decision") else item)
         self.runs.redact_items((), screen=True)  # of a job that goes on, too
         jobs = self.character_agent.jobs
         stop_readers(self, found, "context_changed", jobs)
-        self.forget_said()  # her own lines are worded with the chat
         if jobs:
             self.character_agent.job_runner.drop_cards()
         many_changed(self)
         self.stack_view.forget_runs(run_ids)
         self.stack_view.refresh()
-        self.memory.forget_prompts("context_changed")
-        unread_gone = self.inbox.forget_unread()
-        def scrub(item):
-            data = item["data"]
-            if item.get("event") == "inbox" and data.get("unread") is not None:
-                return None
-            if data.get("line_id") not in run_ids and data.get("run_id") not in run_ids:
-                return item
-            return {**item, "data": line_end(data)} if item.get("event") == "line" and data["final"] else None
-        self.feed.redact(scrub)
-        for runtime in (self.character_agent.runtime, self.character_agent._embodied):
-            if runtime is not None:
-                runtime.invalidate("history_cleared")
-        if self.trace is not None:
-            self.trace.clear()
-            checkpoint(self.trace)
-        # the copies on /diag/stream's replay go too
-        self.diag.redact(lambda item: None if item.get("event") in ("trace", "decision") else item)
         checkpoint(self.history)
         if not unread_gone:  # a restart would bring them back: the clear is not done
             raise OSError("the inbox file still holds her unread lines")

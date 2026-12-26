@@ -1927,6 +1927,8 @@ export interface HooksDisconnectResponse { target: 'claude'; installed: false }
 /** protocol/C6-agentd-api/schemas/say.json */
 export type SayResponse = {
   line_id: string;
+  conversation_id: string | null;
+  accepted_cursor: string;
   generation: number;
   trace_id: string;
   scope_warning?: string;
@@ -2087,6 +2089,8 @@ export interface ConversationResponse {
 /** protocol/C6-agentd-api/schemas/conversation-message.json */
 export type ConversationMessageResponse = {
   line_id: string;
+  conversation_id: string | null;
+  accepted_cursor: string;
   generation: number;
   trace_id: string;
   scope_warning?: string;

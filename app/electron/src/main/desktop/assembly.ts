@@ -107,6 +107,7 @@ export class DesktopAssembly {
   private readonly command = new PushSource('command', { replay: false });
   private readonly consoleCommand = new PushSource('command', { replay: false });
   private bubbleStartup: DesktopCommand[] = [];
+  private unreadRound = 0;
   private bubbleStartupPage: { page: PageSession; generation: number } | null = null;
   /** `kind`'s commands: what opened it goes out before the page it loads listens, so a new subscriber gets it first. */
   private commands(kind: PanelKind, page: PageSession): EventSource {
@@ -282,7 +283,7 @@ export class DesktopAssembly {
       } else if (e.event === 'conversation' || e.event === 'agent_run') this.keepForOpening(e);
       else if (e.event === 'presence') this.presenceEvent(e.data);
       else if (e.event === 'voice_unspoken') this.tellUnspoken();
-      else if (e.event === 'reset' || e.event === 'gap') this.openingFeed = {};
+      else if (e.event === 'reset' || e.event === 'gap') this.forgetOpening();
     }, () => { void this.pollPresence(); }) ?? null;
   }
 
@@ -329,6 +330,7 @@ export class DesktopAssembly {
       this.source.start(this.o.feed);
     } else {
       this.source.stop();
+      this.forgetOpening();
       this.setAsked(0);
       this.awaitAgentd();
     }
@@ -366,6 +368,7 @@ export class DesktopAssembly {
     this.unlisten = null;
     this.source.stop();
     for (const p of Object.values(this.panels)) p.stop();
+    this.forgetOpening();
     this.openingFeed = {};
   }
 
@@ -508,9 +511,17 @@ export class DesktopAssembly {
     if (!this.panels.chip.loaded && this.chipWanted()) this.startPanel('chip');
   }
 
+  /** Discard the old talk, including a reopened unread still on the way to its page. */
+  private forgetOpening(): void {
+    this.unreadRound++;
+    this.bubbleStartup = this.bubbleStartup.filter((command) => command.kind !== 'reopen');
+    for (const kind of ['bubble', 'chip'] as const) if (this.openingFeed[kind]) this.openingFeed[kind] = [];
+  }
+
   /** Kept for a loading page to replay; a deleted conversation's lines go. */
   private keepForOpening(event: StreamEvent): void {
     const data = event.event === 'conversation' ? asObject(parseJson(event.data)) : null;
+    if (data?.action === 'cleared') this.forgetOpening();
     const deleted = data?.action === 'deleted' && typeof data.conversation_id === 'string' ? data.conversation_id : null;
     for (const kind of ['bubble', 'chip'] as const) {
       const queued = this.openingFeed[kind]?.filter((e) => deleted === null || asObject(parseJson(e.data))?.conversation_id !== deleted);
@@ -668,9 +679,10 @@ export class DesktopAssembly {
       resetBoxes: () => this.resetOffsets(),
       openStack: () => this.bringToFront(),
       openUnread: () => {
+        const round = this.unreadRound;
         void this.o.request('POST', '/desktop/inbox/unread/open').then((reply) => {
           const item = reply.status === 200 ? unreadItem(asObject(parseJson(reply.body))?.item) : null;
-          if (item) this.tellBubble({ kind: 'reopen', item });
+          if (item && round === this.unreadRound) this.tellBubble({ kind: 'reopen', item });
         }, (e) => this.o.log(`desk: unread not opened: ${errorText(e)}`));
       },
       ...(talk && { talk: (phase: PressPhase, page: unknown) => {

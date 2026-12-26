@@ -708,20 +708,62 @@ describe('what she says', () => {
     expect(win()!.querySelector('[data-icon="mic"]')).not.toBeNull();
   });
 
-  it('leaves the talk with a conversation the user deletes', async () => {
+  it('removes both sides of a deleted topic, including a late send, while another topic stays', async () => {
     const h = mount();
     const say = (id: string, text: string, conversation_id: string) => h.push.line(id, text, { final: true, conversation_id });
-    await say('l1', '旧话题一。', 'c1');
-    await say('l2', '别的话题。', 'c2');
-    await say('l3', '旧话题二。', 'c1');
+    let finish!: () => void;
+    vi.spyOn(h.bridge.desktop, 'say')
+      .mockResolvedValueOnce({ ok: true, line: 'l1' })
+      .mockResolvedValueOnce({ ok: true, line: 'l2', conversation: 'c2' })
+      .mockResolvedValueOnce({ ok: true, line: 'l3', conversation: 'c1' })
+      .mockImplementationOnce(() => new Promise((resolve) => { finish = () => resolve({ ok: true, line: 'late', conversation: 'c1' }); }));
     await h.push.command({ kind: 'open', mode: 'input' });
+    await send('旧话题的提问');
+    await say('l1', '旧话题一。', 'c1');
+    await send('保留的提问');
+    await say('l2', '别的话题。', 'c2');
+    await send('旧话题的追问');
+    await say('l3', '旧话题二。', 'c1');
+    await send('旧话题的最后一句');
     within(win()!).getByText('旧话题二。');
+    within(win()!).getByText('旧话题的提问');
     await h.push.event('conversation', { action: 'deleted', conversation_id: 'c1' });
-    expect(screen.queryByText(/旧话题/)).toBeNull();
+    await act(async () => finish());
+    expect(screen.queryAllByText(/旧话题/)).toHaveLength(0);
     within(win()!).getByText('别的话题。');
+    within(win()!).getByText('保留的提问');
     fireEvent.keyDown(box(), { key: 'Escape' });
     await h.push.line('l4', '新的一句。', { final: true });
     expect(screen.queryByText(/旧话题/)).toBeNull();
+  });
+
+  it('clears the talk only on a history clear and keeps a newer send that arrived before its feed replay', async () => {
+    const h = mount();
+    vi.spyOn(h.bridge.desktop, 'say')
+      .mockResolvedValueOnce({ ok: true, line: 'old', conversation: 'before', cursor: 'abc-8' })
+      .mockResolvedValueOnce({ ok: true, line: 'new', conversation: 'after', cursor: 'abc-10' });
+    await h.push.command({ kind: 'open', mode: 'input' });
+    await send('之前的提问');
+    await h.push.accepted('old', 'before');
+    await h.push.line('old', '之前的回答', { conversation_id: 'before' });
+    await h.push.event('work', { id: null });
+    await h.push.event('inbox', { recent: [], unread: null });
+    await h.push.event('memory', { action: 'deleted' });
+    await h.push.event('conversation', { action: 'deleted' });
+    within(win()!).getByText('之前的提问');
+    within(win()!).getByText('之前的回答');
+    await send('之后的提问');
+    fireEvent.change(box(), { target: { value: '草稿' } });
+    await h.push.event('conversation', { action: 'cleared', conversation_id: null }, 'abc-9');
+    await h.push.line('old', '之前的迟到文字', { conversation_id: 'before', final: true });
+    expect(screen.queryAllByText(/之前的/)).toHaveLength(0);
+    within(win()!).getByText('之后的提问');
+    await h.push.line('new', '之后的回答', { conversation_id: 'after', final: true });
+    within(win()!).getByText('之后的回答');
+    await h.push.event('conversation', { action: 'cleared', conversation_id: null }, 'def-2');
+    expect(screen.queryAllByText(/之后的/)).toHaveLength(0);
+    expect((box() as HTMLTextAreaElement).value).toBe('草稿');
+    fireEvent.change(box(), { target: { value: '' } });
   });
 
   const UNREAD = '/desktop/inbox/unread';

@@ -46,9 +46,10 @@ class ChatRouteTests(unittest.TestCase):
         publish = s.feed.publish
 
         def read_after(event, data):
-            publish(event, data)
+            item = publish(event, data)
             if event == 'conversation' or event == 'line' and data['final']:
                 reads.append(fetch(s, 'GET', '/conversations')[1]['busy'])
+            return item
         s.feed.publish = read_after
         self.assertEqual(s.say(Message('first question'))[0], 202)
         self.wait_settled()

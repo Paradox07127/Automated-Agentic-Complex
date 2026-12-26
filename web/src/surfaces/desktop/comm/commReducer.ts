@@ -66,6 +66,9 @@ export interface Bar {
   reply?: string | null | undefined;
 }
 
+/** Only an explicit history clear reaches across conversations. Its cursor is the id on /feed. */
+export type Deletion = { conversation: string } | { conversation: null; cursor: string | null };
+
 interface CommState {
   bars: Bar[];
   /** Her newest thought that came while a line of hers was up: it takes the bar once that has gone. */
@@ -76,8 +79,8 @@ interface CommState {
   closed: readonly string[];
   /** Her main lines with words a newer main bar took the place of, oldest first: several can go within one render. */
   before: readonly Bar[];
-  /** Conversations the user deleted, last last: the talk drops their lines too. */
-  deleted: readonly string[];
+  /** Deletions in feed order: the talk drops their lines too. */
+  deleted: readonly Deletion[];
 }
 
 export type CommAction =
@@ -92,7 +95,7 @@ export type CommAction =
   /** The feed sent `reset` or `gap`: the open lines' ends may never come. */
   | { type: 'lost' }
   /** The user deleted the conversation: its lines go, and an open one's later deltas are dropped. */
-  | { type: 'deleted'; conversation: string };
+  | ({ type: 'deleted' } & Deletion);
 
 const INTERRUPTED_MS = 4000;
 export const ERROR_MS = 8000;
@@ -150,7 +153,7 @@ function onLine(s: CommState, e: LineEvent): CommState {
   if (e.quiet) return s;
   const id = e.line_id;
   const run = e.lane === 'agent' ? (e.final ? (s.run === id ? null : s.run) : id) : s.run;
-  if (s.closed.includes(id)) return { ...s, run, closed: e.final ? s.closed.filter((x) => x !== id) : s.closed };
+  if (s.closed.includes(id)) return e.final ? { ...s, run, closed: s.closed.filter((x) => x !== id) } : s;
   const old = s.bars.find((b) => b.id === id);
   const said = { speak: e.speak, utterance: e.utterance_id ?? old?.utterance, phase: 'streaming' as const, error: null, left: Infinity };
   if (old) {
@@ -185,10 +188,14 @@ function onLost(s: CommState): CommState {
   return { ...s, bars, run: null };
 }
 
-function onDeleted(s: CommState, conversation: string): CommState {
-  const gone = s.bars.filter((b) => b.conversation === conversation);
-  return { ...s, bars: s.bars.filter((b) => !gone.includes(b)), waiting: s.waiting?.conversation === conversation ? null : s.waiting, before: s.before.filter((b) => b.conversation !== conversation),
-    closed: [...s.closed, ...gone.filter(isLive).map((b) => b.id)], deleted: [...s.deleted, conversation] };
+function onDeleted(s: CommState, deletion: Deletion): CommState {
+  const keep = (b: Bar) => deletion.conversation !== null && b.conversation !== deletion.conversation;
+  const gone = s.bars.filter((b) => !keep(b));
+  return {
+    bars: s.bars.filter(keep), waiting: s.waiting && keep(s.waiting) ? s.waiting : null, before: s.before.filter(keep),
+    run: deletion.conversation === null || gone.some((b) => b.id === s.run) ? null : s.run,
+    closed: [...s.closed, ...gone.filter(isLive).map((b) => b.id)], deleted: [...s.deleted, deletion],
+  };
 }
 
 function onTick(s: CommState, dt: number): CommState {
@@ -235,7 +242,7 @@ function reduce(s: CommState, a: CommAction): CommState {
     case 'lost':
       return onLost(s);
     case 'deleted':
-      return onDeleted(s, a.conversation);
+      return onDeleted(s, a);
   }
 }
 

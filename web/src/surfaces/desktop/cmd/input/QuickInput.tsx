@@ -12,7 +12,7 @@ import { pluginActions, usePluginTableRead, type PluginAction } from '../../../.
 import { usePlugins } from '../../../../shell/plugins';
 import { useNoMicrophone } from '../../../../pages/settings/perms';
 import { FeatureIcon, PalRow } from '../../../../ui/game';
-import type { SentLine } from '../../bubble/useQuickInput';
+import { sentLine, type SentLine } from '../../bubble/useQuickInput';
 import { usePresence } from '../../hooks/usePresence';
 import { reasonOrOff, reasonText } from '../../reason';
 import { Attached } from './Attached';
@@ -168,7 +168,7 @@ export function QuickInput({ role, kind, prefill, voice, autoFocus, look, attach
     const out = await send(go, request);
     if (!out) return;
     if (out.open) onDrop?.();
-    onSent(said, since, out.line && request ? { line: out.line, request } : undefined);
+    onSent(said, since, sentLine(out, request));
   };
   const say = (sent: SayRequest) => {
     const r = { ...sent, surface, ...(replyTo && { reply_to: replyTo }) };

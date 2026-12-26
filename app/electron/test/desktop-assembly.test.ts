@@ -584,6 +584,39 @@ test('a loading bubble replays no line of a conversation deleted meanwhile and k
   }
 });
 
+test('a clear drops queued and in-flight unread words while a loading bubble still gets the next line', async () => {
+  const listeners = new Set<(e: StreamEvent) => void>();
+  let finish!: (text: string) => void;
+  const h = setup({
+    feed: { subscribe: (listener) => {
+      listeners.add(listener);
+      return () => { listeners.delete(listener); };
+    } },
+    request: async (_method, path) => path !== '/desktop/inbox/unread/open' ? { status: 503, body: '{}' }
+      : new Promise((resolve) => { finish = (text) => resolve({ status: 200, body: JSON.stringify({ item: { kind: 'line', id: 'a', text } }) }); }),
+  });
+  try {
+    h.desktop.start();
+    h.desktop.open();
+    const send = (event: string, data: string) => { for (const listener of listeners) listener({ id: null, event, data }); };
+    send('line', '{"line_id":"a","text_delta":"旧话题"}');
+    await h.call('/cmd', 'desktop.action', ['openUnread']);
+    finish('已排队');
+    await settle();
+    await h.call('/cmd', 'desktop.action', ['openUnread']);
+    send('conversation', '{"action":"cleared","conversation_id":null}');
+    finish('刚返回');
+    await settle();
+    send('line', '{"line_id":"b","text_delta":"新话题"}');
+    assert.deepEqual(h.watch('/bubble', 'desktop.onCommand'), []);
+    assert.deepEqual(h.watch('/bubble', 'feed.subscribe'), [
+      { action: 'cleared', conversation_id: null }, { line_id: 'b', text_delta: '新话题' },
+    ]);
+  } finally {
+    h.done();
+  }
+});
+
 test('a push of cards the bubble already had does not load a reaped bubble again; a new card or one brought back does', async (t) => {
   t.mock.timers.enable({ apis: ['setTimeout'] });
   const kinds: string[] = [];

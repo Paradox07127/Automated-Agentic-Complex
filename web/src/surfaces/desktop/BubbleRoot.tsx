@@ -34,7 +34,7 @@ import { useHover } from './bubble/useHover';
 import { useQuickInput, type SentLine } from './bubble/useQuickInput';
 import { useHold, useSpeech } from './bubble/useSpeech';
 import { useStackActions } from './bubble/useStackActions';
-import { saidBar, useTalkLog, type Heard, type HerRow } from './bubble/useTalkLog';
+import { deletedSend, saidBar, useTalkLog, type Heard, type HerRow } from './bubble/useTalkLog';
 import { VoiceHint } from './bubble/VoiceHint';
 import { asksFeedback, ERROR_MS, failedThere, isLive, isThought, lingerMs, type Bar } from './comm/commReducer';
 import { Subtitle } from './comm/Subtitle';
@@ -148,7 +148,7 @@ export function BubbleRoot() {
   });
   const plugins = usePlugins();
   const input = useQuickInput();
-  const { notice, unfold, again, setAgain } = useCommands();
+  const { notice, unfold, again: openedUnread, setAgain } = useCommands();
   // Feedback stays attached to the originating line as the bubble content changes.
   const [voted, setVoted] = useState<{ id: string; value: Vote } | null>(null);
   // Her own lines and thoughts the user saw, and those already gone unread: not again.
@@ -168,6 +168,17 @@ export function BubbleRoot() {
   // agentd's `speak` already leaves out a character without a voice profile and 静音.
   const voiceOn = state?.tts !== 'off' && state?.tts !== 'unreachable';
   const { bar, side, before, deleted, dispatch, preparing, heldForVoice } = useSpeech(still, hovered || subHover.hovered, state?.playback ?? {}, voiceOn);
+  const talk = useTalkLog();
+  const forgotten = useRef(deleted);
+  const removals = deleted.slice(forgotten.current.length);
+  forgotten.current = deleted;
+  const cleared = removals.some((d) => d.conversation === null);
+  const again = cleared ? null : openedUnread;
+  if (cleared && openedUnread) setAgain(null);
+  for (const deletion of removals) {
+    const gone = talk.forget(deletion);
+    if (input.open?.replyTo && (cleared || gone.has(input.open.replyTo.id))) input.unquote();
+  }
   // After useSpeech: the shell replays the events that woke the bubble to the first `/feed` subscriber alone.
   const cards = useBubbleCards(plugins.personal_agent);
   // When her engine was last mended, epoch s: a line that failed before it can be sent again.
@@ -246,6 +257,8 @@ export function BubbleRoot() {
     };
   };
   const sent = (text: string, since: number, line?: SentLine) => {
+    // The POST can finish after its topic was deleted while the panel was open.
+    if (forgotten.current.slice(deleted.length).some((d) => deletedSend(line, d))) return;
     talk.said(text, since, line);
   };
   // Failed lines whose 重试 is going or went: each is sent again once, and once more only if that did not go out.
@@ -260,7 +273,7 @@ export function BubbleRoot() {
     return () => {
       const since = Date.now();
       setRetried((s) => new Set([...s, b.id]));
-      void sayOrWhy(request, (line) => sent(request.text, since, { line, request })).then((failed) => {
+      void sayOrWhy(request, (line) => sent(request.text, since, line)).then((failed) => {
         if (failed == null) return;
         setRetried((s) => new Set([...s].filter((id) => id !== b.id)));
         setDecideNote({ text: failed, danger: true });
@@ -331,7 +344,6 @@ export function BubbleRoot() {
   useHold(bar, lineShown || heldForVoice, hovered || subHover.hovered || playing, dispatch);
 
   // Her lines and thoughts go into the talk as they come, each replaced line too.
-  const talk = useTalkLog();
   // Her line that ran out by the reducer's clock while something else showed goes as one put away does: a finished one of
   // her own the user did not see goes unread.
   const lingered = useRef<string | null>(null);
@@ -341,9 +353,6 @@ export function BubbleRoot() {
     if (!ranOut) return;
     if (ranOut.id === lingered.current && asksFeedback(ranOut.reason) && unseen(ranOut.id)) void putUnread(itemOf(ranOut)).catch(logError);
   }, [ranOut?.id]);
-  const forgotten = useRef(0);
-  for (const c of deleted.slice(forgotten.current)) talk.forget(c);
-  forgotten.current = deleted.length;
   const head = useActiveCharacter()?.head ?? null;
   const beforeSeen = useRef<readonly Bar[]>([]);
   const fresh = before.filter((b) => !beforeSeen.current.includes(b));
@@ -649,6 +658,7 @@ export function BubbleRoot() {
   // A gap between two things to say (a line closed, the next not yet in) keeps the last card instead of unmounting it.
   const last = useRef<{ card: ReactElement | null; asked: ReactElement | null; mode: Mode | null; askH: number } | null>(null);
   const [, setLeft] = useState(0);
+  if (removals.length && last.current?.card?.key === 'talk') last.current = null;
   const leaving = !card && !asked && last.current != null;
   if (card || asked) last.current = { card, asked, mode: card && mode, askH: asked ? askH : 0 };
   leavingTalk.current = leaving && last.current?.card?.key === 'talk';

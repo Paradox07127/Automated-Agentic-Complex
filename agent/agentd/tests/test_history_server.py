@@ -372,23 +372,57 @@ class UnfinishedTurnTest(HistoryServerCase):
 
 
 class ClearTest(HistoryServerCase):
+    def test_stopping_then_deleting_a_topic_keeps_its_last_words_off_the_replay(self):
+        ready, resume = threading.Event(), threading.Event()
+        tell = Line._tell
+
+        def delayed(line, text, intents, **options):
+            if text:
+                ready.set()
+                resume.wait(5)
+            return tell(line, text, intents, **options)
+
+        with patch.object(Line, "_tell", delayed):
+            try:
+                status, body = self.request("POST", "/say", {"text": "旧话题"})
+                self.assertEqual(status, 202)
+                self.assertTrue(ready.wait(3))
+                self.assertEqual(self.request("POST", "/turn/cancel", {"reason": "client_cancel", "line_id": body["line_id"]})[0], 202)
+                topic = self.server.history.conversations.get(body["conversation_id"])
+                self.assertEqual(self.request("DELETE", "/conversations/" + topic["id"], {"expected_version": topic["revision"]})[0], 200)
+            finally:
+                resume.set()
+            self.assertTrue(wait_for(lambda: not self.server._live_lines))
+        self.assertEqual([(i["data"]["text_delta"], i["data"]["final"]) for i in self.server.feed.since(0)
+                          if i["event"] == "line"], [("", True)])
+        self.assertEqual(self.rows(), [])
+        fresh, lines = self.line("新话题")
+        self.assertNotEqual(fresh["conversation_id"], topic["id"])
+        self.assertEqual("".join(line["text_delta"] for line in lines), SHOWN)
+
     def test_a_line_that_outlives_a_clear_of_the_history_stores_nothing(self):
         self.server.cancel_turn = lambda reason: None  # the line finishes after the clear
         first = self.line("第一句")[0]["line_id"]
         self.fake.chunks, self.fake.delay = ["[intent:explain]一"] + ["二"] * 10, 0.05
         conn, response = self.open_feed()
-        self.assertEqual(self.request("POST", "/say", {"text": "长句"})[0], 202)
-        self.assertEqual(self.next_event(response)["event"], "turn_accepted")
+        code, answer = self.request("POST", "/say", {"text": "长句"})
+        self.assertEqual(code, 202)
+        accepted = self.next_event(response)
+        self.assertEqual((accepted["event"], accepted["id"]), ("turn_accepted", answer["accepted_cursor"]))
+        self.assertEqual(answer["conversation_id"], self.server.history.conversations.active)
         self.next_event(response)
         # the line's row, begun at its start, is what the clear has to delete
         self.assertTrue(wait_for(lambda: ("长句", "failed") in [(r["user_text"], r["state"]) for r in self.rows()]))
         self.assertEqual(self.request("DELETE", "/memory?scope=all")[0], 200)
-        # a reconnecting client is replayed a cleared line's end alone, without its words
-        self.assertEqual([(i["data"]["final"], i["data"]["text_delta"]) for i in self.server.feed.since(0)
-                          if i["event"] == "line" and i["data"]["line_id"] == first], [(True, "")])
+        self.assertEqual(self.server.running_turns(answer["conversation_id"]), [])
         self.lines_until_final(response)
         conn.close()
         self.assertTrue(wait_for(lambda: not self.server._live_lines))
+        # Even the line still answering at the time of the clear leaves only an empty end.
+        replay = self.server.feed.since(0)
+        self.assertTrue(any(i["event"] == "conversation" and i["data"]["action"] == "cleared" for i in replay))
+        self.assertEqual([(i["data"]["line_id"], i["data"]["final"], i["data"]["text_delta"]) for i in replay
+                          if i["event"] == "line"], [(first, True, ""), (answer["line_id"], True, "")])
         self.assertEqual(self.rows(), [])
         self.assertEqual(self.server.history.unfinished, set())  # a line the clear outlived keeps nothing hidden
         self.server.trace.flush()
