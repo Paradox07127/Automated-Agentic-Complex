@@ -31,14 +31,17 @@ it('a switch turned on in 功能 shows at once wherever the saved values are rea
   await waitFor(() => expect(other.textContent).toBe('true'));
 });
 
-it('a setting changed from a menu is read again', async () => {
+it('a menu choice survives a pending read of the earlier settings', async () => {
   const client = createQueryClient();
-  const read = vi.spyOn(getBridge().settings, 'read');
+  vi.spyOn(getBridge().settings, 'read')
+    .mockResolvedValueOnce({ saved: { 'beh.stay': false }, statuses: {} })
+    .mockResolvedValue({ saved: { 'beh.stay': true }, statuses: {} });
   let push: (c: { ids: string[] }) => void = () => {};
   followSettings(client, (cb) => ((push = cb), () => {}));
-  new QueryObserver(client, SAVED_QUERY).subscribe(() => {});
-  await waitFor(() => expect(client.getQueryData(SAVED_QUERY.queryKey)).toBeDefined());
-  read.mockResolvedValue({ saved: { 'beh.stay': true }, statuses: {} });
+  const saved = new QueryObserver(client, SAVED_QUERY);
+  const stop = saved.subscribe(() => {});
   push({ ids: ['beh.stay'] });
-  await waitFor(() => expect(client.getQueryData(SAVED_QUERY.queryKey)).toMatchObject({ saved: { 'beh.stay': true } }));
+  await waitFor(() => expect(saved.getCurrentResult().isSuccess).toBe(true));
+  expect(saved.getCurrentResult().data?.saved['beh.stay']).toBe(true);
+  stop();
 });
