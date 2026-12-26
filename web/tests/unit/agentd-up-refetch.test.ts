@@ -14,18 +14,26 @@ function follow() {
   return { client, push: (agentd_connection: RuntimeSnapshot['agentd_connection']) => push({ agentd_connection } as RuntimeSnapshot) };
 }
 
-it('reads again a page query that failed while agentd was starting once agentd runs', async () => {
+it('retries a failed read on reconnect only while its page is open', async () => {
   const { client, push } = follow();
   let up = false;
   const observer = new QueryObserver(client, { queryKey: ['brief', 'day'], queryFn: async () => { if (!up) throw new Error('unreachable'); return 'brief'; } });
+  let readWhileClosed = false;
+  const abandoned = new QueryObserver(client, { queryKey: ['memory'], queryFn: async () => {
+    if (up) readWhileClosed = true;
+    throw new Error('unreachable');
+  } });
   push('offline');
   const off = observer.subscribe(() => {});
+  const close = abandoned.subscribe(() => {});
   await settle();
+  close();
   expect(observer.getCurrentResult().status).toBe('error');
   up = true;
   push('connected');
   await settle();
   expect(observer.getCurrentResult().data).toBe('brief');
+  expect(readWhileClosed).toBe(false);
   off();
 });
 

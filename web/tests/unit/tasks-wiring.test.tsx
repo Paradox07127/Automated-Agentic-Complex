@@ -430,6 +430,13 @@ describe('the list follows agentd', () => {
     act(() => lose());
     await act(() => vi.advanceTimersByTimeAsync(1500));
     expect(reads()).toEqual(expect.arrayContaining(['/work?limit=100', '/approvals', '/agent/interactions', '/timed']));
+    act(() => pluginsOn('coding_sessions'));
+    await act(() => vi.advanceTimersByTimeAsync(500));
+    calls.length = 0;
+    act(() => lose());
+    await act(() => vi.advanceTimersByTimeAsync(1500));
+    expect(calls.some((c) => c.path === '/approvals')).toBe(true);
+    expect(calls.some((c) => c.path === '/agent/interactions')).toBe(false);
   });
 
   it('a reminder leaves 定时 when it goes off', async () => {

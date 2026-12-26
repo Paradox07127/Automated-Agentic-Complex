@@ -22,8 +22,11 @@ export function useTaskDesk(selected: () => string | null, select: (id: string |
   // The rest of the pages are read after the first, from the first's cursor.
   const { key } = list;
   const restTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
-  useEffect(() => () => clearTimeout(restTimer.current), []);
-  const readRest = useCallback(() => queryClient.refetchQueries({ queryKey: [...key, 'rest'], exact: true }), [queryClient, key]);
+  useEffect(() => () => {
+    clearTimeout(restTimer.current);
+    restTimer.current = undefined;
+  }, [key]);
+  const readRest = useCallback(() => queryClient.refetchQueries({ type: 'active', queryKey: [...key, 'rest'], exact: true }), [queryClient, key]);
   // A feed event reads every page past the first at most once per REST_GAP_MS; the wait's end reads the changes it held back.
   // A first page with another cursor ends where the held pages do not begin: a row it pushed down is in neither, so they are read at once.
   const feedRest = useCallback((moved: boolean) => {
@@ -43,8 +46,8 @@ export function useTaskDesk(selected: () => string | null, select: (id: string |
   const read = useCallback((later: (moved: boolean) => unknown, runs: boolean) => {
     const from = queryClient.getQueryData<TasksList>(key)?.next;
     return Promise.all([
-      queryClient.refetchQueries({ queryKey: key, exact: true }).then(() => later(from !== queryClient.getQueryData<TasksList>(key)?.next)),
-      queryClient.refetchQueries({ queryKey: PENDING_KEY }),
+      queryClient.refetchQueries({ type: 'active', queryKey: key, exact: true }).then(() => later(from !== queryClient.getQueryData<TasksList>(key)?.next)),
+      queryClient.refetchQueries({ type: 'active', queryKey: PENDING_KEY }),
       runs && queryClient.invalidateQueries({ queryKey: ['task-extras'] }),
     ]);
   }, [queryClient, key]);
