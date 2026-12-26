@@ -21,6 +21,7 @@ from brain.markers import MOTION_TEXT
 from infra import plugins
 from infra.platform import new_group_options, plain_text
 from infra.localtime import ms_between
+from infra.request_schemas_generated import REQUEST_SCHEMAS
 from infra.service_http import ServiceError
 from motion import catalog, stage as stages
 from motion.catalog import prompt_key
@@ -836,11 +837,16 @@ ROW_KEYS = {"id", "prompt", "key", "source", "length_s", "checks", "created", "p
 LIBRARY_FIELDS = ("id", "prompt", "source", "length_s", "created", "plays", "kept", "playable")
 
 
+PROMPT_MAX = REQUEST_SCHEMAS["motions-try-request.json"]["properties"]["prompt"]["maxLength"]
 _ASKED = {prompt_key(written): act.get("ask", act["en"]) for act in catalog.ACTS for written in (act["en"], *act.get("also", ()))}
 
 
 def asked(parts):
-    return [(catalog.sentence(_ASKED.get(prompt_key(prompt), prompt)), seconds) for prompt, seconds in parts]
+    sent = []
+    for prompt, seconds in parts:
+        full = catalog.sentence(_ASKED.get(prompt_key(prompt), prompt))
+        sent.append((full if len(full) <= PROMPT_MAX else prompt, seconds))
+    return sent
 
 
 def written(parts):

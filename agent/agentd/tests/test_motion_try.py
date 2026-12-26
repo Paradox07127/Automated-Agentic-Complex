@@ -1,7 +1,6 @@
 """POST /motions/try across a restart."""
 from pathlib import Path
 import sys
-import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
@@ -15,9 +14,11 @@ class TryRouteTest(base.MotionCase):
 
     def test_a_tried_motion_is_served_by_the_next_performer_on_the_same_state(self):
         self.performer()
-        motion = self.request("POST", "/motions/try", {"prompt": "a person waves", "seconds": 3})[1]["motion"]
+        prompt = "向右走" * 100  # A full prompt must reach the service intact, without exceeding its limit.
+        motion = self.request("POST", "/motions/try", {"prompt": prompt, "seconds": 3})[1]["motion"]
         files = [f"/motions/{motion['id']}/{name}" for name in ("meta", "keys")]
         served = [self.fetch(path) for path in files]
+        self.assertTrue(served[1][2].endswith(prompt.encode()))
         self.performer()
         self.assertEqual([self.fetch(path) for path in files], served)
         self.assertEqual([status for status, *_ in served], [200, 200])
