@@ -166,7 +166,7 @@ def _turn_prompt(text, before_input, context, directives=""):
 
 
 class SessionKeeper:
-    """The engine session the runs share, and what it was given."""
+    """The engine session the runs of a conversation share, and what it was given."""
 
     def __init__(self, factory):
         self.factory = factory
@@ -179,17 +179,16 @@ class SessionKeeper:
         self.system_prompt = system_prompt  # what it began with
         self.fixed, self.manner = fixed, manner  # as PersonalAgentRuntime.run takes them, of the last run the engine heard
         self.knowledge = None
-        self.history = None  # the digest of the only history it goes on from; None: any
         self.runs, self.scopes, self.dependencies = set(), set(), []
         self.told = set()  # the turns of the conversation it was given, its own runs among them
         self.failure = None  # the code of what broke its last run
         self.window, self.truncation_told = _UNREAD, False
 
-    def take(self, run_id, definitions, harness_tools, *, character_id, system_prompt, fixed, manner, history, turn_ids, scope_id, resume_run_id):
+    def take(self, run_id, definitions, harness_tools, *, character_id, conversation_id, masks, system_prompt, fixed, manner, turn_ids, scope_id, resume_run_id):
         """(whether the session of earlier runs goes on, the lines of fixed and the parts of manner it was not given)"""
-        key, added = digest([character_id, definitions, harness_tools]), _added_lines(self.fixed, fixed)
+        key, added = digest([character_id, conversation_id, masks, definitions, harness_tools]), _added_lines(self.fixed, fixed)
         reused = self.session is not None and self.key == key and self.session.running and added is not None \
-            and resume_run_id in (None, *self.runs) and self.history in (None, digest(history)) \
+            and resume_run_id in (None, *self.runs) \
             and (self.knowledge is None or self.knowledge.valid(self.dependencies))
         if not reused:
             if self.session is not None and self.warm == harness_tools:
@@ -211,7 +210,7 @@ class SessionKeeper:
             if failure in LASTING or failure == self.failure == "unknown":
                 self.key = None
             self.failure = failure
-            self.knowledge, self.history = knowledge, None
+            self.knowledge = knowledge
             self.dependencies += [d for d in knowledge.dependencies() if d not in self.dependencies]
 
     def drop(self):
@@ -930,8 +929,8 @@ class PersonalAgentRuntime:
                 run.begun = True
             memory_open_ms = run.open(memory)
             fixed = system_prompt if fixed is None else fixed
-            reused, added, changed = kept.take(run_id, offer.definitions, harness_tools, character_id=character_id, system_prompt=system_prompt,
-                                               fixed=fixed, manner=manner, history=history, turn_ids=turn_ids, scope_id=scope_id, resume_run_id=resume_run_id)
+            reused, added, changed = kept.take(run_id, offer.definitions, harness_tools, character_id=character_id, conversation_id=conversation_id,
+                                               masks=self.egress.masks, system_prompt=system_prompt, fixed=fixed, manner=manner, turn_ids=turn_ids, scope_id=scope_id, resume_run_id=resume_run_id)
             with self._lock:  # what the user said before the run had its session
                 kept.told.update(word["turn_id"] for word in run.words)
                 kept.scopes.update(run.given)
@@ -988,6 +987,3 @@ class PersonalAgentRuntime:
                 if (answer := getattr(cancel, 'answer', None)) is not None:
                     answer.ended(reply, bool(memory is not None and memory.changed))
         return reply
-
-    def delivered(self, history):
-        self._kept.history = digest(history)

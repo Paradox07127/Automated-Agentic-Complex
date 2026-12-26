@@ -396,15 +396,16 @@ class RuntimeTests(unittest.TestCase):
             self.script = script
             return self.run_agent(run, history=list(history), sources=[Questions(service, run)], **{'scope_id': None, **options})
         self.assertIsNone(turn('run-1', chat).error)
-        self.runtime.delivered([])
         self.assertEqual(turn('run-2', stopped, cancelled=stop).error, 'cancelled')
-        # What the user heard of the stopped reply is in the history, and no one said it was delivered.
+        # What the user heard of the stopped reply is in the history.
         cut = [[{'role': 'user', 'content': 'Hi'}, {'role': 'assistant', 'content': 'Hel'}]]
         self.assertEqual(turn('run-3', overloaded, cut).failure['code'], 'provider_overloaded')
         self.assertEqual(turn('run-4', asks, cut).result, {'state': 'waiting_user'})
         folder = self.runtime.store.load_checkpoint(run_id='run-4')['scope_id']
         self.assertIsNone(turn('run-5', chat, cut, resume_run_id='run-4', scope_id=folder).error)
         self.assertEqual([len(session.calls) for session in self.sessions], [5])
+        self.assertIsNone(turn('run-6', chat, conversation_id='another').error)
+        self.assertEqual([len(session.calls) for session in self.sessions], [5, 1])
 
     def test_a_failure_the_same_session_would_meet_again_ends_it(self):
         for run, code in enumerate(('context_too_long', 'refusal', 'request_rejected', 'auth_expired')):

@@ -124,6 +124,36 @@ class IntegrationTests(IntegrationFixture):
         self.assertEqual(len(prompts), 3)
         self.assertIn('换个做法', prompts[2])
 
+    def test_what_is_said_after_a_reply_cut_while_it_was_spoken_goes_on_in_the_session_that_wrote_it(self):
+        tts, speech = relay_for(self, segments=2)
+        speech.on_event = self.server.on_speech_event
+        self.server.speech, self.server.speech_readers = speech, 1
+        self.line('先看看资料')
+        until(self, lambda: tts.bodies and not self.server._live_lines, HANG)
+        played = {'speech_id': tts.bodies[0][1]['speech_id'], 'clause_id': None, 'rate': 48000}
+        self.request('POST', '/speech/playback', {**played, 'state': 'started', 'sample': 0})
+        self.request('POST', '/turn/cancel', {'reason': 'barge_in'})
+        self.request('POST', '/speech/playback', {**played, 'state': 'interrupted', 'sample': 40000, 'reason': 'C3_stop_speech'})
+        self.assertEqual(history_rows(self.server.history)[-1]['state'], 'interrupted')
+        self.line('接着做')
+        self.assertEqual([len(prompts) for prompts in self.held()], [2])
+
+    def test_what_is_said_after_a_side_question_goes_on_in_the_session_that_did_the_work_and_is_told_it(self):
+        self.streaming_answer()
+        worked, write = self.foreground, self.script
+        def script(session, prompt, options):
+            if session is worked and '写一篇长文' not in prompt:  # the question, passed on to it
+                return iter([{'type': 'result', 'success': True, 'text': ''}])
+            return (write if session is worked else chat)(session, prompt, options)
+        self.script = script
+        self.assertTrue(self.request('POST', '/say', {'text': '今天几号'})[1]['side'])
+        self.release.set()
+        until(self, lambda: not self.server._live_lines, HANG)
+        self.script = chat
+        self.line('把第二段改短')
+        self.assertIn('把第二段改短', worked.calls[-1]['prompt'])
+        self.assertIn('"user": "今天几号"', worked.calls[-1]['prompt'])
+
     def test_a_file_taken_back_ends_the_session_that_read_it_also_after_later_turns(self):
         scope = self.scope_id()
         self.line('看看这份资料', scope_id=scope)
@@ -297,12 +327,11 @@ class IntegrationTests(IntegrationFixture):
                 rows = str(self.db.execute('SELECT * FROM conversation_settings').fetchall())
                 self.assertEqual('sk-abcdefghijklmnopqrstuvwx' in rows, not kept_masked)
                 self.server.egress.set_redact(True)
-                self.controller.runtime.close(); self.controller.runtime = None
                 self.line('再口语一点')
                 until(self, lambda: not self.server._live_lines)
                 history = str(self.sessions[-1].calls[-1]['history'])
                 self.assertIn(masked, history)
-                self.assertNotIn('sk-abcdefghijklmnopqrstuvwx', history)
+                self.assertNotIn('sk-abcdefghijklmnopqrstuvwx', str(self.sessions[-1].calls))
 
     def test_text_dropped_on_her_is_answered_while_screen_reading_is_off(self):
         with patch.dict(plugins.resolved, screen_reading=False):
@@ -390,7 +419,6 @@ class IntegrationTests(IntegrationFixture):
     def test_after_history_clear_her_next_turn_starts_a_session_without_the_cleared_lines(self):
         self.line('第一句清掉的话')
         self.server.clear_history()
-        self.controller.delivered('her-line')  # a line of hers that added nothing to the emptied window
         self.line('清空之后的话')
         self.assertEqual(len(self.sessions), 2)
         self.assertNotIn('第一句清掉的话', str(self.sessions[-1].calls))

@@ -31,7 +31,7 @@ from character_agent.services import work_list
 from personal.history import is_conversation_id
 from personal.memory import TRUSTED
 from character_agent import turn_context
-from character_agent.turn_context import STEER_NOTE, _egressed, quoted_selection, selected_material
+from character_agent.turn_context import STEER_NOTE, quoted_selection, selected_material
 from character_agent.harness.registry import HARNESSES, native_web
 from character_agent.harness.transport import HarnessError, remove_run_files
 from character_agent.services.workspace import WorkspaceError, WorkspaceService, _is_env_file
@@ -493,11 +493,6 @@ class CharacterAgentController:
             ensure_ascii=False)
 
     def delivered(self, line_id):
-        projected = _egressed([turn for _, turn in self.server.window()], self.server.egress)
-        # Each read once: configure and shutdown replace them without the mouth lock.
-        for runtime in (self.runtime, self._embodied):
-            if runtime:
-                runtime.delivered(projected)
         self._main_heard.delivered(line_id)
         self._embodied_heard.delivered(line_id)
 

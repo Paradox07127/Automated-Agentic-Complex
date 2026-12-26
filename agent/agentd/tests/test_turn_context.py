@@ -234,10 +234,7 @@ class TurnContextTests(unittest.TestCase):
         self.assert_a_new_resident_session_after(self.server.clear_history)
 
     def test_another_conversation_ends_the_resident_session(self):
-        def switch():
-            self.server.history.conversations.create()
-            self.c.delivered('turn-in-b')
-        self.assert_a_new_resident_session_after(switch)
+        self.assert_a_new_resident_session_after(self.server.history.conversations.create)
 
     def said(self, user, reply):
         self.server.history.record(turn_id='earlier', source='text', character_id=self.server.character, persona_revision='1',
