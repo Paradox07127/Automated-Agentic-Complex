@@ -212,8 +212,10 @@ class RunStore:
 
     def answer(self, run_id):
         """What the run said last, its notes on the way aside."""
-        return next((item['text'] for item in reversed(self.items(run_id))
-                     if item['kind'] == 'assistant_text' and item['phase'] != 'commentary' and unmarked(item['text'])), '')
+        with self.lock:
+            replies = self.db.execute("SELECT text FROM character_run_items WHERE run_id=? AND kind='assistant_text' "
+                                      "AND phase IS NOT 'commentary' ORDER BY seq", (run_id,)).fetchall()
+        return next((text for text, in reversed(replies) if unmarked(text)), '')
 
     def latest_step(self, run_id):
         """The last thing a run said or the last tool it called, None before either."""
