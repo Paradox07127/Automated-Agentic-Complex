@@ -428,7 +428,7 @@ class Spatial:
             if reason == "character_switch":
                 self.capabilities = None
                 self.capability_character = None
-                self.body_state.lost()
+                self.body_report(None)
 
     def receipt(self, body):
         """(applied, why): why is None, unknown_behavior, after_terminal or stale."""
@@ -505,7 +505,7 @@ class Spatial:
                 for record in self.active.values():
                     if record["behavior"]["type"] == "sit":
                         record["leaving_seat"] = True
-        self.window_scene.body_action(body["kind"], body["phase"], body["window_id"])
+        self.window_scene.body_action(body)
 
     def unit_state(self, body):
         """(applied, why): why is None, unknown_behavior or after_terminal."""
@@ -984,6 +984,7 @@ class Spatial:
     def body_report(self, state):
         """state None: its renderer is gone."""
         with self._lock:
+            self.window_scene.body_report(state)
             if state is None:
                 return self.body_state.lost()
             before, danced, taken = self.body_state.holder, self.dancing(), self._taken_from_chooser()

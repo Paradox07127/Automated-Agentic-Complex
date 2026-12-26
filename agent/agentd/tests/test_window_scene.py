@@ -76,7 +76,7 @@ class WindowSceneCase(unittest.TestCase):
     def answer(self, phase, at=0.35, window_id=640, kind="give_way"):
         """The renderer reports a body action at `at`."""
         self.now = at
-        self.sp.window_scene.body_action(kind, phase, window_id)
+        self.sp.body_action({"kind": kind, "phase": phase, "window_id": window_id, "at_ms": int(1000 * at)})
 
 
 class FullCoverTest(WindowSceneCase):
@@ -189,10 +189,26 @@ class DepthTest(WindowSceneCase):
 
 
 class WalkTest(WindowSceneCase):
-    def body_state(self, holder):
-        self.sp.body_report({"rev": self.seq + 100, "at_ms": 1, "holder": holder, "user_dances": False, "blocks": [], "places": {
+    def body_state(self, holder, rev=None, at_ms=1):
+        blocks = ["body_locked:give_way"] if holder == "give_way" else []
+        self.sp.body_report({"rev": self.seq + 100 if rev is None else rev, "at_ms": at_ms, "holder": holder,
+                             "user_dances": False, "blocks": blocks, "places": {
             "floor_seat": True, "window_tops": [], "edges": [{"window_id": 500, "generation": 1, "side": "left", "reach": True, "why": None}],
             "walk": {"left_pt": 0, "right_pt": 1000, "free_left": 100, "free_right": 100}}})
+
+    def test_a_lost_end_needs_this_give_way_then_a_free_body(self):
+        self.cover()
+        self.body_state("give_way", 1, 100)
+        self.answer("started")
+        self.body_state(None, 2, 400)
+        self.assertEqual(self.post(4, scene([COVER, REAR]))["mask"], [640, 500], "the previous walk does not count")
+        self.answer("started", at=4.1)
+        self.body_state("give_way", 4, 4500)
+        self.body_state(None, 3, 4800)
+        self.body_state(None, 5, 4200)
+        self.assertEqual(self.post(8, scene([COVER, REAR]))["mask"], [640, 500], "a stale report cannot end it")
+        self.body_state(None, 6, 8100)
+        self.assertEqual(self.post(8.2, scene([COVER, REAR]))["mask"], [], "she came free behind the window")
 
     def test_a_window_she_walks_behind_never_ends_her_walk_and_she_comes_out_after_it(self):
         self.body_state("walk")

@@ -18,7 +18,7 @@ FULL_VISIBLE = 0.02  # share of her body visible below which a window covers her
 FULL_CLEAR = 0.05  # share visible from which a full cover is over
 FULL_DWELL = 0.3  # seconds a full cover lasts before she acts: a window passing over her
 FULL_LIMIT = 1.0  # seconds of full cover by which she is visible again unless the renderer started a give-way
-GIVE_WAY_WAIT = 3.0  # seconds for a give-way asked for to start; its end is always reported
+GIVE_WAY_WAIT = 3.0  # seconds for a give-way asked for to start
 FULL_RECHECK = 0.1  # seconds between observations while a full cover is pending
 FAR_WALK = 2.0  # her widths' walk to the nearest spot clear of a full cover past which she comes in front instead
 GAP = 16  # points; the renderer's give-way kGap
@@ -118,6 +118,7 @@ class WindowScene:
         self._sent = None
         self._sent_at = None  # clock time since which _sent waits for the renderer's answer
         self._answer = None
+        self._body_rev = -1
         self._front = None  # the last front window, kept while there is none
         self.last = None
         self.reset()
@@ -176,15 +177,43 @@ class WindowScene:
         with self._lock:
             return self._sent is not None
 
-    def body_action(self, kind, phase, window_id):
+    def body_action(self, body):
+        kind, phase, window_id = body["kind"], body["phase"], body["window_id"]
         if kind not in ("give_way", "give_way_stand", "peek"):
             return
         with self._lock:
-            if window_id is None or window_id != self._sent:
+            if self._answer and body["at_ms"] < self._answer["at_ms"]:
+                return
+            if self._sent is None or window_id != self._sent[0]:
+                if self._answer and phase == "started":
+                    self._answer.pop("walking", None)  # another window or a keep-clear
                 return
             if kind == "give_way_stand":  # she walks once she stands
                 phase = "standing" if phase == "started" else "waiting"
-            self._answer = {"phase": phase, "at": self.clock()}
+            self._answer = {"phase": phase, "at": self.clock(), "at_ms": body["at_ms"]}
+            if kind == "give_way" and phase == "started":
+                self._answer["walking"] = False
+
+    def body_report(self, state):
+        """If the end was lost, require a fresh give-way and then a free body after this window's start."""
+        with self._lock:
+            answer = self._answer
+            if state is None:
+                self._body_rev = -1
+                if answer:
+                    answer.pop("walking", None)
+                return
+            if state["rev"] <= self._body_rev:  # capabilities can repeat a report
+                return
+            self._body_rev = state["rev"]
+            if not answer or "walking" not in answer or state["at_ms"] < answer["at_ms"]:
+                return
+            if state["holder"] == "give_way":
+                answer.update(walking=True, at_ms=state["at_ms"])
+            elif state["at_ms"] > answer["at_ms"]:
+                if answer["walking"] and state["holder"] is None and not state["blocks"] and not state["user_dances"]:
+                    answer.update(phase="ended", at_ms=state["at_ms"])
+                del answer["walking"]
 
     def post(self, seq, scene, session):
         """One observation; None when `seq` is older than the last one taken from the same sender `session`."""
@@ -202,7 +231,7 @@ class WindowScene:
                     focused = self._front
             reply, rim, end_seat = self._decide(scene, ctx, now)
             touch = self._touch(scene, ctx, now, reply)
-            sent = reply["covered"] and reply["covered"]["window_id"]
+            sent = reply["covered"] and _key(reply["covered"])
             if sent != self._sent:
                 self._sent, self._answer, self._sent_at = sent, None, now
             why, place = reply["why"], (tuple(reply["mask"]), sent)
@@ -383,7 +412,7 @@ class WindowScene:
                 self._giving, self._giving_why = _key(target), "full_cover_give_way"
                 self._leave_alone(target["window_id"], "climb")
                 reply["covered"] = _covered(target)
-                answer = self._answer if self._sent == target["window_id"] else None
+                answer = self._answer if self._sent == _key(target) else None
                 if (answer is None or answer["phase"] in ("standing", "waiting")) and elapsed < FULL_LIMIT:
                     reply["why"] = "full_cover_give_way"
                     recheck.append(min(FULL_RECHECK, FULL_LIMIT - elapsed))
@@ -407,9 +436,9 @@ class WindowScene:
         reply["mask"], reply["pose"]["peek"], reply["why"] = [], 0, "full_cover_front"
         return True
 
-    def _left(self, window_id, ctx, now):
-        """Seconds the renderer has left to start its give-way to window_id, all of them while she walks, at most 0 once that is over."""
-        if self._sent != window_id:
+    def _left(self, window, ctx, now):
+        """Seconds left to start this give-way, all of them while she walks, at most 0 once that is over."""
+        if self._sent != _key(window):
             return GIVE_WAY_WAIT
         if ctx["walking"]:  # it starts once her walk ended
             self._sent_at = now
@@ -427,7 +456,7 @@ class WindowScene:
         if ctx["stay"] or ctx["bust"] or not overlap or overlap["w"] * overlap["h"] < PARTIAL_LEAVE * body["w"] * body["h"]:
             self._giving = None
             return
-        left = self._left(window["window_id"], ctx, now)
+        left = self._left(window, ctx, now)
         if left <= 0:
             self._giving = self._anchor = self._contact = None
             self._leave_alone(window["window_id"], "behind")
@@ -456,14 +485,14 @@ class WindowScene:
         if window is None or ctx["typing"] and self._partial_sent != _key(window) or reply["covered"] is not None:
             return
         wid = window["window_id"]
-        if self._partial_sent == _key(window) and self._left(wid, ctx, now) <= 0:
+        if self._partial_sent == _key(window) and self._left(window, ctx, now) <= 0:
             self._leave_alone(wid, "give_way")
         if self._leaves(wid, "give_way"):
             self._partial_sent = None
             return
         self._partial_sent = _key(window)
         reply["covered"], reply["why"] = _covered(window), "partial_give_way"
-        recheck.append(self._left(wid, ctx, now))
+        recheck.append(self._left(window, ctx, now))
 
     def _touch(self, scene, ctx, now, reply):
         """(window id, side) of the side she just stopped beside, once, or None."""
