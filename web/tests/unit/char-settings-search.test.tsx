@@ -1,6 +1,7 @@
 // Settings search over the 行为 and 画面 rows: a result lands on its own group and row.
 import { cleanup, fireEvent, screen, waitFor } from '@testing-library/react';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { createFakeBridge } from '../../src/bridge/fake';
 import { SettingsPage } from '../../src/pages/settings/Page';
 import { setDevMode } from '../../src/shell/devMode';
 import { mountPage } from './mountPage';
@@ -17,6 +18,8 @@ async function search(q: string) {
 beforeEach(() => localStorage.clear());
 afterEach(() => {
   cleanup();
+  vi.restoreAllMocks();
+  delete window.agenticComplex;
   localStorage.clear();
   window.location.hash = '';
 });
@@ -27,11 +30,18 @@ it('a row of a plug-in\'s card opens 功能 at that row', async () => {
   await waitFor(() => expect(window.location.hash).toMatch(/^#\/features\?item=plugins\.screen_awareness/));
 });
 
-describe('settings search · 行为 and 画面 rows', () => {
-  it('opens 自定义 at a row a search lands in it', async () => {
-    setDevMode(false);
-    await search('贴图分辨率');
-    fireEvent.click(await screen.findByRole('button', { name: /贴图分辨率/ }));
-    await waitFor(() => expect(document.querySelector('[data-row="rnd.texLimit"]')?.className).toMatch(/hl/));
-  });
+it.each([
+  ['full', '贴图分辨率', '贴图分辨率'],
+  ['full', 'pitch', '镜头角度'],
+  ['bust', 'pitch', '镜头角度'],
+])('scrolls to the visible control in %s when searching for %s', async (framing, query, title) => {
+  window.agenticComplex = createFakeBridge({ surface: 'main', still: true });
+  await window.agenticComplex.settings.save({ 'beh.framing': framing });
+  setDevMode(false);
+  const landed = new Set<Element>();
+  vi.spyOn(Element.prototype, 'scrollIntoView').mockImplementation(function (this: Element) { landed.add(this); });
+  await search(query);
+  fireEvent.click(await screen.findByRole('button', { name: query === 'pitch' ? /俯仰角度/ : /贴图分辨率/ }));
+  const row = await screen.findByRole('group', { name: title });
+  expect(landed.has(row)).toBe(true);
 });
