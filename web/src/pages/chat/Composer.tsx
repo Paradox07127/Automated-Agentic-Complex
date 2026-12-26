@@ -1,5 +1,5 @@
 import type { TFunction } from 'i18next';
-import { useCallback, useEffect, useRef, useState, type HTMLAttributes, type KeyboardEvent } from 'react';
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type HTMLAttributes, type KeyboardEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import { MAX_MESSAGE } from '../../../../protocol/ui-bridge/desktop.mts';
 import { IMAGE_FILE_TYPES, MAX_IMAGE_BYTES, MAX_SCOPE_FILES } from '../../../../protocol/ui-bridge/shell.mts';
@@ -20,6 +20,7 @@ import { PowerState } from '../../ui/game';
 import { useNoMicrophone } from '../settings/perms';
 import { AttachTray, type TrayItem } from './AttachTray';
 import { reasonOf } from './reasons';
+import { inputChanged, watchInput } from './useSendState';
 import styles from './Composer.module.css';
 
 /** Per-message options agentd takes beside the text (control_panel.py messages). */
@@ -96,29 +97,43 @@ export interface ComposerProps {
 
 /** What is typed and attached for one topic. `files` are picker handles, good only in the page that picked them. */
 interface Draft {
-  text: string;
+  /** A new edit can contain the same words as the one on its way. */
+  input: { text: string };
   files: PickedHandle[];
   look: boolean;
   /** The scope the files of a kept line were made into, with their names; their handles are spent. */
   scope?: { id: string; names: string[] };
 }
 
-const EMPTY: Draft = { text: '', files: [], look: false };
+const EMPTY: Draft = { input: { text: '' }, files: [], look: false };
 
 /** Unsent drafts by topic id, for the life of the page. */
 const drafts = new Map<string, Draft>();
 keepsPage(() => drafts.size > 0);
+const pending = new Set<{ topic: string; sending: boolean }>();
+function begin(topic: string, sending = false) {
+  const job = { topic, sending };
+  pending.add(job);
+  return job;
+}
 /** Keys whose draft went on to another key: a character's no-topic-yet key to the topic her first line opened. */
 const moved = new Map<string, string>();
 const at = (k: string) => moved.get(k) ?? k;
 const kept = (k: string) => drafts.get(at(k)) ?? EMPTY;
-/** An empty draft is the same as none. */
-const keep = (k: string, d: Draft) => (d.text === '' && d.files.length === 0 && !d.look && d.scope == null ? drafts.delete(at(k)) : drafts.set(at(k), d));
+function update(k: string, change: (cur: Draft) => Draft) {
+  const d = change(kept(k));
+  if (d.input.text === '' && d.files.length === 0 && !d.look && !d.scope) drafts.delete(at(k));
+  else drafts.set(at(k), d);
+  inputChanged();
+}
 
 /** A deleted topic's draft goes, and the files picked for it are let go. */
 export function dropDraft(topic: string) {
+  for (const job of pending) if (at(job.topic) === topic) pending.delete(job);
+  for (const [from, to] of moved) if (to === topic) moved.delete(from);
   for (const f of drafts.get(topic)?.files ?? []) void getBridge().files.release?.(f.handle);
   drafts.delete(topic);
+  inputChanged();
 }
 
 /** The draft kept under `from` is `to`'s from now on, with what is typed under `from` or settled by a send from it later. */
@@ -127,6 +142,7 @@ export function moveDraft(from: string, to: string) {
   if (d && !drafts.has(to)) drafts.set(to, d);
   drafts.delete(from);
   moved.set(from, to);
+  inputChanged();
 }
 
 const NO_MODEL = new Set(['no_llm', 'missing_api_key', 'native_login_required', 'local_runtime_missing', 'credentials_rejected',
@@ -141,7 +157,7 @@ const PREWARM_COOLDOWN_MS = 30_000;
 const unsent = (cur: Draft, sent: Draft) => cur.files.filter((f) => !sent.files.some((s) => s.handle === f.handle));
 /** The draft after its line went: the text only if it was not edited since, not the files or scope the line took, and 看一眼屏幕 if set since. */
 const without = (cur: Draft, sent: Draft): Draft => ({
-  text: cur.text === sent.text ? '' : cur.text,
+  input: cur.input === sent.input ? EMPTY.input : cur.input,
   files: unsent(cur, sent),
   look: cur.look && !sent.look,
   ...(cur.scope && cur.scope !== sent.scope ? { scope: cur.scope } : {}),
@@ -189,22 +205,15 @@ export function Composer(p: ComposerProps) {
   const { t, i18n } = useTranslation(['chat', 'common', 'plugins', 'features']);
   const noAttach = t('composer.noAttach', { reason: offReason('personal_agent') });
   const key = p.topicId;
-  const [shown, setShown] = useState(key);
-  const [d, setD] = useState(() => kept(key));
-  if (shown !== key) {
-    setShown(key);
-    setD(kept(key));
-  }
+  const d = useSyncExternalStore(watchInput, () => kept(key));
+  const { text } = d.input;
   const [note, setNote] = useState<string | null>(null);
   const canAttach = usePlugins().personal_agent;
   const noModel = NO_MODEL.has(p.modelError ?? p.kernel?.reason ?? '');
-  // The topic and draft on screen now, for work that finishes later.
-  const now = useRef({ key, d });
-  now.current = { key, d: shown === key ? d : kept(key) };
+  const now = useRef(key);
+  now.current = key;
   const quoteNow = useRef(p.quote);
   quoteNow.current = p.quote;
-  /** Topics whose send is in flight. */
-  const inflight = useRef(new Set<string>());
   const field = useRef<HTMLTextAreaElement>(null);
   // A kept draft mounts with the cursor before it.
   const mounted = useCallback((el: HTMLTextAreaElement | null) => {
@@ -212,21 +221,12 @@ export function Composer(p: ComposerProps) {
     el?.setSelectionRange(el.value.length, el.value.length);
   }, []);
   const warmedAt = useRef(-Infinity);
-  const onScreen = (k: string) => at(k) === at(now.current.key);
-  /** Changes the draft of topic `k`, on screen or not; with the composer gone it stays in `drafts`. */
-  const update = (k: string, change: (cur: Draft) => Draft) => {
-    const next = change(onScreen(k) ? now.current.d : kept(k));
-    keep(k, next);
-    if (onScreen(k)) {
-      now.current.d = next;
-      setD(next);
-    }
-  };
+  const onScreen = (k: string) => field.current != null && at(k) === at(now.current);
   const tell = (k: string, text: string | null) => onScreen(k) && setNote(text);
   const noMic = useNoMicrophone();
   const mic = useDictation((words) => {
     if (field.current && onScreen(key)) typeInto(field.current, words);
-    else update(key, (cur) => ({ ...cur, text: append(cur.text, words) }));
+    else update(key, (cur) => ({ ...cur, input: { text: append(cur.input.text, words) } }));
   }, (e) => micFailed(e, noMic, t));
   const edit = (next: Partial<Draft>) => update(key, (cur) => ({ ...cur, ...next }));
   // Her engine ends while nobody talks to her: opening the page, coming back to it and typing start it before the first line.
@@ -241,12 +241,12 @@ export function Composer(p: ComposerProps) {
     warm();
     window.addEventListener('focus', warm);
     return () => window.removeEventListener('focus', warm);
-  }, [p.history, d.text]);
+  }, [p.history, text]);
   useEffect(() => {
     if (!p.draft || p.draft.topic !== key) return;
     // An example never replaces what the user typed.
-    if (d.text.trim() === '') edit({ text: p.draft.text });
-    else if (p.draft.add && p.draft.text !== '') edit({ text: `${d.text}\n${p.draft.text}` });
+    if (text.trim() === '') edit({ input: { text: p.draft.text } });
+    else if (p.draft.add && p.draft.text !== '') edit({ input: { text: `${text}\n${p.draft.text}` } });
     if (p.draft.add) field.current?.focus();
     p.onDraftUsed?.();
   }, [p.draft]);
@@ -276,43 +276,42 @@ export function Composer(p: ComposerProps) {
     );
   }
   const look = d.look && !p.lookOff;
-  const said = d.text.trim();
+  const said = text.trim();
   const send = async () => {
     // The words still to come go with this line: Enter ends the take, and again sends them.
     if (mic.live.current) return mic.end();
-    if (said === '' || p.sending || p.busy || inflight.current.has(key)) return;
+    if (said === '' || p.sending || p.busy || [...pending].some((job) => job.sending && at(job.topic) === at(key))) return;
     if ([...said].length > MAX_MESSAGE) return setNote(t('composer.tooLong', { max: MAX_MESSAGE }));
     // A kept scope goes in place of files; files picked since wait in the tray for the next line. With personal_agent off agentd
     // takes neither, so the line goes without them and they wait too.
     const withheld = !canAttach && (d.files.length > 0 || d.scope != null);
-    const from: Draft = !canAttach ? { text: d.text, files: [], look: d.look } : d.scope ? { ...d, files: [] } : d;
+    const from: Draft = !canAttach ? { input: d.input, files: [], look: d.look } : d.scope ? { ...d, files: [] } : d;
     const waiting = canAttach && d.scope ? d.files.length : 0;
     const quoted = p.quote;
-    const k = key;
-    inflight.current.add(k);
+    const job = begin(key, true);
     try {
       const result = await p.onSend(said, {
         look,
         ...(from.scope ? { scope_id: from.scope.id } : from.files.length > 0 ? { files: from.files } : {}),
         ...(quoted ? { quote_turn: { turn_id: quoted.turn_id, part: quoted.part } } : {}),
       });
-      if (result === 'kept') return;
-      if (typeof result === 'object') return update(k, (cur) => ({ ...cur, scope: from.scope ?? { id: result.scope_id, names: from.files.map((f) => f.displayName) }, files: unsent(cur, from) }));
-      update(k, (cur) => (result === 'sent' ? without(cur, from) : { ...cur, files: unsent(cur, from) }));
-      if (result === 'sent') {
-        if (onScreen(k)) {
-          setNote(withheld ? noAttach : waiting > 0 ? t('composer.filesWait', { count: waiting }) : null);
-          const q = quoteNow.current;
-          if (quoted && q?.turn_id === quoted.turn_id && q.part === quoted.part) p.onClearQuote?.();
-        }
+      if (!pending.has(job) || result === 'kept') return;
+      if (typeof result === 'object') return update(key, (cur) => ({ ...cur, scope: from.scope ?? { id: result.scope_id, names: from.files.map((f) => f.displayName) }, files: unsent(cur, from) }));
+      update(key, (cur) => (result === 'sent' ? without(cur, from) : { ...cur, files: unsent(cur, from) }));
+      if (result === 'sent' && onScreen(key)) {
+        setNote(withheld ? noAttach : waiting > 0 ? t('composer.filesWait', { count: waiting }) : null);
+        if (quoted && quoteNow.current === quoted) p.onClearQuote?.();
       }
     } finally {
-      inflight.current.delete(k);
+      pending.delete(job);
     }
   };
-  /** Files picked, dropped or pasted join the draft of `k`; those the tray filled meanwhile has no room for are given back and
-   *  counted with the `left` not attached before. */
-  const take = (k: string, got: PickedHandle[], left: number, reason: string | null) =>
+  const take = (pick: ReturnType<typeof begin>, got: PickedHandle[], left: number, reason: string | null) => {
+    if (!pending.delete(pick)) {
+      for (const f of got) void getBridge().files.release?.(f.handle);
+      return;
+    }
+    const k = pick.topic;
     update(k, (cur) => {
       const all = [...cur.files, ...got];
       const over = all.slice(MAX_SCOPE_FILES);
@@ -322,21 +321,24 @@ export function Composer(p: ComposerProps) {
       tell(k, count > 0 ? (why ? t('composer.notAttachedWhy', { count, reason: why }) : t('composer.notAttached', { count })) : null);
       return { ...cur, files: all.slice(0, MAX_SCOPE_FILES) };
     });
+  };
   const addFile = async () => {
-    const k = key;
+    const pick = begin(key);
     try {
       const h = await getBridge().files.pickFile({ purpose: 'scope_file' });
-      if (h) take(k, [h], 0, null);
+      if (h) take(pick, [h], 0, null);
     } catch (e) {
-      tell(k, t('composer.attachFailed', { reason: reasonOf(e) }));
+      tell(key, t('composer.attachFailed', { reason: reasonOf(e) }));
+    } finally {
+      pending.delete(pick);
     }
   };
   /** Pasted images go as bytes (they have no path), every other file through the shell's drop handles. */
   const adopt = async (files: File[], pasted: boolean) => {
-    const k = key;
     if (!canAttach) return setNote(noAttach);
+    const pick = begin(key);
     const f = getBridge().files;
-    const asked = files.slice(0, Math.max(MAX_SCOPE_FILES - now.current.d.files.length, 0));
+    const asked = files.slice(0, MAX_SCOPE_FILES - kept(key).files.length);
     const images = pasted ? asked.filter((x) => x.type.startsWith('image/')) : [];
     const fit = images.filter((x) => x.size <= MAX_IMAGE_BYTES);
     const rest = asked.filter((x) => !images.includes(x));
@@ -350,7 +352,7 @@ export function Composer(p: ComposerProps) {
     }
     const left = files.length - got.length;
     const reason = why ?? (files.length > asked.length ? t('composer.maxFilesShort', { max: MAX_SCOPE_FILES }) : images.length > fit.length ? t('composer.imageTooBig', { max: MAX_IMAGE_BYTES / 1024 / 1024 }) : null);
-    take(k, got, left, left > 0 ? reason : null);
+    take(pick, got, left, left > 0 ? reason : null);
   };
   const plus: MenuItem[] = [
     { kind: 'item', label: t('composer.addFile'), disabled: !canAttach || d.files.length >= MAX_SCOPE_FILES, reason: canAttach ? t('composer.maxFiles', { max: MAX_SCOPE_FILES }) : noAttach, onSelect: () => void addFile() },
@@ -366,7 +368,7 @@ export function Composer(p: ComposerProps) {
           removeLabel: t('composer.removeFile', { name: scopeNames }),
           onRemove: () => {
             const id = d.scope!.id;
-            update(key, (cur) => ({ text: cur.text, files: cur.files, look: cur.look }));
+            update(key, ({ scope: _, ...cur }) => cur);
             // One that stays unrevoked was given to no message, so nobody reads it.
             void post(`/agent/scopes/${seg(id)}/revoke`, {}).catch(() => {});
           },
@@ -436,9 +438,9 @@ export function Composer(p: ComposerProps) {
           label={t('composer.message')}
           look="capsule"
           autoGrow
-          value={d.text}
+          value={text}
           placeholder={p.busy ? t('composer.waitOperator') : t('composer.placeholder')}
-          onChange={(text) => edit({ text })}
+          onChange={(text) => edit({ input: { text } })}
           onKeyDown={onKey}
           onPaste={(e) => {
             const files = [...e.clipboardData.files];

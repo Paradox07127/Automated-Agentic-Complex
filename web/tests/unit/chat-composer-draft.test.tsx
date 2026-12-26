@@ -77,6 +77,32 @@ describe('the draft', () => {
     expect(box().value).toBe('');
   });
 
+  it('a late send clears only its own draft after the input reopens, even if the same words were typed again', async () => {
+    pickFrom([Promise.resolve(FILE)]);
+    const { onSend, finish } = held();
+    const open = () => render(composer({ onSend, topicId: 'returned' }));
+    const first = open();
+    type('再试一次');
+    send();
+    first.unmount();
+    const next = open();
+    type('');
+    type('再试一次');
+    attach();
+    await screen.findByText(FILE.displayName);
+    await finish('sent');
+    next.unmount();
+    const back = open();
+    expect(box().value).toBe('再试一次');
+    expect(screen.getByText(FILE.displayName)).toBeTruthy();
+    send();
+    back.unmount();
+    open();
+    await finish('sent');
+    expect(box().value).toBe('');
+    expect(screen.queryByText(FILE.displayName)).toBeNull();
+  });
+
   it('too long for agentd stays in the input, with why', () => {
     const { onSend } = held();
     render(composer({ onSend, topicId: 'long' }));
@@ -89,18 +115,27 @@ describe('the draft', () => {
     expect(onSend).toHaveBeenCalledTimes(1);
   });
 
-  it('goes with its topic, and the shell gets its files back', async () => {
-    const release = pickFrom([Promise.resolve(FILE)]);
-    const { rerender } = render(composer({ topicId: 'gone' }));
+  it('goes with its topic, including files still being picked or sent', async () => {
+    let picked = (_: PickedHandle) => {};
+    const release = pickFrom([Promise.resolve(FILE), new Promise((r) => (picked = r))]);
+    const { onSend, finish } = held();
+    const { rerender } = render(composer({ topicId: 'gone', onSend }));
     attach();
     await screen.findByText(FILE.displayName);
-    type('没写完');
+    attach();
+    type('正在发送');
+    send();
     rerender(composer({ topicId: 'other' }));
     dropDraft('gone');
+    await act(async () => picked({ handle: 'late', displayName: 'late.csv' }));
+    await finish({ message: 'kept', scope_id: 'old' });
     expect(release).toHaveBeenCalledWith(FILE.handle);
+    expect(release).toHaveBeenCalledWith('late');
+    expect(box().value).toBe('');
     rerender(composer({ topicId: 'gone' }));
     expect(box().value).toBe('');
     expect(screen.queryByText(FILE.displayName)).toBeNull();
+    expect(screen.queryByText('late.csv')).toBeNull();
   });
 });
 

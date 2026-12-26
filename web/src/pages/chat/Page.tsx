@@ -93,12 +93,16 @@ export function ChatPage() {
   const [stopAsk, setStopAsk] = useState<{ target: StopTarget; task: Task | null; title: string } | null>(null);
   const [deleting, setDeleting] = useState<string | null>(null);
   const [renaming, setRenaming] = useState<string | null>(null);
-  const [swapAsk, setSwapAsk] = useState<(SwapAsk & { settle: (yes: boolean) => void }) | null>(null);
-  /** Shows the swap card for `who`; settles with the user's answer. */
-  const ask = (who: ChatCharacter, text: string) =>
-    new Promise<boolean>((settle) => setSwapAsk({ who, from: charList.find((c) => c.id === present) ?? null, text, settle }));
+  const [swapAsk, setSwapAsk] = useState<Pick<SwapAsk, 'who' | 'text'> | null>(null);
+  const swapAnswer = useRef<((yes: boolean) => void) | null>(null);
   const scroller = useRef<HTMLDivElement>(null);
   const motion = useChatMotion(conv);
+  useEffect(() => () => swapAnswer.current?.(false), []);
+  const ask = (who: ChatCharacter, text: string) => new Promise<boolean>((settle) => {
+    if (!motion.ref.current || swapAnswer.current) return settle(false);
+    swapAnswer.current = settle;
+    setSwapAsk({ who, text });
+  });
 
   /** `newest`: a line ended, which changes only the newest page of turns. */
   const reloadTurns = (newest = false) => {
@@ -474,10 +478,11 @@ export function ChatPage() {
       />
       <DeleteCard conv={[...list, ...archived].find((c) => c.id === deleting) ?? null} busy={topBusy} onClose={() => setDeleting(null)} onArchive={(c) => void actions.archive(c)} onDelete={(c) => void actions.remove(c)} />
       <SwapCard
-        ask={swapAsk}
+        ask={swapAsk && { ...swapAsk, from: charList.find((c) => c.id === present) ?? null }}
         onPick={(yes) => {
           setSwapAsk(null);
-          swapAsk?.settle(yes);
+          swapAnswer.current?.(yes);
+          swapAnswer.current = null;
         }}
       />
     </div>

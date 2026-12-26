@@ -45,7 +45,7 @@ describe('a line and its files are never lost or sent unasked', () => {
 
   it('to a character off the desktop: 取消 sends nothing and keeps the draft; 切换并发送 makes the scope once and sends', async () => {
     const b = chatBridge([{ method: 'POST', path: '/agent/scopes', handler: () => ({ status: 201, body: { scope_id: 'scope-1' } }) }], files);
-    const thread = await mountChat();
+    let thread = await mountChat();
     await goToHer(thread);
     await attach(thread);
     type(thread, '汇总一下');
@@ -55,6 +55,11 @@ describe('a line and its files are never lost or sent unasked', () => {
     expect(box(thread).value).toBe('汇总一下');
     expect(within(thread).getByText(FILE.displayName)).toBeTruthy();
     expect(b.of('POST', '/agent/scopes')).toEqual([]);
+    press(thread);
+    await screen.findByRole('dialog');
+    cleanup();
+    thread = await mountChat();
+    await goToHer(thread);
     press(thread);
     fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: '切换并发送' }));
     await waitFor(() => expect(b.of('POST', `/conversations/${HANDOVER}/messages`)).toEqual([{ text: '汇总一下', scope_id: 'scope-1' }]));
@@ -92,8 +97,11 @@ describe('a line and its files are never lost or sent unasked', () => {
     type(thread, '统计表好了吗？');
     press(thread);
     await waitFor(() => expect(n).toBe(1));
+    cleanup();
+    thread = await mountChat();
+    await act(async () => fail({ status: 500, body: { error: 'internal_error' } }));
+    expect(within(thread).getByText(/发送失败/)).toBeTruthy();
     await goToHer(thread);
-    await act(async () => fail({ status: 503, body: { error: 'no_llm' } }));
     expect(within(thread).queryByText(/发送失败/)).toBeNull();
     cleanup();
     thread = await mountChat();
