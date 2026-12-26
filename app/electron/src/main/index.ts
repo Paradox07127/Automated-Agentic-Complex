@@ -444,6 +444,7 @@ const camera = shellCamera({ link: hostLink, configPath,
   restartAvatar: () => { void renderer.restart(); },
   figure: avatarFigure,
   overlay: (target) => overlays.makeCamera(target),
+  notice: (text) => desktop?.notice(text),
   log: companionLog });
 const play = new DesktopPlay();
 hostLink.on((e) => {

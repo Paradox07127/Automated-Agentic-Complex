@@ -1,13 +1,16 @@
 // 调整镜头's camera mode and its window (src/main/camera/overlay.ts) over a fake BrowserWindow, a fake camera and fake presses.
 import assert from 'node:assert/strict';
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { test } from 'node:test';
+import { test, type TestContext } from 'node:test';
+import { handle } from '../src/common/bridge.ts';
 import { PageSession } from '../src/common/page.ts';
 import type { ScreenInfo } from '../src/common/placement.ts';
+import { ORIGIN } from '../src/common/ui.ts';
 import { CameraOverlayWindow, type CameraTarget } from '../src/main/camera/overlay.ts';
 import { shellCamera } from '../src/main/camera/shell.ts';
+import { saveSettings } from '../src/main/ops/settings.ts';
 import { fakeWindow } from './fake-window.ts';
 
 const SCREENS: ScreenInfo[] = [{ id: 1, frame: { x: 0, y: 0, w: 1440, h: 900 }, visibleFrame: { x: 0, y: 0, w: 1440, h: 875 } },
@@ -34,31 +37,62 @@ function overlayWith(target?: CameraTarget, o: { toDip?: (r: { x: number; y: num
   const pushed: unknown[] = [];
   const page = new PageSession((_sub, _stream, _kind, payload) => { if (payload) pushed.push(JSON.parse(payload.data)); });
   const call = (op: string, ...args: unknown[]) => ops.get(op)!(args, page);
-  return { overlay, emit, call, pushed, press: (at: { x: number; y: number }) => press(at) };
+  const commit = () => handle('stack', { mainFrame: true, origin: ORIGIN }, { op: 'camera.act', args: ['commit'] }, ops, page);
+  return { overlay, emit, call, commit, pushed, press: (at: { x: number; y: number }) => press(at) };
 }
 
-test('调整镜头 begun in 半身 saves the bust camera on 完成 though the framing turned 全身 meanwhile', () => {
+function cameraRig(t: TestContext) {
   const dir = mkdtempSync(join(tmpdir(), 'camera-framing-'));
-  try {
-    const configPath = join(dir, 'config.json');
-    const saved: Record<string, string | number | boolean>[] = [];
-    let o!: ReturnType<typeof overlayWith>;
-    const shell = shellCamera({
-      link: { connected: true, lastPipeline: null,
-        sendCameraLive: () => true, sendSetRender: () => true, sendCloseup: () => true, sendSetPose: () => true, hidden: false, hiddenLayers: [], speaking: false, on: () => () => {} },
-      configPath, save: (v) => { saved.push(v); }, restartAvatar: () => {},
-      figure: () => ({ x: 100, y: 100, w: 200, h: 400 }), log: () => {},
-      overlay: (camera) => (o = overlayWith(camera)).overlay,
-    });
-    writeFileSync(configPath, JSON.stringify({ framing: 'bust', bust_camera_yaw: 0, bust_camera_pitch: 0, bust_camera_distance: 1.5, bust_camera_fov: 40, bust_head: 0.62, bust_size: 1, bust_rise: 0, bust_cover_taskbar: false }));
-    assert.equal(shell.camera.begin(), true);
-    o.call('camera.set', { fov: 50 });
-    writeFileSync(configPath, JSON.stringify({ framing: 'full' }));
-    o.call('camera.act', 'commit');
-    assert.deepEqual(saved, [{ bust_camera_yaw: 0, bust_camera_pitch: 0, bust_camera_distance: 1.5, bust_camera_fov: 50, bust_head: 0.62, bust_size: 1, bust_rise: 0, bust_cover_taskbar: false }]);
-  } finally {
-    rmSync(dir, { recursive: true, force: true });
-  }
+  const configPath = join(dir, 'config.json'), changed: string[] = [];
+  const disk = { full: false }, renders: Record<string, unknown>[] = [];
+  let o!: ReturnType<typeof overlayWith>;
+  const shell = shellCamera({
+    link: { connected: true, lastPipeline: null,
+      sendCameraLive: () => true, sendSetRender: (p) => { renders.push(p.camera as Record<string, unknown>); return true; },
+      sendCloseup: () => true, sendSetPose: () => true, hidden: false, hiddenLayers: [], speaking: false, on: () => () => {} },
+    configPath, save: (v) => {
+      if (disk.full) throw Object.assign(new Error('full'), { code: 'ENOSPC' });
+      saveSettings(configPath, v);
+    },
+    settingsChanged: (keys) => changed.push(...keys), restartAvatar: () => {},
+    figure: () => ({ x: 100, y: 100, w: 200, h: 400 }), log: () => {}, notice: () => {},
+    overlay: (camera) => (o = overlayWith(camera)).overlay,
+  });
+  t.after(() => { o.overlay.stop(); shell.stop(); rmSync(dir, { recursive: true, force: true }); });
+  saveSettings(configPath, { framing: 'bust', bust_camera_fov: 40, bust_camera_yaw: 6 });
+  assert.equal(shell.camera.begin(), true);
+  return { ...o, disk, configPath, changed, renders };
+}
+
+test('after a failed save, 完成 retries the edited 半身 fields and keeps concurrent camera changes in both framings', async (t) => {
+  const o = cameraRig(t);
+  o.call('camera.set', { fov: 50, yaw: 10 });
+  o.disk.full = true;
+  assert.deepEqual(await o.commit(), { ok: false, error: { code: 'disk_full', detail: 'config.json' } });
+  assert.ok(o.overlay.open);
+  assert.equal(o.changed.length, 0);
+  assert.equal(o.renders.length, 0);
+  o.disk.full = false;
+  saveSettings(o.configPath, { framing: 'full', render_camera_yaw: 15, bust_camera_distance: 2, bust_camera_yaw: 23 });
+  o.call('camera.set', { yaw: 6 });
+  assert.ok((await o.commit()).ok);
+  assert.equal(o.overlay.open, false);
+  assert.deepEqual(o.changed, ['bust_camera_fov', 'bust_camera_yaw']);
+  const saved = JSON.parse(readFileSync(o.configPath, 'utf8'));
+  assert.deepEqual([saved.bust_camera_fov, saved.bust_camera_yaw, saved.bust_camera_distance], [50, 6, 2]);
+  assert.equal(o.renders.at(-1)?.framing, 'full');
+  assert.equal(o.renders.at(-1)?.yaw, 15);
+});
+
+test('取消 after an unreadable config restores the last known camera without overwriting the file', async (t) => {
+  const o = cameraRig(t);
+  o.call('camera.set', { yaw: 10 });
+  writeFileSync(o.configPath, '{');
+  assert.deepEqual(await o.commit(), { ok: false, error: { code: 'config_unreadable', detail: 'config.json' } });
+  o.call('camera.act', 'cancel');
+  assert.equal(readFileSync(o.configPath, 'utf8'), '{');
+  assert.equal(o.renders.at(-1)?.framing, 'bust');
+  assert.equal(o.renders.at(-1)?.yaw, 6);
 });
 
 test('on a HiDPI display (200% Windows placement units), begin and pressed scale coordinates to CSS px', () => {

@@ -51,7 +51,7 @@ export class CameraOverlayWindow extends InteractiveOverlay<CameraOverlayOptions
         this.o.camera.live(v);
         this.push();
       },
-      onCommit: (v) => this.o.camera.commit(v, framing),
+      onCommit: (values) => this.o.camera.commit(values),
       onCancel: () => this.o.camera.cancelled(),
       onFinish: () => this.end(),
     }, framing);

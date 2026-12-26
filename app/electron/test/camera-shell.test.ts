@@ -7,19 +7,25 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { type ShellCamera, shellCamera } from '../src/main/camera/shell.ts';
+import { saveSettings } from '../src/main/ops/settings.ts';
 import { HostLink } from '../src/main/renderer/link.ts';
 import { rendererReports } from '../src/main/renderer/reports.ts';
 import { FakeAvatar, linkEnd } from './fake-avatar.ts';
 import { sleep, until } from './wait.ts';
 test('shellCamera over HostLink: gesture saved and sent, pose lock sent again on her list, pose_state kept', async () => {
     const dir = mkdtempSync(join(tmpdir(), 'cam-')), configPath = join(dir, 'config.json'), logs: string[] = [], restarts: string[] = [];
-    writeFileSync(configPath, JSON.stringify({ render_camera_yaw: 0, pose_lock: { aster: 'pose_sit' } }));
+    writeFileSync(configPath, JSON.stringify({ render_camera_yaw: 0, render_camera_pitch: 0, pose_lock: { aster: 'pose_sit' } }));
+    let writable = false;
+    const notices: string[] = [];
     let camera: ShellCamera | null = null;
     const link = new HostLink({ ...linkEnd(dir), pid: 4242, build: { git: 't', version: 't' },
       fps: () => ({ userFps: 60, batteryLow: true }), log: (l) => logs.push(l),
       onPoseState: (s) => camera?.poses.state(s), onCameraGesture: (g) => camera?.camera.gesture(g) });
     camera = shellCamera({ link, configPath,
-      save: (values) => writeFileSync(configPath, JSON.stringify({ ...JSON.parse(readFileSync(configPath, 'utf8')), ...values })),
+      save: (values) => {
+        if (!writable) throw Object.assign(new Error('denied'), { code: 'EACCES' });
+        saveSettings(configPath, values);
+      }, notice: (text) => notices.push(text),
       restartAvatar: () => restarts.push('restart'), figure: () => link.avatarFrame, overlay: null, log: (l) => logs.push(l) });
     await link.start();
     link.rendererStarted();
@@ -30,12 +36,21 @@ test('shellCamera over HostLink: gesture saved and sent, pose lock sent again on
       // The link counts as connected at her hello; its own hello reaches her a moment later.
       assert.ok(await until(2, () => link.connected && a.got.length > 0));
 
-      a.send({ type: 'camera_gesture', phase: 'began', dx: 0, dy: 0, zoom: 1 });
-      a.send({ type: 'camera_gesture', phase: 'changed', dx: 10, dy: 0, zoom: 1.5 });
-      a.send({ type: 'camera_gesture', phase: 'ended', dx: 0, dy: 0, zoom: 1 });
       const turns = () => a.got.filter((m) => m.type === 'set_render');
-      assert.ok(await until(2, () => turns().length >= 2), `${a.types()}`);
-      const renders = turns();
+      const drag = async () => {
+        const start = turns().length;
+        a.send({ type: 'camera_gesture', phase: 'began', dx: 0, dy: 0, zoom: 1 });
+        a.send({ type: 'camera_gesture', phase: 'changed', dx: 10, dy: 0, zoom: 1.5 });
+        assert.ok(await until(2, () => turns().length > start), `${a.types()}`);
+        a.send({ type: 'camera_gesture', phase: 'ended', dx: 0, dy: 0, zoom: 1 });
+        assert.ok(await until(2, () => turns().length >= start + 2), `${a.types()}`);
+        return turns().slice(start);
+      };
+      const failed = await drag();
+      assert.ok(notices[0]);
+      assert.equal((failed[1]!.camera as { yaw: number }).yaw, 0, 'the live drag was rolled back');
+      writable = true;
+      const renders = await drag();
       assert.deepEqual(renders[0]!.camera, { yaw: 4, pitch: 0, zoom: 1.5, live: true });
       assert.equal(typeof renders[1]!.req, 'number');
       assert.deepEqual(renders[1]!.camera, { yaw: 4, pitch: 0, zoom: 1.5, sway: false, track: 'stage', framing: 'full',
@@ -71,9 +86,11 @@ async function closeupRig(saved: Record<string, unknown>, own: string[] = []) {
     } },
     agentdRunning: () => false, withBodyState: (put) => put(null), settings: () => ({}), weaponHidden: () => false, log: () => {},
     motionEdits: () => {}, ownLine: (goesOn) => camera!.ownLine(goesOn) });
-  const link = new HostLink({ ...linkEnd(dir), pid: 4242, build: { git: 't', version: 't' }, fps: () => ({ userFps: 60, batteryLow: true }), log: () => {}, ...reports.options });
+  const link = new HostLink({ ...linkEnd(dir), pid: 4242, build: { git: 't', version: 't' }, fps: () => ({ userFps: 60, batteryLow: true }),
+    onCameraGesture: (g) => camera!.camera.gesture(g), log: () => {}, ...reports.options });
   link.on(reports.linkEvent);
-  camera = shellCamera({ link, configPath, save: () => {}, restartAvatar: () => {}, figure: () => link.avatarFrame, overlay: null, log: () => {} });
+  camera = shellCamera({ link, configPath, save: (v) => saveSettings(configPath, v), notice: () => {},
+    restartAvatar: () => {}, figure: () => link.avatarFrame, overlay: null, log: () => {} });
   await link.start();
   link.rendererStarted();
   const avatars: FakeAvatar[] = [];
@@ -85,7 +102,7 @@ async function closeupRig(saved: Record<string, unknown>, own: string[] = []) {
     return a;
   };
   return {
-    camera, link, save, connect,
+    camera, link, save, connect, configPath,
     /** Each `closeup` this avatar was sent. */
     asked: (a: FakeAvatar) => a.got.flatMap((m) => (m.type === 'set_render' && (m.camera as { closeup?: boolean }).closeup !== undefined ? [(m.camera as { closeup: boolean }).closeup] : [])),
     touch: (a: FakeAvatar, trigger: 'pat' | 'pinch', phase: 'began' | 'ended') => a.send({ type: 'reaction', trigger, phase }),
@@ -98,6 +115,34 @@ async function closeupRig(saved: Record<string, unknown>, own: string[] = []) {
     },
   };
 }
+
+test('a lost gesture restores the latest saved camera on reconnect and its stray end cannot overwrite the next edit', async () => {
+  const rig = await closeupRig({ render_camera_yaw: 18 });
+  try {
+    const first = await rig.connect();
+    const gesture = (a: FakeAvatar, phase: string, dx = 0) => a.send({ type: 'camera_gesture', phase, dx, dy: 0, zoom: 1 });
+    const view = (a: FakeAvatar) => a.last('set_render')?.camera as { yaw: number; live?: boolean } | undefined;
+    gesture(first, 'began');
+    gesture(first, 'changed', 5);
+    assert.ok(await until(2, () => view(first)?.yaw === 20));
+    first.close();
+    assert.ok(await until(2, () => !rig.link.connected));
+    rig.save({ render_camera_yaw: 9, bust_camera_yaw: 11 });
+    const next = await rig.connect();
+    assert.ok(await until(2, () => view(next)?.yaw === 9));
+    gesture(next, 'ended', 5);
+    gesture(next, 'began');
+    gesture(next, 'changed', 10);
+    assert.ok(await until(2, () => view(next)?.yaw === 13));
+    saveSettings(rig.configPath, { framing: 'bust', render_camera_pitch: 7 });
+    gesture(next, 'ended');
+    assert.ok(await until(2, () => view(next)?.yaw === 11 && !view(next)?.live));
+    const saved = JSON.parse(readFileSync(rig.configPath, 'utf8'));
+    assert.deepEqual([saved.render_camera_yaw, saved.render_camera_pitch, saved.bust_camera_yaw], [13, 7, 11]);
+  } finally {
+    rig.close();
+  }
+});
 
 test('a pat and a pinch during it bring her near at once and once, and she goes back 1.5 s after the last of them ends', async () => {
   const rig = await closeupRig({ render_camera_auto_closeup: 'events' });

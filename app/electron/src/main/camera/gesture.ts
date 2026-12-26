@@ -1,8 +1,10 @@
 // Her camera as the user moves it: ⌘ drag, ⌘ wheel or pinch on her (`camera_gesture`) and 调整镜头's camera mode go out as live
 // values and are saved to config.json at the end.
+import { failureReason } from '../../common/agentd.ts';
+import { BridgeFailure } from '../../common/bridge.ts';
 import type { Box } from '../../common/c3.ts';
 import type { CameraValue } from '../../../../../protocol/ui-bridge/desktop.mts';
-import { cameraSettings, committed, type Framing, gestured, savedCamera, ZOOM } from '../../common/camera-model.ts';
+import { CameraMode, savedCamera, ZOOM } from '../../common/camera-model.ts';
 import { configStore } from '../config-store.ts';
 import type { CameraGesture, HostLink } from '../renderer/link.ts';
 import { shellPlatform } from '../platform/index.ts';
@@ -22,48 +24,71 @@ export interface CameraPorts {
   figure(): Box | null;
   /** Makes 调整镜头's window on the camera its values go to; null while there is none. */
   overlay: ((camera: AvatarCamera) => Pick<CameraOverlayWindow, 'open' | 'begin'>) | null;
+  notice(text: string): void;
   log(line: string): void;
 }
 
 export class AvatarCamera {
   private readonly ports: CameraPorts;
-  /** config.json as saved now; `{}` when it cannot be read. */
-  private readonly settings: () => Record<string, unknown>;
+  private readonly settings: () => Record<string, unknown> | null;
   private readonly overlay: Pick<CameraOverlayWindow, 'open' | 'begin'> | null;
-  /** The camera of the open `camera_gesture` and the framing it began in; null between gestures. */
-  private gestureValue: { value: CameraValue; framing: Framing } | null = null;
+  private active: CameraMode | null = null;
+  /** A reconnect to the same renderer can still show the last live sample. */
+  private restoreOnConnect = false;
 
-  constructor(ports: CameraPorts, settings: () => Record<string, unknown>) {
+  constructor(ports: CameraPorts, settings: () => Record<string, unknown> | null) {
     this.ports = ports;
     this.settings = settings;
     this.overlay = ports.overlay?.(this) ?? null;
   }
 
-  /** 调整镜头. False without a renderer or her figure. */
+  private initial() {
+    const settings = this.settings();
+    if (settings) return savedCamera(settings, shellPlatform());
+    this.ports.notice(failureReason('config_unreadable'));
+    return null;
+  }
+
   begin(): boolean {
     const { link } = this.ports, visual = this.ports.figure();
     if (!link.connected || this.overlay === null || visual === null) return false;
+    const initial = this.initial();
+    if (!initial) return false;
+    this.interrupt();
     const zoom = (link.lastPipeline?.render as { camera?: { closeup_zoom?: unknown } } | undefined)?.camera?.closeup_zoom;
-    const { value, framing } = savedCamera(this.settings(), shellPlatform());
-    this.overlay.begin(visual, value, typeof zoom === 'number' && zoom >= ZOOM[0] && zoom <= ZOOM[1] ? zoom : null, framing);
+    this.overlay.begin(visual, initial.value, typeof zoom === 'number' && zoom >= ZOOM[0] && zoom <= ZOOM[1] ? zoom : null, initial.framing);
     return true;
   }
 
-  /** Goes out as camera mode's live values do and is saved at `ended` as 完成 saves. Ignored while camera mode is open. */
+  interrupt(): void {
+    this.active?.cancel();
+    if (this.restoreOnConnect && this.ports.link.connected) this.cancelled();
+  }
+
   gesture(g: CameraGesture): void {
-    if (this.overlay?.open) {
-      this.gestureValue = null;
-      return;
+    if (this.overlay?.open) return;
+    if (g.phase === 'began') {
+      this.interrupt();
+      const initial = this.initial();
+      if (!initial) return;
+      this.active = new CameraMode(initial.value, null, {
+        onChange: (v) => this.live(v),
+        onCommit: (values) => this.commit(values),
+        onCancel: () => this.cancelled(),
+        onFinish: () => { this.active = null; },
+      }, initial.framing);
     }
-    const start = (g.phase === 'began' ? null : this.gestureValue) ?? savedCamera(this.settings(), shellPlatform());
-    const { framing } = start, value = gestured(start.value, g.dx, g.dy, g.zoom, framing);
-    if (g.phase === 'ended') {
-      this.gestureValue = null;
-      this.commit(committed(value, framing), framing);
-      return;
+    const edit = this.active;
+    if (!edit) return;
+    edit.gesture(g.dx, g.dy, g.zoom);
+    if (g.phase !== 'ended') return;
+    try {
+      edit.commit();
+    } catch (e) {
+      if (!(e instanceof BridgeFailure)) throw e;
+      edit.cancel();
+      this.ports.notice(failureReason(e.code));
     }
-    this.gestureValue = { value, framing };
-    if ((Object.keys(value) as (keyof CameraValue)[]).some((k) => value[k] !== start.value[k])) this.live(value);
   }
 
   /** Camera mode's live value. */
@@ -72,30 +97,31 @@ export class AvatarCamera {
     this.ports.link.sendCameraLive(yaw, pitch, zoom, distance !== undefined && fov !== undefined ? { distance, fov, head, size, rise, cover } : undefined);
   }
 
-  /** Camera mode cancelled after a live value went out: the saved camera again. */
+  /** Never turn an unreadable file into a render update with default values. */
   cancelled(): void {
-    this.sendSaved([], this.settings());
+    const settings = this.settings() ?? configStore.peek(this.ports.configPath);
+    if (settings) this.sendSaved([], settings);
   }
 
-  /** 完成: writes the camera keys of `framing`, the one the edit began in, to config.json, tells open settings pages and sends
-   *  the saved settings live. */
-  commit(v: CameraValue, framing: Framing): void {
-    let old: Record<string, unknown>, changes: Record<string, number | boolean>;
-    try {
-      old = configStore.readStrict(this.ports.configPath);
-      changes = Object.fromEntries(Object.entries(cameraSettings(v, framing)).filter(([key, value]) => old[key] !== value));
-      if (Object.keys(changes).length > 0) this.ports.save(changes);
-    } catch (e) {
-      return this.ports.log(`camera: config.json not written: ${errorText(e)}`);
-    }
+  commit(values: Record<string, number | boolean>): void {
+    const old = this.settings();
+    if (!old) throw new BridgeFailure('config_unreadable', 'config.json');
+    const changes = Object.fromEntries(Object.entries(values).filter(([key, value]) => old[key] !== value));
     const keys = Object.keys(changes);
+    try {
+      if (keys.length) this.ports.save(changes);
+    } catch (e) {
+      this.ports.log(`camera: config.json not written: ${errorText(e)}`);
+      throw new BridgeFailure((e as NodeJS.ErrnoException).code === 'ENOSPC' ? 'disk_full' : 'write_failed', 'config.json');
+    }
     if (keys.length > 0) this.ports.settingsChanged?.(keys.toSorted());
     // Live samples moved her even when the save changed nothing.
     this.sendSaved(keys, { ...old, ...changes });
   }
 
-  /** The saved settings as one `set_render` with `req`; restarts the avatar when that fails, as a settings save does. */
   private sendSaved(keys: string[], settings: Record<string, unknown>): void {
+    this.restoreOnConnect = !this.ports.link.connected;
+    if (this.restoreOnConnect) return;
     sendLiveRender(this.ports.link, settings, keys, () => this.ports.restartAvatar(), (line) => this.ports.log(`camera ${line}`));
   }
 }

@@ -30,14 +30,15 @@ export function shellCamera(o: ShellCameraOptions): ShellCamera {
       return configStore.readStrict(o.configPath);
     } catch (e) {
       o.log(`camera: config.json unreadable: ${errorText(e)}`);
-      return {};
+      return null;
     }
   };
   const camera = new AvatarCamera(o, settings);
-  const closeup = new CameraCloseupDriver({ setting: () => settings().render_camera_auto_closeup, link: o.link });
+  const closeup = new CameraCloseupDriver({ setting: () => settings()?.render_camera_auto_closeup, link: o.link });
   let heard = () => {};
   const unlink = o.link.on((e) => {
-    if (e.kind === 'hello' || e.kind === 'lost') { heard(); closeup.end(); }
+    if (e.kind === 'hello' || e.kind === 'lost') { heard(); closeup.end(); camera.interrupt(); }
+    if (e.kind === 'character' && e.event.kind !== 'failed') camera.interrupt();
     if (e.kind !== 'message') return;
     if (e.message.type === 'reaction') closeup[e.message.phase](e.message.trigger);
     if (e.message.type !== 'playback') return;

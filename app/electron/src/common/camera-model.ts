@@ -14,6 +14,7 @@ const KEYS: Record<Framing, Partial<Record<Field, string>>> = {
   bust: { yaw: 'bust_camera_yaw', pitch: 'bust_camera_pitch', distance: 'bust_camera_distance', fov: 'bust_camera_fov', head: 'bust_head',
     size: 'bust_size', rise: 'bust_rise', cover: 'bust_cover_taskbar' },
 };
+const FIELDS = { full: Object.keys(KEYS.full), bust: Object.keys(KEYS.bust) } as Record<Framing, Field[]>;
 function control(key: string) {
   const c = SETTINGS.find((s) => s.key === key);
   if (c?.kind !== 'slider' && c?.kind !== 'toggle') throw new Error(`${key} is neither a slider nor a switch row`);
@@ -36,11 +37,12 @@ const toHalf = (x: number) => round(x * 2) / 2;
 
 /** `framing`'s fields only, each in its row's range; one left out is the row's default. */
 function clampCamera(v: CameraValue, framing: Framing): CameraValue {
-  const fields = Object.keys(KEYS[framing]) as Field[];
-  return Object.fromEntries(fields.map((f) => {
+  const values: Partial<Record<Field, number | boolean>> = {};
+  for (const f of FIELDS[framing]) {
     const x = v[f] ?? DEFAULTS[framing][f], range = RANGES[framing][f];
-    return [f, range ? clamp(x as number, range) : x];
-  })) as unknown as CameraValue;
+    values[f] = range ? clamp(x as number, range) : x;
+  }
+  return values as CameraValue;
 }
 
 /** `v` zoomed in by `factor`: 全身's zoom times it, 半身's distance divided by it. */
@@ -49,29 +51,13 @@ function zoomed(v: CameraValue, factor: number, framing: Framing): CameraValue {
     : { ...v, zoom: (v.zoom ?? DEFAULTS.full.zoom!) * factor };
 }
 
-/** `v` after one C3 `camera_gesture` event: `dx`, `dy` in screen points, right and down positive; `zoom`
- *  zooms in by that factor. Clamped. */
-export function gestured(v: CameraValue, dx: number, dy: number, zoom: number, framing: Framing): CameraValue {
-  return clampCamera(zoomed({ ...v, yaw: v.yaw + dx * DEGREES_PER_POINT, pitch: v.pitch - dy * DEGREES_PER_POINT }, zoom, framing), framing);
-}
-
-/** Yaw and pitch to 0.5°, as 完成 stores them. */
-export const committed = (v: CameraValue, framing: Framing): CameraValue =>
-  clampCamera({ ...v, yaw: toHalf(v.yaw), pitch: toHalf(v.pitch) }, framing);
-
-export const cameraSettings = (v: CameraValue, framing: Framing): Record<string, number | boolean> =>
-  Object.fromEntries(Object.entries(KEYS[framing]).flatMap(([field, key]) => {
-    const x = v[field as Field];
-    return x === undefined ? [] : [[key, x]];
-  }));
-
 /** Zoom grows by `exp(k · deltaY)` per scroll. */
 const ZOOM_PER_SCROLL_POINT = 0.01;
 
 interface CameraModeCallbacks {
   onChange(v: CameraValue): void;
-  /** The final value, yaw and pitch to 0.5°. */
-  onCommit(v: CameraValue): void;
+  /** Throw to keep the edit open for another 完成. */
+  onCommit(values: Record<string, number | boolean>): void;
   /** A cancel after something was sent live. */
   onCancel(): void;
   onFinish(): void;
@@ -84,7 +70,8 @@ export class CameraMode {
   readonly closeupZoom: number | null;
   value: CameraValue;
   dragging = false;
-  private moved = false;
+  /** Keep explicit changes back to the initial value, but leave other settings alone even on retry. */
+  private readonly edited = new Set<Field>();
   private readonly c: CameraModeCallbacks;
 
   constructor(value: CameraValue, closeupZoom: number | null, callbacks: CameraModeCallbacks, framing: Framing) {
@@ -97,10 +84,16 @@ export class CameraMode {
   /** `dx`, `dy`: pointer movement since the last call, in points (y up). */
   drag(dx: number, dy: number): void {
     this.dragging = true;
-    this.apply(gestured(this.value, dx, -dy, 1, this.framing));
+    this.gesture(dx, -dy, 1);
   }
 
   endDrag(): void { this.dragging = false; }
+
+  /** C3 screen points, right and down positive. */
+  gesture(dx: number, dy: number, zoom: number): void {
+    const v = this.value;
+    this.apply(zoomed({ ...v, yaw: v.yaw + dx * DEGREES_PER_POINT, pitch: v.pitch - dy * DEGREES_PER_POINT }, zoom, this.framing));
+  }
 
   /** `deltaY` in points; positive zooms in. */
   scroll(deltaY: number): void { this.zoomBy(Math.exp(deltaY * ZOOM_PER_SCROLL_POINT)); }
@@ -110,7 +103,7 @@ export class CameraMode {
 
   /** The panel's rows and view cube: each given field of this framing, kept in its row's range; the others are ignored. */
   set(fields: Partial<CameraValue>): void {
-    const own = (Object.keys(KEYS[this.framing]) as Field[]).filter((f) => fields[f] !== undefined);
+    const own = FIELDS[this.framing].filter((f) => fields[f] !== undefined);
     this.apply({ ...this.value, ...Object.fromEntries(own.map((f) => [f, fields[f]])) });
   }
 
@@ -122,14 +115,15 @@ export class CameraMode {
   /** 复位: the rows' defaults. */
   reset(): void { this.apply(DEFAULTS[this.framing]); }
 
-  /** Esc or a click outside: back to the entry value, no commit. */
   cancel(): void {
-    if (this.moved) this.c.onCancel();
+    if (this.edited.size) this.c.onCancel();
     this.c.onFinish();
   }
 
   commit(): void {
-    this.c.onCommit(committed(this.value, this.framing));
+    const v = this.value, keys = KEYS[this.framing];
+    const final = clampCamera({ ...v, yaw: toHalf(v.yaw), pitch: toHalf(v.pitch) }, this.framing);
+    this.c.onCommit(Object.fromEntries([...this.edited].map((f) => [keys[f]!, final[f]!])));
     this.c.onFinish();
   }
 
@@ -139,9 +133,10 @@ export class CameraMode {
 
   private apply(next: CameraValue): void {
     const v = clampCamera(next, this.framing), old = this.value;
-    if ((Object.keys(KEYS[this.framing]) as Field[]).every((f) => v[f] === old[f])) return;
+    const fields = FIELDS[this.framing].filter((f) => v[f] !== old[f]);
+    if (!fields.length) return;
+    for (const f of fields) this.edited.add(f);
     this.value = v;
-    this.moved = true;
     this.c.onChange(v);
   }
 }
