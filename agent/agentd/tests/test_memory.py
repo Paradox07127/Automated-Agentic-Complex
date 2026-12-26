@@ -40,14 +40,16 @@ class MemoryTest(unittest.TestCase):
         drawn = memory.add("周末在写长篇小说", "observed_context", evidence=[f"episode:{secret}@2026-10-22"])
         kept = memory.add("周末在读长篇文档", "observed_context", evidence=[f"episode:{other}@2026-10-22"])
         said = memory.add("周末在写长篇日记", "asserted_by_user", evidence=[f"episode:{secret}@2026-10-22"])
+        self.db.executemany("INSERT INTO fact_uses (fact_id, version, line_id, used_at, mode) VALUES (?, 1, 'line', 0, 'read')",
+                            [(drawn,), (kept,), (said,)])
 
         def shown():
             return ({f["fact_id"] for f in memory.active()}, {f["fact_id"] for f in memory.visible("aster")},
-                    {i for i, _ in memory.search("周末 长篇")})
-        everything = ({drawn, kept, said},) * 3
+                    {i for i, _ in memory.search("周末 长篇")}, {f["id"] for f in memory.used(["line"])["line"]})
+        everything = ({drawn, kept, said},) * 4
         self.assertEqual(shown(), everything)
         lists.add("app_names", "secret")
-        self.assertEqual(shown(), ({kept, said},) * 3)
+        self.assertEqual(shown(), ({kept, said},) * 4)
         # k of those it shows, past a hidden one among the first k it reads.
         self.assertEqual([i for i, _ in memory.search("写长篇", k=2)], [said, kept])
         lists.remove("app_names", "secret")

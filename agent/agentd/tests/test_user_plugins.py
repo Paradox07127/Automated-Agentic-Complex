@@ -112,6 +112,22 @@ class StoreTest(Scratch):
         self.assertEqual((entry["version"], entry["on"], entry["settings"][0]["value"]), ("1.1.0", True, "en"))
         self.assertEqual([a["id"] for a in entry["actions"]], ["translate", "explain"])
 
+    def test_no_import_restart_or_change_of_another_setting_undoes_what_the_user_set(self):
+        rows = [{**EXAMPLE["settings"][0], "key": key} for key in ("target", "second")]
+        store, source = self.store(), package(self.tmp / "src", changed(settings=rows))
+        store.confirm(store.stage(source)["token"])
+        staged = store.stage(source)["token"]
+        store.set(ID, settings={"target": "en"})  # while the import waits for the user's yes
+        store.confirm(staged)
+        store.set(ID, settings={"second": "en"})
+        manifest = self.tmp / "state" / "plugins" / ID / "plugin.json"
+        whole = manifest.read_bytes()
+        manifest.write_text("{", encoding="utf-8")
+        self.store().set(ID, on=False)  # a start at which it does not load
+        manifest.write_bytes(whole)
+        store = self.store()
+        self.assertEqual((store.values(ID), store.entry(ID)["on"]), ({"target": "en", "second": "en"}, False))
+
     def test_remove_deletes_files_and_state(self):
         store = self.store()
         store.confirm(store.stage(package(self.tmp / "src"))["token"])

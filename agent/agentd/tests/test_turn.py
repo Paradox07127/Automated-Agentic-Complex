@@ -239,6 +239,34 @@ class TurnTest(test_server.FeedServerCase):
                                   if i["data"]["turn_id"] in ended and i["data"]["event"] != "cancelled"], [])
                 self.assertEqual([e for e in server.registry.intents_since(gestures) if e.get("line_id") in ended], [])
 
+    def test_a_result_told_while_she_replies_waits_for_the_end_of_the_reply(self):
+        mouth = self.server.mouth = GatedMouth(support.Script(["今天先把资料整理完。", "然后我们一起看一遍。"]), character="aster")
+        reply_id, reply = self.line("今天做什么？")
+        self.assertTrue(mouth.idle.wait(support.HANG))
+        mouth.step()
+        self.server.start_line("result", "", scripted=("result", "资料整理好了。"), plain="资料整理好了。")
+        told = lambda: [i["data"]["line_id"] for i in self.server.feed.since(0) if i["event"] == "line"]  # noqa: E731
+        self.assertFalse(wait_for(lambda: "result" in told(), 0.3))
+        self.write_out(mouth, reply)
+        lines = told()
+        self.assertIn("result", lines)
+        self.assertNotIn(reply_id, lines[lines.index("result"):])
+
+    def test_the_voice_makes_one_line_at_a_time_also_past_one_stopped_while_it_waited(self):
+        engine = GatedEngine(asked := [])
+        self.addCleanup(engine.close)
+        relay = support.speech_relay(None, 1, engine=lambda _: engine)
+        for turn in ("first", "second", "third"):  # each ends the one before, whose clause under way is said to its end
+            utterance = relay.begin_utterance(turn, interrupt_policy="clause_end")
+            relay.add_clause(utterance, turn)
+            relay.end_utterance(utterance)
+            self.assertTrue(wait_for(lambda: asked))
+        self.assertFalse(wait_for(lambda: len(asked) > 1, 0.3))
+        for _ in range(GatedStream.CHUNKS + 1):
+            next(iter(engine.streams.values())).step()
+        self.assertTrue(wait_for(lambda: len(asked) > 1))
+        self.assertEqual(asked, [("first", "first"), ("third", "third")])
+
     def line(self, text):
         line_id = self.say(text)[1]["line_id"]
         return line_id, next(line for line in tuple(self.server._live_lines) if line.line_id == line_id)

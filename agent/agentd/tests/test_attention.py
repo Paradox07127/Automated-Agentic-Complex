@@ -374,6 +374,6 @@ class BlacklistChangeTest(unittest.TestCase):
                                          [attention.front_window(app) for app in ("zqopenapp", "zqsecretapp")]])
         places["typed"] = dump(timeline.inputs(0))
         places["timeline"] = dump([timeline.now(), [timeline.records(s["segment"]) for s in timeline.segments()],
-                                   server.summaries.latest()])
+                                   server.summaries.latest(), server.summaries.between(0, now + 1)])
         places["capture"] = dump([capture.window_text(), capture.view()])
         return places

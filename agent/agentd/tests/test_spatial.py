@@ -367,6 +367,17 @@ class ReceiptTest(SpatialCase):
         self.spatial.poll()
         self.assertNotIn(act, self.spatial.active)
 
+    def test_a_floor_seat_whose_end_the_renderer_never_tells_frees_her_body(self):
+        self.do("quiet_sit")
+        [seat] = self.spatial.active.values()
+        self.unity.clear()
+        self.now = seat["behavior"]["expires_at_ms"] / 1000
+        self.spatial.poll()
+        self.assertTrue(seat["exiting"])  # she is still getting up
+        self.now += spatial.EXIT_WAIT
+        self.spatial.poll()
+        self.assertEqual(self.spatial.active, {})
+
 
 def perform(generation):
     """A Performer's game action as it hands it to Spatial.offer."""
@@ -869,8 +880,8 @@ class BodyHolderTest(SpatialCase):
 
     def body(self, holder, blocks=()):
         self.rev = getattr(self, "rev", 0) + 1
-        self.spatial.body_state.update({"rev": self.rev, "at_ms": int(self.now * 1000), "holder": holder,
-                                        "blocks": list(blocks), "places": self.PLACES})
+        self.spatial.body_report({"rev": self.rev, "at_ms": int(self.now * 1000), "holder": holder,
+                                  "blocks": list(blocks), "places": self.PLACES})
 
     def test_a_renderer_whose_body_state_has_not_come_yet_is_sent_no_clip(self):
         self.spatial.set_capabilities("demo", {"perform": True})
@@ -880,15 +891,33 @@ class BodyHolderTest(SpatialCase):
         self.run_clock(0)
         self.assertEqual([m["clip"] for m in self.performs()], [{"id": "base_loop"}])
 
-    def test_while_the_user_drags_her_the_chooser_sends_nothing_on_her_body(self):
-        self.run_clock(1)
-        [loop] = self.performs()
-        self.body("drag", ["dragging"])
-        self.receipt(loop["behavior_id"], "cancelled", "user_drag")
-        self.sent.clear()
-        self.run_clock(5)
-        self.assertEqual(self.performs(), [])
-        self.body(None)
-        self.run_clock(1)
-        self.assertEqual([m["clip"] for m in self.performs()], [{"id": "base_loop"}])
-        self.assertValid()
+    def test_while_something_else_has_her_body_nothing_of_hers_is_on_it_and_all_goes_on_once_that_ends(self):
+        def played():
+            self.spatial.user_play(True)
+            self.body("user")
+            self.spatial.motion_state({"behavior_id": None, "origin": "user", "clip": "wave", "phase": "started", "resting": False, "busy": True})
+        free = lambda: self.body(None)  # noqa: E731
+        for name, take, end in (("drag", lambda: self.body("drag", ["dragging"]), free), ("pose", lambda: self.body("pose"), free),
+                                ("her own reaction", lambda: self.body("local"), free), ("the user's play", played, free),
+                                ("a play asked for", lambda: self.spatial.user_play(True), lambda: self.spatial.user_play(False)),
+                                ("the card table", lambda: self.spatial.table({"deal"}), lambda: self.spatial.table(None)),
+                                ("a cover", lambda: self.body("give_way", ["body_locked:give_way"]), free)):
+            with self.subTest(name):
+                self.setUp()
+                self.run_clock(1)
+                self.assertEqual(self.spatial.offer(perform(self.generation)), (True, None))
+                self.flush()
+                take()
+                self.flush()
+                if name not in ("the user's play", "a play asked for", "the card table"):  # the renderer ends it
+                    self.receipt(*self.unity, "cancelled", "user_drag")
+                self.assertEqual(self.unity, {})
+                self.sent.clear()
+                self.run_clock(5)
+                self.assertFalse(self.spatial.offer(perform(self.generation))[0])
+                self.assertEqual(self.performs(), [])
+                end()
+                self.run_clock(1)
+                self.assertEqual([m["clip"] for m in self.performs()], [{"id": "base_loop"}])
+                self.assertEqual(self.spatial.offer(perform(self.generation)), (True, None))
+                self.assertValid()

@@ -40,6 +40,7 @@ def probe():
     from observation import summary
     from personal.memory import Memory
     from personal.timed import merge
+    from voice.breeze_models import BreezeModels
     from support import fetch
 
     state = Path(sys.argv[sys.argv.index("--state-dir") + 1])
@@ -53,7 +54,7 @@ def probe():
                 turn_id=os.urandom(8).hex(), source="text", character_id="birch", persona_revision="1", user_text="I drink tea at nine",
                 reply="Noted", state="completed", started_at=time.time() - 1200)
 
-    asked = []  # every model call asked for
+    asked, resumed = [], []  # every model call asked for; the downloads an earlier run left, gone on with
     ask = SemanticService.run
 
     def run(service, purpose, *args, **kwargs):
@@ -88,7 +89,7 @@ def probe():
         agent = server.character_agent
         today = time.strftime("%Y-%m-%d")
         snapshot = {"caps": caps, "degraded": server.degraded, "mute": server.muted, "sent": server.egress.without_keys("sk-ant-" + "a1B2" * 12),
-                    "brief": [fetch(server, "GET", f"/brief/{query}")[0] for query in (f"day?date={today}", f"range?from={today}&to={today}")]}
+                    "resumed": resumed, "brief": [fetch(server, "GET", f"/brief/{query}")[0] for query in (f"day?date={today}", f"range?from={today}&to={today}")]}
         if os.environ.get("TEST_USER_COARSE"):
             for age in (2, 1):
                 assert fetch(server, "POST", "/user/coarse", {
@@ -230,6 +231,7 @@ def probe():
             patch.object(AgentdServer, "serve_forever", serve), patch.object(AgentdServer, "shutdown"), \
             patch.object(DiscoveryService, "_local_candidates", candidates), \
             patch.object(Performer, "prewarm"), \
+            patch.object(BreezeModels, "resume", lambda models: resumed.append("voice model")), \
             patch.object(SemanticService, "run", run):
         main()
     assert not paths.ui_runtime(state).exists(), "orderly shutdown left the daemon address published"
@@ -265,7 +267,8 @@ class PluginStartupTest(unittest.TestCase):
                 with self.subTest(on=on, shown=shown):
                     flags = [arg for i in IDS for arg in ("--plugin-on" if on else "--plugin-off", i)]
                     state = self.snapshot(*flags, directory=directory, settings={"share_screen_text": True}, TEST_SETTLE=shown)
-                    self.assertEqual((state["caps"]["plugins"], state["degraded"]), (dict.fromkeys(IDS, on), []))
+                    self.assertEqual((state["caps"]["plugins"], state["degraded"], state["resumed"]),
+                                     (dict.fromkeys(IDS, on), [], ["voice model"] if on else []))
                     self.assertEqual({"memory_extract", "observation_summary"} & set(state["asked"]),
                                      {"memory_extract", "observation_summary"} if on and shown == "shown" else set())
                     # Hidden, the screen intake takes nothing; shown, it takes the heartbeats.

@@ -29,7 +29,7 @@ from personal.episodes import Episodes  # noqa: E402
 from daemon.agentd_server import AgentdServer  # noqa: E402
 from daemon import announce, start_sessions  # noqa: E402
 from daemon.arguments import parse_args  # noqa: E402
-from infra import schema  # noqa: E402
+from infra import plugins, schema  # noqa: E402
 from infra.tokens import read_token, write_secret  # noqa: E402
 from infra.paths import COMPANION_BUNDLE  # noqa: E402
 from infra.store import open_store  # noqa: E402
@@ -232,6 +232,9 @@ class ServerTest(unittest.TestCase):
         self.assertEqual(self.server.broker.granted, set())
         hook.join(5)
         self.assertEqual(result["body"], {})
+        self.server.broker.window = 0.1
+        with unittest.mock.patch.dict(plugins.resolved, coding_sessions=False):  # a session begun before still asks here
+            self.hook("claude", "PermissionRequest", tool_name="Bash", tool_input={"command": "npm test"})
         self.assertEqual((self.server.broker.pending(), self.server.registry.snapshot()["sessions"]), ([], []))
 
     def test_danger_past_the_clipped_summary_is_still_judged(self):
