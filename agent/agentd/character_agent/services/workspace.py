@@ -10,6 +10,7 @@ import threading
 import time
 import unicodedata
 from infra import paths
+from infra.mcp_stdio import schema
 from infra.platform import name_alias
 from infra.store import open_private_db
 from infra.canonical_json import dump
@@ -175,10 +176,6 @@ def _version(target, version):
     store = target.parent / VERSIONS
     if store.is_symlink() or store.is_junction(): raise WorkspaceError('path_not_allowed', 'The version store is a link')
     return store / f'{target.name}.v{version}'
-
-
-def _schema(properties, required=()):
-    return {'type': 'object', 'properties': properties, 'required': list(required), 'additionalProperties': False}
 
 
 def _scope(row):
@@ -551,10 +548,10 @@ class WorkspaceService:
             {'name': 'artifact_write', 'description': 'Write a UTF-8 text, data, or source-code file for the user. It goes to the app\'s own folder, needs no folder or approval and never '
                 'overwrites the user\'s originals. Writing a path again replaces its content; the user can go back to the content before. '
                 'Returns absolute_path: tell the user the file\'s name and the folder it is in.',
-             'input_schema': _schema({'path': {**text, 'description': 'The file\'s name, or a path under that folder, e.g. "summary.md".'},
-                                     'content': {'type': 'string', 'maxLength': MAX_BYTES, 'description': 'The complete file content.'}}, ['path', 'content'])},
+             'input_schema': schema({'path': {**text, 'description': 'The file\'s name, or a path under that folder, e.g. "summary.md".'},
+                                    'content': {'type': 'string', 'maxLength': MAX_BYTES, 'description': 'The complete file content.'}}, ['path', 'content'])},
             {'name': 'artifact_read', 'description': 'Read back an artifact written in this run before you check or revise it. It reads only this run\'s outputs, not the user\'s originals.',
-             'input_schema': _schema({'path': text}, ['path'])},
+             'input_schema': schema({'path': text}, ['path'])},
             {'name': 'document_read', 'description': 'Read the text of a PDF, Word (.docx), Excel (.xlsx) or PowerPoint (.pptx) file on this computer. '
                 'path is the file\'s absolute path, or a path relative to a folder the user gave this chat. What they gave it is read at once; '
                 'for another file they may first be asked, as when your own tools read it. '
@@ -562,9 +559,9 @@ class WorkspaceService:
                 'Returns the title, the page, sheet or slide count and the text of each. next_offset null means you have it to the end; else the text '
                 'was cut there: call again with the same path, first and last and with that offset to read on. '
                 'It only reads; other formats are refused.',
-             'input_schema': _schema({'path': {'type': 'string', 'maxLength': 4096},
-                                     'first': {'type': 'integer', 'minimum': 1}, 'last': {'type': 'integer', 'minimum': 1},
-                                     'offset': {'type': 'integer', 'minimum': 0, 'description': 'Characters to skip: the next_offset of the call before.'}}, ['path'])},
+             'input_schema': schema({'path': {'type': 'string', 'maxLength': 4096},
+                                    'first': {'type': 'integer', 'minimum': 1}, 'last': {'type': 'integer', 'minimum': 1},
+                                    'offset': {'type': 'integer', 'minimum': 0, 'description': 'Characters to skip: the next_offset of the call before.'}}, ['path'])},
         ]
 
     def call(self, name, args, *, scope_id, run_id, is_current=lambda: True, previous_run_id=None):
