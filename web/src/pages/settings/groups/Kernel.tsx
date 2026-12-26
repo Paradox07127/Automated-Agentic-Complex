@@ -12,7 +12,7 @@ import { SettingsCtx, useSettings } from '../ctx';
 import { unreadText } from '../diag';
 import { effortOptions, modelOptions, providerOptions, type ProviderProfile } from '../fields';
 import { selectedKernel } from '../flip';
-import { labelOf } from '../registry';
+import { engineAccount, labelOf, localExecutable } from '../registry';
 import { SetRow } from '../SetRow';
 import { SetSection } from '../SetSection';
 import { runtimeError } from '../../../domain/runtimeError';
@@ -249,19 +249,13 @@ function OtherSections({ acp, background, mainKey, models: kernelModels }: { acp
   const { model, ro, agentdOff, runtime, models } = useSettings();
   const c = useControls();
   const selected = String(model.value('kernel'));
-  const isAcp = selected === 'acp';
+  const { isAcp, dsh, acctShown, keyed, login: canLogin } = engineAccount(model.vals);
   const savedAgent = runtime!.wire.acp_agent;
-  // DeepSeek Harness has no ACP sign-in: its own choice of the DeepSeek account or the app's DeepSeek key.
-  const dsh = isAcp && model.value('acpAgent') === 'deepseek-harness';
   // A method that takes an API key or a gateway needs input this page does not collect.
   const savedMethods = (acp.list?.find((a) => a.id === savedAgent)?.probe?.auth_methods ?? []).filter(
     (m) => !m._meta || !('api-key' in m._meta || 'gateway' in m._meta),
   );
-  const loginShown = runtime!.selected === selected &&
-    (dsh ? runtime!.wire.auth_source === 'existing_login' : isAcp ? !!savedAgent : runtime!.wire.auth_source !== 'api_key');
-  // Two ways to pay: the account's own plan, or an API key.
-  const acctShown = selected === 'codex' || dsh;
-  const keyed = acctShown && model.value('acct') === 'api_key';
+  const loginShown = runtime!.selected === selected && canLogin;
   const keyProvider = dsh ? 'deepseek' : 'openai';
   const list = kernelModels.lists[mainKey] ?? null;
   const mainModel = String(model.value('mainModel') ?? '');
@@ -425,9 +419,7 @@ function RunSection() {
   const { t } = useTranslation('settingsGroups');
   const { model } = useSettings();
   const selected = String(model.value('kernel'));
-  // Codex and Claude Code run only the installed CLI; the source choice is Pi's.
-  const local = selected === 'codex' || selected === 'claude' || (selected === 'pi' && model.value('runsrc') === 'local');
-  const exeRow = local && (
+  const exeRow = localExecutable(model.vals) && (
     <PathRow id="exe" desc={t('kernel.exe.descAuto')} value={String(model.value('exe') || t('kernel.exe.auto'))} pick={(files) => files.pickFile({ purpose: 'runtime_executable' })} none={t('kernel.exe.noFile')} />
   );
   if (selected === 'pi') return <KernelPi>{exeRow}</KernelPi>;

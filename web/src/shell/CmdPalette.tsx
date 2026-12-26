@@ -7,7 +7,8 @@ import { post, postWork, seg, stopWork } from '../bridge/agentd';
 import { keyText } from '../bridge/platformText';
 import { useDeskConversations } from '../data/conversations';
 import { useMemory } from '../data/memory';
-import { refreshRuntime } from '../data/runtime';
+import { refreshRuntime, useRuntimePublic } from '../data/runtime';
+import { useRuntimeSnapshot } from '../data/runtimeSnapshot';
 import { TASKS_KEY, tasksPage } from '../data/tasksBase';
 import { gameClips } from '../design/gameClips.generated';
 import i18next from '../i18n';
@@ -23,6 +24,10 @@ import { PLUGIN_TABLE_KEY, pluginActions, readPluginTable } from './pluginTable'
 import { failedOp, look, lookTarget, openQuickInput, quiet, quietEnd, stopSpeech } from './desktopOps';
 import { dealCards } from '../surfaces/desktop/cards/deal';
 import { runtimeProblem } from '../pages/settings/runtimeProblem';
+import { MODELS_QUERY } from '../pages/settings/api';
+import { modelVals, runtimeVals } from '../pages/settings/fields';
+import { usePerms } from '../pages/settings/perms';
+import { matchingSettings, pluginsSavedOn, searchSettings } from '../pages/settings/registry';
 import { openTaskChat } from './chatInput';
 import { useDevMode } from './devMode';
 import { navigate } from './nav';
@@ -137,10 +142,19 @@ export function CmdPalette({ routes, onClose, onFlip }: { routes: PageRoute[]; o
   const tasks = useQuery({ ...tasksPage(reads), enabled: reads.sessions || reads.agent, staleTime: 0 });
   const memory = useMemory({ enabled: searching, staleTime: 30_000 });
   const topics = useDeskConversations({ enabled: searching && chatOn, staleTime: 30_000 });
+  const matches = useMemo(() => matchingSettings(query), [query, t]);
+  const { perms } = usePerms(getBridge(), matches.some((r) => r.permission));
+  const engine = chatOn && saved != null && saved[pluginKey('light_ai')] !== false && matches.some((r) => r.group === 'kernel');
+  const runtime = useRuntimePublic({ enabled: engine, select: runtimeVals }).data;
+  const models = useQuery({ ...MODELS_QUERY, enabled: engine && runtime?.kernel === 'pi', select: modelVals }).data;
+  const services = useRuntimeSnapshot()?.services;
+  const settings = useMemo(() => saved && matches.length
+    ? searchSettings(matches, { ...saved, ...runtime, ...models }, pluginsSavedOn(plugins, saved), () => dev, perms, services)
+    : [], [matches, saved, runtime, models, plugins, dev, perms, services]);
   // Rows' hover moves the selection; the list is built again only when what it lists changes.
   const hits = useMemo(
-    () => paletteItems(query, routes, { tasks: tasks.data?.tasks ?? [], facts: memory.data?.facts ?? [], conversations: (chatOn && topics.data) || [] }, keys, plugins, { dev, saved: saved ?? null, quietOn }, pluginActions(table.data), manual),
-    [query, routes, tasks.data, memory.data, chatOn, topics.data, keys, plugins, dev, saved, quietOn, table.data, manual],
+    () => paletteItems(query, routes, { tasks: tasks.data?.tasks ?? [], facts: memory.data?.facts ?? [], conversations: (chatOn && topics.data) || [], settings }, keys, plugins, { dev, saved: saved ?? null, quietOn }, pluginActions(table.data), manual),
+    [query, routes, tasks.data, memory.data, chatOn, topics.data, keys, plugins, dev, saved, quietOn, table.data, manual, settings],
   );
   // By key: rows the index read adds later do not move the selection off the row picked.
   const sel = Math.max(0, hits.findIndex((h) => h.key === selKey));

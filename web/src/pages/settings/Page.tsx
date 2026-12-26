@@ -34,7 +34,7 @@ import { KeysGroup } from './groups/Keys';
 import { SeeGroup } from './groups/See';
 import { useSettingsModel } from './model';
 import { permUsers, usePerms } from './perms';
-import { DEFAULT_GROUP, entryTarget, groupLabel, groupOf, labelOf, isGroup, NATIVE_GROUPS, NEEDS_AGENTD, pluginsSavedOn, rowOf, searchSettings, type RegEntry, type RowGroup } from './registry';
+import { DEFAULT_GROUP, entryTarget, groupLabel, groupOf, labelOf, isGroup, matchingSettings, NATIVE_GROUPS, NEEDS_AGENTD, pluginsSavedOn, rowOf, searchSettings, type RegEntry, type RowGroup } from './registry';
 import type { GroupId } from '../../domain/pageTabs';
 import { SearchResults } from './SearchResults';
 import { SetNav, SetSearch } from './SetNav';
@@ -271,7 +271,7 @@ export function SettingsBody({ features = false, board }: { features?: boolean; 
     pageReset,
     setPageReset,
   };
-  const results = !features && q.trim() ? searchSettings(q, model.vals, pluginsOn, (id) => devMode || id === item, perms.every((p) => p.state !== 'loading')) : null;
+  const results = !features && q.trim() ? searchSettings(matchingSettings(q), model.vals, pluginsOn, (id) => devMode || id === item, perms, shell?.services) : null;
   const view = results ? 'search' : group;
 
   // settingIn on mount; settingChange on the list whenever another group or the search takes it.

@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { useEffect, type ReactElement } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { settled } from '../../../shell/toast';
@@ -100,11 +100,8 @@ export interface FeatureSettingsProps {
   components: Components;
 }
 
-/** The plug-ins that have no rows of their own. */
-export const NO_ROWS: ReadonlySet<PluginId> = new Set(['external_access', 'card_game']);
-
 /** A plug-in's own settings rows by its id, its switch left out: in its details on the canvas. */
-export function FeatureSettings({ plugin, services, components }: FeatureSettingsProps) {
+export function FeatureSettings({ plugin, services, components }: FeatureSettingsProps): ReactElement | null {
   const { t } = useTranslation(['settingsGroups', 'settings']);
   const c = useControls();
   const { diag, goRow } = useSettings();
@@ -164,7 +161,8 @@ export function FeatureSettings({ plugin, services, components }: FeatureSetting
       return <ServiceCards s={services} ids={['mocap']} components={components} />;
     case 'dance':
       return <SetRow id="danceCache" title={labelOf('danceCache')} desc={t('danceCacheDesc')} indent control={c.slider('danceCache')} />;
-    default:
+    case 'external_access':
+    case 'card_game':
       return null;
   }
 }

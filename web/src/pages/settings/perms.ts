@@ -61,7 +61,7 @@ export function useNoMicrophone(): boolean {
 }
 
 /** The permission rows with the states the shell reports; a kind it leaves out (Windows asks for the microphone and notifications only) reads `unsupported`. */
-export function usePerms(bridge: AgenticComplexBridge) {
+export function usePerms(bridge: AgenticComplexBridge, enabled = true) {
   const [reading, setReading] = useState<'loading' | 'unread' | Partial<Record<PermissionKind, PermissionState>>>('loading');
   const recheckPerms = useCallback(
     async (kind?: PermissionKind): Promise<PermissionState | null> => {
@@ -76,7 +76,9 @@ export function usePerms(bridge: AgenticComplexBridge) {
     },
     [bridge],
   );
-  useEffect(() => void recheckPerms(), [recheckPerms]);
+  useEffect(() => {
+    if (enabled) void recheckPerms();
+  }, [enabled, recheckPerms]);
   const perms = useMemo(
     () =>
       PERM_FEATURES.map(([kind, features]): PermRow => ({

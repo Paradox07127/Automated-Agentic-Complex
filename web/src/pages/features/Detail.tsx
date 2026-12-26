@@ -22,9 +22,9 @@ import { FirstUseLine } from '../settings/firstUse';
 import { permMissingText, type PermRow, unconfirmed } from '../settings/perms';
 import { type Components, useMissing } from '../settings/groups/Components';
 import { ForgetRows } from '../settings/groups/Data';
-import { FeatureSettings, NO_ROWS } from '../settings/groups/FeatureRows';
+import { FeatureSettings } from '../settings/groups/FeatureRows';
 import type { Services } from '../settings/groups/ServicesData';
-import { featureRows, groupOf, labelOf, OFF_ROWS } from '../settings/registry';
+import { featureRows, featureRowShown, groupOf, labelOf, OFF_ROWS } from '../settings/registry';
 import { costText, entriesOf, iconOf, nameOf, type FeatureEntry } from './entries';
 import { TAG_TONE, type FeatureGraph } from './graph';
 import styles from './board.module.css';
@@ -131,7 +131,7 @@ export function FeatureDetail({ id, graph, items, on, services, components, onPi
   const named = (x: string) => nameOf(x, itemOf(x)?.user);
   // Turned off, these lose their last running prerequisite.
   const stops = isOn ? drives.filter((d) => on(d) && itemOf(d)!.requires.some((r) => r.split('|').includes(id) && !r.split('|').some((x) => x !== id && on(x)))) : [];
-  const rows = featureRows(id).filter((r) => groupOf(r) === 'features');
+  const rows = featureRows(id).filter((r) => groupOf(r) === 'features' && featureRowShown(r, model.vals, services.records.data));
   const entries = entriesOf(itemOf(id)!);
   const to = PLUGIN_OPEN[id];
   const showcase = SHOWCASE_ITEMS.find((s) => s.id === id)!;
@@ -259,7 +259,7 @@ export function FeatureDetail({ id, graph, items, on, services, components, onPi
           {t('featureBoard.settings')}
           {!isOn && rows.length > 0 && <small>{t('featureBoard.settingsOff')}</small>}
         </h4>
-        {isOn && !NO_ROWS.has(id) ? (
+        {isOn && rows.length ? (
           <div className={styles.rows}>
             <SRowCompactScope>
               <FeatureSettings plugin={id} services={services} components={components} />

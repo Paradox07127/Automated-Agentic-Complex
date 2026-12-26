@@ -1,6 +1,9 @@
 import { useCallback, useContext, useMemo } from 'react';
 import { SettingsCtx } from './ctx';
 import type { Vals } from './fields';
+import type { PermRow } from './perms';
+import type { RuntimeService } from '../../bridge/runtimeSnapshot';
+import { voiceInterface, VOICES } from '../../../../protocol/ui-bridge/services.mts';
 import { getBridge } from '../../bridge';
 import { SETTING_GROUPS, type GroupId } from '../../domain/pageTabs';
 import i18next, { tKey } from '../../i18n';
@@ -68,6 +71,7 @@ export interface RegEntry {
   label: string;
   keywords: string;
   deletesData: boolean;
+  permission: boolean;
 }
 
 type Section = keyof Resources['settings']['sections'];
@@ -214,6 +218,7 @@ export const REGISTRY: RegEntry[] = [...new Set([...RAW, ...TABLE.keys()])].map(
     return tKey(`settings:keywords.${id}`);
   },
   deletesData: DELETES.has(id),
+  permission: section === 'permissions' && id !== 'perms',
 }));
 
 const BY_ID: ReadonlyMap<string, RegEntry> = new Map(REGISTRY.map((r) => [r.id, r]));
@@ -305,21 +310,56 @@ const CARD_OWNER: ReadonlyMap<string, PluginId> = (() => {
   return m;
 })();
 
-/** Rows their group draws only under a condition the other gates do not cover; search lists them only while it holds. */
-const DRAWN_WHEN: Readonly<Record<string, (value: (id: string) => unknown) => boolean>> = {
+export function engineAccount({ kernel, acpAgent, acct }: Vals) {
+  const isAcp = kernel === 'acp';
+  const dsh = isAcp && acpAgent === 'deepseek-harness';
+  const acctShown = kernel === 'codex' || dsh;
+  const login = dsh ? acct === 'existing_login' : isAcp ? !!acpAgent : acct !== 'api_key';
+  return { isAcp, dsh, acctShown, login, keyed: acctShown && acct === 'api_key' };
+}
+
+export const localExecutable = ({ kernel, runsrc }: Vals) => kernel === 'codex' || kernel === 'claude' || (kernel === 'pi' && runsrc === 'local');
+const compatible = (v: Vals) => v.svc === 'compatible';
+const DRAWN_WHEN: Readonly<Record<string, (v: Vals) => boolean>> = {
   desktopShortcut: () => getBridge().capabilities.desktopShortcut,
-  acpAgent: (value) => value('kernel') === 'acp',
-  apiBase: (value) => !['chatgpt', 'deepseek', 'xai', 'pi_catalog', 'compatible'].includes(String(value('svc') ?? 'chatgpt')),
+  acpAgent: (v) => v.kernel === 'acp',
+  acct: (v) => engineAccount(v).acctShown,
+  apikey: (v) => v.kernel === 'pi' ? !!v.svc && v.svc !== 'chatgpt' : engineAccount(v).keyed,
+  kernelLogin: (v) => engineAccount(v).login,
+  exe: localExecutable,
+  apiBase: (v) => v.svc === 'anthropic' || v.svc === 'openai',
+  svc_llm: compatible,
+  ctxWindow: compatible,
+  images: compatible,
+  reasoning: compatible,
+  think: (v) => compatible(v) ? v.reasoning === true : !!v.chatModel,
 };
 
-/** The rows a search finds: those their group draws now. `dev`: whether a developer row shows; `perms`: the permission rows are read. */
-export function searchSettings(q: string, vals: Vals, plugins: PluginState, dev: (id: string) => boolean, perms: boolean): RegEntry[] {
+/** Match the text first so the palette reads the engine or permissions only for a matching query. */
+export function matchingSettings(q: string): RegEntry[] {
   const needle = q.trim().toLowerCase();
-  if (!needle) return [];
-  const pi = vals.kernel === 'pi';
-  return REGISTRY.filter((r) => `${r.label} ${r.section} ${r.keywords}`.toLowerCase().includes(needle)
-    && SHOWN_WHEN[r.id]?.(vals) !== false && DRAWN_WHEN[r.id]?.((id) => vals[id]) !== false && !(pi ? NOT_PI_ROWS : PI_ONLY_ROWS).has(r.id) && rowShown(r.id, plugins, dev(r.id))
-    && (perms || r.id === 'perms' || r.section !== i18next.t('settings:sections.permissions')));
+  return needle ? REGISTRY.filter((r) => `${r.label} ${r.section} ${r.keywords}`.toLowerCase().includes(needle)) : [];
+}
+
+type ServiceModes = Record<'motion' | 'mocap', Pick<RuntimeService, 'mode'>>;
+
+/** A disabled card and search list only the settings its chosen service will draw. */
+export function featureRowShown(id: string, vals: Vals, services: ServiceModes | undefined): boolean {
+  if (id === 'voiceUnload') return vals.voiceProvider === VOICES.breeze.builtin || vals.voiceProvider === VOICES.gsv.builtin;
+  if (id === 'voiceInlineSounds') return voiceInterface(vals.voiceProvider) === 'breeze';
+  if (id === 'motionToken' || id === 'mocapToken') {
+    const mode = services?.[id === 'motionToken' ? 'motion' : 'mocap'].mode;
+    return mode === 'url' || mode === 'local';
+  }
+  return ROW_PLUGIN[id] !== 'motion_generation' || services?.motion.mode !== 'off';
+}
+
+export function searchSettings(rows: RegEntry[], vals: Vals, plugins: PluginState, dev: (id: string) => boolean, perms: readonly PermRow[], services: ServiceModes | undefined): RegEntry[] {
+  const hidden = vals.kernel === 'pi' ? NOT_PI_ROWS : PI_ONLY_ROWS;
+  return rows.filter(({ id, group, permission }) => SHOWN_WHEN[id]?.(vals) !== false && DRAWN_WHEN[id]?.(vals) !== false
+    && (group !== 'features' || featureRowShown(id, vals, services))
+    && !hidden.has(id) && (vals.kernel || !NOT_PI_ROWS.has(id)) && rowShown(id, plugins, dev(id))
+    && (!permission || perms.some((p) => p.kind === id && p.state !== 'loading' && p.state !== 'unsupported')));
 }
 
 /** The page a found row is on. */

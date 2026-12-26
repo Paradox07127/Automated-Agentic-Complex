@@ -4,7 +4,7 @@ import i18next from '../i18n';
 import { settingPath } from '../domain/pageTabs';
 import { INNER, RIGHT, rightBlock } from '../pages/home/rightKeys';
 import type { Vals } from '../pages/settings/fields';
-import { entryTarget, groupLabel, searchSettings } from '../pages/settings/registry';
+import { entryTarget, groupLabel, type RegEntry } from '../pages/settings/registry';
 import { type PluginId, PLUGINS } from '../../../protocol/plugins/plugins.generated.mts';
 import { navRoute, pageTitle, type NavTarget, type PageId } from './nav';
 import { pluginState, type PluginState } from './plugins';
@@ -21,6 +21,7 @@ export interface PaletteIndex {
   facts: readonly Fact[];
   /** The topics of the character on the desktop. */
   conversations: readonly WireConversation[];
+  settings: readonly RegEntry[];
 }
 
 /** Turns a plug-in on or off as its card on 功能 does, `with` (prerequisites to turn on) saved with it. */
@@ -94,7 +95,7 @@ interface Place {
 const places = (): Place[] =>
   [...RIGHT, ...INNER].flatMap((k): Place[] => (k.to && k.to.page !== 'features' ? [{ id: k.id, title: k.title, icon: k.icon, to: k.to, block: (plugins: PluginState) => rightBlock(k, plugins), ...(k.dev ? { dev: true as const } : {}) }] : []));
 
-/** Items in display order. `saved`: the values config.json holds, null while unread; `pi`: whether the kernel is Pi, null while unread. */
+/** Items in display order. `saved`: the values config.json holds, null while unread. */
 export function paletteItems(
   query: string,
   routes: PageRoute[],
@@ -241,12 +242,10 @@ export function paletteItems(
       .map(({ id, f }) => ({ key: `file-${id}-${f.path}`, label: f.name, icon: 'narrate' as const, hint: t('shell:palette.hit.file'), run: { kind: 'nav' as const, target: { page: 'tasks', sel: id } as NavTarget } })),
   ];
   // The rows 设置's own search finds, without those that are actions above.
-  const settings: PaletteItem[] = saved
-    ? searchSettings(q, saved, plugins, () => dev, true)
-        .filter((r) => !r.id.startsWith('plugins.') && r.id !== 'onb')
-        .slice(0, MAX_SETTINGS)
-        .map((r) => ({ key: `setting-${r.id}`, group: t('common:nav.settings'), label: r.label, hint: r.group.startsWith('@') ? r.section : r.group === 'features' ? t('common:nav.features') : groupLabel(r.group), run: { kind: 'nav' as const, target: entryTarget(r) } }))
-    : [];
+  const settings: PaletteItem[] = index.settings
+    .filter((r) => !r.id.startsWith('plugins.') && r.id !== 'onb')
+    .slice(0, MAX_SETTINGS)
+    .map((r) => ({ key: `setting-${r.id}`, group: t('common:nav.settings'), label: r.label, hint: r.group.startsWith('@') ? r.section : r.group === 'features' ? t('common:nav.features') : groupLabel(r.group), run: { kind: 'nav' as const, target: entryTarget(r) } }));
   const hits = found.map((h) => ({ ...h, group: t('shell:palette.found', { count: found.length }) }));
   // What the query itself can become: her answer in the current topic, or a task she does in the background.
   const directGroup = t('shell:palette.groups.direct');

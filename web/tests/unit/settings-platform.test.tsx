@@ -48,5 +48,8 @@ describe('settings on the Windows shell', () => {
     await waitFor(() => expect(row('microphone')?.textContent).toContain('已允许'));
     for (const id of [...MAC_ONLY, 'notifications']) expect(row(id), id).toBeNull();
     expect(document.body.textContent).not.toContain('此系统不需要');
+    fireEvent.change(screen.getByRole('textbox', { name: '搜索设置' }), { target: { value: '系统权限' } });
+    expect(await screen.findByRole('button', { name: /麦克风与语音识别/ })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /屏幕录制/ })).toBeNull();
   });
 });

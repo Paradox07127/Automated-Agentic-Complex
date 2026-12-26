@@ -6,6 +6,7 @@ import { getBridge } from '../../src/bridge';
 import type { AgentdResponse } from '../../src/bridge/protocol';
 import { FACTS_KEY, type MemoryView } from '../../src/data/memory';
 import { createQueryClient } from '../../src/data/queryClient';
+import { RUNTIME_QUERY } from '../../src/data/runtime';
 import { pick, TASKS, WIRE_WORK } from '../../src/mock/fixtures';
 import { T1, T2, T3, T4, T8 } from '../../src/mock/fixtures/ids';
 import { WIRE_FACTS } from '../../src/mock/fixtures/wire/memory';
@@ -280,6 +281,29 @@ it('⌘K lists a developer setting only in 开发者模式', async () => {
   expect(screen.queryByRole('option', { name: new RegExp(`^${labelOf('logdir')}`) })).toBeNull();
 });
 
+it('search follows the engine in use while the palette stays open', async () => {
+  const client = createQueryClient();
+  let engine = runtime('pi');
+  serve((_, path) => path === '/character/runtime' ? { status: 200, body: engine } : null);
+  render(<QueryClientProvider client={client}><Palette onClose={() => {}} /></QueryClientProvider>);
+  const input = screen.getByRole('combobox');
+  fireEvent.change(input, { target: { value: '模型提供方' } });
+  expect(await screen.findByRole('option', { name: /^模型提供方/ })).toBeTruthy();
+  engine = runtime(null);
+  act(() => void client.setQueryData(RUNTIME_QUERY.queryKey, engine));
+  await waitFor(() => expect(screen.queryByRole('option', { name: /^模型提供方/ })).toBeNull());
+  fireEvent.change(input, { target: { value: '对话思考强度' } });
+  await choose(/^对话思考强度/);
+  expect(window.location.hash).toContain('item=mainEffort');
+});
+
+it('lists only permission rows the shell has', async () => {
+  vi.spyOn(getBridge().permissions, 'status').mockResolvedValue({ microphone: 'granted' });
+  mount('系统权限');
+  expect(await screen.findByRole('option', { name: /^麦克风与语音识别/ })).toBeTruthy();
+  expect(screen.queryByRole('option', { name: /^屏幕录制/ })).toBeNull();
+});
+
 it.each([
   [false, /已关闭/],
   [true, /需重启后台服务/],
@@ -296,12 +320,12 @@ it.each([
   expect(window.location.hash).toContain('item=plugins.light_ai');
 });
 
-it('search reads no tasks, sessions or conversations while their plug-ins are off', async () => {
+it('search reads no tasks, sessions, conversations or models while their plug-ins are off', async () => {
   const spy = serve();
   setPlugins({ 'plugins.light_ai': false, 'plugins.personal_agent': false, 'plugins.coding_sessions': false });
-  mount('周报');
+  mount('模型提供方');
   await waitFor(() => expect(spy.mock.calls.some(([, path]) => path === '/memory')).toBe(true));
-  expect(spy.mock.calls.map(([, path]) => path).filter((p) => /^\/(agent|work|sessions|conversations)/.test(p))).toEqual([]);
+  expect(spy.mock.calls.map(([, path]) => path).filter((p) => /^\/(agent|work|sessions|conversations|model|character\/runtime)/.test(p))).toEqual([]);
 });
 
 it('Enter on the full name of a plug-in action runs it, though the manual has the same words', async () => {

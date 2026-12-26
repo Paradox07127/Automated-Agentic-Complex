@@ -142,6 +142,17 @@ describe('what a feature sends out', () => {
 });
 
 describe('功能 canvas', () => {
+  it('does not promise a service token when the built-in service needs none', async () => {
+    setPlugins({ 'plugins.motion_generation': false });
+    await mount('&item=plugins.motion_generation');
+    const panel = within(await screen.findByRole('complementary'));
+    expect(await panel.findByRole('group', { name: '去噪步数' })).toBeTruthy();
+    expect(panel.queryByRole('group', { name: '动作生成服务令牌' })).toBeNull();
+    await act(async () => void fireEvent.click(panel.getByRole('button', { name: '开启' })));
+    expect(await panel.findByRole('group', { name: '动作组件' })).toBeTruthy();
+    expect(panel.getByRole('group', { name: '去噪步数' })).toBeTruthy();
+  });
+
   it('lets 附带截图 be set from 电脑操作 while 屏幕识读 is off', async () => {
     pluginsOn('light_ai', 'computer_use');
     await mount('&item=plugins.computer_use');
