@@ -7,6 +7,8 @@ import { createFakeBridge } from '../../src/bridge/fake';
 import type { AgenticComplexBridge } from '../../src/bridge/protocol';
 import type { RuntimeSnapshot } from '../../src/bridge/runtimeSnapshot';
 import { followSettings } from '../../src/data/accessReset';
+import { DESK_TOPICS, seenKey } from '../../src/data/conversations';
+import { FACTS_KEY } from '../../src/data/memory';
 import { createQueryClient } from '../../src/data/queryClient';
 import { PageReads } from '../../src/features/fix';
 import { FeaturesPage } from '../../src/pages/features/Page';
@@ -132,7 +134,12 @@ describe('states and navigation', () => {
     let finish!: () => void;
     const fake = createFakeBridge({ surface: 'main', still: true });
     window.agenticComplex = { ...fake, settings: { ...fake.settings, wipeLocalData: () => new Promise<void>((r) => (finish = r)) } };
-    await mount('&group=privacy');
+    let qc!: QueryClient;
+    await mount('&group=privacy', 'still=1&', SettingsPage, (client) => { qc = client; });
+    qc.setQueryData(DESK_TOPICS, [{ title: 'old topic' }]);
+    localStorage.setItem(seenKey('a'), '{"topic":4}');
+    let late!: (value: string) => void;
+    const facts = qc.prefetchQuery({ queryKey: FACTS_KEY, queryFn: () => new Promise<string>((r) => { late = r; }) });
     await act(async () => fireEvent.click(await screen.findByRole('button', { name: '删除全部' })));
     const paper = () => screen.queryByRole('alertdialog');
     await act(async () => fireEvent.click(within(paper()!).getByRole('button', { name: '删除全部' })));
@@ -143,6 +150,11 @@ describe('states and navigation', () => {
     expect(paper()?.textContent).toContain('删除所有本地数据？');
     await act(async () => finish());
     expect(paper()).toBeNull();
+    late('old memory');
+    await facts;
+    // A search reopened at once must not show old topics or an older read that only just arrived.
+    expect([qc.getQueryData(DESK_TOPICS), qc.getQueryData(FACTS_KEY)]).toEqual([undefined, undefined]);
+    expect(localStorage.getItem(seenKey('a'))).toBeNull();
   });
 
   it('closes a confirm whose action failed, says why, and leaves the page usable', async () => {

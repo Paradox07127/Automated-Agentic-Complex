@@ -1,4 +1,4 @@
-import type { QueryClient } from '@tanstack/react-query';
+import type { Query, QueryClient } from '@tanstack/react-query';
 import type { SettingsChange, Unsubscribe } from '../bridge/protocol';
 import { BLACKLIST_KEY } from './blacklist';
 import { DIAG_STATE_KEY } from './diag';
@@ -21,6 +21,14 @@ export const isAccessChange = (ids: readonly string[]) => ids.some((id) => ACCES
 /** Drops every cached read of what agentd recorded or lets the pages see; open pages read again. */
 export function dropRecordReads(client: QueryClient): void {
   for (const queryKey of [['today'], ['overview'], ['memory'], ['observe'], ['brief'], EPISODES_KEY, BLACKLIST_KEY, DIAG_STATE_KEY]) void client.resetQueries({ queryKey });
+}
+
+/** A full wipe covers chat, tasks, granted folders and logs too. Even a partial failure may have deleted them.
+ *  Remove unused reads (their keys may contain search text) and reset open ones, cancelling replies from before the wipe. */
+export function dropLocalReads(client: QueryClient): void {
+  const cleared = ({ queryKey: [area, kind] }: Query) => area !== 'settings' || kind === 'scopes';
+  client.removeQueries({ predicate: (q) => cleared(q) && q.getObserversCount() === 0 });
+  void client.resetQueries({ predicate: cleared });
 }
 
 /** A change made outside the pages reads the saved values again; one of a privacy row also drops the records read under the old one. */

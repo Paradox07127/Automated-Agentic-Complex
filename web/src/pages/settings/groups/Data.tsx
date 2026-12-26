@@ -1,4 +1,7 @@
+import { useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
+import { dropLocalReads } from '../../../data/accessReset';
+import { forgetSeenTurns } from '../../../data/conversations';
 import { getBridge } from '../../../bridge';
 import { AgentdCallError } from '../../../bridge/agentd';
 import i18next from '../../../i18n';
@@ -78,6 +81,7 @@ export function DataSections() {
   const { model, ro: groupRo } = useSettings();
   const c = useControls();
   const bridge = getBridge();
+  const client = useQueryClient();
   const wipe = () =>
     model.ask({
       title: t('data.wipe.title'),
@@ -87,8 +91,11 @@ export function DataSections() {
       note: t('data.wipe.note'),
       confirmLabel: t('data.wipe.confirm'),
       onConfirm: () =>
-        bridge.settings.wipeLocalData().then(
-          () => model.notify({ message: t('data.wipe.done'), severity: 'success' }),
+        bridge.settings.wipeLocalData().finally(() => dropLocalReads(client)).then(
+          () => {
+            forgetSeenTurns();
+            model.notify({ message: t('data.wipe.done'), severity: 'success' });
+          },
           (e) => model.notify({ message: t('data.wipe.failed', { reason: bridgeReason(e) }), severity: 'danger' }),
         ),
     });

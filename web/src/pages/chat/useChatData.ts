@@ -5,7 +5,7 @@ import type { CharacterEntry } from '../../bridge/character';
 import { get, seg } from '../../bridge/agentd';
 import type { ConversationsResponse, ConversationsTurnsResponse, WorkResponse } from '../../bridge/agentd-routes.generated';
 import { appNow } from '../../bridge/clock';
-import { CONVERSATIONS_KEY } from '../../data/conversations';
+import { CONVERSATIONS_KEY, seenKey } from '../../data/conversations';
 import { reread } from '../../data/queryClient';
 import { ROSTER_KEY, readRoster } from '../../data/roster';
 import { refreshRuntime, RUNTIME_QUERY, useRuntimePublic } from '../../data/runtime';
@@ -261,8 +261,6 @@ export function useCharacters() {
     }),
   });
 }
-
-const seenKey = (id: string) => `ef.chat.seenTurns.${id}`;
 
 /** The turn count kept for each of her topics, or null before her first visit. */
 const readSeen = (id: string) => JSON.parse(localStorage.getItem(seenKey(id)) ?? 'null') as Record<string, number> | null;
