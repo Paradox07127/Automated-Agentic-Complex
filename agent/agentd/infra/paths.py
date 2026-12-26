@@ -62,6 +62,12 @@ def pasted(state_dir):
 
 def recognizer_models_dir():
     """Where the Windows helper looks for its speech recognition model (ops_voice.cpp's model_dir)."""
+    return user_app_dir("~/Library/Application Support/AgenticComplex/voice-models", Path("Agentic Complex", "voice-models"),
+                        local=True)
+
+
+def program_models_dir():
+    """Where versions up to 0.3.0 kept that model: in the program's own default folder, which Setup replaces whole."""
     return user_app_dir("~/Library/Application Support/AgenticComplex/models", Path("AgenticComplex", "models"), local=True)
 
 

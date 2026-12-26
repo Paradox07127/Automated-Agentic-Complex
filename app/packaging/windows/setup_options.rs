@@ -4,7 +4,7 @@ use semver::Version;
 use std::{
     env,
     ffi::{OsStr, OsString},
-    fs::{self, File, Metadata, OpenOptions},
+    fs::{self, DirEntry, File, Metadata, OpenOptions},
     os::windows::{ffi::{OsStrExt, OsStringExt}, fs::{MetadataExt, OpenOptionsExt}},
     path::{Component, Path, PathBuf, Prefix},
 };
@@ -37,6 +37,8 @@ const MAX_INSTALLED_PATH: usize = 259;
 const DRIVE_FIXED: u32 = 3;
 const ACCEPT: i32 = 100;
 const BROWSE: i32 = 101;
+/// The folder of the speech recognition model, which versions up to 0.3.0 kept in the default root's "models".
+const SPEECH_MODEL: &str = "sensevoice-c71f0ce0";
 
 pub struct InstallOptions {
     pub root: PathBuf,
@@ -177,7 +179,13 @@ fn validate_new(root: &Path, default: &Path, longest: usize) -> Result<PathBuf> 
         bail!("{}", words("This location is too long. Choose a shorter path.", "此位置的路径太长。请选择更短的路径。",
                           "この場所はパスが長すぎます。短いパスを選んでください。"));
     }
-    if fs::symlink_metadata(root).is_ok_and(|m| is_link(&m)) || root.exists() && fs::read_dir(root)?.next().is_some() {
+    let used = || -> Result<bool> {
+        for entry in fs::read_dir(root)? {
+            if !holds_speech_model(&entry?)? { return Ok(true); }
+        }
+        Ok(false)
+    };
+    if fs::symlink_metadata(root).is_ok_and(|m| is_link(&m)) || root.exists() && used()? {
         bail!("{}\n{}", words("Choose an empty folder.", "请选择空文件夹。", "空のフォルダを選んでください。"), root.display());
     }
     Ok(existing)
@@ -211,6 +219,38 @@ fn is_link(metadata: &Metadata) -> bool {
     metadata.file_attributes() & FILE_ATTRIBUTE_REPARSE_POINT.0 != 0
 }
 
+/// Whether an entry of a root is the "models" folder with nothing but SPEECH_MODEL in it.
+fn holds_speech_model(entry: &DirEntry) -> Result<bool> {
+    let folder = |entry: &DirEntry| entry.metadata().map(|metadata| metadata.is_dir() && !is_link(&metadata));
+    if !entry.file_name().eq_ignore_ascii_case("models") || !folder(entry)? {
+        return Ok(false);
+    }
+    for model in fs::read_dir(entry.path())? {
+        let model = model?;
+        if model.file_name() != SPEECH_MODEL || !folder(&model)? {
+            return Ok(false);
+        }
+    }
+    Ok(true)
+}
+
+/// Moves SPEECH_MODEL out of the root to where the app keeps it now, under local, the user's LocalAppData. The root's copy
+/// goes when there is one already.
+pub fn move_speech_model(root: &Path, local: &Path) -> Result<()> {
+    let models = root.join("models");
+    if !models.is_dir() {
+        return Ok(());
+    }
+    let (old, new) = (models.join(SPEECH_MODEL), local.join("Agentic Complex").join("voice-models").join(SPEECH_MODEL));
+    if new.exists() && old.exists() {
+        remove_dir_all::remove_dir_all(&old)?;
+    } else if old.exists() {
+        fs::create_dir_all(new.parent().unwrap())?;
+        shared::retry_io(|| fs::rename(&old, &new))?;
+    }
+    Ok(fs::remove_dir(&models)?)
+}
+
 /// Deletes what an install leaves in the root and returns what of it is held: the running Update.exe. Anything else in the
 /// root is the user's and stays.
 pub fn remove_program(root: &Path, app: &Manifest) -> Result<Vec<PathBuf>> {
@@ -239,7 +279,7 @@ fn foreign_entries(root: &Path, app: &Manifest) -> Result<Vec<String>> {
         let entry = entry?;
         let (name, metadata) = (entry.file_name(), entry.metadata()?);
         let (folder, file) = installed_names(&name, app);
-        if is_link(&metadata) || !(metadata.is_dir() && folder || metadata.is_file() && file) {
+        if is_link(&metadata) || !(metadata.is_dir() && folder || metadata.is_file() && file || holds_speech_model(&entry)?) {
             foreign.push(name.to_string_lossy().into_owned());
         }
     }
@@ -585,6 +625,46 @@ mod tests {
         assert!(after.unwrap().is_empty());
         assert_eq!(left, ["my photos", "notes.txt", "staging"]);
         assert_eq!(kept, [true; 2]);
+    }
+
+    fn write_speech_model(root: &Path) {
+        fs::create_dir_all(root.join("models").join("sensevoice-c71f0ce0")).unwrap();
+        fs::write(root.join("models").join("sensevoice-c71f0ce0").join("tokens.txt"), "tokens").unwrap();
+    }
+
+    #[test]
+    fn the_speech_model_an_earlier_version_kept_in_the_root_does_not_stop_setup() {
+        let parent = env::temp_dir().join(format!("setup-speech-{}", shared::random_string(16)));
+        let [here, left, mixed, mixed_left] = ["here", "left", "mixed", "mixed-left"].map(|name| parent.join(name));
+        for root in [&here, &mixed] { write_install(root, "AgenticComplex", "0.9.0"); }
+        for root in [&here, &left, &mixed, &mixed_left] { write_speech_model(root); }
+        for root in [&mixed, &mixed_left] { fs::write(root.join("models").join("mine.onnx"), "mine").unwrap(); }
+        let replaced = locate(&program(), &here, None, None, 100).map(|(root, _)| root);
+        let again = validate_new(&left, &left, 100);
+        let refusals = [refused(&mixed, "models"), validate_new(&mixed_left, &mixed_left, 100).is_err()];
+        fs::remove_dir_all(&parent).unwrap();
+        assert_eq!(replaced.unwrap(), here);
+        assert!(again.is_ok(), "{again:?}");
+        assert_eq!(refusals, [true; 2]);
+    }
+
+    #[test]
+    fn the_speech_model_moves_to_the_apps_data_and_the_root_is_empty_after_it() {
+        let parent = env::temp_dir().join(format!("setup-move-{}", shared::random_string(16)));
+        let (root, local) = (parent.join("root"), parent.join("local"));
+        let model = local.join("Agentic Complex").join("voice-models").join(SPEECH_MODEL).join("tokens.txt");
+        write_speech_model(&root);
+        let first = move_speech_model(&root, &local);
+        let moved = (fs::read_to_string(&model).ok(), shared::is_dir_empty(&root));
+        fs::write(&model, "newer").unwrap();
+        write_speech_model(&root);
+        let second = move_speech_model(&root, &local);
+        let kept = (fs::read_to_string(&model).ok(), shared::is_dir_empty(&root));
+        fs::remove_dir_all(&parent).unwrap();
+        first.unwrap();
+        second.unwrap();
+        assert_eq!(moved, (Some("tokens".into()), true));
+        assert_eq!(kept, (Some("newer".into()), true));
     }
 
     #[test]

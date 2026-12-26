@@ -19,6 +19,7 @@ import urllib.response
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
+from infra import paths  # noqa: E402
 from voice import base_model, transfer  # noqa: E402
 from voice.base_model import BaseModel, load_manifest  # noqa: E402
 from support import link_dir, link_file, serve_in_thread, until  # noqa: E402
@@ -256,6 +257,23 @@ class BaseModelTest(unittest.TestCase):
                          [(f.name, str(f.bytes), f.sha256) for f in manifest.files])
         self.assertEqual(manifest.version, "sensevoice-" + manifest.files[0].sha256[:8])
         self.assertEqual(base_model.recognizer_model(None, self.support).root, self.support / manifest.version)
+        with mock.patch.object(paths, "user_app_dir", lambda mac_dir, windows_name, local: windows_name):
+            folder = paths.recognizer_models_dir()
+        self.assertIn('base += L"\\\\' + "\\\\".join(folder.parts) + '";', source)
+
+    def test_a_recognizer_in_the_program_folder_moves_out_and_other_files_there_stay(self):
+        version = base_model.recognizer_model(None, self.support).manifest.version
+        for others in ([], ["mine.onnx"]):
+            with self.subTest(others=others):
+                old, new = self.support / f"program{len(others)}" / "models", self.support / f"data{len(others)}" / "voice-models"
+                (old / version).mkdir(parents=True)
+                (old / version / "tokens.txt").write_text("tokens", encoding="utf-8")
+                for name in others:
+                    (old / name).write_text("mine", encoding="utf-8")
+                base_model.move_recognizer(old, new)
+                self.assertEqual((new / version / "tokens.txt").read_text(encoding="utf-8"), "tokens")
+                self.assertEqual([path.name for path in old.iterdir()] if old.exists() else [], others)
+                self.assertEqual(old.exists(), bool(others))
 
     def test_a_manifest_whose_files_would_overwrite_each_other_is_refused(self):
         def entry(name, **more):

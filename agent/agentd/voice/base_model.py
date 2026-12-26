@@ -62,6 +62,20 @@ def recognizer_model(source, root=None):
     return BaseModel((root or paths.recognizer_models_dir()) / manifest.version, manifest, hf_source=source)
 
 
+def move_recognizer(old, new):
+    """Moves the model that an earlier version downloaded under old to new, unless new has one. What is not the model stays."""
+    version = json.loads(RECOGNIZER_MANIFEST.read_bytes())["version"]
+    if not real_dir(old / version) or os.path.lexists(new / version):
+        return
+    try:
+        new.mkdir(parents=True, exist_ok=True)
+        replace(old / version, new / version)
+        if not any(old.iterdir()):
+            old.rmdir()
+    except OSError as error:  # a file in use on Windows: the next start tries again
+        LOG.warning("%s stays: %s", old, error)
+
+
 def _remove_version(root):
     """remove_tree of a version's folder, its marker last: with a file left it reads as absent and is found again."""
     if real_dir(root):

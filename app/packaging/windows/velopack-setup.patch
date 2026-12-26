@@ -12,7 +12,7 @@ index 6d6f22a..e6618b5 100644
      "Win32_UI_Shell_PropertiesSystem",
      "Win32_UI_WindowsAndMessaging",
 diff --git a/src/bins/src/commands/install.rs b/src/bins/src/commands/install.rs
-index f242e5c..fbb179d 100644
+index f242e5c..9f6d788 100644
 --- a/src/bins/src/commands/install.rs
 +++ b/src/bins/src/commands/install.rs
 @@ -1,16 +1,18 @@
@@ -83,7 +83,7 @@ index f242e5c..fbb179d 100644
      // does this app support this OS / architecture?
      if !app.os_min_version.is_empty() && !windows::is_os_version_or_greater(&app.os_min_version)? {
          return Err(SetupError::OsVersionRequired {
-@@ -89,108 +53,117 @@ pub fn install(pkg: &mut BundleZip, install_to: Option<&PathBuf>, start_args: Op
+@@ -89,108 +53,122 @@ pub fn install(pkg: &mut BundleZip, install_to: Option<&PathBuf>, start_args: Op
          .into());
      }
 
@@ -106,6 +106,7 @@ index f242e5c..fbb179d 100644
 +        return Ok(());
 +    };
 +    let root_path = &options.root;
++    let local = windows::known_path::get_local_app_data()?;
 +    info!("Installation Directory: {:?}", root_path);
 +    let mut root_path_renamed = None;
 +    if options.replace {
@@ -158,6 +159,7 @@ index f242e5c..fbb179d 100644
 -    let install_result = install_impl(pkg, &locator, &tx, start_args, channel_override);
 +    let mut destination_owned = false;
 +    let install_result = (|| {
++        setup_options::move_speech_model(root_path, &local)?;
 +        // Reserve the root before any extraction. Only an empty directory may be used for a new installation.
 +        if !root_path.exists() {
 +            std::fs::create_dir_all(root_path.parent().unwrap())?;
@@ -212,6 +214,9 @@ index f242e5c..fbb179d 100644
 +    };
 +
 +    if let Some(renamed) = root_path_renamed {
++        if let Err(error) = setup_options::move_speech_model(&renamed, &local) {
++            warn!("The speech model goes with the old program directory: {}", error);
++        }
 +        if let Err(error) = shared::retry_io(|| remove_dir_all::remove_dir_all(&renamed)) {
 +            warn!("Failed to remove old program directory {:?}: {}", renamed, error);
          }
@@ -269,7 +274,7 @@ index f242e5c..fbb179d 100644
      channel_override: Option<&str>,
  ) -> Result<()> {
      info!("Starting installation!");
-@@ -236,11 +209,6 @@ fn install_impl(
+@@ -236,11 +214,6 @@ fn install_impl(
          .into());
      }
 
@@ -281,7 +286,7 @@ index f242e5c..fbb179d 100644
      info!("Starting process install hook");
      if !windows::run_hook(locator, constants::HOOK_CLI_INSTALL, 30) {
          dialogs::show_install_hook_warning(&locator.get_manifest_title());
-@@ -249,10 +217,5 @@ fn install_impl(
+@@ -249,10 +222,5 @@ fn install_impl(
      let _ = tx.send(100);
      windows::registry::write_uninstall_entry(locator)?;
 

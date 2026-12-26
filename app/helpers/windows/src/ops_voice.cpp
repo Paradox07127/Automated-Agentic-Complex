@@ -140,7 +140,7 @@ std::wstring model_dir() {
         base = SUCCEEDED(SHGetKnownFolderPath(FOLDERID_LocalAppData, 0, nullptr, &local)) ? local : L"";
         CoTaskMemFree(local);
         if (base.empty()) return {};
-        base += L"\\AgenticComplex\\models";
+        base += L"\\Agentic Complex\\voice-models";
     }
     return base + L"\\sensevoice-" + wide(std::string(kModel[0].sha256, 8));
 }

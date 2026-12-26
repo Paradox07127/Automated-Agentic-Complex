@@ -5,7 +5,7 @@ from daemon.optional import start_optional
 from infra import paths, plugins
 from infra.secrets import ModelError
 from observation.privacy import saved_table, saved_value
-from voice.base_model import recognizer_model
+from voice.base_model import move_recognizer, recognizer_model
 from voice.breeze_models import BreezeModels
 from voice.providers.breeze_cpp_proc import BreezeSpeed
 from voice.providers.gsv_cpp_proc import VoiceSpeed
@@ -96,6 +96,7 @@ def start(server, args, secret_store):
                               for service in SERVICES.values()}
     server.voice_speed = voice_speed(args, args.voice_provider, state_dir)
     source = lambda: saved_value(args.privacy_config, "voice_model_source")
+    move_recognizer(paths.program_models_dir(), paths.recognizer_models_dir())
     server.recognizer_model = recognizer_model(source)
     server.breeze_models = BreezeModels(paths.local_support_dir(state_dir), source,
                                         on_current=lambda path: follow_breeze_model(server, path))
