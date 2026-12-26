@@ -37,7 +37,10 @@ export function installBridge(boot: Boot, invoke: (op: string, args: unknown[]) 
   function open(op: string, unsubscribe: string, stream: string, onEvent: Subscription['onEvent'], onReload = () => {}) {
     const id = ++lastStream;
     streams.set(id, { stream, onEvent, onReload });
-    call(op, [id]).catch(() => { streams.delete(id); });
+    call(op, [id]).catch((e) => {
+      streams.delete(id);
+      console.error(`${op} refused:`, e);
+    });
     return () => {
       if (streams.delete(id)) call(unsubscribe, [id]).catch(() => {});
     };
