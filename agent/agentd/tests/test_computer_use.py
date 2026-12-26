@@ -257,7 +257,7 @@ class OwnComputerWiringTest(unittest.TestCase):
                 self.assertEqual(args[args.index("--permission-mode") + 1], "auto")
             self.assertIn(session.session_id, config["args"])
             self.assertIn("workspace_write", config["args"])
-            self.assertFalse(any("bypass" in arg or "allowedTools" in arg for arg in args))
+            self.assertFalse(any("bypass" in arg or "--allowed" in arg for arg in args))
         self.manager.computer_control = None
         self.assertEqual(self.manager.process_argv(session, original), original)
 

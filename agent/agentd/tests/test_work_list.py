@@ -615,17 +615,21 @@ class WorkWordsTest(WorkListCase):
         until(self, lambda: self.work(ident)['state'] == 'done', HANG)  # it has the word, so no turn of its own follows
         self.assertEqual((len(session.backend.sent), self.server.sessions.last_text(session.session_id)), (2, '改好了，测试通过。'))
 
-    def test_a_word_that_joined_a_stopped_turn_goes_on_with_the_job(self):
-        ident, session = self.coding()
-        session.backend.steerable = True
-        self.assertEqual(self.send(ident, '标题改成蓝色')['sent'], 'joined')
-        self.assertTrue(self.stop(ident))
-        self.server.sessions.turn_ended(session, 'interrupted', None, run=session.run)
-        self.assertEqual(self.send(ident, '接着做')['sent'], 'resumed')
-        until(self, lambda: session.backend.sent[2:] == ['标题改成蓝色\n接着做'], HANG)
-        self.ends(session)
-        self.assertEqual(self.send(ident, '再跑一次测试')['sent'], 'resumed')
-        until(self, lambda: session.backend.sent[3:] == ['再跑一次测试'], HANG)
+    def test_a_word_that_joined_a_stopped_turn_goes_on_with_the_job_unless_its_engine_had_read_it(self):
+        for read, told in ((False, '标题改成蓝色\n接着做'), (True, '接着做')):
+            with self.subTest(read=read):
+                ident, session = self.coding()
+                session.backend.steerable = True
+                self.assertEqual(self.send(ident, '标题改成蓝色')['sent'], 'joined')
+                if read: self.server.sessions.read(session, '标题改成蓝色')
+                self.assertTrue(self.stop(ident))
+                self.server.sessions.turn_ended(session, 'interrupted', None, run=session.run)
+                self.assertEqual(self.send(ident, '接着做')['sent'], 'resumed')
+                until(self, lambda: session.backend.sent[2:] == [told], HANG)
+                self.ends(session)
+                self.assertEqual(self.send(ident, '再跑一次测试')['sent'], 'resumed')
+                until(self, lambda: session.backend.sent[3:] == ['再跑一次测试'], HANG)
+                self.ends(session)
 
     def test_a_coding_session_whose_own_hook_asks_waits_for_the_user(self):
         ident, session = self.coding()

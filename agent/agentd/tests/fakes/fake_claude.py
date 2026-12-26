@@ -51,6 +51,7 @@ while True:
         continue
     text = message["message"]["content"].split("\n\n")[0]  # without what a session that only looks is told
     emit({"type": "system", "subtype": "init", "session_id": session})
+    emit({**message, "isReplay": True})
     if "写文件" in text:
         emit({"type": "assistant", "message": {"content": [
             {"type": "tool_use", "id": "toolu_1", "name": "Write", "input": {"file_path": "x.txt", "content": "hi"}}]}})

@@ -126,18 +126,23 @@ class JobStore:
             if found: self._event(ident, 'queued')
         return bool(found)
 
-    def sends(self, ident, run_id, word_ids, *, joined=False):
-        """A coding session is about to have the assignment of its job and these of the words added to it, or has them in its turn
-        under way (joined); False once the run is over."""
+    def sends(self, ident, run_id):
+        """The run's words go to a coding session now; False once the run is over."""
         with self.lock:
-            row = self.db.execute("SELECT payload FROM personal_jobs WHERE job_id=? AND run_id=? AND state='running'", (ident, run_id)).fetchone()
-            if row is None: return False
+            runs = self.db.execute("UPDATE personal_jobs SET result=NULL WHERE job_id=? AND run_id=? AND state='running'", (ident, run_id)).rowcount
+            self.db.commit()
+        return bool(runs)
+
+    def heard(self, ident, run_id, word_ids):
+        """The engine of a coding session has read the assignment of its job, and these of the words added to it."""
+        with self.lock:
+            row = self.db.execute('SELECT payload FROM personal_jobs WHERE job_id=? AND run_id=?', (ident, run_id)).fetchone()
+            if row is None: return
             payload = json.loads(row[0])
             payload['begun'] = True
             for word in payload.get('added', ()):
-                if word['id'] in word_ids: word.update(sent=True, joined=run_id if joined else None)
-            self.db.execute('UPDATE personal_jobs SET payload=?,result=NULL WHERE job_id=?', (encode(payload), ident)); self.db.commit()
-        return True
+                if word['id'] in word_ids: word['sent'] = True
+            self.db.execute('UPDATE personal_jobs SET payload=? WHERE job_id=?', (encode(payload), ident)); self.db.commit()
 
     def get(self, ident, private=False):
         with self.lock:
@@ -321,9 +326,6 @@ class JobStore:
             payload = json.loads(row[2])
             # A taken-back turn's words were blanked from what it dispatched: only the user's new words can go on.
             if not payload.get('user_request') and not text.strip(): raise ValueError('job_not_resumable')
-            if row[0] not in ('succeeded', *DONE_BEFORE):
-                for word in payload.get('added', ()):
-                    if word.get('joined') == row[1]: word['sent'] = False  # the engine drops what it has not read when its turn is cut
             if text.strip(): _add(payload, text, meant, said_in, shown, files)
             if config is not None: payload['config'] = config
             if consent_epoch is not None: payload['consent_epoch'] = consent_epoch

@@ -65,4 +65,6 @@ while True:
         state["turn"] += 1
         turn = f"turn-{state['turn']}"
         emit({"id": msg["id"], "result": {"turn": {"id": turn, "status": "inProgress"}}})
+        emit({"method": "item/completed", "params": {"threadId": params["threadId"], "turnId": turn, "item": {
+            "type": "userMessage", "id": "u", "content": params["input"]}}})
         run_turn(params["threadId"], turn, params["input"][0]["text"].split("\n\n")[0])  # without what a session that only looks is told

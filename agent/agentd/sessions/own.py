@@ -24,7 +24,7 @@ from character_agent.harness.claude_runner import ASK_INSTEAD, PERMISSION_MODES,
 from character_agent.harness.codex_client import DECLINED, POLICIES, AppServer, granted, handshake, refused, turn_policy
 from character_agent.harness.runner import ASKED_NOW, allowed_words, unchecked_words
 from character_agent.harness.stdio import RpcError, RunnerFailure, on_loop
-from character_agent.harness.transport import without_own_env
+from character_agent.harness.transport import STOP_WAIT, without_own_env
 from character_agent.services.approvals import QUESTION
 
 DETAIL_MAX = 4000
@@ -61,7 +61,9 @@ def real_argv(target, settings=None, resume=None, approval=None):
     """approval: see SessionManager.approval."""
     if target == "codex":
         return ["codex", "app-server"]
+    # Its question tool would reach the user only as an allow/deny card; without it the question ends its report.
     return ["claude", "-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose", "--replay-user-messages",
+            "--disallowedTools", "AskUserQuestion",
             "--permission-mode", PERMISSION_MODES[approval or "ask"], "--settings", settings] + (
         ["--resume", resume] if resume else [])
 
@@ -78,11 +80,12 @@ def title_of(prompt):
 
 class SessionRun:
     """SessionManager's lock protects phase and backend; cancellation stays latched: no late sender revives the turn.
-    job: the run of her work the turn is for, whose stop sets cancelled; sends(): its words go to the engine now, False when they no
-    longer may."""
+    job: the run of her work the turn is for, whose stop sets cancelled; first: its engine has yet to read the assignment.
+    sends(): its words go to the engine now, False when they no longer may; heard(): the engine has read them; asks(questions): a
+    question of the engine's to the user, True when a card has it and the answer comes in a later turn."""
 
-    def __init__(self, job=None, cancelled=None, sends=lambda: True):
-        self.job, self.sends = job, sends
+    def __init__(self, job=None, cancelled=None, *, first=False, sends=lambda: True, heard=lambda: None, asks=lambda questions: False):
+        self.job, self.first, self.sends, self.heard, self.asks = job, first, sends, heard, asks
         self.phase = "starting"
         self.cancelled = cancelled or threading.Event()
         self.asked = set()  # the calls its engine's own check refused and the user was asked about
@@ -112,7 +115,7 @@ class OwnSession:
         self.origin = None  # the id of her job it does; None for one the user began
         self.run = None
         self.following = None  # (words, its run) of the turn that begins once the one being stopped is over
-        self.unread = []  # words that joined a turn and its engine has not read
+        self.unread = []  # (words, what to call once they are read) that joined a turn and its engine has not read
         self.pinned, self.archived, self.revision = False, False, 1
 
     def to_dict(self):
@@ -436,7 +439,7 @@ class CodexBackend(Backend):
                 with self.manager.lock:
                     if self.manager.run_current(self.session, self.session.run):  # else the user stopped it meanwhile
                         self.approval = asked_now
-                        return self.send("\n\n".join([ASKED_NOW, *self.session.unread]), turn_policy(asked_now, sandbox))
+                        return self.send("\n\n".join([ASKED_NOW, *(words for words, _ in self.session.unread)]), turn_policy(asked_now, sandbox))
             if not self.finish(status, self.session.text if status == "completed" else None, turned_down):
                 # After the end, which keeps a later request of that turn from opening a card.
                 self.manager.broker.cancel_session(self.session.target, self.session.session_id)
@@ -457,6 +460,10 @@ class CodexBackend(Backend):
         """The reply to one of Codex's requests, after a card if it can have one; None declines it."""
         if params.get("serverName") == SERVER_NAME:
             return self._desktop_form(params, run)
+        if method == "item/tool/requestUserInput":
+            # The answer comes as the user's next words; Codex must not go on with an empty answer it makes up.
+            if self._current(run) and run.asks(params["questions"]): self.manager.interrupt(self.session.session_id)
+            return None
         accepted = granted(method, params)
         if accepted is None:
             return None
@@ -699,18 +706,19 @@ class SessionManager:
             return "joined" if self.steer(session, text) else "busy"
         return self._turn(session, text)
 
-    def steer(self, session, text):
-        """Whether the engine took the user's words into the turn under way. It drops those it has not read when that is stopped."""
+    def steer(self, session, text, heard=lambda: None):
+        """Whether the engine took the user's words into the turn under way; heard() is called once it has read them. It drops those
+        it has not read when that is stopped."""
         with self.lock:
             if not self.run_current(session, session.run) or session.run.phase != "running": return False
             taken = session.backend.steer(text)
             if taken is None: return False
-            session.unread.append(text)
+            session.unread.append(joined := (text, heard))
         try:
             taken.result()
         except RunnerFailure:
             with self.lock:
-                if text in session.unread: session.unread.remove(text)
+                if joined in session.unread: session.unread.remove(joined)
             return False
         self.add_line(session, "user", text)
         return True
@@ -718,7 +726,9 @@ class SessionManager:
     def read(self, session, text):
         """The engine has given its model this message of the user's: words that joined, or a turn's first with the unread before them."""
         with self.lock:
-            session.unread = [words for words in session.unread if words not in text]
+            heard = [session.run.heard, *(heard for words, heard in session.unread if words in text)]
+            session.unread = [joined for joined in session.unread if joined[0] not in text]
+        for tell in heard: tell()
 
     def _begin(self, session, run):
         """Under lock: the session is the run's from here on."""
@@ -742,7 +752,7 @@ class SessionManager:
 
     def _turn(self, session, text):
         run, backend, created = session.run, session.backend, False
-        told = text + LOOK_ONLY if session.mode == "read_only" and session.native_id is None else text
+        told = text + LOOK_ONLY if session.mode == "read_only" and (run.first or session.native_id is None) else text
         try:
             if backend is not None and backend.approval != self.approval(session):
                 with self.lock:
@@ -750,6 +760,7 @@ class SessionManager:
                 backend.stop()
                 backend = None
             if backend is None:
+                if run.first: session.native_id = None  # an engine keeps no session in which it has read nothing
                 backend = (ClaudeBackend if session.target == "claude" else CodexBackend)(self, session)
                 created = True
             with self.lock:
@@ -763,7 +774,7 @@ class SessionManager:
                 run.phase = "running"
                 self.add_line(session, "user", text)
                 self.progress(session, "thinking", None)
-                backend.send("\n\n".join([*session.unread, told]))
+                backend.send("\n\n".join([*(words for words, _ in session.unread), told]))
             if created and backend.approval != (mode := self.approval(session)):  # chosen while it started
                 backend.set_approval_mode(mode)
             return "started"
@@ -824,7 +835,17 @@ class SessionManager:
                 backend.interrupt()  # serialized with the next turn's send, never its reply wait
         if starting and backend is not None:
             backend.stop(0)
+        elif backend is not None:
+            timer = threading.Timer(STOP_WAIT, self._end_unheeding, (session, run, backend))
+            timer.daemon = True
+            timer.start()
         return "interrupted"
+
+    def _end_unheeding(self, session, run, backend):
+        """The program goes when it has not ended its turn since the user's stop; the next turn resumes on a new one."""
+        with self.lock:
+            if self.closed or not session.busy or session.run is not run: return
+        backend.stop()
 
     def ask(self, session, tool, summary, session_scope=None, targets=None, run=None):
         """The decision on a card for summary, clipped to DETAIL_MAX; None, and no card, once run is not current."""
@@ -949,12 +970,14 @@ class SessionManager:
             if self.closed or session.backend is not backend:
                 return
             backend.exit_reported = True
-            tail = backend.stderr_tail()
+            stopped = session.busy and session.run.cancelled.is_set()
+            tail = "" if stopped else backend.stderr_tail()
             self.cancel_cards(session)
             if session.busy and tail:
                 log.warning("own session %s exited (code=%s): %s", session.session_id, rc, tail)
                 self.error_line(session, tail)
-        self.turn_ended(session, "failed", tail or self.text("exited", target=session.target, code=rc), backend=backend)
+        self.turn_ended(session, *(("interrupted", None) if stopped else ("failed", tail or self.text("exited", target=session.target, code=rc))),
+                        backend=backend)
 
     def cancel_cards(self, session):
         # A Claude hook opens cards under the CLI's own session id; Codex cards are opened under the own id.

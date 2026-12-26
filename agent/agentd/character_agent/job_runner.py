@@ -11,7 +11,7 @@ from character_agent import turn_context
 from character_agent.engine import DEFAULT_MODEL, account, finished_attrs
 from character_agent.harness.registry import native_web
 from character_agent.runtime import PersonalAgentRuntime
-from character_agent.services.interactions import QuestionTurn, asked_text, said_before
+from character_agent.services.interactions import QuestionTurn, asked_text, native_questions, said_before
 from character_agent.services.jobs import JobStore, named_files
 from character_agent.services.work_list import changed
 from character_agent.services.workspace import home_folder
@@ -76,8 +76,8 @@ class JobRunner:
     def _recover_job(self, job, store=None, reason='process_restarted'):
         store = store or self.controller.jobs.store
         run = self.store.get(job['run_id'])
-        if run and run['state'] == 'completed' and run['task_id']:
-            store.settle(job['job_id'], 'succeeded', {'recovered': True, 'validation': run['result'] or {}},
+        if run and run['state'] == 'completed':
+            store.settle(job['job_id'], 'succeeded', {'recovered': True, 'reply': self.store.answer(job['run_id']), 'validation': run['result'] or {}},
                          expected_run_id=job['run_id'])
         else:
             store.settle(job['job_id'], 'interrupted', {'reason': reason}, expected_run_id=job['run_id'])
@@ -163,17 +163,28 @@ class JobRunner:
 
     def _begin_coding(self, job, cancel):
         """Gives the user's own Claude Code or Codex its next turn of a job; coding_turn_ended() hears its end."""
-        ident, p, sessions = job['job_id'], job['payload'], self.server.sessions
+        ident, p, sessions, store = job['job_id'], job['payload'], self.server.sessions, self.controller.jobs.store
         session = sessions.of_job(ident)
         added = [word for word in p.get('added', ()) if not word.get('sent')]
         words = '\n'.join(filter(None, (part for word in added for part in (word['said'], word['meant']))))
-        if session is None or not p.get('begun'): words = p['instruction']  # with the words added to it
+        if first := session is None or not p.get('begun'): words = p['instruction']  # with the words added to it
         words = self.server.egress.without_keys(words or language.localized(GO_ON, self.server.word_language()))
-        run = SessionRun(job['run_id'], cancel, lambda: self.controller.jobs.store.sends(ident, job['run_id'], {word['id'] for word in added}))
+        run = SessionRun(job['run_id'], cancel, first=first, sends=lambda: store.sends(ident, job['run_id']),
+                         heard=lambda: store.heard(ident, job['run_id'], {word['id'] for word in added}),
+                         asks=lambda questions: self._coding_asks(job, cancel, questions))
         if session is None:
             sessions.create(p['engine'], p['folder'], words, title=job['title'], origin=ident, mode=p['mode'], run=run)
         elif (refused := sessions.message(session.session_id, words, run)) in ('unknown', 'archived'):
             raise RuntimeError(refused)
+
+    def _coding_asks(self, job, cancel, questions):
+        """Puts a question of the user's own Codex on a card, whose answer goes on with the job. False: it gets none."""
+        if not self.settings.snapshot()['interactive_tools']: return False
+        try:
+            self.interactions.ask(job['run_id'], native_questions(questions), valid=lambda: not cancel.is_set(), character_id=job['payload']['character_id'],
+                                  user_text=job['payload']['user_request'], job_id=job['job_id'], conversation_id=job['conversation_id'])
+        except ValueError as asked:
+            return str(asked) == 'interaction_pending'
 
     def coding_turn_ended(self, session, run_id, status, text, reason):
         state, why = CODING_ENDS.get(status, ('failed', reason))
@@ -343,8 +354,8 @@ class JobRunner:
         runtime = self.controller._background_runtimes.get(run_id, (None, None))[1]
         session = self.server.sessions and self.server.sessions.of_job(ident)
         if runtime: runtime.steer(ADDED_NOTE + words, settled)
-        elif session and self.server.sessions.steer(session, self.server.egress.without_keys(words)):
-            jobs.store.sends(ident, run_id, {word_id}, joined=True)
+        elif session and self.server.sessions.steer(session, self.server.egress.without_keys(words),
+                                                    lambda: jobs.store.heard(ident, run_id, {word_id})):
             settled(True, None)
         return 'joined' if taken == [True] else 'later'
 
@@ -356,6 +367,7 @@ class JobRunner:
         if (job['payload'] or {}).get('engine'):
             self._may_go_on(job)
             value = jobs.store.resume(ident, text=text, meant=meant, said_in=said_in, shown=shown)
+            self.interactions.retire_questions(ident, keep_run=value['run_id'])
             jobs.start(); return value
         missing_checkpoint = self.store.load_checkpoint(run_id=job['run_id']) is None
         if missing_checkpoint and (self.tools.ledger.effects(job['run_id']) or self.controller.workspace.run_artifacts(job['run_id'])):

@@ -33,6 +33,7 @@ _reaping_lock = threading.Lock()
 STARTUP_TIMEOUT = 30.0
 # What Pi and ACP agents call them, lowest first.
 EFFORT_LEVELS = ("off", "minimal", "low", "medium", "high", "xhigh", "max")
+STOP_WAIT = 3  # seconds an engine has to end its turn after a stop before its program is ended
 
 
 class HarnessConfig:
@@ -565,7 +566,7 @@ class ManagedRunnerSession:
                     if interrupted_at is None:
                         interrupted_at = time.monotonic()
                         self.interrupt()
-                    elif time.monotonic() - interrupted_at > 3:
+                    elif time.monotonic() - interrupted_at > STOP_WAIT:
                         self.close()
                         yield stopped
                         return

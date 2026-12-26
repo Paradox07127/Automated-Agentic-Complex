@@ -80,7 +80,8 @@ class InteractionService:
                                                  "ORDER BY created_at DESC LIMIT 100")]
             return [self._get(ident) for ident in ids]
 
-    def ask(self, run_id, questions, *, valid, character_id, scope_id=None, user_text='', job_id=None):
+    def ask(self, run_id, questions, *, valid, character_id, scope_id=None, user_text='', job_id=None, conversation_id=None):
+        """conversation_id: where it is asked, for a run the run store does not hold."""
         if len({q['id'] for q in questions}) != len(questions) or any(not q['id'] or not q['question'].strip() for q in questions):
             raise ValueError('invalid_questions')
         ident = uuid.uuid4().hex
@@ -90,7 +91,7 @@ class InteractionService:
             if not valid() or self.stopped.is_set(): raise ValueError('interaction_cancelled')
             run = self.store.get(run_id)
             self.db.execute("INSERT INTO character_interactions(request_id,run_id,kind,state,revision,data,created_at,expires_at,conversation_id) "
-                            "VALUES(?,?,'question','pending',1,?,?,0,?)", (ident, run_id, raw, self.clock(), run['conversation_id'] if run else None))
+                            "VALUES(?,?,'question','pending',1,?,?,0,?)", (ident, run_id, raw, self.clock(), run['conversation_id'] if run else conversation_id))
             self.db.commit()
         if self.waiting: self.waiting(run_id, job_id)
         self.emit({'request_id': ident, 'kind': 'question', 'state': 'pending'})

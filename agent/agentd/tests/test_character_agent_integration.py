@@ -19,6 +19,7 @@ from character_agent import turn_context
 from character_agent.harness.cli_transports import AcpConfig, ManagedAcpSession
 from character_agent.harness.transport import join_reapers
 from character_agent.integration import CharacterAgentController
+from character_agent.services.interactions import question_text
 from character_agent.services.jobs import JobStore
 from character_agent.services.orchestration import OrchestrationTurn
 from character_agent.services.settings import RuntimeSettings
@@ -35,6 +36,7 @@ from infra.store import open_activity
 from models.usage import NO_LIMITS
 from personal.history import PAGE_MAX, History
 from personal.timed import Timed
+from sessions.own import LOOK_ONLY
 from traces.trace_store import TraceStore
 import test_server
 from runner_fixture import FIXTURES
@@ -1936,6 +1938,76 @@ class IntegrationTests(IntegrationFixture):
         self.assertEqual(self.controller.store.list(), [])
 
 
+# Stand-ins of the user's own CLIs; each writes the messages it is given to the file argv[1] names. argv[2]: the session to resume.
+ENDS_BEFORE_IT_READS = r'''
+import json, os, sys
+first = not os.path.getsize(sys.argv[1])
+def emit(message): print(json.dumps({**message, "session_id": "native-1"}), flush=True)
+for line in sys.stdin:
+    message = json.loads(line)
+    with open(sys.argv[1], "a", encoding="utf-8") as log: log.write(json.dumps(message["message"]["content"]) + "\n")
+    emit({"type": "system", "subtype": "init"})
+    if first or sys.argv[2]: sys.exit("No conversation found")
+    emit({**message, "isReplay": True})
+    emit({"type": "result", "result": "done"})
+'''
+REFUSES_ITS_FIRST_TURN = r'''
+import json, os, sys
+first = not os.path.getsize(sys.argv[1])
+def emit(message): print(json.dumps(message), flush=True)
+def on(method, **params): emit({"method": method, "params": {"threadId": "native-1", **params}})
+for line in sys.stdin:
+    message = json.loads(line)
+    if "id" not in message: continue
+    if message["method"] == "thread/resume":
+        emit({"id": message["id"], "error": {"code": -32600, "message": "no rollout found"}})
+        continue
+    if message["method"] != "turn/start":
+        emit({"id": message["id"], "result": {"thread": {"id": "native-1"}}})
+        continue
+    given = message["params"]["input"]
+    with open(sys.argv[1], "a", encoding="utf-8") as log: log.write(json.dumps(given[0]["text"]) + "\n")
+    if first:
+        emit({"id": message["id"], "error": {"code": -32600, "message": "refused"}})
+        break
+    emit({"id": message["id"], "result": {"turn": {"id": "t"}}})
+    on("turn/started", turn={"id": "t"})
+    on("item/completed", item={"type": "userMessage", "id": "u", "content": given})
+    on("turn/completed", turn={"id": "t", "status": "completed"})
+'''
+# It asks in its first turn, and goes on by itself when it is not stopped before its question is refused.
+ASKS_FIRST = r'''
+import json, sys
+def emit(message): print(json.dumps(message), flush=True)
+def on(method, **params): emit({"method": method, "params": {"threadId": "native-1", **params}})
+turns = 0
+def end(status, text=None):
+    if text: on("item/completed", item={"type": "agentMessage", "id": "m", "text": text})
+    on("turn/completed", turn={"id": f"t{turns}", "status": status})
+at_work = False
+for line in sys.stdin:
+    message = json.loads(line)
+    if message.get("id") == "q" and at_work: end("completed", "I took the first one.")
+    if "method" not in message or "id" not in message: continue
+    if message["method"] == "turn/interrupt":
+        at_work = False
+        end("interrupted")
+    if message["method"] != "turn/start":
+        emit({"id": message["id"], "result": {"thread": {"id": "native-1"}, "data": []}})
+        continue
+    turns, given = turns + 1, message["params"]["input"]
+    with open(sys.argv[1], "a", encoding="utf-8") as log: log.write(json.dumps(given[0]["text"]) + "\n")
+    emit({"id": message["id"], "result": {"turn": {"id": f"t{turns}"}}})
+    on("turn/started", turn={"id": f"t{turns}"})
+    on("item/completed", item={"type": "userMessage", "id": "u", "content": given})
+    at_work = turns == 1
+    if at_work:
+        emit({"id": "q", "method": "item/tool/requestUserInput", "params": {"threadId": "native-1", "turnId": "t1", "itemId": "i", "questions": [
+              {"id": "db", "question": "Which one goes?", "options": [{"label": "test"}, {"label": "live"}]}]}})
+    else: end("completed", "done")
+'''
+
+
 class ScopedCancelTests(unittest.TestCase):
     def setUp(self):
         from test_character_agent_semantic import SemanticTests
@@ -2121,6 +2193,63 @@ class ScopedCancelTests(unittest.TestCase):
         kill(self.server.sessions.of_job(ident).backend.client.proc.pid)
         until(self, lambda: self.stored(ident)['state'] == 'failed', HANG)
         self.assertEqual(sorted(work['state'] for work in self.server._ended_work()), ['failed', 'succeeded'])
+
+    def scripted_work(self, script, **work):
+        """A piece of work for a stand-in that writes each message it is given to a file; those messages."""
+        self.c.configure({'workspace_dir': str(self.fixture.root / 'home')})
+        log = self.fixture.root / 'told'
+        log.write_text('', encoding='utf-8')
+        self.server.sessions.argv = lambda _, settings=None, resume=None, **__: [sys.executable, '-c', script, str(log), resume or '']
+        return self.tool('work_start', title='tidy', instruction='tidy up', **work)['work_id'], \
+            lambda: [json.loads(line) for line in log.read_text(encoding='utf-8').splitlines()]
+
+    def test_work_its_engine_has_not_read_is_given_whole_again_and_what_it_has_read_only_once(self):
+        folder, _ = self.coding_work(None)
+        self.c.workspace.allow_folder(folder, 'read_only')
+        for engine, script in (('claude', ENDS_BEFORE_IT_READS), ('codex', REFUSES_ITS_FIRST_TURN)):
+            with self.subTest(engine):
+                ident, told = self.scripted_work(script, folder=folder, engine=engine)
+                until(self, lambda: self.stored(ident)['state'] == 'failed', HANG)
+                session = self.server.sessions.of_job(ident)
+                until(self, lambda: session.backend is None or not session.backend.alive(), HANG)
+                for word in ('make it blue', 'make it round'):
+                    self.tool('work_manage', word, action='send', work_id=ident)
+                    until(self, lambda: self.stored(ident)['state'] in ('succeeded', 'failed'), HANG)
+                self.assertEqual(told(), ['tidy up' + LOOK_ONLY, 'tidy up\nThe user adds this time: make it blue' + LOOK_ONLY, 'make it round'])
+
+    def test_a_question_of_the_users_own_codex_is_a_card_whose_answer_goes_on_with_the_work(self):
+        folder, _ = self.coding_work(None)
+        self.c.store.begin('asks', self.a, self.server.character, 0)
+        asked = 'Which one goes? (1. test, 2. live)'
+        for way in ('card', 'word', 'no cards'):
+            with self.subTest(way):
+                self.c.configure({'interactive_tools': way != 'no cards'})
+                ident, told = self.scripted_work(ASKS_FIRST, folder=folder, engine='codex', run='asks')
+                if way == 'no cards':
+                    until(self, lambda: self.stored(ident)['state'] == 'succeeded', HANG)
+                    self.assertEqual((self.stored(ident)['result']['reply'], self.c.interactions.list()), ('I took the first one.', []))
+                    continue
+                until(self, lambda: self.stored(ident)['state'] in ('waiting_user', 'succeeded'), HANG)
+                [card] = self.c.interactions.list()
+                self.assertEqual((question_text(card), card['conversation_id'], self.stored(ident)['state']), (asked, self.a, 'waiting_user'))
+                if way == 'card':
+                    self.assertEqual(self.request('/agent/interactions/' + card['request_id'] + '/answer',
+                                                  {'expected_version': card['revision'], 'answers': {'db': ['test']}})[0], 202)
+                else:
+                    self.assertTrue(self.tool('work_manage', 'test', action='send', work_id=ident)['message'].startswith(SENT['answered']))
+                until(self, lambda: self.stored(ident)['state'] == 'succeeded', HANG)
+                self.assertEqual((told(), self.c.interactions.list()), (['tidy up', 'test\nTheir answer to your question: ' + asked], []))
+
+    def test_a_job_whose_run_was_over_when_agentd_was_killed_is_done_with_what_it_said(self):
+        for task in (None, 'character-x'):
+            with self.subTest(task=task), patch.object(self.c.jobs, 'start'):
+                ident = self.c.submit_job('compare', 'compare the three', 'compare the three')['job_id']
+                run = self.c.jobs.store.claim()['run_id']
+                self.c.store.begin(run, self.a, self.server.character, 0, purpose='background_job')
+                self.c.store.item({'run_id': run, 'item_id': 'm', 'seq': 1, 'kind': 'assistant_text', 'status': 'completed', 'phase': 'final', 'text': 'the second'})
+                self.c.store.finish(run, 'completed', task_id=task)
+                self.c.job_runner.recover()
+                self.assertEqual((self.stored(ident)['state'], self.stored(ident)['result'].get('reply')), ('succeeded', 'the second'))
 
     def test_work_whose_cli_is_not_there_or_whose_folder_is_gone_fails_and_is_told(self):
         folder, _ = self.coding_work(None)
@@ -2393,7 +2522,7 @@ class ScopedCancelTests(unittest.TestCase):
                 run = store.claim(bool(engine))['run_id']
                 _, word = store.add(ident, run, 'EARLIER', '', 'adds')
                 store.mark_read(run, word, True)
-                if engine: store.sends(ident, run, {word})
+                if engine: store.heard(ident, run, {word})
                 end(run, 'did EARLIER')
                 store.resume(ident, text='LATER', said_in='adds'); self.c.jobs.publish()
                 self.assertEqual(self.request('/conversations/' + topic, {'expected_version': topics.get(topic)['revision']}, 'DELETE')[0], 200)

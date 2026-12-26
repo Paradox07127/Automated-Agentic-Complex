@@ -225,7 +225,7 @@ class ApprovalModeTest(OwnSessionTestCase):
         for approval, flag in ((None, "default"), ("ask", "default"), ("auto", "auto"), ("all", "bypassPermissions")):
             with self.subTest(approval):
                 argv = real_argv("claude", "s.json", approval=approval)
-                self.assertEqual(argv[argv.index("--permission-mode") + 1], flag)
+                self.assertEqual([argv[argv.index(name) + 1] for name in ("--permission-mode", "--disallowedTools")], [flag, "AskUserQuestion"])
         manager = self.manager()
         for approval in ("ask", "auto", "all"):
             manager.approval_mode = lambda: approval
@@ -790,6 +790,64 @@ class AdmissionTest(OwnSessionTestCase):
         manager.on_job_turn = lambda session, run_id, status, text, reason: ended.append((session.origin, run_id, status, text, reason))
         session = manager.create("claude", self.folder, "x", origin="job", run=SessionRun("run"))
         self.assertEqual(ended, [("job", "run", "failed", manager.lines(session.session_id, 0)[0][-1]["text"], "start_failed")])
+
+
+# Its command hangs, and it with it, once per session; resumed, it says what it was resumed by and told.
+HANGING_CLAUDE = r'''
+import json, subprocess, sys, time
+def emit(message): print(json.dumps({**message, "session_id": "native-1"}), flush=True)
+words = json.loads(sys.stdin.readline())["message"]["content"]
+emit({"type": "system", "subtype": "init"})
+emit({"type": "user", "message": {"role": "user", "content": words}, "isReplay": True})
+if sys.argv[1]:
+    emit({"type": "result", "result": f"{sys.argv[1]} {words}"})
+    sys.stdin.read()
+child = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(60)"])
+emit({"type": "assistant", "message": {"content": [{"type": "text", "text": str(child.pid)}]}})
+time.sleep(60)
+'''
+HANGING_CODEX = r'''
+import json, subprocess, sys, time
+def emit(message): print(json.dumps(message), flush=True)
+def on(method, **params): emit({"method": method, "params": {"threadId": "native-1", **params}})
+resumed = None
+for line in sys.stdin:
+    message = json.loads(line)
+    if "id" not in message: continue
+    method, params = message["method"], message["params"]
+    if method == "thread/resume": resumed = params["threadId"]
+    emit({"id": message["id"], "result": {"thread": {"id": "native-1"}, "turn": {"id": "t"}}})
+    if method != "turn/start": continue
+    on("turn/started", turn={"id": "t"})
+    on("item/completed", item={"type": "userMessage", "id": "u", "content": params["input"]})
+    if resumed:
+        on("item/completed", item={"type": "agentMessage", "id": "m", "text": f"{resumed} {params['input'][0]['text']}"})
+        on("turn/completed", turn={"id": "t", "status": "completed"})
+        continue
+    child = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(60)"])
+    on("item/completed", item={"type": "agentMessage", "id": "m", "text": str(child.pid)})
+    time.sleep(60)
+'''
+
+
+class UnheededStopTest(OwnSessionTestCase):
+    def test_a_program_that_does_not_heed_a_stop_goes_with_all_it_started_and_the_next_turn_resumes_its_session(self):
+        for target, script in (("claude", HANGING_CLAUDE), ("codex", HANGING_CODEX)):
+            with self.subTest(target), patch("sessions.own.STOP_WAIT", .2):
+                manager, ended = self.manager(lambda _, settings=None, resume=None, **__: [sys.executable, "-c", script, resume or ""]), []
+                manager.on_job_turn = lambda session, run_id, status, *_: ended.append((run_id, status))
+                session = manager.create(target, self.folder, "x", origin="job", mode="workspace_write", run=SessionRun("first"))
+                self.wait(lambda: manager.last_text(session.session_id))
+                child = int(manager.last_text(session.session_id))
+                self.addCleanup(kill, child)
+                manager.interrupt(session.session_id)
+                self.assertEqual(manager.message(session.session_id, "go on", SessionRun("second")), "later")
+                self.wait(lambda: len(ended) == 2)
+                self.assertEqual((ended, session.last_line),
+                                 ([("first", "interrupted"), ("second", "completed")], "native-1 go on"))
+                self.wait(lambda: not exists(child))
+                manager.close(0)
+                manager.store.close()
 
 
 # A Codex that is stuck at its first turn/start until the second, then lets that turn begin ("late") or refuses it.

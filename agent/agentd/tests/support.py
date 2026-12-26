@@ -798,7 +798,7 @@ class FakeProcess:
     """An own-session backend that only records; its turn ends when the test calls turn_ended."""
 
     def __init__(self, manager, session):
-        self.session, self.sent, self.interrupted, self.steerable = session, [], 0, False
+        self.manager, self.session, self.sent, self.interrupted, self.steerable = manager, session, [], 0, False
         self.approval = manager.approval(session)
 
     def alive(self):
@@ -807,6 +807,7 @@ class FakeProcess:
     def send(self, text):
         self.sent.append(text)
         self.session.native_id = self.session.native_id or f"native-{self.session.session_id}"
+        self.manager.read(self.session, text)
 
     def steer(self, text):
         if self.steerable:
