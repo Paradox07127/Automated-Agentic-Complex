@@ -62,7 +62,6 @@ When there are several people in the picture, she follows the one who moves the 
 She goes on following while the main window is minimized or covered. Click "Stop Following" to end. It also stops by itself when:
 
 - You switch to "Dance Library", leave this page, or close the main window.
-- The main window is minimized, or completely covered by other windows.
 - You switch Operators, or hide her.
 - You turn on DND, or the computer locks or sleeps.
 
