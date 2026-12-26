@@ -19,7 +19,7 @@ HELPERS = {"": "helper", " (GPU)": "helper-gpu", " (Renderer)": "helper-renderer
 
 class SignBundleTests(unittest.TestCase):
     def setUp(self):
-        temporary = tempfile.TemporaryDirectory(dir=ROOT, prefix=".test-sign-bundle-")
+        temporary = tempfile.TemporaryDirectory(prefix="test-sign-bundle-")
         self.addCleanup(temporary.cleanup)
         self.root = Path(temporary.name)
         self.log = self.root / "codesign.jsonl"
