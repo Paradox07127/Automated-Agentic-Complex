@@ -68,10 +68,12 @@ class Session:
         self.last_tool_name = None
         self.last_tool_target = None
         self.last_event = now
+        self.event_times = {}  # Keep each log's time even after its sub-agent has stopped.
         self.subagents = {}
         self.outcomes = deque(maxlen=32)
-        self.approvals = {}  # card: the sub-agent that asks, None for the session itself
-        self.asked = set()  # the same for each question that stands in its own app
+        self.approvals = {}  # card -> (agent, time, tool), None for the session itself
+        self.asked = {}  # agent -> (time, tool) for approvals in the original app
+        self.inputs = {}
         self.pending_tool = None
         self.tool_window_until = 0.0
         self.origin = None
@@ -131,7 +133,7 @@ class Registry:
 
     def superseded(self, event):
         session = self.sessions.get(event.key)
-        return session is not None and event.ts < session.last_event
+        return session is not None and event.ts < session.event_times.get(event.agent_id, event.ts)
 
     def ingest(self, event):
         with self.cv:
@@ -189,18 +191,31 @@ class Registry:
             self._tick(now)
             session = self.sessions.get(key)
             if session is not None and request_id in session.approvals:
-                agent_id = session.approvals.pop(request_id)
-                if decision is None and session.state == "awaiting_approval":
-                    session.asked.add(agent_id)
-                if not session.approvals and not session.asked and session.state == "awaiting_approval":
+                agent_id, since, tool = session.approvals.pop(request_id)
+                if decision is None:
+                    session.asked[agent_id] = since, tool
+                elif decision == "abandoned":
+                    session.inputs[agent_id] = now, (None, None, None)
+                if not self._show_wait(session):
                     if decision == "allow":
-                        self._set(session, "running_tool", now, session.tool_name, session.tool_category,
-                                  session.tool_target)
+                        self._set(session, "running_tool", now, *tool)
                     elif decision in ("deny", "retired"):
                         self._set(session, "thinking", now)
-                    elif decision == "abandoned":
-                        self._set(session, "awaiting_input", now)
             self._refocus(now)
+
+    def _show_wait(self, session):
+        if session.approvals:
+            _, since, tool = next(reversed(session.approvals.values()))
+            self._set(session, "awaiting_approval", since, *tool)
+        elif session.asked:
+            since, tool = next(reversed(session.asked.values()))
+            self._set(session, "awaiting_approval", since, *tool)
+        elif session.inputs:
+            since, tool = next(reversed(session.inputs.values()))
+            self._set(session, "awaiting_input", since, *tool)
+        else:
+            return False
+        return True
 
     def is_replay(self, event):
         if event.kind not in ("stop", "permission_request"):
@@ -280,9 +295,19 @@ class Registry:
         if session is None:
             self.desktop_retired.pop(key, None)
             session = self.sessions[key] = Session(event.source, event.session_id, now)
-        session.last_event = now
+        session.event_times[event.agent_id] = now
+        session.last_event = max(session.last_event, now)
         session.cwd = event.cwd or session.cwd
         session.origin = event.origin or session.origin
+        if event.kind in TURN_END_KINDS or event.kind == "subagent_stop" and event.agent_id:
+            for request_id, (owner, _, _) in list(session.approvals.items()):
+                if owner == event.agent_id:
+                    del session.approvals[request_id]
+            session.asked.pop(event.agent_id, None)
+            session.inputs.pop(event.agent_id, None)
+        if event.kind in ("prompt_submit", "interrupt") and not event.agent_id:  # no question stands in its app past these
+            session.asked.clear()
+            session.inputs.clear()
         if event.agent_id and event.kind not in BUBBLE_KINDS:
             return self._apply_subagent(session, event)
         if event.kind in ("tool_end", "tool_failure") and self._turn_ended(event):
@@ -297,20 +322,25 @@ class Registry:
             remember(self._ended_turns, (event.source, event.session_id, event.turn_id), True, HISTORY)
         if kind == "prompt_submit":
             session.started_at = now
-            self._set(session, "thinking", now)
+            if not self._show_wait(session):
+                self._set(session, "thinking", now)
         elif kind == "permission_request":
-            session.asked.discard(event.agent_id)
+            tool = event.tool_name, event.tool_category, event.tool_target
+            session.asked.pop(event.agent_id, None)
             if event.request_id:
-                session.approvals[event.request_id] = event.agent_id
+                session.approvals[event.request_id] = event.agent_id, now, tool
             else:
-                session.asked.add(event.agent_id)
-            self._set(session, "awaiting_approval", now, event.tool_name, event.tool_category, event.tool_target)
+                session.asked[event.agent_id] = now, tool
+            self._show_wait(session)
         elif kind == "awaiting_input":
-            self._set(session, "awaiting_input", now, event.tool_name, event.tool_category, event.tool_target)
+            session.inputs[event.agent_id] = now, (event.tool_name, event.tool_category, event.tool_target)
+            self._show_wait(session)
         elif kind == "stop":
             self._set(session, "done", now)
             self._record(session, "done", now)
         elif kind == "stop_failure":
+            if event.agent_id:
+                session.subagents.pop(event.agent_id, None)
             self._set(session, "error", now)
             self._record(session, "error", now)
         elif kind == "interrupt":
@@ -325,10 +355,12 @@ class Registry:
 
     def _apply_subagent(self, session, event):
         now = event.ts
-        if event.agent_id in session.asked and event.kind in (*TOOL_KINDS, "subagent_stop"):
-            session.asked.remove(event.agent_id)  # answered in its own app
-            if not session.approvals and not session.asked:
-                self._set(session, "thinking", now)
+        if event.kind in TOOL_KINDS:
+            session.asked.pop(event.agent_id, None)
+            if event.kind != "tool_start":
+                session.inputs.pop(event.agent_id, None)
+        if session.state in WAITING and not self._show_wait(session):
+            self._set(session, "thinking", now)
         if event.kind == "subagent_stop":
             if session.subagents.pop(event.agent_id, None) is not None:
                 self._record(session, "subagent_done", now, event.agent_id)
@@ -353,8 +385,9 @@ class Registry:
     def _apply_tool(self, session, event, now):
         session.pending_tool = None
         session.tool_window_until = now + COALESCE
-        session.asked.discard(None)
-        if session.approvals or session.asked:
+        session.asked.pop(None, None)
+        session.inputs.pop(None, None)
+        if self._show_wait(session):
             return
         if event.kind == "tool_start":
             self._set(session, "running_tool", now, event.tool_name, event.tool_category, event.tool_target)
@@ -371,8 +404,6 @@ class Registry:
         elif state != 'idle' or session.state != 'error':
             session.failed_at = None
         changed = session.state != state
-        if state != "awaiting_approval":
-            session.asked.clear()
         session.state = state
         session.since = now
         if changed and self.on_session is not None:
@@ -405,8 +436,10 @@ class Registry:
             if session.pending_tool is not None and now >= session.tool_window_until:
                 self._apply_tool(session, session.pending_tool, now)
             if session.expires_at is not None and now >= session.expires_at:
-                session.approvals.clear()
-                self._set(session, "stale" if session.state in LOST_WHEN_EXPIRED else "idle", now)
+                if session.state == "awaiting_input":
+                    session.inputs.clear()
+                if not self._show_wait(session):
+                    self._set(session, "stale" if session.state in LOST_WHEN_EXPIRED else "idle", now)
             for agent_id, child in list(session.subagents.items()):
                 if now - child["last_event"] >= SUBAGENT_TTL:
                     del session.subagents[agent_id]
@@ -474,8 +507,11 @@ FAILED_FRESH = 120.0  # seconds an error keeps the state failed
 
 def agent_state(registry_snapshot, pending, recent_terminals, now):
     sessions = registry_snapshot["sessions"]
+    # Desktop presence passes only state and time, and already counts each pending card.
+    waiting = [s["since"] for s in sessions if s["effective_state"] == "awaiting_input"
+               or s["effective_state"] == "awaiting_approval" and (not pending or s.get("pending_approvals") == [])]
     causes = (
-        ("waiting_you", list(pending) + [s["since"] for s in sessions if s["effective_state"] == "awaiting_input"]),
+        ("waiting_you", list(pending) + waiting),
         ("failed", [ts for state, ts in recent_terminals if state == "error" and now - ts < FAILED_FRESH]),
         ("working", [s["since"] for s in sessions if s["effective_state"] in BUSY]),
         ("done", [ts for state, ts in recent_terminals if state == "done" and now - ts < DONE_FRESH]),

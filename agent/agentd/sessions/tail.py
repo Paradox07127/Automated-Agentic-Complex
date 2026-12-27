@@ -116,7 +116,6 @@ class Tailer:
         try:
             info = self._stat(path)
         except OSError:
-            del self._files[path]
             return
         if (info.st_dev, info.st_ino) != entry.ident:
             self._files[path] = _File(info, active=True, now=now, offset=info.st_size)

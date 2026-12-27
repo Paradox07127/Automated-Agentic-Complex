@@ -1,11 +1,14 @@
 from pathlib import Path
 import sys
+import threading
+from types import SimpleNamespace
 import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
+from observation.desktop_presence import snapshot  # noqa: E402
 from sessions.events import normalize_claude, normalize_codex  # noqa: E402
-from sessions.registry import SESSION_TTL, Registry  # noqa: E402
+from sessions.registry import SESSION_TTL, Registry, agent_state  # noqa: E402
 from sessions.titles import clean  # noqa: E402
 
 A = ("claude", "A")
@@ -120,6 +123,91 @@ class MultiSessionTest(unittest.TestCase):
         event = claude("PermissionRequest", ts, tool_name="Bash", **extra)
         event.request_id = request_id
         reg.ingest(event)
+
+    def test_delayed_subagent_stop_follows_its_own_log(self):
+        reg = Registry()
+        reg.ingest(claude("PreToolUse", 1.0, agent_id="helper", tool_name="Read"))
+        reg.ingest(claude("PreToolUse", 3.0, tool_name="Write"))
+        reg.ingest(claude("SubagentStop", 2.0, agent_id="helper"))
+        reg.ingest(claude("PreToolUse", 1.5, agent_id="helper", tool_name="Bash"))
+        row, = reg.snapshot(3.0)["sessions"]
+        self.assertEqual((row["observed_at"], row["tool_name"]), (3.0, "Write"))
+        reg.ingest(claude("Stop", 4.0))
+        self.assertEqual(reg.sessions[A].effective_state, "done")
+
+    def test_subagent_failure_reports_error_and_releases_its_wait(self):
+        reg = Registry()
+        reg.ingest(claude("PreToolUse", 1.0, agent_id="helper", tool_name="Bash"))
+        self.ask(reg, 2.0, "r1", agent_id="helper")
+        reg.ingest(claude("StopFailure", 3.0, agent_id="helper"))
+        self.assertEqual((reg.sessions[A].state, reg.outcomes[-1]["kind"]), ("error", "error"))
+        reg.ingest(claude("Stop", 4.0))
+        row, = reg.snapshot(4.0)["sessions"]
+        self.assertEqual((row["effective_state"], row["pending_approvals"]), ("done", []))
+
+    def test_a_siblings_question_survives_the_error_notification(self):
+        reg = Registry()
+        reg.ingest(claude("PreToolUse", 1.0, agent_id="a", tool_name="AskUserQuestion"))
+        reg.ingest(claude("PreToolUse", 2.0, agent_id="b", tool_name="AskUserQuestion"))
+        reg.ingest(claude("StopFailure", 3.0, agent_id="b"))
+        self.assertEqual(reg.sessions[A].state, "error")
+        reg.tick(34.0)
+        self.assertEqual(reg.sessions[A].state, "awaiting_input")
+        reg.ingest(claude("SubagentStop", 35.0, agent_id="a"))
+        self.assertEqual(reg.sessions[A].state, "thinking")
+
+    def test_an_expired_card_still_waits_in_the_terminal(self):
+        reg = Registry(clock=lambda: 56.0)
+        self.ask(reg, 1.0, "r1")
+        self.assertEqual(agent_state(reg.snapshot(2.0), [1.0], [], 2.0)["count"], 1)
+        reg.approval_resolved(A, "r1", None, now=56.0)
+        server = SimpleNamespace(registry=reg, sessions=None, _session_hidden=lambda row: False,
+                                 broker=SimpleNamespace(cv=threading.Condition(), pending=lambda: []),
+                                 character=None, character_agent=None, _mouth_lock=threading.Lock(), _streaming_lines=0,
+                                 timed=None, focus=SimpleNamespace(presence=lambda: None), muted=False, attention=None)
+        desktop = snapshot(server, now=56.0)
+        self.assertEqual((desktop["sessions"][0]["status"], desktop["pending"]["waiting"]), ("needs_you", 1))
+        self.assertEqual(desktop["agent"]["state"], "waiting_you")
+        self.ask(reg, 57.0, "r2", session="B")
+        self.assertEqual(agent_state(reg.snapshot(57.0), [57.0], [], 57.0),
+                         {"state": "waiting_you", "since": 1.0, "count": 2})
+
+    def test_only_the_asking_agent_can_end_its_input_wait(self):
+        reg = Registry()
+        for agent in ("a", "b"):
+            reg.ingest(claude("PreToolUse", 1.0, agent_id=agent, tool_name="AskUserQuestion"))
+        reg.ingest(claude("PostToolUse", 2.0, agent_id="a", tool_name="AskUserQuestion"))
+        reg.ingest(claude("SubagentStop", 3.0, agent_id="a"))
+        self.assertEqual(reg.sessions[A].state, "awaiting_input")
+        reg.ingest(claude("PostToolUse", 4.0, agent_id="b", tool_name="AskUserQuestion"))
+        self.assertEqual(reg.sessions[A].state, "thinking")
+        reg.ingest(claude("PreToolUse", 5.0, agent_id="b", tool_name="AskUserQuestion"))
+        reg.ingest(claude("SubagentStop", 6.0, agent_id="b"))
+        self.assertEqual(reg.sessions[A].state, "thinking")
+
+    def test_a_new_prompt_or_an_interrupt_leaves_no_question_of_a_subagent(self):
+        for kind in ("prompt_submit", "interrupt"):
+            with self.subTest(kind=kind):
+                reg = Registry()
+                reg.ingest(claude("PreToolUse", 1.0, agent_id="a", tool_name="AskUserQuestion"))
+                event = claude("UserPromptSubmit", 2.0)
+                event.kind = kind
+                reg.ingest(event)
+                reg.ingest(claude("PreToolUse", 3.0, tool_name="Bash"))
+                self.assertEqual(reg.sessions[A].state, "running_tool")
+
+    def test_approval_shows_the_remaining_then_allowed_tool(self):
+        reg = Registry()
+        for ts, agent, tool in ((1.0, "a", "Write"), (2.0, "b", "Read")):
+            event = claude("PermissionRequest", ts, agent_id=agent, tool_name=tool, tool_input={"file_path": agent + ".txt"})
+            event.request_id = agent
+            reg.ingest(event)
+        for ts, agent, decision, state in ((3.0, "b", "deny", "awaiting_approval"), (4.0, "a", "allow", "running_tool")):
+            reg.approval_resolved(A, agent, decision, now=ts)
+            row, = reg.snapshot(ts)["sessions"]
+            with self.subTest(state=state):
+                self.assertEqual((row["state"], row["tool_name"], row["tool_category"], row["tool_target"]),
+                                 (state, "Write", "write", "a.txt"))
 
     def test_a_session_waits_for_approval_as_long_as_its_card_or_the_dialog_in_its_terminal_stands(self):
         reg = Registry()

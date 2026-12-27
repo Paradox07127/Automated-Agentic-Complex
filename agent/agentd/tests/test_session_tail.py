@@ -62,6 +62,19 @@ class TailerTest(unittest.TestCase):
         self.tick()
         self.assertEqual(self.taken(), [(str(late), b'{"after":1}')])
 
+    def test_a_missed_stat_keeps_the_offset_and_partial_line(self):
+        path = self.root / "project" / "active.jsonl"
+        self.write(path, b'history\n')
+        self.tailer.poll_once()
+        self.write(path, b'start\nsto')
+        self.discover()
+        with mock.patch.object(self.tailer, "_stat", side_effect=PermissionError):
+            self.tick()
+        self.write(path, b'p\nnext\n')
+        self.tick()
+        self.discover()
+        self.assertEqual(self.taken(), [(str(path), line) for line in (b"start", b"stop", b"next")])
+
     def unlisted(self, *directories):
         """os.scandir failing on directories, as for a directory not readable yet."""
         real_scandir = os.scandir
