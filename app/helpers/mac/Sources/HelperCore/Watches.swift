@@ -298,8 +298,13 @@ enum ActionWatch {
     private static var lastClick: (key: String, at: TimeInterval)?
     private static let ancestors = AncestorCache<AXUIElement>()
     private static let types: [CGEventType] = [.leftMouseUp, .rightMouseDown, .keyDown]
-    private static let named: [Int64: String] = [36: "return", 76: "return", 48: "tab", 49: "space", 51: "delete", 53: "escape",
-                                                 117: "forward_delete", 123: "left", 124: "right", 125: "down", 126: "up"]
+    private static let named: [Int: String] = [
+        36: "return", 76: "return", 48: "tab", 49: "space", 51: "delete", 53: "escape",
+        117: "forward_delete", 123: "left", 124: "right", 125: "down", 126: "up",
+        kVK_F1: "f1", kVK_F2: "f2", kVK_F3: "f3", kVK_F4: "f4", kVK_F5: "f5", kVK_F6: "f6", kVK_F7: "f7", kVK_F8: "f8",
+        kVK_F9: "f9", kVK_F10: "f10", kVK_F11: "f11", kVK_F12: "f12", kVK_F13: "f13", kVK_F14: "f14",
+        kVK_F15: "f15", kVK_F16: "f16", kVK_F17: "f17", kVK_F18: "f18", kVK_F19: "f19", kVK_F20: "f20",
+    ]
     private static let modifiers: [(CGEventFlags, String)] = [(.maskControl, "ctrl"), (.maskAlternate, "alt"), (.maskShift, "shift"),
                                                              (.maskCommand, "cmd")]
 
@@ -309,12 +314,13 @@ enum ActionWatch {
     /// A shortcut (with command, control or option) or a submit (Return or Enter without them); nil for every other key,
     /// whose character is not read. Option alone types a character: with it only a named key is a shortcut.
     static func keyAction(flags: CGEventFlags, keyCode: Int64, character: () -> String?) -> KeyAction? {
+        let name = named[Int(keyCode)]
         guard flags.contains(.maskControl) || flags.contains(.maskAlternate) || flags.contains(.maskCommand) else {
             // Shift-Return is a line break in most message fields.
-            return named[keyCode] == "return" && !flags.contains(.maskShift) ? KeyAction(kind: "submit", keys: "return") : nil
+            return name == "return" && !flags.contains(.maskShift) ? KeyAction(kind: "submit", keys: "return") : nil
         }
-        guard flags.contains(.maskControl) || flags.contains(.maskCommand) || named[keyCode] != nil else { return nil }
-        let key = named[keyCode] ?? character().flatMap(printable) ?? "key\(keyCode)"
+        guard flags.contains(.maskControl) || flags.contains(.maskCommand) || name != nil else { return nil }
+        let key = name ?? character().flatMap(printable) ?? "key\(keyCode)"
         return KeyAction(kind: "shortcut", keys: (modifiers.filter { flags.contains($0.0) }.map(\.1) + [key]).joined(separator: "+"))
     }
 

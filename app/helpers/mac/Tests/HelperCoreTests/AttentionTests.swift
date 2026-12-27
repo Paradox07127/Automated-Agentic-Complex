@@ -137,6 +137,8 @@ final class AttentionTests: XCTestCase {
             XCTAssertNil(ActionWatch.keyAction(flags: flags, keyCode: key, character: unread))
         }
         XCTAssertEqual(ActionWatch.keyAction(flags: [], keyCode: 36, character: unread)?.kind, "submit")
+        XCTAssertEqual(ActionWatch.keyAction(flags: .maskAlternate, keyCode: 100, character: unread),
+                       .init(kind: "shortcut", keys: "alt+f8"))
     }
 
     /// Option held while a key is typed is typing, not speaking, also when the key came just before a poll that saw the
