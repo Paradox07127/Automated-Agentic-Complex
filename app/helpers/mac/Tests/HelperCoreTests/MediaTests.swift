@@ -3,7 +3,6 @@ import AVFoundation
 import CoreGraphics
 import CoreText
 @testable import HelperCore
-import Speech
 import XCTest
 
 final class MediaTests: XCTestCase {
@@ -40,7 +39,6 @@ final class MediaTests: XCTestCase {
     }
 
     /// The audio thread never waits for stdout: a level goes out from elsewhere while the main process is not reading.
-    @available(macOS 26, *)
     func testTheTapDoesNotWaitForStdout() throws {
         let recording = try XCTUnwrap(Mic.reserve("v-tap"))
         defer { Mic.release(recording) }
@@ -67,7 +65,6 @@ final class MediaTests: XCTestCase {
     }
 
     /// speech.started tells of speech once, also of speech from before mic.start's answer.
-    @available(macOS 26, *)
     func testTheFirstSpeechIsToldOnce() throws {
         let recording = try XCTUnwrap(Mic.reserve("v-speech"))
         defer { Mic.release(recording) }
@@ -127,8 +124,7 @@ final class MediaTests: XCTestCase {
         }
     }
 
-    /// Hot-swapping the audio input format swaps the converter and keeps silence state and analyzer output across the transition.
-    @available(macOS 26, *)
+    /// Hot-swapping the audio input format swaps the converter and keeps silence state and the recognizer's input across the transition.
     func testReconfigureRebuildsConverterAndPreservesSilenceWatch() throws {
         let recording = try XCTUnwrap(Mic.reserve("v-hotswap", echoCancel: true))
         defer { Mic.release(recording) }
@@ -144,19 +140,10 @@ final class MediaTests: XCTestCase {
         defer { Events.connect { _, _, _ in } }
         let format48 = try XCTUnwrap(AVAudioFormat(standardFormatWithSampleRate: 48_000, channels: 1))
         let format16 = try XCTUnwrap(AVAudioFormat(standardFormatWithSampleRate: 16_000, channels: 1))
-        let analyzerFormat = try XCTUnwrap(AVAudioFormat(commonFormat: .pcmFormatInt16, sampleRate: 16_000, channels: 1, interleaved: true))
-        let (stream, continuation) = AsyncStream.makeStream(of: AnalyzerInput.self)
+        let int16 = try XCTUnwrap(AVAudioFormat(commonFormat: .pcmFormatInt16, sampleRate: 16_000, channels: 1, interleaved: true))
         let received = Recorder()
-        let collected = expectation(description: "converted buffers before and after hot-swap")
-        let reader = Task {
-            for await item in stream {
-                received.add("\(Int(item.buffer.format.sampleRate)):\(item.buffer.frameLength)")
-            }
-            collected.fulfill()
-        }
-        defer { reader.cancel() }
         let feed = Mic.feeder(recording, transcribe: true, levels: false, watch: SilenceWatch(endSilence: 0.8, noSpeech: 8))
-        recording.feed?.connect(analyzerFormat, continuation)
+        recording.feed?.connect(int16) { received.add("\(Int($0.format.sampleRate)):\($0.frameLength)") }
         let loud48 = try buffer(4800, level: 0.25, format48)
         for _ in 0..<4 { feed(loud48) }
         Mic.reconfigure(recording, delays: [0]) { Mic.Audio(echoCancelled: true) }
@@ -170,14 +157,12 @@ final class MediaTests: XCTestCase {
         }
         let quiet16 = try XCTUnwrap(Mic.voiceChannel(pair, format16))
         for _ in 0..<9 { feed(quiet16) }
-        continuation.finish()
-        wait(for: [sent, collected], timeout: 2)
+        wait(for: [sent], timeout: 2)
         XCTAssertEqual(got.names, ["v-hotswap true"])
         XCTAssertEqual(received.names.count, 13)
         XCTAssertTrue(received.names.allSatisfy { $0 == "16000:1600" }, "\(received.names)")
     }
 
-    @available(macOS 26, *)
     func testEchoChangesFollowTheStartAnswerAndOnlyWhenTheStateChanges() throws {
         let recording = try XCTUnwrap(Mic.reserve("v-echo", echoCancel: true))
         defer { Mic.release(recording) }
@@ -199,45 +184,53 @@ final class MediaTests: XCTestCase {
         XCTAssertEqual(got.names, ["v-echo true", "v-echo false"])
     }
 
-    /// What the input heard while the analyzer was prepared reaches it first, in order.
-    @available(macOS 26, *)
-    func testAudioFromBeforeTheAnalyzerIsAnalyzedFirst() async throws {
+    /// What the input heard while the recognizer was prepared reaches it first, in order.
+    func testAudioFromBeforeTheRecognizerReachesItFirst() throws {
         let recording = try XCTUnwrap(Mic.reserve("v-first"))
         defer { Mic.release(recording) }
         let format = try XCTUnwrap(AVAudioFormat(commonFormat: .pcmFormatInt16, sampleRate: 16_000, channels: 1, interleaved: true))
-        let (stream, continuation) = AsyncStream.makeStream(of: AnalyzerInput.self)
+        var frames: [AVAudioFrameCount] = []
         let feed = Mic.feeder(recording, transcribe: true, levels: false)
         for frames in [1600, 800] as [AVAudioFrameCount] { feed(try buffer(frames, level: 0.25, Tone.format)) }
-        recording.feed?.connect(format, continuation)
+        recording.feed?.connect(format) { frames.append($0.frameLength) }
         feed(try buffer(400, level: 0.25, Tone.format))
-        continuation.finish()
-        var frames: [AVAudioFrameCount] = []
-        for await item in stream { frames.append(item.buffer.frameLength) }
         XCTAssertEqual(frames, [1600, 800, 400])
     }
 
     /// What is said between a release and the recognizer being ready is not in the user's words.
-    @available(macOS 26, *)
-    func testAPausedSessionKeepsNothing() async throws {
+    func testAPausedSessionKeepsNothing() throws {
         let recording = try XCTUnwrap(Mic.reserve("v-paused"))
         defer { Mic.release(recording) }
         let format = try XCTUnwrap(AVAudioFormat(commonFormat: .pcmFormatInt16, sampleRate: 16_000, channels: 1, interleaved: true))
-        let (stream, continuation) = AsyncStream.makeStream(of: AnalyzerInput.self)
+        var frames: [AVAudioFrameCount] = []
         let feed = Mic.feeder(recording, transcribe: true, levels: false)
         feed(try buffer(1600, level: 0.25, Tone.format))
         _ = Mic.pause(["session": "v-paused", "on": true])
         feed(try buffer(800, level: 0.25, Tone.format))
-        recording.feed?.connect(format, continuation)
+        recording.feed?.connect(format) { frames.append($0.frameLength) }
         _ = Mic.pause(["session": "v-paused", "on": false])
         feed(try buffer(400, level: 0.25, Tone.format))
-        continuation.finish()
-        var frames: [AVAudioFrameCount] = []
-        for await item in stream { frames.append(item.buffer.frameLength) }
         XCTAssertEqual(frames, [1600, 400])
     }
 
+    /// A take that ended keeps nothing of its recognizer, which holds the take and hundreds of megabytes of model.
+    func testAStoppedTakeLetsItsRecognizerGo() throws {
+        let recording = try XCTUnwrap(Mic.reserve("v-freed"))
+        try Mic.open(recording) { Mic.Audio() }
+        _ = Mic.feeder(recording, transcribe: true, levels: false)
+        weak var held: Recorder?
+        do {
+            let recognizer = Recorder()
+            held = recognizer
+            recording.feed?.connect(Tone.format) { _ in recognizer.add("audio") }
+        }
+        recording.starting.leave()
+        XCTAssertNotNil(held)
+        _ = try Mic.stop(["session": "v-freed"])
+        XCTAssertNil(held)
+    }
+
     /// A lost input, asked for or the default, never ends the recording as ordinary silence, which would send half a sentence.
-    @available(macOS 26, *)
     private func checkLostInput(selected: Bool, timed: Bool, beforeAnswer: Bool) throws {
         let session = beforeAnswer ? "v-early" : "v-started"
         let recording = try XCTUnwrap(Mic.reserve(session))
@@ -274,7 +267,6 @@ final class MediaTests: XCTestCase {
         XCTAssertTrue(recording.lock.withLock { recording.running }, "mic.stop still closes the session")
     }
 
-    @available(macOS 26, *)
     func testALostInputSendsMicLostAndNoSilence() throws {
         try checkLostInput(selected: false, timed: true, beforeAnswer: false)
         try checkLostInput(selected: false, timed: false, beforeAnswer: false)
@@ -283,7 +275,6 @@ final class MediaTests: XCTestCase {
     }
 
     /// A reopen takes the input mic.start was asked for and no other; without one asked it follows the default.
-    @available(macOS 26, *)
     func testReopenKeepsTheAskedInputOrFollowsTheDefault() throws {
         let builtIn = MicInputs.Input(id: "built-in", name: "MacBook Microphone", isDefault: true, object: 1)
         let usb = MicInputs.Input(id: "usb", name: "USB Microphone", isDefault: false, object: 2)
@@ -295,7 +286,6 @@ final class MediaTests: XCTestCase {
     }
 
     /// Wall-clock stall ticks advance the silence watch when tap callbacks stop arriving.
-    @available(macOS 26, *)
     func testStallTickFiresSilenceWhenCallbacksStop() throws {
         let recording = try XCTUnwrap(Mic.reserve("v-stall"))
         defer { Mic.release(recording) }
@@ -319,7 +309,6 @@ final class MediaTests: XCTestCase {
     }
 
     /// A mic.start that timed out or was cancelled has released its session; its start task opens no input after that.
-    @available(macOS 26, *)
     func testAReleasedSessionOpensNoInput() throws {
         let recording = try XCTUnwrap(Mic.reserve("v-late"))
         Mic.release(recording)
@@ -332,9 +321,8 @@ final class MediaTests: XCTestCase {
         XCTAssertFalse(recording.running)
     }
 
-    /// A mic.start cancelled while its audio still waits for the analyzer closes the input it opened and leaves the
+    /// A mic.start cancelled while its audio still waits for the recognizer closes the input it opened and leaves the
     /// microphone free.
-    @available(macOS 26, *)
     func testACancelledStartLeavesNothingRecording() throws {
         let recording = try XCTUnwrap(Mic.reserve("v-cancel"))
         defer { Mic.release(recording) }

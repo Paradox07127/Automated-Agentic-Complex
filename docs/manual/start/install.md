@@ -13,7 +13,7 @@ related: first-steps, menu-icon, local-data
 
 | | Mac | Windows |
 | --- | --- | --- |
-| 系统 | macOS 15 或更新；用语音输入要 macOS 26 | 64 位的 Windows 10 或 11 |
+| 系统 | macOS 15 或更新 | 64 位的 Windows 10 或 11 |
 | 处理器和显卡 | Apple 芯片 | 支持 Vulkan 的显卡和较新的驱动 |
 | 语音模型 | 约 3.8 GB 内存 | 约 4.7 GB 显存 |
 

@@ -43,7 +43,7 @@
 
 - **桌面陪伴与 3D 表现**：无边框透明悬浮（全身/半身构图）、摸头/捏脸/送礼/目光跟随与闲时自主活动；支持窗口遮挡探身、坐到窗口顶部、靠边扶窗、遮挡让位、全屏/录屏自动避让、透明背景「拍照」模式，以及实时画质/抗锯齿/光照/镜头/天气调节。
 - **角色、外观、动作与 MMD**：独立角色包自由导入、导出与批量管理；支持 EFMI 外观模组（实时开关部件与配色）；支持导入 **VMD、BVH、glTF、GLB、VRMA、FBX** 与 **MMD 整包工程**（身体/表情/镜头/音频与 `[fN]` 偏移对齐），共享跨角色舞蹈库；可选接入动作生成（按文字描述）与视频动捕。
-- **本机优先的自然语音**：支持本机按住说话（macOS 系统语音识别 / Windows 本机 SenseVoice）与打断；语音合成默认使用内置 **Breeze 引擎**，用角色的参考音频在本机克隆声音（首次使用在「功能 › 语音」下载语音模型或从本地导入），也可改用内置 **GPT-SoVITS（`gsv.cpp`）引擎**，用角色包里的参考音频合成（引擎和共用底模在首次使用时经确认下载，底模也可从本地文件夹导入），还支持标准 GPT-SoVITS 与 OpenAI TTS 接口；不可用时仅显示文字并写明原因，不静默回退系统朗读。
+- **本机优先的自然语音**：支持本机按住说话（macOS 26 及以上用系统语音识别，macOS 15–25 与 Windows 用本机 SenseVoice）与打断；语音合成默认使用内置 **Breeze 引擎**，用角色的参考音频在本机克隆声音（首次使用在「功能 › 语音」下载语音模型或从本地导入），也可改用内置 **GPT-SoVITS（`gsv.cpp`）引擎**，用角色包里的参考音频合成（引擎和共用底模在首次使用时经确认下载，底模也可从本地文件夹导入），还支持标准 GPT-SoVITS 与 OpenAI TTS 接口；不可用时仅显示文字并写明原因，不静默回退系统朗读。
 - **可切换 AI 引擎的个人智能体**：手表盘风格主页与完整控制台；默认内置 **Pi** 引擎（支持 Anthropic、OpenAI、DeepSeek、Grok/xAI、ChatGPT 订阅、兼容/本机回环 API），可选桥接本机 **Claude Code / Codex / ACP** 及按用途路由；内置联网搜索/抓取、候选确认记忆、提醒、授权目录内后台任务与定时任务，以及单次与每日用量上限。
 - **按需感知与协作**支持屏幕识读、每日和每周简报、Claude Code 和 Codex 会话跟踪与审批，以及 MCP 和 CLI 接入。开启[电脑操作](docs/manual/tasks/computer-use.md)就允许角色按请求读取窗口、点击和输入，应用不会逐个窗口询问。
 - **隐私设置**可[排除应用和网站](docs/manual/privacy/filters.md)。实时桌面协作和电脑操作会跳过已识别的无痕窗口，未识别的无痕窗口仍可能被看到。视频动捕的实时跟跳直接读取你选的画面，不应用排除名单。凭据通过系统钥匙串或 DPAPI 保存。
@@ -83,7 +83,7 @@
 | 3D 角色渲染器（macOS Metal / Windows Vulkan） | 不含源码 | 包含预编译程序 | 闭源组件；公开源码构建为纯文字模式 |
 | 角色包、人设与声线权重 | 不包含 | 不包含 | 在应用内导入兼容的 `.acchar` 角色包 |
 | 半身窗口、牌桌等附加界面图像 | 不包含 | 包含 | 随网页界面组件提供 |
-| Breeze 语音模型（约 2.5–6.3 GB）、语音底模（`gsv.cpp` ~2.6 GB）与 Windows 语音识别模型 | 不包含 | 按需下载 | 首次使用时下载或确认后下载，Breeze 模型和底模都支持本地导入 |
+| Breeze 语音模型（约 2.5–6.3 GB）、语音底模（`gsv.cpp` ~2.6 GB）与 macOS 15–25、Windows 的语音识别模型 | 不包含 | 按需下载 | 首次使用时下载或确认后下载，Breeze 模型和底模都支持本地导入 |
 | 外部可选服务（自建 TTS / 动作生成 / 视频动捕） | 包含源码 | 不随安装包捆绑 | 动作生成和视频动捕在「功能」页一键安装，也可自部署后接入 |
 
 ---
@@ -146,8 +146,8 @@ flowchart LR
 - **[Breeze-TTS-2.cpp](https://github.com/HoppouAI/Breeze-TTS-2.cpp)**：内置本机 Breeze 语音引擎（Metal / Vulkan）的基础。
 - **[gsv.cpp](https://github.com/KakaruHayate/gsv.cpp)** & **[llama.cpp / ggml](https://github.com/ggml-org/llama.cpp)**：内置本机 GPT-SoVITS 语音引擎（Metal / Vulkan）与共用底模推理基础。
 - **[GPT-SoVITS-mlx](https://github.com/baicai-1145/GPT-SoVITS-mlx)** & **[MLX](https://github.com/ml-explore/mlx)**：可选的 Apple 芯片语音引擎（`voice/mlx/`）的模型代码来源与运行框架。
-- **[SenseVoice](https://github.com/FunAudioLLM/SenseVoice)** & **[sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx)**：Windows 端本机按住说话语音识别模型（首次使用确认后下载）与 ONNX 推理运行时。
-- **[Silero VAD](https://github.com/snakers4/silero-vad)**：Windows 端按住说话的语音分段。
+- **[SenseVoice](https://github.com/FunAudioLLM/SenseVoice)** & **[sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx)**：macOS 15–25 与 Windows 端本机按住说话语音识别模型（首次使用确认后下载）与 ONNX 推理运行时。
+- **[Silero VAD](https://github.com/snakers4/silero-vad)**：macOS 15–25 与 Windows 端按住说话的语音分段。
 
 ### 动作、三维导入与视频动捕
 

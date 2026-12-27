@@ -47,8 +47,6 @@ export interface Capabilities {
   avatar: boolean;
   /** This launch exposes the computer control host's activity and stop button. */
   computerUse: boolean;
-  /** This system can take voice input: Windows, and macOS from 26. */
-  voiceInput: boolean;
   /** This launch manages the Windows desktop shortcut icon (false on macOS, portable builds and `--config` launches). */
   desktopShortcut: boolean;
 }

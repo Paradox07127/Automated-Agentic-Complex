@@ -233,7 +233,7 @@ enum Devices {
 
     /// Unknown while the helper records, since its own input would count.
     static func micActive() -> Bool? {
-        if #available(macOS 26, *), Mic.active { return nil }
+        if Mic.active { return nil }
         guard let ids = HAL.objects(kAudioHardwarePropertyDevices) else { return nil }
         return anyActive(ids.filter { HAL.hasStreams($0, kAudioObjectPropertyScopeInput) }.map { id in
             let running = HAL.uint32(id, kAudioDevicePropertyDeviceIsRunningSomewhere)

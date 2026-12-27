@@ -51,13 +51,13 @@ def root_for(support_dir, manifest):
     return Path(support_dir) / "voice-base" / manifest.version
 
 
-# The files of the Windows helper's kModel (ops_voice.cpp), with the same sizes and sha256.
+# The files of the helpers' kModel (ops_voice.cpp) and Model.files (SenseVoice.swift), with the same sizes and sha256.
 RECOGNIZER_MANIFEST = Path(__file__).with_name("recognizer_manifest.json")
 
 
 def recognizer_model(source, root=None):
-    """The Windows helper's speech recognition model, under root or where the helper looks. source(): the
-    voice_model_source setting."""
+    """SenseVoice, the helper's speech recognition model on Windows and on macOS before 26, under root or where the helper
+    looks. source(): the voice_model_source setting."""
     manifest = load_manifest(json.loads(RECOGNIZER_MANIFEST.read_bytes()))
     return BaseModel((root or paths.recognizer_models_dir()) / manifest.version, manifest, hf_source=source)
 

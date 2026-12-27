@@ -6,6 +6,11 @@ if [ "${1:-}" != "--built" ] && ! build=$(swift build -c release 2>&1); then
   echo "HELPER-MAC: FAIL swift build"
   exit 1
 fi
+# The replay checks SenseVoice only where its model is; the libraries lie beside the model, once for every worktree.
+models=$(cd ../../.. && pwd)/.local/cache/helper-models
+if [ -d "$models/sensevoice-c71f0ce0" ] && [ ! -e .build/release/speech ]; then
+  bash third_party.sh "$models" && ln -s "$models/speech" .build/release/speech
+fi
 unit=$(swift test 2>&1)
 unit_rc=$?
 executed=$(printf '%s\n' "$unit" | grep -E 'Executed [0-9]+ tests?' | tail -1)

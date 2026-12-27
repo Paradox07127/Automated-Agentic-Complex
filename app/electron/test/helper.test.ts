@@ -9,7 +9,7 @@ import { type ChildState, stateText } from '../src/common/agentd.ts';
 import { opsOf } from '../src/main/helper/client.ts';
 import { HelperSupervisor } from '../src/main/helper/supervisor.ts';
 import { flushLogs } from '../src/main/log.ts';
-import { helperExecutable, takesVoice } from '../src/main/platform/index.ts';
+import { helperExecutable, usesSenseVoice } from '../src/main/platform/index.ts';
 import { sleep, until } from './wait.ts';
 
 /**
@@ -201,10 +201,9 @@ test('input.watch is on while any watcher wants it, also after a restart, and as
   }
 });
 
-test('a Mac before macOS 26 starts its helper without the voice ops, and takes no voice input', () => {
-  assert.deepEqual(['speech.model', 'speech.fetch', 'mic.start', 'mic.pause', 'mic.stop'].filter((op) => opsOf('macos').includes(op)), []);
-  assert.ok(opsOf('windows').includes('mic.start'));
-  assert.deepEqual([takesVoice('15.7.2', 'mac'), takesVoice('26.0', 'mac'), takesVoice('10.0.19045', 'windows')], [false, true, true]);
+test('a Mac before macOS 26 recognises with SenseVoice as Windows does, and starts its helper without speech.fetch', () => {
+  assert.deepEqual(['speech.model', 'speech.fetch', 'mic.start', 'mic.pause', 'mic.stop'].filter((op) => !opsOf('macos').includes(op)), ['speech.fetch']);
+  assert.deepEqual([usesSenseVoice('15.7.2', 'mac'), usesSenseVoice('26.0', 'mac'), usesSenseVoice('10.0.19045', 'windows')], [true, false, true]);
 });
 
 for (const mode of ['mismatch', 'short']) test(`a helper of another version (${mode}) is a failure without a restart`, async () => {

@@ -108,12 +108,15 @@ npm --prefix web run build && npm --prefix app/electron run build && npm --prefi
 
 ```sh
 swift build -c release --package-path app/helpers/mac      # app/helpers/mac/.build/release/ac-helper
+bash app/helpers/mac/third_party.sh app/helpers/mac/.build/release   # macOS 15 到 25 的语音识别要的动态库
 app/helpers/mac/.build/release/ac-helper
 {"v":1,"id":1,"op":"hello","params":{"protocol":1,"client":"manual"}}
 bash app/helpers/mac/Tests/gate.sh                          # 构建、单测和 C12 回放
 ```
 
-`Tests/gate.sh` 构建 helper、跑包的单测和 `Tests/replay.py`。回放把 C12 的每个 `examples/ok-*.ndjson` 发给 helper，用 `validate.py` 检查整段会话。回放只开自己的测试面板 `ac-helper-testwindow`，不弹权限框、不激活别的 app；读私有剪贴板（`AC_HELPER_PASTEBOARD`），麦克风换成 440 Hz 的合成音（`AC_HELPER_MIC_SYNTHETIC`），点击和滚动事件只记录不发出，所以没有系统授权也能跑；要「辅助功能」或「屏幕录制」授权的检查在没有授权时打印一行说明并跳过。
+`Tests/gate.sh` 构建 helper、跑包的单测和 `Tests/replay.py`。回放把 C12 的每个 `examples/ok-*.ndjson` 发给 helper，用 `validate.py` 检查整段会话。回放只开自己的测试面板 `ac-helper-testwindow`，不弹权限框、不激活别的 app；读私有剪贴板（`AC_HELPER_PASTEBOARD`），麦克风换成 440 Hz 的合成音（`AC_HELPER_MIC_SYNTHETIC`）或一个 WAV（`AC_HELPER_MIC_WAV`），点击和滚动事件只记录不发出，所以没有系统授权也能跑；要「辅助功能」或「屏幕录制」授权的检查在没有授权时打印一行说明并跳过。
+
+`AC_HELPER_SPEECH=sensevoice` 让 macOS 26 或更新也用 SenseVoice。它的检查要 `third_party.sh` 取来的动态库，以及 `.local/cache/helper-models`（或 `AC_HELPER_MODELS_DIR`）里的模型，缺一样就跳过。
 
 
 ### 网页

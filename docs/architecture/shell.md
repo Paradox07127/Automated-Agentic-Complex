@@ -93,6 +93,7 @@ macOS 上主窗口的角色页的预览由桌面渲染器进程（`MacOS/Agentic
 `ac-helper` 是外壳和系统之间的一层：macOS 版是 Swift 写的 `app/helpers/mac`，Windows 版是 C++ 写的 `app/helpers/windows`（`ac-helper.exe`）。主进程启动它，经 stdin 和 stdout 用 C12 的 NDJSON 协议对话；stderr 是它的日志。helper 只调系统 API、回原始读数，策略都在主进程。
 
 - macOS：AppKit 的 op 和各种 watch 在主线程上跑，helper 一直跑着主线程的 run loop；其余 op 在并发队列上跑。
+- macOS 的语音识别器在 `Voice.swift` 的 `Mic.recognizer` 一处选定：macOS 26 起是系统的（`AppleSpeech.swift`），之前是 SenseVoice（`SenseVoice.swift`），规则和 Windows 的 `ops_voice.cpp` 相同。SenseVoice 经 sherpa-onnx 在 CPU 上跑，第一次用到时才加载动态库；模型由 agentd 的 `/recognizer/model` 下载。外壳用 `platform/index.ts` 的 `usesSenseVoice` 判断同一件事，改动时两处一起改。
 - Windows：除 `hello`、`cancel`、`shutdown` 外，每个请求在自己的线程上跑。一把锁管 stdout 和在途请求的集合，所以每个请求恰好有一个回答：来自处理函数、`cancel`（`cancelled`）或 `shutdown`（先对所有在途请求回 `cancelled`，再回自己）。
 - Windows 版用自己写的约 400 行 JSON 解析器，不引第三方单头文件：C12 要分清 `1` 和 `1.0`、拒绝 NaN 和过深嵌套、原样传 UTF-8，也省去第三方代码的许可和更新管理。
 
@@ -161,7 +162,7 @@ attention 采样（每秒一拍，读前台窗口、标题和输入计数）：
 
 - agentd 在运行、helper 握过手时用 `voice_hotkey` 注册。单键（`right_option`，Windows 上还有 `right_control`）按满 0.15 s 才开始；组合键立即开始。
 - 麦克风已允许就开始录音，没决定时先弹系统框、这次不录。权限、识别模型和输入设备都在时，`mic.start` 前先 `POST /speech/hold`（`on: true`，每 4 s 再发一次；agentd 过 10 s 没收到就自己放开），再发 C3 `stop_speech`：她不出声，这一回合照常进行。麦克风等 hold 有了回音才打开，最多等 0.1 s，免得录进她最后的声音。agentd 没有接受 hold 时，被切断的那一句不会再说，所以这次按下就和短按一样打断她。
-- helper 报 `speech.started`（Mac 上认出字、Windows 上语音检测听到人声；`began_at` 不早于发出 `stop_speech` 的时刻；更早的可能是录进去的她自己的声音，只留在录音里）、松开后识别出文字、短按（不到 0.3 s）或按 Esc 时打断她：C3 `stop_speech` 加 `POST /turn/cancel`（`reason: "barge_in"`），每次按下最多一次。其他结束方式发 `on: false`，她从被打断的那一句重新说起。
+- helper 报 `speech.started`（Apple 的识别器认出字、SenseVoice 的语音检测听到人声；`began_at` 不早于发出 `stop_speech` 的时刻；更早的可能是录进去的她自己的声音，只留在录音里）、松开后识别出文字、短按（不到 0.3 s）或按 Esc 时打断她：C3 `stop_speech` 加 `POST /turn/cancel`（`reason: "barge_in"`），每次按下最多一次。其他结束方式发 `on: false`，她从被打断的那一句重新说起。
 - `mic.start` 要等识别器就绪才回话，麦克风在这之前已经在录。这时松开就发 `mic.pause`，之后的声音不收，已录的照样识别；`mic.start` 回话前又按下就接着录。
 - 松开后按住不到 0.3 s 或没有识别出文字就不发，否则 `POST /say`（`source: "voice"`）。每次发送带一个新的 `Idempotency-Key`，连接断了用同一个键再发一次。
 - 按下那一刻（按一下说话是第一次按下）记下前台窗口，发送时作为 `look_window` 带上。这句话问到屏幕上的东西（agentd 的 `about_screen` 按中、英、日的字词判断），她就先读这个窗口的文字和控件再回答；没问到就不读，只把窗口的 pid 和编号写进这一轮的材料，模型要看时自己调 `desktop_observe`。窗口的来源：观察开着时取最近一次注意力采样的前台窗口；观察暂停（免打扰、她被隐藏，或 agentd 还没回过）时当场向助手读一次，这一窗只给这一轮用。「屏幕识读」关着、前台是外壳自己的窗口、或读不到窗口号或 pid 时不带。黑名单、无痕窗口和安全输入由 agentd 和读屏路径拒绝，这一回合照常回答，只是没有屏幕内容。

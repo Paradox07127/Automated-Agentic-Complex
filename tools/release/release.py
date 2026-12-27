@@ -276,10 +276,11 @@ def build(args,root=ROOT):
         subprocess.run(['make','-C',str(renderer.parent),'libs'],check=True)
     for package in [helper]+([renderer] if renderer.is_dir() else []):
         subprocess.run(['swift','build','-c','release','--package-path',str(package)],check=True)
+    def binary_path(package):return Path(subprocess.check_output(['swift','build','-c','release','--package-path',str(package),'--show-bin-path'],text=True, encoding='utf-8', errors='replace').strip())
+    subprocess.run(['bash',str(helper/'third_party.sh'),str(binary_path(helper))],check=True)
     fbx_tool,image_lib=(work/name for name in ('fbx-tool','libimage-decode.dylib'))
     for target,built in (('fbx',fbx_tool),('image',image_lib)):
         subprocess.run(['bash',str(root/'characters/agentic_complex_build/motion_import/native/build.sh'),target,str(built)],check=True)
-    def binary_path(package):return Path(subprocess.check_output(['swift','build','-c','release','--package-path',str(package),'--show-bin-path'],text=True, encoding='utf-8', errors='replace').strip())
     done('native')
     build_electron(root);done('electron')
     import package_app

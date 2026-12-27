@@ -1,6 +1,5 @@
 // The main process side of `window.agenticComplex`: op names and surfaces from protocol/ui-bridge/ops.json.
 import { BRIDGE_OPS, opsOfKind, opsOn, type Surface, SURFACE_CAPABILITIES } from '../../../../protocol/ui-bridge/ops.mts';
-import helper from '../../../../protocol/C12-platform-helper/ops.json' with { type: 'json' };
 import { ORIGIN } from './ui.ts';
 import type { UiLanguage } from '../../../../protocol/i18n/language.mts';
 import { errorText } from '../../../../protocol/ui-bridge/values.mts';
@@ -29,13 +28,10 @@ export interface Boot {
 /** The frame that sent a message. */
 interface Sender { mainFrame: boolean; origin: string }
 
-/** The first macOS whose helper records and recognizes speech. */
-export const VOICE_INPUT_SINCE = helper.ops['mic.start'].macos_since;
-
-/** The `host:…` bits follow the renderer, voice input and computer control available for this launch.
+/** The `host:…` bits follow the renderer and computer control available for this launch.
  *  `desktopShortcut` is whether `settings.desktopShortcut` answers other than null; it holds for the whole launch. */
-export function boot(surface: Surface, platform: ShellPlatform, host: { avatar: boolean; voice: boolean; control: boolean }, language: UiLanguage, desktopShortcut: boolean): Boot {
-  const available: Record<string, boolean> = { 'host:avatar': host.avatar, 'host:voice': host.voice, 'host:control': host.control };
+export function boot(surface: Surface, platform: ShellPlatform, host: { avatar: boolean; control: boolean }, language: UiLanguage, desktopShortcut: boolean): Boot {
+  const available: Record<string, boolean> = { 'host:avatar': host.avatar, 'host:control': host.control };
   const bits = Object.fromEntries(Object.entries(SURFACE_CAPABILITIES[surface])
     .map(([name, v]) => [name, typeof v === 'string' ? available[v] === true : v]));
   if (platform === 'windows') {

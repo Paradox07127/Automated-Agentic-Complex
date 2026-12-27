@@ -29,7 +29,7 @@ describe('platform wording', () => {
 });
 
 /** Only ever shown on the other system, or naming both on purpose. */
-const MAC_ONLY = /^(settings:perms\.(accessibility|automation)|settings:controls\.voiceNeedsMacos|appMain:permissions\.usage)/;
+const MAC_ONLY = /^(settings:perms\.(accessibility|automation)|appMain:permissions\.usage)/;
 const WINDOWS_ONLY = /^(appMain:jump\.foregroundRefused|settingsItems:messages\.noGlass|settingsGroups:keys\.invalidWinKey|features:character\.motionImport\.music_decoder)/;
 
 it('no text shown on one system names the other', () => {

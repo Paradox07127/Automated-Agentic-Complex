@@ -108,12 +108,15 @@ Pages are read from `web/dist`. Without `--config` the shell uses the installed 
 
 ```sh
 swift build -c release --package-path app/helpers/mac      # app/helpers/mac/.build/release/ac-helper
+bash app/helpers/mac/third_party.sh app/helpers/mac/.build/release   # the libraries speech recognition on macOS 15 to 25 needs
 app/helpers/mac/.build/release/ac-helper
 {"v":1,"id":1,"op":"hello","params":{"protocol":1,"client":"manual"}}
 bash app/helpers/mac/Tests/gate.sh                          # build, unit tests and the C12 replay
 ```
 
-`Tests/gate.sh` builds the helper and runs the package's unit tests and `Tests/replay.py`. The replay sends every C12 `examples/ok-*.ndjson` to the helper and checks the whole session with `validate.py`. It opens only its own test panel `ac-helper-testwindow`, shows no permission prompt and activates no other app; it reads a private pasteboard (`AC_HELPER_PASTEBOARD`), replaces the microphone with a 440 Hz synthetic tone (`AC_HELPER_MIC_SYNTHETIC`), and records click and scroll events without posting them, so it runs without any system grant; the checks that need the Accessibility or Screen Recording grant print a note and are skipped without it.
+`Tests/gate.sh` builds the helper and runs the package's unit tests and `Tests/replay.py`. The replay sends every C12 `examples/ok-*.ndjson` to the helper and checks the whole session with `validate.py`. It opens only its own test panel `ac-helper-testwindow`, shows no permission prompt and activates no other app; it reads a private pasteboard (`AC_HELPER_PASTEBOARD`), replaces the microphone with a 440 Hz synthetic tone (`AC_HELPER_MIC_SYNTHETIC`) or a WAV (`AC_HELPER_MIC_WAV`), and records click and scroll events without posting them, so it runs without any system grant; the checks that need the Accessibility or Screen Recording grant print a note and are skipped without it.
+
+`AC_HELPER_SPEECH=sensevoice` uses SenseVoice on macOS 26 or later too. Its checks need the libraries `third_party.sh` fetches and the model in `.local/cache/helper-models` (or `AC_HELPER_MODELS_DIR`), and are skipped without either.
 
 
 ### Web

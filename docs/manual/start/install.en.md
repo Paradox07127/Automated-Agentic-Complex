@@ -13,7 +13,7 @@ How to install the app, keep it up to date, and remove it completely when you no
 
 | | Mac | Windows |
 | --- | --- | --- |
-| System | macOS 15 or later; voice input needs macOS 26 | 64-bit Windows 10 or 11 |
+| System | macOS 15 or later | 64-bit Windows 10 or 11 |
 | Processor and graphics | Apple silicon | A graphics card with Vulkan support and a recent driver |
 | Voice model | About 3.8 GB of memory | About 4.7 GB of video memory |
 

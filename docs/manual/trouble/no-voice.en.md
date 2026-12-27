@@ -44,10 +44,9 @@ When only one Operator is too quiet, adjust “Loudness Adjustment” under “V
 
 ## She cannot hear you
 
-1. A Mac needs macOS 26 or later.
-2. In [System Permissions](app:settings/privacy/perms), check that the microphone is allowed. On a Mac, talking with the right Option key also needs “Input Monitoring”.
-3. In [Microphone](app:features/micDevice), check that the right device is chosen.
-4. Hold {key:hk_ptt} for more than half a second, and start talking once you see “Recording”.
+1. In [System Permissions](app:settings/privacy/perms), check that the microphone is allowed. On a Mac, talking with the right Option key also needs “Input Monitoring”.
+2. In [Microphone](app:features/micDevice), check that the right device is chosen.
+3. Hold {key:hk_ptt} for more than half a second, and start talking once you see “Recording”.
 
 When it says “No speech recognized”, it recorded something but could not make it out. Move closer to the microphone and try again.
 

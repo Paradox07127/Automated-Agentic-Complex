@@ -309,16 +309,20 @@ class BaseModelTest(unittest.TestCase):
             self.assertEqual(self.finish(model).state, "ready")
         self.assert_files(model)
 
-    def test_the_windows_helper_looks_for_the_recognizers_files(self):
+    def test_the_helpers_look_for_the_recognizers_files(self):
         manifest = base_model.recognizer_model(None).manifest
         source = (Path(__file__).parents[3] / "app/helpers/windows/src/ops_voice.cpp").read_text(encoding="utf-8")
-        self.assertEqual(re.findall(r'\{L"([^"]+)", (\d+), "([0-9a-f]{64})"\}', source),
-                         [(f.name, str(f.bytes), f.sha256) for f in manifest.files])
+        mac = (Path(__file__).parents[3] / "app/helpers/mac/Sources/HelperCore/SenseVoice.swift").read_text(encoding="utf-8")
+        files = [(f.name, str(f.bytes), f.sha256) for f in manifest.files]
+        self.assertEqual(re.findall(r'\{L"([^"]+)", (\d+), "([0-9a-f]{64})"\}', source), files)
+        self.assertEqual(re.findall(r'\("([^"]+)", (\d+), "([0-9a-f]{64})"\)', mac), files)
         self.assertEqual(manifest.version, "sensevoice-" + manifest.files[0].sha256[:8])
         self.assertEqual(base_model.recognizer_model(None, self.support).root, self.support / manifest.version)
         with mock.patch.object(paths, "user_app_dir", lambda mac_dir, windows_name, local: windows_name):
             folder = paths.recognizer_models_dir()
         self.assertIn('base += L"\\\\' + "\\\\".join(folder.parts) + '";', source)
+        with mock.patch.object(paths, "user_app_dir", lambda mac_dir, windows_name, local: mac_dir):
+            self.assertIn('NSHomeDirectory() + "' + paths.recognizer_models_dir().removeprefix("~") + '"', mac)
 
     def test_a_recognizer_in_the_program_folder_moves_out_and_other_files_there_stay(self):
         version = base_model.recognizer_model(None, self.support).manifest.version

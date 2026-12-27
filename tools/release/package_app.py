@@ -14,7 +14,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 sys.path.insert(0, str(ROOT / 'agent/agentd'))
 from character_library import write_json
 import build_components
-from package_windows import flip_fuses, velopack_sdk_files
+from package_windows import flip_fuses, HELPER_LICENSES, velopack_sdk_files
 
 
 def sign(identity, *target):
@@ -45,6 +45,9 @@ USAGE_DESCRIPTIONS = usage_descriptions('zh-Hans')
 USAGE_LANGUAGES = dict(en='en', ja='ja', zh_CN='zh-Hans', zh_TW='zh-Hans')
 # The velopack SDK with its macOS module, which sign_bundle.sh signs with the app.
 VELOPACK_SDK_FILES = velopack_sdk_files('velopack_nodeffi_osx.node')
+# The speech runtime ac-helper loads on macOS 15 to 25 (app/helpers/mac/third_party.sh), in Resources/speech with its licence
+# texts, which are those of the Windows helper's: both pin the same releases.
+SPEECH_FILES = ('libsherpa-onnx-c-api.dylib', 'libonnxruntime.dylib', 'silero_vad.onnx')
 # Electron's own app (loaded when Resources/app is missing) and its icon.
 ELECTRON_DROPPED = ('Resources/default_app.asar', 'Resources/electron.icns')
 # The .lproj languages kept in the app and in Electron Framework; Chromium names its gendered variants <language>_<GENDER>.
@@ -76,7 +79,9 @@ def stage_electron_host(host, electron_app, electron_dir, helper, identity, prod
         plist.write_bytes(plistlib.dumps(info))
     build_components.stage_electron_app(host / 'Resources/app', electron_dir, VELOPACK_SDK_FILES, product_name, app_version)
     shutil.copy2(helper, host / 'MacOS/ac-helper')
-    for path in ('MacOS/ac-helper', 'Resources/app'): slim_binaries(host / path)
+    shutil.copytree(HELPER_LICENSES, host / 'Resources/speech/licenses')
+    for name in SPEECH_FILES: shutil.copy2(Path(helper).parent / 'speech' / name, host / 'Resources/speech' / name)
+    for path in ('MacOS/ac-helper', 'Resources/speech', 'Resources/app'): slim_binaries(host / path)
     shutil.copy2(ROOT / 'app/Resources/parent_watch.py', host / 'Resources/parent_watch.py')
 
 

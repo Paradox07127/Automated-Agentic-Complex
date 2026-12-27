@@ -140,7 +140,7 @@ Renderable packs supply 3D models and motion assets; text-only packs still work 
 
 ### Push-to-Talk (Voice Input)
 
-- **macOS**: hold right `Option` to speak and release to send (runs locally via Apple Speech frameworks). It needs macOS 26 or later, the system speech model downloaded on first use, and the Microphone, Speech Recognition and Input Monitoring permissions.
+- **macOS**: hold right `Option` to speak and release to send (runs locally: with Apple Speech frameworks on macOS 26 or later, with the same SenseVoice model as Windows on macOS 15 to 25). It needs a speech model, downloaded on first use after consent, and the Microphone and Input Monitoring permissions.
 - **Windows**: hold right `Ctrl` to speak and release to send (runs locally via SenseVoice + sherpa-onnx; prompts for consent before downloading on first use, not bundled in the installer).
 - To talk without holding a key, set one for tap-to-talk in **Features › Voice** (none is set by default): tap to start, and it sends by itself shortly after you stop talking; tap again to send at once. Recognition and reply language follow **Settings › General › Language**. Starting to speak interrupts any active Operator speech; if recording cannot start, the desktop shows why.
 

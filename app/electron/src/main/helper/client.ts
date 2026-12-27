@@ -8,7 +8,7 @@ import type { HelperAnswer, HelperError, HelperFailure } from '../../common/push
 import type { HelperOp } from '../../common/ops.generated.ts';
 
 export const PROTOCOL = spec.protocol;
-/** The ops a helper of `platform` must list in its `hello`: not those a Mac before `macos_since` leaves out. */
+/** The ops a helper of `platform` must list in its `hello`: not one that a Mac before its `macos_since` leaves out. */
 export const opsOf = (platform: unknown): string[] =>
   Object.entries(spec.ops).filter(([, op]) => (op.platforms as unknown[]).includes(platform) && !(platform === 'macos' && 'macos_since' in op)).map(([name]) => name);
 export const MAX_LINE_BYTES = spec.max_line_bytes;

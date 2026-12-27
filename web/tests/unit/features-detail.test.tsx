@@ -202,16 +202,6 @@ describe('功能 canvas', () => {
     expect(at()).toBe(home);
   });
 
-  it('says which macOS voice input needs on the rows for it where the system cannot take it, and leaves her own voice', async () => {
-    window.agenticComplex = createFakeBridge({ surface: 'main', still: true, capabilities: { voiceInput: false } });
-    pluginsOn('voice');
-    await mount('&item=plugins.voice');
-    const panel = await screen.findByRole('complementary');
-    await within(panel).findAllByText('语音输入需要 macOS 26 或更新');
-    const told = Array.from(panel.querySelectorAll('[data-row]')).filter((r) => r.textContent?.includes('macOS 26')).map((r) => r.getAttribute('data-row'));
-    expect(told).toEqual(['micDevice', 'hk_ptt', 'hk_talk']);
-  });
-
   it('turns to 设置 for a link to a row, keeps the tab picked, and gives the focus back to the node on closing', async () => {
     pluginsOn('light_ai');
     await mount('&item=mute');

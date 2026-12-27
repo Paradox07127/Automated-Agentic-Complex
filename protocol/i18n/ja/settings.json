@@ -160,8 +160,7 @@
     "offReason": "バックグラウンドサービスが停止しているため、この項目は読み取り専用です",
     "unreadTip": "{{label}}：バックグラウンドの設定をまだ読み込んでいません",
     "unread": "未読み込み",
-    "pluginOff": "「{{plugin}}」はオフです。「{{group}}」でオンにしてください",
-    "voiceNeedsMacos": "音声入力には macOS 26 以降が必要です"
+    "pluginOff": "「{{plugin}}」はオフです。「{{group}}」でオンにしてください"
   },
   "overlays": {
     "failed": "「{{action}}」を完了できませんでした：{{reason}}。もう一度お試しください。繰り返す場合は診断情報をコピーしてください"
@@ -1089,8 +1088,7 @@
       "talk": "話す",
       "hearText": "Apple シリコンと約 3.8 GB の空きメモリ。初回に約 3.6 GB の音声モデルをダウンロードします",
       "hearTextWindows": "NVIDIA の独立 GPU を推奨、空き VRAM 約 4.7 GB。初回に約 3.6 GB の音声モデルをダウンロードします",
-      "talkText": "AIチャットかリアルタイムデスクトップ共同作業がON、macOS 26 以降",
-      "talkTextWindows": "AIチャットかリアルタイムデスクトップ共同作業がON"
+      "talkText": "AIチャットかリアルタイムデスクトップ共同作業がON"
     },
     "with": {
       "voice": {

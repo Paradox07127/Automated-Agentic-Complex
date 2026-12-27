@@ -28,7 +28,7 @@ process.stdin.on('data', (chunk) => {
     const { id, op, params } = JSON.parse(line);
     if (op === 'hello') {
       send({ id, ok: true, result: { protocol: 1, platform: 'macos', os_version: 'x', arch: 'arm64', pid: process.pid,
-        ops: ${JSON.stringify([...opsOf('macos'), 'speech.model', 'speech.fetch', 'mic.start', 'mic.pause', 'mic.stop'])},
+        ops: ${JSON.stringify([...opsOf('macos'), 'speech.fetch'])},
         events: ['ptt.down', 'ptt.up', 'mic.level', 'speech.started'] } });
     } else if (op === 'ptt.register') {
       send({ id, ok: true, result: { registered: true } });
@@ -95,6 +95,7 @@ test('ptt.down → hold, mic.start, speech.started → barge-in, ptt.up → mic.
     },
     log: (line) => logs.push(line),
     platform: 'mac',
+    senseVoice: false,
     savedHotkey: () => 'control+option+space', refused: () => {}, notify: () => {}, escape: { hold: () => {}, release: () => {} },
     sharedVoice: () => null, frontWindow: async () => null, micDevice: () => '', onDockEnd: () => {}, onRecording: () => {},
   });

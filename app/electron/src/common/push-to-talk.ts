@@ -1,6 +1,6 @@
 // 按住说话 over the platform helper: the helper registers the hot key and
-// sends ptt.down and ptt.up, this has agentd hold her voice, records with the shared Recorder (asking before speech.fetch, on
-// Windows agentd, downloads its model), barges in once the user speaks, keeps the recording hint and hands the transcript to
+// sends ptt.down and ptt.up, this has agentd hold her voice, records with the shared Recorder (asking before speech.fetch, with
+// SenseVoice agentd, downloads its model), barges in once the user speaks, keeps the recording hint and hands the transcript to
 // agentd's POST /say.
 import type { AttentionSample } from './attention.ts';
 import type { AgentdApi } from './c6.ts';
@@ -77,8 +77,7 @@ const PREWARM_COOLDOWN_MS = 30_000;
 /** How often agentd's download of the recognition model is read. */
 const MODEL_POLL_MS = 500;
 
-/** The ops push-to-talk calls on the hot key, the model and the microphone. The Mac helper leaves out the microphone and the
- *  model below macOS 26: voice is then off, and no key is registered. */
+/** The ops push-to-talk calls on the hot key, the model and the microphone. */
 const NEEDED_OPS = ['ptt.register', 'ptt.unregister', 'speech.model', 'mic.start', 'mic.pause', 'mic.stop'];
 
 /** The helper connection's own failures: they do not say which key the helper holds. */
@@ -122,6 +121,8 @@ interface PushToTalkPorts {
    *  names none. */
   frontWindow(): Promise<LookWindow | null>;
   platform: ShellPlatform;
+  /** The helper recognises with SenseVoice, which hears Chinese, English and Japanese alike and whose model agentd downloads. */
+  senseVoice: boolean;
 }
 
 /** A page's web contents, as far as a press watches its document end. */
@@ -202,8 +203,8 @@ interface HelperKey {
 
 export class PushToTalk {
   private readonly ports: PushToTalkPorts;
-  /** The Windows recogniser hears Chinese, English and Japanese alike: no locale is read, and no words are dropped for theirs. */
-  private get anyLanguage(): boolean { return this.ports.platform === 'windows'; }
+  /** No locale is read, and no words are dropped for theirs. */
+  private get anyLanguage(): boolean { return this.ports.senseVoice; }
   /** The hot key's config.json name; null is no hold key, though 说话 still records. */
   private name: string | null;
   private agentdRunning = false;
@@ -458,10 +459,10 @@ export class PushToTalk {
     this.released();
   }
 
-  /** Downloads the recognition model: null once it is there, else the error code. On Windows agentd does it, and goes on
+  /** Downloads the recognition model: null once it is there, else the error code. SenseVoice's agentd does, and goes on
    *  from what an earlier try left. */
   private async fetchModel(fetching: { session: string; abort: AbortController }, locale: string): Promise<string | null> {
-    if (this.ports.platform === 'mac') {
+    if (!this.ports.senseVoice) {
       const reply = await this.ports.helper.request('speech.fetch', { session: fetching.session, locale }, fetching.abort.signal);
       return reply.ok ? null : reply.error.code;
     }

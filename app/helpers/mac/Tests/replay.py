@@ -5,12 +5,15 @@ Usage: python3 -I app/helpers/mac/Tests/replay.py [--exe PATH]   (after swift bu
 The session, bad-fixture and edge-case checks are the Windows helper's (app/helpers/windows/tests/replay.py, imported).
 Nothing on this Mac changes and no other program's window is read: aim() points each request away from them,
 permissions.request is never sent, the clipboard is a private pasteboard (AC_HELPER_PASTEBOARD), the
-microphone a synthetic tone (AC_HELPER_MIC_SYNTHETIC), and control.act records its input (AC_HELPER_INPUT_RECORD). The
+microphone a synthetic tone (AC_HELPER_MIC_SYNTHETIC) or a WAV (AC_HELPER_MIC_WAV), and control.act records its input
+(AC_HELPER_INPUT_RECORD). AC_HELPER_SPEECH=sensevoice runs it with the recognizer of macOS 15 to 25, whose checks need
+third_party.sh's files beside the helper and the model under AC_HELPER_MODELS_DIR, else .local/cache/helper-models. The
 windows it opens are ac-helper-testwindow's, which never take the focus. The checks of the AX ops on that window need the
 Accessibility grant and print a note without it. Failure lines print result shapes, never what was read. Ends with
 `HELPER-MAC: <n> checks, <m> failed`; exits 1 when one failed.
 """
 import argparse
+from array import array
 import base64
 import contextlib
 import importlib.util
@@ -26,6 +29,7 @@ import subprocess
 import sys
 import tempfile
 import time
+import wave
 
 HERE = Path(__file__).resolve().parent
 REPO = HERE.parents[3]
@@ -43,7 +47,8 @@ def load_windows_replay():
 
 win = load_windows_replay()
 SESSION, C12, PROTOCOL = win.SESSION, win.C12, win.PROTOCOL
-IMPLEMENTED = {name for name, op in win.SPEC['ops'].items() if 'macos' in op['platforms']} - SESSION
+IMPLEMENTED = {name for name, op in win.SPEC['ops'].items() if 'macos' in op['platforms']
+               and not (name == 'speech.fetch' and os.environ.get('AC_HELPER_SPEECH') == 'sensevoice')} - SESSION
 # It may show a system prompt.
 NOT_SENT = {'permissions.request'}
 OFF_SCREEN = {'x': -100000, 'y': -100000}
@@ -260,6 +265,100 @@ def media_checks(exe, checks):
         helper.ask('mic.start', {'end_silence_ms': 800, 'no_speech_ms': 8000, 'session': 's', 'locale': 'en-US', 'transcribe': False})
         silences = helper.events_named('mic.silence', 3)
         checks.expect(silences == [{'session': 's', 'heard': True}], 'one mic.silence once the tone has stopped', f'events {silences}')
+
+
+def voice_checks(exe, checks):
+    """A sentence in a WAV as the microphone (AC_HELPER_MIC_WAV), spoken from its first moment, through each recognizer: its
+    words, the first ones said while the recognizer loads, the events it brings and a take thrown away. SenseVoice also
+    on a WAV nobody speaks in, and without its model or with a damaged one."""
+    models = Path(os.environ.get('AC_HELPER_MODELS_DIR') or win.MODELS)
+    with tempfile.TemporaryDirectory() as scratch:
+        wav = Path(scratch) / 'spoken.wav'
+        # At 48 kHz, which the helper resamples. say writes the file and plays nothing.
+        if subprocess.run(['say', '-v', 'Tingting', '-o', wav, '--data-format=LEI16@48000', '今天天气很好，我们去公园散步。']).returncode:
+            return checks.skip('no Chinese voice for say; the recognizers are not checked')
+        with wave.open(str(wav), 'rb') as spoken:
+            said = spoken.readframes(spoken.getnframes())
+
+        def record(path, *parts):
+            with wave.open(str(path), 'wb') as out:
+                out.setnchannels(1)
+                out.setsampwidth(2)
+                out.setframerate(48000)
+                out.writeframes(b''.join(parts) + b'\0\0' * 48000 * 2)
+
+        record(wav, said)
+
+        def recognizer(name, **env):
+            return session(exe, checks, f'{name} session', {'AC_HELPER_SPEECH': name, 'AC_HELPER_MODELS_DIR': str(models),
+                                                            'AC_HELPER_MIC_WAV': str(wav), **env})
+
+        for name in ('apple', 'sensevoice'):
+            with recognizer(name) as helper:
+                ops = json.loads(helper.transcript[1])['result']['ops']
+                if ('speech.fetch' in ops) != (name == 'apple'):
+                    checks.expect(name == 'apple', 'AC_HELPER_SPEECH=sensevoice leaves out speech.fetch', f'ops {ops}')
+                    checks.skip("no Apple recognizer on this macOS; it is not checked")
+                    continue
+                if name == 'sensevoice' and not (exe.parent / 'speech').is_dir():
+                    checks.skip("no speech library beside the helper (third_party.sh); SenseVoice is not checked")
+                    return
+                if helper.ask('speech.model', {'locale': 'zh-CN'}).get('result', {}).get('state') != 'ready':
+                    checks.skip(f"the model of {name} is not there; it is not checked")
+                    continue
+                asked = time.time()
+                got = helper.ask('mic.start', {'session': 'v-1', 'locale': 'zh-CN', 'live_preview': True, 'end_silence_ms': 800})
+                answered = time.time()
+                silences = helper.events_named('mic.silence', 6)
+                text = helper.ask('mic.stop', {'session': 'v-1'}).get('result', {}).get('text', '')
+                checks.expect(all(word in text for word in ('今天', '天气', '公园')), f'{name} hears the sentence from its first word',
+                              f'start {got!r:.200}, text {text!r}')
+                checks.expect(silences == [{'session': 'v-1', 'heard': True}], f'{name}: one mic.silence after the sentence', f'{silences}')
+                events = [m for m in map(json.loads, helper.transcript) if 'event' in m]
+                partials = [m['data']['text'] for m in events if m['event'] == 'speech.partial']
+                checks.expect(len(partials) > 1 and '天气' in partials[-1], f'{name}: live_preview shows the words as they come', f'{partials}')
+                started = [m['data']['began_at'] for m in events if m['event'] == 'speech.started']
+                checks.expect(len(started) == 1 and asked <= started[0] <= answered + 1, f'{name}: one speech.started, by when the speech began',
+                              f'{started}, asked {asked}, answered {answered}')
+                helper.ask('mic.start', {'session': 'v-2', 'locale': 'zh-CN'})
+                extra = helper.events_named('speech.partial', 2)
+                got = helper.ask('mic.stop', {'session': 'v-2', 'discard': True})
+                checks.expect(got.get('result') == {'session': 'v-2', 'text': ''} and extra == [],
+                              f'{name}: a take thrown away gives no words, and no partials come unasked', f'answer {got!r:.200}, {len(extra)} partials')
+
+        # The voice activity detector takes such soft words for silence.
+        soft = Path(scratch) / 'soft.wav'
+        subprocess.run(['say', '-v', 'Tingting', '-o', soft, '--data-format=LEI16@48000', '明天会下雨。'], check=True)
+        with wave.open(str(soft), 'rb') as spoken:
+            low = array('h', (int(v * .03) for v in array('h', spoken.readframes(spoken.getnframes())))).tobytes()
+        record(soft, said, b'\0\0' * 38400, low)
+        if (models / win.MODEL_DIR / 'model.int8.onnx').is_file():
+            with recognizer('sensevoice', AC_HELPER_MIC_WAV=str(soft)) as helper:
+                helper.ask('mic.start', {'session': 'v-6', 'locale': 'zh-CN'})
+                helper.events_named('mic.silence', 9)
+                text = helper.ask('mic.stop', {'session': 'v-6'}).get('result', {}).get('text', '')
+                checks.expect('公园' in text and '明天' in text, 'words said softly after a pause are heard', f'{text!r}')
+
+        with recognizer('sensevoice', AC_HELPER_MODELS_DIR=scratch) as helper:
+            got, state = helper.ask('mic.start', {'session': 'v-3', 'locale': 'zh-CN'}), helper.ask('speech.model', {'locale': 'zh-CN'})
+            checks.expect(code(got) == 'model_missing' and state.get('result', {}).get('state') == 'missing' and state['result']['bytes'] > 2e8,
+                          'without its model SenseVoice answers model_missing and its size', f'{got!r:.200}, {state!r:.200}')
+        if not (models / win.MODEL_DIR / 'model.int8.onnx').is_file():
+            return
+        folder = Path(scratch) / win.MODEL_DIR
+        shutil.copytree(models / win.MODEL_DIR, folder, ignore=shutil.ignore_patterns('*.onnx'))
+        (folder / 'model.int8.onnx').write_bytes(b'damaged')
+        with recognizer('sensevoice', AC_HELPER_MODELS_DIR=scratch) as helper:
+            got = helper.ask('mic.start', {'session': 'v-4', 'locale': 'zh-CN'})
+            checks.expect(code(got) == 'model_missing' and [p.name for p in folder.iterdir()] == ['tokens.txt'],
+                          'a damaged model is deleted and asked for again', f'{got!r:.200}')
+        with recognizer('sensevoice', AC_HELPER_MIC_WAV=win.silence(Path(scratch) / 'quiet.wav')) as helper:
+            # The WAV ends after a second, and nothing more comes from the microphone.
+            helper.ask('mic.start', {'session': 'v-5', 'locale': 'zh-CN', 'end_silence_ms': 800, 'no_speech_ms': 2000})
+            silences = helper.events_named('mic.silence', 4)
+            got = helper.ask('mic.stop', {'session': 'v-5'})
+            checks.expect(silences == [{'session': 'v-5', 'heard': False}] and got.get('result', {}).get('text') == '',
+                          'a recording nobody speaks into ends after no_speech_ms, also once no sound comes', f'{silences}, {got!r:.200}')
 
 
 def capture_checks(exe, checks):
@@ -785,6 +884,7 @@ def main(argv=None):
         win.replay_bad(args.exe, checks)
         win.edge_cases(args.exe, checks)
         media_checks(args.exe, checks)
+        voice_checks(args.exe, checks)
         capture_checks(args.exe, checks)
         denied_checks(args.exe, checks)
         control_checks(args.exe, checks)

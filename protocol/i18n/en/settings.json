@@ -162,8 +162,7 @@
     "offReason": "The background service isn’t running, so this is read-only for now",
     "unreadTip": "{{label}}: not read from the background service yet",
     "unread": "Not Read",
-    "pluginOff": "{{plugin}} is off. Turn it on in {{group}}",
-    "voiceNeedsMacos": "Voice input needs macOS 26 or later"
+    "pluginOff": "{{plugin}} is off. Turn it on in {{group}}"
   },
   "overlays": {
     "failed": "Couldn’t finish “{{action}}”: {{reason}}. Try again; if it keeps happening, copy the diagnostics"
@@ -1096,8 +1095,7 @@
       "talk": "Talk",
       "hearText": "Apple silicon and about 3.8 GB of free memory; the first time downloads a voice model of about 3.6 GB",
       "hearTextWindows": "A dedicated NVIDIA card is recommended, with about 4.7 GB of free video memory; the first time downloads a voice model of about 3.6 GB",
-      "talkText": "AI Chat or Live Desktop Collaboration on; macOS 26 or later",
-      "talkTextWindows": "AI Chat or Live Desktop Collaboration on"
+      "talkText": "AI Chat or Live Desktop Collaboration on"
     },
     "with": {
       "voice": {

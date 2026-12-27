@@ -33,6 +33,8 @@ def electron_fields(test, directory):
     """package_app's Electron inputs under directory, with a node on PATH that answers --version and flips the fuses."""
     directory = Path(directory)
     helper = directory / 'ac-helper'; helper.write_bytes(b'synthetic helper tool'); helper.chmod(0o755)
+    (directory / 'speech').mkdir()
+    for name in (*package_app.SPEECH_FILES, 'release'): (directory / 'speech' / name).write_bytes(b'synthetic speech runtime')
     node = directory / 'node'
     node.write_text('#!/bin/sh\nif [ "$1" = --version ]; then echo v24; exit 0; fi\n'
         'case "$1" in */flip_fuses.mjs) ;; *) exit 1;; esac\n'
@@ -94,6 +96,10 @@ class SingleAppStageTests(unittest.TestCase):
             prompt = plistlib.loads((self.resources / f'{lang}.lproj/InfoPlist.strings').read_bytes())
             for key in ('NSMicrophoneUsageDescription', 'NSSpeechRecognitionUsageDescription', 'NSAppleEventsUsageDescription'):
                 self.assertTrue(info[key] and prompt[key], (lang, key))
+        speech = self.resources / 'speech'
+        self.assertEqual(sorted(p.name for p in speech.iterdir()), sorted((*package_app.SPEECH_FILES, 'licenses')))
+        for text in ('sherpa-onnx-LICENSE.txt', 'onnxruntime-LICENSE.txt', 'onnxruntime-ThirdPartyNotices.txt', 'silero-vad-LICENSE.txt'):
+            self.assertTrue((speech / 'licenses' / text).is_file(), text)
         # The updater omits empty directories. A missing directory would make the updated host unusable.
         self.assertFalse([p for p in self.contents.rglob('*') if p.is_dir() and not p.is_symlink() and not any(p.iterdir())])
         framework = 'Frameworks/Electron Framework.framework/Electron Framework'

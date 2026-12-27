@@ -33,7 +33,7 @@ function later<T>() {
 }
 
 function setup(o: { chat?: boolean; sharedVoice?: () => SharedVoicePress | null; name?: string; helper?: Record<string, Answer>; agentd?: Record<string, AgentdAnswer>; ops?: string[];
-  platform?: 'mac' | 'windows'; locale?: () => Promise<string>; frontWindow?: () => Promise<{ windowId: number; pid: number } | null>; savedHotkey?: () => unknown } = {}) {
+  platform?: 'mac' | 'windows'; senseVoice?: boolean; locale?: () => Promise<string>; frontWindow?: () => Promise<{ windowId: number; pid: number } | null>; savedHotkey?: () => unknown } = {}) {
   let clock = 1_800_000_000_000;
   const timers: { at: number; fn: () => void; live: boolean }[] = [];
   const requests: [string, Record<string, unknown>][] = [];
@@ -117,6 +117,7 @@ function setup(o: { chat?: boolean; sharedVoice?: () => SharedVoicePress | null;
       },
     },
     platform: o.platform ?? 'mac',
+    senseVoice: o.senseVoice ?? false,
     sharedVoice: o.sharedVoice ?? (() => null), frontWindow: o.frontWindow ?? (async () => null), micDevice: () => '',
     onDockEnd: () => {}, onRecording: () => {},
   });
@@ -195,7 +196,7 @@ test('typing, Esc or losing the helper discards the held command, and the end of
   assert.equal(s.ptt.held, false);
 });
 
-test('with a helper that cannot record, as the Mac one below macOS 26, voice is off and no key is taken', async () => {
+test('with a helper that cannot record voice is off and no key is taken', async () => {
   const s = setup({ name: 'right_option', ops: ['ptt.register', 'ptt.unregister', 'permissions.status'] });
   await s.up();
   assert.deepEqual([s.ptt.voice, s.ops()], ['off', []]);
@@ -517,12 +518,12 @@ test('voice turned off during the download cancels it: neither its progress nor 
 
 /** agentd's answer about the recognition model. */
 const model = (state: string, done: number | null = null) => ({ status: 200, body: { state, fraction: null, bytes_done: done, bytes_total: 200, reason: null } });
-const windowsModel = (download: AgentdAnswer, poll: AgentdAnswer) => setup({ platform: 'windows', helper: { 'speech.model': MISSING },
+const senseVoiceModel = (download: AgentdAnswer, poll: AgentdAnswer) => setup({ senseVoice: true, helper: { 'speech.model': MISSING },
   agentd: { 'POST /recognizer/model/download': download, 'GET /recognizer/model': poll, 'POST /recognizer/model/cancel': model('absent') } });
 
-test('on Windows agentd downloads the model: its progress shows, a failure offers another try, and voice off cancels it', async () => {
+test('agentd downloads the model of SenseVoice: its progress shows, a failure offers another try, and voice off cancels it', async () => {
   const states = [model('downloading', 50), model('failed'), model('verifying'), model('ready', 200), model('downloading', 50)];
-  const s = windowsModel(model('downloading', 0), () => states.shift()!);
+  const s = senseVoiceModel(model('downloading', 0), () => states.shift()!);
   await s.up();
   await s.hold(800);
   void s.ptt.download();
@@ -539,7 +540,7 @@ test('on Windows agentd downloads the model: its progress shows, a failure offer
   assert.equal(s.hints.at(-1)?.kind, 'downloaded');
   assert.ok(!s.ops().includes('speech.fetch'));
 
-  const off = windowsModel(model('downloading', 0), model('downloading', 50));
+  const off = senseVoiceModel(model('downloading', 0), model('downloading', 50));
   await off.up();
   await off.hold(800);
   void off.ptt.download();
@@ -554,7 +555,7 @@ test('a model download that fails for a full disk says so on its card, not to ch
   const says = { disk_space: i18n.t('appCommon:cards.base.failures.disk_space'), 'download:model.onnx': i18n.t('appCommon:pushToTalk.fetchFailed.download_failed') };
   for (const [why, reason] of Object.entries(says)) {
     const failed = model('failed');
-    const s = windowsModel({ ...failed, body: { ...failed.body, reason: why } }, failed);
+    const s = senseVoiceModel({ ...failed, body: { ...failed.body, reason: why } }, failed);
     await s.up();
     await s.hold(800);
     await s.ptt.download();
@@ -818,8 +819,8 @@ test('a dictation neither ends another recording nor is ended by the hover butto
   assert.deepEqual(await answered(heard), { text: '明天下午三点开会' });
 });
 
-test('on Windows, whose recogniser hears every language, a press waits for no language and its words are always sent', async () => {
-  const s = setup({ platform: 'windows', locale: () => assert.fail('read the language') });
+test('with SenseVoice, which hears every language, a press waits for no language and its words are always sent', async () => {
+  const s = setup({ senseVoice: true, locale: () => assert.fail('read the language') });
   await s.up();
   s.ptt.refreshLocale();
   await s.hold(500);

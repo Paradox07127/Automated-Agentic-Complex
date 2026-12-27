@@ -122,7 +122,9 @@ export class HelperSupervisor extends ChildSupervisor<HelperOptions & { config: 
   }
 
   protected startChild(): void {
-    const child = this.launch(this.options.executable, this.options.prefix ?? [], {}, 'pipe', 'pipe');
+    // Without it macOS's allocator keeps some 300 MB of a released speech recogniser.
+    const env = { ...process.env, MallocSpaceEfficient: '1' };
+    const child = this.launch(this.options.executable, this.options.prefix ?? [], { env }, 'pipe', 'pipe');
     if (child === null) return;
     this.missing = [];
     const gen = this.generation;

@@ -41,7 +41,7 @@ BUNDLED_DIRECTORIES = ('docs/notices', 'docs/images', 'protocol/errors', 'protoc
     'protocol/C6-agentd-api/schemas')
 BUNDLED_FILES = ('protocol/ids.json', 'protocol/C12-platform-helper/ops.json')
 # The directories whose every file ships, but those under UNSHIPPED_PARTS and ELECTRON_TESTS.
-SCOPES = ['app/electron', 'app/helpers/mac', 'app/Resources', 'app/packaging', 'agent/agentd',
+SCOPES = ['app/electron', 'app/helpers/mac', 'app/helpers/windows/licenses', 'app/Resources', 'app/packaging', 'agent/agentd',
     *(package.rstrip('/') for package in CONTENT_PACKAGES), f'{RENDERER}/host/Sources', f'{RENDERER}/runtime/Sources',
     f'{RENDERER}/preview/Sources', *RENDERER_LIBRARIES, 'web', 'protocol/ui-bridge', 'protocol/i18n', 'voice/gsv',
     'voice/breeze', *SERVICES, *DOCS_DIRECTORIES, *BUNDLED_DIRECTORIES]

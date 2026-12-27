@@ -44,10 +44,9 @@ related: voice, breeze-voice, model-offline, copy-diagnostics
 
 ## 她听不见你说话
 
-1. Mac 要 macOS 26 或更新。
-2. 在[系统权限](app:settings/privacy/perms)里看麦克风给了没有。Mac 用右 Option 说话还要「输入监控」。
-3. 在[麦克风](app:features/micDevice)里看选的设备对不对。
-4. 按住 {key:hk_ptt} 超过半秒，看到「正在录音」再开口。
+1. 在[系统权限](app:settings/privacy/perms)里看麦克风给了没有。Mac 用右 Option 说话还要「输入监控」。
+2. 在[麦克风](app:features/micDevice)里看选的设备对不对。
+3. 按住 {key:hk_ptt} 超过半秒，看到「正在录音」再开口。
 
 写着「未识别到有效语音内容」时，是录到了但没听清，靠近麦克风再试。
 

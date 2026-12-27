@@ -111,7 +111,7 @@ import { AvatarPlacer } from './placement/controller.ts';
 import { forgetAppearance, lastCharacter, pickFolder, type PickKind, savedDisplayKeys, savePickFolder, saveUpdateTold, updateTold } from './placement/store.ts';
 import {
   c3Dip, c3Space, captureBounds, fileFilter, filesOrFolderProperties, forgetLoginItem, helperExecutable, makeOverlay, openAtLogin, type Overlay,
-  overlayOptions, picturesFolder, playAlert, previewAddon, protectOverlays, pythonFlags, raiseOverlays, setNotificationId, shellPlatform, singletonLockHeld, takesVoice,
+  overlayOptions, picturesFolder, playAlert, previewAddon, protectOverlays, pythonFlags, raiseOverlays, setNotificationId, shellPlatform, singletonLockHeld, usesSenseVoice,
   traits, watchForeground,
 } from './platform/index.ts';
 import { displayCache, DisplayKeys, placementScale } from './platform/screens.ts';
@@ -887,6 +887,7 @@ function hotkeyRefused(key: string, kept: string | null): void {
 const pushToTalk = !process.argv.includes('--no-push-to-talk') ? new PushToTalk(savedVoiceHotkey(), {
   helper,
   platform: shellPlatform(),
+  senseVoice: usesSenseVoice(process.getSystemVersion()),
   sharedVoice: () => collaboration.press(),
   chatOn: () => pluginsNow().light_ai,
   onDockEnd: () => desktop?.endDockTalk(),
@@ -1669,7 +1670,7 @@ function startDesktop(): void {
 ipcMain.on(BRIDGE_BOOT, (e) => {
   const entry = pages.get(e.sender.id);
   e.returnValue = entry ? boot(entry.surface, shellPlatform(), {
-    avatar: configError === null, voice: takesVoice(process.getSystemVersion()), control: control !== null,
+    avatar: configError === null, control: control !== null,
   }, i18n.language as UiLanguage, !!windowsLauncher && !explicitConfig) : null;
 });
 

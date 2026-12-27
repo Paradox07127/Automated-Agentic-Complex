@@ -3,7 +3,6 @@ import AudioToolbox
 import AVFoundation
 import CoreAudio
 import Foundation
-import Speech
 
 /// mic.start's `end_silence_ms` and `no_speech_ms` over the input's buffers by their level: a buffer at `speechLevel` or
 /// louder is speech, and speech is heard once it has lasted `minSpeech` without a quieter buffer, or once it gave words.
@@ -126,14 +125,44 @@ enum MicInputs {
 
 }
 
-/// `mic.start` and `mic.stop`: an AVAudioEngine
-/// input tap feeding SpeechTranscriber through a SpeechAnalyzer, with each buffer's RMS for `mic.level`.
-@available(macOS 26, *)
+/// What turns a recording's audio into text. The microphone and what it tells about it are `Mic`'s, the same for each.
+protocol SpeechRecognizer: AnyObject, Sendable {
+    /// It tells speech.started and mic.silence itself; else `Mic` does, by the level and the words it is told of.
+    static var hearsSpeech: Bool { get }
+    /// Why a recording in `locale` could have no transcript, as far as it is known before the input opens.
+    static func check(_ locale: String) throws(Outcome)
+    /// `speech.model`.
+    static func model(_ params: [String: Any], _ cancelled: @escaping () -> Bool) throws(Outcome) -> Outcome
+
+    /// For mic.start's `params`, with its model loaded; the input records meanwhile.
+    init(_ recording: Mic.Recording, _ params: [String: Any]) async throws
+    /// mic.start's locale as the recognizer names it.
+    var locale: String { get }
+    /// What `take` is given.
+    var format: AVAudioFormat { get }
+    func start() async throws
+    /// The recording's next buffer; runs on the audio thread, so nothing is recognized in it.
+    func take(_ buffer: AVAudioPCMBuffer)
+    /// A recording timed by its silence got no buffer from a running input for `seconds` more.
+    func stalled(_ seconds: TimeInterval)
+    /// The text of everything taken.
+    func finish() async -> String
+    func cancel()
+}
+
+/// `mic.start`, `mic.pause` and `mic.stop`: an AVAudioEngine input tap feeding a SpeechRecognizer, with each buffer's RMS
+/// for `mic.level`.
 enum Mic {
     private static let environment = ProcessInfo.processInfo.environment
-    /// The replay's switches: the no-grant path, and a synthetic tone in place of the microphone.
+    /// Every recording's recognizer: Apple's from macOS 26 on, else SenseVoice. AC_HELPER_SPEECH=sensevoice is the replay's switch.
+    static let recognizer: any SpeechRecognizer.Type = {
+        if #available(macOS 26, *), environment["AC_HELPER_SPEECH"] != "sensevoice" { return AppleSpeech.self }
+        return SenseVoice.self
+    }()
+    /// The replay's switches: the no-grant path, and a WAV or a synthetic tone in place of the microphone.
     private static let deniedForTests = environment["AC_HELPER_MIC_DENIED"] != nil
-    private static let synthetic = environment["AC_HELPER_MIC_SYNTHETIC"] != nil
+    private static let wav = environment["AC_HELPER_MIC_WAV"]
+    private static let synthetic = wav != nil || environment["AC_HELPER_MIC_SYNTHETIC"] != nil
     /// With the synthetic tone, AC_HELPER_MIC_TONE_SECONDS stops it after that long; silence follows.
     private static let toneSeconds = environment["AC_HELPER_MIC_TONE_SECONDS"].flatMap(Double.init)
     /// At most 20 mic.level a second.
@@ -154,9 +183,9 @@ enum Mic {
     final class Feed: @unchecked Sendable {
         private let lock = NSLock()
         private let levels: Bool
-        /// The analyzer's format and input from `connect` on.
-        private var analyzer: (format: AVAudioFormat, input: AsyncStream<AnalyzerInput>.Continuation)?
-        /// The audio from before `connect`, oldest first; nil after it and in a take without an analyzer.
+        /// What the recognizer takes, from `connect` on.
+        private var recognizer: (format: AVAudioFormat, take: (AVAudioPCMBuffer) -> Void)?
+        /// The audio from before `connect`, oldest first; nil after it and in a take without a recognizer.
         private var early: [AVAudioPCMBuffer]?
         private var converter: AVAudioConverter?
         private var watch: SilenceWatch
@@ -177,18 +206,18 @@ enum Mic {
 
         func restart() { lock.withLock { lastBufferAt = ProcessInfo.processInfo.systemUptime } }
 
-        /// The analyzer takes the audio so far, then each buffer as it comes.
-        func connect(_ format: AVAudioFormat, _ input: AsyncStream<AnalyzerInput>.Continuation) {
+        /// `take` gets the audio so far, then each buffer as it comes, in `format`.
+        func connect(_ format: AVAudioFormat, _ take: @escaping (AVAudioPCMBuffer) -> Void) {
             lock.withLock {
-                analyzer = (format, input)
-                for buffer in early ?? [] { analyze(buffer) }
+                recognizer = (format, take)
+                for buffer in early ?? [] { recognize(buffer) }
                 early = nil
             }
         }
 
         var timeSinceLastBuffer: TimeInterval { lock.withLock { ProcessInfo.processInfo.systemUptime - lastBufferAt } }
 
-        /// Each input buffer's RMS for mic.level and `watch`, and the buffer for the analyzer; runs on the audio thread.
+        /// Each input buffer's RMS for mic.level and `watch`, and the buffer for the recognizer; runs on the audio thread.
         /// The level waits for stdout on `writer`; mic.silence goes out after the levels before it.
         func process(_ buffer: AVAudioPCMBuffer, for recording: Recording) {
             guard !isPaused(recording) else { return restart() }
@@ -198,7 +227,7 @@ enum Mic {
             let measured = buffer.floatChannelData.flatMap { count > 0 ? rms($0[0], count) : nil }
             let (heard, began, writes) = lock.withLock { () -> (Bool?, TimeInterval?, Bool) in
                 lastBufferAt = now
-                if early == nil { analyze(buffer) } else { early?.append(buffer) }
+                if early == nil { recognize(buffer) } else { early?.append(buffer) }
                 guard let measured, sampleRate > 0 else { return (nil, nil, false) }
                 // A timed watch counts from mic.start's answer on: its one mic.silence cannot go before that.
                 let heard = isLive || !timed ? watch.add(level: measured, seconds: Double(count) / sampleRate) : nil
@@ -222,11 +251,11 @@ enum Mic {
             }
         }
 
-        /// `buffer` in the analyzer's format into its input, under `lock`; another input format, as after a configuration
+        /// `buffer` in the recognizer's format to its `take`, under `lock`; another input format, as after a configuration
         /// change, gets a converter of its own.
-        private func analyze(_ buffer: AVAudioPCMBuffer) {
+        private func recognize(_ buffer: AVAudioPCMBuffer) {
             let from = buffer.format
-            guard let (format, input) = analyzer, from.sampleRate > 0 else { return }
+            guard let (format, take) = recognizer, from.sampleRate > 0 else { return }
             // A channel layout of its own does not make it another format.
             let known = converter?.inputFormat
             if known?.sampleRate != from.sampleRate || known?.channelCount != from.channelCount
@@ -247,7 +276,7 @@ enum Mic {
                 inputStatus.pointee = .haveData
                 return buffer
             }
-            if status != .error, out.frameLength > 0 { input.yield(AnalyzerInput(buffer: out)) }
+            if status != .error, out.frameLength > 0 { take(out) }
         }
 
         func words() { lock.withLock { watch.words() } }
@@ -288,11 +317,9 @@ enum Mic {
         var running = false
         var audio = Audio()
         var reportedEcho = false
-        var analyzer: SpeechAnalyzer?
         var askedDevice: String?
         var feed: Feed?
-        var input: AsyncStream<AnalyzerInput>.Continuation?
-        var text: Task<String, Never>?
+        var recognizer: (any SpeechRecognizer)?
 
         init(_ id: String, echoCancel: Bool) {
             self.id = id
@@ -351,22 +378,22 @@ enum Mic {
         emit("mic.echo", ["echo_cancelled": recording.reportedEcho], of: recording)
     }
 
-    private static func emit(_ event: String, _ data: [String: Bool] = [:], of recording: Recording) {
+    static func emit(_ event: String, _ data: [String: Any] = [:], of recording: Recording) {
         writer.async {
-            var data: [String: Any] = data
+            var data = data
             data["session"] = recording.id
             Events.emit(event, data, live: { live(recording) })
         }
     }
 
-    private static func live(_ recording: Recording) -> Bool { lock.withLock { current === recording && recording.answered } }
+    static func live(_ recording: Recording) -> Bool { lock.withLock { current === recording && recording.answered } }
 
-    private static func asrUnavailable(_ why: String, retryable: Bool = false) -> Outcome {
+    static func asrUnavailable(_ why: String, retryable: Bool = false) -> Outcome {
         .failure(code: "asr_unavailable", message: why, retryable: retryable)
     }
 
     private enum Failure: Error {
-        case localeUnsupported, modelMissing, noFormat, noDevice, inputRefused
+        case noFormat, noDevice, inputRefused
     }
 
     static func start(_ params: [String: Any], _ request: Request) throws(Outcome) -> Outcome {
@@ -389,13 +416,12 @@ enum Mic {
                 throw .failure(code: "no_audio_device", message: "there is no audio input device")
             }
         }
-        if transcribe, !SpeechTranscriber.isAvailable { throw asrUnavailable("SpeechTranscriber is not available") }
+        if transcribe { try recognizer.check(asked) }
         let device = params["device"] as? String
         let input = synthetic ? nil : MicInputs.choose(device, from: MicInputs.list())
         recording.lock.withLock { recording.askedDevice = device }
         let got = waitFor(10, cancelled: request.cancelled) {
-            try await begin(recording, locale: asked, transcribe: transcribe, preview: flag(params, "live_preview"),
-                            levels: flag(params, "level_events"), watch: SilenceWatch(params), input: input)
+            try await begin(recording, params, transcribe: transcribe, input: input)
         }
         switch got {
         case nil:
@@ -405,16 +431,14 @@ enum Mic {
         case let .failure(error)?:
             teardown(recording)
             switch error {
-            case Failure.localeUnsupported:
-                throw .failure(code: "locale_unsupported", message: "SpeechTranscriber has no locale like \(asked)")
-            case Failure.modelMissing:
-                throw .failure(code: "model_missing", message: "the speech assets are not installed; speech.fetch installs them")
+            case let outcome as Outcome:
+                throw outcome
             case Failure.noDevice:
                 throw .failure(code: "no_audio_device", message: "the audio input has no format")
             case Failure.inputRefused:
                 throw .failure(code: "no_audio_device", message: "the asked audio input did not take the recording")
             case Failure.noFormat:
-                throw asrUnavailable("the analyzer takes no format the input converts to")
+                throw asrUnavailable("the recognizer takes no format the input converts to")
             default:
                 throw asrUnavailable("starting failed: \(error)", retryable: true)
             }
@@ -437,67 +461,35 @@ enum Mic {
         return false
     }
 
-    /// Opens `input`, or the default one when it is nil, then prepares the transcriber, whose assets only speech.fetch
-    /// installs: the feed keeps the audio until the transcriber takes it.
-    private static func begin(_ recording: Recording, locale asked: String, transcribe: Bool, preview: Bool, levels: Bool, watch: SilenceWatch?,
-                              input: MicInputs.Input?) async throws -> String {
+    /// Opens `input`, or the default one when it is nil, then prepares the recognizer: the feed keeps the audio until it
+    /// takes it.
+    private static func begin(_ recording: Recording, _ params: [String: Any], transcribe: Bool, input: MicInputs.Input?) async throws -> String {
         // A start that was cancelled or timed out meanwhile closes what this task opened, also when it then throws.
         defer { if !isCurrent(recording) { teardown(recording) } }
         var inputFormat = Tone.format
-        let feed = feeder(recording, transcribe: transcribe, levels: levels, watch: watch)
+        let watch = SilenceWatch(params)
+        let feed = feeder(recording, transcribe: transcribe, levels: flag(params, "level_events"),
+                          watch: transcribe && recognizer.hearsSpeech ? nil : watch)
         try open(recording) {
-            if synthetic { return Audio(tone: Tone.start(feed, seconds: toneSeconds)) }
-            var opened = try startEngine(input, for: recording, feed: feed)
-            inputFormat = opened.format
-            if watch != nil { opened.audio.stallTimer = startStallWatch(for: recording) }
-            return opened.audio
-        }
-        guard transcribe else { return Locale(identifier: asked).identifier(.bcp47) }
-        guard let locale = await SpeechTranscriber.supportedLocale(equivalentTo: Locale(identifier: asked)) else {
-            throw Failure.localeUnsupported
-        }
-        // Faster hypotheses are only appropriate for editable dictation, never auto-sent chat; `watch` needs them as they change.
-        let transcriber = SpeechTranscriber(locale: locale, transcriptionOptions: [],
-                                            reportingOptions: preview ? [.volatileResults, .fastResults] : watch != nil ? [.volatileResults] : [],
-                                            attributeOptions: [])
-        guard await AssetInventory.status(forModules: [transcriber]) == .installed else { throw Failure.modelMissing }
-        guard let format = await SpeechAnalyzer.bestAvailableAudioFormat(compatibleWith: [transcriber]),
-              AVAudioConverter(from: inputFormat, to: format) != nil else {
-            throw Failure.noFormat
-        }
-        let analyzer = SpeechAnalyzer(modules: [transcriber])
-        try await analyzer.prepareToAnalyze(in: format)
-        let (stream, spoken) = AsyncStream.makeStream(of: AnalyzerInput.self)
-        let text = Task {
-            // The final pieces; the volatile one after them, when asked for, gives way to the next result.
-            var final = "", last = ""
-            do {
-                for try await result in transcriber.results {
-                    let sofar = final + String(result.text.characters)
-                    if result.isFinal { final = sofar }
-                    let words = sofar.trimmingCharacters(in: .whitespacesAndNewlines)
-                    if words != last {
-                        last = words
-                        if !words.isEmpty { recording.lock.withLock { recording.feed }?.words() }
-                    }
-                    if preview { Events.emit("speech.partial", ["session": recording.id, "text": sofar], live: { live(recording) }) }
-                }
-            } catch is CancellationError {
-            } catch {
-                // The transcript so far still answers; the cut is only visible here.
-                logError("speech recognition ended early: \(error)")
+            var audio: Audio
+            if let wav {
+                (audio, inputFormat) = try Tone.play(wav, feed)
+            } else if synthetic {
+                audio = Audio(tone: Tone.start(feed, seconds: toneSeconds))
+            } else {
+                (audio, inputFormat) = try startEngine(input, for: recording, feed: feed)
             }
-            return final
+            if watch != nil { audio.stallTimer = startStallWatch(for: recording) }
+            return audio
         }
-        recording.lock.withLock {
-            recording.analyzer = analyzer
-            recording.input = spoken
-            recording.text = text
-        }
+        guard transcribe else { return Locale(identifier: params["locale"] as! String).identifier(.bcp47) }
+        let recognizer = try await recognizer.init(recording, params)
+        recording.lock.withLock { recording.recognizer = recognizer }
         guard isCurrent(recording) else { throw CancellationError() }
-        try await analyzer.start(inputSequence: stream)
-        recording.lock.withLock { recording.feed }?.connect(format, spoken)
-        return locale.identifier(.bcp47)
+        guard AVAudioConverter(from: inputFormat, to: recognizer.format) != nil else { throw Failure.noFormat }
+        try await recognizer.start()
+        recording.lock.withLock { recording.feed }?.connect(recognizer.format, recognizer.take)
+        return recognizer.locale
     }
 
     static func open(_ recording: Recording, _ start: () throws -> Audio) throws {
@@ -580,11 +572,14 @@ enum Mic {
         let timer = DispatchSource.makeTimerSource(queue: reconfigureQueue)
         timer.schedule(deadline: .now() + stallTick, repeating: stallTick)
         timer.setEventHandler {
-            let (running, engine, feed) = recording.lock.withLock { (recording.running, recording.audio.engine, recording.feed) }
-            guard running, let engine, let feed, live(recording), feed.timeSinceLastBuffer >= stallGrace else { return }
-            if engine.isRunning {
+            let (running, audio, feed, recognizer) = recording.lock.withLock {
+                (recording.running, recording.audio, recording.feed, recording.recognizer)
+            }
+            guard running, let feed, live(recording), feed.timeSinceLastBuffer >= stallGrace else { return }
+            if audio.tone != nil || audio.engine?.isRunning == true {
                 feed.tickSilence(stallTick, for: recording)
-            } else {
+                recognizer?.stalled(stallTick)
+            } else if let engine = audio.engine {
                 handleConfigurationChange(for: recording, from: engine)
             }
         }
@@ -646,23 +641,16 @@ enum Mic {
         return value.isFinite ? min(1, max(0, Double(value))) : 0
     }
 
-    private static func teardown(_ recording: Recording) {
-        let (analyzer, input, _) = stopInput(recording)
-        input?.finish()
-        if let analyzer { Task.detached { await analyzer.cancelAndFinishNow() } }
-    }
+    private static func teardown(_ recording: Recording) { stopInput(recording)?.cancel() }
 
-    private static func stopInput(_ recording: Recording)
-        -> (SpeechAnalyzer?, AsyncStream<AnalyzerInput>.Continuation?, Task<String, Never>?) {
-        let (audio, taken) = recording.lock.withLock {
-            defer {
-                (recording.audio, recording.running) = (Audio(), false)
-                (recording.analyzer, recording.input, recording.text) = (nil, nil, nil)
-            }
-            return (recording.audio, (recording.analyzer, recording.input, recording.text))
+    private static func stopInput(_ recording: Recording) -> (any SpeechRecognizer)? {
+        let (audio, recognizer) = recording.lock.withLock {
+            // The feed holds the recognizer too, and that the recording.
+            defer { (recording.audio, recording.running, recording.recognizer, recording.feed) = (Audio(), false, nil, nil) }
+            return (recording.audio, recording.recognizer)
         }
         audio.stop()
-        return taken
+        return recognizer
     }
 
     static func stop(_ params: [String: Any]) throws(Outcome) -> Outcome {
@@ -678,19 +666,13 @@ enum Mic {
             return true
         }
         guard taken else { throw notRecording }
-        let (analyzer, input, text) = stopInput(recording)
-        input?.finish()
         var said = ""
-        if let analyzer {
+        if let recognizer = stopInput(recording) {
             if flag(params, "discard") {
-                Task.detached { await analyzer.cancelAndFinishNow() }
+                recognizer.cancel()
             } else {
-                let got = waitFor(8) { () async -> String in
-                    try? await analyzer.finalizeAndFinishThroughEndOfInput()
-                    return await text?.value ?? ""
-                }
-                guard case let .success(final)? = got else {
-                    Task.detached { await analyzer.cancelAndFinishNow() }
+                guard case let .success(final)? = waitFor(8, { await recognizer.finish() }) else {
+                    recognizer.cancel()
                     throw .failure(code: "timeout", message: "the transcript did not finish within 8 s", retryable: true)
                 }
                 said = final
@@ -700,90 +682,18 @@ enum Mic {
     }
 }
 
-/// `speech.model` and `speech.fetch`: the system's speech assets of the locale's SpeechTranscriber, which mic.start needs.
-/// The system decides their size, so `bytes` is null.
-@available(macOS 26, *)
-enum SpeechModel {
-    /// Under speech.fetch's timeout_ms.
-    private static let fetchSeconds: TimeInterval = 1790
-
-    /// One speech.fetch until it answers; its speech.download goes only while it is open.
-    private final class Answering: @unchecked Sendable {
-        private let lock = NSLock()
-        private var open = true
-
-        var isOpen: Bool { lock.withLock { open } }
-        func end() { lock.withLock { open = false } }
-    }
-
-    private static func transcriber(_ asked: String) async -> SpeechTranscriber? {
-        guard SpeechTranscriber.isAvailable,
-              let supported = await SpeechTranscriber.supportedLocale(equivalentTo: Locale(identifier: asked)) else { return nil }
-        return SpeechTranscriber(locale: supported, transcriptionOptions: [], reportingOptions: [.volatileResults], attributeOptions: [])
-    }
-
-    static func model(_ params: [String: Any], _ cancelled: @escaping () -> Bool) throws(Outcome) -> Outcome {
-        let asked = params["locale"] as! String
-        let got = waitFor(8, cancelled: cancelled) { () async -> AssetInventory.Status in
-            guard let transcriber = await transcriber(asked) else { return .unsupported }
-            return await AssetInventory.status(forModules: [transcriber])
-        }
-        guard case let .success(status)? = got else {
-            throw cancelled() ? .cancelled
-                : .failure(code: "timeout", message: "the speech assets' status did not come within 8 s", retryable: true)
-        }
-        let state = switch status {
-        case .installed: "ready"
-        case .supported, .downloading: "missing"
-        default: "unsupported"
-        }
-        return .success(["state": state, "bytes": NSNull(), "source": "apple"])
-    }
-
-    static func fetch(_ params: [String: Any]) throws(Outcome) -> Outcome {
-        let session = params["session"] as! String, asked = params["locale"] as! String
-        let fetch = Answering()
-        defer { fetch.end() }
-        let got = waitFor(fetchSeconds) { () async throws -> Bool in
-            guard let transcriber = await transcriber(asked) else { return false }
-            if let request = try await AssetInventory.assetInstallationRequest(supporting: [transcriber]) {
-                let reader = Task {
-                    while !Task.isCancelled {
-                        let p = request.progress
-                        Events.emit("speech.download", ["session": session, "fraction": min(1, max(0, p.fractionCompleted)),
-                                                        "completed": max(0, Int(p.completedUnitCount)), "total": max(0, Int(p.totalUnitCount))],
-                                    live: { fetch.isOpen })
-                        try? await Task.sleep(for: .milliseconds(250), tolerance: .milliseconds(10))
-                    }
-                }
-                defer { reader.cancel() }
-                try await request.downloadAndInstall()
-            }
-            return true
-        }
-        switch got {
-        case nil: throw .failure(code: "timeout", message: "the speech assets did not install within \(Int(fetchSeconds)) s", retryable: true)
-        case .success(false)?: throw .failure(code: "locale_unsupported", message: "SpeechTranscriber has no locale like \(asked)")
-        case let .failure(error)?: throw .failure(code: "download_failed", message: "the speech assets did not install: \(error)", retryable: true)
-        case .success(true)?: return .success(["session": session])
-        }
-    }
-}
-
-/// The replay's synthetic microphone (AC_HELPER_MIC_SYNTHETIC): a 440 Hz tone at amplitude 0.25 in 50 ms buffers, for
-/// `seconds` when given and then silence.
+/// The replay's microphone, in 50 ms buffers: a 440 Hz tone at amplitude 0.25 (AC_HELPER_MIC_SYNTHETIC), for `seconds` when
+/// given and then silence, or a WAV (AC_HELPER_MIC_WAV) and nothing after it.
 enum Tone {
     static let format = AVAudioFormat(standardFormatWithSampleRate: 16_000, channels: 1)!
     static let amplitude: Float = 0.25
 
     static func start(_ feed: @escaping (AVAudioPCMBuffer) -> Void, seconds: Double? = nil) -> DispatchSourceTimer {
-        let timer = DispatchSource.makeTimerSource(queue: DispatchQueue(label: "ac-helper.tone"))
         let frames = AVAudioFrameCount(format.sampleRate / 20)
         let toneFrames = seconds.map { Int($0 * format.sampleRate) } ?? Int.max
         var phase = 0.0, played = 0
-        timer.schedule(deadline: .now(), repeating: .milliseconds(50))
-        timer.setEventHandler {
-            guard let buffer = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: frames) else { return }
+        return timer(feed) {
+            guard let buffer = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: frames) else { return nil }
             buffer.frameLength = frames
             let samples = buffer.floatChannelData![0]
             for k in 0..<Int(frames) {
@@ -791,7 +701,25 @@ enum Tone {
                 phase += 2 * Double.pi * 440 / format.sampleRate
                 played += 1
             }
-            feed(buffer)
+            return buffer
+        }
+    }
+
+    static func play(_ wav: String, _ feed: @escaping (AVAudioPCMBuffer) -> Void) throws -> (Mic.Audio, AVAudioFormat) {
+        let file = try AVAudioFile(forReading: URL(fileURLWithPath: wav)), format = file.processingFormat
+        let playing = timer(feed) {
+            guard let buffer = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: AVAudioFrameCount(format.sampleRate / 20)),
+                  (try? file.read(into: buffer)) != nil, buffer.frameLength > 0 else { return nil }
+            return buffer
+        }
+        return (Mic.Audio(tone: playing), format)
+    }
+
+    private static func timer(_ feed: @escaping (AVAudioPCMBuffer) -> Void, _ next: @escaping () -> AVAudioPCMBuffer?) -> DispatchSourceTimer {
+        let timer = DispatchSource.makeTimerSource(queue: DispatchQueue(label: "ac-helper.tone"))
+        timer.schedule(deadline: .now(), repeating: .milliseconds(50))
+        timer.setEventHandler {
+            if let buffer = next() { feed(buffer) }
         }
         timer.resume()
         return timer

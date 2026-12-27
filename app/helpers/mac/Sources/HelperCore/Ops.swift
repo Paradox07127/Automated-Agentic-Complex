@@ -77,6 +77,10 @@ enum Ops {
             "desktop.stop": Handler(run: DesktopStream.shared.stop, queue: desktop),
             "mic.devices": Handler(run: MicInputs.devices),
             "audio.outputs": Handler(run: MicInputs.outputs),
+            "mic.start": Handler(committing: Mic.start, answered: Mic.answered),
+            "mic.pause": Handler(run: Mic.pause),
+            "mic.stop": Handler(run: Mic.stop),
+            "speech.model": Handler(cancellable: Mic.recognizer.model),
             "ptt.register": Handler(onMain: true, run: PushToTalk.register),
             "ptt.unregister": Handler(onMain: true, run: PushToTalk.unregister),
             "control.observe": Handler(cancellable: Control.observe),
@@ -91,14 +95,8 @@ enum Ops {
             "permissions.request": Handler(run: Permissions.request),
             "permissions.owner": Handler(run: Permissions.owner),
         ]
-        // SpeechAnalyzer is macOS 26 and later; below it hello leaves these ops out and they answer unsupported.
-        if #available(macOS 26, *) {
-            table["speech.model"] = Handler(cancellable: SpeechModel.model)
-            table["speech.fetch"] = Handler(run: SpeechModel.fetch)
-            table["mic.start"] = Handler(committing: Mic.start, answered: Mic.answered)
-            table["mic.pause"] = Handler(run: Mic.pause)
-            table["mic.stop"] = Handler(run: Mic.stop)
-        }
+        // The system downloads its recognizer's model, agentd SenseVoice's: with that one hello leaves the op out.
+        if #available(macOS 26, *), Mic.recognizer is AppleSpeech.Type { table["speech.fetch"] = Handler(run: AppleSpeech.fetch) }
         return table
     }()
 

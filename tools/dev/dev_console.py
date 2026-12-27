@@ -351,14 +351,18 @@ class Component:
                  # npm_ci.py runs no install script, so the Electron runtime is left out; a runtime that is there stays.
                  (['node', electron / 'node_modules/electron/install.js'], {'cwd': electron}, 'wait')]
         if platform == 'win32':
-            builds = [
+            helper = [
                 # Into <checkout>\.local\build\helper-windows, where helperExecutable looks in a repo launch.
                 (['cmd', '/d', '/c', 'build.bat'], {'cwd': checkout / 'app/helpers/windows'}, 'wait'),
-                (['cmd', '/d', '/c', 'run.bat'], {'cwd': renderer / RENDERER / 'windows'}, 'wait'),
             ]
+            builds = [(['cmd', '/d', '/c', 'run.bat'], {'cwd': renderer / RENDERER / 'windows'}, 'wait')]
         else:
+            mac = checkout / 'app/helpers/mac'
+            helper = [
+                (['swift', 'build', '-c', 'release', '--package-path', mac], {}, 'wait'),
+                (['bash', mac / 'third_party.sh', mac / '.build/release'], {}, 'wait'),
+            ]
             builds = [
-                (['swift', 'build', '-c', 'release', '--package-path', checkout / 'app/helpers/mac'], {}, 'wait'),
                 # The host package links the prebuilt static libraries of the core and host-common; swift build does not make them.
                 (['make', '-C', renderer / RENDERER, 'libs'], {}, 'wait'),
                 # Debug by default: release compiles MetalAvatarHost as one whole module, so any edit recompiles all of it.
@@ -367,10 +371,10 @@ class Component:
             ]
         env = {**os.environ, 'AGENTD_FRAME_LOG': str(frame_log())}
         if not renderer_sources(renderer):
-            builds = builds[:1]
+            builds = []
         return steps + [
             ([npm, 'run', 'build'], {'cwd': electron}, 'wait'),
-            *builds,
+            *helper, *builds,
             ([sys.executable, '-I', checkout / 'tools/dev/voice_engine.py', voice_engine()], {}, 'wait'),
             (lambda: write_config(agentd, renderer, platform), {}, 'call'),
             (wait_for_web, {}, 'call'),

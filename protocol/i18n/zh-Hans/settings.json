@@ -160,8 +160,7 @@
     "offReason": "后台服务未运行，此项暂为只读",
     "unreadTip": "{{label}}：尚未读取后台设置",
     "unread": "未读取",
-    "pluginOff": "「{{plugin}}」已关闭，在「{{group}}」开启",
-    "voiceNeedsMacos": "语音输入需要 macOS 26 或更新"
+    "pluginOff": "「{{plugin}}」已关闭，在「{{group}}」开启"
   },
   "overlays": {
     "failed": "未能完成「{{action}}」：{{reason}}。请再试一次；反复出现时复制诊断信息"
@@ -1089,8 +1088,7 @@
       "talk": "对{{ta}}说",
       "hearText": "Apple 芯片，约 3.8 GB 空闲内存；第一次要下载约 3.6 GB 的语音模型",
       "hearTextWindows": "建议 NVIDIA 独立显卡，约 4.7 GB 空闲显存；第一次要下载约 3.6 GB 的语音模型",
-      "talkText": "开着 AI 对话或实时桌面协作；macOS 26 或更新",
-      "talkTextWindows": "开着 AI 对话或实时桌面协作"
+      "talkText": "开着 AI 对话或实时桌面协作"
     },
     "with": {
       "voice": {

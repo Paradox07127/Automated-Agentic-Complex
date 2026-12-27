@@ -21,7 +21,7 @@ The two do not depend on each other. You can use just one.
 | What you need | macOS | Windows |
 | --- | --- | --- |
 | Hear her | Apple silicon, about 3.8 GB of free memory | A separate NVIDIA graphics card is recommended, about 4.7 GB of free graphics memory |
-| Talk to her | **macOS 26 or later** | A working microphone |
+| Talk to her | A working microphone | A working microphone |
 | Permissions | Microphone; with the default talk key, also “Input Monitoring” | Allow desktop apps to use the microphone in the system settings |
 
 - The “Voice” switch is in [Features › Voice](app:features/plugins.voice). It is on by default. On a computer with neither Apple silicon nor a separate NVIDIA graphics card, her speech is very slow: the first time it starts, the app turns [Operator Voice Output](app:features/mute) off, so she only shows text, and you can still hold to talk. To hear her, turn it on; the app first tells you that this computer will be slow.
@@ -63,7 +63,7 @@ There are four such buttons. They all work the same way; only where your words g
 
 If you hold while she is speaking, she goes quiet; once you speak, she drops that answer and listens. If you say nothing, or only used the key for another shortcut, she says the cut sentence again and goes on. A short press alone (under 0.3 seconds) is not speech: it only stops her. While the microphone cannot be used, holding does not interrupt her.
 
-Speech recognition understands Chinese, English and Japanese. On a Mac it listens for one language at a time: with a fixed Reply Language, that one; with “Follow the Chat”, it switches only after two typed messages in a row in the same language, and uses the Display Language until then; with “Per AI Engine Settings”, the Display Language. To speak another language, switch to it in [Reply Language](reply-language.en.md) first. The first switch downloads the recognition model for that language. On Windows you can mix all three.
+Speech recognition understands Chinese, English and Japanese. On macOS 26 or later it listens for one language at a time: with a fixed Reply Language, that one; with “Follow the Chat”, it switches only after two typed messages in a row in the same language, and uses the Display Language until then; with “Per AI Engine Settings”, the Display Language. To speak another language, switch to it in [Reply Language](reply-language.en.md) first. The first switch downloads the recognition model for that language. On macOS 15 to 25 and on Windows you can mix all three.
 
 > [!NOTE]
 > When [Read My Screen](../sense/screen-reading.en.md) is on, and what you say with the two shortcuts or the “Hold to Talk” button is about the screen, she first reads the window that was in front at that moment, so you can simply ask “What does this button do?”. For something like “What time is it?” she reads no window.
@@ -133,7 +133,7 @@ When you change the main “Voice” switch, the background service restarts by 
 
 **It keeps failing and gives no reason**: most likely there is not enough memory or graphics memory. Switch to the “Compact” model, or close other programs that use graphics memory.
 
-**Nothing happens when I hold to talk**: on a Mac, first check that the system is macOS 26 or later, then check that “Input Monitoring” is granted. If it says “Hold to Talk Shortcut Not Registered”, choose a different key.
+**Nothing happens when I hold to talk**: on a Mac, first check that “Input Monitoring” is granted. If it says “Hold to Talk Shortcut Not Registered”, choose a different key.
 
 **No speech recognized**: check in [Microphone](app:features/micDevice) that the right one is chosen.
 
