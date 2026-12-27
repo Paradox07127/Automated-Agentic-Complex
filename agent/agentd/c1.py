@@ -7,7 +7,6 @@ PLAY_FIELDS = ("layer", "start", "blend_s", "loop", "ttl_s", "within")
 UNIT_FIELDS = ("act", "hold_s", "returns")
 LAYER_CHANNELS = {"base": ["full_body"], "overlay": ["head", "left_hand", "right_hand"]}
 EXECUTORS = ("short_walk", "sit", "perform")
-BLEND_S = (0, 2)
 FADE_S = (0.05, 2)
 HOLD_TRIGGERS = ("pat", "present", "drag_lift")
 CHAIN_MAX = 8
