@@ -53,10 +53,23 @@ The first time an Operator dances a dance, it takes a few seconds, up to about 2
 
 | On Desktop | Effect |
 | --- | --- |
-| Centered on Full Screen (default) | Dances with music or a camera fill the whole screen, filmed with the dance's camera |
+| Centered on Full Screen (default) | Dances with music or a camera fill the whole screen, filmed with the dance's camera; if a dance has none, the camera goes along with her |
 | In Place | She dances right where she is |
 
 She can dance without this page open too: right-click her, choose "Motions › Dances", and pick one; or choose "Play Setlist" ("Continue Setlist" when the last show stopped partway). Up to 7 dances are listed there, with the ones in the setlist first.
+
+### Move the camera while she dances
+
+While she dances full screen on the desktop, hold ⌘ (Alt on Windows) and use the pointer on her. In the preview on this page, no key is needed.
+
+| To | On the desktop | In the preview |
+| --- | --- | --- |
+| Turn | Hold ⌘ and drag | Drag |
+| Pan | Hold ⌘ and Shift and drag | Right-drag, or hold Shift and drag |
+| Zoom | Hold ⌘ and scroll, or pinch | Scroll, or pinch |
+| Reset | Hold ⌘ and double-click her | Click "Reset Camera" at the bottom right |
+
+This works on a dance's own camera too, whose moves go on as usual. It lasts until the dance ends and doesn't change her everyday camera.
 
 **To stop**: click "Stop on Desktop" on this page, or click "Stop Motion" in the [Quick Wheel](../her/wheel.en.md).
 

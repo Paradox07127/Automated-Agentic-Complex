@@ -61,6 +61,23 @@ describe('舞蹈 page', () => {
     expect(screen.getByRole('button', { name: '停止桌面播放' })).toBeTruthy();
   });
 
+  it('turns, zooms and moves the camera of the preview, and puts it back', async () => {
+    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue(new DOMRect(400, 80, 360, 640));
+    vi.spyOn(bridge.avatar.preview, 'show').mockResolvedValue(true);
+    const view = vi.spyOn(bridge.avatar.preview, 'view');
+    await mount();
+    const grip = await waitFor(() => document.querySelector<HTMLElement>('[data-inspect]')!);
+    grip.setPointerCapture = vi.fn();
+    expect(screen.queryByRole('button', { name: '镜头回正' })).toBeNull();
+    fireEvent.pointerDown(grip, { pointerId: 1, button: 0, clientX: 500, clientY: 300 });
+    fireEvent.pointerMove(grip, { pointerId: 1, clientX: 540, clientY: 300 });
+    fireEvent.pointerUp(grip, { pointerId: 1 });
+    fireEvent.wheel(grip, { deltaY: -200, clientX: 580, clientY: 400 });
+    await waitFor(() => expect(view.mock.lastCall![0]).toMatchObject({ turn: 20, zoom: expect.closeTo(Math.exp(-0.3), 5) }));
+    await click(screen.getByRole('button', { name: '镜头回正' }));
+    await waitFor(() => expect(view).toHaveBeenLastCalledWith(expect.objectContaining({ turn: 0, tilt: 0, zoom: 1, pan: [0, 0] })));
+  });
+
   it('plays a dance again with the music it was just given', async () => {
     vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue(new DOMRect(400, 80, 360, 640));
     const show = vi.spyOn(bridge.avatar.preview, 'show').mockResolvedValue(true);

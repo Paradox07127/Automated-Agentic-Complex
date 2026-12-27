@@ -138,6 +138,7 @@
   },
   "desktop": {
     "notReady": "The desktop overlays aren’t ready yet",
+    "danceCamera": "During a dance, move the camera on the Operator: hold {{key}} and drag to turn, add Shift to pan, scroll to zoom, double-click to reset",
     "tableGuestFailed": "A player’s model couldn’t load. You can keep playing.",
     "tableNotOpened": "The card table couldn’t open: {{why}}",
     "tableWhy": {

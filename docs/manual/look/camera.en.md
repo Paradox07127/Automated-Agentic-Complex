@@ -40,7 +40,7 @@ The most direct way, where you see the result as you go:
 | Camera Distance, Field of View, Head Height | Only with upper body. See below |
 | Scale, Bottom Gap, Cover the Dock | Only with upper body. On Windows it is **Cover the Taskbar** |
 
-If you do not want to open the panel, hold ⌘ (Alt on Windows) and drag or scroll on her. The camera is saved when you let go.
+If you do not want to open the panel, hold ⌘ (Alt on Windows) and drag or scroll on her. The camera is saved when you let go. While she dances full screen, this moves [the dance's camera](../character/mmd.en.md) instead.
 
 ## Adjust the full-body camera in Settings
 

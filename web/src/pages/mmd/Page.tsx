@@ -12,7 +12,7 @@ import { usePlugins } from '../../shell/plugins';
 import { navigate } from '../../shell/nav';
 import { offReason, switchRoute } from '../../shell/switches';
 import { toast } from '../../shell/toast';
-import { Btn, InfoTip, Menu, Pill, ReadIssue, SearchField } from '../../ui';
+import { Btn, IconBtn, InfoTip, Menu, Pill, ReadIssue, SearchField } from '../../ui';
 import { FootBar, GameSeg, LoadBar, PowerState } from '../../ui/game';
 import { usePageParams } from '../../shell/feedback';
 import { HeadStrip } from '../character/HeadStrip';
@@ -21,7 +21,7 @@ import { useSceneReport, type SceneReport } from '../character/operatorScene';
 import { Panel } from '../character/Panel';
 import { Rail } from '../character/Rail';
 import { goTo } from '../character/Side';
-import { followStage } from '../character/useInspect';
+import { useInspect } from '../character/useInspect';
 import type { SwitchState } from '../character/useSwitch';
 import { useSettingsModel } from '../settings/model';
 import { SettingsOverlays } from '../settings/SettingsOverlays';
@@ -460,16 +460,18 @@ interface StageProps {
 }
 
 function Stage(p: StageProps) {
-  const { t } = useTranslation(['mmd', 'common', 'features']);
+  const { t } = useTranslation(['mmd', 'character', 'common', 'features']);
   const [el, setEl] = useState<HTMLDivElement | null>(null);
+  const [grip, setGrip] = useState<HTMLDivElement | null>(null);
   const preview = useLivePreview(p.character ? el : null, { character: p.character, action: p.action, request: p.request, loop: p.loop, stage: true, blocked: p.blocked || p.desk });
   const on = !!p.character;
-  useEffect(() => (el && on ? followStage(el).stop : undefined), [el, on]);
+  const inspect = useInspect(on ? grip : null, el, `${p.character}|${p.action ?? ''}`);
   const why = p.why ?? (p.action && preview.phase === 'failed' && preview.failure.code === 'plugin_off' ? offReason('dance') : null);
   const failed = !why && preview.phase === 'failed' ? preview.message : null;
   const making = p.making != null ? t('page.making') : null;
   return (
     <div ref={setEl} className={styles.stage} data-preview-stage="" data-live={preview.phase === 'live' || undefined}>
+      {on && <div ref={setGrip} className={styles.grip} data-inspect="" />}
       {on && !p.desk && !p.why && preview.phase !== 'failed' && (
         <span className={styles.src}>
           <Pill tone="neutral">{t('timeline.preview')}</Pill>
@@ -479,6 +481,11 @@ function Stage(p: StageProps) {
         <div className={styles.load}>
           <LoadBar fraction={p.making ?? preview.progress!} />
         </div>
+      )}
+      {on && !p.desk && inspect.moved && (
+        <span className={styles.reset}>
+          <IconBtn icon="look" label={t('character:stage.resetView')} onClick={inspect.reset} />
+        </span>
       )}
       {p.desk && !p.blocked && (
         <div className={styles.desk} role="status">

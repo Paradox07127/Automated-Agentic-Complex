@@ -33,6 +33,25 @@
   transform: translate(-50%, -50%);
 }
 
+/* Under everything on the stage: the drag, wheel and pinch on her turn, move and zoom the preview's camera. */
+.grip {
+  position: absolute;
+  inset: 0;
+  cursor: grab;
+  touch-action: none;
+}
+
+.grip[data-grabbing] {
+  cursor: grabbing;
+}
+
+.reset {
+  position: absolute;
+  right: 12px;
+  bottom: 12px;
+  display: flex;
+}
+
 /* The desktop plays the selected dance: the preview has stopped. */
 .desk {
   position: absolute;

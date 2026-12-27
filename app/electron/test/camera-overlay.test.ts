@@ -64,6 +64,20 @@ function cameraRig(t: TestContext) {
   return { ...o, disk, configPath, changed, renders };
 }
 
+test('during a dance 调整镜头 says how to move its camera, and leaves hers', () => {
+  const told: string[] = [], opened: unknown[] = [];
+  const shell = shellCamera({
+    link: { connected: true, lastPipeline: { render: { camera: { stage: true } } } as never,
+      sendCameraLive: () => true, sendSetRender: () => true, sendCloseup: () => true, sendSetPose: () => true, hidden: false, hiddenLayers: [], speaking: false, on: () => () => {} },
+    configPath: '/nonexistent', save: () => {}, restartAvatar: () => {}, figure: () => ({ x: 100, y: 100, w: 200, h: 400 }), log: () => {},
+    notice: (text) => told.push(text), overlay: () => ({ open: false, begin: (...a) => opened.push(a) }),
+  });
+  assert.equal(shell.camera.begin(), false);
+  shell.stop();
+  assert.equal(told.length, 1);
+  assert.deepEqual(opened, []);
+});
+
 test('after a failed save, 完成 retries the edited 半身 fields and keeps concurrent camera changes in both framings', async (t) => {
   const o = cameraRig(t);
   o.call('camera.set', { fov: 50, yaw: 10 });

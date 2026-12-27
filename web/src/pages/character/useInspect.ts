@@ -43,7 +43,7 @@ function stageFrame(stage: Element): [number, number, number, number] {
 /** Sends `camera`, the stage's place in the preview layer and, with a `room`, the share of her side view its camera shows to the
  *  shell as the view, at most once a frame and only when it changed. They follow the stage's size, the window's and the
  *  transitions of the stage and the room; `stop` gives the whole layer back. */
-export function followStage(stage: HTMLElement, camera: () => Camera = home, room: Element | null = null) {
+function followStage(stage: HTMLElement, camera: () => Camera = home, room: Element | null = null) {
   let frame = 0;
   let sent = '';
   // The properties in transition: the view follows them every frame until they end.
@@ -88,13 +88,14 @@ export function followStage(stage: HTMLElement, camera: () => Camera = home, roo
   return { flush, schedule, stop };
 }
 
-export function useInspect(grip: HTMLElement | null, stage: HTMLElement | null, character: string) {
+/** `subject`: what the camera looks at; another one starts from the front again. */
+export function useInspect(grip: HTMLElement | null, stage: HTMLElement | null, subject: string) {
   const [moved, setMoved] = useState(false);
   const [look, setLook] = useState({ turn: 0, tilt: 0 });
   const camera = useRef(home());
   const reset = useRef(() => {});
   const update = useRef(() => {});
-  useEffect(() => reset.current(), [character]);
+  useEffect(() => reset.current(), [subject]);
   useEffect(() => {
     if (!grip || !stage) return;
     let drag: { id: number; x: number; y: number; pan: boolean } | null = null;

@@ -138,6 +138,7 @@
   },
   "desktop": {
     "notReady": "桌面浮层尚未就绪",
+    "danceCamera": "跳舞时直接在角色身上调镜头：按住 {{key}} 拖动转角度，再加 Shift 是平移，滚动滚轮缩放，双击复位",
     "tableGuestFailed": "有位牌友的模型没能加载，仍可继续打牌。",
     "tableNotOpened": "牌桌没能打开：{{why}}",
     "tableWhy": {

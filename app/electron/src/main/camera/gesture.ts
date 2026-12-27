@@ -1,6 +1,7 @@
 // Her camera as the user moves it: ⌘ drag, ⌘ wheel or pinch on her (`camera_gesture`) and 调整镜头's camera mode go out as live
 // values and are saved to config.json at the end.
 import { failureReason } from '../../common/agentd.ts';
+import { i18n } from '../../common/i18n.ts';
 import { BridgeFailure } from '../../common/bridge.ts';
 import type { Box } from '../../common/c3.ts';
 import type { CameraValue } from '../../../../../protocol/ui-bridge/desktop.mts';
@@ -52,6 +53,11 @@ export class AvatarCamera {
   begin(): boolean {
     const { link } = this.ports, visual = this.ports.figure();
     if (!link.connected || this.overlay === null || visual === null) return false;
+    // A dance has its own camera, which the pointer turns on her: this one would only show after it.
+    if (link.lastPipeline?.render.camera?.stage) {
+      this.ports.notice(i18n.t('appMain:desktop.danceCamera', { key: shellPlatform() === 'mac' ? '⌘' : 'Alt' }));
+      return false;
+    }
     const initial = this.initial();
     if (!initial) return false;
     this.interrupt();
