@@ -53,12 +53,15 @@ def load_on(device, load):
 
 
 def placement(root, frame):
-    """Root (x, z, heading) at frame, linear between the root keys; the origin facing heading 0 without keys."""
+    """Root (x, z, heading) at frame, linear between the root keys, a heading the short way round; the origin facing heading 0 without keys."""
     keys = sorted(root, key=lambda k: k['frame'])
 
     def at(key):
         known = [k for k in keys if k[key] is not None]
-        return float(np.interp(frame, [k['frame'] for k in known], [k[key] for k in known])) if known else 0.
+        if not known:
+            return 0.
+        values = [k[key] for k in known]
+        return float(np.interp(frame, [k['frame'] for k in known], np.unwrap(values) if key == 'yaw' else values))
     return at('x'), at('z'), at('yaw')
 
 
