@@ -175,16 +175,16 @@ setInterval(() => { if (existsSync(beside('quit'))) setTimeout(() => { writeFile
   }
 });
 
-test('starting a renderer that runs starts no second one', async () => {
+test('starting again or selecting the first import before its hello keeps the original renderer', async () => {
   const s = setup(STAY), r = s.supervisor(1);
   try {
     r.start();
     assert.ok(await until(5, () => s.count() === 1));
     const { pid } = r;
     r.start();
+    r.restartAs('aster');
     await sleep(500);
-    // A second one leaves the first running with nobody to stop it.
-    if (r.pid !== pid) process.kill(pid!);
+    assert.equal(r.pid, pid);
     assert.equal(s.count(), 1);
   } finally {
     await r.stop();

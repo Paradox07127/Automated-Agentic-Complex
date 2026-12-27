@@ -138,8 +138,8 @@ const causeOf = (s: { code?: string; detail?: string }): Partial<Failure> =>
 export class RendererSupervisor extends ChildSupervisor<RendererOptions> {
   protected readonly name = 'avatar';
   protected readonly grace = RENDERER_TIMING.stop;
-  /** No hello of the running renderer yet. */
-  private starting = false;
+  /** The character the running renderer is loading, until its hello. */
+  private starting: string | null = null;
   /** The package the running renderer was launched with. */
   private launched = '';
   /** `startup_timeout` once the deadline ended this run. */
@@ -164,6 +164,12 @@ export class RendererSupervisor extends ChildSupervisor<RendererOptions> {
   /** agentd came up: launches a renderer that is stopped. */
   startIfStopped(): void {
     if (this.current.kind === 'stopped') this.startChild();
+  }
+
+  /** First import launches her before the guide selects her. A package reload still calls restart directly. */
+  restartAs(character: string): void {
+    if (this.current.kind === 'running' && this.starting === character) return;
+    void this.restart();
   }
 
   /** Hidden avatars own no renderer process. Wait for the previous child before starting again. */
@@ -214,8 +220,8 @@ export class RendererSupervisor extends ChildSupervisor<RendererOptions> {
       previewRendezvous: this.options.previewRendezvous?.(), props: this.options.props?.(), bustScenes: this.options.bustScenes?.() });
     const child = this.launch(executable, [...this.options.prefix ?? [], ...args]);
     if (child === null) return;
-    this.starting = true;
-    const unheard = link.on((e) => { if (e.kind === 'hello' && e.hello.pid === child.pid) this.starting = false; });
+    this.starting = character;
+    const unheard = link.on((e) => { if (e.kind === 'hello' && e.hello.pid === child.pid) this.starting = null; });
     link.rendererStarted();
     child.once('exit', () => {
       unheard();

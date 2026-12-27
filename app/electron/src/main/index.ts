@@ -665,7 +665,7 @@ const saysStandIn = (id: string) => desktop?.source.addFailure('stand-in',
 const switcher = (() => {
   const sw = new CharacterSwitch(linkSwitchPorts({
     link: hostLink, supportDir, agentd: agentdClient,
-    agentdRunning: () => agentdState.kind === 'running', restartAvatar: () => { void renderer.restart(); },
+    agentdRunning: () => agentdState.kind === 'running', restartAvatar: (id) => renderer.restartAs(id),
     restartAgentd: () => { void supervisor.restart(); },
     passOver: (id, failure, byAgentd) => {
       if (byAgentd) unloadable?.record(id, failure);
