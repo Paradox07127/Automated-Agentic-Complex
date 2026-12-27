@@ -34,6 +34,8 @@ SOFT = .25
 INSIDE = np.array([(a, b, 7-a-b) for a in range(1, 6) for b in range(1, 7-a)])/7
 # How much of its angle the solver gives back at a joint that may not turn: MikuMikuDance's own yields a little under a weight.
 LOCKED = 1.
+# The material flag that draws its outline.
+OUTLINED = 0x10
 # A blink moves the lids at least this share of the way in an expression that closes the eyes.
 CLOSES = .4
 
@@ -142,16 +144,16 @@ class File:
         if not n or any(not -1 <= i < n for i in at) or self.joints.size and self.joints.max() >= n:raise bad_model('joint', 'pmx')
         for i in range(n):ancestors(parent, i)
         if any(not -1 <= i < len(self.bodies) for a, b, *_ in self.joined for i in (a, b)):raise bad_model('body')
-        for name, _, _, _, texture, _ in self.materials:
+        for name, _, _, _, texture, *_ in self.materials:
             if not -1 <= texture < len(self.textures):raise bad_model('index', name)
         for name, kind, rows in self.morphs:
             if kind == 0 and len(rows) and not -1 <= rows['i'].min() <= rows['i'].max() < len(self.morphs):raise bad_model('morph', name)
 
     def read_material(self):
-        """(name, diffuse RGBA, ambient RGB, whether two-sided, texture, how many corners it draws)."""
+        """(name, diffuse RGBA, ambient RGB, whether two-sided, texture, how many corners it draws, whether it has an outline, how strongly it shines)."""
         d = self.d; name, english = self.text(), self.text()
-        diffuse = np.array(d.one('4f')); d.one('4f'); ambient = np.array(d.one('3f')); flags = d.one('B'); d.one('5f'); texture = self.index(self.texture)
-        self.index(self.texture); d.one('B'); shared = d.one('B'); d.one('B') if shared else self.index(self.texture); self.text(); return name or english, diffuse, ambient, bool(flags & 1), texture, d.one('i')
+        diffuse = np.array(d.one('4f')); shine = d.one('4f'); ambient = np.array(d.one('3f')); flags = d.one('B'); d.one('5f'); texture = self.index(self.texture)
+        self.index(self.texture); d.one('B'); shared = d.one('B'); d.one('B') if shared else self.index(self.texture); self.text(); return name or english, diffuse, ambient, bool(flags & 1), texture, d.one('i'), bool(flags & OUTLINED), float(np.clip(max(shine[:3]), 0, 1))
 
     def read_bone(self):
         d = self.d; name, english = self.text(), self.text(); head = np.array(d.one('3f')); parent = self.index(self.bone); d.one('i'); flags = d.one('H')
@@ -460,7 +462,7 @@ def physics(file, skeleton, place, unit):
 
 
 def material(file, i, source, member, decoded, left_out):
-    name, diffuse, ambient, both, texture, corners = file.materials[i]; pixels = None
+    name, diffuse, ambient, both, texture, corners, outlined, shine = file.materials[i]; pixels = None
     if texture >= 0 and corners and diffuse[3] > 0:
         if texture not in decoded:
             path = beside(member, file.textures[texture]); decoded[texture] = None
@@ -473,7 +475,7 @@ def material(file, i, source, member, decoded, left_out):
                     left_out.append('image_format:'+file.textures[texture])
         pixels = decoded[texture]
     shown = np.clip(diffuse[:3]*LIGHT+ambient, 0, 1); alpha = float(np.clip(diffuse[3], 0, 1))
-    return Material(name, pixels, np.append(linear(shown), alpha), True, 0., 1., None, None, None, np.zeros(3), 'blend' if alpha < 1 else 'opaque', CUTOFF, i, both)
+    return Material(name, pixels, np.append(linear(shown), alpha), True, 0., 1., None, None, None, np.zeros(3), 'blend' if alpha < 1 else 'opaque', CUTOFF, i, both, outlined, shine)
 
         # A joint across a cloth says how far its chains part, not how far one bends.
         x, y = (int(to[file.bodies[i].bone]) if i >= 0 and file.bodies[i].bone >= 0 else -1 for i in (a, b))

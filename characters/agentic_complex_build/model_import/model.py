@@ -38,6 +38,10 @@ class Material:
     # Of see-through layers at one depth the higher is drawn later.
     order: int
     two_sided: bool
+    # Whether a line is drawn round it.
+    outlined: bool = True
+    # How strongly the file makes it shine, 0 to 1; None where it does not say.
+    shine: float | None = None
 
 
 @dataclass

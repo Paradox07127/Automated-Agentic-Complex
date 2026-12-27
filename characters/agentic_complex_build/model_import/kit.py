@@ -26,6 +26,8 @@ BLACK, WHITE = 22., 214.
 # How smooth the game paints dark cloth, other cloth and metal, medians of its characters', and the least of realistic materials.
 DARK, PALE, METAL, ROUGHEST = 76, 94, 138, 60
 SECOND_HIGHLIGHT = 59
+# A toon material whose file makes it shine this strongly is polished, and one it makes shine less than MATTE is cloth, gold as it may look.
+MATTE, SHINY = .1, .3
 FLAT_NORMAL = (128, 128, 255, 255)
 NEUTRAL = {'face': {'_SDFLightmap': ((128, 128, 128, 128), False), '_SDFMask': ((0, 0, 0, 0), False), '_HighlightMap': ((0, 0, 0, 255), False),
                     '_EmotionMap': ((0, 0, 0, 0), True)},
@@ -108,9 +110,10 @@ def surface(material, a):
             h, w = material.metal_map.shape[:2]; out = np.tile(out[:1, :1], (*np.maximum(a.shape[:2], (h, w)), 1)); near = resized(material.metal_map, *out.shape[:2])/255
             metal, rough = metal*near[..., 2], rough*near[..., 1]
         out[..., 0], out[..., 3] = 215*metal, np.maximum(ROUGHEST, 255*(1-rough))
-    elif 'metal' in name:out[..., 0], out[..., 3] = 215, METAL
+    elif re.search('metal|金属|金屬|メタル', name):out[..., 0], out[..., 3] = 215, METAL
     elif re.search('plastic|robo|gear', name):out[..., 3] = np.where(top < 90, 150, 175)
-    else:trim = gold(a); out[..., 0], out[..., 3] = np.where(trim, 215, 0), np.where(trim, METAL, np.where(top < 90, DARK, PALE))
+    elif (material.shine or 0) >= SHINY:out[..., 3] = METAL
+    else:trim = gold(a) & (not 0 < (material.shine or 0) < MATTE); out[..., 0], out[..., 3] = np.where(trim, 215, 0), np.where(trim, METAL, np.where(top < 90, DARK, PALE))
     return out
 
 
