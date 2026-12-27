@@ -201,6 +201,7 @@ class Connection {
   pipeline: A2c['pipeline'] | null = null;
   stats: (Stats & { at: number; target_fps: number | null }) | null = null;
   readonly body = new AvatarBody();
+  sittingOrWalking = false;
   windowNumber: number | null = null;
   dragging = false;
   /** Between a `right_drag` `down` and its `up`. */
@@ -520,7 +521,16 @@ export class HostLink {
         o.onBehaviorReceipt?.(body(m));
         break;
       case 'motion_state': o.onMotionState?.(body(m)); break;
-      case 'body_state': o.onBodyState?.(body(m)); break;
+      case 'body_state': {
+        const held = c.sittingOrWalking;
+        c.sittingOrWalking = m.holder === 'seat' || m.holder === 'window_seat' || m.holder === 'walk';
+        o.onBodyState?.(body(m));
+        if (held && !c.sittingOrWalking) {
+          const play = this.newest;
+          if (play?.busy) this.retryPlay(play);
+        }
+        break;
+      }
       case 'body_action': o.onBodyAction?.(body(m)); break;
       case 'unit_state': o.onUnitState?.(body(m)); break;
       case 'motion_request': o.onMotionRequest?.(body(m)); break;
@@ -873,6 +883,16 @@ export class HostLink {
     if (stored) this.saveSwitches(m.character, stored).catch((e: unknown) => this.options.log(`switches of ${m.character} not sent: ${errorText(e)}`));
   }
 
+  private retryPlay(play: SentPlay): void {
+    clearTimeout(play.retry ?? undefined);
+    play.retry = null;
+    if (play.send()) play.busy = null;
+    else {
+      this.giveUp(play, rejected('busy'));
+      this.settlePlay();
+    }
+  }
+
   /** False while a setlist play's or a chain's `busy` answer is held back: it comes once the play is given up. */
   private handlePlayed(m: A2c['action_played']): boolean {
     if (this.abandoned.has(m.play_id)) {
@@ -882,11 +902,9 @@ export class HostLink {
     const play = this.sent.get(m.play_id);
     if (play !== undefined && play === this.newest && m.phase === 'rejected' && m.reason === 'busy' && Date.now() < play.until) {
       play.busy = m;
-      play.retry = this.after(LINK_TIMING.playRetry, () => {
-        play.retry = null;
-        if (play.send()) play.busy = null;
-        else this.giveUp(play, rejected('busy'));
-      });
+      // Her body_state will tell us when she stands. Keep the same last attempt at the deadline.
+      const retry = () => this.retryPlay(play);
+      play.retry = this.conn?.sittingOrWalking ? setTimeout(retry, play.until - Date.now()) : this.after(LINK_TIMING.playRetry, retry);
       return play.waiter !== null;
     }
     if (play !== undefined) {

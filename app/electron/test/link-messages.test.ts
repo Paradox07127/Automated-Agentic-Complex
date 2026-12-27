@@ -329,7 +329,17 @@ test('a chain she answers busy, getting up from a sit, is asked again with its i
       a.send({ type: 'ack', req: m.req, ok: true });
       a.send({ type: 'action_played', play_id: m.play_id, id: m.start, chain: m.start, ...answers.shift() });
     };
-    const end = await playChain(link, 'aster', 'wave', 1, () => true);
+    const state = (rev: number, holder: string | null) => a.send({ type: 'body_state', rev, at_ms: rev, holder, user_dances: false, blocks: [],
+      places: { floor_seat: true, window_tops: [], walk: { left_pt: 0, right_pt: 800, free_left: 200, free_right: 200 } } });
+    state(1, 'seat');
+    const playing = playChain(link, 'aster', 'wave', 1, () => true);
+    assert.ok(await until(2, () => answers.length === 1));
+    state(2, 'seat');
+    await sleep(400);
+    assert.equal(a.got.filter((m) => m.type === 'play_chain').length, 1, 'no repeats while she gets up');
+    state(3, null);
+    assert.ok(await until(2, () => answers.length === 0), 'her body is free');
+    const end = await playing;
     assert.equal(end.kind === 'played' && end.played.phase, 'started');
     const asked = a.got.filter((m) => m.type === 'play_chain');
     assert.deepEqual([asked.length, new Set(asked.map((m) => m.play_id)).size], [2, 1]);
