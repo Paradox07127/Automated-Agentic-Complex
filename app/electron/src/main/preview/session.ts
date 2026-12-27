@@ -166,7 +166,10 @@ export class PreviewSession<S> {
   }
 
   /** The service keeps the package it has read: the next load is of a new one. */
-  packagesChanged(): void { this.outdated = true; }
+  packagesChanged(): void {
+    this.outdated = true;
+    this.syncPlayback();
+  }
 
   load(value: PreviewSelection): Promise<void> {
     if (this.outdated && this.connected) this.endConnection();
@@ -241,6 +244,8 @@ export class PreviewSession<S> {
   /** The presenter's `active` changed: `pause` or `resume` to match it. */
   syncPlayback(): void {
     const active = this.options.presenter.active;
+    // Keep the last frame while visible. Once hidden this service cannot be reused for the new package.
+    if (!active && this.connected && this.outdated) return this.release('released after package change');
     if (active || !this.connected) {
       clearTimeout(this.releaseTimer);
       this.releaseTimer = undefined;

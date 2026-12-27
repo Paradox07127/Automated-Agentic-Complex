@@ -71,7 +71,7 @@ test('a load connects, sends the selection and resolves once its first frame is 
 });
 
 test('after a package changed the next load is of a service started anew, which reads the package again', async () => {
-  const { s, transport, presenter } = session();
+  const { s, transport, presenter, log } = session();
   const draw = async (o: Partial<PreviewSelection>, load: number) => {
     const loaded = s.load(selection(o));
     transport.emit({ event: 'frame', load_id: load }, 'surface', load);
@@ -85,6 +85,12 @@ test('after a package changed the next load is of a service started anew, which 
   assert.deepEqual([transport.stops, transport.sent.at(-1)!.op], [0, 'ack'], 'what it shows stays until the next load');
   assert.deepEqual(await draw({ clip: 'new' }, 3), [2, 1]);
   assert.deepEqual(await draw({ clip: 'wave' }, 4), [2, 1]);
+  s.packagesChanged();
+  presenter.active = false;
+  s.syncPlayback();
+  assert.equal(transport.stops, 2, 'a removed package no longer on screen can release its surfaces now');
+  transport.emit({ event: 'disconnected' });
+  assert.equal(log.some((line) => line.includes('failed:')), false);
   s.disconnect();
 });
 
