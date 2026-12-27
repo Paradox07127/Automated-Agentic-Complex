@@ -24,6 +24,7 @@
 #include <vector>
 
 #include "json.h"
+#include "window_rules.h"
 
 namespace win32 {
 
@@ -327,6 +328,10 @@ struct Window {
     double alpha;
 };
 
+inline bool taskbar_window(HWND hwnd, LONG_PTR ex) {
+    return (ex & WS_EX_APPWINDOW) || (!GetWindow(hwnd, GW_OWNER) && !(ex & WS_EX_TOOLWINDOW));
+}
+
 // Front to back, without the desktop and minimized, cloaked and click-through windows.
 inline std::vector<Window> screen_windows() {
     std::vector<Window> found;
@@ -344,7 +349,13 @@ inline std::vector<Window> screen_windows() {
         if ((ex & WS_EX_LAYERED) && GetLayeredWindowAttributes(hwnd, nullptr, &level, &flags) && (flags & LWA_ALPHA)) {
             alpha = level / 255.0;
         }
-        reinterpret_cast<std::vector<Window>*>(into)->push_back({hwnd, pid, r, (ex & WS_EX_TOPMOST) ? 1 : 0, alpha});
+        int layer = 0;
+        if (ex & WS_EX_TOPMOST) {
+            const bool passive = (ex & (WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW)) != 0;
+            const bool frame = (ex & WS_EX_APPWINDOW) || (GetWindowLongPtrW(hwnd, GWL_STYLE) & WS_CAPTION) == WS_CAPTION;
+            layer = topmost_layer(taskbar_window(hwnd, ex), passive, frame);
+        }
+        reinterpret_cast<std::vector<Window>*>(into)->push_back({hwnd, pid, r, layer, alpha});
         return TRUE;
     }, reinterpret_cast<LPARAM>(&found));
     return found;

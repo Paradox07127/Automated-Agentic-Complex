@@ -16,6 +16,7 @@
 #include <wrl/wrappers/corewrappers.h>
 
 #include <algorithm>
+#include <chrono>
 #include <cstdint>
 #include <cstdlib>
 #include <cwchar>
@@ -38,9 +39,7 @@ using Microsoft::WRL::ComPtr;
 // A window the taskbar shows.
 bool is_app_window(HWND hwnd) {
     if (!IsWindowVisible(hwnd) || is_cloaked(hwnd) || is_desktop(hwnd)) return false;
-    LONG_PTR ex = GetWindowLongPtrW(hwnd, GWL_EXSTYLE);
-    if (ex & WS_EX_APPWINDOW) return true;
-    return !GetWindow(hwnd, GW_OWNER) && !(ex & WS_EX_TOOLWINDOW);
+    return taskbar_window(hwnd, GetWindowLongPtrW(hwnd, GWL_EXSTYLE));
 }
 
 std::set<DWORD> pids_with_app_windows() {
@@ -437,7 +436,9 @@ HWND console_window(DWORD pid, std::wstring& title) {
 bool select_tab(HWND window, const std::wstring& title) {
     if (title.empty() || !uia::available()) return false;
     auto selected = std::make_shared<bool>(false);
-    bool answered = uia::call(uia::kTabMs, owner_pid(window), [selected, window, title](IUIAutomation* automation) {
+    auto request = this_request();
+    const auto deadline = std::chrono::steady_clock::now() + std::chrono::milliseconds(uia::kTabMs);
+    bool answered = uia::call(uia::kTabMs, owner_pid(window), [=](IUIAutomation* automation) {
         ComPtr<IUIAutomationElement> root;
         ComPtr<IUIAutomationElementArray> found;
         auto tabs = uia::of_type(automation, UIA_TabItemControlTypeId);
@@ -456,7 +457,8 @@ bool select_tab(HWND window, const std::wstring& title) {
             return;
         }
         BOOL already = FALSE;
-        *selected = (SUCCEEDED(item->get_CurrentIsSelected(&already)) && already) || SUCCEEDED(item->Select());
+        *selected = select_if_current(SUCCEEDED(item->get_CurrentIsSelected(&already)) && already, *request, deadline,
+                                      [&] { return SUCCEEDED(item->Select()); });
     });
     return answered && *selected;
 }
@@ -487,7 +489,7 @@ Outcome console_focus(const json::Value& params) {
         {"window", kind ? json::str(kind) : json::null()},
         {"pid", window ? json::integer(owner_pid(window)) : json::null()},
         {"tab_selected", terminal ? json::boolean(select_tab(window, title)) : json::null()},
-        {"activated", json::boolean(window && to_front(window))},
+        {"activated", json::boolean(window && !this_request()->stop && to_front(window))},
     }));
 }
 
