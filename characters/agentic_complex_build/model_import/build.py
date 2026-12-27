@@ -22,7 +22,7 @@ MESH = np.array([[1., 0, 0], [0, 0, -1], [0, 1, 0]])
 # Meshes of the base's sources that are no part of its body: the seat a clip shows and the desktop's weather.
 KEPT = ('S_prop_', 'desktop-weather-')
 DROPPED = ('actor-cloth.json', 'animated-shader-properties.json', 'efmi-lod1-bones.json', 'weapon-presentations.json', 'weapon-visibility-events.json',
-           'touch-reactions.json', 'mod-settings.json', 'hit-capsules.json', 'hand-poses.json', 'composites.json', 'stage.json', 'source-animator-parameters.json',
+           'touch-reactions.json', 'mod-settings.json', 'hit-capsules.json', 'composites.json', 'stage.json', 'source-animator-parameters.json',
            'cloth-layers.json', 'effects.json', 'face-shapes.json')
 BONES = 256
 # The most spheres that stand for the model's own hair, cloth and props in its shadows; a game character has about 30 in all.
@@ -205,8 +205,6 @@ def profile(doc, character, fit, contacts):
         for key, skin, (node, point) in zip(('heel', 'toe_tip'), ('heel_skin', 'toe_skin'), contacts[2*k:2*k+2]):
             leg[key] = (np.linalg.inv(rest[foot])@rest[node]@np.append(point, 1))[:3].tolist(); leg[skin] = [dict(source_transform_id=fit.rest[node]['source_id'], position=list(point), weight=1.)]
         leg.update(thigh_length=length(side+'UpperLeg', side+'LowerLeg'), calf_length=length(side+'LowerLeg', side+'Foot'))
-        if 'arms' in doc:
-            doc['arms'][side[0].upper()].update(upper_arm_length=length(side+'UpperArm', side+'LowerArm'), forearm_length=length(side+'LowerArm', side+'Hand'))
     doc.pop('provenance', None); return doc
 
 
