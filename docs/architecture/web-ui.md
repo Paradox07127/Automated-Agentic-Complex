@@ -344,7 +344,7 @@ scripts/    i18n.mjs  i18n-types.mjs  route-contract.ts
 
 #### `annotate`
 
-- 作用：她在别的应用窗口上画的标注：框、圈、箭头、标签、指针、线、弧、路径、笔迹、高亮、手、便签、草图（种类表在 `protocol/ui-bridge/annotations.mts`）。只有关闭按钮接收点击。
+- 作用：她在别的应用窗口上画的标注：框、圈、箭头、标签、指针、线、弧、路径、笔迹、高亮、手、便签、草图（种类表在 `protocol/ui-bridge/annotations.mts`）。只有关闭按钮接收点击；她操作时的标注没有关闭按钮，不接收任何点击。连续操作快于画一笔的时间时，标注直接以画完的样子出现。
 - 入口：`stack.html#/annotate`，`AnnotateRoot.tsx`。
 - 数据：桥 `annotate.onState`、`annotate.dismiss`、`desktop.notice`；笔刷在 `inkBrush.ts`。
 - 测试：单测 `annotate`、`ink-brush`。

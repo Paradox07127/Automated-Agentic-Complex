@@ -93,9 +93,9 @@ export abstract class InteractiveOverlay<O extends OverlayOptions> {
   /** Flips click-through over the regions. */
   tick(): void {
     const win = this.win;
-    if (!win || win.isDestroyed() || !this.open || this.dragging) return;
+    if (!win || win.isDestroyed() || this.dragging) return;
     const b = win.getBounds(), m = this.o.cursor();
-    const interactive = this.regions.some((r) => within(r, m.x - b.x, m.y - b.y));
+    const interactive = this.open && this.regions.some((r) => within(r, m.x - b.x, m.y - b.y));
     if (this.ignoring !== interactive) return;
     this.ignoring = !interactive;
     win.setIgnoreMouseEvents(!interactive, { forward: true });

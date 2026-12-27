@@ -212,10 +212,10 @@ class InkRenderer {
     this.buffer = gl.createBuffer();
   }
 
-  /** Draws `lines` and `drops` in `color` (0 to 1 each) into `target`, which covers `box` at its own pixel size, `ms` into a
+  /** `rim`: the canvas filter laid round the ink. Draws `lines` and `drops` in `color` (0 to 1 each) into `target`, which covers `box` at its own pixel size, `ms` into a
    *  draw of `drawMs`; at once for drawMs 0. Returns whether any is still drawing in. */
   paint(target: CanvasRenderingContext2D, box: Box, lines: BrushLine[], drops: InkDrop[], color: [number, number, number],
-    ms: number, drawMs: number, pen: boolean): boolean {
+    ms: number, drawMs: number, pen: boolean, rim: string): boolean {
     const gl = this.gl, canvas = gl.canvas as OffscreenCanvas, W = target.canvas.width, H = target.canvas.height;
     if (canvas.width < W) canvas.width = W;
     if (canvas.height < H) canvas.height = H;
@@ -267,6 +267,7 @@ class InkRenderer {
       draw(quad(d.c, r, d.cell, d.turn), this.splats, 2, smooth(0, 0.4, t), 0);
     }
     target.clearRect(0, 0, W, H);
+    target.filter = rim;
     target.drawImage(canvas, 0, 0, W, H, 0, 0, W, H);
     return drawing;
   }

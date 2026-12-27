@@ -260,7 +260,7 @@ class GuideRiseTest(DirectedCase):
     def act(self):
         """Guide's act on window 101's control 3, wired to her Director as agentd wires it: seconds it waited."""
         FakeTimer.made = []
-        guide = self.guide = Guide(lambda event, data: None, timer=FakeTimer, clock=lambda: self.now, sleep=self.pass_time)
+        guide = self.guide = Guide(lambda event, data: None, timer=FakeTimer, clock=lambda: self.now)
         guide.client = FakeClient(observed(window_id=101))
         guide.observe({"pid": 4, "window_id": 101})
         guide.on_change(self.spatial.director.guided)

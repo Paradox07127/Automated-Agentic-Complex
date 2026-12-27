@@ -18,6 +18,7 @@ export interface Annotation {
   from?: Point;
   points?: Point[];
   fading?: boolean;
+  act?: boolean;
   breaks?: number[];
   typography?: PageTypography;
   space?: InlineSpace;
@@ -102,7 +103,7 @@ export function pageAnnotation(a: Annotation, s: PageSpace): PageAnnotation {
     above: a.space.above * sy, size: a.space.size * sy, lineHeight: a.space.lineHeight * sy,
   };
   const points = a.points?.map(p => ({ x: rect.x + rect.width * p.x, y: rect.y + rect.height * p.y }));
-  const { id, kind, fading, breaks, angles, typography, text } = a;
+  const { id, kind, fading, act, breaks, angles, typography, text } = a;
   // Sent to the page as JSON, which drops what is undefined.
-  return { id, kind, rect, fading, points, breaks, angles, from: from && { x: from.x, y: from.y }, typography, space, text, drawMs: a.draw_ms };
+  return { id, kind, rect, fading, act, points, breaks, angles, from: from && { x: from.x, y: from.y }, typography, space, text, drawMs: a.draw_ms };
 }

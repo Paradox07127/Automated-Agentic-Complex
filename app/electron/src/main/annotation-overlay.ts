@@ -1,5 +1,6 @@
-// Her annotations' window, over the display of her first annotation and there only while she has annotations up. A press inside
-// a box still reaches the app under it and is told to agentd. Frames are in the placement space (y up) unless named page.
+// Her annotations' window, over the display of her first annotation, there while she has annotations up and between the steps
+// of an action. A press inside a box still reaches the app under it and is told to agentd. Frames are in the placement
+// space (y up) unless named page.
 import { BridgeFailure } from '../common/bridge.ts';
 import type { HelperY } from '../common/attention.ts';
 import {
@@ -46,6 +47,8 @@ export class AnnotationOverlayWindow extends InteractiveOverlay<AnnotationOverla
   readonly states = new PushSource('state');
   private list: Annotation[] = [];
   private hadText = false;
+  /** She is acting: the window stays between two steps' marks. */
+  private needed = false;
   private style: AnnotationStyle | null = null;
   private windows: RawWindow[] | null = null;
   private poll?: ReturnType<typeof setInterval>;
@@ -80,13 +83,14 @@ export class AnnotationOverlayWindow extends InteractiveOverlay<AnnotationOverla
   /** Only a canvas that has never displayed text can be treated as transparent.
    * The compositor may still hold an earlier label after the list changes. */
   get drawingWindow(): number | null {
-    if (!this.open || this.hadText || !this.win || this.win.isDestroyed()) return null;
+    if (!this.visible || this.hadText || !this.win || this.win.isDestroyed()) return null;
     return sourceWindowId(this.win.getMediaSourceId()) || null;
   }
 
   /** Load the transparent page while a visual action is being planned. Until a mark actually
    *  arrives it stays hidden, with no window polling, pointer timer or input subscription. */
   prepareAction(needed: boolean): void {
+    this.needed = needed;
     if (this.open) return;
     if (needed) this.window();
     else if (this.win) this.end();
@@ -98,7 +102,7 @@ export class AnnotationOverlayWindow extends InteractiveOverlay<AnnotationOverla
     this.style = style;
     this.generation += 1;
     if (!this.open) {
-      this.end();
+      this.emptied();
       return;
     }
     if (!this.visible) {
@@ -129,6 +133,18 @@ export class AnnotationOverlayWindow extends InteractiveOverlay<AnnotationOverla
     const lost = this.list;
     this.end();
     for (const a of lost) this.o.onGone(a.id, 'overlay_lost');
+  }
+
+  /** The last mark went. A window that showed text goes with it, or her pictures would leave it out as private. */
+  private emptied(): void {
+    if (!this.needed || !this.visible || this.hadText) return this.end();
+    this.states.send({ annotations: [] });
+    this.regions = [];
+    this.targets = [];
+    this.textBoxes = [];
+    this.windows = null;
+    this.syncPoll();
+    this.tick();
   }
 
   protected end(): void {
@@ -186,7 +202,7 @@ export class AnnotationOverlayWindow extends InteractiveOverlay<AnnotationOverla
     if (this.open) {
       this.push();
       this.syncPoll();
-    } else this.end();
+    } else this.emptied();
     for (const a of removed) this.o.onGone(a.id, reason);
   }
 

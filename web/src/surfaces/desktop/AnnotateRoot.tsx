@@ -26,6 +26,8 @@ const LABEL_GAP = 8;
 const HOVER_PAD = 16;
 /** Half the round close button. */
 const CLOSE_HALF = 12;
+/** An act's marks that follow the last one's sooner than this, ms, show whole at once: their stroke would never be finished. */
+const FAST_STEP = 600;
 
 const center = (r: Rect): Point => ({ x: r.x + r.width / 2, y: r.y + r.height / 2 });
 
@@ -288,12 +290,18 @@ function InkStrokes({ strokes, drops = [], color, drawMs, calm, pen = false }: {
   return <InkOutlines strokes={strokes} color={color} drawMs={drawMs} calm={calm} pen={pen} />;
 }
 
+/** Dark ink's rim of paper, seen over dark windows: each shadow's blur in CSS px and its opacity in percent. On the stroke's own
+ *  canvas: a CSS filter would redraw the whole screen's layer with every frame of a stroke. */
+const RIM = [[0.6, 100], [0.6, 100], [1.2, 100], [4, 45]] as const;
+/** How far the rim shows past the ink. */
+const RIM_REACH = 12;
+
 /** The textured brush: one canvas over the strokes' box, drawn in frame by frame and then left as it is. */
 function InkCanvas({ lines, drops, color, drawMs, calm, pen }: {
   lines: BrushLine[]; drops: InkDrop[]; color: string; drawMs: number; calm: boolean; pen: boolean;
 }) {
   const ref = useRef<HTMLCanvasElement>(null);
-  const pad = inkReach(lines, drops), points = [...lines.flatMap((l) => l.line), ...drops.map((d) => d.c)];
+  const pad = inkReach(lines, drops) + RIM_REACH, points = [...lines.flatMap((l) => l.line), ...drops.map((d) => d.c)];
   const xs = points.map((p) => p.x), ys = points.map((p) => p.y);
   const box = { x: Math.min(...xs) - pad, y: Math.min(...ys) - pad, width: Math.max(...xs) - Math.min(...xs) + 2 * pad,
     height: Math.max(...ys) - Math.min(...ys) + 2 * pad };
@@ -307,10 +315,12 @@ function InkCanvas({ lines, drops, color, drawMs, calm, pen }: {
     canvas.width = Math.ceil(box.width * scale);
     canvas.height = Math.ceil(box.height * scale);
     const rgb = [1, 3, 5].map((i) => Number.parseInt(color.slice(i, i + 2), 16) / 255) as [number, number, number];
+    const paper = getComputedStyle(canvas).getPropertyValue('--ef-paper').trim();
+    const rim = RIM.map(([blur, alpha]) => `drop-shadow(0 0 ${blur * scale}px color-mix(in srgb, ${paper} ${alpha}%, transparent))`).join(' ');
     const start = performance.now(), ms = calm ? 0 : drawMs;
     let request = 0;
     const frame = (now: number) => {
-      if (brush.paint(ctx, box, lines, drops, rgb, now - start, ms, pen)) request = requestAnimationFrame(frame);
+      if (brush.paint(ctx, box, lines, drops, rgb, now - start, ms, pen, rim)) request = requestAnimationFrame(frame);
     };
     frame(start);
     return () => cancelAnimationFrame(request);
@@ -327,7 +337,7 @@ function InkOutlines({ strokes, color, drawMs, calm, pen }: { strokes: BrushLine
   const uid = useId().replace(/[^\w-]/g, '');
   return strokes.map(({ line, w, at, span }, i) => {
     const fills = <><path d={ribbon(line, w.map((v) => v * 1.3 + 0.6))} fillOpacity={0.16} /><path d={ribbon(line, w)} /></>;
-    if (calm) return <g key={i} fill={color}>{fills}</g>;
+    if (calm || drawMs === 0) return <g key={i} fill={color}>{fills}</g>;
     const band = Math.max(...w) * 1.6 + 4, [p, q] = [line[0]!, line.at(-1)!];
     const [n0, n1] = [normals(line.slice(0, 2)), normals(line.slice(-2))];
     // Past both ends by half the band, so the round caps show too.
@@ -533,6 +543,7 @@ function Label({ a, calm, ink, pointer }: { a: PageAnnotation; calm: boolean; in
   const style = { ...at, '--draw-ms': `${a.kind === 'label' ? 0 : a.drawMs}ms` } as CSSProperties;
   const close = <CloseOver id={a.id} rect={{ x: at.left, y: at.top, width: size.w, height: size.h }} pointer={pointer} />;
   const inked = !a.typography && ink !== undefined && (a.kind === 'label' || a.kind === 'hand');
+  const brush = useInkRenderer();
   const under = useMemo(() => (inked ? inkUnderline(size.w, size.h, seeded(a.id)) : []), [inked, a.id, size.w, size.h]);
   if (a.typography) {
     const { family, size: fontSize, weight: fontWeight, ink: foreground, paper, layout } = a.typography;
@@ -566,7 +577,7 @@ function Label({ a, calm, ink, pointer }: { a: PageAnnotation; calm: boolean; in
   return (
     <>
       {pill}
-      <svg className={styles.underline} style={{ ...at, width: size.w, height: size.h + 12 }} aria-hidden="true" data-underline>
+      <svg className={brush ? styles.underline : `${styles.underline} ${styles.ink}`} style={{ ...at, width: size.w, height: size.h + 12 }} aria-hidden="true" data-underline>
         <InkStrokes strokes={under} color={ink!} drawMs={a.drawMs} calm={calm} />
       </svg>
     </>
@@ -602,7 +613,14 @@ export function AnnotateRoot() {
   const [state, setState] = useState<AnnotateOverlayState>({ annotations: [] });
   const [pointer, setPointer] = useState<Point | null>(null);
   const [calm] = useState(fxCalm);
-  useEffect(() => getBridge().annotate.onState(setState), []);
+  useEffect(() => {
+    let step = { id: '', at: -Infinity, fast: false };
+    return getBridge().annotate.onState((s) => {
+      const box = s.annotations.find((a) => a.act && a.kind === 'box');
+      if (box && box.id !== step.id) step = { id: box.id, at: performance.now(), fast: performance.now() - step.at < FAST_STEP };
+      setState(step.fast ? { ...s, annotations: s.annotations.map((a) => (a.act ? { ...a, drawMs: 0 } : a)) } : s);
+    });
+  }, []);
   useEffect(() => {
     const move = (e: MouseEvent) => setPointer({ x: e.clientX, y: e.clientY });
     const leave = () => setPointer(null);
@@ -615,9 +633,12 @@ export function AnnotateRoot() {
   }, []);
   useRegions(ref);
 
+  const brush = useInkRenderer();
   const list = state.annotations, ink = state.style?.stroke === 'ink' ? state.style.color : undefined;
+  // Her own click brings the pointer onto a mark: a close button there would take that click from the app.
+  const over = list.some((a) => a.act) ? null : pointer;
   // The one drawn last is on top.
-  const hovered = pointer ? list.findLast((a) => !a.fading && !a.typography && a.kind !== 'note' && within(a.rect, pointer, HOVER_PAD)) : undefined;
+  const hovered = over ? list.findLast((a) => !a.fading && !a.typography && a.kind !== 'note' && within(a.rect, over, HOVER_PAD)) : undefined;
   const corner = hovered && {
     left: clamp(hovered.rect.x + hovered.rect.width, CLOSE_HALF, window.innerWidth - CLOSE_HALF),
     top: clamp(hovered.rect.y, CLOSE_HALF, window.innerHeight - CLOSE_HALF),
@@ -630,7 +651,7 @@ export function AnnotateRoot() {
           {list.filter(a => a.kind === 'highlight').map(a => <g key={a.id} className={a.fading && !calm ? styles.vanish : undefined}><Pen a={a} calm={calm} /></g>)}
         </svg>
       )}
-      <svg className={ink === undefined ? styles.layer : `${styles.layer} ${styles.ink}`} aria-hidden="true">
+      <svg className={ink === undefined ? `${styles.layer} ${styles.glow}` : brush ? styles.layer : `${styles.layer} ${styles.ink}`} aria-hidden="true">
         {list.filter(a => !a.typography && a.kind !== 'highlight' && a.kind !== 'note').map((a) => (
           <g key={`${a.id}:${a.kind}`} data-kind={a.kind} className={a.fading && !calm ? styles.vanish : undefined}>
             {a.points || a.angles ? <Pen a={a} color={ink} calm={calm} /> :
@@ -639,13 +660,13 @@ export function AnnotateRoot() {
         ))}
       </svg>
     </>
-  ), [list, ink, calm]);
+  ), [list, ink, calm, brush]);
   return (
     <div ref={ref} className={styles.root} data-theme="dark">
       {marks}
       {list.map((a) => a.text !== undefined && (a.space && a.typography?.layout === 'inline'
-        ? <ColumnText key={a.id} a={a} pointer={pointer} />
-        : <Label key={`${a.id}:${a.kind}`} a={a} calm={calm} ink={ink} pointer={pointer} />))}
+        ? <ColumnText key={a.id} a={a} pointer={over} />
+        : <Label key={`${a.id}:${a.kind}`} a={a} calm={calm} ink={ink} pointer={over} />))}
       {hovered && <CloseMark id={hovered.id} at={corner} />}
     </div>
   );

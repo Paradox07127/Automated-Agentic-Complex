@@ -3,6 +3,7 @@ from pathlib import Path
 import math
 import sys
 import threading
+import time
 import unittest
 from unittest.mock import patch
 
@@ -318,15 +319,17 @@ class ActTest(unittest.TestCase):
     def setUp(self):
         FakeTimer.made, self.log = [], []
         self.guide = Guide(lambda event, data: self.log.append([a["window_id"] for a in data["annotations"]]),
-                           timer=FakeTimer, sleep=lambda seconds: self.log.append(seconds))
+                           timer=FakeTimer)
         self.guide.client = FakeClient(observed())
         self.guide.client.call("desktop_observe", {})
         self.told = []
         self.guide.on_change(self.told.append)
 
-    def test_an_act_is_framed_then_drawn_and_never_waits_for_her(self):
+    def test_an_act_is_framed_and_waits_for_neither_the_drawing_nor_her(self):
+        start = time.monotonic()
         self.guide.before_act("snap-1", "3")
-        self.assertEqual(self.log, [[42, 42], 0.35])
+        self.assertLess(time.monotonic() - start, 0.2)
+        self.assertEqual(self.log, [[42, 42]])
         self.assertEqual((self.told[-1]["window_id"], self.told[-1]["act"]), (42, True))
 
     def test_her_place_outlasts_its_box_while_she_is_on_her_way_and_a_clear_ends_it_at_once(self):

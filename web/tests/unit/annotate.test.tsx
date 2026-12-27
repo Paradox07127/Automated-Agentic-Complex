@@ -9,6 +9,28 @@ afterEach(() => {
   delete window.agenticComplex;
 });
 
+it('takes no click while she acts, where her own pointer stands on the control', async () => {
+  const bridge = createFakeBridge({ surface: 'stack', still: true });
+  const rect = { x: 100, y: 100, width: 200, height: 40 };
+  let push!: Parameters<typeof bridge.annotate.onState>[0];
+  vi.spyOn(bridge.annotate, 'onState').mockImplementation((cb) => {
+    push = cb;
+    return () => {};
+  });
+  const regions = vi.spyOn(bridge.window, 'setInteractiveRegions');
+  window.agenticComplex = bridge;
+  render(<AnnotateRoot />);
+  const note = { id: 'n', kind: 'box' as const, rect, drawMs: 300 };
+  act(() => push({ annotations: [note, { id: 'a', kind: 'box', rect, drawMs: 300, act: true }] }));
+  fireEvent.mouseMove(window, { clientX: 298, clientY: 102 });
+  await act(async () => {});
+  expect(screen.queryByRole('button')).toBeNull();
+  expect(regions.mock.calls.at(-1)![0]).toEqual([]);
+  act(() => push({ annotations: [note] }));
+  await act(async () => {});
+  expect(regions.mock.calls.at(-1)![0]).toHaveLength(1);
+});
+
 it('lets every click through but the one on the close button, which shows over an annotation and takes that one away', async () => {
   const bridge = createFakeBridge({ surface: 'stack', still: true });
   const rect = { x: 100, y: 100, width: 200, height: 40 };

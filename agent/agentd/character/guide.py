@@ -26,10 +26,10 @@ MARKS = 8
 class Guide:
     """client: a ComputerControlClient on SESSION, None without a desktop endpoint."""
 
-    def __init__(self, publish, timer=threading.Timer, clock=time.monotonic, sleep=time.sleep):
+    def __init__(self, publish, timer=threading.Timer, clock=time.monotonic):
         self.client = None
         self._publish, self._timer_factory = publish, timer
-        self._clock, self._sleep = clock, sleep
+        self._clock = clock
         self._style = lambda: None
         self._unit_at = None
         self._held = None
@@ -153,7 +153,9 @@ class Guide:
             kept = [m for m in self._marks if m["owner"] is not owner or m["key"] != key]
             mark = {"n": next(self._ids), "owner": owner, "key": key, "kind": kind, "window_id": window_id,
                     "rect": dict(rect), "text": text[:160 if kind == "note" else MAX_TEXT] if text else None, "start": start, "closed": closed,
-                    "points": points, "angles": angles, "duration": duration, "breaks": breaks, "typography": typography}
+                    "points": points, "angles": angles, "duration": duration, "breaks": breaks, "typography": typography,
+                    # A choice waits for the user; the reactor's other marks of an action only follow it.
+                    "act": key[:1] == ("action",) and not key[1].startswith("choice-")}
             room = max(0, MARKS - len(self._places) - sum(p["pointer"] for p in self._places))
             self._marks = (kept + [mark])[-room:] if room else []
             self._send()
@@ -264,8 +266,7 @@ class Guide:
             snapshot = client.snapshot(snapshot_id)
             found = ({"x": point[0] - ACT_SPOT / 2, "y": point[1] - ACT_SPOT / 2, "width": ACT_SPOT,
                       "height": ACT_SPOT}, snapshot["target"]) if snapshot else None
-        if self._frame(found, None, snapshot_id, element_id, act=True) is not None:
-            self._sleep(DRAW_MS / 1000)
+        self._frame(found, None, snapshot_id, element_id, act=True)
 
     def after_act(self, ran=True):
         with self._lock:
@@ -285,7 +286,7 @@ class Guide:
         rect, target = found
         place = {"n": next(self._ids), "window_id": target["window_id"], "rect": rect, "target": target,
                  "text": text[:MAX_TEXT] if text else None, "pointer": True, "snapshot_id": snapshot_id,
-                 "element_id": element_id}
+                 "element_id": element_id, **({"act": True} if act else {})}
         with self._lock:
             if generation is not None and generation != self._generation:
                 return None
@@ -431,7 +432,7 @@ class Guide:
         listed = []
         for place in self._places:
             box = {"id": f"g{place['n']}-box", "kind": "box", "rect": dict(place["rect"]),
-                   "window_id": place["window_id"], "draw_ms": DRAW_MS}
+                   "window_id": place["window_id"], "draw_ms": DRAW_MS, **({"act": True} if place.get("act") else {})}
             listed.append({**box, "text": place["text"]} if place["text"] else box)
         listed += [{"id": f"g{place['n']}-pointer", "kind": "pointer", "rect": dict(place["rect"]),
                     "window_id": place["window_id"], "draw_ms": DRAW_MS} for place in self._places if place["pointer"]]
@@ -443,6 +444,7 @@ class Guide:
                     **({"breaks": list(m["breaks"])} if m["breaks"] else {}),
                     **({"angles": list(m["angles"])} if m["angles"] else {}),
                     **({"fading": True} if m.get("fading") else {}),
+                    **({"act": True} if m["act"] else {}),
                     **({"from": dict(m["start"])} if m["start"] else {})} for m in self._marks]
         style = self._style()
         self._publish("annotations", {"annotations": listed, **({"style": style} if style else {})})

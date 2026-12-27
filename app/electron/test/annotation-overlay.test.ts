@@ -60,6 +60,31 @@ test('a label stays private while it may still be on the compositor, even after 
   } finally { overlay.stop(); }
 });
 
+test('while she acts one window serves every step, stays out of her pictures between them and takes no click', (t) => {
+  const o = overlayWith();
+  t.after(() => o.overlay.stop());
+  const destroyed = () => o.calls.filter((c) => c === 'destroy').length;
+  o.overlay.prepareAction(true);
+  o.overlay.set(BOX);
+  o.call('window.setInteractiveRegions', [{ x: 0, y: -50, width: 50, height: 100 }]);
+  assert.equal(o.calls.filter((c) => c.startsWith('ignore')).at(-1), 'ignore false');
+  o.overlay.set([]);
+  assert.equal(o.calls.filter((c) => c.startsWith('ignore')).at(-1), 'ignore true');
+  assert.equal(o.overlay.drawingWindow, 720);
+  assert.deepEqual(o.overlay.occupied(), []);
+  o.overlay.set(BOX);
+  assert.equal(destroyed(), 0);
+  o.overlay.set([]);
+  o.overlay.prepareAction(false);
+  assert.equal(destroyed(), 1);
+  assert.equal(o.overlay.drawingWindow, null);
+  // One that showed text goes at once: the compositor may still hold it.
+  o.overlay.prepareAction(true);
+  o.overlay.set([{ ...BOX[0], text: 'title' }]);
+  o.overlay.set([]);
+  assert.equal(destroyed(), 2);
+});
+
 const rects = (state: unknown) => (state as { annotations: Array<{ rect: unknown }> }).annotations.map((a) => a.rect);
 
 test('an annotation on a window follows it, also to another display, and goes with it', async (t) => {

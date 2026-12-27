@@ -344,7 +344,7 @@ Native loads each desktop panel by its hash: `stack.html#/<name>`. The `ROOTS` t
 
 #### `annotate`
 
-- Does: her marks over the windows of other apps: box, ring, arrow, label, pointer, line, arc, path, ink, highlight, hand, note, sketch (the kinds are listed in `protocol/ui-bridge/annotations.mts`). Only the close button takes a click.
+- Does: her marks over the windows of other apps: box, ring, arrow, label, pointer, line, arc, path, ink, highlight, hand, note, sketch (the kinds are listed in `protocol/ui-bridge/annotations.mts`). Only the close button takes a click; the marks of a step she carries out have none and take no click. When steps follow each other faster than a mark draws, it appears whole.
 - Entry: `stack.html#/annotate`, `AnnotateRoot.tsx`.
 - Data: bridge `annotate.onState`, `annotate.dismiss`, `desktop.notice`; the brush is in `inkBrush.ts`.
 - Tests: unit `annotate`, `ink-brush`.

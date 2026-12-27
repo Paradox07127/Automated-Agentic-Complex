@@ -35,6 +35,8 @@ export interface PageAnnotation {
   from?: Point;
   points?: Point[];
   fading?: boolean;
+  /** It shows where she acts now. */
+  act?: boolean;
   breaks?: number[];
   typography?: PageTypography;
   /** A locally measured text column relative to rect, in CSS px. */
