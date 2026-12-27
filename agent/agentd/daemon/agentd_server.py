@@ -31,6 +31,7 @@ from character.focus import Focus
 from character.gate import Gate
 from character.guide import Guide
 from character.interactions import PRESETS
+from character.mood_bubble import MoodBubble
 from character.returning import Return
 from character.routine import Routine
 from observation.desktop_presence import PresenceFeed
@@ -153,6 +154,7 @@ class AgentdServer(AnnounceMixin, TimedMixin, TurnsMixin, SpeechControlMixin, Co
         self.stack_view = StackView(self.feed, ServerSources(self), lambda: stack_notify(self), self.inbox)
         self.guide = Guide(self.feed.publish)
         self.presence_feed = PresenceFeed(self)
+        self.mood_bubble = MoodBubble(self.feed.publish, lambda: self.avatar["visible"] and not self.spatial.dancing())
         self._announce_slots = {}
         self._ended = {}  # slot key -> clock time its terminal announcement was slotted or voiced
         self._announce_lock = threading.Lock()

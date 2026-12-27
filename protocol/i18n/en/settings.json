@@ -660,6 +660,7 @@
       "greet": "welcome greet lock screen sleep wake",
       "face": "expression speaking tone chat linked",
       "rail": "overhead task status icon overlay bar",
+      "mood": "mood bubble overhead face emotion emoji overlay",
       "bubble": "bubble chat lines thoughts overhead overlay",
       "bubbleOpacity": "bubble transparent transparency opaque overlay",
       "hint": "hover hint shortcut",

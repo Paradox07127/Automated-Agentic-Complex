@@ -69,6 +69,7 @@
   {"key": "speech_expressions", "id": "beh.face", "page": "behavior/expression", "kind": "toggle", "default": true, "restart": "avatar"},
   {"key": "render_facing_mode", "id": "beh.watch", "page": "behavior/expression", "kind": "dropdown", "options": ["auto", "front", "side", "back"], "default": "auto", "restart": "none", "live": "renderer"},
   {"key": "desktop_presence", "id": "beh.rail", "page": "desktop/overlays", "kind": "toggle", "default": true, "restart": "none"},
+  {"key": "desktop_mood", "id": "beh.mood", "page": "desktop/overlays", "kind": "toggle", "default": true, "restart": "none"},
   {"key": "desktop_bubble", "id": "beh.bubble", "page": "desktop/overlays", "kind": "toggle", "default": true, "restart": "none"},
   {"key": "desktop_bubble_opacity", "id": "beh.bubbleOpacity", "page": "desktop/overlays", "kind": "slider", "min": 0.6, "max": 1, "step": 0.05, "format": "percent", "default": 0.9, "restart": "none"},
   {"key": "desktop_hover_hints", "id": "beh.hint", "page": "desktop/overlays", "kind": "toggle", "default": true, "restart": "none"},

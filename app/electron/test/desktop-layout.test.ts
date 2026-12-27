@@ -200,6 +200,23 @@ test('hidden, the bubble is the subtitle bar under the menu bar; a bubble page w
   assert.equal(b.anchors.at(-1)?.docked, 'hidden');
 });
 
+test('the mood bubble stands on her head; without the room, or with a card there, it is not shown and its page hears of it', () => {
+  const mood = request('mood', 100, 80);
+  assert.deepEqual(layout(r(600, 100, 200, 400), [mood]).mood, { frame: r(650, 500, 100, 80), side: 'above', docked: null, far: false });
+  assert.equal(layout(r(600, 480, 200, 400), [mood]).mood!.docked, 'noroom', 'under the menu bar');
+  const above = { ...request('bubble', 1400, 200, { left: 0, right: 0, top: 0, bottom: 0 }) };
+  assert.equal(layout(r(600, 100, 200, 400), [above, mood]).mood!.docked, 'noroom', 'under her words');
+
+  const m = new Panel({ w: 100, h: 80 });
+  const f = new DesktopFollow({ mood: m }, () => {}, () => {}, () => {}, memoryStore(), () => 1);
+  f.tick(sample(r(600, 480, 200, 400), 0), { x: 0, y: 0 });
+  assert.equal(m.anchors.at(-1)?.docked, 'noroom');
+  assert.equal(m.moves.length, 0, 'it never flashes in a corner');
+  m.isShown = false;
+  f.tick(sample(r(600, 480, 200, 400), 0.1), { x: 0, y: 0 });
+  assert.equal(m.anchors.at(-1)?.docked, null, 'the next face may try again');
+});
+
 test('a pinned status column returns when only its transparent margin is left on a display', () => {
   const left = { id: 2, frame: r(-1920, 0, 1920, 1080), visibleFrame: r(-1920, 0, 1920, 1040) };
   const chip = new Panel({ w: 682, h: 256 });

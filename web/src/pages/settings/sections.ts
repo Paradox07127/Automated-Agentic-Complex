@@ -28,7 +28,7 @@ export const CHAR_SECTIONS: readonly CharSection[] = [
   section('behavior', 'behavior/show', ['beh.watch', 'beh.inertia', 'beh.physics', 'beh.importedPhysics', 'beh.clothLightness', 'beh.steps', 'beh.stepsVolume', 'beh.stepsGround', 'beh.face'], 'behavior/expression'),
   section('desktop', 'desktop/common', ['beh.stay', 'beh.framing', 'capHide']),
   section('desktop', 'desktop/window', ['beh.sit', 'beh.lean', 'beh.push'], 'desktop/windowInteraction'),
-  section('desktop', 'desktop/overlay', ['beh.rail', 'beh.bubble', 'beh.bubbleOpacity', 'beh.hint', 'switchTitle'], 'desktop/overlays'),
+  section('desktop', 'desktop/overlay', ['beh.rail', 'beh.mood', 'beh.bubble', 'beh.bubbleOpacity', 'beh.hint', 'switchTitle'], 'desktop/overlays'),
   section('render', 'render/quality', ['rnd.quality', 'rnd.fps', 'rnd.batt', 'rnd.scale', 'rnd.aa', 'rnd.detail', 'rnd.texLimit', 'rnd.bloom', 'rnd.particles', 'rnd.ground',
     'rnd.lights', 'rnd.selfShadow', 'rnd.shadow', 'rnd.texture', 'rnd.sharpen']),
   section('render', 'render/light', ['rnd.lightYaw', 'rnd.lightPitch', 'rnd.lightStrength', 'rnd.outline']),

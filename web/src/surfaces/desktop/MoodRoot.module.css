@@ -1,0 +1,23 @@
+.root {
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  overflow: hidden;
+}
+
+.face {
+  transform-origin: center bottom;
+}
+
+/* Without the game's art: the lines on the status column's dark disc. */
+.face[data-plain] {
+  display: grid;
+  place-items: center;
+  width: 52px;
+  height: 52px;
+  margin-bottom: var(--ef-sp-8);
+  border-radius: 50%;
+  background: var(--ef-hud-ico);
+  box-shadow: inset 0 0 0 1.5px var(--ef-hud-ico-ring);
+  color: var(--ef-hud-ink);
+}

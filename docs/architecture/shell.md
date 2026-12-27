@@ -58,7 +58,7 @@
 
 ## 桌面浮层
 
-桌面浮层是五个透明、无边框、无阴影的面板窗口，都加载 `stack.html` 的一个路由（`src/main/desktop/assembly.ts`）：
+桌面浮层是六个透明、无边框、无阴影的面板窗口，都加载 `stack.html` 的一个路由（`src/main/desktop/assembly.ts`）：
 
 | 面板 | 路由 | 层级（高于角色窗口） | 内容 |
 |---|---|---|---|
@@ -66,6 +66,7 @@
 | 悬停按钮 | `#/dock` | 2 | 指针停在她身上时出现在她身侧的按钮 |
 | 命令层 | `#/cmd` | 弹出菜单一级 | 快捷轮盘、镜头与动作，一次一层 |
 | 控制台 | `#/console` | 弹出菜单一级 | 菜单栏图标下的卡片 |
+| 头顶气泡 | `#/mood` | 1 | feed 的 `mood` 事件（agentd `character/mood_bubble.py`）给出的表情，贴着她头顶；不接收指针，头顶没有空位时不显示；「头顶气泡」关着时不建 |
 | 状态小图标 | `#/chip` | 1 | 气泡旁的圆点；她隐藏或「状态图标」关着时不建 |
 
 - macOS 上面板是 `type: 'panel'` 加 `setPreventsActivation`，显示在所有 Space 和全屏 app 之上（`platform/index.ts` 的 `overlayOptions`、`makeOverlay`）。

@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import type { CSSProperties, ReactNode } from 'react';
 import i18next from '../../../i18n';
 import styles from './MoodMark.module.css';
 import mark from '../../../ui/game/StatusMark.module.css';
@@ -106,13 +106,22 @@ export interface MoodMarkProps {
   onClick?: () => void;
 }
 
-export function MoodMark({ mood, label, onClick }: MoodMarkProps) {
-  const props = { className: `${mark.mark} ${mark.disc}`, 'data-stub': 'MoodMark', 'aria-label': label };
-  const face = (
-    <svg key={mood} className={styles.face} width="30" height="30" viewBox="0 0 32 32" aria-hidden="true" focusable="false"
+/** The lines drawn for a mood without the game's art. */
+export function MoodLines({ mood, size }: { mood: MoodKey; size: number }) {
+  return (
+    <svg className={styles.lines} width={size} height={size} viewBox="0 0 32 32" aria-hidden="true" focusable="false"
       fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
       {FACE[mood]}
     </svg>
+  );
+}
+
+export function MoodMark({ mood, label, onClick }: MoodMarkProps) {
+  const props = { className: `${mark.mark} ${mark.disc}`, 'data-stub': 'MoodMark', 'aria-label': label };
+  const face = (
+    <span key={mood} className={styles.face} style={{ '--mm-img': `url('/game-ui/mood/mark-${mood}.png')` } as CSSProperties} aria-hidden="true">
+      <MoodLines mood={mood} size={30} />
+    </span>
   );
   return onClick ? <button type="button" {...props} onClick={onClick}>{face}</button> : <span role="img" {...props}>{face}</span>;
 }

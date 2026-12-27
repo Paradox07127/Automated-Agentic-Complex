@@ -11,7 +11,7 @@ import { followDevMode } from './shell/devMode';
 import { StackErrorBoundary } from './surfaces/desktop/StackErrorBoundary';
 import { applyInitialTheme } from './shell/useSystemTheme';
 
-// Native loads each desktop panel with its own hash path: `#/bubble`, `#/chip`, `#/dock`, `#/cmd`, `#/console`,
+// Native loads each desktop panel with its own hash path: `#/bubble`, `#/chip`, `#/dock`, `#/mood`, `#/cmd`, `#/console`,
 // `#/camera`, `#/resize`, `#/photo`, `#/annotate`, `#/title`, `#/grant`, `#/cards`, `#/collab`. Each panel loads only its own Root's chunk.
 const path = window.location.hash.replace(/^#/, '').split('?')[0];
 
@@ -28,6 +28,7 @@ const ROOTS: Record<string, () => RootModule> = {
   '/bubble': () => import('./surfaces/desktop/BubbleRoot').then((m) => ({ default: m.BubbleRoot })),
   '/dock': () => import('./surfaces/desktop/DockRoot').then((m) => ({ default: m.DockRoot })),
   '/chip': () => import('./surfaces/desktop/ChipRoot').then((m) => ({ default: m.ChipRoot })),
+  '/mood': () => import('./surfaces/desktop/MoodRoot').then((m) => ({ default: m.MoodRoot })),
   '/cmd': () => import('./surfaces/desktop/CmdRoot').then((m) => ({ default: m.CmdRoot })),
   '/console': () => import('./surfaces/desktop/ConsoleRoot').then((m) => ({ default: m.ConsoleRoot })),
   '/camera': () => import('./surfaces/desktop/CameraRoot').then((m) => ({ default: m.CameraRoot })),

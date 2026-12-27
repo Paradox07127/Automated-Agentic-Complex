@@ -156,6 +156,24 @@ function approvalsAgentd(pending: Record<string, unknown>[]): { request: AgentdA
   };
 }
 
+test('a mood event loads the mood bubble and reaches its page; with 头顶气泡 off, or her hidden, none does', async () => {
+  for (const [showMood, hidden, loads] of [[true, false, true], [false, false, false], [true, true, false]] as const) {
+    const kinds: string[] = [];
+    let mood = () => {};
+    const h = setup({ makeWindow: (kind) => kinds.push(kind), state: () => ({ showMood }), hidden: () => hidden,
+      feed: { subscribe: (onEvent) => {
+        mood = () => onEvent({ event: 'mood', id: '1', data: '{"face":"happy"}' });
+        return () => {};
+      } } });
+    h.desktop.start();
+    mood();
+    await settle();
+    assert.equal(kinds.includes('mood'), loads, `on ${showMood}, hidden ${hidden}`);
+    if (loads) assert.deepEqual(h.watch('/mood', 'feed.subscribe'), [{ face: 'happy' }]);
+    h.done();
+  }
+});
+
 test('with 状态图标 off neither a presence, an unread nor a line starts the chip; turned on it starts, turned off it closes', async () => {
   const kinds: string[] = [];
   let showPresence = false, line = () => {};

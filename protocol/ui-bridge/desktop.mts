@@ -63,6 +63,9 @@ export const CHIP_COLUMN = { width: MARK, height: 6 * MARK + 5 * GAP };
  *  it, and for a two-line tip by the last mark. */
 export const CHIP_PANEL = { width: MARK + 2 * (REACH + TIP_GAP + TIP_W), height: CHIP_COLUMN.height + 12 };
 
+/** The mood bubble's page: a frame of the widest face, its foot at the panel's. */
+export const MOOD_PANEL = { width: 100, height: 80 };
+
 /** The console card's foot above a taskbar at the bottom, where Windows 11 stands its tray flyouts. */
 export const CONSOLE_LIFT = 12;
 

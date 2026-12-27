@@ -5,7 +5,7 @@ import type { SelectionCommand } from './desktop-hotkey.ts';
 import type { WindowCommand } from './handover.ts';
 import { gap } from './keepclear.ts';
 import {
-  anchorPayload, type AnchorPayload, type Bust, cardIn, type CardInsets, EDGE, facingInset, fallbackInsets, type FollowState, GAP,
+  anchorPayload, type AnchorPayload, type Bust, byFace, cardIn, type CardInsets, EDGE, facingInset, fallbackInsets, type FollowState, GAP,
   headTop, inset, keepOutOf, type LayoutInput, layoutScreen, overlaps, place, type PanelKind, type PanelPlacement, type PanelRequest, type SideMemory,
   type UserOffset, userOffset, wheelFrame,
 } from './desktop-layout.ts';
@@ -52,7 +52,7 @@ const CONSOLE_SIZE_WAIT = 0.3;
 const SNAP_DISTANCE = 12;
 const PIN_DISTANCE = 400;
 const MAX_USER_GAP = 240;
-const KINDS: PanelKind[] = ['bubble', 'chip', 'dock', 'cmd', 'console'];
+const KINDS: PanelKind[] = ['bubble', 'chip', 'dock', 'mood', 'cmd', 'console'];
 
 const near = (a: Rect, b: Rect) => Math.abs(a.x - b.x) < TOLERANCE && Math.abs(a.y - b.y) < TOLERANCE && Math.abs(a.w - b.w) < TOLERANCE
   && Math.abs(a.h - b.h) < TOLERANCE;
@@ -119,7 +119,7 @@ export class DesktopFollow {
   reserve(areas: Rect[]) {
     if (sameList(areas, this.reserved, sameRect)) return;
     this.reserved = areas;
-    for (const kind of ['bubble', 'chip'] as const) {
+    for (const kind of KINDS.filter(byFace)) {
       if (this.applied[kind] && !this.pins[kind]) this.placeNow.add(kind);
     }
   }
@@ -369,13 +369,15 @@ export class DesktopFollow {
     for (const kind of shown) {
       const panel = this.panels[kind], placement = placements[kind];
       if (!panel || !placement || panel.isDragging) continue;
+      // Without room its page puts the face away; until then it stays where it was, or out of sight.
+      if (kind === 'mood' && placement.docked !== null) continue;
       const target = placement.frame, current = this.applied[kind];
       if (current) {
         if (resized.has(kind)) {
           if (now - (this.movedAt[kind] ?? -Infinity) < RESIZE_INTERVAL) continue;
           panel.move(target, true);
         } else {
-          const along = eases && (kind === 'bubble' || kind === 'chip');
+          const along = eases && byFace(kind);
           if ((!follow && !along && !carried.has(kind)) || near(current, target)) continue;
           if (next === 'dragging' || (along && placement.side === this.sides[kind])) panel.move(target, false);
           else {
@@ -410,7 +412,7 @@ export class DesktopFollow {
       let anchor: AnchorPayload, checked = false;
       if (next === 'dragging' && last && !waits) anchor = { ...last, state: 'dragging' };
       else if (placement) {
-        const head = this.face && (kind === 'bubble' || kind === 'chip') ? headTop(this.face) : box && this.head(box);
+        const head = this.face && byFace(kind) ? headTop(this.face) : box && this.head(box);
         // `placements` stays the same object while the layout is not run again.
         const from = [placement, next, head?.x, head?.y, head?.w, head?.h, this.ratios[kind], this.unit], made = this.made[kind];
         if (last !== undefined && made?.anchor === last && sameList(made.from, from) && sameScreens(made.screens, screens)) continue;
@@ -447,7 +449,7 @@ export class DesktopFollow {
       this.offsets.clear(kind);
       this.pins[kind] = { topLeft: { x: frame.x, y: maxY(frame) }, card: cardIn(this.insets(kind), frame), screen: this.lastInput?.screen ?? null };
     } else {
-      const face = kind === 'bubble' || kind === 'chip' ? this.face : null;
+      const face = byFace(kind) ? this.face : null;
       const head = face ? headTop(face) : this.head(live);
       const o = userOffset(frame, keepOutOf(kind, live, head, this.scale, this.bust, face, u), head);
       o.gap = Math.min(o.gap, MAX_USER_GAP * u);

@@ -9,9 +9,9 @@ import { pluginState } from '../../shell/plugins';
 import { pageAsks } from '../../ui/pageQuery';
 import { PLUGINS } from '../../../../protocol/plugins/plugins.generated.mts';
 
-const HASH_PANELS: Record<string, DesktopPanel> = { '/cmd': 'cmd', '/console': 'console', '/bubble': 'bubble', '/chip': 'chip', '/dock': 'dock' };
+const HASH_PANELS: Record<string, DesktopPanel> = { '/cmd': 'cmd', '/console': 'console', '/bubble': 'bubble', '/chip': 'chip', '/dock': 'dock', '/mood': 'mood' };
 
-/** The desktop panel the hash path names: `#/cmd`, `#/console`, `#/bubble`, `#/chip`, `#/dock`; null on any other page, which native gives no anchor. */
+/** The desktop panel the hash path names: `#/cmd`, `#/console`, `#/bubble`, `#/chip`, `#/dock`, `#/mood`; null on any other page, which native gives no anchor. */
 function hashPanel(): DesktopPanel | null {
   const path = (globalThis.location?.hash ?? '').replace(/^#/, '').split('?')[0];
   return HASH_PANELS[path ?? ''] ?? null;

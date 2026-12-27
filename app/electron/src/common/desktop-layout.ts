@@ -4,7 +4,10 @@ import { boxContains, boxGrow, boxUnion } from './c3.ts';
 import { gap } from './keepclear.ts';
 import { maxX, maxY, midX, midY, type Point, type Rect, type ScreenInfo } from './placement.ts';
 
-export type PanelKind = 'bubble' | 'chip' | 'dock' | 'cmd' | 'console';
+export type PanelKind = 'bubble' | 'chip' | 'dock' | 'mood' | 'cmd' | 'console';
+
+/** Whether a panel goes by her face; the others go by her box. */
+export const byFace = (kind: PanelKind): boolean => kind === 'bubble' || kind === 'chip' || kind === 'mood';
 
 export interface CardInsets { left: number; right: number; top: number; bottom: number }
 
@@ -14,6 +17,7 @@ export function fallbackInsets(kind: PanelKind): CardInsets {
     const side = (CHIP_PANEL.width - CHIP_COLUMN.width) / 2;
     return { left: side, right: side, top: 4, bottom: CHIP_PANEL.height - CHIP_COLUMN.height - 4 };
   }
+  if (kind === 'mood') return { left: 0, right: 0, top: 0, bottom: 0 };
   if (kind === 'cmd' || kind === 'console') return { left: 16, right: 16, top: 16, bottom: 28 };
   return kind === 'bubble' ? { left: 16, right: 16, top: 22, bottom: 16 } : { left: 16, right: 16, top: 16, bottom: 16 };
 }
@@ -73,7 +77,7 @@ export interface LayoutInput {
   now: number;
   scale: number;
   bust: Bust | null;
-  /** Her head capsule's disc, which the bubble and chip go by. */
+  /** Her head capsule's disc, which the bubble, the chip and the mood bubble go by. */
   face: Rect | null;
   holdSides: boolean;
   pixelsPerDip: (screen: ScreenInfo) => number;
@@ -118,7 +122,7 @@ export function keepOutOf(kind: PanelKind, body: Rect, head: Rect, scale: number
     return boxGrow(boxUnion(t, f), m);
   }
   const k = boxGrow(body, m);
-  if (kind !== 'bubble' && kind !== 'chip') return k;
+  if (!byFace(kind)) return k;
   const a = Math.max(FACE_HALF_WIDTH * scale, bust ? torsoAndFace(body, head, bust).face.w / 2 : 0);
   if (!face) return { x: midX(head) - a, y: k.y, w: 2 * a, h: k.h };
   const fa = Math.max(a, face.w / 2 + m), y = Math.min(k.y, face.y - m);
@@ -150,7 +154,7 @@ export function layoutScreen(input: Pick<LayoutInput, 'head' | 'screen' | 'lastS
   return s.find((x) => boxContains(x.frame, input.mouse)) ?? s[0] ?? null;
 }
 
-const KINDS: PanelKind[] = ['bubble', 'dock', 'chip', 'cmd', 'console'];
+const KINDS: PanelKind[] = ['bubble', 'dock', 'chip', 'mood', 'cmd', 'console'];
 
 export function wheelFrame(at: Point, size: number, screens: ScreenInfo[], unit: number): Rect {
   const s = screens.find((x) => boxContains(x.frame, at)) ?? screens[0];
@@ -200,7 +204,7 @@ class Pass {
   }
 
   private faceOf(kind: PanelKind): Rect | null {
-    return kind === 'bubble' || kind === 'chip' ? this.input.face : null;
+    return byFace(kind) ? this.input.face : null;
   }
 
   private headOf(kind: PanelKind): Rect | null {
@@ -216,6 +220,7 @@ class Pass {
     if (r.kind === 'console') return this.placed(this.consoleFrame(r), 'status', r);
     const { body, docked, scale, bust } = this.input, head = this.headOf(r.kind);
     if (docked !== null || !head || !body) return this.dockedPlacement(r, docked ?? 'hidden');
+    if (r.kind === 'mood') return this.mood(r, head);
     const k = keepOutOf(r.kind, body, head, scale, bust, this.faceOf(r.kind), this.u);
     if (r.pin) {
       const f = { x: r.pin.x, y: r.pin.y - r.size.h, w: r.size.w, h: r.size.h };
@@ -297,6 +302,16 @@ class Pass {
     if (!covers(f)) return this.placed(f, 'above', r);
     const under = this.beside('below', r, k, 0, midX(head));
     return under && !covers(under) ? this.placed(under, 'below', r) : this.noRoom(r);
+  }
+
+  /** On her head top, never moved aside: its tail points at her. */
+  mood(r: PanelRequest, head: Rect): PanelPlacement {
+    const { w, h } = r.size, f = { x: midX(head) - w / 2, y: maxY(head), w, h };
+    const covers = (['bubble', 'chip', 'dock'] as const).some((kind) => {
+      const by = this.out[kind];
+      return by?.docked === null && overlaps(f, cardIn(this.request(kind)!.cardInsets, by.frame));
+    });
+    return covers || !inside(f, this.v) || this.blocked(r, f) ? this.noRoom(r) : this.placed(f, 'above', r);
   }
 
   /** `f` moved up over the dock's column on `side` when its card meets it. */

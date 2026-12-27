@@ -54,6 +54,9 @@ class SpeechControlMixin:
                 self.guide.reached(asked)
             if state == "started":
                 self._played_turn = self.speech.turn_of(speech_id)
+                said = self._clause_intents.get((self.speech.clause_ref(speech_id) or {}).get("clause_id"))
+                if said is not None:
+                    self.mood_bubble.said(said["intent"], said["emotion"])
                 self.spatial.wake()
         utterance_id = self.speech.utterance_of(speech_id)
         if applied and (state == "interrupted" and reason not in PLAYER_GONE
@@ -131,6 +134,8 @@ class SpeechControlMixin:
                  "trace_id": trace_id}
         self.registry.publish_event("clause_intent", event)
         remember(self._clause_intents, clause["clause_id"], event, SPEECH_TRACES)
+        if clause["clause_id"] is None:
+            self.mood_bubble.said(intent, emotion)
         self.spatial.motion_clause((clause["utterance_id"], clause["clause_id"]), intent)
 
     def hold_speech(self, on):

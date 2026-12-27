@@ -1438,7 +1438,7 @@ function desktopState(): Record<string, unknown> {
     framing: s.framing === 'bust' ? 'bust' : 'full',
     quiet: observation.state.quiet, quietUntil: observation.state.quietUntil,
     showPresence: values.desktop_presence, showHoverHints: values.desktop_hover_hints, devMode: values.dev_mode,
-    showBubble: values.desktop_bubble, bubbleOpacity: values.desktop_bubble_opacity,
+    showMood: values.desktop_mood, showBubble: values.desktop_bubble, bubbleOpacity: values.desktop_bubble_opacity,
     characters: config.characters.map((c) => ({ id: c.id, name: c.name })), hotkeys: desktopHotkeys(s, shellPlatform()),
     pips: { voice: pushToTalk?.voice ?? 'off' },
     ...(live && { live: live.status() }),

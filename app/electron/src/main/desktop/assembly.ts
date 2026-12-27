@@ -95,7 +95,11 @@ const OLD_TITLES_ID = 'old-titles';
 const TOLD_IDS: unknown[] = [VOICE_HINT_ID, VOICE_CHANGED_ID, VOICE_UNSPOKEN_ID, ONLY_LISTED_ID, OLD_TITLES_ID];
 /** Points. */
 const COMPACT_HEIGHT = 200;
-const SHARED = new Set<PanelKind>(['bubble', 'chip', 'dock']);
+const SHARED = new Set<PanelKind>(['bubble', 'chip', 'dock', 'mood']);
+/** The panels whose pages read the feed. */
+const FED = ['bubble', 'chip', 'mood'] as const;
+type Fed = typeof FED[number];
+const isFed = (kind: PanelKind): kind is Fed => (FED as readonly PanelKind[]).includes(kind);
 
 interface DockView { open: boolean; talking?: boolean; side: 'left' | 'right' | 'above' | 'split'; compact: boolean }
 
@@ -128,7 +132,7 @@ export class DesktopAssembly {
     if (taker.page !== page || taker.generation !== page.generation) this.bubbleStartup = [];
     return this.bubbleStartup.length > 0 || !this.follow.quickInputOpen ? this.bubbleStartup : [{ kind: 'open', mode: 'input' }];
   }
-  private openingFeed: Partial<Record<'bubble' | 'chip', StreamEvent[]>> = {};
+  private openingFeed: Partial<Record<Fed, StreamEvent[]>> = {};
   /** The read whose answer still counts: a later read or a presence event makes it stale. */
   private presenceRead: symbol | null = null;
   private readonly panels: Record<PanelKind, DesktopPanel>;
@@ -154,6 +158,7 @@ export class DesktopAssembly {
   private stopOutsideClicks: Cancel | null = null;
   private presenceWanted = false;
   private presenceShown: boolean | null = null;
+  private moodShown = true;
   private openCards = new Set<string>();
   /** What is stuck until the user answers: agentd's count (`asked`) and a collaboration step to confirm. */
   private waiting = 0;
@@ -177,7 +182,7 @@ export class DesktopAssembly {
           options.register(contents, page, this.ops(p));
         },
         unregister: options.unregister, guard: options.guard, log: options.log, passAll: options.clickThroughAll, appHidden: options.appHidden,
-        ...((kind === 'bubble' || kind === 'chip') && { covers: options.covers }),
+        ...(isFed(kind) && { covers: options.covers }), ...(kind === 'mood' && { inert: true }),
       });
       p.onVisibility = () => this.kick();
       p.onUserMoved = (frame) => this.follow.userMoved(kind, frame);
@@ -187,7 +192,7 @@ export class DesktopAssembly {
       };
       return p;
     };
-    this.panels = { bubble: panel('bubble'), dock: panel('dock'), cmd: panel('cmd'), console: panel('console'), chip: panel('chip') };
+    this.panels = { bubble: panel('bubble'), dock: panel('dock'), cmd: panel('cmd'), console: panel('console'), chip: panel('chip'), mood: panel('mood') };
     this.follow = new DesktopFollow(this.panels, options.log, (c) => this.command.send(c), (c) => this.consoleCommand.send(c), new OffsetFile(join(supportDirOf(options.configPath), OFFSETS_FILE), options.log),
       (screen) => this.scaleOf(screen));
     // Without the helper's mouse presses the wheel and the console still close when their panel loses the keyboard.
@@ -282,7 +287,10 @@ export class DesktopAssembly {
         this.wakeForLine();
         this.keepForOpening(e);
       } else if (e.event === 'conversation' || e.event === 'agent_run') this.keepForOpening(e);
-      else if (e.event === 'presence') this.presenceEvent(e.data);
+      else if (e.event === 'mood') {
+        if (!this.panels.mood.loaded && this.moodShown && !this.o.avatarHidden()) this.startPanel('mood');
+        this.keepForOpening(e);
+      } else if (e.event === 'presence') this.presenceEvent(e.data);
       else if (e.event === 'voice_unspoken') this.tellUnspoken();
       else if (e.event === 'reset' || e.event === 'gap') this.forgetOpening();
     }, () => { void this.pollPresence(); }) ?? null;
@@ -300,6 +308,11 @@ export class DesktopAssembly {
       delete this.openingFeed.chip;
     } else if (presenceShown && this.presenceShown === false && this.started && !this.o.avatarHidden()) this.startPanel('chip');
     this.presenceShown = presenceShown;
+    this.moodShown = state.showMood !== false;
+    if (!this.moodShown && this.panels.mood.loaded) {
+      this.panels.mood.stop();
+      delete this.openingFeed.mood;
+    }
     if (this.started) this.wakeForNotice();
     const live = state.live as { on: boolean; pending: number } | undefined, waiting = this.asked + (live?.on && live.pending ? 1 : 0);
     if (waiting !== this.waiting) this.onWaiting(this.waiting = waiting);
@@ -496,7 +509,7 @@ export class DesktopAssembly {
     this.syncPresenceDemand();
   }
 
-  private startPanel(kind: 'bubble' | 'chip'): void {
+  private startPanel(kind: Fed): void {
     if (!this.panels[kind].loaded) this.openingFeed[kind] = [];
     this.panels[kind].start();
   }
@@ -520,7 +533,7 @@ export class DesktopAssembly {
       return;
     }
     this.openingUnread.clear();
-    for (const kind of ['bubble', 'chip'] as const) if (this.openingFeed[kind]) this.openingFeed[kind] = [];
+    for (const kind of FED) if (this.openingFeed[kind]) this.openingFeed[kind] = [];
   }
 
   /** Kept for a loading page to replay; a deleted conversation's lines go. */
@@ -529,7 +542,7 @@ export class DesktopAssembly {
     if (data?.action === 'cleared') this.forgetOpening();
     const deleted = data?.action === 'deleted' && typeof data.conversation_id === 'string' ? data.conversation_id : null;
     if (deleted !== null) this.forgetOpening(deleted);
-    for (const kind of ['bubble', 'chip'] as const) {
+    for (const kind of FED) {
       const queued = this.openingFeed[kind]?.filter((e) => deleted === null || asObject(parseJson(e.data))?.conversation_id !== deleted);
       if (!queued) continue;
       queued.push(event);
@@ -709,7 +722,7 @@ export class DesktopAssembly {
       return id;
     };
     const own: [string, Handler<PageSession>][] = [
-      ...(this.o.feed && (kind === 'bubble' || kind === 'chip') ? [['feed.subscribe', ([id], page) => {
+      ...(this.o.feed && isFed(kind) ? [['feed.subscribe', ([id], page) => {
         const feed = this.o.feed!;
         const source: EventSource = {
           subscribe: (onEvent, onReload) => {

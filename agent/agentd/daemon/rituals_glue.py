@@ -162,6 +162,7 @@ class RitualsGlueMixin:
         self.proactive_log.shown(data["id"], "thought", data["reason"], data["session_id"], data["text"],
                                  data["offer"], data["reply"],
                                  datetime.datetime.fromisoformat(data["at"]).timestamp())
+        self.mood_bubble.thought()
         with self._announce_lock:
             utterance = None
             if self.speech is not None and not self._text_only("proactive") and not self.closing \

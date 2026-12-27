@@ -772,6 +772,14 @@ const TABLE = [
     "restart": "none"
   },
   {
+    "key": "desktop_mood",
+    "id": "beh.mood",
+    "page": "desktop/overlays",
+    "kind": "toggle",
+    "default": true,
+    "restart": "none"
+  },
+  {
     "key": "desktop_bubble",
     "id": "beh.bubble",
     "page": "desktop/overlays",

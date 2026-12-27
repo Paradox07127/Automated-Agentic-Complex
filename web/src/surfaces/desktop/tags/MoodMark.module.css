@@ -1,16 +1,29 @@
+/* The game's chat face; the lines stand in without the game's art. */
 .face {
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
   animation: var(--fade-in) 150ms var(--ef-ease-g-fade) both;
 }
 
+:global(html[data-kit]) .face {
+  background: var(--mm-img) center / 26px 26px no-repeat;
+}
+
+:global(html[data-kit]) .face > svg {
+  display: none;
+}
+
 /* Lines only: a rule's stroke would beat the dots' stroke="none" and swell them. */
-.face path[data-tint] {
+.lines path[data-tint] {
   stroke: currentColor;
 }
 
-.face circle[data-tint] {
+.lines circle[data-tint] {
   fill: currentColor;
 }
 
-.face [data-tint] {
+.lines [data-tint] {
   color: var(--ef-mission-accent);
 }

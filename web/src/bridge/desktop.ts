@@ -8,7 +8,7 @@ import type { AnchorState, Rect, Unsubscribe } from './protocol';
 
 export type { DockReason, UnreadItem };
 
-export type DesktopPanel = 'cmd' | 'console' | 'bubble' | 'chip' | 'dock';
+export type DesktopPanel = 'cmd' | 'console' | 'bubble' | 'chip' | 'dock' | 'mood';
 
 /** Where the native layout put this panel relative to her; pushed only when it changes. */
 export interface DesktopAnchor {

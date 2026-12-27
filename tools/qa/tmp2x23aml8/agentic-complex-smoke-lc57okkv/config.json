@@ -1,0 +1,30 @@
+{
+  "avatar_app": "/Users/taijial/Endfield/.claude/worktrees/mood-bubble/tools/qa/tmp2x23aml8/Agentic Complex.app",
+  "avatar_executable": "/Users/taijial/Endfield/.claude/worktrees/mood-bubble/tools/qa/tmp2x23aml8/Agentic Complex.app/Contents/MacOS/AgenticComplexMetalAvatar",
+  "agentd_dir": "/Users/taijial/Endfield/.claude/worktrees/mood-bubble/tools/qa/tmp2x23aml8/Agentic Complex.app/Contents/Resources/components/agentd/payload/agentd",
+  "python": "/Users/taijial/Endfield/.claude/worktrees/mood-bubble/tools/qa/tmp2x23aml8/Agentic Complex.app/Contents/Resources/components/runtime.python/payload/bin/python",
+  "harness_sites": {},
+  "character_catalog": "/Users/taijial/Endfield/.claude/worktrees/mood-bubble/tools/qa/tmp2x23aml8/agentic-complex-smoke-lc57okkv/characters/current.json",
+  "agentd_port": 55590,
+  "support_dir": "/Users/taijial/Endfield/.claude/worktrees/mood-bubble/tools/qa/tmp2x23aml8/agentic-complex-smoke-lc57okkv",
+  "agentd_state_dir": "/Users/taijial/Endfield/.claude/worktrees/mood-bubble/tools/qa/tmp2x23aml8/agentic-complex-smoke-lc57okkv/agentd",
+  "characters": [],
+  "voice_hotkey": "",
+  "hotkey_quick_input": "",
+  "hotkey_look": "",
+  "hotkey_toggle_avatar": "",
+  "hotkey_click_through": "",
+  "hotkey_radial_menu": "",
+  "hotkey_selection": "",
+  "plugins": {
+    "screen_awareness": false,
+    "computer_use": false
+  },
+  "sense_input_counts": false,
+  "share_screen_text": false,
+  "share_typed_text": false,
+  "share_screenshots": false,
+  "proactive_speech": false,
+  "mute": true,
+  "system_notifications": false
+}

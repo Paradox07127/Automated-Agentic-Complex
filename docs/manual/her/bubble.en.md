@@ -54,6 +54,17 @@ To go on, click **Reply** or press {key:hk_quick}: an input box takes the button
 
 Click ✕ to close it at once. While the input box is open and you are not typing or speaking, the mouse is not over it and she has finished answering, it closes by itself after 30 seconds. Closing it loses nothing: the whole conversation is on the [Chat](app:chat) page.
 
+## The Mood Bubble
+
+When her mood or what she is doing changes, a small bubble with a face pops up over her head and goes away by itself after a few seconds:
+
+- As she speaks, it shows the mood of what she says, together with the look on her face.
+- It pops up once when she starts thinking, starts working, finishes, or fails. The thinking bubble stays until she is done thinking.
+- It pops up when she has a thought of her own, when something new waits for you, or when a reminder is due.
+- When you play cards with her, it follows the game.
+
+The Mood Bubble is only for you to see: it takes no clicks and never blocks the mouse. It does not appear while she is hidden or dancing, or when there is no room over her head.
+
 ## The icons beside her
 
 At the top is her face: her mood, or what she is doing. Hold the mouse over it to read what she is doing, whether Do Not Disturb or mute is on, the minutes left in a focus session, the step her task has reached, the background tasks and the GPU load. When there is a task, click her face to open Tasks. The icons below it are of two kinds: what waits for you, and what she is listening to or watching.
@@ -104,6 +115,7 @@ In **Desktop Overlays** in [Settings › Desktop](app:settings/desktop/beh.rail)
 | Setting | Default | What happens when you turn it off or change it |
 | --- | --- | --- |
 | Status Icon | On | Off hides the whole column of icons |
+| Mood Bubble | On | Off: no faces pop up over her head |
 | Speech Bubble | On | Off hides what she says and her thoughts. Reminders, approvals, errors and results still appear |
 | Bubble Opacity | 90% | 60% to 100%. The icons change with it |
 | Shortcut Hints on Hover | On | Off: no buttons appear when the mouse rests on her |

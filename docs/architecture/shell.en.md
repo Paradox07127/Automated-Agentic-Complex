@@ -58,7 +58,7 @@ A `Contents/Resources/distribution.json` means a launch from the app bundle (`sr
 
 ## Desktop panels
 
-The desktop layer is five transparent, frameless, shadowless panel windows, each loading one route of `stack.html` (`src/main/desktop/assembly.ts`):
+The desktop layer is six transparent, frameless, shadowless panel windows, each loading one route of `stack.html` (`src/main/desktop/assembly.ts`):
 
 | Panel | Route | Level (above the character window) | Contents |
 |---|---|---|---|
@@ -66,6 +66,7 @@ The desktop layer is five transparent, frameless, shadowless panel windows, each
 | Hover buttons | `#/dock` | 2 | The buttons beside her while the pointer rests on her |
 | Command layer | `#/cmd` | Pop-up menu level | The Quick Wheel (command ring), or camera and motion, one layer at a time |
 | Console | `#/console` | Pop-up menu level | The card under the menu bar icon |
+| Mood bubble | `#/mood` | 1 | The face a feed `mood` event names (agentd `character/mood_bubble.py`), on her head; it takes no pointer and is not shown without room over her head; not built while **Mood Bubble** is off |
 | Status chip | `#/chip` | 1 | The dot beside the bubble; not built while she is hidden or **Status Icon** is off |
 
 - On macOS the panels are `type: 'panel'` with `setPreventsActivation`, above every Space and full-screen app (`overlayOptions` and `makeOverlay` in `platform/index.ts`).

@@ -1,0 +1,63 @@
+"""The face over her head: from what she says, what her run does and what waits for the user."""
+from pathlib import Path
+import sys
+import unittest
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from character.mood_bubble import MoodBubble  # noqa: E402
+
+
+def presence(state="idle", run_id=None, mood="normal", waiting=0, reminders=()):
+    return {"role": {"state": state, "run_id": run_id, "body": {"mood": mood}}, "pending": {
+        "waiting": waiting, "reminders": [{"id": name, "state": at} for name, at in reminders]}}
+
+
+class MoodBubbleTests(unittest.TestCase):
+    def setUp(self):
+        self.shown, self.may = [], True
+        self.bubble = MoodBubble(lambda event, data: self.shown.append((data["face"], data["held"])), lambda: self.may, lambda: 0.0)
+
+    def faces(self, *values):
+        for value in values:
+            self.bubble.presence(value)
+        shown, self.shown[:] = list(self.shown), []
+        return shown
+
+    def test_a_deed_comes_before_the_feeling_and_plain_talk_shows_nothing(self):
+        self.bubble.said("greet", "happy")
+        self.bubble.said("explain", "happy")
+        self.bubble.said("explain", None)
+        self.bubble.said("none", "calm")
+        self.assertEqual([face for face, _ in self.shown], ["hello", "happy"])
+
+    def test_a_run_shows_each_of_its_states_once_and_her_thinking_until_it_ends(self):
+        self.assertEqual(self.faces(presence("thinking")), [], "what already goes on at the start is no change")
+        self.faces(presence())
+        self.assertEqual(self.faces(presence("thinking", "r1")), [("think", True)])
+        self.assertEqual(self.faces(presence("running_tool", "r1")), [(None, False), ("work", False)])
+        self.assertEqual(self.faces(presence("thinking", "r1"), presence("running_tool", "r1")), [])
+        self.assertEqual(self.faces(presence("done", "r1")), [("good", False)])
+        self.assertEqual(self.faces(presence("thinking", "r2")), [("think", True)])
+        self.assertEqual(self.faces(presence("done", "r2")), [(None, False)], "an answer without work is no feat")
+
+    def test_a_new_question_and_a_changed_mood_show(self):
+        self.faces(presence())
+        self.assertEqual(self.faces(presence(waiting=1)), [("look", False)])
+        self.assertEqual(self.faces(presence()), [], "an answered one is no news")
+        self.assertEqual(self.faces(presence(mood="low"), presence(mood="normal")), [("sigh", False)])
+
+    def test_a_reminder_shows_when_it_comes_due_not_when_it_is_set(self):
+        self.faces(presence())
+        self.assertEqual(self.faces(presence(reminders=[("t1", "on")])), [])
+        self.assertEqual(self.faces(presence(reminders=[("t1", "due")]), presence(reminders=[("t1", "due")])), [("hurry", False)])
+
+    def test_hidden_or_dancing_she_shows_nothing(self):
+        self.faces(presence())
+        self.may = False
+        self.bubble.said("greet", None)
+        self.bubble.thought()
+        self.assertEqual(self.faces(presence("thinking", "r1")), [])
+
+
+if __name__ == "__main__":
+    unittest.main()

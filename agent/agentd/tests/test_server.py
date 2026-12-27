@@ -701,6 +701,25 @@ class ClauseIntentTest(FeedServerCase):
     def clause_intents(self):
         return [i for i in self.server.registry.intents_since(0) if i.get("event") == "clause_intent"]
 
+    def test_the_face_over_her_head_comes_as_the_clause_is_heard_or_with_the_text_of_an_unvoiced_line(self):
+        faces = lambda: [e["data"]["face"] for e in self.server.feed.since(0) if e["event"] == "mood"  # noqa: E731
+                         and e["data"]["face"] not in ("think", None)]
+        self.server.mouth = FakeMouth(["[intent:greet]你来了，管理员。"])
+        conn, response = self.open_feed()
+        self.start_line("你好")
+        self.lines_until_final(response)
+        self.assertEqual(faces(), [], "written, not heard yet")
+        relay = self.server.speech
+        relay.receipt, relay.added_as = lambda *receipt: (True, None), lambda speech_id: speech_id
+        relay.turn_of = relay.utterance_of = lambda speech_id: relay.clauses[speech_id][0]
+        self.server.playback(next(iter(relay.clauses)), "started", 0, 48000, None)
+        self.assertEqual(faces(), ["hello"])
+        self.server.muted = True
+        self.start_line("再见")
+        self.lines_until_final(response)
+        conn.close()
+        self.assertEqual(faces(), ["hello", "hello"])
+
     def test_code_is_shown_not_voiced_and_each_marker_keeps_its_clause(self):
         chunks = ["[intent:greet]好的，管理员。``", "`code`", "``\n[intent:explain]这样就行。"]
         self.server.mouth = FakeMouth(chunks)

@@ -15,6 +15,8 @@ export interface Region { x: number; y: number; width: number; height: number; d
 
 export interface PanelOptions {
   kind: PanelKind;
+  /** It takes no pointer, and one near it holds nothing still. */
+  inert?: boolean;
   url: string;
   makeWindow(take: TakeWindow): Cancel;
   group?: Pick<PanelGroup, 'opens'>;
@@ -370,7 +372,7 @@ export class DesktopPanel implements FollowPanel {
   private poll(cursor?: Point): void {
     const win = this.win;
     if (!win || win.isDestroyed()) return;
-    const b = win.getBounds(), m = cursor ?? this.o.cursor(), passAll = this.o.passAll();
+    const b = win.getBounds(), m = cursor ?? this.o.cursor(), passAll = this.o.inert === true || this.o.passAll();
     const holes = this.holes(b);
     this.clip(win.webContents, holes);
     const keyNow = `${m.x},${m.y},${b.x},${b.y},${b.width},${b.height},${this.regionsKey},${this.isKey},${this.pressedInRegion},${passAll},${this.clipPath}`;
@@ -386,7 +388,7 @@ export class DesktopPanel implements FollowPanel {
     const inPanel = x >= 0 && y >= 0 && x < b.width && y < b.height;
     if (inPanel || !this.pointerOutside) this.pointer.send({ x, y, inside });
     this.pointerOutside = !inPanel;
-    const hold = this.isKey || this.regions.some((r) => within(r, x, y, FREEZE_SLOP)) || (this.frozen && this.pressedInRegion);
+    const hold = this.isKey || (!this.o.inert && this.regions.some((r) => within(r, x, y, FREEZE_SLOP))) || (this.frozen && this.pressedInRegion);
     if (hold) {
       this.thawFrom = null;
       if (this.frozen) return;

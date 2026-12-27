@@ -79,8 +79,13 @@ def receipt(h, body):
 
 
 def director(server, timer=threading.Timer):
+    def publish(event, data):
+        server.registry.publish_event(event, data)
+        if event == "expression":
+            server.mood_bubble.played(data["tag"])
+
     if getattr(server, "card_director", None) is None:
-        server.card_director = Director(server.registry.publish_event, server._trace, lambda action, trace_id: _perform(server, action, trace_id),
+        server.card_director = Director(publish, server._trace, lambda action, trace_id: _perform(server, action, trace_id),
                                         lambda: server.turn_generation, new_trace_id, server.spatial.dancing, timer,
                                         take=lambda: server.motion and server.motion.action_times(TAKE_CARD))
     return server.card_director
