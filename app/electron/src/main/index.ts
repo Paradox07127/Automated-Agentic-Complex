@@ -1813,7 +1813,7 @@ void app.whenReady().then(async () => {
     screen.on('display-removed', () => screensChanged());
     // A Dock or menu bar that shows or hides changes only the work area: the displays being shared stay as they were.
     screen.on('display-metrics-changed', (_e, display, changed) => {
-      log(`display ${display.id} metrics changed: ${changed.join(',')}`);
+      if (changed.length) log(`display ${display.id} metrics changed: ${changed.join(',')}`);
       screensChanged(changed.some(m => m !== 'workArea'));
     });
     await hostLink.start();

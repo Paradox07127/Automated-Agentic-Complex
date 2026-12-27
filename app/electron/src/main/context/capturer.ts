@@ -576,7 +576,7 @@ export class ContextCapturer {
         // Another `triggers`: a pause came since the read, over or not.
         if (!target || triggers !== this.triggers) return;
         const result = await this.sendText(target, 'ax', null, text, generation, area);
-        if (result !== null) this.ports.log(`CAPTURE text window=${windowId} source=ax chars=${scalarCount(text)} result=${resultText(result)}`);
+        if (result !== null && result.kind !== 'accepted') this.ports.log(`CAPTURE text window=${windowId} source=ax chars=${scalarCount(text)} result=${resultText(result)}`);
       }, generation);
     } finally {
       this.reading = false;

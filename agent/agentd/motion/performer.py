@@ -167,7 +167,7 @@ class Performer:
 
     def _still_asked(self, ended):
         if not self._active(ended):
-            raise ServiceError("plugin_off")
+            raise ServiceError("hidden" if self._ended.off == ended.off and plugins.on("motion_generation") else "plugin_off")
 
     def _url(self, ended):
         url = self.service_url
