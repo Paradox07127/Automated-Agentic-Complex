@@ -86,13 +86,26 @@ it('keeps a damaged package manageable without letting the user activate it', as
   expect(isDisabled(await within(screen.getByRole('dialog', { name: '全部角色' })).findByRole('button', { name: '未命名角色包' }))).toBe(true);
 });
 
-it('asks before 卸载… in the ··· of 这个角色包', async () => {
-  const removed = vi.spyOn(bridge.character, 'removePackage');
+it('asks before 卸载… and stops reading the removed operator’s profile', async () => {
+  // Removing the last operator has no switch to another one before the roster is read.
+  const last = (await bridge.character.list()).filter((c) => c.id === 'si');
+  const removed = vi.spyOn(bridge.character, 'removePackage').mockResolvedValue({ ok: true });
+  vi.spyOn(bridge.character, 'list').mockImplementation(async () => removed.mock.calls.length ? [] : last);
+  const requests = vi.spyOn(bridge.agentd, 'request');
+  const profiles = () => requests.mock.calls.filter(([, path]) => path === '/characters/si/profile').length;
   await mount();
-  await click(await screen.findByRole('button', { name: '角色包操作' }));
-  await click(screen.getByRole('menuitem', { name: '卸载…' }));
-  await click(within(await screen.findByRole('alertdialog', { name: '卸载 祀？' })).getByRole('button', { name: '取消' }));
-  expect(removed).not.toHaveBeenCalledWith('si', expect.anything());
+  const answer = async (name: string) => {
+    await click(await screen.findByRole('button', { name: '角色包操作' }));
+    await click(screen.getByRole('menuitem', { name: '卸载…' }));
+    await click(within(await screen.findByRole('alertdialog', { name: '卸载 祀？' })).getByRole('button', { name }));
+  };
+  await answer('取消');
+  expect(removed).not.toHaveBeenCalled();
+  const before = profiles();
+  expect(before).toBeGreaterThan(0);
+  await answer('卸载');
+  await screen.findByRole('region', { name: '当前无可用角色' });
+  expect(profiles()).toBe(before);
 });
 
 it('offers in the ··· to take the last change back, with the disk space it takes, and does it at once', async () => {

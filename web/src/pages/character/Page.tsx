@@ -23,7 +23,7 @@ import { isPane, Operator, OperatorSkel } from './Operator';
 import type { SceneReport } from './operatorScene';
 import { currentOf, RUNTIME_DOWN, useHostCharacter } from '../../features/character/useHostCharacter';
 import { PER_CHARACTER } from '../../data/characterSwitch';
-import { useRoster } from '../../data/roster';
+import { ROSTER_KEY, useRoster } from '../../data/roster';
 import { useMotionLibrary } from '../../features/character/useMotionLibrary';
 import { useImportState } from '../../features/character/useImportState';
 import type { NewOutfit } from './useOutfitImport';
@@ -104,9 +104,9 @@ export function CharacterPage() {
   const name = roster?.find((c) => c.id === cur)?.name ?? '';
   const motions = useQuery({ queryKey: ['character', 'motions', cur], queryFn: () => getBridge().avatar.actions(), enabled: roster != null && host.shown != null });
   const qc = useQueryClient();
-  // What config.json keeps of a character goes with her package.
-  const refreshCharacters = () => {
-    void qc.invalidateQueries({ queryKey: ['character'] });
+  // On removal only reread the roster. The previous profile and motions can still be mounted after their package is gone.
+  const refreshCharacters = (reloadCurrent = false) => {
+    void qc.invalidateQueries({ queryKey: reloadCurrent ? ['character'] : ROSTER_KEY });
     void qc.invalidateQueries({ queryKey: SAVED_QUERY.queryKey });
   };
   const packRebuilt = () => {
@@ -164,8 +164,9 @@ export function CharacterPage() {
     if (pane !== 'look') setNewOutfit(null);
   }, [pane]);
   const packages = usePackageImport(fb.toast, (ids) => {
-    refreshCharacters();
-    if (ids.includes(cur)) setReplaced((n) => n + 1);
+    const reload = ids.includes(cur);
+    refreshCharacters(reload || ids.length === 0);
+    if (reload) setReplaced((n) => n + 1);
     else if (ids.length === 0) setImported((n) => n + 1);
   }, { current: her, onSwitch: (c) => (switching ? fb.toast(t('heads.switching'), { severity: 'warning' }) : sw.request(c, cur, name)),
     // 动作编排 stays open.
@@ -253,8 +254,9 @@ export function CharacterPage() {
       (r) => {
         if (!r.ok) fb.toast(t('page.undoFailed', { reason: failureLine({ code: r.reason, detail: r.detail }) }), { severity: 'danger' });
         else fb.toast(t('page.undone'));
-        setReplaced((n) => n + 1);
-        refreshCharacters();
+        const reload = change?.characters.some((c) => c.id === cur && c.kind !== 'imported');
+        if (reload) setReplaced((n) => n + 1);
+        refreshCharacters(reload);
       },
       (e: unknown) => fb.toast(t('page.undoFailed', { reason: opFailure(e) }), { severity: 'danger' }),
     );
