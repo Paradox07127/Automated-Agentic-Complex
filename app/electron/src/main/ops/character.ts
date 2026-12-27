@@ -1,8 +1,8 @@
 // `character.*` and `mmd.*`: the roster with its art, switching, packages, motions, dances and outfits; `motion.tryGenerate`
 // and `mocap.*`.
 import { randomUUID } from 'node:crypto';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
-import { stat } from 'node:fs/promises';
+import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdir, mkdtemp, readFile, rm, stat } from 'node:fs/promises';
 import { basename, dirname, extname, join } from 'node:path';
 import type { MmdScan } from '../../../../../protocol/ui-bridge/motion.mts';
 import { i18n } from '../../common/i18n.ts';
@@ -20,7 +20,7 @@ import { WEAPON } from '../../common/placement.ts';
 import { danceOn, needDance } from '../dances.ts';
 import {
   BGM_EXTENSIONS, CHARACTER_DROP_EXTENSIONS, extensionOf, type HeldFile, heldPackage, IMPORT_EXTENSIONS, importedDance, importedMotion, inspectedFile, MMD_SCAN_EXTENSIONS, mmdPlanArg,
-  motionImportTitle, scannedMmd,
+  motionImportTitle, type Picture, scannedMmd,
 } from '../../common/imports.ts';
 import { silentSource } from '../../common/push.ts';
 import { storedModSettings, withModSettings } from '../../common/looks.ts';
@@ -412,15 +412,18 @@ async function make(ctx: OpsContext, path: string, body: Json, key: string, idle
 /** One package found by `character_tool check`; web/src/bridge/character.ts says what its fields mean. */
 type PackageCandidate = { index: number; source: string; file: string } & ({ id: string; name: string; incomingVersion: string;
   installedVersion: string | null; installedPackage: string | null; relation: 'new' | 'newer' | 'older' | 'same' | 'same_version_different_content';
-  installedImports: { outfits: number; motions: number }; outfitsLeft: { id: string; name: string }[]; ownModel: boolean; damaged: boolean } | { error: string });
+  installedImports: { outfits: number; motions: number }; outfitsLeft: { id: string; name: string }[]; ownModel: boolean; damaged: boolean; about: Json } | { error: string });
 
-function checkedPackages(rows: Json[]): PackageCandidate[] {
-  return rows.map((row, index) => {
+async function checkedPackages(rows: Json[], picture: Picture): Promise<PackageCandidate[]> {
+  const candidates: PackageCandidate[] = [];
+  // Read pictures in drop order so the first files get the shared budget.
+  for (const [index, row] of rows.entries()) {
     const at = { index, source: row.source as string, file: basename(row.source as string) };
-    return ('error' in row ? { ...at, error: row.error }
+    candidates.push(('error' in row ? { ...at, error: row.error }
       : { ...at, id: row.id, name: row.name, incomingVersion: row.incoming_version, installedVersion: row.installed_version, installedPackage: row.installed_package, relation: row.relation,
-        installedImports: row.installed_imports, outfitsLeft: row.outfits_left, ownModel: row.own_model, damaged: row.damaged }) as PackageCandidate;
-  });
+        installedImports: row.installed_imports, outfitsLeft: row.outfits_left, ownModel: row.own_model, damaged: row.damaged, about: await heldPackage(row, picture) }) as PackageCandidate);
+  }
+  return candidates;
 }
 
 /** What character_tool install's result says of the replaced package's imports it could not carry over. */
@@ -441,13 +444,13 @@ export function dropImportFiles(supportDir: string): void {
 async function inScratch<T>(ctx: OpsContext, body: (scratch: string) => Promise<T>): Promise<T> {
   const { supportDir } = ctx.config;
   const root = importFiles(supportDir, 'model-import');
-  mkdirSync(root, { recursive: true, mode: 0o700 });
-  const scratch = mkdtempSync(join(root, 'import-'));
+  await mkdir(root, { recursive: true, mode: 0o700 });
+  const scratch = await mkdtemp(join(root, 'import-'));
   try {
     return await body(scratch);
   } finally {
     try {
-      rmSync(scratch, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+      await rm(scratch, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
     } catch (e) {
       ctx.log(`import files not deleted: ${errorText(e)}`);
     }
@@ -459,13 +462,13 @@ const PICTURE_BUDGET = 64 * 1024 * 1024;
 
 /** One inspection's reader of the tools' pictures as data URLs, for the page reads no local file; null without a picture, and
  *  from the one on that passes the budget. */
-function pictures(): (path: unknown) => string | null {
+function pictures(signal: AbortSignal): Picture {
   let left = PICTURE_BUDGET;
-  return (path) => {
+  return async (path) => {
     if (typeof path !== 'string' || left < 0) return null;
-    left -= statSync(path).size;
+    left -= (await stat(path)).size;
     return left < 0 ? null
-      : `data:image/${extname(path) === '.jpg' ? 'jpeg' : extname(path).slice(1)};base64,${readFileSync(path).toString('base64')}`;
+      : `data:image/${extname(path) === '.jpg' ? 'jpeg' : extname(path).slice(1)};base64,${await readFile(path, { encoding: 'base64', signal })}`;
   };
 }
 
@@ -573,8 +576,6 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
     return avatar;
   }
 
-  type Picture = ReturnType<typeof pictures>;
-
   /** What the file or folder `path` holds; a tool that fails says why in `error`. */
   async function inspectFile(library: string, path: string, member: string | null, base: string | null, signal: AbortSignal,
     picture: Picture): Promise<HeldFile> {
@@ -595,7 +596,7 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
   function inspectPackages(library: string, paths: string[], signal: AbortSignal, picture: Picture): Promise<PackageCandidate[]> {
     return inScratch(ctx, async (scratch) => {
       const rows = await run(ctx, 'character_tool', ['check', ...paths, '--library', library, '--scratch', scratch], undefined, signal) as unknown as Json[];
-      return checkedPackages(rows).map((c) => ('error' in c ? c : { ...c, about: heldPackage(rows[c.index]!, picture) }));
+      return checkedPackages(rows, picture);
     });
   }
 
@@ -637,7 +638,7 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
       return { ok: true, drop: handDroppedImport(ctx, paths) };
     }
     base ??= await currentCharacter(ctx);
-    const files: InspectedFile[] = [], picture = pictures();
+    const files: InspectedFile[] = [], picture = pictures(signal);
     const isMusic = (path: string) => BGM_EXTENSIONS.includes(extensionOf(path)), music = paths.filter(isMusic);
     for (const path of [...paths.filter((p) => !isMusic(p)), ...music]) {
       // One song beside one motion is its music; beside dance files it is theirs.

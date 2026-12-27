@@ -115,24 +115,26 @@ export interface HeldFile {
   takes?: { index: number; name: string; durationS: number }[];
 }
 
+export type Picture = (path: unknown) => Promise<string | null>;
+
 /** model_tool inspect's result; `picture` turns the path of the thumbnail into what the page shows. */
-export function inspectedFile(o: Json, picture: (path: unknown) => string | null): HeldFile {
+export async function inspectedFile(o: Json, picture: Picture): Promise<HeldFile> {
   const kind = o.kind as HeldKind | null, also = (o.also ?? []) as HeldKind[], error = (o.error ?? null) as HeldFile['error'];
   const takes = (o.takes as Json[] | undefined)?.map((x) => ({ index: x.index as number, name: x.name as string, durationS: x.duration_s as number }));
   const several = takes && { takes };
   if (kind !== 'model') return { kind, also, model: null, error, ...several };
   const { may_change: mayChange, thumbnail, ...info } = o.info as Json;
   return { kind, also, error, ...several, model: { format: o.format, members: o.members, member: o.member,
-    info: { ...info, mayChange, thumbnail: picture(thumbnail) }, body: o.body, leftOut: o.left_out,
+    info: { ...info, mayChange, thumbnail: await picture(thumbnail) }, body: o.body, leftOut: o.left_out,
     missingTextures: o.missing_textures, triangles: o.triangles, bytes: o.bytes, bases: o.bases, base: o.base } };
 }
 
 /** What character_tool check's `row`, asked with a scratch directory, tells of a package beside its relation to the installed one. The
  *  package's own words are strings to the page whatever its files hold in their place. */
-export function heldPackage(row: Json, picture: (path: unknown) => string | null): Json {
+export async function heldPackage(row: Json, picture: Picture): Promise<Json> {
   const text = (v: unknown) => (isString(v) ? v : null), said = (v: unknown) => text(v) ?? '';
   const origin = isObject(row.origin) ? { ...row.origin, author: text(row.origin.author), version: text(row.origin.version) } : null;
-  return { head: picture(row.head), portrait: picture(row.portrait),
+  return { head: await picture(row.head), portrait: await picture(row.portrait),
     profile: (row.profile as Json[]).map((f) => ({ key: said(f.key), label: said(f.label), value: text(f.value) })),
     appearances: (row.appearances as Json[]).map((a) => ({ id: said(a.id), name: text(a.name) })), motions: row.motions, expressions: row.expressions,
     voiceLanguages: (row.voice_languages as unknown[]).filter(isString), persona: said(row.persona), bytes: row.bytes, origin };
