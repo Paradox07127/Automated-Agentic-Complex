@@ -1,0 +1,41 @@
+{
+  "type": "object",
+  "properties": {
+    "action": {
+      "enum": [
+        "call",
+        "decline",
+        "pass",
+        "play"
+      ]
+    },
+    "revision": {
+      "type": "integer"
+    },
+    "cards": {
+      "type": "array",
+      "items": {
+        "type": "integer",
+        "minimum": 0,
+        "maximum": 53
+      },
+      "maxItems": 20,
+      "uniqueItems": true
+    }
+  },
+  "required": [
+    "action",
+    "revision"
+  ],
+  "additionalProperties": false,
+  "examples": [
+    {
+      "action": "play",
+      "revision": 1,
+      "cards": [
+        1,
+        2
+      ]
+    }
+  ]
+}

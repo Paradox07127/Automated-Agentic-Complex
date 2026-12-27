@@ -55,7 +55,7 @@ function Key({ k, busy }: { k: KeySpec; busy: boolean }) {
   );
 }
 
-function Frame({ kind, title, line, busy, children, keys }: {
+export function Frame({ kind, title, line, busy, children, keys }: {
   kind: string; title: string; line: string; busy: boolean; children: ReactNode; keys: KeySpec[];
 }) {
   const ref = useRef<HTMLElement>(null);

@@ -525,7 +525,7 @@
       "external_access": "MCP CLI connect external agent",
       "motion_generation": "Kimodo motion generate GPU",
       "motion_capture": "video motion capture mocap hands face eyes",
-      "card_game": "cards twenty-one blackjack game play",
+      "card_game": "cards twenty-one blackjack dou dizhu game play",
       "dance": "dance MMD VMD import music camera",
       "screen_awareness": "observe screen activity attention window text timeline browser",
       "screen_reading": "read screenshot clipboard selected text",
@@ -789,7 +789,7 @@
       "tip": "Reads only the dance, music and camera files you import, on this computer: no model calls, nothing is sent out, and no system permission is needed. Turning it off stops a dance that is playing; your dance library stays."
     },
     "card_game": {
-      "desc": "Once on, pick Play › Cards on the Quick Wheel to open the table and play twenty-one with the Operator.",
+      "desc": "Once on, pick Play › Cards on the Quick Wheel to open the table and play twenty-one or Dou Dizhu with the Operator.",
       "tip": "Game rules run locally with no model account needed, and board state is never sent out; if a model is set up, it is used for a short remark when the Operator buys certain shop blessings (billed by model usage). Turning it off ends the current game."
     },
     "screen_live": {
@@ -931,7 +931,7 @@
       "external_access": "Messages & lookups",
       "motion_generation": "Makes a new motion from one sentence",
       "motion_capture": "Motion from a video",
-      "card_game": "Play twenty-one",
+      "card_game": "Play twenty-one or Dou Dizhu",
       "dance": "Drop MMD files or play from Dance",
       "screen_live": "Share your screen"
     },

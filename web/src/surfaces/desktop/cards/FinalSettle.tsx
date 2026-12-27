@@ -1,4 +1,4 @@
-import { useRef } from 'react';
+import { useRef, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { CardFaces } from '../../../bridge';
 import { useOverlayFocus } from '../../../ui/Dialog';
@@ -22,10 +22,47 @@ export function FinalSettle({ me, faces, user, winner, busy, onLobby, onAgain }:
   onAgain: () => void;
 }) {
   const { t } = useTranslation('play');
-  const ref = useRef<HTMLDivElement>(null);
-  const trap = useOverlayFocus(ref, undefined);
   const art = faces?.shop ?? null;
   const place = winner === null ? 'tie' : winner === 'character' ? 'second' : 'first';
+  return (
+    <FinalResult title={t('final.game')} place={place} result={t(`final.${place}`)} {...{ user, busy, onLobby, onAgain }}>
+      <section className={styles.block} aria-label={t('final.relics')}>
+        <h3>{t('final.relics')}</h3>
+        <ul className={styles.relics}>
+          {me.relics.map((id) => (
+            <li key={id} data-extra={isExtra(me.slotless_relics, id) || undefined} title={entryOf(art, 'relic', id)?.name}>
+              <ItemIcon entry={entryOf(art, 'relic', id)} kind="relic" />
+            </li>
+          ))}
+        </ul>
+      </section>
+      <section className={styles.block} aria-label={t('final.cards')}>
+        <h3>{t('final.cards')}</h3>
+        <div className={styles.deck}>
+          <span className={styles.count}>
+            <b>{me.deck.length}</b>
+            <img src={hud('icon_info_13')} alt="" draggable={false} />
+          </span>
+          <span className={styles.cards}>
+            {me.deck.map((c, i) => (
+              <span key={i}>
+                <TableCard card={c} faces={faces} />
+              </span>
+            ))}
+          </span>
+        </div>
+      </section>
+    </FinalResult>
+  );
+}
+
+export function FinalResult({ title, place, result, children, user, busy, onLobby, onAgain }: {
+  title: string; place: 'first' | 'second' | 'tie'; result: string; children: ReactNode; user: Seat;
+  busy: boolean; onLobby: () => void; onAgain: () => void;
+}) {
+  const { t } = useTranslation('play');
+  const ref = useRef<HTMLDivElement>(null);
+  const trap = useOverlayFocus(ref, undefined);
   return (
     // The whole screen is the dialog: its keys sit at the screen's lower right, outside the card column.
     <div ref={ref} onKeyDown={trap} className={styles.scrim} role="dialog" aria-modal="true" aria-label={t('final.title')} data-region>
@@ -33,41 +70,16 @@ export function FinalSettle({ me, faces, user, winner, busy, onLobby, onAgain }:
         <header className={styles.title}>
           <img src={hud('deco_card_game_hud_115')} alt="" draggable={false} />
           <h2>
-            <span>{t('final.game')}</span>
+            <span>{title}</span>
             <small>{t('final.title')}</small>
           </h2>
         </header>
         <div className={styles.rank} data-place={place}>
           <span>{t('final.rank')}</span>
           {place !== 'tie' && <img src={hud('deco_card_game_hud_136')} alt="" draggable={false} />}
-          <b>{t(`final.${place}`)}</b>
+          <b>{result}</b>
         </div>
-        <section className={styles.block} aria-label={t('final.relics')}>
-          <h3>{t('final.relics')}</h3>
-          <ul className={styles.relics}>
-            {me.relics.map((id) => (
-              <li key={id} data-extra={isExtra(me.slotless_relics, id) || undefined} title={entryOf(art, 'relic', id)?.name}>
-                <ItemIcon entry={entryOf(art, 'relic', id)} kind="relic" />
-              </li>
-            ))}
-          </ul>
-        </section>
-        <section className={styles.block} aria-label={t('final.cards')}>
-          <h3>{t('final.cards')}</h3>
-          <div className={styles.deck}>
-            <span className={styles.count}>
-              <b>{me.deck.length}</b>
-              <img src={hud('icon_info_13')} alt="" draggable={false} />
-            </span>
-            <span className={styles.cards}>
-              {me.deck.map((c, i) => (
-                <span key={i}>
-                  <TableCard card={c} faces={faces} />
-                </span>
-              ))}
-            </span>
-          </div>
-        </section>
+        {children}
         <div className={styles.player}>
           <Avatar src={user.head} className={styles.avatar} />
           <span>{user.name}</span>

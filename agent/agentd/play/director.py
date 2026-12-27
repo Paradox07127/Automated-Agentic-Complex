@@ -84,6 +84,32 @@ def table(game, n):
             "busted": {"her": _busted(game, n, CHARACTER), "user": _busted(game, n, USER)}}
 
 
+def _landlord_step(game):
+    # The room has two stacks and one face-up row. Only a public play belongs in that row,
+    # never the character's private hand. The HUD holds the whole play for longer runs and jokers.
+    rows = [{"id": f"u{base + i}", "face": "down", "place": place, "order": i, "enh": None}
+            for base, place, count in ((0, "deck_user", game["counts"][0]), (20, "deck_her", game["counts"][1]))
+            for i in range(count)]
+    target = game["target"]
+    if len(target) <= 15 and all(c < 52 for c in target):
+        rows.extend({"id": "shcd"[c % 4] + str((c // 4 + 2) % 13 + 1), "face": "up", "place": "hand_her",
+                     "order": i, "enh": None} for i, c in enumerate(target))
+    cards = {"cards": rows, "busted": {"her": False, "user": False}}
+    last = game["history"][-1] if game["history"] else None
+    if game["winner"] is not None:
+        won = (game["winner"] == game["landlord"]) == (game["landlord"] == 1)
+        beat = ("happy" if won else "sad", USER_LOOK, None)
+    elif not last:
+        beat = ("relaxed", _at(DECK), None)
+    elif last["seat"] == 1 and last["action"] in ("call", "play"):
+        beat = ("confident", USER_LOOK, RAISE_HAND)
+    elif game["turn"] == 1:
+        beat = ("think", OWN_HAND, None)
+    else:
+        beat = (None, USER_LOOK if game["turn"] == 0 else _at(ASIDE), None)
+    return {"type": "landlord_" + (last["action"] if last else "deal")}, beat, cards
+
+
 def beats(event, game, takes=False):
     """(expression, gaze, action) of each beat of event; takes: she takes the card she draws from her deck herself."""
     kind, side = event["type"], event.get("side")
@@ -133,6 +159,9 @@ class Director:
             self._timers = []
             self._step += 1
             step = self._step
+        if game and game.get("mode") == "landlord":
+            self._later(step, *_landlord_step(game), self._new_trace(), body)
+            return
         take = self._take() if game and body() else None
         planned, at = [], 0.0  # [(seconds from now, event, beat, cards)]
         for n, event in enumerate((game or {}).get("events", [])):

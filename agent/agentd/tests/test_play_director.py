@@ -51,6 +51,18 @@ class _Timer:
 
 
 class TableTest(unittest.TestCase):
+    def test_landlord_shows_only_public_faces_and_reacts_to_her_play(self):
+        events, actions = [], []
+        director = Director(lambda name, data: events.append((name, data)), lambda *a, **k: None,
+                            lambda action, trace: actions.append(action), lambda: 1, lambda: "t", lambda: False)
+        game = dict(mode="landlord", counts=[17, 18, 17], target=[40, 41], winner=None, turn=2,
+                    history=[{"seat": 1, "action": "play"}])
+        director.step(game, lambda: True)
+        rows = dict(events)["cards"]["cards"]
+        self.assertEqual([c["id"] for c in rows if c["face"] == "up"], ["s13", "h13"])
+        self.assertEqual(len({c["id"] for c in rows}), 37)
+        self.assertEqual(actions, [RAISE_HAND])
+
     def test_the_user_s_cards_keep_their_ids_when_she_gains_a_card(self):
         played = bj.Game(Rigged([10], [2]))
         first = played.snapshot()

@@ -8,16 +8,23 @@ target: {"page":"features","item":"plugins.card_game"}
 related: touch, sleep, wheel
 ---
 
-Set up a card table on the desktop and play twenty-one with the Operator. Each of you has a small deck of your own, and between rounds you can visit a shop to make your cards stronger and stronger. This feature is off by default. It needs no account and no system permission.
+Set up a card table on the desktop and play twenty-one or Dou Dizhu with the Operator. This feature is off by default. It needs no account and no system permission.
 
 ## Start a game
 
 1. In [Features › Cards with the Operator](app:features/plugins.card_game), click **Turn On**. The first time, you are asked to download the card table art, and once it is installed she leaves the desktop for a few seconds and comes back, and the feature is on. After that the switch takes effect at once.
 2. Right-click her and choose **Play › Cards**.
+3. Once she sits down, choose **Twenty-one** or **Dou Dizhu**. Choosing **Cards** again keeps a game in progress.
 
-The table is set, she sits down at it, and the first round starts. If a game is already running, choosing **Cards** again does not start a new one.
+## Dou Dizhu
 
-## How to win
+You, the Operator and a computer guest each get 17 cards. A random player bids first. Other players can challenge, and the first bidder gets a final chance if challenged. If everyone declines, the cards are dealt again. The landlord takes the three extra cards and leads. The other two players are farmers and win together if either goes out first.
+
+Click cards to select or deselect them. Cycle through legal plays with **Hint** and confirm with **Play**. You can **Pass** when following. Two passes give the lead back to the player who last played cards. Open **Rules** for the combinations. The two jokers use card backs marked SJ and BJ.
+
+Each computer player can see its own cards, public plays and the number of cards left in each hand. Return to the lobby after the game to choose again.
+
+## How to win at twenty-one
 
 Each of you has 10 Carrot points. Each round, whoever gets closer to the point cap wins; the loser loses Carrot points. The first to run out loses the game.
 

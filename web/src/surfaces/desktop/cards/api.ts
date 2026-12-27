@@ -1,12 +1,13 @@
 import type { CardSuit } from '../../../bridge';
 import { get, post } from '../../../bridge/agentd';
-import type { PlayBlackjackActRequestRequest, PlayBlackjackResponse } from '../../../bridge/agentd-routes.generated';
+import type { PlayBlackjackActRequestRequest, PlayBlackjackResponse, PlayLandlordActRequestRequest } from '../../../bridge/agentd-routes.generated';
 
 export type Action = PlayBlackjackActRequestRequest['action'];
 
 /** Every /play/blackjack reply: the game, or null without one. */
 export type WireTable = PlayBlackjackResponse;
-export type WireGame = NonNullable<WireTable['game']>;
+export type WireGame = Extract<WireTable['game'], { dealer: string }>;
+export type CardRoom = Extract<WireTable['game'], { mode: string }>;
 /** The two sides at the table. */
 export type Who = WireGame['dealer'];
 export type WireSide = WireGame['sides']['user'];
@@ -34,6 +35,9 @@ export type ShopAction = { action: 'buy' | 'lock'; slot: number } | { action: 'r
 export const TABLE_EVENT = 'blackjack';
 
 export const readTable = () => get<WireTable>('/play/blackjack');
+export const openTable = () => post<WireTable>('/play/table');
+export const dealLandlord = () => post<WireTable>('/play/landlord/start');
+export const playLandlord = (body: PlayLandlordActRequestRequest) => post<WireTable>('/play/landlord/act', body);
 export const startGame = () => post<WireTable>('/play/blackjack/start');
 export const actOn = (action: Action) => post<WireTable>('/play/blackjack/act', { action });
 export const leaveGame = () => post<WireTable>('/play/blackjack/leave');

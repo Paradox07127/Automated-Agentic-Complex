@@ -1,7 +1,7 @@
-import { readTable, startGame } from './api';
+import { openTable, readTable } from './api';
 
-/** Opens the table: agentd's start deals a new game over one already on it; an ended one stays there until then. */
+/** Open the choice of games only when the previous one has ended or the table is empty. */
 export async function dealCards() {
   const g = (await readTable()).game;
-  if (g === null || g.phase === 'game_over') await startGame();
+  if (g === null || g.phase === 'game_over') await openTable();
 }

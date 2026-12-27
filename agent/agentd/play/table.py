@@ -2,7 +2,8 @@ import random
 import threading
 import time
 
-from play.blackjack import ADVANCE, SETTLE_COUNT_S, SETTLE_IN_S, USER, Game
+from play.blackjack import ADVANCE, SETTLE_COUNT_S, SETTLE_IN_S, USER, Game, IllegalAction
+from play.landlord import Landlord, Lobby
 
 LONE_TURN_S = 3.0
 SETTLE_S = SETTLE_IN_S + SETTLE_COUNT_S
@@ -33,11 +34,11 @@ class Table:
         with self._lock:
             return self._body()
 
-    def start(self):
+    def start(self, kind=Game):
         with self._lock:
             self.game = None
             self._arm()
-            self.game = Game(self._rng)
+            self.game = kind(self._rng)
             return self._body(), self.game
 
     def begin(self, game):
@@ -45,6 +46,17 @@ class Table:
         with self._lock:
             if self.game is not game:
                 return None
+            # start() already invalidated the old timers. Seating does not change the deal
+            # or invalidate an action made with the revision returned by the start route.
+            self._arm(begin=True)
+            return self._body(), self._armed
+
+    def landlord(self, action, revision, cards):
+        with self._lock:
+            game = self.game
+            if not isinstance(game, Landlord) or game.turn != 0 or revision != self._armed:
+                raise IllegalAction()
+            game.step(action, cards)
             self._arm()
             return self._body(), self._armed
 
@@ -78,15 +90,23 @@ class Table:
     def _game(self):
         if self.game is None:
             raise NoGame()
+        if not isinstance(self.game, Game):
+            raise IllegalAction()
         return self.game
 
-    def _arm(self, hers=False):
+    def _arm(self, hers=False, begin=False):
         """hers: after her own step, which leaves the user's away wait running."""
         for timer in self._timers:
             timer.cancel()
-        self._armed += 1
+        if not begin:
+            self._armed += 1
         game, waits = self.game, {}
-        if game is not None and game.summary:
+        if isinstance(game, Lobby):
+            waits["away"] = AWAY_S
+        elif isinstance(game, Landlord):
+            if game.winner is None:
+                waits = {"away": AWAY_S} if game.turn == 0 else {"computer": 1.1}
+        elif game is not None and game.summary:
             waits["settle"] = SETTLE_S
         elif game is not None and game.phase == "shop":
             waits["away"], step = AWAY_S, game.next_step_s()
@@ -109,7 +129,12 @@ class Table:
             if armed != self._armed:
                 return
             game = self.game
-            if kind != "away":
+            if kind == "computer":
+                self._deadlines.pop(kind)
+                game.computer()
+                self._arm()
+                body, rev, bought = self._body(), self._armed, ()
+            elif kind != "away":
                 self._deadlines.pop(kind)
                 STEPS[kind](game)
                 bought = game.bought
@@ -125,6 +150,8 @@ class Table:
     def _body(self):
         if self.game is None:
             return {"game": None}
+        if isinstance(self.game, (Lobby, Landlord)):
+            return {"game": {**self.game.snapshot(), "revision": self._armed}}
         settle = self._deadlines.get("settle")
         left = None if settle is None else round(max(0.0, settle - self._clock()), 3)
         return {"game": {**self.game.snapshot(), "settle_left_s": left}}

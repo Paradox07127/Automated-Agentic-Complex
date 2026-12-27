@@ -4,6 +4,19 @@
     "game": {
       "anyOf": [
         {
+          "$ref": "landlord.json"
+        },
+        {
+          "type": "object",
+          "properties": {
+            "mode": {"const": "lobby"},
+            "phase": {"const": "lobby"},
+            "revision": {"type": "integer"}
+          },
+          "required": ["mode", "phase", "revision"],
+          "additionalProperties": false
+        },
+        {
           "type": "null"
         },
         {

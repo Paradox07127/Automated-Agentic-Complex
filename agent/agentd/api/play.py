@@ -3,7 +3,8 @@ import threading
 
 from brain.persona import cue
 from play import relics, shop
-from play.blackjack import IllegalAction
+from play.blackjack import Game, IllegalAction
+from play.landlord import Landlord, Lobby
 from play.director import ACTIONS, TAKE_CARD, Director
 from play.seat import Seat
 from play.table import NoGame, Table
@@ -20,11 +21,27 @@ def show(h):
 
 
 def start(h, body):
+    _start(h, Game)
+
+
+def lobby(h, body):
+    _start(h, Lobby)
+
+
+def deal(h, body):
+    _start(h, Landlord)
+
+
+def landlord(h, body):
+    _step(h, "act", lambda table: table.landlord(body["action"], body["revision"], body.get("cards", [])))
+
+
+def _start(h, kind):
     server, table = h.server, _table(h.server)
     table.stepped = lambda body, cause, rev: _stepped(server, body, cause, rev)
     table.bought = lambda relic: _bought(server, relic)
     table.away = lambda game: leave_table(server, "leave", game)
-    view, game = table.start()
+    view, game = table.start(kind)
     h.json(200, view)
     if not seat(server).open_table(lambda ok: _opened(server, game, ok)) \
             and (begun := table.begin(game)) is not None:

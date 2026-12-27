@@ -494,7 +494,7 @@ it('while 免打扰 is on, its row ends it', async () => {
 
 it('打牌 opens the table while the game is on; its switch comes first only when the words ask to turn it off', async () => {
   await getBridge().settings.save({ 'plugins.card_game': true });
-  const spy = serve((m, p) => (p === '/play/blackjack' ? { status: 200, body: { game: null } } : p === '/play/blackjack/start' && m === 'POST' ? { status: 200, body: { game: null } } : null));
+  const spy = serve((m, p) => (p === '/play/blackjack' ? { status: 200, body: { game: null } } : p === '/play/table' && m === 'POST' ? { status: 200, body: { game: null } } : null));
   const { input } = mount('打牌');
   await screen.findByRole('option', { name: /^关闭 和角色打牌/ });
   const labels = () => screen.getAllByRole('option').map((o) => o.textContent!);
@@ -506,5 +506,5 @@ it('打牌 opens the table while the game is on; its switch comes first only whe
   }
   fireEvent.change(input, { target: { value: '打牌' } });
   await act(async () => fireEvent.keyDown(input, { key: 'Enter' }));
-  await waitFor(() => expect(posts(spy, '/play/blackjack/start')).toHaveLength(1));
+  await waitFor(() => expect(posts(spy, '/play/table')).toHaveLength(1));
 });

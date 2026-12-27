@@ -1,0 +1,176 @@
+{
+  "type": "object",
+  "properties": {
+    "mode": {
+      "const": "landlord"
+    },
+    "phase": {
+      "enum": [
+        "bid",
+        "trick",
+        "game_over"
+      ]
+    },
+    "revision": {
+      "type": "integer"
+    },
+    "deal": {
+      "type": "integer"
+    },
+    "turn": {
+      "type": "integer"
+    },
+    "landlord": {
+      "enum": [
+        0,
+        1,
+        2,
+        null
+      ]
+    },
+    "bidder": {
+      "enum": [
+        0,
+        1,
+        2,
+        null
+      ]
+    },
+    "winner": {
+      "enum": [
+        0,
+        1,
+        2,
+        null
+      ]
+    },
+    "kitty": {
+      "type": "array",
+      "items": {
+        "type": "integer",
+        "minimum": 0,
+        "maximum": 53
+      },
+      "maxItems": 20,
+      "uniqueItems": true
+    },
+    "hand": {
+      "type": "array",
+      "items": {
+        "type": "integer",
+        "minimum": 0,
+        "maximum": 53
+      },
+      "maxItems": 20,
+      "uniqueItems": true
+    },
+    "counts": {
+      "type": "array",
+      "items": {
+        "type": "integer"
+      }
+    },
+    "lead": {
+      "enum": [
+        0,
+        1,
+        2,
+        null
+      ]
+    },
+    "target": {
+      "type": "array",
+      "items": {
+        "type": "integer",
+        "minimum": 0,
+        "maximum": 53
+      },
+      "maxItems": 20,
+      "uniqueItems": true
+    },
+    "history": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "seat": {
+            "type": "integer"
+          },
+          "action": {
+            "enum": [
+              "call",
+              "decline",
+              "pass",
+              "play"
+            ]
+          },
+          "cards": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 53
+            },
+            "maxItems": 20,
+            "uniqueItems": true
+          },
+          "kind": {
+            "enum": [
+              "single",
+              "pair",
+              "triple",
+              "triple_single",
+              "triple_pair",
+              "bomb_single",
+              "bomb_pair",
+              "plane",
+              "plane_single",
+              "plane_pair",
+              "straight",
+              "pairs",
+              "bomb",
+              "rocket"
+            ]
+          }
+        },
+        "required": [
+          "seat",
+          "action",
+          "cards"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "hints": {
+      "type": "array",
+      "items": {
+        "type": "array",
+        "items": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 53
+        },
+        "maxItems": 20,
+        "uniqueItems": true
+      }
+    }
+  },
+  "required": [
+    "mode",
+    "phase",
+    "revision",
+    "deal",
+    "turn",
+    "landlord",
+    "bidder",
+    "winner",
+    "kitty",
+    "hand",
+    "counts",
+    "lead",
+    "target",
+    "history",
+    "hints"
+  ],
+  "additionalProperties": false
+}

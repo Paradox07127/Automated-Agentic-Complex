@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useId, useRef, useState, type CSSProperties, type ReactNode } from 'react';
+import { useCallback, useEffect, useRef, useState, type CSSProperties } from 'react';
 import { useTranslation } from 'react-i18next';
 import { getBridge, type CardFaces, type CardsSeat } from '../../bridge';
 import { bridgeFailure, canReadAgain } from '../../domain/errorText';
@@ -19,6 +19,8 @@ import { ShopPanel } from './cards/ShopPanel';
 import { cardLabel, Carrots } from './cards/art';
 import { GameCardBack, GameCardFace } from './GameCard';
 import { useActiveCharacter } from './hooks/useActiveCharacter';
+import { TableKey } from './cards/TableKey';
+import { CardRoomView } from './cards/CardRoomView';
 import { useOut } from './hooks/useOut';
 import { useRegions } from './hooks/useRegions';
 import { reasonText } from './reason';
@@ -27,7 +29,7 @@ import styles from './CardsRoot.module.css';
 /** The table, read on open and at each step agentd announces on /feed; an answer to a request older than the latest one is dropped. */
 function useTable() {
   const { t } = useTranslation('play');
-  const [game, setGame] = useState<WireGame | null>(null);
+  const [game, setGame] = useState<WireTable['game']>(null);
   const [read, setRead] = useState(false);
   const [failure, setFailure] = useState<string | null>(null);
   /** Whether 重试 can bring the table after a failed read; agentd's return reads it by itself. */
@@ -90,7 +92,7 @@ function useTable() {
   };
   // A failed read leaves the table on screen out of date: its keys wait for one that succeeds.
   const stale = !read || (failure != null && readFailed.current);
-  return { game, read, failure, helps, stale, busy, press, shop, retry, leave: () => void run('leave', leaveGame) };
+  return { game, read, failure, helps, stale, busy, press, shop, retry, run, leave: () => void run('leave', leaveGame) };
 }
 
 /** The HUD pieces the stylesheet lays as backgrounds, masks and frames, each as `--<game name>`. */
@@ -119,13 +121,22 @@ function usePage() {
 
 /** `stack.html#/cards`: 和角色打牌 over her table, which the renderer draws. Only the keys and plates take the pointer. */
 export function CardsRoot() {
-  const { t } = useTranslation(['play', 'common']);
-  const ref = useRef<HTMLDivElement>(null);
-  const { game, read, failure, helps, stale, busy, press, shop, retry, leave } = useTable();
   const [seat, setSeat] = useState<CardsSeat | null>(null);
   useEffect(() => getBridge().cards.onSeat(setSeat), []);
   const page = usePage();
   const { faces, missing } = useCardArt();
+  const display = { faces, missing, position: seat ? tableStyle(seat, page) : undefined };
+  const table = useTable();
+  const game = table.game;
+  if (game && 'mode' in game) return <CardRoomView {...display} backdrops={BACKDROP_STYLE} room={game} run={table.run} busy={table.busy !== null || table.stale}
+    failure={table.failure} retry={table.retry} leave={table.leave} />;
+  return <TwentyOne {...display} {...table} game={game} />;
+}
+
+function TwentyOne({ faces, missing, position, game, read, failure, helps, stale, busy, press, shop, retry, leave }:
+  Omit<ReturnType<typeof useTable>, 'game'> & ReturnType<typeof useCardArt> & { game: WireGame | null; position: CSSProperties | undefined }) {
+  const { t } = useTranslation(['play', 'common']);
+  const ref = useRef<HTMLDivElement>(null);
   const active = useActiveCharacter();
   const her: Seat = active ? { name: active.name, head: active.head, theme: active.portrait } : { name: t('side.character') };
   const name = her.name;
@@ -168,7 +179,7 @@ export function CardsRoot() {
   return (
     <div ref={ref} className={styles.root} style={BACKDROP_STYLE} data-surface-root="cards" data-theme="dark" data-phase={v.phase} data-status={v.status} data-art={missing ? 'missing' : undefined}>
       {!shelf && !final && (
-        <section className={styles.hud} aria-label={t('aria.table')} style={seat ? tableStyle(seat, page) : undefined} inert={covered || undefined}>
+        <section className={styles.hud} aria-label={t('aria.table')} style={position} inert={covered || undefined}>
           {!failure || !stale ? (
             // The main key first: it leads the tab order.
             <>
@@ -273,84 +284,6 @@ export function CardsRoot() {
         </p>
       )}
     </div>
-  );
-}
-
-/** `choice`: the pressed key while the table answers, `notSelect` the others then; `empty`: cannot be pressed now; `out`: playing its way out. */
-type KeyState = 'normal' | 'choice' | 'notSelect' | 'empty' | 'out';
-
-/** One of the table's keys, built as the game's bar: 停牌 the blue one at the table's lower left, `go` the yellow one at its lower
- *  right, leave the white plate over its top left. A key that cannot be pressed says why. */
-function TableKey({ tone, draw, state, reason, onPress, children, tip }: {
-  tone: 'stand' | 'go' | 'leave';
-  /** 抽牌: the drawing loop. */
-  draw?: boolean;
-  state: KeyState;
-  reason: string;
-  onPress: () => void;
-  children: string;
-  tip?: ReactNode;
-}) {
-  const reasonId = useId();
-  const out = state === 'out';
-  const disabled = state === 'empty' || state === 'notSelect';
-  const icon = tone === 'leave' ? 'deco_mainhud_exit_icon' : tone === 'stand' ? 'deco_card_game_hud_14' : null;
-  return (
-    <span className={styles.key} data-tone={tone} data-state={state} aria-hidden={out || undefined} inert={out || undefined}>
-      {!out && tip}
-      <button
-        type="button"
-        data-region={out ? undefined : ''}
-        aria-disabled={disabled || undefined}
-        aria-busy={state === 'choice' || undefined}
-        aria-describedby={disabled ? reasonId : undefined}
-        title={disabled ? reason : undefined}
-        onClick={() => {
-          if (state === 'normal') onPress();
-        }}
-      >
-        {tone !== 'leave' && (
-          <>
-            <span className={styles.keyCap} data-layer="cap" aria-hidden="true" />
-            <span className={styles.keyBar} data-layer="bar" aria-hidden="true" />
-            {tone === 'go' && <span className={styles.keyStripe} data-layer="stripe" aria-hidden="true" />}
-            <span className={styles.keyLight} data-layer="light" aria-hidden="true" />
-            <span className={styles.keySelect} data-layer="select" aria-hidden="true">
-              <img src={hud('deco_card_game_hud_06')} alt="" draggable={false} />
-            </span>
-          </>
-        )}
-        {draw && <DrawLoop />}
-        {icon && (
-          <span className={styles.keyIcon} aria-hidden="true">
-            <img src={hud(icon)} alt="" draggable={false} />
-          </span>
-        )}
-        <span className={styles.keyLabel}>{children}</span>
-      </button>
-      {disabled && (
-        <span id={reasonId} hidden>
-          {reason}
-        </span>
-      )}
-    </span>
-  );
-}
-
-/** 抽牌's icon, the game's loop: the figure, the card on its yellow square and the three edges of the cards under it. */
-function DrawLoop() {
-  return (
-    <span className={styles.drawLoop} data-layer="loop" aria-hidden="true">
-      <img className={styles.drawFigure} src={hud('deco_card_game_hud_02_1')} alt="" draggable={false} />
-      <span className={styles.drawEdges}>
-        <i />
-        <i />
-        <i />
-      </span>
-      <span className={styles.drawCard}>
-        <img src={hud('deco_card_game_hud_02_2')} alt="" draggable={false} />
-      </span>
-    </span>
   );
 }
 

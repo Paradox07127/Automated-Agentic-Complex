@@ -189,7 +189,28 @@ export interface ReleaseMailResponse {
 
 /** protocol/C6-agentd-api/schemas/play-blackjack.json */
 export interface PlayBlackjackResponse {
-  game: null | {
+  game: {
+    mode: 'landlord';
+    phase: 'bid' | 'trick' | 'game_over';
+    revision: number;
+    deal: number;
+    turn: number;
+    landlord: 0 | 1 | 2 | null;
+    bidder: 0 | 1 | 2 | null;
+    winner: 0 | 1 | 2 | null;
+    kitty: number[];
+    hand: number[];
+    counts: number[];
+    lead: 0 | 1 | 2 | null;
+    target: number[];
+    history: Array<{
+      seat: number;
+      action: 'call' | 'decline' | 'pass' | 'play';
+      cards: number[];
+      kind?: 'single' | 'pair' | 'triple' | 'triple_single' | 'triple_pair' | 'bomb_single' | 'bomb_pair' | 'plane' | 'plane_single' | 'plane_pair' | 'straight' | 'pairs' | 'bomb' | 'rocket';
+    }>;
+    hints: Array<number[]>;
+  } | { mode: 'lobby'; phase: 'lobby'; revision: number } | null | {
     round: number;
     turn: number;
     phase: 'play' | 'round_over' | 'shop' | 'game_over';
@@ -2298,6 +2319,9 @@ export interface AgentdResponses {
   'POST /components/install': ComponentsResponse;
   'POST /components/cancel': ComponentsResponse;
   'POST /components/remove': ComponentsResponse;
+  'POST /play/table': PlayBlackjackResponse;
+  'POST /play/landlord/start': PlayBlackjackResponse;
+  'POST /play/landlord/act': PlayBlackjackResponse;
   'POST /play/blackjack/start': PlayBlackjackResponse;
   'POST /play/blackjack/act': PlayBlackjackResponse;
   'POST /play/blackjack/shop': PlayBlackjackResponse;
@@ -2505,6 +2529,9 @@ export interface ComponentsInstallRequestRequest { id: string; version: string }
 
 /** protocol/C6-agentd-api/schemas/components-remove-request.json */
 export interface ComponentsRemoveRequestRequest { id: string }
+
+/** protocol/C6-agentd-api/schemas/play-landlord-act-request.json */
+export interface PlayLandlordActRequestRequest { action: 'call' | 'decline' | 'pass' | 'play'; revision: number; cards?: number[] }
 
 /** protocol/C6-agentd-api/schemas/play-blackjack-act-request.json */
 export interface PlayBlackjackActRequestRequest { action: 'hit' | 'stand' | 'advance' }
@@ -3089,6 +3116,7 @@ export interface AgentdRequests {
   'POST /components/install': ComponentsInstallRequestRequest;
   'POST /components/cancel': ComponentsRemoveRequestRequest;
   'POST /components/remove': ComponentsRemoveRequestRequest;
+  'POST /play/landlord/act': PlayLandlordActRequestRequest;
   'POST /play/blackjack/act': PlayBlackjackActRequestRequest;
   'POST /play/blackjack/shop': PlayBlackjackShopRequestRequest;
   'POST /voice/test': VoiceTestRequest;

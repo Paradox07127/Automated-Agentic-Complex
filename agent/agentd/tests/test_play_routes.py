@@ -13,7 +13,8 @@ from test_blackjack import Rigged
 from test_play_director import Timers, start
 from support import fetch
 
-ROUTES = (("GET", "/play/blackjack"), ("POST", "/play/blackjack/start"), ("POST", "/play/blackjack/act"),
+ROUTES = (("POST", "/play/table"), ("POST", "/play/landlord/start"), ("POST", "/play/landlord/act"),
+          ("GET", "/play/blackjack"), ("POST", "/play/blackjack/start"), ("POST", "/play/blackjack/act"),
           ("POST", "/play/blackjack/shop"), ("POST", "/play/blackjack/leave"), ("POST", "/play/blackjack/receipts"))
 
 
@@ -90,11 +91,44 @@ class PlayRoutesTest(unittest.TestCase):
         [room] = [i["data"] for i in self.server.feed.since(0) if i["event"] == "room" and i["data"].get("close")]
         self.assertTrue(room["close"])
 
+    def test_landlord_at_the_same_table_keeps_the_other_hands_private_and_rejects_stale_moves(self):
+        support.enable_plugins(self, "card_game")
+        self.assertEqual(self.call("POST", "/play/table")[1]["game"]["phase"], "lobby")
+        status, deal = self.call("POST", "/play/landlord/start")
+        self.assertEqual(status, 200)
+        requests = [e["data"] for e in self.server.feed.since(0) if e["event"] == "room" and e["data"].get("open")]
+        if requests:
+            request = requests[-1]
+            self.call("POST", "/play/blackjack/receipts", dict(request_id=request["request_id"], seq=request["seq"], ok=True))
+        self.assertEqual(self.call("GET", "/play/blackjack")[1], deal)
+        self.assertEqual(self.call("POST", "/play/blackjack/act", {"action": "hit"})[0], 409)
+        for _ in range(150):
+            game = self.call("GET", "/play/blackjack")[1]["game"]
+            self.assertNotIn("hands", game)
+            if game["phase"] == "game_over":
+                self.assertEqual(game["counts"][game["winner"]], 0)
+                break
+            if game["phase"] == "bid":
+                self.assertEqual((game["kitty"], game["counts"]), ([], [17] * 3))
+            if game["turn"]:
+                self.turns.run()
+                continue
+            body = {"revision": game["revision"], "action": "call" if game["phase"] == "bid" else "pass"}
+            if game["hints"]:
+                body.update(action="play", cards=game["hints"][0])
+            self.assertEqual(self.call("POST", "/play/landlord/act", body)[0], 200)
+            self.assertEqual(self.call("POST", "/play/landlord/act", body)[0], 409)
+        else:
+            self.fail("the table never finished")
+        self.assertEqual(self.call("POST", "/play/blackjack/leave")[1], {"game": None})
+
     def test_every_route_answers_plugin_off_and_starts_no_game(self):
         with patch.dict(plugins.resolved, card_game=False):
             for method, path in ROUTES:
                 with self.subTest(path=path):
                     body = {"action": "hit"} if path.endswith("/act") else None
+                    if path == "/play/landlord/act":
+                        body = {"action": "pass", "revision": 1}
                     self.assertEqual(self.call(method, path, body), (409, {"error": "plugin_off", "plugin": "card_game"}))
         self.assertIsNone(self.server.card_table.game)
         self.assertEqual((self.feed(), self.turns.made), ([], []))

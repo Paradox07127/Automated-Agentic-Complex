@@ -2,7 +2,7 @@ import { act, cleanup, fireEvent, render, screen, within } from '@testing-librar
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createFakeBridge } from '../../src/bridge/fake';
 import type { StreamEvent } from '../../src/bridge';
-import type { WireCard, WireGame, WireSide } from '../../src/surfaces/desktop/cards/api';
+import type { CardRoom, WireCard, WireGame, WireSide } from '../../src/surfaces/desktop/cards/api';
 import { CardsRoot } from '../../src/surfaces/desktop/CardsRoot';
 
 const card = (rank: number, suit: WireCard['suit'] = 'spades'): WireCard => ({ rank, suit, face_up: true, enh: null, temp: false, uid: rank });
@@ -35,7 +35,7 @@ afterEach(() => {
 type Answer = { status: number; body: unknown; error?: { code: string } };
 
 /** The page without the game's art; agentd answers GET with `answer.table` and each POST with `reply` (or that table). */
-async function mount(table: WireGame, reply?: Answer) {
+async function mount(table: WireGame | CardRoom, reply?: Answer) {
   const bridge = createFakeBridge({ surface: 'stack', still: true });
   vi.stubGlobal('fetch', async () => new Response(null, { status: 404 }));
   const listeners: Array<(e: StreamEvent) => void> = [];
@@ -67,6 +67,14 @@ const press = async (name: string) => {
 };
 
 describe('CardsRoot', () => {
+  it('plays the physical cards selected by a hint on the current deal', async () => {
+    const { posted } = await mount({ mode: 'landlord', phase: 'trick', deal: 1, revision: 9, turn: 0, landlord: 0,
+      bidder: 0, kitty: [0, 1, 52], hand: [52, 1, 0], counts: [3, 2, 3], winner: null, lead: null, target: [], history: [], hints: [[0, 1]] });
+    await press('提示');
+    await press('出牌');
+    expect(posted()).toEqual([['/play/landlord/act', { action: 'play', revision: 9, cards: [0, 1] }]]);
+  });
+
   it('plays a key press and shows the settled round; without the game art the hand reads in words', async () => {
     const round = game({ phase: 'round_over', legal_actions: [], round_winner: 'user', settle_left_s: 6.9, settle_count_s: 3.9,
       sides: { user: { ...side, stood: true, points: 20 }, character: { ...side, busted: true, points: 24, hp: 8, hp_lost: 2 } } });
