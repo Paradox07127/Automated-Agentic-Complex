@@ -42,21 +42,22 @@ class Body:
 def lasts(mask, count):return np.convolve(mask, np.ones(count)).max() >= count
 
 
-def fits_bust(body, clip, row):
-    """Whether the clip of the motion-metadata row keeps her standing at her place on the desktop: the half-body camera follows her head."""
+def fits_bust(body, clip, row, added=False):
+    """Whether the clip of the motion-metadata row keeps her standing at her place on the desktop: the half-body camera follows her head.
+    added: a clip the user adds, sampled as densely however long it is, and whose head may not stay low either."""
     stances, root = {row['stance_start'], row['stance_end']}, row.get('root_motion')
     if stances & {'air', 'sit', 'lie', 'floor'}:return False
     # A turn on the spot stays.
     if 'move' in stances and not (root and max(map(abs, root['yaw'])) > 1 and max(map(abs, root['x']+root['z'])) <= .01):return False
     (standing, height), = body.points(None, None, [body.hips, body.head])[..., 1]
-    seconds = body.read(body.files[clip])['length']; steps = int(np.clip(np.ceil(seconds*8), 4, 64))
-    hip, *feet = body.points(clip, seconds*np.arange(steps+1)/steps, [body.hips, *body.feet]).transpose(1, 0, 2); middle = sum(feet)/2
+    seconds = body.read(body.files[clip])['length']; steps = int(np.clip(np.ceil(seconds*8), 4, None if added else 64))
+    hip, head, *feet = body.points(clip, seconds*np.arange(steps+1)/steps, [body.hips, body.head, *body.feet]).transpose(1, 0, 2); middle = sum(feet)/2
     def far(at):return np.hypot(at[:, 0], at[:, 2])/height
     # A bow or a reach with one leg does not move the whole body.
     away = (far(hip-hip[0]) > .4) & (far(middle-middle[0]) > .3) | (far(hip) > .55) & (far(middle) > .45)
     # A small bounce can lift both feet for one sample; a single low sample passes too.
     foot = np.minimum(*feet)[:, 1]/height; raised = hip[:, 1] > standing+height*.07
-    return not (away.any() or lasts(raised & (foot > .18), 2) or (raised & (foot > .32)).any() or lasts(hip[:, 1] < standing*.55, 3))
+    return not (away.any() or lasts(raised & (foot > .18), 2) or (raised & (foot > .32)).any() or lasts(hip[:, 1] < standing*.55, 3) or added and lasts(head[:, 1] < height*.6, 3))
 
 
 def bust_marks(root):

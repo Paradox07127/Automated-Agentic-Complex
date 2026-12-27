@@ -29,11 +29,11 @@ class ClipMeasure(unittest.TestCase):
 
     def write(self, name, doc):path = self.root/name; path.parent.mkdir(parents=True, exist_ok=True); path.write_text(json.dumps(doc), encoding='utf-8')
 
-    def clip(self, name, **moves):
-        """A 1 s clip that moves each bone of `moves` by its (3,) or (frames, 3) metres."""
+    def clip(self, name, seconds=1, **moves):
+        """A clip that moves each bone of `moves` by its (3,) or (frames, 3) metres."""
         q, t = (np.tile(np.array([n[k] for n in self.nodes], float), (FRAMES, 1, 1)) for k in ('rotation', 'position'))
         for slot, by in moves.items():t[:, self.slots[slot]] += by
-        meta, keys = encode_clip(dict(nodes=self.nodes), name, q, t, RATE, dict(kind='test')); (self.root/(name+'.keys')).write_bytes(keys)
+        meta, keys = encode_clip(dict(nodes=self.nodes), name, q, t, RATE/seconds, dict(kind='test')); (self.root/(name+'.keys')).write_bytes(keys)
         self.write(name+'.json', dict(meta, keys=dict(file=name+'.keys'))); self.clips.append(dict(name=name, file=name+'.json')); self.rows[name] = dict(stance_start='stand', stance_end='stand')
         self.write('actor/manifest.json', dict(rig=dict(file='actor/rig.json'), clips=self.clips)); self.write(clip_measure.METADATA, dict(clips=self.rows))
 
@@ -44,6 +44,12 @@ class ClipMeasure(unittest.TestCase):
         self.rows['seated'].update(stance_start='sit'); self.write(clip_measure.METADATA, dict(clips=self.rows))
         self.write('interaction/locomotion.json', dict(clips=dict(walk_loop='pace'))); self.write(clip_measure.WALKS, dict(profiles=[]))
         self.assertEqual([c for c, fits in clip_measure.bust_marks(self.root).items() if fits], ['nod'])
+
+    def test_an_added_clip_is_measured_all_along_and_a_long_deep_bow_does_not_fit(self):
+        moment = np.zeros((FRAMES, 3)); moment[15] = 0, -.7*self.world('hips')[1], 0
+        self.clip('dip', seconds=30, hips=moment); self.clip('bow', head=(0, -.45*self.world('head')[1], 0)); self.clip('nod', head=(0, -.05, 0))
+        body = clip_measure.Body(self.root); fits = lambda added: [c for c, row in self.rows.items() if clip_measure.fits_bust(body, c, row, added)]
+        self.assertEqual((fits(True), fits(False)), (['nod'], ['dip', 'bow', 'nod']))
 
     def test_a_stop_carries_her_as_far_as_her_planted_foot_slides_back_and_one_on_a_raised_foot_is_left_out(self):
         along = np.linspace(0, 1, FRAMES)[:, None]; self.clip('loop', rightFoot=(0, .2, 0))

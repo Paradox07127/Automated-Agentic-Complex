@@ -591,7 +591,7 @@ def install_clips(package,stage,clips,report_name,report):
         palette['clips'].append(dict(name=name,loop=False,length=metadata['length']))
         change('animation/intent-motion-map.json',lambda d:d['clips'].update({name:dict(interruptible=True,end_at_length=True)}))
         change('animation/actions.json',lambda d:d['actions'].append(dict(id=action,name=clip['title'],section='idle',clips=[name],trigger=clip['trigger'],duration=metadata['length'])))
-        row=dict(stance_start=stance_start,stance_end=stance_end);row['fits_bust']=fits_bust(Body(root),name,row)
+        row=dict(stance_start=stance_start,stance_end=stance_end);row['fits_bust']=fits_bust(Body(root),name,row,added=True)
         change('interaction/motion-metadata.json',lambda d:d['clips'].update({name:row}))
         change('interaction/blend-times.json',lambda d:d['clips'].update({name:dict(blend_in_s=0 if bgm else .25)}))
         music_info=None;face=clip.get('face')
