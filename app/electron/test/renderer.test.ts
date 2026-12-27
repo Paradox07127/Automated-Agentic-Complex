@@ -445,14 +445,17 @@ test('hiding reaps the renderer and screens out restarts until shown', async () 
     assert.ok(await until(3, () => s.count() === 1));
     const pid = renderer.pid!;
     renderer.setEnabled(false);
-    await renderer.restart();
+    await renderer.restart({ ...s.config, characters: [] });
     assert.equal(renderer.state.kind, 'stopped');
     assert.throws(() => process.kill(pid, 0), { code: 'ESRCH' });
     renderer.startIfStopped();
     assert.equal(s.count(), 1);
+    // A package was installed after the restart. A show needs its current launch arguments.
+    s.config.characters = [{ ...s.config.characters[0]!, avatarArgs: ['--character-catalog', 'new-library/current.json'] }];
     renderer.setEnabled(true);
     assert.ok(await until(3, () => s.count() === 2));
     assert.notEqual(renderer.pid, pid);
+    assert.match(readFileSync(join(s.dir, 'launches'), 'utf8').trim().split('\n').at(-1)!, /--character-catalog new-library\/current\.json/);
   } finally {
     await renderer.stop();
     s.done();

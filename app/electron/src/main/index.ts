@@ -486,8 +486,7 @@ const tableGuests = new TableGuests({
 const annotations = annotationFeed({ hidden: () => hostLink.hidden, overlay: () => overlays.annotation,
   point: (ids) => watchers?.point(ids), log: companionLog });
 const renderer = new RendererSupervisor({
-  // The catalog's rows may lack what agentd said of the characters.
-  config, reload: () => ({ ...readConfig(), characters: config.characters }), settings: readObject, state: () => configStore.read(join(supportDir, 'state.json')) ?? {},
+  config, reload: readConfig, settings: readObject, state: () => configStore.read(join(supportDir, 'state.json')) ?? {},
   character: () => childCharacter(config),
   placement: (character) => placer.launchPlacement(character), link: hostLink,
   captureDir: CAPTURE_DIR, platform: shellPlatform(), previewRendezvous: () => macAddon?.rendezvous(), props: propsFile, bustScenes,

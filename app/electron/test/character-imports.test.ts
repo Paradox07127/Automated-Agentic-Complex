@@ -19,7 +19,7 @@ import { Dances } from '../src/main/dances.ts';
 import { characterOps, dropImportFiles, handDroppedDance, handDroppedImport, importMotion, type ImportPicker, mmdOps, stopTools } from '../src/main/ops/character.ts';
 import type { OpsContext, ToolResult } from '../src/main/ops/context.ts';
 import { activeToolCount, runAgentdTool } from '../src/main/ops/tools.ts';
-import { pickFolder, savePickFolder } from '../src/main/placement/store.ts';
+import { lastCharacter, pickFolder, saveLastCharacter, savePickFolder } from '../src/main/placement/store.ts';
 import { catalogPackage, UnloadablePackages } from '../src/main/renderer/unloadable.ts';
 import { type Character, Roster } from '../src/main/roster.ts';
 import { opsContext, supervisor } from './ops-context.ts';
@@ -662,9 +662,11 @@ over('while a package is removed no other removal, import, export or motion edit
 
 over('removing the last character empties the switch and restarts agentd and the renderer', async (f) => {
   catalog(f, ['si']);
+  saveLastCharacter(f.dir, 'si');
   f.tool = () => removed([]);
   f.switcher.emptied = () => { f.switcher.current = null; };
   assert.deepEqual(await f.call('character.removePackage', 'si'), { ok: true });
+  assert.equal(lastCharacter(f.dir), undefined, 'reinstalling her later must not switch away from a new first import');
   assert.deepEqual([f.switcher.current, f.restarts], [null, ['agentd held=true', 'avatar held=true']]);
 });
 

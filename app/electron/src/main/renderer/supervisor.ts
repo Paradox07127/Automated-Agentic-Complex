@@ -202,23 +202,26 @@ export class RendererSupervisor extends ChildSupervisor<RendererOptions> {
 
   protected startChild(): void {
     if (this.ended || !this.launchable || !this.enabled || this.stopping || this.child) return;
-    const character = this.options.character();
+    // A show or crash recovery can follow an import without a restart. Resolve the character and
+    // her outfit against the same live roster, including the rendering flags agentd reported.
+    const character = this.options.character(), { characters, worn } = this.options.config;
+    const config = { ...this.config, characters, worn };
     // A text-only character, or none, has nothing to show; stopped hides the loading panel without an error.
-    if (character === '' || this.config.characters.find((c) => c.id === character)?.renderEnabled === false) {
+    if (character === '' || characters.find((c) => c.id === character)?.renderEnabled === false) {
       // A load failure can also leave no launchable character. Do not call that an empty library.
       if (character) this.log('avatar idle=text');
-      else if (!this.config.characters.length && !this.config.warnings.length) this.log('avatar idle=empty');
+      else if (!characters.length && !config.warnings.length) this.log('avatar idle=empty');
       return this.setState({ kind: 'stopped' });
     }
     const link = this.options.link;
     if (!link.listening) return this.setState(failedState(link.startFailure ?? { code: 'link_start_failed' }, 'link_start_failed'));
-    const { executable, missing } = this.config.avatarExecutable !== null ? { executable: this.config.avatarExecutable, missing: '' }
-      : bundledRenderer(() => bundleExecutable(this.config.avatarApp), this.options.platform);
+    const { executable, missing } = config.avatarExecutable !== null ? { executable: config.avatarExecutable, missing: '' }
+      : bundledRenderer(() => bundleExecutable(config.avatarApp), this.options.platform);
     if (executable === null) return this.setState({ kind: 'failed', reason: missing, code: 'load_failed', detail: missing });
     const state = this.options.state();
-    this.launched = packageWorn(this.config, state, character);
+    this.launched = packageWorn(config, state, character);
     this.startupFailure = null;
-    const args = rendererArguments({ config: this.config, settings: this.options.settings(), state, character,
+    const args = rendererArguments({ config, settings: this.options.settings(), state, character,
       parentPid: process.pid, socketPath: link.path, captureDir: this.options.captureDir,
       placement: this.options.placement?.(character), platform: this.options.platform, tableSeat: this.options.tableSeat,
       previewRendezvous: this.options.previewRendezvous?.(), props: this.options.props?.(), bustScenes: this.options.bustScenes?.() });

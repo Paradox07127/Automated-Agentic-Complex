@@ -27,7 +27,7 @@ import { storedModSettings, withModSettings } from '../../common/looks.ts';
 import type { SwitchOutcome } from '../../common/switch.ts';
 import { HOST, SCHEME } from '../../common/ui.ts';
 import { NotSentError } from '../agentd/client.ts';
-import { forgetAppearance, pickFolder, type PickKind, readState, saveLastAppearance, savePickFolder } from '../placement/store.ts';
+import { forgetAppearance, forgetRemovedCharacter, pickFolder, type PickKind, readState, saveLastAppearance, savePickFolder } from '../placement/store.ts';
 import { fileFilter, filesOrFolderProperties } from '../platform/index.ts';
 import { lastAppearance } from '../renderer/looks.ts';
 import { LiveFollow } from '../stream/follow.ts';
@@ -853,6 +853,7 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
 
   /** Restarts the renderer and agentd when the library, now of `ids`, lacks the one they run as; whether it did. */
   function restartedWithout(ids: string[], current: string | null, why: string): boolean {
+    forgetRemovedCharacter(ctx.config.supportDir, ids);
     const { switcher: sw, supervisor } = ctx;
     if (ids.length > 0 && [sw.current, current].every((c) => c === null || ids.includes(c))) return false;
     ctx.log(`${why}: restarting children`);

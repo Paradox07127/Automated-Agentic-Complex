@@ -64,6 +64,14 @@ export function saveLastCharacter(supportDir: string, character: string): void {
   writeState(supportDir, { ...readState(supportDir), last_character: character });
 }
 
+/** An uninstalled package must not take over when imported again. Leave a damaged but installed choice alone. */
+export function forgetRemovedCharacter(supportDir: string, installed: readonly string[]): void {
+  const state = readState(supportDir);
+  if (typeof state.last_character !== 'string' || installed.includes(state.last_character)) return;
+  delete state.last_character;
+  writeState(supportDir, state);
+}
+
 /** What a window that picks files is for; each kind opens where its last one picked. */
 export type PickKind = 'character' | 'dance' | 'music' | 'mod' | 'video' | 'model' | 'program' | 'scope' | 'plugin' | 'workspace';
 
