@@ -5,6 +5,7 @@ import json
 import logging
 from pathlib import Path
 import queue
+import re
 import secrets
 import sqlite3
 import sys
@@ -672,6 +673,7 @@ class SessionManager:
                 "SELECT session_id, pinned, archived, revision FROM session_management")}
             newest = dict(store.execute("SELECT session_id, MAX(seq) FROM own_session_lines GROUP BY session_id"))
             rows = store.execute(f"SELECT {', '.join(COLUMNS)} FROM own_sessions").fetchall()
+            unread = store.execute("SELECT session_id, text FROM own_session_lines WHERE role = 'unread' ORDER BY seq").fetchall()
         for row in rows:
             saved = dict(zip(COLUMNS, row))
             session = OwnSession(saved["target"], saved["cwd"], saved["title"])
@@ -679,6 +681,7 @@ class SessionManager:
             pinned, archived, session.revision = managed.get(session.session_id, (False, False, 1))
             session.pinned, session.archived = bool(pinned), bool(archived)
             session.seq = newest.get(session.session_id, session.seq)
+            session.unread = [(words, lambda: None) for session_id, words in unread if session_id == session.session_id]
             if session.state in LIVE_STATES:
                 session.state = "interrupted"  # agentd ended
             self.sessions[session.session_id] = session
@@ -820,28 +823,39 @@ class SessionManager:
             with self.lock:
                 if joined in session.unread: session.unread.remove(joined)
             return False
-        self.add_line(session, "user", text)
+        with self.lock:  # "unread": a line of the user's that a restart puts back into session.unread
+            self.add_line(session, "unread" if joined in session.unread and session.run.job is None else "user", text)
         return True
 
     def read(self, session, text):
         """The engine has given its model this message of the user's: words that joined, or a turn's first with the unread before them."""
         with self.lock:
-            run = session.run
+            run, heard = session.run, []
             if run.prompt is not None:  # a turn's first message comes back first
-                heard = [run.heard, *(tell for _, tell in session.unread[:run.replayed])]
+                heard = [run.heard]
+                read = session.unread[:run.replayed]
                 del session.unread[:run.replayed]
                 run.prompt, run.replayed = None, 0
             elif session.target == "codex":
                 count = read_count(text, (words for words, _ in session.unread))
-                heard = [tell for _, tell in session.unread[:count]]
+                read = session.unread[:count]
                 del session.unread[:count]
             else:
-                heard = []
+                read = []
                 for i in range(len(session.unread)):
                     if session.unread[i][0].strip() == text.strip():
-                        heard.append(session.unread.pop(i)[1])
+                        read.append(session.unread.pop(i))
                         break
-        for tell in heard: tell()
+            self._not_unread(session, read)
+        for tell in (*heard, *(tell for _, tell in read)): tell()
+
+    def _not_unread(self, session, gone):
+        """Under lock: a restart does not restore these, which have left session.unread."""
+        with self.store.lock:
+            self.store.executemany("UPDATE own_session_lines SET role = 'user' WHERE session_id = ?1 AND seq = (SELECT MIN(seq)"
+                                   " FROM own_session_lines WHERE session_id = ?1 AND role = 'unread' AND text = ?2)",
+                                   [(session.session_id, words) for words, _ in gone])
+            self.store.commit()
 
     def _begin(self, session, run):
         """Under lock: the session is the run's from here on."""
@@ -887,8 +901,11 @@ class SessionManager:
                 run.phase = "running"
                 self.add_line(session, "user", text)
                 self.progress(session, "thinking", None)
-                run.prompt = "\n\n".join([*(words for words, _ in session.unread), told])
-                run.replayed = len(session.unread)
+                # Claude Code takes a command such as /compact only as the whole message: the words wait for the next one.
+                alone = session.target == "claude" and re.fullmatch(r"/[a-z][\w:-]*(\s.*)?", told, re.S)
+                waiting = [] if alone else session.unread
+                run.prompt = "\n\n".join([*(words for words, _ in waiting), told])
+                run.replayed = len(waiting)
                 backend.send(run.prompt)
             if created and backend.approval != (mode := self.approval(session)):  # chosen while it started
                 backend.set_approval_mode(mode)
@@ -1010,7 +1027,7 @@ class SessionManager:
         with self.lock, self.store.lock:
             if session_id not in self.sessions:
                 return None
-            rows = self.store.execute("SELECT seq, role, text, ts FROM own_session_lines"
+            rows = self.store.execute("SELECT seq, replace(role, 'unread', 'user'), text, ts FROM own_session_lines"
                                       " WHERE session_id = ? AND seq > ? ORDER BY seq", (session_id, after)).fetchall()
         return [dict(zip(("seq", "role", "text", "ts"), row)) for row in rows], rows[-1][0] if rows else max(after, 0)
 
@@ -1058,15 +1075,16 @@ class SessionManager:
             session.busy = False
             if backend is not None:
                 backend.client.stderr.clear()
-            job = None
+            job, dropped = None, []
             if session.run is not None:
                 session.run.phase, job = "idle", session.run.job
-            if job is not None: session.unread = []  # a job keeps its own (JobStore.resume)
+            if job is not None: dropped, session.unread = session.unread, []  # a job keeps its own (JobStore.resume)
             session.idle_since = time.monotonic()
             try:
                 if not self.progress(session, {"completed": "done", "interrupted": "idle"}.get(status, "error"), text,
                                      final=True):
                     self.save(session)
+                self._not_unread(session, dropped)
             except sqlite3.Error:
                 log.exception("own session %s: end of turn not stored", session.session_id)
         self.cancel_computer(session, "own_turn_end")

@@ -85,6 +85,50 @@ class TurnTest(OwnSessionTestCase):
         self.assertEqual(session.backend.sent[-1], "tests\n\nrun tests\n\ncontinue")
         self.assertEqual(heard, [0, 1, 2])
 
+    def test_a_restart_keeps_the_words_the_engine_has_not_read_and_none_of_a_job(self):
+        def restart():
+            manager.close(0)
+            manager.store.close()
+            return self.manager()
+
+        manager = self.manager()
+        with patch("sessions.own.CodexBackend", FakeProcess):
+            session, job, ended = (manager.create("codex", self.folder, "begin", mode="workspace_write", run=run)
+                                   for run in (None, SessionRun("job"), None))
+            for own, added in ((session, ("tests", "run tests", "tests", "lint")), (job, ("the job's",)), (ended, ("too late",))):
+                own.backend.steerable = True
+                for words in added:
+                    self.assertTrue(manager.steer(own, words))
+            manager.read(session, "tests")
+            manager.turn_ended(ended, "interrupted", None)
+            ended.backend = None
+            with patch("sessions.own.CodexBackend", side_effect=OSError):
+                self.assertEqual(manager.message(ended.session_id, "her work", SessionRun("job")), "failed")
+            shown = manager.lines(session.session_id, 0)
+            manager = restart()
+            self.assertEqual(manager.lines(session.session_id, 0), shown)
+            for own, told in ((session, "run tests\n\ntests\n\nlint\n\ncontinue"), (job, "continue"), (ended, "continue")):
+                self.assertEqual(manager.message(own.session_id, "continue"), "started")
+                self.assertEqual(manager.sessions[own.session_id].backend.sent, [told])
+            manager = restart()
+            self.assertEqual(manager.message(session.session_id, "one more"), "started")
+            self.assertEqual(manager.sessions[session.session_id].backend.sent, ["one more"])
+
+    def test_a_claude_command_goes_alone_and_the_unread_words_wait_for_the_next_message(self):
+        manager = self.manager()
+        with patch("sessions.own.ClaudeBackend", FakeProcess):
+            session = manager.create("claude", self.folder, "begin", mode="workspace_write")
+        session.backend.steerable = True
+        self.assertTrue(manager.steer(session, "run tests"))
+        manager.turn_ended(session, "interrupted", None)
+        sent = session.backend.sent
+        for words, prompt in (("/compact keep the plan", "/compact keep the plan"),
+                              ("/Users/me/notes.md is new", "run tests\n\n/Users/me/notes.md is new")):
+            del sent[:]
+            self.assertEqual(manager.message(session.session_id, words), "started")
+            self.assertEqual(sent, [prompt])
+            manager.turn_ended(session, "completed", "done")
+
     def test_a_failed_codex_follow_up_reports_its_masked_error(self):
         manager = self.manager(script_argv(WAITING_CODEX))
         with patch("sessions.own.CodexBackend", FakeProcess):
