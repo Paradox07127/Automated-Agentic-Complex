@@ -95,14 +95,10 @@ def write(work, model, drawn):
     for part, name, block in drawn:
         packed, stray, layer = {}, strays(work, part.kind, name.split('/', 1)[1]), part.kind == 'overlay'
         def mine(d):return d['mesh'] == name and d['indices']['file'] == block
-        draws = [(i, d) for i, d in enumerate(work.source['draws']) if mine(d)]
         # Only the colour of a layer is drawn: no outline, no depth, no shadow.
-        if gone := {i for i, d in draws if layer and d['pass_name'] != 'ForwardLit' or d['material'] in stray}:
-            for p in work.graph['passes']:
-                if 'draws' in p:p['draws'] = [i for i in p['draws'] if i not in gone]
-                if 'geometry' in p:p['geometry'] = [g for g in p['geometry'] if not (mine(g) and (layer or g['material'] in stray))]
+        outfit_compose.remove_draws(work.source, work.graph, lambda d: mine(d) and (layer and d['pass_name'] != 'ForwardLit' or d['material'] in stray))
         if layer:continue
-        draws = [(i, d) for i, d in draws if i not in gone]
+        draws = [(i, d) for i, d in enumerate(work.source['draws']) if mine(d)]
         holes = None if part.kind == 'glass' else alpha(model.materials[part.material])
         if holes is None:continue
         depth = next(d for _, d in draws if d['pass_name'] == 'PreGBuffer'); clipped = part.kind == 'cut' and depth['queue'] == CLIPPED

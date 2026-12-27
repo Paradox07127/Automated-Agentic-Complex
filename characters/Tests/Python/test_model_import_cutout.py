@@ -1,10 +1,11 @@
 """Materials of a user's model that are see-through or glow, and her skin's colour on every part."""
+from types import SimpleNamespace
 import unittest
 
 import numpy as np
 
 import test_model_import as vrm_box
-from agentic_complex_build.model_import import kit, parts
+from agentic_complex_build.model_import import cutout, kit, parts
 
 
 def picture(alpha, rgb=(40, 60, 160)):
@@ -56,6 +57,21 @@ class ModelCutout(unittest.TestCase):
             for m, rgb in zip(model.materials, (face, body)):m.color = picture(np.full((4, 4), 255), rgb)
             made = {p.kind: np.frombuffer(p.textures['_BaseMap'].data, np.uint8)[:3].astype(int) for p in kit.parts(model, parts.decide(model))}
             self.assertLess(abs(made['face']-made['skin']*kit.SKIN/kit.BODY-(np.array(face)-body)).max(), 4, face); np.testing.assert_allclose(made['face'], kit.SKIN, atol=3)
+
+    def test_the_package_lists_no_draw_that_its_frame_leaves_out(self):
+        """The host refuses a mesh with a draw in the manifest that no pass has. The base's brow has a second material, its face's."""
+        def draw(mesh, block, material, stage, queue=2000):return dict(mesh=mesh, indices=dict(file=block), material=material, pass_name=stage, queue=queue, resources=[])
+        both = [(m, stage) for m in ('face', 'brow') for stage in ('ForwardLit', 'PreGBuffer', 'CharacterOutline')]
+        draws = [draw('brow', m, m, stage) for m, stage in both]+[draw('new/brow', 'drawn', m, stage) for m, stage in both]
+        draws += [draw('new/overlay', 'blush', 'overlay', stage, 3000) for stage in ('ForwardLit', 'CharacterOutline')]+[draw('new/face', 'head', 'face', 'ForwardLit')]
+        graph = dict(passes=[dict(id='frame', draws=list(range(len(draws)))), dict(id='shadow', geometry=[draw('new/brow', 'drawn', m, 'ShadowCaster') for m in ('face', 'brow')])], sampler_overrides={},
+                     frame_inputs=dict(visible_draws=list(range(len(draws))), state_overrides=[dict(draw_index=len(draws)-1)], overrides=[]))
+        work = SimpleNamespace(source=dict(draws=draws), graph=graph); model = SimpleNamespace(materials=[SimpleNamespace(alpha='opaque')])
+        cutout.write(work, model, [(kit.Part('b', 'brow', 0), 'new/brow', 'drawn'), (kit.Part('o', 'overlay', 0), 'new/overlay', 'blush')])
+        left = work.source['draws']; self.assertEqual(sorted(graph['passes'][0]['draws']), list(range(len(left))))
+        self.assertEqual([(d['mesh'], d['material'], d['pass_name']) for d in left if d['mesh'] != 'brow'],
+                         [('new/brow', 'brow', stage) for _, stage in both[3:]]+[('new/overlay', 'overlay', 'ForwardLit'), ('new/face', 'face', 'ForwardLit')])
+        self.assertEqual([g['material'] for g in graph['passes'][1]['geometry']], ['brow']); self.assertEqual([left[o['draw_index']]['mesh'] for o in graph['frame_inputs']['state_overrides']], ['new/face'])
 
 
 if __name__ == '__main__':

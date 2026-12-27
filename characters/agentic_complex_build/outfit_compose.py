@@ -241,12 +241,13 @@ def rekey_draws(table, index):
     return out
 
 
-def remove_meshes(source, graph, palette, gone):
-    """Delete the meshes `gone` accepts, renumbering every draw index left."""
-    index = {i: n for n, i in enumerate(i for i, d in enumerate(source['draws']) if not gone(d['mesh']))}
+def remove_draws(source, graph, gone):
+    """Delete the draws and shadow casters `gone` accepts, renumbering every draw index left."""
+    index = {i: n for n, i in enumerate(i for i, d in enumerate(source['draws']) if not gone(d))}
     source['draws'] = [d for i, d in enumerate(source['draws']) if i in index]
     for schedule in graph['passes']:
         if 'draws' in schedule:schedule['draws'] = [index[i] for i in schedule['draws'] if i in index]
+        if 'geometry' in schedule:schedule['geometry'] = [e for e in schedule['geometry'] if not gone(e)]
         for field in ('texture_bindings', 'sampler_overrides'):
             if field in schedule:schedule[field] = rekey_draws(schedule[field], index)
     graph['sampler_overrides'] = rekey_draws(graph['sampler_overrides'], index)
@@ -254,9 +255,11 @@ def remove_meshes(source, graph, palette, gone):
     inputs['visible_draws'] = [index[i] for i in inputs['visible_draws'] if i in index]
     for field in ('state_overrides', 'overrides'):
         inputs[field] = [dict(o, draw_index=index[o['draw_index']]) for o in inputs[field] if o['draw_index'] in index]
+
+
+def remove_meshes(source, graph, palette, gone):
+    remove_draws(source, graph, lambda d: gone(d['mesh']))
     palette['meshes'] = [m for m in palette['meshes'] if not gone(m['mesh'])]
-    for schedule in graph['passes']:
-        if 'geometry' in schedule:schedule['geometry'] = [e for e in schedule['geometry'] if not gone(e['mesh'])]
 
 
 def remove_appearance(source, graph, palette, pack, appearance_id, mod_settings):
