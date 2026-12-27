@@ -24,9 +24,9 @@
     "weekOff": "Weekly reports are off"
   },
   "errors": {
-    "title": "Errors",
-    "emptyToday": "No errors today",
-    "emptyDay": "No errors this day",
+    "title": "Chat and task errors",
+    "emptyToday": "No chats or tasks failed today",
+    "emptyDay": "No chats or tasks failed that day",
     "kind": {
       "task": "Task",
       "run": "AI Engine Run",
@@ -108,8 +108,8 @@
       "done": "Completed Tasks",
       "toDone": "View completed tasks",
       "err": "Errors",
-      "errNone": "No errors",
-      "toErr": "View the error list",
+      "errNone": "Chats & tasks",
+      "toErr": "View chat and task errors",
       "mem": "New Memories",
       "toMem": "Go to Memory",
       "cost": "Model Cost",

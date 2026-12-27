@@ -23,9 +23,9 @@
     "weekOff": "周报没有开启"
   },
   "errors": {
-    "title": "异常记录",
-    "emptyToday": "今日无异常记录",
-    "emptyDay": "当日无异常记录",
+    "title": "对话和任务异常",
+    "emptyToday": "今天的对话和任务没有出错",
+    "emptyDay": "这天的对话和任务没有出错",
     "kind": {
       "task": "任务",
       "run": "AI 引擎运行",
@@ -105,8 +105,8 @@
       "done": "已完成任务",
       "toDone": "查看已完成的任务",
       "err": "异常",
-      "errNone": "无异常记录",
-      "toErr": "查看异常列表",
+      "errNone": "对话和任务",
+      "toErr": "查看对话和任务异常",
       "mem": "新增记忆",
       "toMem": "前往记忆",
       "cost": "模型用量费用",
