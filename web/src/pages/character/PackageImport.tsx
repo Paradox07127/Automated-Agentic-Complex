@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { getBridge } from '../../bridge';
 import { get } from '../../bridge/agentd';
 import type { HeldKind, InspectRequest, ModelImportResult } from '../../bridge/character';
+import { renderedCharacter } from '../../data/runtimeSnapshot';
 import type { CharacterProfile, WireRuntimePublic } from '../../domain';
 import { bridgeFailure, parseFailure } from '../../domain/errorText';
 import { converting, importFlow } from '../../features/character/conversion';
@@ -19,11 +20,12 @@ import type { NewOutfit } from './useOutfitImport';
 /** `look`: a model someone wears as a look, no character. */
 export type Rebuild = Pick<CharacterProfile, 'id' | 'name' | 'head'> & { look?: boolean };
 interface Confirm { at: 'confirm'; held: Held; choices: Choices; rebuild: Rebuild | null; failure: ImportFailure | null; reading: boolean }
+type Desk = 'current' | 'hidden' | 'visible' | null;
 type Phase =
   | { at: 'reading' }
   | Confirm
   | { at: 'running'; name: string; rebuild: boolean }
-  | { at: 'made'; made: Made; desk: boolean; engine: boolean };
+  | { at: 'made'; made: Made; desk: Desk; engine: boolean };
 
 interface Tally { installed: string[]; done: number; skipped: number; failed: string[]; notes: string[]; lost: string[]; gone: string[] }
 
@@ -47,6 +49,15 @@ const lostText = ({ lost, gone }: Pick<Made, 'lost' | 'gone'>) =>
   lost.map((name) => i18next.t('character:packages.sum.lost', { name })).join('') +
   gone.map((name) => i18next.t('character:packages.sum.gone', { name })).join('');
 const showHer = (toast: Toast) => void getBridge().avatar.setVisible(true).catch(sceneFailed(i18next.t('character:name.show'), toast));
+const importedDesk = async (id: string): Promise<Desk> => {
+  const { app, character } = getBridge();
+  const s = await app.runtime();
+  if (s.character.current !== id) return null;
+  if (!s.visibility.hidden) return renderedCharacter(s) === id ? 'visible' : 'current';
+  // Hiding stops the renderer, so only the newly installed package can tell whether it can be shown.
+  const canShow = (await character.list()).some((c) => c.active && c.id === id && c.renderEnabled !== false);
+  return canShow ? 'hidden' : 'current';
+};
 const openEngine = () => navigate({ page: 'settings', group: 'kernel' });
 
 const copied = (c: FileChoice) => {
@@ -221,10 +232,10 @@ export function usePackageImport(toast: Toast, onChanged: (installed: string[]) 
     return live.current && go && made.id !== her?.id ? () => go({ id: made.id, name: made.name, en: '', active: false }) : null;
   };
   const present = async (made: Made) => {
-    // An unread roster or runtime only leaves the line out: the import itself is done.
+    // An unread runtime only leaves the line out: the import itself is done.
     // The first-run guide shows who is on the desktop on its own page, and its next step is the AI engine.
-    const [desk, engine] = inGuide() ? [false, false] : await Promise.all([
-      getBridge().character.list().then((all) => all.find((c) => c.active)?.id === made.id, () => false),
+    const [desk, engine] = inGuide() ? [null, false] : await Promise.all([
+      importedDesk(made.id).catch(() => null),
       // As the quick input: a route still probing may yet answer.
       get<WireRuntimePublic>('/character/runtime').then(({ routes: { chat: r } }) => !r.ready && !!r.error && !r.error.endsWith('_pending'), () => false),
     ]);
@@ -232,9 +243,9 @@ export function usePackageImport(toast: Toast, onChanged: (installed: string[]) 
     if (live.current && shown.current?.at === 'running') return setPhase({ at: 'made', made, desk, engine });
     // The toast may outlast the page and the character it was shown over.
     const press = () => (live.current ? switchTo(made)?.() : navigate({ page: 'character', pane: 'manage' }));
-    const done = (desk ? i18next.t('character:importer.madeOnDesk', { made: madeText(made), ta: pronounOf(made.gender) }) : madeText(made)) + lostText(made);
+    const done = (desk === 'visible' ? i18next.t('character:importer.madeOnDesk', { made: madeText(made), ta: pronounOf(made.gender) }) : madeText(made)) + lostText(made);
     const text = engine ? i18next.t('character:importer.withNext', { made: done, next: i18next.t('character:importer.noEngine', { ta: pronounOf(made.gender) }) }) : done;
-    const action = desk ? { label: i18next.t('character:name.show'), onClick: () => showHer(toast) } : to ? { label: switchText(made), onClick: press } : engine ? { label: i18next.t('character:importer.openEngine'), onClick: openEngine } : undefined;
+    const action = desk === 'hidden' ? { label: i18next.t('character:name.show'), onClick: () => showHer(toast) } : to ? { label: switchText(made), onClick: press } : engine ? { label: i18next.t('character:importer.openEngine'), onClick: openEngine } : undefined;
     toast(text, { severity: made.lost.length + made.gone.length > 0 ? 'warning' : 'success', action });
   };
 
@@ -429,7 +440,8 @@ export function usePackageImport(toast: Toast, onChanged: (installed: string[]) 
   else if (phase?.at === 'made') {
     const { made, desk, engine } = phase;
     const to = desk ? null : switchTo(made);
-    node = <MadeWindow made={made} onClose={() => setPhase(null)} onSwitch={to && (() => (setPhase(null), to()))} onShow={desk ? () => showHer(toast) : null} onEngine={engine ? () => (setPhase(null), openEngine()) : null} />;
+    node = <MadeWindow made={made} onDesk={desk === 'visible'} onClose={() => setPhase(null)} onSwitch={to && (() => (setPhase(null), to()))}
+      onShow={desk === 'hidden' ? () => (setPhase(null), showHer(toast)) : null} onEngine={engine ? () => (setPhase(null), openEngine()) : null} />;
   }
   return {
     start,

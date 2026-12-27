@@ -24,6 +24,9 @@ export function useBackendRecovering(down: boolean): boolean {
 
 const latest = new WeakMap<AgenticComplexBridge, RuntimeSnapshot>();
 
+/** The last character the renderer confirmed can outlive its process, for example after hiding the character. */
+export const renderedCharacter = (s: RuntimeSnapshot | null) => s?.processes.avatar.state === 'running' ? s.character.shown : null;
+
 const subscribe = (changed: () => void) => {
   const bridge = getBridge();
   return bridge.app.onRuntime((s) => {

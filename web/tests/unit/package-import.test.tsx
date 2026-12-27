@@ -142,7 +142,16 @@ describe('usePackageImport', () => {
     expect(screen.queryByRole('dialog')).toBeNull();
   });
 
-  it('names each import the new package could not take in the result', async () => {
+  it.each(['visible', 'hidden', 'text', 'hidden text'] as const)('reports lost imports and only offers to show a hidden model (%s)', async (state) => {
+    const runtime = await bridge.app.runtime();
+    // Hiding the character stops the renderer. A switch while hidden need not have shown the current one yet.
+    runtime.visibility.hidden = state.startsWith('hidden');
+    if (state !== 'visible') runtime.processes.avatar.state = 'stopped';
+    if (runtime.visibility.hidden) runtime.character.shown = null;
+    const roster = await bridge.character.list();
+    vi.spyOn(bridge.character, 'list').mockResolvedValue(roster.map((c) => ({ ...c, renderEnabled: !state.endsWith('text') })));
+    vi.spyOn(bridge.app, 'runtime').mockResolvedValue(runtime);
+    const show = vi.spyOn(bridge.avatar, 'setVisible');
     answer(CANDIDATES.slice(1, 2), [{ index: 1, source: '/picked/si', name: '较新', id: 'si', outcome: 'installed', notCarriedOver: ['雨衣', '跳舞'] }]);
     render(<Harness />);
     await click(screen.getByRole('button', { name: '开始' }));
@@ -151,6 +160,13 @@ describe('usePackageImport', () => {
     const made = await screen.findByRole('dialog', { name: '「较新」已导入' });
     expect(made.textContent).toContain('「雨衣」没能带过来');
     expect(made.textContent).toContain('「跳舞」没能带过来');
+    expect(made.textContent?.includes('现在在桌面上')).toBe(state === 'visible');
+    const button = within(made).queryByRole('button', { name: '显示角色' });
+    if (state === 'hidden') {
+      await click(button!);
+      expect(show).toHaveBeenCalledWith(true);
+      expect(screen.queryByRole('dialog')).toBeNull();
+    } else expect(button).toBeNull();
   });
 });
 

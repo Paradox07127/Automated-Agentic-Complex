@@ -631,7 +631,7 @@ export interface Made {
 export const madeText = (m: Made) => i18next.t(m.rebuilt ? 'character:importer.rebuilt' : 'character:importer.done', { name: m.name });
 export const switchText = (m: Made) => (m.gender ? i18next.t('character:importer.switchTo', { ta: pronounOf(m.gender) }) : i18next.t('character:importer.switchToUnknown'));
 
-export function MadeWindow({ made, onSwitch, onShow, onEngine, onClose }: { made: Made; onSwitch: (() => void) | null; onShow: (() => void) | null; onEngine: (() => void) | null; onClose: () => void }) {
+export function MadeWindow({ made, onDesk, onSwitch, onShow, onEngine, onClose }: { made: Made; onDesk: boolean; onSwitch: (() => void) | null; onShow: (() => void) | null; onEngine: (() => void) | null; onClose: () => void }) {
   const { t } = useTranslation(['character', 'common']);
   return (
     <Pop
@@ -659,7 +659,7 @@ export function MadeWindow({ made, onSwitch, onShow, onEngine, onClose }: { made
       <div className={styles.body}>
         <div className={styles.made}>
           <CharacterArt src={made.art} name={made.name} kind="head" w={132} h={132} />
-          {onShow && <p>{t('importer.onDesk', { ta: pronounOf(made.gender) })}</p>}
+          {onDesk && <p>{t('importer.onDesk', { ta: pronounOf(made.gender) })}</p>}
           {onEngine && <p>{t('importer.noEngine', { ta: pronounOf(made.gender) })}</p>}
           {onEngine && (
             <Btn variant="link" go onClick={onEngine}>

@@ -6,7 +6,7 @@ import { canContinue, StopConfirm } from '../../features/task';
 import { appNow } from '../../bridge/clock';
 import { CONVERSATIONS_KEY } from '../../data/conversations';
 import { opensFiles } from '../../data/runtime';
-import { useRuntimeSnapshot } from '../../data/runtimeSnapshot';
+import { renderedCharacter, useRuntimeSnapshot } from '../../data/runtimeSnapshot';
 import { codeText } from '../../domain/errorText';
 import { canRetry, failedOf } from '../../domain/replyFailure';
 import { DAY } from '../../domain/units';
@@ -118,7 +118,7 @@ export function ChatPage() {
     refetchTasks();
   };
   const shell = useRuntimeSnapshot();
-  const onDesk = shell?.processes.avatar.state === 'running' && !shell.visibility.hidden ? shell.character.shown : null;
+  const onDesk = shell?.visibility.hidden ? null : renderedCharacter(shell);
   const speaking = shell?.avatar.speaking === true;
   const agentd = shell?.processes.agentd;
   const textOnly = plugins.voice && shell?.tts.state === 'off' && !shell.tts.muted && shell.tts.reason === 'breeze_model_absent';

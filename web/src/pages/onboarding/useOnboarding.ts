@@ -3,7 +3,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { getBridge, type CharacterEntry, type DesktopState, type OnboardingStep } from '../../bridge';
 import { explain } from '../../domain/errorText';
 import { ROSTER_KEY, useRoster } from '../../data/roster';
-import { useRuntimeSnapshot } from '../../data/runtimeSnapshot';
+import { renderedCharacter, useRuntimeSnapshot } from '../../data/runtimeSnapshot';
 import { switchCharacter } from '../../features/character/switchCharacter';
 import { RUNTIME_DOWN } from '../../features/character/useHostCharacter';
 import i18next from '../../i18n';
@@ -106,7 +106,7 @@ export function useOnboarding() {
       : !runtime || !current ? 'unread'
       : runtime.visibility.hidden ? 'hidden'
       : RUNTIME_DOWN.has(runtime.processes.avatar.state) ? 'offline'
-      : runtime.character.shown === current.id ? 'here' : 'appearing';
+      : renderedCharacter(runtime) === current.id ? 'here' : 'appearing';
   return {
     step, goto, done, busy, finishError, finish, elsewhere, characters, rosterError, current, readCharacters, pick, desk,
     importPackage: () => packages.start(),
