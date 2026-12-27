@@ -395,10 +395,14 @@ def switches(file, left_out):
 
 
 def expressions(moves):
+    # It takes this module's sizes.
+    from . import humanoid as general
+    def plain(name):return re.sub('[-.]', '', key(name)).lower()
     out, by = {n: n for n in moves}, {}
-    for n in moves:by.setdefault(key(n), n)
+    for n in moves:by.setdefault(plain(n), n)
     for standard, wanted in names()['expressions'].items():
-        found = next((by[key(w)] for w in wanted if key(w) in by), None)
+        # A name two moods list goes to the first.
+        found = next((by[w] for w in [plain(w) for w in wanted]+general.SHAPES[standard].split() if w in by and out[by[w]] == by[w]), None)
         # A file may use a standard name itself.
         if standard not in moves and found is not None:out[found] = standard
     return out

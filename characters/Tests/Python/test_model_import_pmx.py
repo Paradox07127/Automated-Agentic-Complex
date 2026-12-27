@@ -151,6 +151,18 @@ class PmxImport(unittest.TestCase):
         self.assertEqual([(s.name, s.shows, s.hides) for s in model.switches], [('脱上着', [], [1]), ('照れ', [2], [])])
         self.assertEqual(model.materials[2].factor[3], 1); self.assertIn(2, {m.material for m in model.meshes}); self.assertEqual(model.left_out, ['material_morph:薄く'])
 
+    def test_expressions_are_known_in_the_languages_authors_name_them_in(self):
+        order = ('blink', 'blinkLeft', 'blinkRight', 'aa', 'ih', 'ou', 'ee', 'oh', 'happy', 'angry', 'sad', 'relaxed', 'surprised')
+        for named in (('まばたき', 'ウィンク２', 'ｳｨﾝｸ２右', 'あ', 'い', 'う', 'え', 'お', '笑い', '怒り', '困る', 'なごみ', 'びっくり'),
+                      ('眨眼', '左眨眼', '右眨眼', '啊', '咿', '呜', '诶', '哦', '微笑', '生气', '悲伤', '平静', '惊讶'),
+                      ('眨眼', '左眼閉', '右眼閉', '啊', '咿', '嗚', '誒', '喔', '笑容', '生氣', '難過', '放鬆', '驚訝'),
+                      ('눈 깜빡임', '왼쪽 윙크', '오른쪽 윙크', '아', '이', '우', '에', '오', '웃음', '화남', '슬픔', '편안', '놀람'),
+                      ('Blink', 'Wink', 'Wink Right', 'A', 'I', 'U', 'E', 'O', 'Smile', 'Anger', 'Sadness', 'Calm', 'Surprise'),
+                      ('blink', 'wink_L', 'wink.R', 'mouth_a', 'mouth_i', 'mouth_u', 'mouth_e', 'mouth_o', 'joy', 'angry', 'sorrow', 'fun', 'surprised')):
+            with self.subTest(named[0]+named[8]):self.assertEqual(pmx.expressions(dict.fromkeys(named)), dict(zip(named, order)))
+        # Between the two smiles the plain one is the mood.
+        self.assertEqual(pmx.expressions(dict.fromkeys(('微笑', '笑'))), {'微笑': 'relaxed', '笑': 'happy'})
+
     def test_a_zip_in_an_old_encoding_finds_its_textures(self):
         for encoding, folder, picture in (('cp932', 'モデル', 'ソ表.png'), ('gbk', '模型', '衣服颜色.png')):
             figure = Figure(); figure.textures = ['tex\\'+picture]; held = figure.bytes()
