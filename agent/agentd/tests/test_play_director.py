@@ -4,7 +4,7 @@ import unittest
 import support  # noqa: F401
 from play import blackjack as bj
 from play.blackjack import CHARACTER
-from play.director import RAISE_HAND, TAKE_CARD, Director, guest_actions, table
+from play.director import RAISE_HAND, TAKE_CARD, Director, beats, guest_actions, table
 from test_blackjack import Rigged
 from support import fetch
 
@@ -66,6 +66,26 @@ class TableTest(unittest.TestCase):
         self.assertFalse(guest_actions(game))
         game["history"] = [{"seat": 2, "action": "play"}]
         self.assertEqual(guest_actions(game), [RAISE_HAND])
+
+    def test_the_table_ends_each_step_as_the_game_has_it(self):
+        played = bj.Game(Rigged([10, 5], [2]))
+        played._gain_relic("user", "R24")
+        played._seats[CHARACTER].stood = True
+        timers, shown = Timers(), []
+        director = Director(lambda name, data: shown.append(data["cards"]) if name == "cards" else None, lambda *a, **k: None,
+                            lambda *a: None, lambda: 1, lambda: "t", lambda: False, timers)
+        director.step(played.snapshot(), lambda: True)
+        played.act(bj.HIT)  # the card R24 gains comes after the last draw, and the first deal's beats still wait
+        director.step(played.snapshot(), lambda: True)
+        timers.run()
+        self.assertEqual(shown[-1], table(played.snapshot(), len(played.snapshot()["events"]))["cards"])
+        director.step(played.snapshot() | {"events": []}, lambda: True)
+        self.assertEqual(shown[-1], table(played.snapshot(), 99)["cards"])
+
+    def test_a_guest_s_win_is_a_loss_for_her(self):
+        game = bj.Game(Rigged([10], [2]), 1).snapshot()
+        self.assertEqual([beats({"type": kind, "winner": "guest1"}, game)[0][0] for kind in ("round_end", "game_end")], ["smug", "sad"])
+        self.assertEqual(beats({"type": "game_end", "winner": None}, game)[0][0], "puzzled")
 
     def test_a_draw_moves_only_the_acting_guest_even_with_an_empty_seat(self):
         game = {"guests": [None, "guest"], "events": [{"type": "draw", "side": "guest2"}]}

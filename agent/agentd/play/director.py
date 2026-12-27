@@ -145,11 +145,11 @@ def beats(event, game, takes=False):
     if kind == "round_end":
         if event["winner"] == CHARACTER:
             return [("happy", USER_LOOK, None)]
-        if event["winner"] == USER:
+        if event["winner"]:
             return [("sad" if game["sides"][CHARACTER]["busted"] else "smug", _at(ASIDE), None)]
         return [("puzzled", None, None)]
     if kind == "game_end":
-        return [("happy" if event["winner"] == CHARACTER else "sad" if event["winner"] == USER else "puzzled",
+        return [("happy" if event["winner"] == CHARACTER else "sad" if event["winner"] else "puzzled",
                  USER_LOOK, None)]
     return []
 
@@ -163,6 +163,7 @@ class Director:
         self._lock = threading.Lock()
         self._step = 0
         self._timers = []
+        self._shown = None  # the last cards published
 
     def step(self, game, body):
         with self._lock:
@@ -187,6 +188,11 @@ class Director:
                 else:
                     planned.append((at, event, beat, cards))
                     at += BEAT
+        if game and game["phase"] == "play":
+            # A beat this step cut short, or a blessing after the last card event, leaves the table behind the game.
+            cards = table(game, len(game["events"]))
+            if cards != next((c for *_, c in reversed(planned) if c is not None), self._shown):
+                planned.append((at, {"type": "table"}, (None, None, None), cards))
         trace_id = self._new_trace()
         for at, event, beat, cards in planned:
             if at == 0:
@@ -223,6 +229,7 @@ class Director:
         if action is not None and body():
             self._perform(action, trace_id)
         if cards is not None:
+            self._shown = cards
             self._publish("cards", {**cards, "turn_generation": generation, "trace_id": trace_id})
             places = [row["place"] for row in cards["cards"]]
             self._trace("table.cards", trace_id, attrs={

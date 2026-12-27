@@ -9,8 +9,9 @@ RANDOM = "random"
 
 
 class Effects:
-    def __init__(self, game, name, relic):
-        self.game, self.name, self.relic = game, name, relic
+    def __init__(self, game, name, relic, reason):
+        """reason: the gold events' own, "settle" for what a round's settle pays."""
+        self.game, self.name, self.relic, self.reason = game, name, relic, reason
         self.seat, self.rng = game._seats[name], game._rng
         self.hand, self.deck = self.seat.hand, self.seat.deck
         self.effects, self.saved = [], False
@@ -69,12 +70,11 @@ class Effects:
 
     def set_points(self, n):
         before = self.seat.points
-        while self.seat.points != n:
-            self.seat.bonus += n - self.seat.points
+        self.seat.bonus, self.seat.counted = n, list(self.seat.hand)
         self._log("points", n - before)
 
     def gold(self, n):
-        applied = self.game._gold(self.name, n, "relic")
+        applied = self.game._gold(self.name, n, self.reason)
         if applied:
             self._log("gold", applied)
 

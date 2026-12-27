@@ -19,7 +19,7 @@ SETTLE = ((1, 1, 6, 5, 3), (2, 2, 6, 5, 3), (4, 3, 6, 5, 3), (6, 3, 8, 7, 5), (7
 
 
 class IllegalAction(ValueError):
-    pass
+    code = "illegal_action"
 
 
 def hand_points(hand, cap=SCORE_CAP):
@@ -50,6 +50,7 @@ class _Seat:
 
     def new_round(self):
         self.round_cap = self.round_extra = self.bonus = 0
+        self.counted = []  # the cards whose points a blessing's set score, now in bonus, replaced
         self.stood = self.bust = False
         self.drawn = []
         self.lost = 0
@@ -60,14 +61,17 @@ class _Seat:
 
     @property
     def points(self):
-        return hand_points(self.hand, self.cap - self.bonus) + self.bonus
+        return hand_points(self._open(), self.cap - self.bonus) + self.bonus
+
+    def _open(self):
+        return [c for c in self.hand if c not in self.counted]
 
     def can_draw(self):
         return bool(self.deck) and (len(self.hand) < HAND_CAP or "R95" in self.relics)
 
     @property
     def minimum(self):
-        return sum(card_points(c["rank"]) for c in self.hand) + self.bonus
+        return sum(card_points(c["rank"]) for c in self._open()) + self.bonus
 
     def bust_pct(self):
         """The game's 爆牌概率: the share of the pile one draw would bust with, ace 1, before what the draw itself fires."""
@@ -84,7 +88,8 @@ class _Seat:
 class Game:
     def __init__(self, rng, extras=0):
         self._rng = rng
-        self.names = SEATS + ("guest1", "guest2")[:extras]
+        # Round the table from the user's left; the guests sit at her sides.
+        self.names = (USER, "guest1", CHARACTER, "guest2")[:2 + extras] if extras else SEATS
         self._seats = {name: _Seat() for name in self.names}
         self.user_place = None
         self.dealer = rng.choice(self.names)
@@ -133,6 +138,9 @@ class Game:
         self.summary = False
         if self.phase == "round_over":
             self._open_shop()
+        else:
+            for seat in self._seats.values():
+                self._fold(seat)
 
     def shop(self, action, slot=None, choice=None):
         user = self._seats[USER]
@@ -371,7 +379,7 @@ class Game:
             handler = relics.HANDLERS.get(relic, {}).get(trigger)
             if handler is None or only is not None and relic != only:
                 continue
-            fx = relics.Effects(self, name, relic)
+            fx = relics.Effects(self, name, relic, "settle" if trigger == "settle" else "relic")
             handler(fx, **kw)
             saved = saved or fx.saved
             if fx.effects:
@@ -436,6 +444,7 @@ class Game:
         self.phase = "shop"
         for seat in self._seats.values():
             self._fold(seat)
+            seat.new_round()
         self._emit({"type": "shop_start", "round": self.round})
         for name in self._order():
             self._fire(name, "shop_enter")
@@ -444,7 +453,7 @@ class Game:
             seat.visit.ready = seat.hp == 0
         self._tidy()
         # The two extra opponents shop independently without waiting on the character's animation.
-        for name in self.names[2:]:
+        for name in [name for name in self.names if name not in SEATS]:
             while self.phase == "shop" and not self._seats[name].visit.ready:
                 for step in character_policy.shop_steps(self._view(name), self._rng):
                     self._purchase(name, step)

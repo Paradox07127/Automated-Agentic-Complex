@@ -144,7 +144,7 @@ def answer(view, pending):
                 aces = sum(c["rank"] == 1 for c in side["hand"]) + (pending["offer"][k]["rank"] == 1)
                 return low + 10 * min(aces, (cap + raised - low) // 10)
             return max(fit, key=score)
-        return min(range(len(brought)), key=lambda k: brought[k][0])
+        return min(range(len(brought)), key=lambda k: (pending["offer"][k]["enh"] != "rewind", brought[k][0]))
     if kind == "rewind":
         return "discard" if side["points"] > side["score_cap"] else "keep"
     if kind == "suit":

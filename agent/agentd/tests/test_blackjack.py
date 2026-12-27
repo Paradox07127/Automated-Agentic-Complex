@@ -74,6 +74,54 @@ class RoundTest(unittest.TestCase):
         self.assertEqual([snap['sides'][s]['hp'] for s in (USER, CHARACTER)], [bj.MAX_HP - 1, bj.MAX_HP])
 
 
+class CarryOverTest(unittest.TestCase):
+    def settled(self, hand, relics=()):
+        game = bj.Game(Rigged([2, 3], [10, 7]))
+        seat = game._seats[USER]
+        for relic in relics:
+            game._gain_relic(USER, relic)
+        seat.hand = h(*hand)
+        game._settle()
+        return game, seat
+
+    def test_a_card_the_bust_saver_already_counted_takes_no_points_with_it(self):
+        game = bj.Game(Rigged([10, 10, 5, 2], [10, 7]))
+        for relic in ('R95', 'R96'):
+            game._gain_relic(USER, relic)
+        seat = game._seats[USER]
+        while len(seat.drawn) < 4:
+            points = seat.points
+            game._draw(USER, forced=False)
+        self.assertEqual((points, seat.points, len(seat.hand)), (1, 3, 3))
+
+    def test_the_shop_starts_with_no_points_of_the_last_round(self):
+        game, _ = self.settled([(7, 'spades'), (7, 'hearts'), (7, 'clubs')], ['R54'])
+        game.end_summary()
+        self.assertEqual(game.snapshot()['sides'][USER]['points'], 0)
+
+    def test_the_gold_a_blessing_pays_at_the_settle_counts_as_the_settle_s(self):
+        game, _ = self.settled([(10, 'spades')], ['R93'])
+        self.assertIn((3, 'settle'), [(e['delta'], e['reason']) for e in game._events if e['type'] == 'gold' and e['side'] == USER])
+
+    def test_the_final_deck_holds_no_card_that_left_it(self):
+        game = bj.Game(Rigged([2, 3], [10, 7]))
+        seat = game._seats[USER]
+        game._gain_relic(USER, 'R56')
+        seat.hp, seat.stood, seat.bust = 1, True, True
+        kept = len(seat.deck)
+        game._settle()
+        self.assertEqual(game.phase, 'game_over')
+        game.end_summary()
+        self.assertEqual(len(game.snapshot()['sides'][USER]['deck']), kept)
+
+    def test_the_computer_takes_the_card_it_can_put_back_when_every_offer_busts(self):
+        game = bj.Game(Rigged())
+        game._seats[CHARACTER].hand = h((10, 'spades'), (9, 'hearts'))
+        offer = h((3, 'spades'), (9, 'clubs'), (10, 'clubs'))
+        offer[1]['enh'] = 'rewind'
+        self.assertEqual(bj.character_policy.answer(game._view(CHARACTER), {'kind': 'peek', 'offer': offer}), 1)
+
+
 def play_out(game, limit=2000):
     for _ in range(limit):
         snap = game.snapshot()
