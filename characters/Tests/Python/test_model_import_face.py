@@ -1,4 +1,5 @@
 """The model's expressions on a base's face bones: a patch of skin with shape keys, posed from the written documents as the renderer poses it."""
+import copy
 import json
 from pathlib import Path
 import sys
@@ -11,7 +12,7 @@ import numpy as np
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import test_model_import as fixture
 from agentic_complex_build.model_import import face, skeleton
-from agentic_complex_build.model_import.model import Expression, Look, Mesh, check
+from agentic_complex_build.model_import.model import Bone, Expression, Look, Mesh, check
 
 SIDES = 'L', 'R'
 CONTROLS = [*(f'{part}_{family}_{side}_ctrl' for part in ('brow', 'eye') for family in ('happy_m', 'happy_l', 'relax_a', 'thinkcloseeyes_a') for side in SIDES),
@@ -97,12 +98,16 @@ class Faces(unittest.TestCase):
     def test_both_eyes_follow_the_gaze(self):
         by_keys = patch(self.model()); by_bones = patch(self.model()); mesh = by_bones.meshes[0]; by_bones.expressions.pop('lookLeft'); by_bones.look = Look(True, *[(90., 30.)]*4)
         for slot, at in (('leftEye', slice(8, 16)), ('rightEye', slice(16, 24))):mesh.joints[at] = by_bones.humanoid[slot]
-        for model in (by_keys, check(by_bones)):
-            _, _, posed, _, _ = fitted(model); rest = posed()[0]; ways = dict(l=(0, -1), r=(0, 1), u=(1, 1), d=(1, -1)) if model is by_bones else dict(l=(0, -1))
+        # The eye bone itself holds no skin: the irises hang on a bone below it.
+        by_child = copy.deepcopy(by_bones); mesh = by_child.meshes[0]
+        for slot, at in (('leftEye', slice(8, 16)), ('rightEye', slice(16, 24))):
+            eye = by_child.humanoid[slot]; mesh.joints[at] = len(by_child.bones); by_child.bones.append(Bone(slot+'Iris', eye, by_child.bones[eye].head))
+        for model in (by_keys, check(by_bones), check(by_child)):
+            _, _, posed, _, _ = fitted(model); rest = posed()[0]; ways = dict(l=(0, -1)) if model is by_keys else dict(l=(0, -1), r=(0, 1), u=(1, 1), d=(1, -1))
             for way, (axis, sign) in ways.items():
                 move = posed(**{f'eye_offset_{way}_{side}_ctrl': .5 for side in SIDES})[0]-rest; np.testing.assert_allclose(move[:8], 0, atol=1e-9)
                 for eye in (move[8:16], move[16:]):self.assertGreater(eye[:, axis].mean()*sign, 5e-4, way)
-        self.assertEqual((by_keys.left_out, by_bones.left_out), ([], []))
+        self.assertEqual((by_keys.left_out, by_bones.left_out, by_child.left_out), ([], [], []))
 
     def test_a_mood_that_closes_the_eyes_does_not_blink(self):
         pose = lambda name, *controls: dict(name=name, weights=[dict(control=c, weight=1.) for c in controls]); eyes = [f'eye_happy_m_{side}_ctrl' for side in SIDES]

@@ -151,10 +151,17 @@ def bad_model(code, detail=''):
 GAZE = ('lookLeft', 'lookRight', 'lookUp', 'lookDown')
 
 
+def below(bones, b):
+    """Per bone whether it is b or hangs from it."""
+    out = np.zeros(len(bones), bool)
+    for i, bone in enumerate(bones):out[i] = i == b or bone.parent >= 0 and out[bone.parent]
+    return out
+
+
 def gazes(model):
     """Per mesh how far the eye bones or the look expressions move each vertex, in metres."""
-    eyes = [model.humanoid[s] for s in ('leftEye', 'rightEye') if s in model.humanoid]
-    turned = [(m.weights*np.isin(m.joints, eyes)).sum(1)*.01 for m in model.meshes]; shown = [np.zeros(len(m.positions)) for m in model.meshes]
+    eyes = np.any([np.zeros(len(model.bones), bool), *(below(model.bones, model.humanoid[s]) for s in ('leftEye', 'rightEye') if s in model.humanoid)], 0)
+    turned = [(m.weights*eyes[m.joints]).sum(1)*.01 for m in model.meshes]; shown = [np.zeros(len(m.positions)) for m in model.meshes]
     for name in GAZE:
         moved = [np.zeros((len(m.positions), 3)) for m in model.meshes]
         for i, key, weight in model.expressions[name].binds if name in model.expressions else ():
