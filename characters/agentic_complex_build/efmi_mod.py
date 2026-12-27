@@ -97,6 +97,15 @@ class Section:
     def get(self, key):
         return next((e.value for e in self.entries if e.key == key), None)
 
+    @functools.cached_property
+    def commands(self):
+        """The pre and post lines in execution order, and the branches to test when entering each if."""
+        pre, post = [], []
+        for e in self.entries:
+            key = phase_key(e.key)
+            (post if e.key.startswith('post ') and key != e.key else pre).append((key, e))
+        return pre+post, chain_tests(self.entries)
+
 
 @dataclass
 class Buffer:
@@ -160,6 +169,8 @@ class Component:
     deform: dict | None
     # Whether a later geometry draw binds other buffers than the first, whose streams are the ones read.
     mixed_buffers: bool = False
+    # Whether the pass's slot formats or constant buffer sizes can change this run.
+    pass_dependent: bool = False
 
 
 @dataclass
@@ -413,6 +424,10 @@ def calculate(text, lookup):
     """(value, None where it needs what only the game knows; whether a slot's format was among those unknowns)."""
     found = tokens(text)
     if not found:return None, False
+    if len(found) == 1:
+        group, word = found[0]
+        if group == 1:return float(word), False
+        if group == 3 and '[' not in word:return lookup(word.lower()), False
     state = dict(pos=0, unsure=False)
     def atom():
         group, word = found[state['pos']]; state['pos'] += 1
@@ -550,7 +565,7 @@ class Scene:
         deform = dict(writers=sorted({self.by_name[w].name for n in rw for w in self.writers.get(n, ())}),
                       active=any(s.rw for s in streams)) if rw else None
         return Component(cid, override.section, override.hash, override.index_count, streams, self.index_buffer(bound.get('ib')),
-                         run.segments, shape_keys, [(self.by_name[n].name, self.kinds[n], n in run.ran) for n in shaders], deform, run.mixed)
+                         run.segments, shape_keys, [(self.by_name[n].name, self.kinds[n], n in run.ran) for n in shaders], deform, run.mixed, run.pass_dependent)
 
 
 def json_layout(entry):
@@ -603,7 +618,7 @@ class Run:
         # (RW buffer, $component_id) -> the section this pass copied into its pool slot.
         self.copies = {}
         self.segments, self.ran, self.shader, self.drawn, self.steps, self.shaded, self.mixed = [], [], [], None, 0, False, False
-        self.states = []
+        self.states = []; self.pass_dependent = False
         self.shape_keys = {}
         # Variable -> its value before the innermost called list declared it local (MISSING for none), one dict a call.
         self.frames = []
@@ -611,12 +626,14 @@ class Run:
 
     def lookup(self, name):
         if match := CB_SIZE.fullmatch(name):
+            self.pass_dependent = True
             return None if self.cb_sizes is None else float(self.cb_sizes[match.group(1)].get(int(match.group(2)), -1))
         if not name.endswith('->format'):return self.values.get(name)
         bound = self.slots.get(name[:-len('->format')])
         if bound and len(bound) == 1 and not bound[0][1]:
             # A slot holding one of the mod's textures has that texture's format; an unbound one is -2 (RESOURCE_NOT_FOUND).
             return -2.0 if bound[0][0] is None else self.scene.dxgi(bound[0][0])
+        self.pass_dependent = True
         if self.slot_formats is None:return None
         if name[:-len('->format')] not in self.slot_formats:return -2.0
         found = self.slot_formats[name[:-len('->format')]]
@@ -638,28 +655,22 @@ class Run:
         if value is False:return None
         return fork+((test,) if value is None and unsure else ())
 
-    def section(self, entries, outer, fork, depth):
+    def section(self, section, outer, fork, depth):
         """An if chain's tests are all taken at the first of its lines: a line changing a variable a test reads does not reopen it."""
-        chains, taken = None, {}
-        for phase in ('pre', 'post'):
-            for e in entries:
-                key = phase_key(e.key)
-                if (e.key.startswith('post ') and key != e.key) != (phase == 'post'):continue
-                own = ()
-                for (earlier, test), block in zip(e.conditions, e.blocks):
-                    chain = block[:2]
-                    if chain not in taken:
-                        if chains is None:chains = chain_tests(entries)
-                        taken[chain] = [self.branch(chains[chain][:i], t) for i, t in enumerate(chains[chain])]
-                    if taken[chain][block[2]] is None:break
-                    own += taken[chain][block[2]]
-                else:
-                    self.line(key, e.value, outer+e.conditions, fork+own, depth)
+        commands, chains = section.commands; taken = {}
+        for key, e in commands:
+            own = ()
+            for block in e.blocks:
+                chain = block[:2]
+                if chain not in taken:
+                    taken[chain] = [self.branch(chains[chain][:i], t) for i, t in enumerate(chains[chain])]
+                if taken[chain][block[2]] is None:break
+                own += taken[chain][block[2]]
+            else:self.line(key, e.value, outer+e.conditions, fork+own, depth)
 
     def line(self, key, value, conditions, fork, depth):
         self.steps += 1
         if self.steps > MAX_STEPS:raise Overrun
-        words = key.split()
         if key == 'run':self.call(target(value), conditions, fork, depth)
         elif is_draw(key, value):self.draw(key, value, conditions)
         elif STREAM.fullmatch(key):self.bound[key] = self.buffer(value)
@@ -668,7 +679,7 @@ class Run:
             if self.this is not None:self.bind('hash:'+self.this, value, fork, self.hashes)
         elif key == 'checktextureoverride' and SLOT.fullmatch(resource_name(value)):self.check(conditions, fork, depth)
         elif match := ELEMENT_FORMAT.fullmatch(key):self.element_formats[match.group(1), match.group(2).upper()+match.group(3)] = plain_format(value)
-        elif words and words[-1].startswith('$') and set(words[:-1]) <= {'global', 'local', 'persist'}:
+        elif (words := key.split()) and words[-1].startswith('$') and set(words[:-1]) <= {'global', 'local', 'persist'}:
             if '[' in words[-1]:return
             if 'local' in words and self.frames and words[-1] not in self.frames[-1]:self.frames[-1][words[-1]] = self.values.get(words[-1], MISSING)
             number = calculate(value, self.lookup)[0] if value else 0.0
@@ -701,11 +712,13 @@ class Run:
         if section is None or depth >= MAX_DEPTH:return
         kind = self.scene.kinds.get(name)
         if kind is not None:self.ran.append(name)
-        if kind in UNRUN and self.cb_sizes is not None:self.shaded = True
+        if kind in UNRUN:
+            self.pass_dependent = True
+            if self.cb_sizes is not None:self.shaded = True
         if kind not in (None, 'state'):self.shader.append(section.name)
         if name in self.scene.states:self.states.append(section.name)
         self.frames.append({})
-        try:self.section(section.entries, conditions, fork, depth+1)
+        try:self.section(section, conditions, fork, depth+1)
         finally:
             if kind not in (None, 'state'):self.shader.pop()
             if name in self.scene.states:self.states.pop()
@@ -728,7 +741,7 @@ class Run:
             for o in self.scene.checked:
                 if not self.matches(o):continue
                 self.this = o.hash
-                self.section(self.scene.by_name[o.section.lower()].entries, conditions, fork, depth+1)
+                self.section(self.scene.by_name[o.section.lower()], conditions, fork, depth+1)
         finally:self.this = outer
 
     def matches(self, o):
@@ -778,7 +791,7 @@ def startup(scene, values=()):
     present = [s for s in sections if s.name.lower() == 'present']
     def each(found):
         try:
-            for s in found:run.section(s.entries, (), (), 0)
+            for s in found:run.section(s, (), (), 0)
         except Overrun:pass
     each([s for s in sections if s.name.lower() == 'constants'])
     run.values = with_values(run.values, dict(values))
@@ -812,7 +825,7 @@ def components(mod, values=None, slot_formats=None, cb_sizes=None, cids=None):
         run = Run(scene, first.values, slot_formats, o, cb_sizes)
         # A pool slot [Constants] copied a component's buffer into, such as EFMI's shape keyed positions, starts from that buffer.
         run.copies = dict(first.copies)
-        try:run.section(scene.by_name[o.section.lower()].entries, (), (), 0)
+        try:run.section(scene.by_name[o.section.lower()], (), (), 0)
         except Overrun:pass
         out[cid] = scene.component(o, run, {**first.shape_keys.get(cid, {}), **run.shape_keys.get(cid, {})})
     return out

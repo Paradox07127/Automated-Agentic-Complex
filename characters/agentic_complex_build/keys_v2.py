@@ -115,54 +115,68 @@ def parts(efkey002):
     need(codec in (0, 1) and len(efkey002) >= end, 'invalid EFKEY002 header')
     payload = efkey002[end:]
     if codec:
-        try: planes = np.frombuffer(zlib.decompressobj().decompress(payload, size+1), np.uint8)
+        try: planes = zlib.decompressobj().decompress(payload, size+1)
         except zlib.error as error: raise ValueError('payload does not decode') from error
         words = len(planes)//4
-        payload = planes[:4*words].reshape(4, words).T.tobytes()+planes[4*words:].tobytes()
+        data = bytearray(len(planes))
+        for j in range(4):data[j:4*words:4] = planes[j*words:(j+1)*words]
+        data[4*words:] = planes[4*words:]
+        payload = bytes(data)
     need(len(payload) == size, 'payload size disagrees with the header')
     return header, efkey002[HEADER.size:end], payload
 
 
-def decode(efkey002, nodes=None):
-    """Rebuild the EFKEY001 bytes the clip JSON's curve offsets refer to; with nodes, those of curve_table(…, nodes)."""
-    (_, _, frame_count, rate, _, count, raw_bytes, in_weight, out_weight), table, payload = parts(efkey002)
+def unpacked(raw):
+    """Header, checked curve table, payload, and byte offsets of each curve's values and end."""
+    header, table, payload = parts(raw); frame_count, count, raw_bytes = header[2], header[5], header[6]
     table = np.frombuffer(table, ENTRY_DTYPE)
     kind, n, offset = table['kind'].astype(np.int64), table['count'].astype(np.int64), table['offset'].astype(np.int64)
     layout = np.where(kind > EXPLICIT, kind-TANGENTS, kind)
-    tangents = offset+np.choose(np.minimum(layout, EXPLICIT), [np.full_like(n, 4), 4*n, 6*n, 8*n])
+    tangents = offset+n*(4+2*np.maximum(layout-1, 0))
     size = tangents+np.where(kind > EXPLICIT, 4*(n-1), 0)
     need(np.all((offset == np.concatenate([[0], size[:-1]])) & (kind <= EXPLICIT+TANGENTS) & (n > 0)
                  & ((kind != CONST) | (n == 1)) & ((layout != UNIFORM) | (n == frame_count)) & ((kind <= EXPLICIT) | (n > 1))),
           'invalid curve table entry')
     need((size[-1] if count else 0) == raw_bytes, 'payload has bytes outside the curve table')
-    if nodes is not None:
-        kept = np.isin(table['node'], list(nodes))
-        kind, n, offset, layout, tangents = (values[kept] for values in (kind, n, offset, layout, tangents))
-        count = len(n)
-    data = np.frombuffer(payload, np.uint8)
+    return header, table, payload, tangents-4*n, size
 
-    def at(where, dtype):
-        """The dtype values at the byte offsets where of the payload, which need not be aligned."""
-        width = np.dtype(dtype).itemsize
-        return np.ascontiguousarray(data[where[:, None]+np.arange(width)]).view(dtype).ravel()
+
+def floats(payload):
+    """A float at each two-byte offset: sparse frame numbers can leave values between word boundaries."""
+    return np.ndarray(max(0, len(payload)//2-1), '<f4', buffer=payload, strides=(2,))
+
+
+def key_array(header, table, payload, values):
+    """EFKEY001 keys of the selected rows of unpacked(), in row order."""
+    rate = header[3]; kind, n = table['kind'], table['count'].astype(np.intp)
     first = np.cumsum(n)-n
-    k, curve = np.arange(n.sum())-np.repeat(first, n), np.repeat(np.arange(count), n)
-    kl, ko, kn = layout[curve], offset[curve], n[curve]
+    curve = np.repeat(np.arange(len(n)), n); k = np.arange(len(curve))-first[curve]
+    words, data = np.frombuffer(payload, '<u2'), floats(payload)
+    layout = np.where(kind > EXPLICIT, kind-TANGENTS, kind)[curve]
+    t = (k/rate).astype(np.float32)
+    sparse, explicit = layout == SPARSE, layout == EXPLICIT
+    at = table['offset'].astype(np.intp)//2
+    t[sparse] = words[at[curve[sparse]]+k[sparse]]/rate
+    t[explicit] = data[at[curve[explicit]]+2*k[explicit]]
     keys = np.zeros(len(k), KEY)
-    t = (k/float(rate)).astype(np.float32)  # CONST keys are k == 0: time 0
-    sparse, explicit = kl == SPARSE, kl == EXPLICIT
-    t[sparse] = (at(ko[sparse]+2*k[sparse], '<u2')/float(rate)).astype(np.float32)
-    t[explicit] = at(ko[explicit]+4*k[explicit], '<f4')
-    keys['t'] = t
-    keys['v'] = at(ko+np.choose(np.minimum(kl, EXPLICIT), [0, 0, 2*kn, 4*kn])+4*k, '<f4')
-    keys['wi'], keys['wo'] = in_weight, out_weight
-    seg = np.flatnonzero(k < kn-1)
+    keys['t'], keys['v'] = t, data[values[curve]//2+2*k]
+    keys['wi'], keys['wo'] = header[7:]
+    seg = np.flatnonzero(k < n[curve]-1)
     stored = kind[curve[seg]] > EXPLICIT
-    t64, v64 = keys['t'].astype(np.float64), keys['v'].astype(np.float64)
-    slope = ((v64[seg+1]-v64[seg])/(t64[seg+1]-t64[seg])).astype(np.float32)  # _slopes of each segment
-    slope[stored] = at(tangents[curve[seg[stored]]]+4*k[seg[stored]], '<f4')
+    t64, v64 = keys['t'].astype(float), keys['v'].astype(float)
+    slope = ((v64[seg+1]-v64[seg])/(t64[seg+1]-t64[seg])).astype(np.float32)
+    j = seg[stored]; c = curve[j]
+    slope[stored] = data[values[c]//2+2*(n[c]+k[j])]
     keys['o'][seg], keys['i'][seg+1] = slope, slope
-    return MAGIC1+keys.tobytes()
+    return keys
+
+
+def decode(efkey002, nodes=None):
+    """Rebuild the EFKEY001 bytes the clip JSON's curve offsets refer to; with nodes, those of curve_table(…, nodes)."""
+    header, table, payload, values, _ = unpacked(efkey002)
+    if nodes is not None:
+        kept = np.isin(table['node'], list(nodes)); table, values = table[kept], values[kept]
+    return MAGIC1+key_array(header, table, payload, values).tobytes()
 
 
 def curve_table(efkey002, wrap, nodes=None):
@@ -188,25 +202,31 @@ def sample(keys, starts, counts, wraps, times):
     the post modes, one of each or one per curve; 2 loops, 4 goes back and forth, every other mode holds the end keys."""
     starts, counts, each = np.asarray(starts, int), np.asarray(counts, int), np.asarray(times, float)
     values = np.repeat(keys['v'][starts].astype(float)[:, None], len(each), 1)  # a curve of one key holds it
-    # The curves of a baked clip share their key times: each time's segment is found once for all of them.
-    shared = {}
-    for curve, *modes in zip(np.flatnonzero(counts > 1).tolist(), *(np.broadcast_to(w, len(counts))[counts > 1].tolist() for w in wraps)):
-        shared.setdefault((keys['t'][starts[curve]:starts[curve]+counts[curve]].tobytes(), *modes), []).append(curve)
-    for (stamps, *modes), curves in shared.items():
-        t = np.frombuffer(stamps, '<f4').astype(float); lo, hi = t[0], t[-1]; when = each
-        if hi > lo:
-            bounce = np.mod(each-lo, 2*(hi-lo))
-            for side, mode in zip((each < lo, each > hi), modes):
-                if mode in (2, 4):when = np.where(side, lo+(np.mod(each-lo, hi-lo) if mode == 2 else np.minimum(bounce, 2*(hi-lo)-bounce)), when)
-        i = np.clip(np.searchsorted(t, when, 'right')-1, 0, len(t)-2); step = t[i+1]-t[i]; x = (when-t[i])/np.where(step > 0, step, 1)
-        a, b = (keys[starts[curves][:, None]+j] for j in (i, i+1))
-        need(not a['m'].any() and not b['m'].any(), 'weighted_tangents')
-        v0, v1, out, into = (k[f].astype(float) for k, f in ((a, 'v'), (b, 'v'), (a, 'o'), (b, 'i')))
+    # Each curve has its own times. Locate its segments, then evaluate the curves together in bounded batches.
+    moving = np.flatnonzero(counts > 1); stamps = keys['t'].astype(float)
+    batch = max(1, 262144//max(1, len(each)))
+    for start in range(0, len(moving), batch):
+        curves = moving[start:start+batch]; first = starts[curves]; last = first+counts[curves]-1
+        lo, hi = stamps[first, None], stamps[last, None]
+        when = np.broadcast_to(each, (len(first), len(each)))
+        for side, mode in zip((each < lo, each > hi), wraps):
+            if np.isscalar(mode) and mode not in (2, 4):continue
+            mode = np.broadcast_to(mode, len(counts))[curves, None]
+            use = side & (hi > lo) & ((mode == 2) | (mode == 4))
+            if use.any():
+                period = np.where(hi > lo, hi-lo, 1)
+                bounce = np.mod(each-lo, 2*period)
+                when = np.where(use, lo+np.where(mode == 2, np.mod(each-lo, period), np.minimum(bounce, 2*period-bounce)), when)
+        i = np.array([stamps[a:b+1].searchsorted(t, 'right') for a, b, t in zip(first.tolist(), last.tolist(), when)])
+        i = np.clip(i-1, 0, (last-first-1)[:, None])+first[:, None]
+        step = stamps[i+1]-stamps[i]; x = (when-stamps[i])/np.where(step > 0, step, 1)
+        need(not keys['m'][i].any() and not keys['m'][i+1].any(), 'weighted_tangents')
+        v0, v1, out, into = (keys[f][j].astype(float) for j, f in ((i, 'v'), (i+1, 'v'), (i, 'o'), (i+1, 'i')))
         m0, m1 = (np.where(np.isfinite(m), m, 0)*step for m in (out, into))
         value = (((2*v0-2*v1+m0+m1)*x+(-3*v0+3*v1-2*m0-m1))*x+m0)*x+v0
         # An infinite slope steps, as the player's ActorCurveMath: +inf holds the segment's first key, -inf its last.
         value = np.where((out == np.inf) | (into == np.inf), v0, value)
         value = np.where((out == -np.inf) | (into == -np.inf), v1, value)
-        ends = keys['v'][starts[curves]+len(t)-1].astype(float)[:, None]
+        ends = keys['v'][last].astype(float)[:, None]
         values[curves] = np.where(when < lo, values[curves], np.where(when >= hi, ends, value))
     return values

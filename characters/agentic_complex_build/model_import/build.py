@@ -281,13 +281,14 @@ def move_clips(work, fit, before, contacts):
     name = work.entry['actor_archive']['file']; manifest = read_json(work.root/name); keep = fit.kept(); done = {}
     for row in manifest['clips']:
         document = read_json(work.root/row['file']); entry = document['keys']['file']
-        wrap = document.get('curve_wrap') or (0, 0)
-        if entry not in done:
-            raw, count = clips.moved((work.root/entry).read_bytes(), fit, keep, before, contacts, wrap); work.place(entry).write_bytes(raw)
-            done[entry] = count, clips.held(wrap)
-        # The keys are written once, in place: clips that share them must sample them alike.
-        count, once = done[entry]; need(once == clips.held(wrap), 'unsupported_base:curve_wrap:'+row['name'])
-        if row['curve_count']:row['curve_count'] = count
+        wrap = clips.held(document.get('curve_wrap') or (0, 0))
+        once, rows = done.setdefault(entry, (wrap, []))
+        need(once == wrap, 'unsupported_base:curve_wrap:'+row['name'])
+        if row['curve_count']:rows.append(row)
+    entries = ((entry, (work.root/entry).read_bytes(), wrap) for entry, (wrap, _) in done.items())
+    for entry, raw, count in clips.moved_batch(entries, fit, keep, before, contacts):
+        work.place(entry).write_bytes(raw)
+        for row in done[entry][1]:row['curve_count'] = count
     work.write(name, manifest); work.write(manifest['rig']['file'], dict(work.rig, nodes=fit.rest))
 
 

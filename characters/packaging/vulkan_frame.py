@@ -6,6 +6,9 @@ does so in the app, with the programs of the table the package ships.
 import copy
 import json
 import struct
+from pathlib import Path
+
+import numpy as np
 
 from character import pack_rows
 import neutral_package
@@ -257,7 +260,6 @@ class Package:
         return self.blob_index[name]
 
     def add(self, table, record):
-        fmt.table_struct(table).pack(record)
         self.tables[table].append(record); return len(self.tables[table])-1
 
     def shared(self, table, record):
@@ -309,10 +311,10 @@ class VulkanBuilder:
         return self.pkg
 
     def texture(self, resource, name=None):
-        data = self.read(resource); spec = resource.get('texture'); need(spec is not None, 'image resource without texture description: %s' % name)
+        spec = resource.get('texture'); need(spec is not None, 'image resource without texture description: %s' % name)
         key = (resource['file'], json.dumps({k: v for k, v in spec.items() if k != 'mips'}, sort_keys=True))
         if key not in self.texture_keys:
-            layout = texture_layout(spec, data); first = len(self.pkg.tables['subresources'])
+            data = self.read(resource); layout = texture_layout(spec, data); first = len(self.pkg.tables['subresources'])
             for s in layout['subresources']:self.pkg.add('subresources', s)
             self.texture_keys[key] = self.pkg.add('textures', dict(
                 name=self.pkg.string(name or spec.get('name')), dimension=E['TextureDimension'][layout['dimension']], width=spec['width'], height=spec['height'],
@@ -511,8 +513,8 @@ class VulkanBuilder:
     def indices(self, geometry, label):
         n, width, vertices = geometry['index_count'], geometry['index_component_bytes'], geometry['vertex_count']
         need(vertices > 0 and n > 0 and n % 3 == 0 and width in INDEX_TYPE, 'invalid index stream at %s' % label)
-        data = self.read(geometry['indices']); need(len(data) == n*width, 'index buffer length differs from index count at %s' % label)
-        need(isinstance(data, range) or max(struct.unpack('<%d%s' % (n, 'H' if width == 2 else 'I'), data)) < vertices, 'index outside vertex stream at %s' % label)
+        data = self.read(dict(file=geometry['indices']['file'])); need(len(data) == n*width, 'index buffer length differs from index count at %s' % label)
+        need(isinstance(data, range) or np.frombuffer(data, '<u2' if width == 2 else '<u4').max() < vertices, 'index outside vertex stream at %s' % label)
         return self.pkg.blob(data, geometry['indices']['file']), INDEX_TYPE[width], n, vertices
 
 
@@ -564,7 +566,20 @@ def rebuild(root, record, put):
     like it and returns their reference {file}. The stage's files are not in the package: their size is all the table takes."""
     _, t = fmt.read_table((root/record[fmt.VULKAN[0]]['file']).read_bytes()); names = [fmt.text(t['strings'], b['file']) for b in t['blobs']]
     stage = {n: range(b['size']) for n, b in zip(names, t['blobs']) if n.startswith(fmt.STAGE)}
-    read = lambda ref: stage.get(ref['file']) or (root/ref['file']).read_bytes()
+    # Texture and vertex records only need the entry size. Draws of a mesh share their streams and uniform buffers.
+    sizes, buffers = {}, {}
+    def read(ref):
+        name = ref['file']
+        if name in stage:return stage[name]
+        if 'texture' in ref or 'source_channel' in ref:
+            if name not in sizes:
+                path = root/name
+                sizes[name] = range(path.stat().st_size if isinstance(path, Path) else path.span()[2])
+            return sizes[name]
+        if name in buffers:return buffers[name]
+        data = (root/name).read_bytes()
+        if len(data) <= 65536 and len(buffers) < 1024:buffers[name] = data
+        return data
     sized, made = {}, {}
     for n, b in zip(names, t['blobs']):
         if n not in stage:sized.setdefault(b['size'], []).append(n)

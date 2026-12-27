@@ -5,10 +5,11 @@ import struct
 import sys
 import tempfile
 import unittest
+from unittest import mock
 
 CHARACTERS = Path(__file__).resolve().parents[2]
 sys.path[:0] = [str(CHARACTERS)]
-from agentic_complex_build import efmi_geometry, efmi_mod, import_outfit, mod_settings, outfit_compose
+from agentic_complex_build import efmi_geometry, efmi_mod, import_outfit, mod_settings, outfit_compose, texture_mips
 
 # Component 0 drawing its list CommandList_Draw0.
 COMPONENT = '''
@@ -25,6 +26,17 @@ def key(name, variable):
 
 
 class ImportOutfitTests(unittest.TestCase):
+    def test_bc7_mips_match_the_full_image_without_decoding_a_full_size_level(self):
+        blocks = bytes.fromhex('c03e2fb81f223f4192c58efd5185f07180f7677a1f132a818d882195a100b28d')
+        for fmt in ('BC7_UNORM_BLOCK', 'BC7_SRGB_BLOCK'):
+            one = outfit_compose.TextureBlob(blocks*31+blocks[:16]*74, 16, 136, fmt, texture_mips.chain(fmt, 16, 136, 1))
+            expected = texture_mips.filled(one, 8)
+            held = {}
+            with mock.patch.object(texture_mips, 'decode_level', wraps=texture_mips.decode_level) as decode:
+                import_outfit.fill_mips({('a', 8): [(held, 'a')]}, {'a': one}.get, [], {})
+            self.assertEqual(held['a'], expected)
+            self.assertEqual(decode.call_count, 0)
+
     def test_joined_geometry_follows_the_first_s_vertices_and_shares_their_extra_bones(self):
         def result(n, bones, groups, extra):
             replacement = outfit_compose.GeometryReplacement('m', None, n, {0: bytes(12*n), 13: array('I', bones).tobytes()},

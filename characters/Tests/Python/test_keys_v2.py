@@ -3,6 +3,7 @@ from pathlib import Path
 import sys
 import tempfile
 import unittest
+from unittest import mock
 
 import numpy as np
 CHARACTERS = Path(__file__).resolve().parents[2]
@@ -29,6 +30,19 @@ def clip(curves, frames):
 
 
 class PackedKeysTests(unittest.TestCase):
+    def test_moving_a_compressed_clip_unpacks_it_once(self):
+        import test_model_import as box
+        from agentic_complex_build.model_import import clips, skeleton
+        nodes, slots = box.base_rig(); model = box.ModelImport(); fit = skeleton.Fit(nodes, slots, model.model())
+        soles = [(slots[s+'Foot'], (0, 0, 0)) for s in skeleton.SIDES for _ in range(2)]
+        turns = [(slots[s+b], 'rotation', 0, [0., .1, 0.]) for s in skeleton.SIDES for b in clips.LEG]
+        raw = model.clip([*turns, (slots['hips'], 'position', 1, [1.6, 1.5, 1.6])])
+        with mock.patch.object(keys_v2, 'parts', wraps=keys_v2.parts) as parts:
+            moved, count = clips.moved(container.compressed_keys(raw), fit, fit.kept(), soles, soles)
+        self.assertEqual(parts.call_count, 1)
+        self.assertEqual(count, 25)
+        self.assertEqual(len(keys_v2.decode(moved)), 8+25*3*28)
+
     def test_a_package_packs_the_keys_and_reads_back_the_same(self):
         raw, document = clip(8, 201); written = keys_v2.encode(raw, document)
         # A curve of chosen frames leaves the payload two bytes past a whole word.

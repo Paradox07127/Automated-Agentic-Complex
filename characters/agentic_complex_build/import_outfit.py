@@ -1,7 +1,9 @@
 """Import an EFMI mod, or an EFF format 3 one, into the package's overlay stage; none of the mod's shaders or scripts runs."""
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 import dataclasses
 from datetime import datetime, timezone
+import functools
 import itertools
 import json
 import math
@@ -16,6 +18,7 @@ from character_library import read_json, write_json
 import package_format
 import vulkan_frame
 from . import eff_mod, efmi_geometry, efmi_mod, mesh_codec, mod_settings, outfit_compose, texture_dhash, texture_mips
+from .model_import import images
 from .package_copy import Entries, slug, unique
 
 # EFMI-Tools texture file names: `Components-<ids> t=<original texture hash> <format tag>.dds`.
@@ -107,7 +110,7 @@ def fitting(materials, blob):
     return [m for m, t in materials.items() if sized(blob, t)] or [m for m, t in materials.items() if shaped(blob, t)] or list(materials)
 
 
-def match_components(mod, source, palette, read_blob, values, components=None, switched=()):
+def match_components(mod, source, palette, read_blob, values, components=None, switched=lambda: ()):
     """(rows, mesh -> its drawn override, hidden meshes, component id -> mesh) of the mod's level-0 overrides."""
     components = mod.components if components is None else components
     meshes = [m['mesh'] for m in palette['meshes'] if not m['mesh'].startswith(('outfit:', 'stage:'))]
@@ -159,7 +162,7 @@ def match_components(mod, source, palette, read_blob, values, components=None, s
             row['action'] = 'ignored'
             if streams_only:row['reason'] = 'stream_only'
             continue
-        switch_only = streams_only and o.component in switched and has_geometry(mod, component)
+        switch_only = streams_only and o.component in switched() and has_geometry(mod, component)
         if streams_only and not switch_only:raise ValueError('unsupported_geometry:stream_only:'+o.section)
         if component is not None and component.segments and not real:row['action'] = 'skipped_cpu_posed'; continue
         reaches = any(e.key == 'run' or e.value.lower().startswith('ref commandlist') for e in o.lines)
@@ -263,7 +266,7 @@ def slot_formats(source, mesh, hints):
 def evaluate(mod, source, by_component, hints, base, values=LOD0, table=None):
     """Component id -> Component with `values` over the defaults and the slot formats of its own mesh."""
     out = dict(base)
-    formats = {cid: slot_formats(source, mesh, hints) for cid, mesh in by_component.items()}
+    formats = {cid: slot_formats(source, mesh, hints) for cid, mesh in by_component.items() if base[cid].pass_dependent}
     for key in {tuple(sorted(f.items())) for f in formats.values() if f}:
         wanted = {cid for cid, f in formats.items() if f and tuple(sorted(f.items())) == key}
         found = efmi_mod.components(mod, values, dict(key), cids=wanted)
@@ -274,6 +277,8 @@ def evaluate(mod, source, by_component, hints, base, values=LOD0, table=None):
         if not facts or cid not in out:continue
         passes = {}
         for program, (slots, sizes) in facts.items():
+            if not base[cid].pass_dependent:
+                passes[program] = base[cid]; continue
             key = json.dumps([cid, sorted(slots.items()), sizes], sort_keys=True)
             if key not in runs:runs[key] = efmi_mod.components(mod, values, slots, sizes, cids={cid})
             if cid in runs[key]:passes[program] = runs[key][cid]
@@ -531,13 +536,63 @@ def match_textures(mod, source, read_blob, drawn, hidden, by_component, hints, f
     return rows, assigned, warnings
 
 
+def bc7_mips(blob, count):
+    """Each run of equal 8x8 BC7 tiles needs just one decode, filter and encode for its first mip."""
+    w, h, fmt = blob.width, blob.height, blob.rd_format_name
+    blocks = np.frombuffer(blob.data, 'V16').reshape(h//4, w//4)
+    linear = (np.arange(256)/255).astype(np.float32)
+    color = texture_mips.CODECS[fmt][4]
+    rgb = texture_mips.LINEAR.astype(np.float32) if color else linear
+    # A strip stays independent down to its last whole row of 4x4 blocks.
+    mips = texture_mips.chain(fmt, w, h, count)
+    rows = 32
+    depth = min(count-1, rows.bit_length()-1)
+    while h % (1 << depth):depth -= 1
+    last = np.empty((mips[depth]['height'], mips[depth]['width'], 4), np.float32)
+    encoded = [np.empty(m['size'], np.uint8) for m in mips[1:depth+1]]
+    lib = images.library()
+    def compress(level, dst):
+        pixels = np.rint(texture_mips.values(fmt, level) if color else level*255).astype(np.uint8, order='C')
+        height, width = pixels.shape[:2]
+        lib.image_bc7(pixels.ctypes.data, width, height, 0, (height+3)//4, dst.ctypes.data)
+
+    def strip(first):
+        # Four source blocks give one whole block of the first mip.
+        tiles = blocks[first:first+rows].reshape(-1, 2, w//8, 2).swapaxes(1, 2).copy().reshape(-1, 4).view('V64').ravel()
+        start = np.empty(len(tiles), bool); start[0] = True; start[1:] = tiles[1:] != tiles[:-1]
+        pixels = images.bc7_pixels(tiles[start].view(np.uint8).reshape(-1, 16))
+        light = rgb[pixels]
+        if color:light[..., 3] = linear[pixels[..., 3]]
+        # Stack the 4x4 blocks vertically to filter them, then reassemble each tile's four quarters.
+        half = images.halved(light.reshape(-1, 4, 4)).reshape(-1, 2, 2, 2, 2, 4).swapaxes(2, 3).reshape(-1, 4, 4, 4)
+        compressed = np.empty(len(half), 'V16')
+        compress(half.reshape(-1, 4, 4), compressed)
+        at = 2*first; offset = at//4*(w//8); ids = start.cumsum()-1
+        encoded[0].view('V16')[offset:offset+len(tiles)] = compressed[ids]
+        level = half[ids].reshape(-1, w//8, 4, 4, 4).swapaxes(1, 2).reshape(-1, w//2, 4)
+        for dst in encoded[1:]:
+            level = images.halved(level); at //= 2
+            offset = at//4*((level.shape[1]+3)//4)*16
+            compress(level, dst[offset:])
+        last[at:at+len(level)] = level
+    with ThreadPoolExecutor(16) as pool:list(pool.map(strip, range(0, h//4, rows)))
+    smaller = []
+    for _ in range(depth+1, count):
+        last = images.halved(last); smaller.append(np.rint(texture_mips.values(fmt, last)).astype(np.uint8))
+    data = b''.join([blob.data, *encoded, *images.compressed(smaller)])
+    return outfit_compose.TextureBlob(data, w, h, fmt, mips)
+
+
 def fill_mips(short, blob_of, warnings, filled):
     """`short`: (file, levels) -> the (dict, key) pairs that hold its one-level texture; `filled`: (file, levels) -> its texture
     with all its levels, once made."""
     warnings += ['needs_mips:'+f for f in dict.fromkeys(f for f, _ in short) if blob_of(f).rd_format_name not in texture_mips.CODECS]
     jobs = [k for k in short if k not in filled and blob_of(k[0]).rd_format_name in texture_mips.CODECS]
     # A texture smaller than its slot's template has fewer levels than the template's chain, down to 1x1.
-    filled.update({(f, n): texture_mips.filled(blob_of(f), min(n, max(blob_of(f).width, blob_of(f).height).bit_length())) for f, n in jobs})
+    for f, n in jobs:
+        blob = blob_of(f); count = min(n, max(blob.width, blob.height).bit_length())
+        whole = blob.rd_format_name.startswith('BC7_') and not (blob.width % 8 or blob.height % 8)
+        filled[f, n] = bc7_mips(blob, count) if whole else texture_mips.filled(blob, count)
     for k in short:
         for held, key in short[k] if k in filled else ():held[key] = filled[k]
 
@@ -893,13 +948,16 @@ def import_outfit(package, mod_dir, name=None, progress=None):
     tables = copy.root, pack
     hints = config_table(HINTS_FILE, *tables)['characters'].get(package.id, {})
     base, programs = efmi_mod.components(mod, LOD0), config_table(PASS_FILE, *tables).get('programs', {})
-    switched = switches.drawing(LOD0)
-    components = evaluate(mod, source, match_components(mod, source, palette, read_blob, values, base, switched)[3], hints, base, LOD0,
-                          programs)
-    rows, drawn, hidden, by_component = match_components(mod, source, palette, read_blob, values, components, switched)
+    # Only a stream override with no draw needs to look for a switch that draws it.
+    switched = functools.cache(lambda: switches.drawing(LOD0))
+    rows, drawn, hidden, by_component = match_components(mod, source, palette, read_blob, values, base, switched)
+    components = evaluate(mod, source, by_component, hints, base, LOD0, programs)
+    if any(base[c].pass_dependent for c in by_component):
+        rows, drawn, hidden, by_component = match_components(mod, source, palette, read_blob, values, components, switched)
     bones = bone_sources(components, by_component, config_table(LOD1_FILE, *tables)['characters'].get(package.id, {}))
     shown = {r['component']: r['mesh'] for r in rows if (r['action'] == 'kept' or r.get('reason') == 'switch_only') and r.get('component') is not None}
-    plan = switches.plan(LOD0, components, shown, lambda v: evaluate(mod, source, by_component, hints, efmi_mod.components(mod, v), v, programs))
+    templates = {cid: by_component[cid] for cid in shown}
+    plan = switches.plan(LOD0, components, shown, lambda v: evaluate(mod, source, templates, hints, efmi_mod.components(mod, v, cids=shown), v, programs))
     planned = set(plan.used())
     for cid in {c for c, _ in plan.split}:
         components[cid] = dataclasses.replace(components[cid], segments=[dataclasses.replace(s, split=plan.split.get((cid, (s.first, s.count)), ()))

@@ -25,6 +25,14 @@ def source_draw(mesh):
 
 
 class EntityDraws(unittest.TestCase):
+    def test_draws_sharing_a_texture_read_it_once(self):
+        reads = []
+        def read(ref):reads.append(ref['file']); return bytes(4)
+        builder = vf.VulkanBuilder({}, {}, spirv, read, 'vs', None, lambda data, file, made: file)
+        ref = dict(file='a.tex', texture=dict(width=1, height=1, mip_count=1, rd_format_name='R8G8B8A8_UNORM'))
+        self.assertEqual(builder.texture(ref), builder.texture(ref))
+        self.assertEqual(reads, ['a.tex'])
+
     def test_entity_draws_are_in_the_package(self):
         with tempfile.TemporaryDirectory() as tmp:
             presentation = Path(tmp).resolve()

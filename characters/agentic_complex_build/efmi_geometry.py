@@ -339,9 +339,12 @@ def skin(parts, palette, rig_ids, bone, warnings):
             index[sid] = len(own)+len(extra); extra.append(copy.deepcopy(record))
         return index[sid]
     held = weights != 0.0
-    named = ids[held].tolist()
-    found = {g: resolve(g) for g in dict.fromkeys(named)}
-    out = np.zeros(len(ids), np.uint32); out[held] = [found[g] for g in named]
+    named = ids[held]
+    # Extra bones enter the palette in first vertex order.
+    unique, first, which = np.unique(named, return_index=True, return_inverse=True)
+    found = np.empty(len(unique), np.uint32)
+    for k in first.argsort():found[k] = resolve(int(unique[k]))
+    out = np.zeros(len(ids), np.uint32); out[held] = found[which]
     return weights, out, extra
 
 
