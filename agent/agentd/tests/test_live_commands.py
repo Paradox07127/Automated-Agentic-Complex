@@ -871,6 +871,7 @@ class DesktopStream(unittest.TestCase):
         self.actions = {"1": "Open", "2": "Open"}
         self.request("Open both")
         self.emit("click", 1080, 136, "Open")
+        self.assertTrue(support.wait_for(lambda: self.dispatches))
         self.frame(2)
         self.refused("click", "Missing")
         self.emit("click", 1080, 236, "Open")
