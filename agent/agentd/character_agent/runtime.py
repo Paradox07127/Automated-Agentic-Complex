@@ -345,7 +345,8 @@ class _Items:
         if not run.on_tool:
             return
         if item['kind'] == 'tool_call' and status == 'started':
-            run.on_tool('started', item['name'], ident)
+            preview = json.dumps(event['args'], ensure_ascii=False) if event.get('args') else item['summary']
+            run.on_tool('started', item['name'], ident, preview)
         elif item['kind'] == 'tool_result' and status == 'completed':
             owner_id = item['parent_item_id'] or ident
             name = item['name'] or self.rows.get(owner_id, {}).get('name') or 'unknown'
@@ -637,7 +638,6 @@ class _Run:
                 self.emit("first_token", model_wait_ms=round((at - self.requested_at) * 1000),
                           elapsed_ms=round((at - self.enqueued_at) * 1000))
         elif kind in ("tool_started", "tool_finished"):
-            # Neither arguments nor tool bodies enter the trace.
             self.emit(kind, tool=event.get("name", "unknown"), tool_call_id=event.get("tool_call_id"),
                       **({"ok": not _tool_failed(event.get("result"))} if kind == "tool_finished" else {}))
         elif kind == "files" and self.remember and self.runtime.workspace is not None:

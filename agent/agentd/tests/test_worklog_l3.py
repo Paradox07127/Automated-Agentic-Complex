@@ -1,18 +1,22 @@
 """Work-memory L3: day and week summaries by one model call each, and their readers: the chat's work-memory block,
 the evening report and knowledge_search."""
 import datetime
+from dataclasses import replace
 import json
 from pathlib import Path
 import sys
 import threading
 from types import SimpleNamespace as NS
 import unittest
+from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from character_agent.services.jobs import JobStore
 from daemon.line import Line
+from infra import plugins
 from observation.blacklist import Blacklist
 from personal.worklog import WorkLog
+from sessions.events import normalize_claude
 from support import open_timeline, add_episode, wait_for
 import worklog_case
 from worklog_case import Client, summary
@@ -436,6 +440,29 @@ class ServerFixture(unittest.TestCase):
 
 
 class ReportSwitchTest(ServerFixture):
+    @patch.dict(plugins.resolved, screen_awareness=False)
+    def test_a_shared_coding_session_reaches_the_daily_report_without_screen_awareness(self):
+        s = self.server
+        s.share_agent_sessions = True
+        self.c.observations = None
+        service = worklog_case.WorkLogService(self.c)
+        client = Client([summary("修好重连"), reply()])
+        self.c.semantic.run = client.run
+        body = {"hook_event_name": "UserPromptSubmit", "session_id": "s1", "cwd": "/w/Endfield",
+                "prompt": "修好重连 token=PRIVATE"}
+        event = replace(normalize_claude(body), ts=T0)
+        s.set_quiet_until(s.clock() + MIN)
+        s.record_agent_event(event, body)
+        self.assertEqual(s.coding.entries(s.character, T0), [])
+        s.set_quiet_until(None)
+        s.record_agent_event(event, body)
+        service.tick(T0 + 23 * HOUR)
+        self.assertEqual([c["purpose"] for c in client.calls], ["worklog_fast", "worklog_deep"])
+        self.assertNotIn("PRIVATE", str(client.calls))
+        self.assertIn("修好重连", client.calls[1]["messages"][0]["content"])
+        self.assertEqual(self.work.day(DAY)["requires"], ["agent_sessions"])
+        self.assertFalse(any(event["event"] == "request" for event in s.feed.since(0)))
+
     def test_a_report_cannot_cross_a_character_switch_even_if_she_returns(self):
         ident = self.work.add_segment("agent_session", "s1", T0, T0 + MIN, input_sha256="h", requires=[], sources=[])
         self.work.complete_segment(ident, summary("整理行程"))

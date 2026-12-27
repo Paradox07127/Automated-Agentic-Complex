@@ -3,6 +3,7 @@ import re
 import sqlite3
 import time
 
+from brain.egress import redact
 from daemon.error_record import failure
 from infra.errors_generated import ERRORS
 from sessions.registry import remember
@@ -120,7 +121,8 @@ class TracingMixin:
             trace["last"] = event_id or trace["last"]
             return event_id
 
-    def _trace_tool(self, trace, phase, name, ident, outcome=None, error=None):
+    def _trace_tool(self, trace, phase, name, ident, detail, error=None):
+        """detail is the call's arguments or summary at start, its outcome at settlement."""
         if not isinstance(name, str) or not isinstance(ident, str) or not name or not ident:
             return
         attrs = {"tool": name[:128], "call_id": ident[:128]}
@@ -128,11 +130,12 @@ class TracingMixin:
         if phase == "started":
             if ident not in spans:
                 spans[ident] = (new_span_id(), time.monotonic(), attrs["tool"])
-                self._step(trace, "tool.started", spans[ident][0], attrs=attrs)
+                texts = {"args": redact(detail, contacts=False)[0][:200]} if detail else None
+                self._step(trace, "tool.started", spans[ident][0], attrs=attrs, texts=texts)
         else:
             span, started, _ = spans.pop(ident, (new_span_id(), time.monotonic(), attrs["tool"]))
             self._step(trace, "tool.settled", span, duration_ms=ms_since(started),
-                       attrs={**attrs, "outcome": outcome, "error_code": trace_error(error)})
+                       attrs={**attrs, "outcome": detail, "error_code": trace_error(error)})
 
     def _turn_settled(self, trace, state, started, error=None, outcome=None, message=None, detail=None):
         status = "failed" if state == "failed" else "cancelled" if state in ("cancelled", "interrupted") else "ok"

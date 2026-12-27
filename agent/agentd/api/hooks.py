@@ -131,6 +131,8 @@ class HooksMixin:
         if decision == "allow_session":
             broker.granted.add((event.source, event.session_id, grant[0]))
         if decision == "deny":
+            if request.ended_by != "card":
+                return self._verdict({"behavior": "deny"})
             return self._verdict({"behavior": "deny", "message": DENY_MESSAGE + (
                 f" Reason from the user: {request.message}" if request.message else "")})
         self._verdict({"behavior": "allow"})

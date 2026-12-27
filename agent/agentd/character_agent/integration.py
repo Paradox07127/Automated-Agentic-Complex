@@ -428,13 +428,14 @@ class CharacterAgentController:
             return None
         allow, once = option["option_id"], "allow_once" in options
         call, mode = Call.of(request), self.engine.approval_in_force(source, self.settings.snapshot()["approval_mode"])
-        if mode == "all" and not request.get("for_user"):
-            return allow
         # Masked while each value is still whole: in the lines of the card a password ends at its first space.
         asked = {key: request.get(key) for key in ("title", "kind", "raw_input", "locations")}
         tool, title, summary = harness_call(json.loads(self.server.egress.without_keys(json.dumps(asked, ensure_ascii=False))))
         if request.get("for_user"):
             tool, title = QUESTION, asked["title"] and self.server.egress.without_keys(asked["title"])
+        elif mode == "all":
+            self._decided(request, source, tool, decision="allow", by="setting")
+            return allow
         # outside: Pi has compared the path with what was handed over and with its own list of secrets.
         if once and not request.get("outside") and self._handed_over(run, call, request):
             self._decided(request, source, tool, decision="allow", by="drop_scope")
@@ -443,6 +444,7 @@ class CharacterAgentController:
         valid = lambda: waits() and (request.get("beside") or (self.store.get(run_id) or {}).get("state") == "running")  # noqa: E731
         if once and (source in ("pi", "acp_agent") or request.get("app_reader")) and mode == "auto":
             if not request.get("outside") and not call.unsure():
+                self._decided(request, source, tool, decision="allow", by="auto")
                 return allow
             words = [text for text, _ in self._user_words(run)]
             she_asked = self.server.egress.observed(self._she_asked(run))
@@ -464,7 +466,7 @@ class CharacterAgentController:
     def _decided(self, request, source, tool, **answer):
         """Records a request answered without a card."""
         if trace := run_trace(self.server, request["run_id"]):
-            self.server._step(trace, "approval.decided", new_span_id(), attrs={
+            self.server._step(trace, "approval.decided", new_span_id(), duration_ms=0, attrs={
                 "request_id": request.get("request_id"), "kernel": source, "tool": tool, **answer})
 
     def retention(self):

@@ -95,12 +95,12 @@ def follow_clients(server):
 
 
 def stop_following(server):
-    """What the user's own coding sessions still wait for is asked in their terminal, as nothing answers them here from now on."""
+    """Refuse open requests from the user's terminal sessions and stop following them."""
     own = {(session.target, session.native_id) for session in server.sessions.sessions.copy().values()} if server.sessions else set()
     with server.registry.cv:
         for card in server.broker.pending():
             if (card["source"], card["session_id"]) in server.registry.sessions.keys() - own:
-                server.broker.cancel_session(card["source"], card["session_id"])
+                server.broker.decide(card["request_id"], card["generation"], "deny", by="setting")
         server.registry.keep_sessions(own)
         server.broker.granted = {grant for grant in server.broker.granted.copy() if grant[:2] in own}
     server.presence_feed.poke()

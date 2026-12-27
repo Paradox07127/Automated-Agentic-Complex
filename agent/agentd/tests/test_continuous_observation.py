@@ -199,7 +199,7 @@ class ObservationTests(unittest.TestCase):
             self.c.observations=self.o=ObservationService(self.c,lambda:now)
         self.addCleanup(setattr,consent,'unread_at_start',False)
         restart(True)
-        self.assertEqual(([self.o.get(i) for i in kept],self.found(),self.o.read(kept[0]),self.o.tasks(),self.o.coding(0)),
+        self.assertEqual(([self.o.get(i) for i in kept],self.found(),self.o.read(kept[0]),self.o.tasks(),self.c.worklog.coding(0)),
                          ([None]*3,[],{'error':{'code':'source_unavailable'}},[],[]))
         # What this start reads itself is read.
         later=self.record('Linker warning: unused symbol',at=now+1)
@@ -300,12 +300,12 @@ class ObservationTests(unittest.TestCase):
         for before in (0,100,150):
             with self.subTest(before=before):
                 self.hook(tool_name='exec_command',tool_input={'command':'x'*before+' export KEY='+key})
-                self.assertNotIn('kkk',self.o.coding(0)[-1]['text'])
+                self.assertNotIn('kkk',self.c.worklog.coding(0)[-1]['text'])
 
     def test_a_password_under_its_name_in_a_failed_tools_answer_is_masked(self):
         self.ready()
         self.hook(tool_name='deploy',tool_input={'env':'x'},tool_response={'is_error':True,'password':'tulip-77-harbor'})
-        [entry]=self.o.coding(0)
+        [entry]=self.c.worklog.coding(0)
         self.assertEqual((entry['tag'],'tulip' in entry['text']),('fail',False))
 
     def test_the_steps_of_a_session_go_with_a_title_it_got_from_its_log(self):
@@ -324,7 +324,7 @@ class ObservationTests(unittest.TestCase):
                 name(name.__name__)
                 self.assertIsNotNone(self.o.get(said))
                 lists.add('titles','payroll')
-                self.assertEqual((self.o.get(said),[e['text'] for e in self.o.coding(0)]),(None,['fix the build']))
+                self.assertEqual((self.o.get(said),[e['text'] for e in self.c.worklog.coding(0)]),(None,['fix the build']))
                 self.server.coding.delete_hidden(lists.hides)
                 self.assertEqual(self.entries(),[int(other[5:])])
                 lists.remove('titles','payroll');self.server.coding.clear();clock_tick()
@@ -341,7 +341,7 @@ class ObservationTests(unittest.TestCase):
         self.server.set_quiet_until(self.server.clock()+60);self.assertIsNone(self.hook(**step));self.server.set_quiet_until(None)
         kept=[self.hook(session_title='发票',**step),self.hook(cwd='/repo/发票',**step)];self.assertNotIn(None,map(self.o.get,kept))
         self.server.attention.blacklist.add('titles','发票')
-        self.assertEqual((list(map(self.o.get,kept)),self.o.coding(0),self.found()),([None,None],[],[]))
+        self.assertEqual((list(map(self.o.get,kept)),self.c.worklog.coding(0),self.found()),([None,None],[],[]))
         self.server.coding.delete_hidden(self.server.attention.blacklist.hides)
         self.assertEqual(self.entries(),[])
 
@@ -364,7 +364,7 @@ class ObservationTests(unittest.TestCase):
         """The kinds of rows any reader still gives."""
         o,found=self.o,self.found('OLD')
         return {kind for kind,ident in rows.items() if o.get(ident) or 'text' in o.read(ident) or ident in found
-                or kind=='agent_sessions' and o.coding(0)}
+                or kind=='agent_sessions' and self.c.worklog.coding(0)}
 
     def on_disk(self):
         data=b''.join(path.read_bytes() for path in self.root.glob('*.sqlite*'))
@@ -437,7 +437,7 @@ class ObservationTests(unittest.TestCase):
         self.assertEqual(self.picture(),image,'an unchanged picture comes back');self.assertIn('content',o.image(image))
         at(KEEP_S-9);self.assertEqual([o.get(i)['text'] for i in (text,hook)],['Compile failed','pytest'])
         at(KEEP_S+9);self.assertEqual([o.get(i) for i in (text,hook)],[None,None])
-        self.assertEqual([(e['tool'],e['tag'],e['text']) for e in o.coding(0)],[('exec_command',None,'')])
+        self.assertEqual([(e['tool'],e['tag'],e['text']) for e in self.c.worklog.coding(0)],[('exec_command',None,'')])
         at(CODING_KEEP_S+9);self.assertEqual(self.entries(),[])
 
     def test_what_is_kept_goes_at_its_time_limit_with_screen_awareness_off_too(self):

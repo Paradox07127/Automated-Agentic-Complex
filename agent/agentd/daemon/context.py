@@ -135,7 +135,7 @@ class ContextMixin:
             failures = [o for o in snapshot["outcomes"] if o["kind"] == "tool_failure"]
             lines = []
             for r in ended:
-                result = APPROVAL_RESULTS.get(r["decision"] if r["ended_by"] == "card" else r["ended_by"], "withdrawn")
+                result = APPROVAL_RESULTS.get(r["decision"] or r["ended_by"], "withdrawn")
                 at = now - r["ago_s"]
                 failed = r["decision"] in ("allow", "allow_session") and any(
                     o["display_session"] == r["display_session"] and o.get("tool_name") == r["tool_name"]

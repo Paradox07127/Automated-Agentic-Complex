@@ -107,10 +107,6 @@ class ObservationService:
                     (ident,character,self.clock(),dump([consent]),source,meta,sha,image))
         return ident
 
-    def coding(self, since):
-        """The entries of the user's coding sessions that may be read, oldest first."""
-        return self.server.coding.entries(self.character,max(since,self.unread_before)) if self.allowed(('agent_sessions',)) else []
-
     def get(self, ident, *, include_image=False, own_page=False):
         """The row of one id, or None while it is gone or may not be read."""
         kind,_,rest = ident.partition('-')

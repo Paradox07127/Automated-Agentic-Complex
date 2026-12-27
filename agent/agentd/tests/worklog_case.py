@@ -20,17 +20,11 @@ T0 = datetime.datetime(2026, 11, 4, 10, 0).timestamp()
 
 
 class Observations:
-    """The part of ObservationService the work log reads, on a real coding log."""
+    """Steps of a coding session on a real coding log."""
     def __init__(self, db):
         self.character = "aster"
         self.log = CodingLog(db, lambda: NS(rules=lambda: None, hides=lambda window, rules=None: False,
                                             hides_text=lambda text, rules=None: False))
-
-    def allowed(self, requires=()):
-        return True
-
-    def coding(self, since):
-        return self.log.entries(self.character, since)
 
     def add(self, at, role, content, session="s1", tool=None, cwd="/Users/u/Endfield"):
         """The id of the entry a hook of the session leaves."""
@@ -90,7 +84,8 @@ class WorkLogCase(unittest.TestCase):
         self.server = NS(memory=memory, character="aster", usage=UsageMeter(self.db, clock=lambda: self.now),
                          models=None, attention=None, runs=self.runs, timeline=None, episodes=Episodes(self.db),
                          spatial=NS(stage=lambda: "normal"), feed=NS(publish=lambda name, data: self.told.append((name, data))),
-                         consent=NS(snapshot=lambda: (self.permissions, 0)),
+                         coding=self.obs.log, closing=False, external_session_activity_allowed=lambda: self.permissions["agent_sessions"],
+                         consent=NS(snapshot=lambda: (self.permissions, 0), revoked=set()),
                          kept_allowed=lambda requires: all(self.permissions.get(kind) for kind in requires),
                          screen_paused=lambda: self.hidden, observation_paused=lambda: self.hidden)
         self.told = []
@@ -103,7 +98,7 @@ class WorkLogCase(unittest.TestCase):
             answer = client.run(purpose, *args, **kwargs)
             controller.semantic.answers += 1
             return answer
-        controller = NS(semantic=NS(run=run, answers=0, reply=lambda: "zh-Hans", chars=lambda most: min(most, self.fits), away=lambda: self.away, failed=lambda purpose, item: item in self.tried), server=self.server, observations=self.obs,
+        controller = NS(semantic=NS(run=run, answers=0, reply=lambda: "zh-Hans", chars=lambda most: min(most, self.fits), away=lambda: self.away, failed=lambda purpose, item: item in self.tried), server=self.server, observations=None,
                         knowledge=lambda: NS(sanitize=lambda value, part="knowledge", observed=None: value),
                         store=NS(get=self.runs.get), retention=lambda: None, _permitted=lambda source, row=None: True)
         self.service = WorkLogService(controller, clock=lambda: self.now)

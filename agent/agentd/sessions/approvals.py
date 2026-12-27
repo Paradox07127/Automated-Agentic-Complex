@@ -133,7 +133,7 @@ class ApprovalBroker:
             request.status = "consumed"
             return request.decision
 
-    def decide(self, request_id, generation, decision, mode=None, message=None):
+    def decide(self, request_id, generation, decision, mode=None, message=None, *, by="card"):
         """(True, None) if accepted, else (False, reason). mode: a MODES name, for dispatch cards only."""
         if decision not in DECISIONS:
             return False, "invalid_decision"
@@ -160,7 +160,7 @@ class ApprovalBroker:
             request.decision = decision
             request.mode = mode
             request.message = message if decision == "deny" else None
-            self._report("approval.decided", request, decision=decision, by="card")
+            self._report("approval.decided", request, decision=decision, by=by)
             self.cv.notify_all()
             return True, None
 

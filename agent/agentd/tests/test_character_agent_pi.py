@@ -155,7 +155,7 @@ class PiRunnerTests(unittest.TestCase):
         reply = runtime.run(run_id='run', text='Look it up.', system_prompt='Mira', history=[], character_id='one',
             generation=1, knowledge=knowledge, offer=runtime.offer('read_only', knowledge), on_tool=lambda *e: calls.append(e))
         self.assertIsNotNone(reply.error)
-        self.assertEqual(calls, [('started', 'knowledge_search', 'lookup'),
+        self.assertEqual(calls, [('started', 'knowledge_search', 'lookup', None),
                                  ('settled', 'knowledge_search', 'lookup', 'completed', None)])
         self.assertEqual([e['kind'] for e in store.tool_events('run')], ['tool_started', 'tool_finished'])
 

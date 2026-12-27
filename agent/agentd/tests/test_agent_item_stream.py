@@ -10,7 +10,7 @@ import unittest
 from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from daemon.line import Line
+from daemon.line import Line, Message
 from brain.egress import EgressPolicy
 from brain.markers import unsounded
 from brain.provider import Mouth
@@ -452,6 +452,44 @@ class AgentItemStreamTests(unittest.TestCase):
         heads = [event['attrs']['text']['head'] for event in events]
         self.assertEqual(texts, ['token=[已遮蔽:密钥]'] * 2)
         self.assertTrue(all(head and texts[0].startswith(head) for head in heads))
+
+    def test_the_trace_names_what_decided_a_call_without_a_card_click(self):
+        s = self.server
+        self.controller.store.begin('run', s._active_conversation(), s.character, 1)
+        s._open_trace('run', 1, 'text', 'Question')
+        refused = s.broker.open('claude', 'session', 'Bash')
+        self.assertEqual(s.say(Message('不批准'))[0], 200)
+        waiting = s.broker.open('pi', 'run', 'Bash', work={'run_id': 'run'})
+        for mode in ('all', 'auto'):
+            self.controller.follow_choices({'approval_mode': mode})
+            request = {'run_id': 'run', 'request_id': mode, 'title': 'Bash', 'kind': 'execute', 'raw_input': {'command': 'ls'},
+                       'options': [{'option_id': 'yes', 'kind': 'allow_once'}]}
+            self.assertEqual(self.controller._harness_permission(request, 'pi', 'Pi'), 'yes')
+        events = support.trace_events(s.trace)
+        self.assertEqual([(e['attrs']['request_id'], e['attrs']['by']) for e in events if e['kind'] == 'approval.decided'],
+                         [(refused.request_id, 'command'), (waiting.request_id, 'setting'), ('all', 'setting'), ('auto', 'auto')])
+        self.assertEqual(support.validate_stream(events), [])
+
+    def test_the_trace_shows_a_short_masked_tool_target_only_with_turn_text(self):
+        self.frames = [
+            {'type': 'tool_started', 'item_id': 'read', 'kind': 'tool_call', 'status': 'started', 'name': 'artifact_read',
+             'args': {'path': 'notes.md', 'password': 'two private words', 'body': 'x' * 500 + 'tail'}},
+            {'type': 'item', 'item_id': 'cmd', 'kind': 'tool_call', 'status': 'started', 'name': 'shell',
+             'summary': 'deploy docs token=PRIVATE'},
+            {'type': 'result', 'success': True, 'text': 'Done'}]
+        store = self.server.trace
+        trace = self.deliver().trace['trace_id']
+        events = store.turn(trace, with_text=True)['events']
+        previews = [e.get('text', {}).get('args', '') for e in events if e['kind'] == 'tool.started']
+        self.assertIn('notes.md', previews[0])
+        self.assertIn('deploy docs', previews[1])
+        for hidden in ('two private words', 'PRIVATE', 'tail'):
+            self.assertNotIn(hidden, str(events))
+        self.assertNotIn('notes.md', str(store.turn(trace)))
+        store.forget(['run'])
+        self.assertNotIn('notes.md', str(store.turn(trace, with_text=True)))
+        temporary = self.deliver(remember=False, run='temporary').trace['trace_id']
+        self.assertNotIn('notes.md', str(store.turn(temporary, with_text=True)))
 
     def test_the_engine_page_hears_when_a_turn_starts_and_ends_however_it_ends(self):
         answer = {'type': 'result', 'success': True, 'text': 'Done'}

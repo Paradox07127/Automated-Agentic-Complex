@@ -650,7 +650,7 @@ class SessionManager:
             backend.set_approval_mode(mode := self.approval(session))
             for card in self.broker.pending() if mode == "all" else ():
                 if card["session_id"] in (session.session_id, session.native_id) and card["tool_name"] not in ("desktop_control", QUESTION):
-                    self.broker.decide(card["request_id"], card["generation"], "allow")
+                    self.broker.decide(card["request_id"], card["generation"], "allow", by="setting")
 
     def _computer_config(self, session_id):
         name = hashlib.sha256(session_id.encode()).hexdigest()[:24]

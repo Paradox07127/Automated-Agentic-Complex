@@ -205,7 +205,7 @@ class WorkApprovals:
         """The user lets the engines act unasked: the cards of theirs that wait are answered."""
         for card in self.broker.pending():
             if card["work"] and card["source"] != "agentd" and card["tool_name"] != QUESTION:
-                self.broker.decide(card["request_id"], card["generation"], "allow")
+                self.broker.decide(card["request_id"], card["generation"], "allow", by="setting")
 
     def cancel(self, run_ids=None):
         if self.broker.cancel_work(run_ids):

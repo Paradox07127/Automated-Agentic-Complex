@@ -453,6 +453,7 @@ class ApprovalModeTest(OwnSessionTestCase):
         manager.approval_mode_changed()
         self.wait(lambda: not session.busy)
         self.assertEqual((session.state, session.last_line), ("done", "done"))
+        self.assertEqual(self.broker.recent(60)[0]["ended_by"], "setting")
 
 
 # One sub-agent works and one rests; the second turn says what was changed and stopped of them.

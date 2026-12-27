@@ -27,9 +27,9 @@ import codex_hook_forward  # noqa: E402
 from brain.egress import EgressPolicy  # noqa: E402
 from personal.episodes import Episodes  # noqa: E402
 from daemon.agentd_server import AgentdServer  # noqa: E402
-from daemon import announce, start_sessions  # noqa: E402
+from daemon import announce  # noqa: E402
 from daemon.arguments import parse_args  # noqa: E402
-from infra import plugins, schema  # noqa: E402
+from infra import schema  # noqa: E402
 from infra.tokens import read_token, write_secret  # noqa: E402
 from infra.paths import COMPANION_BUNDLE  # noqa: E402
 from infra.store import open_store  # noqa: E402
@@ -222,20 +222,6 @@ class ServerTest(unittest.TestCase):
                 self.assertEqual(card["options"], options)
                 self.assertEqual(self.decide(card, "deny")[0], 200)
                 hook.join(5)
-
-    def test_switching_coding_sessions_off_gives_what_the_users_own_session_still_asks_back_to_the_terminal(self):
-        self.server.sessions = SimpleNamespace(sessions={}, native_ids=dict, close=lambda _: None)
-        hook, result, _ = self.ask_in_background("npm test", [])
-        self.server.broker.granted.add(("claude", "A", ("command", "npm test")))
-        with unittest.mock.patch.object(start_sessions, "remove_approval_hook"):
-            start_sessions.stop_following(self.server)
-        self.assertEqual(self.server.broker.granted, set())
-        hook.join(5)
-        self.assertEqual(result["body"], {})
-        self.server.broker.window = 0.1
-        with unittest.mock.patch.dict(plugins.resolved, coding_sessions=False):  # a session begun before still asks here
-            self.hook("claude", "PermissionRequest", tool_name="Bash", tool_input={"command": "npm test"})
-        self.assertEqual((self.server.broker.pending(), self.server.registry.snapshot()["sessions"]), ([], []))
 
     def test_danger_past_the_clipped_summary_is_still_judged(self):
         tail = "; rm -rf ~"

@@ -16,7 +16,7 @@ from brain.egress import EgressPolicy  # noqa: E402
 from character.gate import Gate  # noqa: E402
 from character.thoughts import Thoughts  # noqa: E402
 from character_agent.services.semantic import SemanticVision  # noqa: E402
-from daemon import switches  # noqa: E402
+from daemon import start_sessions, switches  # noqa: E402
 from daemon.agentd_server import AgentdServer  # noqa: E402
 from daemon.start_observation import build_capture  # noqa: E402
 from infra import plugins  # noqa: E402
@@ -119,6 +119,34 @@ class LiveSettingsTest(unittest.TestCase):
         self.assertIs(self.server.capture.vision, vision)
         self.put()
         self.assertIsNone(self.server.capture.vision)
+
+    def test_switching_coding_sessions_off_refuses_open_requests_and_leaves_new_ones_to_the_terminal(self):
+        support.enable_plugins(self, "personal_agent")
+        s = self.server
+        answers = []
+
+        def hook(session, event="PermissionRequest"):
+            body = {"hook_event_name": event, "session_id": session, "cwd": "/w",
+                    "tool_name": "Bash", "tool_input": {"command": "npm test"}}
+            return support.fetch(s, "POST", "/hook/claude", body, support.HOOK)
+
+        with patch("api.hooks.HooksMixin._peer_closed", return_value=False), patch.object(start_sessions, "remove_approval_hook"):
+            for session in ("ended", "open"):
+                worker = threading.Thread(target=lambda name=session: answers.append(hook(name)))
+                worker.start()
+                support.until(self, s.broker.pending)
+                s.broker.granted.add(("claude", session, ("command", "npm test")))
+                if session == "ended":
+                    hook(session, "SessionEnd")
+                else:
+                    plugins.resolved["coding_sessions"] = False
+                    start_sessions.stop_following(s)
+                worker.join(5)
+                self.assertEqual(s.broker.granted, set())
+            self.assertEqual(hook("later"), (200, {}))
+        self.assertEqual((s.broker.pending(), s.registry.snapshot()["sessions"]), ([], []))
+        self.assertEqual(answers, [(200, {}), (200, {"hookSpecificOutput": {
+            "hookEventName": "PermissionRequest", "decision": {"behavior": "deny"}}})])
 
     def test_a_switch_whose_plugin_is_off_stays_off(self):
         self.plugins(False)

@@ -147,7 +147,7 @@ class IngestMixin:
         signals = self.signals
         if signals is not None and self._signals_allowed(session):
             signals.on_hook(event, body)
-        if attention is None or self.character is None or event.kind not in RECORDED or event.kind == "prompt_submit" and not _own_prompt(event, body) \
+        if self.character is None or event.kind not in RECORDED or event.kind == "prompt_submit" and not _own_prompt(event, body) \
                 or self._session_hidden(session):
             return
         window = _session_window(session)
@@ -155,7 +155,8 @@ class IngestMixin:
         self.coding.add(
             self.character, event, body, title=window["title"], bundle_id=window["bundle_id"],
             mask=self.egress.observed if self.egress is not None else str,
-            current=lambda: not (self.observation_paused() or attention.secure_input() or "agent_sessions" in consent.revoked_since(counts)))
+            current=lambda: not (self.observation_paused() or attention is not None and attention.secure_input()
+                                 or "agent_sessions" in consent.revoked_since(counts)))
 
     def _spans(self, spans, until):
         now = self.clock()

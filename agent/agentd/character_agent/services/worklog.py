@@ -183,23 +183,34 @@ class WorkLogService:
                 self.held, self.failed, self.refreshed, self.held_generation = {}, {}, (None, 0), self.log.generation
             if self.server.screen_paused() or self.server.character is None:
                 return
-            observations = self.controller.observations
-            if observations is not None and not self.server.memory.paused() and observations.allowed(("agent_sessions",)):
-                self._sessions_tick(observations, now)
+            if not self.server.memory.paused():
+                self._sessions_tick(now)
             if not self.stopped.is_set():
                 self.summarize_due(now)
         finally:
             self.tick_lock.release()
 
-    def _sessions_tick(self, observations, now):
+    def coding(self, since):
+        """The entries of the user's coding sessions that may be read, oldest first."""
+        server = self.server
+        if server.closing or not server.external_session_activity_allowed() or server.consent.revoked:
+            return []
+        if self.controller.observations is not None:
+            since = max(since, self.controller.observations.unread_before)
+        return server.coding.entries(server.character, since)
+
+    def _sessions_tick(self, now):
         # Segments never cross local midnight, so cutting from one keeps the cuts of every later segment.
         since = datetime.datetime.combine(datetime.date.fromtimestamp(now - RECENT), datetime.time()).timestamp()
         self.held = {key: value for key, value in self.held.items() if key[2] >= since}
+        entries = self.coding(since)
+        if not entries:
+            return
         attention = self.server.attention
         runs = attention.afk_runs(since, now) if attention is not None else []
         # The stored away runs, not the live stage: a restart must cut the same segments.
         away_runs = [(start, end) for start, end, kind in runs if kind == "afk"]
-        cut = segments(observations.coding(since), runs, now, lambda at: any(start <= at <= end for start, end in away_runs))
+        cut = segments(entries, runs, now, lambda at: any(start <= at <= end for start, end in away_runs))
         for segment in sorted(cut, key=lambda segment: self.controller.semantic.failed(FAST, SEGMENT_KEY(segment))):
             if not segment["closed"] or segment["end"] < now - RECENT:
                 continue
@@ -225,8 +236,7 @@ class WorkLogService:
         if before is not None and (cap := self.server.usage.refusal(FAST)):
             return cap
         generation = self.log.generation
-        observations = self.controller.observations
-        still = {entry["id"] for entry in observations.coding(segment["start"])}
+        still = {entry["id"] for entry in self.coding(segment["start"])}
         entries = [entry for entry in segment["entries"] if entry["id"] in still]
         if not entries:
             return "skipped"

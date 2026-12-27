@@ -245,7 +245,7 @@ class TurnsMixin:
             pending = self.broker.pending()
             if len(pending) != 1:
                 return 409, {"error": "no_pending_approval" if not pending else "ambiguous_approval"}
-            ok, reason = self.broker.decide(pending[0]["request_id"], pending[0]["generation"], "deny")
+            ok, reason = self.broker.decide(pending[0]["request_id"], pending[0]["generation"], "deny", by="command")
             if not ok:
                 return 409, {"error": reason}
             return 200, {"command": "deny", "request_id": pending[0]["request_id"]}
