@@ -14,7 +14,7 @@
 cd voice/mlx && python -I gsv_mlx_server.py --models <gsv 底模目录> [--port 9880] [--sidecar 127.0.0.1:9882] [--token <令牌>] [--allow-path <目录>]
 ```
 
-`--models` 是 gsv 底模目录：里面是底模 GGUF（`gsv-bert-f16.gguf` 等），旁边 `voices/<名字>/manifest.json` 是各声线。`--sidecar` 指向已在运行的 gsv.cpp 文本 sidecar（`tools/text_sidecar.py`），本服务不启动它。`--token` 非空时除 `/health` 外都要带 `Authorization: Bearer <令牌>`，`--host` 不是本机地址时必须给令牌。`ref_audio_path` 必须在 `--allow-path` 给的某个目录下，没给时必须在启动目录或 `<系统临时目录>/gsv_refs` 下。只提供 manifest 里 `version` 为 `v5turbo` 的声线。agentd 以语音来源 `gsv_api` 连它：config.json 里 `voice_provider` 为 `gsv_api`，`services.tts_api` 的地址为 `http://127.0.0.1:9880`。
+`--models` 是 gsv 底模目录：里面是底模 GGUF（`gsv-bert-f16.gguf` 等），旁边 `voices/<名字>/manifest.json` 是各声线。`--sidecar` 指向已在运行的 gsv.cpp 文本 sidecar（`tools/text_sidecar.py`），本服务不启动它。启动 sidecar 时要设 `GSV_G2PW_MODEL=<底模目录>/frontend/g2pw`、`GSV_BERT_DIR=<底模目录>/frontend/bert_tokenizer`、`NLTK_DATA=<底模目录>/nltk_data`、`GSV_FAST_LANGDETECT=<底模目录>/frontend/fast_langdetect`、`OPEN_JTALK_DICT_DIR=<底模目录>/frontend/open_jtalk_dic_utf_8-1.11`，缺了它处理不了文本，合成会等到超时。`--token` 非空时除 `/health` 外都要带 `Authorization: Bearer <令牌>`，`--host` 不是本机地址时必须给令牌。`ref_audio_path` 必须在 `--allow-path` 给的某个目录下，没给时必须在启动目录或 `<系统临时目录>/gsv_refs` 下。只提供 manifest 里 `version` 为 `v5turbo` 的声线。agentd 以语音来源 `gsv_api` 连它：config.json 里 `voice_provider` 为 `gsv_api`，`services.tts_api` 的地址为 `http://127.0.0.1:9880`。
 
 ## 本机 Breeze 引擎
 
