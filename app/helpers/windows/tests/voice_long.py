@@ -6,6 +6,7 @@ Windows' SAPI voices speak a Chinese sentence at the WAV's start and an English 
 of either language nothing is recorded. replay.py's MODELS is filled when the model is missing. Ends with
 `VOICE-LONG: <n> checks, <k> skipped, <m> failed`; exits 1 when one failed.
 """
+from array import array
 import importlib.util
 import os
 from pathlib import Path
@@ -23,6 +24,7 @@ RATE, SECONDS = 16000, 75
 LOUD = 0.01  # a mic.level rms this loud is speech
 # (SAPI culture, sentence, words the recognizer must return)
 FIRST = ('zh-CN', '今天天气很好，我们去公园散步。', ('天气', '公园'))
+SOFT = ('zh-CN', '明天会下雨。', ('明天',))
 LAST = ('en-US', 'Please open the settings window and check the microphone.', ('settings', 'microphone'))
 TTS = r'''
 Add-Type -AssemblyName System.Speech
@@ -87,21 +89,37 @@ def without_preview(checks, wav):
                       'one speech.started tells the first speech, by when it began', f'{started}, asked {asked}, answered {answered}')
 
 
+def soft_words(checks, wav):
+    """The VAD takes such soft words for silence."""
+    with replay.session(checks, 'soft words', AC_HELPER_MODELS_DIR=str(replay.MODELS), AC_HELPER_MIC_WAV=wav) as helper:
+        helper.ask('mic.start', session='soft', locale='zh-CN')
+        helper.pump(lambda: False, 9)
+        text = helper.ask('mic.stop', session='soft').get('text', '')
+        checks.expect(all(word in text for word in FIRST[2] + SOFT[2]), 'words said softly after a pause are heard', ascii(text))
+
+
+def record(path, samples):
+    with wave.open(str(path), 'wb') as out:
+        out.setnchannels(1)
+        out.setsampwidth(2)
+        out.setframerate(RATE)
+        out.writeframes(samples)
+
+
 def main():
     checks = replay.Checks()
     with tempfile.TemporaryDirectory() as scratch:
         wav = Path(scratch) / 'long.wav'
-        first, last = (spoken(checks, culture, sentence, wav) for culture, sentence, _ in (FIRST, LAST))
+        first, last, soft = (spoken(checks, culture, sentence, wav) for culture, sentence, _ in (FIRST, LAST, SOFT))
         if first and last:
             before_last = SECONDS * RATE * 2 - len(last) - 2 * RATE * 2  # 2 s of silence end the WAV
             checks.expect(before_last > 60 * RATE * 2, 'the last sentence starts past 60 s', before_last / RATE / 2)
-            with wave.open(str(wav), 'wb') as out:
-                out.setnchannels(1)
-                out.setsampwidth(2)
-                out.setframerate(RATE)
-                out.writeframes((b'\0' * RATE + first).ljust(before_last, b'\0') + last + b'\0' * 2 * RATE * 2)
+            record(wav, (b'\0' * RATE + first).ljust(before_last, b'\0') + last + b'\0' * 2 * RATE * 2)
             long_recording(checks, str(wav))
             without_preview(checks, str(wav))
+            low = array('h', (int(v * .03) for v in array('h', soft))).tobytes()
+            record(wav, first + b'\0' * int(1.6 * RATE) + low + b'\0' * 2 * RATE * 2)
+            soft_words(checks, str(wav))
     print(f'VOICE-LONG: {checks.total} checks, {checks.skipped} skipped, {checks.failed} failed')
     return 1 if checks.failed else 0
 

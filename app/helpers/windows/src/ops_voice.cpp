@@ -113,7 +113,6 @@ struct Sherpa {
     SHERPA(vad_front, SherpaOnnxVoiceActivityDetectorFront)
     SHERPA(vad_pop, SherpaOnnxVoiceActivityDetectorPop)
     SHERPA(destroy_segment, SherpaOnnxDestroySpeechSegment)
-    SHERPA(vad_flush, SherpaOnnxVoiceActivityDetectorFlush)
 #undef SHERPA
 };
 
@@ -268,6 +267,8 @@ constexpr float kMaxSpeechSeconds = 10.0f;
 constexpr float kVadBufferSeconds = 2 * kMaxSpeechSeconds;
 // Where a segment starts before the VAD reports speech: sherpa-onnx's start, two windows and the shortest speech back.
 constexpr size_t kSpeechLead = 2 * kVadWindow + static_cast<size_t>(kMinSpeechSeconds * kSampleRate);
+// A part reaches this far into the silence around its speech: the VAD takes softly spoken words for silence.
+constexpr size_t kMargin = 2 * kSampleRate;
 
 const SherpaOnnxVoiceActivityDetector* create_vad(const Sherpa& api) {
     std::string model = utf8(helper_dir() + L"silero_vad.onnx");
@@ -284,7 +285,7 @@ const SherpaOnnxVoiceActivityDetector* create_vad(const Sherpa& api) {
     return api.create_vad(&config, kVadBufferSeconds);
 }
 
-// Each closed segment is decoded once; only the speech still going on is decoded again for a partial.
+// The recording in parts, cut in the pauses the VAD finds. Each part is decoded once; the last one again for a partial.
 class Segments {
 public:
     Segments(const Sherpa& api, Recognizer recognizer, const SherpaOnnxVoiceActivityDetector* vad)
@@ -306,48 +307,73 @@ public:
             size_t n = std::min<size_t>(kVadWindow, count - at);
             api_.vad_accept(vad_, samples + at, static_cast<int32_t>(n));
             fed_ += n;
-            pending_.insert(pending_.end(), samples + at, samples + at + n);
+            audio_.insert(audio_.end(), samples + at, samples + at + n);
             bool was = speaking_;
             speaking_ = api_.vad_detected(vad_) != 0;
-            if (speaking_ && !heard_) began_ = fed_ - std::min(fed_, kSpeechLead);
-            heard_ = heard_ || speaking_;
             // The VAD ends speech kMinSilenceSeconds into the silence after it.
             if (speaking_) quiet_ = 0;
             else if (was) quiet_ = static_cast<size_t>(kMinSilenceSeconds * kSampleRate);
             else if (heard_) quiet_ += n;
-            if (!was && pending_.size() > kSpeechLead) {
-                pending_.erase(pending_.begin(), pending_.end() - static_cast<ptrdiff_t>(kSpeechLead));
-            }
-            take();
+            read_end();
+            if (speaking_ && !was) cut(std::max(before(fed_, kSpeechLead), ended_));
+            if (!heard_) drop(before(fed_, kSpeechLead + kMargin));
         }
     }
 
     std::string partial() {
+        if (speaking_ || !settled_) {
+            settled_ = !speaking_;
+            last_ = decode(fed_);
+        }
         std::string text = kept_;
-        if (speaking_) append(text, transcribe(api_, recognizer_, pending_.data(), pending_.size()));
+        append(text, last_);
         return text;
     }
 
     std::string close() {
-        api_.vad_flush(vad_);
-        speaking_ = false;
-        take();
+        if (heard_) append(kept_, decode(speaking_ ? fed_ : std::min(fed_, ended_ + kMargin)));
         return kept_;
     }
 
 private:
-    void take() {
+    static size_t before(size_t at, size_t samples) { return at - std::min(at, samples); }
+
+    // Speech starts at `start`: the part before it is cut off halfway through the pause.
+    void cut(size_t start) {
+        size_t from = before(start, kMargin);
+        if (heard_) {
+            size_t middle = (ended_ + start) / 2;
+            append(kept_, decode(std::min(middle, ended_ + kMargin)));
+            from = std::max(middle, from);
+        } else {
+            heard_ = true;
+            began_ = start;
+        }
+        drop(from);
+        settled_ = false;
+    }
+
+    void drop(size_t sample) {
+        size_t first = fed_ - audio_.size();
+        if (sample > first) audio_.erase(audio_.begin(), audio_.begin() + static_cast<ptrdiff_t>(sample - first));
+    }
+
+    std::string decode(size_t until) {
+        return transcribe(api_, recognizer_, audio_.data(), until - (fed_ - audio_.size()));
+    }
+
+    void read_end() {
         while (!api_.vad_empty(vad_)) {
             const SherpaOnnxSpeechSegment* segment = api_.vad_front(vad_);
             if (segment) {
-                append(kept_, transcribe(api_, recognizer_, segment->samples, static_cast<size_t>(segment->n)));
+                ended_ = static_cast<size_t>(segment->start) + static_cast<size_t>(segment->n);
                 api_.destroy_segment(segment);
             }
             api_.vad_pop(vad_);
         }
     }
 
-    // Segments' texts follow each other as SenseVoice writes them, with a space only where Latin text meets Latin.
+    // The parts' texts follow each other as SenseVoice writes them, with a space only where Latin text meets Latin.
     static void append(std::string& text, const std::string& more) {
         if (more.empty()) return;
         unsigned char last = text.empty() ? 0 : static_cast<unsigned char>(text.back());
@@ -362,10 +388,13 @@ private:
     size_t fed_ = 0;
     size_t quiet_ = 0;
     size_t began_ = 0;
-    bool heard_ = false;          // the VAD has found speech
-    bool speaking_ = false;       // the VAD is inside speech
-    std::vector<float> pending_;  // the speech going on, else the last kSpeechLead samples
-    std::string kept_;            // the closed segments' texts
+    size_t ended_ = 0;          // where the speech heard last ended
+    bool heard_ = false;        // the VAD has found speech
+    bool speaking_ = false;     // the VAD is inside speech
+    bool settled_ = true;       // the last part's speech has ended and last_ holds it
+    std::vector<float> audio_;  // from the last part's start on
+    std::string kept_;          // the texts of the parts before it
+    std::string last_;          // its own, as decoded last
 };
 
 // MARK: the microphone
@@ -752,7 +781,7 @@ void send_silence(Session& s, const Segments& segments) {
     send_event("mic.silence", json::object({{"session", json::str(s.id)}, {"heard", json::boolean(heard)}}), s.live);
 }
 
-// The voice activity, each closed segment's text and, with live_preview, the speech going on decoded again for a partial:
+// The voice activity and, with live_preview, the last part decoded again for a partial:
 // SenseVoice does not stream.
 void hear(std::shared_ptr<Session> s) {
     Segments& segments = *s->segments;
