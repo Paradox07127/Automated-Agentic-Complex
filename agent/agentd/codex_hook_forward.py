@@ -6,11 +6,12 @@ can arrive out of order. It prints agentd's reply, which holds the approval card
 cannot be reached it prints nothing, so the agent goes on as without the hook.
 """
 import argparse
+import http.client
 import json
 import os
 import sys
 import time
-import urllib.request
+from urllib.parse import urlsplit
 
 
 WINDOWS_SHELLS = frozenset(("cmd.exe", "conhost.exe", "powershell.exe", "pwsh.exe"))
@@ -123,10 +124,17 @@ def with_origin(raw, started):
 
 def forward(raw, url, token, timeout):
     headers = {"Content-Type": "application/json", "Authorization": f"Bearer {token}"}
-    request = urllib.request.Request(url.rstrip("/") + "/hook/claude", data=raw, method="POST", headers=headers)
-    # agentd is on this machine: a proxy of the environment must never see the hook's payload.
-    with urllib.request.build_opener(urllib.request.ProxyHandler({})).open(request, timeout=timeout) as response:
-        return response.read()
+    # Connect directly to agentd. Its local HTTP requests need neither an environment proxy nor a
+    # new TLS context, which reads the Windows certificate store on every hook invocation.
+    target = urlsplit(url)
+    connect = {"http": http.client.HTTPConnection, "https": http.client.HTTPSConnection}[target.scheme]
+    connection = connect(target.hostname, target.port, timeout=timeout)
+    try:
+        connection.request("POST", target.path.rstrip("/") + "/hook/claude", raw, headers)
+        with connection.getresponse() as response:
+            return response.read() if 200 <= response.status < 300 else b""
+    finally:
+        connection.close()
 
 
 def main(argv=None, stdin=None, stdout=None):
