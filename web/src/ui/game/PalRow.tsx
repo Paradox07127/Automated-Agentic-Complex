@@ -25,7 +25,7 @@ export function PalRow({ id, icon, label, hint, keys, selected, disabled, onHove
       aria-selected={selected}
       aria-disabled={disabled || undefined}
       data-theme={selected ? 'dark' : undefined}
-      onMouseEnter={onHover}
+      onMouseMove={selected ? undefined : onHover}
       onClick={onPress}
     >
       <i className={styles.yb} aria-hidden="true" />

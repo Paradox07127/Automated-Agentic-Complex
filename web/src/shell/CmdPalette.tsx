@@ -124,6 +124,7 @@ export function CmdPalette({ routes, onClose, onFlip }: { routes: PageRoute[]; o
   const { t } = useTranslation(['shell', 'common']);
   const [query, setQuery] = useState('');
   const [selKey, setSelKey] = useState<string | null>(null);
+  const list = useRef<HTMLDivElement>(null);
   const [stopping, setStopping] = useState<Task | null>(null);
   const keys = useHotkeyLabels();
   const plugins = usePlugins();
@@ -235,11 +236,12 @@ export function CmdPalette({ routes, onClose, onFlip }: { routes: PageRoute[]; o
           onChange={(e) => {
             setQuery(e.target.value);
             setSelKey(null);
+            if (list.current) list.current.scrollTop = 0;
           }}
           onKeyDown={onKey}
         />
       </label>
-      <div className={styles.list} role="listbox" id="ef-cmd-list">
+      <div ref={list} className={styles.list} role="listbox" id="ef-cmd-list">
         {searching && (tasks.isLoading || memory.isLoading || topics.isLoading) && <p className={styles.empty}><Spinner label={t('palette.loading')} /> {t('palette.loadingIndex')}</p>}
         {hits.length === 0 && <Empty inline title={t('palette.empty')} />}
         {hits.map((h, i) => (
