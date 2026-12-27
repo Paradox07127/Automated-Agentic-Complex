@@ -239,7 +239,8 @@ def write_config(agentd, renderer, platform=sys.platform):
 
 def shell_command(checkout, args, platform=sys.platform):
     electron = checkout / 'app/electron'
-    rest = [electron, '--config', CONFIG, '--dev-web-server', f'http://127.0.0.1:{WEB_PORT}', *args]
+    # Windows Electron rejects a positional value (such as the seconds after --quit-after) after a URL.
+    rest = [electron, '--config', CONFIG, *args, '--dev-web-server', f'http://127.0.0.1:{WEB_PORT}']
     if platform == 'win32':
         return [electron / 'node_modules/electron/dist/electron.exe', *rest]
     # --yield: a gate or probe run that queues for the gpu stops the shell until it is done.

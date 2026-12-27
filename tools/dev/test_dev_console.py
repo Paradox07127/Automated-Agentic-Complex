@@ -41,19 +41,19 @@ class DevCatalogTest(unittest.TestCase):
             self.assertEqual((release / 'current.json').read_bytes(), before)
 
 
-class RefusalTest(unittest.TestCase):
+class MacTest(unittest.TestCase):
     def test_refuses_the_installed_apps_dirs(self):
         home = Path('/Users/u')
         ok = (Path('/repo/.local/cache/dev-console/support'), Path('/repo/.local/cache/dev-console/agentd-state'))
-        self.assertIsNone(dc.check_isolated(*ok, [], home))
+        self.assertIsNone(dc.check_isolated(*ok, [], home, 'darwin'))
         for support in (home / 'Library/Application Support/Agentic Complex', home / 'Library/Application Support/Agentic Complex/x',
                         home / 'Library/Application Support/local.agenticcomplex.companion'):
             with self.assertRaises(dc.Refused):
-                dc.check_isolated(support, ok[1], [], home)
+                dc.check_isolated(support, ok[1], [], home, 'darwin')
         with self.assertRaises(dc.Refused):
-            dc.check_isolated(ok[0], home / 'Library/Application Support/AgenticComplex/agentd', [], home)
+            dc.check_isolated(ok[0], home / 'Library/Application Support/AgenticComplex/agentd', [], home, 'darwin')
         with self.assertRaisesRegex(dc.Refused, '--config'):
-            dc.check_isolated(*ok, ['--config', '/x/config.json'], home)
+            dc.check_isolated(*ok, ['--config', '/x/config.json'], home, 'darwin')
 
 
 class WindowsTest(unittest.TestCase):
@@ -75,11 +75,15 @@ class WindowsTest(unittest.TestCase):
             dc.check_isolated(ok[0], 'C:\\Users\\u\\AppData\\Local\\Agentic Complex\\agentd', [], home, 'win32', {})
 
     def test_a_link_into_the_installed_apps_dir_is_inside_it(self):
-        # A symlink stands in for a Windows junction here; os.path.realpath resolves both.
         with tempfile.TemporaryDirectory() as tmp:
             installed, other = Path(tmp) / 'Agentic Complex', Path(tmp) / 'dev'
             (installed / 'agentd').mkdir(parents=True); other.mkdir()
-            link = Path(tmp) / 'Agentic Complex Dev'; link.symlink_to(installed, target_is_directory=True)
+            link = Path(tmp) / 'Agentic Complex Dev'
+            if os.name == 'nt':
+                import _winapi
+                _winapi.CreateJunction(str(installed), str(link))
+            else:
+                link.symlink_to(installed, target_is_directory=True)
             self.assertTrue(dc.inside(link / 'agentd', installed, 'win32'))
             self.assertFalse(dc.inside(other, installed, 'win32'))
 
@@ -170,7 +174,8 @@ class ReviewTest(unittest.TestCase):
                 time.sleep(0.1)
             return listening()
 
-        with mock.patch.object(dc, 'REVIEW_PORT', free_port()), mock.patch.object(review, 'log', tmp / 'review.log'), mock.patch.dict(os.environ, env):
+        with mock.patch.object(dc, 'REVIEW_PORT', free_port()), mock.patch.object(review, 'log', tmp / 'review.log'), \
+                mock.patch.object(os, 'environ', {**os.environ, **env}):
             self.addCleanup(review.stop)
             review.start(str(dc.ROOT))
             self.assertTrue(wait_until(True), review.snapshot())
