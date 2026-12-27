@@ -32,6 +32,12 @@ class ClauseTest(unittest.TestCase):
     def test_an_unclosed_code_fence_leaves_the_rest_unspoken(self):
         every_cut(self, "我们先看这段代码吧。```python\nprint(1)。\n后面的话。", ["我们先看这段代码吧。"])
 
+    def test_only_a_fence_long_enough_at_the_start_of_a_line_ends_code(self):
+        for code in ("````markdown\n```python\nprint(123)\n```\nhttps://example.com\n  ````",
+                     "```python\nx = '```'\nprint(x)\n````"):
+            every_cut(self, code + "\n这样就行了。", ["\n这样就行了。"])
+        every_cut(self, "先运行```npm test```，然后再看结果。", ["先运行，然后再看结果。"])
+
     def test_a_link_says_its_text_and_a_bare_address_is_not_spoken(self):
         every_cut(self, "详见[说明 文档](https://example.com/a b)，然后再试。", ["详见说明 文档，", "然后再试。"])
         every_cut(self, "地址是https://example.com/a?b=1，打开看看吧。", ["地址是，打开看看吧。"])

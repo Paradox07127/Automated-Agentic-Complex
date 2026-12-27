@@ -3,13 +3,14 @@ from pathlib import Path
 import sys
 import tempfile
 import unittest
-from unittest.mock import patch
+from types import SimpleNamespace
+from unittest.mock import Mock, patch
 
 AGENTD = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(AGENTD))
 
-from daemon.agentd_server import AgentdServer  # noqa: E402
-from infra.secrets import MemorySecrets
+from api.speech import SpeechMixin  # noqa: E402
+from infra.secrets import MemorySecrets, ModelError
 from voice.credential import TtsCredential
 from infra.platform import make_private_dir  # noqa: E402
 import support  # noqa: E402
@@ -18,8 +19,30 @@ from support import assert_private, fetch  # noqa: E402
 TOKENS = {"hook_token": "hook-token", "ui_token": "ui-token", "events_token": "events-token"}
 
 
+class CredentialTest(unittest.TestCase):
+    def test_a_failed_secret_retirement_does_not_keep_the_old_relay_token(self):
+        handler = SpeechMixin()
+        handler.json = Mock()
+        root = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        credential = TtsCredential(root / "tts-token", MemorySecrets())
+        handler.server = SimpleNamespace(tts_credentials={"tts_api": credential}, speech=SimpleNamespace(),
+                                         voice_kind="gsv_api")
+        for token in ("new-token", ""):
+            with self.subTest(token=token):
+                credential.put("old-token")
+                handler.server.speech.token = "old-token"
+                with patch.object(credential.secrets, "delete", side_effect=ModelError("secret_store_unavailable")):
+                    handler._voice_token({"token": token, "service": "tts_api"})
+                    self.assertEqual(handler.server.speech.token, token or None)
+                    self.assertTrue(credential.revoked.exists())
+                self.assertEqual(credential.get(), token or None)
+                self.assertNotIn(b"old-token", credential.secrets._values.values())
+                self.assertFalse(credential.revoked.exists())
+
+
 class VoiceSettingsTest(unittest.TestCase):
     def setUp(self):
+        from daemon.agentd_server import AgentdServer
         with patch('socketserver.TCPServer.server_bind'), patch('socketserver.TCPServer.server_activate'), \
                 patch.object(AgentdServer, '_tick_loop'):
             self.server = AgentdServer(("127.0.0.1", 0), **TOKENS)

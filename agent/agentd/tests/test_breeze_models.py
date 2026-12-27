@@ -3,6 +3,7 @@ imports of a local .gguf, the current model, and its /voice/models routes."""
 import hashlib
 import io
 from pathlib import Path
+import shutil
 import sys
 import tempfile
 import threading
@@ -13,7 +14,6 @@ from urllib.parse import urlparse
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 import support  # noqa: E402
-from daemon.agentd_server import AgentdServer  # noqa: E402
 from voice import breeze_models, transfer  # noqa: E402
 from voice.breeze_models import BreezeModels  # noqa: E402
 
@@ -118,6 +118,43 @@ class Case(unittest.TestCase):
 
 
 class BreezeModelsTest(Case):
+    def test_an_unreadable_index_keeps_the_previous_import_and_selection(self):
+        models = self.models()
+        first = self.imported(models, self.gguf("first.gguf"))
+        with mock.patch.object(Path, "read_bytes", side_effect=PermissionError("busy")):
+            models.import_file(self.gguf("second.gguf"))
+            support.until(self, lambda: not models._worker.running())
+        state = models.state()
+        self.assertEqual(state["current"], first)
+        self.assertEqual([m["id"] for m in state["models"] if m["installed"]], [first])
+        self.assertEqual(state["job"]["reason"], "io")
+
+    def test_a_failed_index_write_leaves_no_import(self):
+        models = self.models()
+        with mock.patch.object(breeze_models, "atomic_write_json", side_effect=PermissionError("busy")):
+            self.imported(models, self.gguf("new.gguf"))
+        self.assertEqual(models.state()["job"]["reason"], "io")
+        self.assertFalse(list(models.root.rglob("*.gguf*")))
+
+    def test_resume_recovers_a_stop_on_either_side_of_the_index_commit(self):
+        models = self.models()
+        before = BreezeModels(self.tmp / "before", lambda: "huggingface", catalog=catalog())
+        after = BreezeModels(self.tmp / "after", lambda: "huggingface", catalog=catalog())
+        write = breeze_models.atomic_write_json
+
+        def commit(*args, **kwargs):
+            shutil.copytree(models.root, before.root)
+            write(*args, **kwargs)
+            shutil.copytree(models.root, after.root)
+
+        with mock.patch.object(breeze_models, "atomic_write_json", commit):
+            model_id = self.imported(models, self.gguf("new.gguf"))
+        before.resume()
+        after.resume()
+        self.assertFalse(list(before.root.rglob("*.gguf*")))
+        self.assertEqual(after.state()["current"], model_id)
+        self.assertEqual((after.root / model_id / "model.gguf").read_bytes(), b"GGUF imported")
+
     def test_a_download_resumes_from_its_partial(self):
         models = self.models()
         folder = models.root / "q8_0"
@@ -196,6 +233,7 @@ class VoiceModelsRoutesTest(Case):
     request = support.request
 
     def setUp(self):
+        from daemon.agentd_server import AgentdServer
         super().setUp()
         support.enable_plugins(self, "voice")
         self.server = AgentdServer(("127.0.0.1", 0), "hook-token", support.UI)

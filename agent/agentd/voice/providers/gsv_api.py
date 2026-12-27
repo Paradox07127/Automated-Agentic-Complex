@@ -1,13 +1,14 @@
 """A GPT-SoVITS /tts service as a TTS engine: GPT-SoVITS's api_v2, gsv.cpp's gsv_server and gsv_mlx_server."""
 import http.client
 import json
+import threading
 from urllib.parse import quote
 
 from voice.providers.base import EngineError, SocketStream, pcm_chunks
 from voice.providers.gsv_cpp import read_wav_header
 from voice.providers.local_engine import HEALTH_S, STREAM_S
 from voice.reasons_generated import BAD_STREAM, UNREACHABLE
-from voice.speech import CONNECT_S, auth_headers, connect, get, read_capped
+from voice.speech import CONNECT_S, CUT_POLL, auth_headers, connect, get, read_capped
 
 LANGUAGES = ("zh", "ja")  # the text languages /tts is asked for
 RATES = range(8000, 192001)  # sample rates a header may name
@@ -25,6 +26,7 @@ class GsvApiEngine:
     def __init__(self, endpoint, voice_of):
         """endpoint: the SpeechRelay; voice_of: a character id -> her gsv_api voice record, None without one."""
         self.endpoint, self.voice_of = endpoint, voice_of
+        self.serial = threading.Lock()  # held by a clause: chat, a preview and a test set the same service's weights
         self.weights = {}  # "gpt" | "sovits" -> what the service was last set to; the service keeps them globally
 
     def synthesize_clause(self, request):
@@ -89,12 +91,36 @@ class _Stream(HttpStream):
     def __init__(self, engine, request):
         super().__init__(engine.endpoint)
         self.engine, self.request = engine, request
+        self._held = False
+
+    def _next(self):
+        try:
+            return super()._next()
+        except BaseException:
+            self._free()
+            raise
+
+    def _release(self):
+        try:
+            super()._release()
+        finally:
+            self._free()
+
+    def _free(self):
+        with self._lock:
+            held, self._held = self._held, False
+        if held:
+            self.engine.serial.release()
 
     def _exchange(self):
         request, engine = self.request, self.engine
         record = None if request.character is None else engine.voice_of(request.character)
         if not usable(record):
             raise EngineError("no_api_voice")
+        while not engine.serial.acquire(timeout=CUT_POLL):
+            if self._closed:
+                return None
+        self._held = True
         try:
             for kind in ("gpt", "sovits"):
                 weights = record[f"{kind}_weights"]

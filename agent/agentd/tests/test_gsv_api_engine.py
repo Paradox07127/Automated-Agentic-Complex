@@ -1,17 +1,22 @@
 """GsvApiEngine against a fake GPT-SoVITS /tts service on 127.0.0.1."""
+from concurrent.futures import ThreadPoolExecutor
+import copy
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+import io
 import json
 from pathlib import Path
 import struct
 import sys
+import threading
 import time
 import unittest
+from unittest.mock import patch
 from urllib.parse import parse_qs, urlsplit
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from voice.providers.base import AudioChunk, ClauseRequest, EngineError  # noqa: E402
-from voice.providers.gsv_api import GsvApiEngine  # noqa: E402
+from voice.providers.gsv_api import GsvApiEngine, HttpStream  # noqa: E402
 import support  # noqa: E402
 from support import serve_in_thread  # noqa: E402
 
@@ -63,6 +68,60 @@ class _Handler(BaseHTTPRequestHandler):
             self.wfile.write(b"0\r\n\r\n")
         except OSError:
             self.close_connection = True  # the engine refused the stream and hung up
+
+
+class VoiceSelectionTest(unittest.TestCase):
+    def setUp(self):
+        voices = {"aster": {**VOICE, "prompt_lang": "ja"},
+                  "birch": {**VOICE, "gpt_weights": "b.ckpt", "sovits_weights": "b.pth"}}
+        self.relay = support.speech_relay("http://localhost", 1, engine=lambda r: GsvApiEngine(r, voices.get))
+        self.weights, self.spoken = {}, []
+
+        def send(method, path, body=None):
+            if method == "GET":
+                url = urlsplit(path)
+                self.weights[url.path] = parse_qs(url.query)["weights_path"][0]
+                return io.BytesIO(b"{}")
+            self.spoken.append((dict(self.weights), json.loads(body)))
+            response = io.BytesIO(wav_header(32000) + bytes(8))
+            response.getheader = lambda _: "audio/wav"
+            response.length = 0
+            return response
+
+        self.enterContext(patch.object(HttpStream, "_send", side_effect=send))
+
+    def stream(self, character, utterance, language=None):
+        engine = self.relay.engine if utterance else copy.copy(self.relay.engine)
+        text = {"en": "Hello.", "ja": "こんにちは。"}.get(language, "你好。")
+        request = ClauseRequest(text, "voice", "zh", {}, {"utterance_id": utterance} if utterance else {},
+                                0, {}, language, character=character)
+        stream = engine.synthesize_clause(request)
+        self.addCleanup(stream.close)
+        return stream
+
+    def test_a_preview_cannot_change_weights_during_chat_and_can_be_cancelled(self):
+        chat = self.stream("aster", "chat")
+        next(chat)
+        preview = self.stream("birch", None)
+        started = threading.Event()
+
+        def read():
+            started.set()
+            return list(preview)
+
+        with ThreadPoolExecutor(1) as pool:
+            future = pool.submit(read)
+            try:
+                self.assertTrue(started.wait(2))
+                with self.assertRaises(TimeoutError):
+                    future.result(0.1)
+                preview.close()
+                self.assertEqual(future.result(2), [])
+                self.assertEqual(self.weights["/set_gpt_weights"], VOICE["gpt_weights"])
+            finally:
+                chat.close()
+        self.assertTrue(list(self.stream("birch", None)))
+        self.assertEqual(self.spoken[-1][0]["/set_gpt_weights"], "b.ckpt")
 
 
 class GsvApiEngineTest(unittest.TestCase):

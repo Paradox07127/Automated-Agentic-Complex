@@ -208,7 +208,7 @@ class _Stream(LocalStream):
                            {**auth_headers(status.token), "Content-Type": "application/json"})
         response = self._conn.getresponse()
         if response.status != 200:
-            raise refused("gsv_server", "POST", "/tts", response.status, response.read(4 * REASON_CHARS))
+            raise refused("gsv_server", "POST", "/tts", response.status, response.read(4 * REASON_CHARS + 1))
         if read_wav_header(response) != WAV_FMT:
             raise EngineError(BAD_STREAM)
         return response

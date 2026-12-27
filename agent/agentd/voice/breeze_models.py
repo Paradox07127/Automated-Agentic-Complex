@@ -2,6 +2,7 @@
 .gguf files the user imports. Each one is <support dir>/voice-models/breeze/<id>/model.gguf; models.json beside them
 names each one and the current one."""
 import json
+import logging
 import os
 from pathlib import Path
 import re
@@ -11,9 +12,11 @@ import threading
 
 from fsutil import atomic_write_json
 from infra.platform import MODEL_MEMORY, clone_file
+from infra.set_aside import load_json
 from voice import transfer
 from voice.transfer import Cancelled, File, Job
 
+LOG = logging.getLogger(__name__)
 CATALOG = Path(__file__).with_name("breeze_models.json")
 INDEX = "models.json"
 MODEL_FILE = "model.gguf"
@@ -35,15 +38,21 @@ def _entry(doc):
     return entry
 
 
-def _read_index(path):
-    """{"current": id or None, "models": {id: entry}} of models.json; no models when it is missing or bad."""
+def _index(doc):
     try:
-        doc = json.loads(path.read_bytes())
         models = {entry["id"]: entry for entry in map(_entry, doc["models"])}
-        current = doc.get("current")
-    except (OSError, ValueError, KeyError, TypeError, AttributeError):
-        return {"current": None, "models": {}}
-    return {"current": current if current in models else None, "models": models}
+        return {"current": doc.get("current") if doc.get("current") in models else None, "models": models}
+    except (ValueError, KeyError, TypeError, AttributeError):
+        return None
+
+
+def _read_index(path, *, writing=False):
+    """{"current": id or None, "models": {id: entry}} of models.json; no models when it is missing or bad.
+    writing: PermissionError when it is there but cannot be read, so that nothing is written over it."""
+    doc, unreadable = load_json(path, LOG, _index)
+    if unreadable and writing:
+        raise PermissionError("models.json unreadable")
+    return _index(doc) or {"current": None, "models": {}}
 
 
 class BreezeModels:
@@ -90,7 +99,12 @@ class BreezeModels:
             self._worker.start(Job(model_id, entry["bytes"]), lambda: self._download(entry), resume=model_id)
 
     def resume(self):
-        """Goes on with the download an agentd that stopped left."""
+        """Goes on with the download an agentd that stopped left, and removes the import it left."""
+        with self._lock:
+            index, unreadable = load_json(self.root / INDEX, LOG, _index)
+        for folder in () if unreadable else self.root.glob("imported-*"):
+            if folder.name not in _index(index or {"models": []})["models"]:
+                transfer.remove_tree(folder)
         if (model_id := self._worker.left()) in self._entries:
             self.download(model_id)
 
@@ -119,7 +133,7 @@ class BreezeModels:
         """Makes an installed model current; KeyError when it is not installed."""
         with self._changes:
             with self._lock:
-                index = _read_index(self.root / INDEX)
+                index = _read_index(self.root / INDEX, writing=True)
                 if model_id not in index["models"]:
                     raise KeyError(model_id)
                 index["current"] = model_id
@@ -131,7 +145,7 @@ class BreezeModels:
         entry. KeyError when it is not installed; OSError, its entry kept, when a file stays."""
         with self._changes:
             with self._lock:
-                index = _read_index(self.root / INDEX)
+                index = _read_index(self.root / INDEX, writing=True)
                 if model_id not in index["models"]:
                     raise KeyError(model_id)
                 was_current = index["current"] == model_id
@@ -143,7 +157,7 @@ class BreezeModels:
             if os.path.lexists(self.root / model_id):  # a folder removed by hand leaves nothing to remove
                 shutil.rmtree(self.root / model_id)
             with self._lock:
-                index = _read_index(self.root / INDEX)
+                index = _read_index(self.root / INDEX, writing=True)
                 del index["models"][model_id]
                 self._write(index)
 
@@ -170,14 +184,10 @@ class BreezeModels:
                 with open(path, "rb") as stream, open(partial, "xb") as out:
                     transfer.copy_blocks(stream, out, None, self._worker.stop, lambda done: self._worker.update(done=done))
             os.replace(partial, folder / MODEL_FILE)
-        except Exception:
-            shutil.rmtree(folder)  # a folder that stays fails the job by its own error
-            raise
-        try:
             self._install({"id": job.id, "name": path.stem, "source": "imported",
                            "bytes": transfer.size(folder / MODEL_FILE), "precision": None})
-        except Cancelled:
-            shutil.rmtree(folder)
+        except Exception:
+            shutil.rmtree(folder)  # a folder that stays fails the job by its own error
             raise
 
     def _install(self, entry):
@@ -186,7 +196,7 @@ class BreezeModels:
             with self._lock:
                 if self._worker.stop.is_set():  # cancel() takes this lock: it lands before this point or finds it installed
                     raise Cancelled
-                index = _read_index(self.root / INDEX)
+                index = _read_index(self.root / INDEX, writing=True)
                 index["models"][entry["id"]] = entry
                 first = index["current"] is None
                 if first:

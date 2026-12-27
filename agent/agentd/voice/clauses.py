@@ -69,7 +69,8 @@ class ClauseSplitter:
         self._fed = 0  # offset of _raw in the fed text
         self._before = ""  # the fed character just before _raw
         self._line = True  # _raw starts a line
-        self._fence = False  # inside a ``` code block
+        self._fence = 0  # backticks in the opening fence
+        self._opening = False  # still on the line that opened it, where it may close as well
         self._code = False  # inside `inline code`
         self._text = ""  # spoken, not given out yet
         self._ends = []  # for each character of _text, the offset in the fed text just past it
@@ -106,16 +107,30 @@ class ClauseSplitter:
             rest = raw[i:]
             run = len(rest) - len(rest.lstrip("`"))
             if self._fence:
-                close = rest.find("```")
-                if close < 0:  # its closing ``` may be cut between this piece and the next
-                    i = len(raw) if final else len(raw) - min(len(rest) - len(rest.rstrip("`")), 2)
+                if self._line:
+                    line = rest.lstrip(" \t")
+                    ticks = len(line) - len(line.lstrip("`"))
+                    if ticks == len(line) and not final:
+                        break
+                    if ticks >= self._fence:
+                        i += len(rest) - len(line) + ticks
+                        self._fence, self._line = 0, False
+                        continue
+                newline = raw.find("\n", i)
+                end = len(raw) if newline < 0 else newline
+                if self._opening and (close := raw.find("`" * self._fence, i, end)) >= 0:
+                    i, self._fence, self._line = close + self._fence, 0, False
+                    continue
+                if newline < 0:  # a closing run may be cut between this piece and the next
+                    held = 0 if final or not self._opening else min(len(rest) - len(rest.rstrip("`")), self._fence - 1)
+                    i, self._line = end - held, False
                     break
-                i, self._fence = i + close + 3, False
+                i, self._line, self._opening = newline + 1, True, False
             elif run:
-                if run == len(rest) and run < 3 and not final:
+                if run == len(rest) and not final:
                     break
                 if run >= 3:
-                    self._fence = True
+                    self._fence, self._opening = run, True
                 else:
                     self._code = not self._code
                 i, self._line = i + run, False

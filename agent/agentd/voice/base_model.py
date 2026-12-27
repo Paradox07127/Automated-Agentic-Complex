@@ -123,11 +123,15 @@ class BaseModel:
         if job is not None and job.state != "done":
             if self._replacement is None or (job.state != "failed" and (progress or self._replacement == "switching")):
                 return job
-        if all(self._done(f) for f in self.manifest.files):
-            return Job(self.manifest.version, self._total, "ready", self._total, reason=job.reason if job else None)
-        if job is not None and job.state == "failed":
-            return job
-        return Job(self.manifest.version, self.missing_bytes(), "absent")
+        try:
+            if all(self._done(f) for f in self.manifest.files):
+                return Job(self.manifest.version, self._total, "ready", self._total, reason=job.reason if job else None)
+            if job is not None and job.state == "failed":
+                return job
+            return Job(self.manifest.version, self.missing_bytes(), "absent")
+        except OSError as error:
+            LOG.warning("base model unavailable: %s", error)
+            return Job(self.manifest.version, self._total, "failed", reason="io")
 
     def missing_bytes(self):
         """The bytes of the files a download would bring."""

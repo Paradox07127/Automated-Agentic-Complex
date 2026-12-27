@@ -1,11 +1,14 @@
 """The shell revokes the TTS reference on an origin change, even while agentd is offline."""
 from contextlib import contextmanager
+import logging
 from pathlib import Path
 import uuid
 
 from infra.secrets import ModelError
 from infra.tokens import read_token, write_secret
 from voice.reasons_generated import SECRET_STORE_UNAVAILABLE
+
+LOG = logging.getLogger(__name__)
 
 
 @contextmanager
@@ -33,11 +36,18 @@ class TtsCredential:
         with _private_files():
             ref = _read_reference(self.revoked)
             if ref:
-                self.secrets.delete("tts-" + ref)
+                if ref != _read_reference(self.ref):  # a replacement may have stopped before the rename
+                    self.secrets.delete("tts-" + ref)
                 self.revoked.unlink(missing_ok=True)
 
+    def _retry_retirement(self):
+        try:
+            self._retire()
+        except ModelError:
+            LOG.warning("TTS credential cleanup deferred until the next access")
+
     def get(self):
-        self._retire()
+        self._retry_retirement()
         with _private_files():
             ref = _read_reference(self.ref)
         value = self.secrets.get("tts-" + ref) if ref else None
@@ -61,16 +71,14 @@ class TtsCredential:
             yield
             with _private_files():
                 old = _read_reference(self.ref)
+                if old:
+                    write_secret(self.revoked, old)
                 staged.replace(self.ref)  # one rename: a failure leaves the old reference in place
         except BaseException:
+            staged.unlink(missing_ok=True)
             self.secrets.delete("tts-" + ref)
             raise
-        finally:
-            staged.unlink(missing_ok=True)
-        if old:
-            with _private_files():
-                write_secret(self.revoked, old)
-        self._retire()
+        self._retry_retirement()
 
     def put(self, token):
         with self.stage(token):
@@ -81,4 +89,4 @@ class TtsCredential:
         with _private_files():
             if self.ref.exists():
                 self.ref.replace(self.revoked)
-        self._retire()
+        self._retry_retirement()

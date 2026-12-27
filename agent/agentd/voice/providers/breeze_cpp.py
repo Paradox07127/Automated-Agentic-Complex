@@ -75,8 +75,8 @@ class BreezeCppEngine(LocalEngine):
     def voicing(self, request):
         """What besides request decides how its clause sounds: the character's Breeze tuning and her reference clip as
         (path, mtime, text), None without one."""
-        found = self.reference(request.character, request.package, request.language)
         try:
+            found = self.reference(request.character, request.package, request.language)
             clip = None if found is None else (plain_path(Path(found[0])), os.stat(found[0]).st_mtime_ns, found[1])
         except OSError:
             clip = None
@@ -180,7 +180,10 @@ class _Stream(LocalStream):
 
     def _open(self):
         request, engine = self.request, self.engine
-        found = engine.reference(request.character, request.package, request.language)
+        try:
+            found = engine.reference(request.character, request.package, request.language)
+        except OSError:  # her package could not be read
+            found = None
         if found is None:
             raise EngineError(UNSUPPORTED_NO_REFERENCE)
         self._enter_activity()
@@ -249,7 +252,7 @@ class _Stream(LocalStream):
                 continue
             if response.status == 200:
                 return response
-            reason = response.read(4 * REASON_CHARS)
+            reason = response.read(4 * REASON_CHARS + 1)
             self._close_conn()
             if response.status != 409 or time.monotonic() + CONFLICT_POLL > conflicted:
                 raise refused("breeze-server", "POST", path, response.status, reason)

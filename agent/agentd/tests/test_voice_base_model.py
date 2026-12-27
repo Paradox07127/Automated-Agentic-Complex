@@ -22,7 +22,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from infra import paths  # noqa: E402
 from voice import base_model, transfer  # noqa: E402
 from voice.base_model import BaseModel, load_manifest  # noqa: E402
-from support import link_dir, link_file, serve_in_thread, until  # noqa: E402
+from voice.voice_provider import EngineVoice  # noqa: E402
+from support import FakeRelay, link_dir, link_file, serve_in_thread, until  # noqa: E402
 
 SHA_A = hashlib.sha256(b"a").hexdigest()
 
@@ -111,6 +112,28 @@ class OnlyTheMirror:
             data = response.read()
             return urllib.response.addinfourl(io.BytesIO(data[:len(data) * 9 // 10]), response.headers, request.full_url, response.status)
         return response
+
+
+class VoiceReadinessTest(unittest.TestCase):
+    def setUp(self):
+        root = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        (root / "model").write_bytes(b"a")
+        record = {"name": "model", "bytes": 1, "sha256": SHA_A}
+        (root / base_model.MARKER).write_text(json.dumps({"files": [record]}), encoding="utf-8")
+        manifest = load_manifest({"version": "v1", "files": [{**record, "url": "https://example.com/model"}]})
+        self.base = BaseModel(root, manifest)
+        relay = FakeRelay()
+        relay.engine = mock.Mock(wire_provider="local-gsv")
+        self.voice = EngineVoice(relay, self.base, mock.Mock())
+
+    def test_an_inaccessible_base_leaves_the_turn_text_only(self):
+        with mock.patch.object(transfer, "size", side_effect=PermissionError("busy")):
+            self.voice.wake()
+            self.voice.processes.start.assert_not_called()
+            self.assertFalse(self.voice.voiced())
+            self.assertEqual(self.voice.state().reason, "base_failed:io")
+        self.voice.wake()
+        self.assertTrue(self.voice.voiced())
 
 
 class BaseModelTest(unittest.TestCase):

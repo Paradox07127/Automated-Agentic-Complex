@@ -12,6 +12,7 @@ import tempfile
 import threading
 import time
 import unittest
+from unittest.mock import Mock
 import wave
 
 TESTS = Path(__file__).resolve().parent
@@ -169,6 +170,16 @@ def wav(path):
 
 
 class BreezeEngineTest(unittest.TestCase):
+    def test_a_reference_unpack_error_finishes_the_group(self):
+        reference = Mock(side_effect=OSError("disk full"))
+        relay = support.speech_relay(None, 1, engine=lambda _: BreezeCppEngine(Ready("http://localhost"),
+                                                                            self.tuning, reference))
+        events = []
+        relay.on_event = lambda kind, sid, attrs: events.append((kind, attrs.get("reason")))
+        support.say_line(relay, "turn", "你好。")
+        support.until(self, lambda: events and not relay.busy(), timeout=1)
+        self.assertEqual(events, [("speech.failed", "unsupported:no_reference")])
+
     def setUp(self):
         self.dir = Path(tempfile.mkdtemp()).resolve()
         self.addCleanup(shutil.rmtree, self.dir, True)
