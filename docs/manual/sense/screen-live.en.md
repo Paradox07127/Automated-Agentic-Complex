@@ -12,15 +12,15 @@ When you start a collaboration, the Operator can watch your screen while she ans
 
 ## Before you start
 
-- A model that can view images. With an OpenAI API key, collaboration uses the selected model on OpenAI’s own service. A key for OpenAI’s own service saved in [Settings › AI Engine](app:settings/kernel) is used by default, and you can also enter a separate one. Without a key, it uses the model she chats with, and a subscription account works too; each step takes a few seconds longer. A model that reads text only does not work. Of the ACP agents, only OpenCode works.
+- An account. When this computer is signed in to Claude or ChatGPT (a sign-in in Claude Code or Codex counts), collaboration uses that account and its plan, whichever engine she chats with. When neither is signed in, it uses the key for OpenAI’s own service saved in [Settings › AI Engine](app:settings/kernel), billed by usage. Without a key, it uses the model she chats with, which must be able to view images. A model that reads text only does not work. Of the ACP agents, only OpenCode works.
 - On a Mac, **both** “Screen Recording” and “Accessibility” must be allowed. Grant them in [Settings › Privacy & Data › System Permissions](app:settings/privacy/perms). Windows needs neither.
 - To let her act, also turn on [Computer Control](app:features/plugins.computer_use). To only ask questions and let her show you the way, you do not need it.
 
 ## The first time
 
 1. In [Features › Live Desktop Collaboration](app:features/plugins.screen_live), turn on the switch and wait a few seconds.
-2. If the “OpenAI API Key” row says it uses the key from AI Engine or the chat model, skip this step. Otherwise enter your key and click “Save”.
-3. Click “Test Connection”. When you see “Connected successfully. Collaboration not started.”, it is ready. The test sends no picture or sound; with the chat model, it sends one very short sentence.
+2. Leave “Collaboration Model” on “Automatic”. To connect with an API key instead, pick a model with “API Key” after its name; a row for the key then appears below. Enter the key and click “Save”. This is billed by usage.
+3. Click “Test Connection”. When you see “Connected successfully. Collaboration not started.”, it is ready. The test sends no picture or sound; with an account or the chat model, it sends one very short sentence.
 4. Put away anything on the screen you do not want her to see, and click “Start collaborating”.
 5. The first time, it explains what she sees and how you are charged. Click “Start Collaborating” again.
 6. A collaboration bar appears at the bottom of the screen. Type “Sum up the current screen in one sentence” in it and press Return. When she answers, you are set.
@@ -105,7 +105,7 @@ If the network drops, she reconnects once by herself and goes on with unfinished
 | Setting | Options |
 | --- | --- |
 | [Collaboration Scope](app:features/liveScope) | “Whole Screen” (default); “Current Window” sees only the front window. Takes effect the next time you start |
-| [Collaboration Model](app:features/liveModel) | “GPT-6.1 Terra” (default) or “GPT-6 Luna”. You can choose only with an OpenAI key |
+| [Collaboration Model](app:features/liveModel) | “Automatic” (default): Claude Sonnet when Claude is signed in, otherwise GPT-6.1 Terra. You can also pick a model from a signed-in account; GPT-6.1 Terra and GPT-6 Luna with “API Key” after the name run on an OpenAI key, billed by usage. If you sign out of the account of a picked model, collaboration does not switch by itself: sign in again or pick another |
 | [Keep Listening While Collaborating](app:features/liveOpenMic) | Off (default). When on, she listens again after she speaks, without a key |
 | [Desktop Annotation Style](app:features/liveAppearance) | “Match Page” (default) makes the font and colors close to the content around them; “Game” uses the look of the game. Choose before you start |
 | [Pointing Style](app:features/actMarks) | “Brush” (default) draws one stroke under the place she works on; “Mouse Pointer” shows a yellow pointer that moves there and clicks. It is the same when she operates the computer from chat |
@@ -113,7 +113,7 @@ If the network drops, she reconnects once by herself and goes on with unfinished
 ## Privacy and cost
 
 > [!WARNING]
-> The text you send and the screen pictures needed are sent to OpenAI, or to the chat model when there is no OpenAI key, and charged by usage. Text in the pictures is **not masked**. The [daily limit](../basics/usage-cap.en.md) cannot stop a collaboration, so end it when you are done.
+> The text you send and the screen pictures needed are sent to the company of the model in use: Anthropic for Claude, OpenAI for ChatGPT or an OpenAI key, and the chat model’s when there is neither. A key is charged by usage; an account uses its plan. Text in the pictures is **not masked**. The [daily limit](../basics/usage-cap.en.md) cannot stop a collaboration, so end it when you are done.
 
 - While a collaboration runs, your computer keeps one picture ready and the system’s screen recording mark stays on until standby. While a draft is open or she works with the screen, pictures can be sent ahead, even before you finish speaking. Unchanged pictures are reused. She sends changing pictures ahead at most once a second and uses the latest one for a request. Saying “don’t look at the screen” excludes the picture from that request. It cannot recall a picture sent earlier.
 - She is not in the picture she sees, so nothing is hidden behind her. On Windows, your own recordings do not show her during this time either; see [Show or hide her](../her/hide.en.md).
@@ -134,7 +134,7 @@ If the network drops, she reconnects once by herself and goes on with unfinished
 
 **She says “I couldn't confirm the target while you spoke.”**: you asked her to type, and the cursor moved while you spoke. Click the place to write in and say it again. For a click, a moved cursor does not matter.
 
-**Out of credit or invalid key**: check your balance and key with OpenAI or the provider of the chat model, then click “Test Connection”.
+**Out of credit or invalid key**: check your limit and key with the account in use, OpenAI or the provider of the chat model, then click “Test Connection”.
 
 <!-- web -->
 

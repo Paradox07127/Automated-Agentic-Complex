@@ -375,11 +375,12 @@ class CharacterAgentController:
         self.server._decision("approval.looked", {"answer": came}, uuid.uuid4().hex, trace_id=TURN_TRACE.get())
         return answer
 
-    def judge_act(self, valid, act, words, past, numbers=(), agreed=None, told_not_to=(), other=None, other_first=False):
+    def judge_act(self, valid, act, words, past, numbers=(), agreed=None, told_not_to=(), other=None, other_first=False, only_other=False):
         """(what an act was found to do, "unsure" without an answer, whether it may go without the user's yes, None without an answer, whether it
         is as harmless on the pages act.ahead() names). words, numbers, agreed: as
         live.desktop.evidence takes them; past: as live.desktop.Past; told_not_to: the effects they forbade; other(instructions, evidence,
-        schema): the collaboration's judge, asked before the background engine if other_first, else after it."""
+        schema): the collaboration's judge, asked before the background engine if other_first, else after it, and with only_other in its place: the user was
+        told that what they say there goes to that account."""
         before = unsettled(act, past)
         if not agreed and before and before.outcome == "lost" and act.was(before.act):
             return before.act.effect, False, False
@@ -390,10 +391,10 @@ class CharacterAgentController:
         def collaboration():
             return other(ACT_CHECK, told, closed(stated={"type": "boolean"}, **asked))
 
-        answer = collaboration() if other_first and valid() else None
-        if answer is None and valid():
+        answer = collaboration() if (other_first or only_other) and valid() else None
+        if answer is None and not only_other and valid():
             answer = self._look_at_words(ACT_CHECK, valid, told, **asked)
-        if answer is None and other and not other_first and valid():
+        if answer is None and other and not (other_first or only_other) and valid():
             answer = collaboration()
         if answer is None:
             return act.effect if act.effect != "none" else "unsure", None, False

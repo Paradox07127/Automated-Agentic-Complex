@@ -88,8 +88,23 @@ class AgentdServer(AnnounceMixin, TimedMixin, TurnsMixin, SpeechControlMixin, Co
             return  # the client dropped the connection; Windows clients reset idle kept-alive ones
         super().handle_error(request, client_address)
 
+    def live_serving(self, wait=False):
+        """What `live.chat.serving` says of the model picked now."""
+        from live.chat import serving
+        return serving(self.character_agent and self.character_agent.engine, lambda: self.live_key.read() if self.live_key else "",
+                       saved_value(self.privacy_config, "live_provider") or "", wait)
+
+    def _live_serves(self):
+        """(who serves it, model, OpenAI key, ChatModel) of a collaboration that starts now; the last two are empty where nothing does."""
+        from live.chat import ChatModel
+        from live.provider import TERRA
+        payer, model = self.live_serving(wait=True) or (None, TERRA)
+        if payer in (None, "key"):
+            return payer, model, self.live_key.read() if payer else "", None
+        chat = ChatModel(self.character_agent.engine, None if payer == "chat" else payer, model)
+        return payer, chat.name, "", chat
+
     def _live_sessions(self):
-        from live.chat import ChatModel, usable
         from live.router import Router
         from live.session import LiveSessions
         return LiveSessions(self.guide, self.feed.publish, trace=self._trace, egress=lambda: self.egress,
@@ -98,11 +113,9 @@ class AgentdServer(AnnounceMixin, TimedMixin, TurnsMixin, SpeechControlMixin, Co
                             or self.capture.readable(None) == "secure_input",
                             window_blocked=lambda wid: self.capture.readable(wid)
                             or ("blacklisted" if self.attention is not None and self.attention.window_hidden(wid) else None),
-                            provider=lambda: saved_value(self.privacy_config, "live_provider"),
+                            serves=self._live_serves,
                             appearance=lambda: saved_value(self.privacy_config, "live_appearance"),
                             controller=lambda: self.character_agent, wake_voice=lambda: self.voice.wake(),
-                            api_key=lambda: self.live_key.read() if self.live_key else "",
-                            chat=lambda: ChatModel(self.character_agent.engine) if usable(self.character_agent.engine) else None,
                             router=lambda key: Router(key) if key else None,
                             character=lambda: self.characters.load_card(self.character).get("name", "") if self.character else "",
                             language=lambda: self.word_language(), reply_language=lambda: self.reply_language_fixed(),

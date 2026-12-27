@@ -141,10 +141,6 @@
       "brush": "笔触",
       "cursor": "鼠标指针"
     },
-    "live_provider": {
-      "gpt-6-luna": "GPT-6 Luna",
-      "gpt-6.1-terra": "GPT-6.1 Terra"
-    },
     "live_scope": {
       "display": "整个屏幕",
       "window": "当前窗口"

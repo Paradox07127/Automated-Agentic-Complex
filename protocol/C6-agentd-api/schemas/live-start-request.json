@@ -6,6 +6,15 @@
         "display",
         "window"
       ]
+    },
+    "payer": {
+      "enum": [
+        "claude",
+        "chatgpt",
+        "key",
+        "chat"
+      ],
+      "description": "Whom the user was told the pictures go to, `payer` of GET /live/key. 409 account_changed when another one serves now."
     }
   },
   "required": [
@@ -14,7 +23,8 @@
   "additionalProperties": false,
   "examples": [
     {
-      "scope": "display"
+      "scope": "display",
+      "payer": "claude"
     }
   ]
 }

@@ -2119,7 +2119,17 @@ export interface OkResponse { ok: true }
 export interface TurnCancelResponse { generation: number; cancelled: { line: boolean; speech: boolean; observation: boolean } }
 
 /** protocol/C6-agentd-api/schemas/live-key.json */
-export interface LiveKeyResponse { has_key: boolean; shared: boolean; chat: boolean }
+export interface LiveKeyResponse {
+  has_key: boolean;
+  shared: boolean;
+  payer: 'claude' | 'chatgpt' | 'key' | 'chat' | null;
+  model: string | null;
+}
+
+/** protocol/C6-agentd-api/schemas/live-models.json */
+export interface LiveModelsResponse {
+  accounts: Array<{ account: 'claude' | 'chatgpt' | 'key'; models: Array<{ id: string; name: string }>; error: string | null }>;
+}
 
 /** protocol/C6-agentd-api/schemas/live-test.json */
 export interface LiveTestResponse { ok: boolean }
@@ -2426,6 +2436,7 @@ export interface AgentdResponses {
   'POST /voice/token': OkResponse;
   'POST /turn/cancel': TurnCancelResponse;
   'GET /live/key': LiveKeyResponse;
+  'GET /live/models': LiveModelsResponse;
   'POST /live/key': LiveKeyResponse;
   'POST /live/test': LiveTestResponse;
   'POST /live/start': LiveStateResponse;
@@ -2720,7 +2731,7 @@ export interface AnnotationPressedRequestRequest { id: string }
 export type LiveKeyRequestRequest = { api_key: string } | { clear_key: true };
 
 /** protocol/C6-agentd-api/schemas/live-start-request.json */
-export interface LiveStartRequestRequest { scope: 'display' | 'window' }
+export interface LiveStartRequestRequest { scope: 'display' | 'window'; payer?: 'claude' | 'chatgpt' | 'key' | 'chat' }
 
 /** protocol/C6-agentd-api/schemas/live-input-request.json */
 export type LiveInputRequestRequest = {

@@ -9,22 +9,37 @@
       "type": "boolean",
       "description": "The AI engine has an OpenAI key, which a session without its own uses."
     },
-    "chat": {
-      "type": "boolean",
-      "description": "The AI engine's chat model can carry a session that has no key."
+    "payer": {
+      "enum": [
+        "claude",
+        "chatgpt",
+        "key",
+        "chat",
+        null
+      ],
+      "description": "What serves a session started now: a signed-in account, an OpenAI key, or the chat's own engine. Null: nothing serves the picked model."
+    },
+    "model": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "The model of that account or key; null for the chat's own."
     }
   },
   "required": [
     "has_key",
     "shared",
-    "chat"
+    "payer",
+    "model"
   ],
   "additionalProperties": false,
   "examples": [
     {
       "has_key": false,
       "shared": true,
-      "chat": true
+      "payer": "claude",
+      "model": "sonnet"
     }
   ]
 }

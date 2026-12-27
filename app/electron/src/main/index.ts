@@ -1040,6 +1040,7 @@ function collaborationAreas(): KeepClearRect[] {
   for (const frame of overlays.annotation?.occupied() ?? []) areas.push({ kind: 'control', frame });
   return areas;
 }
+const LIVE_CONSENT = { key: 'live_consent_displays', claude: 'live_consent_claude', chatgpt: 'live_consent_chatgpt', chat: 'live_consent_chat' };
 const collaborate = collaborationEntry({
   client: agentdClient,
   starting: (scope, panel) => live?.starting(scope, panel),
@@ -1048,14 +1049,15 @@ const collaborate = collaborationEntry({
   focus: () => collaboration.focus(),
   permissions: () => helper.request('permissions.status', { kinds: ['screenRecording', 'accessibility'] }),
   scope: () => settingsNow().live_scope as Scope,
-  consented: chat => seenIn(configPath).includes(chat ? 'live_consent_chat' : 'live_consent_displays'),
-  notice: async (scope, chat) => {
+  consented: payer => seenIn(configPath).includes(LIVE_CONSENT[payer]),
+  notice: async (scope, payer) => {
     const copy = i18n.t('appMain:liveEntry', { returnObjects: true });
-    const { response } = await dialog.showMessageBox({ type: 'info', message: copy[scope], detail: chat ? copy.costChat : copy.cost,
+    const { response } = await dialog.showMessageBox({ type: 'info', message: copy[scope], detail: payer === 'key' ? copy.cost : payer === 'chat' ? copy.costChat
+      : i18n.t('appMain:liveEntry.costPlan', payer === 'claude' ? { company: 'Anthropic', account: 'Claude' } : { company: 'OpenAI', account: 'ChatGPT' }),
       buttons: [copy.start, i18n.t('appMain:dialog.cancel')], defaultId: 0, cancelId: 1, noLink: true });
     return response === 0;
   },
-  consent: chat => { markSeen(configPath, chat ? 'live_consent_chat' : 'live_consent_displays'); },
+  consent: payer => { markSeen(configPath, LIVE_CONSENT[payer]); },
   inform: issue => {
     const copy = i18n.t('appMain:liveEntry', { returnObjects: true });
     void dialog.showMessageBox({ type: 'info', message: copy[issue], buttons: [i18n.t('appMain:dialog.ok')] });

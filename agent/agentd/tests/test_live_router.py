@@ -288,7 +288,7 @@ class SessionRoutingTest(unittest.TestCase):
     def keyed(self, verdict):
         s = self.stream(FakeRouter())
         s.live.stop()
-        s.live._provider, s.live._api_key = lambda: provider.LUNA, lambda: "key"
+        s.live._serves = lambda: ("key", provider.LUNA, "key", None)
         s.after = lambda _: dict(verified=True)
         self.trace = []
         s.live.trace = lambda *_, attrs, **kw: self.trace.append(attrs)

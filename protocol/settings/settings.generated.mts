@@ -379,12 +379,8 @@ const TABLE = [
     "key": "live_provider",
     "id": "liveModel",
     "page": "features/act",
-    "kind": "choice",
-    "options": [
-      "gpt-6-luna",
-      "gpt-6.1-terra"
-    ],
-    "default": "gpt-6.1-terra",
+    "kind": "text",
+    "default": "",
     "restart": "none"
   },
   {

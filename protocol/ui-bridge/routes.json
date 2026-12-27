@@ -150,6 +150,7 @@
   {"method": "POST", "path": "/annotations/gone", "surfaces": []},
   {"method": "POST", "path": "/annotations/pressed", "surfaces": []},
   {"method": "GET", "path": "/live/key", "surfaces": ["main"], "plugin": "screen_live", "response": "live-key.json"},
+  {"method": "GET", "path": "/live/models", "surfaces": ["main"], "plugin": "screen_live", "response": "live-models.json"},
   {"method": "POST", "path": "/live/key", "surfaces": ["main"], "plugin": "screen_live", "response": "live-key.json"},
   {"method": "POST", "path": "/live/test", "surfaces": ["main"], "plugin": "screen_live", "response": "live-test.json"},
   {"method": "POST", "path": "/live/start", "surfaces": [], "plugin": "screen_live", "response": "live-state.json"},

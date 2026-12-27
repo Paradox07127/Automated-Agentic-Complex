@@ -29,7 +29,7 @@ agentd 是角色一侧的后台服务，Python 3.12 实现，只监听 127.0.0.1
 | `models/` | ChatGPT 登录（`model_auth`）、模型设置（`model_backends`）、用量与费用（`usage`）、能力快照（`capabilities`） |
 | `motion/` | 动作目录、生成与导入（含 ZIP 导入）、动作设置、`/motion*` 路由和选段器（`chooser.py`） |
 | `mocap/` | 视频动捕：服务客户端与捕捉编排（`service`）、本机组件 `service.mocap` 的启停（`installed`）、设置和 `/mocap/*` 路由，见[视频动捕服务](characters.md#视频动捕服务可选扩展) |
-| `live/` | 用户发起的桌面或窗口实时协作：会话（`session`）、Responses WebSocket 连接（`stream`、`provider`）、没有 OpenAI 密钥时代替它的对话模型（`chat`：每个请求单独跑一次，画面只经工具给出，用量记在 `live_voice`）、请求分派（`router`）和 `/live/*` 路由；普通对话和后台观察不经这里 |
+| `live/` | 用户发起的桌面或窗口实时协作：会话（`session`）、Responses WebSocket 连接（`stream`、`provider`）、代替它的引擎（`chat`：每个请求单独跑一次，画面随请求给出，用量记在 `live_voice`；登录的 Claude 或 ChatGPT 账号排在 OpenAI 密钥之前，和对话用哪个引擎无关，所选模型决定用哪个账号；都没有时用对话的引擎）、请求分派（`router`）和 `/live/*` 路由；普通对话和后台观察不经这里 |
 | `traces/` | T1 trace 的格式常量（`trace_format`）和存储（`trace_store`）；事件都由 agentd 自己记，`playback.*` 来自渲染器的播放回执（`SpeechControlMixin.playback`） |
 | `play/` | 用户和角色一起玩的小游戏：21 点规则、对局状态机和她的出牌（`blackjack`），纯逻辑；当前唯一一局对局，只在内存里（`table`），`card_game` 插件开着时由 `api/play.py` 在 `/play/blackjack` 上提供 |
 | `tool_gateway/` | 工具网关，见[工具网关](tool-gateway.md) |

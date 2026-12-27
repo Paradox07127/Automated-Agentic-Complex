@@ -355,6 +355,7 @@ REGISTRY = (
     Route("POST", "/annotations/pressed", UI, (), plugins=(), action="_annotations_pressed",
           request="annotation-pressed-request.json"),
     Route("GET", "/live/key", UI, ("main",), plugins=("screen_live",), owner=LIVE, action="key", response="live-key.json"),
+    Route("GET", "/live/models", UI, ("main",), plugins=("screen_live",), owner=LIVE, action="models", response="live-models.json"),
     Route("POST", "/live/key", UI, ("main",), plugins=("screen_live",), owner=LIVE, action="change_key",
           request="live-key-request.json", response="live-key.json"),
     Route("POST", "/live/test", UI, ("main",), plugins=("screen_live",), owner=LIVE, action="test",

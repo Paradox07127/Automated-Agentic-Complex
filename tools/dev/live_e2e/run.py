@@ -35,7 +35,7 @@ import windows  # noqa: E402
 BLACKLIST = STATE / 'blacklist.json'
 LOGS = {'agentd': SUPPORT / 'logs/agentd.log', 'shell': SUPPORT / 'logs/companion.log', 'electron': RUN / 'shell.log'}
 DEBUG_PORT = 48797
-MODEL = 'gpt-6.1-terra'
+MODEL = 'key/gpt-6.1-terra'  # as the live_provider setting has it; the session names the model alone
 FIXTURE_BUNDLE, FIXTURE_TITLE, STEPS = 'local.live-e2e.fixture', 'Live E2E Fixture', 12
 # Seconds after the desktop panels start that the shell opens the wheel (its --open-desktop-command test switch).
 RING_AFTER = 20
@@ -643,7 +643,7 @@ class Harness:
         state = self.live_state()
         if state.get('scope') != 'window':
             raise NotRun(f'会话的范围是 {state.get("scope")}，不是前台窗口；停止，以免看到别的窗口')
-        if state.get('usage', {}).get('model') != MODEL:
+        if state.get('usage', {}).get('model') != MODEL.rpartition('/')[2]:
             raise NotRun(f'会话的模型是 {state.get("usage", {}).get("model")}，不是 {MODEL}')
         focus = self.bar.evaluate("[document.activeElement && document.activeElement.id, document.hasFocus()]")
         metrics.update(pick_to_bar_ms=evidence.ms(pick, times['bar']), pick_to_bar_ready_ms=evidence.ms(pick, times['ready']),

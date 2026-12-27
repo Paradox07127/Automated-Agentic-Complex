@@ -3,13 +3,17 @@ import base64
 from functools import wraps
 
 from infra.secrets import ModelError
-from live.chat import usable
-from live.provider import ProviderError
+from live.chat import ACCOUNTS, CLAUDE, KEY
+from live.provider import CLOUD, LUNA, ProviderError, TERRA
 from observation.capture import image_size
 
+NAMES = {TERRA: "GPT-6.1 Terra", LUNA: "GPT-6 Luna"}
+
+
 def _keys(server):
-    credential, agent = server.live_key, server.character_agent
-    return {"has_key": bool(credential.own()), "shared": bool(credential.shared()), "chat": usable(agent.engine)}
+    credential = server.live_key
+    payer, model = server.live_serving(wait=True) or (None, None)
+    return {"has_key": bool(credential.own()), "shared": bool(credential.shared()), "payer": payer, "model": model}
 
 
 def _secrets(action):
@@ -27,6 +31,23 @@ def _secrets(action):
 @_secrets
 def key(h):
     return 200, _keys(h.server)
+
+
+@_secrets
+def models(h):
+    """What the user can pick: the models of each signed-in account, then those that run on an OpenAI key, saved or not."""
+    engine, found = h.server.character_agent.engine, []
+    for account, backend in ACCOUNTS.items():
+        config, before = engine.plan_config(backend, wait=True), CLAUDE if account == "claude" else ""
+        if config is None:
+            continue
+        try:
+            rows, error = [{"id": before + row["id"], "name": ("Claude " if before else "") + row["name"]} for row in engine.plan_models(config)], None
+        except ValueError:
+            rows, error = [], "models_unavailable"
+        found.append({"account": account, "models": rows, "error": error})
+    found.append({"account": "key", "models": [{"id": KEY + name, "name": NAMES[name]} for name in CLOUD], "error": None})
+    return 200, {"accounts": found}
 
 
 @_secrets

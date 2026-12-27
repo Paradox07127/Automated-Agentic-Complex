@@ -15,7 +15,7 @@ class Config:
     api_key: str = field(default="", repr=False)
     timings: Timings = field(default_factory=Timings)
     page_text: bool = False
-    chat: object = None  # the ChatModel that answers when there is no key
+    chat: object = None  # the ChatModel that answers in place of the key
 
 
 @dataclass(frozen=True, repr=False)

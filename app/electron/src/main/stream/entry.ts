@@ -7,6 +7,8 @@ import type { HelperAnswer } from '../../common/push-to-talk.ts';
 import type { AgentdReply } from '../../common/screen-context.ts';
 
 export type Scope = 'display' | 'window';
+/** What a session runs on: a signed-in Claude or ChatGPT account, an OpenAI key, or the chat's own model where there is none. */
+export type Payer = 'claude' | 'chatgpt' | 'key' | 'chat';
 type SharingIssue = 'disabled' | 'paused' | 'grants' | 'key' | 'connection' | 'limit' | 'busy' | 'ended' | 'denied' | 'model';
 interface Ports {
   client: Pick<AgentdApi, 'json'>;
@@ -16,11 +18,11 @@ interface Ports {
   permissions(): Promise<HelperAnswer<'permissions.status'>>;
   /** The saved `live_scope`. */
   scope(): Scope;
-  /** The user accepted the first-start notice once. chat: the one that names the chat's model, used without an OpenAI key. */
-  consented(chat: boolean): boolean;
+  /** The user accepted the first-start notice of `payer` once. */
+  consented(payer: Payer): boolean;
   /** The first-start notice for `scope`; true when the user accepted it. */
-  notice(scope: Scope, chat: boolean): Promise<boolean>;
-  consent(chat: boolean): void;
+  notice(scope: Scope, payer: Payer): Promise<boolean>;
+  consent(payer: Payer): void;
   starting(scope: Scope | null, panel?: AbortSignal): ((result: AgentdReply | null) => void) | undefined;
   inform(problem: SharingIssue): void;
 }
@@ -74,8 +76,8 @@ export function collaborationEntry(p: Ports) {
       const key = await p.client.json('GET', '/live/key');
       if (!check()) return;
       if (key.status !== 200) return p.inform(problem(key.body?.error));
-      const chat = key.body?.has_key !== true && key.body?.shared !== true;
-      if (chat && key.body?.chat !== true) return p.inform('model');
+      const payer = key.body?.payer as Payer | null;
+      if (!payer) return p.inform('model');
       const ready = async () => {
         const grants = await p.permissions();
         if (!check()) return false;
@@ -84,15 +86,20 @@ export function collaborationEntry(p: Ports) {
         return false;
       };
       if (!await ready()) return;
-      if (!p.consented(chat)) {
-        if (!await p.notice(scope, chat) || !check()) return;
-        p.consent(chat);
+      if (!p.consented(payer)) {
+        if (!await p.notice(scope, payer) || !check()) return;
+        p.consent(payer);
         if (!await ready()) return;
       }
       if (!check()) return;
       const started = p.starting(scope, panel);
-      const result = await p.client.json('POST', '/live/start', { scope }).catch(() => null);
+      const result = await p.client.json('POST', '/live/start', { scope, payer }).catch(() => null);
       started?.(result);
+      if (current() && result?.body?.error === 'account_changed') {
+        // Its own notice comes before a picture goes there.
+        request = null;
+        return enter('start', panel);
+      }
       if (current() && result?.status !== 200 && result?.body?.error !== 'stopped') p.inform(problem(result?.body?.error));
     } catch {
       if (current()) p.inform('connection');

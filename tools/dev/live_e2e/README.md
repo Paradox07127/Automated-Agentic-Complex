@@ -13,7 +13,7 @@ bash tools/platform/gpu-lock.sh live-e2e \
 
 - 用 `swiftc` 编出两个小程序放进 `--work`：目标窗口 `LiveE2EFixture.app`（bundle id `local.live-e2e.fixture`，无 Dock 图标；窗口「Live E2E Fixture」里有 `Back`、`Next`、`Reset` 三个按钮、一个 Notes 输入框和大字的 `Step N of 12`；每次按键带时间写进自己的账本）和读回工具 `ax`（辅助功能树、前台应用、窗口列表，及按下外壳对话框的按钮）。
 - 起 `tools/dev/dev_console.py --attention`，外壳参数加 `--remote-debugging-port=48797`（只听 127.0.0.1，运行结束即关）和 `--open-desktop-command=ring@20`（外壳启动 20 s 后用快捷键同一条路径打开轮盘）。
-- 运行前把开发控制台的 `support/config.json` 改为 `live_provider` = `gpt-6.1-terra`、`live_scope` = `window`、`ui_language` = `zh-Hans`（按中文名称选轮盘项、读协作栏）并开 `screen_live`、`screen_reading`、`computer_use`、`screen_awareness`；把 `agentd-state/blacklist.json` 的排除名单加上本机已装和正在运行的其他应用，所以会话和代操作都看不到、碰不到它们的窗口（运行中新装的应用不在名单里）。两个文件的原样先存进 `--work/backup/`，结束时（包括失败）放回。
+- 运行前把开发控制台的 `support/config.json` 改为 `live_provider` = `key/gpt-6.1-terra`、`live_scope` = `window`、`ui_language` = `zh-Hans`（按中文名称选轮盘项、读协作栏）并开 `screen_live`、`screen_reading`、`computer_use`、`screen_awareness`；把 `agentd-state/blacklist.json` 的排除名单加上本机已装和正在运行的其他应用，所以会话和代操作都看不到、碰不到它们的窗口（运行中新装的应用不在名单里）。两个文件的原样先存进 `--work/backup/`，结束时（包括失败）放回。
 
 ## 每个场景做什么
 

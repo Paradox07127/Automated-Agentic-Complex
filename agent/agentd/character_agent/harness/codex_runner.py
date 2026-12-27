@@ -58,6 +58,8 @@ def policy_settings(root, shared, catalog, config, mcp_names=()):
         settings["model"] = config["model"]
     if config.get('effort') is not None:
         settings['model_reasoning_effort'] = config['effort']
+    if config.get('model_provider'):
+        settings['model_provider'] = config['model_provider']
     return settings
 
 
@@ -256,6 +258,8 @@ class CodexRunner(Runner):
                   for model in (await self.client.request("model/list", {"includeHidden": True})).get("data", [])}
         start = {"model": self.model, "modelProvider": self.settings.get("model_provider"), "ephemeral": True,
                  "dynamicTools": self.dynamic_tools(message["tools"], listed)}
+        if config.get("service_tier"):
+            start["serviceTier"] = config["service_tier"]
         if native:
             workspace, self.approval_mode = config["workspace_dir"], config["approval_mode"]
             start.update(POLICIES[config["approval_mode"]], cwd=workspace, developerInstructions=message["system_prompt"],

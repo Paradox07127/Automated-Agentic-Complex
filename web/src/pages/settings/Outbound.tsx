@@ -9,7 +9,6 @@ import { usePlugins, type PluginState } from '../../shell/plugins';
 import { liveKey, readAcpAgents } from './api';
 import { useSettings } from './ctx';
 import { KERNEL_LABEL, SVC } from './fields';
-import { optionsOf } from './native';
 import { labelOf, REGISTRY, rowShown } from './registry';
 import { Slab } from './Slab';
 import styles from './Outbound.module.css';
@@ -122,7 +121,7 @@ function useSources(): Source[] {
 
 /** 外部数据流向: what she reads, redaction and the lists, then one lane per service, the background engine's own while it is another one; each node opens its row. */
 export function OutboundPlate() {
-  const { diag, model, native, blacklist, runtime, goRow } = useSettings();
+  const { diag, model, blacklist, runtime, goRow } = useSettings();
   const { t } = useTranslation(['settings', 'common', 'settingsGroups']);
   const key = useQuery({ queryKey: ['settings', 'live-key'], queryFn: liveKey, enabled: usePlugins().screen_live, retry: false }).data;
   const sources = useSources();
@@ -147,7 +146,6 @@ export function OutboundPlate() {
   const second = toWork.length ? laneTo('background', toWork, work!.ready) : null;
   if (second) lanes.splice(lanes.findIndex((l) => l.lane === 'kernel') + 1, 0, second);
   const voiceLocal = diag.voiceSource ? LOCAL_VOICE.has(diag.voiceSource.provider) : LOCAL_VOICE_PROVIDER.has(String(model.value('voiceProvider')));
-  const live = model.value('liveModel');
   const voiceName = (diag.voiceSource && voiceSource(diag.voiceSource.provider)) ?? VOICE_PROVIDERS.find((p) => p.value === model.value('voiceProvider'))?.label ?? null;
   // The lanes of the motion services, outside programs and sessions show only while their features run.
   const value: Record<Lane, string | null> = {
@@ -158,7 +156,7 @@ export function OutboundPlate() {
     mocap: t('common:status.on'),
     external: t('common:status.on'),
     handoff: t('common:status.on'),
-    collaboration: key?.chat && !key.has_key && !key.shared ? kernelName : optionsOf(native?.rows.liveModel).find((o) => o.value === live)?.label ?? null,
+    collaboration: key?.payer === 'chat' ? kernelName : key?.payer === 'claude' ? 'Anthropic' : key?.payer ? 'OpenAI' : null,
   };
 
   const mask = model.value('mask');

@@ -3,7 +3,7 @@ import { bridgeFailure, explain } from '../../domain/errorText';
 import { getBridge } from '../../bridge';
 import type {
   AgentScopeRevokedResponse, AgentScopesResponse, AttentionDeleteResponse, BlacklistAddResponse, BlacklistDefaultsResponse, BlacklistRemoveResponse,
-  ChatgptLogoutResponse, HooksDisconnectResponse, LiveKeyResponse, LiveStateResponse, LiveTestResponse, MocapHealthResponse, MocapSettingsResponse,
+  ChatgptLogoutResponse, HooksDisconnectResponse, LiveKeyResponse, LiveModelsResponse, LiveStateResponse, LiveTestResponse, MocapHealthResponse, MocapSettingsResponse,
   MotionSettingsResponse, ObservationBriefsSettingsResponse, ProactiveSettingsResponse, ProactiveStatsResponse,
   SettingsResetResponse,
 } from '../../bridge/agentd-routes.generated';
@@ -37,6 +37,7 @@ export const saveRuntime = (body: Partial<WireRuntimeSettings>) => put<WireRunti
 
 export type LiveScope = 'display' | 'window';
 export type LiveState = { phase?: string; scope?: LiveScope; fps?: number; video?: boolean; on: boolean; receiving: boolean; ended: string | null; capture_error?: string };
+export const liveModels = () => get<LiveModelsResponse>('/live/models');
 export const liveKey = () => get<LiveKeyResponse>('/live/key');
 export const saveLiveKey = (body: { api_key: string } | { clear_key: true }) => post<LiveKeyResponse>('/live/key', body);
 export const testLiveConnection = () => post<LiveTestResponse>('/live/test');

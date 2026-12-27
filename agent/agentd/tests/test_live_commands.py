@@ -122,7 +122,7 @@ class DesktopStream(unittest.TestCase):
                      patch.dict(provider.PROVIDERS, {"local": self.open})):
             mock.start()
             self.addCleanup(mock.stop)
-        self.live = LiveSessions(self.guide, self.publish, lambda: False, lambda: "local",
+        self.live = LiveSessions(self.guide, self.publish, lambda: False, lambda: ("key", "local", "", None),
                                  lambda: "zh-Hans", lambda: None, controller=lambda: self.controller,
                                  router=lambda key: self.router)
         self.session = self.live.start()[1]["session_id"]
@@ -989,6 +989,16 @@ class DesktopStream(unittest.TestCase):
                     self.assertEqual(self.dispatches, ["3"])
                 self.assertEqual(asked[0], "background")
                 self.assertIn("审核", asked[1]["screen"]["control"])
+        # On a signed-in account nothing of it goes to the background engine, also without an answer.
+        self.live._live.config = replace(self.live._live.config, chat=SimpleNamespace(account=(engine, "claude", "sonnet"), frame_side=None))
+        judged = None
+        self.events.clear()
+        asked.clear()
+        self.request("把这页弄完")
+        self.emit("click", "审核")
+        self.notice("review")
+        self.assertEqual([one for one in asked if one == "background"], [])
+        self.assertIn("审核", asked[0]["screen"]["control"])
 
     def test_receipts_name_the_control_or_key_of_a_step_and_never_its_text(self):
         self.form()

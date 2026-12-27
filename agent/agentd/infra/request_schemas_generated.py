@@ -1255,7 +1255,12 @@ REQUEST_SCHEMAS = {'agent-artifact-revert-request.json': {'type': 'object',
                                       'required': ['clear_key'],
                                       'additionalProperties': False}]},
  'live-start-request.json': {'type': 'object',
-                             'properties': {'scope': {'enum': ['display', 'window']}},
+                             'properties': {'scope': {'enum': ['display', 'window']},
+                                            'payer': {'enum': ['claude', 'chatgpt', 'key', 'chat'],
+                                                      'description': 'Whom the user was told the pictures go '
+                                                                     'to, `payer` of GET /live/key. 409 '
+                                                                     'account_changed when another one '
+                                                                     'serves now.'}},
                              'required': ['scope'],
                              'additionalProperties': False},
  'memory-fact-patch-request.json': {'type': 'object',

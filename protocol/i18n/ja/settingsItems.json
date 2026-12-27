@@ -141,10 +141,6 @@
       "brush": "筆",
       "cursor": "マウスポインタ"
     },
-    "live_provider": {
-      "gpt-6-luna": "GPT-6 Luna",
-      "gpt-6.1-terra": "GPT-6.1 Terra"
-    },
     "live_scope": {
       "display": "画面全体",
       "window": "現在のウィンドウ"

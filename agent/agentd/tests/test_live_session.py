@@ -210,7 +210,7 @@ class LiveSessionTest(unittest.TestCase):
         self.addCleanup(registered.stop)
         self.controller = watched()
         self.live = LiveSessions(self.guide, lambda event, data: self.events.append((event, data)),
-                                 paused=lambda: self.paused, provider=lambda: "scripted",
+                                 paused=lambda: self.paused, serves=lambda: ("key", "scripted", "", None),
                                  language=lambda: "zh-Hans", voice=lambda: self.relay, clock=lambda: self.now,
                                  router=lambda key: self.router, controller=lambda: self.controller)
         self.assertEqual(self.live.start()[0], 200)
@@ -511,7 +511,7 @@ class LiveSessionTest(unittest.TestCase):
     def test_the_idle_minute_goes_on_while_the_mac_sleeps(self):
         slept = 0.0
         with patch("time.clock_gettime", lambda clock: {time.CLOCK_MONOTONIC: slept}[clock]):
-            live = LiveSessions(self.guide, lambda *_: None, lambda: False, lambda: "scripted", lambda: "zh-Hans", lambda: None,
+            live = LiveSessions(self.guide, lambda *_: None, lambda: False, lambda: ("key", "scripted", "", None), lambda: "zh-Hans", lambda: None,
                                 router=lambda key: self.router, controller=lambda: self.controller)
             self.addCleanup(live.stop)
             self.assertEqual(live.start()[0], 200)
@@ -558,7 +558,7 @@ class LiveSessionTest(unittest.TestCase):
         self.assertIsNotNone(self.live._live.turn)
         self.assertNotIn("interrupted", [d.get("code") for _, d in self.events])
 
-    def test_a_window_that_changes_while_the_router_decides_stops_only_a_request_about_the_screen(self):
+    def test_a_request_whose_window_changes_while_the_router_decides_goes_on_with_the_new_picture(self):
         for view in (True, False):
             with self.subTest(view=view):
                 router = self.routed({"route": "ask", "view": view})
@@ -569,8 +569,9 @@ class LiveSessionTest(unittest.TestCase):
                 self.frame(2, window_id=8)
                 router.go.set()
                 support.settle(self, "live-route")
-                self.assertEqual(self.session.texts, ["这是什么"] if view else ["讲个笑话"])
-                self.assertEqual(self.live._live.turn is None, view)
+                # The answer begun on the old picture is dropped, and the question asked again.
+                self.assertEqual(self.session.texts, ["这是什么"] * 2 if view else ["讲个笑话"])
+                self.assertEqual(self.live._live.turn.frame and self.live._live.turn.frame["window_id"], 8 if view else None)
 
     def test_a_model_that_needs_the_screen_after_all_is_asked_once_more_with_the_picture(self):
         self.routed({"route": "ask", "view": False})

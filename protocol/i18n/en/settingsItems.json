@@ -141,10 +141,6 @@
       "brush": "Brush",
       "cursor": "Mouse Pointer"
     },
-    "live_provider": {
-      "gpt-6-luna": "GPT-6 Luna",
-      "gpt-6.1-terra": "GPT-6.1 Terra"
-    },
     "live_scope": {
       "display": "Whole Screen",
       "window": "Current Window"

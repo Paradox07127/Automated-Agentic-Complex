@@ -8,7 +8,7 @@ import tempfile
 import threading
 from types import SimpleNamespace
 import unittest
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import support  # noqa: E402
@@ -70,8 +70,10 @@ class LiveRoutesTest(unittest.TestCase):
         return session
 
     def provide(self, name):
-        self.config.write_text(json.dumps({"live_provider": name}), encoding="utf-8")
+        self.config.write_text(json.dumps({"live_provider": name if "/" in name else "key/" + name}), encoding="utf-8")
         self.server.privacy_config = str(self.config)
+        if name == provider.LUNA:
+            self.server.live_key.shared = lambda: "fixture-shared"
 
     def test_every_route_is_refused_and_nothing_runs_while_the_plug_in_is_off(self):
         off_now = patch.dict(plugins.resolved, screen_live=False)
@@ -83,7 +85,7 @@ class LiveRoutesTest(unittest.TestCase):
         self.assertEqual(self.request("GET", "/live/key"), off)
         self.assertEqual(self.request("POST", "/live/key", {"api_key": "fixture-only"}), off)
         self.assertEqual(self.request("POST", "/live/test"), off)
-        self.assertFalse(self.server.live_key.read())
+        self.assertFalse(self.server.live_key.own())
         self.assertEqual(self.request("POST", "/live/start"), off)
         self.assertEqual(self.request("POST", "/live/frame", frame_body(1)), off)
         self.assertEqual(self.request("GET", "/live/state"), off)
@@ -149,7 +151,7 @@ class LiveRoutesTest(unittest.TestCase):
         models = self.server.models = ModelSettings(self.config.parent, self.secrets)
         self.server.live_key = LiveCredential(self.config.parent, self.secrets, models.openai_key)
         self.provide(provider.TERRA)
-        none, shared = {"has_key": False, "shared": False, "chat": False}, {"has_key": False, "shared": True, "chat": False}
+        none, shared = {"has_key": False, "shared": False, "payer": None, "model": None}, {"has_key": False, "shared": True, "payer": "key", "model": provider.TERRA}
         self.assertEqual(self.request("GET", "/live/key"), (200, none))
         self.assertEqual(self.request("POST", "/live/start"), (409, {"error": "missing_api_key"}))
 
@@ -176,7 +178,7 @@ class LiveRoutesTest(unittest.TestCase):
             openai(api_key="chat-key-2")
             self.assertTrue(session.closed.is_set())
             before = models.snapshot()
-            own({"api_key": " own-42 "}, {"has_key": True, "shared": True, "chat": False})
+            own({"api_key": " own-42 "}, {"has_key": True, "shared": True, "payer": "key", "model": provider.TERRA})
             self.assertEqual(models.snapshot(), before)
             session = started()
             self.assertEqual(session.config.api_key, "own-42")
@@ -185,7 +187,7 @@ class LiveRoutesTest(unittest.TestCase):
             self.assertFalse(session.closed.is_set(), "it uses its own key")
             openai(api_key="chat-key-3")
             self.server.live_key = LiveCredential(self.config.parent, self.secrets, models.openai_key)
-            self.assertEqual(self.request("GET", "/live/key"), (200, {"has_key": True, "shared": True, "chat": False}))
+            self.assertEqual(self.request("GET", "/live/key"), (200, {"has_key": True, "shared": True, "payer": "key", "model": provider.TERRA}))
             for path in self.config.parent.iterdir():
                 if path.is_file():
                     self.assertNotIn(b"own-42", path.read_bytes())
@@ -196,6 +198,24 @@ class LiveRoutesTest(unittest.TestCase):
             self.assertTrue(self.opened[-1].closed.is_set())
             self.assertEqual(self.request("GET", "/live/key"), (200, none))
             self.assertFalse(self.secrets._values)
+
+    def test_the_models_to_pick_are_those_of_each_account_and_a_key_adds_its_own_only_without_chatgpt(self):
+        self.server.live_key.save("sk")
+        engine, signed = self.server.character_agent.engine, set()
+        engine.plan_config = lambda backend, wait=False: {"backend": backend} if backend in signed else None
+        lists = {"claude": [{"id": "sonnet", "name": "Sonnet"}], "codex": [{"id": "gpt-6-sol", "name": "GPT-6-Sol"}]}
+        engine.plan_models = lambda config: lists[config["backend"]]
+        offered = lambda: {row["account"]: ([m["id"] for m in row["models"]], row["error"]) for row in self.request("GET", "/live/models")[1]["accounts"]}
+        by_key = {"key": (["key/" + provider.TERRA, "key/" + provider.LUNA], None)}
+        self.assertEqual(offered(), by_key)
+        signed.update(("claude", "codex"))
+        self.assertEqual(offered(), {"claude": (["claude/sonnet"], None), "chatgpt": (["gpt-6-sol"], None), **by_key})
+        self.provide("claude/sonnet")
+        self.assertEqual(self.request("GET", "/live/key")[1], {"has_key": True, "shared": False, "payer": "claude", "model": "sonnet"})
+        self.server.avatar["visible"] = True
+        self.assertEqual(self.request("POST", "/live/start", {"scope": "display", "payer": "key"}), (409, {"error": "account_changed"}))
+        engine.plan_models = Mock(side_effect=ValueError("models_unavailable"))
+        self.assertEqual(offered()["claude"], ([], "models_unavailable"))
 
     def test_invalid_edits_and_failed_storage_preserve_existing_key_and_session(self):
         self.provide(provider.LUNA)

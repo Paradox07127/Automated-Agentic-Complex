@@ -1,0 +1,75 @@
+{
+  "type": "object",
+  "properties": {
+    "accounts": {
+      "type": "array",
+      "description": "The accounts signed in now, each with the collaboration models it serves.",
+      "items": {
+        "type": "object",
+        "properties": {
+          "account": {
+            "enum": [
+              "claude",
+              "chatgpt",
+              "key"
+            ],
+            "description": "key: an OpenAI key, listed only without a ChatGPT sign-in."
+          },
+          "models": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "description": "A value of the live_provider setting."
+                },
+                "name": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "id",
+                "name"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "error": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Why its list could not be read."
+          }
+        },
+        "required": [
+          "account",
+          "models",
+          "error"
+        ],
+        "additionalProperties": false
+      }
+    }
+  },
+  "required": [
+    "accounts"
+  ],
+  "additionalProperties": false,
+  "examples": [
+    {
+      "accounts": [
+        {
+          "account": "claude",
+          "models": [
+            {
+              "id": "claude/sonnet",
+              "name": "Sonnet"
+            }
+          ],
+          "error": null
+        }
+      ]
+    }
+  ]
+}

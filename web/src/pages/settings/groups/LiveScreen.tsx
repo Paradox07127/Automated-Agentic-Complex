@@ -7,7 +7,7 @@ import { PLUGIN_TABLE_KEY } from '../../../shell/pluginTable';
 import { usePlugins } from '../../../shell/plugins';
 import { GameSeg } from '../../../ui/game';
 import { Btn, SRow } from '../../../ui';
-import { type LiveScope, type LiveState, failure, liveKey, liveState, saveLiveKey, testLiveConnection } from '../api';
+import { type LiveScope, type LiveState, failure, liveKey, liveModels, liveState, saveLiveKey, testLiveConnection } from '../api';
 import { useSettings } from '../ctx';
 import { labelOf } from '../registry';
 import { useControls } from '../controls';
@@ -15,23 +15,36 @@ import { SavedMark, SetRow } from '../SetRow';
 import { KeyEditor } from './ApiKey';
 
 const keyQuery = ['settings', 'live-key'] as const;
+const modelsQuery = ['settings', 'live-models'] as const;
 
 const phaseOf = (s: LiveState) => (s.phase === 'starting' ? 'starting' : s.on ? (s.receiving ? 'watching' : 'waiting') : 'idle');
 
 export function LiveScreen() {
   const { t } = useTranslation('settingsGroups');
-  const { agentdOff, ro, native, model } = useSettings();
+  const { agentdOff, ro, native, model, runtime } = useSettings();
   const c = useControls();
   const appearance = String(model.value('liveAppearance') ?? native?.rows.liveAppearance?.default ?? '');
-  const selected = String(model.value('liveModel') ?? native?.rows.liveModel?.default ?? '');
+  const selected = String(model.value('liveModel') ?? '');
   const scope = String(model.value('liveScope') ?? native?.rows.liveScope?.default ?? 'display') as LiveScope;
   const client = useQueryClient();
   const running = usePlugins();
   const enabled = !agentdOff && running.screen_live;
   const credential = useQuery({ queryKey: keyQuery, queryFn: liveKey, enabled, retry: false });
   const saved = enabled && credential.data?.has_key === true;
-  const shared = enabled && credential.data?.shared === true;
-  const chat = enabled && !saved && !shared && credential.data?.chat === true;
+  const payer = (enabled && credential.data?.payer) || null;
+  /** The signed-in account that serves it. */
+  const account = payer === 'claude' ? 'Claude' : payer === 'chatgpt' ? 'ChatGPT' : null;
+  const offered = useQuery({ queryKey: modelsQuery, queryFn: liveModels, enabled, retry: false });
+  const accounts = offered.data?.accounts ?? [];
+  const names = new Map(accounts.flatMap((a) => a.models.map((m) => [m.id, m.name])));
+  const listed = [...names].map(([value, name]) => ({ value, label: value.startsWith('key/') ? t('liveScreen.modelByKey', { name }) : name }));
+  const unread = offered.isError || accounts.some((a) => a.error);
+  const nameOf = (id: string) => names.get(id) ?? id.replace(/^claude\//, 'Claude ').replace(/^key\//, '');
+  const auto = !selected && credential.data?.model ? nameOf((payer === 'claude' ? 'claude/' : payer === 'key' ? 'key/' : '') + credential.data.model) : null;
+  const modelRows = [{ value: '', label: auto ? t('liveScreen.modelAutoNamed', { name: auto }) : t('liveScreen.modelAuto') }, ...listed,
+    ...(selected && !listed.some((o) => o.value === selected) ? [{ value: selected, label: nameOf(selected) }] : [])];
+  /** Whether an OpenAI key serves it or has to: the key's row shows only then. */
+  const byKey = payer === 'key' || selected.startsWith('key/');
   const [editing, setEditing] = useState(false);
   const [writing, setWriting] = useState(false);
   const [testing, setTesting] = useState(false);
@@ -75,6 +88,14 @@ export function LiveScreen() {
     return () => { alive = false; cancel(); };
   }, [enabled]);
 
+  // A sign-in or sign-out reaches the page as a new runtime.
+  const wire = runtime?.wire;
+  useEffect(() => {
+    if (!wire) return;
+    void client.invalidateQueries({ queryKey: keyQuery });
+    void client.invalidateQueries({ queryKey: modelsQuery });
+  }, [client, wire]);
+
   const updateKey = async (key: string | null) => {
     setWriting(true);
     try {
@@ -85,6 +106,7 @@ export function LiveScreen() {
       setReached(null);
       await client.cancelQueries({ queryKey: keyQuery });
       client.setQueryData(keyQuery, status);
+      void client.invalidateQueries({ queryKey: modelsQuery });
       void client.invalidateQueries({ queryKey: PLUGIN_TABLE_KEY });
     } finally {
       setWriting(false);
@@ -137,28 +159,41 @@ export function LiveScreen() {
       }} />
   );
 
-  const needsKey = !(saved || shared || chat) || editing;
-  const offReason = agentdOff ? t('shared.agentdOff') : !enabled ? t('liveScreen.off') : needsKey ? t('liveScreen.needKey') : t('shared.cantOperate');
+  const pick = async (id: string) => {
+    setWriting(true);
+    try {
+      await model.set('liveModel', id);
+      setEditing(false);
+      setError('');
+      await client.invalidateQueries({ queryKey: keyQuery });
+      void client.invalidateQueries({ queryKey: PLUGIN_TABLE_KEY });
+    } finally { setWriting(false); }
+  };
+
+  const needsKey = !payer || editing;
+  const missing = t(byKey ? 'liveScreen.keyMissing' : 'liveScreen.needKey');
+  const offReason = agentdOff ? t('shared.agentdOff') : !enabled ? t('liveScreen.off') : needsKey ? missing : t('shared.cantOperate');
   const status = agentdOff ? t('shared.agentdOff') : !enabled ? t('liveScreen.off') : credential.isError ? failure(credential.error).text
-    : credential.isPending ? t('liveScreen.reading') : needsKey && !active ? t('liveScreen.needKey')
+    : credential.isPending ? t('liveScreen.reading') : needsKey && !active ? missing
     : error === 'paused' ? t('liveScreen.paused')
     : error === 'idle' || error === 'expired' ? t('liveScreen.ended')
-    : error === 'missing_api_key' || error === 'chat_unavailable' ? t('liveScreen.needKey')
+    : error === 'chat_unavailable' && account ? t('liveScreen.planFailed', { account })
+    : error === 'missing_api_key' || error === 'chat_unavailable' ? missing
     : error === 'invalid_key' ? t('liveScreen.key')
     : error === 'rate_limit' || error === 'quota' ? t('liveScreen.limit')
     : error === 'model_denied' ? t('liveScreen.denied')
     : error === 'permission_denied' || error === 'capture_failed' ? t('liveScreen.capture')
     : error === 'secret_store_unavailable' ? t('liveScreen.storageError')
-    : error ? t('liveScreen.failed') : phase === 'idle' ? t(scope === 'window' ? 'liveScreen.windowCost' : 'liveScreen.displayCost', { to: chat ? t('liveScreen.chatModel') : 'OpenAI' })
+    : error ? t('liveScreen.failed') : phase === 'idle' ? t(scope === 'window' ? 'liveScreen.windowCost' : 'liveScreen.displayCost', { to: payer === 'claude' ? 'Anthropic' : payer === 'chat' ? t('liveScreen.chatModel') : 'OpenAI', cost: account ? t('liveScreen.inPlan', { account }) : t('liveScreen.billed') })
     : t(`liveScreen.${phase}`);
   return (
     <>
-      <SRow data-keep-description id="live-key" indent wrap title="OpenAI API Key" desc={t(saved ? 'liveScreen.keyOwn' : shared ? 'liveScreen.keyShared' : chat ? 'liveScreen.keyChat' : 'liveScreen.keyDesc')} tip={t('liveScreen.keyTip')}
+      <SRow data-keep-description id="liveModel" indent title={labelOf('liveModel')} marks={<SavedMark id="liveModel" />} desc={t(credential.data && !payer && selected && !byKey ? 'liveScreen.modelSignedOut' : unread ? 'liveScreen.modelsUnread' : 'liveScreen.modelDesc')} tip={account ? t('liveScreen.modelTipPlan', { account }) : t('liveScreen.modelTip')}
+        control={c.select('liveModel', modelRows, !enabled || active || testing || writing, undefined, (id) => void pick(id))} />
+      {byKey && <SRow data-keep-description id="live-key" indent wrap title="OpenAI API Key" desc={t(payer !== 'key' ? 'liveScreen.keyDesc' : saved ? 'liveScreen.keyOwn' : 'liveScreen.keyShared')} tip={t('liveScreen.keyTip')}
         control={<KeyEditor key={String(enabled)} label="OpenAI API Key" onEdit={setEditing} name={t('liveScreen.keyName')} saved={saved}
           locked={!enabled || ro || writing || testing || credential.isPending || phase === 'starting' || phase === 'stopping'}
-          offReason={phase === 'starting' || phase === 'stopping' ? status : offReason} removeNote={t('liveScreen.removeNote')} update={updateKey} />} />
-      <SRow data-keep-description id="liveModel" indent title={labelOf('liveModel')} marks={<SavedMark id="liveModel" />} desc={t(chat ? 'liveScreen.modelNeedsKey' : 'liveScreen.modelDesc')} tip={t('liveScreen.modelTip')}
-        control={seg('liveModel', selected, active || testing || chat)} />
+          offReason={phase === 'starting' || phase === 'stopping' ? status : offReason} removeNote={t('liveScreen.removeNote')} update={updateKey} />} />}
       <SRow data-keep-description id="liveAppearance" indent title={labelOf('liveAppearance')} marks={<SavedMark id="liveAppearance" />}
         desc={t('liveScreen.appearanceDesc')} tip={t('liveScreen.appearanceTip')}
         control={seg('liveAppearance', appearance, active)} />

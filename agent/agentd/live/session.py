@@ -22,7 +22,7 @@ from brain.request_bounds import forbids_live, outside
 from live.metrics import Timings
 from live.record import REFUSED, UNKNOWN
 from live.turn import HERS, VIEW_WAIT, Turn, message
-from live.provider import Activity, CLOUD, Config, Ended, Event, FATAL, ProviderError, ReplyEnd, open_session
+from live.provider import Activity, Config, Ended, Event, FATAL, ProviderError, ReplyEnd, open_session
 from live.reactor import Reactor
 
 LOG = logging.getLogger(__name__)
@@ -208,8 +208,8 @@ class LiveSessions:
     """voice() -> the relay to voice a reply on, None to show it only. router(key) -> its Router or None. reply_language() -> the
     language code the replies keep to, None to follow the user's."""
 
-    def __init__(self, guide, publish, paused, provider, language, voice, clock=clock,
-                 api_key=lambda: "", chat=lambda: None, character=lambda: "", controller=lambda: None, wake_voice=lambda: None,
+    def __init__(self, guide, publish, paused, serves, language, voice, clock=clock,
+                 character=lambda: "", controller=lambda: None, wake_voice=lambda: None,
                  appearance=lambda: "game", trace=None, user_turn=lambda active: None,
                  router=lambda key: None, secure_input=lambda: False, window_blocked=lambda window_id: None,
                  egress=EgressPolicy, speech_cancelled=lambda speech_id, reason: None, reply_language=lambda: None):
@@ -224,11 +224,11 @@ class LiveSessions:
         self.blacklist = None
         self._secure_input = secure_input
         self._window_blocked = window_blocked
-        self._api_key, self._chat, self._character = api_key, chat, character
+        self._character = character
         self._controller = controller
         self._opening = None
         self._guide, self._publish, self._paused = guide, publish, paused
-        self._provider, self._language, self._voice, self._clock = provider, language, voice, clock
+        self._serves, self._language, self._voice, self._clock = serves, language, voice, clock
         self._lock = threading.RLock()
         self._frames = threading.Condition(self._lock)
         self._live = None
@@ -420,11 +420,11 @@ class LiveSessions:
                 return 409, {"error": "already_sharing"}
             self._opening = ticket = object()
         try:
-            key = self._api_key()
-            if not key and (chat := self._chat()):
+            _, name, key, chat = self._serves()
+            if chat:
                 chat.test()
             else:
-                session = open_session(self._provider(), Config("", key))
+                session = open_session(name, Config("", key))
                 try:
                     session.test()
                 finally:
@@ -440,7 +440,8 @@ class LiveSessions:
                 if self._opening is ticket:
                     self._opening = None
 
-    def start(self, scope="display"):
+    def start(self, scope="display", payer=None):
+        """payer: who the user was told serves it; a session on anyone else does not begin."""
         with self._lock:
             if self._live is not None:
                 if self._live.scope != scope:
@@ -454,10 +455,10 @@ class LiveSessions:
         failure = "connection_failed"
         try:
             language = self._language()
-            name = self._provider()
-            key = self._api_key() if name in CLOUD else ""
-            chat = self._chat() if name in CLOUD and not key else None
-            name = chat.name if chat else name
+            serves, name, key, chat = self._serves()
+            if payer and serves != payer:
+                failure = "account_changed"
+                return 409, {"error": failure}
             prompt = PROMPT.format(language=SUPPORTED.get(self._reply_language(), "the user's language"),
                                    scope="the large display under the cursor and smaller read-only previews"
                                    if scope == "display" else "the front window; the rest of its display is black")
@@ -1202,10 +1203,8 @@ class LiveSessions:
                 # The draft was spoken over another window: no act or answer may take this one for it.
                 self._abandon(live, journal, "blocked", "stale_draft", "stale_draft")
                 return
-            if decided.view and live.view_epoch != turn.pending.epoch:
-                self._abandon(live, journal, "cancelled", "view_changed", "interrupted")
-                return
-            if turn.serial and (not answer or answer["route"] != turn.mode or not answer["view"] or
+            # As a turn at work does, it goes on with the picture of what is there now.
+            if turn.serial and (live.view_epoch != turn.pending.epoch or not answer or answer["route"] != turn.mode or not answer["view"] or
                                 decided.target or answer.get("bans") or answer.get("each_step", live.each_step)):
                 turn.serial, turn.asked = 0, False
                 while not turn.queue.empty():
@@ -1399,7 +1398,7 @@ class LiveSessions:
                 **({"capture_id": live.capture_id} if live.capture_id and not reason else {}),
                 **({"display": live.display} if live.display and not reason else {}),
                 **({"capture_error": live.capture_error} if live.capture_error else {}),
-                "frame_side": live.config.chat.frame_side if live.config.chat else FRAME_SIDE, "scope": live.scope,
+                "frame_side": live.config.chat and live.config.chat.frame_side or FRAME_SIDE, "scope": live.scope,
                 "session_id": live.session_id,
                 **({"watch_input": True} if plugins.on("computer_use") else {}),
                 **({"page_text": True} if live.reactor.page_text else {})}

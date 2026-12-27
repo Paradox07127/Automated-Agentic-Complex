@@ -10,7 +10,7 @@ from character_agent.harness.pi_config import user_models_path
 from character_agent.harness.registry import HARNESSES, acp_agent, native_web
 from character_agent.services.kernel_login import KernelLogin
 from character_agent.services.providers import KEYED, connection
-from character_agent.services.settings import RuntimeSettings, engine_defaults
+from character_agent.services.settings import RuntimeSettings, engine_defaults, engine_on
 from infra import paths, plugins
 from infra.platform import shell_quote
 from infra.secrets import ModelError
@@ -258,6 +258,13 @@ class Engine:
             return None
         return selected["authenticated"] and (not moved or selected["auth_method"] in PLANS)
 
+    def plan_config(self, backend, wait=False):
+        """The engine that runs `backend` on the account signed in to it now, whichever engine the chat is on; None without one, and without
+        wait also while no probe has answered."""
+        own = {**self.settings.snapshot(), **engine_on(self._engines(), backend, None), "model": ""}
+        ways = ({**own, "auth_source": auth} for auth in ("existing_login", "product_login"))
+        return next((config for config in ways if self._signed_in(config, wait, moved=True) is True), None)
+
     def program(self, backend):
         found = self._selected_runtime(next((engine for engine in self._engines() if engine["backend"] == backend),
                                             {"backend": backend, "executable": None}))
@@ -480,6 +487,8 @@ class Engine:
         return self.server.models.snapshot()["backends"]["deepseek"].get("api_key")
 
     def _logged_in(self, backend):
+        with self._lock:
+            self._kernel_models.clear()  # another account may have other models
         config = self.settings.snapshot()
         if backend == config["backend"] and HARNESSES[backend].discovery_name and config["auth_source"] != "product_login":
             self._configure({"auth_source": "product_login"})
@@ -559,11 +568,19 @@ class Engine:
             file = user_models_path()
             key += (saved["provider"], backend.get("base_url"), backend.get("pi_provider"),
                     file.exists() and file.stat().st_mtime_ns)
+        return self._listed(key, config, refresh)
+
+    def plan_models(self, config):
+        """The rows of the models that a `plan_config` serves."""
+        return self._listed((config["backend"], None, config["auth_source"], config["executable"]), config, False)["models"]
+
+    def _listed(self, key, config, refresh):
+        from character_agent.harness import model_list
         with self._lock:
             cached = self._kernel_models.get(key)
         if cached and not refresh and time.monotonic() - cached[0] < model_list.CACHE_SECONDS:
             return cached[1]
-        value = {"kernel": kernel, "models": model_list.listing(self, config, refresh), "listed_at": time.time()}
+        value = {"kernel": config["backend"], "models": model_list.listing(self, config, refresh), "listed_at": time.time()}
         with self._lock:
             self._kernel_models[key] = (time.monotonic(), value)
         return value

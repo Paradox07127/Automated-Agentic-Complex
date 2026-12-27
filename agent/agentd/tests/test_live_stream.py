@@ -52,8 +52,8 @@ class LiveWireTest(unittest.TestCase):
         self.socket = None
         self.router = FakeRouter()
         self.live = LiveSessions(Guide(self.emit), self.emit, lambda: False,
-                                 lambda: provider.TERRA, lambda: "zh-Hans", lambda: None,
-                                 api_key=lambda: "offline_test", character=lambda: "Aster",
+                                 lambda: ("key", provider.TERRA, "offline_test", None), lambda: "zh-Hans", lambda: None,
+                                 character=lambda: "Aster",
                                  router=lambda key: self.router, controller=watched)
 
         def open_socket(url, **options):
@@ -136,7 +136,7 @@ class LiveWireTest(unittest.TestCase):
             server.character_agent = SimpleNamespace(settings=SimpleNamespace(snapshot=lambda: {"reply_language": setting}), tools=watched().tools,
                                                      reply_language=ReplyLanguage(), server=server, jobs=None, close=lambda: None)
             self.live = server._live_sessions()
-            self.live._provider, self.live._api_key = lambda: provider.TERRA, lambda: "offline_test"
+            self.live._serves = lambda: ("key", provider.TERRA, "offline_test", None)
             self.live._router, self.live._publish = lambda key: self.router, self.emit
             self.router.always = {"route": "ask", "view": False}
             with self.subTest(setting=setting):
@@ -1028,9 +1028,3 @@ class StreamTest(unittest.TestCase):
         self.assertNotIn("previous_response_id", resumed)
         for content in ("Click Next", "Previous", "image2"):
             self.assertIn(content, str(resumed["input"]))
-
-
-class ModelChoiceTest(unittest.TestCase):
-    def test_a_saved_retired_choice_loads_as_the_default(self):
-        from observation.privacy import setting
-        self.assertEqual(setting({"live_provider": "retired"}, "live_provider"), "gpt-6.1-terra")

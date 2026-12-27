@@ -1,5 +1,5 @@
-"""Collaboration without an OpenAI key (live/chat.py): the chat's model answers and routes, sees a picture only through its
-tool, stops with the user, and its use is counted."""
+"""Collaboration on the chat's engine (live/chat.py): it answers and routes, gets the picture with the question, stops with the
+user, and its use is counted."""
 import base64
 from pathlib import Path
 import queue
@@ -15,7 +15,7 @@ import support  # noqa: E402
 from character.guide import Guide  # noqa: E402
 from character_agent.harness.transport import HarnessError  # noqa: E402
 from live import provider, router, stream  # noqa: E402
-from live.chat import ChatModel, usable  # noqa: E402
+from live.chat import ChatModel, serving, usable  # noqa: E402
 from live.session import LiveSessions  # noqa: E402
 from test_character_agent_runtime import FakeSession  # noqa: E402
 from test_live_session import watched, window_view  # noqa: E402
@@ -30,12 +30,12 @@ def done(text="", **fields):
 
 
 class Engine:
-    """The chat's engine: a session without tools is the router's, the others give answer(session, prompt, options)."""
+    """The chat's engine: a request for a function's arguments is the router's, the others give answer(session, prompt, options)."""
 
     def __init__(self, route, answer):
         self.route, self.answer = route, answer
         self.state, self.picked = "configured", {"backend": "claude", "model": "chat-model"}
-        self.opened, self.metered = [], []
+        self.opened, self.metered, self.configs, self.accounts = [], [], [], set()
 
     def config(self):
         return dict(self.picked)
@@ -48,18 +48,25 @@ class Engine:
 
     def _session_factory(self, definitions, config, actor_id=None, native_tools=True):
         assert native_tools is False
-        session = FakeSession(self.answer if definitions else self.routed)
+        self.configs.append(config)
+        session = FakeSession(lambda *run: (self.routed if "one JSON object" in run[2]["system_prompt"] else self.answer)(*run))
         self.opened.append(session)
         return session
 
     def routed(self, session, prompt, options):
         yield done(self.route)
 
+    def account(self, config):
+        return "openai", "pi_chatgpt_plan" if config["backend"] == "pi" else "claude_existing_login"
+
     def meter(self, *row):
         self.metered.append(row)
 
     def check_login(self):
         self.checked = True
+
+    def plan_config(self, backend, wait=False):
+        return {"backend": backend, "model": ""} if backend in self.accounts else None
 
 
 class LiveChatTest(unittest.TestCase):
@@ -130,9 +137,12 @@ class LiveChatTest(unittest.TestCase):
     def start(self, route, answer, status=200, key=""):
         self.engine, self.events = Engine(route, answer), queue.Queue()
         emit = lambda name, event: self.events.put((name, event))  # noqa: E731
-        self.live = LiveSessions(Guide(emit), emit, lambda: False, lambda: provider.TERRA, lambda: "zh-Hans", lambda: None,
-                                 api_key=lambda: key, character=lambda: "Aster", controller=watched,
-                                 chat=lambda: ChatModel(self.engine) if usable(self.engine) else None)
+
+        def serves():
+            chat = ChatModel(self.engine) if usable(self.engine) else None
+            return "chat", chat.name if chat else provider.TERRA, key, chat
+        self.live = LiveSessions(Guide(emit), emit, lambda: False, serves, lambda: "zh-Hans", lambda: None,
+                                 character=lambda: "Aster", controller=watched)
         self.addCleanup(self.live.stop)
         got, body = self.live.start()
         self.assertEqual(got, status)
@@ -145,15 +155,13 @@ class LiveChatTest(unittest.TestCase):
         """The text of every line she has shown."""
         return [event["text_delta"] for name, event in list(self.events.queue) if name == "line"]
 
-    def test_a_question_about_the_screen_reads_the_picture_through_the_tool_only(self):
+    def test_a_question_about_the_screen_comes_with_its_picture(self):
         picture = b"\xff\xd8shared"
         seen = []
 
         def answer(session, prompt, options):
             yield {"type": "ready"}
-            yield {"type": "text_delta", "text": "I will look first."}
-            yield from session.use(options, "observation_image", {})
-            seen.append((prompt, session.responses[-1][2]))
+            seen.append((prompt, options["images"]))
             yield {"type": "text_delta", "text": '```json\n["say","这是'}
             yield {"type": "text_delta", "text": '一张报表"]\n```'}
             yield done("whole text")
@@ -163,27 +171,14 @@ class LiveChatTest(unittest.TestCase):
         self.assertTrue(support.wait_for(lambda: self.live.state()["phase"] == "readingView"))
         self.live.frame(1, base64.b64encode(picture).decode(), 640, 360, 17, 1.0, **window_view(BOUNDS, 640, 360))
         self.assertTrue(support.wait_for(lambda: "这是一张报表" in self.told()), self.told())
-        prompt, result = seen[0]
-        self.assertEqual(base64.b64decode(result["content"][0]["data"]), picture)
+        prompt, [image] = seen[0]
+        self.assertEqual((image["mimeType"], base64.b64decode(image["data"])), ("image/jpeg", picture))
         self.assertNotIn(base64.b64encode(picture).decode(), prompt)
-        self.assertNotIn("look first", str(self.told()))
         self.assertTrue(support.wait_for(lambda: len(self.engine.metered) == 2))
         self.assertEqual({row[0] for row in self.engine.metered}, {"live_voice"})
         self.assertTrue(support.wait_for(lambda: self.live.state()["usage"]["input_tokens"] == 100))
         self.live.stop()
         self.assertTrue(support.wait_for(lambda: all(session.closed for session in self.engine.opened)))
-
-    def test_an_answer_that_never_looked_at_the_picture_is_not_shown(self):
-        def answer(session, prompt, options):
-            yield {"type": "text_delta", "text": '["say","我猜是报表"]\n'}
-            yield done()
-        self.start(ROUTE % ("ask", "true"), answer)
-        self.ask("这是什么")
-        self.assertTrue(support.wait_for(lambda: self.live.state()["phase"] == "readingView"))
-        self.live.frame(1, base64.b64encode(b"\xff\xd8").decode(), 640, 360, 17, 1.0, **window_view(BOUNDS, 640, 360))
-        self.assertTrue(support.wait_for(lambda: len(self.engine.metered) == 2))
-        self.assertTrue(support.wait_for(lambda: "response_failed" in str(list(self.events.queue))))
-        self.assertNotIn("我猜是报表", str(self.told()))
 
     def test_stop_ends_a_running_answer_at_once_and_still_counts_it(self):
         running, stopped = threading.Event(), threading.Event()
@@ -201,14 +196,13 @@ class LiveChatTest(unittest.TestCase):
         self.assertTrue(stopped.wait(3))
         self.assertTrue(support.wait_for(lambda: ["cancelled"] == [row[3] for row in self.engine.metered][1:]))
 
-    def test_dropped_runs_lose_the_picture_and_are_charged_while_the_connection_stays_open(self):
+    def test_dropped_runs_are_charged_while_the_connection_stays_open(self):
         started, release, seen = threading.Event(), threading.Event(), []
 
         def answer(session, prompt, options):
             started.set()
             release.wait(3)
-            result = yield from session.use(options, "observation_image", {})
-            seen.append((options["cancelled"](), "content" in result))
+            seen.append(options["cancelled"]())
             yield done('["say","New."]' if "New" in prompt else '["say","Old."]')
 
         engine = Engine("", answer)
@@ -234,8 +228,7 @@ class LiveChatTest(unittest.TestCase):
                 started.clear()
                 release.clear()
         self.assertTrue(support.wait_for(lambda: config.timings.usage()["responses"] == 4))
-        self.assertEqual(seen.count((True, False)), 3)
-        self.assertEqual(seen.count((False, True)), 1)
+        self.assertEqual(sorted(seen), [False, True, True, True])
         self.assertEqual(sorted(row[3] for row in engine.metered), ["cancelled"] * 3 + ["completed"])
         self.assertEqual(config.timings.usage()["input_tokens"], 400)
         self.assertEqual(output.get(timeout=1).reason, "cut")
@@ -251,7 +244,7 @@ class LiveChatTest(unittest.TestCase):
         self.assertTrue(self.engine.checked)
 
         def text_only(session, prompt, options):
-            yield {"type": "ready", "modalities": ["text"]}
+            yield {"type": "ready", "prompt_images": False}
             self.fail("a picture went to a model that takes none")
         self.start(ROUTE % ("ask", "true"), text_only)
         self.ask("这是什么")
@@ -276,8 +269,7 @@ class LiveChatTest(unittest.TestCase):
 
         def answer(session, prompt, options):
             yield {"type": "ready"}
-            yield from session.use(options, "observation_image", {})
-            pictures.append(session.address)
+            pictures.extend(session.address for _ in options["images"])
             yield done('["say","好"]')
         opened = Engine._session_factory
 
@@ -288,16 +280,16 @@ class LiveChatTest(unittest.TestCase):
         with patch.object(Engine, "_session_factory", session), \
                 patch.object(Engine, "_pi_connection", lambda engine, config: dict(connection), create=True), \
                 patch.object(Engine, "config", lambda engine: {"backend": "pi", "model": "m"}):
-            for change, seen in (({"base_url": "https://new"}, ["https://new"]), ({"base_url": "https://text", "supports_images": False}, [])):
+            for change in ({"base_url": "https://new"}, {"supports_images": False}):
                 with self.subTest(change):
                     pictures.clear()
                     connection.update(base_url="https://old", supports_images=True)
                     self.start(ROUTE % ("ask", "true"), answer)
                     connection.update(change)
-                    self.ask("这是什么", "ask")
                     self.live.frame(1, base64.b64encode(b"\xff\xd8").decode(), 640, 360, 17, 1.0, **window_view(BOUNDS, 640, 360))
-                    self.assertTrue(support.wait_for(lambda: pictures or self.live.state()["ended"] == "chat_unavailable"))
-                    self.assertEqual(pictures, seen)
+                    self.ask("这是什么", "ask")
+                    self.assertTrue(support.wait_for(lambda: self.live.state()["ended"] == "chat_unavailable"))
+                    self.assertEqual(pictures, [])
                     self.live.stop()
 
     def test_the_connection_test_asks_the_model_and_a_model_that_cannot_serve_is_no_way_in(self):
@@ -316,6 +308,38 @@ class LiveChatTest(unittest.TestCase):
             self.assertEqual(usable(self.engine), able)
         self.engine.state = "unavailable"
         self.assertFalse(usable(self.engine))
+
+    def test_the_picked_model_runs_on_its_own_account_and_an_account_goes_before_a_key(self):
+        engine, read = Engine("", None), []
+        key = lambda: read.append(1) or "sk"  # noqa: E731
+        for accounts, saved, picked, expected in (
+                ({"claude", "codex"}, True, "", ("claude", "sonnet")), ({"codex"}, True, "", ("chatgpt", provider.TERRA)),
+                ({"claude", "codex"}, True, "claude/opus", ("claude", "opus")), ({"claude", "codex"}, True, "gpt-6-sol", ("chatgpt", "gpt-6-sol")),
+                ({"codex"}, True, "claude/opus", None), ({"claude"}, True, provider.LUNA, None), ({"claude"}, True, "key/" + provider.LUNA, ("key", provider.LUNA)),
+                ({"codex"}, True, "key/" + provider.LUNA, ("key", provider.LUNA)), ({"codex"}, False, "key/" + provider.LUNA, None),
+                ({"claude"}, True, "gpt-6-sol", None), (set(), True, "", ("key", provider.TERRA)),
+                (set(), False, "", ("chat", None)), (set(), False, provider.LUNA, None)):
+            engine.accounts = accounts
+            read.clear()
+            with self.subTest(accounts=accounts, saved=saved, picked=picked):
+                self.assertEqual(serving(engine, key if saved else lambda: "", picked), expected)
+                self.assertEqual(bool(read), saved and not (expected and expected[0] in ("claude", "chatgpt")) and picked in ("", "key/" + provider.LUNA), "a key is read only when it would serve")
+
+    def test_a_session_stays_on_the_account_and_model_it_began_with(self):
+        for payer, model, tier, side in (("claude", "sonnet", None, 1568), ("chatgpt", provider.TERRA, "priority", None)):
+            engine = Engine("", lambda *_: iter([done("ok")]))
+            engine.accounts = {"claude", "codex"}
+            chat = ChatModel(engine, payer, model)
+            chat.test()
+            backend = {"claude": "claude", "chatgpt": "codex"}[payer]
+            self.assertEqual((chat.name, chat.frame_side, {(c["backend"], c["model"], c.get("service_tier")) for c in engine.configs}),
+                             (model, side, {(backend, model, tier)}))
+            connection = chat.connect()
+            self.addCleanup(connection.close)
+            engine.accounts, engine.configs = {"claude", "codex"} - {backend}, []
+            stream.create(connection, chat.name, "", [stream.message("One")], 16)
+            self.assertEqual(stream.response(connection, time.monotonic() + 1)["error"], {"code": "chat_unavailable"})
+            self.assertEqual(engine.configs, [], "nothing of the session goes to another account")
 
     def test_the_real_engine_carries_it_and_the_bill_is_its_own(self):
         from test_character_agent_semantic import SemanticTests
@@ -336,8 +360,7 @@ class LiveChatTest(unittest.TestCase):
         seen = []
 
         def answer(session, prompt, options):
-            yield from session.use(options, "observation_image", {})
-            seen.append((session.responses[-1][2]["content"][0]["data"], options["history"], prompt))
+            seen.append((options["images"][0]["data"], options["history"], prompt))
             yield done('["say","Invoices."]')
 
         engine = Engine("", answer)

@@ -19,12 +19,9 @@ def account(server, route="chat"):
 
 def _live_account(server):
     try:
-        ready = server.live_key is not None and bool(server.live_key.read())
+        ready = server.live_serving() is not None
     except (ModelError, OSError, UnicodeError):
         return {"ready": False, "error": "secret_store_unavailable"}
-    if not ready and server.character_agent is not None:
-        from live.chat import usable
-        ready = usable(server.character_agent.engine)
     return {"ready": ready, "error": None if ready else "missing_api_key"}
 
 

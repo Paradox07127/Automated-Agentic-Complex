@@ -625,7 +625,7 @@ class KernelLines:
                                                           "reply_language": "zh-Hans", "scope_id": None})
         ready = {"ready": True, "error": None, "backend": "pi"}
         self.engine = SimpleNamespace(
-            route=lambda: ready,
+            route=lambda: ready, plan_config=lambda backend, wait=False: None,
             public=lambda discover=False, *, wait=True: {**ready, "routes": {"chat": ready, "background": ready}},
             capability=lambda route="chat": {"state": "unavailable", "reason": None}, mended=lambda: None)
         self.reply_language = ReplyLanguage()

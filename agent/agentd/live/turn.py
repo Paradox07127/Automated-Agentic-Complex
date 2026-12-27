@@ -515,7 +515,7 @@ class Turn:
             effect, free, alike = self.owner._controller().judge_act(
                 self.current, act, words, acts(self.live.writes), numbers, agreed, self.bans,
                 lambda *asked: live.router.judge(live.timings, self.revision, *asked),
-                bool(live.config.api_key))
+                bool(live.config.api_key), bool(live.config.chat and live.config.chat.account[1]))
             receipt = self.receipts[-1]
             receipt["judge_ms"] = round(receipt.get("judge_ms", 0) + (time.monotonic() - started) * 1000, 2)
             # Only later words of the user can take back what they told her not to do.

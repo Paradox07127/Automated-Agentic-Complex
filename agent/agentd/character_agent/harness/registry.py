@@ -114,6 +114,7 @@ def _cli_common(integration, config, common):
 def _codex_session(integration, config, common, definitions):
     _cli_common(integration, config, common)
     common["shared_dir"] = str(paths.runner(integration.state_dir).resolve() / "codex")
+    common["service_tier"], common["model_provider"] = config.get("service_tier"), config.get("model_provider")
     if config["auth_source"] == "api_key":
         # The key and its host from one snapshot: saving another host clears the key saved for the last one.
         saved = integration.server.models.snapshot().get("backends", {}).get("openai") or {}

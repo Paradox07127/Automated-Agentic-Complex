@@ -58,6 +58,10 @@ class CodexConfig(LocalConfig):
     cli_path: str
     base_url: str = "https://api.openai.com/v1"
     auth_mode: str = "api_key"
+    # One of the model's service tiers; None: the account's own.
+    service_tier: str | None = None
+    # None: what the user's own configuration names.
+    model_provider: str | None = None
     # What every run's app-server shares; None: state_dir.
     shared_dir: str | None = None
     # As in ClaudeConfig.

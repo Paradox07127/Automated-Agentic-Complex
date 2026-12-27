@@ -144,6 +144,20 @@ class OldFileTests(PiConnectionCase):
                 self.assertEqual(reset_local_data(self.settings.directory)[0], 200)
                 self.assertEqual(json.loads(self.settings.path.read_text(encoding='utf-8')), {**raw, 'scope_id': None})
 
+    def test_a_plan_is_found_whichever_engine_the_chat_is_on_and_a_key_is_none(self):
+        self.write({**CODEX, 'executable': os.path.abspath('/own/codex')}); self.load()
+        self.engine.logins.signed_in = lambda *_: False
+        found = lambda: {backend: (config := self.engine.plan_config(backend)) and (config['backend'], config['auth_source'], config['executable'])
+                         for backend in ('claude', 'codex')}
+        self.assertEqual(found(), {'claude': None, 'codex': None}, 'each is signed in with an API key')
+        for row in self.rows:
+            row['auth_method'] = {'claude': 'claude.ai', 'codex': 'chatgpt'}.get(row['backend'])
+        self.assertEqual(found(), {'claude': ('claude', 'existing_login', None), 'codex': ('codex', 'existing_login', os.path.abspath('/own/codex'))})
+        for row in self.rows:
+            row['authenticated'] = False
+        self.engine.logins.signed_in = lambda backend, *_: backend == 'claude'
+        self.assertEqual(found(), {'claude': ('claude', 'product_login', None), 'codex': None})
+
     def test_whether_pi_runs_on_this_computer_is_not_saved_before_it_is_known(self):
         models = self.pi / 'models.json'
         for url, backend in (('http://127.0.0.1:1234/v1', 'pi'), ('https://relay.example/v1', 'claude')):

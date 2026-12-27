@@ -5,6 +5,7 @@ import { createFakeBridge } from '../../src/bridge/fake';
 import type { AgenticComplexBridge } from '../../src/bridge/protocol';
 import { LiveScreen } from '../../src/pages/settings/groups/LiveScreen';
 import { isDisabled } from './dom';
+import { demoNative } from '../../src/mock/settings';
 import { pluginsOn, pluginsReset } from './plugins';
 import { SettingsHost } from './settingsHarness';
 
@@ -25,10 +26,16 @@ const button = (name: string) => screen.getByRole('button', { name });
 const draw = () => render(<SettingsHost><LiveScreen /></SettingsHost>);
 /** agentd with a key saved, whose sharing state is `on()`. */
 const keyed = (on: () => boolean) =>
-  request.mockImplementation(async (_, path) => ({ status: 200, body: path === '/live/key' ? { has_key: true, shared: false } : { on: on(), receiving: false, ended: null } }));
+  request.mockImplementation(async (_, path) => ({ status: 200, body: path === '/live/key' ? { has_key: true, shared: false, payer: 'key', model: 'gpt-6.1-terra' } : { on: on(), receiving: false, ended: null } }));
+
+/** The page with `id` saved as the collaboration model. */
+const drawPicked = async (id: string) => {
+  const native = await demoNative();
+  render(<SettingsHost native={{ ...native, saved: { ...native.saved, liveModel: id } }}><LiveScreen /></SettingsHost>);
+};
 
 it('keeps its own key: never shown, sent only to /live/key, and removed only after a confirm', async () => {
-  draw();
+  await drawPicked('key/gpt-6.1-terra');
   const input = () => screen.getByLabelText('OpenAI API Key', { selector: 'input' });
   await waitFor(() => expect(isDisabled(input())).toBe(false));
   expect(input().getAttribute('type')).toBe('password');
@@ -46,21 +53,53 @@ it('keeps its own key: never shown, sent only to /live/key, and removed only aft
 });
 
 it('starts on the AI engine\'s OpenAI key, says so, and still takes a key of its own', async () => {
-  request.mockImplementation(async (_, path) => ({ status: 200, body: path === '/live/key' ? { has_key: false, shared: true } : { on: false, receiving: false, ended: null } }));
+  request.mockImplementation(async (_, path) => ({ status: 200, body: path === '/live/key' ? { has_key: false, shared: true, payer: 'key', model: 'gpt-6.1-terra' } : { on: false, receiving: false, ended: null } }));
   draw();
   await screen.findByText('正在使用「AI 引擎」里的 OpenAI 密钥，也可以给协作单独填一个。');
   expect(isDisabled(button('开始协作'))).toBe(false);
   expect(isDisabled(screen.getByLabelText('OpenAI API Key', { selector: 'input' }))).toBe(false);
 });
 
-it('runs on the chat\'s model without a key, names it where the picture goes, and leaves the realtime model alone', async () => {
-  request.mockImplementation(async (_, path) => ({ status: 200, body: path === '/live/key' ? { has_key: false, shared: false, chat: true } : { on: false, receiving: false, ended: null } }));
-  draw();
-  await screen.findByText(/正在使用对话用的模型/);
+const ACCOUNTS = [{ account: 'claude', models: [{ id: 'claude/sonnet', name: 'Claude Sonnet' }, { id: 'claude/opus', name: 'Claude Opus' }], error: null },
+  { account: 'chatgpt', models: [{ id: 'gpt-6.1-terra', name: 'GPT-6.1 Terra' }], error: null },
+  { account: 'key', models: [{ id: 'key/gpt-6.1-terra', name: 'GPT-6.1 Terra' }], error: null }];
+/** agentd with a key saved and `serves` in place of it. */
+const signedIn = (serves: object, accounts = ACCOUNTS) => request.mockImplementation(async (_, path) => ({ status: 200,
+  body: path === '/live/key' ? { has_key: true, shared: true, ...serves } : path === '/live/models' ? { accounts } : { on: false, receiving: false, ended: null } }));
+
+it('offers the models of every signed-in account, and says which one serves and where the picture goes', async () => {
+  const native = await demoNative();
+  signedIn({ payer: 'claude', model: 'sonnet' });
+  render(<SettingsHost native={native}><LiveScreen /></SettingsHost>);
+  await screen.findByText(/发给 Anthropic.*用量算在 Claude 订阅里/);
+  expect(screen.queryByText('OpenAI API Key')).toBeNull();
   expect(isDisabled(button('开始协作'))).toBe(false);
-  expect(screen.getByText(/画面发给 对话用的模型/)).toBeTruthy();
+  await click(await screen.findByRole('button', { name: '协作模型' }));
+  expect(screen.getAllByRole('option').map((o) => o.textContent)).toEqual(['自动（Claude Sonnet）', 'Claude Sonnet', 'Claude Opus', 'GPT-6.1 Terra', 'GPT-6.1 Terra（API Key）']);
+});
+
+it('asks for a key only once a model that runs on one is picked', async () => {
+  signedIn({ has_key: false, shared: false, payer: null, model: null });
+  await drawPicked('key/gpt-6.1-terra');
+  await screen.findByText(/所选模型用 OpenAI API Key 连接，按用量计费/);
+  expect(screen.getAllByText(/所选模型需要 OpenAI API Key/).length).toBeGreaterThan(0);
+  expect(isDisabled(button('开始协作'))).toBe(true);
+});
+
+it('says so, and does not start, when no account offers the picked model any more', async () => {
+  signedIn({ payer: null, model: null }, []);
+  await drawPicked('claude/opus');
+  await screen.findByText(/没有登录提供这个模型的账号/);
+  expect(isDisabled(button('开始协作'))).toBe(true);
+});
+
+it('runs on the chat\'s model without an account or a key, and names it where the picture goes', async () => {
+  signedIn({ has_key: false, shared: false, payer: 'chat', model: null }, []);
+  draw();
+  await screen.findByText(/画面发给 对话用的模型/);
+  expect(isDisabled(button('开始协作'))).toBe(false);
+  expect(screen.queryByText('OpenAI API Key')).toBeNull();
   expect(screen.queryByText(/发给 OpenAI/)).toBeNull();
-  expect(screen.getByText('填写 OpenAI 密钥后才能选。')).toBeTruthy();
 });
 
 it('starts and stops through the host, and a start stopped while pending does not show as sharing when it returns', async () => {

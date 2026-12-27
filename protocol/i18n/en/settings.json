@@ -510,7 +510,7 @@
   "keywords": {
     "actMarks": "pointing marks ink brush stroke mouse pointer cursor style",
     "liveAppearance": "desktop notes labels font size game match page",
-    "liveModel": "GPT-6.1 Terra GPT-6 Luna desktop collaboration voice cost",
+    "liveModel": "automatic Claude Sonnet Opus Haiku ChatGPT GPT Terra Luna desktop collaboration voice cost",
     "liveScope": "collaboration scope screen window display monitor pointer",
     "liveOpenMic": "collaboration hands-free continuous microphone listen mute",
     "plugins": {
@@ -790,7 +790,7 @@
     },
     "screen_live": {
       "desc": "Start sharing from Play › Collaborate on the Quick Wheel, then ask the Operator by voice or text to explain, guide or act live.",
-      "tip": "Shared views and text go to OpenAI or, without an OpenAI key, to the chat model. Usage charges apply. Speech is transcribed locally. Text usually sends when you finish, and what is recognized so far may go while you speak. To review it first, click the text box before you speak. Images are unmasked and may include undetected private windows. Actions also need Computer Control."
+      "tip": "Shared views and text go to the model in use: your signed-in Claude or ChatGPT account, counted toward its plan; without one, an OpenAI key, billed by usage; without either, the chat model. Speech is transcribed locally. Text usually sends when you finish, and what is recognized so far may go while you speak. To review it first, click the text box before you speak. Images are unmasked and may include undetected private windows. Actions also need Computer Control."
     },
     "motion_capture": {
       "desc": "Import a video in Operator › Mocap to apply its body, hand, and face motion; Play › Video Motion Capture on the Quick Wheel opens it.",
@@ -835,7 +835,7 @@
     "quietRange": "Do Not Disturb turns on by itself during this time"
   },
   "feature": {
-    "liveKey": "Key needed",
+    "liveKey": "Sign-in needed",
     "state": {
       "usable": "Ready",
       "off": "Off",
