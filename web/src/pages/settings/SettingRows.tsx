@@ -6,6 +6,7 @@ import i18next from '../../i18n';
 import { DevMark, Fold, OrbitPad, Pill, SRow, type OrbitAxis } from '../../ui';
 import type { Native, SchemaRow } from './native';
 import { SettingsCtx } from './ctx';
+import { SoundOutputRow } from './groups/Speak';
 import { DEV_ROWS, rowOf, useRowShown } from './registry';
 import { SavedMark } from './SetRow';
 import { SetSection } from './SetSection';
@@ -53,6 +54,7 @@ export function SettingRows({ n, tab, set, setMany, pending, lead }: SettingRows
   const hl = useContext(SettingsCtx)?.hl;
   const shown = useRowShown();
   const row = (id: string) => {
+    if (id === 'soundOutput') return <SoundOutputRow key={id} />;
     const sw = onOff(n.rows[id]!);
     const r = sw ? asSwitch(n.rows[id]!, sw) : n.rows[id]!;
     const value = sw ? n.saved[id] === sw.on : n.saved[id];

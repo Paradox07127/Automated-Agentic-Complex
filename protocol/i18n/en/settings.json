@@ -433,6 +433,7 @@
     "quality": "Graphics & Performance",
     "windowInteraction": "Window Interaction",
     "expression": "Presentation",
+    "sound": "Sound",
     "touch": "Touch & Gaze",
     "overlays": "Desktop Overlays",
     "camera": "Camera",

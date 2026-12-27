@@ -6,7 +6,7 @@ import i18next, { tKey } from '../../i18n';
 export type CharTab = 'behavior' | 'desktop' | 'render';
 
 type SectionId =
-  | 'behavior/touch' | 'behavior/show'
+  | 'behavior/touch' | 'behavior/show' | 'behavior/sound'
   | 'desktop/common' | 'desktop/window' | 'desktop/overlay'
   | 'render/quality' | 'render/light' | 'render/camera' | 'render/weather';
 
@@ -25,7 +25,8 @@ type SectionKey = Dotted<SectionId>;
 
 export const CHAR_SECTIONS: readonly CharSection[] = [
   section('behavior', 'behavior/touch', ['avatar_click', 'beh.touch', 'beh.pinch', 'beh.greet', 'beh.mouse']),
-  section('behavior', 'behavior/show', ['beh.watch', 'beh.inertia', 'beh.physics', 'beh.importedPhysics', 'beh.clothLightness', 'beh.steps', 'beh.stepsVolume', 'beh.stepsGround', 'beh.face'], 'behavior/expression'),
+  section('behavior', 'behavior/show', ['beh.watch', 'beh.inertia', 'beh.physics', 'beh.importedPhysics', 'beh.clothLightness', 'beh.face'], 'behavior/expression'),
+  section('behavior', 'behavior/sound', ['soundOutput', 'beh.steps', 'beh.stepsVolume', 'beh.stepsGround']),
   section('desktop', 'desktop/common', ['beh.stay', 'beh.framing', 'capHide']),
   section('desktop', 'desktop/window', ['beh.sit', 'beh.lean', 'beh.push'], 'desktop/windowInteraction'),
   section('desktop', 'desktop/overlay', ['beh.rail', 'beh.mood', 'beh.bubble', 'beh.bubbleOpacity', 'beh.hint', 'switchTitle'], 'desktop/overlays'),

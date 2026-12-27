@@ -2,8 +2,10 @@ import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-libra
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createFakeBridge } from '../../src/bridge/fake';
 import { FeaturesPage } from '../../src/pages/features/Page';
+import { SettingsPage } from '../../src/pages/settings/Page';
+import { pluginKey } from '../../src/shell/plugins';
 import { mountPage } from './mountPage';
-import { pluginsOn, pluginsReset, pluginsSaved } from './plugins';
+import { pluginsOn, pluginsReset, pluginsSaved, setPlugins } from './plugins';
 
 beforeEach(() => {
   pluginsOn();
@@ -34,7 +36,7 @@ describe('功能 › 语音 › 语音音量', () => {
   });
 });
 
-it('a chosen sound output that is unplugged stays chosen and says so, until it is back', async () => {
+it('takes a sound output with Voice off, and one that is unplugged stays chosen and says so, until it is back', async () => {
   const media = new EventTarget();
   vi.stubGlobal('navigator', Object.assign(Object.create(navigator), { mediaDevices: Object.assign(media, { enumerateDevices: async () => [] }) }));
   const speaker = { id: 'mac', name: 'MacBook Pro 扬声器', isDefault: true }, pods = { id: 'pods', name: 'AirPods Pro', isDefault: false };
@@ -42,7 +44,9 @@ it('a chosen sound output that is unplugged stays chosen and says so, until it i
   let there = [speaker, pods];
   const list = vi.spyOn(settings, 'speakers').mockImplementation(async () => there);
   const save = vi.spyOn(settings, 'save');
-  await mount();
+  setPlugins({ [pluginKey('voice')]: false });
+  await pluginsSaved();
+  mountPage(SettingsPage, '/?still=1&group=behavior&item=soundOutput');
   const pick = await screen.findByRole('button', { name: /声音输出设备/ });
   await act(async () => fireEvent.click(pick));
   await act(async () => fireEvent.click(screen.getByRole('option', { name: 'AirPods Pro' })));

@@ -61,7 +61,8 @@
   "sections": {
     "behavior": {
       "touch": "触碰与注视",
-      "show": "表现"
+      "show": "表现",
+      "sound": "声音"
     },
     "desktop": {
       "common": "常用",

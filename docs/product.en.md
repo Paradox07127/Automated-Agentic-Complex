@@ -42,7 +42,7 @@ Each capability is a plug-in with its own switch, managed on the separate **Feat
 | Group | What It Controls |
 | --- | --- |
 | **General** | Light/dark theme, reduce motion, UI zoom, reply language, launch at login, and notification delivery (the app uses the system proxy settings) |
-| **Operator** | Click action, touch & gaze, drag inertia, facing, hair and clothing physics, walking sounds, and expressions synced with voice (shared across Operators) |
+| **Operator** | Click action, touch & gaze, drag inertia, facing, hair and clothing physics, walking sounds, sound output device, and expressions synced with voice (shared across Operators) |
 | **Desktop** | Movement mode & framing (full/upper body), hiding while recording, window interaction, and desktop overlays (status icons, mood bubble, speech bubble, hover hints, switch animation) (shared across Operators) |
 | **Graphics** | Quality presets, FPS and battery limits, anti-aliasing (SSAA / temporal TAA / off), key light & outline, ground shadow, camera, and weather (shared across Operators) |
 | **AI Engine** | AI engine choice, accounts & API Keys, OpenAI-compatible LLM service, model & the model for background work, question card toggle, web access mode & search backend, Pi per-run cap, and global daily usage caps |

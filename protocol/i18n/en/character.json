@@ -63,7 +63,8 @@
   "sections": {
     "behavior": {
       "touch": "Touch & Gaze",
-      "show": "Presentation"
+      "show": "Presentation",
+      "sound": "Sound"
     },
     "desktop": {
       "common": "Common",

@@ -63,7 +63,7 @@ function useDevices(id: 'micDevice' | 'soundOutput', read: () => Promise<AudioDe
 }
 
 /** 声音输出设备: what her voice, footsteps and dance music play on. */
-function SoundOutputRow() {
+export function SoundOutputRow() {
   const { t } = useTranslation('settingsGroups');
   const c = useControls();
   const { options, reread, readFailed } = useDevices('soundOutput', getBridge().settings.speakers);
@@ -73,8 +73,7 @@ function SoundOutputRow() {
       title={labelOf('soundOutput')}
       subtitle={readFailed ? t('soundOutput.readFailed') : undefined}
       desc={t('soundOutput.desc')}
-      indent
-      control={<span style={{ display: 'contents' }} onFocus={reread}>{c.select('soundOutput', options)}</span>}
+      control={<span style={{ display: 'contents' }} onFocus={reread}>{c.select('soundOutput', options, false, undefined, undefined, true)}</span>}
     />
   );
 }
@@ -107,7 +106,7 @@ function MicDeviceRow() {
 /** `talk`: the rows after the microphone's; `children`: those of the engine. */
 export function VoiceRows({ talk, children }: { talk: ReactNode; children: ReactNode }) {
   const { t } = useTranslation(['settingsGroups', 'common', 'settings']);
-  const { model, ro: groupRo, agentdOff, diag, reload } = useSettings();
+  const { model, ro: groupRo, agentdOff, diag, reload, goRow } = useSettings();
   const c = useControls();
 
   // A reset's state holds until the next /diag/state read replaces diag.voice.
@@ -171,7 +170,7 @@ export function VoiceRows({ talk, children }: { talk: ReactNode; children: React
         indent
         control={c.slider('voice_volume')}
       />
-      <SoundOutputRow />
+      <SetRow id="feature-soundOutput" title={labelOf('soundOutput')} desc={t('soundOutput.desc')} indent control={<Btn size="sm" go onClick={() => goRow('soundOutput')}>{t('soundOutput.go')}</Btn>} />
       <h5 className={styles.set}>{t('settings:featureBoard.voiceSets.talk')}</h5>
       <MicDeviceRow />
       {talk}

@@ -102,7 +102,7 @@ To hear Japanese, choose the GPT-SoVITS API with “Built-In”. The voice engin
 | --- | --- | --- |
 | [Operator Voice Output](app:features/mute) | When off, only text is shown, and what she is saying stops at once | On |
 | [Voice Volume](app:features/voice_volume) | Takes effect from the next line | 100% |
-| [Sound Output](app:features/soundOutput) | Where her voice, footsteps and dance music play; when it is not connected, the system default is used until it is back | System default |
+| [Sound Output](app:settings/behavior/soundOutput) | Where her voice, footsteps and dance music play. It is in **Settings › Operator** and works with “Voice” off too; when it is not connected, the system default is used until it is back | System default |
 | [Microphone](app:features/micDevice) | Which microphone to use; when it is not connected, the system default is used | System default |
 | [Sounds in Speech](app:features/voiceInlineSounds) | Breeze adds laughs and sighs to what she says | On |
 | [Free the Voice Model When Idle](app:features/voiceUnload) | How long without speech until the memory of the voice model is freed; you can also keep it loaded | After 5 minutes |

@@ -61,7 +61,7 @@ const TABLE = [
   {
     "key": "sound_output_device",
     "id": "soundOutput",
-    "page": "features/chat",
+    "page": "behavior/sound",
     "kind": "text",
     "default": "",
     "restart": "none"
@@ -1093,7 +1093,7 @@ const TABLE = [
   {
     "key": "step_sounds",
     "id": "beh.steps",
-    "page": "behavior/expression",
+    "page": "behavior/sound",
     "kind": "toggle",
     "default": true,
     "restart": "none",
@@ -1102,7 +1102,7 @@ const TABLE = [
   {
     "key": "step_sounds_volume",
     "id": "beh.stepsVolume",
-    "page": "behavior/expression",
+    "page": "behavior/sound",
     "kind": "slider",
     "min": 0,
     "max": 2,
@@ -1115,7 +1115,7 @@ const TABLE = [
   {
     "key": "step_sounds_ground",
     "id": "beh.stepsGround",
-    "page": "behavior/expression",
+    "page": "behavior/sound",
     "kind": "choice",
     "options": [
       "wood",

@@ -102,7 +102,7 @@ related: breeze-voice, ai-chat, reply-language, no-voice
 | --- | --- | --- |
 | [角色语音输出](app:features/mute) | 关掉后只显示文字，正在说的话马上停 | 开 |
 | [语音音量](app:features/voice_volume) | 从下一句开始生效 | 100% |
-| [声音输出设备](app:features/soundOutput) | 她说话、脚步声和舞蹈音乐从哪个设备出；没接上时改用系统默认的，接回来自动切回 | 跟随系统 |
+| [声音输出设备](app:settings/behavior/soundOutput) | 她说话、脚步声和舞蹈音乐从哪个设备出，在「设置 › 角色」里选，关掉「语音」也能选；没接上时改用系统默认的，接回来自动切回 | 跟随系统 |
 | [麦克风](app:features/micDevice) | 用哪个麦克风；没接上时改用系统默认的 | 跟随系统 |
 | [句中声音](app:features/voiceInlineSounds) | Breeze 会在话里带上笑声、叹气 | 开 |
 | [空闲后释放语音模型](app:features/voiceUnload) | 多久不说话就释放语音模型占的内存和显存；也可以选不释放 | 5 分钟后 |

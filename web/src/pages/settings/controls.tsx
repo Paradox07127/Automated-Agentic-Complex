@@ -13,6 +13,8 @@ import styles from './groups.module.css';
 /** What a label takes at 13 px type: 13 px a CJK character, 7.5 px any other. */
 const wide = (label: string) => [...label].reduce((w, ch) => w + (ch > '\u2e7f' ? 13 : 7.5), 0);
 const DROP_W = 220;
+/** A dropdown that shows its longest option whole: 47 px of padding, gap and arrow. */
+const dropWidth = (options: Opt[]) => Math.max(DROP_W, Math.ceil(Math.max(0, ...options.map((o) => wide(o.label))) + 47));
 /** The widest segment that fits beside its title and marks in the page's narrowest window. */
 const SEG_MAX = 340;
 
@@ -21,11 +23,11 @@ function Choice({ options, width, onChange, ...rest }: { label: string; value: s
   // The narrow column's segments and dropdowns are as wide as their words.
   const compact = useCompact();
   const longest = Math.max(0, ...options.map((o) => wide(o.label)));
-  // 10 px beside a segment's label on each side; 47 px of padding, gap and arrow in a dropdown.
+  // 10 px beside a segment's label on each side.
   const seg = Math.ceil(options.length * (longest + 20));
   if (options.length <= 4 && seg <= SEG_MAX)
     return <GameSeg {...rest} options={options} width={compact ? undefined : Math.max(width ?? (options.length > 2 ? 220 : 120), seg)} onChange={onChange} />;
-  return <Select {...rest} options={options} width={compact ? undefined : Math.max(DROP_W, Math.ceil(longest + 47))} onChange={onChange} />;
+  return <Select {...rest} options={options} width={compact ? undefined : dropWidth(options)} onChange={onChange} />;
 }
 
 const UNIT: Record<string, string> = {
@@ -105,11 +107,11 @@ export function useControls() {
       unread(id) ? unreadMark(label) : (
         <Choice label={label} value={String(v(id) ?? '')} options={opts(id, given)} width={width} disabled={lock(id) || dis} onChange={set ?? ((x) => model.set(id, x))} />
       ),
-    /** A row whose options are listed at run time (models, devices, accounts). */
-    select: (id: string, given: Opt[], dis?: boolean, label = labelOf(id), set?: (v: string) => void) => unread(id) ? unreadMark(label) : (
+    /** A row whose options are listed at run time (models, devices, accounts). `fit`: as wide as its longest option. */
+    select: (id: string, given: Opt[], dis?: boolean, label = labelOf(id), set?: (v: string) => void, fit?: boolean) => unread(id) ? unreadMark(label) : (
       <Select
         label={label}
-        width={compact ? undefined : DROP_W}
+        width={compact ? undefined : fit ? dropWidth(given) : DROP_W}
         value={String(v(id) ?? '')}
         options={given}
         disabled={lock(id) || dis}

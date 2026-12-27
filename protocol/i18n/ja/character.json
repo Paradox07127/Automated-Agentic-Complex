@@ -61,7 +61,8 @@
   "sections": {
     "behavior": {
       "touch": "タッチと視線",
-      "show": "表現"
+      "show": "表現",
+      "sound": "サウンド"
     },
     "desktop": {
       "common": "よく使う項目",

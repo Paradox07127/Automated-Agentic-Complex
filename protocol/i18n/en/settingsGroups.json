@@ -1007,6 +1007,7 @@
   },
   "soundOutput": {
     "desc": "The Operator’s voice, footsteps and dance music play on this device",
+    "go": "Choose in Settings › Operator",
     "readFailed": "Couldn’t read the list of sound devices. Open this list again to retry"
   },
   "micDevice": {

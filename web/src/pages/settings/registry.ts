@@ -92,7 +92,7 @@ type Raw = [id: string, group: RegEntry['group'], section: Section, label?: stri
 /** In search order: such rows, and settings.json's by id; one of its rows not named here comes last. */
 const RAW: (string | Raw)[] = [
   ['plugins.voice', 'features', 'chat', 'plugins:voice'],
-  'mute', 'voice_volume', 'micDevice', 'soundOutput',
+  'mute', 'voice_volume', 'micDevice',
   ['tts', 'features', 'chat', 'settings:feature.rows.tts'],
   'uiLang',
   'replyLang',
@@ -192,7 +192,7 @@ const RAW: (string | Raw)[] = [
   'beh.pinch', 'beh.greet', 'beh.face', 'beh.rail', 'beh.mood', 'beh.bubble', 'beh.bubbleOpacity', 'beh.hint', 'rnd.yaw', 'rnd.pitch',
   'rnd.lightYaw', 'rnd.lightPitch', 'rnd.lightStrength', 'rnd.outline', 'rnd.ground', 'rnd.weather', 'rnd.batt', 'rnd.scale', 'rnd.detail',
   'rnd.texLimit', 'rnd.selfShadow', 'rnd.lights', 'rnd.bloom', 'rnd.particles', 'rnd.aa', 'rnd.shadow', 'rnd.texture', 'rnd.quality', 'rnd.sharpen',
-  'beh.physics', 'beh.importedPhysics', 'beh.clothLightness', 'beh.steps', 'beh.stepsVolume', 'beh.stepsGround', 'rnd.zoom', 'rnd.sway',
+  'beh.physics', 'beh.importedPhysics', 'beh.clothLightness', 'beh.steps', 'beh.stepsVolume', 'beh.stepsGround', 'soundOutput', 'rnd.zoom', 'rnd.sway',
   'rnd.closeup', 'rnd.track', 'rnd.bustYaw', 'rnd.bustPitch', 'rnd.bustDistance', 'rnd.bustFov', 'rnd.bustHead', 'rnd.bustSize', 'rnd.bustRise',
   'rnd.bustCover', 'rnd.bustEdge', 'rnd.bustWindow', 'rnd.bustScene', 'rnd.bustDepth', 'rnd.bustTurn', 'rnd.bustBody', 'rnd.bustReach', 'rnd.bustHand',
   ['about-you', '@memory', 'memoryProfile'],
@@ -281,7 +281,7 @@ export const rowOf = (id: string): string => WRITTEN_BY[id] ?? id;
 /** The rows each plug-in's card on 功能 holds under 细项 (its switch is the card itself). */
 const CARD_ROWS: Readonly<Partial<Record<PluginId, readonly string[]>>> = {
   light_ai: ['speakWhen', 'quiet_hours', 'scope'],
-  voice: ['mute', 'voice_volume', 'soundOutput', 'micDevice', 'tts', 'svc_tts', 'voiceProvider', 'voiceModelSource', 'voiceUnload', 'voiceInlineSounds', 'svc_tts_api', 'svc_tts_openai', 'svc_tts_breeze'],
+  voice: ['mute', 'voice_volume', 'micDevice', 'tts', 'svc_tts', 'voiceProvider', 'voiceModelSource', 'voiceUnload', 'voiceInlineSounds', 'svc_tts_api', 'svc_tts_openai', 'svc_tts_breeze'],
   screen_awareness: ['wintext', 'typing', 'bgshot'],
   screen_reading: ['shot'],
   computer_use: ['shot', 'actMarks'],
