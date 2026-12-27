@@ -362,7 +362,8 @@ class UnfinishedTurnTest(HistoryServerCase):
         self.assertTrue(wait_for(lambda: [r["reply"] for r in self.rows()] == ["你来了，管理员。"]))
         memory.delete(fact_id)
         self.server._memories_changed([fact_id])
-        self.assertFalse([turn for turn in self.turns() if turn[1:] != ("", "", None, "cancelled")])  # it may have ended
+        # Cancellation may already have settled. A fresh reader must see no words even before the worker returns.
+        self.assertEqual([(r["user_text"], r["reply"], r["raw_reply"]) for r in self.rows()], [("", "", None)])
         self.finish_reply()
         self.assertEqual(self.turns(), [(line_id, "", "", None, "cancelled")])
         self.assertEqual(self.store().execute("SELECT COUNT(*) FROM history_fts").fetchone()[0], 0)
