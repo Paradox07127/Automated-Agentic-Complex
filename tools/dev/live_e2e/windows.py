@@ -32,10 +32,19 @@ def catalog(root):
     return ntpath.join(root, 'agent', 'agentd', 'tests', 'fixtures', 'characters', 'current.json')
 
 
-def allow_only_fixture(existing):
+def hide_others(existing, apps, fixture=FIXTURE_APP_ID):
+    """The exclusion list with every app of `apps` but the fixture; it has no way to name the only one to share."""
     rules = dict(existing or {'schema': 1})
-    rules.update(mode='allow', allow={'bundle_ids': [FIXTURE_APP_ID], 'app_names': [], 'domains': []})
+    rules['bundle_ids'] = sorted({*rules.get('bundle_ids', []), *apps} - {fixture})
     return rules
+
+
+def installed_apps(run):
+    """App ids as the helper reports them: executables that run now, and packaged apps."""
+    names = run(['powershell', '-NoProfile', '-NonInteractive', '-Command',
+                 "Get-Process | ForEach-Object { $_.ProcessName.ToLower() + '.exe' }; "
+                 "Get-StartApps | Where-Object { $_.AppID -match '!' } | ForEach-Object { $_.AppID }"])
+    return set(names.split('\n')) - {''}
 
 
 def shell_command(root, config_path, debug_port, ring_after):

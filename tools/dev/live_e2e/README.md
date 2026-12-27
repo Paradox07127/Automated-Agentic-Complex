@@ -1,6 +1,6 @@
 # 实时协作端到端实测
 
-用真东西跑一遍屏幕协作并量出来：开发控制台起的真外壳（agentd、渲染器、helper）、真实实时模型（Mini）、本工具自建的目标窗口、在真协作栏里输入请求，结果从日志、agentd 的记录和目标窗口的辅助功能树独立读回。在 macOS 有人登录的桌面会话里跑；Windows 构建主机见下面「Windows 构建主机」。
+用真东西跑一遍屏幕协作并量出来：开发控制台起的真外壳（agentd、渲染器、helper）、协作模型（默认的 GPT-6.1 Terra）、本工具自建的目标窗口、在真协作栏里输入请求，结果从日志、agentd 的记录和目标窗口的辅助功能树独立读回。在 macOS 有人登录的桌面会话里跑；Windows 构建主机见下面「Windows 构建主机」。
 
 ```sh
 bash tools/platform/gpu-lock.sh live-e2e \
@@ -13,7 +13,7 @@ bash tools/platform/gpu-lock.sh live-e2e \
 
 - 用 `swiftc` 编出两个小程序放进 `--work`：目标窗口 `LiveE2EFixture.app`（bundle id `local.live-e2e.fixture`，无 Dock 图标；窗口「Live E2E Fixture」里有 `Back`、`Next`、`Reset` 三个按钮、一个 Notes 输入框和大字的 `Step N of 12`；每次按键带时间写进自己的账本）和读回工具 `ax`（辅助功能树、前台应用、窗口列表，及按下外壳对话框的按钮）。
 - 起 `tools/dev/dev_console.py --attention`，外壳参数加 `--remote-debugging-port=48797`（只听 127.0.0.1，运行结束即关）和 `--open-desktop-command=ring@20`（外壳启动 20 s 后用快捷键同一条路径打开轮盘）。
-- 运行前把开发控制台的 `support/config.json` 改为 `live_provider` = `gpt-realtime-2.1-mini`、`live_scope` = `window`、`ui_language` = `zh-Hans`（按中文名称选轮盘项、读协作栏）并开 `screen_live`、`screen_reading`、`computer_use`、`screen_awareness`；把 `agentd-state/blacklist.json` 改为「仅允许名单」且名单里只有目标窗口，所以会话和代操作都看不到、碰不到别的窗口。两个文件的原样先存进 `--work/backup/`，结束时（包括失败）放回。
+- 运行前把开发控制台的 `support/config.json` 改为 `live_provider` = `gpt-6.1-terra`、`live_scope` = `window`、`ui_language` = `zh-Hans`（按中文名称选轮盘项、读协作栏）并开 `screen_live`、`screen_reading`、`computer_use`、`screen_awareness`；把 `agentd-state/blacklist.json` 的排除名单加上本机已装和正在运行的其他应用，所以会话和代操作都看不到、碰不到它们的窗口（运行中新装的应用不在名单里）。两个文件的原样先存进 `--work/backup/`，结束时（包括失败）放回。
 
 ## 每个场景做什么
 
@@ -90,7 +90,7 @@ python3 -I tools/dev/live_e2e/winrun.py --scenario all --repeats 3 --out <输出
 - 目标窗口是 `fixture/fixture.cs`：Windows PowerShell 5.1 的 `Add-Type -OutputType WindowsApplication` 编成 `LiveE2EFixture.exe`（WinForms，按钮经 UI 自动化可「调用」），窗口的 app id 是 `livee2efixture.exe`。读回用它自己的账本和状态文件，截图由它自己画（`DrawToBitmap`）。
 - 外壳由 `run.py` 按 `run --electron` 的方式直接起（`electron.exe app\electron --config ...`，测试用纯文字角色库，不起渲染器），结束时经调试端口 `Browser.close`，一分钟不退就结束它自己的进程树。
 - 支持目录固定为 `<root>\shared\live-e2e-support`，跨运行、跨任务保留（`winhost.py clean` 不删它）。`config.json`、agentd 的排除名单都写在这里，不恢复；首次说明框记为已同意。
-- 协作专用的模型密钥由 agentd 用 DPAPI 存在这个目录的 agentd 状态里，只能由主机登录用户在控制台会话里保存。没有密钥时，打开轮盘、找到「协作」之后就停，记「未运行：没有实时模型密钥」。要保存一次：带 `--wait-for-key 900` 跑，在主机上打开这次外壳的「功能 › 实时桌面协作」填 OpenAI API Key，保存后运行接着走；以后的运行都沿用它。
+- 协作专用的模型密钥由 agentd 用 DPAPI 存在这个目录的 agentd 状态里，只能由主机登录用户在控制台会话里保存。没有密钥时，打开轮盘、找到「协作」之后就停，记「未运行：没有 OpenAI API 密钥」。要保存一次：带 `--wait-for-key 900` 跑，在主机上打开这次外壳的「功能 › 实时桌面协作」填 OpenAI API Key，保存后运行接着走；以后的运行都沿用它。
 
 ## 读报告
 

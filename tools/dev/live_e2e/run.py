@@ -10,6 +10,7 @@ import http.client
 import json
 import os
 from pathlib import Path
+import re
 import signal
 import socket
 import sqlite3
@@ -34,7 +35,7 @@ import windows  # noqa: E402
 BLACKLIST = STATE / 'blacklist.json'
 LOGS = {'agentd': SUPPORT / 'logs/agentd.log', 'shell': SUPPORT / 'logs/companion.log', 'electron': RUN / 'shell.log'}
 DEBUG_PORT = 48797
-MODEL = 'gpt-realtime-2.1-mini'
+MODEL = 'gpt-6.1-terra'
 FIXTURE_BUNDLE, FIXTURE_TITLE, STEPS = 'local.live-e2e.fixture', 'Live E2E Fixture', 12
 # Seconds after the desktop panels start that the shell opens the wheel (its --open-desktop-command test switch).
 RING_AFTER = 20
@@ -84,6 +85,10 @@ def listening(port):
         return True
     except OSError:
         return False
+
+
+def output(command):
+    return subprocess.run(command, capture_output=True, text=True, encoding='utf-8', errors='replace', timeout=30, check=True).stdout
 
 
 def wait(test, seconds, step=0.1):
@@ -179,9 +184,18 @@ class Harness:
         config['plugins'] = {**config.get('plugins', {}), **windows.PLUGINS}
         self._write(self.config_path, config)
         rules = json.loads(self.blacklist_path.read_text(encoding='utf-8')) if self.blacklist_path.exists() else {'schema': 1}
-        rules.update(mode='allow', allow={'bundle_ids': [FIXTURE_BUNDLE], 'app_names': [], 'domains': []})
+        rules = windows.hide_others(rules, self.other_apps(), FIXTURE_BUNDLE)
         self.blacklist_path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
         self._write(self.blacklist_path, rules)
+
+    @staticmethod
+    def other_apps():
+        installed = output(['mdfind', "kMDItemContentType == 'com.apple.application-bundle'", '-attr', 'kMDItemCFBundleIdentifier'])
+        running = output(['lsappinfo', 'list'])
+        apps = {*re.findall(r'kMDItemCFBundleIdentifier = (\S+)', installed), *re.findall(r'bundleID="([^"]+)"', running)}
+        if 'com.apple.finder' not in apps:
+            raise NotRun('读不到本机的应用列表，不能把别的窗口排除在外')
+        return apps
 
     @staticmethod
     def _write(path, value):
@@ -928,7 +942,7 @@ class WindowsHarness(Harness):
         config = json.loads(self.config_path.read_text(encoding='utf-8')) if self.config_path.exists() else None
         self._write(self.config_path, windows.config(config, str(ROOT), str(self.support), python, AGENTD_PORT, MODEL))
         rules = json.loads(self.blacklist_path.read_text(encoding='utf-8')) if self.blacklist_path.exists() else None
-        self._write(self.blacklist_path, windows.allow_only_fixture(rules))
+        self._write(self.blacklist_path, windows.hide_others(rules, windows.installed_apps(output)))
 
     def restore_settings(self):
         """The run's own support directory keeps its settings and the key for the next run."""
@@ -1043,7 +1057,7 @@ class WindowsHarness(Harness):
         if self.wait_for_key and wait(lambda: (self.live_key()[1] or {}).get('has_key') is True, self.wait_for_key, 2):
             log('model key saved')
             return
-        raise NotRun(f'没有实时模型密钥（GET /live/key has_key=false），本工具只量实时模型；{hint}')
+        raise NotRun(f'没有 OpenAI API 密钥（GET /live/key has_key=false），本工具只测 OpenAI Responses API；{hint}')
 
     def keep_logs(self, texts):
         folder = self.out / 'logs'
