@@ -84,7 +84,10 @@ it('shows an interrupted model separately from a model failure', () => {
   const step = (status: string) => buildTurn({ row: ROW, events: [
     { ...event(1, 'model.finished', { stop_reason: status === 'cancelled' ? 'client_cancel' : 'kernel_failed' }), status },
   ] }).steps.find((s) => s.id === 'model')!;
-  expect(step('cancelled').st).toBe('cut');
+  const stopped = step('cancelled');
+  expect(stopped.st).toBe('cut');
+  expect(stopped.sum.map((p) => p.t).join('')).not.toContain('client_cancel');
+  expect(JSON.stringify(stopped.kv)).toContain('client_cancel');
   expect(step('failed').st).toBe('fail');
 });
 

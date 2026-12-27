@@ -209,13 +209,20 @@ export function buildTurn({ row, events, skew = {}, items = [], mems = [] }: Tur
     const name = finModel ?? nonEmptyString(first('model.started')?.e.attrs.model);
     const toolN = subs.filter((s) => s.icon === 'tool').length;
     const askN = subs.filter((s) => s.icon === 'shield').length;
-    const sum: Part[] = st === 'fail' || st === 'cut'
-      ? [{ t: i18next.t(st === 'cut' ? 'trace:shape.cut' : 'trace:steps.model.noResult') }, ...(stop ? [d(' │ '), m(stop)] : [])]
-      : st === 'run'
-        ? [{ t: i18next.t('trace:steps.model.reasoning') }, ...(toolN ? [d(` │ ${i18next.t('trace:steps.model.toolsCalledSoFar', { count: toolN })}`)] : [])]
-        : [{ t: toolN ? i18next.t('trace:steps.model.toolsCalled', { count: toolN }) : i18next.t('trace:steps.model.reply') },
-          ...(askN ? [d(` │ ${i18next.t('trace:steps.model.asks', { count: askN })}`)] : []),
-          ...(stop ? [d(` │ ${i18next.t('trace:steps.model.stopLead')}`), m(stop)] : [])];
+    const sum: Part[] = [];
+    if (st === 'fail') {
+      sum.push({ t: i18next.t('trace:steps.model.noResult') });
+      if (stop) sum.push(d(' │ '), m(stop));
+    } else if (st === 'cut') {
+      sum.push({ t: i18next.t('trace:stepRows.firstToken', { ms: firstTok ? formatMs(firstTok.at) : '—' }) });
+    } else if (st === 'run') {
+      sum.push({ t: i18next.t('trace:steps.model.reasoning') });
+      if (toolN) sum.push(d(` │ ${i18next.t('trace:steps.model.toolsCalledSoFar', { count: toolN })}`));
+    } else {
+      sum.push({ t: toolN ? i18next.t('trace:steps.model.toolsCalled', { count: toolN }) : i18next.t('trace:steps.model.reply') });
+      if (askN) sum.push(d(` │ ${i18next.t('trace:steps.model.asks', { count: askN })}`));
+      if (stop) sum.push(d(` │ ${i18next.t('trace:steps.model.stopLead')}`), m(stop));
+    }
     const n = (v: number) => v.toLocaleString(intlLocale());
     const kv: Step['kv'] = [];
     const kernel = nonEmptyString(first('model.started')?.e.attrs.kernel);

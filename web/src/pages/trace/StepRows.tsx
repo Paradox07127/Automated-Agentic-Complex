@@ -96,7 +96,9 @@ export function StepRows({ turn, related, onCopy }: StepRowsProps) {
         {turn.steps.map((x) => {
           const body = !!(x.raw || x.kv.length || x.mems?.length || (x === firstFail && related != null));
           const c = x.st === 'fail' ? 'f' : x.st === 'cut' ? 'c' : x.st === 'wait' ? 'w' : x === top ? 'cr' : undefined;
-          const sign: Shape | null = x.st === 'ok' ? null : x.st === 'wait' ? 'wait' : x.st;
+          const sign: Shape | null = x.st === 'ok' ? null : x.st;
+          const label = sign === 'wait' ? tr('stepRows.waiting', { ms: formatMs(x.dur).replace(' ', '\u00a0') })
+            : sign === 'cut' && x.id === 'model' ? tr('steps.phase.cancelled') : sign ? shapeLabel(sign) : '';
           return (
             <ExpandRow
               key={x.id}
@@ -115,7 +117,7 @@ export function StepRows({ turn, related, onCopy }: StepRowsProps) {
               <span className={s.sm}>{parts(x.sum)}</span>
               <span>
                 {/* An approval wait outgrows the cell in every language: it wraps, and the no-break space keeps the time whole on line two. */}
-                {sign && <StatusLamp state={LAMP[sign]} label={sign === 'wait' ? tr('stepRows.waiting', { ms: formatMs(x.dur).replace(' ', '\u00a0') }) : shapeLabel(sign)} wrap />}
+                {sign && <StatusLamp state={LAMP[sign]} label={label} wrap />}
               </span>
               <span className={s.trk} title={`${formatMs(x.t0)} – ${formatMs(x.t0 + x.dur)}`}>
                 {(x.dur > 0 || x.id === 'in') && <i data-c={c} style={{ left: pct(x.t0, total), width: `max(2px, ${pct(x.dur, total)})` }} />}
