@@ -36,10 +36,16 @@
                 "game_over"
               ]
             },
+            "guests": {
+              "type": "array",
+              "items": { "type": ["string", "null"] },
+              "maxItems": 2
+            },
+            "user_place": { "type": ["integer", "null"] },
             "dealer": {
               "enum": [
                 "user",
-                "character"
+                "character", "guest1", "guest2"
               ]
             },
             "legal_actions": {
@@ -69,7 +75,9 @@
                 },
                 "character": {
                   "$ref": "blackjack-side.json"
-                }
+                },
+                "guest1": { "$ref": "blackjack-side.json" },
+                "guest2": { "$ref": "blackjack-side.json" }
               },
               "required": [
                 "user",
@@ -377,14 +385,14 @@
             "round_winner": {
               "enum": [
                 "user",
-                "character",
+                "character", "guest1", "guest2",
                 null
               ]
             },
             "winner": {
               "enum": [
                 "user",
-                "character",
+                "character", "guest1", "guest2",
                 null
               ]
             },
@@ -399,7 +407,7 @@
                   "side": {
                     "enum": [
                       "user",
-                      "character"
+                      "character", "guest1", "guest2"
                     ]
                   },
                   "delta": {

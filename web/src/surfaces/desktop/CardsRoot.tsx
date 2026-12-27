@@ -5,20 +5,20 @@ import { bridgeFailure, canReadAgain } from '../../domain/errorText';
 import { Confirm } from '../../shell/feedback';
 import { Icon } from '../../ui/Icon';
 import { useCountdown } from '../../ui/useCountdown';
-import { actOn, leaveGame, readTable, shopOn, startGame, TABLE_EVENT, type ShopAction, type WireGame, type WireTable, type Who } from './cards/api';
+import { actOn, leaveGame, openTable, readTable, shopOn, startGame, TABLE_EVENT, type ShopAction, type WireGame, type WireTable, type Who } from './cards/api';
 import { hud, useCardArt } from './cards/gameUi';
 import { tableView, type Key, type KeyView, type Mark, type SideView, type TableView } from './cards/model';
 import { tableStyle } from './cards/table';
 import { EffectReport } from './cards/EffectReport';
 import { InfoPanel, type Tab } from './cards/InfoPanel';
 import { Pending } from './cards/Pending';
-import { Settle, type Seat } from './cards/Settle';
+import { Settle } from './cards/Settle';
 import { Avatar } from './cards/Avatar';
 import { FinalSettle } from './cards/FinalSettle';
 import { ShopPanel } from './cards/ShopPanel';
 import { cardLabel, Carrots } from './cards/art';
 import { GameCardBack, GameCardFace } from './GameCard';
-import { useActiveCharacter } from './hooks/useActiveCharacter';
+import { useTableSeats } from './cards/useTableSeats';
 import { TableKey } from './cards/TableKey';
 import { CardRoomView } from './cards/CardRoomView';
 import { useOut } from './hooks/useOut';
@@ -82,7 +82,10 @@ function useTable() {
       setBusy(null);
     }
   };
-  const press = (key: Key) => void run(key, key === 'start' || key === 'again' ? startGame : () => actOn(key));
+  const press = (key: Key) => {
+    const seats = game && 'dealer' in game ? game.guests?.length : 0;
+    void run(key, key === 'start' ? openTable : key === 'again' ? () => startGame(seats === 2 ? 4 : seats === 1 ? 3 : 2) : () => actOn(key));
+  };
   const shop = (body: ShopAction, key: string) => void run(key, () => shopOn(body));
   const retry = () => {
     if (running.current) return;
@@ -133,14 +136,13 @@ export function CardsRoot() {
   return <TwentyOne {...display} {...table} game={game} />;
 }
 
-function TwentyOne({ faces, missing, position, game, read, failure, helps, stale, busy, press, shop, retry, leave }:
+function TwentyOne({ faces, missing, position, game, read, failure, helps, stale, busy, press, shop, retry, leave, run }:
   Omit<ReturnType<typeof useTable>, 'game'> & ReturnType<typeof useCardArt> & { game: WireGame | null; position: CSSProperties | undefined }) {
   const { t } = useTranslation(['play', 'common']);
   const ref = useRef<HTMLDivElement>(null);
-  const active = useActiveCharacter();
-  const her: Seat = active ? { name: active.name, head: active.head, theme: active.portrait } : { name: t('side.character') };
+  const seats = useTableSeats(game?.guests);
+  const her = seats.character;
   const name = her.name;
-  const seats: Record<Who, Seat> = { user: { name: t('side.user') }, character: her };
   const settleLeft = useCountdown(game?.settle_left_s == null ? null : Math.ceil(game.settle_left_s));
   const [info, setInfo] = useState<{ who: Who; tab?: Tab | undefined } | null>(null);
   const [asking, setAsking] = useState(false);
@@ -200,6 +202,19 @@ function TwentyOne({ faces, missing, position, game, read, failure, helps, stale
             <Status v={v} failure={v.pending ? null : failure} missing={missing} />
           </div>
           {user && <Gold gold={user.gold} delta={user.goldDelta} />}
+          {v.sides?.guest1 && <div className={styles.guests}>
+            {[v.sides.guest1, v.sides.guest2].map(s => s && <span key={s.who} className={styles.plate} data-who={s.who}>
+              <button type="button" data-region title={seats[s.who].name} onClick={() => setInfo({ who: s.who })}>
+                {seats[s.who].head && <Avatar src={seats[s.who].head} className={styles.head} />}
+                <span className={styles.plateName}>{seats[s.who].name}</span>
+                {game?.dealer === s.who && <Dealer />}
+                {s.hp ? <>
+                  <Hp side={s} view={v} />
+                  <b>{s.mark ? t(`mark.${s.mark}`, { n: s.cap }) : s.points}</b>
+                </> : t('settle.out')}
+              </button>
+            </span>)}
+          </div>}
           {user && (
             <div className={styles.mine} role="group" aria-label={t('aria.side', { name: t('side.user'), points: user.points })} data-who="user">
               <Points side={user} />
@@ -243,7 +258,8 @@ function TwentyOne({ faces, missing, position, game, read, failure, helps, stale
         <Settle view={v} faces={faces} seats={seats} next={v.phase === 'over' ? 'over' : 'shop'} left={settleLeft} count={count} />
       )}
       {final && user && (
-        <FinalSettle me={user} faces={faces} user={seats.user} winner={game?.winner ?? null} busy={busy != null} onLobby={leave} onAgain={() => press('again')} />
+        <FinalSettle me={user} faces={faces} user={seats.user} winner={game?.winner ?? null} rank={game?.user_place ?? null}
+          busy={busy != null} onLobby={() => void run('lobby', openTable)} onAgain={() => press('again')} />
       )}
       {shelf && v.sides && (
         <ShopPanel shop={shelf} round={v.round} maxHp={v.maxHp} sides={v.sides} faces={faces} seats={seats} busy={busy} onShop={shop} onLeave={() => setAsking(true)} onInfo={(who, tab) => setInfo({ who, tab })} inert={covered} />
@@ -321,7 +337,9 @@ function Status({ v, failure, missing }: { v: TableView; failure: string | null;
       </p>
     );
   const settled = v.phase === 'round' || v.phase === 'over';
-  const says = v.phase !== 'turn' && !v.pending ? t(`status.${v.status}`, { n: v.loss }) : null;
+  const says = v.sides?.guest1
+    ? v.phase === 'wait' ? t(v.sides.user.hp ? 'group.wait' : 'group.watch') : null
+    : v.phase !== 'turn' && !v.pending ? t(`status.${v.status}`, { n: v.loss }) : null;
   return (
     <div className={styles.status} role="status" data-settled={settled || undefined} data-status={v.status}>
       {v.phase !== 'none' && <span className={styles.round}>{t('round', { round: v.round })}</span>}

@@ -67,9 +67,16 @@ const press = async (name: string) => {
 };
 
 describe('CardsRoot', () => {
+  it('sends the selected player count before dealing twenty-one', async () => {
+    const { posted } = await mount({ mode: 'lobby', phase: 'lobby', revision: 1 });
+    await press('21 点');
+    await press('4 人');
+    expect(posted()).toEqual([['start', { players: 4 }]]);
+  });
+
   it('plays the physical cards selected by a hint on the current deal', async () => {
     const { posted } = await mount({ mode: 'landlord', phase: 'trick', deal: 1, revision: 9, turn: 0, landlord: 0,
-      bidder: 0, kitty: [0, 1, 52], hand: [52, 1, 0], counts: [3, 2, 3], winner: null, lead: null, target: [], history: [], hints: [[0, 1]] });
+      bidder: 0, guests: [null], kitty: [0, 1, 52], hand: [52, 1, 0], counts: [3, 2, 3], winner: null, lead: null, target: [], history: [], hints: [[0, 1]] });
     await press('提示');
     await press('出牌');
     expect(posted()).toEqual([['/play/landlord/act', { action: 'play', revision: 9, cards: [0, 1] }]]);

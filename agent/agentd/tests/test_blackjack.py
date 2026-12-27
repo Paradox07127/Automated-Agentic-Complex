@@ -95,8 +95,10 @@ def play_out(game, limit=2000):
 class WholeGameTest(unittest.TestCase):
     def test_a_game_ends_with_one_survivor_or_none(self):
         for seed in range(30):
-            snap = play_out(bj.Game(random.Random(seed)))
-            left = [s for s in (USER, CHARACTER) if snap['sides'][s]['hp'] > 0]
+            game = bj.Game(random.Random(seed), seed % 3)
+            snap = play_out(game)
+            left = [s for s, side in snap['sides'].items() if side['hp'] > 0]
+            self.assertIn(snap["user_place"], range(1, len(game.names) + 1))
             self.assertLessEqual(len(left), 1)
             self.assertEqual(snap['winner'], left[0] if left else None)
             self.assertEqual(snap['events'][-1], {'type': 'game_end', 'winner': snap['winner']})

@@ -868,6 +868,29 @@
 
 /* ---- Her side: her name plate right of her head, her points and HP under it, her mark over her cards ---- */
 
+.guests {
+  position: absolute;
+  top: calc(var(--her-y) - 65 * var(--t));
+  left: calc(12 * var(--t));
+  display: grid;
+  gap: calc(14 * var(--t));
+  max-width: 39%;
+}
+
+.guests .plate {
+  min-width: 0;
+}
+
+.guests .plate > button {
+  max-width: 100%;
+}
+
+.guests .plateName {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
 .hers {
   position: absolute;
   top: var(--her-y);

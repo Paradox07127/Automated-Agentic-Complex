@@ -82,14 +82,16 @@ class _Seat:
 
 
 class Game:
-    def __init__(self, rng):
+    def __init__(self, rng, extras=0):
         self._rng = rng
-        self._seats = {name: _Seat() for name in SEATS}
-        self.dealer = rng.choice(SEATS)
+        self.names = SEATS + ("guest1", "guest2")[:extras]
+        self._seats = {name: _Seat() for name in self.names}
+        self.user_place = None
+        self.dealer = rng.choice(self.names)
         shared = [card(rank, suit) for suit in SUITS for rank in range(1, 14)]
         rng.shuffle(shared)
         dealt = self._order()
-        for k in range(DECK_SIZE * len(SEATS)):
+        for k in range(DECK_SIZE * len(self.names)):
             self._seats[dealt[k % len(dealt)]].deck.append(shared[k])
         self.round = 0
         self.turn = 0
@@ -181,7 +183,8 @@ class Game:
             "settle_count_s": SETTLE_COUNT_S,
             "max_hp": MAX_HP,
             "hp_at_stake": _settle_row(self.round)[1],
-            "sides": {name: self._side(name) for name in SEATS},
+            "sides": {name: self._side(name) for name in self.names},
+            "user_place": self.user_place,
             "shop": user.visit.view(user.relics) if self.phase == "shop" else None,
             "pending": pending,
             "round_winner": self.round_winner,
@@ -193,18 +196,18 @@ class Game:
         self._events, self.bought = [], []
 
     def _emit(self, event):
-        if self.phase == "shop" and event.get("side") == CHARACTER and event["type"] != "ready":
+        if self.phase == "shop" and event.get("side") in self.names[1:] and event["type"] != "ready":
             return
         self._events.append(event)
 
     def _order(self):
-        k = SEATS.index(self.dealer)
-        return [name for name in SEATS[k:] + SEATS[:k] if self._seats[name].hp > 0]
+        k = self.names.index(self.dealer)
+        return [name for name in self.names[k:] + self.names[:k] if self._seats[name].hp > 0]
 
     def _start_round(self):
         if self.round:
-            k = SEATS.index(self.dealer)
-            self.dealer = next(name for name in SEATS[k + 1:] + SEATS[:k + 1] if self._seats[name].hp > 0)
+            k = self.names.index(self.dealer)
+            self.dealer = next(name for name in self.names[k + 1:] + self.names[:k + 1] if self._seats[name].hp > 0)
         self.round += 1
         self.turn = 1
         self.phase = "play"
@@ -314,6 +317,8 @@ class Game:
         self.summary = True
         self._emit({"type": "round_end", "round": self.round, "winner": self.round_winner, "hp_loss": lost})
         left = [name for name in playing if self._seats[name].hp > 0]
+        if USER in playing and (USER not in left or len(left) == 1):
+            self.user_place = 1 if USER in left else len(left) + 1
         if len(left) <= 1:
             self.phase = "game_over"
             self.winner = left[0] if left else None
@@ -436,8 +441,17 @@ class Game:
             self._fire(name, "shop_enter")
         for seat in self._seats.values():
             seat.visit = Visit(self._rng, self.round == 1, seat.relics, relics.POOL)
+            seat.visit.ready = seat.hp == 0
         self._tidy()
-        self._plan = character_policy.shop_steps(self._view(CHARACTER), self._rng)
+        # The two extra opponents shop independently without waiting on the character's animation.
+        for name in self.names[2:]:
+            while self.phase == "shop" and not self._seats[name].visit.ready:
+                for step in character_policy.shop_steps(self._view(name), self._rng):
+                    self._purchase(name, step)
+        if self.phase == "shop" and not self._seats[CHARACTER].visit.ready:
+            self._plan = character_policy.shop_steps(self._view(CHARACTER), self._rng)
+            if self._seats[USER].hp == 0:
+                self._her_rest()
 
     def _tidy(self):
         if self.phase == "shop":
@@ -493,13 +507,16 @@ class Game:
             elif all(s.visit.ready for s in self._seats.values()):
                 self._close_shop()
 
-    def _character_step(self):
-        step = self._plan.pop(0)
+    def _purchase(self, name, step):
         try:
-            self._check_shop(CHARACTER, step["action"], step.get("slot"))
-            self._shop_action(CHARACTER, step["action"], step.get("slot"))
+            self._check_shop(name, step["action"], step.get("slot"))
+            self._shop_action(name, step["action"], step.get("slot"))
         except IllegalAction:
             pass
+
+    def _character_step(self):
+        step = self._plan.pop(0)
+        self._purchase(CHARACTER, step)
         if self.phase == "shop" and not self._seats[CHARACTER].visit.ready \
                 and (step["action"] == REFRESH or not self._plan):
             self._tidy()

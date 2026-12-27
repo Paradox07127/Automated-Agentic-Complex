@@ -47,7 +47,7 @@ export interface TableView {
   stand: KeyView | null;
   /** 离场 is offered. */
   leave: boolean;
-  sides: Record<Who, SideView> | null;
+  sides: { [K in keyof WireGame['sides']]: SideView } | null;
   /** The user's open choice. */
   pending: WirePending | null;
 }
@@ -57,7 +57,7 @@ const PHASE = { game_over: 'over', round_over: 'round', shop: 'shop' } as const;
 const MAIN: Partial<Record<Phase, Key>> = { none: 'start', turn: 'hit', wait: 'advance', over: 'again' };
 
 function side(game: WireGame, who: Who, phase: Phase): SideView {
-  const s = game.sides[who], shop = phase === 'shop';
+  const s = game.sides[who]!, shop = phase === 'shop';
   return {
     ...s,
     who,
@@ -75,7 +75,7 @@ function statusOf({ sides: { user }, winner, round_winner }: WireGame, phase: Ph
   // A bust or the cap ended the user's turn, not a stand.
   if (phase === 'wait') return user.busted || user.points === user.score_cap ? 'waitDone' : 'wait';
   if (phase === 'shop') return user.ready ? 'shopWait' : 'shop';
-  if (phase === 'over') return winner === 'user' ? 'gameWon' : winner === 'character' ? 'gameLost' : 'gameTie';
+  if (phase === 'over') return winner === 'user' ? 'gameWon' : winner ? 'gameLost' : 'gameTie';
   if (phase !== 'round') return phase;
   if (round_winner) return round_winner === 'user' ? 'roundWon' : 'roundLost';
   return user.hp_lost > 0 ? 'roundBothLost' : 'roundTie';
@@ -95,7 +95,11 @@ export function tableView(game: WireGame | null): TableView {
     main: key(MAIN[phase]),
     stand: phase === 'turn' ? key('stand') : null,
     leave: phase !== 'none' && phase !== 'over',
-    sides: game && { character: side(game, 'character', phase), user: side(game, 'user', phase) },
+    sides: game && {
+      user: side(game, 'user', phase), character: side(game, 'character', phase),
+      ...(game.sides.guest1 && { guest1: side(game, 'guest1', phase) }),
+      ...(game.sides.guest2 && { guest2: side(game, 'guest2', phase) }),
+    },
     pending: game?.pending ?? null,
   };
 }

@@ -2,13 +2,14 @@
 // without the leave after ten minutes. A settled round's summary counts down, then opens the next round
 // or, after the last round, ends the summary, and tells onTableChange. `demo=peek` lays a pending relic choice over the table;
 // POST /play/blackjack/shop picks from it.
-import type { Action, WireCard, WireEvent, WireGame, WireSide, Who } from '../surfaces/desktop/cards/api';
+import type { Action, WireCard, WireEvent, WireGame, WireSide } from '../surfaces/desktop/cards/api';
 import type { MockRoute } from './types';
 import { bad, ok } from './respond';
 import { hashQuery } from '../ui/pageQuery';
 
 const SUITS = ['spades', 'hearts', 'diamonds', 'clubs'] as const;
 const SEATS = ['user', 'character'] as const;
+type Who = typeof SEATS[number];
 const CAP = 21;
 const MAX_HP = 10;
 const HAND_CAP = 15;

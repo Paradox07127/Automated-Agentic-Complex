@@ -14,11 +14,13 @@ Set up a card table on the desktop and play twenty-one or Dou Dizhu with the Ope
 
 1. In [Features › Cards with the Operator](app:features/plugins.card_game), click **Turn On**. The first time, you are asked to download the card table art, and once it is installed she leaves the desktop for a few seconds and comes back, and the feature is on. After that the switch takes effect at once.
 2. Right-click her and choose **Play › Cards**.
-3. Once she sits down, choose **Twenty-one** or **Dou Dizhu**. Choosing **Cards** again keeps a game in progress.
+3. Once she sits down, choose **Twenty-one** or **Dou Dizhu**. Choose 2, 3 or 4 players for twenty-one. Dou Dizhu always has 3. Choosing **Cards** again keeps a game in progress.
+
+You and the current Operator always play. The other seats are drawn at random from the other installed characters, without repeats. If there are too few characters, players marked CPU fill the gaps. The lineup stays the same until the next game.
 
 ## Dou Dizhu
 
-You, the Operator and a computer guest each get 17 cards. A random player bids first. Other players can challenge, and the first bidder gets a final chance if challenged. If everyone declines, the cards are dealt again. The landlord takes the three extra cards and leads. The other two players are farmers and win together if either goes out first.
+You, the Operator and a third player each get 17 cards. A random player bids first. Other players can challenge, and the first bidder gets a final chance if challenged. If everyone declines, the cards are dealt again. The landlord takes the three extra cards and leads. The other two players are farmers and win together if either goes out first.
 
 Click cards to select or deselect them. Cycle through legal plays with **Hint** and confirm with **Play**. You can **Pass** when following. Two passes give the lead back to the player who last played cards. Open **Rules** for the combinations. The two jokers use card backs marked SJ and BJ.
 
@@ -26,7 +28,7 @@ Each computer player can see its own cards, public plays and the number of cards
 
 ## How to win at twenty-one
 
-Each of you has 10 Carrot points. Each round, whoever gets closer to the point cap wins; the loser loses Carrot points. The first to run out loses the game.
+Each of you has 10 Carrot points. Each round, whoever gets closest to the cap wins. The other players lose Carrot points. Players at zero are out. You can watch the rest of the game if you are out.
 
 - At the start, each of you gets 10 cards dealt from a 52-card deck. This is your deck. It is shuffled again every round.
 - The point cap starts at 21. Going over it is a **Bust**, and you lose the round.
@@ -40,21 +42,21 @@ Each of you has 10 Carrot points. Each round, whoever gets closer to the point c
 ## How a round goes
 
 1. You each draw one card first.
-2. Click **Draw** to take another card, or **Stand** to take no more. You both decide at the same time.
-3. When both of you have stood or gone bust, the result is shown.
+2. Click **Draw** to take another card, or **Stand** to take no more. Everyone decides at the same time.
+3. When all players have stood or gone bust, the result is shown.
 
 **Draw** shows the chance that the next card makes you bust. Blessing effects are not counted in it.
 
 - No step has a countdown. If you do nothing for 10 minutes, she leaves the table and the game is gone.
 - If you hit the point cap exactly, you stand automatically.
 - At most 15 cards in hand, and at most 15 turns per round.
-- When you have stood and she is still drawing, click **Continue** to speed up. It also moves on by itself if you do not.
+- When you have stood and others are still drawing, click **Continue** to speed up. It also moves on by itself if you do not.
 
-Click your name plate or hers to see both players' blessings, hands and decks. All of it is public.
+Click any name plate to see that player’s blessings, hand and deck. All of it is public.
 
 ## Scoring
 
-Whoever did not bust adds their **Extra points** before comparing. On a tie, neither loses points. When both bust, both lose points.
+Whoever did not bust adds their **Extra points** before comparing. Players tied for first keep their points. If everyone busts, everyone loses points.
 
 | Round | Points the loser loses | Gold: win | Gold: lose | Gold: bust |
 | --- | --- | --- | --- | --- |
@@ -65,7 +67,7 @@ Whoever did not bust adds their **Extra points** before comparing. On a tie, nei
 | 7 | 3 | 9 | 8 | 6 |
 | 8 and later | 3 | 10 | 9 | 7 |
 
-When two players tie for first, both get the gold for a win. The summary shows for about 7 seconds, then you go to the shop. When both players run out of Carrot points in the same round, the game is a draw.
+All players tied for first get the gold for a win. The summary shows for about 7 seconds, then you go to the shop. When all remaining players run out of Carrot points in the same round, the game is a draw.
 
 ## The shop
 
@@ -81,7 +83,7 @@ Click an item to select it, then click **Buy**.
 - **Discounts**: Card packs and card changes are sometimes 1 gold cheaper. A discounted card pack is free.
 - **Refresh**: Replaces the whole row of items. The first refresh on each visit is free, the second costs 1 gold, the third 2, and so on.
 - **Lock**: Keeps this item when you refresh. It no longer holds after you leave the shop.
-- **Finish shopping**: Click it when you are done. When both players are ready, the next round starts at once.
+- **Finish shopping**: Click it when you are done. When everyone is ready, the next round starts at once.
 
 Gold you do not spend is kept for next time. She does not tell you what she bought; open her **Player info** to see it.
 
@@ -129,9 +131,9 @@ When she buys certain blessings that raise the point cap, she makes a passing re
 ## Leave or play again
 
 - To leave in the middle, click **Leave** at the top left and confirm once more.
-- When the game is over, click **Go to lobby** to leave, or **Play again**.
+- When the game is over, click **Go to lobby** to choose again, or **Play again** to keep the same player count.
 
-She goes back to her usual place.
+She returns to her usual place when you leave.
 
 > [!WARNING]
 > Once you confirm leaving, the game is gone and counts as neither a win nor a loss. Hiding her, switching Operators, turning off this feature, quitting the app or doing nothing for 10 minutes also ends the game, and you cannot go on with it.

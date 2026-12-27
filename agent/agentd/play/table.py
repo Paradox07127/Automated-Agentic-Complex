@@ -23,6 +23,7 @@ class Table:
         self._timer, self._clock = timer, clock
         self._lock = threading.Lock()
         self.game = None
+        self._guests = []
         self.stepped = lambda body, cause, rev: None
         self.bought = lambda relic: None
         self.away = lambda game: None  # called without the lock
@@ -34,11 +35,14 @@ class Table:
         with self._lock:
             return self._body()
 
-    def start(self, kind=Game):
+    def start(self, kind=Game, extras=0, candidates=()):
         with self._lock:
             self.game = None
             self._arm()
-            self.game = kind(self._rng)
+            # Draw once per match, including a rematch. A vacant seat is explicitly a computer.
+            self._guests = self._rng.sample(candidates, min(extras, len(candidates))) if candidates else []
+            self._guests += [None] * (extras - len(self._guests))
+            self.game = Game(self._rng, extras) if kind is Game else kind(self._rng)
             return self._body(), self.game
 
     def begin(self, game):
@@ -150,8 +154,11 @@ class Table:
     def _body(self):
         if self.game is None:
             return {"game": None}
+        view = self.game.snapshot()
+        if self._guests:
+            view["guests"] = self._guests[:]
         if isinstance(self.game, (Lobby, Landlord)):
-            return {"game": {**self.game.snapshot(), "revision": self._armed}}
+            return {"game": {**view, "revision": self._armed}}
         settle = self._deadlines.get("settle")
         left = None if settle is None else round(max(0.0, settle - self._clock()), 3)
-        return {"game": {**self.game.snapshot(), "settle_left_s": left}}
+        return {"game": {**view, "settle_left_s": left}}

@@ -5,7 +5,7 @@ import { useTranslation } from 'react-i18next';
 import type { CardFaces } from '../../../bridge';
 import type { ShopAction, WireShop, WireSlot, Who } from './api';
 import type { Tab } from './InfoPanel';
-import type { SideView } from './model';
+import type { SideView, TableView } from './model';
 import type { Seat } from './Settle';
 import { Avatar } from './Avatar';
 import { Carrots, Coin, entryOf, GameKey, isExtra, ItemIcon } from './art';
@@ -17,7 +17,7 @@ interface ShopPanelProps {
   shop: WireShop;
   round: number;
   maxHp: number;
-  sides: Record<Who, SideView>;
+  sides: NonNullable<TableView['sides']>;
   faces: CardFaces | null;
   seats: Record<Who, Seat>;
   /** The step whose request is out. */
@@ -38,7 +38,8 @@ interface SlotView {
   off: number;
 }
 
-export function ShopPanel({ shop, round, maxHp, sides: { user: me, character: she }, faces, seats, busy, onShop, onLeave, onInfo, inert }: ShopPanelProps) {
+export function ShopPanel({ shop, round, maxHp, sides, faces, seats, busy, onShop, onLeave, onInfo, inert }: ShopPanelProps) {
+  const me = sides.user;
   const { t } = useTranslation('play');
   const art = faces?.shop ?? null;
   const shelf = shop.slots.map((slot, index): SlotView => ({
@@ -97,8 +98,8 @@ export function ShopPanel({ shop, round, maxHp, sides: { user: me, character: sh
       </div>
 
       <ul className={styles.players} aria-label={t('shop.players')}>
-        <Player who="user" side={me} seat={seats.user} onInfo={onInfo} />
-        <Player who="character" side={she} seat={seats.character} onInfo={onInfo} />
+        {Object.values(sides).filter(s => s.hp > 0).map(s =>
+          <Player key={s.who} who={s.who} side={s} seat={seats[s.who]} onInfo={onInfo} />)}
       </ul>
 
       <ol className={styles.shelf} aria-label={t('shop.shelf')}>

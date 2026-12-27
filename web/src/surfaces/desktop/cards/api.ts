@@ -8,7 +8,7 @@ export type Action = PlayBlackjackActRequestRequest['action'];
 export type WireTable = PlayBlackjackResponse;
 export type WireGame = Extract<WireTable['game'], { dealer: string }>;
 export type CardRoom = Extract<WireTable['game'], { mode: string }>;
-/** The two sides at the table. */
+/** Seats in dealing order. */
 export type Who = WireGame['dealer'];
 export type WireSide = WireGame['sides']['user'];
 /** `rank` 1 (ace) to 13 (king); `temp`: the card leaves the deck at the round's end. */
@@ -38,7 +38,7 @@ export const readTable = () => get<WireTable>('/play/blackjack');
 export const openTable = () => post<WireTable>('/play/table');
 export const dealLandlord = () => post<WireTable>('/play/landlord/start');
 export const playLandlord = (body: PlayLandlordActRequestRequest) => post<WireTable>('/play/landlord/act', body);
-export const startGame = () => post<WireTable>('/play/blackjack/start');
+export const startGame = (players: 2 | 3 | 4) => post<WireTable>('/play/blackjack/start', { players });
 export const actOn = (action: Action) => post<WireTable>('/play/blackjack/act', { action });
 export const leaveGame = () => post<WireTable>('/play/blackjack/leave');
 /** The shop's steps and the answer to a pending choice, in the shop and during play. */

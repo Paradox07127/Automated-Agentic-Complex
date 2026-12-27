@@ -165,6 +165,8 @@ class Director:
         take = self._take() if game and body() else None
         planned, at = [], 0.0  # [(seconds from now, event, beat, cards)]
         for n, event in enumerate((game or {}).get("events", [])):
+            if event.get("side") not in (None, USER, CHARACTER):
+                continue  # Extra seats have their own HUD. Their hand never moves the seated character.
             for k, beat in enumerate(beats(event, game, take is not None)):
                 cards = table(game, n) if k == 0 and event["type"] in CARD_EVENTS else None
                 if beat[2] == TAKE_CARD:

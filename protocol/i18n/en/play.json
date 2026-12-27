@@ -1,4 +1,11 @@
 {
+  "group": {
+    "choose": "Choose the number of players",
+    "players": "{{n}} players",
+    "extra": "You and the current Operator play together. Other installed characters join at random. Computer players fill any remaining seats.",
+    "wait": "Waiting for the other players.",
+    "watch": "You are out. You can watch the rest of the game."
+  },
   "ddz": {
     "title": "Choose a game",
     "name": "Dou Dizhu",
@@ -7,7 +14,7 @@
     "retry": "Retry",
     "low": "SJ",
     "high": "BJ",
-    "guest": "Guest",
+    "guest": "CPU {{n}}",
     "landlord": "Landlord",
     "farmer": "Farmer",
     "bid": "{{name}} to bid",
@@ -239,6 +246,8 @@
     "game": "Witch Numbers Brawl",
     "rank": "Rank",
     "first": "1st",
+    "third": "3rd",
+    "fourth": "4th",
     "second": "2nd",
     "tie": "Tie",
     "relics": "Blessings",

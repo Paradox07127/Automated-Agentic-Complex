@@ -1,0 +1,9 @@
+{
+  "type": "object",
+  "properties": {
+    "players": { "enum": [2, 3, 4] }
+  },
+  "required": ["players"],
+  "additionalProperties": false,
+  "examples": [{ "players": 4 }]
+}

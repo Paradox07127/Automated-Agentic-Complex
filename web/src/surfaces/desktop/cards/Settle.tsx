@@ -18,7 +18,7 @@ export interface Seat {
 const bust = (s: SideView) => s.mark === 'bust';
 /** What the settle counts: the points and the extra points, unless the side went bust. */
 const settled = (s: SideView) => (bust(s) ? s.points : s.points + s.extra);
-/** Out of the game: no carrots left. With two seats the game ends in the round a seat goes out, so no row is out from before. */
+/** Out of the game: no carrots left. */
 const out = (s: SideView) => s.hp <= 0;
 /** The game's default name card, for a player who has not chosen one, under every row. */
 const THEME = 'business_card_topic_normal_2';
@@ -35,7 +35,8 @@ export function Settle({ view, faces, seats, next, left, count }: {
 }) {
   const { t } = useTranslation('play');
   if (!view.sides) return null;
-  const rows = [view.sides.user, view.sides.character].sort((a, b) => Number(bust(a)) - Number(bust(b)) || settled(b) - settled(a));
+  const rows = Object.values(view.sides).filter(s => s.hp + s.lost > 0)
+    .sort((a, b) => Number(bust(a)) - Number(bust(b)) || settled(b) - settled(a));
   const title = t('settle.title', { round: view.round });
   const counting = left != null && count != null && left <= Math.ceil(count);
   return (
@@ -118,7 +119,7 @@ function Row({ s, i, seat, maxHp, faces }: { s: SideView; i: number; seat: Seat;
           </span>
         )}
       </span>
-      <span className={styles.hand} aria-label={t(s.who === 'user' ? 'aria.handUser' : 'aria.handCharacter')}>
+      <span className={styles.hand} aria-label={s.who === 'user' ? t('aria.handUser') : t('aria.handCharacter', { ta: seat.name })}>
         {s.hand.map((c, k) => (
           <span key={k}>
             <TableCard card={c} faces={faces} />

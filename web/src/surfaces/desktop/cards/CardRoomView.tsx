@@ -3,7 +3,8 @@ import { useTranslation } from 'react-i18next';
 import type { CardFaces } from '../../../bridge';
 import { Confirm } from '../../../shell/feedback';
 import { GameCardBack } from '../GameCard';
-import { useActiveCharacter } from '../hooks/useActiveCharacter';
+import { useTableSeats } from './useTableSeats';
+import { Avatar } from './Avatar';
 import { useRegions } from '../hooks/useRegions';
 import { dealLandlord, openTable, playLandlord, startGame, type CardRoom, type WireTable } from './api';
 import { GameKey, TableCard } from './art';
@@ -49,9 +50,9 @@ export function CardRoomView({ room, faces, missing, position, backdrops, busy, 
   const { t } = useTranslation('play');
   const ref = useRef<HTMLDivElement>(null);
   useRegions(ref);
-  const [modal, setModal] = useState<'rules' | 'leave' | null>(null);
-  const active = useActiveCharacter();
-  const names = [t('side.user'), active?.name ?? t('side.character'), t('ddz.guest')];
+  const [modal, setModal] = useState<'rules' | 'leave' | 'players' | null>(null);
+  const seats = useTableSeats(room.mode === 'landlord' ? room.guests : []);
+  const names = [seats.user.name, seats.character.name, seats.guest1.name];
   const deal = () => void run('deal', dealLandlord);
   const state = busy ? 'notSelect' : 'normal';
   const reason = t('reason.busy');
@@ -73,13 +74,18 @@ export function CardRoomView({ room, faces, missing, position, backdrops, busy, 
           <span className={`${panel.dark} ${s.key}`} data-region><GameKey label={t('ddz.rules')} busy={false} off={null} onPress={() => setModal('rules')} /></span>}
       </div>
       {room.mode === 'lobby' ? <>
-        <TableKey tone="stand" state={state} reason={reason} onPress={() => void run('start', startGame)}>{t('ddz.twenty')}</TableKey>
+        <TableKey tone="stand" state={state} reason={reason} onPress={() => setModal('players')}>{t('ddz.twenty')}</TableKey>
         <TableKey tone="go" state={state} reason={reason} onPress={deal}>{t('ddz.name')}</TableKey>
-      </> : <Round key={room.deal} game={room} busy={busy} run={run} faces={faces} names={names} />}
+      </> : <Round key={room.deal} game={room} busy={busy} run={run} faces={faces} names={names} heads={[undefined, seats.character.head, seats.guest1.head]} />}
       {missing && <p className={h.artMissing}>{t('artMissing')}</p>}
     </section>}
     {failure && <div role="alert" className={h.shopFailure} data-region>{failure}
       <GameKey label={t('ddz.retry')} busy={false} off={null} onPress={retry} /></div>}
+    {modal === 'players' && <Frame kind="players" title={t('ddz.twenty')} line={t('group.choose')} busy={busy}
+      keys={[{ tone: 'skip', label: t('ddz.back'), onPress: () => setModal(null) },
+        ...([2, 3, 4] as const).map(n => ({ tone: 'alt' as const, label: t('group.players', { n }), onPress: () => void run('start', () => startGame(n)) }))]}>
+      <div className={s.rules}><p>{t('group.extra')}</p></div>
+    </Frame>}
     {modal === 'rules' && <Frame kind="rules" title={t('ddz.rules')} line={t('ddz.name')} busy={false}
       keys={[{ tone: 'alt', label: t('ddz.back'), onPress: () => setModal(null) }]}>
       <div className={s.rules}>{(['goal', 'order', 'groups', 'runs', 'wings', 'bombs'] as const).map(key => <p key={key}>{t(`ddz.${key}`)}</p>)}</div>
@@ -91,7 +97,9 @@ export function CardRoomView({ room, faces, missing, position, backdrops, busy, 
   </div>;
 }
 
-function Round({ game: g, busy, run, faces, names }: Pick<Props, 'busy' | 'run' | 'faces'> & { game: Match; names: string[] }) {
+function Round({ game: g, busy, run, faces, names, heads }: Pick<Props, 'busy' | 'run' | 'faces'> & {
+  game: Match; names: string[]; heads: (string | undefined)[];
+}) {
   const { t } = useTranslation('play');
   const [pick, select] = useState({ revision: -1, cards: [] as number[], next: 0 });
   const chosen = pick.revision === g.revision ? pick.cards : [];
@@ -109,7 +117,7 @@ function Round({ game: g, busy, run, faces, names }: Pick<Props, 'busy' | 'run' 
       {[2, 1].map(i => {
         const last = g.history.findLast(row => row.seat === i);
         return <div key={i} className={h.status}>
-          <span className={h.round} title={names[i]}><b>{names[i]}</b> {role(i)} · {t('ddz.remaining', { n: g.counts[i]! })}</span>
+          <span className={h.round} title={names[i]}>{heads[i] && <Avatar className={h.head} src={heads[i]} />}<b>{names[i]}</b> {role(i)} · {t('ddz.remaining', { n: g.counts[i]! })}</span>
           {last && (g.phase === 'bid' || last.kind || last.action === 'pass') &&
             <span className={h.says}>{last.kind ? t(`ddz.kinds.${last.kind}`) : t(`ddz.${last.action}`)}</span>}
         </div>;

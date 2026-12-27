@@ -21,7 +21,7 @@ def show(h):
 
 
 def start(h, body):
-    _start(h, Game)
+    _start(h, Game, body["players"] - 2)
 
 
 def lobby(h, body):
@@ -29,19 +29,21 @@ def lobby(h, body):
 
 
 def deal(h, body):
-    _start(h, Landlord)
+    _start(h, Landlord, 1)
 
 
 def landlord(h, body):
     _step(h, "act", lambda table: table.landlord(body["action"], body["revision"], body.get("cards", [])))
 
 
-def _start(h, kind):
+def _start(h, kind, extras=0):
     server, table = h.server, _table(h.server)
     table.stepped = lambda body, cause, rev: _stepped(server, body, cause, rev)
     table.bought = lambda relic: _bought(server, relic)
     table.away = lambda game: leave_table(server, "leave", game)
-    view, game = table.start(kind)
+    candidates = [row["id"] for row, package, _ in server.characters.entries()
+                  if package is not None and row["id"] != server.character] if extras else []
+    view, game = table.start(kind, extras, candidates)
     h.json(200, view)
     if not seat(server).open_table(lambda ok: _opened(server, game, ok)) \
             and (begun := table.begin(game)) is not None:

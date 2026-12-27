@@ -122,11 +122,34 @@ class PlayRoutesTest(unittest.TestCase):
             self.fail("the table never finished")
         self.assertEqual(self.call("POST", "/play/blackjack/leave")[1], {"game": None})
 
+    def test_seat_selection_excludes_the_host_and_fills_missing_seats(self):
+        support.enable_plugins(self, "card_game")
+        available = [e for e in self.server.characters.entries() if e[1] is not None]
+        others = {row["id"] for row, _, _ in available} - {self.server.character}
+        for n in (2, 3, 4):
+            status, body = self.call("POST", "/play/blackjack/start", {"players": n})
+            self.assertEqual(status, 200)
+            game = body["game"]
+            self.assertEqual(len(game["sides"]), n)
+            guests = game.get("guests", [])
+            self.assertEqual(len(guests), n - 2)
+            invited = set(guests) - {None}
+            self.assertTrue(invited <= others)
+            self.assertEqual(len(invited), min(n - 2, len(others)))
+            cards = [c["uid"] for s in game["sides"].values() for c in s["deck"]]
+            self.assertEqual(len(set(cards)), 10 * n)
+        with patch.object(self.server.characters, "entries", return_value=[]):
+            self.assertEqual(self.call("POST", "/play/landlord/start")[1]["game"]["guests"], [None])
+            self.assertEqual(self.call("POST", "/play/blackjack/start", {"players": 4})[1]["game"]["guests"], [None, None])
+        self.call("POST", "/play/blackjack/leave")
+
     def test_every_route_answers_plugin_off_and_starts_no_game(self):
         with patch.dict(plugins.resolved, card_game=False):
             for method, path in ROUTES:
                 with self.subTest(path=path):
                     body = {"action": "hit"} if path.endswith("/act") else None
+                    if path == "/play/blackjack/start":
+                        body = {"players": 2}
                     if path == "/play/landlord/act":
                         body = {"action": "pass", "revision": 1}
                     self.assertEqual(self.call(method, path, body), (409, {"error": "plugin_off", "plugin": "card_game"}))

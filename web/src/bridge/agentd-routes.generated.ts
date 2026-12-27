@@ -190,6 +190,7 @@ export interface ReleaseMailResponse {
 /** protocol/C6-agentd-api/schemas/play-blackjack.json */
 export interface PlayBlackjackResponse {
   game: {
+    guests: Array<string | null>;
     mode: 'landlord';
     phase: 'bid' | 'trick' | 'game_over';
     revision: number;
@@ -214,7 +215,9 @@ export interface PlayBlackjackResponse {
     round: number;
     turn: number;
     phase: 'play' | 'round_over' | 'shop' | 'game_over';
-    dealer: 'user' | 'character';
+    guests?: Array<string | null>;
+    user_place?: number | null;
+    dealer: 'user' | 'character' | 'guest1' | 'guest2';
     legal_actions: Array<'hit' | 'stand' | 'advance'>;
     settle_count_s: number;
     max_hp: number;
@@ -326,6 +329,112 @@ export interface PlayBlackjackResponse {
         slotless_relics: string[];
         ready: boolean;
       };
+      guest1?: {
+        hand: Array<{
+          rank: number;
+          suit: 'spades' | 'hearts' | 'diamonds' | 'clubs';
+          face_up: boolean;
+          enh: 'colorful' | 'gold' | 'rewind' | 'kingdom' | null;
+          temp: boolean;
+          uid: number;
+        }>;
+        points: number;
+        score_cap: number;
+        base_cap: number;
+        extra_points: number;
+        base_extra: number;
+        busted: boolean;
+        stood: boolean;
+        hp: number;
+        hp_lost: number;
+        deck_backs: Array<'colorful' | 'gold' | 'rewind' | 'kingdom' | null>;
+        deck_uids: number[];
+        discards: Array<{
+          rank: number;
+          suit: 'spades' | 'hearts' | 'diamonds' | 'clubs';
+          face_up: boolean;
+          enh: 'colorful' | 'gold' | 'rewind' | 'kingdom' | null;
+          temp: boolean;
+          uid: number;
+        }>;
+        deck: Array<{
+          rank: number;
+          suit: 'spades' | 'hearts' | 'diamonds' | 'clubs';
+          face_up: boolean;
+          enh: 'colorful' | 'gold' | 'rewind' | 'kingdom' | null;
+          temp: boolean;
+          uid: number;
+        }>;
+        bust_pct: number;
+        pick_tip: 'no_cards' | 'full' | 'bust';
+        remaining: Array<{
+          rank: number;
+          suit: 'spades' | 'hearts' | 'diamonds' | 'clubs';
+          face_up: boolean;
+          enh: 'colorful' | 'gold' | 'rewind' | 'kingdom' | null;
+          temp: boolean;
+          uid: number;
+        }>;
+        gold: number;
+        relics: string[];
+        relics_used: number;
+        relic_slots: number;
+        slotless_relics: string[];
+        ready: boolean;
+      };
+      guest2?: {
+        hand: Array<{
+          rank: number;
+          suit: 'spades' | 'hearts' | 'diamonds' | 'clubs';
+          face_up: boolean;
+          enh: 'colorful' | 'gold' | 'rewind' | 'kingdom' | null;
+          temp: boolean;
+          uid: number;
+        }>;
+        points: number;
+        score_cap: number;
+        base_cap: number;
+        extra_points: number;
+        base_extra: number;
+        busted: boolean;
+        stood: boolean;
+        hp: number;
+        hp_lost: number;
+        deck_backs: Array<'colorful' | 'gold' | 'rewind' | 'kingdom' | null>;
+        deck_uids: number[];
+        discards: Array<{
+          rank: number;
+          suit: 'spades' | 'hearts' | 'diamonds' | 'clubs';
+          face_up: boolean;
+          enh: 'colorful' | 'gold' | 'rewind' | 'kingdom' | null;
+          temp: boolean;
+          uid: number;
+        }>;
+        deck: Array<{
+          rank: number;
+          suit: 'spades' | 'hearts' | 'diamonds' | 'clubs';
+          face_up: boolean;
+          enh: 'colorful' | 'gold' | 'rewind' | 'kingdom' | null;
+          temp: boolean;
+          uid: number;
+        }>;
+        bust_pct: number;
+        pick_tip: 'no_cards' | 'full' | 'bust';
+        remaining: Array<{
+          rank: number;
+          suit: 'spades' | 'hearts' | 'diamonds' | 'clubs';
+          face_up: boolean;
+          enh: 'colorful' | 'gold' | 'rewind' | 'kingdom' | null;
+          temp: boolean;
+          uid: number;
+        }>;
+        gold: number;
+        relics: string[];
+        relics_used: number;
+        relic_slots: number;
+        slotless_relics: string[];
+        ready: boolean;
+      };
     };
     shop: null | {
       slots: Array<{
@@ -383,11 +492,11 @@ export interface PlayBlackjackResponse {
         uid: number;
       };
     };
-    round_winner: 'user' | 'character' | null;
-    winner: 'user' | 'character' | null;
+    round_winner: 'user' | 'character' | 'guest1' | 'guest2' | null;
+    winner: 'user' | 'character' | 'guest1' | 'guest2' | null;
     events: Array<{
       type: string;
-      side?: 'user' | 'character';
+      side?: 'user' | 'character' | 'guest1' | 'guest2';
       delta?: number;
       reason?: string;
       relic?: string;
@@ -2533,6 +2642,9 @@ export interface ComponentsRemoveRequestRequest { id: string }
 /** protocol/C6-agentd-api/schemas/play-landlord-act-request.json */
 export interface PlayLandlordActRequestRequest { action: 'call' | 'decline' | 'pass' | 'play'; revision: number; cards?: number[] }
 
+/** protocol/C6-agentd-api/schemas/play-blackjack-start-request.json */
+export interface PlayBlackjackStartRequestRequest { players: 2 | 3 | 4 }
+
 /** protocol/C6-agentd-api/schemas/play-blackjack-act-request.json */
 export interface PlayBlackjackActRequestRequest { action: 'hit' | 'stand' | 'advance' }
 
@@ -3117,6 +3229,7 @@ export interface AgentdRequests {
   'POST /components/cancel': ComponentsRemoveRequestRequest;
   'POST /components/remove': ComponentsRemoveRequestRequest;
   'POST /play/landlord/act': PlayLandlordActRequestRequest;
+  'POST /play/blackjack/start': PlayBlackjackStartRequestRequest;
   'POST /play/blackjack/act': PlayBlackjackActRequestRequest;
   'POST /play/blackjack/shop': PlayBlackjackShopRequestRequest;
   'POST /voice/test': VoiceTestRequest;

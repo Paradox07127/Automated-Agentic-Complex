@@ -1,6 +1,11 @@
 {
   "type": "object",
   "properties": {
+    "guests": {
+      "type": "array",
+      "items": { "type": ["string", "null"] },
+      "maxItems": 1
+    },
     "mode": {
       "const": "landlord"
     },
@@ -156,6 +161,7 @@
     }
   },
   "required": [
+    "guests",
     "mode",
     "phase",
     "revision",

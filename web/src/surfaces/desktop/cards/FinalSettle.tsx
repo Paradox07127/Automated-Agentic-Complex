@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import type { CardFaces } from '../../../bridge';
 import { useOverlayFocus } from '../../../ui/Dialog';
 import type { SideView } from './model';
+import type { Who } from './api';
 import type { Seat } from './Settle';
 import { Avatar } from './Avatar';
 import { entryOf, GameKey, isExtra, ItemIcon, TableCard } from './art';
@@ -11,21 +12,23 @@ import styles from './FinalSettle.module.css';
 import panel from './panel.module.css';
 
 /** The game's end as the game's final settle (终局结算), over the whole screen. */
-export function FinalSettle({ me, faces, user, winner, busy, onLobby, onAgain }: {
+export function FinalSettle({ me, faces, user, winner, rank, busy, onLobby, onAgain }: {
   me: SideView;
   faces: CardFaces | null;
   user: Seat;
   /** The game's winner; null for a tie. */
-  winner: 'user' | 'character' | null;
+  winner: Who | null;
+  rank: number | null;
   busy: boolean;
   onLobby: () => void;
   onAgain: () => void;
 }) {
   const { t } = useTranslation('play');
   const art = faces?.shop ?? null;
-  const place = winner === null ? 'tie' : winner === 'character' ? 'second' : 'first';
+  const place = rank && rank > 1 ? 'second' : winner === null ? 'tie' : winner === 'user' ? 'first' : 'second';
+  const result = rank === 4 ? 'fourth' : rank === 3 ? 'third' : place;
   return (
-    <FinalResult title={t('final.game')} place={place} result={t(`final.${place}`)} {...{ user, busy, onLobby, onAgain }}>
+    <FinalResult title={t('final.game')} place={place} result={t(`final.${result}`)} {...{ user, busy, onLobby, onAgain }}>
       <section className={styles.block} aria-label={t('final.relics')}>
         <h3>{t('final.relics')}</h3>
         <ul className={styles.relics}>
