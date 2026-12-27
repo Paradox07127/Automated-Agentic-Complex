@@ -19,7 +19,7 @@ from voice.transfer import Cancelled, Failed, File, Job, Worker, make_parents, u
 LOG = logging.getLogger(__name__)
 INSTALLED = "installed.json"
 LOCK = ".lock"  # held around each read-modify-write of installed.json and each move into the store
-STAGING = ".staging"  # <id>/<sha256 start>/: an install's download, which the next one of that archive goes on with
+STAGING = ".staging"  # <id>/<sha256 start of its first file>/: an install's download, which the next one of the same goes on with
 SHA_START = 12  # hex digits: Windows paths under it can near their limit
 STAGED_S = 7 * 86400  # one that nothing went on with for so long is dropped
 UNFINISHED = {"disk_space", "download", "io", "setup"}  # what a later try of the same archive can get past
@@ -130,14 +130,15 @@ class Store:
                  "reason": job.reason} for version, job in jobs if job is not None]
 
     def install(self, entry, release=None):
-        """False while an install of its id runs. release(): as remove's, once installed.json names the new version."""
+        """False while an install of its id runs. entry: of the index, or without url one of files alone. release(): as remove's, once installed.json names the new version."""
         id = entry["id"]
         with self._lock:
             if id in self._jobs and self._jobs[id][1].running():
                 return False
             worker = Worker(f"component-{id}", opener=self._opener, free_space=self._free_space, hf_source=self._hf_source)
             self._jobs[id] = entry["version"], worker
-            staging = Path(long_path(self.root / STAGING / id / entry["sha256"][:SHA_START]))
+            first = entry if "url" in entry else entry["files"][0]
+            staging = Path(long_path(self.root / STAGING / id / first["sha256"][:SHA_START]))
             worker.start(Job(id, entry["bytes"]), lambda: self._install(worker, entry, staging, release),
                          end=lambda: self._end(id, worker, staging))
         return True
@@ -181,14 +182,19 @@ class Store:
         for other in staging.parent.iterdir():
             if other != staging:
                 _remove(other)
-        archive = File(ARCHIVE, entry["url"], entry["sha256"], entry.get("archive_bytes", entry["bytes"]), UNPACKED)
+        archives = [File(ARCHIVE, entry["url"], entry["sha256"], entry.get("archive_bytes", entry["bytes"]), UNPACKED)] if "url" in entry else []
         # Under short names of their own, linked to their places once the archive is unpacked.
         files = {f["name"]: File(f"{at}-{f['sha256'][:SHA_START]}", f["url"], f["sha256"], f["bytes"])
                  for at, f in enumerate(entry.get("files", ()))}
         kept = sum(f.bytes for name, f in files.items() if not name.startswith(SETUP + "/"))
-        worker.bring(staging, [archive, *files.values()], room=entry["installed_bytes"] - kept)
-        unpack(staging, archive)
+        worker.bring(staging, [*archives, *files.values()], room=entry["installed_bytes"] - kept)
         payload = staging / UNPACKED / "payload"
+        for archive in archives:
+            unpack(staging, archive)
+        if not archives:
+            _remove(staging / UNPACKED)
+            payload.mkdir(parents=True)
+            atomic_write_json(payload.with_name("component.json"), {key: entry[key] for key in ("id", "version", "platform", "bytes")})
         for name, f in files.items():
             make_parents(payload, name)
             os.link(staging / f.name, payload / name)  # it stays for the next try until this one is done

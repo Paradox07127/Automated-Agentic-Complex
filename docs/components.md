@@ -63,7 +63,7 @@ agentd 的组件商店把从目录下载的组件装在本地支持目录的 `co
 
 `service.motion` 是动作生成服务的运行环境和模型：生成动作的 ARDY，和理解文字的 Multilingual-kimodo（CC BY-NC 4.0，仅限非商业用途）。用户在「动作生成服务」里选「应用内置」（默认）后安装，由 agentd 运行，令牌也由它自己管；总下载大小和装好后的占用在安装时显示。Mac 要 Apple 芯片，Windows 要 NVIDIA 显卡。压缩包里只有 Python、ARDY 和安装脚本；模型（Hugging Face）和 Python 软件包（PyPI，CUDA 版 torch 在 PyTorch 的索引）由目录条目的 `files` 列出，app 各从原处下载。`python3 -I tools/release/build_motion_component.py --version <版本> --out <目录>` 在对应的系统上打出压缩包和条目，按 app 的方式装一遍，并试着生成一段动作；依赖锁是 `motion/requirements-*.lock`。
 
-`motion.hymotion` 和 `motion.hymotion-lite` 是 `service.motion` 可以改用的腾讯 HY-Motion 1.0 和 1.0 Lite，用户在安装或更换动作模型时选。压缩包里只有说明；动作模型、Qwen3-8B 的 4 位权重和 CLIP 由 `files` 列出，app 从腾讯、Qwen、OpenAI 等发布者的地址下载。它们要 `motion-hymotion`，不会运行它们的 app 就不会提供。`python3 -I tools/release/build_motion_weights.py --version <版本> --out <目录>` 一次写出两个组件在两个系统上的压缩包和条目。
+`motion.hymotion` 和 `motion.hymotion-lite` 是 `service.motion` 可以改用的腾讯 HY-Motion 1.0 和 1.0 Lite，用户在安装或更换动作模型时选。它们不在目录里，也没有压缩包：`agent/agentd/motion/weights.py` 写着每个文件的地址、大小和 sha256，app 从腾讯、Qwen、OpenAI 等发布者的地址下载。换模型文件就改这里，并把 `VERSION` 加大。
 
 `service.mocap` 是视频动捕服务的 Python、依赖包、InstantHMR 代码和模型（Windows 上还有 onnxruntime 要的 CUDA 库，来自 NVIDIA 在 PyPI 上的软件包），依赖包和模型同样是单独的下载；用户在「动捕服务」里选「应用内置」后安装，由 agentd 运行。`python3 -I tools/release/build_mocap_component.py --version <版本> --out <目录>` 在对应的系统上（Apple 芯片的 Mac，或带 NVIDIA 显卡的 Windows）打出压缩包和它的目录条目，按 app 的方式装一遍，并确认模型跑在显卡上；依赖锁是 `mocap/requirements-instant-*.lock` 和 `mocap/requirements-cuda-windows.lock`，要用 Python 3.12 运行。
 

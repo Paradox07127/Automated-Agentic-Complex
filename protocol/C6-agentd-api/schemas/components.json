@@ -109,12 +109,6 @@
           "installed_bytes": {
             "type": "integer"
           },
-          "url": {
-            "type": "string"
-          },
-          "sha256": {
-            "type": "string"
-          },
           "requires": {
             "type": "object",
             "additionalProperties": {
@@ -146,8 +140,6 @@
           "description",
           "bytes",
           "installed_bytes",
-          "url",
-          "sha256",
           "requires",
           "publisher",
           "revoked",
@@ -235,8 +227,6 @@
           "description": "speech engine",
           "bytes": 4781,
           "installed_bytes": 4781,
-          "url": "https://components.example/voice.gsv-1.1.0-macos-arm64.tar.gz",
-          "sha256": "72ab1b95202ef573df5d2ab5bfe9e740cc21cad878812ac96761ba0a8e88a88d",
           "requires": {
             "runtime.python": "3.13.9"
           },
@@ -254,8 +244,6 @@
           "description": "speech engine",
           "bytes": 10,
           "installed_bytes": 10,
-          "url": "https://components.example/engine.old-1.0.0.tar.gz",
-          "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
           "requires": {
             "runtime.python": "3.13.9"
           },
@@ -273,8 +261,6 @@
           "description": "speech engine",
           "bytes": 10,
           "installed_bytes": 10,
-          "url": "https://components.example/runtime.win-1.0.0.tar.gz",
-          "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
           "requires": {
             "runtime.python": "3.13.9"
           },

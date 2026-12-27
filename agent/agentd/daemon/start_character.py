@@ -3,6 +3,7 @@ from components.index import Index as ComponentIndex, packaged_components, provi
 from daemon.optional import start_optional
 from infra import paths, plugins
 from infra.platform import COMPONENT_PLATFORM
+from motion import weights
 from voice.tuning import VoiceTuning
 
 
@@ -21,7 +22,8 @@ def start(server, args, mouth):
     server.bindings = Bindings(state_dir, repository, lambda: server.motion.settings.backend, args.voice_provider, args.voice_url)
     start_optional(server, "user_title", lambda: move_user_title(server))
     server.voice_tuning = VoiceTuning(state_dir)
-    server.component_index = ComponentIndex(args.component_index, COMPONENT_PLATFORM, provides=provided(packaged_components()))
+    server.component_index = ComponentIndex(args.component_index, COMPONENT_PLATFORM, provides=provided(packaged_components()),
+                                            own=weights.entries(COMPONENT_PLATFORM))
     start_optional(server, "components", server.component_store.clean)
     server.character_voice_enabled = args.character is not None and server.bindings.voice(args.character) is not None
     if plugins.on("motion_generation"):

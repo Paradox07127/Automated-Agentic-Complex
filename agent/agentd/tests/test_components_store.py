@@ -1,5 +1,6 @@
 from contextlib import suppress
 import hashlib
+import importlib.util
 import io
 import json
 import os
@@ -19,8 +20,11 @@ import support
 from components.index import Index, provided, read_entry
 from components.store import Store
 from daemon.agentd_server import AgentdServer
+from motion import weights
+from motion.installed import WEIGHTS
 import component_index_fixture as catalog
 
+SERVICE = Path(__file__).resolve().parents[3] / "motion"
 HOOK, UI = "hook-token", "ui-token"
 HERE = catalog.HERE
 PLENTY = lambda path: 1 << 40  # noqa: E731
@@ -142,6 +146,21 @@ class StoreTest(unittest.TestCase):
         self.assertEqual([(payload / name).read_bytes() for name, _ in MODELS], [MODEL, CONFIG])
         self.assertTrue((payload / "bin/run").is_file())
         self.assertEqual(list((self.root / ".staging").iterdir()), [])
+
+    def test_an_entry_of_files_alone_needs_no_archive_and_goes_on_where_it_stopped(self):
+        _, listed = archive(files=MODELS)
+        size = len(MODEL) + len(CONFIG)
+        entry = {key: listed[key] for key in ("id", "version", "platform", "files")} | {"bytes": size, "installed_bytes": size}
+        self.files.update({HUB + "model.bin": MODEL, HUB + "config.json": CONFIG})
+        with mock.patch("voice.transfer.BACKOFF_S", 0):
+            _, job = self.install(entry, self.store(cut=1000))
+        self.assertEqual((job["state"], job["reason"]), ("failed", "download"))
+        store = self.store()
+        _, job = self.install(entry, store)
+        self.assertEqual((job["state"], store._opener.starts), ("done", [1000, 0]))
+        payload = store.payload(entry["id"])
+        self.assertEqual([(payload / name).read_bytes() for name, _ in MODELS], [MODEL, CONFIG])
+        self.assertEqual(store.installed(), [{"id": entry["id"], "version": entry["version"], "bytes": size, "platform": HERE, "broken": None}])
 
     def test_an_install_with_files_that_do_not_fit_are_not_what_the_index_says_or_are_cancelled_leaves_nothing(self):
         entry = self.add(*archive(files=MODELS))
@@ -289,13 +308,24 @@ class IndexTest(unittest.TestCase):
         self.assertIsNone(read_entry({**good, "bytes": good["archive_bytes"]}))
         self.assertIsNone(read_entry({key: value for key, value in good.items() if key != "archive_bytes"}))
 
+    def test_what_the_app_lists_itself_is_there_without_the_index_and_is_what_the_motion_service_reads(self):
+        own = weights.entries(HERE)
+        index = Index(None, HERE, own=own)
+        self.assertEqual([e["id"] for e in index.entries() if index.installable(e)], list(WEIGHTS.values()))
+        spec = importlib.util.spec_from_file_location("motion_service", SERVICE / "server.py")
+        service = importlib.util.module_from_spec(spec)
+        with mock.patch.object(sys, "path", [str(SERVICE), *sys.path]):
+            spec.loader.exec_module(service)
+        for entry in own:
+            self.assertEqual(sorted(f["name"] for f in entry["files"]), sorted(service.HYMOTION_FILES))
+
     def test_an_app_provides_its_python_its_components_and_what_they_provide(self):
         with tempfile.TemporaryDirectory() as directory:
             for id, provides in (("renderer", {"props-table": "1"}), ("agentd", {"C6": "1"})):
                 (Path(directory) / id).mkdir()
                 (Path(directory) / id / "component.json").write_text(json.dumps({"id": id, "version": "7", "provides": provides}),
                                                                      encoding="utf-8")
-            self.assertEqual(provided(Path(directory)), {"runtime.python": platform.python_version(), "component-setup": "1", "motion-encoder": "1", "motion-hymotion": "1", "renderer": "7",
+            self.assertEqual(provided(Path(directory)), {"runtime.python": platform.python_version(), "component-setup": "1", "motion-encoder": "1", "renderer": "7",
                                                          "props-table": "1", "agentd": "7", "C6": "1"})
 
 
@@ -330,7 +360,7 @@ class RoutesTest(unittest.TestCase):
         self.assertEqual((code, body["index"]["state"]), (200, "ready"))
         self.assertEqual([(a["id"], a["installable"]) for a in body["available"]],
                          [("engine.gsv", True), ("engine.old", False), ("runtime.win", False)])
-        listed = {key: value for key, value in self.entry.items() if key not in ("files", "archive_bytes")}
+        listed = {key: value for key, value in self.entry.items() if key not in ("url", "sha256", "files", "archive_bytes")}
         self.assertEqual(body["available"][0], {**listed, "revoked": None, "installable": True, "needs_app": False})
         code, body = self.request("POST", "/components/install", {"id": "engine.gsv", "version": "1.0.0"})
         self.assertEqual(code, 202)

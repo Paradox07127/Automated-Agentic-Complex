@@ -22,7 +22,7 @@ FILE = re.compile(r"[A-Za-z0-9_][A-Za-z0-9._-]*(?:/[A-Za-z0-9_][A-Za-z0-9._-]*)*
 PLATFORMS = ("macos-arm64", "windows-x64")
 KINDS = ("engine", "runtime", "weights")
 TEXT_FIELDS = ("title", "description", "publisher")
-DOWNLOAD_FIELDS = ("files", "archive_bytes")  # optional, for the store alone; bytes: the whole download
+DOWNLOAD_FIELDS = ("url", "sha256", "files", "archive_bytes")  # for the store alone; bytes: the whole download
 
 
 class BadIndex(ValueError):
@@ -58,8 +58,7 @@ def read_entry(doc):
             and (doc.get("revoked") is None or isinstance(doc["revoked"], str) and doc["revoked"])
             and _files_fit(doc)):
         return None
-    fields = ("id", "version", "platform", "kind", "title", "description", "bytes", "installed_bytes", "url", "sha256", "requires",
-              "publisher")
+    fields = ("id", "version", "platform", "kind", "title", "description", "bytes", "installed_bytes", "requires", "publisher")
     return {**{key: doc[key] for key in fields}, **{key: doc[key] for key in DOWNLOAD_FIELDS if key in doc},
             "revoked": doc.get("revoked")}
 
@@ -88,8 +87,8 @@ def parse(raw):
 
 def provided(components=None):
     """{name: version} an entry's `requires` is held against: this Python, the store's run of a package's setup.py, the text encoder
-    and the HY-Motion models motion/server.py reads, and in a packaged app each component in the directory components with what its component.json provides."""
-    found = {"runtime.python": platform.python_version(), "component-setup": "1", "motion-encoder": "1", "motion-hymotion": "1"}
+    motion/server.py reads, and in a packaged app each component in the directory components with what its component.json provides."""
+    found = {"runtime.python": platform.python_version(), "component-setup": "1", "motion-encoder": "1"}
     for path in sorted(components.glob("*/component.json")) if components is not None else ():
         try:
             doc = json.loads(path.read_bytes())
@@ -117,12 +116,13 @@ def _now():
 
 class Index:
     """url: None when absent; platform: this machine's platform, None when nothing is installable; provides: what
-    this app meets the entries' `requires` with."""
+    this app meets the entries' `requires` with; own: entries the app itself lists, there without the index too."""
 
-    def __init__(self, url, platform=None, opener=None, provides=None):
+    def __init__(self, url, platform=None, opener=None, provides=None, own=()):
         self.url = url
         self.platform = platform
         self._provides = provides or {}
+        self._own = list(own)
         self._opener = opener
         self._lock = threading.Lock()  # one fetch at a time
         self._state_lock = threading.Lock()
@@ -136,7 +136,7 @@ class Index:
 
     def entries(self):
         with self._state_lock:
-            return list(self._entries)
+            return [*self._own, *self._entries]
 
     def entry(self, id, version):
         """This machine's platform first; None when the index has none."""

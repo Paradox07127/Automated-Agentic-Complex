@@ -15,7 +15,7 @@ const IN_USE: readonly ComponentInUse[] = [
 export const componentsInUse = (): ComponentInUse[] => IN_USE.map((c) => ({ ...c }));
 
 const entry = (e: Pick<WireComponentEntry, 'id' | 'version' | 'kind' | 'title' | 'bytes'> & Partial<WireComponentEntry>): WireComponentEntry => ({
-  platform: 'macos-arm64', description: '', url: `https://example.invalid/${e.id}-${e.version}.tar.gz`, sha256: '0'.repeat(64),
+  platform: 'macos-arm64', description: '',
   requires: {}, installed_bytes: e.bytes * 2, publisher: 'Agentic Complex', revoked: null, installable: true, needs_app: false, ...e,
 });
 
@@ -23,8 +23,8 @@ const AVAILABLE: readonly WireComponentEntry[] = [
   entry({ id: 'voice.gsv', version: '1.1.0', kind: 'engine', title: 'GPT-SoVITS 引擎', bytes: 398_458_880 }),
   entry({ id: 'props.cardtable', version: '1.2.0', kind: 'weights', title: '牌桌素材', bytes: 31_457_280 }),
   entry({ id: 'service.motion', version: '1.2', kind: 'engine', title: 'Motion generation service', bytes: 1_255_000_000, installed_bytes: 2_200_000_000 }),
-  entry({ id: 'motion.hymotion-lite', version: '1.0', kind: 'weights', title: 'HY-Motion 1.0 Lite', bytes: 6_957_035_390, installed_bytes: 6_957_035_390 }),
-  entry({ id: 'motion.hymotion', version: '1.0', kind: 'weights', title: 'HY-Motion 1.0', bytes: 9_285_206_366, installed_bytes: 9_285_206_366 }),
+  entry({ id: 'motion.hymotion-lite', version: '1.0', kind: 'weights', title: 'HY-Motion 1.0 Lite', bytes: 6_957_255_995, installed_bytes: 6_957_255_995 }),
+  entry({ id: 'motion.hymotion', version: '1.0', kind: 'weights', title: 'HY-Motion 1.0', bytes: 9_285_416_971, installed_bytes: 9_285_416_971 }),
   entry({ id: 'service.mocap', version: '1.0', kind: 'engine', title: 'Motion capture service', bytes: 238_738_605, installed_bytes: 573_000_000 }),
   entry({ id: 'engine.mocap', version: '2.0.0', kind: 'engine', title: 'Video Mocap Engine', bytes: 1_288_490_188 }),
   entry({ id: 'runtime.cuda', version: '12.4', kind: 'runtime', title: 'CUDA Runtime', bytes: 2_147_483_648, revoked: '签名密钥已轮换', installable: false }),
