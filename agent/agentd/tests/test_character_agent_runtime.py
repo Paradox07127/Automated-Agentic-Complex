@@ -291,6 +291,18 @@ class RuntimeTests(unittest.TestCase):
         self.assertEqual(len(self.workspace.run_artifacts('run-1')), 1)
         self.assertIn('"previous_artifacts": [{"artifact_id":', self.sessions[-1].calls[0]['prompt'])
 
+    def test_checkpoint_keeps_the_revision_only_in_the_user_message(self):
+        self.script = self.report_script()
+        self.run_agent(text='Write the room report.')
+        self.script = chat
+        revision = 'Add an estimate for Friday.'
+        self.assertIsNone(self.run_agent('run-2', resume_run_id='run-1', text=revision).error)
+        prompt = self.sessions[-1].calls[-1]['prompt']
+        self.assertIn('Write the room report.', prompt)
+        self.assertIn('report.md', prompt)
+        self.assertTrue(prompt.endswith(revision))
+        self.assertEqual(prompt.count(revision), 1)
+
     def test_going_on_after_an_unconfirmed_action_starts_with_a_look_at_the_screen(self):
         self.runtime.native_tools = [{'name': 'desktop_act', 'description': 'fixture', 'input_schema': {'type': 'object'}}]
         self.runtime.native_handler = lambda *args, **kwargs: (_ for _ in ()).throw(SystemExit('native result lost'))
@@ -477,6 +489,24 @@ class RuntimeTests(unittest.TestCase):
         self.assertEqual(read[-1]['error']['code'], 'user_declined')
         self.assertEqual(asked, [[str(table)]] * 4)
         self.assertEqual(len(self.sessions), sessions + 1)
+
+    def test_a_relative_document_is_read_from_the_latest_chat_folder_that_has_it(self):
+        fixture = Path(__file__).parent / 'fixtures' / 'documents' / 'paragraphs-table.docx'
+        shutil.copy(fixture, self.inputs / 'trip.docx')
+        self.assertIsNone(self.run_agent('given').error)
+        recent = self.root / 'recent'
+        recent.mkdir()
+        scope = self.workspace.create_scope([str(recent)], str(self.root / 'out'))['scope_id']
+        read = []
+        def script(session, prompt, options):
+            read.append((yield from session.use(options, 'document_read', {'path': 'trip.docx'})))
+            yield from chat(session, prompt, options)
+        self.script = script
+        missing = self.run_agent('missing', scope_id=scope).error
+        (recent / 'trip.docx').write_bytes(b'broken')
+        unreadable = self.run_agent('unreadable', scope_id=scope).error
+        self.assertEqual((missing, unreadable), (None, 'document_unreadable'))
+        self.assertEqual([value['title'] for value in read], ['Trip plan'])
 
     def test_a_document_the_user_did_not_hand_over_is_read_as_far_as_the_engine_may_read_there(self):
         home, own = self.root.resolve() / 'home', self.root.resolve() / 'own'
@@ -718,6 +748,45 @@ class RuntimeTests(unittest.TestCase):
         self.assertIsNone(self.run_agent(scope_id=None).error)
         self.assertEqual({r['item_id']: r['summary'] for r in self.runtime.store.items('run-1') if r['item_id'] in ('call', 'result')},
                          {'call': None, 'result': None})
+
+    def test_background_answer_keeps_its_conclusion_after_restart(self):
+        report = '文' * 22000 + '结论。'
+        def script(session, prompt, options):
+            item = {'item_id': 'report', 'kind': 'assistant_text', 'phase': 'final'}
+            yield {'type': 'text_delta', **item, 'status': 'delta', 'text': report}
+            yield {'type': 'item', **item, 'status': 'completed'}
+            yield {'type': 'result', 'success': True, 'text': report}
+        self.script = script
+        reply = self.run_agent(mode='background')
+        self.assertEqual(reply.text, report)
+        delivered = self.runtime.store.answer('run-1')
+        self.restart_product_runtime()
+        recovered = self.runtime.store.answer('run-1')
+        self.assertEqual((len(delivered), len(recovered)), (len(report), len(report)))
+        self.assertEqual(delivered, report)
+        self.assertEqual(recovered, report)
+
+    def test_a_retried_preamble_does_not_repeat_the_answer_after_a_tool(self):
+        from character_agent.presentation import StreamedReply
+        def script(session, prompt, options):
+            for ident, text in [('intro', 'I think.'), ('intro', 'Checking.'), ('answer', 'Found it.')]:
+                item = {'item_id': ident, 'kind': 'assistant_text', 'phase': 'final'}
+                yield {'type': 'item', **item, 'status': 'started'}
+                yield {'type': 'text_delta', **item, 'status': 'delta', 'text': text}
+                if text == 'I think.':
+                    continue
+                yield {'type': 'item', **item, 'status': 'completed'}
+                if ident == 'intro':
+                    yield from session.use(options, 'knowledge_search', {})
+            yield {'type': 'result', 'success': True, 'text': 'Checking.Found it.'}
+        self.script = script
+        cancel = threading.Event()
+        cancel.answer = StreamedReply()
+        reply = self.run_agent(cancelled=cancel)
+        cancel.answer.prepared(PreparedReply(reply.text, 'test'))
+        spoken = ''.join(cancel.answer.stream('Question', ''))
+        self.assertEqual(spoken.count('Found it.'), 1, spoken)
+        self.assertIn('Checking.', spoken)
 
     def test_directive_lines_stay_out_of_the_answer_and_its_speech(self):
         from character_agent.presentation import StreamedReply

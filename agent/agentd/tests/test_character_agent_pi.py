@@ -8,6 +8,7 @@ import json
 import os
 from pathlib import Path
 import re
+import shutil
 import socket
 import sys
 import tempfile
@@ -78,14 +79,132 @@ class PiConfigTests(unittest.TestCase):
 class PiTransportFailureTests(unittest.TestCase):
     def test_a_key_fetched_for_the_query_stays_out_of_the_failure_detail(self):
         session = ManagedPiSession(PiConfig('/tmp/pi-test', 'openai', 'fixture', api_key='private-api-key'))
-        session.credential = lambda: 'refreshed-opaque-credential'
-        session._send({'type': 'query', 'run_id': 'run-1'}, Mock())
-        session._queue({'type': 'result', 'run_id': 'run-1', 'success': False, 'subtype': 'model_error',
-                        'stop_reason': 'error', 'error_message': '401: key refreshed-opaque-credential is not valid'},
-                       session._events)
-        detail = session._events.get_nowait()['failure']['detail']
+        session.credential = Mock(return_value='refreshed-opaque-credential')
+        link = session._link = Mock()
+        session._ready = {'type': 'ready'}
+        session._system_prompt = 'Mira'
+        self.addCleanup(session.close)
+        def send(frame):
+            session._receive(link, session._events, {'type': 'result', 'run_id': frame['run_id'], 'success': False,
+                'subtype': 'model_error', 'stop_reason': 'error', 'error_message': f"401: key {frame['api_key']} is not valid"})
+        link.send.side_effect = send
+        result = list(session.stream('Hi', system_prompt='Mira'))[-1]
+        self.assertEqual(session.credential.call_count, 1)
+        self.assertEqual(link.send.call_args.args[0]['api_key'], 'refreshed-opaque-credential')
+        detail = result['failure']['detail']
         self.assertIn('[redacted]', detail)
         self.assertNotIn('refreshed-opaque-credential', detail)
+
+
+# A scripted Pi session drives the real runner's subscriptions and extension hooks without a model server.
+SCRIPTED_SDK = """
+export const AuthStorage = { inMemory: () => ({}) }, SettingsManager = AuthStorage, SessionManager = AuthStorage;
+export const createSyntheticSourceInfo = () => ({}), createExtensionRuntime = () => ({});
+const model = { id: "fixture", api: "openai-completions", input: ["text", "image"], cost: { input: 1 } };
+export const ModelRuntime = { create: () => ({
+  getModels: () => [model], getModel: () => model, setRuntimeApiKey() {}, registerProvider() {}
+}) };
+export function createAgentSession({ customTools, resourceLoader }) {
+  const messages = [], extensions = resourceLoader.getExtensions().extensions;
+  let notify;
+  const hook = (name, event) => extensions.flatMap(ext => ext.handlers.get(name) ?? []).map(fn => fn(event))[0];
+  const delta = text => notify({ type: "message_update", assistantMessageEvent: { type: "text_delta", delta: text } });
+  const end = (stopReason, usage) => notify({ type: "message_end", message: { role: "assistant", stopReason, usage } });
+  return { session: {
+    getActiveToolNames: () => customTools.map(tool => tool.name), subscribe(fn) { notify = fn; }, abort() {}, dispose() {},
+    async prompt(text, { images }) {
+      const message = { role: "user", content: [{ type: "text", text }, ...images], timestamp: messages.length + 1 };
+      messages.push(message);
+      notify({ type: "message_start", message });
+      SCRIPT
+    }
+  } };
+}
+"""
+
+
+class PiRunnerTests(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.addCleanup(join_reapers)
+        self.root = Path(tmp.name)
+        self.package = self.root / 'node_modules/@earendil-works/pi-coding-agent'
+        (self.package / 'dist').mkdir(parents=True)
+        (self.package / 'package.json').write_text('{"type":"module","version":"1.12.0"}', encoding='utf-8')
+
+    def session(self, script, definitions=(), **options):
+        (self.package / 'dist/index.js').write_text(SCRIPTED_SDK.replace('SCRIPT', script), encoding='utf-8')
+        config = PiConfig(self.root / 'state', 'fixture', 'fixture', node=shutil.which('node'), runtime_dir=str(self.root),
+                          auth_source='none', **options)
+        session = ManagedPiSession(config, definitions)
+        self.addCleanup(session.close)
+        return session
+
+    def test_application_tool_before_a_provider_failure_starts_and_settles_once(self):
+        script = """
+          await customTools.find(tool => tool.name === "knowledge_search").execute("lookup", {});
+          end("error");
+        """
+        store = RunStore(self.root / 'runs.sqlite')
+        self.addCleanup(store.close)
+        runtime = PersonalAgentRuntime(self.root, lambda definitions, _: self.session(script, definitions), None,
+            run_store=store, tools=ToolGateway(store), egress=EgressPolicy(), backend='pi')
+        self.addCleanup(runtime.close)
+        knowledge, calls = KnowledgeService(), []
+        reply = runtime.run(run_id='run', text='Look it up.', system_prompt='Mira', history=[], character_id='one',
+            generation=1, knowledge=knowledge, offer=runtime.offer('read_only', knowledge), on_tool=lambda *e: calls.append(e))
+        self.assertIsNotNone(reply.error)
+        self.assertEqual(calls, [('started', 'knowledge_search', 'lookup'),
+                                 ('settled', 'knowledge_search', 'lookup', 'completed', None)])
+        self.assertEqual([e['kind'] for e in store.tool_events('run')], ['tool_started', 'tool_finished'])
+
+    def test_only_the_current_observation_sends_its_picture(self):
+        session = self.session("""
+          const request = hook("context_with_system", { messages });
+          delta(JSON.stringify(request.messages));
+          end("stop");
+        """)
+        for seen in ('old screen', 'new screen'):
+            prompt = f'<observed_context>{seen}</observed_context>\nDescribe {seen.split()[0]}.'
+            result = list(session.stream(prompt, system_prompt='Mira', images=[PICTURE]))[-1]
+        old, new = json.loads(result['text'])[-2:]
+        self.assertIn('Describe old.', str(old))
+        self.assertNotIn('old screen', str(old))
+        self.assertNotIn(PICTURE['data'], str(old))
+        self.assertIn(PICTURE['data'], str(new))
+
+    def test_compaction_omits_old_material_across_the_turn_split(self):
+        session = self.session("""
+          const preparation = { messagesToSummarize: messages.slice(0, 1), turnPrefixMessages: messages.slice(1, 3) };
+          hook("session_before_compact", { preparation });
+          delta(JSON.stringify(preparation));
+          end("stop");
+        """)
+        for seen in ('old screen', 'previous screen', 'current screen'):
+            prompt = f'<observed_context>{seen}</observed_context>\nWhat changed?'
+            result = list(session.stream(prompt, system_prompt='Mira'))[-1]
+        self.assertNotIn('old screen', result['text'])
+        self.assertNotIn('previous screen', result['text'])
+        self.assertIn('current screen', result['text'])
+        self.assertEqual(result['text'].count('What changed?'), 3)
+        # The same question again, this time with the current turn outside the compacted range.
+        earlier = list(session.stream(prompt, system_prompt='Mira'))[-1]
+        self.assertNotIn('current screen', earlier['text'])
+
+    def test_a_shorter_successful_retry_replaces_the_failed_item(self):
+        session = self.session('delta("Okay. I will check."); end("error"); delta("Okay."); end("stop");')
+        events = list(session.stream('Check.', system_prompt='Mira'))
+        self.assertEqual(events[-1]['text'], 'Okay.')
+        start = [i for i, event in enumerate(events) if event.get('status') == 'started'][-1]
+        self.assertEqual(''.join(e['text'] for e in events[start:] if e['type'] == 'text_delta'), 'Okay.')
+
+    def test_loopback_spends_nothing_even_with_catalog_prices(self):
+        session = self.session('end("stop", { input: 500, cost: { total: 2 } });',
+                               base_url='http://127.0.0.1:8000/v1', max_budget_usd=1)
+        result = list(session.stream('Hi', system_prompt='Mira'))[-1]
+        self.assertEqual((result['subtype'], result['cost_usd']), ('success', 0))
+        self.assertEqual(result['usage']['input_tokens'], 500)
 
 
 class FixtureModel:
@@ -738,7 +857,7 @@ class PiSDKTests(unittest.TestCase):
         (workspace / 'notes.md').write_text('Note.', encoding='utf-8')
         events = self.run_session(session)
         self.assertTrue(events[-1]['success'], events)
-        self.assertEqual([(e['name'], e['status'], e.get('summary'), e.get('ok')) for e in events if e.get('kind') == 'tool_call'],
+        self.assertEqual([(e['name'], e['status'], e.get('summary'), e.get('ok')) for e in events if e['type'] == 'item' and e['kind'] == 'tool_call'],
                          [('read', 'started', 'notes.md', None), ('read', 'completed', None, True),
                           ('read', 'started', 'missing.md', None), ('read', 'completed', None, False)])
 
@@ -829,11 +948,13 @@ class PiSDKTests(unittest.TestCase):
         self.assertEqual(len(model.requests), 1)
         self.assertLess(time.monotonic() - model.times[0], 1.5)
 
+    @patch.object(pi_transport, 'is_loopback', lambda url: False)
     def test_catalog_prices_reach_the_budget_limit(self):
         result = self.run_session(self.session(self.model(), provider='deepseek', model='deepseek-flash', auth_source='api_key',
                                                api_key='fixture-key', max_budget_usd=1e-9))[-1]
         self.assertEqual((result['success'], result['subtype']), (False, 'max_budget'))
 
+    @patch.object(pi_transport, 'is_loopback', lambda url: False)
     def test_unpriced_endpoint_reaches_the_budget_limit_at_the_configured_rate(self):
         result = self.run_session(self.session(self.model(), max_budget_usd=1e-9))[-1]
         self.assertEqual((result['success'], result['subtype'], result['cost_usd']), (False, 'max_budget', None))
@@ -841,6 +962,7 @@ class PiSDKTests(unittest.TestCase):
         result = self.run_session(free)[-1]
         self.assertTrue(result['success'], result)
 
+    @patch.object(pi_transport, 'is_loopback', lambda url: False)
     def test_tokens_read_from_the_cache_count_at_their_own_rate(self):
         # 1,000 fresh, 99,000 cached and 5 output tokens: 0.0328 USD; 0.3 at the full input rate.
         model = self.model([('finished', 'stop', 100_000)]); model.cached_tokens = 99_000
@@ -849,6 +971,7 @@ class PiSDKTests(unittest.TestCase):
         self.assertEqual(result['usage']['cache_read_input_tokens'], 99_000)
         self.assertEqual(self.run_session(self.session(model, max_budget_usd=.03))[-1]['subtype'], 'max_budget')
 
+    @patch.object(pi_transport, 'is_loopback', lambda url: False)
     def test_a_plan_never_reaches_the_budget_limit_even_for_a_model_with_catalog_prices(self):
         for changes in ({}, {'provider': 'deepseek', 'model': 'deepseek-flash', 'auth_source': 'api_key', 'api_key': 'fixture-key'}):
             with self.subTest(**changes):

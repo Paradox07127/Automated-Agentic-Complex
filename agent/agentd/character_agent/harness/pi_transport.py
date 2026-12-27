@@ -12,7 +12,6 @@ import time
 from infra.platform import new_group_options, release_group, signal_group, track_group
 from infra.secrets import ModelError
 from infra.urls import is_loopback
-from models.usage import FREE_USD_PER_MTOK
 
 from .pi_config import pi_runner_environment
 from .transport import (FAILURE_TEXT, MAX_FRAME, HarnessError, ManagedRunnerSession, cancelled_now, classify_failure,
@@ -232,10 +231,11 @@ class ManagedPiSession(ManagedRunnerSession):
         run_id = run_id or secrets.token_hex(12)
         ends = None if timeout is None else time.monotonic() + timeout
         offline = False
+        key = None
         # Like Pi's own calls, a sign-in that cannot be renewed for want of a network is tried until it is or the user stops.
         while self.credential is not None:
             try:
-                self.credential()
+                key = self.credential()
                 break
             except ValueError as error:
                 if str(error) != "auth_unavailable" or not self.config.retry:
@@ -252,8 +252,12 @@ class ManagedPiSession(ManagedRunnerSession):
                 raise HarnessError("run_timeout")
         if offline:
             yield {"type": "network", "run_id": run_id, "ok": True}
-        yield from super().stream(prompt, cancelled=cancelled, run_id=run_id,
-                                  timeout=None if ends is None else ends - time.monotonic(), **options)
+        for event in super().stream(prompt, cancelled=cancelled, run_id=run_id,
+                                    timeout=None if ends is None else ends - time.monotonic(), **options):
+            # Only the stream holding the runner lock may change the key used for the query and redaction.
+            if event["type"] == "ready" and key is not None:
+                self._sent_key = key
+            yield event
 
     def _address(self):
         """Where the model answers: the user's models.json names it for a provider of their own Pi."""
@@ -263,17 +267,11 @@ class ManagedPiSession(ManagedRunnerSession):
 
     def _send(self, message, link):
         if message["type"] == "query" and self.credential is not None:
-            try:
-                message = {**message, "api_key": self.credential()}
-                self._sent_key = message["api_key"]
-            except ValueError as error:
-                raise HarnessError(str(error)) from None
+            message = {**message, "api_key": self._sent_key}
         if message["type"] == "init":
             local = is_loopback(self._address())
-            message = {**message, "config": self.config.wire(), "offline": dict(FAILURE_TEXT)["network"],
+            message = {**message, "config": self.config.wire(), "local": local, "offline": dict(FAILURE_TEXT)["network"],
                        "no_retry": NO_RETRY + (NO_RETRY_LOCAL if local else ())}
-            if local and self._user_entry:  # costs nothing; decided at each start, as the user can change the address
-                message["config"] = {**message["config"], "unpriced_usd_per_mtok": FREE_USD_PER_MTOK}
         super()._send(message, link)
 
     def _open(self, env):

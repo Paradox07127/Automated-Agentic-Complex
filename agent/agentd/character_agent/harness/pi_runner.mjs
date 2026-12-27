@@ -103,7 +103,8 @@ async function callTool(name, toolCallId, args, signal) {
     }
     pending.set(toolCallId, { run_id: run.id, resolve: value => finish(true, value), reject: error => finish(false, error) });
     signal?.addEventListener("abort", cancel, { once: true });
-    emit("tool_request", { run_id: run.id, tool_call_id: toolCallId, name, args });
+    emit("tool_request", { run_id: run.id, tool_call_id: toolCallId, name, args,
+      item_id: toolCallId, kind: "tool_call", status: "started" });
   });
 }
 // The path Pi's tool opens, by Pi's own rules: write creates the name as written, the other tools find an existing one.
@@ -278,16 +279,24 @@ const userTexts = item => item.role !== "user" ? [] : typeof item.content === "s
   : (item.content ?? []).filter(part => part.type === "text").map(part => part.text);
 // Only the newest turn's material is sent; earlier turns get the same stub in every request, so their prefix stays cached.
 function newestMaterialOnly(messages) {
-  const newest = messages.findLastIndex(item => userTexts(item).some(text => OBSERVED.test(text)));
+  // Compaction may cover only a prefix of the conversation, without the current prompt.
+  const newest = messages.findLastIndex(item => item.role === "user" && item.timestamp === active?.promptTime);
   const strip = text => text.replace(OBSERVED, SUPERSEDED);
   let changed = false;
   const out = messages.map((item, index) => {
-    if (index >= newest || !userTexts(item).some(text => OBSERVED.test(text))) return item;
+    if (index === newest || !userTexts(item).some(text => OBSERVED.test(text))) return item;
     changed = true;
     return { ...item, content: typeof item.content === "string" ? strip(item.content)
-      : item.content.map(part => part.type === "text" ? { ...part, text: strip(part.text) } : part) };
+      : item.content.filter(part => part.type !== "image")
+        .map(part => part.type === "text" ? { ...part, text: strip(part.text) } : part) };
   });
   return changed ? out : messages;
+}
+function compactRequest({ preparation }) {
+  const { messagesToSummarize, turnPrefixMessages } = preparation;
+  const messages = newestMaterialOnly([...messagesToSummarize, ...turnPrefixMessages]);
+  preparation.messagesToSummarize = messages.slice(0, messagesToSummarize.length);
+  preparation.turnPrefixMessages = messages.slice(messagesToSummarize.length);
 }
 function modelRequest(event) {
   let messages = event.messages;
@@ -417,7 +426,7 @@ async function init(message) {
     handlers: new Map(handlers), tools: new Map(), messageRenderers: new Map(),
     entryRenderers: new Map(), commands: new Map(), flags: new Map(), shortcuts: new Map() });
   const own = [...(config.native_tools ? [inline("agentic-complex-approval", [["tool_call", [event => approve(event, cwd)]]])] : []),
-    inline("agentic-complex-request", [["context_with_system", [modelRequest]]]),
+    inline("agentic-complex-request", [["context_with_system", [modelRequest]], ["session_before_compact", [compactRequest]]]),
     // Pi passes the original result on when this hook throws.
     inline("agentic-complex-grep-redact", [["tool_result", [event => {
       if (active?.approvedGreps.delete(event.toolCallId)) return undefined;
@@ -481,7 +490,7 @@ async function init(message) {
   if (factories) await session.bindExtensions({});
   const maxBudget = config.max_budget_usd, rate = config.unpriced_usd_per_mtok;
   // An unpriced model's cost is 0; agentd's estimate rate stands in so max_budget still stops it.
-  const spent = usage => config.plan ? 0 : priced ? Number(usage?.cost?.total || 0) :
+  const spent = usage => message.local || config.plan ? 0 : priced ? Number(usage?.cost?.total || 0) :
     ((Number(usage?.input || 0) + Number(usage?.cacheWrite || 0)) * rate.input + Number(usage?.cacheRead || 0) * rate.cache_read
       + Number(usage?.output || 0) * rate.output) / 1e6;
   const spend = (run, used) => {
@@ -503,7 +512,10 @@ async function init(message) {
   session.subscribe(event => {
     const run = active;
     // Pi starts a queued steer as the same message object it was queued as.
-    if (run && event.type === "message_start") run.steers = run.steers.filter(entry => entry !== event.message);
+    if (run && event.type === "message_start") {
+      if (event.message.role === "user") run.promptTime ??= event.message.timestamp;
+      run.steers = run.steers.filter(entry => entry !== event.message);
+    }
     if (!run || run.cancelled || run.limit) return;
     if (event.type === "auto_retry_start") retryScheduled(run, event.errorMessage, () => session.abortRetry());
     if (event.type === "summarization_retry_scheduled") retryScheduled(run, event.errorMessage, () => session.abortCompaction());
@@ -527,7 +539,6 @@ async function init(message) {
       }
     }
     if (event.type === "message_update" && event.assistantMessageEvent?.type === "text_delta") {
-      const item = { kind: "assistant_text", phase: "final" };
       // Pi's retry of a failed call streams the answer from its start into the same item: the part a failed call
       // already sent is not sent again, and a retry that says something else starts the item over with its words.
       const from = run.streamed.length;
@@ -535,14 +546,7 @@ async function init(message) {
       const overlap = Math.min(run.streamed.length, run.shown.length);
       const restart = run.shown.slice(from, overlap) !== run.streamed.slice(from, overlap);
       const fresh = restart ? run.streamed : run.streamed.slice(Math.max(from, run.shown.length));
-      if (fresh) {
-        if (!run.textItem || restart) {
-          run.textItem ??= `${run.id}:m${turns}`;
-          emit("item", { run_id: run.id, item_id: run.textItem, ...item, status: "started" });
-        }
-        run.shown = run.streamed;
-        emit("text_delta", { run_id: run.id, item_id: run.textItem, ...item, status: "delta", text: fresh });
-      }
+      if (fresh) showText(run, fresh, restart);
     }
     if (event.type === "turn_start") {
       turns++;
@@ -552,6 +556,7 @@ async function init(message) {
       // A failed call's item stays open for Pi's retry.
       if (msg.stopReason !== "error") {
         run.failures = 0;
+        if (run.streamed.length < run.shown.length) showText(run, run.streamed, true);
         endText(run);
         run.text.push(run.streamed);
         run.shown = "";
@@ -580,6 +585,14 @@ function historyMessages(history) {
   return (history ?? []).flat().map(item => item.role === "user"
       ? { role: "user", content: [{ type: "text", text: item.content }], timestamp }
       : assistantMessage([{ type: "text", text: item.content }], "stop", timestamp));
+}
+function showText(run, text, restart) {
+  const start = !run.textItem || restart;
+  run.textItem ??= `${run.id}:m${turns}`;
+  const item = { run_id: run.id, item_id: run.textItem, kind: "assistant_text", phase: "final" };
+  if (start) emit("item", { ...item, status: "started" });
+  run.shown = run.streamed;
+  if (text) emit("text_delta", { ...item, status: "delta", text });
 }
 function endText(run) {
   if (!run.textItem) return;

@@ -245,9 +245,11 @@ class SessionKeeper:
 class _Items:
     """What the model says and does in a run, item by item: stored, and sent on as it grows."""
 
+    PROGRESS_BYTES = 65536
+
     def __init__(self, run):
         self.run, self.seq = run, 0
-        self.rows, self.published, self.restarted, self.native_open, self.native_ran = {}, {}, set(), set(), False
+        self.rows, self.published, self.restarted, self.native_open, self.native_ran = {}, {}, False, set(), False
         self.own_tools = {d['name'] for d in run.offer.definitions}
 
     def next_seq(self):
@@ -259,12 +261,15 @@ class _Items:
             if item['kind'] == 'assistant_text' and item['phase'] != 'commentary' and
             item['text'].decode('utf-8', errors='ignore') == text), None)
 
+    def _progress_text(self, item):
+        return item['text'][:self.PROGRESS_BYTES].decode('utf-8', errors='ignore')
+
     def _publish(self, item, status):
         run = self.run
         if not run.runtime.event_sink:
             return
         offset, _ = self.published.get(item['item_id'], (0, None))
-        text = item['text'].decode('utf-8', errors='ignore')
+        text = self._progress_text(item)
         frame = {key: item[key] for key in ('run_id', 'item_id', 'kind', 'phase', 'name', 'summary', 'parent_item_id')}
         frame.update(conversation_id=run.conversation_id, generation=run.generation,
                      item_seq=item['seq'], status=status, at=time.time())
@@ -277,7 +282,7 @@ class _Items:
         run.runtime.event_sink(frame)
 
     def _unsent(self, item):
-        return len(item['text'].decode('utf-8', errors='ignore')) > self.published.get(item['item_id'], (0, None))[0]
+        return len(self._progress_text(item)) > self.published.get(item['item_id'], (0, None))[0]
 
     def _store(self, item):
         if self.run.remember:
@@ -293,7 +298,7 @@ class _Items:
         elif event.get('type') == 'item' and status == 'started' and self.rows[ident]['text']:
             self.rows[ident]['text'] = bytearray()
             self.published.pop(ident, None)
-            self.restarted.add(ident)
+            self.restarted = True
         item = self.rows[ident]
         item['status'] = status
         for key in ('phase', 'name', 'parent_item_id'):
@@ -302,8 +307,12 @@ class _Items:
         if summary is not None:
             item['summary'] = self.run.runtime.egress.without_keys(summary)[:200]
         self._report_tools(event, item)
-        if status == 'delta' and item['kind'] == 'assistant_text' and len(item['text']) < 65536:
-            item['text'].extend((event.get('text') or '').encode('utf-8')[:65536 - len(item['text'])])
+        if status == 'delta' and item['kind'] == 'assistant_text':
+            # Job delivery and recovery read the last non-commentary item from the store.
+            answer = self.run.offer.mode == 'background' and item['phase'] != 'commentary'
+            if answer or len(item['text']) < self.PROGRESS_BYTES:
+                data = (event.get('text') or '').encode('utf-8')
+                item['text'].extend(data if answer else data[:self.PROGRESS_BYTES - len(item['text'])])
         if status in ('started', 'completed'):
             with self.run.lock:
                 self._store(item)
@@ -585,8 +594,7 @@ class _Run:
             return ""
         return "\nTask checkpoint (it authorizes no replay of actions; read earlier outputs with artifact_read_previous and write revisions in this run): " + json.dumps({
             "goal": self.goal, "task_id": self.task_id, "previous_run_id": self.resume_run_id,
-            "previous_artifacts": self.previous.get("artifacts", []),
-            "remaining_request": self.text}, ensure_ascii=False) + "".join(
+            "previous_artifacts": self.previous.get("artifacts", [])}, ensure_ascii=False) + "".join(
                 f"\nThe last step '{tool}' may already have been done: look at the screen before you repeat it." for tool in self.unconfirmed)
 
     def follow(self, event):
@@ -619,7 +627,8 @@ class _Run:
                 final = owner['phase'] == 'final'
                 with self.lock:
                     self.answering |= final
-                if answer is not None and ident not in self.items.restarted:
+                # After a correction StreamedReply reconciles all remaining text with what was already spoken.
+                if answer is not None and not self.items.restarted:
                     answer.delta(event.get('text') or '', ident, final)
             if first:
                 self.emit("first_token", model_wait_ms=round((at - self.requested_at) * 1000),
