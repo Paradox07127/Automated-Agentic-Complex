@@ -285,6 +285,8 @@ class ModelSettings:
                         raise ModelError("invalid_" + key)
                     if key == "api_key":
                         key_value = body[key].strip()
+                        if not key_value.isascii() or not key_value.isprintable():  # no request header carries it
+                            raise ModelError("invalid_api_key")
                     else:
                         config[key] = body[key].strip()
             if "reasoning_effort" in body:

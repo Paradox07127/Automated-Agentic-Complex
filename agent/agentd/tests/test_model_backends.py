@@ -105,6 +105,13 @@ class ModelsTest(unittest.TestCase):
         with self.assertRaisesRegex(ModelError, "missing_api_key"):
             self.settings.connection()
 
+    def test_a_key_no_request_can_carry_is_refused_and_the_saved_one_stays(self):
+        self.config()
+        for key in ("ｓｋ-123", "密钥", "sk-1\nsk-2"):
+            with self.subTest(key=key), self.assertRaisesRegex(ModelError, "invalid_api_key"):
+                self.config(api_key=key)
+        self.assertEqual(self.settings.connection()[2], "secret-key")
+
     def test_reject_remote_http_and_credentials_in_url(self):
         for url in ["http://remote.example/v1", "https://user:pass@api.example/v1", "file:///tmp/a", "https://api.example/v1?key=x"]:
             with self.subTest(url=url), self.assertRaisesRegex(ModelError, "invalid_base_url"):
