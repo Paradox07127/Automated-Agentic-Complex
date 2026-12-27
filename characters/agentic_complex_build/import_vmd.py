@@ -425,7 +425,7 @@ def bake_dance(package, folder, action, body, morph=None, camera=None, foot_ik=T
     if camera_vmd:
         from .mmd import camera as mmd_camera
         sampled=mmd_camera.sample(camera_vmd.cameras,frames)
-        source_origin=conv.src.positions(ev['wp'][:1],ev['wq'][:1])[0,conv.ret.si['Hips']]
+        source_origin=conv.origin(conv.src.positions(ev['wp'][:1],ev['wq'][:1])[0,conv.ret.si['Hips']])
         to_rig=dict(scale=float(conv.ret.scale),basis=conv.C.tolist(),source_origin=source_origin.tolist(),
                     rig_origin=conv.rig.rest[conv.rig.hips,:3,3].tolist(),unity_mirror='x')
         document=mmd_camera.document(clip,sampled,to_rig); report['cuts']=document['cuts']

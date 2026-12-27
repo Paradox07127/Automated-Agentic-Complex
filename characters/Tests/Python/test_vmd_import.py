@@ -12,7 +12,7 @@ import numpy as np
 CHARACTERS=Path(__file__).resolve().parents[2]
 sys.path.insert(0,str(CHARACTERS))
 from agentic_complex_build.import_vmd import checked_vmd,prepare_music
-from agentic_complex_build.mmd.io import Vmd,BoneKey,MorphKey
+from agentic_complex_build.mmd.io import LINEAR,Vmd,BoneKey,MorphKey,sample_vmd
 from mmd_fixtures import write_vmd
 from agentic_complex_build.mmd import reference
 from agentic_complex_build.mmd.native_rig import NativeRig
@@ -90,6 +90,26 @@ class VmdImportTests(unittest.TestCase):
         self.assertGreater(np.max(abs(result['Q'][0]-result['Q'][-1])),.05)
         doc['nodes'][1]['parent']=5
         with self.assertRaises(ValueError):NativeRig(doc,humanoid_map(doc))
+    def testAKeysPhysicsSwitchIsNoPartOfItsCurves(self):
+        """MMD writes the switch over bytes 2 and 3, the first copy of Z's and the rotation's x1."""
+        def moved(interp):
+            path=self.root/'curve.vmd'
+            write_vmd(Vmd(bones=[BoneKey('上半身',f,(0,0,z),self.turned((0,1,0),a),interp) for f,z,a in ((0,0,0),(30,10,60))]),path)
+            return sample_vmd(checked_vmd(path),np.arange(31),{'上半身'})['上半身']
+        plain=moved(LINEAR)
+        for switch in (b'\0\0',b'\x63\x0f'):
+            for want,got in zip(plain,moved(LINEAR[:2]+switch+LINEAR[4:])):np.testing.assert_allclose(got,want,atol=1e-9)
+    def testADanceThatStartsCrouchedStandsOnTheFloor(self):
+        lin=bytes([20,107,20,107]*6);camera=self.root/'camera.vmd';origins=[]
+        write_vmd(Vmd(cameras=[(f,-40.,(0,10,0),(0,0,0),lin,30,0) for f in (0,30)]),camera)
+        doc=authored_rig();rig=NativeRig(doc,humanoid_map(doc));sk=MmdSkeleton();package=self.package()
+        for low in (0,-4):
+            path=self.root/'crouch.vmd';write_vmd(Vmd(bones=[BoneKey('センター',f,(2,y,0),(0,0,0,1)) for f,y in ((0,low),(30,0))]),path)
+            baked=VmdToNative(rig,Retarget,sk).bake(sk.evaluate_vmd(checked_vmd(path),np.arange(31)),foot_ik=True)
+            np.testing.assert_allclose(baked['T'][-1,rig.hips],rig.t0[rig.hips],atol=1e-6)
+            folder,_=self.baked(package,path,camera=camera)
+            origins.append(json.loads((folder/'camera.json').read_text(encoding='utf-8'))['to_rig']['source_origin'])
+        np.testing.assert_allclose(origins[0],origins[1],atol=1e-6)
     def testARigWithoutThumbTipsDances(self):
         doc=authored_rig();nodes=[n for n in doc['nodes'] if not n['path'].endswith('_Finger0Nub')];at={n['index']:i for i,n in enumerate(nodes)}
         doc['nodes']=[dict(n,index=i,gltf_node_index=i,parent=at.get(n['parent'],-1)) for i,n in enumerate(nodes)]

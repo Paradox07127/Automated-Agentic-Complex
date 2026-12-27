@@ -150,6 +150,11 @@ class VmdToNative:
             last[i] = tau[-1]
             spread_roll(nodes, shares, tau, q)
 
+    def origin(self, first):
+        """The source point that maps to her rest hips: over the floor point of frame 0's hips `first`, at the height hips stand at."""
+        hips = self.src.neutral[self.ret.si['Hips']]
+        return np.array([first[0], hips[1], first[2]])
+
     def bake(self, ev, foot_ik=False, progress=None):
         """{'Q': (F,N,4), 'T': (F,N,3)} of MmdSkeleton.evaluate_vmd's output. progress: called with the fraction of frames baked, at
         least every 2% of them, the last time with 1."""
@@ -157,14 +162,14 @@ class VmdToNative:
         wq, wp, Rm = ev['wq'], ev['wp'], ev['R']
         F = len(wq)
         xyz, srcR = self.src.positions(wp, wq), self.src.rotations(wq)
-        lower = self.sk.idx['下半身']
+        lower, origin = self.sk.idx['下半身'], self.origin(xyz[0, ret.si['Hips']])
         Q, T, rolls = np.zeros((F, r.N, 4)), np.zeros((F, r.N, 3)), {}
         # Frames are baked in blocks; they depend on each other only through foot IK's frame-0 ankles and the unwrapped rolls.
         step = max(1, F // 50)
         for first in range(0, F, step):
             s = slice(first, first + step)
             targets = {r.hips: C @ Rm[s, lower] @ C.T @ r.restR[r.hips], **{p: C @ Rm[s, m] @ C.T @ cal for p, m, cal in self.fingers}}
-            q, t, w = ret.frames(xyz[s], srcR[s], xyz[0, ret.si['Hips']], targets)
+            q, t, w = ret.frames(xyz[s], srcR[s], origin, targets)
             if first == 0:
                 ankle0 = {side: w[0, self.leg[side][2], :3, 3].copy() for side in 'LR'}
             if foot_ik:

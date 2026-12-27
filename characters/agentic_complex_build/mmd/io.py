@@ -60,6 +60,8 @@ class Vmd:
 # A key's 64-byte interpolation block for a straight segment.
 _ROW = [20] * 8 + [107] * 8
 LINEAR = bytes(_ROW + sum((_ROW[k:] + [1] + [0] * (k - 1) for k in range(1, 4)), []))
+# x1, y1, x2, y2 of X, Y, Z and the rotation in it, each from its own row: MMD writes a key's physics switch over bytes 2 and 3.
+_CONTROLS = [[16 * channel + 4 * k for k in range(4)] for channel in range(4)]
 
 
 def bezier(t, cp):
@@ -132,8 +134,8 @@ def sample_vmd(v, frame_times, names):
         i1 = np.clip(np.searchsorted(kf, f, side='right'), 1, len(ks) - 1)
         i0 = i1 - 1
         t = np.clip((f - kf[i0]) / (kf[i1] - kf[i0]), 0, 1)
-        controls = b''.join(bytes((k.interp or LINEAR)[:16]) for k in ks)
-        cps = np.frombuffer(controls, np.uint8).reshape(len(ks), 4, 4).transpose(0, 2, 1).astype(float)
+        controls = b''.join(bytes(k.interp or LINEAR) for k in ks)
+        cps = np.frombuffer(controls, np.uint8).reshape(len(ks), 64)[:, _CONTROLS].astype(float)
         u = bezier(t[:, None], cps[i1])  # (F, 4): X, Y, Z, R easing of each frame's segment
         out[name] = kp[i0] + (kp[i1] - kp[i0]) * u[:, :3], slerp_quat(kq[i0], kq[i1], u[:, 3:])
     return out
