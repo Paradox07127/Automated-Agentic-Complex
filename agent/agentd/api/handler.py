@@ -462,26 +462,41 @@ class Handler(BaseHTTPRequestHandler, HooksMixin, SessionsMixin, MemoryMixin, Ep
                     server._receipts.popitem(last=False)
         if receipt["request"] != request:
             return self.json(409, {"error": "idempotency_conflict"})
+
+        def save(db, answer):
+            db.execute("INSERT OR REPLACE INTO idempotency_receipts (key, request, answer, at) VALUES (?, ?, ?, ?)",
+                       (key, request, json.dumps(answer, ensure_ascii=False), time.time()))
+            db.execute("DELETE FROM idempotency_receipts WHERE length(request) = 64 AND rowid NOT IN"
+                       " (SELECT rowid FROM idempotency_receipts WHERE length(request) = 64"
+                       " ORDER BY rowid DESC LIMIT ?)", (RECEIPTS_KEPT,))
+
+        def stored(ident):
+            # In the transaction that adds the entry. A retry reads its current words.
+            answer = (201, {"entry": {"id": ident}})
+            save(server.timed.db, answer)
+            receipt["answer"] = answer
+
         if first:
+            answer = None
             try:
-                receipt["answer"] = run()
+                answer = run(stored) if self.route.path == "/timed" else run()
+                if receipt["answer"] is None:
+                    if answer[0] < 500 and server.receipts_db is not None:
+                        with server._receipts_lock, server.receipts_db as db:
+                            save(db, answer)
+                    receipt["answer"] = answer
             finally:
-                receipt["done"].set()
-                if not (receipt["answer"] and receipt["answer"][0] < 500):
+                if not answer or answer[0] >= 500 or receipt["answer"] is None:
                     with server._receipts_lock:
                         if server._receipts.get(key) is receipt:
                             del server._receipts[key]
-            if receipt["answer"][0] < 500 and server.receipts_db is not None:
-                with server._receipts_lock, server.receipts_db as db:
-                    db.execute("INSERT OR REPLACE INTO idempotency_receipts (key, request, answer, at)"
-                               " VALUES (?, ?, ?, ?)",
-                               (key, request, json.dumps(receipt["answer"], ensure_ascii=False), time.time()))
-                    # length(request) = 64: an HTTP receipt; character-reminder receipts (empty request) are not pruned here.
-                    db.execute("DELETE FROM idempotency_receipts WHERE length(request) = 64 AND rowid NOT IN"
-                               " (SELECT rowid FROM idempotency_receipts WHERE length(request) = 64"
-                               " ORDER BY rowid DESC LIMIT ?)", (RECEIPTS_KEPT,))
+                receipt["done"].set()
+            return self.json(*answer)
         receipt["done"].wait()
-        self.json(*(receipt["answer"] or (500, {"error": "internal"})))
+        status, answer = receipt["answer"] or (500, {"error": "internal"})
+        if self.route.path == "/timed" and status == 201:
+            return self._timed(lambda store: store.get(answer["entry"]["id"]), status)
+        self.json(status, answer)
 
     def _sse(self, since, wait, snapshot=None, stream=None):
         try:

@@ -49,11 +49,11 @@ To put off a reminder that is due, click “Snooze 15 Min” in the bubble, or s
 | You are in a meeting or sharing the screen | Bubble with a sound; she does not say it |
 | You watch a video or play a game in full screen | A system notification with a sound; she does not say it. [Use System Notifications](app:settings/general/sysnotify) must be on |
 | Another app is full screen | A system notification (“Use System Notifications” must be on); she says it as usual |
-| She is hidden | A system notification (“Use System Notifications” must be on; otherwise you only find it later in the Mailbox) |
+| She is hidden | You get a system notification if “Use System Notifications” is on. If no notification goes out for a repeating reminder, its card appears when you show her again |
 | The screen is locked | She does not say it. The sound follows your “Notifications” settings. The bubble and “Messages” in the Mailbox show it as usual, and you see it after you unlock |
 | She is dancing | Bubble with a sound; she says it when the dance ends |
 | You are talking to her by voice | Bubble with a sound; she says it when you have finished |
-| The computer is asleep | The app does not wake it. If it wakes within 10 minutes after the time, she reminds you at once. More than 10 minutes late counts as missed, and after waking the bubble shows “Missed reminder” and the time it was set for; you can click “Snooze 15 Min” there too |
+| The computer is asleep | The reminder does not wake your computer. If the app stays open, she reminds you as soon as the computer wakes, even if more than 10 minutes have passed |
 
 > [!WARNING]
 > When the app is not running, reminders do not go off. More than 10 minutes late counts as missed. The next time you open the app, the bubble shows “Missed reminder” and the time it was set for. You can also see it under “Messages” in the [Mailbox](app:inbox). For anything important, also set a system alarm.

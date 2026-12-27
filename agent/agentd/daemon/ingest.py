@@ -166,7 +166,10 @@ class IngestMixin:
 
     def load_receipts(self, db):
         self._receipts_lock = db.lock
-        with self._receipts_lock:
+        with self._receipts_lock, db:
+            db.execute("UPDATE idempotency_receipts SET answer = json_set(answer, '$[1].entry',"
+                       " json_object('id', json_extract(answer, '$[1].entry.id')))"
+                       " WHERE length(request) = 64 AND json_extract(answer, '$[1].entry.text') IS NOT NULL")
             rows = db.execute("SELECT key, request, answer FROM (SELECT rowid AS n, * FROM idempotency_receipts"
                               " WHERE length(request) = 64 ORDER BY n DESC LIMIT ?) ORDER BY n", (RECEIPTS_KEPT,)).fetchall()
             self.receipts_db = db

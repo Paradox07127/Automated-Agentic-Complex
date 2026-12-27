@@ -10,10 +10,12 @@ import unittest
 from unittest.mock import Mock, patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from api.stack import ServerSources, notify
 from brain.egress import EgressPolicy
 from brain.language import ReplyLanguage
 from character_agent.services.orchestration import OrchestrationTurn
 from daemon.agentd_server import AgentdServer
+from daemon.stack_view import StackView
 from infra import plugins
 from infra.store import open_store
 from personal.memory import Memory
@@ -138,6 +140,52 @@ class TimedWorkTests(unittest.TestCase):
         [notice] = [i['data'] for i in self.server.feed.since(0) if i['event'] == 'announce']
         self.assertEqual((notice['headline'], list(notice['timed_revisions'])), ('日程提醒：喝水', [kept['id']]))
 
+    def test_waking_delivers_what_fell_due_during_sleep_once(self):
+        self.timed.add('喝水', at=self.now + 60)
+        self.timed.add('吃药', clock='12:02')
+        self.timed.add(**{**WORK, 'clock': '12:03'})
+        self.server.user_now.coarse({'ts': self.now, 'edge': 'sleep', 'idle_s': 0})
+        self.now += 31 * 3600
+        self.server._timed_due()  # the ticker resumed before the wake event arrived
+        [notice] = [i['data'] for i in self.server.feed.since(0) if i['event'] == 'announce']
+        self.assertEqual((notice['kind'], len(notice['timed_revisions'])), ('reminder_due', 2))
+        for ident, revision in notice['timed_revisions'].items():
+            self.server.timed.seen(ident, revision)
+        self.server.user_now.coarse({'ts': self.now, 'edge': 'wake', 'idle_s': 0})
+        self.server._timed_due()
+        self.assertEqual(self.controller.submit_job.call_count, 1)
+        self.assertGreater(self.server.timed.next_due(), self.now)
+        self.timed.add('开会', at=self.now + 60)
+        self.now += 1200
+        self.server.timed = Timed(self.db, clock=lambda: self.now)
+        self.server._timed_due()
+        self.assertEqual([i['data']['kind'] for i in self.server.feed.since(0) if i['event'] == 'announce'],
+                         ['reminder_due', 'reminder_missed'])
+
+    def test_an_unseen_daily_reminder_has_a_card_after_restart_without_delaying_tomorrow(self):
+        self.server.avatar['visible'] = False
+        item = self.timed.add('喝水', clock='12:01')
+        for posted in (None, False, True):
+            self.server.gate.dnd = posted is None
+            self.server.privacy_config = support.saved_config(self.tmp.name, system_notifications=posted is not None)[1]
+            self.now = self.server.timed.next_due()
+            before = self.server.feed.seq
+            self.server._timed_due()
+            [notice] = [i['data'] for i in self.server.feed.since(before) if i['event'] == 'announce']
+            self.server.stack_view.announce(notice)
+            if posted is not None:
+                self.assertTrue(self.server.stack_view.presented(f"announce-{notice['seq']}", posted))
+            timed = self.server.timed = Timed(self.db, clock=lambda: self.now)
+            self.assertEqual(timed.next_due(), self.now + 86400)
+            stack = self.server.stack_view = StackView(self.server.feed, ServerSources(self.server), lambda: notify(self.server),
+                                                       self.server.inbox)
+            with patch.dict(plugins.resolved, {'personal_agent': False, 'light_ai': False}):
+                stack.refresh()
+            cards = stack.view()['cards']
+            self.assertEqual([(c['title'], c['at']) for c in cards], [] if posted else [('喝水', self.now * 1000)])
+            if not posted:
+                timed.seen(item['id'], cards[0]['timed_revisions'][item['id']])
+
     def test_the_chat_tool_adds_changes_starts_and_deletes_at_once(self):
         turn = self.turn()
         saved = turn.call('timed', {'action': 'add', **WORK})['saved']
@@ -227,7 +275,7 @@ class TimedWorkTests(unittest.TestCase):
         self.assertEqual(fetch(self.server, 'POST', f"/timed/{item['id']}/run")[0], 202)
         self.assertIsNone(self.timed.get(item['id'])['last_error'])
 
-    def test_deleting_an_entry_deletes_the_receipt_that_holds_its_text(self):
+    def test_deleting_an_entry_deletes_its_receipt(self):
         self.server.load_receipts(self.db)
         kept = fetch(self.server, 'POST', '/timed', WORK, headers={'Idempotency-Key': 'save-2'})[1]['entry']
         created = fetch(self.server, 'POST', '/timed', WORK, headers={'Idempotency-Key': 'save-1'})[1]['entry']
@@ -245,3 +293,34 @@ class TimedWorkTests(unittest.TestCase):
         with self.assertRaisesRegex(sqlite3.IntegrityError, 'busy'):
             self.server.delete_timed(saved['id'])
         self.assertEqual(self.timed.list(), [saved])
+
+    def test_retry_after_an_edit_returns_the_current_entry_without_storing_the_old_words(self):
+        self.server.load_receipts(self.db)
+        headers = {'Idempotency-Key': 'save'}
+        saved = fetch(self.server, 'POST', '/timed', WORK, headers=headers)[1]['entry']
+        changed = self.server.change_timed(saved['id'], {'text': '周报', 'instruction': '总结本周'})
+        self.assertNotIn(WORK['text'], self.db.execute('SELECT answer FROM idempotency_receipts').fetchone()[0])
+        self.assertEqual(fetch(self.server, 'POST', '/timed', WORK, headers=headers), (201, {'entry': changed}))
+        with self.db:
+            self.db.execute("UPDATE idempotency_receipts SET answer = json_set(answer, '$[1].entry.text', ?,"
+                            " '$[1].entry.instruction', ?)", (WORK['text'], WORK['instruction']))
+        self.server._receipts.clear()
+        self.server.load_receipts(self.db)
+        self.assertEqual(fetch(self.server, 'POST', '/timed', WORK, headers=headers), (201, {'entry': changed}))
+        [answer] = self.db.execute('SELECT answer FROM idempotency_receipts').fetchone()
+        self.assertNotIn(WORK['text'], answer)
+        self.assertNotIn(WORK['instruction'], answer)
+
+    def test_deletion_as_soon_as_creation_is_published_leaves_no_receipt(self):
+        self.server.load_receipts(self.db)
+
+        def delete():
+            self.timed.changed = lambda: None
+            self.server.delete_timed(self.timed.list()[0]['id'])
+
+        self.timed.changed = delete
+        fetch(self.server, 'POST', '/timed', WORK, headers={'Idempotency-Key': 'save'})
+        self.assertEqual(self.timed.list(), [])
+        self.assertEqual(self.db.execute('SELECT answer FROM idempotency_receipts').fetchall(), [])
+        self.assertEqual(fetch(self.server, 'POST', '/timed', WORK, headers={'Idempotency-Key': 'save'})[0], 201)
+        self.assertEqual(len(self.timed.list()), 1)

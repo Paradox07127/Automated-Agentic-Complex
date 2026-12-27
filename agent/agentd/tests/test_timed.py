@@ -92,6 +92,29 @@ class TimedTest(unittest.TestCase):
                     self.timed.delete(item["id"])
 
     @unittest.skipIf(sys.platform == "win32", "the test needs time.tzset")
+    def test_moving_west_does_not_repeat_a_local_date_already_run(self):
+        for restart in (False, True):
+            with self.subTest(restart=restart), zone("Asia/Shanghai"):
+                self.now = at(5, 8)
+                daily = self.timed.add("吃药", clock="09:00")
+                weekly = self.work(clock="09:00", days=[4])
+                self.now = self.timed.next_due()
+                [due], _, [work] = self.timed.due()
+                self.timed.told(due)
+                with self.db:
+                    self.timed.ran(work, "job", ahead=False)
+                with zone("America/New_York"):  # still Wednesday here
+                    if restart:
+                        self.timed = self.start()
+                    self.timed.next_due()
+                    self.now = at(5, 9)
+                    self.assertEqual(self.timed.due(), ([], [], []))
+                    self.assertEqual(self.timed.get(daily["id"])["at"], at(6, 9))
+                    self.assertEqual(self.timed.get(weekly["id"])["at"], at(12, 9))
+            for item in self.timed.list():
+                self.timed.delete(item["id"])
+
+    @unittest.skipIf(sys.platform == "win32", "the test needs time.tzset")
     def test_a_time_that_passed_in_another_time_zone_waits_for_its_clock_time_here(self):
         with zone("America/New_York"):
             self.now = utc(2026, 3, 8, 5)

@@ -46,7 +46,7 @@ class TimedMixin:
                 self.focus.count("reminders", len(items))
             for item in items:
                 if delivered or repeats(item):
-                    self.timed.told(item)
+                    self.timed.told(item, pending=not delivered and not self.avatar["visible"])
         for item in work:
             with FAILURES("run_timed"), suppress(ValueError):  # its entry keeps why
                 self.run_timed(item)
@@ -109,10 +109,10 @@ class TimedMixin:
         return self.timed.update(ident, changes)
 
     def delete_timed(self, ident):
-        """The entry it was. The answer kept against a resend holds its text and goes too."""
+        """The entry it was. Its receipt goes too."""
         with self._receipts_lock:
             item = self.timed.delete(ident)
-            for key in [key for key, receipt in self._receipts.items() if receipt["done"].is_set() and receipt["answer"]
+            for key in [key for key, receipt in self._receipts.items() if receipt["answer"]
                         and (receipt["answer"][1].get("entry") or {}).get("id") == ident]:
                 del self._receipts[key]
         return item

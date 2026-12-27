@@ -411,7 +411,7 @@ class AnnounceMixin:
                 self._text_announcement(item["seq"], announcement["headline"], kind)
             if later is not None:
                 self._later = (*self._later, (item["seq"], announcement["timed_revisions"]))
-            return announcement.get("silent", False) or reason in CARD_TELLS
+            return announcement.get("silent", False) or reason in CARD_TELLS and self.avatar["visible"]
         session_id = announcement.get("session_id")
         if session_id and self.sessions is not None:
             session_id = self.sessions.own_id(session_id)

@@ -4,10 +4,10 @@ UNKNOWN_ORIGIN = {"kind": "unknown", "term_program": None, "pid": None, "entrypo
 NO_TIMED = {"error": "no_timed"}
 
 
-def _answer(change):
+def _answer(change, success=200):
     """change(): the entry it leaves."""
     try:
-        return 200, {"entry": change()}
+        return success, {"entry": change()}
     except ValueError as err:
         error = getattr(err, "code", str(err))
         return {"unknown_timed": 404, "timed_changed": 409, "plugin_off": 409}.get(error, 400), {"error": error}
@@ -70,10 +70,10 @@ class SessionsMixin:
         lines, cursor = found
         self.json(200, {"lines": lines, "next": cursor})
 
-    def _timed(self, change):
+    def _timed(self, change, success=200):
         """Answers with the entry change(store) leaves."""
         store = self.server.timed
-        return self.json(*(503, NO_TIMED) if store is None else _answer(lambda: change(store)))
+        return self.json(*(503, NO_TIMED) if store is None else _answer(lambda: change(store), success))
 
     def _timed_read(self, states):
         """states: () for all."""
@@ -86,19 +86,18 @@ class SessionsMixin:
         return self.json(*self._timed_read(list(filter(None, self.query.get("state", ())))))
 
     def _timed_post(self, body):
-        self._idempotent(lambda: self._timed_create(body), body)
+        self._idempotent(lambda stored=None: self._timed_create(body, stored), body)
 
     def _chosen_scope(self):
         return self.server.character_agent.settings.snapshot()["scope_id"]
 
-    def _timed_create(self, body):
+    def _timed_create(self, body, stored):
         server = self.server
         if server.timed is None:
             return 503, NO_TIMED
         if body.get("does") == "work":
             body = {"conversation_id": server.history.conversations.active, "scope_id": self._chosen_scope(), **body}
-        status, answer = _answer(lambda: server.add_timed(**body))
-        return 201 if status == 200 else status, answer
+        return _answer(lambda: server.add_timed(stored=stored, **body), 201)
 
     def _timed_put(self, ident):
         return self._timed(lambda _: self.server.change_timed(ident, self.body(), self._chosen_scope()))

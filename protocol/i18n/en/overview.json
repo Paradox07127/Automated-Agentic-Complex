@@ -112,7 +112,7 @@
       "toErr": "View chat and task errors",
       "mem": "New Memories",
       "toMem": "Go to Memory",
-      "cost": "Model Cost",
+      "cost": "Model Cost by Date Recorded",
       "toCost": "Go to usage in Diagnostics",
       "vsYesterday": "vs. yesterday",
       "vsPrevDay": "vs. previous day",

@@ -425,13 +425,14 @@ class TimedServerTest(unittest.TestCase):
                          [("reminder_due", item["id"]), ("reminder_missed", item["id"])])
         self.assertEqual(self.server.timed.get(item["id"])["state"], "missed")
 
-    def test_a_reminder_the_system_slept_through_is_missed_on_wake_as_after_a_restart(self):
+    def test_a_reminder_over_ten_minutes_late_while_closed_is_missed_on_restart(self):
         due_at = self.now + 600
         once = self.server.timed.add("喝水", at=due_at)
         daily = self.server.timed.add("吃药", clock="10:11")
         soon = self.server.timed.add("开会", at=due_at + 400)
         self.server._timed_due()
-        self.now = due_at + 700  # asleep: the wall clock jumped and no tick ran meanwhile
+        self.now = due_at + 700
+        self.server.timed = Timed(self.server.timed.db, clock=lambda: self.now)
         self.server._timed_due()
         at = lambda t: time.strftime('%H:%M', time.localtime(t))  # noqa: E731
         self.assertEqual([(a["kind"], a["level"], a["headline"], a["origin"]) for a in self.feed("announce")],

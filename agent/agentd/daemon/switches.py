@@ -370,6 +370,10 @@ class SwitchesMixin:
             self.spatial.stage_event(event["name"])
         elif event["name"] == "user.typing":
             self.spatial.user_typing()
+        elif event["name"] == "user.enter.asleep" and self.timed is not None:
+            self.timed.sleep = (event["ts"], math.inf)
+        elif event["name"] == "user.leave.asleep" and self.timed is not None:
+            self.timed.sleep = (self.timed.sleep[0], event["ts"])
         elif event["name"] == "user.enter.present":  # a start with the user here, or a return
             self._greeting_owed = True
         elif event["name"] == "user.return":

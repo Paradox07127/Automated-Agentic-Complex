@@ -73,7 +73,7 @@ class ServerSources:
     def reminders(self):
         if self.server.timed is None or self.server._reminders_off():
             return None
-        return [c for c in self.server.timed.list() if c["does"] == "tell"]
+        return self.server.timed.reminders()
 
     def seen(self, timed_id, revision):
         with suppress(ValueError):  # the user changed it meanwhile

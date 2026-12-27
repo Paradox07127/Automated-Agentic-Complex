@@ -20,12 +20,14 @@ COLUMNS = ("id", "does", "text", "instruction", "at", "clock", "days", "event", 
            "last_run_at", "last_job_id", "last_error", "seen_at", "handled_at", "revision", "created_at", "updated_at")
 TIME = ("at", "clock", "days", "event")
 LATE = {"tell": 600, "work": 6 * 3600}  # seconds past its time it is missed
-OVER = "missed"  # last_error of work whose time passed while the computer was off or asleep
+OVER = "missed"  # last_error of work whose time passed while the app was closed
 
 
-def next_at(clock, days, after):
+def next_at(clock, days, after, last=None):
     """The first clock time on one of days strictly after after, in local time (ISO weekdays: Monday=1)."""
     today = date(*time.localtime(after)[:3])
+    if last:
+        today = max(today, date.fromisoformat(last) + timedelta(days=1))
     hour, minute = map(int, clock.split(":"))
     for offset in range(9):
         day = today + timedelta(days=offset)
@@ -61,14 +63,6 @@ def reminder_revision(item):
     """A card keeps the due revision even after seen() or told() advances the reminder once."""
     if item["does"] == "tell" and item["last_run_at"] is not None and item["handled_at"] is None:
         return item["revision"] - (item["state"] in ("on", "done"))
-
-
-def _after(item, now):
-    """The columns once the occurrence at hand is over."""
-    if item["clock"]:
-        return {"state": "on", "snoozed": 0,
-                "at": next_at(item["clock"], item["days"], now if item["snoozed"] else max(now, item["at"]))}
-    return {"state": "on", "snoozed": 0, "at": None} if _every(item) else {"state": "done"}
 
 
 def _awaited(item, kind, facts):
@@ -113,6 +107,7 @@ class Timed:
         self.db, self.lock, self.clock, self.changed = db, db.lock, clock, changed
         self._next = None  # next_due()'s answer until a write; None: not known
         self._offset = None  # the UTC offset at the last _rezone
+        self.sleep = (math.inf, math.inf)  # most recent sleep in this process
         with self.lock, self.db:  # told before the last end and seen by nobody: told again, or missed by now
             self.db.execute("UPDATE timed SET state = 'on' WHERE state = 'due'")
 
@@ -144,6 +139,33 @@ class Timed:
                         (*columns.values(), turn, ident))
         return self.get(ident)
 
+    def _slept_through(self, at):
+        return self.sleep[0] <= at <= self.sleep[1]
+
+    def _after(self, item, now, pending=False):
+        """Keep the last local date and any outstanding card while scheduling the next occurrence."""
+        day = time.strftime("%Y-%m-%d", time.localtime(item["at"])) if item["clock"] and not item["snoozed"] else ""
+        if day or pending:
+            self.db.execute("INSERT OR REPLACE INTO idempotency_receipts (key, request, answer, at) VALUES (?, ?, ?, ?)",
+                            ("timed:" + item["id"], day, json.dumps(item["revision"] if pending else None), item["at"]))
+        if item["clock"]:
+            return {"state": "on", "snoozed": 0,
+                    "at": next_at(item["clock"], item["days"], now if item["snoozed"] else max(now, item["at"]))}
+        return {"state": "on", "snoozed": 0, "at": None} if _every(item) else {"state": "done"}
+
+    def reminders(self):
+        """The stack also needs the last unseen firing of a series already waiting for its next time."""
+        with self.lock:
+            items = self._items("does = 'tell'")
+            for item in items:
+                revision = reminder_revision(item)
+                if item["state"] == "on" and item["seen_at"] is None and revision is not None:
+                    row = self.db.execute("SELECT at FROM idempotency_receipts WHERE key = ? AND answer = ?",
+                                          ("timed:" + item["id"], str(revision))).fetchone()
+                    if row:
+                        item.update(state="due", at=row[0], revision=revision)
+            return items
+
     def _rezone(self, now):
         """A repeating one keeps its clock time when the time zone changes, also while agentd was off; a snoozed one its moment."""
         offset = zone_offset(now)
@@ -151,9 +173,12 @@ class Timed:
             return
         self._offset = offset
         for item in self._items("state = 'on' AND clock IS NOT NULL AND NOT snoozed"):
-            if next_at(item["clock"], item["days"], item["at"] - 1) != item["at"]:
+            clock, days = item["clock"], item["days"]
+            row = self.db.execute("SELECT request FROM idempotency_receipts WHERE key = ?", ("timed:" + item["id"],)).fetchone()
+            last = row and row[0]
+            if next_at(clock, days, item["at"] - 1, last) != item["at"]:
                 self._next = None
-                self.db.execute("UPDATE timed SET at = ? WHERE id = ?", (next_at(item["clock"], item["days"], now), item["id"]))
+                self.db.execute("UPDATE timed SET at = ? WHERE id = ?", (next_at(clock, days, now, last), item["id"]))
 
     def next_due(self):
         with self.lock, self.db:
@@ -163,13 +188,15 @@ class Timed:
                 self._next = math.inf if at is None else at
             return self._next
 
-    def add(self, text, *, does="tell", instruction=None, state="on", conversation_id=None, scope_id=None, **spec):
+    def add(self, text, *, does="tell", instruction=None, state="on", conversation_id=None, scope_id=None, stored=None, **spec):
         if does == "work" and not instruction:
             raise ValueError("instruction_required")
         with self._writing() as now:
             item = {**_when(spec, now), "id": secrets.token_hex(6), "does": does, "text": text, "instruction": instruction,
                     "state": state, "conversation_id": conversation_id, "scope_id": scope_id, "created_at": now, "updated_at": now}
             self.db.execute(f"INSERT INTO timed ({', '.join(item)}) VALUES ({', '.join('?' * len(item))})", tuple(item.values()))
+            if stored is not None:
+                stored(item["id"])
             return self.get(item["id"])
 
     def update(self, ident, changes):
@@ -188,6 +215,7 @@ class Timed:
                 columns["handled_at"] = now
             if retimed:
                 columns.update(_when(changes, now))
+                self.db.execute("DELETE FROM idempotency_receipts WHERE key = ?", ("timed:" + ident,))
                 if item["state"] != "off":
                     columns.setdefault("state", "on")
             elif columns.get("state") == "on" != item["state"]:
@@ -218,7 +246,7 @@ class Timed:
             # A repeating one that came due already waits for its next time: that one stays.
             over = item["state"] in ("done", "off") or repeats(item) and item["state"] == "on" and not item["snoozed"] \
                 and item["last_run_at"] is not None
-            return self._set(ident, handled_at=now, **{} if over else _after(item, now))
+            return self._set(ident, handled_at=now, **{} if over else self._after(item, now))
 
     def seen(self, ident, revision):
         """The card of the time it came due with this revision is on screen."""
@@ -227,7 +255,7 @@ class Timed:
             if item["seen_at"] is None:
                 self.db.execute("UPDATE timed SET seen_at = ? WHERE id = ?", (now, ident))
                 if item["state"] == "due":
-                    self._set(ident, **_after(item, now))
+                    self._set(ident, **self._after(item, now))
             return self.get(ident)
 
     def delete(self, ident):
@@ -235,6 +263,7 @@ class Timed:
             item = self.get(ident)
             _delete_from_copy(paths.before_update(Path(self.db.execute("PRAGMA database_list").fetchone()[2]).parent), ident)
             self.db.execute("DELETE FROM timed WHERE id = ?", (ident,))
+            self.db.execute("DELETE FROM idempotency_receipts WHERE key = ?", ("timed:" + ident,))
             self.db.execute("DELETE FROM idempotency_receipts WHERE length(request) = 64"
                             " AND json_extract(answer, '$[1].entry.id') = ?", (ident,))
             return item
@@ -254,7 +283,7 @@ class Timed:
         with self.lock:
             now = self.clock()
             for item in self._items("state = 'on' AND at <= ? AND (does = 'tell' OR ?)", now, ready):
-                late = now - item["at"] > LATE[item["does"]]
+                late = now - item["at"] > LATE[item["does"]] and not self._slept_through(item["at"])
                 if item["does"] == "work" and not late:
                     work.append(item)
                     continue
@@ -265,17 +294,17 @@ class Timed:
                     (missed if late else tell).append(self._set(item["id"], state="missed" if late else "due", last_run_at=now,
                                                                 seen_at=None, handled_at=None))
                     if late and repeats(item):
-                        self._set(item["id"], **_after(item, now))
+                        self._set(item["id"], **self._after(item, now))
         return tell, missed, work
 
-    def told(self, item):
-        """The reminder due() gave was told; nothing when the user changed it meanwhile."""
+    def told(self, item, pending=False):
+        """Advance the reminder, keeping its card if the hidden character could not deliver it."""
         with self._writing() as now:
             if any(kept["revision"] == item["revision"] for kept in self._items("id = ?", item["id"])):
-                self._set(item["id"], **_after(item, now))
+                self._set(item["id"], **self._after(item, now, pending))
 
     def _lapse(self, item, now, error):
-        after = _after(item, now)
+        after = self._after(item, now)
         self._set(item["id"], last_error=error, **{**after, "state": "missed" if after["state"] == "done" else "on"})
 
     def ran(self, item, job_id, ahead):
@@ -284,7 +313,7 @@ class Timed:
             raise ValueError("run_cancelled")
         now, self._next = self.clock(), None
         self._set(item["id"], last_run_at=now, last_job_id=job_id, last_error=None,
-                  **{} if ahead and item["state"] != "missed" else _after(item, now))
+                  **{} if ahead and item["state"] != "missed" else self._after(item, now))
         self.changed()
 
     def failed(self, item, error, ahead, halt):

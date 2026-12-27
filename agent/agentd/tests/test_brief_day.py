@@ -95,6 +95,13 @@ class BriefDayTest(unittest.TestCase):
         body = brief_range(self.server, self.day - timedelta(days=1), self.day, self.now)
         self.assertEqual([(d['total']['mem'], d['total']['cost']) for d in body['days']], [(0, 0), (1, 0.5)])
 
+    def test_the_brief_labels_costs_by_the_day_they_were_recorded(self):
+        languages = Path(__file__).resolve().parents[3] / 'protocol' / 'i18n'
+        for language, basis in (('zh-Hans', '记账日'), ('en', 'date recorded'), ('ja', '記録日')):
+            with self.subTest(language=language):
+                overview = json.loads((languages / language / 'overview.json').read_text(encoding='utf-8'))
+                self.assertIn(basis, overview['stats']['kpi']['cost'].lower())
+
     def test_an_app_blacklisted_since_is_not_in_the_focus(self):
         plugins.resolved.update(screen_awareness=True, screen_reading=True)
         t = self.start + 3600
