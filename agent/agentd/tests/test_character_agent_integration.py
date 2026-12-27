@@ -581,8 +581,8 @@ class IntegrationTests(IntegrationFixture):
             if title: store.checkpoint(ident, task_id, {'goal': title})
             store.finish(ident, 'completed', task_id=task_id, dependencies=dependencies)
         def job(title, source_run_id=None):
-            row = jobs.submit(title, {'user_request': title, 'source_run_id': source_run_id, 'named_files': [title]}, conversation_id=active,
-                              source_turn_id=source_run_id)
+            row = jobs.submit(title, {'user_request': title, 'source_run_id': source_run_id, 'named_files': [title],
+                                      'character_id': self.server.character}, conversation_id=active, source_turn_id=source_run_id)
             jobs.settle(row['job_id'], 'failed', {'validation': {'ok': False, 'missing': [title]}}, from_states=('queued',))
             return row
         run('kept', 'Visible task')
@@ -673,7 +673,7 @@ class IntegrationTests(IntegrationFixture):
         store.begin('dispatcher', active, self.server.character, 0)
         store.finish('dispatcher', 'completed', dependencies=used)
         queued, done = (jobs.submit('PRIVATE TITLE', {'user_request': 'PRIVATE ASK', 'instruction': 'PRIVATE ORDER',
-                                                      'source_run_id': 'dispatcher'}, conversation_id=active,
+                                                      'source_run_id': 'dispatcher', 'character_id': self.server.character}, conversation_id=active,
                                     source_turn_id='dispatcher') for _ in range(2))
         jobs.settle(done['job_id'], 'succeeded', {'reply': 'PRIVATE REPLY'}, from_states=('queued',))
         store.begin(done['run_id'], active, self.server.character, 0)

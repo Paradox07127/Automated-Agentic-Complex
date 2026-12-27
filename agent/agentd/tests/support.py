@@ -144,6 +144,12 @@ def open_timeline(case, path, blacklist, server=None, **options):
     if server is None:
         case.addCleanup(db.close)
     else:
+        # Once the timeline is visible the running server may summarize it on its next tick.
+        agent = getattr(server, "character_agent", None)
+        if isinstance(agent, KernelLines) and agent.observations is None:
+            from character_agent.services.observation import ObservationService
+            agent.observations = ObservationService(agent, server.clock)
+            case.addCleanup(agent.observations.close)
         server.timeline, server.summaries = timeline, timeline.summaries
     case.addCleanup(timeline.close)
     return timeline

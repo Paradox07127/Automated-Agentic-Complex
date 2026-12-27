@@ -435,6 +435,7 @@ class SwitchTest(Case):
                                                 character="pelica")
             support.give_stores(self, self.server)
         self.addCleanup(server.server_close)
+        server.character_agent = support.KernelLines(server)
         server.bindings = Bindings(self.state_dir, self.repository, lambda: "game", voice_provider="gsv_cpp")
         server.tts_credentials = {}
         server.breeze_models = None

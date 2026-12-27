@@ -636,6 +636,7 @@ class MotionEditsServerTest(ServerCase):
 
     def setUp(self):
         super().setUp()
+        self.server.character_agent = support.KernelLines(self.server)
         root = Path(tempfile.mkdtemp())
         self.addCleanup(shutil.rmtree, root)
         self.pack = prefs_pack(root)

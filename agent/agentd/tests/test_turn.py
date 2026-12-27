@@ -138,7 +138,7 @@ class ForegroundLines(support.KernelLines):
     def prepare(self, line_id, text, cancel, generation, source, trace, wait=None, refused=None, **options):
         if text != FOREGROUND:
             return super().prepare(line_id, text, cancel, generation, source, trace, wait, refused, **options)
-        self.runtime = SimpleNamespace(active=SimpleNamespace(run_id=line_id), close=lambda: None)
+        self.runtime = SimpleNamespace(active=SimpleNamespace(run_id=line_id), own_turns=None, close=lambda: None)
         while not self.release.wait(0.002) and not (self.obey and cancel.is_set()):
             pass
         self.runtime.active = None

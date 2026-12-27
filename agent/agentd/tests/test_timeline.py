@@ -5,7 +5,6 @@ from pathlib import Path
 import sys
 import tempfile
 import time
-import types
 import unittest
 from unittest.mock import MagicMock
 
@@ -223,7 +222,7 @@ class TimelineServerTest(unittest.TestCase):
         self.server.privacy_config = str(path)
 
     def share_screen_text(self):
-        self.server.capture = types.SimpleNamespace(share_text=True, vision=None, tick=lambda: None, clear=lambda: None)
+        self.server.capture.share_text = True
         self.save(share_screen_text=True, share_typed_text=True)
 
     def secure_input(self, on):
