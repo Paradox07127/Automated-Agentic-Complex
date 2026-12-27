@@ -18,7 +18,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from brain.egress import EgressPolicy
 from character_agent.integration import CharacterAgentController
 from character_agent.services.approvals import WorkApprovals
-from character_agent.services.interactions import InteractionService
+from character_agent.services.interactions import InteractionService, answer_text, said_before
 from character_agent.services.jobs import users_words
 from character_agent.services.store import RunStore
 from character_agent.services.workspace import WorkspaceService
@@ -70,6 +70,30 @@ class QuestionTest(InteractionCase):
                 self.assertEqual(recovered['answer'], {'answers': {'q': ['核查'], 'to': ['小林']}, 'error': 'interrupted'})
                 self.assertEqual(restarted.held(resuming=True), [])
                 restarted.invalidate()
+
+    def test_answers_follow_the_card_order_on_claim_and_after_give_back(self):
+        service = InteractionService(self.store)
+        questions = [{'id': 'origin', 'question': 'From?'}, {'id': 'destination', 'question': 'To?'}]
+        with self.assertRaisesRegex(ValueError, 'interaction_pending'):
+            service.ask('trip', questions, valid=lambda: True, character_id='aster')
+        [card] = service.list()
+        ident = card['request_id']
+        service.record(ident, card['revision'], {'destination': ['London'], 'origin': ['Boston']})
+        words = answer_text(service.claim(ident)['answer']['answers'])
+        service.give_back(ident, 'resuming', 'interrupted')
+        self.assertEqual((words, said_before(service.list()[0])), ('Boston\nLondon', 'They had answered it: Boston\nLondon'))
+
+    def test_store_expiry_removes_old_closed_questions_and_keeps_open_ones(self):
+        now = time.time() - 3 * 86400
+        service = InteractionService(self.store, clock=lambda: now)
+        closed = self.ask(service, 'closed')
+        service.dismiss(closed['request_id'], closed['revision'])
+        pending = self.ask(service, 'open')
+        now += 3 * 86400
+        self.assertIsNotNone(service.get(closed['request_id']))
+        self.store.expire()
+        self.assertIsNone(service.get(closed['request_id']))
+        self.assertEqual(service.list(), [pending])
 
     def test_only_an_answer_to_each_open_question_is_taken(self):
         service = InteractionService(self.store)

@@ -149,9 +149,15 @@ def dismiss(h, controller, ident, body):
     if 'answers' in body: raise ValueError('invalid_interaction')
     card = controller.interactions.get(ident)
     controller.interactions.dismiss(ident, body['expected_version'])
-    run = controller.store.get(card['run_id'])
-    if run and run['state'] == 'waiting_user':
-        controller.cancel_run(run['run_id'], run['generation'])
+    if job_id := card['data']['job_id']:
+        jobs = controller.jobs
+        job = jobs and jobs.store.get(job_id)
+        if job and job['state'] == 'waiting_user':
+            jobs.cancel(job_id, run_id=card['run_id'], generation=job['generation'])
+    else:
+        run = controller.store.get(card['run_id'])
+        if run and run['state'] == 'waiting_user':
+            controller.cancel_run(run['run_id'], run['generation'])
     return 200, {'dismissed': True}
 
 

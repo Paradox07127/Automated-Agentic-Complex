@@ -510,10 +510,11 @@ class WorkspaceService:
                 if path.is_relative_to(root['path']):
                     return _resolve(root['path'], path.relative_to(root['path']).as_posix())
             raise WorkspaceError('path_not_allowed', 'The path is not in the selected material')
-        candidates = [_resolve(root['path'], value) for root in scope['roots']]
-        if not candidates:
-            raise WorkspaceError('path_not_allowed', 'The path is not in the selected material')
-        return next((candidate for candidate in candidates if candidate.exists()), candidates[0])
+        for root in scope['roots']:
+            candidate = _resolve(root['path'], value)
+            if candidate.exists():
+                return candidate
+        raise WorkspaceError('path_not_allowed', 'The path is not in the selected material')
 
     def read_document(self, scope_id, path, first=None, last=None, offset=0):
         """scope_id None: the caller has settled that this file may be read. first and last: 1-based pages, sheets or slides."""

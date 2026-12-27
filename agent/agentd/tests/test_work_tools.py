@@ -1,4 +1,5 @@
 """What she hands over, a word into it and its end, through the two tools a chat has for them."""
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 import os
 import sys
@@ -81,6 +82,25 @@ class WorkToolTests(unittest.TestCase):
             session = self.server.sessions.of_job(ident)
             return session and session.backend and session.backend.sent and session
         return until(self, begun, HANG)
+
+    def test_concurrent_requests_for_the_same_work_share_one_submission(self):
+        turn = OrchestrationTurn(self.controller, '整理', self.controller.settings.snapshot(), self.server.character, None, 'chat-run')
+        turn.open(lambda: True)
+        args = {'title': '整理', 'instruction': '整理资料'}
+        started, repeated = threading.Event(), threading.Event()
+        submit = self.controller.submit_job
+        def held(*args, **kwargs):
+            if started.is_set():
+                repeated.set()
+            started.set()
+            repeated.wait(.2)
+            return submit(*args, **kwargs)
+        with patch.object(self.controller.jobs, 'start'), patch.object(self.controller, 'submit_job', held), ThreadPoolExecutor(2) as pool:
+            first = pool.submit(turn.call, 'work_start', args, 'one')
+            self.assertTrue(started.wait(HANG))
+            second = pool.submit(turn.call, 'work_start', args, 'two')
+            self.assertEqual(first.result(), second.result())
+        self.assertEqual([job['job_id'] for job in self.controller.jobs.store.list()], [first.result()['work_id']])
 
     def test_on_windows_a_folder_named_as_a_stream_or_with_a_trailing_dot_of_a_secret_one_is_rejected(self):
         from character_agent.services.work import WorkTurn

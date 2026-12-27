@@ -57,6 +57,17 @@ class RoleMemoryTests(unittest.TestCase):
         self.assertEqual(self.turn('Forget where I live', 'forget').call('memory_propose', forget)['outcome'], 'forgotten')
         self.assertFalse(self.memory.active())
 
+    def test_only_the_users_words_can_correct_another_fact_to_forgotten_text(self):
+        forgotten = 'I live in Seattle'
+        self.memory.delete(self.memory.add(forgotten, 'asserted_by_user'))
+        ident = self.memory.add('I live in Boston', 'asserted_by_user')
+        change = {'operation': 'correct', 'fact_id': ident, 'expected_version': 1, 'text': forgotten, 'evidence_quote': forgotten}
+        result = self.turn('Where do I live?').call('memory_propose', change)
+        self.assertEqual(result.get('error', {}).get('code'), 'previously_rejected')
+        self.assertEqual([(f['version'], f['text']) for f in self.memory.active()], [(1, 'I live in Boston')])
+        self.assertEqual(self.turn(forgotten, 'two').call('memory_propose', change)['outcome'], 'corrected')
+        self.assertEqual([f['text'] for f in self.memory.active()], [forgotten])
+
     def test_a_correction_keeps_the_number_the_user_gave_before_as_theirs_and_one_from_the_screen_as_a_guess(self):
         said = '这个是工作用的'
         for source, text, after in (('asserted_by_user', '用户的工作手机号 13912345678', 'asserted_by_user'),

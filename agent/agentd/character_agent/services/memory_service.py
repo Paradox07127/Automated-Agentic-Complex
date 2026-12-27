@@ -132,9 +132,10 @@ class MemoryTurn(ToolSource):
                 raise ValueError("invalid_arguments")
             if kind == "name":
                 return self._name(args)
-            # Her own guess must not bring back words the user had erased; the user asking again may.
-            if not explicit and self.memory._suppressed(text):
-                raise ValueError('previously_rejected')
+        # Her own guess must not bring back words the user had erased; the user asking again may.
+        if op != "forget" and not explicit and self.memory._suppressed(text):
+            raise ValueError('previously_rejected')
+        if op == "add":
             owner = self.character_id if args.get("scope") == "character" else None
             old = db.execute("SELECT fact_id,version FROM facts WHERE text=? AND kind=? AND source=? AND state='active' AND owner IS ?",
                              (text, kind, source, owner)).fetchone()

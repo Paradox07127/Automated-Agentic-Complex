@@ -185,6 +185,16 @@ class TimedWorkTests(unittest.TestCase):
             self.assertEqual(fetch(self.server, 'PUT', '/timed/' + saved['id'], change), (409, {'error': 'plugin_off'}))
         self.assertEqual(self.timed.list(), [saved])
 
+    def test_reordered_reminder_arguments_retry_a_failed_add_and_reuse_a_saved_one(self):
+        turn = self.turn()
+        args = {'action': 'add', 'text': '喝水', 'in_seconds': 90}
+        with patch.object(self.server, 'add_timed', side_effect=ValueError('unavailable')):
+            self.assertEqual(turn.call('timed', args)['error']['code'], 'unavailable')
+        saved = turn.call('timed', args)['saved']
+        again = turn.call('timed', {'in_seconds': 90, 'text': '喝水', 'action': 'add'})
+        self.assertEqual([item['id'] for item in self.timed.list()], [saved['id']])
+        self.assertEqual(again['saved'], saved)
+
     def test_the_chat_tool_takes_one_time_and_counts_seconds_from_the_call(self):
         turn = self.turn()
         add = lambda **args: turn.call('timed', {'action': 'add', 'text': '喝水', **args})  # noqa: E731

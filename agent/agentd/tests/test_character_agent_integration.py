@@ -2364,6 +2364,19 @@ class ScopedCancelTests(unittest.TestCase):
                 until(self, lambda: self.stored(ident)['state'] == 'succeeded', HANG)
                 self.assertEqual((told(), self.c.interactions.list()), (['tidy up', 'test\nTheir answer to your question: ' + asked], []))
 
+    def test_dismissing_a_codex_question_cancels_the_waiting_job(self):
+        folder, _ = self.coding_work()
+        with patch('sessions.own.CodexBackend', support.FakeProcess):
+            ident = self.tool('work_start', title='tidy', instruction='tidy up', folder=folder, engine='codex')['work_id']
+            session = until(self, lambda: self.server.sessions.of_job(ident), HANG)
+            self.wait(lambda: session.backend and session.backend.sent)
+        self.assertTrue(session.run.asks([{'id': 'db', 'question': 'Which one goes?'}]))
+        self.assertEqual(self.stored(ident)['state'], 'waiting_user')
+        [card] = self.c.interactions.list()
+        self.assertEqual(self.request('/agent/interactions/' + card['request_id'] + '/dismiss',
+                                      {'expected_version': card['revision']}), (200, {'dismissed': True}))
+        self.assertEqual((self.stored(ident)['state'], self.c.interactions.list()), ('cancelled', []))
+
     def test_a_job_whose_run_was_over_when_agentd_was_killed_is_done_with_what_it_said(self):
         for task in (None, 'character-x'):
             with self.subTest(task=task), patch.object(self.c.jobs, 'start'):

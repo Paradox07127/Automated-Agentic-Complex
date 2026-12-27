@@ -1,6 +1,10 @@
+from concurrent.futures import Future
+import threading
+
 from character_agent.services.focus_tool import FocusTurn
 from character_agent.services.timed_tool import TimedTurn
 from character_agent.services.work import WorkTurn
+from infra.canonical_json import dump
 from tool_gateway.registry import ToolSource, tool
 
 
@@ -14,6 +18,7 @@ class OrchestrationTurn(ToolSource):
         self.live_offer = live_offer
         self.controller = controller
         self.current = lambda: False
+        self._lock = threading.Lock()
         self._made = {}  # what this run started, by the call that did
         work = WorkTurn(controller, text, config, character_id, scope_id, source_run_id, shown)
         self.spawned = work.spawned
@@ -36,11 +41,29 @@ class OrchestrationTurn(ToolSource):
         return tools
 
     def call(self, name, args, tool_call_id=None):
-        key = repr((name, args)) if _starts(name, args) else None
-        value = self._made.get(key)
-        if value is None:
-            part = next((part for part in self.parts if name in [t['name'] for t in part.tool_definitions()]), None)
-            value = part.call(name, args) if part else self.live_offer() if self.current() else {'error': {'code': 'run_cancelled'}}
-            if key and 'error' not in value:
-                self._made[key] = value
+        value = self._start_once(name, args) if _starts(name, args) else self._dispatch(name, args)
         return self.controller.knowledge().sanitize(value, part='orchestration')
+
+    def _dispatch(self, name, args):
+        part = next((part for part in self.parts if name in [t['name'] for t in part.tool_definitions()]), None)
+        return part.call(name, args) if part else self.live_offer() if self.current() else {'error': {'code': 'run_cancelled'}}
+
+    def _start_once(self, name, args):
+        key = (name, dump(args))
+        pending = Future()
+        with self._lock:
+            first = self._made.setdefault(key, pending)
+        if first is not pending:
+            return first.result()
+        try:
+            value = self._dispatch(name, args)
+        except BaseException as error:
+            with self._lock:
+                del self._made[key]
+            pending.set_exception(error)
+            raise
+        if 'error' in value:
+            with self._lock:
+                del self._made[key]
+        pending.set_result(value)
+        return value

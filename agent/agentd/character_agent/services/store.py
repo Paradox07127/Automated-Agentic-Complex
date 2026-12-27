@@ -89,6 +89,8 @@ class RunStore:
                 return
             self.db.execute("UPDATE character_runs SET detail=NULL,redacted_reason='expired' WHERE detail IS NOT NULL"
                             " AND started_at<?", (time.time() - DETAIL_KEEP,))
+            self.db.execute("DELETE FROM character_interactions WHERE created_at<? AND state NOT IN ('pending','answered','resuming')",
+                            (time.time() - 48 * 3600,))
             keep = self.retention()
             if keep is not None:
                 cutoff = time.time() - keep

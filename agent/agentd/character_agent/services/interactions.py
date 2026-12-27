@@ -52,6 +52,10 @@ def _question(row):
     result = dict(row)
     for key in ('data', 'answer'):
         result[key] = json.loads(result[key]) if result[key] else None
+    if result['answer']:
+        # Canonical JSON sorts object keys, but the model reads answers in card order.
+        answers = result['answer']['answers']
+        result['answer']['answers'] = {q['id']: answers[q['id']] for q in result['data']['questions']}
     return result
 
 
@@ -76,8 +80,6 @@ class InteractionService:
 
     def list(self):
         with self.lock:
-            self.db.execute("DELETE FROM character_interactions WHERE created_at<? AND state NOT IN ('pending','answered','resuming')",
-                            (self.clock() - 48 * 3600,)); self.db.commit()
             return [_question(row) for row in self.db.execute("SELECT * FROM character_interactions WHERE state='pending' "
                                                               "ORDER BY created_at DESC LIMIT 100")]
 
@@ -107,7 +109,6 @@ class InteractionService:
                 not isinstance(v, list) or not 1 <= len(v) <= 8 or any(not isinstance(s, str) or not s.strip() for s in v)
                 for v in answers.values()):
             raise ValueError('invalid_answers')
-        answers = {key: answers[key] for key in ids}
         if len(answer_text(answers)) > ANSWER_MAX: raise ValueError('invalid_answers')
         with self.lock:
             changed = self.db.execute("UPDATE character_interactions SET state='answered',revision=revision+1,generation=generation+1,answer=? "
