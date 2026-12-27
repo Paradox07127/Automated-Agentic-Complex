@@ -64,6 +64,8 @@ export abstract class InteractiveOverlay<O extends OverlayOptions> {
   abstract get open(): boolean;
   /** Mid-drag click-through stays as it is. */
   protected get dragging(): boolean { return false; }
+  /** A press in a region gives the window the keyboard. */
+  protected get keyed(): boolean { return true; }
   /** The page's own ops, beside `window.setInteractiveRegions`. */
   protected abstract ops(): PageOps;
   /** A press outside the regions, or a page that is gone or hung. */
@@ -124,7 +126,7 @@ export abstract class InteractiveOverlay<O extends OverlayOptions> {
     contents.on('unresponsive', () => this.cancel());
     // The panel never activates the app; a press in a region keys it so its keys reach it.
     contents.on('before-mouse-event', (_e, mouse) => {
-      if (mouse.type !== 'mouseDown' || !this.regions.some((r) => within(r, mouse.x, mouse.y))) return;
+      if (!this.keyed || mouse.type !== 'mouseDown' || !this.regions.some((r) => within(r, mouse.x, mouse.y))) return;
       win.setFocusable(true);
       win.focus();
     });

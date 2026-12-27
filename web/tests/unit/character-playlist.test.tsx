@@ -120,7 +120,7 @@ describe('MMD list', () => {
     await list();
     await waitFor(() => expect(row('mmd_b')).not.toBeNull());
     await click(within(row('mmd_b')).getByRole('button', { name: '前移' }));
-    await click(within(within(await list()).getByRole('radiogroup', { name: '播放速度' })).getByRole('radio', { name: '2×' }));
+    await act(async () => void fireEvent.keyDown(within(screen.getByRole('region', { name: '演出列表' })).getByRole('slider', { name: '播放速度' }), { key: 'End' }));
     await click(within(await list()).getByRole('button', { name: /连播/ }));
     expect(play).not.toHaveBeenCalled();
     await act(async () => writes[0]!());

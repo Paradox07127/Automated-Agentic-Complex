@@ -69,7 +69,6 @@
     "fix": "“{{title}}”: {{why}}"
   },
   "inspector": {
-    "offset": "Offset <b>{{value}} s</b>",
     "aria": "Current Dance",
     "mapped_one": "<b>{{count}}</b> expression mapped",
     "mapped_other": "<b>{{count}}</b> expressions mapped",
@@ -80,6 +79,8 @@
     "fov": "FOV {{from}}–{{to}}°",
     "opsAria": "Dance Actions",
     "changeAudio": "Change Audio",
+    "offsetTip": "The larger the number, the earlier the music",
+    "offsetFailed": "Music offset not saved: {{reason}}",
     "rename": "Rename",
     "remove": "Delete…"
   },
@@ -118,6 +119,14 @@
     "preview": "In-Page Preview",
     "body": "Body",
     "cuts": "Camera Cuts",
+    "frameBefore": "Back One Frame (,)",
+    "frameAfter": "Forward One Frame (.)",
+    "cutBefore": "Previous Shot (↑)",
+    "cutAfter": "Next Shot (↓)",
+    "part": "Repeat a Part",
+    "partStart": "Start repeating here ([)",
+    "partEnd": "Repeat up to here (])",
+    "partClear": "Stop repeating",
     "progress": "Playback Position"
   },
   "note": {

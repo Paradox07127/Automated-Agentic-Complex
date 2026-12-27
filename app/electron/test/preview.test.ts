@@ -153,3 +153,26 @@ test('a load whose first frame never comes fails after the timeout', async (t) =
   await failed;
   s.disconnect();
 });
+
+test('a stage plays at the speed and level the page set, also the next one and one on a new connection', async () => {
+  const { s, transport, presenter } = session();
+  const sent = (op: string) => transport.sent.filter((m) => m.op === op);
+  const dance = (id: string) => selection({ dance: { id, folder: `/cache/${id}` } });
+  s.setVolume(0.4);
+  s.control({ op: 'rate', rate: 0.5 });
+  assert.deepEqual(transport.sent, []);
+  void s.load(dance('mmd_a')).catch(() => {});
+  assert.deepEqual([sent('volume'), sent('load')[0]!.rate], [[{ op: 'volume', gain: 0.4 }], 0.5]);
+  s.control({ op: 'loop', part: [2, 4] });
+  s.control({ op: 'loop', part: null });
+  s.control({ op: 'shift', by: 0.1 });
+  s.control({ op: 'rate', rate: 1.25 });
+  assert.deepEqual(transport.sent.slice(-4), [{ op: 'loop', from: 2, to: 4 }, { op: 'loop' }, { op: 'shift', by: 0.1 }, { op: 'rate', rate: 1.25 }]);
+  void s.load(dance('mmd_b')).catch(() => {});
+  assert.equal(sent('load')[1]!.rate, 1.25);
+  s.disconnect();
+  void s.load(dance('mmd_b')).catch(() => {});
+  assert.equal(sent('volume').length, 2);
+  presenter.drawing.length = 0;
+  s.disconnect();
+});

@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useRef, useState, type ComponentProps } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { getBridge, type CharacterEntry, type MmdEntry, type PreviewControl } from '../../bridge';
+import type { PlayControl } from '../../../../protocol/ui-bridge/motion.mts';
+import { getBridge, type CharacterEntry, type MmdEntry } from '../../bridge';
 import { keyText } from '../../bridge/platformText';
 import { useRoster } from '../../data/roster';
 import { useNative } from '../../data/settings';
@@ -40,6 +41,7 @@ import { Setlist } from './Setlist';
 import { Status, type StatusLine } from './Status';
 import { Timeline } from './Timeline';
 import { useMmdImport } from './useMmdImport';
+import { useOffset } from './useOffset';
 import { useSetlist } from './useSetlist';
 import styles from './Page.module.css';
 
@@ -78,7 +80,7 @@ export function MmdPage({ shell }: { shell: MmdShell }) {
   const refresh = () => {
     void qc.invalidateQueries({ queryKey: ['mmd', 'list'] });
     // 换音源 keeps the id, so the inspector's music and loudness lane come only from a new read.
-    void qc.invalidateQueries({ queryKey: ['mmd', 'detail'] });
+    return qc.invalidateQueries({ queryKey: ['mmd', 'detail'] });
   };
   // The dances of the import whose result shows.
   const [imported, setImported] = useState<string[]>([]);
@@ -180,8 +182,6 @@ export function MmdPage({ shell }: { shell: MmdShell }) {
   const why = picked ? notPlayable(picked, current) : null;
   const playable = picked != null && why == null;
   const playableIds = useMemo(() => new Set(entries.filter((e) => e.failed[current] === undefined).map((e) => e.id)), [list.data, dance, ch == null, current]);
-  const setlist = useSetlist(current, playableIds, dance && !offline && !switching);
-  const listOff = playOff ?? setlist.off;
   // Only the dance the desktop plays: her reports, 4 a second, draw the timeline alone.
   const [deskId, setDeskId] = useState<string | null>(null);
   useEffect(() => getBridge().avatar.onActionProgress((p) => setDeskId(p?.id ?? null)), []);
@@ -197,7 +197,7 @@ export function MmdPage({ shell }: { shell: MmdShell }) {
         }
       : null;
   const desk = picked != null && deskId === picked.id;
-  const controlStage = (c: PreviewControl) =>
+  const controlStage = (c: PlayControl) =>
     void getBridge().avatar.preview.control(c).catch((e: unknown) => {
       toast(t('page.previewControlFailed', { reason: shellReason(e) }), { severity: 'danger' });
     });
@@ -215,6 +215,24 @@ export function MmdPage({ shell }: { shell: MmdShell }) {
     // Each read runs dance_tool over the whole music file; refresh() reads it again after a change.
     staleTime: Infinity,
   });
+  // Whichever plays it moves at once; the stage under a desktop play has let go of its music.
+  const bgm = detailQ.data?.id === picked?.id ? detailQ.data?.bgm : null;
+  const offset = useOffset(picked?.id, bgm ? (bgm.offsetS ?? 0) : null, (c) => (desk ? void getBridge().avatar.controlAction(c).catch(() => {}) : controlStage(c)), async () => refresh());
+  const setlist = useSetlist(current, playableIds, dance && !offline && !switching, offset.saved);
+  const listOff = playOff ?? setlist.off;
+  // The setlist's own speed while it plays the dance shown.
+  const listed = desk && setlist.now.playing && setlist.now.id === picked.id;
+  const speed = listed ? setlist.modes.speed : modes.speed;
+  const changeModes = (m: typeof modes) => {
+    if (listed) setlist.setModes({ ...setlist.modes, speed: m.speed });
+    setModes(m);
+  };
+  useEffect(() => {
+    controlStage({ op: 'rate', rate: modes.speed });
+  }, [modes.speed]);
+  useEffect(() => {
+    if (onDesk || setlist.now.playing) void getBridge().avatar.controlAction({ op: 'rate', rate: speed }).catch(() => {});
+  }, [speed]);
   const pick = (e: MmdEntry) => {
     setSel(e.id);
     setSeen(mmdImport.note);
@@ -222,7 +240,7 @@ export function MmdPage({ shell }: { shell: MmdShell }) {
   };
   const play = (id: string) => {
     const of = current;
-    void getBridge().avatar.playAction(id, modes.speed, { loop }).then(
+    void offset.saved().then(() => getBridge().avatar.playAction(id, modes.speed, { loop })).then(
       () => setLooping(loop ? { character: of, id } : null),
       (e: unknown) => {
         const code = bridgeFailure(e).code ?? '';
@@ -329,6 +347,7 @@ export function MmdPage({ shell }: { shell: MmdShell }) {
                   detail={detailQ.data ?? null}
                   previewing={playable && !desk}
                   onPreview={controlStage}
+                  volume={native ? { value: Number(native.saved.danceVolume ?? 1), onChange: (v) => settings.save({ danceVolume: v }, t('features:character.transport.volume')) } : null}
                 />
               </div>
             )}
@@ -355,7 +374,7 @@ export function MmdPage({ shell }: { shell: MmdShell }) {
                   }
                   actions={
                     playable && (
-                      <PlayBar variant="primary" modes={modes} onModes={setModes} label={t('page.playDesk')} stopLabel={t('page.stopDesk')} playing={onDesk} off={playOff} onPlay={() => play(picked.id)} onStop={stop} />
+                      <PlayBar variant="primary" modes={{ ...modes, speed }} onModes={changeModes} label={t('page.playDesk')} stopLabel={t('page.stopDesk')} playing={onDesk} off={playOff} onPlay={() => play(picked.id)} onStop={stop} />
                     )
                   }
                 />
@@ -404,6 +423,7 @@ export function MmdPage({ shell }: { shell: MmdShell }) {
                         <Inspector
                           entry={e}
                           detail={detailQ.data ?? null}
+                          offset={offset}
                           editOff={editOff}
                           onMedia={() => setMedia(e)}
                           onRename={() => setEdit({ kind: 'rename', id: e.id, title: e.title })}

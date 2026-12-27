@@ -68,6 +68,7 @@ export function fakeImports(character: () => string) {
     id: `mmd_song_${i}`, title: `${i % 3 === 0 ? '极乐净土' : i % 3 === 1 ? 'ゴーストダンス' : 'Bad Apple!!'} ${i + 1}`, durationS: 120 + (i % 150), hasBgm: i % 7 !== 0, hasCamera: i % 2 === 0,
     hasFace: i % 4 !== 0, project: null, role: null, createdAt: '2026-12-24T00:00:00Z', failed: {},
   }));
+  const mmdOffsets = new Map<string, number>();
   let deleted: MmdEntry[] = [];
   let importing = IMPORT_IDLE;
   const importWatchers = new Set<(s: ImportState) => void>();
@@ -206,6 +207,7 @@ export function fakeImports(character: () => string) {
         return { ok: true as const, action: { id, title: e.title, durationS: e.durationS, hasBgm: e.hasBgm, format: 'vmd', warnings: [] } };
       }).catch(busyReply);
     },
+    setOffset: async (id, offsetS) => (mmdOffsets.set(id, offsetS), { ok: true }),
     // A cut every 8 s, a mouth open on every other second, music swelling to the middle.
     detail: async (id) => {
       const e = mmd.find((m) => m.id === id);
@@ -218,7 +220,7 @@ export function fakeImports(character: () => string) {
           id, source: `${e.title}.vmd`,
           face: e.hasFace ? { mapped: ['あ', 'い', 'まばたき'], unmapped: ['てへぺろ'], blinkFromDance: true } : null,
           camera: e.hasCamera ? { cuts: Array.from({ length: Math.floor(e.durationS / 8) }, (_, k) => (k + 1) * 8), fovDeg: [12, 40] } : null,
-          bgm: e.hasBgm ? { name: 'song.wav', offsetS: 0 } : null,
+          bgm: e.hasBgm ? { name: 'song.wav', offsetS: mmdOffsets.get(id) ?? 0 } : null,
           lanes: {
             bins,
             mouth: e.hasFace ? Array.from({ length: bins }, (_, i) => (Math.floor(at(i)) % 2 === 0 ? 0.8 : 0)) : null,

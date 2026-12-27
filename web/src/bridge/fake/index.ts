@@ -20,7 +20,7 @@ import { componentsBody, componentsInUse } from '../../mock/components';
 import { offerOf } from '../../../../protocol/ui-bridge/components.mts';
 import { withQuality } from '../../../../protocol/settings/quality.mts';
 import { SETTINGS } from '../../../../protocol/settings/settings.generated.mts';
-import { fakeAnnotate, fakeCamera, fakeCards, fakeGrant, fakeResize, PHOTO_DEMO } from './overlays';
+import { fakeAnnotate, fakeCamera, fakeCards, fakeDance, fakeGrant, fakeResize, PHOTO_DEMO } from './overlays';
 import { mockRoutes } from '../../mock';
 import { MOTIONS } from '../../mock/character';
 import { CHARACTER_LOOKS, CHARACTERS, GENDERS, NO_VOICE, NOW, PACKAGE_FACTS, RENDER_STATS, SWITCH_REJECT } from '../../mock/fixtures';
@@ -420,6 +420,7 @@ export function createFakeBridge(opts: FakeBridgeOptions): AgenticComplexBridge 
         playing = null;
         return { ok: true };
       },
+      skipPlaylist: async () => true,
       playlistState: async () => ({ playing: playing !== null, index: playing, id: playing === null ? null : playlist.items[playing] ?? null, resume: playing === null && stoppedAt !== null && playlist.items.includes(stoppedAt) ? stoppedAt : null }),
       // A browser has no live preview: the stage keeps its art.
       preview: { show: async () => false, hide: done, sequence: async () => false, onProgress: () => none, view: done,
@@ -529,6 +530,7 @@ export function createFakeBridge(opts: FakeBridgeOptions): AgenticComplexBridge 
     resize: fakeResize(),
     grant: fakeGrant,
     cards: fakeCards,
+    dance: fakeDance,
     photo: { onState: (cb) => (cb(PHOTO_DEMO), none), capture: async () => ({ file: `Agentic Complex-${character}-20261116-120000.png` }), copy: done, reveal: done, close: done },
     annotate: fakeAnnotate,
     window: {

@@ -1,5 +1,6 @@
 // `avatar.preview.*` over the main window's preview.
 import { existsSync } from 'node:fs';
+import type { PlayControl } from '../../../../../protocol/ui-bridge/motion.mts';
 import { i18n } from '../../common/i18n.ts';
 import { BridgeFailure } from '../../common/bridge.ts';
 import { knownFailure } from '../../common/agentd.ts';
@@ -8,13 +9,13 @@ import type { EventSource } from '../../common/page.ts';
 import { sleep } from '../../common/sleep.ts';
 import type { PreviewRect } from '../ops/preview.ts';
 import type { MotionLibrary } from './library.ts';
-import type { CameraView, StageControl } from './session.ts';
+import type { CameraView } from './session.ts';
 import type { WindowPreview } from './window.ts';
 
 /** A generated clip's files, which agentd may delete at any time. */
 export interface GeneratedFiles { meta: string; keys: string }
 
-export type PreviewView = Pick<WindowPreview, 'place' | 'load' | 'sequence' | 'view' | 'hide' | 'control' | 'onReload' | 'packagesChanged'>
+export type PreviewView = Pick<WindowPreview, 'place' | 'load' | 'sequence' | 'view' | 'hide' | 'control' | 'setVolume' | 'onReload' | 'packagesChanged'>
   & { readonly progress: EventSource; readonly position: EventSource };
 
 interface PreviewControllerOptions {
@@ -196,5 +197,7 @@ export class PreviewController {
 
   view(v: CameraView): void { this.options.view.view(v); }
 
-  control(c: StageControl): void { this.options.view.control(c); }
+  control(c: PlayControl): void { this.options.view.control(c); }
+
+  setVolume(gain: number): void { this.options.view.setVolume(gain); }
 }

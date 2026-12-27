@@ -61,12 +61,60 @@ describe('舞蹈 page', () => {
     expect(screen.getByRole('button', { name: '停止桌面播放' })).toBeTruthy();
   });
 
+  it('steps by frame and shot, repeats a part, moves the music and changes the speed of the dance on the desktop', async () => {
+    let hear: (p: ActionProgress | null) => void = () => {};
+    vi.spyOn(bridge.avatar, 'onActionProgress').mockImplementation((cb) => {
+      const before = hear;
+      hear = (p) => (before(p), cb(p));
+      return () => {};
+    });
+    const control = vi.spyOn(bridge.avatar, 'controlAction').mockResolvedValue();
+    vi.spyOn(bridge.mmd, 'detail').mockResolvedValue({ ok: true, detail: { id: 'mmd_a', source: null, face: null, camera: { cuts: [3, 8], fovDeg: [12, 40] },
+      bgm: { name: 'a.wav', offsetS: null }, lanes: { bins: 1, mouth: null, loudness: null } } });
+    const offset = vi.spyOn(bridge.mmd, 'setOffset').mockResolvedValue({ ok: true });
+    const at = (tS: number, paused = true) => act(async () => hear({ id: 'mmd_a', tS, durationS: 12.5, paused }));
+    await mount();
+    await at(4, false);
+    await click(await screen.findByRole('button', { name: '进一帧（.）' }));
+    expect(control.mock.calls.slice(-2).map(([c]) => c)).toEqual([{ op: 'pause' }, { op: 'seek', at: 121 / 30 }]);
+    await click(screen.getByRole('button', { name: '进一帧（.）' }));
+    expect(control).toHaveBeenLastCalledWith({ op: 'seek', at: 122 / 30 });
+    await click(screen.getByRole('button', { name: '下一个镜头（↓）' }));
+    expect(control).toHaveBeenLastCalledWith({ op: 'seek', at: 8 });
+
+    const part = screen.getByRole('button', { name: '重复一段' });
+    await new Promise((r) => setTimeout(r, 450));
+    await at(2);
+    await click(part);
+    await at(5);
+    await click(part);
+    expect(control).toHaveBeenLastCalledWith({ op: 'loop', part: [2, 5] });
+    fireEvent.keyDown(part, { key: '[' });
+    expect(control).toHaveBeenLastCalledWith({ op: 'loop', part: null });
+    await click(part);
+    expect(part.getAttribute('data-set')).toBe('a');
+
+    const field = screen.getByRole('spinbutton', { name: '音乐偏移' });
+    await act(async () => void fireEvent.keyDown(field, { key: 'ArrowUp' }));
+    await act(async () => void fireEvent.keyDown(field, { key: 'ArrowUp' }));
+    const shifts = control.mock.calls.flatMap(([c]) => (c.op === 'shift' ? [c.by] : []));
+    expect(shifts).toHaveLength(2);
+    expect(shifts[0]! + shifts[1]!).toBeCloseTo(0.1);
+    await waitFor(() => expect(offset).toHaveBeenCalledWith('mmd_a', 0.1));
+    expect(offset).toHaveBeenCalledTimes(1);
+
+    const speed = screen.getAllByRole('slider', { name: '播放速度' })[0]!;
+    await act(async () => void fireEvent.keyDown(speed, { key: 'ArrowLeft' }));
+    expect(control).toHaveBeenLastCalledWith({ op: 'rate', rate: 0.95 });
+  });
+
   it('turns, zooms and moves the camera of the preview, and puts it back', async () => {
     vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue(new DOMRect(400, 80, 360, 640));
     vi.spyOn(bridge.avatar.preview, 'show').mockResolvedValue(true);
     const view = vi.spyOn(bridge.avatar.preview, 'view');
     await mount();
-    const grip = await waitFor(() => document.querySelector<HTMLElement>('[data-inspect]')!);
+    await waitFor(() => expect(document.querySelector('[data-inspect]')).not.toBeNull());
+    const grip = document.querySelector<HTMLElement>('[data-inspect]')!;
     grip.setPointerCapture = vi.fn();
     expect(screen.queryByRole('button', { name: '镜头回正' })).toBeNull();
     fireEvent.pointerDown(grip, { pointerId: 1, button: 0, clientX: 500, clientY: 300 });
@@ -97,7 +145,7 @@ describe('舞蹈 page', () => {
     await mount();
     const bar = within(await screen.findByRole('group', { name: '桌面演出' }));
     await click(within(bar.getByRole('radiogroup', { name: '播放方式' })).getByRole('radio', { name: '循环' }));
-    await click(within(bar.getByRole('radiogroup', { name: '播放速度' })).getByRole('radio', { name: '2×' }));
+    await act(async () => void fireEvent.keyDown(bar.getByRole('slider', { name: '播放速度' }), { key: 'End' }));
     await click(screen.getByRole('button', { name: '桌面播放' }));
     expect(play).toHaveBeenCalledWith('mmd_a', 2, { loop: true });
     await click(await screen.findByRole('button', { name: '停止桌面播放' }));
@@ -113,7 +161,7 @@ describe('舞蹈 page', () => {
     } as unknown as Awaited<ReturnType<typeof bridge.mmd.detail>>);
     await mount();
     const facts = (await screen.findByText(/沿用舞蹈眨眼/)).parentElement!.textContent!;
-    expect(facts).toContain('0.50 s');
+    expect(screen.getByRole<HTMLInputElement>('spinbutton', { name: '音乐偏移' }).value).toBe('0.50');
     for (const figure of ['表情已映射', '次切镜', '视场角']) expect(facts.includes(figure)).toBe(dev);
   });
 
@@ -225,7 +273,7 @@ describe('演出列表 on disk', () => {
     const read = deferred<MotionPlaylist>();
     vi.spyOn(bridge.character, 'getPlaylist').mockReturnValue(read.promise);
     const set = vi.spyOn(bridge.character, 'setPlaylist');
-    const { result } = renderHook(() => useSetlist('si', playable, true));
+    const { result } = renderHook(() => useSetlist('si', playable, true, async () => {}));
     await act(async () => result.current.put(['mmd_b']));
     expect(set).not.toHaveBeenCalled();
     await act(async () => read.resolve(LIST));
@@ -238,7 +286,7 @@ describe('演出列表 on disk', () => {
     const second = deferred<{ ok: true }>();
     const set = vi.spyOn(bridge.character, 'setPlaylist').mockReturnValueOnce(first.promise).mockReturnValueOnce(second.promise);
     const play = vi.spyOn(bridge.avatar, 'playPlaylist').mockResolvedValue({ ok: true });
-    const { result } = renderHook(() => useSetlist('si', playable, true));
+    const { result } = renderHook(() => useSetlist('si', playable, true, async () => {}));
     await act(async () => {});
     await act(async () => result.current.move(0, 1));
     await act(async () => result.current.setModes({ speed: 1, loop: 'all' }));

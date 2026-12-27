@@ -1,6 +1,6 @@
 import { createElement, Fragment, useContext, useEffect, useRef, useState } from 'react';
 import { QueryClientContext } from '@tanstack/react-query';
-import { getBridge, type ActionProgress, type ActionSpeed, type AvatarAction } from '../../bridge';
+import { getBridge, type ActionProgress, type AvatarAction } from '../../bridge';
 import type { Toast } from '../../shell/feedback';
 import i18next from '../../i18n';
 import { bridgeFailure, failureLine, shellReason } from '../../domain/errorText';
@@ -145,7 +145,7 @@ export function useMotions(o: { character: string; actions: AvatarAction[]; toas
       );
   };
 
-  const preview = async (a: AvatarAction, speed: ActionSpeed, loop: boolean) => {
+  const preview = async (a: AvatarAction, speed: number, loop: boolean) => {
     if (previewing) return;
     setPreviewing(true);
     const of = o.character;

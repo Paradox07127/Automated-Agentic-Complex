@@ -1,4 +1,5 @@
 // The values of `character.*` and `mmd.*`: motion_tool's lines and failures, config.json `motion_playlist`.
+import { SPEED_MAX, SPEED_MIN } from '../../../../protocol/ui-bridge/motion.mts';
 import type { ImportedMotionEntry, MmdEntry, MotionPlaylist } from '../../../../web/src/bridge/protocol.ts';
 import { BridgeFailure } from './bridge.ts';
 import { isKey, isObject, parseJson } from './json.ts';
@@ -63,8 +64,7 @@ export const ART_TYPES = { head: 'png', portrait: 'png', silhouette: 'webp', car
 export type ArtKind = keyof typeof ART_TYPES;
 
 const LOOPS = ['off', 'one', 'all', 'shuffle'];
-/** The play speeds a page may ask for. */
-export const SPEEDS: readonly number[] = [0.5, 1, 2];
+export const isSpeed = (v: unknown): v is number => typeof v === 'number' && v >= SPEED_MIN && v <= SPEED_MAX;
 
 /** config.json `motion_playlist`, the one list of every character: without an `items` array it is empty; invalid ids are
  *  dropped, an unknown `loop` is `off`, an unknown `speed` is 1. */
@@ -72,16 +72,16 @@ export function decodePlaylist(raw: unknown): MotionPlaylist {
   if (!isObject(raw) || !Array.isArray(raw.items)) return { items: [], loop: 'off', speed: 1 };
   const items = raw.items.filter((i): i is string => motionID(i) !== null);
   const loop = typeof raw.loop === 'string' && LOOPS.includes(raw.loop) ? raw.loop as MotionPlaylist['loop'] : 'off';
-  const speed = typeof raw.speed === 'number' && SPEEDS.includes(raw.speed) ? raw.speed as MotionPlaylist['speed'] : 1;
+  const speed = isSpeed(raw.speed) ? raw.speed : 1;
   return { items, loop, speed };
 }
 
-/** `character.setPlaylist`'s argument: action ids, `off|one|all|shuffle`, 0.5, 1 or 2. */
+/** `character.setPlaylist`'s argument: action ids, `off|one|all|shuffle`, a speed from SPEED_MIN to SPEED_MAX. */
 export function playlistArg(value: unknown): MotionPlaylist {
   if (!isObject(value) || !Array.isArray(value.items) || typeof value.loop !== 'string'
-    || !LOOPS.includes(value.loop) || typeof value.speed !== 'number' || !SPEEDS.includes(value.speed)) {
-    throw new BridgeFailure('invalid_args', '{items, loop: off|one|all|shuffle, speed: 0.5|1|2}');
+    || !LOOPS.includes(value.loop) || !isSpeed(value.speed)) {
+    throw new BridgeFailure('invalid_args', '{items, loop: off|one|all|shuffle, speed: 0.25–2}');
   }
   if (!value.items.every((i) => motionID(i) !== null)) throw new BridgeFailure('invalid_args', 'items: action ids of 1-64 bytes');
-  return { items: value.items as string[], loop: value.loop as MotionPlaylist['loop'], speed: value.speed as MotionPlaylist['speed'] };
+  return { items: value.items as string[], loop: value.loop as MotionPlaylist['loop'], speed: value.speed };
 }

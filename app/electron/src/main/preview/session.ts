@@ -1,5 +1,6 @@
 // The character page's live preview from the desktop renderer: one connection while the window lives and the preview was on
 // screen within RELEASE_AFTER_MS.
+import type { PlayControl } from '../../../../../protocol/ui-bridge/motion.mts';
 import { BridgeFailure } from '../../common/bridge.ts';
 import { detailOf, type Failure, failureOf } from '../../common/c3.ts';
 
@@ -55,9 +56,6 @@ export interface PreviewSelection {
   /** A dance's id and baked folder, played as the stage: its camera and music, in place of `clip`. */
   dance?: { id: string; folder: string };
 }
-
-/** The page's transport over a stage load. */
-export type StageControl = { op: 'pause' } | { op: 'resume' } | { op: 'seek'; at: number };
 
 /** A stage load's `position`: `t` seconds of `duration` into its clip; `action` the dance it plays. */
 interface StagePosition { t: number; duration: number; playing: boolean; action: string }
@@ -154,6 +152,9 @@ export class PreviewSession<S> {
   /** The current load's last reported share; null when it reported none. */
   private progressed: number | null = null;
   private lastView: CameraView | null = null;
+  /** The speed of every stage. */
+  private rate = 1;
+  private volume = 1;
   /** A stage load stands paused until the page resumes it. */
   private held = false;
   /** The presenter's `active` as of the last syncPlayback. */
@@ -179,7 +180,10 @@ export class PreviewSession<S> {
     if (!this.connected || changed) {
       // The service keeps a view across loads and connections (a reload can reuse it), so a new connection sets this session's
       // first; a service that starts with it applies it to the actor its load builds.
-      if (this.connect()) this.send({ op: 'view', ...(this.lastView ?? DEFAULT_VIEW) });
+      if (this.connect()) {
+        this.send({ op: 'view', ...(this.lastView ?? DEFAULT_VIEW) });
+        this.send({ op: 'volume', gain: this.volume });
+      }
       // The service cannot keep a playhead across a load: a rebuild of a clip that has played draws her idle, a loop loops on,
       // a stage stands at its start again.
       const idle = value.dance === undefined && this.selection !== null && this.played && samePlayback(value, this.selection) && (this.sequenced || !value.loop);
@@ -199,7 +203,7 @@ export class PreviewSession<S> {
       if (value.look !== undefined) message.look = { v: 1, type: 'set_render', ...value.look };
       if (value.output !== undefined) message.output = value.output;
       if (value.hiddenLayers !== undefined) message.hidden_layers = value.hiddenLayers;
-      if (value.dance !== undefined) message.dance = value.dance.folder;
+      if (value.dance !== undefined) Object.assign(message, { dance: value.dance.folder, rate: this.rate });
       if (!this.send(message)) {
         this.fail(NOT_SENT);
         return this.settled();
@@ -265,11 +269,22 @@ export class PreviewSession<S> {
     if (!paused && this.phase.kind === 'loading') this.awaitFirstFrame(this.loadID);
   }
 
-  /** The page's pause, resume or seek of a stage load; nothing without one. */
-  control(c: StageControl): void {
+  /** The level of a stage's music, 0–1. */
+  setVolume(gain: number): void {
+    this.volume = gain;
+    if (this.connected) this.send({ op: 'volume', gain });
+  }
+
+  /** What the page does to a stage load; nothing without one but its speed, which the next one takes. */
+  control(c: PlayControl): void {
+    if (c.op === 'rate') this.rate = c.rate;
     if (!this.connected || this.selection?.dance === undefined) return;
-    if (c.op === 'seek') {
-      this.send({ op: 'seek', at: c.at });
+    if (c.op === 'loop') {
+      this.send({ op: 'loop', ...(c.part && { from: c.part[0], to: c.part[1] }) });
+      return;
+    }
+    if (c.op === 'seek' || c.op === 'rate' || c.op === 'shift') {
+      this.send(c);
       return;
     }
     // Sent even when it seems to change nothing: a stage played to its end stands, and `resume` plays it again from 0.

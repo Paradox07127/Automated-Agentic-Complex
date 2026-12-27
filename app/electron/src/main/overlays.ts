@@ -1,4 +1,4 @@
-// The overlay windows over the desktop: 调整镜头, 调整大小, 拍照, her annotations, 桌面打牌 and 拖进系统设置.
+// The overlay windows over the desktop: 调整镜头, 调整大小, 拍照, her annotations, 桌面打牌, the dance player's strip and 拖进系统设置.
 import { app, type BrowserWindow, clipboard, ClipboardItem, nativeImage, type Rectangle, screen, shell } from 'electron';
 import { readFileSync } from 'node:fs';
 import { basename, join } from 'node:path';
@@ -15,6 +15,7 @@ import { AnnotationOverlayWindow, type GoneReason } from './annotation-overlay.t
 import { type CameraTarget, CameraOverlayWindow } from './camera/overlay.ts';
 import { PhotoOverlayWindow, type PhotoTarget } from './camera/photo-overlay.ts';
 import { CardsOverlayWindow } from './cards-overlay.ts';
+import { DanceOverlayWindow } from './dance-overlay.ts';
 import { GrantGuide, settingsWindowFrom } from './grant/guide.ts';
 import type { OverlayOptions } from './interactive-overlay.ts';
 import { readGrant } from './ops/permissions.ts';
@@ -40,6 +41,7 @@ export class Overlays {
   photo: PhotoOverlayWindow | null = null;
   annotation: AnnotationOverlayWindow | null = null;
   cards: CardsOverlayWindow | null = null;
+  dance: DanceOverlayWindow | null = null;
   grant: GrantGuide | null = null;
   private camera: CameraOverlayWindow | null = null;
   private readonly o: OverlaysOptions;
@@ -62,7 +64,7 @@ export class Overlays {
   }
 
   start(p: { placer: AvatarPlacer; avatar: PhotoTarget; captureDir: string; captureSaved(file: string): void; live(): LiveStream | null; helper: HelperPort;
-    acting(targets: Rectangle[]): void; agentd: Pick<AgentdApi, 'request'>; log(line: string): void }): void {
+    acting(targets: Rectangle[]): void; dance: { enabled(): boolean; volume(): number; setVolume(volume: number): void }; agentd: Pick<AgentdApi, 'request'>; log(line: string): void }): void {
     const presses = this.o.mouseDowns;
     this.resize = new ResizeOverlayWindow(this.ports('resize', 'resize', { presses, target: p.placer }));
     this.photo = new PhotoOverlayWindow(this.ports('photo', 'camera', {
@@ -98,6 +100,7 @@ export class Overlays {
       acting: p.acting,
     }));
     this.cards = new CardsOverlayWindow(this.ports('cards', 'cards', {}));
+    this.dance = new DanceOverlayWindow(this.ports('dance', 'camera', p.dance));
   }
 
   startGrant(helper: HelperPort, log: (line: string) => void): void {
@@ -120,6 +123,6 @@ export class Overlays {
   }
 
   stop(): void {
-    for (const overlay of [this.camera, this.resize, this.photo, this.annotation, this.cards, this.grant]) overlay?.stop();
+    for (const overlay of [this.camera, this.resize, this.photo, this.annotation, this.cards, this.dance, this.grant]) overlay?.stop();
   }
 }

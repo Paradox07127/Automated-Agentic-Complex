@@ -423,10 +423,16 @@
     "transport": {
       "label": "播放器",
       "progress": "播放进度",
+      "volume": "舞蹈音量",
+      "mute": "静音",
+      "unmute": "取消静音",
       "failed": {
         "pause": "无法暂停：{{reason}}",
         "resume": "无法继续：{{reason}}",
-        "seek": "无法跳转：{{reason}}"
+        "seek": "无法跳转：{{reason}}",
+        "rate": "无法改变倍速：{{reason}}",
+        "loop": "无法重复这一段：{{reason}}",
+        "shift": "无法移动音乐：{{reason}}"
       }
     },
     "motionEdit": {

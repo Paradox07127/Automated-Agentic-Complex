@@ -1,5 +1,6 @@
 // The preview in the main window: frames from the desktop renderer go to the page with Electron's `sharedTexture`, and the
 // preload draws them (src/preload/index.ts). A window gets one connection for its life.
+import type { PlayControl } from '../../../../../protocol/ui-bridge/motion.mts';
 import { type BrowserWindow, screen, sharedTexture } from 'electron';
 import { BridgeFailure } from '../../common/bridge.ts';
 import { PREVIEW_CLEAR, PREVIEW_HIDE, PREVIEW_PLACE } from '../../common/channels.ts';
@@ -7,8 +8,7 @@ import { isObject, parseJson } from '../../common/json.ts';
 import { PushSource } from '../../common/push.ts';
 import type { PreviewRect } from '../ops/preview.ts';
 import { shellPlatform } from '../platform/index.ts';
-import { type CameraView, previewOutput, PreviewSession, type PreviewSelection, type PreviewSurface, type PreviewTransport,
-  type StageControl } from './session.ts';
+import { type CameraView, previewOutput, PreviewSession, type PreviewSelection, type PreviewSurface, type PreviewTransport } from './session.ts';
 import { errorText } from '../../../../../protocol/ui-bridge/values.mts';
 
 /** The macOS addon (native/mac/preview.m): the Mach bootstrap name the renderer gets as
@@ -51,6 +51,7 @@ export class WindowPreview {
   private rect: PreviewRect | null = null;
   /** The page's last view: one sent before the first show reaches the session that show attaches. */
   private lastView: CameraView | null = null;
+  private volume = 1;
   private reload: (() => void) | null = null;
   readonly progress = new PushSource('progress');
   readonly position = new PushSource('position');
@@ -95,7 +96,12 @@ export class WindowPreview {
     this.session?.view(v);
   }
 
-  control(c: StageControl): void { this.session?.control(c); }
+  control(c: PlayControl): void { this.session?.control(c); }
+
+  setVolume(gain: number): void {
+    this.volume = gain;
+    this.session?.setVolume(gain);
+  }
 
   packagesChanged(): void { this.session?.packagesChanged(); }
 
@@ -147,6 +153,7 @@ export class WindowPreview {
       position: (p) => this.position.send(p),
     });
     if (this.lastView) session.view(this.lastView);
+    session.setVolume(this.volume);
     const sync = () => {
       if (this.session === session) this.sync();
     };

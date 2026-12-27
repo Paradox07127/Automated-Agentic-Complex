@@ -1396,6 +1396,15 @@ export function mmdOps(ctx: OpsContext, picker: ImportPicker = electronPicker(ct
           : [`--bgm=${bgm}`, ...(bgmStartS === null ? [] : [`--bgm-start=${bgmStartS}`])])) };
       });
     },
+    'mmd.setOffset': ([value, offset]) => {
+      const id = danceArg(value, 'mmd.setOffset');
+      if (!Number.isFinite(offset)) throw new BridgeFailure('bad_args', 'mmd.setOffset');
+      return replying(async () => {
+        needDance(ctx);
+        await dances().change('offset', id, [`--bgm-start=${offset as number}`]);
+        return { ok: true as const };
+      });
+    },
     'mmd.rename': ([value, title]) => {
       const id = danceArg(value, 'mmd.rename'), name = motionTitle(title);
       if (name === null) throw new BridgeFailure('bad_args', 'mmd.rename');

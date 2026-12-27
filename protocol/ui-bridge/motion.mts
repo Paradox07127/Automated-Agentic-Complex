@@ -1,11 +1,20 @@
 // The motion side of the pages' bridge that the pages and the shell both spell out: generation's prompt limit, the import
-// formats, the MMD library's scan, plan and bake, and the import running now.
+// formats, the play speeds and the player's keys, the MMD library's scan, plan and bake, and the import running now.
 
 /** `motion.tryGenerate`'s prompt limit in characters: agentd's performer.PROMPT_MAX. */
 export const MOTION_PROMPT_MAX = 300;
 
 /** The motion files the import panel offers. No VMD: MMD files are imported on the dance page only. */
 export const MOTION_EXTENSIONS = ['bvh', 'glb', 'gltf', 'vrma', 'fbx'];
+
+/** How much slower and faster a motion plays. */
+export const SPEED_MIN = 0.25;
+export const SPEED_MAX = 2;
+
+/** What the user does to the motion that plays, on the desktop or on the page's stage; seconds of the motion. `loop` repeats a part of
+ *  it until null; `shift` brings the music so much earlier than it was. */
+export type PlayControl = { op: 'pause' } | { op: 'resume' } | { op: 'seek'; at: number } | { op: 'rate'; rate: number }
+  | { op: 'loop'; part: [from: number, to: number] | null } | { op: 'shift'; by: number };
 
 /** One song of motion_tool mmd-scan: the VMDs with bone keys, with morph keys only, with camera keys, the music, and its choice of
  *  each. Files whose names speak of no song are in each song's lists. `placeFrame` is a `[fN]` stem's N (30 fps). */

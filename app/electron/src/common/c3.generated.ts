@@ -339,8 +339,12 @@ export interface C2a {
     type: 'control_action';
     req: number;
     play_id: string;
-    op: 'pause' | 'resume' | 'seek';
+    op: 'pause' | 'resume' | 'seek' | 'rate' | 'loop' | 'shift';
     at_s?: number;
+    rate?: number;
+    from_s?: number;
+    to_s?: number;
+    by_s?: number;
   };
   covered: {
     v: 1;
@@ -390,19 +394,11 @@ export interface C2a {
     play_id: string;
     character: string;
     id: string;
-    speed: 0.5 | 1 | 2;
+    speed: number;
     loop?: boolean;
     dance?: string;
   };
-  play_chain: {
-    v: 1;
-    type: 'play_chain';
-    req: number;
-    play_id: string;
-    character: string;
-    start: string;
-    speed?: 0.5 | 1 | 2;
-  };
+  play_chain: { v: 1; type: 'play_chain'; req: number; play_id: string; character: string; start: string; speed?: number };
   point_at: {
     v: 1;
     type: 'point_at';
@@ -478,6 +474,7 @@ export interface C2a {
     facing?: 'auto' | 'front' | 'side' | 'back';
     grounding?: { mode?: 'off' | 'contact' | 'cast' };
     steps?: { gain?: number; ground?: 'wood' | 'concrete' };
+    music?: { gain?: number };
     cloth?: { enhanced?: boolean; lightness?: number };
     weather?: 'clear' | 'rain' | 'snow';
     build?: {

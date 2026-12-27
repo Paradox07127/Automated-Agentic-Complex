@@ -77,6 +77,8 @@
     "desktop_bubble": "Speech Bubble",
     "desktop_bubble_opacity": "Bubble Opacity",
     "desktop_hover_hints": "Shortcut Hints on Hover",
+    "dance_volume": "Dance Volume",
+    "desktop_dance_bar": "Dance Player Bar",
     "voice_hotkey": "Hold to Talk",
     "mute": "Mute (Text Replies Only)",
     "voice_volume": "Voice Volume",

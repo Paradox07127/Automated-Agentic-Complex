@@ -125,6 +125,13 @@
     "close": "注釈を閉じる",
     "dismissFailed": "注釈を閉じられませんでした：{{reason}}"
   },
+  "dance": {
+    "title": "ダンスの再生バー",
+    "previous": "前のダンス",
+    "next": "次のダンス",
+    "stop": "ダンスを止める",
+    "failed": "うまくいきませんでした：{{reason}}"
+  },
   "photo": {
     "saved": "保存しました",
     "capturing": "撮影中…",

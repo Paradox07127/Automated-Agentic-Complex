@@ -33,8 +33,8 @@ export interface Setlist {
   source: RegionSource<unknown>;
 }
 
-/** The MMD list of every character as far as it is hers, and the desktop's run of it, read only while she has `mmd_` actions (`ids`). */
-export function useSetlist(character: string, ids: ReadonlySet<string>, active: boolean): Setlist {
+/** The MMD list of every character as far as it is hers, and the desktop's run of it, read only while she has `mmd_` actions (`ids`). A play waits for `ready`. */
+export function useSetlist(character: string, ids: ReadonlySet<string>, active: boolean, ready: () => Promise<unknown>): Setlist {
   const [saved, setSaved] = useState<MotionPlaylist>(EMPTY);
   // Whom `saved` was read for; edits wait for it, or a save would write over the list on disk.
   const [read, setRead] = useState<string | null>(null);
@@ -155,6 +155,7 @@ export function useSetlist(character: string, ids: ReadonlySet<string>, active: 
         wanted = newest.current;
       }
       if (wanted !== onDisk.current) return;
+      await ready();
       const r = await getBridge().avatar.playPlaylist(...from);
       if (!r.ok) toast(i18next.t(r.reason === 'empty' ? 'mmd:setlist.emptyList' : 'mmd:setlist.refused'), { severity: 'danger' });
       refresh.current?.();

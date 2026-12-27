@@ -23,11 +23,9 @@
       "maxBytes": 64
     },
     "speed": {
-      "enum": [
-        0.5,
-        1,
-        2
-      ]
+      "type": "number",
+      "minimum": 0.25,
+      "maximum": 2
     },
     "loop": {
       "type": "boolean"

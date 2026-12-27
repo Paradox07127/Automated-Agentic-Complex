@@ -2,7 +2,8 @@
 import { i18n } from '../../common/i18n.ts';
 import { BridgeFailure } from '../../common/bridge.ts';
 import type { ActionPlayed, ActionRow } from '../../common/c3.ts';
-import { decodePlaylist, motionID, SPEEDS } from '../../common/character.ts';
+import { playControlArg } from '../../common/play-control.ts';
+import { decodePlaylist, isSpeed, motionID } from '../../common/character.ts';
 import { isObject } from '../../common/json.ts';
 import { modValues, SETTING_ROWS } from '../../common/looks.ts';
 import { chainRefused, chainRejected, playChainArg } from '../../common/motion-chain.ts';
@@ -11,7 +12,7 @@ import type { EventSource } from '../../common/page.ts';
 import { PlaylistPlayer } from '../../common/playlist.ts';
 import { configStore } from '../config-store.ts';
 import {
-  ActionFailure, type ActionProgress, type ActionSpeed, type HostLink, type MotionEdits, type TransportOp,
+  ActionFailure, type ActionProgress, type HostLink, type MotionEdits,
 } from '../renderer/link.ts';
 import { isDance, needDance } from '../dances.ts';
 import { playChain } from '../renderer/play-chain.ts';
@@ -24,8 +25,6 @@ import { asObject, errorText } from '../../../../../protocol/ui-bridge/values.mt
 export type AvatarHost = Pick<HostLink, 'hello' | 'hidden' | 'currentCharacter' | 'currentAppearance' | 'appearances'
   | 'dressed' | 'layers' | 'hiddenLayers' | 'lastStats' | 'lastPipeline' | 'stopSpeech' | 'actions' | 'playAction' | 'stopAction' | 'playListed'
   | 'saveMotionEdits' | 'saveSwitches' | 'playChain' | 'on' | 'controlAction' | 'actionProgress' | 'livePlays' | 'linked'>;
-
-const TRANSPORT_OPS: readonly unknown[] = ['pause', 'resume', 'seek'];
 
 /** protocol.ts `ActionProgress`. */
 const progressJson = (p: ActionProgress | null) => (p === null ? null : { id: p.id, tS: p.t, durationS: p.duration, paused: p.paused });
@@ -102,6 +101,9 @@ function followCharacter(ctx: OpsContext, h: PlaylistHost): PlaylistHost {
   }
   return h;
 }
+
+/** Which dances of the setlist are beside the one it plays; none for a dance played alone. */
+export const playlistSides = (ctx: OpsContext): { previous: boolean; next: boolean } => playlistOf(ctx).player.sides;
 
 /** 舞蹈 turned off: stops the setlist and a dance (an `mmd_` action) the user played; other motions keep playing. */
 export function stopDances(ctx: OpsContext): void {
@@ -260,14 +262,14 @@ export function avatarOps(ctx: OpsContext): PageOps {
     'avatar.playAction': ([id, speed, options]) => {
       const o = options ?? null;
       const loop = isObject(o) ? o.loop ?? false : false;
-      if (typeof id !== 'string' || id === '' || typeof speed !== 'number' || !SPEEDS.includes(speed)
+      if (typeof id !== 'string' || id === '' || !isSpeed(speed)
         || (o !== null && !isObject(o)) || typeof loop !== 'boolean') {
-        throw new BridgeFailure('invalid_args', 'action id, speed 0.5, 1 or 2, and {loop?}');
+        throw new BridgeFailure('invalid_args', 'action id, speed 0.25–2, and {loop?}');
       }
       return bridged(async () => {
         if (isDance(id)) needDance(ctx);
         else if (!loop && speed === 1 && await walked(id)) return null;
-        await link.playAction(current(), id, speed as ActionSpeed, loop);
+        await link.playAction(current(), id, speed, loop);
         return null;
       }, id);
     },
@@ -275,12 +277,11 @@ export function avatarOps(ctx: OpsContext): PageOps {
       link.stopAction();
       return null;
     }),
-    'avatar.controlAction': ([op, at]) => {
-      if (!TRANSPORT_OPS.includes(op) || (op === 'seek' ? !(typeof at === 'number' && Number.isFinite(at) && at >= 0) : at !== undefined)) {
-        throw new BridgeFailure('invalid_args', 'op pause, resume or seek, and at_s ≥ 0 with seek only');
-      }
+    'avatar.controlAction': ([value]) => {
+      const control = playControlArg(value);
       return bridged(async () => {
-        await link.controlAction(op as TransportOp, at as number | undefined);
+        await link.controlAction(control);
+        if (control.op === 'rate') playlistOf(ctx).player.setSpeed(control.rate);
         return null;
       });
     },
@@ -345,7 +346,7 @@ export function avatarOps(ctx: OpsContext): PageOps {
       await link.linked().catch(() => { throw new BridgeFailure('failed', i18n.t('appMain:avatar.linkLost')); });
       if (link.hello?.capabilities.includes('actions') !== true) throw new BridgeFailure('not_implemented', UNLISTED());
       // Answers once she reports the play started; an `ack` error ends it at once.
-      const end = await playChain(link, character, start, speed as ActionSpeed, () => true);
+      const end = await playChain(link, character, start, speed, () => true);
       switch (end.kind) {
         case 'unsent': throw new BridgeFailure('not_implemented', UNLISTED());
         case 'timeout': throw new BridgeFailure('failed', i18n.t('appMain:shared.timeout'));
@@ -394,6 +395,11 @@ export function avatarOps(ctx: OpsContext): PageOps {
       h.starts += 1;
       h.player.stop();
       return { ok: true };
+    },
+    'avatar.skipPlaylist': ([by]) => {
+      if (by !== 1 && by !== -1) throw new BridgeFailure('invalid_args', '1 or -1');
+      needDance(ctx);
+      return playlistOf(ctx).player.skip(by);
     },
     'avatar.playlistState': () => {
       const h = playlistOf(ctx), character = characterId(), { items } = savedPlaylist(ctx);

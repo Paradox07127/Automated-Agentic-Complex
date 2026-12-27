@@ -102,3 +102,27 @@ test('a shuffled show that goes on plays only what its round still lacks', async
   s.hears('completed');
   assert.deepEqual([...new Set(s.played)].sort(), IDS);
 });
+
+test('the strip skips to the dances beside the one that plays, in a shuffled round back to those it has played', async () => {
+  const s = show({ loop: 'off' }), skip = (by: number) => s.call('avatar.skipPlaylist', by, 'stack');
+  assert.equal(await skip(1), false);
+  await s.call('avatar.playPlaylist');
+  assert.deepEqual([await skip(-1), await skip(1), await skip(1), await skip(-1)], [false, true, true, true]);
+  assert.deepEqual(s.played, ['mmd_a', 'mmd_b', 'mmd_c', 'mmd_b']);
+  s.hears('completed');
+  assert.equal(s.played.at(-1), 'mmd_c', 'it goes on from there');
+
+  s.save({ loop: 'all' });
+  await s.call('avatar.playPlaylist');
+  assert.equal(await skip(-1), true);
+  assert.equal(s.played.at(-1), 'mmd_e');
+
+  s.save({ loop: 'shuffle' });
+  s.played.length = 0;
+  await s.call('avatar.playPlaylist');
+  assert.equal(await skip(-1), false);
+  for (let i = 1; i < IDS.length; i += 1) await skip(1);
+  assert.deepEqual([...s.played].sort(), IDS);
+  await skip(-1);
+  assert.equal(s.played.at(-1), s.played.at(-3));
+});

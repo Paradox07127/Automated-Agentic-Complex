@@ -41,6 +41,32 @@ export class PlaylistPlayer {
     return this._state.kind !== 'playing' || this.after === this._state.index ? null : this.config.items[this.after] ?? null;
   }
 
+  /** The item before the one playing (-1) or the one after it (1), whatever `loop` says of the end of one; null for none. */
+  private beside(by: -1 | 1): number | null {
+    if (this._state.kind !== 'playing') return null;
+    const { items, loop } = this.config, { index } = this._state;
+    if (loop === 'shuffle') {
+      if (by === 1) return this.after === index ? null : this.after;
+      const round = [...this.danced], before = round[round.indexOf(items[index]!) - 1];
+      return before === undefined ? null : items.indexOf(before);
+    }
+    const to = loop === 'all' ? (index + by + items.length) % items.length : index + by;
+    return to === index || items[to] === undefined ? null : to;
+  }
+
+  get sides(): { previous: boolean; next: boolean } { return { previous: this.beside(-1) !== null, next: this.beside(1) !== null }; }
+
+  /** Plays the one beside; false for none. */
+  skip(by: -1 | 1): boolean {
+    const to = this.beside(by);
+    if (to === null) return false;
+    this.go(to);
+    return true;
+  }
+
+  /** The speed of the dances after this one. */
+  setSpeed(speed: number): void { this.config = { ...this.config, speed }; }
+
   /** `start` from the item the last show stopped at; a shuffled round keeps what it has played. */
   goOn(config: MotionPlaylist, index: number): void {
     this.config = config;
@@ -56,9 +82,7 @@ export class PlaylistPlayer {
     const s = this._state;
     if (s.kind !== 'playing' || s.playId !== playId) return;
     if (phase === 'completed') {
-      // The next one was played already: a shuffled round is over.
-      if (this.danced.has(this.config.items[this.after]!)) this.danced.clear();
-      this.play(this.after);
+      this.go(this.after);
     } else if (phase === 'rejected' || phase === 'interrupted') {
       // Any interruption, including a behavior taking the body, ends the list.
       this.end();
@@ -90,6 +114,13 @@ export class PlaylistPlayer {
     let left = [...items.keys()].filter((i) => !this.danced.has(items[i]!));
     if (left.length === 0) left = [...items.keys()].filter((i) => i !== last || items.length === 1);
     return left[Math.floor(Math.random() * left.length)]!;
+  }
+
+  /** On from the item playing. */
+  private go(index: number): void {
+    // The next one was played already: a shuffled round is over.
+    if (index === this.after && this.danced.has(this.config.items[index]!)) this.danced.clear();
+    this.play(index);
   }
 
   private play(index: number): void {

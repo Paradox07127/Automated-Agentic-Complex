@@ -1,5 +1,6 @@
 // The Companion's end of C3: on macOS it listens on <support>/run/avatar.sock and the renderer connects; on Windows it dials
 // the named pipe the renderer creates, while a renderer process runs. One connection at a time.
+import type { PlayControl } from '../../../../../protocol/ui-bridge/motion.mts';
 import { chmodSync, lstatSync, mkdirSync, rmSync } from 'node:fs';
 import { createServer, connect, type Server, type Socket } from 'node:net';
 import { dirname } from 'node:path';
@@ -40,7 +41,6 @@ export type LinkEvent =
 
 /** Where the play shown stands, `t` of `duration` seconds into the clip playing now. */
 export interface ActionProgress { playId: string; id: string; t: number; duration: number; paused: boolean }
-export type TransportOp = 'pause' | 'resume' | 'seek';
 
 type AppearanceEvent =
   | { kind: 'list'; character: string; current: string | null; options: AppearanceOption[]; atHello: boolean }
@@ -111,6 +111,15 @@ interface TouchSettings { regions: boolean; pat: boolean; pinch: boolean; greet:
 export type CommandResult = { ok: true } | { ok: false; reason: string };
 /** `play_action` and `play_chain` speeds. */
 export type ActionSpeed = C2a['play_action']['speed'];
+const controlFields = (c: PlayControl) => {
+  switch (c.op) {
+    case 'seek': return { op: c.op, at_s: c.at };
+    case 'rate': return { op: c.op, rate: c.rate };
+    case 'loop': return { op: c.op, ...(c.part && { from_s: c.part[0], to_s: c.part[1] }) };
+    case 'shift': return { op: c.op, by_s: c.by };
+    default: return { op: c.op };
+  }
+};
 /** A message that takes a `req`, without it: command() numbers it. */
 type Command = { [K in keyof C2a]: 'req' extends keyof C2a[K] ? Omit<C2a[K], 'req'> : never }[keyof C2a];
 /** What the renderer plays her motions by of agentd's GET /behavior/motion_edits. */
@@ -945,13 +954,13 @@ export class HostLink {
 
   private get newest(): SentPlay | undefined { return [...this.sent.values()].at(-1); }
 
-  /** Pauses, resumes or seeks to `at` seconds the play shown; resolves on her `ack` ok. */
-  controlAction(op: TransportOp, at?: number): Promise<void> {
+  /** Acts on the play shown; resolves on her `ack` ok. */
+  controlAction(control: PlayControl): Promise<void> {
     const c = this.listing('actions'), shown = this.shown;
     if (c === null) return Promise.reject(unsupported());
     if (shown === null) return Promise.reject(new ActionFailure('not_playing', i18n.t('appMain:link.notPlaying')));
     return new Promise((resolve, reject) => {
-      this.command(c, { v: 1, type: 'control_action', play_id: shown.playId, op, ...(op === 'seek' && { at_s: at }) }, (r) => {
+      this.command(c, { v: 1, type: 'control_action', play_id: shown.playId, ...controlFields(control) }, (r) => {
         if (r.ok) return resolve();
         reject(r.reason === 'busy' ? new ActionFailure('busy', i18n.t('appMain:link.dragged')) : refusal(r.reason, '', i18n.t('appMain:link.notDone')));
       });

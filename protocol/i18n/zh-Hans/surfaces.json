@@ -125,6 +125,13 @@
     "close": "关闭标注",
     "dismissFailed": "未能关闭标注：{{reason}}"
   },
+  "dance": {
+    "title": "舞蹈播放条",
+    "previous": "上一支",
+    "next": "下一支",
+    "stop": "停止跳舞",
+    "failed": "没有成功：{{reason}}"
+  },
   "photo": {
     "saved": "已保存",
     "capturing": "拍摄中…",

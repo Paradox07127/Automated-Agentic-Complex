@@ -12,7 +12,7 @@ import { StackErrorBoundary } from './surfaces/desktop/StackErrorBoundary';
 import { applyInitialTheme } from './shell/useSystemTheme';
 
 // Native loads each desktop panel with its own hash path: `#/bubble`, `#/chip`, `#/dock`, `#/mood`, `#/cmd`, `#/console`,
-// `#/camera`, `#/resize`, `#/photo`, `#/annotate`, `#/title`, `#/grant`, `#/cards`, `#/collab`. Each panel loads only its own Root's chunk.
+// `#/camera`, `#/resize`, `#/photo`, `#/annotate`, `#/title`, `#/grant`, `#/cards`, `#/dance`, `#/collab`. Each panel loads only its own Root's chunk.
 const path = window.location.hash.replace(/^#/, '').split('?')[0];
 
 await loadFakeBridge();
@@ -38,6 +38,7 @@ const ROOTS: Record<string, () => RootModule> = {
   '/title': () => import('./surfaces/desktop/TitleRoot').then((m) => ({ default: m.TitleRoot })),
   '/grant': () => import('./surfaces/desktop/GrantRoot').then((m) => ({ default: m.GrantRoot })),
   '/cards': () => import('./surfaces/desktop/CardsRoot').then((m) => ({ default: m.CardsRoot })),
+  '/dance': () => import('./surfaces/desktop/DanceRoot').then((m) => ({ default: m.DanceRoot })),
   '/collab': () => import('./surfaces/desktop/CollabBar').then((m) => ({ default: m.CollabBar })),
 };
 const loader = ROOTS[path ?? ''];

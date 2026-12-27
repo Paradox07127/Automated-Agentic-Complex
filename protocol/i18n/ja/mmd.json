@@ -68,7 +68,6 @@
     "fix": "「{{title}}」：{{why}}"
   },
   "inspector": {
-    "offset": "オフセット <b>{{value}} s</b>",
     "aria": "現在のダンス",
     "mapped_other": "表情 <b>{{count}}</b> 種をマッピング済み",
     "danceBlink": "ダンスのまばたきを使用",
@@ -77,6 +76,8 @@
     "fov": "視野角 {{from}}–{{to}}°",
     "opsAria": "ダンス操作",
     "changeAudio": "オーディオを変更",
+    "offsetTip": "数字が大きいほど音楽が早くなります",
+    "offsetFailed": "音楽オフセットを保存できません：{{reason}}",
     "rename": "名前を変更",
     "remove": "削除…"
   },
@@ -114,6 +115,14 @@
     "preview": "ページ内プレビュー",
     "body": "ボディ",
     "cuts": "カメラのカット",
+    "frameBefore": "1 フレーム戻る（,）",
+    "frameAfter": "1 フレーム進む（.）",
+    "cutBefore": "前のショット（↑）",
+    "cutAfter": "次のショット（↓）",
+    "part": "一部を繰り返す",
+    "partStart": "ここから繰り返す（[）",
+    "partEnd": "ここまで繰り返す（]）",
+    "partClear": "繰り返しをやめる",
     "progress": "再生位置"
   },
   "note": {

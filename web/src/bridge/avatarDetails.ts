@@ -32,7 +32,7 @@ export interface MotionPlaylist {
   items: string[];
   /** `shuffle` plays every item once a round in a random order, round after round. */
   loop: 'off' | 'one' | 'all' | 'shuffle';
-  speed: 0.5 | 1 | 2;
+  speed: number;
 }
 
 /** `avatar.playPlaylist`: `reason` is `empty` (no item she can play from `start` on, or no show to `resume`) or `not_started` (the avatar took nothing). */

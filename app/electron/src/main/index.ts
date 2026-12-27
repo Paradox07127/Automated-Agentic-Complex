@@ -103,6 +103,7 @@ import { coalescedRestart, cutOff, ProcessHistory } from './ops/supervisor.ts';
 import { runAgentdTool, stopTools as stopRunningTools } from './ops/tools.ts';
 import { HelperSupervisor } from './helper/supervisor.ts';
 import { WorkspaceWatch } from './helper/workspace.ts';
+import { playlistSides } from './ops/avatar.ts';
 import { Overlays } from './overlays.ts';
 import {
   nodePorts, type PackagedLaunch, packagedConfigPath, packagedContents, preparePackaged, type PreparingView, webRoot,
@@ -115,7 +116,7 @@ import {
   traits, watchForeground,
 } from './platform/index.ts';
 import { displayCache, DisplayKeys, placementScale } from './platform/screens.ts';
-import { previewLook } from '../common/camera-model.ts';
+import { previewLook, renderSettings } from '../common/camera-model.ts';
 import { PreviewController, opFailureRecord } from './preview/controller.ts';
 import { loadMotionLibrary } from './preview/library.ts';
 import { activeDevice, PipeTransport } from './preview/pipe.ts';
@@ -658,6 +659,8 @@ const preview = previewTransport ? new PreviewController({
   look: () => previewLook(readObject(), shellPlatform()),
   dance: (character, id, signal) => danceFolder(character, id, signal),
 }) : null;
+const danceVolume = () => renderSettings(readObject(), shellPlatform()).dance_volume as number;
+preview?.setVolume(danceVolume());
 const shownCharacter = () => currentCharacterOf(switcher, hostLink, launched);
 /** The renderer restart after a package write; the preview keeps each action's old bundle until told. */
 const restartAfterPackageChange = () => { void renderer.restart(); preview?.packagesChanged(); };
@@ -702,6 +705,17 @@ const danceNotice = async (text: 'danceMaking' | 'danceNotMade', id: string): Pr
   const { entries } = await dances!.list() as { entries: { id: string; title: string }[] };
   desktop?.notice(i18n.t(`appMain:character.${text}`, { name: entries.find((e) => e.id === id)?.title ?? id }), text === 'danceMaking');
 };
+/** The dance she plays on the desktop, for the player's strip. */
+let dancing: string | null = null;
+hostLink.on(async (e) => {
+  if (e.kind !== 'actionProgress') return;
+  const id = e.progress !== null && isDance(e.progress.id) ? e.progress.id : null, play = id && e.progress!.playId;
+  if (play === dancing) return;
+  dancing = play;
+  if (id === null) return overlays.dance?.plays(null);
+  const { entries } = await dances!.list().catch(() => ({ entries: [] })) as { entries: { id: string; title: string }[] };
+  if (dancing === play) overlays.dance?.plays({ id, title: entries.find((d) => d.id === id)?.title ?? id, ...playlistSides(mainCtx!) });
+});
 // Only a setlist's dance is answered so: the one who asked for a single one hears why.
 hostLink.on((e) => {
   if (e.kind === 'message' && e.message.type === 'action_played' && e.message.reason === 'dance_not_made') void danceNotice('danceNotMade', e.message.id);
@@ -809,6 +823,11 @@ function settingsKeysChanged(keys: string[]): void {
   if (['plugins.card_game', 'voice_provider'].some((key) => keys.includes(key)) && agentdState.kind === 'running') downloadNeeded();
   if (keys.includes('render_camera_auto_closeup')) camera.closeup.end();
   if (keys.includes('switch_title') && peekObject().switch_title === false) titleOverlay.stop();
+  if (keys.includes('dance_volume')) {
+    preview?.setVolume(danceVolume());
+    overlays.dance?.volumeChanged();
+  }
+  if (keys.includes('desktop_dance_bar') && peekObject().desktop_dance_bar === false) overlays.dance?.stop();
   if (keys.includes('dance_cache_gb')) void dances?.trim().catch((e: unknown) => companionLog(`AVATAR dance cache not trimmed: ${errorText(e)}`));
 }
 const sharedBlacklist = readsUser || process.argv.includes('--control')
@@ -1814,6 +1833,11 @@ void app.whenReady().then(async () => {
     placer.start();
     overlays.start({ placer, avatar: hostLink, captureDir: CAPTURE_DIR, live: () => live, helper, agentd: agentdClient, log: companionLog,
       acting: targets => collaboration.makeWay(targets),
+      dance: { enabled: () => !stopping && !hostLink.hidden && readObject().desktop_dance_bar !== false, volume: danceVolume, setVolume: (volume) => {
+        saveSettings(configPath, { dance_volume: volume });
+        sendLiveRender(hostLink, readObject(), ['dance_volume'], () => { void renderer.restart(); }, companionLog);
+        settingsKeysChanged(['dance_volume']);
+      } },
       captureSaved: (file) => {
         const saved = new Notification({ title: i18n.t('appMain:capture.saved'), body: file });
         saved.on('click', () => shell.showItemInFolder(join(CAPTURE_DIR, file)));

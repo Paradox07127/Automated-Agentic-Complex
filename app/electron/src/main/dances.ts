@@ -81,7 +81,7 @@ export class Dances {
   changed(): void { this.listed = null; }
 
   /** dance_tool `command` that changes the song `id`. */
-  async change(command: 'rename' | 'remove' | 'restore' | 'media', id: string, args: string[] = []): Promise<Record<string, unknown>> {
+  async change(command: 'rename' | 'remove' | 'restore' | 'media' | 'offset', id: string, args: string[] = []): Promise<Record<string, unknown>> {
     const line = await this.tool([command, '--library', this.library, `--action=${id}`, ...args]);
     this.changed();
     return line;

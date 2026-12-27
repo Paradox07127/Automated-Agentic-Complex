@@ -98,3 +98,10 @@ for (const hash of PAGES)
     await lengthen(page);
     expect(await faults(page)).toEqual([]);
   });
+
+test('a slider shorter than the browser\'s own one takes no click meant for the control beside it', async ({ page }) => {
+  await open(page, 'character?pane=mmd&songs=3');
+  const reading = page.getByRole('group', { name: '桌面演出' }).getByRole('button', { name: /^播放速度/ });
+  await reading.click({ timeout: 5000 });
+  await expect(page.getByRole('textbox', { name: '播放速度' }).or(page.getByRole('spinbutton', { name: '播放速度' }))).toBeFocused();
+});

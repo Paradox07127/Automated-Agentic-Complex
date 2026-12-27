@@ -3,6 +3,7 @@ import { asObject, clamp } from '../../../../../protocol/ui-bridge/values.mts';
 import { i18n } from '../../common/i18n.ts';
 import { BridgeFailure } from '../../common/bridge.ts';
 import { finite, isObject, utf8Bytes } from '../../common/json.ts';
+import { playControlArg } from '../../common/play-control.ts';
 import type { GeneratedFiles } from '../preview/controller.ts';
 import type { CameraView } from '../preview/session.ts';
 import type { PageOps, OpsContext } from './context.ts';
@@ -54,10 +55,7 @@ export function previewOps(ctx: OpsContext): PageOps {
     'avatar.preview.onPosition': (args, page) => watch('avatar.preview.onPosition', host('avatar.preview.onPosition').position)(args, page),
     'avatar.preview.control': async ([c]) => {
       const preview = host('avatar.preview.control');
-      if (!isObject(c) || !(c.op === 'pause' || c.op === 'resume' || (c.op === 'seek' && finite(c.at)))) {
-        throw new BridgeFailure('invalid_args', "{op: 'pause' | 'resume'} | {op: 'seek', at: finite seconds}");
-      }
-      preview.control(c.op === 'seek' ? { op: 'seek', at: c.at as number } : { op: c.op });
+      preview.control(playControlArg(c));
       return null;
     },
     'avatar.preview.facial': ([id]) => {

@@ -20,6 +20,7 @@
   position: relative;
   z-index: 1;
   flex: 1;
+  min-width: 0;
   height: 100%;
   margin: 0;
   background: none;

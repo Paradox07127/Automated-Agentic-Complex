@@ -1,5 +1,5 @@
 // The overlay pages' own state and input; each page is served only its ops.
-import type { CameraValue } from '../../../protocol/ui-bridge/desktop.mts';
+import type { CameraValue, DanceBarState } from '../../../protocol/ui-bridge/desktop.mts';
 import type { GrantGuideState } from '../../../protocol/ui-bridge/shell.mts';
 import type { Region } from './desktop';
 import type { Unsubscribe } from './protocol';
@@ -82,6 +82,16 @@ export interface PhotoOps {
   reveal(): Promise<void>;
   /** Hides the overlay. */
   close(): Promise<void>;
+}
+
+// `dance.*`: the dance player's strip.
+export type { DanceBarState };
+
+export interface DanceOps {
+  /** The dance that plays first, then each change. */
+  onState(cb: (s: DanceBarState) => void): Unsubscribe;
+  /** The setting 舞蹈音量, 0–1. */
+  setVolume(volume: number): Promise<void>;
 }
 
 // `grant.*`: the 拖进系统设置 card's page (macOS), the app to drag into a System Settings privacy list or choose under its +.

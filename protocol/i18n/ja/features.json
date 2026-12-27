@@ -423,10 +423,16 @@
     "transport": {
       "label": "プレーヤー",
       "progress": "再生位置",
+      "volume": "ダンスの音量",
+      "mute": "ミュート",
+      "unmute": "ミュート解除",
       "failed": {
         "pause": "一時停止できません：{{reason}}",
         "resume": "再開できません：{{reason}}",
-        "seek": "移動できません：{{reason}}"
+        "seek": "移動できません：{{reason}}",
+        "rate": "速度を変更できません：{{reason}}",
+        "loop": "この部分を繰り返せません：{{reason}}",
+        "shift": "音楽を動かせません：{{reason}}"
       }
     },
     "motionEdit": {

@@ -171,6 +171,21 @@ class DanceToolTests(unittest.TestCase):
         self.assertEqual((back["id"], duplicate["reason"]), (action, "already_imported"))
         self.assertEqual(self.listed()[action]["title"], "renamed")
 
+    def test_music_moved_in_its_dance_keeps_the_bake_and_is_the_same_when_the_song_is_made_again(self):
+        self.installed()
+        [song, silent] = self.add((self.vmd("one"), self.wav("song.wav")), (self.vmd("two", 2), None)); action = song["id"]
+        folder = self.bake(action); music = folder.parent / "music.wav"; body = (folder / "body.keys").stat().st_mtime_ns; before = music.read_bytes()
+        self.tool("offset", "--action", action, "--bgm-start", -.25)
+        moved = music.read_bytes(); lead = 44 + 12000 * 4
+        self.assertEqual((moved[44:lead], moved[lead:lead + 4000], len(moved)), (bytes(48000), before[44:4044], len(before)))
+        self.assertEqual((self.bake(action), (folder / "body.keys").stat().st_mtime_ns), (folder, body))
+        self.assertEqual(self.tool("detail", "--character", "fixture", "--action", action, "--limit", GB)["detail"]["bgm"]["offset_s"], -.25)
+        self.tool("trim", "--limit", 0); self.bake(action)
+        self.assertEqual(music.read_bytes(), moved)
+        self.tool("trim", "--limit", 0); self.tool("offset", "--action", action, "--bgm-start", 0); self.bake(action)
+        self.assertEqual(music.read_bytes(), before, "moved while the cache had let it go")
+        self.assertEqual(self.refused("offset", "--action", silent["id"], "--bgm-start", 1), "no_source")
+
     def test_music_changed_while_a_song_is_being_made_is_in_the_song(self):
         library = self.installed()
         for name, before, after in (("none before", None, "new.wav"), ("other music before", "old.wav", "new.wav"), ("none after", "old.wav", None)):

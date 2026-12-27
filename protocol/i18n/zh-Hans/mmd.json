@@ -68,7 +68,6 @@
     "fix": "「{{title}}」：{{why}}"
   },
   "inspector": {
-    "offset": "偏移 <b>{{value}} s</b>",
     "aria": "当前舞蹈",
     "mapped_other": "<b>{{count}}</b> 种表情已映射",
     "danceBlink": "沿用舞蹈眨眼",
@@ -77,6 +76,8 @@
     "fov": "视场角 {{from}}–{{to}}°",
     "opsAria": "舞蹈操作",
     "changeAudio": "更换音频",
+    "offsetTip": "数字越大，音乐越早",
+    "offsetFailed": "音乐偏移没有保存：{{reason}}",
     "rename": "重命名",
     "remove": "删除…"
   },
@@ -114,6 +115,14 @@
     "preview": "页内预览",
     "body": "身体",
     "cuts": "镜头切点",
+    "frameBefore": "退一帧（,）",
+    "frameAfter": "进一帧（.）",
+    "cutBefore": "上一个镜头（↑）",
+    "cutAfter": "下一个镜头（↓）",
+    "part": "重复一段",
+    "partStart": "从这里开始重复（[）",
+    "partEnd": "重复到这里（]）",
+    "partClear": "取消重复",
     "progress": "播放进度"
   },
   "note": {

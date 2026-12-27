@@ -179,3 +179,7 @@ export function inboxFeed(load: () => Promise<unknown>, take: (value: InboxSnaps
   };
   return { read, receive, cancel };
 }
+
+/** `dance.onState`: the dance she plays on the desktop, which of the setlist's are beside it, the music's level 0–1 and whether the
+ *  pointer rests over the strip. */
+export interface DanceBarState { id: string; title: string; previous: boolean; next: boolean; volume: number; near: boolean }

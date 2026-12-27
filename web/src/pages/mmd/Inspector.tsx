@@ -1,37 +1,31 @@
 import { Trans, useTranslation } from 'react-i18next';
 import type { MmdDetail, MmdEntry } from '../../bridge';
 import { useDevMode } from '../../shell/devMode';
-import { Btn } from '../../ui';
+import { Btn, NumberField } from '../../ui';
+import type { Offset } from './useOffset';
 import styles from './Inspector.module.css';
-
-const offsetText = (s: number) => `${s < 0 ? '−' : ''}${Math.abs(s).toFixed(2)}`;
 
 interface InspectorProps {
   entry: MmdEntry;
   /** `mmd.detail` of it; null while it is read, when no character has it baked, and when the read failed. */
   detail: MmdDetail | null;
+  offset: Offset;
   editOff: string | null;
   onMedia: () => void;
   onRename: () => void;
   onRemove: () => void;
 }
 
-export function Inspector({ entry, detail, editOff, onMedia, onRename, onRemove }: InspectorProps) {
+export function Inspector({ entry, detail, offset, editOff, onMedia, onRename, onRemove }: InspectorProps) {
   const { t } = useTranslation(['mmd', 'common', 'features']);
   const dev = useDevMode();
   const face = detail?.face;
   const cam = detail?.camera;
-  const offset = detail?.bgm?.offsetS;
   const b = { b: <b /> };
   return (
     <section className={styles.insp} data-theme="dark" aria-label={t('inspector.aria')} data-mmd-detail={entry.id}>
       {detail && (
         <p className={styles.facts}>
-          {offset != null && (
-            <span data-fact="bgm">
-              <Trans t={t} i18nKey="inspector.offset" values={{ value: offsetText(offset) }} components={b} />
-            </span>
-          )}
           {face && (
             <>
               {dev && (
@@ -51,6 +45,12 @@ export function Inspector({ entry, detail, editOff, onMedia, onRename, onRemove 
             </>
           )}
         </p>
+      )}
+      {offset.value !== null && (
+        <div className={styles.offset} data-fact="bgm">
+          <span title={t('inspector.offsetTip')}>{t('import.offset')}</span>
+          <NumberField label={t('import.offset')} size="sm" step={0.05} format={(s) => s.toFixed(2)} unit={t('import.seconds')} value={offset.value} disabled={editOff != null} disabledReason={editOff ?? ''} onChange={(s) => offset.set(s ?? 0)} />
+        </div>
       )}
       <div className={styles.ops} role="group" aria-label={t('inspector.opsAria')}>
         <Btn size="xs" disabled={editOff != null} disabledReason={editOff ?? ''} onClick={onMedia}>

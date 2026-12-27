@@ -183,6 +183,17 @@
       },
       "additionalProperties": false
     },
+    "music": {
+      "type": "object",
+      "properties": {
+        "gain": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        }
+      },
+      "additionalProperties": false
+    },
     "cloth": {
       "type": "object",
       "properties": {
@@ -312,6 +323,11 @@
     {
       "required": [
         "steps"
+      ]
+    },
+    {
+      "required": [
+        "music"
       ]
     },
     {

@@ -47,7 +47,7 @@ When it says "Imported" and the dance is in the list, it worked. She carries on 
 
 1. Click a dance in the "Dance Library".
 2. Under "On Desktop" at the bottom left, choose where she dances.
-3. Click "Play on Desktop". Before that you can choose the speed (0.5×, 1×, 2×), and change "Once" to "Loop" to have her keep dancing.
+3. Click "Play on Desktop". Drag the slider for the speed, from 0.25× to 2×, or click the number to type one; it changes at once, also halfway through a dance. Change "Once" to "Loop" to have her keep dancing.
 
 After an import, the new dances get ready in the background for your current Operator. One that is not ready yet takes a few seconds, up to about 20, the first time she dances it; the stage shows the progress. A dance that is ready is kept, so it starts at once the next time.
 
@@ -71,7 +71,11 @@ While she dances full screen on the desktop, hold ⌘ (Alt on Windows) and use t
 
 This works on a dance's own camera too, whose moves go on as usual. It lasts until the dance ends and doesn't change her everyday camera.
 
-**To stop**: click "Stop on Desktop" on this page, or click "Stop Motion" in the [Quick Wheel](../her/wheel.en.md).
+### The player bar on the desktop
+
+While she dances on the desktop, a player bar sits at the bottom of the screen: pause, jump, change the volume or stop, and with several dances in a row, go to the previous or the next one. It shows for a few seconds at the start, then again when the pointer is there or the dance is paused. To do without it, turn off "Dance Player Bar" in [Settings › Desktop](app:settings/desktop/beh.danceBar).
+
+**To stop**: click "Stop Dancing" at the right of the player bar, click "Stop on Desktop" on this page, or click "Stop Motion" in the [Quick Wheel](../her/wheel.en.md).
 
 ## What's in the Dance Library
 
@@ -79,13 +83,15 @@ This works on a dance's own camera too, whose moves go on as usual. It lasts unt
 
 Dances are shared by all Operators, and you can keep as many as you like. When there are many, use the search box. A dance she can't do says why on its line.
 
-Open a dance to see its music offset, how she blinks, and three buttons ([Developer Mode](app:settings/about/dev) adds the number of expressions, the camera cuts and the field of view):
+Open a dance to see how she blinks, a music offset you can change, and three buttons ([Developer Mode](app:settings/about/dev) adds the number of expressions, the camera cuts and the field of view):
 
 | Button | Effect |
 | --- | --- |
-| Change Audio | Use another piece of music, or choose "No Audio" to remove it. Fill in the offset again here |
+| Change Audio | Use another piece of music, or choose "No Audio" to remove it |
 | Rename | 1 to 64 characters |
 | Delete… | Deletes it from all Operators |
+
+**Music and moves don't match**: while she dances, click − and ＋ of "Music Offset", 0.05 seconds at a time, and hear it at once; or type a number. The larger the number, the earlier the music. It is saved by itself, without choosing the music again.
 
 > [!WARNING]
 > After a delete, you can click "Undo" while the notice is shown. After that, to dance it again, import it again from the original files.
@@ -94,7 +100,10 @@ Open a dance to see its music offset, how she blinks, and three buttons ([Develo
 
 The timeline under the stage has three tracks: "Body", "Camera" and "Music". The yellow line is the current position.
 
-- Drag it to jump elsewhere. After clicking the timeline, press ← or → to jump 5 seconds at a time, and Space to play or pause.
+- Drag it to jump elsewhere. After clicking the timeline, press ← or → to jump 5 seconds at a time (1 second with Shift), and Space to play or pause.
+- The four small buttons under the dance's name are the previous shot, one frame back, one frame forward and the next shot; on the keyboard, ↑ , . ↓.
+- To go over one part: at its start click "AB", at its end click it again, and she repeats what lies between. Drag the yellow A and B to change it. Click "AB" once more to stop repeating. On the keyboard, [ and ] set the start and the end.
+- The speaker and the slider at the right are the dance volume, for the desktop and the preview alike; click the speaker to mute, and again to bring the sound back.
 - When she is dancing this dance on the desktop, the timeline follows the desktop, and dragging moves her on the desktop; otherwise it is the in-page preview.
 - After you select a dance, the in-page preview waits at the start. Click the timeline and press Space to make it move.
 
@@ -109,7 +118,7 @@ Put several dances in a row and dance them one after another.
 | Setting | Choices |
 | --- | --- |
 | Repeat | No Repeat, Repeat One, Repeat All, Shuffle |
-| Speed | 0.5×, 1×, 2× |
+| Speed | 0.25× to 2× |
 
 "Shuffle" plays every dance once, then goes on in a new order, until you stop her.
 

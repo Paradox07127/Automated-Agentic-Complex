@@ -425,10 +425,16 @@
     "transport": {
       "label": "Player",
       "progress": "Playback position",
+      "volume": "Dance Volume",
+      "mute": "Mute",
+      "unmute": "Unmute",
       "failed": {
         "pause": "Can’t pause: {{reason}}",
         "resume": "Can’t resume: {{reason}}",
-        "seek": "Can’t jump: {{reason}}"
+        "seek": "Can’t jump: {{reason}}",
+        "rate": "Can’t change the speed: {{reason}}",
+        "loop": "Can’t repeat this part: {{reason}}",
+        "shift": "Can’t move the music: {{reason}}"
       }
     },
     "motionEdit": {

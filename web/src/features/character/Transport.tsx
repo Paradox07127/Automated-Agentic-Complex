@@ -1,5 +1,6 @@
-import { useEffect, useRef, useState, type HTMLAttributes, type KeyboardEvent, type PointerEvent } from 'react';
+import { useEffect, useRef, useState, type HTMLAttributes, type KeyboardEvent, type PointerEvent, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
+import type { PlayControl } from '../../../../protocol/ui-bridge/motion.mts';
 import { clamp } from '../../../../protocol/ui-bridge/values.mts';
 import { getBridge, type ActionProgress } from '../../bridge';
 import { bridgeFailure, shellReason } from '../../domain/errorText';
@@ -8,8 +9,9 @@ import { Icon } from '../../ui';
 import type { Toast } from '../../shell/feedback';
 import styles from './Transport.module.css';
 
-export type TransportOp = 'pause' | 'resume' | 'seek';
+/** Seconds an arrow key moves; with Shift, FINE_S. */
 const STEP_S = 5;
+const FINE_S = 1;
 
 /** While `still` holds, a report that moves only `tS` leaves the owner as it is: `Transport` reads it itself. */
 export function useActionTransport(toast: Toast, still?: { readonly current: boolean }) {
@@ -24,13 +26,14 @@ export function useActionTransport(toast: Toast, still?: { readonly current: boo
       }),
     [],
   );
-  const control = (op: TransportOp, at?: number) => {
-    if (at !== undefined) setSeek({ at, taken: false });
-    void getBridge().avatar.controlAction(op, at).then(
+  const control = (c: PlayControl) => {
+    const at = c.op === 'seek' ? c.at : null;
+    if (at !== null) setSeek({ at, taken: false });
+    void getBridge().avatar.controlAction(c).then(
       () => setSeek((s) => (s && s.at === at ? { ...s, taken: true } : s)),
       (e: unknown) => {
         setSeek(null);
-        if (bridgeFailure(e).code !== 'not_playing') toast(t(`character.transport.failed.${op}`, { reason: shellReason(e) }), { severity: 'danger' });
+        if (bridgeFailure(e).code !== 'not_playing') toast(t(`character.transport.failed.${c.op}`, { reason: shellReason(e) }), { severity: 'danger' });
       },
     );
   };
@@ -79,7 +82,7 @@ export function useSeekBar(now: number | null, total: number, seek: (at: number)
     },
     onKeyDown: (e: KeyboardEvent<HTMLDivElement>) => {
       if (now === null) return;
-      if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') seek(clamp(now + (e.key === 'ArrowLeft' ? -STEP_S : STEP_S), 0, total));
+      if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') seek(clamp(now + (e.key === 'ArrowLeft' ? -1 : 1) * (e.shiftKey ? FINE_S : STEP_S), 0, total));
       else if (e.key === ' ') toggle();
       else return;
       e.preventDefault();
@@ -88,17 +91,28 @@ export function useSeekBar(now: number | null, total: number, seek: (at: number)
   return { t: now === null ? 0 : clamp(drag ?? now, 0, total), dragging: drag !== null, bar };
 }
 
-export function Transport({ progress, onControl, seeking }: { progress: ActionProgress; onControl: (op: TransportOp, at?: number) => void; seeking?: boolean }) {
+interface TransportProps {
+  progress: ActionProgress;
+  onControl: (c: PlayControl) => void;
+  seeking?: boolean;
+  /** The keys beside the pause key. */
+  previous?: ReactNode;
+  next?: ReactNode;
+}
+
+export function Transport({ progress, onControl, seeking, previous, next }: TransportProps) {
   const { t: tr } = useTranslation(['features', 'common']);
   const { durationS: total, paused } = progress;
   const [own, setOwn] = useState<ActionProgress | null>(null);
   useEffect(() => getBridge().avatar.onActionProgress(setOwn), []);
   const now = !seeking && own?.id === progress.id ? own.tS : progress.tS;
-  const toggle = () => onControl(paused ? 'resume' : 'pause');
-  const { t, dragging, bar } = useSeekBar(now, total, (at) => onControl('seek', at), toggle);
+  const toggle = () => onControl({ op: paused ? 'resume' : 'pause' });
+  const { t, dragging, bar } = useSeekBar(now, total, (at) => onControl({ op: 'seek', at }), toggle);
   return (
     <div role="group" aria-label={tr('character.transport.label')} className={styles.tr} data-transport="" data-paused={paused || undefined}>
+      {previous}
       <PlayKey paused={paused} onToggle={toggle} />
+      {next}
       <span className={styles.time} aria-hidden="true">
         <b>{minSec(t)}</b>
         <span className={styles.of}> / </span>

@@ -1,10 +1,9 @@
 // The bridge's `avatar` ops: her stats, the desktop play and its transport, and the character page's live preview.
 import type { RenderSample } from '../domain/system';
 import type { AvatarAction, AvatarDetails, AvatarSwitchReply, PlaylistPlayResult, PlaylistState } from './avatarDetails';
-import type { MotionAvatarOps, PreviewControl, PreviewPosition, PreviewView } from './motionOverrides';
+import type { PlayControl } from '../../../protocol/ui-bridge/motion.mts';
+import type { MotionAvatarOps, PreviewPosition, PreviewView } from './motionOverrides';
 import type { Unsubscribe } from './protocol';
-
-export type ActionSpeed = 0.5 | 1 | 2;
 
 /** Where the desktop play `playAction` started last stands: `tS` of `durationS` seconds into the clip playing now. */
 export interface ActionProgress {
@@ -31,8 +30,8 @@ interface PreviewOps {
   view(v: PreviewView): Promise<void>;
   /** `{ fraction }` 0–1 while a load builds her anew; null once none does (drawn, failed, replaced). A clip change reports none. */
   onProgress(cb: (p: { fraction: number } | null) => void): Unsubscribe;
-  /** Pauses, resumes or seeks (seconds) the stage preview; nothing without one. */
-  control(c: PreviewControl): Promise<void>;
+  /** Acts on the stage preview; nothing without one, but `rate` also holds for those after it. */
+  control(c: PlayControl): Promise<void>;
   /** The stage preview's playhead while it is on screen; null once there is none (another show, hidden, failed). */
   onPosition(cb: (p: PreviewPosition | null) => void): Unsubscribe;
   /** Holds emotion pose `id` (`character.expressions`) on her face over the shown action until null; true once drawn, false before a show. */
@@ -53,16 +52,16 @@ export type AvatarOps = MotionAvatarOps & {
   stopSpeech(): Promise<void>;
   actions(): Promise<AvatarAction[]>;
   /**
-   * `loop` plays it until `stopAction`, which ends the play this started last, at once when none
-   * plays; main surface only.
+   * `speed` is SPEED_MIN–SPEED_MAX. `loop` plays it until `stopAction`, which ends the play this started last, at once when none
+   * plays.
    */
-  playAction(id: string, speed: ActionSpeed, o?: { loop?: boolean }): Promise<void>;
+  playAction(id: string, speed: number, o?: { loop?: boolean }): Promise<void>;
   stopAction(): Promise<void>;
   /**
-   * Pauses, resumes or seeks to `atS` that play; `not_implemented` when her renderer does not list `action_transport`, `not_playing`
-   * when none plays; main surface only.
+   * Acts on that play; `not_implemented` when her renderer does not list `action_transport`, `not_playing` when none plays. A `rate`
+   * also holds for the dances after it in the setlist.
    */
-  controlAction(op: 'pause' | 'resume' | 'seek', atS?: number): Promise<void>;
+  controlAction(c: PlayControl): Promise<void>;
   /** That play as it stands, then each report; null once it ends. Nothing while her renderer reports none. */
   onActionProgress(cb: (p: ActionProgress | null) => void): Unsubscribe;
   /** `character` is the one the page shows; another current character rejects with `character_changed`, as do the calls below that take one. */
@@ -75,6 +74,8 @@ export type AvatarOps = MotionAvatarOps & {
   playPlaylist(o?: { start?: number } | { resume: true }): Promise<PlaylistPlayResult>;
   stopPlaylist(): Promise<{ ok: true }>;
   playlistState(): Promise<PlaylistState>;
+  /** The dance before (-1) or after (1) the one the setlist plays; false for none. The dance player's strip only. */
+  skipPlaylist(by: -1 | 1): Promise<boolean>;
   preview: PreviewOps;
   /** The last sample, then each new reading. A lost renderer clears the readings. */
   onStats(cb: (s: RenderSample | null) => void): Unsubscribe;

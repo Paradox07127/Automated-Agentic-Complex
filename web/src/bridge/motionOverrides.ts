@@ -1,7 +1,6 @@
 // `avatar.motionOverrides.*`, `avatar.playChain` and `avatar.preview.sequence` types, re-exported by protocol.ts.
 import type { ModSettingsOps } from './modSettings';
 import type { MotionChainOps } from './motionChain';
-import type { ActionSpeed } from './protocol';
 
 /** One clip of a pool and its relative weight, above 0 up to 100000. */
 export interface MotionPoolEntry {
@@ -32,7 +31,7 @@ interface MotionOverridesReply {
 /** `avatar.playChain`: plays the chain that starts at `start` once on the desktop; resolves once she has started it. */
 interface PlayChainRequest {
   start: string;
-  speed?: ActionSpeed;
+  speed?: number;
 }
 
 /** `avatar.preview.sequence`: 1–32 clips played in order in the live preview, `blend_s` one shorter, each 0–2 s. */
@@ -55,9 +54,6 @@ export interface PreviewView {
   frame?: [number, number, number, number];
   silhouette?: number;
 }
-
-/** `avatar.preview.control` of a stage preview. */
-export type PreviewControl = { op: 'pause' } | { op: 'resume' } | { op: 'seek'; at: number };
 
 /** A stage preview's playhead: `t` seconds of `duration` into her clip. */
 /** `action`: the dance the stage load plays. */

@@ -45,11 +45,11 @@ test('only the main document receives local file channels', () => {
 
 test('an argument the page leaves out reaches the op as left out, and an answer without a value comes back as null', async () => {
   const told: unknown[][] = [];
-  const avatar = { hello: {}, controlAction: async (...a: unknown[]) => { told.push(a); } };
+  const avatar = { hello: {}, currentCharacter: 'aster', playAction: async (...a: unknown[]) => { told.push(a); } };
   const ops = new Map(Object.entries(avatarOps({ surface: 'main', avatar } as unknown as OpsContext)));
   g.window = {};
   installBridge(boot('main', 'mac', { avatar: true, control: true }, 'zh-Hans', false), async (op, args) =>
     handle('main', { mainFrame: true, origin: ORIGIN }, structuredClone({ op, args }), ops, new PageSession(() => {})), () => {}, () => {});
-  assert.equal(await g.window.agenticComplex.avatar.controlAction('pause', undefined), null);
-  assert.deepEqual(told, [['pause', undefined]]);
+  assert.equal(await g.window.agenticComplex.avatar.playAction('nod', 1.5, undefined), null);
+  assert.deepEqual(told, [['aster', 'nod', 1.5, false]]);
 });

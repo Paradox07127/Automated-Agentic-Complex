@@ -1,0 +1,19 @@
+.speed {
+  display: inline-flex;
+  flex: none;
+}
+
+.speed [data-stub='Slider'] {
+  --track-w: 92px;
+
+  gap: var(--ef-sp-2);
+}
+
+/* The number, beside its slider, keeps the room of the longest one, 0.25×. */
+.speed [data-stub='Slider'] > :last-child {
+  width: 48px;
+  min-width: 48px;
+  margin-inline: 0;
+  padding-inline: var(--ef-sp-6);
+  text-align: left;
+}

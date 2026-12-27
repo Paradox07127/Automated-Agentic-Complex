@@ -1,0 +1,15 @@
+.volume {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: var(--ef-sp-4);
+}
+
+.volume [data-stub='Slider'] {
+  --track-w: 72px;
+}
+
+/* The slider alone: its number would only repeat what is heard. */
+.volume [data-stub='Slider'] > :last-child {
+  display: none;
+}

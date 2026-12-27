@@ -7,7 +7,7 @@ mmd-library/
   cache/<song>/<character>@<ms>.<BAKE>/  her bake, <ms> the time of her package file; failed.json there says why there is none
 
 An import, an edit or a bake changes no character package. On success stdout ends with one JSON result line, after the progress lines of
-import, bake, detail and media. On failure the last stderr line is {"ok": false, "reason", "detail"}.
+import, bake, detail, media and offset. On failure the last stderr line is {"ok": false, "reason", "detail"}.
 """
 import argparse
 from concurrent.futures import ThreadPoolExecutor
@@ -364,6 +364,25 @@ def media(args):
     return dict(ok=True, id=entry["id"], title=entry["title"], duration_s=entry["duration_s"], has_bgm=entry["bgm"] is not None, warnings=[])
 
 
+def offset(args):
+    """Moves a song's music in its dance. The bakes stay, and a renderer that plays the song keeps the music it has read."""
+    if not math.isfinite(args.bgm_start): fail("bad_source", "--bgm-start must be a finite number of seconds")
+    library = Library(args.library)
+    with locked(library):
+        doc = load(library); entry = live(doc, args.action)
+        if entry["bgm"] is None: fail("no_source", "%s has no music" % args.action)
+        song = folder_of(library) / "cache" / args.action
+        made = next(song.glob("*/dance.json"), None)
+        if made is not None:
+            with tempfile.TemporaryDirectory(prefix=".baking-", dir=song.parent, ignore_cleanup_errors=True) as temporary:
+                music = Path(temporary) / "music.wav"
+                try: content_module("import_vmd").prepare_music(unpacked(library, entry, "bgm", Path(temporary)), music, args.bgm_start, read_json(made)["length"])
+                except ValueError as error: source_failure(error, "music_unreadable")
+                os.replace(music, song / "music.wav")
+        entry["bgm"]["offset_s"] = args.bgm_start; save(library, doc)
+    return dict(ok=True, id=args.action)
+
+
 def rename(args):
     title = args.title.strip()
     if not 1 <= len(title) <= MAX_TITLE: fail("bad_title", "bad_title")
@@ -441,6 +460,7 @@ def main():
     music = sub.add_mutually_exclusive_group(required=True)
     music.add_argument("--bgm", type=Path); music.add_argument("--no-bgm", action="store_true")
     sub.add_argument("--bgm-start", type=float)
+    command("offset", offset, "action").add_argument("--bgm-start", type=float, required=True)
     command("rename", rename, "action", "title")
     command("remove", remove, "action")
     command("restore", restore, "action")

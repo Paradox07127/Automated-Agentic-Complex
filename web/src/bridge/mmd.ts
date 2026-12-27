@@ -82,6 +82,8 @@ export interface MmdOps {
   pickScanAudio(token: string, song: number): Promise<MmdPickAudioResult>;
   /** The dance `id`, its id kept, given music picked in a panel (`pick`) or none (`none`), at the offset (null: none). */
   setMedia(id: string, media: { bgm: 'pick' | 'none'; bgmStartS: number | null }): Promise<MmdMediaResult>;
+  /** Brings its music `offsetS` seconds earlier than the file has it, later when negative. What plays it goes on as it is. */
+  setOffset(id: string, offsetS: number): Promise<MmdChangeResult>;
   rename(id: string, title: string): Promise<{ ok: true; title: string } | { ok: false; reason: string; detail?: string }>;
   remove(id: string): Promise<MmdChangeResult>;
   /** Brings a dance removed in the last 7 days back. */

@@ -130,6 +130,13 @@
     "close": "Close Annotation",
     "dismissFailed": "Couldn't close annotation: {{reason}}"
   },
+  "dance": {
+    "title": "Dance Player Bar",
+    "previous": "Previous Dance",
+    "next": "Next Dance",
+    "stop": "Stop Dancing",
+    "failed": "That didn’t work: {{reason}}"
+  },
   "photo": {
     "saved": "Saved",
     "capturing": "Taking photo…",

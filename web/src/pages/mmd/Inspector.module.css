@@ -27,6 +27,15 @@
   font-weight: var(--ef-fw-medium);
 }
 
+/* The music's place in the dance, heard as it changes. */
+.offset {
+  display: flex;
+  align-items: center;
+  gap: var(--ef-sp-8);
+  color: var(--ef-k-w72);
+  font: var(--ef-fw-regular) var(--ef-fs-12h) / 1.45 var(--ef-font-sans);
+}
+
 .ops {
   display: flex;
   gap: var(--ef-sp-6);

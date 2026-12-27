@@ -9,13 +9,13 @@
   box-shadow: var(--ef-shadow-g-drop);
 }
 
-/* The top line: the name and the clock on a darker band, as the mockup draws it. */
+/* The name and the clock on a darker band, as the mockup draws it, and under them the keys. */
 .ctl {
   display: flex;
   flex: none;
+  flex-wrap: wrap;
   align-items: center;
-  gap: var(--ef-sp-10);
-  height: 28px;
+  gap: 0 var(--ef-sp-10);
   min-width: 0;
   padding: 0 var(--ef-sp-20);
   border-bottom: var(--ef-lw-hair) solid var(--ef-line);
@@ -23,6 +23,7 @@
 }
 
 .name {
+  flex: 1;
   min-width: 0;
   overflow: hidden;
   font: var(--ef-fw-medium) var(--ef-fs-14h) / 1.45 var(--ef-font-sans);
@@ -36,6 +37,52 @@
   font: var(--ef-fw-medium) var(--ef-fs-12h) / 1.45 var(--ef-font-num);
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
+}
+
+/* What acts on the dance: by frame and shot, the part, the music's level. */
+.tools {
+  display: flex;
+  order: 1;
+  align-items: center;
+  gap: var(--ef-sp-10);
+  width: 100%;
+  min-height: 26px;
+}
+
+.tools > :last-child:not(:first-child) {
+  margin-left: auto;
+}
+
+.steps {
+  display: flex;
+  flex: none;
+}
+
+/* The key that marks the part: A lights once it has a start, B with its end. */
+.ab {
+  display: flex;
+  flex: none;
+  gap: var(--ef-sp-2);
+  height: 20px;
+  padding: 0 var(--ef-sp-8);
+  border: 0;
+  border-radius: 10px;
+  background: var(--ef-k-w08);
+  color: var(--ef-k-w60);
+  font: var(--ef-fw-bold) var(--ef-fs-12h) / 20px var(--ef-font-num);
+}
+
+.ab:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--ef-hud-ink) 22%, transparent);
+}
+
+.ab:disabled {
+  opacity: 0.55;
+}
+
+.ab[data-set] span:first-child,
+.ab[data-set='ab'] span {
+  color: var(--ef-accent);
 }
 
 /* Labels 52 wide, then the lanes; the playhead and the seek surface span the lanes' column. */
@@ -119,6 +166,41 @@
   background: var(--ef-accent);
 }
 
+/* The part that repeats: a yellow wash, and at each end a line with its letter to drag. */
+.part {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  background: color-mix(in srgb, var(--ef-accent) 16%, transparent);
+  pointer-events: none;
+}
+
+.handle {
+  position: absolute;
+  z-index: 1;
+  top: 0;
+  bottom: 0;
+  left: calc(var(--f) * 100%);
+  width: 14px;
+  color: var(--ef-on-accent);
+  font: var(--ef-fw-bold) 10px / 14px var(--ef-font-num);
+  text-align: center;
+  cursor: ew-resize;
+  background:
+    linear-gradient(var(--ef-accent) 0 0) top / 14px 14px no-repeat,
+    linear-gradient(var(--ef-accent) 0 0) var(--line) 0 / 1px 100% no-repeat;
+}
+
+.handle[data-end='a'] {
+  --line: 100%;
+
+  translate: -100% 0;
+}
+
+.handle[data-end='b'] {
+  --line: 0;
+}
+
 /* 925 × 515: a shorter plate. */
 @container op (max-width: 1100px) or (max-height: 560px) {
   .tl {
@@ -127,8 +209,7 @@
   }
 
   .ctl {
-    gap: var(--ef-sp-8);
-    height: 24px;
+    gap: 0 var(--ef-sp-8);
     padding: 0 var(--ef-sp-10);
   }
 

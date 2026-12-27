@@ -1,14 +1,14 @@
 // `avatar.playChain`'s argument and failures.
 import { BridgeFailure } from './bridge.ts';
-import { SPEEDS } from './character.ts';
+import { isSpeed } from './character.ts';
 import { i18n } from './i18n.ts';
 import { isKey, isObject } from './json.ts';
 
-/** `avatar.playChain`'s argument: a chain key of 1–128 bytes and speed 0.5, 1 or 2, 1 when absent. */
+/** `avatar.playChain`'s argument: a chain key of 1–128 bytes and speed 0.25–2, 1 when absent. */
 export function playChainArg(value: unknown): { start: string; speed: number } {
   const speed = isObject(value) ? (value.speed === undefined ? 1 : value.speed) : null;
-  if (!isObject(value) || !isKey(value.start) || typeof speed !== 'number' || !SPEEDS.includes(speed)) {
-    throw new BridgeFailure('invalid_args', '{start, speed? 0.5, 1 or 2}');
+  if (!isObject(value) || !isKey(value.start) || !isSpeed(speed)) {
+    throw new BridgeFailure('invalid_args', '{start, speed? 0.25–2}');
   }
   return { start: value.start, speed };
 }

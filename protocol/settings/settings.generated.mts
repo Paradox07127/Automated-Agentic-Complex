@@ -690,6 +690,19 @@ const TABLE = [
     "live": "renderer"
   },
   {
+    "key": "dance_volume",
+    "id": "danceVolume",
+    "page": "@mmd/mmd",
+    "kind": "slider",
+    "min": 0,
+    "max": 1,
+    "step": 0.01,
+    "format": "percent",
+    "default": 1,
+    "restart": "none",
+    "live": "renderer"
+  },
+  {
     "key": "sit_on_windows",
     "id": "beh.sit",
     "page": "desktop/windowInteraction",
@@ -813,6 +826,14 @@ const TABLE = [
     "step": 0.05,
     "format": "percent",
     "default": 0.9,
+    "restart": "none"
+  },
+  {
+    "key": "desktop_dance_bar",
+    "id": "beh.danceBar",
+    "page": "desktop/overlays",
+    "kind": "toggle",
+    "default": true,
     "restart": "none"
   },
   {

@@ -1,4 +1,5 @@
 // Progress and controls during desktop playback.
+import type { PlayControl } from '../../../protocol/ui-bridge/motion.mts';
 import assert from 'node:assert/strict';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -28,16 +29,25 @@ test('her progress of the play reaches the page until its end; pause and seek na
     assert.ok(await until(2, () => link.actionProgress !== null));
     assert.deepEqual(link.actionProgress, { playId, id: 'mmd_dance', t: 1.5, duration: 184.2, paused: false });
 
-    const pause = link.controlAction('pause');
+    const pause = link.controlAction({ op: 'pause' });
     assert.ok(await until(2, () => a.last('control_action') !== undefined));
     assert.deepEqual({ ...a.last('control_action'), req: 0 }, { v: 1, type: 'control_action', req: 0, play_id: playId, op: 'pause' });
     a.send({ type: 'ack', req: a.last('control_action')!.req, ok: true });
     await pause;
-    const seek = link.controlAction('seek', 90);
+    const seek = link.controlAction({ op: 'seek', at: 90 });
     assert.ok(await until(2, () => a.last('control_action')!.op === 'seek'));
     assert.equal(a.last('control_action')!.at_s, 90);
     a.send({ type: 'ack', req: a.last('control_action')!.req, ok: false, error: 'busy' });
     await assert.rejects(seek, { code: 'busy' });
+    for (const [control, sent] of [[{ op: 'rate', rate: 0.75 }, { op: 'rate', rate: 0.75 }], [{ op: 'loop', part: [4, 8.5] }, { op: 'loop', from_s: 4, to_s: 8.5 }],
+      [{ op: 'loop', part: null }, { op: 'loop' }], [{ op: 'shift', by: -0.1 }, { op: 'shift', by_s: -0.1 }]] as const) {
+      const before = a.got.length, done = link.controlAction(control.op === 'loop' && control.part ? { op: 'loop', part: [4, 8.5] } : control as PlayControl);
+      assert.ok(await until(2, () => a.got.length > before));
+      const { v: _v, type: _type, req, play_id: _play, ...rest } = a.last('control_action')!;
+      assert.deepEqual(rest, sent);
+      a.send({ type: 'ack', req, ok: true });
+      await done;
+    }
 
     a.send({ type: 'action_played', play_id: playId, id: 'mmd_dance', phase: 'completed', reason: null });
     assert.ok(await until(2, () => link.actionProgress === null));
