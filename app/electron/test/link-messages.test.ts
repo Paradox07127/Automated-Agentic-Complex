@@ -261,6 +261,24 @@ test('an answer that comes late or out of turn ends only the request it names', 
   });
 });
 
+test('a list she sent before her package loaded again neither answers a question nor is kept', async () => {
+  await withLink({}, async (link) => {
+    const a = await attach(link, { capabilities: ['actions'] }), asked = () => a.got.filter((m) => m.type === 'get_actions').length;
+    const list = (id: string) => a.send({ type: 'actions', character: 'aster', switches: { [id]: true }, actions: [] });
+    const lists = [link.actions('aster')];
+    assert.ok(await until(1, () => asked() === 1));
+    link.sendSetCharacter('aster', null, true);
+    lists.push(link.actions('aster'));
+    assert.ok(await until(1, () => asked() === 2));
+    list('old');
+    a.send({ type: 'character_changed', req: a.last('set_character')!.req, id: 'aster', ms: 1 });
+    await until(1, () => asked() === 3);
+    list('new');
+    assert.deepEqual((await Promise.all([...lists, link.actions('aster')])).map((m) => m.switches), Array(3).fill({ new: true }));
+    a.close();
+  });
+});
+
 test('requests she never answers end as timeouts, a character switch too', async () => {
   await withLink({ timeScale: WAIT_OUT_SCALE }, async (link) => {
     const a = await attach(link, { capabilities: CAPABILITIES }, 'ack, capture, motion_overrides and set_character');

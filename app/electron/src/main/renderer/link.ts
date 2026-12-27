@@ -304,6 +304,8 @@ export class HostLink {
   hiddenLayers: string[] = [];
   /** The last list without an error per character; dropped with the link. */
   private latestActions = new Map<string, Actions>();
+  /** Whose package is loading: a list before the answer may still be the old package's. */
+  private loading: string | null = null;
   private listWaiters = new Set<{ character: string; notReady: boolean; resolve(a: Actions): void; reject(e: Error): void }>();
   /** Each play sent, by `play_id`, until her first answer to it that is not a `busy` asked again; the newest last. */
   private readonly sent = new Map<string, SentPlay>();
@@ -872,6 +874,7 @@ export class HostLink {
   }
 
   private handleActions(m: Actions): void {
+    if (m.character === this.loading && m.error !== 'not_ready') return;
     if (m.error === undefined) this.latestActions.set(m.character, m);
     for (const w of this.listWaiters) {
       if (w.character !== m.character) continue;
@@ -1093,7 +1096,10 @@ export class HostLink {
     const shown = appearance !== null && this.options.worn?.by(appearance) === id ? appearance : id, model = shown !== id;
     const m: Omit<C2a['set_character'], 'req'> = { v: 1, type: 'set_character', id: shown, ...(reload && shown === this.shownPackage && { reload }) };
     // Her list is the old package's.
-    if (reload || shown !== this.shownPackage) this.latestActions.delete(id);
+    if (reload || shown !== this.shownPackage) {
+      this.latestActions.delete(id);
+      this.loading = id;
+    }
     if (appearance !== null && !model) m.appearance = appearance;
     const hidden = model ? null : this.options.remembered?.hiddenLayers(id);
     if (hidden) m.hidden_layers = hidden;
@@ -1107,6 +1113,8 @@ export class HostLink {
       }
     }
     return this.command(c, m, (r, answer) => {
+      this.loading = null;
+      if (this.capabilities.includes('actions')) this.send({ v: 1, type: 'get_actions' });
       if (answer?.type === 'character_changed') return this.showsCharacter(answer, false);
       const failure = answer?.type === 'character_change_failed' ? { reason: answer.reason, ...(answer.detail !== undefined && { detail: answer.detail }) }
         : { reason: r.ok ? '' : r.reason === 'timeout' ? 'switch_timeout' : lost(r.reason) };
