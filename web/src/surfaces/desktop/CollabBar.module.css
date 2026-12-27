@@ -52,11 +52,6 @@
   border-left: 2px solid var(--ef-accent);
 }
 
-.key {
-  display: inline-flex;
-  padding-bottom: var(--ef-sp-5);
-}
-
 .bar .above :global([data-stub='TextArea']) textarea {
   resize: none;
 }

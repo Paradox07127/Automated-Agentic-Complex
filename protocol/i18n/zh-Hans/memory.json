@@ -125,7 +125,6 @@
     "off": "记忆功能已关闭或后台服务未运行，当前无法操作"
   },
   "detail": {
-    "editKeys": "Enter 保存 │ Esc 取消",
     "edit": "修改",
     "more": "更多",
     "unquiet": "恢复提及",
@@ -213,7 +212,7 @@
     "more": "加载更早记录",
     "kindCol": "记录类型",
     "search": "搜索活动",
-    "searchPlaceholder": "搜索屏幕观察内容（按 Enter 提交）",
+    "searchPlaceholder": "搜索屏幕观察内容",
     "refresh": "刷新",
     "detailLabel": "活动记录详情",
     "sourceGone": "该来源已过期、已被排除或无读取权限",

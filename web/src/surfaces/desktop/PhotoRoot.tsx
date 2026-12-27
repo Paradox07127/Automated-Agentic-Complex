@@ -107,7 +107,7 @@ export function PhotoRoot() {
             </>
           ) : shot && 'error' in shot ? shot.error : off ? t('shared.noCapture') : null)}
         </div>
-        <Btn size="sm" variant="secondary" kbd="esc" onClick={close}>
+        <Btn size="sm" variant="secondary" onClick={close}>
           {t('common:actions.close')}
         </Btn>
       </section>

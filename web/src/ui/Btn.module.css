@@ -134,6 +134,11 @@
   display: inline-flex;
 }
 
+/* Key hints show only while ⌘ or Ctrl is held (Layout sets html[data-keys]); the slot goes too, gap and all. */
+:global(html:not([data-keys])) .kbd {
+  display: none;
+}
+
 .lg {
   gap: var(--ef-sp-18);
   min-width: 150px;

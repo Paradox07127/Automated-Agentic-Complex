@@ -106,7 +106,6 @@ export function useFileKeys<F extends Omit<Artifact, 'opened'>>({ onOpened, relo
           <Confirm
             danger
             tail="undo"
-            kbd="esc"
             title={t('artifacts.revert.title', { name: revert.name, version: revert.version - 1 })}
             note={t('artifacts.revert.body', { next: revert.version + 1, version: revert.version })}
             cancelLabel={t('artifacts.revert.cancel')}

@@ -32,8 +32,6 @@ export interface ConfirmSpec extends Question {
 interface ConfirmProps extends Question {
   /** The confirm key's mark. */
   tail?: BtnProps['tail'];
-  /** The Esc mark on 取消, on the pages that draw it. */
-  kbd?: 'esc';
   busy?: boolean;
   /** Why the confirm key cannot be pressed yet. */
   off?: string | null;
@@ -44,7 +42,7 @@ interface ConfirmProps extends Question {
 }
 
 /** The confirm dialog; its page says when it is there. */
-export function Confirm({ title, list, note, children, warning, danger, alarm, confirmLabel, cancelLabel, tail, kbd, busy, off, extra, onCancel, onConfirm }: ConfirmProps) {
+export function Confirm({ title, list, note, children, warning, danger, alarm, confirmLabel, cancelLabel, tail, busy, off, extra, onCancel, onConfirm }: ConfirmProps) {
   const { t } = useTranslation();
   return (
     <Dialog
@@ -55,7 +53,7 @@ export function Confirm({ title, list, note, children, warning, danger, alarm, c
       onClose={onCancel}
       footer={
         <>
-          <Btn variant="secondary" tail="close" kbd={kbd} onClick={onCancel}>
+          <Btn variant="secondary" tail="close" onClick={onCancel}>
             {cancelLabel ?? t('actions.cancel')}
           </Btn>
           {extra}
@@ -85,6 +83,6 @@ export type Toast = PushToast;
 export function useFeedback(): { toast: Toast; ask: (spec: ConfirmSpec) => void; node: ReactNode } {
   const [spec, setSpec] = useState<ConfirmSpec | null>(null);
   const close = () => setSpec(null);
-  const node = spec && <Confirm {...spec} kbd="esc" onCancel={() => (close(), spec.onCancel?.())} onConfirm={() => (close(), void spec.onConfirm())} />;
+  const node = spec && <Confirm {...spec} onCancel={() => (close(), spec.onCancel?.())} onConfirm={() => (close(), void spec.onConfirm())} />;
   return { toast, ask: setSpec, node };
 }

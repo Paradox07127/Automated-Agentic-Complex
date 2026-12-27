@@ -67,7 +67,7 @@
     "dangerSuffix": "（危险操作）",
     "bar": {
       "reasonLabel": "{{action}}理由",
-      "reasonPlaceholder": "可填写拒绝理由（回车确认拒绝，Esc 收起）"
+      "reasonPlaceholder": "可填写拒绝理由"
     },
     "question": {
       "waited": "已等待 {{time}}",
@@ -77,7 +77,7 @@
       "optionsFor": "选项：{{question}}",
       "writeAnswer": "输入回答",
       "writeAnswerFor": "输入回答：{{question}}",
-      "placeholder": "或直接输入回答…（⏎ 提交，⇧⏎ 换行）",
+      "placeholder": "或直接输入回答…",
       "needAnswer": "请选择选项或输入回答",
       "submit": "提交回答",
       "cancel": "取消请求"

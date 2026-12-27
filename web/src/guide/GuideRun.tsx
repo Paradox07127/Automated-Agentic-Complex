@@ -231,7 +231,7 @@ export function GuideRun({ tour, saved, her, voice, onEnd }: GuideRunProps) {
         <div className={styles.body}>
           <HudBrief pulse={index} heading={who ?? t('run.label')} count={`${passed + 1}/${passed + 1 + after}`}>{text}</HudBrief>
           <div className={styles.foot}>
-            <Btn size="sm" variant="text" kbd="esc" onClick={() => live.current.end()}>
+            <Btn size="sm" variant="text" onClick={() => live.current.end()}>
               {t('common:actions.skip')}
             </Btn>
             <Btn ref={nextRef} size="sm" variant="primary" onClick={() => live.current.go(index + 1)}>

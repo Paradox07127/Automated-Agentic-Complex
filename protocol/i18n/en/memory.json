@@ -127,7 +127,6 @@
     "off": "Memory is off or the background service isn’t running"
   },
   "detail": {
-    "editKeys": "Enter to save │ Esc to cancel",
     "edit": "Edit",
     "more": "More",
     "unquiet": "Mention Again",
@@ -219,7 +218,7 @@
     "more": "Load Earlier Records",
     "kindCol": "Record type",
     "search": "Search activity",
-    "searchPlaceholder": "Search screen observations (press Enter)",
+    "searchPlaceholder": "Search screen observations",
     "refresh": "Refresh",
     "detailLabel": "Activity details",
     "sourceGone": "This source has expired, been excluded or can’t be read",

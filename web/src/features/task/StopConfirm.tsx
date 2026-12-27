@@ -27,7 +27,6 @@ export function StopConfirm({ open, target, resume, onConfirm, onCancel }: StopC
         <Confirm
           danger
           tail="stop"
-          kbd="esc"
           title={t('task.stop.titleOne', { title: target })}
           note={t('task.stop.body', { after: t(resume ? 'task.stop.after.all' : 'task.stop.after.none') })}
           cancelLabel={t('task.stop.keep')}

@@ -22,12 +22,6 @@
   white-space: nowrap;
 }
 
-.kbd[data-paper] {
-  --bg: var(--ef-kit-key-paper);
-  border-color: var(--ef-kit-key-paper-rim);
-  color: var(--ef-kit-key-paper-ink);
-}
-
 /* Inside a disabled control: the letters dimmed, no opacity on the cap. */
 :global([aria-disabled='true']) .kbd,
 :global(:disabled) .kbd {
@@ -56,14 +50,6 @@
 .caps {
   display: inline-flex;
   gap: 1px;
-}
-
-.bar:has(.kbd[data-paper]) {
-  gap: var(--ef-sp-16);
-}
-
-.bar:has(.kbd[data-paper]) :is(.item, .caps) {
-  gap: var(--ef-sp-4);
 }
 
 /* Key hints show only while ⌘ or Ctrl is held (Layout sets html[data-keys]). */

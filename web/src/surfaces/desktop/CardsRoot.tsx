@@ -285,7 +285,6 @@ function TwentyOne({ faces, missing, position, game, read, failure, helps, stale
             note={t('leaving.body')}
             cancelLabel={t('leaving.stay')}
             confirmLabel={t('key.leave')}
-            kbd="esc"
             onCancel={() => setAsking(false)}
             onConfirm={() => {
               setAsking(false);

@@ -8,16 +8,15 @@ export interface KbdItem {
 
 export interface KbdProps {
   children?: string;
-  paper?: boolean;
   variant?: 'key' | 'bar';
   items?: KbdItem[];
   held?: boolean;
 }
 
-export function Kbd({ children = '', paper, variant = 'key', items = [], held }: KbdProps) {
+export function Kbd({ children = '', variant = 'key', items = [], held }: KbdProps) {
   const cap = (k: string, stub?: string, key?: string) => (
     <span key={key} role="img" aria-label={k} className={styles.cap} data-stub={stub}>
-      <kbd className={styles.kbd} aria-hidden="true" data-paper={paper || undefined}>
+      <kbd className={styles.kbd} aria-hidden="true">
         {k}
       </kbd>
     </span>

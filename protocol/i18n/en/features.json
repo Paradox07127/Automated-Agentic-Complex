@@ -67,7 +67,7 @@
     "dangerSuffix": " (dangerous)",
     "bar": {
       "reasonLabel": "Reason to {{action}}",
-      "reasonPlaceholder": "Optional reason for denying; Enter denies, Esc closes"
+      "reasonPlaceholder": "Optional reason for denying"
     },
     "question": {
       "waited": "Waited {{time}}",
@@ -77,7 +77,7 @@
       "optionsFor": "Options: {{question}}",
       "writeAnswer": "Write an answer",
       "writeAnswerFor": "Write an answer: {{question}}",
-      "placeholder": "Or type your answer… (⏎ to submit, ⇧⏎ for a new line)",
+      "placeholder": "Or type your answer…",
       "needAnswer": "Pick an option or write an answer",
       "submit": "Submit Answer",
       "cancel": "Cancel Request"

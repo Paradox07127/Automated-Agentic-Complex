@@ -135,7 +135,6 @@ export function Detail({ fact: f, now, editing, onEdit, onSave, onDelete, onQuie
           <Btn size="md" loading={saving} disabled={!draft.trim()} disabledReason={t('contentEmpty')} onClick={save}>
             {t('common:actions.save')}
           </Btn>
-          <Note>{t('detail.editKeys')}</Note>
         </>
       ) : (
         <>

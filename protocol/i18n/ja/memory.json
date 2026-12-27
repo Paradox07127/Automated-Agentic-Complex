@@ -125,7 +125,6 @@
     "off": "記憶機能がOFFか、バックグラウンドサービスが停止しているため操作できません"
   },
   "detail": {
-    "editKeys": "Enter で保存 │ Esc でキャンセル",
     "edit": "修正",
     "more": "その他",
     "unquiet": "言及を再開",
@@ -213,7 +212,7 @@
     "more": "以前の記録を読み込む",
     "kindCol": "記録の種類",
     "search": "アクティビティを検索",
-    "searchPlaceholder": "画面観察の内容を検索（Enter で確定）",
+    "searchPlaceholder": "画面観察の内容を検索",
     "refresh": "更新",
     "detailLabel": "アクティビティの詳細",
     "sourceGone": "この出典は期限切れ、除外済み、または読み取り権限がありません",

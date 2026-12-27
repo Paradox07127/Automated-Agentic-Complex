@@ -62,19 +62,3 @@
   color: inherit;
   font: var(--ef-fw-regular) var(--ef-fs-body) / 1.45 var(--ef-font-sans);
 }
-
-/* A paper panel's foot (.k-pal .ft): no plate, a grey top line, grey 12 px words; key hints 16 apart. */
-.bar[data-look='paper'] {
-  --ef-kbd-legend: var(--ef-kit-foot-paper-ink);
-
-  min-height: 0;
-  padding: var(--ef-sp-8) var(--ef-sp-14);
-  border-top: var(--ef-lw-hair) solid var(--ef-kit-foot-paper-line);
-  background: none;
-  color: var(--ef-kit-foot-paper-ink);
-}
-
-.bar[data-look='paper'] .hint {
-  color: inherit;
-  font: var(--ef-t-meta);
-}

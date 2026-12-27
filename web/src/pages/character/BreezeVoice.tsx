@@ -369,7 +369,6 @@ function BreezeBody({ characterId, lang, toast }: { characterId: string; lang: L
         <Confirm
           danger
           tail="del"
-          kbd="esc"
           title={t('breeze.deleteTitle')}
           note={t('breeze.deleteNote', { text: spoken(asking) })}
           warning={asking.id === chosen ? t('breeze.deleteCurrent') : undefined}

@@ -67,7 +67,7 @@
     "dangerSuffix": "（危険な操作）",
     "bar": {
       "reasonLabel": "{{action}}の理由",
-      "reasonPlaceholder": "拒否の理由（任意）。Enter で拒否、Esc で閉じる"
+      "reasonPlaceholder": "拒否の理由（任意）"
     },
     "question": {
       "waited": "{{time}} 待機中",
@@ -77,7 +77,7 @@
       "optionsFor": "選択肢：{{question}}",
       "writeAnswer": "回答を書く",
       "writeAnswerFor": "回答を書く：{{question}}",
-      "placeholder": "または回答を直接入力…（⏎ で送信、⇧⏎ で改行）",
+      "placeholder": "または回答を直接入力…",
       "needAnswer": "選択肢を選ぶか回答を書いてください",
       "submit": "回答を送信",
       "cancel": "リクエストをキャンセル"

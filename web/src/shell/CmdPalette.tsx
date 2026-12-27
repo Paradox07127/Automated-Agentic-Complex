@@ -18,7 +18,7 @@ import { useHotkeyLabels } from './hotkeys';
 import { canContinue, StopConfirm } from '../features/task';
 import { explain } from '../domain/errorText';
 import { Empty, Icon, Kbd, scrimPress, Spinner, useExitFade, useGameClip, useOverlayFocus } from '../ui';
-import { FeatureIcon, FootBar, isKitGlyph, KitGlyph, PalRow } from '../ui/game';
+import { FeatureIcon, isKitGlyph, KitGlyph, PalRow } from '../ui/game';
 import { paletteItems, type PaletteItem, type PaletteRun, type PluginFlipRequest } from './CmdPalette.data';
 import { PLUGIN_TABLE_KEY, pluginActions, readPluginTable } from './pluginTable';
 import { failedOp, look, lookTarget, openQuickInput, quiet, quietEnd, stopSpeech } from './desktopOps';
@@ -258,7 +258,7 @@ export function CmdPalette({ routes, onClose, onFlip }: { routes: PageRoute[]; o
               icon={h.pluginIcon !== undefined ? <FeatureIcon name="icon_magnifier" src={h.pluginIcon} size={18} state="off" /> : h.icon && (isKitGlyph(h.icon) ? <KitGlyph name={h.icon} size={18} /> : <Icon name={h.icon} size={16} />)}
               label={h.label}
               hint={h.hint}
-              keys={h.shortcut ? <Kbd>{keyText(h.shortcut)}</Kbd> : i === sel && <Kbd>↩</Kbd>}
+              keys={h.shortcut && <Kbd>{keyText(h.shortcut)}</Kbd>}
               onHover={() => setSelKey(h.key)}
               onPress={() => run(h)}
             />
@@ -266,21 +266,6 @@ export function CmdPalette({ routes, onClose, onFlip }: { routes: PageRoute[]; o
         ))}
         {searching && missing.length > 0 && <Empty inline title={t('palette.missing', { sources: missing.join(t('listSep')) })} />}
       </div>
-      <FootBar
-        look="paper"
-        label={t('palette.keys')}
-        hint={
-          <Kbd
-            variant="bar"
-            paper
-            items={[
-              { keys: ['↑', '↓'], label: t('palette.select') },
-              { keys: ['↩'], label: t('common:actions.open') },
-              { keys: ['ESC'], label: t('common:actions.close') },
-            ]}
-          />
-        }
-      />
     </Popup>
   );
 }

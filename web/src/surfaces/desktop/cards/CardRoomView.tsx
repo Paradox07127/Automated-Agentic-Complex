@@ -91,7 +91,7 @@ export function CardRoomView({ room, faces, missing, position, backdrops, busy, 
       <div className={s.rules}>{(['goal', 'order', 'groups', 'runs', 'wings', 'bombs'] as const).map(key => <p key={key}>{t(`ddz.${key}`)}</p>)}</div>
     </Frame>}
     {modal === 'leave' && <div className={h.leaving} data-region>
-      <Confirm danger title={t('leaving.title')} note={t('ddz.quit')} cancelLabel={t('leaving.stay')} confirmLabel={t('key.leave')} kbd="esc"
+      <Confirm danger title={t('leaving.title')} note={t('ddz.quit')} cancelLabel={t('leaving.stay')} confirmLabel={t('key.leave')}
         onCancel={() => setModal(null)} onConfirm={() => { setModal(null); leave(); }} />
     </div>}
   </div>;

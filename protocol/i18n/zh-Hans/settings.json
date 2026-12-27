@@ -153,7 +153,7 @@
     "crumb": "设置 › {{group}} › {{section}}",
     "crumbFeatures": "功能 › {{section}}",
     "empty": "未找到「{{q}}」，可尝试搜索「截图」「快捷键」「外发」",
-    "found_other": "找到 <num>{{count}}</num> 项 │ Enter 打开第一项",
+    "found_other": "找到 <num>{{count}}</num> 项",
     "results_other": "搜索结果 {{count}} 项",
     "elsewhere": "位于其他页面"
   },

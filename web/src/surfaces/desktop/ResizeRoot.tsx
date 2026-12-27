@@ -103,7 +103,7 @@ export function ResizeRoot() {
           <Btn size="sm" variant="secondary" onClick={() => act('restoreDefault')}>
             {t('common:actions.resetToDefault')}
           </Btn>
-          <Btn size="sm" variant="secondary" kbd="esc" onClick={() => act('cancel')}>
+          <Btn size="sm" variant="secondary" onClick={() => act('cancel')}>
             {t('common:actions.cancel')}
           </Btn>
           <Btn size="sm" variant="primary" onClick={() => act('done')}>

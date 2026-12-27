@@ -100,7 +100,6 @@ export function MotionModelDialog({ c, base, onClose }: { c: Components; base: C
       title={first ? t('components.mocap.title', { what }) : t('motionModel.change')}
       confirmLabel={bytes > 0 ? t('components.motion.go') : t('motionModel.use')}
       off={picked === used && !first && bytes === 0 ? t('motionModel.inUse') : null}
-      kbd="esc"
       onCancel={onClose}
       onConfirm={confirm}
     >

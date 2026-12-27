@@ -498,7 +498,6 @@ export function TasksPage() {
         <Confirm
           danger
           tail="del"
-          kbd="esc"
           title={t('page.deleteSchedule.title', { title: delSched.text })}
           note={t('page.deleteSchedule.body')}
           confirmLabel={t('common:actions.delete')}
@@ -511,7 +510,7 @@ export function TasksPage() {
           }}
         />
       )}
-      {leave && <Confirm kbd="esc" title={t('page.leave.title')} note={t('page.leave.body')} cancelLabel={t('page.leave.keep')} confirmLabel={t('page.leave.discard')} onCancel={keep} onConfirm={leave} />}
+      {leave && <Confirm title={t('page.leave.title')} note={t('page.leave.body')} cancelLabel={t('page.leave.keep')} confirmLabel={t('page.leave.discard')} onCancel={keep} onConfirm={leave} />}
     </div>
   );
 }

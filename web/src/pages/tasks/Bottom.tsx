@@ -51,7 +51,7 @@ export function BottomBar(p: BottomBarProps) {
     tip = t('bottom.tip');
     right = (
       <>
-        <Btn variant="secondary" size="lg" tail="close" kbd="esc" onClick={p.onCancel}>
+        <Btn variant="secondary" size="lg" tail="close" onClick={p.onCancel}>
           {t('common:actions.cancel')}
         </Btn>
         <Btn variant="primary" size="lg" loading={p.busy} disabled={p.problem != null} disabledReason={p.problem ?? undefined} kbd={keyText('⌘↵')} onClick={p.onSubmit}>

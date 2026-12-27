@@ -6,7 +6,6 @@ import { unmasked } from '../../i18n/unmask';
 import { Btn } from '../../ui/Btn';
 import { Icon } from '../../ui/Icon';
 import { IconBtn } from '../../ui/IconBtn';
-import { Kbd } from '../../ui/Kbd';
 import { TextArea } from '../../ui/TextArea';
 import { InputCapsule } from './cmd/input/InputCapsule';
 import styles from './CollabBar.module.css';
@@ -134,7 +133,6 @@ function Rows({ view }: { view: BarView }) {
           <Btn id="cancel" size="sm" dense variant="text" onClick={() => act('undo')}>{t(take ? 'cancelVoice' : 'undoVoice')}</Btn>
         )}
         {view.stops && <Btn id="interrupt" size="sm" variant="ghost" tip={view.escapes ? t('escapeTwice') : undefined} onClick={() => act('stop')}>{t('interrupt')}</Btn>}
-        {view.stops && view.escapes && !take && <span className={styles.key} title={t('escapeTwice')}><Kbd>Esc</Kbd></span>}
         {view.ended && <Btn id="restart" size="sm" variant="primary" loading={view.ended === 'starting'} onClick={() => act('restart')}>{t('restart')}</Btn>}
         <IconBtn id="end" shape="disc" icon={view.ended ? 'close' : 'stop'} label={t(view.ended ? 'dismiss' : 'stop')} onClick={() => act('end')} />
       </div>

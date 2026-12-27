@@ -219,11 +219,11 @@ export function ApprovalCard({ approval, position, sessionReason, onDecide, onOp
             <Btn variant="secondary" size="sm" aria-expanded={open} aria-controls={open ? detailsId : undefined} onClick={() => setOpen(!open)}>
               {t('common:actions.details')}
             </Btn>
-            <Btn variant="secondary" size="sm" kbd="esc" disabled={busy} onClick={deny}>
+            <Btn variant="secondary" size="sm" disabled={busy} onClick={deny}>
               {t('common:actions.deny')}
             </Btn>
             <span data-approve="" className={bar.approve} onKeyDown={approve.onKeyDown}>
-              <Btn variant={danger ? 'danger' : 'primary'} size="sm" kbd={danger ? undefined : '⏎'} loading={busy} onClick={allow}>
+              <Btn variant={danger ? 'danger' : 'primary'} size="sm" loading={busy} onClick={allow}>
                 {approve.name}
                 {approve.tail}
               </Btn>

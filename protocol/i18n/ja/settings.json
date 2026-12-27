@@ -153,7 +153,7 @@
     "crumb": "設定 › {{group}} › {{section}}",
     "crumbFeatures": "機能 › {{section}}",
     "empty": "「{{q}}」は見つかりませんでした。「スクリーンショット」「ショートカット」「外部送信」で検索してみてください",
-    "found_other": "<num>{{count}}</num> 件 │ Enter で最初の項目を開く",
+    "found_other": "<num>{{count}}</num> 件",
     "results_other": "検索結果 {{count}} 件",
     "elsewhere": "ほかのページ"
   },
