@@ -28,8 +28,17 @@
   "readFailed": "未能标为已读：{{reason}}。下次打开仍会显示为未读，可点重试。",
   "updaterFailed": "未能打开更新器：应用没有响应。请重启应用后再检查更新。",
   "none": {
-    "noMessages": "还没有消息，任务做完、提醒到点时会出现在这里",
-    "empty": "还没有版本更新，有新版本时会寄到这里"
+    "noMessages": "还没有消息",
+    "empty": "还没有版本更新",
+    "noMessagesDesc": "任务做完、提醒到点时会出现在这里",
+    "emptyDesc": "有新版本时会寄到这里"
   },
-  "noGithub": "现在连不上 GitHub"
+  "noGithub": "现在连不上 GitHub",
+  "message": {
+    "task": "任务消息",
+    "update": "版本更新",
+    "notice": "通知"
+  },
+  "goTask": "查看任务",
+  "goUpdate": "前往更新"
 }

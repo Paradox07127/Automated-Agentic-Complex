@@ -31,8 +31,17 @@
   "readFailed": "Couldn’t mark as read: {{reason}}. It will still show as unread next time; click Retry to try again.",
   "updaterFailed": "Couldn’t open the updater: the app didn’t respond. Restart the app, then check for updates again.",
   "none": {
-    "noMessages": "No messages yet. Finished tasks and due reminders show up here",
-    "empty": "No updates yet. New versions will arrive here"
+    "noMessages": "No messages yet",
+    "empty": "No updates yet",
+    "noMessagesDesc": "Finished tasks and due reminders show up here",
+    "emptyDesc": "Each new version arrives here as a mail"
   },
-  "noGithub": "GitHub can’t be reached now"
+  "noGithub": "GitHub can’t be reached now",
+  "message": {
+    "task": "Task",
+    "update": "App Update",
+    "notice": "Notice"
+  },
+  "goTask": "View Task",
+  "goUpdate": "Go to Update"
 }

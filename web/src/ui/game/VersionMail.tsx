@@ -1,4 +1,4 @@
-import { Icon } from '../Icon';
+import { Icon, type IconName } from '../Icon';
 import { NewTag } from './Marks';
 import styles from './VersionMail.module.css';
 
@@ -10,6 +10,8 @@ export interface VersionMailProps {
   title: string;
   sub: string;
   tag?: string | undefined;
+  /** 印章位置上的图标；没有就是游戏的信件印章 */
+  icon?: IconName;
   /** 右端格子里的改动条数 */
   changes?: { count: number; label: string };
   isNew: boolean;
@@ -18,12 +20,12 @@ export interface VersionMailProps {
   onPress: () => void;
 }
 
-export function VersionMail({ title, sub, tag, changes, isNew, newLabel, selected, onPress }: VersionMailProps) {
+export function VersionMail({ title, sub, tag, icon, changes, isNew, newLabel, selected, onPress }: VersionMailProps) {
   return (
     <span className={styles.row} data-stub="VersionMail" data-on={selected || undefined} data-read={!isNew || undefined}>
       <button type="button" aria-pressed={selected} aria-description={isNew ? newLabel : undefined} title={title} onClick={onPress}>
-        <span className={styles.stamp} aria-hidden="true">
-          <Icon name="mail" size={24} />
+        <span className={styles.stamp} data-icon={icon ? '' : undefined} aria-hidden="true">
+          <Icon name={icon ?? 'mail'} size={24} />
         </span>
         <span className={styles.tx}>
           <b>{title}</b>

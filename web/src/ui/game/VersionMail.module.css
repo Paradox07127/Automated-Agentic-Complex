@@ -67,16 +67,24 @@
   color: var(--ef-k-w40);
 }
 
+.stamp[data-icon] {
+  color: var(--ef-k-w80);
+}
+
+.row[data-on] .stamp[data-icon] {
+  color: var(--ef-k-pp-text);
+}
+
 .row[data-on] .stamp {
   background: rgba(0, 0, 0, 0.04);
   color: var(--ef-k-b30);
 }
 
-:global(html[data-kit]) .stamp > svg {
+:global(html[data-kit]) .stamp:not([data-icon]) > svg {
   visibility: hidden;
 }
 
-:global(html[data-kit]) .stamp::before {
+:global(html[data-kit]) .stamp:not([data-icon])::before {
   content: '';
   position: absolute;
   inset: -6px -6px auto;
@@ -85,11 +93,11 @@
   filter: brightness(1.7);
 }
 
-:global(html[data-kit]) .row[data-on] .stamp::before {
+:global(html[data-kit]) .row[data-on] .stamp:not([data-icon])::before {
   filter: brightness(0.75) contrast(1.4);
 }
 
-:global(html[data-kit]) .stamp::after {
+:global(html[data-kit]) .stamp:not([data-icon])::after {
   content: '';
   position: absolute;
   inset: 0;
@@ -99,7 +107,7 @@
     url('/game-ui/kit/deco_mail_texture08.png') 5px 54px / 54px 4px no-repeat;
 }
 
-:global(html[data-kit]) .row[data-on] .stamp::after {
+:global(html[data-kit]) .row[data-on] .stamp:not([data-icon])::after {
   background: var(--ef-k-b12);
 }
 

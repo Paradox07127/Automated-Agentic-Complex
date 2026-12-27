@@ -1,12 +1,11 @@
-/* The mailbox: the list at a third of the width, the open mail beside it, the keys under both, a thin edge of marks at the
-   bottom. The page runs on under the shell's top (pages.mts `underTop`), whose height it keeps free. */
+/* The mailbox: the list at a third of the width, the open mail beside it, the keys under both. The page runs on under the shell's top (pages.mts `underTop`), whose height it keeps free. */
 .page {
   --side: calc(var(--ef-sp-26) + var(--ef-sp-5));
   --mail-rule: var(--ef-line-strong);
 
   position: relative;
   display: grid;
-  grid-template-rows: minmax(0, 1fr) 66px 26px;
+  grid-template-rows: minmax(0, 1fr) 76px;
   grid-template-columns: minmax(0, 1fr);
   height: 100%;
   min-height: 0;
@@ -168,16 +167,20 @@
 
 /* The one sentence, or the bones, in place of both columns. */
 .none {
-  align-self: center;
-  justify-self: center;
-  width: min(100%, 560px);
+  display: grid;
+  flex: 1;
+  min-height: 0;
 }
 
-.none:has([data-stub='Skel']) {
+.none > [data-stub='Skel'] {
   align-self: start;
-  justify-self: start;
   width: max(300px, 34%);
-  padding-top: 50px;
+}
+
+.words {
+  margin: 0;
+  font: var(--ef-fw-regular) var(--ef-fs-16) / 1.7 var(--ef-font-sans);
+  white-space: pre-wrap;
 }
 
 .foot {
@@ -222,40 +225,6 @@
   .foot [data-stub='Btn']:not([data-tail]) {
     min-width: 216px;
   }
-}
-
-.tail {
-  position: relative;
-  margin: 0 calc(-1 * var(--side));
-  border-top: 1.5px solid color-mix(in srgb, currentColor 18%, transparent);
-}
-
-:global(html[data-kit]) .tail::before,
-:global(html[data-kit]) .tail::after {
-  content: '';
-  position: absolute;
-  left: 50%;
-  background: currentColor;
-  translate: -50% 0;
-}
-
-:global(html[data-kit]) .tail::before {
-  top: -6px;
-  width: 86px;
-  height: 11px;
-  opacity: 0.4;
-  mask:
-    url('/game-ui/kit/deco_mail_texture20.png') left / 11px 10px no-repeat,
-    url('/game-ui/kit/deco_mail_texture21.png') center / 11px 10px no-repeat,
-    url('/game-ui/kit/deco_mail_texture22.png') right / 11px 10px no-repeat;
-}
-
-:global(html[data-kit]) .tail::after {
-  top: 9px;
-  width: 420px;
-  height: 13px;
-  opacity: 0.25;
-  mask: url('/game-ui/kit/deco_mail_texture23.png') center / 100% 100% no-repeat;
 }
 
 @media (max-width: 900px) {

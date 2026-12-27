@@ -52,7 +52,7 @@ The whole manual is also on the [docs website](https://paradox07127.github.io/Au
 
 Click the envelope icon at the top left of Home, or open the [Mailbox](app:inbox). It has two tabs, "Messages" and "Updates".
 
-"Messages" holds the last 20 notifications, newest first: finished tasks, due reminders and so on, including reminders set to show no alert. Clicking one marks it as read, and opens the session it is about, if any. "View all" in the menu bar icon's panel leads here too. The tab starts empty each time the app is opened.
+"Messages" holds the last 20 notifications, newest first: finished tasks, due reminders and so on, including reminders set to show no alert. Click one to show it on the right, which marks it as read; click "View Task" to open the session it is about, if any. "View all" in the menu bar icon's panel leads here too. The tab starts empty each time the app is opened.
 
 "Updates" has one letter per version, listing new features, changes, fixes and known issues.
 

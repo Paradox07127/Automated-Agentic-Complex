@@ -96,7 +96,8 @@ it('looks for new mails again by itself once agentd is back', async () => {
 
 it('消息 lists a reminder that made no sound; reading it there clears it in the menu bar popover', async () => {
   const bridge = getBridge();
-  let recent = [{ id: 'announce-2', text: '提醒：开会', at: 1_798_000_000, session_id: null, unread: true }];
+  // The newest opens by itself, so the reminder is the one after it.
+  let recent = [{ id: 'announce-3', text: '另一条', at: 1_798_000_100, session_id: null, unread: false }, { id: 'announce-2', text: '提醒：开会', at: 1_798_000_000, session_id: null, unread: true }];
   const feeds: Array<[onEvent: (e: StreamEvent) => void, reload: () => void]> = [];
   vi.spyOn(bridge.feed, 'subscribe').mockImplementation((cb, reload) => (feeds.push([cb, reload]), () => {}));
   let hold: Promise<void> | undefined;

@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { getBridge } from '../../bridge';
-import { readMessages, useMessages } from '../../data/messages';
+import { messageTarget, readMessages, useMessages } from '../../data/messages';
 import { useReleaseMail } from '../../data/releaseMail';
 import { gameClips } from '../../design/gameClips.generated';
 import { bridgeFailure, explain } from '../../domain/errorText';
@@ -11,9 +11,9 @@ import { language } from '../../i18n';
 import { usePageParams } from '../../shell/feedback';
 import { navigate } from '../../shell/nav';
 import { toast } from '../../shell/toast';
-import { Btn, delayClip, Empty, pageKeysOff, ReadIssue, Skel, useGameClip } from '../../ui';
-import { Diamond, Ground, VersionMail, WikiTabs } from '../../ui/game';
-import { Mail, type VersionNote } from './Mail';
+import { Btn, delayClip, Icon, PageEmpty, pageKeysOff, ReadIssue, Skel, useGameClip } from '../../ui';
+import { Diamond, Ground, VersionMail, WikiTabs, type VersionMailProps } from '../../ui/game';
+import { Mail, MailSheet, type VersionNote } from './Mail';
 import { readNote } from './notes';
 import { dayText, timeText } from './when';
 import styles from './Page.module.css';
@@ -23,6 +23,8 @@ const CELL_STEP_MS = 33;
 const CELLS = 10;
 
 type Tab = 'messages' | 'updates';
+
+const MESSAGE_ICON = { task: 'check', update: 'refresh', notice: 'bell' } as const;
 
 export function InboxPage() {
   const { t } = useTranslation('inbox');
@@ -50,38 +52,53 @@ export function InboxPage() {
 function Messages({ tabs, inbox, unread }: { tabs: ReactNode; inbox: ReturnType<typeof useMessages>; unread: number }) {
   const { t } = useTranslation(['inbox', 'common']);
   const messages = inbox.data;
-  const root = useRef<HTMLDivElement>(null);
-  useGameClip(gameClips.mailIn, root, { autoplay: true });
   const read = (which: Parameters<typeof readMessages>[0]): void =>
-    void readMessages(which).then(
-      (to) => to && navigate(to),
-      (e: unknown) => toast(t('readFailed', { reason: explain(e).text }), { severity: 'danger', action: { label: t('common:actions.retry'), onClick: () => read(which) } }),
+    void readMessages(which).catch((e: unknown) =>
+      toast(t('readFailed', { reason: explain(e).text }), { severity: 'danger', action: { label: t('common:actions.retry'), onClick: () => read(which) } }));
+  const issue = <ReadIssue q={inbox} what={t('tabs.messages')} />;
+  const foot = (
+    <span className={styles.keys} data-g="listBtns">
+      <AllRead unread={unread} none={t('noUnreadMessage')} onRead={() => read({ all: true })} />
+    </span>
+  );
+  if (!messages || messages.length === 0)
+    return (
+      <Blank tabs={tabs} issue={issue} foot={foot}>
+        {messages ? <PageEmpty mark={<Icon name="bell" />} title={t('none.noMessages')} desc={t('none.noMessagesDesc')} /> : <Skel rows={5} height={70} still={inbox.status === 'error'} />}
+      </Blank>
     );
   return (
-    <div ref={root} className={styles.page} data-page="inbox">
-      <ReadIssue q={inbox} what={t('tabs.messages')} />
-      <Deco />
-      <section className={styles.col} aria-label={t('tabs.messages')}>
-        <Head tabs={tabs} count={messages && messages.length > 0 ? (unread > 0 ? t('unreadMessage', { count: unread }) : t('caughtUp')) : null} />
-        {messages && messages.length > 0 ? (
-          <div className={styles.list} data-g="list">
-            {messages.map((m, i) => (
-              <Cell key={m.id} i={i} tag={m.id}>
-                <VersionMail title={m.text} sub={timeText(m.at * 1000)} isNew={m.unread} newLabel={t('new')} selected={false} onPress={() => read({ id: m.id })} />
-              </Cell>
-            ))}
-          </div>
-        ) : (
-          <div className={styles.none}>{messages ? <Empty icon="bell" title={t('none.noMessages')} /> : <Skel rows={5} height={70} still={inbox.status === 'error'} />}</div>
-        )}
-      </section>
-      <div className={styles.foot}>
-        <span className={styles.keys} data-g="listBtns">
-          <AllRead unread={unread} none={t('noUnreadMessage')} onRead={() => read({ all: true })} />
-        </span>
-      </div>
-      <Tail />
-    </div>
+    <Box
+      label={t('tabs.messages')}
+      tabs={tabs}
+      foot={foot}
+      count={unread > 0 ? t('unreadMessage', { count: unread }) : t('caughtUp')}
+      issue={issue}
+      onRead={(id) => read({ id })}
+      items={messages.map((m) => {
+        const to = messageTarget(m.id, m.session_id);
+        const kind = !to ? 'notice' : to.page === 'tasks' ? 'task' : 'update';
+        const at = timeText(m.at * 1000);
+        return {
+          key: m.id,
+          id: m.id,
+          read: !m.unread,
+          row: { title: m.text, sub: at, icon: MESSAGE_ICON[kind] },
+          detail: (
+            <MailSheet id={m.id} title={t(`message.${kind}`)} note={at}>
+              <p className={styles.words} data-selectable="">
+                {m.text}
+              </p>
+            </MailSheet>
+          ),
+          action: to && (
+            <Btn size="lg" variant="ghost" go onClick={() => navigate(to)}>
+              {t(kind === 'task' ? 'goTask' : 'goUpdate')}
+            </Btn>
+          ),
+        };
+      })}
+    />
   );
 }
 
@@ -112,7 +129,7 @@ function AllRead({ unread, none, onRead }: { unread: number; none: string; onRea
 }
 
 function Updates({ tabs }: { tabs: ReactNode }) {
-  const { t } = useTranslation(['inbox', 'common', 'settingsGroups']);
+  const { t } = useTranslation(['inbox', 'common', 'settingsGroups', 'settingsItems']);
   const { status, mails: releases, read, checkedAt, sync, markRead } = useReleaseMail();
   const [checking, setChecking] = useState(false);
   const client = useQueryClient();
@@ -157,52 +174,87 @@ function Updates({ tabs }: { tabs: ReactNode }) {
       </Btn>
     </span>
   );
-  if (mails.length > 0)
+  const channel = (m: VersionNote) => t(`settingsItems:options.update_channel.${m.prerelease ? 'beta' : 'stable'}`);
+  if (mails.length === 0)
     return (
-      <Box
-        mails={mails}
-        read={read}
-        tabs={tabs}
-        foot={foot}
-        count={unread.length > 0 ? t('unread', { count: unread.length }) : t('caughtUp')}
-        issue={issue}
-        onRead={(id) => markAsRead([id])}
-        onOpen={open}
-        onDownload={update}
-      />
+      <Blank tabs={tabs} issue={issue} foot={foot}>
+        {loading || look.isError ? <Skel rows={5} height={70} still={!loading} /> : <PageEmpty mark={<Icon name="mail" />} title={t('none.empty')} desc={t('none.emptyDesc')} />}
+      </Blank>
     );
+  return (
+    <Box
+      label={t('tabs.updates')}
+      tabs={tabs}
+      foot={foot}
+      count={unread.length > 0 ? t('unread', { count: unread.length }) : t('caughtUp')}
+      issue={issue}
+      onRead={(id) => markAsRead([id])}
+      items={mails.map((m) => ({
+        key: m.tag,
+        id: m.id,
+        read: read.has(m.id),
+        row: {
+          title: m.note.title,
+          sub: `${dayText(isoToMs(m.published_at))} · ${channel(m)}`,
+          tag: m.current ? t('tag') : undefined,
+          ...(m.note.count > 0 && { changes: { count: m.note.count, label: t('changes', { count: m.note.count }) } }),
+        },
+        detail: <Mail mail={m} channel={channel(m)} onOpen={open} />,
+        action: (
+          <>
+            <Btn size="lg" variant={m.newer ? 'secondary' : 'ghost'} go onClick={() => open(m.url)}>
+              {t('goGithub')}
+            </Btn>
+            {m.newer && (
+              <Btn size="lg" variant="primary" onClick={update}>
+                {t('download')}
+              </Btn>
+            )}
+          </>
+        ),
+      }))}
+    />
+  );
+}
+
+/** A list with nothing in it: the tabs stay over the one sentence, or over the bones. */
+function Blank({ tabs, issue, foot, children }: { tabs: ReactNode; issue: ReactNode; foot: ReactNode; children: ReactNode }) {
   return (
     <div className={styles.page} data-page="inbox">
       {issue}
       <Deco />
       <div className={styles.col}>
         <Head tabs={tabs} count={null} />
-        <div className={styles.none}>
-          {loading || look.isError ? <Skel rows={5} height={70} still={!loading} /> : <Empty icon="mail" title={t('none.empty')} />}
-        </div>
+        <div className={styles.none}>{children}</div>
       </div>
       <div className={styles.foot}>{foot}</div>
-      <Tail />
     </div>
   );
 }
 
+interface BoxItem {
+  key: string;
+  id: string;
+  read: boolean;
+  row: Omit<VersionMailProps, 'isNew' | 'newLabel' | 'selected' | 'onPress'>;
+  detail: ReactNode;
+  action: ReactNode;
+}
+
 interface BoxProps {
-  mails: readonly VersionNote[];
-  read: ReadonlySet<string>;
+  label: string;
+  items: readonly BoxItem[];
   tabs: ReactNode;
   foot: ReactNode;
   count: string;
-  /** What the page's bar says of the last look for new mails. */
+  /** What the page's bar says of the last read. */
   issue: ReactNode;
   onRead: (id: string) => void;
-  onOpen: (url: string) => void;
-  onDownload: () => void;
 }
 
 /** The list, the open mail and the keys. The first mail is open until another is picked or linked to (`?sel=<tag>`). */
-function Box({ mails, read, tabs, foot, count, issue, onRead, onOpen, onDownload }: BoxProps) {
-  const { t } = useTranslation(['inbox', 'settingsItems']);
+function Box({ label, items, tabs, foot, count, issue, onRead }: BoxProps) {
+  const { t } = useTranslation('inbox');
   const root = useRef<HTMLDivElement>(null);
   const list = useRef<HTMLDivElement>(null);
   useGameClip(gameClips.mailIn, root, { autoplay: true });
@@ -212,12 +264,12 @@ function Box({ mails, read, tabs, foot, count, issue, onRead, onOpen, onDownload
   useEffect(() => {
     if (link) setPicked(link);
   }, [link]);
-  const cur = mails.find((m) => m.tag === picked) ?? mails[0]!;
+  const cur = items.find((m) => m.key === picked) ?? items[0]!;
 
   const markRead = useRef(onRead);
   markRead.current = onRead;
   const isRead = useRef(false);
-  isRead.current = read.has(cur.id);
+  isRead.current = cur.read;
   const shown = useRef(cur.id);
   useEffect(() => {
     if (!isRead.current) markRead.current(cur.id);
@@ -231,10 +283,10 @@ function Box({ mails, read, tabs, foot, count, issue, onRead, onOpen, onDownload
   // Up and down open the next mail from anywhere on the page but the mail's own text, which they scroll.
   const step = useRef((_: 1 | -1) => {});
   step.current = (by) => {
-    const next = mails[mails.indexOf(cur) + by];
+    const next = items[items.indexOf(cur) + by];
     if (!next) return;
-    setPicked(next.tag);
-    list.current?.querySelector<HTMLElement>(`[data-row="${CSS.escape(next.tag)}"] button`)?.focus();
+    setPicked(next.key);
+    list.current?.querySelector<HTMLElement>(`[data-row="${CSS.escape(next.key)}"] button`)?.focus();
   };
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -247,47 +299,29 @@ function Box({ mails, read, tabs, foot, count, issue, onRead, onOpen, onDownload
     return () => window.removeEventListener('keydown', onKey);
   }, []);
 
-  const channel = (m: VersionNote) => t(`settingsItems:options.update_channel.${m.prerelease ? 'beta' : 'stable'}`);
   return (
     <div ref={root} className={styles.page} data-page="inbox">
       {issue}
       <Deco />
       <div className={styles.main}>
-        <section className={styles.col} aria-label={t('tabs.updates')}>
+        <section className={styles.col} aria-label={label}>
           <Head tabs={tabs} count={count} />
           <div ref={list} className={styles.list} data-g="list">
-            {mails.map((m, i) => (
-              <Cell key={m.tag} i={i} tag={m.tag}>
-                <VersionMail
-                  title={m.note.title}
-                  sub={`${dayText(isoToMs(m.published_at))} · ${channel(m)}`}
-                  tag={m.current ? t('tag') : undefined}
-                  changes={{ count: m.note.count, label: t('changes', { count: m.note.count }) }}
-                  isNew={!read.has(m.id)}
-                  newLabel={t('new')}
-                  selected={m === cur}
-                  onPress={() => setPicked(m.tag)}
-                />
+            {items.map((m, i) => (
+              <Cell key={m.key} i={i} tag={m.key}>
+                <VersionMail {...m.row} isNew={!m.read} newLabel={t('new')} selected={m === cur} onPress={() => setPicked(m.key)} />
               </Cell>
             ))}
           </div>
         </section>
-        <Mail mail={cur} channel={channel(cur)} onOpen={onOpen} />
+        {cur.detail}
       </div>
       <div className={styles.foot}>
         {foot}
         <span className={styles.keys} data-g="action">
-          <Btn size="lg" variant={cur.newer ? 'secondary' : 'ghost'} go onClick={() => onOpen(cur.url)}>
-            {t('goGithub')}
-          </Btn>
-          {cur.newer && (
-            <Btn size="lg" variant="primary" onClick={onDownload}>
-              {t('download')}
-            </Btn>
-          )}
+          {cur.action}
         </span>
       </div>
-      <Tail />
     </div>
   );
 }
@@ -315,5 +349,3 @@ function Deco() {
     </>
   );
 }
-
-const Tail = () => <div className={styles.tail} data-g="deco" aria-hidden="true" />;
