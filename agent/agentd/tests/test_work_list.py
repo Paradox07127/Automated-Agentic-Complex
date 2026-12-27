@@ -634,6 +634,51 @@ class WorkWordsTest(WorkListCase):
         self.server.broker.open('codex', 'native-1', 'Bash', tool_summary='npm test')
         self.assertEqual(self.work(ident)['state'], 'waiting')
 
+    def test_a_dropped_chat_revision_arrives_in_the_next_prompt(self):
+        prompts = []
+        def script(session, prompt, options):
+            prompts.append(prompt)
+            if len(prompts) == 1:
+                yield from session.use(options, 'artifact_write', {'path': 'report.md', 'content': '周报'})
+                [row] = self.works()
+                sent.append(self.send(row['id'], '标题改成蓝色')['sent'])
+                yield {'type': 'result', 'success': True, 'text': '好了', 'steers_dropped': [text for text, _ in session.steers]}
+            else:
+                yield from chat(session, prompt, options)
+        self.script, sent = script, []
+        self.server.say(Message('写周报'))
+        self.settled()
+        self.assertEqual(sent, ['joined'])
+        self.assertEqual(len(prompts), 2)
+        self.assertEqual(prompts[1].count('标题改成蓝色'), 1)
+
+    def test_each_assignment_and_revision_reaches_the_model_once(self):
+        self.script = self.write_report
+        for instruction in ('写周报', '先核对日期'):
+            with self.subTest(instruction):
+                ident = self.controller.submit_job('周报', '写周报', instruction, conversation_id=None)['job_id']
+                until(self, lambda: self.work(ident)['state'] == 'done', HANG)
+                prompts = [self.sessions[-1].calls[0]['prompt']]
+                self.controller.job_runner.resume_job(ident, text='换标题', meant='用日期做标题')
+                until(self, lambda: self.work(ident)['state'] == 'done', HANG)
+                self.send(ident, '加摘要')
+                until(self, lambda: self.work(ident)['state'] == 'done', HANG)
+                prompts.extend(session.calls[0]['prompt'] for session in self.sessions[-2:])
+                for word in {'写周报', instruction}:
+                    with self.subTest(word): self.assertEqual([p.count(word) for p in prompts], [1, 1, 1])
+                for word in ('换标题', '用日期做标题', '加摘要'):
+                    with self.subTest(word): self.assertEqual(prompts[-1].count(word), 1)
+                self.assertLess(prompts[-1].index('换标题'), prompts[-1].index('加摘要'))
+                self.assertIn('report.md', prompts[-1])
+
+    def test_a_revision_from_chat_is_not_repeated_in_recent_history(self):
+        job = self.report(conversation_id=self.server.history.conversations.active)
+        self.server.history.record(turn_id='revision', source='text', character_id=self.server.character, persona_revision=None,
+                                   user_text='加一页摘要', reply='我来改', state='completed', started_at=time.time())
+        self.manage('send', said='加一页摘要', run='revision', work_id=job['job_id'])
+        until(self, lambda: self.work(job['job_id'])['state'] == 'done', HANG)
+        self.assertEqual(self.sessions[-1].calls[0]['prompt'].count('加一页摘要'), 1)
+
     def test_a_running_chat_turn_takes_words_and_the_stop(self):
         go, begun = threading.Event(), threading.Event()
 
@@ -650,7 +695,7 @@ class WorkWordsTest(WorkListCase):
         [row] = self.works()
         self.assertEqual((row['state'], self.send(row['id'], '标题改成蓝色')), ('running', {'id': row['id'], 'sent': 'joined'}))
         taken = False
-        self.assertEqual(self.send(row['id'], '再短一点', status=409, reply=None), {'error': 'character_busy'})
+        self.assertEqual(self.send(row['id'], '再短一点')['sent'], 'joined')  # the run gives it to its engine once more
         self.assertTrue(self.stop(row['id']))
         self.settled()
         self.assertEqual([(event['id'], event['state']) for event in self.events()], [(row['id'], 'running'), (row['id'], 'stopped')])

@@ -36,10 +36,12 @@ def job_record(row, private=False):
     result['result'] = json.loads(result['result']) if result['result'] and result['state'] not in ('queued', 'running') else None
     if private:
         payload = result['payload'] = json.loads(result['payload']) if result['payload'] else None
-        if payload: payload['users_words'] = users_words(payload)
-        for word in (payload or {}).get('added', ()):
-            payload['user_request'] += _said(word)
-            payload['instruction'] += _said(word) + ('\n' + word['meant'] if word['meant'] else '')
+        if payload:
+            payload['users_words'] = users_words(payload)
+            if added := payload.get('added'):
+                payload['original_request'] = payload['user_request']
+                payload['user_request'] += ''.join(WORD + word['said'] for word in added)
+                if payload.get('engine'): payload['instruction'] += revisions(added)
     else:
         result.pop('payload')
     return result
@@ -62,8 +64,10 @@ def adopter(run_id):
     return hashlib.sha256(('goes on with ' + run_id).encode()).hexdigest()[:32]
 
 
-def _said(word):
-    return WORD + word['said']
+def revisions(added):
+    """The user's additions, each with the main session's explanation or the question it answers."""
+    return ''.join(WORD + word['said'] + ('\n' + word['meant'] if word['meant'] and word['meant'] != word['said'] else '')
+                   for word in added)
 
 
 def _add(payload, said, meant, run_id, shown, files):

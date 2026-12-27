@@ -45,8 +45,8 @@ from motion.performer import MOVE_TOOL, move_spec
 from observation.facing_decisions import FACING_TOOL
 from tool_gateway.desktop import ANSWERED, card, recent_input
 from tool_gateway.gateway import ToolGateway
-from tool_gateway.registry import native_definitions
-from tool_gateway.web import WebSearchSettings, WebTurn, page_host
+from tool_gateway.registry import BUILTIN, native_definitions
+from tool_gateway.web import WebSearchSettings, WebTurn, offered, page_host
 from sessions.danger import private
 from traces.trace_store import TURN_TRACE, new_span_id, new_trace_id
 
@@ -297,17 +297,22 @@ class CharacterAgentController:
 
     def _web_turn(self, web_access, native, run_id, conversation, current, egress, engine=None, read_url=None, said=""):
         """engine: the one whose own shell the run has, None without one."""
+        names = offered(web_access, True, native)
+        backend = self.web_search.backend() if 'web_search' in names else None
+        consented = read_url and web_access != 'off' and page_host(read_url)
+        fetch = 'web_fetch' in names or consented
+        if backend is None and not fetch: return None
+        earlier = self.server.history.conversations.users_words(conversation) if fetch and conversation else ()
         card = self._card(run_id, 'web_fetch', current)
 
         def approve(title, summary):
             # A shell opens the same page unasked.
             unasked = engine and self.engine.approval_in_force(engine, self.settings.snapshot()["approval_mode"]) == "all"
             return ("allowed", None) if unasked else card(title, summary)
-        return WebTurn(web_access, self.web_search.backend(), egress=egress, language=self.server.word_language(), native=native,
-                       consented=read_url and page_host(read_url), said=said,
-                       earlier="\n".join(words for words, _ in self.server.history.conversations.users_words(conversation)),
-                       keep=lambda page, address: self.store.keep_web_address(run_id, page, address),
-                       kept=lambda page: self.store.web_address(run_id, page),
+        return WebTurn(web_access, backend, egress=egress, language=self.server.word_language(), native=native,
+                       consented=consented, said=said, earlier="\n".join(words for words, _ in earlier),
+                       keep=(lambda page, address: self.store.keep_web_address(run_id, page, address)) if conversation else None,
+                       kept=(lambda page: self.store.web_address(run_id, page)) if conversation else None,
                        approve=approve)
 
     def _card(self, run_id, tool, valid):
@@ -331,7 +336,7 @@ class CharacterAgentController:
         """[(text, Unix seconds)] of what the user last said in a run's conversation, and what its job was given, oldest first; empty when unknown.
         A job's words speak for no act like one that was refused or lost: theirs are as old as can be."""
         conversation, job = run["conversation_id"], self.jobs and self.jobs.store.by_run(run["run_id"], private=True)
-        said = self.server.history.conversations.users_words(conversation)
+        said = [] if job and job["payload"].get("words_only") else self.server.history.conversations.users_words(conversation)
         return [*said, *((text, 0) for text in job["payload"]["users_words"])] if job else said
 
     def _she_asked(self, run):
@@ -710,11 +715,12 @@ class CharacterAgentController:
             return {"available": False}
         return {**scene, "available": True, "observed_at": at, "expires_at": at + 120}
 
-    def knowledge(self, temporary=False, character_id=None):
+    def knowledge(self, temporary=False, character_id=None, words_only=False):
         s = self.server
         permitted = (lambda source, row=None: source == "memory" and
                      (row is None or row["source"] in TRUSTED)) if temporary else self._permitted
-        return KnowledgeService(s.memory, s.history if plugins.on('light_ai') else None, s.episodes if plugins.on('light_ai') or plugins.on('daily_brief') else None, s.timed,
+        history = s.history if not words_only and plugins.on('light_ai') else None
+        return KnowledgeService(s.memory, history, s.episodes if plugins.on('light_ai') or plugins.on('daily_brief') else None, s.timed,
             egress=s.egress, permitted=permitted, character_id=character_id or s.character, behavior_context=self._behavior,
             tasks=self.observations.tasks if not temporary and self.observations and character_id in (None, s.character) else None,
             observations=self.observations if not temporary else None,
@@ -1012,12 +1018,17 @@ class CharacterAgentController:
         affected |= {runtime.leave_scope(scope_id, reason) for runtime in self._line_runtimes()} - {None}
         roots = [root['path'] for root in self.workspace.get_scope(scope_id)['roots']]
         shut = lambda folder, mode: any(map(Path(folder).is_relative_to, roots)) and not self.job_runner.lets_work_in(folder, mode)  # noqa: E731
-        for job in self.jobs.store.list(states=('queued', 'running', 'waiting_user', 'interrupted'), limit=None, private=True) if self.jobs else ():
+        store = self.jobs.store if self.jobs else JobStore(self.server.memory)
+        for job in store.list(states=('queued', 'running', 'waiting_user', 'interrupted'), limit=None, private=True):
             payload = job['payload'] or {}
             coding = payload.get('engine') and job['state'] in ('queued', 'running') and not payload.get('once') and shut(payload['folder'], payload['mode'])
             if {job['run_id'], job['previous_run_id']} & affected or payload.get('scope_id') == scope_id or coding:
                 affected.add(job['run_id'])
-                self.jobs.cancel(job['job_id'], reason, run_id=None if job['state'] == 'interrupted' else job['run_id'], generation=job['generation'])
+                if self.jobs:
+                    self.jobs.cancel(job['job_id'], reason, run_id=None if job['state'] == 'interrupted' else job['run_id'], generation=job['generation'])
+                else:
+                    store.settle(job['job_id'], 'cancelled', {'reason': reason}, from_states=(job['state'],),
+                                 expected_run_id=job['run_id'], expected_generation=job['generation'])
         for work in takewhile(lambda work: work['state'] in work_list.OPEN, work_list.rows(self.server)):
             if work['kind'] == 'session' and not work['once'] and shut(work['cwd'], self.server.sessions.sessions[work['session_id']].mode):
                 self.server.sessions.interrupt(work['session_id'])
@@ -1286,10 +1297,12 @@ class CharacterAgentController:
         memory = MemoryTurn(server.memory, line_id, trace.get("shown", text), server.character, knowledge=knowledge,
             allowed=source in ("text", "voice") and trace.get("remember", True))
         config = runtime.config
-        web = self._web_turn(snapshot['web_access'], native_web(config) if native else frozenset(), line_id,
-                             trace.get("conversation_id") or server.history.conversations.active, current, egress,
-                             engine=config['backend'] if native and own_tools(config) else None, read_url=read_url,
-                             said=trace.get("shown", text) if source in ("text", "voice") else "") if trace.get("remember", True) else None
+        web = None
+        if trace.get("remember", True) and mode in BUILTIN["web_search"].modes:
+            web = self._web_turn(snapshot['web_access'], native_web(config) if native else frozenset(), line_id,
+                                 trace.get("conversation_id") or server.history.conversations.active, current, egress,
+                                 engine=config['backend'] if native and own_tools(config) else None, read_url=read_url,
+                                 said=trace.get("shown", text) if source in ("text", "voice") else "")
         offer = runtime.offer(mode, knowledge, memory, orchestration, question, product_guide, web)
         system, fixed, manner, before_input, history, unheard, context, quoted, directives = turn_context.build_turn_prompts(
             self, server, trace, text, wait, refused, turn_started, cancel, line_id,

@@ -443,7 +443,7 @@ class IntegrationTests(IntegrationFixture):
 
     def background_question(self):
         def script(session, prompt, options):
-            if 'background_assignment' in prompt:
+            if options['run_id'].startswith('bg-'):
                 yield from session.use(options, 'ask_user', {'questions': [{'id': 'use', 'question': 'private-background-question'}]})
             else:
                 yield from session.use(options, 'work_start', {'title': '核查', 'instruction': '先询问用途'})
@@ -557,7 +557,7 @@ class IntegrationTests(IntegrationFixture):
     def test_deleting_a_fact_stops_the_background_work_that_read_it_and_no_other(self):
         fact, _ = self.read_fact()
         def script(session, prompt, options):
-            if 'background_assignment' in prompt:
+            if options['run_id'].startswith('bg-'):
                 if '先读记忆' in prompt: yield from session.use(options, 'knowledge_read', {'source': 'memory', 'id': fact})
                 yield from session.use(options, 'ask_user', {'questions': [{'id': 'use', 'question': '用在哪里'}]})
             else:
@@ -689,7 +689,7 @@ class IntegrationTests(IntegrationFixture):
     def parent_background(self):
         release, started = threading.Event(), threading.Event()
         def work(session, prompt, options):
-            if 'background_assignment' in prompt:
+            if options['run_id'].startswith('bg-'):
                 started.set()
                 while not release.wait(.01) and not options['cancelled'](): pass
                 yield {'type': 'result', 'success': not options['cancelled'](), 'text': '资料检查已返回', 'usage': {}}
@@ -789,7 +789,7 @@ class IntegrationTests(IntegrationFixture):
         script, made = self.script, []
         def works(session, prompt, options):
             for said, (name, args) in calls.items():
-                if prompt.endswith(said) and 'background_assignment' not in prompt:
+                if prompt.endswith(said) and not options['run_id'].startswith('bg-'):
                     made.append(options['tool_handler'](name, {**args, **({'work_id': made[0]['work_id']} if made else {})}))
             yield from script(session, prompt, options)
         self.script, counted = works, self.words_counted()
@@ -1194,7 +1194,7 @@ class IntegrationTests(IntegrationFixture):
         that answers."""
         script, self.sent = self.script, []
         def passes(session, prompt, options):
-            if prompt.endswith(words) and 'background_assignment' not in prompt:
+            if prompt.endswith(words) and not options['run_id'].startswith('bg-'):
                 [work_id] = re.findall(r'^- \[(\S+)\] .*to answer "', prompt, re.M)
                 self.sent.append(options['tool_handler']('work_manage', {'action': 'send', 'work_id': work_id}))
             yield from script(session, prompt, options)
@@ -1315,7 +1315,7 @@ class IntegrationTests(IntegrationFixture):
 
     def test_a_waiting_card_goes_when_its_turn_is_stopped_or_its_conversation_is_deleted(self):
         def script(session, prompt, options):
-            if '后台' in prompt and 'background_assignment' not in prompt:
+            if '后台' in prompt and not options['run_id'].startswith('bg-'):
                 yield from session.use(options, 'work_start', {'title': '计划', 'instruction': '写一份计划'})
             else:
                 got.append(self.controller.approvals.ask(options['run_id'], 'write', 'plan.md', valid=lambda: not options['cancelled']()))
@@ -2147,6 +2147,61 @@ class ScopedCancelTests(unittest.TestCase):
             self.wait(lambda: job['run_id'] in self.sessions)
         return job
 
+    def test_words_only_job_cannot_read_the_chat_it_reports_to(self):
+        self.c.follow_choices({'web_access': 'search_and_fetch'})
+        private, given = 'https://private.example/page', 'https://given.example/page'
+        self.fixture.source(private)
+        opened, cards, seen = [], [], {}
+
+        def work(session, prompt, options):
+            call = options['tool_handler']
+            seen['prompt'] = prompt
+            seen['search'] = call('knowledge_search', {'sources': ['history']})
+            seen['read'] = call('knowledge_read', {'source': 'history', 'id': 'turn-one'})
+            seen['evidence'] = self.c._user_words(self.c.store.get(options['run_id']))
+            for link in (private, given): call('web_fetch', {'url': link})
+            yield from chat(session, prompt, options)
+        self.c.engine.session_factory_override = lambda definitions: FakeSession(work)
+        with patch.object(self.c, '_card', return_value=lambda title, url: cards.append(url) or ('denied', None)), \
+                patch('tool_gateway.web.fetch_page', lambda url, fetch: opened.append(url) or (url, 'text/plain', None, '', False)):
+            job = self.c.submit_job('read', given, given, words_only=True, own_words=True)
+            self.wait(lambda: self.stored(job['job_id'])['state'] == 'succeeded')
+        self.assertEqual(job['conversation_id'], self.b)
+        for path, value in seen.items():
+            with self.subTest(path): self.assertNotIn(private, str(value))
+        self.assertEqual((cards, opened), ([private], [given]))
+        self.assertEqual(seen['evidence'], [(given, 0)])
+
+    def test_web_turn_reads_only_what_the_app_tools_use(self):
+        for access, native, link, names, searches, histories in (
+                ('off', set(), None, [], 0, 0),
+                ('search_and_fetch', {'search', 'fetch'}, None, [], 0, 0),
+                ('search', set(), None, ['web_search'], 1, 0),
+                ('search_and_fetch', {'search'}, None, ['web_fetch'], 0, 1),
+                ('search', {'search', 'fetch'}, 'https://given.example/', ['web_fetch'], 0, 1)):
+            with self.subTest(access=access, native=native, link=link), patch.object(self.c.web_search, 'backend') as backend, \
+                    patch.object(self.server.history.conversations, 'users_words', return_value=[]) as history:
+                turn = self.c._web_turn(access, native, 'turn', self.a, lambda: True, self.server.egress, read_url=link)
+                self.assertEqual((backend.call_count, history.call_count), (searches, histories))
+                if names: self.assertEqual([tool['name'] for tool in turn.tool_definitions()], names)
+                else: self.assertIsNone(turn)
+
+    def test_polling_a_background_run_does_not_read_its_job(self):
+        job = self.job(self.a)
+        cancelled = self.sessions[job['run_id']].calls[0]['cancelled']
+        queries = []
+        with self.fixture.db.lock:
+            self.fixture.db.set_trace_callback(queries.append)
+            for _ in range(10): self.assertFalse(cancelled())
+            self.fixture.db.set_trace_callback(None)
+        self.assertEqual(queries, [])
+        with self.fixture.db.lock, self.fixture.db:
+            self.fixture.db.execute('DELETE FROM personal_jobs WHERE job_id=?', (job['job_id'],))
+        self.release.set()
+        self.wait(lambda: job['run_id'] not in self.c._background_runtimes)
+        self.assertEqual(self.c.store.get(job['run_id'])['state'], 'cancelled')
+        self.assertTrue(cancelled())
+
     def test_a_side_reminder_survives_a_new_turn_while_the_foreground_line_settles(self):
         self.server.timed = Timed(self.fixture.db)
         main = self.server.say(Message('整理资料'))[1]
@@ -2377,6 +2432,41 @@ class ScopedCancelTests(unittest.TestCase):
                                       {'expected_version': card['revision']}), (200, {'dismissed': True}))
         self.assertEqual((self.stored(ident)['state'], self.c.interactions.list()), ('cancelled', []))
 
+    def test_startup_retries_an_unpublished_coding_follow_up_without_queued_work(self):
+        folder, _ = self.coding_work()
+        jobs = self.c.jobs
+        with patch.object(jobs, 'start'):
+            ident = self.tool('work_start', title='tidy', instruction='tidy up', folder=folder, engine='claude')['work_id']
+        run = jobs.store.claim(coding=True)['run_id']
+        jobs.store.add(ident, run, 'make it blue', '')
+        jobs.store.settle(ident, 'succeeded', {'reply': 'done'})
+        with patch.object(self.server, 'sessions', None), patch.object(jobs, 'emit', wraps=jobs.emit) as early:
+            self.c.job_runner.recover()
+            early.assert_not_called()
+        emit, attempts = jobs.emit, []
+        def publish(event):
+            if event['state'] == 'succeeded':
+                attempts.append(event['job_id'])
+                if len(attempts) == 1: raise RuntimeError('temporarily unavailable')
+            emit(event)
+        with patch.object(jobs, 'emit', publish):
+            self.c.job_runner.start()
+            self.wait(lambda: (session := self.server.sessions.of_job(ident)) and session.backend and session.backend.sent)
+        self.assertEqual(attempts, [ident, ident])
+        self.assertIn('make it blue', self.server.sessions.of_job(ident).backend.sent[0])
+
+    def test_a_recovered_answer_warns_about_missing_files(self):
+        with patch.object(self.c.jobs, 'start'):
+            ident = self.c.submit_job('report', 'write report.md', 'write report.md')['job_id']
+        run = self.c.jobs.store.claim()['run_id']
+        self.c.store.begin(run, self.a, self.server.character, 0, purpose='background_job')
+        self.c.store.item({'run_id': run, 'item_id': 'm', 'seq': 1, 'kind': 'assistant_text', 'status': 'completed', 'text': 'Done.'})
+        self.c.store.finish(run, 'completed', result={'missing': ['report.md']})
+        self.c.job_runner.recover()
+        reply = self.stored(ident)['result']['reply']
+        self.assertIn('report.md', reply)
+        self.assertTrue(reply.endswith('\n\nDone.'))
+
     def test_a_job_whose_run_was_over_when_agentd_was_killed_is_done_with_what_it_said(self):
         for task in (None, 'character-x'):
             with self.subTest(task=task), patch.object(self.c.jobs, 'start'):
@@ -2537,6 +2627,18 @@ class ScopedCancelTests(unittest.TestCase):
         def record(thread): begun.append(thread); start(thread)
         with patch.object(threading.Thread, 'start', record): call()
         return [thread for thread in begun if not thread.name.startswith('personal-job')]
+
+    def test_revoking_a_folder_while_tasks_are_off_stops_queued_coding_work(self):
+        folder, scope = self.coding_work()
+        with patch.object(self.c.jobs, 'start'):
+            ident = self.tool('work_start', title='tidy', instruction='tidy up', folder=folder, engine='claude', changes_files=True)['work_id']
+        self.switch(False)
+        self.assertEqual(self.request('/agent/scopes/' + scope + '/revoke', {})[0], 200)
+        self.switch(True)
+        self.wait(lambda: self.stored(ident)['state'] != 'queued')
+        self.assertEqual(self.stored(ident)['state'], 'cancelled')
+        self.assertEqual(self.stored(ident)['result'], {'reason': 'scope_revoked'})
+        self.assertIsNone(self.server.sessions.of_job(ident))
 
     def test_taking_a_folder_back_stops_only_the_coding_sessions_that_worked_by_that_yes(self):
         folder, scope = self.coding_work()
@@ -3219,7 +3321,7 @@ class JobReportTests(IntegrationFixture):
         told = threading.Event()
 
         def work(session, prompt, options):
-            if 'background_assignment' in prompt:
+            if options['run_id'].startswith('bg-'):
                 told.wait(HANG)
                 yield {'type': 'result', 'success': True, 'text': '资料整理好了，写在 notes.md。', 'usage': {}}
             elif '<event kind="work_report">' in prompt:
@@ -3257,7 +3359,7 @@ class JobReportTests(IntegrationFixture):
 
     def test_a_job_that_wrote_a_file_is_done_and_told_as_done_with_nothing_left_for_the_user(self):
         def work(session, prompt, options):
-            if 'background_assignment' in prompt:
+            if options['run_id'].startswith('bg-'):
                 yield from session.use(options, 'artifact_write', {'path': 'notes.md', 'content': '资料'})
                 yield {'type': 'result', 'success': True, 'text': '写好了。', 'usage': {}}
             else:
@@ -3290,7 +3392,7 @@ class JobReportTests(IntegrationFixture):
 
     def test_work_handed_off_outside_a_chat_turn_is_told_in_the_open_conversation(self):
         def work(session, prompt, options):
-            if 'background_assignment' in prompt: yield {'type': 'result', 'success': True, 'text': '订好了。', 'usage': {}}
+            if options['run_id'].startswith('bg-'): yield {'type': 'result', 'success': True, 'text': '订好了。', 'usage': {}}
             else: yield from chat(session, prompt, options)
         self.script = work
         self.line('昨晚没睡好')
@@ -3299,7 +3401,7 @@ class JobReportTests(IntegrationFixture):
         self.server._tell_results(None)
         self.settled()
         prompts = [call['prompt'] for session in self.sessions for call in session.calls]
-        [assignment] = [prompt for prompt in prompts if 'background_assignment' in prompt]
+        [assignment] = [call['prompt'] for session in self.sessions for call in session.calls if call['run_id'] == job['run_id']]
         self.assertNotIn('昨晚没睡好', assignment)
         [report] = [prompt for prompt in prompts if '<event kind="work_report">' in prompt]
         self.assertIn('订好了。', report)

@@ -30,7 +30,7 @@ class WorkReportCase(integration.IntegrationFixture):
         self.reports = []  # the prompts of the turns that tell a result
 
         def work(session, prompt, options):
-            if 'background_assignment' in prompt:
+            if options['run_id'].startswith('bg-'):
                 yield {'type': 'result', 'success': True, 'text': '资料整理好了，写在 notes.md。', 'usage': {}}
             else:
                 self.reports.append(prompt)

@@ -3,6 +3,7 @@ import json
 import os
 import threading
 import time
+import uuid
 
 from brain import language
 from brain.persona import called, localized, render_brief_persona
@@ -12,7 +13,7 @@ from character_agent.engine import DEFAULT_MODEL, account, finished_attrs
 from character_agent.harness.registry import native_web
 from character_agent.runtime import PersonalAgentRuntime, undone
 from character_agent.services.interactions import QuestionTurn, asked_text, native_questions, said_before
-from character_agent.services.jobs import JobStore, named_files
+from character_agent.services.jobs import JobStore, named_files, revisions
 from character_agent.services.work_list import changed
 from character_agent.services.workspace import home_folder
 from infra import paths, plugins
@@ -77,7 +78,9 @@ class JobRunner:
         store = store or self.controller.jobs.store
         run = self.store.get(job['run_id'])
         if run and run['state'] == 'completed':
-            store.settle(job['job_id'], 'succeeded', {'recovered': True, 'reply': self.store.answer(job['run_id']), 'validation': run['result'] or {}},
+            validation = run['result'] or {}
+            reply = '\n\n'.join(filter(None, (*undone(validation, self.server.word_language()), self.store.answer(job['run_id']))))
+            store.settle(job['job_id'], 'succeeded', {'recovered': True, 'reply': reply, 'validation': validation},
                          expected_run_id=job['run_id'])
         else:
             store.settle(job['job_id'], 'interrupted', {'reason': reason}, expected_run_id=job['run_id'])
@@ -85,7 +88,6 @@ class JobRunner:
     def _recover_jobs(self):
         for job in self.controller.jobs.store.list(states=('running',), limit=None):
             self._recover_job(job)
-        self.controller.jobs.publish()
 
     def start(self):
         """agentd is up: what waited when it ended goes on."""
@@ -95,7 +97,7 @@ class JobRunner:
     def go_on(self):
         """What waited when agentd ended or her tasks were off: the jobs in line, and the cards of those the user has yet to allow."""
         jobs = self.controller.jobs
-        if jobs.store.list(states=('queued',), limit=1): jobs.start()
+        if not jobs.publish() or jobs.store.list(states=('queued',), limit=1): jobs.start()
         for job in jobs.store.list(states=('waiting_user',), limit=None, private=True):
             if not self._allowed(job): self._ask(job)
 
@@ -236,8 +238,18 @@ class JobRunner:
             config = self.engine.background(self.settings.of_job(config))
         except ValueError as refused:  # the engine or its connection changed while the job was queued
             return {'job_state': 'failed', 'run_id': job['run_id'], 'error': str(refused), 'reason': None}
-        current = lambda: not cancel.is_set() and s.consent.snapshot()[1] == p['consent_epoch'] \
-            and self.controller.jobs.store.get(job['job_id']) is not None
+        store = self.controller.jobs.store
+
+        def current():
+            return not cancel.is_set() and s.consent.snapshot()[1] == p['consent_epoch']
+
+        def requested_files():
+            latest = store.by_run(job['run_id'], private=True)
+            if latest is None:
+                cancel.set()
+                return ()
+            return named_files(latest['payload'])
+
         card, motion = bound(s.characters.load_card(cid), effective(s, cid),
                              service_available=motion_service_available(s))
         setting = self.settings.snapshot()['reply_language']
@@ -266,21 +278,26 @@ class JobRunner:
         if setting != 'harness':
             system += '\n' + turn_context.SYSTEM_RULE
         context = {'local_time': local_time(datetime.now().astimezone())}
-        task = ('<background_assignment>\n' + p['instruction'] + '\n</background_assignment>\nThe block above is your task, as the main session wrote '
-                'it down. The user\'s own words follow; where the two differ, follow the user.\n')
+        request = p.get('original_request', p['user_request'])
+        task = ''
+        if p['instruction'] and p['instruction'] != request:
+            task = ('<background_assignment>\n' + p['instruction'] + '\n</background_assignment>\nThe block above is your task, as the main session wrote '
+                    'it down. The user\'s own words follow; where the two differ, follow the user.\n')
+        words_only = p.get('words_only', False)
+        conversation = None if words_only else job['conversation_id']
         try:
-            turns = None if p.get('words_only') else \
-                s.history.conversations.turns(job['conversation_id'], limit=6, model=True)['turns']
-        except ValueError:  # deleted, or a job of no conversation
+            turns = s.history.conversations.turns(conversation, limit=6, model=True)['turns'] if conversation else None
+        except ValueError:  # conversation deleted
             turns = None
         if turns is not None:
-            context['recent_conversation'] = [{'user': turn['user_text'], 'reply': s.egress.observed(turn['reply'])}
+            given = {job['source_turn_id'], *(word['run_id'] for word in p.get('added', ()))} - {None}
+            context['recent_conversation'] = [{'user': '' if turn['turn_id'] in given else turn['user_text'], 'reply': s.egress.observed(turn['reply'])}
                                               for turn in turns]
         previous = job['previous_run_id'] or p.get('resume_run_id')
         # A run that read words since taken back may repeat them in what it said.
         if previous not in p.get('unsaid', ()) and (last := self.store.answer(previous)):
             context['what_you_handed_in_last'] = s.egress.observed(last)
-        knowledge = self.controller.knowledge(character_id=cid)
+        knowledge = self.controller.knowledge(character_id=cid, words_only=words_only)
         runtime = PersonalAgentRuntime(paths.character_agent(self.state_dir),
             lambda definitions, own_tools: self.engine._session_factory(definitions, {**config, '_awaits_agents': True}, job['run_id'],
                                                                  folder=folder),
@@ -290,21 +307,26 @@ class JobRunner:
         offer = runtime.offer('background', knowledge,
             QuestionTurn(self.interactions, config['interactive_tools'], job["run_id"], cid, p["user_request"], p["scope_id"],
                          job["job_id"]),
-            self.controller._web_turn(config['web_access'], native_web(config), job['run_id'], job['conversation_id'], current, s.egress,
+            self.controller._web_turn(config['web_access'], native_web(config), job['run_id'], conversation, current, s.egress,
                                       engine=config['backend'], said='\n'.join(p['users_words'])))
         with self._lock: self.controller._background_runtimes[job['run_id']] = (job['job_id'], runtime)
         span, started = new_span_id(), time.monotonic()
         s._step(trace, "model.started", span, attrs={"model": runtime.model or DEFAULT_MODEL, "call": "character_agent", "kernel": config["backend"]})
         try:
             resume_id = job['previous_run_id']
-            if not resume_id or not self.store.load_checkpoint(run_id=resume_id):
+            checkpoint = resume_id and self.store.load_checkpoint(run_id=resume_id)
+            if not checkpoint:
                 resume_id = p.get('resume_run_id')
-            answer = runtime.run(run_id=job['run_id'], text=p['user_request'], system_prompt=system,
+            if p.get('start_fresh'): resume_id = None
+            if resume_id and checkpoint and checkpoint['goal'] == request:
+                request = "Continue the user's request in the checkpoint goal."
+            request += revisions(p.get('added', ()))
+            answer = runtime.run(run_id=job['run_id'], text=request, system_prompt=system,
                 history=[], context=json.dumps(context,ensure_ascii=False),
                 before_input='\n'.join(filter(None, (self.controller.reply_language.tag(setting), task))), language=s.word_language(),
                 character_id=cid, generation=job['generation'], conversation_id=job['conversation_id'], scope_id=p['scope_id'], cancelled=cancel, is_current=current,
-                resume_run_id=None if p.get('start_fresh') else resume_id,
-                named_files=lambda: named_files((self.controller.jobs.store.get(job['job_id'], private=True) or job)['payload']),
+                resume_run_id=resume_id,
+                named_files=requested_files,
                 knowledge=knowledge, offer=offer,
                 on_first_token=lambda: s._step(trace, "model.first_token", span),
                 on_tool=lambda *event: s._trace_tool(trace, *event))
@@ -328,13 +350,12 @@ class JobRunner:
 
     def join_chat(self, run_ids, words):
         """The user's words into a task's chat turn under way."""
-        runtime, taken = self.controller.runtime, []
+        runtime = self.controller.runtime
         with runtime._lock if runtime else self._lock:
             under_way = runtime and runtime.active and runtime.active.run_id in run_ids
-        if under_way:
-            runtime.steer(ADDED_NOTE + words, lambda accepted, code: taken.append(accepted))
-        if taken != [True]: raise ValueError('character_busy')
-        return 'joined'
+        # With a turn_id the run ends only once the model has read the words, also those its engine did not take.
+        if under_way and runtime.steer(ADDED_NOTE + words, lambda *_: None, turn_id=uuid.uuid4().hex) is not None: return 'joined'
+        raise ValueError('character_busy')
 
     def send(self, ident, said, meant='', *, said_in=None, shown=None, files=None):
         """The user's word into a job, whatever it does now; what became of it is a key of services.work.SENT."""

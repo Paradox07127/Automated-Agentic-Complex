@@ -460,7 +460,7 @@ class WorkToolTests(unittest.TestCase):
         fact, sent = self.server.memory.add('张三的工资是五千', 'asserted_by_user'), []
 
         def script(session, prompt, options):
-            if 'background_assignment' in prompt:
+            if options['run_id'].startswith('bg-'):
                 sent.append(prompt + str(options))
                 if len(sent) == 1:
                     yield from session.use(options, 'knowledge_read', {'source': 'memory', 'id': fact})
@@ -701,6 +701,14 @@ class WorkToolTests(unittest.TestCase):
         self.manage('send', said='接着做', work_id=ident)
         until(self, lambda: len(session.backend.sent) == 2, HANG)
         self.assertEqual(session.backend.sent[1], '登录用 密码：[已遮蔽:密钥]\n接着做')
+
+    def test_a_proactive_line_needs_no_web_credentials(self):
+        self.controller.follow_choices({'web_access': 'search_and_fetch'})
+        with patch.object(self.controller.web_search, 'backend') as backend:
+            self.server.start_line('proactive-test', '轻声问候', source='proactive')
+            self.settled()
+        self.assertTrue(self.sessions[-1].calls)
+        backend.assert_not_called()
 
     def test_a_line_she_starts_herself_starts_and_stops_no_work(self):
         with patch.object(self.controller.jobs, 'start'):
