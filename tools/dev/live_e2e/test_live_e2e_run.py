@@ -32,7 +32,7 @@ class Case(unittest.TestCase):
 class MainTest(Case):
     def test_windows_refuses_the_installed_apps_support_directory(self):
         roaming = 'C:\\Users\\u\\AppData\\Roaming'
-        with mock.patch.object(run.sys, 'platform', 'win32'), mock.patch.dict(os.environ, APPDATA=roaming), \
+        with mock.patch.object(run.sys, 'platform', 'win32'), mock.patch.object(os, 'environ', dict(os.environ, APPDATA=roaming)), \
                 self.assertRaises(SystemExit) as raised:
             run.main(['--scenario', 'ask', '--out', str(self.dir / 'out'), '--work', str(self.dir / 'work'),
                       '--support', roaming + '\\Agentic Complex'])
@@ -60,8 +60,9 @@ class SettingsTest(Case):
         self.h.blacklist_path.parent.mkdir(parents=True)
         self.h.blacklist_path.write_bytes(b'{"schema": 1}')
         self.h.restore_settings()
-        with self.assertRaisesRegex(run.NotRun, str(self.h.backup)):
+        with self.assertRaises(run.NotRun) as blocked:
             self.h.prepare_settings()
+        self.assertIn(str(self.h.backup), str(blocked.exception))
         self.h.restore_settings()
         self.assertEqual(self.h.config_path.read_bytes(), b'{"newer": true}')
         self.assertEqual(self.h.blacklist_path.read_bytes(), b'{"schema": 1}')
