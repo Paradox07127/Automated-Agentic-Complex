@@ -119,7 +119,7 @@ function Guide({ o, g }: { o: Onboarding; g: GuideSettings }) {
   if (elsewhere)
     body = (
       <section className={styles.step}>
-        <GuideCard n={0} title={t('common:nav.firstTimeSetup')} />
+        <GuideCard title={t('common:nav.firstTimeSetup')} />
         <Frame n={1}>
           <div className={styles.loading} role="status">
             <span className={styles.tip}>{t('page.elsewhere', { action: labelOf('onb') })}</span>
@@ -140,7 +140,6 @@ function Guide({ o, g }: { o: Onboarding; g: GuideSettings }) {
     body = (
       <section className={styles.step} data-step={step}>
         <GuideCard
-          n={step}
           title={t(`steps.${C.id}.title`)}
           lead={C.id === 'done' ? undefined : C.id === 'char' && o.desk === 'text' ? t('char.noModel') : t(`steps.${C.id}.lead`)}
           info={C.id === 'char' || C.id === 'chat' ? t(`steps.${C.id}.info`) : undefined}

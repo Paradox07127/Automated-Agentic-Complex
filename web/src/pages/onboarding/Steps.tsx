@@ -417,7 +417,6 @@ export function StepDone({ o, g, v, missing, goto }: { o: Onboarding; g: GuideSe
   return (
     <>
       <GuideCard
-        n={4}
         title={visible ? t('done.title', { name: her.name }) : t('done.noCharTitle')}
         lead={!her ? t('done.noCharLead') : !visible ? t('done.noDeskLead') : t(chat[0] === 'ok' ? 'done.talks' : 'done.desktopOnly', { name: her.name })}
       />

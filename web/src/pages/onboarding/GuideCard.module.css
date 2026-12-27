@@ -1,23 +1,14 @@
-/* Step head: the faint large number with the question over its lower part, a short yellow bar, one lead line. */
+/* Step head: the question, a short yellow bar, one lead line. */
 .card {
   position: relative;
   display: grid;
   align-content: start;
   justify-items: start;
   min-width: 0;
-  padding-top: calc(var(--ef-sp-48) + var(--ef-sp-10));
-}
-
-.ghost {
-  margin-left: var(--ef-sp-6);
-  color: color-mix(in srgb, var(--ef-hud-ink) 10%, transparent);
-  font: 800 110px / 0.9 var(--ef-font-num);
-  letter-spacing: -0.03em;
-  user-select: none;
 }
 
 .h1 {
-  margin: -34px 0 0;
+  margin: 0;
   color: var(--ef-hud-ink);
   font: 500 28px / 36px var(--ef-font-sans);
   letter-spacing: 0.01em;
@@ -57,22 +48,19 @@
   color: var(--ef-accent);
 }
 
-/* The smallest window: the title and its one-sentence lead side by side, the lead wrapping rather than cut; number and bar hidden. */
+/* The smallest window: the title and its one-sentence lead side by side, the lead wrapping rather than cut; the bar hidden. */
 @container setp (max-width: 1040px) {
   .card {
     grid-template-columns: fit-content(50%) minmax(0, 1fr);
     align-items: center;
     gap: 12px;
-    padding-top: 0;
   }
 
-  .ghost,
   .rule {
     display: none;
   }
 
   .h1 {
-    margin: 0;
     font-size: 20px;
     line-height: 28px;
   }
