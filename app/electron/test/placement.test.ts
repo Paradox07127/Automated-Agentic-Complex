@@ -345,11 +345,24 @@ test('displays that stand as they were saved have their keys before the helper a
   assert.equal(same.keys.at(now[1]!), MONITOR_B);
   await same.keys.read();
   assert.deepEqual([same.late(), same.written], [0, []]);
-  const swapped = launch([MONITOR_B, MONITOR_A]);
+  // Windows can keep the desktop bounds but report no active monitor paths while a display sleeps.
+  const waking: string[] = [];
+  const swapped = launch(waking);
   await swapped.ready(now);
+  await swapped.keys.read();
+  assert.deepEqual([swapped.late(), swapped.written, swapped.keys.at(now[1]!)], [0, [], MONITOR_B]);
+  waking.push(MONITOR_B, MONITOR_A);
   await swapped.keys.read();
   assert.deepEqual([swapped.late(), swapped.written.length, swapped.keys.at(now[1]!)], [1, 1, MONITOR_A]);
   const moved = launch([MONITOR_A, MONITOR_B]);
   assert.equal(await moved.ready([now[0]!, { ...now[1]!, y: -300 }]), false, 'waits for the helper');
   assert.equal(moved.keys.at(now[1]!), null);
+  const names: string[] = [];
+  const early = launch(names);
+  await early.keys.read();
+  assert.equal(await early.ready(now), true);
+  assert.equal(early.keys.at(now[1]!), MONITOR_B);
+  names.push(MONITOR_A, MONITOR_B);
+  await early.keys.read();
+  assert.deepEqual([early.late(), early.written], [0, []]);
 });

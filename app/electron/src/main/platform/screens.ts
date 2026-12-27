@@ -70,18 +70,23 @@ export class DisplayKeys {
       this.log(`PLACEMENT screens.list failed code=${r.error.code}: the display keys stay as they were`);
       return;
     }
-    const list = r.result.screens, before = JSON.stringify(this.keys);
-    this.keys = list.flatMap((s) => {
+    const list = r.result.screens;
+    const keys = list.flatMap((s) => {
       const f = s.frame;
       if (![f.x, f.y, f.width, f.height].every(Number.isFinite) || !s.stable_key) return [];
       return [{ frame: { x: f.x, y: f.y, w: f.width, h: f.height }, key: s.stable_key }];
     });
-    if (this.keys.length < list.length) this.log(`PLACEMENT ${list.length - this.keys.length} of ${list.length} displays have no stable key`);
-    const changed = JSON.stringify(this.keys) !== before;
-    if (changed) this.saved.write(this.keys);
+    if (keys.length < list.length) this.log(`PLACEMENT ${list.length - keys.length} of ${list.length} displays have no stable key`);
+    // Windows can keep the desktop while all monitor paths are asleep. Let launch proceed, but keep
+    // the last identified frames and let the first named answer correct the placement after wake.
+    const changed = keys.length > 0 && JSON.stringify(keys) !== JSON.stringify(this.keys);
+    if (changed) {
+      this.keys = keys;
+      this.saved.write(keys);
+    }
     this.answered = true;
     for (const done of this.waiting) done();
-    this.waiting.clear();
+    if (!keys.length) return;
     const late = this.late;
     this.late = null;
     if (late === null || !changed) return;
@@ -91,26 +96,25 @@ export class DisplayKeys {
 
   /** Whether the displays, now at `frames` (the helper's), have their keys: the saved ones at once when the displays stand as they were
    *  saved, else the helper's, unless `ms` pass first. `late` runs once, at the first read after that answers otherwise. */
-  ready(ms: number, frames: readonly Rect[], late: () => void): Promise<boolean> {
-    if (this.answered) return Promise.resolve(true);
+  async ready(ms: number, frames: readonly Rect[], late: () => void): Promise<boolean> {
+    if (this.answered && this.keys.length) return true;
     const saved = this.saved.read();
     if (saved.length > 0 && saved.length === frames.length && frames.every((f) => saved.some((k) => near(k.frame, f)))) {
       this.keys = saved;
       this.late = late;
-      return Promise.resolve(true);
+      return true;
     }
-    return new Promise((resolve) => {
+    if (!this.answered) await new Promise<void>((resolve) => {
       const done = () => {
         clearTimeout(timer);
-        resolve(true);
-      };
-      const timer = setTimeout(() => {
         this.waiting.delete(done);
-        this.late = late;
-        resolve(false);
-      }, ms);
+        resolve();
+      };
+      const timer = setTimeout(done, ms);
       this.waiting.add(done);
     });
+    if (!this.keys.length) this.late = late;
+    return this.answered;
   }
 }
 
