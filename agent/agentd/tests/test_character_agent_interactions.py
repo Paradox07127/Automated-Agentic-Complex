@@ -28,6 +28,7 @@ from sessions.approvals import ApprovalBroker
 from tool_gateway.computer_use import ComputerUseError
 from tool_gateway.desktop import DesktopLeases
 from tool_gateway.ledger import EffectLedger
+from support import clock_tick
 
 
 class InteractionCase(unittest.TestCase):
@@ -488,6 +489,7 @@ class DesktopActTest(PermissionCase):
         self.new_run('run')
 
     def new_run(self, run_id):
+        clock_tick()  # what was done in the run before is older than what the user says in this one
         self.run_id, self.told = run_id, None
         self.begin(run_id)
         self.leases.enter(run_id)
@@ -971,6 +973,7 @@ class DesktopActTest(PermissionCase):
         self.said, self.stated = ['发给 wang@corp.com'], True
         self.window(mail)
         self.code('press', 'send', element_id='2')
+        clock_tick()
         with patch('brain.egress._TAG_KEY', b'another process'), patch('live.desktop._STARTED', time.time()):
             self.new_run('next')
             self.code('press', 'send', element_id='2')

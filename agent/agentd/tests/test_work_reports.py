@@ -13,7 +13,7 @@ from character_agent.services.store import RunStore  # noqa: E402
 from infra import paths  # noqa: E402
 from personal.rituals import Rituals  # noqa: E402
 import support
-from support import HANG, until, user  # noqa: E402
+from support import HANG, clock_tick, until, user  # noqa: E402
 import test_character_agent_integration as integration  # noqa: E402
 
 
@@ -269,7 +269,7 @@ class CodingReportTests(WorkReportCase):
         self.assertEqual(len(self.told(self.conversation)), 2)
 
     def test_a_result_waits_for_days_and_what_ended_before_an_update_is_not_told_again(self):
-        self.coding()
+        self.coding(); clock_tick()
         self.server.memory.set_setting('results_told_from', None)  # as the version before left it, which told this end without a mark
         self.controller.job_runner.recover()
         self.job('定时整理')

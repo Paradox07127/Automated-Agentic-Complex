@@ -12,7 +12,7 @@ from types import SimpleNamespace
 from unittest.mock import Mock, patch
 
 import support
-from support import kill, link_dir, old_task, until, HANG, dev_character, model_services, user
+from support import clock_tick, kill, link_dir, old_task, until, HANG, dev_character, model_services, user
 from brain.egress import EgressPolicy
 from brain.provider import Mouth
 from character_agent import turn_context
@@ -617,6 +617,7 @@ class IntegrationTests(IntegrationFixture):
         store.begin('done-run', active, self.server.character, 0)
         store.checkpoint('done-run', 'character-done', {'goal': '写周报'})
         store.finish('done-run', 'completed', task_id='character-done')
+        clock_tick()  # the work that ended last comes first
         coding = jobs.submit('修登录页', {'user_request': 'x', 'engine': 'claude', 'folder': str(self.root), 'mode': 'workspace_write'}, conversation_id='other')
         jobs.claim(coding=True)
         old = jobs.submit('上周的事', {'user_request': 'x'}, conversation_id=active)

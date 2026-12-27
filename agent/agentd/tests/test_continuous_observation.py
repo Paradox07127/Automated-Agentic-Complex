@@ -22,7 +22,7 @@ from observation.timeline import KEEP_S, SEGMENT_S, Timeline
 from observation.privacy import ConsentPolicy, switch_of
 from daemon.start_observation import startup_privacy
 from infra import paths, plugins
-from support import budget_store, fetch, open_timeline  # noqa: E402
+from support import budget_store, clock_tick, fetch, open_timeline  # noqa: E402
 from sessions.events import normalize_claude, normalize_codex
 from infra.canonical_json import digest, dump
 from character_agent.services.observation import ObservationService
@@ -295,7 +295,7 @@ class ObservationTests(unittest.TestCase):
                 self.assertEqual((self.o.get(said),[e['text'] for e in self.o.coding(0)]),(None,['fix the build']))
                 self.server.coding.delete_hidden(lists.hides)
                 self.assertEqual(self.entries(),[int(other[5:])])
-                lists.remove('titles','payroll');self.server.coding.clear()
+                lists.remove('titles','payroll');self.server.coding.clear();clock_tick()
 
     def test_a_hidden_session_and_one_in_secure_input_leave_nothing(self):
         self.ready();step=dict(tool_name='Bash',tool_input={'command':'pytest'},normalize=normalize_claude)
@@ -320,6 +320,7 @@ class ObservationTests(unittest.TestCase):
 
     def filled(self):
         """A marked record of each of SEEN, a picture and a task; ident by kind."""
+        clock_tick()  # what is no newer than the last clear is dropped
         self.ready()
         rows={'window_text':self.record('OLD window_text'),
               'typed_text':self.typed('OLD typed_text',app='Code'),
@@ -349,6 +350,7 @@ class ObservationTests(unittest.TestCase):
                 steps=set() if kind=='agent_sessions' else {'agent_sessions'}
                 self.assertEqual((self.shown(rows),self.on_disk()),(steps,steps))
                 self.assertEqual((self.o.get(self.image),self.o.tasks()),(None,[]))
+                clock_tick()
                 new=self.record('new line');self.assertEqual(self.found('new line'),[new])
                 self.server.timeline.clear();self.server.coding.clear()
 

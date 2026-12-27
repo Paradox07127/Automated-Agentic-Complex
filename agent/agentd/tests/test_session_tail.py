@@ -9,7 +9,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from sessions import tail  # noqa: E402
 from sessions.tail import Tailer  # noqa: E402
-from support import link_dir, linked_file  # noqa: E402
+from support import clock_tick, link_dir, linked_file  # noqa: E402
 
 WINDOW = 60.0
 
@@ -36,6 +36,7 @@ class TailerTest(unittest.TestCase):
         self.tailer.poll_once()
 
     def discover(self):
+        clock_tick()  # else a folder changed since the last scan can keep its time
         self.tick(tail.DISCOVER_S)
 
     def taken(self):

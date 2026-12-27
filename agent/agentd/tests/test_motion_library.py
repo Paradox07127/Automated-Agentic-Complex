@@ -14,6 +14,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from motion import catalog  # noqa: E402
 from motion.performer import LIBRARY_LOOSE, TriedStore, prompt_key  # noqa: E402
+from support import clock_tick  # noqa: E402
 import test_motion_performer as base  # noqa: E402
 
 PACKAGE = base.fixture_package("pkg")
@@ -27,6 +28,7 @@ def seed(store, prompt, count=1, source="chat", package=PACKAGE):
         store.put(store.begin(lambda: package), motion_id, json.dumps({"name": motion_id, "length": 2.5}).encode(), b"EFKEY001",
                   prompt=prompt, key=prompt_key(prompt), source=source, length_s=2.5, checks=[])
         ids.append(motion_id)
+        clock_tick()
     return ids
 
 

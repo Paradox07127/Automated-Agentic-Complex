@@ -8,7 +8,7 @@ import time
 import unittest
 from unittest.mock import patch
 
-from support import open_timeline, give_stores, enable_plugins, dev_character, model_services, wait_for
+from support import clock_tick, open_timeline, give_stores, enable_plugins, dev_character, model_services, wait_for
 from brain.egress import EgressPolicy
 from brain.provider import Mouth
 from character_agent.integration import CharacterAgentController
@@ -246,11 +246,8 @@ class SemanticTests(unittest.TestCase):
             self.assertEqual([f['fact_id'] for f in self.server.memory.active()],[kept[0]['fact_id']])
 
     def test_pause_resume_does_not_backfill_paused_history(self):
-        def tick():  # a user's turn and resume are ticks apart; Windows' 15.6 ms clock gives back-to-back calls one time
-            start=time.time()
-            while time.time()==start: pass
-        self.server.memory.set_paused(True);self.source(ago=0);tick()
-        self.server.memory.set_paused(False);tick()
+        self.server.memory.set_paused(True);self.source(ago=0);clock_tick()
+        self.server.memory.set_paused(False);clock_tick()
         self.assertFalse(self.pipeline.sources())
         self.source(ident='after-resume',ago=0)
         self.assertEqual(len(self.pipeline.sources()),1)

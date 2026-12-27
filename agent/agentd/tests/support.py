@@ -50,6 +50,13 @@ def user(doing="other", typing=False, stage="normal", presence="present", hidden
             "flags": {"fullscreen": False, "user_speaking": False, **flags}}
 
 
+def clock_tick():
+    """Returns once time.time() has moved. Windows moves it every 15.6 ms, so two steps in a row can get one time."""
+    start = time.time()
+    while time.time() == start:
+        pass
+
+
 def budget_store(case):
     """The store of a CaptureManager's picture budget, gone with the case."""
     tmp = tempfile.TemporaryDirectory()

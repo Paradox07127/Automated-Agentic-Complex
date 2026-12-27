@@ -18,7 +18,7 @@ from observation.blacklist import Blacklist
 from observation.summary import Summarizer, summarize
 from models.usage import UsageMeter
 import support
-from support import open_timeline, give_stores, HANG, add_episode, budget_store, wait_for, typed  # noqa: E402
+from support import open_timeline, give_stores, HANG, add_episode, budget_store, clock_tick, wait_for, typed  # noqa: E402
 from test_character_agent_runtime import FakeSession
 
 
@@ -93,6 +93,7 @@ class ObservationHTTPTests(test_server.FeedServerCase):
             return read
         marks={'window':'屏幕上的字','typed':'打出来的字'}
         def observe():
+            clock_tick()  # what is no newer than the last clear is dropped
             self.request('POST','/context/text',{**window,'source':'ax','text':'x'})
             asked=[r['request_id'] for r in self.server.capture.observations_snapshot() if r['mode']=='ocr' and r['status']=='pending']
             for ident in asked: self.request('POST','/context/text',{**window,'source':'ocr','request_id':ident,'text':marks['window']+'\n第二行'})

@@ -10,6 +10,7 @@ from types import SimpleNamespace
 
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
 from character_agent.services.memory_pipeline import MemoryPipeline
+from support import clock_tick
 import test_character_agent_semantic as semantic_fixture
 
 
@@ -63,6 +64,7 @@ class MemoryCursorTests(unittest.TestCase):
 
     def beats(self, step, count):
         for _ in range(count):
+            clock_tick()
             self.c.engine.mended()  # the wait for the engine is over
             with suppress(ValueError): step()
 

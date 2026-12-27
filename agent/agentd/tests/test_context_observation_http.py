@@ -9,7 +9,7 @@ from observation.attention import AttentionStore
 from observation.blacklist import Blacklist
 from observation.capture import CaptureManager
 from observation.privacy import scope_signature
-from support import budget_store, enable_plugins, old_task, open_timeline, give_stores, typed
+from support import budget_store, clock_tick, enable_plugins, old_task, open_timeline, give_stores, typed
 from brain.egress import EgressPolicy
 from character_agent.integration import CharacterAgentController
 from character_agent.services.observation import ObservationService
@@ -74,6 +74,7 @@ class ContextObservationHTTPTests(test_server.FeedServerCase):
                 ('excluded',exclude(False),72,False),('excluded and deleted',exclude(True),72,False),
                 ('switched off',switched_off,72,False),('off and on',off_and_on,72,False)):
             with self.subTest(name):
+                clock_tick()  # the timeline drops what is no newer than its last clear
                 now,self.later=time.time(),0;self.share();server.sync_privacy()
                 server.attention.blacklist.remove('app_names','Mail')
                 server.memory.set_setting('observations_forgotten_at',None)

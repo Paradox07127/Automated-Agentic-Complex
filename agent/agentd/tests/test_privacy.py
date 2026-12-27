@@ -16,7 +16,7 @@ from unittest.mock import patch
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
 from observation.attention import AttentionStore
 from observation.blacklist import Blacklist
-from support import (KernelLines, add_episode, add_session, budget_store, enable_plugins, give_stores, open_timeline,
+from support import (KernelLines, add_episode, add_session, budget_store, clock_tick, enable_plugins, give_stores, open_timeline,
                      request, serve_in_thread, typed)
 from observation.capture import CaptureManager
 from observation.timeline import COLUMNS, Timeline
@@ -275,6 +275,7 @@ class StartupPrivacyTest(unittest.TestCase):
 
     def keep(self,under=KINDS):
         """Something of every kind is stored, observed while the kinds of under were shared."""
+        clock_tick()  # the timeline drops what is no newer than its last clear
         s,now=self.server,time.time()
         summaries,work,raw=self.left()
         if 'typed text' not in raw: self.timeline.ingest([typed(now,'SYNTHETIC_TYPED')])
