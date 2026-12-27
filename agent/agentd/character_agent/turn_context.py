@@ -230,7 +230,7 @@ def assemble_turn_context(controller, server, trace, text, wait, refused, turn_s
             {key: trace['reply_to'][key] for key in ('speaker', 'text')}, ensure_ascii=False)
     elif trace.get('reply_to'):
         replied = server.proactive_log.text(trace['reply_to']['kind'], trace['reply_to']['id'])
-        if not replied and trace['reply_to']['kind'] == 'line':
+        if not replied and trace['reply_to']['kind'] == 'line' and server.proactive_log.entry(trace['reply_to']['id']) is None:
             conversations = server.history.conversations
             row = conversations.turn(conversations.active, trace['reply_to']['id'], states=('completed', 'interrupted'),
                                      model=True)

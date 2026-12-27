@@ -235,7 +235,8 @@ class ProactiveServerTest(test_server.ObservedCase):
                 self.server.thoughts.tell(Trigger("started", case, "A session started working."))
                 self.assertEqual(len(self.model.calls), 1)
                 self.assertNotIn(f"SECRET by {case}", self.sent())
-                self.assertEqual(log.text("thought", case), "" if case == "seen" else f"SECRET by {case}")
+                stored, = log.db.execute("SELECT text FROM proactive_log WHERE id = ?", (case,)).fetchone()
+                self.assertEqual(stored, "" if case == "seen" else f"SECRET by {case}")
 
     def test_what_she_said_goes_from_the_users_page_with_what_was_seen_and_the_line_still_counts(self):
         log, exclude = self.server.proactive_log, {"field": "titles", "value": "SECRET", "delete_existing": True}
@@ -247,7 +248,7 @@ class ProactiveServerTest(test_server.ObservedCase):
                 for ident, at in (("earlier", now - 3600), ("now", now - 60)):
                     log.shown(ident, "thought", "started", None, ident, "SECRET offer", "SECRET reply", at)
                 self.assertEqual(forget()[0], 200)
-                self.assertEqual([log.text("thought", ident) for ident in ("earlier", "now")], [left, ""])
+                self.assertEqual(log.db.execute("SELECT text FROM proactive_log ORDER BY shown_at").fetchall(), [(left,), ("",)])
                 self.assertEqual(log.count(["started"], 0), 2)
                 self.assertNotIn("SECRET", str(log.db.execute("SELECT offer, reply FROM proactive_log WHERE id = 'now'").fetchall()))
 

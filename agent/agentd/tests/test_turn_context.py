@@ -391,6 +391,18 @@ class TurnContextTests(unittest.TestCase):
         self.server.history.record(turn_id='earlier', source='text', character_id=self.server.character, persona_revision='1',
                                    user_text=user, reply=reply, state='completed', started_at=0)
 
+    def test_a_reply_cannot_quote_a_withheld_line_from_its_conversation_copy(self):
+        now = time.time()
+        for ident in ('shown', 'written'):
+            self.server.history.record(turn_id=ident, source='proactive', character_id=self.server.character, persona_revision=None,
+                                       user_text='', reply='report ' + ident, state='completed', started_at=now)
+        self.server.proactive_log.shown('shown', 'line', 'work_report', None, 'report shown', None, None, now)
+        self.server.forget_said()
+        self.prepare('什么意思？', reply_to={'kind': 'line', 'id': 'shown'})
+        self.assertNotIn('report shown', self.sessions[-1].calls[-1]['prompt'])
+        self.prepare('什么意思？', reply_to={'kind': 'line', 'id': 'written'})
+        self.assertIn('report written', self.sessions[-1].calls[-1]['prompt'])
+
     def test_a_chat_turn_is_told_what_she_said_on_her_own_since_the_last_one(self):
         log, now = self.server.proactive_log, time.time()
         record = lambda ident, at, state='completed': self.server.history.record(turn_id=ident, source='text', character_id=self.server.character,  # noqa: E731
@@ -420,6 +432,7 @@ class TurnContextTests(unittest.TestCase):
         self.server.forget_said()
         self.assertNotIn('测试又红了', told())
         self.assertIsNot(self.sessions[-1], kept, 'that session had read it')
+        self.assertNotIn('测试又红了', told(reply_to={'kind': 'thought', 'id': 't2'}))
         log.shown('t3', 'thought', 'comment', None, '还在下载', None, None, time.time())
         run = PersonalAgentRuntime.run
 

@@ -385,6 +385,10 @@ class Director:
         self._meeting = facts is not None and facts["meeting"]
         rest = self._rest(s, now)
         event = self._event(s, seated)
+        if not s["typing"]:  # her eyes are free again for a video in the same window
+            for record in self._row_records():
+                if record["behavior"]["trigger"]["event"] == "typing":
+                    self.port.cancel(record, "expired", "typing_over")
         if event is None:
             self._latched.pop(("sent", "row"), None)
         if rest is None:
@@ -846,6 +850,13 @@ class Director:
     def _keep_unit(self, s, now, scene, window):
         """Sends her unit to the place on window (None: sends none) once, and renews the one that is out."""
         guiding = self._guiding
+        record = self._running(guiding["unit"])
+        if window is not None and record is not None:
+            target = _spot_rect(scene, window, guiding["place"]["rect"])
+            moved, guiding["moved"] = guiding.get("moved"), target
+            if target != record["behavior"]["target"] and target == moved:  # the window came to rest elsewhere
+                self.port.cancel(record, "replaced", "_keep_unit")
+                guiding["unit"] = None
         if window is not None and guiding["unit"] is None:
             guiding["unit"] = self._send_unit(s, now, scene, window)
         record = self._running(guiding["unit"])

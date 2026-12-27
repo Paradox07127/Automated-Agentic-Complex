@@ -33,7 +33,7 @@ class ProactiveLog:
 
     def text(self, kind, id):
         with self._lock:
-            row = self.db.execute("SELECT text FROM proactive_log WHERE channel = ? AND id = ?", (kind, id)).fetchone()
+            row = self.db.execute(f"SELECT text FROM proactive_log WHERE channel = ? AND id = ? AND {TOLD}", (kind, id)).fetchone()
         return row and row[0]
 
     def entry(self, id):

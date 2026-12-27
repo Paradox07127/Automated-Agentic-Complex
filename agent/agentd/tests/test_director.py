@@ -146,6 +146,13 @@ class WatchingTest(DirectedCase):
         self.step(1, activity="watching", window_id=101, fullscreen=True)
         self.assertEqual(self.looks(), [(101, "watching")])
 
+    def test_a_video_in_the_same_window_gets_her_eyes_as_soon_as_typing_stops(self):
+        self.step(typing=True, window_id=101)
+        [typing] = [m for m in self.sent if m["type"] == "accompany"]
+        self.step(typing=False, activity="watching", window_id=101)
+        self.assertEqual(self.looks(), [(101, "watching")])
+        self.assertNotIn(typing["behavior_id"], self.unity)
+
 
 class DrowsyTest(DirectedCase):
     def test_a_drowsy_character_makes_the_motions_her_package_has_for_being_sleepy(self):
@@ -184,6 +191,34 @@ def rising_pack(root):
          lambda d: d["clips"].update(sit_exit={"stance_start": "sit", "stance_end": "stand"}))
     edit("interaction/affordance-uses.json", lambda d: d["uses"][0].update(exit="sit_exit"))
     return pack
+
+
+class GuideUnitTest(DirectedCase):
+    def setUp(self):
+        super().setUp()
+        self.connect("demo", {"dispatch_unit": True})
+        self.wear(MotionChooser(PACK))
+        self.spatial.chooser.pack.unit = True
+        self.window = {"window_id": 101, "generation": 1, "display_id": 1, "order": 0, "edges": [],
+                       "frame": {"x": 500, "y": 100, "w": 400, "h": 300}}
+        self.screen = {"display_id": 1, "y_down": True, "body": {"x": 20, "y": 500, "w": 60, "h": 160}}
+        self.scene({**self.screen, "windows": [self.window]})
+        guide = Guide(lambda event, data: None)
+        guide.on_change(self.spatial.director.guided)
+        guide.mark(self, "target", "box", 101, {"x": 100, "y": 40, "width": 40, "height": 20},
+                   target={"window_id": 101, "bounds": {"x": 500, "y": 100, "width": 400, "height": 300}}, gesture="live")
+
+    def test_the_unit_follows_a_window_that_came_to_rest_and_renews_at_the_new_place(self):
+        self.step()
+        moved = {**self.window, "frame": {**self.window["frame"], "x": 600}}
+        self.scene({**self.screen, "windows": [moved]}, 2)
+        self.step(0.5)
+        sent = lambda: [m["target"]["x"] for m in self.sent if m["type"] == "dispatch_unit"]  # noqa: E731
+        self.assertEqual(sent(), [600])  # the window may still be on its way
+        self.step(0.5)
+        self.step(25)
+        self.assertEqual(sent(), [600, 700, 700])
+        self.assertValid()
 
 
 WALK_S = 2.0  # seconds her guide walk takes in GuideRiseTest's act

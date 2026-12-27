@@ -300,6 +300,18 @@ class GuideTurnTest(test_server.FeedServerCase):
                          (windows, focus, view, requests))
 
 
+class MarkTest(unittest.TestCase):
+    def test_only_a_window_local_mark_names_a_window(self):
+        events = []
+        guide = Guide(lambda event, data: events.append(data["annotations"]))
+        rect = {"x": 30, "y": 40, "width": 80, "height": 20}
+        guide.mark(self, "outside", "box", None, rect)
+        guide.mark(self, "inside", "ring", 42, rect)
+        outside, inside = events[-1]
+        self.assertNotIn("window_id", outside)
+        self.assertEqual(inside["window_id"], 42)
+
+
 class ActTest(unittest.TestCase):
     """What an act frames, and what it waits for."""
 

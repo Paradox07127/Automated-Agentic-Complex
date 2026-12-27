@@ -435,7 +435,8 @@ class Guide:
             listed.append({**box, "text": place["text"]} if place["text"] else box)
         listed += [{"id": f"g{place['n']}-pointer", "kind": "pointer", "rect": dict(place["rect"]),
                     "window_id": place["window_id"], "draw_ms": DRAW_MS} for place in self._places if place["pointer"]]
-        listed += [{"id": f"m{m['n']}", "kind": m["kind"], "rect": dict(m["rect"]), "window_id": m["window_id"],
+        listed += [{"id": f"m{m['n']}", "kind": m["kind"], "rect": dict(m["rect"]),
+                    **({"window_id": m["window_id"]} if m["window_id"] is not None else {}),
                     "draw_ms": m["duration"] or DRAW_MS, **({"text": m["text"]} if m["text"] else {}),
                     **({"typography": m["typography"]} if m["typography"] else {}),
                     **({"points": m["points"]} if m["points"] else {}),
