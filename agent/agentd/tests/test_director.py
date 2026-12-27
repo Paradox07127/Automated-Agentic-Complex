@@ -102,14 +102,17 @@ class FocusGlanceTest(DirectedCase):
                 "frame": {"x": 300, "y": 500, "w": 300, "h": 400}}
         wide = {**near, "window_id": 202, "frame": {"x": 400, "y": 0, "w": 1200, "h": 900}}
         for case, windows, front, looks in (("near", [near], 101, []), ("wide", [near, wide], 202, [202]),
-                                            ("out of reach", [near], 303, [303])):
+                                            ("out of reach", [near], 303, [303]), ("offstage", [near, wide], 202, [])):
             with self.subTest(case=case):
                 self.setUp()
+                if case == "offstage":
+                    self.spatial.stage = lambda: "offstage"
                 for seq, window_id in enumerate((100, front, front), 1):
                     self.scene({"display_id": 1, "y_down": True, "body": body, "windows": windows,
                                 "front": {"window_id": window_id, "generation": 1, "frame": body, "fraction": 0.0}}, seq)
                     self.flush()
                 self.assertEqual([m["target"]["window_id"] for m in self.sent if m["type"] == "observe"], looks)
+                self.assertEqual(self.spatial.diag()["refused"], {})
                 self.step(0.2, window_id=front)
                 self.assertEqual(self.cancels(), [], "the attention beat that names it next does not end the look")
                 if looks:

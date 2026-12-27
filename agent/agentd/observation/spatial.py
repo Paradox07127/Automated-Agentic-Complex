@@ -697,15 +697,18 @@ class Spatial:
                 chooser.drop(look)
                 self._motion_wake.set()
 
+    def _can_glance(self):
+        return self.avatar_visible() and self.stage() not in BLOCKING
+
     def user_typing(self):
-        if not self.avatar_visible():
+        if not self._can_glance():
             return
         s = self.observe()
         with self._lock:
             self.director.typing(s, self.clock())
 
     def user_focus(self, window_id):
-        if not self.avatar_visible():
+        if not self._can_glance():
             return
         s = self.observe()
         with self._lock:
@@ -713,7 +716,7 @@ class Spatial:
 
     def computer_use(self, app, window_id):
         """window_id: app's front window as the latest heartbeat saw it, None when app is not in front."""
-        if window_id is None or not self.avatar_visible() or not plugins.on("screen_reading"):
+        if window_id is None or not plugins.on("screen_reading") or not self._can_glance():
             return
         s = self.observe()
         with self._lock:
