@@ -4,6 +4,8 @@ import styles from './Row.module.css';
 export interface RowProps {
   title: ReactNode;
   sub?: ReactNode;
+  /** A line of its own under `sub`, so it takes no width from the title. */
+  tag?: ReactNode;
   /** 左侧 40 px 图标位（任务类别图标），右边一道细竖线 */
   icon?: ReactNode;
   category?: 'mission' | 'neutral' | 'none' | 'yours' | 'doing' | 'timed';
@@ -21,7 +23,7 @@ export interface RowProps {
   [data: `data-${string}`]: string | number | boolean | undefined;
 }
 
-export function Row({ title, sub, icon, category = 'none', attention, height = 'task', badge, right, selected, disabled, disabledReason, onClick, tip, track, ref, ...data }: RowProps) {
+export function Row({ title, sub, tag, icon, category = 'none', attention, height = 'task', badge, right, selected, disabled, disabledReason, onClick, tip, track, ref, ...data }: RowProps) {
   const reasonId = useId();
   const activate = disabled ? undefined : onClick;
   const onKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
@@ -60,6 +62,7 @@ export function Row({ title, sub, icon, category = 'none', attention, height = '
         <div className={styles.main}>
           <span className={styles.title}>{title}</span>
           {sub && <span className={styles.sub}>{sub}</span>}
+          {tag && <span className={styles.tag}>{tag}</span>}
           {disabled && disabledReason && (
             <span id={reasonId} className={styles.reason}>
               {disabledReason}

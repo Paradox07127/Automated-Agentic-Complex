@@ -133,6 +133,7 @@
     "queued": "順番待ち",
     "roleTask": "オペレータータスク",
     "outputs_other": "成果物 {{count}}",
+    "filesMissing": "見つからないファイルあり",
     "end": {
       "denied": "拒否済み",
       "failed": "実行失敗",

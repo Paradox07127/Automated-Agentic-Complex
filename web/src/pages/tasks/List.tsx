@@ -3,7 +3,7 @@ import { minSec } from '../../domain/time';
 import { memo, useEffect, useRef, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { gameClips } from '../../design/gameClips.generated';
-import { Btn, Row as Cell, SecHead, useCountdown, useGameClip } from '../../ui';
+import { Btn, Pill, Row as Cell, SecHead, useCountdown, useGameClip } from '../../ui';
 import { KitGlyph } from '../../ui/game';
 import { useRowIn } from './motion';
 import type { Timed } from '../../domain/timed';
@@ -107,6 +107,7 @@ const Row = memo(function Row({ row, index, selected, onSelect }: RowProps) {
         title={row.title}
         sub={sub}
         tip={`${row.title} │ ${sub}`}
+        tag={row.filesMissing && <Pill tone="warn">{t('rows.filesMissing')}</Pill>}
         badge={row.tag != null && <Countdown seconds={row.tag} />}
         right={!tracked && <ShapeMark shape={row.shape} />}
         track={tracked ? t('rows.track') : undefined}

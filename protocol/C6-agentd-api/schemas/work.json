@@ -124,6 +124,10 @@
           "withdrawn": {
             "type": "boolean",
             "description": "The user took back its words or its folder: it has neither summary nor files."
+          },
+          "files_missing": {
+            "type": "boolean",
+            "description": "A file the user asked for by name was not found when it ended; its summary begins with which."
           }
         },
         "required": [
@@ -141,7 +145,8 @@
           "ended_at",
           "summary",
           "files",
-          "withdrawn"
+          "withdrawn",
+          "files_missing"
         ],
         "additionalProperties": false
       }
@@ -176,7 +181,8 @@
           "ended_at": null,
           "summary": "",
           "files": [],
-          "withdrawn": false
+          "withdrawn": false,
+          "files_missing": false
         },
         {
           "id": "5983bf4f5fee4a3c9405d2d9d53bb1a3",
@@ -201,7 +207,8 @@
               "opened": false
             }
           ],
-          "withdrawn": false
+          "withdrawn": false,
+          "files_missing": false
         }
       ],
       "next_cursor": null

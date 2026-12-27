@@ -133,6 +133,7 @@
     "queued": "排队中",
     "roleTask": "角色任务",
     "outputs_other": "产物 {{count}}",
+    "filesMissing": "有文件没找到",
     "end": {
       "denied": "已拒绝",
       "failed": "执行失败",

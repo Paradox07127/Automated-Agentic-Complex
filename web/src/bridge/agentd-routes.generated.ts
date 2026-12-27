@@ -768,6 +768,7 @@ export interface AgentSnapshotResponse {
       summary: string;
       files: Array<{ run_id: string; path: string; absolute_path: string; version: number; opened: boolean }>;
       withdrawn: boolean;
+      files_missing: boolean;
     }>;
     next_cursor: string | null;
   } | null;
@@ -1937,6 +1938,7 @@ export interface WorkResponse {
     summary: string;
     files: Array<{ run_id: string; path: string; absolute_path: string; version: number; opened: boolean }>;
     withdrawn: boolean;
+    files_missing: boolean;
   }>;
   next_cursor: string | null;
 }

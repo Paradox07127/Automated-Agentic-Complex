@@ -23,6 +23,8 @@ export interface ListRow {
   src: 'role' | 'code' | 'sched';
   /** Corner tag: an approval's seconds left. */
   tag?: number | null;
+  /** A file the user asked for by name was not found. */
+  filesMissing?: boolean;
   /** Other `sel` values that pick this row: the open items it holds. */
   keys?: string[];
 }
@@ -127,6 +129,7 @@ export function doneGroups(tasks: readonly Task[], now: number): RowGroup[] {
       shape,
       category: 'none',
       src: t.engine ? 'code' : 'role',
+      filesMissing: t.files_missing,
     });
   }
   return groups;

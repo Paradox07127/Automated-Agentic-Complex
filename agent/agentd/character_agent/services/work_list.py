@@ -257,6 +257,7 @@ def _items(server, found):
                      'engine': row['engine'], 'folder': None if secret else row['cwd'], 'session_id': row['session_id'],
                      'conversation_id': row['conversation_id'], 'run_id': last, 'created_at': row['created_at'], 'started_at': row['started_at'],
                      'ended_at': row['at'] if ended else None, 'summary': summary, 'withdrawn': withdrawn,
+                     'files_missing': not withdrawn and bool((row['result'].get('validation') or {}).get('missing')),
                      'files': [] if withdrawn else [{key: file[key] for key in ('run_id', 'path', 'absolute_path', 'version')} | {
                          'opened': file['artifact_id'] in opened} for file in _files(row, written)]})
     return made

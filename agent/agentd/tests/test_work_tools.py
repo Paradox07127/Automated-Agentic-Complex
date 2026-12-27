@@ -312,6 +312,8 @@ class WorkToolTests(unittest.TestCase):
         lacks = self.start(**named)['work_id']
         ended = self.ended(lacks)
         self.assertIn('数据.csv', ended['result']); self.assertNotIn('周报.md', ended['result'])
+        self.assertEqual({row['id']: (row['state'], row['files_missing']) for row in fetch(self.server, 'GET', '/work')[1]['work']},
+                         {whole: ('done', False), lacks: ('done', True)})
         self.assertEqual([work['state'] for work in self.server._ended_work() if work['job_id'] == lacks], ['succeeded'])
         written.append('数据.csv')
         self.assertEqual(self.ended(self.start(**named)['work_id'])['result'], '写好了')

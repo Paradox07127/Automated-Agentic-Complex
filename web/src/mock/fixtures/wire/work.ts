@@ -19,6 +19,7 @@ export const work = (w: Pick<WireWork, 'id' | 'title' | 'state' | 'created_at'> 
   summary: '',
   files: [],
   withdrawn: false,
+  files_missing: false,
   ...w,
 });
 
@@ -47,6 +48,18 @@ export const WIRE_WORK: WireWork[] = [
     ended_at: atS(10, 58),
     summary: 'Metal 渲染基准：60 fps 下 p95 15.6 ms，GPU 6.1 ms。',
     files: [file('~/Documents/报告/metal-bench-1029.md')],
+  }),
+  work({
+    id: id.T9,
+    title: '把各版本的渲染性能数据整理成给评审会用的对比表，再写一页结论',
+    state: 'done',
+    run_id: 'run-3e77',
+    created_at: atS(10, 20),
+    started_at: atS(10, 20),
+    ended_at: atS(10, 36),
+    summary: '（没有找到你点名要的文件：对比表.xlsx。也可能写在了别的地方。）\n\n结论写好了，60 fps 下新版的 p95 低 1.8 ms。',
+    files: [file('~/Documents/报告/结论.md')],
+    files_missing: true,
   }),
   work({ id: id.T6, title: '下载资源索引', state: 'failed', run_id: 'run-0f11', created_at: atS(10, 12), started_at: atS(10, 12), ended_at: atS(10, 15) }),
   work({ id: id.T7, title: '清理旧截图缓存', engine: 'claude', folder: '~/Library/Caches', state: 'stopped', reason: 'restart', created_at: atS(22, 31) - YESTERDAY_S, ended_at: atS(22, 40) - YESTERDAY_S }),

@@ -252,6 +252,11 @@
   white-space: nowrap;
 }
 
+.tag {
+  display: flex;
+  margin-top: var(--ef-sp-4);
+}
+
 .reason {
   color: var(--ef-text-2);
   font: var(--ef-t-meta);
