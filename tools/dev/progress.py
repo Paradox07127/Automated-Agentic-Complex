@@ -12,7 +12,6 @@ step is left to do or --hours (default 12) are over.
 import argparse
 import contextlib
 import datetime
-import fcntl
 import html
 import json
 from pathlib import Path
@@ -45,8 +44,8 @@ def spell(value):
 @contextlib.contextmanager
 def held(path):
     """The steps, which workers set at the same time, saved at the end."""
-    with open(path.with_suffix('.lock'), 'w', encoding='utf-8') as lock:
-        fcntl.flock(lock, fcntl.LOCK_EX)
+    with open(path.with_suffix('.lock'), 'ab') as lock:
+        fifo_lock.take(lock)
         doc = json.loads(path.read_text(encoding='utf-8'))
         yield doc
         path.with_suffix('.tmp').write_text(json.dumps(doc, ensure_ascii=False, indent=1) + '\n', encoding='utf-8')
@@ -169,4 +168,6 @@ def main(argv=None):
 
 
 if __name__ == '__main__':
+    if sys.platform == 'win32':
+        sys.stdout.reconfigure(encoding='utf-8')
     sys.exit(main())

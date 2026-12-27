@@ -13,7 +13,7 @@ def run(args, cwd, timeout=20):
         p = subprocess.run(args, cwd=cwd, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=timeout)
     except (OSError, subprocess.TimeoutExpired) as e:
         return 1, str(e)
-    return p.returncode, p.stdout
+    return p.returncode, p.stdout or p.stderr
 
 
 def git(repo, *args):
@@ -39,7 +39,7 @@ def worktrees(repo):
     return items
 
 
-RUNNER = {".claude/worktrees/gr", ".claude/worktrees/gw", ".claude/worktrees/pk"}
+RUNNER = {os.path.join(".claude", "worktrees", name) for name in ("gr", "gw", "pk")}
 
 
 def worktree_line(repo, wt):
@@ -53,7 +53,7 @@ def worktree_line(repo, wt):
              "已在main" if on_main else "未合入", f"未提交{dirty}"]
     priv = os.path.join(path, "private")
     priv_dirty = 0
-    if os.path.isdir(priv) and not os.path.islink(priv):
+    if os.path.isdir(priv) and not os.path.islink(priv) and not (os.name == "nt" and os.path.isjunction(priv)):
         if os.path.exists(os.path.join(priv, ".git")):
             priv_dirty = count_lines(git(priv, "--no-optional-locks", "status", "--porcelain"))
             parts.append(f"自有private 未提交{priv_dirty}" + (" (不在任何提交里)" if priv_dirty else ""))
@@ -93,7 +93,9 @@ def report(repo, show_all=False):
     out += ["  " + r for r in rows if not r.endswith("已合入无改动")] or ["  (无)"]
     if clean:
         out.append(f"  已合入无改动 {len(clean)} 个（可能仍有会话在用）: " + " ".join(os.path.basename(c) for c in clean))
-    out += ["", "Runner:"] + ["  " + l for l in run([sys.executable, "-I", os.path.join(repo, "tools/qa/gate_daemon.py"), "status"], repo)[1].splitlines()]
+    rc, status = run([sys.executable, "-I", os.path.join(repo, "tools/qa/gate_daemon.py"), "status"], repo)
+    lines = status.splitlines()
+    out += ["", "Runner:"] + ["  " + line for line in (lines[-1:] if rc else lines)]
     out += ["", "最近落地:"] + ["  " + l for l in landed_section(repo)]
     return "\n".join(out)
 
@@ -110,4 +112,6 @@ def main():
 
 
 if __name__ == "__main__":
+    if sys.platform == "win32":
+        sys.stdout.reconfigure(encoding="utf-8")
     main()
