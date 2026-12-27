@@ -2400,6 +2400,13 @@ class ScopedCancelTests(unittest.TestCase):
         folder, _ = self.coding_work(None)
         self.c.store.begin('asks', self.a, self.server.character, 0)
         asked = 'Which one goes? (1. test, 2. live)'
+        ask = self.c.job_runner._coding_asks
+        def ask_and_wait(job, cancel, questions):
+            pending = ask(job, cancel, questions)
+            if pending and way == 'card':  # the answer arrives before the asking turn is interrupted
+                until(self, lambda: self.server.sessions.of_job(job['job_id']).following, HANG)
+            return pending
+        self.enterContext(patch.object(self.c.job_runner, '_coding_asks', ask_and_wait))
         for way in ('card', 'word', 'no cards'):
             with self.subTest(way):
                 self.c.configure({'interactive_tools': way != 'no cards'})

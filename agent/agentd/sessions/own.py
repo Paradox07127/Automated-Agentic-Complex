@@ -513,7 +513,8 @@ class CodexBackend(Backend):
             return self._desktop_form(params, run)
         if method == "item/tool/requestUserInput":
             # The answer comes as the user's next words; Codex must not go on with an empty answer it makes up.
-            if self._current(run) and run.asks(params["questions"]): self.manager.interrupt(self.session.session_id)
+            if self._current(run) and run.asks(params["questions"]):
+                self.manager.interrupt(self.session.session_id, only=run)
             return None
         accepted = granted(method, params)
         if accepted is None:
@@ -879,13 +880,16 @@ class SessionManager:
         return not self.closed and self.sessions.get(session.session_id) is session and session.busy and \
             session.run is run and run.phase in ("starting", "running") and not run.cancelled.is_set()
 
-    def interrupt(self, session_id):
-        session = self.sessions.get(session_id)
-        if session is None:
-            return "unknown"
-        self.cancel_computer(session, "own_interrupt")
+    def interrupt(self, session_id, *, only=None):
+        """A question stops only the turn that asked it. The user's answer may already be queued or running."""
         with self.lock:
-            if session.following is not None:
+            session = self.sessions.get(session_id)
+            if session is None:
+                return "unknown"
+            if only is not None and not self.run_current(session, only):
+                return "idle"
+            self.cancel_computer(session, "own_interrupt")
+            if only is None and session.following is not None:
                 session.following[1].cancel()
             if not session.busy:
                 return "idle"
