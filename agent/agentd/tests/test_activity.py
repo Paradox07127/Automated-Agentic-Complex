@@ -182,6 +182,18 @@ class ScenarioTest(unittest.TestCase):
 class WindowsTerminalTest(unittest.TestCase):
     """A Windows session is tied to the front window only when the app the hook found it running in is in front."""
 
+    def test_an_unrelated_approval_does_not_name_the_project(self):
+        approval = {"display_session": "claude:a", "source": "claude", "cwd": "/work/ledger", "state": "awaiting_approval"}
+        payroll = {"display_session": "claude:z", "source": "claude", "cwd": "/work/payroll", "state": "running"}
+        for title, path, subject in (("main.py — payroll", "", "payroll"), ("main.py", "/work/payroll", "payroll"),
+                                     ("main.py", "", "main.py")):
+            with self.subTest(title=title, path=path):
+                scene = inputs({"app": "Code", "bundle_id": "com.microsoft.VSCode", "title": title}, [approval, payroll])
+                scene["window_text"] = {"text": path}
+                result = assemble(scene, UserNow().snapshot())
+                self.assertIn("claude:a", result["related_session_ids"])
+                self.assertEqual(result["subject"], subject)
+
     def test_the_title_names_the_session_by_its_folder_alone_with_either_separator(self):
         for root, sep in (("C:\\Users\\alice\\src", "\\"), ("/Users/alice/src", "/")):
             with self.subTest(sep=sep):

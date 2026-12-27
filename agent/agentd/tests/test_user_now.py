@@ -6,6 +6,7 @@ import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
+from character.gate import Gate  # noqa: E402
 from character.moment import TIMED, moment  # noqa: E402
 from observation.user_now import UserNow, judge  # noqa: E402
 
@@ -56,6 +57,23 @@ class UserNowTest(unittest.TestCase):
 
     def returns(self):
         return [e["data"] for e in self.events if e["name"] == "user.return"]
+
+    def test_idle_sharing_keeps_timed_reminders_silent(self):
+        gate = Gate()
+        gate.user = self.now.snapshot
+        for fields in ({"screen_captured": True}, {"screen_mode": "presentation"}):
+            with self.subTest(fields=fields):
+                for second in range(184):
+                    state = self.beat(1, idle_s=second, **fields)
+                self.assertEqual((state["doing"], gate.check("reminder", TIMED)), ("sharing", "meeting"))
+                self.beats(4, idle_s=190)
+                self.assertIsNone(gate.check("reminder", TIMED))
+
+    def test_browser_sound_counts_when_video_is_unavailable(self):
+        for video, doing in ((None, "watching"), (False, "reading")):
+            with self.subTest(video=video):
+                self.assertEqual(self.seen(8, window("browsing"), fullscreen=True, front_audio_out=True,
+                                           front_video=video, input={"key_idle_s": 30}), doing)
 
     def test_watching_a_meeting_or_a_fullscreen_game_without_input_is_not_away(self):
         for fields in ({"front_video": True}, {"camera_active": True}, {"mic_active": True},

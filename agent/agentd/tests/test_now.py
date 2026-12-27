@@ -13,6 +13,7 @@ from support import open_timeline
 from daemon.agentd_server import AgentdServer  # noqa: E402
 from observation.attention import AttentionStore  # noqa: E402
 from observation.blacklist import Blacklist  # noqa: E402
+from observation.user_state import derive  # noqa: E402
 from test_registry import claude  # noqa: E402
 
 T0 = 1_800_000_000.0
@@ -42,6 +43,22 @@ class NowTest(unittest.TestCase):
 
     def open(self):
         return open_timeline(self, self.root / "timeline.sqlite", self.blacklist, clock=lambda: self.clock)
+
+    def test_thread_follows_the_focused_window_and_a_cleared_document(self):
+        repo = self.root / "garden"
+        (repo / ".git").mkdir(parents=True)
+        focus = support.typed(T0, None, kind="focus", doc=str(repo / "plant.py"))
+        self.timeline.ingest([focus])
+        for wid, expected in ((3, "garden"), (4, "orchard")):
+            with self.subTest(window=wid):
+                scene = derive(self.timeline.inputs(T0), [], {**focus, "window_id": wid}, "orchard", T0)
+                self.assertEqual(scene["thread"], expected)
+        self.timeline.ingest([{**focus, "ts": T0 + 1, "doc": None}])
+        self.assertEqual(derive(self.timeline.inputs(T0), [], focus, "orchard", T0 + 1)["thread"], "orchard")
+
+    def test_on_mind_keeps_the_request_after_long_background(self):
+        prompt = {"at": T0, "text": "Background. " * 100 + "Please summarize the changes."}
+        self.assertEqual(derive([], [prompt], None, None, T0)["on_mind"]["text"], "Please summarize the changes")
 
     def test_clearing_window_text_takes_a_clicked_text_label_from_rows_and_state(self):
         text = {"role": "AXStaticText", "subrole": None, "title": "SECRET-COUNT", "description": None,

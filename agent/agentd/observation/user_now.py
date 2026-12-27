@@ -63,7 +63,7 @@ def _in_window(typing, beat, gpu_busy, front, ts):
         return "gaming", "graphics"
     if on("front_video") or kind == "video":
         return "watching", "app" if kind == "video" else "video"
-    if "front_video" not in beat and on("front_audio_out") and key_idle is not None and key_idle >= SOUND_KEYS_IDLE \
+    if beat.get("front_video") is None and on("front_audio_out") and key_idle is not None and key_idle >= SOUND_KEYS_IDLE \
             and (kind == "media" or kind == "browsing" and on("fullscreen")):
         return "watching", "sound"
     if kind in ("coding", "terminal"):
@@ -252,9 +252,9 @@ class UserNow:
         mode = None if beat is None else beat.get("screen_mode")
         if beat is not None:
             idle = beat["idle_s"]  # None: no beat has read one
-            # Watching, a call or a fullscreen game needs no keyboard or mouse; HID idle alone is not away then.
+            # Watching, presenting, a call or a fullscreen game needs no keyboard or mouse.
             occupied = flag("front_video") or flag("camera_active") or flag("mic_active") or \
-                flag("fullscreen") and sum(self._gpu) >= GPU_MIN or mode == "exclusive"
+                flag("fullscreen") and sum(self._gpu) >= GPU_MIN or flag("screen_captured") or mode in ("exclusive", "presentation")
             turning = self._turning(ts)
             if turning:
                 self._turned_at = ts

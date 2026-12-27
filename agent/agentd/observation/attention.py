@@ -118,6 +118,7 @@ class AttentionStore:
         secure = bool(beat.get("secure_input"))
         if secure:
             front.pop("title", None)
+            front.pop("url_host", None)
         mouse = self.blacklist.scrub(beat.get("mouse"))
         if mouse is not None:
             mouse.pop("category", None)
@@ -345,13 +346,8 @@ class AttentionStore:
         return [(a, b, data["status"]) for a, b, data in rows]
 
     def focus(self):
-        with self.lock:
-            last = self._last("focus")
-        if last is None:
-            return None
-        _, start, duration, data = last
-        return data if duration >= GAZE_MIN and self.clock() - (start + duration) <= PULSE \
-            and not self._now_hidden(data) else None
+        run = self.dwell()
+        return run[2] if run is not None and run[1] >= GAZE_MIN else None
 
     def _live_front(self):
         """{} when beats stopped or the front window is hidden."""
@@ -370,28 +366,35 @@ class AttentionStore:
         names = {v.casefold() for v in (data.get("app"), data.get("bundle_id")) if isinstance(v, str)}
         return data.get("window_id") if app.casefold() in names else None
 
-    def focus_snapshot(self):
+    def _gaze(self):
         with self.lock:
             last = self._last("focus")
-            seen = self._gaze_seen
+            since, seen = self._gaze_since, self._gaze_seen
         if last is None:
             return None
         _, start, duration, data = last
-        observed_at = start + duration if seen is None else min(start + duration, seen)
-        if duration < GAZE_MIN or not 0 <= self.clock() - observed_at <= PULSE \
+        end = start + duration
+        start = start if since is None else min(start, since)
+        observed_at = end if seen is None else min(end, seen)
+        return start, end, data, observed_at
+
+    def focus_snapshot(self):
+        gaze = self._gaze()
+        if gaze is None:
+            return None
+        start, end, data, observed_at = gaze
+        if end - start < GAZE_MIN or not 0 <= self.clock() - observed_at <= PULSE \
                 or self._now_hidden(data):
             return None
         return {"focus": data, "observed_at": observed_at}
 
     def dwell(self):
         """(start, seconds, latest data) of the run on one window, titles changing or not; None when beats stopped."""
-        with self.lock:
-            last = self._last("focus")
-            since = self._gaze_since
-        if last is None or self.clock() - (last[1] + last[2]) > PULSE or self._now_hidden(last[3]):
+        gaze = self._gaze()
+        if gaze is None or self.clock() - gaze[1] > PULSE or self._now_hidden(gaze[2]):
             return None
-        start = last[1] if since is None or since > last[1] else since
-        return start, last[1] + last[2] - start, last[3]
+        start, end, data, _ = gaze
+        return start, end - start, data
 
     def before_own(self, since):
         """The window that was in front before the app's own page, with `since` its start; None when it may not be told of or was
@@ -400,7 +403,9 @@ class AttentionStore:
             rows = self.db.execute("SELECT start, data FROM events WHERE bucket = 'window' AND start + duration >= ?"
                                    " ORDER BY start DESC, id DESC", (since,)).fetchall()
         start, data = next(((start, data) for start, raw in rows if (data := json.loads(raw)).get("own") is not True), (None, HIDDEN))
-        return None if data.get("app") == HIDDEN["app"] or self.blacklist.hides(data) else {**data, "since": start}
+        if data.get("app") == HIDDEN["app"] or self.blacklist.hides(data):
+            return None
+        return {**data, "since": start}
 
     def clear(self, since=None):
         """The number of events that went. The statistics lose whole hours, and the clips whole days."""

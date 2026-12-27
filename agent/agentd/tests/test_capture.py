@@ -11,6 +11,7 @@ from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
+from observation.activity import assemble, snapshot  # noqa: E402
 from observation.blacklist import Blacklist  # noqa: E402
 from support import (KernelLines, Script, ScriptedMouth, budget_store, enable_plugins, give_stores, open_timeline, request,  # noqa: E402
                      serve_in_thread, until)
@@ -132,6 +133,23 @@ class CaptureTest(unittest.TestCase):
                 m.tick()
                 self.assertEqual([r["mode"] for r in self.requests()], ["image"] * asked)
 
+    def test_long_ocr_does_not_hide_low_text_coverage(self):
+        m = self.manager(FakeVision())
+        m.text(text(CODE, "Tools", text_area_ratio=0.1, window_area=1200 * 800))
+        [ocr] = self.requests()
+        m.text(text(CODE, "sidebar " * 40, "ocr", request_id=ocr["request_id"]))
+        self.assertEqual([r["mode"] for r in self.requests()], ["ocr", "image"])
+
+    def test_empty_ocr_keeps_the_dialog_and_its_record(self):
+        m = self.manager(FakeVision())
+        dialog = "There are unsaved changes."
+        m.text(text(CODE, dialog))
+        m.recorded(2, dialog, 17)
+        [ocr] = self.requests()
+        m.text(text(CODE, "", "ocr", request_id=ocr["request_id"]))
+        self.assertEqual(self.requests()[-1]["mode"], "image")
+        self.assertEqual((m.window_text()["text"], m.window_text()["record"]), (dialog, 17))
+
     def test_a_window_whose_ocr_fails_gets_its_picture_at_the_next_tick(self):
         m = self.manager(FakeVision())
         m.text(text(CODE, "x" * 100))
@@ -203,6 +221,85 @@ class CaptureTest(unittest.TestCase):
                 self.assertEqual(m.look()[0], looked)
 
     NOTES = {"window_id": 77, "app": "Notes", "bundle_id": "com.apple.Notes", "title": "清单"}
+
+    def test_named_text_retries_as_an_image_without_a_focus(self):
+        self.focus = None
+        m = self.manager(FakeVision())
+        for error in ("ax_empty", "ax_unavailable"):
+            with self.subTest(error):
+                _, asked = m.look(77, named=self.NOTES, one_shot=True)
+                m.failure(asked["request_id"], 77, error)
+                retry = m.image_after_text(asked["request_id"], paused=False)
+                self.assertIsNotNone(retry)
+                self.assertEqual(m.observation(retry)["app"], "Notes")
+                m.image(retry, 77, b"png")
+                self.assertEqual(m.picture(retry), (b"png", None))
+                self.assertNotIn(retry, [r["request_id"] for r in m.observations_snapshot()])
+
+    def test_one_shot_results_belong_only_to_the_waiting_line(self):
+        for mode in ("text", "image"):
+            for late in (False, True):
+                with self.subTest(mode=mode, late=late):
+                    vision = FakeVision()
+                    m = self.manager(vision)
+                    _, asked = m.look(2, mode, named=CODE, one_shot=True)
+                    ident = asked["request_id"]
+                    if mode == "text":
+                        if late:
+                            m.leave(ident)
+                        m.text(text(CODE, "BUILD FAILED", request_id=ident))
+                    else:
+                        m.image(ident, 2, b"png")
+                        if late:
+                            vision.meanwhile = lambda: m.leave(ident)
+                        m.describe(ident, lambda: True)
+                    if not late:
+                        self.assertTrue(m.observation(ident)["text"])
+                        self.assertEqual(m.observations_snapshot(), [])
+                        m.leave(ident)
+                    self.now += 80
+                    self.assertIsNone(m.observation(ident)["text"])
+                    self.assertEqual(m.observations_snapshot(), [])
+
+    def test_withdraw_forgets_general_reads_but_keeps_the_named_answer(self):
+        m = self.manager(FakeVision())
+        m.text(text(CODE, "Tools"))
+        [ocr] = self.requests()
+        m.text(text(CODE, LONG, "ocr", request_id=ocr["request_id"]))
+        _, look = m.look()
+        m.image(look["request_id"], 2, b"png")
+        self.assertTrue(m.describe(look["request_id"], lambda: True))
+        _, named = m.look(77, named=self.NOTES)
+        m.withdraw("quiet")
+        m.text(text(self.NOTES, "my list", request_id=named["request_id"]))
+        self.assertEqual(m.observation(named["request_id"])["text"], "my list")
+        self.assertEqual((m.window_text(), m.view(), m.observation(look["request_id"])["text"]), (None, None, None))
+        m.text(text(CODE, "Tools"))
+        self.assertEqual(m.window_text()["text"], "Tools")
+
+    def test_a_previous_documents_look_cannot_report_a_failure(self):
+        m = self.manager()
+        _, asked = m.look(2, named=CODE)
+        m.text(text(CODE, "BUILD FAILED" + LONG, request_id=asked["request_id"]))
+        m.leave(asked["request_id"])
+        for title, failed in (("server.py", True), ("notes.py", False)):
+            self.focus = {**CODE, "title": title, "since": self.now}
+            scene = snapshot({"focus": self.focus}, self.now, None, m.window_text(), m, None)
+            self.assertEqual(assemble(scene, {"doing": "coding", "why": "window"})["failed"], failed)
+
+    def test_switching_documents_invalidates_text_and_view(self):
+        m = self.manager(FakeVision())
+        m.text(text(CODE, LONG))
+        _, asked = m.look()
+        m.image(asked["request_id"], 2, b"png")
+        self.assertTrue(m.describe(asked["request_id"], lambda: True))
+        self.focus = {**CODE, "title": "⠹ " + CODE["title"] + " 12%"}
+        self.assertIsNotNone(m.view())
+        self.assertEqual(m.window_text()["text"], LONG)
+        self.focus = {**CODE, "title": "notes.py"}
+        self.assertEqual((m.view(), m.window_text()), (None, None))
+        self.focus = CODE
+        self.assertEqual((m.window_text(), m.view()), (None, None))
 
     def test_a_look_and_its_description_are_gone_after_a_password_field_or_a_deletion(self):
         for name, change in (("secure", lambda m: (m.secure_input(True), m.secure_input(False))),

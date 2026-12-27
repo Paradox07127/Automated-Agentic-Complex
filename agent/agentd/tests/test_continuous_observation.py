@@ -218,6 +218,38 @@ class ObservationTests(unittest.TestCase):
         self.switches();self.server.sync_privacy()
         self.assertIsNone(self.o.get(ident))
 
+    def test_a_backfill_neither_reads_nor_reopens_a_later_result(self):
+        observations = self.ready()
+        recent = int(time.time() // SEGMENT_S - 2) * SEGMENT_S
+        earlier = recent - SEGMENT_S
+        self.record('Drafting report', at=earlier + 1)
+        self.record('Report delivered', at=recent + 1)
+        summarizer = Summarizer(self.server)
+        asked = []
+
+        def run(purpose, instructions, evidence, *, item, **options):
+            asked.append(evidence)
+            state = 'result' if item == recent else 'working'
+            task = {'key': 'report', 'title': 'Report', 'state': state, 'progress': '', 'next_step': ''}
+            return {'value': {'title': 'Report', 'summary': state, 'threads': [], 'tasks': [task]}}
+        with patch.object(self.c.semantic, 'run', run):
+            summarizer._run(recent)
+            summarizer._run(earlier)
+        self.assertIsNotNone(self.server.summaries.get(earlier))
+        self.assertEqual(([t['state'] for t in asked[-1].get('tasks', {}).get('current', [])],
+                          [t['state'] for t in observations.tasks()]), ([], ['result']))
+
+    def test_a_late_edit_can_complete_the_latest_task(self):
+        observations = self.ready()
+        segment = int(time.time() // SEGMENT_S - 2) * SEGMENT_S
+        summarizer = Summarizer(self.server)
+        for i, state in enumerate(('working', 'result')):
+            self.record(state, at=segment + i + 1)
+            self.reply = {'title': 'Report', 'summary': state, 'threads': [], 'tasks': [
+                {'key': 'report', 'title': 'Report', 'state': state, 'progress': '', 'next_step': ''}]}
+            summarizer._run(segment)
+            self.assertEqual([t['state'] for t in observations.tasks()], [state])
+
     def test_a_late_summary_cannot_restore_a_deleted_picture_even_without_any_text_records(self):
         observations, server = self.ready(), self.server
         server.share_background_screenshots = True

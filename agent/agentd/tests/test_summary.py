@@ -7,10 +7,10 @@ from types import SimpleNamespace
 import unittest
 from unittest import mock
 
-from support import open_timeline
+from support import open_timeline, typed
 from observation import summary  # noqa: E402
-from observation.blacklist import Blacklist  # noqa: E402
-from observation.timeline import KEEP_S, SEGMENT_S  # noqa: E402
+from observation.blacklist import Blacklist, entry_deletes  # noqa: E402
+from observation.timeline import KEEP_S, SEGMENT_S, typed_only  # noqa: E402
 from infra.store import open_store  # noqa: E402
 from models.usage import PURPOSES, UsageMeter  # noqa: E402
 
@@ -58,6 +58,50 @@ class SummaryTest(unittest.TestCase):
         self.summaries.delete_hidden(lambda w: w["url_host"] == "bank.com")
         self.assertEqual(self.summaries.search("bankMarker"), [])
         self.assertEqual(self.timeline.summaries.summarized(), set())  # the later one read it as the summary before
+
+    def test_unplaced_text_goes_with_every_summary_that_read_it(self):
+        for i, (field, value) in enumerate((("domains", "bank.example"), ("titles", "Payroll"))):
+            with self.subTest(field=field):
+                start = T0 + i * 16 * SEGMENT_S
+                self.summaries.allowed = lambda requires: "window_text" not in requires
+                self.timeline.ingest([typed_only(typed(start + n, "privateDraft")) for n in range(summary.MIN_RECORDS)])
+                summary.summarize(self.timeline, start, self.run_model("privateDraft"))
+                self.summaries.allowed = lambda requires: True
+                self.summarize(start + SEGMENT_S, "privateDraft reviewed")
+                self.assertIn("privateDraft", self.asked[-1]["previous"][0])
+                self.summarize(start + 8 * SEGMENT_S, "unrelated", window_title=None)
+                self.timeline.expire(start + KEEP_S + 9 * SEGMENT_S)
+                self.summaries.delete_hidden(lambda window: entry_deletes(field, value, window))
+                self.assertEqual(self.summaries.search("privateDraft", since=start), [])
+                self.assertIsNotNone(self.summaries.get(start + 8 * SEGMENT_S))
+
+    def test_unplaced_field_value_in_a_mixed_segment_goes_with_its_domain(self):
+        field = typed(T0, None, doc=None, window_title=None, target={"role": "AXTextField", "value": "privateDraft"})
+        self.timeline.ingest([field, rec(T0 + 1), rec(T0 + 2)])
+        summary.summarize(self.timeline, T0, self.run_model("privateDraft"))
+        self.assertIn("privateDraft", self.asked[-1]["record"])
+        self.timeline.expire(T0 + KEEP_S + SEGMENT_S)
+        self.assertEqual(self.summaries.delete_hidden(lambda w: entry_deletes("domains", "bank.example", w)), [T0])
+
+    def test_continuity_stops_at_each_character_switch(self):
+        with self.summaries.db as db:
+            db.execute("INSERT INTO memory_settings VALUES ('character_came', ?)",
+                       (json.dumps([[0, "aster"], [T0 + SEGMENT_S, "birch"], [T0 + 2 * SEGMENT_S, "aster"]]),))
+        for i, title in enumerate(("old draft", "birch draft", "new draft", "review")):
+            self.summarize(T0 + i * SEGMENT_S, title)
+        self.assertEqual([len(e["previous"]) for e in self.asked], [0, 0, 0, 1])
+        self.assertIn("new draft", self.asked[-1]["previous"][0])
+
+    def test_a_switch_recorded_during_the_call_invalidates_continuity(self):
+        self.summarize(T0, "old draft")
+        start = T0 + SEGMENT_S
+        self.timeline.ingest([rec(start + n) for n in range(summary.MIN_RECORDS)])
+
+        def switch():
+            with self.summaries.db as db:
+                db.execute("INSERT INTO memory_settings VALUES ('character_came', ?)", (json.dumps([[0, "aster"], [start, "birch"]]),))
+        summary.summarize(self.timeline, start, self.run_model("old draft copied", switch))
+        self.assertIsNone(self.summaries.get(start))
 
     def test_a_switch_that_goes_off_while_the_model_answers_leaves_the_marks_of_what_it_was_given(self):
         def off():
@@ -224,6 +268,23 @@ class SummarizerTest(unittest.TestCase):
         self.server.waits = {T0: "timeout"}
         self.assertEqual(self.drained(), 1)
         self.assertEqual(self.timeline.summaries.summarized(), {T0 + SEGMENT_S})
+
+    def test_a_late_edit_during_the_call_or_after_completion_is_summarized(self):
+        self.segments(T0)
+
+        def late():
+            self.server.during = None
+            self.timeline.ingest([typed(T0 + 590, "final edit")])
+        self.server.during = late
+        self.drained()
+        with self.subTest("during"):
+            self.assertIn("final edit", self.server.sent[-1]["record"])
+        self.timeline.ingest([typed(T0 + 595, "later edit")])
+        self.drained()
+        with self.subTest("after"):
+            self.assertIn("later edit", self.server.sent[-1]["record"])
+        self.timeline.ingest([typed(T0 + 596, None, kind="focus"), rec(T0 + 2 * SEGMENT_S)])
+        self.assertEqual(self.drained(), 3)
 
     def test_a_summary_made_from_records_revoked_during_the_call_is_not_stored(self):
         self.segments(T0)

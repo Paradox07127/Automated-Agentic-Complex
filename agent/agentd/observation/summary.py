@@ -10,7 +10,7 @@ from models.usage import DEFERRED
 from observation.blacklist import judges
 from observation.now import CLICKS, target_label
 from observation.privacy import saved_switch
-from observation.timeline import KEEP_S, MODES, READ, SEGMENT_S, made_hidden, summary_requires
+from observation.timeline import KEEP_S, MODES, READ, SEGMENT_S, WINDOW, made_from, made_hidden, summary_requires
 from personal.history import match_query, terms
 
 TASK_STATES = ("working", "blocked", "waiting", "result")
@@ -72,9 +72,10 @@ class Summaries:
                                    (json.dumps(list(sources)),)).fetchall()
             for earlier, screen_before, typed_before in read:
                 screen, typed = screen | screen_before, typed | typed_before
-                if not made_hidden(hides, earlier):
-                    windows.update(tuple(w) for w in json.loads(earlier))
-            if len(read) < len(set(sources)) or not current():  # after made_hidden, so lists changed while it judged count
+                prior = made_from(json.loads(earlier), summary_requires(screen_before, typed_before))
+                if not any(map(hides, prior)):
+                    windows.update((w["app"], w["bundle_id"], w["url_host"], w["title"], w["unplaced"]) for w in prior)
+            if len(read) < len(set(sources)) or not current():  # after judging, so a change to the lists counts
                 return False
             with self.db:
                 self._drop("segment = ?", (segment,))
@@ -87,8 +88,15 @@ class Summaries:
         with self.lock:
             return {segment for segment, in self.db.execute("SELECT segment FROM screen_summaries")}
 
+    def continuity_start(self, segment):
+        """A switch within the ten minutes also rules out all earlier segments."""
+        with self.lock:
+            row = self.db.execute("SELECT value FROM memory_settings WHERE key = 'character_came'").fetchone()
+        came = json.loads(row[0]) if row else []
+        return max((at for at, _ in came if segment - 3600 < at < segment + SEGMENT_S), default=segment - 3600)
+
     def before(self, segment, count):
-        rows = self._read("segment < ? AND segment >= ? ORDER BY segment DESC", (segment, segment - 3600), count)
+        rows = self._read("segment < ? AND segment >= ? ORDER BY segment DESC", (segment, self.continuity_start(segment)), count)
         return rows[::-1]
 
     def get(self, segment):
@@ -101,7 +109,8 @@ class Summaries:
             rows = self.db.execute("SELECT segment, text, screen, typed, windows FROM screen_summaries WHERE segment >= ?"
                                    " AND segment < ? ORDER BY segment", (start, end)).fetchall()
         hides, _ = judges(self.blacklist)
-        return [{"segment": segment, "text": text, "windows": json.loads(windows), "requires": summary_requires(screen, typed)}
+        return [{"segment": segment, "text": text, "windows": [w[:len(WINDOW)] for w in json.loads(windows)],
+                 "requires": summary_requires(screen, typed)}
                 for segment, text, screen, typed, windows in rows if not made_hidden(hides, windows)]
 
     def latest(self, since=None, before=None, limit=50):
@@ -176,7 +185,7 @@ def summarize(timeline, segment, run, recording=lambda: True, tasks=None, pictur
     """The stored summary's answer; None, without a run, for too little to write from; False when recording() or what was
     read changed first. run(instructions, evidence, current) -> the answer; nothing may be sent once current() is False.
     tasks: what ObservationService.tasks_before() gives; pictures: observation rows. can_store runs under both store locks."""
-    revision = timeline.revision
+    revision, inserted = timeline.revision, timeline.inserted.get(segment)
     records, made = timeline.given(segment)
     if not pictures and not enough(len(records), any(r["kind"] == READ for r in records)):
         return None
@@ -184,11 +193,22 @@ def summarize(timeline, segment, run, recording=lambda: True, tasks=None, pictur
 
     def unchanged():
         """The revision at which what evidence was read from is still there as read, or None."""
-        now = timeline.revision  # before the reads, so add_summary refuses a change after them
-        same = now == revision or timeline.given(segment) == (records, made) \
-            and timeline.summaries.before(segment, PREVIOUS) == previous
-        return now if same else None
-    current = lambda: recording() and unchanged() is not None  # noqa: E731
+        nonlocal revision, inserted
+        now, batch = timeline.revision, timeline.inserted.get(segment)
+        if (now, batch) != (revision, inserted) and timeline.given(segment) != (records, made):
+            return None
+        if now != revision and timeline.summaries.before(segment, PREVIOUS) != previous:
+            return None
+        revision, inserted = now, batch
+        return now
+
+    def same_presence():
+        return not previous or previous[0]["segment"] >= timeline.summaries.continuity_start(segment)
+
+    def still_current():
+        return can_store() and inserted == timeline.inserted.get(segment) and same_presence()
+
+    current = lambda: recording() and unchanged() is not None and same_presence()  # noqa: E731
     evidence = {"record": digest(records, chars(CAP)), "previous": [row["text"] for row in previous]}
     if tasks is not None:
         evidence["tasks"] = {key: tasks[key] for key in ("current", "rejected")}
@@ -199,7 +219,7 @@ def summarize(timeline, segment, run, recording=lambda: True, tasks=None, pictur
     body = text(value, list(dict.fromkeys(app for app in (*map(_app, records), *(p["metadata"].get("app") for p in pictures)) if app and app != "?")))
     at, sources = unchanged(), {*(row["segment"] for row in previous), *(() if tasks is None else tasks["segments"])}
     pictured = [tuple(p["metadata"].get(key) for key in ("app", "bundle_id", "url_host", "title")) for p in pictures]
-    return value if at is not None and recording() and timeline.add_summary(segment, body, at, made, sources, pictured, can_store) else False
+    return value if at is not None and recording() and timeline.add_summary(segment, body, at, made, sources, pictured, still_current) else False
 
 
 def enough(records, read):
@@ -240,6 +260,7 @@ class Summarizer:
             return
         now = s.clock()
         done, segments = s.summaries.summarized(), s.timeline.segments()
+        done.difference_update(g["segment"] for g in segments if g["pending"])
         pictured = s.character_agent.observations.pictured(now - KEEP_S)
         kept = {g["segment"] for g in segments} | pictured
         self.failures = {segment: n for segment, n in self.failures.items() if segment in kept}
@@ -289,8 +310,12 @@ class Summarizer:
         try:
             read = version()
             tasks = observations.tasks_before(segment)
+            if tasks is not None and any(source > segment for source in tasks["segments"]):
+                tasks = None
+            # A regenerated segment may update its own tasks, but cannot use its old answer as evidence.
+            prior = tasks if tasks is not None and segment not in tasks["segments"] else None
             pictures = observations.pictures(segment, segment + SEGMENT_S)
-            made = summarize(self.server.timeline, segment, run, recording, tasks, pictures, semantic.chars, can_store=can_store)
+            made = summarize(self.server.timeline, segment, run, recording, prior, pictures, semantic.chars, can_store=can_store)
             if made is None:
                 self.failures[segment] = FAILURES
             elif made and tasks is not None:

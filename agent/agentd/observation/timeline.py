@@ -6,7 +6,7 @@ from infra.store import open_derived
 from observation import now as now_rules
 from observation.blacklist import HIDDEN, judges
 
-SCHEMA_VERSION = 6
+SCHEMA_VERSION = 7
 SEGMENT_S = 600
 KEEP_S = 24 * 3600
 READ = "screen_text"  # the kind whose tree is a window's text as lines
@@ -41,6 +41,7 @@ class Timeline:
         self.floor = float("-inf")  # clock time of the last clear; nothing from before it is stored
         self._revision = 0
         self.serial = 0  # +1 at each batch stored
+        self.inserted = {}  # segment -> serial of the last batch that added summary evidence
         self._lists = blacklist.rules()
         open_derived(path, SCHEMA_VERSION, self._start)
 
@@ -50,7 +51,7 @@ class Timeline:
         db.execute("CREATE TABLE IF NOT EXISTS timeline (id INTEGER PRIMARY KEY AUTOINCREMENT, ts REAL, kind TEXT,"
                    " app TEXT, bundle_id TEXT, pid INTEGER, window_id INTEGER, window_title TEXT, url_host TEXT,"
                    " doc TEXT, target TEXT, keys TEXT, text TEXT, value_len INTEGER,"
-                   " tree_mode TEXT, tree_text TEXT)")
+                   " tree_mode TEXT, tree_text TEXT, pending INTEGER NOT NULL DEFAULT 1)")
         db.execute("CREATE INDEX IF NOT EXISTS timeline_ts ON timeline (ts)")
         db.execute("CREATE TABLE IF NOT EXISTS now (id INTEGER PRIMARY KEY CHECK (id = 1), state TEXT NOT NULL)")
         row = db.execute("SELECT state FROM now WHERE json_valid(state)").fetchone()
@@ -104,6 +105,8 @@ class Timeline:
                     latest_ts = latest[0] if latest and self.state["start_id"] is not None else None
                     self._save(now_rules.advance(self.state, stored, self.clock(), latest_ts))
             self.serial += bool(kept)
+            for r in stored:
+                self.inserted[r["ts"] // SEGMENT_S * SEGMENT_S] = self.serial
         return len(kept)
 
     def recorded(self, r):
@@ -151,13 +154,13 @@ class Timeline:
     def segments(self, since=None):
         first = float("-inf") if since is None else (since // SEGMENT_S) * SEGMENT_S
         with self.lock:
-            rows = self.db.execute(f"SELECT {SEGMENT}, COUNT(*), MIN(ts), MAX(ts), MAX(kind = '{READ}') FROM timeline"
+            rows = self.db.execute(f"SELECT {SEGMENT}, COUNT(*), MIN(ts), MAX(ts), MAX(kind = '{READ}'), MAX(pending) FROM timeline"
                                    f" WHERE ts >= ? AND {SHOWN} GROUP BY 1 ORDER BY 1", (first,)).fetchall()
-        return [{"segment": s, "records": n, "first_ts": first, "last_ts": last, "read": bool(read)}
-                for s, n, first, last, read in rows]
+        return [{"segment": s, "records": n, "first_ts": first, "last_ts": last, "read": bool(read), "pending": bool(pending)}
+                for s, n, first, last, read, pending in rows]
 
     def records(self, segment):
-        return self._read(f"SELECT id, {CUT} FROM timeline WHERE ts >= ? AND ts < ? AND {SHOWN} ORDER BY ts, id",
+        return self._read(f"SELECT id, {CUT}, {UNPLACED} FROM timeline WHERE ts >= ? AND ts < ? AND {SHOWN} ORDER BY ts, id",
                           (segment, segment + SEGMENT_S))
 
     def recent(self, since, screen, typed):
@@ -172,7 +175,7 @@ class Timeline:
         return [r for _, r in both], {
             "screen": FROM_SCREEN * any(typed_only(r) != r for _, r in both),
             "typed": int(any(r["text"] is not None or (r["target"] or {}).get("value") is not None for _, r in both)),
-            "windows": {tuple(record[key] for key in WINDOW) for record, _ in both}}  # whole, so that excluding one finds the text
+            "windows": {(*(record[key] for key in WINDOW), typed and bool(record["unplaced"])) for record, _ in both}}
 
     def inputs(self, since):
         """The latest INPUTS records of where the input was and what was typed since then, whole, oldest first."""
@@ -186,10 +189,13 @@ class Timeline:
     def before(self, record):
         """The id of the text read or typed at the same place just before the record, or None."""
         where = {"COALESCE(tree_mode, kind)": record["tree"]["mode"] if record["tree"] else record["kind"],
-                 **{key: record[key] for key in ("bundle_id", "window_id", "doc")},
-                 "json_extract(target, '$.role')": (record["target"] or {}).get("role")}
+                 **{key: record[key] for key in ("bundle_id", "window_id", "doc", "url_host")}}
         if record["window_id"] is None and record["doc"] is None:
-            where.update({key: record[key] for key in ("url_host", "window_title")})
+            where["window_title"] = record["window_title"]
+        if record["kind"] in TYPES:
+            target = record["target"] or {}
+            where.update({f"json_extract(target, '$.{key}')": target.get(key)
+                          for key in ("role", "subrole", "identifier", "title", "description")})
         with self.lock:
             row = self.db.execute(f"SELECT id FROM timeline WHERE (ts, id) < (?, ?) AND {TEXTS} AND"
                                   f" {' AND '.join(f'{key} IS ?' for key in where)} ORDER BY ts DESC, id DESC LIMIT 1",
@@ -209,7 +215,7 @@ class Timeline:
             rows = self.db.execute(sql, args).fetchall()
         records, (hides, _) = [], judges(self.blacklist)
         for row in rows:
-            r = dict(zip(("id", *COLUMNS), row))
+            r = dict(zip(("id", *COLUMNS, "unplaced"), row))  # only records() selects the last column
             if _hidden(hides, r):
                 continue
             r["target"] = None if r["target"] is None else json.loads(r["target"])
@@ -224,6 +230,7 @@ class Timeline:
                                                            (now - KEEP_S,))]
             if old and not self.summaries.summarized().issuperset(old):
                 self._revision += 1
+            self.inserted = {s: batch for s, batch in self.inserted.items() if s + SEGMENT_S > now - KEEP_S}
             deleted = self.db.execute("DELETE FROM timeline WHERE ts < ?", (now - KEEP_S,)).rowcount
             self._prune(lambda _, ts: ts < now - KEEP_S)
             self.db.commit()
@@ -287,9 +294,14 @@ class Timeline:
         """made: the marks given() gave with the records it was made from, by default those of now; sources: the segments whose
         summaries were read for it; pictured: the WINDOW fields of each picture it was given."""
         made = made or self.given(segment)[1]
-        with self.lock:
-            return self.summaries.add(segment, text, made["screen"] | FROM_PICTURE * bool(pictured), made["typed"],
-                                      made["windows"] | set(pictured), lambda: current() and revision == self.revision, sources)
+        with self.lock, self.db:
+            saved = self.summaries.add(segment, text, made["screen"] | FROM_PICTURE * bool(pictured), made["typed"],
+                                       made["windows"] | {(*w, False) for w in pictured},
+                                       lambda: current() and revision == self.revision, sources)
+            if saved:
+                self.db.execute("UPDATE timeline SET pending = 0 WHERE ts >= ? AND ts < ? AND pending",
+                                (segment, segment + SEGMENT_S))
+            return saved
 
 
 def typed_only(record):
@@ -316,11 +328,11 @@ def _hidden(hides, record):
 
 
 def made_from(windows, requires=()):
-    """The WINDOW rows something was made from, as the lists judge them. requires: its consents; without window_text among them,
-    what was typed came without its title and site."""
+    """Summaries mark unplaced text per window. Other sources keep only the WINDOW fields and their consents."""
     typed = "typed_text" in requires and "window_text" not in requires
-    made = [_window(dict(zip(WINDOW, window, strict=True))) for window in windows]
-    return [{**window, "unplaced": typed and not (window["title"] or window["url_host"])} for window in made]
+    return [{"app": app, "bundle_id": bundle, "url_host": host, "title": title,
+             "unplaced": mark[0] if mark else typed and not (title or host)}
+            for app, bundle, host, title, *mark in windows]
 
 
 def made_hidden(hides, windows, requires=()):

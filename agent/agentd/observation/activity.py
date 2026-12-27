@@ -52,7 +52,7 @@ def read(attention, since):
     gives one; None when it was last in front before since."""
     focus = _focus(attention)
     before = attention.before_own(since) if focus is not None and focus.get("own") is True else None
-    return {"focus": focus, "before_own": before and {**before, "secure_input": False}}
+    return {"focus": focus, "before_own": before}
 
 
 def snapshot(stored, now, judged, front, capture, own):
@@ -121,6 +121,7 @@ class _Scene:
                         and self.observation["status"] == "ready" else None]
             self.readable = [r["text"] for r in readable if r and r.get("text")]
         self.facts, self.related = [], {s["id"] for s in self.sessions if s["state"] == "awaiting_approval"}
+        self.project = None
 
     def fact(self, text):
         if text not in self.facts:
@@ -155,27 +156,26 @@ def _relate(scene):
         terminals = [s for s in terminals if (_project(s["cwd"]) or "").casefold() in tokens]
     scene.related.update(s["id"] for s in terminals)
     scene.related.update(s["id"] for s in scene.sessions if _host_in(scene.host, SERVICE_HOSTS.get(s["source"], ())))
+    matched = []
     for s in scene.sessions:
         project = _project(s["cwd"])
         if project and project.casefold() in tokens or s["cwd"] and any(s["cwd"] in text for text in (title, *scene.readable)):
             scene.related.add(s["id"])
+            matched.append(s)
     if scene.kind in FAILURE_FOCUS:
-        known = {s["id"] for s in scene.sessions}
+        known, failed = {s["id"]: s for s in scene.sessions}, []
         for e in _failures(scene):
             if e["session"] in known and e["ts"] <= focus["since"]:
                 scene.related.add(e["session"])
+                failed.append(known[e["session"]])
                 scene.fact(f"After {e.get('tool') or e['kind']} of session {e['session']} failed, the focus moved to "
                            "this window")
+        scene.project = next((project for s in (*matched, *terminals, *failed) if (project := _project(s["cwd"]))), None)
 
 
 def _failures(scene):
     return [e for e in scene.events if e["kind"] in FAILURE_EVENTS and scene.now - e["ts"] <= EVENT_FRESH
             and FAILURE_EVENTS[e["kind"]] in (None, e.get("tool_category"))]
-
-
-def _project_of(scene, ids):
-    by_id = {s["id"]: s for s in scene.sessions}
-    return next((_project(by_id[i]["cwd"]) for i in ids if i in by_id and _project(by_id[i]["cwd"])), None)
 
 
 def _failed(scene):
@@ -198,8 +198,7 @@ def _subject(scene):
         return None
     if scene.host:
         return _label(scene.host, focus.get("title"))
-    project = _project_of(scene, sorted(scene.related)) if scene.kind in FAILURE_FOCUS else None
-    return project or focus.get("title") or focus.get("app")
+    return scene.project or focus.get("title") or focus.get("app")
 
 
 def assemble(inputs, user):

@@ -172,6 +172,22 @@ class TurnContextTests(unittest.TestCase):
             self.prepare('再看看')
             self.assertNotIn(ident, self.sessions[-1].calls[-1]['prompt'])
 
+    def test_title_deletion_removes_the_picture_of_the_new_document(self):
+        self.capture()
+        capture, frames = self.server.capture, self.server.frames
+        editor = {'window_id': 2, 'app': 'Code', 'bundle_id': 'com.microsoft.VSCode'}
+        for named in (False, True):
+            with self.subTest(named=named):
+                self.WINDOW = {**editor, 'title': 'payroll.py'}
+                capture.text({**self.WINDOW, 'source': 'ax', 'text': 'x' * 300})
+                notes = {**editor, 'title': 'notes.py'}
+                self.WINDOW = None if named else notes
+                _, asked = capture.look(2, 'image', named=notes) if named else capture.look()
+                capture.image(asked['request_id'], 2, self.PNG)
+                self.assertEqual(frames.db.execute('SELECT image FROM observation_frames').fetchall(), [(self.PNG,)])
+                frames.delete_hidden(lambda meta: meta['title'] == 'notes.py', ())
+                self.assertEqual(frames.db.execute('SELECT image FROM observation_frames').fetchall(), [])
+
     def test_a_model_without_picture_input_gets_the_description_by_the_other_model(self):
         describe, make = self.capture('画布上有三个方块'), self.c.engine.session_factory_override
         def text_only(definitions):

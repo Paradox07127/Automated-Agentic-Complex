@@ -14,7 +14,7 @@ from support import UI, KernelLines, typed
 from infra.store import truncate_owed  # noqa: E402
 from observation.attention import AttentionStore  # noqa: E402
 from observation.blacklist import Blacklist  # noqa: E402
-from observation.timeline import KEEP_S, SCHEMA_VERSION, Timeline  # noqa: E402
+from observation.timeline import KEEP_S, SCHEMA_VERSION, SEGMENT_S, Timeline  # noqa: E402
 from daemon.agentd_server import AgentdServer  # noqa: E402
 
 T0 = 1_800_000_000.0  # a segment start
@@ -42,6 +42,23 @@ class TimelineTest(unittest.TestCase):
 
     def open(self, blacklist):
         return support.open_timeline(self, self.root / "timeline.sqlite", blacklist, clock=lambda: self.now)
+
+    def test_previous_revision_stays_in_the_same_field_and_page(self):
+        for i, key in enumerate(("identifier", "title", "description", "url_host")):
+            with self.subTest(key=key):
+                start = T0 + i * SEGMENT_S
+
+                def edit(second, source):
+                    target = {"role": "AXTextField"}
+                    page = {}
+                    if key == "url_host":
+                        page[key] = source
+                    else:
+                        target[key] = source
+                    return typed(start + second, f"edit {second}", doc=None, target=target, **page)
+                self.timeline.ingest([edit(0, "subject.test"), edit(1, "recipient.test"), edit(2, "subject.test")])
+                first, _, last = self.timeline.records(start)
+                self.assertEqual(self.timeline.before(last), first["id"])
 
     def test_a_file_of_another_schema_version_starts_over(self):
         path = self.root / "old.sqlite"

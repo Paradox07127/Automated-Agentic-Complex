@@ -15,6 +15,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from infra import plugins  # noqa: E402
 from infra.store import truncate_owed  # noqa: E402
+from observation.activity import read  # noqa: E402
 from observation.attention import AttentionStore  # noqa: E402
 from observation.blacklist import DEFAULTS, Blacklist  # noqa: E402
 from observation.summary import summarize  # noqa: E402
@@ -99,6 +100,25 @@ class AttentionTest(unittest.TestCase):
         self.store.blacklist = Blacklist(hides)
         self.store.ingest(beat(self.now, CODE), absent=False)
         self.assertIsNone(self.store.front_window_id())
+
+    def test_chat_cannot_recall_a_password_span_in_the_same_browser_window(self):
+        self.feed(T0, 6, {**SAFARI, "url_host": "news.example"})
+        self.feed(T0 + 7, 2, {**SAFARI, "url_host": "login.example"}, secure_input=True)
+        self.feed(T0 + 10, 1, {"app": "<hidden>", "own": True})
+        self.store.close()
+        reopened = self.open("attention.sqlite")
+        self.assertTrue(read(reopened, T0)["focus"]["own"])
+        self.assertNotIn("login.example", str(read(reopened, T0)))
+
+    def test_progress_titles_keep_the_same_gaze(self):
+        for elapsed in range(0, 13, 2):
+            window = {**CODE, "title": f"Building {elapsed}/20"}
+            self.feed(T0 + elapsed, 0, window)
+        self.assertEqual(self.store.dwell()[1], 12)
+        self.assertEqual((self.store.focus(), self.store.focus_snapshot()),
+                         (window, {"focus": window, "observed_at": self.now}))
+        self.now += 6
+        self.assertEqual((self.store.focus(), self.store.focus_snapshot()), (None, None))
 
     def test_secure_input_drops_the_title(self):
         self.feed(T0, 3, SAFARI, secure_input=True)

@@ -3,6 +3,7 @@ import os
 import re
 
 from character.behavior import category
+from observation.activity import window_of
 from observation.blacklist import HIDDEN
 
 DOING_NAMES = {"coding": "writing code", "reading": "reading", "typing": "writing or messaging", "watching": "watching a video",
@@ -52,14 +53,15 @@ def _git_root(doc):
 def _thread(records, focus, hidden):
     if hidden:
         return None
-    doc = next((r["doc"] for r in reversed(records) if r["doc"] and r["bundle_id"] == focus.get("bundle_id")), None)
+    window = window_of(focus)
+    doc = next((r["doc"] for r in reversed(records) if (r["kind"] == "focus" or r["doc"]) and window_of(r) == window), None)
     if doc is None or not os.path.isabs(doc):
         return None
     return _git_root(doc)
 
 
 def _on_mind(records, prompts, focus, kind, now):
-    told = [(p["at"], "prompt", p["text"][:PROMPT_MAX]) for p in prompts] \
+    told = [(p["at"], "prompt", p["text"][-PROMPT_MAX:]) for p in prompts] \
         + [(r["ts"], source, r["text"]) for r in records if r["text"] and (source := _source(r, focus, kind))]
     for ts, source, text in sorted(told, reverse=True):
         if now - ts > ON_MIND_WINDOW:
