@@ -301,7 +301,12 @@ def rows(moves, gain=1):
     return [dict(source_transform_id=i, **{k: dict(zip('xyz', np.round(v*gain, 7).tolist())) for k, v in zip(('position', 'rotation', 'scale'), move)}) for i, move in moves]
 
 
-def control(name, bones, looks, still):
+def mood_of(part, family, closed):
+    """(the mood that a control shows, how much of it). Part of a smile that closes the eyes would be a squint: they stay open."""
+    mood, gain = MAP['expressions'].get(family, (None, 0)); return (None, 0) if part == 'eye' and gain < 1 and closed.get(mood, 0) >= CLOSED else (mood, gain)
+
+
+def control(name, bones, looks, still, closed):
     """The bones of the base's control `name`. bones: [(source id, region, name of an expression -> its move)]; looks: per side (source
     id, direction -> move)."""
     found = CONTROL.fullmatch(name); part, family, side = found.groups() if found else ('', '', None); k = int(side != 'L')
@@ -310,7 +315,7 @@ def control(name, bones, looks, still):
         direction = dict(l='lookLeft', r='lookRight', u='lookUp', d='lookDown')[family[-1]]; out = rows([(i, m[direction]) for i, m in looks[k:k+1] if direction in m])
     elif speech or (part, family) == ('eye', 'thinkcloseeyes_a'):out = rows([(i, m[n]) for n in [speech or BLINKS[k]] for i, _, m in bones if n in m])
     else:
-        mood, gain = MAP['expressions'].get(family, (None, 0)); region = part if part == 'mouth' else part+'_'+'LR'[k]; out = rows([(i, m[mood]) for i, r, m in bones if r == region and mood in m], gain)
+        mood, gain = mood_of(part, family, closed); region = part if part == 'mouth' else part+'_'+'LR'[k]; out = rows([(i, m[mood]) for i, r, m in bones if r == region and mood in m], gain)
     # A control without bones is one the clips and moods that use it do not load with.
     return out or rows([(still, np.zeros((3, 3)))])
 
@@ -323,7 +328,7 @@ def paired(curves, names=LIDS):
 def document(work, bones, looks, still, closed):
     """Rewrite the base's face documents. closed: expression -> how far it closes the eyes, 1 for a blink."""
     doc = read_json(work.root/CONTROLS); poses = {p['name']: p for p in doc['poses']}; names = {c['name'] for c in doc['controls']}; shut = {}
-    for c in doc['controls']:c.update(bones=control(c['name'], bones, looks, still), blend_shapes=[])
+    for c in doc['controls']:c.update(bones=control(c['name'], bones, looks, still, closed), blend_shapes=[])
     for name, weights in MAP['poses'].items():
         if name in poses:poses[name]['weights'] = [dict(control=c, weight=w) for c, w in weights.items() if c in names]
     for group in doc['lipsync_groups']:
@@ -332,13 +337,13 @@ def document(work, bones, looks, still, closed):
     doc['boneless_controls'] = []; work.write(CONTROLS, doc)
     curves, copies = work.palette['blink']['curves'], work.palette['face_blink_controls']; paired(curves); have = {c['name'] for c in copies}
     copies += [dict(name=n) for n in LIDS if n not in have and n in {c['control'] for c in curves}]
-    for c in copies:c['bones'] = control(c['name'], bones, looks, still)
+    for c in copies:c['bones'] = control(c['name'], bones, looks, still, closed)
     for name, pose in poses.items():
         total = 0.
         for w in pose['weights']:
             found = CONTROL.fullmatch(w['control'])
             if not found or found[1] != 'eye':continue
-            mood, gain = ('blink', 1) if found[2] == 'thinkcloseeyes_a' else MAP['expressions'].get(found[2], (None, 0)); total += closed.get(mood, 0)*gain*w['weight']/2
+            mood, gain = ('blink', 1) if found[2] == 'thinkcloseeyes_a' else mood_of('eye', found[2], closed); total += closed.get(mood, 0)*gain*w['weight']/2
         shut[name] = total >= CLOSED
     doc = read_json(work.root/PROFILES)
     clips = {a['name']: (a, read_json(work.root/a['animation']['file'])) for a in doc['animations'] if a['role'] == 'blink'}

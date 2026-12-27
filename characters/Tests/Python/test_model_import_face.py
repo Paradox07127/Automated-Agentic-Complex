@@ -113,7 +113,13 @@ class Faces(unittest.TestCase):
         pose = lambda name, *controls: dict(name=name, weights=[dict(control=c, weight=1.) for c in controls]); eyes = [f'eye_happy_m_{side}_ctrl' for side in SIDES]
         poses = [pose('calm', 'eye_relax_a_L_ctrl'), pose('happy', *eyes), pose('asleep', *LIDS), pose('data_facialmorph_emotion_sleepy', 'brow_relax_a_L_ctrl')]; model = patch(self.model())
         self.assertEqual(fitted(model, dict(poses=poses))[1], dict(calm='blink', happy='blink', asleep=None, data_facialmorph_emotion_sleepy=None))
-        model.expressions['happy'].blocks_blink = True; self.assertIsNone(fitted(model, dict(poses=poses))[1]['happy'])
+        poses.append(pose('laughing', *(c.replace('_m_', '_l_') for c in eyes))); model.expressions['happy'].blocks_blink = True; blinks = fitted(model, dict(poses=poses))[1]
+        self.assertEqual((blinks['happy'], blinks['laughing']), ('blink', None))
+
+    def test_a_smile_that_closes_the_eyes_shows_whole_or_leaves_them_open(self):
+        model = patch(self.model()); mesh = model.meshes[-1]; at, moves = mesh.morphs['happy']; mesh.morphs['happy'] = at, moves+mesh.morphs['blink'][1]; _, _, posed, _, _ = fitted(model); rest = posed()[-1]; lids = np.linalg.norm(mesh.morphs['blink'][1], axis=1) > .01
+        def closes(size):return np.linalg.norm((posed(**{f'eye_happy_{size}_{side}_ctrl': 1 for side in SIDES})[-1]-rest)[lids], axis=1).min()
+        self.assertLess(closes('m'), 1e-4); self.assertGreater(closes('l'), .01); self.assertGreater(np.linalg.norm(posed(mouth_happy_m_ctrl=1)[-1]-rest, axis=1).max(), .004)
 
     def test_groups_that_fall_together_again_end_the_search(self):
         r = np.random.default_rng(138); n, e = int(r.integers(4, 30)), int(r.integers(1, 4)); p = r.normal(size=(n, 3))*.02; r.normal(size=(e, n, 3)); d = -p[None]*r.uniform(.5, 2.5, (e, 1, 1))
