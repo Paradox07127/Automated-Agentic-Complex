@@ -91,13 +91,41 @@ it('shows an interrupted model separately from a model failure', () => {
   expect(step('failed').st).toBe('fail');
 });
 
-it('says who answered an approval: files the user dropped are not an answer in a dialog', () => {
-  const via = (by: string) => {
-    const ask = buildTurn({ row: ROW, events: [event(1, 'approval.decided', { request_id: 'q1', tool: 'Read', decision: 'allow', by })] }).steps.find((s) => s.icon === 'shield')!;
-    return ask.kv.find(([k]) => k === '操作来源')![1].map((p) => p.t).join('');
+it('says who decided an approval, and only the decision when that is unknown', () => {
+  const ask = (attrs: Record<string, unknown>) => {
+    const step = buildTurn({ row: ROW, events: [event(1, 'approval.decided', { request_id: 'q1', tool: 'Read', ...attrs })] }).steps.find((s) => s.icon === 'shield')!;
+    return { name: step.name, sum: step.sum.map((p) => p.t).join(''), decision: step.kv.find(([k]) => k === '判定')![1].map((p) => p.t).join('') };
   };
-  expect(via('drop_scope')).toBe('按用户拖入的文件自动判定，没有询问用户');
-  expect(via('native')).toBe('用户通过系统弹窗操作');
+  const said = (decision: string, by: string) => ask({ decision, by }).decision;
+  expect(ask({ decision: 'allow', by: 'setting' })).toEqual({ name: '已允许', sum: 'Read │ 照你的设置允许', decision: '照你的设置允许' });
+  expect(said('allow', 'card')).toBe('你在卡片上允许');
+  expect(said('allow_session', 'card')).toBe('你在卡片上允许，本会话的同类操作也都允许');
+  expect(said('deny', 'card')).toBe('你在卡片上拒绝');
+  expect(said('allow', 'drop_scope')).toBe('文件是你拖进来的，直接允许');
+  expect(said('allow', 'stated')).toBe('你的话里明说了，直接允许');
+  expect(said('allow', 'conversation')).toBe('你在这个对话里允许过同类操作，直接允许');
+  expect(said('allow', 'auto')).toBe('自动判断后允许');
+  expect(said('deny', 'command')).toBe('照你说的命令拒绝');
+  // agentd records native as deny, but never learns what the user answered there.
+  expect(ask({ decision: 'deny', by: 'native' })).toEqual({ name: '已收回', sum: 'Read │ 你在编程工具里答复了', decision: '你在编程工具里答复了' });
+  expect(ask({ decision: 'allow' })).toEqual({ name: '已允许', sum: 'Read', decision: '已允许' });
+  expect(ask({ decision: 'deny', by: 'someone' })).toEqual({ name: '已拒绝', sum: 'Read', decision: '已拒绝' });
+});
+
+it('counts as asked only what went to the user', () => {
+  const events = [event(1, 'approval.decided', { request_id: 'q1', decision: 'allow', by: 'setting' }), event(2, 'approval.opened', { request_id: 'q2' }), event(3, 'model.finished', {})];
+  expect(buildTurn({ row: ROW, events }).steps.find((s) => s.id === 'model')!.sum.map((p) => p.t).join('')).toContain('1 次请求');
+});
+
+it('shows the arguments of a tool call, and none when only their length was kept', () => {
+  const args = '{"command": "npm test"}';
+  const call = (text?: Record<string, unknown>) => {
+    const started = { ...event(1, 'tool.started', { tool: 'Bash', call_id: 'c1', args: { len: args.length, head: text ? args.slice(0, 8) : '' } }), ...(text ? { text } : {}) };
+    const step = buildTurn({ row: ROW, events: [started] }).steps.find((s) => s.icon === 'tool')!;
+    return { sum: step.sum.map((p) => p.t).join(''), kv: step.kv.map(([k, v]) => [k, v.map((p) => p.t).join('')]) };
+  };
+  expect(call({ args })).toEqual({ sum: `Bash │ ${args}`, kv: [['工具', `Bash │ ${args}`]] });
+  expect(call()).toEqual({ sum: 'Bash', kv: [] });
 });
 
 it('claims a screenshot only when the screen was read', () => {

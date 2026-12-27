@@ -89,7 +89,6 @@
       "ctxItems": "Context Items",
       "error": "Error",
       "decision": "Decision",
-      "actedVia": "Acted Via",
       "waited": "Waited",
       "model": "Model",
       "stop": "Stop Reason",
@@ -106,15 +105,38 @@
       "retired": "Closed",
       "denied": "Denied",
       "allowed": "Allowed",
-      "choseAllow": "Chose “Approve”",
-      "choseAllowSession": "Approved with “Allow similar actions for this session”",
-      "choseDeny": "Chose “Deny”",
       "oneAction": "One action",
       "toConfirm": "awaiting confirmation",
       "undecided": "Undecided",
-      "viaCard": "The user answered on a confirmation card",
-      "viaDialog": "The user answered in the system dialog",
-      "viaDrop": "Decided automatically from the files the user dropped; the user was not asked"
+      "by": {
+        "card": {
+          "allow": "You allowed it on the card",
+          "allow_session": "You allowed it on the card, along with similar actions for this session",
+          "deny": "You denied it on the card"
+        },
+        "native": {
+          "deny": "You answered in the coding tool"
+        },
+        "drop_scope": {
+          "allow": "Allowed because you dropped the file in"
+        },
+        "stated": {
+          "allow": "Allowed because you asked for it in so many words"
+        },
+        "conversation": {
+          "allow": "Allowed because you allowed similar actions in this conversation"
+        },
+        "setting": {
+          "allow": "Allowed by your settings",
+          "deny": "Denied by your settings"
+        },
+        "auto": {
+          "allow": "Allowed by the automatic check"
+        },
+        "command": {
+          "deny": "Denied at your command"
+        }
+      }
     },
     "unasked": {
       "user_declined": "The user declined the confirmation card; not run"

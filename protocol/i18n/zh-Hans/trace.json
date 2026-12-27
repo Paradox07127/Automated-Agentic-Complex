@@ -85,7 +85,6 @@
       "ctxItems": "上下文项",
       "error": "错误",
       "decision": "判定",
-      "actedVia": "操作来源",
       "waited": "等待时长",
       "model": "模型",
       "stop": "结束原因",
@@ -102,15 +101,38 @@
       "retired": "已收回",
       "denied": "已拒绝",
       "allowed": "已允许",
-      "choseAllow": "选择「批准」",
-      "choseAllowSession": "批准，并勾选「本会话都允许同类操作」",
-      "choseDeny": "选择「拒绝」",
       "oneAction": "一次操作",
       "toConfirm": "待确认",
       "undecided": "待确定",
-      "viaCard": "用户在确认卡片上操作",
-      "viaDialog": "用户通过系统弹窗操作",
-      "viaDrop": "按用户拖入的文件自动判定，没有询问用户"
+      "by": {
+        "card": {
+          "allow": "你在卡片上允许",
+          "allow_session": "你在卡片上允许，本会话的同类操作也都允许",
+          "deny": "你在卡片上拒绝"
+        },
+        "native": {
+          "deny": "你在编程工具里答复了"
+        },
+        "drop_scope": {
+          "allow": "文件是你拖进来的，直接允许"
+        },
+        "stated": {
+          "allow": "你的话里明说了，直接允许"
+        },
+        "conversation": {
+          "allow": "你在这个对话里允许过同类操作，直接允许"
+        },
+        "setting": {
+          "allow": "照你的设置允许",
+          "deny": "照你的设置拒绝"
+        },
+        "auto": {
+          "allow": "自动判断后允许"
+        },
+        "command": {
+          "deny": "照你说的命令拒绝"
+        }
+      }
     },
     "unasked": {
       "user_declined": "用户拒绝了确认卡片，没有执行"

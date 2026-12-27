@@ -111,6 +111,11 @@
   color: var(--ef-text-2);
 }
 
+/* A path or a command fills the line before the …. */
+.sm [data-k='d'] {
+  word-break: break-all;
+}
+
 .sm [data-k='m'],
 .kv [data-k='m'] {
   font-family: var(--ef-font-mono);

@@ -214,12 +214,19 @@ const ev = (r: WireTraceTurn, i: number, kind: string, at: number, attrs: Record
   ...(duration_ms != null ? { duration_ms } : {}),
 });
 
+/** The tool calls of tr4; `args` as tracing.py `_trace_tool` keeps it: JSON, cut to 200 characters. `by` answered without a card. */
+const TOOL_CALLS: Array<{ tool: string; args: string; by?: string }> = [
+  { tool: 'Read', args: '{"file_path": "/Users/demo/Documents/周报/2026-W44 周报.md"}', by: 'setting' },
+  { tool: 'Bash', args: `{"command": "python3 scripts/weekly_stats.py --from 2026-10-26 --to 2026-11-01 --repo ~/Projects/demo-app --out ~/Documents/周报/提交统计.csv", "description": "${'按仓库统计本周提交数并写入表格，'.repeat(6)}"}`.slice(0, 200) },
+];
+
 /** One turn's events as trace_store.py records them, shaped by its result. */
 function eventsOf(r: WireTraceTurn, withText: boolean): TraceEvent[] {
   const t0 = isoToMs(r.started_at);
   const d = r.duration_ms;
   const at = (f: number) => t0 + Math.round(d * f);
   const text = r.head != null ? { text: { len: r.len, head: r.head } } : { text: null };
+  const calls = r.trace_id === 'tr4' ? TOOL_CALLS : [];
   const out: Array<[string, number, Record<string, unknown>?, string?, number?]> = [['input.received', t0, { source: r.source, ...text }]];
   if (r.result === 'blocked') out.push(['gate.decided', at(1), { kind: 'proactive', level: 'low', speak: false, reason: 'said' }, 'blocked']);
   else {
@@ -228,6 +235,14 @@ function eventsOf(r: WireTraceTurn, withText: boolean): TraceEvent[] {
     else if (r.result !== 'open') {
       out.push(
         ['model.first_token', at(0.4)],
+        ...calls.flatMap(({ tool, args, by }, i): typeof out => {
+          const call = { tool, call_id: `call-${i}` };
+          return [
+            ['tool.started', at(0.41 + i * 0.05), { ...call, args: { len: args.length, head: args.slice(0, 8) } }],
+            ...(by ? [['approval.decided', at(0.42 + i * 0.05), { request_id: `auto-${i}`, kernel: 'claude', tool, decision: 'allow', by }, 'ok', 0] as (typeof out)[number]] : []),
+            ['tool.settled', at(0.44 + i * 0.05), { ...call, outcome: 'completed', error_code: null }, 'ok', at(0.44) - at(0.41)],
+          ];
+        }),
         ['model.finished', at(0.6), { model: 'claude-sonnet-4-5', input_tokens: 4200, output_tokens: 180, stop_reason: 'end_turn' }, 'ok', at(0.6) - at(0.12)],
         ['line.parsed', at(0.62), { line_id: r.turn_id, intents: [] }],
         ['speech.requested', at(0.65), { speech_id: `sp-${r.trace_id}`, line_id: r.turn_id }],
@@ -244,6 +259,7 @@ function eventsOf(r: WireTraceTurn, withText: boolean): TraceEvent[] {
   }
   return out.map(([kind, t, attrs, status, dur], i) => {
     const e = ev(r, i, kind, t, attrs, status, dur);
+    if (withText && kind === 'tool.started') return { ...e, text: { args: calls[Number(String(attrs?.call_id).slice(5))]!.args } };
     return withText && kind === 'input.received' && r.head ? { ...e, text: { text: r.head } } : e;
   });
 }
@@ -251,10 +267,11 @@ function eventsOf(r: WireTraceTurn, withText: boolean): TraceEvent[] {
 /** Decision events of the turns, newest first. */
 export const DECISIONS: TraceEvent[] = [
   event('d1', 'tr2', 'tr2', 'gate.decided', NOW - 68_000, { kind: 'proactive', level: 'low', speak: false, reason: 'said' }, 'blocked'),
-  event('d3', 'tr4', 'tr4', 'approval.decided', NOW - 359_000, { request_id: 'rq-4', decision: 'allow' }),
+  event('d3', 'tr4', null, 'approval.decided', at(14, 26, 32), { request_id: 'rq-4', tool: 'Bash', decision: 'allow', by: 'card' }),
+  event('d2', 'tr4', null, 'approval.opened', at(14, 26, 30), { request_id: 'rq-4', tool: 'Bash' }),
   event('d4', 'bh-tick', null, 'behavior.ticked', NOW - 1_810_000, { chosen: 'fidget', reason: null }),
   event('d5', 'ap-2', null, 'approval.opened', NOW - 420_000, { request_id: 'ap-2', tool: 'Bash' }),
-  event('d6', 'ap-1', null, 'approval.decided', NOW - 1_500_000, { request_id: 'ap-1', tool: 'Edit', decision: 'allow' }),
+  event('d6', 'ap-1', null, 'approval.decided', NOW - 1_500_000, { request_id: 'ap-1', tool: 'Edit', decision: 'allow', by: 'card' }),
   event('d7', 'ap-1', null, 'approval.opened', NOW - 1_520_000, { request_id: 'ap-1', tool: 'Edit' }),
   event('d8', 'rq-3', null, 'approval.opened', NOW - 2_400_000, { request_id: 'rq-3' }),
 ];

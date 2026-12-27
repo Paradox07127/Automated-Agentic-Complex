@@ -85,7 +85,6 @@
       "ctxItems": "コンテキスト項目",
       "error": "エラー",
       "decision": "判定",
-      "actedVia": "操作元",
       "waited": "待機時間",
       "model": "モデル",
       "stop": "終了理由",
@@ -102,15 +101,38 @@
       "retired": "取り下げ",
       "denied": "拒否済み",
       "allowed": "許可済み",
-      "choseAllow": "「承認」を選択",
-      "choseAllowSession": "「このセッションでは同様の操作をすべて許可」にチェックして承認",
-      "choseDeny": "「拒否」を選択",
       "oneAction": "操作 1 件",
       "toConfirm": "確認待ち",
       "undecided": "未確定",
-      "viaCard": "ユーザーが確認カードで操作",
-      "viaDialog": "ユーザーがシステムダイアログで操作",
-      "viaDrop": "ユーザーがドロップしたファイルをもとに自動判定（ユーザーへの確認なし）"
+      "by": {
+        "card": {
+          "allow": "カードであなたが許可",
+          "allow_session": "カードであなたが許可（このセッションの同様の操作も許可）",
+          "deny": "カードであなたが拒否"
+        },
+        "native": {
+          "deny": "コーディングツール側であなたが回答"
+        },
+        "drop_scope": {
+          "allow": "あなたがドロップしたファイルのため許可"
+        },
+        "stated": {
+          "allow": "あなたの言葉に明記されていたため許可"
+        },
+        "conversation": {
+          "allow": "この会話で同様の操作を許可済みのため許可"
+        },
+        "setting": {
+          "allow": "あなたの設定に従って許可",
+          "deny": "あなたの設定に従って拒否"
+        },
+        "auto": {
+          "allow": "自動判定で許可"
+        },
+        "command": {
+          "deny": "あなたの指示で拒否"
+        }
+      }
     },
     "unasked": {
       "user_declined": "ユーザーが確認カードを拒否したため、実行していません"

@@ -161,6 +161,7 @@ export function buildTurn({ row, events, skew = {}, items = [], mems = [] }: Tur
     const mine = tools.filter((x) => (nonEmptyString(x.e.attrs.call_id) ?? '') === id);
     const s = span(mine)!;
     const settled = mine.find((x) => x.e.kind === 'tool.settled');
+    const args = nonEmptyString(mine.find((x) => x.e.kind === 'tool.started')?.e.text?.args);
     const tool = nonEmptyString(mine[0]?.e.attrs.tool) ?? i18next.t('trace:steps.tool');
     const outcome = nonEmptyString(settled?.e.attrs.outcome);
     const raw = nonEmptyString(settled?.e.attrs.error_code);
@@ -170,11 +171,15 @@ export function buildTurn({ row, events, skew = {}, items = [], mems = [] }: Tur
     // agentd cuts a call's id to 128 characters in the trace.
     const rec = ledger.find((r) => r.call.item_id.slice(0, 128) === id);
     const out = rec?.result?.text || rec?.result?.summary || '';
+    const about = rec?.call.summary || args;
     const st: StepSt = outcome === 'failed' ? 'fail' : outcome === 'waiting_user' ? 'wait' : !settled ? (open ? 'run' : 'ok') : 'ok';
     subs.push({
       id: `tool-${id || i}`, icon: 'tool', name: toolName(tool), sub: true, t0: s.t0, dur: s.end - s.t0, st,
-      sum: [m(tool), ...(rec?.call.summary ? [d(` │ ${rec.call.summary}`)] : []), ...(unasked ? [d(` │ ${unasked}`)] : code ? [d(' │ '), m(code)] : !settled && open ? [d(` │ ${i18next.t('common:status.working')}`)] : [])],
-      kv: code ? [[i18next.t('trace:steps.kv.error'), [m(code)]]] : [],
+      sum: [m(tool), ...(about ? [d(` │ ${about}`)] : []), ...(unasked ? [d(` │ ${unasked}`)] : code ? [d(' │ '), m(code)] : !settled && open ? [d(` │ ${i18next.t('common:status.working')}`)] : [])],
+      kv: [
+        ...(args ? [[i18next.t('trace:steps.tool'), [m(tool), d(` │ ${args}`)]] satisfies Step['kv'][number]] : []),
+        ...(code ? [[i18next.t('trace:steps.kv.error'), [m(code)]] satisfies Step['kv'][number]] : []),
+      ],
       ...(out ? { raw: { label: st === 'fail' ? i18next.t('trace:steps.toolOutputFailed') : i18next.t('trace:steps.toolOutput'), lines: lines(out), ...(st === 'fail' ? { open: true } : {}) } } : {}),
     });
   });
@@ -186,17 +191,18 @@ export function buildTurn({ row, events, skew = {}, items = [], mems = [] }: Tur
     const t0 = opened?.at ?? done!.at;
     const wait = done ? done.at - t0 : Math.max(0, row.duration_ms - t0);
     const tool = nonEmptyString(mine[0]?.e.attrs.tool);
-    const decision = nonEmptyString(done?.e.attrs.decision) ?? nonEmptyString(done?.e.attrs.reason);
     const by = nonEmptyString(done?.e.attrs.by);
-    const [name, st]: [string, StepSt] = !done ? [i18next.t('trace:steps.ask.pending'), 'wait'] : done.e.kind === 'approval.retired' ? [i18next.t('trace:steps.ask.retired'), 'skip']
-      : decision === 'deny' ? [i18next.t('trace:steps.ask.denied'), 'fail'] : [i18next.t('trace:steps.ask.allowed'), 'ok'];
-    const chose = decision === 'allow' ? i18next.t('trace:steps.ask.choseAllow') : decision === 'allow_session' ? i18next.t('trace:steps.ask.choseAllowSession')
-      : decision === 'deny' ? i18next.t('trace:steps.ask.choseDeny') : decision ?? i18next.t('trace:steps.ask.retired');
+    const answer = `${by}.${nonEmptyString(done?.e.attrs.decision)}`;
+    // Answered in the coding tool itself: agentd records a deny, but never learns what the answer was.
+    const retired = done?.e.kind === 'approval.retired' || by === 'native';
+    const [name, st]: [string, StepSt] = !done ? [i18next.t('trace:steps.ask.pending'), 'wait'] : retired ? [i18next.t('trace:steps.ask.retired'), 'skip']
+      : done.e.attrs.decision === 'deny' ? [i18next.t('trace:steps.ask.denied'), 'fail'] : [i18next.t('trace:steps.ask.allowed'), 'ok'];
+    const how = isOne(ANSWERS, answer) ? i18next.t(`trace:steps.ask.by.${answer}`) : nonEmptyString(done?.e.attrs.reason);
+    const said = done ? how : i18next.t('trace:steps.ask.toConfirm');
     subs.push({
       id: `ask-${id}`, icon: 'shield', name, sub: true, t0, dur: wait, st,
-      sum: [...(tool ? [m(tool)] : [{ t: i18next.t('trace:steps.ask.oneAction') }]), d(` │ ${done ? chose : i18next.t('trace:steps.ask.toConfirm')}`)],
-      kv: [[i18next.t('trace:steps.kv.decision'), [{ t: decision ?? i18next.t('trace:steps.ask.undecided') }]],
-        ...(by ? [[i18next.t('trace:steps.kv.actedVia'), [{ t: i18next.t(by === 'card' ? 'trace:steps.ask.viaCard' : by === 'drop_scope' ? 'trace:steps.ask.viaDrop' : 'trace:steps.ask.viaDialog') }]] as [string, Part[]]] : []),
+      sum: [...(tool ? [m(tool)] : [{ t: i18next.t('trace:steps.ask.oneAction') }]), ...(said ? [d(` │ ${said}`)] : [])],
+      kv: [[i18next.t('trace:steps.kv.decision'), [{ t: done ? how ?? name : i18next.t('trace:steps.ask.undecided') }]],
         [i18next.t('trace:steps.kv.waited'), [{ t: formatMs(wait) }]]],
     });
   }
@@ -208,7 +214,7 @@ export function buildTurn({ row, events, skew = {}, items = [], mems = [] }: Tur
     const st: StepSt = model.some((x) => x.e.status === 'failed') ? 'fail' : fin?.e.status === 'cancelled' ? 'cut' : open && !fin ? 'run' : 'ok';
     const name = finModel ?? nonEmptyString(first('model.started')?.e.attrs.model);
     const toolN = subs.filter((s) => s.icon === 'tool').length;
-    const askN = subs.filter((s) => s.icon === 'shield').length;
+    const askN = of('approval.opened').length;
     const sum: Part[] = [];
     if (st === 'fail') {
       sum.push({ t: i18next.t('trace:steps.model.noResult') });
@@ -312,6 +318,10 @@ export function buildTurn({ row, events, skew = {}, items = [], mems = [] }: Tur
     events,
   };
 }
+
+/** Who answered an approval and how: `by` and `decision` of approval.decided. */
+const ANSWERS = ['card.allow', 'card.allow_session', 'card.deny', 'native.deny', 'drop_scope.allow', 'stated.allow', 'conversation.allow', 'setting.allow', 'setting.deny',
+  'auto.allow', 'command.deny'] as const;
 
 /** The phases of a behaviour's receipt (behavior-receipts-request.json). */
 const PHASE = ['prepared', 'running', 'completed', 'cancelled', 'expired', 'rejected', 'blocked'] as const;
