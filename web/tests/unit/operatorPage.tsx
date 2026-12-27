@@ -1,3 +1,4 @@
+import { IMPORT_IDLE } from '../../../protocol/ui-bridge/motion.mts';
 import type { CharacterEntry } from '../../src/bridge';
 import { MOTIONS } from '../../src/mock/character';
 import { CHARACTER_LOOKS } from '../../src/mock/fixtures';
@@ -21,8 +22,8 @@ export function OperatorPage(over: Partial<OperatorProps>) {
       onRestart={noop}
       actions={MOTIONS}
       motionsUnread={false}
-      onMotionsChanged={noop}
-      library={{ character: '', byId: {}, rename: noop, remove: noop, busy: false, list: { status: 'success', data: [] }, refetch: noop }}
+      importState={IMPORT_IDLE}
+      library={{ character: '', byId: {}, rename: noop, remove: noop, busy: false, list: { status: 'success', data: [] }, refresh: noop }}
       onImportPackage={noop}
       onRemovePackage={noop}
       onExportPackage={noop}

@@ -111,21 +111,13 @@ export function CharacterPage() {
     void qc.invalidateQueries({ queryKey: reloadCurrent ? ['character'] : ROSTER_KEY });
     void qc.invalidateQueries({ queryKey: SAVED_QUERY.queryKey });
   };
-  const packRebuilt = () => {
-    void motions.refetch();
-    void qc.invalidateQueries({ queryKey: ['character', 'motion-graph'] });
-  };
-  const library = useMotionLibrary({ character: canRender ? cur : '', onChanged: packRebuilt });
-  const motionsChanged = () => {
-    packRebuilt();
-    library.refetch();
-  };
+  const library = useMotionLibrary(canRender ? cur : '');
   // A motion dropped on the desktop imports without this page: its end rebuilt her pack too.
   const importing = useImportState();
   const motionRun = importing.running && importing.kind === 'motion';
   const wasMotionRun = useRef(motionRun);
   useEffect(() => {
-    if (wasMotionRun.current && !motionRun) motionsChanged();
+    if (wasMotionRun.current && !motionRun) library.refresh();
     wasMotionRun.current = motionRun;
   });
   const sw = useSwitch({
@@ -354,7 +346,7 @@ export function CharacterPage() {
           avatarFailure={!host.avatar?.code ? null : { code: host.avatar.code, detail: host.avatar.detail ?? undefined }}
           actions={motions.data ?? null}
           motionsUnread={motions.isError || offline}
-          onMotionsChanged={motionsChanged}
+          importState={importing}
           library={library}
           onImportPackage={packages.start}
           importPicking={packages.picking}

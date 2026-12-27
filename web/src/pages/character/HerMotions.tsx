@@ -1,4 +1,4 @@
-import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useQuery } from '@tanstack/react-query';
 import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { getBridge } from '../../bridge';
@@ -50,11 +50,7 @@ export function HerMotions(p: HerMotionsProps) {
   const [seen, setSeen] = useState<string | null>(null);
   // The row whose keys show; one that cannot play opens too, to be deleted.
   const [open, setOpen] = useState<string | null>(null);
-  const qc = useQueryClient();
-  const tableChanged = () => {
-    for (const key of ['motions', 'importedMotions', 'motion-graph']) void qc.invalidateQueries({ queryKey: ['character', key] });
-  };
-  const library = useMotionLibrary({ character: p.character, onChanged: () => (again(), tableChanged()) });
+  const library = useMotionLibrary(p.character);
   // agentd lets an old recent one go and says nothing: the bar must not keep playing it.
   const lost = list.data != null && p.selected != null && list.data.pick === p.selected && !list.data.rows.some((m) => m.id === p.selected);
   useEffect(() => {
@@ -84,8 +80,7 @@ export function HerMotions(p: HerMotionsProps) {
       if (!r.ok) return fail('add', motionImportReason(r.reason, r.detail), m.id);
       settled([rowOf('add', m.id)]);
       p.toast(t('herMotions.added', { title: r.action.title }));
-      again();
-      tableChanged();
+      library.refresh();
     }, (e: unknown) => fail('add', herMotionReason(e), m.id)).finally(() => setAddingId(null));
   };
   const drop = (id: string) => {

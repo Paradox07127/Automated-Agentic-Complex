@@ -122,7 +122,8 @@ describe('角色的动作', () => {
   it('lists a motion once, says when it is in the motion library too, and takes it out of both with one confirm', async () => {
     library[1]!.action = 'generated_spin';
     const entry = (id: string, title: string, format: string) => ({ id, clip: `imported_${id}`, title, format, durationS: 3, hasBgm: false, createdAt: null, warnings: [] });
-    vi.spyOn(bridge.character, 'listImportedMotions').mockResolvedValue({ ok: true, motions: [entry('generated_spin', 'A girl spins', 'generated'), entry('bvh_walk', '散步', 'bvh')] });
+    const imported = (title: string) => [entry('generated_spin', 'A girl spins', 'generated'), entry('bvh_walk', title, 'bvh')];
+    const reads = vi.spyOn(bridge.character, 'listImportedMotions').mockResolvedValue({ ok: true, motions: imported('散步') });
     const remove = vi.spyOn(bridge.character, 'removeMotion').mockResolvedValue({ ok: true, id: 'generated_spin' });
     const rename = vi.spyOn(bridge.character, 'renameMotion').mockResolvedValue({ ok: true, id: 'bvh_walk', title: '慢走' });
     render(<Her />);
@@ -132,8 +133,11 @@ describe('角色的动作', () => {
     expect(shownInTable).toHaveBeenCalledWith('bvh_walk');
     await click(within(items()[0]!).getByRole('button', { name: '重命名' }));
     fireEvent.change(within(screen.getByRole('dialog')).getByRole('textbox'), { target: { value: '慢走' } });
+    reads.mockClear().mockResolvedValue({ ok: true, motions: imported('慢走') });
     await click(within(screen.getByRole('dialog')).getByRole('button', { name: '保存' }));
     expect(rename).toHaveBeenCalledWith('si', 'bvh_walk', '慢走');
+    await within(region()).findByRole('button', { name: /慢走/ });
+    expect(reads).toHaveBeenCalledTimes(1);
     await show('收藏');
     await open('gm-000000000000000b', /A girl spins/);
     const spin = within(item('gm-000000000000000b'));

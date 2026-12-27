@@ -36,7 +36,7 @@ import { ONCE } from '../../features/character/PlayBar';
 import { Transport, useActionTransport } from '../../features/character/Transport';
 import { blockedReason, deckLine, groupMotions, useMotions } from './useMotions';
 import type { MotionLibrary } from '../../features/character/useMotionLibrary';
-import { useImportState } from '../../features/character/useImportState';
+import type { ImportState } from '../../../../protocol/ui-bridge/motion.mts';
 import { useWeapon } from './useWeapon';
 import { useLook, useRosterFollowsLook } from '../../features/character/useLook';
 import type { Rebuild } from './PackageImport';
@@ -62,7 +62,7 @@ export interface OperatorProps {
   /** `avatar.actions()`; null while loading and while none can come (`motionsUnread`). */
   actions: AvatarAction[] | null;
   motionsUnread: boolean;
-  onMotionsChanged: () => void;
+  importState: ImportState;
   library: MotionLibrary;
   /** The import window; `folder` picks a folder where the picker cannot take both. */
   onImportPackage: (folder?: boolean, look?: boolean) => void;
@@ -134,7 +134,7 @@ export function Operator(p: OperatorProps) {
   looping.current = m.play?.loop === true;
   const look = useLook();
   useRosterFollowsLook(look.id);
-  const importState = useImportState();
+  const { importState } = p;
   const ch = p.roster.find((c) => c.id === p.current);
   const canRender = ch?.renderEnabled !== false;
   const pane = p.pane ?? 'motion';
@@ -269,7 +269,7 @@ export function Operator(p: OperatorProps) {
         }
       }
       setRemoving(false);
-      p.onMotionsChanged();
+      p.library.refresh();
     };
     p.ask({ title: t('motionTable.removeAsk.title', { count: ids.length }), note: t(ids.some((id) => p.library.byId[id]?.format === 'generated') ? 'herMotions.removeBothNote' : 'importPane.removeNote'), danger: true, confirmLabel: t('motionTable.removeAsk.confirm'), onConfirm: () => void run() });
   };
