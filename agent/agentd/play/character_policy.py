@@ -45,9 +45,9 @@ def draw_or_stand(view):
         return STAND
     unused = [relic for relic in SAVERS if relic in side["relics"] and relic not in view["used"]]
     # R55 saves only a bust at 24 or less
-    if "R96" in unused or "R55" in unused and any(side["points"] + drawn(c, side)[0] <= 24 for c in view["pile"]):
+    if "R96" in unused or "R55" in unused and any(view["minimum"] + drawn(c, side)[0] <= 24 for c in view["pile"]):
         return HIT
-    risk = bust_p(side["points"], next_cap(side["score_cap"], side["relics"]), view["pile"], side)
+    risk = bust_p(view["minimum"], next_cap(side["score_cap"], side["relics"]), view["pile"], side)
     return STAND if risk >= STAND_BUST_P else HIT
 
 
@@ -136,9 +136,14 @@ def answer(view, pending):
     if kind == "peek":
         brought = [drawn(card, side) for card in pending["offer"]]
         cap = next_cap(side["score_cap"], side["relics"])
-        fit = [k for k, (gain, raised) in enumerate(brought) if side["points"] + gain <= cap + raised]
+        fit = [k for k, (gain, raised) in enumerate(brought) if view["minimum"] + gain <= cap + raised]
         if fit:
-            return max(fit, key=lambda k: brought[k][0])
+            def score(k):
+                gain, raised = brought[k]
+                low = view["minimum"] + gain
+                aces = sum(c["rank"] == 1 for c in side["hand"]) + (pending["offer"][k]["rank"] == 1)
+                return low + 10 * min(aces, (cap + raised - low) // 10)
+            return max(fit, key=score)
         return min(range(len(brought)), key=lambda k: brought[k][0])
     if kind == "rewind":
         return "discard" if side["points"] > side["score_cap"] else "keep"

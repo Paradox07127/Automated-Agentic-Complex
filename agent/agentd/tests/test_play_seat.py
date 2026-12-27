@@ -81,19 +81,26 @@ class SeatRouteTest(unittest.TestCase):
         start = self.cards()
         self.assertEqual(len(start), 3)  # the round's start and each side's forced card
         self.assertEqual({row["place"] for row in start[0]["cards"]}, {"deck_her", "deck_user"})
-        # Every draw and discard of the game, in order: each sends one table.
-        drawn = [(e["type"], e["side"], e["card"]) for e in game["events"] if e["type"] in ("draw", "discard")]
+        # A bust also sends the table so the seat's rail changes colour.
+        def changes(game):
+            return [(e["type"], e["side"], e.get("card")) for e in game["events"] if e["type"] in ("draw", "discard", "bust")]
+
+        drawn = changes(game)
         while game["phase"] != "game_over":
             game = self.summary_ends() if game["phase"] == "round_over" else self.step(*next_step(game))
-            drawn += [(e["type"], e["side"], e["card"]) for e in game["events"] if e["type"] in ("draw", "discard")]
+            drawn += changes(game)
         sent = self.cards()
         for item in sent:
             self.assertEqual(c1_files.check_message(item), [], item)
             self.assertLessEqual(len(item["cards"]), 64)
-        self.assertEqual(len(sent), len(drawn) + 2 * game["round"])  # each draw or discard, and each round's start and end
+        self.assertEqual(len(sent), len(drawn) + 2 * game["round"])
         tables = iter(item for item in sent if {r["place"] for r in item["cards"]} != {"deck_her", "deck_user"})
         for kind, side, card in drawn:  # each draw's table has the card at its side's place
-            places = {row["id"]: row["place"] for row in next(tables)["cards"]}
+            state = next(tables)
+            if kind == "bust":
+                self.assertTrue(state["busted"]["her" if side == "character" else "user"])
+                continue
+            places = {row["id"]: row["place"] for row in state["cards"]}
             if kind == "discard":
                 continue
             if side == "character":

@@ -65,11 +65,16 @@ class _Seat:
     def can_draw(self):
         return bool(self.deck) and (len(self.hand) < HAND_CAP or "R95" in self.relics)
 
+    @property
+    def minimum(self):
+        return sum(card_points(c["rank"]) for c in self.hand) + self.bonus
+
     def bust_pct(self):
         """The game's 爆牌概率: the share of the pile one draw would bust with, ace 1, before what the draw itself fires."""
         if not self.deck:
             return 0
-        busts = sum(self.points + card_points(c["rank"]) > self.cap for c in self.deck)
+        room = self.cap - self.minimum
+        busts = sum(card_points(c["rank"]) > room for c in self.deck)
         return int(busts * 100 / len(self.deck) + 0.5)
 
     def pick_tip(self):
@@ -541,7 +546,7 @@ class Game:
 
     def _view(self, name):
         seat = self._seats[name]
-        return {"round": self.round, "side": self._side(name), "pile": [shown(c) for c in seat.deck],
+        return {"round": self.round, "side": self._side(name), "minimum": seat.minimum, "pile": [shown(c) for c in seat.deck],
                 "used": [relic for relic, state in seat.state.items() if state["used"] == self.round],
                 "hand_cap": HAND_CAP, "shop": seat.visit.view(seat.relics) if seat.visit is not None else None,
                 "pending": self._pending_view(seat.pending)}

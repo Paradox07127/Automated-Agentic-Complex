@@ -47,6 +47,17 @@ def h(*pairs):
 
 
 class PointsTest(unittest.TestCase):
+    def test_a_soft_hand_can_take_a_ten_without_busting(self):
+        game = bj.Game(Rigged())
+        seat = game._seats[CHARACTER]
+        seat.hand = h((1, 'hearts'), (5, 'clubs'))
+        seat.deck = h((10, 'spades'), (9, 'diamonds'))
+        view = game._view(CHARACTER)
+        self.assertEqual(view['side']['bust_pct'], 0)
+        self.assertEqual(bj.character_policy.draw_or_stand(view), HIT)
+        offer = h((10, 'spades'), (4, 'clubs'), (5, 'diamonds'))
+        self.assertEqual(bj.character_policy.answer(view, {'kind': 'peek', 'offer': offer}), 2)
+
     def test_an_ace_counts_one_once_eleven_would_go_over(self):
         self.assertEqual(bj.hand_points(h((1, 'spades'), (13, 'hearts'), (5, 'clubs'))), 16)
         self.assertEqual(bj.hand_points(h((1, 'spades'), (1, 'hearts'), (10, 'clubs'), (9, 'clubs'))), 21)
