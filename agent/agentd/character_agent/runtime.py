@@ -762,7 +762,7 @@ class PersonalAgentRuntime:
         self.fresh_turns = fresh_turns
         self.served_window, self.own_folder = served_window, own_folder
         self.meter = meter
-        self.own_turns = deque()  # {run_id, text} of those the user has not been told yet
+        self.own_turns = deque()  # results the user has not been told yet
 
         def session(*args):
             made = session_factory(*args)
@@ -810,8 +810,17 @@ class PersonalAgentRuntime:
             self.meter(turn)
         text = _Directives().feed(turn["text"], end=True).strip()
         with self._lock:
-            if text and (session is self._kept.session and self._kept.key is not None or any(session is left for left, _ in self._kept.left)):
-                self.own_turns.append({"run_id": turn["run_id"], "text": text})
+            if not (session is self._kept.session and self._kept.key is not None or any(session is left for left, _ in self._kept.left)):
+                return
+            run_id, written = turn["run_id"], False
+            if turn.get("files"):
+                with self.store.lock:
+                    run = self.store.get(run_id)
+                    if run and run["delivery_eligible"] and not self.store.continues_taken_back(run_id):
+                        written = self.workspace.note_files(run["scope_id"], run_id, turn["files"])
+            if text or written:
+                folder = turn["folder"] if not COMMANDS.isdisjoint(turn.get("tools", ())) else None
+                self.own_turns.append({"run_id": run_id, "text": text, "written": written, "folder": folder})
 
     def _take_back(self):
         """Under self._lock: the user took back what the session holds, so it goes on no more and what it said goes too."""

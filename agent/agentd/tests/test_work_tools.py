@@ -13,6 +13,7 @@ from unittest.mock import patch
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 import control_panel
+from character_agent.harness import claude_runner
 from daemon.line import Message
 from character_agent.services.memory_pipeline import MemoryPipeline
 from character_agent.services.orchestration import OrchestrationTurn
@@ -23,7 +24,7 @@ from character_agent.integration import CharacterAgentController
 from daemon.agentd_server import AgentdServer
 from models.plugin_state import collect
 from sessions.own import SessionManager
-from support import FakeProcess, enable_plugins, give_stores, HANG, dev_character, link_dir, model_services, until
+from support import FakeProcess, enable_plugins, fetch, give_stores, HANG, dev_character, link_dir, model_services, until
 from test_character_agent_runtime import FakeSession
 from test_character_agent_runtime import chat
 
@@ -257,6 +258,32 @@ class WorkToolTests(unittest.TestCase):
             self.controller.job_runner.resume_job(job['job_id'], text='继续')
             self.ended(job['job_id'])
         self.assertEqual(self.server.usage.today()['by_channel']['acp_existing_login']['input_tokens'], 4)
+
+    def test_a_file_claude_finishes_after_its_reply_is_on_the_chat_line_and_in_work(self):
+        self.server.say(Message('整理资料'))
+        self.settled()
+        session = self.sessions[-1]
+        run = session.calls[0]['run_id']
+        runner = claude_runner.ClaudeRunner({'native_tools': True, 'workspace_dir': str(self.project)}, {})
+        runner.asker, runner.emit = run, session.on_own_turn
+        report, table = self.project / 'report.md', self.project / 'table.csv'
+        for file in (report, table): file.write_text('done', encoding='utf-8')
+        runner.cli_message({'type': 'assistant', 'message': {'content': [
+            {'type': 'tool_use', 'name': 'Write', 'id': 'write', 'input': {'file_path': report.name}},
+            {'type': 'tool_use', 'name': 'Edit', 'id': 'failed', 'input': {'file_path': 'missing.md'}},
+            {'type': 'tool_use', 'name': 'Bash', 'id': 'shell', 'input': {'command': 'make table.csv'}}]}})
+        runner.cli_message({'type': 'user', 'message': {'content': [
+            {'type': 'tool_result', 'tool_use_id': name, 'is_error': name == 'failed'} for name in ('write', 'failed', 'shell')]}})
+        runner.cli_message({'type': 'assistant', 'message': {'content': [{'type': 'text', 'text': '写好了，还有 table.csv'}]}})
+        runner.cli_message({'type': 'result', 'origin': {'kind': 'task-notification'}, 'num_turns': 1})
+        with patch.object(self.server, '_must_wait', return_value=False):
+            self.server._tell_own_turns(self.controller.runtime.own_turns)
+        self.settled()
+        topic = self.server.history.conversations.active
+        turns = fetch(self.server, 'GET', f'/conversations/{topic}/turns')[1]['turns']
+        self.assertEqual([[f['absolute_path'] for f in turn.get('files', [])] for turn in turns], [[str(report), str(table)]] * 2)
+        [work] = fetch(self.server, 'GET', '/work')[1]['work']
+        self.assertEqual([(f['run_id'], f['absolute_path']) for f in work['files']], [(run, str(report)), (run, str(table))])
 
     def test_a_word_joins_running_work_and_stays_in_it_when_it_goes_on(self):
         ident, gate, begun = self.working()

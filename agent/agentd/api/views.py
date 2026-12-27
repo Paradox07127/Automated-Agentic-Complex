@@ -53,7 +53,7 @@ def _add_files(server, turns):
     """What the run of each turn wrote; to a line that tells how background work came out, what that work wrote."""
     from character_agent.services.work_list import run_files
     wrote = {turn["turn_id"]: turn["turn_id"] for turn in turns if turn["turn_id"]}
-    told = [turn_id for turn_id in wrote if turn_id.startswith("report-")]
+    told = [turn_id for turn_id in wrote if turn_id.startswith(("report-", "own-"))]
     if told:
         with server.history.lock:
             wrote.update(server.history.db.execute(

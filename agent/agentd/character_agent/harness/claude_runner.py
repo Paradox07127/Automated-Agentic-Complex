@@ -1,5 +1,6 @@
 import asyncio
 import json
+import os
 from pathlib import Path
 import uuid
 
@@ -212,6 +213,7 @@ class ClaudeRunner(McpRunner):
         self.turns = Turns()
         self.turn = None  # the run whose message the CLI's turn answers; None for one that it began by itself, until it reads a message
         self.alone = []  # what it said in such a turn
+        self.writes, self.alone_files, self.alone_tools = {}, [], set()
         self.asker = None  # the id of the last run whose message the CLI read, which its own turns go on from
         self.notice = None  # what the CLI last told the user aside: why a hook of theirs blocked a message, among others
         self.steps = {}  # of its plan: id -> {text, status}
@@ -359,8 +361,11 @@ class ClaudeRunner(McpRunner):
                 self.network(run, False)
         elif run and (run["awaits_agents"] or self.turn == run["id"]):
             self.follow(run, message)
-        elif self.turn is None and kind == "assistant" and message.get("parent_tool_use_id") is None and not message.get("error"):
-            self.alone += [block["text"] for block in message["message"]["content"] if block["type"] == "text"]
+        elif self.turn is None and kind in ("assistant", "user"):
+            content = message["message"]["content"]
+            self.files(None, content)
+            if kind == "assistant" and message.get("parent_tool_use_id") is None and not message.get("error"):
+                self.alone += [block["text"] for block in content if block["type"] == "text"]
         if run:
             self.settle(run)
 
@@ -431,8 +436,12 @@ class ClaudeRunner(McpRunner):
         if result:
             spent = {"usage": result_usage(result.get("usage") or {}), "cost_usd": self.cost(result)}
             text = "" if result.get("is_error") else text
-        if text or result and result.get("num_turns"):
-            self.emit({"type": "own_turn", "run_id": self.asker, "text": text, "model": self.model, "usage": {}, "cost_usd": None, **spent})
+        files, tools = self.alone_files, self.alone_tools
+        self.alone_files, self.alone_tools = [], set()
+        if text or files or result and result.get("num_turns"):
+            self.emit({"type": "own_turn", "run_id": self.asker, "text": text, "files": files, "tools": list(tools),
+                       "folder": self.config.get("workspace_dir"),
+                       "model": self.model, "usage": {}, "cost_usd": None, **spent})
 
     def cost(self, result):
         """What this result adds to what the session has cost."""
@@ -509,12 +518,18 @@ class ClaudeRunner(McpRunner):
     def files(self, run, content):
         """A subagent's too."""
         for block in content if isinstance(content, list) else ():
-            if block["type"] == "tool_use" and block["name"] in WRITES:
-                run["writes"][block["id"]] = block["input"].get(WRITES[block["name"]])
+            if block["type"] == "tool_use":
+                if run is None:
+                    self.alone_tools.add(block["name"])
+                if block["name"] in WRITES:
+                    self.writes[block["id"]] = block["input"].get(WRITES[block["name"]])
             elif block["type"] == "tool_result":
-                file = run["writes"].pop(block["tool_use_id"], None)
+                file = self.writes.pop(block["tool_use_id"], None)
                 if file and not block.get("is_error"):
-                    self.wrote(run, [file])
+                    if run is None:
+                        self.alone_files.append(os.path.join(self.config["workspace_dir"], file))
+                    else:
+                        self.wrote(run, [file])
 
     def tool_results(self, run, message):
         content = message["message"]["content"]
@@ -569,7 +584,7 @@ class ClaudeRunner(McpRunner):
 
     async def run(self, message):
         run = self.active
-        run.update(text=[], text_items=[], completed=set(), errors=[], message=None, tools={}, writes={}, inventory=self.native,
+        run.update(text=[], text_items=[], completed=set(), errors=[], message=None, tools={}, inventory=self.native,
                    declined=set(), steered=False, planned={}, awaits_agents=bool(self.config.get("awaits_agents")), result=None, turn_over=False,
                    done=asyncio.get_running_loop().create_future())
         self.seen_tool_ids.clear()

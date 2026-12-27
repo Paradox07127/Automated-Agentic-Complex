@@ -286,7 +286,20 @@ class AnnounceMixin:
         """What her engine said in a turn that no word of the user's began is a line of hers, told once in the conversation it goes on from."""
         agent, conversations, turn, now = self.character_agent, self.history.conversations, turns[0], time.monotonic()
         run, plain = self.runs.get(turn["run_id"]), unmarked(turn["text"])
-        if run is None or not plain or self.runs.continues_taken_back(run["run_id"]) or not conversations.exists(run["conversation_id"]):
+        if run is None or self.runs.continues_taken_back(run["run_id"]) or not conversations.exists(run["conversation_id"]):
+            turns.popleft()
+            return
+        if (folder := turn.pop("folder", None)) and run["delivery_eligible"]:
+            files = agent.workspace.named_in(plain, run["scope_id"], run["run_id"], folder, run["started_at"])
+            if files and agent.workspace.note_files(run["scope_id"], run["run_id"], files):
+                turn["written"] = True
+        if turn.pop("written", False):
+            task = run["task_id"] or "character-" + run["run_id"]
+            if not run["task_id"] and (source := conversations.turn(run["conversation_id"], run["run_id"])):
+                self.runs.checkpoint(run["run_id"], task, {"task_id": task, "goal": source["user_text"], "scope_id": run["scope_id"],
+                                                          "dependencies": run["dependencies"]})
+            work_list.changed(self, task)
+        if not plain:
             turns.popleft()
             return
         line_id = "own-" + secrets.token_hex(6)
@@ -306,7 +319,7 @@ class AnnounceMixin:
                 turns.remove(turn)
         agent.said_alone(line_id)
         if self.claim_line(line_id, OWN_TURN, recheck, conversation_id=run["conversation_id"], reason={"code": "work_report"},
-                           on_voiced=told, plain=plain, written=turn["text"]):
+                           on_voiced=told, plain=plain, written=turn["text"], resume_run_id=run["run_id"]):
             turn["again"] = now + REPORT_RETRY  # when it is told again, should the line end unvoiced
 
     def _write_report(self, key, plain, work):
@@ -317,7 +330,7 @@ class AnnounceMixin:
                 return
             self.history.record(turn_id=key, source="proactive", character_id=work["character_id"], persona_revision=None,
                                 user_text="", reply=plain, state="completed", started_at=now,
-                                conversation_id=work["conversation_id"])
+                                conversation_id=work["conversation_id"], resume_run_id=work["run_id"])
         self.feed.publish("conversation", {"action": "settled", "conversation_id": work["conversation_id"]})
 
     def _must_wait(self):
