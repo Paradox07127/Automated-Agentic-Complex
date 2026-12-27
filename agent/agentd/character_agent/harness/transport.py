@@ -94,9 +94,9 @@ def remove_run_files(runner, folder):
         shutil.rmtree(folder, ignore_errors=True)
 
 
-def join_reapers():
+def join_reapers(folder=None):
     with _reaping_lock:
-        pending = list(_reapers)
+        pending = [reaper for reaper, path in _reapers.items() if folder is None or path == folder]
     for reaper in pending:
         reaper.join()
 
@@ -305,10 +305,7 @@ class ManagedRunnerSession:
         self.config = config
         self.tool_definitions = list(tool_definitions)
         self.permission_handler = permission_handler
-        folder = Path(config.state_dir).absolute()
-        # Goes with the engine: only a job's own folder in the app's runner directory.
-        self._job_folder = folder if (folder.parts[-5:-3] == (paths.CHARACTER_AGENT, paths.RUNNER)
-                                      and folder.parent.name == "jobs") else None
+        self._folder = Path(config.state_dir).absolute()
         self._link = None
         self._stream_lock = threading.Lock()
         self._state_lock = threading.RLock()
@@ -477,10 +474,8 @@ class ManagedRunnerSession:
         return env
 
     def _spawn(self, system_prompt):
-        with _reaping_lock:
-            pending = [reaper for reaper, folder in _reapers.items() if folder and folder == self._job_folder]
-        for reaper in pending:
-            reaper.join()
+        # A previous engine still closing here owns its log database. Windows locks it until the process exits.
+        join_reapers(self._folder)
         with self._state_lock:
             # A link keeps its own queue: a closed engine's last events cannot reach the next one's.
             events = self._events = queue.Queue()
@@ -715,8 +710,10 @@ class ManagedRunnerSession:
     def _reap(self, link):
         try:
             link.close()
-            if self._job_folder:
-                remove_run_files(self._job_folder.parents[2], self._job_folder)
+            # Only a job's own folder in the app's runner directory goes with the engine.
+            folder = self._folder
+            if folder.parts[-5:-3] == (paths.CHARACTER_AGENT, paths.RUNNER) and folder.parent.name == "jobs":
+                remove_run_files(folder.parents[2], folder)
         finally:
             with _reaping_lock:
                 del _reapers[threading.current_thread()]
@@ -733,5 +730,5 @@ class ManagedRunnerSession:
                 reaper = threading.Thread(target=self._reap, args=(link,), name="character-runner-reaper")
                 # Started before the lock lets anyone find it: Thread.join refuses a thread not yet started.
                 with _reaping_lock:
-                    _reapers[reaper] = self._job_folder
+                    _reapers[reaper] = self._folder
                     reaper.start()
