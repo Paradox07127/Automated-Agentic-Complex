@@ -148,6 +148,8 @@ function Updates({ tabs }: { tabs: ReactNode }) {
   const lang = language();
   const mails = useMemo(() => releases.map((m): VersionNote => ({ ...m, note: readNote(m.body, m.name, lang) })), [releases, lang]);
   const unread = mails.filter((m) => !read.has(m.id));
+  // The updater brings the newest version, whichever mail asks.
+  const newest = mails.find((m) => m.newer);
   const loading = !look.isError && (look.isFetching || status === 'pending');
 
   // The updater's own dialog says what it found, asks and downloads.
@@ -203,10 +205,10 @@ function Updates({ tabs }: { tabs: ReactNode }) {
         detail: <Mail mail={m} channel={channel(m)} onOpen={open} />,
         action: (
           <>
-            <Btn size="lg" variant={m.newer ? 'secondary' : 'ghost'} go onClick={() => open(m.url)}>
+            <Btn size="lg" variant={m === newest ? 'secondary' : 'ghost'} go onClick={() => open(m.url)}>
               {t('goGithub')}
             </Btn>
-            {m.newer && (
+            {m === newest && (
               <Btn size="lg" variant="primary" onClick={update}>
                 {t('download')}
               </Btn>

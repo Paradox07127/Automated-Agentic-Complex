@@ -1,18 +1,18 @@
-/* Option capsule (.t-opt): 30 high, white, 15 round, a drop of 18 % black under it; the chosen one adds a 1.5 px ink ring inside. */
+/* Option capsule (.t-opt): 30 high or as its words need, white, 15 round, a drop of 18 % black under it; the chosen one adds a 1.5 px ink ring inside. */
 .pill {
   display: flex;
   align-items: center;
   gap: var(--ef-sp-10);
   width: 100%;
   min-width: 0;
-  height: 30px;
-  padding: 0 var(--ef-sp-14);
+  min-height: 30px;
+  padding: 5px var(--ef-sp-14);
   border-radius: var(--ef-r-input);
   background: var(--ef-raised);
   box-shadow: var(--ef-shadow-kit-opt);
   color: var(--ef-paper-text);
   font: var(--ef-fw-regular) var(--ef-fs-text) / 1.4 var(--ef-font-sans);
-  white-space: nowrap;
+  overflow-wrap: anywhere;
 }
 
 .pill[data-on] {

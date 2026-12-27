@@ -29,16 +29,13 @@ import { Off } from './Power';
 import { Projects } from './Projects';
 import { Review } from './Review';
 import { useWrites } from './useFacts';
-import type { PluginId } from '../../../../protocol/plugins/plugins.generated.mts';
 import styles from './Page.module.css';
 
 type View = 'about' | 'projects' | 'activity';
-/** The switches worklog.py `tick` needs before it gathers work projects; 记录 on this page is the fourth. */
-const PROJECT_PLUGINS: PluginId[] = ['daily_brief', 'screen_awareness', 'coding_sessions'];
-/** `?view=`; null opens 档案. */
+/** `?view=`, 档案 for a memory, a search or an operator without one; null opens the first tab that is on. */
 function viewParam(p: URLSearchParams): View | null {
   const v = p.get('view');
-  return v === 'about' || v === 'projects' || v === 'activity' ? v : null;
+  return v === 'about' || v === 'projects' || v === 'activity' ? v : ['sel', 'q', 'src', 'owner'].some((k) => p.has(k)) ? 'about' : null;
 }
 
 function srcQuery(v: string | null): string | null {
@@ -51,7 +48,7 @@ export function MemoryPage() {
   const qc = useQueryClient();
   const now = appNow();
 
-  const { t, i18n } = useTranslation(['memory', 'common', 'plugins']);
+  const { t } = useTranslation(['memory', 'common', 'plugins']);
   const owner = params.get('owner');
   const plugins = usePlugins();
   const mem = useMemory({ owner });
@@ -62,9 +59,7 @@ export function MemoryPage() {
   const write = useWrites(owner);
   // Undefined until GET /memory answers: the switch shows neither 开 nor 关.
   const recording = mem.data?.recording;
-  const projectsOff = PROJECT_PLUGINS.filter((p) => !plugins[p]);
   const projectsOn = plugins.daily_brief && recording !== false;
-  const nameList = (ids: PluginId[]) => new Intl.ListFormat(i18n.language, { type: 'conjunction' }).format(ids.map((p) => t(`plugins:${p}`)));
 
   const root = useRef<HTMLDivElement>(null);
   useKeepFocus(root);
@@ -73,7 +68,7 @@ export function MemoryPage() {
   // 清空 holds the owner it was opened for, and closes (dropping the typed word) once the address names another.
   const [clearing, setClearing] = useState<{ owner: string | null } | null>(null);
   if (clearing && clearing.owner !== owner) setClearing(null);
-  const view: View = picked ?? 'about';
+  const view: View = picked ?? (plugins.light_ai ? 'about' : plugins.daily_brief ? 'projects' : plugins.screen_awareness ? 'activity' : 'about');
   const work = useQuery({
     queryKey: ['memory', 'projects'],
     queryFn: async () => (await get<MemoryProjectsResponse>('/memory/projects')).projects,
@@ -168,7 +163,7 @@ export function MemoryPage() {
   );
   const tabs = [
     { id: 'about', label: t('common:nav.profile'), icon: 'file' as const, sprite: 'narrate' as const, dormant: profileBlock(plugins)?.reason },
-    { id: 'projects', label: t('common:nav.projects'), icon: 'folder' as const, sprite: 'backpack_icon' as const, dormant: projectsOff[0] && !(plugins.daily_brief && work.data?.length) ? offReason(projectsOff[0]) : undefined },
+    { id: 'projects', label: t('common:nav.projects'), icon: 'folder' as const, sprite: 'backpack_icon' as const, dormant: plugins.daily_brief ? undefined : offReason('daily_brief') },
     { id: 'activity', label: t('common:nav.recap'), icon: 'history' as const, sprite: 'ui_main_menu_date_btn' as const, guide: plugins.screen_awareness ? 'memory-review' : undefined, dormant: plugins.screen_awareness ? undefined : offReason('screen_awareness') },
   ];
   const projects = (
@@ -260,8 +255,8 @@ export function MemoryPage() {
         <WikiTabs label={t('page.viewTabs')} value={view} onChange={(id) => setPicked(id as View)} tabs={tabs} />
       </span>
       {view === 'projects' ? (
-        projectsOff[0] && (!plugins.daily_brief || work.data?.length === 0) ? (
-          <Off plugin={projectsOff[0]} title={t(`plugins:${projectsOff[0]}`)} reason={t('page.off.projects', { names: nameList(projectsOff), all: nameList(PROJECT_PLUGINS) })}>
+        !plugins.daily_brief ? (
+          <Off plugin="daily_brief" title={t('plugins:daily_brief')} reason={t('page.off.projects')}>
             {projects}
           </Off>
         ) : recording === false ? (

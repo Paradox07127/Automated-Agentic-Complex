@@ -35,8 +35,11 @@ test('a line longer than the bubble holds opens the window and fills it between 
   expect(await talk.getByRole('log').evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
 });
 
-test('a question card shows its keys whole', async ({ page }) => {
+test('a question card shows its keys and a long option whole', async ({ page }) => {
   await open(page, { demo: 'question', plugins: 'all' });
+  const option = page.locator('[data-stub="RadioPill"]').last();
+  await option.evaluate((el) => void (el.lastChild!.textContent = 'Put it in a section of its own at the end, with only the results and the links'));
+  expect(await option.evaluate((el) => [el.scrollWidth - el.clientWidth, el.scrollHeight - el.clientHeight])).toEqual([0, 0]);
   const body = page.locator('[data-stub="PopWin"] section > div');
   await body.getByRole('textbox').fill('包含');
   await expect(body.getByRole('button', { name: '提交回答' })).toBeVisible();

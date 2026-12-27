@@ -56,6 +56,8 @@ export function GuideRun({ tour, saved, her, voice, onEnd }: GuideRunProps) {
   const [passed, setPassed] = useState(0);
   const step = index >= 0 ? tour.steps[index] : undefined;
   const [box, setBox] = useState<Box | null>(null);
+  /** The step's target is a switch that is off. */
+  const [off, setOff] = useState(false);
   const [card, setCard] = useState<Size>({ width: 0, height: 0 });
   const [view, setView] = useState<Size>({ width: window.innerWidth, height: window.innerHeight });
   const cardRef = useRef<HTMLDivElement>(null);
@@ -86,6 +88,7 @@ export function GuideRun({ tour, saved, her, voice, onEnd }: GuideRunProps) {
     if (!step) return;
     anchor.current = null;
     setBox(null);
+    setOff(false);
     const fitView = () => setView((p) => (sameSize(p, { width: window.innerWidth, height: window.innerHeight }) ? p : { width: window.innerWidth, height: window.innerHeight }));
     const { target } = step;
     if (!target) {
@@ -119,6 +122,7 @@ export function GuideRun({ tour, saved, her, voice, onEnd }: GuideRunProps) {
         return 'left';
       }
       on = anchor.current.dataset.on;
+      setOff(on === 'false');
       const b = boxOf(anchor.current);
       const moved = !sameBox(last, b);
       if (moved) setBox((last = b));
@@ -234,7 +238,7 @@ export function GuideRun({ tour, saved, her, voice, onEnd }: GuideRunProps) {
             <Btn size="sm" variant="text" onClick={() => live.current.end()}>
               {t('common:actions.skip')}
             </Btn>
-            <Btn ref={nextRef} size="sm" variant="primary" onClick={() => live.current.go(index + 1)}>
+            <Btn ref={nextRef} size="sm" variant="primary" disabled={off} disabledReason={t('run.turnOn')} onClick={() => live.current.go(index + 1)}>
               {after === 0 ? t('common:actions.finish') : t('common:actions.next')}
             </Btn>
           </div>

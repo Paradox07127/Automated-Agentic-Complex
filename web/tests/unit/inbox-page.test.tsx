@@ -75,6 +75,13 @@ it('offers 下载更新 on a newer version only, and says why where the updater 
   expect(open).toHaveBeenCalledWith(RUNNING.url);
 });
 
+it('offers the download on the newest mail alone, since the updater brings that version whichever mail is open', async () => {
+  await mount([release('20261221.4', '最新的一封'), NEWER, RUNNING]);
+  await screen.findByRole('button', { name: '下载更新' });
+  fireEvent.click(row('新的一封'));
+  expect(screen.queryByRole('button', { name: '下载更新' })).toBeNull();
+});
+
 it.each([[true, /现在连不上 GitHub/], [false, /更新记录没能读出或保存/]])('a look that failed says whether the network did it (offline: %s)', async (offline, why) => {
   await mount([RUNNING], false, '&tab=updates', 0, offline);
   await waitFor(() => expect(document.body.textContent).toMatch(why), { timeout: 5000 });

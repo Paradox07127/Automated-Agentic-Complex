@@ -51,6 +51,7 @@
   },
   "run": {
     "label": "Tour",
+    "turnOn": "Turn this on first, or click Skip",
     "unavailable": "No guided tour items are currently available on this page",
     "markFailed": "Couldn't save that you've seen this tour, so it may open again the next time you visit this page. Click Skip to close it then."
   },

@@ -62,6 +62,7 @@ it('a step at a switch waits until it is saved on', async () => {
   key.dataset.on = 'false';
   run([{ target: 'switch', speaker: 'tip', text: '一' }, { speaker: 'her', text: '二' }]);
   fireEvent.click(key);
+  fireEvent.click(screen.getByRole('button', { name: '下一步' }));
   await new Promise((r) => setTimeout(r, 50));
   expect(screen.getByRole('dialog').textContent).toContain('一');
   key.dataset.on = 'true';

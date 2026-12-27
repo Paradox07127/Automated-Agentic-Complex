@@ -277,6 +277,15 @@ describe('项目', () => {
     shown.getByText('断线重连已修好，重连检查通过');
     shown.getByText('验证主窗口展示');
   });
+
+  it('with none yet asks for no coding sessions, which only add to what the briefings tell', async () => {
+    setPlugins({ 'plugins.light_ai': true, 'plugins.daily_brief': true, 'plugins.coding_sessions': false });
+    answer = (_m, path) => (path === '/memory/projects' ? { status: 200, body: { projects: [] } } : undefined);
+    mount('', 'projects');
+    await screen.findByText('尚无项目记录', {}, T);
+    expect(screen.queryByRole('button', { name: '前往开启' })).toBeNull();
+    expect(document.body.textContent).not.toContain('尚未开启');
+  });
 });
 
 describe('an edit is not lost', () => {
@@ -323,4 +332,18 @@ describe('an edit is not lost', () => {
     await answered();
     expect(editor().value).toBe('晚上 9 点后不主动提醒');
   });
+});
+
+it('opens on the first tab that is on, and on 档案 for a memory asked for', async () => {
+  setPlugins({ 'plugins.light_ai': false, 'plugins.daily_brief': false, 'plugins.screen_awareness': true });
+  const open = async (query: string) => {
+    mountPage(MemoryPage, `/?still=1${query}`, { client: createQueryClient(), toasts: true });
+    const tab = (await screen.findAllByRole('tab', { selected: true }, T))[0]!.textContent;
+    cleanup();
+    return tab;
+  };
+  expect(await open('')).toContain('回顾');
+  expect(await open(`&sel=${v31Id('p1')}`)).toContain('档案');
+  setPlugins({ 'plugins.light_ai': true });
+  expect(await open('')).toContain('档案');
 });
