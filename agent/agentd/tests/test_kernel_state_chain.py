@@ -121,6 +121,7 @@ class PiChainTest(Chain, unittest.TestCase):
         import tempfile
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
+        self.addCleanup(join_reapers)  # Windows keeps the runner's working directory open until it exits.
         self.root = Path(tmp.name)
         self.model = FixtureModel(['finished'])
         self.addCleanup(self.model.close)
