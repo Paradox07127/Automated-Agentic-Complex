@@ -337,8 +337,9 @@ class OwnTurnsTest(unittest.TestCase):
         runner = self.link()
         runner.query()
         runner.tell(begun(), *says("One"), ends("One"), begun(), ends("", None, own=True, num_turns=0), begun(), *says("Both are done", None),
-                    ends("Both are done", None, own=True))
-        self.assertEqual([runner.next("own_turn")[0]["text"], runner.events.empty()], ["Both are done", True])
+                    ends("Both are done", None, own=True), begun(), *says("Later", None), ends("Later", None, own=True))
+        # The result of "One" can arrive on either side of the notification. Read through the next distinct notification.
+        self.assertEqual([runner.next("own_turn")[0]["text"] for _ in range(2)], ["Both are done", "Later"])
 
     def test_a_message_that_a_hook_blocks_inside_such_a_turn_ends_its_run(self):
         runner = self.link()
