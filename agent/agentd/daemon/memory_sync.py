@@ -95,6 +95,7 @@ class MemorySyncMixin:
         with self._turn_lock:
             if self._voiced is not None and self._voiced[0] in line_ids:
                 self.cancel_run_speech(self._voiced[0])
+            self._forget_speech(line_ids)
         with self._mouth_lock:
             for line_id in line_ids:
                 self.history.retract(line_id, blank=True)

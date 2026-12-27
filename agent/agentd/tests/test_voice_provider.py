@@ -6,7 +6,7 @@ import sys
 import tempfile
 from types import SimpleNamespace
 import unittest
-from unittest.mock import patch
+from unittest.mock import MagicMock, patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
@@ -18,7 +18,32 @@ from infra.platform import port_program  # noqa: E402
 from infra.service_http import ServiceError  # noqa: E402
 from voice.providers.breeze_cpp_proc import Device  # noqa: E402
 from voice.providers.local_proc import READY, STOPPED, Supervisor  # noqa: E402
-from support import enable_plugins  # noqa: E402
+from voice.tuning import EMPTY  # noqa: E402
+from voice.voice_provider import EngineVoice  # noqa: E402
+from support import enable_plugins, speech_relay  # noqa: E402
+
+
+class WarmupTest(unittest.TestCase):
+    def test_a_new_engine_waits_for_visibility_but_can_be_asked_to_speak(self):
+        from daemon import start_voice
+        server = MagicMock(character="aster", muted=False, character_voice_enabled=True)
+        server.avatar = {"visible": False}
+        server.bindings.voice_provider = "breeze_cpp"
+        server.bindings.voice.return_value = ("voice", "zh")
+        server.voice_tuning.get.return_value = EMPTY
+        engine = MagicMock(provider="breeze_cpp", wire_provider="local-breeze")
+        engine.health.return_value = False, "engine_stopped"
+        voice = EngineVoice(speech_relay(None, 1, engine=lambda _: engine), processes=MagicMock())
+        with patch.object(start_voice, "make_provider", return_value=voice), patch("threading.Thread"):
+            start_voice.use_voice(server, None, "aster")
+        with patch("voice.voice_provider.synthesized", return_value={"ok": True}) as synthesize:
+            voice._probe()
+            synthesize.assert_not_called()
+            voice.wake()
+            voice.processes.start.assert_called_once()
+            server.avatar = {"visible": True}
+            voice._probe()
+            synthesize.assert_called_once()
 
 
 class Engine(Supervisor):

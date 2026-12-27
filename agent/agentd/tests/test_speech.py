@@ -124,6 +124,46 @@ class _TTSHandler(BaseHTTPRequestHandler):
 
 
 class SpeechRelayTest(unittest.TestCase):
+    @mock.patch(__name__ + ".RATE", 48000)
+    def test_an_interrupted_repeat_keeps_the_longest_heard_prefix(self):
+        text = "一二三四五六七八九十"
+        engine = FakeBreeze([text])
+        relay = support.speech_relay(None, 1, engine=lambda _: engine)
+        first = support.say_line(relay, "line", text)
+        utterance = relay.utterance_of(first)
+        self.assertTrue(relay._utterance.finished.wait(5))
+        relay.receipt(first, "started", 0, 48000)
+        relay.hold(60)
+        relay.receipt(first, "interrupted", 84480, 48000, "C3_stop_speech")
+        relay.release()
+        self.assertTrue(relay._utterance.finished.wait(5))
+        repeat = relay.utterance(utterance)[0]["speech_id"]
+        relay.receipt(repeat, "interrupted", 10560, 48000, "client_cancel")
+        self.assertEqual(relay.heard_utterance(utterance), text[:8])
+
+    @mock.patch(__name__ + ".RATE", 48000)
+    def test_a_buffering_stream_can_resume_and_late_receipts_restore_playback(self):
+        text = "等一等。"
+        engine = FakeBreeze([text])
+        engine.hold[0] = threading.Event()
+        self.addCleanup(engine.hold[0].set)
+        now = 0
+        relay = support.speech_relay(None, 1, clock=lambda: now, engine=lambda _: engine)
+        sid = support.say_line(relay, "line", text)
+        support.until(self, lambda: any(i["data"]["event"] == "audio" for i in relay.lines.since(0)))
+        relay.receipt(sid, "buffering", 14400, 48000)
+        now += 11
+        self.assertTrue(relay.busy())
+        engine.hold[0].set()
+        self.assertTrue(relay._utterance.finished.wait(5))
+        self.assertEqual(relay.receipt(sid, "resumed", 14400, 48000), (True, None))
+        now += 20
+        self.assertFalse(relay.busy())
+        self.assertEqual(relay.receipt(sid, "resumed", 16000, 48000), (True, None))
+        self.assertEqual(relay.cancel(immediate=True), sid)
+        self.assertEqual(relay.receipt(sid, "ended", 42240, 48000), (True, None))
+        self.assertEqual(relay.receipt(sid, "resumed", 16000, 48000), (False, "already_ended"))
+
     def test_prepared_local_audio_uses_the_live_utterance_and_never_crosses_a_voice_change(self):
         from voice.providers.base import AudioChunk
         requests = []
@@ -486,6 +526,37 @@ class BreezePacingTest(unittest.TestCase):
             if line["event"] == "audio":
                 pcm.frombytes(base64.b64decode(line["pcm_base64"]))
         return pcm
+
+    def test_an_unreadable_reference_fails_each_clause_and_releases_the_voice(self):
+        engine = FakeBreeze([])
+        engine.voicing = mock.Mock(side_effect=PermissionError("reference"))
+        relay = support.speech_relay(None, 1, engine=lambda _: engine)
+        events = []
+        relay.on_event = lambda *event: events.append(event)
+        utterance = relay.begin_utterance("line")
+        ids = [relay.add_clause(utterance, text) for text in ("第一句。", "第二句。")]
+        relay.end_utterance(utterance)
+        self.assertTrue(relay._utterance.finished.wait(5))
+        self.assertEqual([c["state"] for c in relay.utterance(utterance)], ["failed", "failed"])
+        self.assertEqual(events, [("speech.failed", sid, {"reason": "unsupported:no_reference"}) for sid in ids])
+        self.assertFalse(relay.busy())
+
+    @mock.patch(__name__ + ".RATE", 48000)
+    def test_one_voice_lookup_per_request_including_a_group(self):
+        texts = ["第一句。", "第二句。", "第三句。"]
+        engine = FakeBreeze(texts)
+        relay = support.speech_relay(None, 1, engine=lambda _: engine)
+        relay.voice = mock.Mock(wraps=relay.voice)
+        relay.hold(60)
+        utterance = relay.begin_utterance("line")
+        ids = [relay.add_clause(utterance, text) for text in texts]
+        relay.end_utterance(utterance)
+        relay.release()
+        self.assertEqual(self.settled(relay, utterance), ["ready"] * 3)
+        self.assertEqual(engine.texts, [texts[0], texts[1] + texts[2]])
+        self.assertEqual([(i["data"]["speech_id"], i["data"]["norm_text"]) for i in relay.lines.since(0)
+                          if i["data"]["event"] == "segment"], list(zip(ids, texts)))
+        self.assertEqual(relay.voice.call_count, 2)
 
     def test_later_clauses_wait_for_the_audio_to_run_short_and_come_back_as_their_own_streams_cut_in_a_pause(self):
         texts = ["嗯，我回来了，", "刚才那个问题，我看了一下。", "还要再查一遍吗？"]

@@ -59,6 +59,11 @@ class Cancelled(Exception):
     """The stop Event was set while a download or copy ran."""
 
 
+def _check_cancelled(stop):
+    if stop.is_set():
+        raise Cancelled
+
+
 class Failed(Exception):
     """The job fails: its reason, then what the log says besides."""
 
@@ -147,8 +152,7 @@ def copy_blocks(source, out, total, stop, progress, done=0):
     """Copies the open source to out, which holds done bytes, a CHUNK at a time until it holds total (None: to the
     source's end); progress(done) after each block. Cancelled once stop is set."""
     while total is None or done < total:
-        if stop.is_set():
-            raise Cancelled
+        _check_cancelled(stop)
         block = source.read(CHUNK if total is None else min(CHUNK, total - done))
         if not block:
             return
@@ -246,6 +250,7 @@ class Worker:
         if not files:
             return
         for f in files:
+            _check_cancelled(self.stop)
             make_parents(root, f.name)
             if size(root / f.name) == f.bytes and not os.path.lexists(_partial(root, f)):  # in place but not known as whole
                 os.replace(root / f.name, _partial(root, f))
@@ -254,6 +259,7 @@ class Worker:
         done, host, hub = self.job.total - sum(f.bytes for f in files), None, HF_HOSTS["huggingface"] + "/"
         for f in files:
             self.update(state="downloading", done=done + here[f])
+            _check_cancelled(self.stop)
             url = f.url
             if self._hf_source is not None and url.startswith(hub):
                 path = url.removeprefix(hub)
@@ -270,6 +276,7 @@ class Worker:
     def copy(self, root, f, path, done):
         """Copies path, of f's size, under root as f; False when its sha256 is another one. done: the job's bytes before it."""
         partial = _partial(root, f)
+        _check_cancelled(self.stop)
         partial.unlink(missing_ok=True)
         with open(path, "rb") as source, \
                 os.fdopen(open_private_file(partial, os.O_WRONLY | os.O_CREAT | os.O_EXCL), "wb") as out:
@@ -286,11 +293,12 @@ class Worker:
     def _place(self, root, f):
         partial = _partial(root, f)
         self.update(state="verifying")
-        if digest(partial) != f.sha256:
+        _check_cancelled(self.stop)
+        actual = digest(partial)
+        _check_cancelled(self.stop)
+        if actual != f.sha256:
             partial.unlink()
             raise Failed("sha256", f.name)
-        if self.stop.is_set():
-            raise Cancelled
         os.replace(partial, root / f.name)
 
 
@@ -299,6 +307,7 @@ def fetch(opener, url, partial, total, stop, on_bytes):
     attempts; a full disk raises at once. on_bytes(done): the partial's bytes after each block. Cancelled, the partial kept, once stop is set."""
     failures = 0
     while (have := size(partial)) != total:
+        _check_cancelled(stop)
         if have > total:
             partial.unlink()
             continue
@@ -309,6 +318,7 @@ def fetch(opener, url, partial, total, stop, on_bytes):
         request = urllib.request.Request(url, headers={"Range": f"bytes={have}-"} if have else {})
         try:
             with _open(opener, request, TIMEOUT_S) as response:
+                _check_cancelled(stop)
                 # A server that ignores Range answers 200 with the whole file; a 206 that does not start at the
                 # partial's end cannot be appended, so the partial starts over.
                 resumed = response.status == 206
@@ -322,6 +332,7 @@ def fetch(opener, url, partial, total, stop, on_bytes):
                         copy_blocks(response, out, total, stop, on_bytes, have if resumed else 0)
         except urllib.error.HTTPError as e:
             e.close()
+            _check_cancelled(stop)
             if e.code == 416:
                 partial.unlink(missing_ok=True)
             failures += 1

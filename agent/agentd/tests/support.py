@@ -792,6 +792,9 @@ class FakeRelay:
     def release(self):
         pass
 
+    def forget(self, turn_ids):
+        pass
+
     def utterance(self, utterance_id):
         return ()
 

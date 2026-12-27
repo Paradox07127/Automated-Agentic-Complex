@@ -8,6 +8,16 @@ from voice.spoken import spoken_breeze, spoken_zh  # noqa: E402
 
 
 class SpokenTest(unittest.TestCase):
+    def test_four_digit_seconds_in_a_timer_are_not_decades(self):
+        for shape in (spoken_zh, spoken_breeze):
+            self.assertEqual(shape("请等待3600s后重试。倒计时 1000s。1990s 的歌。"),
+                             "请等待3600秒后重试。倒计时 1000秒。1990年代 的歌。")
+
+    def test_currency_follows_the_whole_amount(self):
+        for shape in (spoken_zh, spoken_breeze):
+            self.assertEqual(shape("预算 $10k。¥1.5万元，￥3w，€2亿。"),
+                             "预算 10千美元。1点五万元，3万元，2亿欧元。")
+
     def test_amounts_times_and_decades_are_said_as_what_they_are(self):
         for written, said in (("这台显卡花了$1,299，还挺值的。", "这台显卡花了1299美元，还挺值的。"),
                               ("比例是 50:50。", "比例是 50:50。"),

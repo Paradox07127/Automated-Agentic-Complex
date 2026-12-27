@@ -6,16 +6,19 @@ import sys
 import tempfile
 import threading
 import time
+from types import SimpleNamespace
+import unittest
 from unittest.mock import Mock, patch
 import uuid
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from daemon.line import Line, Message  # noqa: E402
+from daemon.line import Line, Message, Part  # noqa: E402
 from brain.characters import Repository  # noqa: E402
 from brain.persona import cue  # noqa: E402
 from personal.history import History  # noqa: E402
 from personal.memory import Memory  # noqa: E402
+from voice.providers.base import AudioChunk, EngineError  # noqa: E402
 from daemon.agentd_server import AgentdServer  # noqa: E402
 from infra.store import open_store  # noqa: E402
 import test_server  # noqa: E402
@@ -369,6 +372,99 @@ class UnfinishedTurnTest(HistoryServerCase):
         self.assertEqual(self.rows(), [])
         self.finish_reply()
         self.assertEqual(self.rows(), [])
+
+
+class SpeechHistoryTest(unittest.TestCase):
+    def setUp(self):
+        self.enterContext(patch.object(AgentdServer, "_live_sessions"))
+        with patch.object(AgentdServer, "server_bind"), patch.object(AgentdServer, "server_activate"):
+            self.server = AgentdServer(("127.0.0.1", 0), HOOK, UI)
+        give_stores(self, self.server)
+        self.addCleanup(self.server.server_close)
+        self.server.character_agent = support.KernelLines(self.server)
+        self.engine = Mock(provider="gsv_api", kind="remote")
+        self.engine.synthesize_clause.side_effect = self.stream
+        self.relay = self.server.speech = support.speech_relay(None, 1, engine=lambda _: self.engine)
+        self.relay.lines = self.server.speech_lines
+
+    def stream(self, request):
+        yield AudioChunk(bytes(96000), 48000)
+        if request.text == "第一句。":
+            raise EngineError("unreachable")
+
+    def record(self, reply):
+        self.server.history.record(turn_id="line", source="text", character_id=self.server.character,
+                                   persona_revision="abc", user_text="你好", reply=reply,
+                                   state="completed", started_at=time.time())
+
+    def test_deleting_one_conversation_removes_its_speech(self):
+        import control_panel
+        self.record("旧话题。")
+        topics = self.server.history.conversations
+        topic = topics.get(topics.active)
+        support.say_line(self.relay, "line", "旧话题。")
+        self.assertTrue(self.relay._utterance.finished.wait(5))
+        self.assertTrue(self.server.speech_lines.since(0))
+        request = SimpleNamespace(server=self.server, body=lambda: {"expected_version": topic["revision"]},
+                                  json=lambda *reply: reply)
+        self.assertEqual(control_panel.delete(request, topic["id"]), (200, {"deleted": True}))
+        self.assertFalse([i["data"]["event"] for i in self.server.speech_lines.since(0)])
+
+    def test_deleted_lines_and_cleared_history_leave_no_speech_to_replay(self):
+        ids = {}
+        for turn in ("gone", "kept"):
+            ids[turn] = support.say_line(self.relay, turn, turn)
+            self.assertTrue(self.relay._utterance.finished.wait(5))
+        replay = lambda: {i["data"]["turn_id"] for i in self.server.speech_lines.since(0)}
+        self.assertEqual(replay(), {"gone", "kept"})
+        with self.subTest("erased"):
+            self.server._erase_lines({"gone"})
+            self.assertEqual(replay(), {"kept"})
+            self.assertIsNone(self.relay.turn_of(ids["gone"]))
+            self.assertEqual(self.relay.turn_of(ids["kept"]), "kept")
+        with self.subTest("cleared"):
+            self.server.clear_history()
+            self.assertFalse(replay())
+            self.assertIsNone(self.relay.turn_of(ids["kept"]))
+            self.assertFalse(self.relay.busy())
+
+    def test_erasing_a_streaming_clause_drops_its_late_audio_and_end(self):
+        resume = threading.Event()
+        self.addCleanup(resume.set)
+
+        def streaming(request):
+            yield AudioChunk(bytes(9600), 48000)
+            resume.wait(5)
+            yield AudioChunk(bytes(9600), 48000)
+
+        self.engine.synthesize_clause.side_effect = lambda request: Mock(__iter__=lambda stream: streaming(request))
+        utterance = self.relay.begin_utterance("gone")
+        self.relay.add_clause(utterance, "正在说。")
+        finished = self.relay._utterance.finished
+        support.until(self, lambda: len(self.relay.lines.since(0)) >= 2)
+        self.server._erase_lines({"gone"})
+        resume.set()
+        self.relay.end_utterance(utterance)
+        self.assertTrue(finished.wait(5))
+        self.assertEqual([i["data"]["event"] for i in self.relay.lines.since(0)], [])
+
+    def test_a_failed_stream_keeps_the_later_clause_in_heard_history(self):
+        line = self.server._voiced_lines["line"] = Line(self.server, "line")
+        line.spoken = ["第一句。", "第二句。"]
+        self.record("".join(line.spoken))
+        line.recorded = True
+        utterance = self.relay.begin_utterance("line")
+        line.parts = [Part(8, self.relay, utterance)]
+        first, second = [self.relay.add_clause(utterance, text) for text in line.spoken]
+        self.relay.end_utterance(utterance)
+        self.assertTrue(self.relay._utterance.finished.wait(5))
+        self.server.playback(first, "started", 0, 48000, None)
+        self.server.playback(first, "interrupted", 24000, 48000, "speech_stream_cancelled")
+        self.assertIsNone(line.kept)
+        self.server.playback(second, "started", 0, 48000, None)
+        self.server.playback(second, "ended", 48000, 48000, None)
+        self.assertEqual(line.kept, "第一第二句。")
+        self.assertIsNone(self.relay.interrupted())
 
 
 class ClearTest(HistoryServerCase):

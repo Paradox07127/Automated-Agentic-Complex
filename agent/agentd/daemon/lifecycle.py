@@ -12,6 +12,7 @@ from infra.platform import lock_file
 from infra.store import SUFFIXES, USER_VERSION, DataLifecycle, checkpoint, compact, sound
 from motion.performer import TRIED_DIR
 from observation.blacklist import Blacklist
+from voice.speech import redact_speech
 
 LOG = logging.getLogger(__name__)
 # what the replay keeps of a cleared line's end, for a stream still showing it: none of what it said
@@ -185,6 +186,19 @@ class LifecycleMixin:
             self._read_blacklist = Blacklist(paths.blacklist(self.state_dir), self.errors)
         return self._read_blacklist
 
+    def _forget_speech(self, turn_ids=None):
+        """A voice switch leaves earlier relays on the lines that used them, all sharing one replay."""
+        relays = {self.speech}
+        for turn_id, line in tuple(self._voiced_lines.items()):
+            if turn_ids is None or turn_id in turn_ids:
+                relays.update(part.relay for part in line.parts)
+                self._voiced_lines.pop(turn_id, None)
+        relays.discard(None)
+        for relay in relays:
+            relay.forget(turn_ids)
+        if not relays:
+            redact_speech(self.speech_lines, turn_ids)
+
     def clear_history(self):
         from character_agent.services.taken_back import stop_readers
         from character_agent.services.work_list import many_changed
@@ -206,7 +220,7 @@ class LifecycleMixin:
             with self._write_lock:
                 run_ids, found = self.history.clear(self.runs)
                 self.history_generation += 1
-                self._voiced_lines.clear()
+                self._forget_speech()
                 for line in tuple(self._live_lines):
                     line.running = None
                 unread_gone = self.inbox.forget_unread()

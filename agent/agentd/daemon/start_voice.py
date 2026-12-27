@@ -42,7 +42,7 @@ def use_voice(server, args, cid):
         voice = make_provider(args, server.bindings, cid, server.registry.epoch, token,
                               models=server.breeze_models, tuning=server.voice_tuning)
         if isinstance(voice, EngineVoice) and voice.processes is not None:
-            voice.speaks = lambda: server.character_voice_enabled and not server.muted
+            voice.speaks = lambda: server.character_voice_enabled and not server.muted and server.avatar["visible"]
             voice.processes.awaited = server.voice_awaited
             voice.processes.held = lambda: server.motion_holds > 0
         server.voice, server.voice_kind = voice, kind

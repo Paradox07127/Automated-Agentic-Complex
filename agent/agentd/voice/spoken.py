@@ -31,7 +31,8 @@ _SHARP = re.compile(r"(?<=[A-Za-z])#(?![A-Za-z0-9])")  # C#, F#
 _MARKDOWN = re.compile(r"[*`#]+")
 _SYMBOL = re.compile(r"[♠♥♣♦]|([★☆])\1*")
 _EMOJI = re.compile("[\U0001F000-\U0001FAFF☀-➿️‍]")
-_CURRENCY = re.compile(r"([$¥￥€£])\s?(\d{1,3}(?:,\d{3})+(?:\.\d+)?|\d+(?:\.\d+)?)(元?)")
+_CURRENCY = re.compile(r"([$¥￥€£])\s?(\d{1,3}(?:,\d{3})+(?:\.\d+)?|\d+(?:\.\d+)?)"
+                       r"(?:\s?([kw](?![A-Za-z])|[十百千万亿兆]+))?")
 # 1990s and '90s are decades; a bare 30s is seconds unless what is beside it names a decade. Judged in this order:
 # a timer or music word after it, what precedes says seconds, what precedes says decade, any other word after it
 # that says seconds, then decade, joined to a decade (80s 和 90s); otherwise seconds.
@@ -84,8 +85,7 @@ def _shaped(written, token, sharp):
     """written with every rule applied, token(match) rewriting each word, sharp the reading of the # in C#."""
     text = _SHARP.sub(sharp, _STAR.sub("乘", written))
     text = _EMOJI.sub("", _SYMBOL.sub(_symbol, _MARKDOWN.sub("", text)))
-    text = _CURRENCY.sub(lambda m: m[2].replace(",", "") + (CURRENCY[m[1]] if m[3] != CURRENCY[m[1]] else "") + m[3],
-                         text)
+    text = _CURRENCY.sub(_amount, text)
     text = _UNIT.sub(lambda m: m[1] + UNITS[m[2]], _decades(text))
     text = _FILE.sub(lambda m: m[1], text)
     text = _TOKEN.sub(lambda m: m[0] if _LETTERED.fullmatch(m[0]) else token(m), _DEGREE_C.sub("℃", text))
@@ -95,13 +95,19 @@ def _shaped(written, token, sharp):
     return text if _SOUNDED.search(text) else written
 
 
+def _amount(m):
+    currency, magnitude = CURRENCY[m[1]], m[3] or ""
+    amount = m[2].replace(",", "") + UNITS.get(magnitude, magnitude)
+    return amount if m.string.startswith(currency, m.end()) else amount + currency
+
+
 def _decades(text):
     """text with each Ns that names a decade read as N年代 (see _DECADE)."""
     found = list(_DECADE.finditer(text))
     decade = []  # True, False, or None when nothing beside it decided
     for m in found:
         before, after = text[:m.start()], text[m.end():]
-        if m[1] or len(m[2]) == 4:
+        if m[1]:
             decade.append(True)
         elif _TIMER_AFTER.match(after):
             decade.append(False)
@@ -114,7 +120,7 @@ def _decades(text):
         elif _SECONDS_AFTER.match(after):
             decade.append(False)
         else:
-            decade.append(True if _DECADE_AFTER.match(after) else None)
+            decade.append(True if len(m[2]) == 4 or _DECADE_AFTER.match(after) else None)
     changed = True
     while changed:
         changed = False

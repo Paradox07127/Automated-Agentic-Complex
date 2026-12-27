@@ -136,6 +136,42 @@ class VoiceReadinessTest(unittest.TestCase):
         self.assertTrue(self.voice.voiced())
 
 
+class CancellationTest(unittest.TestCase):
+    def test_cancelling_before_or_during_the_request_keeps_the_partial(self):
+        with tempfile.TemporaryDirectory() as directory:
+            partial = Path(directory) / "model.partial"
+            for when in ("before", "headers"):
+                with self.subTest(when=when):
+                    partial.write_bytes(b"abc")
+                    worker = transfer.Worker("model")
+                    opener = NoRequests()
+                    if when == "before":
+                        worker.stop.set()
+                    else:
+                        def answer(request, timeout):
+                            worker.stop.set()
+                            return urllib.response.addinfourl(io.BytesIO(b"abcdef"), {}, request.full_url, 200)
+                        opener.open = answer
+                    with self.assertRaises(transfer.Cancelled):
+                        transfer.fetch(opener, "https://example.org/model", partial, 6, worker.stop, lambda n: None)
+                    self.assertEqual(partial.read_bytes(), b"abc")
+
+    def test_cancellation_stops_the_host_probe_and_verification(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            file = transfer.File("model", "https://huggingface.co/model", SHA_A, 1)
+            for state in ("downloading", "verifying"):
+                with self.subTest(state=state), mock.patch.object(transfer, "digest", return_value=SHA_A) as digest:
+                    (root / "model.partial").write_bytes(b"a")
+                    source = (lambda: "auto") if state == "downloading" else None
+                    worker = transfer.Worker("model", opener=NoRequests(), hf_source=source,
+                                             on_change=lambda: worker.stop.set() if worker.job.state == state else None)
+                    worker.job = transfer.Job("model", 1)
+                    with self.assertRaises(transfer.Cancelled):
+                        worker.bring(root, [file])
+                    digest.assert_not_called()
+
+
 class BaseModelTest(unittest.TestCase):
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
