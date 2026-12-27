@@ -100,6 +100,9 @@ class IntegrationTests(IntegrationFixture):
         return [[call['prompt'] for call in session.calls] for session in self.sessions if session.calls]
 
     def test_what_is_said_after_a_stop_goes_on_in_the_session_that_was_stopped_also_while_it_winds_down(self):
+        activity = open_activity(self.root / 'activity.sqlite')
+        self.addCleanup(activity.close)
+        trace = self.server.trace = TraceStore(activity, 1)
         self.line('先看看资料')
         begun, ends = threading.Event(), threading.Event()
         def stopped(session, prompt, options):
@@ -120,6 +123,9 @@ class IntegrationTests(IntegrationFixture):
         [prompts] = self.held()
         self.assertEqual(len(prompts), 3)
         self.assertIn('换个做法', prompts[2])
+        [cut] = trace.turns(result='interrupted')
+        self.assertIsNone(cut['error_code'], 'stopping a working model must not report a provider failure')
+        self.assertEqual([e['status'] for e in trace.turn(cut['trace_id'])['events'] if e['kind'] == 'model.finished'], ['cancelled'])
 
     def test_what_is_said_after_a_reply_cut_while_it_was_spoken_goes_on_in_the_session_that_wrote_it(self):
         tts, speech = relay_for(self, segments=2)

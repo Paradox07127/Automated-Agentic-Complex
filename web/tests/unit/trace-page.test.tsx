@@ -80,6 +80,14 @@ it('复制 JSON keeps no text: every {len, head} head is blank and error_message
   expect(json).toContain('kernel_failed');
 });
 
+it('shows an interrupted model separately from a model failure', () => {
+  const step = (status: string) => buildTurn({ row: ROW, events: [
+    { ...event(1, 'model.finished', { stop_reason: status === 'cancelled' ? 'client_cancel' : 'kernel_failed' }), status },
+  ] }).steps.find((s) => s.id === 'model')!;
+  expect(step('cancelled').st).toBe('cut');
+  expect(step('failed').st).toBe('fail');
+});
+
 it('says who answered an approval: files the user dropped are not an answer in a dialog', () => {
   const via = (by: string) => {
     const ask = buildTurn({ row: ROW, events: [event(1, 'approval.decided', { request_id: 'q1', tool: 'Read', decision: 'allow', by })] }).steps.find((s) => s.icon === 'shield')!;

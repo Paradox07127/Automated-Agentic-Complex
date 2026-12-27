@@ -330,11 +330,12 @@ class JobRunner:
                 knowledge=knowledge, offer=offer,
                 on_first_token=lambda: s._step(trace, "model.first_token", span),
                 on_tool=lambda *event: s._trace_tool(trace, *event))
-            s._step(trace, "model.finished", span, status="failed" if answer.error else "ok",
-                    duration_ms=round((time.monotonic() - started) * 1000), attrs=finished_attrs(answer, *self.engine.account(config)))
             status = 'cancelled' if not current() else 'failed' if answer.error else 'completed'
-            s._step(trace, "model.usage", span, attrs=self.controller.engine.meter(
-                'background_job', config, answer.model, status, answer.usage, answer.cost_usd, round((time.monotonic() - started) * 1000)))
+            duration_ms = round((time.monotonic() - started) * 1000)
+            s._step(trace, "model.finished", span, status="ok" if status == "completed" else status,
+                    duration_ms=duration_ms, attrs=finished_attrs(answer, *self.engine.account(config)))
+            s._step(trace, "model.usage", span, attrs=self.engine.meter(
+                'background_job', config, answer.model, status, answer.usage, answer.cost_usd, duration_ms))
             run = self.store.get(job['run_id']) or {}
             failure = (run.get('result') or {}).get('failure') or {} if answer.error else {}
             reply = answer.text

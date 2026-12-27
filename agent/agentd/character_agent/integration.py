@@ -1369,14 +1369,14 @@ class CharacterAgentController:
         provider, channel = self.engine.account(config)
         cancel.model_route = {"provider": provider, "account_label": channel, "model": answer.model}
         duration_ms = int((time.monotonic() - started) * 1000)
-        server._step(trace, "model.finished", span, status="failed" if answer.error else "ok",
+        status = "completed" if not answer.error else "cancelled" if not current() else "failed"
+        server._step(trace, "model.finished", span, status="ok" if status == "completed" else status,
             duration_ms=duration_ms, attrs=finished_attrs(answer, provider, channel))
         cut = answer.prompt_truncated
         if cut and cut["new"]:
             server.errors.record("context_window_too_small",
                 f"{answer.model or DEFAULT_MODEL} served window {cut['served_window']}: prompt {cut['context_tokens']} tokens",
                 turn_id=trace.get("turn_id"), trace_id=trace.get("trace_id"), component="provider")
-        status = "completed" if not answer.error else "cancelled" if not current() else "failed"
         server._step(trace, "model.usage", span, attrs=self.engine.meter("character_agent", config, answer.model, status,
                                                                          answer.usage, answer.cost_usd, duration_ms))
         reply = PreparedReply(answer.text, answer.model, answer.usage, answer.facts, answer.error,

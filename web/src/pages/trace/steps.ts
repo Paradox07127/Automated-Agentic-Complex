@@ -205,13 +205,13 @@ export function buildTurn({ row, events, skew = {}, items = [], mems = [] }: Tur
     const t0 = mSpan?.t0 ?? subs[0]!.t0;
     const end = Math.max(mSpan?.end ?? 0, ...subs.map((s) => s.t0 + s.dur), open && !fin ? row.duration_ms : 0);
     const firstTok = first('model.first_token');
-    const failed = model.some((x) => x.e.status === 'failed');
+    const st: StepSt = model.some((x) => x.e.status === 'failed') ? 'fail' : fin?.e.status === 'cancelled' ? 'cut' : open && !fin ? 'run' : 'ok';
     const name = finModel ?? nonEmptyString(first('model.started')?.e.attrs.model);
     const toolN = subs.filter((s) => s.icon === 'tool').length;
     const askN = subs.filter((s) => s.icon === 'shield').length;
-    const sum: Part[] = failed
-      ? [{ t: i18next.t('trace:steps.model.noResult') }, ...(stop ? [d(' │ '), m(stop)] : [])]
-      : open && !fin
+    const sum: Part[] = st === 'fail' || st === 'cut'
+      ? [{ t: i18next.t(st === 'cut' ? 'trace:shape.cut' : 'trace:steps.model.noResult') }, ...(stop ? [d(' │ '), m(stop)] : [])]
+      : st === 'run'
         ? [{ t: i18next.t('trace:steps.model.reasoning') }, ...(toolN ? [d(` │ ${i18next.t('trace:steps.model.toolsCalledSoFar', { count: toolN })}`)] : [])]
         : [{ t: toolN ? i18next.t('trace:steps.model.toolsCalled', { count: toolN }) : i18next.t('trace:steps.model.reply') },
           ...(askN ? [d(` │ ${i18next.t('trace:steps.model.asks', { count: askN })}`)] : []),
@@ -225,7 +225,7 @@ export function buildTurn({ row, events, skew = {}, items = [], mems = [] }: Tur
     if (firstTok) kv.push([i18next.t('trace:steps.kv.firstToken'), [{ t: formatMs(firstTok.at) }]]);
     kv.push([i18next.t('trace:steps.kv.cost'), [{ t: cost == null ? '—' : `$${cost.toFixed(3)}` }]]);
     steps.push({
-      id: 'model', icon: 'kernel', name: i18next.t('trace:steps.name.model'), sub: false, t0, dur: Math.max(0, end - t0), st: failed ? 'fail' : open && !fin ? 'run' : 'ok', sum, kv,
+      id: 'model', icon: 'kernel', name: i18next.t('trace:steps.name.model'), sub: false, t0, dur: Math.max(0, end - t0), st, sum, kv,
       ...(firstTok ? { ttft: firstTok.at } : {}),
     });
     steps.push(...subs);
