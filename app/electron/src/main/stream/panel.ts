@@ -185,6 +185,7 @@ export class CollaborationPanel {
         if (this.win !== win || win.isDestroyed()) return false;
         if (!win.isFocused() && await probe() && !win.isFocused()) return true;
       }
+      this.o.log('keyboard ' + (win.isFocused() ? 'still in the bar' : 'given back, its new place not readable'));
       return false;
     })().catch(() => false);
     void pending.then(() => { if (this.handoff === pending) this.handoff = null; });

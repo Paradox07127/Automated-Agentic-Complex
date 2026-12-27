@@ -19,7 +19,7 @@ function setup(o: { helper?: Record<string, () => FakeAnswer | Promise<FakeAnswe
   const timers: { at: number; fn: () => void; live: boolean }[] = [];
   const posts: Record<string, unknown>[] = [], requests: { op: string; data: Record<string, unknown> }[] = [], offered: string[] = [];
   const s = {
-    posts, requests, offered, view: null as BarView | null, always: o.always ?? false, may: true, checked: Infinity, checks: 0, onCheck: () => {}, keyboard: false, yields: 0, ends: 0, hears: '最终文字',
+    posts, requests, offered, view: null as BarView | null, always: o.always ?? false, may: true, handsBack: true, checked: Infinity, checks: 0, onCheck: () => {}, keyboard: false, yields: 0, ends: 0, hears: '最终文字',
     reply: (_phase: string): AgentdReply | Promise<AgentdReply> => ({ status: 200, body: {} }),
     phases: () => posts.map((p) => p.phase),
     now: () => clock,
@@ -65,7 +65,7 @@ function setup(o: { helper?: Record<string, () => FakeAnswer | Promise<FakeAnswe
     yieldFocus: async () => {
       s.yields += 1;
       s.keyboard = false;
-      return true;
+      return s.handsBack;
     },
     hasKeyboard: () => s.keyboard, draftTarget: () => null, dictation: { recorder, locale: async () => 'zh-CN' },
     listensOn: () => s.always, mayListen: (since = 0) => s.may && s.checked >= since, check: () => { s.checks += 1; s.onCheck(); }, copy: () => {}, end: () => { s.ends += 1; }, restart: async () => {},
@@ -435,6 +435,16 @@ test('a noise or a silence without words leaves her work and her answer alone an
     await s.tell('mic.silence', { heard: noise });
     assert.deepEqual([s.posts.length, s.view!.status, s.view!.tone, s.view!.take, s.open(), s.view!.mic], [before, '一共 320 元', 'reply', null, 1, 'open'], noise + text);
   }
+});
+
+test('a typed question goes out also when the app in front does not tell where the keyboard went, a card\'s edit does not', async () => {
+  const s = setup();
+  s.handsBack = false;
+  s.bar.act('edit', { text: '这是什么' });
+  s.bar.act('send', {});
+  await settle(10);
+  const sent = s.posts.find((p) => p.phase === 'text')!;
+  assert.deepEqual([sent?.text, 'target' in sent, 'unbound' in sent, s.view!.text], ['这是什么', false, false, '']);
 });
 
 test('while the user writes in the bar what the room says is not heard, and never takes the keyboard from them', async () => {

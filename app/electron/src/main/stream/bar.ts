@@ -693,18 +693,18 @@ export class Bar {
     if (phase === 'draft_words') return this.tellNow(fields.draft_id as string);
     const draft = fields.draft_id, begins = phase === 'draft_begin', acts = phase === 'text' || phase === 'confirm';
     if (gone()) return;
-    let unbound = false;
+    let handed = true;
     if ((begins || acts) && ((!asked && this.o.hasKeyboard()) || !await this.o.yieldFocus())) {
       this.o.log(phase + ' focus not restored');
       if (gone()) return;
-      // Dictation needs no target. A failed handoff cannot authorize a later edit.
-      if (begins) unbound = true;
-      else {
-        if (phase === 'confirm') await this.o.input({ phase: 'decline', mode: 'auto', token: fields.token });
+      handed = false;
+      // Words need no target: her pictures and her steps each check the focus themselves. A card's edit does.
+      if (phase === 'confirm') {
+        await this.o.input({ phase: 'decline', mode: 'auto', token: fields.token });
         return this.refuse(phase, 'no_live_window', 'failed');
       }
     }
-    const target = !unbound && draft && (begins || acts) ? await this.o.draftTarget() : null;
+    const target = handed && draft && (begins || acts) ? await this.o.draftTarget() : null;
     if (gone()) return;
     if (acts && pauses !== this.pauses) return phase === 'text' ? this.sent('failed') : undefined;
     if (phase === 'text' && this.sending?.auto === 'held') {
@@ -713,7 +713,7 @@ export class Bar {
       this.typed = true;
       return this.say('editDraft');
     }
-    const r = await this.o.input({ mode: 'auto', ...fields, phase, ...(unbound && { unbound }), ...(target && { target }) });
+    const r = await this.o.input({ mode: 'auto', ...fields, phase, ...(begins && !handed && { unbound: true }), ...(target && { target }) });
     // Also when the session ended meanwhile: what agentd took is not left as unsent.
     if (phase === 'text' && r.status === 200) this.sent('accepted');
     if (gone() || phase === 'draft_discard') return;
