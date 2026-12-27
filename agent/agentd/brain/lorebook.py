@@ -11,7 +11,8 @@ class Lorebook:
     def __init__(self, file):
         data = json.loads(file.read_text(encoding="utf-8"))
         self.budget = data["budget_tokens"]
-        for e in data["entries"]:
+        entries = [e for e in data["entries"] if e["keys"]]
+        for e in entries:
             if e.get("tier") not in ("official", "inferred", "fanon"):
                 raise ValueError(f"lore entry {e['id']}: invalid or missing tier")
             if e.get("source_ref") not in ("voice", "story", "card", "product"):
@@ -21,7 +22,7 @@ class Lorebook:
             for key in e["keys"] + e.get("aliases", []):
                 if len(key) < 2:
                     raise ValueError(f"lore entry {e['id']}: key or alias shorter than 2 characters: {key!r}")
-        self.entries = sorted(data["entries"], key=lambda e: -e.get("priority", 0))
+        self.entries = sorted(entries, key=lambda e: -e.get("priority", 0))
         self._triggers = {e["id"]: [(f"{prefix}:{key}", _pattern(key.lower())) for field, prefix in
                                     (("keys", "key"), ("aliases", "alias")) for key in e.get(field, [])]
                           for e in self.entries}

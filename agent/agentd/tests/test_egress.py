@@ -10,6 +10,14 @@ SHARED_CASES = Path(__file__).resolve().parents[3] / "protocol/C10-shared-files/
 
 
 class RedactTest(unittest.TestCase):
+    def test_contact_tags_follow_decoded_json_values(self):
+        from brain.egress import contacts
+        alice = contacts("alice@example.com")
+        self.assertTrue(alice)
+        self.assertEqual(contacts('{"email": "alice@example.com"}'), alice)
+        self.assertEqual(contacts(r'{"people": ["alice\u0040example.com", "bob@example.com"]}'),
+                         alice | contacts("bob@example.com"))
+
     def test_every_redaction_case_named_or_generated(self):
         from brain.egress import redact
         shared = json.loads(SHARED_CASES.read_text(encoding="utf-8"))

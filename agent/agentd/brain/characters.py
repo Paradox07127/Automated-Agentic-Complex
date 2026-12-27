@@ -49,7 +49,10 @@ class Repository:
         paths, stamps = verified
         if (check := self._checks.get(cid)) is not None:
             paths, stamps = [self.catalog, *check.watch], [stamps[0], *check.seen]
-        return _stamps(paths) == stamps
+        try:
+            return _stamps(paths) == stamps
+        except OSError:
+            return False  # reload identifies the package whose files are held
 
     def _refresh(self, cid=None):
         if self.catalog is None or self._current(cid):
@@ -73,29 +76,33 @@ class Repository:
             cid, ref = entry["id"], entry["package"]
             previous = self._checks.get(cid)
             watch = previous.watch if previous and previous.ref == ref else []
-            seen = _stamps(watch)
-            # One that was only held or denied is tried again: no stamp tells when it is let go.
-            if previous and previous.ref == ref and previous.seen == seen and (previous.package or previous.broken):
-                check = previous
-            else:
-                try:
+            seen = []
+            try:
+                seen = _stamps(watch)
+                # One that was only held or denied is tried again: no stamp tells when it is let go.
+                if previous and previous.ref == ref and previous.seen == seen and (previous.package or previous.broken):
+                    check = previous
+                else:
                     package = library.load_entry(entry)
                     watch = [package.path, package.overlay]
                     seen = _stamps(watch)
                     check = _Entry(ref, watch, seen, package, *self._read_package_card(package))
-                except (ValueError, OSError, KeyError, TypeError, AttributeError, IndexError) as caught:
-                    if not watch:
-                        with suppress(PackageError, OSError):
+            except (ValueError, OSError, KeyError, TypeError, AttributeError, IndexError) as caught:
+                if not watch:
+                    try:
+                        with suppress(PackageError):
                             watch = [library.damaged_root(entry), library.overlay_dir(cid, entry["version"])]
                         seen = _stamps(watch)
-                    code, detail = package_failure(caught)
-                    if isinstance(caught, OSError) and code != "file_in_use":
-                        code = "missing_or_escaping_file"
-                    elif not isinstance(caught, (PackageError, OSError)):
-                        code = "invalid_persona_or_lore"
-                    check = _Entry(ref, watch, seen, error=code + (f": {detail}" if detail else ""), broken=not refused_read(caught))
-                    if previous is None or previous.error is None:
-                        LOG.warning("character package %s unavailable: %s", cid, code)
+                    except OSError as denied:
+                        caught = denied
+                code, detail = package_failure(caught)
+                if isinstance(caught, OSError) and code != "file_in_use":
+                    code = "missing_or_escaping_file"
+                elif not isinstance(caught, (PackageError, OSError)):
+                    code = "invalid_persona_or_lore"
+                check = _Entry(ref, watch, seen, error=code + (f": {detail}" if detail else ""), broken=not refused_read(caught))
+                if previous is None or previous.error is None:
+                    LOG.warning("character package %s unavailable: %s", cid, code)
             checks[cid] = check
             paths.extend(watch)
             stamps.extend(seen)

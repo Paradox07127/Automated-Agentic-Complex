@@ -18,6 +18,8 @@ _CUT = re.compile(r"\[(intent|emotion|motion|point):[^\]]*$")
 # A marker of a whole answer: in one line, closed or cut off by the answer's end, and no longer than MarkerStream takes.
 _MARKED = re.compile(rf"(?:\[motion:(?=[^\[\]\n]{{0,{MAX_MOTION_MARKER - 8}}}(?:\]|\Z))|(?=\[[^\[\]\n]{{0,{MAX_MARKER - 1}}}(?:\]|\Z))"
                      r"\[(?:intent|emotion|point):)[^\[\]\n]*(?:\]|\Z)")
+_FENCE = re.compile(r"(`{3,})")
+_CODE_EDGE = re.compile(r"`+|\n")
 _HALF = re.compile(r"\[(?:" + "|".join(kind[:n] for kind in _KINDS for n in range(1, len(kind) + 1)) + r")\Z")
 _ELEMENT = re.compile(r"^#(\d{1,4})$")
 MOTION_TEXT = re.compile(r"[^\[\]|>\n]{1,160}")  # an act in words, or the name of one of her motions
@@ -43,6 +45,15 @@ def _target_end(after):
     return -1
 
 
+def _code_after(code, edge):
+    """The code (its fence, a backtick or "") the text is in after a run of backticks or a line end; inline code ends with its line."""
+    if edge == "\n":
+        return "" if code == "`" else code
+    if code == "```":
+        return "" if len(edge) >= 3 else code
+    return "```" if len(edge) >= 3 else "" if code else "`"
+
+
 def unsounded(text):
     shown = Unsounded()
     return shown.feed(text) + shown.close()
@@ -50,7 +61,12 @@ def unsounded(text):
 
 def unmarked(text):
     """A whole answer as the user reads it: no markers, none cut off at its end, no inline sounds; links stay."""
-    return unsounded(_HALF.sub("", _MARKED.sub("", text))).strip()
+    parts = _FENCE.split(text)  # text, fence, code, fence, text and so on
+    for at in range(0, len(parts), 4):
+        parts[at] = _MARKED.sub("", parts[at])
+    if len(parts) % 4 == 1:
+        parts[-1] = _HALF.sub("", parts[-1])
+    return unsounded("".join(parts)).strip()
 
 
 class Unsounded:
@@ -61,8 +77,8 @@ class Unsounded:
     def feed(self, text):
         data, self._held, out = self._held + text, "", []
         while data:
-            tick = data.find("`")
-            part, data = (data, "") if tick < 0 else (data[:tick], data[tick:])
+            edge = _CODE_EDGE.search(data)
+            part, data = (data, "") if edge is None else (data[:edge.start()], data[edge.start():])
             if not self._code:
                 part = SOUND.sub("", part)
                 if not data:
@@ -70,18 +86,14 @@ class Unsounded:
                                 if any(sound.startswith(part[at:]) for sound in SOUNDS)), len(part))
                     part, self._held = part[:cut], part[cut:]
             out.append(part)
-            run = len(data) - len(data.lstrip("`"))
-            if data and run == len(data):
+            if edge is None:
+                break
+            if edge[0] == data != "\n":  # more backticks may follow
                 self._held = data
                 break
-            if run:
-                block = run >= 3
-                if self._code == "```":
-                    self._code = "" if block else "```"
-                else:
-                    self._code = "```" if block else "" if self._code else "`"
-                out.append(data[:run])
-                data = data[run:]
+            self._code = _code_after(self._code, edge[0])
+            out.append(edge[0])
+            data = data[len(edge[0]):]
         return "".join(out)
 
     def close(self):
@@ -92,6 +104,7 @@ class Unsounded:
 class MarkerStream:
     def __init__(self):
         self._pending = ""
+        self._code = ""
         self._returned = 0
         self.motions = []  # the [(prompt, seconds)] of each valid motion marker, in order
         self.dropped = []
@@ -106,7 +119,17 @@ class MarkerStream:
         data, self._pending = self._pending + chunk, ""
         text, intents, emotions = [], [], []
         while data:
-            start = data.find("[")
+            start = -1 if self._code == "```" else data.find("[")
+            edge = _CODE_EDGE.search(data)
+            if edge and (start < 0 or edge.start() < start):
+                text.append(data[:edge.start()])
+                if edge.end() == len(data) and edge[0] != "\n":  # more backticks may follow
+                    self._pending = edge[0]
+                    break
+                self._code = _code_after(self._code, edge[0])
+                text.append(edge[0])
+                data = data[edge.end():]
+                continue
             if start < 0:
                 text.append(data)
                 break
@@ -115,7 +138,8 @@ class MarkerStream:
             end = data.find("]")
             inner = data[1:end] if end > 0 else data[1:]
             limit = MAX_MOTION_MARKER if data.startswith("[motion:") else MAX_MARKER
-            if "[" in inner or (end < 0 and len(data) > limit) or end > limit:
+            ticks = inner.count("`") if end > 0 else 0
+            if "[" in inner or ticks % 2 or ticks and self._code or (end < 0 and len(data) > limit) or end > limit:
                 text.append("[")
                 data = data[1:]
                 continue
@@ -126,7 +150,7 @@ class MarkerStream:
             if match is None:
                 after = data[end + 1:]
                 close = _target_end(after) if after.startswith("(") else -1
-                linkable = data[:end + 1] not in SOUNDS
+                linkable = not self._code and data[:end + 1] not in SOUNDS
                 if linkable and (not after or after.startswith("(") and close < 0 and len(after) <= MAX_LINK_TARGET
                                  and not any(c.isspace() for c in after)):
                     self._pending = data

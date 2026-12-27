@@ -1,9 +1,10 @@
 """Topic quotes."""
 import threading
 import unittest
+from unittest.mock import patch
 
 from support import HANG, until
-from daemon.line import Message
+from daemon.line import Line, Message
 import test_character_agent_semantic as fixture
 from test_character_agent_runtime import FakeSession, chat
 from support import fetch
@@ -20,6 +21,43 @@ class ChatRouteTests(unittest.TestCase):
         self.definitions.append(definitions)
         self.sessions.append(FakeSession(chat))
         return self.sessions[-1]
+
+    def test_a_follow_up_with_a_window_or_quote_still_answers_the_unread_request(self):
+        s, prepare = self.server, self.c._prepare
+        for attachment in (dict(source='voice', look_window={'window_id': 42}),
+                           dict(quote={'text': 'train times', 'app': 'Notes'})):
+            with self.subTest(attachment):
+                entered, release = threading.Event(), threading.Event()
+                def slow(*args, **options):
+                    entered.set()
+                    release.wait(HANG)
+                    return prepare(*args, **options)
+                with patch.object(self.c, '_prepare', slow):
+                    try:
+                        self.assertEqual(s.say(Message('Find a train'))[0], 202)
+                        self.assertTrue(entered.wait(HANG))
+                        self.assertEqual(s.say(Message('After noon', **attachment))[0], 202)
+                    finally:
+                        release.set()
+                self.wait_settled()
+                self.assertTrue(self.sessions[-1].calls[-1]['prompt'].endswith('Find a train\nAfter noon'))
+                self.assertEqual(s.window()[-1][1][0]['content'], 'Find a train\nAfter noon')
+
+    def test_a_plugin_prompt_that_names_a_command_goes_to_the_model(self):
+        s = self.server
+        status, _ = s.say(Message('mute', remember=False, plugin='alice.translate.run'))
+        self.assertEqual((status, s.muted), (202, False))
+        self.wait_settled()
+        self.assertTrue(self.sessions[-1].calls[-1]['prompt'].endswith('mute'))
+
+    def test_a_side_reply_can_be_shown_immediately_during_a_pause(self):
+        s = self.server
+        s._line.word_at -= 10
+        with patch.object(self.c, 'busy', return_value=True), s._mouth_turn(s._line), \
+                patch.object(s._mouth_cv, 'wait', wraps=s._mouth_cv.wait) as waited:
+            with s._mouth_turn(Line(s, side=True)) as speak:
+                self.assertFalse(speak)
+            waited.assert_not_called()
 
     def test_quote_uses_only_the_named_topics_displayed_words(self):
         s = self.server

@@ -3,7 +3,7 @@ import unittest
 import support  # noqa: F401  (builds the dev library's package files)
 
 from brain.characters import Repository
-from brain.markers import MarkerStream
+from brain.markers import MarkerStream, unmarked
 from brain.parser import parse_command as parse
 from brain.persona import catchphrases_in
 from brain.request_bounds import about_screen, forbids_live
@@ -22,6 +22,25 @@ def run(chunks):
 
 
 class MarkerStreamTest(unittest.TestCase):
+    def test_brackets_in_code_stay_literal_across_chunks(self):
+        code = '`funcs[0](value)`\n```python\nprint("`[emotion:happy][笑][point:#1]")\n```'
+        answer = code + '[emotion:calm][point:#2]done'
+        for chunks in ([answer], list(answer)):
+            with self.subTest(chunks=len(chunks)):
+                stream = MarkerStream()
+                out = [stream.feed(chunk) for chunk in chunks] + [stream.close()]
+                self.assertEqual("".join(piece[0] for piece in out), code + "done")
+                self.assertEqual([emotion for piece in out for emotion in piece[2]], ["calm"])
+                self.assertEqual(stream.elements, [(len(code), "2")])
+        self.assertEqual(unmarked(answer + ' [link](url)[intent:gr'), code + 'done [link](url)')
+
+    def test_a_lone_backtick_shows_the_user_no_marker(self):
+        answer = "按 ` 键[intent:greet]\n[看](url)，[`a.py`](b)"
+        for chunks in ([answer], list(answer)):
+            self.assertEqual(run(chunks), ("按 ` 键\n看，`a.py`", ["greet"]))
+        self.assertEqual(unmarked("按 ` 键[intent:greet]\n好[笑]"), "按 ` 键\n好")
+
+
     def test_marker_split_across_chunks(self):
         self.assertEqual(run(["好的", "[int", "ent:acknow", "ledge]", "，马上。"]),
                          ("好的，马上。", ["acknowledge"]))

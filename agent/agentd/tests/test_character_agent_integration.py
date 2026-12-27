@@ -2692,8 +2692,8 @@ class ScopedCancelTests(unittest.TestCase):
         self.wait(lambda: ident in self.sessions)
         return runtime
 
-    def waiting_question(self, ident='waiting-foreground'):
-        self.c.store.begin(ident, self.server.history.conversations.active, self.server.character, 0)
+    def waiting_question(self, ident='waiting-foreground', scope_id=None):
+        self.c.store.begin(ident, self.server.history.conversations.active, self.server.character, 0, scope_id)
         self.c.store.checkpoint(ident, None, {'task_id': None, 'goal': 'original-goal', 'scope_id': None, 'dependencies': []})
         with self.assertRaisesRegex(ValueError, 'interaction_pending'):
             self.c.interactions.ask(ident, [{'id': 'q', 'question': ident + ' 用途？'}],
@@ -2775,6 +2775,28 @@ class ScopedCancelTests(unittest.TestCase):
                 time.sleep(.2)
                 self.assertEqual(set(self.sessions), {busy['run_id']})
                 self.assertEqual(self.c.interactions.list(), [])
+
+    def test_an_unnamed_message_waiting_for_a_switch_leaves_the_old_questions_folder_behind(self):
+        s, answers = self.server, []
+        scope = self.c.workspace.create_scope([str(self.fixture.root)])['scope_id']
+        self.waiting_question(scope_id=scope)
+        self.assertEqual(self.c.asked_scope(), scope)
+        self.release.set()
+        s._switching = 1
+        thread = threading.Thread(target=lambda: answers.append(s.say(Message('你好'))))
+        thread.start()
+        try:
+            self.wait(lambda: s._switched._waiters)
+        finally:
+            with s._switched:
+                s.character = s.history.conversations.character_id = 'birch'
+                s._switching = 0
+                s._switched.notify_all()
+            thread.join(HANG)
+        [(status, line)] = answers
+        self.assertEqual((status, line['conversation_id']), (202, s.history.conversations.active))
+        self.wait(lambda: not s._live_lines)
+        self.assertIsNone(self.c.store.get(line['run_id'])['scope_id'])
 
     def test_an_answered_question_and_a_message_that_wait_for_a_switch_both_end_and_a_stop_is_answered(self):
         card, answers = self.waiting_question(), []
@@ -2899,6 +2921,8 @@ class ScopedCancelTests(unittest.TestCase):
                 self.assertEqual([(row['state'], row['answer']) for row in rows],
                                  [] if name == 'stop' else [('pending', {'answers': {'q': ['核查']}, 'error': 'interrupted'})])
                 for row in self.c.interactions.list(): self.c.interactions.dismiss(row['request_id'], row['revision'])
+                if name == 'typed':
+                    self.assertNotIn('核查\n先说别的', next(iter(self.sessions.values())).calls[-1]['prompt'])
 
     def test_an_answer_she_began_on_does_not_come_back_when_she_fails(self):
         card = self.waiting_question()

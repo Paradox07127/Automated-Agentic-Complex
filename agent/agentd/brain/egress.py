@@ -568,17 +568,25 @@ class _ObjectPairs(list):
 
 
 def redact(text, contacts=True):
+    return _redact(text, contacts, tags=False)
+
+
+def _redact(text, contacts, tags):
+    def leaf(raw):
+        masked, counts = _redact_text(raw, contacts)
+        return (tagged(raw, masked) if tags else masked), counts
+
     # on decoded leaves: a mask in encoded JSON can consume part of an escape
     if text.lstrip()[:1] not in ('{', '['):
-        return _redact_text(text, contacts)
+        return leaf(text)
     try:
         value = json.loads(text, object_pairs_hook=_ObjectPairs)
     except (ValueError, RecursionError):
-        return _redact_text(text, contacts)
+        return leaf(text)
     counts = dict.fromkeys(KINDS, 0)
 
     def string(value):
-        masked, found = redact(value, contacts)
+        masked, found = _redact(value, contacts, tags)
         for key, count in found.items(): counts[key] += count
         return json.dumps(masked, ensure_ascii=False)
 
@@ -597,14 +605,14 @@ def redact(text, contacts=True):
             return '[' + ','.join(encode(v) for v in value) + ']'
         if isinstance(value, str): return string(value)
         raw = json.dumps(value, allow_nan=False)
-        masked, found = _redact_text(raw, contacts)
+        masked, found = leaf(raw)
         for key, count in found.items(): counts[key] += count
         return json.dumps(masked, ensure_ascii=False) if masked != raw else raw
 
     try:
         masked = encode(value)
     except (ValueError, RecursionError):
-        return _redact_text(text, contacts)
+        return leaf(text)
     # Keep whitespace, number spelling and source identity when unchanged.
     return (masked if any(counts.values()) else text), counts
 
@@ -680,7 +688,7 @@ def untagged(text):
 
 def contacts(text):
     """{(its sort, its tag)} of each address and number in text."""
-    return {found for found in _TAGGED.findall(tagged(text, redact(text)[0])) if found[0] not in ("密钥", "私钥")}
+    return {found for found in _TAGGED.findall(_redact(text, contacts=True, tags=True)[0]) if found[0] not in ("密钥", "私钥")}
 
 
 def masked(text, numbers):
@@ -690,7 +698,7 @@ def masked(text, numbers):
 
 def named_masks(numbers, words):
     """[(the mask of a value, as in `邮箱 1`, whether it is one in words, the user's as (text, time); None when they name none of its sort)]"""
-    said = {found for text, _ in words for found in _TAGGED.findall(tagged(text, redact(text)[0]))}
+    said = {found for text, _ in words for found in _TAGGED.findall(_redact(text, contacts=True, tags=True)[0])}
     return [(f"{sort} {n}", (sort, tag) in said if sort in {sort for sort, _ in said} else None) for (sort, tag), n in numbers.items()]
 
 

@@ -38,7 +38,7 @@ class TurnsMixin:
         if self.closing:
             return 503, {"error": "shutting_down"}
         to_turn = said.reply_to and said.reply_to["kind"] == "turn"
-        command = None if said.resume_run_id or to_turn else parse_command(said.text, names=self.characters.names())
+        command = None if said.plugin or said.resume_run_id or to_turn else parse_command(said.text, names=self.characters.names())
         if command is not None:
             if command["action"] == "deny" and not self.broker.pending():
                 command = None
@@ -86,10 +86,6 @@ class TurnsMixin:
 
     def _answer_user(self, said, chat):
         body, scope_id = {}, None
-        if said.remember and self._opens_files(chat):
-            scope_id = said.scope_id or self.character_agent.asked_scope()
-            if not scope_id and plugins.on("personal_agent"):
-                scope_id = self.character_agent.settings.snapshot().get("scope_id")
         with self._switch_lock:
             if self._switching:
                 stops = self._stops
@@ -101,6 +97,10 @@ class TurnsMixin:
                 return 409, {"error": "conversation_not_active"}
             if self.closing:
                 return 503, {"error": "shutting_down"}
+            if said.remember and self._opens_files(chat):
+                scope_id = said.scope_id or self.character_agent.asked_scope()
+                if not scope_id and plugins.on("personal_agent"):
+                    scope_id = self.character_agent.settings.snapshot().get("scope_id")
             side = said.resume_run_id is None and self.character_agent.working()
             if scope_id:
                 try:
@@ -121,7 +121,8 @@ class TurnsMixin:
                         self._line.reopens = 0.0
                     self._end_sides(self._ending_sides("supersede"), "superseded")
                 else:
-                    words, shown, took_up = self._with_unread(said)
+                    if said.remember and not said.question:
+                        words, shown, took_up = self._with_unread(said)
                     generation = self._cut("supersede")[1]
                 line = Line(self, secrets.token_hex(6), generation, said.source, said.text, side=side)
                 if not side:
@@ -161,10 +162,8 @@ class TurnsMixin:
             if value and not (key == "resume_run_id" and said.reply_to):
                 trace[key] = {**value, "text": self.egress.kept(value["text"])} if key == "quote" else value
         look, window = said.look, said.look_window
-        if said.remember and not (said.quote or look or window or said.read_url):
+        if took_up:
             trace["words"], line.took_up = words, took_up
-        else:
-            shown = said.shown
         if shown is not None:
             trace["shown"] = shown
         line.shown = said.shown
@@ -173,6 +172,8 @@ class TurnsMixin:
             if target is not None:
                 trace["window_in_front"] = target
             window = None
+        if said.remember and not (said.question or said.quote or look or window or said.read_url):
+            trace["unread"] = words
         if window:
             # the user's own ask names the window: read even while the screen intake is off, and nothing kept
             trace["look_window"] = {k: window[k] for k in ("window_id", "pid") if k in window}
@@ -201,7 +202,7 @@ class TurnsMixin:
         this one, before she had begun on it; what she says of her own in between changes nothing."""
         line, text = self._user_line, said.text
         trace = line.trace
-        before = trace.get("words")
+        before = trace.get("unread")
         if not before or trace.get("begun") or trace["turn_id"] in self._erased or not self._current(trace) \
                 or trace["conversation_id"] != self.history.conversations.active \
                 or line.state != "failed" and (line.is_set() or line not in self._live_lines):
@@ -384,9 +385,9 @@ class TurnsMixin:
         """One line speaks at a time: its utterance is its own. Yields whether line may; a side line does not wait for a reply
         that paused while its engine works, and is only shown."""
         with self._mouth_cv:
-            while not (mine := self._mouth_cv.wait_for(lambda: self._streaming_lines == 0, MOUTH_POLL)) \
-                    and not (line.side and self._at_work(self._delivering)):
-                pass
+            while self._streaming_lines and not (line.side and self._at_work(self._delivering)):
+                self._mouth_cv.wait(MOUTH_POLL)
+            mine = self._streaming_lines == 0
             if mine:
                 self._streaming_lines += 1
                 self._delivering = line

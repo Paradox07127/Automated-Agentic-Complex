@@ -309,6 +309,39 @@ class CharacterLibraryTests(unittest.TestCase):
         self.assertEqual(library.package("fixture").path.name, "1.0.2.acchar")
         with self.assertRaisesRegex(PackageError, "upgrade_base_changed"): library.install(newer, replace=True, expect_installed=shown)
 
+    def test_a_denied_package_stat_leaves_other_names_available_and_retries(self):
+        library = Library(self.root / "library")
+        for cid in ("aide", "second"):
+            text_fixture(self.root / cid, cid)
+            library.install(pack(self.root / cid))
+        characters = Repository(library.root / "current.json")
+        package = characters.package("second")
+        stat = Path.stat
+
+        def denied(path, **options):
+            if path == held:
+                raise PermissionError(13, "Access is denied")
+            return stat(path, **options)
+
+        for held in (package.path, package.overlay):
+            with self.subTest(held=held), mock.patch.object(Path, "stat", denied):
+                self.assertEqual(characters.names(), ["aide"])
+                self.assertEqual(characters.refusal("second")["code"], "file_in_use")
+                self.assertEqual(characters.damaged(), [])
+            self.assertEqual(characters.names(), ["aide", "second"])
+
+    def test_lore_without_a_primary_key_leaves_the_other_topics_usable(self):
+        from brain.provider import Mouth
+        root = self.root / "aide"
+        text_fixture(root)
+        entry = dict(id="home", tier="official", source_ref="story", game_version="1", keys=["home"], text="Here")
+        write_json(root / "persona/lore.json", dict(budget_tokens=500, entries=[
+            dict(entry, id="missing", keys=[], aliases=["elsewhere"]), entry]))
+        package = Package(pack(root))
+        mouth = Mouth(package.resolve(package.lore_ref))
+        self.assertEqual([e["keys"][0] for e in mouth.lore.entries], ["home"])
+        self.assertEqual([e["id"] for e in mouth.pick_lore("home or elsewhere")], ["home"])
+
     def test_reinstalling_between_two_turns_gives_the_second_turn_the_new_character(self):
         library = Library(self.root / "library")
         characters = Repository(library.root / "current.json")
