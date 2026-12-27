@@ -1,6 +1,7 @@
 import datetime
 import json
 import math
+import random
 import secrets
 import threading
 import time
@@ -12,7 +13,7 @@ from character.moment import OWN, moment
 WAITS_FOR = {"dnd": "dnd_ends", "meeting": "meeting_ends", "offstage": "stage_normal", "quiet": "stage_normal", "focus": "focus_ends",
              "user_speaking": "user_speech_ends", "fullscreen": "fullscreen_ends", "unreadable": "screen_readable", "busy": "speech_ends",
              "engine_away": "engine_back"}
-# the kinds of what she says on her own -> what the user knows them as: mutes, asks for less of, and a day counts; others are their own
+# The kinds grouped together for muting and daily counts; others are their own group.
 GROUPS = {"activity": "thought", "started": "thought", "result": "thought",
           **dict.fromkeys(("needs_input", "error", "approval_wait", "check_failed", "session_error", "run_quiet", "turn_done"), "session")}
 # break: she does not bring up a rest or a drink of water
@@ -32,7 +33,7 @@ class Gate:
         self.interaction, self.clock = interaction, clock
         self.quiet_settings = NO_QUIET
         self.muted = frozenset()
-        self._rests = {}  # group -> the ISO day on which the user asked for less of it
+        self._rests = {}  # kind -> the ISO day on which the user asked for less of it
         self._blocked = None, 0  # (ISO day, lines refused on it)
         self.on_decision = None
         self.db = db
@@ -101,8 +102,6 @@ class Gate:
             return why[0]
         if level != OWN:
             return None
-        if self._rests.get(group) == self._day():
-            return "resting"
         return "enough" if self.said_today(group) >= self.interaction.day.get(group, math.inf) else None
 
     def admit(self, kind, level=OWN, key=None):
@@ -127,15 +126,18 @@ class Gate:
                 attrs["waits_for"] = WAITS_FOR[reason]
             self.on_decision("gate.decided", attrs, key or secrets.token_hex(8))
 
+    def pick(self, kind):
+        """Draw once per new idea, before it can wait for a better moment."""
+        return self._rests.get(kind) != self._day() or random.random() < .5
+
     def feedback(self, kind, value):
-        """less: nothing of this kind's group until tomorrow. useful: takes that back."""
-        group = GROUPS.get(kind, kind)
+        """less halves the chance of this kind until tomorrow. useful takes that back."""
         with self._lock:
             if value == "less":
-                self._rests[group] = self._day()
-                self._set(**{f"rest.{group}": self._day()})
-            elif value == "useful" and self._rests.pop(group, None) is not None:
-                self._store(("DELETE FROM proactive_settings WHERE key = ?", [(f"rest.{group}",)]))
+                self._rests[kind] = self._day()
+                self._set(**{f"rest.{kind}": self._rests[kind]})
+            elif value == "useful" and self._rests.pop(kind, None) is not None:
+                self._store(("DELETE FROM proactive_settings WHERE key = ?", [(f"rest.{kind}",)]))
 
     def diag(self):
         on, ranges = self.quiet_settings

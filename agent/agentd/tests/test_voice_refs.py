@@ -61,6 +61,15 @@ class Case(unittest.TestCase):
 
 
 class LibraryTest(Case):
+    def test_first_upload_is_used_unless_a_clip_was_chosen(self):
+        self.install()
+        first = self.refs.add("fixture", bytes(3 * 48000), "mine", "我的", "zh")
+        self.assertEqual(self.refs.current("fixture", "fixture", "zh")[1], "我的")
+        self.assertEqual([c["id"] for c in self.refs.list("fixture", "zh") if c["current"]], [first["id"]])
+        self.tuning.put_breeze("fixture", {**EMPTY_BREEZE, "reference_id": "second"})
+        self.refs.add("fixture", bytes(3 * 48000), "another", "另一段", "zh")
+        self.assertEqual(self.refs.current("fixture", "fixture", "zh")[1], "第二段")
+
     def test_user_clips_survive_the_prune_of_an_old_version(self):
         self.install()
         entry = self.refs.add("fixture", bytes(3 * 48000), "mine", "用户的一段", "zh")

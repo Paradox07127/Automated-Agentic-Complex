@@ -67,9 +67,11 @@ class References:
                                                          if clip["language"] == language]
 
     def _current(self, cid, clips):
-        """(default, current) of clips: the package clip marked for Breeze, else the first; the chosen one if there."""
+        """(default, current) of clips. Without a choice, use the first upload before the package default."""
         default = next((clip for clip in clips if PROVIDER in clip.get("default_for", ())), clips[0] if clips else None)
         chosen = self.tuning.breeze(cid)["reference_id"]
+        if chosen is None:
+            return default, next((clip for clip in clips if clip["source"] == "user"), default)
         return default, next((clip for clip in clips if clip["id"] == chosen), default)
 
     def list(self, cid, language):

@@ -38,17 +38,15 @@ class GateStoreTest(unittest.TestCase):
             db.execute("INSERT INTO gate_mute (kind) VALUES ('water')")
         self.assertEqual(self.restarted().muted, {"break"})
 
-    def test_less_holds_a_kind_until_tomorrow_also_after_a_restart_and_useful_takes_it_back(self):
+    def test_only_muting_turns_off_the_whole_group(self):
         g = self.restarted()
         g.feedback("turn_done", "less")
-        for gate in (g, self.restarted()):
-            self.assertEqual([gate.check(kind) for kind in ("turn_done", "approval_wait", "comment")], ["resting", "resting", None])
-        self.now += 86400
-        self.assertIsNone(self.restarted().check("turn_done"))
-        g.feedback("turn_done", "less")
+        self.assertIsNone(g.check("approval_wait"))
+        g.set_muted({"session"})
         g.feedback("turn_done", "useful")
+        self.now += 86400
         for gate in (g, self.restarted()):
-            self.assertIsNone(gate.check("turn_done"))
+            self.assertEqual([gate.check(kind) for kind in ("turn_done", "approval_wait", "comment")], ["muted", "muted", None])
 
     def test_the_bars_an_earlier_version_raised_for_good_are_gone(self):
         with self.restarted().db as db:

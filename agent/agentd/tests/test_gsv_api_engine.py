@@ -99,6 +99,13 @@ class VoiceSelectionTest(unittest.TestCase):
         self.addCleanup(stream.close)
         return stream
 
+    def test_english_text_keeps_the_reference_language(self):
+        for character, language in (("aster", "ja"), ("birch", "zh")):
+            with self.subTest(character=character):
+                self.assertTrue(list(self.stream(character, "chat", "en")))
+                _, body = self.spoken[-1]
+                self.assertEqual((body["text_lang"], body["prompt_lang"]), ("en", language))
+
     def test_a_preview_cannot_change_weights_during_chat_and_can_be_cancelled(self):
         chat = self.stream("aster", "chat")
         next(chat)

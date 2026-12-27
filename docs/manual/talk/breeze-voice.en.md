@@ -32,7 +32,7 @@ When the Operator pack comes with reference audio, it works right away. To use a
 1. Open [Operator › Voice](app:character/voice) and go to “Voice Style”.
 2. Click “Choose File” and pick an audio file (WAV, MP3, M4A, OGG or FLAC).
 3. In “Reference Transcript”, enter exactly what it says, word for word, and click “Add”.
-4. Click “Use” for it in the list, then go to the “Audio Log” and click “Preview”.
+4. Your first upload becomes the current clip automatically unless you’ve already chosen one. To switch clips, click “Use” in the list. Go to the “Audio Log” and click “Preview” to hear it.
 
 Good reference audio:
 

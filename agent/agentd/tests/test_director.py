@@ -11,6 +11,7 @@ import support  # noqa: F401
 from character import director  # noqa: E402
 from character.behavior import Behavior  # noqa: E402
 from character.guide import Guide  # noqa: E402
+from character.interactions import PRESETS  # noqa: E402
 from motion.chooser import MotionChooser  # noqa: E402
 from observation import spatial  # noqa: E402
 from test_guide import FakeClient, FakeTimer, observed  # noqa: E402
@@ -96,6 +97,18 @@ class ComputerUseGlanceTest(DirectedCase):
 
 
 class FocusGlanceTest(DirectedCase):
+    def test_more_remarks_leave_idle_needs_and_focus_walks_unchanged(self):
+        motions = {}
+        for name in ("balanced", "active"):
+            self.setUp()
+            self.spatial.set_interaction(PRESETS[name])
+            self.use(Prefer(fraction=.6))
+            for window in (101, 202):
+                self.step(window_id=window)
+                self.step(director.FOCUS_SETTLE)
+            motions[name] = self.routine.needs, [m["type"] for m in self.sent]
+        self.assertEqual(motions["active"], motions["balanced"])
+
     def test_a_new_front_window_far_from_her_gets_one_look_and_a_near_one_none(self):
         body = {"x": 380, "y": 600, "w": 60, "h": 160}
         near = {"window_id": 101, "generation": 1, "display_id": 1, "order": 0, "edges": [],

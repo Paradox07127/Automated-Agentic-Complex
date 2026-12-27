@@ -201,18 +201,21 @@ test('with a helper that cannot record, as the Mac one below macOS 26, voice is 
   assert.deepEqual([s.ptt.voice, s.ops()], ['off', []]);
 });
 
-test('a release before the locale is read opens no microphone and shows 按住不到 0.3 秒 like a quick tap', async () => {
-  const locale = later<string>();
-  const s = setup({ locale: () => locale.promise });
-  await s.up();
-  await s.hold(500);
-  locale.resolve('zh-CN');
-  await s.settle(20);
-  assert.ok(!s.ops().includes('mic.start') && !s.ops().includes('mic.stop'));
-  assert.ok(!s.posts.some(([p]) => p === 'POST /say'));
-  assert.deepEqual(s.last(), { phase: 'error', error: i18n.t('appCommon:pushToTalk.hint.tooShort') });
-  await s.advance(1500);
-  assert.deepEqual(s.last(), { phase: 'idle' });
+test('a release before the microphone opens leaves her turn running and releases any hold', async () => {
+  for (const waiting of ['locale', 'hold']) {
+    const locale = later<string>(), held = later<Reply>();
+    const s = setup(waiting === 'locale' ? { locale: () => locale.promise } : { agentd: { 'POST /speech/hold': () => held.promise } });
+    await s.up();
+    await s.hold(waiting === 'locale' ? 500 : 50);
+    locale.resolve('zh-CN');
+    held.resolve({ status: 200, body: {} });
+    await s.settle(20);
+    assert.ok(!s.ops().includes('mic.start') && !s.ops().includes('mic.stop'));
+    assert.deepEqual(s.her, waiting === 'locale' ? [] : ['hold', 'stop', 'release']);
+    assert.deepEqual(s.last(), { phase: 'error', error: i18n.t('appCommon:pushToTalk.hint.tooShort') });
+    await s.advance(1500);
+    assert.deepEqual(s.last(), { phase: 'idle' });
+  }
 });
 
 test('a saved name another program holds keeps the old key recording and hands it back to config.json', async () => {

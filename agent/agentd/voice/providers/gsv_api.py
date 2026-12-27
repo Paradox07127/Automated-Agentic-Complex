@@ -10,7 +10,6 @@ from voice.providers.local_engine import HEALTH_S, STREAM_S
 from voice.reasons_generated import BAD_STREAM, UNREACHABLE
 from voice.speech import CONNECT_S, CUT_POLL, auth_headers, connect, get, read_capped
 
-LANGUAGES = ("zh", "ja")  # the text languages /tts is asked for
 RATES = range(8000, 192001)  # sample rates a header may name
 REQUIRED = ("gpt_weights", "sovits_weights", "ref_audio_path")
 
@@ -134,7 +133,7 @@ class _Stream(HttpStream):
             overrides = request.tuning.get("inference_overrides", {})
             # gsv.cpp and gsv_mlx_server stream on `stream`, api_v2 on `streaming_mode`; each ignores the other.
             body = {"text": request.text,
-                    "text_lang": request.text_language if request.text_language in LANGUAGES else record["prompt_lang"],
+                    "text_lang": request.text_language or record["prompt_lang"],
                     "ref_audio_path": record["ref_audio_path"], "prompt_text": record["prompt_text"],
                     "prompt_lang": record["prompt_lang"], "media_type": "wav", "stream": True, "streaming_mode": True,
                     **overrides}

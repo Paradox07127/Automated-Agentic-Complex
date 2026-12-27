@@ -804,12 +804,9 @@ export class PushToTalk {
       if (this.releasedAt !== null) return this.stop();
       this.prewarm();
     } else if (why === 'cancelled') {
-      // Let go before the microphone opened: a quick tap, which records nothing.
-      const { dropAs } = this;
-      if (dropAs === null) this.bargeIn();
       this.idle();
       this.ports.log('VOICE discarded');
-      this.discarded(dropAs ?? words('tooShort'));
+      this.discarded(words('tooShort'));
     } else if (why === 'model_downloading' || why === 'model_missing') {
       this.idle();
       this.answer({ why: startFailed(why) });

@@ -10,16 +10,16 @@ FREQUENT = {"thought": 60, "comment": 30, "back": 20, "stuck": 10}
 class InteractionPreset:
     name: str
     day: dict
-    need_rate: float
-    focus_walk_probability: float
+    need_rate: float = 1.0
+    focus_walk_probability: float = .5
 
     def describe(self):
         return asdict(self)
 
 
 PRESETS = MappingProxyType({
-    "balanced": InteractionPreset("balanced", {group: most // 2 for group, most in FREQUENT.items()}, 1.0, .5),
-    "active": InteractionPreset("active", FREQUENT, 1.33, .65),
+    "balanced": InteractionPreset("balanced", {group: most // 2 for group, most in FREQUENT.items()}),
+    "active": InteractionPreset("active", FREQUENT),
 })
 
 

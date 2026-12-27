@@ -194,7 +194,7 @@ class Thoughts:
                     self._held[trigger.subject] = trigger
                 return True
             generation = self._generation
-        why = self._why_not(trigger)
+        why = self._why_not(trigger) if self.gate.pick(trigger.kind) else "resting"
         with self._lock:
             if why is None and self._wording is not None:
                 if self._wording.subject == trigger.subject:

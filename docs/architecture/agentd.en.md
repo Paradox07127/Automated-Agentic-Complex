@@ -275,12 +275,12 @@ The blacklist file `blacklist.json` is read and written by `Blacklist` in `obser
 
 ## Interaction presets
 
-The `interaction_preset` setting (`balanced|active`, default `balanced`) sets how many times a day she may speak up on her own, how fast her routine needs build up, and how likely she is to walk over when the focus moves to another window. It never delays the user's direct requests, stops, or drags, and adds no output tokens per call. `interaction` in `GET /diag/state` returns the actual parameters.
+The `interaction_preset` setting (`balanced|active`, default `balanced`) sets only how many times a day she may speak up on her own. It never delays the user's direct requests, stops, or drags, and adds no output tokens per call. `interaction` in `GET /diag/state` returns the actual parameters.
 
 | Preset | Most lines of her own a day `day`: thoughts / long stays / returns / stuck | Need build-up factor `need_rate` | Chance of walking to the focused window `focus_walk_probability` |
 |---|---|---|---|
 | `balanced` | 30 / 15 / 10 / 5 | 1.0 | 0.5 |
-| `active` | 60 / 30 / 20 / 10 | 1.33 | 0.65 |
+| `active` | 60 / 30 / 20 / 10 | 1.0 | 0.5 |
 
 ## What she says on her own
 
@@ -295,12 +295,12 @@ Apart from the good morning and the birthday wish, all she wants to say on her o
 | `activity`, `started`, `needs_input`, `error` | Another kind of activity; a coding session starts, waits for the user or fails | The model |
 | `check_failed`, `session_error`, `turn_done`, `approval_wait`, `run_quiet`, `repeat` | Ends and waits of coding sessions, work the user repeats | Ready-made text |
 
-- `gate.check` alone says whether she may. When she may not, no model is called: **Only When Asked** is chosen, its group is muted or got a thumbs down today, the day's maximum is reached, or `moment` says the time is wrong.
+- `gate.check` keeps her from calling the model when **Only When Asked** is chosen, the group is muted, the daily limit is reached, or `moment` says the time is wrong.
 - What comes at a wrong time waits for 2 minutes (a welcome 10 minutes; a session that ended while the user was away, until the return). `tick` says it one by one as soon as the time is right: every session and every result, else the newest of each group; of the sessions that ended while the user was away, the newest.
 - While she speaks, is about to reply, dances or words another line, a line the model must word waits; it does not wait while only her engine works and she has written no word for 5 seconds (`talks`). Ready-made text shows at once, with her voice when she is free. A line that has its words does not wait for one the model still words.
 - One event is worded once, and the model may answer with silence. Words that come at a wrong time are kept for the right one. When the engine is away, the line waits until the engine is back or the line is old. It also waits behind other background calls, and only its age or its being no longer true ends that wait. Any other failure ends it, and `thought.dropped` names the error, not `silent`.
 - With no character loaded nothing the user does gives her a line.
-- There is one delivery: a thought bubble with her voice, and one row in `proactive_log`; what she reported in a conversation leaves its row, which keeps only the time and the kind, when that conversation or the whole history is deleted. A line that got no answer or was closed is only told to the model as material and makes her say no less; a thumbs down rests that group (the same as for a mute) until the next day.
+- Each thought appears in a bubble with her voice and has one row in `proactive_log`. Deleting a conversation or the whole history leaves only the time and kind of what she reported there. Ignoring or closing a bubble gives the model context for next time without reducing the frequency. “Show fewer like this” gives each new trigger of that kind a 50% chance of selection until the next day. Other kinds in the group keep their usual chances.
 - What she says on her own and the chat know of each other: a line is worded with the last two turns of the current conversation (`History.exchanges`), and a message of the user's comes with what she said on her own since the one before (`ProactiveLog.thoughts`, at most 5). Both pass `EgressPolicy`. After a conversation, the history or a memory is deleted, a line being worded or waiting is written again, and no model is given what she said before.
 - With **Screen Awareness** off there is no `comment`, `stuck`, `result` or `activity`; the rest works, and its material holds no window, title or app name, unless the last two turns of the chat name one.
 

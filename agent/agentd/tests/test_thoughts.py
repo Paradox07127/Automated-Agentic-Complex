@@ -4,6 +4,7 @@ import json
 from pathlib import Path
 import sys
 import unittest
+from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
@@ -304,20 +305,26 @@ class ThoughtsTest(unittest.TestCase):
         self.ticks(1)
         self.assertEqual((len(self.thoughts()), len(self.client.calls)), (1, 2))
 
-    def test_less_rests_a_kind_for_today_also_after_a_restart_and_useful_takes_it_back(self):
+    @patch("random.random", return_value=.9)
+    def test_less_reduces_only_that_idea_until_tomorrow_or_useful(self, draw):
         self.tell("activity", 1)
         self.gate.feedback("activity", "less")
         self.start()
         self.tell("activity", 2)
         self.tell("started", 3)
-        self.tell("stuck", 3)
-        self.assertEqual(self.kinds(), ["activity", "stuck"])
-        self.gate.feedback("activity", "useful")
+        self.assertEqual(self.kinds(), ["activity", "started"])
+        draw.return_value = .1
+        self.busy = True
         self.tell("activity", 4)
+        draw.return_value = .9
+        self.busy = False
+        self.ticks(1)
+        self.gate.feedback("activity", "useful")
+        self.tell("activity", 5)
         self.gate.feedback("activity", "less")
         self.now += 86400
-        self.tell("activity", 5)
-        self.assertEqual(self.kinds(), ["activity", "stuck", "activity", "activity"])
+        self.tell("activity", 6)
+        self.assertEqual(self.kinds(), ["activity", "started", "activity", "activity", "activity"])
 
     def test_ten_closed_bubbles_silence_nothing_and_the_model_hears_of_them(self):
         for n in range(10):
