@@ -26,5 +26,9 @@ interface SetNavProps {
 export function SetNav({ group, searching, marks, onGroup }: SetNavProps) {
   const { t } = useTranslation('settings');
   const tabs = SETTING_GROUPS.map((g) => ({ id: g.id, label: g.label, icon: GROUP_ICON[g.id], mark: marks[g.id] }));
-  return <Tabs label={t('nav.label')} value={searching ? '' : group} tabs={tabs} onChange={(id) => onGroup(id as GroupId)} />;
+  return (
+    <div className={styles.nav}>
+      <Tabs label={t('nav.label')} value={searching ? '' : group} tabs={tabs} onChange={(id) => onGroup(id as GroupId)} />
+    </div>
+  );
 }

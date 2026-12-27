@@ -16,3 +16,13 @@
     width: 140px;
   }
 }
+
+/* Eight cells: from 1100 px down to the smallest window they narrow so that every one shows beside the title and the search. */
+.nav {
+  display: contents;
+}
+
+.nav [role='tab'] {
+  min-width: clamp(52px, calc(13vw - 65px), 78px);
+  padding-inline: clamp(var(--ef-sp-4), calc(2vw - 14px), var(--ef-sp-8));
+}

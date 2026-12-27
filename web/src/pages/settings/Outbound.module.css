@@ -1,13 +1,31 @@
 /* 外部数据流向: three columns (what she reads, before sending, where it goes) with a gutter between each; one grid row per service. */
 .flow {
+  --node: var(--ef-slab);
+  --node-hover: var(--ef-slab-hover);
+  --node-off: transparent;
+  --bus-off: var(--ef-line-strong);
+  --ink-head: var(--ef-text-2);
+  --ink-2: var(--ef-text-2);
+  --ink-off: var(--ef-text-3);
   display: grid;
   grid-template-columns: minmax(0, 1.25fr) var(--ef-sp-32) minmax(0, 1fr) var(--ef-sp-32) minmax(0, 1fr);
   align-items: center;
   row-gap: var(--ef-sp-12);
 }
 
+/* The dark plate is a mid grey: its nodes go darker than it, not lighter, and the second ink stays close to the first. */
+:global([data-theme='dark']) .flow {
+  --node: color-mix(in srgb, #000 42%, transparent);
+  --node-hover: color-mix(in srgb, #000 30%, transparent);
+  --node-off: color-mix(in srgb, #000 16%, transparent);
+  --bus-off: color-mix(in srgb, var(--ef-text-1) 40%, transparent);
+  --ink-head: var(--ef-text-1);
+  --ink-2: color-mix(in srgb, var(--ef-text-1) 85%, transparent);
+  --ink-off: color-mix(in srgb, var(--ef-text-1) 80%, transparent);
+}
+
 .head {
-  color: var(--ef-text-2);
+  color: var(--ink-head);
   font-size: var(--ef-fs-caption);
 }
 
@@ -35,7 +53,7 @@
   align-self: stretch;
   justify-content: center;
   padding-right: var(--ef-sp-12);
-  border-right: 2px solid var(--ef-line-strong);
+  border-right: 2px solid var(--bus-off);
 }
 
 .cell[data-col='1'][data-live='true'] {
@@ -45,7 +63,7 @@
 .gut {
   align-self: center;
   height: 2px;
-  background: var(--ef-line-strong);
+  background: var(--bus-off);
 }
 
 .gut[data-live='true'] {
@@ -56,7 +74,7 @@
 .cell[data-empty] {
   align-self: center;
   height: 2px;
-  background: var(--ef-line-strong);
+  background: var(--bus-off);
 }
 
 .cell[data-empty][data-live='true'] {
@@ -80,7 +98,7 @@
 /* The arrow head into the service. */
 .gut[data-col='4'] {
   position: relative;
-  color: var(--ef-line-strong);
+  color: var(--bus-off);
 }
 
 .gut[data-col='4'][data-live='true'] {
@@ -109,7 +127,7 @@
   padding: var(--ef-sp-8) var(--ef-sp-12);
   border: 0;
   border-radius: var(--ef-r-2);
-  background: var(--ef-slab);
+  background: var(--node);
   box-shadow: inset 0 0 0 1px var(--ef-slab-rim);
   color: var(--ef-text-1);
   font: inherit;
@@ -118,13 +136,13 @@
 /* jscpd:ignore-end */
 
 .node:hover {
-  background: var(--ef-slab-hover);
+  background: var(--node-hover);
 }
 
 .node[data-on='false'] {
-  background: transparent;
+  background: var(--node-off);
   box-shadow: inset 0 0 0 1px var(--ef-line);
-  color: var(--ef-text-3);
+  color: var(--ink-off);
 }
 
 /* A reading that goes out reaches the bus. */
@@ -169,13 +187,13 @@
 .detail,
 .state,
 .to {
-  color: var(--ef-text-2);
+  color: var(--ink-2);
   font-size: var(--ef-fs-caption);
 }
 
 .node[data-on='false'] .detail,
 .node[data-on='false'] .state {
-  color: var(--ef-text-3);
+  color: var(--ink-off);
 }
 
 /* Wide, the lane says where a reading goes. */
