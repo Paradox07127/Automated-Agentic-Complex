@@ -9,7 +9,7 @@ from brain import language
 from brain.persona import called, localized, render_brief_persona
 from character.binding import bound, effective, motion_service_available
 from character_agent import turn_context
-from character_agent.engine import DEFAULT_MODEL, account, finished_attrs
+from character_agent.engine import DEFAULT_MODEL, finished_attrs
 from character_agent.harness.registry import native_web
 from character_agent.runtime import PersonalAgentRuntime, undone
 from character_agent.services.interactions import QuestionTurn, asked_text, native_questions, said_before
@@ -331,7 +331,7 @@ class JobRunner:
                 on_first_token=lambda: s._step(trace, "model.first_token", span),
                 on_tool=lambda *event: s._trace_tool(trace, *event))
             s._step(trace, "model.finished", span, status="failed" if answer.error else "ok",
-                    duration_ms=round((time.monotonic() - started) * 1000), attrs=finished_attrs(answer, *account(config)))
+                    duration_ms=round((time.monotonic() - started) * 1000), attrs=finished_attrs(answer, *self.engine.account(config)))
             status = 'cancelled' if not current() else 'failed' if answer.error else 'completed'
             s._step(trace, "model.usage", span, attrs=self.controller.engine.meter(
                 'background_job', config, answer.model, status, answer.usage, answer.cost_usd, round((time.monotonic() - started) * 1000)))

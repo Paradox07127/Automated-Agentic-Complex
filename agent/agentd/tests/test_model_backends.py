@@ -581,7 +581,7 @@ class ModelEndpointsTest(unittest.TestCase):
             handler = SettingsMixin()
             handler.json = lambda status, body: (status, body)
             handler.server = NS(usage=meter, models=True, character_agent=NS(
-                engine=NS(meter=functools.partial(Engine.meter, NS(server=NS(usage=meter), settings=NS(runs_here=lambda engine: False))), config=lambda wait: main, route_error=lambda config: None,
+                engine=NS(meter=functools.partial(Engine.meter, NS(account=lambda config: ('deepseek', 'pi_api_key'), server=NS(usage=meter), settings=NS(runs_here=lambda engine: False))), config=lambda wait: main, route_error=lambda config: None,
                 _pi_connection=lambda config: {"provider": "deepseek", "auth_source": "api_key"}, mended=lambda: None,
                 _session_factory=lambda definitions, config, actor_id, native_tools, retry: Session())))
             for _ in range(tests):

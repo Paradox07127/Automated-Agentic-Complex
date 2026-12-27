@@ -7,6 +7,7 @@ import os
 from pathlib import Path
 import re
 import shutil
+import stat
 import subprocess
 import threading
 import tempfile
@@ -159,8 +160,10 @@ class DiscoveryService:
     @staticmethod
     def _identity(path):
         try:
-            stat = Path(path).stat()
-            return (str(Path(path).resolve()), stat.st_dev, stat.st_ino, stat.st_size, stat.st_mtime_ns)
+            info = Path(path).stat()
+            if not stat.S_ISREG(info.st_mode) or not os.access(path, os.X_OK):
+                return None
+            return (str(Path(path).resolve()), info.st_dev, info.st_ino, info.st_size, info.st_mtime_ns)
         except OSError:
             return None
 
@@ -205,11 +208,11 @@ class DiscoveryService:
         called = self._scans
         if not refresh:
             with self._lock:
-                rows = [] if self._cached is None else self._cached["runtimes"]
+                rows, changed = self._current_rows() if self._cached is not None else ([], False)
                 if self._cached is not None and not self._picked_unscanned():
-                    if self._changed() or not self._fresh(self._cached["scanned_at"], SCAN_SECONDS):
+                    if changed or not self._fresh(self._cached["scanned_at"], SCAN_SECONDS):
                         self._start_background(self._rescan)
-                    return copy.deepcopy(self._cached)
+                    return {"runtimes": copy.deepcopy(rows), "scanned_at": self._cached["scanned_at"]}
                 if not wait or selected:
                     self._start_background(self._rescan)
                     if not selected:
@@ -243,8 +246,12 @@ class DiscoveryService:
                 return self._start_background(self._relogin)
         self._relogin(called)
 
-    def _changed(self):
-        return [self._identity(row["path"]) for row in self._cached["runtimes"]] != self._identities
+    def _current_rows(self):
+        rows = self._cached["runtimes"]
+        identities = [self._identity(row["path"]) for row in rows]
+        if None in identities:
+            return [row for row, identity in zip(rows, identities) if identity is not None], True
+        return rows, identities != self._identities
 
     def _fresh(self, at, seconds):
         """Whether `at` is less than `seconds` ago; a wall clock set back before it expires it as well."""
@@ -264,9 +271,10 @@ class DiscoveryService:
     def _scan(self, refresh, called):
         with self._scanning:
             with self._lock:
-                if self._cached is not None and not self._picked_unscanned() and (
-                        not refresh or self._scans != called and not self._changed()):
-                    return copy.deepcopy(self._cached)
+                if self._cached is not None and not self._picked_unscanned() and (not refresh or self._scans != called):
+                    _, changed = self._current_rows()
+                    if not changed:
+                        return copy.deepcopy(self._cached)
             now = time.time()
             candidates = {}
             for backend, source, path in self._local_candidates():

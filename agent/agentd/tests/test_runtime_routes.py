@@ -88,6 +88,34 @@ class RuntimeRouteTests(unittest.TestCase):
     def quiet(self):
         until(self, lambda: self.discovery._background is None)
 
+    def test_automatic_codex_follows_the_subscription_install(self):
+        engine = self.controller.engine
+        engine.logins.signed_in = lambda *_: False
+        plan = self.rows[0]
+        self.rows.insert(0, {**plan, 'path': str(self.root / 'metered'), 'auth_method': 'api_key'})
+        with self.subTest('two installs'):
+            self.assertTrue(engine.route()['ready'])
+            self.assertEqual(Path(engine.program('codex')), Path(plan['path']))
+        with self.subTest('subscription gone'):
+            plan['auth_method'] = 'api_key'
+            engine._runtime_changed()  # as discovery reports it
+            self.assertFalse(engine.route()['ready'])
+            self.assertEqual(engine.config()['backend'], 'pi')
+
+    def test_an_acp_agent_that_did_not_answer_is_asked_again_on_a_turn(self):
+        engine = self.controller.engine
+        self.controller.settings.save({'backend': 'acp', 'acp_agent': 'goose', 'runtime_source': 'local'})
+        agent = {'id': 'goose', 'command': ['goose', 'acp'], 'env': {}}
+        ready = {'ok': True, 'agent_info': {}, 'auth_methods': [], 'error': None}
+        failed = {**ready, 'ok': False, 'error': 'acp_request_timeout'}
+        with patch('character_agent.harness.acp_agents.find_local', return_value=[agent]), \
+                patch('character_agent.harness.acp_agents.probe', side_effect=[failed, ready]):
+            self.assertTrue(engine.route()['ready'])
+            engine.acp_agents(refresh=True)
+            self.assertEqual(engine.public(wait=False)['error'], 'acp_agent_unavailable')
+            self.assertTrue(engine.route()['ready'])
+            self.assertTrue(engine.acp_agents()['agents'][0]['probe']['ok'])
+
     def test_quitting_does_not_wait_for_local_engines_to_answer(self):
         from daemon.start_agent import warm_chat
         checking, release = threading.Event(), threading.Event()

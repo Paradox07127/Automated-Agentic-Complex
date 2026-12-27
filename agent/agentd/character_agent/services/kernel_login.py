@@ -34,7 +34,7 @@ class KernelLogin:
         self.error = None
         self.detail = None
         self.status = {}
-        self.probing = set()
+        self.probing = {}
 
     def home(self, backend):
         path = self.root / backend
@@ -65,30 +65,38 @@ class KernelLogin:
         with self.lock:
             known = self.status.get(backend)
             stale = known is None or time.monotonic() - known["at"] >= STATUS_SECONDS
-            if stale and backend not in self.probing and not (known is None and wait):
-                self.probing.add(backend)
-                threading.Thread(target=self._refresh, args=(backend, cli), daemon=True).start()
-        if known is None and wait:
-            self._refresh(backend, cli)
-            known = self.status[backend]
+            if stale and backend not in self.probing:
+                done = self.probing[backend] = threading.Event()
+                threading.Thread(target=self._refresh, args=(backend, cli, done), daemon=True).start()
+            if known is not None or not wait:
+                return None if known is None else known["signed_in"]
+            done = self.probing[backend]
+        done.wait()
+        with self.lock:
+            known = self.status.get(backend)
         return None if known is None else known["signed_in"]
 
-    def _refresh(self, backend, cli):
+    def _refresh(self, backend, cli, done):
         try:
             value = self._probe(backend, cli)
+            with self.lock:
+                if self.probing.get(backend) is not done:
+                    return
+                self.status[backend] = {**(value or self.status.get(backend) or {"signed_in": None, "email": None, "plan": None}),
+                                        "at": time.monotonic()}
         finally:
             with self.lock:
-                self.probing.discard(backend)
-        with self.lock:
-            self.status[backend] = {**(value or self.status.get(backend) or {"signed_in": None, "email": None, "plan": None}),
-                                    "at": time.monotonic()}
+                if self.probing.get(backend) is done:
+                    del self.probing[backend]
+                done.set()
         if self.on_change:
             self.on_change()
 
     def _probe(self, backend, cli):
         """None without an answer."""
         if backend == "deepseek":
-            return {"signed_in": deepseek.signed_in(cli), "email": None, "plan": None}
+            signed = deepseek.signed_in(cli)
+            return None if signed is None else {"signed_in": signed, "email": None, "plan": None}
         env = {NATIVE_HOME_VAR[backend]: str(self.home(backend))}
         try:
             if backend == "claude":
@@ -130,6 +138,7 @@ class KernelLogin:
                 self.attempt = None
                 self.error, self.detail = (None, None) if cancelled else (error, detail)
                 self.status.pop(backend, None)
+                self.probing.pop(backend, None)
             if self.on_login and not cancelled and error is None:
                 try:
                     self.on_login(backend)
@@ -251,6 +260,7 @@ class KernelLogin:
             (self.home(backend) / "account.json").unlink(missing_ok=True)
         with self.lock:
             self.status.pop(backend, None)
+            self.probing.pop(backend, None)
         return self.public()
 
 

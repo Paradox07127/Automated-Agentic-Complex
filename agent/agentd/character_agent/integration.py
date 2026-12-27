@@ -21,7 +21,7 @@ from character_agent.services.memory_service import MemoryTurn
 from character_agent.services.product_guide import ProductGuideTurn
 from character_agent.services.jobs import JobCoordinator, JobStore
 from character_agent.services.orchestration import OrchestrationTurn
-from character_agent.engine import DEFAULT_MODEL, Engine, KernelNotReady, account, finished_attrs
+from character_agent.engine import DEFAULT_MODEL, Engine, KernelNotReady, finished_attrs
 from character_agent.job_runner import JobRunner
 from character_agent.presentation import PreparedReply
 from character_agent.runtime import PersonalAgentRuntime
@@ -1357,7 +1357,7 @@ class CharacterAgentController:
         if memory.changed: server._facts_deleted({fact_id for fact_id, deleted in memory.changed if deleted})
         for fact_id in memory.stored:
             server.feed.publish('memory', {'action': 'added', 'fact_id': fact_id})
-        provider, channel = account(config)
+        provider, channel = self.engine.account(config)
         cancel.model_route = {"provider": provider, "account_label": channel, "model": answer.model}
         duration_ms = int((time.monotonic() - started) * 1000)
         server._step(trace, "model.finished", span, status="failed" if answer.error else "ok",

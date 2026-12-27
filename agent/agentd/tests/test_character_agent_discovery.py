@@ -23,6 +23,21 @@ for line in sys.stdin:
 
 
 class DiscoveryTests(unittest.TestCase):
+    def test_a_removed_cli_is_absent_while_the_inventory_refreshes(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            service = DiscoveryService(path=Path(tmp) / "scan.json")
+            paths = [Path(program(tmp, name, "unused.py")) for name in ("first", "second")]
+            candidates = [("codex", "local_cli", path) for path in paths]
+            with patch.object(service, "_local_candidates", return_value=candidates), \
+                    patch.object(service, "_inspect", lambda item: {"path": str(item[2]), "backend": "codex"}):
+                service.scan()
+                paths[0].unlink()
+                with service._scanning:
+                    rows = service.scan()["runtimes"]
+                    refresh = service._background
+                refresh.join()
+                self.assertEqual([row["path"] for row in rows], [str(paths[1])])
+
     def test_desktop_engines_alongside_standalone_commands(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)

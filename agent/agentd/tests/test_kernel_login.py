@@ -1,13 +1,16 @@
 """In-app kernel sign-in against fake codex and claude executables."""
+from concurrent.futures import ThreadPoolExecutor
 import json
 from pathlib import Path
 import subprocess
 import tempfile
+import threading
 import time
 import unittest
-from unittest.mock import patch
+from unittest.mock import AsyncMock, patch
 
 from support import program, until
+from character_agent.harness.stdio import RunnerFailure
 from character_agent.services.kernel_login import KernelLogin
 
 
@@ -78,6 +81,68 @@ class KernelLoginTest(unittest.TestCase):
         until(self, lambda: self.login.public()["pending"] is None, 15, "sign-in did not finish")
         return self.login.public()
 
+    def refresh(self, backend, cli):
+        changed = threading.Event()
+        with patch.object(self.login, "on_change", changed.set), patch("character_agent.services.kernel_login.STATUS_SECONDS", 0):
+            self.login.signed_in(backend, cli, False)
+            self.assertTrue(changed.wait(5))
+
+    def test_deepseek_timeout_keeps_the_last_answer_until_a_successful_sign_out(self):
+        def models(name):
+            option = {"value": json.dumps(["deepseek-account", name], separators=(",", ":"))}
+            return {"configOptions": [{"id": "model", "options": [{"group": "deepseek-account", "options": [option]}]}]}
+
+        agent = AsyncMock(cwd=self.tmp.name)
+        timeout = RunnerFailure("acp_request_timeout")
+        agent.request.side_effect = [timeout, models("other"), timeout, models("deepseek-flash")]
+        with patch("character_agent.harness.acp_agents.initialized_agent") as opened:
+            opened.return_value.__aenter__.return_value = agent, {}
+            self.assertIsNone(self.login.signed_in("deepseek", [self.cli], True))
+            for expected in (True, True, False):
+                self.refresh("deepseek", [self.cli])
+                self.assertIs(self.login.signed_in("deepseek", [self.cli], True), expected)
+
+    def test_a_turn_joins_the_initial_status_check(self):
+        started, release = threading.Event(), threading.Event()
+
+        def probe(*_):
+            started.set()
+            release.wait(5)
+            return {"signed_in": True, "email": None, "plan": None}
+
+        with patch.object(self.login, "_probe", side_effect=probe) as check, ThreadPoolExecutor() as pool:
+            self.assertIsNone(self.login.signed_in("codex", self.cli, False))
+            self.assertTrue(started.wait(5))
+            turn = pool.submit(self.login.signed_in, "codex", self.cli, True)
+            try:
+                with self.assertRaises(TimeoutError):
+                    turn.result(timeout=0.1)
+            finally:
+                release.set()
+            self.assertTrue(turn.result())
+            self.assertEqual(check.call_count, 1)
+
+    def test_a_probe_from_before_login_or_logout_cannot_restore_the_old_account(self):
+        for signed in (False, True):
+            started, release = threading.Event(), threading.Event()
+
+            def probe(*_):
+                started.set()
+                release.wait(5)
+                return {"signed_in": signed, "email": None, "plan": None}
+
+            with self.subTest(signed=signed), patch.object(self.login, "_probe", probe), ThreadPoolExecutor() as pool:
+                old = pool.submit(self.login.signed_in, "claude", self.cli, True)
+                self.assertTrue(started.wait(5))
+                if signed:
+                    self.login.logout("claude", self.cli)
+                else:
+                    self.login.start("claude", self.cli)
+                    self.assertIsNone(self.finished()["error"])
+                release.set()
+                old.result()
+                self.assertNotIn("claude", self.login.public()["accounts"])
+
     def test_codex_signs_in_to_the_apps_own_keyring_profile_and_shows_the_account(self):
         home = self.login.home("codex")
         self.assertFalse(self.login.signed_in("codex", self.cli, True))
@@ -108,7 +173,7 @@ class KernelLoginTest(unittest.TestCase):
         self.login.start("claude", self.cli); self.finished()
         self.assertTrue(self.login.signed_in("claude", self.cli, True))
         with patch("character_agent.services.kernel_login._probe", side_effect=subprocess.TimeoutExpired("cli", 8)):
-            self.login._refresh("claude", self.cli)
+            self.refresh("claude", self.cli)
         self.assertTrue(self.login.signed_in("claude", self.cli, True))
 
     def test_cancel_ends_the_waiting_cli_without_an_error_and_a_second_start_waits_for_the_first(self):

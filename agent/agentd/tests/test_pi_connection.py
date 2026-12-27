@@ -149,6 +149,12 @@ class SavedProviderTests(PiConnectionCase):
 
 
 class SessionTests(PiConnectionCase):
+    def test_a_run_is_counted_under_the_connection_it_used(self):
+        for provider, expected in (('chatgpt', ('openai', 'pi_chatgpt_plan')), ('compatible', ('compatible', 'pi_none'))):
+            with self.subTest(provider=provider):
+                self.use(provider, model='m')
+                self.assertEqual(self.engine.account(self.config()), expected)
+
     def test_only_a_model_on_this_computer_is_free_toward_the_limit_of_a_run(self):
         self.use("compatible", api_key="fake-key", model="m")
         rate = lambda: self.engine._session_factory([], self.config()).config.unpriced_usd_per_mtok  # noqa: E731

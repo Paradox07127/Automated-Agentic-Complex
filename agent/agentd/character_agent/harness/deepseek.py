@@ -48,7 +48,10 @@ def login_action(action, config, agent, logins):
 
 def local_kernel_row(local_agents):
     dsh = next((a for a in local_agents if a["id"] == AGENT_ID), None)
-    state = "missing" if dsh is None else "ready" if signed_in(account_command(dsh["command"])) else "signed_out"
+    state = "missing"
+    if dsh:
+        signed = signed_in(account_command(dsh["command"]))
+        state = "unsupported" if signed is None else "ready" if signed else "signed_out"
     return {"backend": "acp", "acp_agent": AGENT_ID, "name": "DeepSeek Harness", "version": None, "state": state}
 
 
@@ -62,14 +65,15 @@ async def _account_models(command):
                     for group in config["options"] if group.get("group") == "deepseek-account"
                     for option in group["options"]]
     except (RunnerFailure, KeyError, TypeError, AttributeError):
-        return []
+        return None
 
 
 def signed_in(command):
     """Signed out, the account route lists only the model the patch selects."""
     selected = json.dumps(["deepseek-account", json.loads(DSH_ACCOUNT_PATCH.read_text(encoding="utf-8"))[0]["config"]["model"]],
                           separators=(",", ":"))
-    return any(value != selected for value in on_loop(_account_models(command)).result())
+    models = on_loop(_account_models(command)).result()
+    return None if models is None else any(value != selected for value in models)
 
 
 def wait_for_desktop_login(command, cancel, login_failed_cls, timeout):

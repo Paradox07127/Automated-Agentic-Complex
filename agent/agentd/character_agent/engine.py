@@ -42,11 +42,6 @@ def finished_attrs(answer, provider, channel):
     return attrs if answer.cost_usd is None else {**attrs, "cost_usd": answer.cost_usd}
 
 
-def account(config):
-    return (HARNESSES[config["backend"]].provider or config["provider"] or "unknown",
-            config["backend"] + "_" + config["auth_source"])
-
-
 def usage_attrs(purpose, backend, model, status, usage, cost_usd, duration_ms):
     usage = usage or {}
     count = lambda name: usage.get(name) if isinstance(usage.get(name), int) else 0
@@ -163,11 +158,22 @@ class Engine:
     def meter(self, purpose, config, model, status, usage, cost_usd, duration_ms, counted=True):
         """Counts one call of the engine config names, and returns what its trace step says of it."""
         usage = usage or {}
-        provider, channel = account(config)
+        provider, channel = self.account(config)
         self.server.usage.record(model, purpose, SimpleNamespace(**usage), status=status, local=bool(self.settings.runs_here(config)),
                                  provider=provider, channel=channel, counted=counted,
                                  cost_usd=cost_usd, cost_source=None if cost_usd is None else "sdk_estimate")
         return usage_attrs(purpose, config["backend"], model, status, usage, cost_usd, duration_ms)
+
+    def account(self, config):
+        """(company, kind of account) a run on config is counted under."""
+        provider, auth = HARNESSES[config["backend"]].provider or config["provider"], config["auth_source"]
+        if not provider and config["backend"] == "pi":
+            try:
+                connection = self._pi_route(config)[0]
+                provider, auth = connection["provider"], connection["auth_source"]
+            except ValueError:  # taken away while it ran
+                pass
+        return provider or "unknown", config["backend"] + "_" + auth
 
     def _engines(self):
         """The saved main engine and the background one's own, if it has one."""
@@ -215,7 +221,7 @@ class Engine:
         way = (backend, "existing_login" if backend == "pi" else config["auth_source"])
         ways = next((group for group in WAYS if way in group), ())
         if not ways or self.session_factory_override is not None or backend == "pi" and (
-                config["provider"] or self.server.models.snapshot()["provider"] != "chatgpt"):
+                config["provider"] or self.server.models.data["provider"] != "chatgpt"):
             return config
         if self._signed_in(config, wait) is not False:
             return config
@@ -231,7 +237,7 @@ class Engine:
     def _signed_in(self, config, wait, *, moved=False):
         """None while it is not known yet; moved: only where it costs no more than the account's own plan."""
         if config["backend"] == "pi":
-            saved = self.server.models.snapshot()
+            saved = self.server.models.data
             return saved["provider"] == "chatgpt" and self._chatgpt() is not None and (
                 not moved or bool(saved["backends"]["chatgpt"]["model"]))
         if config["auth_source"] not in ("existing_login", "product_login"):
@@ -265,11 +271,12 @@ class Engine:
             except ValueError as failure:
                 pi = not isinstance(failure, NoPiConnection)
         # Another service the user picked stays, though its key is gone: Codex would send the words to another company.
-        if not pi and self.server.models.snapshot()["provider"] == "chatgpt":
+        if not pi and self.server.models.data["provider"] == "chatgpt":
             rows = self.installed_runtimes(wait=wait)
             if not rows and not wait: return True
-            if any(r["backend"] == "codex" and r["entry_supported"] and r["auth_method"] in PLANS for r in rows):
-                choice = {"backend": "codex", "runtime_source": "local", "auth_source": "existing_login"}
+            plan = next((r for r in rows if r["backend"] == "codex" and r["entry_supported"] and r["auth_method"] in PLANS), None)
+            if plan:
+                choice = {"backend": "codex", "runtime_source": "local", "auth_source": "existing_login", "executable": plan["path"]}
         self.settings.apply_default(choice)
         self._auto_chosen = True
         return True
@@ -397,6 +404,7 @@ class Engine:
         self._runtime_changed()
 
     def _runtime_changed(self):
+        self._auto_chosen = False
         if self.server.runtime_notice is not None:
             self.server.runtime_notice.poke()
 
@@ -455,8 +463,10 @@ class Engine:
         if agent["id"] == deepseek.AGENT_ID:
             return deepseek.acp_error(self, config, agent, wait)
         probe = self._acp_probes.get(agent["id"])
+        if wait and probe and not probe["ok"]:
+            probe = self._acp_probes[agent["id"]] = acp_agents.probe(agent["command"], agent["env"])
         if probe is not None and not probe["ok"]:
-            return "acp_auth_required"
+            return "acp_agent_unavailable"
         if self._acp_logins.get(agent["id"]) is False and (probe is None or probe["auth_methods"]):
             return "acp_auth_required"
         return None
@@ -612,15 +622,15 @@ class Engine:
                 raise ValueError("select_model")
             return value
         if provider in KEYED:
-            return connection(provider, self.server.models.snapshot(), config['auth_source'])
+            return connection(provider, self.server.models.data, config['auth_source'])
         if provider != "compatible":
             if config["auth_source"] == "local_no_auth":
                 raise ValueError("local_no_auth_requires_compatible")
             value = {"provider": provider, "auth_source": config["auth_source"]}
             if config["auth_source"] == "api_key":
-                value["base_url"] = self.server.models.snapshot()["backends"].get(provider, {}).get("base_url", "").rstrip("/")
+                value["base_url"] = self.server.models.data["backends"].get(provider, {}).get("base_url", "").rstrip("/")
             return value
-        compatible = self.server.models.snapshot()["backends"]["compatible"]
+        compatible = self.server.models.data["backends"]["compatible"]
         endpoint = self.server.models.llm_url
         if endpoint is None:
             raise ValueError("llm_service_off")
