@@ -1,8 +1,8 @@
 {
   "tours": {
     "home": {
-      "1": "This is Home. Use the buttons on the left for the main pages. On desktop, hover the Operator to talk, type, or use Read My Screen, and right-click for the Quick Wheel.",
-      "2": "The right column holds quick tools and section shortcuts. Locked items are off—click one to enable it on the Features page.",
+      "1": "This is Home. Use the buttons on the left for the main pages; Features is where you turn on new abilities. On desktop, hover the Operator to talk, type, or use Read My Screen, and right-click for the Quick Wheel.",
+      "2": "The right column holds quick tools and the features that are on. Turn one on in Features and its button appears here.",
       "3": "“Notices” at the top left holds news, the manual and troubleshooting; “Mailbox” beside it keeps recent messages and what changed in each version. The app icon in the menu bar shows items waiting for you and Do Not Disturb.",
       "3Windows": "“Notices” at the top left holds news, the manual and troubleshooting; “Mailbox” beside it keeps recent messages and what changed in each version. The app icon at the lower right of the taskbar shows items waiting for you and Do Not Disturb."
     },

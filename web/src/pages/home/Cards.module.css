@@ -67,9 +67,9 @@
   translate: max(-50%, -32px) -50%;
 }
 
-/* Chinese and Japanese glyphs draw lower in this slot's tipped box than Latin ones: half a pixel up centres their ink. */
-.actIn[data-end]:is(:lang(zh), :lang(ja)) {
-  translate: max(-50%, -32px) calc(-50% - 0.5px);
+/* Chinese and Japanese glyphs draw lower in their line than Latin ones: half a pixel up centres their ink. */
+.actIn:is(:lang(zh), :lang(ja)) {
+  margin-top: -0.5px;
 }
 
 /* A locked slot's name, in a locked watch key's ink. */

@@ -3,6 +3,7 @@
     "now": "现在",
     "mainPages": "主要页面",
     "noticeDot_other": "{{name}}，{{count}} 条未读",
+    "featuresDot": "有还没看过的功能",
     "mailDot_other": "{{name}}，{{count}} 封未读",
     "news": {
       "reminder": "提醒",

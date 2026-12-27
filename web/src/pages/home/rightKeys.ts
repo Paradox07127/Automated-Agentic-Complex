@@ -42,7 +42,7 @@ const named = (title: () => string, spec: Omit<RightSpec, 'title'>): RightSpec =
 /** Top to bottom, two a row: what is always there, then each feature that is on; a key whose plug-in is off is not in the list. */
 export const RIGHT: readonly RightSpec[] = [
   named(() => i18next.t('common:actions.search'), { id: 'search', icon: 'search', hotkey: '⌘K', act: 'search' }),
-  named(() => i18next.t('common:nav.features'), { id: 'features', icon: 'hand', hotkey: '⌘6', to: { page: 'features' } }),
+  named(() => i18next.t('common:nav.tasks'), { id: 'tasks', icon: 'g-task', hotkey: '⌘5', to: { page: 'tasks' } }),
   // Its name while 免打扰 is on is 结束免打扰, and 协作's while it runs 结束协作 (Page.tsx).
   named(() => i18next.t('surfaces:ring.quiet'), { id: 'quiet', icon: 'moon', act: 'quiet' }),
   named(() => i18next.t('common:nav.appearance'), { id: 'outfit', icon: 'g-image', to: { page: 'character', pane: 'look' } }),

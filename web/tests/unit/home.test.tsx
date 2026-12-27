@@ -164,11 +164,31 @@ it('with the plug-ins off the home reads nothing of the user’s work', async ()
   expect(paths).not.toContain('/agent/snapshot');
 });
 
-it('with only 每日简报 on, keeps the 任务 key locked', async () => {
-  setPlugins(Object.fromEntries(PLUGINS.map((p) => [pluginKey(p.id), p.id === 'daily_brief'])));
-  await mountRead();
-  const tasks = within(screen.getByRole('group', { name: '主要页面' })).getByRole('button', { name: /任务/ });
-  expect(tasks.outerHTML).toContain('已关闭');
+describe('功能 among the main pages', () => {
+  const inGroup = (group: string, name: string) => within(screen.getByRole('group', { name: group })).queryByRole('button', { name });
+
+  it('stands on the left, and 任务 on the right only while one of its plug-ins is on', async () => {
+    await mountRead();
+    expect(inGroup('主要页面', '任务')).toBeNull();
+    fireEvent.click(inGroup('工具', '任务')!);
+    expect(window.location.hash).toMatch(/^#\/tasks/);
+    cleanup();
+    setPlugins(Object.fromEntries(PLUGINS.map((p) => [pluginKey(p.id), p.id === 'daily_brief'])));
+    await mountRead();
+    expect(inGroup('工具', '任务')).toBeNull();
+    fireEvent.click(inGroup('主要页面', '功能')!);
+    expect(window.location.hash).toMatch(/^#\/features/);
+  });
+
+  it('is marked until the user has seen the introduction of its page', async () => {
+    const seen = vi.spyOn(getBridge().guide, 'state').mockResolvedValue({ seen: ['home'] });
+    await mountRead();
+    expect(inGroup('主要页面', '功能')!.getAttribute('aria-description')).toBe('有还没看过的功能');
+    cleanup();
+    seen.mockResolvedValue({ seen: ['home', 'features'] });
+    await mountRead();
+    expect(inGroup('主要页面', '功能')!.getAttribute('aria-description')).toBeNull();
+  });
 });
 
 it('names the app in front and what she does within seconds of a change, and says the backend is lost with no plug-in on', async () => {

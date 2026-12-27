@@ -32,8 +32,8 @@ The banner near the disc takes turns showing the next reminder and today's lates
 | --- | --- |
 | Operator | Her motions, appearance, voice and profile |
 | Chat | Typing with her, and earlier chats |
+| Features | The [Features](app:features) page, where you turn every feature on and off. A red dot at its top right means you have not seen that page's introduction yet |
 | Memory | What she remembers |
-| Tasks | The tasks and schedules you gave her |
 
 A lock on a button means its feature is off. Clicking it takes you to that feature's switch; once the feature is on, the lock goes away.
 
@@ -44,7 +44,7 @@ Only the features you use are here: turn a feature off on the [Features](app:fea
 | Button | What happens |
 | --- | --- |
 | Search | Opens search, the same as pressing {key:hk_cmdk}. Places without a button are found here too, such as Profile, Privacy and Activity |
-| Features | The [Features](app:features) page, where you turn every feature on and off |
+| Tasks | The [Tasks](app:tasks) page: the tasks and schedules you gave her |
 | DND | Quiet for 30 minutes. While it is on, this button is **End DND** |
 | Appearance, Motions, Voice, Dance | The matching part of the [Operator](app:character/look) page |
 | Stop Voice | She stops talking at once |

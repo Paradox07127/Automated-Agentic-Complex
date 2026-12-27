@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState, type CSSProperties, type PointerE
 import { useTranslation } from 'react-i18next';
 import { getBridge, type AgentdConnection, type DesktopState } from '../../bridge';
 import { useDiagState } from '../../data/diag';
+import { useTourSeen } from '../../data/guide';
 import { useMessages } from '../../data/messages';
 import { useRuntimeSnapshot } from '../../data/runtimeSnapshot';
 import { useCodex, useReleaseMail, useUnreadNotices } from '../../data/releaseMail';
@@ -51,12 +52,12 @@ import { useFit } from './useFit';
 import { Sway, useAttended } from './watchMotion';
 import styles from './Home.module.css';
 
-/** Page keys with their routes' icons. A key shows while its page is offered (devOnly in 开发者模式); a page whose plug-in is off is locked and opens its switch, 任务 its own page. */
-const LEFT: readonly string[] = ['character', 'chat', 'memory', 'tasks'];
+/** Page keys with their routes' icons. A key shows while its page is offered (devOnly in 开发者模式); a page whose plug-in is off is locked and opens its switch. */
+const LEFT: readonly string[] = ['character', 'chat', 'features', 'memory'];
 /** The watch's CharInfo, Activity, Gacha and Purchase keys, top to bottom. */
 const LEFT_G = ['charInfo', 'activity', 'gacha', 'purchase'] as const;
 /** The game's icon each page's key wears where the app has the game's sprites. */
-const GLYPH = { character: 'charinfo', chat: 'sns', memory: 'wiki', tasks: 'mission' } as const;
+const GLYPH = { character: 'charinfo', chat: 'sns', memory: 'wiki' } as const;
 
 /** 显示 on her card while she is hidden: its bottom right corner, over the chevron and clear of the line saying what she
  *  does; a longer word grows leftward. */
@@ -175,32 +176,34 @@ export function HomePage() {
   const quietOn = desk?.quiet === true;
   const liveOn = desk?.live?.on === true || desk?.live?.phase === 'starting';
 
+  // Until its page's tour was seen, 功能 carries the mark: every feature is turned on there.
+  const newFeatures = useTourSeen('features') === false;
+
   // The watch's keys, banner, card and bar are built again only when what they show changes, not on each minute of `now`.
   const leftKeys = useMemo(() => {
     const left = LEFT.flatMap((id): ListKey[] => {
       const r = listed(id);
       const closed = r && routeBlock(r, plugins);
       if (!r?.icon) return [];
-      const base = { id, icon: r.icon, title: pageTitle(r.id), hotkey: r.hotkey };
+      const base = { id, icon: r.icon, title: pageTitle(r.id), hotkey: r.hotkey, dot: id === 'features' && newFeatures ? t('page.featuresDot') : undefined };
       if (!closed) return [{ ...base, dormant: undefined, onClick: () => go({ page: id as PageId }) }];
-      // The tasks page says why it is off and carries the switch.
-      if (id === 'tasks') return [{ ...base, dormant: closed.reason, onClick: () => go({ page: 'tasks' }) }];
       return [{ ...base, dormant: closed.reason, onClick: () => go(closed.to) }];
     });
     return (
       <div className={styles.layer} style={z(40)} role="group" aria-label={t('page.mainPages')} data-guide="home-pages" data-guide-fit="">
         {left.map((t, i) => {
           const k = LEFT_KEYS[i]!;
-          return <WatchKey key={t.id} box={k.box} pts={k.pts} mid={k.mid} big shift={KEY_SHIFT} plate={(i + 1) as 1 | 2 | 3 | 4} glyph={GLYPH[t.id as keyof typeof GLYPH]} icon={t.icon} title={t.title} hotkey={t.hotkey} dormant={t.dormant} g={LEFT_G[i]} onClick={t.onClick} />;
+          return <WatchKey key={t.id} box={k.box} pts={k.pts} mid={k.mid} big shift={KEY_SHIFT} plate={(i + 1) as 1 | 2 | 3 | 4} glyph={GLYPH[t.id as keyof typeof GLYPH]} icon={t.icon} title={t.title} hotkey={t.hotkey} dormant={t.dormant} dot={t.dot} g={LEFT_G[i]} onClick={t.onClick} />;
         })}
       </div>
     );
     // `listed` reads `routes`.
-  }, [routes, plugins, t]);
+  }, [routes, plugins, newFeatures, t]);
   const right = useMemo(() => {
     return RIGHT.flatMap((k): ListKey[] => {
       const { to } = k;
-      if ((k.dev && !dev) || (to && !listed(to.page)) || rightBlock(k, plugins)) return [];
+      const page = to && listed(to.page);
+      if ((k.dev && !dev) || (to && (!page || routeBlock(page, plugins))) || rightBlock(k, plugins)) return [];
       const base = { id: k.id, icon: k.icon, title: k.title, hotkey: k.hotkey };
       if (k.act === 'quiet') {
         const title = quietOn ? t('surfaces:ring.quietEnd') : k.title;

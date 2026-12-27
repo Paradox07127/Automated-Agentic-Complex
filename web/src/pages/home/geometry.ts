@@ -65,8 +65,8 @@ export const LEFT_KEYS = [
 ];
 
 /** The right-hand list's rows, two keys a row: 68 px apart (the game's 152 × 0.4165, scaled with the keys), the first at
- *  y −108 with the list at its top. */
-export const ROW = { y0: -108, pitch: 68 } as const;
+ *  y −96 with the list at its top, clear of the top fade. */
+export const ROW = { y0: -96, pitch: 68 } as const;
 /** Row centres' x along the column, one a row with the list at its top: Group1–9's x (×0.4165 from Group1 at 330), so
  *  the column bows out at the second row and draws in toward the bottom as in the game. */
 const ARC_X = [330, 347.5, 338, 314, 287.5, 252.5, 229.6, 206.3, 183] as const;
@@ -80,9 +80,9 @@ export function arcX(y: number): number {
   return ARC_X[i]! + (ARC_X[i + 1]! - ARC_X[i]!) * (t - i);
 }
 
-/** The list's window in y, from under the banner to a strip of the sixth row. A key fades out over `fade` px inside
+/** The list's window in y, from the line over it to the line under it. A key fades out over `fade` px inside
  *  either end: RectMask2D's softness 48 ramps the alpha over half of it, 24 game px, 12 here. */
-export const LIST = { top: -152, bottom: 220, fade: 12 } as const;
+export const LIST = { top: -140, bottom: 220, fade: 12 } as const;
 
 /** A right-hand key at 64 px (the game's 143 × 0.4165 = 59.6, enlarged so an 11px four-character name
  *  clears the rim); the two of a row 4 px apart, so their faces stand as far apart across as the rows do down. `wide` is its
@@ -110,7 +110,7 @@ export function listMax(n: number): number {
 }
 
 /** The two deco lines (387×30 at half size): fixed over and under the list, off the column's arc as in the game. */
-export const LIST_LINES = [box(arcX(LIST.top + 5) + 47, LIST.top + 5, 194, 15), box(arcX(LIST.bottom + 10) + 7, LIST.bottom + 10, 194, 15)] as const;
+export const LIST_LINES = [box(arcX(LIST.top - 7.5) + 50, LIST.top - 7.5, 194, 15), box(arcX(LIST.bottom + 10) + 1, LIST.bottom + 10, 194, 15)] as const;
 
 /** The top left keys, 54 px apart: settings, 公告, 信箱. */
 export const TOP_ICONS = [box(-326, -222, 52, 48), box(-272, -222, 52, 48), box(-218, -222, 52, 48)] as const;
@@ -131,9 +131,9 @@ export const CARD: Box = box(-272, 180, 224, 76);
 export const QUIT: Box = box(-406, 180, 32, 32);
 
 /** The bottom bar's two slots, one the other's mirror, at 1.078 × half size, either side of straight down, 4 px
- *  below the game's place and still clear of the bottom triangle. The content sits by the inner edge, its ink centred in the
- *  key's box as the tipped watch draws it (each slot's tip differs, hence two heights). */
-export const BAR_SLOTS = [sprite(SLOT_L, -77.4, 204, 148.8, 55, [0.68, 0.569]), sprite(SLOT_R, 75.2, 204, 148.8, 55, [0.32, 0.5315])] as const;
+ *  below the game's place and still clear of the bottom triangle. The content sits by the inner edge, at one height
+ *  in both, so the two names stand on one line of the tipped watch. */
+export const BAR_SLOTS = [sprite(SLOT_L, -77.4, 204, 148.8, 55, [0.68, 0.5315]), sprite(SLOT_R, 75.2, 204, 148.8, 55, [0.32, 0.5315])] as const;
 /** The glow under both slots. */
 export const BAR: Box = box(0, 206, 360, 70);
 

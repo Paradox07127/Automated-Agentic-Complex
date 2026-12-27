@@ -56,7 +56,7 @@ export function useClipHover<T extends HTMLElement>(hoverClip: GameClip) {
   };
 }
 
-const GLYPH = { charinfo: 'charinfo_icon', sns: 'sns_icon', wiki: 'wiki_icon', mission: 'mission' } as const;
+const GLYPH = { charinfo: 'charinfo_icon', sns: 'sns_icon', wiki: 'wiki_icon' } as const;
 
 /** 手表方键 */
 export interface WatchKeyProps {
@@ -92,6 +92,8 @@ const PLATE_UNDER = 6;
 export function WatchKey({ box, pts, mid, big, shift, plate, glyph, icon, title, hotkey, dormant, dot, clip, out, g, onClick }: WatchKeyProps) {
   const hover = useClipHover<HTMLButtonElement>(gameClips.keyboardBtnHover);
   const [mx, my] = mid ?? [box.width / 2, box.height / 2];
+  // The outline's top right corner: a big key's leans in from its box's.
+  const corner = pts?.reduce((a, p) => (p[0] - p[1] > a[0] - a[1] ? p : a));
   const place = placeAt(box);
   const style = clip ? ({ ...place.style, '--clip-top': `${clip.top}px`, '--clip-bottom': `${clip.bottom}px`, '--clip-fade': `${clip.fade}px` } as CSSProperties) : place.style;
   return (
@@ -101,7 +103,7 @@ export function WatchKey({ box, pts, mid, big, shift, plate, glyph, icon, title,
         className={styles.key}
         data-big={big || undefined}
         aria-label={title}
-        aria-description={dormant}
+        aria-description={dormant ?? dot}
         title={dormant}
         data-dormant={dormant ? '' : undefined}
         onClick={onClick}
@@ -128,7 +130,7 @@ export function WatchKey({ box, pts, mid, big, shift, plate, glyph, icon, title,
               {title}
             </span>
           </span>
-          {dot && <span className={styles.dot} role="img" aria-label={dot} title={dot} />}
+          {dot && <span className={styles.dot} style={corner && { right: box.width - corner[0] + 8, top: corner[1] + 5 }} role="img" aria-label={dot} title={dot} />}
           {hotkey && (
             <span className={styles.hot}>
               <Kbd>{keyText(hotkey)}</Kbd>

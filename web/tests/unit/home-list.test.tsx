@@ -4,6 +4,7 @@ import { act, cleanup, fireEvent, render, renderHook, screen, within } from '@te
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { getBridge, type DesktopState } from '../../src/bridge';
 import { createQueryClient } from '../../src/data/queryClient';
+import { C, LIST, LIST_LINES, listKey, listMax } from '../../src/pages/home/geometry';
 import { HomePage } from '../../src/pages/home/Page';
 import { useListScroll } from '../../src/pages/home/useListScroll';
 import { setDevMode } from '../../src/shell/devMode';
@@ -80,6 +81,14 @@ describe('home right list at its ends', () => {
     const back = seen.slice(seen.indexOf(Math.min(...seen)));
     expect(back.filter((p, i) => i > 0 && p < back[i - 1]!)).toEqual([]);
     expect(back[25]).toBe(0);
+  });
+
+  it('keeps the keys clear of the lines over and under them, with five rows at rest', () => {
+    const [over, under] = LIST_LINES;
+    expect(over.top + over.height).toBeLessThanOrEqual(C.y + LIST.top);
+    expect(under.top).toBeGreaterThanOrEqual(C.y + LIST.bottom);
+    expect(listKey(0, 0).box.top).toBeGreaterThanOrEqual(C.y + LIST.top + LIST.fade);
+    expect(listMax(10)).toBe(0);
   });
 
   it('shows each arrow only while there is more that way', async () => {

@@ -1,6 +1,7 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { lazy, startTransition, useEffect, useRef, useState } from 'react';
 import { getBridge } from '../bridge';
+import { markTour } from '../data/guide';
 import { useRoster } from '../data/roster';
 import i18next from '../i18n';
 import { useSavedSettings } from '../data/settings';
@@ -116,7 +117,7 @@ export function GuideLayer({ page, still }: GuideLayerProps) {
     if (run.start) return setEndedHere(tour?.id ?? id);
     setEndedHere(id);
     setSeen((s) => [...(s ?? []), id]);
-    void getBridge().guide.mark(id).catch((e) => {
+    void markTour(client, id).catch((e) => {
       console.error('guide mark failed', e);
       toast(i18next.t('guide:run.markFailed'), { severity: 'warning' });
     });

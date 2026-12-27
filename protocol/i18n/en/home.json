@@ -4,6 +4,7 @@
     "mainPages": "Main pages",
     "noticeDot_one": "{{name}}, {{count}} unread",
     "noticeDot_other": "{{name}}, {{count}} unread",
+    "featuresDot": "There are features you haven't seen yet",
     "mailDot_one": "{{name}}, {{count}} unread",
     "mailDot_other": "{{name}}, {{count}} unread",
     "news": {

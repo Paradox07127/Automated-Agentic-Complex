@@ -42,7 +42,7 @@ function hitStyle(w: number): CSSProperties {
 }
 const HIT_STYLE = { [KEY.w]: hitStyle(KEY.w), [KEY.wide]: hitStyle(KEY.wide) };
 
-/** A deco line fixed over or under the list (the bottom one turned over): its arrow shows while there is more to scroll to that way, with the red dot of the keys out of view there. */
+/** A deco line fixed over or under the list (the bottom one turned over): it shows while there is more to scroll to that way, with the red dot of the keys out of view there. */
 const Line = memo(function Line({ box, dot, more, which }: { box: Box; dot: boolean; more: boolean; which: 'up' | 'down' }) {
   return (
     <WatchDeco part={which === 'up' ? 'arrowLineUp' : 'arrowLineDown'} className={styles.line} style={at(box)} data-line={which} data-more={more || undefined} aria-hidden="true">

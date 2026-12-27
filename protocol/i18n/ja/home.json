@@ -3,6 +3,7 @@
     "now": "現在",
     "mainPages": "主なページ",
     "noticeDot_other": "{{name}}、未読 {{count}} 件",
+    "featuresDot": "まだ見ていない機能があります",
     "mailDot_other": "{{name}}、未読 {{count}} 件",
     "news": {
       "reminder": "リマインダー",
