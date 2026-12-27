@@ -7,6 +7,7 @@ import i18next from '../../i18n';
 import { failure } from '../settings/api';
 import { breezeBase, defaultModel, writeFailure } from '../settings/groups/breezeLibrary';
 import { voiceTestFailure } from '../settings/groups/SpeakService';
+import { useNoMicrophone } from '../settings/perms';
 import { backendReachable } from './useGuideBackend';
 import { IDLE, type GuideSettings, type ModelTest } from './useGuideSettings';
 
@@ -21,6 +22,7 @@ export function useGuideVoice(g: GuideSettings, on: boolean, hasVoice: boolean, 
   const { reload, diag } = g.ctx;
   const { notify } = g.ctx.model;
   const live = on && backendReachable(g.backendStatus);
+  const noMic = useNoMicrophone(on);
   /** The built-in engine's base model, under Breeze its current model; null while another provider speaks. */
   const [base, setBase] = useState<WireVoiceBase | null>(null);
   const baseNow = useRef(base);
@@ -136,5 +138,5 @@ export function useGuideVoice(g: GuideSettings, on: boolean, hasVoice: boolean, 
     if (testDue && live && hasVoice && base?.state === 'ready') runTest();
   }, [testDue, live, hasVoice, base, runTest]);
 
-  return { base: on ? base : null, busy, download, cancel, test, runTest };
+  return { base: on ? base : null, busy, download, cancel, test, runTest, noMic };
 }

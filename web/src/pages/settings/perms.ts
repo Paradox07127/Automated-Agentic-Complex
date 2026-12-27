@@ -39,9 +39,10 @@ export const permMissingText = (row: PermRow) =>
   row.state === 'loading' || row.state === 'unread' ? row.label : i18next.t(unconfirmed(row) ? 'settings:featureBoard.permNotConfirmed' : 'settings:featureBoard.permMissing', { perm: row.label });
 
 /** Whether the system has no audio input at all, counted again as devices come and go; false until counted or when the page cannot count. */
-export function useNoMicrophone(): boolean {
+export function useNoMicrophone(enabled = true): boolean {
   const [none, setNone] = useState(false);
   useEffect(() => {
+    if (!enabled) return;
     const media = navigator.mediaDevices;
     if (!media) return;
     let latest = 0;
@@ -58,8 +59,8 @@ export function useNoMicrophone(): boolean {
       latest++;
       media.removeEventListener('devicechange', count);
     };
-  }, []);
-  return none;
+  }, [enabled]);
+  return enabled && none;
 }
 
 type PermissionStates = Partial<Record<PermissionKind, PermissionState>>;

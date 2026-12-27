@@ -198,6 +198,7 @@
     "chatDisabled": "Chat is off",
     "missingPerms": "Missing permission: {{list}}",
     "permsUnread": "Permission status not read yet: {{list}}",
+    "noMic": "Connect a microphone to use Hold to Talk",
     "ready": "Ready",
     "grant": "Allow Access",
     "results": "Setup Results",

@@ -198,6 +198,7 @@
     "chatDisabled": "会話は無効",
     "missingPerms": "{{list}}の権限がありません",
     "permsUnread": "{{list}}の権限の状態をまだ読み取れていません",
+    "noMic": "長押しで音声入力するにはマイクを接続してください",
     "ready": "準備完了",
     "grant": "許可へ",
     "results": "設定結果",

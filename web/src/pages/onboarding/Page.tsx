@@ -93,7 +93,7 @@ function Guide({ o, g }: { o: Onboarding; g: GuideSettings }) {
         t('skip.rest', {
           account: g.test.state === 'ok' ? t('skip.accountTested') : g.configured ? t('skip.accountSet') : t('skip.accountNone'),
           voice: voiceName ? t('skip.voiceReady', { name: voiceName }) : t('skip.textOnly'),
-          ptt: missing.length === 0 && voiceOn && g.ctx.model.value('hk_ptt') ? t('skip.pttReady') : t('skip.pttOff'),
+          ptt: v.noMic ? t('done.noMic') : missing.length === 0 && voiceOn && g.ctx.model.value('hk_ptt') ? t('skip.pttReady') : t('skip.pttOff'),
         }),
       ],
       note: t('skip.note'),

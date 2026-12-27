@@ -198,6 +198,7 @@
     "chatDisabled": "对话未启用",
     "missingPerms": "缺少{{list}}权限",
     "permsUnread": "尚未读取到{{list}}权限状态",
+    "noMic": "连接麦克风后才能按住说话",
     "ready": "已就绪",
     "grant": "前往授权",
     "results": "设置结果",

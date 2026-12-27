@@ -269,16 +269,22 @@ describe('首次设置', () => {
     const media = Object.assign(new EventTarget(), { enumerateDevices });
     vi.stubGlobal('navigator', Object.assign(Object.create(navigator), { mediaDevices: media }));
     const change = () => act(async () => void media.dispatchEvent(new Event('devicechange')));
-    open();
+    open({}, (fake) => {
+      void fake.settings.save({ hk_ptt: 'control+option+v' });
+      return {};
+    });
     await toStep(3);
     await screen.findByText(/^没有找到麦克风/);
+    press('下一步');
+    await screen.findByText('连接麦克风后才能按住说话');
     let finish!: () => void;
     enumerateDevices.mockReturnValueOnce(new Promise((r) => { finish = () => r([]); }));
     await change();
     enumerateDevices.mockResolvedValue([{ kind: 'audioinput' }]);
     await change();
     await act(async () => finish());
-    expect(screen.queryByText(/^没有找到麦克风/)).toBeNull();
+    expect(screen.queryByText('连接麦克风后才能按住说话')).toBeNull();
+    expect(within(screen.getByText('按住说话').parentElement!).getByText('已就绪')).toBeTruthy();
   });
 
   it('starts the voice model’s download only on 下载, and 取消 stops it', async () => {

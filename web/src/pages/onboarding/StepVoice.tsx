@@ -14,7 +14,6 @@ import { Btn } from '../../ui';
 import { GameSeg, LoadBar, StatusLamp } from '../../ui/game';
 import { KeyCell } from '../settings/kit';
 import { PermissionRow } from '../settings/PermissionRow';
-import { useNoMicrophone } from '../settings/perms';
 import { labelOf } from '../settings/registry';
 import { SetRow } from '../settings/SetRow';
 import { SetSection } from '../settings/SetSection';
@@ -157,14 +156,13 @@ function HerVoice({ v, her }: { v: GuideVoice; her: CharacterEntry | null }) {
 }
 
 /** 你的声音: 按住说话's key and the permissions it needs, asked here only. */
-function YourVoice() {
+function YourVoice({ noMic }: { noMic: boolean }) {
   const { t } = useTranslation(['onboarding', 'common', 'settingsGroups']);
   const { model, perms, ro } = useSettings();
   const rec = useHotkeyRecorder();
   const recording = rec.recording === 'hk_ptt';
   const label = labelOf('hk_ptt');
   const combo = String(model.value('hk_ptt') ?? '');
-  const noMic = useNoMicrophone();
   return (
     <>
       <SetRow
@@ -198,7 +196,7 @@ export function StepVoice({ g, v, her }: { g: GuideSettings; v: GuideVoice; her:
             <HerVoice v={v} her={her} />
           </SetSection>
           <SetSection title={t('voice.yours')} right={micOnlyText()}>
-            <YourVoice />
+            <YourVoice noMic={v.noMic} />
           </SetSection>
         </>
       ) : (

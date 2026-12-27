@@ -407,6 +407,7 @@ export function StepDone({ o, g, v, missing, goto }: { o: Onboarding; g: GuideSe
         : lacking.length ? ['waiting', t('done.missingPerms', { list: names(lacking) })]
         : missing.length ? ['idle', t('done.permsUnread', { list: names(missing) })]
         : !ptt ? ['idle', t('common:status.notSetUp')]
+        : v.noMic ? ['waiting', t('done.noMic')]
         : ['ok', t('done.ready')],
       g.talks && voicePlugin && (missing.length > 0 || !ptt) && <Btn size="sm" onClick={() => goto(3)}>{missing.length ? t('done.grant') : t('done.goConfigure')}</Btn>,
     ],
