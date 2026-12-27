@@ -35,10 +35,10 @@ export function screenFor(frame: Rect, screens: ScreenInfo[]): ScreenInfo | null
   return best;
 }
 
-/** The screen under the middle of `figure`'s bottom edge, else the main one. */
+/** The screen under the middle of `figure`'s bottom edge, else the one that shows most of it, else the main one. */
 export function screenUnderFoot(figure: Rect, screens: ScreenInfo[]): ScreenInfo | undefined {
   const foot = { x: figure.x + figure.w / 2, y: figure.y };
-  return screens.find((s) => boxContains(s.frame, foot)) ?? screens[0];
+  return screens.find((s) => boxContains(s.frame, foot)) ?? screenFor(figure, screens) ?? screens[0];
 }
 
 /** Her default anchor on a screen: 200 pt in from its right, on its visible bottom; `unit` is the

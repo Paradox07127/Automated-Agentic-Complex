@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import type { Handler } from '../src/common/bridge.ts';
 import type { PageSession } from '../src/common/page.ts';
 import { CardsOverlayWindow } from '../src/main/cards-overlay.ts';
-import type { ScreenInfo } from '../src/common/placement.ts';
+import { type ScreenInfo, screenUnderFoot } from '../src/common/placement.ts';
 import { fakeWindow } from './fake-window.ts';
 
 test('桌面打牌 covers the screen but takes clicks only over its keys, and a lost page takes it down', (t) => {
@@ -60,4 +60,11 @@ test('a new game over the last results covers the display she is on now', (t) =>
   at.x = 2700;
   overlay.start(() => {});
   assert.equal(overlay.toPage({ x: 1920, y: 0, w: 10, h: 10 })?.x, 0);
+});
+
+test('seated with her feet under the screen, her table is on the display that shows her', () => {
+  const frame = (x: number) => ({ x, y: 0, w: 1920, h: 1080 });
+  const screens: ScreenInfo[] = [0, -1920].map((x, i) => ({ id: i + 1, frame: frame(x), visibleFrame: frame(x) }));
+  assert.equal(screenUnderFoot({ x: -1200, y: -300, w: 440, h: 700 }, screens)?.id, 2);
+  assert.equal(screenUnderFoot({ x: 5000, y: 0, w: 440, h: 700 }, screens)?.id, 1);
 });
