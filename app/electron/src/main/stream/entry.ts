@@ -121,3 +121,19 @@ export function panelLocation(area: Rectangle, size: Pick<Rectangle, 'width' | '
   }
   return best;
 }
+
+const AWAY = 16;
+export const meets = (a: Rectangle, b: Rectangle) => a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;
+export const inside = (area: Rectangle, r: Rectangle) => r.x >= area.x && r.y >= area.y && r.x + r.width <= area.x + area.width && r.y + r.height <= area.y + area.height;
+
+/** The nearest place for `card` beside `targets`, inside `area`, and off what `avoid` names when one is; null without room. */
+export function asideLocation(area: Rectangle, card: Rectangle, targets: Rectangle[], avoid: Rectangle[]): { x: number; y: number } | null {
+  const free = targets.flatMap(t => [
+    { x: card.x, y: t.y - AWAY - card.height }, { x: card.x, y: t.y + t.height + AWAY },
+    { x: t.x - AWAY - card.width, y: card.y }, { x: t.x + t.width + AWAY, y: card.y },
+  ]).map(p => ({ ...p, width: card.width, height: card.height }))
+    .filter(r => inside(area, r) && !targets.some(t => meets(r, t)));
+  const cost = (r: Rectangle) => Math.hypot(r.x - card.x, r.y - card.y) + (avoid.some(a => meets(r, a)) ? 1e6 : 0);
+  const best = free.sort((a, b) => cost(a) - cost(b))[0];
+  return best ? { x: best.x, y: best.y } : null;
+}

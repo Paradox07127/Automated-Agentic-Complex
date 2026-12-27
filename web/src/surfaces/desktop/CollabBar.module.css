@@ -1,148 +1,195 @@
-/* The collaboration bar fills its own window (420 × 46 at rest) and is dragged by everything that is no control. */
+/* The collaboration bar: its card at the foot of its own clear window, with room round it for the shadow and the ✕ (ROOM in the
+   shell's panel.ts). The card is dragged by everything on it that is no control. */
 .bar {
   position: fixed;
   inset: auto 0 0;
   box-sizing: border-box;
   display: flex;
+  justify-content: center;
+  padding: 12px 14px 18px;
+}
+
+.card {
+  composes: face from './cmd/input/InputCapsule.module.css';
+  position: relative;
+  display: flex;
+  flex: 0 1 420px;
   flex-direction: column;
   gap: var(--ef-sp-6);
-  min-height: 46px;
-  padding: var(--ef-sp-8) var(--ef-sp-10) var(--ef-sp-10);
-  background: var(--ef-hud-solid);
-  color: var(--ef-text-1);
-  box-shadow: inset 0 1px 0 var(--ef-hud-ink-rule);
+  justify-content: center;
+  min-width: 0;
+  min-height: 42px;
+  transition: flex-basis 180ms cubic-bezier(.2, .8, .2, 1);
   -webkit-app-region: drag;
 }
 
-.bar :is(button, textarea, .words) {
+.card :is(button, textarea, .words) {
   -webkit-app-region: no-drag;
 }
 
-.row {
-  display: flex;
-  align-items: flex-end;
-  gap: var(--ef-sp-8);
-  min-height: 28px;
+/* Her step and its button. */
+.card[data-pill] {
+  flex-basis: auto;
+  min-height: 34px;
+  max-width: 420px;
+  padding: 3px 4px 3px var(--ef-sp-12);
+  border-radius: 17px;
+}
+
+.card[data-pill='ended'] {
+  min-height: 38px;
+  padding-right: var(--ef-sp-18);
+  border-radius: 19px;
+}
+
+.card > * {
+  animation: var(--fade-in) 140ms linear;
 }
 
 .above {
   display: flex;
-  flex-wrap: wrap;
-  align-items: flex-end;
+  flex-direction: column;
+  gap: var(--ef-sp-6);
+  padding: 0 var(--ef-sp-4) var(--ef-sp-2);
+}
+
+.keys {
+  display: flex;
+  gap: var(--ef-sp-8);
+  align-items: center;
   justify-content: flex-end;
-  gap: var(--ef-sp-6) var(--ef-sp-8);
 }
 
 /* What she says, or what she asks to do. */
 .words {
-  flex: 1 1 0;
-  min-width: 0;
-  max-height: 64px;
+  max-height: 88px;
+  padding: var(--ef-sp-6) var(--ef-sp-18) 0 var(--ef-sp-8);
   overflow: auto;
   outline-offset: calc(-1 * var(--ef-sp-1));
-  font: var(--ef-t-meta);
   white-space: pre-wrap;
   overflow-wrap: anywhere;
   user-select: text;
 }
 
-.reply {
-  flex: none;
-  padding-left: var(--ef-sp-8);
-  border-left: 2px solid var(--ef-accent);
+/* Four whole lines; a longer answer scrolls. */
+.card[data-pill] .words {
+  max-height: 92px;
+  padding: var(--ef-sp-4) var(--ef-sp-8) 0 0;
 }
 
-.bar .above :global([data-stub='TextArea']) textarea {
+.above .words {
+  max-height: 66px;
+  padding-left: var(--ef-sp-4);
+}
+
+.card .above :global([data-stub='TextArea']) textarea {
   resize: none;
 }
 
-.above[data-corrects] .words {
-  flex-basis: 100%;
-  max-height: 32px;
+.doing {
+  display: flex;
+  gap: var(--ef-sp-8);
+  align-items: center;
+  min-height: 27px;
+  padding-left: var(--ef-sp-10);
 }
 
-.above > :global([data-stub='TextArea']) {
-  flex: 1 1 0;
+.card[data-pill] .doing {
+  padding-left: 0;
 }
 
 .dot {
   flex: none;
-  align-self: center;
   width: 8px;
   height: 8px;
   border-radius: 50%;
   background: var(--ef-accent);
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--ef-k-pp-text) 60%, transparent);
 }
 
-.dot[data-wait] {
-  background: var(--ef-text-3);
+.dot[data-works] {
+  animation: works 1.8s ease-in-out infinite;
+}
+
+@keyframes works {
+  50% {
+    opacity: 0.35;
+  }
 }
 
 .status {
-  flex: none;
-  align-self: center;
-  max-width: 9.5em;
-  overflow: hidden;
-  font: var(--ef-t-meta);
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.status[data-tone='progress'] {
-  color: var(--ef-accent);
-}
-
-.status[data-wide] {
   flex: 1;
-  max-width: none;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  max-height: 3lh;
+  overflow: hidden auto;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+  overflow-wrap: anywhere;
 }
 
-.status[data-hidden] {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  clip-path: inset(50%);
+/* Clear of the ✕ on the corner. */
+.card:not([data-pill]) .doing .stop,
+.card:not([data-pill]) .doing .status:last-child {
+  margin-right: var(--ef-sp-12);
+}
+
+.stop {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 27px;
+  height: 27px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: var(--ef-k-pp-text);
+}
+
+.stop:hover {
+  background: var(--ef-danger-vivid);
+}
+
+.stop i {
+  width: 9px;
+  height: 9px;
+  background: var(--ef-paper);
 }
 
 .field {
   display: flex;
-  flex: 1;
-  min-width: 60px;
 }
 
-.field textarea {
-  field-sizing: content;
-  max-height: calc(3lh + 6px);
-}
-
-.send {
-  display: grid;
-  flex: none;
-  place-items: center;
-  align-self: flex-end;
-  width: 21px;
-  height: 21px;
-  margin: 0 calc(-1 * var(--ef-sp-8)) var(--ef-sp-3) 0;
-  padding: 0;
-  border: 0;
-  border-radius: 50%;
-  background: var(--ef-accent);
-  color: var(--ef-on-accent);
-}
-
-.send:hover {
-  background: var(--ef-accent-press);
-}
-
-.send:disabled {
-  opacity: 0.5;
+.cancel {
+  display: inline-flex;
+  align-self: center;
+  padding-right: var(--ef-sp-8);
 }
 
 .mic {
   position: relative;
   display: inline-flex;
   flex: none;
+  margin-bottom: 1.5px;
+  border-radius: 14px;
   touch-action: none;
+}
+
+.mic[data-mic='open'] {
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--ef-accent) 45%, transparent);
+}
+
+.talk {
+  height: 27px;
+  padding: 0 var(--ef-sp-12);
+  border: 0;
+  border-radius: 14px;
+  background: var(--ef-accent);
+  color: var(--ef-on-accent);
 }
 
 /* The microphone is off: a line through it. */
@@ -163,25 +210,40 @@
   opacity: 0.6;
 }
 
-.meter {
-  display: flex;
-  flex: none;
-  align-self: center;
-  align-items: center;
-  gap: var(--ef-sp-6);
-  color: var(--ef-accent);
-  font: var(--ef-t-num);
-  font-variant-numeric: tabular-nums;
+.mic[data-connects]::before {
+  content: '';
+  position: absolute;
+  inset: -3px;
+  border: 2px solid transparent;
+  border-top-color: var(--ef-accent-press);
+  border-radius: 50%;
+  animation: turn 1s linear infinite;
+  pointer-events: none;
+}
+
+@keyframes turn {
+  to {
+    rotate: 1turn;
+  }
 }
 
 .wave {
   display: flex;
+  gap: 2px;
   align-items: center;
-  gap: 1px;
-  height: 20px;
+  height: 18px;
 }
 
 .wave i {
-  width: 2px;
+  width: 2.5px;
+  border-radius: 2px;
   background: currentColor;
+}
+
+/* Rides on the card's corner. */
+.x {
+  position: absolute;
+  top: -11px;
+  right: -10px;
+  display: grid;
 }

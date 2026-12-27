@@ -1,22 +1,31 @@
 // The window of the collaboration bar: where it stands, whose the keyboard is, and what of it a picture must not show.
-import { clipboard, screen, type BrowserWindow, type Rectangle, type WebContents } from 'electron';
+import { clipboard, screen, systemPreferences, type BrowserWindow, type Rectangle, type WebContents } from 'electron';
 import { PANEL_ACTION, PANEL_ROLE, PANEL_STATE, type PanelRequest } from '../../common/capture.ts';
 import type { AgentdApi } from '../../common/c6.ts';
 import { i18n } from '../../common/i18n.ts';
 import { afterSeconds } from '../../common/sleep.ts';
 import { ORIGIN } from '../../common/ui.ts';
+import { type Region, within } from '../interactive-overlay.ts';
 import { captureBounds, releaseKeyWindow } from '../platform/index.ts';
 import type { MacAddon } from '../preview/window.ts';
 import { Bar, type BarPorts } from './bar.ts';
-import { panelLocation } from './entry.ts';
+import { asideLocation, inside, meets, panelLocation } from './entry.ts';
 import { sourceWindowId } from './frames.ts';
 import { isolated } from './media.ts';
 import type { SharedVoicePress } from '../../common/push-to-talk.ts';
-import type { BarAct, BarView } from '../../../../../protocol/ui-bridge/collaboration.mts';
+import type { BarAct, BarFields, BarView } from '../../../../../protocol/ui-bridge/collaboration.mts';
 import type { CollaborationState, PressPhase } from '../../../../../protocol/ui-bridge/desktop.mts';
 
-/** The panel at rest and the tallest it grows to (a review card with a proposal). */
-const WIDTH = 420, REST = 46, TALLEST = 170;
+/** The clear room the window keeps round its card, for the card's shadow and the ✕ on its edge (CollabBar.module.css). */
+const ROOM = { side: 14, top: 12, bottom: 18 };
+/** The window at rest and the tallest it grows to (a review card with a proposal). */
+const WIDTH = 420 + 2 * ROOM.side, REST = 42 + ROOM.top + ROOM.bottom, TALLEST = 170 + ROOM.top + ROOM.bottom;
+const POLL_MS = 1000 / 30;
+const SLIDE_MS = 160;
+/** How long the card stays aside after her last step. */
+const RETURN_MS = 700;
+/** Of a control larger than this only the middle, where she presses, has to be free. */
+const PRESSED = { width: 480, height: 96 };
 
 interface PanelOptions extends Pick<BarPorts, 'dictation' | 'draftTarget' | 'listensOn' | 'mayListen' | 'check' | 'log'> {
   preload: string;
@@ -46,6 +55,18 @@ export class CollaborationPanel {
   /** Where the panel was last put, and the bottom edge it grows up from. A frame that differs was moved by the user. */
   private placed: Rectangle | null = null;
   private bottom = 0;
+  /** Where the user dragged the bar, by its left and bottom edges: the next one opens there. */
+  private parked: { x: number; bottom: number } | null = null;
+  /** What of the page takes the pointer, in the window; everything else, and all of it while a button she presses is under it, lets clicks through. */
+  private solid: Region[] = [];
+  private held = false;
+  private through = false;
+  private poll: ReturnType<typeof setInterval> | null = null;
+  private targets: Rectangle[] = [];
+  /** Where the card stood before it made way, by its left and bottom edges. */
+  private home: { x: number; bottom: number } | null = null;
+  private slide: ReturnType<typeof setInterval> | null = null;
+  private homing: ReturnType<typeof setTimeout> | null = null;
   constructor(o: PanelOptions) {
     this.o = o;
   }
@@ -61,7 +82,80 @@ export class CollaborationPanel {
 
   private open(): BrowserWindow | null { return this.win && !this.win.isDestroyed() ? this.win : null; }
 
-  state(s: CollaborationState) { this.bar?.state(s); }
+  state(s: CollaborationState) {
+    this.bar?.state(s);
+    if (this.homing) clearTimeout(this.homing);
+    this.homing = this.home && s.phase !== 'acting' ? setTimeout(() => this.goHome(), RETURN_MS) : null;
+  }
+
+  /** The controls she acts on now, in DIP: the card makes way for them. */
+  makeWay(targets: Rectangle[]) {
+    this.targets = targets.map(({ x, y, width, height }) => {
+      const w = Math.min(width, PRESSED.width), h = Math.min(height, PRESSED.height);
+      return { x: x + (width - w) / 2, y: y + (height - h) / 2, width: w, height: h };
+    });
+    const win = this.open(), card = this.card();
+    this.reach();
+    if (!win || !card || this.held || !this.targets.some(t => meets(card, t))) return;
+    const to = asideLocation(screen.getDisplayMatching(card).workArea, card, this.targets, this.o.avoid());
+    if (!to) return;
+    const now = win.getBounds();
+    if (!this.home || this.moved(now)) this.home = { x: now.x, bottom: now.y + now.height };
+    this.glide(win, now.x + to.x - card.x, now.y + now.height + to.y - card.y);
+  }
+
+  private goHome() {
+    const win = this.open(), { home } = this;
+    this.home = null;
+    if (win && home && !this.held && !this.moved(win.getBounds())) this.glide(win, home.x, home.bottom);
+  }
+
+  /** The user put the window elsewhere since it was last placed; that place is kept for the next bar. */
+  private moved(now: Rectangle): boolean {
+    if (!this.placed || (now.x === this.placed.x && now.y === this.placed.y)) return false;
+    this.parked = { x: now.x, bottom: now.y + now.height };
+    return true;
+  }
+
+  private glide(win: BrowserWindow, x: number, bottom: number) {
+    this.still();
+    const from = win.getBounds(), start = performance.now(), fromBottom = from.y + from.height;
+    const step = () => {
+      if (this.open() !== win) return this.still();
+      const t = systemPreferences.getAnimationSettings().prefersReducedMotion ? 1 : Math.min(1, (performance.now() - start) / SLIDE_MS);
+      const e = 1 - (1 - t) ** 3, { width, height } = win.getBounds();
+      this.bottom = Math.round(fromBottom + (bottom - fromBottom) * e);
+      win.setBounds({ x: Math.round(from.x + (x - from.x) * e), y: this.bottom - height, width, height });
+      this.placed = win.getBounds();
+      if (t >= 1) this.still();
+    };
+    this.slide = setInterval(step, 1000 / 60);
+    step();
+  }
+
+  private still() {
+    if (this.slide) clearInterval(this.slide);
+    this.slide = null;
+  }
+
+  /** The card in DIP. */
+  card(): Rectangle | null {
+    const win = this.open(), card = this.solid[0];
+    if (!win || !card) return null;
+    const { x, y } = win.getBounds();
+    return { x: x + card.x, y: y + card.y, width: card.width, height: card.height };
+  }
+
+  private reach() {
+    const win = this.open();
+    if (!win) return;
+    const b = win.getBounds(), at = screen.getCursorScreenPoint(), card = this.card();
+    const under = !!card && this.targets.some(t => meets(card, t));
+    const through = !this.held && (under || !!this.slide || !this.solid.some(r => within(r, at.x - b.x, at.y - b.y)));
+    if (through === this.through) return;
+    this.through = through;
+    win.setIgnoreMouseEvents(through, { forward: true });
+  }
   notice(code: string, request?: PanelRequest) { this.bar?.notice(code, request); }
   /** Whether the microphone may be open can have changed. The recorder tells it from inside a take's start or end, so it is read after that. */
   refresh() { queueMicrotask(() => this.bar?.draw()); }
@@ -103,15 +197,16 @@ export class CollaborationPanel {
     // A bar dragged below the work area reaches past the tallest extent kept inside it.
     const grown = this.extent(win, TALLEST), now = win.getBounds();
     const x = Math.min(grown.x, now.x), y = Math.min(grown.y, now.y);
-    return captureBounds(screen, { x, y, width: Math.max(grown.x + grown.width, now.x + now.width) - x,
-      height: Math.max(grown.y + grown.height, now.y + now.height) - y });
+    return captureBounds(screen, { x: x + ROOM.side, y: y + ROOM.top,
+      width: Math.max(grown.x + grown.width, now.x + now.width) - x - 2 * ROOM.side,
+      height: Math.max(grown.y + grown.height, now.y + now.height) - y - ROOM.top - ROOM.bottom });
   }
   frame() { return this.open()?.getBounds() ?? null; }
   windowId() { return sourceWindowId(this.open()?.getMediaSourceId() ?? ''); }
   /** The panel at `height` with its bottom edge where it was left, kept inside the work area of its display. */
   private extent(win: BrowserWindow, height: number): Rectangle {
     const now = win.getBounds(), was = this.placed;
-    if (!was || now.x !== was.x || now.y !== was.y || now.height !== was.height) this.bottom = now.y + now.height;
+    if (!was || this.moved(now) || now.height !== was.height) this.bottom = now.y + now.height;
     const area = screen.getDisplayMatching(now).workArea;
     return { x: now.x, y: Math.max(area.y, Math.min(this.bottom, area.y + area.height) - height), width: now.width, height };
   }
@@ -129,11 +224,18 @@ export class CollaborationPanel {
       return;
     }
     const position = this.standby && old ? this.extent(old, REST) : null, unsent = this.standby ? this.bar!.unsent : '';
+    if (old) this.moved(old.getBounds());
     this.restart?.abort();
     this.restart = null;
     this.bar?.close();
     this.bar = this.win = this.handoff = this.view = this.placed = null;
-    this.standby = this.ready = false;
+    this.standby = this.ready = this.held = this.through = false;
+    this.solid = [];
+    this.home = null;
+    this.still();
+    if (this.poll) clearInterval(this.poll);
+    if (this.homing) clearTimeout(this.homing);
+    this.poll = this.homing = null;
     old?.destroy();
     if (!id) return;
     const win = this.win = isolated(this.o.preload, PANEL_ROLE, this.o.pages, { width: WIDTH, height: REST });
@@ -141,8 +243,11 @@ export class CollaborationPanel {
     // Leave the document centre open, especially when a draft and a source share the display.
     const area = screen.getDisplayNearestPoint(screen.getCursorScreenPoint()).workArea;
     const [width, height] = win.getSize();
-    const at = position ?? panelLocation(area, { width, height }, this.o.avoid());
+    const kept = this.parked && { x: this.parked.x, y: this.parked.bottom - height };
+    const at = position ?? (kept && inside(area, { x: kept.x + width / 2, y: kept.y + height / 2, width: 0, height: 0 }) ? kept : null) ?? panelLocation(area, { width, height }, this.o.avoid());
     win.setPosition(at.x, at.y);
+    this.placed = win.getBounds();
+    this.bottom = this.placed.y + this.placed.height;
     const current = () => this.open() === win;
     const input = (fields: Record<string, unknown>) => this.o.client.json('POST', '/live/input', { ...fields, session_id: id });
     const bar = this.bar = new Bar({
@@ -187,13 +292,22 @@ export class CollaborationPanel {
     win.on('blur', () => this.returning(win));
     win.on('closed', end);
     win.webContents.once('render-process-gone', end);
-    win.webContents.ipc.on(PANEL_ACTION, (_event, act: BarAct | 'ready', d: { text?: string; press?: PressPhase; height?: number }) => {
+    win.webContents.ipc.on(PANEL_ACTION, (_event, act: BarAct | 'ready', d: BarFields) => {
       if (!current()) return;
       if (act === 'ready') {
         this.ready = true;
         win.webContents.send(PANEL_STATE, this.view);
+        this.reach();
         win.showInactive();
-      } else if (act === 'size') this.fit(win, d.height!);
+        this.poll ??= setInterval(() => this.reach(), POLL_MS);
+      } else if (act === 'size') {
+        this.solid = d.solid!;
+        this.fit(win, d.height!);
+        this.reach();
+      } else if (act === 'hold') {
+        this.held = d.on!;
+        this.reach();
+      }
       else if (act === 'end') end();
       else if (act === 'mic' && !this.standby && !this.o.listensOn()) {
         // A take the hot key or 说话 opened in this bar goes on.

@@ -28,12 +28,22 @@ export interface BarView {
 }
 
 /** What the user did in the bar, with its own fields. `touch`: a key or a click in the field; `enter` and
- *  `leave`: the cursor came into it or left it. */
+ *  `leave`: the cursor came into it or left it. `size`: how high the page is and which of its rects take the pointer. `hold`: a
+ *  button went down in the page, or came up again. */
 export type BarAct = 'edit' | 'send' | 'touch' | 'enter' | 'leave' | 'mic' | 'undo' | 'stop' | 'confirm' | 'decline' | 'copy' | 'dismiss' | 'escape'
-  | 'restart' | 'end' | 'size';
+  | 'restart' | 'end' | 'size' | 'hold';
+
+/** What goes with an act. Rects are in the page's CSS px. */
+export interface BarFields {
+  text?: string;
+  press?: 'down' | 'up' | 'end';
+  height?: number;
+  solid?: { x: number; y: number; width: number; height: number }[];
+  on?: boolean;
+}
 
 /** `window.collaboration`, all that the bar's page can reach of the shell. */
 export interface BarBridge {
   onView(show: (view: BarView) => void): void;
-  act(act: BarAct, fields?: { text?: string; press?: 'down' | 'up' | 'end'; height?: number }): void;
+  act(act: BarAct, fields?: BarFields): void;
 }

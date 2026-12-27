@@ -31,7 +31,7 @@
     "mic": "押して話す",
     "finish": "完了",
     "stop": "終了",
-    "listening": "聞き取り中",
+    "listening": "聞いています。そのままどうぞ",
     "micError": "マイクの権限を確認",
     "sent": "受信しました",
     "no_live_window": "対象ウィンドウを前面に",

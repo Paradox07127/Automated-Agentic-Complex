@@ -9,16 +9,33 @@
   color: var(--ef-k-pp-text);
 }
 
-/* 快速输入 (.d-quick): 420 × 42, a 1.5 px grey ring outside. */
-.cap[data-size='lg'] {
-  width: 420px;
-  min-height: 42px;
-  padding: 0 var(--ef-sp-8) 0 var(--ef-sp-18);
-  border-radius: var(--ef-r-cap);
+/* The card her input stands on: 快速输入 and the collaboration bar. */
+.face {
+  box-sizing: border-box;
+  padding: var(--ef-sp-6);
+  border-radius: 21px;
+  background: var(--ef-paper);
+  color: var(--ef-k-pp-text);
   box-shadow:
-    var(--ef-shadow-kit-key),
-    0 0 0 1.5px var(--ef-k-ink-12-33);
+    0 6px 16px -6px rgb(0 0 0 / 42%),
+    0 0 0 1px color-mix(in srgb, var(--ef-k-pp-text) 22%, transparent);
   font: var(--ef-fw-regular) var(--ef-fs-title-2) / var(--ef-lh-h2) var(--ef-font-sans);
+}
+
+.own {
+  composes: cap face;
+  width: 420px;
+}
+
+/* One line keeps the buttons in its middle; more lines leave them at the last. */
+.cap:is([data-size='lg'], [data-size='row']) {
+  align-items: flex-end;
+  min-width: 0;
+  min-height: 30px;
+}
+
+.cap[data-size='row'] {
+  flex: 1;
 }
 
 /* The comm float's input (.g-input): 27 high, as wide as its row leaves. */
@@ -37,9 +54,9 @@
   outline-offset: var(--ef-sp-1);
 }
 
-/* The ring lies over the 1.5 px grey ring, so no grey shows inside it. */
-.cap[data-size='lg']:focus-within {
-  outline-offset: 0;
+/* Typing shows by the caret alone: the card has no other field. */
+.cap:is([data-size='lg'], [data-size='row']):focus-within {
+  outline: none;
 }
 
 /* A failed send: a red line down the left end. */
@@ -60,6 +77,11 @@
   min-width: 0;
 }
 
+/* With nothing before it, the words start where the card's other lines do. */
+.cap[data-size='row'] > .field:first-child {
+  margin-left: var(--ef-sp-8);
+}
+
 .ta {
   flex: 1;
   min-width: 0;
@@ -73,8 +95,10 @@
   outline: none;
 }
 
-.cap[data-size='lg'] .ta {
-  padding: var(--ef-sp-10) 0;
+.cap:is([data-size='lg'], [data-size='row']) .ta {
+  max-height: calc(4lh + 8px);
+  padding: var(--ef-sp-4) 0;
+  field-sizing: content;
 }
 
 .cap[data-size='sm'] .ta {
@@ -94,24 +118,26 @@
   pointer-events: none;
 }
 
-/* ↩ as the game's key cap (.g-key) on a dark face: it sends. */
 .send {
-  composes: hit from '../../../../ui/Parts.module.css';
-  position: relative;
-  display: inline-grid;
+  display: grid;
   flex: none;
   place-items: center;
-  min-width: 18px;
-  height: 18px;
-  /* ↩ draws high in its line: 4 px above brings its ink to the cap's middle. */
-  padding: var(--ef-sp-4) var(--ef-sp-4) 0;
-  border: var(--ef-lw-hair) solid var(--ef-k-bracket);
-  border-radius: var(--ef-r-keycap);
-  background: var(--ef-k-pp-text);
-  color: var(--ef-k-ink-gs);
-  font: var(--ef-fw-bold) var(--ef-fs-caption) / 1 var(--ef-font-num);
+  width: 27px;
+  height: 27px;
+  margin-bottom: 1.5px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: var(--ef-accent);
+  color: var(--ef-on-accent);
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--ef-k-pp-text) 25%, transparent);
+  animation: var(--fade-in) 160ms linear;
 }
 
-.send[aria-disabled] {
+.send:hover {
+  background: var(--ef-accent-press);
+}
+
+.send:disabled {
   opacity: 0.5;
 }

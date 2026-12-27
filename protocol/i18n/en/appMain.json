@@ -31,7 +31,7 @@
     "mic": "Hold to Talk",
     "finish": "Done",
     "stop": "End",
-    "listening": "Listening",
+    "listening": "Listening, just talk",
     "micError": "Check microphone access",
     "sent": "Received",
     "no_live_window": "Switch to the target window",

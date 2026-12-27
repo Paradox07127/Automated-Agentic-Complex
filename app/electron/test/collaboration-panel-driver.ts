@@ -42,9 +42,19 @@ export type Command =
   | { op: 'keyboard'; on: boolean }
   | { op: 'eval'; js: string }
   | { op: 'frame' }
+  /** The card in the window, in DIP. */
+  | { op: 'card' }
+  /** The controls she acts on. */
+  | { op: 'way'; targets: Electron.Rectangle[] }
+  /** The user drags the window by that much. */
+  | { op: 'drag'; x: number; y: number }
+  /** Whether clicks pass through the whole window. */
+  | { op: 'through' }
   | { op: 'posts' };
 
 const [preload, web, data, address] = process.argv.slice(-4);
+// Electron would show an uncaught error in a dialog on the user's screen.
+process.on('uncaughtException', (e) => { console.error(e); app.exit(1); });
 app.setPath('userData', data);
 app.dock?.hide();
 protocol.registerSchemesAsPrivileged([{ scheme: SCHEME, privileges: { standard: true, secure: true, supportFetchAPI: true } }]);
@@ -124,6 +134,14 @@ async function run(c: Command): Promise<unknown> {
     }
     case 'eval': return win().webContents.executeJavaScript(c.js);
     case 'frame': return { frame: panel.frame(), mask: panel.bounds() };
+    case 'card': return panel.card();
+    case 'way': panel.makeWay(c.targets); return null;
+    case 'drag': {
+      const { x, y, width, height } = win().getBounds();
+      win().setBounds({ x: x + c.x, y: y + c.y, width, height });
+      return null;
+    }
+    case 'through': return (panel as unknown as { through: boolean }).through;
     case 'posts': return posts;
   }
 }

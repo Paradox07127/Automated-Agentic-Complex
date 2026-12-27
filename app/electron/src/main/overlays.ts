@@ -62,7 +62,7 @@ export class Overlays {
   }
 
   start(p: { placer: AvatarPlacer; avatar: PhotoTarget; captureDir: string; captureSaved(file: string): void; live(): LiveStream | null; helper: HelperPort;
-    agentd: Pick<AgentdApi, 'request'>; log(line: string): void }): void {
+    acting(targets: Rectangle[]): void; agentd: Pick<AgentdApi, 'request'>; log(line: string): void }): void {
     const presses = this.o.mouseDowns;
     this.resize = new ResizeOverlayWindow(this.ports('resize', 'resize', { presses, target: p.placer }));
     this.photo = new PhotoOverlayWindow(this.ports('photo', 'camera', {
@@ -95,6 +95,7 @@ export class Overlays {
       helper: p.helper, helperY: traits().helperY, mainHeight: () => screen.getPrimaryDisplay().bounds.height,
       onGone: (id: string, reason: GoneReason) => tell('gone', { id, reason }, `id=${id} reason=${reason}`),
       onPressed: (id: string) => tell('pressed', { id }, `id=${id}`),
+      acting: p.acting,
     }));
     this.cards = new CardsOverlayWindow(this.ports('cards', 'cards', {}));
   }

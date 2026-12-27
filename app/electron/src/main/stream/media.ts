@@ -27,8 +27,8 @@ export function isolated(preload: string, role: string, answer: (request: Reques
   registered.add(role);
   partition.protocol.handle(SCHEME, answer);
   const win = new BrowserWindow({ ...size, show: false, frame: false, movable: true, resizable: false, fullscreenable: false,
-    type: role === PANEL_ROLE ? overlayOptions().type : undefined,
-    minimizable: false, maximizable: false, skipTaskbar: true, backgroundColor: '#202224',
+    minimizable: false, maximizable: false, skipTaskbar: true,
+    ...(role === PANEL_ROLE && { type: overlayOptions().type, transparent: true, hasShadow: false, backgroundColor: '#00000000' }),
     webPreferences: { session: partition, additionalArguments: [role], preload,
       nodeIntegration: false, sandbox: true, contextIsolation: true, backgroundThrottling: false } });
   win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));

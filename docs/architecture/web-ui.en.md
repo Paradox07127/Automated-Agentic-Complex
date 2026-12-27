@@ -344,10 +344,10 @@ Native loads each desktop panel by its hash: `stack.html#/<name>`. The `ROOTS` t
 
 #### `annotate`
 
-- Does: her marks over the windows of other apps: box, ring, arrow, label, pointer, line, arc, path, ink, highlight, hand, note, sketch (the kinds are listed in `protocol/ui-bridge/annotations.mts`). Only the close button takes a click; the marks of a step she carries out have none and take no click. When steps follow each other faster than a mark draws, it appears whole.
+- Does: her marks over the windows of other apps: box, ring, arrow, label, pointer, line, arc, path, ink, highlight, hand, note, sketch (the kinds are listed in `protocol/ui-bridge/annotations.mts`). Only the close button takes a click; the marks of a step she carries out have none and take no click. When steps follow each other faster than a mark draws, it appears whole. agentd gives the style with the `annotations` event: the character's ink (`ink`, one stroke under the control for each of her steps), a mouse pointer (`cursor`, setting `act_marks`, `MarkCursor.tsx`) or plain lines.
 - Entry: `stack.html#/annotate`, `AnnotateRoot.tsx`.
 - Data: bridge `annotate.onState`, `annotate.dismiss`, `desktop.notice`; the brush is in `inkBrush.ts`.
-- Tests: unit `annotate`, `ink-brush`.
+- Tests: unit `annotate`, `annotate-steps`, `ink-brush`.
 
 #### `bubble`
 
@@ -400,7 +400,7 @@ Native loads each desktop panel by its hash: `stack.html#/<name>`. The `ROOTS` t
 
 #### `collab`
 
-- Does: the collaboration bar: the input, the microphone, the card that waits for the user and her answer. All state is in the shell's `stream/bar.ts`; the page draws the whole state it gets and reports the height it takes.
+- Does: the collaboration bar: the input, the microphone, the card that waits for the user and her answer. All state is in the shell's `stream/bar.ts`; the page draws the whole state it gets and reports its height and the areas that take clicks. While she acts it is a small pill. The window is clear and lets clicks through wherever the pointer is not on the card; when a control she acts on is under the card, `stream/panel.ts` lets clicks through at once, moves the window aside, and moves it back when the action is over.
 - Entry: `stack.html#/collab`, `CollabBar.tsx`. It opens in a session of its own, with the language in its address.
 - Data: `window.collaboration` alone (`protocol/ui-bridge/collaboration.mts`): `onView` gets the state, `act` tells what the user did. There is no `window.agenticComplex` and no call to agentd.
 - Tests: `app/electron/test/collaboration-panel.test.ts` (the real page in a hidden window), `collaboration-bar.test.ts` (the rules).

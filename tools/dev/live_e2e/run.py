@@ -308,7 +308,7 @@ class Harness:
     def end_session(self):
         if self.bar:
             try:
-                self.bar.evaluate("document.querySelector('#end').click()")
+                self.bar.evaluate("document.querySelector('#end button').click()")
             except (OSError, RuntimeError):
                 pass
             wait(lambda: not (self.live_state() or {}).get('on'), 10, 0.2)
@@ -455,10 +455,12 @@ class Harness:
       let last = '';
       const shown = s => !!document.querySelector(s);
       const note = () => {
-        const s = document.querySelector('#reply, #status');
-        const r = {t: Date.now() / 1000, text: s?.textContent ?? '', reply: shown('#reply'), progress: s?.dataset.tone === 'progress',
+        const s = document.querySelector('#status');
+        // While she acts, an answer stands above her step.
+        const text = [document.querySelector('#reply'), s].filter(Boolean).map(e => e.textContent).join('\\n');
+        const r = {t: Date.now() / 1000, text, reply: shown('#reply'), progress: s?.dataset.tone === 'progress',
           review: shown('#review'), manual: shown('#manual'), interrupt: shown('#interrupt'), standby: shown('#restart'),
-          resting: document.querySelector('b').title || ''};
+          resting: document.querySelector('section')?.title || ''};
         const key = JSON.stringify({...r, t: 0});
         if (key !== last) { last = key; rec.push(r); }
       };
@@ -495,6 +497,9 @@ class Harness:
     def submit(self, text):
         """Sends `text` from the bar's input; the Enter's time. A card that hides the input is answered, then one retry."""
         for attempt in (1, 2):
+            if self.bar.evaluate("!!document.querySelector('[data-pill=works]')"):
+                self.bar.click(*self.center('#status'))
+                wait(lambda: self.bar.evaluate("!!document.querySelector('#request')"), 3, 0.05)
             self.bar.click(*self.center('#request'))
             if self.bar.evaluate("document.querySelector('#request').value"):
                 self.bar.select_all()
@@ -513,6 +518,8 @@ class Harness:
                 self.settle(None, 60)
         enter = time.time()
         self.bar.key('Enter', 'Enter', 13, '\r')
+        # The shell hands the keyboard back, which blurs the field. The bar never had it here (README), so no blur comes.
+        self.bar.evaluate("document.querySelector('#request')?.blur()")
         return enter
 
     def answer_card(self, approve):
@@ -613,7 +620,7 @@ class Harness:
             if 'bar' not in times:
                 if self.attach_bar():
                     times['bar'] = now
-            if 'bar' in times and 'ready' not in times and self.bar.evaluate("!!document.querySelector('#end')?.getAttribute('aria-label')"):
+            if 'bar' in times and 'ready' not in times and self.bar.evaluate("!!document.querySelector('#end button')?.getAttribute('aria-label')"):
                 times['ready'] = time.time()
             if 'on' not in times and (self.live_state() or {}).get('on'):
                 times['on'] = time.time()

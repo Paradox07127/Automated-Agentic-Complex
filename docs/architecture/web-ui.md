@@ -344,10 +344,10 @@ scripts/    i18n.mjs  i18n-types.mjs  route-contract.ts
 
 #### `annotate`
 
-- 作用：她在别的应用窗口上画的标注：框、圈、箭头、标签、指针、线、弧、路径、笔迹、高亮、手、便签、草图（种类表在 `protocol/ui-bridge/annotations.mts`）。只有关闭按钮接收点击；她操作时的标注没有关闭按钮，不接收任何点击。连续操作快于画一笔的时间时，标注直接以画完的样子出现。
+- 作用：她在别的应用窗口上画的标注：框、圈、箭头、标签、指针、线、弧、路径、笔迹、高亮、手、便签、草图（种类表在 `protocol/ui-bridge/annotations.mts`）。只有关闭按钮接收点击；她操作时的标注没有关闭按钮，不接收任何点击。连续操作快于画一笔的时间时，标注直接以画完的样子出现。样式由 agentd 随 `annotations` 事件给出：角色的墨迹（`ink`，她的每一步只画目标下面一笔）、鼠标指针（`cursor`，设置 `act_marks`，`MarkCursor.tsx`）或普通线条。
 - 入口：`stack.html#/annotate`，`AnnotateRoot.tsx`。
 - 数据：桥 `annotate.onState`、`annotate.dismiss`、`desktop.notice`；笔刷在 `inkBrush.ts`。
-- 测试：单测 `annotate`、`ink-brush`。
+- 测试：单测 `annotate`、`annotate-steps`、`ink-brush`。
 
 #### `bubble`
 
@@ -400,7 +400,7 @@ scripts/    i18n.mjs  i18n-types.mjs  route-contract.ts
 
 #### `collab`
 
-- 作用：协作栏：输入框、麦克风、等你点的卡片和她的回答。状态都在外壳的 `stream/bar.ts`，页面只画它给的整份状态，把窗口高度报回去。
+- 作用：协作栏：输入框、麦克风、等你点的卡片和她的回答。状态都在外壳的 `stream/bar.ts`，页面只画它给的整份状态，把高度和接收点击的区域报回去。她操作时页面缩成一小条。窗口是透明的，指针不在卡片上时点击穿过去；她要操作的控件在卡片下面时，`stream/panel.ts` 立即让点击穿过、把窗口移开，操作结束后移回。
 - 入口：`stack.html#/collab`，`CollabBar.tsx`。它在自己的会话里打开，语言写在地址里。
 - 数据：只有 `window.collaboration`（`protocol/ui-bridge/collaboration.mts`）：`onView` 收状态，`act` 报用户做了什么；没有 `window.agenticComplex`，不调 agentd。
 - 测试：`app/electron/test/collaboration-panel.test.ts`（隐藏窗口里的真页面）、`collaboration-bar.test.ts`（规则）。

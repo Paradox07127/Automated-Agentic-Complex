@@ -5,8 +5,8 @@ import type { Rectangle } from 'electron';
 import { launchPanel, NO_PANEL, type PanelDriver } from './collaboration-panel-harness.ts';
 import { sleep, until } from './wait.ts';
 
-/** The bar's size at rest. A display scaled by a fraction gives it up to 3 px more on Windows; `open` measures it. */
-const REST = { width: 420, height: 46 };
+/** The bar's window at rest: a card of 420 × 42 with clear room round it. A display scaled by a fraction gives it up to 3 px more on Windows; `open` measures it. */
+const REST = { width: 448, height: 72 };
 let rest: { width: number; height: number } | null = null;
 const options = { skip: NO_PANEL };
 let panel: PanelDriver;
@@ -34,8 +34,14 @@ async function open() {
 const shown = (selector: string) => page<boolean>(`!!document.querySelector(${JSON.stringify(selector)})?.offsetParent`);
 /** The page draws what the shell last sent: a control comes a moment after what brings it. */
 const there = (selector: string) => until(3, () => shown(selector));
-async function type(text: string) {
+/** While she acts the bar is a pill; a click on its words brings the field. */
+async function unfold() {
+  await until(3, async () => await shown('#request') || await shown('button#status'));
+  if (!await shown('#request')) await click('button#status');
   await there('#request');
+}
+async function type(text: string) {
+  await unfold();
   await page(`(() => { const i = document.querySelector('#request'); i.focus();
     Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value').set.call(i, ${JSON.stringify(text)});
     i.dispatchEvent(new Event('input', { bubbles: true })); })()`);
@@ -50,8 +56,8 @@ async function posted(phase: string) {
   assert.ok(await until(3, async () => (await phases()).includes(phase)), `${phase} reached agentd: ${await phases()}`);
 }
 /** The row's parts that are cut short or reach past its padding. */
-const CUT = `[...document.querySelectorAll('main *')].filter(e => e.offsetParent && e.offsetWidth > 1 && !e.matches('textarea, [data-stub=Icon], #summary, #reply, [aria-hidden]') &&
-  (e.scrollWidth > e.clientWidth && getComputedStyle(e).overflowX !== 'visible' || e.getBoundingClientRect().right > innerWidth - 9)).map(e => e.id || e.className || e.tagName)`;
+const CUT = `[...document.querySelectorAll('main *')].filter(e => e.offsetParent && e.offsetWidth > 1 && !e.matches('textarea, [data-stub=Icon], #summary, #reply, #end, #end *, [aria-hidden]') &&
+  (e.scrollWidth > e.clientWidth && getComputedStyle(e).overflowX !== 'visible' || e.getBoundingClientRect().right > innerWidth - 14)).map(e => e.id || e.className || e.tagName)`;
 const status = () => page<string>(`document.querySelector('#status, #reply')?.textContent ?? ''`);
 
 test('a review card grows the bar, keeps its mask, and approve or decline return it to rest', options, async () => {
@@ -65,6 +71,8 @@ test('a review card grows the bar, keeps its mask, and approve or decline return
     assert.equal(await shown('#review'), true);
     await click(choice);
     await posted(choice === '#approve' ? 'confirm' : 'decline');
+    assert.ok(await until(3, async () => !await shown('#review')), 'after ' + choice + ' ' + await status());
+    await panel.send({ op: 'notice', code: 'ready' });
     assert.deepEqual(await resting('after ' + choice), rest);
   }
 });
@@ -111,6 +119,82 @@ test('a review or manual card that comes while the user records shows once the r
   }
 });
 
+test('while she acts the bar is a pill with the stop control; a click brings the field, which folds away again when left empty', options, async () => {
+  const width = () => page<number>(`document.querySelector('[data-solid]').offsetWidth`);
+  await open();
+  assert.equal(await width(), 420);
+  await panel.send({ op: 'notice', code: 'acting', request: { token: 'p1', label: '正在填写「城市」' } });
+  assert.ok(await until(3, async () => !await shown('#request') && await width() < 330), String(await width()));
+  assert.equal(await shown('#interrupt'), true);
+  const steps = '✓ 点了「保存并继续」 · 点了「填写报名信息」 · 点了「提交给审核人」';
+  await panel.send({ op: 'notice', code: 'acting', request: { token: 'p1', label: steps } });
+  assert.ok(await until(3, async () => await status() === steps));
+  assert.deepEqual(await page(CUT), [], 'the newest step is last and stays in view');
+  await click('button#status');
+  assert.ok(await until(3, () => shown('#request')), 'the field is there');
+  await page(`document.querySelector('#request').focus()`);
+  await type('备注写靠窗');
+  await page(`document.querySelector('#request').blur()`);
+  await sleep(900);
+  assert.equal(await shown('#request'), true, 'a draft keeps the field');
+  await type('');
+  await page(`document.querySelector('#request')?.blur()`);
+  assert.ok(await until(3, async () => !await shown('#request')), 'left empty it is a pill again');
+  await panel.send({ op: 'notice', code: 'ready' });
+  await resting('her work ended');
+});
+
+test('an answer given while she acts stands whole above her step, in the pill and beside the field', options, async () => {
+  const answer = '审核在左边第二个，旁边是保存。点它会先弹出一张确认单，你可以在那里改城市和备注，也可以直接退回去，表里填过的内容都会留着。';
+  const read = () => page<string[]>(`['#reply', '#status'].map(s => document.querySelector(s)?.textContent ?? '')`);
+  const whole = () => page<boolean>(`(() => { const e = document.querySelector('#reply'); return e.scrollHeight <= e.clientHeight && e.scrollWidth <= e.clientWidth; })()`);
+  await open();
+  await panel.send({ op: 'notice', code: 'acting', request: { token: 'p2', label: `${answer}\n✓ 城市 · 电话` } });
+  assert.ok(await until(3, async () => (await read())[1] === '✓ 城市 · 电话'), JSON.stringify(await read()));
+  assert.equal((await read())[0], answer);
+  assert.equal(await shown('#request'), false, 'still the pill');
+  assert.equal(await whole(), true);
+  await sized('the window grew with it', r => r.height > rest!.height);
+  assert.deepEqual(await page(CUT), []);
+  await click('button#status');
+  assert.ok(await there('#request'));
+  assert.deepEqual(await read(), [answer, '✓ 城市 · 电话']);
+  await panel.send({ op: 'notice', code: 'acting', request: { token: 'p2', label: `${answer}\n` } });
+  assert.ok(await until(3, async () => (await read())[1] === '处理中'), 'no step yet');
+  assert.equal((await read())[0], answer);
+  await panel.send({ op: 'notice', code: 'ready' });
+});
+
+test('the bar makes way for the control she acts on, lets her click through meanwhile, and goes back afterwards', options, async () => {
+  const card = () => panel.send<Rectangle>({ op: 'card' });
+  await open();
+  await until(3, async () => await card() !== null);
+  const home = (await frame()).frame, at = await card();
+  assert.deepEqual([at.width, at.height], [420, 42]);
+  const target = { x: at.x + 100, y: at.y + 10, width: 90, height: 24 };
+  await panel.send({ op: 'state', state: { phase: 'acting' } });
+  await panel.send({ op: 'way', targets: [target] });
+  assert.equal(await panel.send({ op: 'through' }), true, 'at once, before it has moved');
+  assert.ok(await until(3, async () => { const c = await card(); return c.y + c.height <= target.y || c.y >= target.y + target.height || c.x >= target.x + target.width || c.x + c.width <= target.x; }));
+  await panel.send({ op: 'way', targets: [] });
+  await sleep(300);
+  assert.notDeepEqual((await frame()).frame, home, 'it stays aside between two steps');
+  await panel.send({ op: 'state', state: { phase: 'sharing' } });
+  assert.ok(await until(3, async () => JSON.stringify((await frame()).frame) === JSON.stringify(home)), JSON.stringify([await frame(), home]));
+});
+
+test('a dragged bar stays where the user put it, also after a card grew it, and the next one opens there', options, async () => {
+  const at = await open();
+  await panel.send({ op: 'drag', x: -60, y: -90 });
+  await panel.send({ op: 'notice', code: 'review', request: { token: 'd1', label: '打开 example.com？' } });
+  await sized('review', r => r.height > at.height);
+  await panel.send({ op: 'notice', code: 'ready' });
+  const put = await resting('after the card');
+  assert.deepEqual([put.x, put.y], [at.x - 60, at.y - 90]);
+  const next = await open();
+  assert.deepEqual([next.x, next.y], [put.x, put.y]);
+});
+
 test('while she acts beside a draft Esc twice stops her and neither ends nor loses the draft', options, async () => {
   const esc = () => page(`void document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))`);
   await open();
@@ -134,6 +218,7 @@ test('stop stays in reach while she acts and the user records or is refused, and
     const acting = { op: 'notice', code: 'acting', request: { token: 'busy', label: '正在填写' } } as const;
     await panel.send(acting);
     assert.ok(await until(3, () => shown('#interrupt')));
+    await unfold();
     await page(`document.querySelector('#mic').click()`);
     assert.ok(await until(3, () => page<boolean>(`document.querySelector('#mic').getAttribute('aria-pressed') === 'true'`)));
     assert.equal(await shown('#interrupt'), true, 'while the user records');
@@ -270,7 +355,7 @@ test('a text and an approval queued before a pause never reach agentd, not even 
 test('an end agentd does not take is sent once more and then stops sharing here; a taken end stops nothing here', options, async () => {
   const ends = async (from: number) => (await phases()).slice(from).filter(p => p === 'end' || p.startsWith('withdraw'));
   // End destroys the page: click after this script has answered.
-  const end = () => page(`setTimeout(() => document.querySelector('#end').click(), 0)`);
+  const end = () => page(`setTimeout(() => document.querySelector('#end button').click(), 0)`);
   await open();
   await panel.send({ op: 'answer', phase: 'end', status: 503 });
   let before = (await phases()).length;
@@ -308,7 +393,7 @@ test('the talk key goes to the bar as soon as it is there, and to chat once the 
   await panel.send({ op: 'show', standby: true });
   assert.ok(await until(3, () => shown('#restart')));
   assert.equal(await panel.send({ op: 'routes' }), false);
-  await page(`setTimeout(() => document.querySelector('#end').click(), 0)`);
+  await page(`setTimeout(() => document.querySelector('#end button').click(), 0)`);
   assert.ok(await until(3, async () => await frame().then(f => f.frame === null)));
   assert.equal(await panel.send({ op: 'routes' }), false);
 });

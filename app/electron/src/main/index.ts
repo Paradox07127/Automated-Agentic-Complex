@@ -1013,7 +1013,7 @@ const collaboration: CollaborationPanel = new CollaborationPanel({
 
 function collaborationAreas(): KeepClearRect[] {
   if (!collaborating || hostLink.hidden) return [];
-  const panel = collaboration.frame();
+  const panel = collaboration.card();
   const areas: KeepClearRect[] = panel ? [{ kind: 'dialog', frame: space.fromDip(panel) }] : [];
   for (const frame of overlays.annotation?.occupied() ?? []) areas.push({ kind: 'control', frame });
   return areas;
@@ -1806,6 +1806,7 @@ void app.whenReady().then(async () => {
     helper.start();
     placer.start();
     overlays.start({ placer, avatar: hostLink, captureDir: CAPTURE_DIR, live: () => live, helper, agentd: agentdClient, log: companionLog,
+      acting: targets => collaboration.makeWay(targets),
       captureSaved: (file) => {
         const saved = new Notification({ title: i18n.t('appMain:capture.saved'), body: file });
         saved.on('click', () => shell.showItemInFolder(join(CAPTURE_DIR, file)));

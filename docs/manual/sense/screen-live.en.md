@@ -59,14 +59,15 @@ A confirmation covers only that one step. You can edit the text on the card. Aft
 
 | Control | What it does |
 | --- | --- |
-| Dot | Yellow means a collaboration is running. Hold the pointer over it to see the scope or “Standing by” |
 | Input box | Return sends. Shift+Return starts a new line |
 | Microphone | Hold it to talk and release to finish, or click once and it finishes when you stop talking for a moment. Click again to finish right away, or press Esc to cancel. Up to 2 minutes. While a collaboration runs, what you say with {key:hk_ptt} also goes to the bar. The sentence normally goes out when you finish. To review it first, click the input box before speaking, then edit the text and press Return |
 | “Cancel”, “Undo” | Drop this recording, or clear the text just recognized |
-| “Stop” | Stops what she is doing. The collaboration goes on |
-| “End” | Ends the whole collaboration |
+| Dark round key ■ | Stops what she is doing. The collaboration goes on |
+| ✕ on the top right corner | Ends the whole collaboration |
 
-You can drag the collaboration bar away. It never appears in the picture she sees. If you cannot find it, hold the pointer over her and click “Collaboration Bar”.
+While she acts, the bar shrinks to a small strip that says what she is doing. Click the strip to add something: it opens, keeps what you half typed, and shrinks again when you leave it empty. When the place she has to click is under the bar, the bar moves away first and comes back when she is done.
+
+Hold the pointer over the bar to see the scope or “Standing by”. You can drag it away, and it opens there next time. It never appears in the picture she sees. If you cannot find it, hold the pointer over her and click “Collaboration Bar”.
 
 ## Talk without pressing a key
 
@@ -107,6 +108,7 @@ If the network drops, she reconnects once by herself and goes on with unfinished
 | [Collaboration Model](app:features/liveModel) | “GPT-6.1 Terra” (default) or “GPT-6 Luna”. You can choose only with an OpenAI key |
 | [Keep Listening While Collaborating](app:features/liveOpenMic) | Off (default). When on, she listens again after she speaks, without a key |
 | [Desktop Annotation Style](app:features/liveAppearance) | “Match Page” (default) makes the font and colors close to the content around them; “Game” uses the look of the game. Choose before you start |
+| [Pointing Style](app:features/actMarks) | “Brush” (default) draws one stroke under the place she works on; “Mouse Pointer” shows a yellow pointer that moves there and clicks. It is the same when she operates the computer from chat |
 
 ## Privacy and cost
 
@@ -199,7 +201,7 @@ If web access is off, or the search service is missing or has no key, she tells 
 
 - Notes and drawings stay on the screen until you close them, they are replaced, the screen changes, or the collaboration ends.
 - Hold the pointer over one to close it alone.
-- Circles and check marks drawn while she acts disappear after a while.
+- The stroke or the yellow pointer shown while she acts disappears after a while and never blocks your clicks.
 - All of these float over the screen and are never written into your files.
 
 ## Collaboration scope in detail

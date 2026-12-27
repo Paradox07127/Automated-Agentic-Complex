@@ -9,6 +9,7 @@ import {
 import type { Box } from '../common/c3.ts';
 import { sameBounds } from '../common/capture.ts';
 import type { StreamEvent } from '../common/page.ts';
+import type { Rectangle } from 'electron';
 import { type Point, type Rect, type ScreenInfo, screenFor } from '../common/placement.ts';
 import { PushSource } from '../common/push.ts';
 import { type RawWindow, readWindows } from '../common/surfaces.ts';
@@ -38,6 +39,8 @@ interface AnnotationOverlayOptions extends OverlayOptions {
    *  function is called. */
   mouseDowns(listener: (at: Point) => void): () => void;
   onPressed(id: string): void;
+  /** The controls her step is on now, in DIP; none once it is over. */
+  acting(targets: Rectangle[]): void;
 }
 
 const WINDOW_POLL_MS = 250;
@@ -137,6 +140,7 @@ export class AnnotationOverlayWindow extends InteractiveOverlay<AnnotationOverla
 
   /** The last mark went. A window that showed text goes with it, or her pictures would leave it out as private. */
   private emptied(): void {
+    this.o.acting([]);
     if (!this.needed || !this.visible || this.hadText) return this.end();
     this.states.send({ annotations: [] });
     this.regions = [];
@@ -149,6 +153,7 @@ export class AnnotationOverlayWindow extends InteractiveOverlay<AnnotationOverla
 
   protected end(): void {
     this.list = [];
+    this.o.acting([]);
     this.states.send({ annotations: [] });
     this.style = null;
     this.visible = null;
@@ -247,6 +252,7 @@ export class AnnotationOverlayWindow extends InteractiveOverlay<AnnotationOverla
     const placed = placeAnnotations(this.list, this.windows, start).placed;
     this.targets = placed.filter(a => !a.fading && ['box', 'sketch', 'pointer'].includes(a.kind)).map(a => this.placement(a.rect));
     if (!placed.some(a => a.text)) this.textBoxes = [];
+    this.o.acting(placed.filter(a => a.act && !a.fading && ['box', 'pointer', 'arrow'].includes(a.kind)).map(a => this.o.toDip(this.placement(a.rect))));
     this.states.send({ annotations: placed.map((a) => pageAnnotation(a, space)), ...(this.style && { style: this.style }) });
   }
 }

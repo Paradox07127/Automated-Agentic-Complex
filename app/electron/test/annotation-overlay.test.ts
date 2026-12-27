@@ -22,7 +22,7 @@ const ON_WINDOW = read([{ id: 'w1', kind: 'ring', rect: { x: 10, y: 20, width: 1
 function overlayWith(screens: ScreenInfo[] = [MAIN], scale = () => 1) {
   const { win, calls, emit } = fakeWindow(44);
   let ops: ReadonlyMap<string, (args: unknown[], page: PageSession) => unknown> = new Map();
-  const gone: Array<[string, GoneReason]> = [];
+  const gone: Array<[string, GoneReason]> = [], acting: unknown[][] = [];
   let windows: unknown[] = [{ window_id: 7, pid: 9, bounds: { x: 300, y: 200, width: 800, height: 600 } }];
   const overlay = new AnnotationOverlayWindow({
     url: 'agentic-complex-ui://app/stack.html#/annotate',
@@ -36,12 +36,12 @@ function overlayWith(screens: ScreenInfo[] = [MAIN], scale = () => 1) {
     helperY: appKitY, mainHeight: () => 900,
     onGone: (id, reason) => gone.push([id, reason]),
     mouseDowns: () => () => {},
-    onPressed: () => {},
+    onPressed: () => {}, acting: (targets) => acting.push(targets),
   });
   const pushed: unknown[] = [];
   const page = new PageSession((_sub, _stream, _kind, payload) => { if (payload) pushed.push(JSON.parse(payload.data)); });
   const call = (op: string, ...args: unknown[]) => ops.get(op)!(args, page);
-  return { overlay, calls, call, emit, pushed, gone, win, setWindows: (w: unknown[]) => { windows = w; } };
+  return { overlay, calls, call, emit, pushed, gone, acting, win, setWindows: (w: unknown[]) => { windows = w; } };
 }
 
 test('a label stays private while it may still be on the compositor, even after replacement', () => {
@@ -130,4 +130,16 @@ test('a page that is gone or hung takes every annotation down and tells agentd `
     o.emit(event);
     assert.deepEqual([o.overlay.open, o.calls.at(-1), o.gone], [false, 'destroy', [['a1', 'overlay_lost'], ['w1', 'overlay_lost']]], event);
   }
+});
+
+test('it tells which controls her step is on, and that there are none once the step is over', () => {
+  const { overlay, acting } = overlayWith();
+  try {
+    overlay.set([{ ...BOX[0]!, act: true }]);
+    assert.deepEqual(acting.at(-1), [{ x: BOX[0]!.rect.x, y: BOX[0]!.rect.y, width: BOX[0]!.rect.w, height: BOX[0]!.rect.h }]);
+    overlay.set([{ ...BOX[0]!, act: true, fading: true }]);
+    assert.deepEqual(acting.at(-1), []);
+    overlay.set(BOX);
+    assert.deepEqual(acting.at(-1), [], 'a mark that only explains moves nothing');
+  } finally { overlay.stop(); }
 });

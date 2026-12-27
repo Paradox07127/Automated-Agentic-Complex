@@ -33,6 +33,12 @@
   flex: none;
 }
 
+/* In the middle of a line's height, at the last of several. */
+.box[data-kind='capsule'] :is(.mic, [data-icon='g-window']) {
+  display: inline-flex;
+  margin-bottom: 1.5px;
+}
+
 /* The error bar, dark in both themes; its button wraps under the words when the line is full. */
 .err [data-stub='ErrBar'] {
   flex-wrap: wrap;

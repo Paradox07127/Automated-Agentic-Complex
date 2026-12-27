@@ -103,6 +103,12 @@ export function QuickInputBox(p: QuickInputBoxProps) {
 
   const err = p.error;
   const inRow = p.kind === 'row';
+  const mic = p.voice && (
+    <span className={styles.mic} {...p.voice.keys}>
+      <IconBtn icon="mic" shape="disc" pressed={p.voice.state != null}
+        label={p.voice.state ? t(p.voice.state === 'held' ? 'dock.talkHoldDraft' : 'dock.talkTapDraft') : t('shared.voiceInput')} />
+    </span>
+  );
   return (
     <div className={styles.box} role="dialog" aria-label={t('shared.quickInput')} data-err={err ? err.reason : undefined} data-kind={p.kind} data-region="">
       {p.attachment}
@@ -120,20 +126,16 @@ export function QuickInputBox(p: QuickInputBoxProps) {
             failed={err != null}
             onChange={p.onText}
             onKeyDown={onKey}
+            lead={!inRow && mic}
             keys={
               inRow && !p.voice?.state && !p.attach ? null : (
                 <>
-                  {p.voice && (
-                    <span style={{ display: 'contents' }} {...p.voice.keys}>
-                      <IconBtn icon="mic" shape="disc" pressed={p.voice.state != null}
-                        label={p.voice.state ? t(p.voice.state === 'held' ? 'dock.talkHoldDraft' : 'dock.talkTapDraft') : t('shared.voiceInput')} />
-                    </span>
-                  )}
+                  {inRow && mic}
                   {onAttach && <IconBtn icon="g-window" shape="disc" label={t('quickInput.attachWindow')} pressed={p.attach} onClick={() => onAttach(!p.attach)} />}
                 </>
               )
             }
-            send={inRow ? undefined : { label: t('quickInput.sendMessage'), disabled: !said || p.sending, onSend: press }}
+            send={inRow || !said ? undefined : { label: t('quickInput.sendMessage'), disabled: p.sending, onSend: press }}
           />
         </PowerState>
         {inRow && (
