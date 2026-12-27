@@ -209,6 +209,7 @@ def run(args, secret_store, stages):
     server.timed_held = False
     enter("memory")
     start_optional(server, "finish_removals", server.finish_removals)
+    start_optional(server, "finish_erasures", server._finish_erasures)
     if light:
         start_optional(server, "memory_pipeline", server.character_agent.memory_pipeline.start)
     if plugins.on("daily_brief"):

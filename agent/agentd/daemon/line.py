@@ -99,6 +99,7 @@ class Line(threading.Event):
         self.running = None  # what a page that opens now shows of the turn
         self.forgotten = False  # its conversation was deleted before it ended
         self.answer = None  # the StreamedReply its run writes to
+        self.facts = {}
         self.consent = None  # the consent epoch it may use, once it is read
         self.kinds = set()  # of the live context its model was given
         self.context_cut = self.user_cut = False  # who cut it
@@ -124,7 +125,7 @@ class Line(threading.Event):
         if self.consent is not None and self.consent != daemon.consent.snapshot()[1]:
             daemon.sync_privacy()  # a revocation applies now and cuts each live line as context_cleared
             return True
-        return self.is_set() or daemon.turn_generation != self.generation
+        return self.is_set() or daemon.turn_generation != self.generation or self.line_id in daemon._erased
 
     def end_glance(self, ended):
         over, self.glance_over = self.glance_over, None
@@ -160,6 +161,7 @@ class Line(threading.Event):
         if self.source in ("text", "voice"):
             self._record("", "failed", time.time(), begin=True)
         _, self.consent = daemon.sync_privacy()
+        daemon._finish_erasures()
         if self.recheck is not None and not self.recheck():
             self.set()
             return
@@ -174,6 +176,7 @@ class Line(threading.Event):
         try:
             if prepared is not None:
                 self.end = prepared.final_item_id, list(prepared.guide_actions)
+                self._use_facts(prepared)
             speech = daemon.speech
             if self.side and speech is not None:
                 self._wait_while(speech.busy, time.monotonic() + SIDE_SPEECH_WAIT)
@@ -254,6 +257,18 @@ class Line(threading.Event):
                     daemon._looks.add(retry)
                 wait = retry
 
+    def _use_facts(self, reply):
+        facts = reply.facts
+        knowledge = self.trace.get("knowledge")
+        if not facts and knowledge is not None and knowledge.fact_ids() - self.facts.keys():
+            facts = knowledge.facts()
+        if not facts:
+            return
+        memory = self.daemon.memory
+        with memory.lock:
+            self.facts.update((fact["fact_id"], (fact["version"], fact["text"])) for fact in facts)
+            memory.reading[self.line_id] = self.facts.keys()
+
     def generate(self, prepare):
         """(its reply, the thread that still writes it or None). A line that tells a result has its reply whole, or None when
         no model gave one."""
@@ -269,8 +284,6 @@ class Line(threading.Event):
 
         def settled():
             self.end = streamed.final_item_id, list(streamed.guide_actions)
-            if not streamed.memory_changed:
-                self.daemon._use_facts(self, streamed.facts)
         streamed.settled = settled
 
         def write():
@@ -305,7 +318,7 @@ class Line(threading.Event):
                 if self.stale():  # stopped while waiting: no paid model call
                     state = "cancelled"
                     self._record("", state, started_at)
-                    self._tell("", [], final=True)
+                    self._tell("", [], final=True, error="context_cleared" if self.context_cut else None)
                     daemon._cancel_acked(trace)
                     return
             markers, spoken, raw, intents = MarkerStream(), self.spoken, [], []
@@ -369,8 +382,11 @@ class Line(threading.Event):
                         self._heard_of(unsounded("".join(spoken)).strip())
                     if self.utterance_id is None or self.reopens is not None:
                         self.reopens = None
-                        remember(daemon._voiced_lines, line_id, self, LINE_ENTRIES)
-                        relay, self.utterance_id = daemon._begin_utterance(line_id, generation, trace["trace_id"], policy)
+                        with daemon._turn_lock:
+                            if self.is_set() or line_id in daemon._erased:
+                                return
+                            remember(daemon._voiced_lines, line_id, self, LINE_ENTRIES)
+                            relay, self.utterance_id = daemon._begin_utterance(line_id, generation, trace["trace_id"], policy)
                         if relay is None:
                             return
                         self.parts.append(Part(self.parts[-1].end if self.parts else 0, relay, self.utterance_id))
@@ -432,19 +448,14 @@ class Line(threading.Event):
             self.held = self.held or daemon.speech is not None and not daemon._text_only(source) \
                 and (not daemon.voice.voiced() or self.quiet)
             if scripted is None:
-                from character_agent.presentation import StreamedReply
-                if isinstance(prepared, StreamedReply):
-                    with daemon._write_lock:
-                        daemon._turn_facts = None
-                else:
-                    daemon._use_facts(self, prepared.facts)
                 stream = prepared.stream(self.text, "")
             else:
                 stream = (scripted,)
             progressed = -PROGRESS_GAP
             try:
                 if self.stale():
-                    self.set()
+                    if line_id not in daemon._erased:
+                        self.set()
                     stream = iter(())
                 for delta in stream:
                     if self.stale():
@@ -495,7 +506,6 @@ class Line(threading.Event):
             state = "cancelled" if self.stale() else "failed" if error else "completed"
             if state == "cancelled":
                 error = None
-            given = daemon._line_facts(line_id)
             if not error and not self.stale():
                 voice(splitter.feed(tail[0]) + splitter.close(), last=True)
                 if self.stale():
@@ -508,8 +518,10 @@ class Line(threading.Event):
             user_cut = state == "cancelled" and not error and self.user_cut
             if user_cut and self.told():
                 state = "interrupted"
-            if given and (state in ("completed", "interrupted") or user_cut):
-                daemon.memory.record_uses([(fact_id, version) for fact_id, version, fact in given if mentions(words, fact)],
+            if self.answer is not None and prepared is self.answer:
+                self._use_facts(prepared)
+            if self.facts and words and line_id not in daemon._erased:
+                daemon.memory.record_uses([(fact_id, version) for fact_id, (version, fact) in self.facts.items() if mentions(words, fact)],
                                           line_id, "mentioned")
             self._record(words, state, started_at, words if user_cut else "".join(raw), cut=user_cut)
             for dropped in markers.dropped:
@@ -619,6 +631,11 @@ class Line(threading.Event):
             if self.on_voiced is not None and not self.voiced:
                 daemon._report_unvoiced(self.line_id, self.state == "cancelled")
         finally:
+            if self.facts:
+                with daemon.memory.lock:
+                    daemon.memory.reading.pop(self.line_id, None)
+                    self.facts.clear()
+            trace.pop("knowledge", None)
             daemon._live_lines.discard(self)
             # The final goes out while the line is still live, a stopped one's while its run winds down: this tells its topic is free.
             daemon.feed.publish("conversation", {"action": "settled", "conversation_id": trace["conversation_id"]})
@@ -633,6 +650,8 @@ class Line(threading.Event):
         with daemon._write_lock:
             try:
                 if not daemon._current(trace):
+                    return
+                if self.line_id in daemon._erased and self.history_event is None:
                     return
                 character = trace["character_id"]
                 revision = None if self.scripted is not None else daemon.characters.revision(character)
@@ -661,9 +680,11 @@ class Line(threading.Event):
     def _record_progress(self, reply, raw_reply):
         if self.history_event is None:
             return
+        if self.answer is not None:
+            self._use_facts(self.answer)  # a tool may have read more since the first words
         with self.daemon._write_lock:
             try:
-                if self.daemon._current(self.trace):
+                if self.line_id not in self.daemon._erased and self.daemon._current(self.trace):
                     self.daemon.history.progress(self.history_event, reply, raw_reply)
             except sqlite3.Error:
                 LOG.exception("history_write_failed")
@@ -683,7 +704,7 @@ class Line(threading.Event):
             identity = {"line_id": self.line_id, "run_id": run_id, "generation": self.generation,
                         "lane": "agent" if run_id else "side" if self.side else "character",
                         "conversation_id": trace.get("conversation_id")}
-            if self.forgotten or trace.get("history") != daemon.history_generation:
+            if self.forgotten or self.line_id in daemon._erased or trace.get("history") != daemon.history_generation:
                 self.running = None
                 if final:
                     daemon.feed.publish("line", line_end({**identity, "final": True, "cancelled": True}))

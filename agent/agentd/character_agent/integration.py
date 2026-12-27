@@ -1282,7 +1282,7 @@ class CharacterAgentController:
             text, scope_id) if main_session and trace.get("remember", True) else None
         product_guide = trace["product_guide"] = ProductGuideTurn(self, line_id) if not trace.get("plugin") else None
         mode = turn_mode(trace, source, main_session, native)
-        knowledge = self.knowledge(temporary=not trace.get("remember", True))
+        knowledge = trace["knowledge"] = self.knowledge(temporary=not trace.get("remember", True))
         memory = MemoryTurn(server.memory, line_id, trace.get("shown", text), server.character, knowledge=knowledge,
             allowed=source in ("text", "voice") and trace.get("remember", True))
         config = runtime.config

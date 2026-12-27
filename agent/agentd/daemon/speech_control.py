@@ -93,10 +93,6 @@ class SpeechControlMixin:
         names = {cid: card["name"] for cid, card in self.characters.named_cards().items()}
         return self.history.window(self.character, self.mouth.max_turns, names)
 
-    def _line_facts(self, line_id):
-        turn = self._turn_facts
-        return turn["facts"] if turn is not None and turn["line"].line_id == line_id else []
-
     def _dropped(self, voiced):
         if voiced is not None and self.speech_readers and self.speech.was_cut(voiced[1]):
             self._settle(*voiced[:2])

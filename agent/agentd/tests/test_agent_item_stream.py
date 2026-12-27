@@ -1,6 +1,7 @@
 """Live item display and final-only speech/history through the product delivery path."""
 import json
 from pathlib import Path
+import sqlite3
 import sys
 import tempfile
 import threading
@@ -13,7 +14,7 @@ from daemon.line import Line
 from brain.egress import EgressPolicy
 from brain.provider import Mouth
 from character_agent.integration import CharacterAgentController
-from personal.history import PAGE_MAX
+from personal.history import History, PAGE_MAX
 from daemon.agentd_server import AgentdServer
 import support
 from support import dev_character, enable_plugins, fetch, give_stores, model_services, wait_for
@@ -31,11 +32,15 @@ class AgentItemStreamTests(unittest.TestCase):
         enable_plugins(self, "personal_agent", "light_ai")
         self.tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)
+        self.start_server()
+
+    def start_server(self):
         root = Path(self.tmp.name)
         with patch('daemon.agentd_server.LocalServer.__init__', return_value=None):
             self.server = AgentdServer(('127.0.0.1', 0), 'fixture-hook', 'fixture-ui')
         s = self.server
         self.db = give_stores(self, s, root)
+        s.history.recover()
         s.egress = EgressPolicy()
         model_services(s, root, self.db)
         s.mouth = Mouth(**dev_character())
@@ -50,12 +55,16 @@ class AgentItemStreamTests(unittest.TestCase):
     def factory(self, definitions):
         return FakeSession(lambda *args: iter(self.frames))
 
-    def deliver(self, remember=True, run='run'):
+    def deliver(self, remember=True, run='run', side=False):
         s = self.server
-        line = Line(s, run, s.turn_generation, 'text', 'Question')
+        line = Line(s, run, s.turn_generation, 'text', 'Question', side=side)
+        if not side:
+            s._line = line
+        s._live_lines.add(line)
         line.trace = s._open_trace(run, s.turn_generation, 'text', 'Question', remember=remember)
         line.trace['conversation_id'] = s._active_conversation()
         line.run()
+        return line
 
     def events(self, kind):
         return [e['data'] for e in self.server.feed.since(0) if e['event'] == kind]
@@ -85,6 +94,165 @@ class AgentItemStreamTests(unittest.TestCase):
         """As when it goes with what was seen."""
         self.server.memory.delete(fact)
         self.server._memories_changed([fact])
+
+    def observed_fact(self):
+        self.server.share_screen_text = True
+        return self.server.memory.add('Private itinerary', 'observed_context', evidence=['episode:7'])
+
+    def test_restart_finishes_a_deletion_interrupted_after_retirement(self):
+        fact = self.observed_fact()
+        self.frames = [{'type': 'result', 'success': True, 'text': 'Private itinerary'}]
+        trace = self.deliver().trace['trace_id']
+        s = self.server
+        self.assertEqual(s.memory.lines(fact), ['run'])
+        self.assertIn('Private itinerary', str(s.trace.turn(trace, with_text=True)))
+        self.assertEqual(s.memory.delete_derived([7]), [fact])
+        s.shutdown_cleanly()
+        self.start_server()
+        self.server._finish_erasures()
+        self.assertEqual(self.server.window(), [])
+        self.assertNotIn('Private itinerary', str(self.server.trace.turn(trace, with_text=True)))
+        self.assertTrue(self.server.runs.get('run')['delivery_revoked'])
+
+    def test_a_failed_trace_cleanup_is_retried_before_the_next_reply(self):
+        self.observed_fact()
+        self.frames = [{'type': 'result', 'success': True, 'text': 'Private itinerary'}]
+        trace = self.deliver().trace['trace_id']
+        s = self.server
+        with patch.object(s.trace, 'forget', side_effect=sqlite3.OperationalError('busy')), self.assertLogs('daemon.memory_sync'):
+            s._forget_derived([7])
+        self.assertEqual(s.window(), [])
+        self.frames = [{'type': 'result', 'success': True, 'text': 'Next'}]
+        self.deliver(run='next')
+        self.assertNotIn('Private itinerary', str(s.trace.turn(trace, with_text=True)))
+        self.assertEqual([ident for ident, _ in s.window()], ['next'])
+
+    def test_deletion_blanks_stream_progress_before_the_engine_returns(self):
+        self.observed_fact()
+        s = self.server
+        release, worker = self.held_answer('Private itinerary', [' secret'], 'Private itinerary secret')
+        restarted = History(self.db, character_id=s.character)
+        self.assertTrue(wait_for(lambda: restarted.window(s.character, 10, {})))
+        s._forget_derived([7])
+        restarted.recover()
+        self.assertEqual(restarted.window(s.character, 10, {}), [])
+        release.set()
+        worker.join(5)
+        self.assertFalse(worker.is_alive())
+        self.assertNotIn('secret', str(s.feed.since(0)))
+        self.assertNotIn('Private itinerary', str(s.feed.since(0)))
+        self.assertNotIn('Private', str(history_rows(s.history)))
+
+    def test_restart_erases_a_partial_reply_without_a_final_mention(self):
+        fact = self.observed_fact()
+        s = self.server
+        release, worker = self.held_answer('Private itinerary', [], 'Private itinerary')
+        self.assertTrue(wait_for(lambda: self.db.execute("SELECT reply FROM history_turns").fetchone() == ('Private itinerary',)))
+        self.assertEqual(s.memory.lines(fact), [])
+        s.memory.delete_derived([7])
+        s.history_generation += 1  # the dying process cannot finish its row
+        release.set()
+        worker.join(5)
+        self.assertFalse(worker.is_alive())
+        s.shutdown_cleanly()
+        self.start_server()
+        self.server._finish_erasures()
+        self.assertEqual(self.server.window(), [])
+        self.assertNotIn('Private itinerary', str(self.server.runs.items('run')))
+
+    def test_stopping_a_stream_keeps_the_mention_until_the_episode_goes(self):
+        fact = self.observed_fact()
+        release, worker = self.held_answer('Private itinerary', [], 'Private itinerary')
+        self.assertTrue(wait_for(lambda: self.events('line')))
+        self.server.cancel_turn('client_cancel')
+        release.set()
+        worker.join(5)
+        self.assertFalse(worker.is_alive())
+        self.assertEqual(history_rows(self.server.history)[0]['state'], 'interrupted')
+        self.assertEqual(self.server.memory.lines(fact), ['run'])
+        self.server._forget_derived([7])
+        self.assertEqual(self.server.window(), [])
+
+    def test_forgetting_another_fact_does_not_hide_a_streamed_mention(self):
+        fact = self.observed_fact()
+        other = self.server.memory.add('Tea', 'asserted_by_user')
+        def script(session, prompt, options):
+            yield from session.use(options, 'memory_propose', {'operation': 'forget', 'fact_id': other, 'expected_version': 1})
+            fields = {'item_id': 'answer', 'kind': 'assistant_text', 'phase': 'final'}
+            yield {'type': 'item', **fields, 'status': 'started'}
+            yield {'type': 'text_delta', **fields, 'status': 'delta', 'text': 'Private itinerary'}
+            yield {'type': 'item', **fields, 'status': 'completed'}
+            yield {'type': 'result', 'success': True, 'text': 'Private itinerary'}
+        self.controller.engine.session_factory_override = lambda _: FakeSession(script)
+        self.deliver()
+        self.assertIsNone(self.server.memory.text(other))
+        self.assertEqual(history_rows(self.server.history)[0]['state'], 'completed')
+        self.assertEqual(self.server.memory.lines(fact), ['run'])
+        self.server._forget_derived([7])
+        self.assertEqual(self.server.window(), [])
+
+    def window_context(self, wait, refused, used, **options):
+        used.append(('window_text', None))
+        return 'Private window'
+
+    def test_correcting_what_the_user_does_keeps_the_turn(self):
+        s = self.server
+        s.context = self.window_context
+        release, worker = self.held_answer('Two plus two', [], 'Two plus two')
+        self.assertTrue(wait_for(lambda: self.events('line')))
+        s._context_changed('window_text')
+        release.set()
+        worker.join(5)
+        self.assertFalse(worker.is_alive())
+        row = history_rows(s.history)[0]
+        self.assertEqual((row['state'], row['user_text']), ('cancelled', 'Question'))
+
+    def test_a_fact_of_many_old_replies_leaves_the_one_she_gives_now_too(self):
+        fact = self.observed_fact()
+        s = self.server
+        s.memory.record_uses([(fact, 1)], 'old', 'mentioned')
+        for n in range(60):
+            s.memory.record_uses([(fact, 1)], f'old-{n}', 'mentioned')
+        release, worker = self.held_answer('Private itinerary', [], 'Private itinerary')
+        self.assertTrue(wait_for(lambda: self.events('line')))
+        trace = s._line.trace['trace_id']
+        s._forget_derived([7])
+        self.assertIn('run', s._erased)
+        release.set()
+        worker.join(5)
+        self.assertFalse(worker.is_alive())
+        self.assertNotIn('Private itinerary', str(s.trace.turn(trace, with_text=True)))
+
+    def side_reply(self):
+        self.server.context = self.window_context
+        self.frames = [{'type': 'result', 'success': True, 'text': 'Private window'}]
+        return self.deliver(side=True)
+
+    def test_clearing_window_text_stops_a_side_reply_waiting_for_speech(self):
+        s = self.server
+        s.speech.playing = True
+        worker = threading.Thread(target=self.side_reply, daemon=True)
+        worker.start()
+        self.addCleanup(worker.join, 5)
+        self.assertTrue(wait_for(lambda: s.runs.get('run') and s.runs.get('run')['state'] == 'completed'
+                                 and not self.controller._side_runtimes))
+        s._context_changed('window_text')
+        s.speech.playing = False
+        worker.join(5)
+        self.assertFalse(worker.is_alive())
+        self.assertNotIn('Private window', str(self.events('line')))
+        self.assertEqual(self.events('line')[-1]['error'], 'context_cleared')
+        self.assertEqual(s.speech.calls, [])
+        self.assertFalse(s._line.is_set())
+
+    def test_clearing_window_text_stops_playback_of_a_settled_side_reply(self):
+        line = self.side_reply()
+        self.assertNotIn(line, self.server._live_lines)
+        self.assertEqual(self.server.speech.calls, [('speak', 'run', 'Private window')])
+        self.server.speech.playing = True
+        self.server._context_changed('window_text')
+        self.assertEqual(self.server.speech.calls[-1], ('cancel', 'client_cancel', True))
+        self.assertFalse(self.server._line.is_set())
 
     def test_first_answer_delta_reaches_line_and_speech_before_the_run_ends(self):
         release, worker = self.held_answer('我先说第一句。', ['然后再说第二句。'], '我先说第一句。然后再说第二句。')

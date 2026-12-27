@@ -3,6 +3,7 @@ import sqlite3
 import threading
 
 from daemon.constants import LINE_ENTRIES
+from daemon.lifecycle import line_end
 from infra.store import checkpoint
 from sessions.registry import remember
 
@@ -10,6 +11,10 @@ LOG = logging.getLogger(__name__)
 
 
 class MemorySyncMixin:
+    def _finish_erasures(self, *, reason="memory_changed"):
+        if pending := self.memory.pending_erasures():
+            self._memories_changed(pending, reason=reason)
+
     def forget_said(self):
         """Something she knew or saw is gone or excluded: no line of her own that waits, and no model, takes up her words of
         before."""
@@ -19,11 +24,6 @@ class MemorySyncMixin:
             self.proactive_log.withhold()
         if self.character_agent is not None:
             self.character_agent.forget_thoughts()
-
-    def _use_facts(self, line, facts):
-        """facts: those the reply was given; which of them it says is recorded once its words are known."""
-        with self._write_lock:
-            self._turn_facts = {"line": line, "facts": [(fact["fact_id"], fact["version"], fact["text"]) for fact in facts]}
 
     def _facts_deleted(self, fact_ids):
         self.delete_facts(fact_ids, lambda: None)
@@ -46,44 +46,76 @@ class MemorySyncMixin:
             self.feed.publish("memory", {"action": "deleted", "fact_id": fact_id})
         if facts:
             checkpoint(self.memory)
-            if wait:
-                self._memories_changed(facts, reason=reason)
-            else:
-                threading.Thread(target=self._memories_changed, args=(facts,), kwargs={"reason": reason}, daemon=True).start()
+        if wait:
+            self._finish_erasures(reason=reason)
+        elif facts:
+            threading.Thread(target=self._memories_changed, args=(facts,), kwargs={"reason": reason}, daemon=True).start()
         return facts
 
     def _memories_changed(self, fact_ids, *, reason="memory_changed"):
         """The facts went with what was seen: the words made from them go too."""
         fact_ids = set(fact_ids)
         self.forget_said()
-        speaking = set() if self.character_agent is None else self.character_agent.cancel(reason, fact_ids=fact_ids)
-        with self._write_lock:
-            for run_id in speaking:
-                remember(self._erased, run_id, True, LINE_ENTRIES)
-        said = [line_id for fact_id in fact_ids for line_id in self.memory.lines(fact_id)]
-        turn = self._turn_facts
-        if turn is not None and turn["line"] in self._live_lines and fact_ids & {fact_id for fact_id, *_ in turn["facts"]}:
-            said.append(turn["line"].line_id)
-        if not said and not speaking:
-            return checkpoint(self.memory)  # background work may have lost its words
-        with self._mouth_lock:
-            line_ids = list(dict.fromkeys(said))
-            for line_id in line_ids:
-                with self._write_lock:
-                    remember(self._erased, line_id, True, LINE_ENTRIES)
-                try:
-                    self.history.retract(line_id, blank=True)
-                except sqlite3.Error:  # the other lines still go; their rows and the window must not wait on it
-                    LOG.exception("history_retract_failed")
-            if self.trace is not None:
-                try:
-                    self.trace.forget([*line_ids, *speaking])
-                except sqlite3.Error:
-                    LOG.exception("trace_forget_failed")
-        self.forget_said()  # her own lines are worded with the chat, which has lost these turns only now
+        controller = self.character_agent
+        speaking = set() if controller is None else controller.cancel(reason, fact_ids=fact_ids)
+        line_ids = set().union(*map(self.memory.lines, fact_ids))
+        for line in tuple(self._live_lines):
+            if line.line_id in line_ids:
+                line.set()
+            elif (knowledge := line.trace.get("knowledge")) is not None and fact_ids & knowledge.fact_ids():
+                line_ids.add(line.line_id)
+        line_ids.update(speaking)
+        with self.memory.lock:
+            line_ids.update(line for line, facts in self.memory.reading.items() if fact_ids & facts)
+        erased = True
+        if line_ids:
+            erased = self._erase_lines(line_ids)
+            self.forget_said()  # her own lines are worded with the chat, which has lost these turns only now
         checkpoint(self.memory)
+        if erased and controller is not None:
+            self.memory.finish_erasures(fact_ids)
+
+    def _erase_lines(self, line_ids):
+        """Whether the diagnostics lost them too; the chat, which a model reads, has or this raises."""
+        def scrub(item):
+            data = item["data"]
+            if data.get("line_id") not in line_ids and data.get("run_id") not in line_ids:
+                return item
+            if item.get("event") == "line" and data["final"]:
+                return {**item, "data": line_end(data)}
+
+        with self._write_lock:
+            live = {line.line_id: line for line in tuple(self._live_lines) if line.line_id in line_ids}
+            for line_id in sorted(line_ids, key=live.__contains__):  # those still to be recorded last: only the newest are kept
+                remember(self._erased, line_id, True, LINE_ENTRIES)
+            for line in live.values():
+                line.running = None
+            self.feed.redact(scrub)
+            self.diag.redact(lambda item: None if item["data"].get("turn_id") in line_ids else item)
+        with self._turn_lock:
+            if self._voiced is not None and self._voiced[0] in line_ids:
+                self.cancel_run_speech(self._voiced[0])
+        with self._mouth_lock:
+            for line_id in line_ids:
+                self.history.retract(line_id, blank=True)
+            try:
+                if self.trace is not None:
+                    self.trace.forget(line_ids)
+            except sqlite3.Error:
+                LOG.exception("trace_forget_failed")
+                return False
+        return True
 
     def _context_changed(self, kind, *, reason="context_changed", since=None):
+        with self._turn_lock:
+            # A side reply whose run is over may still wait for its turn to speak, or speak.
+            for side in tuple(self._live_lines):
+                if side.side and kind in side.kinds:
+                    side.context_cut = True
+                    side.set()
+            voiced = self._voiced and self._voiced_lines.get(self._voiced[0])
+            if voiced is not None and voiced.side and kind in voiced.kinds:
+                self.cancel_run_speech(voiced.line_id)
         self.character_agent.cancel(reason, context_kind=kind, since=since)
         line = self._line
         live = line in self._live_lines and not line.is_set()

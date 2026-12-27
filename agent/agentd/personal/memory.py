@@ -20,6 +20,7 @@ LOG = logging.getLogger(__name__)
 SOURCES = ("asserted_by_user", "observed_context", "inferred_hypothesis", "confirmed_by_user")
 TRUSTED = ("asserted_by_user", "confirmed_by_user")
 OBSERVED = ("observed_context", "inferred_hypothesis")
+PENDING_ERASURE = "forget:derived:"
 COLUMNS = ("fact_id", "version", "kind", "text", "source", "evidence", "occurred_at", "recorded_at", "owner")
 RELEVANT = 0.15  # one bigram shared with a fact of up to six bigrams
 MENTION_RUN, MENTION_OVERLAP = 4, 0.3  # CJK characters in a row, or the share of tokens and bigrams
@@ -129,6 +130,7 @@ class Memory:
         self.revision = 0
         self.content_epoch = 0
         self.runs = None  # the run store, whose records quote what is remembered
+        self.reading = {}  # line_id -> fact ids, until the reply has recorded its mentions
         with self.lock:
             missing = self.db.execute("SELECT id, text FROM facts WHERE state = 'active'"
                                       " AND text IS NOT NULL AND id NOT IN (SELECT rowid FROM facts_fts)").fetchall()
@@ -236,10 +238,21 @@ class Memory:
         if fact_ids:
             with self.db:
                 for fact_id in fact_ids:
+                    readers = [line for line, facts in self.reading.items() if fact_id in facts]
+                    self.db.execute("INSERT INTO memory_settings VALUES (?, ?)", (PENDING_ERASURE + fact_id, json.dumps(readers)))
                     self._retire(fact_id)
                 self._forget_prompts()
             self.revision += 1
         return fact_ids
+
+    def pending_erasures(self):
+        with self.lock:
+            return [key.removeprefix(PENDING_ERASURE) for key, in self.db.execute(
+                "SELECT key FROM memory_settings WHERE key GLOB ?", (PENDING_ERASURE + "*",))]
+
+    def finish_erasures(self, fact_ids):
+        with self.lock, self.db:
+            self.db.executemany("DELETE FROM memory_settings WHERE key = ?", [(PENDING_ERASURE + ident,) for ident in fact_ids])
 
     def delete_derived(self, episode_ids=None, revoked=(), hides=None):
         """episode_ids None: any episode, and whatever else was seen on the screen."""
@@ -395,7 +408,8 @@ class Memory:
         with self.lock:
             rows = self.db.execute("SELECT line_id FROM fact_uses WHERE fact_id = ? AND mode = 'mentioned'"
                                    " ORDER BY rowid", (fact_id,)).fetchall()
-        return list(dict.fromkeys(line_id for line_id, in rows))
+            pending = self.setting(PENDING_ERASURE + fact_id)
+        return list(dict.fromkeys([line_id for line_id, in rows] + (json.loads(pending) if pending else [])))
 
     def paused(self):
         with self.lock:
