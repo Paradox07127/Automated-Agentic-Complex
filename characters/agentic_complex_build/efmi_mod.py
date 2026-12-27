@@ -123,6 +123,8 @@ class Override:
     index_count: int | None
     keys: dict
     lines: list[Entry]
+    # The ini's number for pool slots and shape keys, before assigning import ids.
+    source_id: int | None = field(init=False)
 
 
 @dataclass
@@ -183,6 +185,8 @@ class EfmiMod:
     files: dict[str, Path]
     merged_skeleton: bool
     overrides: list[Override] = field(default_factory=list)
+    # Import id -> the component numbers reassigned in its ini, for merged skeleton references.
+    local_ids: dict[int, dict[int, int]] = field(default_factory=dict)
     slot_textures: list[tuple[str, str]] = field(default_factory=list)
     external_textures: list[tuple[str, str]] = field(default_factory=list)
     constants: dict[str, str] = field(default_factory=dict)
@@ -556,7 +560,7 @@ class Scene:
 
     def component(self, override, run, shape_keys):
         bound, formats = run.drawn or (run.bound, run.element_formats)
-        cid = override.component
+        cid = override.source_id
         streams = [self.stream(slot, name, formats, cid, run.copies) for slot, name in sorted(bound.items()) if slot != 'ib' and name and name != 'null']
         named = [target(e.value) for e in override.lines if phase_key(e.key) == 'run' and target(e.value) in self.kinds]
         shaders = list(dict.fromkeys(named+run.ran))
@@ -827,7 +831,7 @@ def components(mod, values=None, slot_formats=None, cb_sizes=None, cids=None):
         run.copies = dict(first.copies)
         try:run.section(scene.by_name[o.section.lower()], (), (), 0)
         except Overrun:pass
-        out[cid] = scene.component(o, run, {**first.shape_keys.get(cid, {}), **run.shape_keys.get(cid, {})})
+        out[cid] = scene.component(o, run, {**first.shape_keys.get(o.source_id, {}), **run.shape_keys.get(o.source_id, {})})
     return out
 
 
@@ -957,8 +961,18 @@ def load_mod(root):
         except ValueError:layouts = None
     # A section that draws or binds buffers without an id gets the next one no other section or skeleton row has.
     free = itertools.count(max([-1, *skeleton, *(o.component for o in overrides if o.component is not None)])+1)
+    # LOD sections share an import id only within the ini that declares the component.
+    first_ini, remapped, local_ids = {}, {}, {}
     for o in overrides:
         if o.component is None and any(is_draw(e.key, e.value) or STREAM.fullmatch(phase_key(e.key)) for e in o.lines):o.component = next(free)
+        o.source_id = o.component
+        if o.component is None:continue
+        ini = owner[o.section.lower()]
+        ids = remapped.setdefault(ini, {})
+        if first_ini.setdefault(o.source_id, ini) != ini:
+            if o.source_id not in ids:ids[o.source_id] = next(free)
+            o.component = ids[o.source_id]
+        local_ids[o.component] = ids
     # EFMI's guide says there is no merged skeleton, but its template and exporter emit these pools and remap buffers.
     merged = any(s.name.lower().startswith('pool_mergedskeleton') or
                  (s.name.lower().startswith('resource_') and s.name.lower().endswith('_blendremap')) for s in sections) or \
@@ -991,7 +1005,7 @@ def load_mod(root):
     warnings = ['shader_patch_ignored:'+name for name in patches] + ['file_missing:'+name for name in missing if drawn(name)]
     if not isinstance(layouts, dict):layouts = None; warnings.append('layout_invalid:Components.buf')
     mod = EfmiMod(root=root, sections=sections, name=name, buffers=buffers,
-                  textures=textures, files=files, merged_skeleton=merged, overrides=overrides, slot_textures=slots,
+                  textures=textures, files=files, merged_skeleton=merged, overrides=overrides, local_ids=local_ids, slot_textures=slots,
                   external_textures=external, constants=constants, skeleton=skeleton,
                   bones_count=int(bones) if bones and bones.isdigit() else None, layouts=layouts,
                   warnings=warnings, color_spaces=color_spaces, shader_patches=patches, cutouts=cutouts, shader_states=states, clip_masks=masks)

@@ -251,6 +251,12 @@ def bone_sources(components, by_component, lod1):
     return out
 
 
+def local_bones(mod, cid, bones):
+    ids = mod.local_ids[cid]
+    if not ids:return bones
+    return {n: bones[key] for n in mod.skeleton if (key := ids.get(n, n)) in bones}
+
+
 def program_hints(source, mesh, hints):
     return {**hints.get(hint_name(program(source, mesh, family=True)), {}), **hints.get(hint_name(program(source, mesh)), {})}
 
@@ -608,7 +614,7 @@ def geometries(mod, rows, components, source, palette, read_blob, rig_ids, bones
     for row in rows:
         cid = row.get('component')
         if row['action'] == 'kept' and cid is not None and cid not in results and cid in components:
-            results[cid] = efmi_geometry.component_geometry(mod, components[cid], row['mesh'], source, palette, read_blob, rig_ids, bones) \
+            results[cid] = efmi_geometry.component_geometry(mod, components[cid], row['mesh'], source, palette, read_blob, rig_ids, local_bones(mod, cid, bones)) \
                 if has_geometry(mod, components[cid]) else None
     return results
 
@@ -976,7 +982,8 @@ def import_outfit(package, mod_dir, name=None, progress=None):
     own = {c: len(r.replacement.groups) for c, r in results.items() if r is not None}
     drawn_with = dict(components)
     for cid, extra in sorted(added.items()):
-        union = results.get(cid) and switch_geometry(mod, components[cid], extra, results[cid], shown[cid], source, palette, read_blob, rig_ids, bones)
+        union = results.get(cid) and switch_geometry(mod, components[cid], extra, results[cid], shown[cid], source, palette, read_blob, rig_ids,
+                                                    local_bones(mod, cid, bones))
         if union is None:
             plan.warn('segment_unmappable:'+components[cid].section)
             plan.extras = {k: e for k, e in plan.extras.items() if k[0] != cid}; continue
@@ -986,7 +993,7 @@ def import_outfit(package, mod_dir, name=None, progress=None):
         union, parts = results.get(cid), []
         for v, c in sorted(found.items()):
             part = dataclasses.replace(c, segments=[marked(s, {sid: [v]}) for s in efmi_geometry.kept_segments(mod, c)])
-            try:own_geometry = union and efmi_geometry.component_geometry(mod, part, shown[cid], source, palette, read_blob, rig_ids, bones)
+            try:own_geometry = union and efmi_geometry.component_geometry(mod, part, shown[cid], source, palette, read_blob, rig_ids, local_bones(mod, cid, bones))
             except ValueError:own_geometry = None
             bone_count = len(next(m for m in palette['meshes'] if m['mesh'] == shown[cid])['bones'])
             union = own_geometry and joined(union, own_geometry, bone_count); parts.append(part)

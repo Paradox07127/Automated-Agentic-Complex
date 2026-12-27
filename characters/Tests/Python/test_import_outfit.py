@@ -84,6 +84,33 @@ class ImportOutfitTests(unittest.TestCase):
         self.assertEqual((replacement.mesh, replacement.channels, [list(array('H', g.indices)) for g in replacement.groups]),
                          ('Body', {0: moved}, [[2, 1, 0]]))
 
+    def test_two_inis_reusing_a_component_number_each_replace_their_own_mesh(self):
+        blobs = {'Body': struct.pack('<3H', 0, 1, 2), 'Hat': struct.pack('<3H', 2, 1, 0), 'positions': bytes(36)}
+        read_blob = lambda r: blobs[r['file']]
+        source = dict(draws=[]); palette = dict(meshes=[])
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            (root/'parts.ib').write_bytes(blobs['Hat']+blobs['Body'])
+            (root/'parts.vb').write_bytes(struct.pack('<9f', *range(9)))
+            (root/'bones.buf').write_bytes(bytes(24))
+            for mesh, first in [('Body', 0), ('Hat', 3)]:
+                palette['meshes'].append(dict(mesh=mesh, bones=[dict(source_transform_id=first+1)]))
+                source['draws'].append(dict(mesh=mesh, pass_name='ForwardLit', index_component_bytes=2, index_count=3, indices=dict(file=mesh),
+                                            attributes=[dict(source_channel=0, file='positions', stride=12, format='R32G32B32_SFLOAT'),
+                                                        dict(source_channel=13, stride=16, format='R32G32B32A32_UINT')]))
+                ini = (f'[TextureOverride_Component0]\nhash = {efmi_geometry.crc32c(blobs[mesh]):08x}\nmatch_index_count = 3\n'
+                       f'run = CommandListDraw\n[CommandListDraw]\nib = ResourceIB\nvb0 = ResourceVB\nvb2 = ResourceBones\ndrawindexed = 3, {first}, 0\n'
+                       '[ResourceIB]\nformat = R16_UINT\nfilename = parts.ib\n[ResourceVB]\nstride = 12\nfilename = parts.vb\n'
+                       f'[ResourceBones]\nstride = 8\nfilename = bones.buf\n[Pool_MergedSkeleton{mesh}]\n'
+                       '$pool_mergedskeleton_component_vertexgroupoffsets[0] = 0\n$pool_mergedskeleton_component_vertexgroupcounts[0] = 1\n')
+                (root/(mesh+'.ini')).write_text(ini, encoding='utf-8')
+            mod = efmi_mod.load_mod(root)
+            rows, _, _, meshes = import_outfit.match_components(mod, source, palette, read_blob, {})
+            bones = import_outfit.bone_sources(mod.components, meshes, {})
+            results = import_outfit.geometries(mod, rows, mod.components, source, palette, read_blob, {1, 4}, bones)
+        self.assertEqual({r.replacement.mesh: (r.replacement.groups[0].indices, r.replacement.extra_bones) for r in results.values()},
+                         {'Body': (blobs['Hat'], []), 'Hat': (blobs['Body'], [])})
+
     def test_a_group_that_blends_takes_the_translucent_draw_of_its_shader_among_draws_of_the_package_s_own_programs(self):
         def draw(mesh, stage, blend=1):
             return dict(mesh=mesh, pass_name='ForwardLit', stages=[stage], attributes=[], resources=[], native_state=dict(blend=dict(rtBlend0=dict(destBlend=blend))))
