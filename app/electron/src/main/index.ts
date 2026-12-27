@@ -1653,8 +1653,9 @@ function startDesktop(): void {
 
 ipcMain.on(BRIDGE_BOOT, (e) => {
   const entry = pages.get(e.sender.id);
-  e.returnValue = entry ? boot(entry.surface, shellPlatform(), { avatar: configError === null, voice: takesVoice(process.getSystemVersion()) }, i18n.language as UiLanguage,
-    !!windowsLauncher && !explicitConfig) : null;
+  e.returnValue = entry ? boot(entry.surface, shellPlatform(), {
+    avatar: configError === null, voice: takesVoice(process.getSystemVersion()), control: control !== null,
+  }, i18n.language as UiLanguage, !!windowsLauncher && !explicitConfig) : null;
 });
 
 ipcMain.handle(FILES_ADOPT, (e, paths: unknown) => {

@@ -1,7 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { getBridge, type ComputerUseState } from '../bridge';
-import { bridgeFailure } from '../domain/errorText';
 import { Banner, Btn } from '../ui';
 import { toast } from './toast';
 
@@ -11,7 +10,8 @@ export function ComputerUseBanner() {
   const [state, setState] = useState<ComputerUseState | null>(null);
   // Not gated on the plug-in switches: a failed read of them must not hide a session that is acting.
   useEffect(() => {
-    const cu = getBridge().computerUse;
+    const { capabilities, computerUse: cu } = getBridge();
+    if (!capabilities.computerUse) return;
     let pushed = false;
     // Subscribed before the snapshot is asked for: the shell does not replay a push made before the page subscribed.
     const off = cu.onState((s) => {
@@ -20,8 +20,7 @@ export function ComputerUseBanner() {
     });
     cu.state()
       .then((s) => !pushed && setState(s))
-      // A shell without computer control does not implement the op.
-      .catch((e) => bridgeFailure(e).code !== 'not_implemented' && console.error('computer use state read failed', e));
+      .catch((e) => console.error('computer use state read failed', e));
     return () => {
       pushed = true;
       off();

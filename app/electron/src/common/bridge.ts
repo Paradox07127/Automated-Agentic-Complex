@@ -32,12 +32,12 @@ interface Sender { mainFrame: boolean; origin: string }
 /** The first macOS whose helper records and recognizes speech. */
 export const VOICE_INPUT_SINCE = helper.ops['mic.start'].macos_since;
 
-/** `host.avatar` is whether this launch has an avatar host (a renderer is configured), `host.voice` whether this system can take
- *  voice input: the `host:…` bits follow them.
+/** The `host:…` bits follow the renderer, voice input and computer control available for this launch.
  *  `desktopShortcut` is whether `settings.desktopShortcut` answers other than null; it holds for the whole launch. */
-export function boot(surface: Surface, platform: ShellPlatform, host: { avatar: boolean; voice: boolean }, language: UiLanguage, desktopShortcut: boolean): Boot {
+export function boot(surface: Surface, platform: ShellPlatform, host: { avatar: boolean; voice: boolean; control: boolean }, language: UiLanguage, desktopShortcut: boolean): Boot {
+  const available: Record<string, boolean> = { 'host:avatar': host.avatar, 'host:voice': host.voice, 'host:control': host.control };
   const bits = Object.fromEntries(Object.entries(SURFACE_CAPABILITIES[surface])
-    .map(([name, v]) => [name, v === true || (v === 'host:avatar' && host.avatar) || (v === 'host:voice' && host.voice)]));
+    .map(([name, v]) => [name, typeof v === 'string' ? available[v] === true : v]));
   if (platform === 'windows') {
     // Windows's open panel takes files or a folder, not both (platform/index.ts filesOrFolderProperties).
     bits.filesOrFolderPicker = false;

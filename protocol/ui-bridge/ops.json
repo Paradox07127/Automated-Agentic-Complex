@@ -179,6 +179,7 @@
       "nativeFilePicker": true,
       "filesOrFolderPicker": true,
       "avatar": true,
+      "computerUse": "host:control",
       "voiceInput": "host:voice"
     },
     "stack": {
@@ -186,6 +187,7 @@
       "nativeFilePicker": false,
       "filesOrFolderPicker": false,
       "avatar": "host:avatar",
+      "computerUse": false,
       "voiceInput": "host:voice"
     },
     "onboarding": {
@@ -193,6 +195,7 @@
       "nativeFilePicker": false,
       "filesOrFolderPicker": false,
       "avatar": false,
+      "computerUse": false,
       "voiceInput": "host:voice"
     }
   }
