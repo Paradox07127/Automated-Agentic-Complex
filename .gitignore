@@ -92,6 +92,7 @@ module-cache/
 !agent/agentd/tests/fixtures/documents/*
 
 # Logs, temp and merge leftovers
+/tools/qa/tmp*/
 *.log
 *.tmp
 *.temp
