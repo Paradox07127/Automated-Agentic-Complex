@@ -9,10 +9,11 @@ import type { CharacterProfile } from '../../domain';
 import { bridgeFailure, shellReason } from '../../domain/errorText';
 import { PageHeaderSlot } from '../../shell/headerSlot';
 import { usePlugins } from '../../shell/plugins';
-import { offReason } from '../../shell/switches';
+import { navigate } from '../../shell/nav';
+import { offReason, switchRoute } from '../../shell/switches';
 import { toast } from '../../shell/toast';
 import { Btn, InfoTip, Menu, Pill, ReadIssue, SearchField } from '../../ui';
-import { FootBar, GameSeg, LoadBar } from '../../ui/game';
+import { FootBar, GameSeg, LoadBar, PowerState } from '../../ui/game';
 import { usePageParams } from '../../shell/feedback';
 import { HeadStrip } from '../character/HeadStrip';
 import opStyles from '../character/Operator.module.css';
@@ -22,7 +23,6 @@ import { Rail } from '../character/Rail';
 import { goTo } from '../character/Side';
 import { followStage } from '../character/useInspect';
 import type { SwitchState } from '../character/useSwitch';
-import { Off } from '../memory/Power';
 import { useSettingsModel } from '../settings/model';
 import { SettingsOverlays } from '../settings/SettingsOverlays';
 import { motionImportReason, PLAY_REFUSED, playRefusedSeverity, playStopped } from '../../features/character/labels';
@@ -365,9 +365,9 @@ export function MmdPage({ shell }: { shell: MmdShell }) {
           <Panel label={t('common:nav.dance')} pane="mmd">
             {!dance && (
               <section className={styles.lib} aria-label={t('page.libraryAria')}>
-                <Off plugin="dance" title={t('plugins:dance')} reason={offReason('dance')}>
+                <PowerState state="off" mode="block" title={t('plugins:dance')} reason={offReason('dance')} action={{ label: t('common:actions.turnOnInSettings'), onClick: () => navigate(switchRoute('dance')) }}>
                   {null}
-                </Off>
+                </PowerState>
               </section>
             )}
             {dance && (
@@ -470,12 +470,6 @@ function Stage(p: StageProps) {
   const making = p.making != null ? t('page.making') : null;
   return (
     <div ref={setEl} className={styles.stage} data-preview-stage="" data-live={preview.phase === 'live' || undefined}>
-      <span className={styles.ticks} aria-hidden="true">
-        <i />
-        <i />
-        <i />
-        <i />
-      </span>
       {on && !p.desk && !p.why && preview.phase !== 'failed' && (
         <span className={styles.src}>
           <Pill tone="neutral">{t('timeline.preview')}</Pill>

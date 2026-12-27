@@ -18,7 +18,7 @@ import { readMocap, saveMocap, testMocap, type MocapSource } from '../settings/a
 import { readServiceSetup } from '../settings/groups/Components';
 import { offReason, switchRoute } from '../../shell/switches';
 import { Btn, ReadIssue, SecHead, Skel, SRow, Switch } from '../../ui';
-import { DarkRow, GameSeg, LoadBar } from '../../ui/game';
+import { DarkRow, GameSeg, LoadBar, PowerState } from '../../ui/game';
 import rowStyles from '../../ui/PaneRow.module.css';
 import styles from './MocapTry.module.css';
 
@@ -84,7 +84,7 @@ const SERVICES_KEY = ['mmd', 'services'];
 const OPTIONS_KEY = ['mmd', 'mocap-options'];
 
 export function MocapTry(p: MocapTryProps) {
-  const { t } = useTranslation(['mmd', 'common', 'features']);
+  const { t } = useTranslation(['mmd', 'common', 'features', 'plugins']);
   const [sourceMode, setSourceMode] = useState<'live' | 'file'>('live');
   const [video, setVideo] = useState<PickedHandle | null>(null);
   // A clip belongs to the video and settings it was made from.
@@ -292,12 +292,9 @@ export function MocapTry(p: MocapTryProps) {
       );
     if (off) {
       return (
-        <div className={styles.connect} data-mocap="off">
-          <p className={styles.why}>{t(services.data?.unpublished ? 'mocap.noServiceUnpublished' : 'mocap.noService')}</p>
-          <Btn variant="primary" size="lg" go onClick={() => navigate({ page: 'features', item: 'svc_mocap' })}>
-            {t('mocap.connect')}
-          </Btn>
-        </div>
+        <PowerState state="unlinked" mode="block" title={t('plugins:motion_capture')} reason={t(services.data?.unpublished ? 'mocap.noServiceUnpublished' : 'mocap.noService')} action={{ label: t('mocap.connect'), onClick: () => navigate({ page: 'features', item: 'svc_mocap' }) }}>
+          {null}
+        </PowerState>
       );
     }
   }
@@ -317,20 +314,14 @@ export function MocapTry(p: MocapTryProps) {
   return (
     <div className={styles.pane} data-mocap="">
       {pluginOff && (
-        <div className={styles.turnOn} data-mocap="plugin-off">
-          <span>{pluginOff}</span>
-          <Btn variant="primary" size="lg" go onClick={() => navigate(switchRoute('motion_capture'))}>
-            {t('mocap.turnOn')}
-          </Btn>
-        </div>
+        <PowerState state="off" mode="block" title={t('plugins:motion_capture')} reason={pluginOff} action={{ label: t('mocap.turnOn'), onClick: () => navigate(switchRoute('motion_capture')) }}>
+          {null}
+        </PowerState>
       )}
       {cut && (
-        <div className={styles.turnOn} data-mocap="unreachable" role="status">
-          <span>{t('mocap.unreachableNow', { reason: cut })}</span>
-          <Btn variant="primary" size="lg" go onClick={() => navigate({ page: 'features', item: 'svc_mocap' })}>
-            {t('mocap.connect')}
-          </Btn>
-        </div>
+        <PowerState state="unlinked" mode="block" title={t('plugins:motion_capture')} reason={t('mocap.unreachableNow', { reason: cut })} action={{ label: t('mocap.connect'), onClick: () => navigate({ page: 'features', item: 'svc_mocap' }) }}>
+          {null}
+        </PowerState>
       )}
       <SecHead title={t('mocap.sourceHead')} />
       <div className={`${rowStyles.stack} ${styles.rows}`}>
@@ -405,7 +396,7 @@ export function MocapTry(p: MocapTryProps) {
                 {t('mocap.stopLive')}
               </Btn>
             ) : (
-              <Btn variant={pluginOff ? 'secondary' : 'primary'} icon="bolt" loading={starting} disabled={pluginOff != null || cut != null || loadingSources || !sources?.length} disabledReason={pluginOff ?? cut ?? (loadingSources ? t('mocap.refreshing') : t('mocap.noSources'))} onClick={() => void startLive()}>
+              <Btn variant={pluginOff ? 'secondary' : 'primary'} tail="bolt" loading={starting} disabled={pluginOff != null || cut != null || loadingSources || !sources?.length} disabledReason={pluginOff ?? cut ?? (loadingSources ? t('mocap.refreshing') : t('mocap.noSources'))} onClick={() => void startLive()}>
                 {t('mocap.startLive')}
               </Btn>
             )}

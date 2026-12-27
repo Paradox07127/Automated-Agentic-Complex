@@ -60,7 +60,7 @@ Being specific works better: say which hand, which direction, and how many times
 
 ## Keep the ones you like
 
-All generated motions are under "Operator’s Motions" below. Click one to see it again.
+All generated motions are under "Operator’s Motions" below. Click one to see it again; its keys, such as favorite and rename, then show below it.
 
 - **Recent**: keeps only the newest 10. Beyond that, the oldest are deleted first.
 - **Favorites**: click the star icon to keep one, up to 200.

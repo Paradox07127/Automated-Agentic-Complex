@@ -25,38 +25,6 @@
   overflow: hidden;
 }
 
-/* The stage's corner marks (.cr-mst): 14 × 2 grey strokes on its very corners. */
-.ticks i {
-  position: absolute;
-  width: 14px;
-  height: 14px;
-  border: 0 solid var(--ef-kit-seg-paper-ink);
-}
-
-.ticks i:nth-child(1) {
-  top: 0;
-  left: 0;
-  border-width: 2px 0 0 2px;
-}
-
-.ticks i:nth-child(2) {
-  top: 0;
-  right: 0;
-  border-width: 2px 2px 0 0;
-}
-
-.ticks i:nth-child(3) {
-  bottom: 0;
-  left: 0;
-  border-width: 0 0 2px 2px;
-}
-
-.ticks i:nth-child(4) {
-  right: 0;
-  bottom: 0;
-  border-width: 0 2px 2px 0;
-}
-
 .load {
   position: absolute;
   top: 70%;

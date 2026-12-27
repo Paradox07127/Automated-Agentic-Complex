@@ -10,16 +10,3 @@
 .ask {
   min-width: 0;
 }
-
-/* Off: one line on where to turn it on, then the way there. */
-.connect {
-  display: flex;
-  flex-direction: column;
-  gap: var(--ef-sp-12);
-  align-items: flex-start;
-}
-
-.why {
-  margin: 0;
-  font: var(--ef-t-text);
-}

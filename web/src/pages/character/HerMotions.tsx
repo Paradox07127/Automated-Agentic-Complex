@@ -48,6 +48,8 @@ export function HerMotions(p: HerMotionsProps) {
   // null: the first group that has any.
   const [view, setView] = useState<View | null>(null);
   const [seen, setSeen] = useState<string | null>(null);
+  // The row whose keys show; one that cannot play opens too, to be deleted.
+  const [open, setOpen] = useState<string | null>(null);
   const qc = useQueryClient();
   const tableChanged = () => {
     for (const key of ['motions', 'importedMotions', 'motion-graph']) void qc.invalidateQueries({ queryKey: ['character', key] });
@@ -108,6 +110,7 @@ export function HerMotions(p: HerMotionsProps) {
   const pick = rows.find((m) => m.id === p.selected);
   if (pick && p.selected !== seen) {
     setSeen(p.selected);
+    setOpen(p.selected);
     setView(recent.includes(pick) ? 'recent' : 'kept');
   }
   const count: Record<View, number> = { kept: kept.length, recent: recent.length, imported: imported.length };
@@ -151,7 +154,7 @@ export function HerMotions(p: HerMotionsProps) {
             <div key={m.id} role="listitem" data-her-motion={m.id} data-source="imported">
               <DarkRow
                 compact
-                title={<span title={m.title}>{m.title}</span>}
+                title={<span className={styles.name}>{m.title}</span>}
                 sub={sub(t('herMotions.imported'), seconds(m.durationS), t('herMotions.inTable'))}
                 onPress={() => p.onTable(m.id)}
                 end={keys(m.id, m.title, library.busy)}
@@ -162,22 +165,25 @@ export function HerMotions(p: HerMotionsProps) {
             <div key={m.id} role="listitem" data-her-motion={m.id} data-source={m.source} data-kept={m.kept || undefined}>
               <DarkRow
                 compact
-                title={<span title={m.prompt}>{m.title}</span>}
+                title={<span className={styles.name} title={m.prompt}>{m.title}</span>}
                 sub={sub(t(`herMotions.source.${m.source}`), seconds(m.length_s), m.action !== null && t('herMotions.inTable'), !m.playable && t('herMotions.oldBody'))}
-                selected={p.selected === m.id}
-                onPress={offFor(m) == null ? () => show(m) : undefined}
-                end={
-                  <>
-                    {m.kept && m.action === null && (
-                      <Btn size="sm" loading={addingId === m.id} disabled={offFor(m) != null || addingId != null || busyId === m.id} disabledReason={offFor(m) ?? (addingId != null ? t('herMotions.adding') : undefined)} onClick={() => add(m)}>
-                        {t('herMotions.addToTable')}
-                      </Btn>
-                    )}
-                    <IconBtn icon="star" size="sm" label={m.kept ? t('herMotions.unkeep') : t('herMotions.keep')} pressed={m.kept} disabled={!m.playable || busyId === m.id} disabledReason={m.playable ? undefined : t('herMotions.oldBody')} onClick={() => keep(m)} />
-                    {keys(m.id, m.title, busyId === m.id || (m.action !== null && library.busy))}
-                  </>
-                }
+                selected={open === m.id}
+                onPress={() => {
+                  setOpen(m.id);
+                  if (offFor(m) == null) show(m);
+                }}
               />
+              {open === m.id && (
+                <div className={styles.keys}>
+                  {m.kept && m.action === null && (
+                    <Btn size="sm" loading={addingId === m.id} disabled={offFor(m) != null || addingId != null || busyId === m.id} disabledReason={offFor(m) ?? (addingId != null ? t('herMotions.adding') : undefined)} onClick={() => add(m)}>
+                      {t('herMotions.addToTable')}
+                    </Btn>
+                  )}
+                  <IconBtn icon="star" size="sm" label={m.kept ? t('herMotions.unkeep') : t('herMotions.keep')} pressed={m.kept} disabled={!m.playable || busyId === m.id} disabledReason={m.playable ? undefined : t('herMotions.oldBody')} onClick={() => keep(m)} />
+                  {keys(m.id, m.title, busyId === m.id || (m.action !== null && library.busy))}
+                </div>
+              )}
             </div>
           ))}
         </div>

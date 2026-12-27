@@ -11,7 +11,7 @@ import { usePlugins } from '../../shell/plugins';
 import { offReason, switchRoute } from '../../shell/switches';
 import { readServiceSetup } from '../settings/groups/Components';
 import { Btn, TextArea } from '../../ui';
-import { DarkRow, LoadBar } from '../../ui/game';
+import { DarkRow, LoadBar, PowerState } from '../../ui/game';
 import { HerMotions } from './HerMotions';
 import { failed } from './operatorScene';
 import { SERVICE_COMPONENT } from '../../../../protocol/ui-bridge/components.mts';
@@ -55,7 +55,7 @@ function tryReason(reason: string): string {
 }
 
 export function GenerateTry(p: GenerateTryProps) {
-  const { t } = useTranslation(['character', 'common']);
+  const { t } = useTranslation(['character', 'common', 'plugins']);
   // null until it is read; a failed read leaves it to the model's own answer.
   const [setup, setSetup] = useState<Awaited<ReturnType<typeof readServiceSetup>> | null>(null);
   const [text, setText] = useState('');
@@ -104,12 +104,18 @@ export function GenerateTry(p: GenerateTryProps) {
       : install ? t(setup.old ? 'generate.oldComponent' : 'generate.noComponent') : t('generate.noService');
     return (
       <div className={styles.pane}>
-        <div className={styles.connect} data-generate={enabled ? 'off' : 'plugin-off'}>
-          <p className={styles.why}>{why}</p>
-          <Btn variant="primary" go onClick={() => navigate(enabled ? { page: 'features', item: 'svc_motion', ...(install && { focus: `set-comp_${SERVICE_COMPONENT.motion}` }) } : switchRoute('motion_generation'))}>
-            {t(install ? (setup.old ? 'generate.update' : 'generate.install') : enabled ? 'generate.connect' : 'generate.turnOn')}
-          </Btn>
-        </div>
+        <PowerState
+          state={enabled ? 'unlinked' : 'off'}
+          mode="block"
+          title={t('plugins:motion_generation')}
+          reason={why}
+          action={{
+            label: t(install ? (setup.old ? 'generate.update' : 'generate.install') : enabled ? 'generate.connect' : 'generate.turnOn'),
+            onClick: () => navigate(enabled ? { page: 'features', item: 'svc_motion', ...(install && { focus: `set-comp_${SERVICE_COMPONENT.motion}` }) } : switchRoute('motion_generation')),
+          }}
+        >
+          {null}
+        </PowerState>
         <HerMotions character={p.character} stamp={p.stamp} toast={p.toast} selected={p.selected} onSelect={p.onSelect} onTable={p.onTable} off={enabled || captures ? undefined : offReason('motion_generation')} />
       </div>
     );

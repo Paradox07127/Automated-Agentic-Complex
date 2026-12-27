@@ -93,6 +93,8 @@ const show = async (name: '收藏' | '最近' | '导入') => {
 const list = () => show('最近');
 const items = () => within(region()).getAllByRole('listitem');
 const item = (id: string) => items().find((el) => el.getAttribute('data-her-motion') === id)!;
+/** Presses a row, which shows its keys, and plays it where it can play. */
+const open = (id: string, name: RegExp) => click(within(item(id)).getByRole('button', { name }));
 
 describe('角色的动作', () => {
   it('deletes a motion only after the confirm, and drops the pick on it', async () => {
@@ -113,7 +115,7 @@ describe('角色的动作', () => {
     await list();
     await click(within(item('gm-000000000000000c')).getByRole('button', { name: /A girl waves/ }));
     library = library.filter((r) => r.id !== 'gm-000000000000000c');
-    await click(within(item('gm-000000000000000b')).getByRole('button', { name: '收藏' }));
+    await click(within(item('gm-000000000000000c')).getByRole('button', { name: '收藏' }));
     await waitFor(() => expect(picked).toHaveBeenLastCalledWith(null));
   });
 
@@ -133,6 +135,7 @@ describe('角色的动作', () => {
     await click(within(screen.getByRole('dialog')).getByRole('button', { name: '保存' }));
     expect(rename).toHaveBeenCalledWith('si', 'bvh_walk', '慢走');
     await show('收藏');
+    await open('gm-000000000000000b', /A girl spins/);
     const spin = within(item('gm-000000000000000b'));
     expect(spin.getByText(/已在动作库/)).toBeTruthy();
     expect(spin.queryByRole('button', { name: '加入动作库' })).toBeNull();
@@ -147,6 +150,7 @@ describe('角色的动作', () => {
     render(<><Her toast={pushToast} /><ToastHost /></>);
     await list();
     const id = 'gm-000000000000000c';
+    await open(id, /A girl waves/);
     const rename = async () => {
       await click(within(item(id)).getByRole('button', { name: '重命名' }));
       fireEvent.change(within(screen.getByRole('dialog')).getByRole('textbox'), { target: { value: '挥手' } });
@@ -168,8 +172,10 @@ describe('角色的动作', () => {
     library[0]!.playable = false;
     render(<Her />);
     await list();
+    const play = vi.spyOn(bridge.avatar.preview, 'playGenerated');
+    await open('gm-000000000000000c', /A girl waves/);
+    expect(play).not.toHaveBeenCalled();
     const old = within(item('gm-000000000000000c'));
-    expect(old.queryByRole('button', { name: /A girl waves/ })).toBeNull();
     expect(old.getByRole('button', { name: '收藏' }).getAttribute('aria-disabled')).toBe('true');
     expect(old.getByRole('button', { name: '删除' }).getAttribute('aria-disabled')).not.toBe('true');
   });
@@ -201,12 +207,12 @@ describe('角色的动作 under 生成', () => {
     render(<Try />);
     await screen.findByRole('button', { name: /前往开启/ });
     expect(read).not.toHaveBeenCalled();
-    // agentd refuses play and add while it is off: the row is no button, and its key is off.
+    // agentd refuses play and add while it is off: the row only opens, and its key is off.
     const add = vi.spyOn(bridge.character, 'addHerMotion');
     const play = vi.spyOn(bridge.avatar.preview, 'playGenerated');
     await show('收藏');
     const kept = item('gm-000000000000000a');
-    expect(within(kept).queryByRole('button', { name: /A girl bows/ })).toBeNull();
+    await open('gm-000000000000000a', /A girl bows/);
     const key = within(kept).getByRole('button', { name: '加入动作库' });
     expect(key.getAttribute('aria-disabled')).toBe('true');
     await click(key);
@@ -214,6 +220,7 @@ describe('角色的动作 under 生成', () => {
     expect(play).not.toHaveBeenCalled();
     await list();
     expect(calls).toEqual([]);
+    await open('gm-000000000000000c', /A girl waves/);
     await click(within(item('gm-000000000000000c')).getByRole('button', { name: '删除' }));
     await click(within(screen.getByRole('dialog')).getByRole('button', { name: '删除' }));
     expect(calls).toEqual([['DELETE', '/motions/library/gm-000000000000000c', undefined]]);

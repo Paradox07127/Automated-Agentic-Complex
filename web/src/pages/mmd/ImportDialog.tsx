@@ -1,7 +1,7 @@
 import { useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Btn, Field, Fold, IconBtn, Select } from '../../ui';
-import { MicroLabel, Pop } from '../../ui/game';
+import { Pop } from '../../ui/game';
 import i18next from '../../i18n';
 import { length } from './Library';
 import { MMD_IGNORED_REASON } from './labels';
@@ -204,7 +204,7 @@ function SongForm({ song, draft, onChange, onPickAudio }: SongFormProps) {
       </div>
       <fieldset className={styles.group}>
         <legend className={styles.head}>
-          {t('import.body')} <MicroLabel>BODY</MicroLabel>
+          {t('import.body')}
         </legend>
         <ul className={styles.bodies} aria-label={t('import.body')}>
           {song.bodies.map((b, i) => {
