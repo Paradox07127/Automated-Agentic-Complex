@@ -481,7 +481,7 @@ function keptModel(library: string, id: string): { path: string; member: string;
   }
 }
 
-/** Each ops context's end of its live follow, for what takes the screen away from motion capture. */
+/** Only active captures need to hear when the screen is taken away. */
 const liveFollowEnds = new Set<() => void>();
 
 /** Ends every live follow at once: no picture is taken and no pose reaches her after this. */
@@ -503,6 +503,7 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
 
   /** Gives up the screen and her pose. */
   function releaseLive(streamId: string): void {
+    liveFollowEnds.delete(captureLost);
     ctx.mocapLive.stop(streamId);
     ctx.mocapLive.sendLivePose({ active: false });
     ctx.mocapLive.setActive(false);
@@ -514,7 +515,7 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
     if (last?.follow) last.follow.end(reason);
     else if (last) releaseLive(last.streamId);
   }
-  liveFollowEnds.add(() => endFollowing('capture_unavailable'));
+  function captureLost(): void { endFollowing('capture_unavailable'); }
 
   /** The packages of an inspection, until their install or the next inspection. */
   let checked: { token: string; candidates: PackageCandidate[] } | null = null;
@@ -1123,6 +1124,7 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
         try {
           socket = ctx.agentd.socket('/mocap/live/stream');
         } catch {
+          endFollowing();
           return ended('offline');
         }
         mine.follow = new LiveFollow({ socket, frame: (part) => live.frame(mine.streamId, part), deliver: (pose) => live.sendLivePose(pose),
@@ -1155,6 +1157,7 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
       const live = ctx.mocapLive;
       endFollowing();
       const ticket: NonNullable<typeof following> = following = { streamId, follow: null, previewed: 0 };
+      liveFollowEnds.add(captureLost);
       live.setActive(true);
       try {
         await live.start(streamId, sourceId);

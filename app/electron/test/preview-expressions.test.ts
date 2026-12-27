@@ -112,11 +112,12 @@ test('of two generated clips clicked in a row the second plays, though the first
 function liveOps() {
   const sockets: FakeLiveSocket[] = [], poses: unknown[] = [], active: boolean[] = [], stopped: string[] = [];
   let pictures = 0;
-  const h = { gone: false };
+  const h = { gone: false, offline: false };
   const base = context();
   const ctx: OpsContext = { ...base,
     agentd: Object.assign(Object.create(base.agentd), { socket: (path: string) => {
       assert.equal(path, '/mocap/live/stream');
+      if (h.offline) throw new Error('offline');
       sockets.push(new FakeLiveSocket());
       return sockets.at(-1);
     } }),
@@ -172,6 +173,11 @@ test('a live follow sends a picture each time agentd asks and every pose to her,
 });
 
 test('a live follow ends with the reason of agentd, of the capture or of the lost stream, and gives up the screen and her pose at once', async () => {
+  const beforeOpen = liveOps();
+  await beforeOpen.run('mocap.startLive', [{ sourceId: 'window:42:0', streamId: 'live-1' }]);
+  beforeOpen.h.offline = true;
+  assert.equal((await beforeOpen.run('mocap.pushFrame', [{ streamId: 'live-1' }])).value.reason, 'offline');
+  assert.deepEqual([beforeOpen.stopped, beforeOpen.poses, beforeOpen.active], [['live-1'], [{ active: false }], [true, false]]);
   for (const [reason, fail] of [
     ['no_service', (s: FakeLiveSocket) => s.say({ error: 'no_service' })],
     ['offline', (s: FakeLiveSocket) => s.close()],
