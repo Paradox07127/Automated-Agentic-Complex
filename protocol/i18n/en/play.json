@@ -19,7 +19,7 @@
     "farmer": "Pioneer",
     "bid": "{{name}} may start a Coup",
     "lead": "{{name}} to lead",
-    "follow": "{{name}} to respond",
+    "follow": "Suits are equal. Beat the same combo and length or Stand. When two players Stand, the last to play leads.",
     "landlordWins": "Warlord Wins",
     "farmersWin": "Pioneers Win",
     "hidden": "Three hidden Warlord Cards",
@@ -38,11 +38,6 @@
     "quit": "Leave and end this game?",
     "back": "Back",
     "goal": "Three players share a 54-card deck and get 17 cards each. A random player decides first whether to start a Coup, then the next player, for up to two rounds. Forfeit and you are out of the Coup. The player with two Coups, or the only one left, becomes the Warlord (landlord). The others are Pioneers (farmers). If all forfeit, the cards are dealt again and the next player starts. The Warlord takes the 3 Warlord Cards and leads. Either Pioneer going out wins for both.",
-    "order": "Red Joker > Black Joker > 2 > A > K … > 3. Suits are equal. Beat the same combo and length or Stand. When two players Stand, the last to play leads.",
-    "groups": "Play a Solo, a Pair, a Trio, or a Trio with a Solo or a Pair. A Quad can take two Solos or two Pairs of different ranks.",
-    "runs": "A Straight needs five Solos, a Pairs Chain three Pairs, an Airplane two Trios in sequence. Only 3 through A can be in them.",
-    "wings": "An Airplane can take one Solo or one Pair for each Trio. Those must all differ in rank from each other and from the Trios.",
-    "bombs": "Four of a rank alone form a Bomb. Both Jokers form a Fiendish Blast, which beats everything. Click a card to select or deselect it. Press Tip again for the next choice.",
     "kinds": {
       "single": "Solo",
       "pair": "Pair",
@@ -58,6 +53,25 @@
       "pairs": "Pairs Chain",
       "bomb": "Bomb",
       "rocket": "Fiendish Blast"
+    },
+    "types": "Combos",
+    "rank": "In descending order",
+    "pattern": "Combo",
+    "close": "Close",
+    "picking": "Click a card to select or deselect it. Press Tip again for the next choice.",
+    "how": {
+      "single": "Any one card.",
+      "pair": "Two cards of one rank.",
+      "triple": "Three cards of one rank.",
+      "triple_single": "Three of one rank with any other card.",
+      "triple_pair": "Three of one rank with a Pair.",
+      "bomb_single": "Four of one rank with two single cards of different ranks.",
+      "bomb_pair": "Four of one rank with two Pairs of different ranks.",
+      "plane": "Two or more Trios in sequence, 3 through A. Alone, or with one Solo or one Pair for each Trio, all of different ranks.",
+      "straight": "Five or more cards in sequence, 3 through A.",
+      "pairs": "Three or more Pairs in sequence, 3 through A.",
+      "bomb": "Four of one rank. Beats all but a Fiendish Blast.",
+      "rocket": "Both Jokers. Beats everything."
     }
   },
   "side": {

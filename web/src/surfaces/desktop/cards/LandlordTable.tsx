@@ -18,7 +18,8 @@ const px = (n: number) => `calc(${n} * var(--t))`;
 const place = ([x, y, w, height]: Box): CSSProperties => ({ left: px(x - w / 2), top: px(-y - height / 2), width: px(w), height: px(height) });
 
 /** The game multiplies its white sprites by a colour, their black shadows stay. */
-const TINTS = { yellow: '#FFF100', green: '#98DE65', dark: '#2F2F2F', plate: '#222222', black: '#000000', soft: '#94D861' } as const;
+const TINTS = { yellow: '#FFF100', green: '#98DE65', dark: '#2F2F2F', plate: '#222222', black: '#000000', soft: '#94D861',
+  tab: '#FFEB55', leaf: '#06841E', grey: '#444444' } as const;
 type Tint = keyof typeof TINTS;
 const Tints = () => (
   <svg width="0" height="0" aria-hidden="true" style={{ position: 'absolute' }}>
@@ -36,11 +37,12 @@ const Tints = () => (
 const SLICE: Readonly<Record<string, Slice>> = {
   deco_card_game_hud_05: [0, 45, 0, 52], deco_card_game_hud_12: [0, 47, 0, 52], deco_card_game_hud_108: [0, 12, 0, 86],
   deco_card_game_hud_292: [26, 35, 30, 35], bg_common_r8_shadown_p2: [21, 29, 37, 28], bg_common_r10_shadown_p2: [18, 25, 32, 25],
-  bg_common_shadow_r0_p2_02: [15, 15, 15, 15],
+  bg_common_shadow_r0_p2_02: [15, 15, 15, 15], deco_card_game_hud_137: [0, 99, 0, 19], deco_card_game_hud_185: [0, 400, 0, 33],
+  bg_collection_tag_r16: [0, 21, 0, 21], bg_common_r8_2: [20, 20, 20, 20],
 };
 
 /** A sprite of the prefab; `art` a number: of the card game's own HUD. Without `art` a plain rectangle. */
-function Part({ art, box, tint, alpha, tile, flip, turn }: {
+export function Part({ art, box, tint, alpha, tile, flip, turn }: {
   art?: string; box: Box; tint?: Tint; alpha?: number; tile?: readonly [number, number]; flip?: boolean; turn?: number;
 }) {
   const name = art && /^\d/.test(art) ? `deco_card_game_hud_${art}` : art;
@@ -53,7 +55,7 @@ function Part({ art, box, tint, alpha, tile, flip, turn }: {
     ...((flip || turn) && { transform: `${flip ? 'scaleX(-1) ' : ''}rotate(${turn ?? 0}deg)` }) }} />;
 }
 
-function Words({ box, size, color, end, children }: { box: Box; size: number; color?: string; end?: 'left' | 'right'; children: ReactNode }) {
+export function Words({ box, size, color, end, children }: { box: Box; size: number; color?: string; end?: 'left' | 'right'; children: ReactNode }) {
   return <b className={s.words} style={{ ...place(box), fontSize: `max(12px, ${px(size)})`, color,
     justifyContent: end === 'left' ? 'flex-start' : end === 'right' ? 'flex-end' : 'center' }}><span>{children}</span></b>;
 }
@@ -141,9 +143,9 @@ function Toast({ kind, children }: { kind: string | null; children: string }) {
   </Group>;
 }
 
-export function LandlordTable({ game: g, busy, run, faces, names, heads, onLeave, onRules }: {
+export function LandlordTable({ game: g, busy, run, faces, names, heads, onLeave, onTypes }: {
   game: Match; busy: boolean; faces: CardFaces | null; names: string[]; heads: (string | undefined)[];
-  run: (key: string, request: () => Promise<WireTable>) => Promise<void>; onLeave: () => void; onRules: () => void;
+  run: (key: string, request: () => Promise<WireTable>) => Promise<void>; onLeave: () => void; onTypes: () => void;
 }) {
   const { t } = useTranslation('play');
   const [pick, select] = useState({ revision: -1, cards: [] as number[] });
@@ -175,9 +177,9 @@ export function LandlordTable({ game: g, busy, run, faces, names, heads, onLeave
       <Part art="deco_mainhud_exit_icon" box={[-70, -1, 36, 44]} tint="black" />
       <Words box={[19.6, 2.75, 125, 45]} size={28} color={TINTS.black}>{t('key.leave')}</Words>
     </Key></Group>
-    <Group at={[807, 662]}><Key box={[0, 0, 260, 54]} label={t('ddz.rules')} onPress={onRules}>
+    <Group at={[807, 662]}><Key box={[0, 0, 260, 54]} label={t('ddz.types')} onPress={onTypes}>
       <Part art="111" box={[0, 0, 272, 68]} /><Part art="110" box={[-86.9, -4.3, 104, 104]} />
-      <Part art="112" box={[90.7, 0, 28, 28]} alpha={0.3} /><Words box={[9, -1, 130, 34]} size={26}>{t('ddz.rules')}</Words>
+      <Part art="112" box={[90.7, 0, 28, 28]} alpha={0.3} /><Words box={[9, -1, 130, 34]} size={26}>{t('ddz.types')}</Words>
     </Key></Group>
 
     <Group at={[0, 553]} label={t('ddz.kitty')}>

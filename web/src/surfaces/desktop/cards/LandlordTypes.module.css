@@ -1,0 +1,175 @@
+/* 游戏的牌型表（预制体 cardtypelistnode）：宽 960、贴屏幕右边、整屏高；一个设计像素是 --u。 */
+.panel {
+  --t: var(--u);
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  overflow: hidden;
+  width: min(100%, calc(960 * var(--u)));
+  background: color-mix(in srgb, #262626 90%, transparent);
+  box-shadow: 0 0 calc(60 * var(--u)) color-mix(in srgb, var(--ef-hud-shade) 60%, transparent);
+  animation: slide var(--ef-dur-g-panel-in) var(--ef-ease-g-enter) both;
+}
+
+@keyframes slide {
+  from {
+    transform: translateX(100%);
+  }
+}
+
+.head {
+  position: absolute;
+  top: calc(62 * var(--u));
+  left: calc(480 * var(--u));
+}
+
+.head::before {
+  content: '';
+  position: absolute;
+  top: calc(-62 * var(--u));
+  left: calc(-480 * var(--u));
+  width: calc(960 * var(--u));
+  height: calc(124 * var(--u));
+  background: #98de65;
+}
+
+.head h2 {
+  position: absolute;
+  top: calc(-49 * var(--u));
+  left: calc(-452 * var(--u));
+  margin: 0;
+  color: #fff;
+  font-weight: var(--ef-fw-semibold);
+  font-size: max(14px, calc(30 * var(--u)));
+  line-height: 1.8;
+  white-space: nowrap;
+}
+
+.close {
+  position: absolute;
+  top: calc(14.5 * var(--u));
+  right: calc(50 * var(--u));
+  width: max(32px, calc(78 * var(--u)));
+  aspect-ratio: 1;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: url('/game-ui/kit/close_btn_bg.png') center / 100% 100% no-repeat;
+  transition: transform var(--ef-dur-g-btn) var(--ef-ease-g-enter);
+}
+
+.close:hover {
+  filter: brightness(1.15);
+}
+
+.close:active {
+  transform: scale(0.94);
+}
+
+.list {
+  position: absolute;
+  top: calc(130 * var(--u));
+  bottom: calc(40 * var(--u));
+  left: 0;
+  right: 0;
+  display: flex;
+  flex-direction: column;
+  gap: calc(14 * var(--u));
+  overflow-y: auto;
+  padding: calc(11 * var(--u)) 0 calc(24 * var(--u)) calc(20 * var(--u));
+  scrollbar-color: color-mix(in srgb, var(--ef-hud-ink) 60%, transparent) transparent;
+  scrollbar-width: thin;
+}
+
+.list > * {
+  flex: none;
+}
+
+.heading {
+  position: relative;
+  left: calc(153 * var(--u));
+  width: 0;
+  height: calc(32 * var(--u));
+  margin: 0;
+  transform: translateY(50%);
+}
+
+.rank {
+  position: relative;
+  left: calc(455 * var(--u));
+  width: 0;
+  height: calc(195 * var(--u));
+  transform: translateY(50%);
+}
+
+.list ul {
+  display: grid;
+  gap: calc(16 * var(--u));
+  width: calc(910 * var(--u));
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.type {
+  position: relative;
+  height: calc(187 * var(--u));
+}
+
+.middle {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+}
+
+.type h4,
+.type p {
+  position: absolute;
+  margin: 0;
+}
+
+.type h4 {
+  top: calc(10 * var(--u));
+  left: calc(55 * var(--u));
+  color: #e8e8e8;
+  font-weight: var(--ef-fw-semibold);
+  font-size: max(12px, calc(26 * var(--u)));
+  line-height: calc(36 * var(--u));
+}
+
+.type p {
+  top: calc(66 * var(--u));
+  left: calc(10 * var(--u));
+  width: calc(526 * var(--u));
+  color: #c9c9c9;
+  font-size: max(11px, calc(22 * var(--u)));
+  line-height: 1.32;
+}
+
+.words {
+  width: calc(910 * var(--u));
+  color: #c9c9c9;
+  font-size: max(11px, calc(22 * var(--u)));
+  line-height: 1.5;
+}
+
+.words p {
+  margin: 0 0 calc(12 * var(--u));
+}
+
+.foot {
+  position: absolute;
+  bottom: calc(17.5 * var(--u));
+  left: calc(480 * var(--u));
+}
+
+.foot::before {
+  content: '';
+  position: absolute;
+  top: calc(-17.5 * var(--u));
+  left: calc(-480 * var(--u));
+  width: calc(960 * var(--u));
+  height: calc(35 * var(--u));
+  background: #000;
+}

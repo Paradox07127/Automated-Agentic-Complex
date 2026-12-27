@@ -113,6 +113,16 @@ describe('CardsRoot', () => {
     expect(screen.getByRole('status').textContent).toContain('拓荒者 · 祀先出牌');
   });
 
+  it('opens the list of combos over the game and goes back to it', async () => {
+    await mount(trick());
+    await press('牌型表');
+    const list = screen.getByRole('dialog', { name: '牌型表' });
+    expect(within(list).getAllByRole('heading', { level: 4 }).map((h) => h.textContent)).toContain('王炸');
+    await press('关闭');
+    expect(screen.queryByRole('dialog')).toBeNull();
+    await press('提示');
+  });
+
   it('says why cards were refused', async () => {
     await mount(trick(), { status: 409, body: {}, error: { code: 'cannot_beat' } });
     await press('提示');
@@ -202,9 +212,9 @@ describe('CardsRoot', () => {
     expect(posted()).toEqual([['shop', { action: 'buy', slot: 0 }]]);
   });
 
-  it('closes the rules of a deal that has ended, so its result shows', async () => {
+  it('closes the list of combos of a deal that has ended, so its result shows', async () => {
     const { answer, feed } = await mount(trick());
-    await press('规则');
+    await press('牌型表');
     answer.table = trick({ phase: 'game_over', winner: 0, counts: [0, 2, 3], hand: [] });
     await feed();
     expect(screen.queryByText(/每人 17 张/)).toBeNull();

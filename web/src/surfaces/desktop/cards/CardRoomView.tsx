@@ -9,6 +9,7 @@ import { GameKey } from './art';
 import { FinalResult } from './FinalSettle';
 import { Frame } from './Pending';
 import { Cards, LandlordTable } from './LandlordTable';
+import { LandlordTypes } from './LandlordTypes';
 import { TableKey } from './TableKey';
 import h from '../CardsRoot.module.css';
 import final from './FinalSettle.module.css';
@@ -31,7 +32,7 @@ export function CardRoomView({ room, faces, missing, position, backdrops, busy, 
   const { t } = useTranslation('play');
   const ref = useRef<HTMLDivElement>(null);
   useRegions(ref);
-  const [modal, setModal] = useState<'rules' | 'leave' | 'players' | null>(null);
+  const [modal, setModal] = useState<'types' | 'leave' | 'players' | null>(null);
   // A dialog of the deal being played must not lie over its result.
   const over = room.phase === 'game_over';
   useEffect(() => setModal(null), [over]);
@@ -60,7 +61,7 @@ export function CardRoomView({ room, faces, missing, position, backdrops, busy, 
         <TableKey tone="stand" state={state} reason={reason} onPress={() => setModal('players')}>{t('ddz.twenty')}</TableKey>
         <TableKey tone="go" state={state} reason={reason} onPress={deal}>{t('ddz.name')}</TableKey>
       </> : <LandlordTable key={room.deal} game={room} busy={busy} run={run} faces={faces} names={names} heads={[undefined, seats.character.head, seats.guest1.head]}
-        onLeave={() => setModal('leave')} onRules={() => setModal('rules')} />}
+        onLeave={() => setModal('leave')} onTypes={() => setModal('types')} />}
       {missing && <p className={h.artMissing}>{t('artMissing')}</p>}
     </section>}
     {failure && <div role="alert" className={h.shopFailure} data-region>{failure}
@@ -70,10 +71,7 @@ export function CardRoomView({ room, faces, missing, position, backdrops, busy, 
         ...([2, 3, 4] as const).map(n => ({ tone: 'alt' as const, label: t('group.players', { n }), onPress: () => void run('start', () => startGame(n)) }))]}>
       <div className={s.rules}><p>{t('group.extra')}</p></div>
     </Frame>}
-    {modal === 'rules' && <Frame kind="rules" title={t('ddz.rules')} line={t('ddz.name')} busy={false}
-      keys={[{ tone: 'alt', label: t('ddz.back'), onPress: () => setModal(null) }]}>
-      <div className={s.rules}>{(['goal', 'order', 'groups', 'runs', 'wings', 'bombs'] as const).map(key => <p key={key}>{t(`ddz.${key}`)}</p>)}</div>
-    </Frame>}
+    {modal === 'types' && <LandlordTypes faces={faces} onClose={() => setModal(null)} />}
     {modal === 'leave' && <div className={h.leaving} data-region>
       <Confirm danger title={t('leaving.title')} note={t('ddz.quit')} cancelLabel={t('leaving.stay')} confirmLabel={t('key.leave')}
         onCancel={() => setModal(null)} onConfirm={() => { setModal(null); leave(); }} />
