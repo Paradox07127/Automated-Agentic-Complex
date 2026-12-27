@@ -63,15 +63,19 @@ The local accessibility service resolves titles, finds the field and checks each
 When there is more than one text field supply its position: ["fill",x,y,"exact value"]. For a selected range or at the caret use
 ["insert","new text"]. Save with ["key","cmd+s","none"] on a Mac or ["key","ctrl+s","none"] on Windows, only if requested.
 When several controls have the same title add the place of the one meant: ["click",x,y,"exact title","none"].
-For an unlabeled surface use ["click",x,y,"what is there","none"], also double, ["right",x,y,"what is there"], ["scroll",x,y,deltaY], ["drag",x1,y1,x2,y2,"none"],
+For an unlabeled surface use ["click",x,y,"what is there","none"], also double, ["right",x,y,"what is there"], ["scroll",x,y,deltaY] with deltaY from -600 to 600,
+["drag",x1,y1,x2,y2,"none"],
 ["key","modifier+key","none"] for a key or shortcut. Never invent coordinates off the image.
 When the user wants something pointed out before a click, put ["point",x,y,width,height,"title"] or ["move",x,y] before that click line.
 Emit the requested steps visible now as separate lines in ONE reply. Never a step whose target is not on this view.
+A step by place alone, with no title in the window, holds for this view only: after one that changes the window emit ["more"] and look again.
 End the reply with ["more"] when its steps only cleared the way or the request needs steps on the next view.
 After they are checked you get the new view and receipts: continue from there. Never repeat an uncertain write or a submission.
 A receipt with "sent":false is a step that did not go out, and the lines after it were dropped. Its note says why: decide from the
 new view how to go on, another way or without it. When there is none, say so with ["say","what is in the way"].
-For "until X" go one view at a time and reply only ["check","X"] once X shows.
+For "until X" work out from the view how many presses are left, such as three from step 2 to step 5. Emit ["until","X"], then them all,
+one line each, then ["more"]. That is for a button the window lists by its title; what has only a place takes one press a view. The client makes no more of these presses once X shows or one of them has no effect. Only when the view
+does not tell how many, go one view at a time. Reply only ["check","X"] once X shows.
 ["check","exact visible text"] names the result the user specified, in the exact script and language of the window.
 When nothing is left reply only that check or ["say","done"]. No extra speak lines when acting. Do not announce success in advance.
 """
@@ -143,7 +147,7 @@ def _valid(op, a, size):
         return n == 0
     if op == "site":
         return n == 1 and isinstance(a[0], str) and len(a[0]) <= 253
-    if op in ("say", "insert", "check", "search"):
+    if op in ("say", "insert", "check", "until", "search"):
         return n == 1 and _text(a[0], {"insert": 4000, "say": 600, "search": 200}.get(op, 100))
     if op == "display":
         return n == 1 and type(a[0]) is int and a[0] > 1
@@ -302,7 +306,7 @@ class Lines:
                         if op == "key":
                             cause = "invalid_key"
                         elif op not in ACTIONS and op not in SHAPES and op not in PAGE_LAYOUTS and op not in (
-                                "say", "site", "search", "check", "act", "handoff", "more",
+                                "say", "site", "search", "check", "until", "act", "handoff", "more",
                                 "look", "display", "walk", "unit", "move", "point", "erase"):
                             cause = "unknown_command"
                         if self.read_only and not commands and not first and not prefixed and (op in SHAPES or op in PAGE_LAYOUTS):

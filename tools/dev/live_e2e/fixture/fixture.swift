@@ -1,7 +1,32 @@
 // The target window of a live end-to-end run: three named buttons, a notes field and a visible step "Step N of TOTAL".
 // Usage: fixture <total steps> <ledger.jsonl>. Every press is appended to the ledger with its wall time; stdin takes
-// `front`, `reset` and `poke` from the harness, stdout prints one JSON line per state change.
+// `front`, `reset`, `poke`, `row`, `moving` and `dots` from the harness, stdout prints one JSON line per state change.
 import AppKit
+
+/// A coloured circle that accessibility does not list: only the picture tells where it is.
+final class Dot: NSView {
+    let color: NSColor, name: String, press: (String) -> Void
+    init(_ name: String, _ color: NSColor, press: @escaping (String) -> Void) {
+        self.name = name
+        self.color = color
+        self.press = press
+        super.init(frame: NSRect(x: 0, y: 0, width: 56, height: 56))
+        setAccessibilityElement(false)
+    }
+    required init?(coder: NSCoder) { nil }
+    override func draw(_ dirtyRect: NSRect) {
+        color.setFill()
+        NSBezierPath(ovalIn: bounds).fill()
+    }
+    override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+    override func mouseDown(with event: NSEvent) { press(name) }
+}
+
+/// The area of the moving targets. It records a click that hits none of them.
+final class Field: NSView {
+    var missed: () -> Void = {}
+    override func mouseDown(with event: NSEvent) { missed() }
+}
 
 final class Fixture: NSObject, NSApplicationDelegate {
     let total: Int
@@ -10,6 +35,11 @@ final class Fixture: NSObject, NSApplicationDelegate {
     var window: NSWindow!
     let label = NSTextField(labelWithString: "")
     let notes = NSTextField(string: "")
+    let field = Field()
+    var row: NSStackView!
+    /// "row": the buttons stand side by side. "moving": they are at new random places after every press. "dots": so are circles
+    /// without a name, of which the blue one goes on.
+    var layout = "row"
 
     init(total: Int, ledger: FileHandle) {
         self.total = total
@@ -26,6 +56,45 @@ final class Fixture: NSObject, NSApplicationDelegate {
 
     func show() {
         label.stringValue = "Step \(step) of \(total)"
+        if layout != "row" { scatter() }
+    }
+
+    /// Puts the targets of the layout at new places apart from each other, and the one to press away from where it was.
+    func scatter() {
+        let old = field.subviews.first?.frame
+        field.subviews.forEach { $0.removeFromSuperview() }
+        let views: [NSView] = layout == "dots"
+            ? [("Next", NSColor.systemBlue), ("Back", .systemRed), ("Reset", .systemGreen)].map { Dot($0, $1) { [unowned self] in self.go($0) } }
+            : ["Next", "Back", "Reset"].map(button)
+        for view in views {
+            let size = view.frame.size
+            for _ in 0..<1000 {
+                view.setFrameOrigin(NSPoint(x: .random(in: 0...(field.bounds.width - size.width)), y: .random(in: 0...(field.bounds.height - size.height))))
+                let near = view.frame.insetBy(dx: -24, dy: -24)
+                if !field.subviews.contains(where: { $0.frame.intersects(near) }) && !(view === views[0] && old?.intersects(near) == true) { break }
+            }
+            field.addSubview(view)
+        }
+    }
+
+    func arrange(_ kind: String) {
+        layout = kind
+        row.isHidden = kind != "row"
+        notes.isHidden = kind != "row"
+        field.isHidden = kind == "row"
+        window.setContentSize(kind == "row" ? NSSize(width: 560, height: 260) : NSSize(width: 860, height: 560))
+        window.contentView?.layoutSubtreeIfNeeded()
+        window.center()
+        show()
+        record("layout", ["kind": kind])
+    }
+
+    func button(_ title: String) -> NSButton {
+        let button = NSButton(title: title, target: self, action: #selector(press(_:)))
+        button.bezelStyle = .rounded
+        button.font = .systemFont(ofSize: 18)
+        button.sizeToFit()
+        return button
     }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
@@ -36,19 +105,17 @@ final class Fixture: NSObject, NSApplicationDelegate {
         label.font = .systemFont(ofSize: 30, weight: .semibold)
         label.alignment = .center
         notes.placeholderString = "Notes"
-        let buttons = ["Back", "Next", "Reset"].map { title -> NSButton in
-            let button = NSButton(title: title, target: self, action: #selector(press(_:)))
-            button.bezelStyle = .rounded
-            button.font = .systemFont(ofSize: 18)
-            return button
-        }
-        let row = NSStackView(views: buttons)
+        row = NSStackView(views: ["Back", "Next", "Reset"].map(button))
         row.spacing = 24
-        let column = NSStackView(views: [label, row, notes])
+        field.isHidden = true
+        field.missed = { [unowned self] in self.record("miss") }
+        let column = NSStackView(views: [label, row, notes, field])
         column.orientation = .vertical
         column.spacing = 22
         column.edgeInsets = NSEdgeInsets(top: 30, left: 40, bottom: 30, right: 40)
         notes.widthAnchor.constraint(equalToConstant: 360).isActive = true
+        field.widthAnchor.constraint(equalToConstant: 780).isActive = true
+        field.heightAnchor.constraint(equalToConstant: 420).isActive = true
         window.contentView = column
         show()
         window.center()
@@ -60,14 +127,17 @@ final class Fixture: NSObject, NSApplicationDelegate {
         Thread.detachNewThread { self.commands() }
     }
 
-    @objc func press(_ sender: NSButton) {
-        switch sender.title {
+    @objc func press(_ sender: NSButton) { go(sender.title) }
+
+    func go(_ name: String) {
+        switch name {
         case "Next": step = min(step + 1, total)
         case "Back": step = max(step - 1, 1)
         default: step = 1
         }
+        let at = layout == "row" ? nil : field.subviews.first?.frame.origin
         show()
-        record("press", ["button": sender.title])
+        record("press", ["button": name].merging(at.map { ["x": Int($0.x), "y": Int($0.y)] } ?? [:]) { $1 })
     }
 
     /// The user's own input as the helper's watch sees it (no control.act marker): the pointer moves to a blank corner
@@ -112,6 +182,8 @@ final class Fixture: NSObject, NSApplicationDelegate {
                     self.record("reset")
                 case "poke":
                     self.poke()
+                case "row", "moving", "dots":
+                    self.arrange(line.trimmingCharacters(in: .whitespaces))
                 default:
                     break
                 }

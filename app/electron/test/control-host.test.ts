@@ -874,6 +874,17 @@ test('without the input monitor nothing is acted on; once input.watch works, an 
   } finally { await h.host.stop(); }
 });
 
+test('a press the helper refuses because the window or the control changed was not made; typing it cut short may be half done', async () => {
+  for (const [code, params, dispatched] of [['target_changed', PRESS, false], ['element_gone', PRESS, false], ['action_refused', PRESS, undefined],
+    ['target_changed', { action: 'insert_text', text: 'ab' }, undefined]] as const) {
+    const h = await setup({ helper: { 'control.act': err(code) } });
+    try {
+      const refused = (await h.ask('desktop_act', { snapshot_id: await h.observe(), ...params })).error;
+      assert.deepEqual([h.sent('control.act').length, refused?.dispatched], [1, dispatched], code);
+    } finally { await h.host.stop(); }
+  }
+});
+
 test('an act that timed out at the helper may have acted: it is not retried and its snapshot is stale', async () => {
   const h = await setup({ helper: { 'control.act': err('helper_timeout') } });
   try {

@@ -117,6 +117,9 @@ interface Look {
 /** What `desktop_observe` and an act's readback answer with. */
 type Read = ReturnType<typeof observedTree> & { snapshot_id: string; elements: ReturnType<typeof observedElements> } & Record<string, unknown>;
 
+/** The actions that are one press, and what the helper checks of the window and the control before it. */
+const PRESSES = ['press', 'click', 'double_click'], BEFORE_PRESS = ['target_changed', 'element_gone'];
+
 export class ControlHost {
   /** `computerUse.onState`: protocol.ts `ComputerUseState` on every published state, none replayed. */
   readonly events = new PushSource('state', { replay: false });
@@ -394,8 +397,8 @@ export class ControlHost {
         if (!['user_paused', 'pointer_moved', 'user_typing'].includes(e.code)) this.publish('failed', e.shown());
         if (e.code === 'user_typing') yields(run.typingSince ??= this.ports.now());
         if (e.code === 'user_paused') yields();
-        // Only this host's own refusal before control.act proves that no input began.
-        const undone = method === 'desktop_act' && !this.actSent && e.helperCode === null;
+        // Only this host's own refusal before control.act, or the helper's before a press, proves that no input began.
+        const undone = method === 'desktop_act' && !this.actSent && (e.helperCode === null || BEFORE_PRESS.includes(e.helperCode));
         return { id, error: { code: e.code, message: e.message, ...(undone && { dispatched: false as const }) } };
       }
       this.ports.log(`computer control: ${String(e)}`);
@@ -748,6 +751,7 @@ export class ControlHost {
         notifyInput?.('refused');
         // Only the helper's own refusal says nothing was done; after a timeout, an exit or an interruption the action may have run.
         if (e instanceof ControlError && ['native_error', 'stopped', 'user_paused'].includes(e.code)) this.dropObservations(mutated);
+        if (e instanceof ControlError && PRESSES.includes(action) && BEFORE_PRESS.includes(e.helperCode ?? '')) this.actSent = false;
         if (e instanceof ControlError && action === 'key' && ['action_refused', 'own_shortcut'].includes(e.helperCode ?? '')) {
           throw new ControlError(e.code, 'keyRefused', {}, e.helperCode, e.detail);
         }
@@ -757,6 +761,7 @@ export class ControlHost {
         throw e;
       });
       notifyInput?.('sent');
+      const inputAt = Date.now() / 1000;
       run.windows.add(target.windowId);
       this.dropObservations(mutated);
       // A diff can be a blinking caret or a clock. Only the helper's readback can confirm an effect.
@@ -770,7 +775,7 @@ export class ControlHost {
           : await this.settle(run, freshTarget, text, before, stop);
         this.publish(verified ? 'completed' : 'ready', said);
         return { ...done, ...settled,
-          ...(streaming && { user_inputs: this.takeoverRevision, user_acted: input !== this.inputRevision }) };
+          ...(streaming && { input_at: inputAt, user_inputs: this.takeoverRevision, user_acted: input !== this.inputRevision }) };
       } catch (e) {
         // The action ran; the user's own input only cut the wait short, and its interruption drops the reads.
         if (e instanceof ControlError && e.code === 'user_paused') return { ...done, user_acted: true };

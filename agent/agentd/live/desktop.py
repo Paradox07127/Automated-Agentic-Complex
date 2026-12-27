@@ -260,10 +260,13 @@ class Act:
     twin: bool = False  # other controls of the window have its name, so part says which one it is
     around: tuple = field(default=(), repr=False)  # the lines around the control; none in an act read back from the ledger
     place: int = field(default=0, repr=False)  # which of around is the control's
+    named: str = field(default="", repr=False)  # what the acting model calls what is at a point, when the window does not name that
+    alike: bool = field(default=False, compare=False, repr=False)  # found to be as harmless on the pages after this one
+    whole: bool = field(default=False, compare=False, repr=False)  # around is every line of the window
 
     def kept(self):
         """As the ledger holds it: of what was typed, now or before, only the length and first words, masked."""
-        return {k: v for k, v in vars(self).items() if k not in ("text", "harmless", "twin", "around", "place")} | {k: _cut(getattr(self, k), _KEPT) for k in ("control", "part")}
+        return {k: v for k, v in vars(self).items() if k not in ("text", "harmless", "twin", "around", "place", "named", "alike", "whole")} | {k: _cut(getattr(self, k), _KEPT) for k in ("control", "part")}
 
     def was(self, before):
         """Whether before, an act read back from the ledger, is this very one, whatever each is said to do."""
@@ -279,6 +282,32 @@ class Act:
             return act.way, act.to, act.text, act.typed, act.drawn, self.twin and act.part, set(hidden)
         # A button may count down in its name, as in OK (3s): it is no other button.
         return fixed(self) == fixed(now) and same_but_for_countdown(self.control, now.control, now.at - self.at)
+
+    def shown(self):
+        """The lines around, and those of them the judge gets, each with its number."""
+        lines = [(n, ("▶ " if n == self.place else "") + _cut(line, _LINE_LENGTH)) for n, line in enumerate(self.around)]
+        return lines, _nearest(lines, self.place, _AROUND, 4)
+
+    def page(self):
+        return _page("\n".join((self.window, *self.around)))
+
+    def ahead(self):
+        """The pages after this one but the last, as the judge is told of them; empty when it does not get every word of the window or
+        that does not name the one page it shows."""
+        lines, page = self.shown()[0], self.page()
+        seen = self.whole and self.shown()[1] == [line for _, line in lines] and max(map(len, self.around), default=0) <= _LINE_LENGTH
+        return f"pages {page[0] + 1} to {page[1] - 1} of {page[1]}" if seen and page and page[0] + 1 < page[1] else ""
+
+    def counted_on(self, now):
+        """Whether now is this act once more, on one of the pages (Step 2 of 12) the judge was told of and in a window whose every line is the
+        same but for that number. What is drawn may be at another place under the same name."""
+        old, new = ("\n".join((act.window, act.part, *act.around)) for act in (self, now))
+        before, after = self.page(), now.page()
+
+        def plain(act):
+            return replace(act, window="", part="", around=(), control=re.sub(r" at -?\d+, -?\d+$", "", act.control) if act.drawn else act.control)
+        return self == now and not now.drawn or plain(self) == plain(now) and self.alike and now.whole and bool(now.named or not now.drawn) and \
+            _PAGE.sub("\0", old) == _PAGE.sub("\0", new) and bool(before and after) and before[1] == after[1] and before[0] < after[0] < after[1]
 
     def lines(self):
         return [self.window, *self.around] if self.twin else self.around
@@ -315,8 +344,8 @@ def evidence(act, words, past, numbers, agreed=None, told_not_to=()):
     def told(one, **more):
         shown = dict(window=one.window, control=one.control, beside=one.part, ends_on=one.to, types=one.text, **more)
         return {"act": one.way, "screen": {k: masked(v, numbers) if one.at >= _STARTED else untagged(v) for k, v in shown.items() if v}}
-    lines = [(n, ("▶ " if n == act.place else "") + _cut(line, _LINE_LENGTH)) for n, line in enumerate(act.around)]
-    now = {**told(act, around="\n".join(_nearest(lines, act.place, _AROUND, 4))), "she_says": act.effect}
+    now = {**told(act, around="\n".join(act.shown()[1])), "she_says": act.effect,
+           **({"she_calls_it": masked(act.named, numbers)} if act.named else {}), **({"again_on": pages} if (pages := act.ahead()) else {})}
     since = min((at for _, at in words), default=0)
     before = [{**told(p.act), "effect": p.act.effect, "became": p.outcome,
                "said_before": sum(at <= p.at for _, at in words)} for p in past if p.at >= since][-10:]
@@ -384,11 +413,14 @@ def described(view, params, effect="none", title=""):
     ends = "" if "to_x" not in params else f"{params['to_x']:.0f}, {params['to_y']:.0f}" if to is None or rows[to].role == "AXWindow" else \
         " · ".join(filter(None, (_cut(rows[to].text, _LINE_LENGTH), _object(view, to)[0])))
     text = params.get("text", "")
+    drawn = "x" in params and not own and (i is None or not _tells(rows[i], True))
     return Act("press" if presses and not mods and not (strikes and takes is None) else "+".join((action, *mods, key)).rstrip("+"), effect, window_title(view),
                ("" if i is None else _cut(rows[i].text, _LINE_LENGTH)) + (f" at {spot['x']:.0f}, {spot['y']:.0f}" if spot else ""),
                _cut(next(iter(own), ""), _LINE_LENGTH), part, ends, _cut(tagged(text, redact(text)[0]), _LINE_LENGTH), len(text),
-               "x" in params and not own and (i is None or not _tells(rows[i], True)), view["at"],
-               effect == "none" and not other and _harmless(view, params, takes, chosen, inside), twin, around, place)
+               drawn, view["at"], effect == "none" and not other and _harmless(view, params, takes, chosen, inside), twin, around, place,
+               _cut(tagged(title, redact(title)[0]), _LINE_LENGTH) if drawn or other and "x" in params else "",
+               # A line without a number stands for others that were left out.
+               whole=not twin and view.get("truncated") is False and len(rows) == len(list(filter(str.strip, view["tree"].split("\n")))))
 
 
 def found_again(step, old, view):
@@ -413,14 +445,14 @@ def found_again(step, old, view):
 def settled(step, known, each_step, judge, ask, look):
     """step, an Action, as it may go: plainly harmless, judged free or allowed on a card, and still the same in the window read after that.
     known: the acts found harmless before; each_step: the user wants a card for every act; judge(act, agreed): (the effect it was found
-    to have, whether it may go, None without an answer), agreed: the text of the card they said yes to and its Act; ask(step): that text;
+    to have, whether it may go, None without an answer, whether it is as harmless on the pages act.ahead() names), agreed: the text of the card they said yes to and its Act; ask(step): that text;
     look(step): the same step in the window as it is now."""
     agreed, going = None, set()
     for _ in range(4):
-        said, plain = step.act, step.act.harmless or step.act in known
-        effect, free = ("none", True) if plain else judge(said, agreed)
-        if effect == "none" and not said.drawn:
-            known.add(said)
+        said, plain = step.act, step.act.harmless or any(one.counted_on(step.act) for one in known)
+        effect, free, alike = ("none", True, False) if plain else judge(said, agreed)
+        if effect == "none" and not plain:
+            known.add(replace(said, alike=alike))
         if free and not agreed and each_step:
             free = False
         if plain and free and not agreed:
@@ -444,7 +476,7 @@ def named(view, title):
 
 def visible(view, expected):
     """Do not match a substring, a button title, the input itself or a change to an unrelated node."""
-    return any(c.role == "AXStaticText" and (c.value.strip() == expected or
+    return any(c.role in ("AXStaticText", "AXHeading") and (c.value.strip() == expected or
                not c.value and c.label.strip() == expected) for c in view.controls)
 
 
@@ -713,7 +745,30 @@ def other_ways(action, before, now):
 
 # A page's own place in a sequence, read from its text.
 _PAGE = re.compile(r"(?:\b(?:step|page)|步骤|ステップ|第(?=\s*\d{1,5}\s*[步页頁]))\s*"
-                   r"(\d{1,5})(?!\d)(?:\s*(?:/|of)\s*(\d{1,5}))?", re.I)
+                   r"(\d{1,5})(?!\d)(?:\s*(?:/|of|[步页頁]\s*[，,、/]?\s*共)\s*(\d{1,5}))?", re.I)
+
+
+def _page(text):
+    """(its number, how many there are) of the one page text names; None when it names none or several, or not how many."""
+    pages = set(_PAGE.findall(text))
+    number, total = pages.pop() if len(pages) == 1 else ("", "")
+    return (int(number), int(total)) if total else None
+
+
+def _shown(view):
+    return [r.value or r.label for r in view.rows if r.role in ("AXWindow", "AXHeading", "AXStaticText")]
+
+
+def page_turned(before, after):
+    """The window is one page further. Unlike page_changed, no other input into it looks like that but a press of the same kind."""
+    old, new = _page("\n".join(_shown(before))), _page("\n".join(_shown(after)))
+    return bool(old and new) and new == (old[0] + 1, old[1])
+
+
+def reads(view, text):
+    """Whether text shows anywhere in the window but in a field, also as a part of a line: Step 1 is no part of Step 12."""
+    find = re.compile(rf"(?<!\d){re.escape(text.strip())}(?!\d)").search
+    return any(find(words) for r in view.rows if r.role not in _FIELDS for words in (r.label, r.value, r.description))
 
 
 def _face(view):

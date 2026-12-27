@@ -41,10 +41,11 @@ FIXTURE_BUNDLE, FIXTURE_TITLE, STEPS = 'local.live-e2e.fixture', 'Live E2E Fixtu
 RING_AFTER = 20
 BUDGET = 60
 COST = {'open': 0, 'ask': 3, 'act-one': 4, 'act-many': 24, 'stop': 10, 'ask-while-acting': 24, 'yield': 24,
-        'dormant-wake': 4}
+        'dormant-wake': 4, 'act-moving': 24, 'act-dots': 40}
 SCENARIOS = list(COST)
 PROMPTS = {'ask': '这个窗口里有几个按钮？', 'act-one': '点击 Next', 'act-many': f'一直点击 Next，直到显示 Step {STEPS} of {STEPS}',
-           'stop': '等等', 'ask-while-acting': '现在到第几步了？', 'wake': '现在显示第几步？'}
+           'stop': '等等', 'ask-while-acting': '现在到第几步了？', 'wake': '现在显示第几步？',
+           'act-moving': f'一直点击 Next，直到显示 Step {STEPS} of {STEPS}', 'act-dots': f'一直点蓝色圆点，直到显示 Step {STEPS} of {STEPS}'}
 KEPT_METRICS = ('requests', 'input_tokens', 'output_tokens', 'image_tokens', 'unknown_results', 'malformed_lines',
                 'ignored_lines')
 # Seconds a request's playback receipt may come after the bar showed its reply, while agentd may voice replies.
@@ -775,21 +776,36 @@ class Harness:
         notes = [f'栏里依次出现：{" → ".join(r["text"] for r in record if r["text"])}']
         return metrics, notes, detail
 
-    def scenario_act_many(self, i):
-        enter, metrics, detail, record, mine, ledger, tree = self.one_request(
-            f'act-many-{i}', PROMPTS['act-many'], 420, approve=True)
+    def scenario_act_many(self, i, name='act-many'):
+        enter, metrics, detail, record, mine, ledger, tree = self.one_request(f'{name}-{i}', PROMPTS[name], 420, approve=True)
         presses = evidence.presses_between(ledger, enter)
+        gaps = [evidence.ms(a['t'], b['t']) for a, b in zip(presses, presses[1:])]
         step = evidence.step_of(tree)
         texts = [r for r in record if r['text'] and r['text'] not in FIXED]
         progress = [ms for t in mine for ms in t['progress_ms']]
         metrics.update(steps_verified=sum((t['end'] or {}).get('verified', 0) for t in mine), presses=len(presses),
-                       step_after=step and step[0], progress_lines=len(progress),
+                       step_after=step and step[0], between_presses_ms=evidence.median(gaps),
+                       misses=sum(e['event'] == 'miss' for e in ledger if e['t'] >= enter), progress_lines=len(progress),
                        # The bar's own lines between the announcement and the answer, a repeated one too.
                        progress_lines_shown=len([r for r in texts if not r['reply']][1:]),
                        total_ms=evidence.ms(enter, result_time(record)),
                        review_shown=any(r['review'] for r in record))
         notes = [f'进度行（距提交 ms）：{progress}', f'栏里依次出现：{" → ".join(r["text"] for r in texts)}']
         return metrics, notes + stopped_short(step), detail
+
+    def scattered(self, i, name, layout):
+        self.tell_fixture(layout)
+        time.sleep(2)  # a session without a request reads the screen every half second
+        try:
+            return self.scenario_act_many(i, name)
+        finally:
+            self.tell_fixture('row')
+
+    def scenario_act_moving(self, i):
+        return self.scattered(i, 'act-moving', 'moving')
+
+    def scenario_act_dots(self, i):
+        return self.scattered(i, 'act-dots', 'dots')
 
     def scenario_stop(self, i):
         run = self.after_third(f'stop-{i}', '「等等」', lambda: self.submit(PROMPTS['stop']), 120, False)
@@ -953,6 +969,9 @@ class WindowsHarness(Harness):
 
     def restore_settings(self):
         """The run's own support directory keeps its settings and the key for the next run."""
+
+    def scattered(self, i, name, layout):
+        raise NotRun('Windows 的测试窗口还没有随机位置的布局')
 
     def fixture_command(self):
         self.fixture_state.unlink(missing_ok=True)

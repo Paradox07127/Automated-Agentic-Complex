@@ -49,7 +49,8 @@ const PUSH_LAG_MS = 3000 / TRACK_FPS;
 const LEAVE_OUT_MS = 1000;
 
 interface Ports {
-  reader: MediaReader & { stopDesktop?(): void; steady?(): number };
+  /** drawn: called after each picture a display pushed can be read. */
+  reader: MediaReader & { stopDesktop?(): void; steady?(): number; drawn?: (() => void) | null };
   displays(): Promise<SourceTile[]>;
   /** Chromium's whole-screen sources (`screen:` ids), which motion picks from. */
   screens(): Promise<SourceTile[]>;
@@ -395,13 +396,20 @@ export class FrameHub {
     this.only = o.only;
     this.p.sharing(true);
     let timer: ReturnType<typeof setTimeout> | undefined, next: (() => void) | null = null;
-    let input: { at: number } | null = null;
+    let input: { at: number } | null = null, came = false, seen = '';
+    // The picture that shows an input is read as soon as it is here.
+    const drawn = this.p.reader.drawn = () => {
+      if (!input || input.at === Infinity) return;
+      if (next) next();
+      else came = true;
+    };
     const current = () => epoch === this.epoch;
     const stop = () => {
       if (!current()) return;
       this.epoch++;
       this.p.sharing(false);
       clearTimeout(timer);
+      if (this.p.reader.drawn === drawn) this.p.reader.drawn = null;
       this.focus = this.aside = null;
       this.only = false;
       this.desktop = null;
@@ -460,7 +468,7 @@ export class FrameHub {
           next = null;
           void tick().catch(error);
         };
-        timer = setTimeout(next, delay);
+        timer = setTimeout(next, came ? 0 : delay);
       };
       const lost = (reason: string) => {
         gap = force = true;
@@ -476,6 +484,7 @@ export class FrameHub {
       };
       const tick = async () => {
         if (!current()) return;
+        came = false;
         const start = performance.now(), wait = () => schedule(Math.max(0, pace() - (performance.now() - start)));
         const chosen = o.chosen(), wanted = chosen && tiles.find(t => sameBounds(t.bounds, chosen));
         if (JSON.stringify(chosen) !== picked) {
@@ -529,7 +538,8 @@ export class FrameHub {
         if (!current()) return;
         if (picture && pending === input) {
           // A track gives the time its picture is read, not when it was taken.
-          if (pending && (active.id.startsWith(PUSHED_FEED) ? picture.at : asked - PUSH_LAG_MS) < pending.at) {
+          // A display can push one more picture after an input before the app has drawn what the input did.
+          if (pending && (active.id.startsWith(PUSHED_FEED) ? picture.data === seen ? 0 : picture.at : asked - PUSH_LAG_MS) < pending.at) {
             const left = Math.max(pending.at, steady) + PUSH_LAG_MS - asked;
             if (left > 0) return schedule(Math.min(left, BUSY_MS));
             picture.at = asked;
@@ -562,6 +572,7 @@ export class FrameHub {
             covered = masks;
             const posted = await send({ picture, gap, screens: ordered.map(t => t.bounds), target: this.focus, chosen: !!wanted,
               front: after.front, masks: after.masks });
+            if (posted) seen = picture.data;
             if (posted && input === pending) input = null;
             gap = force = false;
             sent = true;

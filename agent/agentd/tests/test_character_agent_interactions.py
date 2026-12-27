@@ -24,7 +24,7 @@ from character_agent.services.jobs import users_words
 from character_agent.services.store import RunStore
 from character_agent.services.workspace import WorkspaceService
 from infra.platform import SHORTCUT_MODIFIER
-from live.desktop import View, described, role_words
+from live.desktop import Action, View, described, evidence, role_words, settled
 from sessions.approvals import ApprovalBroker
 from tool_gateway.computer_use import ComputerUseError
 from tool_gateway.desktop import DesktopLeases
@@ -638,6 +638,43 @@ class DesktopActTest(PermissionCase):
         self.window(self.rows_of((0, 'AXWindow', '微信')))  # only its picture tells what is there
         self.looked.clear()
         self.assertEqual([self.code('click', x=10, y=50) for _ in range(2)] + [len(self.looked)], [('confirmed', 0)] * 2 + [2])
+
+    def test_a_press_is_judged_once_for_the_pages_to_come_only_with_every_line_of_the_window_before_the_judge(self):
+        def pages(*reads, alike=True):
+            """How many of the reads, each (tree, params, her name for the target) or with more of the view, came to the judge; what it was told of later pages."""
+            known, told = set(), []
+            for tree, params, name, *more in reads:
+                view = View({'tree': tree, 'elements': [{'element_id': '0', 'role': 'AXWindow'}, *([{'element_id': '9', 'role': 'AXButton', 'actions': ['AXPress']}] if '9 button' in tree else [])],
+                             'target': {'bounds': {}}, 'truncated': False, **(more[0] if more else {})})
+                act = described(view, params, 'none', name)
+                settled(Action({}, None, act=act), known, False, lambda act, agreed: told.append(evidence(act, [], [], {}).get('again_on')) or ('none', True, alike and bool(told[-1])),
+                        None, lambda step: step)
+            return told
+        press = {'action': 'press', 'element_id': '9'}
+        at = lambda x: {'action': 'click', 'x': x, 'y': 50}  # noqa: E731
+        step = lambda n, total=5, line='说明': (f'0 window 向导\n\t1 static text Step {n} of {total}\n\t2 static text {line}\n\t9 button 下一步', press, '')  # noqa: E731
+        dot = lambda n, name, x: (f'0 window 向导\n\t1 static text Step {n} of 5', at(x), name)  # noqa: E731
+        twins = lambda n, note: ('\n'.join((f'0 window Step {n} of 5', f'\t1 static text {note}', '\t2 group 甲', '\t\t9 button 下一步', '\t3 group 乙',  # noqa: E731
+                                            '\t\t4 button 下一步')), press, '')
+        canvas = lambda n, name: (f'0 window Step {n} of 5\n\t1 image Canvas', at(50), name, {'elements': [  # noqa: E731
+            {'element_id': '1', 'role': 'AXImage', 'bounds': {'x': 0, 'y': 0, 'width': 99, 'height': 99}}]})
+        self.assertEqual(pages(step(1), step(2), step(4)), ['pages 2 to 4 of 5'])
+        self.assertEqual(len(pages(step(1), step(2), alike=False)), 2)
+        self.assertEqual(len(pages(dot(1, '蓝色圆点', 10), dot(2, '蓝色圆点', 90))), 1)
+        for name, reads, whole in (
+                ('last page', (step(4), step(5)), False), ('another total', (step(1), step(2, 6)), True), ('back', (step(3), step(2)), True),
+                ('an amount', (step(1, line='应付 0 元'), step(2, line='应付 1 元')), True), ('another page named', (step(1, line='Step 2 pays'), step(2, line='Step 2 pays')), False),
+                ('another name', (dot(1, '蓝色圆点', 10), dot(2, '付款', 10)), True), ('no name', (dot(1, '', 10), dot(2, '', 10)), True),
+                ('same page elsewhere', (dot(1, '蓝色圆点', 10), dot(1, '蓝色圆点', 90)), True), ('on a canvas', (canvas(1, 'blue'), canvas(2, 'red')), True),
+                ('outside its group', (twins(1, '选择设置'), twins(2, '允许读取通讯录')), False),
+                ('longer than the judge reads', [step(n, line='说明\n\t3 static text '.join(['字' * 200] * 30)) for n in (1, 2)], False),
+                ('lines left out', [step(n, line='说明\n\t… 80 more') for n in (1, 2)], False),
+                ('cut short', [(*step(n), {'truncated': True}) for n in (1, 2)], False), ('not told whether', [(*step(n), {'truncated': None}) for n in (1, 2)], False)):
+            with self.subTest(name):
+                told = pages(*reads)
+                self.assertEqual((len(told), bool(told[0])), (2, whole))
+        view = View({'tree': '0 window 向导', 'elements': [], 'target': {'bounds': {}}})
+        self.assertNotIn('alice', str(evidence(described(view, at(5), 'none', 'alice@example.com'), [], [], {})))
 
     def test_while_nobody_can_judge_only_an_act_that_may_leave_something_asks_and_says_so(self):
         self.stated = None

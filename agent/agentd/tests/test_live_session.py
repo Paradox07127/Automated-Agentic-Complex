@@ -195,7 +195,7 @@ def watched(watch=lambda: {}):
         return watch() if method == "desktop_watch" else {"error": {"code": "desktop_unavailable"}}
     desktop = SimpleNamespace(enter=lambda *_: None, release=lambda *_: None, call=call)
     return SimpleNamespace(tools=SimpleNamespace(desktop=desktop), busy=lambda: False, jobs=None, server=SimpleNamespace(usage=None),
-                           judge_act=lambda *_: ("none", True),
+                           judge_act=lambda *_: ("none", True, False),
                            settings=SimpleNamespace(snapshot=lambda: {"web_access": "off"}))
 
 

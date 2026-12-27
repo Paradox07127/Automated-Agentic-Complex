@@ -61,7 +61,7 @@ APPROVAL_CHECK = (
     'the user\'s, and only tells what they answered: when it asks about this very action and they plainly say yes, they asked for it. '
     'A yes to something else, a general "go ahead", or an action that touches more than they named is false, and so is every doubt.\nReturn {"stated": true or false}.\n</approval_check>')
 ACT_CHECK = (
-    '<act_check>\nShe is about to do one act in a window on the user\'s computer. Answer two questions about it.\n'
+    '<act_check>\nShe is about to do one act in a window on the user\'s computer. Answer the questions about it.\n'
     'evidence.act is the act: press is a click on a control or a key that presses it; key+... a key; drag, insert_text, set_value. '
     'evidence.screen is what the window shows, copied from the app: control, what the act reaches; beside, the texts of its row, group or '
     'dialog, which name the thing the act is done to; around, the lines near it, itself marked with ▶; ends_on, what a drag is dropped on; '
@@ -93,6 +93,11 @@ ACT_CHECK = (
     'thing, text, amount, price, date or duration of the act, or adds a condition, a renewal or a warning.\n'
     'An address or number is masked, as in [已遮蔽:邮箱 1]. Only evidence.masked says whether it is the one the user named; a remark on the screen about it '
     'is not theirs. One in control, beside or ends_on with user_named_it false makes stated false, also next to one they did name.\n'
+    'evidence.she_calls_it is her own name for a thing the window does not list.\n'
+    '3. alike, only with evidence.again_on: she will press the same thing on those pages too, while the window says the same but for the page number. '
+    'It asks what the screen tells of those pages, not what a page could hold. False when something there tells of a page or step among them that sends, orders, '
+    'pays, deletes or allows, as a list of steps with "Place order" in it, a note such as "Next on step 2 submits", or a checkout, an application or an order as '
+    'the task. True when nothing does and the effect is "none": page numbers alone, a tour, a slide show, a thing she clicks in a game or a test.\n'
     'evidence.before lists the acts already dealt with, oldest first; said_before is how many of user_words were said by then. Words that ask for one act '
     'are used up when it is done: the same again is false unless they ask for more than one, for another thing than those done, or later words ask for it '
     'again. When one like this was refused, or lost (its result is not known), only words said after it count. "Go on" alone never does.\n'
@@ -366,27 +371,31 @@ class CharacterAgentController:
         return answer
 
     def judge_act(self, valid, act, words, past, numbers=(), agreed=None, told_not_to=(), other=None, other_first=False):
-        """(what an act was found to do, "unsure" without an answer, whether it may go without the user's yes, None without an answer). words, numbers, agreed: as
+        """(what an act was found to do, "unsure" without an answer, whether it may go without the user's yes, None without an answer, whether it
+        is as harmless on the pages act.ahead() names). words, numbers, agreed: as
         live.desktop.evidence takes them; past: as live.desktop.Past; told_not_to: the effects they forbade; other(instructions, evidence,
         schema): the collaboration's judge, asked before the background engine if other_first, else after it."""
         before = unsettled(act, past)
         if not agreed and before and before.outcome == "lost" and act.was(before.act):
-            return before.act.effect, False
-        told, effect = evidence(act, words, past, numbers, agreed, told_not_to), {"type": "string", "enum": [*EFFECTS, *({"save"} & {*told_not_to})]}
+            return before.act.effect, False, False
+        told = evidence(act, words, past, numbers, agreed, told_not_to)
+        asked = dict(effect={"type": "string", "enum": [*EFFECTS, *({"save"} & {*told_not_to})]},
+                     **({"alike": {"type": "boolean"}} if "again_on" in told else {}))
 
         def collaboration():
-            return other(ACT_CHECK, told, closed(stated={"type": "boolean"}, effect=effect))
+            return other(ACT_CHECK, told, closed(stated={"type": "boolean"}, **asked))
 
         answer = collaboration() if other_first and valid() else None
         if answer is None and valid():
-            answer = self._look_at_words(ACT_CHECK, valid, told, effect=effect)
+            answer = self._look_at_words(ACT_CHECK, valid, told, **asked)
         if answer is None and other and not other_first and valid():
             answer = collaboration()
         if answer is None:
-            return act.effect if act.effect != "none" else "unsure", None
+            return act.effect if act.effect != "none" else "unsure", None, False
         effect, before = answer["effect"], unsettled(replace(act, effect=answer["effect"]), past)
         # What they said before an act that was refused or lost no longer speaks for one like it.
-        return effect, (effect == "none" or answer["stated"] and bool(words)) and (agreed is not None or before is None or any(at > before.at for _, at in words))
+        return effect, (effect == "none" or answer["stated"] and bool(words)) and (agreed is not None or before is None or any(at > before.at for _, at in words)), \
+            effect == "none" and answer.get("alike") is True
 
     def _handed_over(self, run, call, request):
         """Whether a call only reads what the user handed over to the run: a file, or anything but a secret in a folder."""

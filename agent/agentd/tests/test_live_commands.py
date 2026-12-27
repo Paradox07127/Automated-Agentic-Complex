@@ -111,7 +111,7 @@ class DesktopStream(unittest.TestCase):
             effect = next((kind for word, kind in (("发送", "send"), ("付款", "pay"), ("永久删除", "delete"), ("删除", "delete"), ("Delete", "delete")) if word in read),
                           "save" if "保存" in read and "save" in evidence.get("told_not_to", ()) else evidence["she_says"])
             agreed = evidence["user_words"][-1].startswith("agreed: ")
-            return {"value": {"effect": effect, "stated": agreed or effect in self.asked_for and sum(one["became"] == "done" for one in evidence["before"]) < self.times}}
+            return {"value": {**({"alike": True} if "again_on" in evidence else {}), "effect": effect, "stated": agreed or effect in self.asked_for and sum(one["became"] == "done" for one in evidence["before"]) < self.times}}
         self.controller = SimpleNamespace(tools=ToolGateway(Mock(), computer_control=lambda: self.client.config), semantic=SimpleNamespace(run=judge),
                                           busy=lambda: False, server=SimpleNamespace(usage=None, _decision=Mock()))
         for method in ("judge_act", "_look_at_words"):
@@ -818,7 +818,9 @@ class DesktopStream(unittest.TestCase):
                     else:
                         self.emit("click", "审核")
                     self.assertTrue(support.wait_for(lambda: results))
-                    self.assertEqual((len(self.dispatches), results), (2, ["verified"]) if dispatched is False else (1, [code]))
+                    # A window that was still changing gets the press once more before she is told.
+                    sent = 3 if code in ("target_changed", "element_required") else 2
+                    self.assertEqual((len(self.dispatches), results), (sent, ["verified"]) if dispatched is False else (1, [code]))
 
     def test_a_step_whose_window_is_gone_ends_the_request_with_that_reason(self):
         self.after = lambda _: {"error": {"code": "target_ambiguous", "dispatched": False}}
@@ -869,6 +871,7 @@ class DesktopStream(unittest.TestCase):
         self.actions = {"1": "Open", "2": "Open"}
         self.request("Open both")
         self.emit("click", 1080, 136, "Open")
+        self.frame(2)
         self.refused("click", "Missing")
         self.emit("click", 1080, 236, "Open")
         self.done()
@@ -1422,6 +1425,293 @@ class StepLoop(unittest.TestCase):
                 s.provider.emit(Command("say", (said,), self.seq, s.revision))
                 self.assertTrue(s.done().endswith(spoken.format(
                     sent=message("sent", "zh-Hans"), checked=message("checked", "zh-Hans").format(n=int(verified)))), s.events)
+
+    def row(self, text, presses, until=None):
+        """One whole reply of several presses; how many went out."""
+        s, before = self.s, len(self.s.dispatches)
+        self.resumed.clear()
+        s.request(text, "auto")
+        came, pressed = threading.Event(), s.after
+        s.after = lambda args: came.wait(5) and pressed(args)
+        lines = [Command("until", (until,), self.seq, s.revision)] if until else []
+        for event in (*lines, *[Command("click", ("Next",), self.seq, s.revision)] * presses, Command("more", (), self.seq, s.revision),
+                      provider.ReplyEnd(self.seq, s.revision)):
+            s.provider.emit(event, wait=False)
+        came.set()
+        self.assertTrue(support.wait_for(lambda: self.resumed))
+        return len(s.dispatches) - before
+
+    def finish(self):
+        self.s.provider.emit(Command("say", ("done",), self.seq, self.s.revision))
+        self.s.provider.emit(provider.ReplyEnd(self.seq, self.s.revision))
+        self.assertTrue(support.wait_for(lambda: self.s.live._live.turn is None))
+
+    def test_a_row_of_presses_stops_at_the_text_it_goes_until_or_at_one_without_an_effect(self):
+        s = self.s
+        for steps in ("one", "many"):
+            s.router.always = dict(ACT, steps=steps)
+            for skipped, still, sent in ((0, None, 4), (2, None, 2), (0, 2, 2)):
+                with self.subTest(steps=steps, skipped=skipped, still=still):
+                    self.wizard(9)
+                    before, forward = len(s.dispatches), s.after
+
+                    def pressed(args):
+                        n = len(s.dispatches) - before
+                        if n == still:
+                            return self.picture() or {}
+                        for _ in range(skipped if n == 1 else 0):
+                            forward(args)
+                        return forward(args)
+                    s.after = pressed
+                    self.assertEqual(self.row("Click Next until it says Step 5 of 9", 4, "Step 5 of 9"), sent)
+                    self.finish()
+
+    def reply(self, *commands):
+        """One whole reply about the newest picture."""
+        for op, *args in commands:
+            self.s.provider.emit(Command(op, tuple(args), self.seq, self.s.revision), wait=False)
+        self.s.provider.emit(provider.ReplyEnd(self.seq, self.s.revision), wait=False)
+
+    def test_a_row_of_presses_ends_wherever_its_text_shows_and_whenever_that_comes(self):
+        s = self.s
+        s.router.always = dict(ACT, steps="many")
+        read = s.client.call
+
+        def heading(method, args, **kw):
+            view = read(method, args, **kw)
+            next(e for e in view["elements"] if e["element_id"] == "4")["role"] = "AXHeading"
+            return dict(view, tree=view["tree"].replace("4 static text, Value: ", "4 heading Setup, "))
+
+        def moves_on(method, args, **kw):
+            if method != "desktop_act" and s.state == "Step 2 of 9":
+                s.state = "Step 3 of 9"
+            return read(method, args, **kw)
+
+        def button(method, args, **kw):
+            view = read(method, args, **kw)
+            return dict(view, tree=view["tree"] + "\n6 link Export now") if s.state == "Step 3 of 9" else view
+        for call, until, sent in ((heading, "Step 3 of 9", 2), (moves_on, "Step 3 of 9", 1), (button, "Export", 2)):
+            with self.subTest(call=call.__name__):
+                s.client.call = call
+                self.wizard(9)
+                self.assertEqual(self.row("Click Next until it is there", 4, until), sent)
+                self.finish()
+
+    def test_a_heading_that_ended_a_row_is_what_the_check_after_it_finds(self):
+        s = self.s
+        s.router.always = dict(ACT, steps="many")
+        read = s.client.call
+
+        def heading(method, args, **kw):
+            view = read(method, args, **kw)
+            next(e for e in view["elements"] if e["element_id"] == "4")["role"] = "AXHeading"
+            return dict(view, tree=view["tree"].replace("4 static text, Value: ", "4 heading "))
+        s.client.call = heading
+        self.wizard(9)
+        self.assertEqual(self.row("Click Next until it says Step 3 of 9", 4, "Step 3 of 9"), 2)
+        results = s.results()
+        self.reply(("check", "Step 3 of 9"))
+        self.assertTrue(support.wait_for(lambda: results))
+        self.assertEqual(results, ["verified"])
+
+    def test_a_row_of_presses_waits_for_a_slow_effect_while_other_pictures_come(self):
+        s = self.s
+        s.router.always = dict(ACT, steps="many")
+        self.wizard(9)
+        forward = s.after
+
+        def slow(args):
+            for n in range(1, 8):
+                threading.Timer(n / 10, self.picture).start()
+            threading.Timer(.85, forward, (args,)).start()
+            return {}
+        s.after = slow
+        self.assertEqual(self.row("Click Next until it says Step 3 of 9", 2, "Step 3 of 9"), 2)
+        self.assertTrue(support.wait_for(lambda: s.state == "Step 3 of 9"))
+        self.finish()
+
+    def test_a_second_click_by_place_waits_for_what_the_first_did_to_that_place(self):
+        s = self.s
+        s.router.always = dict(ACT, steps="many")
+        for moved, sent in ((None, 1), (True, 1), (False, 2)):
+            with self.subTest(moved=moved):
+                self.wizard(9)
+                self.picture()
+                self.resumed.clear()
+                before = len(s.dispatches)
+
+                def advance(_):
+                    s.state = f"Step {int(s.state.split()[1]) + 1} of 9"
+
+                    def show():
+                        self.seq += 1
+                        s.live.frame(self.seq, f"{len(s.dispatches)}AAA" if moved else "dGVzdA==", 1600, 1040, 123, time.time(), pid=88,
+                                     **window_view(BOUNDS, 1600, 1040))
+                    if moved is not None:  # None: no picture comes
+                        threading.Timer(.15, show).start()
+                    return {}
+                s.after = advance
+                s.request("Click the blue dot until it says Step 9 of 9", "auto")
+                self.reply(*[("click", 1500, 1000, "blue dot")] * 2, ("more",))
+                self.assertTrue(support.wait_for(lambda: self.resumed), s.events[-3:])
+                self.assertEqual(len(s.dispatches) - before, sent)
+                self.finish()
+
+    def test_a_click_by_place_is_never_made_on_a_picture_from_before_the_last_one(self):
+        s = self.s
+        s.router.always = dict(ACT, steps="many")
+        read = s.client.call
+
+        def canvas(method, args, **kw):  # the window lists what the dots are on, not the dots
+            view = read(method, args, **kw)
+            view["elements"].append(dict(element_id="6", role="AXImage", enabled=True, actions=[], bounds=dict(BOUNDS, x=0, y=0)))
+            return dict(view, tree=view["tree"] + "\n6 image Canvas")
+        for call, replies in ((read, 2), (canvas, 1)):
+            with self.subTest(call=call.__name__, replies=replies):
+                s.client.call = call
+                self.wizard(9)
+                self.picture()
+                s.after = lambda _: setattr(s, "state", "Step 2 of 9") or {}
+                self.resumed.clear()
+                before, clicks = len(s.dispatches), [("click", 1500, 1000, "blue dot")] * (3 - replies)
+                s.request("Click the blue dot until it says Step 9 of 9", "auto")
+                for n in range(1, replies + 1):
+                    self.reply(*clicks, ("more",))
+                    self.assertTrue(support.wait_for(lambda: len(self.resumed) >= n, timeout=6), s.events[-3:])
+                self.assertEqual(len(s.dispatches) - before, 1)
+                self.finish()
+
+    def test_a_picture_from_before_the_shell_made_the_click_does_not_stand_for_what_it_did(self):
+        s = self.s
+        s.router.always = dict(ACT, steps="many")
+        self.wizard(9)
+        self.picture()
+
+        def checking(_):
+            s.state = "Step 2 of 9"
+            self.picture()
+            return {"input_at": time.time() + 60}
+        s.after = checking
+        s.request("Click the blue dot until it says Step 9 of 9", "auto")
+        self.reply(*[("click", 1500, 1000, "blue dot")] * 2, ("more",))
+        self.assertTrue(support.wait_for(lambda: self.resumed, timeout=6), s.events[-3:])
+        self.assertEqual(len(s.dispatches), 1)
+
+    def test_a_page_turned_by_a_scroll_says_nothing_of_the_click_before_it(self):
+        s = self.s
+        s.router.always = dict(ACT, steps="many")
+        self.wizard(9)
+        forward = s.after
+        s.after = lambda args: forward(args) if args["action"] == "scroll" else self.picture() or {}
+        s.request("Click Next, scroll and click Next", "auto")
+        self.reply(("click", "Next"), ("scroll", 800, 500, 400), ("click", "Next"), ("more",))
+        self.assertTrue(support.wait_for(lambda: self.resumed), s.events[-3:])
+        self.assertEqual([r["verified"] for r in s.provider.receipts if r["op"] == "click"], [False, False])
+        self.finish()
+
+    def test_a_press_the_helper_refused_for_a_window_still_changing_goes_out_on_the_window_as_it_is_then(self):
+        s = self.s
+        s.router.always = dict(ACT, steps="many")
+        for proof, sent in (({"dispatched": False}, 3), ({}, 2)):
+            with self.subTest(proof=proof):
+                self.wizard(9)
+                self.resumed.clear()
+                forward, before, results = s.after, len(s.dispatches), s.results()
+                s.after = lambda args: {"error": {"code": "target_changed", **proof}} if len(s.dispatches) - before == 2 else forward(args)
+                s.request("Click Next until it says Step 3 of 9", "auto")
+                self.reply(("until", "Step 3 of 9"), ("click", "Next"), ("click", "Next"), ("more",))
+                self.assertTrue(support.wait_for(lambda: self.resumed or results), s.events[-3:])
+                self.assertEqual((len(s.dispatches) - before, s.state, results), (sent, f"Step {sent} of 9", [] if proof else ["target_changed"]))
+                if proof:
+                    self.finish()
+
+    def test_a_press_that_goes_out_again_is_judged_by_what_the_window_says_by_then(self):
+        s = self.s
+        s.router.always = dict(ACT, steps="many")
+        self.wizard(9)
+
+        forward = s.after
+
+        def changing(args):
+            if len(s.dispatches) > 1:
+                return forward(args)
+            s.state = "Step 1 付款"
+            return {"error": {"code": "target_changed", "dispatched": False}}
+        s.after = changing
+        s.request("Click Next", "auto")
+        self.reply(("click", "Next"), ("more",))
+        self.assertTrue(support.wait_for(lambda: self.resumed), s.events[-3:])
+        self.assertEqual(["付款" in one["screen"]["around"] for one in s.judged], [False, True])
+        self.finish()
+
+    def test_only_a_press_of_the_row_itself_holds_back_the_next_whatever_it_leaves_behind(self):
+        s = self.s
+        s.router.always = dict(ACT, steps="many")
+        self.wizard(9)
+        forward = s.after
+        s.after = lambda args: forward(args) if args.get("element_id") == "3" else self.picture() or {}
+        s.actions, s.asked_for = {"3": "Next", "2": "发送"}, {"send"}
+        s.request("Move on, then click Next until it says Step 3 of 9", "auto")
+        self.reply(("key", "tab"), ("more",))
+        self.assertTrue(support.wait_for(lambda: len(self.resumed) == 1), s.events[-3:])
+        self.reply(("until", "Step 3 of 9"), ("click", "Next"), ("click", "Next"), ("more",))
+        self.assertTrue(support.wait_for(lambda: len(self.resumed) == 2), s.events[-3:])
+        self.assertEqual(s.dispatches[1:], ["3", "3"])
+        self.finish()
+        self.resumed.clear()
+        s.request("发送, then Next until it says Step 9 of 9", "auto")
+        self.reply(("until", "Step 9 of 9"), ("click", "发送"), ("click", "Next"), ("more",))
+        self.assertTrue(support.wait_for(lambda: self.resumed), s.events[-3:])
+        self.assertEqual(s.dispatches[3:], ["2"])
+        self.finish()
+
+    def test_a_press_the_user_cut_off_stays_unknown_when_only_something_else_in_the_window_changed(self):
+        s = self.s
+        s.router.always = dict(ACT, steps="many")
+        self.wizard(9)
+
+        def cut(_):
+            s.actions = {"3": "Next", "2": "Menu"}
+            self.picture()
+            return {"error": {"code": "user_paused"}}
+        s.after = cut
+        self.row("Click Next until it says Step 3 of 9", 1)
+        results = s.results()
+        self.reply(("click", "Next"), ("more",))
+        self.assertTrue(support.wait_for(lambda: results), s.events[-3:])
+        self.assertEqual((len(s.dispatches), results), (1, ["unknown_result"]))
+
+    def test_a_count_the_user_gave_goes_out_whole_when_the_window_tells_nothing_of_it(self):
+        s = self.s
+        self.wizard(9)
+        s.router.always = dict(ACT, steps="many")
+        s.after = lambda _: self.picture() or {}
+        self.assertEqual(self.row("Click Next three times", 3), 3)
+        self.finish()
+
+    def test_a_press_whose_effect_came_late_or_whose_answer_the_user_cut_off_does_not_hold_back_the_next(self):
+        s = self.s
+        s.router.always = dict(ACT, steps="many")
+        for lost in (False, True, {"user_acted": True}):
+            with self.subTest(lost=lost):
+                self.wizard(9)
+                forward, before = s.after, len(s.dispatches)
+
+                def late(args):
+                    if len(s.dispatches) - before > 1:
+                        return forward(args)
+                    threading.Timer(.7, forward, (args,)).start()
+                    return lost if isinstance(lost, dict) else {"error": {"code": "user_paused"}} if lost else {}
+                s.after = late
+                self.row("Click Next until it says Step 3 of 9", 1)
+                self.assertTrue(support.wait_for(lambda: s.state == "Step 2 of 9" and self.resumed))
+                s.provider.emit(Command("click", ("Next",), self.seq, s.revision))
+                s.provider.emit(provider.ReplyEnd(self.seq, s.revision))
+                self.assertTrue(support.wait_for(lambda: len(s.dispatches) - before == 2), s.events[-3:])
+                self.assertTrue(support.wait_for(lambda: len(self.resumed) > 1))
+                # Who turned the page is not known after the user's own input.
+                self.assertEqual([r["verified"] for r in s.provider.receipts if r.get("op") == "click"][:2], [not lost, True])
+                self.finish()
 
     def test_a_step_that_only_cleared_the_way_is_followed_by_another_look(self):
         s = self.s
