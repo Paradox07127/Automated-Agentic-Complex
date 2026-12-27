@@ -74,12 +74,50 @@ describe('CardsRoot', () => {
     expect(posted()).toEqual([['start', { players: 4 }]]);
   });
 
+  const trick = (o: Partial<Extract<CardRoom, { mode: 'landlord' }>> = {}): CardRoom => ({ mode: 'landlord', phase: 'trick', deal: 1, revision: 9, turn: 0, landlord: 0,
+    bidder: 0, guests: [null], kitty: [0, 1, 52], hand: [52, 1, 0], counts: [3, 2, 3], winner: null, lead: null, target: [], history: [], playable: true, hints: [[0, 1]], ...o });
+
   it('plays the physical cards selected by a hint on the current deal', async () => {
-    const { posted } = await mount({ mode: 'landlord', phase: 'trick', deal: 1, revision: 9, turn: 0, landlord: 0,
-      bidder: 0, guests: [null], kitty: [0, 1, 52], hand: [52, 1, 0], counts: [3, 2, 3], winner: null, lead: null, target: [], history: [], hints: [[0, 1]] });
+    const { posted } = await mount(trick());
     await press('提示');
     await press('出牌');
     expect(posted()).toEqual([['/play/landlord/act', { action: 'play', revision: 9, cards: [0, 1] }]]);
+  });
+
+  it('steps from the selected hint to the next one and round again, and from any other selection to the first', async () => {
+    await mount(trick({ hints: [[0], [52], [0, 1]] }));
+    const held = () => within(screen.getByRole('list', { name: '你的手牌' })).getAllByRole('button', { pressed: true }).map((b) => b.textContent);
+    const seen = [];
+    for (let i = 0; i < 4; ++i) {
+      await press('提示');
+      seen.push(held());
+    }
+    expect(seen).toEqual([['黑桃 3'], ['小王'], ['红桃 3', '黑桃 3'], ['黑桃 3']]);
+    await press('红桃 3');
+    await press('黑桃 3');
+    await press('提示');
+    expect(held()).toEqual(['黑桃 3']);
+  });
+
+  it('lets the user break up a bomb that no hint offers, and says when nothing can be played', async () => {
+    const { answer, feed } = await mount(trick({ hints: [], playable: true, lead: 1, target: [4] }));
+    expect(screen.queryByRole('button', { name: '提示' })).toBeNull();
+    expect(screen.getByRole('button', { name: '出牌' })).toBeTruthy();
+    expect(screen.queryByText('无牌可出')).toBeNull();
+    answer.table = trick({ hints: [], playable: false, lead: 1, target: [4], revision: 10 });
+    await feed();
+    expect(screen.queryByRole('button', { name: '出牌' })).toBeNull();
+    expect(screen.getByText('无牌可出')).toBeTruthy();
+    answer.table = trick({ turn: 1, revision: 11 });
+    await feed();
+    expect(screen.getByRole('status').textContent).toContain('拓荒者 · 祀先出牌');
+  });
+
+  it('says why cards were refused', async () => {
+    await mount(trick(), { status: 409, body: {}, error: { code: 'cannot_beat' } });
+    await press('提示');
+    await press('出牌');
+    expect(screen.getByRole('alert').textContent).toContain('选择的牌型小于上家，无法出牌');
   });
 
   it('plays a key press and shows the settled round; without the game art the hand reads in words', async () => {
@@ -139,6 +177,38 @@ describe('CardsRoot', () => {
     fireEvent.click(within(ask()!).getByRole('button', { name: '离场' }));
     await settle();
     expect(posted()).toEqual([['leave', undefined]]);
+  });
+
+  it('asks for a new pick once a refresh has put other goods on the shelf', async () => {
+    const { answer, feed } = await mount(shopGame());
+    await press('巫术祝福，3 巫术金块');
+    expect(screen.getByRole('button', { name: '购买' })).toBeTruthy();
+    await press('刷新，1 巫术金块');
+    answer.table = shopGame();
+    await feed();
+    expect(screen.queryByRole('button', { name: '购买' })).toBeNull();
+  });
+
+  it('sells nothing from a shelf that a failed read left out of date, and offers 重试', async () => {
+    const { feed, request, posted } = await mount(shopGame());
+    await press('巫术祝福，3 巫术金块');
+    request.mockImplementationOnce(async () => ({ status: 500, body: {}, error: { code: 'internal_error' } }) as never);
+    await feed();
+    fireEvent.click(screen.getByRole('button', { name: '购买' }));
+    await settle();
+    expect(posted()).toEqual([]);
+    await press('重试');
+    await press('购买');
+    expect(posted()).toEqual([['shop', { action: 'buy', slot: 0 }]]);
+  });
+
+  it('closes the rules of a deal that has ended, so its result shows', async () => {
+    const { answer, feed } = await mount(trick());
+    await press('规则');
+    answer.table = trick({ phase: 'game_over', winner: 0, counts: [0, 2, 3], hand: [] });
+    await feed();
+    expect(screen.queryByText(/每人 17 张/)).toBeNull();
+    expect(screen.getByRole('heading', { name: '军阀胜利' })).toBeTruthy();
   });
 
   it('buys only the picked good the user can pay for, and refreshes, locks and finishes the shop', async () => {

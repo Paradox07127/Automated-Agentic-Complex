@@ -16,7 +16,7 @@ import { Settle } from './cards/Settle';
 import { Avatar } from './cards/Avatar';
 import { FinalSettle } from './cards/FinalSettle';
 import { ShopPanel } from './cards/ShopPanel';
-import { cardLabel, Carrots } from './cards/art';
+import { cardLabel, Carrots, GameKey } from './cards/art';
 import { GameCardBack, GameCardFace } from './GameCard';
 import { useTableSeats } from './cards/useTableSeats';
 import { TableKey } from './cards/TableKey';
@@ -153,14 +153,14 @@ function TwentyOne({ faces, missing, position, game, read, failure, helps, stale
   useEffect(() => {
     if (!v.leave) setAsking(false);
   }, [v.leave]);
-  // The details must not cover a new phase or choice.
-  useEffect(() => setInfo(null), [v.phase, v.pending != null]);
   useRegions(ref);
   const user = v.sides?.user;
   const herSide = v.sides?.character;
   const shelf = user?.ready ? null : game?.shop;
   // agentd ends the last round's summary; then the game's result shows.
   const final = v.phase === 'over' && game?.settle_left_s == null;
+  // The details must not cover a new phase or choice.
+  useEffect(() => setInfo(null), [v.phase, v.pending != null, final]);
   const count = game?.settle_count_s ?? null;
   const infoSide = info && v.sides?.[info.who];
   // Under an open dialog the table and the shop take no focus and no clicks.
@@ -260,10 +260,10 @@ function TwentyOne({ faces, missing, position, game, read, failure, helps, stale
       )}
       {final && user && (
         <FinalSettle me={user} faces={faces} user={seats.user} winner={game?.winner ?? null} rank={game?.user_place ?? null}
-          busy={busy != null} onLobby={() => void run('lobby', openTable)} onAgain={() => press('again')} />
+          busy={busy != null || stale} onLobby={() => void run('lobby', openTable)} onAgain={() => press('again')} />
       )}
       {shelf && v.sides && (
-        <ShopPanel shop={shelf} round={v.round} maxHp={v.maxHp} sides={v.sides} faces={faces} seats={seats} busy={busy} onShop={shop} onLeave={() => setAsking(true)} onInfo={(who, tab) => setInfo({ who, tab })} inert={covered} />
+        <ShopPanel shop={shelf} round={v.round} maxHp={v.maxHp} sides={v.sides} faces={faces} seats={seats} busy={busy ?? (stale ? 'stale' : null)} onShop={shop} onLeave={() => setAsking(true)} onInfo={(who, tab) => setInfo({ who, tab })} inert={covered} />
       )}
       {!final && <EffectReport game={game} art={faces?.shop ?? null} held={v.pending != null} />}
       {v.pending && user && (
@@ -271,7 +271,7 @@ function TwentyOne({ faces, missing, position, game, read, failure, helps, stale
           pending={v.pending}
           deck={user.deck}
           faces={faces}
-          busy={busy != null}
+          busy={busy != null || stale}
           onPick={(choice) => shop({ action: 'pick', choice }, 'pick')}
         />
       )}
@@ -295,9 +295,10 @@ function TwentyOne({ faces, missing, position, game, read, failure, helps, stale
         </div>
       )}
       {failure && (shelf || final || v.pending) && (
-        <p className={styles.shopFailure} role="status" data-tone="warn">
+        <div className={styles.shopFailure} role="status" data-tone="warn" data-region>
           {failure}
-        </p>
+          {stale && <GameKey label={t('common:actions.retry')} busy={busy === 'retry'} off={null} onPress={retry} />}
+        </div>
       )}
     </div>
   );

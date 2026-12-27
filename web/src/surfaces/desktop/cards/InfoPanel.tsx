@@ -163,14 +163,8 @@ export function InfoPanel({ side, seat, maxHp, faces, initialTab = 'relics', onC
 /** What this round did to each of `cards` (deck cards of `side`): drawn when it is in the hand, thrown when it is neither there
  *  nor among the cards left. */
 function roundMarks(cards: WireCard[], side: SideView): ('drawn' | 'thrown' | null)[] {
-  const key = (c: WireCard) => `${c.rank}/${c.suit}/${c.enh ?? ''}/${c.temp ? 1 : 0}`;
-  const held = side.hand.map(key), left = side.remaining.map(key);
-  const take = (list: string[], k: string) => {
-    const at = list.indexOf(k);
-    if (at >= 0) list.splice(at, 1);
-    return at >= 0;
-  };
-  return cards.map((c) => (take(held, key(c)) ? 'drawn' : take(left, key(c)) ? null : 'thrown'));
+  const held = new Set(side.hand.map((c) => c.uid)), left = new Set(side.remaining.map((c) => c.uid));
+  return cards.map((c) => (held.has(c.uid) ? 'drawn' : left.has(c.uid) ? null : 'thrown'));
 }
 
 /** The deck by suit, the cards this round drew under the game's hand and the ones it threw away under its bin. */

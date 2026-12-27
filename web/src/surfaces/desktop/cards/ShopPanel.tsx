@@ -82,7 +82,10 @@ export function ShopPanel({ shop, round, maxHp, sides, faces, seats, busy, onSho
             name={t('shop.refreshCost', { n: shop.refresh_cost })}
             busy={busy === 'refresh'}
             off={shop.refresh_cost > me.gold ? t('shop.poor') : waiting ? t('reason.busy') : null}
-            onPress={() => onShop({ action: 'refresh' }, 'refresh')}
+            onPress={() => {
+              onShop({ action: 'refresh' }, 'refresh');
+              if (!pick?.slot.locked) setPicked(null);
+            }}
           >
             <span className={styles.refreshCost} aria-hidden="true">
               <Coin />
