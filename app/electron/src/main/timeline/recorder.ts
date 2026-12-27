@@ -9,6 +9,7 @@ import {
 import { captureWindow } from '../../common/typing.ts';
 import type { AxWatchMux } from '../attention/ax-watch.ts';
 import type { WorkspaceWatch } from '../helper/workspace.ts';
+import { actionsOn, watchActions } from '../stream/activity.ts';
 import { TypingWatch } from './typing-watch.ts';
 
 export interface TimelinePorts {
@@ -77,7 +78,7 @@ export class TimelineRecorder {
   private queue = new BoundedQueue<TimelineRecord>();
   private latestSample: AttentionSample | null = null;
   private cancelTick: (() => void) | null = null;
-  /** agentd's screen intake is on; while it is not `input.actions` is off. */
+  /** agentd's screen intake is on. */
   private on = false;
   /** `input.actions` as last asked for; `actionsFailed` once the helper refused it, asked again at the next tick. */
   private actions = false;
@@ -209,7 +210,7 @@ export class TimelineRecorder {
 
   /** A helper event; only `input.action` is read, and only for the sampled front window. */
   event(name: string, data: Record<string, unknown>): void {
-    if (name !== 'input.action' || !this.running || !this.actions) return;
+    if (name !== 'input.action' || !this.running || !this.actions || !actionsOn(this.ports.helper)) return;
     const s = this.latestSample;
     if (!s || s.locked || s.asleep || typeof data.pid !== 'number') return;
     if (s.front === null || data.pid !== s.front.pid || !inWindow(data, s.front)) {
@@ -259,7 +260,7 @@ export class TimelineRecorder {
       this.shown = null;
       this.stopping = true;
     }
-    void this.ports.helper.request('input.actions', { enabled: on }).then((reply) => {
+    void watchActions(this.ports.helper, 'timeline', on).then((reply) => {
       if (!on) this.stopping = false;
       if (reply.ok) {
         this.loggedActions = null;

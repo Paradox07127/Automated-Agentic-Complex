@@ -365,10 +365,10 @@ const TABLE = [
     "page": "features/act",
     "kind": "choice",
     "options": [
-      "gpt-realtime-2.1-mini",
-      "gpt-realtime-2.1"
+      "gpt-6-luna",
+      "gpt-6.1-terra"
     ],
-    "default": "gpt-realtime-2.1",
+    "default": "gpt-6.1-terra",
     "restart": "none"
   },
   {

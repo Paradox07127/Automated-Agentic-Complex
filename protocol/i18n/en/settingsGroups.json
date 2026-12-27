@@ -4,8 +4,8 @@
     "appearanceDesc": "Choose how notes and labels look on your desktop.",
     "appearanceTip": "Match page uses the screen to estimate fonts, sizes and colors. You can dismiss notes without changing the file. Choose before starting a session.",
     "modelNeedsKey": "Available once you enter an OpenAI key.",
-    "modelDesc": "Choose the realtime model for your screen and requests.",
-    "modelTip": "Mini costs less. Shared images and submitted text use separate API billing. Dictation runs on your device.",
+    "modelDesc": "Choose the model for your screen and requests.",
+    "modelTip": "Shared images and submitted text use separate API billing. Dictation runs on your device.",
     "connection": "Connection",
     "start": "Start collaborating",
     "stop": "Stop collaborating",
@@ -25,7 +25,7 @@
     "keyShared": "Uses the OpenAI key from AI Engine. You can enter a separate one.",
     "keyChat": "No OpenAI key, so the chat model is used. With a key, replies come faster.",
     "keyOwn": "Uses the separate key saved here.",
-    "keyTip": "With a key, only the official OpenAI Realtime API is used, billed separately. The key is stored encrypted on this computer. Replacing or removing the key in use ends the current session.",
+    "keyTip": "With a key, collaboration connects only to OpenAI’s own service, billed separately. The key is stored encrypted on this computer. Replacing or removing the key in use ends the current session.",
     "removeNote": "This ends the current collaboration. From then on it uses the OpenAI key from AI Engine, or the chat model if there is none.",
     "reading": "Checking key status.",
     "testDesc": "Checks access without sharing audio or images.",
@@ -41,7 +41,7 @@
     "windowCost": "The current window goes to {{to}} when needed, with the rest of the screen blacked out. Usage charges apply.",
     "displayCost": "The screen goes to {{to}} when needed; with several displays, mainly the one under the pointer. Usage charges apply.",
     "scopeDesc": "Applies from the next start. A display layout change ends collaboration.",
-    "openMicDesc": "Listens after each reply and sends each sentence after 2 s.",
+    "openMicDesc": "Listens after each reply and sends each sentence when it ends.",
     "openMicTip": "The microphone opens only during a collaboration, and sound becomes text on this computer. It closes while the Operator speaks, on standby, in a meeting, while another app uses the microphone, on the lock screen and when hidden; mute it on the collaboration bar at any time. Every sentence goes to the model the collaboration uses and is billed by usage."
   },
   "shared": {

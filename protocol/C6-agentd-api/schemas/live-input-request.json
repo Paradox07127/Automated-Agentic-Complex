@@ -70,6 +70,68 @@
       "type": "string",
       "minLength": 1,
       "maxLength": 64
+    },
+    "activity": {
+      "type": "object",
+      "description": "What the user did on the screen just before these words, and where the pointer rests. pointer is in the points of the frame's screens.",
+      "properties": {
+        "events": {
+          "type": "array",
+          "maxItems": 6,
+          "items": {
+            "type": "object",
+            "properties": {
+              "kind": {
+                "enum": [
+                  "click",
+                  "context_menu",
+                  "shortcut",
+                  "submit",
+                  "window"
+                ]
+              },
+              "ago": {
+                "type": "number",
+                "minimum": 0
+              },
+              "label": {
+                "type": "string",
+                "maxLength": 80
+              },
+              "role": {
+                "type": "string",
+                "maxLength": 40
+              },
+              "keys": {
+                "type": "string",
+                "maxLength": 40
+              }
+            },
+            "required": [
+              "kind",
+              "ago"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "pointer": {
+          "type": "object",
+          "properties": {
+            "x": {
+              "type": "number"
+            },
+            "y": {
+              "type": "number"
+            }
+          },
+          "required": [
+            "x",
+            "y"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false
     }
   },
   "required": [
@@ -230,6 +292,33 @@
     {
       "properties": {
         "phase": {
+          "const": "draft_words"
+        },
+        "mode": {
+          "const": "auto"
+        },
+        "text": {
+          "maxLength": 2000
+        }
+      },
+      "required": [
+        "draft_id",
+        "text"
+      ],
+      "propertyNames": {
+        "enum": [
+          "session_id",
+          "mode",
+          "phase",
+          "draft_id",
+          "text",
+          "activity"
+        ]
+      }
+    },
+    {
+      "properties": {
+        "phase": {
           "enum": [
             "draft_ready",
             "draft_discard"
@@ -271,7 +360,8 @@
           "phase",
           "text",
           "request_id",
-          "target"
+          "target",
+          "activity"
         ]
       }
     },
@@ -301,7 +391,8 @@
           "text",
           "request_id",
           "draft_id",
-          "target"
+          "target",
+          "activity"
         ]
       }
     },

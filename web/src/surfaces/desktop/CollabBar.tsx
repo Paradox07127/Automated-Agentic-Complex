@@ -136,7 +136,6 @@ function Rows({ view }: { view: BarView }) {
         {view.ended && <Btn id="restart" size="sm" variant="primary" loading={view.ended === 'starting'} onClick={() => act('restart')}>{t('restart')}</Btn>}
         <IconBtn id="end" shape="disc" icon={view.ended ? 'close' : 'stop'} label={t(view.ended ? 'dismiss' : 'stop')} onClick={() => act('end')} />
       </div>
-      {view.sendsIn !== null && <i key={view.counts} id="countdown" className={styles.countdown} data-timer="" style={{ animationDuration: `${view.sendsIn}ms` }} aria-hidden="true" />}
     </>
   );
 }

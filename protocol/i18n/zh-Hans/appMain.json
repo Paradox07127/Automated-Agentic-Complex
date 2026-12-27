@@ -66,7 +66,6 @@
     "escapeAgain": "再按 Esc 结束",
     "escapeAgainStop": "再按 Esc 停下",
     "editDraft": "核对后发送",
-    "countdown": "即将发送",
     "stale_draft": "目标已变，请撤销重试",
     "notSharing": "协作已结束",
     "standbyHint": "协作已自动结束",

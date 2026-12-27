@@ -313,29 +313,6 @@ test('the talk key goes to the bar as soon as it is there, and to chat once the 
   assert.equal(await panel.send({ op: 'routes' }), false);
 });
 
-test('a second sentence by the bar\'s own button within the 2 s goes out together with the first', options, async () => {
-  const tap = () => page(`(() => { const mic = document.querySelector('#mic');
-    for (const type of ['pointerdown', 'pointerup']) mic.dispatchEvent(new PointerEvent(type, { bubbles: true, button: 0 })); })()`);
-  await panel.send({ op: 'mic', open: true });
-  try {
-    await open();
-    for (const text of ['打开表格', '，填上合计']) {
-      await panel.send({ op: 'words', text });
-      await there('#mic');
-      await tap();
-      assert.ok(await until(3, () => shown('#meter')), 'it records');
-      await until(3, () => page<boolean>(`document.querySelector('#mic').getAttribute('aria-pressed') === 'true'`));
-      await panel.send({ op: 'heard', event: 'mic.silence', data: { heard: true } });
-      assert.ok(await until(1, () => page<boolean>(`!!document.querySelector('#countdown')`)), 'it counts down after ' + text);
-    }
-    const texts = async () => (await panel.send<{ body?: { phase?: string; text?: string } }[]>({ op: 'posts' })).filter(p => p.body?.phase === 'text').map(p => p.body!.text);
-    assert.ok(await until(4, async () => (await texts()).at(-1) === '打开表格，填上合计'), String(await texts()));
-  } finally {
-    await panel.send({ op: 'mic', open: false });
-    await panel.send({ op: 'words', text: '' });
-  }
-});
-
 test('listening on, the microphone is closed while the cursor is in the field, and a later click elsewhere in the bar does not bring it back', options, async () => {
   const mic = () => page<string>(`document.querySelector('[data-mic]').dataset.mic`);
   await panel.send({ op: 'mic', open: true });
@@ -357,7 +334,7 @@ test('listening on, the microphone is closed while the cursor is in the field, a
   }
 });
 
-test('listening on, the bar shows an open, a waiting and a muted microphone, and a sentence counts down in sight until Esc', options, async () => {
+test('listening on, the bar shows an open, a waiting and a muted microphone, and a sentence goes out by itself', options, async () => {
   const mic = () => page<string>(`document.querySelector('[data-mic]').dataset.mic`);
   await panel.send({ op: 'mic', open: true });
   await panel.send({ op: 'always', on: true });
@@ -376,11 +353,7 @@ test('listening on, the bar shows an open, a waiting and a muted microphone, and
     await panel.send({ op: 'words', text: '把合计填上' });
     await panel.send({ op: 'heard', event: 'speech.started', data: { began_at: 0 } });
     await panel.send({ op: 'heard', event: 'mic.silence', data: { heard: true } });
-    assert.ok(await until(3, () => page<boolean>(`!!document.querySelector('#countdown')`)), await status());
-    await page(`document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))`);
-    await sleep(2300);
-    assert.deepEqual([await page(`document.querySelector('#request').value`), (await phases()).slice(before).includes('text'), await shown('#countdown')],
-      ['把合计填上', false, false]);
+    assert.ok(await until(3, async () => (await phases()).slice(before).includes('text')), await status());
   } finally {
     await panel.send({ op: 'always', on: false });
     await panel.send({ op: 'mic', open: false });

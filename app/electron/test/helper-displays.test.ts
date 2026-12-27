@@ -9,7 +9,7 @@ const side = { id: 3, bounds: { x: 1512, y: 0, width: 1920, height: 1080 } };
 
 function fixture() {
   const h = { starts: [] as Record<string, unknown>[], active: false, pushed: [] as [string, VideoPicture | null][],
-    sources: async () => {}, draw: async () => {},
+    sources: async () => {}, draw: async () => {}, start: async () => {},
     answer: { ok: true, result: {} } as { ok: boolean; result?: object; error?: { code: string } } };
   const displays = new HelperDisplays({
     page: {
@@ -20,7 +20,7 @@ function fixture() {
       dispose() {},
     },
     helper: { async request(op, params) {
-      if (op === 'desktop.start') { h.starts.push(params!); h.active = h.answer.ok; }
+      if (op === 'desktop.start') { h.starts.push(params!); h.active = h.answer.ok; await h.start(); }
       if (op === 'desktop.stop') h.active = false;
       return h.answer as never;
     } },
@@ -30,7 +30,7 @@ function fixture() {
   const video = (display: number, excluded: number[]) => displays.event('desktop.video',
     { seq: 1, display_id: display, width: 16, height: 10, captured_at: 1797325200, excluded, avc: 'AAAA' });
   /** Asks for window `id` alone to be left out, as the frame hub does on each read. */
-  const leftOut = (id: number) => displays.uncaptured([id]).includes(id);
+  const leftOut = (id: number) => displays.uncaptured([id], []).includes(id);
   leftOut(700);
   return { displays, h, video, leftOut };
 }
@@ -166,19 +166,59 @@ test('a capture started again before its first picture fails the first share ins
 });
 
 test('refused windows are left out with hers, and only those every picture leaves out go unmasked', async () => {
-  const { displays, h, video } = fixture();
+  const { displays, h, video } = fixture(), uncaptured = (ids: number[]) => displays.uncaptured(ids, []);
   const opening = displays.sources(['display:1', 'display:3'], 30, -1, null);
   await settle();
   video(1, [700]);
   video(3, [700]);
   await opening;
-  assert.deepEqual(displays.uncaptured([700, 45, 44]), [700]);
+  assert.deepEqual(uncaptured([700, 45, 44]), [700]);
   await settle();
   assert.deepEqual(h.starts.at(-1), { displays: [1, 3], exclude: [44, 45, 700], max_fps: 30 });
   video(1, [44, 45, 700]);
   await settle();
-  assert.deepEqual(displays.uncaptured([700, 45, 44]), [700], 'display 3 still shows the refused windows');
+  assert.deepEqual(uncaptured([700, 45, 44]), [700], 'display 3 still shows the refused windows');
   video(3, [44, 700]);
   await settle();
-  assert.deepEqual(displays.uncaptured([700, 45, 44]), [700, 44]);
+  assert.deepEqual(uncaptured([700, 45, 44]), [700, 44]);
+});
+
+test('a window of hers that closes moves no capture; one that may show again does', async () => {
+  const { displays, h, video } = fixture();
+  displays.uncaptured([700, 45], []);
+  const opening = displays.sources(['display:1'], 10, -1, null);
+  await settle();
+  video(1, [45, 700]);
+  await opening;
+  assert.deepEqual(displays.uncaptured([700], [42]), [700]);
+  await settle();
+  assert.equal(h.starts.length, 1);
+  displays.uncaptured([700], [42, 45]);
+  await settle();
+  assert.deepEqual(h.starts.at(-1), { displays: [1], exclude: [700], max_fps: 10 });
+});
+
+test('the last picture is the screen as it is only while the capture moves nowhere and no newer picture is on its way', async () => {
+  const { displays, h, video } = fixture();
+  const opening = displays.sources(['display:1'], 10, -1, null);
+  assert.equal(displays.steady(), Infinity);
+  await settle();
+  video(1, [700]);
+  await opening;
+  const first = displays.steady();
+  assert.ok(first <= Date.now());
+  const drawn = Promise.withResolvers<void>();
+  h.draw = () => drawn.promise;
+  video(1, [700]);
+  assert.equal(displays.steady(), Infinity);
+  drawn.resolve();
+  await settle();
+  assert.equal(displays.steady(), first);
+  const moved = Promise.withResolvers<void>();
+  h.start = () => moved.promise;
+  displays.uncaptured([700, 45], []);
+  assert.equal(displays.steady(), Infinity);
+  moved.resolve();
+  await settle();
+  assert.ok(displays.steady() >= first && displays.steady() <= Date.now());
 });

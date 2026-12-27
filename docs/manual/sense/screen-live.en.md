@@ -12,7 +12,7 @@ When you start a collaboration, the Operator can watch your screen while she ans
 
 ## Before you start
 
-- A model that can view images. With an OpenAI API key, collaboration uses OpenAI’s real-time model, which answers fastest: a key for OpenAI’s own service saved in [Settings › AI Engine](app:settings/kernel) is used by default, and you can also enter a separate one. Without a key, it uses the model she chats with, and a subscription account works too; each step takes a few seconds longer. A model that reads text only does not work. Of the ACP agents, only OpenCode works.
+- A model that can view images. With an OpenAI API key, collaboration uses the selected model on OpenAI’s own service. A key for OpenAI’s own service saved in [Settings › AI Engine](app:settings/kernel) is used by default, and you can also enter a separate one. Without a key, it uses the model she chats with, and a subscription account works too; each step takes a few seconds longer. A model that reads text only does not work. Of the ACP agents, only OpenCode works.
 - On a Mac, **both** “Screen Recording” and “Accessibility” must be allowed. Grant them in [Settings › Privacy & Data › System Permissions](app:settings/privacy/perms). Windows needs neither.
 - To let her act, also turn on [Computer Control](app:features/plugins.computer_use). To only ask questions and let her show you the way, you do not need it.
 
@@ -38,14 +38,18 @@ From then on, right-click her and choose “Play › Collaborate” to start; wh
 | Open an app or website | “Open Calculator”, “Open github.com” |
 | Mark up the screen | “Draw a line under the total and put a to-check note next to it” |
 
-You can keep talking while she works. “Not that one, the one on the left” makes her change course. Another request waits in line, up to 8 of them.
+You can keep talking while she works. Starting to speak cuts her voice. Ask a question and she answers aloud while she continues, even if you ask her to point. Say “Not that one, the one on the left” and she finishes the input already sent, drops the remaining steps and follows your correction. Your earlier restrictions still apply. You can switch tasks or queue up to 8 requests for later.
+
+If a window opens, moves or changes size, she looks again and continues from the steps already taken. If she was about to answer a question about the screen, she checks the new picture first.
+
+When a step does not work out, for example because a button has another name, several have the same one, or something covers it, she looks at the new picture and goes on another way. If she really cannot go on, she tells you why. You can stop her at any time.
 
 > [!WARNING]
-> Clicks, typing, formatting, saving, drags and shortcuts **do not ask you first**. Typing replaces what was in a single-line field. In a multi-line text area that already has text, she stops and does not overwrite it.
+> Clicks, typing, formatting, saving, drags and shortcuts **do not ask you first**. Typing replaces what was in a single-line field. In a multi-line text area that already has text, she does not overwrite it this way.
 
 She shows a card first only for a step that cannot be taken back and that you did not ask for: send, submit, publish, pay, delete, authorize, share, and “Yes” or “OK” in a dialog that asks about one of these. If you say “send it”, she sends it. If you only say “answer this email”, she writes the answer and then asks whether to send it. If you say “don’t send it yet”, she does not send it. What you say covers only what it names: after one send or payment she asks before the next one, unless you asked for more than one. She also asks before she repeats a step whose result never came back, and when she cannot tell right now whether a step can be taken back; the card says so.
 
-The card says what she will do and to what: which file, to whom, dropped where. Addresses and numbers are masked, with a note that says whether it is the one you named. She does it only if you click “Confirm”. Clicking “Cancel” stops it, and no click within 45 seconds also counts as Cancel.
+The card says what she will do and to what: which file, to whom, dropped where. Addresses and numbers are masked, with a note that says whether it is the one you named. She does it only if you click “Confirm”. Clicking “Cancel” stops it. The card waits until you answer or tell her to stop.
 
 To check every step first, say “ask me before each step”. This holds for the whole collaboration, until you say she need not ask.
 
@@ -57,7 +61,7 @@ A confirmation covers only that one step. You can edit the text on the card. Aft
 | --- | --- |
 | Dot | Yellow means a collaboration is running. Hold the pointer over it to see the scope or “Standing by” |
 | Input box | Return sends. Shift+Return starts a new line |
-| Microphone | Hold it to talk and release to finish, or click once and it finishes when you stop talking for a moment. Click again to finish right away, or press Esc to cancel. Up to 2 minutes. While a collaboration runs, what you say with {key:hk_ptt} also goes to the bar. The recognized text goes into the input box first and is sent after 2 seconds, while the yellow line at the bottom gets shorter. Type, click the box or press Esc in that time to keep the text, edit it and press Return. If you go on talking, the new words are added |
+| Microphone | Hold it to talk and release to finish, or click once and it finishes when you stop talking for a moment. Click again to finish right away, or press Esc to cancel. Up to 2 minutes. While a collaboration runs, what you say with {key:hk_ptt} also goes to the bar. The sentence normally goes out when you finish. To review it first, click the input box before speaking, then edit the text and press Return |
 | “Cancel”, “Undo” | Drop this recording, or clear the text just recognized |
 | “Stop” | Stops what she is doing. The collaboration goes on |
 | “End” | Ends the whole collaboration |
@@ -66,11 +70,11 @@ You can drag the collaboration bar away. It never appears in the picture she see
 
 ## Talk without pressing a key
 
-Turn on [Keep Listening While Collaborating](app:features/liveOpenMic) and you need no key during a collaboration: when she finishes speaking, the microphone opens by itself, and when you stop talking for a moment, your sentence is sent after 2 seconds. It is off by default.
+Turn on [Keep Listening While Collaborating](app:features/liveOpenMic) and you need no key during a collaboration: when she finishes speaking, the microphone opens by itself, and when you stop talking for a moment, your sentence is sent by itself. It is off by default.
 
 - The bar shows the microphone: yellow means it is listening, dim means it is not listening right now, and a red line means it is muted. Click it to mute, and again to go on.
-- It does not listen while she speaks. To interrupt her then, hold {key:hk_ptt} and talk.
-- Before a sentence is sent, say “never mind” or “cancel” to take it back.
+- While she speaks it keeps listening if your system can take her voice out, so just talk to interrupt her. If it cannot, the microphone is closed until she is done: hold {key:hk_ptt} and talk.
+- Changed your mind? Say “never mind” or “stop”: she stops as soon as she hears it, also in the middle of a step.
 - The microphone is closed on standby, on the lock screen, in a meeting, while another app uses the microphone, when she or the whole app is hidden and while a card waits for you. It also closes when the collaboration ends.
 - If the screen locks, a meeting starts, another app uses the microphone or the whole app is hidden while you are talking, the words heard so far stay in the input box and are not sent by themselves.
 - It is closed too while the cursor is in the input box, and while words you wrote or kept are there. Send or clear them and she listens again.
@@ -100,7 +104,7 @@ If the network drops, she reconnects once by herself and goes on with unfinished
 | Setting | Options |
 | --- | --- |
 | [Collaboration Scope](app:features/liveScope) | “Whole Screen” (default); “Current Window” sees only the front window. Takes effect the next time you start |
-| [Collaboration Model](app:features/liveModel) | “Realtime 2.1” (default); “Realtime 2.1 Mini” costs less. You can choose only with an OpenAI key |
+| [Collaboration Model](app:features/liveModel) | “GPT-6.1 Terra” (default) or “GPT-6 Luna”. You can choose only with an OpenAI key |
 | [Keep Listening While Collaborating](app:features/liveOpenMic) | Off (default). When on, she listens again after she speaks, without a key |
 | [Desktop Annotation Style](app:features/liveAppearance) | “Match Page” (default) makes the font and colors close to the content around them; “Game” uses the look of the game. Choose before you start |
 
@@ -109,9 +113,10 @@ If the network drops, she reconnects once by herself and goes on with unfinished
 > [!WARNING]
 > The text you send and the screen pictures needed are sent to OpenAI, or to the chat model when there is no OpenAI key, and charged by usage. Text in the pictures is **not masked**. The [daily limit](../basics/usage-cap.en.md) cannot stop a collaboration, so end it when you are done.
 
-- While a collaboration runs, your computer keeps one picture ready and the system’s screen recording mark stays on until standby. If you ask nothing, or your question does not need the screen, no picture is uploaded.
+- While a collaboration runs, your computer keeps one picture ready and the system’s screen recording mark stays on until standby. While a draft is open or she works with the screen, pictures can be sent ahead, even before you finish speaking. Unchanged pictures are reused. She sends changing pictures ahead at most once a second and uses the latest one for a request. Saying “don’t look at the screen” excludes the picture from that request. It cannot recall a picture sent earlier.
 - She is not in the picture she sees, so nothing is hidden behind her. On Windows, your own recordings do not show her during this time either; see [Show or hide her](../her/hide.en.md).
-- Speech is transcribed on your computer. The recording stays there. The transcript is sent automatically after a two-second countdown. To review it first, click the input field or press Esc during the countdown.
+- While sharing, your words can go to the model with the current pointer position and up to six actions from the past minute, including clicks, context menus, shortcuts, submissions, control labels and the titles of windows you switched to.
+- Speech is transcribed on your computer. The recording stays there. The bar can send recognized words as you speak. Before you finish, she may open an app or address you name, scroll, point, move, look, draw or click a control your computer recognizes as harmless. Other steps and spoken answers wait for the final words. Cancelling drops waiting steps. It leaves earlier actions in place.
 - Apps and sites on the [Exclusion List](../privacy/filters.en.md) and recognized private windows are blacked out. Capture pauses when the system reports secure input. A browser may supply the site address without identifying a private window. Its contents can then reach the model. Close private windows before sharing.
 - Changing or removing the key in use ends a running collaboration.
 
@@ -123,7 +128,9 @@ If the network drops, she reconnects once by herself and goes on with unfinished
 
 **It says “Blocked by privacy settings”**: this window or site is on the Exclusion List, or the browser marked it as private.
 
-**It says “Target changed. Undo and retry.”**: you switched windows or selection while talking. Click “Undo”, select again and say it again.
+**It says “Target changed. Undo and retry.”**: you switched windows while talking, or the cursor moved while you dictated a whole form. Click “Undo”, select again and say it again.
+
+**She says “I couldn't confirm the target while you spoke.”**: you asked her to type, and the cursor moved while you spoke. Click the place to write in and say it again. For a click, a moved cursor does not matter.
 
 **Out of credit or invalid key**: check your balance and key with OpenAI or the provider of the chat model, then click “Test Connection”.
 
@@ -151,7 +158,7 @@ When she can recognize these fields and buttons, the quoted values stay on your 
 2. Bring the window you want filled in to the front.
 3. Say “Copy the title from the left window into the right one”, or “Put the left window’s title into the right window’s draft. Don’t send it”.
 
-She reads the text from the picture and types it into a field of the front window. Any field in that window works. If the window has several fields, name the one you mean. If you say “don’t send it”, she does not press Send. She does not change a multi-line field that already has text. She stops instead.
+She reads the text from the picture and types it into a field of the front window. Any field in that window works. If the window has several fields, name the one you mean. If you say “don’t send it”, she does not press Send. She does not simply overwrite a multi-line field that already has text.
 
 ### Write into a code editor
 

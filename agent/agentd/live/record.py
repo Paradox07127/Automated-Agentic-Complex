@@ -22,6 +22,8 @@ def step_of(action, window):
     kind = params["action"]
     element = f"{round(params['x'])},{round(params['y'])}" if "x" in params else \
         canonical(action.title) if action.title else params.get("element_id", "")
+    if kind == "press" and action.point:
+        element = (element, action.rect["x"], action.rect["y"])
     if kind == "key":
         payload = "+".join((*params["modifiers"], params["key"]))
     elif kind == "drag":
@@ -31,21 +33,29 @@ def step_of(action, window):
     return "click" if kind == "press" else kind, window, element, payload
 
 
-def check(writes, task, step):
-    """Under the session's lock."""
+def _repeats(step, act):
+    """Whether one reply may ask for the step several times: a click or a key that leaves nothing behind, but no Return."""
+    kind, payload = step[0], step[3]
+    return act.effect == "none" and (kind in ("click", "double_click", "right_click") or
+                                     kind == "key" and payload.rpartition("+")[2] != "return")
+
+
+def check(writes, task, step, act, reply):
+    """Under the session's lock. reply: how many of writes were there before the model's reply under way."""
     # A verified press may come again, as Next does on each page, and a key that only moves; text, other keys and drags may not.
     sent = (DISPATCHING,) if step[0] == "key" and step[3] in MOVES else \
         (DISPATCHING, ACCEPTED) if step[0] == "click" else (DISPATCHING, ACCEPTED, VERIFIED)
-    if any(w.task == task and w.step == step and w.state in sent for w in writes):
+    if any(w.task == task and w.step == step and w.state in sent and
+           not (i >= reply and w.state != DISPATCHING and w.act.effect == "none" and _repeats(step, act)) for i, w in enumerate(writes)):
         raise Refused("duplicate")
     # An unknown write holds back its own control, and everything later in its task.
     if any(w.state == UNKNOWN and (w.task == task or w.step[1:3] == step[1:3]) for w in writes):
         raise Refused("unknown_result")
 
 
-def begin(writes, task, step, act):
+def begin(writes, task, step, act, reply):
     """Under the session's lock."""
-    check(writes, task, step)
+    check(writes, task, step, act, reply)
     writes.append(Write(task, step, act))
     return writes[-1]
 

@@ -27,6 +27,12 @@ class Form:
     shown: str
 
 
+def partial_form(text):
+    """The value may still be missing its closing quote or the rest of the form."""
+    return bool(re.search(r"""(?:输入|填入|填写|写入|に)\s*["'「『“‘\x60]""", text) or
+                re.search(r"\bfill\s", text, re.I) and re.search(r"""\bwith\s*["'「『“‘\x60]""", text, re.I))
+
+
 def parse(goal):
     """None for every request that is not one field with one quoted value, named buttons and a quoted final text."""
     quoted = [m[0][1:-1] for m in LITERAL.finditer(goal)]

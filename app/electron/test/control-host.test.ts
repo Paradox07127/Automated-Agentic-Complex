@@ -46,7 +46,7 @@ async function setup(o: { helper?: Record<string, Answer>; plugins?: { read: boo
   const replies = new Map<number, (reply: Reply) => void>();
   let observed = 0, ids = 0;
   /** The host's waits in ms; each moves the fake clock on and then calls `onSleep`. */
-  const sleeps: number[] = [];
+  const sleeps: number[] = [], inputs: string[] = [];
   const hooks: { onSleep: (ms: number) => void } = { onSleep: () => {} };
   const helper: Record<string, Answer> = {
     'apps.running': ok({ apps: APPS }),
@@ -94,7 +94,7 @@ async function setup(o: { helper?: Record<string, Answer>; plugins?: { read: boo
         return typeof a === 'function' ? a(params, signal) : a;
       },
     },
-    endpoint,
+    endpoint, input: phase => inputs.push(phase),
     enabled: () => state.plugins,
     blacklist: () => state.blacklist,
     ownPids: () => [OWN],
@@ -133,9 +133,40 @@ async function setup(o: { helper?: Record<string, Answer>; plugins?: { read: boo
     return r.result.snapshot_id as string;
   };
   const sent = (op: string) => requests.filter(([o]) => o === op);
-  return { host, ask, advance, observe, sent, requests, state, endpoint, helper, sleeps, hooks,
+  return { host, ask, inputs, advance, observe, sent, requests, state, endpoint, helper, sleeps, hooks,
     get clock() { return clock; } };
 }
+
+test('a named pid starts all three reads together but a rejected window list cannot outrank an app or privacy refusal', async () => {
+  const running = Promise.withResolvers<FakeAnswer>();
+  const h = await setup({ helper: { 'apps.running': () => running.promise,
+    'attention.sample': ok({ locked: false, secure_input: true }),
+    'windows.list': async () => { throw new Error('window list failed'); } } });
+  try {
+    const reading = h.ask('desktop_observe', TARGET);
+    await settle();
+    const started = [h.sent('attention.sample').length, h.sent('windows.list').length];
+    running.resolve(ok({ apps: APPS }));
+    assert.equal((await reading).error?.code, 'secure_input');
+    assert.deepEqual(started, [1, 1]);
+    h.helper['apps.running'] = err('permission_denied');
+    h.helper['attention.sample'] = async () => { throw new Error('sample failed'); };
+    assert.equal((await h.ask('desktop_observe', TARGET)).error?.code, 'ax_permission_required');
+    assert.deepEqual(h.sent('control.observe'), []);
+  } finally { await h.host.stop(); }
+});
+
+test('an app refusal needs no answer from a slower speculative window read', async () => {
+  const list = Promise.withResolvers<FakeAnswer>();
+  const h = await setup({ helper: { 'windows.list': () => list.promise } });
+  try {
+    const result = h.ask('desktop_observe', { pid: OWN });
+    assert.equal((await Promise.race([result, settle(5)]))?.error?.code, 'target_ambiguous');
+  } finally {
+    list.resolve(ok({ windows: [] }));
+    await h.host.stop();
+  }
+});
 
 test('desktop_status lists no blacklisted app and no window whose title is refused', async () => {
   const h = await setup({ blacklist: parseBlacklist({ bundle_ids: ['com.apple.Notes'], titles: ['notes.txt'] }) });
@@ -153,6 +184,7 @@ test('with computer use on an act goes through and what a look reads comes back'
     assert.equal(r.result?.selected_text, 'a@b.com');
     const act = await h.ask('desktop_act', { snapshot_id: r.result?.snapshot_id, action: 'set_value', element_id: 'e1', text: 'hi' });
     assert.deepEqual([act.result?.effect, h.sent('control.act').length], ['confirmed', 1]);
+    assert.deepEqual(h.inputs, []);
   } finally { await h.host.stop(); }
 });
 
@@ -354,9 +386,13 @@ test('streaming: an AX timeout during save readback preserves the dispatch but n
   const h = await setup();
   try {
     const id = await h.observe({ ...TARGET, include_text: true, fresh: true, streaming: true });
-    h.helper['control.observe'] = err('ax_timeout');
+    h.helper['control.observe'] = () => {
+      assert.deepEqual(h.inputs, ['sending', 'sent']);
+      return err('ax_timeout');
+    };
     const save = { snapshot_id: id, action: 'key', key: 's', modifiers: ['cmd'] };
     const r = await h.ask('desktop_act', save);
+    assert.deepEqual(h.inputs, ['sending', 'sent']);
     assert.equal(r.result?.readback_pending, true);
     assert.ok(r.result?.action_id);
     assert.equal(r.result?.verified, false);

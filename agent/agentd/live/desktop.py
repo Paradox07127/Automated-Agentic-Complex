@@ -457,6 +457,7 @@ class Action:
     act: Act | None = field(default=None, compare=False)  # None of one there is no need for
     toggle: tuple | None = None
     switch: bool | None = None
+    point: dict | None = None  # the picture chose among several native controls with the same name
 
 
 FORMATS = {
@@ -483,6 +484,8 @@ def toggled(c):
 
 def switch_verified(action, after):
     matches = named(after, action.title)
+    if action.point:
+        matches = [c for c in matches if contains(c.rect, **action.point)]
     return len(matches) == 1 and matches[0].rect == action.rect and toggled(matches[0]) == action.switch
 
 
@@ -498,21 +501,37 @@ def toggle_verified(action, before, after):
     return len(matches) == 1 and matches[0].rect == action.rect and toggled(matches[0]) == expected
 
 
-def _button(view, label, point):
+def places(frame, controls):
+    """The controls as the model can tell them apart and point at them: title, role, center in the pixels of its picture."""
+    focus, screen, image = frame["focus"], frame["screens"][0], frame["views"][0]
+    found = []
+    for c in controls:
+        x, y = focus["x"] + c.rect["x"] + c.rect["width"] / 2, focus["y"] + c.rect["y"] + c.rect["height"] / 2
+        at = dict(x=round(image["x"] + (x - screen["x"]) * image["width"] / screen["width"]),
+                  y=round(image["y"] + (y - screen["y"]) * image["height"] / screen["height"])) if contains(screen, x, y) else {}
+        found.append({"title": c.label, "role": role_words(c.role), **at})
+    return found
+
+
+def _button(view, label, point, bound):
     matches = named(view, label)
-    if len(matches) > 1 or view.get("truncated") and matches:
-        raise Refused("ambiguous")
+    chosen = None
+    if bound or len(matches) > 1 or view.get("truncated") and matches:
+        chosen = bound or ({"x": point[0], "y": point[1]} if point else None)
+        matches = [c for c in matches if chosen and contains(c.rect, **chosen)]
+        if len(matches) != 1:
+            raise Refused("target_changed" if bound else "ambiguous")
     if matches:
         c = matches[0]
         if not c.enabled or not c.rect:
             raise Refused("disabled")
-        return c
+        return c, chosen
     if point is None:
         raise Refused("not_found")
     # Never substitute a different labelled control under an inaccurate pixel estimate.
     if any(contains(c.rect, *point) and c.role in _PRESS for c in view.controls):
         raise Refused("not_found")
-    return None
+    return None, None
 
 
 def window_title(view):
@@ -527,6 +546,20 @@ def same_selection(before, now):
 def edit_anchor(view):
     return (view["target"], window_title(view), view.get("focused"), focused_field(view), view.get("selected_text"),
             view.get("selection_start"), view.get("selection_length"))
+
+
+def window_only(anchor):
+    """Whether a voice anchor names a window without the place of the caret in it."""
+    return isinstance(anchor, dict) and "focus_id" not in anchor
+
+
+def focus_moved(before, now):
+    """Whether another control has the focus, by two edit_anchor, not told when either could not be read. A page may number its
+    controls anew."""
+    if None in (before[2], now[2]) or before[2] == now[2]:
+        return False
+    fields = [(a[3].role, a[3].label, a[3].rect) for a in (before, now) if a[3]]
+    return len(fields) < 2 or fields[0] != fields[1]
 
 
 def edit_changes(before, now):
@@ -584,7 +617,13 @@ def format_action(view, kind, desired):
                   already=toggled(target) == desired, toggle=(kind, desired))
 
 
-def resolve(command, frame, view):
+def fields_at(frame, view, args):
+    """The fields a fill with these args may mean: all of them, or with a place those there."""
+    point = _local(frame, *args[:2]) if len(args) > 1 else None
+    return [c for c in view.controls if c.role in _FIELDS and c.rect and (not point or contains(c.rect, *point))]
+
+
+def resolve(command, frame, view, *, bound=None):
     op, args = command.op, command.args
     if op == "format":
         return format_action(view, *args)
@@ -602,26 +641,27 @@ def resolve(command, frame, view):
         return Action({"action": "insert_text", "text": args[0]}, focus.rect)
     wanted, args = (args[1], args[:1]) if op == "click" and len(args) == 2 else (None, args)
     text = args[-1]
-    point = _local(frame, *args[:2]) if len(args) > 1 else None
     if op == "fill":
-        fields = [c for c in view.controls if c.role in _FIELDS and c.rect and (not point or contains(c.rect, *point))]
+        fields = fields_at(frame, view, command.args)
         if len(fields) != 1 or view.get("truncated"):
             raise Refused("ambiguous" if fields else "not_found")
         return fill_action(view, fields[0], text)
+    point = _local(frame, *args[:2]) if len(args) > 1 else None
     if op in ("click", "right", "double"):
-        button = _button(view, text, point)
+        button, chosen = _button(view, text, point, bound)
         desired = None
         if op == "click" and button and button.role in _TOGGLES and (state := toggled(button)) is not None:
             desired = wanted if wanted is not None else button.role == "AXRadioButton" or not state
         satisfied = desired is not None and toggled(button) == desired
         if op == "click" and button and button.pressable:
-            return Action({"action": "press", "element_id": button.id}, button.rect, text, satisfied, switch=desired)
+            return Action({"action": "press", "element_id": button.id}, button.rect, text, satisfied, switch=desired, point=chosen)
         if button:
             box = button.rect
             point = (box["x"] + box["width"] / 2, box["y"] + box["height"] / 2)
         action = {"click": "click", "double": "double_click", "right": "right_click"}[op]
         x, y = point
-        return Action({"action": action, "x": x, "y": y}, button.rect if button else spot(x, y), text, satisfied, switch=desired)
+        return Action({"action": action, "x": x, "y": y}, button.rect if button else spot(x, y), text, satisfied,
+                      switch=desired, point=chosen)
     x, y = point
     if op == "scroll":
         return Action({"action": "scroll", "x": x, "y": y, "delta_y": args[2]}, spot(x, y))

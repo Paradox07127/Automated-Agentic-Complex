@@ -56,9 +56,6 @@ def _saved(path):
 
 def setting(body, key):
     spec, value = SPECS[key], body.get(key)
-    # an unknown provider must fail in the registry: the default would send media to, and may bill, another model
-    if key == "live_provider" and key in body:
-        return value if isinstance(value, str) else ""
     kind = spec["kind"]
     fits = type(value) is bool if kind == "toggle" else value in spec["options"] if kind in ("choice", "dropdown") \
         else type(value) in (int, float) and spec["min"] <= value <= spec["max"] if kind == "slider" \

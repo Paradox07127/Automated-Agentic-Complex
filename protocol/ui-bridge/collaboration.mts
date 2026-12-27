@@ -17,10 +17,6 @@ export interface BarView {
   mic: 'none' | 'press' | 'open' | 'waits' | 'muted';
   /** The words came from the microphone and can be taken back. */
   heard: boolean;
-  /** They go out by themselves when this many ms have passed. */
-  sendsIn: number | null;
-  /** A new number starts that time again. */
-  counts: number;
   /** She works on something 停止 can stop, and pressing Esc twice in any app does it too. */
   stops: boolean;
   escapes: boolean;

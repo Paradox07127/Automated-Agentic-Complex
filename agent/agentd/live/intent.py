@@ -157,5 +157,16 @@ def no_view(text, act=False):
     return any(not act or _UNSEEN.search(found[0]) for found in _NO_VIEW.finditer(outside(text)))
 
 
+_VISUAL = re.compile(r"\b(?:(?:look|watch|view|inspect)(?:ing|ed|es)?|see(?:ing)?|screen(?:shot)?|display|picture|image|photo)s?\b|"
+                     r"看|盯|监视|監視|屏|螢幕|画面|畫面|截图|截圖|图片|圖片|照片|画像|見|スクリーン|モニター|写真", re.I)
+_NEGATIVE = re.compile(r"\b(?:no|not|never|without|avoid|stop|ignore|cannot|\w+n['’]?t)\b|"
+                       r"不|别|別|勿|无|無|没|禁止|ない|なく|ず|ません|ぬ|やめ", re.I)
+
+
+def may_forbid_view(text):
+    """A reason to leave the first picture to the router, not a decision about permission."""
+    return no_view(text) or bool(_VISUAL.search(text) and _NEGATIVE.search(text))
+
+
 def wants_marks(text):
     return bool(_MARK.search(outside(text)))

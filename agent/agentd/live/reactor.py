@@ -94,19 +94,18 @@ class Reactor:
             self._utterance = relay.begin_utterance(self._line, None, None, "clause_end")
             self._spoken = (relay, self._utterance)
 
-    def say(self, piece):
+    def say(self, text, *, final=True):
         if self._line is None:
-            if not piece.text.strip():
+            if not text.strip():
                 return
             self._begin(None if self._recording() else self._voice())  # never into the user's open microphone
-        if piece.text:
-            shown = self._shown.feed(piece.text)
-            if shown:
-                self._send(shown, False)
-                self._said += shown
-            self._fed += len(piece.text)
-            self._add(self._splitter.feed(piece.text))
-        if piece.final:
+        shown = self._shown.feed(text)
+        if shown:
+            self._send(shown, False)
+            self._said += shown
+        self._fed += len(text)
+        self._add(self._splitter.feed(text))
+        if final:
             self.end()
 
     def end(self, cut=False):

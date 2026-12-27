@@ -514,7 +514,7 @@
   },
   "keywords": {
     "liveAppearance": "desktop notes labels font size game match page",
-    "liveModel": "Realtime 2.1 Mini desktop collaboration voice cost",
+    "liveModel": "GPT-6.1 Terra GPT-6 Luna desktop collaboration voice cost",
     "liveScope": "collaboration scope screen window display monitor pointer",
     "liveOpenMic": "collaboration hands-free continuous microphone listen mute",
     "plugins": {
@@ -528,7 +528,7 @@
       "dance": "dance MMD VMD import music camera",
       "screen_awareness": "observe screen activity attention window text timeline browser",
       "screen_reading": "read screenshot clipboard selected text",
-      "screen_live": "live watch screen window mark voice OpenAI API Key Realtime collaboration",
+      "screen_live": "live watch screen window mark voice OpenAI API Key Responses collaboration",
       "coding_sessions": "Claude Code Codex session log approval tool input output result",
       "daily_brief": "report today weekly report work record report daily report",
       "light_ai": "chat talk light AI memory proactive model account"

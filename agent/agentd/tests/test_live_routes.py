@@ -45,7 +45,7 @@ class LiveRoutesTest(unittest.TestCase):
 
     def setUp(self):
         self.opened = []
-        registered = patch.dict(provider.PROVIDERS, {"scripted": self.open})
+        registered = patch.dict(provider.PROVIDERS, {provider.LUNA: self.open})
         registered.start()
         self.addCleanup(registered.stop)
         support.enable_plugins(self, "screen_live")
@@ -54,6 +54,7 @@ class LiveRoutesTest(unittest.TestCase):
         self.server = AgentdServer(("127.0.0.1", 0), HOOK, support.UI)
         support.give_stores(self, self.server, tmp.name)
         self.server.character_agent = support.KernelLines(self.server)
+        self.server.live._router = lambda key: FakeRouter()
         thread = support.serve_in_thread(self.server)
         self.addCleanup(thread.join, 2)
         self.addCleanup(self.server.server_close)
@@ -77,7 +78,7 @@ class LiveRoutesTest(unittest.TestCase):
         off_now.start()
         self.addCleanup(off_now.stop)
         before = set(threading.enumerate())
-        self.provide("scripted")
+        self.provide(provider.LUNA)
         off = (409, {"error": "plugin_off", "plugin": "screen_live"})
         self.assertEqual(self.request("GET", "/live/key"), off)
         self.assertEqual(self.request("POST", "/live/key", {"api_key": "fixture-only"}), off)
@@ -92,7 +93,7 @@ class LiveRoutesTest(unittest.TestCase):
         self.assertFalse([d for e, d in [(i["event"], i["data"]) for i in self.server.feed.since(0)] if e == "live"])
 
     def test_switching_the_plug_in_off_ends_the_session(self):
-        self.provide("scripted")
+        self.provide(provider.LUNA)
         self.server.set_avatar(True, "user")
         self.assertEqual(self.request("POST", "/live/start")[0], 200)
         self.server.on_switch["screen_live"](False)
@@ -104,7 +105,7 @@ class LiveRoutesTest(unittest.TestCase):
         return self.server.live.state()["capture_id"]
 
     def test_a_session_starts_and_goes_on_under_do_not_disturb_and_ends_when_she_is_hidden(self):
-        self.provide("scripted")
+        self.provide(provider.LUNA)
         self.server.set_avatar(True, "user")
         self.server.set_quiet_until(self.server.clock() + 600)
         self.assertEqual(self.request("POST", "/live/start")[0], 200)
@@ -120,7 +121,7 @@ class LiveRoutesTest(unittest.TestCase):
     def test_a_cold_request_cannot_follow_a_replaced_window_or_a_cancelled_question(self):
         support.enable_plugins(self, "computer_use")
         self.server.avatar["visible"] = True
-        self.provide("scripted")
+        self.provide(provider.LUNA)
         self.server.live._router = lambda key: FakeRouter(ACT, ASK)
         sid = self.request("POST", "/live/start")[1]["session_id"]
 
@@ -147,7 +148,7 @@ class LiveRoutesTest(unittest.TestCase):
         self.server.avatar["visible"] = True
         models = self.server.models = ModelSettings(self.config.parent, self.secrets)
         self.server.live_key = LiveCredential(self.config.parent, self.secrets, models.openai_key)
-        self.provide(provider.REALTIME)
+        self.provide(provider.TERRA)
         none, shared = {"has_key": False, "shared": False, "chat": False}, {"has_key": False, "shared": True, "chat": False}
         self.assertEqual(self.request("GET", "/live/key"), (200, none))
         self.assertEqual(self.request("POST", "/live/start"), (409, {"error": "missing_api_key"}))
@@ -167,7 +168,7 @@ class LiveRoutesTest(unittest.TestCase):
         self.assertEqual(self.request("GET", "/live/key"), (200, none))
         openai(api_key="chat-key", base_url="https://api.openai.com/v1")
         self.assertEqual(self.request("GET", "/live/key"), (200, shared))
-        with patch.dict(provider.PROVIDERS, {provider.REALTIME: self.open}):
+        with patch.dict(provider.PROVIDERS, {provider.TERRA: self.open}):
             session = started()
             self.assertEqual(session.config.api_key, "chat-key")
             openai(model="gpt-5")
@@ -197,7 +198,7 @@ class LiveRoutesTest(unittest.TestCase):
             self.assertFalse(self.secrets._values)
 
     def test_invalid_edits_and_failed_storage_preserve_existing_key_and_session(self):
-        self.provide("scripted")
+        self.provide(provider.LUNA)
         self.server.avatar["visible"] = True
         self.assertEqual(self.request("POST", "/live/key", {"api_key": "valid-fixture"})[0], 200)
         self.assertEqual(self.request("POST", "/live/start")[0], 200)
@@ -213,7 +214,7 @@ class LiveRoutesTest(unittest.TestCase):
         self.assertEqual(self.request("POST", "/live/test")[0], 409)
 
     def test_local_dictation_sends_only_the_edited_draft_once_and_rejects_a_replaced_window(self):
-        self.provide("scripted")
+        self.provide(provider.LUNA)
         self.server.avatar["visible"] = True
         self.server.live._router = lambda key: FakeRouter(ASK, ACT)
         status, state = self.request("POST", "/live/start")
@@ -250,7 +251,7 @@ class LiveRoutesTest(unittest.TestCase):
         self.assertEqual(session.texts, [line["text"]])
 
     def test_the_renderer_is_told_once_to_stop_a_sentence_cut_in_a_collaboration(self):
-        self.provide("scripted")
+        self.provide(provider.LUNA)
         self.server.avatar["visible"] = True
         self.assertEqual(self.request("POST", "/live/start")[0], 200)
         relay = SimpleNamespace(epoch="e", utterance_of=lambda speech_id: "u1", heard_utterance=lambda _: "", busy=lambda: False,
@@ -265,7 +266,7 @@ class LiveRoutesTest(unittest.TestCase):
 
     def test_each_privacy_or_owner_change_ends_the_session_and_the_log_holds_no_request(self):
         support.enable_plugins(self, "screen_live", "computer_use")
-        self.provide("scripted")
+        self.provide(provider.LUNA)
         self.server.avatar["visible"] = True
         asked = "斑马七十二号是什么"
         for name, ending in (("key", lambda: self.request("POST", "/live/key", {"api_key": "fixture-only-key"})),

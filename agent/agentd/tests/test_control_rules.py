@@ -271,12 +271,18 @@ class CollaborationRules(unittest.TestCase):
 
     def test_a_request_that_waited_began_when_it_was_said_so_a_later_stop_holds_it(self):
         self.begin("点击保存草稿")
-        self.wait_behind()
+        self.s.router.always = dict(ACT, when="after")
+        self.s.router.go.clear()
+        self.addCleanup(self.s.router.go.set)
+        self.s.live.input(dict(phase="text", mode="auto", session_id=self.s.session, text="点击审核"))
+        self.assertTrue(support.wait_for(lambda: self.s.router.calls))
         stopped = time.time() * 1000
-        support.wait_for(lambda: False, timeout=.05)
+        self.assertTrue(support.wait_for(lambda: time.time() * 1000 > stopped))
+        self.s.router.go.set()
+        self.assertTrue(support.wait_for(lambda: self.s.live._live.queued))
         enter = self.s.controller.tools.desktop.enter
         with patch.object(self.s.controller.tools.desktop, "enter", wraps=enter) as entered:
-            self.s.provider.emit(provider.Say("", True, 1, self.s.provider.revision))
+            self.s.provider.emit(provider.ReplyEnd(1, self.s.provider.revision))
             self.assertTrue(support.wait_for(lambda: entered.called))
         self.assertLessEqual(entered.call_args.args[1], stopped)
 

@@ -142,7 +142,7 @@ class SearchService(unittest.TestCase):
                         if target is ASK:
                             self.assertTrue(support.wait_for(lambda: s.provider.texts))
                             s.emit("search", "上海 天气")
-                            s.provider.emit(provider.Say("", True, 1, s.revision))
+                            s.provider.emit(provider.ReplyEnd(1, s.revision))
                         self.assertTrue(support.wait_for(lambda: results if ends else launch.called))
                         s.live.stop()
                     self.assertEqual((launch.called, results[:1]), (not ends, [ends] if ends else results[:1]))
@@ -186,7 +186,7 @@ class ReadBrowser(unittest.TestCase):
                 patch("live.turn.launch") as launch:
             s.request("帮我打开示例工具官网", "auto")
             s.emit("site", "tool.example.org")
-            s.provider.emit(provider.Say("", True, 1, s.revision))
+            s.provider.emit(provider.ReplyEnd(1, s.revision))
             self.assertTrue(support.wait_for(lambda: results))
         launch.assert_not_called()
         self.assertEqual(results, ["blocked"])
@@ -206,7 +206,7 @@ class ReadBrowser(unittest.TestCase):
             s.router.always = {**opens("website", "示例工具官网"), "each_step": True}
             s.request("帮我打开示例工具官网，先问我", "auto")
             s.emit("site", "tool.example.org")
-            s.provider.emit(provider.Say("", True, 1, s.revision))
+            s.provider.emit(provider.ReplyEnd(1, s.revision))
             review = s.notice("review")
             s.live.blacklist.title = "Sample"
             s.live.input(dict(session_id=s.session, phase="confirm", mode="auto", token=review["token"]))

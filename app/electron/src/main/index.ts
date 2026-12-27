@@ -989,7 +989,8 @@ store.subscribe((e) => context?.feed(e));
 /** The user hid the whole app, its panels too. */
 const appHidden = () => shellPlatform() === 'mac' && app.isHidden();
 const collaboration: CollaborationPanel = new CollaborationPanel({
-  preload: PRELOAD, client: agentdClient, addon: macAddon,
+  preload: PRELOAD, addon: macAddon,
+  client: { json: (method, path, body) => agentdClient.json(method, path, live?.withActivity(body) ?? body) },
   pages: request => servePages(request),
   verifyFocus: () => focusClear(helper),
   avoid: () => {
@@ -1060,7 +1061,7 @@ const frames: FrameHub | null = sharedBlacklist && new FrameHub({
     if (!box) return null;
     return { pid, windowId, bounds: { x: box.x, y: traits().helperY(box.y, box.h, screen.getPrimaryDisplay().bounds.height), width: box.w, height: box.h } };
   },
-  uncaptured: ids => helperDisplays ? helperDisplays.uncaptured(ids) : avatarExcluded() ? ids.filter(id => id === hostLink.avatarWindowNumber) : [],
+  uncaptured: (ids, shown) => helperDisplays ? helperDisplays.uncaptured(ids, shown) : avatarExcluded() ? ids.filter(id => id === hostLink.avatarWindowNumber) : [],
   avatarExcluded, sharing: on => { captures?.share(on); tableGuests.share(on); },
   ownPids,
   paused: () => !attention?.reading || hostLink.hidden, hidden: () => hostLink.hidden, front: () => attention?.lastSample ?? null,
@@ -1069,6 +1070,7 @@ const frames: FrameHub | null = sharedBlacklist && new FrameHub({
 const mocap = new MocapLive({ frames, link: hostLink, enabled: () => pluginsNow().motion_capture, changed: syncAttentionDemand });
 const live = sharedBlacklist && attention ? new LiveStream({
   helper, agentd: agentdClient, frames: frames ?? undefined,
+  pointer: () => captureBounds(screen, { ...screen.getCursorScreenPoint(), width: 1, height: 1 }),
   pixels: picture => {
     const image = nativeImage.createFromBuffer(Buffer.from(picture.data, 'base64'));
     const size = image.getSize();
@@ -1108,6 +1110,7 @@ const control = sharedBlacklist ? shellControl({
   ownPids,
   panelFocused: () => collaboration.holdingFocus(),
   aside: run => live?.aside(run),
+  input: phase => live?.controlInput(phase),
   focusSafe: () => live?.mayAct() ?? Promise.resolve(true),
   log: companionLog,
   onState: () => desktop?.pushState(),

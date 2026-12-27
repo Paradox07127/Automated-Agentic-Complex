@@ -101,7 +101,7 @@ test('a held press writes what the user says into the bar, with only its own tak
   assert.deepEqual([s.view!.text, s.view!.take!.levels.length], ['最初', 1]);
   press('stop');
   await settle(5);
-  assert.deepEqual([s.view!.text, s.view!.take, s.mics(), s.phases()], ['最终文字', null, ['mic.start', 'mic.stop'], ['draft_begin', 'draft_ready']]);
+  assert.deepEqual([s.view!.take, s.mics(), s.phases(), s.posts.at(-1)!.text], [null, ['mic.start', 'mic.stop'], ['draft_begin', 'draft_words', 'draft_ready', 'text'], '最终文字']);
 });
 
 test('closing during setup or recognition drops late results and releases only the old microphone', async () => {
@@ -136,7 +136,7 @@ test('a take let go while the recogniser loads gives what was said until then', 
   press('stop');
   open.resolve(ok({}));
   await settle(5);
-  assert.deepEqual([s.mics(), s.view!.text], [['mic.start', 'mic.pause', 'mic.stop'], '最终文字']);
+  assert.deepEqual([s.mics(), s.posts.at(-1)!.text], [['mic.start', 'mic.pause', 'mic.stop'], '最终文字']);
 });
 
 test('one take at a time: the bar neither records over a press nor ends it', async () => {
@@ -170,25 +170,86 @@ test('each way a take fails says why and leaves no microphone open', async () =>
   assert.deepEqual([loading.view!.status, loading.requests.some((r) => r.op === 'speech.model')], [said('modelDownloading'), false]);
 });
 
-test('words the user spoke go out 2 s later, as Enter would send them', async () => {
+test('words the user spoke go out at once, as Enter would send them', async () => {
   const s = setup();
   await hold(s);
-  assert.equal(s.view!.sendsIn, 2000);
-  await s.advance(1900);
-  assert.equal(s.phases().includes('text'), false);
-  await s.advance(200);
+  await s.advance(0);
   const text = s.posts.find((p) => p.phase === 'text')!;
   assert.deepEqual([text.text, text.draft_id, s.view!.text], ['最终文字', s.posts[0]!.draft_id, '']);
 });
 
-test('typing, a click in the field or Esc within the 2 s keeps the words and sends nothing', async () => {
+test('a sentence finished while the one before it is still on its way goes out next, by itself', async () => {
+  const s = setup({ always: true });
+  const first = Promise.withResolvers<AgentdReply>();
+  s.reply = (phase) => (phase === 'text' ? first.promise : { status: 200, body: {} });
+  s.checked = Infinity;
+  await settle(5);
+  await s.say('第一句');
+  await s.advance(0);
+  await s.say('第二句');
+  await s.advance(0);
+  const texts = () => s.posts.filter((p) => p.phase === 'text').map((p) => p.text);
+  assert.deepEqual(texts(), ['第一句']);
+  s.reply = () => ({ status: 200, body: {} });
+  first.resolve({ status: 200, body: {} });
+  await s.advance(0);
+  assert.deepEqual([texts(), s.view!.text], [['第一句', '第二句'], '']);
+});
+
+test('a second sentence waits for the user once the microphone was off while the first was on its way', async () => {
+  const s = setup({ always: true }), first = Promise.withResolvers<AgentdReply>();
+  s.reply = (phase) => phase === 'text' ? first.promise : { status: 200, body: {} };
+  s.checked = Infinity;
+  await settle(5);
+  for (const words of ['第一句', '第二句']) {
+    await s.say(words);
+    await s.advance(0);
+  }
+  s.bar.act('mic', {});
+  s.bar.act('mic', {});
+  s.reply = () => ({ status: 200, body: {} });
+  first.resolve({ status: 200, body: {} });
+  await s.advance(5000);
+  assert.deepEqual([s.posts.filter((p) => p.phase === 'text').map((p) => p.text), s.view!.text], [['第一句'], '第二句']);
+});
+
+test('agentd gets the newest words while the user speaks, one call at a time, and none once the sentence is over', async () => {
+  const s = setup({ always: true }), first = Promise.withResolvers<AgentdReply>();
+  const told = () => s.posts.filter((p) => p.phase === 'draft_words').map((p) => p.text);
+  let held = true;
+  s.reply = (phase) => phase === 'draft_words' && held ? first.promise : { status: 200, body: {} };
+  await settle(5);
+  for (const text of ['打开', '打开设置', '打开设置然后']) await s.tell('speech.partial', { text });
+  assert.deepEqual([s.phases()[0], told()], ['draft_begin', ['打开']]);
+  held = false;
+  first.resolve({ status: 200, body: {} });
+  await settle(5);
+  assert.deepEqual(told(), ['打开', '打开设置然后']);
+  await s.say('打开设置然后关掉');
+  await s.advance(0);
+  assert.deepEqual([told().length, s.posts.at(-1)!.text], [2, '打开设置然后关掉']);
+});
+
+test('words that only the user sends are not told while spoken', async () => {
+  const s = setup(), press = s.bar.press();
+  s.bar.act('edit', { text: '把' });
+  press('start');
+  await settle(5);
+  await s.tell('speech.partial', { text: '合计' });
+  assert.equal(s.phases().includes('draft_words'), false);
+});
+
+test('typing, a click in the field or Esc before overheard words go out keeps them and sends nothing', async () => {
   for (const act of ['touch', 'edit', 'escape'] as const) {
-    const s = setup();
-    await hold(s);
+    const s = setup({ always: true });
+    await settle(5);
+    s.checked = 0;
+    await s.say('最终文字');
     await s.advance(500);
     s.bar.act(act, { text: '最终文字改' });
+    s.checked = Infinity;
     await s.advance(5000);
-    assert.deepEqual([s.phases().includes('text'), s.view!.text, s.view!.sendsIn], [false, act === 'edit' ? '最终文字改' : '最终文字', null], act);
+    assert.deepEqual([s.phases().includes('text'), s.view!.text], [false, act === 'edit' ? '最终文字改' : '最终文字'], act);
   }
 });
 
@@ -294,7 +355,7 @@ test('what the user was writing or saying when the session ended by itself is th
   assert.equal(late.bar.unsent, '');
   const again = setup({ text: '把合计填上' });
   await again.advance(5000);
-  assert.deepEqual([again.view!.text, again.view!.sendsIn, again.posts], ['把合计填上', null, []]);
+  assert.deepEqual([again.view!.text, again.posts], ['把合计填上', []]);
   again.bar.act('send', {});
   await settle(5);
   assert.deepEqual(again.posts.map((p) => p.text), ['把合计填上']);
@@ -315,34 +376,15 @@ test('words held back by Esc are not sent by the next sentence either', async ()
   assert.equal(s.posts.at(-1)!.text, '打开表格，填上合计');
 });
 
-test('no countdown for words added to typed ones, too long, or while a card asks', async () => {
+test('words added to typed ones wait for the user, and too long ones are not kept', async () => {
   const typed = setup();
   typed.bar.act('edit', { text: '把' });
   await hold(typed);
-  assert.deepEqual([typed.view!.text, typed.view!.sendsIn], ['把最终文字', null]);
+  await typed.advance(5000);
+  assert.deepEqual([typed.view!.text, typed.phases().includes('text')], ['把最终文字', false]);
   const long = setup();
   await hold(long, '长'.repeat(2001));
-  assert.deepEqual([long.view!.text, long.view!.status, long.view!.sendsIn], ['', said('longDraft'), null]);
-  const card = setup();
-  await hold(card);
-  card.bar.notice('review', { token: 'r', label: '打开 example.com？' });
-  await card.advance(5000);
-  assert.deepEqual([card.phases().includes('text'), card.view!.text], [false, '最终文字']);
-});
-
-test('speaking again within the 2 s holds the first words back until the second ones are heard', async () => {
-  const s = setup();
-  await hold(s, '打开表格');
-  await s.advance(1000);
-  const press = s.bar.press();
-  s.hears = '，填上合计';
-  press('start');
-  await s.advance(5000);
-  assert.equal(s.phases().includes('text'), false);
-  press('stop');
-  await settle(5);
-  await s.advance(2000);
-  assert.deepEqual(s.posts.filter((p) => p.phase === 'text').map((p) => p.text), ['打开表格，填上合计']);
+  assert.deepEqual([long.view!.text, long.view!.status], ['', said('longDraft')]);
 });
 
 test('without the setting the microphone opens for a press alone', async () => {
@@ -362,10 +404,9 @@ test('while she keeps listening, a sentence is told to agentd at its first word,
   await s.tell('speech.started', { began_at: 0 });
   assert.deepEqual([s.phases(), s.recorder.speaking], [[], true]);
   await s.tell('speech.partial', { text: '把' });
-  assert.deepEqual([s.phases(), s.view!.text], [['draft_begin'], '把']);
+  assert.deepEqual([s.phases(), s.view!.text], [['draft_begin', 'draft_words'], '把']);
   await s.say('把合计填上');
-  assert.deepEqual([s.view!.text, s.view!.sendsIn, s.open()], ['把合计填上', 2000, 1]);
-  await s.advance(2000);
+  await s.advance(0);
   assert.deepEqual(s.posts.filter((p) => p.phase === 'text').map((p) => p.text), ['把合计填上']);
   assert.equal(s.open(), 1);
 });
@@ -412,7 +453,8 @@ test('while the user writes in the bar what the room says is not heard, and neve
   assert.equal(s.open(), 1);
   // The keyboard is on a button of the bar.
   await s.tell('speech.partial', { text: '你好' });
-  assert.deepEqual([s.posts.at(-1)!.phase, s.posts.at(-1)!.unbound, s.yields], ['draft_begin', true, 0]);
+  const begun = s.posts.find((p) => p.phase === 'draft_begin')!;
+  assert.deepEqual([begun.unbound, s.yields], [true, 0]);
 });
 
 test('a click into the field while a sentence is heard keeps its words there to be changed', async () => {
@@ -425,33 +467,36 @@ test('a click into the field while a sentence is heard keeps its words there to 
   assert.deepEqual([s.view!.text, s.view!.take, s.open(), s.phases().at(-1)], ['把合计填上', null, 0, 'draft_ready']);
 });
 
-test('a pause within the 2 s keeps the words as a draft that never goes out by itself', async () => {
-  for (const always of [false, true]) {
-    const s = setup({ always });
-    await settle(5);
-    await hold(s, '把合计发出去');
-    await s.advance(500);
-    s.bar.state({ ...ON, phase: 'paused' });
-    assert.deepEqual([s.view!.sendsIn, s.view!.status], [null, said('interrupted')]);
-    await s.advance(500);
-    s.bar.state(ON);
-    await s.advance(5000);
-    assert.deepEqual([s.phases().includes('text'), s.view!.text], [false, '把合计发出去'], String(always));
-  }
-});
-
-test('a second sentence that starts in the last moment of the 2 s is still added to the first', async () => {
+test('a pause before overheard words go out keeps them as a draft that never goes out by itself', async () => {
   const s = setup({ always: true });
   await settle(5);
-  await s.say('打开表格');
-  await s.advance(1900);
-  await s.tell('speech.started', { began_at: 0 });
-  await s.advance(600);
-  await s.tell('speech.partial', { text: '不用' });
-  s.hears = '不用了';
-  await s.tell('mic.silence', { heard: true });
+  s.checked = 0;
+  await s.say('把合计发出去');
+  await s.advance(500);
+  s.bar.state({ ...ON, phase: 'paused' });
+  assert.equal(s.view!.status, said('interrupted'));
+  s.checked = Infinity;
+  s.bar.state(ON);
   await s.advance(5000);
-  assert.deepEqual([s.phases().includes('text'), s.view!.text], [false, '']);
+  assert.deepEqual([s.phases().includes('text'), s.view!.text], [false, '把合计发出去']);
+});
+
+test('where the system takes her voice out she is talked over: the microphone stays open and her work gets the words', async () => {
+  let echo = true;
+  const s = setup({ always: true, helper: { 'mic.start': () => ok({ echo_cancelled: echo }) } });
+  await settle(5);
+  assert.equal(s.mic().echo_cancel, true);
+  s.bar.speaks(true);
+  await settle(5);
+  assert.deepEqual([s.open(), s.view!.mic], [1, 'open']);
+  await s.tell('speech.partial', { text: '停' });
+  assert.deepEqual(s.posts.filter((p) => p.phase === 'draft_words').map((p) => p.text), ['停']);
+  await s.say('停');
+  await s.advance(0);
+  assert.equal(s.open(), 1, 'it listens on while she still speaks');
+  echo = false;
+  await s.tell('mic.echo', { echo_cancelled: false });
+  assert.deepEqual([s.open(), s.view!.mic], [0, 'waits'], 'another output took it away');
 });
 
 test('the microphone is closed while she speaks and opens 300 ms after', async () => {
@@ -498,9 +543,10 @@ test('a mute, a rest, a pause, a call or lock, the setting, a card, the end and 
 
 test('when listening stops, automatic dictation stays editable until the user sends it', async () => {
   const interruptions = ['mute', 'meeting', 'setting', 'dormant', 'reconnecting', 'waking'] as const;
-  for (const when of ['recognising', 'countdown', 'queued']) for (const why of interruptions) {
+  for (const when of ['recognising', 'unchecked', 'queued']) for (const why of interruptions) {
     const stop = Promise.withResolvers<FakeAnswer>(), ready = Promise.withResolvers<AgentdReply>();
     const s = setup({ always: true, helper: { 'mic.stop': () => stop.promise } });
+    if (when === 'unchecked') s.checked = 0;
     s.reply = phase => phase === 'draft_ready' ? ready.promise : { status: 200, body: {} };
     await settle(5);
     if (why !== 'dormant') await s.tell('speech.partial', { text: '把合计' });
@@ -514,11 +560,12 @@ test('when listening stops, automatic dictation stays editable until the user se
     else s.bar.state({ ...ON, phase: why });
     s.bar.state(ON);
     s.may = s.always = true;
+    s.checked = Infinity;
     s.bar.draw();
     stop.resolve(ok({ text: words }));
     ready.resolve({ status: 200, body: {} });
     await s.advance(5000);
-    assert.deepEqual([s.phases().includes('text'), s.view!.text, s.view!.sendsIn, s.view!.sending], [false, words, null, false], when + why);
+    assert.deepEqual([s.phases().includes('text'), s.view!.text, s.view!.sending], [false, words, false], when + why);
     s.bar.act('send', {});
     await settle(5);
     assert.deepEqual(s.posts.filter(p => p.phase === 'text').map(p => p.text), [words]);
@@ -537,27 +584,21 @@ test('words it heard by itself go out only after a check newer than them; words 
     await settle(5);
     s.checked = 0;
     await s.say('把合计发给老板');
-    await s.advance(2500);
+    await s.advance(1500);
     assert.equal(s.phases().includes('text'), false, 'not checked yet');
     s.may = may;
     s.checked = Infinity;
     await s.advance(200);
-    assert.deepEqual([s.phases().includes('text'), s.view!.text, s.view!.sendsIn], [may, may ? '' : '把合计发给老板', null]);
+    assert.deepEqual([s.phases().includes('text'), s.view!.text], [may, may ? '' : '把合计发给老板']);
   }
-  for (const at of [100, 600, 1500, 1950]) {
-    const s = setup({ always: true });
-    await settle(5);
-    let records = false;
-    s.checked = 0;
-    // As the shell's: a check tells what was so when it was made.
-    s.onCheck = () => { s.may = !records; s.checked = s.now(); };
-    await s.say('把合计发给老板');
-    s.onCheck();
-    await s.advance(at);
-    records = true;
-    await s.advance(5000);
-    assert.deepEqual([s.phases().includes('text'), s.view!.text], [false, '把合计发给老板'], `another program records after ${at} ms`);
-  }
+  const recorded = setup({ always: true });
+  await settle(5);
+  // As the shell's: a check tells what was so when it was made.
+  recorded.onCheck = () => { recorded.may = false; recorded.checked = recorded.now(); };
+  recorded.checked = 0;
+  await recorded.say('把合计发给老板');
+  await recorded.advance(5000);
+  assert.deepEqual([recorded.phases().includes('text'), recorded.view!.text], [false, '把合计发给老板'], 'another program records since the last check');
   const unchecked = setup({ always: true });
   await settle(5);
   unchecked.checked = 0;
@@ -565,7 +606,7 @@ test('words it heard by itself go out only after a check newer than them; words 
   await unchecked.advance(4500);
   unchecked.checked = Infinity;
   await unchecked.advance(5000);
-  assert.deepEqual([unchecked.phases().includes('text'), unchecked.view!.text, unchecked.view!.sendsIn], [false, '把合计发给老板', null], 'no check came');
+  assert.deepEqual([unchecked.phases().includes('text'), unchecked.view!.text], [false, '把合计发给老板'], 'no check came');
   const pressed = setup({ always: true });
   pressed.checked = 0;
   await hold(pressed);
@@ -607,24 +648,11 @@ test('a microphone that does not open turns listening off with its reason instea
   assert.deepEqual([s.mics(), s.view!.mic, s.view!.status], [['mic.start'], 'muted', said('noDevice')]);
 });
 
-test('不用, said while the last words wait, takes them back; said alone it is a sentence', async () => {
-  const s = setup({ always: true });
-  await settle(5);
-  await s.say('把合计填上');
-  await s.advance(500);
-  await s.say('不用了。');
-  await s.advance(5000);
-  assert.deepEqual([s.phases().includes('text'), s.view!.text], [false, '']);
-  await s.say('不用');
-  await s.advance(2000);
-  assert.deepEqual(s.posts.filter((p) => p.phase === 'text').map((p) => p.text), ['不用']);
-});
-
 test('a press and another page\'s take each have the microphone before the listening one, which goes on after', async () => {
   const s = setup({ always: true });
   await settle(5);
   await hold(s, '停一下');
-  assert.equal(s.view!.text, '停一下');
+  assert.equal(s.posts.at(-1)!.text, '停一下');
   assert.equal(s.open(), 1, 'it listens again');
   const other: TakeSink = { silence: () => {}, lost: () => {} };
   assert.equal(await s.recorder.start(other, { locale: async () => 'zh-CN' }), null);

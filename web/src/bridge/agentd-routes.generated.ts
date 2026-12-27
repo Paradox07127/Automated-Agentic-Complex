@@ -2728,6 +2728,16 @@ export type LiveInputRequestRequest = {
     caret_offset?: number;
   };
   request_id?: string;
+  activity?: {
+    events?: Array<{
+      kind: 'click' | 'context_menu' | 'shortcut' | 'submit' | 'window';
+      ago: number;
+      label?: string;
+      role?: string;
+      keys?: string;
+    }>;
+    pointer?: { x: number; y: number };
+  };
 };
 
 /** protocol/C6-agentd-api/schemas/live-invalidate-request.json */

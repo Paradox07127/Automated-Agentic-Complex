@@ -2,8 +2,9 @@ import assert from 'node:assert/strict';
 import { registerHooks } from 'node:module';
 import { test } from 'node:test';
 import { parseBlacklist, type AttentionSample } from '../src/common/attention.ts';
-import { type MotionRequest, type Part, type RenderRequest } from '../src/common/capture.ts';
+import { PUSHED_FEED, type MotionRequest, type Part, type RenderRequest, type Mask } from '../src/common/capture.ts';
 import { barFocusSafe, focusClear, FrameHub, type DesktopFrame, type ShareOptions } from '../src/main/stream/frames.ts';
+import { settle } from './wait.ts';
 import { type FakeAnswer, SECURE_READINGS, secureAnswers } from './fake-helper.ts';
 
 const left = { x: -1280, y: 100, width: 1280, height: 800 };
@@ -16,10 +17,13 @@ const privateWindow = { pid: 11, window_id: 43, app_id: 'secret', app_name: 'Sec
 
 type Tab = { ok: true; result: Record<string, unknown> } | { ok: false; error: { code: string; message: string } };
 
+/** Where the masks are, whichever window each is for. */
+const places = (masks: Mask[]) => masks.map(({ windowId: _, ...place }) => place);
+
 function fixture(panelBounds: () => typeof target | null = () => null) {
   const requests: RenderRequest[] = [], motions: MotionRequest[] = [], tracks: string[][] = [];
   const h = { cursor: right, panel: false, locked: false, paused: false, hidden: false, frame: 1, focusClear: true, stopped: 0, windows: [foreground, privateWindow], drawing: 0,
-    avatar: null as DesktopFrame['target'], leftOut: [] as number[], asked: [] as number[][], onDraw: () => {}, still: false, onList: () => {}, onMotion: () => {}, focused: null as Record<string, unknown> | null,
+    avatar: null as DesktopFrame['target'], leftOut: [] as number[], maskedWindows: [] as (number | undefined)[][], asked: [] as number[][], onDraw: () => {}, captured: () => Date.now(), steady: 0, still: false, onList: () => {}, onMotion: () => {}, focused: null as Record<string, unknown> | null,
     rules: parseBlacklist({ bundle_ids: ['secret'] }), screenReads: 0, secure: (): boolean | null => false,
     displays: [{ id: 'one', bounds: left }, { id: 'two', bounds: right }], ops: [] as string[], avatarExcluded: false, shares: [] as boolean[],
     screens: [{ id: 'one', bounds: left }, { id: 'two', bounds: right }],
@@ -28,13 +32,16 @@ function fixture(panelBounds: () => typeof target | null = () => null) {
   const hub = new FrameHub({
     reader: {
       async sources(ids) { tracks.push(ids); },
+      stopDesktop() {},
+      steady: () => h.steady,
       async read(req) {
-        requests.push(req);
+        h.maskedWindows.push(req.masks.map(m => m.windowId));
+        requests.push({ ...req, masks: places(req.masks) });
         h.onDraw();
         if (h.still && !req.force) return null;
-        return { data: req.purpose, width: 2560, height: 864, at: Date.now() };
+        return { data: req.purpose, width: 2560, height: 864, at: h.captured() };
       },
-      async motion(req) { motions.push(req); h.onMotion(); return { jpeg: MOTION, at: Date.now(), time: h.frame }; },
+      async motion(req) { motions.push({ ...req, masks: places(req.masks) }); h.onMotion(); return { jpeg: MOTION, at: Date.now(), time: h.frame }; },
       dispose: () => h.stopped++,
     },
     cursorScreen: () => h.cursor,
@@ -58,9 +65,69 @@ function fixture(panelBounds: () => typeof target | null = () => null) {
   });
   /** Shares until its `stop`; pictures come at a request's pace. */
   const share = (send: (frame: DesktopFrame) => Promise<void>, failed: (reason: string) => void, over: Partial<ShareOptions> = {}) =>
-    hub.share({ side: 2560, only: false, chosen: () => null, busy: () => true, ...over }, send, failed).stop;
+    hub.share({ side: 2560, only: false, chosen: () => null, busy: () => true, ...over },
+      async frame => { await send(frame); return true; }, failed).stop;
   return { hub, h, share, tracks, requests, motions };
 }
+
+test('while her input is on its way no picture leaves, then one that shows it', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout', 'Date'], now: 1000 });
+  const { h, hub } = fixture(), sent: number[] = [];
+  h.displays = h.displays.map(d => ({ ...d, id: PUSHED_FEED + d.id }));
+  const share = hub.share({ side: 2560, only: false, chosen: () => null, busy: () => true }, async f => { sent.push(f.picture.at); return true; }, () => {});
+  const tick = async (ms: number) => { t.mock.timers.tick(ms); await settle(); };
+  try {
+    await settle();
+    share.beforeInput();
+    for (let i = 0; i < 5; i++) await tick(100);
+    assert.deepEqual(sent, [1000]);
+    share.afterInput();
+    await tick(100);
+    await tick(100);
+    assert.equal(sent.length > 1 && sent[1] >= 1500, true, String(sent));
+  } finally { share.stop(); }
+});
+
+for (const pushed of [true, false]) test(`a still desktop gives one fresh full picture after input, even when an older upload finishes later (${pushed ? 'pushed' : 'track'})`, async t => {
+  t.mock.timers.enable({ apis: ['setTimeout', 'Date'], now: 1000 });
+  const { h, hub, requests } = fixture();
+  h.still = true;
+  if (pushed) h.displays = h.displays.map(d => ({ ...d, id: PUSHED_FEED + d.id }));
+  const upload = Promise.withResolvers<void>(), sent: number[] = [], failures: string[] = [];
+  const share = hub.share({ side: 2560, only: false, chosen: () => null, busy: () => true }, async f => {
+    sent.push(f.picture.at);
+    await upload.promise;
+    return true;
+  }, reason => failures.push(reason));
+  const tick = async (ms = 100) => { t.mock.timers.tick(ms); await settle(); };
+  try {
+    await settle();
+    t.mock.timers.tick(10);
+    share.afterInput();
+    share.afterInput();
+    upload.resolve();
+    await settle();
+    // A track does not say when its picture was taken: it gives the time it is read.
+    if (pushed) h.captured = () => 1000;
+    await tick();
+    assert.deepEqual(sent, [1000], 'an older source picture may not show the input yet');
+    if (pushed) {
+      h.steady = Infinity;
+      for (let i = 0; i < 4; i++) await tick();
+      assert.deepEqual(sent, [1000], 'nor one from before a change of the capture');
+      h.steady = 1010;
+    }
+    for (let i = 0; i < 4; i++) await tick();
+    assert.equal(sent.length, 2);
+    assert.ok(sent[1] >= 1310, `with no newer one since, it is the screen as it is now: ${sent}`);
+    assert.equal(requests.at(-1)?.force, false);
+    share.afterInput();
+    h.onDraw = () => { h.focusClear = false; };
+    for (let i = 0; i < 4; i++) await tick();
+    assert.equal(sent.length, 2);
+    assert.ok(failures.length && failures.every(f => f === 'paused'));
+  } finally { share.stop(); }
+});
 
 test('two displays, a track of its own for pose and a native-scale window crop for control', async () => {
   const { hub, h, share, requests, motions } = fixture();
@@ -153,6 +220,36 @@ test('a brush does not obscure the entire desktop, a moving bubble drops its fra
     assert.deepEqual(events, ['published-2', 'view_changed']);
     assert.deepEqual(requests[1].masks, [panel, bubble.bounds, left], 'the system list omitted the protected panel');
     assert.equal(requests[1].force, true);
+  } finally { stop(); }
+});
+
+test('what is under the collaboration bar shows once the capture leaves the bar out, and is masked until then', async () => {
+  const panel = { x: 110, y: 815, width: 610, height: 98 };
+  const { h, share, requests } = fixture(() => panel);
+  h.bar = 900;
+  const done = Promise.withResolvers<void>();
+  const stop = share(async () => {
+    if (requests.length >= 2) done.resolve();
+    h.leftOut = [900];
+  }, reason => done.reject(new Error(reason)));
+  try {
+    await done.promise;
+    assert.ok(h.asked.every(ids => ids.includes(900)));
+    assert.deepEqual([requests[0].masks, requests.at(-1)!.masks], [[panel, left], [left]]);
+    assert.deepEqual(h.maskedWindows[0], [900, 43], 'each mask names its window');
+  } finally { stop(); }
+});
+
+test('a window of hers that has just opened over everything holds the pictures until the capture leaves it out', async () => {
+  const { h, share, requests } = fixture();
+  h.windows.unshift({ pid: 271, window_id: 901, app_id: 'hers', app_name: 'Hers', bounds: right });
+  const first = Promise.withResolvers<void>(), stop = share(async () => first.resolve(), first.reject);
+  try {
+    await new Promise(resolve => setTimeout(resolve, 350));
+    assert.equal(requests.length, 0, 'a picture with the window she works on painted over tells the model nothing');
+    h.leftOut = [901];
+    await first.promise;
+    assert.deepEqual([requests[0].masks, requests[0].shown], [[left], [42]]);
   } finally { stop(); }
 });
 

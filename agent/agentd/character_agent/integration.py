@@ -359,20 +359,29 @@ class CharacterAgentController:
             answer = self.semantic.run("approval_check", instructions, evidence, valid=lambda: valid() and time.monotonic() < until, schema=schema)["value"]
         except ValueError:
             answer = None
-        if answer is not None and any(problems(schema, answer)):
+        if answer is not None and (time.monotonic() >= until or any(problems(schema, answer))):
             answer = None
         came = ("stated" if answer["stated"] else "not_stated") if answer else "timed_out" if time.monotonic() >= until else "failed"
         self.server._decision("approval.looked", {"answer": came}, uuid.uuid4().hex, trace_id=TURN_TRACE.get())
         return answer
 
-    def judge_act(self, valid, act, words, past, numbers=(), agreed=None, told_not_to=()):
+    def judge_act(self, valid, act, words, past, numbers=(), agreed=None, told_not_to=(), other=None, other_first=False):
         """(what an act was found to do, "unsure" without an answer, whether it may go without the user's yes, None without an answer). words, numbers, agreed: as
-        live.desktop.evidence takes them; past: as live.desktop.Past; told_not_to: the effects they forbade."""
+        live.desktop.evidence takes them; past: as live.desktop.Past; told_not_to: the effects they forbade; other(instructions, evidence,
+        schema): the collaboration's judge, asked before the background engine if other_first, else after it."""
         before = unsettled(act, past)
         if not agreed and before and before.outcome == "lost" and act.was(before.act):
             return before.act.effect, False
-        answer = self._look_at_words(ACT_CHECK, valid, evidence(act, words, past, numbers, agreed, told_not_to),
-                                     effect={"type": "string", "enum": [*EFFECTS, *({"save"} & {*told_not_to})]})
+        told, effect = evidence(act, words, past, numbers, agreed, told_not_to), {"type": "string", "enum": [*EFFECTS, *({"save"} & {*told_not_to})]}
+
+        def collaboration():
+            return other(ACT_CHECK, told, closed(stated={"type": "boolean"}, effect=effect))
+
+        answer = collaboration() if other_first and valid() else None
+        if answer is None and valid():
+            answer = self._look_at_words(ACT_CHECK, valid, told, effect=effect)
+        if answer is None and other and not other_first and valid():
+            answer = collaboration()
         if answer is None:
             return act.effect if act.effect != "none" else "unsure", None
         effect, before = answer["effect"], unsettled(replace(act, effect=answer["effect"]), past)

@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import { registerHooks } from 'node:module';
 import { test } from 'node:test';
-import { coverFor, type MediaMessage, noteCover, type Picture } from '../src/common/capture.ts';
+import { coverFor, type Mask, type MediaMessage, noteCover, type Picture } from '../src/common/capture.ts';
 
 /** A track of the fake `getUserMedia`. */
 class FakeTrack {
@@ -76,20 +76,20 @@ test('a control crop of a pushed picture keeps the mask of a refused window that
   const ask = await mediaPage();
   const tile = { id: 'display:11', bounds: { x: 0, y: 0, width: 100, height: 100 } };
   const control = async () => {
-    const [picture, error] = await ask({ tiles: [tile], crop: tile.bounds, masks: [], side: 2560, purpose: 'control', generation: 11 });
+    const [picture, error] = await ask({ tiles: [tile], crop: tile.bounds, masks: [], shown: [], side: 2560, purpose: 'control', generation: 11 });
     assert.equal(error, undefined);
     return fills(picture);
   };
   await ask({ ids: [tile.id], fps: 1, sharing: 11, motion: null });
   // The refused window lies over the target when the picture is taken and when the desktop draws it.
-  await ask({ push: tile.id, frame: { avc: '', width: 100, height: 100, at: Date.now() - 1000 } });
-  await ask({ tiles: [tile], crop: null, masks: [{ x: 10, y: 10, width: 20, height: 20 }], side: 100, purpose: 'desktop', generation: 11, force: true });
+  await ask({ push: tile.id, frame: { avc: '', width: 100, height: 100, at: Date.now() - 1000, excluded: [] } });
+  await ask({ tiles: [tile], crop: null, masks: [{ x: 10, y: 10, width: 20, height: 20 }], shown: [], side: 100, purpose: 'desktop', generation: 11, force: true });
   // It moves away; the control read comes before the desktop's next picture.
   assert.deepEqual(await control(), [[8, 8, 25, 25]], 'the picture still shows it where it was');
   await pause(5);
-  await ask({ tiles: [tile], crop: null, masks: [], side: 100, purpose: 'desktop', generation: 11, force: true });
+  await ask({ tiles: [tile], crop: null, masks: [], shown: [], side: 100, purpose: 'desktop', generation: 11, force: true });
   await pause(5);
-  await ask({ push: tile.id, frame: { avc: '', width: 100, height: 100, at: Date.now() } });
+  await ask({ push: tile.id, frame: { avc: '', width: 100, height: 100, at: Date.now(), excluded: [] } });
   assert.deepEqual(await control(), [], 'a picture taken after it left is cropped unmasked');
   await ask({ ids: [], fps: 1, sharing: null, motion: null });
 });
@@ -98,7 +98,7 @@ test('a display track lags its capture: a picture drawn just after a refused win
   const ask = await mediaPage();
   const tile = { id: 'screen:12', bounds: { x: 0, y: 0, width: 100, height: 100 } };
   const desktop = async (masks: typeof tile.bounds[]) => {
-    const [picture, error] = await ask({ tiles: [tile], crop: null, masks, side: 100, purpose: 'desktop', generation: 12, force: true });
+    const [picture, error] = await ask({ tiles: [tile], crop: null, masks, shown: [], side: 100, purpose: 'desktop', generation: 12, force: true });
     assert.equal(error, undefined);
     return fills(picture);
   };
@@ -116,8 +116,8 @@ test('a display track lags its capture: a picture drawn just after a refused win
 test('a control crop of an older pushed picture keeps the masks the desktop drew it under', async () => {
   const ask = await mediaPage();
   const tile = { id: 'display:1', bounds: { x: 0, y: 0, width: 100, height: 100 } };
-  const push = () => ask({ push: tile.id, frame: { avc: '', width: 100, height: 100, at: Date.now() } });
-  const desktop = (masks: typeof tile.bounds[]) => ask({ tiles: [tile], crop: null, masks, side: 100, purpose: 'desktop', generation: 0, force: true });
+  const push = () => ask({ push: tile.id, frame: { avc: '', width: 100, height: 100, at: Date.now(), excluded: [] } });
+  const desktop = (masks: typeof tile.bounds[]) => ask({ tiles: [tile], crop: null, masks, shown: [], side: 100, purpose: 'desktop', generation: 0, force: true });
   await ask({ ids: [tile.id], fps: 1, sharing: 1, motion: null });
   // The picture comes after the masks of the test before.
   await push();
@@ -128,7 +128,7 @@ test('a control crop of an older pushed picture keeps the masks the desktop drew
   const blocked = { x: 10, y: 10, width: 20, height: 20 }, moved = { x: 60, y: 10, width: 20, height: 20 };
   await desktop([blocked]);
   await desktop([moved]);
-  const [control, error] = await ask({ tiles: [tile], crop: tile.bounds, masks: [], side: 2560, purpose: 'control', generation: 0 });
+  const [control, error] = await ask({ tiles: [tile], crop: tile.bounds, masks: [], shown: [], side: 2560, purpose: 'control', generation: 0 });
   assert.equal(error, undefined);
   assert.deepEqual(fills(control), [[8, 8, 25, 25], [58, 8, 25, 25]], 'the picture predates both masks, so both cover it');
 });
@@ -136,18 +136,40 @@ test('a control crop of an older pushed picture keeps the masks the desktop drew
 test("a control read between two desktop pictures leaves the desktop's own masks on the next pushed picture", async () => {
   const ask = await mediaPage();
   const tile = { id: 'display:2', bounds: { x: 0, y: 0, width: 100, height: 100 } };
-  const desktop = (masks: typeof tile.bounds[]) => ask({ tiles: [tile], crop: null, masks, side: 100, purpose: 'desktop', generation: 1, force: true });
+  const desktop = (masks: typeof tile.bounds[]) => ask({ tiles: [tile], crop: null, masks, shown: [], side: 100, purpose: 'desktop', generation: 1, force: true });
   await ask({ ids: [tile.id], fps: 1, sharing: 2, motion: null });
-  await ask({ push: tile.id, frame: { avc: '', width: 100, height: 100, at: Date.now() - 1000 } });
+  await ask({ push: tile.id, frame: { avc: '', width: 100, height: 100, at: Date.now() - 1000, excluded: [] } });
   const shown = { x: 20, y: 50, width: 10, height: 10 }, moved = { x: 70, y: 50, width: 10, height: 10 };
   await desktop([shown]);
-  await ask({ tiles: [tile], crop: tile.bounds, masks: [], side: 2560, purpose: 'control', generation: 1 });
+  await ask({ tiles: [tile], crop: tile.bounds, masks: [], shown: [], side: 2560, purpose: 'control', generation: 1 });
   // A picture taken after that read and before the window moved shows it where it was.
-  await ask({ push: tile.id, frame: { avc: '', width: 100, height: 100, at: Date.now() } });
+  await ask({ push: tile.id, frame: { avc: '', width: 100, height: 100, at: Date.now(), excluded: [] } });
   await pause(5);
   assert.deepEqual(fills((await desktop([moved]))[0]), [[18, 48, 15, 15], [68, 48, 15, 15]], 'both places stay covered');
-  await ask({ push: tile.id, frame: { avc: '', width: 100, height: 100, at: Date.now() } });
+  await ask({ push: tile.id, frame: { avc: '', width: 100, height: 100, at: Date.now(), excluded: [] } });
   assert.deepEqual(fills((await desktop([moved]))[0]), [[68, 48, 15, 15]], 'a picture taken after the move keeps only its mask');
+});
+
+test('a picture that leaves a window out is not covered where that window was, and a window it shows still is', async () => {
+  const ask = await mediaPage();
+  const tile = { id: 'display:4', bounds: { x: 0, y: 0, width: 100, height: 100 } };
+  const push = (at: number, excluded: number[]) => ask({ push: tile.id, frame: { avc: '', width: 100, height: 100, at, excluded } });
+  const desktop = async (masks: Mask[], shown: number[] = []) =>
+    fills((await ask({ tiles: [tile], crop: null, masks, shown, side: 100, purpose: 'desktop', generation: 4, force: true }))[0]);
+  await ask({ ids: [tile.id], fps: 1, sharing: 4, motion: null });
+  // The pictures come after the masks of the test before.
+  await push(Date.now(), []);
+  await desktop([]);
+  await pause(5);
+  const taken = Date.now(), hers = { ...tile.bounds, windowId: 7 }, refused = { x: 10, y: 10, width: 20, height: 20, windowId: 8 };
+  await push(taken, []);
+  await pause(5);
+  assert.deepEqual(await desktop([hers, refused]), [[-2, -2, 105, 105], [8, 8, 25, 25]]);
+  // Taken before the masks changed, as every picture of a still screen is.
+  await push(taken + 1, [7]);
+  assert.deepEqual(await desktop([]), [[8, 8, 25, 25]]);
+  assert.deepEqual(await desktop([], [7]), [[-2, -2, 105, 105], [8, 8, 25, 25]], 'a window that may show now is not in this picture: what was under it stays covered');
+  await ask({ ids: [], fps: 1, sharing: null, motion: null });
 });
 
 test('a display track that opens after a later request is stopped and never drawn from', async () => {

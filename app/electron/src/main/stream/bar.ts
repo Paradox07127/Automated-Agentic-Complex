@@ -1,5 +1,5 @@
 // The collaboration bar without its window: what it shows, the user's words on their way to agentd, and the microphone.
-// While 协作时一直听我说 is on it opens takes by itself, and never while she speaks: nothing takes her own voice out.
+// While 协作时一直听我说 is on it opens takes by itself, while she speaks only where the system takes her voice out.
 import { randomUUID } from 'node:crypto';
 import { interruptDone } from './summary.ts';
 import { type PanelRequest, RESPONDING_PHASES } from '../../common/capture.ts';
@@ -10,10 +10,8 @@ import type { AgentdReply } from '../../common/screen-context.ts';
 import type { BarAct, BarView } from '../../../../../protocol/ui-bridge/collaboration.mts';
 import type { CollaborationState } from '../../../../../protocol/ui-bridge/desktop.mts';
 
-/** Heard words stay this long before they go out. */
-const SEND_MS = 2000;
-/** How often words due to go out look for a newer check. */
-const CHECK_MS = 100;
+/** How often words due to go out look for a newer check, and for how long. */
+const CHECK_MS = 30, CHECK_LIMIT_MS = 2000;
 /** The rest of her voice in the room after its last sample was played. */
 const VOICE_TAIL_MS = 300;
 /** How long the first Esc's hint stays; a second Esc while it shows stops her step, or ends the collaboration when none runs. */
@@ -27,8 +25,6 @@ const MAX_TEXT = 2000;
 const LEVELS = 12;
 /** A recogniser may answer a noise with a mark alone. */
 const WORDS = /[\p{L}\p{N}]/u;
-/** Said over words still waiting to go out, these take them back. */
-const TAKES_BACK = /^(?:不用|不要|算了|取消|no|never ?mind|cancel(?: that| it)?|キャンセル|やめて|いらない|取り消して)了?[\s。.!！,，]*$/i;
 
 /** The bar's words (`appMain:collaboration`) for a take that gave none. */
 const REASONS: Record<StartFailure | StopFailure, string> = {
@@ -76,6 +72,8 @@ interface Take {
   /** Something outside the session closed its microphone: its words never go out by themselves. */
   cut: boolean;
   words: string;
+  /** Its words are on their way to agentd; newer ones follow once they arrived. */
+  telling: boolean;
   since: number | null;
   levels: number[];
   /** Tells the button or key that holds it that it ended. */
@@ -99,9 +97,10 @@ export class Bar {
   private escaped: { status: Bar['status']; stops: boolean } | null = null;
   private take: Take | null = null;
   private draft: { id: string; before: string } | null = null;
-  private counting: (() => void) | null = null;
-  private counts = 0;
-  private sending: { id: string; field: string; auto?: 'queued' | 'held' } | null = null;
+  /** Ends the wait of words due to go out. */
+  private waiting: (() => void) | null = null;
+  /** `next`: the words added meanwhile go out by themselves once these are taken. */
+  private sending: { id: string; field: string; auto?: 'queued' | 'held'; next?: boolean } | null = null;
   /** The request whose answer the bar shows. */
   private submitted = '';
   /** The request ended: a late notice of it changes nothing. */
@@ -116,6 +115,8 @@ export class Bar {
   private parked: [string, PanelRequest] | null = null;
   private muted = false;
   private herVoice = false;
+  /** The newest listening take records without what the speakers play. */
+  private hearsOverHer = false;
   private tail: (() => void) | null = null;
   private session: Pick<CollaborationState, 'scope' | 'receiving'> & { rest: 'awake' | 'dormant' | 'waking' | 'reconnecting'; paused: boolean };
   /** Times sharing was paused; a text or an approval queued before a pause is never sent. */
@@ -139,11 +140,14 @@ export class Bar {
     if (this.closed) return;
     const { dictation } = this.o, { rest, scope, receiving, paused } = this.session;
     const always = !!dictation && this.o.listensOn(), allowed = always && this.o.mayListen();
-    const may = allowed && !this.muted && !this.ended && !paused && rest === 'awake' && !this.herVoice && !this.card;
+    const may = allowed && !this.muted && !this.ended && !paused && rest === 'awake' && (!this.herVoice || this.hearsOverHer) && !this.card;
     // A brief interruption still counts when recognition or the previous request finishes later.
     if (!allowed || this.muted || this.inField || rest !== 'awake') {
       if (this.take?.phase === 'finishing' && !this.take.asked) this.take.cut = true;
-      if (this.overheard) this.holdBack();
+      if (this.overheard) {
+        if (this.sending) this.sending.next = false;
+        this.holdBack();
+      }
       if (this.sending?.auto) this.sending.auto = 'held';
     }
     const own = this.take && !this.take.asked && this.take.phase !== 'finishing' ? this.take : null;
@@ -161,7 +165,7 @@ export class Bar {
       receiving: receiving && !this.ended, sending: !!this.sending && !this.ended,
       take: said && { since: said.since, levels: [...said.levels] },
       mic: !dictation ? 'none' : !always ? 'press' : this.muted ? 'muted' : take?.since != null && take.phase !== 'finishing' ? 'open' : 'waits',
-      heard: !!this.draft, sendsIn: this.counting && SEND_MS, counts: this.counts, stops: !!acting, escapes: !!acting?.escapes, card: this.card, ended: this.ended,
+      heard: !!this.draft, stops: !!acting, escapes: !!acting?.escapes, card: this.card, ended: this.ended,
       focus: this.focused,
     });
   }
@@ -204,7 +208,7 @@ export class Bar {
     this.session = { scope: s.on ? s.scope : was.scope, receiving: s.receiving, rest, paused };
     if (paused && !was.paused) {
       this.pauses++;
-      this.stopCounting();
+      this.stopWaiting();
       this.typed = this.text !== '';
       this.told('interrupted');
     }
@@ -259,7 +263,7 @@ export class Bar {
     this.card = asks ? { kind: code as 'review' | 'manual', token: request.token, text: request.label,
       ...(request.proposal !== undefined && { proposal: request.proposal }) } : null;
     if (asks) {
-      this.stopCounting();
+      this.stopWaiting();
       this.inField = false;
     } else if (this.finished && speaking && !refused && !this.take!.cut) this.drop();
     if (this.take?.begun) return;
@@ -274,9 +278,9 @@ export class Bar {
     if (on) {
       this.herVoice = true;
       const t = this.take;
-      if (t && !t.asked && t.phase !== 'finishing') {
+      if (t && !t.asked && t.phase !== 'finishing' && !this.hearsOverHer) {
         this.drop();
-        if (t.late) this.count();
+        if (t.late) this.release();
       }
     } else {
       this.tail = this.o.after(VOICE_TAIL_MS, () => {
@@ -303,7 +307,7 @@ export class Bar {
     this.ended = 'offer';
     if (this.take?.begun) this.text += this.joined(this.take.words);
     this.drop();
-    this.stopCounting();
+    this.stopWaiting();
     this.draft = null;
     this.inField = false;
     this.card = this.acting = this.parked = null;
@@ -317,7 +321,7 @@ export class Bar {
   close(): void {
     this.drop();
     this.closed = true;
-    for (const stop of [this.fading, this.counting, this.tail]) stop?.();
+    for (const stop of [this.fading, this.waiting, this.tail]) stop?.();
   }
 
   // What the user does.
@@ -357,9 +361,9 @@ export class Bar {
     this.holdBack();
   }
 
-  /** Stops the countdown and keeps its words; false when none runs. */
+  /** Keeps the words due to go out; false when there are none. */
   private holdBack(): boolean {
-    if (!this.stopCounting()) return false;
+    if (!this.stopWaiting()) return false;
     this.typed = true;
     this.say('editDraft');
     return true;
@@ -378,7 +382,7 @@ export class Bar {
     this.typed = text !== '';
     // Typing can cut the hint short; only an Esc right after a hint seen whole ends.
     if (this.escaped) this.say('', this.escaped.status.tone, this.escaped.status.text);
-    if (this.stopCounting()) this.say('editDraft');
+    if (this.stopWaiting()) this.say('editDraft');
     if (text || !this.draft) return;
     this.post('draft_discard', { draft_id: this.draft.id });
     this.draft = null;
@@ -386,8 +390,9 @@ export class Bar {
   }
 
   private send(automatic = false): void {
-    this.stopCounting();
+    this.stopWaiting();
     const text = this.text.trim();
+    if (this.sending) this.sending.next = automatic;
     if (this.sending || this.take?.begun || this.card || !text) return;
     this.finished = false;
     this.say('sending', 'progress');
@@ -400,7 +405,7 @@ export class Bar {
   }
 
   private sent(how: 'accepted' | 'failed' | 'uncertain'): void {
-    const { id, field } = this.sending!;
+    const { id, field, next } = this.sending!, { typed } = this;
     this.sending = null;
     if (how === 'accepted') {
       // What was said meanwhile stays.
@@ -408,6 +413,7 @@ export class Bar {
       this.set(this.text.slice(field.length).trimStart());
       if (this.draft) this.draft.before = '';
       if (this.status.text === this.words.sending) this.say('responding', 'progress');
+      if (next && !typed && this.text) this.release();
     } else {
       if (how === 'uncertain') this.retry = { id, text: field.trim(), draft: this.draft?.id };
       this.submitted = '';
@@ -428,7 +434,7 @@ export class Bar {
 
   private undo(): void {
     if (this.sending) return;
-    this.stopCounting();
+    this.stopWaiting();
     if (this.take?.begun) this.drop();
     else if (this.draft) {
       const { id, before } = this.draft;
@@ -491,7 +497,12 @@ export class Bar {
       void this.o.dictation!.recorder.cancel(t.sink);
       this.lose(t, why);
     };
-    const t: Take = { id: randomUUID(), asked, phase: 'opening', begun: false, late: false, cut: false, words: '', since: null, levels: [], sink: {
+    const t: Take = { id: randomUUID(), asked, phase: 'opening', begun: false, late: false, cut: false, words: '', telling: false, since: null, levels: [], sink: {
+      echoCancelled: (on) => {
+        if (asked || !mine()) return;
+        this.hearsOverHer = on;
+        this.draw();
+      },
       level: (level) => {
         if (!mine() || !t.begun) return;
         t.levels = [...t.levels, level].slice(-LEVELS);
@@ -506,14 +517,8 @@ export class Bar {
         } else {
           if (!t.begun && WORDS.test(t.words)) this.begin(t);
           if (t.begun) this.say('partial');
+          this.tell(t);
         }
-        this.draw();
-      },
-      heard: () => {
-        // The words before it wait for what this turns out to be.
-        if (!mine() || t.begun || !this.counting) return;
-        this.stopCounting();
-        this.count();
         this.draw();
       },
       silence: (heard) => {
@@ -534,7 +539,7 @@ export class Bar {
 
   private begin(t: Take): void {
     t.begun = true;
-    t.late = this.stopCounting();
+    t.late = this.stopWaiting();
     // agentd keeps the newest draft only.
     this.draft = this.retry = null;
     this.submitted = '';
@@ -543,10 +548,17 @@ export class Bar {
     this.post('draft_begin', { draft_id: t.id }, t.asked);
   }
 
+  /** agentd starts on the words before the sentence ends. Words that go out only when the user sends them wait for that. */
+  private tell(t: Take): void {
+    if (!t.begun || t.telling || t.phase === 'finishing' || !t.words || this.typed || this.inField || this.card) return;
+    t.telling = true;
+    this.post('draft_words', { draft_id: t.id });
+  }
+
   /** Opens `t`'s microphone. */
   private async open(t: Take): Promise<void> {
     const { recorder, locale } = this.o.dictation!;
-    const why = await recorder.start(t.sink, { locale, preview: true, yields: !t.asked, wanted: () => t.phase === 'opening' });
+    const why = await recorder.start(t.sink, { locale, preview: true, echoCancel: !t.asked, yields: !t.asked, wanted: () => t.phase === 'opening' });
     if (this.take !== t) return;
     if (why !== null) this.lose(t, why);
     else {
@@ -586,11 +598,10 @@ export class Bar {
   private keep(t: Take, heard: string): void {
     this.take = null;
     t.release?.();
-    const before = this.text, text = before + this.joined(heard), back = t.late && !t.cut && TAKES_BACK.test(heard);
-    if (back || text.length > MAX_TEXT) {
+    const before = this.text, text = before + this.joined(heard);
+    if (text.length > MAX_TEXT) {
       this.post('draft_discard', { draft_id: t.id });
-      if (back) this.set('');
-      return this.say(back ? '' : 'longDraft');
+      return this.say('longDraft');
     }
     this.set(text);
     this.overheard = !t.asked || (this.overheard && before !== '');
@@ -600,33 +611,29 @@ export class Bar {
     this.say('editDraft');
     if (this.showParked() || this.card) return;
     if (this.typed || this.inField || this.session.paused) this.typed = true;
-    else this.count();
+    else this.release();
   }
 
-  private count(): void {
-    this.say('countdown');
-    this.counts++;
-    let asked = 0;
+  /** Sends the heard words; overheard ones once a check made from now on says that she may still listen. */
+  private release(): void {
+    if (!this.overheard) return this.send(true);
+    const asked = this.o.now();
+    this.o.check();
     const due = () => {
       // Holds them back when she may not listen any more.
       this.draw();
-      if (!this.counting) return;
-      // Another program may have opened the microphone since the last regular read.
-      if (this.overheard && !asked) {
-        asked = this.o.now();
-        this.o.check();
-      }
-      if (!this.overheard || this.o.mayListen(asked)) this.send(true);
-      else if (this.o.now() - asked < SEND_MS) this.counting = this.o.after(CHECK_MS, due);
+      if (!this.waiting) return;
+      if (this.o.mayListen(asked)) this.send(true);
+      else if (this.o.now() - asked < CHECK_LIMIT_MS) this.waiting = this.o.after(CHECK_MS, due);
       else this.holdBack();
       this.draw();
     };
-    this.counting = this.o.after(SEND_MS, due);
+    this.waiting = this.o.after(0, due);
   }
 
-  private stopCounting(): boolean {
-    const was = this.counting;
-    this.counting = null;
+  private stopWaiting(): boolean {
+    const was = this.waiting;
+    this.waiting = null;
     was?.();
     return !!was;
   }
@@ -645,7 +652,7 @@ export class Bar {
       this.muted = true;
       this.say(REASONS[why]);
     }
-    if (!this.showParked() && t.late && why === 'nothing_heard') this.count();
+    if (!this.showParked() && t.late && why === 'nothing_heard') this.release();
   }
 
   /** Ends the take and its words. */
@@ -683,6 +690,7 @@ export class Bar {
   }
 
   private async deliver(phase: string, fields: Record<string, unknown>, pauses: number, asked: boolean, gone: () => boolean): Promise<void> {
+    if (phase === 'draft_words') return this.tellNow(fields.draft_id as string);
     const draft = fields.draft_id, begins = phase === 'draft_begin', acts = phase === 'text' || phase === 'confirm';
     if (gone()) return;
     let unbound = false;
@@ -719,6 +727,16 @@ export class Bar {
       return;
     }
     this.refuse(phase, r.status ? String(r.body?.error ?? 'failed') : 'connectionError', r.status > 0 && r.status < 500 ? 'failed' : 'uncertain');
+  }
+
+  /** The newest words, not those of the call. A failure costs only the early start. */
+  private async tellNow(id: string): Promise<void> {
+    const t = this.take;
+    if (t?.id !== id || t.phase === 'finishing') return;
+    const words = t.words;
+    await this.o.input({ phase: 'draft_words', mode: 'auto', draft_id: id, text: this.text + this.joined(words) }).catch(() => {});
+    t.telling = false;
+    if (this.take === t && t.words !== words) this.tell(t);
   }
 
   private refuse(phase: string, code: string, text: 'failed' | 'uncertain'): void {

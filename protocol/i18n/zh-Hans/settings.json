@@ -507,7 +507,7 @@
   },
   "keywords": {
     "liveAppearance": "桌面 便签 文字 字号 游戏风格 融入页面",
-    "liveModel": "Realtime 2.1 Mini 桌面 协作 语音 费用",
+    "liveModel": "GPT-6.1 Terra GPT-6 Luna 桌面 协作 语音 费用",
     "liveScope": "协作 范围 屏幕 窗口 显示器 多屏 鼠标",
     "liveOpenMic": "协作 免按键 持续 麦克风 聆听 静音",
     "plugins": {
@@ -521,7 +521,7 @@
       "dance": "舞蹈 跳舞 MMD VMD 导入 音乐 镜头",
       "screen_awareness": "观察 屏幕 活动 注意力 窗口文本 时间线 浏览器",
       "screen_reading": "识读 截图 剪贴板 选中文本",
-      "screen_live": "实时 共看 屏幕 窗口 标记 语音 OpenAI API Key Realtime 密钥",
+      "screen_live": "实时 共看 屏幕 窗口 标记 语音 OpenAI API Key Responses 密钥",
       "coding_sessions": "Claude Code Codex 会话 日志 审批 工具 输入 输出 结果",
       "daily_brief": "简报 今日 周报 工作记录 简报 日报",
       "light_ai": "对话 聊天 轻量 AI 记忆 主动交互 模型账号"

@@ -33,6 +33,7 @@ export interface ControlPorts {
   behind?(target: ControlTarget): boolean;
   /** The user's own input came in on the collaboration's request `run`: it waits, or ends, until `desktop_watch` answers. */
   aside?(run: string): void;
+  input?(phase: 'sending' | 'sent' | 'refused'): void;
   /** False while a password field or a system prompt has the focus beside a picture the collaboration shares. */
   focusSafe?(): Promise<boolean>;
   /** config.json's `screen_reading` and `computer_use` plug-ins now; both off while config.json fails to load. */
@@ -463,14 +464,26 @@ export class ControlHost {
    *  the app's refusal. */
   private async appWindows(raw: Record<string, unknown>, signal?: AbortSignal) {
     const pid = raw.pid as number | undefined ?? null, bundle = raw.bundle_id as string | undefined ?? null;
-    const apps = decodeApps(await this.call('apps.running', pid === null ? {} : { pid }, signal));
-    const { secureInput, state } = await this.readState(signal);
-    const app = chooseApp(apps, pid, bundle, this.ports.ownPids());
+    const list = (pid: number) => this.call('windows.list', { pid, layer0_only: true, include_titles: true }, signal);
+    // Handle rejection at launch, but only raise it if all earlier checks pass.
+    const speculative = <T>(read: Promise<T>) => read.then(value => ({ value }), (error: unknown) => ({ error }));
+    const running = this.call('apps.running', pid === null ? {} : { pid }, signal);
+    const sample = speculative(sampleKnown(() => this.ports.helper.request('attention.sample', { signals_only: true, include_media: false }, signal)));
+    const listing = pid === null ? null : speculative(list(pid));
+    const apps = decodeApps(await running);
+    const signals = await sample;
+    if ('error' in signals) throw signals.error;
+    throwIfAborted(signal);
+    const r = signals.value, secureInput = !r.ok || r.result.secure_input !== false;
+    const state: ControlReadState = { purpose: 'control', rules: this.ports.blacklist(), ownPids: this.ports.ownPids(),
+      readPlugin: this.ports.enabled().read, screenOff: r.ok && r.result.locked };
+    const app = chooseApp(apps, pid, bundle, state.ownPids);
     const refusal = controlRefusal(app, null, secureInput, state);
     if (refusal) throw refusal;
-    // Layer 0 only: system permission, login and password dialogs sit above it and are never a target.
-    const windows = decodeWindows(await this.call('windows.list', { pid: app.pid, layer0_only: true, include_titles: true }, signal))
-      .filter((w) => w.pid === app.pid);
+    const listed = await (listing ?? speculative(list(app.pid)));
+    throwIfAborted(signal);
+    if ('error' in listed) throw listed.error;
+    const windows = decodeWindows(listed.value).filter(w => w.pid === app.pid);
     return { app, windows, secureInput, state };
   }
 
@@ -479,14 +492,6 @@ export class ControlHost {
     const tab = await windowTab(this.ports.helper, app, w.windowId, signal);
     throwIfAborted(signal);
     return controlRefusal(app, { title: w.title, tab }, secureInput, state);
-  }
-
-  /** What controlRefusal judges besides the window, now; a helper that does not answer counts as secure input. */
-  private async readState(signal?: AbortSignal): Promise<{ secureInput: boolean; state: ControlReadState }> {
-    const r = await sampleKnown(() => this.ports.helper.request('attention.sample', { signals_only: true, include_media: false }, signal));
-    throwIfAborted(signal);
-    return { secureInput: !r.ok || r.result.secure_input !== false, state: { purpose: 'control', rules: this.ports.blacklist(),
-      ownPids: this.ports.ownPids(), readPlugin: this.ports.enabled().read, screenOff: r.ok && r.result.locked } };
   }
 
   /** The one running app and its one visible window the request names, or why not. Every
@@ -737,7 +742,10 @@ export class ControlHost {
     try {
       this.actSent = true;
       run.typingSince = null;
+      const notifyInput = streaming || run.live ? this.ports.input : undefined;
+      notifyInput?.('sending');
       const r = await this.call('control.act', helperParams, stop).catch((e: unknown) => {
+        notifyInput?.('refused');
         // Only the helper's own refusal says nothing was done; after a timeout, an exit or an interruption the action may have run.
         if (e instanceof ControlError && ['native_error', 'stopped', 'user_paused'].includes(e.code)) this.dropObservations(mutated);
         if (e instanceof ControlError && action === 'key' && ['action_refused', 'own_shortcut'].includes(e.helperCode ?? '')) {
@@ -748,6 +756,7 @@ export class ControlHost {
         }
         throw e;
       });
+      notifyInput?.('sent');
       run.windows.add(target.windowId);
       this.dropObservations(mutated);
       // A diff can be a blinking caret or a clock. Only the helper's readback can confirm an effect.

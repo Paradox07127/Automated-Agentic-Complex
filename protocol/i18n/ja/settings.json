@@ -507,7 +507,7 @@
   },
   "keywords": {
     "liveAppearance": "デスクトップ メモ 注釈 文字サイズ ゲーム ページ",
-    "liveModel": "Realtime 2.1 Mini デスクトップ 共同作業 音声 料金",
+    "liveModel": "GPT-6.1 Terra GPT-6 Luna デスクトップ 共同作業 音声 料金",
     "liveScope": "共同作業 範囲 画面 ウィンドウ ディスプレイ マルチモニター ポインタ",
     "liveOpenMic": "共同作業 ハンズフリー 連続 マイク 聞き取り ミュート",
     "plugins": {
@@ -521,7 +521,7 @@
       "dance": "ダンス 踊り MMD VMD インポート 音楽 カメラ",
       "screen_awareness": "観察 画面 活動 注意 ウィンドウテキスト タイムライン ブラウザ",
       "screen_reading": "読み取り スクリーンショット クリップボード 選択テキスト",
-      "screen_live": "リアルタイム 共有 画面 ウィンドウ マーク 音声 OpenAI API Key Realtime キー",
+      "screen_live": "リアルタイム 共有 画面 ウィンドウ マーク 音声 OpenAI API Key Responses キー",
       "coding_sessions": "Claude Code Codex セッション ログ 承認 ツール 入力 出力 結果",
       "daily_brief": "レポート 今日 週報 作業記録 レポート 日報",
       "light_ai": "会話 チャット 軽量 AI 記憶 自発的な交流 モデルアカウント"

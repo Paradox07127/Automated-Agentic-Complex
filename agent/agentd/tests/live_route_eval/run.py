@@ -1,7 +1,7 @@
 """Score where the app sends each request of utterances.jsonl: route, view, when and limit (`asks`, `bans`) accuracy, a confusion
 table and the danger counts.
 
-  LIVE_EVAL_KEY=... python3 -I live_route_eval/run.py [--model mini|full] --runs N --i-accept-cost [--out FILE]
+  LIVE_EVAL_KEY=... python3 -I live_route_eval/run.py [--model luna|terra] --runs N --i-accept-cost [--out FILE]
 
 As in a session, the app's stop words and local rules decide first and the product's router (`live/router.py`: its prompt,
 forced `route` function call, message and client) decides the rest, with the entry's session state (idle unless it gives
@@ -19,7 +19,7 @@ import time
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parents[1]))
 
-from live import provider, realtime, router  # noqa: E402
+from live import provider, router, stream  # noqa: E402
 from live.intent import stops, takes_over, targeted  # noqa: E402
 from live.session import _decision, _local  # noqa: E402
 
@@ -52,13 +52,13 @@ class _Recorded:
         self._ws.close()
 
 
-class RealtimeText:
+class RoutingText:
     """The product's Router with the eval's record: `raw` keeps what the model sent for each call and `seconds` how long
     each took."""
 
     def __init__(self, key, model):
         self._call = None
-        self.router = router.Router(key, model, connect=lambda key, model: _Recorded(realtime._connect(key, model), self._seen))
+        self.router = router.Router(key, model, connect=lambda key: _Recorded(stream.connect(key), self._seen))
         self.raw, self.seconds = [], []
 
     def _seen(self, event):
@@ -68,15 +68,15 @@ class RealtimeText:
         elif self._call is None:
             return
         elif kind == "error":
-            self._call["error"] = (event.get("error") or {}).get("code") or "realtime_error"
+            self._call["error"] = (event.get("error") or {}).get("code") or "response_failed"
         elif kind == "response.output_text.delta":
             self._call["text"] += event.get("delta") or ""
-        elif kind == "response.done":
+        elif kind in stream.TERMINAL:
             response = event.get("response") or {}
             self._call["arguments"] = [item.get("arguments") or "" for item in response.get("output") or []
                                        if item.get("type") == "function_call" and item.get("name") == "route"]
             if response.get("status") != "completed":
-                self._call["error"] = ((response.get("status_details") or {}).get("error") or {}).get("code") or "failed"
+                self._call["error"] = (response.get("error") or {}).get("code") or "failed"
 
     def __call__(self, text, state="idle"):
         timeout = router.BUDGET if self.raw else OPENING
@@ -171,7 +171,7 @@ def evaluate(entries, ask, runs=1):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n", 1)[0])
-    parser.add_argument("--model", choices=("mini", "full"), default="mini")
+    parser.add_argument("--model", choices=("luna", "terra"), default="luna")
     parser.add_argument("--runs", type=int, default=1)
     parser.add_argument("--i-accept-cost", action="store_true", required=True, help="it calls a paid API")
     parser.add_argument("--out")
@@ -179,8 +179,8 @@ def main():
     key = os.environ.get("LIVE_EVAL_KEY")
     if not key:
         parser.error("set LIVE_EVAL_KEY")
-    model = provider.MINI if args.model == "mini" else provider.REALTIME
-    client = RealtimeText(key, model)
+    model = provider.LUNA if args.model == "luna" else provider.TERRA
+    client = RoutingText(key, model)
     try:
         report = {"model": model, **evaluate(load(), client, args.runs)}
     finally:

@@ -17,6 +17,11 @@ def projection(frame, x, y, width=0, height=0, *, input_point=False):
     return None
 
 
+def pixel(screen, view, x, y):
+    return (int(view["x"] + (x - screen["x"]) * view["width"] / screen["width"]),
+            int(view["y"] + (y - screen["y"]) * view["height"] / screen["height"]))
+
+
 # Pixels. Each change flag is of one of the host's already masked tiles.
 TILE = 64
 
@@ -47,8 +52,9 @@ def unchanged(source, latest, params):
         x, y = bounds["x"] + params[prefix + "x"], bounds["y"] + params[prefix + "y"]
         if not contains(bounds, x, y) or not contains(projection_screen, x, y):
             return False
-        xs.append(int(image["x"] + (x - projection_screen["x"]) * image["width"] / projection_screen["width"]))
-        ys.append(int(image["y"] + (y - projection_screen["y"]) * image["height"] / projection_screen["height"]))
+        px, py = pixel(projection_screen, image, x, y)
+        xs.append(px)
+        ys.append(py)
     def protected(values, edge):
         return range(max(0, min(values) - TILE // 2) // TILE, min(edge - 1, max(values) + TILE // 2) // TILE + 1)
     columns = (source["width"] + TILE - 1) // TILE

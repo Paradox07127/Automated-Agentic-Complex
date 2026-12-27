@@ -9,7 +9,7 @@ interface Feed {
   fps: number;
   open(): boolean;
   /** Null while there is no picture to draw. `at`: when it was captured, or read from a track. */
-  picture(): { source: CanvasImageSource; width: number; height: number; at: number } | null;
+  picture(): { source: CanvasImageSource; width: number; height: number; at: number; excluded?: number[] } | null;
   close(): void;
   push?(frame: VideoPicture | null): Promise<void>;
   /** When its picture was captured at the earliest, which its masks go by; a pushed feed's, when it opened before the first. */
@@ -135,14 +135,14 @@ function follow(id: string, stream: MediaStream) {
 
 function pushed(fps: number): Feed {
   const track = new VideoTrack();
-  let surface: OffscreenCanvas | null = null, at = Date.now(), ended = false;
+  let surface: OffscreenCanvas | null = null, at = Date.now(), excluded: number[] = [], ended = false;
   const close = () => {
     ended = true;
     surface = null;
     track.close();
   };
   return { fps, open: () => !ended, close, captured: () => at,
-    picture: () => surface && { source: surface, width: surface.width, height: surface.height, at },
+    picture: () => surface && { source: surface, width: surface.width, height: surface.height, at, excluded },
     async push(frame) {
       if (!frame) return close();
       const next = surface?.width === frame.width && surface.height === frame.height ? surface : new OffscreenCanvas(frame.width, frame.height);
@@ -150,6 +150,7 @@ function pushed(fps: number): Feed {
       if (ended) throw new Error('stream_ended');
       surface = next;
       at = frame.at;
+      excluded = frame.excluded;
     } };
 }
 
@@ -225,6 +226,7 @@ async function draw(request: RenderRequest): Promise<Picture | null> {
       }
       ctx.drawImage(pictures[i].source, view.x, view.y, view.width, view.height);
       for (const r of hidden) {
+        if (r.windowId !== undefined && !request.shown.includes(r.windowId) && pictures[i].excluded?.includes(r.windowId)) continue;
         const b = withinView(r, source, view);
         ctx.fillRect(Math.floor(b.x) - 2, Math.floor(b.y) - 2, Math.ceil(b.width) + 5, Math.ceil(b.height) + 5);
       }

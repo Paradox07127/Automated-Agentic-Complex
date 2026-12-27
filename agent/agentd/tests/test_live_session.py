@@ -1,5 +1,6 @@
 """The live session (live/session.py, live/reactor.py): which frames of the user's window reach a scripted model, and
 what its replies and marks become: her utterance, the bubble's line and the guide's annotations."""
+from dataclasses import replace
 from pathlib import Path
 import queue
 import sys
@@ -16,7 +17,8 @@ from infra import plugins  # noqa: E402
 from character.guide import Guide  # noqa: E402
 from live import provider  # noqa: E402
 from live.commands import Command, Lines  # noqa: E402
-from live.provider import Ended, Interrupted, Say  # noqa: E402
+from live.journal import Journal  # noqa: E402
+from live.provider import Ended, ReplyEnd  # noqa: E402
 from live.session import IDLE_SECONDS, LiveSessions  # noqa: E402
 
 BOUNDS = {"x": 10, "y": 20, "width": 1280, "height": 800}  # points; the frames are 640 by 400 pixels: 2 points a pixel
@@ -32,15 +34,21 @@ class ScriptedSession:
 
     def __init__(self, config):
         self.config, self.frames, self.texts = config, [], []
-        self.revision = 0  # what a provider stamps its events with, as Realtime counts it
+        self.words, self.finals, self.asides, self.attending = 0, [], [], False
+        self.resumes = 0  # how often the turn asked again for the same request
+        self.revision = 0  # what a provider stamps its events with, as Stream counts it
         self.closed = threading.Event()
+        self.asked = threading.Event()
+        self.routing = False
         self._queue = queue.Queue()
 
-    def frame(self, seq, jpeg, width, height, captured_at, views):
+    def frame(self, seq, jpeg, width, height, screens, views):
         if not self.closed.is_set():
             self.frames.append(seq)
 
-    def interrupt(self, heard=None):
+    def interrupt(self, heard=None, *, keep_asides=False):
+        self.routing = False
+        self.asked.clear()
         self.revision += 1
 
     def align(self, revision, history=()):
@@ -50,21 +58,40 @@ class ScriptedSession:
         return ()
 
     def finish(self, revision, outcome=None):
-        pass
+        if self.routing:
+            self.routing = False
+            self.asked.clear()
+        else:
+            self.asked.set()
 
     def invalidate(self):
         self.frames.clear()
 
     def feedback(self, revision, entries, resume=False):
         self.receipts = entries
+        self.resumes += resume
 
     def cut(self, revision):
-        pass
+        self._queue.put((ReplyEnd(-1, revision, reason="cut"), threading.Event()))
 
-    def text(self, text, mode):
+    def attend(self, on):
+        self.attending = on
+
+    def aside(self, ident, text, activity=None, *, view):
+        self.asides.append((ident, text))
+
+    def text(self, text, mode, final=True, activity=None, routing=False):
+        self.routing = routing
+        self.words += 1
+        self.finals.append(final)
         self.mode = mode
         if not self.closed.is_set():
             self.texts.append(text)
+        self.asked.set()
+        return self.words
+
+    def accept(self):
+        self.routing = False
 
     def dismissed(self):
         pass
@@ -81,6 +108,10 @@ class ScriptedSession:
             yield event
 
     def emit(self, event, wait=True):
+        if isinstance(event, (Command, ReplyEnd)) and not event.words:
+            if event.revision == self.revision:
+                self.asked.wait(1)
+            event = replace(event, words=self.words)
         done = threading.Event()
         self._queue.put((event, done))
         if wait:
@@ -138,7 +169,7 @@ class FakeRouter:
         self.go, self.answered = threading.Event(), threading.Event()
         self.go.set()
 
-    def route(self, text, state, timeout):
+    def route(self, text, state, timeout, draft=None):
         self.calls.append((text, state, timeout))
         answer = self.answers[len(self.calls) - 1] if len(self.calls) <= len(self.answers) else self.always  # by call order
         self.go.wait(5)
@@ -154,7 +185,8 @@ class FakeRouter:
 
 def acting(goal):
     """An act turn in progress, as far as a newer request sees one."""
-    return SimpleNamespace(mode="act", goal=goal, receipts=[], cancel=lambda reason: None)
+    return SimpleNamespace(mode="act", goal=goal, frame=None, journal=Journal(None),
+                           receipts=[], cancel=lambda reason: None)
 
 
 def watched(watch=lambda: {}):
@@ -214,7 +246,7 @@ class LiveSessionTest(unittest.TestCase):
         before = len(self.relay.calls)
         for item in Lines(1, revision, *size).feed(lines + '["say","看这里。"]\n'):
             session.emit(item)
-        session.emit(Say("", True, 1, revision))
+        session.emit(ReplyEnd(1, revision))
         self.assertTrue(support.wait_for(lambda: any(c[0] == "clause" for c in self.relay.calls[before:])))
         clause = next(i for i, c in enumerate(self.relay.calls) if i >= before and c[0] == "clause")
         self.live.reached(f"s{clause + 1}")  # FakeRelay numbers a clause by its call
@@ -309,7 +341,7 @@ class LiveSessionTest(unittest.TestCase):
         frame(2, [near, far])
         self.ask("那边的表格写了什么")
         self.session.emit(Command("display", (2,), 2, self.session.revision))
-        self.session.emit(Say("", True, 2, self.session.revision))
+        self.session.emit(ReplyEnd(2, self.session.revision))
         self.assertTrue(support.wait_for(lambda: self.live.state().get("display") == far))
         self.assertEqual(self.session.texts, ["那边的表格写了什么"])
         self.assertEqual(frame(3, [near, far])["reason"], "stale_capture")
@@ -317,11 +349,31 @@ class LiveSessionTest(unittest.TestCase):
         self.assertTrue(support.wait_for(lambda: len(self.session.texts) == 2))
         self.assertEqual(self.session.texts[1], "那边的表格写了什么")
         self.session.emit(Command("say", ("三行数字。",), 4, self.session.revision))
-        self.session.emit(Say("", True, 4, self.session.revision))
+        self.session.emit(ReplyEnd(4, self.session.revision))
         self.assertTrue(support.wait_for(lambda: self.live._live.turn is None))
         self.assertNotIn("display", self.live.state())
         self.assertEqual(frame(5, [far, near], chosen=True)["reason"], "stale_capture")
         self.assertTrue(frame(6, [near, far])["taken"])
+
+    def test_a_question_about_several_displays_sees_each_of_them_once(self):
+        screens = [dict(x=1000 * n, y=0, width=1000, height=600) for n in range(3)]
+        views = [dict(x=0, y=0, width=1000, height=600), *(dict(x=1000, y=200 * n, width=300, height=200) for n in range(2))]
+
+        def frame(seq, *order, **extra):
+            shown = [screens[n] for n in order]
+            self.assertTrue(self.live.frame(seq, "anBlZw==", 1300, 600, 7, 1, pid=20, screens=shown, focus=dict(shown[0]), views=views, **extra)[1]["taken"])
+        frame(1, 0, 1, 2)
+        self.ask("另外两块屏幕上有没有报错")
+        for seq, n, order in ((2, 2, (1, 0, 2)), (3, 3, (2, 0, 1))):
+            self.session.emit(Command("display", (n,), seq - 1, self.session.revision))
+            self.session.emit(ReplyEnd(seq - 1, self.session.revision))
+            self.assertTrue(support.wait_for(lambda: self.live.state().get("display") == screens[order[0]]), self.live.state())
+            frame(seq, *order, chosen=True)
+            self.assertTrue(support.wait_for(lambda: len(self.session.texts) == seq))
+        self.session.emit(Command("display", (3,), 3, self.session.revision))
+        self.session.emit(ReplyEnd(3, self.session.revision))
+        self.assertTrue(support.wait_for(lambda: self.live._live.turn is None))
+        self.assertEqual(len(self.session.texts), 3)
 
     @patch.dict(plugins.resolved, computer_use=True)
     @patch("live.turn.launch")
@@ -393,9 +445,12 @@ class LiveSessionTest(unittest.TestCase):
 
     def test_stop_cuts_her_utterance_and_takes_her_marks_down(self):
         self.frame(1)
-        self.draw(self.session, "保存在哪", '["ring","save",100,50,40,20]\n', 1)
+        self.ask("保存在哪")
+        self.session.emit(Command("ring", ("save", 100, 50, 40, 20), 1, 1))
+        self.session.emit(Command("say", ("请先点这里。然后",), 1, 1))
+        self.assertTrue(support.wait_for(lambda: any(c[0] == "clause" for c in self.relay.calls)))
+        self.live.reached("s2")
         self.assertTrue(self.shown())
-        self.session.emit(Say("先点这里，然后", False, 1, 1))
         self.assertTrue(self.live.stop())
         self.assertIn(("cancel", "u1", True), self.relay.calls)
         self.assertEqual(self.shown(), [])
@@ -427,6 +482,24 @@ class LiveSessionTest(unittest.TestCase):
         self.assertIsNone(self.frame(3))
         self.assertEqual(self.session.frames, [3])
 
+    def test_an_editable_draft_sleeps_after_recording_and_can_still_be_sent(self):
+        self.frame(1)
+        self.router.always = dict(ASK, view=False)
+        draft = dict(session_id=self.live.state()["session_id"], mode="auto", draft_id="d")
+        self.live.input(dict(draft, phase="draft_begin"))
+        self.later(IDLE_SECONDS)
+        self.live.expire()
+        self.assertTrue(self.session.attending)
+        self.live.input(dict(draft, phase="draft_words", text="Tell a joke"))
+        self.assertTrue(self.session.asked.wait(2))
+        self.live.input(dict(draft, phase="draft_ready"))
+        self.later(IDLE_SECONDS)
+        self.live.expire()
+        self.assertEqual((self.live.state()["phase"], self.session.attending), ("dormant", False))
+        self.assertEqual(self.live.input(dict(draft, phase="text", text="Tell a joke", request_id="sent"))[0], 200)
+        self.assertTrue(support.wait_for(lambda: len(self.session.texts) == 2))
+        self.assertTrue(self.session.finals[-1])
+
     def test_a_picture_after_the_computer_slept_through_the_idle_minute_is_not_taken(self):
         self.frame(1)
         self.later(8 * 3600)  # the wait for the idle minute stood still
@@ -452,8 +525,8 @@ class LiveSessionTest(unittest.TestCase):
         for n, text in enumerate(("这一页讲了什么", "再说一遍"), 1):
             self.ask(text, "auto")
             self.assertTrue(support.wait_for(lambda: len(self.session.texts) == n))
-            self.session.emit(Say("好。", True, 1, self.session.revision))
-            self.session.emit(Say("", True, 1, self.session.revision))
+            self.session.emit(Command("say", ("好。",), 1, self.session.revision))
+            self.session.emit(ReplyEnd(1, self.session.revision))
             self.assertTrue(support.wait_for(lambda: self.live._live.turn is None))
             self.assertEqual((self.live.state()["capture_id"], self.live.state()["receiving"]), (capture, True))
             self.later(10)
@@ -495,29 +568,30 @@ class LiveSessionTest(unittest.TestCase):
                 self.frame(2, window_id=8)
                 router.go.set()
                 support.settle(self, "live-route")
-                self.assertEqual(self.session.texts, [] if view else ["讲个笑话"])
+                self.assertEqual(self.session.texts, ["这是什么"] if view else ["讲个笑话"])
+                self.assertEqual(self.live._live.turn is None, view)
 
     def test_a_model_that_needs_the_screen_after_all_is_asked_once_more_with_the_picture(self):
         self.routed({"route": "ask", "view": False})
         self.frame(1)
         self.ask("这个怎么样", "auto")
-        self.assertTrue(support.wait_for(lambda: self.session.texts == ["这个怎么样"]))
+        self.assertTrue(support.wait_for(lambda: self.session.mode == "plain"))
         for again in (True, False):
             for item in Lines(-1, self.session.revision, 0, 0).feed('["look"]\n'):
                 self.session.emit(item)
-            self.session.emit(Say("", True, -1, self.session.revision))
+            self.session.emit(ReplyEnd(-1, self.session.revision))
             if again:
                 self.assertTrue(support.wait_for(lambda: self.session.mode == "ask"))
             else:
                 self.assertTrue(support.wait_for(lambda: self.live._live.turn is None))
-            self.assertEqual(self.session.texts, ["这个怎么样"] * 2)
+            self.assertEqual(self.session.texts, ["这个怎么样"] * 3)
 
     def test_a_request_that_forbids_looking_never_gets_a_picture_whatever_the_model_says(self):
         self.frame(1)
         self.ask("不要看屏幕，讲个笑话", "auto")
         self.assertTrue(support.wait_for(lambda: self.session.texts))
         self.session.emit(Command("look", (), -1, self.session.revision))
-        self.session.emit(Say("", True, -1, self.session.revision))
+        self.session.emit(ReplyEnd(-1, self.session.revision))
         self.assertTrue(support.wait_for(lambda: self.live._live.turn is None))
         self.assertEqual((self.session.mode, len(self.session.texts)), ("blind", 1))
 
@@ -547,7 +621,7 @@ class LiveSessionTest(unittest.TestCase):
             self.assertEqual(spoken("这是什么", "draft_begin", "draft_ready"), ["嗯，我在。"])
             self.assertTrue(support.wait_for(lambda: self.live._live.turn))
             self.session.emit(Command("say", ("这是一张表。",), 1, self.session.revision))
-            self.session.emit(Say("", True, 1, self.session.revision))
+            self.session.emit(ReplyEnd(1, self.session.revision))
             self.assertTrue(support.wait_for(lambda: any(c[0] == "clause" and "表" in c[2] for c in self.relay.calls)))
             self.assertEqual(sum(c[0] == "begin" for c in self.relay.calls), 1)
             self.assertEqual(spoken("这是什么", draft=False), [])
@@ -634,15 +708,15 @@ class QueuedRequestTest(unittest.TestCase):
             with self.subTest(stop=stops.index(stop)):
                 s = self.stream()
                 turn = self.acting(s)
-                s.router.always = ASK
-                self.type(s, "这个按钮是干什么的")
+                s.router.always = dict(ACT, when="after")
+                self.type(s, "点击审核")
                 self.assertTrue(support.wait_for(lambda: s.live._live.queued))
                 self.assertEqual(stop(s, turn)[0], 200)
                 self.assertTrue(turn.cancelled.is_set())
                 self.assertFalse(s.live._live.queued)
                 support.settle(self, "live-commands")
                 self.assertIsNone(s.live._live.turn)
-                self.assertNotIn("这个按钮是干什么的", s.provider.texts)
+                self.assertNotIn("点击审核", s.provider.texts)
 
     def draft(self, s, phase, **extra):
         return s.live.input(dict(phase=phase, session_id=s.session, mode="auto", draft_id="spoken", **extra))[0]
@@ -665,24 +739,536 @@ class QueuedRequestTest(unittest.TestCase):
 
         s = self.stream()
         turn = self.acting(s)
-        s.router.always = ASK
-        self.dictate(s, "这个按钮是干什么的")
-        self.assertTrue(support.wait_for(lambda: s.live._live.queued))
-        self.assertIs(s.live._live.turn, turn)
-        s.provider.emit(Say("", True, 1, s.live._live.revision))
-        self.assertTrue(support.wait_for(lambda: s.provider.texts[-1] == "这个按钮是干什么的"))
-
-        s = self.stream()
-        turn = self.acting(s)
-        self.dictate(s, "不是这个，点击审核")
-        self.assertTrue(support.wait_for(lambda: turn.cancelled.is_set() and s.live._live.turn))
-        self.assertEqual(s.live._live.turn.goal, "不是这个，点击审核")
-
-        s = self.stream()
-        turn = self.acting(s)
         self.dictate(s, "停")
         self.assertTrue(turn.cancelled.is_set())
         self.assertEqual((s.live._live.turn, s.live.state()["on"]), (None, True))
+
+    def test_a_spoken_press_waits_for_its_route_without_asking_again(self):
+        s = self.stream()
+        s.router.go.clear()
+        self.addCleanup(s.router.go.set)
+        s.actions = {"1": "下一页"}
+        s.after = lambda _: dict(verified=True)
+        self.dictate(s, "点下一页")
+        self.assertTrue(support.wait_for(lambda: s.router.calls))
+        self.assertTrue(s.provider.asked.wait(1))
+        s.provider.emit(Command("click", ("下一页",), 1, s.provider.revision))
+        s.provider.emit(ReplyEnd(1, s.provider.revision))
+        self.assertEqual(s.dispatches, [])
+        s.router.go.set()
+        self.assertTrue(support.wait_for(lambda: s.dispatches))
+        self.assertEqual((s.provider.texts, s.dispatches), (["点下一页"], ["1"]))
+
+    def test_only_the_open_draft_routes_words_without_waiting_for_the_decision(self):
+        from infra.request_schemas_generated import REQUEST_SCHEMAS
+        from infra.schema import first_problem
+        s = self.stream()
+        body = dict(session_id=s.session, phase="draft_words", mode="auto", draft_id="spoken", text="点击审核")
+        schema = REQUEST_SCHEMAS["live-input-request.json"]
+        self.assertIsNone(first_problem(schema, dict(body, text="中" * 2000)))
+        self.assertIsNotNone(first_problem(schema, dict(body, text="中" * 2001)))
+        stale = (409, {"error": "stale_draft"})
+        self.assertEqual(s.live.input(body), stale)
+        s.router.go.clear()
+        self.addCleanup(s.router.go.set)
+        self.draft(s, "draft_begin")
+        self.assertEqual(s.live.input(body)[0], 200)
+        self.assertTrue(support.wait_for(lambda: s.router.calls))
+        self.assertFalse(s.router.answered.is_set())
+        self.draft(s, "draft_discard")
+        self.assertEqual(s.live.input(body), stale)
+        s.router.go.set()
+        support.settle(self, "live-route")
+        self.assertEqual(s.provider.texts, [])
+
+    def test_stop_words_cut_the_work_before_the_sentence_ends(self):
+        s = self.stream()
+        trace = []
+        s.live.trace = lambda *_, attrs, **kw: trace.append(attrs)
+        turn = self.acting(s)
+        s.after = lambda _: dict(verified=True)
+        s.provider.emit(Command("click", ("审核",), 1, turn.revision))
+        self.assertTrue(support.wait_for(lambda: s.dispatches))
+        self.draft(s, "draft_begin")
+        self.assertEqual(self.draft(s, "draft_words", text="等等"), 200)
+        self.assertTrue(turn.cancelled.is_set())
+        self.assertTrue(any(e.get("stop_to_last_input_ms", 1) <= 0 for e in trace))
+        self.draft(s, "draft_ready")
+        self.assertEqual(self.draft(s, "text", text="等等我把这个写完", request_id="more"), 200)
+        self.assertTrue(s.live.state()["on"])
+
+    def test_a_possible_screen_refusal_turns_off_draft_prefill(self):
+        s = self.stream()
+        s.router.go.clear()
+        self.addCleanup(s.router.go.set)
+        self.draft(s, "draft_begin")
+        for text in ("No need to watch", "别再盯着我的画面", "画像は確認しなくていい"):
+            with self.subTest(text=text):
+                self.draft(s, "draft_words", text=text)
+                self.assertFalse(s.provider.attending)
+
+    def test_no_partial_form_value_reaches_the_router(self):
+        s = self.stream()
+        self.draft(s, "draft_begin")
+        for text in ('Fill Name with "Bo', 'Fill Name with "Bob"', '在姓名填入「Bob」，点下一步', '名前に「Bob」を入力して'):
+            self.draft(s, "draft_words", text=text)
+            support.settle(self, "live-route")
+        self.draft(s, "draft_words", text='Fill Name with "Bob", click Next, check the page shows "Ready"')
+        support.settle(self, "live-route")
+        self.assertNotIn("Bo", str((s.router.calls, s.provider.texts)))
+
+    def test_a_revised_draft_counts_a_scroll_still_in_flight(self):
+        s, release = self.stream(), threading.Event()
+        self.addCleanup(release.set)
+        s.after = lambda _: release.wait(5) and dict(verified=True)
+        self.draft(s, "draft_begin")
+        self.draft(s, "draft_words", text="Scroll down once")
+        self.assertTrue(s.provider.asked.wait(2))
+        s.provider.emit(Command("scroll", (100, 100, 4), 1, s.provider.revision))
+        self.assertTrue(support.wait_for(lambda: s.dispatches))
+        goal = "Scroll down once and look at the title"
+        self.draft(s, "draft_words", text=goal)
+        support.settle(self, "live-route")
+        self.draft(s, "draft_ready")
+        self.draft(s, "text", text=goal, request_id="final")
+        release.set()
+        self.assertTrue(support.wait_for(lambda: s.provider.texts[-1] == goal))
+        s.provider.emit(Command("scroll", (100, 100, 4), 1, s.provider.revision))
+        s.provider.emit(ReplyEnd(1, s.provider.revision))
+        self.assertTrue(support.wait_for(lambda: s.live._live.turn is None))
+        self.assertEqual(s.dispatches, [None])
+
+    def test_new_words_retire_the_old_steps_and_keep_the_first_receipt(self):
+        s = self.stream()
+        s.actions["1"] = "下一页"
+        s.after = lambda _: dict(verified=True)
+        trace = []
+        s.live.trace = lambda *_, attrs, **kw: trace.append(attrs)
+        self.draft(s, "draft_begin")
+        self.draft(s, "draft_words", text="点下一页")
+        self.assertTrue(support.wait_for(lambda: s.provider.texts))
+        self.assertEqual(s.provider.finals, [False])
+        old = s.provider.revision
+        s.provider.emit(Command("click", ("下一页",), 1, old))
+        self.assertTrue(support.wait_for(lambda: s.dispatches == ["1"]))
+        s.provider.emit(Command("click", ("发送",), 1, old))
+        self.draft(s, "draft_words", text="点下一页再审核")
+        self.assertTrue(support.wait_for(lambda: len(s.provider.texts) == 2))
+        self.draft(s, "draft_ready")
+        self.draft(s, "text", text="点下一页再审核，不发送", request_id="r")
+        self.assertTrue(support.wait_for(lambda: len(s.provider.texts) == 3))
+        self.assertEqual(s.provider.finals, [False, False, True])
+        self.assertEqual(s.provider.receipts[0]["sent"], True)
+        rev = s.provider.revision
+        s.provider.emit(Command("click", ("下一页",), 1, rev))
+        s.provider.emit(Command("click", ("审核",), 1, rev))
+        s.provider.emit(ReplyEnd(1, rev))
+        self.assertTrue(support.wait_for(lambda: s.live._live.turn is None))
+        self.assertEqual(s.dispatches, ["1", "3"])
+        self.assertTrue(any(e.get("dropped_steps") for e in trace))
+        self.assertNotIn("下一页", str(trace))
+
+    def test_a_local_click_goes_ahead_but_a_judgement_and_speech_wait_for_matching_words(self):
+        s = self.stream()
+        trace = []
+        s.live.trace = lambda *_, attrs, **kw: trace.append(attrs)
+        s.actions["1"] = "下一页"
+        s.after = lambda _: dict(verified=True)
+        self.draft(s, "draft_begin")
+        self.draft(s, "draft_words", text="点下一页再审核")
+        self.assertTrue(support.wait_for(lambda: s.provider.texts))
+        rev = s.provider.revision
+        for title in ("下一页", "审核"):
+            s.provider.emit(Command("click", (title,), 1, rev))
+        s.provider.emit(ReplyEnd(1, rev))
+        self.assertTrue(support.wait_for(lambda: s.dispatches))
+        self.draft(s, "draft_ready")
+        self.assertEqual((s.dispatches, s.judged), (["1"], []))
+        self.assertFalse(any(n == "line" for n, _ in s.events))
+        self.assertEqual(self.draft(s, "text", text=" 点下一页再审核。 ", request_id="r"), 200)
+        self.assertTrue(support.wait_for(lambda: s.live._live.turn is None))
+        self.assertEqual((s.dispatches, s.provider.finals), (["1", "3"], [False]))
+        for key in ("draft_to_first_input_ms", "draft_to_first_answer_ms"):
+            self.assertTrue(any(key in e for e in trace), trace)
+        self.assertFalse(s.provider.attending)
+
+    def test_search_results_after_a_window_change_need_no_frame_number(self):
+        s = self.stream()
+        s.router.always = ASK
+        self.type(s, "这个城市天气怎么样？")
+        self.assertTrue(support.wait_for(lambda: s.live._live.turn))
+        s.live.invalidate(s.session)
+        s.frame(2)
+        self.assertTrue(support.wait_for(lambda: len(s.provider.texts) == 2))
+        with patch("live.sites.results", return_value=[{"title": "天气", "excerpt": "晴"}]):
+            s.provider.emit(Command("search", ("天气",), 2, s.provider.revision))
+            s.provider.emit(ReplyEnd(2, s.provider.revision))
+            self.assertTrue(support.wait_for(lambda: s.provider.mode == "results"))
+        s.provider.emit(Command("say", ("晴。",), -1, s.provider.revision))
+        s.provider.emit(ReplyEnd(-1, s.provider.revision))
+        self.assertTrue(support.wait_for(lambda: any(d.get("text_delta") == "晴。" for _, d in s.events), timeout=1))
+
+    def test_a_revised_count_includes_each_press_already_sent(self):
+        s = self.stream()
+        s.actions = {"1": "下一页"}
+        s.after = lambda _: dict(verified=True)
+        self.draft(s, "draft_begin")
+        self.draft(s, "draft_words", text="点两次下一页")
+        self.assertTrue(support.wait_for(lambda: s.provider.texts))
+        for _ in range(2):
+            s.provider.emit(Command("click", ("下一页",), 1, s.provider.revision))
+        self.assertTrue(support.wait_for(lambda: len(getattr(s.provider, "receipts", [])) == 2 and s.provider.receipts[-1]["verified"]))
+        self.draft(s, "draft_ready")
+        self.draft(s, "text", text="点三次下一页", request_id="three")
+        self.assertTrue(support.wait_for(lambda: len(s.provider.texts) == 2))
+        for _ in range(3):
+            s.provider.emit(Command("click", ("下一页",), 1, s.provider.revision))
+        s.provider.emit(ReplyEnd(1, s.provider.revision))
+        self.assertTrue(support.wait_for(lambda: s.live._live.turn is None))
+        self.assertEqual(s.dispatches, ["1"] * 3)
+
+    def test_a_queued_launch_does_not_leave_the_previous_answer_on_the_bar(self):
+        s = self.stream()
+        s.live.input(dict(phase="text", session_id=s.session, mode="auto", text="点击审核", request_id="first"))
+        self.assertTrue(support.wait_for(lambda: s.live._live.turn))
+        s.router.always = dict(opens("website", "example.org"), when="after")
+        self.type(s, "open example.org")
+        self.assertTrue(support.wait_for(lambda: s.live._live.queued))
+        with patch("live.turn.launch") as launch:
+            s.provider.emit(Command("say", ("哪一个？",), 1, s.provider.revision))
+            s.provider.emit(ReplyEnd(1, s.provider.revision))
+            self.assertTrue(support.wait_for(lambda: launch.called and s.live._live.turn is None))
+        self.assertEqual(s.live.input(dict(phase="panel", session_id=s.session, mode="auto"))[1], {"code": "ready"})
+
+    def test_what_the_user_did_growing_older_does_not_ask_the_model_again(self):
+        s = self.stream()
+        did = lambda ago: dict(events=[dict(kind="click", label="审核", ago=ago)], pointer=dict(x=40, y=60))
+        self.draft(s, "draft_begin")
+        self.draft(s, "draft_words", text="点审核", activity=did(1))
+        self.assertTrue(support.wait_for(lambda: s.provider.texts))
+        first = s.provider.revision
+        self.draft(s, "draft_words", text="点审核", activity=did(1.4))
+        support.settle(self, "live-route")
+        self.draft(s, "draft_ready")
+        self.draft(s, "text", text="点审核", activity=did(2))
+        self.assertTrue(support.wait_for(lambda: s.live._live.turn))
+        self.assertEqual((s.provider.revision, len(s.provider.texts)), (first, 1))
+        self.assertEqual(s.live._live.turn.journal.provisional, False)
+
+    def test_discard_drops_a_waiting_step_and_its_answer(self):
+        s = self.stream()
+        self.draft(s, "draft_begin")
+        self.draft(s, "draft_words", text="点审核")
+        self.assertTrue(support.wait_for(lambda: s.provider.texts))
+        s.provider.emit(Command("click", ("审核",), 1, s.provider.revision))
+        s.provider.emit(ReplyEnd(1, s.provider.revision))
+        self.draft(s, "draft_discard")
+        support.settle(self, "live-commands")
+        self.assertEqual((s.dispatches, s.judged, s.live._live.turn), ([], [], None))
+        self.assertFalse(any(n == "line" for n, _ in s.events))
+
+        s.router.always = ASK
+        self.draft(s, "draft_begin")
+        self.draft(s, "draft_words", text="不要看屏幕，讲个笑话")
+        self.assertTrue(support.wait_for(lambda: len(s.provider.texts) == 2))
+        self.assertEqual(s.provider.mode, "blind")
+        s.provider.emit(Command("say", ("一个笑话。",), -1, s.provider.revision))
+        s.provider.emit(ReplyEnd(-1, s.provider.revision))
+        self.draft(s, "draft_ready")
+        self.assertFalse(any(n == "line" for n, _ in s.events))
+        self.draft(s, "text", text="不要看屏幕，讲个笑话！", request_id="answer")
+        self.assertTrue(support.wait_for(lambda: s.live._live.turn is None))
+        self.assertEqual("".join(d["text_delta"] for n, d in s.events if n == "line"), "一个笑话。")
+        self.assertEqual(s.provider.finals, [False, False])
+
+    def test_a_picture_change_does_not_restore_view_during_readback(self):
+        s, release = self.stream(), threading.Event()
+        self.addCleanup(release.set)
+        s.after = lambda _: release.wait(5) and dict(verified=True)
+        turn = self.acting(s)
+        s.provider.emit(Command("click", ("审核",), 1, turn.revision))
+        self.assertTrue(support.wait_for(lambda: s.dispatches))
+        s.router.always = dict(ACT, view=False)
+        self.type(s, "不要看屏幕")
+        support.settle(self, "live-route")
+        s.live.invalidate()
+        s.frame(2)
+        release.set()
+        self.assertTrue(support.wait_for(lambda: len(s.provider.texts) > 1 or not s.live._live.turn))
+        self.assertEqual((s.provider.texts, s.provider.attending), (["点击保存草稿"], False))
+
+    def test_a_correction_waits_for_the_dispatched_step_and_drops_only_the_tail(self):
+        s = self.stream()
+        finish = threading.Event()
+        self.addCleanup(finish.set)
+        s.after = lambda _: finish.wait(5) and dict(verified=True)
+        turn = self.acting(s)
+        self.assertTrue(support.wait_for(lambda: s.provider.texts))
+        first = s.provider.words
+        for title in ("保存草稿", "发送"):
+            s.provider.emit(Command("click", (title,), 1, turn.revision))
+        self.assertTrue(support.wait_for(lambda: s.dispatches))
+        self.dictate(s, "然后点审核")
+        support.settle(self, "live-route")
+        self.assertIs(s.live._live.turn, turn)
+        self.assertEqual(len(s.provider.texts), 1)
+        finish.set()
+        self.assertTrue(support.wait_for(lambda: len(s.provider.texts) == 2))
+        self.assertTrue(all(t in s.provider.texts[-1] for t in ("点击保存草稿", "然后点审核")))
+        self.assertTrue(s.provider.receipts[0]["verified"])
+        s.provider.emit(Command("click", ("发送",), 1, turn.revision, words=first))
+        s.provider.emit(Command("click", ("审核",), 1, turn.revision))
+        s.provider.emit(ReplyEnd(1, turn.revision))
+        self.assertTrue(support.wait_for(lambda: s.live._live.turn is None))
+        self.assertEqual(s.dispatches, ["1", "3"])
+
+    def reverse_routes(self, s, first, second):
+        release, started = threading.Event(), threading.Event()
+        self.addCleanup(release.set)
+        threads = []
+
+        def route(text, state, timeout, draft=None):
+            if text == first[0]:
+                started.set()
+                release.wait(5)
+                return first[1]
+            threads.append(threading.current_thread())
+            return second[1]
+        s.router.route = route
+        for request, text in (("first", first[0]), ("second", second[0])):
+            self.assertEqual(s.live.input(dict(session_id=s.session, mode="auto", phase="text", text=text, request_id=request))[0], 200)
+            self.assertTrue(started.wait(2))
+        self.assertTrue(support.wait_for(lambda: threads))
+        threads[0].join(2)
+        return release
+
+    def test_reverse_route_completion_keeps_word_order_and_the_latest_step_preference(self):
+        s = self.stream()
+        turn = self.acting(s)
+        first, second = "Use red and stop asking", "Use blue and ask before each step"
+        self.reverse_routes(s, (first, dict(ACT, each_step=False)), (second, dict(ACT, each_step=True))).set()
+        support.settle(self, "live-route")
+        self.assertTrue(support.wait_for(lambda: second in s.provider.texts[-1] and first in s.provider.texts[-1]))
+        s.provider.emit(Command("click", ("审核",), 1, turn.revision))
+        self.assertTrue(support.wait_for(lambda: s.dispatches or s.live.state()["phase"] == "review"))
+        self.assertEqual((s.judged[-1]["user_words"], s.live._live.request_id, s.dispatches),
+                         (["点击保存草稿", first, second], "second", []))
+
+    def test_an_instead_request_cannot_be_undone_by_a_late_correction(self):
+        s = self.stream()
+        self.acting(s)
+        release = self.reverse_routes(s, ("Use work email", ACT), ("Scroll instead", dict(ACT, when="instead")))
+        release.set()
+        support.settle(self, "live-route")
+        self.assertTrue(support.wait_for(lambda: s.provider.texts[-1:] == ["Scroll instead"]))
+        s.provider.emit(ReplyEnd(1, s.provider.revision))
+        self.assertTrue(support.wait_for(lambda: not s.live._live.turn or "Use work email" in s.provider.texts[-1]))
+        self.assertEqual(s.provider.texts[-1], "Scroll instead")
+
+    def test_a_press_waits_for_the_step_preference_just_spoken(self):
+        s = self.stream()
+        turn = self.acting(s)
+        s.router.always = dict(ASK, each_step=True)
+        s.router.go.clear()
+        self.addCleanup(s.router.go.set)
+        self.type(s, "Ask me before every click?")
+        s.provider.emit(Command("click", ("审核",), 1, turn.revision))
+        self.assertTrue(support.wait_for(lambda: s.judged))
+        s.router.go.set()
+        self.assertTrue(support.wait_for(lambda: s.dispatches or s.live.state()["phase"] == "review"))
+        self.assertEqual((s.dispatches, s.live.state()["phase"]), ([], "review"))
+
+    def test_a_side_question_changes_review_for_a_press_already_being_judged(self):
+        s, release = self.stream(), threading.Event()
+        self.addCleanup(release.set)
+        turn = self.acting(s)
+        judge = s.controller.semantic.run
+
+        def delayed(*args, **kw):
+            result = judge(*args, **kw)
+            release.wait(5)
+            return result
+        s.controller.semantic.run = delayed
+        s.provider.emit(Command("click", ("审核",), 1, turn.revision))
+        self.assertTrue(support.wait_for(lambda: s.judged))
+        s.router.always = dict(ASK, each_step=True)
+        self.type(s, "Could you ask me before every step from now on?")
+        self.assertTrue(support.wait_for(lambda: s.provider.asides))
+        release.set()
+        self.assertTrue(support.wait_for(lambda: s.dispatches or s.live.state()["phase"] == "review"))
+        self.assertEqual((s.dispatches, s.live.state()["phase"]), ([], "review"))
+
+    def test_a_late_correction_continues_the_task_it_was_spoken_to(self):
+        s = self.stream()
+        s.after = lambda _: dict(verified=True)
+        s.router.always = dict(ACT, bans=["send"])
+        first = self.acting(s)
+        s.router.always = dict(ACT, when="after")
+        self.type(s, "然后点审核")
+        support.settle(self, "live-route")
+        s.provider.emit(Command("click", ("保存草稿",), 1, first.revision))
+        self.assertTrue(support.wait_for(lambda: s.dispatches))
+        s.router.always = dict(ACT, when="now", bans=["delete"])
+        s.router.go.clear()
+        self.addCleanup(s.router.go.set)
+        self.dictate(s, "不对，另一个")
+        s.provider.emit(ReplyEnd(1, first.revision))
+        self.assertTrue(support.wait_for(lambda: s.provider.texts[-1:] == ["然后点审核"]))
+        second = s.provider.revision
+        s.router.go.set()
+        support.settle(self, "live-route")
+        self.assertEqual(s.live._live.turn.goal, "然后点审核")
+        before = len(s.provider.texts)
+        s.provider.emit(Command("click", ("审核",), 1, second))
+        s.provider.emit(ReplyEnd(1, second))
+        self.assertTrue(support.wait_for(lambda: len(s.provider.texts) > before))
+        self.assertEqual(s.provider.texts[-1], "点击保存草稿\n不对，另一个")
+        self.assertEqual([r["named"] for r in s.provider.receipts], ["保存草稿"])
+        s.provider.emit(Command("click", ("发送",), 1, s.provider.revision))
+        self.assertTrue(support.wait_for(lambda: s.live._live.turn is None))
+        self.assertEqual(s.dispatches, ["1", "3"])
+        self.assertEqual(s.judged[-1]["user_words"], ["点击保存草稿", "不对，另一个"])
+        self.assertEqual(s.judged[-1]["told_not_to"], ["delete", "send"])
+
+    def test_questions_are_spoken_beside_the_act_even_when_routed_after(self):
+        s, relay = self.stream(), FakeRelay()
+        s.live._live.reactor._voice = lambda: relay
+        turn = self.acting(s)
+        for route in ("ask", "guide"):
+            s.router.always = dict(ASK, route=route, when="after")
+            self.type(s, "审核在哪")
+            self.assertTrue(support.wait_for(lambda: s.provider.asides))
+            ident, question = s.provider.asides.pop()
+            self.assertEqual(question, "审核在哪")
+            s.provider.emit(Command("say", ("在左边。",), 1, turn.revision, aside=ident))
+            s.provider.emit(ReplyEnd(1, turn.revision, aside=ident))
+            self.assertIs(s.live._live.turn, turn)
+        self.assertEqual([c[2] for c in relay.calls if c[0] == "clause"], ["在左边。"] * 2)
+        s.provider.emit(Command("click", ("审核",), 1, turn.revision))
+        self.assertTrue(support.wait_for(lambda: s.dispatches == ["3"]))
+
+    def test_once_more_during_the_same_operation_presses_once_more(self):
+        s = self.stream()
+        s.actions = {"1": "下一页"}
+        s.after = lambda _: dict(verified=True)
+        s.request("点击下一页")
+        s.emit("click", "下一页")
+        self.assertTrue(support.wait_for(lambda: any(r["verified"] for r in getattr(s.provider, "receipts", []))))
+        self.type(s, "再点一次下一页")
+        self.assertTrue(support.wait_for(lambda: len(s.provider.texts) == 2))
+        s.emit("click", "下一页")
+        s.done()
+        self.assertEqual(s.dispatches, ["1", "1"])
+
+    def test_once_more_said_too_late_presses_once_more(self):
+        s = self.stream()
+        s.actions = {"1": "下一页"}
+        s.after = lambda _: dict(verified=True)
+        first = self.acting(s)
+        s.provider.emit(Command("click", ("下一页",), 1, first.revision))
+        self.assertTrue(support.wait_for(lambda: s.dispatches))
+        s.router.always = dict(ACT, when="now")
+        s.router.go.clear()
+        self.addCleanup(s.router.go.set)
+        self.type(s, "再点一次下一页")
+        s.provider.emit(ReplyEnd(1, first.revision))
+        self.assertTrue(support.wait_for(lambda: s.live._live.turn is None))
+        before = len(s.provider.texts)
+        s.router.go.set()
+        self.assertTrue(support.wait_for(lambda: len(s.provider.texts) > before))
+        s.provider.emit(Command("click", ("下一页",), 1, s.provider.revision))
+        s.provider.emit(ReplyEnd(1, s.provider.revision))
+        self.assertTrue(support.wait_for(lambda: s.live._live.turn is None))
+        self.assertEqual(s.dispatches, ["1", "1"])
+
+    def test_a_side_reply_ends_on_stop_and_outlives_a_change_of_the_view(self):
+        for stop in (True, False):
+            with self.subTest(stop=stop):
+                s = self.stream()
+                turn = self.acting(s)
+                s.router.always = ASK
+                self.type(s, "审核在哪")
+                support.settle(self, "live-route")
+                ident, _ = s.provider.asides.pop()
+                s.provider.emit(ReplyEnd(1, turn.revision))
+                self.assertTrue(support.wait_for(lambda: s.live._live.turn is None))
+                if stop:
+                    self.type(s, "等等")
+                else:
+                    s.live.invalidate()
+                s.provider.emit(Command("say", ("在左边。",), 1, turn.revision, aside=ident))
+                self.assertEqual("在左边。" in [data["text_delta"] for name, data in s.events if name == "line"], not stop)
+
+    def test_a_late_side_answer_and_the_result_reach_the_bar_waiting_for_the_question(self):
+        s = self.stream()
+        s.request("点审核", request_id="main")
+        s.router.always = ASK
+        s.live.input(dict(phase="text", session_id=s.session, mode="auto", text="审核在哪", request_id="q"))
+        self.assertTrue(support.wait_for(lambda: s.provider.asides))
+        ident, _ = s.provider.asides.pop()
+        s.done()
+        panel = dict(phase="panel", session_id=s.session, mode="auto")
+        result = s.live.input(panel)[1]["label"]
+        s.provider.emit(Command("say", ("在左边。",), 1, s.revision, aside=ident))
+        self.assertEqual(s.live.input(panel)[1], dict(code="answer", token="q", label=result + "\n在左边。"))
+
+    def test_an_earlier_side_answer_is_never_shown_as_the_next_questions_answer(self):
+        s = self.stream()
+        s.request("点审核", request_id="main")
+        s.router.always = ASK
+        panel = dict(phase="panel", session_id=s.session, mode="auto")
+        for request in ("first", "last"):
+            s.live.input(dict(panel, phase="text", text=request, request_id=request))
+        support.settle(self, "live-route")
+        (first, _), (last, _) = s.provider.asides
+        s.done()
+        s.provider.emit(Command("say", ("Earlier.",), 1, s.revision, aside=first))
+        s.provider.emit(ReplyEnd(1, s.revision, aside=first))
+        self.assertNotIn("Earlier.", s.live.input(panel)[1]["label"])
+        s.provider.emit(Command("say", ("Latest.",), 1, s.revision, aside=last))
+        self.assertEqual(s.live.input(panel)[1], dict(code="answer", token="last", label="这次我没有操作电脑。\nLatest."))
+
+    def test_the_bar_shows_an_answer_given_beside_the_act_and_then_the_result(self):
+        s = self.stream()
+        turn = self.acting(s)
+        s.router.always = dict(ASK, when="after")
+        s.live.input(dict(phase="text", session_id=s.session, mode="auto", text="审核在哪", request_id="question"))
+        self.assertTrue(support.wait_for(lambda: s.provider.asides))
+        ident, _ = s.provider.asides.pop()
+        for sentence in ("在左边。", "是第二个。"):
+            s.provider.emit(Command("say", (sentence,), 1, turn.revision, aside=ident))
+        def shown():
+            return s.live.input(dict(phase="panel", session_id=s.session, mode="auto"))[1]
+        self.assertTrue(support.wait_for(lambda: shown().get("label", "").startswith("在左边。是第二个。")))
+        self.assertEqual((shown()["code"], shown()["token"]), ("acting", turn.input_id))
+        self.assertNotIn("在左边", str([d for n, d in s.events if n == "live.notice"]), "the answer is read from the panel only")
+        s.provider.emit(Command("click", ("审核",), 1, turn.revision))
+        s.provider.emit(ReplyEnd(1, turn.revision))
+        self.assertTrue(support.wait_for(lambda: s.live._live.turn is None))
+        self.assertEqual((shown()["code"], shown()["token"]), ("answer", "question"))
+        s.provider.emit(Command("say", ("旁边是保存。",), 1, turn.revision, aside=ident))
+        s.provider.emit(ReplyEnd(1, turn.revision, aside=ident))
+        self.assertEqual(shown()["label"], "操作已发出，还没能核实结果。\n在左边。是第二个。旁边是保存。")
+
+    def test_starting_to_speak_keeps_a_pending_decision_and_an_unspoken_answer_follows_the_window(self):
+        s = self.stream()
+        s.router.always = ASK
+        s.router.go.clear()
+        self.type(s, "这个窗口是什么")
+        self.assertTrue(support.wait_for(lambda: s.router.calls))
+        self.draft(s, "draft_begin")
+        s.router.go.set()
+        self.assertTrue(support.wait_for(lambda: s.live._live.turn))
+        turn = s.live._live.turn
+        self.draft(s, "draft_discard")
+        self.assertIs(s.live._live.turn, turn)
+        s.live.frame(2, "other", 1600, 1040, 456, time.time(), pid=88, **window_view(BOUNDS, 1600, 1040))
+        self.assertTrue(support.wait_for(lambda: len(s.provider.texts) == 2))
+        s.provider.emit(Command("say", ("旧",), 1, turn.revision))
+        s.provider.emit(Command("say", ("新",), 2, s.provider.revision))
+        s.provider.emit(ReplyEnd(2, s.provider.revision))
+        self.assertTrue(support.wait_for(lambda: s.live._live.turn is None))
+        self.assertEqual("".join(d["text_delta"] for n, d in s.events if n == "line"), "新")
 
     def test_a_correction_keeps_what_the_user_told_her_not_to_do_until_their_later_words_ask_for_it(self):
         for first, then, asked, card in (({}, {}, {"send"}, False), ({}, dict(bans=["send"]), set(), None), (dict(bans=["send"]), {}, set(), None),
@@ -695,12 +1281,12 @@ class QueuedRequestTest(unittest.TestCase):
                 turn = self.acting(s)
                 s.router.always, results = dict(ACT, **then), s.results()
                 self.assertEqual(self.type(s, "称呼改成王总")[0], 200)
-                self.assertTrue(support.wait_for(lambda: s.live._live.turn not in (None, turn) and s.live._live.turn.yields))
+                self.assertTrue(support.wait_for(lambda: "称呼改成王总" in s.provider.texts[-1]))
                 s.provider.emit(Command("click", ("发送",), 1, s.live._live.revision))
                 if card:
                     s.notice("review")
                 else:
-                    s.provider.emit(Say("", True, 1, s.live._live.revision))
+                    s.provider.emit(ReplyEnd(1, s.live._live.revision))
                     ended = "forbidden" if card is None else "verified"
                     self.assertTrue(support.wait_for(lambda: results[-1:] == [ended]), results)
                 self.assertEqual(s.dispatches, ["2"] if card is False else [])
@@ -714,7 +1300,7 @@ class QueuedRequestTest(unittest.TestCase):
         self.assertTrue(support.wait_for(lambda: any(r.get("verified") for r in getattr(s.provider, "receipts", []))))
         s.router.always = ACT
         self.assertEqual(self.type(s, "字号改大一点")[0], 200)
-        self.assertTrue(support.wait_for(lambda: s.live._live.turn not in (None, turn) and s.live._live.turn.yields))
+        self.assertTrue(support.wait_for(lambda: len(s.provider.texts) == 2))
         s.provider.emit(Command("click", ("付款",), 1, s.live._live.revision))
         s.notice("review")
         self.assertEqual(s.dispatches, ["1"])
@@ -742,12 +1328,12 @@ class QueuedRequestTest(unittest.TestCase):
                     s.dispatches.clear()
                     if user:
                         focus[0] = "2"
-                    results, first = s.results(), s.live._live.turn
+                    results = s.results()
                     self.assertEqual(self.draft(s, "draft_ready"), 200)
                     self.assertEqual(self.draft(s, "text", text=text, request_id="spoken"), 200)
-                    self.assertTrue(support.wait_for(lambda: s.live._live.turn not in (None, first) and s.live._live.turn.yields))
+                    self.assertTrue(support.wait_for(lambda: len(s.provider.texts) == 2))
                     s.provider.emit(Command(op, (value,), 1, s.live._live.revision))
-                    s.provider.emit(Say("", True, 1, s.live._live.revision))
+                    s.provider.emit(ReplyEnd(1, s.live._live.revision))
                     self.assertTrue(support.wait_for(lambda: results))
                     self.assertEqual(s.dispatches, [] if user else [sent])
 
@@ -762,7 +1348,7 @@ class QueuedRequestTest(unittest.TestCase):
                 self.assertTrue(support.wait_for(lambda: s.dispatches == ["1"]))
                 s.events.clear()
                 s.live.invalidate(s.session, error=error)
-                self.assertTrue(turn.cancelled.is_set())
+                self.assertEqual(turn.cancelled.is_set(), bool(error))
                 self.assertEqual(self.draft(s, "draft_ready"), 409 if error else 200)
                 if error:
                     continue
@@ -770,9 +1356,18 @@ class QueuedRequestTest(unittest.TestCase):
                 other = dict(pid=88, window_id=456, bounds=BOUNDS)
                 self.assertEqual(self.draft(s, "text", text="点击审核", request_id="spoken", target=other), 200)
                 s.live.frame(9, "dGVzdA==", 1600, 1040, 123, time.time(), pid=88, **window_view(dict(x=-800, y=45, width=800, height=520), 1600, 1040))
-                self.assertTrue(support.wait_for(lambda: s.provider.texts[-1] == "点击审核"), s.events)
+                self.assertTrue(support.wait_for(lambda: "点击审核" in s.provider.texts[-1]), s.events)
                 s.provider.emit(Command("click", ("审核",), 9, s.live._live.revision))
                 self.assertTrue(support.wait_for(lambda: s.dispatches == ["1", "3"]))
+                before = len(s.provider.texts)
+                s.live.invalidate(s.session)
+                s.provider.emit(Command("click", ("发送",), 9, turn.revision))
+                s.frame(10)
+                self.assertTrue(support.wait_for(lambda: len(s.provider.texts) > before))
+                self.assertEqual([r["named"] for r in s.provider.receipts if r["sent"]], ["保存草稿", "审核"])
+                s.provider.emit(ReplyEnd(10, turn.revision))
+                self.assertTrue(support.wait_for(lambda: s.live._live.turn is None))
+                self.assertEqual(s.dispatches, ["1", "3"])
 
     def test_a_recording_goes_into_the_window_she_opened_unless_the_user_moves_the_focus_there(self):
         def clicked(s, show):
@@ -837,9 +1432,9 @@ class QueuedRequestTest(unittest.TestCase):
                     self.assertEqual(self.draft(s, "text", text="输入 hello", request_id="spoken",
                                                 target=dict(pid=88, window_id=456, bounds=s_bounds)), 200)
                     show()
-                    self.assertTrue(support.wait_for(lambda: s.live._live.turn and s.live._live.turn.yields), s.events)
+                    self.assertTrue(support.wait_for(lambda: s.provider.texts and "输入 hello" in s.provider.texts[-1]), s.events)
                     s.provider.emit(Command("insert", ("hello",), seq[0], s.live._live.revision))
-                    s.provider.emit(Say("", True, seq[0], s.live._live.revision))
+                    s.provider.emit(ReplyEnd(seq[0], s.live._live.revision))
                     self.assertTrue(support.wait_for(lambda: results))
                     self.assertEqual((s.dispatches, results[-1] == "target_changed"),
                                      ([], True) if mover == "user" else (["insert_text"], False))
@@ -860,11 +1455,29 @@ class QueuedRequestTest(unittest.TestCase):
                 target = dict(pid=88, window_id=window, bounds=bounds, focus_id="a")
                 self.assertEqual(self.draft(s, "text", text="点击审核", request_id="spoken", target=target), 200)
                 s.live.frame(9, "dGVzdA==", 1600, 1040, 123, time.time(), pid=88, **window_view(bounds, 1600, 1040))
-                self.assertTrue(support.wait_for(lambda: results or s.live._live.turn and s.live._live.turn.yields))
+                self.assertTrue(support.wait_for(lambda: results or "点击审核" in s.provider.texts[-1]))
                 s.provider.emit(Command("click", ("审核",), 9, s.live._live.revision))
-                s.provider.emit(Say("", True, 9, s.live._live.revision))
+                s.provider.emit(ReplyEnd(9, s.live._live.revision))
                 self.assertTrue(support.wait_for(lambda: results))
                 self.assertEqual(s.dispatches, ["1", "3"] if window == 123 else ["1"])
+
+    def test_a_correction_cannot_type_if_the_caret_moved_during_dictation(self):
+        s = self.stream()
+        s.form()
+        read = s.client.call
+        s.client.call = lambda *args, **kw: dict(read(*args, **kw), focused="1")
+        turn = self.acting(s)
+        self.assertTrue(support.wait_for(lambda: turn.yields))
+        target = dict(pid=88, window_id=123, bounds=turn.frame["focus"], focus_id="a", caret_offset=1)
+        self.draft(s, "draft_begin", target=target)
+        self.assertTrue(support.wait_for(lambda: s.live._live.voice_anchor))
+        self.draft(s, "draft_ready")
+        self.draft(s, "text", text="改成周三", request_id="spoken", target=dict(target, caret_offset=4))
+        self.assertTrue(support.wait_for(lambda: len(s.provider.texts) == 2))
+        s.provider.emit(Command("insert", ("周三",), 1, turn.revision))
+        s.provider.emit(ReplyEnd(1, turn.revision))
+        self.assertTrue(support.wait_for(lambda: s.live._live.turn is None))
+        self.assertEqual(s.dispatches, [])
 
     def test_a_dictated_form_spoken_over_another_field_is_refused(self):
         s = self.stream()
@@ -874,7 +1487,7 @@ class QueuedRequestTest(unittest.TestCase):
         self.assertEqual(self.draft(s, "text", text="在Name填入「BLUE」，点击Review，最后显示「Ready」。", request_id="spoken",
                                     target=dict(target, focus_id="b")), 409)
 
-    def test_a_spoken_correction_is_taken_after_her_own_step_moved_the_focus_and_she_finished(self):
+    def test_a_spoken_correction_follows_the_focus_her_own_step_moved_before_she_finished(self):
         for hers in (True, False):
             with self.subTest(hers=hers):
                 s = self.stream()
@@ -886,15 +1499,18 @@ class QueuedRequestTest(unittest.TestCase):
                 self.assertTrue(support.wait_for(lambda: s.live._live.voice_anchor))
                 if hers:
                     s.provider.emit(Command("click", ("保存草稿",), 1, s.live._live.revision))
-                s.provider.emit(Say("", True, 1, s.live._live.revision))
+                s.provider.emit(ReplyEnd(1, s.live._live.revision))
                 self.assertTrue(support.wait_for(lambda: s.live._live.turn is None))
                 self.assertEqual(self.draft(s, "draft_ready"), 200)
-                s.events.clear()
-                self.assertEqual(self.draft(s, "text", text="不是这个，点击审核", request_id="spoken", target=dict(target, focus_id="b")), 200)
+                results = s.results()
+                self.assertEqual(self.draft(s, "text", text="不是这个，写周三", request_id="spoken", target=dict(target, focus_id="b")), 200)
                 s.frame(2)
-                refused = lambda: any(d.get("code") == "stale_draft" for _, d in s.events)
-                self.assertTrue(support.wait_for(lambda: s.live._live.turn or refused()))
-                self.assertEqual(refused(), not hers)
+                self.assertTrue(support.wait_for(lambda: (turn := s.live._live.turn) and turn.yields), s.events)
+                asked = s.provider.resumes
+                s.provider.emit(Command("insert", ("周三",), 2, s.provider.revision))
+                self.assertTrue(support.wait_for(lambda: results or s.provider.resumes > asked))
+                # The model is told that no field has the focus; a place the user moved ends the request.
+                self.assertEqual(results, [] if hers else ["voice_target"])
 
     def test_speaking_over_her_stops_the_sentence_on_screen_too_and_not_her_work(self):
         s, relay, told = self.stream(), FakeRelay(), []
@@ -903,7 +1519,7 @@ class QueuedRequestTest(unittest.TestCase):
         s.live._live.reactor._speech_cancelled = lambda *cut: told.append(cut)
         turn = self.acting(s)
         with s.live._lock:
-            s.live._live.reactor.say(Say("我来点保存。", True, 1, s.live._live.revision))
+            s.live._live.reactor.say("我来点保存。")
         self.assertEqual(self.draft(s, "draft_begin"), 200)
         self.assertEqual(told, [("s2", "client_cancel")])
         self.assertIs(s.live._live.turn, turn)
@@ -923,14 +1539,14 @@ class QueuedRequestTest(unittest.TestCase):
         def failed(s):
             self.acting(s)
             yield
-            s.provider.emit(Interrupted("response_failed", s.live._live.revision))
+            s.provider.emit(ReplyEnd(1, s.live._live.revision, reason="response_failed"))
 
         def clicked(s):
             s.after = lambda _: dict(verified=True)
             self.acting(s)
             yield
             s.provider.emit(Command("click", ("保存草稿",), 1, s.live._live.revision))
-            s.provider.emit(Say("", True, 1, s.live._live.revision))
+            s.provider.emit(ReplyEnd(1, s.live._live.revision))
             self.assertTrue(support.wait_for(lambda: s.live._live.turn is None))
         for work in (opened, failed, clicked):
             with self.subTest(work=work.__name__):
@@ -958,11 +1574,12 @@ class QueuedRequestTest(unittest.TestCase):
         self.assertEqual(self.draft(s, "draft_ready"), 200)
         self.assertEqual(self.draft(s, "text", text='Fill Name with "Bob"', request_id="spoken"), 200)
         self.assertTrue(support.wait_for(lambda: s.live._live.queued))
-        plain, results = s.client.call, s.results()
+        plain = s.client.call
         s.client.call = lambda *a, **k: dict(plain(*a, **k), focused="1")
-        s.provider.emit(Say("", True, 1, s.live._live.revision))
+        s.provider.emit(ReplyEnd(1, s.live._live.revision))
         self.assertTrue(support.wait_for(lambda: s.live._live.turn not in (None, turn)))
         self.assertTrue(support.wait_for(lambda: s.provider.texts[-1] == 'Fill Name with "Bob"'))
+        results = s.results()
         s.provider.emit(Command("fill", ("Bob",), 1, s.live._live.revision))
         self.assertTrue(support.wait_for(lambda: results))
         self.assertEqual((s.dispatches, results[0]), ([], "target_changed"))
@@ -991,7 +1608,7 @@ class ReconnectTest(unittest.TestCase):
 
     def acting(self, s, goal=GOAL):
         self.assertEqual(s.live.input(dict(phase="text", session_id=s.session, mode="auto", text=goal))[0], 200)
-        self.assertTrue(support.wait_for(lambda: s.provider.texts == [goal]))
+        self.assertTrue(support.wait_for(lambda: s.live._live.turn and s.provider.texts[-1:] == [goal]))
         return s.live._live.turn
 
     @staticmethod
@@ -1001,6 +1618,96 @@ class ReconnectTest(unittest.TestCase):
     @staticmethod
     def receipts(session):
         return [(r["op"], r["sent"], r["verified"]) for r in getattr(session, "receipts", [])]
+
+    def test_reconnect_retries_a_submission_waiting_for_routing_or_a_picture(self):
+        from test_live_commands import TARGET
+        for case in ("routing", "picture", "other_window", "stop", "draft"):
+            with self.subTest(case=case):
+                picture = case != "routing"
+                s, gate = self.stream(), threading.Event()
+                opened = self.connections(s, gate)
+                self.addCleanup(gate.set)
+                trace = []
+                s.live.trace = lambda *_, attrs, **kw: trace.append(attrs)
+                data = dict(session_id=s.session, mode="auto")
+                request = dict(data, phase="text", text=self.GOAL, request_id="first")
+                if picture:
+                    s.live.invalidate()
+                    target = dict(TARGET, focus_id="a")
+                    if case == "other_window":
+                        target["window_id"] = 456
+                    draft = dict(data, draft_id="d", target=target)
+                    self.assertEqual(s.live.input(dict(draft, phase="draft_begin"))[0], 200)
+                    if case != "draft":
+                        self.assertEqual(s.live.input(dict(draft, phase="draft_ready"))[0], 200)
+                    request.update(draft)
+                    s.router.always = dict(ACT, bans=["send"])
+                else:
+                    s.router.go.clear()
+                    self.addCleanup(s.router.go.set)
+                sent = dict(data, phase="draft_words", draft_id="d", text=self.GOAL) if case == "draft" else request
+                self.assertEqual(s.live.input(sent)[0], 200)
+                if picture:
+                    self.assertTrue(support.wait_for(lambda: s.live.state()["phase"] == "readingView"))
+                    s.router.always = ACT
+                else:
+                    self.assertTrue(s.provider.asked.wait(1))
+                    self.click(s.provider, s)
+                s.provider.emit(Ended("connection_lost"), wait=False)
+                self.assertTrue(support.wait_for(lambda: s.live.state()["phase"] == "reconnecting"))
+                if case == "stop":
+                    self.assertEqual(s.live.input(dict(data, phase="text", text="等等"))[0], 200)
+                s.router.go.set()
+                support.settle(self, "live-route")
+                gate.set()
+                self.assertTrue(support.wait_for(lambda: opened and not s.live._live.reopening))
+                support.settle(self, "live-reconnect", "live-route")
+                if picture:
+                    s.frame(2)
+                    support.settle(self, "live-view")
+                fresh = opened[0]
+                if case in ("stop", "draft"):
+                    self.assertEqual((fresh.texts, s.dispatches), ([], []))
+                    if case == "draft":
+                        self.assertEqual(s.live.input(dict(data, phase="draft_discard", draft_id="d"))[0], 200)
+                    continue
+                if case == "other_window":
+                    support.settle(self, "live-commands")
+                    self.assertEqual((trace[-1]["reason"], s.dispatches), ("target_changed", []))
+                    continue
+                self.assertEqual(s.live.state()["phase"], "acting")
+                self.assertTrue(fresh.asked.wait(1))
+                self.assertEqual([e["source"] for e in trace if e["stage"] == "input"], ["voice" if picture else "text"] * 2)
+                self.assertEqual(s.live.input(request)[0], 200)
+                if picture:
+                    fresh.emit(Command("click", ("发送",), 2, fresh.revision))
+                else:
+                    fresh.emit(ReplyEnd(1, fresh.revision))
+                self.assertTrue(support.wait_for(lambda: s.live._live.turn is None))
+                panel = s.live.input(dict(data, phase="panel"))[1]
+                self.assertEqual((panel["token"], fresh.texts, s.dispatches), ("first", [self.GOAL], []))
+                if picture:
+                    self.assertEqual(s.judged[-1]["told_not_to"], ["send"])
+
+    def test_reconnecting_after_a_spoken_correction_does_not_count_a_previous_click_as_focus(self):
+        from test_live_commands import TARGET
+        s = self.stream()
+        opened = self.connections(s)
+        s.form()
+        read = s.client.call
+        s.client.call = lambda *a, **kw: dict(read(*a, **kw), focused="1")
+        turn = self.acting(s)
+        s.provider.emit(Command("click", ("Review",), 1, turn.revision))
+        self.assertTrue(support.wait_for(lambda: self.receipts(s.provider) == [("click", True, False)]))
+        s.spoken("改成周三", {"target": dict(TARGET, focus_id="a")}, {"target": dict(TARGET, focus_id="b")})
+        self.assertTrue(support.wait_for(lambda: len(s.provider.texts) == 2))
+        s.provider.emit(Ended("connection_lost"), wait=False)
+        self.assertTrue(support.wait_for(lambda: opened and opened[0].texts))
+        fresh, results = opened[0], s.results()
+        fresh.emit(Command("insert", ("周三",), 1, fresh.revision))
+        fresh.emit(ReplyEnd(1, fresh.revision))
+        self.assertTrue(support.wait_for(lambda: results))
+        self.assertEqual((s.dispatches, results), (["2"], ["voice_target"]))
 
     def test_a_step_sent_but_not_verified_goes_to_the_new_connection_and_not_out_again(self):
         s = self.stream()
@@ -1014,7 +1721,7 @@ class ReconnectTest(unittest.TestCase):
         fresh = opened[0]
         self.assertEqual(self.receipts(fresh), [("click", True, False)])
         self.click(fresh, s)
-        fresh.emit(Say("", True, 1, s.live._live.revision))
+        fresh.emit(ReplyEnd(1, s.live._live.revision))
         self.assertTrue(support.wait_for(lambda: s.live._live.turn is None))
         self.assertEqual(s.dispatches, ["1"])
 

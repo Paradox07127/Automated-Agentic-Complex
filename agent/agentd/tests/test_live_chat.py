@@ -8,19 +8,20 @@ import threading
 import time
 from types import SimpleNamespace
 import unittest
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import support  # noqa: E402
 from character.guide import Guide  # noqa: E402
-from live import provider  # noqa: E402
+from character_agent.harness.transport import HarnessError  # noqa: E402
+from live import provider, router, stream  # noqa: E402
 from live.chat import ChatModel, usable  # noqa: E402
 from live.session import LiveSessions  # noqa: E402
 from test_character_agent_runtime import FakeSession  # noqa: E402
 from test_live_session import watched, window_view  # noqa: E402
 
 BOUNDS = dict(x=0, y=20, width=1280, height=720)
-ROUTE = '```json\n{"route": "%s", "view": %s, "steps": "one", "when": "now"}\n```'
+ROUTE = '```json\n{"route": "%s", "view": %s, "steps": "one", "when": "now", "bans": [], "each_step": null, "target": null}\n```'
 USAGE = {"input_tokens": 40, "cache_read_input_tokens": 60, "cache_creation_input_tokens": 0, "output_tokens": 7}
 
 
@@ -62,10 +63,74 @@ class Engine:
 
 
 class LiveChatTest(unittest.TestCase):
+    def test_chat_judge_accepts_five_seconds_but_drops_seven_and_gives_the_runner_six(self):
+        clock = Mock()
+        clock.monotonic.return_value = 0
+        times = iter((5, 7))
+        limits = []
+
+        def judge(session, prompt, options):
+            limits.append(options["timeout"])
+            clock.monotonic.return_value += next(times)
+            yield done('{"stated":true}')
+
+        engine = Engine("", None)
+        engine.routed = judge
+        made = ChatModel(engine).router()
+        self.addCleanup(made.close)
+        timings = provider.Timings(model="chat-model")
+        schema = {"type": "object", "properties": {"stated": {"type": "boolean"}}, "required": ["stated"]}
+        with patch.object(router, "time", clock):
+            answers = [made.judge(timings, turn, "Check", {}, schema) for turn in (1, 2)]
+        self.assertEqual((answers, limits), ([{"stated": True}, None], [6, 6]))
+
+    def test_a_request_during_prewarm_starts_its_own_runner_on_either_lane(self):
+        for lane in ("other", "first"):
+            with self.subTest(lane=lane):
+                warming, release = threading.Event(), threading.Event()
+
+                def prewarm(session):
+                    if session is engine.opened[1]:
+                        warming.set()
+                        release.wait(5)
+
+                def answer(session, prompt, options):
+                    if warming.is_set() and session is engine.opened[1] and not release.is_set():
+                        raise HarnessError("run_busy")
+                    yield done(prompt)
+
+                engine = Engine("", answer)
+                connection = ChatModel(engine).connect()
+                try:
+                    with patch.object(FakeSession, "prewarm", prewarm):
+                        stream.create(connection, "chat-model", "", [stream.message("One")], 16, stream_id="first")
+                        self.assertTrue(warming.wait(1))
+                        self.assertEqual(stream.response(connection, time.monotonic() + 1)["status"], "completed")
+                        stream.create(connection, "chat-model", "", [stream.message("Two")], 16, stream_id=lane)
+                        result = stream.response(connection, time.monotonic() + 1)
+                        self.assertEqual(result["status"], "completed", result["error"])
+                        self.assertEqual(engine.opened[2].calls[0]["prompt"], "Two")
+                finally:
+                    connection.close()
+                    release.set()
+                    self.assertTrue(support.wait_for(lambda: all(s.closed for s in engine.opened)))
+
+    def test_a_failed_prewarm_is_closed_and_never_handed_out(self):
+        engine = Engine("", lambda *args: iter([done("OK")]))
+        connection = ChatModel(engine).connect()
+        self.addCleanup(connection.close)
+        with patch.object(FakeSession, "prewarm", side_effect=HarnessError("sdk_startup_timeout")):
+            stream.create(connection, "chat-model", "", [stream.message("One")], 16)
+            self.assertEqual(stream.response(connection, time.monotonic() + 1)["status"], "completed")
+            self.assertTrue(support.wait_for(lambda: len(engine.opened) > 1 and engine.opened[1].closed, timeout=1))
+        stream.create(connection, "chat-model", "", [stream.message("Two")], 16)
+        self.assertEqual(stream.response(connection, time.monotonic() + 1)["status"], "completed")
+        self.assertFalse(engine.opened[1].calls)
+
     def start(self, route, answer, status=200, key=""):
         self.engine, self.events = Engine(route, answer), queue.Queue()
         emit = lambda name, event: self.events.put((name, event))  # noqa: E731
-        self.live = LiveSessions(Guide(emit), emit, lambda: False, lambda: provider.REALTIME, lambda: "zh-Hans", lambda: None,
+        self.live = LiveSessions(Guide(emit), emit, lambda: False, lambda: provider.TERRA, lambda: "zh-Hans", lambda: None,
                                  api_key=lambda: key, character=lambda: "Aster", controller=watched,
                                  chat=lambda: ChatModel(self.engine) if usable(self.engine) else None)
         self.addCleanup(self.live.stop)
@@ -135,6 +200,47 @@ class LiveChatTest(unittest.TestCase):
         self.live.stop()
         self.assertTrue(stopped.wait(3))
         self.assertTrue(support.wait_for(lambda: ["cancelled"] == [row[3] for row in self.engine.metered][1:]))
+
+    def test_dropped_runs_lose_the_picture_and_are_charged_while_the_connection_stays_open(self):
+        started, release, seen = threading.Event(), threading.Event(), []
+
+        def answer(session, prompt, options):
+            started.set()
+            release.wait(3)
+            result = yield from session.use(options, "observation_image", {})
+            seen.append((options["cancelled"](), "content" in result))
+            yield done('["say","New."]' if "New" in prompt else '["say","Old."]')
+
+        engine = Engine("", answer)
+        config = provider.Config("", chat=ChatModel(engine))
+        session = provider.open_session("chat-model", config)
+        self.addCleanup(session.close)
+        self.addCleanup(release.set)
+        output = queue.Queue()
+
+        def read():
+            for event in session.events():
+                output.put(event)
+
+        threading.Thread(target=read, daemon=True).start()
+        session.frame(1, "picture", 400, 300, None, None)
+        for n, drop in enumerate((session.interrupt, lambda: session.cut(1), lambda: session.text("New", "ask")), 1):
+            session.text("Old", "ask")
+            self.assertTrue(started.wait(2))
+            drop()
+            release.set()
+            self.assertTrue(support.wait_for(lambda: config.timings.usage()["drained"] == n))
+            if n < 3:
+                started.clear()
+                release.clear()
+        self.assertTrue(support.wait_for(lambda: config.timings.usage()["responses"] == 4))
+        self.assertEqual(seen.count((True, False)), 3)
+        self.assertEqual(seen.count((False, True)), 1)
+        self.assertEqual(sorted(row[3] for row in engine.metered), ["cancelled"] * 3 + ["completed"])
+        self.assertEqual(config.timings.usage()["input_tokens"], 400)
+        self.assertEqual(output.get(timeout=1).reason, "cut")
+        self.assertEqual(output.get(timeout=1).args, ("New.",))
+        self.assertEqual(output.get(timeout=1).reason, "completed")
 
     def test_a_signed_out_or_blind_chat_model_ends_the_session_with_its_reason(self):
         def signed_out(session, prompt, options):
@@ -225,3 +331,34 @@ class LiveChatTest(unittest.TestCase):
         ChatModel(engine).test()
         [row] = usage.today()["by_call"].items()
         self.assertEqual((row[0], row[1]["calls"], row[1]["output_tokens"], row[1]["cost_usd"]), ("live_voice", 1, 7, .001))
+
+    def test_prefilled_picture_and_prior_answer_reach_the_next_engine_run(self):
+        seen = []
+
+        def answer(session, prompt, options):
+            yield from session.use(options, "observation_image", {})
+            seen.append((session.responses[-1][2]["content"][0]["data"], options["history"], prompt))
+            yield done('["say","Invoices."]')
+
+        engine = Engine("", answer)
+        config = provider.Config("", chat=ChatModel(engine))
+        session = provider.open_session("chat-model", config)
+        self.addCleanup(session.close)
+        output = queue.Queue()
+
+        def read():
+            for event in session.events():
+                output.put(event)
+
+        threading.Thread(target=read, daemon=True).start()
+        session.attend(True)
+        session.frame(1, "picture", 400, 300, None, None)
+        self.assertTrue(support.wait_for(lambda: config.timings.usage()["responses"] == 1))
+        for question in ("Which page?", "Which row?"):
+            session.text(question, "ask")
+            self.assertEqual(output.get(timeout=2).args, ("Invoices.",))
+            self.assertEqual(output.get(timeout=2).reason, "completed")
+            session.interrupt()
+        self.assertEqual([run[0] for run in seen], ["picture", "picture"])
+        self.assertIn("Invoices.", str(seen[1][1:]))
+        self.assertEqual(len(engine.metered), 2)

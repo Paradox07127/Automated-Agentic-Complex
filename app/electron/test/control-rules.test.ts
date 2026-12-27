@@ -36,7 +36,7 @@ async function shell() {
   const helper = { request: async (op: string, p: Record<string, unknown> = {}) => answers[op]?.(p) ?? err('unsupported') };
   const common = { helper: helper as never, blacklist: () => NO_RULES, ownPids: () => [50], panelFocused: () => false,
     now: () => clock, log: () => {} };
-  const live = new LiveStream({ ...common, changed: () => {}, pixels: () => null, measurePage: () => undefined, panel: () => {},
+  const live = new LiveStream({ ...common, pointer: () => ({ x: 0, y: 0 }), changed: () => {}, pixels: () => null, measurePage: () => undefined, panel: () => {},
     notice: () => {}, enabled: () => true, paused: () => false,
     feed: (on) => { feed = on; return () => {}; },
     agentd: { json: async (method, path, body) => {

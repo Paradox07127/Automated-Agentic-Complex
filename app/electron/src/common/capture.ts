@@ -8,11 +8,16 @@ export interface SourceTile {
   bounds: Rect;
 }
 
+/** `windowId`: the one window it hides; a picture that left this window out needs no mask for it. */
+export interface Mask extends Rect { windowId?: number }
+
 export interface RenderRequest {
   tiles: SourceTile[];
   crop: Rect | null;
-  masks: Rect[];
+  masks: Mask[];
   allowed?: Rect[];
+  /** The windows that may show now: a picture taken without one of them keeps its mask over what was under it. */
+  shown: number[];
   side: number;
   purpose: 'desktop' | 'control';
   generation: number;
@@ -56,6 +61,8 @@ export interface VideoPicture {
   width: number;
   height: number;
   at: number;
+  /** The windows it was captured without. */
+  excluded: number[];
 }
 
 export function sameBounds(a: Rect, b: Rect) {
@@ -63,10 +70,10 @@ export function sameBounds(a: Rect, b: Rect) {
 }
 
 /** The masks and allowed areas a purpose draws under from `since`. */
-export interface Cover { since: number; masks: Rect[]; allowed?: Rect[] }
+export interface Cover { since: number; masks: Mask[]; allowed?: Rect[] }
 
 /** Adds the request's cover when it changed, and drops those that ended before `oldest`, the oldest capture still drawable. */
-export function noteCover(history: Cover[], masks: Rect[], allowed: Rect[] | undefined, now: number, oldest: number): Cover[] {
+export function noteCover(history: Cover[], masks: Mask[], allowed: Rect[] | undefined, now: number, oldest: number): Cover[] {
   const last = history.at(-1);
   const next = last && JSON.stringify([last.masks, last.allowed]) === JSON.stringify([masks, allowed]) ? history
     : [...history, { since: last ? now : -Infinity, masks, allowed }];
@@ -77,7 +84,7 @@ export function noteCover(history: Cover[], masks: Rect[], allowed: Rect[] | und
 
 /** When a picture of tiles was captured (each pushed tile's time, undefined for a live track read `now`) and what it is
  * drawn under: every mask in force since then, and each allowed set since then, to be intersected. */
-export function coverFor(history: Cover[], times: (number | undefined)[], now: number): { at: number; masks: Rect[]; allowed: Rect[][] } {
+export function coverFor(history: Cover[], times: (number | undefined)[], now: number): { at: number; masks: Mask[]; allowed: Rect[][] } {
   const at = Math.min(now, ...times.filter(t => t !== undefined));
   let i = history.length - 1;
   while (i > 0 && history[i].since > at) i--;

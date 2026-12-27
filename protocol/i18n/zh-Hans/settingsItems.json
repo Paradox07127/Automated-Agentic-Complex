@@ -134,8 +134,8 @@
       "page": "融入页面"
     },
     "live_provider": {
-      "gpt-realtime-2.1-mini": "Realtime 2.1 Mini",
-      "gpt-realtime-2.1": "Realtime 2.1"
+      "gpt-6-luna": "GPT-6 Luna",
+      "gpt-6.1-terra": "GPT-6.1 Terra"
     },
     "live_scope": {
       "display": "整个屏幕",

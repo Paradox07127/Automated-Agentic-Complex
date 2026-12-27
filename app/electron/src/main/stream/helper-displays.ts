@@ -17,8 +17,7 @@ interface Ports {
   log(line: string): void;
 }
 
-type Frame = VideoPicture & { excluded: number[] };
-type Feed = { drawn?: number[]; latest?: Frame; busy?: boolean };
+type Feed = { drawn?: number[]; latest?: VideoPicture; busy?: boolean };
 type Capture = { displays: number[]; fps: number; exclude: number[]; first?: PromiseWithResolvers<void> };
 
 const FIRST_FRAME_MS = 5000;
@@ -30,6 +29,8 @@ export class HelperDisplays implements MediaReader {
   private stopping?: Promise<unknown>;
   /** The windows the captures are to leave out, sorted. */
   private leave: number[] = [];
+  /** When the capture last moved, in ms since the epoch; Infinity while it moves. */
+  private moved = Infinity;
   /** A display id can be reused while a previous feed's last picture is still being drawn. */
   private readonly feeds = new Map<number, Feed>();
 
@@ -60,10 +61,18 @@ export class HelperDisplays implements MediaReader {
     this.p.page.dispose();
   }
 
-  /** Those of `windowIds` that every shared display's picture leaves out. Other windows to leave out move the captures onto them. */
-  uncaptured(windowIds: number[]): number[] {
-    this.leave = [...new Set(windowIds)].sort((a, b) => a - b);
+  /** The last picture drawn is the screen as it is from then on; Infinity while the capture moves or a newer one is being drawn. */
+  steady(): number {
+    return [...this.feeds.values()].some(f => f.busy) ? Infinity : this.moved;
+  }
+
+  /** Those of `windowIds` that every shared display's picture leaves out. Other windows to leave out move the captures onto them,
+   *  and so does one left out that is among `shown`, the windows that may show. One that has closed does not. */
+  uncaptured(windowIds: number[], shown: number[]): number[] {
     const w = this.wanted;
+    if (!w || !windowIds.every(id => w.exclude.includes(id)) || w.exclude.some(id => shown.includes(id))) {
+      this.leave = [...new Set(windowIds)].sort((a, b) => a - b);
+    }
     if (!w) return [];
     if (JSON.stringify(w.exclude) !== JSON.stringify(this.leave)) void this.capture(w.displays, w.fps).catch(() => {});
     return windowIds.filter(windowId => w.displays.every(id => this.feeds.get(id)?.drawn?.includes(windowId)));
@@ -91,12 +100,14 @@ export class HelperDisplays implements MediaReader {
     if (w && JSON.stringify([w.displays, w.fps, w.exclude]) === JSON.stringify([displays, fps, exclude])) return;
     w?.first?.reject(new Error('capture_failed'));
     const wanted: Capture = this.wanted = { displays, fps, exclude };
+    this.moved = Infinity;
     for (const id of this.feeds.keys()) if (!displays.includes(id) || fps !== w?.fps) this.feeds.delete(id);
     for (const id of displays) if (!this.feeds.has(id)) this.feeds.set(id, {});
     let timer: ReturnType<typeof setTimeout> | undefined;
     try {
       const r = await this.p.helper.request('desktop.start', { displays, ...(exclude.length && { exclude }), max_fps: fps });
       if (this.wanted !== wanted) return;
+      this.moved = Date.now();
       if (!r.ok) {
         this.p.log(`LIVE desktop.start failed displays=${displays} code=${r.error.code}`);
         throw new Error(r.error.code === 'permission_denied' ? 'permission_denied' : 'capture_failed');
@@ -122,11 +133,11 @@ export class HelperDisplays implements MediaReader {
     feed.busy = true;
     try {
       while (feed.latest) {
-        const { excluded, ...picture } = feed.latest;
+        const picture = feed.latest;
         feed.latest = undefined;
         await this.p.page.push(PUSHED_FEED + id, picture);
         if (this.feeds.get(id) !== feed) return;
-        feed.drawn = excluded;
+        feed.drawn = picture.excluded;
         if (this.wanted?.first && this.ready()) this.wanted.first.resolve();
       }
     } catch (error) {

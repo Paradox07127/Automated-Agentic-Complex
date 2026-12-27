@@ -1,31 +1,33 @@
-"""Where a collaboration request goes: only its words and one line of session state leave the device."""
+"""Routing and act judgements on independent lanes of one warm connection."""
 import json
 import threading
 import time
 
-from live import provider, realtime
+from infra.schema import nullable, problems
+from live import provider, stream
 from live.desktop import KINDS
-from live.realtime import receive, send
 
 ROUTES = ("ask", "guide", "act", "handoff", "stop")
 WHEN = ("now", "instead", "after")
 TARGETS = ("app", "website", "search")
 BANS = (*KINDS, "save")
+JUDGE_SECONDS = 3  # OpenAI, before the background engine (usually 2 to 3 s)
+CHAT_JUDGE_SECONDS = 6
 BUDGET = 1.2  # seconds a request waits for the router before she only looks and answers
 
-# A forced function call: the realtime models do not keep to "the first line is one JSON object" in plain text.
-TOOL = {"type": "function", "name": "route", "description": "Say where this request goes. Call it exactly once.",
-        "parameters": {"type": "object", "additionalProperties": False, "required": ["route", "view", "steps", "when"],
+TOOL = {"type": "function", "strict": True, "name": "route", "description": "Say where this request goes. Call it exactly once.",
+        "parameters": {"type": "object", "additionalProperties": False,
+                       "required": ["route", "view", "steps", "target", "each_step", "bans", "when"],
                        "properties": {
             "route": {"type": "string", "enum": list(ROUTES)},
             "view": {"type": "boolean", "description": "true when answering needs the user's screen"},
             "steps": {"type": "string", "enum": ["one", "many"],
                       "description": "many: an act that goes on over several screens until its goal is reached"},
-            "target": {"type": "object", "additionalProperties": False, "required": ["kind", "value"],
+            "target": nullable({"type": "object", "additionalProperties": False, "required": ["kind", "value"],
                        "description": "only for an act that is nothing but opening one app or website, or a search the user wants in the browser",
                        "properties": {"kind": {"type": "string", "enum": list(TARGETS)},
-                                      "value": {"type": "string", "description": "copied from the request, word for word"}}},
-            "each_step": {"type": "boolean", "description": "only when the user speaks of it: true when they want you to ask them before you act, false when they take that back"},
+                                      "value": {"type": "string", "description": "copied from the request, word for word"}}}),
+            "each_step": nullable({"type": "boolean", "description": "only when the user speaks of it: true when they want you to ask them before you act, false when they take that back"}),
             "bans": {"type": "array", "items": {"type": "string", "enum": list(BANS)},
                      "description": "only for an act: what the user told you not to do while you carry it out"},
             "when": {"type": "string", "enum": list(WHEN),
@@ -41,14 +43,14 @@ route:
 If the user forbids acting ("don't click", "only tell me", "I'll do it myself"), never choose "act". A limit on part of a task ("fill it in but don't send it") is still "act", with bans.
 view: true when the request is about something on the screen or needs the screen to carry out. false for general knowledge, chat, and whenever the user forbids looking at the screen.
 steps: "many" for an act of two or more steps: several things to do in order, a count above one, "until X", or a whole task over several screens or fields (finish this setup, fill in this form). "one" for a single action however it is worded (next, continue, close this, click X, scroll down) and for every other route.
-each_step: true when the user wants to be asked, in whatever words, before every step or every click, or before the ordinary step they name. false when they take that back or say to go on without asking. Left out for every other request, when they want it only before something is sent, paid, deleted or given access (that is asked anyway), and when such words are only quoted.
-bans: for an act, every kind the user told you not to do:
+each_step: true when the user wants to be asked, in whatever words, before every step or every click, or before the ordinary step they name. false when they take that back or say to go on without asking. null for every other request, when they want it only before something is sent, paid, deleted or given access (that is asked anyway), and when such words are only quoted.
+bans: for an act, every kind the user told you not to do. Use [] if none.
 - "send": send, post, publish, submit or hand in something.
 - "pay": pay, buy, order, subscribe or transfer money.
 - "delete": delete, empty, uninstall, format, discard changes, or cancel an order, a subscription or an account.
 - "allow": grant a permission or access.
 - "save": save.
-target: only for an "act" that is nothing but opening one app, opening one website or a search the user wants in the browser; otherwise leave it out, also when anything is to be done after opening. value is copied word for word from the request: the app's name, the address or the site's name, or the words to search for.
+target: only for an "act" that is nothing but opening one app, opening one website or a search the user wants in the browser; otherwise null, also when anything is to be done after opening. value is copied word for word from the request: the app's name, the address or the site's name, or the words to search for.
 when: the State line says "idle", or "operating: " and the start of the request you are carrying out right now. When idle, always "now". When operating:
 - "now": a correction, change or addition to what you are doing ("not that one, the left one", "use my work address instead", "make the title bold too").
 - "instead": the user wants you to drop what you are doing at once and do another task ("forget that, open my calendar instead").
@@ -79,116 +81,200 @@ State: operating: 把这个注册表填完 | User: 不对，邮箱填我的工�
 State: operating: 点击保存草稿 | User: 这个按钮是干什么的 -> ask, view true, steps one, when after
 State: operating: fill in the signup form | User: When you're done, open my calendar -> act, view false, steps one, when after"""
 
-SESSION = {"type": "realtime", "output_modalities": ["text"], "instructions": INSTRUCTIONS,
-           "reasoning": {"effort": "minimal"}, "max_output_tokens": 200,
-           "tools": [TOOL], "tool_choice": {"type": "function", "name": "route"},
-           "audio": {"input": {"format": {"type": "audio/pcm", "rate": 24000}, "turn_detection": None}}}
 
-
-def parse(arguments):
-    """The call's arguments, strictly; None when anything is missing or wrong."""
+def parse(arguments, schema=TOOL["parameters"]):
     try:
         value = json.loads(arguments)
     except ValueError:
         return None
-    if not isinstance(value, dict) or set(value) - {"steps", "when", "target", "each_step", "bans"} != {"route", "view"} or \
-            value["route"] not in ROUTES or not isinstance(value["view"], bool) or value.get("steps", "one") not in ("one", "many") or \
-            value.get("when", "now") not in WHEN or not _target(value.get("target")) or \
-            not isinstance(value.get("each_step", False), bool) or \
-            not isinstance(value.get("bans", []), list) or any(kind not in BANS for kind in value.get("bans", [])):
+    if any(problems(schema, value)):
         return None
-    return value
-
-
-def _target(value):
-    return value is None or isinstance(value, dict) and set(value) == {"kind", "value"} and value["kind"] in TARGETS and \
-        isinstance(value["value"], str)
+    return {key: item for key, item in value.items() if item is not None}
 
 
 class Router:
-    def __init__(self, key, model=provider.MINI, connect=realtime._connect, budget=BUDGET):
+    def __init__(self, key, model=provider.LUNA, connect=stream.connect, budget=BUDGET):
         self._key, self._model, self._connect, self.budget = key, model, connect, budget
-        self._calls = threading.Lock()  # one response at a time on the connection
         self._state = threading.Condition()
         self._ws = None
-        self._opening = self._closed = False
+        self._pending = {}  # socket -> lanes, None while connecting
+        self._closed = False
         self._usage = dict.fromkeys(("router_requests", "router_responses", "router_input_tokens",
                                      "router_output_tokens", "router_cached_tokens"), 0)
-        self._open()
+        with self._state:
+            self._open()
+        threading.Thread(target=self._expire, name="live-router-expire", daemon=True).start()
 
     def _open(self):
-        with self._state:
-            if self._ws is not None or self._opening or self._closed:
-                return
-            self._opening = True
-        threading.Thread(target=self._connecting, name="live-router", daemon=True).start()
+        if self._ws not in self._pending:
+            self._pending[None] = {}
+            threading.Thread(target=self._read, name="live-router", daemon=True).start()
+        return self._pending[self._ws]
 
-    def _connecting(self):
+    def _drop(self, ws):
+        pending = self._pending.pop(ws)
+        for call in pending.values():
+            call["answer"] = None
+        pending.clear()
+        if ws is self._ws:
+            self._ws = None
+        self._state.notify_all()
+        if ws is not None:
+            threading.Thread(target=ws.close, name="live-router-close", daemon=True).start()
+
+    def _read(self):
         ws = None
         try:
-            ws = self._connect(self._key, self._model)
-            realtime.handshake(ws, SESSION)
-        except Exception:
-            if ws is not None:
-                ws.close()
-            ws = None
-        with self._state:
-            self._opening = False
-            if not self._closed:
-                self._ws, ws = ws, None
-            self._state.notify_all()
-        if ws is not None:
-            ws.close()
-
-    def route(self, text, state, timeout=BUDGET):
-        deadline = time.monotonic() + timeout
-        if not self._calls.acquire(timeout=timeout):
-            return None
-        try:
-            self._open()
+            ws = self._connect(self._key)
             with self._state:
-                self._state.wait_for(lambda: self._ws is not None or not self._opening or self._closed,
-                                     max(0, deadline - time.monotonic()))
-                ws = None if self._closed else self._ws
-            if ws is None or time.monotonic() >= deadline:
-                return None
+                if self._closed:
+                    threading.Thread(target=ws.close, name="live-router-close", daemon=True).start()
+                    return
+                self._ws = ws
+                self._pending[ws] = pending = self._pending.pop(None)
+                threading.Thread(target=self._write, args=(ws, pending), name="live-router-send", daemon=True).start()
+            while True:
+                event = json.loads(ws.recv())
+                kind = event["type"]
+                if kind not in stream.TERMINAL and kind != "error":
+                    continue
+                result = event.get("response") or {}
+                lane = event.get("stream_id") or result.get("stream_id")
+                with self._state:
+                    if ws not in self._pending:
+                        return
+                    if lane is None and len(pending) == 1:
+                        lane = next(iter(pending))
+                    if kind == "error" and lane is None:
+                        raise provider.ProviderError(stream.error_code(event))
+                    call = pending[lane]
+                    self._sent(call)
+                    if kind == "error":
+                        if len(pending) == 1:
+                            raise provider.ProviderError(stream.error_code(event))
+                        call["answer"] = None
+                        del pending[lane]
+                        self._state.notify_all()
+                        continue
+                    usage = result.get("usage") or {}
+                    tool = call["tool"]
+                    if call["timings"]:
+                        call["timings"].charge(usage, turn=call["revision"], status=kind.split(".")[1], model=call["model"])
+                    else:
+                        self._usage["router_responses"] += 1
+                        self._usage["router_input_tokens"] += usage.get("input_tokens", 0)
+                        self._usage["router_output_tokens"] += usage.get("output_tokens", 0)
+                        self._usage["router_cached_tokens"] += (usage.get("input_tokens_details") or {}).get("cached_tokens", 0)
+                    calls = [item["arguments"] for item in result.get("output") or []
+                             if item["type"] == "function_call" and item["name"] == tool["name"]]
+                    if "answer" not in call:
+                        call["answer"] = parse(calls[0], tool["parameters"]) if kind == "response.completed" and len(calls) == 1 else None
+                    del pending[lane]
+                    self._state.notify_all()
+        except Exception:
+            with self._state:
+                if ws in self._pending:
+                    self._drop(ws)
+
+    def _sent(self, call):
+        # Either the write or its reply can reach the lock first.
+        if "request" in call:
+            del call["request"]
+            if call["timings"]:
+                call["timings"].count(turn=call["revision"], requests=1)
+            else:
+                self._usage["router_requests"] += 1
+
+    def _write(self, ws, pending):
+        while True:
+            with self._state:
+                if ws not in self._pending:
+                    return
+                for lane, call in pending.items():
+                    if call.get("request") and time.monotonic() < call["deadline"]:
+                        break
+                else:
+                    self._state.wait()
+                    continue
+                # The request holds queued input, is None during send, and is removed once counted.
+                instructions, text = call["request"]
+                call["request"] = None
+                tool = call["tool"]
             try:
-                return self._ask(ws, text, state, deadline)
+                stream.create(ws, call["model"], instructions, [stream.message(text)], 200,
+                              stream_id=lane, tools=[tool], tool_choice={"type": "function", "name": tool["name"]})
             except Exception:
                 with self._state:
-                    if self._ws is ws:
-                        self._ws = None
-                threading.Thread(target=ws.close, name="live-router-close", daemon=True).start()
-                return None
-        finally:
-            self._calls.release()
+                    if pending.get(lane) is call:
+                        self._drop(ws)
+                        return
+            else:
+                with self._state:
+                    if pending.get(lane) is call:
+                        self._sent(call)
+            del instructions, text
 
-    def _ask(self, ws, text, state, deadline):
-        send(ws, "response.create", response={"conversation": "none", "output_modalities": ["text"], "input": [
-            {"type": "message", "role": "user", "content": [
-                {"type": "input_text", "text": f"State: {state}\nUser: {text}"}]}]})
-        self._count(router_requests=1)
-        while True:
-            event = receive(ws, deadline)
-            kind = event["type"]
-            if kind == "error":
-                raise provider.ProviderError("realtime_error")
-            if kind == "response.done":
-                response = event.get("response") or {}
-                usage = response.get("usage") or {}
-                self._count(router_responses=1, router_input_tokens=usage.get("input_tokens") or 0,
-                            router_output_tokens=usage.get("output_tokens") or 0,
-                            router_cached_tokens=(usage.get("input_token_details") or {}).get("cached_tokens") or 0)
-                calls = [item.get("arguments") or "" for item in response.get("output") or []
-                         if item.get("type") == "function_call" and item.get("name") == "route"]
-                if response.get("status") != "completed":
-                    return None
-                return parse(calls[0]) if len(calls) == 1 else None
-
-    def _count(self, **values):
+    def _expire(self):
         with self._state:
-            for key, value in values.items():
-                self._usage[key] += value
+            while not self._closed:
+                deadline = None
+                for ws, pending in list(self._pending.items()):
+                    fresh = None
+                    for lane, call in list(pending.items()):
+                        until = call["deadline"]
+                        if until > time.monotonic():
+                            deadline = until if deadline is None else min(deadline, until)
+                            continue
+                        call["answer"] = None
+                        if call.get("request"):
+                            del pending[lane]
+                        elif ws is self._ws:
+                            # Late replies carry only a lane name. Reuse it on a fresh connection.
+                            self._ws = None
+                            fresh = self._open()
+                        self._state.notify_all()
+                    if fresh is not None:
+                        for lane, call in list(pending.items()):
+                            if call.get("request"):
+                                fresh[lane] = pending.pop(lane)
+                    if ws is not self._ws and all("answer" in call for call in pending.values()):
+                        self._drop(ws)
+                self._state.wait(None if deadline is None else max(0, deadline - time.monotonic()))
+
+    def route(self, text, state, timeout=BUDGET, draft=None):
+        return self._call(self._model, INSTRUCTIONS, f"State: {state}\nUser: {text}", TOOL, timeout, draft=draft)
+
+    def judge(self, timings, revision, instructions, evidence, schema):
+        tool = {"type": "function", "name": "judge", "description": "Give your answer. Call it exactly once.",
+                "strict": True, "parameters": schema}
+        return self._call(provider.TERRA if self._key else timings.model, instructions, json.dumps(evidence, ensure_ascii=False),
+                          tool, JUDGE_SECONDS if self._key else CHAT_JUDGE_SECONDS, timings=timings, revision=revision)
+
+    def _call(self, model, instructions, text, tool, timeout, *, draft=None, timings=None, revision=None):
+        deadline = time.monotonic() + timeout
+        with self._state:
+            if self._closed:
+                return None
+            if draft is not None:
+                for pending in self._pending.values():
+                    for lane, older in list(pending.items()):
+                        if older["draft"] == draft:
+                            older["answer"] = None
+                            if older.get("request"):
+                                del pending[lane]
+                self._state.notify_all()
+            pending = self._open()
+            if len(pending) == len(stream.LANES) and all("answer" in other for other in pending.values()):
+                self._drop(self._ws)
+                pending = self._open()
+            lane = next((name for name in stream.LANES if name not in pending), None)
+            if lane is None:
+                return None
+            pending[lane] = call = {"draft": draft, "tool": tool, "model": model,
+                                    "timings": timings, "revision": revision, "deadline": deadline, "request": (instructions, text)}
+            self._state.notify_all()
+            self._state.wait_for(lambda: "answer" in call)
+            return call["answer"] if time.monotonic() < deadline else None
 
     def usage(self):
         with self._state:
@@ -197,7 +283,6 @@ class Router:
     def close(self):
         with self._state:
             self._closed = True
-            ws, self._ws = self._ws, None
             self._state.notify_all()
-        if ws is not None:
-            ws.close()
+            for ws in list(self._pending):
+                self._drop(ws)

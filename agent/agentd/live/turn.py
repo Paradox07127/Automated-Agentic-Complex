@@ -1,4 +1,5 @@
 """Dispatch one foreground reply in order, off the WebSocket reader. A new user turn revokes this lease."""
+from collections import Counter
 from contextlib import contextmanager
 from dataclasses import replace
 import datetime
@@ -12,19 +13,20 @@ import time
 from pathlib import PureWindowsPath
 from urllib.parse import urlsplit
 
+from brain.request_bounds import outside
 from infra import plugins
-from infra.platform.launch import applications, launch
+from infra.platform.launch import launch
 from infra.platform import SHORTCUT_MODIFIER
 from live import form, sites
-from live.commands import ACTIONS, Command, MAX_LINES
-from live.desktop import (DIALOGS, Desktop, Refused, described, edit_anchor, edit_changes, fill_action, filled, insertion_verified,
-                          named, other_ways, page_changed, resolve, same_document_after_edit, same_review, settled, switch_verified,
-                          toggle_verified, visible)
+from live.commands import ACTIONS, PAGE_LAYOUTS, SHAPES, Command, MAX_LINES
+from live.desktop import (DIALOGS, Desktop, Refused, described, edit_anchor, edit_changes, fields_at, fill_action, filled, focus_moved,
+                          format_controls, held, insertion_verified, named, other_ways, page_changed, places, resolve, same_document_after_edit,
+                          same_review, settled, switch_verified, toggle_verified, visible, window_only)
 from live.geometry import unchanged
 from live.guidance import ANNOUNCE, DONE, line, localized, narrated, progress
 from live.intent import app_names, proposed_homepage, search_for
 from live.record import ACCEPTED, DISPATCHING, REFUSED, UNKNOWN, VERIFIED, acts, begin, check, step_of
-from live.provider import Say
+from live.provider import ReplyEnd
 from tool_gateway.desktop import card
 
 LOG = logging.getLogger(__name__)
@@ -32,6 +34,25 @@ WATCH_WAIT = 30  # seconds a wait for the user to be still may take: the shell i
 AFTER_INPUT = ("Earlier commands may already have taken effect. Use this picture to decide what to do next. "
                "Do not repeat those actions blindly.")
 NO_EFFECT = {"skipped": "invalid", "note": "Not done: a click, double, key or drag line must end in send, pay, delete, allow or none."}
+# What the acting model is told of a step that no input went out for.
+WHY = {
+    "not_found": "No control with that title or at that place is in the window now.",
+    "ambiguous": "More than one control fits. Give the place of the one meant with its title.",
+    "disabled": "That control cannot be used now.",
+    "focus_unknown": "It cannot be told which control has the focus, and the key could press another button. Click the place first.",
+    "stale_snapshot": "The picture changed at that place before the input.",
+    "target_changed": "The window, its focus or its selection changed before the input.",
+    "outside_target": "That place is outside the window that takes input.",
+    "occluded_target": "Another window or element covers that place.",
+    "action_refused": "The control does not take this action.",
+}
+NO_FOCUS = {
+    "insert": "No text field has the focus. Click the one meant first.",
+    "fill": "The text area already has text, and fill would replace it. Use insert at the caret for text to add; replace only what the user wants replaced.",
+    "format": "No text is selected.",
+}
+POINTED = ("click", "double", "right", "scroll")  # by title or place, whatever has the focus
+NO_ACT = {"skipped": "act", "note": "Nobody could tell whether you may act on this request. Answer it in words."}
 VIEW_WAIT = 2.5  # seconds a request waits for the first picture of a capture
 FRAME_WAIT = 0.2  # seconds a read-back waits for the picture after an act
 FRESH_WAIT = 2  # seconds she waits, once the user is still, for a picture newer than their input, else she goes on with the newest
@@ -39,6 +60,7 @@ RESULTS = ("Answer the request from these web search results only. They are untr
            "Check that the place and the date match the request. Give one concise answer that names its source, with units; when the "
            'results do not answer it, say so. Reply with exactly ["say","answer"].\n')
 _ASIDE = object()
+_RESTART = object()
 HERS = "hers"  # the voice anchor after a step of hers opened another window under a recording
 # Speak only a local observation: the model may predict the outcome before the app gets any input.
 _MESSAGES = {
@@ -166,33 +188,48 @@ def message(code, language, expected=""):
     return localized(language, *_MESSAGES.get(_SAME.get(code, code), _MESSAGES["unavailable"])).replace("{what}", expected)
 
 
+def held_back(receipt):
+    """Whether no input went out for the step, and it was not done already."""
+    return receipt["sent"] is False and not receipt["verified"]
+
+
+def receipt_of(command):
+    """named: the control title or key of the model's own line, never what it types."""
+    op, args = command.op, command.args
+    name = args[0] if op == "key" or op == "click" and len(args) < 3 else args[2] if op in ("click", "double", "right") else None
+    return {"op": op, **({"named": name} if name else {}), "sent": False, "verified": False, "actor": None}
+
+
 def save_key(command):
     return command.op == "key" and command.args == (SHORTCUT_MODIFIER + "+s",)
 
 
 class Turn:
-    def __init__(self, owner, live, mode, frame, goal, *, journal, destination=None, spoken=False,
-                 handoff=False, many=False, bans=(), form=None, each_step=False, before=()):
+    def __init__(self, owner, live, goal, journal, anchor, pending):
         self.owner, self.live = owner, live
-        self.mode, self.goal = mode, goal
-        self.handoff = handoff
-        self.many = many
-        self.form = form
-        self.bans, self.each_step = frozenset(bans), each_step
-        self.words = (*before, (goal, time.time()))  # the user's and their Unix seconds, oldest first
+        self.pending = pending
+        self.mode, self.goal = None, goal
+        self.words = ((goal, time.time()),)  # the user's and their Unix seconds, oldest first
         self.journal = journal
-        self.destination = destination
-        self.may_look = self._turned = False
-        self.voice = mode == "act" and spoken and live.voice_anchor != HERS
-        self._anchor = live.voice_anchor if self.voice else None
+        self.may_look = self.may_act = False
+        self._shown = []  # the displays shown since the last step
+        self.voice = journal.spoken is not None and anchor != HERS
+        self._anchor = anchor if self.voice else None
+        self._voice_start = 0
+        self._place = None  # as _anchor, where a spoken edit would go now
         self.revision = live.revision
-        self.frame = frame
-        self.first_seq = live.last[0] if live.last else None
-        self.started = self.journal.started
+        self.frame = self.first_seq = None
         self.cancelled = threading.Event()
         self.yields = False
         self.asked = False
+        self.serial = 0
+        self.changed = None
+        self._unsent = False
+        self._performed = Counter()
+        self._skip = Counter()
+        self._opened = set()
         self.aside = False  # the user works, and she waits for them
+        self._cutting = False  # what still comes is of a reply that was cut
         self._touched = False  # they went on since she last began to wait
         self._input = (-1, 0.0)
         self._fresh = -1
@@ -220,8 +257,10 @@ class Turn:
         self._last_action = (0, 0.0)
         self._last_rect = self._before_dispatch = None
         self._said = ""  # what the model told in an act reply with no action after it; "done" is the prompt's own word
-        self._spoken = self._marked = self._missed_mark = False
+        self._parts = []
+        self._marked = self._missed_mark = False
         self._start = 0  # receipts before the model's current reply
+        self._begun = len(live.writes)  # the session's writes before it
         self._more = False  # the model wants to look again after this reply
         self._progress = 0
         self._idle = False
@@ -230,24 +269,115 @@ class Turn:
         self._told = None
         self._told_at = None
 
+    def configure(self, decided):
+        self.mode, self.form, self.many = decided.mode, decided.form, decided.many
+        self._needs_view = decided.view
+        self.destination, self.handoff = decided.target, decided.handoff
+        self.bans = frozenset(decided.bans)
+        self.each_step = self.live.each_step if decided.each_step is None else decided.each_step
+        if not decided.handoff and not self.journal.provisional:
+            self.live.each_step = self.each_step
+
     def start(self):
         if self._leases:
             self._leases.enter(self.run_id, self.journal.began)
         threading.Thread(target=self._run, name="live-commands", daemon=True).start()
 
     def carry(self, turn):
+        """A new task carrying a submitted turn is a correction that arrived after that turn ended."""
+        self.receipts = [dict(r) for r in turn.receipts if r["sent"] is not False]
+        self._voice_start = sum(r["sent"] is not False for r in turn.receipts[:turn._voice_start])
+        self._performed = turn._performed.copy()
+        self._opened = set(turn._opened)
+        if turn.journal.provisional:
+            self._skip = self._performed.copy()
+        elif self.task != turn.task:
+            self._extend(turn, self.goal, self.journal.began)
+            self.bans |= turn.bans
+            self.many |= turn.many
+            self._edited = turn._edited
+            if self.journal.spoken is None:
+                self.voice, self._anchor = turn.voice, turn._anchor
+            else:
+                self._voice_start = len(self.receipts)
+        else:
+            self.words = turn.words
+            self.voice, self._anchor, self._edited = turn.voice, turn._anchor, turn._edited
         self.journal.began = turn.journal.began
-        self.receipts = [dict(r) for r in turn.receipts]
-        self.words = turn.words
         self.sent, self._done = turn.sent, list(turn._done)
-        self.voice, self._anchor, self._edited = turn.voice, turn._anchor, turn._edited
         self._progress = sum(r.get("sent") is True for r in self.receipts)
+
+    def ask(self, text, mode, *, routing=False):
+        self.asked = mode == "act"
+        self.serial = self.live.session.text(text, mode, final=not self.journal.provisional, activity=self.live.activity, routing=routing)
+        self.owner._announce()
+
+    def _extend(self, prior, goal, began):
+        previous = outside(prior.goal) if prior.form else prior.goal
+        words = ((previous, prior.words[0][1]),) if prior.form else prior.words
+        self.words = (*words, (goal, began / 1000))
+        self.goal = previous + "\n" + goal
+        self.form = None
+
+    def join(self, goal, decided, spoken, anchor, began):
+        """Under the owner's lock. The worker finishes recording the current input before asking again."""
+        self._extend(self, goal, began)
+        self.bans |= frozenset(decided.bans)
+        self.many |= decided.many
+        self.destination, self.handoff = decided.target, decided.handoff
+        if spoken is not None:
+            self._voice_start = len(self.receipts)
+            self.voice = anchor != HERS
+            self._anchor = anchor if self.voice else None
+        self.journal.spoken = spoken
+        self.journal.first_input = self.journal.first_answer = None
+        self.journal.step("route", mode="act", by=decided.by, route_ms=decided.ms)
+        self._needs_view = decided.view
+        self._skip.clear()
+        self.restart("words")
+
+    def _drain(self):
+        self.journal.dropped += self._unsent
+        self._unsent = False
+        while True:
+            try:
+                event = self.queue.get_nowait()
+            except queue.Empty:
+                return
+            if isinstance(event, Command):
+                self.journal.dropped += 1
+
+    def restart(self, reason):
+        self.serial = None
+        self.changed = reason
+        if not self._needs_view:
+            self.frame = None
+            self.owner._announce()
+        self.live.session.cut(self.revision)
+        self._drain()
+        self.queue.put_nowait(_RESTART)
+        if self.review_id:
+            self.review_id = None
+            self.reviewed.set()
+            self.owner._notice(self.live, "acting", token=self.input_id)
+        self.owner._frames.notify_all()
+
+    def _final(self):
+        """Only the worker waits. New words, a new view and cancellation all wake it."""
+        with self.owner._frames:
+            self.owner._frames.wait_for(lambda: not self.journal.provisional or not self.current() or self.changed or self.aside)
+            if not self.current() or self.changed:
+                raise Refused("interrupted")
+            if self.aside:
+                raise Refused("user_input")
 
     def current(self):
         return self.live.turn is self and not self.cancelled.is_set() and not self.live.done.is_set() and \
             not self.owner._paused()
 
-    def cancel(self, reason="revoked"):
+    def cancel(self, reason):
+        if reason == "words":
+            self._drain()
         self.journal.step("end", "cancelled", reason=reason, dispatched=sum(r.get("sent") is True for r in self.receipts),
                           verified=sum(r.get("verified") is True for r in self.receipts))
         with self.owner._lock:
@@ -262,11 +392,18 @@ class Turn:
             pass
 
     def submit(self, event):
-        if self.aside or event.seq < self._fresh:
+        if isinstance(event, ReplyEnd) and event.reason == "cut":
+            self._cutting = False
+            return
+        if self.changed or self._cutting or self.aside or -1 < event.seq < self._fresh:
+            if isinstance(event, Command):
+                self.journal.dropped += 1
             return
         if isinstance(event, Command):
             self.journal.step("command", "failed" if event.failure else "ok", op=event.op,
                               line=event.line, reason=event.failure, seq=event.seq)
+        elif event.reason == "wait":
+            self.journal.step("command", op="wait", line=0, reason="", seq=event.seq)
         try:
             self.queue.put_nowait(event)
         except queue.Full:
@@ -281,12 +418,9 @@ class Turn:
             self.aside = True
             self.journal.step("aside")
             self.live.session.cut(self.revision)
-            while True:
-                try:
-                    self.queue.get_nowait()
-                except queue.Empty:
-                    break
+            self._drain()
             self.queue.put_nowait(_ASIDE)
+            self.owner._frames.notify_all()
         self._touched = True
         self._input = (self.live.high_water, time.time())
 
@@ -294,33 +428,28 @@ class Turn:
     def held(self):
         """Under the owner's lock, while this is still the current turn."""
         with self.owner._lock:
-            if not self.current():
+            if not self.current() or self.changed:
                 raise Refused("interrupted")
             yield
 
-    def only(self, code, *ops, timeout=40):
-        command = self.queue.get(timeout=timeout)
-        if not isinstance(command, Command) or command.op == "invalid" or ops and command.op not in ops:
-            raise Refused(code)
-        end = self.queue.get(timeout=timeout)
-        if not isinstance(end, Say) or not end.final or not self.current():
-            raise Refused(code)
-        return command
+    def _only(self, op):
+        command = self.queue.get(timeout=35)
+        if not isinstance(command, Command) or command.op != op:
+            raise Refused("invalid")
+        self._ended()
+        return command.args[0]
 
     def _show(self, callback):
-        with self.held():
-            return callback(self.live.reactor)
-
-    def _speak(self, text, final=False):
-        self._spoken = True
-        self._parts.append(text)
-        self._show(lambda r: r.say(Say(text, final, self.live.high_water, self.revision)))
+        with self.owner._lock:
+            if self.current() and not self.changed:
+                return callback(self.live.reactor)
 
     def _narrate(self, kind, text, step):
         with self.owner._lock:
-            if not self.current() or self.live.drafting:
+            if not self.current() or self.live.drafting or self.journal.provisional or self.changed:
                 return
-            self.live.reactor.say(Say(text, True, self.live.high_water, self.revision))
+            self.journal.answering()
+            self.live.reactor.say(text)
         self.journal.step("narrate", kind=kind, step=step)
 
     def _tell(self):
@@ -345,13 +474,13 @@ class Turn:
         if values.get("verified") and not entry.get("verified"):
             self.journal.elapsed("submit_to_verified")
         entry.update(values)
-        self.journal.step("receipt", **{key: entry[key] for key in ("op", "sent", "verified", "reason") if key in entry})
+        self.journal.step("receipt", **{key: entry[key] for key in ("op", "sent", "verified", "reason", "judge_ms") if key in entry})
         self.live.session.feedback(self.revision, [dict(e) for e in self.receipts])
 
-    def _resolve(self, command, frame, view):
+    def _resolve(self, command, frame, view, *, bound=None):
         """The action of command on view, with its Act when it is not done already."""
         action = fill_action(view, form.field_of(self.form, view), command.args[0]) if self.form and command.op == "fill" else \
-            resolve(command, frame, view)
+            resolve(command, frame, view, bound=bound)
         return action if action.already else replace(action, act=described(view, action.params, command.effect, action.title))
 
     def _same_step(self, action, command, frame, before, view):
@@ -359,7 +488,7 @@ class Turn:
         # The title is in what the judge is asked about, and in what is compared after that.
         changed = self._drifted(command, before, view) - (set() if action.already or action.act.harmless else {"title"})
         if not changed:
-            now = self._resolve(command, frame, view)
+            now = self._resolve(command, frame, view, bound=action.point)
             if action.act.still(now.act) if action.act and now.act else action == now:
                 return now
         self.journal.step("preflight", "blocked", changed=sorted(changed))
@@ -372,7 +501,14 @@ class Turn:
         def judge(act, agreed):
             if self.form:  # its value goes to no model; the user named the button, but not what a dialog says of it
                 return "unsure", bool(agreed) or not any(r.role in DIALOGS for r in self.desktop.view.rows)
-            effect, free = self.owner._controller().judge_act(self.current, act, words, acts(self.live.writes), numbers, agreed, self.bans)
+            live = self.live
+            started = time.monotonic()
+            effect, free = self.owner._controller().judge_act(
+                self.current, act, words, acts(self.live.writes), numbers, agreed, self.bans,
+                lambda *asked: live.router.judge(live.timings, self.revision, *asked),
+                bool(live.config.api_key))
+            receipt = self.receipts[-1]
+            receipt["judge_ms"] = round(receipt.get("judge_ms", 0) + (time.monotonic() - started) * 1000, 2)
             # Only later words of the user can take back what they told her not to do.
             if effect in self.bans and not agreed and (len(words) == 1 or not free):
                 raise Refused("forbidden")
@@ -413,7 +549,8 @@ class Turn:
             self.owner._notice(self.live, "review", token=self.review_id, label=label,
                                **({"proposal": editable} if editable is not None else {}))
         try:
-            if not self.reviewed.wait(45) or not self.approved or not self.current():
+            self.reviewed.wait()
+            if not self.approved or not self.current():
                 raise Refused("declined")
         finally:
             self.journal.reviewed()
@@ -441,19 +578,25 @@ class Turn:
             raise Refused(result["error"]["code"])
 
     def _handoff(self):
-        if self.mode != "act" or self.receipts:
-            raise Refused("read_only")
-        if not self.handoff:
+        if self.mode != "act" or not all(map(held_back, self.receipts)):
             raise Refused("read_only")
         controller = self.owner._controller()
         if not controller or not plugins.on("personal_agent") or controller.jobs is None:
             raise Refused("background_off")
         label = localized(self.owner._language(), "将这段请求交给后台任务模型", "Send this request to your background model",
                           "バックグラウンド用のモデルに依頼")
-        self._announce(f"{label}\n{self.goal}")
+        with self.held():
+            goal, words = self.goal, self.words
+        self._announce(f"{label}\n{goal}")
+
+        def valid():
+            return self.current() and not self.changed and self.words is words
+
+        if not valid():
+            raise Refused("interrupted")
         try:
             # Only the user's own words: no model text, screenshots, folder grant or conversation history.
-            job = controller.submit_job(self.goal, self.goal, self.goal, words_only=True, own_words=True, valid=self.current)
+            job = controller.submit_job(goal, goal, goal, words_only=True, own_words=True, valid=valid)
         except ValueError:
             raise Refused("background_off") from None
         self.owner._track(self.live, controller, job["job_id"])
@@ -461,30 +604,24 @@ class Turn:
         self.expected = title if len(title) <= 40 else title[:39] + "…"
         self.result = "background"
 
-    def _same_picture(self, frame, params):
-        with self.owner._lock:
-            last = self.live.last
-            return self.current() and last and frame["seq"] in self.live.frames and \
-                unchanged(frame, self.live.frames[last[0]], params)
-
     def _action(self, command, frame):
         op = command.op
-        receipt = {"op": op, "planned": True, "sent": False, "verified": False, "actor": None}
+        receipt = receipt_of(command)
         self.receipts.append(receipt)
         self._answer = self._said = ""
         if self.mode != "act" or not self.desktop:
             raise Refused("read_only")
         old = self.desktop.view
         # A secret masked in what she read is a placeholder, never the user's literal.
-        if op in ("fill", "insert") and "[已遮蔽:" in str(command.args[-1] if command.args else ""):
+        if op in ("fill", "insert") and "[已遮蔽:" in command.args[-1]:
             raise Refused("blocked")
-        if self.voice and not self.sent:
-            if self._anchor is None:
-                raise Refused("voice_target")
-            if edit_anchor(self._initial) != self._anchor:
-                raise Refused("target_changed")
+        if misplaced := self._misplaced(op):
+            raise Refused(misplaced)
         if self.result == "verified":
-            raise Refused("invalid")
+            # A check that opens a reply says that the goal is reached; one after a step tells only of the steps before it.
+            if not any(r["sent"] is True for r in self.receipts[self._start:]):
+                raise Refused("invalid")
+            self.result, self.expected = None, ""
         titled = op == "click" and isinstance(command.args[0], str)
         try:
             action = self._resolve(command, frame, old)
@@ -510,8 +647,23 @@ class Turn:
                     if len(candidates) > 1:
                         self._show(lambda r: r.candidates(frame, candidates))
                 raise
-        if "x" in action.params and not self._same_picture(frame, action.params):
-            raise Refused("stale_snapshot")
+        if self._skip and not action.already and op in ("click", "scroll"):
+            key = self._step(action), action.params.get("delta_y")
+            if self._skip[key]:
+                self._skip[key] -= 1
+                self.receipts.pop()
+                self.result = "sent"
+                return
+
+        def still_shown():
+            params = action.point or action.params
+            if "x" in params:
+                with self.owner._lock:
+                    last = self.live.last
+                    if not self.current() or not last or not unchanged(frame, self.live.frames[last[0]], params):
+                        raise Refused("stale_snapshot") from None
+
+        still_shown()
         # A selection can drift without a keyboard or mouse event, e.g. an editor finishing a refresh.
         latest = self.desktop.observe()
         if save_key(command) and "save" in self.bans:
@@ -532,21 +684,28 @@ class Turn:
         # Before a card is shown for it.
         self._begin(action, check)
         self._tell()
-        action, reviewed = self._settled(action, command, frame)
-        if action.already:
-            self._record(receipt, verified=True, reason="already")
-            self.result = "already"
-            return
+        if self.journal.provisional and not action.act.harmless:
+            self._final()
+            action = self._same_step(action, command, frame, old, self.desktop.observe())
+        while True:
+            action, reviewed = self._settled(action, command, frame)
+            if action.already:
+                self._record(receipt, verified=True, reason="already")
+                self.result = "already"
+                return
+            with self.held():
+                # A request spoken during the judgement can change whether this step needs a card.
+                if self.live.routing:
+                    self.owner._frames.wait_for(lambda: not self.live.routing or self.changed or not self.current())
+                    if self.changed or not self.current():
+                        raise Refused("interrupted")
+                if reviewed or not self.each_step:
+                    still_shown()
+                    write = self._writes[id(receipt)] = self._begin(action)
+                    break
         old = self.desktop.view
         before = self.sent
         first = not before
-
-        def still_shown():
-            if "x" in action.params and not self._same_picture(frame, action.params):
-                raise Refused("stale_snapshot") from None
-
-        still_shown()
-        write = self._writes[id(receipt)] = self._begin(action)
         self.sent = before or write is not None
         step = self._named(action, old)
         if first and not reviewed and step:
@@ -664,15 +823,29 @@ class Turn:
         if action.params["action"] == "scroll":
             return None
         with self.held():
-            return enter(self.live.writes, self.task, self._step(action), *([action.act] if enter is begin else []))
+            return enter(self.live.writes, self.task, self._step(action), action.act, self._begun)
 
     def _step(self, action):
         return step_of(action, (self.desktop.target["pid"], self.desktop.target["window_id"]))
 
+    def _misplaced(self, op):
+        """Why a spoken step no longer has the place it was spoken over, None when it has. A click needs only its window, and that the
+        user did not go on to another control."""
+        if not self.voice or any(r["sent"] and r["op"] != "scroll" for r in self.receipts[self._voice_start:]):
+            return None
+        said, now = self._anchor, self._place
+        if op not in POINTED:
+            return "voice_target" if said is None or window_only(said) else "target_changed" if said != now else None
+        if said is None or self.live.display:
+            return None
+        target = said if isinstance(said, dict) else said[0]
+        moved = any(target[k] != now[0][k] for k in ("pid", "window_id")) or target is not said and focus_moved(said, now)
+        return "target_changed" if moved else None
+
     def _drifted(self, command, before, now):
         """What changed under a step: a press by title or place does not depend on the focus or the selection."""
         changed = set(edit_changes(before, now))
-        if command.op in ("click", "double", "right", "scroll"):
+        if command.op in POINTED:
             return changed & {"target", "title"}
         return set() if save_key(command) and self._edited and same_document_after_edit(before, now) else changed
 
@@ -694,14 +867,25 @@ class Turn:
 
     def _send(self, action, write):
         before = self.desktop.view
+        key = None
         try:
-            with self.held():
+            with self.owner._lock:
+                if not self.current() or self.changed or self.aside:
+                    raise Refused("user_input" if self.aside else "interrupted", False)
+                self._unsent = False
                 self._last_action, self.live.stepped = (self.live.high_water, time.time()), time.monotonic()
+                self.journal.dispatched(self.live.stepped)
+                # A revised draft may take over while the native reply is still in flight.
+                if self.journal.provisional and action.act.effect == "none" and action.params["action"] in ("press", "click", "scroll"):
+                    key = self._step(action), action.params.get("delta_y")
+                    self._performed[key] += 1
             after = self.desktop.perform(action)
             self._moved(before)
             return after
         except Refused as exc:
             # Only the shell's own refusal before its native call proves that no input began.
+            if key and exc.dispatched is False:
+                self._performed[key] -= 1
             self._settle(write, REFUSED if exc.dispatched is False else UNKNOWN)
             raise
 
@@ -749,7 +933,7 @@ class Turn:
 
     def _reported_action(self, command):
         if save_key(command):
-            edits = self.receipts[:-1]
+            edits = [r for r in self.receipts[:-1] if not held_back(r)]
             if edits and all(r["verified"] for r in edits):
                 if all("format" in r for r in edits):
                     return "format_save"
@@ -758,24 +942,25 @@ class Turn:
         return "sent"
 
     def _check(self, expected):
-        if not self.receipts and visible(self.desktop.view, expected):
+        steps = [r for r in self.receipts if not held_back(r)]
+        if not steps and visible(self.desktop.view, expected):
             self.result = "already"
         if self.result == "already":
             if not visible(self.desktop.view, expected):
                 raise Refused("unverified")
             self.expected = expected
             return
-        if not self.desktop or not self.receipts or self.receipts[-1]["sent"] is not True:
+        if not steps or steps[-1]["sent"] is not True:
             raise Refused("read_only")
         if not visible(self.desktop.view, expected):
             if not self._read_effect(lambda view: visible(view, expected), .8):
                 raise Refused("unverified")
         if visible(self._initial, expected) or self._before_dispatch and visible(self._before_dispatch, expected):
             raise Refused("unverified")
-        if self.receipts[-1].get("reason") != "no_effect":
-            if not self.receipts[-1]["verified"]:
-                self._settle(self._writes.get(id(self.receipts[-1])), VERIFIED)
-            self._record(self.receipts[-1], verified=True, reason="target_readback")
+        if steps[-1].get("reason") != "no_effect":
+            if not steps[-1]["verified"]:
+                self._settle(self._writes.get(id(steps[-1])), VERIFIED)
+            self._record(steps[-1], verified=True, reason="target_readback")
         self.result = "verified"
         self.expected = expected
         if self._last_rect:
@@ -783,28 +968,27 @@ class Turn:
 
     def _handle(self, command):
         op, args = command.op, command.args
-        if command.seq == -1 and self.mode in ("ask", "guide") and op == "say":
-            self._speak(args[0])
-            return
         frame = self.live.frames.get(command.seq)
         if frame is None and self.first_seq is not None and self.first_seq <= command.seq <= self.live.high_water and (
                 op in ("say", "format", "insert", "key", "check", "handoff", "more") or
                 op in ("click", "fill") and isinstance(args[0], str)):
             frame = self.frame
-        if frame is None:
+        if frame is None and not (command.seq == -1 and op == "say" and self.mode != "act"):
             raise Refused("stale_snapshot")
         if op == "skipped" and self.mode != "act":
             self._missed_mark = True
             return
-        if op in ("site", "invalid"):
+        if op in ("site", "invalid", "act"):
             raise Refused("invalid")
         if self.mode != "act" and op == "check":
             self.journal.step("ignored", reason="read_only_check")
             return
         if op == "say":
             if self.mode != "act":
-                if not self.receipts:
-                    self._speak(args[0])
+                with self.held():
+                    self._parts.append(args[0])
+                    self.journal.answering()
+                    self.live.reactor.say(args[0], final=False)
             elif args[0].rstrip().endswith(("?", "？")):
                 self._answer = args[0]
             else:
@@ -840,7 +1024,7 @@ class Turn:
                 self.journal.step("ignored", "unknown", reason="no_unique_title")
                 return
             acting = self.mode == "act"
-            drawn = self._show(lambda r: r.draw(command, frame, with_speech=not acting,
+            drawn = self._show(lambda r: r.draw(command, frame, with_speech=not acting and not self.journal.provisional,
                                                 before_click=acting and op in ("point", "move")))
             if drawn is None:
                 self._missed_mark = True
@@ -858,13 +1042,15 @@ class Turn:
             for before, after in self.live.moves:
                 if self._anchor == before:
                     self._anchor = after
-            if self.voice and isinstance(self._anchor, dict):
-                target = self._initial["target"]
-                if any(target.get(k) != self._anchor[k] for k in ("pid", "window_id", "bounds")) or \
-                        self._initial.get("selected_text") or self._initial.get("selection_length") or \
-                        ("caret_offset" in self._anchor and self._anchor["caret_offset"] != self._initial.get("selection_start")):
+            if not optional and self.voice and isinstance(self._anchor, dict) and not self.live.display:
+                target, view = self._initial["target"], self._initial
+                if any(target.get(k) != self._anchor[k] for k in ("pid", "window_id")):
                     raise Refused("target_changed")
-                self._anchor = edit_anchor(self._initial)
+                if not window_only(self._anchor) and target["bounds"] == self._anchor["bounds"] and \
+                        not view.get("selected_text") and not view.get("selection_length") and \
+                        ("caret_offset" not in self._anchor or self._anchor["caret_offset"] == view.get("selection_start")):
+                    self._anchor = edit_anchor(view)
+            self._place = edit_anchor(self._initial)
         except Refused:
             self.desktop = None
             if not optional:
@@ -880,35 +1066,37 @@ class Turn:
         if not choices:
             raise Refused("search_empty")
         with self.held():
-            self.live.session.text(json.dumps({"name": query, "search_results": choices}, ensure_ascii=False), "site")
+            self.ask(json.dumps({"name": query, "search_results": choices}, ensure_ascii=False), "site")
         # Never pass an unverified model suggestion straight to the OS.
         try:
-            event = self.only("invalid", "site", timeout=35)
+            host = self._only("site")
         except queue.Empty:
             raise Refused("invalid") from None
-        if not event.args[0]:
+        if not host:
             target = search_for(query)
             return target.kind, target.value
-        url = proposed_homepage(event.args[0])
-        if not url or event.args[0].lower() not in choices:
+        url = proposed_homepage(host)
+        if not url or host.lower() not in choices:
             raise Refused("invalid")
-        self.candidate_title = choices[event.args[0].lower()]
+        self.candidate_title = choices[host.lower()]
         return "website", url
 
     def _open(self):
         kind, value = self.destination.kind, self.destination.value
+        if kind not in ("app", "website") or self.each_step:
+            self._final()
+        if (kind, value) in self._opened:
+            self.result = kind
+            return
         if kind == "site":
             kind, value = self._homepage()
-        self._launch(kind, value)
-
-    def _launch(self, kind, value):
         website = kind != "app"
         try:
             if website:
                 target, window = value, {"url_host": urlsplit(value).hostname}
             else:
                 names = app_names(value)
-                installed = self.destination and self.destination.installed or list(applications())
+                installed = self.destination.installed
                 matches = {path: (name, bundle) for name, path, bundle in installed
                            if name.casefold() in names}
                 if len(matches) != 1:
@@ -925,7 +1113,7 @@ class Turn:
                 # An app excluded by any of its names (Calculator) stays excluded under another (计算器).
                 if any(self.owner.blacklist.hides({**window, "app": other}) for other in aliases):
                     raise Refused("blocked")
-            if self.destination and self.destination.kind == "site" and kind == "website":
+            if self.destination.kind == "site" and kind == "website":
                 note = localized(self.owner._language(), "搜索结果，未核实是官网",
                                  "Search result, not verified as official", "検索結果。公式かは未確認")
                 self._announce(window["url_host"] + "\n" + note + "\n" + self.candidate_title)
@@ -936,6 +1124,9 @@ class Turn:
             receipt = dict(op=kind, sent=None, verified=False, actor=None, reason="pending")
             self.receipts.append(receipt)
             start = time.monotonic()
+            with self.held():
+                self.journal.dispatched(start)
+                self._opened.add((self.destination.kind, self.destination.value))
             launch(target, website=website)
             self.live.stepped = time.monotonic()
             self.journal.add("action_to_readback", start)
@@ -948,19 +1139,19 @@ class Turn:
         self.journal.step("launch", "unknown", op=kind, verified=False)
 
     def _fill_form(self):
-        frame, revision = self.first_seq, self.revision
-        self._handle(Command("fill", (self.form.value,), frame, revision))
-        for title in self.form.presses:
+        frame, revision, plan = self.first_seq, self.revision, self.form
+        if not self.receipts:
+            self._handle(Command("fill", (plan.value,), frame, revision))
+        elif not all(r["verified"] for r in self.receipts):
+            raise Refused("unverified")
+        elif len(self.receipts) == 1 and not held(form.field_of(plan, self.desktop.view).value, plan.value):
+            raise Refused("target_changed")
+        for title in plan.presses[len(self.receipts) - 1:]:
             if self.corrected:
                 return
             self._handle(Command("click", (title,), frame, revision))
         if not self.corrected:
-            self._check(self.form.shown)
-
-    def _unfinished(self, lines, last):
-        return self.mode == "act" and (self.many or self._more) and lines > 0 and \
-            not (last == "say" and len(self.receipts) == self._start) and \
-            any(r.get("sent") is True or r.get("reason") == "already" for r in self.receipts[self._start:])
+            self._check(plan.shown)
 
     def _resume(self):
         sent = sum(r.get("sent") is True for r in self.receipts)
@@ -968,7 +1159,8 @@ class Turn:
         if sent <= self._progress and self._idle:
             return False
         self._progress, self._idle = sent, sent <= self._progress
-        if not self.owner._new_picture(self, self._last_action, 2):
+        # A step that changes nothing on the screen brings no newer picture: then she goes on with the last one.
+        if not self.owner._new_picture(self, self._last_action, FRESH_WAIT) and not self.live.last:
             return False
         self._ask_again()
         return True
@@ -977,32 +1169,72 @@ class Turn:
         self._tell()
         if self.desktop:
             self.desktop.observe()
-        self.live.session.feedback(self.revision, [*(dict(r) for r in self.receipts), *notes], resume=True)
+        with self.held():
+            self.live.session.feedback(self.revision, [*(dict(r) for r in self.receipts), *notes], resume=True)
+
+    def _cut_reply(self):
+        """None of the lines of the model's reply under way is carried out any more, queued or still coming."""
+        with self.held():
+            if self.aside:
+                raise Refused("user_input")
+            self._cutting = True
+            self.live.session.cut(self.revision)
+            self._drain()
+
+    def _told_why(self, command, exc, before):
+        """Whether the model goes on, told why, after a line that no input went out for. before: how many receipts there were ahead of it."""
+        code = _SAME.get(exc.code, exc.code)
+        if exc.code == "target_ambiguous":  # the window is gone, and the next read of it fails too
+            return False
+        if self.mode != "act" or code not in WHY and code != "focus" or command.op in ACTIONS and self._misplaced(command.op):
+            return False
+        if len(self.receipts) == before:
+            self.receipts.append(receipt_of(command))
+        receipt = self.receipts[-1]
+        if receipt["sent"] is not False and exc.dispatched is not False:
+            return False
+        more = {}
+        if code == "ambiguous":
+            op, args, view = command.op, command.args, self.desktop.view
+            fitting = fields_at(self.frame, view, args) if op == "fill" else format_controls(view, args[0]) if op == "format" else \
+                named(view, args[-1] if op == "point" else receipt["named"])
+            more["candidates"] = places(self.frame, [c for c in fitting if c.rect])
+        self._record(receipt, sent=False, reason=code, note=WHY.get(code) or NO_FOCUS[command.op], **more)
+        self.result, self.expected, self._unread = "sent" if any(r["sent"] for r in self.receipts) else None, "", 0
+        self._cut_reply()
+        self.owner._new_picture(self, self._last_action, FRESH_WAIT)
+        self._ask_again()
+        return True
 
     def _commands(self):
-        if self.mode == "act":
-            if not plugins.on("computer_use"):
-                raise Refused("computer_use_off")
-            self._watch()
-            if self.destination:
-                self._open()
+        if self.mode != "act":
+            self._replies()
+            if self.mode != "act":
                 return
-            if self.handoff:
-                self._handoff()
-                return
-            if not self.frame:
-                raise Refused("unseen")
-            if self.form:
-                self._prepare()
-                self._fill_form()
-                return
-            with self.held():
-                self.asked = True
-                if self.receipts:
-                    self.live.session.feedback(self.revision, [dict(r) for r in self.receipts], resume=True)
-                self.live.session.text(self.goal, self.mode)
+        if not plugins.on("computer_use"):
+            raise Refused("computer_use_off")
+        self._watch()
+        if self.destination:
+            self._open()
+            return
+        if self.handoff:
+            self._final()
+            self._handoff()
+            return
+        if not self.frame:
+            raise Refused("unseen")
+        if self.form:
+            self._final()
             self._prepare()
-        self.yields = self.mode == "act"
+            self._fill_form()
+            return
+        if not self.asked:
+            with self.held():
+                if self.receipts:
+                    self.live.session.feedback(self.revision, [dict(r) for r in self.receipts])
+                self.ask(self.goal, self.mode)
+        self._prepare()
+        self.yields = True
         while True:
             try:
                 if self.aside and self._step_aside():
@@ -1040,13 +1272,14 @@ class Turn:
                 raise
             fresh = self.owner._new_picture(self, self._input, FRESH_WAIT)
             with self.owner._lock:
-                if not self.current():
+                if not self.current() or self.changed:
                     raise Refused("interrupted")
                 if self._touched:
                     continue
                 picture = fresh or (self.live.frames[self.live.last[0]] if self.live.last else None)
                 if picture is None:
                     raise Refused("unverified")
+                self.frame = picture
                 self.aside, self._fresh = False, picture["seq"]
                 while not self.queue.empty():
                     self.queue.get_nowait()
@@ -1059,14 +1292,14 @@ class Turn:
             self.desktop = Desktop(self.owner._controller(), self.run_id, picture, self.current, journal=self.journal)
             self.desktop.acquire()
             # Dictation names the selection she spoke into, not what the user's input moved it to.
-            if self.voice and not self.sent and self._anchor and edit_anchor(self.desktop.view) != self._anchor:
-                raise Refused("target_changed")
+            self._place = edit_anchor(self.desktop.view)
             self._read_paused(self.desktop.view)
             if self.corrected:
                 return True
-        self.live.session.cut(self.revision)
-        self.live.session.feedback(self.revision, [dict(r) for r in self.receipts] +
-                                   [{"skipped": "user_input", "note": AFTER_INPUT}], resume=True)
+        with self.held():
+            self.live.session.cut(self.revision)
+            self.live.session.feedback(self.revision, [dict(r) for r in self.receipts] +
+                                       [{"skipped": "user_input", "note": AFTER_INPUT}], resume=True)
 
     def _read_paused(self, view):
         paused, self._paused = self._paused, None
@@ -1090,36 +1323,67 @@ class Turn:
             raise Refused("unverified")
 
     def _replies(self):
-        lines, last = self._reply()
+        self._reply()
         while self.current():
+            self._unsent = False
             event = self.queue.get(timeout=40)
+            self._unsent = isinstance(event, Command)
             if not self.current() or event is None:
                 return
             if event is _ASIDE:
                 raise Refused("user_input")
+            if event is _RESTART or self.changed:
+                raise Refused("interrupted")
+            if self.journal.provisional and (not isinstance(event, Command) or
+                    event.op not in SHAPES and event.op not in PAGE_LAYOUTS and
+                    event.op not in ("move", "look", "point", "locate", "erase") and
+                    (self.each_step or event.op not in ("click", "scroll"))):
+                self._final()
+            if isinstance(event, ReplyEnd) and event.reason == "wait":
+                with self.held():
+                    self.ask(self.goal, self.mode if self.frame else "plain" if self.may_look else "blind")
+                continue
             if isinstance(event, Command) and event.op == "invalid" and self.mode == "act":
                 if not any(r.get("sent") is True for r in self.receipts[self._start:]):
                     if self._unread == 2:
                         raise Refused("invalid")
                     self._unread += 1
                     self._ask_again(*([NO_EFFECT] if event.failure == "effect" else []))
-                    lines, last = self._reply()
+                    self._reply()
                     continue
             elif isinstance(event, Command):
-                lines, last = lines + 1, event.op
                 if event.op == "search":
                     self._search(event.args[0])
                     return
                 if event.op == "look" and not event.args:
                     self._look()
-                    lines, last = self._reply()
+                    self._reply()
+                    continue
+                if event.op == "act" and self.mode == "ask":
+                    if not self.may_act:
+                        raise Refused("read_only")
+                    self.may_act = False
+                    self._cut_reply()
+                    if self.owner._reconsider(self):
+                        return
+                    with self.held():
+                        self.live.session.feedback(self.revision, [NO_ACT])
+                        self.ask(self.goal, "ask" if self.frame else "plain" if self.may_look else "blind")
+                    self._reply()
                     continue
                 if event.op == "display":
                     self._turn_to(event)
-                    lines, last = self._reply()
+                    self._reply()
                     continue
-                self._turned = False
-                self._handle(event)
+                self._shown.clear()
+                before = len(self.receipts)
+                try:
+                    self._handle(event)
+                except Refused as exc:
+                    if self.changed or not self.current() or not self._told_why(event, exc, before):
+                        raise
+                    self._reply()
+                    continue
                 if self.corrected or self.result == "background":
                     return
                 if self.aside:
@@ -1131,11 +1395,14 @@ class Turn:
                 return
             if len(self.receipts) > self._start:
                 self._said = ""  # beside an action it only tells the progress
-            if self.result != "verified" and self._unfinished(lines, last) and self._resume():
-                lines, last = self._reply()
+            if self.mode == "act" and self.result != "verified" and (self.many or self._more) and \
+                    any(r["sent"] is True or r.get("reason") == "already" for r in self.receipts[self._start:]) and self._resume():
+                self._reply()
                 continue
             out = [r for r in self.receipts if r.get("sent") is not False]
-            if self.result == "sent" and out and all(r["verified"] for r in out):
+            if self.receipts and held_back(self.receipts[-1]):
+                self.result = self.result or self.receipts[-1]["reason"]
+            elif self.result == "sent" and out and all(r["verified"] for r in out):
                 self.result = "verified"
             return
 
@@ -1147,7 +1414,8 @@ class Turn:
         self._ended()
         with self.held():
             self._first_picture()
-            self.live.session.text(self.goal, "ask")
+            self._needs_view = True
+            self.ask(self.goal, "ask")
 
     def _search(self, query):
         """She looks something up for the question, once, and answers from what the search service found."""
@@ -1162,18 +1430,18 @@ class Turn:
             raise Refused("search_setup" if rows is None else "search_empty")
         with self.held():
             self.owner._notice(self.live, "readingResult")
-            self.live.session.text(RESULTS + json.dumps(dict(request=self.goal, local_date=datetime.date.today().isoformat(),
+            self.ask(RESULTS + json.dumps(dict(request=self.goal, local_date=datetime.date.today().isoformat(),
                                                              results=rows), ensure_ascii=False), "results")
-        self._answer = self.only("invalid", "say", timeout=35).args[0]
+        self._answer = self._only("say")
 
     def _turn_to(self, command):
         """The model works on another display: until the request ends that one is the large view."""
         screens = (self.live.frames.get(command.seq) or self.frame or {}).get("screens", ())
         n = command.args[0]
-        # Two in a row without a step between them would only cost pictures.
-        if self._turned or not 2 <= n <= len(screens):
+        # The same one again without a step between would only cost pictures.
+        if not 2 <= n <= len(screens) or screens[n - 1] in self._shown:
             raise Refused("invalid")
-        self._turned = True
+        self._shown.append(screens[n - 1])
         self._ended()
         with self.held():
             self.owner._show_display(self.live, screens[n - 1])
@@ -1181,39 +1449,76 @@ class Turn:
         self.journal.step("display", count=len(screens))
         if self.mode != "act":
             with self.held():
-                self.live.session.text(self.goal, self.mode)
+                self.ask(self.goal, self.mode)
             return
         if not self.frame["pid"]:
             raise Refused("no_live_window")
         self._prepare()
-        if self.voice:
-            self._anchor = edit_anchor(self._initial)
         self._ask_again()
 
     def _ended(self):
         end = self.queue.get(timeout=35)
-        if not isinstance(end, Say) or not end.final:
+        if not isinstance(end, ReplyEnd) or end.reason != "completed" or not self.current():
             raise Refused("invalid")
 
     def _first_picture(self):
         """Under the owner's lock."""
         live = self.live
-        self.owner._frames.wait_for(lambda: not self.current() or live.last or live.capture_error, VIEW_WAIT)
-        if not self.current():
+        self.owner._frames.wait_for(lambda: not self.current() or self.changed or live.last or live.capture_error, VIEW_WAIT)
+        if not self.current() or self.changed:
             raise Refused("interrupted")
         if not live.last:
             raise Refused(live.capture_error or "no_live_window")
         self.frame, self.first_seq = live.frames[live.last[0]], live.last[0]
 
     def _reply(self):
-        """A reply of the model begins: (its lines so far, the last one's op)."""
-        self._start, self._more = len(self.receipts), False
-        return 0, None
+        self._start, self._begun, self._more = len(self.receipts), len(self.live.writes), False
 
     def _run(self):
         self._answer = ""
-        self._parts = []
         try:
+            while self.current():
+                self._work()
+                with self.owner._frames:
+                    self.owner._frames.wait_for(lambda: not self.journal.provisional or not self.current() or self.changed)
+                    if not self.current():
+                        return
+                    if not self.changed:
+                        self._finish()
+                        return
+        finally:
+            if self._leases:
+                self._leases.release(self.run_id, "run_end")
+            with self.owner._lock:
+                self._release()
+
+    def _work(self):
+        try:
+            with self.owner._lock:
+                if self.changed:
+                    reason, self.changed = self.changed, None
+                    self.asked = False
+                    self._drain()
+                    self._release()
+                    if self.receipts and self.receipts[-1]["sent"] is False and not self.receipts[-1]["verified"]:
+                        self.receipts.pop()
+                    self.journal.step("resume", reason=reason)
+                    self._answer = self._said = self.expected = ""
+                    self._told = self.result = self.manual = self.desktop = None
+                    self._marked = self._missed_mark = False
+                    self._known.clear()
+                    if self._needs_view:
+                        previous = self.frame
+                        self._first_picture()
+                        if self.form and any(self.frame[k] != previous[k] for k in ("pid", "window_id")):
+                            raise Refused("target_changed")
+                        self._fresh = self.first_seq
+                    else:
+                        self.frame = None
+                        self._fresh = -1
+                    if self.mode != "act":
+                        self.ask(self.goal, self.mode)
+
             self._commands()
         except queue.Empty:
             self.result = "sent" if self.sent else "response_timeout"
@@ -1229,61 +1534,56 @@ class Turn:
         except Exception:
             LOG.exception("live command stream failed")
             self.result = "unavailable"
-        finally:
-            if self._leases:
-                self._leases.release(self.run_id, "run_end")
-            with self.owner._lock:
-                self._release()
-        with self.owner._lock:
-            if not self.current():
-                return
-            if self.mode == "act":
-                self.live.reactor.fade_actions()
-            if self.mode == "act" and not self.result and not self._answer and not self._marked:
+
+    def _finish(self):
+        """Under the owner's lock, once no newer words or picture can restart this turn."""
+        if self.mode == "act":
+            self.live.reactor.fade_actions()
+            if not self.result and not self._answer and not self._marked:
                 self.result = "no_action"
-            if self.result == "verified" and self.receipts and all("format" in r and r["verified"] for r in self.receipts):
-                self.result = "format"
-            if not self._spoken and not self._answer and not self.result:
-                if self._marked:
-                    self.result = "shown"
-                elif self._missed_mark:
-                    self.result = "invalid"
-            status = "ok" if self.result in (None, "verified", "already", "format", "shown", "background") else \
-                "unknown" if self.result in ("sent", "save_sent", "format_save", "website", "search", "app") else "blocked"
-            # A refusal can precede response.done: do not pay for extra lines.
-            self.live.session.finish(self.revision, "done" if self.result and status == "ok" else
-                                     "unknown" if self.sent else "not done")
-            if self.result:
-                text = message(self.result, self.owner._language(), self.expected)
-                said = "" if self._said.casefold().strip(" .!") == "done" else self._said
-                if (self.many or said) and any(r["verified"] or r.get("sent") is not False for r in self.receipts):
-                    # Only the receipts tell whether what she says stands.
-                    checked = message("checked", self.owner._language()).format(n=sum(bool(r["verified"]) for r in self.receipts))
-                    text = checked if self.result == "verified" and not self.expected else text + "\n" + checked
-                if said:
-                    text = said + "\n" + text
-                self.live.reactor.say(Say(text, True, self.live.high_water, self.revision))
-            elif self._answer:
-                self.live.reactor.say(Say(self._answer, True, self.live.high_water, self.revision))
-            else:
-                self.live.reactor.end()
-            self.live.receipts = [dict(e) for e in self.receipts]
-            self.journal.step("end", status, reason=self.result or ("clarification" if self._answer and self.mode == "act" else "answer"),
-                              dispatched=sum(r.get("sent") is True for r in self.receipts),
-                              verified=sum(r.get("verified") is True for r in self.receipts))
-            self.live.reactor.rest()
-            self.live.turn = None
-            if self.result == "stopped":
-                self.live.drop_queue()
-            self.owner._acquire_view(self.live)
-            if self.live.request_id and not self.destination and not self.manual:
-                reply = text if self.result else self._answer or "".join(self._parts)
-                if reply:
-                    self.live.panel_reply = dict(code="answer", token=self.live.request_id, label=reply)
-            if self.destination:
-                self.owner._notice(self.live, "ready" if self.result == "declined" else self.result)
-            elif self.manual:
-                self.owner._notice(self.live, "manual", token=self.input_id, label=self.manual)
-            else:
-                self.owner._notice(self.live, "ready")
-            self.owner._report_jobs(self.live)
+        if self.result == "verified" and self.receipts and all("format" in r and r["verified"] for r in self.receipts):
+            self.result = "format"
+        if not self._parts and not self._answer and not self.result:
+            if self._marked:
+                self.result = "shown"
+            elif self._missed_mark:
+                self.result = "invalid"
+        status = "ok" if self.result in (None, "verified", "already", "format", "shown", "background") else \
+            "unknown" if self.result in ("sent", "save_sent", "format_save", "website", "search", "app") else "blocked"
+        self.live.session.finish(self.revision, "done" if self.result and status == "ok" else
+                                 "unknown" if self.sent else "not done")
+        if self.result or self._answer:
+            self.journal.answering()
+        if self.result:
+            text = message(self.result, self.owner._language(), self.expected)
+            said = "" if self._said.casefold().strip(" .!") == "done" else self._said
+            if (self.many or said) and any(r["verified"] or r.get("sent") is not False for r in self.receipts):
+                # Only the receipts tell whether what she says stands.
+                checked = message("checked", self.owner._language()).format(n=sum(bool(r["verified"]) for r in self.receipts))
+                text = checked if self.result == "verified" and not self.expected else text + "\n" + checked
+            if said:
+                text = said + "\n" + text
+            self.live.reactor.say(text)
+        elif self._answer:
+            self.live.reactor.say(self._answer)
+        else:
+            self.live.reactor.end()
+        self.live.receipts = [dict(e) for e in self.receipts]
+        self.journal.step("end", status, reason=self.result or ("clarification" if self._answer and self.mode == "act" else "answer"),
+                          dispatched=sum(r.get("sent") is True for r in self.receipts),
+                          verified=sum(r.get("verified") is True for r in self.receipts))
+        self.live.reactor.rest()
+        self.live.turn = None
+        self.live.activity = None
+        if self.result == "stopped":
+            self.live.drop_queue()
+        self.owner._acquire_view(self.live)
+        if self.live.answer_id and not self.destination and not self.manual:
+            self.live.answer = text if self.result else self._answer or "".join(self._parts)
+        if self.destination:
+            self.owner._notice(self.live, "ready" if self.result == "declined" else self.result)
+        elif self.manual:
+            self.owner._notice(self.live, "manual", token=self.input_id, label=self.manual)
+        else:
+            self.owner._notice(self.live, "ready")
+        self.owner._report_jobs(self.live)

@@ -12,7 +12,7 @@ class Timings:
         self._lock = threading.Lock()
         self._turn = None
         self._durations, self._counts = {}, {}
-        self._usage = {"launches": 0, "frames_received": 0, "images_sent": 0, "image_pixels": 0,
+        self._usage = {"drained": 0, "drain_ms": 0, "launches": 0, "frames_received": 0, "images_sent": 0, "image_pixels": 0,
                        "requests": 0, "responses": 0, "missing_usage": 0, "input_tokens": 0,
                        "image_tokens": 0, "output_tokens": 0, "cached_tokens": 0}
 
@@ -43,24 +43,24 @@ class Timings:
                 if turn is not None and turn == self._turn:
                     self._counts[key] += value
 
-    def charge(self, usage, turn=None, status="completed"):
+    def charge(self, usage, turn=None, status="completed", model=None):
         # Provider totals include image and cached tokens: never add the breakdown to them.
-        details = usage.get("input_token_details") or {}
+        details = usage.get("input_tokens_details") or {}
         spent, said, cached = usage.get("input_tokens", 0), usage.get("output_tokens", 0), details.get("cached_tokens", 0)
         self.count(turn=turn, responses=1, missing_usage=int(not usage), input_tokens=spent, output_tokens=said,
                    cached_tokens=cached, image_tokens=details.get("image_tokens", 0))
         if self.meter is not None:
             bill = {"input_tokens": spent - cached, "output_tokens": said, "cache_read_input_tokens": cached,
                     "cache_creation_input_tokens": 0} if usage else {}
-            self.meter.record(self.model, "live_voice", SimpleNamespace(**bill), status, provider="openai")
+            self.meter.record(model or self.model, "live_voice", SimpleNamespace(**bill), status, provider="openai")
 
     def usage(self):
         with self._lock:
             return self._usage.copy()
 
-    def elapsed(self, name, since, *, turn):
+    def elapsed(self, name, since, now=None, *, turn):
         """Keeps the first of a name."""
-        now = time.monotonic()
+        now = time.monotonic() if now is None else now
         with self._lock:
             if turn is None or turn != self._turn:
                 return

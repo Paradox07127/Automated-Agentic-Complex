@@ -6,6 +6,9 @@ import { type AttentionSample, type BlacklistRules, parseBlacklist } from '../sr
 import { attentionSample, type FakeAnswer } from './fake-helper.ts';
 import { LiveStream, type LiveStreamPorts } from '../src/main/stream/live.ts';
 import type { DesktopFrame, ShareOptions } from '../src/main/stream/frames.ts';
+import { TimelineRecorder } from '../src/main/timeline/recorder.ts';
+import { AxWatchMux } from '../src/main/attention/ax-watch.ts';
+import { WorkspaceWatch } from '../src/main/helper/workspace.ts';
 import { settle } from './wait.ts';
 
 const OWN = 4000;
@@ -22,6 +25,7 @@ function sample(windowId: number | null, o: Partial<AttentionSample> = {}): Atte
 
 /** The picture `n` of the window `windowId` on its display. */
 const frame = (windowId: number, n = 1, over: Partial<DesktopFrame> = {}): DesktopFrame => ({ screens: [SCREEN], chosen: false,
+  front: { pid: 702, windowId, title: 'notes.txt', bounds: BOUNDS, host: null, incognito: false }, masks: [],
   target: { pid: 702, windowId, bounds: BOUNDS }, picture: { data: `JPEG${n}`, width: 4, height: 3, at: 1500, views: [{ x: 0, y: 0, width: 4, height: 3 }] }, ...over });
 
 function harness(o: { panel?: LiveStreamPorts['panel']; enabled?: boolean; state?: Record<string, unknown>; rules?: BlacklistRules;
@@ -38,11 +42,11 @@ function harness(o: { panel?: LiveStreamPorts['panel']; enabled?: boolean; state
     subscribed: 0,
     feed: null as ((e: { event: string; data: string }) => void) | null,
     reload: null as (() => void) | null,
-    now: 1_000_000,
+    pointer: { x: 230, y: 182 }, forced: 0, held: 0, now: 1_000_000,
     stateStatus: 200, taken: true, interruptStatus: 200,
     panel: false, paused: false,
     /** Each share opened: what it was asked for, its receivers, whether it was stopped, and how often a picture was asked for at once. */
-    shares: [] as { options: ShareOptions; send(f: DesktopFrame): Promise<void>; failed(reason: string): void; stopped: boolean; refreshed: number }[],
+    shares: [] as { options: ShareOptions; send(f: DesktopFrame): Promise<boolean>; failed(reason: string): void; stopped: boolean; refreshed: number }[],
     push: (f: DesktopFrame) => h.shares.at(-1)!.send(f),
     rules: o.rules ?? parseBlacklist({ bundle_ids: ['com.secret'] }),
     calls, frames, logs, invalidated, inputs: [] as unknown[],
@@ -52,16 +56,17 @@ function harness(o: { panel?: LiveStreamPorts['panel']; enabled?: boolean; state
   const frameHub: LiveStreamPorts['frames'] = { share: (options, send, failed) => {
     const share = { options, send, failed, stopped: false, refreshed: 0 };
     h.shares.push(share);
-    return { stop: () => { share.stopped = true; }, refresh: () => { share.refreshed++; } };
+    return { beforeInput: () => { h.held++; }, afterInput: () => { h.forced++; }, stop: () => { share.stopped = true; }, refresh: () => { share.refreshed++; } };
   } };
-  const stream = new LiveStream({
+  const ports: LiveStreamPorts = {
+    pointer: () => h.pointer,
     measurePage: () => undefined, frames: frameHub, panel: o.panel ?? (() => {}), changed: () => {},
     panelFocused: () => h.panel, notice: o.notice ?? (() => {}), pixels: () => null,
     helper: { request: async (op, params = {}, signal) => {
       calls.push([op, params]);
       const answer = h.answers[op];
       if (answer) return answer(params, signal);
-      if (op === 'input.watch') return { ok: true, result: { watching: params.enabled === true } };
+      if (op === 'input.watch' || op === 'input.actions') return { ok: true, result: { watching: params.enabled === true } };
       if (op === 'attention.sample') return { ok: true, result: { focus_clear: true, locked: false, secure_input: false } };
       return { ok: true, result: {} };
     } },
@@ -99,20 +104,179 @@ function harness(o: { panel?: LiveStreamPorts['panel']; enabled?: boolean; state
     paused: () => h.paused,
     now: () => h.now,
     log: (line) => logs.push(line),
-  });
-  return { h, stream };
+  };
+  const stream = new LiveStream(ports);
+  const input = (phase: string, session_id = 'session') => {
+    const body: Record<string, unknown> = { phase, session_id, mode: 'auto' };
+    return stream.withActivity(body)!.activity;
+  };
+  return { h, stream, ports, input };
 }
 
 /** agentd and the helper up, TextEdit 640 in front, the session on: the share runs. */
 async function streaming(o: Parameters<typeof harness>[0] = {}) {
-  const { h, stream } = harness(o);
+  const setup = harness(o), { stream } = setup;
   stream.helper(true);
   stream.agentd(true);
   await settle(5);
   stream.sampled(sample(640));
   await settle(5);
-  return { h, stream };
+  return setup;
 }
+
+test('both partial and sent words carry only six recent actions, aged at send time, and the current pointer', async () => {
+  const { stream, h, input } = await streaming();
+  await h.push(frame(640));
+  for (const kind of ['click', 'click', 'submit', 'context_menu', 'click', 'shortcut', 'click']) {
+    stream.event('input.action', { kind, pid: 702, keys: kind === 'shortcut' ? 'cmd+s' : 'typed',
+      target: { window_title: 'notes.txt', label: 'To', role: 'AXTextField', value: 'private', selected_text: 'private' } });
+    h.now += 1000;
+  }
+  const events = ['click', 'submit', 'context_menu', 'click', 'shortcut', 'click'].map((kind, i) => ({
+    kind, label: 'To', role: 'AXTextField', ago: 6 - i, ...(kind === 'shortcut' && { keys: 'cmd+s' }),
+  }));
+  assert.deepEqual(input('draft_words'), { events, pointer: h.pointer });
+  h.now += 59_000;
+  h.pointer = { x: -15, y: 402 };
+  assert.deepEqual(input('text'), { events: [{ ...events[5], ago: 60 }], pointer: h.pointer });
+  h.now++;
+  assert.deepEqual(input('text'), { events: [], pointer: h.pointer });
+  assert.equal(input('draft_ready'), undefined);
+  assert.equal(input('text', 'old'), undefined);
+  stream.agentd(false);
+});
+
+test('only the window actually shared can contribute labels and pointer positions, and losing the view forgets them', async () => {
+  const { stream, h, input } = await streaming({ state: { ...ON, scope: 'window' } });
+  const click = (pid = 702, title = 'notes.txt') => stream.event('input.action', { kind: 'click', pid,
+    target: { label: 'Save', role: 'AXButton', window_title: title } });
+  assert.deepEqual(h.calls, [['input.actions', { enabled: true }]]);
+  await h.push(frame(640));
+  click(OWN);
+  click(702, 'other');
+  click(800);
+  stream.event('input.action', { kind: 'text_input', pid: 702, text: 'private' });
+  h.pointer = { x: 30, y: 30 };
+  assert.deepEqual(input('text'), { events: [] });
+  click();
+  assert.deepEqual(input('text'), { events: [{ kind: 'click', label: 'Save', role: 'AXButton', ago: 0 }] });
+  h.shares[0].failed('view_changed');
+  click();
+  assert.deepEqual(input('draft_words'), {});
+  stream.sampled(sample(641));
+  await h.push(frame(641));
+  assert.deepEqual(input('text'), { events: [{ kind: 'window', label: 'notes.txt', ago: 0 }] });
+  stream.sampled(sample(641, { secureInput: true }));
+  click();
+  assert.deepEqual(input('text'), {});
+  stream.sampled(sample(641));
+  await h.push(frame(641));
+  assert.deepEqual(input('text'), { events: [] });
+  stream.agentd(false);
+});
+
+test('private, excluded and companion inputs do not become user activity', async () => {
+  const { stream, h, input } = await streaming();
+  await h.push(frame(640));
+  const click = (title: string | null = 'notes.txt') => stream.event('input.action', { kind: 'click', pid: 702, target: { window_title: title, label: 'private' } });
+  const front = sample(640).front!;
+  click(null);
+  stream.event('input.action', { kind: 'shortcut', pid: 702, target: null, keys: 'cmd+s' });
+  assert.deepEqual(input('text'), { events: [], pointer: h.pointer }, 'the window of these is not known');
+  stream.sampled(sample(640, { front: { ...front, bundleId: 'com.secret' } }));
+  click();
+  assert.deepEqual(input('text'), {}, 'nothing goes out while an excluded app is in front');
+  stream.sampled(sample(640, { front: { ...front, bundleId: 'com.apple.Safari' }, frontIncognito: true }));
+  click();
+  stream.sampled(sample(640));
+  stream.controlInput('sending');
+  click();
+  stream.sampled(sample(641));
+  stream.controlInput('sent');
+  await h.push(frame(641));
+  assert.deepEqual(input('text'), { events: [], pointer: h.pointer });
+  assert.deepEqual([h.held, h.forced], [1, 1]);
+  click();
+  stream.controlInput('sending');
+  h.live({ ...ON, wanted: false });
+  assert.deepEqual(input('text'), {});
+  h.live(ON);
+  stream.controlInput('sent');
+  assert.equal(h.forced, 1, 'a late result belongs to the closed share');
+  await h.push(frame(641));
+  assert.deepEqual(input('text'), { events: [], pointer: h.pointer });
+  stream.agentd(false);
+});
+
+test('the checked picture can identify a public browser page even when background observation has no title or tab', async () => {
+  const { stream, h, input } = await streaming({ rules: parseBlacklist({ titles: ['Private'], domains: ['bank.example'] }) });
+  const front = { app: 'Safari', bundleId: 'com.apple.Safari', pid: 702, windowId: 640, title: null, urlHost: null };
+  stream.sampled(sample(640, { front, frontIncognito: null }));
+  await h.push(frame(640, 1, { front: { pid: 702, windowId: 640, bounds: BOUNDS, title: 'Page', host: 'docs.example', incognito: false } }));
+  const click = () => stream.event('input.action', { kind: 'click', pid: 702, target: { window_title: 'Page', label: 'Open' } });
+  click();
+  stream.sampled(sample(640, { front, frontIncognito: true }));
+  click();
+  stream.sampled(sample(640, { front: { ...front, urlHost: 'bank.example' } }));
+  click();
+  stream.sampled(sample(640, { front: { ...front, title: 'Private' } }));
+  click();
+  stream.sampled(sample(640, { front, frontIncognito: null }));
+  assert.deepEqual(input('text'), { events: [{ kind: 'click', label: 'Open', ago: 0 }], pointer: h.pointer });
+  stream.agentd(false);
+});
+
+test('hiding her ends the action watch immediately, before another sample or the service response', async () => {
+  const { stream, h } = await streaming();
+  h.paused = true;
+  stream.starting(null);
+  await settle();
+  assert.deepEqual(h.calls.filter(([op]) => op === 'input.actions').map(([, p]) => p.enabled), [true, false]);
+  stream.agentd(false);
+});
+
+test('a delayed helper stop cannot carry actions across a short pause', async () => {
+  const { stream, h, input } = await streaming();
+  const stopped = Promise.withResolvers<FakeAnswer>();
+  h.answers['input.actions'] = p => p.enabled ? { ok: true, result: { watching: true } } : stopped.promise;
+  h.live({ ...ON, wanted: false });
+  h.live(ON);
+  await h.push(frame(640));
+  const target = { window_title: 'notes.txt' };
+  stream.event('input.action', { kind: 'click', pid: 702, target });
+  stopped.resolve({ ok: true, result: { watching: false } });
+  await settle();
+  stream.event('input.action', { kind: 'submit', pid: 702, target });
+  assert.deepEqual(input('text'), { events: [{ kind: 'submit', ago: 0 }], pointer: h.pointer });
+  stream.agentd(false);
+});
+
+test('the timeline and the awake share keep one action watch until the last one stops', async () => {
+  const { stream, h, ports } = await streaming();
+  const { helper, blacklist, ownPids, now, log } = ports;
+  const timeline = new TimelineRecorder({ helper, blacklist, ownPids, now, log, axWatch: new AxWatchMux(helper),
+    workspace: new WorkspaceWatch(helper), every: () => () => {}, post: async () => 200,
+    policy: () => ({ allowText: true, allowTypedText: false, senseCounts: false }) });
+  const switches = () => h.calls.filter(([op]) => op === 'input.actions').map(([, p]) => p.enabled);
+  assert.deepEqual(switches(), [true]);
+  timeline.intake(true);
+  timeline.start();
+  h.live({ ...ON, phase: 'dormant', dormant: true });
+  await settle();
+  assert.deepEqual(switches(), [true]);
+  timeline.stop();
+  await settle();
+  assert.deepEqual(switches(), [true, false]);
+  timeline.start();
+  h.live(ON);
+  await settle();
+  timeline.stop();
+  await settle();
+  assert.deepEqual(switches(), [true, false, true]);
+  stream.agentd(false);
+  await settle();
+  assert.deepEqual(switches(), [true, false, true, false]);
+});
 
 test('Escape twice elsewhere stops the current step and can be retried after a failed stop', async () => {
   const shown: string[] = [];
@@ -231,6 +395,13 @@ test('a step whose name is private is read from the panel phase and shown', asyn
   h.feed?.({ event: 'live.notice', data: JSON.stringify({ session_id: 'session', code: 'acting', token: 'one', private: true }) });
   await settle(8);
   assert.deepEqual(shown.at(-1), ['acting', { token: 'one', label: 'tool.example.org' }]);
+  // The next step of the same act leaves the text up until its own is read; another act starts without it.
+  for (const [token, label] of [['one', 'tool.example.org'], ['two', '']]) {
+    shown.length = 0;
+    h.feed?.({ event: 'live.notice', data: JSON.stringify({ session_id: 'session', code: 'acting', token, private: true }) });
+    assert.deepEqual(shown, [['acting', { token, label }]]);
+    await settle(8);
+  }
   stream.agentd(false);
 });
 
@@ -304,15 +475,21 @@ test('a session takes no picture without a capture of agentd\'s, and one share s
 
 test('the display the model chose is asked for by its bounds and its pictures are marked', async () => {
   const far = { x: -1280, y: 100, width: 1280, height: 800 };
-  const { h, stream } = await streaming();
+  const { h, stream, input } = await streaming();
   const { options } = h.shares[0];
   assert.equal(options.chosen(), null);
   const before = h.shares[0].refreshed;
   h.live({ ...ON, display: far });
   assert.deepEqual(options.chosen(), far);
   assert.equal(h.shares[0].refreshed, before + 1, 'her choice does not wait for the next idle look');
-  await h.push(frame(640, 1, { screens: [far, SCREEN], chosen: true }));
+  const pending = Promise.withResolvers<void>();
+  h.pending = pending.promise;
+  const sending = h.push(frame(640, 1, { screens: [far, SCREEN], chosen: true }));
   h.live(ON);
+  pending.resolve();
+  await sending;
+  stream.event('input.action', { kind: 'submit', pid: 702, target: null });
+  assert.deepEqual(input('text'), {}, 'the old upload cannot restore the withdrawn view');
   assert.equal(options.chosen(), null);
   await h.push(frame(640, 2));
   assert.deepEqual(h.frames.map(f => [f.screens, f.chosen]), [[[far, SCREEN], true], [[SCREEN], undefined]]);

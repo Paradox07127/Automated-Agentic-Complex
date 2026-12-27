@@ -185,19 +185,3 @@
   width: 2px;
   background: currentColor;
 }
-
-/* The heard words go out when it is gone. */
-.countdown {
-  position: absolute;
-  inset: auto 0 0;
-  height: 3px;
-  background: var(--ef-accent);
-  transform-origin: left;
-  animation: countdown linear forwards;
-}
-
-@keyframes countdown {
-  to {
-    transform: scaleX(0);
-  }
-}

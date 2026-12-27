@@ -4,17 +4,33 @@ from traces.trace_store import new_trace_id
 
 
 class Journal:
-    def __init__(self, trace, timings=None, turn=None):
+    def __init__(self, trace, timings=None, turn=None, spoken=None, provisional=False):
         self.trace = trace
         self.id = new_trace_id()
         self.run_id = "live-" + self.id  # the one desktop run of the whole request
         self.started, self.began = time.monotonic(), time.time() * 1000
         self.ended = False
         self.timings, self.turn = timings, turn
+        self.provisional = provisional
+        self.spoken = spoken
+        self.first_input = self.first_answer = self.last_input = None
+        self.dropped = 0
         self.playback = False
         self.reviewing = None
         if timings is not None:
             timings.begin(turn)
+
+    def dispatched(self, now):
+        self.last_input = now
+        if self.first_input is None:
+            self.first_input = now
+            if self.spoken:
+                self.step("dispatch", draft_to_first_input_ms=round((now - self.spoken) * 1000, 2))
+
+    def answering(self):
+        if self.spoken and self.first_answer is None:
+            self.first_answer = time.monotonic()
+            self.step("answer", draft_to_first_answer_ms=round((self.first_answer - self.spoken) * 1000, 2))
 
     def elapsed(self, name, since=None):
         if self.timings is not None:
@@ -53,6 +69,8 @@ class Journal:
         if self.ended:
             return
         self.ended = stage == "end"
+        if self.ended:
+            attrs["dropped_steps"] = self.dropped
         if self.timings is not None:
             if stage == "receipt" and attrs.get("reason") in ("stale_snapshot", "target_changed"):
                 self.timings.note(self.turn, "stale")
