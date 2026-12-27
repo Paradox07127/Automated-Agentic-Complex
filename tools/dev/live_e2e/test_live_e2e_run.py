@@ -45,9 +45,11 @@ class SettingsTest(Case):
         self.h.config_path.parent.mkdir(parents=True)
         self.h.config_path.write_bytes(b'{}')
         self.h.blacklist_path.parent.mkdir(parents=True, exist_ok=True)
-        original = b'{"schema": 1, "mode": "block"}'
+        original = b'{"bundle_ids": ["existing.app"]}'
         self.h.blacklist_path.write_bytes(original)
-        self.h.prepare_settings()
+        with mock.patch.object(self.h, 'other_apps', return_value={'example.editor'}):
+            self.h.prepare_settings()
+        self.assertEqual(json.loads(self.h.blacklist_path.read_bytes())['bundle_ids'], ['example.editor', 'existing.app'])
         self.h.restore_settings()
         self.assertEqual(self.h.blacklist_path.read_bytes(), original)
 

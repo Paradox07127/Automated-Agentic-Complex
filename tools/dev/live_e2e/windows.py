@@ -16,7 +16,7 @@ KEY_SETTING = '实时桌面协作'
 def config(existing, root, support, python, port, model):
     existing = existing or {}
     seen = [s for s in existing.get('guide_seen', []) if isinstance(s, str)]
-    return {**PRIVACY, **existing,
+    return {**existing, **PRIVACY,
             'agentd_dir': ntpath.join(root, 'agent', 'agentd'), 'python': python, 'agentd_port': port,
             'support_dir': support, 'agentd_state_dir': ntpath.join(support, 'agentd'),
             'character_catalog': catalog(root), 'onboarding_done': True,

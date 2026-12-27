@@ -964,8 +964,8 @@ class WindowsHarness(Harness):
         self.state.mkdir(parents=True, exist_ok=True)
         config = json.loads(self.config_path.read_text(encoding='utf-8')) if self.config_path.exists() else None
         self._write(self.config_path, windows.config(config, str(ROOT), str(self.support), python, AGENTD_PORT, MODEL))
-        rules = json.loads(self.blacklist_path.read_text(encoding='utf-8')) if self.blacklist_path.exists() else None
-        self._write(self.blacklist_path, windows.hide_others(rules, windows.installed_apps(output)))
+        # This directory belongs to the fixture. An old list can hide every window, including the fixture itself.
+        self._write(self.blacklist_path, windows.hide_others(None, windows.installed_apps(output)))
 
     def restore_settings(self):
         """The run's own support directory keeps its settings and the key for the next run."""
