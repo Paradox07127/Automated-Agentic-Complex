@@ -102,3 +102,18 @@ it('opens at full size where the nodes do not all fit, with the selected one in 
   fireEvent.click(screen.getByRole('button', { name: '查看全部' }));
   expect(Number(/scale\(([\d.]+)\)/.exec(view())![1])).toBeLessThan(1);
 });
+
+it('the focus coming back to a node picked half out of view moves nothing, and Tab to it still brings it in', () => {
+  vi.spyOn(Element.prototype, 'clientWidth', 'get').mockReturnValue(700);
+  vi.spyOn(Element.prototype, 'clientHeight', 'get').mockReturnValue(400);
+  render(<Canvas label="画布" nodes={[{ id: 'a', x: 40, y: 340, w: 100, h: 40, label: '节点 a' }]} selected={null} onSelect={() => {}} onMove={() => {}} onArrange={() => {}} legend={[]} />);
+  const node = screen.getByRole('button', { name: '节点 a' });
+  const view = () => screen.getByRole('group', { name: '画布' }).querySelector<HTMLElement>('[data-world]')!.style.transform;
+  const first = view();
+  fireEvent.click(node);
+  act(() => node.focus());
+  expect(view()).toBe(first);
+  act(() => node.blur());
+  act(() => node.focus());
+  expect(view()).not.toBe(first);
+});

@@ -25,6 +25,7 @@ import {
   type CanvasLayout,
   type CanvasNodeState,
   type CanvasPoint,
+  type CanvasRect,
   type CanvasTone,
   type CanvasView,
   type CanvasWireSpec,
@@ -112,6 +113,7 @@ const FIT_PAD = 16;
 const DOCK_ROW = 46;
 /** The part of a tree that its keys do not cover. */
 const clearOf = (size: { w: number; h: number }) => ({ w: size.w, h: size.h - DOCK_ROW });
+const revealInTree = (view: CanvasView, rect: CanvasRect, size: { w: number; h: number }) => revealView(view, rect, clearOf(size), FIT_PAD);
 
 function Legend({ items, box }: { items: CanvasLegendItem[]; box: Ref<HTMLDivElement> }) {
   return (
@@ -196,6 +198,8 @@ export function Canvas({
   const legendRef = useRef<HTMLDivElement>(null);
   const drag = useRef<(Drag & { listeners: AbortController }) | null>(null);
   const justDragged = useRef(false);
+  /** The node picked here last: the focus that comes back to it from its details pans nothing. */
+  const picked = useRef<string | null>(null);
   const [size, setSize] = useState({ w: 0, h: 0 });
   const [legendH, setLegendH] = useState(0);
   const lastSize = useRef(size);
@@ -251,7 +255,7 @@ export function Canvas({
   // A tree opens at 100 %, as it was laid out for this canvas; what does not fit is a pan away.
   const box = sel == null ? undefined : geo.boxes.get(sel);
   const open = () => {
-    commitView(box ? revealView(HOME, box, clearOf(size)) : HOME);
+    commitView(box ? revealInTree(HOME, box, size) : HOME);
     held.current = 'open';
   };
 
@@ -276,7 +280,7 @@ export function Canvas({
     if (live == null || held.current !== 'moved') (look === 'editor' || held.current === 'all' ? fit : open)();
     else if (tree && box) {
       const v = liveRef.current;
-      if (revealView(v, box, clearOf(before)) === v) setView(revealView(v, box, clearOf(size)));
+      if (revealInTree(v, box, before) === v) setView(revealInTree(v, box, size));
     }
   }, [view, size]);
 
@@ -404,7 +408,8 @@ export function Canvas({
     const n = (e.target as Element).closest<HTMLElement>('[data-node]');
     if (!n) return;
     if (e.detail && justDragged.current) return;
-    onSelect(n.dataset.node ?? null);
+    picked.current = n.dataset.node ?? null;
+    onSelect(picked.current);
   };
 
   const key = (e: KeyboardEvent<HTMLDivElement>) => {
@@ -428,17 +433,20 @@ export function Canvas({
     const to = { x: cur.x + step[0], y: cur.y + step[1] };
     onMove({ [cur.id]: to });
     if (size.w === 0) return;
-    const v = revealView(liveRef.current, { ...to, w: cur.w, h: cur.h }, tree ? clearOf(size) : size);
+    const v = (tree ? revealInTree : revealView)(liveRef.current, { ...to, w: cur.w, h: cur.h }, size);
     if (v !== liveRef.current) commitView(v);
   };
 
   // A node or labelled wire reached by Tab is panned into view; one under the pointer is already in it.
   const focus = (e: FocusEvent<HTMLDivElement>) => {
     const t = e.target as HTMLElement | SVGElement;
+    const back = picked.current;
+    picked.current = null;
+    if (back !== null && t.dataset.node === back) return;
     const mid = geo.wires.find((w) => w.id === t.dataset.wire)?.mid;
     const box = t.dataset.node != null ? geo.boxes.get(t.dataset.node) : mid && { x: mid.x - 8, y: mid.y - 8, w: 16, h: 16 };
     if (!box || drag.current || size.w === 0) return;
-    const v = revealView(liveRef.current, box, tree ? clearOf(size) : size);
+    const v = (tree ? revealInTree : revealView)(liveRef.current, box, size);
     if (v !== liveRef.current) commitView(v);
   };
 

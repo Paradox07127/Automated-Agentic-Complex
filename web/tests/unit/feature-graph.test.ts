@@ -43,3 +43,8 @@ it.each([[1280, 740], [900, 540], [1000, 640], [1183, 700], [1184, 700], [1720, 
     }
   }
 });
+
+it.each([[720, 420], [900, 480], [900, 540], [1280, 580], [1280, 660]])('every built-in card stands clear of the keys along the bottom of a %d x %d page', (w, h) => {
+  for (const side of covers(w) ? [0] : [0, sideWidth(w)])
+    for (const [id, p] of Object.entries(treeLayout(PLUGINS, { w, h }, side, false).at)) expect(p.y + p.h, id).toBeLessThanOrEqual(h - 46);
+});

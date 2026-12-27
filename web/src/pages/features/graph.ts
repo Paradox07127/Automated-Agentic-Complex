@@ -103,16 +103,19 @@ const LAST = 4, PLUGIN_COL = 2;
 const TRUNK = 'light_ai';
 
 type SizeName = 'full' | 'small' | 'mini';
-/** Card widths and heights, px: `trunk` is AI 对话's height, `plug` a plug-in's, `brief` and `briefTrunk` those without descriptions; `gap` the most room between two rows. */
-const SIZES: Readonly<Record<SizeName, { min: number; max: number; h: number; trunk: number; plug: number; brief: number; briefTrunk: number; pad: number; gap: number; line: number; badge: number }>> = {
-  full: { min: 236, max: 300, h: 88, trunk: 112, plug: 100, brief: 64, briefTrunk: 84, pad: 14, gap: 52, line: 9, badge: 20 },
-  small: { min: 180, max: 210, h: 66, trunk: 78, plug: 92, brief: 54, briefTrunk: 66, pad: 10, gap: 40, line: 7.5, badge: 18 },
-  mini: { min: 138, max: 168, h: 48, trunk: 56, plug: 48, brief: 48, briefTrunk: 56, pad: 8, gap: 70, line: 6.5, badge: 14 },
+/** Card widths and heights, px: `trunk` is AI 对话's height, `plug` a plug-in's, `brief` and `briefTrunk` those without descriptions; `gap` the most room between two rows, `over` the room above the first frame, `dock` the room for the keys along the bottom. */
+const SIZES: Readonly<Record<SizeName, { min: number; max: number; h: number; trunk: number; plug: number; brief: number; briefTrunk: number; pad: number; gap: number; over: number; dock: number; line: number; badge: number }>> = {
+  full: { min: 236, max: 300, h: 88, trunk: 112, plug: 100, brief: 64, briefTrunk: 84, pad: 14, gap: 52, over: 20, dock: 62, line: 9, badge: 20 },
+  small: { min: 180, max: 210, h: 66, trunk: 78, plug: 92, brief: 54, briefTrunk: 66, pad: 10, gap: 40, over: 16, dock: 62, line: 7.5, badge: 18 },
+  mini: { min: 138, max: 168, h: 46, trunk: 56, plug: 46, brief: 46, briefTrunk: 56, pad: 8, gap: 70, over: 6, dock: 54, line: 6.5, badge: 14 },
 };
-/** Room for a frame's title, for the keys along the bottom, and over the last row for its frame's title. */
-const HEAD = 36, DOCK = 62, LAST_ROOM = 42;
+/** Room for a frame's title, and over the last row for its frame's title. */
+const HEAD = 36, LAST_ROOM = 42;
 /** The least room between two rows. */
 const ROW_MIN = 11;
+/** What a page `h` high leaves for the pitches between its rows, and whether that is enough for them. */
+const spare = (z: (typeof SIZES)[SizeName], h: number) => h - HEAD - z.over - z.h - LAST_ROOM - z.pad - z.dock;
+const holds = (size: SizeName, h: number) => spare(SIZES[size], h) >= LAST * (SIZES[size].h + ROW_MIN);
 
 const clamp = (lo: number, v: number, hi: number) => Math.max(lo, Math.min(v, hi));
 
@@ -121,11 +124,11 @@ const TREE_MIN = 704, SIDE_MIN = 480, SIDE_MAX = 720;
 export const covers = (w: number) => w < TREE_MIN + SIDE_MIN;
 export const sideWidth = (w: number) => Math.min(clamp(SIDE_MIN, Math.round(w * 0.44), SIDE_MAX), w - TREE_MIN);
 
-/** Four columns of cards in `w`: each card takes its share within its size's limits, the gutters share the rest up to 390, and what is over centres the tree. */
-function columns(w: number, beside: boolean) {
+/** Four columns of cards in `w`, of the largest size whose rows `h` holds too: each card takes its share within its size's limits, the gutters share the rest up to 390, and what is over centres the tree. */
+function columns(w: number, h: number, beside: boolean) {
   const left = beside ? 22 : Math.max(26, Math.round(w * 0.026));
   const room = w - left - (beside ? 32 : left);
-  const size: SizeName = room >= 1076 ? 'full' : room >= 820 ? 'small' : 'mini';
+  const size: SizeName = room >= 1076 && holds('full', h) ? 'full' : room >= 820 && holds('small', h) ? 'small' : 'mini';
   const card = Math.round(clamp(SIZES[size].min, room * 0.217, SIZES[size].max));
   const rest = room - 4 * card, gutters = Math.min(rest, 390);
   const xs = [left + (rest - gutters) / 2];
@@ -146,11 +149,11 @@ export interface TreeLayout {
 /** Where each node goes on a page `box` with `side` px of details beside the tree. The rows follow the whole page, so picking a feature moves none of them. */
 export function treeLayout(items: readonly FeatureItem[], box: { w: number; h: number }, side: number, brief: boolean): TreeLayout {
   const byId = new Map(items.map((i) => [i.id, i]));
-  const whole = SIZES[columns(box.w, false).size];
-  const top = HEAD + whole.pad + 6 + whole.h / 2, foot = whole.h / 2 + whole.pad;
-  const pitch = clamp(whole.h + ROW_MIN, (box.h - DOCK - top - foot - LAST_ROOM) / LAST, whole.h + whole.gap);
-  const first = Math.round(top + Math.max(0, box.h - DOCK - top - foot - LAST_ROOM - LAST * pitch) / 2);
-  const { size, card, xs } = columns(box.w - side, side > 0);
+  const whole = SIZES[columns(box.w, box.h, false).size];
+  const room = spare(whole, box.h);
+  const pitch = clamp(whole.h + ROW_MIN, room / LAST, whole.h + whole.gap);
+  const first = Math.round(HEAD + whole.over + whole.h / 2 + Math.max(0, room - LAST * pitch) / 2);
+  const { size, card, xs } = columns(box.w - side, box.h, side > 0);
   const z = SIZES[size], h = brief ? z.brief : z.h, trunk = brief ? z.briefTrunk : z.trunk, plug = brief ? z.brief : z.plug;
   // The last row and those under it are lower by its frame's title.
   const rowY = (row: number) => Math.round(first + row * pitch + (row >= LAST ? LAST_ROOM : 0) + (row > LAST ? z.pad : 0));
