@@ -146,7 +146,7 @@ class VoiceLiveTest(HistoryServerCase):
     def test_a_new_address_is_used_at_once_and_never_gets_the_key_saved_for_the_old_one(self):
         self.line("你好")
         self.assertTrue(wait_for(lambda: self.said(self.old)))
-        self.assertEqual(self.old.requests[-1][3], "Bearer openai-key")
+        self.assertEqual([request[3] for request in self.old.requests if request[0] == "POST"], ["Bearer openai-key"])
         moved = self.service(openai.FakeService())
         self.services["tts_openai"] = self.at(moved)
         ref = self.server.tts_credentials["tts_openai"].ref
