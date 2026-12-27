@@ -151,7 +151,7 @@ class CharacterAgentController:
         self.settings = RuntimeSettings(state_dir, lambda provider, model: server.models.on_this_computer(provider, model))
         self.settings.choices.update(choices)
         self.web_search = WebSearchSettings(state_dir, MemorySecrets() if secrets is None else secrets)
-        self.workspace = WorkspaceService(paths.character_files(self.state_dir), egress=server.egress)
+        self.workspace = WorkspaceService(paths.character_files(self.state_dir), egress=server.egress, pasted=paths.pasted(self.state_dir))
         self.runtime = None
         self.told_thoughts = set()  # the turns that were told a line she said on her own
         self._closing = False

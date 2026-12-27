@@ -18,6 +18,7 @@ from character_agent.services.work_list import changed
 from character_agent.services.workspace import home_folder
 from infra import paths, plugins
 from infra.localtime import local_time
+from infra.secrets import ModelError
 from sessions.own import MODES, SessionRun
 from tool_gateway.policy import UNTIL_ANSWERED
 from traces.trace_store import TURN_TRACE, new_span_id
@@ -232,7 +233,11 @@ class JobRunner:
 
     def _run_job(self, job, cancel, trace):
         s, p = self.server, job['payload']
-        config, cid = self.engine.background(self.settings.of_job(p['config'])), p['character_id']
+        try:
+            config = self.engine.background(self.settings.of_job(p['config']))
+        except ModelError as error:
+            return {'job_state': 'failed', 'error': str(error)}
+        cid = p['character_id']
         store = self.controller.jobs.store
 
         def current():

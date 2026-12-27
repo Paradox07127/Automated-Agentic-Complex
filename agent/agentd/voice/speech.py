@@ -170,12 +170,14 @@ class _Out:
             return
         self.done = True
         relay, speech = self.relay, self.speech
+        skipped = ()
         if not speech.reason and not self.ended and not speech.sent_samples:
             with relay._lock:
                 utterance = relay._utterances.get(speech.v2["utterance_id"])
                 if utterance is not None:
                     utterance.missed = True
                     if failure == UNREACHABLE:
+                        skipped = [clause.speech_id for clause in utterance.queue]
                         relay._stop_queue(utterance, failure)
         if self.last_seq is None and not speech.reason:
             # nothing reached /speech, so the renderer never saw a begin; the end goes out as an event.
@@ -185,6 +187,8 @@ class _Out:
                            "reason": speech.reason or "error", "last_sample_sent": speech.sent_samples})
             end = {"cancelled": True} if speech.reason else {"failed": True, "reason": failure}
             relay.on_event("speech.finished", speech.speech_id, {"total_samples": speech.sent_samples, **end})
+        for speech_id in skipped:
+            relay.on_event("speech.failed", speech_id, {"reason": failure})
         speech.state = "ready" if speech.total_samples is not None else "cancelled" if speech.reason else "failed"
         speech.done.set()
 

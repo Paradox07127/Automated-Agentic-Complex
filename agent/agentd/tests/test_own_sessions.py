@@ -470,6 +470,21 @@ class ApprovalModeTest(OwnSessionTestCase):
                 manager.close(0)
                 manager.store.close()
 
+    def test_a_stricter_setting_stops_helpers_without_restarting_a_finished_turn(self):
+        manager = self.manager(script_argv(CODEX_WITH_A_FREE_SUB_AGENT))
+        manager.approval_mode = lambda: "all"
+        session = manager.create("codex", self.folder, "go", mode="workspace_write")
+        self.wait(lambda: session.last_line == "at it")
+        backend = session.backend
+        backend._told("turn/completed", {"threadId": "thr", "turn": {"id": "t1", "status": "completed"}})
+        self.wait(lambda: session.state == "done")
+        manager.approval_mode = lambda: "ask"
+        manager.approval_mode_changed()
+        self.wait(lambda: not backend.at_work and len(backend.request("report", {})["told"]) == 3)
+        self.assertEqual(backend.request("report", {}), {"turns": 1, "told": [
+            "rests on-request workspaceWrite", "stopped works", "works on-request workspaceWrite"]})
+        self.assertEqual((session.busy, session.last_line), (False, "at it"))
+
     def test_a_stricter_setting_continues_a_job_waiting_for_its_helper(self):
         manager, ended = self.manager(script_argv(CODEX_WITH_A_FREE_SUB_AGENT)), []
         manager.on_job_turn = lambda session, job, status, text, reason: ended.append((status, text))
@@ -485,6 +500,51 @@ class ApprovalModeTest(OwnSessionTestCase):
         self.assertEqual(ended[0][0], "completed")
         self.assertIn("stopped works", ended[0][1])
 
+    def test_a_queued_helper_refusal_is_asked_in_its_job_and_never_the_next_turn(self):
+        manager, ended = self.manager(script_argv(WAITING_CODEX)), []
+        manager.on_job_turn = lambda session, job, status, text, reason: ended.append(job)
+        session = manager.create("codex", self.folder, "go", mode="workspace_write", run=SessionRun("job"))
+        self.wait(lambda: session.last_line == "at it")
+        backend = session.backend
+        with manager.lock:
+            backend._told("turn/started", {"threadId": "sub", "turn": {"id": "s"}})
+            backend._told("turn/completed", {"threadId": "t", "turn": {"id": "1", "status": "completed"}})
+            backend._told("item/autoApprovalReview/completed", {"threadId": "sub", "turnId": "s",
+                          "review": {"status": "denied"}, "action": {"type": "command", "command": "make"}})
+            backend._told("turn/completed", {"threadId": "sub", "turn": {"id": "s", "status": "completed"}})
+        self.wait(lambda: ended or self.broker.pending())
+        self.assertEqual(ended, [])
+        card = self.card()
+        self.assertEqual(card["tool_summary"], "make")
+        self.decide(card, "deny")
+        self.wait(lambda: ended)
+        self.assertEqual(manager.message(session.session_id, "more"), "started")
+        self.wait(lambda: not session.busy or self.broker.pending())
+        self.assertEqual((session.state, self.broker.pending()), ("done", []))
+
+    def test_a_helper_that_ends_just_before_its_card_opens_gets_no_card(self):
+        manager = self.manager(script_argv(WAITING_CODEX))
+        session = manager.create("codex", self.folder, "go", mode="workspace_write", run=SessionRun("job"))
+        self.wait(lambda: session.last_line == "at it")
+        backend, reply = session.backend, Future()
+        for thread in ("first", "second"):
+            backend._told("turn/started", {"threadId": thread, "turn": {"id": thread}})
+        backend._told("turn/completed", {"threadId": "t", "turn": {"id": "1", "status": "completed"}})
+        self.wait(lambda: session.state == "subagent")
+        ask, completed = manager.ask, threading.Event()
+        manager.on_change = lambda event: completed.set() if event.get("state") == "subagent" else None
+
+        def finish_then_ask(*args, **kwargs):
+            backend._told("turn/completed", {"threadId": "first", "turn": {"id": "first", "status": "completed"}})
+            completed.wait(5)
+            return ask(*args, **kwargs)
+
+        with patch.object(manager, "ask", finish_then_ask):
+            backend.handle(("item/commandExecution/requestApproval", {"threadId": "first", "turnId": "first", "command": "make"}, reply))
+            self.wait(lambda: reply.done() or self.broker.pending())
+        self.assertEqual((self.broker.pending(), session.state), ([], "subagent"))
+        self.assertEqual(reply.result(5), {"decision": "decline"})
+
     def test_a_helpers_card_closes_with_its_turn_and_the_main_card_stays_open(self):
         manager, session = self.start("codex", WAITING_CODEX)
         self.wait(lambda: session.last_line == "at it")
@@ -492,7 +552,7 @@ class ApprovalModeTest(OwnSessionTestCase):
         backend._told("turn/started", {"threadId": "sub", "turn": {"id": "s"}})
         main, helper = Future(), Future()
         for thread, turn, reply in (("t", "1", main), ("sub", "s", helper)):
-            backend.handle(("item/commandExecution/requestApproval", {"threadId": thread, "turnId": turn, "command": thread}, reply))
+            backend.messages.put(("item/commandExecution/requestApproval", {"threadId": thread, "turnId": turn, "command": thread}, reply))
         self.wait(lambda: len(self.broker.pending()) == 2)
         backend._told("turn/completed", {"threadId": "sub", "turn": {"id": "s", "status": "completed"}})
         self.wait(lambda: len(self.broker.pending()) == 1)
@@ -543,6 +603,9 @@ turns, told = 0, []
 for line in sys.stdin:
     message = json.loads(line)
     method, params = message.get("method"), message.get("params") or {}
+    if method == "report":
+        emit({"id": message["id"], "result": {"turns": turns, "told": sorted(told)}})
+        continue
     if method == "turn/start":
         turns += 1
         emit({"id": message["id"], "result": {"turn": {"id": f"t{turns}"}}})
@@ -595,10 +658,12 @@ for line in sys.stdin:
         emit({"id": message["id"], "result": {"turn": {"id": str(turns)}}})
         emit({"method": "turn/started", "params": {"threadId": "t", "turn": {"id": str(turns)}}})
         if turns == 1: emit({"method": "item/agentMessage/delta", "params": {"threadId": "t", "turnId": "1", "itemId": "m", "delta": "at it"}})
-        else:
+        elif "approvalPolicy" in params:
             text = params["input"][0]["text"]
             emit({"method": "item/completed", "params": {"threadId": "t", "turnId": str(turns), "item": {"type": "userMessage", "id": "u", "content": params["input"]}}})
             end(str(turns), "completed", " ".join(filter(None, (params["approvalPolicy"], params["sandboxPolicy"]["type"], text.partition("\n\n")[2]))))
+        else:
+            end(str(turns), "completed", "done")
         continue
     emit({"id": message["id"], "result": {"thread": {"id": "t"}, "config": {}, "data": []}})
     if method == "turn/interrupt": end("1", "interrupted")

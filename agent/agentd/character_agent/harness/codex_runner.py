@@ -301,9 +301,11 @@ class CodexRunner(Runner):
         helper = self.helpers.get(thread)
         if method == "turn/started":
             owner = helper[0] if helper else run or self.last_run
+            if helper and not helper[1] and owner["cancelled"] and run:
+                owner = run
             self.helpers[thread] = owner, params["turn"]["id"]
             if owner["cancelled"]:
-                self.client.serve(self.client.interrupt(thread, params["turn"]["id"]))
+                self.client.serve(self.stop_turn(thread, params["turn"]["id"]))
         elif method == "turn/completed" and helper and helper[1] == params["turn"]["id"]:
             self.helpers[thread] = helper[0], None
             for task, asker in self.helper_cards.items():
@@ -654,29 +656,31 @@ class CodexRunner(Runner):
             del run["unread"][key]
         self.steer_result(message, code)
 
-    async def end_commands(self):
-        """Those that Codex runs beside its turns, which an interrupt leaves."""
+    async def stop_turn(self, thread, turn_id):
+        """An interrupt leaves the thread's background commands running."""
         try:
-            await self.client.request("thread/backgroundTerminals/clean", {"threadId": self.thread_id}, timeout=2)
-        except RunnerFailure:  # an older Codex, or one that has exited
-            pass
+            if turn_id:
+                await self.client.interrupt(thread, turn_id, timeout=2)
+        finally:
+            try:
+                await self.client.request("thread/backgroundTerminals/clean", {"threadId": thread}, timeout=2)
+            except RunnerFailure:  # an older Codex, or one that has exited
+                pass
 
     async def interrupt(self, run_id):
+        turns = {}
         if run_id is None:
             if self.active:
                 return
             self.withdraw_permissions()
         elif self.cancel_active(run_id):
-            self.client.serve(self.end_commands())
-        turns = {}
+            turns[self.thread_id] = self.turn_id
         for thread, (owner, turn_id) in self.helpers.items():
             if turn_id and (not self.config.get("awaits_agents") or run_id is None or owner["id"] == run_id):
                 owner["cancelled"] = True
                 turns[thread] = turn_id
-        if self.active and self.active["id"] == run_id and self.turn_id:
-            turns[self.thread_id] = self.turn_id
         task = self.run_task
-        stops = (self.client.interrupt(thread, turn, timeout=2) for thread, turn in turns.items())
+        stops = (self.stop_turn(thread, turn) for thread, turn in turns.items())
         for error in await asyncio.gather(*stops, return_exceptions=True):
             if error is None or isinstance(error, RpcError):
                 continue  # Codex refuses an interrupt when the turn just ended.

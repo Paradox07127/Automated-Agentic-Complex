@@ -11,6 +11,7 @@ from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from daemon.line import Line, Message
+from daemon.optional import start_optional
 from brain.egress import EgressPolicy
 from brain.markers import unsounded
 from brain.provider import Mouth
@@ -208,6 +209,19 @@ class AgentItemStreamTests(unittest.TestCase):
             self.deliver(run='next')
             self.assertTrue(wait_for(lambda: jobs.store.get(job['job_id'])['state'] == 'succeeded'))
             self.assertNotIn('Private itinerary', jobs.store.get(job['job_id'])['result']['reply'])
+
+    def test_the_next_reply_retries_starting_waiting_work(self):
+        s, jobs = self.server, self.controller.jobs
+        s.jobs_held = True
+        job = jobs.store.submit('Other work', {})
+        with patch.object(self.controller.job_runner, 'go_on', side_effect=sqlite3.OperationalError('busy')), self.assertLogs('daemon.main'):
+            start_optional(s, 'finish_erasures', s._finish_erasures)
+        self.assertIn('finish_erasures', s.degraded)
+        self.frames = [{'type': 'result', 'success': True, 'text': 'Next'}]
+        with patch.object(jobs, 'execute', return_value={'job_state': 'succeeded'}):
+            self.deliver()
+            self.assertTrue(wait_for(lambda: jobs.store.get(job['job_id'])['state'] == 'succeeded'))
+        self.assertNotIn('finish_erasures', s.degraded)
 
     def test_work_refused_during_deletion_says_why(self):
         from character_agent.services.orchestration import OrchestrationTurn

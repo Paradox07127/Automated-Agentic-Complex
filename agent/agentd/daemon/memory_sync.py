@@ -23,9 +23,13 @@ class MemorySyncMixin:
                 if self.finish_removals() is False:
                     return False
                 self.jobs_held = False
+                try:
+                    self.character_agent.job_runner.start()
+                except Exception:
+                    self.jobs_held = True
+                    raise
                 if "finish_erasures" in self.degraded:
                     self.degraded.remove("finish_erasures")
-                self.character_agent.job_runner.start()
 
     def forget_said(self):
         """Something she knew or saw is gone or excluded: no line of her own that waits, and no model, takes up her words of

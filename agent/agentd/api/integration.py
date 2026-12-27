@@ -29,6 +29,9 @@ _lock = threading.Lock()
 
 
 def _speakable(server, kind):
+    if not server.gate.pick(kind):
+        server.gate.refuse(kind, "resting")
+        return False, "resting"
     speak, reason = server.gate.admit(kind, "P2")
     if speak and not server.avatar["visible"]:
         speak, reason = False, "hidden"

@@ -471,22 +471,26 @@ class Handler(BaseHTTPRequestHandler, HooksMixin, SessionsMixin, MemoryMixin, Ep
                        " ORDER BY rowid DESC LIMIT ?)", (RECEIPTS_KEPT,))
 
         def stored(ident):
-            # In the transaction that adds the entry. A retry reads its current words.
-            answer = (201, {"entry": {"id": ident}})
-            save(server.timed.db, answer)
+            if self.route.path == "/work":
+                answer = (202, {"id": ident})
+                save(server.memory.db, answer)
+            else:
+                # A retry reads the timed entry's current words.
+                answer = (201, {"entry": {"id": ident}})
+                save(server.timed.db, answer)
             receipt["answer"] = answer
 
         if first:
             answer = None
             try:
-                answer = run(stored) if self.route.path == "/timed" else run()
+                answer = run(stored) if self.route.path in ("/timed", "/work") else run()
                 if receipt["answer"] is None:
+                    receipt["answer"] = answer
                     if answer[0] < 500 and server.receipts_db is not None:
                         with server._receipts_lock, server.receipts_db as db:
                             save(db, answer)
-                    receipt["answer"] = answer
             finally:
-                if not answer or answer[0] >= 500 or receipt["answer"] is None:
+                if not answer or answer[0] >= 500:
                     with server._receipts_lock:
                         if server._receipts.get(key) is receipt:
                             del server._receipts[key]

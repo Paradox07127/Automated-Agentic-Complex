@@ -80,10 +80,10 @@ def work(h, controller):
 @_action
 def create_work(h, controller, body):
     if not _her_tasks(controller): raise WorkError('plugin_off')
-    def create():
+    def create(stored=lambda job_id: None):
         try:
             job = controller.submit_job(body['title'], body['text'], body['text'], controller.settings.snapshot().get('scope_id'),
-                                        conversation_id=None, own_words=True)
+                                        conversation_id=None, own_words=True, stored=stored)
         except KernelNotReady as error:
             return 503, {'error': error.code, 'runtime': error.runtime}
         return 202, {'id': job['job_id']}

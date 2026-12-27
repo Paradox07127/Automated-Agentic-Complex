@@ -3275,9 +3275,54 @@ class ScopedCancelTests(unittest.TestCase):
         kept = self.c.store.detail('kept')
         self.assertEqual((kept['detail'], kept['redacted_reason']), (None, 'scope_revoked'))
 
+    def test_a_scope_already_created_is_not_created_again_when_saving_its_receipt_failed(self):
+        db = self.fixture.db
+        self.server.load_receipts(db)
+        def create():
+            return support.fetch(self.server, 'POST', '/agent/scopes', {'roots': [str(self.fixture.root)]},
+                                 headers={'Idempotency-Key': 'folder'})
+        db.execute("CREATE TEMP TRIGGER fail BEFORE INSERT ON idempotency_receipts BEGIN SELECT RAISE(ABORT, 'full'); END")
+        with patch.object(self.server, 'handle_error'):
+            self.assertEqual(create()[0], 500)
+        db.execute("DROP TRIGGER fail")
+        [scope] = self.c.workspace.list_scopes()
+        status, retry = create()
+        self.assertEqual((status, retry['scope_id']), (201, scope['scope_id']))
+
+    def test_a_job_and_its_receipt_are_saved_together(self):
+        db = self.fixture.db
+        self.server.load_receipts(db)
+        def submit():
+            return support.fetch(self.server, 'POST', '/work', {'title': '整理', 'text': '整理本周提交'},
+                                 headers={'Idempotency-Key': 'job'})
+        db.execute("CREATE TEMP TRIGGER fail BEFORE INSERT ON idempotency_receipts BEGIN SELECT RAISE(ABORT, 'full'); END")
+        with patch.object(self.server, 'handle_error'):
+            self.assertEqual(submit()[0], 500)
+        db.execute("DROP TRIGGER fail")
+        self.assertEqual(self.c.jobs.store.list(), [])
+        status, job = submit()
+        self.assertEqual(status, 202)
+        self.server._receipts.clear()
+        self.server.load_receipts(db)
+        self.assertEqual(submit(), (202, job))
+
+    def test_work_steps_say_why_the_engine_cannot_run_a_queued_job(self):
+        self.c.settings.save({'backend': 'pi', 'runtime_source': 'bundled'})
+        self.server.models.save({'provider': 'chatgpt'})
+        body = {'title': '整理', 'text': '整理本周提交'}
+        with patch.object(self.c.jobs, 'start'):
+            status, job = self.request('/work', body)
+            self.assertEqual(status, 202, job)
+        self.c.engine.session_factory_override = None
+        with patch.object(self.server.models.auth, 'state', side_effect=ModelError('secret_store_unavailable')):
+            self.assertEqual(self.request('/work', body), (503, {'error': 'secret_store_unavailable'}))
+            self.c.jobs.start()
+            self.wait(lambda: self.stored(job['id'])['state'] == 'failed')
+        steps = self.request(f"/work/{job['id']}/steps", None, 'GET')[1]
+        self.assertEqual(steps['failed']['error'], 'secret_store_unavailable')
+
     def test_files_no_message_took_go_with_their_pasted_copy_and_those_work_was_given_stay(self):
-        pasted = self.fixture.root / 'pasted'; pasted.mkdir()
-        self.c.workspace.pasted = pasted
+        pasted = self.fixture.root.parent / 'pasted'; pasted.mkdir()
         def drop(name):
             (pasted / name).write_bytes(b'png')
             return self.c.workspace.create_scope(files=[str(pasted / name)])['scope_id']

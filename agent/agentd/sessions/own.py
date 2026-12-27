@@ -94,7 +94,9 @@ class SessionRun:
         self.cancelled = cancelled or threading.Event()
         self.asked = set()  # the calls its engine's own check refused and the user was asked about
         self.commands = {}  # item id -> thread of each command it began in Codex, its sub-agents' among them
-        self.waiting_for_agents = []
+        self.helpers = {}  # thread -> turn in transcript order, including reviews still queued
+        self.refused = {}
+        self.waiting_for_agents = False
         self.started = threading.Event()
         self.backend = None
 
@@ -298,8 +300,8 @@ class CodexBackend(Backend):
     def __init__(self, manager, session):
         self.turn_id = None  # under the manager lock, as ended
         self.ended = set()  # turns whose run was stopped before Codex named them
-        self.changes, self.refused = {}, {}
-        self.helpers = {}  # the thread of a sub-agent at work -> (the run it began in, its turn)
+        self.changes = {}
+        self.helpers = {}  # live thread -> (run, turn) for interrupts and requests before the transcript catches up
         self.threads = set()  # those of all its sub-agents, the ones at rest too
         self.asked_now = None  # the stricter approval mode its turn is stopped for, to go on in it
         super().__init__(manager, session)
@@ -415,7 +417,8 @@ class CodexBackend(Backend):
         with self.manager.lock:
             turn_id = self.turn_id
             stops = self.approval == "all" and mode != "all"
-            self.asked_now = mode if stops or self.asked_now else None
+            if self.session.busy and (stops or self.asked_now):
+                self.asked_now = mode
         on_loop(self._change(mode, stops, turn_id))
 
     async def _change(self, mode, stops, turn_id):
@@ -447,8 +450,11 @@ class CodexBackend(Backend):
             # The turn it was asked in: a card or an accept once that turn has ended would answer a stale request.
             threading.Thread(target=self._answer, args=(method, params, reply, self._turn(thread)), daemon=True).start()
         elif action := refused(method, params):
+            run = self.session.run
+            if params["turnId"] != (self.turn_id if main else run.helpers.get(thread)):
+                return
             kind, text, files = action
-            self.refused[text] = ({"execute": "command", "edit": "fileChange"}.get(kind, "permissions"), text, files or None)
+            run.refused[text] = ({"execute": "command", "edit": "fileChange"}.get(kind, "permissions"), text, files or None)
         elif method == "item/started" and params.get("item", {}).get("type") in ("commandExecution", "fileChange", "mcpToolCall"):
             item = params["item"]
             if item["type"] == "fileChange":
@@ -477,29 +483,28 @@ class CodexBackend(Backend):
             turn = params["turn"]
             with self.manager.lock:
                 run = self.session.run
-                if not main and method == "turn/completed":
-                    self.manager.broker.cancel_agent(self.session.target, self.session.session_id, thread)
                 if main:
                     if turn["id"] != self.turn_id:
                         return
                     self.turn_id = None
                     status = turn["status"]
-                elif run.waiting_for_agents:
-                    status = "completed"
                 else:
+                    if method == "turn/started":
+                        run.helpers[thread] = turn["id"]
+                    else:
+                        run.helpers.pop(thread, None)
+                        self.manager.broker.cancel_agent(self.session.target, self.session.session_id, thread)
+                    if not run.waiting_for_agents:
+                        return
+                    status = "completed"
+                run.waiting_for_agents = status == "completed" and run.job is not None and bool(run.helpers)
+                if run.waiting_for_agents:
+                    self.manager.progress(self.session, "subagent", None)
                     return
-                if status == "completed" and run.job is not None:
-                    agents = [thread for thread, (owner, _) in self.helpers.copy().items() if owner is run]
-                    if agents == run.waiting_for_agents and agents:
-                        return
-                    run.waiting_for_agents = agents
-                    if agents:
-                        self.manager.progress(self.session, "subagent", None)
-                        return
                 if status == "completed" and (run.cancelled.is_set() or self.asked_now):
                     status = "interrupted"
                 self.changes.clear()
-                turned_down, self.refused = self.refused, {}
+                turned_down, run.refused = run.refused, {}
                 asked_now, self.asked_now = self.asked_now, None
             policy = None
             text = self.session.text if status == "completed" else None
@@ -536,7 +541,7 @@ class CodexBackend(Backend):
             return self._current(run) and self._turn(thread) == turn
 
         try:
-            answer = self._decision(method, params, run) if matches_turn(method, params, turn_id) and current() else None
+            answer = self._decision(method, params, run, turn_id) if matches_turn(method, params, turn_id) and current() else None
             if answer and not current():
                 answer = None
         except Exception:  # a request it cannot read is declined, never left unanswered
@@ -547,7 +552,7 @@ class CodexBackend(Backend):
         else:
             reply.set_result(answer or DECLINED[method])
 
-    def _decision(self, method, params, run):
+    def _decision(self, method, params, run, turn_id=None):
         """The reply to one of Codex's requests, after a card if it can have one; None declines it."""
         if params.get("serverName") == SERVER_NAME:
             return self._desktop_form(params, run)
@@ -594,7 +599,7 @@ class CodexBackend(Backend):
                     scope = {"kind": "same_files", "detail": "\n".join(c["path"] for c in changes)}
         thread = params["threadId"]
         decision = self._card(run, tool, summary, session_scope=scope, targets=targets,
-                              agent_id=thread if thread != self.session.native_id else None)
+                              agent_id=thread if thread != self.session.native_id else None, agent_turn=turn_id)
         if decision == "allow_session" and scope:
             return {"decision": "acceptForSession"}
         return accepted if decision == "allow" else None
@@ -630,7 +635,8 @@ class CodexBackend(Backend):
         decision = self.manager.ask(self.session, tool, summary, run=run, **card)
         if not self._current(run):
             return None
-        self.manager.progress(self.session, "running_tool", None)
+        if decision or not run.waiting_for_agents:
+            self.manager.progress(self.session, "running_tool", None)
         return decision
 
     def _current(self, run):
@@ -687,7 +693,7 @@ class SessionManager:
         """The user chose another: the turns under way go by it too."""
         with self.lock:
             working = {session: session.backend for session in self.sessions.values()
-                       if session.busy and session.backend and session.mode != "read_only"}
+                       if session.backend and (session.busy or session.backend.at_work) and session.mode != "read_only"}
         for session, backend in working.items():
             backend.set_approval_mode(mode := self.approval(session))
             for card in self.broker.pending() if mode == "all" else ():
@@ -959,10 +965,13 @@ class SessionManager:
             if self.closed or not session.busy or session.run is not run: return
         backend.stop()
 
-    def ask(self, session, tool, summary, session_scope=None, targets=None, run=None, agent_id=None):
+    def ask(self, session, tool, summary, session_scope=None, targets=None, run=None, agent_id=None, agent_turn=None):
         """The decision on a card for summary, clipped to DETAIL_MAX; None, and no card, once run is not current."""
+        def valid():
+            return self.run_current(session, run) and (agent_id is None or run.helpers.get(agent_id) == agent_turn)
+
         with self.lock:  # the turn's end cannot slip between the check and the card
-            if run is not None and not self.run_current(session, run):
+            if run is not None and not valid():
                 return None
             if self.approval(session) == "all" and tool not in ("desktop_control", QUESTION):
                 return "allow"
@@ -972,7 +981,7 @@ class SessionManager:
                                        cwd=session.cwd, summary_truncated=len(summary) > DETAIL_MAX,
                                        summary_length=len(summary))
         self.verdict(session, tool, request.verdict)
-        return self.broker.wait(request.request_id, valid=run and (lambda: self.run_current(session, run)))
+        return self.broker.wait(request.request_id, valid=run and valid)
 
     def verdict(self, session, tool, verdict):
         self.broker.report("tool.verdict", verdict.attrs(tool), session.session_id)

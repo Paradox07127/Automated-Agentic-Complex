@@ -2,10 +2,13 @@ import datetime
 from pathlib import Path
 import sys
 import tempfile
+from types import SimpleNamespace
 import unittest
+from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
+from api.integration import KIND, SAY_KIND, _recheck, _speakable  # noqa: E402
 from character.gate import Gate  # noqa: E402
 from infra.store import open_store  # noqa: E402
 
@@ -47,6 +50,17 @@ class GateStoreTest(unittest.TestCase):
         self.now += 86400
         for gate in (g, self.restarted()):
             self.assertEqual([gate.check(kind) for kind in ("turn_done", "approval_wait", "comment")], ["muted", "muted", None])
+
+    def test_less_applies_once_per_new_line_from_an_outside_program(self):
+        server = SimpleNamespace(gate=self.restarted(), closing=False, avatar={"visible": True}, muted=False,
+                                 speech=object(), _text_only=lambda _: False, voice=SimpleNamespace(voiced=lambda: True))
+        for kind in (KIND, SAY_KIND):
+            server.gate.feedback(kind, "less")
+            with patch("character.gate.random.random", side_effect=[.8, .2]):
+                self.assertEqual(_speakable(server, kind), (False, "resting"))
+                self.assertEqual(_speakable(server, kind), (True, None))
+                still = _recheck(server, kind)
+                self.assertTrue(still() and still())
 
     def test_the_bars_an_earlier_version_raised_for_good_are_gone(self):
         with self.restarted().db as db:

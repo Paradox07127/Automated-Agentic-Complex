@@ -54,12 +54,12 @@ class NativeRequestTests(unittest.IsolatedAsyncioTestCase):
         self.client.dispatch({"id": request["id"], "result": {}})
         await stop
 
-    async def approval(self, ident, method, params, option_id):
+    async def approval(self, ident, method, params, option_id, run_id='run'):
         task = asyncio.create_task(self.client.answer({'id': ident, 'method': method, 'params': {
             'threadId': 'thread', 'turnId': 'turn', 'itemId': 'item', 'startedAtMs': 0, **params}}))
         await asyncio.sleep(0)
         [frame] = [event for event in self.events if event['type'] == 'permission_request']
-        self.assertEqual(frame['run_id'], 'run')
+        self.assertEqual(frame['run_id'], run_id)
         self.assertEqual([option['option_id'] for option in frame['options']], ['allow_once', 'reject_once'])
         self.runner.permissions[frame['request_id']][1].set_result((option_id, None))
         await task
@@ -315,6 +315,27 @@ class NativeRequestTests(unittest.IsolatedAsyncioTestCase):
                                           'turn': {'id': params['turnId'], 'status': 'interrupted'}}})
                 await task
                 self.assertFalse(self.runner.at_work)
+                cleaned = [call.args[1]['threadId'] for call in self.client.request.call_args_list
+                           if call.args[0] == 'thread/backgroundTerminals/clean']
+                self.assertCountEqual(cleaned, [p['threadId'] for p in stopped])
+
+    async def test_a_stopped_helper_can_take_new_work_in_a_later_reply(self):
+        await self.finish_reply(await self.start_with_helper())
+        await self.runner.interrupt(None)
+        self.client.dispatch({'method': 'turn/completed', 'params': {'threadId': 'helper', 'turn': {'id': 'sub'}}})
+        self.client.dispatch({'method': 'turn/started', 'params': {'threadId': 'helper', 'turn': {'id': 'late'}}})
+        await asyncio.sleep(0)
+        self.assertIn('late', [call.args[1]['turnId'] for call in self.client.request.call_args_list if call.args[0] == 'turn/interrupt'])
+        self.client.dispatch({'method': 'turn/completed', 'params': {'threadId': 'helper', 'turn': {'id': 'late'}}})
+        self.runner.active = {'id': 'next', 'cancelled': False}
+        task = asyncio.create_task(self.runner.run({'prompt': 'Continue', 'folders': []}))
+        await asyncio.sleep(0)
+        self.client.dispatch({'method': 'turn/started', 'params': {'threadId': 'helper', 'turn': {'id': 'fresh'}}})
+        await self.finish_reply(task)
+        self.assertNotIn('fresh', [call.args[1]['turnId'] for call in self.client.request.call_args_list if call.args[0] == 'turn/interrupt'])
+        _, reply = await self.approval(1, 'item/commandExecution/requestApproval',
+                                       {'threadId': 'helper', 'turnId': 'fresh', 'command': 'make'}, 'allow_once', run_id='next')
+        self.assertEqual(reply['result'], {'decision': 'accept'})
 
     async def test_a_chat_helper_asks_on_its_own_run_even_after_the_reply(self):
         task = await self.start_with_helper()
