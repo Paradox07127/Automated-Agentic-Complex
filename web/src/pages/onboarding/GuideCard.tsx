@@ -1,4 +1,5 @@
 import { pad2 } from '../../../../protocol/ui-bridge/time.mts';
+import { InfoTip } from '../../ui';
 import styles from './GuideCard.module.css';
 
 interface GuideCardProps {
@@ -6,12 +7,14 @@ interface GuideCardProps {
   n: number;
   title: string;
   lead?: string;
-  /** What to watch out for, in yellow under the lead. */
-  caution?: string;
+  /** The rest of the lead, behind its ⓘ. */
+  info?: string;
+  /** What to watch out for, in yellow under the lead, and the rest of it behind its ⓘ. */
+  caution?: { text: string; info: string };
 }
 
 /** The step's head beside its content: the guide's IndexTxt / TitleTxt / DecoLine01 / ContentTxt. */
-export function GuideCard({ n, title, lead, caution }: GuideCardProps) {
+export function GuideCard({ n, title, lead, info, caution }: GuideCardProps) {
   return (
     <aside className={styles.card} data-g="text">
       <span className={styles.ghost} data-g="index" aria-hidden="true">
@@ -23,8 +26,18 @@ export function GuideCard({ n, title, lead, caution }: GuideCardProps) {
       <span className={styles.rule} data-g="rule" aria-hidden="true">
         <i data-g="ruleLine" />
       </span>
-      {lead && <p className={styles.lead}>{lead}</p>}
-      {caution && <p className={styles.caution}>{caution}</p>}
+      {lead && (
+        <p className={styles.lead}>
+          {lead}
+          {info && <InfoTip>{info}</InfoTip>}
+        </p>
+      )}
+      {caution && (
+        <p className={styles.caution}>
+          {caution.text}
+          <InfoTip>{caution.info}</InfoTip>
+        </p>
+      )}
     </aside>
   );
 }

@@ -21,6 +21,7 @@
   color: var(--ef-hud-ink);
   font: 500 28px / 36px var(--ef-font-sans);
   letter-spacing: 0.01em;
+  text-wrap: balance;
   word-break: auto-phrase;
   overflow-wrap: anywhere;
 }
@@ -45,6 +46,10 @@
   font-size: var(--ef-fs-13h);
   line-height: 1.6;
   overflow-wrap: anywhere;
+}
+
+:is(.lead, .caution) > :last-child {
+  margin-left: var(--ef-sp-4);
 }
 
 .caution {

@@ -139,7 +139,7 @@ function Guide({ o, g }: { o: Onboarding; g: GuideSettings }) {
   else
     body = (
       <section className={styles.step} data-step={step}>
-        <GuideCard n={step} title={t(`steps.${C.id}.title`)} lead={C.id === 'done' ? undefined : t(`steps.${C.id}.lead`)} caution={C.id === 'chat' ? t('steps.chat.caution') : undefined} />
+        <GuideCard n={step} title={t(`steps.${C.id}.title`)} lead={C.id === 'done' ? undefined : t(`steps.${C.id}.lead`)} info={C.id === 'char' || C.id === 'chat' ? t(`steps.${C.id}.info`) : undefined} caution={C.id === 'chat' ? { text: t('steps.chat.caution'), info: t('steps.chat.cautionInfo') } : undefined} />
         {step === 1 ? <StepChar o={o} /> : step === 2 ? <StepChat g={g} /> : <StepVoice g={g} v={v} her={o.current} />}
       </section>
     );

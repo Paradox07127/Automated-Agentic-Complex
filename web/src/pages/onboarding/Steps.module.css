@@ -144,6 +144,10 @@
   min-height: 0;
 }
 
+.roll > [data-stub='PageEmpty'] {
+  flex: 1;
+}
+
 /* Cells share the width; more than fit scroll sideways. */
 .roster {
   display: flex;

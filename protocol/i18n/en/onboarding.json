@@ -41,13 +41,16 @@
     "char": {
       "label": "Operator",
       "title": "Choose an Operator",
-      "lead": "Choose an Operator to stay on your desktop—hover to interact and right-click for the Quick Wheel. You can also import your own model (VRM, PMX, GLB, glTF, FBX); it uses the motions of an Operator Pack, so import a pack first. You can skip this and choose later on the Operator page."
+      "lead": "Choose an Operator to stay on your desktop: hover to interact, right-click for the Quick Wheel.",
+      "info": "You can also import your own model (VRM, PMX, GLB, glTF, FBX). It uses the motions of an Operator Pack, so import a pack first. You can skip this and choose later on the Operator page."
     },
     "chat": {
       "label": "AI Engine",
       "title": "Set Up the AI Engine",
-      "lead": "The AI engine runs chat, memory and proactive interaction. Choose one and connect an account; the connection is then tested automatically (using a small amount of account quota). You can skip this to stay in desktop-companion mode and configure it later under Settings › AI Engine. It needs an Operator to work: if you skipped the previous step, import one on the Operator page first.",
-      "caution": "Note: chat, memory and proactive interaction all use tokens. Set a spending limit with your provider; you can also set a daily limit under Settings › AI Engine (it pauses background work only, not chat). An API Key works like a payment card: never share it or show it in a screenshot, and revoke it with your provider at once if it may have leaked."
+      "lead": "The AI engine runs chat, memory and proactive interaction. Choose one and connect an account; the connection is then tested automatically.",
+      "caution": "Chat, memory and proactive interaction all use tokens.",
+      "info": "The test uses a small amount of account quota. You can skip this to stay in desktop-companion mode and configure it later under Settings › AI Engine. It needs an Operator to work: if you skipped the previous step, import one on the Operator page first.",
+      "cautionInfo": "Set a spending limit with your provider; you can also set a daily limit under Settings › AI Engine (it pauses background work only, not chat). An API Key works like a payment card: never share it or show it in a screenshot, and revoke it with your provider at once if it may have leaked."
     },
     "voice": {
       "label": "Voice",
@@ -78,11 +81,12 @@
   },
   "char": {
     "roster": "Roster",
-    "none": "No Operators imported yet. Import an Operator Pack (.acchar file) first to display an Operator on your desktop; after that you can import your own models. Or skip this and import later on the Operator page.",
+    "none": "No Operators imported yet",
     "importPack": "Import Operator",
     "rosterLabel": "Operator roster",
     "quality": "Graphics quality",
-    "qualityTip": "Lower it if things stutter; you can change it later in Settings."
+    "qualityTip": "Lower it if things stutter; you can change it later in Settings.",
+    "noneDesc": "Import an Operator Pack (.acchar file) first to display an Operator on your desktop; after that you can import your own models"
   },
   "desk": {
     "unread": "Desktop status unavailable",

@@ -10,7 +10,7 @@ import { ImportRun } from '../../features/character/ImportRun';
 import { useImportState } from '../../features/character/useImportState';
 import { usePlugins } from '../../shell/plugins';
 import { settled } from '../../shell/toast';
-import { Btn, CharacterArt, Empty, ErrBar, Field, Icon, Select, Spinner, useGameClip } from '../../ui';
+import { Btn, CharacterArt, ErrBar, Field, Icon, PageEmpty, Select, Spinner, useGameClip } from '../../ui';
 import { GameFrame, StatusLamp } from '../../ui/game';
 import { failure, readCatalog, saveModels } from '../settings/api';
 import { Band } from '../settings/Band';
@@ -79,7 +79,13 @@ export function StepChar({ o }: { o: Onboarding }) {
     <div ref={roll} className={styles.roll}>
       {o.rosterError && <ErrBar message={o.rosterError} onRetry={o.readCharacters} />}
       {list.length === 0 ? (
-        o.characters && !o.rosterError && <Empty size="compact" title={t('char.none')} action={<Btn disabled={importing.running} loading={o.packagePicking} onClick={o.importPackage}>{t('char.importPack')}</Btn>} />
+        o.characters && !o.rosterError && (
+          <PageEmpty mark={<Icon name="user" />} title={t('char.none')} desc={t('char.noneDesc')}>
+            <Btn variant="secondary" size="lg" disabled={importing.running} loading={o.packagePicking} onClick={o.importPackage}>
+              {t('char.importPack')}
+            </Btn>
+          </PageEmpty>
+        )
       ) : (
         <div className={styles.roster} role="radiogroup" aria-label={t('char.rosterLabel')} data-g="root">
           {list.map((r) => (
