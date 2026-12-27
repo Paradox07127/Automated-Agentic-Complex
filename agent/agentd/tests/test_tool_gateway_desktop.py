@@ -5,7 +5,8 @@ import unittest
 from unittest.mock import Mock, patch
 
 from support import until
-from tool_gateway.computer_use import ComputerUseError, snapshot_elements
+from character.guide import Guide  # noqa: E402
+from tool_gateway.computer_use import ComputerControlClient, ComputerUseError, snapshot_elements
 from tool_gateway import desktop
 from tool_gateway.gateway import ToolGateway
 from tool_gateway.registry import tool_error
@@ -63,6 +64,21 @@ class LeaseTests(unittest.TestCase):
     def setUp(self):
         self.config = object()
         self.leases = desktop.DesktopLeases(lambda: self.config, lambda: None, lambda *args: None)
+
+    def test_show_and_wait_follow_the_window_read_for_the_message(self):
+        guide = Guide(Mock(), timer=Mock())
+        guide.client = ComputerControlClient(self.config, 'guide')
+        guide.client._exchange = Mock(side_effect=[dict(observed('initial'), expires_in_s=60),
+                                                  dict(observed('next', '~\t4 text field Name = Lee', 'diff'), expires_in_s=60)])
+        (snapshot, _), _ = guide.observe({'pid': 7})
+        self.leases.enter('read')
+        step = {'snapshot_id': snapshot, 'element_id': '4'}
+        with self.subTest('show'):
+            self.assertEqual(self.leases.call('read', 'desktop_show', dict(step, text='Name'), guide=guide), {'shown': True})
+        waited = self.leases.call('read', 'desktop_wait_user', dict(step, timeout_s=2), guide=guide)
+        self.assertEqual(waited.get('outcome'), 'target', waited)
+        again = dict(step, snapshot_id=waited['snapshot_id'], text='Check name')
+        self.assertEqual(self.leases.call('read', 'desktop_show', again, guide=guide), {'shown': True})
 
     def test_busy_desktop_never_cancels_other_session(self):
         calls, _ = fake_bridge(self, refuse={'desktop_status': 'desktop_busy'})

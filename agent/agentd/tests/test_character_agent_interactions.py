@@ -10,13 +10,14 @@ import threading
 import time
 from types import MethodType, SimpleNamespace
 import unittest
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 import zlib
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from brain.egress import EgressPolicy
 from character_agent.integration import CharacterAgentController
+from character_agent.run_tools import NativeTools
 from character_agent.services.approvals import WorkApprovals
 from character_agent.services.interactions import InteractionService, answer_text, said_before
 from character_agent.services.jobs import users_words
@@ -534,7 +535,7 @@ class DesktopActTest(PermissionCase):
                 raise ComputerUseError('bridge_timeout', 'timed out')
         self.reads += 1
         # As the helper answers: only what changed since the last read, and every element.
-        same = method == 'desktop_observe' and not params.get('fresh') and self.rows is self.told
+        same = not params.get('fresh') and self.rows is self.told
         self.told = self.rows
         picture = {'image': {'mime_type': 'image/png', 'data': self.picture()}} if self.picture else {}
         window = {**picture, 'snapshot_id': f's{self.reads}', 'target': {'pid': 7, 'window_id': 42, 'bundle_id': 'com.shop', 'bounds': {'x': 0, 'y': 0, 'width': 100, 'height': 100}}, 'app_names': ['shop', '小店'],
@@ -662,6 +663,51 @@ class DesktopActTest(PermissionCase):
                     return 'delete' if '永久删除' in evidence['screen']['around'] else 'none'
                 self.effect = judge
                 self.assertEqual((len(self.act('press', element_id='3')[1]), len(self.sent), len(self.looked)), (cards, 1 - cards, 2))
+
+    def test_an_act_returns_the_new_numbers_after_a_row_appears_during_consent(self):
+        self.window(self.CHAT)
+        after = self.rows_of((0, 'AXWindow', '微信'), (1, 'AXStaticText', '小王: 在吗'), (1, 'AXTextField', '消息'), (1, 'AXButton', '发送'))
+        self.goes_on, self.decisions = lambda evidence: True, ['allow']
+        told, _ = self.act('press', 'send', after, element_id='2')
+        self.assertEqual((self.sent, told['effect']), ([('press', '3')], 'confirmed'))
+        self.assertIn('diff no\n0 window 微信\n\t1 static text 小王: 在吗\n\t2 text field 消息\n\t3 button 发送', told['content'][0]['text'])
+
+    def test_acts_refused_before_dispatch_leave_no_unknown_effect(self):
+        self.controller.tools = SimpleNamespace(desktop=self.leases)
+        ledger = EffectLedger(self.store)
+        tools = NativeTools([], self.controller._native, ledger)
+        tools.open(Mock(run_id=self.run_id, lock=threading.Lock(), return_value=True))
+        act = dict(action='press', element_id='2', consequence='none')
+        tools.call('desktop_act', dict(act, snapshot_id='expired'))
+        exchange = self.shell
+        refusals = ['invalid_arguments', 'ax_permission_required', 'user_paused']
+
+        def refused(method, params, timeout):
+            if method == 'desktop_act' and refusals:
+                raise ComputerUseError(refusals.pop(0), 'refused', dispatched=False)
+            return exchange(method, params, timeout)
+        self.shell = refused
+        for _ in range(4):
+            self.do('desktop_observe', target={'pid': 7})
+            tools.call('desktop_act', dict(act, snapshot_id=f's{self.reads}'))
+        self.assertEqual([row['receipt']['effect'] for row in ledger.effects(self.run_id)], ['not_executed'] * 4 + ['confirmed'])
+
+    def test_user_input_after_a_confirmed_send_leaves_it_done(self):
+        self.stated, exchange = True, self.shell
+
+        def interrupted(method, params, timeout):
+            if method == 'desktop_act':
+                return {'action_id': 'sent', 'effect': 'confirmed', 'verified': True, 'user_acted': True}
+            return exchange(method, params, timeout)
+        self.shell = interrupted
+        told, _ = self.act('press', 'send', element_id='1')
+        self.assertEqual(told['effect'], 'confirmed')
+        self.assertIn('user_acted yes', told['content'][0]['text'])
+        self.assertEqual([state for _, state, _, _ in EffectLedger(self.store).noted(self.run_id)], ['done'])
+        self.assertNotIn('may not have run', told['content'][0]['text'])
+        self.act('press', 'send', element_id='1')
+        last, _ = self.act('press', 'send', element_id='1')
+        self.assertEqual((last['error']['code'], last['effect']), ('stopped', 'confirmed'))
 
     def test_of_two_same_acts_on_one_snapshot_at_the_same_time_one_goes_out(self):
         self.window(self.rows_of((0, 'AXWindow', '付费'), (1, 'AXStaticText', '会员 ¥198'), (1, 'AXButton', '确认付款')))

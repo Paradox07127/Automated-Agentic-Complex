@@ -7,7 +7,7 @@ import time
 from brain.egress import masked, named_masks
 from brain.language import localized
 from live.desktop import Act, Action, Past, Refused, View, described, found_again, unsettled
-from tool_gateway.computer_use import (CALL_SECONDS, ComputerControlClient, ComputerUseError, SHOW_TEXT, mcp_result, pixels, png,
+from tool_gateway.computer_use import (CALL_SECONDS, ComputerControlClient, ComputerUseError, GUIDE_TOOL_NAMES, SHOW_TEXT, mcp_result, pixels, png,
                                        validate, wait_user)
 from tool_gateway.registry import tool_error
 
@@ -234,9 +234,12 @@ class DesktopLeases:
         pointing = ran = False
         act = noted = None
         try:
-            if name == "desktop_show" or name == "desktop_act" and own:
+            if name in GUIDE_TOOL_NAMES:
                 validate(name, args)
+                if guide.client is not None and args["snapshot_id"] in guide.client.snapshots:
+                    client = guide.client
             if name == "desktop_act" and own:
+                validate(name, args)
                 args, act, told = self._consent(run_id, run, client, args, settle, live)
                 if told is not None:
                     return told if "error" in told else self._answer(run, name, told)
@@ -271,7 +274,8 @@ class DesktopLeases:
                 if remaining <= 0:
                     return tool_error("bridge_timeout")
                 result = client.call(name, args, timeout=min(client.timeout, remaining), internal=True)
-            ran = not result.get("user_acted")
+            interrupted = result.get("user_acted")
+            ran = not interrupted or result.get("effect") == "confirmed"
         except ComputerUseError as error:
             if noted and error.dispatched is False:
                 self._ledger.became(noted, None)
@@ -280,14 +284,15 @@ class DesktopLeases:
             if pointing:
                 guide.after_act(ran)
         if own and name == "desktop_act":
-            run.user_acted = 0 if ran else run.user_acted + 1
+            run.user_acted = run.user_acted + 1 if interrupted else 0
             if noted and ran:
                 self._ledger.became(noted, "done")
             elif noted and result.get("dispatched") is False:
                 self._ledger.became(noted, None)
             if run.user_acted == USER_ACTED_MAX:
                 run.halted = True
-                return tool_error("stopped", message=USER_ACTED_STOP)
+                return {**tool_error("stopped", message=USER_ACTED_STOP),
+                        **{k: result[k] for k in ("effect", "dispatched", "user_acted") if k in result}}
         return self._answer(run, name, result) if own else self._cleaned(result)
 
     def _cleaned(self, result):
@@ -313,24 +318,22 @@ class DesktopLeases:
                 content = {"content": mcp_result(cleaned)["content"]}
             except ComputerUseError as error:
                 return tool_error(error.code)
-            return {**content, "effect": cleaned["effect"]} if "effect" in cleaned else content
+            return {**content, **{k: cleaned[k] for k in ("effect", "dispatched") if k in cleaned}}
         return cleaned
 
     @staticmethod
     def _refused(run, name, error, own):
+        detail = {"dispatched": False} if error.dispatched is False else {}
         if error.code == "stopped" and name == "desktop_act" and run.halted:
             # stop() came while the act was out: the shell stopped waiting for it, not the helper doing it.
-            return tool_error("stopped", effect_may_have_completed=True)
+            return tool_error("stopped", **(detail or {"effect_may_have_completed": True}))
         if error.code == "unknown_snapshot":
-            return tool_error(error.code, message=OBSERVE_AGAIN)
+            return tool_error(error.code, message=OBSERVE_AGAIN, **detail)
         if own and error.code == "ax_permission_required":
-            return tool_error("permission_denied", **({"message": error.message} if AX_DENIED in error.message else {}))
-        if error.code == "invalid_arguments":
-            return tool_error(error.code, message=error.message)
-        if name == "desktop_act" or error.code == "target_ambiguous":
-            return tool_error(error.code, message=error.message,
-                              **({"dispatched": False} if error.dispatched is False else {}))
-        return tool_error(error.code)
+            return tool_error("permission_denied", **detail, **({"message": error.message} if AX_DENIED in error.message else {}))
+        if name == "desktop_act" or error.code in ("invalid_arguments", "target_ambiguous"):
+            detail["message"] = error.message
+        return tool_error(error.code, **detail)
 
     def release(self, run_id, reason):
         """The run does nothing more; with run_end it is over and the shell forgets it too."""

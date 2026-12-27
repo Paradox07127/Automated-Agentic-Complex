@@ -54,7 +54,7 @@ TOOL_NAMES = ("desktop_status", "desktop_observe", "desktop_act")
 GUIDE_TOOL_NAMES = ("desktop_show", "desktop_wait_user")
 OWN_OBSERVE_FLAGS = ("fresh", "watch_input", "streaming")
 WINDOW_GONE = frozenset({"target_ambiguous", "target_changed"})
-USER_ACTED = ("The user just used their own mouse or keyboard, so your action may not have run; the tree is the window now. "
+USER_ACTED = ("The user just used their own mouse or keyboard. The tree is the window now. "
               "Check it against the goal before the next step.")
 CHANGED = ("The window changed while it was settled whether the user wants this act, so it was not sent; the tree is the window now. "
            "Act again only if it is still right there.")
@@ -241,7 +241,8 @@ def observation_text(result):
                          f"snapshot {result['snapshot_id']}", f"focused {result.get('focused') or 'none'}",
                          f"pointer {result.get('pointer') or 'none'}", f"truncated {'yes' if result.get('truncated') else 'no'}",
                          f"diff {'yes' if result.get('mode') == 'diff' else 'no'}"))
-    lines = [f"effect {result['effect']}"] if "effect" in result else []
+    effect = "not_executed" if result.get("dispatched") is False else result.get("effect")
+    lines = [f"effect {effect}"] if effect else []
     if result.get("user_acted"):
         lines.append("user_acted yes: " + USER_ACTED)
     if result.get("changed"):
@@ -317,11 +318,9 @@ class ComputerControlClient:
         pinned = {k: acted_on["target"][k] for k in ("pid", "window_id")} if acted_on is not None else None
         if method == "desktop_act" and result.get("user_acted"):
             try:
-                now = self.call("desktop_observe", {"target": pinned, **acted_on["flags"]}, timeout=timeout)
+                now = self.call("desktop_observe", {"target": pinned, **acted_on["flags"]}, timeout=timeout, seen=seen)
             except ComputerUseError as error:
-                if error.code != "user_paused":
-                    raise
-                now = {}  # the user works on: what the act came to stands without the window
+                now = {} if error.code == "user_paused" else {"readback_error": error.code}
             return {**{k: result[k] for k in ("action_id", "effect", "verified", "dispatched") if k in result}, **now,
                     "user_acted": True}
         if method in ("desktop_observe", "desktop_act") and isinstance(result.get("snapshot_id"), str):
@@ -347,10 +346,12 @@ class ComputerControlClient:
                 else result.get("tagged") or ""
             self.snapshots[result["snapshot_id"]] = {"target": target, "names": names, "elements": snapshot_elements(result.get("elements")),
                                                      "flags": flags, "withheld": acted_on["withheld"] if acted_on is not None else result.get("image_withheld"),
-                                                     "user_inputs": user_inputs(result),
+                                                     "user_inputs": user_inputs(result), "selected_text": result.get("selected_text"),
                                                      "tree": untagged(self.trees[window]), "tagged": self.trees[window],
                                                      "focused": result.get("focused"), "at": time.time(), "image": result.get("image"),
                                                      "expires": now + lifetime}
+            if acted_on is not None and seen is not None and params["snapshot_id"] not in seen and result.get("mode") == "diff":
+                result.update(mode="full", tagged=self.trees[window], tree=self.snapshots[result["snapshot_id"]]["tree"])
             self.last_read = (result["snapshot_id"], target, names)
             while len(self.snapshots) > 16:
                 self.snapshots.popitem(last=False)
@@ -451,13 +452,13 @@ def _follow_whole(old, new, element_id):
 
 def wait_user(client, params, presses, *, is_current, deadline=None, clock=time.monotonic, active=lambda: None):
     """deadline and clock: monotonic seconds. active() None: nothing tells whether the user used the keyboard or mouse."""
-    validate("desktop_wait_user", params)
     snapshot = client.snapshot(params["snapshot_id"])
     if snapshot is None or params["element_id"] not in snapshot["elements"]:
         raise ComputerUseError("stale_snapshot", "That snapshot or line is gone; observe the window again")
     target = {k: snapshot["target"][k] for k in ("pid", "window_id")}
     element, latest = params["element_id"], None
     whole = _tree_keys(snapshot["tree"])
+    selection = snapshot.get("selected_text") if snapshot["focused"] == element else None
     unseen = []
     skipped = False
     inputs = snapshot.get("user_inputs")
@@ -492,10 +493,14 @@ def wait_user(client, params, presses, *, is_current, deadline=None, clock=time.
         return result, None
 
     def take(result):
-        nonlocal element, whole
+        nonlocal element, whole, selection
         keys = _tree_keys(client.snapshots[result["snapshot_id"]]["tree"])
         element, change = _follow_whole(whole, keys, element)
-        whole = keys
+        focused = element == result.get("focused")
+        selected = result.get("selected_text") if focused else None
+        if focused and selected != selection:
+            change = "target"
+        whole, selection = keys, selected
         return change
 
     while True:
@@ -504,7 +509,7 @@ def wait_user(client, params, presses, *, is_current, deadline=None, clock=time.
             return outcome("stopped")
         if now >= end:
             if not skipped:
-                return outcome("timeout", latest)
+                return outcome(found or "timeout", latest)
             result, ended = read()
             if ended:
                 return outcome(ended)

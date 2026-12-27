@@ -19,10 +19,11 @@ from unittest.mock import Mock, patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from support import until  # noqa: E402
+from test_tool_gateway_desktop import TREE, observed
 from infra.store import open_store
 from sessions.approvals import ApprovalBroker
 from tools.computer_use_mcp import serve
-from tool_gateway.computer_use import ComputerControlConfig, ComputerControlClient, ComputerUseError, SERVER_NAME
+from tool_gateway.computer_use import ComputerControlConfig, ComputerControlClient, ComputerUseError, SERVER_NAME, wait_user
 from sessions.own import OwnSession, SessionManager, SessionRun, real_argv
 
 if sys.platform == "win32":
@@ -143,6 +144,39 @@ class Native:
         else:
             self.socket.close()
         self.thread.join(1)
+
+
+class ObservationTest(unittest.TestCase):
+    def setUp(self):
+        self.client = ComputerControlClient(object(), 'test', allow_control=True)
+        initial = observed('initial', TREE.replace('Name', 'Name = ann'))
+        self.client._exchange = Mock(return_value=dict(initial, expires_in_s=60, focused='4', selected_text='ann', user_inputs=1))
+        self.client.call('desktop_observe', {'target': {'pid': 7}})
+
+    def wait(self, seconds, **changes):
+        now = 0
+
+        def idle(timeout):
+            nonlocal now
+            now += timeout
+        self.client._exchange.side_effect = ({**observed(str(n), '', 'diff'), 'expires_in_s': 60, 'focused': '4',
+                                              'selected_text': 'ann', 'user_inputs': 2, **changes} for n in range(4))
+        return wait_user(self.client, {'snapshot_id': 'initial', 'element_id': '4', 'timeout_s': seconds},
+                         types.SimpleNamespace(get=idle), is_current=lambda: True, clock=lambda: now)
+
+    def test_selecting_text_in_the_focused_field_counts_without_a_tree_change(self):
+        result = self.wait(2, selected_text='an')
+        self.assertEqual((result['outcome'], result['selected_text']), ('target', 'an'))
+
+    def test_a_change_seen_before_the_deadline_counts_while_the_window_settles(self):
+        result = self.wait(1, tree='~\t4 text field Name = lee')
+        self.assertEqual((result['outcome'], result['tree']), ('target', '~\t4 text field Name = lee'))
+
+    def test_a_window_closing_after_user_input_preserves_the_action_receipt(self):
+        receipt = dict(action_id='send', effect='confirmed', verified=True, dispatched=True, user_acted=True)
+        self.client._exchange.side_effect = [receipt, ComputerUseError('target_ambiguous', 'window closed')]
+        result = self.client.call('desktop_act', dict(snapshot_id='initial', element_id='3', action='press', consequence='send'))
+        self.assertEqual(result, {**receipt, 'readback_error': 'target_ambiguous'})
 
 
 class ComputerUseTest(unittest.TestCase):
