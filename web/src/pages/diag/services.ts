@@ -265,7 +265,10 @@ export function servicesOf(r: Reads): { rows: ServiceRow[]; off: PluginId[] } {
   const read = {
     agentd: () => ({ ...agentd(r), ...restart('agentd') }),
     avatar: () => ({ ...avatar(r), ...restart('avatar') }),
-    shell: () => ({ ...ok(t('common:status.running')), sub: r.dev && r.app ? joined(t('diag:overview.source.packaged'), r.app.buildGit?.slice(0, 9)) : null }),
+    shell: () => ({
+      ...ok(t('common:status.running')),
+      sub: r.dev && r.app ? joined(r.app.build ? t('diag:overview.source.packaged') : t('diag:overview.source.development'), r.app.buildGit.slice(0, 9)) : null,
+    }),
     helper: () => (helper ? fromProcess(helper) : null),
     runtime: () => runtime(r),
     llm: () => own('llm'),

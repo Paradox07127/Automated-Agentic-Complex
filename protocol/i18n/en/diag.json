@@ -183,7 +183,8 @@
       "ok": "OK"
     },
     "source": {
-      "packaged": "Packaged Build"
+      "packaged": "Packaged Build",
+      "development": "Development Build"
     },
     "off": "Turned Off",
     "shell": {

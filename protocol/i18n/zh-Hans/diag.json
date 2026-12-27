@@ -180,7 +180,8 @@
       "ok": "正常"
     },
     "source": {
-      "packaged": "正式打包"
+      "packaged": "正式打包",
+      "development": "开发版"
     },
     "off": "未开启",
     "shell": {

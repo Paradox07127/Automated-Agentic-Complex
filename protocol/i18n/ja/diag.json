@@ -180,7 +180,8 @@
       "ok": "正常"
     },
     "source": {
-      "packaged": "正式パッケージ"
+      "packaged": "正式パッケージ",
+      "development": "開発版"
     },
     "off": "オフの機能",
     "shell": {
