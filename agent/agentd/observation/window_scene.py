@@ -116,6 +116,7 @@ class WindowScene:
         self._moved, self._dragged = 0, False
         self._left_alone = {}  # window id -> (its state then, what she does not do there until that changes)
         self._sent = None
+        self._sent_state = None
         self._sent_at = None  # clock time since which _sent waits for the renderer's answer
         self._answer = None
         self._body_rev = -1
@@ -129,10 +130,10 @@ class WindowScene:
 
     def _reset_play(self):
         self._clear_play()
-        self._partial, self._partial_since, self._partial_sent = False, None, None
         self._seat_since, self._seat_ended = None, False
 
     def _clear_play(self):
+        self._partial, self._partial_since, self._partial_sent = False, None, None
         self._anchor, self._behind, self._last = None, True, None
         self._contact = self._brace = self._full_since = self._giving = self._giving_why = None
         self._was = None
@@ -148,6 +149,11 @@ class WindowScene:
 
     def _track(self, scene):
         front = scene["front"] and scene["front"]["window_id"]
+        # A replacement can be reported even when it is outside the nearby scene.
+        for w in [*scene["pointed"], scene["front"]]:
+            if w is not None and (last := self._windows.get(w["window_id"])) and last["key"][0] != w["generation"]:
+                del self._windows[w["window_id"]]
+                self._left_alone.pop(w["window_id"], None)
         seen = {}
         for w in scene["windows"]:
             frame, last = w["frame"], self._windows.get(w["window_id"])
@@ -156,11 +162,19 @@ class WindowScene:
             if last is None or last["key"] != key or w["window_id"] == front and not last["front"]:
                 self._rev += 1
                 last = {"rev": self._rev}
+                self._left_alone.pop(w["window_id"], None)
             seen[w["window_id"]] = {"key": key, "front": w["window_id"] == front, "rev": last["rev"]}
-        self._windows = {**{k: v for k, v in self._windows.items() if k in self._left_alone}, **seen}
         dragged = scene["her"] == "dragging"
         if dragged and not self._dragged:
             self._moved += 1
+            self._left_alone.clear()
+            self._windows.clear()
+        elif self.last is not None:
+            for w in self.last["windows"]:
+                wid = w["window_id"]
+                if wid not in seen and wid not in self._left_alone:
+                    self._windows.pop(wid, None)
+        self._windows.update(seen)
         self._dragged = dragged
 
     def _leave_alone(self, window_id, *what):
@@ -175,7 +189,10 @@ class WindowScene:
     def covering(self):
         """Spatial calls it under its lock; this lock is never held while Spatial is called."""
         with self._lock:
-            return self._sent is not None
+            return self._covering()
+
+    def _covering(self):
+        return self._sent is not None and (self._answer is None or self._answer["phase"] not in ("ended", "refused"))
 
     def leaning(self):
         """As covering, under Spatial's lock."""
@@ -195,9 +212,13 @@ class WindowScene:
                 return
             if kind == "give_way_stand":  # she walks once she stands
                 phase = "standing" if phase == "started" else "waiting"
+            covering = self._covering()
             self._answer = {"phase": phase, "at": self.clock(), "at_ms": body["at_ms"]}
-            if kind == "give_way" and phase == "started":
+            if phase == "started":
                 self._answer["walking"] = False
+            released = covering and not self._covering()
+        if released:
+            self.spatial.wake()
 
     def body_report(self, state):
         """If the end was lost, require a fresh give-way and then a free body after this window's start."""
@@ -227,23 +248,31 @@ class WindowScene:
         with self._lock:
             if session == self._session and seq < self._seq:
                 return None
+            if session != self._session or scene is None:
+                self._windows.clear()
+                self._left_alone.clear()
+                self._reset_play()
             self._session, self._seq = session, seq
-            previous, self.last = self.last, scene
             front, focused = self._front, None
             if scene is not None and scene["front"] is not None:
                 self._front = scene["front"]["window_id"]
                 if front not in (None, self._front) and _far(scene, self._front):
                     focused = self._front
+            covering = self._covering()
             reply, rim, end_seat = self._decide(scene, ctx, now)
+            previous, self.last = self.last, scene
             sent = reply["covered"] and _key(reply["covered"])
             if sent != self._sent:
                 self._sent, self._answer, self._sent_at = sent, None, now
+                self._sent_state = sent and self._state(sent[0])
             why, place = reply["why"], (tuple(reply["mask"]), sent)
             last_place, whys = self._traced
             if not (whys == {why} or why in PEEKING and whys <= PEEKING and place == last_place):
                 whys = frozenset()
             traced = why not in whys
             self._traced = place, whys | {why}
+        if covering and sent is None:
+            self.spatial.wake()
         if traced:
             self.spatial.trace_window({"why": reply["why"], "peek": reply["pose"]["peek"], "push": reply["pose"]["push"],
                                        "covered": reply["covered"] and reply["covered"]["window_id"],
@@ -258,15 +287,18 @@ class WindowScene:
 
     def _decide(self, scene, ctx, now):
         """(reply, the window whose top she may take or None, whether her seat on a window ends)."""
-        if scene is not None:
-            self._track(scene)
-            self._left_alone = {k: v for k, v in self._left_alone.items() if v[0] == self._state(k)}
-        if scene is None or scene["her"] == "dragging":
+        if scene is None:
+            return _rest(), None, False
+        self._track(scene)
+        if scene["her"] == "dragging":
             self._reset_play()
             return _rest(), None, False
         if scene["her"] == "attached":
             return self._seated(scene, now)
         self._seat_since, self._seat_ended = None, False
+        previous, front = self.last and self.last["front"], scene["front"]
+        if (previous and _key(previous)) != (front and _key(front)):
+            self._partial, self._partial_since, self._partial_sent = False, None, None
         reply, body, windows = _rest(), scene["body"], scene["windows"]
         recheck = []
         anchor = self._depth(scene, ctx, now, reply)
@@ -297,7 +329,6 @@ class WindowScene:
 
     def _seated(self, scene, now):
         self._clear_play()
-        self._partial, self._partial_since, self._partial_sent = False, None, None
         visible = scene["attached_visible"]
         if visible is None or visible >= FULL_CLEAR:
             self._seat_since, self._seat_ended = None, False
@@ -338,7 +369,7 @@ class WindowScene:
                     break
         else:
             anchor = self._anchor and find(self._anchor)
-            if self._last is not None and anchor is None and self._anchor is not None and self._anchor in self._last:
+            if self._behind and self._last is not None and anchor is None and self._anchor in self._last:
                 survivor = next((find(k) for k in reversed(self._last[:self._last.index(self._anchor)]) if find(k)), None)
                 if survivor is not None:
                     anchor, self._behind = survivor, True
@@ -423,7 +454,7 @@ class WindowScene:
                     reply["why"] = "full_cover_give_way"
                     recheck.append(FULL_RECHECK)
                     return True
-        else:
+        elif ctx["lean"]:
             contact = next(((w, s) for w in mask for s in [side_contact(body, w)] if s is not None), None)
             if elapsed < FULL_LIMIT and contact is not None:
                 reply["pose"]["peek"] = _lean(contact[1], body)
@@ -483,16 +514,20 @@ class WindowScene:
         if not self._partial or ctx["stay"] or fraction < leave:
             self._partial_sent = None
             return
-        window = next((w for w in scene["windows"] if _key(w) == (front["window_id"], front["generation"])), None)
-        if window is None or ctx["typing"] and self._partial_sent != _key(window) or reply["covered"] is not None:
+        key = _key(front)
+        window = next((w for w in scene["windows"] if _key(w) == key), None)
+        if window is None or ctx["typing"] and self._partial_sent != key or reply["covered"] is not None:
             return
         wid = window["window_id"]
-        if self._partial_sent == _key(window) and self._left(window, ctx, now) <= 0:
-            self._leave_alone(wid, "give_way")
+        if self._partial_sent == key and self._left(window, ctx, now) <= 0:
+            if self._sent_state == self._state(wid):
+                self._leave_alone(wid, "give_way")
+            else:
+                self._sent = None
         if self._leaves(wid, "give_way"):
             self._partial_sent = None
             return
-        self._partial_sent = _key(window)
+        self._partial_sent = key
         reply["covered"], reply["why"] = _covered(window), "partial_give_way"
         recheck.append(self._left(window, ctx, now))
 
@@ -524,7 +559,7 @@ class WindowScene:
         middle, slack = body["x"] + body["w"] / 2, PEEK_SLACK * body["w"] if c is not None else 0
         contact = next(((w, s) for w, s in near if (c is None or c["key"] == (_key(w), s["sign"]))
                         and w["frame"]["x"] - slack <= middle <= w["frame"]["x"] + w["frame"]["w"] + slack), None)
-        if contact is None and (c is None or now - c["seen"] >= PEEK_KEEP or not near):
+        if contact is None and (c is None or not c["on"] or now - c["seen"] >= PEEK_KEEP or not near):
             self._contact = None
             if c is not None and c["on"]:
                 self._peeked = key

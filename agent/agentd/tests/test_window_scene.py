@@ -32,6 +32,11 @@ def scene(windows, body=BODY):
             "attached_visible": None, "window_drag": False, "front": None, "windows": windows, "pointed": []}
 
 
+def foreground(w, fraction):
+    front = {k: w[k] for k in ("window_id", "generation", "frame")}
+    return {**scene([w]), "front": {**front, "fraction": fraction}}
+
+
 COVER = window(640, 100, 0, 200, 800)  # over all of her, no side within her reach, its left side 1.66 widths' walk away
 REAR = window(500, 240, 0, 600, 800, order=1)  # its left side 10 pt into her at BODY
 REAR_UNDER = {**REAR, "edges": [e for e in REAR["edges"] if e["side"] != "left"]}  # its left side under a window over her
@@ -80,6 +85,14 @@ class WindowSceneCase(unittest.TestCase):
 
 
 class FullCoverTest(WindowSceneCase):
+    def test_full_cover_respects_peeking_while_staying_in_place(self):
+        self.walk_in()
+        self.switches(stay_in_place=True, lean_on_edges=False)
+        covered = scene([window(500, 145, 0, 600, 800)])
+        self.assertEqual(self.post(0.1, covered)["why"], "full_cover_wait")
+        reply = self.post(0.45, covered)
+        self.assertEqual((reply["pose"]["peek"], reply["why"]), (0, "full_cover_front"))
+
     def test_a_window_that_appears_over_her_does_not_take_her_behind_it(self):
         self.post(-1, scene([]))
         replies = [self.post(n * 0.1, scene([COVER])) for n in range(12)]
@@ -125,6 +138,37 @@ class SeatedCoverTest(WindowSceneCase):
 
 
 class PartialCoverTest(WindowSceneCase):
+    def test_a_refusal_or_timeout_only_settles_the_position_requested(self):
+        for refused in (True, False):
+            with self.subTest(refused=refused):
+                self.setUp()
+                first = foreground(window(640, 220, 0, 800, 800), 0.3)
+                self.post(0, first)
+                self.assertEqual(self.post(0.4, first)["why"], "partial_give_way")
+                if refused:
+                    self.answer("refused", at=0.42)
+                moved = foreground(COVER, 1)
+                now = 0.5 if refused else 3.5
+                self.assertEqual(self.post(now, moved)["why"], "partial_give_way")
+                self.assertTrue(self.sp.gives_way())
+                self.assertIsNotNone(self.post(now + 2, moved)["covered"])
+                self.assertIsNone(self.post(now + 3.1, moved)["covered"])
+
+    def test_a_new_foreground_window_must_enter_and_dwell_on_its_own(self):
+        for wid, generation in ((500, 1), (640, 2)):
+            with self.subTest(wid=wid, generation=generation):
+                self.setUp()
+                self.sp._seen = {**SITUATION, "typing": True}
+                first = foreground(window(640, 220, 0, 800, 800), 0.3)
+                self.post(0, first)
+                self.assertIsNone(self.post(0.4, first)["covered"])
+                self.sp._seen = SITUATION
+                other = {**REAR, "window_id": wid, "generation": generation}
+                self.assertIsNone(self.post(0.5, foreground(other, 0.1))["covered"])
+                more = foreground({**COVER, "window_id": wid, "generation": generation}, 1)
+                self.assertIsNone(self.post(0.6, more)["covered"])
+                self.assertEqual(self.post(1, more)["covered"]["window_id"], wid)
+
     def test_a_standing_her_leaves_a_window_over_a_little_of_her_and_a_seated_one_only_one_over_most_of_her(self):
         # (share of her under the front window, sent as covered while she stands, while she sits)
         for share, standing, seated in ((0.1, False, False), (0.2, True, False), (0.3, True, False), (0.65, True, True)):
@@ -140,6 +184,37 @@ class PartialCoverTest(WindowSceneCase):
 
 
 class SeqTest(WindowSceneCase):
+    def test_a_scene_reset_retires_suppressed_windows(self):
+        for restart in (False, True):
+            with self.subTest(restart=restart):
+                self.setUp()
+                for wid in range(1, 251):
+                    front = foreground({**COVER, "window_id": wid}, 1)
+                    self.post(wid, front)
+                    self.assertIsNotNone(self.post(wid + 0.4, front)["covered"])
+                    self.answer("refused", at=wid + 0.42, window_id=wid)
+                    self.assertIsNone(self.post(wid + 0.5, front)["covered"])
+                    self.post(wid + 0.6, scene([]))
+                if restart:
+                    self.sp.window_scene.post(1, scene([]), "restarted")
+                else:
+                    self.post(251, None)
+                self.assertEqual((len(self.sp.window_scene._windows), len(self.sp.window_scene._left_alone)), (0, 0))
+
+    def test_a_window_out_of_reach_keeps_its_refusal_until_its_generation_changes(self):
+        front = foreground(COVER, 1)
+        self.post(0, front)
+        self.post(0.4, front)
+        self.answer("refused", at=0.42)
+        self.post(0.5, front)
+        away = {**scene([], at(600)), "front": {**front["front"], "fraction": 0}}
+        self.post(1, away)
+        self.post(1.4, away)
+        self.post(2, front)
+        self.assertIsNone(self.post(2.4, front)["covered"])
+        self.post(3, {**away, "front": {**away["front"], "generation": 2}})
+        self.assertIsNone(self.sp.window_state(640)[0])
+
     def test_an_older_seq_is_stale_until_the_companion_restarts(self):
         post = self.sp.window_scene.post
         self.assertIsNotNone(post(10**12, None, "a"))
@@ -149,6 +224,13 @@ class SeqTest(WindowSceneCase):
 
 
 class DepthTest(WindowSceneCase):
+    def test_closing_the_window_she_was_dropped_on_keeps_her_in_front(self):
+        self.switches(stay_in_place=True)
+        raised = window(640, 200, 0, 600, 800)
+        self.post(0, {**scene([REAR]), "her": "dropped"})
+        self.post(0.1, scene([raised, REAR]))
+        self.assertEqual(self.post(0.2, scene([raised]))["mask"], [])
+
     def test_walking_toward_a_side_sets_the_depth_before_she_crosses_it(self):
         replies = self.walk_in()
         self.assertEqual([(r["why"], r["mask"]) for r in replies], [("rest", []), ("behind", []), ("behind", [500])],
@@ -196,6 +278,33 @@ class WalkTest(WindowSceneCase):
             "floor_seat": True, "window_tops": [],
             "walk": {"left_pt": 0, "right_pt": 1000, "free_left": 100, "free_right": 100}}})
 
+    def test_a_terminal_answer_frees_facing_and_wakes_motion_before_the_next_scene(self):
+        for phase in ("refused", "ended"):
+            with self.subTest(phase=phase):
+                self.setUp()
+                self.sp.set_capabilities("aster", {"face": True})
+                self.body_state(None)
+                front = foreground(COVER, 1)
+                self.post(0, front)
+                self.post(0.4, front)
+                if phase == "ended":
+                    self.answer("started", at=0.41)
+                self.assertIsNone(self.sp.glance_turn(SITUATION, 30))
+                self.sp._motion_wake.clear()
+                self.answer(phase, at=0.42)
+                self.now = 1.5
+                self.assertIsNotNone(self.sp.glance_turn(SITUATION, 30))
+                self.assertTrue(self.sp._motion_wake.is_set())
+                self.assertIsNone(self.post(2.4, front)["covered"])
+
+    def test_a_free_body_after_a_peek_walk_recovers_a_lost_end(self):
+        self.cover()
+        self.answer("started", kind="peek")
+        self.body_state("give_way", 1, 400)
+        self.body_state(None, 2, 900)
+        self.assertEqual(self.post(1, scene([COVER, REAR]))["why"], "full_cover_front")
+        self.assertFalse(self.sp.gives_way())
+
     def test_a_lost_end_needs_this_give_way_then_a_free_body(self):
         self.cover()
         self.body_state("give_way", 1, 100)
@@ -233,6 +342,15 @@ class WalkTest(WindowSceneCase):
 
     def test_beside_a_window_she_does_not_lean(self):
         self.assertNotIn(True, self.stays(215))
+
+    def test_only_a_started_peek_outlasts_contact(self):
+        self.walk_in()
+        inside, outside = scene([REAR], at(241)), scene([REAR], at(221))
+        self.post(0.1, inside)
+        self.assertEqual(self.post(0.4, outside)["pose"]["peek"], 0)
+        self.assertEqual(self.post(0.5, inside)["pose"]["peek"], 0)
+        self.assertNotEqual(self.post(0.8, inside)["pose"]["peek"], 0)
+        self.assertNotEqual(self.post(1.1, outside)["pose"]["peek"], 0)
 
     def test_behind_a_window_she_leans_out_once_until_she_comes_out_and_goes_behind_again(self):
         for on in (True, False):
