@@ -298,10 +298,14 @@ class CollaborationRules(unittest.TestCase):
 
     def test_input_that_goes_on_hands_the_request_to_the_user(self):
         self.begin()
+        session = self.s.provider
+        self.assertTrue(session.asked.wait(5))
+        words = session.words
         self.shell.touch()
         self.shell.keep_on()
         self.assertTrue(support.wait_for(lambda: self.s.live._live.turn is None))
-        self.click("审核")
+        # The old reply arrives after handoff, without a new question.
+        session.emit(Command("click", ("审核",), session.frames[-1], session.revision, words=words))
         self.assertEqual(self.shell.acts, [])
 
     def test_opening_something_yields_to_the_users_input(self):

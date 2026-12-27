@@ -109,8 +109,9 @@ class ScriptedSession:
 
     def emit(self, event, wait=True):
         if isinstance(event, (Command, ReplyEnd)) and not event.words:
-            if event.revision == self.revision:
-                self.asked.wait(1)
+            # A reply stamped before text() inherits the previous question's serial and is dropped.
+            if event.revision == self.revision and not self.asked.wait(5):
+                raise AssertionError(f"no question for revision {event.revision} before the scripted reply")
             event = replace(event, words=self.words)
         done = threading.Event()
         self._queue.put((event, done))
