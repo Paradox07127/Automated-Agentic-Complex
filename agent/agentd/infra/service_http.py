@@ -1,3 +1,4 @@
+from functools import cache
 import http.client
 import urllib.error
 from urllib.parse import urlsplit
@@ -26,13 +27,20 @@ class _Redirect(urllib.request.HTTPRedirectHandler):
         return redirected
 
 
+@cache
+def _local_opener():
+    # Building an opener reads the Windows certificate store even for local HTTP. Share only the
+    # handlers, never a request, its headers or its response. Local services bypass system proxies.
+    return urllib.request.build_opener(urllib.request.ProxyHandler({}), _Redirect)
+
+
 def call(url, token, timeout, data=None, *, limit, too_large, content_type="application/json"):
     """(body, headers by lower-case name) of a GET, or of a POST of data; a body over limit bytes raises too_large."""
     headers = {"Content-Type": content_type} | ({"Authorization": f"Bearer {token}"} if token else {})
     request = urllib.request.Request(url, data=data, method="GET" if data is None else "POST", headers=headers)
     try:
-        direct = (urllib.request.ProxyHandler({}),) if is_loopback(url) else ()  # never a proxy of the environment
-        with urllib.request.build_opener(*direct, _Redirect).open(request, timeout=timeout) as response:
+        opener = _local_opener() if is_loopback(url) else urllib.request.build_opener(_Redirect)
+        with opener.open(request, timeout=timeout) as response:
             raw = response.read(limit + 1)
             if len(raw) > limit:
                 raise ServiceError(too_large)

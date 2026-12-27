@@ -10,6 +10,7 @@ from unittest import mock
 import zipfile
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from infra.service_http import ServiceError
 from motion.provider import HttpMotionProvider, SOMA_NAMES, WIRE_FORMAT
 import support
 
@@ -63,6 +64,8 @@ class ProviderTest(unittest.TestCase):
 
     def test_third_party_provider(self):
         self.assertEqual(self.client.health(self.url, self.token)["model"], "independent adapter")
+        with self.assertRaisesRegex(ServiceError, "http_401"):  # the preceding request's headers do not carry over
+            self.client.health(self.url, None)
         self.assertEqual(self.client.skeleton(self.url, self.token), self.state["skeleton"])
         geometry = {"root": [{"t": 0, "x": 0, "z": 0}]}
         result = self.client.generate(self.url, self.token, [("A person holds a rail", 2)], timeout=2, seed=0,
