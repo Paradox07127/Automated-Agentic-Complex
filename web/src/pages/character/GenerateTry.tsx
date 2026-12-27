@@ -30,7 +30,7 @@ interface GenerateTryProps {
 type Run =
   | { phase: 'idle' }
   | { phase: 'busy' }
-  | { phase: 'done'; id: string; seconds: number; prompt: string }
+  | { phase: 'done'; id: string; seconds: number; prompt: string; odd: boolean }
   | { phase: 'failed'; reason: string };
 
 // agentd's reasons (motion/performer.py try_motion, motion/provider.py) by what the user can do; any other has no known cause.
@@ -95,9 +95,9 @@ export function GenerateTry(p: GenerateTryProps) {
           if (r.ok) setMade((n) => n + 1);
           if (r.ok && shown.current === character) {
             p.onSelect({ id: r.id, seconds: r.seconds, prompt });
-            void getBridge().avatar.preview.playGenerated(r.id).catch(failed(t('generate.play'), p.toast));
+            if (!r.odd) void getBridge().avatar.preview.playGenerated(r.id).catch(failed(t('generate.play'), p.toast));
           }
-          setRun({ character, run: r.ok ? { phase: 'done', id: r.id, seconds: r.seconds, prompt } : { phase: 'failed', reason: tryReason(r.reason) } });
+          setRun({ character, run: r.ok ? { phase: 'done', id: r.id, seconds: r.seconds, prompt, odd: r.odd } : { phase: 'failed', reason: tryReason(r.reason) } });
         },
         (e: unknown) => mine() && setRun({ character, run: { phase: 'failed', reason: tryReason(errorText(e)) } }),
       );
@@ -157,9 +157,9 @@ export function GenerateTry(p: GenerateTryProps) {
       ) : now.phase === 'done' ? (
         <div role="group" aria-label={t('generate.result')}>
           <DarkRow
-            mark="ok"
-            title={now.prompt}
-            sub={t('generate.madeSeconds', { seconds: now.seconds.toFixed(1) })}
+            mark={now.odd ? 'warn' : 'ok'}
+            title={<span className={styles.whole}>{now.prompt}</span>}
+            sub={<span className={styles.whole}>{now.odd ? t('generate.oddNote') : t('generate.madeSeconds', { seconds: now.seconds.toFixed(1) })}</span>}
             end={
               <Btn size="sm" disabled={empty} disabledReason={t('generate.needPrompt')} onClick={generate}>
                 {t('generate.again')}

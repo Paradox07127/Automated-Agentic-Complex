@@ -7,7 +7,7 @@ import { settled } from '../../shell/toast';
 import { motionImportReason } from '../../features/character/labels';
 import { MotionEditDialog, type MotionEdit } from '../../features/character/MotionEditDialog';
 import { useMotionLibrary } from '../../features/character/useMotionLibrary';
-import { Btn, Empty, IconBtn, ReadIssue, SecHead } from '../../ui';
+import { Btn, Empty, IconBtn, Pill, ReadIssue, SecHead } from '../../ui';
 import { DarkRow, GameSeg } from '../../ui/game';
 import type { MotionsLibraryItemResponse } from '../../bridge/agentd-routes.generated';
 import { forgetHerMotion, herMotionReason, keepHerMotion, nameHerMotion, readHerMotions } from './api';
@@ -161,6 +161,7 @@ export function HerMotions(p: HerMotionsProps) {
               <DarkRow
                 compact
                 title={<span className={styles.name} title={m.prompt}>{m.title}</span>}
+                tag={m.checks.length > 0 && <Pill tone="warn">{t('herMotions.odd')}</Pill>}
                 sub={sub(t(`herMotions.source.${m.source}`), seconds(m.length_s), m.action !== null && t('herMotions.inTable'), !m.playable && t('herMotions.oldBody'))}
                 selected={open === m.id}
                 onPress={() => {

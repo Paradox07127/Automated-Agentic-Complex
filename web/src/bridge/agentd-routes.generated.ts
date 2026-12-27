@@ -1241,6 +1241,7 @@ export interface MotionsLibraryResponse {
     plays: number;
     kept: boolean;
     playable: boolean;
+    checks: string[];
     title: string;
     travels: boolean;
     action: string | null;
@@ -2258,6 +2259,7 @@ export interface MotionsLibraryItemResponse {
   plays: number;
   kept: boolean;
   playable: boolean;
+  checks: string[];
   title: string;
   travels: boolean;
   action: string | null;

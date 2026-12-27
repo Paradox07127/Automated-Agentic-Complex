@@ -1,6 +1,7 @@
 """POST /motions/try across a restart."""
 from pathlib import Path
 import sys
+from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
@@ -30,3 +31,20 @@ class TryRouteTest(base.MotionCase):
         self.performer()
         self.assertEqual([self.fetch(path) for path in files], served)
         self.assertEqual([status for status, *_ in served], [200, 200])
+
+    def test_a_motion_that_fails_a_check_says_so_and_only_the_user_plays_it(self):
+        performer = self.performer()
+        performer._retarget = type("Retarget", (base.FakeRetarget,), {"quality": {**base.FakeRetarget.quality, "toe_min_cm": -9.0}})
+        status, answer = self.request("POST", "/motions/try", {"prompt": "waves", "seconds": 3})
+        self.assertEqual((status, answer["motion"]["checks"]), (200, ["floor"]))
+        kept = f"/motions/library/{answer['motion']['id']}"
+        self.assertEqual(self.request("PUT", kept, {"kept": True})[1]["checks"], ["floor"])
+        self.assertEqual(performer.library_prompts(), [])
+        with patch("motion.performer.random.random", return_value=0.0):
+            self.assertFalse(performer.play_favourite(performer.offer))
+        performer._retarget, performer._retargets = base.FakeRetarget, {}
+        self.client.calls.clear()
+        performer.start([("waves", 3.0)], 4, "trace-1")
+        self.assertTrue(base.wait_for(lambda: self.behaviors()))
+        self.assertEqual(len(self.client.calls), 1, "she makes her own")
+        self.assertEqual(self.request("POST", kept + "/play"), (200, {"accepted": True}))

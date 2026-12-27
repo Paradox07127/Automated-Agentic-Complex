@@ -10,3 +10,11 @@
 .ask {
   min-width: 0;
 }
+
+/* The whole text, over as many lines as it takes. */
+.whole {
+  display: block;
+  padding-block: var(--ef-sp-4);
+  white-space: normal;
+  overflow-wrap: anywhere;
+}

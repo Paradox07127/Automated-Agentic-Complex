@@ -477,7 +477,7 @@ export function createFakeBridge(opts: FakeBridgeOptions): AgenticComplexBridge 
         if ([...prompt].length > MOTION_PROMPT_MAX) return { ok: false, reason: 'invalid' };
         if (!still) await new Promise((r) => setTimeout(r, 1000));
         tries += 1;
-        return { ok: true, id: `gm-${tries.toString(16).padStart(16, '0')}`, seconds: 4 };
+        return { ok: true, id: `gm-${tries.toString(16).padStart(16, '0')}`, seconds: 4, odd: false };
       },
     },
     mocap: {

@@ -16,7 +16,7 @@ import { pluginsOn, pluginsReset } from './plugins';
 import type { StartInstalls, WireComponentJob } from '../../../protocol/ui-bridge/components.mts';
 import type { ServiceRecord } from '../../../protocol/ui-bridge/shell.mts';
 
-type Row = { id: string; prompt: string; title: string; travels: boolean; action: string | null; source: 'chat' | 'ambient' | 'try'; length_s: number; created: number; plays: number; kept: boolean; playable: boolean };
+type Row = { id: string; prompt: string; title: string; travels: boolean; action: string | null; source: 'chat' | 'ambient' | 'try'; length_s: number; created: number; plays: number; kept: boolean; playable: boolean; checks: string[] };
 
 let bridge: AgenticComplexBridge;
 let library: Row[];
@@ -28,7 +28,7 @@ const inQuery = (ui: ReactElement, client = createQueryClient()) => <QueryClient
 const render = (ui: ReactElement) => mount(inQuery(ui));
 const click = (el: Element) => act(async () => void fireEvent.click(el));
 
-const row = (id: string, prompt: string, source: Row['source'], kept = false): Row => ({ id, prompt, title: prompt, travels: false, action: null, source, length_s: 2.5, created: 0, plays: 0, kept, playable: true });
+const row = (id: string, prompt: string, source: Row['source'], kept = false): Row => ({ id, prompt, title: prompt, travels: false, action: null, source, length_s: 2.5, created: 0, plays: 0, kept, playable: true, checks: [] });
 
 function routes(): MockRoute[] {
   const seen = (method: string, path: string, body: unknown) => calls.push([method, path, body]);
@@ -293,7 +293,7 @@ describe('角色的动作 under 生成', () => {
 
   it('makes a clip from the words, picks it and plays it once; one that lands after the character changed is dropped', async () => {
     motionOn();
-    let answer: (r: { ok: true; id: string; seconds: number }) => void = () => {};
+    let answer: (r: { ok: true; id: string; seconds: number; odd: boolean }) => void = () => {};
     const generate = vi.spyOn(bridge.motion, 'tryGenerate').mockImplementation(() => new Promise((r) => (answer = r)));
     const play = vi.spyOn(bridge.avatar.preview, 'playGenerated').mockResolvedValue(undefined as never);
     const client = createQueryClient();
@@ -302,13 +302,31 @@ describe('角色的动作 under 生成', () => {
     fireEvent.change(await screen.findByRole('textbox', { name: '动作描述' }), { target: { value: '  开心地挥手 ' } });
     await click(key());
     expect(generate).toHaveBeenCalledWith('开心地挥手');
-    await act(async () => answer({ ok: true, id: 'gm-a', seconds: 4 }));
+    await act(async () => answer({ ok: true, id: 'gm-a', seconds: 4, odd: false }));
     expect(play.mock.calls).toEqual([['gm-a']]);
     expect(picked.mock.calls).toEqual([[{ id: 'gm-a', seconds: 4, prompt: '开心地挥手' }]]);
     await click(key());
     rerender(inQuery(<Try character="voice_a" />, client));
-    await act(async () => answer({ ok: true, id: 'gm-b', seconds: 4 }));
+    await act(async () => answer({ ok: true, id: 'gm-b', seconds: 4, odd: false }));
     expect(play).toHaveBeenCalledTimes(1);
     expect(picked).toHaveBeenCalledTimes(1);
+  });
+
+  it('picks a clip that came out odd without playing it, says so there and in the list, and plays it by hand', async () => {
+    motionOn();
+    library[0]!.checks = ['floor'];
+    vi.spyOn(bridge.motion, 'tryGenerate').mockResolvedValue({ ok: true, id: library[0]!.id, seconds: 4, odd: true });
+    const play = vi.spyOn(bridge.avatar.preview, 'playGenerated').mockResolvedValue(undefined as never);
+    render(<Try />);
+    fireEvent.change(await screen.findByRole('textbox', { name: '动作描述' }), { target: { value: '挥手' } });
+    await click(screen.getByRole('button', { name: /(^|\s)生成$/ }));
+    expect(await within(await screen.findByRole('group', { name: '生成的动作' })).findByText(/有点怪.*手动播放/)).toBeTruthy();
+    expect(picked).toHaveBeenLastCalledWith({ id: library[0]!.id, seconds: 4, prompt: '挥手' });
+    expect(play).not.toHaveBeenCalled();
+    await list();
+    expect(within(item(library[1]!.id)).queryByText('有点怪')).toBeNull();
+    expect(within(item(library[0]!.id)).getByText('有点怪')).toBeTruthy();
+    await open(library[0]!.id, /A girl waves/);
+    expect(play).toHaveBeenCalledWith(library[0]!.id);
   });
 });

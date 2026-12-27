@@ -718,7 +718,7 @@ class Performer:
 
     def try_motion(self, prompt, seconds):
         """POST /motions/try: the user's own words generated, retargeted and stored, on the caller's thread;
-        {id, package, length_s}. ServiceError with its reason, or generate_failed / retarget_failed."""
+        {id, package, length_s, checks}, checks those it failed. ServiceError with its reason, or generate_failed / retarget_failed."""
         parts, stage, ended = [(prompt, seconds)], "generate", Ended(self._ended.off, None)
         try:
             if self.service_url is None:
@@ -739,7 +739,7 @@ class Performer:
         except Exception as error:
             raise ServiceError(_reason(error, f"{stage}_failed")) from error
         self._put_row(draft, clip, "try", checks)
-        return _motion(clip.id, retarget.rig_package, clip.length_s, clip.tracks is not None)
+        return {**_motion(clip.id, retarget.rig_package, clip.length_s, clip.tracks is not None), "checks": checks}
 
     def _perform(self, draft, generation, trace_id, began, texts, ended, asked):
         stage = "retarget"
@@ -867,7 +867,7 @@ VARIANTS = 3
 REMINDED = 12
 RECENT = 3
 ROW_KEYS = {"id", "prompt", "key", "source", "length_s", "checks", "created", "played", "plays", "kept"}
-LIBRARY_FIELDS = ("id", "prompt", "source", "length_s", "created", "plays", "kept", "playable")
+LIBRARY_FIELDS = ("id", "prompt", "source", "length_s", "created", "plays", "kept", "playable", "checks")
 
 
 PROMPT_MAX = REQUEST_SCHEMAS["motions-try-request.json"]["properties"]["prompt"]["maxLength"]

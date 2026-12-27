@@ -265,7 +265,8 @@ export interface CharacterExpression {
 
 /** `seconds`: the clip's length. `no_service`: no motion model is connected; `invalid`: agentd refused the prompt; `offline`: agentd
  *  did not answer; else agentd's reason (`generate_failed`, `retarget_failed`, …). */
-type MotionTryResult = { ok: true; id: string; seconds: number } | { ok: false; reason: string };
+/** `odd`: it failed a check on how she moves. */
+type MotionTryResult = { ok: true; id: string; seconds: number; odd: boolean } | { ok: false; reason: string };
 
 /** Main surface only. */
 export interface MotionOps {

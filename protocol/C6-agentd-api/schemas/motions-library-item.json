@@ -30,6 +30,13 @@
     "playable": {
       "type": "boolean"
     },
+    "checks": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "The quality checks it failed: with any, only the user plays it."
+    },
     "title": {
       "type": "string"
     },
@@ -53,6 +60,7 @@
     "plays",
     "kept",
     "playable",
+    "checks",
     "title",
     "travels",
     "action"

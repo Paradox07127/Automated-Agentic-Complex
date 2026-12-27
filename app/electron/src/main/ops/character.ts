@@ -1113,7 +1113,7 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
     },
     'motion.tryGenerate': async ([prompt]) => {
       const r = await make(ctx, '/motions/try', { prompt }, 'motion', TRY_IDLE_S, 'invalid');
-      return 'made' in r ? { ok: true, id: r.made.id as string, seconds: r.made.length_s as number } : r;
+      return 'made' in r ? { ok: true, id: r.made.id as string, seconds: r.made.length_s as number, odd: (r.made.checks as string[]).length > 0 } : r;
     },
     'mocap.captureVideo': async ([opts], page) => {
       const o = asObject(opts) ?? {}, picked = page.picked.get(o.handle as string);

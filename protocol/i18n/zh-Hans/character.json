@@ -236,7 +236,8 @@
     "noService": "尚未连接动作生成服务",
     "noComponent": "动作组件还没有安装，装好后写一句话就能做新动作",
     "oldComponent": "已装的动作组件和现在的应用不合用，更新后写一句话就能做新动作",
-    "madeSeconds": "生成的动作 │ {{seconds}} 秒"
+    "madeSeconds": "生成的动作 │ {{seconds}} 秒",
+    "oddNote": "这次做出来有点怪，没有自动播放，可以手动播放"
   },
   "herMotions": {
     "title": "{{ta}}的动作",
@@ -253,6 +254,7 @@
     "unkeep": "取消收藏",
     "addToTable": "加入动作库",
     "added": "「{{title}}」已加入动作库",
+    "odd": "有点怪",
     "oldBody": "为角色的旧模型生成，只能删除",
     "removeNote": "删除后将无法恢复，{{ta}}也不会再触发此动作。",
     "failed": {
