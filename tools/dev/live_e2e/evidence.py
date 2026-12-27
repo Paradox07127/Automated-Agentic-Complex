@@ -4,7 +4,7 @@ import re
 import statistics
 
 LINE = re.compile(r'^(\S+) pid=(\d+) (?:(DEBUG|INFO|WARNING|ERROR|CRITICAL) )?([\w.-]+): (.*)$')
-PROBLEM = re.compile(r'\b(ERROR|WARN|WARNING|CRITICAL)\b|:ERROR:|Traceback')
+PROBLEM = re.compile(r'\b(ERROR|WARN|WARNING|CRITICAL|FATAL)\b|Traceback')
 PAIR = re.compile(r'(\w+)=(\S*)')
 
 

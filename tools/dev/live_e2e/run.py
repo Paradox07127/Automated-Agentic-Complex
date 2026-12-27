@@ -132,6 +132,7 @@ class Harness:
         self.console = self.fixture = self.bar = None
         self.pages = {}
         self.totals = {}
+        self.shell_failures = []
         # agentd's ui token (ui-runtime.json), read again after a restart or a 401.
         self.token = None
         self.speech = None
@@ -1036,7 +1037,7 @@ class WindowsHarness(Harness):
         def running():
             if self.console.poll() is not None:
                 raise NotRun(f'外壳退出了（{self.console.returncode}），见 console.log')
-            return (http_json(AGENTD_PORT, 'GET', '/health')[1] or {}).get('status') == 'ok' and self.ui_token() is not None
+            return self.live_state() is not None
         if not wait(running, 300, 1):
             raise NotRun('外壳和 agentd 5 分钟内没起来')
 
@@ -1048,12 +1049,13 @@ class WindowsHarness(Harness):
     def stop_console(self):
         self.close_pages()
         self.token = None
-        if not self.console or self.console.poll() is not None:
+        if not self.console:
             return
-        url = cdp.browser(DEBUG_PORT)
+        url = cdp.browser(DEBUG_PORT) if self.console.poll() is None else None
         if url:
             try:
-                cdp.Page(url).call('Browser.close')
+                with closing(cdp.Page(url)) as browser:
+                    browser.call('Browser.close')
             except (OSError, RuntimeError):
                 pass
         try:
@@ -1062,6 +1064,9 @@ class WindowsHarness(Harness):
             log('shell did not quit in 60 s; ending its process tree')
             subprocess.run(['taskkill', '/T', '/F', '/PID', str(self.console.pid)], capture_output=True)
             self.console.wait(timeout=30)
+        self.console_log.close()
+        if self.console.returncode:
+            self.shell_failures.append(f'外壳进程 {self.console.pid} 异常退出（{self.console.returncode}）')
         wait(lambda: not listening(AGENTD_PORT), 30, 0.5)
 
     def electron_main(self):
@@ -1154,7 +1159,8 @@ def main(argv=None):
                 log(f'{name} {i}/{args.repeats}')
                 start = h.mark()
                 h.events = []
-                before = h.usage()
+                # Opening starts a new shell. No counters survive, and the last shell's runtime file may still be there.
+                before = {} if name == 'open' else h.usage()
                 try:
                     if name == 'open':
                         metrics, notes = h.open_session(first=h.console is None)
@@ -1206,7 +1212,7 @@ def main(argv=None):
                                   for line in evidence.log_lines(texts['agentd']) if 'live session summary:' in line['message']]
             report['sessions'] += [evidence.fields(line['message'].splitlines()[0], 'collaboration ended:')
                                    for line in evidence.log_lines(texts['shell']) if 'collaboration ended:' in line['message']]
-            report['problems'] = list(dict.fromkeys(problem_lines(texts)))
+            report['problems'] = list(dict.fromkeys(problem_lines(texts))) + h.shell_failures
 
         def write_report():
             report['finished'] = time.strftime('%Y-%m-%d %H:%M:%S %z')
@@ -1215,6 +1221,8 @@ def main(argv=None):
             log(f'report in {args.out}')
         for step in (end_session, h.stop_console, quit_fixture, h.restore_settings, read_logs, write_report):
             cleanup(step)
+    if h.shell_failures:
+        sys.exit('；'.join(h.shell_failures))
 
 
 if __name__ == '__main__':

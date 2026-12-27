@@ -30,6 +30,24 @@ class Case(unittest.TestCase):
 
 
 class MainTest(Case):
+    def test_a_crash_after_open_fails_the_run_and_keeps_the_report(self):
+        h = run.WindowsHarness(self.dir / 'out', self.dir / 'work', self.dir / 'support', False)
+
+        def opened(first):
+            h.console = mock.Mock(pid=1234, returncode=7)
+            h.console_log = h.logs['electron'].open('ab')
+            h.console_log.write(b'[1234:FATAL:window.cc] failure\n')
+            return {}, []
+
+        with mock.patch.object(run.sys, 'platform', 'win32'), mock.patch.object(run, 'WindowsHarness', return_value=h), \
+                mock.patch.object(run, 'listening', return_value=False), mock.patch.object(run.time, 'sleep'), \
+                mock.patch.multiple(h, build=mock.DEFAULT, prepare_settings=mock.DEFAULT, start_fixture=mock.DEFAULT,
+                                    open_session=opened, usage=dict), self.assertRaises(SystemExit) as raised:
+            run.main(['--scenario', 'open', '--out', str(h.out), '--work', str(self.dir / 'work'), '--support', str(h.support)])
+        self.assertIn('1234', str(raised.exception))
+        report = json.loads((h.out / 'report.json').read_bytes())
+        self.assertTrue(any('FATAL' in line for line in report['problems']))
+
     def test_windows_refuses_the_installed_apps_support_directory(self):
         roaming = 'C:\\Users\\u\\AppData\\Roaming'
         with mock.patch.object(run.sys, 'platform', 'win32'), mock.patch.object(os, 'environ', dict(os.environ, APPDATA=roaming)), \
