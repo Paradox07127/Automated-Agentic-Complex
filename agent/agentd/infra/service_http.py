@@ -1,3 +1,4 @@
+import http.client
 import urllib.error
 from urllib.parse import urlsplit
 import urllib.request
@@ -42,3 +43,5 @@ def call(url, token, timeout, data=None, *, limit, too_large, content_type="appl
         raise ServiceError("timeout") from error
     except urllib.error.URLError as error:
         raise ServiceError("timeout" if isinstance(error.reason, TimeoutError) else "unreachable") from error
+    except (OSError, http.client.HTTPException) as error:  # it went away while it answered
+        raise ServiceError("unreachable") from error

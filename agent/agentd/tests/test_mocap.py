@@ -24,7 +24,7 @@ from components.service import LISTENING  # noqa: E402
 from daemon.agentd_server import AgentdServer  # noqa: E402
 from infra import plugins  # noqa: E402
 from infra.secrets import MemorySecrets  # noqa: E402
-from infra.service_http import _Redirect  # noqa: E402
+from infra.service_http import _Redirect, call  # noqa: E402
 from mocap.service import MocapClient, MocapService, ServiceError  # noqa: E402
 from mocap.settings import MocapSettings  # noqa: E402
 from motion.performer import Performer  # noqa: E402
@@ -236,6 +236,19 @@ class LoopbackTests(unittest.TestCase):
         with self.assertRaises(ServiceError):
             MocapClient().analyze(f"http://127.0.0.1:{port}", None, b"video", timeout=1)
         self.assertFalse(proxied())
+
+
+    def test_a_service_that_goes_away_while_it_answers_is_unreachable(self):
+        for said in (b"", b"HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n9\r\nhalf"):
+            with self.subTest(said), socket.create_server(("127.0.0.1", 0)) as service:
+                def answer():
+                    connection, _ = service.accept()
+                    with connection:
+                        connection.recv(65536)
+                        connection.sendall(said)
+                threading.Thread(target=answer, daemon=True).start()
+                with self.assertRaisesRegex(ServiceError, "unreachable"):
+                    call(f"http://127.0.0.1:{service.getsockname()[1]}", None, 5, limit=99, too_large="big")
 
 
 class ServiceTokenTests(unittest.TestCase):

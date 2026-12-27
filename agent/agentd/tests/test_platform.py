@@ -141,6 +141,11 @@ class ApplicationsTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             self.assertTrue(Blacklist(Path(tmp) / "blacklist.json").hides({"app": "Chat", "bundle_id": apps[0][2]}))
 
+    @unittest.skipUnless(sys.platform == "darwin", "macOS keeps these apps outside its Applications folder")
+    def test_the_finder_and_the_archive_utility_can_be_opened(self):
+        from infra.platform import launch
+        self.assertLessEqual({"com.apple.finder", "com.apple.archiveutility"}, {bundle for _, _, bundle in launch.applications()})
+
     def test_a_mac_app_is_found_by_its_chinese_and_japanese_names(self):
         import plistlib
         from infra.platform import launch

@@ -22,23 +22,23 @@ def applications():
             if item and item.get("Name") and item.get("AppID"):
                 yield item["Name"], item["AppID"], item["AppID"]
     elif sys.platform == "darwin":
-        for root in (Path("/System/Applications"), Path("/Applications"), Path.home() / "Applications"):
-            for pattern in ("*.app", "*/*.app"):
-                for app in root.glob(pattern):
-                    if not app.is_dir() or app.parent.suffix == ".app":
-                        continue
-                    try:
-                        with (app / "Contents/Info.plist").open("rb") as f:
-                            info = plistlib.load(f)
-                        bundle = info.get("CFBundleIdentifier")
-                        yield app.stem, str(app), bundle
-                        for key in _KEYS:
-                            if isinstance(info.get(key), str):
-                                yield info[key], str(app), bundle
-                    except (OSError, ValueError, AttributeError, plistlib.InvalidFileException, ExpatError):
-                        continue
-                    for name in _localized_names(app / "Contents/Resources"):
-                        yield name, str(app), bundle
+        core = Path("/System/Library/CoreServices")
+        roots = Path("/System/Applications"), core / "Applications", Path("/Applications"), Path.home() / "Applications"
+        for app in (core / "Finder.app", *(app for root in roots for pattern in ("*.app", "*/*.app") for app in root.glob(pattern))):
+            if not app.is_dir() or app.parent.suffix == ".app":
+                continue
+            try:
+                with (app / "Contents/Info.plist").open("rb") as f:
+                    info = plistlib.load(f)
+                bundle = info.get("CFBundleIdentifier")
+                yield app.stem, str(app), bundle
+                for key in _KEYS:
+                    if isinstance(info.get(key), str):
+                        yield info[key], str(app), bundle
+            except (OSError, ValueError, AttributeError, plistlib.InvalidFileException, ExpatError):
+                continue
+            for name in _localized_names(app / "Contents/Resources"):
+                yield name, str(app), bundle
 
 
 _LANGUAGES = ("zh_CN", "zh-Hans", "zh_TW", "zh-Hant", "zh_HK", "ja", "en", "Base")
