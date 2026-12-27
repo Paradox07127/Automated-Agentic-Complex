@@ -575,6 +575,18 @@ class ChooserTest(SpatialCase):
 
 
 class RestartTest(SpatialCase):
+    def test_a_late_report_of_a_clip_from_before_a_switch_is_dropped(self):
+        for chooser in (None, MotionChooser(PACK)):
+            with self.subTest(chooser=chooser):
+                self.wear(MotionChooser(PACK))
+                self.run_clock(5)
+                play = self.performs()[-1]
+                self.spatial.use_motion(chooser)
+                for phase in ("started", "cycle_end", "ended"):
+                    self.spatial.motion_state({"behavior_id": play["behavior_id"], "origin": "agent", "phase": phase,
+                                               "clip": play["clip"]["id"], "resting": False, "busy": phase != "ended"})
+                self.receipt(play["behavior_id"], "completed")
+
     def test_a_damaged_file_reads_as_a_first_start(self):
         tmp = tempfile.mkdtemp()
         self.addCleanup(shutil.rmtree, tmp)

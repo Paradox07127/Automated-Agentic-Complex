@@ -531,8 +531,8 @@ class Spatial:
         self.active[behavior_id] = record
         for key in sorted(self.active, key=lambda i: self.active[i]["behavior"]["seq"]):
             self.active.move_to_end(key)
-        if "play" in record and self.chooser is not None:
-            self.chooser.back(record["play"])
+        if (play := record.get("play")) is not None:
+            self.chooser.back(play)
 
     def trace_link(self, behavior_id, epoch):
         """(trace_id, its dispatched event, trace turn id, type); None when it was not traced in epoch."""
@@ -738,6 +738,9 @@ class Spatial:
             if chooser is not None and reactions is None:
                 reactions = self.prepare_motion(chooser)
             self.chooser, self._told = chooser, None
+            for record in self.records.values():
+                if "play" in record:
+                    record["play"] = None  # of the chooser before: its late reports mean nothing to this one
             self._seated = self._voice = self._user_play = False
             self._enter, self._act, self._user_clip = chooser is not None, None, None
             self.director.reset()
