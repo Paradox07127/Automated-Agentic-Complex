@@ -379,9 +379,14 @@ def brief_day(server, day: date, now: float):
     memories = [{'at': at, 'text': text} for at, text, source, evidence in found
                 if not hidden(source, evidence)]
     # done without a last_run_at: closed or cancelled before its time came
-    reminders = [{'title': title, 'at': at, 'state': state} for title, at, state in rows(
-        "SELECT text,at,state FROM timed WHERE does='tell' AND state!='off' AND (state!='done' OR last_run_at IS NOT NULL) AND at>=? AND at<?"
-        ' ORDER BY at,id', (start, tomorrow))]
+    reminders = [{'title': title, 'at': at, 'state': state} for title, at, state, _ in rows(
+        "SELECT text,at,state,id FROM timed WHERE does='tell' AND state!='off' AND (state!='done' OR last_run_at IS NOT NULL) AND at>=? AND at<?"
+        # The earlier times of a repeating one (Timed.due); its card may still wait for the user (Timed._after).
+        " UNION ALL SELECT text,o.at,CASE WHEN card.key IS NOT NULL AND seen_at IS NULL AND handled_at IS NULL THEN 'due'"
+        " ELSE json_extract(o.answer,'$') END,id FROM idempotency_receipts o JOIN timed t ON id=o.request"
+        " LEFT JOIN idempotency_receipts card ON card.key='timed:'||id AND card.at=o.at AND card.answer!='null'"
+        " WHERE does='tell' AND state!='off' AND t.at IS NOT o.at AND o.at>=? AND o.at<?"
+        ' ORDER BY 2,4', (start, tomorrow) * 2)]
     for stored_day, cost in rows('SELECT day,SUM(cost_usd) FROM model_usage WHERE day BETWEEN ? AND ? GROUP BY day',
                                  (date.fromtimestamp(since).isoformat(), day.isoformat())):
         totals['cost'][date.fromisoformat(stored_day)] += cost

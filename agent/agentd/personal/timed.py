@@ -21,6 +21,7 @@ COLUMNS = ("id", "does", "text", "instruction", "at", "clock", "days", "event", 
 TIME = ("at", "clock", "days", "event")
 LATE = {"tell": 600, "work": 6 * 3600}  # seconds past its time it is missed
 OVER = "missed"  # last_error of work whose time passed while the app was closed
+OCCURRENCES_KEPT = 30 * 86400  # seconds the day view can look back
 
 
 def next_at(clock, days, after, last=None):
@@ -263,7 +264,7 @@ class Timed:
             item = self.get(ident)
             _delete_from_copy(paths.before_update(Path(self.db.execute("PRAGMA database_list").fetchone()[2]).parent), ident)
             self.db.execute("DELETE FROM timed WHERE id = ?", (ident,))
-            self.db.execute("DELETE FROM idempotency_receipts WHERE key = ?", ("timed:" + ident,))
+            self.db.execute("DELETE FROM idempotency_receipts WHERE key = ? OR request = ?", ("timed:" + ident, ident))
             self.db.execute("DELETE FROM idempotency_receipts WHERE length(request) = 64"
                             " AND json_extract(answer, '$[1].entry.id') = ?", (ident,))
             return item
@@ -293,8 +294,15 @@ class Timed:
                         continue
                     (missed if late else tell).append(self._set(item["id"], state="missed" if late else "due", last_run_at=now,
                                                                 seen_at=None, handled_at=None))
-                    if late and repeats(item):
-                        self._set(item["id"], **self._after(item, now))
+                    if repeats(item):
+                        # The row moves on to the next time; the day view reads this one from here (request: the entry's id).
+                        self.db.execute("DELETE FROM idempotency_receipts WHERE request = ? AND at < ?",
+                                        (item["id"], now - OCCURRENCES_KEPT))
+                        self.db.execute("INSERT OR REPLACE INTO idempotency_receipts (key, request, answer, at) VALUES (?, ?, ?, ?)",
+                                        (f"timed:{item['id']}:{item['at']}", item["id"],
+                                         json.dumps("missed" if late else "done"), item["at"]))
+                        if late:
+                            self._set(item["id"], **self._after(item, now))
         return tell, missed, work
 
     def told(self, item, pending=False):

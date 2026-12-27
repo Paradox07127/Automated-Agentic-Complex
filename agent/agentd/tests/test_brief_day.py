@@ -22,7 +22,7 @@ from personal.episodes import Episodes
 from personal.history import History
 from personal.brief_day import brief_day, brief_range
 from personal.memory import Memory
-from personal.timed import merge
+from personal.timed import Timed, merge
 from sessions.registry import Registry
 from test_user_store_migrations import old_entries
 from traces.trace_store import TraceStore, new_trace_id
@@ -288,6 +288,34 @@ class BriefDayTest(unittest.TestCase):
         body = self.brief()
         self.assertEqual(body['items']['mask']['today'], 3)
         self.assertEqual(body['masked'], [{'key': 'email', 'count': 2}, {'key': 'key', 'count': 1}])
+
+    def test_a_repeating_reminder_stays_in_the_day_at_each_time_it_came_due_until_it_is_deleted(self):
+        self.now = self.clock(8)
+        timed = Timed(self.db, clock=lambda: self.now)
+        ident = timed.add('吃药', clock='09:00')['id']
+        listed = lambda: [(r['title'], r['at'], r['state']) for r in self.brief()['reminders']]  # noqa: E731
+
+        def comes_due(hours):
+            self.now = self.clock(hours)
+            [item] = timed.due()[0]
+            self.assertEqual(listed()[-1], ('吃药', self.now, 'due'))
+            return item
+        timed.told(comes_due(9), pending=True)
+        self.assertEqual(listed(), [('吃药', self.clock(9), 'due')])
+        timed.snooze(ident, self.clock(10))
+        self.assertEqual(listed(), [('吃药', self.clock(9), 'done'), ('吃药', self.clock(10), 'on')])
+        timed.told(comes_due(10))
+        timed.complete(ident)
+        self.now = self.clock(12)
+        self.assertEqual(listed(), [('吃药', self.clock(9), 'done'), ('吃药', self.clock(10), 'done')])
+        self.now = self.clock(12, day=3)
+        self.assertEqual(len(timed.due()[1]), 1)
+        self.day += timedelta(days=1)
+        self.start = self.clock(0, day=1)
+        self.assertEqual(listed(), [('吃药', self.clock(9), 'missed')])
+        timed.delete(ident)
+        self.assertEqual(listed(), [])
+        self.assertEqual(self.db.execute('SELECT * FROM idempotency_receipts').fetchall(), [])
 
     def test_a_reminder_cancelled_before_the_lists_were_merged_is_not_told_as_reminded(self):
         path = self.tmp_root / 'old.sqlite'
