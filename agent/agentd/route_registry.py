@@ -323,7 +323,7 @@ REGISTRY = (
     Route("POST", "/play/table", UI, ("main", "stack"), plugins=("card_game",), owner=PLAY, action="lobby",
           response="play-blackjack.json"),
     Route("POST", "/play/landlord/start", UI, ("main", "stack"), plugins=("card_game",), owner=PLAY, action="deal",
-          response="play-blackjack.json"),
+          request="play-landlord-start-request.json", response="play-blackjack.json"),
     Route("POST", "/play/landlord/act", UI, ("main", "stack"), plugins=("card_game",), owner=PLAY, action="landlord",
           request="play-landlord-act-request.json", response="play-blackjack.json"),
     Route("POST", "/play/blackjack/start", UI, ("main", "stack"), plugins=("card_game",), owner=PLAY, action="start",

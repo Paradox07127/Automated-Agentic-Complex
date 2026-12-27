@@ -1,6 +1,6 @@
 import type { CardSuit } from '../../../bridge';
 import { get, post } from '../../../bridge/agentd';
-import type { PlayBlackjackActRequestRequest, PlayBlackjackResponse, PlayLandlordActRequestRequest } from '../../../bridge/agentd-routes.generated';
+import type { PlayBlackjackActRequestRequest, PlayBlackjackResponse, PlayLandlordActRequestRequest, PlayLandlordStartRequestRequest } from '../../../bridge/agentd-routes.generated';
 
 export type Action = PlayBlackjackActRequestRequest['action'];
 
@@ -36,7 +36,7 @@ export const TABLE_EVENT = 'blackjack';
 
 export const readTable = () => get<WireTable>('/play/blackjack');
 export const openTable = () => post<WireTable>('/play/table');
-export const dealLandlord = () => post<WireTable>('/play/landlord/start');
+export const dealLandlord = (body: PlayLandlordStartRequestRequest) => post<WireTable>('/play/landlord/start', body);
 export const playLandlord = (body: PlayLandlordActRequestRequest) => post<WireTable>('/play/landlord/act', body);
 export const startGame = (players: 2 | 3 | 4) => post<WireTable>('/play/blackjack/start', { players });
 export const actOn = (action: Action) => post<WireTable>('/play/blackjack/act', { action });

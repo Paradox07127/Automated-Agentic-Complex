@@ -199,6 +199,13 @@
   color: var(--ef-hud-ink);
 }
 
+/* ブラックジャック is as long as the bar has room for beside the icon. */
+.key[data-tone='stand'] > button:lang(ja) {
+  gap: calc(6 * var(--t));
+  font-size: max(12px, calc(22 * var(--t)));
+  letter-spacing: 0;
+}
+
 /* The other keys: yellow, at the table's lower right, the inner end on the left. */
 .key[data-tone='go'] {
   --kc: var(--ef-g-card-yellow);

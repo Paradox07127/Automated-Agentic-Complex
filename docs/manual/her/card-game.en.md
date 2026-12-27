@@ -14,7 +14,7 @@ Set up a card table on the desktop and play twenty-one or Dou Dizhu with the Ope
 
 1. Right-click her and choose **Play › Cards**.
 2. The first time, you are asked to download the card table art. Once it is installed, choose **Cards** again.
-3. Once she sits down, choose **Twenty-one** or **Dou Dizhu**. Choose 2, 3 or 4 players for twenty-one. Dou Dizhu always has 3. Choosing **Cards** again keeps a game in progress.
+3. Once she sits down, choose **Twenty-one** or **Dou Dizhu**. Choose 2, 3 or 4 players for twenty-one. Dou Dizhu always has 3; choose **Easy** or **Hard** before the deal. Choosing **Cards** again keeps a game in progress.
 
 You and the current Operator always play. The game randomly invites other installed characters with 3D models, without repeats. In immersive view the first guest sits on the left of the screen and the second on the right. Players marked CPU fill any empty seats and have no 3D model. The lineup stays the same until the next game.
 
@@ -22,9 +22,11 @@ You and the current Operator always play. The game randomly invites other instal
 
 You, the Operator and a third player each get 17 cards. A random player chooses **Coup** or **Forfeit** first, then the next player, for up to two rounds. Forfeit and you are out of the Coup. The player with two Coups, or the only one left, becomes the Warlord, which is the landlord. If all three forfeit, the cards are dealt again and the next player starts. The Warlord takes the three Warlord Cards and leads. The other two are Pioneers, the farmers, and win together if either goes out first.
 
-Click cards to select or deselect them. Cycle through plays from low to high with **Tip** and confirm with **Play**. Tip never breaks up a Bomb. To do that, pick the cards yourself. You can **Stand** when following. When two players stand, the lead returns to the player who last played cards. Open **Rules** for the combinations.
+Click cards to select or deselect them. Cycle through plays from low to high with **Tip** and confirm with **Play**. Tip never breaks up a Bomb. To do that, pick the cards yourself. You can **Stand** when following. When two players stand, the lead returns to the player who last played cards. Open **Combos** for the combinations.
 
-Each computer player can see its own cards, public plays and the number of cards left in each hand. Return to the lobby after the game to choose again.
+The difficulty sets how well the Operator and the third player play. On **Easy** they lead low and empty their combinations first. On **Hard** a model that has practised many games picks every play, and it is hard to beat. Both run on your computer. Either way, each player sees only its own cards, public plays and the number of cards left in each hand, never your cards.
+
+**Play again** keeps the difficulty. **Go to lobby** lets you choose the game and the difficulty again.
 
 ## How to win at twenty-one
 
@@ -131,7 +133,7 @@ When she buys certain blessings that raise the point cap, she makes a passing re
 ## Leave or play again
 
 - To leave in the middle, click **Leave** at the top left and confirm once more.
-- When the game is over, click **Go to lobby** to choose again, or **Play again** to keep the same player count.
+- When the game is over, click **Go to lobby** to choose again, or **Play again** to keep the same player count or difficulty.
 
 She returns to her usual place when you leave.
 

@@ -1,0 +1,9 @@
+{
+  "type": "object",
+  "properties": {
+    "level": { "enum": ["easy", "hard"] }
+  },
+  "required": ["level"],
+  "additionalProperties": false,
+  "examples": [{ "level": "hard" }]
+}

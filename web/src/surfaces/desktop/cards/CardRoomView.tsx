@@ -32,20 +32,20 @@ export function CardRoomView({ room, faces, missing, position, backdrops, busy, 
   const { t } = useTranslation('play');
   const ref = useRef<HTMLDivElement>(null);
   useRegions(ref);
-  const [modal, setModal] = useState<'types' | 'leave' | 'players' | null>(null);
-  // A dialog of the deal being played must not lie over its result.
+  const [modal, setModal] = useState<'types' | 'leave' | 'players' | 'level' | null>(null);
+  // A dialog of the lobby must not lie over the deal, nor one of the deal over its result.
   const over = room.phase === 'game_over';
-  useEffect(() => setModal(null), [over]);
+  useEffect(() => setModal(null), [over, room.mode]);
   const seats = useTableSeats(room.mode === 'landlord' ? room.guests : []);
   const names = [seats.user.name, seats.character.name, seats.guest1.name];
-  const deal = () => void run('deal', dealLandlord);
+  const deal = (level: 'easy' | 'hard') => void run('deal', () => dealLandlord({ level }));
   const state = busy ? 'notSelect' : 'normal';
   const reason = t('reason.busy');
   const landlordWon = room.mode === 'landlord' && room.winner === room.landlord;
   const won = room.mode === 'landlord' && landlordWon === (room.landlord === 0);
   return <div ref={ref} className={h.root} style={backdrops} data-surface-root="cards" data-theme="dark" data-phase={room.phase}>
     {over ? <FinalResult title={t('ddz.name')} place={won ? 'first' : 'second'}
-      result={t(won ? 'final.first' : 'final.second')} user={{ name: names[0]! }} busy={busy} onLobby={() => void run('lobby', openTable)} onAgain={deal}>
+      result={t(won ? 'final.first' : 'final.second')} user={{ name: names[0]! }} busy={busy} onLobby={() => void run('lobby', openTable)} onAgain={() => room.mode === 'landlord' && deal(room.level)}>
       <section className={`${final.block} ${s.outcome}`}>
         <h3>{t(landlordWon ? 'ddz.landlordWins' : 'ddz.farmersWin')}</h3>
         <p>{t('ddz.finished', { name: names[room.winner!]! })}</p>
@@ -59,7 +59,7 @@ export function CardRoomView({ room, faces, missing, position, backdrops, busy, 
           <span className={h.round}>{t('ddz.title')}</span>
         </div>
         <TableKey tone="stand" state={state} reason={reason} onPress={() => setModal('players')}>{t('ddz.twenty')}</TableKey>
-        <TableKey tone="go" state={state} reason={reason} onPress={deal}>{t('ddz.name')}</TableKey>
+        <TableKey tone="go" state={state} reason={reason} onPress={() => setModal('level')}>{t('ddz.name')}</TableKey>
       </> : <LandlordTable key={room.deal} game={room} busy={busy} run={run} faces={faces} names={names} heads={[undefined, seats.character.head, seats.guest1.head]}
         onLeave={() => setModal('leave')} onTypes={() => setModal('types')} />}
       {missing && <p className={h.artMissing}>{t('artMissing')}</p>}
@@ -70,6 +70,11 @@ export function CardRoomView({ room, faces, missing, position, backdrops, busy, 
       keys={[{ tone: 'skip', label: t('ddz.back'), onPress: () => setModal(null) },
         ...([2, 3, 4] as const).map(n => ({ tone: 'alt' as const, label: t('group.players', { n }), onPress: () => void run('start', () => startGame(n)) }))]}>
       <div className={s.rules}><p>{t('group.extra')}</p></div>
+    </Frame>}
+    {modal === 'level' && <Frame kind="level" title={t('ddz.name')} line={t('ddz.level')} busy={busy}
+      keys={[{ tone: 'skip', label: t('ddz.back'), onPress: () => setModal(null) },
+        ...(['easy', 'hard'] as const).map(level => ({ tone: 'alt' as const, label: t(`ddz.${level}`), onPress: () => deal(level) }))]}>
+      {null}
     </Frame>}
     {modal === 'types' && <LandlordTypes faces={faces} onClose={() => setModal(null)} />}
     {modal === 'leave' && <div className={h.leaving} data-region>

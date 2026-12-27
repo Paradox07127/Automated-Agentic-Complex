@@ -21,6 +21,9 @@ GPT-SoVITS-mlx (https://github.com/baicai-1145/GPT-SoVITS-mlx), adapted. MIT.
   voice/mlx/gsvmlx/ and voice/mlx/audio.py; licence in voice/mlx/gsvmlx/LICENSE.
 MLX, one kernel adapted. Copyright (c) 2023-2024 Apple Inc. MIT.
   voice/mlx/gsvmlx/gpt/mixed_gemv.py; licence in that file.
+FPDou (https://arxiv.org/abs/2612.39450), the networks that play the hard landlord game. Apache-2.0.
+  agent/agentd/play/fpdou/weights.npz, converted to half precision with the batch normalisation folded in; licence in
+  LICENSE.txt beside it.
 lobe-icons (https://github.com/lobehub/lobe-icons), the marks of the AI engines and model providers.
   Copyright (c) 2023 LobeHub. MIT. Paths in web/src/pages/settings/groups/EngineLogo.tsx; licence in
   web/public/licenses/lobe-icons-LICENSE.txt. Each mark belongs to its owner.

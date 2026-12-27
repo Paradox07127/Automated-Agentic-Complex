@@ -1,5 +1,6 @@
 import secrets
 import threading
+from functools import partial
 
 from brain.persona import cue
 from play import relics, shop
@@ -29,7 +30,7 @@ def lobby(h, body):
 
 
 def deal(h, body):
-    _start(h, Landlord, 1)
+    _start(h, partial(Landlord, level=body["level"]), 1)
 
 
 def landlord(h, body):

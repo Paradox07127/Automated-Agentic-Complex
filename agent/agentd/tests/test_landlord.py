@@ -64,7 +64,7 @@ class LandlordTest(unittest.TestCase):
                 (["call", "call", "call", "decline", "decline"], [0, 2, 1, 0, 2], 1),
                 (["call", "call", "decline", "call"], [0, 2, 1, 0], 0),
                 (["decline", "call", "call", "call"], [0, 2, 1, 2], 2)):
-            g = Landlord(random.Random(3))
+            g = Landlord(random.Random(3), "easy")
             g._deal(0)
             turns = []
             for action in bids:
@@ -73,14 +73,14 @@ class LandlordTest(unittest.TestCase):
                 g.step(action)
             self.assertEqual((turns, g.landlord, g.turn, len(g.hands[landlord])), (seats, landlord, landlord, 20), bids)
             self.assertEqual(sorted(sum(g.hands, [])), list(range(54)))
-        g = Landlord(random.Random(3))
+        g = Landlord(random.Random(3), "easy")
         g._deal(0)
         for _ in range(3):
             g.step("decline")
         self.assertEqual((g.deal, g.turn, g.snapshot()["kitty"]), (3, 2, []))
 
     def test_passes_return_the_lead_and_a_refused_play_says_why(self):
-        g = Landlord(random.Random(7))
+        g = Landlord(random.Random(7), "easy")
         g.phase, g.turn, g.landlord = "trick", 0, 0
         g.hands = [cards("3459A"), cards("6677"), cards("88TT")]
         for action, selection, error in (("pass", (), IllegalAction), ("play", (), IllegalAction),
@@ -103,7 +103,7 @@ class LandlordTest(unittest.TestCase):
         self.assertEqual((len(g.snapshot()["hints"]), g.snapshot()["playable"]), (1, True))
 
     def test_a_farmer_blocks_the_landlord_who_would_go_out_over_their_partner(self):
-        g = Landlord(random.Random(7))
+        g = Landlord(random.Random(7), "easy")
         g.phase, g.turn, g.landlord = "trick", 2, 0
         g.hands = [cards("9"), cards("5X"), cards("34")]
         g.step("play", cards("3"))
@@ -111,7 +111,7 @@ class LandlordTest(unittest.TestCase):
         self.assertEqual(g.history[-1]["cards"], cards("X"))
 
     def test_a_farmer_can_pass_to_their_partner_or_finish_for_both(self):
-        g = Landlord(random.Random(7))
+        g = Landlord(random.Random(7), "easy")
         g.phase, g.turn, g.landlord = "trick", 2, 0
         g.hands = [cards("9T"), cards("55"), cards("34")]
         g.step("play", cards("3"))
@@ -120,3 +120,14 @@ class LandlordTest(unittest.TestCase):
         g.step("pass")
         g.computer()
         self.assertEqual((g.phase, g.winner), ("game_over", 2))
+
+    def test_the_hard_level_beats_the_easy_one_on_the_same_deals_from_both_sides(self):
+        won = 0
+        for seed in range(20):
+            for role in ("landlord", "farmers"):
+                g = Landlord(random.Random(seed), "easy")
+                while g.phase != "game_over":
+                    g.level = "hard" if (g.turn == g.landlord) == (role == "landlord") else "easy"
+                    g.computer()
+                won += (g.winner == g.landlord) == (role == "landlord")
+        self.assertGreaterEqual(won, 26, "of 40 games")

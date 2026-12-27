@@ -166,6 +166,10 @@ flowchart LR
 - 导入动作时的布料惯性、腿部碰撞体和骨骼二次运动参考了 **[Endfield-Poser](https://github.com/OedoSoldier/Endfield-Poser)** 的思路，由渲染器自行实现。
 - **[volk](https://github.com/zeux/volk)**、**[meshoptimizer](https://github.com/zeux/meshoptimizer)** & **[SPIRV-Cross](https://github.com/KhronosGroup/SPIRV-Cross)**：Vulkan 加载、模型减面与着色器转换。
 
+### 牌桌
+
+- **[FPDou](https://arxiv.org/abs/2612.39450)**：斗地主「困难」难度的出牌网络（[Apache 2.0](agent/agentd/play/fpdou/LICENSE.txt)），其代码基于 **[DouZero](https://github.com/kwai/DouZero)**。
+
 ### 界面、字体与文档
 
 - **[HarmonyOS Sans](https://developer.huawei.com/consumer/cn/design/resource/)** & **[Material Symbols](https://fonts.google.com/icons)**：控制面板字体（许可见 [`web/public/licenses/HarmonyOS-Sans-LICENSE.txt`](web/public/licenses/HarmonyOS-Sans-LICENSE.txt)）与图标集（[Apache 2.0](web/public/licenses/Material-Symbols-LICENSE.txt)）。

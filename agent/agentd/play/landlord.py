@@ -161,8 +161,10 @@ class Lobby:
 
 
 class Landlord:
-    def __init__(self, rng):
+    def __init__(self, rng, level):
+        """level: how the seats other than the user's play a trick, easy or hard."""
         self.rng = rng
+        self.level = level
         self.deal = 0
         self._deal(rng.randrange(3))
 
@@ -261,6 +263,9 @@ class Landlord:
             power = 4 * counts[14] + 3 * counts[13] + 2 * counts[12] + counts[11] + 4 * list(counts.values()).count(4)
             self.step("call" if power >= (9 if self.bidder is not None else 6) else "decline")
             return
+        if self.level == "hard":
+            self._best()
+            return
         options = self.options()
         teammate = self.lead is not None and self.landlord not in (self.lead, self.turn)
         landlord_next = self._after(self.turn) == self.landlord
@@ -270,9 +275,27 @@ class Landlord:
         else:
             self.step("play", options[0].cards)
 
+    def _best(self):
+        from play.landlord_net import best  # not at module level: numpy slows agentd's start
+        me, hand = self.turn, self.hands[self.turn]
+        plays = [m.cards for m in moves(hand) if m.beats(self.target)] + ([()] if self.target else [])
+        choice = 0
+        if len(plays) > 1:
+            tricks = [row for row in self.history if row["action"] in ("play", "pass")]
+            role = "landlord" if me == self.landlord else "down" if me == self._after(self.landlord) else "up"
+            # The network sees the kitty shrink by rank as the landlord plays, whichever card of the rank it was.
+            kitty = Counter(map(rank, self.kitty)) - Counter(rank(c) for row in tricks if row["seat"] == self.landlord
+                                                             for c in row["cards"])
+            choice = best(role, [list(map(rank, cards)) for cards in plays], list(map(rank, hand)),
+                          [rank(c) for seat, cards in enumerate(self.hands) if seat != me for c in cards],
+                          [[rank(c) for row in tricks if row["seat"] == seat for c in row["cards"]]
+                           for seat in (me, (me + 1) % 3, (me + 2) % 3)],
+                          list(kitty.elements()), [list(map(rank, row["cards"])) for row in tricks])
+        self.step("play", plays[choice]) if plays[choice] else self.step("pass")
+
     def snapshot(self):
         mine = self.phase == "trick" and self.turn == 0
-        return {"mode": "landlord", "phase": self.phase, "deal": self.deal, "turn": self.turn,
+        return {"mode": "landlord", "level": self.level, "phase": self.phase, "deal": self.deal, "turn": self.turn,
                 "landlord": self.landlord, "bidder": self.bidder, "winner": self.winner,
                 "kitty": self.kitty[:] if self.landlord is not None else [],
                 "hand": self.hands[0][:], "counts": list(map(len, self.hands)),

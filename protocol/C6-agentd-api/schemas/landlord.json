@@ -9,6 +9,12 @@
     "mode": {
       "const": "landlord"
     },
+    "level": {
+      "enum": [
+        "easy",
+        "hard"
+      ]
+    },
     "phase": {
       "enum": [
         "bid",
@@ -167,6 +173,7 @@
   "required": [
     "guests",
     "mode",
+    "level",
     "phase",
     "revision",
     "deal",

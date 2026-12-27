@@ -131,7 +131,7 @@ class BuildComponentsTests(unittest.TestCase):
 
     def test_agentd_ships_only_the_files_git_tracks(self):
         root = self.root / 'checkout'; agentd = root / 'agent/agentd'
-        for name, text in {'a.py': 'tracked', 'tests/t.py': 'tests', 'credentials.json': 'secret', 'brain/x.json': '{}'}.items():
+        for name, text in {'a.py': 'tracked', 'tests/t.py': 'tests', 'credentials.json': 'secret', 'brain/x.json': '{}', 'brain/net.npz': ''}.items():
             (agentd / name).parent.mkdir(parents=True, exist_ok=True); (agentd / name).write_text(text, encoding='utf-8')
         subprocess.run(['git', 'init', '-q'], cwd=root, check=True)
         subprocess.run(['git', 'add', '--', 'agent/agentd/a.py', 'agent/agentd/tests/t.py', 'agent/agentd/brain'], cwd=root, check=True)
@@ -139,7 +139,7 @@ class BuildComponentsTests(unittest.TestCase):
         with patch.object(build_components, 'ROOT', root):
             build_components.stage_agentd(service)
         self.assertEqual({path.relative_to(service).as_posix() for path in service.rglob('*') if path.is_file()},
-                         {'a.py', 'brain/x.json'})
+                         {'a.py', 'brain/x.json', 'brain/net.npz'})
 
     def test_the_app_accepts_what_meets_it_and_is_not_older_than_the_shell_runs_with(self):
         oldest = build_components.oldest()['voice.gsv']

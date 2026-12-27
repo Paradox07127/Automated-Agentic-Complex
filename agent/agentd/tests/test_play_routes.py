@@ -58,8 +58,8 @@ class PlayRoutesTest(unittest.TestCase):
     def test_no_table_opens_while_she_is_hidden(self):
         support.enable_plugins(self, "card_game")
         self.server.avatar["visible"] = False
-        for path in ("/play/table", "/play/landlord/start"):
-            self.assertEqual(self.call("POST", path), (409, {"error": "character_hidden"}))
+        for path, body in (("/play/table", None), ("/play/landlord/start", {"level": "easy"})):
+            self.assertEqual(self.call("POST", path, body), (409, {"error": "character_hidden"}))
         self.assertIsNone(self.server.card_table.game)
 
     def test_she_leaves_the_table_once_the_user_did_nothing_for_ten_minutes(self):
@@ -102,8 +102,8 @@ class PlayRoutesTest(unittest.TestCase):
     def test_landlord_at_the_same_table_keeps_the_other_hands_private_and_rejects_stale_moves(self):
         support.enable_plugins(self, "card_game")
         self.assertEqual(self.call("POST", "/play/table")[1]["game"]["phase"], "lobby")
-        status, deal = self.call("POST", "/play/landlord/start")
-        self.assertEqual(status, 200)
+        status, deal = self.call("POST", "/play/landlord/start", {"level": "hard"})
+        self.assertEqual((status, deal["game"]["level"]), (200, "hard"))
         requests = [e["data"] for e in self.server.feed.since(0) if e["event"] == "room" and e["data"].get("open")]
         if requests:
             request = requests[-1]
@@ -149,7 +149,7 @@ class PlayRoutesTest(unittest.TestCase):
         look = [({"id": "robe", "worn_by": self.server.character}, SimpleNamespace(render_enabled=True), None)]
         for entries in ([], look):
             with patch.object(self.server.characters, "entries", return_value=entries):
-                self.assertEqual(self.call("POST", "/play/landlord/start")[1]["game"]["guests"], [None])
+                self.assertEqual(self.call("POST", "/play/landlord/start", {"level": "easy"})[1]["game"]["guests"], [None])
         with patch.object(self.server.characters, "entries", return_value=[]):
             self.assertEqual(self.call("POST", "/play/blackjack/start", {"players": 4})[1]["game"]["guests"], [None, None])
         self.call("POST", "/play/blackjack/leave")
@@ -161,6 +161,8 @@ class PlayRoutesTest(unittest.TestCase):
                     body = {"action": "hit"} if path.endswith("/act") else None
                     if path == "/play/blackjack/start":
                         body = {"players": 2}
+                    if path == "/play/landlord/start":
+                        body = {"level": "easy"}
                     if path == "/play/landlord/act":
                         body = {"action": "pass", "revision": 1}
                     self.assertEqual(self.call(method, path, body), (409, {"error": "plugin_off", "plugin": "card_game"}))

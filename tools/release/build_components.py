@@ -135,7 +135,7 @@ def stage_agentd(service):
         path = ROOT / name
         relative = path.relative_to(ROOT / 'agent/agentd')
         if any(p in ('tests', '__pycache__') for p in relative.parts): continue
-        if path.suffix not in ('.py', '.json', '.txt', '.md', '.mjs', '.lock'): continue
+        if path.suffix not in ('.py', '.json', '.txt', '.md', '.mjs', '.lock', '.npz'): continue
         target = service / relative; target.parent.mkdir(parents=True, exist_ok=True); shutil.copy2(path, target)
     return service
 

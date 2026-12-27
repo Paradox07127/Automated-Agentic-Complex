@@ -74,7 +74,19 @@ describe('CardsRoot', () => {
     expect(posted()).toEqual([['start', { players: 4 }]]);
   });
 
-  const trick = (o: Partial<Extract<CardRoom, { mode: 'landlord' }>> = {}): CardRoom => ({ mode: 'landlord', phase: 'trick', deal: 1, revision: 9, turn: 0, landlord: 0,
+  it('asks how hard a landlord game should be, and deals the next one as hard', async () => {
+    const { posted, answer, feed } = await mount({ mode: 'lobby', phase: 'lobby', revision: 1 });
+    await press('斗地主');
+    answer.table = trick({ level: 'hard', phase: 'bid', landlord: null });
+    await press('困难');
+    expect(screen.queryByRole('dialog')).toBeNull();
+    answer.table = trick({ level: 'hard', phase: 'game_over', winner: 0, counts: [0, 2, 3], hand: [], hints: [] });
+    await feed();
+    await press('再来一局');
+    expect(posted()).toEqual([['/play/landlord/start', { level: 'hard' }], ['/play/landlord/start', { level: 'hard' }]]);
+  });
+
+  const trick = (o: Partial<Extract<CardRoom, { mode: 'landlord' }>> = {}): CardRoom => ({ mode: 'landlord', level: 'easy', phase: 'trick', deal: 1, revision: 9, turn: 0, landlord: 0,
     bidder: 0, guests: [null], kitty: [0, 1, 52], hand: [52, 1, 0], counts: [3, 2, 3], winner: null, lead: null, target: [], history: [], playable: true, hints: [[0, 1]], ...o });
 
   it('plays the physical cards selected by a hint on the current deal', async () => {

@@ -190,6 +190,7 @@ export interface PlayBlackjackResponse {
   game: {
     guests: Array<string | null>;
     mode: 'landlord';
+    level: 'easy' | 'hard';
     phase: 'bid' | 'trick' | 'game_over';
     revision: number;
     deal: number;
@@ -2623,6 +2624,9 @@ export interface ComponentsInstallRequestRequest { id: string; version: string }
 /** protocol/C6-agentd-api/schemas/components-remove-request.json */
 export interface ComponentsRemoveRequestRequest { id: string }
 
+/** protocol/C6-agentd-api/schemas/play-landlord-start-request.json */
+export interface PlayLandlordStartRequestRequest { level: 'easy' | 'hard' }
+
 /** protocol/C6-agentd-api/schemas/play-landlord-act-request.json */
 export interface PlayLandlordActRequestRequest { action: 'call' | 'decline' | 'pass' | 'play'; revision: number; cards?: number[] }
 
@@ -3223,6 +3227,7 @@ export interface AgentdRequests {
   'POST /components/install': ComponentsInstallRequestRequest;
   'POST /components/cancel': ComponentsRemoveRequestRequest;
   'POST /components/remove': ComponentsRemoveRequestRequest;
+  'POST /play/landlord/start': PlayLandlordStartRequestRequest;
   'POST /play/landlord/act': PlayLandlordActRequestRequest;
   'POST /play/blackjack/start': PlayBlackjackStartRequestRequest;
   'POST /play/blackjack/act': PlayBlackjackActRequestRequest;
