@@ -38,6 +38,7 @@
     "delete": "Delete",
     "retry": "Retry",
     "close": "Close",
+    "closeWindow": "Close Window",
     "open": "Open",
     "copy": "Copy",
     "undo": "Undo",

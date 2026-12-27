@@ -57,4 +57,5 @@ export const WINDOW_KEYS = {
   hk_cmdk: { key: '⌘K', label: 'common:nav.quickSearch' },
   hk_new: { key: '⌘N', label: 'common:actions.assignTask' },
   hk_find: { key: '⌘F', label: 'common:actions.findInPage' },
+  hk_close: { key: '⌘W', label: 'common:actions.closeWindow' },
 } as const;

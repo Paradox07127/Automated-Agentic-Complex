@@ -22,14 +22,14 @@ export interface HotkeyPorts {
 }
 
 let live: GlobalHotkeys | null = null;
-let paused = false;
+export let hotkeysPaused = false;
 /** The names this run has told the user of as not registered, by config.json key. */
 const told = new Map<string, string>();
 
 /** Our keys are released while one is recorded, so that a combination reaches the recording window. */
 export function pauseHotkeys(on: boolean): void {
-  if (on === paused) return;
-  paused = on;
+  if (on === hotkeysPaused) return;
+  hotkeysPaused = on;
   live?.hold(!on);
 }
 
@@ -59,7 +59,7 @@ export class GlobalHotkeys {
 
   /** A name the system refuses leaves the old one held; empty releases it. */
   update(key: string, name: string): void {
-    if (paused) return void this.waiting.set(key, name);
+    if (hotkeysPaused) return void this.waiting.set(key, name);
     this.failed.delete(key);
     const old = this.held.get(key), accel = name === '' ? null : accelerator(name, this.ports.platform);
     if (accel !== null && accel === old?.accel) return;
@@ -102,7 +102,7 @@ export class GlobalHotkeys {
   }
 
   stop(): void {
-    if (!paused) for (const { accel } of this.held.values()) this.ports.unregister(accel);
+    if (!hotkeysPaused) for (const { accel } of this.held.values()) this.ports.unregister(accel);
     this.held.clear();
     if (live === this) live = null;
   }

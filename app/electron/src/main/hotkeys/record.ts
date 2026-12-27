@@ -82,7 +82,9 @@ export class HotkeyRecorder {
         return true;
       };
       const onInput = (e: { preventDefault(): void }, input: Input) => {
-        if (feed(input)) e.preventDefault();
+        // A virtual keyboard can send a named key with no physical position. Only a physical key has a left or right side.
+        const key = input.code ? input : { ...input, code: input.key === ' ' ? 'Space' : input.key };
+        if (feed(key)) e.preventDefault();
       };
       const onNavigation = (d: { isMainFrame: boolean; isSameDocument: boolean }) => {
         if (d.isMainFrame && !d.isSameDocument) finish(null);

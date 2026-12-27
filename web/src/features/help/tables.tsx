@@ -2,7 +2,7 @@
 import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { PLUGINS } from '../../../../protocol/plugins/plugins.generated.mts';
-import { KEYED_PAGES, PAGES } from '../../../../protocol/ui-bridge/pages.mts';
+import { KEYED_PAGES, PAGES, WINDOW_KEYS } from '../../../../protocol/ui-bridge/pages.mts';
 import { shellPlatform } from '../../bridge/platformText';
 import i18next from '../../i18n';
 import { costText } from '../../pages/features/entries';
@@ -17,9 +17,8 @@ const WINDOWS_PERMS: ReadonlySet<string> = new Set(['microphone', 'notifications
 
 const GLOBAL_KEYS = ['hk_ptt', 'hk_talk', 'hk_quick', 'hk_look', 'hk_sel', 'hk_wheel', 'hk_hide', 'hk_pass'];
 
-const WINDOW_KEYS = [
-  ['hk_cmdk', 'common:nav.quickSearch'],
-  ['hk_new', 'common:actions.assignTask'],
+const MAIN_KEYS = [
+  ...Object.entries(WINDOW_KEYS).map(([id, { label }]) => [id, label] as const),
   ...KEYED_PAGES.map((id) => [`hk_page_${id}`, `common:nav.${PAGES[id].name}`] as const),
 ] as const;
 
@@ -53,7 +52,7 @@ export function HotkeyTables({ keyLabel }: { keyLabel: (id: string) => string })
         label={t('help.keys.window')}
         head={head}
         rows={[
-          ...WINDOW_KEYS.map(([id, name]) => ({ id, cells: [i18next.t(name), key(keyLabel(id))] })),
+          ...MAIN_KEYS.map(([id, name]) => ({ id, cells: [i18next.t(name), key(keyLabel(id))] })),
           { id: 'tabs', cells: [t('help.keys.tabs'), <>{key('Q')} {key('E')}</>] },
           { id: 'back', cells: [t('help.keys.back'), key('Esc')] },
         ]}

@@ -38,6 +38,7 @@
     "delete": "削除",
     "retry": "再試行",
     "close": "閉じる",
+    "closeWindow": "ウィンドウを閉じる",
     "open": "開く",
     "copy": "コピー",
     "undo": "元に戻す",

@@ -3,9 +3,6 @@
   "charCard": {
     "label": "Operator: {{name}}"
   },
-  "closeKey": {
-    "label": "Close Window"
-  },
   "darkRow": {
     "missing": "Missing asset",
     "markSuffix": ", {{word}}",

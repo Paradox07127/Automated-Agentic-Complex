@@ -1,4 +1,5 @@
 import type { Input } from 'electron';
+import { hotkeysPaused } from '../../common/desktop-hotkey.ts';
 import { i18n } from '../../common/i18n.ts';
 import { isOverlay, traits } from '../platform/index.ts';
 import { item, type MenuItem, type MenuPorts, SEPARATOR } from './items.ts';
@@ -15,7 +16,7 @@ export function appMenu(ports: Pick<MenuPorts, 'openMain' | 'quit'> & Pick<TrayP
     { label: 'Agentic Complex', submenu: [...items.filter((i) => i.id === 'settings'), item('checkUpdates', i18n.t('menus:app.checkUpdates'), ports.checkUpdates), SEPARATOR,
       { id: 'quit', label: i18n.t('menus:app.quit'), accelerator: 'Command+Q', click: () => ports.quit() }] },
     // `role: 'close'` would close a desktop panel that has the keyboard for good.
-    { label: i18n.t('menus:app.file'), submenu: [{ id: 'close', label: i18n.t('menus:app.close'), accelerator: 'Command+W', click: (_item, win) => {
+    { label: i18n.t('menus:app.file'), submenu: [{ id: 'close', label: i18n.t('common:actions.closeWindow'), accelerator: 'Command+W', click: (_item, win) => {
       if (win && !isOverlay(win)) win.close();
     } }] },
     { label: i18n.t('menus:app.edit'), submenu: [
@@ -33,7 +34,7 @@ export function appMenu(ports: Pick<MenuPorts, 'openMain' | 'quit'> & Pick<TrayP
 type KeyInput = Pick<Input, 'type' | 'key' | 'control' | 'alt' | 'shift' | 'meta'>;
 
 function ctrlKey(platform: ShellPlatform, input: KeyInput): string | null {
-  if (traits(platform).menuBarKeys || input.type !== 'keyDown' || !input.control || input.alt || input.shift || input.meta) return null;
+  if (hotkeysPaused || traits(platform).menuBarKeys || input.type !== 'keyDown' || !input.control || input.alt || input.shift || input.meta) return null;
   return input.key;
 }
 

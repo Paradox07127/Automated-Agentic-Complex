@@ -3,9 +3,6 @@
   "charCard": {
     "label": "オペレーター：{{name}}"
   },
-  "closeKey": {
-    "label": "ウィンドウを閉じる"
-  },
   "darkRow": {
     "missing": "リソースなし",
     "markSuffix": "、{{word}}",

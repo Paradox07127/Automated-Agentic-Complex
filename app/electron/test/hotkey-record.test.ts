@@ -5,6 +5,7 @@ import { mock, test } from 'node:test';
 import type { WebContents } from 'electron';
 import { GlobalHotkeys } from '../src/common/desktop-hotkey.ts';
 import { HotkeyRecorder } from '../src/main/hotkeys/record.ts';
+import { closeShortcut, pageShortcut } from '../src/main/menus/app.ts';
 
 test('while a hot key is recorded our own hot keys reach the recording, and work again however it ends', { timeout: 10_000 }, async () => {
   mock.timers.enable({ apis: ['setTimeout'] });
@@ -14,24 +15,31 @@ test('while a hot key is recorded our own hot keys reach the recording, and work
   keys.register('hotkey_selection', 'control+option+s', () => fired.push('selection'));
   const contents = Object.assign(new EventEmitter(), { destroyed: false, isDestroyed() { return this.destroyed; } });
   const recorder = new HotkeyRecorder({ helper: null, platform: 'mac', pause: (on) => talk.push(on) });
-  const press = (code: string) => {
+  const press = (code: string, key = '') => {
     const held = code === 'KeyS' ? system.get('Control+Alt+S') : undefined;
     if (held) held();
-    else contents.emit('before-input-event', { preventDefault() {} }, { type: 'keyDown', code, control: true, alt: true, shift: false, meta: false });
+    else contents.emit('before-input-event', { preventDefault() {} }, { type: 'keyDown', code, key, control: true, alt: true, shift: false, meta: false });
   };
   const ends: [string, () => void, string | null][] = [
     ['our key', () => press('KeyS'), 'control+option+s'], ['Esc', () => press('Escape'), null], ['15 s', () => mock.timers.tick(15_000), null],
+    ['virtual keyboard', () => press('', 'F10'), 'control+option+f10'], ['virtual space', () => press('', ' '), 'control+option+space'],
+    ['virtual Esc', () => press('', 'Escape'), null],
     ['navigation', () => contents.emit('did-start-navigation', { isMainFrame: true, isSameDocument: false }), null],
     ['crash', () => contents.emit('render-process-gone'), null], ['cancel', () => recorder.cancel(), null],
     ['close', () => { contents.destroyed = true; contents.emit('destroyed'); }, null],
   ];
   try {
+    const ctrl = (key: string) => ({ type: 'keyDown', key, control: true, alt: false, shift: false, meta: false });
     for (const [name, end, recorded] of ends) {
       fired.length = talk.length = 0;
       const recording = recorder.record(false, contents as unknown as WebContents);
       assert.deepEqual([system.size, talk], [0, [true]], name);
+      assert.equal(pageShortcut('windows', ctrl('4')), null);
+      assert.equal(closeShortcut('windows', ctrl('w')), false);
       end();
       assert.equal(await recording, recorded, name);
+      assert.equal(pageShortcut('windows', ctrl('4')), '/character');
+      assert.equal(closeShortcut('windows', ctrl('w')), true);
       assert.deepEqual([fired, talk], [[], [true, false]], name);
       press('KeyS');
       assert.deepEqual(fired, ['selection'], name);

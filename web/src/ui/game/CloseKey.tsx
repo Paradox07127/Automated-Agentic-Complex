@@ -13,8 +13,8 @@ export interface CloseKeyProps {
 }
 
 export function CloseKey({ box, label: given, onClick = () => window.close(), icon = 'close', danger = false }: CloseKeyProps) {
-  const { t } = useTranslation('game');
-  const label = given ?? t('closeKey.label');
+  const { t } = useTranslation('common');
+  const label = given ?? t('actions.closeWindow');
   return (
     <span className={styles.closeNode} {...placeAt(box)} data-stub="CloseKey">
       <button type="button" className={styles.close} aria-label={label} title={label} data-icon={icon} data-danger={danger || undefined} onClick={onClick}>

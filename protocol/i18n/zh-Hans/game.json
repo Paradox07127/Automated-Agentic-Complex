@@ -3,9 +3,6 @@
   "charCard": {
     "label": "角色：{{name}}"
   },
-  "closeKey": {
-    "label": "关闭窗口"
-  },
   "darkRow": {
     "missing": "缺少资源",
     "markSuffix": "，{{word}}",
