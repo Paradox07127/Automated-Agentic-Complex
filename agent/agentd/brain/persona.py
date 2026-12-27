@@ -1,3 +1,5 @@
+import re
+
 from brain.language import SUPPORTED
 from brain.markers import EMOTIONS, INTENTS
 from infra.platform import USER_MACHINE
@@ -108,15 +110,16 @@ def check_card(card):
         if "tone_rules" in entry and not (isinstance(entry["tone_rules"], list)
                                           and all(isinstance(r, str) for r in entry["tone_rules"])):
             raise ValueError("persona card i18n tone_rules must be a list of strings")
-        if "catchphrases" in entry:
-            items = entry["catchphrases"]
-            if not isinstance(items, list) or not all(isinstance(c, dict) and "phrase" in c and "when" in c for c in items):
-                raise ValueError("persona card i18n catchphrases must map phrase and when")
         if "examples" in entry:
             items = entry["examples"]
             if not isinstance(items, list) or not all(isinstance(e, dict) and "user" in e and "reply" in e
                                                       and isinstance(e.get("live", ""), str) for e in items):
                 raise ValueError("persona card i18n examples must map user and reply, and live to a string")
+    for entry in (card, *i18n.values()):
+        items = entry.get("catchphrases", [])
+        if not isinstance(items, list) or not all(isinstance(c, dict) and isinstance(c.get("phrase"), str)
+                                                  and isinstance(c.get("when"), str) for c in items):
+            raise ValueError("persona card catchphrases must map phrase and when to strings")
 
 
 def _example(card, e):
@@ -206,8 +209,17 @@ def render_persona(card, motion=False, motion_phrases=None, language=None, embod
 
 def catchphrases_in(card, replies):
     said = [reply.casefold() for reply in replies]
-    stems = [(c["phrase"], (c["phrase"].rstrip("！!？?。.，,…~") or c["phrase"]).casefold()) for c in card["catchphrases"]]
-    return [phrase for phrase, stem in stems if any(stem in reply for reply in said)]
+    used = []
+    for item in card["catchphrases"]:
+        phrase = item["phrase"]
+        stem = (phrase.rstrip("！!？?。.，,…~") or phrase).casefold()
+        if stem.isascii() and stem.isalpha():
+            found = any(re.search(rf"\b{stem}\b", reply) for reply in said)
+        else:
+            found = any(stem in reply for reply in said)
+        if found:
+            used.append(phrase)
+    return used
 
 
 def render_brief_persona(card):

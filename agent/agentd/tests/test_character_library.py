@@ -329,6 +329,19 @@ class CharacterLibraryTests(unittest.TestCase):
                 with self.assertRaisesRegex(PackageError, "invalid_persona_or_lore"):
                     Package(pack(root))
 
+    def test_a_package_rejects_non_string_catchphrases_in_the_card_and_translations(self):
+        root = self.root / "aide"
+        text_fixture(root)
+        path = root / "persona/card.json"
+        card = read_json(path)
+        for phrase, when in ((None, "greeting"), ("Hello", 1)):
+            entry = {"catchphrases": [{"phrase": phrase, "when": when}]}
+            for change in (entry, {"i18n": {"en": entry}}):
+                with self.subTest(change):
+                    write_json(path, card | change)
+                    with self.assertRaisesRegex(PackageError, "catchphrases"):
+                        Package(pack(root))
+
     def test_the_protocol_package_and_installed_library_open_the_same_persona(self):
         packed = Package(pack(PROTOCOL / "package", self.root / ("fixture" + SUFFIX)))
         installed = Library(PROTOCOL / "library").package(packed.id)

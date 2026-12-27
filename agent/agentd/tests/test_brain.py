@@ -5,6 +5,8 @@ import support  # noqa: F401  (builds the dev library's package files)
 from brain.characters import Repository
 from brain.markers import MarkerStream
 from brain.parser import parse_command as parse
+from brain.persona import catchphrases_in
+from brain.request_bounds import about_screen, forbids_live
 
 NAMES = Repository().names()
 
@@ -56,3 +58,47 @@ class ParseCommandTest(unittest.TestCase):
         for text in ("我不想停下来", "批准一下吧", "你能拒绝我吗", "", "停止任务", "Stop the task.", "pleased to meet you",
                      "I don't want to stop", "how do I mute Slack?", "止まらないで"):
             self.assertIsNone(parse_command(text), text)
+
+
+class RequestBoundsTest(unittest.TestCase):
+    def test_a_refusal_overrides_a_screen_question(self):
+        for text in ("Don't look at my screen", "Do not read my window", "Without looking at my screen, where is the save button?",
+                     "No screen reading, please", "I don't want you to read my screen", "不要看我的屏幕，讲个笑话",
+                     "别读取当前窗口，这个按钮做什么", "不用读屏，怎么导出 PDF", "画面を見ないで", "ウィンドウを読まないで"):
+            with self.subTest(text):
+                self.assertFalse(about_screen(text))
+        self.assertTrue(about_screen('What button says "do not read my window"?'))
+        self.assertTrue(about_screen("Don't close this window"))
+
+    def test_everyday_questions_need_more_than_a_location_or_question_word(self):
+        for text in ("How do I make pancakes?", "Where are my keys?", "Which one tastes better?", "Is it cold here?",
+                     "Can you help me cook dinner?", "你那边几点了", "今天怎么做饭", "红烧肉怎么做", "这里天气如何", "怎么保存蔬菜",
+                     "どうやって料理するの", "ここはどこ", "カレーの作り方は？"):
+            with self.subTest(text):
+                self.assertFalse(about_screen(text))
+        for text in ("这个按钮做什么", "怎么导出 PDF", "这里报错了", "这里怎么弄", "what does this button do",
+                     "how do I export this", "how do I export it", "where is the save button", "このボタンは何",
+                     "エクスポートはどうやるの", "どうやって保存するの", "这是什么意思", "翻译一下这段", "帮我看看",
+                     "what is this", "summarize it for me", "これは何", "訳して"):
+            with self.subTest(text):
+                self.assertTrue(about_screen(text))
+
+    def test_a_contraction_does_not_end_a_quoted_instruction(self):
+        for text in ("Please say 'don't click that button' aloud", "Please say ‘don’t click that button’ aloud"):
+            with self.subTest(text):
+                self.assertFalse(about_screen(text))
+        self.assertTrue(about_screen("Read the button marked 'don't click'"))
+
+    def test_a_refusal_can_cover_any_api(self):
+        for text in ("Don't use an API", "Don't use any API", "Don’t use the API"):
+            with self.subTest(text):
+                self.assertTrue(forbids_live(text))
+        self.assertFalse(forbids_live("Say 'don't use any API' aloud"))
+
+
+class PersonaTest(unittest.TestCase):
+    def test_english_catchphrases_match_words_and_chinese_matches_inside_a_sentence(self):
+        card = Repository().load_card("aster")
+        card["catchphrases"].extend({"phrase": phrase, "when": "greeting"} for phrase in ("But", "Hey.", "Mm!"))
+        self.assertEqual(catchphrases_in(card, ["Press the button.", "They are ready.", "Here is a summary."]), [])
+        self.assertEqual(catchphrases_in(card, ["说好的呀", "HEY! Mm, but why?"]), ["好的", "But", "Hey.", "Mm!"])
