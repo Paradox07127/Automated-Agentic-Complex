@@ -16,6 +16,7 @@ import c1_files  # noqa: E402
 from infra.secrets import MemorySecrets
 from daemon.agentd_server import AgentdServer  # noqa: E402
 from daemon.start_motion import HandedOff  # noqa: E402
+from motion import stage  # noqa: E402
 from motion.performer import Performer, ServiceError  # noqa: E402
 from motion.provider import HttpMotionProvider  # noqa: E402
 from motion.settings import MotionSettings  # noqa: E402
@@ -96,6 +97,17 @@ class FakeRetarget:
         return ({"schema": "metal-actor-clip-v1", "name": motion_id, "length": 3.0, "frame_rate": 30, "loop": False,
                  "curves": [], "curve_provenance": {"model": model, "quality": dict(self.quality)},
                  "keys": {"file": f"{motion_id}.keys"}}, keys, tracks)
+
+
+class StageTest(unittest.TestCase):
+    def test_a_walk_can_be_shortened_but_never_turned_away_from_a_named_direction(self):
+        room = {"x": 0, "depth": 0, "near": -0.3, "far": 3, "width": 1.4, "z0": 5}
+        for prompt, end in (("向左走", [2, 0]), ("左に歩く", [2, 0]), ("walk forward", [0, 2])):
+            with self.subTest(prompt=prompt):
+                self.assertIsNone(stage.way_for(room, [[0, 0], end], prompt))
+        x, z = stage.way_for(room, [[0, 0], [1, 0]], "向左走")[-1]
+        self.assertTrue(0 < x < 1 and z == 0)
+        self.assertIsNotNone(stage.way_for(room, [[0, 0], [2, 0]], "walk"))
 
 
 class MotionCase(unittest.TestCase):

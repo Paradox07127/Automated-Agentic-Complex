@@ -1260,6 +1260,7 @@ export interface MocapHealthResponse {
   configured: boolean;
   reason?: string;
   device?: string | null;
+  face_ready?: boolean;
   busy?: boolean;
 }
 

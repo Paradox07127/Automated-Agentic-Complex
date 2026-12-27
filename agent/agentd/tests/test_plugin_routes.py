@@ -86,6 +86,20 @@ class PluginRoutesTest(unittest.TestCase):
                     status, body = support.fetch(server, route.method, path, token=getattr(server, route.tokens[0]))
                     self.assertEqual((status, body["error"]), (409, "plugin_off"))
 
+    def test_a_saved_motion_can_only_play_while_its_files_can_be_read(self):
+        from test_motion_library import PACKAGE, seed
+        server = self.server
+        server.motion = Performer(MotionSettings(server.state_dir, MemorySecrets()), server.registry.publish_event,
+                                  lambda: PACKAGE, server.state_dir / "rig-cache", offer=lambda spec: (True, None))
+        [mid] = seed(server.motion.tried, "waves")
+        item = f"/motions/library/{mid}"
+        with patch.dict(plugins.resolved, motion_capture=False, motion_generation=False):
+            self.assertEqual(support.fetch(server, "GET", f"/motions/{mid}/files")[0], 409)
+            self.assertEqual(support.fetch(server, "POST", item + "/play", {})[0], 409)
+            self.assertEqual(support.fetch(server, "PUT", item, {"title": "Wave"})[1]["title"], "Wave")
+            self.assertEqual(support.fetch(server, "GET", "/motions/library")[1]["motions"][0]["id"], mid)
+            self.assertEqual(support.fetch(server, "DELETE", item)[0], 204)
+
     def test_the_exclusion_list_is_written_with_screen_awareness_off_and_deletes_what_it_kept_before(self):
         server, bank = self.server, {"app": "Bank", "bundle_id": "x.bank", "window_id": 7, "title": "statement"}
         lists = Blacklist(server.state_dir / "blacklist.json")

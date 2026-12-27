@@ -228,6 +228,17 @@ class MocapRoutesTests(unittest.TestCase):
         self.assertEqual([m for m in sent if isinstance(m, bytes)], [])
 
 
+class HealthTests(unittest.TestCase):
+    def test_body_capture_stays_available_without_the_face_model(self):
+        with tempfile.TemporaryDirectory() as root:
+            service = MocapService(MocapSettings(Path(root), MemorySecrets()), None, None, root, service_url="http://camera")
+            for ready in (False, True):
+                with self.subTest(ready=ready), patch.object(service.client, "health", return_value={"ok": True, "face_ready": ready}):
+                    health = service.health()
+                    self.assertTrue(health["ok"])
+                    self.assertIs(health.get("face_ready"), ready)
+
+
 class LoopbackTests(unittest.TestCase):
     def test_a_service_on_this_machine_is_never_reached_through_a_proxy_of_the_environment(self):
         proxied = support.environment_proxy(self)

@@ -47,7 +47,6 @@ HOST_WAIT = 6.0  # s an offered library row's files stay: the host waits up to 5
 FAVOURITE_SHARE = 0.5
 RECEIPT_WAIT = 1.0  # s the user's play of a library motion waits for the renderer's first receipt of it
 TRY_BUDGET = 30.0  # s for a try's generate: the motion service's own timeout
-WARM_EVERY = 60.0  # s between two warms; the service keeps its text encoder 15 idle minutes by default
 WARM_TIMEOUT = 5.0  # s for POST /v1/warm, which answers before the encoder loads
 OWED, OWED_POLL = 4, 1.0  # the most motions kept for when she no longer speaks; s between two looks
 TRIED_DIR = "motion-tried"
@@ -117,7 +116,6 @@ class Performer:
         self._shown = False  # the shell reports visibility after agentd starts
         self._requests = {}
         self._requesting = False
-        self._warmed = None
         self._lock = threading.Lock()
         self._fit_lock = threading.Lock()  # the worker and prewarm both build LiveRetargets
         self._sending = 0
@@ -141,8 +139,6 @@ class Performer:
     def renew(self):
         """The installed service, another motion model chosen, starts again with it at the next request."""
         self.installed.let_go()
-        with self._lock:
-            self._warmed = None
         with self._fit_lock:
             self._retargets = {}
             self.client.forget(self._service_url)
@@ -159,7 +155,7 @@ class Performer:
             return visible
 
     def _stop_automatic(self):
-        self._warmed = self._pending = None
+        self._pending = None
         self._owed.clear()
         self._service.notify_all()
 
@@ -386,7 +382,7 @@ class Performer:
                 break
             declared = self.client.capabilities(self.service_url)
             if "stage" in checks and constraints is None and declared.get("root", True):
-                way = None if stage is None else stages.way_for(stage, tracks["path"], " ".join(p for p, _ in sent))
+                way = None if stage is None else stages.way_for(stage, tracks["path"], written(parts))
                 if way is None:
                     break
                 total = sum(s for _, s in sent)
@@ -668,29 +664,13 @@ class Performer:
         def run():
             try:
                 self._start_service(ended)
-                self._retarget_for(self.package(), self.settings.token(), ended)
-                self.warm(driver)
+                token = self.settings.token()
+                self._retarget_for(self.package(), token, ended)
+                self.client.warm(self._url(ended), token, WARM_TIMEOUT)
             except Exception as error:
                 if self._active(ended):
                     LOG.warning("motion prewarm failed: %s", _reason(error, repr(error)))
         threading.Thread(target=run, name="motion-prewarm", daemon=True).start()
-
-    def warm(self, driver):
-        with self._lock:
-            if driver != "generated" or not self._active(self._ended) or self.service_url is None \
-                    or self._warmed is not None and self.clock() - self._warmed < WARM_EVERY:
-                return
-            self._warmed, ended = self.clock(), self._ended
-        threading.Thread(target=self._warm, args=(ended,), name="motion-warm", daemon=True).start()
-
-    def _warm(self, ended):
-        try:
-            self._start_service(ended)
-            token = self.settings.token()
-            self.client.warm(self._url(ended), token, WARM_TIMEOUT)
-        except Exception as error:
-            if self._active(ended):
-                LOG.info("motion warm failed: %s", _reason(error, repr(error)))
 
     def test_service(self, token=None):
         """POST /motion/test, on the caller's thread, within TRY_BUDGET once an installed service runs: the service's

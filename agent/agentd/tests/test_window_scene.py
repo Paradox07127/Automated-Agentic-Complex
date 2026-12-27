@@ -305,6 +305,21 @@ class WalkTest(WindowSceneCase):
         self.assertEqual(self.post(1, scene([COVER, REAR]))["why"], "full_cover_front")
         self.assertFalse(self.sp.gives_way())
 
+    def test_a_free_body_recovers_a_give_way_when_only_its_start_arrived(self):
+        for reconnect in (False, True):
+            with self.subTest(reconnect=reconnect):
+                self.setUp()
+                self.cover()
+                self.body_state(None, 7, 300)
+                self.answer("started")
+                if reconnect:
+                    self.sp.body_report(None)
+                self.sp._motion_wake.clear()
+                self.body_state(None, 1 if reconnect else 9, 1700)
+                self.assertFalse(self.sp.gives_way())
+                self.assertTrue(self.sp._motion_wake.is_set())
+                self.assertEqual(self.post(2, scene([COVER, REAR]))["why"], "full_cover_front")
+
     def test_a_lost_end_needs_this_give_way_then_a_free_body(self):
         self.cover()
         self.body_state("give_way", 1, 100)

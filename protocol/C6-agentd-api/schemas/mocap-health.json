@@ -16,6 +16,9 @@
         "null"
       ]
     },
+    "face_ready": {
+      "type": "boolean"
+    },
     "busy": {
       "type": "boolean"
     }

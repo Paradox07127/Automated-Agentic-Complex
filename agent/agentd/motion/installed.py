@@ -18,7 +18,7 @@ WEIGHTS = {"hymotion": "motion.hymotion", "hymotion-lite": "motion.hymotion-lite
 class Server(InstalledService):
     NAME, PLUGIN = "motion", "motion_generation"
     READY_S = 120.0  # it listens once the motion model is loaded; the text encoder loads at the first prompt
-    IDLE_S = 900.0  # as long as the service keeps its text encoder: a motion has no time for a new start
+    IDLE_S = None  # keep the service and its text encoder until motion generation is switched off
 
     def __init__(self, root, payload, script=None, model=lambda: "ardy", weights=lambda id: None):
         """model(): the motion model it runs; weights(id): the payload directory of an installed component of WEIGHTS."""
@@ -43,7 +43,7 @@ class Server(InstalledService):
         model = self.model()
         files = ["--hymotion", plain_path(self._weights())] if model in WEIGHTS else ["--text-model", plain_path(models / "Multilingual-kimodo")]
         return ["--backend", model, "--device", "cuda" if COMPONENT_PLATFORM == "windows-x64" else "mps",
-                "--token-file", plain_path(token_file), *files], token
+                "--token-file", plain_path(token_file), "--text-idle-s", "0", *files], token
 
 
 class InstalledProvider(HttpMotionProvider):

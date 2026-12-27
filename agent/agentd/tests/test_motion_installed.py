@@ -2,6 +2,9 @@
 import json
 import os
 from pathlib import Path
+import tempfile
+import threading
+import unittest
 from unittest import mock
 
 import support
@@ -46,6 +49,19 @@ srv = http.server.ThreadingHTTPServer(('127.0.0.1', args.port), H)
 print(f'listening on 127.0.0.1:{srv.server_address[1]} model ARDY-test device cpu', flush=True)
 srv.serve_forever()
 """
+
+
+class ResidencyTest(unittest.TestCase):
+    def test_twenty_minutes_without_a_prompt_releases_neither_service_nor_encoder(self):
+        root = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        for model in ("ardy", *WEIGHTS):
+            with self.subTest(model=model):
+                server = Server(root, lambda: root, model=lambda: model, weights=lambda _: root)
+                command, _, _ = server._command(root)
+                with mock.patch("time.monotonic", return_value=1200):
+                    self.assertFalse(server._idle())
+                self.assertIn("--text-idle-s", command)
+                self.assertEqual(float(command[command.index("--text-idle-s") + 1]), 0)
 
 
 class InstalledMotionTest(base.MotionCase):
@@ -115,7 +131,6 @@ class InstalledMotionTest(base.MotionCase):
                     self.install(version)
                 self.assertEqual(self.request("POST", "/motion/test", {}), (200, {"ok": False, "reason": "no_service"}))
                 self.server.motion.prewarm("generated")
-                self.server.motion.warm("generated")
                 self.assertIsNone(self.installed.status().server_pid)
         self.install()
         self.assertEqual(self.request("GET", "/motion/settings")[1]["ranges"], {})

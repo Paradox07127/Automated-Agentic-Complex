@@ -196,8 +196,6 @@ class Line(threading.Event):
         daemon, trace = self.daemon, self.trace
         window, since = image_later or (None, None)
         if not self.stale():
-            if motion_service_available(daemon):
-                daemon.motion.warm(effective(daemon)["motion"]["driver"])
             if controls is not None and plugins.on("screen_reading"):
                 read, trace["controls_read"] = daemon.guide.observe(controls)
                 if read is not None and self.stale():

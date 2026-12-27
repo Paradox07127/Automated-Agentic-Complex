@@ -151,7 +151,7 @@ class MocapService:
             "configured": True,
             "device": remote.get("device"),
             "busy": bool(remote.get("busy")),
-            **({"reason": remote["reason"]} if "reason" in remote else {}),
+            **{key: remote[key] for key in ("reason", "face_ready") if key in remote},
             **pub,
         }
 

@@ -8,7 +8,8 @@ SIDE_MARGIN_M = 0.25  # her torso's half width
 WAY_MARGIN_M = 0.1  # how far inside the stage a way is laid: a motion passes its points by some centimetres
 SHORTEST = 0.3  # the least share of its own way a motion is shortened to
 TURNS = (0, 30, -30, 60, -60, 90, -90, 120, -120, 150, -150, 180)  # degrees a way is turned by, the first that fits
-_DIRECTED = re.compile(r"\b(?:left|right|back|backwards?|away|toward|towards|closer|sideways|side)\b", re.IGNORECASE)
+_DIRECTED = re.compile(r"\b(?:(?:left|right|back)(?:wards?)?|forwards?|ahead|straight|away|towards?|closer|farther|sideways|side)\b"
+                       r"|[左右前後横]|[向往朝退]后|后退|靠近|远离|近づく|離れる", re.IGNORECASE)
 
 
 def inside(stage, x, z):

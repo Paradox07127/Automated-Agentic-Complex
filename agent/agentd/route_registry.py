@@ -411,7 +411,7 @@ REGISTRY = (
     Route("POST", "/motion/test", UI, ("main",), plugins=("motion_generation",), owner=MOTION, action="test_service",
           request="motion-test-request.json", response="motion-test.json"),
     Route("POST", "/motions/library/:motion_id/play", UI, ("main",), plugins=MOTIONS, owner=MOTION, action="play_kept",
-          response="motions-library-play.json", user_data=True),
+          response="motions-library-play.json"),
     Route("POST", "/motions/library/:motion_id/table", UI, (), plugins=MOTIONS, owner=MOTION, action="add_to_table"),
     Route("POST", "/interaction/tap", UI, (), plugins=(), action="_tap", request="tap-request.json", needs_character=True),
     Route("POST", "/interaction/gift", UI, (), plugins=(), action="_gift", request="gift-request.json",

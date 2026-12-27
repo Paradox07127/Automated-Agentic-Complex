@@ -221,25 +221,28 @@ class WindowScene:
             self.spatial.wake()
 
     def body_report(self, state):
-        """If the end was lost, require a fresh give-way and then a free body after this window's start."""
+        """A free body after this walk recovers a lost end. A gap or a new link can lose the walk itself too."""
         with self._lock:
             answer = self._answer
             if state is None:
                 self._body_rev = -1
-                if answer:
-                    answer.pop("walking", None)
                 return
             if state["rev"] <= self._body_rev:  # capabilities can repeat a report
                 return
+            missed = self._body_rev < 0 or state["rev"] > self._body_rev + 1
             self._body_rev = state["rev"]
             if not answer or "walking" not in answer or state["at_ms"] < answer["at_ms"]:
                 return
+            released = False
             if state["holder"] == "give_way":
                 answer.update(walking=True, at_ms=state["at_ms"])
             elif state["at_ms"] > answer["at_ms"]:
-                if answer["walking"] and state["holder"] is None and not state["blocks"] and not state["user_dances"]:
+                free = state["holder"] is None and not state["blocks"] and not state["user_dances"]
+                released = (answer.pop("walking") or missed) and free
+                if released:
                     answer.update(phase="ended", at_ms=state["at_ms"])
-                del answer["walking"]
+        if released:
+            self.spatial.wake()
 
     def post(self, seq, scene, session):
         """One observation; None when `seq` is older than the last one taken from the same sender `session`."""
