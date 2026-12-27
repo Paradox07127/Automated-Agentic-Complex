@@ -5,6 +5,7 @@ import os
 from pathlib import Path
 import sys
 import unittest
+from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from test_character_library import tool_command
@@ -44,7 +45,7 @@ class DanceToolTests(unittest.TestCase):
     def add(self, *dances):
         """import's results for dances, each (VMD, music or None)."""
         plan = self.root / "plan.json"
-        plan.write_text(json.dumps([dict(source=str(vmd), morph=None, camera=None, bgm=bgm and str(bgm), bgm_start=None, title=vmd.stem, project="p", role="r")
+        plan.write_text(json.dumps([dict(source=str(vmd), morph=[], camera=None, bgm=bgm and str(bgm), bgm_start=None, title=vmd.stem, project="p", role="r")
                                     for vmd, bgm in dances]), encoding="utf-8")
         return self.tool("import", "--plan", plan)["results"]
 
@@ -74,6 +75,32 @@ class DanceToolTests(unittest.TestCase):
         self.assertEqual((len(listed), len(self.sources())), (3, 4), "the library keeps the files of the dances it took")
         self.assertEqual(files(), before)
         self.assertEqual(self.add((left, self.wav("song.wav")))[0]["reason"], "already_imported")
+
+    def test_a_file_that_does_not_read_or_copy_leaves_the_other_dances(self):
+        library = self.installed()
+        plan = self.root / "plan.json"; music = self.wav("song.wav")
+        plan.write_text(json.dumps([dict(source=str(self.vmd(n, seconds)), morph=[], camera=None, bgm=str(music) if n == "b" else None, bgm_start=None, title=n, project=None, role=None)
+                                    for seconds, n in enumerate("abc", 1)]), encoding="utf-8")
+        copy = dance_tool.clone_or_copy
+        def broken(source, target):
+            if Path(source) == music: raise PermissionError(13, "denied")
+            return copy(source, target)
+        args = mock.Mock(library=library.root, plan=plan)
+        with mock.patch.object(dance_tool, "clone_or_copy", broken): results = dance_tool.import_songs(args)["results"]
+        self.assertEqual([r.get("reason") for r in results], [None, "file_in_use", None])
+        self.assertEqual({e["title"] for e in self.listed().values()}, {"a", "c"})
+        with mock.patch.object(dance_tool, "packed", side_effect=OSError("gone")): results = dance_tool.import_songs(args)["results"]
+        self.assertEqual([r.get("reason") for r in results], ["internal"] * 3)
+
+    def test_a_song_whose_music_the_cache_lost_meanwhile_gets_it_again(self):
+        self.installed(["other"])
+        [song] = self.add((self.vmd("dance"), self.wav("song.wav")))
+        self.bake(song["id"])
+        library = dance_tool.Library(self.library.root); package = dance_tool.find(library, "other"); lost = []
+        def another_bakes_trim(*_):
+            if not lost: lost.append(dance_tool.drop(self.cache / song["id"]))
+        with mock.patch.object(dance_tool, "trim", another_bakes_trim): folder = dance_tool.baked(library, package, song["id"], GB)
+        self.assertEqual((lost, (folder / "dance.json").is_file(), (folder.parent / "music.wav").is_file()), ([True], True, True))
 
     def test_a_song_is_baked_for_the_one_who_dances_it_with_its_music_and_kept_for_the_next_time(self):
         self.installed(others=["second"])

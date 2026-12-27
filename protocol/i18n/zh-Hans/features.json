@@ -222,6 +222,7 @@
     },
     "mmdIgnored": {
       "not_motion": "非动作或音频文件",
+      "not_dancer": "不是人物动作",
       "no_keys": "无有效关键帧",
       "bad_vmd": "无法读取该文件",
       "vmd_incomplete": "文件不完整",

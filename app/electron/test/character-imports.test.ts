@@ -158,10 +158,10 @@ function scanned(root: string): ToolResult {
   return done({ ok: true, ignored: [], songs: [{ title: 'ダンス',
     bodies: ['A', 'B'].map((label) => ({ ...at(`${label}.vmd`), label, model: label, duration_s: 220, place_frame: -19, has_morph: true })),
     faces: [{ ...at('lip.vmd'), duration_s: 210, morphs: 5 }], cameras: [{ ...at('cam.vmd'), duration_s: 223, place_frame: null }],
-    audio: [at('inst.wav')], suggested: { body: 0, face: 0, camera: 0, audio: 0, bgm_start_s: -0.633 } }] });
+    audio: [at('inst.wav')], suggested: { body: 0, media: ['A', 'B'].map(() => ({ face: 0, camera: 0, audio: 0, bgm_start_s: -0.633 })) } }] });
 }
-const PLAN = { songs: [{ song: 0, items: [{ body: 0, title: '-a' }, { body: 1, title: 'b' }], face: 0, camera: 0, audio: 0, bgmStartS: -0.633, project: 'ダンス' }] };
-type Dance = { source: string; morph: string; camera: string; bgm: string; bgm_start: number; title: string; role: string };
+const PLAN = { songs: [{ song: 0, items: [{ body: 0, title: '-a', faces: [0], camera: 0, audio: 0, bgmStartS: -0.633 }, { body: 1, title: 'b', faces: [], camera: null, audio: 0, bgmStartS: 0.5 }], project: 'ダンス' }] };
+type Dance = { source: string; morph: string[]; camera: string | null; bgm: string; bgm_start: number; title: string; role: string };
 const planned = (args: string[]) => JSON.parse(readFileSync(arg(args, '--plan'), 'utf8')) as Dance[];
 
 /** The fake dance_tool: scan makes its unpack folder; import names each song by its title, unless `fail` says why not. */
@@ -207,8 +207,10 @@ over('mmd.importScan imports each body with the chosen face, camera, music and o
   const unpacked = arg(f.tools[0]!, '--unpack-to');
   const reply = await f.call('mmd.importScan', { ...PLAN, token }) as Imported;
   assert.deepEqual([reply.ok, reply.actions.map((a) => a.title)], [true, ['-a', 'b']]);
-  assert.deepEqual(dances, [['A', '-a'], ['B', 'b']].map(([label, title]) => ({ source: join(unpacked, `${label}.vmd`), morph: join(unpacked, 'lip.vmd'),
-    camera: join(unpacked, 'cam.vmd'), bgm: join(unpacked, 'inst.wav'), bgm_start: -0.633, title, project: 'ダンス', role: label })));
+  assert.deepEqual(dances, [
+    { label: 'A', title: '-a', morph: [join(unpacked, 'lip.vmd')], camera: join(unpacked, 'cam.vmd'), start: -0.633 },
+    { label: 'B', title: 'b', morph: [], camera: null, start: 0.5 },
+  ].map(({ label, start, ...own }) => ({ ...own, source: join(unpacked, `${label}.vmd`), bgm: join(unpacked, 'inst.wav'), bgm_start: start, project: 'ダンス', role: label })));
   assert.deepEqual([f.restarts, f.switcher.held, existsSync(unpacked)], [[], false, false]);
   await settle();
   assert.deepEqual(f.ran('bake').map((run) => [arg(run, '--character'), run.includes('--action=mmd_1')]), [['si', true], ['si', true]]);
@@ -242,7 +244,7 @@ over('a tool that fails as a whole gives its reason to every dance not made', as
 });
 
 over('mmd.stopImport and 舞蹈 turned off end an import of many once the batch under way is in; none of its dances is lost', async (f) => {
-  const many = { songs: Array.from({ length: 25 }, (_, song) => ({ ...PLAN.songs[0]!, song, items: [{ body: 0, title: `t${song}` }] })) };
+  const many = { songs: Array.from({ length: 25 }, (_, song) => ({ ...PLAN.songs[0]!, song, items: [{ ...PLAN.songs[0]!.items[0]!, title: `t${song}` }] })) };
   for (const how of ['stop', 'off'] as const) {
     writeFileSync(join(f.dir, 'config.json'), '{}');
     f.tools.length = f.restarts.length = 0;

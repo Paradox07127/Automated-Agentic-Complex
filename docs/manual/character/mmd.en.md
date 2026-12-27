@@ -27,7 +27,7 @@ You can choose files, a whole folder, or a ZIP. `.pmx` models aren't used; she d
 
 1. Open [Operator › Dance](app:character/mmd), click "Import MMD…" in the "Dance Library", and choose the files.
 2. In the window that opens, check the "Dance Name" and tick "Body Motion". A dance for two lists two lines; each one you tick is imported as one dance.
-3. Check that "Lip Sync", "Camera" and "Audio" are right. The app picks them for you first. When the music isn't among the files, click the folder icon next to it to choose one.
+3. Check that "Lip Sync", "Camera" and "Audio" are right. The app picks them for you first. When the music isn't among the files, click the folder icon next to it to choose one. With several dancers ticked, use "Dancer" to look at each one's own; when there are several lip-sync files you may tick more than one.
 4. When the music doesn't match the motion, fill in "Music Offset": a positive number skips that many seconds at the start of the music, a negative number starts the music that many seconds later.
 5. Click "Import".
 

@@ -21,6 +21,7 @@ from .motion_graph import FILE as GRAPH,pack_graph,write_graph
 
 MAX_MUSIC_BYTES = 256 * 1024**2
 MAX_ELST_ENTRIES = 4096
+MAX_FRAME = 54000
 
 
 def _vmd_sections(path):
@@ -56,10 +57,12 @@ def _vmd_sections(path):
 
 def vmd_info(path):
     """What a VMD holds, read without its poses: the scan of a folder of dances reads hundreds. bones: the keys of its bones but the
-    eyes, which a face file moves too; gaze: whether it moves those."""
+    eyes, which a face file moves too, 0 when none is a dancer's; gaze: whether it moves those; prop: it moves a thing, with neither a
+    dancer's bones nor two of a face's morphs (an umbrella has a 閉じる too)."""
     import numpy as np
-    from .mmd.io import decode_name
-    from .mmd.morph import EYES
+    from .mmd.io import decode_name, wide_key
+    from .mmd.morph import EYES, load_slots, morph_key
+    from .mmd.reference import dancer_keys
     data, spans, _ = _vmd_sections(path)
     def column(section, width, kind, at):
         offset, count = spans[section] if section < len(spans) else (0, 0)
@@ -67,9 +70,13 @@ def vmd_info(path):
     bones, morphs, cameras = column(0, 111, '<u4', 15), column(1, 23, '<u4', 15), column(2, 61, '<u4', 0)
     need(np.isfinite(column(1, 23, '<f4', 19)).all(), 'bad_vmd: morph weight')
     names = column(0, 111, 'S15', 0)
-    eyes = int(np.isin(names, [n for n in np.unique(names) if decode_name(n) in EYES]).sum())
+    found = np.unique(names)
+    eyes = int(np.isin(names, [n for n in found if decode_name(n) in EYES]).sum())
+    dancer = any(wide_key(decode_name(n)) in dancer_keys() for n in found)
+    faces = {morph_key(decode_name(n)) for n in np.unique(column(1, 23, 'S15', 0))}
     last = lambda *columns: max((int(c.max()) for c in columns if len(c)), default=0)
-    return dict(bones=len(bones) - eyes, gaze=eyes > 0, cameras=len(cameras), morphs=len(np.unique(column(1, 23, 'S15', 0))),
+    return dict(bones=len(bones) - eyes if dancer else 0, gaze=eyes > 0, cameras=len(cameras), morphs=len(faces),
+                prop=len(bones) > eyes and not dancer and len(load_slots().keys() & faces) < 2,
                 model=decode_name(data[30:50]), frames=last(bones, morphs) if len(bones) or len(morphs) else last(cameras), camera_frames=last(cameras))
 
 
@@ -79,18 +86,35 @@ def dance_info(body, morph=None, camera=None):
     from .mmd.io import decode_name
     from .mmd.morph import load_slots, morph_key
     seconds, names, whole, slots = 0, set(), True, load_slots()
-    for path, section, width, floats, missing in ((body, 0, 111, 7, 'the body VMD moves no bone'), (morph, 1, 23, 1, 'the face VMD moves no face'),
-                                                  (camera, 2, 61, 7, 'the camera VMD has no camera')):
+    for path, section, missing in ((body, 0, 'the body VMD moves no bone of a dancer'), (morph, 1, 'the face VMD moves no face'), (camera, 2, 'the camera VMD has no camera')):
         if path is None: continue
         info = vmd_info(path); data, spans, ends = _vmd_sections(path)
-        offset, count = spans[section] if section < len(spans) else (0, 0)
-        need((info['bones'], info['morphs'] or info['gaze'], count)[section], 'no_animation: ' + missing)
-        need(not count or np.isfinite(np.ndarray((count, floats), '<f4', data, offset + 4 + (4 if section == 2 else 19), (width, 4))).all(), 'bad_vmd: a key holds no number')
+        need((info['bones'], info['morphs'] or info['gaze'], info['cameras'])[section], 'no_animation: ' + missing)
+        # What the bake refuses (_read_checked_vmd_raw), in any part of the file.
+        for (at, rows), (wide, first, values) in zip(spans, ((111, 19, 7), (23, 19, 1), (61, 4, 7))):
+            if not rows: continue
+            held = np.ndarray((rows, values), '<f4', data, at + 4 + first, (wide, 4))
+            need(np.isfinite(held).all(), 'bad_vmd: a key holds no number')
+            need(wide != 111 or (np.square(held[:, 3:].astype(float)).sum(1) > 1e-12).all(), 'bad_vmd: a key holds no rotation')
+            need(np.ndarray((rows,), '<u4', data, at + 4 + first - 4, (wide,)).max() <= MAX_FRAME, 'bad_vmd: a key past frame %d' % MAX_FRAME)
         whole = whole and ends
         if section < 2 and len(spans) > 1 and spans[1][1]:
             names |= set(np.unique(np.ndarray((spans[1][1],), 'S15', data, spans[1][0] + 4, (23,))).tolist())
         if section == 0: seconds = info['frames'] / FPS
     return dict(seconds=seconds, has_face=any(morph_key(decode_name(name)) in slots for name in names), whole=whole)
+
+
+def merged_vmd(paths, output):
+    """Writes the VMDs paths, each laid over those before it as MMD loads them, as one: their bones and morphs."""
+    out = b''
+    for section, width in ((0, 111), (1, 23)):
+        rows, held = 0, b''
+        for path in paths:
+            data, spans, _ = _vmd_sections(path); out = out or data[:50]
+            at, count = spans[section] if section < len(spans) else (0, 0)
+            rows += count; held += data[at+4:at+4+count*width]
+        out += struct.pack('<I', rows) + held
+    Path(output).write_bytes(out + bytes(16)); return output  # no cameras, lights, shadows or IK switches
 
 
 def _read_checked_vmd_raw(path):
@@ -108,14 +132,14 @@ def _read_checked_vmd_raw(path):
 def checked_vmd(path):
     from .mmd.io import last_frame
     vmd = _read_checked_vmd_raw(path)
-    need(vmd.bones and last_frame(vmd) <= 54000, 'vmd_frame_limit')
+    need(vmd.bones and last_frame(vmd) <= MAX_FRAME, 'vmd_frame_limit')
     return vmd
 
 
 def checked_camera_vmd(path):
     from .mmd.io import last_frame
     vmd = _read_checked_vmd_raw(path)
-    need(vmd.cameras and max(k[0] for k in vmd.cameras) <= 54000 and last_frame(vmd) <= 54000, 'vmd_camera_frame_limit')
+    need(vmd.cameras and max(k[0] for k in vmd.cameras) <= MAX_FRAME and last_frame(vmd) <= MAX_FRAME, 'vmd_camera_frame_limit')
     for _, distance, center, euler, _, _, _ in vmd.cameras:
         need(all(math.isfinite(x) for x in (distance, *center, *euler)), 'invalid_vmd_camera')
     return vmd
@@ -125,7 +149,7 @@ def checked_morph_vmd(path):
     from .mmd.io import last_frame
     from .mmd.morph import EYES
     vmd = _read_checked_vmd_raw(path)
-    need((vmd.morphs or any(k.name in EYES for k in vmd.bones)) and last_frame(vmd) <= 54000, 'vmd_morph_limit')
+    need((vmd.morphs or any(k.name in EYES for k in vmd.bones)) and last_frame(vmd) <= MAX_FRAME, 'vmd_morph_limit')
     return vmd
 
 
@@ -376,6 +400,17 @@ def decoder(source, decoded, tmp, whole):
     return [native_library.path('music'), plain_path(source), plain_path(decoded)] + ([str(n) for n in trim if n is not None] if trim else [])
 
 
+def joined(decoded, pieces, output):
+    """The pieces of mp4_pieces of the WAV decoded, one after the other."""
+    with wave.open(str(decoded), 'rb') as audio, wave.open(str(output), 'wb') as out:
+        out.setparams(audio.getparams()); width = audio.getnchannels() * audio.getsampwidth()
+        for first, frames in pieces:
+            if first < 0: out.writeframes(bytes(min(frames or 0, 48000 * MAX_SECONDS) * width)); continue
+            audio.setpos(min(first, audio.getnframes()))
+            out.writeframes(audio.readframes(audio.getnframes() if frames is None else frames))
+    return output
+
+
 @contextlib.contextmanager
 def decoded_music(source):
     """source as a 48 kHz 16-bit stereo WAV, gone when the context ends."""
@@ -386,6 +421,7 @@ def decoded_music(source):
         # music-decode's exit code without Media Foundation.
         need(sys.platform != 'win32' or result.returncode != 3, 'music_decoder: '+result.stderr[-800:].strip())
         need(result.returncode == 0, f'music_unreadable: {source.name}: {result.stderr[-800:].strip()}')
+        if pieces: decoded = joined(decoded, pieces, Path(tmp)/'joined.wav')
         with wave.open(str(decoded),'rb') as audio:
             need(audio.getnchannels()==2 and audio.getframerate()==48000 and audio.getsampwidth()==2, 'unexpected_bgm_format')
             yield audio
@@ -401,17 +437,6 @@ def prepare_music(source, output, start, duration):
     """A negative start leads with -start seconds of silence."""
     need(math.isfinite(start), 'invalid_bgm_start')
     source = Path(source)
-def joined(decoded, pieces, output):
-    """The pieces of mp4_pieces of the WAV decoded, one after the other."""
-    with wave.open(str(decoded), 'rb') as audio, wave.open(str(output), 'wb') as out:
-        out.setparams(audio.getparams()); width = audio.getnchannels() * audio.getsampwidth()
-        for first, frames in pieces:
-            if first < 0: out.writeframes(bytes(min(frames or 0, 48000 * MAX_SECONDS) * width)); continue
-            audio.setpos(min(first, audio.getnframes()))
-            out.writeframes(audio.readframes(audio.getnframes() if frames is None else frames))
-    return output
-
-
     with decoded_music(source) as audio:
         frames = max(1, math.ceil(duration*48000)); lead=min(frames, max(0, round(-start*48000)))
         audio.setpos(min(audio.getnframes(), max(0, round(start*48000))))
@@ -421,7 +446,6 @@ def joined(decoded, pieces, output):
     output.unlink(missing_ok=True)  # in a stage it may be a link to the live package's file
     with wave.open(str(output),'wb') as audio:
         audio.setparams((2,2,48000,0,'NONE','not compressed')); audio.writeframes(raw)
-        if pieces: decoded = joined(decoded, pieces, Path(tmp)/'joined.wav')
     return dict(source=source.name, source_start_seconds=start, padded_frames=missing, frames=frames, sample_rate=48000)
 
 

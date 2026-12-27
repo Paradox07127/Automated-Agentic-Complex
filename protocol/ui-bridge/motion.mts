@@ -16,26 +16,22 @@ export interface MmdSong {
   faces: Array<{ path: string; name: string; durationS: number; morphs: number }>;
   cameras: Array<{ path: string; name: string; durationS: number; placeFrame: number | null }>;
   audio: Array<{ path: string; name: string }>;
-  /** Indices into the lists; `bgmStartS` is the body's `placeFrame / 30`. */
-  suggested: { body: number; face: number | null; camera: number | null; audio: number | null; bgmStartS: number | null };
+  /** Indices into the lists; `media` has what goes with each body, whose `bgmStartS` is its `placeFrame / 30`. */
+  suggested: { body: number; media: Array<{ face: number | null; camera: number | null; audio: number | null; bgmStartS: number | null }> };
 }
 
 /** What motion_tool mmd-scan makes of the files, folders and ZIPs picked: at least one song, and the files it left out. */
 export interface MmdScan {
   songs: MmdSong[];
-  /** `reason`: `not_motion`, `no_keys`, `bad_vmd`, `vmd_incomplete`, `vmd_old`, `bad_zip`, `zip_locked`, `other_archive`, `disk_full`. */
+  /** `reason`: `not_motion`, `not_dancer`, `no_keys`, `bad_vmd`, `vmd_incomplete`, `vmd_old`, `bad_zip`, `zip_locked`, `other_archive`, `disk_full`. */
   ignored: Array<{ name: string; reason: string }>;
 }
 
-/** What to import of the scan's song `song`: each body as its own dance with its title, the face, camera and music they share (indices,
- *  null for none), the music's offset in seconds (negative: silence before it), and the song's title. */
+/** What to import of the scan's song `song`, and its title: each body as its own dance with its title, its faces (a later one over those
+ *  before it), camera and music (indices, null for none), and the music's offset in seconds (negative: silence before it). */
 export interface MmdSongPlan {
   song: number;
-  items: Array<{ body: number; title: string }>;
-  face: number | null;
-  camera: number | null;
-  audio: number | null;
-  bgmStartS: number | null;
+  items: Array<{ body: number; title: string; faces: number[]; camera: number | null; audio: number | null; bgmStartS: number | null }>;
   project: string;
 }
 

@@ -1324,8 +1324,8 @@ export function mmdOps(ctx: OpsContext, picker: ImportPicker = electronPicker(ct
       const taken = waiting(asObject(value)?.token), plan = mmdPlanArg(value, taken.scan);
       const all = plan.songs.flatMap((of) => {
         const song = taken.scan.songs[of.song]!, chosen = (list: { path: string }[], index: number | null) => (index === null ? null : list[index]!.path);
-        return of.items.map(({ body, title }) => ({ source: song.bodies[body]!.path, morph: chosen(song.faces, of.face), camera: chosen(song.cameras, of.camera),
-          bgm: chosen(song.audio, of.audio), bgm_start: of.audio === null ? null : of.bgmStartS, title, project: of.project, role: song.bodies[body]!.label }));
+        return of.items.map(({ body, title, faces, camera, audio, bgmStartS }) => ({ source: song.bodies[body]!.path, morph: faces.map((f) => song.faces[f]!.path),
+          camera: chosen(song.cameras, camera), bgm: chosen(song.audio, audio), bgm_start: audio === null ? null : bgmStartS, title, project: of.project, role: song.bodies[body]!.label }));
       });
       const actions: ImportedMotion[] = [], failed: ({ title: string } & MotionFailure)[] = [];
       let left = all;

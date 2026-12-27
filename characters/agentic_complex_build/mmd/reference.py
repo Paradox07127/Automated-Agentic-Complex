@@ -1,5 +1,7 @@
 """Authored standard-control reference; not a recovered character/model asset."""
+from functools import cache
 import numpy as np
+from .io import wide_key
 from .rig_math import unit
 FINGER_LAYOUT = {  # base offset (along forearm f, along index-side a, along palmar n) and joint spacings
     '人指': ((0.95, 0.32, 0.0), (0.42, 0.30)), '中指': ((1.0, 0.08, 0.0), (0.46, 0.32)),
@@ -67,3 +69,9 @@ IKS = [(s + '足ＩＫ', s + '足首', (s + 'ひざ', s + '足'), 1, 2.0) for s 
 CANCELS = {s + bone: source for s in '左右' for bone, source in (('腕', s + '肩P'), ('足', '腰'))}
 # {helper bone: the leg bone it turns on top of the leg's IK}
 LEG_HELPERS = {s + bone + 'D': s + bone for s in '左右' for bone in ('足', 'ひざ', '足首')}
+
+
+@cache
+def dancer_keys():
+    """wide_key of the bones only a dancer has: a prop's file moves its センター too."""
+    return {wide_key(name) for name in {*(name for name, _, _ in bones()), *LEG_HELPERS} - {'全ての親', 'センター', 'グルーブ', '腰'}}

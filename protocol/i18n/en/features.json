@@ -224,6 +224,7 @@
     },
     "mmdIgnored": {
       "not_motion": "Not a motion or audio file",
+      "not_dancer": "Not a dancer’s motion",
       "no_keys": "No usable keyframes",
       "bad_vmd": "Can’t read this file",
       "vmd_incomplete": "Incomplete file",

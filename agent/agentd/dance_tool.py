@@ -30,14 +30,14 @@ from character_library import DAMAGE, LAST, UNDO_S, Library, PackageError, need_
 from infra.platform import lower_priority, plain_path
 from motion.mmd_songs import scan
 from motion.zip_import import AUDIO, Failure, fail, placed
-from motion_tool import MAX_TITLE, Progress, animation_rows, content_module, find, motion_import, now, on_stage, source_failure, tool_main
+from motion_tool import MAX_TITLE, Progress, animation_rows, content_module, find, motion_import, now, on_stage, source_failure, tool_main, unexpected
 from resource_store import clone_or_copy, digest
 
 SCHEMA = "endfield-mmd-library/v2"
 INPUTS = ("source", "morph", "camera")
 FIELDS = {"id", "title", "duration_s", "created_at", "removed_at", *INPUTS, "bgm", "foot_lock", "has_face", "project"}
 BAKE_STAGES = (("read", .05), ("sample", .05), ("retarget", .6), ("write", .2), ("music", .1))
-BAKE = 4  # add 1 when a dance bakes to something else, and every song is made again when it is next played
+BAKE = 5  # add 1 when a dance bakes to something else, and every song is made again when it is next played
 READERS = 4  # files read, checked and packed at the same time
 STALE_S = 3600  # a folder a bake left that long ago is of one that was killed
 BINS = 600
@@ -117,10 +117,15 @@ def checked_music(path):
     except ValueError as error: source_failure(error, "music_unreadable")
 
 
-def checked(dance):
-    """What dance_info says of the files of dance and how the library keeps them, or the (reason, detail) why it takes none."""
+def checked(dance, scratch):
+    """What dance_info says of the files of dance and how the library keeps them, or the (reason, detail) why it takes none. Its face
+    files become one, made in the folder scratch."""
     try:
-        try: info = content_module("import_vmd").dance_info(dance["source"], dance["morph"], dance["camera"])
+        faces = dance["morph"]
+        dance["face_name"] = " + ".join(path.name for path in faces) or None
+        try:
+            dance["morph"] = content_module("import_vmd").merged_vmd(faces, scratch / (os.urandom(6).hex() + ".vmd")) if len(faces) > 1 else faces[0] if faces else None
+            info = content_module("import_vmd").dance_info(dance["source"], dance["morph"], dance["camera"])
         except ValueError as error: source_failure(error, "bad_vmd")
         limit = motion_import(".take").MAX_SECONDS
         if info["seconds"] > limit: fail("too_long", "the motion lasts %.1f s; at most %d s" % (info["seconds"], limit))
@@ -128,6 +133,7 @@ def checked(dance):
         if dance["bgm"]: checked_music(dance["bgm"])
         return dict(info, files={key: dance[key] and packed(dance[key]) for key in (*INPUTS, "bgm")})
     except Failure as error: return error.reason, str(error)
+    except OSError as error: return unexpected(error)
 
 
 def song_key(entry):
@@ -136,25 +142,25 @@ def song_key(entry):
 
 
 def import_songs(args):
-    """Takes in the dances of the JSON file --plan: [{source, morph, camera, bgm, bgm_start, title, project, role}]; per dance its song,
+    """Takes in the dances of the JSON file --plan: [{source, morph: [face files], camera, bgm, bgm_start, title, project, role}]; per dance its song,
     or why there is none."""
     library = Library(args.library)
     paths = (*INPUTS, "bgm")
-    dances = [dict(row, **{key: Path(row[key]) if row[key] is not None else None for key in paths}) for row in json.loads(args.plan.read_text("utf-8"))]
+    dances = [dict(row, **{key: Path(row[key]) if row[key] is not None else None for key in ("source", "camera", "bgm")}, morph=[Path(p) for p in row["morph"]]) for row in json.loads(args.plan.read_text("utf-8"))]
     copy = content_module("package_copy")
     bar, results = Progress(total=len(dances), done=0), []
     bar.show("read", 0)
-    with ThreadPoolExecutor(READERS) as pool, locked(library):
+    with tempfile.TemporaryDirectory(prefix="agentic-complex-dances-") as scratch, ThreadPoolExecutor(READERS) as pool, locked(library):
         doc = load(library)
         taken = {row.get("id", "").casefold() for row in (*doc["entries"], *doc["unread"]) if isinstance(row, dict)}
         active, removed, added = {}, {}, {}
         for entry in doc["entries"]:
             index = active if entry["removed_at"] is None else removed
             index.setdefault(song_key(entry), entry["id"])
-        for dance, info in zip(dances, pool.map(checked, dances)):
+        for dance, info in zip(dances, pool.map(lambda dance: checked(dance, Path(scratch)), dances)):
             if isinstance(info, tuple): results.append(dict(ok=False, reason=info[0], detail=info[1]))
             else:
-                files = {key: info["files"][key] and dict(file=info["files"][key][0], name=dance[key].name) for key in paths}
+                files = {key: info["files"][key] and dict(file=info["files"][key][0], name=dance["face_name"] if key == "morph" else dance[key].name) for key in paths}
                 if files["bgm"]: files["bgm"]["offset_s"] = dance["bgm_start"]
                 identity = song_key(files)
                 if identity in active:
@@ -162,8 +168,13 @@ def import_songs(args):
                 else:
                     # A song deleted before comes back as what the show list and the pages know it by.
                     action = removed.get(identity) or "mmd_" + copy.unique(copy.slug(dance["source"].stem, "vmd"), lambda s: ("mmd_" + s).casefold() in taken)
-                    for key in paths:
-                        if files[key]: keep(library, dance[key], info["files"][key])
+                    try:
+                        for key in paths:
+                            if files[key]: keep(library, dance[key], info["files"][key])
+                    except (OSError, PackageError) as error:
+                        reason, detail = unexpected(error)
+                        results.append(dict(ok=False, reason=reason, detail=detail))
+                        continue
                     project = dict(title=dance["project"], role=dance["role"], place_frame=placed(dance["source"])[1]) if dance["project"] is not None else None
                     entry = dict(files, id=action, title=dance["title"], duration_s=info["seconds"], created_at=now(), removed_at=None, foot_lock=True,
                                  has_face=info["has_face"], project=project)
@@ -271,7 +282,8 @@ def baked(library, package, action, limit, keeping=(), progress=lambda stage, fr
         size = sum(path.stat().st_size for path in (*made.iterdir(), Path(temporary) / "music.wav") if path.is_file())
         trim(cache, limit - size, {action, *keeping})
         with locked(library):
-            fresh = live(load(library), action)["bgm"] == entry["bgm"]
+            # Meanwhile the song may have got other music, or the cache may have let its music go.
+            fresh = live(load(library), action)["bgm"] == entry["bgm"] and (not files["bgm"] or music.is_file() or (Path(temporary) / "music.wav").is_file())
             if fresh:
                 song.mkdir(exist_ok=True)
                 # Her package before this one, or why the last bake failed.

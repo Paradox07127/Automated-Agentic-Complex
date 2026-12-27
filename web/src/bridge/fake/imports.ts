@@ -18,7 +18,7 @@ const sampleSong = (): MmdSong => ({
   faces: [],
   cameras: [{ path: `${ROOT}/camera_v1.0.vmd`, name: 'camera_v1.0.vmd', durationS: 223, placeFrame: null }],
   audio: [{ path: `${ROOT}/サンプルダンス_inst.wav`, name: 'サンプルダンス_inst.wav' }],
-  suggested: { body: 0, face: null, camera: 0, audio: 0, bgmStartS: -0.633 },
+  suggested: { body: 0, media: [0, 1].map(() => ({ face: null, camera: 0, audio: 0, bgmStartS: -0.633 })) },
 });
 
 /** A folder of `n` songs, each a file or two; the second one's body is too long. */
@@ -28,7 +28,7 @@ const sampleSongs = (n: number): MmdSong[] => Array.from({ length: n }, (_, i) =
   faces: [],
   cameras: i % 2 === 0 ? [{ path: `${ROOT}/${i}/camera.vmd`, name: 'camera.vmd', durationS: 180 + i, placeFrame: null }] : [],
   audio: i % 4 === 3 ? [] : [{ path: `${ROOT}/${i}/song.mp3`, name: 'song.mp3' }],
-  suggested: { body: 0, face: null, camera: i % 2 === 0 ? 0 : null, audio: i % 4 === 3 ? null : 0, bgmStartS: null },
+  suggested: { body: 0, media: [{ face: null, camera: i % 2 === 0 ? 0 : null, audio: i % 4 === 3 ? null : 0, bgmStartS: null }] },
 }));
 
 const sampleScan = (folder: boolean): MmdScan => ({
@@ -175,8 +175,8 @@ export function fakeImports(character: () => string) {
           for (const item of of.items) {
             const body = taken.scan.songs[of.song]!.bodies[item.body]!;
             actions.push(await progressed('mmd', item.title, 300 / plan.songs.length, () => add({
-              title: item.title, durationS: body.durationS, hasBgm: of.audio !== null, hasCamera: of.camera !== null,
-              hasFace: of.face !== null || body.hasMorph, project: of.project, role: body.label,
+              title: item.title, durationS: body.durationS, hasBgm: item.audio !== null, hasCamera: item.camera !== null,
+              hasFace: item.faces.length > 0 || body.hasMorph, project: of.project, role: body.label,
             }), undefined, total > 1 ? { done: actions.length, total } : {}));
           }
         }

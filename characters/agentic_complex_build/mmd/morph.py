@@ -1,4 +1,5 @@
 """Morph and expression tracks baked onto a package's original face controls as an endfield-original-named-facial-animation/v1 clip."""
+from collections.abc import Mapping
 from importlib import resources
 import json
 import re
@@ -102,20 +103,30 @@ def fritsch_carlson(h, m):
     return d
 
 
-def sampled(morph_keys, frames):
-    """{morph_key: its weight at each of frames} of a VMD's morph keys."""
-    by = {}
-    for key in morph_keys:
-        by.setdefault(morph_key(key.name), {})[key.frame] = key.weight  # a repeated frame keeps the last key
-    return {name: np.interp(frames, sorted(keys), [keys[f] for f in sorted(keys)]) for name, keys in by.items()}
+class sampled(Mapping):
+    """{morph_key: its weight at each of frames} of a VMD's morph keys, each made when it is read: a model has thousands."""
+    def __init__(self, morph_keys, frames):
+        self.by, self.frames, folded = {}, frames, {}
+        for key in morph_keys:
+            name = folded.get(key.name) or folded.setdefault(key.name, morph_key(key.name))
+            self.by.setdefault(name, {})[key.frame] = key.weight  # a repeated frame keeps the last key
+
+    def __getitem__(self, name):
+        keys = self.by[name]
+        return np.interp(self.frames, sorted(keys), [keys[f] for f in sorted(keys)])
+
+    def __iter__(self): return iter(self.by)
+
+    def __len__(self): return len(self.by)
 
 
 def bake(tracks, mapping):
     """{control: values in [0, 1]} of tracks, {name: values}."""
     dense = {}
     for name in sorted(tracks.keys() & mapping.keys()):
+        values = tracks[name]
         for control, weight in mapping[name]:
-            dense[control] = dense.get(control, 0) + tracks[name] * weight
+            dense[control] = dense.get(control, 0) + values * weight
     return {c: np.clip(v, 0, 1) for c, v in dense.items()}
 
 

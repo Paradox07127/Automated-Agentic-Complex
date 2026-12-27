@@ -1,4 +1,4 @@
-/* 导入 MMD 确认单 in the yellow-headed popup: the song, the bodies one per row, the shared face, camera and music in two columns. */
+/* 导入 MMD 确认单 in the yellow-headed popup: the song, the bodies one per row, the face, camera and music of one dancer in two columns. */
 
 .form {
   display: flex;
@@ -139,8 +139,9 @@
   align-items: center;
 }
 
-/* Lip sync and camera fill their column, as the audio pick does. */
-.media > [data-stub='Select'] {
+/* Lip sync and camera fill their column, as the audio pick does; the dancer whose media are shown, the whole row. */
+.media > [data-stub='Select'],
+.dancer > [data-stub='Select'] {
   width: 100%;
 }
 

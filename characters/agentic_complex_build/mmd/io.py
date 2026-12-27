@@ -153,7 +153,7 @@ def sample_vmd(v, frame_times, names):
 
 
 def last_frame(v):
-    return max([k.frame for k in v.bones + v.morphs] + [k[0] for k in v.iks], default=0)
+    return max((k.frame for k in v.bones + v.morphs), default=0)
 
 
 def ik_enabled(v, frame_times):

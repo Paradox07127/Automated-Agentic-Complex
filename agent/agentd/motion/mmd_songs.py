@@ -62,8 +62,13 @@ def cluster(items, title):
     """The songs among the files of one folder; title None for files picked by hand."""
     bodies, media = [i for i in items if i["kind"] == "body"], [i for i in items if i["kind"] != "body"]
     groups = []
+    music = {b["path"]: {i["path"] for i in media if i["kind"] == "audio" and alike(stem(i), stem(b))} for b in bodies}
+    def one_song(a, b):
+        if alike(stem(a), stem(b)): return True
+        own = music[a["path"]], music[b["path"]]
+        return abs(a["duration_s"] - b["duration_s"]) < .05 and not (all(own) and own[0].isdisjoint(own[1]))
     for body in bodies:
-        same = [g for g in groups if any(alike(stem(body), stem(b)) or abs(body["duration_s"] - b["duration_s"]) < .05 for b in g)]
+        same = [g for g in groups if any(one_song(body, b) for b in g)]
         groups = [g for g in groups if g not in same] + [[body, *(b for g in same for b in g)]]
     songs = [Song(stem(min(g, key=lambda b: b["name"])), g) for g in groups]
     give(songs, media)
@@ -137,7 +142,7 @@ def scan(paths, unpack, read):
         elif path.is_file(): add(root, path)
         else: fail("bad_source", "no such file or folder: " + str(path))
     if not root.bodies():
-        broken = [item for item in ignored if item["reason"] not in ("not_motion", "no_keys")]
+        broken = [item for item in ignored if item["reason"] not in ("not_motion", "no_keys", "not_dancer")]
         if len(broken) == 1: fail(broken[0]["reason"], broken[0]["name"])
         fail("no_body", ", ".join(item["name"] for item in broken) or "no body motion")
     songs = [dict(title=s.title.strip()[:TITLE].strip(), **song(s.items, s.offered, s.preferred)) for s in split(root, None)]

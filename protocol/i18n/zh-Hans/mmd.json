@@ -54,6 +54,7 @@
     "title": "导入 MMD",
     "name": "舞蹈名称",
     "body": "身体动作",
+    "dancer": "舞者",
     "tooLong": "动作超过 {{max}} 秒",
     "audio": "音频",
     "otherAudio": "选择其他音频",

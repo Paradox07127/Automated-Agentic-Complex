@@ -38,8 +38,8 @@ it('imports the bodies ticked with the names, camera and music offset chosen, th
   fireEvent.change(sheet.getByRole('textbox', { name: '音乐偏移' }), { target: { value: '1.25' } });
   await click(sheet.getByRole('button', { name: '导入' }));
   expect(imp).toHaveBeenCalledWith({
-    token: 'scan_1', songs: [{ song: 0, items: [{ body: 0, title: 'サンプル · SampleDancerA' }, { body: 1, title: 'サンプル · SampleDancerB' }],
-      face: null, camera: null, audio: 0, bgmStartS: 1.25, project: 'サンプル' }],
+    token: 'scan_1', songs: [{ song: 0, project: 'サンプル', items: ['A', 'B'].map((dancer, body) => ({ body, title: `サンプル · SampleDancer${dancer}`,
+      faces: [], camera: null, audio: 0, bgmStartS: 1.25 })) }],
   });
   await waitFor(() => expect(document.querySelector('[data-mmd="mmd_dance_2"]')).not.toBeNull(), { timeout: 4000 });
 
@@ -86,7 +86,7 @@ it('a dance whose face data was too large to import says so by name', async () =
   expect(hook.result.current.note).toEqual({ ok: true, text: '已导入「示例舞蹈」，有 1 条提示。「示例舞蹈」的表情数据太大，没有导入表情', missed: [] });
 });
 
-const PLAN = { token: 'scan_1', songs: [{ song: 0, items: [{ body: 0, title: '示例舞蹈' }], face: null, camera: null, audio: null, bgmStartS: null, project: '示例舞蹈' }] };
+const PLAN = { token: 'scan_1', songs: [{ song: 0, items: [{ body: 0, title: '示例舞蹈', faces: [], camera: null, audio: null, bgmStartS: null }], project: '示例舞蹈' }] };
 
 it('a folder of songs imports every song ticked, each as it was edited, and one whose choices do not hold is named', async () => {
   const real = bridge.mmd.scan.bind(bridge.mmd);
@@ -107,8 +107,35 @@ it('a folder of songs imports every song ticked, each as it was edited, and one 
   expect(key.closest('[title]')?.getAttribute('title') ?? document.getElementById(key.getAttribute('aria-describedby') ?? '')?.textContent).toBe('「サンプルソング 5」：名称须为 1–64 个字符');
   fireEvent.change(title, { target: { value: 'five' } });
   await click(key);
-  expect(imp.mock.calls[0]![0].songs.map((s) => [s.song, s.items, s.audio])).toEqual([
-    [2, [{ body: 0, title: 'サンプルソング 3' }], 0], [4, [{ body: 0, title: 'five' }], 0]]);
+  expect(imp.mock.calls[0]![0].songs.map((s) => [s.song, s.items.map((i) => [i.body, i.title, i.audio])])).toEqual([
+    [2, [[0, 'サンプルソング 3', 0]]], [4, [[0, 'five', 0]]]]);
+});
+
+it('each dancer keeps the faces and the start of her own, and a camera chosen for one goes to all who had the same', async () => {
+  const real = bridge.mmd.scan.bind(bridge.mmd);
+  vi.spyOn(bridge.mmd, 'scan').mockImplementation(async (o) => {
+    const scan = await real(o);
+    if (!scan.ok) return scan;
+    const song = scan.scan.songs[0]!;
+    const faces = ['A lip.vmd', 'A eyes.vmd', 'B lip.vmd'].map((name) => ({ path: `/${name}`, name, durationS: 220, morphs: 3 }));
+    const media = song.suggested.media.map((m, i) => ({ ...m, face: i * 2, bgmStartS: i }));
+    return { ...scan, scan: { ...scan.scan, songs: [{ ...song, faces, suggested: { body: 0, media } }] } };
+  });
+  const imp = vi.spyOn(bridge.mmd, 'importScan');
+  const sheet = await open();
+  const pick = async (box: string, option: string) => {
+    await click(sheet.getByRole('button', { name: box }));
+    await click(within(screen.getByRole('listbox', { name: box })).getByRole('option', { name: option }));
+  };
+  expect(sheet.queryByRole('button', { name: '舞者' })).toBeNull();
+  await click(sheet.getByRole('checkbox', { name: /SampleDancerB/ }));
+  await click(sheet.getByRole('checkbox', { name: 'A eyes.vmd' }));
+  await pick('镜头', '无');
+  await pick('舞者', 'SampleDancerB');
+  expect(['A lip.vmd', 'A eyes.vmd', 'B lip.vmd'].map((name) => sheet.getByRole<HTMLInputElement>('checkbox', { name }).checked)).toEqual([false, false, true]);
+  fireEvent.change(sheet.getByRole('textbox', { name: '音乐偏移' }), { target: { value: '2.5' } });
+  await click(sheet.getByRole('button', { name: '导入' }));
+  expect(imp.mock.calls[0]![0].songs[0]!.items.map((i) => [i.faces, i.camera, i.audio, i.bgmStartS])).toEqual([[[0, 1], null, 0, 0], [[2], null, 0, 2.5]]);
 });
 
 it('says of an import which dances did not come, once for each reason, with the tool\'s own words', async () => {

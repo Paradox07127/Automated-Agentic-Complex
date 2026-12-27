@@ -48,7 +48,7 @@ interface ScannedSong {
   faces: { path: string; name: string; duration_s: number; morphs: number }[];
   cameras: { path: string; name: string; duration_s: number; place_frame: number | null }[];
   audio: { path: string; name: string }[];
-  suggested: { body: number; face: number | null; camera: number | null; audio: number | null; bgm_start_s: number | null };
+  suggested: { body: number; media: { face: number | null; camera: number | null; audio: number | null; bgm_start_s: number | null }[] };
 }
 
 export function scannedMmd(line: Json): MmdScan {
@@ -57,19 +57,18 @@ export function scannedMmd(line: Json): MmdScan {
 }
 
 function scannedSong(o: ScannedSong): MmdSong {
-  const s = o.suggested;
   return {
     title: o.title,
     bodies: o.bodies.map(({ duration_s: durationS, place_frame: placeFrame, has_morph: hasMorph, ...b }) => ({ ...b, durationS, placeFrame, hasMorph })),
     faces: o.faces.map(({ duration_s: durationS, ...f }) => ({ ...f, durationS })),
     cameras: o.cameras.map(({ duration_s: durationS, place_frame: placeFrame, ...c }) => ({ ...c, durationS, placeFrame })),
     audio: o.audio,
-    suggested: { body: s.body, face: s.face, camera: s.camera, audio: s.audio, bgmStartS: s.bgm_start_s },
+    suggested: { body: o.suggested.body, media: o.suggested.media.map(({ bgm_start_s: bgmStartS, ...m }) => ({ ...m, bgmStartS })) },
   };
 }
 
 /** `mmd.importScan`'s plan against the pending `scan`: one or more distinct songs, of each one or more distinct bodies with
- *  1–64-character titles, a face, camera and music of the song or none, a finite offset or none; trimmed. Anything else is bad_args. */
+ *  1–64-character titles, distinct faces, a camera and music of the song or none, a finite offset or none; trimmed. Anything else is bad_args. */
 export function mmdPlanArg(value: unknown, scan: MmdScan): MmdImportPlan {
   const bad = new BridgeFailure('bad_args', 'mmd.importScan');
   if (!isObject(value) || !Array.isArray(value.songs) || value.songs.length === 0) throw bad;
@@ -84,14 +83,14 @@ function songPlan(value: unknown, { songs }: MmdScan, bad: BridgeFailure): MmdIm
   const inside = (v: unknown, list: unknown[]) => v === null || (isIndex(v) && v < list.length);
   const items = value.items.map((i: unknown) => {
     const title = isObject(i) ? motionTitle(i.title) : null;
-    if (!isObject(i) || title === null || !isIndex(i.body) || i.body >= scan.bodies.length) throw bad;
-    return { body: i.body, title };
+    if (!isObject(i) || title === null || !isIndex(i.body) || i.body >= scan.bodies.length || !Array.isArray(i.faces) || new Set(i.faces).size !== i.faces.length
+      || !i.faces.every((f) => isIndex(f) && f < scan.faces.length) || !inside(i.camera, scan.cameras) || !inside(i.audio, scan.audio)
+      || !(i.bgmStartS === null || finite(i.bgmStartS))) throw bad;
+    return { body: i.body, title, faces: i.faces as number[], camera: i.camera as number | null, audio: i.audio as number | null, bgmStartS: i.bgmStartS as number | null };
   });
   const project = motionTitle(value.project);
-  if (new Set(items.map((i) => i.body)).size !== items.length || !inside(value.face, scan.faces) || !inside(value.camera, scan.cameras)
-    || !inside(value.audio, scan.audio) || !(value.bgmStartS === null || finite(value.bgmStartS)) || project === null) throw bad;
-  return { song: value.song as number, items, face: value.face as number | null, camera: value.camera as number | null,
-    audio: value.audio as number | null, bgmStartS: value.bgmStartS as number | null, project };
+  if (new Set(items.map((i) => i.body)).size !== items.length || project === null) throw bad;
+  return { song: value.song as number, items, project };
 }
 
 /** The files that open `character.import` when dropped on her, and those the first-run guide's panel offers. What a file holds is model_tool inspect's to say. */

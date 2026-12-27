@@ -122,7 +122,7 @@ class VmdImportTests(unittest.TestCase):
         lin=bytes([20,107,20,107]*6);path=self.root/'both/dance.vmd';path.parent.mkdir()
         write_vmd(Vmd(bones=self.bones(),cameras=[(f,-40.,(0,10,0),(0,0,0),lin,30,0) for f in (0,30)]),path)
         [song]=scan([path.parent],self.root/'unpacked',vmd_info)['songs'];[camera]=song['cameras']
-        self.assertEqual((song['suggested']['camera'],camera['path'],camera['duration_s'],len(song['bodies'])),(0,str(path),1,1))
+        self.assertEqual((song['suggested']['media'][0]['camera'],camera['path'],camera['duration_s'],len(song['bodies'])),(0,str(path),1,1))
         folder,dance=self.baked(self.package(),path,camera=Path(camera['path']));self.assertTrue(dance['camera'] and (folder/'camera.json').is_file())
     def testADanceThatStartsCrouchedStandsOnTheFloor(self):
         lin=bytes([20,107,20,107]*6);camera=self.root/'camera.vmd';origins=[]
@@ -219,6 +219,37 @@ class VmdImportTests(unittest.TestCase):
             path=self.root/(name+'.vmd');write_vmd(Vmd(bones=gaze,morphs=morphs),path)
             self.assertEqual((sort(path,vmd_info)['kind'],sort(body,vmd_info)['kind']),('face','body'))
             self.assertEqual(dance_info(body,path)['has_face'],bool(morphs))
+    def testAPropsMotionIsNoDancer(self):
+        from agentic_complex_build.import_vmd import vmd_info
+        sys.path.insert(0,str(CHARACTERS.parent/'agent/agentd'))
+        from motion.zip_import import sort
+        keys=lambda *names:[BoneKey(n,f,(0,0,0),(0,0,0,1)) for n in names for f in (0,30)];path=self.root/'x.vmd'
+        for bones,morphs,found in ((('センター','移動1'),['閉じる','base'],'not_dancer'),(('センター','前髪1'),['お','笑い'],'face'),(('センター','左足IK'),[],'body')):
+            write_vmd(Vmd(bones=keys(*bones),morphs=[MorphKey(n,0,1.) for n in morphs]),path);item=sort(path,vmd_info)
+            self.assertEqual(item.get('kind',item.get('reason')),found)
+    def testTheImportRefusesWhatTheBakeWouldAndCountsTheSameSeconds(self):
+        from agentic_complex_build.import_vmd import dance_info
+        path=self.root/'x.vmd'
+        def seconds(**more):
+            write_vmd(Vmd(bones=self.bones()+more.pop('bones',[]),**more),path);return dance_info(path)['seconds']
+        self.assertEqual(seconds(iks=[(90,1,[('左足ＩＫ',True)])]),1);self.assertEqual(self.baked(self.package(),path)[1]['length'],1)
+        with self.assertRaisesRegex(ValueError,'^bad_vmd'):seconds(bones=[BoneKey('頭',5,(0,0,0),(0,0,0,0))])
+        lin=bytes([20,107,20,107]*6);camera=self.root/'camera.vmd';write_vmd(Vmd(cameras=[(f,-40.,(0,10,0),(0,0,0),lin,30,0) for f in (0,60000)]),camera)
+        write_vmd(Vmd(bones=self.bones()),path)
+        with self.assertRaisesRegex(ValueError,'^bad_vmd'):dance_info(path,camera=camera)
+    def testFaceFilesAreLaidOverEachOther(self):
+        from agentic_complex_build.import_vmd import checked_morph_vmd,merged_vmd
+        faces=[]
+        for name,keys in (('lips',[('お',0,0.),('お',30,1.)]),('eyes',[('笑い',0,1.),('お',30,.5)])):
+            path=self.root/(name+'.vmd');write_vmd(Vmd(morphs=[MorphKey(*k) for k in keys]),path);faces.append(path)
+        both=checked_morph_vmd(merged_vmd(faces,self.root/'both.vmd'))
+        self.assertTrue(both.whole);self.assertEqual({(k.name,k.frame):k.weight for k in both.morphs},{('お',0):0,('お',30):.5,('笑い',0):1})
+    def testMorphsHerFaceLacksTakeNoMemory(self):
+        import tracemalloc
+        from agentic_complex_build.mmd import morph
+        keys=[MorphKey('お',0,1.)]+[MorphKey('m%d'%i,0,1.) for i in range(2000)];tracemalloc.start();self.addCleanup(tracemalloc.stop)
+        tracks=morph.sampled(keys,np.arange(5000));self.assertEqual(len(tracks),2001)
+        self.assertEqual(morph.bake(tracks,{'お':[('a',.5),('b',1)]})['a'][0],.5);self.assertLess(tracemalloc.get_traced_memory()[1],8e6)
     def testADanceMakesAFaceThatHasABlushBlush(self):
         from agentic_complex_build.package_copy import overlay_stage
         body=self.root/'shy.vmd';write_vmd(Vmd(bones=self.bones(),morphs=[MorphKey('照れ',0,0.),MorphKey('照れ',30,1.)]),body)

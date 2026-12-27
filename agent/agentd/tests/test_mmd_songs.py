@@ -15,7 +15,7 @@ def read(path):
     kind, _, seconds = path.read_text(encoding="utf-8").partition(" ")
     if not seconds: raise ValueError(kind + ": detail")
     frames = round(float(seconds) * 30)
-    return dict(bones=100 * (kind in ("body", "both")), cameras=kind in ("camera", "both"), morphs=kind == "face", gaze=False, model="", frames=frames,
+    return dict(bones=100 * (kind in ("body", "both")), cameras=kind in ("camera", "both"), morphs=kind == "face", gaze=False, prop=False, model="", frames=frames,
                 camera_frames=frames)
 
 
@@ -34,7 +34,8 @@ class MmdSongsTests(unittest.TestCase):
     def songs(self, *names):
         """{title: the names of its body, camera, face and music as suggested}"""
         def chosen(song, kind, key):
-            index = song["suggested"][key]
+            suggested = song["suggested"]
+            index = suggested["body"] if key == "body" else suggested["media"][suggested["body"]][key]
             return None if index is None else song[kind][index]["name"]
         return {s["title"]: tuple(chosen(s, *k) for k in (("bodies", "body"), ("cameras", "camera"), ("faces", "face"), ("audio", "audio")))
                 for s in self.scan(*names)["songs"]}
@@ -56,7 +57,7 @@ class MmdSongsTests(unittest.TestCase):
         self.assertCountEqual([Path(body["path"]).parent.name for body in chosen], folders)
         self.put({"camera.vmd": "camera 60"})
         [song] = self.scan()["songs"]
-        self.assertEqual((len(song["bodies"]), song["suggested"]["camera"]), (len(folders), 0))
+        self.assertEqual((len(song["bodies"]), song["suggested"]["media"][0]["camera"]), (len(folders), 0))
 
     def test_files_picked_by_hand_get_the_music_and_camera_of_their_own_name_and_no_other(self):
         self.put({"orange motion.vmd": "body 200", "orange camera.vmd": "camera 200", "orange.wav": "", "wavefile.vmd": "body 90", "gift.wav": ""})
@@ -68,6 +69,18 @@ class MmdSongsTests(unittest.TestCase):
     def test_a_dancers_own_camera_is_chosen_unless_a_camera_file_fits(self):
         self.put({"Duo/a.vmd": "both 200", "Duo/b.vmd": "body 200", "Solo/a.vmd": "both 100", "Solo/a cam.vmd": "camera 100"})
         self.assertEqual(self.songs(), {"Duo": ("a.vmd", "a.vmd", None, None), "Solo": ("a.vmd", "a cam.vmd", None, None)})
+
+    def test_two_songs_of_one_length_keep_apart_when_each_has_its_own_music(self):
+        self.put({"Pack/orange.vmd": "body 200", "Pack/orange.wav": "", "Pack/gift.vmd": "body 200", "Pack/gift.wav": ""})
+        self.assertEqual(self.songs(), {"orange": ("orange.vmd", None, None, "orange.wav"), "gift": ("gift.vmd", None, None, "gift.wav")})
+
+    def test_each_dancer_has_the_face_camera_and_start_of_her_own(self):
+        self.put({"Trio/song_center[f-19].vmd": "body 200", "Trio/song_left[f4].vmd": "body 100", "Trio/center_lip.vmd": "face 200", "Trio/left_lip.vmd": "face 100",
+                  "Trio/long.vmd": "camera 200", "Trio/short.vmd": "camera 100"})
+        [song] = self.scan()["songs"]
+        name = lambda kind, i: song[kind][i]["name"]
+        self.assertEqual({b["label"]: (name("faces", m["face"]), name("cameras", m["camera"]), m["bgm_start_s"]) for b, m in zip(song["bodies"], song["suggested"]["media"])},
+                         {"center": ("center_lip.vmd", "long.vmd", -.633), "left": ("left_lip.vmd", "short.vmd", .133)})
 
     def test_patterns_of_one_song_are_named_after_it(self):
         self.put({"Feel/Pattern 1/dance.vmd": "body 80", "Feel/Pattern 1/a.wav": "", "Feel/Pattern 2/dance.vmd": "body 110", "Feel/Pattern 2/b.wav": "",

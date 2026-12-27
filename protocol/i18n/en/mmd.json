@@ -54,6 +54,7 @@
     "title": "Import MMD",
     "name": "Dance Name",
     "body": "Body Motion",
+    "dancer": "Dancer",
     "tooLong": "Motion is longer than {{max}} s",
     "audio": "Audio",
     "otherAudio": "Choose Other Audio",
