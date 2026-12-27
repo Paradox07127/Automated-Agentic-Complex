@@ -107,7 +107,7 @@ export function OverviewPage() {
       </Region>
     ) : (
       <Region q={rangeQ} what={t('common:nav.dailyReport')} reserve={{ height: 480 }} skel="cards">
-        {(r) => <RangeView range={r} view={view} today={today} min={shift(today, -back)} minReason={t('page.backLimit', { count: back })} side={side} onSide={setSide} go={go} onDay={(d) => put({ range: 'd', date: d })} />}
+        {(r) => <RangeView range={r} view={view} today={today} min={shift(today, -back)} minReason={t('page.backLimit', { count: back })} go={go} onDay={(d) => put({ range: 'd', date: d })} />}
       </Region>
     );
   return (

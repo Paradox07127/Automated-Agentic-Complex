@@ -427,7 +427,7 @@ def brief_range(server, first: date, last: date, now: float):
     for n in range((last - first).days + 1):
         day = first + timedelta(days=n)
         days[day] = {'date': day.isoformat(), 'recorded': False, 'active_min': [0] * 24,
-                     'total': {'active_min': 0, 'said': 0, 'self': 0, 'replied': 0, 'done': 0, 'err': 0}}
+                     'total': {'active_min': 0, 'said': 0, 'self': 0, 'replied': 0, 'done': 0, 'err': 0, 'mem': 0, 'cost': 0}}
 
     def add(key, at):
         days[date.fromtimestamp(at)]['total'][key] += 1
@@ -440,6 +440,11 @@ def brief_range(server, first: date, last: date, now: float):
     for at, in rows('SELECT shown_at FROM proactive_log WHERE shown_at>=? AND shown_at<?', (start, stop)):
         add('said', at)
         add('self', at)
+    for at, in rows('SELECT recorded_at FROM facts WHERE version=1 AND recorded_at>=? AND recorded_at<?', (start, stop)):
+        add('mem', at)
+    for stored, cost in rows('SELECT day,SUM(cost_usd) FROM model_usage WHERE day BETWEEN ? AND ? GROUP BY day',
+                             (first.isoformat(), last.isoformat())):
+        days[date.fromisoformat(stored)]['total']['cost'] += cost
     for key, items in zip(('done', 'err'), _outcomes(server, rows, switches, start, start, stop)):
         for item in items:
             add(key, item['at'])

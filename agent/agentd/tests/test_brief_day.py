@@ -19,7 +19,7 @@ from observation.attention import AttentionStore
 from observation.blacklist import Blacklist
 from personal.episodes import Episodes
 from personal.history import History
-from personal.brief_day import brief_day
+from personal.brief_day import brief_day, brief_range
 from personal.memory import Memory
 from personal.timed import merge
 from sessions.registry import Registry
@@ -83,6 +83,16 @@ class BriefDayTest(unittest.TestCase):
         self.assertEqual(texts(), ['周末在写长篇日记'])
         lists.remove('app_names', 'secret')
         self.assertEqual(texts(), ['周末在写长篇小说', '周末在写长篇日记'])
+
+    def test_a_range_totals_the_memories_and_the_cost_of_each_day(self):
+        self.server.memory.clock = lambda: self.at
+        self.at = self.clock(10)
+        self.server.memory.add('周末在写长篇日记', 'asserted_by_user')
+        self.db.execute('INSERT INTO model_usage (day, model, call, calls, input_tokens, cache_creation_input_tokens,'
+                        " cache_read_input_tokens, output_tokens, cost_usd) VALUES (?, 'm', 'mouth', 1, 1, 0, 0, 1, 0.5)",
+                        (self.day.isoformat(),))
+        body = brief_range(self.server, self.day - timedelta(days=1), self.day, self.now)
+        self.assertEqual([(d['total']['mem'], d['total']['cost']) for d in body['days']], [(0, 0), (1, 0.5)])
 
     def test_an_app_blacklisted_since_is_not_in_the_focus(self):
         plugins.resolved.update(screen_awareness=True, screen_reading=True)

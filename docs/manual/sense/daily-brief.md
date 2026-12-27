@@ -67,7 +67,7 @@ related: screen-awareness, coding-sessions, review, usage-cap
 | 应用 | 你用了哪些应用。要先打开[屏幕感知](app:features/plugins.screen_awareness)；要看网站，还要打开[屏幕识读](app:features/plugins.screen_reading)和[读取屏幕文字](app:features/wintext) |
 | 这一天发生的事 | 任务、提醒、对话、异常等，按时间排。点一条打开它 |
 
-选「7 天」或「30 天」时，中间换成「对话日历」：颜色越深，那天说的话越多，点一格打开那一天。斜纹是没有记录。
+选「7 天」或「30 天」时，中间换成「对话日历」：颜色越深，那天说的话越多，点一格打开那一天。斜纹是没有记录。选「7 天」时，日历下面是那几天的周报。
 
 应用使用记录只留 7 天，所以 30 天里只有最近 7 天有应用数据。
 

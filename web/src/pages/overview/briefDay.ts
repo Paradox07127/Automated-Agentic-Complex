@@ -103,7 +103,7 @@ export interface BriefRangeDay {
   recorded: boolean;
   /** Minutes at the computer by hour, length 24. */
   active_min: number[];
-  total: { active_min: number; said: number; self: number; replied: number; done: number; err: number };
+  total: { active_min: number; said: number; self: number; replied: number; done: number; err: number; mem: number; cost: number };
 }
 
 /** GET /brief/range: each day from..to by hour, and the range's rankings. */

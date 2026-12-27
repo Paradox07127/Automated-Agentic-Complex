@@ -1,47 +1,37 @@
-/* 简报：列表行 · 简报抽屉。 */
-.cap {
-  color: var(--ef-text-3);
-  font-size: 12px;
+/* 简报抽屉：一份一行，点开看全文。 */
+.sheet {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ef-sp-12);
+}
+
+.sheet > [data-stub='Btn'] {
+  align-self: flex-end;
 }
 
 .rows {
   display: flex;
   flex-direction: column;
-  gap: 4px;
-  margin: 0;
-  padding: 0;
-  list-style: none;
+  gap: var(--ef-sp-6);
 }
 
-.sheet {
+.name {
+  font: var(--ef-fw-semibold) var(--ef-fs-body) / 20px var(--ef-font-sans);
+}
+
+.body {
   display: flex;
   flex-direction: column;
-  gap: 20px;
+  align-items: flex-start;
+  gap: var(--ef-sp-12);
 }
 
-.sheet p {
+.body > div {
+  width: 100%;
+}
+
+.cap {
   margin: 0;
-}
-
-.eb {
-  margin-bottom: 8px;
-  padding-bottom: 4px;
-  border-bottom: 1px solid var(--ef-line-subtle);
-  color: var(--ef-text-2);
-  font: 500 12px var(--ef-font-sans);
-}
-
-.items {
-  display: grid;
-  gap: 12px;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.text {
-  color: var(--ef-text-1);
-  font: var(--ef-t-text);
-  overflow-wrap: anywhere;
-  white-space: pre-wrap;
+  color: var(--ef-text-3);
+  font: var(--ef-t-meta);
 }

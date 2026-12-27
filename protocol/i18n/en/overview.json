@@ -17,7 +17,11 @@
     "open": "Still Open",
     "suggestions": "Suggested Next Steps",
     "off": "Reports are off. Turn them on and the Operator writes one every day and every week and sorts your agent sessions into projects, sending the records to the model you chose.",
-    "turnOn": "Turn On Reports"
+    "turnOn": "Turn On Reports",
+    "week": "Weekly Report │ {{from}} – {{to}}",
+    "weekNone": "Weekly Report",
+    "weekEmpty": "No weekly report for these 7 days yet",
+    "weekOff": "Weekly reports are off"
   },
   "errors": {
     "title": "Errors",

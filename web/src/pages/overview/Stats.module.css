@@ -86,6 +86,16 @@
   grid-template-rows: auto minmax(0, 1fr);
 }
 
+/* 7 days take one row of tiles; the week's report has the rest of the column. */
+.span[data-view='7'] {
+  grid-template-rows: auto 232px minmax(0, 1fr);
+}
+
+.totals {
+  grid-column: 2;
+  grid-row: 2 / -1;
+}
+
 /* The first block 337 wide, the others share the rest. */
 .kpis {
   display: grid;
@@ -153,6 +163,10 @@
 
 .legend i:first-child {
   margin-left: 0;
+}
+
+.legend > span + span {
+  margin-left: var(--ef-sp-10);
 }
 
 /* 你在电脑前 8h11m: the units small. */
@@ -360,6 +374,15 @@
   grid-template-columns: 112px minmax(0, 1fr) 58px;
 }
 
+/* A time with its count beside it. */
+.tally:has(.tVal em) {
+  grid-template-columns: 78px minmax(0, 1fr) 92px;
+}
+
+:global(html:not(:lang(zh))) .tally:has(.tVal em) {
+  grid-template-columns: 112px minmax(0, 1fr) 92px;
+}
+
 .tName {
   overflow: hidden;
   text-overflow: ellipsis;
@@ -414,7 +437,9 @@
   align-content: start;
   min-height: 0;
   margin-inline: calc(-1 * var(--ef-sp-10));
-  padding-inline: var(--ef-sp-10);
+  padding: 0 var(--ef-sp-10) var(--ef-sp-20);
+  /* The last row in view fades out instead of being cut. */
+  mask: linear-gradient(#000 calc(100% - var(--ef-sp-24)), transparent);
   overflow-y: auto;
 }
 
@@ -427,7 +452,7 @@
 .ev {
   position: relative;
   display: grid;
-  grid-template-columns: 42px 14px 58px minmax(0, 1fr) auto;
+  grid-template-columns: 42px 14px 58px minmax(96px, 1fr) minmax(0, max-content);
   gap: var(--ef-sp-8);
   align-items: center;
   height: 29px;
@@ -441,7 +466,7 @@
 
 /* English and Japanese kinds run longer; in two columns the note gives back part of what the kind takes from the title. */
 :global(html:not(:lang(zh))) .ev {
-  grid-template-columns: 42px 14px 88px minmax(0, 1fr) auto;
+  grid-template-columns: 42px 14px 88px minmax(96px, 1fr) minmax(0, max-content);
 }
 
 .ev > button {
@@ -523,8 +548,13 @@
   margin-top: var(--ef-sp-10);
 }
 
-.obs h4 {
-  margin: 0 0 var(--ef-sp-4);
+.list > h4 {
+  margin: var(--ef-sp-12) 0 0;
+}
+
+.obs h4,
+.list > h4 {
+  margin-bottom: var(--ef-sp-4);
   color: var(--ef-k-w55);
   font: var(--ef-fw-regular) var(--ef-fs-caption) / 17px var(--ef-font-sans);
 }
@@ -568,16 +598,6 @@
   flex: 1;
   grid-auto-rows: minmax(0, 1fr);
   min-height: 0;
-}
-
-/* 7 cells stand as one row of tiles in the panel's middle, not as pillars. */
-.cal[data-week] {
-  justify-content: center;
-}
-
-.cal[data-week] .calGrid {
-  flex: none;
-  height: min(100%, 200px);
 }
 
 .cal:not([data-week]) .calGrid {
@@ -691,9 +711,15 @@
   }
 
   .day,
-  .span {
+  .span,
+  .span[data-view='7'] {
     grid-template-columns: minmax(0, 1fr);
     grid-template-rows: none;
+  }
+
+  .totals {
+    grid-column: auto;
+    grid-row: auto;
   }
 
   .kpis {
@@ -719,7 +745,7 @@
   margin-left: var(--ef-sp-6);
 }
 
-/* Number block (overview .y-k): a dark plate shaded from top left, a corner bracket at the top right, the label, the big
+/* Number block (overview .y-k): a dark plate shaded from top left, the label, the big
    figure and one line under it. The plate is dark in both themes, so its ink is theme-fixed white. */
 .figure {
   --nb-ink: var(--ef-g-btn-hover);
@@ -737,20 +763,8 @@
   box-shadow: var(--ef-shadow-g-drop);
 }
 
-.figure::before {
-  content: '';
-  position: absolute;
-  top: 8px;
-  right: 8px;
-  width: 14px;
-  height: 14px;
-  border-top: 2px solid color-mix(in srgb, var(--nb-ink) 60%, transparent);
-  border-right: 2px solid color-mix(in srgb, var(--nb-ink) 60%, transparent);
-}
-
 .figureName {
   overflow: hidden;
-  padding-right: var(--ef-sp-20);
   color: color-mix(in srgb, var(--nb-ink) 75%, transparent);
   font: var(--ef-fw-regular) var(--ef-fs-12h) / var(--ef-lh-meta) var(--ef-font-sans);
   text-overflow: ellipsis;

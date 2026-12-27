@@ -48,6 +48,8 @@ export function hm(min: number): string {
   return h ? i18next.t('overview:stats.hm', { h, m: String(m).padStart(2, '0') }) : i18next.t('overview:stats.m', { m });
 }
 
+export const usd = (v: number) => `$${v.toFixed(2)}`;
+
 export function dur(min: number): string {
   const { h, m } = hoursMinutes(min);
   return i18next.t(h ? (m ? 'overview:stats.dur.hm' : 'overview:stats.dur.h') : 'overview:stats.dur.m', { h, m });

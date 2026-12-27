@@ -172,13 +172,13 @@ function day(date: string, on: Record<BriefSwitch, boolean>): BriefDay {
 }
 
 function rangeDay(d: BriefDay): BriefRangeDay {
-  if (UNRECORDED(d.date)) return { date: d.date, recorded: false, active_min: z(24), total: { active_min: 0, said: 0, self: 0, replied: 0, done: 0, err: 0 } };
+  if (UNRECORDED(d.date)) return { date: d.date, recorded: false, active_min: z(24), total: { active_min: 0, said: 0, self: 0, replied: 0, done: 0, err: 0, mem: 0, cost: 0 } };
   const { total: said, self } = d.her.said;
   return {
     date: d.date,
     recorded: true,
     active_min: d.items.fg.hours,
-    total: { active_min: d.items.fg.hours.reduce((a, b) => a + b, 0), said, self, replied: said - self, done: d.items.done.today, err: d.items.err.today },
+    total: { active_min: d.items.fg.hours.reduce((a, b) => a + b, 0), said, self, replied: said - self, done: d.items.done.today, err: d.items.err.today, mem: d.items.mem.today, cost: d.items.cost.today },
   };
 }
 

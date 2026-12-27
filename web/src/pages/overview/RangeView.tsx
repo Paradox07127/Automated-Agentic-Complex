@@ -3,8 +3,9 @@ import type { BriefRange } from './briefDay';
 import { CalScale, DayCalendar, Tally } from './Charts';
 import type { Go } from '../../shell/nav';
 import { StatPanel } from '../../ui/game';
-import { AppRows, ClipRows, Kpis, OffNote, Side, StanceRows, type Kpi, type SideTab } from './Parts';
-import { hm, md, sum } from './stats';
+import { AppRows, ClipRows, Kpis, OffNote, StanceRows, type Kpi } from './Parts';
+import { WeekReport } from './Report';
+import { hm, md, sum, usd } from './stats';
 import s from './Stats.module.css';
 
 export interface RangeViewProps {
@@ -14,8 +15,6 @@ export interface RangeViewProps {
   /** The first day the 日 view opens: the history retention. */
   min: string;
   minReason: string;
-  side: SideTab;
-  onSide: (t: SideTab) => void;
   go: Go;
   onDay: (date: string) => void;
 }
@@ -24,21 +23,19 @@ type Metric = 'active_min' | 'said';
 
 const t = (key: string, opts?: Record<string, unknown>) => tKey(`overview:stats.${key}`, opts);
 
-const fmtOf = (m: Metric) => (m === 'active_min' ? hm : (v: number) => String(Math.round(v)));
-
 /** The day with the most of a metric; null when every day is 0. */
 const busiest = (range: BriefRange, m: Metric) =>
   range.days.reduce<BriefRange['days'][number] | null>((b, d) => (d.total[m] > (b?.total[m] ?? 0) ? d : b), null);
 
-function peak(range: BriefRange, m: Metric): string | null {
-  const best = busiest(range, m);
-  return best && t('kpi.peak', { date: md(best.date), value: fmtOf(m)(best.total[m]) });
+function peak(range: BriefRange): string | null {
+  const best = busiest(range, 'active_min');
+  return best && t('kpi.peak', { date: md(best.date), value: hm(best.total.active_min) });
 }
 
 function kpis(range: BriefRange): Kpi[] {
   // Averages are per recorded day, the same days the calendar's mean counts.
   const n = range.days.filter((d) => d.recorded).length;
-  const daily = (v: number) => (n ? t('kpi.daily', { value: +(v / n).toFixed(1) }) : t('kpi.none'));
+  const daily = (v: number, fmt = (x: number) => String(+x.toFixed(1))) => (n ? t('kpi.daily', { value: fmt(v / n) }) : t('kpi.none'));
   const all = (m: keyof BriefRange['days'][number]['total']) => sum(range.days.map((d) => d.total[m]));
   const sw = range.switches;
   const active = all('active_min');
@@ -49,9 +46,9 @@ function kpis(range: BriefRange): Kpi[] {
       label: t('kpi.activeAvg'),
       value: sw.scr && n ? hm(active / n) : '—',
       said: sw.scr && n ? hm(active / n) : t('kpi.none'),
-      note: sw.scr ? (peak(range, 'active_min') ?? t('kpi.noAvg')) : t('kpi.scrOff'),
+      note: sw.scr ? (peak(range) ?? t('kpi.noAvg')) : t('kpi.scrOff'),
     },
-    { id: 'said', label: t('kpi.said'), value: said, said: String(said), note: [daily(said), peak(range, 'said')].filter(Boolean).join(' │ ') },
+    { id: 'said', label: t('kpi.said'), value: said, said: String(said), note: daily(said) },
   ];
   if (sw.agent || sw.code) {
     const done = all('done');
@@ -59,10 +56,14 @@ function kpis(range: BriefRange): Kpi[] {
   }
   const err = all('err');
   list.push({ id: 'err', label: t('kpi.err'), value: err, said: String(err), note: daily(err) });
+  const mem = all('mem');
+  list.push({ id: 'mem', label: t('kpi.mem'), value: mem, said: String(mem), note: daily(mem) });
+  const cost = all('cost');
+  list.push({ id: 'cost', label: t('kpi.cost'), value: usd(cost), said: usd(cost), note: daily(cost, usd) });
   return list;
 }
 
-export function RangeView({ range, view, today, min, minReason, side, onSide, go, onDay }: RangeViewProps) {
+export function RangeView({ range, view, today, min, minReason, go, onDay }: RangeViewProps) {
   const sw = range.switches;
   const self = sum(range.days.map((d) => d.total.self));
   const replied = sum(range.days.map((d) => d.total.replied));
@@ -93,28 +94,24 @@ export function RangeView({ range, view, today, min, minReason, side, onSide, go
       >
         <DayCalendar days={range.days} today={today} min={min} minReason={minReason} label={title} onPick={onDay} />
       </StatPanel>
-      <Side
-        title={t(`side.range${view}`)}
-        tab={side}
-        onTab={onSide}
-        her={
-          <>
-            <StanceRows states={range.states} />
-            <Tally name={t('her.self')} note="" value={t('lines', { count: self })} />
-            <Tally name={t('her.reply')} note="" value={t('lines', { count: replied })} />
-          </>
-        }
-        clips={<ClipRows clips={range.clips} />}
-        apps={
-          !sw.scr ? (
+      {view === '7' && <WeekReport from={range.from} to={range.to} />}
+      <StatPanel title={t(`side.range${view}`)} className={s.totals}>
+        <div className={s.list}>
+          <StanceRows states={range.states} />
+          <Tally name={t('her.self')} note="" value={t('lines', { count: self })} />
+          <Tally name={t('her.reply')} note="" value={t('lines', { count: replied })} />
+          <h4>{t('side.apps')}</h4>
+          {!sw.scr ? (
             <OffNote plugin="screen_awareness" what={t('apps.off')} go={go} />
           ) : appsFrom ? (
             <AppRows apps={range.apps} note={partial} />
           ) : (
             <p className={s.sub}>{t('apps.expired')}</p>
-          )
-        }
-      />
+          )}
+          <h4>{t('side.clips')}</h4>
+          <ClipRows clips={range.clips} />
+        </div>
+      </StatPanel>
     </div>
   );
 }

@@ -1,28 +1,18 @@
 import { DAY } from '../../domain/units';
-import { useState } from 'react';
-import { useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { dayKey } from '../../domain';
 import { useDiagState } from '../../data/diag';
-import { writeSettings } from '../../data/settings';
 import { formatClock } from '../../../../protocol/ui-bridge/time.mts';
-import { Btn, Region, Sheet } from '../../ui';
 import { secToMs } from '../../domain/units';
 import i18next, { tKey } from '../../i18n';
-import { unmasked } from '../../i18n/unmask';
 import { STANCES, type BriefDay } from './briefDay';
 import { StatPanel } from '../../ui/game';
-import { BriefHealth } from './BriefHealth';
-import { BriefsSec } from './BriefsSec';
-import { useBriefs } from './useBriefs';
+import { DayReport } from './Report';
 import { Tally, HourChart, type LaneMark, type Span } from './Charts';
 import { itemLanding, LANE_KINDS, type DayEvent } from './events';
 import type { Go } from '../../shell/nav';
-import { pluginKey, usePlugins } from '../../shell/plugins';
-import { toast } from '../../shell/toast';
-import { explain, saveRefused } from '../../domain/errorText';
 import { AppRows, ClipRows, Kpis, OffNote, Side, StanceRows, type Kpi, type SideTab } from './Parts';
-import { CAT_GROUPS, dayStart, dur, hm, hoursMinutes, hourStack, md, ms, shift, stanceBand, stanceStack, sum } from './stats';
+import { CAT_GROUPS, dayStart, dur, hm, hoursMinutes, hourStack, md, ms, stanceBand, stanceStack, sum, usd } from './stats';
 import s from './Stats.module.css';
 
 export interface DayViewProps {
@@ -71,7 +61,6 @@ function hmSmall(min: number) {
   );
 }
 
-const usd = (v: number) => `$${v.toFixed(2)}`;
 const round1 = (v: number) => String(+v.toFixed(1));
 
 function kpis({ day, isToday, onErrors, onCost, go }: DayViewProps): Kpi[] {
@@ -244,100 +233,10 @@ function EventRow({ e, go, day0 }: { e: DayEvent; go: Go; day0: number }) {
   return own && e.land ? <div data-nav-target={e.land}>{row}</div> : row;
 }
 
-/** In the report's place while 每日简报 is off: what it does, and the key that turns it on. */
-function ObsOff() {
-  const client = useQueryClient();
-  // Pressed, it stays busy until the backend has restarted with it, which draws the report instead.
-  const [busy, setBusy] = useState(false);
-  const turnOn = async () => {
-    setBusy(true);
-    const refused = await writeSettings(client, { [pluginKey('daily_brief')]: true }).then((r) => r.error && saveRefused(r), (e: unknown) => explain(e).text);
-    if (!refused) return;
-    setBusy(false);
-    toast(refused, { severity: 'danger' });
-  };
-  return (
-    <StatPanel title={tKey('overview:obs.what')} nav="obs">
-      <div className={s.list}>
-        <div className={s.off} role="note">
-          <span>{tKey('overview:obs.off')}</span>
-          <Btn size="sm" variant="ghost" loading={busy} onClick={() => void turnOn()}>
-            {tKey('overview:obs.turnOn')}
-          </Btn>
-        </div>
-      </div>
-    </StatPanel>
-  );
-}
-
-/** The report of the shown day, or of yesterday on today, which agentd writes the next day at the brief time. */
-function ObsBrief({ date, isToday }: { date: string; isToday: boolean }) {
-  const b = useBriefs();
-  const [all, setAll] = useState(false);
-  const of = isToday ? shift(date, -1) : date;
-  const r = b.reports.find((x) => x.period === 'daily' && x.date === of);
-  const minute = b.list.data?.settings.minute ?? 9 * 60;
-  const due = new Date(dayStart(shift(of, 1))).setMinutes(minute);
-  const ot = (key: string, opts?: Record<string, unknown>) => tKey(`overview:obs.${key}`, opts);
-  const parts = r && ([
-    [null, [r.headline, ...r.projects.map((p) => (p.project ? `${p.project} │ ${p.summary}` : p.summary))]],
-    ['open', r.open_loops],
-    ['suggestions', r.suggestions],
-  ] as const);
-  return (
-    <StatPanel
-      title={ot('title', { date: md(of) })}
-      nav="obs"
-      right={
-        <Btn size="sm" variant="text" onClick={() => setAll(true)}>
-          {ot('full')}
-        </Btn>
-      }
-    >
-      <Region
-        q={b.list}
-        what={ot('what')}
-        reserve={{ rows: 2 }}
-        isEmpty={() => !r}
-        empty={{ text: Date.now() < due ? ot('pending', { time: formatClock(due) }) : ot('empty') }}
-      >
-        {() =>
-          parts && (
-            <div className={s.list}>
-              {parts.map(
-                ([key, lines]) =>
-                  lines.length > 0 && (
-                    <div key={key} className={s.obs}>
-                      {key && <h4>{ot(key)}</h4>}
-                      <ul>
-                        {lines.map((line, i) => (
-                          <li key={i} data-selectable="">
-                            {unmasked(line)}
-                          </li>
-                        ))}
-                      </ul>
-                    </div>
-                  ),
-              )}
-            </div>
-          )
-        }
-      </Region>
-      {!r && <BriefHealth attempts={b.list.data?.attempts.filter((a) => a.period === 'daily' && a.date === of)} onRetry={b.generate} />}
-      {all && (
-        <Sheet open title={ot('all')} width={480} onClose={() => setAll(false)}>
-          <BriefsSec no="01" />
-        </Sheet>
-      )}
-    </StatPanel>
-  );
-}
-
 export function DayView(p: DayViewProps) {
   const { day, isToday, events, side, onSide, go } = p;
   const f = day.focus;
   const half = Math.ceil(events.length / 2);
-  const writes = usePlugins().daily_brief;
   const day0 = dayStart(day.date);
   const shots = useDiagState({ enabled: isToday && side === 'apps' && f.enabled, select: (d) => d.budget.screenshots }).data;
   const appsNote = !day.switches.read ? t('apps.noRead') : !day.switches.sites ? t('apps.noSites') : undefined;
@@ -377,7 +276,7 @@ export function DayView(p: DayViewProps) {
           </div>
         )}
       </StatPanel>
-      {writes ? <ObsBrief date={day.date} isToday={isToday} /> : <ObsOff />}
+      <DayReport date={day.date} isToday={isToday} />
     </div>
   );
 }

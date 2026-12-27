@@ -67,7 +67,7 @@ At the top, choose “Day”, “7 Days” or “30 Days”. The arrows next to 
 | Apps | Which apps you used. Needs [Screen Awareness](app:features/plugins.screen_awareness) on. To see websites, also turn on [Read My Screen](app:features/plugins.screen_reading) and [Read Text on Screen](app:features/wintext) |
 | What Happened | Tasks, reminders, conversations, errors and more, in time order. Click one to open it |
 
-When you choose “7 Days” or “30 Days”, the middle shows the “Chat Calendar” instead. The darker the color, the more you talked that day. Click a cell to open that day. Hatching means no record.
+When you choose “7 Days” or “30 Days”, the middle shows the “Chat Calendar” instead. The darker the color, the more you talked that day. Click a cell to open that day. Hatching means no record. With “7 Days”, the weekly report for those days is below the calendar.
 
 App use records are kept only 7 days, so a 30-day view has app data only for the last 7 days.
 

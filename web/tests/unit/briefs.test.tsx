@@ -11,7 +11,7 @@ import { NOW } from '../../src/mock/fixtures';
 import { demoNative } from '../../src/mock/settings';
 import type { MockRoute } from '../../src/mock/types';
 import { BriefHealth } from '../../src/pages/overview/BriefHealth';
-import { BriefsSec } from '../../src/pages/overview/BriefsSec';
+import { BriefList } from '../../src/pages/overview/BriefList';
 import { ToastHost } from '../../src/shell/toast';
 import { pluginsOn, pluginsReset } from './plugins';
 import { FeatureRows, InFeatures, SettingsHost } from './settingsHarness';
@@ -43,7 +43,7 @@ function mountObserve() {
   const root = createRootRoute({
     component: () => (
       <>
-        <BriefsSec no="01" />
+        <BriefList />
         <ToastHost />
       </>
     ),
@@ -84,11 +84,9 @@ describe('简报 section', () => {
     const rows = await within(sec).findAllByRole('button', { name: /^(日报|周报) │ / });
     expect(rows).toHaveLength(2);
     fireEvent.click(rows[1]!);
-    const sheet = await screen.findByRole('dialog', { name: '简报' });
-    await act(async () => fireEvent.click(await within(sheet).findByRole('button', { name: '不再显示' })));
+    await act(async () => fireEvent.click(await within(sec).findByRole('button', { name: '不再显示' })));
     await waitFor(() => expect(sent(spy, 'DELETE', '/observation/briefs/weekly-2026-10-19')).toHaveLength(1));
     await waitFor(() => expect(within(sec).getAllByRole('button', { name: /^(日报|周报) │ / })).toHaveLength(1));
-    expect(screen.queryByRole('dialog', { name: '简报' })).toBeNull();
   });
 
   /** The section over a list the test changes, and the feed that says it changed. */
@@ -117,12 +115,11 @@ describe('简报 section', () => {
     };
   }
 
-  it.each(['tell', 'reconnect'] as const)('closes the open report when it is deleted (%s)', async (how) => {
+  it.each(['tell', 'reconnect'] as const)('opens the newest report and drops it when it is deleted (%s)', async (how) => {
     const page = await mountList({});
-    fireEvent.click((await within(page.sec).findAllByRole('button', { name: /^(日报|周报) │ / }))[0]!);
-    expect((await screen.findByRole('dialog', { name: '简报' })).textContent).toContain('先定预算报告的模板，再改数字');
+    expect(await within(page.sec).findByText('先定预算报告的模板，再改数字')).toBeTruthy();
     await page[how]({ reports: [] });
-    await waitFor(() => expect(screen.queryByRole('dialog', { name: '简报' })).toBeNull());
+    await waitFor(() => expect(within(page.sec).queryByText('先定预算报告的模板，再改数字')).toBeNull());
   });
 
   const id = 'daily-2026-10-28';
@@ -147,8 +144,7 @@ describe('简报 section', () => {
     await waitFor(() => expect(sec.queryByText('生成中')).toBeNull());
     await waitFor(() => expect(last()).toContain(words));
     if (end === 'written') {
-      fireEvent.keyDown(sec.getByRole('button', report), { key: 'Enter' });
-      await screen.findByRole('dialog', { name: '简报' });
+      expect(sec.getByRole('button', report).getAttribute('aria-expanded')).toBe('true');
     }
   });
 
