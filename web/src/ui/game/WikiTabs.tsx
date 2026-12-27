@@ -63,7 +63,7 @@ export function WikiTabs({ tabs, value, label, onChange }: WikiTabsProps) {
                 <Icon name={t.dormant ? 'lock' : t.icon} size={16} />
               </span>
             )}
-            {on && <span>{t.label}</span>}
+            <span>{t.label}</span>
             {t.mark && (
               <span className={styles.mark} title={t.mark}>
                 <Diamond />

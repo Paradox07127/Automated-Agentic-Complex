@@ -1,7 +1,8 @@
 /* EmptyNode: a faded big icon, the reason with a forbid mark on each side, a soft shadow line and one action */
-.empty {
+.root {
   position: relative;
   display: grid;
+  grid-column: 1 / -1;
   place-items: center;
   align-content: center;
   gap: 10px;
@@ -10,11 +11,7 @@
   text-align: center;
 }
 
-.whole {
-  grid-column: 1 / -1;
-}
-
-.empty .big {
+.root .big {
   position: absolute;
   left: 50%;
   top: 50%;
@@ -25,12 +22,12 @@
   transform: translate(-50%, -52%);
 }
 
-.empty .big svg {
+.root .big svg {
   width: 100%;
   height: 100%;
 }
 
-.empty b {
+.root b {
   display: flex;
   align-items: center;
   gap: 14px;
@@ -40,8 +37,8 @@
   text-wrap: balance;
 }
 
-.empty b::before,
-.empty b::after {
+.root b::before,
+.root b::after {
   content: '';
   width: 16px;
   height: 16px;
@@ -52,11 +49,11 @@
 }
 
 /* A locked key keeps its name, in the secondary ink, as WatchKey's. */
-.empty [data-dormant] {
+.root [data-dormant] {
   --btn-fg: var(--ef-text-2);
 }
 
-.empty .shade {
+.root .shade {
   width: 380px;
   max-width: 80%;
   height: 10px;

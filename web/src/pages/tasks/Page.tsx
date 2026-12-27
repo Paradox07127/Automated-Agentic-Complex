@@ -20,7 +20,7 @@ import { isPluginOff, usePlugins } from '../../shell/plugins';
 import { routeOff, switchRoute } from '../../shell/switches';
 import { toast } from '../../shell/toast';
 import { useAddFolder } from '../settings/useSettingsData';
-import { Btn, Empty, focusNext, isTyping, overlayOpen, ReadIssue, SearchField, Skel, Tabs, useKeepFocus } from '../../ui';
+import { Btn, Empty, focusNext, isTyping, overlayOpen, PageEmpty, ReadIssue, SearchField, Skel, Tabs, useKeepFocus } from '../../ui';
 import { Ground, PowerState } from '../../ui/game';
 import { isEnded, stateVisual, type Task } from '../../domain';
 import type { Timed } from '../../domain/timed';
@@ -39,7 +39,6 @@ import { TaskDetail } from './TaskDetail';
 import { useClipIn } from './motion';
 import { convChoices, timeText, useScopeChoices, useTimed, useTimedWrites } from './timed';
 import { useTaskDesk } from './useTaskDesk';
-import blank from './Empty.module.css';
 import styles from './Page.module.css';
 
 /** 已完成 shows this many more per 再往前. */
@@ -392,7 +391,7 @@ export function TasksPage() {
       onGoChat={(c) => go({ page: 'chat', conv: c })}
     />
   ) : (
-    <div className={blank.empty} style={{ gridRow: '1 / -1' }}>
+    <div className={styles.blank}>
       {!loading && !listError && (tab !== 'sched' || agentOn || params.sel) && <Empty size="compact" title={params.sel && !sel ? t('page.pick.notFound') : tab === 'sched' ? t('page.pick.sched') : t('page.pick.task')} />}
     </div>
   );
@@ -420,13 +419,10 @@ export function TasksPage() {
         tabs={<Tabs label={t('page.tabs.label')} value={tab} onChange={setTab} tabs={tabList.map((x) => (x.id === 'run' && waiting ? { ...x, mark: t('page.tabs.waiting') } : x))} />}
       />
       {empty && !draft ? (
-        <div className={`${blank.empty} ${blank.whole}`}>
-          <span className={blank.big}>
-            <TypeIcon kind={tab === 'sched' ? 'sched' : 'role'} />
-          </span>
-          {(agentOn || tab !== 'run') && <b>{emptyText}</b>}
-          {!agentOn && tab === 'run' && plugins.coding_sessions && <b>{t('page.emptyCode')}</b>}
-          <span className={blank.shade} aria-hidden="true" />
+        <PageEmpty
+          mark={<TypeIcon kind={tab === 'sched' ? 'sched' : 'role'} />}
+          title={agentOn || tab !== 'run' ? emptyText : plugins.coding_sessions ? t('page.emptyCode') : undefined}
+        >
           {!off && (tab === 'sched' || (agentOn && tab === 'run')) && (
             <Btn variant="ghost" icon={chatOff ? 'lock' : 'send'} tip={chatOff} data-dormant={chatOff ? '' : undefined} onClick={() => (chatOff ? go(switchRoute(chatPlugin)) : openTaskChat())}>
               {t('page.openChat')}
@@ -435,7 +431,7 @@ export function TasksPage() {
           {!off && tab !== 'run' && newKey}
           {codeOff}
           {agentOff}
-        </div>
+        </PageEmpty>
       ) : (
         <>
           <Col clip={gameClips.missionIn} className={styles.list} g="list" label={t('page.list')}>

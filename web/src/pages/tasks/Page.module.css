@@ -60,6 +60,13 @@
 }
 
 /* Head, scrolling body, then the reward strip held to the bottom. */
+/* Nothing is open: one line in the detail's middle. */
+.blank {
+  display: grid;
+  grid-row: 1 / -1;
+  place-items: center;
+}
+
 .detail {
   position: relative;
   display: grid;

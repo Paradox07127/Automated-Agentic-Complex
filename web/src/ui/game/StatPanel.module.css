@@ -1,5 +1,5 @@
-/* Stat panel (.y-p): a #2c2c2b plate at 95 %, padding 12/16, its shadow straight down; a 10 px white corner at the top
-   left, deco_icon07 (24×9, 30 % white) at the bottom right. */
+/* Stat panel (.y-p): a #2c2c2b plate at 95 %, padding 12/16, its shadow straight down; deco_icon07 (24×9, 30 % white) at
+   the bottom right. */
 .panel {
   position: relative;
   display: flex;
@@ -10,18 +10,6 @@
   background: color-mix(in srgb, var(--ef-k-doc-head) 95%, transparent);
   color: var(--ef-g-btn-hover);
   box-shadow: var(--ef-shadow-g-drop);
-}
-
-.panel::before {
-  content: '';
-  position: absolute;
-  top: -1px;
-  left: -1px;
-  width: 10px;
-  height: 10px;
-  border-top: 2px solid var(--ef-k-w55);
-  border-left: 2px solid var(--ef-k-w55);
-  pointer-events: none;
 }
 
 :global(html[data-kit]) .panel::after {

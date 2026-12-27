@@ -1,4 +1,4 @@
-/* Wiki icon tabs on paper (.w-tabs / .w-tab): no strip; the picked tab is a dark block with its name, the others an icon. */
+/* Wiki icon tabs on paper (.w-tabs / .w-tab): no strip; each tab is an icon and its name, the picked one a dark block. */
 .tabs {
   display: flex;
   gap: var(--ef-sp-8);
@@ -13,7 +13,8 @@
   justify-content: center;
   min-width: var(--ef-sp-34);
   height: var(--ef-sp-26);
-  padding: 0 var(--ef-sp-8);
+  /* The name ends the tab, so it keeps a key's 10 px on that side. */
+  padding: 0 var(--ef-sp-10) 0 var(--ef-sp-8);
   border: 0;
   background: none;
   color: var(--ef-kit-cap-ink);
@@ -35,9 +36,7 @@
   background: var(--ef-surface-3);
 }
 
-/* The name ends the block, so it keeps a key's 10 px on that side. */
 .tabs > button[aria-selected='true'] {
-  padding-right: var(--ef-sp-10);
   background: var(--ef-kit-cnt);
   color: var(--ef-kit-cnt-ink);
 }

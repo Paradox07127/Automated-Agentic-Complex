@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
-import { IconBtn } from './IconBtn';
+import { RoundKey } from './game/RoundKey';
 import { OverlayPortal, scrimPress, useOverlayFocus } from './Dialog';
 import { useExitFade } from './overlay';
 import { IssuesInPlace } from './PageIssues';
@@ -83,7 +83,7 @@ function Head({ title, head = 'title', onClose, titleId, closeLabel }: SheetProp
           {title}
         </h2>
       )}
-      <IconBtn icon="close" label={closeLabel ?? t('actions.close')} size="sm" onClick={onClose} />
+      {onClose && <RoundKey kind="close" size={32} label={closeLabel ?? t('actions.close')} onClick={onClose} />}
     </header>
   );
 }
@@ -116,6 +116,7 @@ function SheetBody(props: SheetProps & { take: (el: HTMLDivElement | null) => vo
         {...label}
         tabIndex={-1}
         className={styles.panel}
+        data-theme="dark"
         data-width={width}
       >
         <Head {...props} titleId={titleId} />

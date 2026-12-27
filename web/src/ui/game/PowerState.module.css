@@ -193,21 +193,9 @@
 .body {
   display: grid;
   align-content: start;
+  justify-items: start;
   gap: var(--ef-sp-8);
   min-width: 0;
-}
-
-.head {
-  display: flex;
-  align-items: center;
-  gap: var(--ef-sp-12);
-}
-
-.micro {
-  font: var(--ef-fw-medium) var(--ef-fs-micro) / 1 var(--ef-font-wide);
-  font-stretch: var(--ef-wide);
-  letter-spacing: 0.08em;
-  color: var(--ef-text-3);
 }
 
 .title {

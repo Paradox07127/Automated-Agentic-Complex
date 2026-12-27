@@ -21,7 +21,6 @@ export interface PowerStateProps {
 type Unpowered = NonNullable<PowerStateProps['state']>;
 
 const WORD = { off: 'status.off', unlinked: 'status.notConnected' } as const;
-const MICRO = { off: 'STATE CLOSED', unlinked: 'POWER NOT LINKED' } as const;
 
 /** icon_ui_power_pole_machine_state_4 */
 export function OffGlyph({ size }: { size: number }) {
@@ -98,12 +97,7 @@ export function PowerState({ state, mode, title, reason, action, more, children,
             {glyph(state, 48)}
           </span>
           <div className={styles.body}>
-            <span className={styles.head}>
-              <Word state={state} />
-              <span className={styles.micro} aria-hidden="true">
-                {MICRO[state]}
-              </span>
-            </span>
+            <Word state={state} />
             <h2 id={id} className={styles.title}>
               {title}
             </h2>

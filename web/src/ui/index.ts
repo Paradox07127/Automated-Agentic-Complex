@@ -25,6 +25,7 @@ export * from './overlay';
 export * from './MoreLines';
 export * from './NumberField';
 export * from './OrbitPad';
+export * from './PageEmpty';
 export * from './PageIssues';
 export * from './RadioDot';
 export * from './Pill';
