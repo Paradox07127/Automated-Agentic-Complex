@@ -35,7 +35,7 @@ export function collapseCard(id: string): Promise<void> {
 }
 
 /**
- * The desktop stack: agentd's cards first, without those this page decided, then the shell's own. While the shell has lost agentd (`offline`, or its `offline` error) only the shell's own cards show.
+ * The desktop stack: agentd's cards first, without those this page decided, then the shell's own. While the shell has lost agentd (`offline`, or its `offline` error) only the shell's own cards show, and after that agentd's as it lists them anew.
  */
 export function watchStack(cb: (p: StackPayload) => void): Unsubscribe {
   let native: StackPayload | null = null;
@@ -70,13 +70,17 @@ export function watchStack(cb: (p: StackPayload) => void): Unsubscribe {
     take(JSON.parse(e.data));
   }, read);
   read();
-  const stopNative = getBridge().stack.onCards((p) => {
+  const takeNative = (p: StackPayload) => {
+    const back = native?.offline && !p.offline;
     native = p;
+    if (p.offline) {
+      turn += 1;
+      view = null;
+    }
     emit();
-  }, () => {
-    native = { now: Date.now(), cards: [], offline: true };
-    emit();
-  });
+    if (back) read();
+  };
+  const stopNative = getBridge().stack.onCards(takeNative, () => takeNative({ now: Date.now(), cards: [], offline: true }));
   watchers.add(emit);
   return () => {
     alive = false;

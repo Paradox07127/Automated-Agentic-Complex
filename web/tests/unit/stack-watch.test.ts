@@ -40,6 +40,23 @@ it('shows no approval of an agentd the shell has lost', async () => {
   stop();
 });
 
+it('shows an approval from before agentd was lost only once a new read lists it', async () => {
+  let answer: (r: AgentdResponse<unknown>) => void = () => {};
+  const h = desktopHarness('', { 'GET /stack': () => new Promise((r) => (answer = r)) });
+  let shown: StackPayload['cards'] = [];
+  const stop = watchStack((p) => (shown = p.cards));
+  const native = vi.mocked(h.bridge.stack.onCards).mock.calls[0]![0];
+  native({ now: 0, cards: [VOICE] });
+  await h.push.event('stack', view('a1', 'a2'));
+  native({ now: 0, cards: [VOICE], offline: true });
+  native({ now: 0, cards: [VOICE] });
+  expect(shown.map((c) => c.id)).toEqual(['voice-hint']);
+  answer({ status: 200, body: view('a2') });
+  await new Promise((r) => setTimeout(r, 0));
+  expect(shown.map((c) => c.id)).toEqual(['a2', 'voice-hint']);
+  stop();
+});
+
 it('puts each card away at whoever raised it', async () => {
   const h = desktopHarness('');
   const shell = vi.spyOn(h.bridge.stack, 'collapse').mockResolvedValue();

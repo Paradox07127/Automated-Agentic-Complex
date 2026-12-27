@@ -93,6 +93,19 @@ describe('an approval', () => {
     expect(within(asking()!).getByRole<HTMLInputElement>('checkbox').checked).toBe(false);
   });
 
+  it('takes no other decision while one is on its way, and one can when it did not go out', async () => {
+    let answer: (r: AgentdResponse<unknown>) => void = () => {};
+    const h = mount({ [`POST ${DECISION}`]: () => new Promise((r) => (answer = r)) });
+    await h.push.cards(approval());
+    await settled();
+    await click('拒绝', asking()!);
+    await click('批准', asking()!);
+    expect(h.posted(DECISION)).toEqual([{ decision: 'deny', generation: 1 }]);
+    await act(async () => answer({ status: 0, body: null, error: { code: 'offline' } }));
+    await click('批准', asking()!);
+    expect(h.posted(DECISION)).toHaveLength(2);
+  });
+
   it('goes once agentd took the decision, so it cannot be decided twice', async () => {
     const h = mount();
     await h.push.cards();
@@ -808,6 +821,20 @@ describe('what she says', () => {
     await run(8000);
     expect(said(THOUGHT.text)).toBeNull();
     expect(h.posted(UNREAD).at(-1)).toEqual({ kind: 'thought', id: 't1', text: THOUGHT.text });
+  });
+
+  it('several that go unread together go one after another, the newest last', async () => {
+    vi.useFakeTimers();
+    const answers: Array<() => void> = [];
+    const h = mount({ [`POST ${UNREAD}`]: () => new Promise((r) => answers.push(() => r({ status: 200, body: {} }))) });
+    await h.push.state(state({ away: true }));
+    await h.push.line('t1', THOUGHT.text, THINKS);
+    await h.push.line('t2', '想到一件事。', THINKS);
+    await run(20_000);
+    const ids = () => h.posted(UNREAD).map((item) => (item as { id: string }).id);
+    expect(ids()).toEqual(['t1']);
+    await act(async () => answers[0]!());
+    expect(ids()).toEqual(['t1', 't2']);
   });
 
   it('on her own is seen once it showed for its whole time to a user at the computer, or her voice said it to the end', async () => {

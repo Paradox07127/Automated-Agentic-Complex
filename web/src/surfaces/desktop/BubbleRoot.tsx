@@ -514,7 +514,9 @@ export function BubbleRoot() {
   const keepUnread = () => {
     if (!docked && !state?.away) for (const o of owns) seen.current.add(o.id);
     const pending = docked ? [] : owns.filter((o) => unseen(o.id));
-    return pending.length > 0 ? Promise.all(pending.map(putUnread)) : undefined;
+    if (pending.length === 0) return undefined;
+    // One after another: agentd puts each on top, and the newest is the last here.
+    return pending.reduce<Promise<void>>((before, o) => before.then(() => putUnread(o)), Promise.resolve());
   };
   // Docked, only her line shows (in the subtitle bar), so only it runs out.
   const awayKey = resting ? 'rest' : stay != null ? pick : null;

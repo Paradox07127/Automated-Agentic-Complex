@@ -1,6 +1,7 @@
 """The face over her head: from what she says, what her run does and what waits for the user."""
 from pathlib import Path
 import sys
+import threading
 import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
@@ -50,6 +51,20 @@ class MoodBubbleTests(unittest.TestCase):
         self.faces(presence())
         self.assertEqual(self.faces(presence(reminders=[("t1", "on")])), [])
         self.assertEqual(self.faces(presence(reminders=[("t1", "due")]), presence(reminders=[("t1", "due")])), [("hurry", False)])
+
+    def test_a_word_said_as_her_thinking_begins_does_not_leave_it_up_for_good(self):
+        shown, saying = [], []
+        def publish(event, data):
+            if data["face"] == "think":  # she speaks on another thread just before this goes out
+                saying.append(threading.Thread(target=bubble.said, args=("greet", None)))
+                saying[0].start(); saying[0].join(0.2)
+            shown.append((data["face"], data["held"]))
+        bubble = MoodBubble(publish, lambda: True, lambda: 0.0)
+        for state in ("idle", "thinking"):
+            bubble.presence(presence(state, "r1"))
+        saying[0].join(5)
+        bubble.presence(presence("done", "r1"))
+        self.assertNotEqual(shown[-1], ("think", True))
 
     def test_hidden_or_dancing_she_shows_nothing(self):
         self.faces(presence())

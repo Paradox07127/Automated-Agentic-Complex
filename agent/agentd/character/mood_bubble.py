@@ -1,4 +1,5 @@
 """The face the bubble over her head shows: what she feels as she says it, what she starts and how it ends."""
+import threading
 import time
 
 # The first list that has a clause's intent or emotion names its face.
@@ -19,6 +20,7 @@ class MoodBubble:
 
     def __init__(self, publish, may, clock=time.time):
         self._publish, self._may, self._clock = publish, may, clock
+        self._lock = threading.Lock()  # _held is of the face that went out last; speech and presence have their own threads
         self._held = False
         self._seen = None  # (run state, body mood, how much waits for the user, the reminders due) of the last presence
         self._told = (None, set())  # a run and the states of it shown
@@ -26,8 +28,9 @@ class MoodBubble:
     def show(self, face, held=False):
         if face is None or not self._may():
             return
-        self._held = held
-        self._publish("mood", {"face": face, "held": held, "at": self._clock()})
+        with self._lock:
+            self._held = held
+            self._publish("mood", {"face": face, "held": held, "at": self._clock()})
 
     def said(self, intent, emotion):
         self.show(DEEDS.get(intent) or FEELINGS.get(emotion) or MANNERS.get(intent))
@@ -47,9 +50,10 @@ class MoodBubble:
         if before is None:
             return
         if state != before[0]:
-            if state != "thinking" and self._held:
-                self._held = False
-                self._publish("mood", {"face": None, "held": False, "at": self._clock()})
+            with self._lock:
+                if state != "thinking" and self._held:
+                    self._held = False
+                    self._publish("mood", {"face": None, "held": False, "at": self._clock()})
             if role["run_id"] is None or role["run_id"] != self._told[0]:
                 self._told = (role["run_id"], set())
             told = self._told[1]
