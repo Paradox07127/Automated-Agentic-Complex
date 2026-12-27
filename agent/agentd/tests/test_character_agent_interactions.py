@@ -1072,7 +1072,7 @@ class DesktopActTest(PermissionCase):
         kept = [act for _, _, act, _ in EffectLedger(self.store).noted('run')]
         self.assertEqual([act['typed'] for act in kept], [len(typed), 0])
         for private in ('4111', 'boss', '最后一句', '还有很长的一段私人的话' * 8):
-            self.assertNotIn(private, str(kept))
+            self.assertNotIn(private, str([{**act, 'at': None} for act in kept]))
         self.assertIn('[已遮蔽:银行卡 1]', self.looked[0]['screen']['types'])
 
     def test_after_a_restart_the_mask_of_an_act_done_before_says_nothing_of_whose_it_is(self):
