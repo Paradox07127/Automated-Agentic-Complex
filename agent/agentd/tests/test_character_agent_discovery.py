@@ -1,4 +1,5 @@
 import json
+import os
 from pathlib import Path
 import sys
 import tempfile
@@ -7,7 +8,7 @@ import unittest
 from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from character_agent.harness.discovery import native_status, runtime_version
+from character_agent.harness.discovery import DiscoveryService, native_status, runtime_version
 from support import program
 
 # A Codex that is not signed in; NEEDS: whether its configuration takes an OpenAI sign-in.
@@ -22,6 +23,45 @@ for line in sys.stdin:
 
 
 class DiscoveryTests(unittest.TestCase):
+    def test_desktop_engines_alongside_standalone_commands(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            for system, codex, claude in (
+                    ("windows", "app/resources/codex.exe", "claude-code/2.1.10/build/claude.exe"),
+                    ("macos", "Applications/Codex.app/Contents/Resources/codex",
+                     "claude-code/2.1.10/claude.app/Contents/MacOS/claude")):
+                home = root / system
+                desktop = {"codex": home / codex, "claude": home / "Claude" / claude}
+                old = home / "Claude" / claude.replace("2.1.10", "2.1.9")
+                commands = {name: home / "bin" / name for name in desktop}
+                for path in [old, *desktop.values(), *commands.values()]:
+                    path.parent.mkdir(parents=True, exist_ok=True)
+                    path.touch()
+                    path.chmod(0o755)
+                os.utime(old, (1e9, 1e9))
+                service = DiscoveryService(path=home / "scan.json")
+                def inspect(candidate):
+                    backend, source, path = candidate
+                    return dict(backend=backend, runtime_source=source, path=str(path))
+
+                def found():
+                    rows = service.scan(refresh=True)["runtimes"]
+                    return [(r["backend"], r["runtime_source"], Path(r["path"])) for r in rows]
+
+                with self.subTest(system=system), patch("infra.platform.OS_NAME", system), \
+                        patch("infra.platform.user_app_dir", return_value=home / "Claude"), \
+                        patch("infra.platform.store_app_folders", return_value=[home]), \
+                        patch.object(Path, "home", return_value=home), \
+                        patch("shutil.which", side_effect=commands.get), \
+                        patch("character_agent.harness.discovery._runnable", lambda p: home in p.parents and p.is_file()), \
+                        patch.object(service, "_inspect", inspect):
+                    self.assertCountEqual(found(), [(b, "app_cli", p) for b, p in desktop.items()] +
+                                          [(b, "local_cli", p) for b, p in commands.items()])
+                    # A shell started from the desktop app can also have its resources on PATH.
+                    commands.clear()
+                    commands["codex"] = desktop["codex"]
+                    self.assertCountEqual(found(), [(b, "app_cli", p) for b, p in desktop.items()])
+
     def test_login_status_never_exports_account_or_token(self):
         completed = type("Result", (), {"returncode": 0, "stdout": "Logged in using ChatGPT as private@example.com",
                                         "stderr": "token not-for-output"})()

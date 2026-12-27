@@ -13,7 +13,7 @@ import tempfile
 import time
 
 from fsutil import atomic_write_json, read_json
-from infra.platform import agent_cli_dirs, run_tree, store_app_folders
+from infra.platform import agent_cli_dirs, desktop_agent_clis, run_tree
 
 from .codex_client import AppServer, app_server_argv, handshake
 from .stdio import RunnerFailure, on_loop, refuse
@@ -180,7 +180,6 @@ class DiscoveryService:
         return login
 
     def _local_candidates(self):
-        home = Path.home()
         result = []
         native, managers = agent_cli_dirs()
         known = {"codex": managers + native, "claude": native + managers}
@@ -190,11 +189,7 @@ class DiscoveryService:
             if entry:
                 paths.insert(0, Path(entry))
             result.extend((backend, "local_cli", path) for path in paths)
-        for directory in (Path("/Applications"), home / "Applications"):
-            result.append(("codex", "app_cli", directory / "Codex.app/Contents/Resources/codex"))
-            result.append(("codex", "app_cli", directory / "ChatGPT.app/Contents/Resources/codex-cli/CodexCLI.app/Contents/MacOS/codex"))
-        # The Store Codex app has no `codex` alias; its CLI sits in a package folder renamed on every update.
-        result.extend(("codex", "app_cli", Path(root) / "app/resources/codex.exe") for root in store_app_folders("OpenAI.Codex_"))
+        result.extend((backend, "app_cli", path) for backend, path in desktop_agent_clis())
         result.extend((backend, "local_cli", Path(path)) for backend, path in self.picked())
         return result
 
@@ -276,7 +271,10 @@ class DiscoveryService:
             candidates = {}
             for backend, source, path in self._local_candidates():
                 if _runnable(path):
-                    candidates.setdefault((backend, path.resolve()), (backend, source, path))
+                    key = backend, path.resolve()
+                    # A desktop app may put its own CLI on PATH.
+                    if source == "app_cli" or key not in candidates:
+                        candidates[key] = backend, source, path
             with self._lock:
                 checks = [self._check(*candidate) for candidate in candidates.values()]
             try:

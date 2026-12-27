@@ -141,6 +141,31 @@ else:
         return [(Path.home() / ".local/bin", "")], [(Path("/opt/homebrew/bin"), ""), (Path("/usr/local/bin"), "")]
 
 
+def desktop_agent_clis():
+    """Only the command-line engines shipped by desktop apps, never their GUI launchers."""
+    claude = user_app_dir("~/Library/Application Support/Claude", "Claude")
+    if OS_NAME == "windows":
+        for root in store_app_folders("OpenAI.Codex_"):
+            yield "codex", Path(root) / "app/resources/codex.exe"
+        patterns = ("claude-code/*/*/claude.exe", "claude-code/*/claude.exe")
+    else:
+        for directory in (Path("/Applications"), Path.home() / "Applications"):
+            yield "codex", directory / "Codex.app/Contents/Resources/codex"
+            yield "codex", directory / "ChatGPT.app/Contents/Resources/codex-cli/CodexCLI.app/Contents/MacOS/codex"
+        patterns = ("claude-code-fixed/*/claude.app/Contents/MacOS/claude",
+                    "claude-code/*/claude.app/Contents/MacOS/claude", "claude-code/*/claude")
+    # Desktop can leave previous builds in place. Probe only the most recently updated executable.
+    builds = {}
+    for pattern in patterns:
+        with suppress(OSError):
+            for path in claude.glob(pattern):
+                with suppress(OSError):
+                    if path.is_file() and os.access(path, os.X_OK):
+                        builds[path] = path.stat().st_mtime_ns
+    if builds:
+        yield "claude", max(builds, key=builds.get)
+
+
 def run_tree(argv, timeout, **options):
     """subprocess.run whose timeout ends the child's whole tree: an npm shim's node keeps the pipes open."""
     with subprocess.Popen(argv, stdout=subprocess.PIPE, stderr=subprocess.PIPE, **options,
