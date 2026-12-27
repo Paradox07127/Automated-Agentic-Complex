@@ -248,7 +248,7 @@ class SwitchesMixin:
         bust = settings["framing"] == "bust"
         with self._switch_lock:
             self.spatial.set_switches({"stay_in_place": bust or settings["stay_mode"] == "stay", "bust_framing": bust,
-                                       "sit_window_top": settings["sit_on_windows"], "hold_window_edge": settings["lean_on_edges"],
+                                       "sit_window_top": settings["sit_on_windows"], "lean_on_edges": settings["lean_on_edges"],
                                        "window_push": settings["allow_window_push"]})
 
     def privacy_preview(self, revoked):

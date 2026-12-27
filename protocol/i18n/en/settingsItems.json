@@ -12,7 +12,7 @@
     "framing": "Framing",
     "sit_on_windows": "Allow Sitting on Window Tops",
     "allow_window_push": "Allow Operator to Nudge Windows",
-    "lean_on_edges": "Allow Leaning on Window Edges",
+    "lean_on_edges": "Allow Peeking from Behind Windows",
     "look_at_cursor": "Look at the Mouse Pointer",
     "drag_inertia": "Drag Inertia",
     "render_secondary_motion": "Hair and Clothing Physics",

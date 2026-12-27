@@ -932,7 +932,7 @@
             "sit_window_top": {
               "type": "boolean"
             },
-            "hold_window_edge": {
+            "lean_on_edges": {
               "type": "boolean"
             },
             "bust_framing": {
@@ -951,7 +951,7 @@
           "required": [
             "stay_in_place",
             "sit_window_top",
-            "hold_window_edge",
+            "lean_on_edges",
             "bust_framing",
             "hold_free_walks",
             "window_push",
@@ -1521,7 +1521,7 @@
         "switches": {
           "stay_in_place": false,
           "sit_window_top": true,
-          "hold_window_edge": true,
+          "lean_on_edges": true,
           "bust_framing": false,
           "hold_free_walks": false,
           "window_push": false,

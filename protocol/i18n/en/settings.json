@@ -652,7 +652,7 @@
       "framing": "graphics camera upper body fixed bust full body framing view",
       "sit": "behavior window sit perch window top",
       "push": "behavior window push drag",
-      "lean": "behavior window edge lean hold edge",
+      "lean": "behavior window edge lean hold edge behind peek",
       "inertia": "drag sway",
       "watch": "facing turn sideways turn around face gaze",
       "mouse": "gaze look cursor mouse follow",

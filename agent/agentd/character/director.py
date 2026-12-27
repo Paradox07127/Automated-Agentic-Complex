@@ -5,7 +5,7 @@ import math
 
 import c1
 from character.behavior import POINTS
-from character.routine import ACTS, FILLER, WINDOW_TOP
+from character.routine import ACTS, WINDOW_TOP
 from observation.body_state import settled
 from observation.facing_decisions import GLANCE_LEASE
 from observation.session_focus import ACCOMPANY, ATTEND
@@ -28,10 +28,8 @@ EYES = ("eyes", "head")
 TICKED = {"idle": (("full_body",), ("speech_start",)),
           "observe": (EYES, ("focus_change", "target_gone")),
           "short_walk": (("full_body",), ("user_drag",)),
-          "sit": (("full_body", "contact"), ("target_gone", "user_drag")),
-          "hold_window_edge": (("full_body", "contact"), ("target_gone", "user_drag"))}
+          "sit": (("full_body", "contact"), ("target_gone", "user_drag"))}
 RIM_SETTLE = 1.5  # seconds the rim must have been near
-TOUCH_FOR = (2.0, 4.0)  # seconds her hand rests on a window side she stopped beside
 RIM_LEASE = 6.0  # the Companion only renews while the edge remains usable
 POSTURE = ("full_body", "contact")
 REST_EXITS = ("speech_start", "session_state", "user_typing", "user_drag")
@@ -47,7 +45,6 @@ STAGE_SHARE = 0.25  # share of her other short walks that go to a spot of the st
 SPOT_ACROSS = 0.8  # how far to either side a drawn spot lies, in shares of half the ground's width at its depth
 SPOT_DEPTH = 2.5  # metres behind the front line a drawn spot lies at most
 SPOT_NEAR = 0.5  # metres on the ground from her within which a drawn spot is drawn once more
-PARKED = ("short_walk", "hold_window_edge")
 RETURN_FACE = 10.0  # seconds she faces the user on a return
 SEATED_POSTURES = ("sit", "floor", "lie")
 THINK_SPELL = (60.0, 120.0)  # seconds she thinks while a session works before a relax spell, uniform
@@ -110,8 +107,8 @@ def _speech(s):
     return s["user_speaking"] or s["voicing"]
 
 
-def _window(window_id, side=None):
-    return {"kind": "window", "window_id": window_id, "side": side}
+def _window(window_id):
+    return {"kind": "window", "window_id": window_id, "side": None}
 
 
 def _target_key(kind, target):
@@ -650,22 +647,12 @@ class Director:
             self.routine.take(now, WINDOW_TOP, behavior_id)
         return admitted
 
-    def touch(self, window_id, side, s, now):
-        """Her hand rests for a moment on the window side she stopped beside, if she has nothing else to do."""
-        target, plan = _window(window_id, side), self.routine.plan
-        chooser = self.port.chooser
-        if self.level in ("routine", "idle") and not self._meeting and (plan is None or plan["name"] in (FILLER, "observe")) \
-                and (chooser is None or chooser.ready()) and self._free(s, now, "hold_window_edge", target):
-            self._offer(self._tick_spec("hold_window_edge", target, "window_touch", self.rng.uniform(*TOUCH_FOR), None), s, now)
-
     def _edge_walk(self, s, now):
         edge = self._edge
         if edge is None or not edge["pending"]:
             return
         spec = _spec("short_walk", dict(EDGE), "decision", "stage_quiet", 0, ("full_body",), ("user_drag",), 60.0)
-        types = {r["behavior"]["type"] for r in self.port.active.values()}
         parked = "seated" if self.port.posture() in SEATED_POSTURES \
-            else "holding_edge" if "hold_window_edge" in types \
             else "unsupported" if self.port.unsupported("short_walk", EDGE) \
             else "switch_off" if self.port.forbidden("short_walk", EDGE) else None
         if parked is not None:
@@ -793,12 +780,9 @@ class Director:
         mine = not guiding["walked"]
         away = abs(spot["x"] - here) > body["w"] * NEAR and abs(stand - here) > body["w"] * NEAR \
             or bool(span) and abs(spot["x"] - here) >= span * FAR
-        kept = [r["behavior"]["type"] for r in active if r["behavior"]["type"] in PARKED + ("sit",)
-                and (_guided(r) or r["behavior"]["type"] != "short_walk")]
-        if not seated and kept:
-            if mine and away and any(r["behavior"]["type"] == "hold_window_edge" for r in active):
-                guiding["beyond"] = True
-            return None if set(kept) == {"hold_window_edge"} else False
+        if not seated and any(r["behavior"]["type"] == "sit" or r["behavior"]["type"] == "short_walk" and _guided(r)
+                              for r in active):
+            return False
         if not mine or scene["her"] not in ("free", "attached"):
             return stays
         target = {"kind": "point", "x": stand, "y": spot["y"], "display_id": window["display_id"]}
@@ -828,9 +812,9 @@ class Director:
         return reason == "unsupported"
 
     def leavable(self, later=False):
-        """Her floor sit, or the window seat or edge her routine chose, when she can leave it now (later: or once what plays
+        """Her floor sit, or the window seat her routine chose, when she can leave it now (later: or once what plays
         over it ends), else None. The renderer brings her down from a window without a clip of hers."""
-        held = next((r for r in self.port.active.values() if r["behavior"]["type"] in ("sit", "hold_window_edge")), None)
+        held = next((r for r in self.port.active.values() if r["behavior"]["type"] == "sit"), None)
         if self._rose is not None or held is None or held.get("exiting") \
                 or not later and (held["phase"] != "running" or self.port.performing()):
             return None
@@ -1028,11 +1012,11 @@ class Director:
                     self._hand_over(behavior["behavior_id"], renewal)
 
     def _free(self, s, now, kind, target):
-        own = kind in PARKED or kind == "sit" and target is not None
+        own = kind == "short_walk" or kind == "sit" and target is not None
         if self._barred(kind, target, now) or self.port.forbidden(kind, target) \
                 or self.port.typing_bars(_spec(kind, target, "tick", None, 0, (), (), None), s) \
                 or self._target_held(kind, target) \
-                or kind in PARKED and self._edge is not None \
+                or kind == "short_walk" and self._edge is not None \
                 or own and self.port.gave_way(now) \
                 or own and self.port.switches.get("hold_free_walks") \
                 or not self._reachable(kind, target):
@@ -1049,13 +1033,10 @@ class Director:
 
     def _reachable(self, kind, target):
         places = self.port.body_state.places
-        if places is None or kind not in ("sit", "hold_window_edge"):
+        if places is None or kind != "sit":
             return True
         if kind == "sit" and target is None:
             return places["floor_seat"]
-        if kind == "hold_window_edge":
-            return any(e["window_id"] == target["window_id"] and e["side"] == target["side"] and e["reach"]
-                       for e in places["edges"])
         return any(t["window_id"] == target["window_id"] and t["sit"] for t in places["window_tops"])
 
     def _target_held(self, kind, target):
@@ -1064,8 +1045,6 @@ class Director:
 
     def _tick_spec(self, kind, target, event, lifetime, act):
         channels, exits = TICKED[kind]
-        if kind == "hold_window_edge":
-            channels = ("full_body", f"{target['side']}_hand", "contact")
         return _spec(kind, target, "tick", event, 0, channels, exits, lifetime, act=act)
 
     def _choices(self, s, now):
@@ -1085,12 +1064,10 @@ class Director:
                 self._step = roomy and {"kind": "step", "side": self.rng.choice(roomy),
                                         "strides": round(self.rng.uniform(*STRIDES), 2), "returns": returns}
         targets = {"idle": [None], "observe": [], "short_walk": [dict(self._step)] if self._step else [],
-                   "sit": [None], "hold_window_edge": []}
+                   "sit": [None]}
         if window_id is not None:
             targets["observe"].append(_window(window_id))
             targets["sit"].append(_window(window_id))
-            sides = ("left", "right") if self.port.body_state.known else (self.rng.choice(("left", "right")),)
-            targets["hold_window_edge"] += [_window(window_id, side) for side in sides]
         if places is not None and any(t["window_id"] == DOCK_WINDOW_ID for t in places["window_tops"]):
             targets["sit"].append(_window(DOCK_WINDOW_ID))
         free = {kind: [t for t in found if self._free(s, now, kind, t)] for kind, found in targets.items()}

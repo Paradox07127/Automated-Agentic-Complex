@@ -221,18 +221,38 @@ class WalkTest(WindowSceneCase):
         self.assertTrue({"deep_give_way", "full_cover_give_way"} & set(whys), whys)
         self.assertEqual([m for m in self.registry.intents_since(0) if m.get("event") == "behavior_cancel"], [])
 
-    def test_a_window_side_she_stops_beside_gets_her_hand_for_a_moment_once(self):
+    def stays(self, middle, start=0.4, seconds=60, holder=lambda t: None):
+        """Whether she leans at each 0.1 s of a stay at `middle` beside or behind REAR."""
+        leans, had = [], "unset"
+        for n in range(round(seconds * 10)):
+            if holder(n / 10) != had:
+                had = holder(n / 10)
+                self.body_state(had)
+            leans.append(self.post(start + n / 10, scene([REAR], body=at(middle)))["pose"]["peek"] != 0)
+        return leans
+
+    def test_beside_a_window_she_neither_leans_nor_takes_hold_of_it(self):
+        self.sp.director.routine.choose = lambda *a: None
+        self.body_state(None)
+        self.sp.poll()
+        self.assertNotIn(True, self.stays(215))
+        self.assertEqual([m for m in self.registry.intents_since(0) if m.get("type") == "hold_window_edge"], [])
+
+    def test_behind_a_window_she_leans_out_once_until_she_comes_out_and_goes_behind_again(self):
         for on in (True, False):
             with self.subTest(on=on):
                 self.setUp()
-                self.switches(hold_window_edge=on)
-                self.sp.director.routine.choose = lambda *a: None
-                self.body_state(None)
-                self.sp.poll()
-                replies = [self.post(n * 0.1, scene([REAR], body=at(215))) for n in range(20)]
-                self.assertEqual({r["pose"]["push"] for r in replies}, {0})
-                held = [m for m in self.registry.intents_since(0) if m.get("type") == "hold_window_edge"]
-                self.assertEqual([(m["target"]["window_id"], m["target"]["side"], m["priority"]) for m in held],
-                                 [(500, "left", 0)] if on else [])
-                for m in held:
-                    self.assertTrue(2.0 <= m["expires_at_ms"] / 1000 - DAY <= 4.5)
+                self.switches(lean_on_edges=on)
+                for start in (0, 100):
+                    self.walk_in(start)
+                    leans = self.stays(250, start + 0.1)
+                    self.assertEqual(sum(b and not a for a, b in zip([False] + leans, leans)), int(on))
+                    self.assertTrue(20 <= sum(leans) <= 41 if on else not any(leans), sum(leans))
+                    self.post(start + 70, scene([REAR], body=at(100)))
+
+    def test_what_else_takes_her_body_ends_the_lean_for_this_stay_and_none_starts_over_it(self):
+        self.walk_in()
+        leans = self.stays(250, 0.1, holder=lambda t: "agent" if t < 5 or 6 <= t < 7 else None)
+        self.assertNotIn(True, leans[:50], "a clip of hers plays")
+        self.assertTrue(leans[59])
+        self.assertNotIn(True, leans[60:])

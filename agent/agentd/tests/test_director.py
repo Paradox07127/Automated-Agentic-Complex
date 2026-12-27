@@ -298,7 +298,7 @@ class AskedRiseTest(DirectedCase):
 
 
 class AskedLeaveTest(DirectedCase):
-    """On a window's top or side she went to by herself, what the user asked for brings her down or has her let go first."""
+    """On a window's top she went to by herself, what the user asked for brings her down first."""
 
     def report(self, holder, *blocks):
         self.rev = getattr(self, "rev", 1) + 1
@@ -310,33 +310,31 @@ class AskedLeaveTest(DirectedCase):
         return {"walk": {**{k: v for k, v in asked.items() if k != "action"}, **walk}, "motion": asked}
 
     def moves(self):
-        return [m["behavior_id"] for m in self.sent if m["type"] in ("sit", "hold_window_edge", "short_walk", "perform")]
+        return [m["behavior_id"] for m in self.sent if m["type"] in ("sit", "short_walk", "perform")]
 
     def test_she_leaves_the_place_of_her_routine_and_then_does_what_was_asked(self):
-        # what the renderer reports from the cancel on: the fall and the landing, or the hand that opens
-        for place, holder, leaving in (("window_top", "window_seat", ("drag", "local")), ("window_edge", "edge", ("edge",))):
-            for name in ("walk", "motion"):
-                with self.subTest(place=place, act=name):
-                    self.setUp()
-                    self.connect("demo", {"short_walk@stage": True})
-                    self.do(place)
-                    [held] = self.moves()
-                    self.report(holder)
-                    del self.unity[held]
-                    self.s.update(speaking=True, line_id="l-1")
-                    self.assertEqual((self.spatial.can_rise(), self.spatial.offer(self.acts()[name])), (True, (True, None)))
-                    self.flush()
-                    self.assertEqual([c[1] for c in self.cancels() if c[0] == held], ["expired"])
-                    for report in leaving:
-                        self.report(report)
-                        self.do((place, "walk"))
-                    self.receipt(held, "cancelled")
-                    self.do((place, "walk"))
-                    self.assertEqual(self.moves(), [held], "the renderer still has her on the way")
-                    self.report(None)
-                    self.step()
-                    self.assertEqual(self.moves(), [held, self.acts()[name]["behavior_id"]])
-                    self.assertValid()
+        for name in ("walk", "motion"):
+            with self.subTest(act=name):
+                self.setUp()
+                self.connect("demo", {"short_walk@stage": True})
+                self.do("window_top")
+                [held] = self.moves()
+                self.report("window_seat")
+                del self.unity[held]
+                self.s.update(speaking=True, line_id="l-1")
+                self.assertEqual((self.spatial.can_rise(), self.spatial.offer(self.acts()[name])), (True, (True, None)))
+                self.flush()
+                self.assertEqual([c[1] for c in self.cancels() if c[0] == held], ["expired"])
+                for report in ("drag", "local"):  # the fall and the landing
+                    self.report(report)
+                    self.do(("window_top", "walk"))
+                self.receipt(held, "cancelled")
+                self.do(("window_top", "walk"))
+                self.assertEqual(self.moves(), [held], "the renderer still has her on the way")
+                self.report(None)
+                self.step()
+                self.assertEqual(self.moves(), [held, self.acts()[name]["behavior_id"]])
+                self.assertValid()
 
     def test_the_user_s_drag_as_she_comes_down_drops_it(self):
         self.connect("demo", {"short_walk@stage": True})
@@ -402,7 +400,7 @@ class FullscreenTest(DirectedCase):
         sent = len(self.sent)
         for second in range(600):
             self.run_clock(1)
-            self.do(("walk", "window_top", "window_edge", "quiet_sit"), 0, fullscreen=True)
+            self.do(("walk", "window_top", "quiet_sit"), 0, fullscreen=True)
             walk = next((m for m in self.sent if m["behavior_id"] in self.unity and m["type"] == "short_walk"), None)
             if walk is not None and second > 10:
                 self.receipt(walk["behavior_id"], "completed")

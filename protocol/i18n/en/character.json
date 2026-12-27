@@ -83,7 +83,7 @@
       "sit": "Sits on the top edge of windows",
       "push": "Nudges a window a little when you drop the Operator against its side; this needs Accessibility permission",
       "pushWindows": "Nudges a window a little when you drop the Operator against its side",
-      "lean": "Holds onto a window when near its edge",
+      "lean": "Holds the edge of a window and leans out when stopping behind it",
       "mouse": "Eyes follow the pointer",
       "inertia": "The body sways as you drag",
       "importedPhysics": "In imported dances and motions, generated motions, and video mocap, prevents clothes and hair from clipping into the body so they drape naturally and sway with motion",

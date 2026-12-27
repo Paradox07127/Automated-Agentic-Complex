@@ -7,7 +7,7 @@ target: {"page":"settings","group":"desktop","item":"beh.sit"}
 related: move, behavior, camera, click-through
 ---
 
-She treats your windows as furniture on the desktop: she sits on them, holds on to them and peeks out from behind them. When she is in your way, she moves aside by herself. Everything except pushing windows is on by default.
+She treats your windows as furniture on the desktop: she sits on them, or holds their edge and peeks out from behind them. When she is in your way, she moves aside by herself. Everything except pushing windows is on by default.
 
 ## What she does
 
@@ -16,10 +16,9 @@ The switches are under **Window Interaction** in [Settings › Desktop](app:sett
 | What she does | Set by | Default |
 | --- | --- | --- |
 | Sits on top of a window by herself, and moves with it when the window moves | [Allow Sitting on Window Tops](app:settings/desktop/beh.sit) | On |
-| Hooks her fingers on the edge of a window for a few seconds when she stops beside it | [Allow Leaning on Window Edges](app:settings/desktop/beh.lean) | On |
+| Holds the edge of a window and leans out for a few seconds when she stops behind it, once each time she goes there | [Allow Peeking from Behind Windows](app:settings/desktop/beh.lean) | On |
 | When you put her at the side of a window, she pushes the window a little | [Allow Operator to Nudge Windows](app:settings/desktop/beh.push) | Off |
 | Her body swings while you drag her | [Drag Inertia](app:settings/behavior/beh.inertia) | On |
-| Walks a little way behind a window, then leans out from the side | No switch of its own | On |
 
 She also sits on the Dock (on Windows, the taskbar) if it is at the bottom of the screen and does not hide automatically.
 
@@ -29,7 +28,7 @@ Drag her and let go on the top edge of a window. She sits there until you drag h
 
 When she sits on a window by herself, she fades out where she is, then fades in on top of the window. When she gets down, or when that window is closed or minimized, she drops back to the bottom edge of the screen.
 
-When she went to a window top or a window edge by herself and you ask her in the chat to come over or to do a motion, she first gets down or lets go, and then does it. From where you put her she does not come when asked; drag her away when you want her to leave.
+When she went to a window top by herself and you ask her in the chat to come over or to do a motion, she first gets down, and then does it. From where you put her she does not come when asked; drag her away when you want her to leave.
 
 ## Let her push windows
 
@@ -72,7 +71,7 @@ All of this is automatic; there is no switch. Reminders during full screen use s
 
 ## Common questions
 
-**She never sits on windows or peeks out**: Check whether [Movement Mode](app:settings/desktop/beh.stay) is **Stay in Place**, and whether Framing is **Upper Body**. She also does not get up on a window while you type.
+**She never sits on windows or peeks out**: Check the switches of the two rows above, then whether [Movement Mode](app:settings/desktop/beh.stay) is **Stay in Place**, and whether Framing is **Upper Body**. She also does not get up on a window while you type.
 
 **She cannot push windows**: First check the switch and, on a Mac, **Accessibility**. Then check whether the window is maximized. When you let go, she must stand at the side of the window, not in the middle.
 

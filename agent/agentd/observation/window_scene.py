@@ -4,9 +4,9 @@ import random
 import threading
 import time
 
-PEEK_AFTER = 0.28  # seconds of side contact before she leans out from behind a window or her hand goes to its side
-TOUCH_REACH = 0.28  # standing body heights from her middle line to a side her hand rests on for a moment
-PEEK_HOLD, PEEK_REST = (2.0, 4.0), (3.0, 6.0)  # seconds a peek lasts, then she stands back before the next
+PEEK_AFTER = 0.28  # seconds of side contact, her body free, before she leans out from behind a window
+PEEK_HOLD = (2.0, 4.0)  # seconds the one peek of a stay behind a window lasts
+PEEK_RECHECK = 0.25  # seconds between observations while she leans: what takes her body ends it
 PEEK_KEEP = 0.5  # seconds a started peek outlasts its contact
 PEEK_SLACK = 0.08  # her widths her middle line may come back past the edge
 PEEKING = frozenset(("behind", "peek"))
@@ -136,7 +136,7 @@ class WindowScene:
         self._anchor, self._behind, self._last = None, True, None
         self._contact = self._brace = self._full_since = self._giving = self._giving_why = None
         self._was = None
-        self._beside = None  # the side she stands still beside, and whether her hand was offered it
+        self._peeked = None  # the window she is behind, once she leaned out from it
 
     def state(self, window_id):
         with self._lock:
@@ -176,6 +176,11 @@ class WindowScene:
         """Spatial calls it under its lock; this lock is never held while Spatial is called."""
         with self._lock:
             return self._sent is not None
+
+    def leaning(self):
+        """As covering, under Spatial's lock."""
+        with self._lock:
+            return self._contact is not None and self._contact["on"]
 
     def body_action(self, body):
         kind, phase, window_id = body["kind"], body["phase"], body["window_id"]
@@ -230,7 +235,6 @@ class WindowScene:
                 if front not in (None, self._front) and _far(scene, self._front):
                     focused = self._front
             reply, rim, end_seat = self._decide(scene, ctx, now)
-            touch = self._touch(scene, ctx, now, reply)
             sent = reply["covered"] and _key(reply["covered"])
             if sent != self._sent:
                 self._sent, self._answer, self._sent_at = sent, None, now
@@ -247,8 +251,6 @@ class WindowScene:
         if end_seat:
             self.spatial.end_window_seat()
         self.spatial.window_rim(rim)
-        if touch is not None:
-            self.spatial.window_touch(*touch)
         self.spatial.director.guide_scene(previous, scene)
         if focused is not None:
             self.spatial.user_focus(focused)
@@ -354,7 +356,7 @@ class WindowScene:
         self._last = [_key(w) for w in windows]
         self._anchor = anchor and _key(anchor)
         if anchor is None:
-            self._contact = self._brace = None
+            self._contact = self._brace = self._peeked = None
         return anchor
 
     def _approach(self, scene, ctx, heading):
@@ -494,35 +496,8 @@ class WindowScene:
         reply["covered"], reply["why"] = _covered(window), "partial_give_way"
         recheck.append(self._left(window, ctx, now))
 
-    def _touch(self, scene, ctx, now, reply):
-        """(window id, side) of the side she just stopped beside, once, or None."""
-        if scene is None or scene["her"] != "free" or scene["window_drag"] or ctx["typing"] or ctx["bust"] or ctx["walking"] \
-                or reply["covered"] or self._contact or reply["why"] not in ("front", "rest"):
-            self._beside = None
-            return None
-        body = scene["body"]
-        middle = body["x"] + body["w"] / 2
-        for window in scene["windows"]:
-            side = side_contact(body, window)
-            if side is None or not 0 < -_rim(scene, window, side, body)["x"] * side["sign"] <= TOUCH_REACH:
-                continue
-            key, beside = (_key(window), side["sign"]), self._beside
-            if beside is None or beside["key"] != key or abs(beside["middle"] - middle) > body["w"] * STEP:
-                beside = self._beside = {"key": key, "middle": middle, "since": now, "told": False}
-            if beside["told"]:
-                return None
-            left = PEEK_AFTER - (now - beside["since"])
-            if left > 0:
-                reply["recheck_s"] = round(max(left, 0.01) if reply["recheck_s"] is None else min(left, reply["recheck_s"]), 3)
-                return None
-            beside["told"] = True
-            return window["window_id"], "left" if side["sign"] < 0 else "right"
-        self._beside = None
-        return None
-
     def _peek(self, scene, ctx, now, anchor, reply, recheck):
         body = scene["body"]
-        boundary = anchor["order"] + 1 if self._behind else 0
         if reply["why"] == "rest":
             reply["why"] = "behind" if self._behind else "front"
         near = [(w, s) for w in scene["windows"] if w["order"] <= anchor["order"]
@@ -536,28 +511,38 @@ class WindowScene:
             reply["why"] = "brace"
             recheck.append(brace["until"] - now)
             return
-        middle, c = body["x"] + body["w"] / 2, self._contact
-        if c is not None and (reply["covered"] is not None or c["key"][0] in (self._giving, self._partial_sent)):
-            c = self._contact = None
-        slack = PEEK_SLACK * body["w"] if c is not None else 0
-        contact = next(((w, s) for w, s in near if w["order"] < boundary and reply["covered"] is None
-                        and _key(w) not in (self._giving, self._partial_sent)
+        key, c = _key(anchor), self._contact
+        if self._peeked == key or not ctx["lean"] or not self._behind or reply["covered"] is not None \
+                or key in (self._giving, self._partial_sent):
+            self._contact = None
+            return
+        if not ctx["free"]:
+            self._contact = None
+            if c is not None and c["on"]:
+                self._peeked = key
+            return
+        middle, slack = body["x"] + body["w"] / 2, PEEK_SLACK * body["w"] if c is not None else 0
+        contact = next(((w, s) for w, s in near if (c is None or c["key"] == (_key(w), s["sign"]))
                         and w["frame"]["x"] - slack <= middle <= w["frame"]["x"] + w["frame"]["w"] + slack), None)
         if contact is None and (c is None or now - c["seen"] >= PEEK_KEEP or not near):
             self._contact = None
+            if c is not None and c["on"]:
+                self._peeked = key
             return
         if contact is not None:
             window, side = contact
-            key = (_key(window), side["sign"])
-            if c is None or c["key"] != key:
-                c = self._contact = {"key": key, "on": False, "until": now + PEEK_AFTER}
+            if c is None:
+                c = self._contact = {"key": (_key(window), side["sign"]), "on": False, "until": now + PEEK_AFTER}
             c.update(seen=now, side=side, rim=_rim(scene, window, side, body))
         else:
             recheck.append(PEEK_KEEP - (now - c["seen"]))
         if now >= c["until"]:
-            c["on"] = not c["on"]
-            c["until"] = now + self.rng.uniform(*(PEEK_HOLD if c["on"] else PEEK_REST))
+            if c["on"]:
+                self._peeked, self._contact = key, None
+                return
+            c.update(on=True, until=now + self.rng.uniform(*PEEK_HOLD))
         if c["on"]:
             reply["pose"].update(peek=_lean(c["side"], body), rim=c["rim"])
             reply["why"] = "peek"
+            recheck.append(PEEK_RECHECK)
         recheck.append(c["until"] - now)

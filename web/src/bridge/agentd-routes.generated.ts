@@ -883,7 +883,7 @@ export interface DiagStateResponse {
     switches: {
       stay_in_place: boolean;
       sit_window_top: boolean;
-      hold_window_edge: boolean;
+      lean_on_edges: boolean;
       bust_framing: boolean;
       hold_free_walks: boolean;
       window_push: boolean;

@@ -12,7 +12,7 @@
     "framing": "展示方式",
     "sit_on_windows": "允许坐在窗口顶部",
     "allow_window_push": "允许{{ta}}轻推窗口",
-    "lean_on_edges": "允许扶靠窗口边缘",
+    "lean_on_edges": "允许从窗口后面探头",
     "look_at_cursor": "鼠标视线跟随",
     "drag_inertia": "拖动惯性",
     "render_secondary_motion": "头发与衣物物理模拟",

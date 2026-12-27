@@ -40,7 +40,7 @@ class RowTest(test_spatial.SpatialCase):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         self.wear(MotionChooser(greeting_pack(tmp.name)))
-        self.connect("aster", {"face": True, "sit": True, "listen": True, "hold_window_edge": True})
+        self.connect("aster", {"face": True, "sit": True, "listen": True})
         self.returning = Return(self.spatial, lambda: self.greet, clock=lambda: self.now)
         self.spatial.consumed.seen = self.returning.ended
         self.run_clock(1)
@@ -66,17 +66,14 @@ class RowTest(test_spatial.SpatialCase):
         [wave] = [at for c, at in shown if c == "wave"]
         self.assertGreaterEqual(next(at for c, at in shown if c == "point") - wave, 2.0)
 
-    def test_in_her_seat_she_looks_up_and_waves_and_at_a_window_s_edge_she_looks_up_and_both_stay(self):
-        for act, kind, gestures in (("quiet_sit", "sit", ["wave"]), ("window_edge", "hold_window_edge", [])):
-            with self.subTest(act):
-                self.setUp()
-                self.do(act)
-                self.run_clock(3)
-                [place] = [m["behavior_id"] for m in self.sent if m["type"] == kind]
-                look, *waves = self.back(150)
-                self.assertEqual((look["type"], look["target"]), ("listen", {"kind": "user"}))
-                self.assertEqual([(m["clip"]["id"], m["layer"], m["within"]) for m in waves], [(c, "overlay", place) for c in gestures])
-                self.assertIn(place, self.unity)
+    def test_in_her_seat_she_looks_up_and_waves_and_stays(self):
+        self.do("quiet_sit")
+        self.run_clock(3)
+        [place] = [m["behavior_id"] for m in self.sent if m["type"] == "sit"]
+        look, wave = self.back(150)
+        self.assertEqual((look["type"], look["target"]), ("listen", {"kind": "user"}))
+        self.assertEqual((wave["clip"]["id"], wave["layer"], wave["within"]), ("wave", "overlay", place))
+        self.assertIn(place, self.unity)
 
     def test_on_a_seat_the_user_put_her_on_she_looks_up_and_waves_too(self):
         self.spatial.body_report({**test_spatial.BODY, "rev": 2, "holder": "window_seat"})

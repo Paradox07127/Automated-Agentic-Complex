@@ -27,12 +27,12 @@ RETURN_LOOK = 5.0  # seconds she looks up at the user on a return she does not s
 GAVE_WAY_REST = 9.0  # seconds after a cover in which she starts no walk or window seat of her own
 TAKEN = ("drag", "user", "local", "pose")
 SEATS = ("seat", "window_seat")
-LEAVING = ("edge", "drag", "local")  # holders after a window behavior was cancelled: her hand opens, or she falls and lands
+LEAVING = ("drag", "local")  # holders after a seat on a window was cancelled: she falls and lands
 KEPT = 64
 CLIPS_OPEN = 32
 ASKED_WAIT_MAX = 60  # seconds past its lifetime an asked offer waits for a walk or a clip over her seat
 STAY_WITHIN = 0.5  # metres to each side a motion may take her while stay_in_place holds
-DEFAULT_SWITCHES = {"stay_in_place": False, "sit_window_top": True, "hold_window_edge": True, "bust_framing": False,
+DEFAULT_SWITCHES = {"stay_in_place": False, "sit_window_top": True, "lean_on_edges": True, "bust_framing": False,
                     "window_push": False, "hold_free_walks": False, "weapon_hidden": False}
 OUTCOMES = {"completed": "done", "cancelled": "interrupted", "rejected": "rejected", "blocked": "blocked",
             "expired": "expired"}
@@ -40,8 +40,7 @@ SEAT_COVERED = "covered"
 BODY = ("full_body", "contact")
 TASK = ("session", "agent", "decision")
 SPOKEN = ("speech", "agent")
-CONTACT = ("sit", "hold_window_edge")
-HELD = (*CONTACT, "short_walk")
+HELD = ("sit", "short_walk")
 IN_PLACE = ("face", "idle", "think", "listen", "accompany")
 BLOCKING = ("offstage",)
 CONSUMING = BLOCKING + ("quiet",)
@@ -218,17 +217,13 @@ class Spatial:
         with self._lock:
             self.director.window_rim(target, self.clock())
 
-    def window_touch(self, window_id, side):
-        with self._lock:
-            if self._seen is not None:
-                self.director.touch(window_id, side, self._seen, self.clock())
-
     def window_context(self):
         with self._lock:
             seen, switches = self._seen or {}, self.switches
             return {"typing": bool(seen.get("typing")), "stay": switches["stay_in_place"],
                     "bust": switches.get("bust_framing", False), "seated": self._sit() is not None,
-                    "push": switches.get("window_push", False), "walking": self.body_state.holder == "walk"}
+                    "push": switches.get("window_push", False), "walking": self.body_state.holder == "walk",
+                    "free": self.body_state.holder is None, "lean": switches["lean_on_edges"]}
 
     def trace_window(self, attrs):
         with self._lock:
@@ -606,7 +601,7 @@ class Spatial:
 
     def holds_posture(self):
         with self._lock:
-            return self.body_state.holder in SEATS or any(r["behavior"]["type"] in CONTACT for r in self.active.values())
+            return self.body_state.holder in SEATS or any(r["behavior"]["type"] == "sit" for r in self.active.values())
 
     def _contended(self, spec, lapsed=()):
         """Under the lock: admit's busy. An expired sit owns its channels until the renderer has stood her up."""
@@ -911,12 +906,12 @@ class Spatial:
                 self._enter = False
                 chooser.at(now)
                 chooser.drop("character.enter")
-                if self.posture() in SEATED_POSTURES or any(r["behavior"]["type"] == "hold_window_edge" for r in self.active.values()):
+                if self.posture() in SEATED_POSTURES:
                     look = _spec("listen", {"kind": "user"}, "user", "user_return", 1, EYES, (), RETURN_LOOK)
                     if self._send(look, s, now)[0]:
                         ran("look")()
                     own = self.body_state.holder in SEATS and not any(r["behavior"]["type"] == "sit" for r in self.active.values())
-                    wave = chooser.greet_seated() if own or self._open_sit() is not None else None  # an edge has her hands
+                    wave = chooser.greet_seated() if own or self._open_sit() is not None else None
                     if wave is not None:
                         wave.ask = Ask("intent", "greet", ran=ran("welcome"))
                         self._put(wave, s, now)
@@ -1096,7 +1091,7 @@ class Spatial:
         if self.stage() == "offstage" or self.body_taken() or self._yields() \
                 or (self._open_sit() is None if self._seated else self._held()):
             return "stage"
-        return "speech" if self.speaking(s) and not self.chooser.speaking else None
+        return "speech" if self.speaking(s) and not self.chooser.speaking or self.window_scene.leaning() else None
 
     def _held(self):
         """Under the lock: whether something else than a clip of the chooser's has her body."""
@@ -1268,7 +1263,6 @@ class Spatial:
         switches = self.switches
         return switches["stay_in_place"] and kind == "short_walk" \
             or not switches["sit_window_top"] and kind == "sit" and target is not None and target["kind"] == "window" \
-            or not switches["hold_window_edge"] and kind == "hold_window_edge" \
             or switches.get("bust_framing", False) and kind in ("short_walk", "sit")
 
     def typing_bars(self, spec, s):

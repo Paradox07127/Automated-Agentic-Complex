@@ -30,10 +30,6 @@ class BodyState:
             return self._state, self._changes
 
     @property
-    def known(self):
-        return self._state is not None
-
-    @property
     def holder(self):
         state = self._state
         return None if state is None else state["holder"]

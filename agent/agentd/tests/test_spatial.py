@@ -36,7 +36,7 @@ BODY = {"rev": 1, "at_ms": 1, "holder": None, "user_dances": False, "blocks": []
     "edges": [{"window_id": 101, "generation": 1, "side": side, "reach": True, "why": None} for side in ("left", "right")],
     "walk": {"left_pt": 0, "right_pt": 1000, "free_left": 100, "free_right": 100}}}
 MOTION = {"id": "gm-0123456789abcdef", "package": "demo@1.0.0", "length_s": 4.0, "travels": True}
-SWITCHES = {"stay_in_place": False, "sit_window_top": True, "hold_window_edge": True}
+SWITCHES = {"stay_in_place": False, "sit_window_top": True, "lean_on_edges": True}
 
 
 def situation(**over):
@@ -293,8 +293,7 @@ class SwitchTest(SpatialCase):
     def test_each_switch_rules_out_its_types(self):
         allowed = self.ticks(SWITCHES)
         for switch, banned in (("stay_in_place", lambda m: m["type"] == "short_walk"),
-                               ("sit_window_top", lambda m: m["type"] == "sit" and m["target"]),
-                               ("hold_window_edge", lambda m: m["type"] == "hold_window_edge")):
+                               ("sit_window_top", lambda m: m["type"] == "sit" and m["target"])):
             with self.subTest(switch):
                 self.assertTrue([m for m in allowed if banned(m)])
                 sent = self.ticks({**SWITCHES, switch: not SWITCHES[switch]})
@@ -303,8 +302,8 @@ class SwitchTest(SpatialCase):
 
     def test_a_character_switch_cancels_every_running_behavior(self):
         self.use(Prefer("left"))
-        self.do("window_edge")
-        self.step(user_speaking=True)  # listen runs beside the hold: no shared channel
+        self.do("window_top")
+        self.step(user_speaking=True)  # listen runs beside the seat: no shared channel
         running = [b["behavior_id"] for b in self.spatial.running()]
         self.assertEqual(len(running), 2)
         self.generation = 4
@@ -473,19 +472,19 @@ class SwitchServerTest(ServerCase):
         shown = {"visible": True, "reason": None}
         switches = lambda: {k for k, on in self.request("GET", "/diag/state")[1]["behavior"]["switches"].items() if on}  # noqa: E731
         self.server.spatial.set_switches({"stay_in_place": True})
-        saved = {"stay_in_place", "sit_window_top", "hold_window_edge"}
+        saved = {"stay_in_place", "sit_window_top", "lean_on_edges"}
         self.assertEqual(self.request("PUT", "/avatar/visibility", {**shown, "dock_open": True, "weapon_hidden": True})[0], 200)
         self.assertEqual(switches(), saved | {"hold_free_walks", "weapon_hidden"})
         self.server.spatial.set_switches({"stay_in_place": False})
-        self.assertEqual(switches(), {"sit_window_top", "hold_window_edge", "hold_free_walks", "weapon_hidden"})
+        self.assertEqual(switches(), {"sit_window_top", "lean_on_edges", "hold_free_walks", "weapon_hidden"})
         self.assertEqual(self.request("PUT", "/avatar/visibility", shown)[0], 200)
-        self.assertEqual(switches(), {"sit_window_top", "hold_window_edge"})
+        self.assertEqual(switches(), {"sit_window_top", "lean_on_edges"})
 
     def test_her_body_is_known_right_after_her_capabilities_and_unknown_when_the_renderer_has_not_said(self):
         body = {"character_id": self.server.character, "capabilities": {"sit": True}}
         for state, holder in ({**BODY, "holder": "seat"}, "seat"), (None, None):
             self.assertEqual(self.request("PUT", "/behavior/capabilities", {**body, "body_state": state})[0], 200)
-            self.assertEqual((self.server.spatial.body_state.known, self.server.spatial.body_state.holder), (state is not None, holder))
+            self.assertEqual((self.server.spatial.body_state.read()[0] is not None, self.server.spatial.body_state.holder), (state is not None, holder))
 
 
 PACK = Path(__file__).resolve().parent / "fixtures" / "motion-chooser" / "demo"  # a runtime character directory
@@ -522,6 +521,19 @@ class ChooserTest(SpatialCase):
         self.assertNotIn("expired", {p for m in self.sent for p, _ in self.receipts(m["behavior_id"])})
         self.assertTrue(self.unity)
         self.assertValid()
+
+    def test_while_she_leans_out_from_a_window_she_starts_no_idle_motion_and_still_reacts(self):
+        self.run_clock(1)
+        self.spatial.window_scene.leaning = lambda: True
+        self.run_clock(120)
+        self.assertEqual({m["clip"]["id"] for m in self.performs()}, {"base_loop"})
+        self.spatial.motion({"kind": "event", "key": "session.done"})
+        self.run_clock(5)
+        self.assertNotEqual({m["clip"]["id"] for m in self.performs()}, {"base_loop"})
+        played = len(self.performs())
+        self.spatial.window_scene.leaning = lambda: False
+        self.run_clock(120)
+        self.assertGreater(len(self.performs()), played + 1)
 
     def test_a_clip_no_renderer_answers_makes_way_for_the_next_once_it_lapses(self):
         self.spatial.poll()

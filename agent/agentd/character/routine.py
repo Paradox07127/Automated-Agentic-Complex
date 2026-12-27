@@ -20,7 +20,6 @@ ACTS = {"tea": Act("sit", "tea", None, (180.0, 480.0), "unrest", True),
         "stretch": Act("idle", None, "relax", (90.0, 240.0), "comfort", False),
         "walk": Act("short_walk", None, None, (30.0, 120.0), "boredom", False),
         "observe": Act("observe", None, None, (90.0, 240.0), "social", False),
-        "window_edge": Act("hold_window_edge", None, None, (90.0, 240.0), "social", False),
         "guard": Act("idle", None, None, (30.0, 90.0), "boredom", False)}
 FILLER = "idle"
 FILLER_ACT = Act("idle", None, None, (60.0, 150.0), None, False)
@@ -39,19 +38,18 @@ DRIVES = {"tea": {"unrest": 0.6, "tired": 0.4, "boredom": 0.2}, "read": {"boredo
           "quiet_sit": {"unrest": 0.6, "tired": 0.6}, "window_top": {"boredom": 0.7, "energy": 0.3},
           "stretch": {"comfort": 0.8, "energy": 0.2},
           "walk": {"comfort": 0.6, "boredom": 0.4, "energy": 0.3}, "observe": {"social": 1.0},
-          "window_edge": {"social": 0.5, "boredom": 0.4}, "guard": {"energy": 0.2}}
+          "guard": {"energy": 0.2}}
 FOLLOW = {"tea": {"stretch": 1.5, "walk": 1.4, "read": 0.7, "quiet_sit": 0.7},
           "read": {"stretch": 1.5, "walk": 1.3, "tea": 0.8, "quiet_sit": 0.7},
           "quiet_sit": {"stretch": 1.5, "walk": 1.4, "tea": 0.8, "read": 0.8},
           "window_top": {"walk": 1.4, "stretch": 1.3, "observe": 1.2},
           "stretch": {"walk": 1.3, "observe": 1.2, "tea": 1.2},
           "walk": {"quiet_sit": 1.4, "tea": 1.3, "read": 1.3, "observe": 1.2},
-          "observe": {"walk": 1.3, "window_edge": 1.2},
-          "window_edge": {"window_top": 1.5, "walk": 1.2},
+          "observe": {"walk": 1.3},
           "guard": {"tea": 1.3, "stretch": 1.3, "quiet_sit": 1.2}}
 NOVELTY = {"read": 0.3, "window_top": 0.35, "walk": 0.3, "guard": 0.3}
-SOCIAL = {"observe": 0.5, "window_edge": 0.3, "walk": 0.2, "guard": 0.1}
-NIGHT = {"quiet_sit": 4.0, "tea": 2.6, "read": 2.6, "walk": 0.03, "window_top": 0.03, "window_edge": 0.5,
+SOCIAL = {"observe": 0.5, "walk": 0.2, "guard": 0.1}
+NIGHT = {"quiet_sit": 4.0, "tea": 2.6, "read": 2.6, "walk": 0.03, "window_top": 0.03,
          "stretch": 1.2, "guard": 0.0}
 MORNING = {"tea": 0.5, "walk": 1.7, "stretch": 1.4, "observe": 1.6}  # 7-12
 NOON = {"quiet_sit": 1.3, "tea": 1.2, "walk": 1.3, "observe": 1.3}  # 12-14
