@@ -419,6 +419,15 @@ describe('首次设置', () => {
     await waitFor(() => expect(bodies('PUT /character/runtime')).toEqual([PI]));
   });
 
+  it('takes a sign-in made in a terminal once the window gets the focus again', async () => {
+    const answer = (demo: string | null) => () => ({ status: 200, body: runtime(demo) });
+    open({ 'GET /character/runtime': answer('kernel'), 'GET /character/runtime?refresh=1': answer(null), 'GET /character/local-kernels': () => ({ status: 200, body: { kernels: [{ ...KERNELS[0], backend: 'codex', name: 'Codex' }] } }) });
+    await toStep(2);
+    await screen.findByRole('radio', { name: /^Codex.*未登录/ });
+    await act(async () => void window.dispatchEvent(new Event('focus')));
+    await screen.findByRole('radio', { name: /^Codex.*可用/ });
+  });
+
   it('names a saved ACP agent the guide does not offer, never by its id', async () => {
     open({ ...localKernels, 'GET /character/runtime': () => ({ status: 200, body: { ...runtime('pi'), backend: 'acp', acp_agent: 'kimi' } }) });
     await toStep(2);

@@ -5,6 +5,7 @@ import { createFakeBridge } from '../../src/bridge/fake';
 import type { WireRuntimePublic } from '../../src/domain/wire';
 import { WIRE_RUNTIME } from '../../src/mock/fixtures';
 import { ACP_AGENTS, ACP_GONE } from '../../src/mock/fixtures/acpAgents';
+import { runtime } from '../../src/mock/runtime';
 import { demoNative } from '../../src/mock/settings';
 import { runtimeView, useSettings } from '../../src/pages/settings/ctx';
 import { KernelGroup } from '../../src/pages/settings/groups/Kernel';
@@ -104,6 +105,15 @@ it('asks before it stops asking, and saves the other choices at once', async () 
 it('says when the engine asks every time in place of the chosen mode', () => {
   draw(<KernelGroup />, { ...WIRE_RUNTIME, approval_applied: 'ask' });
   expect(document.querySelector('[data-row="approvalMode"]')!.textContent).toContain('现在不能用「自动」');
+});
+
+it('says for an ACP engine alone that 每次问我 and 联网 reach only what it passes through the app', () => {
+  const said = () => ['approvalMode', 'webAccess'].map((id) => document.querySelector(`[data-row="${id}"]`)!.textContent!.includes('只管'));
+  const { unmount } = draw(<KernelGroup />, runtime('acp'));
+  expect(said()).toEqual([true, true]);
+  unmount();
+  draw(<KernelGroup />, WIRE_RUNTIME);
+  expect(said()).toEqual([false, false]);
 });
 
 it("says when the user's own set-up of the engine has no effect, and whose model service their Codex uses", () => {

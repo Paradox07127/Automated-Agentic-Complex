@@ -153,6 +153,12 @@ export function SettingsBody({ features = false, board }: { features?: boolean; 
   const ro = (agentdOff && NEEDS_AGENTD.includes(group)) || nativeRo;
 
   const { perms, recheckPerms } = usePerms(bridge);
+  // Back from the system settings.
+  useEffect(() => {
+    const onFocus = () => void recheckPerms();
+    window.addEventListener('focus', onFocus);
+    return () => window.removeEventListener('focus', onFocus);
+  }, [recheckPerms]);
   const [runtimeChecking, setRuntimeChecking] = useState(false);
   const recheckRuntime = useCallback(async () => {
     setRuntimeChecking(true);

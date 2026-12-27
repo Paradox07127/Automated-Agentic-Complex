@@ -20,7 +20,14 @@ function followRuntime(qc: QueryClient): () => void {
   let f = followers.get(qc);
   if (!f) {
     const entry = { readers: 0, revision: 0, stop: () => {} };
-    entry.stop = getBridge().feed.subscribe(
+    // A sign-in made in a terminal sends no notice.
+    const look = () => {
+      const routes = qc.getQueryData<WireRuntimePublic>(RUNTIME_KEY)?.routes;
+      // A failed look leaves what is shown; the next focus looks again.
+      if (routes && Object.values(routes).some((r) => r.error === 'native_login_required')) void refreshRuntime(qc).catch(() => {});
+    };
+    window.addEventListener('focus', look);
+    const unsubscribe = getBridge().feed.subscribe(
       (e) => {
         if (e.event !== 'runtime') return;
         const { revision } = JSON.parse(e.data) as { revision: number };
@@ -34,6 +41,10 @@ function followRuntime(qc: QueryClient): () => void {
         void reread(qc, { queryKey: RUNTIME_KEY });
       },
     );
+    entry.stop = () => {
+      window.removeEventListener('focus', look);
+      unsubscribe();
+    };
     f = entry;
     followers.set(qc, f);
     // The feed replays nothing to a new follower: notices sent while none listened are read here.
@@ -49,10 +60,15 @@ function followRuntime(qc: QueryClient): () => void {
   };
 }
 
-/** `enabled: false` (its feature is off): no read and no feed follower. */
-export function useRuntimePublic<T = WireRuntimePublic>({ select, enabled = true }: { select?: (r: WireRuntimePublic) => T; enabled?: boolean } = {}) {
+/** Keeps the shared entry current while `enabled`: the feed's notices, and a sign-in made outside the app. */
+export function useRuntimeFollower(enabled: boolean) {
   const qc = useQueryClient();
   useEffect(() => (enabled ? followRuntime(qc) : undefined), [qc, enabled]);
+}
+
+/** `enabled: false` (its feature is off): no read and no feed follower. */
+export function useRuntimePublic<T = WireRuntimePublic>({ select, enabled = true }: { select?: (r: WireRuntimePublic) => T; enabled?: boolean } = {}) {
+  useRuntimeFollower(enabled);
   return useQuery({ ...RUNTIME_QUERY, select, enabled });
 }
 

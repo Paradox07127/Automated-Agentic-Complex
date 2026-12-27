@@ -1,10 +1,11 @@
 // The model status on every page follows agentd's `runtime` notices on the feed.
 import { useQueryClient, type QueryClient } from '@tanstack/react-query';
-import { cleanup, renderHook, waitFor } from '@testing-library/react';
+import { act, cleanup, renderHook, waitFor } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
 import { getBridge, type StreamEvent } from '../../src/bridge';
 import { refreshRuntime, useRuntimePublic } from '../../src/data/runtime';
 import { WIRE_RUNTIME } from '../../src/mock/fixtures';
+import { runtime } from '../../src/mock/runtime';
 import { WithQuery } from './withQuery';
 
 afterEach(() => {
@@ -53,4 +54,21 @@ it('重新检测 is not undone by a read sent before it', async () => {
   release();
   await new Promise((r) => setTimeout(r, 0));
   await waitFor(() => expect(result.current.ready).toBe(true));
+});
+
+it('looks once for a sign-in made in a terminal when the window gets the focus, and not again once it is there', async () => {
+  let signedIn = false;
+  const request = vi.spyOn(getBridge().agentd, 'request').mockImplementation(async (_, path) => {
+    // Without `refresh=1` agentd answers from its last look.
+    if (path.includes('refresh=1')) signedIn = true;
+    return { status: 200, body: runtime(signedIn ? null : 'kernel') as never };
+  });
+  const { result } = read();
+  const looks = () => request.mock.calls.filter(([, path]) => path.includes('refresh=1')).length;
+  const focus = () => act(async () => void window.dispatchEvent(new Event('focus')));
+  await waitFor(() => expect(result.current.ready).toBe(false));
+  await focus();
+  await waitFor(() => expect(result.current.ready).toBe(true));
+  await focus();
+  expect(looks()).toBe(1);
 });

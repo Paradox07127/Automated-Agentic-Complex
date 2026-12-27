@@ -166,7 +166,9 @@
       "invalid_video_size": "视频文件为空或超过 256 MB",
       "no_person": "视频里没有找到人，请换一个能看清人物的视频",
       "permission_denied": "未获得屏幕录制权限：请在系统设置的隐私设置中允许本应用录制屏幕，然后重试",
-      "weights_missing": "动捕服务缺少模型权重"
+      "weights_missing": "动捕服务缺少模型权重",
+      "http_401": "动捕服务不接受已保存的令牌，或还没有填令牌",
+      "http_403": "动捕服务不接受已保存的令牌，或还没有填令牌"
     },
     "pickFailed": "选择视频文件失败：{{reason}}",
     "videoEmpty": "文件是空的（0 字节），请换一个能正常播放的视频",
@@ -197,6 +199,7 @@
     "handsDesc": "识别精细手指动作，会略微增加处理耗时",
     "face": "表情与眼神",
     "faceDesc": "同步视频中人物的面部表情与视线方向",
+    "faceModelDesc": "这项动捕服务没有安装表情模型，跟不了表情和视线，身体动作照常；给服务装上后就能用",
     "previewAria": "实时共享画面预览",
     "stopLive": "停止跟跳",
     "startLive": "开始实时跟跳",
@@ -207,6 +210,7 @@
     "faceControls": "面部 {{n}} 控",
     "faceFound": "已见正脸",
     "noFace": "未见正脸",
+    "noFaceModel": "没有安装表情模型",
     "deskSync": "桌面同步中",
     "analyzeOnly": "仅后台分析",
     "liveStopped": "实时跟跳已停止",

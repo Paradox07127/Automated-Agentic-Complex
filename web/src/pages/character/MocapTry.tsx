@@ -57,6 +57,8 @@ const REASONS = [
   'no_person',
   'permission_denied',
   'weights_missing',
+  'http_401',
+  'http_403',
 ] as const;
 const known = (reason: string): reason is (typeof REASONS)[number] => (REASONS as readonly string[]).includes(reason);
 
@@ -303,6 +305,7 @@ export function MocapTry(p: MocapTryProps) {
   const file = sourceMode === 'file';
   const cut = !ready ? null : health.isError ? errorReason(health.error, 'unreachable')
     : health.data?.ok === false ? mocapReason(health.data.reason ?? '', 'unreachable') : null;
+  const noFaceModel = health.data?.face_ready === false;
   const body = t(liveStats?.detected ? 'mocap.bodyLocked' : 'mocap.bodySearching');
   const row = (id: string, title: string, desc: string | undefined, control: ReactNode, children?: ReactNode) => (
     <SRow tone="dark" id={id} title={title} desc={desc} className={`${rowStyles.row} ${styles.row}`} control={control}>
@@ -384,7 +387,7 @@ export function MocapTry(p: MocapTryProps) {
       <ReadIssue q={optionsRead} what={t('reads.mocapOptions')} />
       <div className={`${rowStyles.stack} ${styles.rows}`}>
         {toggle('mocap_hands', t('mocap.hands'), t('mocap.handsDesc'), 'include_hands')}
-        {!file && toggle('mocap_face', t('mocap.face'), t('mocap.faceDesc'), 'include_face')}
+        {!file && toggle('mocap_face', t('mocap.face'), t(noFaceModel ? 'mocap.faceModelDesc' : 'mocap.faceDesc'), 'include_face')}
       </div>
 
       {!file ? (
@@ -411,7 +414,7 @@ export function MocapTry(p: MocapTryProps) {
               <DarkRow
                 mark="ok"
                 title={dev ? t('mocap.statsTitle', { fps: liveStats.fps.toFixed(1), ms: liveStats.totalMs }) : body}
-                sub={[...(dev ? [body] : []), !liveStats.detectedFace ? t('mocap.noFace') : dev ? t('mocap.faceControls', { n: liveStats.faceControls }) : t('mocap.faceFound'), t(liveStats.delivered ? 'mocap.deskSync' : 'mocap.analyzeOnly')].join(' │ ')}
+                sub={[...(dev ? [body] : []), noFaceModel ? t('mocap.noFaceModel') : !liveStats.detectedFace ? t('mocap.noFace') : dev ? t('mocap.faceControls', { n: liveStats.faceControls }) : t('mocap.faceFound'), t(liveStats.delivered ? 'mocap.deskSync' : 'mocap.analyzeOnly')].join(' │ ')}
               />
             </div>
           )}

@@ -33,10 +33,11 @@ function WebAccessRow() {
   const via = (v: 'kernel' | 'agentd' | null) => (v === 'kernel' ? t('webAccess.viaKernel') : v === 'agentd' ? t('webAccess.searchService') : null);
   const searchVia = via(web?.search_via ?? null);
   const same = mode !== 'off' && runtime?.runtimes.find((r) => r.id === runtime.selected && (r.id === 'codex' || r.id === 'claude'));
-  const desc = same ? t('webAccess.engineSame', { name: same.name }) : !web || mode === 'off' ? i18next.t('settings:rowDesc.webAccess')
+  const own = runtime?.selected === 'acp';
+  const desc = own ? t('webAccess.engineOwn') : same ? t('webAccess.engineSame', { name: same.name }) : !web || mode === 'off' ? i18next.t('settings:rowDesc.webAccess')
     : web.backend_required ? t('webAccess.noSearch')
     : [searchVia && t('webAccess.searchVia', { via: searchVia }), web.fetch_via && t('webAccess.fetchVia', { via: web.fetch_via === 'kernel' ? t('webAccess.viaKernel') : t('webAccess.builtIn') })].filter(Boolean).join(' │ ');
-  return <SetRow id="webAccess" title={labelOf('webAccess')} desc={desc} keepDesc={!!same} descTone={web?.backend_required ? 'attention' : undefined} control={c.choice('webAccess')} />;
+  return <SetRow id="webAccess" title={labelOf('webAccess')} desc={desc} keepDesc={own || !!same} descTone={web?.backend_required && !own ? 'attention' : undefined} control={c.choice('webAccess')} />;
 }
 
 /** The service agentd searches with where the engine has no search of its own. */
@@ -124,6 +125,7 @@ function ApprovalRow() {
   const off = usePlugins().personal_agent || runtime?.selected !== 'pi' ? undefined : t('kernelPi.tasksOff');
   const mode = APPROVAL_MODES.find((m) => m === model.value('approvalMode'));
   const held = runtime?.wire.approval_applied === 'ask';
+  const own = runtime?.selected === 'acp';
   const pick = (v: string) => {
     if (v !== 'all') return void model.set('approvalMode', v);
     model.ask({ title: t('act.approval.allTitle'), danger: true, alarm: t('act.approval.allAlarm'), confirmLabel: t('act.approval.allConfirm'), onConfirm: () => void model.set('approvalMode', v) });
@@ -132,8 +134,8 @@ function ApprovalRow() {
     <SetRow
       id="approvalMode"
       title={labelOf('approvalMode')}
-      desc={off ?? (held ? t('act.approval.held') : mode && t(`act.approval.desc.${mode}`))}
-      keepDesc={held}
+      desc={off ?? (held ? t('act.approval.held') : own ? t('act.approval.engineOwn') : mode && t(`act.approval.desc.${mode}`))}
+      keepDesc={held || own}
       descTone={!off && (held || mode === 'all') ? 'attention' : undefined}
       info={t('act.approval.info')}
       disabled={off != null}

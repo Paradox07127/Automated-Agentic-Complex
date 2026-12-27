@@ -52,4 +52,15 @@ describe('settings on the Windows shell', () => {
     expect(await screen.findByRole('button', { name: /麦克风与语音识别/ })).toBeTruthy();
     expect(screen.queryByRole('button', { name: /屏幕录制/ })).toBeNull();
   });
+
+  it('shows a permission allowed in the system settings once the window gets the focus again', async () => {
+    let microphone: 'denied' | 'granted' = 'denied';
+    window.agenticComplex!.permissions.status = async () => ({ microphone });
+    await mount('&group=privacy');
+    await unfoldPerms();
+    await waitFor(() => expect(row('microphone')?.textContent).toContain('未允许'));
+    microphone = 'granted';
+    await act(async () => void window.dispatchEvent(new Event('focus')));
+    expect(row('microphone')?.textContent).toContain('已允许');
+  });
 });

@@ -156,3 +156,31 @@ it.each<[string, (m: AgenticComplexBridge['mocap']) => unknown]>([
   await act(async () => new Promise(requestAnimationFrame));
   expect(push).not.toHaveBeenCalled();
 });
+
+/** agentd's `GET /mocap/health`, with `over` in it. */
+function health(over: object) {
+  const real = bridge.agentd.request.bind(bridge.agentd);
+  vi.spyOn(bridge.agentd, 'request').mockImplementation((async (...args: Parameters<typeof real>) => {
+    const r = await real(...args);
+    return args[1] === '/mocap/health' ? { ...r, body: { ...(r.body as object), ...over } } : r;
+  }) as typeof real);
+}
+
+it('says that the face model is not installed in place of an unseen face, and follows the body', async () => {
+  health({ face_ready: false });
+  const push = bridge.mocap.pushFrame.bind(bridge.mocap);
+  vi.spyOn(bridge.mocap, 'pushFrame').mockImplementation(async (a) => ({ ...(await push(a)), detectedFace: false }) as never);
+  render(pane(), { wrapper: WithQuery });
+  await begin();
+  const live = (await screen.findByRole('status', { name: '实时动捕状态' })).textContent!;
+  expect(live).toContain('已找到人物');
+  expect(live).toContain('没有安装表情模型');
+  expect(live).not.toContain('未见正脸');
+  expect(document.getElementById('set-mocap_face')!.textContent).toContain('没有安装表情模型');
+});
+
+it.each(['http_401', 'http_403'])('says that the service refused the token (%s)', async (reason) => {
+  health({ ok: false, reason });
+  render(pane(), { wrapper: WithQuery });
+  expect(await screen.findByText(/^视频动捕服务现在用不了（动捕服务不接受已保存的令牌/)).toBeTruthy();
+});

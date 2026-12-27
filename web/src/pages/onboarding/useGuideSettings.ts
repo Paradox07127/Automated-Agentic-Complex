@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { getBridge, type SettingValue } from '../../bridge';
 import { useKeptError } from '../../data/keptError';
-import { RUNTIME_QUERY } from '../../data/runtime';
+import { RUNTIME_QUERY, useRuntimeFollower } from '../../data/runtime';
 import { SAVED_QUERY, writeSettings } from '../../data/settings';
 import { codeText, saveRefused } from '../../domain/errorText';
 import type { WireRuntimeSettings } from '../../domain';
@@ -106,6 +106,7 @@ export function useGuideSettings(goRow: SettingsCtxValue['goRow']) {
     ...RUNTIME_QUERY, enabled, staleTime: 0, refetchOnWindowFocus: false,
     refetchInterval: ({ state: { data } }) => (data && (data.installed_runtimes_pending || (data.backend !== 'pi' && (SETTLING.has(data.error) || data.product_login.pending))) ? PENDING_POLL_MS : false), refetchIntervalInBackground: true,
   });
+  useRuntimeFollower(enabled);
   const runtime = runtimeQ.data ?? null;
   const kernelsQ = useQuery({ queryKey: ['settings', 'local-kernels'], queryFn: readLocalKernels, enabled, ...ONCE });
   /** This machine's kernels; null until agentd answers, empty when that failed. */
