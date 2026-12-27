@@ -6,7 +6,7 @@ gsv_server is what voice/gsv/build.py builds from the current lock.json (tools/r
 built on first use). The models come from GSV_BASE_DIR, else from the installed app's voice base for agentd's base
 manifest. They are used in place (gsv_server only reads them), on the CPU device so the exit path is tested apart from
 Metal's buffer accounting; the failed load runs on the GPU, as ggml-metal aborts at exit while any buffer of the freed
-models is still allocated. macOS only; skipped without the files.
+models is still allocated. Only that Metal test needs macOS. Skipped without the files.
 """
 import http.client
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -33,7 +33,7 @@ MISSING = 'gsv-dit-f16all.gguf'
 LOADED = ('gsv-refcode.gguf', 'gsv-cond-f16.gguf', 'resampy_kaiser_best.bin', 'gsv-bert-f16.gguf', 'gsv-ar-q8.gguf')
 
 
-@unittest.skipUnless(sys.platform == 'darwin', 'the exits are tested on macOS only')
+@unittest.skipUnless(sys.platform == 'darwin', 'the failed load exercises Metal')
 class FailedLoadExitTest(unittest.TestCase):
     def test_missing_dit_exits_1(self):
         base = base_dir()
@@ -55,7 +55,7 @@ class FailedLoadExitTest(unittest.TestCase):
         self.assertIn(MISSING, err)
 
 
-@unittest.skipUnless(sys.platform == 'darwin', 'the exits are tested on macOS only')
+@unittest.skipUnless(sys.platform in ('darwin', 'win32'), 'GSV builds on macOS and Windows')
 class ServerExitTest(unittest.TestCase):
     def setUp(self):
         self.base = base_dir()
@@ -63,7 +63,8 @@ class ServerExitTest(unittest.TestCase):
             self.skipTest(f'no base model files in {self.base}')
         sys.path.insert(0, str(REPO / 'tools/release'))
         import build_components
-        self.server = build_components.gsv_server_macos()
+        self.server = (build_components.gsv_server_windows() / 'gsv_server.exe' if sys.platform == 'win32'
+                       else build_components.gsv_server_macos())
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         self.tmp = Path(tmp.name)
@@ -137,7 +138,7 @@ class RecordingSidecar(BaseHTTPRequestHandler):
         self.reply({'phones': phones, 'word2ph': [1] * len(phones), 'bert_ids': [], 'bert_segs': []})
 
 
-@unittest.skipUnless(sys.platform == 'darwin', 'the exits are tested on macOS only')
+@unittest.skipUnless(sys.platform in ('darwin', 'win32'), 'GSV builds on macOS and Windows')
 class ServerPunctuationTest(unittest.TestCase):
     setUp, command = ServerExitTest.setUp, ServerExitTest.command
 

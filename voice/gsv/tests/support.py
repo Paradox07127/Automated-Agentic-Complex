@@ -3,6 +3,7 @@ import json
 import os
 from pathlib import Path
 import socket
+import sys
 
 REPO = Path(__file__).resolve().parents[3]
 MANIFEST = json.loads((REPO / 'agent/agentd/voice/gsv_base_manifest.json').read_text(encoding='utf-8'))
@@ -12,8 +13,9 @@ def base_dir():
     """GSV_BASE_DIR, else the installed app's voice base for agentd's base manifest."""
     if os.environ.get('GSV_BASE_DIR'):
         return Path(os.environ['GSV_BASE_DIR']).resolve()
-    state = json.loads((REPO / 'protocol/ids.json').read_text(encoding='utf-8'))['dirs']['agentd_state']
-    return (Path.home() / state).parent / 'voice-base' / MANIFEST['version']
+    sys.path.insert(0, str(REPO / 'agent/agentd'))
+    from infra.paths import app_state_dir
+    return app_state_dir().parent / 'voice-base' / MANIFEST['version']
 
 
 def free_port():
