@@ -1,5 +1,6 @@
 """agentd on a library without characters, or whose start character does not load: it starts without --character, /health is ok, and every route that needs a
 character answers 409 no_character."""
+from datetime import date, timedelta
 import json
 from pathlib import Path
 import subprocess
@@ -74,6 +75,12 @@ class NoCharacterTest(unittest.TestCase):
         status, state = self.request("GET", "/state")
         self.assertEqual(status, 200)
         self.assertIsNone(state["character"])
+        # The brief can open before the first import or after the last package stopped loading.
+        today = date.today()
+        status, day = self.request("GET", f"/brief/day?date={today}")
+        self.assertEqual(status, 200)
+        self.assertEqual(day["her"]["clips"], [])
+        self.assertEqual(self.request("GET", f"/brief/range?from={today - timedelta(days=6)}&to={today}")[0], 200)
         self.assertEqual(self.request("POST", "/conversations", {}), (409, {"error": "no_character"}))
 
 

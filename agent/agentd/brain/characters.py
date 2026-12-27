@@ -143,7 +143,7 @@ class Repository:
 
     def _body_id(self, cid):
         shown = self._shown.get(cid)
-        return shown if self._worn.get(shown) == cid and self._checks[shown].package else cid
+        return shown if shown is not None and self._worn.get(shown) == cid and self._checks[shown].package else cid
 
     def available(self, cid):
         self._refresh(cid)
