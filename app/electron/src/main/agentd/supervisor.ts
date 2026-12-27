@@ -363,16 +363,20 @@ export class AgentdSupervisor extends ChildSupervisor<SupervisorOptions> {
       this.config = this.options.reload?.() ?? this.config;
     } catch { /* unreadable: agentd takes the defaults */ }
     const gen = this.generation, port = this.config.agentdPort;
-    const free = await this.portAvailable(port);
+    let free = await this.portAvailable(port);
     if (gen !== this.generation) return;
     if (!free) {
       // The agentd launched last can still hold the port just after its exit is reported.
-      const last = this.lastPid;
-      if (last !== undefined && (await portListeners(port)).includes(last)) {
+      const last = this.lastPid, holders = await portListeners(port);
+      if (last !== undefined && holders.includes(last)) {
         if (gen === this.generation) this.crashed(crashState(this.backoff.recordCrash()));
         return;
       }
+      // It may also have let the port go since the check.
+      free = !holders.length && await this.portAvailable(port);
       if (gen !== this.generation) return;
+    }
+    if (!free) {
       this.setState({ kind: 'portInUse' });
       this.after(this.options.portRecheck ?? TIMING.portRecheck, () => this.startChild());
       return;

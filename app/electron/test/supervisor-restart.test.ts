@@ -218,6 +218,17 @@ const gone = (pid: number) => {
   }
 };
 
+test('a port let go between the check and the look at who holds it starts agentd at once, with no word of another app', async () => {
+  const states: string[] = [];
+  await withAgentd(async ({ supervisor, running }) => {
+    const check = mock.method(supervisor as unknown as { portAvailable(port: number): Promise<boolean> }, 'portAvailable');
+    check.mock.mockImplementationOnce(async () => false);
+    supervisor.start();
+    await running(1);
+    assert.ok(!states.includes('portInUse'), `${states}`);
+  }, { options: { onStatus: (s) => { states.push(s.kind); } } });
+});
+
 test('an agentd that ignores the stop is killed after the grace, so the app can quit', async () => {
   await withAgentd(async ({ supervisor }) => {
     supervisor.start();
