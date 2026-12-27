@@ -1,8 +1,8 @@
 // `character.*` and `mmd.*`: the roster with its art, switching, packages, motions, dances and outfits; `motion.tryGenerate`
 // and `mocap.*`.
 import { randomUUID } from 'node:crypto';
-import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
-import { mkdir, mkdtemp, readFile, rm, stat } from 'node:fs/promises';
+import { existsSync, readFileSync, renameSync, rmSync } from 'node:fs';
+import { mkdir, mkdtemp, readFile, rm, stat, writeFile } from 'node:fs/promises';
 import { basename, dirname, extname, join } from 'node:path';
 import type { MmdScan } from '../../../../../protocol/ui-bridge/motion.mts';
 import { i18n } from '../../common/i18n.ts';
@@ -440,6 +440,15 @@ export function dropImportFiles(supportDir: string): void {
   for (const kind of ['model-import', 'mmd-scan'] as const) rmSync(importFiles(supportDir, kind), { recursive: true, force: true });
 }
 
+/** A file still open on Windows must not turn a completed import into a failure. */
+async function discardScratch(ctx: OpsContext, dir: string): Promise<void> {
+  try {
+    await rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+  } catch (e) {
+    ctx.log(`import files not deleted: ${errorText(e)}`);
+  }
+}
+
 /** `body` with a directory of its own for the tools' files, deleted after it, when the tools have ended. */
 async function inScratch<T>(ctx: OpsContext, body: (scratch: string) => Promise<T>): Promise<T> {
   const { supportDir } = ctx.config;
@@ -449,11 +458,7 @@ async function inScratch<T>(ctx: OpsContext, body: (scratch: string) => Promise<
   try {
     return await body(scratch);
   } finally {
-    try {
-      await rm(scratch, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
-    } catch (e) {
-      ctx.log(`import files not deleted: ${errorText(e)}`);
-    }
+    await discardScratch(ctx, scratch);
   }
 }
 
@@ -1218,9 +1223,10 @@ export const handDroppedImport = (ctx: OpsContext, paths: string[]): string => h
 export function mmdOps(ctx: OpsContext, picker: ImportPicker = electronPicker(ctx.config.supportDir)): PageOps {
   /** The one scan waiting for its import and its folder, until a new scan, its import or `mmd.dropScan`. */
   let pending: { token: string; dir: string; scan: MmdScan } | null = null;
-  const drop = () => {
-    if (pending !== null) rmSync(pending.dir, { recursive: true, force: true });
+  const drop = async () => {
+    const old = pending;
     pending = null;
+    if (old) await discardScratch(ctx, old.dir);
   };
   /** Counts the scans started; only the last one started may become pending. */
   let scans = 0;
@@ -1266,14 +1272,14 @@ export function mmdOps(ctx: OpsContext, picker: ImportPicker = electronPicker(ct
         // A token used or replaced leaves the pending scan alone: the page asks again with it when it opens again.
         const dropped = typeof o.drop === 'string' ? takeDropped(droppedDances, ctx, o.drop) : undefined;
         if (dropped === null) return CANCELLED;
-        drop();
         const serial = ++scans;
-        const paths = dropped ?? await picker.filesOrFolder({ kind: 'dance', title: i18n.t('appMain:character.importMmd'), message: i18n.t('appMain:character.importMmdMessage'),
-          extensions: MMD_SCAN_EXTENSIONS, folder: o.folder as boolean });
+        const root = importFiles(supportDir, 'mmd-scan');
+        const [, , paths] = await Promise.all([drop(), mkdir(root, { recursive: true, mode: 0o700 }),
+          dropped ?? picker.filesOrFolder({ kind: 'dance', title: i18n.t('appMain:character.importMmd'), message: i18n.t('appMain:character.importMmdMessage'),
+            extensions: MMD_SCAN_EXTENSIONS, folder: o.folder as boolean })]);
         needDance(ctx);
-        if (paths.length === 0) return CANCELLED;
-        const token = randomUUID(), root = importFiles(supportDir, 'mmd-scan'), dir = join(root, token);
-        mkdirSync(root, { recursive: true, mode: 0o700 });
+        if (paths.length === 0 || serial !== scans) return CANCELLED;
+        const token = randomUUID(), dir = join(root, token);
         try {
           const scan = scannedMmd(await run(ctx, 'dance_tool', ['scan', '--source', paths[0]!, ...paths.slice(1).flatMap((p) => ['--extra', p]),
             '--unpack-to', dir], undefined, quitting.signal));
@@ -1281,14 +1287,13 @@ export function mmdOps(ctx: OpsContext, picker: ImportPicker = electronPicker(ct
           pending = { token, dir, scan };
           return { ok: true as const, token, scan };
         } catch (e) {
-          rmSync(dir, { recursive: true, force: true });
+          await discardScratch(ctx, dir);
           throw e;
         }
       });
     },
-    'mmd.dropScan': ([token]) => {
-      if (pending?.token === token) drop();
-      return undefined;
+    'mmd.dropScan': async ([token]) => {
+      if (pending?.token === token) await drop();
     },
     /** Adds music picked anywhere to the audio of the pending scan's song `song`; `audio` is its index there. */
     'mmd.pickScanAudio': ([token, song]) => replying(async () => {
@@ -1300,7 +1305,7 @@ export function mmdOps(ctx: OpsContext, picker: ImportPicker = electronPicker(ct
       };
       songOf();
       const path = await pickAudio();
-      if (!danceOn(ctx)) drop();
+      if (!danceOn(ctx)) await drop();
       needDance(ctx);
       if (path === null) return CANCELLED;
       // The scan may have been replaced or dropped while the panel was open.
@@ -1322,15 +1327,19 @@ export function mmdOps(ctx: OpsContext, picker: ImportPicker = electronPicker(ct
       let left = all;
       // From here the scan's folder is this import's; a new scan does not delete it.
       pending = null;
-      const library = libraryDir(ctx), stop = importing = new AbortController(), signal = AbortSignal.any([stop.signal, quitting.signal]);
-      const file = join(importFiles(ctx.config.supportDir, 'mmd-scan'), `${randomUUID()}.json`);
+      const library = libraryDir(ctx), stop = new AbortController(), signal = AbortSignal.any([stop.signal, quitting.signal]);
+      const file = join(taken.dir, 'plan.json');
       const title = all.length === 1 ? all[0]!.title : i18n.t('appMain:character.dances', { count: all.length });
       try {
         await imports(ctx).run('mmd', title, async (progress) => {
+          importing = stop;
+          // A scan of loose files has no unpacked directory yet.
+          await mkdir(taken.dir, { recursive: true, mode: 0o700 });
           while (left.length > 0 && !signal.aborted && danceOn(ctx)) {
             const batch = left.slice(0, MMD_BATCH), before = all.length - left.length;
-            writeFileSync(file, JSON.stringify(batch));
             try {
+              await writeFile(file, JSON.stringify(batch));
+              if (signal.aborted) break;
               const { results } = await run(ctx, 'dance_tool', ['import', '--library', library, '--plan', file],
                 (p) => progress({ stage: p.stage, fraction: (before + p.fraction * batch.length) / all.length,
                   ...(all.length > 1 && { total: all.length, done: before + (p.done ?? 0) }) }), quitting.signal) as { results: Json[] };
@@ -1355,10 +1364,11 @@ export function mmdOps(ctx: OpsContext, picker: ImportPicker = electronPicker(ct
           }
         });
       } finally {
-        importing = null;
-        dances().changed();
-        rmSync(file, { force: true });
-        rmSync(taken.dir, { recursive: true, force: true });
+        if (importing === stop) {
+          importing = null;
+          dances().changed();
+        }
+        await discardScratch(ctx, taken.dir);
       }
       return { ok: true as const, actions, failed, left: left.length };
     }),

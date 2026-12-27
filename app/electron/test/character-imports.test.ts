@@ -252,6 +252,9 @@ over('mmd.stopImport and 舞蹈 turned off end an import of many once the batch 
         if (how === 'off') writeFileSync(join(f.dir, 'config.json'), '{"plugins":{"dance":false}}');
         return tool(script, args);
       }
+      // A refused second import must not take the stop button away from the first.
+      const other = await scan(f);
+      assert.equal((await f.call('mmd.importScan', { ...many, token: other.token }) as Imported).reason, 'busy');
       await f.call('mmd.stopImport');
       return signal!.aborted ? refused('') : tool(script, args);
     };
