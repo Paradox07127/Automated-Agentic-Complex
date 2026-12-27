@@ -286,8 +286,13 @@ class AnnounceMixin:
         """What her engine said in a turn that no word of the user's began is a line of hers, told once in the conversation it goes on from."""
         agent, conversations, turn, now = self.character_agent, self.history.conversations, turns[0], time.monotonic()
         run, plain = self.runs.get(turn["run_id"]), unmarked(turn["text"])
+
+        def told():
+            if turn in turns:
+                turns.remove(turn)
+                self.runs.keep_own_turns(turn["run_id"], turns)
         if run is None or self.runs.continues_taken_back(run["run_id"]) or not conversations.exists(run["conversation_id"]):
-            turns.popleft()
+            told()
             return
         if (folder := turn.pop("folder", None)) and run["delivery_eligible"]:
             files = agent.workspace.named_in(plain, run["scope_id"], run["run_id"], folder, run["started_at"])
@@ -300,12 +305,12 @@ class AnnounceMixin:
                                                           "dependencies": run["dependencies"]})
             work_list.changed(self, task)
         if not plain:
-            turns.popleft()
+            told()
             return
         line_id = "own-" + secrets.token_hex(6)
         if run["character_id"] != self.character:
-            turns.popleft()
             self._write_report(line_id, plain, run)
+            told()
             return
         if now < turn.get("again", 0.0) or self._must_wait():
             return
@@ -313,10 +318,6 @@ class AnnounceMixin:
         def recheck():
             return turn in turns and run["character_id"] == self.character and self.character_agent is agent \
                 and not self.closing and conversations.exists(run["conversation_id"]) and not self.gate.moment(RESULT).waits
-
-        def told():
-            if turn in turns:
-                turns.remove(turn)
         agent.said_alone(line_id)
         if self.claim_line(line_id, OWN_TURN, recheck, conversation_id=run["conversation_id"], reason={"code": "work_report"},
                            on_voiced=told, plain=plain, written=turn["text"], resume_run_id=run["run_id"]):

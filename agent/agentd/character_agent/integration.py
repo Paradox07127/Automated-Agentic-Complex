@@ -852,6 +852,8 @@ class CharacterAgentController:
                 old, runtime = runtime, self._line_runtime(config, None, native)
                 if old:
                     runtime.succeed(old)
+                else:
+                    runtime.own_turns.extend(self.store.own_turns())
                 runtime.conversation_id = self.server.history.conversations.active
                 self.runtime, self._runtime_config = runtime, built
             return runtime

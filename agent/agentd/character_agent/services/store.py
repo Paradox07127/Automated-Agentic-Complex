@@ -164,7 +164,7 @@ class RunStore:
             for run_id in run_ids:
                 self._redacted_runs.add(run_id)
                 self.db.execute("UPDATE character_runs SET delivery_eligible=0,delivery_revoked=1,"
-                                "result=json_remove(result,'$.missing') WHERE run_id=?", (run_id,))
+                                "result=json_remove(result,'$.missing','$.own_turns') WHERE run_id=?", (run_id,))
                 self.db.execute("UPDATE character_run_items SET text='',summary=NULL,steps=NULL WHERE run_id=?", (run_id,))
                 if checkpoints: self.db.execute('DELETE FROM character_checkpoints WHERE run_id=?', (run_id,))
             # Of an act the user had to allow only what it did stays: what is like it still waits for their word.
@@ -316,12 +316,14 @@ class RunStore:
         if state not in TERMINAL | {"waiting_user"}:
             raise ValueError("invalid_run_state")
         with self.lock:
-            old = self.db.execute("SELECT state,json_extract(result,'$.guide_actions') FROM character_runs WHERE run_id=?",
-                                  (run_id,)).fetchone()
+            old = self.db.execute("SELECT state,json_extract(result,'$.guide_actions'),json_extract(result,'$.own_turns') FROM character_runs "
+                                  "WHERE run_id=?", (run_id,)).fetchone()
             if old is None or old[0] in TERMINAL:
                 return False
             if old[1]:
                 result = {"guide_actions": json.loads(old[1]), **(result or {})}
+            if old[2]:
+                result = {**(result or {}), "own_turns": json.loads(old[2])}
             self.db.execute("UPDATE character_runs SET state=?,task_id=?,sdk_session_id=?,dependencies=?,"
                             "result=?,ended_at=?,model=COALESCE(?,model),usage=? WHERE run_id=?",
                             (state, task_id, sdk_session_id, json.dumps(list(dependencies)),
@@ -359,6 +361,21 @@ class RunStore:
                             "AND NOT EXISTS(SELECT 1 FROM json_each(NULLIF(character_runs.result,'null'),'$.opened') WHERE value=?1)",
                             (artifact_id, run_id))
             self.db.commit()
+
+    def keep_own_turns(self, run_id, turns):
+        """turns: PersonalAgentRuntime.own_turns, of which the run keeps its own until they are told, through a restart too."""
+        with self.lock:
+            own = [{key: turn.get(key) for key in ("text", "written", "folder")} for turn in list(turns) if turn["run_id"] == run_id]
+            self.db.execute("UPDATE character_runs SET result=CASE WHEN ?1='[]' THEN json_remove(result,'$.own_turns') "
+                            "ELSE json_set(COALESCE(NULLIF(result,'null'),'{}'),'$.own_turns',json(?1)) END WHERE run_id=?2 AND NOT delivery_revoked",
+                            (json.dumps(own, ensure_ascii=False), run_id))
+            self.db.commit()
+
+    def own_turns(self):
+        with self.lock:
+            rows = self.db.execute("SELECT run_id,json_extract(result,'$.own_turns') FROM character_runs "
+                                   "WHERE instr(result,'\"own_turns\"') ORDER BY rowid").fetchall()
+        return [{"run_id": run_id, **turn} for run_id, turns in rows for turn in json.loads(turns or "[]")]
 
     def redact_details(self, reason, run_ids=None):
         """run_ids None: of every run."""

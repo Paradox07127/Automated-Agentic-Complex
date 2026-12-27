@@ -762,7 +762,7 @@ class PersonalAgentRuntime:
         self.fresh_turns = fresh_turns
         self.served_window, self.own_folder = served_window, own_folder
         self.meter = meter
-        self.own_turns = deque()  # results the user has not been told yet
+        self.own_turns = deque()  # results the user has not been told yet; the run store keeps them too
 
         def session(*args):
             made = session_factory(*args)
@@ -821,11 +821,17 @@ class PersonalAgentRuntime:
             if text or written:
                 folder = turn["folder"] if not COMMANDS.isdisjoint(turn.get("tools", ())) else None
                 self.own_turns.append({"run_id": run_id, "text": text, "written": written, "folder": folder})
+                self.store.keep_own_turns(run_id, self.own_turns)
 
-    def _take_back(self):
-        """Under self._lock: the user took back what the session holds, so it goes on no more and what it said goes too."""
+    def _take_back(self, reason=None):
+        """Under self._lock: the user took back what the session holds, so it goes on no more and what it said goes too. At a shutdown
+        what it said stays for the next start."""
         self._kept.key = None
-        self.own_turns.clear()
+        if reason != "shutdown":
+            run_ids = {turn["run_id"] for turn in self.own_turns}
+            self.own_turns.clear()
+            for run_id in run_ids:
+                self.store.keep_own_turns(run_id, ())
         if self._kept.session is not None:
             self._kept.session.stop_beside()
 
@@ -939,7 +945,7 @@ class PersonalAgentRuntime:
                 if run_id not in kept.runs: return self.renew({run_id})
                 if self.active is not None and self.active.run_id in kept.runs:
                     self.cancel(reason, run_id=self.active.run_id, interrupted=interrupted)
-            self._take_back()
+            self._take_back(reason)
             kept.end_left()
             # A warm session holds no run's words, but its credentials and settings may be the ones this ends.
             warm = kept.drop() if kept.warm is not None else None

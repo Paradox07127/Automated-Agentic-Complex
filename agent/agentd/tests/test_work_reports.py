@@ -1,5 +1,6 @@
 """Work she handed over that ended is told once, in the work's own conversation; her voice only where the moment allows it."""
 import datetime
+import json
 from pathlib import Path
 import sqlite3
 import sys
@@ -11,6 +12,7 @@ from unittest.mock import Mock, patch
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from character_agent.harness.transport import HarnessError  # noqa: E402
+from character_agent.integration import CharacterAgentController  # noqa: E402
 from character_agent.services.store import RunStore  # noqa: E402
 from infra import paths  # noqa: E402
 from personal.rituals import Rituals  # noqa: E402
@@ -372,6 +374,38 @@ class OwnTurnTests(WorkReportCase):
         self.assertEqual([len(session.calls) for session in self.sessions if session.calls], [2])
         self.assertNotIn('构建好了', self.sessions[0].calls[-1]['prompt'])
         self.assertEqual(self.server.usage.today()['cost_usd'], 0.5)
+
+    def restart(self):
+        self.controller.close(); self.server.runs.close()
+        self.server.runs = self.server.memory.runs = RunStore(paths.runs_db(self.root))
+        self.addCleanup(self.server.runs.close)
+        discovery = self.controller.engine.discovery
+        self.controller = self.server.character_agent = CharacterAgentController(self.server, self.root, session_factory=self.factory)
+        self.controller.engine.discovery = discovery
+        self.controller.prewarm()
+
+    def test_one_not_told_when_agentd_stops_is_told_once_after_the_next_start(self):
+        for taken_back in (False, True):
+            with self.subTest(taken_back=taken_back):
+                said, _ = self.line('在后台查一下')
+                conversation, before = self.server.history.conversations.active, len(self.own(self.server.history.conversations.active))
+                until(self, lambda: not self.server._live_lines, HANG)
+                self.server.gate.user = lambda: user(presence='away', stage='offstage')
+                for text in ('查完了，一共三处。', '测试也过了。'): self.ended(text, said['line_id'], -1)
+                self.beat()
+                self.restart()
+                self.beat()
+                self.assertEqual(len(self.own(conversation)), before)
+                if taken_back: self.server.runs.redact_items({said['line_id']})
+                self.restart()
+                self.server.gate.user = user
+                self.beat()
+                told = [] if taken_back else ['测试也过了。', '查完了，一共三处。']
+                self.assertCountEqual(self.own(conversation)[:len(self.own(conversation)) - before], told)
+                self.restart()
+                self.beat()
+                self.assertEqual(len(self.own(conversation)), before + len(told))
+                self.assertNotIn('查完了', json.dumps(self.server.runs.get(said['line_id'])['result'], ensure_ascii=False))
 
     def test_work_beside_the_chat_outlives_a_change_of_the_settings_and_its_result_is_told(self):
         said, _ = self.line('在后台查一下')
