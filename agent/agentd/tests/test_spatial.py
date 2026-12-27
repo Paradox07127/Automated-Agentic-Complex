@@ -593,6 +593,30 @@ def whole_body(*clips):
     return [{"clip": c, "weight": 1, "layer": "base"} for c in clips]
 
 
+class MotionReloadTest(unittest.TestCase):
+    def test_a_failed_reload_retries_the_same_package(self):
+        with mock.patch('daemon.agentd_server.LocalServer.__init__', return_value=None):
+            server = AgentdServer(("127.0.0.1", 0), HOOK, UI, tick_interval=1000)
+        self.addCleanup(server.shutdown_cleanly)
+        package = SimpleNamespace(root=PACK, key="updated", key_text="demo@2")
+        with mock.patch.object(server.characters, "body", return_value=package):
+            with mock.patch("motion.chooser._read", side_effect=OSError), self.assertRaises(OSError):
+                server._motion_package_due()
+            server._motion_package_due()
+            installed = server.spatial.chooser
+            self.assertIsNotNone(installed)
+            self.assertEqual(installed.package_key, "demo@2")
+            server._motion_package_due()
+            self.assertIs(server.spatial.chooser, installed)
+        with mock.patch.object(server.spatial, "reload_motion", side_effect=OSError), self.assertRaises(OSError):
+            server._motion_package_due()
+        server._motion_package_due()
+        self.assertIsNone(server.spatial.chooser)
+        seq = server.registry.intent_seq
+        server._motion_package_due()
+        self.assertEqual(server.registry.intents_since(seq), [])
+
+
 class MotionEditsServerTest(ServerCase):
     PATH = "/behavior/motion_edits"
     REPLY = schema.load(Path(__file__).resolve().parents[3] / "protocol/C6-agentd-api/schemas/behavior-motion-edits.json")
@@ -609,7 +633,7 @@ class MotionEditsServerTest(ServerCase):
         self.package = lambda cid: SimpleNamespace(**{**vars(real(cid)), "root": self.pack, "key_text": "demo@1"})
         self.server.spatial.use_motion(self.chooser(self.server.character))
 
-    def chooser(self, cid):
+    def chooser(self, cid, package=None):
         chooser = MotionChooser(self.pack, links=self.server.motion_edits.links(cid))
         self.server.motion_edits.apply(cid, chooser)
         return chooser
@@ -696,7 +720,7 @@ class MotionEditsServerTest(ServerCase):
         self.server.registry.set_role_focus(role("thinking"), generation=self.server.turn_generation)
         asked = []
         self.server.registry.on_intent = lambda intent, withheld: asked.append(intent["state"])
-        self.server.motion_chooser = lambda cid: MotionChooser(self.pack)
+        self.server.motion_chooser = lambda cid, package: MotionChooser(self.pack)
         self.server._motion_key = "before the edit"
         self.server._motion_package_due()
         self.assertEqual(asked, ["thinking"])

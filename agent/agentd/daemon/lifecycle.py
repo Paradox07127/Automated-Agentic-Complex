@@ -9,7 +9,7 @@ import time
 from daemon.inbox import forget_set_aside
 from infra import paths
 from infra.platform import lock_file
-from infra.store import SUFFIXES, USER_VERSION, DataLifecycle, checkpoint, compact
+from infra.store import SUFFIXES, USER_VERSION, DataLifecycle, checkpoint, compact, sound
 from motion.performer import TRIED_DIR
 from observation.blacklist import Blacklist
 
@@ -28,14 +28,6 @@ def forget_workspace(state_dir, forget=lambda service: service.forget()):
     if (directory / paths.WORKSPACE_DB).is_file():
         with closing(WorkspaceService(directory, pasted=paths.pasted(state_dir))) as service:
             forget(service)
-
-
-def usable(path):
-    try:
-        with closing(sqlite3.connect(path)) as db:
-            return db.execute("PRAGMA quick_check").fetchone()[0] == "ok"
-    except sqlite3.DatabaseError:
-        return False
 
 
 def hold_state_dir(state_dir, wait=0):
@@ -74,7 +66,7 @@ def _reset(state_dir):
     from daemon.split_store import drop_moved
     user_store, runs, workspace = paths.agentd_db(state_dir), paths.runs_db(state_dir), paths.character_files(state_dir) / paths.WORKSPACE_DB
     rebuilt = (paths.activity_db(state_dir), paths.attention_db(state_dir), paths.timeline_db(state_dir))
-    corrupt = [path for path in (user_store, runs, workspace) if path.is_file() and not usable(path)]
+    corrupt = [path for path in (user_store, runs, workspace) if path.is_file() and not sound(path)]
     lifecycle = DataLifecycle([])
     if user_store.is_file() and user_store not in corrupt:
         with closing(sqlite3.connect(user_store)) as db:

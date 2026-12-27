@@ -253,7 +253,8 @@ class AgentdServer(AnnounceMixin, TimedMixin, TurnsMixin, SpeechControlMixin, Co
         self.registry.consumed = self.spatial.consumed
         self.registry.on_intent = self.spatial.motion_intent
         self.motion = None
-        self.spatial.use_motion(self.motion_chooser(self.character))
+        package = self.characters.body(self.character) if self.character is not None else None
+        self._use_motion(package and package.key, self.motion_chooser(self.character, package))
         self.returning = Return(self.spatial, lambda: saved_switch(self.privacy_config, "greet_on_resume"),
                                 clock=lambda: self.clock())
         self.spatial.consumed.seen = self.returning.ended
@@ -340,3 +341,8 @@ class AgentdServer(AnnounceMixin, TimedMixin, TurnsMixin, SpeechControlMixin, Co
         super().__init__(address, Handler)
         self._ticker = threading.Thread(target=self._tick_loop, args=(tick_interval,), daemon=True)
         self._ticker.start()
+
+    def _beat(self, now, due):
+        # Storage opens the saved observations before startup_privacy has applied the user's switches.
+        if self.memory is not None and self.startup_stage != "storage":
+            super()._beat(now, due)

@@ -1,5 +1,6 @@
 """`--reset-local-data`, which the control panel runs while agentd is stopped: every user-data store is cleared and checked."""
 from contextlib import closing
+from functools import partial
 import json
 from pathlib import Path
 import sqlite3
@@ -182,6 +183,18 @@ class ResetLocalDataTest(unittest.TestCase):
 
     count = ResetTest.count
 
+    def test_a_locked_user_store_survives_reset(self):
+        path = paths.agentd_db(self.state)
+        with closing(open_store(path)) as db:
+            with db:
+                db.execute("INSERT INTO memory_settings VALUES ('paused', '1')")
+            db.execute("PRAGMA journal_mode = DELETE")
+            db.execute("BEGIN EXCLUSIVE")
+            with patch("sqlite3.connect", partial(sqlite3.connect, timeout=0)), self.assertRaisesRegex(sqlite3.OperationalError, "locked"):
+                lifecycle.reset_local_data(self.state)
+        with closing(sqlite3.connect(path)) as db:
+            self.assertEqual(db.execute("SELECT value FROM memory_settings WHERE key='paused'").fetchone(), ("1",))
+
     def test_runtime_settings_that_cannot_be_saved_leave_no_user_data_behind(self):
         db = open_store(self.state / "agentd.sqlite")
         Timed(db).add("喝水", at=time.time() + 600)
@@ -288,7 +301,7 @@ class ResetLocalDataTest(unittest.TestCase):
             Timed(db).add(marker, at=time.time() + 600)
         db.execute("BEGIN")
         db.execute("SELECT COUNT(*) FROM timed").fetchone()  # its snapshot still has the marker rows
-        with patch("daemon.lifecycle.sqlite3.connect", lambda path: connect(path, timeout=0.2)):
+        with patch("daemon.lifecycle.sqlite3.connect", partial(connect, timeout=0.2)):
             _, line = lifecycle.reset_local_data(self.state)
         self.assertEqual(line.get("error"), "reset_incomplete", line)
         db.rollback()

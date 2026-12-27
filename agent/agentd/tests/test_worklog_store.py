@@ -65,6 +65,22 @@ class WorkLogStoreTest(unittest.TestCase):
         self.log.delete_permissions({"agent_sessions"})
         self.assertEqual([self.count(t) for t in TABLES], [0, 0, 0])
 
+    def test_a_restart_keeps_the_permissions_of_previous_headlines_and_expired_days(self):
+        both = ["agent_sessions", "typed_text"]
+        session = self.segment("older", requires=both)
+        report = {"headline": "typed", "body": {}, "inject": "", "partial": False, "requires": both}
+        day = self.log.put_day("day", "2026-11-03", {**report, "sources": [session, "tl-1793800200"]})
+        self.log.clock = lambda: T0 + 120
+        week = self.log.put_day("week", "2026-11-02", {**report, "sources": [day]})
+        later = self.log.put_day("day", TODAY, {**report, "sources": ["episode:chat"]})
+        next_session = self.segment("next", start=T0 + 5 * 86400, requires=both)
+        next_day = self.log.put_day("day", "2026-11-09", {**report, "sources": [next_session]})
+        next_week = self.log.put_day("week", "2026-11-09", {**report, "sources": [next_day]})
+        self.log.expire_days(T0 + 90)
+        follow_work_records(NS(db=self.db, lock=self.log.lock))
+        follow_work_records(NS(db=self.db, lock=self.log.lock))
+        self.assertEqual(set(self.log.delete_permissions({"typed_text"})), {week, later, next_week})
+
     def test_data_lifecycle_clears_the_three_tables(self):
         self.log.complete_segment(self.segment(), L1)
         self.card()

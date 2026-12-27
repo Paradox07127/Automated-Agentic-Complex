@@ -28,8 +28,7 @@ def remember_goals(memory):
     with memory.lock:
         for goal_id, objective in memory.db.execute(
                 "SELECT goal_id, objective FROM personal_goals WHERE state IN ('active','paused')").fetchall():
-            if not memory._suppressed(objective) and memory.db.execute(
-                    "SELECT 1 FROM facts WHERE state='active' AND text=?", (objective,)).fetchone() is None:
+            if not memory._suppressed(objective) and memory.known(objective, "agreement", "asserted_by_user", None) is None:
                 memory.add(objective, "asserted_by_user", kind="agreement", manual=True)
             memory.db.execute("DELETE FROM personal_goals WHERE goal_id=?", (goal_id,))
             memory.db.commit()
@@ -42,19 +41,27 @@ def remember_candidates(memory):
 
 
 def follow_work_records(memory):
-    """Drops the copies an earlier version kept of her own tasks, which are in the task ledger, and unties the work records
-    it tied to typed_text for a prompt in them. Only a day report made from ten-minute
-    summaries, and its week, can hold text of an input field."""
+    """Drop duplicate tasks and remove typed_text where it came only from a coding prompt."""
     without = "requires = (SELECT json_group_array(value) FROM json_each(requires) WHERE value != 'typed_text')"
-    typed = "requires LIKE '%\"typed_text\"%'"
-    with memory.lock:
-        memory.db.execute("DELETE FROM task_cards WHERE id LIKE 'task-role-%'")
-        for table, where in (("session_summaries", "1"), ("task_cards", "1"),
-                             ("day_summaries", "period = 'day' AND sources NOT LIKE '%\"tl-%'"),
-                             ("day_summaries", "period = 'week' AND json_valid(sources) AND NOT EXISTS (SELECT 1 FROM day_summaries d, json_each("
-                              f"day_summaries.sources) s WHERE d.id = s.value AND d.{typed})")):
-            memory.db.execute(f"UPDATE {table} SET {without} WHERE {typed} AND json_valid(requires) AND {where}")
-        memory.db.commit()
+    typed = "requires LIKE '%\"typed_text\"%' AND json_valid(requires)"
+    with memory.lock, memory.db as db:
+        db.execute("DELETE FROM task_cards WHERE id LIKE 'task-role-%'")
+        db.execute(f"UPDATE task_cards SET {without} WHERE {typed}")
+        corrected = {row[0] for row in db.execute(f"UPDATE session_summaries SET {without} WHERE {typed} RETURNING id")}
+        if not corrected:
+            return
+        # A previous headline contributes permissions without appearing in sources.
+        kept = set()
+        for ident, raw, previous in db.execute(
+                "SELECT id, sources, (SELECT p.id FROM day_summaries p WHERE p.character_id = r.character_id AND p.period = r.period"
+                " AND p.date = date(r.date, CASE r.period WHEN 'day' THEN '-1 day' ELSE '-7 days' END))"
+                f" FROM day_summaries r WHERE {typed} AND json_valid(sources) ORDER BY period, date").fetchall():
+            sources = set(json.loads(raw))
+            if previous in kept or sources & kept or sources.isdisjoint(corrected) or any(s.startswith("tl-") for s in sources):
+                kept.add(ident)
+            else:
+                db.execute(f"UPDATE day_summaries SET {without} WHERE id = ?", (ident,))
+                corrected.add(ident)
 
 
 def make_coding_tasks_jobs(db):

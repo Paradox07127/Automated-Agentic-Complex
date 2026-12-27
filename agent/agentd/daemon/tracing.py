@@ -83,8 +83,7 @@ class TracingMixin:
         attrs = {"source": source} if voice_timing is None else {"source": source, "voice_timing": voice_timing}
         if gift is not None:
             attrs.update(gift_id=gift["gift_id"], count=gift["count"], action_ids=gift["action_ids"])
-        self._step(trace, "input.received", trace["span"], attrs=attrs,
-                   texts={"text": self.egress.without_keys(text) if self.egress is not None else text})
+        self._step(trace, "input.received", trace["span"], attrs=attrs, texts={"text": text})
         return trace
 
     def _current(self, trace):
@@ -107,10 +106,13 @@ class TracingMixin:
         with self._write_lock:
             if not self._traced(trace):
                 return None
-            if (not trace["remember"] or self._erased.get(trace["turn_id"])) and fields.get("texts"):
-                # only the lengths: TraceStore would keep the text and its head
-                fields["attrs"] = {**(fields.get("attrs") or {}),
-                                   **{key: {"len": len(full), "head": ""} for key, full in fields.pop("texts").items()}}
+            if texts := fields.get("texts"):
+                if not trace["remember"] or self._erased.get(trace["turn_id"]):
+                    # Only the lengths: TraceStore would keep the text and its head.
+                    fields["attrs"] = {**(fields.get("attrs") or {}),
+                                       **{key: {"len": len(full), "head": ""} for key, full in fields.pop("texts").items()}}
+                elif self.egress is not None:
+                    fields["texts"] = {key: self.egress.without_keys(full) for key, full in texts.items()}
             event_id = self._trace(kind, trace["trace_id"], turn_id=trace["turn_id"],
                                    turn_generation=trace["generation"], span_id=span,
                                    parent_span_id=None if span == trace["span"] else trace["span"],

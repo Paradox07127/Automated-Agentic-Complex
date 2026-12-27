@@ -1,6 +1,7 @@
 """agentd reads the Claude Code and Codex logs only under their two roots and only while coding-session sharing is on;
 it keeps only hook-shaped fields from them and never opens a hook body's transcript_path."""
 import builtins
+from concurrent.futures import ThreadPoolExecutor
 import io
 import json
 import os
@@ -43,6 +44,26 @@ def codex_prompt(turn, text):
     return lines({"type": "event_msg", "payload": {"type": "task_started", "turn_id": turn}},
                  {"type": "response_item", "payload": {"type": "message", "role": "user",
                                                        "content": [{"type": "input_text", "text": text}]}})
+
+
+class SessionPollingTest(unittest.TestCase):
+    def setUp(self):
+        enable_plugins(self, "coding_sessions")
+        with mock.patch("daemon.agentd_server.LocalServer.__init__", return_value=None):
+            self.server = AgentdServer(("127.0.0.1", 0), HOOK, UI, tick_interval=1000)
+        give_stores(self, self.server)
+        self.addCleanup(self.server.shutdown_cleanly)
+        self.server.share_agent_sessions = True
+        self.server.session_logs = self.logs = SessionLogs(lambda *_: None, spawn=lambda target: None)
+
+    def test_unchanged_privacy_does_not_wait_for_a_scan(self):
+        with ThreadPoolExecutor(1) as worker:
+            for shared in (True, False):
+                self.server.share_agent_sessions = shared
+                self.server.sync_privacy()
+                self.assertEqual(self.logs.running, shared)
+                with self.logs._lock:
+                    worker.submit(self.server.sync_privacy).result(timeout=1)
 
 
 class SessionLogIsolationTest(unittest.TestCase):

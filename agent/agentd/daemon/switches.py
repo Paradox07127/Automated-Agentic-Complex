@@ -46,10 +46,14 @@ class SwitchesMixin:
         logs = self.session_logs
         if logs is None:
             return
-        if self.external_session_activity_allowed():
-            logs.start()
-        else:
-            logs.stop()
+        with self.consent.applying:
+            wanted = self.external_session_activity_allowed()
+            if wanted == logs.running:
+                return
+            if wanted:
+                logs.start()
+            else:
+                logs.stop()
 
     def forget_rescoped_observations(self):
         if self.memory is None or plugins.on("screen_awareness"):

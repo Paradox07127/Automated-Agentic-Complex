@@ -127,12 +127,12 @@ class CharacterSwitchMixin:
         self._cut("switch")
         self.spatial.cancel_all("character_switch")
 
-    def motion_chooser(self, cid):
+    def motion_chooser(self, cid, package=None):
         """None for no character or a package without motion tables."""
         if cid is None:
             return None
-        package = self.characters.body(cid)
-        self._motion_key = package.key
+        if package is None:
+            package = self.characters.body(cid)
         seeds = {stream: secrets.randbits(32) for stream in SEEDS}
         if not (package.root / "animation" / "intent-motion-map.json").is_file():
             return None
@@ -145,25 +145,32 @@ class CharacterSwitchMixin:
             self.motion_edits.apply(cid, chooser)
         return chooser
 
+    def _use_motion(self, key, chooser, reactions=None):
+        self.spatial.use_motion(chooser, reactions=reactions)
+        self._motion_key = key
+
     def _motion_package_due(self):
         with self._switch_lock:
             cid = self.character
             if cid is None:
                 return
             try:
-                key = self.characters.body(cid).key
+                package = self.characters.body(cid)
+                key = package.key
             except (ValueError, OSError):
                 return
             if key == self._motion_key:
                 return
             LOG.info("motion package of %s: %s -> %s", cid, self._motion_key, key)
-            self.spatial.reload_motion(self.motion_chooser(cid))
+            self.spatial.reload_motion(self.motion_chooser(cid, package))
+            self._motion_key = key
             self.registry.feed_again()
         if motion_service_available(self):
             self.motion.prewarm(effective(self, cid)["motion"]["driver"])
 
     def _swap_held(self, cid, mouth):
-        chooser = self.motion_chooser(cid)
+        package = self.characters.body(cid)
+        key, chooser = package.key, self.motion_chooser(cid, package)
         reactions = self.spatial.prepare_motion(chooser)
         bindings = getattr(self, "bindings", None)
         voice = self.characters.voice(cid) if bindings is None else bindings.voice(cid)
@@ -183,7 +190,7 @@ class CharacterSwitchMixin:
                  ("leaving the card table", lambda: self._leave_table("leave")),
                  ("retiring foreground", self.retire_foreground),
                  ("character agent switch", lambda: self.character_agent.restart_lines()),
-                 ("motion chooser", lambda: self.spatial.use_motion(chooser, reactions=reactions)),
+                 ("motion chooser", lambda: self._use_motion(key, chooser, reactions)),
                  ("feed replay", self.registry.feed_again),
                  ("motion prewarm", lambda: motion_service_available(self)
                   and self.motion.prewarm(effective(self, cid)["motion"]["driver"])))

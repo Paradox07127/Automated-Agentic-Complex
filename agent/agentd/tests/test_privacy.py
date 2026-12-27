@@ -243,6 +243,29 @@ def in_memory(db):
     return copy
 
 
+class StartupTickerTest(unittest.TestCase):
+    def test_tick_during_storage_keeps_sessions_when_settings_are_unreadable(self):
+        from daemon.start_observation import startup_privacy
+        with patch.dict(plugins.resolved, screen_awareness=False, coding_sessions=False), \
+                patch('daemon.agentd_server.LocalServer.__init__', return_value=None):
+            server = AgentdServer(('127.0.0.1', 0), 'hook', 'ui', tick_interval=1000)
+            server.startup_stage = 'storage'
+            give_stores(self, server)
+            self.addCleanup(server.shutdown_cleanly)
+            server.memory.set_setting('observation_permission_signature', scope_signature({'agent_sessions'}))
+            with server.activity_db as db:
+                db.execute("INSERT INTO coding_entries (character_id,at,agent,session,role,text) VALUES ('c',?,'claude','s','stop','done')",
+                           (time.time(),))
+            server._beat(time.monotonic(), {})
+            server.privacy_config = server.state_dir / 'config.json'
+            server.consent.unread_at_start = True
+            with self.assertLogs("daemon.main", "WARNING"):
+                startup_privacy(server)
+            server.startup_stage = 'ready'
+            server._beat(time.monotonic(), {})
+            self.assertEqual(db.execute('SELECT text FROM coding_entries').fetchall(), [('done',)])
+
+
 class StartupPrivacyTest(unittest.TestCase):
     """A kind's stored data goes only when its switch is known to be off: at a start, and while config.json goes absent
     or unreadable and comes back as it was."""

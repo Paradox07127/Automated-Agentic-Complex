@@ -105,6 +105,19 @@ class AgentItemStreamTests(unittest.TestCase):
         self.assertEqual([turn[1]['content'] for _, turn in self.server.window()], ['我先说第一句。然后再说第二句。'])
         self.assertEqual(history_rows(self.server.history)[0]['reply'], '我先说第一句。然后再说第二句。')
 
+    def test_reply_and_speech_mask_keys_in_traces_and_diagnostics(self):
+        reply = 'token=EXAMPLE'
+        self.frames = [{'type': 'text_delta', 'text': reply}, {'type': 'result', 'success': True, 'text': reply}]
+        self.deliver()
+        kinds = {'line.parsed', 'speech.requested'}
+        events = [item['data'] for item in self.server.diag.since(0) if item['data'].get('kind') in kinds]
+        self.assertEqual({event['kind'] for event in events}, kinds)
+        stored = self.server.trace.turn(events[0]['trace_id'], with_text=True)['events']
+        texts = [event['text']['text'] for event in stored if event['kind'] in kinds]
+        heads = [event['attrs']['text']['head'] for event in events]
+        self.assertEqual(texts, ['token=[已遮蔽:密钥]'] * 2)
+        self.assertTrue(all(head and texts[0].startswith(head) for head in heads))
+
     def test_the_engine_page_hears_when_a_turn_starts_and_ends_however_it_ends(self):
         answer = {'type': 'result', 'success': True, 'text': 'Done'}
         for name, frames in (('answered', [answer]), ('failed', [{'type': 'result', 'success': False, 'error': 'model_error'}]),

@@ -9,9 +9,19 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from daemon.start_storage import remember_goals
 from infra.store import open_store
 from personal.memory import Memory
+from support import budget_store
 
 
 class GoalsToMemoryTests(unittest.TestCase):
+    def test_a_private_fact_does_not_replace_a_shared_goal(self):
+        memory = Memory(budget_store(self))
+        memory.add('daily run', 'inferred_hypothesis', owner='aster')
+        with memory.db:
+            memory.db.execute("INSERT INTO personal_goals VALUES('a','run','daily run','active',1,1,1)")
+        remember_goals(memory)
+        self.assertEqual([(f['text'], f['kind'], f['source']) for f in memory.visible('birch')],
+                         [('daily run', 'agreement', 'asserted_by_user')])
+
     def test_goals_still_open_become_agreements_once_and_one_forgotten_stays_forgotten(self):
         tmp = tempfile.TemporaryDirectory(); self.addCleanup(tmp.cleanup)
         db = open_store(Path(tmp.name) / 'agentd.sqlite'); self.addCleanup(db.close)
