@@ -1,3 +1,4 @@
+import { Backoff } from './agentd.ts';
 import { BridgeFailure } from './bridge.ts';
 import type { AgentdApi } from './c6.ts';
 import { i18n } from './i18n.ts';
@@ -61,6 +62,8 @@ export class StackSource implements EventSource {
   private agentd: AgentdCard[] = [];
   private known = new Set<string>();
   private notified = new Set<string>();
+  /** Reminder ids include the firing revision. Only the receipt is retried. */
+  private readonly receipts = new Map<string, { timer: ReturnType<typeof setTimeout>; retry(): void }>();
   private notes: string[] = [];
   /** Kept past `stop`, as the notifications are. */
   private awayPaths = new Map<string, string>();
@@ -100,7 +103,12 @@ export class StackSource implements EventSource {
     if (!this.offline) return;
     this.offline = false;
     this.lastBody = null;
+    let first = true;
     this.feedCancel = feed?.subscribe((e) => {
+      if (first && e.event === 'stream') {
+        first = false;
+        this.read();
+      }
       if (e.event !== 'stack') return;
       this.turn += 1;
       this.take(parseJson(e.data));
@@ -128,6 +136,11 @@ export class StackSource implements EventSource {
       else if (p.mode === 'sound') sound = true;
     }
     this.known = new Set(view.cards.map((c) => c.id));
+    for (const [id, receipt] of this.receipts) {
+      clearTimeout(receipt.timer);
+      if (this.known.has(id)) receipt.retry();
+      else this.receipts.delete(id);
+    }
     const asks = this.agentd.filter((c) => PRESENTS.includes(c.kind) && !this.known.has(c.id)).map((c) => c.id);
     const gone = [...asks, ...this.notes.filter((id) => !view.notes.includes(id))].filter((id) => this.notified.delete(id));
     if (gone.length > 0) this.options.notifier.withdraw(gone);
@@ -152,24 +165,34 @@ export class StackSource implements EventSource {
     const note = p.note!;
     const s = segment(id);
     if (s === null) return;
-    if (p.mode === 'silent') {
-      void this.options.request('POST', `/stack/cards/${s}/presented`, { posted: true }).catch(() => {});
-      return;
-    }
+    const epoch = this.epoch;
+    let failures = 0;
+    const report = async (posted: boolean) => {
+      if (epoch !== this.epoch) return;
+      const status = await this.options.request('POST', `/stack/cards/${s}/presented`, { posted }).then((r) => r.status, () => 0);
+      if (status === 200 || status === 404 || epoch !== this.epoch || !this.known.has(id)) return;
+      const retry = () => {
+        this.receipts.delete(id);
+        void report(posted);
+      };
+      const timer = setTimeout(retry, Backoff.delay(++failures) * 1000);
+      timer.unref();
+      this.receipts.set(id, { timer, retry });
+    };
+    if (p.mode === 'silent') return void report(true);
     this.notified.add(id);
     if (note.kind === 'reminder') this.awayPaths.set(id, '/tasks?tab=sched');
     else if (note.task_id !== undefined) this.awayPaths.set(id, sessionsRoute(note.task_id));
-    const epoch = this.epoch;
     void this.options.notifier.post({ id, kind: note.kind, text: note.text, sound: p.mode === 'sound', sessionId: note.session_id })
-      .catch(() => false).then((posted) => {
-      if (epoch === this.epoch) void this.options.request('POST', `/stack/cards/${s}/presented`, { posted }).catch(() => {});
-    });
+      .catch(() => false).then(report);
   }
 
   stop(): void {
     this.feedCancel?.();
     this.feedCancel = null;
     this.epoch += 1;
+    for (const receipt of this.receipts.values()) clearTimeout(receipt.timer);
+    this.receipts.clear();
     this.agentd = [];
     this.known.clear();
     this.options.notifier.withdraw([...this.notified]);

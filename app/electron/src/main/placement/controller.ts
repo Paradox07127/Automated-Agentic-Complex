@@ -7,6 +7,7 @@ import {
   type AvatarPlacement, defaultAnchor, type DisplayKey, keyedPlace, midX, midY, placementArgument, type Point, type Rect,
   type SavedPlace, type SavedPlaces, type ScreenInfo,
 } from '../../common/placement.ts';
+import { afterSeconds } from '../../common/sleep.ts';
 import type { PlacementSpace } from '../platform/screens.ts';
 import type { HostLink, LinkEvent } from '../renderer/link.ts';
 import { readGround, readPlaces, saveGround, savePlace } from './store.ts';
@@ -33,6 +34,7 @@ const SOURCES_READ = 0.25;
 /** `busy` is a drag or a switch, `unsupported` no frame yet. */
 const GROUND_RETRY = 0.5;
 const GROUND_TRIES = 60;
+type GroundResult = 'applied' | 'failed' | 'superseded';
 
 const seconds = () => performance.now() / 1000;
 /** Finite and within what C3 allows. */
@@ -44,7 +46,6 @@ export class AvatarPlacer {
   private readonly places: SavedPlaces;
   private unsubscribe: (() => void) | null = null;
   private timer: ReturnType<typeof setInterval> | null = null;
-  private started = false;
   private frame: Rect | null = null;
   private c3Frame: Rect | null = null;
   private dragging = false;
@@ -64,8 +65,7 @@ export class AvatarPlacer {
   /** Points; null while none is saved or set. */
   private ground: number | null = null;
   private resizeFoot: ((foot: { x: number; y: number }) => void) | null = null;
-  private groundRetryAt: number | null = null;
-  private groundTries = 0;
+  private finishGround: ((result: GroundResult) => void) | null = null;
   private linked = false;
   private placeAtHello = false;
   private readonly key: DisplayKey = (id) => this.o.space.displayKey(id);
@@ -76,20 +76,21 @@ export class AvatarPlacer {
   }
 
   start(): void {
-    this.started = true;
     this.unsubscribe ??= this.o.link.on((e) => this.event(e));
-    if (this.linked || this.o.link.capabilities.includes('keep_clear')) this.ensureTimer();
+    this.syncVisibility();
   }
 
   stop(): void {
-    this.started = false;
     this.unsubscribe?.();
     this.unsubscribe = null;
+    this.finishGround?.('failed');
     this.stopTimer();
   }
 
-  private ensureTimer(): void {
-    if (!this.started) return;
+  /** Drop any outstanding request before the hidden renderer quits. */
+  syncVisibility(): void {
+    if (!this.unsubscribe || !this.o.link.capabilities.includes('keep_clear')) return;
+    if (this.o.link.hidden) return this.tick();
     this.timer ??= setInterval(() => this.tick(), TICK * 1000);
   }
 
@@ -130,19 +131,19 @@ export class AvatarPlacer {
     return start && { ...start, ground: this.ground ?? 0 };
   }
 
-  resizeGround(ground: number): void {
+  resizeGround(ground: number, done?: (result: GroundResult) => void): void {
     this.ground = ground;
-    this.sendGround();
+    this.sendGround(ground, done);
     this.tellGround();
   }
 
-  /** Her standing line, kept within the screen under her foot and saved; false without her figure. */
-  setGround(ground: number): boolean {
+  /** Save her line and wait for the renderer to take it. Null without her figure. */
+  setGround(ground: number): Promise<GroundResult> | null {
     const line = this.groundLine();
-    if (!line) return false;
-    this.resizeGround(Math.min(Math.max(ground, line.min), line.max));
+    if (!line) return null;
+    const result = new Promise<GroundResult>((resolve) => this.resizeGround(Math.min(Math.max(ground, line.min), line.max), resolve));
     this.saveGround();
-    return true;
+    return result;
   }
 
   private groundLine(): GroundLine | null {
@@ -176,16 +177,25 @@ export class AvatarPlacer {
     this.saveGround();
   }
 
-  private sendGround(retry = false): void {
-    const g = this.ground;
-    this.groundRetryAt = null;
-    this.groundTries = retry ? this.groundTries + 1 : 0;
-    if (g === null) return;
-    this.o.link.sendSetPlacement({ ground: g }, (r) => {
-      if (r.ok || (r.reason !== 'busy' && r.reason !== 'unsupported') || this.ground !== g || this.groundTries >= GROUND_TRIES) return;
-      this.groundRetryAt = seconds() + GROUND_RETRY;
-      this.ensureTimer();
-    });
+  private sendGround(ground: number, done?: (result: GroundResult) => void): void {
+    this.finishGround?.('superseded');
+    let cancel: (() => void) | undefined, retries = 0;
+    const finish = (result: GroundResult) => {
+      cancel?.();
+      this.finishGround = null;
+      done?.(result);
+    };
+    this.finishGround = finish;
+    const send = () => {
+      const sent = this.o.link.sendSetPlacement({ ground }, (r) => {
+        if (this.finishGround !== finish) return;
+        if (!r.ok && (r.reason === 'busy' || r.reason === 'unsupported') && retries++ < GROUND_TRIES) {
+          cancel = afterSeconds(GROUND_RETRY, send);
+        } else finish(r.ok ? 'applied' : 'failed');
+      });
+      if (!sent) finish('failed');
+    };
+    send();
   }
 
   resetPosition(): void {
@@ -220,7 +230,7 @@ export class AvatarPlacer {
     this.keepClear = new KeepClearState();
     this.sources = [];
     this.sourcesAt = -Infinity;
-    this.groundRetryAt = null;
+    this.finishGround?.('failed');
     this.tellGround();
   }
 
@@ -230,9 +240,9 @@ export class AvatarPlacer {
       // A new renderer stands her on the bottom until it is told her saved line.
       const character = this.o.link.currentCharacter;
       this.ground = character === null ? null : readGround(this.o.supportDir, character);
-      this.sendGround();
+      if (this.ground !== null) this.sendGround(this.ground);
       this.linked = true;
-      if (this.o.link.capabilities.includes('keep_clear') || this.groundRetryAt !== null) this.ensureTimer();
+      this.syncVisibility();
       const late = this.placeAtHello;
       this.placeAtHello = false;
       if (late) this.placeAgain();
@@ -319,11 +329,10 @@ export class AvatarPlacer {
       moving: this.moving, placement: this.placement, dragging: this.dragging };
   }
 
-  tick(): void {
+  private tick(): void {
     const link = this.o.link;
     const now = seconds();
-    if (this.groundRetryAt !== null && now >= this.groundRetryAt) this.sendGround(true);
-    if (!link.capabilities.includes('keep_clear')) return;
+    if (link.hidden) this.stopTimer();
     const blocked = this.dragging || link.hidden || this.o.stayInPlace();
     if (!blocked && now - this.sourcesAt >= SOURCES_READ) {
       this.sourcesAt = now;
@@ -331,7 +340,7 @@ export class AvatarPlacer {
       this.sources = [...this.o.keepClearSources(), ...(main ? [{ kind: 'dialog' as const, frame: main }] : [])];
     }
     const body = this.stand ?? this.body;
-    const out = this.keepClear.update(this.sources, body, this.o.keyIdle(), blocked, now, body ? this.o.unitAt(middle(body)) : 1);
+    const out = this.keepClear.update(this.sources, body, blocked ? 0 : this.o.keyIdle(), blocked, now, body ? this.o.unitAt(middle(body)) : 1);
     if (out === null) return;
     if (out === 'drop') {
       link.send({ v: 1, type: 'keep_clear', id: null });

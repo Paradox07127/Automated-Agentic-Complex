@@ -1,4 +1,5 @@
 import { failureReason, knownFailure } from '../../common/agentd.ts';
+import { BridgeFailure } from '../../common/bridge.ts';
 import { i18n } from '../../common/i18n.ts';
 import { type Inbox, iconState, MENU_ROUTES, MENU_STATE_DEFAULTS, type MenuBarStatus, type MenuOption, type MenuState } from '../../common/menus.ts';
 import type { PushToTalk } from '../../common/push-to-talk.ts';
@@ -23,7 +24,9 @@ interface ShellMenusOptions {
   observation: Pick<ObservationControl, 'state' | 'load'>;
   pushToTalk: Pick<PushToTalk, 'speaking' | 'recorder'> | null;
   desktop(): Pick<DesktopAssembly, 'resetOffsets'> | null;
-  placer(): Pick<AvatarPlacer, 'resetPosition'> | null;
+  placer(): Pick<AvatarPlacer, 'resetPosition'>;
+  bust(): boolean;
+  saveSettings(changes: Record<string, number>): Promise<{ error?: string }>;
   restartChildren(): void;
   openMain(route: string): void;
   quit(): void;
@@ -36,6 +39,7 @@ interface ShellMenusOptions {
 interface ShellMenus {
   state(): MenuState;
   ports(): MenuPorts;
+  resetPosition(): Promise<void>;
   refreshIcon(): void;
   waitingChanged(count: number): void;
 }
@@ -84,14 +88,23 @@ export function shellMenus(o: ShellMenusOptions): ShellMenus {
     };
   };
 
+  const resetPosition = async () => {
+    if (o.bust() && (await o.saveSettings({ 'rnd.bustRise': 0 })).error) {
+      throw new BridgeFailure('failed', i18n.t('appMain:avatar.bustNotSaved'));
+    }
+    o.placer().resetPosition();
+  };
+
   const ports = (): MenuPorts => {
-    const desktop = o.desktop(), placer = o.placer(), recent = o.recent;
+    const desktop = o.desktop(), recent = o.recent;
     return {
       openMain: o.openMain, quit: o.quit,
       openAnnouncement: (id) => { openAnnouncement(recent, o.openMain, id); },
       markAllAnnouncementsRead: () => recent.markAllRead(),
       setHidden: o.setHidden,
-      resetPosition: placer ? () => placer.resetPosition() : undefined,
+      resetPosition: () => {
+        void resetPosition().catch((e: BridgeFailure) => o.notice('reset-failed', e.detail));
+      },
       resetPanels: desktop ? () => desktop.resetOffsets() : undefined,
       switchCharacter: (id) => {
         void switcher.switchOutcome(id).then((outcome) => {
@@ -106,7 +119,7 @@ export function shellMenus(o: ShellMenusOptions): ShellMenus {
   };
 
   return {
-    state, ports, refreshIcon,
+    state, ports, resetPosition, refreshIcon,
     waitingChanged: (count) => {
       pending = count;
       refreshIcon();

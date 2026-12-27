@@ -1,5 +1,6 @@
 // Her poses: the slots of her list's pose rows, one `set_pose` per `set`, and the user's lock per character in config.json
 // `pose_lock`, sent again when her list arrives.
+import { BridgeFailure } from '../../common/bridge.ts';
 import { i18n } from '../../common/i18n.ts';
 import type { ActionRow } from '../../common/c3.ts';
 import { isObject } from '../../common/json.ts';
@@ -97,6 +98,7 @@ export class AvatarPoses {
       });
     } catch (e) {
       this.o.log(`pose_lock: config.json not written: ${errorText(e)}`);
+      throw new BridgeFailure('failed', i18n.t('appMain:pose.notSaved'));
     }
   }
 

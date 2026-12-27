@@ -110,6 +110,7 @@
     "ended": "调整大小已结束"
   },
   "pose": {
+    "notSaved": "姿态已生效，但锁定设置未能保存，请重试",
     "titles": {
       "stand": "站",
       "akimbo": "叉腰",
@@ -218,6 +219,8 @@
     "hookInstall": "确认并执行安装"
   },
   "avatar": {
+    "groundFailed": "角色未能站到设置的高度，请重试",
+    "bustNotSaved": "半身模式的离底高度未能保存，请重试",
     "linkLost": "与{{ta}}的连接已断开",
     "notConnectedNow": "{{ta}}尚未连接",
     "motionsNotStored": "无法写入动作设置文件"

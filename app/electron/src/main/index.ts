@@ -1481,6 +1481,7 @@ function runtimeChanged(): void {
 function setAvatarHidden(hidden: boolean, reason = 'user'): void {
   const wasHidden = hostLink.hidden;
   hostLink.setVisible(!hidden, hidden || !wasHidden);
+  placer.syncVisibility();
   hideReason = reason;
   reports.visibility(hidden, reason);
   if (!['capture', 'capture_end'].includes(reason)) watchers?.userSetHidden();
@@ -1518,7 +1519,7 @@ const menus = shellMenus({
     get busy() { return switcher.held || switcher.busy; },
     switchOutcome: (id) => switcher.switchOutcome(id),
   }, observation, pushToTalk, setHidden: (hidden) => { setAvatarHidden(hidden); },
-  desktop: () => desktop, placer: () => placer,
+  desktop: () => desktop, placer: () => placer, bust: () => readObject().framing === 'bust', saveSettings: saveRows,
   restartChildren: () => {
     agentdRestart.restart();
     void renderer.restart();
@@ -1635,11 +1636,7 @@ function startDesktop(): void {
       collaborate,
       look: () => { void context?.look(); },
       setHidden: (hidden) => { setAvatarHidden(hidden); },
-      // 半身 stands on the bottom of her screen again as well.
-      resetPosition: () => {
-        placer.resetPosition();
-        if (readObject().framing === 'bust') void saveRows({ 'rnd.bustRise': 0 }).then((r) => { if (r.error) log(`bust rise not reset: ${r.error}`); });
-      },
+      resetPosition: menus.resetPosition,
       resize: () => { overlays.resize?.begin(); },
       photo: () => { overlays.photo?.begin(); },
       adjustCamera: () => { camera.camera.begin(); },

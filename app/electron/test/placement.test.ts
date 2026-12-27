@@ -74,10 +74,10 @@ class FakeLink implements PlacementLink {
   take(): C3Message[] { return this.sent.splice(0); }
 }
 
-function placer(space: PlacementSpace, unitAt: (p: Point) => number = () => 1) {
+function placer(space: PlacementSpace, unitAt: (p: Point) => number = () => 1, keyIdle = () => 60) {
   const t = tempDir(), link = new FakeLink(), lines: (GroundLine | null)[] = [];
-  const p = new AvatarPlacer({ link, supportDir: t.dir, space, stayInPlace: () => false, keyIdle: () => 60, unitAt,
-    mainWindow: () => null, keepClearSources: () => [], groundChanged: (g) => { lines.push(g); }, log: () => {} });
+  const p = new AvatarPlacer({ link, supportDir: t.dir, space, stayInPlace: () => false, keyIdle, unitAt,
+    mainWindow: () => main.visibleFrame, keepClearSources: () => [], groundChanged: (g) => { lines.push(g); }, log: () => {} });
   p.start();
   return { p, link, lines, dir: t.dir, done: () => { p.stop(); t.done(); } };
 }
@@ -135,6 +135,61 @@ test('地面高度 from 设置: refused without her figure, else kept within her
   } finally {
     s.done();
   }
+});
+
+test('地面高度 from 设置 reports a refused line or exhausted retries and accepts a later retry', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout', 'setInterval'] });
+  const s = placer({ fromDip: () => main.frame, rectFromC3: (r) => r, rectToC3: (r) => r, pointFromC3: (p) => p,
+    pointToC3: (p) => p, displayFromC3: (id) => id, displayKey: String, rectToHelper: (r) => r, screens: () => [main] });
+  t.after(s.done);
+  s.link.hello();
+  s.link.message({ type: 'placement', x: 700, y: 70, scale: 1, display_id: 1 });
+  const op = registry(opsContext(s.dir, { placement: s.p })).get('avatar.setGround')!;
+  const set = async () => op([60], new PageSession(() => {}));
+  s.link.answers.push({ ok: false, reason: 'invalid' });
+  await assert.rejects(set(), { code: 'failed', detail: /高度/ });
+  s.link.answers.push(...Array(61).fill({ ok: false, reason: 'busy' }));
+  const busy = set();
+  for (let elapsed = 0; elapsed < 30_000; elapsed += 500) t.mock.timers.tick(500);
+  await assert.rejects(busy, { code: 'failed', detail: /高度/ });
+  s.link.answers.push({ ok: false, reason: 'unsupported' });
+  const retry = set();
+  t.mock.timers.tick(500);
+  await retry;
+  assert.deepEqual(readState(s.dir).ground, { aster: 60 });
+  const replies: ((r: CommandResult) => void)[] = [];
+  s.link.sendSetPlacement = (_p, answer) => { replies.push(answer!); return true; };
+  const first = set(), latest = set();
+  replies[0]!({ ok: true });
+  replies[1]!({ ok: false, reason: 'invalid' });
+  await first;
+  await assert.rejects(latest, { code: 'failed', detail: /高度/ });
+});
+
+test('a hidden character stops polling for idle input until she is shown again', (t) => {
+  t.mock.timers.enable({ apis: ['setInterval', 'Date'] });
+  t.mock.method(performance, 'now', () => Date.now());
+  let reads = 0, units = 0;
+  const s = placer({ fromDip: () => main.frame, rectFromC3: (r) => r, rectToC3: (r) => r, pointFromC3: (p) => p,
+    pointToC3: (p) => p, displayFromC3: (id) => id, displayKey: String, rectToHelper: (r) => r, screens: () => [main] },
+  () => { units++; return 1; }, () => ++reads);
+  t.after(s.done);
+  s.link.hello();
+  s.p.keepClearOfMain(true);
+  s.link.message({ type: 'hit_capsules', space: 'global', capsules: [{ a: [100, 100], b: [100, 200], r: 40 }] });
+  t.mock.timers.tick(100);
+  t.mock.timers.tick(1500);
+  assert.equal(s.link.take()[0]?.kind, 'dialog');
+  s.link.hidden = true;
+  t.mock.timers.tick(100);
+  const hidden = [reads, units];
+  t.mock.timers.tick(1000);
+  assert.deepEqual(s.link.take(), [{ v: 1, type: 'keep_clear', id: null }]);
+  assert.deepEqual([reads, units], hidden);
+  s.link.hidden = false;
+  s.link.hello();
+  t.mock.timers.tick(100);
+  assert.ok(reads > hidden[0]!);
 });
 
 test('an outline that does not change stays good while her renderer is heard, for her buttons and her bubbles', (t) => {

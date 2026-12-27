@@ -24,6 +24,16 @@ test('every C3 example line survives the framing in 7-byte chunks, and the shell
   }
 });
 
+test('a hit capsule needs two coordinates at both ends before the shell can use it', () => {
+  const m = JSON.parse(readFileSync(join(EXAMPLES, 'invalid/a2c-capsule-3d-point.ndjson'), 'utf8'));
+  const capsule = m.capsules[0];
+  for (const point of [[0], capsule.a]) {
+    for (const end of ['a', 'b']) {
+      assert.notEqual(a2cProblem({ ...m, capsules: [{ a: [0, 0], b: [0, 10], r: 5, [end]: point }] }), null, `${end}: ${point}`);
+    }
+  }
+});
+
 test('a line of exactly 65536 bytes with its newline is read; one byte more is told too long, with or without its newline', () => {
   const fill = (n: number) => JSON.stringify({ v: 1, type: 'trace', pad: 'x'.repeat(n - 31) });
   const exact = fill(MAX_LINE - 1);

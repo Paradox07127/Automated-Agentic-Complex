@@ -81,6 +81,18 @@ test('agentd\'s stack: read at start, then each feed push; a new sounding card s
   assert.equal(h.source.presents('a1'), false);
 });
 
+test('an approval between the first read and the start of the feed reaches the desktop', async () => {
+  const h = new Harness();
+  h.transport.set('GET', '/stack', view([]));
+  h.source.start(h.feed);
+  await flush();
+  h.transport.set('GET', '/stack', view([approval('a1')]));
+  for (const s of h.feed.live) s.onEvent({ event: 'stream', id: null, data: '{"latest_seq":1}' });
+  await flush();
+  assert.equal(h.source.presents('a1'), true);
+  assert.equal(h.sounds, 1);
+});
+
 test('an approval that comes while the app is hidden sounds when the system shows no notification of it', async () => {
   const h = new Harness();
   h.appHidden = true;
@@ -225,6 +237,32 @@ test('while she is hidden a card agentd lets go to a notification is posted once
   await flush();
   assert.equal(h.posted.length, 2);
   assert.deepEqual(h.transport.calls.at(-1), { method: 'POST', path: '/stack/cards/rem-c4/presented', json: { posted: true } });
+});
+
+test('a lost presentation receipt is sent again for that firing without a second notification', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const h = new Harness(), path = '/stack/cards/rem-c1-7/presented';
+  h.hidden = true;
+  h.source.start(h.feed);
+  h.transport.set('POST', path, {}, 503);
+  h.feed.push(view([reminder('rem-c1-7')]));
+  await flush();
+  h.feed.push(view([reminder('rem-c1-7')]));
+  await flush();
+  h.transport.set('POST', path, { ok: true });
+  t.mock.timers.tick(3000);
+  await flush();
+  h.feed.push(view([reminder('rem-c1-7')]));
+  await flush();
+  assert.deepEqual(h.transport.calls.filter((c) => c.method === 'POST'), Array(3).fill({ method: 'POST', path, json: { posted: true } }));
+  assert.equal(h.posted.length, 1);
+  h.transport.set('POST', '/stack/cards/rem-c1-8/presented', {}, 503);
+  h.feed.push(view([reminder('rem-c1-8')]));
+  await flush();
+  h.feed.push(view([reminder('rem-c1-9')]));
+  await flush();
+  t.mock.timers.tick(3000);
+  assert.equal(h.transport.calls.at(-1)?.path, '/stack/cards/rem-c1-9/presented');
 });
 
 test('agentd gone: its cards leave and its notifications are taken back; the shell\'s own stay, marked offline, else the offline error', async (t) => {

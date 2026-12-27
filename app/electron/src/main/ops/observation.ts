@@ -32,6 +32,7 @@ export class ObservationControl {
 
   /** A `/feed` event: an `observation_state` is taken over any read still out. */
   receive(e: StreamEvent): void {
+    if (e.event === 'gap' || e.event === 'reset') return void this.load();
     if (e.event !== 'observation_state') return;
     const s = observationState({ observation: parseJson(e.data) });
     if (s) this.take(s);

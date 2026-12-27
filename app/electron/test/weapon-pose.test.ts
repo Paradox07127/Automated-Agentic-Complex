@@ -1,6 +1,6 @@
 // Her weapon in the desktop's poses over a real HostLink and a fake avatar on its socket.
 import assert from 'node:assert/strict';
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -10,6 +10,24 @@ import { FakeAvatar, linkEnd } from './fake-avatar.ts';
 import { until } from './wait.ts';
 
 const row = (id: string, pose: string) => ({ id, name: id, section: 'idle', duration: null, trigger: '', required_reason: null, missing: null, pose });
+
+test('an applied pose lock that could not be saved tells the caller and can be saved on retry', async (t) => {
+  const dir = mkdtempSync(join(tmpdir(), 'pose-')), configPath = join(dir, 'settings', 'config.json');
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const poses = new AvatarPoses({ configPath, log() {}, link: {
+    hiddenLayers: [],
+    on: (receive) => {
+      receive({ kind: 'message', message: { v: 1, type: 'actions', character: 'aster', switches: {},
+        actions: [{ ...row('draw', 'weapon'), section: 'idle', pose: 'weapon' }] } });
+      return () => {};
+    },
+    sendSetPose: (_id, _lock, answer) => { answer!({ ok: true }); return true; },
+  } });
+  await assert.rejects(poses.set('draw', true), { code: 'failed', detail: /已.*未.*保存/ });
+  mkdirSync(join(dir, 'settings'));
+  await poses.set('draw', true);
+  assert.deepEqual(JSON.parse(readFileSync(configPath, 'utf8')).pose_lock, { aster: 'draw' });
+});
 
 test('she is offered to draw her weapon and, holding it, to put it away; hiding it puts it away and takes the item off', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'pose-')), configPath = join(dir, 'config.json'), logs: string[] = [];

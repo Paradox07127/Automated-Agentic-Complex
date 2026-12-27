@@ -225,9 +225,11 @@ export function avatarOps(ctx: OpsContext): PageOps {
       if (!await placement.setScale(scale)) throw new BridgeFailure('failed', i18n.t('appMain:avatar.notConnectedNow'));
       return null;
     },
-    'avatar.setGround': ([ground]) => {
+    'avatar.setGround': async ([ground]) => {
       if (typeof ground !== 'number' || !Number.isFinite(ground)) throw new BridgeFailure('invalid_args', 'ground: finite points, kept within her line\'s limits');
-      if (!placement.setGround(ground)) throw new BridgeFailure('failed', i18n.t('appMain:avatar.notConnectedNow'));
+      const result = await placement.setGround(ground);
+      if (result === null) throw new BridgeFailure('failed', i18n.t('appMain:avatar.notConnectedNow'));
+      if (result === 'failed') throw new BridgeFailure('failed', i18n.t('appMain:avatar.groundFailed'));
       return null;
     },
     'avatar.keepClearOfMain': ([on]) => {

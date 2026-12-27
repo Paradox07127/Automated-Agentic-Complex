@@ -104,6 +104,25 @@ test('menus: on Windows Ctrl and the key opens a page as ⌘ does on the Mac, no
   assert.equal(pageShortcut('mac', key('2')), null);
 });
 
+test('重置角色位置 in half-body view tells of a failed save and moves her only after a successful retry', async () => {
+  const notices: string[] = [], changes: unknown[] = [];
+  let moved = 0;
+  const menus = shellMenus({
+    desktop: () => null, placer: () => ({ resetPosition: () => { moved++; } }),
+    bust: () => true, saveSettings: async (rows: unknown) => changes.push(rows) === 1 ? { error: 'write_failed' } : {},
+    notice: (_id: string, title: string) => notices.push(title),
+  } as unknown as Parameters<typeof shellMenus>[0]);
+  const reset = find(trayContextMenu('mac', MENU_STATE_DEFAULTS, menus.ports()), '重置角色位置');
+  click(reset);
+  await settle();
+  assert.match(notices[0] ?? '', /半身.*保存/);
+  assert.equal(moved, 0);
+  click(reset);
+  await settle();
+  assert.deepEqual(changes, [{ 'rnd.bustRise': 0 }, { 'rnd.bustRise': 0 }]);
+  assert.deepEqual([moved, notices.length], [1, 1]);
+});
+
 test('切换角色: a switch that fails says whose and why', async () => {
   const notices: string[] = [];
   const menus = shellMenus({ characters: () => [{ id: 'birch', name: '示例乙' }], switcher: { busy: false, switchOutcome: async () => ({ kind: 'failed', reason: 'timeout' }) },

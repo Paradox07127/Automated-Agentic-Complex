@@ -39,8 +39,10 @@ SHAPE_KEYWORDS = ("type", "required", "enum", "const", "properties", "items", "p
 
 
 def shape(node):
-    """node with only what the shell checks; ranges and lengths are the renderer's."""
+    """Keep fixed tuple sizes. Other lengths and ranges are the renderer's."""
     out = {}
+    if "minItems" in node and node["minItems"] == node.get("maxItems"):
+        out["length"] = node["minItems"]
     for key in SHAPE_KEYWORDS:
         if key not in node or (key == "additionalProperties" and not isinstance(node[key], dict)):
             continue
@@ -69,7 +71,7 @@ def render_ts_c3():
         "export type A2cMessage = A2c[keyof A2c];", "export type C2aMessage = C2a[keyof C2a];", "",
         "const A2C: Record<string, Shape> = {", *shapes, "};", "",
         "/** The first place `m` breaks its type's definition in kind, required keys, enum or const; null when it fits.",
-        " *  Ranges, lengths and capabilities are the renderer's to keep. */",
+        " *  Checks fixed tuple sizes. Other lengths, ranges and capabilities are the renderer's to keep. */",
         "export function a2cProblem(m: { type: string }): string | null {",
         "  const s = Object.hasOwn(A2C, m.type) ? A2C[m.type] : undefined;",
         "  return s === undefined ? `unknown type ${m.type}` : schemaProblem(s, m);", "}", "",

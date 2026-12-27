@@ -110,6 +110,7 @@
     "ended": "Resizing has ended"
   },
   "pose": {
+    "notSaved": "The pose changed, but the lock setting couldn’t be saved. Please try again.",
     "titles": {
       "stand": "Stand",
       "akimbo": "Hands on Hips",
@@ -219,6 +220,8 @@
     "hookInstall": "Confirm and Install"
   },
   "avatar": {
+    "groundFailed": "The Operator couldn’t move to the selected height. Please try again.",
+    "bustNotSaved": "Couldn’t save the height in Upper Body view. Please try resetting the position again.",
     "linkLost": "Lost the connection to the Operator",
     "notConnectedNow": "The Operator isn’t connected yet",
     "motionsNotStored": "Couldn’t write the motion settings file"

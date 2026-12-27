@@ -1,10 +1,10 @@
 // The shell's check of what the renderer and the platform helper send: a value against the JSON Schema of its definition,
-// in kind, required keys, enum and const. Ranges and lengths are the sender's to keep.
+// in kind, required keys, enum, const and fixed tuple sizes.
 import { isObject } from './json.ts';
 
 export type Shape = {
   type?: string | string[]; required?: string[]; enum?: unknown[]; const?: unknown; properties?: Record<string, Shape>;
-  items?: Shape; prefixItems?: Shape[]; anyOf?: Shape[]; additionalProperties?: Shape;
+  items?: Shape; prefixItems?: Shape[]; length?: number; anyOf?: Shape[]; additionalProperties?: Shape;
   /** `#/types/<name>`; beside it `type` says only whether null fits too. */
   $ref?: string;
 };
@@ -38,6 +38,7 @@ function broken(s: Shape, v: unknown, types: Record<string, Shape>): Break | nul
       if (b) return [`.${key}${b[0]}`, b[1]];
     }
   } else if (Array.isArray(v)) {
+    if (s.length !== undefined && v.length !== s.length) return ['', `expected ${s.length} items`];
     for (const [i, item] of v.entries()) {
       const sub = s.prefixItems?.[i] ?? s.items;
       const b = sub && broken(sub, item, types);

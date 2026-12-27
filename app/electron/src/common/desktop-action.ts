@@ -12,7 +12,7 @@ export type CollaborationAction = 'start' | 'stop' | 'focus';
 export interface DesktopActionPorts {
   look(): void;
   setHidden(hidden: boolean): void;
-  resetPosition(): void;
+  resetPosition(): void | Promise<void>;
   quit(): void;
   quickInput(scope: { scopeId: string; files: number } | null): void;
   resetBoxes(): void;
@@ -83,7 +83,7 @@ export function desktopAction<P>(ports: DesktopActionPorts): Handler<P> {
       case 'openUnread': ports.openUnread(); break;
       case 'resize': ports.resize(); break;
       case 'photo': ports.photo(); break;
-      case 'resetPosition': ports.resetPosition(); break;
+      case 'resetPosition': await ports.resetPosition(); break;
       case 'quit': ports.quit(); break;
       case 'resetBoxes': ports.resetBoxes(); break;
       case 'quickInput': ports.quickInput(id === null ? null : scope(id)); break;

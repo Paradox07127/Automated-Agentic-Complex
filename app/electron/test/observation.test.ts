@@ -2,9 +2,25 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { ObservationControl } from '../src/main/ops/observation.ts';
+import { settle } from './wait.ts';
 import { asObject } from '../../../protocol/ui-bridge/values.mts';
 
 const LATER = '2026-11-20T01:00:00.000Z';
+
+test('免打扰 and its end follow /state when the feed missed a change or restarted', async () => {
+  let quiet = true;
+  const o = new ObservationControl({
+    request: async () => ({ status: 200, body: { observation: { quiet, quiet_until: quiet ? LATER : null } } }),
+    paused() {}, changed() {},
+  });
+  o.receive({ event: 'gap', id: null, data: '{}' });
+  await settle();
+  assert.deepEqual(o.state, { quiet: true, quietUntil: Date.parse(LATER) });
+  quiet = false;
+  o.receive({ event: 'reset', id: null, data: '{}' });
+  await settle();
+  assert.deepEqual(o.state, { quiet: false, quietUntil: null });
+});
 
 test('免打扰 agentd tells of stops the intake at once, and an older /state answer does not take it back', async () => {
   let answer!: (r: { status: number; body: unknown }) => void;
