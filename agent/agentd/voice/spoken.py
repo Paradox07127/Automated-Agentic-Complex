@@ -1,8 +1,8 @@
-"""Rewrites a clause for a Chinese voice into text it reads better than the written one; each rule here read fewer words
-wrong than leaving the text to the TTS frontend, which reads other digits, dates, % and ℃ correctly. The TTS server cuts
-a clause at every : and . before the frontend sees it (gsv.cpp svc_core.h is_punct), digits on both sides too, so times
-and decimals are spelled out here. spoken_breeze is the same without the English rewriting, for a voice that reads
-English words and spells letters itself."""
+"""The text of a clause as its voice gets it. spoken_breeze, for a voice that reads English itself: as written, without
+Markdown marks and emoji. spoken_zh, for a Chinese voice: rewritten into text it reads better than the written one; each
+rule here read fewer words wrong than leaving the text to the TTS frontend, which reads other digits, dates, % and ℃
+correctly. That TTS server cuts a clause at every : and . before the frontend sees it (gsv.cpp svc_core.h is_punct),
+digits on both sides too, so times and decimals are spelled out here."""
 import re
 
 WORDS = {  # lower case, separators removed
@@ -29,33 +29,16 @@ SUITS = {"♠": "黑桃", "♥": "红桃", "♣": "梅花", "♦": "方块"}
 _STAR = re.compile(r"(?<=[A-Za-z0-9])\*(?=[A-Za-z0-9])|(?<!\S)\*(?!\S)")  # 2 * 3, a*b: times, not emphasis
 _SHARP = re.compile(r"(?<=[A-Za-z])#(?![A-Za-z0-9])")  # C#, F#
 _MARKDOWN = re.compile(r"[*`#]+")
+# A heading or list mark, a backtick, and stars other than between two letters or digits or two spaces.
+_MARKS = re.compile(r"(?m:^[ \t]*(?:#{1,6}|\*)[ \t]+)|`+"
+                    r"|(?!(?<=[A-Za-z0-9])\*+[A-Za-z0-9]|(?<!\S)\*+(?!\S))(?<!\*)\*+")
 _SYMBOL = re.compile(r"[♠♥♣♦]|([★☆])\1*")
 _EMOJI = re.compile("[\U0001F000-\U0001FAFF☀-➿️‍]")
 _CURRENCY = re.compile(r"([$¥￥€£])\s?(\d{1,3}(?:,\d{3})+(?:\.\d+)?|\d+(?:\.\d+)?)"
                        r"(?:\s?([kw](?![A-Za-z])|[十百千万亿兆]+))?")
-# 1990s and '90s are decades; a bare 30s is seconds unless what is beside it names a decade. Judged in this order:
-# a timer or music word after it, what precedes says seconds, what precedes says decade, any other word after it
-# that says seconds, then decade, joined to a decade (80s 和 90s); otherwise seconds.
-_DECADE = re.compile(r"(?<![A-Za-z0-9.])(['’]?)(\d{3}0|\d0)s(?![A-Za-z])")
-_TIMER_AFTER = re.compile(r"\s?(?:(?i:timeout|delay|wait|timer|interval|countdown)(?![a-z])|超时|延迟|等待|倒计时)")
-_MUSIC_AFTER = re.compile(r"\s?(?:(?i:music|songs?|(?:rock|pop(?![- ]?up)|jazz|style|fashion)(?![a-z]))"
-                          r"|的?(?:歌|音乐|摇滚|流行|风格)|の(?:音楽|曲|歌))")
-_SECONDS_AFTER = re.compile(r"\s?(?:(?i:cooldown|later|ago|left|remaining|long|each|per|max|tops)(?![a-z])"
-                            r"|后(?!期)|之后|以后|过后|内|之内|以内|左右|上下|就|才|再|一次|一下|以上|以下|後|待|の(?:動画|待ち|タイマー|遅延|間隔|CM)"
-                            r"|的(?:视频|短视频|短片|片子|广告|片段|录音|语音|音频|延迟|间隔|倒计时|冷却|超时|等待|时长|时间|休息"
-                            r"|停顿|空档|缓冲|曝光|长度|片头|开场|冲刺|热身|拉伸|训练|运动|憋气))")
-_SECONDS_BEFORE = re.compile(r"(?:等|等待|等了|等上|过|再|跑了|跑|跑步|用了|用|花了|花|耗时|只要|需要|要|大概|大约|约|最多|至少"
-                             r"|超过|不到|每|每隔|隔|倒计时|超时|延迟|间隔|持续|时长|计时|停|休息|坚持|还剩|剩|快进|跳过|前|给我"
-                             r"|冷却|开场|仅|只|才|就|(?i:\b(?:in|after|for|every|wait|within|takes?|took|about|around|under"
-                             r"|over|than|only|just|another|next|last|of|at))|[~≈+]|\d\s?(?:h|m|min))\s?$")
-_DECADE_AFTER = re.compile(r"\s?(?:(?i:(?:movies?|films?|cinema|kids|nostalgia|anime|cartoons?|hip[- ]?hop|r&b|grunge"
-                           r"|disco|punk|tv|television|sitcoms?|shows?|bands?|hits|vibes?|aesthetics?|icons?|classics?"
-                           r"|culture|trends?|clothes|clothing|outfits?|era|generation|childhood)(?![a-z]))"
-                           r"|的?(?:电影|港片|老歌|金曲|动画|动漫|漫画|电视剧|日剧|韩剧|美剧|港剧|偶像|明星|文化|审美|时尚"
-                           r"|服装|穿搭|发型|复古|怀旧|经典|游戏|歌手|乐队|港风|爵士|迪斯科|朋克|嘻哈|那会儿|那时候|时期|出生)"
-                           r"|の(?:映画|アニメ|ドラマ|ファッション|アイドル|ゲーム)|っぽい)")
-_DECADE_BEFORE = re.compile(r"(?i:\b(?:the|late|early|mid))[\s-]$")
-_JOINED = re.compile(r"\s*(?:和|与|跟|或|及|到|至|、|/|,|，|-|–|&|(?i:and|or|to))\s*")
+# 1990s, '90s and a bare 50s to 90s are decades unless a timer word stands beside them; every other Ns is seconds.
+_TIMER = r"(?:等待?|倒计时|超时|(?i:wait|timer|timeout))"
+_DECADE = re.compile(rf"({_TIMER}\s?)?(?<![A-Za-z0-9.])['’]?((?:1\d|20)\d0|[5-9]0|(?<=['’])\d0)s(?![A-Za-z])(\s?{_TIMER})?")
 _UNIT = re.compile(r"(?<![A-Za-z0-9.])(\d+(?:\.\d+)?)\s?(" + "|".join(sorted(UNITS, key=len, reverse=True))
                    + r")(?![A-Za-z])")
 _FILE = re.compile(r"([A-Za-z0-9_-]+)\.(?:json|ya?ml|toml|md|txt|py|js|ts|swift|csv|log|html|css|sh)(?![A-Za-z0-9])")
@@ -73,66 +56,33 @@ _DECIMAL = re.compile(r"(?:(?<![\d.])(-))?(?<![\d.])(\d+)\.(\d+)(?![.\d])(%|℃)
 _SOUNDED = re.compile(r"[A-Za-z0-9\u3400-\u9fff]")
 
 
-def spoken_zh(written):
-    return _shaped(written, _token, "升")
-
-
 def spoken_breeze(written):
-    return _shaped(written, _breeze_token, " sharp")
+    text = _symbols(_MARKS.sub("", written))
+    return text if _SOUNDED.search(text) else written
 
 
-def _shaped(written, token, sharp):
-    """written with every rule applied, token(match) rewriting each word, sharp the reading of the # in C#."""
-    text = _SHARP.sub(sharp, _STAR.sub("乘", written))
-    text = _EMOJI.sub("", _SYMBOL.sub(_symbol, _MARKDOWN.sub("", text)))
+def spoken_zh(written):
+    text = _symbols(_MARKDOWN.sub("", _SHARP.sub("升", _STAR.sub("乘", written))))
     text = _CURRENCY.sub(_amount, text)
-    text = _UNIT.sub(lambda m: m[1] + UNITS[m[2]], _decades(text))
+    text = _DECADE.sub(lambda m: m[0] if m[1] or m[3] else m[2] + "年代", text)
+    text = _UNIT.sub(lambda m: m[1] + UNITS[m[2]], text)
     text = _FILE.sub(lambda m: m[1], text)
-    text = _TOKEN.sub(lambda m: m[0] if _LETTERED.fullmatch(m[0]) else token(m), _DEGREE_C.sub("℃", text))
+    text = _TOKEN.sub(_token, _DEGREE_C.sub("℃", text))
     text = _DOTTED.sub(lambda m: m[0].replace(".", "点"), text)
     text = _TIME.sub(_time, _DURATION.sub(r"\1小时\2分\3秒", text))
     text = _DECIMAL.sub(_decimal, text)
     return text if _SOUNDED.search(text) else written
 
 
+def _symbols(text):
+    """text with card suits and stars read out and emoji removed."""
+    return _EMOJI.sub("", _SYMBOL.sub(_symbol, text))
+
+
 def _amount(m):
     currency, magnitude = CURRENCY[m[1]], m[3] or ""
     amount = m[2].replace(",", "") + UNITS.get(magnitude, magnitude)
     return amount if m.string.startswith(currency, m.end()) else amount + currency
-
-
-def _decades(text):
-    """text with each Ns that names a decade read as N年代 (see _DECADE)."""
-    found = list(_DECADE.finditer(text))
-    decade = []  # True, False, or None when nothing beside it decided
-    for m in found:
-        before, after = text[:m.start()], text[m.end():]
-        if m[1]:
-            decade.append(True)
-        elif _TIMER_AFTER.match(after):
-            decade.append(False)
-        elif _MUSIC_AFTER.match(after):
-            decade.append(True)
-        elif _SECONDS_BEFORE.search(before):
-            decade.append(False)
-        elif _DECADE_BEFORE.search(before):
-            decade.append(True)
-        elif _SECONDS_AFTER.match(after):
-            decade.append(False)
-        else:
-            decade.append(True if len(m[2]) == 4 or _DECADE_AFTER.match(after) else None)
-    changed = True
-    while changed:
-        changed = False
-        for i in range(len(found)):
-            if decade[i] is None and any(
-                    0 <= j < len(found) and decade[j] and _JOINED.fullmatch(text[found[min(i, j)].end():found[max(i, j)].start()])
-                    for j in (i - 1, i + 1)):
-                decade[i] = changed = True
-    for m, named in zip(reversed(found), reversed(decade)):
-        if named:
-            text = text[:m.start()] + m[2] + "年代" + text[m.end():]
-    return text
 
 
 def _symbol(m):
@@ -163,7 +113,7 @@ def _digits(run):
 
 def _token(match):
     token = match[0]
-    if not re.search(r"[A-Za-z]", token):
+    if _LETTERED.fullmatch(token) or not re.search(r"[A-Za-z]", token):
         return token  # no letter: the time and decimal rules and the frontend read it
     if _VS_CODE.fullmatch(token):
         return "维艾斯 Code"
@@ -173,26 +123,14 @@ def _token(match):
         if any(after.startswith(known[i:]) for i in range(len(known) - 1)):
             return token  # GitHub 仓库: the Chinese the entry ends with follows already
         return known
-    return _runs(token, _word)
-
-
-def _breeze_token(match):
-    token = match[0]
-    if not any(c.isdigit() for c in token) or not re.search(r"[A-Za-z]", token):
-        return token  # README, OK, pull-request: letters stay as written; no letter: as in spoken_zh
-    return _runs(token, lambda word: word)
-
-
-def _runs(token, word):
-    """token read run by run: separators read out, digits one by one, each word as word(run) reads it."""
-    out = []
+    out = []  # run by run: separators read out, digits one by one, each word as _word reads it
     for run in _RUN.findall(token):
         if run in SEPARATORS:
             out.append(SEPARATORS[run])
         elif run.isdigit():
             out.append(_digits(run))
         else:
-            out.append(word(run))
+            out.append(_word(run))
     return "".join(out)
 
 
