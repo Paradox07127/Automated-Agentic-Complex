@@ -260,7 +260,7 @@ class LiveRoutesTest(unittest.TestCase):
             reactor._spoken = (relay, "u1")
             reactor.interrupt()
             reactor.interrupt()
-        cut = [i for i in self.server.registry.intents_since(0) if i["event"] == "speech_cancelled"]
+        cut = [i for i in self.server.registry.intents_since(0) if i.get("event") == "speech_cancelled"]
         self.assertEqual([(c["speech_id"], c["utterance_id"], c["reason"]) for c in cut], [("s1", "u1", "client_cancel")])
 
     def test_each_privacy_or_owner_change_ends_the_session_and_the_log_holds_no_request(self):
