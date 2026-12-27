@@ -272,7 +272,7 @@ class SpeechControlMixin:
                 if cut and row["sides"] == "begun" and line.line_id == self._greeting_line:
                     self._greeting_owed = True  # said once she has answered them, unless its words had come
                 if line in self._live_lines:
-                    self.character_agent.cancel("turn_cancelled")
+                    self.character_agent.cancel("turn_cancelled", line_id=line.line_id)
             cut = self._end_sides(sides, reason) or cut
             going = [side for side in self._sides() if not side.is_set()]
             if row["by"] == "ptt":

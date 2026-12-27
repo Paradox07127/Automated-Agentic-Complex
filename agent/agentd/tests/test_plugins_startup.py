@@ -256,6 +256,25 @@ class PluginStartupTest(unittest.TestCase):
         self.assertNotRegex(result.stderr, "stack: .* not read")
         return json.loads(next(line[9:] for line in result.stdout.splitlines() if line.startswith("snapshot ")))
 
+    def test_a_coding_success_replayed_at_start_makes_the_projects_scheduled_work_due(self):
+        from character_agent.services.jobs import JobStore
+        from personal.memory import Memory
+        from personal.timed import Timed
+
+        with tempfile.TemporaryDirectory() as directory:
+            state = Path(directory) / "state"
+            state.mkdir()
+            with contextlib.closing(open_store(state / "agentd.sqlite")) as db:
+                item = Timed(db).add("检查", does="work", instruction="检查结果", event={"kind": "session_done", "project": "Endfield"})
+                jobs = JobStore(Memory(db))
+                job = jobs.submit("修复", {"engine": "codex", "folder": str(state / "Endfield")})
+                jobs.claim(coding=True)
+                jobs.settle(job["job_id"], "succeeded")
+            self.snapshot("--plugin-on", "light_ai", "--plugin-on", "personal_agent", directory=directory)
+            with contextlib.closing(open_store(state / "agentd.sqlite")) as db:
+                self.assertFalse([e for e in JobStore(Memory(db)).pending_events() if e["job_id"] == job["job_id"]])
+                self.assertIsNotNone(Timed(db).get(item["id"])["at"])
+
     def test_a_question_agentd_gives_back_as_it_starts_is_on_the_desktop_once_it_is_ready(self):
         with tempfile.TemporaryDirectory() as directory:
             cards = [self.snapshot("--plugin-on", "light_ai", "--plugin-on", "personal_agent", directory=directory, TEST_ASKED="1")["cards"] for _ in range(2)]

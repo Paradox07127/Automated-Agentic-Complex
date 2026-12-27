@@ -2147,6 +2147,34 @@ class ScopedCancelTests(unittest.TestCase):
             self.wait(lambda: job['run_id'] in self.sessions)
         return job
 
+    def test_a_side_reminder_survives_a_new_turn_while_the_foreground_line_settles(self):
+        self.server.timed = Timed(self.fixture.db)
+        main = self.server.say(Message('整理资料'))[1]
+        self.wait(lambda: main['run_id'] in self.sessions)
+        line = self.server._line
+        settling, pending, resume = threading.Event(), threading.Event(), threading.Event()
+        self.addCleanup(resume.set)
+        settle = line.settle
+        def hold(started):
+            settling.set()
+            resume.wait(HANG)
+            settle(started)
+        def remind(session, prompt, options):
+            pending.set()
+            resume.wait(HANG)
+            yield from session.use(options, 'timed', {'action': 'add', 'text': '喝水', 'in_seconds': 600})
+            yield from chat(session, prompt, options)
+        with patch.object(self.c.engine, 'session_factory_override', lambda definitions: FakeSession(remind)):
+            self.assertTrue(self.server.say(Message('十分钟后提醒我喝水'))[1]['side'])
+            self.wait(pending.is_set)
+        with patch.object(line, 'settle', hold):
+            self.release.set()
+            self.wait(settling.is_set)
+            self.assertFalse(self.server.say(Message('标题用蓝色'))[1]['side'])
+            resume.set()
+            self.wait(lambda: not self.server._live_lines)
+        self.assertEqual([item['text'] for item in self.server.timed.list()], ['喝水'])
+
     def test_switched_off_tasks_and_words_added_to_them_pause_and_go_on_once_it_is_on_again(self):
         self.server.state_dir = self.fixture.root
         with patch('sessions.own.ClaudeBackend', support.FakeProcess), patch.dict(plugins.resolved):

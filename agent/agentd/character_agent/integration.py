@@ -968,8 +968,13 @@ class CharacterAgentController:
         self.server.cancel_run_speech(run_id)
         return 202, {'run_id': run_id, 'cancellation_requested': True}
 
-    def cancel(self, reason="cancelled", *, fact_ids=None, context_kind=None, scope_id=None, since=None):
+    def cancel(self, reason="cancelled", *, line_id=None, fact_ids=None, context_kind=None, scope_id=None, since=None):
         with self.server._turn_lock:
+            if line_id is not None:
+                runtime = self._side_runtime(line_id) or self.runtime
+                self.tools.desktop.release(line_id, reason)
+                if runtime: runtime.cancel(reason, run_id=line_id)
+                return
             if scope_id is not None: return self._leave_scope(scope_id, reason)
             if fact_ids is not None or context_kind is not None or since is not None:
                 return self._forget_seen(reason, None if fact_ids is None else set(fact_ids), context_kind, since)
@@ -1065,7 +1070,7 @@ class CharacterAgentController:
         if reason == "shutdown":
             with self._lock:
                 self._closing = True
-        if reason != "turn_cancelled": self.semantic.cancel()
+        self.semantic.cancel()
         if reason == 'context_changed':
             self.server.memory.forget_prompts(reason)
         with self._lock:
@@ -1073,13 +1078,10 @@ class CharacterAgentController:
         # Before invalidate, so the ending run's own run_end release cannot take the lease first.
         self.tools.desktop.release_all(reason)
         for runtime in foreground:
-            if reason == "turn_cancelled":
-                runtime.cancel(reason)
-            else:
-                runtime.invalidate(reason)
+            runtime.invalidate(reason)
         for side in self._line_runtimes().difference(foreground):
             side.cancel(reason)
-        if self.jobs and reason not in ('turn_cancelled', 'runtime_changed'):
+        if self.jobs and reason != 'runtime_changed':
             self.jobs.cancel_all(reason, gone)
         if reason in ("history_cleared", "context_changed"):
             self._drop_cards()

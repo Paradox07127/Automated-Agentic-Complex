@@ -192,6 +192,8 @@ def run(args, secret_store, stages):
         "ts": server.clock(), "level": "P2", "kind": "usage_near_cap", "headline": headline, "project": None,
         "session_id": None, "detail": None, "origin": None})
     start_observation.start_capture(server, args, store_db)
+    server.timed_held = True
+    server.timed = Timed(store_db, changed=lambda: server.feed.publish("timed", {}))
     enter("character_agent")
     start_agent.start(server, args, store_db, secret_store, enter)
     enter("observation")
@@ -204,8 +206,7 @@ def run(args, secret_store, stages):
     enter("recovery")
     if plugins.on("personal_agent"):
         start_optional(server, "tell_cut_off", server.tell_cut_off)  # once the voice is set up, so its announcements can be spoken
-    # Only now may a tick see it: what it tells can be spoken.
-    server.timed = Timed(store_db, changed=lambda: server.feed.publish("timed", {}))
+    server.timed_held = False
     enter("memory")
     start_optional(server, "finish_removals", server.finish_removals)
     if light:

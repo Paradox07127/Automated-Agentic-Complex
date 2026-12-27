@@ -14,10 +14,11 @@ FAILURES = LoopFailures(logging.getLogger(__name__))
 class TimedMixin:
     """What her one list of later things does when its time comes, and how it is changed."""
     _later = ()  # (seq, {id: revision}) of due reminders to say once the dance, or the user's words and her answer, end
+    timed_held = False  # while agentd starts: a replayed job can make work due before anything can be said
 
     def _timed_waiting(self):
         timed = self.timed
-        return timed is not None and not self.closing and (bool(self.broker.pending()) or timed.next_due() <= timed.clock()
+        return timed is not None and not self.timed_held and not self.closing and (bool(self.broker.pending()) or timed.next_due() <= timed.clock()
                                                            or bool(self._later) and not self.spatial.dancing())
 
     def _timed_due(self):

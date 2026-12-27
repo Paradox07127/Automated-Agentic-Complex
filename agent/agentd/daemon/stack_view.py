@@ -82,7 +82,7 @@ class StackView:
             level = "error" if row["state"] == "failed" else "done"
             fresh.append({"card": {"id": ident, "kind": "delivery", "title": title, "task_id": task},
                           "key": row["ended_at"], "at": ms(row["ended_at"]), "until": until,
-                          "run_id": row["run_id"], "level": level, "note": _note(level, title, task_id=task)})
+                          "run_id": row["run_id"], "level": level, "note": _note(level, redact(title, contacts=False)[0], task_id=task)})
         self._sync("deliveries", fresh)
 
     def _sync_reminders(self, rows, now):
@@ -155,8 +155,9 @@ class StackView:
         if settings["hidden"] and not noted:
             return
         until = None
+        task = {"task_id": f"task:{a['origin']}"} if a["kind"] == "task_interrupted" else {}
         if kind == "error":
-            card = {"id": ident, "kind": "error", "task_id": a.get("session_id") or "", "title": a["headline"],
+            card = {"id": ident, "kind": "error", "task_id": a.get("session_id") or "", **task, "title": a["headline"],
                     "reason": a.get("detail") or ""}
         elif kind == "done":
             card = {"id": ident, "kind": "notice", "variant": "done", "title": a["headline"]}
@@ -176,7 +177,7 @@ class StackView:
             card["body"] = a["detail"]
         self._entries[ident] = {"card": card, "part": "announce", "at": ms(now), "until": until, "mode": mode, "collapsed": False}
         if noted:
-            self._entries[ident]["note"] = _note(kind, redact(a["headline"], contacts=False)[0], a.get("session_id"))
+            self._entries[ident]["note"] = _note(kind, redact(a["headline"], contacts=False)[0], a.get("session_id"), **task)
 
     def collapse(self, ident):
         with self._lock:

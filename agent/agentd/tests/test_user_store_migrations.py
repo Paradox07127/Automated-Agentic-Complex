@@ -423,6 +423,24 @@ class UserStoreMigrationsTest(unittest.TestCase):
         open_store(self.path, move_out, merge).close()
         self.assert_split(state, user)
 
+    def test_a_locked_timeline_leaves_the_summaries_and_their_report_for_the_next_start(self):
+        state = self.path.parent
+        version_2(state, moved=0)
+        with closing(sqlite3.connect(self.path)) as db, db:
+            db.execute("INSERT INTO observation_briefs VALUES ('b', 'aster', 'daily', '2026-11-04', 'UTC', 0, 0, ?, 'completed', 1, ?, ?, 0)",
+                       (NOON, json.dumps({"observed_details": [{"detail": "交了周报"}]}),
+                        json.dumps([{"kind": "timeline_summary", "id": str(int(NOON))}])))
+        connect = sqlite3.connect
+        with closing(connect(paths.timeline_db(state))) as locker:
+            locker.execute("BEGIN EXCLUSIVE")
+            with mock.patch.object(sqlite3, "connect", lambda *a, **k: connect(*a, timeout=0, **k)), \
+                    self.assertRaises(sqlite3.OperationalError):
+                open_store(self.path, move_out, merge).close()
+        self.assertEqual(user_version(self.path), 2)
+        with closing(open_store(self.path, move_out, merge)) as db:
+            self.assertEqual(db.execute("SELECT count(*) FROM screen_summaries").fetchone()[0], 2)
+            self.assertEqual(WorkLog(db, lambda: "aster").day("2026-11-04")["headline"], "交了周报")
+
     def test_reports_of_the_version_before_are_carried_over_with_what_their_sources_need(self):
         state, sunday = Path(self.tmp.name), "2026-11-01"
         version_2(state, moved=0)

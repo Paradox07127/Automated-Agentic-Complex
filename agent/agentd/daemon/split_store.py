@@ -6,6 +6,7 @@ import sqlite3
 import time
 
 from infra import paths
+from infra.store import _damaged
 from observation.timeline import summary_requires
 from personal.history import terms
 
@@ -43,6 +44,8 @@ def _summaries(db, path):
             rows = timeline.execute("SELECT rowid, text, screen, typed, windows FROM summaries").fetchall() \
                 if timeline.execute("SELECT 1 FROM sqlite_master WHERE name='summaries'").fetchone() else ()
     except sqlite3.DatabaseError as error:
+        if not _damaged(error):
+            raise
         LOG.warning("the ten-minute summaries were not read and start over: %s", error)
         return
     for row in rows:

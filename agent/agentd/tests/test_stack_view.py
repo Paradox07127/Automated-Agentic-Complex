@@ -191,6 +191,20 @@ class StackViewTest(unittest.TestCase):
         self.view.refresh()
         self.assertNotIn("d-2", self.cards())
 
+    def test_a_delivery_notification_hides_the_password_in_a_stored_title(self):
+        self.settings.update(system=True, hidden=True)
+        self.sources.rows["work"] = [ended("run-1", "改路由器，密码：hunter22secret")]
+        self.view.refresh()
+        card = self.cards()["d-run-1"]
+        self.assertIn("hunter22secret", card["title"])
+        self.assertNotIn("hunter22secret", card["presentation"]["note"]["text"])
+
+    def test_an_interrupted_chat_card_and_notification_open_the_same_task(self):
+        self.settings["system"] = True
+        self.view.announce(announce(1, kind="task_interrupted", level="P1", state="terminal", origin="chat-1", session_id=None))
+        card = self.cards()["announce-1"]
+        self.assertEqual((card["task_id"], card["presentation"]["note"].get("task_id")), ("task:chat-1", "task:chat-1"))
+
     def test_a_reminders_notification_hides_a_password_that_its_card_shows(self):
         self.settings["system"] = True
         self.sources.rows["reminders"] = [reminder(text="改路由器，密码：hunter22secret")]
