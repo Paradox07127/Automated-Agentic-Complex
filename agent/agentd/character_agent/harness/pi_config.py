@@ -5,7 +5,6 @@ from pathlib import Path
 import shutil
 
 from infra.platform import NODE_EXE, PROGRAM_DIR_VARS, child_environment, make_private_dir
-from infra.urls import is_loopback
 from models.usage import UNPRICED_USD_PER_MTOK
 
 from .transport import STARTUP_TIMEOUT, HarnessConfig, without_own_env
@@ -54,8 +53,6 @@ class PiConfig(HarnessConfig):
     retry: bool = True
 
     def __post_init__(self):
-        if self.auth_source == "none" and not (self.base_url and is_loopback(self.base_url)):
-            raise ValueError("unauthenticated_provider_requires_loopback")
         if self.auth_source == "existing_login" and self.base_url:
             raise ValueError("native_login_requires_native_provider")
 

@@ -779,7 +779,8 @@ class PiSDKTests(unittest.TestCase):
 
     def test_model_error_text_becomes_a_failure_code_and_its_detail_without_the_key(self):
         cases = ((429, 'The ChatGPT user has reached their Subscription Sharing usage limit.', 'quota_exhausted', {}),
-                 (401, 'Incorrect API key provided.', 'auth_expired', {}),
+                 (401, 'Your authentication token has expired.', 'auth_expired', {'auth_source': 'chatgpt_plan', 'api_key': 'fixture-secret-key'}),
+                 (401, 'Incorrect API key provided.', 'credentials_rejected', {}),
                  (401, 'Incorrect API key provided: fixture-secret-key.', 'credentials_rejected',
                   {'auth_source': 'api_key', 'api_key': 'fixture-secret-key'}))
         for status, message, code, changes in cases:

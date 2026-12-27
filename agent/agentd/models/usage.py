@@ -24,7 +24,7 @@ AWAY = frozenset((
     "native_login_required", "product_login_required", "product_login_checking", "acp_auth_required",
     "missing_provider_api_key", "missing_api_key", "pi_connection_missing", "pi_models_unreadable", "pi_provider_model_required",
     "select_model", "llm_service_off", "plugin_off", "settings_unreadable", "secret_store_unavailable", "invalid_api_url",
-    "local_no_auth_requires_compatible", "unauthenticated_provider_requires_loopback", "native_login_requires_native_provider",
+    "local_no_auth_requires_compatible", "native_login_requires_native_provider",
     "runtime_missing", "runtime_unavailable", "runtime_discovery_pending", "runtime_protocol_unavailable", "local_runtime_missing",
     "local_node_missing", "pi_node_version_mismatch", "pi_runtime_unavailable", "sdk_unavailable", "sdk_startup_timeout",
     "runner_not_running", "runner_disconnected", "claude_cli_unavailable", "claude_cli_exited", "claude_control_timeout",

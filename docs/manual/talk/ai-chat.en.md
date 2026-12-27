@@ -151,7 +151,7 @@ With the app’s built-in Pi engine, web search also needs a search service (Bra
 
 **No model selected**: except for Anthropic and DeepSeek, you must choose a model yourself.
 
-**“Local, No Key Needed” only works with a compatible API**: this happens when the sign-in method is still “Local, No Key Needed” but the provider is not “Compatible API”. Choose “Compatible API” again first, then choose the provider you want. When you change the provider, the method switches back to “API Key” by itself.
+**“No Key Needed” only works with a compatible API**: this happens when the sign-in method is still “No Key Needed” but the provider is not “Compatible API”. Choose “Compatible API” again first, then choose the provider you want. When you change the provider, the method switches back to “API Key” by itself.
 
 **Unable to connect to the required network service**: check your network. With a local model, check that Ollama or LM Studio is running. Right after you change the system proxy, wait half a minute and send again.
 
@@ -179,10 +179,10 @@ For other cases, see [The Model Won’t Connect](../trouble/model-offline.en.md)
 | --- | --- | --- |
 | Ollama on this computer | `http://127.0.0.1:11434/v1` | Choose “No Key Needed” |
 | LM Studio on this computer | `http://127.0.0.1:1234/v1` | Choose “No Key Needed” |
-| Another computer on your local network | `http://192.168.x.x:11434/v1` | Required. If the service does not check it, enter anything |
+| Another computer on your local network | `http://192.168.x.x:11434/v1` | Choose “No Key Needed” if the service has no key, else enter it |
 | The internet | `https://<domain>/v1` | Enter the service’s key |
 
-`http://` works only for this computer, the local network, `.local` and Tailscale addresses. Every other address must use `https://`. The address cannot contain a user name, a password or `?` parameters.
+`http://` works only for this computer, the local network (an IP address, a computer name such as `nas`, `.local` or `.lan`) and Tailscale addresses. Every other address must use `https://`. The address cannot contain a user name, a password or `?` parameters.
 
 ### Ollama
 

@@ -234,7 +234,7 @@ def classify_failure(reason=None, errors=None, status=None, codex_info=None, aut
         next((name for name, parts in FAILURE_TEXT if name not in skipped and any(part in text for part in parts)), None) or \
         ('network' if any(STREAM_TERMINATED.fullmatch(str(value).strip().lower()) for value in errors or []) else None) or \
         FAILURE_STATUS.get(status) or ('provider_error' if status is not None and status >= 500 else 'unknown')
-    if code == 'auth_expired' and auth_source == 'api_key':
+    if code == 'auth_expired' and auth_source in ('api_key', 'none'):
         code = 'credentials_rejected'
     detail = failure_detail(' '.join(str(value) for value in errors or [] if value))
     return {'code': code, **({'detail': detail} if detail else {})}

@@ -40,7 +40,6 @@ const CODES: Partial<Record<string, readonly [kind: Kind, row?: string, action?:
   local_node_missing: ['fault', 'exe', 'exe'],
   credential_permissions: ['fault', 'apikey', 'apiKey'],
   local_no_auth_requires_compatible: ['fault', 'provider', 'provider'],
-  unauthenticated_provider_requires_loopback: ['fault', 'apiBase', 'apiBase'],
   native_login_requires_native_provider: ['fault', 'acct', 'acct'],
   pi_node_version_mismatch: ['fault', 'runsrc', 'runsrc'],
 };

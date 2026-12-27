@@ -88,7 +88,7 @@ agentd 是角色一侧的后台服务，Python 3.12 实现，只监听 127.0.0.1
 - 没保存过设置时 provider 为 `chatgpt`。保存后只影响后续请求。
 - 模型列表：兼容 API 和 ChatGPT 用服务自己的列表，其他服务用 Pi 随附的目录；`POST /model/catalog` 带 `refresh` 时再问一次有 Key 的服务，补上目录里没有的模型。兼容 API 的模型在保存或测试时，向服务的 `/api/show`（Ollama）读能否看图、能否思考和上下文长度，用户自己设过的值不改。
 - ChatGPT 订阅：在系统浏览器登录，回调校验 state、PKCE（S256）、ID token 和 nonce；只有授权里有 `chatgpt.tokens.use.direct` 才允许推理。刷新按连接串行，并加文件锁；刷新时别的请求照常读登录状态。检查能否运行时不联网：有刷新令牌就算已连接。一次运行开始时才刷新令牌，没有网络就告诉用户并一直重试，只有登录被拒绝或用户停止时结束。Pi 用自己的名字 `openai` 走这个连接（`auth_source` 为 `chatgpt_plan`），模型能做什么取自 Pi 的 `openai` 目录。订阅令牌只发往 `https://api.openai.com/v1`，不读取或复用 Codex 应用的登录文件。退出时尝试撤销远端刷新令牌。
-- OpenAI 的服务地址由 `POST /model/settings` 的 `base_url` 指定。兼容 API 的地址取自 `config.json` 的 `services.llm`，直接给这个提供商提交 `base_url` 会收到 `invalid_base_url`。两者都支持 HTTPS。HTTP 仅支持本机、`.local` 主机、局域网私有 IPv4 地址和 `100.64.0.0/10` 地址。DeepSeek 固定使用 `https://api.deepseek.com`，需要 API Key。
+- OpenAI 的服务地址由 `POST /model/settings` 的 `base_url` 指定。兼容 API 的地址取自 `config.json` 的 `services.llm`，直接给这个提供商提交 `base_url` 会收到 `invalid_base_url`。两者都支持 HTTPS。HTTP 仅支持本机、局域网 IPv4 和 IPv6 地址、`100.64.0.0/10` 地址、不带点的主机名，以及 `.local`、`.lan`、`.internal`、`.home.arpa`、`.ts.net` 主机。DeepSeek 固定使用 `https://api.deepseek.com`，需要 API Key。
 - 自有 Claude、Codex 工作会话仍由各自 CLI 管理登录，模型设置不改变它们。
 
 ## 存储
@@ -131,7 +131,7 @@ agentd 在 `--state-dir` 下存这些库，不管哪些功能开着都会全部�
 
 - config.json 的 `voice_provider` 选引擎。外部服务的地址是同一文件里的 `services.<id>`（`tts_api`、`tts_openai`、`tts_breeze`）。两者 agentd 启动时读，收到 `POST /settings/changed` 时再读；引擎或它的地址变了就换掉她的声音：正在说的那句停下，回复的文字继续，下一句用新引擎。地址不能用的服务算没开，只记一行日志。没有存过的服务用 `protocol/settings/services.json` 的默认值。
 - 存了令牌时请求带 `Authorization: Bearer <令牌>`。令牌存在系统凭据里，状态目录的 `<服务 id>-token.ref`（或 `--<服务 id>-token-file` 给的路径旁边）记录凭据标识（C10）。
-- 外部语音服务支持 HTTPS。HTTP 仅支持本机、`.local` 主机、局域网私有 IPv4 地址和 `100.64.0.0/10` 地址，令牌和文字以明文传输。地址中不能带用户名、密码、查询参数或片段。
+- 外部语音服务支持 HTTPS。HTTP 仅支持本机、局域网 IPv4 和 IPv6 地址、`100.64.0.0/10` 地址、不带点的主机名，以及 `.local`、`.lan`、`.internal`、`.home.arpa`、`.ts.net` 主机，令牌和文字以明文传输。地址中不能带用户名、密码、查询参数或片段。
 - agentd 把引擎的音频逐句写成 C2 行，发到 `GET /speech`（没有声音时连接也开着，有了声音就接着发）；截断的流或上游断开的流补一行 `cancelled`；TTS 在发出任何行之前失败时，在 `/feed` 发 `speech_failed`。
 
 ### 本机 gsv.cpp 引擎

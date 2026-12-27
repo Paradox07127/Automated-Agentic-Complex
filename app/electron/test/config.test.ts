@@ -94,12 +94,13 @@ const record = (id: keyof typeof SERVICE_DEFAULTS, url: string) => ({ ...SERVICE
 
 test('text, keys and tokens for a service never go in the clear past the local network', () => {
   for (const id of [...VOICES, 'llm', 'motion', 'mocap'] as const) {
-    for (const url of ['http://api.example.com/v1', 'http://gpu-box:9880', 'http://8.8.8.8:1', 'http://172.32.0.1:1']) {
+    for (const url of ['http://api.example.com/v1', 'http://nas.lan.example.com:1', 'http://8.8.8.8:1', 'http://134744072:1', 'http://172.32.0.1:1', 'http://[2001:db8::1]:1']) {
       assert.throws(() => serviceRecord(id, record(id, url)), ServiceRecordError, `${id} ${url}`);
       assert.equal(parse({ ...ASTER, services: { [id]: record(id, url) } }).services[id].mode, SERVICE_DEFAULTS[id].mode);
     }
     for (const url of ['https://api.example.com/v1', 'http://127.0.0.1:1', 'http://10.0.0.5:1', 'http://172.16.4.2:1', 'http://192.168.1.50:1',
-      'http://100.64.0.1:1', 'http://mac-studio.local:1']) assert.equal(serviceRecord(id, record(id, url)).url, url);
+      'http://100.64.0.1:1', 'http://mac-studio.local:1', 'http://gpu-box:9880', 'http://nas.lan:1', 'http://nas.home.arpa:1', 'http://host.docker.internal:1',
+      'http://gpu.tail1234.ts.net:1', 'http://[fd12::5]:1', 'http://[fe80::1]:1']) assert.equal(serviceRecord(id, record(id, url)).url, url);
   }
 });
 

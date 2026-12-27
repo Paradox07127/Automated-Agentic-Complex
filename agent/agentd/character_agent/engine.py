@@ -13,7 +13,7 @@ from character_agent.services.settings import RuntimeSettings, engine_defaults
 from infra import paths, plugins
 from infra.platform import shell_quote
 from infra.secrets import ModelError
-from infra.urls import api_url_problem, is_loopback
+from infra.urls import api_url_problem, on_local_network
 
 # The trace format refuses an empty model.
 DEFAULT_MODEL = "default"
@@ -532,7 +532,7 @@ class Engine:
             raise NoPiConnection("pi_connection_missing" if str(error) == "missing_api_key" else str(error)) from None
         auth = config["auth_source"]
         # Behind another main engine Pi has no 无需密钥 of its own.
-        if provider == "compatible" and auth == "existing_login" and not key and is_loopback(self.server.models.llm_url or ""):
+        if provider == "compatible" and auth == "existing_login" and not key and on_local_network(self.server.models.llm_url or ""):
             auth = "local_no_auth"
         if auth == "local_no_auth" and provider != "compatible":
             raise ValueError("local_no_auth_requires_compatible")
@@ -579,8 +579,6 @@ class Engine:
         if endpoint is None:
             raise ValueError("llm_service_off")
         auth = "none" if config["auth_source"] == "local_no_auth" else config["auth_source"]
-        if auth == "none" and not is_loopback(endpoint):
-            raise ValueError("unauthenticated_provider_requires_loopback")
         if auth == "existing_login":
             raise ValueError("native_login_requires_native_provider")
         return {"provider": "compatible", "auth_source": auth, "base_url": endpoint, "api": "openai-completions",

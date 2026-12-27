@@ -123,6 +123,14 @@ class MappingTests(PiConnectionCase):
                 self.engine._auto_select(refresh=True)
                 self.assertEqual(self.engine.settings.snapshot()["backend"], backend)
 
+    def test_a_compatible_api_runs_without_a_key_at_any_address_the_user_says_needs_none(self):
+        self.use("compatible", api_key="fake-key", model="m")
+        for url in ("http://127.0.0.1:11434/v1", "http://192.168.1.5:11434/v1", "https://gateway.example/v1"):
+            with self.subTest(url=url):
+                self.models.llm_url = url
+                connection = self.engine._session_factory([], self.config(auth_source="local_no_auth")).config
+                self.assertEqual((connection.auth_source, connection.base_url, connection.api_key), ("none", url, ""))
+
     def test_an_explicit_provider_sends_its_key_only_to_its_saved_endpoint(self):
         for provider, url in (("openai", "https://gateway.example/openai/v1"), ("anthropic", "https://gateway.example/anthropic")):
             with self.subTest(provider=provider):
@@ -165,7 +173,7 @@ class SessionTests(PiConnectionCase):
             self.engine.meter("character_agent", config, "m", "completed", tokens, None, 10)
         self.assertEqual((meter.today()["estimated_usd"], meter.refusal("memory_extract")), (0, None))
         self.models.llm_url = "https://gateway.example/v1"
-        self.engine.meter("character_agent", self.config(), "m", "completed", tokens, None, 10)
+        self.engine.meter("character_agent", self.config(auth_source="local_no_auth"), "m", "completed", tokens, None, 10)
         self.assertEqual((meter.today()["estimated_usd"], meter.refusal("memory_extract")), (6, "usage_cap"))
 
     def chatgpt_session(self):

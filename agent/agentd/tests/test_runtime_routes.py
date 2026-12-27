@@ -349,7 +349,7 @@ class RuntimeRouteTests(unittest.TestCase):
         self.put({'background': {'backend': 'codex', 'acp_agent': None, 'model': 'mini'}})
         self.assertIsNone(self.put({'background': None})['background'])
 
-    def test_the_background_engine_tells_its_own_way_and_a_keyless_model_on_this_computer_runs_it(self):
+    def test_the_background_engine_tells_its_own_way_and_a_keyless_model_on_the_local_network_runs_it(self):
         self.put({'backend': 'codex', 'background': {'backend': 'claude', 'acp_agent': None, 'model': ''}})
         self.controller.engine.logins.signed_in = lambda backend, *_: backend == 'claude'
         self.rows.append(self.found('claude', False))
@@ -362,6 +362,8 @@ class RuntimeRouteTests(unittest.TestCase):
         with patch.object(self.controller.engine, '_pi_available', return_value=True):
             self.assertEqual(route()['background'], {'backend': 'pi', 'ready': True, 'error': None, 'local': True, 'using': None})
             self.server.models.llm_url = 'http://10.0.0.5:11434/v1'
+            self.assertEqual((route()['background']['error'], route()['background']['local']), (None, False))
+            self.server.models.llm_url = 'https://gateway.example/v1'
             self.assertEqual((route()['background']['error'], route()['background']['local']), ('pi_connection_missing', False))
 
     def test_the_apps_own_sign_in_is_chosen_only_once_it_came_through(self):

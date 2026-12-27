@@ -1,7 +1,7 @@
 // Page ids backed by agentd: which wire key each one is, the option sets of the old settings page, and the request bodies.
 import type { PickedHandle, SettingValue } from '../../bridge';
 import { runtimeSettings } from '../../domain/bodies';
-import { isLoopback as loopback } from '../../../../protocol/ui-bridge/services.mts';
+import { isLocalNetwork } from '../../../../protocol/ui-bridge/services.mts';
 import { formatTokens } from '../../domain';
 import i18next from '../../i18n';
 import type { Resources } from '../../../../protocol/i18n/resources';
@@ -113,16 +113,15 @@ export const SVC: Opt[] = [
 /** As catalog() in model_backends.py: the services whose list is their own /models; Pi's offline catalog lists the others. */
 export const listsOwnModels = (svc: string) => svc === 'compatible' || svc === 'chatgpt';
 
-/** The API key row of a compatible API on this machine: a key, or Pi's runtime auth_source local_no_auth. */
+/** The API key row of a compatible API: a key, or Pi's runtime auth_source local_no_auth. */
 export const keyOptions = (acct: unknown): Opt[] => [
   { value: acct === 'existing_login' ? 'existing_login' : 'api_key', label: 'API Key' },
   { value: 'local_no_auth', label: i18next.t('settings:fields.noKey') },
 ];
 
-/** The hosts integration.py takes a keyless connection on. */
-export function isLoopback(url: string): boolean {
+export function onLocalNetwork(url: string): boolean {
   const u = URL.parse(url);
-  return u !== null && loopback(u);
+  return u !== null && isLocalNetwork(u);
 }
 
 /** The 模型 row's line for a catalog model: context │ output │ images │ thinking │ priced. */

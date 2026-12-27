@@ -15,10 +15,11 @@ export function urlProblem(url: string): 'scheme' | 'invalid' | 'parts' | null {
   return u.username || u.password || u.search || u.hash ? 'parts' : null;
 }
 
-/** Whether `u` names this machine, a `.local` mDNS host, an RFC1918 LAN IPv4 address, or a Tailscale CGNAT IPv4 address. */
-function isLocalNetwork(u: URL): boolean {
+/** agentd's on_local_network: whether `u` names this machine or one a public DNS name or address does not reach. */
+export function isLocalNetwork(u: URL): boolean {
   const host = u.hostname.replace(/\.$/, '');
-  if (isLoopback(u) || host.endsWith('.local')) return true;
+  if (/^\[(::1\]|f[cd]..:|fe[89ab].:)/.test(host)) return true;
+  if (!/[.[]/.test(host) || /\.(local|lan|internal|home\.arpa|ts\.net)$/.test(host)) return true;
   if (!/^\d+\.\d+\.\d+\.\d+$/.test(host)) return false;
   const [a, b] = host.split('.').map(Number) as [number, number];
   return a === 10 || a === 127 || (a === 172 && b >= 16 && b <= 31) || (a === 192 && b === 168) || (a === 100 && b >= 64 && b <= 127);

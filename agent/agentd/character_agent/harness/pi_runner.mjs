@@ -363,7 +363,7 @@ async function init(message) {
   const { sdk, pkg, credentials, runtime } =
     await (preload?.dir === config.runtime_dir && !config.models_path ? preload.sdk : loadSdk(config.runtime_dir, config.models_path));
   modelRuntime = runtime; piPaths = sdk;
-  const key = config.auth_source === "none" ? "agentic-complex-loopback" : config.api_key;
+  const key = config.auth_source === "none" ? "no-key" : config.api_key;
   const trim = url => String(url || "").replace(/\/+$/, "");
   // A model in Pi's catalog keeps its metadata; another address only reroutes it.
   const catalog = modelRuntime.getModels(config.provider), other = usual(catalog);

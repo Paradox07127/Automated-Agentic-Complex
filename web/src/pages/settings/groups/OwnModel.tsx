@@ -4,7 +4,7 @@ import { Btn, Field } from '../../../ui';
 import { useServiceRecords } from '../api';
 import { useControls } from '../controls';
 import { useSettings } from '../ctx';
-import { isLoopback, keyOptions } from '../fields';
+import { keyOptions, onLocalNetwork } from '../fields';
 import { labelOf } from '../registry';
 import { useSaveService } from '../servicesDraft';
 import { SetRow } from '../SetRow';
@@ -25,14 +25,15 @@ export function OwnModelRows({ onKey, onAddress }: { onKey?: () => void; onAddre
   const shown = typed ?? url;
   const off = ro || !llm || saving;
   const noKey = model.value('acct') === 'local_no_auth';
-  // Pi set back to its own account takes a server on this machine without a key as well.
-  const keyless = noKey || (model.value('acct') === 'existing_login' && isLoopback(url) && !models?.backends.compatible?.has_key);
+  // Pi set back to its own account takes a server on the local network without a key as well.
+  const keyless = noKey || (model.value('acct') === 'existing_login' && onLocalNetwork(url) && !models?.backends.compatible?.has_key);
   /** An empty address turns it off, with the command that starts it. */
   const save = async () => {
     const to = shown.trim();
-    // A server on this machine is taken without a key unless one is saved for it; agentd takes no other address so.
-    const keyed = to === url && models?.backends.compatible?.has_key;
-    const acct = to && isLoopback(to) ? !keyed && !noKey && 'local_no_auth' : !!to && noKey && 'api_key';
+    const remote = (address: string) => address !== '' && !onLocalNetwork(address);
+    // A server on the local network is first tried without a key, unless the last one there had one; one elsewhere with a key.
+    const keyed = !remote(url) && models?.backends.compatible?.has_key;
+    const acct = remote(to) ? noKey && !remote(url) && 'api_key' : to !== '' && !keyed && !noKey && 'local_no_auth';
     const was = model.value('acct') ?? null;
     setSaving(true);
     try {
@@ -73,7 +74,7 @@ export function OwnModelRows({ onKey, onAddress }: { onKey?: () => void; onAddre
         descTone={keyless || models?.backends.compatible?.has_key ? undefined : 'attention'}
         control={
           <>
-            {(noKey || isLoopback(url)) && c.choice('acct', keyOptions(model.value('acct')), false, 'API Key')}
+            {(noKey || url !== '') && c.choice('acct', keyOptions(model.value('acct')), false, 'API Key')}
             {!noKey && <ApiKeyControl provider="compatible" pending={shown.trim() !== url} onSaved={onKey} />}
           </>
         }

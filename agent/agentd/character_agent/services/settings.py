@@ -186,7 +186,7 @@ class RuntimeSettings:
 
     def runs_here(self, engine):
         """Whether the engine's model runs on this computer; None while that is not known."""
-        return engine["backend"] == "pi" and (engine["auth_source"] == "local_no_auth" or self.on_this_computer(engine["provider"]))
+        return engine["backend"] == "pi" and self.on_this_computer(engine["provider"])
 
     def _one_background(self, config, purposes):
         """One that runs on this computer does all, else the one that reads the screen; purposes stay while that is not known."""

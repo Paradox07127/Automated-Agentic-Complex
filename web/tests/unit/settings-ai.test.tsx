@@ -219,7 +219,7 @@ it('keeps both of two changes to 后台用的模型 made before agentd answers t
   expect(writes.at(-1)![2]).toEqual({ background: { backend: 'codex', acp_agent: null, model: 'gpt-5' } });
 });
 
-it('takes the address of a model on this computer without a key, and one elsewhere with a key again', async () => {
+it('takes the address of a model on the local network without a key, one elsewhere with a key again, and leaves the choice to the user at both', async () => {
   models = { ...models, provider: 'compatible' };
   const save = vi.spyOn(window.agenticComplex!.services, 'save');
   draw(<PiSections />, { ...PI, provider: '' });
@@ -234,14 +234,21 @@ it('takes the address of a model on this computer without a key, and one elsewhe
   type('apikey', 'API Key', 'sk-0123456789');
   await click(inRow('apikey').getByRole('button', { name: '保存' }));
   expect(writes).toEqual([]);
-  await go('http://127.0.0.1:1234/v1');
-  expect(writes).toEqual([['PUT', '/character/runtime', { auth_source: 'local_no_auth' }]]);
   await go('http://10.0.0.5:8000/v1');
+  expect(writes).toEqual([['PUT', '/character/runtime', { auth_source: 'local_no_auth' }]]);
+  await go('http://127.0.0.1:1234/v1');
+  expect(writes).toHaveLength(1);
+  await go('https://gateway.example/v1');
   expect(writes.at(-1)).toEqual(['PUT', '/character/runtime', { auth_source: 'api_key' }]);
   // Many self-hosted servers take any placeholder.
   type('apikey', 'API Key', 'x');
   await click(inRow('apikey').getByRole('button', { name: '保存' }));
   expect(writes.at(-1)).toEqual(['POST', '/model/settings', { provider: 'compatible', api_key: 'x' }]);
+  await click(inRow('apikey').getByRole('radio', { name: '无需密钥' }));
+  expect(writes.at(-1)).toEqual(['PUT', '/character/runtime', { auth_source: 'local_no_auth' }]);
+  const saves = writes.length;
+  await go('https://other.example/v1');
+  expect(writes).toHaveLength(saves);
 });
 
 it('saves Pi with the address of a model on this computer while no engine was picked by the user', async () => {

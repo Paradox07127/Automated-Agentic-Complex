@@ -151,7 +151,7 @@ related: voice, reply-language, other-kernels, model-offline
 
 **尚未选择模型**：除了 Anthropic 和 DeepSeek，都要自己选模型。
 
-**「本地无需密钥」仅支持兼容 API**：认证方式还是「本地无需密钥」，服务商却不是「兼容 API」时，会这样。先选回「兼容 API」，再选你要的服务商；换服务商时会自动改回「API Key」。
+**「无需密钥」仅支持兼容 API**：认证方式还是「无需密钥」，服务商却不是「兼容 API」时，会这样。先选回「兼容 API」，再选你要的服务商；换服务商时会自动改回「API Key」。
 
 **连不上需要的网络服务**：检查网络；用本机模型时，看 Ollama 或 LM Studio 开着没有。刚改过系统代理时，等半分钟再发。
 
@@ -179,10 +179,10 @@ related: voice, reply-language, other-kernels, model-offline
 | --- | --- | --- |
 | 本机 Ollama | `http://127.0.0.1:11434/v1` | 选「无需密钥」 |
 | 本机 LM Studio | `http://127.0.0.1:1234/v1` | 选「无需密钥」 |
-| 局域网里另一台电脑 | `http://192.168.x.x:11434/v1` | 必须填；服务不检查的话随便填 |
+| 局域网里另一台电脑 | `http://192.168.x.x:11434/v1` | 服务没设 Key 就选「无需密钥」，设了就填 |
 | 公网 | `https://<域名>/v1` | 填服务的 Key |
 
-`http://` 只能用于本机、局域网、`.local` 和 Tailscale 地址，其他地址必须是 `https://`。地址里不能带用户名、密码或 `?` 参数。
+`http://` 只能用于本机、局域网（IP、`nas` 这样的电脑名、`.local`、`.lan`）和 Tailscale 地址，其他地址必须是 `https://`。地址里不能带用户名、密码或 `?` 参数。
 
 ### Ollama
 
