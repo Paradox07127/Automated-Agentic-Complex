@@ -1,15 +1,8 @@
 // The bridge's `avatar` ops: her stats, the desktop play and its transport, and the character page's live preview.
+import type { RenderSample } from '../domain/system';
 import type { AvatarAction, AvatarDetails, AvatarSwitchReply, PlaylistPlayResult, PlaylistState } from './avatarDetails';
 import type { MotionAvatarOps, PreviewControl, PreviewPosition, PreviewView } from './motionOverrides';
 import type { Unsubscribe } from './protocol';
-
-export interface AvatarStats {
-  /** When the host measured it (epoch ms); absent means now. */
-  at?: number;
-  fps: number;
-  frameMsP95?: number;
-  gpuMs?: number;
-}
 
 export type ActionSpeed = 0.5 | 1 | 2;
 
@@ -83,5 +76,6 @@ export type AvatarOps = MotionAvatarOps & {
   stopPlaylist(): Promise<{ ok: true }>;
   playlistState(): Promise<PlaylistState>;
   preview: PreviewOps;
-  onStats(cb: (s: AvatarStats) => void): Unsubscribe;
+  /** The last sample, then each new reading. A lost renderer clears the readings. */
+  onStats(cb: (s: RenderSample | null) => void): Unsubscribe;
 };

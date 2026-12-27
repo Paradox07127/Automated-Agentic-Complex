@@ -198,7 +198,8 @@ class Connection {
   /** Request ids are numbered per connection. */
   nextReq = 1;
   placement: A2c['placement'] | null = null;
-  stats: Stats | null = null;
+  pipeline: A2c['pipeline'] | null = null;
+  stats: (Stats & { at: number; target_fps: number | null }) | null = null;
   readonly body = new AvatarBody();
   windowNumber: number | null = null;
   dragging = false;
@@ -294,7 +295,6 @@ export class HostLink {
   private systemPaused = false;
   currentCharacter: string | null = null;
   currentAppearance: string | null = null;
-  lastPipeline: A2c['pipeline'] | null = null;
   /** The package the renderer shows the current character in: her own, or the model she wears. */
   private shownPackage: string | null = null;
   /** Her appearances and outfit layers as she last reported them; none while she wears a model. */
@@ -326,7 +326,8 @@ export class HostLink {
   get capabilities(): string[] { return this.hello?.capabilities ?? []; }
   /** A speech she reported `started` on the current connection has not ended. */
   get speaking(): boolean { return (this.conn?.openSpeech.size ?? 0) > 0; }
-  get lastStats(): Stats | null { return this.conn?.stats ?? null; }
+  get lastPipeline(): Connection['pipeline'] { return this.conn?.pipeline ?? null; }
+  get lastStats(): Connection['stats'] { return this.conn?.stats ?? null; }
   get lastPlacement(): A2c['placement'] | null { return this.conn?.placement ?? null; }
   /** Her window's last `window_frame` in global points. */
   get avatarFrame(): Box | null { return this.conn?.body.frame ?? null; }
@@ -505,8 +506,8 @@ export class HostLink {
     c.body.message(m);
     switch (m.type) {
       case 'heartbeat': c.watchdog?.heartbeat(m, now()); break;
-      case 'stats': c.stats = m; break;
-      case 'pipeline': this.lastPipeline = m; break;
+      case 'stats': c.stats = { ...m, at: Date.now(), target_fps: c.pipeline?.fps.target ?? null }; break;
+      case 'pipeline': c.pipeline = m; break;
       case 'window_frame': c.windowNumber = m.window_number > 0 ? m.window_number : null; break;
       case 'drag':
         if (m.phase !== 'move') c.dragging = m.phase === 'begin';

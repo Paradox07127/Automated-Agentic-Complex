@@ -41,10 +41,9 @@ const LIST_KINDS = new Set(['input.received', 'model.finished', 'playback.ended'
 /** The turn list is read again at most once in this long; events inside it share one read at its end. */
 const TURNS_READ_MS = 1000;
 const VOICE_SETTINGS = { page: 'features', item: 'tts' } as const;
-/** One frame at 60 fps. */
-const FRAME_BUDGET_MS = 16.7;
-/** Seconds of the samples whose P95 frame time went over the budget. */
-const overBudget = (samples: readonly RenderSample[]) => samples.filter((s) => s.p95_ms != null && s.p95_ms > FRAME_BUDGET_MS).length;
+/** Compare at the displayed precision. The host can cap the user's frame rate on battery or a slower screen. */
+const overBudget = (samples: readonly RenderSample[]) => samples.filter((s) =>
+  s.p95_ms != null && s.target_fps != null && s.target_fps > 0 && Math.round(s.p95_ms * 10) > Math.round(10_000 / s.target_fps)).length;
 /** What the page shows of the renderer's samples: its frame rate and P95 readings and the seconds over budget. */
 const overviewReads = (samples: readonly RenderSample[]) => {
   const last = samples.at(-1);

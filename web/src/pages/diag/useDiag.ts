@@ -8,7 +8,7 @@ import { pushDiagState, useDiagState } from '../../data/diag';
 import { fromTraceTurn } from '../../domain/adapt';
 import { useRuntimePublic } from '../../data/runtime';
 import type { RenderSample, WireTraceTurn } from '../../domain';
-import { HOUR, isoWithOffset } from '../../domain/units';
+import { HOUR, MINUTE, isoWithOffset } from '../../domain/units';
 import type { WireDiagItem } from './wire';
 import { agentdUp } from '../../data/agentdUp';
 import { useAgentdConnection } from '../../data/runtimeSnapshot';
@@ -119,9 +119,8 @@ export function useTurns(enabled: boolean) {
   });
 }
 
-/** The last 60 one-second avatar.onStats samples; nothing is read while paused or without the avatar capability.
- *  With `reads`, a sample that leaves what the page shows of them unchanged is kept without drawing the page. */
-export function useRenderStats(enabled: boolean, reads?: (samples: readonly RenderSample[]) => string): RenderSample[] {
+/** Keep the last minute of samples. Redraw only when the readings shown on this page change. */
+export function useRenderStats(enabled: boolean, reads: (samples: readonly RenderSample[]) => string): RenderSample[] {
   const kept = useRef<RenderSample[]>([]);
   const [samples, setSamples] = useState<RenderSample[]>([]);
   const showing = useRef({ reads, drawn: samples });
@@ -129,13 +128,10 @@ export function useRenderStats(enabled: boolean, reads?: (samples: readonly Rend
   useEffect(() => {
     if (!enabled) return;
     return getBridge().avatar.onStats((s) => {
-      const x = kept.current;
-      const at = s.at ?? appNow();
-      const next: RenderSample = { at, fps: s.fps, p95_ms: s.frameMsP95 ?? null, gpu_ms: s.gpuMs ?? null };
-      const last = x.at(-1);
-      kept.current = (last && at - last.at < 1000 ? [...x.slice(0, -1), next] : [...x, next]).slice(-60);
+      // Resubscribing repeats the same timestamp. Distinct one-second samples can arrive less than a second apart.
+      kept.current = s ? [...kept.current.filter((x) => x.at < s.at && x.at > s.at - MINUTE), s].slice(-60) : [];
       const { reads, drawn } = showing.current;
-      if (!reads || reads(kept.current) !== reads(drawn)) setSamples(kept.current);
+      if (reads(kept.current) !== reads(drawn)) setSamples(kept.current);
     });
   }, [enabled]);
   return samples;

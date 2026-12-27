@@ -14,17 +14,17 @@ interface TurnDot {
   source: string;
 }
 
-/** 60 one-second samples ending 14:31:59; gpu is ms. A stall at 22–23 s, suspended 46–50 s. */
+/** One minute ending at 14:31:59. A stall at 22–23 s, suspended 46–50 s. */
 export const RENDER_STATS: RenderSample[] = Array.from({ length: 60 }, (_, i) => {
   const t = at(14, 31) + i * SECOND;
   const spike = i === 22 ? 1 : i === 23 ? 0.5 : 0;
-  if (i >= 46 && i <= 50) return { at: t, fps: null, p95_ms: null, gpu_ms: null, suspended: true };
-  if (i === 59) return { at: t, fps: 59, p95_ms: 15.6, gpu_ms: 6.1 };
+  if (i >= 46 && i <= 50) return { at: t, fps: 0, target_fps: 0, p95_ms: null };
+  if (i === 59) return { at: t, fps: 59, target_fps: 60, p95_ms: 15.6 };
   return {
     at: t,
+    target_fps: 60,
     fps: Math.round(59 + Math.sin(i / 3) - 15 * spike),
     p95_ms: Math.round((15.4 + 0.4 * Math.sin(i / 4) + 9.2 * spike) * 10) / 10,
-    gpu_ms: Math.round((6.1 + 0.3 * Math.cos(i / 5) + 5.7 * spike) * 10) / 10,
   };
 });
 

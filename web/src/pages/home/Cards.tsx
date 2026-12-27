@@ -47,7 +47,7 @@ export function BottomBar({ left, right }: { left: BarAction; right: BarAction |
 
 export function LiveCharMeta({ outfit }: { outfit: string | null }) {
   const dev = useDevMode();
-  const fps = useRenderStats(dev).at(-1)?.fps;
+  const fps = useRenderStats(dev, (samples) => fpsReadout(samples.at(-1)?.fps)).at(-1)?.fps;
   return <CharMeta outfit={outfit} fps={dev ? fpsReadout(fps) : undefined} />;
 }
 

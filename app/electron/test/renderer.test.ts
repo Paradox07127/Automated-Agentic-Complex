@@ -327,7 +327,11 @@ test('the page plays and stops an action, stops her speech and hides her over th
   link.rendererStarted();
   const avatar = new FakeAvatar(link, { replies: true });
   const ctx = opsContext(dir, { avatar: link, setAvatarHidden: (hidden) => { link.setVisible(!hidden); } });
-  const ops = new Map(Object.entries(avatarOps(ctx))), page = new PageSession(() => {});
+  const ops = new Map(Object.entries(avatarOps(ctx)));
+  const stats: ({ fps: number; target_fps: number } | null)[] = [];
+  const page = new PageSession((_, stream, __, payload) => {
+    if (stream === 'avatar.onStats' && payload) stats.push(JSON.parse(payload.data));
+  });
   const call = async (op: string, ...args: unknown[]) => {
     const reply = await handle('main', { mainFrame: true, origin: ORIGIN }, { op, args }, ops, page);
     return reply.ok ? reply.value : reply.error.code;
@@ -339,6 +343,15 @@ test('the page plays and stops an action, stops her speech and hides her over th
   try {
     avatar.send({ type: 'hello', role: 'avatar', pid: 99, protocol: 3, character: 'aster', capabilities: ['actions'] });
     assert.ok(await until(2, () => link.connected));
+    // A poll can lose the earlier sample or charge it to the next frame budget.
+    const pipeline = JSON.parse(readFileSync(join(import.meta.dirname, '../../../protocol/C3-host-ipc/examples/avatar-to-companion-pipeline.ndjson'), 'utf8').split('\n')[1]!);
+    assert.equal(await call('avatar.onStats', 1), null);
+    for (const target of [30, 60]) {
+      avatar.send({ ...pipeline, character: 'aster', fps: { requested: 60, target } });
+      avatar.send({ type: 'stats', fps: target - 1, frame_ms_p95: 25, gpu_ms: 3, gpu_load: null });
+    }
+    assert.ok(await until(2, () => link.lastStats?.fps === 59));
+    assert.deepEqual(stats.map((s) => s && [s.fps, s.target_fps]), [null, [29, 30], [59, 60]]);
     assert.equal(await call('avatar.playAction', 'wave', 1, { loop: true }), null);
     const { play_id } = await sent('play_action');
     assert.equal(await call('avatar.stopAction'), null);
@@ -351,7 +364,9 @@ test('the page plays and stops an action, stops her speech and hides her over th
     assert.ok(await until(1, () => avatar.last('fps_tier')?.tier === 'paused'));
     avatar.socket.write(`${'x'.repeat(70000)}\n`);
     assert.ok(await until(2, () => !link.connected));
+    assert.equal(stats.at(-1), null);
   } finally {
+    page.end();
     avatar.close();
     link.stop();
     rmSync(dir, { recursive: true, force: true });

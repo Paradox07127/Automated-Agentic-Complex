@@ -1,5 +1,4 @@
 import type {
-  AvatarStats,
   Capabilities,
   ComputerUseState,
   AgenticComplexBridge,
@@ -116,15 +115,6 @@ function sent(op: string, arg: unknown, glass?: GlassRect[]) {
 
 const done = async (): Promise<void> => {};
 const none: Unsubscribe = () => {};
-
-/** The host's render stats over the fixture minute; it sends none for the suspended seconds. */
-const FAKE_STATS: AvatarStats[] = RENDER_STATS.flatMap((s) => {
-  if (s.fps == null) return [];
-  const stats: AvatarStats = { at: s.at, fps: s.fps };
-  if (s.p95_ms != null) stats.frameMsP95 = s.p95_ms;
-  if (s.gpu_ms != null) stats.gpuMs = s.gpu_ms;
-  return [stats];
-});
 
 /** `update=found|downloading|ready` in the page address: what 关于 offers. */
 function fakeUpdate(): RuntimeSnapshot['update'] {
@@ -438,7 +428,7 @@ export function createFakeBridge(opts: FakeBridgeOptions): AgenticComplexBridge 
         // `stats=none`: the renderer has sent nothing yet.
         if (hashQuery().get('stats') === 'none') return none;
         let live = true;
-        queueMicrotask(() => FAKE_STATS.forEach((s) => live && cb(s)));
+        queueMicrotask(() => RENDER_STATS.forEach((s) => live && cb(s)));
         return () => void (live = false);
       },
     },

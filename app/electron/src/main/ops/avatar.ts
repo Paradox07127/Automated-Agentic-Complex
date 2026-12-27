@@ -1,7 +1,7 @@
 // `avatar.*` that map to one C3 message to the renderer, or read what it reported, the placement ops, and her look.
 import { i18n } from '../../common/i18n.ts';
 import { BridgeFailure } from '../../common/bridge.ts';
-import type { ActionPlayed, ActionRow, Stats } from '../../common/c3.ts';
+import type { ActionPlayed, ActionRow } from '../../common/c3.ts';
 import { decodePlaylist, motionID, SPEEDS } from '../../common/character.ts';
 import { isObject } from '../../common/json.ts';
 import { modValues, SETTING_ROWS } from '../../common/looks.ts';
@@ -24,10 +24,6 @@ import { asObject, errorText } from '../../../../../protocol/ui-bridge/values.mt
 export type AvatarHost = Pick<HostLink, 'hello' | 'hidden' | 'currentCharacter' | 'currentAppearance' | 'appearances'
   | 'dressed' | 'layers' | 'hiddenLayers' | 'lastStats' | 'lastPipeline' | 'stopSpeech' | 'actions' | 'playAction' | 'stopAction' | 'playListed'
   | 'saveMotionEdits' | 'saveSwitches' | 'playChain' | 'on' | 'controlAction' | 'actionProgress' | 'livePlays' | 'linked'>;
-
-/** protocol.ts `AvatarStats`. */
-const avatarStats = (s: Stats): Record<string, unknown> => ({ fps: s.fps,
-  ...(s.frame_ms_p95 !== null && { frameMsP95: s.frame_ms_p95 }), ...(s.gpu_ms !== null && { gpuMs: s.gpu_ms }) });
 
 const TRANSPORT_OPS: readonly unknown[] = ['pause', 'resume', 'seek'];
 
@@ -155,13 +151,15 @@ export function avatarOps(ctx: OpsContext): PageOps {
   const switchTurn = inTurn(), weaponTurn = inTurn();
   const statsSource: EventSource = {
     subscribe: (onEvent) => {
-      const tick = () => {
-        const stats = link.lastStats;
-        if (stats) onEvent({ event: 'stats', id: null, data: JSON.stringify(avatarStats(stats)) });
+      const push = (s: AvatarHost['lastStats']) => {
+        const sample = s && { at: s.at, fps: s.fps, target_fps: s.target_fps, p95_ms: s.frame_ms_p95 };
+        onEvent({ event: 'stats', id: null, data: JSON.stringify(sample) });
       };
-      tick();
-      const timer = setInterval(tick, 1000);
-      return () => clearInterval(timer);
+      push(link.lastStats);
+      return link.on((e) => {
+        if (e.kind === 'lost') push(null);
+        else if (e.kind === 'message' && e.message.type === 'stats') push(link.lastStats);
+      });
     },
   };
   // The play as it stands, then each of the link's changes.

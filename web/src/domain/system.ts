@@ -27,12 +27,12 @@ export interface Health {
   voice: { state: 'unknown' | 'probing' | 'ready' | 'cold' | 'unreachable' | 'off'; reason?: string | null };
 }
 
-/** One second of host render stats. gpu is milliseconds. */
+/** One second of rendering, with the target the host reported for that sample. */
 export interface RenderSample {
   at: number;
-  fps: number | null;
+  fps: number;
+  target_fps: number | null;
   p95_ms: number | null;
-  gpu_ms: number | null;
 }
 
 /** The proactive lines of one category the gate refused, and what each waits for, in words. */
