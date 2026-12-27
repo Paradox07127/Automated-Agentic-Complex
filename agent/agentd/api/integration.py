@@ -34,7 +34,7 @@ def _speakable(server, kind):
         speak, reason = False, "hidden"
     if speak and server.muted:
         speak, reason = False, "muted"
-    if speak and (server.speech is None or not server.character_voice_enabled or not server.voice.voiced()):
+    if speak and (server.speech is None or server._text_only("proactive") or not server.voice.voiced()):
         speak, reason = False, "no_voice"
     return speak, reason
 
@@ -106,7 +106,7 @@ def motions(h):
     performer = getattr(h.server, "motion", None)
     if performer is None:
         return h.json(503, {"error": "no_motion"})
-    h.json(200, {"phrases": performer.phrases()})
+    h.json(200, {"phrases": performer.phrases() if h.server.character else []})
 
 
 def propose_reminder(h, body):
@@ -205,7 +205,7 @@ def timeline(h):
         return h.json(503, {"error": "no_timeline"})
     paused = server.observation_paused()
     h.json(200, {"since": since, "until": until, "paused": paused,
-                 "segments": _segments(server.timeline, since, until, server.egress.observed) if h._actions_recorded() and not paused else []})
+                 "segments": _segments(server.timeline, since, min(until, time.time()), server.egress.observed) if h._actions_recorded() and not paused else []})
 
 
 def _segments(recorded, since, until, mask):

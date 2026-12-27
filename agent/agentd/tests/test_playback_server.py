@@ -1,6 +1,7 @@
 """Playback receipts in the server: POST /speech/playback, and an interrupted line keeps only what was heard."""
 from pathlib import Path
 import sys
+from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
@@ -296,7 +297,9 @@ class TakenOverTest(PlaybackCase):
         generation, before = self.server.turn_generation, len(self.tts.bodies)
         self.hold(True)
         self.assertEqual(self.receipt(second, "interrupted", HALF, reason="C3_stop_speech")[1]["applied"], False)
-        self.assertEqual(self.request("POST", "/speech/cancel", {"reason": "client_cancel", "speech_id": second})[0], 409)
+        with patch.object(self.server.character_agent, "drop_waiting") as drop:
+            self.assertEqual(self.request("POST", "/speech/cancel", {"reason": "client_cancel", "speech_id": second})[0], 409)
+        drop.assert_not_called()  # it stopped nothing, so the user's saved answers stay
         self.assertFalse(wait_for(lambda: len(self.tts.bodies) > before, 0.2))
         self.hold(False)
         self.assertTrue(wait_for(lambda: [c["state"] for c in self.relay.utterance(self.relay._utterance.utterance_id)]

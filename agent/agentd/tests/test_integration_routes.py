@@ -77,6 +77,14 @@ class IntegrationRoutesTest(unittest.TestCase):
         self.server.speech, self.server.character_voice_enabled = support.FakeRelay(), True
         self.server.voice = SimpleNamespace(voiced=lambda: True, stop=lambda: None, close=lambda: None)
         self.assertEqual(_speakable(self.server, KIND), (True, None))
+        with unittest.mock.patch.object(self.server, "_speaks", return_value=False):  # her voice lacks the reply's language
+            self.assertEqual(_speakable(self.server, KIND), (False, "no_voice"))
+
+    def test_without_a_character_there_is_no_motion_to_name(self):
+        self.server.motion = Performer(MotionSettings(self.dir, MemorySecrets()), self.server.registry.publish_event,
+                                       unittest.mock.Mock(side_effect=KeyError(None)), self.dir / "cache", offer=None)
+        self.server.character = None
+        self.assertEqual(self.call("GET", "/integration/motions"), (200, {"phrases": []}))
 
     # reminders
 
@@ -225,6 +233,12 @@ class IntegrationRoutesTest(unittest.TestCase):
             {"start": base + 600, "end": base + 1200, "apps": [
                 {"app": "Terminal", "seconds": 200, "titles": ["zsh"], "hosts": []},
                 {"app": "Code", "seconds": 100, "titles": ["README.md — Endfield"], "hosts": []}]}])
+
+    def test_a_timeline_counts_no_time_still_to_come(self):
+        now = time.time()
+        self.server.timeline.ingest([self.record(now - 60)])
+        body = self.call("GET", f"/integration/timeline?since={now - 60}&until={now + 3600}")[1]
+        self.assertLess(sum(app["seconds"] for segment in body["segments"] for app in segment["apps"]), 70)
 
     def test_what_other_programs_read_has_mail_addresses_and_keys_masked(self):
         key = "sk-ant-api03-" + "A1b2C3d4" * 6

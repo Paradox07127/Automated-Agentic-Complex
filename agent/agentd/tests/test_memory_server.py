@@ -21,7 +21,7 @@ from observation.blacklist import Blacklist  # noqa: E402
 from support import EVENTS, HANG, FakeRelay, Script, ScriptedMouth, add_episode, give_stores, pack, wait_for  # noqa: E402
 from personal.episodes import Episodes  # noqa: E402
 from personal.history import PAGE_MAX, History  # noqa: E402
-from personal.memory import Memory  # noqa: E402
+from personal.memory import Memory, VersionConflict  # noqa: E402
 from infra.store import open_store  # noqa: E402
 from motion.performer import TRIED_DIR  # noqa: E402
 import test_server  # noqa: E402
@@ -134,6 +134,8 @@ class ManualFactTest(MemoryServerCase):
         for method, target, body in [('PATCH',path,{'text':'stale','expected_version':1}),
                 ('DELETE',path+'?expected_version=1',None)]:
             self.assertEqual(self.request(method,target,body), (409, {'error':'version_conflict','current_version':2}))
+        with patch.object(self.server.memory, 'check', side_effect=[None, VersionConflict(2)]):  # changed after the first check
+            self.assertEqual(self.request('DELETE',path+'?expected_version=1'), (409, {'error':'version_conflict','current_version':2}))
         self.assertEqual(self.request('PATCH',path,{'text':'unversioned'})[0], 400)
         self.assertEqual(self.request('DELETE',path)[0], 400)
 

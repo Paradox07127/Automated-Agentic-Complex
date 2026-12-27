@@ -700,7 +700,7 @@ class SpeechRelay:
             return None
 
     def cancel_speech(self, speech_id, reason="client_cancel"):
-        """Cancel by the speech_id of a clause: "cancelled", "ended" (already over) or "unknown".
+        """Cancel by the speech_id of a clause: "cancelled", "ended" (already over), "replaced" or "unknown".
         It cuts the whole utterance as immediate while the utterance still takes clauses or any of its clauses
         is queued, synthesizing or playing, also when the avatar host's interrupted receipt for the clause came first."""
         with self._cutting() as stopped:
@@ -708,7 +708,7 @@ class SpeechRelay:
             if speech is None:
                 return "unknown"
             if speech.replaced_by is not None:  # the renderer stopped it for the hold, not for good
-                return "ended"
+                return "replaced"
             utterance = self._utterances[speech.v2["utterance_id"]]
             live = not speech.done.is_set() or any(self._playing(c) for c in utterance.clauses) \
                 or not utterance.closed and utterance.stopped is None

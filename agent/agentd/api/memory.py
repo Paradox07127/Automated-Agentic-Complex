@@ -75,11 +75,11 @@ class MemoryMixin:
             return self.json(400, {'error':'expected_version_required'})
         try:
             memory.check(fact_id, version)
+            self.server.delete_facts([fact_id], lambda: memory.delete(fact_id, expected_version=version))
         except VersionConflict as error:
             return self.json(409, {'error':'version_conflict', 'current_version':error.current_version})
         except KeyError:
             return self.json(404, {"error": "unknown_fact"})
-        self.server.delete_facts([fact_id], lambda: memory.delete(fact_id, expected_version=version))
         self.json(200, {"deleted": True})
 
     def _memory_delete(self):
