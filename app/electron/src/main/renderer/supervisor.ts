@@ -1,6 +1,6 @@
 // Starts the avatar renderer with its arguments and waits for its hello, which follows her first frame.
 import type { ChildProcess } from 'node:child_process';
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { type ChildState, failedState, failureReason, sameState, rendererExit } from '../../common/agentd.ts';
 import { detailOf, type Failure } from '../../common/c3.ts';
@@ -18,6 +18,7 @@ import type { ShellPlatform } from '../../../../../protocol/ui-bridge/shell.mts'
 
 /** Seconds. */
 const RENDERER_TIMING = { startup: 180, stop: 4 } as const;
+const eventsRuntime = (config: Config) => `${config.agentdStateDir}/events-runtime.json`;
 
 type TableSeat = { side: 'left' | 'right'; window: number };
 
@@ -55,7 +56,7 @@ export function rendererArguments(o: LaunchInput): string[] {
   const args = ['--agentic-complex-window-level', 'status', '--agentic-complex-parent-pid', String(o.parentPid),
     // Only the centre player listens to the companion's behaviour and speech stream.
     ...(o.tableSeat ? ['--agentic-complex-table-seat', o.tableSeat.side, '--agentic-complex-table-window', String(o.tableSeat.window)]
-      : ['--agentic-complex-agentd', `${config.agentdStateDir}/events-runtime.json`]),
+      : ['--agentic-complex-agentd', eventsRuntime(config)]),
     '--agentic-complex-character', shown, '--agentic-complex-host-socket', o.socketPath];
   // Her look, layers and mod settings are of her own package.
   if (shown === character) {
@@ -156,8 +157,11 @@ export class RendererSupervisor extends ChildSupervisor<RendererOptions> {
   protected changed(): void { this.options.onStatus?.(this.current); }
 
   /** Once start-up has what her launch place needs (the display keys on Windows). */
-  override start(): void {
+  override start(agentdReady = true): void {
     this.launchable = true;
+    // After a crash the previous event stream's address may still be there. Only then wait for
+    // startIfStopped on the new service's ready signal. A clean start draws in parallel.
+    if (!agentdReady && existsSync(eventsRuntime(this.config))) return;
     this.startChild();
   }
 

@@ -175,10 +175,27 @@ setInterval(() => { if (existsSync(beside('quit'))) setTimeout(() => { writeFile
   }
 });
 
+test('a renderer starting after a crash waits for the service to replace the old event address', async () => {
+  const s = setup(STAY), r = s.supervisor(1);
+  try {
+    mkdirSync(s.config.agentdStateDir, { recursive: true });
+    const events = join(s.config.agentdStateDir, 'events-runtime.json');
+    writeFileSync(events, 'previous run');
+    r.start(false);
+    assert.equal(r.pid, undefined);
+    writeFileSync(events, 'current run');
+    r.startIfStopped();
+    assert.ok(await until(5, () => s.count() === 1));
+  } finally {
+    await r.stop();
+    s.done();
+  }
+});
+
 test('starting again or selecting the first import before its hello keeps the original renderer', async () => {
   const s = setup(STAY), r = s.supervisor(1);
   try {
-    r.start();
+    r.start(false);  // No previous run: her first frame need not wait for the service.
     assert.ok(await until(5, () => s.count() === 1));
     const { pid } = r;
     r.start();
