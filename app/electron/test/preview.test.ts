@@ -49,8 +49,9 @@ const selection = (o: Partial<PreviewSelection> = {}): PreviewSelection => ({ pa
 
 function session() {
   const transport = new FakeTransport(), presenter = new FakePresenter();
-  const s = new PreviewSession<string>({ transport, presenter, log: () => {} });
-  return { s, transport, presenter };
+  const log: string[] = [];
+  const s = new PreviewSession<string>({ transport, presenter, log: (line) => log.push(line) });
+  return { s, transport, presenter, log };
 }
 
 test('a load connects, sends the selection and resolves once its first frame is drawn; the frame is acked after the GPU', async () => {
@@ -120,7 +121,7 @@ test('a stalled frame ring reconnects once and cannot ack through the new connec
 });
 
 test('when the service goes away the load fails, and the next load connects again and takes over', async () => {
-  const { s, transport, presenter } = session();
+  const { s, transport, presenter, log } = session();
   const loaded = s.load(selection());
   transport.emit({ event: 'disconnected' });
   await assert.rejects(loaded, new BridgeFailure('preview_disconnected', 'the preview service went away'));
@@ -132,7 +133,10 @@ test('when the service goes away the load fails, and the next load connects agai
   transport.emit({ event: 'frame', load_id: 2 }, 'surface-b', 2);
   presenter.finish();
   await again;
+  const pending = s.load(selection({ request: 1 }));
   s.disconnect();
+  await assert.rejects(pending, new BridgeFailure('preview_disconnected', 'the window closed'));
+  assert.equal(log.filter((line) => line.includes('failed:')).length, 1, 'only the service loss was a failure');
 });
 
 test('a load whose first frame never comes fails after the timeout', async (t) => {

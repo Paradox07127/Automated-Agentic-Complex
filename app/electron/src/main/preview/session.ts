@@ -244,7 +244,7 @@ export class PreviewSession<S> {
     if (active || !this.connected) {
       clearTimeout(this.releaseTimer);
       this.releaseTimer = undefined;
-    } else this.releaseTimer ??= setTimeout(() => this.release(), RELEASE_AFTER_MS);
+    } else this.releaseTimer ??= setTimeout(() => this.release('released off screen'), RELEASE_AFTER_MS);
     if (!active) this.endPosition();
     const appeared = active && !this.onScreen;
     this.onScreen = active;
@@ -275,20 +275,20 @@ export class PreviewSession<S> {
   }
 
   disconnect(): void {
-    clearTimeout(this.reloadTimer);
-    this.endConnection();
-    this.fail({ code: 'preview_disconnected', detail: 'the window closed' });
+    this.selection = null;
+    this.release('the window closed');
   }
 
-  /** Off screen for RELEASE_AFTER_MS: ends the connection but keeps the selection, so the next load of it does not replay a drawn one-shot. */
-  private release(): void {
-    this.options.log(`character preview load_id=${this.loadID} released: off screen for ${RELEASE_AFTER_MS / 1000} s`);
+  /** An off-screen release keeps the selection so the next load does not replay a drawn one-shot. */
+  private release(detail: string): void {
+    if (this.connected) this.options.log(`character preview load_id=${this.loadID} ${detail}`);
+    clearTimeout(this.reloadTimer);
     this.endConnection();
     clearTimeout(this.timeout);
     this.endProgress();
     this.endPosition();
     this.phase = { kind: 'idle' };
-    this.reject('preview_disconnected', 'released off screen');
+    this.reject('preview_disconnected', detail);
   }
 
   private endConnection(): void {
