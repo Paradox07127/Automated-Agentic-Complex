@@ -44,12 +44,15 @@ LOOK_ONLY = ("\n\nThe user lets you only look here: read, and run what only read
 LIVE_STATES = ("thinking", "running_tool", "awaiting_approval")
 TEXT = {
     "zh-Hans": {"turn_failed": "Codex 没能开始处理（{error}）", "start_failed": "{target} 启动失败（{error}）",
+                "config_failed": "无法读取 Codex 设置，请重试（{error}）",
                 "missing": "这台电脑上没有找到 {target}，装好它的命令行程序后再试",
                 "session_failed": "{target} 的会话出错了", "exited": "{target} 意外退出了（代码 {code}）"},
     "en": {"turn_failed": "Codex could not start working on it ({error})", "start_failed": "{target} failed to start ({error})",
+           "config_failed": "Could not read Codex settings. Please try again ({error})",
            "missing": "{target} was not found on this computer. Install its command line program, then try again",
            "session_failed": "{target}'s session hit an error", "exited": "{target} exited unexpectedly (code {code})"},
     "ja": {"turn_failed": "Codex が処理を開始できませんでした（{error}）", "start_failed": "{target} を起動できませんでした（{error}）",
+           "config_failed": "Codex の設定を読み込めませんでした。もう一度お試しください（{error}）",
            "missing": "このコンピューターに {target} が見つかりません。コマンドラインプログラムをインストールしてから、もう一度お試しください",
            "session_failed": "{target} のセッションでエラーが起きました",
            "exited": "{target} が予期せず終了しました（コード {code}）"}}
@@ -86,6 +89,7 @@ class SessionRun:
 
     def __init__(self, job=None, cancelled=None, *, first=False, sends=lambda: True, heard=lambda: None, asks=lambda questions: False):
         self.job, self.first, self.sends, self.heard, self.asks = job, first, sends, heard, asks
+        self.prompt, self.replayed = None, 0  # the exact message and how many unread additions it carries
         self.phase = "starting"
         self.cancelled = cancelled or threading.Event()
         self.asked = set()  # the calls its engine's own check refused and the user was asked about
@@ -456,20 +460,38 @@ class CodexBackend(Backend):
         elif method == "item/completed" and params.get("item", {}).get("type") == "userMessage":
             self.manager.read(self.session, "".join(part.get("text", "") for part in params["item"]["content"]))
         elif method == "turn/completed":
-            if params["turn"].get("id") != self.turn_id:
-                return
-            self.changes.clear()
-            self.turn_id = None
-            status, turned_down = params["turn"].get("status"), self.refused
-            self.refused = {}
-            asked_now, self.asked_now = self.asked_now, None
-            if status == "interrupted" and asked_now:
-                sandbox = self.request("config/read", {"includeLayers": False}).get("config", {}).get("sandbox_workspace_write") or {}
-                with self.manager.lock:
-                    if self.manager.run_current(self.session, self.session.run):  # else the user stopped it meanwhile
-                        self.approval = asked_now
-                        return self.send("\n\n".join([ASKED_NOW, *(words for words, _ in self.session.unread)]), turn_policy(asked_now, sandbox))
-            if not self.finish(status, self.session.text if status == "completed" else None, turned_down):
+            turn = params["turn"]
+            with self.manager.lock:
+                if turn.get("id") != self.turn_id:
+                    return
+                run, self.turn_id = self.session.run, None
+                self.changes.clear()
+                status, turned_down = turn.get("status"), self.refused
+                self.refused = {}
+                asked_now, self.asked_now = self.asked_now, None
+            policy = None
+            text = self.session.text if status == "completed" else None
+            if status == "failed":
+                text = (turn.get("error") or {}).get("message")
+            elif status == "interrupted" and asked_now and not run.cancelled.is_set():
+                try:
+                    config = self.request("config/read", {"includeLayers": False})
+                except RunnerFailure as error:
+                    status, text = "failed", self.manager.text("config_failed", error=error)
+                else:
+                    policy = turn_policy(asked_now, config.get("config", {}).get("sandbox_workspace_write") or {})
+            with self.manager.lock:
+                if self.session.backend is not self or self.session.run is not run or not self.session.busy:
+                    return
+                if policy and self.manager.run_current(self.session, run):
+                    self.approval = asked_now
+                    run.prompt = "\n\n".join([ASKED_NOW, *(words for words, _ in self.session.unread)])
+                    run.replayed = len(self.session.unread)
+                    return self.send(run.prompt, policy)
+                if status == "failed" and text:
+                    text = self.manager.egress.observed(text)
+                    self.manager.error_line(self.session, text)
+            if not self.finish(status, text, turned_down):
                 # After the end, which keeps a later request of that turn from opening a card.
                 self.manager.broker.cancel_session(self.session.target, self.session.session_id)
 
@@ -755,8 +777,17 @@ class SessionManager:
     def read(self, session, text):
         """The engine has given its model this message of the user's: words that joined, or a turn's first with the unread before them."""
         with self.lock:
-            heard = [session.run.heard, *(heard for words, heard in session.unread if words in text)]
-            session.unread = [joined for joined in session.unread if joined[0] not in text]
+            run = session.run
+            if run.prompt is not None:  # a turn's first message comes back first
+                heard = [run.heard, *(tell for _, tell in session.unread[:run.replayed])]
+                del session.unread[:run.replayed]
+                run.prompt, run.replayed = None, 0
+            else:
+                heard = []
+                for i in range(len(session.unread)):
+                    if session.unread[i][0].strip() == text.strip():
+                        heard.append(session.unread.pop(i)[1])
+                        break
         for tell in heard: tell()
 
     def _begin(self, session, run):
@@ -803,7 +834,9 @@ class SessionManager:
                 run.phase = "running"
                 self.add_line(session, "user", text)
                 self.progress(session, "thinking", None)
-                backend.send("\n\n".join([*(words for words, _ in session.unread), told]))
+                run.prompt = "\n\n".join([*(words for words, _ in session.unread), told])
+                run.replayed = len(session.unread)
+                backend.send(run.prompt)
             if created and backend.approval != (mode := self.approval(session)):  # chosen while it started
                 backend.set_approval_mode(mode)
             return "started"

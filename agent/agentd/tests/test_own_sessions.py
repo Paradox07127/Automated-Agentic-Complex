@@ -18,7 +18,7 @@ from sessions.events import fingerprint  # noqa: E402
 from sessions.own import LOOK_ONLY, ClaudeBackend, CodexBackend, OwnSession, SessionManager, SessionRun, real_argv  # noqa: E402
 from character_agent.harness.stdio import on_loop  # noqa: E402
 from infra.store import open_store  # noqa: E402
-from support import exists, kill, program  # noqa: E402
+from support import FakeProcess, exists, kill, program  # noqa: E402
 from tool_gateway.computer_use import ComputerControlConfig, SERVER_NAME  # noqa: E402
 
 HOOK = "hook-token"
@@ -69,6 +69,40 @@ class ReadOnlyTest(OwnSessionTestCase):
 
 
 class TurnTest(OwnSessionTestCase):
+    def test_one_echo_leaves_substrings_and_duplicates_for_the_next_turn(self):
+        manager, heard = self.manager(), []
+        with patch("sessions.own.CodexBackend", FakeProcess):
+            session = manager.create("codex", self.folder, "begin", mode="workspace_write")
+        session.backend.steerable = True
+        for i, words in enumerate(("run tests", "tests", "run tests")):
+            self.assertTrue(manager.steer(session, words, lambda i=i: heard.append(i)))
+        manager.read(session, "begin")
+        manager.read(session, "run tests")
+        self.assertEqual(heard, [0])
+        manager.interrupt(session.session_id)
+        manager.turn_ended(session, "interrupted", None)
+        manager.message(session.session_id, "continue")
+        self.assertEqual(session.backend.sent[-1], "tests\n\nrun tests\n\ncontinue")
+        self.assertEqual(heard, [0, 1, 2])
+
+    def test_a_failed_codex_follow_up_reports_its_masked_error(self):
+        manager = self.manager(script_argv(WAITING_CODEX))
+        with patch("sessions.own.CodexBackend", FakeProcess):
+            session = manager.create("codex", self.folder, "first", mode="workspace_write")
+        manager.add_line(session, "agent", "previous task succeeded")
+        manager.turn_ended(session, "completed", "previous task succeeded")
+        manager.approval_mode = lambda: "ask"
+        manager.message(session.session_id, "more")
+        self.wait(lambda: session.last_line == "at it")
+        secret = "sk-ant-api03-" + "A1b2C3d4" * 6
+        turn = {"id": "1", "status": "failed", "error": {"message": "quota exhausted for " + secret}}
+        session.backend.handle(("turn/completed", {"threadId": "t", "turn": turn}, None))
+        detail = manager.last_text(session.session_id)
+        self.assertIn("quota exhausted", detail)
+        self.assertNotIn(secret, detail)
+        self.assertEqual((session.state, session.last_line, self.announced[-1]["detail"]), ("error", detail, detail))
+        self.assertEqual(manager.lines(session.session_id, 0)[0][-1]["role"], "error")
+
     def test_a_codex_turn_ends_with_its_own_thread_and_a_sub_agents_change_is_still_shown(self):
         manager = self.manager(script_argv(CODEX_WITH_A_SUB_AGENT))
         session = manager.create("codex", self.folder, "x", mode="workspace_write")
@@ -247,6 +281,40 @@ class ReaderTest(OwnSessionTestCase):
 
 
 class ApprovalModeTest(OwnSessionTestCase):
+    def interrupted_codex(self):
+        manager = self.manager(script_argv(WAITING_CODEX))
+        manager.approval_mode = lambda: "all"
+        session = manager.create("codex", self.folder, "go", mode="workspace_write")
+        self.wait(lambda: session.last_line == "at it")
+        manager.approval_mode = lambda: "ask"
+        session.backend.asked_now = "ask"
+        return manager, session, ("turn/completed", {"threadId": "t", "turn": {"id": "1", "status": "interrupted"}}, None)
+
+    def test_a_failed_settings_read_ends_the_turn_and_closes_its_card(self):
+        manager, session, end = self.interrupted_codex()
+        self.broker.open("codex", session.session_id, "command", tool_summary="npm test")
+        with patch.object(session.backend, "request", side_effect=stdio.RunnerFailure("codex_request_timeout")):
+            session.backend.handle(end)
+        self.assertEqual((session.busy, session.state, self.broker.pending()), (False, "error", []))
+        self.assertIn("codex_request_timeout", manager.last_text(session.session_id))
+        self.assertEqual(self.announced[-1]["detail"], manager.last_text(session.session_id))
+        self.assertEqual(manager.message(session.session_id, "retry"), "started")
+
+    def test_a_late_settings_read_cannot_continue_a_replacement_run(self):
+        manager, session, end = self.interrupted_codex()
+        backend = session.backend
+
+        def replace(method, params):
+            self.assertEqual(manager.interrupt(session.session_id), "interrupted")
+            manager.approval_mode = lambda: "all"
+            self.assertEqual(manager.message(session.session_id, "new work"), "started")
+            return {"config": {}}
+
+        with patch.object(backend, "request", replace), patch.object(backend, "send") as send:
+            backend.handle(end)
+        send.assert_called_once_with("new work")
+        self.assertTrue(session.busy)
+
     def card(self):
         self.wait(self.broker.pending)
         [card] = self.broker.pending()

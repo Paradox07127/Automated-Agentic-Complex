@@ -8,6 +8,28 @@ from sessions.check_result import parse  # noqa: E402
 
 
 class CheckResultTest(unittest.TestCase):
+    def test_only_a_finished_check_has_a_result(self):
+        for command, body, result in (
+                ("swift test", {"hook_event_name": "PostToolUseFailure", "error": "compilation error"}, ("swift test", True)),
+                ("go test ./...", {"tool_response": "Process exited with code 1\nFAIL"}, ("go test", True)),
+                ("npm test", {"tool_response": "Exit code: 1"}, ("npm test", True)),
+                ("pytest", {"tool_response": "Process running with session ID 12\ncollecting ..."}, None),
+                ("pytest", {"tool_response": "collecting ..."}, None),
+                ("pytest", {"tool_response": "Process exited with code 0"}, ("pytest", False)),
+                ("python -m unittest", {"tool_response": "Ran 2 tests in 0.1s\n\nOK"}, ("unittest", False))):
+            with self.subTest(command, body=body):
+                self.assertEqual(parse("exec_command", {"cmd": command}, body), result)
+
+    def test_runner_names_count_only_where_a_command_runs(self):
+        for command, label in (
+                ("rg pytest tests/", None), ("git grep 'swift test'", None),
+                ("cat tools/test_gate.sh", None), ("python -c 'import unittest'", None),
+                ("cd tests && PYTHONPATH=.. .venv/bin/python3.12 -m unittest | tail", "unittest"),
+                (["/bin/zsh", "-lc", "env MODE=ci uv run pytest -q | tail"], "pytest"),
+                ("printf x | npm run test", "npm run test"), ("bash tools/test_gate.sh", "_gate.sh")):
+            with self.subTest(command):
+                self.assertEqual(parse("Bash", {"command": command}, {"exit_code": 1}), (label, True) if label else None)
+
     def test_a_run_failed_by_its_exit_code_or_its_words_and_another_command_is_no_check(self):
         for command, body, result in (
                 ("swift test", {"error": "Exit code 1\nExecuted 12 tests"}, ("swift test", True)),

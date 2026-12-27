@@ -66,6 +66,21 @@ def run(lines, log=None):
 
 
 class CodexLogTest(unittest.TestCase):
+    def test_resumed_work_uses_the_folder_of_the_turn(self):
+        log, _ = run(turn("legacy"))
+        resumed = turn("legacy")[2:]
+        resumed[1]["payload"]["cwd"] = "/work/payroll"
+        resumed.insert(2, {"type": "turn_context", "payload": {"cwd": ""}})
+        _, pairs = run(resumed, log)
+        self.assertEqual({(event.cwd, body["cwd"]) for event, body in pairs}, {("/work/payroll", "/work/payroll")})
+
+    def test_a_fork_skips_copied_turns_without_start_times(self):
+        fork = meta("paginated")
+        fork["payload"].update(id="fork", cwd="/fork", timestamp="2026-12-03T01:00:20.000Z")
+        start = {"type": "event_msg", "payload": {"type": "task_started", "turn_id": "new", "started_at": 1796259620}}
+        _, pairs = run([fork, *turn("legacy"), start, turn("paginated")[5]])
+        self.assertEqual([(event.turn_id, event.kind, event.cwd) for event, _ in pairs], [("new", "prompt_submit", "/fork")])
+
     def test_the_code_tool_counts_as_the_tool_its_code_calls(self):
         def call(name, code, output):
             return [{"type": "response_item", "payload": {"type": "custom_tool_call", "name": name, "input": code, "call_id": "c"}},
@@ -86,7 +101,8 @@ class CodexLogTest(unittest.TestCase):
                 if command is None:
                     self.assertIsNone(check)
                 else:
-                    self.assertEqual((body["tool_input"], check), ({"cmd": command}, ("pytest", True)))
+                    self.assertEqual(body["tool_input"], {"cmd": command})
+                    self.assertEqual(check, None if code == 'text(load("pytest"))' else ("pytest", True))
 
     def test_a_command_whose_quote_never_closes_is_read_at_once(self):
         code = 'await tools.exec_command({cmd: "' + r'\n' * 40

@@ -2,9 +2,10 @@ import json
 import re
 
 from character_agent.harness.codex_client import CLIENT_INFO
+from infra.numbers import finite_number
 from sessions.coding_log import clip
 from sessions.claude_log import epoch
-from sessions.events import normalize_codex
+from sessions.events import _text, normalize_codex
 
 OWN_ORIGINATORS = ("agentd", CLIENT_INFO["name"])
 
@@ -94,19 +95,23 @@ class CodexLog:
             return []
         if self.session_id is None:
             return []
-        base = {"session_id": self.session_id, "cwd": self.cwd, "agentd_started_at": epoch(line.get("timestamp"))}
-        if self.agent_id is not None:
-            base["agent_id"] = self.agent_id
         item = payload.get("type")
         if self.copied:
             # The lines carry the time of the copy; only a turn's own start tells whose it is.
-            if kind != "event_msg" or item != "task_started" or (payload.get("started_at") or self.began) < self.began:
+            started = payload.get("started_at")
+            if kind != "event_msg" or item != "task_started" or not finite_number(started) or started < self.began:
                 return []
             self.copied = False
+        if kind == "turn_context":
+            self.cwd = _text(payload, "cwd") or self.cwd
+            return []
         if kind == "event_msg" and item == "task_started":
             self.turn_id = payload.get("turn_id")
             self.awaiting_prompt = True
             return []
+        base = {"session_id": self.session_id, "cwd": self.cwd, "agentd_started_at": epoch(line.get("timestamp"))}
+        if self.agent_id is not None:
+            base["agent_id"] = self.agent_id
         if kind == "response_item" and item == "message" and payload.get("role") == "user":
             prompt = _prompt(payload.get("content")) if self.awaiting_prompt else None
             if prompt is None:
