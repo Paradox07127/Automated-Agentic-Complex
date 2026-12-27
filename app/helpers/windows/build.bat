@@ -8,6 +8,8 @@ for %%i in ("%~dp0..\..\..") do set "OUT=%%~fi\.local\build\helper-windows"
 set "VSWHERE=%ProgramFiles(x86)%\Microsoft Visual Studio\Installer\vswhere.exe"
 if not exist "%VSWHERE%" (echo build.bat: vswhere.exe not found & exit /b 1)
 if not exist "%OUT%\" mkdir "%OUT%"
+rem Windows PowerShell needs its own modules even when the build inherited PowerShell 7's module path.
+set "PSModulePath="
 powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "%~dp0third_party.ps1" -Out "%OUT%"
 if errorlevel 1 (echo build.bat: third_party.ps1 failed & exit /b 1)
 set "SHERPA=%OUT%\third_party\sherpa-onnx-v2.0.2-win-x64-shared-MT-Release-no-tts"
