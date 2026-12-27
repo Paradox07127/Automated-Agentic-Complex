@@ -46,11 +46,11 @@ class TurnContextTests(unittest.TestCase):
         self.c.engine.session_factory_override = factory
         self.index = 0
 
-    def prepare(self, text, look=None, **trace):
+    def prepare(self, text, look=None, source='text', **trace):
         self.index += 1
         self.asked = Line(self.server)
         answer = self.c.prepare('turn-' + str(self.index), text, self.asked,
-                                self.server.turn_generation, 'text', {'remember': True, 'history': -1, **trace}, wait=look)
+                                self.server.turn_generation, source, {'remember': True, 'history': -1, **trace}, wait=look)
         self.assertIsNone(answer.error)
         return answer
 
@@ -172,6 +172,44 @@ class TurnContextTests(unittest.TestCase):
             self.prepare('再看看')
             self.assertNotIn(ident, self.sessions[-1].calls[-1]['prompt'])
 
+    def test_a_proactive_line_sees_only_a_still_shared_picture_without_asking_another_model(self):
+        describe = self.capture()
+        s = self.server
+
+        def proactive():
+            self.prepare('打个招呼', source='proactive')
+            return self.sessions[-1].calls[-1]['images']
+
+        self.look()
+        self.assertEqual(proactive(), [picture(self.PNG)])
+        with patch.object(FakeSession, 'takes_pictures', return_value=False):
+            self.assertFalse(proactive())
+        with patch.object(s, 'observation_paused', lambda: True):
+            self.assertFalse(proactive())
+        with patch.object(FakeSession, 'takes_pictures', lambda *_: s.capture.withdraw('paused') or True):
+            self.assertFalse(proactive())
+        self.assertFalse(proactive())
+        self.look()
+        s.frames.delete_hidden(lambda meta: meta['app'] == 'Canvas', ())
+        self.assertFalse(proactive())
+        self.look()
+        s.capture.forget_view()
+        self.assertFalse(proactive())
+        self.look(keep=False)
+        self.assertFalse(proactive())
+        self.look()
+
+        def paused(session, prompt, options):
+            s.set_quiet_until(time.time() + 60)
+            yield from chat(session, prompt, options)
+
+        self.fixture.script = paused
+        s.start_line('greeting', '打个招呼', source='proactive')
+        support.until(self, lambda: not s._live_lines)
+        self.assertEqual(self.sessions[-1].calls[-1]['images'], [picture(self.PNG)])
+        self.assertFalse([e['data']['text_delta'] for e in s.feed.since(0) if e['event'] == 'line' and e['data']['text_delta']])
+        describe.assert_not_called()
+
     def test_title_deletion_removes_the_picture_of_the_new_document(self):
         self.capture()
         capture, frames = self.server.capture, self.server.frames
@@ -203,6 +241,30 @@ class TurnContextTests(unittest.TestCase):
         self.assertEqual(describe.call_count, 1)
         describe.side_effect = ValueError('model_unavailable')
         self.assertIn("Could not see the user's window this time (reason: vision_error)", self.look()['prompt'])
+
+    def test_a_slow_capture_leaves_only_the_rest_of_the_wait_for_description(self):
+        describe = self.capture('太晚了')
+        s = self.server
+        _, asked = s.capture.look()
+        request = asked['request_id']
+        with patch('daemon.line.time', wraps=time) as clock, patch('daemon.context.time', clock), \
+                patch.object(FakeSession, 'takes_pictures', return_value=False):
+            clock.monotonic.return_value = 0
+            line = Line(s, 'turn', s.turn_generation, 'text', '看看窗口')
+            line.trace = s._open_trace('turn', s.turn_generation, 'text', line.text)
+            line.trace['conversation_id'] = s._active_conversation()
+
+            def capture(seconds):
+                clock.monotonic.return_value = 19
+                s.capture.image(request, 2, self.PNG)
+
+            def description(image, valid):
+                clock.monotonic.return_value = 21
+                return '太晚了' if valid() else None
+
+            line.wait, describe.side_effect = capture, description
+            line.run(wait=request)
+        self.assertIn("Could not see the user's window this time (reason: timeout)", self.sessions[-1].calls[-1]['prompt'])
 
     def test_a_picture_looked_at_in_a_pause_is_of_that_turn_alone(self):
         self.capture()

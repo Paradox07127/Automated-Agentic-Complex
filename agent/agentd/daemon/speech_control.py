@@ -3,6 +3,7 @@ import sqlite3
 import time
 
 from daemon.constants import SPEECH_TRACES
+from voice.reasons_generated import UNREACHABLE
 from voice.speech import PLAYER_GONE
 from sessions.registry import remember
 from traces.trace_store import new_span_id
@@ -356,10 +357,15 @@ class SpeechControlMixin:
         if kind == "speech.finished" and attrs.get("failed"):
             self._speech_failed = {"speech_id": speech_id, "reason": attrs.get("reason"), "at": now}
             self._tts_last = {"result": attrs.get("reason"), "at": now}
-            turn = self.speech and self.speech.turn_of(speech_id)  # None: a relay agentd does not speak through
+            relay = self.speech
+            turn = relay and relay.turn_of(speech_id)  # None: a relay agentd does not speak through
+            if turn is not None and not attrs["total_samples"]:
+                if attrs["reason"] == UNREACHABLE and (line := self._voiced_lines.get(turn)):
+                    line.held = True
+                self._settle(turn, relay.utterance_of(speech_id))
             if turn is None or turn not in self._speech_failed_turns:
                 self._speech_failed_turns.append(turn)
-                host = self.speech.host if self.speech is not None else "unknown"
+                host = relay.host if relay is not None else "unknown"
                 self.errors.record("speech_failed", f"{attrs.get('reason')} from {host}", turn_id=turn)
         elif kind == "speech.finished":
             self._tts_last = {"result": "cancelled" if attrs.get("cancelled") else "complete", "at": now}

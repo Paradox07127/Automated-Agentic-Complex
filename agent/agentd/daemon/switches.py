@@ -322,6 +322,9 @@ class SwitchesMixin:
         self.guide.clear(reason)
         if self.capture is not None:
             self.capture.withdraw("paused" if reason == "hidden" else reason)
+        line = self._line
+        if line.source == "proactive" and "view" in line.kinds:
+            self.cancel_turn("context_cleared", line_id=line.line_id)
 
     def _hours_end(self):
         """The clock time the quiet hours that now lies in end, or None."""

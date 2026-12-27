@@ -8,7 +8,7 @@ from character_agent.harness.transport import picture
 from observation import activity
 from character.thoughts import session_names
 from infra.localtime import local_time, midnight
-from daemon.constants import LOOK_WAIT, VIEW_FRESH
+from daemon.constants import VIEW_FRESH
 from daemon.named_sessions import session_judge
 from observation import user_state
 from observation.privacy import saved_value
@@ -239,23 +239,34 @@ class ContextMixin:
         return {"activity": current["activity"], "thread": current["thread"] if screen else None,
                 "on_mind": on_mind if typed or on_mind and on_mind["source"] == "prompt" else None}
 
-    def looked(self, look, takes_pictures, current):
+    def _recent_view(self):
+        view = self.capture.view()
+        if view and time.time() - view["ts"] <= VIEW_FRESH and not self.screen_paused():
+            return view
+
+    def looked(self, look, takes_pictures, current, deadline):
         """(pictures, words, id) that the engine which answers gets of a look: its picture, stored under id, or, when it takes none, a
-        description by the model for background work. current(): whether the turn still goes on."""
+        description by the model for background work. For a proactive line (look is None) only a picture already seen."""
+        if look is None:
+            view = self._recent_view()
+            if view and view["pictured"] and not view["text"] and view["observation_id"] and takes_pictures():
+                ident = view["observation_id"]
+                row = self.character_agent.observations.get(ident, include_image=True)
+                if row and row["image"] and current() and self._recent_view() == view:
+                    return [picture(row["image"])], LOOKED + PICTURED.format(""), ident
+            return [], "", None
         seen = self.capture.observation(look)
         if seen is None or seen["mode"] != "image" or seen["status"] != "ready":
             return [], "", None  # context() tells it
-        ends = math.inf
         if takes_pictures():
             if (came := self.capture.picture(look)) is not None:
                 image, ident = came
                 return [picture(image)], LOOKED + PICTURED.format(f" (observation {ident})" if ident else ""), ident
         else:
-            ends = time.monotonic() + LOOK_WAIT
-            text = self.capture.describe(look, lambda: current() and time.monotonic() < ends)
+            text = self.capture.describe(look, lambda: current() and time.monotonic() < deadline)
             if text is not None:
                 return [], LOOKED + text, None
-        why = "timeout" if time.monotonic() >= ends else (self.capture.observation(look) or {}).get("reason") or "deleted"
+        why = (self.capture.observation(look) or {}).get("reason") or "deleted"
         return [], UNSEEN.format(why), None
 
     def _attention_context(self, look=None, refused=None, used=None, quoted=None, turn=False, offered=(), judged=None):
@@ -279,9 +290,9 @@ class ContextMixin:
                 why = "timeout" if seen["status"] == "pending" else seen["reason"] or seen["status"]
                 text += UNSEEN.format(why)
         else:
-            view = self.capture.view()
-            if view and datetime.datetime.now().timestamp() - view["ts"] <= VIEW_FRESH:
-                told = view["text"] or view["observation_id"] and "observation_image" in offered and not self.observation_paused() \
+            view = self._recent_view()
+            if view:
+                told = view["text"] or view["observation_id"] and "observation_image" in offered \
                     and f"a picture, observation {view['observation_id']} (observation_image opens it)"
                 if told:
                     read.append(LOOKED + told)

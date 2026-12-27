@@ -108,6 +108,7 @@ class _Utterance:
         self.stopped = None  # why its clauses are no longer requested
         self.cut = False  # a cancel or a newer utterance ended it while the user still heard it or had more to hear
         self.stream_failed = False
+        self.missed = False  # a clause failed without audio, so no playback receipt will settle it
         self.finished = threading.Event()  # its worker is gone: the TTS is free for the next utterance
         self.waits_on = None  # the utterance before, when this one was stopped before that one finished
 
@@ -169,6 +170,13 @@ class _Out:
             return
         self.done = True
         relay, speech = self.relay, self.speech
+        if not speech.reason and not self.ended and not speech.sent_samples:
+            with relay._lock:
+                utterance = relay._utterances.get(speech.v2["utterance_id"])
+                if utterance is not None:
+                    utterance.missed = True
+                    if failure == UNREACHABLE:
+                        relay._stop_queue(utterance, failure)
         if self.last_seq is None and not speech.reason:
             # nothing reached /speech, so the renderer never saw a begin; the end goes out as an event.
             relay.on_event("speech.failed", speech.speech_id, {"reason": failure})
@@ -403,10 +411,10 @@ class SpeechRelay:
                          for c in utterance.clauses)
 
     def was_cut(self, utterance_id):
-        """Whether to settle what was heard. A stream failure waits for the last clause's playback."""
+        """Whether to settle what was heard. A partial stream waits for the last clause's playback."""
         with self._lock:
             utterance = self._utterances.get(utterance_id)
-            return utterance is not None and (utterance.cut or utterance.stream_failed and utterance.closed
+            return utterance is not None and (utterance.cut or utterance.missed or utterance.stream_failed and utterance.closed
                                               and utterance.clauses[-1].played in OVER)
 
     def heard_utterance(self, utterance_id):
@@ -496,15 +504,19 @@ class SpeechRelay:
             return False
         return bool(playing) or utterance.stopped is None and not utterance.finished.is_set()
 
-    def _end(self, utterance, reason, stopped, interrupt=False, immediate=False):
-        """No more of its clauses are requested. Under immediate (its policy, or the flag) the one streaming is
-        cut too; under clause_end it streams to its end and the synthesized ones after the one playing are dropped."""
+    def _stop_queue(self, utterance, reason):
         utterance.stopped = utterance.stopped or reason
+        state = "failed" if reason == UNREACHABLE else "cancelled"
         for clause in utterance.queue:
-            clause.reason, clause.state, clause.prepared = reason, "cancelled", None
+            clause.reason, clause.state, clause.prepared = reason, state, None
             clause.done.set()
         utterance.queue.clear()
         self._wake.notify_all()
+
+    def _end(self, utterance, reason, stopped, interrupt=False, immediate=False):
+        """No more of its clauses are requested. Under immediate (its policy, or the flag) the one streaming is
+        cut too; under clause_end it streams to its end and the synthesized ones after the one playing are dropped."""
+        self._stop_queue(utterance, reason)
         if utterance.policy == "immediate" or immediate:
             for clause in utterance.clauses:
                 if interrupt and self._playing(clause):

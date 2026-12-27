@@ -18,6 +18,7 @@ from character_library import PackageError
 from character_agent.integration import CharacterAgentController
 from personal.history import History, PAGE_MAX
 from daemon.agentd_server import AgentdServer
+from voice.providers.base import AudioChunk, EngineError
 import support
 from support import dev_character, enable_plugins, fetch, give_stores, model_services, wait_for
 from test_character_agent_runtime import FakeSession
@@ -370,6 +371,55 @@ class AgentItemStreamTests(unittest.TestCase):
         self.server._context_changed('window_text')
         self.assertEqual(self.server.speech.calls[-1], ('cancel', 'client_cancel', True))
         self.assertFalse(self.server._line.is_set())
+
+    def speech(self, synthesize):
+        engine = SimpleNamespace(provider='gsv_api', kind='remote', synthesize_clause=synthesize)
+        relay = self.server.speech = support.speech_relay(None, 1, engine=lambda _: engine)
+        relay.on_event = self.server.on_speech_event
+        return relay
+
+    def test_a_clause_that_failed_before_audio_is_shown_but_never_heard(self):
+        first, last = '我先说第一句。', '然后再说第二句。'
+
+        def synthesize(request):
+            if request.text == last:
+                raise EngineError('bad_stream')
+            yield AudioChunk(bytes(9600), 48000)
+
+        relay = self.speech(synthesize)
+        self.frames = [{'type': 'result', 'success': True, 'text': first + last}]
+        line = self.deliver()
+        self.assertTrue(relay._utterance.finished.wait(5))
+        self.assertEqual(''.join(e['text_delta'] for e in self.events('line')), first + last)
+        self.assertEqual(self.server.window(), [])
+        played = relay.utterance(line.utterance_id)[0]['speech_id']
+        self.server.playback(played, 'ended', 4800, 48000, None)
+        self.assertEqual([turn[1]['content'] for _, turn in self.server.window()], [first])
+
+    def test_unreachable_voice_skips_the_queue_and_retries_next_reply(self):
+        requests = []
+
+        def synthesize(request):
+            requests.append(request.text)
+            if len(requests) == 1:
+                raise EngineError('unreachable')
+            yield AudioChunk(bytes(9600), 48000)
+
+        first, queued, rest, later = '我先说第一句。', '然后再说第二句。', '最后还有第三句。', '现在听得见了。'
+        relay = self.speech(synthesize)
+        relay.hold(60)
+        release, worker = self.held_answer(first + queued, [rest], first + queued + rest)
+        support.until(self, lambda: len(relay.utterance(self.server._line.utterance_id)) == 2)
+        relay.release()
+        support.until(self, lambda: self.events('speech_failed') and not relay.busy())
+        release.set()
+        worker.join(5)
+        self.assertEqual(''.join(e['text_delta'] for e in self.events('line')), first + queued + rest)
+        self.assertFalse(self.events('line')[-1]['speak'])
+        self.frames = [{'type': 'result', 'success': True, 'text': later}]
+        self.deliver(run='next')
+        self.assertTrue(relay._utterance.finished.wait(5))
+        self.assertEqual(requests, [first, later])
 
     def test_first_answer_delta_reaches_line_and_speech_before_the_run_ends(self):
         release, worker = self.held_answer('我先说第一句。', ['然后再说第二句。'], '我先说第一句。然后再说第二句。')

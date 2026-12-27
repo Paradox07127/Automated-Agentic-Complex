@@ -22,6 +22,12 @@ def run(chunks):
 
 
 class MarkerStreamTest(unittest.TestCase):
+    def test_shorter_fence_inside_an_example_keeps_its_markers_literal(self):
+        code = "````md\n```\n[intent:greet][笑]\n````\n"
+        answer = code + "[intent:explain]看这里。"
+        self.assertEqual(run(list(answer)), (code + "看这里。", ["explain"]))
+        self.assertEqual(unmarked(answer), code + "看这里。")
+
     def test_brackets_in_code_stay_literal_across_chunks(self):
         code = '`funcs[0](value)`\n```python\nprint("`[emotion:happy][笑][point:#1]")\n```'
         answer = code + '[emotion:calm][point:#2]done'

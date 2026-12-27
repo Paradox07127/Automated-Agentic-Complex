@@ -728,14 +728,17 @@ class CaptureManager:
                           if r["mode"] == "image" and r["window_id"] == window_id)
             if newest == request_id and focus is not None and focus.get("window_id") == window_id \
                     and record["_period"] == _period(focus):
-                self._view = {"window_id": window_id, "request_id": request_id, "observation_id": stored, "text": None,
+                self._view = {"window_id": window_id, "request_id": request_id, "observation_id": stored, "text": None, "pictured": False,
                               "ts": self.clock(), "policy_epoch": self.policy_epoch, "_period": record["_period"]}
 
     def picture(self, request_id):
         """Once: (the picture of a look, the id it is stored under or None); None when there is none or it may no longer be read."""
         with self._lock:
             self._sync_policy()
-            return self.observations.get(request_id, {}).pop("_image", None)
+            came = self.observations.get(request_id, {}).pop("_image", None)
+            if came and self._view is not None and self._view["request_id"] == request_id:
+                self._view["pictured"] = True
+            return came
 
     def leave(self, request_id):
         """The line that waited for this look is over: no picture is held for it, nor when one comes later."""
@@ -754,18 +757,20 @@ class CaptureManager:
             seen, vision, epoch = self.picture(request_id), self.vision, self.policy_epoch
         if seen is None:
             return None
+        waiting = valid()
         try:
-            text = vision.describe(seen[0], valid)
+            text = vision.describe(seen[0], valid) if waiting else None
         except Exception:
             text = None
+        expired = not waiting or not valid()
         with self._lock:
             self._sync_policy()
             record = self.observations.get(request_id)
             if record is None or epoch != self.policy_epoch or record["reason"] is not None or record.get("_left"):
                 return None
             shown = self._view is not None and self._view["request_id"] == request_id
-            if text is None:
-                record.update(status="failed", reason="vision_error")
+            if text is None or expired:
+                record.update(status="expired" if expired else "failed", reason="timeout" if expired else "vision_error")
                 if shown:
                     self._view = None
                 return None

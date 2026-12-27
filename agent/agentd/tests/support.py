@@ -678,7 +678,7 @@ class KernelLines:
         used = []
         context = self.server.context(wait, refused, used)
         if wait is not None:  # as an engine that takes no pictures
-            context += self.server.looked(wait, lambda: False, lambda: not cancel.is_set())[1]
+            context += self.server.looked(wait, lambda: False, lambda: not cancel.is_set(), cancel.look_deadline)[1]
         self.server.mouth.window = [turn for _, turn in self.server.window()]
         cancel.kinds = {kind for kind, _ in used}
         return MouthReply(self.server.mouth, cancel.material or context)
@@ -803,6 +803,9 @@ class FakeRelay:
 
     def utterance(self, utterance_id):
         return ()
+
+    def heard_utterance(self, utterance_id):
+        return ""
 
     def was_cut(self, utterance_id):
         return False

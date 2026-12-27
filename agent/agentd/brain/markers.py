@@ -49,9 +49,9 @@ def _code_after(code, edge):
     """The code (its fence, a backtick or "") the text is in after a run of backticks or a line end; inline code ends with its line."""
     if edge == "\n":
         return "" if code == "`" else code
-    if code == "```":
-        return "" if len(edge) >= 3 else code
-    return "```" if len(edge) >= 3 else "" if code else "`"
+    if len(code) >= 3:
+        return "" if len(edge) >= len(code) else code
+    return edge if len(edge) >= 3 else "" if code else "`"
 
 
 def unsounded(text):
@@ -61,10 +61,13 @@ def unsounded(text):
 
 def unmarked(text):
     """A whole answer as the user reads it: no markers, none cut off at its end, no inline sounds; links stay."""
-    parts = _FENCE.split(text)  # text, fence, code, fence, text and so on
-    for at in range(0, len(parts), 4):
-        parts[at] = _MARKED.sub("", parts[at])
-    if len(parts) % 4 == 1:
+    parts, code = _FENCE.split(text), ""
+    for at, part in enumerate(parts):
+        if at % 2:
+            code = _code_after(code, part)
+        elif not code:
+            parts[at] = _MARKED.sub("", part)
+    if not code:
         parts[-1] = _HALF.sub("", parts[-1])
     return unsounded("".join(parts)).strip()
 
@@ -119,7 +122,7 @@ class MarkerStream:
         data, self._pending = self._pending + chunk, ""
         text, intents, emotions = [], [], []
         while data:
-            start = -1 if self._code == "```" else data.find("[")
+            start = -1 if len(self._code) >= 3 else data.find("[")
             edge = _CODE_EDGE.search(data)
             if edge and (start < 0 or edge.start() < start):
                 text.append(data[:edge.start()])

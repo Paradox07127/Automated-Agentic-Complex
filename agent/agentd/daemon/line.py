@@ -104,6 +104,7 @@ class Line(threading.Event):
         self.kinds = set()  # of the live context its model was given
         self.context_cut = self.user_cut = False  # who cut it
         self.word_at = time.monotonic()  # when it began, or its last words came
+        self.look_deadline = self.word_at + LOOK_WAIT
         self.held = self.quiet = self.voiced = False  # shown without her voice; only written; said or shown
         self.utterance_id = None  # the last one
         # A talk key ended that one and lets the line go on. From this time.monotonic(), 0.0 when the user does not talk, its next
@@ -239,7 +240,7 @@ class Line(threading.Event):
             step = min(step * 2, LOOK_POLL_MAX)
 
     def _await_look(self, wait):
-        daemon, deadline = self.daemon, time.monotonic() + LOOK_WAIT
+        daemon, deadline = self.daemon, self.look_deadline
         while True:
             self.look = wait
             self._wait_while(lambda: daemon.capture.result(wait) == "pending", deadline)

@@ -196,11 +196,10 @@ class CutAfterStreamingTest(PlaybackCase):
 
 
 class PlayerGoneTest(PlaybackCase):
-    """A written line whose renderer goes away while it plays its second clause, or whose second clause the voice
-    fails, keeps every word, also once the next line begins and the renderer's late receipts arrive."""
+    """Losing the renderer leaves playback uncertain. A clause the voice failed to synthesize was never heard."""
     CLAUSES = ["第一句话说完了，", "第二句话也说完了，", "第三句也说完了。"]
 
-    def test_a_line_no_one_cut_keeps_every_word(self):
+    def test_only_a_known_synthesis_failure_drops_the_missing_clause(self):
         whole = "".join(self.CLAUSES)
         for case in ("renderer_gone", "renderer_gone_late_end", "tts_failed"):
             with self.subTest(case=case):
@@ -229,9 +228,11 @@ class PlayerGoneTest(PlaybackCase):
                 if case == "renderer_gone_late_end":  # the renderer back: the third clause's end, late
                     self.assertEqual(self.receipt(third, "ended", 2 * HALF)[1]["applied"], True)
                 [row] = [r for r in self.rows() if r["turn_id"] == body["line_id"]]
-                self.assertEqual((row["reply"], row["raw_reply"], row["state"]), (whole, whole, "completed"))
+                heard = self.CLAUSES[0] + self.CLAUSES[2] if case == "tts_failed" else whole
+                self.assertEqual((row["reply"], row["raw_reply"], row["state"]),
+                                 (whole, heard, "interrupted" if case == "tts_failed" else "completed"))
                 self.assertEqual([turn[1]["content"] for _, turn in self.server.window()
-                                  if turn[0]["content"] == "你好"], [whole])
+                                  if turn[0]["content"] == "你好"], [heard])
 
 
 class TakenOverTest(PlaybackCase):

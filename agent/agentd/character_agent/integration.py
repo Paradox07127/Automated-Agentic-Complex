@@ -1346,12 +1346,15 @@ class CharacterAgentController:
             cancel.end_glance("first_token")
 
         def look(takes_pictures):
-            pictures, words, ident = server.looked(wait, takes_pictures, current)
-            if ident: knowledge.pictured(ident)
+            pictures, words, ident = server.looked(wait, takes_pictures, current, cancel.look_deadline)
+            if ident:
+                cancel.kinds.add("view")
+                knowledge.pictured(ident)
             return pictures, egress.observed(words)
+        use_look = wait or source == "proactive" and mode == "embodied_only"
         try:
             with self.tools.session(line_id, trace.get("began")):
-                answer = runtime.run(run_id=line_id, look=look if wait else None, text=text, system_prompt=system, fixed=fixed, manner=manner, history=history, turn_ids=turn_ids,
+                answer = runtime.run(run_id=line_id, look=look if use_look else None, text=text, system_prompt=system, fixed=fixed, manner=manner, history=history, turn_ids=turn_ids,
                     character_id=server.character, generation=generation, scope_id=scope_id, context=context, quoted=quoted, directives=directives, unheard=unheard, before_input=before_input, language=server.word_language(),
                     cancelled=cancel, is_current=current, resume_run_id=resume_run_id,
                     allow_actions=native, remember=trace.get("remember", True),
