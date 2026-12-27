@@ -19,6 +19,8 @@ export type StartFailure = typeof HELPER_CODES[number] | 'mic_allowed' | 'model_
 export type StopFailure = 'recognition_failed' | 'nothing_heard';
 
 export interface TakeSink {
+  /** Confirmed by the helper at start and whenever it changes. */
+  echoCancelled?(on: boolean): void;
   /** 0–1; the helper sends levels only to a take that draws them. */
   level?(level: number): void;
   /** The settled words and those still changing together, only to a take with `preview`. */
@@ -36,6 +38,7 @@ export interface TakeSink {
 interface TakeOptions {
   /** Asked only where the recogniser hears one language. */
   locale(): Promise<string>;
+  echoCancel?: boolean;
   /** Partial results while the user speaks. */
   preview?: boolean;
   /** Nobody pressed for it: the helper's silence ends it, and any other take has the microphone before it. */
@@ -65,7 +68,7 @@ interface RecorderPorts {
 }
 
 /** `asked`: mic.start went out. */
-interface Take { session: string; sink: TakeSink; yields: boolean; opening: AbortController; asked: boolean; open: boolean; said: boolean }
+interface Take { session: string; sink: TakeSink; yields: boolean; opening: AbortController; asked: boolean; open: boolean; said: boolean; echoCancelled?: boolean }
 
 /** Chinese characters and full-width punctuation. */
 const CHINESE = '[\\u3000-\\u303f\\u3400-\\u4dbf\\u4e00-\\u9fff\\uf900-\\ufaff\\uff00-\\uffef\\u{20000}-\\u{2ffff}]';
@@ -113,7 +116,10 @@ export class Recorder {
     const t = this.take;
     if (t === null || data.session !== t.session) return;
     if (name === 'mic.level') t.sink.level?.(voiceLevel(data.rms as number));
-    else if (name === 'speech.partial') t.sink.partial?.(data.text as string);
+    else if (name === 'mic.echo' && typeof data.echo_cancelled === 'boolean') {
+      if (t.open) t.sink.echoCancelled?.(data.echo_cancelled);
+      else t.echoCancelled = data.echo_cancelled;
+    } else if (name === 'speech.partial') t.sink.partial?.(data.text as string);
     else if (name === 'speech.started') {
       t.said = true;
       t.sink.heard?.((data.began_at as number) * 1000);
@@ -135,6 +141,7 @@ export class Recorder {
     }
     if (this.runs(t)) {
       t.open = true;
+      t.sink.echoCancelled?.(t.echoCancelled!);
       return null;
     }
     void this.discard(t);
@@ -175,9 +182,14 @@ export class Recorder {
     t.asked = true;
     const device = this.ports.device();
     const reply = await helper.request('mic.start', { session: t.session, locale, ...(t.sink.level && { level_events: true }),
-      ...(o.preview && { live_preview: true }), ...(device && { device }), ...((t.yields || this.keep !== 'key') && { end_silence_ms: END_SILENCE_MS, no_speech_ms: t.yields ? YIELDING_NO_SPEECH_MS : NO_SPEECH_MS }) },
+      ...(o.echoCancel && { echo_cancel: true }), ...(o.preview && { live_preview: true }), ...(device && { device }),
+      ...((t.yields || this.keep !== 'key') && { end_silence_ms: END_SILENCE_MS, no_speech_ms: t.yields ? YIELDING_NO_SPEECH_MS : NO_SPEECH_MS }) },
     t.opening.signal);
-    if (reply.ok) return null;
+    if (reply.ok) {
+      // A mic.echo in the same read as the answer has already reached event().
+      t.echoCancelled ??= reply.result.echo_cancelled;
+      return null;
+    }
     if (reply.error.code !== 'model_missing') return this.failed('mic.start', reply.error.code);
     // The model went after speech.model said ready.
     this.readyLocale = null;

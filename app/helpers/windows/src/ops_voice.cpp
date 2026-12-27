@@ -5,6 +5,8 @@
 #include <audioclient.h>
 #include <bcrypt.h>
 #include <knownfolders.h>
+#include <ks.h>
+#include <ksmedia.h>
 #include <mmdeviceapi.h>
 #include <objbase.h>
 #include <shlobj.h>
@@ -417,6 +419,9 @@ struct Session {
     std::shared_ptr<Request> request;  // mic.start's
     std::atomic<bool> committed{false};  // mic.start passed its commit point
     bool transcribe = true, levels = false, preview = false;  // preview: mic.start's live_preview
+    bool echo_cancel = false;
+    std::atomic<bool> echo_cancelled{false};
+    bool reported_echo = false;  // mic.start's until live, then capture_thread's
     size_t end_silence = 0, no_speech = 0;  // mic.start's end_silence_ms and no_speech_ms in samples, 0 without
     bool silence_sent = false;              // hearer's: mic.silence went out
     std::atomic<bool> live{false};  // mic.start has answered; its events go out until mic.stop
@@ -445,12 +450,12 @@ bool start_cancelled(const std::shared_ptr<Session>& s) {
     return true;
 }
 
-class DefaultInputWatch : public Microsoft::WRL::RuntimeClass<
+class DefaultDeviceWatch : public Microsoft::WRL::RuntimeClass<
                               Microsoft::WRL::RuntimeClassFlags<Microsoft::WRL::ClassicCom>, IMMNotificationClient> {
 public:
-    explicit DefaultInputWatch(HANDLE changed) : changed_(changed) {}
+    DefaultDeviceWatch(HANDLE changed, bool input, bool output) : changed_(changed), input_(input), output_(output) {}
     HRESULT STDMETHODCALLTYPE OnDefaultDeviceChanged(EDataFlow flow, ERole role, LPCWSTR) override {
-        if (flow == eCapture && role == eConsole) SetEvent(changed_);
+        if (role == eConsole && ((flow == eCapture && input_) || (flow == eRender && output_))) SetEvent(changed_);
         return S_OK;
     }
     HRESULT STDMETHODCALLTYPE OnDeviceStateChanged(LPCWSTR, DWORD) override { return S_OK; }
@@ -460,6 +465,7 @@ public:
 
 private:
     HANDLE changed_;
+    bool input_, output_;
 };
 
 // Adds count samples, or silence for null samples.
@@ -499,7 +505,7 @@ void play_wav(std::shared_ptr<Session> s, std::promise<Opened> opened, const std
 }
 
 // found: the endpoint, whose id goes to id, is there, whatever fails after.
-HRESULT open_capture(IMMDeviceEnumerator* devices, const std::string& asked, HANDLE ready,
+HRESULT open_capture(IMMDeviceEnumerator* devices, const std::string& asked, HANDLE ready, bool communications,
                      ComPtr<IAudioClient>& client, ComPtr<IAudioCaptureClient>& reader, bool& found, std::string& id) {
     ComPtr<IMMDevice> device;
     HRESULT hr = open_endpoint(devices, asked, &device);
@@ -508,6 +514,14 @@ HRESULT open_capture(IMMDeviceEnumerator* devices, const std::string& asked, HAN
     id = utf8(endpoint_id(device.Get()));
     hr = device->Activate(__uuidof(IAudioClient), CLSCTX_ALL, nullptr,
                           reinterpret_cast<void**>(client.GetAddressOf()));
+    if (SUCCEEDED(hr) && communications) {
+        ComPtr<IAudioClient2> voice;
+        AudioClientProperties properties{};
+        properties.cbSize = sizeof(properties);
+        properties.eCategory = AudioCategory_Communications;
+        hr = client.As(&voice);
+        if (SUCCEEDED(hr)) hr = voice->SetClientProperties(&properties);
+    }
     const REFERENCE_TIME buffer = 2000000;  // 200 ms in 100 ns
     WAVEFORMATEX format{};
     format.wFormatTag = WAVE_FORMAT_IEEE_FLOAT;
@@ -527,6 +541,46 @@ HRESULT open_capture(IMMDeviceEnumerator* devices, const std::string& asked, HAN
     return hr;
 }
 
+// The communications category and the ability to set a reference alone do not establish that AEC is on.
+bool start_with_echo_cancellation(IMMDeviceEnumerator* devices, IAudioClient* client) {
+#ifdef __IAudioEffectsManager_INTERFACE_DEFINED__
+    ComPtr<IAudioEffectsManager> manager;
+    if (FAILED(client->GetService(IID_PPV_ARGS(&manager)))) return false;
+#ifdef __IAcousticEchoCancellationControl_INTERFACE_DEFINED__
+    ComPtr<IAcousticEchoCancellationControl> control;
+    HRESULT hr = client->GetService(IID_PPV_ARGS(&control));
+    if (FAILED(hr) && hr != E_NOINTERFACE) return false;
+    if (control) {
+        ComPtr<IMMDevice> output;
+        if (FAILED(devices->GetDefaultAudioEndpoint(eRender, eConsole, &output))) return false;
+        std::wstring id = endpoint_id(output.Get());
+        if (id.empty() || FAILED(control->SetEchoCancellationRenderEndpoint(id.c_str()))) return false;
+    }
+#endif
+    auto effect = [&] {
+        AUDIO_EFFECT aec{};
+        AUDIO_EFFECT* effects = nullptr;
+        UINT32 count = 0;
+        if (SUCCEEDED(manager->GetAudioEffects(&effects, &count))) {
+            for (UINT32 i = 0; i < count; ++i) {
+                if (effects[i].id == AUDIO_EFFECT_TYPE_ACOUSTIC_ECHO_CANCELLATION) {
+                    aec = effects[i];
+                    break;
+                }
+            }
+        }
+        CoTaskMemFree(effects);
+        return aec;
+    };
+    AUDIO_EFFECT aec = effect();
+    if (aec.state != AUDIO_EFFECT_STATE_ON &&
+        (!aec.canSetState || FAILED(manager->SetAudioEffectState(aec.id, AUDIO_EFFECT_STATE_ON)))) return false;
+    return SUCCEEDED(client->Start()) && effect().state == AUDIO_EFFECT_STATE_ON;
+#else
+    return false;
+#endif
+}
+
 std::wstring test_wav() {
     std::wstring path(32768, L'\0');
     path.resize(GetEnvironmentVariableW(L"AC_HELPER_MIC_WAV", path.data(), static_cast<DWORD>(path.size())));
@@ -542,17 +596,18 @@ void capture_thread(std::shared_ptr<Session> s, std::promise<Opened> opened) {
     ComPtr<IAudioClient> client;
     ComPtr<IAudioCaptureClient> reader;
     Handle ready(CreateEventW(nullptr, FALSE, FALSE, nullptr));
-    Handle changed(CreateEventW(nullptr, FALSE, FALSE, nullptr));  // the default input changed
-    ComPtr<DefaultInputWatch> watch = Microsoft::WRL::Make<DefaultInputWatch>(changed.Get());
+    Handle changed(CreateEventW(nullptr, FALSE, FALSE, nullptr));
+    ComPtr<DefaultDeviceWatch> watch;
     ComPtr<IMMDeviceEnumerator> watched;  // the enumerator watch is registered with
     auto unfollow = [&] {
         if (watched) watched->UnregisterEndpointNotificationCallback(watch.Get());
         watched.Reset();
     };
-    // Without an asked input the recording follows the default one, on devices as it is now.
+    // Even a fixed microphone follows the default output for its echo reference.
     auto follow = [&] {
         unfollow();
-        if (!s->device.empty()) return true;
+        if (!s->device.empty() && !s->echo_cancel) return true;
+        watch = Microsoft::WRL::Make<DefaultDeviceWatch>(changed.Get(), s->device.empty(), s->echo_cancel);
         if (FAILED(devices->RegisterEndpointNotificationCallback(watch.Get()))) return false;
         watched = devices;
         return true;
@@ -564,10 +619,23 @@ void capture_thread(std::shared_ptr<Session> s, std::promise<Opened> opened) {
     };
     Opened result;
     bool found = false;
-    auto open = [&] {
+    auto prepare = [&](bool communications) {
         drop();
-        HRESULT hr = open_capture(devices.Get(), s->device, ready.Get(), client, reader, found, result.device);
-        return SUCCEEDED(hr) ? client->Start() : hr;
+        return open_capture(devices.Get(), s->device, ready.Get(), communications, client, reader, found, result.device);
+    };
+    auto open = [&]() -> HRESULT {
+        if (s->echo_cancel) {
+            HRESULT hr = prepare(true);
+            if (!found) return hr;
+            if (SUCCEEDED(hr) && start_with_echo_cancellation(devices.Get(), client.Get())) {
+                s->echo_cancelled = true;
+                return S_OK;
+            }
+        }
+        HRESULT hr = prepare(false);
+        if (SUCCEEDED(hr)) hr = client->Start();
+        if (s->echo_cancel && SUCCEEDED(hr)) s->echo_cancelled = false;
+        return hr;
     };
     HRESULT hr = CoCreateInstance(__uuidof(MMDeviceEnumerator), nullptr, CLSCTX_ALL, IID_PPV_ARGS(&devices));
     if (SUCCEEDED(hr)) {
@@ -627,11 +695,16 @@ void capture_thread(std::shared_ptr<Session> s, std::promise<Opened> opened) {
                 break;
             }
         }
+        if (s->echo_cancel && s->live && s->reported_echo != s->echo_cancelled) {
+            s->reported_echo = s->echo_cancelled;
+            send_event("mic.echo", json::object({{"session", json::str(s->id)},
+                                                  {"echo_cancelled", json::boolean(s->reported_echo)}}), s->live);
+        }
         HANDLE waits[3] = {s->done.Get(), ready.Get(), changed.Get()};
         DWORD woke = WaitForMultipleObjects(3, waits, FALSE, 100);
         if (woke == WAIT_OBJECT_0 || start_cancelled(s)) break;
         if (woke == WAIT_OBJECT_0 + 2) {
-            // Reopened on the new default input by the recovery above.
+            // Reopen with the new default device.
             hr = AUDCLNT_E_DEVICE_INVALIDATED;
             continue;
         }
@@ -924,6 +997,7 @@ Outcome mic_start(const json::Value& params) {
     s->transcribe = !transcribe_param || transcribe_param->b;
     s->levels = flag(params, "level_events");
     s->preview = flag(params, "live_preview");
+    s->echo_cancel = flag(params, "echo_cancel");
     if (const json::Value* device = params.get("device")) s->device = device->s;
     if (const json::Value* ms = params.get("end_silence_ms")) s->end_silence = static_cast<size_t>(ms->i * kSampleRate / 1000);
     if (const json::Value* ms = params.get("no_speech_ms")) s->no_speech = static_cast<size_t>(ms->i * kSampleRate / 1000);
@@ -976,10 +1050,12 @@ Outcome mic_start(const json::Value& params) {
     }
     if (!commit(*s->request)) return abandon(s, failure("cancelled", "the request was answered before it started"));
     s->committed = true;
+    s->reported_echo = s->echo_cancelled;
     Outcome out = success(json::object({
         {"session", json::str(s->id)},
         {"locale", json::str(locale)},
         {"device", open.device.empty() ? json::null() : json::str(open.device)},
+        {"echo_cancelled", json::boolean(s->reported_echo)},
     }));
     // Under the session lock, right after the answer.
     out.answered = [s] {

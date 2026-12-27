@@ -130,7 +130,7 @@ final class MediaTests: XCTestCase {
     /// Hot-swapping the audio input format swaps the converter and keeps silence state and analyzer output across the transition.
     @available(macOS 26, *)
     func testReconfigureRebuildsConverterAndPreservesSilenceWatch() throws {
-        let recording = try XCTUnwrap(Mic.reserve("v-hotswap"))
+        let recording = try XCTUnwrap(Mic.reserve("v-hotswap", echoCancel: true))
         defer { Mic.release(recording) }
         try Mic.open(recording) { Mic.Audio() }
         Mic.answered(["session": "v-hotswap"])
@@ -159,14 +159,44 @@ final class MediaTests: XCTestCase {
         recording.feed?.connect(analyzerFormat, continuation)
         let loud48 = try buffer(4800, level: 0.25, format48)
         for _ in 0..<4 { feed(loud48) }
-        Mic.reconfigure(recording, delays: [0]) { Mic.Audio() }
-        let quiet16 = try buffer(1600, level: 0, format16)
+        Mic.reconfigure(recording, delays: [0]) { Mic.Audio(echoCancelled: true) }
+        // Silence on the processed microphone while the other channel is still loud.
+        let stereo = try XCTUnwrap(AVAudioFormat(commonFormat: .pcmFormatFloat32, sampleRate: 16_000, channels: 2, interleaved: true))
+        let pair = try XCTUnwrap(AVAudioPCMBuffer(pcmFormat: stereo, frameCapacity: 1600))
+        pair.frameLength = 1600
+        for frame in 0..<1600 {
+            pair.floatChannelData![0][2 * frame] = 0
+            pair.floatChannelData![0][2 * frame + 1] = 0.25
+        }
+        let quiet16 = try XCTUnwrap(Mic.voiceChannel(pair, format16))
         for _ in 0..<9 { feed(quiet16) }
         continuation.finish()
         wait(for: [sent, collected], timeout: 2)
         XCTAssertEqual(got.names, ["v-hotswap true"])
         XCTAssertEqual(received.names.count, 13)
         XCTAssertTrue(received.names.allSatisfy { $0 == "16000:1600" }, "\(received.names)")
+    }
+
+    @available(macOS 26, *)
+    func testEchoChangesFollowTheStartAnswerAndOnlyWhenTheStateChanges() throws {
+        let recording = try XCTUnwrap(Mic.reserve("v-echo", echoCancel: true))
+        defer { Mic.release(recording) }
+        try Mic.open(recording) { Mic.Audio() }
+        let got = Recorder(), sent = expectation(description: "mic.echo")
+        sent.expectedFulfillmentCount = 2
+        Events.connect { name, data, live in
+            guard name == "mic.echo" else { return }
+            XCTAssertTrue(live())
+            got.add("\(data["session"]!) \(data["echo_cancelled"]!)")
+            sent.fulfill()
+        }
+        defer { Events.connect { _, _, _ in } }
+        Mic.reconfigure(recording, delays: [0]) { Mic.Audio(echoCancelled: true) }
+        Mic.answered(["session": "v-echo"])
+        Mic.reconfigure(recording, delays: [0]) { Mic.Audio(echoCancelled: true) }
+        Mic.reconfigure(recording, delays: [0]) { Mic.Audio() }
+        wait(for: [sent], timeout: 1)
+        XCTAssertEqual(got.names, ["v-echo true", "v-echo false"])
     }
 
     /// What the input heard while the analyzer was prepared reaches it first, in order.

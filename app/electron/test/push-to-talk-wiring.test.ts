@@ -41,7 +41,7 @@ process.stdin.on('data', (chunk) => {
     } else if (op === 'mic.devices') {
       send({ id, ok: true, result: { devices: [{ id: 'm1', name: 'Mic', default: true }] } });
     } else if (op === 'mic.start') {
-      send({ id, ok: true, result: { session: params.session, locale: params.locale, device: null } });
+      send({ id, ok: true, result: { session: params.session, locale: params.locale, device: null, echo_cancelled: false } });
       event('mic.level', { session: params.session, rms: 0.05 });
       setTimeout(() => event('speech.started', { session: params.session, began_at: Date.now() / 1000 }), 200);
       setTimeout(() => event('ptt.up', {}), 400);

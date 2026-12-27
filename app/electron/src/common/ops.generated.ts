@@ -153,7 +153,7 @@ export interface HelperResults {
   'desktop.stop': { stopped: boolean };
   'mic.devices': { devices: C12AudioDevice[] };
   'audio.outputs': { devices: C12AudioDevice[] };
-  'mic.start': { session: string; locale: string; device: string | null };
+  'mic.start': { session: string; locale: string; device: string | null; echo_cancelled: boolean };
   'mic.pause': { paused: boolean };
   'mic.stop': { session: string; text: string };
   'speech.model': { state: 'ready' | 'missing' | 'unsupported'; bytes: number | null; source: string };

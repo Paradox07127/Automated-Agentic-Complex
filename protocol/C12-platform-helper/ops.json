@@ -733,7 +733,7 @@
       "platforms": ["macos", "windows"],
       "macos_since": 26,
       "timeout_ms": 120000,
-      "description": "device is a mic.devices id; absent, or naming an input that is not there, records the system's default input. Without device the recording follows the system's default input as it changes. When recording cannot go on, because the input device names went or no default input is left, mic.lost comes, no other input is taken and the session records nothing more until mic.stop. The result's device is the id of the input recorded, null when none is (a test input). end_silence_ms: once speech was heard, a silence this long sends mic.silence with heard true; no_speech_ms: no speech heard this long from the start sends mic.silence with heard false. On macOS recognized words are speech too, and words that stay the same for 1.5 s, or for a longer end_silence_ms, send mic.silence with heard true. mic.silence comes only for a session that asked for one of the two, at most once, and leaves the session recording until mic.stop. speech.started comes once, when speech is first heard; its began_at is about when that speech began, wall-clock seconds, which may be before the answer. Windows hears speech with its recognizer's voice activity detector, so only with transcribe. live_preview sends speech.partial while the user speaks, for an editable draft; without it none comes and mic.stop's text is the same.",
+      "description": "device is a mic.devices id; absent, or naming an input that is not there, records the system's default input. Without device the recording follows the system's default input as it changes. When recording cannot go on, because the input device names went or no default input is left, mic.lost comes, no other input is taken and the session records nothing more until mic.stop. The result's device is the id of the input recorded, null when none is (a test input). echo_cancel defaults to false. When requested, echo_cancelled is true only if the system confirms echo cancellation for this stream. Otherwise recording continues normally. mic.echo reports a change after the input reopens. end_silence_ms: once speech was heard, a silence this long sends mic.silence with heard true; no_speech_ms: no speech heard this long from the start sends mic.silence with heard false. On macOS recognized words are speech too, and words that stay the same for 1.5 s, or for a longer end_silence_ms, send mic.silence with heard true. mic.silence comes only for a session that asked for one of the two, at most once, and leaves the session recording until mic.stop. speech.started comes once, when speech is first heard; its began_at is about when that speech began, wall-clock seconds, which may be before the answer. Windows hears speech with its recognizer's voice activity detector, so only with transcribe. live_preview sends speech.partial while the user speaks, for an editable draft; without it none comes and mic.stop's text is the same.",
       "params": {
         "type": "object",
         "properties": {
@@ -742,6 +742,7 @@
           "transcribe": {"type": "boolean"},
           "live_preview": {"type": "boolean"},
           "level_events": {"type": "boolean"},
+          "echo_cancel": {"type": "boolean"},
           "device": {"type": "string", "minLength": 1},
           "end_silence_ms": {"type": "integer", "minimum": 1},
           "no_speech_ms": {"type": "integer", "minimum": 1}
@@ -753,12 +754,13 @@
         "properties": {
           "session": {"type": "string", "minLength": 1},
           "locale": {"type": "string"},
-          "device": {"type": ["string", "null"]}
+          "device": {"type": ["string", "null"]},
+          "echo_cancelled": {"type": "boolean"}
         },
-        "required": ["session", "locale", "device"]
+        "required": ["session", "locale", "device", "echo_cancelled"]
       },
       "errors": ["permission_denied", "mic_busy", "no_audio_device", "locale_unsupported", "asr_unavailable", "model_missing"],
-      "events": ["mic.level", "speech.started", "speech.partial", "mic.silence", "mic.lost"]
+      "events": ["mic.level", "speech.started", "speech.partial", "mic.silence", "mic.echo", "mic.lost"]
     },
     "mic.pause": {
       "platforms": ["macos", "windows"],
@@ -1309,6 +1311,15 @@
         "type": "object",
         "properties": {"session": {"type": "string", "minLength": 1}, "heard": {"type": "boolean"}},
         "required": ["session", "heard"]
+      }
+    },
+    "mic.echo": {
+      "platforms": ["macos", "windows"],
+      "after": ["mic.start"],
+      "data": {
+        "type": "object",
+        "properties": {"session": {"type": "string", "minLength": 1}, "echo_cancelled": {"type": "boolean"}},
+        "required": ["session", "echo_cancelled"]
       }
     },
     "mic.lost": {
