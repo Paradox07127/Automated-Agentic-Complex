@@ -53,6 +53,8 @@ class FakeEfw implements WinAddon {
   giveForeground(): boolean {
     return false;
   }
+  watchBlur(): void {}
+  setBlur(): void {}
   connect(pid: number, child = pid): void {
     this.hello = { pid } as AvatarHello;
     this.child = child;

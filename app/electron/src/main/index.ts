@@ -630,10 +630,19 @@ function downloadNeeded(): void {
 const pluginsNow = (saved = peekObject()) => pluginsInUse(supervisor.plugins, asObject(saved.plugins));
 const plan = (): ReadonlySet<Subsystem> => shellPlan(pluginsNow());
 /** The platform addon: on macOS the preview's Mach rendezvous with the renderer and the desktop panels' `setPreventsActivation`,
- *  on Windows the preview's shared textures and the foreground our windows give back. */
+ *  on Windows the preview's shared textures and the foreground our windows give back; on both the blurred desktop under a page. */
 const nativeAddon = previewAddon(join(import.meta.dirname, 'native/preview.node'));
 const macAddon = nativeAddon && 'mac' in nativeAddon ? nativeAddon.mac : null;
 watchForeground(nativeAddon);
+const blurAddon = nativeAddon && ('mac' in nativeAddon ? nativeAddon.mac : nativeAddon.win);
+/** `blurAddon` can blur now: always on macOS, on Windows once its addon said so. */
+let blurs = macAddon !== null;
+if (nativeAddon && 'win' in nativeAddon) {
+  nativeAddon.win.watchBlur((can) => {
+    blurs = can;
+    desktop?.pushState();
+  });
+}
 const previewTransport = nativeAddon && ('mac' in nativeAddon ? macTransport(nativeAddon.mac) : new PipeTransport({
   addon: nativeAddon.win, link: hostLink, pid: () => renderer.pid, log,
   gpu: async () => {
@@ -1484,7 +1493,7 @@ function desktopState(): Record<string, unknown> {
     plugins: PLUGIN_IDS.filter((id) => on[id]),
     playing: play.id, poses: desktopPoses(camera.poses), playback: reports.playback(),
     capture: hostLink.capabilities.includes('capture') === true,
-    blur: macAddon !== null,
+    blur: blurs,
   };
 }
 
@@ -1638,7 +1647,7 @@ function startDesktop(): void {
     frontFullscreen: () => attention?.frontFullscreen ?? false,
     systemNotes: () => readObject().system_notifications !== false,
     covers: () => (watchers?.covers ?? []).map((b) => space.rectFromC3(b)),
-    ...(macAddon && { blur: (win, blur, holes) => macAddon.setBlur(win.getNativeWindowHandle(), JSON.stringify(blur && { ...blur, holes, mask: glassMask() })) }),
+    ...(blurAddon && { blur: (win, blur, holes) => blurAddon.setBlur(win.getNativeWindowHandle(), JSON.stringify(blur && { ...blur, holes, mask: glassMask() })) }),
     reserved: () => collaborationAreas().map(area => area.frame),
     bust: () => {
       const c = hostLink.lastPipeline?.render.camera;

@@ -20,6 +20,11 @@ export interface WinAddon {
   /** While `window` (an HWND of this process) holds the foreground, gives it to the window `watchForeground` saw last, when
    *  that one is still shown; whether it did. */
   giveForeground(window: number): boolean;
+  /** Calls `onChange` soon and at each change with whether Windows blurs what is behind a window: while its transparency effects
+   *  are on and energy saver is off. Never on Windows 10, which cannot. */
+  watchBlur(onChange: (can: boolean) => void): void;
+  /** MacAddon's. */
+  setBlur(nativeWindowHandle: Buffer, json: string): void;
 }
 
 export interface Adapter {
