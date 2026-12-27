@@ -681,6 +681,7 @@
     "piUserKey": "{{name}} (Pi catalog: key from your Pi config)",
     "noKeyNeeded": "This connection uses no key",
     "thinkInfo": "Higher levels reason more thoroughly and answer complex questions better, but take longer and use more tokens. With App Default, the built-in engine Pi follows its own setting, usually Medium.",
+    "noThinking": "This model has no thinking level to choose",
     "servedWindow": "This model can now read {{n}} tokens at once",
     "servedWindowSmall": "That is too few for the Operator’s persona to fit: in Ollama’s settings, raise Context length to 16384 or more"
   },

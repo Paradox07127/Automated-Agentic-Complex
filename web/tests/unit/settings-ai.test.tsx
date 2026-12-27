@@ -388,8 +388,12 @@ it('offers the thinking strength of a ChatGPT model, and 刷新列表 asks the s
     return Promise.resolve({ ok: true, status: 200, body: { providers: [], models: [row] } });
   }) as never);
   draw(<PiSections />);
-  await waitFor(() => expect(document.querySelector('[data-row="think"]')).toBeTruthy());
-  expect(document.querySelector('[data-row="chatModel"]')!.textContent).toContain('图像输入 │ 思考');
+  await waitFor(() => expect(document.querySelector('[data-row="chatModel"]')!.textContent).toContain('图像输入 │ 思考'));
+  expect(inRow('think').getByRole('button', { name: '思考强度' })).toHaveProperty('disabled', false);
   await click(inRow('chatModel').getByRole('button', { name: '刷新列表' }));
   expect(asked).toEqual([{}, { refresh: true }]);
+  row.reasoning = false;
+  await click(inRow('chatModel').getByRole('button', { name: '刷新列表' }));
+  await waitFor(() => expect(document.querySelector('[data-row="think"]')!.textContent).toContain('这个模型没有可选的思考强度'));
+  expect(inRow('think').getByRole('button', { name: '思考强度' })).toHaveProperty('disabled', true);
 });

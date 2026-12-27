@@ -223,8 +223,8 @@ export function PiSections({ background }: { background?: ReactNode }) {
             </>
           }
         />
-        {levels && (
-          <SetRow id="think" title={labelOf('think')} desc={i18next.t('settings:rowDesc.think')} info={t('model.thinkInfo')} control={c.select('think', thinkOptions(levels))} />
+        {(levels || svc !== 'compatible' && !!model.value('chatModel')) && (
+          <SetRow id="think" title={labelOf('think')} desc={catalog && !levels ? t('model.noThinking') : i18next.t('settings:rowDesc.think')} keepDesc={!!catalog && !levels} info={t('model.thinkInfo')} control={c.select('think', thinkOptions(levels ?? [String(model.value('think') ?? '')].filter(Boolean)), !levels)} />
         )}
         <ModelTestRow />
         {svc === 'compatible' && (

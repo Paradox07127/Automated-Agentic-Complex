@@ -678,6 +678,7 @@
     "piUserKey": "{{name}}（Pi 目录：用 Pi 配置里的密钥）",
     "noKeyNeeded": "此连接不使用密钥",
     "thinkInfo": "等级越高，模型推理越充分，复杂问题回答更准确，但响应耗时与 Token 用量也会相应增加。「应用默认」由内置引擎 Pi 按自己的设置决定，一般是中等。",
+    "noThinking": "这个模型没有可选的思考强度",
     "servedWindow": "这个模型现在一次能读 {{n}} 个 token",
     "servedWindowSmall": "太少，角色设定会送不全：在 Ollama 的设置里把上下文长度调到 16384 或更大"
   },
