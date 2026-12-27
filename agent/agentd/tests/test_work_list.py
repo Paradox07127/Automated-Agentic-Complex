@@ -426,6 +426,22 @@ class WorkItemTest(WorkListCase):
 
 
 class WorkWordsTest(WorkListCase):
+    def test_work_names_the_helpers_it_waits_for_until_stopped(self):
+        waiting = threading.Event()
+
+        def script(session, prompt, options):
+            yield {'type': 'waiting_for_agents', 'waiting_for_agents': ['tests', 'docs']}
+            waiting.set()
+            until(self, options['cancelled'], HANG)
+            yield {'type': 'result', 'success': False, 'subtype': 'cancelled'}
+
+        self.script = script
+        ident = self.start()['work_id']
+        self.assertTrue(waiting.wait(HANG))
+        self.assertEqual(self.work(ident).get('waiting_for_agents'), ['tests', 'docs'])
+        self.assertTrue(self.stop(ident))
+        self.assertNotIn('waiting_for_agents', self.work(ident))
+
     def send(self, ident, text, **options):
         return self.call('POST', f'/work/{quote(ident, safe="")}/send', {'text': text}, **{'reply': 'work-send.json', **options})
 

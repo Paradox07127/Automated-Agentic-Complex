@@ -8,6 +8,8 @@ from unittest.mock import AsyncMock, patch
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from character_agent.harness.codex_client import AppServer
 from character_agent.harness.codex_runner import CodexRunner
+from character_agent.harness.runner import ASKED_NOW
+from character_agent.harness.stdio import RpcError
 
 
 class ProtocolFake(AppServer):
@@ -176,13 +178,14 @@ class NativeRequestTests(unittest.IsolatedAsyncioTestCase):
         self.runner.config.update(native_tools=True, workspace_dir='/work', approval_mode='all')
         self.runner.approval_mode = 'all'
         self.client.interrupt = AsyncMock()
-        self.client.request = AsyncMock(side_effect=[{'turn': {'id': 'first'}}, {}, {}, {}, {'turn': {'id': 'second'}}])
+        self.client.request = AsyncMock(side_effect=[{'turn': {'id': 'first'}}, {}, {}, {}, {}, {'turn': {'id': 'second'}}])
         task = asyncio.create_task(self.runner.run({'prompt': 'Write', 'folders': []}))
         await asyncio.sleep(0)
-        for index, words in enumerate(('Stop after the drafts', 'Stop', 'Stop after the drafts')):
+        for index, words in enumerate(('Stop after the drafts', 'Check them', 'Stop', 'Stop after the drafts')):
             await self.runner.steer({'run_id': 'run', 'steer_id': str(index), 'text': words})
         self.client.events.put_nowait(('item/completed', {'threadId': 'thread', 'turnId': 'first', 'item': {
-            'type': 'userMessage', 'id': 'u', 'content': [{'type': 'text', 'text': 'Stop after the drafts'}]}}))
+            'type': 'userMessage', 'id': 'u', 'content': [{'type': 'text', 'text': 'Stop after the drafts'},
+                                                         {'type': 'text', 'text': 'Check them'}]}}))
         self.runner.config['approval_mode'] = 'ask'
         await self.runner.apply_approval_mode()
         for ident, status in (('first', 'interrupted'), ('second', 'completed')):
@@ -206,14 +209,148 @@ class NativeRequestTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual([e['accepted'] for e in self.events if e['type'] == 'steer_result'], [True])
         self.assertTrue(steer.done())
 
-    async def test_only_a_running_helpers_completed_edits_reach_the_workspace(self):
-        self.runner.config.update(native_tools=True, workspace_dir='/work', approval_mode='ask')
+    async def start_with_helper(self, approval_mode='ask', thread='helper', **config):
+        self.runner.config.update(native_tools=True, workspace_dir='/work', approval_mode=approval_mode, **config)
         self.client.request = AsyncMock(return_value={'turn': {'id': 'main'}})
+        task = asyncio.create_task(self.runner.run({'prompt': 'Write', 'folders': []}))
+        await asyncio.sleep(0)
+        self.client.dispatch({'method': 'turn/started', 'params': {'threadId': thread, 'turn': {'id': 'sub'}}})
+        await asyncio.sleep(0)
+        return task
+
+    async def finish_reply(self, task):
+        self.client.dispatch({'method': 'turn/completed', 'params': {'threadId': 'thread', 'turn': {'id': 'main', 'status': 'completed'}}})
+        await task
+
+    async def test_stop_during_the_next_reply_also_stops_the_previous_helper(self):
+        task = await self.start_with_helper()
+        await self.finish_reply(task)
+        self.runner.active = {'id': 'next', 'cancelled': False}
+        task = asyncio.create_task(self.runner.run({'prompt': 'More', 'folders': []}))
+        await asyncio.sleep(0)
+        self.client.dispatch({'method': 'turn/started', 'params': {'threadId': 'thread', 'turn': {'id': 'main'}}})
+        await self.runner.interrupt('next')
+        await self.finish_reply(task)
+        self.assertEqual(self.events[-1]['subtype'], 'cancelled')
+        self.assertCountEqual([call.args[1]['threadId'] for call in self.client.request.call_args_list
+                               if call.args[0] == 'turn/interrupt'], ['helper', 'thread'])
+
+    async def test_a_helper_that_just_finished_can_refuse_stop_without_closing_chat(self):
+        task = await self.start_with_helper()
+        await self.finish_reply(task)
+        self.client.request.side_effect = RpcError(self.client.REJECTED, {'message': 'no active turn to interrupt'})
+        await self.runner.interrupt(None)
+        self.client.request.side_effect = None
+        self.runner.start_client = AsyncMock()
+        self.runner.queue.put_nowait({'type': 'query', 'run_id': 'next', 'prompt': 'More', 'folders': []})
+        self.runner.queue.put_nowait(None)
+        await self.runner.serve()
+        await asyncio.sleep(0)
+        self.assertEqual(self.client.request.call_args.args[0], 'turn/start')
+        await self.finish_reply(self.runner.run_task)
+
+    async def test_a_helper_keeps_its_first_reply_when_it_works_between_and_during_replies(self):
+        task = await self.start_with_helper()
+        self.client.dispatch({'method': 'turn/completed', 'params': {'threadId': 'helper', 'turn': {'id': 'sub'}}})
+        await self.finish_reply(task)
+        self.events.clear()
+        for thread in ('new', 'helper'):
+            with self.subTest(thread):
+                if thread == 'helper':
+                    self.runner.active = {'id': 'next', 'cancelled': False}
+                self.client.dispatch({'method': 'turn/started', 'params': {'threadId': thread, 'turn': {'id': 'more'}}})
+                self.assertTrue(self.runner.at_work)
+                _, reply = await self.approval(1, 'item/commandExecution/requestApproval',
+                                               {'threadId': thread, 'turnId': 'more', 'command': 'make'}, 'allow_once')
+                self.assertEqual(reply['result'], {'decision': 'accept'})
+                self.client.dispatch({'method': 'turn/completed', 'params': {'threadId': thread, 'turn': {'id': 'more'}}})
+                self.assertFalse(self.runner.at_work)
+
+    async def test_only_the_finished_helpers_cards_are_withdrawn(self):
+        task = await self.start_with_helper()
+        self.client.dispatch({'method': 'turn/started', 'params': {'threadId': 'second', 'turn': {'id': 'other'}}})
+        for thread, turn in (('helper', 'sub'), ('second', 'other')):
+            self.client.dispatch({'id': thread, 'method': 'item/commandExecution/requestApproval',
+                                  'params': {'threadId': thread, 'turnId': turn, 'command': thread}})
+        await asyncio.sleep(0)
+        first, second = self.events
+        self.client.dispatch({'method': 'turn/completed', 'params': {'threadId': 'helper', 'turn': {'id': 'sub'}}})
+        await asyncio.sleep(0)
+        self.assertEqual([e['request_id'] for e in self.events if e['type'] == 'permission_withdrawn'], [first['request_id']])
+        self.runner.permissions[second['request_id']][1].set_result(('allow_once', None))
+        await self.finish_reply(task)
+        self.assertIn({'id': 'second', 'result': {'decision': 'accept'}}, self.client.writes)
+
+    async def test_a_job_goes_on_asking_when_the_mode_changes_while_it_waits_for_a_helper(self):
+        task = await self.start_with_helper(approval_mode='all', awaits_agents=True)
+        self.client.dispatch({'method': 'turn/completed', 'params': {'threadId': 'thread', 'turn': {'id': 'main', 'status': 'completed'}}})
+        await asyncio.sleep(0)
+        self.assertEqual(self.events[-1]['waiting_for_agents'], ['helper'])
+        self.runner.config['approval_mode'] = 'ask'
+        await self.runner.apply_approval_mode()
+        self.client.request.return_value = {'turn': {'id': 'again'}}
+        self.client.dispatch({'method': 'turn/completed', 'params': {'threadId': 'helper', 'turn': {'id': 'sub', 'status': 'interrupted'}}})
+        await asyncio.sleep(0)
+        self.assertFalse(task.done(), self.events[-1])
+        again = self.client.request.call_args.args[1]
+        self.assertEqual((again['input'][0]['text'], again['approvalPolicy']), (ASKED_NOW, 'on-request'))
+        self.client.dispatch({'method': 'turn/completed', 'params': {'threadId': 'thread', 'turn': {'id': 'again', 'status': 'completed'}}})
+        await asyncio.wait_for(task, 5)
+        self.assertTrue(self.events[-1]['success'])
+
+    async def test_stop_reaches_a_chat_helper_after_the_reply(self):
+        for after in (True, False):
+            with self.subTest(after=after):
+                self.runner.active = {'id': 'run', 'cancelled': False}
+                task = await self.start_with_helper(thread=f'helper-{after}')
+                self.client.dispatch({'method': 'turn/started', 'params': {'threadId': 'thread', 'turn': {'id': 'main'}}})
+                if after:
+                    await self.finish_reply(task)
+                    self.assertTrue(self.runner.at_work)
+                await self.runner.interrupt(None if after else 'run')
+                stopped = [call.args[1] for call in self.client.request.call_args_list if call.args[0] == 'turn/interrupt']
+                self.assertCountEqual([p['turnId'] for p in stopped], ['sub'] if after else ['sub', 'main'])
+                for params in stopped:
+                    self.client.dispatch({'method': 'turn/completed', 'params': {'threadId': params['threadId'],
+                                          'turn': {'id': params['turnId'], 'status': 'interrupted'}}})
+                await task
+                self.assertFalse(self.runner.at_work)
+
+    async def test_a_chat_helper_asks_on_its_own_run_even_after_the_reply(self):
+        task = await self.start_with_helper()
+        scope = {'threadId': 'helper', 'turnId': 'sub', 'command': 'make'}
+        method = 'item/commandExecution/requestApproval'
+        await self.declined(method, {**scope, 'turnId': 'old'}, {'decision': 'decline'})
+        for ident in (1, 2):
+            if ident == 2:
+                await self.finish_reply(task)
+            frame, reply = await self.approval(ident, method, scope, 'allow_once')
+            self.assertEqual((frame['beside'], reply['result']), (True, {'decision': 'accept'}))
+
+    async def test_a_job_waits_for_its_helpers_and_keeps_the_main_answer(self):
+        task = await self.start_with_helper(awaits_agents=True)
+        self.client.dispatch({'method': 'turn/started', 'params': {'threadId': 'second', 'turn': {'id': 'other'}}})
+        for method, params in (
+                ('item/started', {'item': {'type': 'commandExecution', 'id': 'server', 'command': 'serve'}}),
+                ('item/completed', {'item': {'type': 'agentMessage', 'id': 'reply', 'text': 'Written'}}),
+                ('turn/completed', {'turn': {'id': 'main', 'status': 'completed'}})):
+            self.client.dispatch({'method': method, 'params': {'threadId': 'thread', **params}})
+        await asyncio.sleep(0)
+        self.assertFalse(task.done(), self.events[-1])
+        self.assertEqual(self.events[-1]['waiting_for_agents'], ['helper', 'second'])
+        self.client.dispatch({'method': 'turn/completed', 'params': {'threadId': 'second', 'turn': {'id': 'other', 'status': 'completed'}}})
+        await asyncio.sleep(0)
+        self.assertEqual(self.events[-1]['waiting_for_agents'], ['helper'])
+        self.client.dispatch({'method': 'turn/completed', 'params': {'threadId': 'helper', 'turn': {'id': 'sub', 'status': 'completed'}}})
+        await asyncio.wait_for(task, 5)
+        self.assertEqual((self.events[-1]['subtype'], self.events[-1]['text']), ('success', 'Written'))
+
+    async def test_only_a_running_helpers_completed_edits_reach_the_workspace(self):
+        task = await self.start_with_helper()
         helper = {'threadId': 'helper', 'turnId': 'sub'}
         edit = {'id': 'edit', 'type': 'fileChange', 'status': 'completed',
                 'changes': [{'path': 'notes.md', 'kind': {'type': 'add'}}]}
-        for event in (
-            ('turn/started', {'threadId': 'helper', 'turn': {'id': 'sub'}}),
+        for method, params in (
             ('item/completed', {**helper, 'turnId': 'old', 'item': edit}),
             ('item/completed', {**helper, 'item': {**edit, 'status': 'failed'}}),
             ('item/completed', {**helper, 'item': edit}),
@@ -221,8 +358,8 @@ class NativeRequestTests(unittest.IsolatedAsyncioTestCase):
             ('turn/completed', {'threadId': 'helper', 'turn': {'id': 'sub', 'status': 'completed'}}),
             ('item/completed', {**helper, 'item': edit}),
             ('turn/completed', {'threadId': 'thread', 'turn': {'id': 'main', 'status': 'completed'}})):
-            self.client.events.put_nowait(event)
-        await self.runner.run({'prompt': 'Write', 'folders': []})
+            self.client.dispatch({'method': method, 'params': params})
+        await task
         self.assertEqual([e['type'] for e in self.events], ['files', 'result'])
         self.assertEqual([Path(p).name for p in self.events[0]['files']], ['notes.md'])
 
@@ -242,9 +379,11 @@ class NativeRequestTests(unittest.IsolatedAsyncioTestCase):
                     interrupted.append(turn_id)
                 self.client.request, self.client.interrupt = request, interrupt
                 task = asyncio.create_task(self.runner.run({'prompt': 'Tidy up', 'folders': []}))
-                for event in (('turn/started', {'threadId': 'works', 'turn': {'id': 'sub-turn'}}), ('turn/started', {'threadId': 'rests', 'turn': {'id': 'r'}}),
-                              ('turn/completed', {'threadId': 'rests', 'turn': {'id': 'r', 'status': 'completed'}})):
-                    self.client.events.put_nowait(event)
+                await asyncio.sleep(0)
+                for method, params in (('turn/started', {'threadId': 'works', 'turn': {'id': 'sub-turn'}}),
+                                       ('turn/started', {'threadId': 'rests', 'turn': {'id': 'r'}}),
+                                       ('turn/completed', {'threadId': 'rests', 'turn': {'id': 'r', 'status': 'completed'}})):
+                    self.client.dispatch({'method': method, 'params': params})
                 await asyncio.sleep(0.01)
                 self.runner.config['approval_mode'] = mode
                 await self.runner.apply_approval_mode()

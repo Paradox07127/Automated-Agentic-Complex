@@ -884,6 +884,8 @@ class CharacterAgentController:
                 self.engine._runtime_changed()
             if event.get('phase') == 'task_started' and job_id is None:
                 work_list.changed(self.server, event['task_id'])
+            if event.get('phase') == 'waiting_for_agents' and job_id:
+                work_list.changed(self.server, job_id)
 
     def _interaction_event(self, event):
         self.server.feed.publish('agent_interaction', event)

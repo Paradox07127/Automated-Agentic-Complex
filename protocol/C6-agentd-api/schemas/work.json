@@ -23,6 +23,11 @@
               "stopped"
             ]
           },
+          "waiting_for_agents": {
+            "type": "array",
+            "items": { "type": "string" },
+            "description": "Thread IDs of the helpers still working after the main turn ended. Present only while waiting for them."
+          },
           "reason": {
             "type": [
               "string",

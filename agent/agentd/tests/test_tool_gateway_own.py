@@ -2,7 +2,6 @@
 from concurrent.futures import Future
 from pathlib import Path
 import tempfile
-import threading
 import unittest
 
 from support import until
@@ -35,6 +34,7 @@ class OwnApprovalPolicyTest(unittest.TestCase):
         self.session.run.started.set()  # close() waits for a start that no message() makes here
         self.backend = object.__new__(CodexBackend)
         self.backend.manager, self.backend.session, self.backend.changes = self.manager, self.session, {}
+        self.backend.turn_id, self.backend.helpers = "turn-1", {}
 
     def tearDown(self):
         self.manager.close()
@@ -49,7 +49,7 @@ class OwnApprovalPolicyTest(unittest.TestCase):
     def answer(self, method, params, decision):
         """The card the request opens, and the reply once it is decided."""
         reply = Future()
-        threading.Thread(target=self.backend._answer, args=(method, params, reply, self.session.run), daemon=True).start()
+        self.backend.handle((method, params, reply))
         [card] = until(self, self.broker.pending)
         self.assertTrue(self.broker.decide(card["request_id"], card["generation"], decision, None)[0])
         return card, reply.result(5)
@@ -61,7 +61,7 @@ class OwnApprovalPolicyTest(unittest.TestCase):
 
     def test_a_well_formed_act_opens_no_second_card_while_computer_use_is_on(self):
         reply = Future()
-        threading.Thread(target=self.backend._answer, args=("mcpServer/elicitation/request", self.FORM, reply, self.session.run), daemon=True).start()
+        self.backend.handle(("mcpServer/elicitation/request", self.FORM, reply))
         self.assertEqual((reply.result(5), self.broker.pending()), ({"action": "accept", "content": {}}, []))
 
     def test_other_server_elicitation_opens_card(self):
@@ -95,7 +95,7 @@ class OwnApprovalPolicyTest(unittest.TestCase):
 
     def test_unknown_server_request_fails_closed(self):
         reply = Future()
-        self.backend._answer("item/unknown/requestApproval", {}, reply, self.session.run)
+        self.backend.handle(("item/unknown/requestApproval", {}, reply))
         self.assertIsInstance(reply.exception(5), RunnerFailure)
         self.assertEqual(self.broker.pending(), [])
         self.assertEqual(self.native.requests, [])

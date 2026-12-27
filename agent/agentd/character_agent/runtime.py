@@ -380,6 +380,7 @@ class _Run:
         self.named_files, self.resume_run_id = named_files, resume_run_id
         self.goal = text.split(WORD)[0]  # an added word is sent from the job alone, where it can be taken back
         self.task_id = self.previous = self.asked = None
+        self.waiting_for_agents = []
         self.earlier = ()  # the runs this one goes on from, oldest first
         self.unconfirmed = []  # tools of earlier runs whose effect was never confirmed
         self.begun = self.checkpointed = self.suspended = self.said = self.answering = False
@@ -608,6 +609,9 @@ class _Run:
         kind = event.get("type")
         if kind == "network":
             self.emit("reconnected" if event["ok"] else "reconnecting")
+        elif kind == "waiting_for_agents":
+            self.waiting_for_agents = event["waiting_for_agents"]
+            self.emit(kind)
         elif kind == "plan":
             self.publish_plan(event['title'], event['steps'], event['source'])
         elif kind == "ready":

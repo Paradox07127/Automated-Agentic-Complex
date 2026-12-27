@@ -105,7 +105,8 @@ def selected_cli(integration, config):
 
 def _cli_common(integration, config, common):
     common.update(cli_path=selected_cli(integration, config)["path"],
-                  auth_mode=config["auth_source"], effort=config["effort"], output_schema=config.get("_output_schema"))
+                  auth_mode=config["auth_source"], effort=config["effort"], output_schema=config.get("_output_schema"),
+                  awaits_agents=config.get("_awaits_agents", False))
     if config["auth_source"] == "product_login":
         common["native_home"] = str(integration.logins.home(config["backend"]))
 
@@ -127,7 +128,7 @@ def _codex_session(integration, config, common, definitions):
 def _claude_session(integration, config, common, definitions):
     _cli_common(integration, config, common)
     return _cli_session(integration, ManagedClaudeCodeSession(ClaudeConfig(
-        **common, awaits_agents=config.get("_awaits_agents", False), caches=config.get("_caches", True)), definitions, _approvals(integration, "claude")), config)
+        **common, caches=config.get("_caches", True)), definitions, _approvals(integration, "claude")), config)
 
 
 def acp_agent(config):

@@ -148,7 +148,8 @@ class TurnTest(OwnSessionTestCase):
             with self.subTest(lists=lists):
                 log = Path(self.folder) / "log"
                 log.write_text("", encoding="utf-8")
-                manager = self.manager(script_argv(CODEX_WITH_SERVERS.replace("LISTS = True", f"LISTS = {lists}")))
+                script = CODEX_WITH_SERVERS.replace('ends("t1", "completed")', 'ends("t1", "failed")')
+                manager = self.manager(script_argv(script.replace("LISTS = True", f"LISTS = {lists}")))
                 session = manager.create("codex", self.folder, "x", mode="workspace_write")
                 self.wait(lambda: not session.busy)
                 manager.message(session.session_id, "more")
@@ -157,6 +158,49 @@ class TurnTest(OwnSessionTestCase):
                 done = lambda: log.read_text(encoding="utf-8").splitlines()  # noqa: E731
                 self.wait(lambda: {*ended, *interrupts} <= {*done()} and not session.busy)
                 self.assertEqual((sorted(done()), session.state), (ended + interrupts, "idle"))
+                manager.close(0)
+                manager.store.close()
+
+    def test_a_user_can_start_another_codex_turn_while_a_helper_works(self):
+        manager = self.manager(script_argv(CODEX_WITH_SERVERS))
+        session = manager.create("codex", self.folder, "go", mode="workspace_write")
+        self.wait(lambda: not session.busy or session.state == "subagent")
+        self.assertEqual(manager.message(session.session_id, "more"), "started")
+        self.wait(lambda: manager.lines(session.session_id, 0)[0][-1]["text"] == "watch")
+
+    def test_a_failed_turns_helper_cannot_get_an_automatic_yes_in_the_next_turn(self):
+        script = CODEX_WITH_SERVERS.replace('ends("t1", "completed")', 'ends("t1", "failed")')
+        manager = self.manager(script_argv(script))
+        manager.approval_mode = lambda: "all"
+        session = manager.create("codex", self.folder, "go", mode="workspace_write")
+        self.wait(lambda: not session.busy)
+        self.assertEqual(manager.message(session.session_id, "more"), "started")
+        self.wait(lambda: manager.lines(session.session_id, 0)[0][-1]["text"] == "watch")
+        for thread, turn, decision in (("early", "e1", "decline"), ("unknown", "t2", "decline"), ("a", "old", "decline"),
+                                       ("thr", "t1", "decline"), ("a", "a1", "accept"), ("thr", "t2", "accept")):
+            with self.subTest(thread=thread, turn=turn):
+                reply = Future()
+                session.backend.handle(("item/commandExecution/requestApproval",
+                                        {"threadId": thread, "turnId": turn, "command": "make"}, reply))
+                self.assertEqual(reply.result(5), {"decision": decision})
+
+    def test_a_codex_job_waits_for_its_last_helper_and_can_still_be_stopped(self):
+        for stop in (False, True):
+            with self.subTest(stop=stop):
+                manager, ended = self.manager(script_argv(CODEX_WITH_SERVERS)), []
+                manager.on_job_turn = lambda session, job, status, text, reason: ended.append((job, status))
+                session = manager.create("codex", self.folder, "go", mode="workspace_write", run=SessionRun("job"))
+                self.wait(lambda: not session.busy or session.state == "subagent")
+                self.assertEqual((session.busy, ended), (True, []))
+                if stop:
+                    log = Path(self.folder) / "log"
+                    log.touch()
+                    self.assertEqual(manager.interrupt(session.session_id), "interrupted")
+                    self.wait(lambda: "interrupted e1" in log.read_text(encoding="utf-8"))
+                else:
+                    session.backend._told("turn/completed", {"threadId": "early", "turn": {"id": "e1", "status": "completed"}})
+                self.wait(lambda: ended)
+                self.assertEqual(ended, [("job", "interrupted" if stop else "completed")])
                 manager.close(0)
                 manager.store.close()
 
@@ -414,6 +458,10 @@ class ApprovalModeTest(OwnSessionTestCase):
                 manager.approval_mode = lambda: "all"
                 session = manager.create("codex", self.folder, "go", mode="workspace_write", run=SessionRun(job))
                 self.wait(lambda: session.last_line == "at it")
+                manager.read(session, "go")
+                for words in ("check it", "save it"):
+                    self.assertEqual(manager.message(session.session_id, words), "joined")
+                manager.read(session, "check it\n\nsave it")
                 self.assertEqual(manager.message(session.session_id, "make it blue"), "joined")
                 manager.approval_mode = lambda: "ask"
                 manager.approval_mode_changed()
@@ -421,6 +469,36 @@ class ApprovalModeTest(OwnSessionTestCase):
                 self.assertEqual((session.last_line, session.unread), ("on-request workspaceWrite make it blue", []))
                 manager.close(0)
                 manager.store.close()
+
+    def test_a_stricter_setting_continues_a_job_waiting_for_its_helper(self):
+        manager, ended = self.manager(script_argv(CODEX_WITH_A_FREE_SUB_AGENT)), []
+        manager.on_job_turn = lambda session, job, status, text, reason: ended.append((status, text))
+        manager.approval_mode = lambda: "all"
+        session = manager.create("codex", self.folder, "go", mode="workspace_write", run=SessionRun("job"))
+        self.wait(lambda: session.last_line == "at it")
+        session.backend._told("turn/completed", {"threadId": "thr", "turn": {"id": "t1", "status": "completed"}})
+        self.wait(lambda: session.state == "subagent")
+        manager.approval_mode = lambda: "ask"
+        manager.approval_mode_changed()
+        self.wait(lambda: ended)
+        self.assertEqual(len(ended), 1)
+        self.assertEqual(ended[0][0], "completed")
+        self.assertIn("stopped works", ended[0][1])
+
+    def test_a_helpers_card_closes_with_its_turn_and_the_main_card_stays_open(self):
+        manager, session = self.start("codex", WAITING_CODEX)
+        self.wait(lambda: session.last_line == "at it")
+        backend = session.backend
+        backend._told("turn/started", {"threadId": "sub", "turn": {"id": "s"}})
+        main, helper = Future(), Future()
+        for thread, turn, reply in (("t", "1", main), ("sub", "s", helper)):
+            backend.handle(("item/commandExecution/requestApproval", {"threadId": thread, "turnId": turn, "command": thread}, reply))
+        self.wait(lambda: len(self.broker.pending()) == 2)
+        backend._told("turn/completed", {"threadId": "sub", "turn": {"id": "s", "status": "completed"}})
+        self.wait(lambda: len(self.broker.pending()) == 1)
+        self.assertEqual(helper.result(5), {"decision": "decline"})
+        self.decide(self.card(), "allow")
+        self.assertEqual(main.result(5), {"decision": "accept"})
 
     def test_a_stricter_setting_stops_the_sub_agents_too_and_holds_for_what_they_do_next(self):
         manager = self.manager(script_argv(CODEX_WITH_A_FREE_SUB_AGENT))
@@ -475,6 +553,7 @@ for line in sys.stdin:
             on("works", "turn/started", turn={"id": "w"})
             on("thr", "item/agentMessage/delta", delta="at it")
         else:
+            assert params["approvalPolicy"] == "on-request"
             on("thr", "item/completed", item={"type": "agentMessage", "text": ", ".join(sorted(told))})
             on("thr", "turn/completed", turn={"id": "t2", "status": "completed"})
         continue
@@ -1075,11 +1154,12 @@ class CodexApprovalTest(OwnSessionTestCase):
         self.session.run.phase = "running"
         self.backend = CodexBackend.__new__(CodexBackend)
         self.backend.manager, self.backend.session, self.backend.changes = self.manager_, self.session, {}
+        self.backend.turn_id, self.backend.helpers = "turn", {}
 
     def answer(self, method, params, decision=None):
         """The reply to Codex's request; decision answers the card it opens, if any."""
         reply = Future()
-        threading.Thread(target=self.backend._answer, args=(method, params, reply, self.session.run)).start()
+        self.backend.handle((method, {"threadId": "thr-1", "turnId": "turn", **params}, reply))
         if decision is not None:
             self.wait(self.broker.pending)
             [card] = self.broker.pending()
@@ -1114,7 +1194,7 @@ class CodexApprovalTest(OwnSessionTestCase):
                               ({"command": "/bin/zsh -lc 'git push'"}, None), ({"command": "y", "kind": "writeStdin"}, None)):
             with self.subTest(params):
                 reply = Future()
-                threading.Thread(target=self.backend._answer, args=(ask, params, reply, self.session.run)).start()
+                self.backend.handle((ask, {"threadId": "thr-1", "turnId": "turn", **params}, reply))
                 self.wait(self.broker.pending)
                 [card] = self.broker.pending()
                 self.assertEqual(card["session_scope"], scope and {"kind": "rule", "detail": scope})

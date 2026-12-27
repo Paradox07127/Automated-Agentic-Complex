@@ -50,7 +50,8 @@ def start(server, args, store_db, hook_token):
         was, shown[ident] = shown.get(ident), now
         session = server.sessions and server.sessions.sessions.get(ident)
         # The other states of a turn for a job come with the job's own.
-        if session is not None and now != was and (session.run is None or session.run.job is None or "waiting" in (now, was)):
+        if session is not None and (event["state"] == "subagent" or
+                now != was and (session.run is None or session.run.job is None or "waiting" in (now, was))):
             session_changed(server, session)
 
     def give_desktop(_on=True):

@@ -19,7 +19,7 @@ OPEN = ('waiting', 'running', 'queued')
 STATES = {'waiting_user': 'waiting', 'running': 'running', 'queued': 'queued',
           **dict.fromkeys(('succeeded', 'completed', *DONE_BEFORE), 'done'), 'failed': 'failed',
           **dict.fromkeys(('cancelled', 'interrupted'), 'stopped')}
-SESSION_STATES = {**dict.fromkeys(('accepted', 'thinking', 'running', 'running_tool'), 'running'),
+SESSION_STATES = {**dict.fromkeys(('accepted', 'thinking', 'running', 'running_tool', 'subagent'), 'running'),
                   **dict.fromkeys(('awaiting_approval', 'awaiting_input'), 'waiting'), **dict.fromkeys(('done', 'idle'), 'done'), 'error': 'failed',
                   'interrupted': 'stopped'}
 CLOSED = 'state NOT IN (' + ','.join(repr(state) for state, shown in STATES.items() if shown in OPEN) + ')'
@@ -242,13 +242,18 @@ def _items(server, found):
             taken_back = ended and not row['title'] and row['run'] is None and row['kind'] != 'session' or \
                 not server.runs._redacted_runs.isdisjoint(row['attempts']) and server.runs.continues_taken_back(last)
         withdrawn = bool(taken_back or redacted or row['scope_id'] in revoked or _folder_revoked(server, row, revoked))
-        secret, summary = False, ''
+        secret, summary, active = False, '', None
         if row['engine']:
             session = server.sessions and server.sessions.sessions.get(row['session_id'])
             secret = hidden({'source': row['engine'], 'cwd': row['cwd'], 'session_id': session and session.native_id or row['session_id'] or ''})
+            active = session and session.busy and session.run
+        elif not ended and row['kind'] == 'job':
+            runtime = server.character_agent._background_runtimes.get(last, (None, None))[1]
+            active = runtime and runtime.active
         if ended and not withdrawn and not secret:
             summary = _handed_in(server, row, payload)
         made.append({'id': row['id'], 'title': '' if taken_back else row['title'], 'state': row['state'], 'reason': _reason(row),
+                     **({'waiting_for_agents': active.waiting_for_agents} if active and active.waiting_for_agents and not ended else {}),
                      'engine': row['engine'], 'folder': None if secret else row['cwd'], 'session_id': row['session_id'],
                      'conversation_id': row['conversation_id'], 'run_id': last, 'created_at': row['created_at'], 'started_at': row['started_at'],
                      'ended_at': row['at'] if ended else None, 'summary': summary, 'withdrawn': withdrawn,

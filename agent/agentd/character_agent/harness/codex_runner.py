@@ -9,7 +9,7 @@ import sqlite3
 from fsutil import atomic_write_json, read_json
 from infra.platform import lock_file
 
-from .codex_client import DECLINED, POLICIES, AppServer, app_server_argv, granted, handshake, refused, turn_policy
+from .codex_client import DECLINED, POLICIES, AppServer, app_server_argv, granted, handshake, matches_turn, read_count, refused, turn_policy
 from .runner import ASKED_NOW, PERMISSION_OPTIONS, Runner, form_declined
 from .stdio import RpcError, RunnerFailure, refuse
 from .transport import STARTUP_TIMEOUT, classify_failure
@@ -123,7 +123,9 @@ class CodexRunner(Runner):
         self.model = None
         self.token_usage = {}
         self.approval_mode = None  # the one its thread is in
-        self.helpers = {}  # the thread of a sub-agent -> (run, turn), None while it rests
+        self.helpers = {}  # thread -> (owning run, turn id or None while it rests)
+        self.last_run = None
+        self.helper_cards = {}  # task waiting for an answer -> thread
         # What start_client found for self.config: the CLI's version (None when unknown), its -c settings and the
         # config app-server read back.
         self.cli_version, self.settings, self.effective = None, {}, {}
@@ -282,6 +284,44 @@ class CodexRunner(Runner):
     async def clean_up(self):
         discard_log_db(Path(self.config["state_dir"]).resolve())
 
+    @property
+    def at_work(self):
+        return any(turn for _, turn in self.helpers.copy().values())
+
+    def exited(self, failure):
+        self.helpers.clear()
+        super().exited(failure)
+
+    def notification(self, method, params):
+        """Hear helpers even between chat replies, before the next approval request can arrive."""
+        thread, run = params.get("threadId"), self.active
+        if thread in (None, self.thread_id):
+            self.client.events.put_nowait((method, params))
+            return
+        helper = self.helpers.get(thread)
+        if method == "turn/started":
+            owner = helper[0] if helper else run or self.last_run
+            self.helpers[thread] = owner, params["turn"]["id"]
+            if owner["cancelled"]:
+                self.client.serve(self.client.interrupt(thread, params["turn"]["id"]))
+        elif method == "turn/completed" and helper and helper[1] == params["turn"]["id"]:
+            self.helpers[thread] = helper[0], None
+            for task, asker in self.helper_cards.items():
+                if asker == thread:
+                    task.cancel()
+        elif method == "item/completed" and helper and helper[0] is run and helper[1] and helper[1] == params.get("turnId"):
+            self.file_change(run, params["item"])
+            return
+        else:
+            return
+        if run and run.get("waiting"):
+            self.client.events.put_nowait((method, params))
+
+    def file_change(self, run, item):
+        if item.get("type") == "fileChange" and item["status"] == "completed":
+            self.wrote(run, [change["kind"].get("move_path") or change["path"] for change in item["changes"]
+                             if change["kind"]["type"] != "delete"])
+
     def turn_of(self, params):
         run = self.active
         return run if run and not run["cancelled"] and params.get("threadId") == self.thread_id \
@@ -290,13 +330,20 @@ class CodexRunner(Runner):
     async def approval(self, method, params):
         """The reply to one of Codex's requests, after a card if it can have one."""
         meta = params.get("_meta") or {}
-        # Codex cannot always say which turn an MCP server's question belongs to.
-        run = self.turn_of({**params, "turnId": self.turn_id} if "elicitation" in method and not params.get("turnId") else params)
-        accepted = granted(method, params) if run and self.config.get("native_tools") else None
+        thread = params.get("threadId")
+        helper = self.helpers.get(thread)
+        run, turn_id = helper or (self.active, self.turn_id)
+        if not self.config.get("native_tools") or not run or run["cancelled"]:
+            return DECLINED[method]
+        if not helper and thread != self.thread_id:
+            return DECLINED[method]
+        if not matches_turn(method, params, turn_id):
+            return DECLINED[method]
+        accepted = granted(method, params)
         if accepted is None:
-            if run and self.config.get("native_tools") and "elicitation" in method:
+            if "elicitation" in method:
                 try:
-                    await self.client.request("turn/steer", {"threadId": self.thread_id, "expectedTurnId": self.turn_id, "input": [
+                    await self.client.request("turn/steer", {"threadId": thread, "expectedTurnId": turn_id, "input": [
                         {"type": "text", "text": form_declined(params.get("serverName"), params.get("message"))}]})
                 except RunnerFailure:  # the turn is ending: the tool's own result says that the form was declined
                     pass
@@ -310,12 +357,20 @@ class CodexRunner(Runner):
             title = ": ".join(filter(None, (params.get("serverName"), params.get("message"), params.get("url"))))
             raw_input = {**{key: params[key] for key in ("serverName", "message", "url") if key in params},
                          **{key: meta[key] for key in ("tool_name", "tool_params") if key in meta}}
-        option_id, _ = await self.permission_answer(run, {
+        card = {
             "title": title[:500] if isinstance(title, str) else "", "kind": kind,
             "locations": [location] if isinstance(location, str) else None, "raw_input": raw_input,
             "options": PERMISSION_OPTIONS,
-            "for_user": method == "mcpServer/elicitation/request" and meta.get("codex_approval_kind") != "mcp_tool_call"})
-        return accepted if option_id == "allow_once" and self.active is run and not run["cancelled"] else DECLINED[method]
+            "beside": bool(helper and not self.config.get("awaits_agents")),
+            "for_user": method == "mcpServer/elicitation/request" and meta.get("codex_approval_kind") != "mcp_tool_call"}
+        if helper:
+            self.helper_cards[asyncio.current_task()] = thread
+        try:
+            option_id, _ = await self.permission_answer(run, card)
+        finally:
+            self.helper_cards.pop(asyncio.current_task(), None)
+        current = self.helpers.get(thread) is helper if helper else self.active is run and self.turn_id == turn_id
+        return accepted if option_id == "allow_once" and current and not run["cancelled"] else DECLINED[method]
 
     async def server_request(self, method, params):
         if method == "item/tool/call":
@@ -349,7 +404,8 @@ class CodexRunner(Runner):
         raise RunnerFailure("unsupported_codex_request")
 
     async def run(self, message):
-        run = self.active
+        run = self.last_run = self.active
+        self.client.on_notification = self.notification
         final_text, usage, context_tokens = "", {}, None
         previous_usage = self.token_usage
         items, streamed_items, turned_down = {}, set(), {}
@@ -368,16 +424,11 @@ class CodexRunner(Runner):
             while True:
                 method, params = await self.client.next_event()
                 thread, turn_id = params.get("threadId"), params.get("turnId")
-                main = thread in (None, self.thread_id) and turn_id in (None, self.turn_id)
-                if method in ("turn/started", "turn/completed") and thread not in (None, self.thread_id):
-                    self.helpers[thread] = (run["id"], params["turn"]["id"]) if method == "turn/started" else None
-                item = params.get("item", {})
-                if method == "item/completed" and (main or self.helpers.get(thread) == (run["id"], turn_id)) \
-                        and item.get("type") == "fileChange" and item["status"] == "completed":
-                    self.wrote(run, [change["kind"].get("move_path") or change["path"] for change in item["changes"]
-                                     if change["kind"]["type"] != "delete"])
-                if not main:
+                if thread not in (None, self.thread_id) or turn_id not in (None, self.turn_id):
                     continue
+                item = params.get("item", {})
+                if method == "item/completed":
+                    self.file_change(run, item)
                 if method == "error" and params["willRetry"]:
                     if classify_failure(codex_info=params["error"].get("codexErrorInfo"))["code"] == "network":
                         self.network(run, False)
@@ -433,7 +484,7 @@ class CodexRunner(Runner):
                                 if read == prompt:
                                     heard, replayed, prompt = replayed, [], None
                                 else:
-                                    heard = [key for key, sent in unread.items() if sent["text"] == read][:1]
+                                    heard = list(unread)[:read_count(read, (sent["text"] for sent in unread.values()))]
                                 for key in heard:
                                     sent = unread.pop(key)
                                     if pending := steering.pop(key, None):  # the notification came before the RPC reply
@@ -472,7 +523,19 @@ class CodexRunner(Runner):
                 elif method == "turn/completed" and params.get("turn", {}).get("id") == self.turn_id:
                     turn = params["turn"]
                     error = turn.get("error") or {}
-                    if turn.get("status") == "interrupted" and run.get("asked_now") and not run["cancelled"]:
+                    completed = turn.get("status") == "completed" and not error
+                    if completed and self.config.get("awaits_agents") and not run["cancelled"]:
+                        self.turn_id = None
+                        run["waiting"] = []
+                        while True:
+                            agents = [thread for thread, (owner, turn_id) in self.helpers.items() if turn_id and owner is run]
+                            if agents != run["waiting"]:
+                                run["waiting"] = agents
+                                self.emit({"type": "waiting_for_agents", "run_id": run["id"], "waiting_for_agents": agents})
+                            if not agents:
+                                break
+                            await self.client.next_event()
+                    if run.get("asked_now") and (completed or turn.get("status") == "interrupted") and not run["cancelled"]:
                         self.turn_id = run["asked_now"] = None
                         for pending in steering.values():
                             pending.cancel()  # only the replacement prompt can deliver these now
@@ -480,7 +543,7 @@ class CodexRunner(Runner):
                         prompt = "\n\n".join([ASKED_NOW, *(sent["text"] for sent in unread.values())])
                         await self.start_turn(run, prompt)
                         continue
-                    success = turn.get("status") == "completed" and not error and not run["cancelled"]
+                    success = completed and not run["cancelled"]
                     if success and turned_down:
                         self.turn_id = None
                         if words := await self.allowed_after_all(run, turned_down):
@@ -545,19 +608,21 @@ class CodexRunner(Runner):
         if not self.config.get("native_tools"):
             return
         self.emit({"type": "approval_mode", "mode": mode})
-        for thread, helper in list(self.helpers.items()):
+        stops = self.approval_mode == "all" and mode != "all"
+        if stops and run and (turn_id or run.get("waiting")):
+            run["asked_now"] = True
+        for thread, (_, helper_turn) in list(self.helpers.items()):
             try:
                 await self.client.request("thread/settings/update", {
                     "threadId": thread, **turn_policy(mode, self.effective.get("sandbox_workspace_write") or {})})
-                if helper and self.approval_mode == "all" and mode != "all":
-                    await self.client.interrupt(thread, helper[1])
+                if helper_turn and stops:
+                    await self.client.interrupt(thread, helper_turn)
             except RunnerFailure:  # its turn just ended, or its thread is gone
                 pass
         if not run or run["cancelled"] or not turn_id:
             return  # the next turn starts in it
         try:
-            if self.approval_mode == "all" and mode != "all":
-                run["asked_now"] = True
+            if stops:
                 await self.client.interrupt(self.thread_id, turn_id)
             else:
                 await self.client.request("turn/settings/update", {
@@ -597,13 +662,28 @@ class CodexRunner(Runner):
             pass
 
     async def interrupt(self, run_id):
-        if not self.cancel_active(run_id):
-            return
-        self.client.serve(self.end_commands())
-        if self.turn_id:
-            # By the time the request fails, run_task may be the next run's.
-            task = self.run_task
-            try:
-                await self.client.interrupt(self.thread_id, self.turn_id, timeout=2)
-            except RunnerFailure:
+        if run_id is None:
+            if self.active:
+                return
+            self.withdraw_permissions()
+        elif self.cancel_active(run_id):
+            self.client.serve(self.end_commands())
+        turns = {}
+        for thread, (owner, turn_id) in self.helpers.items():
+            if turn_id and (not self.config.get("awaits_agents") or run_id is None or owner["id"] == run_id):
+                owner["cancelled"] = True
+                turns[thread] = turn_id
+        if self.active and self.active["id"] == run_id and self.turn_id:
+            turns[self.thread_id] = self.turn_id
+        task = self.run_task
+        stops = (self.client.interrupt(thread, turn, timeout=2) for thread, turn in turns.items())
+        for error in await asyncio.gather(*stops, return_exceptions=True):
+            if error is None or isinstance(error, RpcError):
+                continue  # Codex refuses an interrupt when the turn just ended.
+            if str(error) != self.client.TIMEOUT:
+                raise error
+            if self.active and self.active["id"] == run_id:
                 task.cancel()
+            elif not self.active:
+                self.queue.put_nowait(None)
+            return

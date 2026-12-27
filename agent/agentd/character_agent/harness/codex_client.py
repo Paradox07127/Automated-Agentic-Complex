@@ -19,6 +19,19 @@ POLICIES = {
     "all": {"approvalPolicy": "never", "approvalsReviewer": "user", "sandbox": "danger-full-access"}}
 
 
+def read_count(text, unread):
+    """A userMessage can join several steers. Consume only whole messages, in order."""
+    text = text.strip()
+    for count, words in enumerate(unread, 1):
+        words = words.strip()
+        if not text.startswith(words):
+            break
+        text = text[len(words):].lstrip()
+        if not text:
+            return count
+    return 0
+
+
 def turn_policy(approval_mode, sandbox):
     """What turn/start takes to change a thread to the mode. sandbox: the user's sandbox_workspace_write, which a thread starts with by itself."""
     policy = POLICIES[approval_mode]
@@ -149,6 +162,12 @@ def refused(method, params):
     told = {"networkAccess": ("target",), "mcpToolCall": ("server", "toolName"), "writeStdin": ("stdin",)}.get(kind, ("reason", "permissions"))
     return "other", kind + ": " + " ".join(value if isinstance(value, str) else json.dumps(value) for key in told
                                            if (value := action.get(key))), files
+
+
+def matches_turn(method, params, turn_id):
+    """Codex cannot always say which turn an MCP server's question belongs to."""
+    asked = params.get("turnId")
+    return turn_id is not None and (asked == turn_id or method == "mcpServer/elicitation/request" and not asked)
 
 
 def granted(method, params):

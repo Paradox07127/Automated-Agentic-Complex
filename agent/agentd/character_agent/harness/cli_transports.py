@@ -62,6 +62,7 @@ class CodexConfig(LocalConfig):
     shared_dir: str | None = None
     # As in ClaudeConfig.
     output_schema: dict | None = None
+    awaits_agents: bool = False
 
 
 class ManagedCodexSession(EngineSession):

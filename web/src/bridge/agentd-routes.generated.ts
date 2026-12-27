@@ -755,6 +755,7 @@ export interface AgentSnapshotResponse {
       id: string;
       title: string;
       state: 'queued' | 'running' | 'waiting' | 'done' | 'failed' | 'stopped';
+      waiting_for_agents?: string[];
       reason: string | null;
       engine: 'claude' | 'codex' | null;
       folder: string | null;
@@ -1922,6 +1923,7 @@ export interface WorkResponse {
     id: string;
     title: string;
     state: 'queued' | 'running' | 'waiting' | 'done' | 'failed' | 'stopped';
+    waiting_for_agents?: string[];
     reason: string | null;
     engine: 'claude' | 'codex' | null;
     folder: string | null;
