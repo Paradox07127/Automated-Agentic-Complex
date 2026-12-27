@@ -61,7 +61,18 @@ EXPORT int image_rgba(const unsigned char *data, int size, unsigned char *out, i
     if ((long long)w * h * 4 == capacity) {
         int across = width >> halvings ? 1 << halvings : width, down = height >> halvings ? 1 << halvings : height, grey = channels < 3;
         unsigned area = (unsigned)across * down;
-        for (int y = 0; y < h; y++)
+        if (!halvings && channels == 4) memcpy(out, pixels, capacity);
+        else if (halvings == 1 && width >= 2 && height >= 2) {
+            for (int y = 0; y < h; y++) {
+                const unsigned char *p = pixels + (size_t)y * 2 * width * channels, *q = p + width * channels;
+                for (int x = 0; x < w; x++, p += 2 * channels, q += 2 * channels, out += 4) {
+                    for (int c = 0; c < channels; c++) out[c] = (p[c] + p[c + channels] + q[c] + q[c + channels] + 2) / 4;
+                    if (grey) out[2] = out[0];
+                    out[3] = channels % 2 ? 255 : out[channels - 1];
+                    if (grey) out[1] = out[0];
+                }
+            }
+        } else for (int y = 0; y < h; y++)
             for (int x = 0; x < w; x++, out += 4) {
                 unsigned sum[4] = {0, 0, 0, 0};
                 for (int j = 0; j < down; j++) {
@@ -92,17 +103,101 @@ EXPORT void image_bc7(const unsigned char *rgba, int width, int height, int firs
     params.m_try_least_squares = params.m_mode_partition_estimation_filterbank = BC7ENC_TRUE;
     params.m_use_mode5_for_alpha = params.m_use_mode7_for_alpha = BC7ENC_TRUE;
     for (int c = 0; c < 4; c++) params.m_weights[c] = 1;
+    unsigned char previous[64];
     for (int j = first; j < last; j++)
         for (int i = 0; i < (width + 3) / 4; i++, out += BC7ENC_BLOCK_SIZE) {
             unsigned char block[64];
-            for (int k = 0; k < 16; k++) {
+            if (i * 4 + 4 <= width && j * 4 + 4 <= height) {
+                for (int k = 0; k < 4; k++) memcpy(block + k * 16, rgba + ((size_t)(j * 4 + k) * width + i * 4) * 4, 16);
+            } else for (int k = 0; k < 16; k++) {
                 int x = i * 4 + k % 4, y = j * 4 + k / 4;
                 x = x < width ? x : width - 1;
                 y = y < height ? y : height - 1;
                 memcpy(block + k * 4, rgba + ((size_t)y * width + x) * 4, 4);
             }
-            bc7enc_compress_block(out, block, &params);
+            if ((i || j != first) && !memcmp(block, previous, 64)) memcpy(out, out - BC7ENC_BLOCK_SIZE, BC7ENC_BLOCK_SIZE);
+            else {
+                bc7enc_compress_block(out, block, &params);
+                memcpy(previous, block, 64);
+            }
         }
+}
+
+/* Farthest wall along each line of sight. Many samples land on the same pixel. */
+EXPORT void image_reach(float *reach, int width, int height, float left, float low, const float *x, const float *y, const float *depth, int count) {
+    for (int i = 0; i < count; i++) {
+        int u = (int)(x[i] - left), v = (int)(y[i] - low);
+        if ((unsigned)u < (unsigned)width && (unsigned)v < (unsigned)height) {
+            int k = v * width + u;
+            if (depth[i] > reach[k]) reach[k] = depth[i];
+        }
+    }
+}
+
+/* Apply a separate 256-entry tint table to each channel of an RGBA picture. */
+EXPORT void image_tint(const unsigned char *rgba, int count, const float *table, float *rgb) {
+    for (int i = 0; i < count; i++, rgba += 4, rgb += 3)
+        for (int c = 0; c < 3; c++) rgb[c] = table[3 * rgba[c] + c];
+}
+
+/* Preserve the separate float32 roundings of the saturation and brightness adjustments. */
+EXPORT void image_muted(const float *rgb, int count, float scale, float offset, float *out) {
+#ifdef __clang__
+#pragma clang fp contract(off)
+#endif
+    for (int i = 0; i < count; i++, rgb += 3, out += 3) {
+        float grey = (rgb[0] + rgb[1] + rgb[2]) / 3;
+        for (int c = 0; c < 3; c++) out[c] = offset + (grey + (rgb[c] - grey) * .9f) * scale;
+    }
+}
+
+/* Round the first level to bytes and start the mip chain with the light of those bytes. Alpha stays unrounded. */
+EXPORT void image_base(const float *pixels, int channels, int width, int height, const float *light, unsigned char *bytes, float *level) {
+    for (int y = height - 1; y >= 0; y--) {
+        const float *p = pixels + (size_t)y * width * channels;
+        for (int x = 0; x < width; x++, p += channels, bytes += 4, level += 4) {
+            for (int c = 0; c < 4; c++) {
+                float v = c < channels ? p[c] : 255;
+                bytes[c] = (unsigned char)nearbyintf(clampf(v, 0, 255));
+                level[c] = light && c < 3 ? light[bytes[c]] : v;
+            }
+        }
+    }
+}
+
+/* Average RGBA vertically then horizontally in one pass. A lone last row or column joins the preceding pair. */
+EXPORT void image_half(const float *level, int width, int height, float *out) {
+    int stride = 4 * width, w = width > 1 ? width / 2 : 1, h = height > 1 ? height / 2 : 1;
+    for (int y = 0; y < h; y++) {
+        const float *a = level + (size_t)y * 2 * stride, *b = height > 1 ? a + stride : a;
+        for (int x = 0; x < w; x++, out += 4) {
+            float column[3][4];
+            int count = x * 2 + 3 == width ? 3 : 2;
+            for (int k = 0; k < count; k++)
+                for (int c = 0; c < 4; c++) {
+                    int i = (width == 1 ? 0 : 2 * x + k) * 4 + c;
+                    float sum = a[i] + b[i];
+                    column[k][c] = y * 2 + 3 == height ? (sum + b[stride + i]) / 3 : sum * .5f;
+                }
+            for (int c = 0; c < 4; c++) {
+                float sum = column[0][c] + column[1][c];
+                out[c] = count == 3 ? (sum + column[2][c]) / 3 : sum * .5f;
+            }
+        }
+    }
+}
+
+/* In linear light even the two darkest consecutive sRGB rounding thresholds are more than 1/4096 apart.
+   Each bin therefore needs at most one comparison with the exact threshold. */
+EXPORT void image_srgb(const float *level, const float *shown, int count, const unsigned char *bins, const double *threshold, unsigned char *bytes) {
+    for (int i = 0; i < count; i++, level += 4, shown += 4, bytes += 4) {
+        for (int c = 0; c < 3; c++) {
+            float v = level[c];
+            int low = bins[(int)(v * 4096)];
+            bytes[c] = (unsigned char)(low + (v > threshold[low]));
+        }
+        bytes[3] = (unsigned char)nearbyintf(clampf(shown[3], 0, 255));
+    }
 }
 
 /* The next n bits of a block from bit *at on. */

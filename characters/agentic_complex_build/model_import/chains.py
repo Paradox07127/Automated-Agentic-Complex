@@ -51,7 +51,7 @@ class Shape:
         self.model = model; self.start = np.cumsum([0]+[len(m.positions) for m in model.meshes]); self.points = np.concatenate([m.positions for m in model.meshes]); self.triangles, self.kind = [np.empty((0, 3), int)], [np.empty(0, int)]
         self.piece = np.full(len(self.points), -1); self.pieces = 0
         for d in parts.decide(model):
-            m = model.meshes[d.mesh]; piece, _ = parts.components(m); t = m.triangles+self.start[d.mesh]; self.triangles.append(t); self.kind.append(d.kinds); self.piece[t] = self.pieces+piece[:, None]; self.pieces += int(piece.max())+1
+            m = model.meshes[d.mesh]; t = m.triangles+self.start[d.mesh]; self.triangles.append(t); self.kind.append(d.kinds); self.piece[t] = self.pieces+d.piece[:, None]; self.pieces += int(d.piece.max())+1
         self.triangles, self.kind = np.concatenate(self.triangles), np.concatenate(self.kind); self.tell()
 
     def tell(self):
@@ -72,6 +72,8 @@ class Shape:
         on = self.piece >= 0; return np.bincount(self.piece[on], mask[on], self.pieces)/np.maximum(np.bincount(self.piece[on], minlength=self.pieces), 1)
 
     def bind(self, at, bones, weights):
+        # A new carrier can change whether the head carries a mesh.
+        self.model.decisions = None
         weights = weights/weights.sum(1, keepdims=True)
         for i, m in enumerate(self.model.meshes):
             mine = (at >= self.start[i]) & (at < self.start[i+1])
@@ -231,8 +233,10 @@ def skirt(shape, sprung):
     heights = legs.top[1]+thigh*(.35-STEP*np.arange(66)); heights = heights[heights > legs.floor]
     if thigh < 1e-3 or len(heights) < HIPS+6 or not len(triangles):return
     middles = np.array([legs.at(y).mean(0) for y in heights]); seen, worn, whole = (np.zeros((len(heights), shape.pieces), bool) for _ in range(3)); rows = []
+    vertical = shape.points[triangles, 1]; bottom, top = vertical.min(1), vertical.max(1)
     for r, y in enumerate(heights):
-        p, k = sampled(shape.points, triangles, y); k = piece[k]; at = legs.at(y); way, out = around(p, middles[r]); rows.append((k, way, out)); seen[r, k] = True; whole[r] = np.bincount(np.unique(k*WAYS+way)//WAYS, minlength=shape.pieces) >= .6*WAYS
+        cross = np.flatnonzero((bottom <= y) & (top > y))
+        p, k = sampled(shape.points, triangles[cross], y); k = piece[cross[k]]; at = legs.at(y); way, out = around(p, middles[r]); rows.append((k, way, out)); seen[r, k] = True; whole[r] = np.bincount(np.unique(k*WAYS+way)//WAYS, minlength=shape.pieces) >= .6*WAYS
         for leg, other in (at, at[::-1]):
             to = (other-leg)/2; size = max(to@to, 1e-9); along = (p-leg)@to/size; side = abs((p-leg)@np.array([-to[1], to[0]]))/size; worn[r, k[(along > 0) & (along < 1.05) & (side < .5*along)]] = True
     low = shape.points[:, 1] < heights[0]; other = shape.carried(np.isin(shape.region, ('arm', 'head')) | shape.swings) > .5; hangs = np.isin(np.arange(shape.pieces), piece) & (shape.share(low & other) < .1*np.maximum(shape.share(low), 1e-9)); seen, worn = seen[HIPS:], worn[HIPS:]; count = seen.sum(0)

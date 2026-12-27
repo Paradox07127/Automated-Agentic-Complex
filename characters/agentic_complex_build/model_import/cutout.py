@@ -28,8 +28,10 @@ def moved(alpha, old, new):
 def alpha(material):
     """The uint8 alpha that cuts a material out, HALF its least kept value; None for one that has no holes."""
     if material.alpha == 'opaque':return None
-    a = (np.full((8, 8), 255) if material.color is None else material.color[..., 3])*float(material.factor[3]); least = 255*(material.cutoff if material.alpha == 'mask' else .5)
-    return moved(a, least, HALF) if (a < least).any() else None
+    pixels = np.full((8, 8), 255, np.uint8) if material.color is None else material.color[..., 3]
+    a = np.arange(256)*float(material.factor[3]); least = 255*(material.cutoff if material.alpha == 'mask' else .5)
+    if a[pixels.min() if material.factor[3] >= 0 else pixels.max()] >= least:return None
+    return moved(a, least, HALF)[pixels]
 
 
 def covered(level, channel, share):
@@ -43,13 +45,13 @@ def covered(level, channel, share):
 
 def filled(color, kept):
     """color with the texels that are not kept in the colour of the kept ones around them, for filtering mixes them in."""
-    weight = kept[..., None].astype(np.float32); chain = [(color*weight, weight)]
-    while max(chain[-1][1].shape[:2]) > 1:chain.append(tuple(halved(v) for v in chain[-1]))
-    out = chain[-1][0]
-    for sums, weight in reversed(chain):
-        h, w = weight.shape[:2]; under = out[np.ix_(np.minimum(np.arange(h)//2, len(out)-1), np.minimum(np.arange(w)//2, out.shape[1]-1))]
-        out = np.where(weight > 0, sums/np.maximum(weight, 1e-9), under)
-    return np.where(kept[..., None], color, out)
+    weight = kept[..., None].astype(np.float32); sums = color*weight; chain = []
+    while max(weight.shape[:2]) > 1:
+        sums, weight = halved(sums), halved(weight); chain.append((sums, weight))
+    out = sums
+    def under(h, w):return out[np.ix_(np.minimum(np.arange(h)//2, len(out)-1), np.minimum(np.arange(w)//2, out.shape[1]-1))]
+    for sums, weight in reversed(chain):out = np.where(weight > 0, sums/np.maximum(weight, 1e-9), under(*weight.shape[:2]))
+    return np.where(kept[..., None], color, under(*kept.shape))
 
 
 def thickened(kept):

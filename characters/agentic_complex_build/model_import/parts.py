@@ -5,7 +5,7 @@ import re
 import numpy as np
 
 from . import cutout
-from .images import resized
+from .images import library, resized
 from .model import bad_model
 
 KINDS = ('face', 'skin', 'eyes', 'brow', 'hair', 'cloth', 'emit', 'glass', 'overlay')
@@ -45,11 +45,12 @@ class Decision:
     # Triangles of an open sheet, seen from both sides.
     sheet: np.ndarray
     reason: str
+    piece: np.ndarray
 
 
 def skin_likeness(rgb, pale=1.):
     """0 to 1: how much each colour (…, 3; 0 to 255) looks like an anime character's skin; pale: under 1 for a paler one."""
-    r, g, b = np.moveaxis(rgb, -1, 0); top = np.maximum(rgb.max(-1), 1); saturation = (top-rgb.min(-1))/top
+    r, g, b = np.moveaxis(rgb, -1, 0); top = np.maximum(np.maximum(r, g), np.maximum(b, 1)); saturation = (top-np.minimum(np.minimum(r, g), b))/top
     def ramp(v):return np.clip(v, 0, 1)
     return ramp((top-120)/40)*ramp((saturation-.07*pale)/(.05*pale))*ramp((.62-saturation)/.1)*ramp((g-b+14)/10)*ramp((r-g)/8)
 
@@ -75,15 +76,24 @@ def linear(srgb):
 
 
 WHITE = np.full((8, 8, 4), 255, np.uint8)
+LIGHT = linear(np.arange(256)/255)
+
+
+def tint(factor):
+    """For each byte and channel, its sRGB brightness after applying the linear factor."""
+    return 255*srgb(LIGHT[:, None]*factor[:3])
 
 
 def tinted(pixels, factor):
-    """Float pixels, 0 to 255 sRGB, of uint8 sRGB pixels times a linear factor."""
-    shown = 255*srgb(linear(np.arange(256)/255)[:, None]*factor[:3]); return shown[pixels[..., :3], np.arange(3)]
+    return tint(factor)[pixels[..., :3], np.arange(3)]
 
 
 def base_color(material):
-    return tinted(WHITE if material.color is None else material.color, material.factor)
+    pixels = WHITE if material.color is None else np.ascontiguousarray(material.color)
+    table = tint(material.factor).astype(np.float32)
+    out = np.empty((*pixels.shape[:2], 3), np.float32)
+    library().image_tint(pixels.ctypes.data, pixels.size//4, table.ctypes.data, out.ctypes.data)
+    return out
 
 
 def sampled(material, mesh, light=False):
@@ -106,9 +116,12 @@ def joined(count, edges):
 
 def components(mesh):
     """(each triangle's connected piece, whether it has an edge no other triangle shares); vertices at one place are one."""
-    _, vertex = np.unique(np.round(mesh.positions, 4), axis=0, return_inverse=True); t = vertex.reshape(-1)[mesh.triangles]
+    points = np.round(mesh.positions, 4); order = np.lexsort(points.T[::-1]); sorted_points = points[order]
+    vertex = np.empty_like(order); vertex[order] = np.cumsum(np.r_[False, (sorted_points[1:] != sorted_points[:-1]).any(1)])
+    t = vertex[mesh.triangles]
     edges = np.concatenate([t[:, [0, 1]], t[:, [1, 2]], t[:, [2, 0]]]); root = joined(vertex.max()+1, edges)
-    _, edge, count = np.unique(np.sort(edges, 1), axis=0, return_inverse=True, return_counts=True)
+    a, b = edges.T
+    _, edge, count = np.unique(np.minimum(a, b)*len(root)+np.maximum(a, b), return_inverse=True, return_counts=True)
     return np.unique(root[t[:, 0]], return_inverse=True)[1].reshape(-1), (count[edge.reshape(-1)] == 1).reshape(3, -1).any(0)
 
 
@@ -123,15 +136,20 @@ def shone(material):
 
 def lit(material):
     """A material whose light is part of its colour."""
-    color, glow = base_color(material), shone(material); h, w = np.maximum(color.shape[:2], glow.shape[:2])
+    color, glow = (WHITE if a is None else a for a in (material.color, material.emission)); h, w = np.maximum(color.shape[:2], glow.shape[:2])
+    def light(pixels, factor):
+        table = linear(tint(factor)/255)
+        return table[resized(pixels, h, w)[..., :3], np.arange(3)]
     # What is too bright keeps its hue.
-    both = linear(resized(color, h, w)/255)+linear(resized(glow, h, w)/255); out = np.full((h, w, 4), 255, np.uint8); out[..., :3] = np.rint(255*srgb(both/np.maximum(both.max(-1, keepdims=True), 1)))
+    both = light(color, material.factor)+light(glow, material.emission_factor); out = np.full((h, w, 4), 255, np.uint8); out[..., :3] = np.rint(255*srgb(both/np.maximum(both.max(-1, keepdims=True), 1)))
     if material.color is not None:out[..., 3] = resized(material.color, h, w)[..., 3]
     return replace(material, color=out, factor=np.array([1, 1, 1, material.factor[3]]))
 
 
 def settled(model):
     """The model's materials, of which only what glows keeps its light: a few bright spots, or a small bright piece that is no skin."""
+    if (made := getattr(model, 'settled', None)) is not None:return made
+    if not any(m.emission_factor.any() for m in model.materials):return model.materials
     used, out = {}, []
     for mesh in model.meshes:used.setdefault(mesh.material, []).append((mesh, areas(mesh)))
     size = {i: sum(a.sum() for _, a in rows) for i, rows in used.items()}; whole = sum(size.values())
@@ -146,6 +164,7 @@ def settled(model):
                     np.median(np.concatenate([skin_likeness(sampled(m, mesh)) for mesh, _ in rows])) < .5):
                 m = replace(lit(m) if area[light > 8].sum() > .5*area.sum() and m.emission is not None else m, emission=None, emission_factor=np.zeros(3))
         out.append(m)
+    if getattr(model, 'grown', False):model.settled = out
     return out
 
 
@@ -173,6 +192,7 @@ def lowered(material):
 
 def decide(model):
     """A Decision per drawn mesh: by the material's name, place and type first, then by the skin colour of each connected piece."""
+    if (decisions := getattr(model, 'decisions', None)) is not None:return decisions
     under_head, materials, out = head_bones(model), settled(model), []
     def carried(mesh):return (mesh.weights*under_head[mesh.joints]).sum(1).mean() > .9
     def pale():
@@ -222,6 +242,9 @@ def decide(model):
             else:kinds = np.where(iris & np.isin(kinds, ('face', 'cloth')), 'eyes', kinds)
         if holes is not None and not np.isin(kinds, ('glass', 'overlay')).all():reason += ', cut out by its alpha'
         sheet = material.two_sided & (portion(open_edge) > 0) & (kinds != 'face')
-        out.append(Decision(i, np.array([KINDS.index(k) for k in kinds]), sheet, reason))
+        indices = np.fromiter(map(KINDS.index, kinds.tolist()), int, n)
+        out.append(Decision(i, indices, sheet, reason, piece))
     if not out:raise bad_model('no_mesh')
-    return sorted(out, key=lambda d: d.mesh)
+    out.sort(key=lambda d: d.mesh)
+    if getattr(model, 'grown', False):model.decisions = out
+    return out

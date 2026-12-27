@@ -2,17 +2,18 @@
 
 _MetallicGlossMap: red metal, green reflectance, blue occlusion, alpha smoothness; on hair green masks the highlight and alpha the
 second one."""
+from concurrent.futures import Future, ThreadPoolExecutor
 from dataclasses import dataclass, field
+import functools
 import hashlib
 import re
-import weakref
 
 import numpy as np
 
 from ..outfit_compose import TextureBlob
 from . import cutout
-from .images import halved, resized, stored
-from .parts import KINDS, areas, base_color, linear, paleness, sampled, settled, share, shone, skin_likeness, srgb
+from .images import library, resized, stored
+from .parts import KINDS, LIGHT, areas, base_color, linear, paleness, sampled, settled, share, shone, skin_likeness, srgb
 
 BORROWED = {'face': '_face_', 'skin': '_body_', 'eyes': '_iris_', 'brow': 'brow_', 'hair': '_hair_', 'cloth': '_cloth_', 'emit': '_cloth_',
             'glass': '_cloth_', 'overlay': '_cloth_'}
@@ -36,7 +37,9 @@ NEUTRAL = {'face': {'_SDFLightmap': ((128, 128, 128, 128), False), '_SDFMask': (
 PAINTED = {**{name: ((255, 255, 255, 255), False) for name in ('_OutlineMask', '_HairBrowMask', '_ClearCoatMask')}, '_EmissionMap': ((0, 0, 0, 255), True)}
 # How far a hair's texture coordinates may stray from its strands before the strand lines would run across them.
 ALONG_STRANDS = .8
-MADE = weakref.WeakValueDictionary()
+LINEAR = LIGHT.astype(np.float32)
+BINS = np.rint(255*srgb(np.arange(4097)/4096)).astype(np.uint8)
+THRESHOLDS = linear((np.arange(256)+.5)/255)
 
 
 @dataclass
@@ -73,37 +76,42 @@ def borrowed(source):
 def texture(pixels, color, holes=None):
     """The TextureBlob of pixels from 0 to 255, stored bottom row first as Unity does, a colour's mips averaged in linear light.
     holes: the channel that cuts it out."""
-    pixels = np.ascontiguousarray(pixels, np.float32); key = hashlib.sha256(pixels).digest(), pixels.shape, color, holes
-    if (made := MADE.get(key)) is not None:return made
-    if pixels.shape[2] == 3:pixels = np.concatenate([pixels, np.full((*pixels.shape[:2], 1), 255, np.float32)], -1)
-    level = pixels[::-1]; levels = [np.rint(level.clip(0, 255)).astype(np.uint8)]; share = None if holes is None else (levels[0][..., holes] >= cutout.HALF).mean()
-    if color:level = level.copy(); level[..., :3] = linear(np.arange(256)/255)[levels[0][..., :3]]
+    pixels = np.ascontiguousarray(pixels, np.float32); h, w, channels = pixels.shape
+    level = np.empty((h, w, 4), np.float32); first = np.empty(level.shape, np.uint8); lib = library()
+    lib.image_base(pixels.ctypes.data, channels, w, h, LINEAR.ctypes.data if color else None, first.ctypes.data, level.ctypes.data)
+    levels = [first]; share = None if holes is None else (first[..., holes] >= cutout.HALF).mean()
     while max(level.shape[:2]) > 1:
-        level = halved(level); shown = level if holes is None else cutout.covered(level, holes, share)
-        if color:shown = np.concatenate([255*srgb(level[..., :3]), shown[..., 3:]], -1)
-        levels.append(np.rint(shown.clip(0, 255)).astype(np.uint8))
+        h, w = level.shape[:2]; small = np.empty((max(1, h//2), max(1, w//2), 4), np.float32)
+        lib.image_half(level.ctypes.data, w, h, small.ctypes.data)
+        level = small; shown = level if holes is None else cutout.covered(level, holes, share)
+        if color:
+            mip = np.empty(level.shape, np.uint8)
+            lib.image_srgb(level.ctypes.data, shown.ctypes.data, mip.size//4, BINS.ctypes.data, THRESHOLDS.ctypes.data, mip.ctypes.data)
+            levels.append(mip)
+        else:levels.append(np.rint(shown.clip(0, 255)).astype(np.uint8))
     # cutout.write moves the alpha of cloth that cuts itself, which it can only do to plain pixels, and stores it compressed.
     raw, lies = stored(levels, color, color and holes is not None)
-    made = MADE[key] = TextureBlob(raw, lies['width'], lies['height'], lies['rd_format_name'], lies['mips']); return made
+    return TextureBlob(raw, lies['width'], lies['height'], lies['rd_format_name'], lies['mips'])
 
 
+@functools.cache
 def solid(rgba, color=False):return texture(np.tile(np.array(rgba, np.float32), (4, 4, 1)), color)
 
 
-def gold(a):
+def gold(a, top):
     """Where a toon texture paints gold trim."""
-    r, g, b = np.moveaxis(a, -1, 0); top = a.max(-1); saturation = (top-a.min(-1))/np.maximum(top, 1)
+    r, g, b = np.moveaxis(a, -1, 0); saturation = (top-np.minimum(np.minimum(r, g), b))/np.maximum(top, 1)
     return (r > 150) & (g > 110) & (r-b > 45) & (g-b > 30) & (saturation < .7) & (r >= g)
 
 
-def muted(a):
+def muted(a, scale, offset):
     """A little less saturated, as the game's textures are."""
-    grey = a.mean(-1, keepdims=True); return grey+(a-grey)*.9
+    out = np.empty_like(a); library().image_muted(a.ctypes.data, a.size//3, scale, offset, out.ctypes.data); return out
 
 
 def surface(material, a):
     """The (metal, reflectance, occlusion, smoothness) pixels of a cloth material whose colour is a."""
-    out = np.zeros((*a.shape[:2], 4), np.float32); out[..., 1:3] = 255; name = material.name.lower(); top = a.max(-1)
+    out = np.zeros((*a.shape[:2], 4), np.float32); out[..., 1:3] = 255; name = material.name.lower()
     if not material.toon:
         metal, rough = material.metallic, material.roughness
         if material.metal_map is not None:
@@ -111,9 +119,13 @@ def surface(material, a):
             metal, rough = metal*near[..., 2], rough*near[..., 1]
         out[..., 0], out[..., 3] = 215*metal, np.maximum(ROUGHEST, 255*(1-rough))
     elif re.search('metal|金属|金屬|メタル', name):out[..., 0], out[..., 3] = 215, METAL
-    elif re.search('plastic|robo|gear', name):out[..., 3] = np.where(top < 90, 150, 175)
-    elif (material.shine or 0) >= SHINY:out[..., 3] = METAL
-    else:trim = gold(a) & (not 0 < (material.shine or 0) < MATTE); out[..., 0], out[..., 3] = np.where(trim, 215, 0), np.where(trim, METAL, np.where(top < 90, DARK, PALE))
+    else:
+        top = np.maximum(np.maximum(a[..., 0], a[..., 1]), a[..., 2])
+        if re.search('plastic|robo|gear', name):out[..., 3] = np.where(top < 90, 150, 175)
+        elif (material.shine or 0) >= SHINY:out[..., 3] = METAL
+        else:
+            trim = False if 0 < (material.shine or 0) < MATTE else gold(a, top)
+            out[..., 0], out[..., 3] = np.where(trim, 215, 0), np.where(trim, METAL, np.where(top < 90, DARK, PALE))
     return out
 
 
@@ -144,40 +156,74 @@ def levels(model, materials, decisions):
     return skin, pale, max(190., float(np.percentile(cloth, 96))) if len(cloth) else 255.
 
 
-def joined(*pictures):
-    h, w = np.max([a.shape[:2] for a in pictures], 0)
-    return np.concatenate([np.atleast_3d(resized(a, h, w)) for a in pictures], -1)
-
-
-def textures(material, kind, skin, pale, white, shade=None):
+def textures(material, kind, skin, pale, white, shade=None, made=None, bake=texture):
     """Slot name -> TextureBlob of one part; skin, pale, white: levels(); shade: the (height, width) picture of its occlusion."""
-    if shade is None:shade = np.full((4, 4), 255, np.float32)
-    a = base_color(material).astype(np.float32); alpha = cutout.alpha(material)
-    if alpha is not None and kind not in ('glass', 'overlay'):a = cutout.filled(a, alpha >= cutout.HALF)
+    if made is None:made = {}
+    shade = np.full((4, 4), 255, np.float32) if shade is None else np.ascontiguousarray(shade, np.float32)
+    # Materials of this model share decoded maps. Only the skin's colour and the cloth's gloss carry the part's shade.
+    source = id(material.color), tuple(material.factor), material.alpha, material.cutoff
+    shadow = shade.shape, hashlib.sha256(shade).digest()
+    base = ('cloth' if kind == 'emit' else kind, source, shadow if kind == 'skin' else None)
     out = {'_BumpMap': solid(FLAT_NORMAL), **{k: solid(*v) for k, v in {**PAINTED, **NEUTRAL.get(kind, {})}.items()}}
-    if kind in ('face', 'skin'):
-        k = skin_likeness(a, pale)[..., None] if skin is not None else 0
-        if skin is not None:a = a*(1-k)+a*np.clip((BODY if kind == 'skin' else SKIN)/skin, .6, 1.35)*k
-        # The alpha of a body texture is its occlusion.
-        out['_BaseMap'] = texture(joined(a, shade) if kind == 'skin' else a, True)
-    # The alpha of an iris texture is how much it glows.
-    elif kind == 'eyes':out['_BaseMap'] = texture(np.concatenate([a*.82, np.full((*a.shape[:2], 1), 10, np.float32)], -1), True)
-    elif kind == 'brow':out['_BaseMap'] = texture(a*.9, True)
-    elif kind == 'hair':
-        out['_BaseMap'], out['_MetallicGlossMap'] = texture(12+muted(a)*.86, True), solid((0, 200, 248, SECOND_HIGHLIGHT))
-        # The hair's own programs drop what this mask leaves out.
-        if alpha is not None:out['_HairBrowMask'] = texture(np.repeat(alpha[..., None], 4, -1), False, 0)
-    elif kind in ('glass', 'overlay'):
-        alpha = np.full((*a.shape[:2], 1), 255, np.float32) if material.color is None else material.color[..., 3:].astype(np.float32)
-        out['_BaseMap'], out['_MetallicGlossMap'] = texture(np.concatenate([a if kind == 'glass' else a*.9, alpha*material.factor[3]], -1), True), solid((0, 255, 255, 235 if kind == 'glass' else 0))
-    else:
-        cloth = BLACK+muted(a)*((WHITE-BLACK)/white)
-        out['_BaseMap'] = texture(np.concatenate([cloth, alpha[..., None]], -1), True, 3) if kind == 'cut' else texture(cloth, True)
-        made = surface(material, a); out['_MetallicGlossMap'] = texture(joined(made[..., :2], shade, made[..., 3]), False)
-        if kind == 'emit':out['_EmissionMap'] = texture(shone(material), True)
+    def paint():
+        # A material split across kinds only needs its holes filled once.
+        layer = kind in ('glass', 'overlay'); key = source, layer
+        if made.get('paint') != key:
+            a = base_color(material); alpha = None if layer else cutout.alpha(material)
+            if alpha is not None:a = cutout.filled(a, alpha >= cutout.HALF)
+            made['paint'], made['pixels'] = key, (a, alpha)
+        return made['pixels']
+    if base not in made:
+        a, alpha = paint()
+        if kind in ('face', 'skin'):
+            if skin is not None:
+                k = skin_likeness(a, pale); ratio = np.clip((BODY if kind == 'skin' else SKIN)/skin, .6, 1.35)
+                tinted = np.empty_like(a)
+                for i in range(3):
+                    channel = a[..., i]; tinted[..., i] = channel*(1-k)+channel*ratio[i:i+1]*k
+                a = tinted
+            pixels = a
+            if kind == 'skin':
+                h, w = np.maximum(a.shape[:2], shade.shape)
+                pixels = np.dstack((resized(a, h, w), resized(shade, h, w)))
+        # The alpha of an iris texture is how much it glows.
+        elif kind == 'eyes':pixels = np.concatenate([a*.82, np.full((*a.shape[:2], 1), 10, np.float32)], -1)
+        elif kind == 'brow':pixels = a*.9
+        elif kind == 'hair':pixels = muted(a, .86, 12)
+        elif kind in ('glass', 'overlay'):
+            opacity = np.full((*a.shape[:2], 1), 255, np.float32) if material.color is None else material.color[..., 3:].astype(np.float32)
+            pixels = np.concatenate([a if kind == 'glass' else a*.9, opacity*material.factor[3]], -1)
+        else:
+            cloth = muted(a, (WHITE-BLACK)/white, BLACK)
+            pixels = np.dstack((cloth, alpha)) if kind == 'cut' else cloth
+        made[base] = bake(pixels, True, 3 if kind == 'cut' else None)
+    out['_BaseMap'] = made[base]
+    if kind == 'hair':
+        out['_MetallicGlossMap'] = solid((0, 200, 248, SECOND_HIGHLIGHT))
+        key = 'mask', source
+        if key not in made:
+            _, alpha = paint()
+            made[key] = None if alpha is None else bake(np.repeat(alpha[..., None], 4, -1), False, 0)
+        if made[key] is not None:out['_HairBrowMask'] = made[key]
+    elif kind in ('glass', 'overlay'):out['_MetallicGlossMap'] = solid((0, 255, 255, 235 if kind == 'glass' else 0))
+    elif kind in ('cloth', 'cut', 'emit'):
+        finish = (material.name, material.shine) if material.toon else (material.metallic, material.roughness, id(material.metal_map))
+        size = (8, 8) if material.color is None else material.color.shape[:2]
+        key = 'surface', source if material.toon else size, finish, shadow
+        if key not in made:
+            surface_map = surface(material, paint()[0])
+            h, w = np.maximum(surface_map.shape[:2], shade.shape)
+            surface_map = resized(surface_map, h, w); surface_map[..., 2] = resized(shade, h, w)
+            made[key] = bake(surface_map, False)
+        out['_MetallicGlossMap'] = made[key]
+        if kind == 'emit':
+            key = 'emit', id(material.emission), tuple(material.emission_factor)
+            if key not in made:made[key] = bake(shone(material), True)
+            out['_EmissionMap'] = made[key]
     if material.normal is not None and kind not in ('eyes', 'face'):
-        # glTF's normal maps point up the image, as Unity's do once the rows are turned over.
-        out['_BumpMap'] = texture(material.normal, False)
+        key = 'normal', id(material.normal)
+        if key not in made:made[key] = bake(material.normal, False)
+        out['_BumpMap'] = made[key]
     return out
 
 
@@ -188,12 +234,23 @@ def painted_hair():
 
 def parts(model, decisions, shade=lambda part: None):
     """The model's Parts in the order they are drawn; lifts the see-through layers off the face."""
-    materials = settled(model); measured = levels(model, materials, decisions); out = {}
+    materials = settled(model); measured = levels(model, materials, decisions); out, made = {}, {}
+    model.decisions = model.settled = None
     for d in decisions:
         material = model.meshes[d.mesh].material
         for k in np.unique(d.kinds):
             kind = 'cut' if KINDS[k] == 'cloth' and cutout.alpha(materials[material]) is not None else KINDS[k]
             part = out.setdefault((kind, material), Part(f'{kind}{material}', kind, material)); part.pieces.append((d.mesh, d.kinds == k, d.sheet))
-    for part in out.values():part.textures = textures(materials[part.material], part.kind, *measured, shade(part))
+    # Prepare the next picture while the previous one is being mipmapped and compressed. Keep only one in flight.
+    pending = None
+    def bake(pixels, color, holes=None):
+        nonlocal pending
+        if pending is not None:pending.result()
+        pending = encoder.submit(texture, pixels, color, holes); return pending
+    with ThreadPoolExecutor(1) as encoder:
+        for part in out.values():part.textures = textures(materials[part.material], part.kind, *measured, shade(part), made, bake)
+    for part in out.values():
+        for slot, blob in part.textures.items():
+            if isinstance(blob, Future):part.textures[slot] = blob.result()
     layers = sorted((p for p in out.values() if p.kind == 'overlay'), key=lambda p: materials[p.material].order); cutout.lift(model, layers)
     return layers+[p for p in out.values() if p.kind != 'overlay']

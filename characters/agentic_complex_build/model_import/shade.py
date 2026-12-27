@@ -1,7 +1,7 @@
 """How little of the sky reaches the skin and the clothes of a model: the shade the game's artists paint into their occlusion."""
 import numpy as np
 
-from . import cutout, skeleton
+from . import cutout, images, skeleton
 from .parts import KINDS
 
 # Directions a point looks for open sky in.
@@ -21,26 +21,23 @@ POINTS, CELLS = 2**23, 2**24
 STEPS = np.array([1, 2, 3, 4, 6, 8, 12, 16, 24, 32, 48, 64, 96, 128, 192, 256, 384, 512, 768, 1024, 1536, 2048])
 
 
-def grids(corners, step):
-    """(place of the longest side, places in STEPS of the points along it and across it) of (n, 3, d) triangles."""
-    edges = corners[:, [2, 0, 1]]-corners[:, [1, 2, 0]]; squares = (edges**2).sum(-1); apex = squares.argmax(1); rows = np.arange(len(corners)); long = squares[rows, apex]
-    beside = edges[rows, (apex+1) % 3]; high = np.sqrt(np.maximum((beside**2).sum(-1)-(edges[rows, apex]*beside).sum(-1)**2/np.maximum(long, 1e-20), 0))
-    return apex, *(np.minimum(np.searchsorted(STEPS, v/step), len(STEPS)-1) for v in (np.sqrt(long), high))
-
-
 def coarse(corners, step):
-    """`step`, or the wider one at which spread() needs no more than POINTS; None for triangles whose sides cannot be measured."""
+    """Step and grids for spread() within POINTS; None for triangles whose sides cannot be measured."""
     with np.errstate(over='ignore', invalid='ignore'):
-        if not np.isfinite(((corners[:, [2, 0, 1]]-corners[:, [1, 2, 0]])**2).sum(-1)).all():return None
+        edges = corners[:, [2, 0, 1]]-corners[:, [1, 2, 0]]; squares = (edges**2).sum(-1)
+        if not np.isfinite(squares).all():return None
+    apex = squares.argmax(1); rows = np.arange(len(corners)); long = squares[rows, apex]
+    beside = edges[rows, (apex+1) % 3]; high = np.sqrt(np.maximum((beside**2).sum(-1)-(edges[rows, apex]*beside).sum(-1)**2/np.maximum(long, 1e-20), 0))
+    length = np.sqrt(long)
     while True:
-        _, along, across = grids(corners, step)
-        if (STEPS[along]*STEPS[across]).sum() <= max(POINTS, len(corners)):return step
+        along, across = (np.minimum(np.searchsorted(STEPS, v/step), len(STEPS)-1) for v in (length, high))
+        if (STEPS[along]*STEPS[across]).sum() <= max(POINTS, len(corners)):return step, spread(apex, along, across)
         step *= 2**.5
 
 
-def spread(corners, step):
-    """Cover (n, 3, d) triangles with points about `step` apart: yields (triangles, (m, 3) weights of the corners, shares of the area)."""
-    apex, along, across = grids(corners, step); n = len(STEPS)
+def spread(apex, along, across):
+    """Yield (triangles, (m, 3) weights of the corners, shares of the area) per grid."""
+    n = len(STEPS)
     group = (apex*n+along)*n+across; order = np.argsort(group, kind='stable'); keys, first = np.unique(group[order], return_index=True)
     for key, mine in zip(keys, np.split(order, first[1:])):
         top, a, b = key//n**2, STEPS[key//n % n], STEPS[key % n]; r, t = (v.ravel() for v in np.meshgrid((np.arange(b)+.5)/b, (np.arange(a)+.5)/a, indexing='ij'))
@@ -50,26 +47,39 @@ def spread(corners, step):
 def sky(points, normals, walls, step, stands):
     """How much of the sky over each point the (n, 3, 3) triangles leave open, 0 to 1. stands: (triangles, weights of their corners) ->
     which of these points are no hole."""
-    if (step := coarse(walls, step)) is None:return np.ones(len(points), np.float32)
-    cover =np.concatenate([np.einsum('mc,ncd->nmd', w, walls[at])[stands(at, w)] for at, w, _ in spread(walls, step)]).astype(np.float32)
+    if (grid := coarse(walls, step)) is None:return np.ones(len(points), np.float32)
+    step, groups = grid
+    cover = np.concatenate([np.einsum('mc,ncd->nmd', w, walls[at])[stands(at, w)].astype(np.float32) for at, w, _ in groups])
     if not len(cover):return np.ones(len(points), np.float32)
-    k = np.arange(RAYS)+.5; up = 1-2*k/RAYS; turn = k*np.pi*(3-5**.5); pixel = max(1.5*step, float(np.linalg.norm(np.ptp(cover, axis=0)))/CELLS**.5)
+    k = np.arange(RAYS)+.5; up = 1-2*k/RAYS; turn = k*np.pi*(3-5**.5); span = float(np.linalg.norm(np.ptp(cover, axis=0))); pixel = max(1.5*step, span/CELLS**.5)
     start, normals = (points+normals*pixel).astype(np.float32), normals.astype(np.float32); seen = np.zeros(len(points), np.float32)
-    for ray in np.stack([np.sqrt(1-up*up)*np.cos(turn), up, np.sqrt(1-up*up)*np.sin(turn)], 1).astype(np.float32):
+    lib = images.library()
+    def visible(ray):
         side = np.cross(ray, np.eye(3, dtype=np.float32)[np.argmin(abs(ray))]); side /= np.linalg.norm(side); plane = side/pixel, np.cross(ray, side)/pixel
-        x, y = (cover@axis for axis in plane); left, low = x.min(), y.min(); x, y = (x-left).astype(np.int32), (y-low).astype(np.int32); wide, high = x.max()+1, y.max()+1
-        reach = np.full(wide*high, -np.inf, np.float32); np.maximum.at(reach, y*wide+x, cover@ray); facing = normals@ray; mine = np.flatnonzero(facing > 0); facing, eye = facing[mine], start[mine]
+        x, y = (cover@axis for axis in plane); left, low = x.min(), y.min(); wide, high = int(x.max()-left)+1, int(y.max()-low)+1
+        reach = np.full(wide*high, -np.inf, np.float32); depth = cover@ray
+        lib.image_reach(reach.ctypes.data, wide, high, left, low, x.ctypes.data, y.ctypes.data, depth.ctypes.data, len(cover))
+        del x, y, depth
+        facing = normals@ray; mine = np.flatnonzero(facing > 0); facing, eye = facing[mine], start[mine]
         x, y = np.floor(eye@plane[0]-left).astype(np.int32), np.floor(eye@plane[1]-low).astype(np.int32); inside = (x >= 0) & (x < wide) & (y >= 0) & (y < high)
         # A slanted wall reaches differently far across one pixel.
-        slant = np.minimum(np.sqrt(np.maximum(1-facing**2, 0))/facing, 3)*pixel; seen[mine] += facing*~(inside & (reach[np.where(inside, y*wide+x, 0)] > eye@ray+slant))
+        slant = np.minimum(np.sqrt(np.maximum(1-facing**2, 0))/facing, 3)*pixel
+        light = np.zeros_like(seen); light[mine] = facing*~(inside & (reach[np.where(inside, y*wide+x, 0)] > eye@ray+slant))
+        return light
+    # Bound the simultaneous projections, depth grids and eye samples. Add each ray in its original order.
+    rays = np.stack([np.sqrt(1-up*up)*np.cos(turn), up, np.sqrt(1-up*up)*np.sin(turn)], 1).astype(np.float32)
+    per_ray = max(cover.nbytes, len(points)*64)+4*(int(span/pixel)+1)**2
+    batch = 1+(160 << 20)//per_ray
+    for i in range(0, RAYS, batch):
+        for light in images.workers().map(visible, rays[i:i+batch]):seen += light
     return np.minimum(seen*4/RAYS, 1)
 
 
 def texels(uvs, area, side):
     """(the texel, the triangle, the weights of its corners, the surface) of points covering the (n, 3, 2) triangles; None for
     triangles too large to cover."""
-    if (step := coarse(uvs*side, 1.)) is None:return None
-    rows = [(np.repeat(at, len(w)), np.tile(w, (len(at), 1)), (area[at, None]*share).ravel()) for at, w, share in spread(uvs*side, step)]
+    if (grid := coarse(uvs*side, 1.)) is None:return None
+    rows = [(np.repeat(at, len(w)), np.tile(w, (len(at), 1)), (area[at, None]*share).ravel()) for at, w, share in grid[1]]
     triangle, weights, surface = (np.concatenate(c) for c in zip(*rows)); at = np.floor(np.einsum('mc,mcd->md', weights, uvs[triangle])*side).astype(int) % side
     return at[:, 1]*side+at[:, 0], triangle, weights, surface
 
@@ -103,16 +113,20 @@ class Shade:
         # Hair swings: it shades neither the body nor the clothes.
         used, walls = np.unique(of('skin', 'cloth', 'emit')), of('face', 'skin', 'cloth', 'emit'); material = np.repeat([m.material for m in model.meshes], [len(m.positions) for m in model.meshes])[walls[:, 0]]
         if len(used):self.open[used] = sky(stood[used], turned[used], stood[walls], COVER*self.unit, stands)
+        self.values = {}
 
     def __call__(self, part):
         """The picture, 0 to 255, of a part's occlusion, None for a kind that has none. A part of one colour gets a ramp and, as its
         texture coordinates, its place on it."""
         if part.kind not in PAINTED:return None
-        t = np.concatenate([self.model.meshes[i].triangles[mask]+self.first[i] for i, mask, _ in part.pieces]); value = np.interp(self.open, *PAINTED[part.kind])
+        curve = PAINTED[part.kind]
+        if curve not in self.values:self.values[curve] = np.interp(self.open, *curve)
+        value = self.values[curve]
         if all(getattr(self.model.materials[part.material], a) is None for a in ('color', 'metal_map', 'normal', 'emission')):
             for i, mask, _ in part.pieces:
                 mesh = self.model.meshes[i]; at = np.unique(mesh.triangles[mask]); mesh.uvs = mesh.uvs.copy(); mesh.uvs[at] = np.stack([(value[self.first[i]+at]+.5)/256*.96+.02, np.full(len(at), .5)], 1)
             return np.tile(((np.arange(256)+.5)/256-.02)/.96*256-.5, (4, 1)).clip(0, 255)
+        t = np.concatenate([self.model.meshes[i].triangles[mask]+self.first[i] for i, mask, _ in part.pieces])
         p, uv = self.places[t], self.uvs[t]; area = np.linalg.norm(np.cross(p[:, 1]-p[:, 0], p[:, 2]-p[:, 0]), axis=1); a, b = uv[:, 1]-uv[:, 0], uv[:, 2]-uv[:, 0]
         side = np.sqrt(area.sum()/max(abs(a[:, 0]*b[:, 1]-a[:, 1]*b[:, 0]).sum(), 1e-9))/(TEXEL*self.unit)
         if side > CRAMPED*SIDES[1]:return None

@@ -61,14 +61,14 @@ def cut(source, files, member, model):
     @functools.cache
     def joined(color, image, inverse):
         a, alpha = colors.get(color), opacity(image, inverse); h, w = alpha.shape if a is None else np.maximum(a.shape[:2], alpha.shape)
-        out = held(np.full((h, w, 4), 255, np.uint8) if a is None else images.resized(a, h, w)); out[..., 3] = images.resized(alpha, h, w); return out
+        out = held(np.full((h, w, 4), 255, np.uint8) if a is None else a.copy() if a.shape[:2] == (h, w) else images.resized(a, h, w)); out[..., 3] = images.resized(alpha, h, w); return out
     colors = {id(m.color): m.color for m in model.materials if m.color is not None}
     for m, row, at in zip(model.materials, rows, maps):
         if 'roughness' in at:m.color, m.alpha = joined(id(m.color), at['roughness'], row['inverse']), 'mask'
 
 
-def read(files, member):
-    source = document(files.file(member))
+def read(files, member, data):
+    source = document(data)
     with glb.guarded('fbx'):
         model = glb.model(source, files, member)
         for m, metal in zip(model.materials, surfaces(source)):m.metal_map = metal

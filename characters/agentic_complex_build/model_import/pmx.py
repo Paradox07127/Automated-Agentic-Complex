@@ -357,23 +357,25 @@ def spread(morphs, i):
 
 def displacements(file, left_out):
     """Name -> (vertices, moves) of each morph that moves some, in the file's axes."""
-    out, rows_left = {}, MAX_SPREAD
+    out, rows_left = {}, MAX_SPREAD; total = np.zeros_like(file.positions)
     for i, (name, kind, rows) in enumerate(file.morphs):
         if kind == 8:continue
         if kind > 2:left_out.append(('uv_morph:' if kind < 8 else 'physics_morph:' if kind == 10 else 'flip_morph:')+name); continue
-        total = np.zeros_like(file.positions); bones = []
+        bones, touched = [], np.zeros(len(total), bool)
         shares = spread(file.morphs, i) if kind == 0 else {i: 1.}; rows_left -= sum(len(file.morphs[j][2]) for j in shares) if kind == 0 else 0
         if rows_left < 0:raise bad_model('morph', name)
         for j, share in shares.items():
             _, k, rows = file.morphs[j]
-            if k == 1:np.add.at(total, rows['i'], rows['v'].astype(float)*share)
+            if k == 1:
+                touched[rows['i']] = True; np.add.at(total, rows['i'], rows['v'].astype(float)*share)
             elif k == 2:bones += [(int(r['i']), r['v'], r['q'], share) for r in rows]
-        if bones:total += posed(file, bones)
-        at = np.flatnonzero(np.linalg.norm(total, axis=1) > 1e-5)
+        if bones:total += posed(file, bones); touched[:] = True
+        indices = np.flatnonzero(touched); at = indices[np.linalg.norm(total[indices], axis=1) > 1e-5]
+        moves = total[at]; total[indices] = 0
         if not len(at):continue
         base, k = name, 2
         while name in out:name, k = f'{base}_{k}', k+1
-        out[name] = at, total[at]
+        out[name] = at, moves
     return out
 
 
@@ -488,19 +490,35 @@ def physics(file, skeleton, place, unit):
     return colliders, springs
 
 
-def material(file, i, source, member, decoded, left_out):
+def pictures(file, source, member):
+    """Decode independent pictures together, keeping the file reads and pixel budget on the caller's thread."""
+    needed = dict.fromkeys(t for _, diffuse, _, _, t, corners, *_ in file.materials if t >= 0 and corners and diffuse[3] > 0)
+    decoded, errors, pending = {}, {}, []
+    def finish():
+        for t, job in pending:
+            try:decoded[t] = job.result()
+            except ValueError:errors[t] = 'image_format:'+file.textures[t]
+        pending.clear()
+    size = largest = 0
+    for t in needed:
+        name = file.textures[t]; path = beside(member, name)
+        if not source.holds(path):errors[t] = 'missing_texture:'+name; continue
+        data = source.file(path)
+        try:cost, read = images.decoder(data, name)
+        except ValueError as e:
+            if 'images_too_large' in str(e):raise
+            errors[t] = 'image_format:'+name; continue
+        # Allow up to 192 MiB beyond what the largest picture already needs on its own.
+        if size+cost-max(cost, largest) > 192 << 20:finish(); size = largest = 0
+        pending.append((t, images.workers().submit(read))); size += cost; largest = max(cost, largest)
+    finish(); return decoded, errors
+
+
+def material(file, i, decoded, errors, left_out):
     name, diffuse, ambient, both, texture, corners, outlined, shine = file.materials[i]; pixels = None
     if texture >= 0 and corners and diffuse[3] > 0:
-        if texture not in decoded:
-            path = beside(member, file.textures[texture]); decoded[texture] = None
-            if not source.holds(path):left_out.append('missing_texture:'+file.textures[texture])
-            else:
-                data = source.file(path)
-                try:decoded[texture] = images.decode(data, file.textures[texture])
-                except ValueError as e:
-                    if 'images_too_large' in str(e):raise
-                    left_out.append('image_format:'+file.textures[texture])
-        pixels = decoded[texture]
+        if texture in errors:left_out.append(errors.pop(texture))
+        pixels = decoded.get(texture)
     shown = np.clip(diffuse[:3]*LIGHT+ambient, 0, 1); alpha = float(np.clip(diffuse[3], 0, 1))
     return Material(name, pixels, np.append(linear(shown), alpha), True, 0., 1., None, None, None, np.zeros(3), 'blend' if alpha < 1 else 'opaque', CUTOFF, i, both, outlined, shine)
 
@@ -512,8 +530,8 @@ def seen_through(material, uvs, triangles):
     return 'blend' if ((alpha > 12) & (alpha < 243)).mean() > SOFT else 'mask' if (alpha < 255*CUTOFF).any() else 'opaque'
 
 
-def model(source, member):
-    file = File(source.file(member)); file.rest(); left_out = ['soft_body:'+n for n in file.soft]; weights = np.maximum(np.where(file.joints >= 0, file.weights, 0), 0)
+def model(source, member, data):
+    file = File(data); file.rest(); left_out = ['soft_body:'+n for n in file.soft]; weights = np.maximum(np.where(file.joints >= 0, file.weights, 0), 0)
     # A vertex no bone holds follows its first.
     weights[weights.sum(1) <= 0, 0] = 1; file.weights = weights/weights.sum(1, keepdims=True); file.joints[:, 0] = np.maximum(file.joints[:, 0], 0)
     if sum(m[5] for m in file.materials) > 3*len(file.triangles) or any(m[5] < 0 or m[5] % 3 for m in file.materials):raise bad_model('index', 'material')
@@ -521,15 +539,20 @@ def model(source, member):
     unit = UNIT; height = float(np.ptp(file.positions[np.concatenate(drawn), 1])) if sum(map(len, drawn)) else 0
     if height > 0 and not HEIGHTS[0] <= height*UNIT <= HEIGHTS[1]:unit = HEIGHT/height; left_out.append('height:%.3g' % (height*UNIT))
     def place(p):return np.asarray(p, float)*AXES*unit
-    skeleton = Skeleton(file, place, left_out); colliders, springs = physics(file, skeleton, place, unit); found = displacements(file, left_out); called = expressions(found)
+    skeleton = Skeleton(file, place, left_out); colliders, springs = physics(file, skeleton, place, unit)
+    # Vertex morphs and pictures read disjoint records. Keep their reports in file order.
+    changes = images.workers().submit(displacements, file, left_out)
+    skipped = []; turned_on, alphas = switches(file, skipped)
+    for i, alpha in alphas.items():file.materials[i][1][3] = alpha
+    decoded, errors = pictures(file, source, member)
+    found = changes.result(); left_out.extend(skipped); called = expressions(found)
     moves = {called[n]: (at, place(way)) for n, (at, way) in found.items()}; positions, normals = place(file.positions), file.normals*AXES; joints = skeleton.to[np.maximum(file.joints, 0)]
     # A bone left out moves nothing, and what it holds stays with the root.
     joints = np.maximum(joints, 0)
-    materials, meshes, decoded = [], [], {}; turned_on, alphas = switches(file, left_out)
-    for i, alpha in alphas.items():file.materials[i][1][3] = alpha
+    materials, meshes = [], []
     for i, (name, *_) in enumerate(file.materials):
         # The mirror to the Model's axes turns the triangles over.
-        triangles = parts[i][:, ::-1]; m = material(file, i, source, member, decoded, left_out); materials.append(m)
+        triangles = parts[i][:, ::-1]; m = material(file, i, decoded, errors, left_out); materials.append(m)
         if m.factor[3] <= 0:left_out.append('hidden_material:'+name); continue
         if not len(triangles):continue
         if m.alpha == 'opaque' and m.color is not None:m.alpha = seen_through(m, file.uvs, triangles)
@@ -550,5 +573,5 @@ def model(source, member):
                  shapes, None, springs, colliders, skeleton.constraints, turned_on, left_out)
 
 
-def read(source, member):
-    return check(model(source, member))
+def read(source, member, data=None):
+    return check(model(source, member, source.file(member) if data is None else data))

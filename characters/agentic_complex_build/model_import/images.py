@@ -29,6 +29,16 @@ def library():
     lib.image_rgba.argtypes = [ctypes.c_char_p, ctypes.c_int, ctypes.c_void_p, ctypes.c_int, ctypes.c_int]
     lib.image_bc7.argtypes = [ctypes.c_void_p, *[ctypes.c_int]*4, ctypes.c_void_p]
     lib.image_bc7_rgba.argtypes = [ctypes.c_char_p, ctypes.c_int, ctypes.c_void_p]
+    ptr, count = ctypes.c_void_p, ctypes.c_int
+    lib.image_reach.restype = lib.image_tint.restype = lib.image_base.restype = lib.image_srgb.restype = None
+    lib.image_reach.argtypes = [ptr, count, count, ctypes.c_float, ctypes.c_float, ptr, ptr, ptr, count]
+    lib.image_tint.argtypes = [ptr, count, ptr, ptr]
+    lib.image_muted.restype = None
+    lib.image_muted.argtypes = [ptr, count, ctypes.c_float, ctypes.c_float, ptr]
+    lib.image_base.argtypes = [ptr, count, count, count, ptr, ptr, ptr]
+    lib.image_half.restype = None
+    lib.image_half.argtypes = [ptr, count, count, ptr]
+    lib.image_srgb.argtypes = [ptr, ptr, count, ptr, ptr, ptr]
     lib.image_bc7_init(); return lib
 
 
@@ -39,19 +49,28 @@ def blank(h, w, label):
     out = np.empty((h, w, 4), np.uint8); HELD.append(weakref.ref(out)); return out
 
 
-def decode(data, label):
-    """The (height, width, 4) uint8 RGBA pixels of a PNG, JPEG, TGA or BMP file, halved until no side is over MAX_SIDE."""
+def decoder(data, label):
+    """Reserve the output in file order. Return the estimated working bytes and the independent native decode."""
     if data[:4] == b'DDS ' or data[:4] == b'RIFF' and data[8:12] == b'WEBP':raise bad_model('image_format', label)
     width, height = ctypes.c_int(), ctypes.c_int()
     if not library().image_info(data, len(data), ctypes.byref(width), ctypes.byref(height)):raise bad_model('image', label)
     w, h, halvings = width.value, height.value, 0
     while max(w, h) >> halvings > MAX_SIDE:halvings += 1
     w, h = max(1, w >> halvings), max(1, h >> halvings); out = blank(h, w, label)
-    if not library().image_rgba(data, len(data), out.ctypes.data, out.nbytes, halvings):raise bad_model('image', label)
-    return out
+    def read():
+        if not library().image_rgba(data, len(data), out.ctypes.data, out.nbytes, halvings):raise bad_model('image', label)
+        return out
+    return 2*len(data)+8*width.value*height.value, read
 
 
-def resized(a, h, w):return a[np.ix_(np.arange(h)*a.shape[0]//h, np.arange(w)*a.shape[1]//w)]
+def decode(data, label):
+    """The (height, width, 4) uint8 RGBA pixels of a PNG, JPEG, TGA or BMP file, halved until no side is over MAX_SIDE."""
+    _, read = decoder(data, label); return read()
+
+
+def resized(a, h, w):
+    if a.shape[:2] == (h, w):return a
+    return a[np.ix_(np.arange(h)*a.shape[0]//h, np.arange(w)*a.shape[1]//w)]
 
 
 def halved(pixels):
@@ -66,12 +85,16 @@ def halved(pixels):
     return pixels
 
 
+@functools.cache
+def workers(threads=None):return ThreadPoolExecutor(threads or os.cpu_count())
+
+
 def compressed(levels, threads=None):
     """The BC7 bytes of each of (height, width, 4) uint8 levels, the same for any number of threads."""
     lib = library(); levels = [np.ascontiguousarray(a) for a in levels]; out = [np.empty(((a.shape[0]+3)//4, (a.shape[1]+3)//4*16), np.uint8) for a in levels]
     def strip(a, blocks, first):last = min(first+STRIP, len(blocks)); lib.image_bc7(a.ctypes.data, a.shape[1], a.shape[0], first, last, blocks[first:].ctypes.data)
-    with ThreadPoolExecutor(threads or os.cpu_count()) as pool:
-        for done in [pool.submit(strip, a, b, first) for a, b in zip(levels, out) for first in range(0, len(b), STRIP)]:done.result()
+    pool = workers(threads)
+    for done in [pool.submit(strip, a, b, first) for a, b in zip(levels, out) for first in range(0, len(b), STRIP)]:done.result()
     return [b.tobytes() for b in out]
 
 
