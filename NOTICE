@@ -40,6 +40,13 @@ The character renderer is built from sources outside the public repository (priv
   volk (c) 2018-2026 Arseny Kapoulkine. MIT. Windows only.
   Vulkan-Headers (c) 2015-2026 The Khronos Group Inc. Apache-2.0 or MIT. Windows only.
 
+Renderer design references
+--------------------------
+  OedoSoldier/Endfield-Poser, revision 26b8114. The idea of giving imported animations cloth inertia,
+  leg colliders and secondary bone motion. The renderer has its own implementation and parameters.
+  The upstream project uses GNU AGPL v3.
+  https://github.com/OedoSoldier/Endfield-Poser/blob/26b8114/LICENSE
+
 Third-party software the build downloads
 ----------------------------------------
 Web interface (web/package.json and the runtime dependencies web/package-lock.json resolves for it)

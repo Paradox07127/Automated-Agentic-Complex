@@ -163,6 +163,7 @@ flowchart LR
 
 ### 角色渲染（闭源渲染器使用）
 
+- 导入动作时的布料惯性、腿部碰撞体和骨骼二次运动参考了 **[Endfield-Poser](https://github.com/OedoSoldier/Endfield-Poser)** 的思路，由渲染器自行实现。
 - **[volk](https://github.com/zeux/volk)**、**[meshoptimizer](https://github.com/zeux/meshoptimizer)** & **[SPIRV-Cross](https://github.com/KhronosGroup/SPIRV-Cross)**：Vulkan 加载、模型减面与着色器转换。
 
 ### 界面、字体与文档
