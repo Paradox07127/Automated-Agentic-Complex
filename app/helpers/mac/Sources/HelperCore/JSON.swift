@@ -33,7 +33,7 @@ enum JSON {
     /// One line without its newline; nil when the value holds something JSON cannot write (NaN, infinity).
     static func dump(_ value: [String: Any]) -> Data? {
         guard JSONSerialization.isValidJSONObject(value) else { return nil }
-        return try? JSONSerialization.data(withJSONObject: value, options: [.withoutEscapingSlashes])
+        return try? JSONSerialization.data(withJSONObject: value, options: [.withoutEscapingSlashes, .sortedKeys])
     }
 
     static func optional(_ value: Any?) -> Any { value ?? NSNull() }

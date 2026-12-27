@@ -235,4 +235,14 @@ final class SessionTests: XCTestCase {
                        "the event over max_line_bytes went out")
         XCTAssertEqual(next["seq"] as? Int, 1, "a dropped event takes no seq")
     }
+
+    /// The shell compares the text of what it got: a window that stays put must read the same each time.
+    func testTheSameValueIsAlwaysTheSameLine() {
+        let written = Set((0..<50).map { n in
+            var bounds = [String: Any](minimumCapacity: n)
+            for (key, value) in [("x", 680), ("y", 220), ("width", 560), ("height", 292)] { bounds[key] = value }
+            return JSON.dump(["windows": [["window_id": 1, "bounds": bounds] as [String: Any]]])!
+        })
+        XCTAssertEqual(written.count, 1, "the order of the fields changed")
+    }
 }
