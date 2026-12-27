@@ -170,7 +170,8 @@ test('the bar makes way for the control she acts on, lets her click through mean
   await open();
   await until(3, async () => await card() !== null);
   const home = (await frame()).frame, at = await card();
-  assert.deepEqual([at.width, at.height], [420, 42]);
+  // Chromium reports fractional CSS pixels at scales such as 175%.
+  assert.deepEqual([Math.round(at.width), Math.round(at.height)], [420, 42]);
   const target = { x: at.x + 100, y: at.y + 10, width: 90, height: 24 };
   await panel.send({ op: 'state', state: { phase: 'acting' } });
   await panel.send({ op: 'way', targets: [target] });

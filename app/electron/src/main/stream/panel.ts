@@ -54,6 +54,9 @@ export class CollaborationPanel {
   private handoff: Promise<boolean> | null = null;
   /** Where the panel was last put, and the bottom edge it grows up from. A frame that differs was moved by the user. */
   private placed: Rectangle | null = null;
+  // Keep the requested size. At fractional display scales getBounds rounds the edges
+  // outwards and reusing that size makes the window grow on every move.
+  private height = REST;
   private bottom = 0;
   /** Where the user dragged the bar, by its left and bottom edges: the next one opens there. */
   private parked: { x: number; bottom: number } | null = null;
@@ -100,8 +103,8 @@ export class CollaborationPanel {
     const to = asideLocation(screen.getDisplayMatching(card).workArea, card, this.targets, this.o.avoid());
     if (!to) return;
     const now = win.getBounds();
-    if (!this.home || this.moved(now)) this.home = { x: now.x, bottom: now.y + now.height };
-    this.glide(win, now.x + to.x - card.x, now.y + now.height + to.y - card.y);
+    if (!this.home || this.moved(now)) this.home = { x: now.x, bottom: now.y + this.height };
+    this.glide(win, now.x + to.x - card.x, now.y + this.height + to.y - card.y);
   }
 
   private goHome() {
@@ -113,20 +116,19 @@ export class CollaborationPanel {
   /** The user put the window elsewhere since it was last placed; that place is kept for the next bar. */
   private moved(now: Rectangle): boolean {
     if (!this.placed || (now.x === this.placed.x && now.y === this.placed.y)) return false;
-    this.parked = { x: now.x, bottom: now.y + now.height };
+    this.parked = { x: now.x, bottom: now.y + this.height };
     return true;
   }
 
   private glide(win: BrowserWindow, x: number, bottom: number) {
     this.still();
-    const from = win.getBounds(), start = performance.now(), fromBottom = from.y + from.height;
+    const from = win.getBounds(), start = performance.now(), fromBottom = from.y + this.height;
     const step = () => {
       if (this.open() !== win) return this.still();
       const t = systemPreferences.getAnimationSettings().prefersReducedMotion ? 1 : Math.min(1, (performance.now() - start) / SLIDE_MS);
-      const e = 1 - (1 - t) ** 3, { width, height } = win.getBounds();
+      const e = 1 - (1 - t) ** 3;
       this.bottom = Math.round(fromBottom + (bottom - fromBottom) * e);
-      win.setBounds({ x: Math.round(from.x + (x - from.x) * e), y: this.bottom - height, width, height });
-      this.placed = win.getBounds();
+      this.place(win, Math.round(from.x + (x - from.x) * e), this.bottom - this.height);
       if (t >= 1) this.still();
     };
     this.slide = setInterval(step, 1000 / 60);
@@ -205,14 +207,21 @@ export class CollaborationPanel {
   windowId() { return sourceWindowId(this.open()?.getMediaSourceId() ?? ''); }
   /** The panel at `height` with its bottom edge where it was left, kept inside the work area of its display. */
   private extent(win: BrowserWindow, height: number): Rectangle {
-    const now = win.getBounds(), was = this.placed;
-    if (!was || this.moved(now) || now.height !== was.height) this.bottom = now.y + now.height;
+    const now = win.getBounds();
+    if (this.moved(now)) this.bottom = now.y + this.height;
     const area = screen.getDisplayMatching(now).workArea;
     return { x: now.x, y: Math.max(area.y, Math.min(this.bottom, area.y + area.height) - height), width: now.width, height };
   }
-  private fit(win: BrowserWindow, height: number) {
-    win.setBounds(this.extent(win, Math.min(TALLEST, Math.max(REST, Math.ceil(height)))));
+  private place(win: BrowserWindow, x: number, y: number) {
+    win.setBounds({ x, y, width: WIDTH, height: this.height });
     this.placed = win.getBounds();
+  }
+  private fit(win: BrowserWindow, height: number) {
+    // Four DIP are whole pixels at every quarter-step scale. Keep the bottom
+    // edge and the mask fixed while the card grows into its clear top margin.
+    const box = this.extent(win, Math.min(TALLEST, Math.max(REST, Math.ceil(height / 4) * 4)));
+    this.height = box.height;
+    this.place(win, box.x, box.y);
   }
 
   show(id: string | null, scope: CollaborationState['scope'] = 'display', standby = false) {
@@ -242,12 +251,11 @@ export class CollaborationPanel {
     this.o.addon?.setPreventsActivation(win.getNativeWindowHandle());
     // Leave the document centre open, especially when a draft and a source share the display.
     const area = screen.getDisplayNearestPoint(screen.getCursorScreenPoint()).workArea;
-    const [width, height] = win.getSize();
+    const width = WIDTH, height = this.height = REST;
     const kept = this.parked && { x: this.parked.x, y: this.parked.bottom - height };
     const at = position ?? (kept && inside(area, { x: kept.x + width / 2, y: kept.y + height / 2, width: 0, height: 0 }) ? kept : null) ?? panelLocation(area, { width, height }, this.o.avoid());
-    win.setPosition(at.x, at.y);
-    this.placed = win.getBounds();
-    this.bottom = this.placed.y + this.placed.height;
+    this.place(win, at.x, at.y);
+    this.bottom = at.y + height;
     const current = () => this.open() === win;
     const input = (fields: Record<string, unknown>) => this.o.client.json('POST', '/live/input', { ...fields, session_id: id });
     const bar = this.bar = new Bar({
