@@ -111,6 +111,7 @@ class Line(threading.Event):
         self.reopens = None
         self.spoken, self.parts = [], []  # the pieces of her reply without markers; its Parts, in order
         self.recorded, self.kept = False, None  # its row is written; what the row keeps of a cut reply
+        self.persona_revision = None  # also of words no model writes: only her own count as an exchange
         self.end = None  # (final_item_id, guide_actions) of its answer
         self.state = self.error = self.message = self.detail = self.outcome = None
         self.waiting_user, self.model_route, self.history_event = False, {}, None
@@ -158,6 +159,8 @@ class Line(threading.Event):
         from character_agent.presentation import PreparedReply
         daemon, trace = self.daemon, self.trace
         trace["run_id"] = None if self.side or self.written is not None else self.line_id
+        if trace["remember"] and plugins.on("light_ai"):
+            self.persona_revision = daemon.characters.revision(trace["character_id"])
         if self.source in ("text", "voice"):
             self._record("", "failed", time.time(), begin=True)
         _, self.consent = daemon.sync_privacy()
@@ -177,9 +180,6 @@ class Line(threading.Event):
             if prepared is not None:
                 self.end = prepared.final_item_id, list(prepared.guide_actions)
                 self._use_facts(prepared)
-            speech = daemon.speech
-            if self.side and speech is not None:
-                self._wait_while(speech.busy, time.monotonic() + SIDE_SPEECH_WAIT)
             self.deliver(prepared, self.plain if prepared is None else None)
         except Exception:
             self.set()
@@ -301,6 +301,10 @@ class Line(threading.Event):
         return streamed.reply, None
 
 
+    def _aloud(self):
+        """Whether her voice says what comes next."""
+        return self.daemon.speech is not None and not self.held and not self.daemon._text_only(self.source)
+
     def deliver(self, prepared=None, scripted=None):
         """Shows, speaks and records its reply; without one, that it ended."""
         with self.daemon._mouth_turn(self) as mine:
@@ -367,8 +371,8 @@ class Line(threading.Event):
                         end = float("inf")
                     pointed = [element for at, element in markers.elements if start <= at < end] if trace.get("snapshot_id") \
                         and ("look_window" in trace or not daemon.screen_paused()) else []
-                    if daemon.speech is None or relay is not None and relay is not daemon.speech or self.held \
-                            or daemon._text_only(source) or self.stale() or self._user_has_the_word():
+                    if relay is not None and relay is not daemon.speech or not self._aloud() \
+                            or self.stale() or self._user_has_the_word():
                         if relay is not None and relay is not daemon.speech and not self.stale():
                             for element in pointed:  # another voice took over: the rest is only written
                                 daemon.guide.show(trace["snapshot_id"], element)
@@ -421,7 +425,7 @@ class Line(threading.Event):
 
             def show(text):
                 nonlocal shown, shown_intent, shown_none, framed
-                if self.quiet or self.utterance_id is not None or not (daemon.speech is None or self.held or daemon._text_only(source)) \
+                if self.quiet or self.utterance_id is not None or self._aloud() \
                         or self.stale() or not delivered(text):
                     return
                 if shown is None and text.strip():
@@ -445,8 +449,12 @@ class Line(threading.Event):
             if not self.side:
                 daemon._last_delivered = self
             self.quiet = self.only_written()
-            self.held = self.held or daemon.speech is not None and not daemon._text_only(source) \
-                and (not daemon.voice.voiced() or self.quiet)
+            if self._aloud():
+                if self.quiet or not daemon.voice.voiced():
+                    self.held = True
+                elif self.side:
+                    self._wait_while(lambda: self._aloud() and daemon.speech.busy(),
+                                     time.monotonic() + SIDE_SPEECH_WAIT)
             if scripted is None:
                 stream = prepared.stream(self.text, "")
             else:
@@ -603,6 +611,8 @@ class Line(threading.Event):
 
     def _keep(self):
         """Its row tells what the user took in. Holding _write_lock."""
+        if self.kept is None and not any(part.cut for part in self.parts):
+            return
         told = self.told()
         if told == self.kept or self.kept is None and told == unsounded("".join(self.spoken)).strip():
             return
@@ -654,13 +664,12 @@ class Line(threading.Event):
                 if self.line_id in daemon._erased and self.history_event is None:
                     return
                 character = trace["character_id"]
-                revision = None if self.scripted is not None else daemon.characters.revision(character)
                 if self.history_event is not None:
                     event_id, self.history_event = self.history_event, None
-                    daemon.history.finish(event_id, persona_revision=revision, reply=reply, state=state, raw_reply=raw_reply)
+                    daemon.history.finish(event_id, persona_revision=self.persona_revision, reply=reply, state=state, raw_reply=raw_reply)
                 else:
                     event_id = daemon.history.record(
-                        turn_id=self.line_id, source=self.source, character_id=character, persona_revision=revision,
+                        turn_id=self.line_id, source=self.source, character_id=character, persona_revision=self.persona_revision,
                         user_text=self.text if self.source in ("text", "voice") else recorded(self.text),
                         reply=reply, state=state, started_at=started_at,
                         raw_reply=raw_reply, conversation_id=trace.get("conversation_id"),
@@ -711,7 +720,7 @@ class Line(threading.Event):
                 return
             daemon.feed.publish("line", {**identity, "text_delta": text, "intents": intents,
                                          "final": final,
-                                         "speak": daemon.speech is not None and not self.held and not daemon._text_only(self.source),
+                                         "speak": self._aloud(),
                                          "utterance_id": self.utterance_id,
                                          "cancelled": stale or self.is_set() or daemon.turn_generation != self.generation, "error": error,
                                          **({"detail": self.detail} if error and self.detail else {}),

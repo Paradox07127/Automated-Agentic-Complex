@@ -12,7 +12,9 @@ from unittest.mock import patch
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from daemon.line import Line
 from brain.egress import EgressPolicy
+from brain.markers import unsounded
 from brain.provider import Mouth
+from character_library import PackageError
 from character_agent.integration import CharacterAgentController
 from personal.history import History, PAGE_MAX
 from daemon.agentd_server import AgentdServer
@@ -58,7 +60,9 @@ class AgentItemStreamTests(unittest.TestCase):
     def deliver(self, remember=True, run='run', side=False):
         s = self.server
         line = Line(s, run, s.turn_generation, 'text', 'Question', side=side)
-        if not side:
+        if side:
+            line.running = {'reply': ''}
+        else:
             s._line = line
         s._live_lines.add(line)
         line.trace = s._open_trace(run, s.turn_generation, 'text', 'Question', remember=remember)
@@ -98,6 +102,50 @@ class AgentItemStreamTests(unittest.TestCase):
     def observed_fact(self):
         self.server.share_screen_text = True
         return self.server.memory.add('Private itinerary', 'observed_context', evidence=['episode:7'])
+
+    def test_a_package_lost_during_a_reply_leaves_one_finished_turn(self):
+        s = self.server
+        revision = s.characters.revision(s.character)
+        self.frames = [{'type': 'result', 'success': True, 'text': 'Done'}]
+
+        def lookup(character):
+            if self.events('line'):
+                raise PackageError('unreadable package')
+            return revision
+
+        with patch.object(s.characters, 'revision', lookup):
+            self.deliver()
+        self.assertEqual([e['error'] for e in self.events('line') if e['final']], [None])
+        self.assertEqual([(r['persona_revision'], r['state'], r['reply']) for r in history_rows(s.history)],
+                         [(revision, 'completed', 'Done')])
+
+    def test_a_missing_character_at_start_still_ends_the_turn(self):
+        with patch.object(self.server.characters, 'revision', side_effect=ValueError('unknown character')):
+            self.deliver()
+        [end] = [e for e in self.events('line') if e['final']]
+        self.assertTrue(end['error'])
+        self.assertEqual([(r['persona_revision'], r['state']) for r in history_rows(self.server.history)], [(None, 'failed')])
+
+    def test_an_uncut_reply_is_not_parsed_again_under_the_write_lock(self):
+        s = self.server
+        self.frames = [{'type': 'result', 'success': True, 'text': '(laugh) Keep going `(sigh)`'}]
+        locked = []
+
+        def strip(text):
+            if s._write_lock.locked():
+                locked.append(text)
+            return unsounded(text)
+
+        with patch('daemon.line.unsounded', strip):
+            line = self.deliver()
+        self.assertEqual(history_rows(s.history)[0]['reply'], 'Keep going `(sigh)`')
+        self.assertEqual(locked, [])
+        s.speech.utterance = lambda _: [{'text': text} for _, _, text in s.speech.calls]
+        for heard in ('Keep', 'Keep go'):
+            s.speech.heard_utterance = lambda _, words=heard: words
+            line.voice_cut(line.utterance_id)
+            [row] = history_rows(s.history)
+            self.assertEqual((row['state'], row['raw_reply']), ('interrupted', heard))
 
     def test_restart_finishes_a_deletion_interrupted_after_retirement(self):
         fact = self.observed_fact()
@@ -227,6 +275,49 @@ class AgentItemStreamTests(unittest.TestCase):
         self.server.context = self.window_context
         self.frames = [{'type': 'result', 'success': True, 'text': 'Private window'}]
         return self.deliver(side=True)
+
+    def test_a_side_reply_held_by_push_to_talk_skips_speech_clearance(self):
+        s = self.server
+
+        def frames():
+            s.cancel_turn('barge_in')
+            yield {'type': 'result', 'success': True, 'text': 'Done'}
+
+        self.frames = frames()
+        with patch.object(s.speech, 'busy', return_value=False) as busy:
+            self.deliver(side=True)
+        self.assertEqual([(e['text_delta'], e['speak']) for e in self.events('line') if not e['final']], [('Done', False)])
+        busy.assert_not_called()
+
+    def test_a_muted_side_reply_skips_speech_clearance(self):
+        self.server.set_mute(True)
+        with patch.object(self.server.speech, 'busy', return_value=False) as busy:
+            self.side_reply()
+        self.assertEqual(self.events('line')[0]['text_delta'], 'Private window')
+        busy.assert_not_called()
+
+    def test_a_side_reply_shown_during_a_pause_skips_speech_clearance(self):
+        s = self.server
+        s._line.word_at -= 10
+        with patch.object(self.controller, 'busy', return_value=True), s._mouth_turn(s._line), \
+                patch.object(s.speech, 'busy', return_value=False) as busy:
+            self.side_reply()
+        self.assertEqual(self.events('line')[0]['text_delta'], 'Private window')
+        busy.assert_not_called()
+
+    def test_push_to_talk_releases_a_side_reply_already_waiting_for_speech(self):
+        s = self.server
+
+        def playing():
+            if busy.call_count == 1:
+                s.cancel_turn('barge_in')
+                return True
+            return False
+
+        with patch.object(s.speech, 'busy', side_effect=playing) as busy:
+            self.side_reply()
+        self.assertEqual([(e['text_delta'], e['speak']) for e in self.events('line') if not e['final']], [('Private window', False)])
+        busy.assert_called_once()
 
     def test_clearing_window_text_stops_a_side_reply_waiting_for_speech(self):
         s = self.server
