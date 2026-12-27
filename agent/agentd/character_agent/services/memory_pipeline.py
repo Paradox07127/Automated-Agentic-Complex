@@ -447,7 +447,7 @@ class MemoryPipeline:
         scopes = sorted({item['scope_id'] for item in sources if item.get('scope_id')})
         # The windows the summaries were made from, for the lists to judge.
         windows = sorted({tuple(w) for item in sources for w in item.get('windows',[])}, key=str)
-        apps, _, hosts, _ = [sorted(set(column) - {None}) for column in zip(*windows)] or [[]]*4
+        apps, _, hosts, *_ = [sorted(set(column) - {None}) for column in zip(*windows)] or [[]]*4
         threads = [{**p,'requires':requirements, 'scope_ids':scopes, 'topic':p['subject'],'session':p['subject'],'status':'unknown',
                     'progress':p.get('outcome') or p.get('goal') or '', 'blocked':False} for p in projects]
         start, end = min(p['at'] for p in sources), max(p['at']+(SEGMENT_S if p['kind']=='summary' else .001) for p in sources)

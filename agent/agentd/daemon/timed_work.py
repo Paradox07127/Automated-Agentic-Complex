@@ -37,8 +37,8 @@ class TimedMixin:
             self._announce_reminders("reminder_missed", RESULT, words["missed_time"].format(
                 text=item["text"], time=time.strftime("%H:%M", time.localtime(item["at"]))), [item])
         if items:
-            revisions = {item["id"]: item["revision"] for item in items}
-            items = [item for item in self.timed.list(("due",)) if revisions.get(item["id"]) == item["revision"]]
+            now = {item["id"]: reminder_revision(item) for item in self.timed.list(("due", "done", "on"))}
+            items = [item for item in items if now.get(item["id"]) == item["revision"]]  # its card may be seen already
         if items:
             delivered = self._announce_reminders("reminder_due", TIMED, words["due"].format(
                 items=words["separator"].join(i["text"] for i in items)), items)

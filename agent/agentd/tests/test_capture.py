@@ -293,13 +293,23 @@ class CaptureTest(unittest.TestCase):
         _, asked = m.look()
         m.image(asked["request_id"], 2, b"png")
         self.assertTrue(m.describe(asked["request_id"], lambda: True))
-        self.focus = {**CODE, "title": "⠹ " + CODE["title"] + " 12%"}
+        self.focus = {**CODE, "title": "⠹ (3) " + CODE["title"] + " 12% 1:02"}
         self.assertIsNotNone(m.view())
         self.assertEqual(m.window_text()["text"], LONG)
         self.focus = {**CODE, "title": "notes.py"}
         self.assertEqual((m.view(), m.window_text()), (None, None))
         self.focus = CODE
         self.assertEqual((m.window_text(), m.view()), (None, None))
+
+    def test_documents_named_by_their_year_are_two_and_a_long_title_is_one(self):
+        m = self.manager(FakeVision())
+        for title, focus, kept in (("Report 2025.pdf", "Report 2026.pdf", False), ("Report 2025.pdf", "Report 2025.pdf", True),
+                                   ("a b" * 100, ("a b" * 100)[:256], True)):
+            with self.subTest(title[:20], focus=focus[:20]):
+                self.focus = {**CODE, "title": title[:256]}
+                m.text(text({**CODE, "title": title}, LONG))
+                self.focus = {**CODE, "title": focus}
+                self.assertEqual(m.window_text() is not None, kept)
 
     def test_a_look_and_its_description_are_gone_after_a_password_field_or_a_deletion(self):
         for name, change in (("secure", lambda m: (m.secure_input(True), m.secure_input(False))),

@@ -10,7 +10,7 @@ from models.usage import DEFERRED
 from observation.blacklist import judges
 from observation.now import CLICKS, target_label
 from observation.privacy import saved_switch
-from observation.timeline import KEEP_S, MODES, READ, SEGMENT_S, WINDOW, made_from, made_hidden, summary_requires
+from observation.timeline import KEEP_S, MODES, READ, SEGMENT_S, made_from, made_hidden, summary_requires
 from personal.history import match_query, terms
 
 TASK_STATES = ("working", "blocked", "waiting", "result")
@@ -104,12 +104,12 @@ class Summaries:
         return next(iter(self._read("segment = ?", (segment,))), None)
 
     def between(self, start, end):
-        """Those that begin in the span, oldest first, each also with the consents and the WINDOW fields it was made from."""
+        """Those that begin in the span, oldest first, each also with the consents and the windows it was made from (timeline.made_from)."""
         with self.lock:
             rows = self.db.execute("SELECT segment, text, screen, typed, windows FROM screen_summaries WHERE segment >= ?"
                                    " AND segment < ? ORDER BY segment", (start, end)).fetchall()
         hides, _ = judges(self.blacklist)
-        return [{"segment": segment, "text": text, "windows": [w[:len(WINDOW)] for w in json.loads(windows)],
+        return [{"segment": segment, "text": text, "windows": json.loads(windows),
                  "requires": summary_requires(screen, typed)}
                 for segment, text, screen, typed, windows in rows if not made_hidden(hides, windows)]
 
@@ -260,7 +260,8 @@ class Summarizer:
             return
         now = s.clock()
         done, segments = s.summaries.summarized(), s.timeline.segments()
-        done.difference_update(g["segment"] for g in segments if g["pending"])
+        # One made from a window hidden since stays: its tasks are judged by the windows it names.
+        done.difference_update(g["segment"] for g in segments if g["pending"] and s.summaries.get(g["segment"]))
         pictured = s.character_agent.observations.pictured(now - KEEP_S)
         kept = {g["segment"] for g in segments} | pictured
         self.failures = {segment: n for segment, n in self.failures.items() if segment in kept}

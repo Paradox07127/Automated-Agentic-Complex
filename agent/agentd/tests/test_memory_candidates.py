@@ -254,7 +254,7 @@ class DailyPassTests(unittest.TestCase):
         self.assertEqual(len(self.calls), 1)
         [episode] = self.server.episodes.day(datetime.date(2026, 12, 16))
         self.assertEqual((episode['title'], episode['apps'], episode['titles'], episode['owner']),
-                         ('导出接口改成分页', ['Code'], [['Code', 'x.Code', None, '导出接口']], 'c1'))
+                         ('导出接口改成分页', ['Code'], [['Code', 'x.Code', None, '导出接口', False]], 'c1'))
         self.assertEqual({r for t in episode['threads'] for r in t['requires']}, {'window_text'})
         texts = lambda: {f['text'] for f in self.memory.active()}  # noqa: E731
         self.assertEqual(texts(), {'用户在写数据工具', '周末在写长篇小说'})

@@ -384,6 +384,8 @@ class ModelsTest(unittest.TestCase):
         shown = {"supports_images": True, "context_window": 262144, "reasoning": False}
         with patch("models.model_backends.model_abilities", return_value=shown):
             self.assertTrue(settings.read_abilities())
+            del settings.data["backends"]["compatible"]["abilities_url"]  # as 0.3.0 left them
+            self.assertFalse(settings.read_abilities())
         self.assertTrue(self.reload(llm_url=old).connection()[1]["supports_images"])
         with patch("models.model_backends.model_abilities", return_value={}):
             for changed in (self.reload(llm_url=new), settings):

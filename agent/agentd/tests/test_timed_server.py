@@ -231,6 +231,20 @@ class TimedServerTest(unittest.TestCase):
                 self.server._timed_due()
                 self.assertEqual([a for a in self.feed("announce") if a["kind"] == "reminder_missed"], [])
 
+    def test_a_card_seen_while_a_missed_reminder_is_told_is_still_announced(self):
+        missed = self.due("tea", late=7200)
+        due = self.due("water")
+        announce = self.server.announce
+
+        def seen(event):
+            if event["kind"] == "reminder_missed":
+                self.request("POST", f"/timed/{due['id']}/seen", {"revision": 2})
+            return announce(event)
+
+        with mock.patch.object(self.server, "announce", seen):
+            self.server._timed_due()
+        self.assertEqual([a["origin"] for a in self.feed("announce")], [missed["id"], due["id"]])
+
     def test_a_due_reminder_and_a_decision_trace_on_one_store_lock_both_finish(self):
         """A decision trace that needs the store's lock may not wait on the reminder tick, nor the tick on it."""
         db = self.server.timed.db

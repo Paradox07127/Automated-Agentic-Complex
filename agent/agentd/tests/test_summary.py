@@ -10,7 +10,7 @@ from unittest import mock
 from support import open_timeline, typed
 from observation import summary  # noqa: E402
 from observation.blacklist import Blacklist, entry_deletes  # noqa: E402
-from observation.timeline import KEEP_S, SEGMENT_S, typed_only  # noqa: E402
+from observation.timeline import KEEP_S, SEGMENT_S, made_from, typed_only  # noqa: E402
 from infra.store import open_store  # noqa: E402
 from models.usage import PURPOSES, UsageMeter  # noqa: E402
 
@@ -80,6 +80,8 @@ class SummaryTest(unittest.TestCase):
         self.timeline.ingest([field, rec(T0 + 1), rec(T0 + 2)])
         summary.summarize(self.timeline, T0, self.run_model("privateDraft"))
         self.assertIn("privateDraft", self.asked[-1]["record"])
+        [made] = self.summaries.between(T0, T0 + 1)  # what a memory drawn from it keeps
+        self.assertTrue(any(entry_deletes("domains", "bank.example", w) for w in made_from(made["windows"], made["requires"])))
         self.timeline.expire(T0 + KEEP_S + SEGMENT_S)
         self.assertEqual(self.summaries.delete_hidden(lambda w: entry_deletes("domains", "bank.example", w)), [T0])
 
@@ -285,6 +287,15 @@ class SummarizerTest(unittest.TestCase):
             self.assertIn("later edit", self.server.sent[-1]["record"])
         self.timeline.ingest([typed(T0 + 596, None, kind="focus"), rec(T0 + 2 * SEGMENT_S)])
         self.assertEqual(self.drained(), 3)
+
+    def test_a_late_record_does_not_replace_a_summary_of_a_window_hidden_since(self):
+        self.timeline.ingest([rec(T0 + i, app) for i, app in enumerate(("Code", "Bank") * summary.MIN_RECORDS)])
+        self.assertEqual(self.drained(), 1)
+        self.blacklist.add("app_names", "Bank")
+        self.timeline.ingest([typed(T0 + 595, "later edit")])
+        self.assertEqual(self.drained(), 1)
+        self.blacklist.remove("app_names", "Bank")
+        self.assertEqual(self.drained(), 2)
 
     def test_a_summary_made_from_records_revoked_during_the_call_is_not_stored(self):
         self.segments(T0)

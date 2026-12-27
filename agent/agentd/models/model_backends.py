@@ -371,12 +371,13 @@ class ModelSettings:
                 _forget_abilities(config)
             config.update({field: value for field, value in told.items() if field not in config.get("chosen", ())})
             config["context_window"] = max(config["context_window"], MIN_WINDOW)
+            changed = updated != self.data
+            config["abilities_url"] = url
             if updated == self.data:
                 return False
-            config["abilities_url"] = url
             atomic_write_json(self.path, self._with_broken(updated, self.broken), ensure_ascii=False)
             self.data = updated
-        return True
+        return changed
 
     def connection(self):
         """(provider, its settings, its key); for ChatGPT the saved token, which may be expired."""

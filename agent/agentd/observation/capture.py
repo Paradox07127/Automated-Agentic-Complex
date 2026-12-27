@@ -1,12 +1,13 @@
 import hashlib
 import math
+import re
 import secrets
 import sqlite3
 import threading
 import time
 
 from character.behavior import category
-from observation.blacklist import HIDDEN
+from observation.blacklist import HIDDEN, TITLE_MAX
 
 MIN_INTERVAL = 5.0  # seconds between two background pictures
 PER_DAY = 1500  # looks and background pictures together, in 24 hours
@@ -115,6 +116,8 @@ class Budget:
                                     " WHERE request_id = ? AND state = 'reserved'",
                                     (state, now, request_id)).rowcount)
 
+TICKING = re.compile(r"[(\[]\d+\+?[)\]]|\d+(?:[.,]\d+)?\s?%|\d+(?::\d\d)+")
+
 
 def _visual(window):
     return category(window) in ("canvas", "video", "remote_desktop", "game") \
@@ -132,8 +135,9 @@ def _drop_document(state):
 
 
 def _period(meta):
-    """What tells one document from another in a window. Only a title's letters count: a spinner, a clock or a count changes the rest."""
-    return meta.get("bundle_id"), "".join(filter(str.isalpha, meta.get("title") or "")), meta.get("url_host")
+    """What tells one document from another in a window: its title without what changes by itself, a spinner, a clock, a count or a share."""
+    title = TICKING.sub("", (meta.get("title") or "")[:TITLE_MAX])  # a focus window's title ends there
+    return meta.get("bundle_id"), "".join(filter(str.isalnum, title)), meta.get("url_host")
 
 
 def _image_consent(reason):
