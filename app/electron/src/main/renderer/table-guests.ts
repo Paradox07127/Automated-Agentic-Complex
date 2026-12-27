@@ -87,7 +87,10 @@ export class TableGuests {
   private create(index: number, id: string): Guest {
     const o = this.options, launch = o.launch(), host = o.host;
     const path = runEndpoint(launch.config.supportDir, `seat-${process.pid}-${++this.serial}`, launch.platform, process.getuid?.() ?? 0);
-    const link = new HostLink({ ...host, path });
+    const link = new HostLink({ ...host, path, worn: {
+      by: (look) => launch.config.worn.find((w) => w.id === look)?.by ?? null,
+      lost: (_character, look, failure) => fail(`${look} ${failure.code}`),
+    } });
     link.clickThroughAll = true;
     const fail = (why: string) => {
       if (g.stopped) return;
@@ -105,7 +108,7 @@ export class TableGuests {
       if (g.stopped) return;
       if (e.kind === 'lost' || e.kind === 'watchdog') return fail(e.kind);
       if (e.kind !== 'hello') return;
-      if (e.hello.character !== id) return fail('character unavailable');
+      if (link.currentCharacter !== id) return fail('character unavailable');
       if (!link.sendRoom({ open: true }, result => {
         if (!result.ok) return fail(result.reason);
         g.ready = true;

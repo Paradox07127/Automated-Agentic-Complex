@@ -107,7 +107,7 @@ import {
   nodePorts, type PackagedLaunch, packagedConfigPath, packagedContents, preparePackaged, type PreparingView, webRoot,
 } from './packaged.ts';
 import { AvatarPlacer } from './placement/controller.ts';
-import { lastCharacter, pickFolder, type PickKind, savedDisplayKeys, savePickFolder, saveUpdateTold, updateTold } from './placement/store.ts';
+import { forgetAppearance, lastCharacter, pickFolder, type PickKind, savedDisplayKeys, savePickFolder, saveUpdateTold, updateTold } from './placement/store.ts';
 import {
   c3Dip, c3Space, captureBounds, fileFilter, filesOrFolderProperties, forgetLoginItem, helperExecutable, makeOverlay, openAtLogin, type Overlay,
   overlayOptions, picturesFolder, playAlert, previewAddon, protectOverlays, pythonFlags, raiseOverlays, setNotificationId, shellPlatform, singletonLockHeld, takesVoice,
@@ -128,7 +128,7 @@ import { sendLiveRender } from './renderer/saved.ts';
 import { RendererSupervisor } from './renderer/supervisor.ts';
 import { TableGuests } from './renderer/table-guests.ts';
 import { catalogPackage, UnloadablePackages } from './renderer/unloadable.ts';
-import { Roster } from './roster.ts';
+import { ownLooks, Roster } from './roster.ts';
 import { diskFreeBytes, singleInstance } from './single-instance.ts';
 import { TitleOverlay, titleScreen } from './title/overlay.ts';
 import { ServiceSupervisor } from './services/supervisor.ts';
@@ -390,6 +390,7 @@ const reports = rendererReports({
   ownLine: (goesOn) => camera.ownLine(goesOn),
   playbackChanged: () => desktop?.pushState(),
   motionEdits: (character, edits) => hostLink?.saveMotionEdits(character, edits),
+  dressed: (character) => hostLink.dressed(character),
   withBodyState: forwarding.withBodyState,
 });
 const drops = new DropHandover({
@@ -434,11 +435,24 @@ const hostLink = new HostLink({
   },
   onPoseState: (s) => camera.poses.state(s), onCameraGesture: (g) => camera.camera.gesture(g),
   remembered: rememberedLooks(supportDir, configPath),
+  worn: {
+    by: (id) => config.worn.find((w) => w.id === id)?.by ?? null,
+    lost: (character, model, failure, restart) => {
+      unloadable?.record(model, failure);
+      forgetAppearance(supportDir, character);
+      companionLog(`AVATAR model ${model} of ${character} did not load: ${failure.code}: ${failure.detail ?? ''}`);
+      desktop?.source.addFailure('look-lost', i18n.t('appMain:character.lookLost', { name: config.worn.find((w) => w.id === model)?.name ?? model }));
+      if (restart) void renderer.restart();
+    },
+  },
   ...(readsUser && { onSurfaceTrack: (e): void => watchers?.track(e) }),
 });
 hostLink.on(reports.linkEvent);
 hostLink.on((e) => { if (e.kind === 'lost') forwarding.linkLost(); });
 const looks = new AvatarLooks({ link: hostLink, supportDir, configPath,
+  worn: (character) => config.worn.filter((w) => w.by === character),
+  own: (character) => ownLooks(roster.of(character)),
+  reload: () => reloadAvatar({ switcher, preview }), held: () => switcher.held,
   log: companionLog });
 looks.start();
 const lookThumbs = new LookThumbs({ dir: join(supportDir, 'look-thumbs'), link: hostLink,
@@ -630,8 +644,11 @@ const previewTransport = nativeAddon && ('mac' in nativeAddon ? macTransport(nat
 }));
 const preview = previewTransport ? new PreviewController({
   view: new WindowPreview({ transport: previewTransport, window: () => mainWindow.window, log }),
-  avatar: () => ({ character: shownCharacter() || null, appearance: hostLink.currentAppearance,
-    hiddenLayers: hostLink.hiddenLayers }),
+  // By the package of the body she has: the page shows her as the desktop does.
+  avatar: () => {
+    const character = shownCharacter() || null, body = character && hostLink.dressed(character);
+    return { character: body, appearance: body === character ? hostLink.currentAppearance : null, hiddenLayers: hostLink.hiddenLayers };
+  },
   library: (id) => loadMotionLibrary(roster, id, shellPlatform()),
   modSettings: (id) => looks.modSettings(id) ?? {},
   look: () => previewLook(readObject(), shellPlatform()),
@@ -675,7 +692,7 @@ const dances = config.characterCatalog ? new Dances({
 /** `mmd_…` of the user's plays: a song of the library, made for `character` when it is not. */
 const danceFolder = (character: string, id: string, signal: AbortSignal) => {
   if (dances === null) throw new BridgeFailure('failed', i18n.t('appMain:character.noLibrary'));
-  return dances.folder(character, id, signal);
+  return dances.folder(hostLink.dressed(character), id, signal);
 };
 const danceNotice = async (text: 'danceMaking' | 'danceNotMade', id: string): Promise<void> => {
   const { entries } = await dances!.list() as { entries: { id: string; title: string }[] };
@@ -1296,6 +1313,7 @@ function opsContext(surface: Surface): OpsContext {
         try {
           const fresh = readConfig();
           catalogCharacters = config.characters = fresh.characters;
+          config.worn = fresh.worn;
           config.character = fresh.character;
           if (!switcher.busy) runtime.set(genderOf(switcher.current ?? null));
           void roster.ask().then(rosterRead);

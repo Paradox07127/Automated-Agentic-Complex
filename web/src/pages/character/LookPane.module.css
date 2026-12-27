@@ -1,4 +1,4 @@
-/* 角色页「外观」: the tab's rows scroll above the pane's foot bar. The layer rows are the character pane's settings row (PaneRow.module.css). */
+/* 角色页「外观」: the tab's rows scroll above the pane's foot bar. */
 .look {
   --lk-amber: #ffd36b;
 
@@ -24,13 +24,6 @@
   overflow: hidden auto;
 }
 
-.list {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  min-width: 0;
-}
-
 /* The wardrobe's title: 8 px over the cells (the scroll's gap is 6). */
 .scroll > [data-stub='SecHead'][data-variant='panel'] {
   flex: none;
@@ -54,11 +47,4 @@
   gap: 6px;
   min-width: 0;
   margin-top: var(--ef-sp-8);
-}
-
-/* The layer rows sit on the training room: their plate is translucent and reads light over the preview. */
-.plate {
-  padding: var(--ef-sp-8) var(--ef-sp-8) 0;
-  background: color-mix(in srgb, var(--ef-canvas) 92%, transparent);
-  color: var(--ef-text-1);
 }

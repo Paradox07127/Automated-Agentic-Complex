@@ -25,6 +25,8 @@ interface ReportPorts {
   ownLine?(goesOn: boolean): void;
   /** An utterance's `playback()` changed. */
   playbackChanged?(): void;
+  /** The package whose body the character has now (HostLink.dressed). */
+  dressed(character: string): string;
   /** What the user changed of the character's motions, for the renderer. */
   motionEdits(character: string, edits: MotionEdits): void;
   /** `put` in the order of her states, with her latest one: agentd takes both together. */
@@ -81,7 +83,7 @@ export function rendererReports(o: ReportPorts) {
     };
   };
 
-  let capabilities: { character_id: string; capabilities: Record<string, boolean> } | null = null;
+  let capabilities: { character_id: string; body_id: string; capabilities: Record<string, boolean> } | null = null;
   let dispatchesUnit = false;
   const deliver = putter('/behavior/capabilities', () => capabilities, (a) => a.status === 409, undefined,
     (sent) => o.withBodyState((body_state) => request('PUT', '/behavior/capabilities', { ...sent, body_state })));
@@ -153,7 +155,8 @@ export function rendererReports(o: ReportPorts) {
         if (e.event.id !== character) character = null;
       }
       // Loaded again with the same table: agentd lets her try the motions the old package's files refused.
-      if (e.kind === 'character' && e.event.kind === 'changed' && e.event.id === capabilities?.character_id) deliver(true);
+      // In another body her own list comes after this.
+      if (e.kind === 'character' && e.event.kind === 'changed' && e.event.id === capabilities?.character_id && o.dressed(e.event.id) === capabilities.body_id) deliver(true);
       if (e.kind === 'hello') dispatchesUnit = e.hello.capabilities.includes('dispatch_unit');
       if (e.kind !== 'message' || e.message.type !== 'actions') return;
       if (e.message.error === undefined) {
@@ -164,7 +167,7 @@ export function rendererReports(o: ReportPorts) {
       const table = behaviorCapabilities(e.message);
       if (table === null) return;
       // C3's table is the renderer's; that it flies a unit is in its hello.
-      capabilities = { character_id: e.message.character, capabilities: dispatchesUnit ? { ...table, dispatch_unit: true } : table };
+      capabilities = { character_id: e.message.character, body_id: o.dressed(e.message.character), capabilities: dispatchesUnit ? { ...table, dispatch_unit: true } : table };
       deliver();
     },
     visibility: (hidden: boolean, reason: string) => {

@@ -43,22 +43,29 @@ interface LaunchInput {
   bustScenes?: string | null;
 }
 
+/** The package `character` is drawn from: the model she last wore, else her own. */
+function packageWorn(config: Config, state: Record<string, unknown>, character: string): string {
+  const look = savedAppearance(state, character);
+  return config.worn.find((w) => w.id === look && w.by === character)?.id ?? character;
+}
+
 /** The renderer's launch arguments. */
 export function rendererArguments(o: LaunchInput): string[] {
-  const { config, settings, state, character, platform } = o;
+  const { config, settings, state, character, platform } = o, shown = packageWorn(config, state, character);
   const args = ['--agentic-complex-window-level', 'status', '--agentic-complex-parent-pid', String(o.parentPid),
     // Only the centre player listens to the companion's behaviour and speech stream.
     ...(o.tableSeat ? ['--agentic-complex-table-seat', o.tableSeat.side, '--agentic-complex-table-window', String(o.tableSeat.window)]
       : ['--agentic-complex-agentd', `${config.agentdStateDir}/events-runtime.json`]),
-    '--agentic-complex-character', character, '--agentic-complex-host-socket', o.socketPath];
-  const appearance = savedAppearance(state, character);
-  if (appearance !== null) args.push('--agentic-complex-appearance', appearance);
-  const hidden = savedHiddenLayers(state, character);
-  if (hidden !== null && hidden.length > 0) {
-    args.push('--agentic-complex-hidden-layers', hidden.join(','));
+    '--agentic-complex-character', shown, '--agentic-complex-host-socket', o.socketPath];
+  // Her look, layers and mod settings are of her own package.
+  if (shown === character) {
+    const appearance = savedAppearance(state, character);
+    if (appearance !== null) args.push('--agentic-complex-appearance', appearance);
+    const hidden = savedHiddenLayers(state, character);
+    if (hidden !== null && hidden.length > 0) args.push('--agentic-complex-hidden-layers', hidden.join(','));
+    const mods = modArgument(storedModSettings(settings, character));
+    if (mods !== null) args.push('--agentic-complex-mod-settings', mods);
   }
-  const mods = modArgument(storedModSettings(settings, character));
-  if (mods !== null) args.push('--agentic-complex-mod-settings', mods);
   // She starts on the character's last screen.
   if (o.placement) args.push('--agentic-complex-placement', o.placement);
   if (settings.battery_low_fps === false) args.push('--agentic-complex-battery-low-fps', '0');
@@ -133,7 +140,7 @@ export class RendererSupervisor extends ChildSupervisor<RendererOptions> {
   protected readonly grace = RENDERER_TIMING.stop;
   /** No hello of the running renderer yet. */
   private starting = false;
-  /** The character the running renderer was launched as. */
+  /** The package the running renderer was launched with. */
   private launched = '';
   /** `startup_timeout` once the deadline ended this run. */
   private startupFailure: Failure | null = null;
@@ -198,9 +205,10 @@ export class RendererSupervisor extends ChildSupervisor<RendererOptions> {
     const { executable, missing } = this.config.avatarExecutable !== null ? { executable: this.config.avatarExecutable, missing: '' }
       : bundledRenderer(() => bundleExecutable(this.config.avatarApp), this.options.platform);
     if (executable === null) return this.setState({ kind: 'failed', reason: missing, code: 'load_failed', detail: missing });
-    this.launched = character;
+    const state = this.options.state();
+    this.launched = packageWorn(this.config, state, character);
     this.startupFailure = null;
-    const args = rendererArguments({ config: this.config, settings: this.options.settings(), state: this.options.state(), character,
+    const args = rendererArguments({ config: this.config, settings: this.options.settings(), state, character,
       parentPid: process.pid, socketPath: link.path, captureDir: this.options.captureDir,
       placement: this.options.placement?.(character), platform: this.options.platform, tableSeat: this.options.tableSeat,
       previewRendezvous: this.options.previewRendezvous?.(), props: this.options.props?.(), bustScenes: this.options.bustScenes?.() });

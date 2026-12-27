@@ -35,7 +35,7 @@ test('the app starts with an empty character library, with a value of the wrong 
 
 test('one that loads and is drawn starts for a character that does not load', () => {
   const roster = parseConfig(JSON.stringify({ ...BASE, avatar_app: '/efw', character_catalog: '/library/current.json' }), { supportDir: '/support', agentdStateDir: '/state', platform: 'mac',
-    catalog: () => ({ characters: [['aide', false], ['birch', true], ['cedar', true]].map(([id, drawn]) => ({ id: id as string, name: '', renderEnabled: drawn as boolean })), defaultCharacterID: 'cedar' }) });
+    catalog: () => ({ characters: [['aide', false], ['birch', true], ['cedar', true]].map(([id, drawn]) => ({ id: id as string, name: '', renderEnabled: drawn as boolean })), worn: [], defaultCharacterID: 'cedar' }) });
   const starts = (last: string, ...failed: string[]) => launchCharacter(roster, last, (id) => failed.includes(id));
   assert.deepEqual([starts('birch'), starts('birch', 'birch'), starts('cedar', 'cedar'), starts('birch', 'birch', 'cedar'), starts('birch', 'aide', 'birch', 'cedar')],
     ['birch', 'cedar', 'birch', 'aide', '']);

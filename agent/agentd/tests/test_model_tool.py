@@ -36,21 +36,22 @@ class ModelToolTests(unittest.TestCase):
         written = mock.patch.object(model_tool.content_module("model_import.build"), "write", self.write)
         written.start(); self.addCleanup(written.stop)
 
-    def write(self, base, model, character, name, card, out, version, tell):
-        """build.write's package in miniature: motion_fixture's body with the card, name and origin it was given."""
+    def write(self, base, model, character, name, card, out, version, lore, voice, worn, tell):
+        """build.write's package in miniature: motion_fixture's body with the card, lore, name, voice and origin it was given."""
         from test_vmd_import import authored_rig
         for stage in ("textures", "motions", "package"): tell(stage)
         with tempfile.TemporaryDirectory() as folder:
             tree = Path(folder) / "tree"; motion_fixture(tree, character, rig=authored_rig())
-            doc = read_json(tree / "character.json"); doc.update(version=version, display=dict(name={"zh-Hans": name}), origin=dict(kind="model", base=base.id))
+            doc = read_json(tree / "character.json"); doc.update(version=version, display=dict(name={"zh-Hans": name}), origin=dict(kind="model", base=base.id, **(dict(worn_by=base.id) if worn else {})))
             del doc["components"]["game_data"]
-            write_json(tree / "character.json", doc); write_json(tree / "persona/card.json", dict(card, name=name))
+            if voice is not None: doc["components"]["voice"] = voice
+            write_json(tree / "character.json", doc); write_json(tree / "persona/card.json", card); write_json(tree / "persona/lore.json", lore or dict(budget_tokens=0, entries=[]))
             pack(tree, out)
         return dict(left_out=model.left_out)
 
-    def base(self, cid="base"):
+    def base(self, cid="base", voice=False):
         """Install a character that can lend every kind of mesh."""
-        root = self.root / cid; fixture(root, cid)
+        root = self.root / cid; fixture(root, cid, voice=voice)
         draw = lambda kind: dict(mesh=f"S_actor_{cid}_{kind}_01", material=f"M_actor_{cid}_{kind}_01", pass_name="ForwardLit", queue=2000, resources=[], native_state=dict(fields=dict(culling=0)))
         write_json(root / "source/manifest.json", dict(schema="endfield-native-character-manifest-v1", draws=[draw(kind) for kind in ("face", "body", "iris", "brow", "hair", "cloth")]))
         write_json(root / "actor/manifest.json", dict(clips=[dict(name="idle", file="actor/clips/idle.json")]))
@@ -141,6 +142,41 @@ class ModelToolTests(unittest.TestCase):
                          ("packages/box/1.0.1.acchar", (self.root / "Box.vrm").read_bytes()))
         self.library.remove("box")
         self.assertFalse((index.parent).exists()); self.assertTrue((self.library.root / "user/box/imports/motion/imports.json").exists())
+
+    def test_a_model_worn_as_a_look_belongs_to_its_character(self):
+        self.base("zed")
+        made = self.built("build", self.vrm(), "--base", "zed", "--name", "Box", "--worn")
+        self.library.install(made["package"], model=made["model"], undo=character_library.NEW)
+        rows = {row["id"]: row for row in self.library.snapshot()["characters"]}
+        self.assertEqual((rows["box"].get("worn_by"), "worn_by" in rows["zed"]), ("zed", False))
+        # Her look is no character: it lends no body, and does not become the default though its id comes first.
+        self.assertEqual([row["id"] for row in model_tool.bases(self.library, set(), None)[0]], ["zed"])
+        self.base("other")
+        self.library.publish(self.library.snapshot()["characters"], default="other"); self.library.remove("other")
+        self.assertEqual(self.library.snapshot()["default_character"], "zed")
+        again = self.built("rebuild", "box", out="again.acchar")
+        self.library.install(again["package"], replace=True, model=again["model"])
+        self.assertEqual(self.library.package("box").document["origin"]["worn_by"], "zed")
+        # It leaves with her, and undo brings both back.
+        self.base("last"); self.library.remove("zed", undo=character_library.NEW)
+        self.assertEqual([row["id"] for row in self.library.snapshot()["characters"]], ["last"])
+        self.library.undo()
+        self.assertEqual([row["id"] for row in self.library.snapshot()["characters"]], ["box", "last", "zed"])
+        self.assertTrue((self.library.imports_dir("box") / "model/source.zip").is_file())
+
+    def test_a_new_character_takes_her_bases_settings_and_voice_when_asked(self):
+        self.base(voice=True)
+        self.assertEqual([row["voice"] for row in model_tool.bases(self.library, set(), None)[0]], [True])
+        def made(cid, *args):
+            result = self.built("build", self.vrm(), "--base", "base", "--name", "Box", "--id", cid, *args, out=cid + ".acchar")
+            self.library.install(result["package"], model=result["model"]); package = self.library.package(cid)
+            return package.card()["name"], package.card()["identity"], package.components.get("voice")
+        voice = dict(character="base", language="zh")
+        self.assertEqual(made("plain"), ("Box", "", None))
+        self.assertEqual(made("both", "--copy", "persona", "--copy", "voice"), ("Box", "a real fixture", voice))
+        again = self.built("rebuild", "both", out="again.acchar")
+        self.library.install(again["package"], replace=True, model=again["model"]); package = self.library.package("both")
+        self.assertEqual((package.card()["identity"], package.components.get("voice")), ("a real fixture", voice))
 
     def test_a_character_of_another_format_is_made_again_from_her_kept_model_once_her_base_is_new(self):
         self.installed()

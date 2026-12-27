@@ -7,6 +7,7 @@ import { test } from 'node:test';
 import routes from '../../../protocol/ui-bridge/routes.json' with { type: 'json' };
 import { handle } from '../src/common/bridge.ts';
 import type { C3Message } from '../src/common/c3.ts';
+import type { WornModel } from '../src/common/config.ts';
 import { foldSettingRows, storedModSettings } from '../src/common/looks.ts';
 import { PageSession } from '../src/common/page.ts';
 import { CharacterSwitch, type SwitchPorts } from '../src/common/switch.ts';
@@ -15,7 +16,7 @@ import { AgentdClient } from '../src/main/agentd/client.ts';
 import { avatarOps } from '../src/main/ops/avatar.ts';
 import { characterOps } from '../src/main/ops/character.ts';
 import { type OpsContext, registry } from '../src/main/ops/index.ts';
-import { readState } from '../src/main/placement/store.ts';
+import { forgetAppearance, readState } from '../src/main/placement/store.ts';
 import { HostLink } from '../src/main/renderer/link.ts';
 import { AvatarLooks, linkSwitchPorts, type LooksOptions, rememberedLooks } from '../src/main/renderer/looks.ts';
 import { FakeAvatar, linkEnd, WAIT_OUT_SCALE } from './fake-avatar.ts';
@@ -44,6 +45,7 @@ class LooksAvatar extends FakeAvatar {
   }
 
   private looks(): Record<string, unknown> {
+    if (this.character !== 'aster' && this.character !== 'birch') return { appearance: 'default', appearances: [{ id: 'default', name: this.character }] };
     return { appearance: this.appearance, appearances: APPEARANCES, layers: LAYERS, hidden_layers: this.hidden };
   }
 
@@ -94,7 +96,7 @@ function fakeAgentd() {
 
 /** A support dir and config.json, the host link, her looks, the switch and the bridge ops. The link keeps C3's deadlines
  *  unless `waitsOut` names the one the test means the renderer to miss. */
-async function stack(o: { state?: Record<string, unknown>; config?: Record<string, unknown>; waitsOut?: string } = {}) {
+async function stack(o: { state?: Record<string, unknown>; config?: Record<string, unknown>; waitsOut?: string; worn?: WornModel[] } = {}) {
   const dir = mkdtempSync(join(tmpdir(), 'l-')), support = join(dir, 's');
   mkdirSync(support);
   const configPath = join(dir, 'config.json');
@@ -102,10 +104,11 @@ async function stack(o: { state?: Record<string, unknown>; config?: Record<strin
   if (o.state) writeFileSync(join(support, 'state.json'), JSON.stringify(o.state));
   const lines: string[] = [];
   const log = (l: string) => lines.push(l);
-  const remembered = rememberedLooks(support, configPath);
+  const remembered = rememberedLooks(support, configPath), worn = o.worn ?? [];
   const link = new HostLink({ ...linkEnd(dir), pid: 4242, build: { git: 't', version: 't' },
-    fps: () => ({ userFps: 60, batteryLow: true }), log, remembered, timeScale: o.waitsOut === undefined ? 1 : WAIT_OUT_SCALE });
-  const looks = new AvatarLooks({ link, supportDir: support, configPath, log });
+    fps: () => ({ userFps: 60, batteryLow: true }), log, remembered, worn: { by: (id) => worn.find((w) => w.id === id)?.by ?? null, lost: (character) => forgetAppearance(support, character) }, timeScale: o.waitsOut === undefined ? 1 : WAIT_OUT_SCALE });
+  const looks = new AvatarLooks({ link, supportDir: support, configPath, log, worn: (by) => worn.filter((w) => w.by === by), own: () => APPEARANCES,
+    reload: () => switcher.reload(), held: () => switcher.held });
   looks.start();
   const agentd = fakeAgentd();
   const switcher = new CharacterSwitch(linkSwitchPorts({ link, supportDir: support, agentd, agentdRunning: () => true,
@@ -228,6 +231,39 @@ test('a switch sends her remembered looks and keeps the other state.json and con
   }
 });
 
+test("a model of the user's worn as a look is drawn in her place, and she stays who she is", async () => {
+  const s = await stack({ config: { mod_settings: { aster: { default: { coat: 2 } } } }, worn: [{ id: 'robe', name: '袍子', by: 'aster' }] });
+  try {
+    const a = await s.avatar(), at = () => [s.link.currentCharacter, s.link.currentAppearance, s.link.dressed('aster'), s.switcher.current];
+    assert.deepEqual(await s.call('avatar.setAppearance', 'robe'), { ok: true, value: null });
+    const sent = a.sent('set_character').at(-1)!;
+    assert.deepEqual(sent, { v: 1, type: 'set_character', req: sent.req, id: 'robe' });
+    assert.deepEqual(at(), ['aster', 'robe', 'robe', 'aster']);
+    assert.deepEqual([s.agentd.calls, readState(s.support).last_appearance], [[], { aster: 'robe' }]);
+    a.send({ type: 'actions', character: 'robe', actions: [], switches: { wave: true } });
+    assert.equal((await s.link.actions('aster')).character, 'aster');
+    void s.link.saveSwitches('aster', { wave: false }).catch(() => {});
+    assert.ok(await until(2, () => a.sent('set_action_switches').at(-1)?.character === 'robe'));
+    assert.equal((await s.call('avatar.setAppearance', 'summer')).ok, true);
+    assert.equal(a.sent('set_character').at(-1)!.id, 'aster');
+    assert.deepEqual(at(), ['aster', 'summer', 'aster', 'aster']);
+  } finally {
+    s.done();
+  }
+});
+
+test('a worn model that does not load leaves her in her own look, now and at the next start', async () => {
+  const s = await stack({ worn: [{ id: 'cedar', name: '雪松', by: 'aster' }] });
+  try {
+    await s.avatar();
+    assert.equal((await s.call('avatar.setAppearance', 'cedar')).ok, false);
+    assert.deepEqual([s.link.currentCharacter, s.link.currentAppearance, s.switcher.busy], ['aster', 'default', false]);
+    assert.deepEqual(readState(s.support).last_appearance, { aster: 'default' });
+  } finally {
+    s.done();
+  }
+});
+
 test('a config.json that does not parse is never written over: saveModSettings throws', async () => {
   const support = mkdtempSync(join(tmpdir(), 'looks-unreadable-'));
   try {
@@ -235,7 +271,7 @@ test('a config.json that does not parse is never written over: saveModSettings t
     writeFileSync(configPath, bad);
     const receipt = { req: null, character: 'aster', appearance: 'summer', values: { coat: 1 }, adjusted: [] };
     const link = { currentCharacter: 'aster', setModSettings: async () => receipt } as unknown as LooksOptions['link'];
-    const looks = new AvatarLooks({ link, supportDir: support, configPath, log: () => {} });
+    const looks = new AvatarLooks({ link, supportDir: support, configPath, log: () => {}, worn: () => [], own: () => [], reload: async () => {}, held: () => false });
     await assert.rejects(looks.saveModSettings('aster', 'summer', { coat: 1 }));
     assert.equal(readFileSync(configPath, 'utf8'), bad);
     assert.deepEqual(looks.modSettings('aster'), {}, 'a read takes the unreadable file as empty');
@@ -274,26 +310,19 @@ test('avatar.setActionSwitches: agentd answers each save, she gets the table it 
   assert.deepEqual([table.wave, mirrored.length], [false, 2]);
 });
 
-test('看向鼠标 among her motions and 鼠标视线跟随 in the settings are one setting, for her and after a restart', async () => {
+test('鼠标视线跟随 and 拖动惯性 are in the settings only: her motions do not list them, and a save still reaches her', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'look-row-')), path = join(dir, 'config.json');
-  const sent: unknown[] = [], told: string[][] = [];
+  const sent: unknown[] = [];
   const row = { name: '', section: 'touch', trigger: '', duration: 0, missing: null, required_reason: null };
-  const avatar = { currentCharacter: 'aster', on: () => () => {}, actions: async () => ({ switches: { look_cursor: true, drag_sway: true }, actions: [{ ...row, id: 'look_cursor' }, { ...row, id: 'drag_sway' }] }),
+  const avatar = { currentCharacter: 'aster', on: () => () => {}, actions: async () => ({ switches: { wave: true, look_cursor: true, drag_sway: true }, actions: ['wave', 'look_cursor', 'drag_sway'].map((id) => ({ ...row, id })) }),
     saveSwitches: async (_character: string, switches: unknown) => { sent.push(switches); } };
-  // agentd is not reached for them.
-  const ops = registry(opsContext(dir, { avatar, agentd: new AgentdClient(join(dir, 'none.json')), settingsChanged: (keys: string[]) => told.push(keys) } as unknown as Partial<OpsContext>)), page = new PageSession(() => {});
+  const ops = registry(opsContext(dir, { avatar, agentd: new AgentdClient(join(dir, 'none.json')) } as unknown as Partial<OpsContext>)), page = new PageSession(() => {});
   const call = (op: string, ...args: unknown[]) => handle('main', { mainFrame: true, origin: ORIGIN }, { op, args }, ops, page);
-  const shown = async () => {
-    const r = await call('avatar.actions');
-    return r.ok && (r.value as { enabled: boolean }[]).map((a) => a.enabled);
-  };
   try {
-    writeFileSync(path, JSON.stringify({ look_at_cursor: false }));
-    assert.deepEqual(await shown(), [false, true]);
-    assert.deepEqual(await call('avatar.setActionSwitches', 'aster', { look_cursor: true }), { ok: true, value: { switches: { look_cursor: true }, adjusted: [] } });
-    assert.deepEqual([JSON.parse(readFileSync(path, 'utf8')), told, sent], [{ look_at_cursor: true }, [['look_at_cursor']], [{ look_cursor: true }]]);
-    assert.equal((await call('settings.save', { 'beh.mouse': false })).ok, true);
-    assert.deepEqual([sent.at(-1), await shown()], [{ look_cursor: false }, [false, true]]);
+    const listed = await call('avatar.actions');
+    assert.deepEqual(listed.ok && (listed.value as { id: string }[]).map((a) => a.id), ['wave']);
+    assert.equal((await call('settings.save', { 'beh.mouse': false, 'beh.inertia': false })).ok, true);
+    assert.deepEqual([JSON.parse(readFileSync(path, 'utf8')), Object.assign({}, ...sent as object[])], [{ look_at_cursor: false, drag_inertia: false }, { look_cursor: false, drag_sway: false }]);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

@@ -13,7 +13,7 @@ Change her outfit, hide one part of it, or add an appearance mod someone else ma
 
 Click an outfit under "Outfits", and she puts it on on the desktop. The one with a yellow frame and a check mark is what she wears now.
 
-Outfits marked "MOD" are appearance mods you imported; the others come with the Operator pack. When the pack has only one outfit, only one is shown here.
+Outfits marked "MOD" are appearance mods you imported, and those marked "Your own model" are made from your models; the others come with the Operator pack. When the pack has only one outfit, only one is shown here.
 
 ## Draw, put away or hide the weapon
 
@@ -22,12 +22,7 @@ Outfits marked "MOD" are appearance mods you imported; the others come with the 
 
 While you play a game or she is working, she sometimes draws it on her own and stands guard for a while.
 
-To hide the weapon:
-
-1. Click the "Weapon" tab at the top.
-2. Turn off "Show Weapon".
-
-If this tab isn't there, the Operator has no weapon.
+To hide the weapon, turn off "Show Weapon" under the outfits. If it isn't there, the Operator has no weapon.
 
 ## Import an appearance mod
 
@@ -35,7 +30,7 @@ The app reads mods in the EFMI format: a folder with a `mod.ini` in it, or a ZIP
 
 1. First [switch](switch-character.en.md) to the Operator the mod is for. A mod works only on its own Operator.
 2. Leave a ZIP as it is. Unpack a RAR, a 7z or an archive with a password first.
-3. Under "Outfits", click "Import Mod…" and choose the ZIP you downloaded, or the folder that has the `mod.ini` in it (on Windows, click "Import Folder…" beside it for a folder).
+3. Under "Outfits", click "Import…" and choose the ZIP you downloaded, or the folder that has the `mod.ini` in it (on Windows, click "Import Folder…" beside it for a folder).
 4. Wait for it to finish. She reloads once, and you can't switch Operators during this time.
 
 When it's done, she puts on the new look by herself, and "Outfits" has one more item. If the mod has switches, "Mod Switches" opens right away.
@@ -46,6 +41,14 @@ When it's done, she puts on the new look by herself, and "Outfits" has one more 
 Mods are kept on your computer, and the app keeps a copy of the mod's folder. When you install a new version of the Operator pack, the app moves them over; when you export the Operator pack, you choose whether to include them.
 
 If an appearance says "Needs the original mod folder", click "Choose Folder…" and pick its original folder to wear it again. The switches you set are still there.
+
+## Wear your own model
+
+Under "Outfits", click "Import…" and choose a VRM, PMX, FBX or GLB model. Set "Import As" to "Appearance", then choose who wears it. For the choices and the models that work, see [Use your own model](import-pack.en.md).
+
+She reloads once when she puts it on. She stays the same Operator, with the same persona, memories and voice. Her motions are the ones made for this body; motions you imported for her own body come back when she changes back.
+
+After you install a new version of the Operator, or when the appearance says "Outdated" after an app update, click it and then "Rebuild".
 
 ## Adjust a mod's parts and colors
 
@@ -60,9 +63,9 @@ When she wears a mod with switches, there is a "Mod Switches" tab. The options a
 
 There is no save button; changes are saved as you make them. When a change fails, the reason is shown and the old value comes back.
 
-## Delete a mod
+## Delete an appearance
 
-Built-in outfits can't be deleted. To delete an imported mod:
+Built-in outfits can't be deleted. To delete an imported mod or your own model:
 
 1. Click that outfit under "Outfits".
 2. In the bar below it, click "Delete…", then confirm.

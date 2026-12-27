@@ -104,10 +104,6 @@ export function CharacterPage() {
   const name = roster?.find((c) => c.id === cur)?.name ?? '';
   const motions = useQuery({ queryKey: ['character', 'motions', cur], queryFn: () => getBridge().avatar.actions(), enabled: roster != null && host.shown != null });
   const qc = useQueryClient();
-  // 看向鼠标 and 拖动惯性 among her motions are these two settings.
-  useEffect(() => getBridge().settings.onChange(({ ids }) => {
-    if (ids.includes('beh.mouse') || ids.includes('beh.inertia')) void qc.invalidateQueries({ queryKey: ['character', 'motions'] });
-  }), [qc]);
   // What config.json keeps of a character goes with her package.
   const refreshCharacters = () => {
     void qc.invalidateQueries({ queryKey: ['character'] });
@@ -186,7 +182,7 @@ export function CharacterPage() {
     setOver(false);
     if (switching) return fb.toast(t('heads.switching'), { severity: 'warning' });
     if (importing.running) return fb.toast(t('heads.importing'), { severity: 'warning' });
-    packages.drop([...e.dataTransfer.files]);
+    packages.drop([...e.dataTransfer.files], pane === 'look');
   };
   const removeOne = (c: CharacterProfile, forget: boolean, more = false): Promise<Outcome> =>
     getBridge().character.removePackage(c.id, forget, more).then(

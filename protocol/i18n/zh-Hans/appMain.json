@@ -240,6 +240,7 @@
     "chooseAudioMessage": "选择与该舞蹈同步播放的音频文件",
     "importFiles": "选择要导入的文件",
     "standIn": "{{name}} 的角色包现在用不了，这次先由 {{other}} 出现。到「角色」页看怎么处理",
+    "lookLost": "外观「{{name}}」现在用不了，先换回原来的样子。到「角色」页看怎么处理",
     "dances_other": "{{count}} 支舞"
   },
   "files": {

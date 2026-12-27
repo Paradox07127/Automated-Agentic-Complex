@@ -1,5 +1,6 @@
 """The twenty-one table at the HTTP boundary: a step that a leave overtakes, and the plug-in off."""
 import random
+from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
 
@@ -138,8 +139,11 @@ class PlayRoutesTest(unittest.TestCase):
             self.assertEqual(len(invited), min(n - 2, len(others)))
             cards = [c["uid"] for s in game["sides"].values() for c in s["deck"]]
             self.assertEqual(len(set(cards)), 10 * n)
+        look = [({"id": "robe", "worn_by": self.server.character}, SimpleNamespace(render_enabled=True), None)]
+        for entries in ([], look):
+            with patch.object(self.server.characters, "entries", return_value=entries):
+                self.assertEqual(self.call("POST", "/play/landlord/start")[1]["game"]["guests"], [None])
         with patch.object(self.server.characters, "entries", return_value=[]):
-            self.assertEqual(self.call("POST", "/play/landlord/start")[1]["game"]["guests"], [None])
             self.assertEqual(self.call("POST", "/play/blackjack/start", {"players": 4})[1]["game"]["guests"], [None, None])
         self.call("POST", "/play/blackjack/leave")
 

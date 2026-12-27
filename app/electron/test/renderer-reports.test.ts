@@ -13,7 +13,7 @@ import { settle, until } from './wait.ts';
 const LINKS = { think_loop: { hold_seconds: 4 } };
 
 function setup(settings: Record<string, unknown> = {}, holdEdits?: Promise<void>) {
-  const calls: [string, unknown][] = [], state = { running: true, lost: 0, settings, switches: { wave: false } as Record<string, boolean>, link: null as HostLink | null, hidden: [] as string[] };
+  const calls: [string, unknown][] = [], state = { running: true, lost: 0, settings, switches: { wave: false } as Record<string, boolean>, link: null as HostLink | null, hidden: [] as string[], body: 'aster' };
   const shown: [string, Record<string, boolean>][] = [];
   const reports = rendererReports({
     agentd: { request: async (_method, path, json) => {
@@ -25,6 +25,7 @@ function setup(settings: Record<string, unknown> = {}, holdEdits?: Promise<void>
       return { status: 200, body };
     } },
     agentdRunning: () => state.running, withBodyState: (put) => put(null), settings: () => state.settings, weaponHidden: () => state.hidden.includes('weapon'), log: () => {},
+    dressed: () => state.body,
     motionEdits: (character, edits) => {
       shown.push([character, edits.switches]);
       state.link?.saveMotionEdits(character, edits);
@@ -55,7 +56,7 @@ test('late speech replies cannot move the camera after a stop, a new line or a c
   const reports = rendererReports({
     agentd: { request: () => new Promise((resolve) => pending.push((own) => resolve({ status: 200, body: Buffer.from(JSON.stringify({ own })) }))) },
     agentdRunning: () => false, withBodyState: (put) => put(null), settings: () => ({}), weaponHidden: () => false, log: () => {},
-    motionEdits: () => {}, ownLine: (speaking) => { near = speaking; },
+    dressed: (c) => c, motionEdits: () => {}, ownLine: (speaking) => { near = speaking; },
   });
   const play = (speech_id: string, state: 'started' | 'ended') => {
     reports.options.onPlayback({ speech_id, clause_id: 'c', state, sample: 0, rate: 48000 });
@@ -124,13 +125,21 @@ test('agentd hears that her weapon is hidden when the switch changes, and not ag
 });
 
 test('agentd hears what she can do again once she has loaded her package again, also when that is the same', async () => {
-  const { reports, posted } = setup();
+  const { reports, state, posted } = setup();
   const puts = () => posted('/behavior/capabilities');
-  reports.linkEvent({ kind: 'message', message: { v: 1, type: 'actions', character: 'aster', actions: [], switches: {}, behavior_capabilities: { perform: true } } });
+  const list = (perform: boolean) => reports.linkEvent({ kind: 'message', message: { v: 1, type: 'actions', character: 'aster', actions: [], switches: {}, behavior_capabilities: { perform } } });
+  list(true);
   assert.ok(await until(1, () => puts().length === 1));
   reports.linkEvent({ kind: 'character', event: { kind: 'changed', id: 'aster' } });
   assert.ok(await until(1, () => puts().length === 2));
   assert.deepEqual(puts()[1], puts()[0]);
+  // In another body she has that one's motions: agentd hears of it with its own list only.
+  state.body = 'robe';
+  reports.linkEvent({ kind: 'character', event: { kind: 'changed', id: 'aster' } });
+  list(false);
+  assert.ok(await until(1, () => puts().length === 3));
+  assert.deepEqual(puts().map((p) => { const { character_id, body_id, capabilities } = p as { character_id: string; body_id: string; capabilities: { perform: boolean } }; return [character_id, body_id, capabilities.perform]; }),
+    [['aster', 'aster', true], ['aster', 'aster', true], ['aster', 'robe', false]]);
 });
 
 test('only the current motion list and service can put edits on the renderer', async () => {

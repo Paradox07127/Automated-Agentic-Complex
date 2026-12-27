@@ -63,7 +63,8 @@ class Looks:
         except ValueError:
             return {"error": {"code": "unknown_character"}}
         return {"character": package.id,
-                "appearances": [{k: a[k] for k in APPEARANCE_FIELDS if k in a} for a in (pack or {}).get("appearances", [])],
+                "appearances": [{k: a[k] for k in APPEARANCE_FIELDS if k in a} for a in (pack or {}).get("appearances", [])]
+                + [{"id": worn.id, "name": worn.name, "kind": "imported"} for worn in server.characters.worn(package.id)],
                 "mod_settings": table["appearances"]}
 
     def change(self, args):

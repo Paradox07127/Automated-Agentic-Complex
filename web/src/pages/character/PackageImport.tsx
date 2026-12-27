@@ -16,7 +16,8 @@ import { motionDone, outfitDone } from './labels';
 import { failed as sceneFailed } from './operatorScene';
 import type { NewOutfit } from './useOutfitImport';
 
-type Rebuild = Pick<CharacterProfile, 'id' | 'name' | 'head'>;
+/** `look`: a model someone wears as a look, no character. */
+export type Rebuild = Pick<CharacterProfile, 'id' | 'name' | 'head'> & { look?: boolean };
 interface Confirm { at: 'confirm'; held: Held; choices: Choices; rebuild: Rebuild | null; failure: ImportFailure | null; reading: boolean }
 type Phase =
   | { at: 'reading' }
@@ -48,8 +49,13 @@ const lostText = ({ lost, gone }: Pick<Made, 'lost' | 'gone'>) =>
 const showHer = (toast: Toast) => void getBridge().avatar.setVisible(true).catch(sceneFailed(i18next.t('character:name.show'), toast));
 const openEngine = () => navigate({ page: 'settings', group: 'kernel' });
 
+const copied = (c: FileChoice) => {
+  if (c.look) return { look: true };
+  const copy = (['persona', 'voice'] as const).filter((part) => c[part]);
+  return copy.length > 0 ? { copy } : {};
+};
 const convert = (task: string, index: number, c: FileChoice): Promise<ModelImportResult> =>
-  converting(task, () => getBridge().character.import({ step: 'start', task, index, as: 'model', name: c.name.trim(), base: c.base }));
+  converting(task, () => getBridge().character.import({ step: 'start', task, index, as: 'model', name: c.name.trim(), base: c.base, ...copied(c) }));
 
 /** Puts a new appearance on `character` while she is the current one: null once she wears it, else why she does not. */
 const wear = async (id: string, character: string): Promise<string | null> => {
@@ -70,9 +76,9 @@ export interface ImportOptions {
 }
 
 export interface PackageImport {
-  /** Opens the panel; `folder` for a folder where it takes files or folders, not both. */
-  start: (folder?: boolean) => void;
-  drop: (files: File[]) => void;
+  /** Opens the panel; `folder` for a folder where it takes files or folders, not both; `look`: a model is to be a look at first. */
+  start: (folder?: boolean, look?: boolean) => void;
+  drop: (files: File[], look?: boolean) => void;
   take: (token: string) => void;
   rebuild: (c: Rebuild) => void;
   picking: 'files' | 'folder' | null;
@@ -107,7 +113,7 @@ export function usePackageImport(toast: Toast, onChanged: (installed: string[]) 
     setPhase(null);
   };
 
-  const read = (request: InspectRequest | { step: 'inspect' }, files?: File[], rebuild: Rebuild | null = null) => {
+  const read = (request: InspectRequest | { step: 'inspect' }, files?: File[], { rebuild = null, look = false }: { rebuild?: Rebuild; look?: boolean } | { rebuild?: null; look?: boolean } = {}) => {
     if (importFlow.busy) return toast(i18next.t('character:heads.importing'), { severity: 'warning' });
     const pick = 'folder' in request;
     if (pick && picker.current !== 0) return;
@@ -132,12 +138,12 @@ export function usePackageImport(toast: Toast, onChanged: (installed: string[]) 
     getBridge().character.import(request, files).then(
       (r) => {
         if (!answered()) return;
-        if ('drop' in r) return read({ step: 'inspect', drop: r.drop });
+        if ('drop' in r) return read({ step: 'inspect', drop: r.drop }, undefined, { look });
         setPhase(null);
         if (r.ok) {
           if (r.packages.length + r.files.length === 0) return say(i18next.t('character:importer.none'));
           if (!inGuide() && r.packages.length === 0 && r.files.every((f) => f.kind === 'dance' && f.also.length === 0) && getPlugins().dance) return openDance(r.task, r.files.map((f) => f.index));
-          setPhase({ at: 'confirm', held: r, choices: firstChoices(r), rebuild, failure: null, reading: false });
+          setPhase({ at: 'confirm', held: r, choices: firstChoices(r, rebuild ? rebuild.look === true : look), rebuild, failure: null, reading: false });
         } else if (r.reason !== 'cancelled') say(inLine(failed(r.reason, r.detail)));
         else if ('folder' in request) toast(i18next.t('character:packages.canceled'));
       },
@@ -148,7 +154,7 @@ export function usePackageImport(toast: Toast, onChanged: (installed: string[]) 
       },
     );
   };
-  const start = (folder = false) => read({ step: 'inspect', folder });
+  const start = (folder = false, look = false) => read({ step: 'inspect', folder }, undefined, { look });
 
   const openDance = (task: string, indices: number[]) => {
     const n = reads.current;
@@ -173,8 +179,8 @@ export function usePackageImport(toast: Toast, onChanged: (installed: string[]) 
         const file = r.files.find((f) => f.index === index);
         if (!file) return update(() => ({ reading: false, failure: failed('scan_gone') }));
         update(({ held, choices }) => {
-          const { as } = choices.files[index]!;
-          const choice = { ...firstChoice(file), bgm: choices.files[index]!.bgm, ...([file.kind, ...file.also].includes(as) ? { as } : {}) };
+          const { as, look, persona, voice, bgm } = choices.files[index]!;
+          const choice = { ...firstChoice(file, look), persona, voice, bgm, ...([file.kind, ...file.also].includes(as) ? { as } : {}) };
           return { reading: false, failure: null, held: { ...held, files: held.files.map((f) => (f.index === index ? file : f)) },
             choices: { ...choices, files: { ...choices.files, [index]: choice } } };
         });
@@ -297,8 +303,26 @@ export function usePackageImport(toast: Toast, onChanged: (installed: string[]) 
           t.done++;
           t.lost.push(...(r.notCarriedOver ?? []));
           t.gone.push(...(r.notKept ?? []));
-          page.current.onChanged([r.id]);
+          const off = choice.look && rebuild === null && choice.base === her ? await wear(r.id, her) : null;
+          page.current.onChanged(choice.look ? [] : [r.id]);
           const told = new Set([...(file.model?.leftOut ?? []), ...(file.model?.missingTextures ?? []).map((n) => `missing_texture:${n}`)]);
+          if (choice.look) {
+            const notes = r.leftOut.filter((code) => !told.has(code));
+            const owner = file.model?.bases?.find((b) => b.id === choice.base)?.name ?? '';
+            const said = rebuild ? i18next.t('character:importer.rebuilt', { name: r.name }) : choice.base === her ? outfitDone(r.name, []) : i18next.t('character:importer.lookOf', { name: r.name, who: owner });
+            const more = [
+              ...(notes.length > 0 ? [detail(r.name, i18next.t('character:save.backItem', { label: i18next.t('character:importer.fields.leftOut'), reason: leftOutGroups(notes).map((g) => g.what).join(join) }))] : []),
+              ...(off ? [detail(r.name, i18next.t('character:scene.failed', { what: i18next.t('character:operator.wear'), reason: off }))] : []),
+            ];
+            if (!only) {
+              t.notes.push(...more);
+              continue;
+            }
+            if (rebuild === null && choice.base === her && !off && live.current && shown.current?.at === 'running') page.current.onOutfit?.({ id: r.id, name: r.name, warnings: [], character: her });
+            setPhase(null);
+            toast(said);
+            return more.length > 0 ? toast(more.join(''), { severity: 'warning' }) : undefined;
+          }
           made = { id: r.id, name: r.name, art: rebuild?.head ?? file.model?.info.thumbnail ?? undefined, rebuilt: rebuild !== null, lost: r.notCarriedOver ?? [], gone: r.notKept ?? [],
             leftOut: r.leftOut.filter((code) => !told.has(code)) };
           if (!only && r.leftOut.length > 0)
@@ -409,13 +433,13 @@ export function usePackageImport(toast: Toast, onChanged: (installed: string[]) 
   }
   return {
     start,
-    drop: (files) => read({ step: 'inspect' }, files),
+    drop: (files, look) => read({ step: 'inspect' }, files, { look: look === true }),
     take: (token) => {
       if (taken.current === token) return;
       taken.current = token;
       read({ step: 'inspect', drop: token });
     },
-    rebuild: (c) => read({ step: 'inspect', rebuild: c.id }, undefined, c),
+    rebuild: (c) => read({ step: 'inspect', rebuild: c.id }, undefined, { rebuild: c }),
     picking,
     node,
   };

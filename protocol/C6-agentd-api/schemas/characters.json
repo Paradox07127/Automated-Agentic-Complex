@@ -26,6 +26,10 @@
               "name": {
                 "type": "string"
               },
+              "worn_by": {
+                "type": "string",
+                "description": "the character this model of the user's is a look of; absent for a character"
+              },
               "installed_at": {
                 "type": [
                   "integer",
@@ -78,6 +82,10 @@
               "name": {
                 "type": "string"
               },
+              "worn_by": {
+                "type": "string",
+                "description": "the character this model of the user's is a look of; absent for a character"
+              },
               "installed_at": {
                 "type": [
                   "integer",
@@ -120,6 +128,30 @@
                   "object",
                   "null"
                 ]
+              },
+              "appearances": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string"
+                    },
+                    "name": {
+                      "type": "string"
+                    },
+                    "kind": {
+                      "type": "string"
+                    },
+                    "desc": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "id"
+                  ],
+                  "additionalProperties": false
+                }
               },
               "stage": {
                 "type": "boolean"
@@ -233,6 +265,7 @@
               "bytes",
               "kept_bytes",
               "origin",
+              "appearances",
               "stage",
               "expressions",
               "imports",

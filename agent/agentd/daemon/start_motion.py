@@ -98,7 +98,7 @@ def start(server, args, motion_settings, mocap_settings):
                                 model=lambda: motion_settings.model, weights=lambda id: server.component_store.payload(id)) \
         if args.motion_app else None
     server.motion = Performer(motion_settings, server.registry.publish_event,
-                              lambda: server.characters.package(server.character), paths.rig_cache(state_dir),
+                              lambda: server.characters.body(server.character), paths.rig_cache(state_dir),
                               offer=server.spatial.offer, stage=lambda: server.spatial.motion_stage(), trace=server._trace,
                               generation=server.spatial.generation,
                               titles=lambda: server.characters.motion_titles(server.character),
@@ -110,7 +110,7 @@ def start(server, args, motion_settings, mocap_settings):
                                                   else InstalledProvider(installed)))
     server.spatial.asked_acting = server.motion.acting
     if server.spatial.chooser is not None:
-        server.spatial.chooser.walks = server.motion.walks(server.characters.package(server.character))
+        server.spatial.chooser.walks = server.motion.walks(server.characters.body(server.character))
     server.spatial.director.favourite = server.motion.play_favourite
 
     def generate(on):
@@ -127,7 +127,7 @@ def start(server, args, motion_settings, mocap_settings):
     for old in paths.OLD_MOTION_CACHES:  # an earlier version's, the second with clips of the user's videos
         shutil.rmtree(state_dir / old, ignore_errors=True)
     server.mocap = MocapService(mocap_settings,
-                                lambda: server.characters.package(server.character), server.motion,
+                                lambda: server.characters.body(server.character), server.motion,
                                 paths.rig_cache(state_dir),
                                 service_url=args.mocap_url,
                                 installed=InstalledMocap(state_dir / paths.MOCAP_RUN, lambda: server.component_store.payload(MOCAP))

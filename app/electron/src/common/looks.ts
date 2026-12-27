@@ -51,7 +51,8 @@ export function withModSettings(config: Record<string, unknown>, character: stri
   return { ...config, mod_settings: all };
 }
 
-/** The rows of every character's motion list that are settings → their config.json keys; agentd keeps her motions' switches. */
+/** The rows of every character's motion list that are settings → their config.json keys: the pages show them in 设置 only, and
+ *  she takes them with her motions' switches. */
 export const SETTING_ROWS: Readonly<Record<string, string>> = { look_cursor: 'look_at_cursor', drag_sway: 'drag_inertia' };
 
 export const settingRows = (config: Record<string, unknown>): Record<string, boolean> =>

@@ -140,6 +140,7 @@ class SettingsMixin:
         with self.server._switch_lock:  # a switch clears the capabilities under it
             if character != self.server.character:
                 return self.json(409, {"error": "character_changed"})
+            self.server.characters.show(character, body["body_id"])
             self.server.spatial.set_capabilities(character, caps)
             if body["body_state"] is not None:
                 with self.server._write_lock:

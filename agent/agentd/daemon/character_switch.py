@@ -131,7 +131,7 @@ class CharacterSwitchMixin:
         """None for no character or a package without motion tables."""
         if cid is None:
             return None
-        package = self.characters.package(cid)
+        package = self.characters.body(cid)
         self._motion_key = package.key
         seeds = {stream: secrets.randbits(32) for stream in SEEDS}
         if not (package.root / "animation" / "intent-motion-map.json").is_file():
@@ -151,7 +151,7 @@ class CharacterSwitchMixin:
             if cid is None:
                 return
             try:
-                key = self.characters.package(cid).key
+                key = self.characters.body(cid).key
             except (ValueError, OSError):
                 return
             if key == self._motion_key:

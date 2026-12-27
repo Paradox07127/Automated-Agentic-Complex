@@ -17,7 +17,7 @@ test('another package version and an imported look draw her again and drop the o
       for (const l of r.looks) writeFileSync(l.file, l.id);
       return r.looks.map((l) => l.id);
     } } });
-  const looks = [{ id: 'default' }, { id: 'summer' }], source = { character: 'si', package: join(dir, 'a.acchar'), overlay: null, looks };
+  const looks = [{ id: 'default' }, { id: 'summer' }], source = { of: 'si', character: 'si', package: join(dir, 'a.acchar'), overlay: null, looks };
   try {
     for (const s of [source, { ...source, package: join(dir, 'b.acchar') }, { ...source, looks: [...looks, { id: 'mod_1' }] }]) {
       assert.deepEqual(thumbs.urls(s), {});
@@ -43,7 +43,7 @@ test('a character name that is a path deletes nothing outside the pictures\' fol
     mkdirSync(join(dir, 'elsewhere/kept'), { recursive: true });
     const thumbs = new LookThumbs({ dir: join(dir, 'thumbs'), log: () => {}, link: { connected: false, hidden: false, currentCharacter: null,
       captureLooks: async () => [] } });
-    assert.deepEqual(thumbs.urls({ character: '../elsewhere', package: join(dir, 'a.acchar'), overlay: null, looks: [] }), {});
+    assert.deepEqual(thumbs.urls({ of: 'si', character: '../elsewhere', package: join(dir, 'a.acchar'), overlay: null, looks: [] }), {});
     assert.deepEqual(readdirSync(join(dir, 'elsewhere')), ['kept']);
   } finally {
     rmSync(dir, { recursive: true, force: true });

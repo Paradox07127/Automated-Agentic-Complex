@@ -92,6 +92,62 @@
   min-width: 0;
 }
 
+/* Such lines under each other: the controls begin at one place. */
+.form {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  align-items: center;
+  gap: var(--ef-sp-12);
+}
+
+.form > .pick {
+  display: contents;
+}
+
+/* As wide as the label it takes for the other choice: the controls stay where they are. */
+.form > .pick > span[data-alt]::after {
+  display: block;
+  height: 0;
+  overflow: hidden;
+  content: attr(data-alt);
+}
+
+.form > .ask {
+  grid-column: 1 / -1;
+}
+
+.form [role='switch'] {
+  justify-self: start;
+}
+
+/* What the file says of itself: as many side by side as fit, every word shown. */
+.facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--ef-sp-8) 0;
+  margin: 0 0 0 calc(-1 * var(--ef-sp-12) - 1px);
+  /* Hides the line before the first one of each row. */
+  clip-path: inset(0 0 0 2px);
+}
+
+.facts > div {
+  min-width: 0;
+  padding: 0 var(--ef-sp-24) 0 var(--ef-sp-12);
+  border-left: 1px solid var(--ef-k-b18);
+}
+
+.facts dt {
+  color: var(--ef-text-2);
+  font: var(--ef-t-meta);
+}
+
+.facts dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+  color: var(--ef-text-1);
+  font: var(--ef-t-text);
+}
+
 /* What the user is asked: a sentence and its switch. */
 .ask {
   display: flex;

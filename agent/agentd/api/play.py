@@ -42,7 +42,7 @@ def _start(h, kind, extras=0):
     table.bought = lambda relic: _bought(server, relic)
     table.away = lambda game: leave_table(server, "leave", game)
     candidates = [row["id"] for row, package, _ in server.characters.entries()
-                  if package is not None and package.render_enabled and row["id"] != server.character] if extras else []
+                  if package is not None and package.render_enabled and "worn_by" not in row and row["id"] != server.character] if extras else []
     view, game = table.start(kind, extras, candidates)
     h.json(200, view)
     if not seat(server).open_table(lambda ok: _opened(server, game, ok)) \

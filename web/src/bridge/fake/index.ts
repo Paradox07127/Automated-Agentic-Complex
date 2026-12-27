@@ -448,7 +448,7 @@ export function createFakeBridge(opts: FakeBridgeOptions): AgenticComplexBridge 
         ...art(c.id, 'head'), ...art(c.id, 'portrait'), ...art(c.id, 'silhouette', 'webp'), ...art(c.id, 'card', 'webp'),
         appearances: [...(CHARACTER_LOOKS[c.id] ?? []).map((l) => ({ ...l, ...(l.kind === 'imported' ? { warnings: [] } : {}), ...thumb(c.id, l.id) })), ...outfit.looks(c.id)],
         ...(c.id === character && outfit.missing.size > 0 ? { missingOutfits: [...outfit.missing.values()] } : {}),
-        ...(c.id === character ? { weaponShown: !weaponHidden.has(c.id) } : {}),
+        ...(c.id === character && !outfit.models.some((m) => m.id === avatar.appearance) ? { weaponShown: !weaponHidden.has(c.id) } : {}),
         ...(hashQuery().get('pkg') === 'unloadable' ? UNLOADABLE[c.id as keyof typeof UNLOADABLE] : {}),
       })), ...(hashQuery().get('pkg') === 'damaged' ? [{ ...DAMAGED }] : hashQuery().get('pkg') === 'outdated' ? OUTDATED : []), ...importing.roster(character).filter((c) => !removed.has(c.id))],
       onLooks: () => none,

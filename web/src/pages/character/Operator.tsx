@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { getBridge, type AvatarAction, type CharacterEntry } from '../../bridge';
 import { get, readVoiceBinding, seg } from '../../bridge/agentd';
@@ -39,6 +39,7 @@ import type { MotionLibrary } from '../../features/character/useMotionLibrary';
 import { useImportState } from '../../features/character/useImportState';
 import { useWeapon } from './useWeapon';
 import { useLook, useRosterFollowsLook } from '../../features/character/useLook';
+import type { Rebuild } from './PackageImport';
 import { type NewOutfit, useOutfitImport } from './useOutfitImport';
 import { useSectionSwitch } from './useSectionSwitch';
 import { pendingHead, type SwitchState } from './useSwitch';
@@ -64,9 +65,9 @@ export interface OperatorProps {
   onMotionsChanged: () => void;
   library: MotionLibrary;
   /** The import window; `folder` picks a folder where the picker cannot take both. */
-  onImportPackage: (folder?: boolean) => void;
+  onImportPackage: (folder?: boolean, look?: boolean) => void;
   importPicking: 'files' | 'folder' | null;
-  onRebuild: (c: CharacterProfile) => void;
+  onRebuild: (c: Rebuild) => void;
   onRemovePackage: (cs: CharacterProfile[]) => void;
   onExportPackage: (c: CharacterProfile) => void;
   undo?: PackActions['undo'];
@@ -157,11 +158,14 @@ export function Operator(p: OperatorProps) {
   }, [newOutfit]);
   const paneNow = useRef(pane);
   paneNow.current = pane;
+  const qc = useQueryClient();
   const wear = (l: { id: string; name: string }, quiet = false) =>
     getBridge()
       .avatar.setAppearance(l.id)
       .then(
         () => {
+          // In or out of a model of the user's she has another body, with motions of its own.
+          if (appearances.some((a) => a.ownModel && (a.id === l.id || a.id === lookId))) void qc.invalidateQueries({ queryKey: ['character'] });
           look.setId(l.id);
           settled(['outfit']);
           if (!quiet) p.toast(t('operator.wore', { name: l.name }));
@@ -350,7 +354,8 @@ export function Operator(p: OperatorProps) {
           modsFailed={modTable.failed}
           ro={p.offline ? t('commit.offline') : switching ? t('operator.switching') : null}
           outfit={outfit}
-          onImport={p.onImportPackage}
+          onImport={(folder) => p.onImportPackage(folder, true)}
+          onRebuild={(l) => p.onRebuild({ id: l.id, name: l.name, head: l.thumb, look: true })}
           landed={newOutfit}
           onDismiss={() => onNewOutfit?.(null)}
           importing={importState}

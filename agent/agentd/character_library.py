@@ -114,6 +114,11 @@ def own_model(document):
     return isinstance(origin, dict) and origin.get("kind") == "model"
 
 
+def not_worn(entries):
+    """The catalog rows of characters; the others are looks, each worn by the character of its worn_by."""
+    return [entry for entry in entries if "worn_by" not in entry]
+
+
 def need_space(folder, size):
     free = shutil.disk_usage(folder).free
     need(size <= free, "disk_full: needs %d MB, %d MB free" % (size / 1024**2 + 1, free / 1024**2))
@@ -399,8 +404,10 @@ class Package:
 
     def row(self, library):
         """Its catalog row; the shell starts her from it, before any package is opened."""
-        return dict(id=self.id, version=self.version, package=self.path.relative_to(library).as_posix(), name=self.name, gender=self.gender,
-                    render=self.render_enabled, vulkan_frame=self.vulkan_frame)
+        row = dict(id=self.id, version=self.version, package=self.path.relative_to(library).as_posix(), name=self.name, gender=self.gender,
+                   render=self.render_enabled, vulkan_frame=self.vulkan_frame)
+        if own_model(self.document) and "worn_by" in self.document["origin"]: row["worn_by"] = self.document["origin"]["worn_by"]
+        return row
 
     def size(self):
         """The bytes of every file, the overlay's in place of the package file's of the same name."""
@@ -730,12 +737,12 @@ class Library:
         shutil.rmtree(self.undo_dir / str(before["revision"] + 1), ignore_errors=True)
         print(f"{character}: no undo: {plain_text(str(error))}", file=sys.stderr)
 
-    def _remember_change(self, before, character, name, undo, damaged):
-        """_remember for a change made under the lock; undo LAST: one change with the last."""
+    def _remember_change(self, before, changes, undo):
+        """_remember for the changes, each (character, name, damaged), made as one under the lock; undo LAST: one change with the last."""
         try:
             self._undo_from(before, LAST if undo == LAST else None)
-            self._remember(self.undo_dir / str(before["revision"] + 1), character, before, name, damaged)
-        except OSError as error: self._no_undo(before, character, error)
+            for character, name, damaged in changes: self._remember(self.undo_dir / str(before["revision"] + 1), character, before, name, damaged)
+        except OSError as error: self._no_undo(before, changes[0][0], error)
 
     def _undo_state(self):
         """The state.json of the last change; None without one that can be read."""
@@ -799,7 +806,7 @@ class Library:
                 if new.exists(): live.parent.mkdir(parents=True, exist_ok=True); fsutil.replace(new, live)
                 sync_directory(live.parent)
             unread = before.pop("unread")
-            default = next((cid for cid in (state["default"], before.pop("default_character", None), *sorted(rows)) if cid in rows), None)
+            default = next((cid for cid in (state["default"], before.pop("default_character", None), *sorted(row["id"] for row in not_worn(rows.values()))) if cid in rows), None)
             snapshot = dict(before, revision=before["revision"] + 1, characters=[rows[cid] for cid in sorted(rows)],
                             **(dict(default_character=default) if default is not None else {}))
             write_json(self.root / CURRENT_CATALOG, dict(snapshot, characters=snapshot["characters"] + unread))
@@ -964,7 +971,7 @@ class Library:
                 need(current.version != package.version, "same_version_different_content")
             need(replace or target is None, "character_installed_requires_replace")
             destination = self._place(package, progress)
-            if undo is not None: self._remember_change(before, package.id, package.name, undo, damaged is not None)
+            if undo is not None: self._remember_change(before, [(package.id, package.name, damaged is not None)], undo)
             if kept is not None: self._keep_model(package.id, destination, model, kept)
             # The new overlay is built beside the installed one, and the catalog names both once they are whole.
             overlay = self.overlay_dir(package.id, package.version)
@@ -1130,20 +1137,24 @@ class Library:
         finally: shutil.rmtree(stage, ignore_errors=True)
 
     def remove(self, character, *, forget=False, undo=None):
-        """Publish the catalog without character and delete its package, damaged or not; the default moves to another character.
-        forget: her outfit and motion imports go too. undo: as install's."""
+        """Publish the catalog without character and the looks only she wears, and delete their packages, damaged or not; the default
+        moves to another character. forget: her outfit and motion imports go too. undo: as install's."""
         with self._locked():
             self._settle_undo()
             before = self.snapshot()
             entries = before['characters']
             target = next((entry for entry in entries if entry['id'] == character), None)
             need(target is not None, 'unknown_character: ' + character)
-            package, damaged = self.load_or_damage(target)
-            if undo is not None: self._remember_change(before, character, character if package is None else package.name, undo, damaged is not None)
-            mark = self._forgotten(character)
-            if not forget: mark.unlink(missing_ok=True)
-            elif mark.parent.is_dir(): mark.touch(); sync_directory(mark.parent)
-            snapshot = self.publish([entry for entry in entries if entry is not target], before=before)
+            gone, changes = [target, *(entry for entry in entries if entry.get("worn_by") == character)], []
+            for entry in gone:
+                package, damaged = self.load_or_damage(entry)
+                changes.append((entry["id"], entry["id"] if package is None else package.name, damaged is not None))
+            if undo is not None: self._remember_change(before, changes, undo)
+            for entry in gone:
+                mark = self._forgotten(entry["id"])
+                if not forget: mark.unlink(missing_ok=True)
+                elif mark.parent.is_dir(): mark.touch(); sync_directory(mark.parent)
+            snapshot = self.publish([entry for entry in entries if entry not in gone], before=before)
             self._prune_locked(lambda line: None)
             return snapshot
 
@@ -1194,7 +1205,7 @@ class Library:
         before, entries = before or self.snapshot(), sorted(entries, key=lambda entry: entry["id"])
         ids = [entry["id"] for entry in entries]
         if default is not None: need(default in ids, "unknown_default_character")
-        elif entries: default = before["default_character"] if before.get("default_character") in ids else ids[0]
+        elif own := [entry["id"] for entry in not_worn(entries)]: default = before["default_character"] if before.get("default_character") in own else own[0]
         # An empty library has no default_character.
         snapshot = dict(schema=SCHEMA, revision=before["revision"] + 1, characters=entries,
                         **(dict(default_character=default) if default is not None else {}))

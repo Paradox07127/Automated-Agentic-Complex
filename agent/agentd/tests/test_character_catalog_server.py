@@ -5,6 +5,7 @@ import tempfile
 
 import support
 from test_character_library import fixture
+from character.looks import Looks
 from character_library import Library, read_json, write_json
 from infra.schema import load, problems
 from brain.characters import Repository
@@ -54,6 +55,25 @@ class CatalogSwitchTest(helpers.FeedServerCase):
             self.assertEqual(data[place["offset"]:][:place["size"]], picture or b'{"fixture": "image bytes are opaque to the library"}\n')
         self.assertEqual((birch["imports"], [(o["id"], o["folder"]) for o in birch["outfits"]], birch["warnings"]),
                          ({"outfits": 1, "motions": 0}, [("mod_rain", False)], {"mod_rain": ["no material"]}))
+
+    def test_a_model_worn_as_a_look_gives_her_its_body_and_is_no_character(self):
+        source = Path(self.packages.name) / "robe"; doc = fixture(source, "robe")
+        write_json(source / "character.json", dict(doc, origin=dict(kind="model", base="aster", worn_by="aster"))); self.library.install(support.pack(source))
+        self.server.set_character("aster")
+        status, body = self.request("GET", "/characters")
+        self.assertEqual((status, faults("characters.json", body)), (200, []))
+        rows = {row["id"]: row for row in body["characters"]}
+        self.assertEqual((rows["robe"].get("worn_by"), "worn_by" in rows["aster"], rows["aster"]["appearances"]), ("aster", False, [{"id": "default"}]))
+        characters = self.server.characters
+        self.assertEqual((characters.ids(), "robe" in characters.names()), (["aster", "birch", "third"], False))
+        self.assertEqual([a["id"] for a in Looks(self.server).outfits()["appearances"]], ["default", "robe"])
+        def shows(body_id):
+            self.assertEqual(self.request("PUT", "/behavior/capabilities", dict(character_id="aster", body_id=body_id, capabilities={}, body_state=None))[0], 200)
+            return characters.body("aster").id
+        self.assertEqual((shows("robe"), self.server.character, characters.body("birch").id), ("robe", "aster", "birch"))
+        self.assertEqual(shows("aster"), "aster")
+        shows("robe"); self.library.remove("robe")
+        self.assertEqual(characters.body("aster").id, "aster")
 
     def test_a_record_that_does_not_read_leaves_the_rest_of_her_in_the_list(self):
         write_json(self.library.import_index("birch", "outfit"), {"imports": [

@@ -38,6 +38,8 @@ class Repository:
         self._checks = {}
         self._verified = None
         self._default = None
+        self._worn = {}  # look id -> the character who wears it
+        self._shown = {}  # character id -> the id of the package whose body the renderer last showed her in
 
     def _current(self, cid):
         """Whether the catalog and cid's files, or with None every character's, are as last read."""
@@ -102,6 +104,7 @@ class Repository:
             entries.append((entry, check.package, refusal))
         self._checks, self._damaged, self._entries = checks, damaged, entries
         self._default = snapshot.get("default_character")
+        self._worn = {entry["id"]: entry["worn_by"] for entry in snapshot["characters"] if "worn_by" in entry}
         self._verified = None if any(c.error and not c.broken for c in checks.values()) else (paths, stamps)
 
     def library(self):
@@ -109,13 +112,31 @@ class Repository:
         return Library(self.catalog.parent, catalog_name=self.catalog.name)
 
     def entries(self):
-        """(catalog row, package or None, why there is none) of every character."""
+        """(catalog row, package or None, why there is none) of every character and every look worn by one."""
         self._refresh()
         return self._entries
 
     def ids(self):
         self._refresh()
-        return sorted(self._checks)
+        return sorted(self._checks.keys() - self._worn.keys())
+
+    def worn(self, cid):
+        """The packages of the user's models cid can wear as a look."""
+        self._refresh()
+        return [check.package for look, by in self._worn.items() if by == cid and (check := self._checks[look]).package]
+
+    def show(self, cid, body_id):
+        """The renderer shows cid in the body of the package body_id: her own, or one of worn."""
+        self._shown[cid] = body_id
+
+    def body(self, cid):
+        """The package whose body cid has now, for what moves her; package has her words and her voice."""
+        self._refresh()
+        return self.package(self._body_id(cid))
+
+    def _body_id(self, cid):
+        shown = self._shown.get(cid)
+        return shown if self._worn.get(shown) == cid and self._checks[shown].package else cid
 
     def available(self, cid):
         self._refresh(cid)
@@ -129,8 +150,8 @@ class Repository:
         return cid in self._checks
 
     def motion_titles(self, cid):
-        """{action id: the name the user gave it} of cid's motions."""
-        return self.library().motion_titles(cid) if self.catalog is not None else {}
+        """{action id: the name the user gave it} of the motions of the body cid has now."""
+        return self.library().motion_titles(self._body_id(cid)) if self.catalog is not None else {}
 
     def tabled_motions(self, cid):
         """character_library.Library.tabled_motions of cid."""
@@ -198,7 +219,7 @@ class Repository:
 
     def named_cards(self):
         self._refresh()
-        return {cid: check.card for cid, check in sorted(self._checks.items()) if check.package}
+        return {cid: check.card for cid, check in sorted(self._checks.items()) if check.package and cid not in self._worn}
 
     def names(self):
         return list(dict.fromkeys(name for card in self.named_cards().values() for name in

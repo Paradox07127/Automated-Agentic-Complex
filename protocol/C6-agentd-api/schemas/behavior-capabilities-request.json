@@ -5,6 +5,11 @@
       "type": "string",
       "minLength": 1
     },
+    "body_id": {
+      "type": "string",
+      "minLength": 1,
+      "description": "the package whose body she shows: her own id, or that of the user's model she wears as a look"
+    },
     "capabilities": {
       "type": "object",
       "additionalProperties": {
@@ -17,12 +22,14 @@
   },
   "required": [
     "character_id",
+    "body_id",
     "capabilities",
     "body_state"
   ],
   "examples": [
     {
       "character_id": "birch",
+      "body_id": "birch",
       "capabilities": {
         "sit": true
       },

@@ -4,12 +4,11 @@ import { BridgeFailure } from '../../common/bridge.ts';
 import type { ActionPlayed, ActionRow, Stats } from '../../common/c3.ts';
 import { decodePlaylist, motionID, SPEEDS } from '../../common/character.ts';
 import { isObject } from '../../common/json.ts';
-import { modValues, SETTING_ROWS, settingRows } from '../../common/looks.ts';
+import { modValues, SETTING_ROWS } from '../../common/looks.ts';
 import { chainRefused, chainRejected, playChainArg } from '../../common/motion-chain.ts';
 import type { OpAnswer } from '../../common/op-types.ts';
 import type { EventSource } from '../../common/page.ts';
 import { PlaylistPlayer } from '../../common/playlist.ts';
-import { withSettings } from '../../common/settings.ts';
 import { configStore } from '../config-store.ts';
 import {
   ActionFailure, type ActionProgress, type ActionSpeed, type HostLink, type MotionEdits, type TransportOp,
@@ -23,7 +22,7 @@ import { asObject, errorText } from '../../../../../protocol/ui-bridge/values.mt
 
 /** What the ops need of the host link. */
 export type AvatarHost = Pick<HostLink, 'hello' | 'hidden' | 'currentCharacter' | 'currentAppearance' | 'appearances'
-  | 'layers' | 'hiddenLayers' | 'lastStats' | 'lastPipeline' | 'stopSpeech' | 'actions' | 'playAction' | 'stopAction' | 'playListed'
+  | 'dressed' | 'layers' | 'hiddenLayers' | 'lastStats' | 'lastPipeline' | 'stopSpeech' | 'actions' | 'playAction' | 'stopAction' | 'playListed'
   | 'saveMotionEdits' | 'saveSwitches' | 'playChain' | 'on' | 'controlAction' | 'actionProgress' | 'livePlays' | 'linked'>;
 
 /** protocol.ts `AvatarStats`. */
@@ -91,7 +90,7 @@ function playlistOf(ctx: OpsContext): PlaylistHost {
       const { player } = followCharacter(ctx, made);
       player.received(m.play_id, m.phase);
       const next = m.phase === 'started' ? player.next : null;
-      if (next !== null && made.character !== null) ctx.dances?.ahead(made.character, next);
+      if (next !== null && made.character !== null) ctx.dances?.ahead(link.dressed(made.character), next);
     });
     playlistHosts.set(link, made);
   }
@@ -245,8 +244,8 @@ export function avatarOps(ctx: OpsContext): PageOps {
     'avatar.actions': () => bridged(async () => {
       const character = current(), table = await link.actions(character);
       const own = await motionEdits(character).catch(() => null);
-      const switches = { ...table.switches, ...own?.switches, ...settingRows(configStore.read(ctx.config.path) ?? {}) };
-      return table.actions.map((a) => {
+      const switches = { ...table.switches, ...own?.switches };
+      return table.actions.filter((a) => !Object.hasOwn(SETTING_ROWS, a.id)).map((a) => {
         const row: OpAnswer<'avatar.actions'>[number] = { id: a.id, label: own?.titles[a.id] ?? a.name, enabled: switches[a.id] ?? a.default_enabled ?? true, section: a.section,
           trigger: a.trigger === '' ? null : a.trigger, durationS: own?.durations[a.id] ?? a.duration,
           missingReason: a.missing, playable: playsAlone(a) };
@@ -312,17 +311,8 @@ export function avatarOps(ctx: OpsContext): PageOps {
       // Each save waits for the one before it, so she gets the table agentd answered last.
       return switchTurn(async () => {
         const character = sameCharacter(expected, current());
-        const rows = Object.fromEntries(Object.entries(changes).filter(([id]) => Object.hasOwn(SETTING_ROWS, id)));
-        if (Object.keys(rows).length > 0) {
-          const values = Object.fromEntries(Object.entries(rows).map(([id, on]) => [SETTING_ROWS[id]!, on]));
-          configStore.update(ctx.config.path, (doc) => withSettings(doc, values));
-          ctx.settingsChanged(Object.keys(values));
-          link.saveSwitches(character, rows).catch((e: unknown) => ctx.log(`switches of ${character} not sent: ${errorText(e)}`));
-        }
-        const motions = Object.fromEntries(Object.entries(changes).filter(([id]) => !Object.hasOwn(rows, id)));
-        if (Object.keys(motions).length === 0) return { switches: rows, adjusted: [] };
-        const { switches, adjusted } = await motionEdits(character, { switches: motions });
-        return { switches: { ...switches, ...rows }, adjusted: adjusted.map(({ key, reason }) => ({ id: key, reason })) as OpAnswer<'avatar.setActionSwitches'>['adjusted'] };
+        const { switches, adjusted } = await motionEdits(character, { switches: changes });
+        return { switches, adjusted: adjusted.map(({ key, reason }) => ({ id: key, reason })) as OpAnswer<'avatar.setActionSwitches'>['adjusted'] };
       });
     },
     'avatar.modSettings.get': ([o]) => {

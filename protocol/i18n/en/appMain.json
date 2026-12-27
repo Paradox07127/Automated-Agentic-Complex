@@ -241,6 +241,7 @@
     "chooseAudioMessage": "Choose the audio file to play in sync with this dance",
     "importFiles": "Choose What to Import",
     "standIn": "{{name}}’s Operator Pack can’t be used, so {{other}} is here for now. See the Operator page for what to do",
+    "lookLost": "The look “{{name}}” can’t be used, so the original look is back. See the Operator page for what to do",
     "dances_one": "{{count}} dance",
     "dances_other": "{{count}} dances"
   },

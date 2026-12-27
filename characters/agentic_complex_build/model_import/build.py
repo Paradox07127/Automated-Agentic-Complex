@@ -291,8 +291,9 @@ def move_clips(work, fit, before, contacts):
     work.write(name, manifest); work.write(manifest['rig']['file'], dict(work.rig, nodes=fit.rest))
 
 
-def write(base, model, character, name, card, out, version='1.0.0', tell=lambda stage: None):
-    """Write the package of `model` from the Package `base` to the file `out`; returns the report: what each piece was taken for, and why."""
+def write(base, model, character, name, card, out, version='1.0.0', lore=None, voice=None, worn=False, tell=lambda stage: None):
+    """Write the package of `model` from the Package `base` to the file `out`; returns the report: what each piece was taken for, and why.
+    lore: its lore file's content, None for none; voice: the voice component of `base` it speaks with; worn: it is a look of `base`, not a character of its own."""
     tell('textures'); chains.grow(model); decisions = parts.decide(model)
     with tempfile.TemporaryDirectory(prefix='model-import-') as folder:
         work = Copy(package_copy.overlay_stage(base, Path(folder)/'stage')); entry = work.entry
@@ -323,16 +324,16 @@ def write(base, model, character, name, card, out, version='1.0.0', tell=lambda 
         retold(work, character, model, fit, contacts, list(names.values())); switches.write(work, dict(id='default'), settings, segments); cloth.write(work, model, fit); move_clips(work, fit, before, contacts)
         body = clip_measure.Body(work.root); work.write(clip_measure.WALKS, clip_measure.stops(body, body.read(clip_measure.WALKS), anew=True))
         definition = dict(schema='endfield-character-definition', schema_version=1, id=character, version=version, display=dict(name={'zh-Hans': name}), aliases=[],
-                          origin=dict(kind='model', base=base.id, author=model.info.author, version=model.info.version, license=model.info.license),
+                          origin=dict(kind='model', base=base.id, author=model.info.author, version=model.info.version, license=model.info.license, **(dict(worn_by=base.id) if worn else {})),
                           capabilities=[c for c in base.capabilities if c.startswith(('motion.', 'render.', 'persona.'))],
                           components=dict(persona=dict(card=dict(file='persona/card.json'), lore=dict(file='persona/lore.json')),
                                           render=dict(native_bundle=dict(file=work.native_name))))
+        if voice is not None:definition['components']['voice'] = voice
         if (picture := model.info.thumbnail) is not None:
             shown = 'ui/head'+('.png' if picture.startswith(b'\x89PNG') else '.jpg'); work.place(shown).write_bytes(picture)
             definition['components']['ui'] = dict(head=dict(file=shown), portrait=dict(file=shown))
         for path, doc in ((work.source_name, work.source), (work.graph_name, work.graph), (work.palette_name, work.palette), (work.pack_name, work.pack),
-                          ('character.json', definition), ('persona/card.json', dict(card, name=name)),
-                          ('persona/lore.json', dict(budget_tokens=0, entries=[]))):
+                          ('character.json', definition), ('persona/card.json', card), ('persona/lore.json', lore or dict(budget_tokens=0, entries=[]))):
             work.write(path, doc)
         tell('package'); work.place(entry['vulkan_frame']['file']).write_bytes(vulkan_frame.rebuild(work.root, entry, work.put))
         container.write(out, {n: p if (p := work.stage/n).is_file() else (work.root/n).read_bytes() for n in package_format.package_files(work.root)})

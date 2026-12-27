@@ -55,7 +55,7 @@ test('a renderer that connects again is hidden, paused and dressed as the one be
   const reports = rendererReports({ agentd: { request: async (_m, path, json) => {
     if (path === '/behavior/capabilities') puts.push(json);
     return { status: 200, body: Buffer.from('{"switches":{},"links":{},"motion_overrides":{"blend_in":{}}}') };
-  } }, agentdRunning: () => true, withBodyState: (put) => put(null), weaponHidden: () => false, settings: () => ({ touch_regions: false }), log: () => {}, motionEdits: () => {} });
+  } }, agentdRunning: () => true, withBodyState: (put) => put(null), weaponHidden: () => false, settings: () => ({ touch_regions: false }), log: () => {}, dressed: (c) => c, motionEdits: () => {} });
   const remembered = { hiddenLayers: () => null, modSettings: () => ({ default: { tail: 1 } }), switches: () => ({ wave: false }) };
   await withLink({ ...reports.options, remembered }, async (link) => {
     link.on(reports.linkEvent);
@@ -75,6 +75,22 @@ test('a renderer that connects again is hidden, paused and dressed as the one be
       assert.ok(await until(2, () => !link.connected));
     }
     assert.equal(puts.length, 2);
+  });
+});
+
+test('a renderer that could not load the model she wears is not taken, and she is to have her own look', async () => {
+  const lost: unknown[] = [];
+  await withLink({ worn: { by: (id) => (id === 'robe' ? 'aster' : null), lost: (...a) => lost.push(a) } }, async (link) => {
+    const failed: unknown[] = [];
+    link.on((e) => { if (e.kind === 'character' && e.event.kind === 'failed') failed.push(e.event.id); });
+    const a = new FakeAvatar(link);
+    a.send({ type: 'hello', role: 'avatar', pid: 99, protocol: 3, character: 'cedar', capabilities: [], fallback: { requested: 'robe', code: 'load_failed' } });
+    assert.ok(await until(2, () => lost.length === 1));
+    link.rendererFailed('robe', { code: 'load_failed' });
+    link.rendererFailed('robe', { code: 'host_exit' });
+    assert.deepEqual([link.connected, link.currentCharacter, lost, failed],
+      [false, null, [['aster', 'robe', { code: 'load_failed' }, true], ['aster', 'robe', { code: 'load_failed' }, true]], ['aster']]);
+    a.close();
   });
 });
 

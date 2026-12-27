@@ -35,9 +35,9 @@ const PACKAGES: PackageCandidate[] = [
 ];
 
 const BASES: ModelBase[] = [
-  { id: 'si', name: '祀', usable: false, reason: 'outdated', lacks: [] },
-  { id: 'voice_a', name: '佩丽卡', usable: true, reason: null, lacks: [] },
-  { id: 'cedar', name: '陈千语', usable: false, reason: 'no_material', lacks: ['glass', 'overlay'] },
+  { id: 'si', name: '祀', usable: true, reason: null, lacks: [], voice: true },
+  { id: 'voice_a', name: '佩丽卡', usable: true, reason: null, lacks: [], voice: false },
+  { id: 'cedar', name: '陈千语', usable: false, reason: 'no_material', lacks: ['glass', 'overlay'], voice: true },
 ];
 const VRM: HeldModel = {
   format: 'vrm1', members: ['clip.vrm'], member: 'clip.vrm',
@@ -61,7 +61,8 @@ const BLANK = { identity: '', personality: '', relationship: '', tone_rules: [],
 /** A dropped file by its name alone: a song beside one motion is its music, and what is no motion is a mod. */
 function dropped(files: File[]): HeldFile[] {
   const names = files.map((f) => f.name), song = names.find((n) => /\.(wav|mp3)$/i.test(n)), rest = names.filter((n) => n !== song);
-  return rest.map((file, index) => {
+  return rest.map((file, index): HeldFile => {
+    if (/\.(vrm|pmx)$/i.test(file)) return { index, file, kind: 'model', also: [], model: { ...VRM, members: [file], member: file, base: 'si' }, error: null };
     const motion = /\.(bvh|glb|gltf|vrma|fbx)$/i.test(file);
     return { index, file, kind: motion ? 'motion' : 'outfit', also: [], model: null, error: null, ...(motion && song && rest.length === 1 && { bgm: song }),
       ...(/\.(glb|fbx)$/i.test(file) && { takes: ['Idle', 'Wave', 'Walk'].map((name, i) => ({ index: i, name, durationS: 2.4 + 3 * i })) }) };
@@ -97,7 +98,7 @@ export function fakeCharacterImport({ progressed, importMotion }: ReturnType<typ
     }) };
   };
   type Request = { step: string; task?: string; rebuild?: string; folder?: boolean; name?: string; items?: { index: number; replace: boolean }[];
-    index?: number; as?: string; music?: boolean; takes?: number[] };
+    index?: number; as?: string; look?: boolean; base?: string; music?: boolean; takes?: number[] };
   const run = async (r: Request, files?: File[]) => {
     if (r.step === 'cancel') {
       if (converting === null || converting.task !== r.task) return { ok: false };
@@ -107,7 +108,7 @@ export function fakeCharacterImport({ progressed, importMotion }: ReturnType<typ
     if (r.step === 'inspect' && r.task === undefined) {
       if (r.folder !== undefined) return { ok: true, drop: 'picked' };
       if (files) return inspected({ files: dropped(files), packages: [] });
-      const again = mine.find((c) => c.id === r.rebuild);
+      const again = mine.find((c) => c.id === r.rebuild) ?? outfit.models.find((m) => m.id === r.rebuild);
       return again ? inspected({ files: [SOURCE], packages: [] }, again.id) : inspected({ files: [], packages: PACKAGES });
     }
     if (last === null || last.task !== r.task) return refuse('scan_gone', '识别结果已失效，请重新导入');
@@ -122,7 +123,7 @@ export function fakeCharacterImport({ progressed, importMotion }: ReturnType<typ
     const conversion = (converting = { task: r.task!, stopped: false });
     return progressed('package', r.name!, still ? 0 : 8000, () => {
       if (conversion.stopped) return refuse('cancelled');
-      return { ok: true, id: rebuild, name: r.name!, leftOut: [] };
+      return { ok: true, id: rebuild ?? (r.look ? outfit.makeModel(r.base!, r.name!) : 'imported_model'), name: r.name!, leftOut: [] };
     }, () => conversion.stopped).catch(busyReply).finally(() => (converting = null));
   };
   const binding = (id: string) => ({ character_id: id, revision: 1, voice: null, motion: { driver: 'game', source: 'global' },

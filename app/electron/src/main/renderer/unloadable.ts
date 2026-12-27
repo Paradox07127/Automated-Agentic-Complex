@@ -5,7 +5,8 @@ import type { Failure } from '../../common/c3.ts';
 import type { CharacterEvent } from '../../common/switch.ts';
 import { readCatalogDocument } from '../catalog.ts';
 
-const PACKAGE_CODES: ReadonlySet<string> = new Set(errors.errors.filter((e) => 'package' in e).map((e) => e.code));
+/** The failures that are the package's own: it loads at no later try either. */
+export const PACKAGE_CODES: ReadonlySet<string> = new Set(errors.errors.filter((e) => 'package' in e).map((e) => e.code));
 
 /** The package file `catalog` names for a character now; null for none or an unreadable catalog. */
 export const catalogPackage = (catalog: string) => (id: string): string | null => {

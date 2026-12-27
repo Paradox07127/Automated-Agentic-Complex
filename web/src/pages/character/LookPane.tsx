@@ -7,7 +7,6 @@ import { AgentdCallError } from '../../bridge/agentd';
 import { ROSTER_KEY } from '../../data/roster';
 import { Btn, ErrBar, Fold, Pill, SecHead, SRow, Switch } from '../../ui';
 import { FitAdd, FitCell, MicroLabel, SelPlate } from '../../ui/game';
-import { useAppTheme } from './useAppTheme';
 import { Confirm, type Toast } from '../../shell/feedback';
 import { outfitImportWarning } from './labels';
 import { readModSettings, type ModSettingRow } from './modSettingsTable';
@@ -19,9 +18,8 @@ import type { NewOutfit, OutfitImport } from './useOutfitImport';
 import type { ImportState } from '../../../../protocol/ui-bridge/motion.mts';
 import imp from './LookImport.module.css';
 import styles from './LookPane.module.css';
-import rowStyles from '../../ui/PaneRow.module.css';
 
-export type LookTab = 'look' | 'weapon' | 'mod';
+export type LookTab = 'look' | 'mod';
 
 interface LookPaneProps {
   tab: LookTab;
@@ -41,6 +39,8 @@ interface LookPaneProps {
   outfit: OutfitImport;
   /** Opens the import window; `folder` picks a folder where the picker cannot take both. */
   onImport: (folder?: boolean) => void;
+  /** Makes a look of the user's own model again from its kept file. */
+  onRebuild: (l: CharacterAppearance) => void;
   landed: NewOutfit | null;
   onDismiss: () => void;
   importing: ImportState;
@@ -138,8 +138,7 @@ function Warns({ name, warnings }: { name: string; warnings: string[] }) {
 export function LookPane(p: LookPaneProps) {
   const { t } = useTranslation(['character', 'common']);
   const { outfit, importing } = p;
-  const theme = useAppTheme();
-  const [removeLook, setRemoveLook] = useState<Pick<CharacterAppearance, 'id' | 'name'> | null>(null);
+  const [removeLook, setRemoveLook] = useState<Pick<CharacterAppearance, 'id' | 'name' | 'ownModel'> | null>(null);
   const [picked, setPicked] = useState<{ id: string; over: string } | null>(null);
   const [removeOf, setRemoveOf] = useState(p.character);
   if (removeOf !== p.character) {
@@ -166,13 +165,14 @@ export function LookPane(p: LookPaneProps) {
     reread();
     return getBridge().character.onLooks((e) => e.character === p.character && reread());
   }, [qc, p.character]);
+  const unusable = (l: CharacterAppearance) => (l.damaged ? t(l.outdated ? 'manage.tag.outdated' : 'manage.tag.damaged') : l.loadFailure ? t('manage.tag.unloadable') : null);
   const sub = (l: CharacterAppearance) =>
-    l.kind === 'imported' && p.modsUnreadable
+    l.kind === 'imported' && !l.ownModel && p.modsUnreadable
       ? t('look.unreadable')
-      : [l.desc, l === worn && p.mods ? t('look.switchCount', { count: p.mods.length }) : '', l.importedAt != null ? t('look.importedOn', { date: monthDay(l.importedAt) }) : '']
+      : [unusable(l), l.desc, l === worn && p.mods ? t('look.switchCount', { count: p.mods.length }) : '', l.importedAt != null ? t('look.importedOn', { date: monthDay(l.importedAt) }) : '']
           .filter(Boolean)
           .join(' · ');
-  const deleteKey = (l: Pick<CharacterAppearance, 'id' | 'name'>) => (
+  const deleteKey = (l: Pick<CharacterAppearance, 'id' | 'name' | 'ownModel'>) => (
     <Btn size="sm" loading={outfit.removing && removingId === l.id} disabled={outfitBusy || importing.running} disabledReason={outfit.removing ? t('look.removing') : t('heads.importing')} onClick={() => setRemoveLook(l)}>
       {outfit.removing && removingId === l.id ? t('look.deleting') : t('look.delete')}
     </Btn>
@@ -213,13 +213,13 @@ export function LookPane(p: LookPaneProps) {
                       thumb={l.thumb}
                       label={l.name}
                       source={imported ? 'imported' : 'own'}
-                      mark={imported ? 'MOD' : undefined}
-                      pending={imported && (p.modsUnreadable || (l.warnings?.length ?? 0) > 0)}
+                      mark={l.ownModel ? t('manage.own') : imported ? 'MOD' : undefined}
+                      pending={unusable(l) !== null || (imported && !l.ownModel && p.modsUnreadable) || (l.warnings?.length ?? 0) > 0}
                       pressed={l.id === p.lookId}
                       i={i}
                       onClick={() => {
                         setPicked({ id: l.id, over: p.lookId });
-                        p.onWear(l);
+                        if (unusable(l) === null) p.onWear(l);
                       }}
                     />
                   </div>
@@ -269,6 +269,11 @@ export function LookPane(p: LookPaneProps) {
                             {t('operator.tab.mods')}
                           </Btn>
                         )}
+                        {shown.ownModel && (
+                          <Btn size="sm" disabled={keyOff != null} disabledReason={keyOff ?? undefined} onClick={() => p.onRebuild(shown)}>
+                            {t('manage.rebuild')}
+                          </Btn>
+                        )}
                         {deleteKey(shown)}
                       </>
                     )
@@ -281,16 +286,9 @@ export function LookPane(p: LookPaneProps) {
                 )}
               </div>
             )}
+            {p.weaponShown !== undefined && <SRow id="weapon" title={t('look.showWeapon')} tone="dark" control={<Switch label={t('look.showWeapon')} checked={p.weaponShown} onChange={p.onWeapon} />} />}
           </div>
         </>
-      )}
-      {p.tab === 'weapon' && p.weaponShown !== undefined && (
-        <div className={styles.scroll}>
-          <SecHead title={t('look.weapon')} />
-          <div className={`${styles.list} ${styles.plate}`} data-theme={theme ?? 'dark'}>
-            <SRow id="weapon" title={t('look.showWeapon')} className={rowStyles.row} control={<Switch label={t('look.showWeapon')} checked={p.weaponShown} onChange={p.onWeapon} />} />
-          </div>
-        </div>
       )}
       {p.tab === 'mod' && p.mods && (
         <>
@@ -304,7 +302,7 @@ export function LookPane(p: LookPaneProps) {
           danger
           tail="del"
           title={t('look.removeTitle', { name: removeLook.name })}
-          note={t('look.removeNote')}
+          note={t(removeLook.ownModel ? 'look.removeModelNote' : 'look.removeNote')}
           confirmLabel={t('common:actions.delete')}
           onCancel={() => setRemoveLook(null)}
           onConfirm={() => {

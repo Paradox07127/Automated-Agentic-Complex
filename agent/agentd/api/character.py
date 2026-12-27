@@ -4,6 +4,7 @@ import logging
 import os
 
 import c1
+from character.looks import APPEARANCE_FIELDS
 from character.pack_rows import listed
 from character_library import DAMAGE, PackageError, package_failure, read_json
 from infra.platform import plain_path
@@ -62,7 +63,7 @@ def _expressions(package):
 
 def _listed(library, row, package, refusal):
     """One character of GET /characters."""
-    base = dict({key: row[key] for key in ("id", "version", "package")}, name=row.get("name") or row["id"], installed_at=None)
+    base = dict({key: row[key] for key in ("id", "version", "package", "worn_by") if key in row}, name=row.get("name") or row["id"], installed_at=None)
     with suppress(OSError): base["installed_at"] = (library.root / row["package"]).stat().st_mtime_ns // 10**6
     if package is None: return dict(base, unreadable={key: value for key, value in refusal.items() if key != "id"},
                                     own_model=library.import_index(row["id"], "model").exists())
@@ -77,6 +78,7 @@ def _listed(library, row, package, refusal):
         except UNREAD as error:
             LOG.warning("%s: %s not read: %r", package.id, name, error)
             return otherwise
+    entry["appearances"] = part("appearances", lambda: [{key: a[key] for key in APPEARANCE_FIELDS if key in a} for a in _presentation(package).get("appearances", [])], [])
     entry["stage"] = part("stage", lambda: listed(_presentation(package), "interaction", "stage.json"), False)
     entry["expressions"] = part("expressions", lambda: _expressions(package), [])
     entry["imports"] = part("imports", lambda: dict(zip(("outfits", "motions"), library.import_counts(package))), None)
@@ -246,7 +248,7 @@ class CharacterMixin:
             if any(not on and i not in known for i, on in body.get("switches", {}).items()):
                 return self.json(400, {"error": "unknown_action"})
             if "chain" in body:
-                package = self.server.characters.package(character)
+                package = self.server.characters.body(character)
                 if body["chain"]["package_key"] != package.key_text:
                     return self.json(409, {"error": "stale"})
                 try:

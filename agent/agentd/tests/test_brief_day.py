@@ -45,7 +45,7 @@ class BriefDayTest(unittest.TestCase):
             observation_paused=lambda: False, character_voice_enabled=True, speech=None, registry=Registry(),
             attention=None, spatial=SimpleNamespace(running=lambda: []),
             history_retention=lambda: None,
-            characters=SimpleNamespace(package=lambda cid: SimpleNamespace(root=root / 'no-package'), motion_titles=lambda cid: {}))
+            characters=SimpleNamespace(body=lambda cid: SimpleNamespace(root=root / 'no-package'), motion_titles=lambda cid: {}))
         self.switches = patch.dict(plugins.resolved, dict.fromkeys(plugins.DEFAULTS, False))
         self.switches.start()
         self.addCleanup(self.switches.stop)

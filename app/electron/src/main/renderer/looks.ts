@@ -2,14 +2,15 @@
 // sent once, and the bridge ops wait for the renderer's reply.
 import { i18n } from '../../common/i18n.ts';
 import type { AgentdApi } from '../../common/c6.ts';
+import type { WornModel } from '../../common/config.ts';
 import {
-  type ModReceipt, type ModValues, storedModSettings, settingRows, withModSettings, modArgument,
+  type AppearanceOption, type ModReceipt, type ModValues, storedModSettings, settingRows, withModSettings, modArgument,
 } from '../../common/looks.ts';
 import { savedAppearance, savedHiddenLayers, WEAPON } from '../../common/placement.ts';
 import { agentdSwitchPorts, type SwitchPorts } from '../../common/switch.ts';
 import { configStore } from '../config-store.ts';
 import { recordError } from '../log.ts';
-import { lastCharacter, readState, saveHiddenLayers, saveLastAppearance, saveLastCharacter } from '../placement/store.ts';
+import { forgetAppearance, lastCharacter, readState, saveHiddenLayers, saveLastAppearance, saveLastCharacter } from '../placement/store.ts';
 import { ActionFailure, type HostLink, type LinkEvent, type Remembered } from './link.ts';
 
 type LooksLink = Pick<HostLink, 'on' | 'currentCharacter' | 'currentAppearance' | 'appearances' | 'layers' | 'hiddenLayers'
@@ -64,6 +65,14 @@ export interface LooksOptions {
   link: LooksLink;
   supportDir: string;
   configPath: string;
+  /** The models of the user's that `character` wears as looks. */
+  worn(character: string): WornModel[];
+  /** The looks of her own package, which the renderer does not list while she wears a model. */
+  own(character: string): AppearanceOption[];
+  /** She loads the package of her remembered look; returns once she shows one. */
+  reload(): Promise<void>;
+  /** An import holds her. */
+  held(): boolean;
   log(line: string): void;
 }
 
@@ -126,12 +135,28 @@ export class AvatarLooks {
 
   /** Returns once the current character wears `id`; throws when she does not. */
   async setAppearance(id: string): Promise<void> {
-    const link = this.o.link, character = link.currentCharacter;
-    if (character === null || !link.appearances.some((a) => a.id === id)) throw failed(i18n.t('appMain:looks.noAppearance'));
+    const link = this.o.link, character = link.currentCharacter, models = character === null ? [] : this.o.worn(character);
+    const isModel = (look: string | null) => models.some((m) => m.id === look), inModel = isModel(link.currentAppearance);
+    if (character === null || !isModel(id) && !(inModel ? this.o.own(character) : link.appearances).some((a) => a.id === id)) throw failed(i18n.t('appMain:looks.noAppearance'));
     if (link.currentAppearance === id) return;
     if (link.appearanceSwitching) throw failed(i18n.t('appMain:looks.appearanceBusy'));
+    if (inModel || isModel(id)) return this.changePackage(character, id);
     const reason = await link.sendSetAppearance(id);
     if (link.currentCharacter !== character || link.currentAppearance !== id) throw failed(i18n.t('appMain:looks.appearanceFailed', { reason: said(reason) }));
+  }
+
+  /** From or to a model: another package, so she loads it as after an import. */
+  private async changePackage(character: string, id: string): Promise<void> {
+    const { link, supportDir } = this.o, before = lastAppearance(supportDir, character);
+    if (this.o.held()) throw failed(i18n.t('appMain:looks.appearanceBusy'));
+    saveLastAppearance(supportDir, character, id);
+    await this.o.reload();
+    if (link.currentCharacter === character && link.currentAppearance === id) return;
+    if (lastAppearance(supportDir, character) === id) {
+      if (before === null) forgetAppearance(supportDir, character);
+      else saveLastAppearance(supportDir, character, before);
+    }
+    throw failed(i18n.t('appMain:looks.appearanceFailed', { reason: said(null) }));
   }
 
   /** Shows or hides the weapon some motions put in her hands; returns once she reports it, and a failure leaves it as it was. */

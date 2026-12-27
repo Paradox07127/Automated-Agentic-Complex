@@ -11,6 +11,8 @@ const WARNINGS = ['setting_fixed:glow'];
 export function fakeOutfit(current: () => string, avatar: RuntimeSnapshot['avatar'], waiting: boolean) {
   const missing = new Map(waiting ? [['mod_ink', { id: 'mod_ink', name: '水墨外观', folder: false }], ['mod_rain', { id: 'mod_rain', name: '雨衣', folder: true }]] as const : []);
   const owners = new Set<string>(), made: CharacterAppearance[] = [];
+  /** The user's own models worn as looks, by whom. */
+  const models: { id: string; of: string; look: CharacterAppearance }[] = [];
   const mine = guardCharacter(current);
   const ops: Pick<AgenticComplexBridge['character'], 'outfitFolder' | 'removeOutfit'> = {
     outfitFolder: async (_, id) => {
@@ -21,6 +23,12 @@ export function fakeOutfit(current: () => string, avatar: RuntimeSnapshot['avata
     removeOutfit: async (c, id) => {
       mine(c);
       if (missing.delete(id as 'mod_ink')) return { ok: true, appearance: { id } };
+      const model = models.findIndex((m) => m.id === id);
+      if (model >= 0) {
+        models.splice(model, 1);
+        if (avatar.appearance === id) avatar.appearance = 'default';
+        return { ok: true, appearance: { id } };
+      }
       if (id !== OUTFIT.id || !owners.has(current())) {
         throw { code: 'not_imported', detail: `${current()} has no imported appearance ${id}` } satisfies BridgeError;
       }
@@ -33,6 +41,11 @@ export function fakeOutfit(current: () => string, avatar: RuntimeSnapshot['avata
     owners.add(current());
     return { ok: true as const, appearance: { id: OUTFIT.id, name: OUTFIT.name }, warnings: [...WARNINGS] };
   };
-  const looks = (id: string): CharacterAppearance[] => [...(owners.has(id) ? [{ ...OUTFIT, warnings: [...WARNINGS] }] : []), ...(id === current() ? made : [])];
-  return { ops, make, looks, missing };
+  const makeModel = (of: string, name: string) => {
+    const id = `model_${models.length + 1}`;
+    models.push({ id, of, look: { id, name, desc: 'Sample Studio', kind: 'imported', ownModel: true, importedAt: Date.parse('2026-12-26T12:00:00') } });
+    return id;
+  };
+  const looks = (id: string): CharacterAppearance[] => [...models.filter((m) => m.of === id).map((m) => m.look), ...(owners.has(id) ? [{ ...OUTFIT, warnings: [...WARNINGS] }] : []), ...(id === current() ? made : [])];
+  return { ops, make, makeModel, models, looks, missing };
 }

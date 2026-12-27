@@ -9,6 +9,11 @@ export interface CharacterAppearance {
   name: string;
   desc: string;
   kind?: 'original' | 'imported';
+  /** Imported only: a model of the user's own, a package of its own and no mod; `outdated`: it is to be rebuilt. */
+  ownModel?: boolean;
+  damaged?: boolean;
+  outdated?: 'rebuild';
+  loadFailure?: { code: string; detail?: string };
   /** Imported only: its import report's warning codes. */
   warnings?: string[];
   /** `agentic-complex-ui://app/characters/<id>/looks/<appearance id>.png`: a half-length thumbnail of her in it; absent when there is none. */
@@ -142,6 +147,8 @@ export interface ModelBase {
   usable: boolean;
   reason: 'no_material' | 'imported' | 'no_body' | 'damaged' | 'outdated' | null;
   lacks: string[];
+  /** She has a voice of her own, which a new character can take. */
+  voice: boolean;
 }
 
 /** A 3D model file as model_tool inspect read it; `thumbnail` is a data URL. */
@@ -183,7 +190,7 @@ type Refused = { ok: false; reason: string; detail?: string };
 /** `character.import`'s inspection: packages by candidate, every other file; `reason` `cancelled` also when a later one took its place. */
 export type ImportInspection = { ok: true; task: string; files: HeldFile[]; packages: PackageCandidate[] } | Refused;
 
-/** The character a model became; `notCarriedOver` names the imports a rebuilt one lost. */
+/** The character or, with `look`, the look of `base` a model became; `notCarriedOver` names the imports a rebuilt one lost. */
 export type ModelImportResult = { ok: true; id: string; name: string; leftOut: string[]; notCarriedOver?: string[]; notKept?: string[] } | Refused;
 
 /** What to inspect: the panel's choice (files, folders or both; with the `filesOrFolderPicker` capability off a folder when `folder`, else files), a drop on her by its token, the kept source of an installed
@@ -207,8 +214,9 @@ export type CharacterOps = ImportStateOps & {
   /** Installs the packages `items` of an inspection, in turn, an installed one replaced only where `replace`; the import events
    *  title each `第 i/N 个：名字`. */
   import(request: { step: 'start'; task: string; items: { index: number; replace: boolean }[] }): Promise<PackageInstallResult>;
-  /** Makes a character of the model `index`, outside the switch; a rebuild keeps her name. */
-  import(request: { step: 'start'; task: string; index: number; as: 'model'; name: string; base: string }): Promise<ModelImportResult>;
+  /** Makes a character of the model `index`, with what of `base` is in `copy`, or with `look` a look that `base` wears; outside the switch.
+   *  A rebuild keeps its name and what it is. */
+  import(request: { step: 'start'; task: string; index: number; as: 'model'; name: string; base: string; look?: boolean; copy?: ('persona' | 'voice')[] }): Promise<ModelImportResult>;
   /** Asks for the music of the motion `index` and answers its name. */
   import(request: { step: 'music'; task: string; index: number }): Promise<{ ok: true; bgm: string } | Refused>;
   /** Adds the motion (of a file with several, those of `takes`), with its music when `music`, or the appearance to the current character; `character_changed` when she is not `character`. */

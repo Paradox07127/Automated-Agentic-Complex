@@ -32,13 +32,19 @@ Once the first Operator is installed, she appears on the desktop by herself. For
 
 The app displays the model in the style of your other Operators. If a folder or ZIP contains several models, choose one under "Model File".
 
-- Under "Motions and Lighting From", choose an installed Operator. Operators made from your own models can't lend their motions. The list explains why any other Operator is unavailable.
+First choose "Import As":
+
+- **New Operator**: a separate Operator with memories and settings of her own. The Operator you choose in **Motions and Lighting From** lends her motions. Her persona is blank and she has no voice; turn on "Copy Persona" or "Copy Voice" to start with a copy of that Operator's. Later changes to one don't touch the other.
+- **Appearance**: an outfit for the Operator you choose in **Worn By**. She stays the same Operator, with the same persona, memories and voice; only her body changes. See [Appearance](look-and-motion.en.md).
+
+Operators made from your own models can't lend their motions. The list explains why any other Operator is unavailable. The rest:
+
 - Read the license first. If the file forbids changes, turn on "I have the right to use this model" only if you own the model or have the author's permission.
 - "Spring Bones" tells you whether the app detected bones that can sway. The app tries to add missing ones. Whether hair or a skirt moves with the Operator also depends on which parts are attached to those bones.
 - What the model can show or hide, such as a coat, glasses or a blush, becomes "Mod Switches" on the [Operator](app:character) page.
 - "Not Used" lists parts the app can't bring over, such as expressions that move textures.
 
-You can click "Cancel Import" during conversion. Once installation starts, you can no longer cancel. In Manage Operators, look for "Your own model". Click "Rebuild" to pick another motion source or convert again after an app update. The app keeps a copy of the model for rebuilding and removes that copy when you uninstall the Operator. Keep your original file.
+You can click "Cancel Import" during conversion. Once installation starts, you can no longer cancel. In Manage Operators, look for "Your own model". Click "Rebuild" to pick another motion source or convert again after an app update. One made as an appearance has "Rebuild" too: click it under "Outfits". The app keeps a copy of the model for rebuilding and removes that copy when you uninstall the Operator or delete the appearance. Keep your original file.
 
 ## The same Operator is already installed
 
@@ -60,7 +66,7 @@ Replacing doesn't touch her memories or your chats.
 Both are in [Manage Operators](app:character/manage).
 
 - Click "Export" to save an Operator Pack. Operators made from your own models can be rebuilt but can't be exported. Imported [appearances](look-and-motion.en.md), motions and music are included by default. Clear the ones you want to leave out. Shared [dances](mmd.en.md) and voices with reference audio are excluded.
-- **Uninstall**: deletes the Operator pack. Her memories, her settings and the appearances and motions you imported are kept by default; when you confirm, you can choose to delete them too. Click "Select" to uninstall several at once.
+- **Uninstall**: deletes the Operator pack and the appearances made for her from your own models. Her memories, her settings and the appearances and motions you imported are kept by default; when you confirm, you can choose to delete them too. Click "Select" to uninstall several at once.
 - **Undo**: after an import, an update, an uninstall, or a change to appearances or motions, click "···" of the Operator Pack in the overview to take the last change back. The pack, appearances, motions and switches are as they were; motions she generated or you kept do not come back once deleted. Only the last change can be undone, until the next one and for 7 days at most; the old pack takes disk space until then, and the menu says how much. Memories you deleted with her do not come back.
 
 ## Common problems

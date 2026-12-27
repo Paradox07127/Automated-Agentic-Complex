@@ -5,12 +5,17 @@ import type { AgentdApi } from '../common/c6.ts';
 import type { ChildState } from '../common/agentd.ts';
 import { BridgeFailure } from '../common/bridge.ts';
 import type { ArtKind } from '../common/character.ts';
+import type { AppearanceOption } from '../common/looks.ts';
 import type { AgentdResponses, CharactersResponse } from '../../../../web/src/bridge/agentd-routes.generated.ts';
 
-type Listed = CharactersResponse['characters'][number];
+export type Listed = CharactersResponse['characters'][number];
 /** One whose package agentd can read. */
 export type Character = Exclude<Listed, { unreadable: unknown }>;
 export type CharacterPreview = AgentdResponses['GET /characters/:character_id/preview'];
+
+/** The looks of the character's own package. */
+export const ownLooks = (c: Listed | undefined): AppearanceOption[] =>
+  (c !== undefined && 'appearances' in c ? c.appearances.map((a) => ({ ...a, name: a.name ?? a.id })) : []);
 
 const OFFLINE = () => new BridgeFailure('offline', 'agentd is unreachable');
 

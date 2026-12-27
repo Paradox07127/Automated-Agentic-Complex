@@ -45,6 +45,7 @@ BAD_FILE = (ValueError, LookupError, TypeError, AttributeError, ArithmeticError)
 DEVICES = re.compile("con|prn|aux|nul|com[0-9]|lpt[0-9]")
 CARD = dict(identity="", personality="", relationship="", knowledge=dict(knows="", does_not_know=""), tone_rules=[], catchphrases=[], do_dont=[], examples=[],
             post_history_instructions="")
+COPIES = ("persona", "voice")  # what a new character can take of its base beside the body's
 
 
 def failure(error):
@@ -146,13 +147,14 @@ def lent(package):
 def bases(library, wanted, current):
     snapshot = library.snapshot(); rows, motions = [], {}
     for entry in snapshot["characters"]:
-        name, lacks = entry["id"], []
+        if "worn_by" in entry: continue
+        name, lacks, voice = entry["id"], [], False
         try:
-            package = Package(library.root / entry["package"]); name = package.name
+            package = Package(library.root / entry["package"]); name, voice = package.name, package.voice_enabled
             reason, lends, motions[entry["id"]] = lent(package)
             lacks = sorted(wanted - lends) if reason is None else []
         except BAD_PACKAGE as error: reason = "outdated" if str(error) == OTHER_VERSION else "damaged"
-        rows.append(dict(id=entry["id"], name=name, usable=reason is None and not lacks, reason=reason or ("no_material" if lacks else None), lacks=lacks))
+        rows.append(dict(id=entry["id"], name=name, usable=reason is None and not lacks, reason=reason or ("no_material" if lacks else None), lacks=lacks, voice=voice))
     usable = [row["id"] for row in rows if row["usable"]]; current = current or snapshot.get("default_character")
     return rows, current if current in usable else max(usable, key=motions.get, default=None)
 
@@ -260,7 +262,12 @@ def taken(library):
         {path.name for top in ("packages", "user") if (library.root / top).is_dir() for path in (library.root / top).iterdir()}
 
 
-def convert(library, args, folder, source, member, name, base, character, version, replaces=None):
+def named(card, name):
+    """The persona card with name in every language."""
+    return dict(card, name=name, **({"i18n": {code: {key: value for key, value in said.items() if key != "name"} for code, said in card["i18n"].items()}} if "i18n" in card else {}))
+
+
+def convert(library, args, folder, source, member, name, base, character, version, worn, copies, replaces=None):
     progress = Progress().span(STAGES); progress("read", 0)
     if args.out.exists(): fail("output_already_exists", args.out)
     installed = library.package(base)
@@ -275,10 +282,13 @@ def convert(library, args, folder, source, member, name, base, character, versio
     with zipfile.ZipFile(keep / SOURCE, "w") as archive:
         for used in files.used: archive.writestr(used, files.file(used))
     part = folder / ("package" + SUFFIX)
-    report = content_module("model_import.build").write(package, model, character, name, CARD, part, version=version, tell=lambda stage: progress(stage, 0))
+    card, lore = (package.card(), read_json(package.resolve(package.lore_ref))) if "persona" in copies else (CARD, None)
+    report = content_module("model_import.build").write(package, model, character, name, named(card, name), part, version=version, lore=lore,
+                                                        voice=package.components.get("voice") if "voice" in copies else None, worn=worn,
+                                                        tell=lambda stage: progress(stage, 0))
     Package(part)
     write_json(keep / "imports.json", dict(schema=SCHEMA, name=name, member=member, base=dict(id=package.id, version=package.version),
-                                           author=model.info.author, license=model.info.license, may_change=model.info.may_change, version=version, replaces=replaces,
+                                           author=model.info.author, license=model.info.license, may_change=model.info.may_change, version=version, replaces=replaces, worn=worn, copies=copies,
                                            created_at=now()))
     args.out.parent.mkdir(parents=True, exist_ok=True)
     # Another run may have written it since.
@@ -301,7 +311,7 @@ def run_build(args):
     with working(args.scratch) as folder:
         held = holds(args.source, args.member)
         if held.kind != "model": fail("unsupported_model:member", args.member or args.source.name)
-        return convert(library, args, folder, args.source, held.member, name, args.base, args.id or new_id(library, name), args.version)
+        return convert(library, args, folder, args.source, held.member, name, args.base, args.id or new_id(library, name), args.version, args.worn, args.copy)
 
 
 def run_rebuild(args):
@@ -313,7 +323,7 @@ def run_rebuild(args):
     major, minor, patch = version_key(installed["version"])
     with working(args.scratch) as folder:
         return convert(library, args, folder, index.parent / SOURCE, kept["member"], kept["name"], args.base or kept["base"]["id"],
-                       args.character, "%d.%d.%d" % (major, minor, patch + 1), installed["package"])
+                       args.character, "%d.%d.%d" % (major, minor, patch + 1), kept.get("worn", False), kept.get("copies", []), installed["package"])
 
 
 def main(argv=None):
@@ -329,7 +339,10 @@ def main(argv=None):
         if command in ("build", "rebuild"):
             sub.add_argument("--base", required=command == "build", help="the installed character whose shaders, light and motions it takes")
             sub.add_argument("--out", type=Path, required=True, help="the new package file, on the volume of --scratch")
-        if command == "build": sub.add_argument("--name", required=True); sub.add_argument("--id"); sub.add_argument("--version", default="1.0.0")
+        if command == "build":
+            sub.add_argument("--name", required=True); sub.add_argument("--id"); sub.add_argument("--version", default="1.0.0")
+            sub.add_argument("--worn", action="store_true", help="a look of the base, not a character of its own")
+            sub.add_argument("--copy", action="append", default=[], choices=COPIES, help="take the base's persona and lore, or its voice, too")
     args = parser.parse_args(argv)
     done, failed = threading.Event(), None
     threading.Thread(target=watch, args=(SECONDS[args.command], done), daemon=True).start()

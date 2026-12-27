@@ -19,6 +19,7 @@ import type { CharacterEvent } from '../../common/switch.ts';
 import type { WindowPose } from '../../common/window-scene.ts';
 import { LineReader } from '../line-reader.ts';
 import { AvatarBody } from './body.ts';
+import { PACKAGE_CODES } from './unloadable.ts';
 import { errorText } from '../../../../../protocol/ui-bridge/values.mts';
 
 export const hostSocketPath = (supportDir: string, uid: number): string => runEndpoint(supportDir, 'avatar', 'mac', uid);
@@ -177,6 +178,13 @@ export interface LinkOptions {
   touchSettings?(): TouchSettings;
   /** config.json `sound_output_device`; empty: the system's default. */
   soundOutput?(): string;
+  /** The models a character wears as a look. The renderer shows such a package in her place and names it; everything past the link names her. */
+  worn?: {
+    /** Who wears the package `id`; null for a character's own. */
+    by(id: string): string | null;
+    /** `model` of `character` does not load: she is to have her own look. `restart`: no renderer runs, or one that shows someone else. */
+    lost(character: string, model: string, failure: Failure, restart: boolean): void;
+  };
   /** The character when `hello.character` is omitted or empty. */
   defaultCharacter?: () => string | null;
 }
@@ -287,7 +295,9 @@ export class HostLink {
   currentCharacter: string | null = null;
   currentAppearance: string | null = null;
   lastPipeline: A2c['pipeline'] | null = null;
-  /** Her appearances and outfit layers as she last reported them. */
+  /** The package the renderer shows the current character in: her own, or the model she wears. */
+  private shownPackage: string | null = null;
+  /** Her appearances and outfit layers as she last reported them; none while she wears a model. */
   appearances: AppearanceOption[] = [];
   layers: LayerOption[] = [];
   hiddenLayers: string[] = [];
@@ -379,8 +389,17 @@ export class HostLink {
     this.rendererRunning = false;
   }
 
-  /** The renderer launched as `character` failed before or after its hello, so a switch waiting for its hello ends at once. */
-  rendererFailed(character: string, { code, detail }: Failure): void {
+  private wearer(id: string): string { return this.options.worn?.by(id) ?? id; }
+
+  /** The package whose body `character` has: a motion, a dance and a preview are of a body, not of who she is. */
+  dressed(character: string): string {
+    return character === this.currentCharacter && this.shownPackage !== null ? this.shownPackage : character;
+  }
+
+  /** The renderer launched as the package `id` failed before or after its hello, so a switch waiting for its hello ends at once. */
+  rendererFailed(id: string, { code, detail }: Failure): void {
+    const character = this.wearer(id);
+    if (character !== id && PACKAGE_CODES.has(code)) return this.options.worn!.lost(character, id, { code, ...(detail !== undefined && { detail }) }, true);
     this.emit({ kind: 'character', event: { kind: 'failed', id: character, reason: code, ...(detail !== undefined && { detail }) } });
   }
 
@@ -466,12 +485,13 @@ export class HostLink {
     this.options.recordError?.({ component: 'renderer-link', code: 'host_message_rejected', message: text });
   }
 
-  private handle(m: A2cMessage, c: Connection): void {
+  private handle(received: A2cMessage, c: Connection): void {
     if (c.hello === null) {
       // The first message must be the hello.
-      if (m.type === 'hello') this.handshake(m, c);
+      if (received.type === 'hello') this.handshake(received, c);
       return;
     }
+    const m = 'character' in received && typeof received.character === 'string' ? { ...received, character: this.wearer(received.character) } as A2cMessage : received;
     const o = this.options;
     c.body.message(m);
     switch (m.type) {
@@ -559,10 +579,17 @@ export class HostLink {
     // The connected renderer keeps the link until its connection closes.
     if (this.conn) return this.close(c, 'refused: a renderer is connected');
     this.candidate = null;
+    const fallback = helloFallback(hello);
+    if (fallback !== null && this.wearer(fallback.requested) !== fallback.requested) {
+      const { requested, ...failure } = fallback;
+      this.close(c, `the model ${requested} did not load`);
+      return this.options.worn!.lost(this.wearer(requested), requested, failure, true);
+    }
     this.conn = c;
     c.hello = hello;
     c.watchdog = new Watchdog(now(), this.rendererStartedAt);
-    const character = this.currentCharacter = hello.character || this.options.defaultCharacter?.() || null;
+    this.shownPackage = hello.character || this.options.defaultCharacter?.() || null;
+    const character = this.currentCharacter = this.shownPackage && this.wearer(this.shownPackage);
     this.write(c, companionHello(this.options.pid, this.options.build, this.options.onSurfaceTrack !== undefined));
     if (this.hidden) this.command(c, { v: 1, type: 'set_visible', visible: false });
     else this.options.onAvatarShown?.();
@@ -572,7 +599,6 @@ export class HostLink {
     this.soundOutputChanged();
     if (this.allThrough || this.acting) this.sendPassThrough([]);
     this.options.log(`hello character=${character ?? ''} capabilities=${hello.capabilities.join(',')}`);
-    const fallback = helloFallback(hello);
     if (fallback !== null) this.options.log(`hello fallback requested=${fallback.requested} code=${fallback.code} detail=${fallback.detail ?? ''}`);
     this.emit({ kind: 'hello', hello });
     if (character === null) return;
@@ -588,7 +614,8 @@ export class HostLink {
 
   /** Her appearance and layer lists, as a hello or `character_changed` reports them. */
   private reportLooks(m: A2c['hello' | 'character_changed'], character: string, atHello: boolean): void {
-    const current = this.currentAppearance = m.appearance ?? null, options = this.appearances = m.appearances ?? [];
+    const model = this.shownPackage === character ? null : this.shownPackage;
+    const current = this.currentAppearance = model ?? m.appearance ?? null, options = this.appearances = model === null ? m.appearances ?? [] : [];
     this.emit({ kind: 'appearance', event: { kind: 'list', character, current, options, atHello } });
     const layers = this.layers = m.layers ?? [], hidden = this.hiddenLayers = m.hidden_layers ?? [];
     this.emit({ kind: 'layers', event: { kind: 'list', character, layers, hidden, atHello } });
@@ -596,9 +623,10 @@ export class HostLink {
 
   /** She shows `m.id`, `late` when the `set_character` had timed out. */
   private showsCharacter(m: A2c['character_changed'], late: boolean): void {
-    this.currentCharacter = m.id;
-    this.emit({ kind: 'character', event: { kind: late ? 'lateChanged' : 'changed', id: m.id } });
-    this.reportLooks(m, m.id, false);
+    this.shownPackage = m.id;
+    const id = this.currentCharacter = this.wearer(m.id);
+    this.emit({ kind: 'character', event: { kind: late ? 'lateChanged' : 'changed', id } });
+    this.reportLooks(m, id, false);
   }
 
   private showsLayers(hidden: string[]): void {
@@ -672,7 +700,8 @@ export class HostLink {
   private write(c: Connection, m: C2aMessage): boolean {
     let line: string;
     try {
-      line = encodeLine(m);
+      // capture_looks names the package it draws.
+      line = encodeLine('character' in m && typeof m.character === 'string' && m.type !== 'capture_looks' ? { ...m, character: this.dressed(m.character) } : m);
     } catch (e) {
       this.options.log(errorText(e));
       return false;
@@ -1029,18 +1058,19 @@ export class HostLink {
     return setTimeout(fn, seconds * 1000 * (this.options.timeScale ?? 1));
   }
 
-  /** Asks her to switch, or with `reload` to load the package of the one she shows again, with the character's remembered look; the reply or the LINK_TIMING.character timeout comes as a `character` event. */
+  /** Asks her to switch, or with `reload` to load the package of the one she shows again, with the character's remembered look, which may be a model she wears; the reply or the LINK_TIMING.character timeout comes as a `character` event. */
   sendSetCharacter(id: string, appearance: string | null, reload = false): boolean {
     const c = this.conn;
     if (c === null) return false;
-    const m: Omit<C2a['set_character'], 'req'> = { v: 1, type: 'set_character', id, ...(reload && { reload }) };
+    const shown = appearance !== null && this.options.worn?.by(appearance) === id ? appearance : id, model = shown !== id;
+    const m: Omit<C2a['set_character'], 'req'> = { v: 1, type: 'set_character', id: shown, ...(reload && shown === this.shownPackage && { reload }) };
     // Her list is the old package's.
-    if (reload) this.latestActions.delete(id);
-    if (appearance !== null) m.appearance = appearance;
-    const hidden = this.options.remembered?.hiddenLayers(id);
+    if (reload || shown !== this.shownPackage) this.latestActions.delete(id);
+    if (appearance !== null && !model) m.appearance = appearance;
+    const hidden = model ? null : this.options.remembered?.hiddenLayers(id);
     if (hidden) m.hidden_layers = hidden;
     // Every remembered appearance of the new character, left out when the line would not fit.
-    const mods = this.options.remembered?.modSettings(id) ?? {};
+    const mods = model ? {} : this.options.remembered?.modSettings(id) ?? {};
     if (Object.keys(mods).length > 0) {
       m.mod_settings = mods;
       if (Buffer.byteLength(JSON.stringify(m)) >= MAX_LINE) {
@@ -1052,6 +1082,11 @@ export class HostLink {
       if (answer?.type === 'character_changed') return this.showsCharacter(answer, false);
       const failure = answer?.type === 'character_change_failed' ? { reason: answer.reason, ...(answer.detail !== undefined && { detail: answer.detail }) }
         : { reason: r.ok ? '' : r.reason === 'timeout' ? 'switch_timeout' : lost(r.reason) };
+      if (model && PACKAGE_CODES.has(failure.reason)) {
+        const { reason: code, ...rest } = failure;
+        this.options.worn!.lost(id, shown, { code, ...rest }, false);
+        if (this.sendSetCharacter(id, null, true)) return;
+      }
       this.emit({ kind: 'character', event: { kind: 'failed', id, ...failure } });
     }, LINK_TIMING.character, ['character_changed', 'character_change_failed'], true);
   }

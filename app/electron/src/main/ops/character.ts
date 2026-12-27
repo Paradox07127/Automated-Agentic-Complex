@@ -27,12 +27,12 @@ import { storedModSettings, withModSettings } from '../../common/looks.ts';
 import type { SwitchOutcome } from '../../common/switch.ts';
 import { HOST, SCHEME } from '../../common/ui.ts';
 import { NotSentError } from '../agentd/client.ts';
-import { pickFolder, type PickKind, readState, saveLastAppearance, savePickFolder } from '../placement/store.ts';
+import { forgetAppearance, pickFolder, type PickKind, readState, saveLastAppearance, savePickFolder } from '../placement/store.ts';
 import { fileFilter, filesOrFolderProperties } from '../platform/index.ts';
 import { lastAppearance } from '../renderer/looks.ts';
 import { LiveFollow } from '../stream/follow.ts';
 import { readCatalogDocument } from '../catalog.ts';
-import type { Character, Roster } from '../roster.ts';
+import { type Character, type Listed, ownLooks, type Roster } from '../roster.ts';
 import { type AvatarHost, LIBRARY, libraryMotion, MOTION_EDITS } from './avatar.ts';
 import type { OpsContext, PageOps } from './context.ts';
 import type { OpAnswer } from '../../common/op-types.ts';
@@ -254,7 +254,7 @@ export function importMotion(ctx: OpsContext, choose: () => Promise<{ source: st
       for (const [i, { title, args }] of parts.entries()) {
         if (signal.aborted) break;
         try {
-          actions.push(await newMotion(ctx, character, await run(ctx, 'motion_tool', ['import', ...forHer(library, character), '--source', source,
+          actions.push(await newMotion(ctx, character, await run(ctx, 'motion_tool', ['import', ...forHer(library, ctx.avatar.dressed(character)), '--source', source,
             ...(bgm === null ? [] : ['--bgm', bgm]), ...args, ...(actions.length > 0 ? ['--same-change'] : [])],
           (p) => {
             if (conversion) conversion.installing = p.stage === 'publish';
@@ -355,18 +355,35 @@ function readDoc(...parts: string[]): unknown {
   }
 }
 
-/** The appearances and weapon the renderer reported of `c`; nothing while it shows another character. */
-function looksOf(ctx: OpsContext, root: string, c: Character): Json {
+/** She leaves the model she wears as a look for her own package's first look. */
+async function takeOffModel(ctx: OpsContext, character: string): Promise<void> {
+  forgetAppearance(ctx.config.supportDir, character);
+  await reloadAvatar(ctx);
+}
+
+/** A model of the user's as a look of the character `of`. */
+function modelLook(ctx: OpsContext, root: string, of: string, m: Listed): Json {
+  const look = { id: m.id, name: m.name, desc: '', kind: 'imported', ownModel: true, ...(m.installed_at !== null && { importedAt: m.installed_at }) };
+  if ('unreadable' in m) return { ...look, damaged: true, ...(m.unreadable.code === 'package_of_another_version' && { outdated: 'rebuild' }) };
+  const loadFailure = ctx.library.unloadable(m.id, m.package);
+  const { default: thumb } = ctx.lookThumbs.urls({ of, character: m.id, package: join(root, ...m.package.split('/')), overlay: null, looks: [{ id: 'default' }] });
+  return { ...look, ...(m.origin && { origin: m.origin }), ...(loadFailure && { loadFailure }), ...(thumb && { thumb }) };
+}
+
+/** What `c` can wear, the looks of her package and then the `models` of the user's, and the weapon the renderer reported; nothing
+ *  while it shows another character. */
+function looksOf(ctx: OpsContext, root: string, c: Character, models: Listed[]): Json {
   const avatar = ctx.avatar;
   if (avatar.currentCharacter !== c.id) return {};
-  const thumbs = ctx.lookThumbs.urls({ character: c.id, package: join(root, ...c.package.split('/')), overlay: c.overlay,
-    looks: avatar.appearances.map((a) => ({ id: a.id, kind: a.kind })) });
+  const own = models.some((m) => m.id === avatar.currentAppearance) ? ownLooks(c) : avatar.appearances;
+  const thumbs = ctx.lookThumbs.urls({ of: c.id, character: c.id, package: join(root, ...c.package.split('/')), overlay: c.overlay,
+    looks: own.map((a) => ({ id: a.id, kind: a.kind })) });
   const imported = new Map(c.outfits.map((o) => [o.id, Date.parse(o.created_at)]));
-  const missing = avatar.appearances.length === 0 ? [] : c.outfits.filter((o) => !avatar.appearances.some((a) => a.id === o.id));
-  const appearances = avatar.appearances.map((a) => ({ id: a.id, name: a.name, desc: a.desc ?? '', ...(a.kind && { kind: a.kind }),
+  const missing = own.length === 0 ? [] : c.outfits.filter((o) => !own.some((a) => a.id === o.id));
+  const appearances = own.map((a) => ({ id: a.id, name: a.name, desc: a.desc ?? '', ...(a.kind && { kind: a.kind }),
     ...(a.kind === 'imported' && { warnings: c.warnings[a.id] ?? [] }), ...(thumbs[a.id] && { thumb: thumbs[a.id] }),
     ...(a.kind === 'imported' && imported.get(a.id) && { importedAt: imported.get(a.id) }) }));
-  return { appearances, ...(avatar.layers.some((l) => l.id === WEAPON) && { weaponShown: !avatar.hiddenLayers.includes(WEAPON) }),
+  return { appearances: [...appearances, ...models.map((m) => modelLook(ctx, root, c.id, m))], ...(avatar.layers.some((l) => l.id === WEAPON) && { weaponShown: !avatar.hiddenLayers.includes(WEAPON) }),
     ...(missing.length > 0 && { missingOutfits: missing.map(({ id, name, folder }) => ({ id, name, folder })) }) };
 }
 
@@ -515,7 +532,7 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
     return replying(() => ctx.switcher.hold(async () => {
       // Read while held, so no switch can start between the read and the tool.
       const library = libraryDir(ctx), character = await expectCurrent(ctx, expected);
-      const result = await body(forHer(library, character));
+      const result = await body(forHer(library, ctx.avatar.dressed(character)));
       if (reload) await reloadAvatar(ctx);
       return { ...result, ok: true as const };
     }));
@@ -540,7 +557,7 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
       supervisor.restartAvatar();
       return;
     }
-    const hers = o.replaced.includes(current);
+    const hers = o.replaced.includes(ctx.avatar.dressed(current));
     // No renderer has shown anyone since the start: it may have refused the package that is replaced now.
     if ((o.repaired || hers && ctx.switcher.current === null) && startStopped()) return;
     if (hers) await reloadAvatar(ctx);
@@ -676,16 +693,17 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
     }
   }
 
-  /** Converts the model while the page may still switch her, then holds her and installs the package made of it. */
+  /** Converts the model while the page may still switch her, then holds her and installs the package made of it. `more`: whether
+   *  `base` wears it as a look, and what of hers a new character starts with. */
   async function importModel(library: string, conversion: Conversion, name: string, base: string,
-    from: { source: string; member: string } | { rebuild: string }): Promise<Json> {
+    from: { source: string; member: string; more: string[] } | { rebuild: string }): Promise<Json> {
     const signal = AbortSignal.any([conversion.stop.signal, quitting.signal]);
     const rebuilt = 'rebuild' in from ? [from.rebuild] : [];
     try {
       return await imports(ctx).run('package', name, (progress) => inScratch(ctx, async (scratch) => {
         const common = ['--library', library, '--scratch', scratch, '--out', join(scratch, 'made.acchar'), `--base=${base}`];
         const model = await run(ctx, 'model_tool', 'rebuild' in from ? ['rebuild', from.rebuild, ...common]
-          : ['build', from.source, ...common, `--member=${from.member}`, `--name=${name}`],
+          : ['build', from.source, ...common, `--member=${from.member}`, `--name=${name}`, ...from.more],
         (p) => progress({ ...p, fraction: p.fraction * 0.95 }), signal);
         return ctx.switcher.hold(async () => {
           signal.throwIfAborted();
@@ -737,8 +755,9 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
       case 'model': {
         const name = rebuild?.name ?? motionTitle(request.name), base = motionID(request.base);
         if (name === null || base === null) return null;
+        const more = request.look === true ? ['--worn'] : ['persona', 'voice'].filter((part) => Array.isArray(request.copy) && request.copy.includes(part)).map((part) => `--copy=${part}`);
         return stoppable(task, (conversion) => importModel(dirname(catalog), conversion, name, base,
-          rebuild ? { rebuild: rebuild.id } : { source: file.path, member: file.held.model!.member as string }));
+          rebuild ? { rebuild: rebuild.id } : { source: file.path, member: file.held.model!.member as string, more }));
       }
       default: return null;
     }
@@ -811,7 +830,7 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
   /** Before the characters `gone` leave the library: the current one, when she is among them, is switched to the default, or to the
    *  first other one. Who is current then, or the reply that refuses. */
   async function leave(doc: ReturnType<typeof readCatalogDocument>, gone: string[], switchTo: (id: string) => Promise<SwitchOutcome>): Promise<{ current: string | null } | { refused: ReturnType<typeof refusal> }> {
-    const sw = ctx.switcher, others = doc.entries.map((e) => e.id).filter((x) => !gone.includes(x)), read = await agentdState(ctx);
+    const sw = ctx.switcher, others = doc.entries.filter((e) => e.worn_by === undefined && !gone.includes(e.id)).map((e) => e.id), read = await agentdState(ctx);
     const current = read ? read.character : sw.current, leaving = current !== null && gone.includes(current);
     if (gone.length === 0 || others.length === 0) return { current };
     // Without a linked renderer the switch only remembers the target while agentd stays on her, and when agentd does not
@@ -842,8 +861,9 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
     return answered(ctx.switcher.hold(async (switchTo) => {
       const last = asObject((await run(ctx, 'character_tool', ['last-change', ...library])).change);
       const changed = (last?.characters ?? []) as { id: string; kind: string }[];
-      const left = await leave(readCatalogDocument(catalog), changed.filter((c) => c.kind === 'imported').map((c) => c.id), switchTo);
+      const gone = changed.filter((c) => c.kind === 'imported').map((c) => c.id), left = await leave(readCatalogDocument(catalog), gone, switchTo);
       if ('refused' in left) return left.refused;
+      if (left.current !== null && gone.includes(ctx.avatar.dressed(left.current))) await takeOffModel(ctx, left.current);
       const had = asObject(readDoc(keptSwitches(dirname(catalog))));
       const { ids, characters } = await run(ctx, 'character_tool', ['undo', ...library, '--change', change]) as { ids: string[]; characters: string[] };
       if (had) {
@@ -891,7 +911,7 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
       const said: Partial<Awaited<ReturnType<Roster['read']>>> = await ctx.library.roster.read().catch(() => ({}));
       const { character: current = ctx.switcher.current, characters = [] } = said;
       const { root, entries } = readCatalogDocument(catalog);
-      return entries.map((entry) => {
+      return entries.filter((e) => e.worn_by === undefined).map((entry) => {
         const { id, name } = entry, c = characters.find((x) => x.id === id && x.package === entry.package), bare = { id, en: '', appearances: [], voice: false };
         // Not in an answer of agentd yet.
         if (c === undefined) return { ...bare, name, active: id === current };
@@ -902,7 +922,7 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
         return { ...bare, name: c.name, en: c.en, active, voice: c.voice, version: c.version, stage: c.stage,
           ...Object.fromEntries((Object.keys(c.art) as ArtKind[]).map((kind) => [kind, `${SCHEME}://${HOST}/characters/${id}/${kind}.${ART_TYPES[kind]}`])), bytes: c.bytes, keptBytes: c.kept_bytes, ...at,
           ...(c.imports && { imports: c.imports }), ...(c.gender && { gender: c.gender }), ...(c.origin && { origin: c.origin as unknown as ModelOrigin }), ...(loadFailure && { loadFailure }),
-          ...(active && looksOf(ctx, root, c)) };
+          ...(active && looksOf(ctx, root, c, characters.filter((m) => m.worn_by === id))) };
       });
     },
     'character.switchTo': async ([id]) => {
@@ -1006,6 +1026,12 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
       const expected = motionID(of), appearance = motionID(id);
       if (expected === null || appearance === null) throw new BridgeFailure('bad_args', 'character.removeOutfit');
       return onOutfit(editing(ctx, expected, async (library, character, link) => {
+        if (readCatalogDocument(ctx.library.catalog!).entries.some((e) => e.id === appearance && e.worn_by === character)) {
+          if (link.currentAppearance === appearance) await takeOffModel(ctx, character);
+          await run(ctx, 'character_tool', ['remove', appearance, '--library', library]);
+          rosterChanged();
+          return { ok: true, appearance: { id: appearance } };
+        }
         await run(ctx, 'outfit_tool', ['remove', ...forHer(library, character), '--appearance', appearance]);
         // C3: the first appearance of her list is her default.
         const supportDir = ctx.config.supportDir, original = link.appearances[0]?.id;
@@ -1025,7 +1051,7 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
       if (expected === null) throw new BridgeFailure('bad_args', 'character.listImportedMotions');
       return replying(async () => {
         const library = libraryDir(ctx), character = await expectCurrent(ctx, expected);
-        return { ok: true as const, motions: importedMotions(await run(ctx, 'motion_tool', ['list', ...forHer(library, character)])) };
+        return { ok: true as const, motions: importedMotions(await run(ctx, 'motion_tool', ['list', ...forHer(library, ctx.avatar.dressed(character))])) };
       });
     },
     'character.renameMotion': ([of, id, title]) => {
@@ -1070,7 +1096,7 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
       if (!ctx.library.catalog) throw new BridgeFailure('failed', NO_LIBRARY());
       const { character = ctx.switcher.current, characters } = await ctx.library.roster.read();
       if (character === null) throw new BridgeFailure('failed', NOT_LINKED());
-      const c = characters.find((x) => x.id === character);
+      const c = characters.find((x) => x.id === ctx.avatar.dressed(character));
       if (c && 'unreadable' in c) throw new BridgeFailure('failed', i18n.t('appMain:character.expressionsFailed', { error: c.unreadable.detail ?? c.unreadable.code }));
       return c?.expressions ?? [];
     },
@@ -1223,7 +1249,7 @@ export function mmdOps(ctx: OpsContext, picker: ImportPicker = electronPicker(ct
         needDance(ctx);
         const character = await currentCharacter(ctx);
         if (character === null) throw fail('failed', i18n.t('appMain:shared.noLink'));
-        return { ok: true as const, detail: mmdDetail(await dances().detail(character, id)) };
+        return { ok: true as const, detail: mmdDetail(await dances().detail(ctx.avatar.dressed(character), id)) };
       });
     },
     /** `{folder}` asks in a panel; `{drop}` takes the files of the drop that token names, once. */

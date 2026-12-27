@@ -45,7 +45,8 @@ export const drawn = ({ render, vulkan_frame }: Pick<CatalogEntry, 'render' | 'v
 export function readCatalog(path: string, platform: ShellPlatform): Catalog | null {
   if (!existsSync(path)) return null;
   const { entries, defaultCharacter } = readCatalogDocument(path);
-  return { characters: entries.map((e) => ({ id: e.id, name: e.name, gender: e.gender, renderEnabled: drawn(e, platform) })), defaultCharacterID: defaultCharacter };
+  return { characters: entries.filter((e) => e.worn_by === undefined).map((e) => ({ id: e.id, name: e.name, gender: e.gender, renderEnabled: drawn(e, platform) })),
+    worn: entries.flatMap(({ id, name, worn_by: by }) => (by === undefined ? [] : [{ id, name, by }])), defaultCharacterID: defaultCharacter };
 }
 
 const agentdStateDirIn = (supportDir: string) => supportDir === DEFAULT_SUPPORT_DIR ? DEFAULT_AGENTD_STATE_DIR : join(supportDir, 'agentd');

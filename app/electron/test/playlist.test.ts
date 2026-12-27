@@ -22,7 +22,7 @@ function show(list: Partial<MotionPlaylist>) {
   const played: string[] = [], made: string[] = [];
   let hear: (e: unknown) => void = () => {};
   const link = {
-    hello: {}, currentCharacter: 'si', livePlays: [], stopAction: () => {},
+    hello: {}, currentCharacter: 'si', dressed: (c: string) => c, livePlays: [], stopAction: () => {},
     on: (cb: typeof hear) => { hear = cb; return () => {}; },
     playListed: (_: string, id: string) => `play-${played.push(id)}`,
   };

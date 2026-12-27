@@ -52,8 +52,8 @@ const mount = async (toast: Toast = noop) => {
   return { client, become: (id: string) => ui.rerender(at(id)) };
 };
 
-/** 「导入外观模组…」 right of the wardrobe's title. */
-const key = () => screen.findByRole('button', { name: '导入外观模组…' });
+/** 「导入外观…」 right of the wardrobe's title. */
+const key = () => screen.findByRole('button', { name: '导入外观…' });
 /** An appearance cell of the wardrobe. */
 const look = async (name: string) => within((await screen.findByRole('button', { name: new RegExp(`^${name}`) })).closest('[data-look]') as HTMLElement);
 /** Puts `name` on from its cell and waits for its detail. */

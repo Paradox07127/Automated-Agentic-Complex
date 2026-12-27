@@ -28,8 +28,8 @@ class MotionEditorTest(test_spatial.ServerCase):
         self.graph()
         self.titles = {}
         self.server.motion_edits = MotionEdits(self.root / "edits")
-        self.server.characters = SimpleNamespace(motion_titles=lambda cid: self.titles, package=lambda cid: SimpleNamespace(
-            id=cid, root=self.pack, key_text="hero@1", native_entry={}))
+        package = lambda cid: SimpleNamespace(id=cid, root=self.pack, key_text="hero@1", native_entry={})  # noqa: E731
+        self.server.characters = SimpleNamespace(motion_titles=lambda cid: self.titles, package=package, body=package)
 
     def graph(self, **fields):
         (self.pack / "animation/motion-graph.json").write_text(json.dumps({**GRAPH, **fields}), encoding="utf-8")

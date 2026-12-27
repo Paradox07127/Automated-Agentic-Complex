@@ -28,6 +28,9 @@ function savePerCharacter(supportDir: string, character: string, values: Record<
 
 export const saveLastAppearance = (supportDir: string, character: string, appearance: string) =>
   savePerCharacter(supportDir, character, { last_appearance: appearance });
+/** She starts in her package's own first look. */
+export const forgetAppearance = (supportDir: string, character: string) =>
+  savePerCharacter(supportDir, character, { last_appearance: undefined });
 export const saveHiddenLayers = (supportDir: string, character: string, hidden: string[]) =>
   savePerCharacter(supportDir, character, { hidden_layers: hidden });
 /** Points above the bottom of the visible frame; below it under 0. */

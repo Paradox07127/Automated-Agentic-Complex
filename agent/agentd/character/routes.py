@@ -91,9 +91,10 @@ def profile(server, package):
 
 @_packaged
 def graph(server, package):
+    links = server.motion_edits.links(package.id)
+    package = server.characters.body(package.id)
     if package.native_entry is None or not (package.root / "animation" / "motion-graph.json").is_file():
         return None
-    links = server.motion_edits.links(package.id)
     drawn = motion_graph(package, links)
     return {**shown(drawn, Pack(package.root, links, drawn), server.characters.motion_titles(package.id)),
             "package_key": package.key_text, "chain_links": links}

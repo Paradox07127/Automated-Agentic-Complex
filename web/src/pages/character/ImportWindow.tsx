@@ -20,9 +20,9 @@ import styles from './PackageImport.module.css';
 export type Held = Pick<Extract<ImportInspection, { ok: true }>, 'task' | 'files' | 'packages'>;
 export type Readable = Exclude<PackageCandidate, { error: string }>;
 
-/** What the user set for one file: `as` the kind it is imported as; for a model its name, whose motions and light it takes, and
- *  whether they said they may use one whose author forbids changes; for a motion its music and, of a file with several, the ticked ones. */
-export interface FileChoice { as: HeldKind | null; name: string; base: string; mine: boolean; bgm: string | null; takes: number[] }
+/** What the user set for one file: `as` the kind it is imported as; for a model its name, whether it is a look
+ *  of the character `base` or a new one with her motions and light, what else of hers that one starts with, and whether they said they may use one whose author forbids changes; for a motion its music and, of a file with several, the ticked ones. */
+export interface FileChoice { as: HeldKind | null; name: string; look: boolean; base: string; persona: boolean; voice: boolean; mine: boolean; bgm: string | null; takes: number[] }
 export interface Choices { replace: Record<number, boolean>; files: Record<number, FileChoice> }
 
 export interface ImportPlan {
@@ -43,11 +43,14 @@ const stem = (path: string) => path.slice(path.lastIndexOf('/') + 1).replace(/(.
 /** Whether a package has the 覆盖 switch: one whose id is installed, unless it is the same package, which the install skips. */
 const replaceable = (c: Readable) => c.relation !== 'new' && c.relation !== 'same';
 
-export const firstChoice = (f: HeldFile): FileChoice => ({
+export const firstChoice = (f: HeldFile, look = false): FileChoice => ({
   // A song came with it: it is meant as a motion.
   as: f.bgm === undefined ? f.kind : 'motion',
   name: f.model ? letters(f.model.info.name?.trim() || stem(f.model.member)).slice(0, NAME_MAX).join('') : '',
+  look,
   base: f.model?.base ?? '',
+  persona: false,
+  voice: false,
   mine: false,
   bgm: f.bgm ?? null,
   takes: f.takes?.map((x) => x.index) ?? [],
@@ -59,9 +62,9 @@ export const withChoice = (choices: Choices, index: number, c: Partial<FileChoic
 /** 覆盖 at first: on for a newer package only, and never over a character made from the user's own model, a damaged package or when an outfit stays behind. */
 const updates = (c: Readable) => c.relation === 'newer' && !c.ownModel && !c.damaged && c.outfitsLeft.length === 0;
 
-export const firstChoices = ({ files, packages }: Held): Choices => ({
+export const firstChoices = ({ files, packages }: Held, look: boolean): Choices => ({
   replace: Object.fromEntries(packages.flatMap((c) => 'error' in c || !replaceable(c) ? [] : [[c.index, updates(c)]])),
-  files: Object.fromEntries(files.map((f) => [f.index, firstChoice(f)])),
+  files: Object.fromEntries(files.map((f) => [f.index, firstChoice(f, look)])),
 });
 
 const relationNote = (r: PackageRelation) =>
@@ -258,15 +261,32 @@ const memberOptions = (members: readonly string[]) => {
   return members.map((m, i) => ({ value: m, label: twice.has(names[i]!) ? m : names[i]! }));
 };
 
+/** What a file is imported as; a model as a new character or as a look. */
+function AsRow({ file, choice, onChoice }: Pick<FileViewProps, 'file' | 'choice' | 'onChoice'>) {
+  const { t } = useTranslation('character');
+  const options = [file.kind, ...file.also].flatMap((k): { value: string; label: string }[] => (k === null ? []
+    : k !== 'model' ? [{ value: k, label: t(`importer.kind.${k}`) }] : [{ value: 'new', label: t('importer.asNew') }, ...(inGuide() ? [] : [{ value: 'look', label: t('importer.asLook') }])]));
+  return (
+    <div className={styles.pick}>
+      <span aria-hidden="true">{t('importer.fields.as')}</span>
+      <GameSeg label={t('importer.fields.as')} width={Math.max(240, options.length * 110)} value={choice.as !== 'model' ? (choice.as ?? '') : choice.look ? 'look' : 'new'} options={options}
+        onChange={(to) => onChoice(to === 'new' || to === 'look' ? { as: 'model', look: to === 'look' } : { as: to as HeldKind })} />
+    </div>
+  );
+}
+
 function ModelView({ file, model, choice, onChoice, onMember, reading, rebuild }: FileViewProps & { model: HeldModel }) {
   const { t } = useTranslation(['character', 'features']);
   const { info, body } = model;
   const read = file.error === null;
   const missing = [...new Set(model.missingTextures)];
+  const base = model.bases?.find((b) => b.id === choice.base);
+  const asked = rebuild === null && !inGuide();
+  // What the file does not say is left out.
   const fields = [
-    { key: t('importer.fields.author'), value: shown(info.author) },
-    { key: t('name.version'), value: shown(info.version) },
-    { key: t('importer.fields.license'), value: shown(licenseText(info)) },
+    { key: t('importer.fields.author'), value: info.author },
+    { key: t('name.version'), value: info.version },
+    { key: t('importer.fields.license'), value: licenseText(info) },
     ...(read
       ? [
           { key: t('importer.fields.expressions'), value: t('importer.expressions', { count: body.expressions }) },
@@ -274,8 +294,7 @@ function ModelView({ file, model, choice, onChoice, onMember, reading, rebuild }
         ]
       : []),
     { key: t('importer.fields.size'), value: sizeText(model.bytes) },
-    ...(read ? (['profile', 'voice', 'persona'] as const).map((k) => ({ key: k === 'persona' ? t('persona.title') : t(`importer.fields.${k}`), value: NONE })) : []),
-  ];
+  ].flatMap(({ key, value }) => (value ? [{ key, value }] : []));
   return (
     <>
       <Who
@@ -288,60 +307,70 @@ function ModelView({ file, model, choice, onChoice, onMember, reading, rebuild }
               invalid={!nameOk(choice.name)} error={t('features:character.motionImport.bad_title')} onChange={(name) => onChoice({ name })} />
           )
         }
-        tags={
-          <>
-            {file.also.length === 0 && <Pill tone="neutral">{t('importer.kind.model')}</Pill>}
-            <Pill tone="neutral">{formatText(model.format)}</Pill>
-          </>
-        }
+        tags={<Pill tone="neutral">{formatText(model.format)}</Pill>}
       />
-      {model.members.length > 1 && (
-        <div className={styles.pick}>
-          <span aria-hidden="true">{t('importer.fields.member')}</span>
-          <Select label={t('importer.fields.member')} value={model.member} disabled={reading} options={memberOptions(model.members)} onChange={onMember} />
+      <dl className={styles.facts}>
+        {fields.map(({ key, value }) => (
+          <div key={key}>
+            <dt>{key}</dt>
+            <dd>{value}</dd>
+          </div>
+        ))}
+      </dl>
+      {file.error && <Reason failure={file.error} />}
+      <div className={styles.form}>
+        {model.members.length > 1 && (
+          <div className={styles.pick}>
+            <span aria-hidden="true">{t('importer.fields.member')}</span>
+            <Select label={t('importer.fields.member')} value={model.member} disabled={reading} options={memberOptions(model.members)} onChange={onMember} />
+          </div>
+        )}
+        {read && asked && file.also.length === 0 && <AsRow {...{ file, choice, onChoice }} />}
+        {read && !(rebuild !== null && choice.look) && (model.bases?.length ? (
+          <div className={styles.pick}>
+            <span aria-hidden="true" data-alt={t(choice.look ? 'importer.fields.base' : 'importer.fields.wearer')}>{t(choice.look ? 'importer.fields.wearer' : 'importer.fields.base')}</span>
+            <Select label={t(choice.look ? 'importer.fields.wearer' : 'importer.fields.base')} value={choice.base} disabled={reading} options={baseOptions(model.bases)} onChange={(to) => onChoice({ base: to, voice: choice.voice && model.bases!.some((b) => b.id === to && b.voice) })} />
+          </div>
+        ) : (
+          <div className={styles.ask} data-tone="warn">
+            <p>{t('features:character.modelImport.no_base')}</p>
+          </div>
+        ))}
+        {read && model.bases?.length && !model.bases.some((b) => b.usable) ? (
+          <div className={styles.ask} data-tone="warn">
+            <p>{noBase()}</p>
+          </div>
+        ) : null}
+        {read && asked && !choice.look && base?.usable && (['persona', 'voice'] as const).map((part) => {
+          const label = t(`importer.copy.${part}`, { name: base.name }), none = part === 'voice' && !base.voice;
+          return (
+            <div key={part} className={styles.pick}>
+              <span aria-hidden="true">{label}</span>
+              <Switch checked={choice[part] && !none} label={label} disabled={none} disabledReason={t('importer.copy.noVoice', { name: base.name })} onChange={(on) => onChoice({ [part]: on })} />
+            </div>
+          );
+        })}
+      </div>
+      {read && info.mayChange === false && (
+        <div className={styles.ask} data-tone="warn">
+          <p>{t('features:character.modelImport.not_permitted')}</p>
+          <span className={styles.act}>
+            <span aria-hidden="true">{t('importer.mine')}</span>
+            <Switch checked={choice.mine} label={t('importer.mine')} onChange={(mine) => onChoice({ mine })} />
+          </span>
         </div>
       )}
-      <div className={styles.cols}>
-        <div>
-          {file.error && <Reason failure={file.error} />}
-          {read && info.mayChange === false && (
-            <div className={styles.ask} data-tone="warn">
-              <p>{t('features:character.modelImport.not_permitted')}</p>
-              <span className={styles.act}>
-                <span aria-hidden="true">{t('importer.mine')}</span>
-                <Switch checked={choice.mine} label={t('importer.mine')} onChange={(mine) => onChoice({ mine })} />
-              </span>
-            </div>
-          )}
-          {read && (model.bases?.length ? (
-            <div className={styles.pick}>
-              <span aria-hidden="true">{t('importer.fields.base')}</span>
-              <Select label={t('importer.fields.base')} value={choice.base} disabled={reading} options={baseOptions(model.bases)} onChange={(base) => onChoice({ base })} />
-            </div>
-          ) : (
-            <div className={styles.ask} data-tone="warn">
-              <p>{t('features:character.modelImport.no_base')}</p>
-            </div>
-          ))}
-          {read && model.bases?.length && !model.bases.some((b) => b.usable) ? (
-            <div className={styles.ask} data-tone="warn">
-              <p>{noBase()}</p>
-            </div>
-          ) : null}
-          {missing.length > 0 && (
-            <Fold label={t('importer.fields.missing')} count={missing.length} defaultOpen>
-              <ul className={styles.files}>{missing.map((n) => <li key={n}>{n}</li>)}</ul>
-            </Fold>
-          )}
-          <LeftOut codes={model.leftOut} />
-          {info.comment && (
-            <Fold label={t('importer.fields.comment')}>
-              <p className={styles.comment}>{info.comment}</p>
-            </Fold>
-          )}
-        </div>
-        <KV items={fields} />
-      </div>
+      {missing.length > 0 && (
+        <Fold label={t('importer.fields.missing')} count={missing.length} defaultOpen>
+          <ul className={styles.files}>{missing.map((n) => <li key={n}>{n}</li>)}</ul>
+        </Fold>
+      )}
+      <LeftOut codes={model.leftOut} />
+      {info.comment && (
+        <Fold label={t('importer.fields.comment')}>
+          <p className={styles.comment}>{info.comment}</p>
+        </Fold>
+      )}
     </>
   );
 }
@@ -349,17 +378,10 @@ function ModelView({ file, model, choice, onChoice, onMember, reading, rebuild }
 function FileView(p: FileViewProps) {
   const { t } = useTranslation(['character', 'common']);
   const { file, choice, onChoice } = p;
-  const kinds = [file.kind, ...file.also].filter((k) => k !== null);
   const off = choice.as === 'dance' || inGuide() ? fileOff(file, choice, p.who) : null;
   return (
     <div className={styles.view} data-file={file.index} data-kind={choice.as ?? 'none'}>
-      {file.also.length > 0 && (
-        <div className={styles.pick}>
-          <span aria-hidden="true">{t('importer.fields.as')}</span>
-          <GameSeg label={t('importer.fields.as')} width={280} value={choice.as ?? ''} options={kinds.map((k) => ({ value: k, label: t(`importer.kind.${k}`) }))}
-            onChange={(as) => onChoice({ as: as as HeldKind })} />
-        </div>
-      )}
+      {file.also.length > 0 && <AsRow {...p} />}
       {choice.as === 'model' && file.model ? <ModelView {...p} model={file.model} />
         : choice.as === null || choice.as === 'model' ? (
           <>
@@ -472,6 +494,7 @@ export function ImportWindow(p: ImportWindowProps) {
   const count = plan.items.length + plan.files.length;
   // One motion, dance or outfit, or a file that cannot be read, has a line or two to show.
   const short = only !== undefined && (only.bad || held.files.some((f) => choices.files[f.index]!.as !== 'model'));
+  const width = short ? 540 : only && held.files.length === 1 ? 680 : 'wide';
   const close = (label: string) => (
     <Btn variant="secondary" minWidth={132} tail="close" onClick={p.onCancel}>
       {label}
@@ -498,7 +521,7 @@ export function ImportWindow(p: ImportWindowProps) {
   );
   const title = shown ? t(p.rebuild !== null ? 'importer.rebuildTitle' : 'importer.title', { name: shown.name }) : t('importer.titleMany', { count: entries.length });
   return (
-    <Pop open title={title} width={short ? 540 : 'wide'} keepOnScrim onClose={p.onCancel} actions={actions}>
+    <Pop open title={title} width={width} keepOnScrim onClose={p.onCancel} actions={actions}>
       <div className={styles.body} data-import="" aria-busy={p.reading || undefined}>
         {p.failure && <Reason failure={p.failure} />}
         {shown ? shown.view : (

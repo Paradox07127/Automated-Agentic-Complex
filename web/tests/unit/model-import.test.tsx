@@ -20,7 +20,8 @@ const MODEL: HeldModel = {
   format: 'vrm1', members: ['box.vrm'], member: 'box.vrm',
   info: { name: '方块', author: '示例作者', version: null, comment: null, license: {}, mayChange: true, thumbnail: null },
   body: { bones: true, missing: [], expressions: 3, eyes: true, swings: false }, leftOut: [], missingTextures: [], triangles: 12, bytes: 1024,
-  bases: [{ id: 'si', name: '祀', usable: false, reason: 'outdated', lacks: [] }, { id: 'cedar', name: '陈千语', usable: true, reason: null, lacks: [] }], base: 'cedar',
+  bases: [{ id: 'si', name: '祀', usable: false, reason: 'outdated', lacks: [], voice: true }, { id: 'cedar', name: '陈千语', usable: true, reason: null, lacks: [], voice: false },
+    { id: 'birch', name: '佩丽卡', usable: true, reason: null, lacks: [], voice: true }], base: 'cedar',
 };
 const held = (more: Partial<HeldFile> = {}): HeldFile => ({ index: 0, file: 'box.vrm', kind: 'model', also: [], model: MODEL, error: null, ...more });
 
@@ -74,6 +75,46 @@ it('starts a model whose author forbids changes only after the user says they ma
   expect(onSwitch).not.toHaveBeenCalled();
   await press(key('换成这个角色'));
   expect(onSwitch).toHaveBeenCalledWith(expect.objectContaining({ id: 'box', name: '方块' }));
+});
+
+it('asks whether a model is a new character or a look, then whose; a new one starts with what is ticked of hers', async () => {
+  const { calls, toast } = await open(held());
+  const start = { step: 'start', task: 't1', index: 0, as: 'model', name: '方块' };
+  const choose = async (field: string, name: string) => {
+    await press(screen.getByRole('button', { name: field }));
+    await press(screen.getByRole('option', { name }));
+  };
+  expect(screen.getByRole('switch', { name: '复制陈千语的语音' }).getAttribute('aria-disabled')).toBe('true');
+  await press(screen.getByRole('switch', { name: '复制陈千语的设定' }));
+  await choose('动作和光照取自', '佩丽卡');
+  await press(screen.getByRole('switch', { name: '复制佩丽卡的语音' }));
+  await press(key('导入'));
+  expect(calls).toHaveBeenLastCalledWith({ ...start, base: 'birch', copy: ['persona', 'voice'] });
+  await press(within(await screen.findByRole('dialog', { name: '「方块」已导入' })).getAllByRole('button', { name: '关闭' }).at(-1)!);
+  await press(screen.getByRole('button', { name: '开始' }));
+  await press(screen.getByRole('radio', { name: '外观' }));
+  expect(screen.queryByRole('switch', { name: /^复制/ })).toBeNull();
+  await choose('给谁穿', '佩丽卡');
+  await press(key('导入'));
+  expect(calls).toHaveBeenLastCalledWith({ ...start, base: 'birch', look: true });
+  await waitFor(() => expect(toast).toHaveBeenCalledWith('「方块」已导入，换成佩丽卡后可以在「外观」里穿上'));
+});
+
+it('puts a model dropped on 外观 on her at once; it can be made again and deleted there', async () => {
+  show('/character?still=1&pane=look');
+  const drop = await screen.findByRole('region', { name: '角色外观' });
+  await act(async () => void fireEvent.drop(drop, { dataTransfer: { types: ['Files'], files: [new File(['x'], 'robe.pmx')] } }));
+  const dialog = within(await screen.findByRole('dialog'));
+  expect(dialog.getByRole('radio', { name: '外观' }).getAttribute('aria-checked')).toBe('true');
+  fireEvent.change(dialog.getByRole('textbox', { name: '名字' }), { target: { value: '袍子' } });
+  await press(dialog.getByRole('button', { name: '导入' }));
+  const worn = within(await screen.findByRole('region', { name: '当前穿着：袍子' }));
+  await press(worn.getByRole('button', { name: '重做' }));
+  expect(within(await screen.findByRole('dialog', { name: '重做「袍子」' })).queryByRole('radio')).toBeNull();
+  await press(key('取消'));
+  await press(worn.getByRole('button', { name: '删除…' }));
+  await press(within(await screen.findByRole('dialog', { name: '删除「袍子」' })).getByRole('button', { name: '删除' }));
+  await waitFor(() => expect(screen.queryByText('袍子')).toBeNull());
 });
 
 it('cancels a conversion by its task and says so', async () => {

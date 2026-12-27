@@ -33,6 +33,9 @@ class Link {
   appearances = [{ id: 'default', name: '默认' }, { id: 'mod_1', name: '模组', kind: 'imported' }];
   layers = [];
   hiddenLayers = [];
+  /** The package she is shown in. */
+  body = 'si';
+  dressed(character: string): string { return character === this.currentCharacter ? this.body : character; }
 }
 
 type Switcher = NonNullable<OpsContext['switcher']> & { busy: boolean; held: boolean; current: string | null };
@@ -328,6 +331,7 @@ over('mmd.scan of a drop reads only the files the shell handed over, once', asyn
 });
 
 over('character.removeOutfit moves a remembered look on it to her first appearance, drops its switches and keeps all others', async (f) => {
+  catalog(f, ['si', 'cedar']);
   writeFileSync(join(f.dir, 'state.json'), JSON.stringify({ last_appearance: { si: 'mod_1', cedar: 'mod_1' } }));
   f.tool = () => done({ ok: true });
   writeFileSync(join(f.dir, 'config.json'), JSON.stringify({ mod_settings: { si: { mod_1: { a: 1 }, mod_2: { a: 1 } }, cedar: { mod_1: { a: 1 } } } }));
@@ -400,6 +404,33 @@ over('character.list names the outfits of hers that her package lacks, and wheth
   f.says.si = { outfits: [outfit('mod_1', true), outfit('mod_rain', true), outfit('mod_ink', false)] };
   assert.deepEqual((await f.call('character.list') as { missingOutfits?: unknown }[])[0]!.missingOutfits,
     [{ id: 'mod_rain', name: 'mod_rain', folder: true }, { id: 'mod_ink', name: 'mod_ink', folder: false }]);
+});
+
+over('a model of the user\'s worn as a look is one of her looks and no character; taken away or undone while she wears it, she changes back first', async (f) => {
+  writeLibrary(f.library, [{ id: 'si' }, { id: 'robe', name: '袍子', worn_by: 'si' }, { id: 'cedar' }], { default_character: 'si' });
+  Object.assign(f.says, { si: { appearances: [{ id: 'default', name: '默认' }, { id: 'summer' }] }, robe: { name: '袍子', worn_by: 'si', installed_at: 5 } });
+  const wears = (body: string) => {
+    Object.assign(f.link, body === 'si' ? { body, currentAppearance: 'default', appearances: [{ id: 'default', name: '默认' }] } : { body, currentAppearance: body, appearances: [] });
+    writeFileSync(join(f.dir, 'state.json'), JSON.stringify({ last_appearance: { si: f.link.currentAppearance } }));
+  };
+  const remembered = () => (JSON.parse(readFileSync(join(f.dir, 'state.json'), 'utf8')) as { last_appearance: Record<string, string> }).last_appearance;
+  f.switcher.reload = async () => { f.restarts.push(remembered().si ?? 'her own'); wears(remembered().si ?? 'si'); };
+  wears('robe');
+  const rows = await f.call('character.list') as { id: string; appearances: { id: string; name: string; ownModel?: boolean }[] }[];
+  assert.deepEqual(rows.map((r) => r.id), ['si', 'cedar']);
+  assert.deepEqual(rows[0]!.appearances.map((a) => [a.id, a.name, a.ownModel === true]), [['default', '默认', false], ['summer', 'summer', false], ['robe', '袍子', true]]);
+
+  f.tool = (_script, [name]) => done(name === 'last-change' ? { change: { id: 'abc', until: 0, bytes: 0, characters: [{ id: 'robe', name: '袍子', kind: 'imported' }] } }
+    : { revision: 2, ids: ['si', 'cedar'], characters: ['robe'], motions: [] });
+  await f.call('character.listImportedMotions', 'si');
+  assert.equal(arg(f.ran('list')[0]!, '--character'), 'robe', 'a motion is made for the body she has');
+  const order: string[] = [], tool = f.tool;
+  f.tool = (script, args) => { order.push(`${args[0]} in ${f.link.body}`); return tool(script, args); };
+  assert.deepEqual(await f.call('character.removeOutfit', 'si', 'robe'), { ok: true, appearance: { id: 'robe' } });
+  assert.deepEqual([order, f.restarts, f.ran('remove').map((t) => [t[0], t[2]])], [['remove in si'], ['her own'], [['character_tool.py', 'robe']]]);
+  wears('robe');
+  assert.deepEqual(await f.call('character.undo', 'abc'), { ok: true });
+  assert.deepEqual([order.at(-1), f.switcher.current], ['undo in si', 'si']);
 });
 
 /** character_tool's check of three packages, of another one it cannot read, and the request that inspected them. */
@@ -789,6 +820,17 @@ over('cancelling a model\'s conversion ends every process and deletes every file
   const written = () => readFileSync(lives).length;
   assert.ok(await until(5, async () => { const before = written(); await delay(200); return written() === before; }), 'the process the tool started is gone');
   assert.deepEqual(f.ran('install'), []);
+});
+
+over('a model comes in as a look of the character it names, or as a new one with what of hers the user ticked', async (f) => {
+  catalog(f, ['si']);
+  f.tool = (_script, args) => done(args[0] === 'inspect' ? modelLine() : args[0] === 'install' ? { revision: 2, ids: ['si'] }
+    : { ok: true, character: 'user_box', name: 'Box', package: arg(args, '--out'), model: '/m', left_out: [] });
+  for (const more of [{ look: true }, { copy: ['voice'] }, {}]) {
+    const { task } = await f.import({ step: 'inspect' }, ['/Box.vrm']);
+    assert.equal((await f.import({ step: 'start', task, index: 0, as: 'model', name: 'Box', base: 'si', ...more })).ok, true);
+  }
+  assert.deepEqual(f.ran('build').map((t) => t.filter((a) => a === '--worn' || a.startsWith('--copy'))), [['--worn'], ['--copy=voice'], []]);
 });
 
 over('a rebuilt model installs once no switch is under way, cannot be cancelled then, replaces her and has her load it', async (f) => {

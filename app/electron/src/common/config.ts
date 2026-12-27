@@ -127,11 +127,17 @@ export interface CatalogEntry {
   gender: CharacterGender | undefined;
   render: boolean | undefined;
   vulkan_frame: boolean | undefined;
+  /** The character who wears it as a look; undefined for a character. */
+  worn_by: string | undefined;
 }
+
+/** A model of the user's that the character `by` wears as a look: a package of its own, but no character. */
+export interface WornModel { id: string; name: string; by: string }
 
 /** What the main process read from a character library's `current.json`. */
 export interface Catalog {
   characters: Pick<AvatarCharacter, 'id' | 'name' | 'gender' | 'renderEnabled'>[];
+  worn: WornModel[];
   /** null only for a library without characters. */
   defaultCharacterID: string | null;
 }
@@ -161,6 +167,7 @@ export interface ConfigPaths {
 
 export interface Config extends ConfigPaths {
   characters: AvatarCharacter[];
+  worn: WornModel[];
   characterCatalog: string | null;
   /** Id of the selected entry in `characters`; empty when a catalog has no characters. */
   character: string;
@@ -264,7 +271,7 @@ export function parseConfig(text: string, ctx: ConfigContext): Config {
   }, warnings) ?? [];
   // A packaged app starts its renderer by `paths`.
   const avatarAppKey = ctx.paths ? '' : optional(o, 'avatar_app', str, warnings);
-  let loaded: Catalog = { characters: [], defaultCharacterID: null };
+  let loaded: Catalog = { characters: [], worn: [], defaultCharacterID: null };
   if (characterCatalog !== null) {
     let reason = '不存在', found: Catalog | null = null;
     try {
@@ -285,7 +292,7 @@ export function parseConfig(text: string, ctx: ConfigContext): Config {
   const chosen = byId(requested) ?? byId(loaded.defaultCharacterID) ?? characters[0];
   const defaults = current({}, null, ctx.platform).values;
   return {
-    characters, characterCatalog,
+    characters, worn: loaded.worn, characterCatalog,
     // Without characters no avatar starts until a character package is imported.
     character: chosen?.id ?? '',
     avatarApp: chosen?.avatarApp ?? avatarAppKey ?? '',
@@ -351,11 +358,12 @@ export function catalogDocumentFromObject(doc: unknown): { entries: CatalogEntry
     const m = isObject(e) && typeof e.package === 'string' ? PACKAGE_FILE.exec(e.package) : null;
     if (m !== null && isObject(e) && m[1] === e.id && m[2] === e.version && !kept.has(m[1]!)) {
       kept.set(m[1]!, { id: m[1]!, version: m[2]!, package: m[0], name: typeof e.name === 'string' ? e.name : m[1]!,
-        gender: e.gender === 'female' || e.gender === 'male' ? e.gender : undefined, render: flag(e.render), vulkan_frame: flag(e.vulkan_frame) });
+        gender: e.gender === 'female' || e.gender === 'male' ? e.gender : undefined, render: flag(e.render), vulkan_frame: flag(e.vulkan_frame),
+        worn_by: typeof e.worn_by === 'string' ? e.worn_by : undefined });
     }
   }
   const entries = [...kept.values()];
   const named = doc.default_character;
-  const defaultCharacter = typeof named === 'string' && kept.has(named) ? named : (entries[0]?.id ?? null);
+  const defaultCharacter = typeof named === 'string' && kept.has(named) ? named : (entries.find((e) => e.worn_by === undefined)?.id ?? null);
   return { entries, defaultCharacter };
 }

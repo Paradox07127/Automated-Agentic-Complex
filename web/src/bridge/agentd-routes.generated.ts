@@ -554,6 +554,7 @@ export interface CharactersResponse {
     version: string;
     package: string;
     name: string;
+    worn_by?: string;
     installed_at: number | null;
     unreadable: { code: string; detail?: string };
     own_model: boolean;
@@ -562,6 +563,7 @@ export interface CharactersResponse {
     version: string;
     package: string;
     name: string;
+    worn_by?: string;
     installed_at: number | null;
     en: string;
     gender: 'female' | 'male' | null;
@@ -572,6 +574,7 @@ export interface CharactersResponse {
     bytes: number;
     kept_bytes: number;
     origin: Record<string, unknown> | null;
+    appearances: Array<{ id: string; name?: string; kind?: string; desc?: string }>;
     stage: boolean;
     expressions: Array<{ id: string; name: string }>;
     imports: { outfits: number; motions: number } | null;
@@ -3059,6 +3062,7 @@ export type ContextActivityRequestRequest = { activity: null } | {
 /** protocol/C6-agentd-api/schemas/behavior-capabilities-request.json */
 export interface BehaviorCapabilitiesRequestRequest {
   character_id: string;
+  body_id: string;
   capabilities: Record<string, boolean>;
   body_state: {
     rev: number;

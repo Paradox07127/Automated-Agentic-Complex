@@ -15,6 +15,9 @@ type ThumbsLink = Pick<HostLink, 'connected' | 'hidden' | 'currentCharacter' | '
 
 /** A character's looks as the list gives them, with the package and overlay directory they are drawn from. */
 interface LookSource {
+  /** Whose looks they are: drawn while she is on the desktop. */
+  of: string;
+  /** The id of the package: hers, or the model's she wears as a look. */
   character: string;
   /** The package file, an absolute path; another version is another file. */
   package: string;
@@ -104,13 +107,13 @@ export class LookThumbs {
   /** One request at a time, only while the renderer shows her, is linked and she is not hidden. */
   private draw(s: LookSource, dir: string, looks: { id: string; file: string }[]): void {
     const link = this.o.link;
-    if (this.running || this.failed.has(dir) || Date.now() < (this.retries.get(dir)?.at ?? 0) || !link.connected || link.hidden || link.currentCharacter !== s.character) return;
+    if (this.running || this.failed.has(dir) || Date.now() < (this.retries.get(dir)?.at ?? 0) || !link.connected || link.hidden || link.currentCharacter !== s.of) return;
     this.running = true;
     mkdirSync(dir, { recursive: true });
     link.captureLooks({ package: s.package, overlay: s.overlay, character: s.character, ...LOOK_THUMB_SIZE, looks }).then((written) => {
       this.o.log(`look thumbs ${s.character}: ${written.length} of ${looks.length} drawn`);
       this.retries.delete(dir);
-      if (written.length > 0) this.events.send({ character: s.character });
+      if (written.length > 0) this.events.send({ character: s.of });
     }, (e: unknown) => {
       const { code, message } = e as { code?: unknown; message?: unknown };
       this.o.log(`look thumbs ${s.character}: not drawn (${String(code)}${message !== code ? ` ${String(message)}` : ''})`);

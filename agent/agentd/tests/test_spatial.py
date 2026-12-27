@@ -480,7 +480,7 @@ class SwitchServerTest(ServerCase):
         self.assertEqual(switches(), {"sit_window_top", "lean_on_edges"})
 
     def test_her_body_is_known_right_after_her_capabilities_and_unknown_when_the_renderer_has_not_said(self):
-        body = {"character_id": self.server.character, "capabilities": {"sit": True}}
+        body = {"character_id": self.server.character, "body_id": self.server.character, "capabilities": {"sit": True}}
         for state, holder in ({**BODY, "holder": "seat"}, "seat"), (None, None):
             self.assertEqual(self.request("PUT", "/behavior/capabilities", {**body, "body_state": state})[0], 200)
             self.assertEqual((self.server.spatial.body_state.read()[0] is not None, self.server.spatial.body_state.holder), (state is not None, holder))

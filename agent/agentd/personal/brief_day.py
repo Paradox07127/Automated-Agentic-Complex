@@ -28,7 +28,7 @@ def _error(kind, ident, at, title=None, reason=None, **ids):
 
 def _motion_names(server):
     try:
-        root = server.characters.package(server.character).root
+        root = server.characters.body(server.character).root
     except ValueError:
         return {}
     names, titles = {}, server.characters.motion_titles(server.character)

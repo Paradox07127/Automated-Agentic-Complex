@@ -71,8 +71,8 @@ export function useOutfitImport(
         () => {
           setRemoving(false);
           toast(i18next.t('character:outfitImport.removed', { name }));
-          void qc.invalidateQueries({ queryKey: ROSTER_KEY });
-          motionChanged(character);
+          // Her body too, when it was a model she wore.
+          void qc.invalidateQueries({ queryKey: ['character'] });
         },
         (e: unknown) => {
           setRemoving(false);
