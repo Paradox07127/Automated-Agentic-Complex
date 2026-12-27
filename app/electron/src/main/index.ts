@@ -1734,10 +1734,9 @@ let stopping = false;
 // The renderer (C3 quit first), then agentd; the platform helper last. A stop that fails holds up neither the others nor the quit.
 app.on('will-quit', (e) => {
   if (childrenStopped) return;
-  if (stopping) {
-    e.preventDefault();
-    return;
-  }
+  e.preventDefault();
+  if (stopping) return;
+  stopping = true;
   const stop = async (what: string, f: () => Promise<unknown> | undefined): Promise<void> => {
     try {
       await f();
@@ -1747,7 +1746,7 @@ app.on('will-quit', (e) => {
   };
   flushErrors();
   hotkeyRecorder.cancel();
-  for (const part of [updater, store, forwarding, diagStream, desktop, hotkeys, camera, overlays, titleOverlay, placer, watchers, recorders, context]) part?.stop();
+  for (const part of [updater, store, forwarding, diagStream, hotkeys, camera, overlays, titleOverlay, placer, watchers, recorders, context]) part?.stop();
   live?.agentd(false);
   endLiveFollows();
   media.dispose();
@@ -1756,8 +1755,6 @@ app.on('will-quit', (e) => {
   stopCharacterTools();
   dances?.stop();
   const dropFiles = () => stop('import files', async () => dropImportFiles(supportDir));
-  e.preventDefault();
-  stopping = true;
   // Stop active CLI tools in parallel with child shutdown, then clear scan files once no tool holds them open.
   const toolsStopped = stop('tools', () => stopRunningTools());
   void (async () => {
@@ -1796,7 +1793,7 @@ void app.whenReady().then(async () => {
   // signal while the children stop would kill the main process and leave them running.
   for (const signal of ['SIGTERM', 'SIGINT'] as const) process.on(signal, () => app.quit());
   // The quit waits for every window to close; a panel it closed would come back with the next presence and hold it forever.
-  app.on('before-quit', () => desktop?.stop());
+  app.once('before-quit', () => desktop?.stop());
   powerMonitor.on('lock-screen', () => attention?.setSystemLock(true));
   powerMonitor.on('unlock-screen', () => attention?.setSystemLock(false));
   powerMonitor.on('suspend', () => {

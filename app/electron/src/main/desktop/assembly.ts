@@ -483,6 +483,8 @@ export class DesktopAssembly {
   }
 
   private pushed(ids: string[]): void {
+    // Stopping agentd publishes the remaining local notices. During quit their windows are already closed.
+    if (!this.started) return;
     // A push comes at each change of any card: only a card that was not up at the last one wakes a reaped bubble.
     const away = new Set(this.source.snapshot().cards.filter((c) => c.collapsed === true).map((c) => c.id));
     const open = ids.filter((id) => !away.has(id));

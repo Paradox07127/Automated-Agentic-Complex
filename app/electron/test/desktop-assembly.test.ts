@@ -502,11 +502,17 @@ test('a saved voice interface that is gone is told on a card and becomes the bui
 
 test('a list of the only windows to read and title patterns of an earlier version are told on cards; the list stops counting once the user had its card before them', () => {
   const allow = { app_names: ['Code'] };
-  const h = setup({ blacklist: { mode: 'allow', allow, title_patterns: ['^工资'] } });
+  const opened: string[] = [];
+  const h = setup({ blacklist: { mode: 'allow', allow, title_patterns: ['^工资'] }, makeWindow: kind => opened.push(kind) });
   const saved = () => JSON.parse(readFileSync(join(dirname(h.configPath), 'blacklist.json'), 'utf8')) as Record<string, unknown>;
   h.desktop.start();
   const cards = (h.watch('/bubble', 'stack.onCards') as { cards: { id: string }[] }[]).at(-1)!.cards.map((c) => c.id);
   assert.deepEqual(cards.sort(), ['old-titles', 'only-listed']);
+  h.desktop.stop();
+  opened.length = 0;
+  h.desktop.agentd(false);
+  assert.deepEqual(opened, [], 'stopping agentd during quit cannot reopen a window for an unread notice');
+  h.desktop.start();
   h.call('/bubble', 'stack.collapse', ['old-titles']);
   assert.equal(saved().mode, 'allow');
   h.call('/bubble', 'stack.collapse', ['only-listed']);
