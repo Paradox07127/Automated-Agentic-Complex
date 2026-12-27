@@ -63,6 +63,11 @@ class PluginStateTest(unittest.TestCase):
             chat = collect(server(live_key=NS(read=lambda: ""), character_agent=NS(engine=engine)))["screen_live"]
             self.assertEqual(chat["state"], "usable")
 
+    def test_a_remote_voice_out_of_reach_is_a_missing_service(self):
+        with running("voice"):
+            self.assertEqual([collect(server(voice=voice("connect", state)))["voice"]["state"] for state in ("ready", "unreachable")],
+                             ["usable", "missing_service"])
+
     def test_the_brief_needs_the_account_of_the_background_engine(self):
         ready, out = {"state": "configured", "reason": None}, {"state": "unavailable", "reason": "native_login_required"}
         for chat, background, brief, talk in ((ready, out, "missing_account", "usable"), (out, ready, "usable", "missing_account")):

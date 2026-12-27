@@ -7,7 +7,7 @@ from voice.voice_provider import SERVICES
 
 ACCOUNT_COSTS = ("model", "model_high", "own_account")
 BACKGROUND = ("daily_brief", "personal_agent")  # their work runs on the background engine
-UNAVAILABLE = ("off", "unavailable")
+UNAVAILABLE = ("off", "unavailable", "degraded")
 
 
 def account(server, route="chat"):
@@ -36,7 +36,7 @@ def _voice(server, service):
 
 def _engine_down(server):
     return (server.voice_kind is not None and server.voice_kind not in SERVICES
-            and capabilities.voice(server)["state"] in ("unavailable", "degraded"))
+            and capabilities.voice(server)["state"] in UNAVAILABLE)
 
 
 def _motion(server):

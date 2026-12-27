@@ -11,7 +11,7 @@ import threading
 import time
 from types import SimpleNamespace as NS
 import unittest
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 from urllib.parse import parse_qs, urlparse
 
 import httpx
@@ -448,7 +448,9 @@ class AuthTest(unittest.TestCase):
         self.assertTrue(self.finish()); second = self.auth.data["active"]
         self.assertNotEqual(first, second)
         self.assertEqual(len(self.auth.state()["profiles"]), 2)
-        self.auth.select(first)
+        with patch.object(self.auth, "on_change", Mock()) as changed:
+            self.auth.select(first)
+        changed.assert_called_once_with()  # its engine stops waiting for the other account's quota
         self.auth.data["profiles"][first]["expires_at"] = time.time() - 10
         self.auth._save()
         with patch.object(self.auth, "_token", return_value=self.tokens(access_token="renewed", refresh_token="rotated")) as token:

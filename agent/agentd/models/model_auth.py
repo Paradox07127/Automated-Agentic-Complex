@@ -101,6 +101,8 @@ class ChatGPTAuth:
             self.data["active"] = profile_id
             self.error = None
             self._save()
+        if self.on_change:
+            self.on_change()
 
     def start(self, profile_id=None):
         with self.lock:
