@@ -1,4 +1,5 @@
 """land.py: what it refuses, and how it finds the request or the main that a red suite belongs to."""
+import os
 from pathlib import Path
 import shutil
 import sys
@@ -65,6 +66,13 @@ class LandRefusedTest(LandCase):
         result = self.land()
         self.assertEqual(result.returncode, 4)
         self.assertIn('GATE PASS', result.stderr)
+        self.assertEqual(self.git(self.main, 'rev-parse', 'main'), self.base)
+
+    def test_a_pass_with_all_suites_skipped_cannot_land(self):
+        (self.ctl / 'empty').touch()
+        result = self.land()
+        self.assertEqual(result.returncode, 4, result.stdout + result.stderr)
+        self.assertIn('no dev suite ran', result.stderr)
         self.assertEqual(self.git(self.main, 'rev-parse', 'main'), self.base)
 
     def test_a_stack_that_moves_during_its_gate_is_not_landed(self):
@@ -136,7 +144,7 @@ class LandRefusedTest(LandCase):
             self.assertEqual(run['head'], self.base)
             # A stored PASS of main would hide a test that the clock turned red.
             self.assertIn('--no-cache', run['argv'])
-        self.assertIn('web-unit', (self.ctl / 'notified').read_text(encoding='utf-8'))
+        self.assertIn('web-unit', result.stderr if os.name == 'nt' else (self.ctl / 'notified').read_text(encoding='utf-8'))
 
     def test_a_chance_red_of_main_alone_does_not_block_the_request(self):
         (self.ctl / 'red-file').write_text('feature.txt', encoding='utf-8')

@@ -534,7 +534,9 @@ class PiSDKTests(unittest.TestCase):
         # A stopped read's result would reach the model with the next run's history.
         self.assertTrue(run(session, {}, 'after-stops')[-1]['success'])
         transcript = json.dumps(model.requests[-1]['messages'])
-        self.assertTrue(all(json.dumps(case[2]['path'])[1:-1] in transcript for case in stopped.values() if 'path' in case[2]))
+        paths = {json.loads(call['function']['arguments']).get('path') for message in model.requests[-1]['messages']
+                 for call in message.get('tool_calls', [])}
+        self.assertTrue({case[2]['path'] for case in stopped.values() if 'path' in case[2]} <= paths)
         check(stopped, stopped_cards, transcript, lambda _: False, 'stopped')
         session.close()
 
@@ -640,12 +642,15 @@ class PiSDKTests(unittest.TestCase):
 
     def test_pis_own_tools_work_in_the_users_home_and_environment(self):
         note = {'path': '~/Desktop/note.txt', 'content': 'hi'}
-        model = self.model([{'name': 'write', 'args': note}, {'name': 'bash', 'args': {'command': 'echo "HOME=$HOME TOKEN=$MY_TOKEN"'}}, 'Done.'])
+        # Git Bash renders HOME as /c/...; compare the native path on both systems.
+        home = '$(cygpath -w "$HOME")' if sys.platform == 'win32' else '$HOME'
+        command = f'echo "HOME={home} TOKEN=$MY_TOKEN"'
+        model = self.model([{'name': 'write', 'args': note}, {'name': 'bash', 'args': {'command': command}}, 'Done.'])
         with patch.dict(os.environ, {'MY_TOKEN': 'mine'}):
             session, _ = self.workspace_session(model, permission=lambda request: 'allow_once')
             self.assertTrue(self.run_session(session)[-1]['success'])
         self.assertEqual((self.home / 'Desktop' / 'note.txt').read_text(encoding='utf-8'), 'hi')
-        self.assertIn(json.dumps(f'HOME={self.home} TOKEN=mine')[1:-1], model.requests[-1]['messages'][-1]['content'])
+        self.assertIn(f'HOME={self.home} TOKEN=mine', model.requests[-1]['messages'][-1]['content'])
 
     def test_a_log_level_of_the_users_environment_leaves_the_frames_whole(self):
         # The OpenAI SDK then logs each request through console.debug.

@@ -65,7 +65,7 @@ class LandPrivateTest(LandCase):
 
     def test_a_file_in_mains_way_stops_the_landing_before_either_repository_moves(self):
         live, _, base, _ = self.private()
-        self.between(live, f'touch {self.ctl}/moved')
+        self.between(live, f'touch "{self.ctl.as_posix()}/moved"')
         self.write(self.main, 'feature.txt', 'of another session\n')
         result = self.land()
         self.assertEqual(result.returncode, 4, result.stdout + result.stderr)
@@ -74,7 +74,7 @@ class LandPrivateTest(LandCase):
 
     def test_what_another_session_commits_between_the_two_merges_stays(self):
         live, _, _, mine = self.private()
-        self.between(live, f'echo x > hers.txt; git add hers.txt; git commit -q -m hers; echo x > {self.main}/feature.txt')
+        self.between(live, f'echo x > hers.txt; git add hers.txt; git commit -q -m hers; echo x > "{self.main.as_posix()}/feature.txt"')
         result = self.land()
         self.assertEqual(result.returncode, 4, result.stdout + result.stderr)
         self.assertIn(mine[:12], result.stderr)
@@ -86,6 +86,7 @@ class LandPrivateTest(LandCase):
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertEqual(self.git(self.main, 'log', '--format=%s', 'main').splitlines(), ['other', 'feature', 'base'])
 
+    @unittest.skipIf(os.name == 'nt', 'Git Bash cannot signal a native parent with POSIX signals')
     def test_a_landing_stopped_between_the_two_merges_leaves_both_or_is_finished_by_the_next(self):
         live, own, _, mine = self.private()
         land = '$(ps -o ppid= -p $PPID)'

@@ -706,10 +706,10 @@ class ProcessGroupTest(OwnSessionTestCase):
         pid_file = Path(self.folder) / "child.pid"
         manager = self.manager(lambda *_, **__: [sys.executable, "-c", LEAVES_A_CHILD, str(pid_file)])
         session = manager.create("claude", self.folder, "x")
-        self.wait(pid_file.exists)
+        # Windows can see the renamed file before the exiting CLI releases the handle.
+        self.wait(lambda: not session.busy)
         pid = int(pid_file.read_text(encoding="utf-8"))
         self.addCleanup(kill, pid)
-        self.wait(lambda: not session.busy)
         self.wait(lambda: not exists(pid))
 
 

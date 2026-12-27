@@ -3,7 +3,6 @@ import json
 import os
 from pathlib import Path
 import shutil
-import signal
 import subprocess
 import sys
 import tempfile
@@ -58,6 +57,7 @@ n = sum(1 for _ in open(ctl / 'calls.jsonl'))
 receipts = checkout / '.local/gate-receipts' / ('none' if (ctl / 'no-receipt').exists() else 'dev')
 receipts.mkdir(parents=True, exist_ok=True)
 suites = [dict(id=s, status='FAIL', log=s + '.log') for s in red] + [dict(id='swift', status='PASS', log='swift.log')]
+if (ctl / 'empty').exists(): suites = []
 receipt = receipts / f'{n}.json'
 receipt.write_text(json.dumps(dict(profile='dev', head=head, selection=dict(base=opt('--changed')),
                                    result='FAIL' if red else 'PASS', suites=suites,
@@ -71,8 +71,9 @@ SUITES = {'suites': {name: {'parse': 'exit'} for name in ('swift', 'web-unit', '
 
 class LandCase(unittest.TestCase):
     def setUp(self):
-        self.tmp = Path(tempfile.mkdtemp(prefix='land-test.')).resolve()
-        self.addCleanup(shutil.rmtree, self.tmp)
+        folder = tempfile.TemporaryDirectory(prefix='land-test.')
+        self.tmp = Path(folder.name).resolve()
+        self.addCleanup(folder.cleanup)
         self.main, self.wt, self.ctl = self.tmp / 'main', self.tmp / 'wt', self.tmp / 'ctl'
         self.ctl.mkdir()
         self.main.mkdir()
@@ -110,7 +111,7 @@ class LandCase(unittest.TestCase):
     def env(self):
         # A land.py round that gates these tests ahead of the queue passes its AAC_LOCK_FIRST down to them.
         return dict({k: v for k, v in os.environ.items() if k != 'AAC_LOCK_FIRST'}, LAND_STUB_CTL=str(self.ctl),
-                    PATH=f'{self.tmp}/bin:{os.environ["PATH"]}',
+                    PATH=f'{self.tmp}/bin{os.pathsep}{os.environ["PATH"]}',
                     CLAUDE_CODE_SESSION_ID='session-1')
 
     def land(self, *args, checkout=None):
@@ -128,11 +129,11 @@ class LandCase(unittest.TestCase):
     def hold_land_lock(self):
         """Holds the land lock from another process; returns the function that releases it."""
         locks = self.main / '.local/cache'
-        holder = subprocess.Popen([sys.executable, '-I', str(QA.parent / 'platform/fifo_lock.py'), 'run', 'land', 'other',
-                                   sys.executable, '-c', 'import time; time.sleep(60)'],
-                                  env=dict(os.environ, AAC_LOCK_DIR=str(locks)), start_new_session=True)
-        # A zombie still counts as a live ticket holder: kill its group and reap it.
-        release = lambda: holder.poll() is None and (os.killpg(holder.pid, signal.SIGKILL), holder.wait())
+        holder = subprocess.Popen([sys.executable, '-I', '-c',
+                                   'import sys, time; sys.path.insert(0, sys.argv[1]); import fifo_lock\n'
+                                   'with fifo_lock.held("land", "other"): time.sleep(60)',
+                                   str(QA.parent / 'platform')], env=dict(os.environ, AAC_LOCK_DIR=str(locks)))
+        release = lambda: holder.poll() is None and (holder.kill(), holder.wait())
         self.addCleanup(release)
         deadline = time.monotonic() + 30
         while not any(p.name[0].isdigit() for p in (locks / 'land.queue').glob('*')):
@@ -181,8 +182,9 @@ Path('agent/agentd/infra/plugins_generated.py').write_text(' '.join(names) + '\\
 """)
         self.write(self.main, 'agent/agentd/infra/plugins_generated.py', 'b d f h j l n p\n')
         self.write(self.main, '.gitignore', '.local/\n.venv/\n')
-        (self.main / 'agent/.venv/bin').mkdir(parents=True)
-        (self.main / 'agent/.venv/bin/python3').symlink_to(sys.executable)
+        if os.name != 'nt':
+            (self.main / 'agent/.venv/bin').mkdir(parents=True)
+            (self.main / 'agent/.venv/bin/python3').symlink_to(sys.executable)
         self.commit(self.main, 'generator')
 
     def private(self):
@@ -204,5 +206,5 @@ Path('agent/agentd/infra/plugins_generated.py').write_text(' '.join(names) + '\\
     def between(self, live, script):
         """Runs script in the moment after the private repository's main moved and before main does."""
         hook = live / '.git/hooks/post-merge'
-        self.write(live, '.git/hooks/post-merge', f'#!/bin/sh\nrm "{hook}"\n{script}\n')
+        hook.write_text(f'#!/bin/sh\nrm "{hook.as_posix()}"\n{script}\n', encoding='utf-8', newline='\n')
         hook.chmod(0o755)

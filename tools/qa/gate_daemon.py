@@ -15,8 +15,9 @@ serve   polls every POLL_S; a FAIL reruns once:
                 them, and they are tried again later.
         After a night whose main has another gate_daemon.py, serve goes on as that one.
 night   runs the three on main now, with stored results; mac and win only when their ref lacks the commit.
-link    gives a worktree the main checkout's ignored inputs and a cloned agent/.venv, synced to the hashed Python locks; with
-        --clone-private its own clone of the private repository too, without what others have not committed there.
+link    gives a worktree the main checkout's ignored inputs and, on macOS, a cloned agent/.venv synced to the Python locks.
+        With --clone-private it gets its own clone of the private repository too. On Windows only link runs locally and
+        uses directory junctions. Run the other commands on the Mac that coordinates the two build hosts.
 pack    builds main in .claude/worktrees/pk, for publishing only when night finds nothing red, and then the Windows package on
         its host at the same time, with the same build version. --local signs without notarizing, checks nothing and builds only
         the app for this Mac; --beta packs on the beta update channel; --profile builds only the Mac app, with that release profile.
@@ -26,7 +27,6 @@ logs/.
 import argparse
 import contextlib
 import datetime
-import fcntl
 import hashlib
 import json
 import os
@@ -39,6 +39,9 @@ import sys
 import tempfile
 import time
 import traceback
+
+if os.name != 'nt':
+    import fcntl
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'tools/release'))
 from release import GREEN, GREEN_MAC, GREEN_WIN, PROFILE_ENV, default_build_version, default_profile  # noqa: E402
@@ -188,7 +191,10 @@ def read_jsonl(path):
 def clone_private(live, own):
     """Puts at own a clone of the private repository live, builds included, exactly at its main; returns that commit."""
     # Its times are kept: gate.py --changed takes a private file changed since main's commit for a change.
-    subprocess.run(['cp', '-c', '-R', '-p', str(live), str(own)], check=True)
+    if os.name == 'nt':
+        shutil.copytree(live, own, symlinks=True)
+    else:
+        subprocess.run(['cp', '-c', '-R', '-p', str(live), str(own)], check=True)
     # Without the refresh the reset writes every file again, with a new time.
     git(own, 'update-index', '-q', '--refresh')
     for command in (['reset', '-q', '--hard', 'refs/heads/main'], ['clean', '-fdq'], ['update-ref', gate.PRIVATE_BASE, 'HEAD']):
@@ -197,6 +203,9 @@ def clone_private(live, own):
 
 
 def notify(title, text):
+    if os.name == 'nt':
+        print(f'{title}: {text}', file=sys.stderr)
+        return
     subprocess.run(['osascript', '-e', 'on run argv', '-e',
                     'display notification (item 2 of argv) with title (item 1 of argv)', '-e', 'end run', title, text],
                    capture_output=True)
@@ -206,6 +215,15 @@ def prune(logs):
     dirs = sorted(Path(logs).glob('*/'), key=lambda p: p.stat().st_mtime)
     for old in dirs[:-KEEP_LOGS]:
         shutil.rmtree(old, ignore_errors=True)
+
+
+def link_directory(source, link):
+    if os.name == 'nt':
+        # Directory junctions need no developer mode or elevated token.
+        import _winapi
+        _winapi.CreateJunction(str(source), str(link))
+    else:
+        link.symlink_to(source)
 
 
 class Stopped(Exception):
@@ -298,7 +316,7 @@ class Daemon:
             git(self.root, 'worktree', 'add', '--detach', str(checkout), MAIN)
         if not gate.is_worktree(self.root, checkout):
             raise RuntimeError(f'{checkout} is not a worktree of {self.root}')
-        if not os.path.lexists(checkout / 'agent/.venv'):
+        if os.name != 'nt' and not os.path.lexists(checkout / 'agent/.venv'):
             (checkout / 'agent').mkdir(parents=True, exist_ok=True)
             subprocess.run(['cp', '-c', '-R', str(self.root / 'agent/.venv'), str(checkout / 'agent/.venv')], check=True)
 
@@ -310,6 +328,9 @@ class Daemon:
         self.link(checkout)
 
     def sync_venv(self, checkout):
+        if os.name == 'nt':
+            # The Windows host runs the interpreter named by AGENTD_PYTHON directly.
+            return
         locks = [checkout / name for name in VENV_LOCKS]
         key = hashlib.sha256(b''.join(path.read_bytes() for path in locks)).hexdigest()
         stamp = checkout / 'agent/.venv' / VENV_STAMP
@@ -325,7 +346,7 @@ class Daemon:
         private = checkout / 'private'
         # A worktree's own copy of that directory has no history anywhere else; it is kept, never replaced.
         if (self.root / 'private').is_dir() and not os.path.lexists(private):
-            private.symlink_to(self.root / 'private')
+            link_directory(self.root / 'private', private)
         # Read after the link: the local profile is private/release/release.json.
         profile = json.loads(default_profile(checkout).read_text(encoding='utf-8'))
         for path in [profile['character_catalog'], profile.get('ui_art'), profile.get('props')]:
@@ -334,22 +355,25 @@ class Daemon:
         for name in [RECEIPTS, *SHARED_CACHES]: (self.root / name).mkdir(parents=True, exist_ok=True)
         for name in names:
             link = checkout / name
-            if not os.path.lexists(link):
+            if not os.path.lexists(link) and (os.name != 'nt' or (self.root / name).is_dir()):
                 link.parent.mkdir(parents=True, exist_ok=True)
-                link.symlink_to(self.root / name)
+                link_directory(self.root / name, link)
         key = hashlib.sha256(b''.join((checkout / name).read_bytes() for name in PI_LOCKS)).hexdigest()[:16]
-        store = self.root / PI_STORE / key
+        platform = 'win32-x64' if os.name == 'nt' else 'darwin-arm64'
+        store = self.root / PI_STORE / (platform + '-' + key if os.name == 'nt' else key)
         if not store.is_dir():
             store.parent.mkdir(parents=True, exist_ok=True)
             staging = Path(tempfile.mkdtemp(prefix=key + '.', dir=store.parent))
             try:
                 subprocess.run([sys.executable, '-I', str(checkout / PI_LOCKS[1]), '--destination', str(staging),
-                                '--npm', shutil.which('npm') or 'npm', '--platform', 'darwin-arm64'], check=True)
+                                '--npm', shutil.which('npm') or 'npm', '--platform', platform], check=True)
                 # Read-only: pi_install_runtime.py run into a worktree's link would change every checkout on that lock.
-                subprocess.run(['chmod', '-R', 'a-w', str(staging)], check=True)
+                if os.name != 'nt':
+                    subprocess.run(['chmod', '-R', 'a-w', str(staging)], check=True)
                 staging.rename(store)
             except Exception:
-                subprocess.run(['chmod', '-R', 'u+w', str(staging)], check=True)
+                if os.name != 'nt':
+                    subprocess.run(['chmod', '-R', 'u+w', str(staging)], check=True)
                 shutil.rmtree(staging)
                 # Another link installed the same lock first.
                 if not store.is_dir():
@@ -358,8 +382,10 @@ class Daemon:
         # A checkout's own installed directory is kept; a link from before its lock changed is replaced.
         if link.is_symlink():
             link.unlink()
+        elif os.name == 'nt' and link.is_junction():
+            link.rmdir()
         if not link.exists():
-            link.symlink_to(store)
+            link_directory(store, link)
 
     def run_gate(self, logs_name, profile, *extra, stop=None):
         """Runs gate.py in gr; returns (passed, red suite ids, receipt path). A true stop() raises Stopped."""
@@ -895,6 +921,8 @@ def main(argv=None):
     packed.add_argument('--local', action='store_true', help='for an app run on this Mac only: no checks, not notarized')
     packed.add_argument('--beta', action='store_true', help='pack on the beta update channel: it updates from beta and regular releases')
     args = parser.parse_args(argv)
+    if os.name == 'nt' and args.command != 'link':
+        parser.error('the nightly runner and packaging run on macOS')
     daemon = Daemon(gate.main_checkout(Path(__file__).resolve().parent))
     if args.command == 'ensure':
         return ensure(daemon)
@@ -906,11 +934,14 @@ def main(argv=None):
         daemon.prepare(checkout)
         daemon.sync_venv(checkout)
         own = checkout / 'private'
-        if args.clone_private and (own.is_symlink() or not own.exists()):
-            own.unlink(missing_ok=True)
+        if args.clone_private and (own.is_symlink() or not own.exists() or os.name == 'nt' and own.is_junction()):
+            if os.name == 'nt' and own.is_junction():
+                own.rmdir()
+            else:
+                own.unlink(missing_ok=True)
             clone_private(daemon.root / 'private', own)
         daemon.link(checkout)
-        print(f'gate-daemon: linked inputs and agent/.venv into {args.checkout}')
+        print(f'gate-daemon: linked inputs into {args.checkout}')
         return 0
     if args.command == 'serve':
         return serve(daemon)

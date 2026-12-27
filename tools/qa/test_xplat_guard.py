@@ -5,6 +5,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from unittest.mock import patch
 
 REPO = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(REPO / 'tools/qa'))
@@ -18,13 +19,6 @@ class Guard(unittest.TestCase):
         subprocess.run(['git', 'init', '-q'], cwd=self.root, check=True)
         (self.root / '.gitattributes').write_text('* text=auto eol=lf\n', encoding='utf-8')
 
-    def add(self, rel, text='x\n'):
-        # Index-only, so names that collide or are illegal on this filesystem still work.
-        blob = subprocess.run(['git', 'hash-object', '-w', '--stdin'], cwd=self.root, input=text,
-                              capture_output=True, text=True, check=True).stdout.strip()
-        subprocess.run(['git', 'update-index', '--add', '--cacheinfo', f'100644,{blob},{rel}'],
-                       cwd=self.root, check=True)
-
     def source(self, relative, text):
         path = self.root / relative
         path.parent.mkdir(parents=True, exist_ok=True)
@@ -34,9 +28,9 @@ class Guard(unittest.TestCase):
         bad = {'a/Readme.md': 'differs only by case', 'a/README.md': 'differs only by case', 'a/con.txt': 'reserved',
                'NUL': 'reserved', 'x/Com3/y.py': 'reserved', 'a/b?c.txt': '', 'a/d:e': '', 'a/b.': '', 'c /d.txt': '',
                'a/' + 'x' * 200 + '.txt': 'longer than'}
-        for name in bad:
-            self.add(name)
-        found = dict(xplat_guard.violations(self.root))
+        # Git for Windows rejects reserved names even in an index-only update.
+        with patch.object(xplat_guard, 'ls_files', return_value=list(bad)):
+            found = dict(xplat_guard.violations(self.root))
         self.assertEqual(set(found), set(bad))
         for name, reason in bad.items():
             self.assertIn(reason, found[name])

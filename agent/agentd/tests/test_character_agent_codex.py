@@ -19,6 +19,7 @@ from character_agent.harness import codex_runner, model_list
 from character_agent.harness.stdio import RunnerFailure, on_loop
 from character_agent.harness.cli_transports import CodexConfig, ManagedCodexSession
 from character_agent.harness.discovery import native_status, runtime_version
+from character_agent.harness.transport import join_reapers
 
 # Every bridged harness config names the directory its own tools work in.
 WORK = {"workspace_dir": tempfile.gettempdir(), "native_tools": False}
@@ -100,6 +101,7 @@ class ResponsesFixture:
         self.server.shutdown()
         self.server.server_close()
         self.thread.join(timeout=2)
+        join_reapers()  # Finish closing Codex before the fixture's database directory goes away.
 
 
 class CodexPolicyTests(unittest.TestCase):
@@ -452,6 +454,7 @@ class CodexLocalProtocolTests(unittest.TestCase):
                         ready = session._ensure("You are a personal assistant.")
                     finally:
                         session.close()
+                        join_reapers()  # Windows cannot remove the database while the CLI is closing.
                 self.assertTrue(ready['model'])
                 self.assertFalse(marker.exists())
                 self.assertIn('POISON_NATIVE_INSTRUCTIONS', (root / 'native-profile/config.toml').read_text(encoding="utf-8"))
@@ -556,6 +559,7 @@ class CodexLocalProtocolTests(unittest.TestCase):
                     until(self, lambda: not exists(pid), 2, 'Codex app-server survived lost parent pipe')
                 finally:
                     session.close()
+                    join_reapers()
 
 
 class CodexLogDatabaseTests(unittest.IsolatedAsyncioTestCase):

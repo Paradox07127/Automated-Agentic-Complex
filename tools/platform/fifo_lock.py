@@ -6,7 +6,7 @@ Usage: fifo_lock.py run [--yield] <name> <label> <command...>
 A lock is <lock dir>/<name>.queue/ with one ticket file per participant, named by arrival time and pid. The first
 live ticket holds it. A lock in BY_LOAD (`gate`) admits its first waiter when nothing holds, or when the
 1-min load is under LOAD_MAX and the newest admission ADMIT_S old; <ticket>.held marks a holder.
-A ticket's process holds a flock on the ticket file: a ticket nobody locks is dead, whatever its pid.
+A ticket's process locks the file with flock or a Windows byte lock. An unlocked ticket is dead, whatever its pid.
 run sets LOCK_HELD_<name>=1 for <command>, and with it already 1 runs <command> directly. --yield stops the command while
 a ticket without --yield waits, and starts it again after.
 A process whose $AAC_LOCK_FIRST lists the lock queues ahead of the other waiters.
@@ -34,6 +34,24 @@ FIRST_ENV = 'AAC_LOCK_FIRST'
 OWN = {}
 
 
+def start_child(argv, **options):
+    """A Windows Job Object closes the whole tree even if TerminateProcess kills the lock holder."""
+    if os.name == 'nt':
+        sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'agent/agentd'))
+        try:
+            from infra.platform import start_group
+        finally:
+            sys.path.pop(0)
+        return start_group(argv, **options)
+    return subprocess.Popen(argv, **options)
+
+
+def release_child(child):
+    if os.name == 'nt':
+        from infra.platform import release_group
+        release_group(child)
+
+
 def lock_dir(directory=None):
     if directory is not None:
         return Path(directory)
@@ -50,6 +68,21 @@ def variable(name):
 
 
 def alive(pid):
+    if os.name == 'nt':
+        # os.kill(pid, 0) would terminate the process on Windows.
+        import _winapi
+        try:
+            handle = _winapi.OpenProcess(_winapi.SYNCHRONIZE, False, pid)
+        except PermissionError:
+            return True
+        except OSError as error:
+            if error.winerror == 87:  # ERROR_INVALID_PARAMETER: no such pid
+                return False
+            raise
+        try:
+            return _winapi.WaitForSingleObject(handle, 0) == _winapi.WAIT_TIMEOUT
+        finally:
+            _winapi.CloseHandle(handle)
     try:
         os.kill(pid, 0)
     except ProcessLookupError:
@@ -63,15 +96,32 @@ def utc():
     return datetime.datetime.now(datetime.timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ')
 
 
-def locked(path):
-    """Whether a process holds the flock of the ticket at path; a free one is taken and let go at once."""
+def take(file, blocking=True):
+    """Held until close. Windows byte locks deny reads, so lock a byte beyond the ticket text."""
+    if os.name == 'nt':
+        import msvcrt
+        file.seek(1 << 30)
+        while True:
+            try:
+                msvcrt.locking(file.fileno(), msvcrt.LK_NBLCK, 1)
+                file.seek(0)
+                return True
+            except PermissionError:
+                if not blocking:
+                    return False
+                time.sleep(0.05)
     import fcntl
+    try:
+        fcntl.flock(file, fcntl.LOCK_EX if blocking else fcntl.LOCK_EX | fcntl.LOCK_NB)
+        return True
+    except BlockingIOError:
+        return False
+
+
+def locked(path):
+    """Whether a process holds the ticket; a free one is taken and let go at once."""
     with open(path, 'rb') as ticket:
-        try:
-            fcntl.flock(ticket, fcntl.LOCK_EX | fcntl.LOCK_NB)
-        except BlockingIOError:
-            return True
-    return False
+        return not take(ticket, blocking=False)
 
 
 def marker(path):
@@ -82,6 +132,12 @@ def marker(path):
 def queue(name, directory=None):
     """The live tickets in arrival order; position is from 1, and admitted (epoch s) is only on a BY_LOAD holder."""
     folder = lock_dir(directory) / f'{name}.queue'
+    # Windows cannot rename or remove a ticket while a reader has it open.
+    with entering(folder) if os.name == 'nt' else contextlib.nullcontext():
+        return read_queue(name, folder)
+
+
+def read_queue(name, folder):
     found = []
     for path in sorted(folder.iterdir()) if folder.is_dir() else []:
         if not TICKET.fullmatch(path.name):
@@ -123,7 +179,8 @@ def admits(tickets, mine):
         return True
     load_max = float(os.environ.get('AAC_LOCK_LOAD_MAX', LOAD_MAX))
     admit_s = float(os.environ.get('AAC_LOCK_ADMIT_S', ADMIT_S))
-    return os.getloadavg()[0] < load_max and time.time() - max(t['admitted'] for t in holding) >= admit_s
+    return hasattr(os, 'getloadavg') and os.getloadavg()[0] < load_max and time.time() - max(
+        t['admitted'] for t in holding) >= admit_s
 
 
 def holders(name, directory=None):
@@ -132,11 +189,9 @@ def holders(name, directory=None):
 
 @contextlib.contextmanager
 def entering(folder):
-    # POSIX only: on Windows the gate and the dev console import this module but queue no ticket.
-    import fcntl
     folder.mkdir(parents=True, exist_ok=True)
-    with open(folder / '.lock', 'w', encoding='utf-8') as lock:
-        fcntl.flock(lock, fcntl.LOCK_EX)
+    with open(folder / '.lock', 'a+b') as lock:
+        take(lock)
         yield
 
 
@@ -149,7 +204,7 @@ def enter(folder, label, yields):
         last = max((int(p.name.split('-')[0]) for p in folder.iterdir() if TICKET.fullmatch(p.name)), default=0)
         stamp = max(time.time_ns(), last + 1)
         if first:
-            tickets = queue(name, folder.parent)
+            tickets = read_queue(name, folder)
             # Behind every holder.
             wall = max((n for n, t in enumerate(tickets) if t.get('acquired')), default=-1)
             behind = next((n for n, t in enumerate(tickets)
@@ -159,24 +214,28 @@ def enter(folder, label, yields):
                 stamp = ahead + 1 if after - ahead > 1 else stamp
         path = folder / f'{stamp:020d}-{os.getpid()}'
         partial = folder / f'.{path.name}'
-        import fcntl
-        ticket = open(partial, 'w', encoding='utf-8')
-        # Taken before the ticket has its name, so that no reader finds it unlocked; the rename keeps the inode.
-        fcntl.flock(ticket, fcntl.LOCK_EX)
-        ticket.write(json.dumps({'pid': os.getpid(), 'label': label, 'since': utc(), 'yield': yields,
-                                 'first': first}))
-        ticket.flush()
-        os.replace(partial, path)
+        partial.write_text(json.dumps({'pid': os.getpid(), 'label': label, 'since': utc(), 'yield': yields,
+                                       'first': first}), encoding='utf-8')
+        # Windows readers take the directory lock. POSIX readers need a ticket locked before publication.
+        if os.name == 'nt':
+            os.replace(partial, path)
+            ticket = open(path, 'r+', encoding='utf-8')
+        else:
+            ticket = open(partial, 'r+', encoding='utf-8')
+        take(ticket)
+        if os.name != 'nt':
+            os.replace(partial, path)
         OWN[path] = ticket
     return path
 
 
 def leave(path):
-    marker(path).unlink(missing_ok=True)
-    path.unlink(missing_ok=True)
-    ticket = OWN.pop(path, None)
-    if ticket is not None:
-        ticket.close()
+    with entering(path.parent) if os.name == 'nt' else contextlib.nullcontext():
+        marker(path).unlink(missing_ok=True)
+        ticket = OWN.pop(path, None)
+        if ticket is not None:
+            ticket.close()
+        path.unlink(missing_ok=True)
 
 
 def acquire(path):
@@ -203,7 +262,7 @@ def wait(name, directory, path, label, on_wait, stop=None):
         if mine['holding'] or name in BY_LOAD and admits(tickets, mine):
             # Settled under the lock a first ticket enters by, so that none goes ahead of a ticket that holds.
             with entering(path.parent):
-                tickets = queue(name, directory)
+                tickets = read_queue(name, path.parent)
                 mine = next(t for t in tickets if t['ticket'] == path.name)
                 if mine['holding'] or name in BY_LOAD and admits(tickets, mine):
                     if not mine['holding']:
@@ -254,11 +313,16 @@ def run(name, label, argv, yields):
             raise SystemExit(128 + signum)
     def reap(child):
         # What a --yield command left in its own group may not outlive its turn; others stay in the group of the caller.
-        if yields:
+        if os.name == 'nt':
+            release_child(child)
+        elif yields:
             with contextlib.suppress(ProcessLookupError, PermissionError):  # Darwin: EPERM for zombies only
                 os.killpg(child.pid, signal.SIGKILL)
     def stop(child, signum):
-        child.send_signal(signum)
+        if os.name == 'nt':
+            child.terminate()
+        else:
+            child.send_signal(signum)
         try:
             child.wait(STOP_S)
         except subprocess.TimeoutExpired:
@@ -274,7 +338,7 @@ def run(name, label, argv, yields):
         while True:
             # A signal while it starts is only noted: the loop below stops the child once state has it.
             state['starting'] = True
-            child = state['child'] = subprocess.Popen(argv, env=env, start_new_session=yields)
+            child = state['child'] = start_child(argv, env=env, start_new_session=yields)
             state['starting'] = False
             other = None
             while other is None and state['stopping'] is None:

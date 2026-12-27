@@ -397,6 +397,9 @@ def run_command(argv, cwd, env, log, timeout):
 def kill_running():
     """Kills the suites running now, each in a session a signal to gate.py's group does not reach."""
     for pid in list(RUNNING):
+        if os.name == 'nt':
+            subprocess.run(['taskkill', '/T', '/F', '/PID', str(pid)], capture_output=True)
+            continue
         with contextlib.suppress(ProcessLookupError, PermissionError):  # Darwin: EPERM for a group of zombies only
             os.killpg(pid, signal.SIGKILL)
 
@@ -753,10 +756,6 @@ def module_seconds(repo, sid):
 @contextlib.contextmanager
 def checkout_lock(repo, profile):
     """Holds repo's own lock, then a gate slot, or for a win- profile the Windows host; yields the seconds it queued."""
-    if os.name == 'nt':
-        # fifo_lock.alive's os.kill(pid, 0) would terminate the holder there.
-        yield 0.0
-        return
     root = main_checkout(repo)
     directory = root / '.local/cache'
     label = f'gate {profile} {repo.relative_to(root) if repo.is_relative_to(root) else repo}'
@@ -991,9 +990,9 @@ def main(argv=None):
         logs = args.logs.resolve() if keep else Path(tempfile.mkdtemp(prefix='host-gate.'))
         logs.mkdir(parents=True, exist_ok=True)
         # As agentd-python.sh does first; Windows has no bash to run it.
-        agentd_python = os.environ.get('AGENTD_PYTHON') or subprocess.run(
+        agentd_python = os.environ.get('AGENTD_PYTHON') or (sys.executable if os.name == 'nt' else subprocess.run(
             ['bash', str(RUNNER_ROOT / 'tools/platform/agentd-python.sh')], capture_output=True, text=True,
-            encoding='utf-8', errors='replace', check=True).stdout.strip()
+            encoding='utf-8', errors='replace', check=True).stdout.strip())
         ctx = dict(repo=str(repo), logs=str(logs), agentd_python=agentd_python, name=repo.name, fresh='1' if args.no_cache else '')
         tools = toolchain()
         initial_inputs, digests = {}, {}

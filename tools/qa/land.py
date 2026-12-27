@@ -5,7 +5,8 @@ Usage: land.py [--checkout <worktree>] [--tries N]
 A run rebases its worktree on main unless it holds main already, refuses merge commits, queues a request in <main checkout>/.local/land-queue/ and waits for the `land` lock.
 The run that gets it stacks up to BATCH requests in .claude/worktrees/land-batch, runs the dev gate there with its output
 in .local/gate-logs/land-<branch>-<time>.log, and on GATE PASS fast-forwards main and refs/endfield/green. That PASS is
-the verdict on the commits; gate_daemon.py, started here when it does not run, checks the whole of main once a night.
+the verdict on the commits. On macOS this also starts gate_daemon.py for nightly checks. On Windows run with the
+agentd Python interpreter or set AGENTD_PYTHON; the dev gate uses its local Windows suites.
 A red stack retries its failed suites, then bisects prefixes with them; a prefix lands only after a --changed run of its
 own, and a request is blamed only when its base passes the suites it fails. A test that was red under other branches in the
 last day runs on main alone before anything else.
@@ -31,7 +32,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'platform'))
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'release'))
 import fifo_lock  # noqa: E402
 from release import GREEN  # noqa: E402
-from gate import is_worktree, load_suites, profile_suites, receipt_path, red_suites  # noqa: E402
+from gate import is_worktree, load_suites, on_stop, profile_suites, receipt_path, red_suites  # noqa: E402
 from gate_daemon import clone_private, failed_tests, notify, read_jsonl, record_flaky, utc  # noqa: E402
 
 # Requests one gate run stacks: each red one in a batch costs about log2(BATCH) more gate runs to find.
@@ -73,7 +74,8 @@ def through(where, main_checkout, verb, *args):
         if git(where, 'checkout', '--ours', '--', *files).returncode:
             break
         commands = {tuple(command): None for name in files for command in GENERATED[name]}
-        done = [subprocess.run([str(main_checkout / VENV) if command[0] == VENV else command[0], *command[1:]], cwd=where,
+        python = os.environ.get('AGENTD_PYTHON', sys.executable) if os.name == 'nt' else str(main_checkout / VENV)
+        done = [subprocess.run([python if command[0] == VENV else command[0], *command[1:]], cwd=where,
                                capture_output=True).returncode for command in commands]
         if any(done):
             git(where, 'checkout', '-m', '--', *files)
@@ -92,20 +94,29 @@ class Refused(Exception):
     """No request of the batch can land: the gate gave no verdict twice, or the stack is not as land.py put it."""
 
 
+def remove_readonly(function, path, error):
+    # Git sets the Windows read-only attribute on objects in the stack's disposable private clone.
+    if function is not os.unlink or not isinstance(error, PermissionError):
+        raise error
+    os.chmod(path, 0o600)
+    function(path)
+
+
 def gate(worktree, log, only=None, fresh=False):
     """((passed, red suites, receipt), directory of a red run's logs) of the worktree's dev gate; no verdict twice raises
     Refused. fresh: reads no stored result."""
     env = dict(os.environ, **{fifo_lock.FIRST_ENV: 'gate'})
+    if os.name == 'nt':
+        env.setdefault('AGENTD_PYTHON', sys.executable)
     head = rev(worktree, 'HEAD')
     for _ in range(2):
         lines = []
         with open(log, 'a', encoding='utf-8') as f:
-            run = subprocess.Popen([sys.executable, '-I', str(worktree / 'tools/qa/gate.py'), '--profile', 'dev',
-                                    '--checkout', str(worktree),
-                                    *(['--only', ','.join(only)] if only else ['--changed', 'main']),
-                                    *(['--no-cache'] if fresh else [])],
-                                   stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
-                                   encoding='utf-8', errors='replace', env=env)
+            command = [sys.executable, '-I', str(worktree / 'tools/qa/gate.py'), '--profile', 'dev',
+                       '--checkout', str(worktree), *(['--only', ','.join(only)] if only else ['--changed', 'main']),
+                       *(['--no-cache'] if fresh else [])]
+            run = fifo_lock.start_child(command, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
+                                        encoding='utf-8', errors='replace', env=env)
             try:
                 for line in run.stdout:
                     f.write(line)
@@ -117,6 +128,7 @@ def gate(worktree, log, only=None, fresh=False):
                 raise
             finally:
                 code = run.wait()
+                fifo_lock.release_child(run)
         receipt = receipt_path(lines)
         if not receipt or not Path(receipt).is_file():
             continue
@@ -130,6 +142,8 @@ def gate(worktree, log, only=None, fresh=False):
             continue
         red = red_suites(data)
         passed = code == 0 and lines[-1:] == ['GATE PASS'] and data.get('result') == 'PASS' and not red
+        if passed and not data.get('suites') and head != rev(worktree, 'main'):
+            raise Refused(f'LAND REFUSED: no dev suite ran for {head[:12]}; log {log}')
         if passed and Path(receipt).resolve().parent != (worktree / '.local/gate-receipts/dev').resolve():
             raise Refused(f'LAND REFUSED: GATE PASS without a stored dev receipt for {head[:12]}; log {log}')
         if passed or red:
@@ -212,8 +226,13 @@ class Batch:
         own, self.private = self.stack / 'private', None
         if own.is_symlink():
             own.unlink()
+        elif os.name == 'nt' and own.is_junction():
+            own.rmdir()
         elif own.exists():
-            shutil.rmtree(own)
+            if os.name == 'nt':
+                shutil.rmtree(own, onexc=remove_readonly)
+            else:
+                shutil.rmtree(own)
 
     def paired(self, request):
         """Gives the stack a clone of the private repository with the request's commits on its main; False when they conflict."""
@@ -385,7 +404,8 @@ class Batch:
             f.write(f'== run {self.runs + 1}: {sha} on main {rev(self.main, "main")}\n')
             f.flush()
             # The venv and the Pi runtime follow the locks of the commit the stack now holds.
-            linked = subprocess.run([sys.executable, '-I', str(self.main / 'tools/qa/gate_daemon.py'), 'link',
+            linker = (self.stack if os.name == 'nt' else self.main) / 'tools/qa/gate_daemon.py'
+            linked = subprocess.run([sys.executable, '-I', str(linker), 'link',
                                      str(self.stack)], stdout=f, stderr=subprocess.STDOUT)
         if linked.returncode:
             raise Refused(f'LAND REFUSED: `gate_daemon.py link {self.stack}` exited {linked.returncode} on '
@@ -533,9 +553,14 @@ class Batch:
                 continue
             tip = placed[count - 1]['range'][1] if count else old
             # A signal between the two merges would leave one half.
-            signal.pthread_sigmask(signal.SIG_BLOCK, {signal.SIGTERM, signal.SIGHUP})
-            refused = self.merged(tip, old) if count else ('moved' if rev(self.main, 'main') != old else None)
-            signal.pthread_sigmask(signal.SIG_UNBLOCK, {signal.SIGTERM, signal.SIGHUP})
+            # Windows termination cannot be masked. settled() recovers an interrupted pair.
+            if os.name != 'nt':
+                previous = signal.pthread_sigmask(signal.SIG_BLOCK, {signal.SIGTERM, signal.SIGHUP})
+            try:
+                refused = self.merged(tip, old) if count else ('moved' if rev(self.main, 'main') != old else None)
+            finally:
+                if os.name != 'nt':
+                    signal.pthread_sigmask(signal.SIG_SETMASK, previous)
             if refused:
                 if refused != 'moved':
                     for request in placed:
@@ -593,7 +618,7 @@ def main(argv=None):
               end='', file=sys.stderr)
         return 4
     own, live, private = worktree / 'private', main_checkout / 'private', None
-    if own.is_dir() and not own.is_symlink() and (live / '.git').exists():
+    if own.is_dir() and not own.is_symlink() and not (os.name == 'nt' and own.is_junction()) and (live / '.git').exists():
         if not (own / '.git').exists():
             print(f'LAND note: {own} is a copy without its .git; what changed in it does not land', file=sys.stderr)
         elif dirty := git(own, 'status', '--porcelain').stdout:
@@ -627,8 +652,7 @@ def main(argv=None):
     def stop(signum, _frame):
         raise SystemExit(128 + signum)
     # The finally below withdraws the request and stops the gate run.
-    signal.signal(signal.SIGTERM, stop)
-    signal.signal(signal.SIGHUP, stop)
+    on_stop(stop)
     batch = Batch(main_checkout, log, args.tries, branch)
     batch.queue.mkdir(parents=True, exist_ok=True)
     request = batch.queue / f'{time.time_ns():020d}-{os.getpid()}.json'
@@ -660,7 +684,7 @@ def main(argv=None):
         if moved.returncode:
             print(f'LAND note: {worktree} stays on {sha[:12]}; its landed copy is {landed[:12]}: {moved.stderr.strip()}',
                   file=sys.stderr)
-    if done['code'] == 0:
+    if done['code'] == 0 and os.name != 'nt':
         subprocess.run([sys.executable, '-I', str(main_checkout / 'tools/qa/gate_daemon.py'), 'ensure'])
     return done['code']
 

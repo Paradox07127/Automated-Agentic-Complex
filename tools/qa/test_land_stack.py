@@ -58,11 +58,22 @@ class LandStackTest(LandCase):
         land = self.queued(self.wt)
         release()
         gate = self.held()
-        self.addCleanup(lambda: subprocess.run(['kill', '-KILL', str(gate)], capture_output=True))
+        if os.name != 'nt':
+            self.addCleanup(lambda: subprocess.run(['kill', '-KILL', str(gate)], capture_output=True))
         land.terminate()
         [(code, out)] = self.finish(land)
-        self.assertEqual(code, 128 + signal.SIGTERM, out)
-        self.assertRaises(ProcessLookupError, os.kill, gate, 0)
+        if os.name == 'nt':
+            # TerminateProcess cannot run finally. The next leader removes the abandoned request.
+            from land import fifo_lock
+            self.assertFalse(fifo_lock.alive(gate))
+            (self.ctl / 'hold').unlink()
+            other, tip = self.worktree('other', {'other.txt': 'other\n'})
+            result = self.land(checkout=other)
+            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+            self.assertEqual(self.git(self.main, 'rev-parse', 'main'), tip)
+        else:
+            self.assertEqual(code, 128 + signal.SIGTERM, out)
+            self.assertRaises(ProcessLookupError, os.kill, gate, 0)
         self.assertEqual(list((self.main / '.local/land-queue').iterdir()), [])
 
     def test_a_request_stopped_while_the_leader_gates_does_not_land(self):
