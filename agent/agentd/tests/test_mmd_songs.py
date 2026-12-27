@@ -11,10 +11,12 @@ from motion.zip_import import Failure
 
 
 def read(path):
-    """A file's text is `<kind> <seconds>`, or the reason it does not read."""
+    """A file's text is `<kind> <seconds>`, `both` a body with a camera, or the reason it does not read."""
     kind, _, seconds = path.read_text(encoding="utf-8").partition(" ")
     if not seconds: raise ValueError(kind + ": detail")
-    return dict(bones=100 * (kind == "body"), cameras=kind == "camera", morphs=kind == "face", gaze=False, model="", frames=round(float(seconds) * 30))
+    frames = round(float(seconds) * 30)
+    return dict(bones=100 * (kind in ("body", "both")), cameras=kind in ("camera", "both"), morphs=kind == "face", gaze=False, model="", frames=frames,
+                camera_frames=frames)
 
 
 class MmdSongsTests(unittest.TestCase):
@@ -62,6 +64,10 @@ class MmdSongsTests(unittest.TestCase):
         self.assertEqual(self.songs(*picked), {"orange motion": ("orange motion.vmd", "orange camera.vmd", None, "orange.wav"),
                                                "wavefile": ("wavefile.vmd", None, None, None)})
         self.assertEqual([len(s["audio"]) for s in self.scan(*picked)["songs"]], [2, 2], "the user may still choose the others")
+
+    def test_a_dancers_own_camera_is_chosen_unless_a_camera_file_fits(self):
+        self.put({"Duo/a.vmd": "both 200", "Duo/b.vmd": "body 200", "Solo/a.vmd": "both 100", "Solo/a cam.vmd": "camera 100"})
+        self.assertEqual(self.songs(), {"Duo": ("a.vmd", "a.vmd", None, None), "Solo": ("a.vmd", "a cam.vmd", None, None)})
 
     def test_patterns_of_one_song_are_named_after_it(self):
         self.put({"Feel/Pattern 1/dance.vmd": "body 80", "Feel/Pattern 1/a.wav": "", "Feel/Pattern 2/dance.vmd": "body 110", "Feel/Pattern 2/b.wav": "",

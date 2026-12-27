@@ -1,4 +1,5 @@
-"""A VMD camera track sampled per 30 fps frame in its source values, for the package's camera/<clip>.json."""
+"""A VMD camera track sampled per 30 fps frame in its source values, for the package's camera/<clip>.json. Keys with the
+perspective off (1 in a VMD) are shown in perspective."""
 import numpy as np
 
 from .io import bezier
@@ -34,10 +35,6 @@ def sample(keys, f):
             out[name] = res
     out['distance'] = out['distance'][:, 0]
     out['fov_deg'] = out['fov_deg'][:, 0]
-    # The perspective switch does not interpolate: the key that starts the segment holds it. VMD stores 0 for
-    # perspective on and 1 for orthographic.
-    start = np.clip(np.searchsorted(kf, f, side='right') - 1, 0, None)
-    out['perspective'] = [ks[i][6] == 0 for i in start]
     out['cuts'] = [int(b) for a, b in zip(kf, kf[1:]) if b - a == 1 and b <= f[-1]]
     return out
 
@@ -47,4 +44,4 @@ def document(clip, sampled, to_rig):
     return dict(schema=SCHEMA, clip=clip, frame_rate=30, frames=len(sampled['distance']), space='mmd-source',
                 center=sampled['center'].tolist(), euler=sampled['euler'].tolist(),
                 distance=sampled['distance'].tolist(), fov_deg=sampled['fov_deg'].tolist(),
-                perspective=sampled['perspective'], cuts=sampled['cuts'], to_rig=to_rig)
+                cuts=sampled['cuts'], to_rig=to_rig)

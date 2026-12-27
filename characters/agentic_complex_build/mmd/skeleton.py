@@ -3,7 +3,7 @@
 From MMD (left-handed, Y up, faces -Z): position z -> -z, quaternion (x, y, z, w) -> (-x, -y, z, w); units stay MMD's."""
 import numpy as np
 from . import reference
-from .io import sample_vmd, ik_enabled
+from .io import sample_vmd, ik_enabled, wide_key
 from .rotation import as_matrix, qconj, qmul
 
 FLIP = np.array([1.0, 1.0, -1.0])
@@ -99,7 +99,7 @@ class MmdSkeleton:
         (`_knee_from_reach`), its hip and the toe by CCD (three.js CCDIKSolver rules). enabled: ik_enabled's."""
         F = lq.shape[0]
         for ik in self.iks:
-            on = enabled.get(ik['name'], np.ones(F, bool))
+            on = enabled.get(wide_key(ik['name']), np.ones(F, bool))
             if not on.any():
                 continue
             goal = wp[:, ik['bone']].copy()

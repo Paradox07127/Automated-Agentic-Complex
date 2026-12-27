@@ -92,7 +92,8 @@ def sort(path, read):
         return dict(name=path.name, reason=reason if reason in ("vmd_incomplete", "vmd_old") else "bad_vmd")
     item["duration_s"] = info["frames"] / FPS
     if info["bones"]:
-        return dict(item, kind="body", label=placed(path)[0], model=info["model"], place_frame=placed(path)[1], has_morph=info["morphs"] > 0, keys=info["bones"])
+        return dict(item, kind="body", label=placed(path)[0], model=info["model"], place_frame=placed(path)[1], has_morph=info["morphs"] > 0, keys=info["bones"],
+                    camera_s=info["camera_frames"] / FPS if info["cameras"] else None)
     if info["cameras"]: return dict(item, kind="camera", place_frame=placed(path)[1])
     if info["morphs"] or info["gaze"]: return dict(item, kind="face", morphs=info["morphs"])
     return dict(name=path.name, reason="no_keys")
@@ -119,6 +120,9 @@ def song(items, offered=(), preferred=()):
     def best(found, fits=mine):
         chosen = [i for i, item in enumerate(found) if fits(item)]
         return max(chosen, key=lambda i: (found[i]["path"] in preferred, shared_folders(found[i], of), -i), default=None)
+    # After the camera files: a dancer's own is chosen when none of them fits.
+    cameras += [dict(path=b["path"], name=b["name"], duration_s=b["camera_s"], place_frame=b["place_frame"])
+                for b in sorted(bodies, key=lambda b: b is not of) if b["camera_s"] is not None]
     camera = best(cameras, lambda item: near(item, of))
     if camera is None and any(map(mine, cameras)):
         nearest = min((i for i, item in enumerate(cameras) if mine(item)), key=lambda i: abs(cameras[i]["duration_s"] - of["duration_s"]))
@@ -127,7 +131,7 @@ def song(items, offered=(), preferred=()):
     face = 0 if len(faces) == 1 and mine(faces[0]) else next((i for i, f in enumerate(faces) if of["label"] in Path(f["name"]).stem), None)
     frame = of["place_frame"]
     for item in (*bodies, *faces, *cameras, *audio):
-        for key in ("kind", "keys"): item.pop(key, None)
+        for key in ("kind", "keys", "camera_s"): item.pop(key, None)
     return dict(bodies=bodies, faces=faces, cameras=cameras, audio=audio,
                 suggested=dict(body=body, face=face, camera=camera, audio=best(audio),
                                bgm_start_s=round(frame / FPS, 3) if frame is not None else None))

@@ -70,7 +70,7 @@ def vmd_info(path):
     eyes = int(np.isin(names, [n for n in np.unique(names) if decode_name(n) in EYES]).sum())
     last = lambda *columns: max((int(c.max()) for c in columns if len(c)), default=0)
     return dict(bones=len(bones) - eyes, gaze=eyes > 0, cameras=len(cameras), morphs=len(np.unique(column(1, 23, 'S15', 0))),
-                model=decode_name(data[30:50]), frames=last(bones, morphs) if len(bones) or len(morphs) else last(cameras))
+                model=decode_name(data[30:50]), frames=last(bones, morphs) if len(bones) or len(morphs) else last(cameras), camera_frames=last(cameras))
 
 
 def dance_info(body, morph=None, camera=None):

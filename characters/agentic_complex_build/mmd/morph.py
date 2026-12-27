@@ -5,7 +5,7 @@ import re
 import unicodedata
 import numpy as np
 
-from .io import FPS, name_key, sample_vmd
+from .io import FPS, sample_vmd, wide_key
 from .rotation import qmul
 from .skeleton import QFLIP, qrot
 
@@ -17,7 +17,7 @@ LOOK_DEGREES = 10
 
 def morph_key(name):
     """The name as VMD stores it (15 bytes) with width variants folded: NFKC (ｳｨﾝｸ２ and ウィンク2 match) and wave dashes as ~."""
-    return unicodedata.normalize('NFKC', name_key(name)).replace('〜', '~')
+    return wide_key(name).replace('〜', '~')
 
 
 def expression_key(name):
@@ -150,13 +150,14 @@ def simplify(values, tol):
 
 
 def clip_document(name, duration, curves, pause_auto_blink):
-    """The clip for {control: [(frame, value)]} using C1 PCHIP monotone cubic tangents."""
+    """The clip for {control: [(frame, value)]}, straight between them as MMD and VRM run a morph."""
     tracks = []
     for control in sorted(curves):
         points = curves[control]
         times = [f / FPS for f, _ in points]
         vals = [v for _, v in points]
-        rows = [dict(time=t, value=v, inSlope=d, outSlope=d, weightedMode=0) for t, v, d in zip(times, vals, pchip_slopes(times, vals))]
+        slopes = [0.0, *(np.diff(vals) / np.diff(times)).tolist(), 0.0]
+        rows = [dict(time=t, value=v, inSlope=a, outSlope=b, weightedMode=0) for t, v, a, b in zip(times, vals, slopes, slopes[1:])]
         tracks.append(dict(control=control, curve=dict(m_Curve=rows)))
     return dict(schema='endfield-original-named-facial-animation/v1', name=name, duration=duration, additive=False,
                 override=False, pause_auto_blink=pause_auto_blink, curves=tracks)

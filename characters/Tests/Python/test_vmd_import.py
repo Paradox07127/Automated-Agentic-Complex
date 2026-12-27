@@ -99,6 +99,31 @@ class VmdImportTests(unittest.TestCase):
         plain=moved(LINEAR)
         for switch in (b'\0\0',b'\x63\x0f'):
             for want,got in zip(plain,moved(LINEAR[:2]+switch+LINEAR[4:])):np.testing.assert_allclose(got,want,atol=1e-9)
+    def testABoneOrItsIkSwitchIsKnownInAnyWidth(self):
+        sk=MmdSkeleton()
+        def knee(ik,body,off=False):
+            bones=[BoneKey(body,f,(0,0,0),self.turned((1,0,0),a)) for f,a in ((0,0),(30,20))]+[BoneKey(ik,f,(0,y,0),(0,0,0,1)) for f,y in ((0,0),(30,4))]
+            path=self.root/'width.vmd';write_vmd(Vmd(bones=bones,iks=[(0,1,[(ik,not off)])]),path)
+            return sk.evaluate_vmd(checked_vmd(path),np.arange(31))['lq'][-1,[sk.idx['左ひざ'],sk.idx['上半身2']]]
+        for off in (False,True):
+            np.testing.assert_allclose(knee('左足IK','上半身２',off),knee('左足ＩＫ','上半身2',off),atol=1e-9)
+        self.assertGreater(abs(knee('左足IK','上半身２')[0,0]),.1);self.assertEqual(abs(knee('左足IK','上半身２',True)[0,0]),0)
+    def testAMorphRunsStraightBetweenItsKeys(self):
+        path=self.root/'lips.vmd';write_vmd(Vmd(bones=self.bones(),morphs=[MorphKey('お',f,w) for f,w in ((0,0.),(15,1.),(30,0.))]),path)
+        folder,_=self.baked(self.package(face=True),path)
+        [keys]=[c['curve']['m_Curve'] for c in json.loads((folder/'face.json').read_text(encoding='utf-8'))['curves'] if c['control']=='mouth_o_normal_ctrl']
+        self.assertEqual([(round(k['time']*30),k['value']) for k in keys],[(0,0),(15,1),(30,0)])
+        # The renderer's cubic of each piece at its middle (facial_animation.cpp).
+        for a,b in zip(keys,keys[1:]):self.assertAlmostEqual((a['value']+b['value'])/2+(b['time']-a['time'])*(a['outSlope']-b['inSlope'])/8,.5,places=6)
+    def testTheScanOffersACameraInsideADancersFile(self):
+        from agentic_complex_build.import_vmd import vmd_info
+        sys.path.insert(0,str(CHARACTERS.parent/'agent/agentd'))
+        from motion.mmd_songs import scan
+        lin=bytes([20,107,20,107]*6);path=self.root/'both/dance.vmd';path.parent.mkdir()
+        write_vmd(Vmd(bones=self.bones(),cameras=[(f,-40.,(0,10,0),(0,0,0),lin,30,0) for f in (0,30)]),path)
+        [song]=scan([path.parent],self.root/'unpacked',vmd_info)['songs'];[camera]=song['cameras']
+        self.assertEqual((song['suggested']['camera'],camera['path'],camera['duration_s'],len(song['bodies'])),(0,str(path),1,1))
+        folder,dance=self.baked(self.package(),path,camera=Path(camera['path']));self.assertTrue(dance['camera'] and (folder/'camera.json').is_file())
     def testADanceThatStartsCrouchedStandsOnTheFloor(self):
         lin=bytes([20,107,20,107]*6);camera=self.root/'camera.vmd';origins=[]
         write_vmd(Vmd(cameras=[(f,-40.,(0,10,0),(0,0,0),lin,30,0) for f in (0,30)]),camera)

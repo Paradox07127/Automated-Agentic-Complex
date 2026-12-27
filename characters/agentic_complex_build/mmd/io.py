@@ -1,5 +1,6 @@
 """MMD files, in their own left-handed space: VMD reader and sampler."""
 import struct
+import unicodedata
 from dataclasses import dataclass, field
 import numpy as np
 
@@ -29,6 +30,11 @@ def encode_name(name, width, errors='strict'):
 def name_key(name, width=15):
     """Name as VMD can store it (15 bytes), used to match PMD bone names against VMD keys."""
     return decode_name(encode_name(name, width, 'replace'))  # a name decoded with U+FFFD must still give a key
+
+
+def wide_key(name):
+    """One key for a name's half- and full-width spellings: uploaders write 左足IK and 左足ＩＫ, 上半身2 and 上半身２."""
+    return unicodedata.normalize('NFKC', name_key(name))
 
 
 @dataclass
@@ -117,10 +123,15 @@ def parse_vmd(data):
 
 def sample_vmd(v, frame_times, names):
     """{bone name: (pos (F,3), quat xyzw (F,4))} of the bones in names at the source frames frame_times (F,), file coordinates. A key's
-    interpolation shapes the segment that ends at it; outside the keyed range the nearest key is held."""
+    interpolation shapes the segment that ends at it; outside the keyed range the nearest key is held. A name the file spells
+    exactly takes no other spelling's keys."""
     f, by = np.asarray(frame_times, float), {}
+    there = {k.name for k in v.bones}
+    other = {wide_key(n): n for n in names if n not in there}
+    known = {n: n if n in names else other.get(wide_key(n)) for n in there}
     for k in v.bones:
-        if k.name in names: by.setdefault(k.name, {})[k.frame] = k  # of a repeated frame the last key, as MMD does on load
+        name = known[k.name]
+        if name is not None: by.setdefault(name, {})[k.frame] = k  # of a repeated frame the last key, as MMD does on load
     out = {}
     for name, keys in by.items():
         ks = [keys[frame] for frame in sorted(keys)]
@@ -146,9 +157,9 @@ def last_frame(v):
 
 
 def ik_enabled(v, frame_times):
-    """{ik bone name: bool (F,)}; a property key holds until the next one, IK defaults to on."""
+    """{wide_key of an ik bone: bool (F,)}; a property key holds until the next one, IK defaults to on."""
     out = {}
     for frame, _, states in sorted(v.iks, key=lambda x: x[0]):
         for name, enabled in states:
-            out.setdefault(name, np.ones(len(frame_times), bool))[frame_times >= frame] = enabled
+            out.setdefault(wide_key(name), np.ones(len(frame_times), bool))[frame_times >= frame] = enabled
     return out
