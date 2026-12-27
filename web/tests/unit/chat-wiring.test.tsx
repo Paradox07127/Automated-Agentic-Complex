@@ -88,13 +88,18 @@ describe('changes to a topic', () => {
   });
 });
 
-it('deleting a topic forgets the line that failed to send in it', async () => {
-  chatBridge([
+it('deleting a topic forgets the line that failed to send in it, and lets go of the files it was to take', async () => {
+  const file = { handle: 'h-file', displayName: '销量.csv' };
+  const b = chatBridge([
+    { method: 'POST', path: '/agent/scopes', handler: () => ({ status: 201, body: { scope_id: 'scope-1' } }) },
     { method: 'GET', path: '/conversations', handler: () => ({ status: 200, body: { conversations: WIRE_CONVERSATIONS, busy: false } }) },
     { method: 'POST', path: '/conversations/:id/messages', handler: () => ({ status: 500, body: { error: 'internal' } }) },
     { method: 'DELETE', path: '/conversations/:id', handler: () => ({ status: 200, body: {} }) },
-  ]);
+  ], (base) => ({ files: { ...base.files, pickFile: async () => file } }));
   const thread = await mountChat(`&demo=history&conv=${C2}`, /超时阈值是 1.5 s/);
+  fireEvent.click(within(thread).getByRole('button', { name: '附加' }));
+  fireEvent.click(screen.getByRole('menuitem', { name: '添加文件或图片' }));
+  await within(thread).findByText(file.displayName);
   type(thread, '没发出去');
   press(thread);
   await within(thread).findByRole('button', { name: /重新发送|重试/ });
@@ -103,6 +108,7 @@ it('deleting a topic forgets the line that failed to send in it', async () => {
   await screen.findByText(`已删除「${TITLE}」`);
   // It gives whether any were still kept.
   expect(forgetFailures(C2)).toBe(false);
+  expect(b.of('POST', '/agent/scopes/scope-1/revoke')).toEqual([{ unused: true }]);
 });
 
 it('派发任务 pressed again after a lost answer does not start a second job', async () => {

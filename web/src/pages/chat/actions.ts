@@ -20,7 +20,7 @@ import { createDeliver, postActivate } from './deliver';
 import { kernelReasonOf, reasonOf } from './reasons';
 import type { ChatRuntime } from './useChatData';
 import type { LiveReply } from './useChatFeed';
-import { forgetFailures } from './useSendState';
+import { deletedTopics, forgetFailures } from './useSendState';
 
 /** A line that failed to send, with where it was going: 「重新发送」 goes there, and only that topic shows it. */
 export interface Failed {
@@ -159,6 +159,7 @@ export function createChatActions(d: ChatDeps) {
     remove: (c: Conversation) =>
       attempt(i18next.t('chat:actions.deleteFailed'), async () => {
         await del(`/conversations/${seg(c.id)}`, conversationDelete(c));
+        deletedTopics.add(c.id);
         dropDraft(c.id);
         forgetFailures(c.id);
         if (d.shown() === c.id) d.select(null);

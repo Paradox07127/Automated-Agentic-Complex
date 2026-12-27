@@ -112,6 +112,28 @@ describe('a line and its files are never lost or sent unasked', () => {
     await waitFor(() => expect(within(thread).queryByText(/发送失败/)).toBeNull());
   });
 
+  it('重新发送 pressed twice sends a line with the window once, though the window is looked up first', async () => {
+    let found = (_: unknown) => {};
+    let n = 0;
+    const b = chatBridge([{ method: 'POST', path: MESSAGES, handler: () => (n++ === 0 ? { status: 500, body: { error: 'internal_error' } } : { status: 202, body: { line_id: 'line-2', generation: 1, run_id: 'run-2' } }) }]);
+    const thread = await mountChat();
+    fireEvent.click(within(thread).getByRole('button', { name: '附加' }));
+    fireEvent.click(screen.getByRole('menuitemcheckbox', { name: /^附带当前屏幕识读/ }));
+    type(thread, '看下这个');
+    press(thread);
+    const again = await within(thread).findByRole('button', { name: '重新发送' });
+    const window_ = await window.agenticComplex!.app.lookTarget();
+    window.agenticComplex!.app.lookTarget = () => new Promise((r) => (found = r as typeof found));
+    const first = found;
+    fireEvent.click(again);
+    await waitFor(() => expect(found).not.toBe(first));
+    const second = found;
+    fireEvent.click(again);
+    await act(async () => (second(window_), found(window_)));
+    await waitFor(() => expect(within(thread).queryByText(/发送失败/)).toBeNull());
+    expect(b.of('POST', `/conversations/${C1}/messages`)).toHaveLength(2);
+  });
+
   it('while the list of topics cannot be read, a line opens no new topic and stays in the input', async () => {
     const b = chatBridge([{ method: 'GET', path: '/conversations', handler: () => ({ status: 500, body: { error: 'internal_error' } }) }]);
     const thread = await mountChat('', /^读取话题失败/);

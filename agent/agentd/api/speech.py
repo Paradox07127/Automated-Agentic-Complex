@@ -88,11 +88,12 @@ class SpeechMixin:
                 page_host(read_url)
             except ValueError:
                 return 400, {"error": "invalid_payload", "field": "read_url"}
-        if reply_to is not None:
+        status, answer = self.server.say(Message(text, source, shown=shown, look=body.get("look", False),
+                                                 voice_timing=voice_timing, surface=body.get("surface"), quote=quote, reply_to=reply_to,
+                                                 look_window=look_window, read_url=read_url, scope_id=body.get("scope_id")))
+        if reply_to is not None and status < 400:
             self.server.inbox.drop_unread(reply_to["id"])
-        return self.server.say(Message(text, source, shown=shown, look=body.get("look", False),
-                                       voice_timing=voice_timing, surface=body.get("surface"), quote=quote, reply_to=reply_to,
-                                       look_window=look_window, read_url=read_url, scope_id=body.get("scope_id")))
+        return status, answer
 
     def _speech_cancel(self, body):
         relay = self.server.speech

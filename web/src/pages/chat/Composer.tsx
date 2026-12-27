@@ -5,7 +5,7 @@ import { MAX_MESSAGE } from '../../../../protocol/ui-bridge/desktop.mts';
 import { IMAGE_FILE_TYPES, MAX_IMAGE_BYTES, MAX_SCOPE_FILES } from '../../../../protocol/ui-bridge/shell.mts';
 import { getBridge, type DesktopState, type PickedHandle } from '../../bridge';
 import type { DroppedHandle } from '../../bridge/adopt';
-import { post, seg } from '../../bridge/agentd';
+import { post } from '../../bridge/agentd';
 import type { RuntimeInfo } from '../../domain';
 import { bridgeFailure, codeText } from '../../domain/errorText';
 import { FixActions, OPS } from '../../features/fix';
@@ -19,7 +19,7 @@ import { Btn, Icon, IconBtn, Menu, TextArea, type MenuItem } from '../../ui';
 import { PowerState } from '../../ui/game';
 import { AttachTray, type TrayItem } from './AttachTray';
 import { reasonOf } from './reasons';
-import { inputChanged, watchInput } from './useSendState';
+import { inputChanged, releaseScope, watchInput } from './useSendState';
 import styles from './Composer.module.css';
 
 /** Per-message options agentd takes beside the text (control_panel.py messages). */
@@ -132,7 +132,9 @@ function update(k: string, change: (cur: Draft) => Draft) {
 export function dropDraft(topic: string) {
   for (const job of pending) if (at(job.topic) === topic) pending.delete(job);
   for (const [from, to] of moved) if (to === topic) moved.delete(from);
-  for (const f of drafts.get(topic)?.files ?? []) void getBridge().files.release?.(f.handle);
+  const d = drafts.get(topic);
+  for (const f of d?.files ?? []) void getBridge().files.release?.(f.handle);
+  if (d?.scope) releaseScope(d.scope.id);
   drafts.delete(topic);
   inputChanged();
 }
@@ -297,7 +299,8 @@ export function Composer(p: ComposerProps) {
         ...(from.scope ? { scope_id: from.scope.id } : from.files.length > 0 ? { files: from.files } : {}),
         ...(quoted ? { quote_turn: { turn_id: quoted.turn_id, part: quoted.part } } : {}),
       });
-      if (!pending.has(job) || result === 'kept') return;
+      if (!pending.has(job)) return typeof result === 'object' && !from.scope ? releaseScope(result.scope_id) : undefined;
+      if (result === 'kept') return;
       if (typeof result === 'object') return update(key, (cur) => ({ ...cur, scope: from.scope ?? { id: result.scope_id, names: from.files.map((f) => f.displayName) }, files: unsent(cur, from) }));
       update(key, (cur) => (result === 'sent' ? without(cur, from) : { ...cur, files: unsent(cur, from) }));
       if (result === 'sent' && onScreen(key)) {
@@ -371,8 +374,7 @@ export function Composer(p: ComposerProps) {
           onRemove: () => {
             const id = d.scope!.id;
             update(key, ({ scope: _, ...cur }) => cur);
-            // One that stays unrevoked was given to no message, so nobody reads it.
-            void post(`/agent/scopes/${seg(id)}/revoke`, {}).catch(() => {});
+            releaseScope(id);
           },
         }]
       : []),

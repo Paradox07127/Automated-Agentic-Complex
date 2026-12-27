@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { post, seg } from '../../bridge/agentd';
 import { secToMs, type WireTurn } from '../../domain';
 import { keepsPage } from '../../shell/pageInUse';
 import type { Failed } from './actions';
@@ -19,8 +20,15 @@ const failures = new Map<string, Failed[]>();
 keepsPage(() => failures.size > 0);
 const put = (k: string, list: Failed[]) => (list.length > 0 ? failures.set(k, list) : failures.delete(k));
 
+/** Lets go of files no message took; agentd keeps what a run, a job or a reminder was given. One that stays is read by nobody. */
+export const releaseScope = (id: string) => void post(`/agent/scopes/${seg(id)}/revoke`, { unused: true }).catch(() => {});
+
+/** Topics the user deleted: a line of theirs that fails later is not kept. */
+export const deletedTopics = new Set<string>();
+
 /** A deleted topic's failed lines go with it. */
 export function forgetFailures(conv: string) {
+  for (const f of failures.get(conv) ?? []) if (f.options?.scope_id) releaseScope(f.options.scope_id);
   const removed = failures.delete(conv);
   if (removed) inputChanged();
   return removed;
@@ -43,6 +51,7 @@ export function useSendState(conv: string | null, character: string | null, wire
   /** Puts `f` in its topic's list, in place of the entry with its id, wherever that entry was. */
   const setFailed = (f: Failed) => {
     const k = f.conv ?? newTopic(f.character);
+    if (deletedTopics.has(k)) return f.options?.scope_id && releaseScope(f.options.scope_id);
     for (const [at, list] of failures) if (at !== k) put(at, list.filter((x) => x.id !== f.id));
     const list = failures.get(k) ?? [];
     failures.set(k, list.some((x) => x.id === f.id) ? list.map((x) => (x.id === f.id ? f : x)) : [...list, f]);

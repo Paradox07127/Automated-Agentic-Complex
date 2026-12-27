@@ -45,11 +45,6 @@ export const createDeliver = (d: ChatDeps) => async (text: string, options: Part
   const who = to.character;
   const away = who != null && d.present != null && who !== d.present;
   if (away && !(await d.askSwap(text))) return 'kept';
-  const target = options.look ? await lookTarget() : null;
-  if (target && 'why' in target) {
-    if ((to.conv ?? newTopic(who)) === d.shown()) d.setNotice(i18next.t('appCommon:look.fail', { reason: target.why }));
-    return 'kept';
-  }
   let convId = to.conv;
   // Where the line is kept until it has a topic: her no-topic-yet key.
   const from = convId ?? newTopic(who);
@@ -58,6 +53,11 @@ export const createDeliver = (d: ChatDeps) => async (text: string, options: Part
   const here = () => [from, convId].includes(d.shown());
   d.setSending(marked, true);
   try {
+    const target = options.look ? await lookTarget() : null;
+    if (target && 'why' in target) {
+      if (here()) d.setNotice(i18next.t('appCommon:look.fail', { reason: target.why }));
+      return 'kept';
+    }
     let scope_id = options.scope_id;
     // The handles are spent here, after the user has agreed to the swap.
     if (!scope_id && options.files?.length) {

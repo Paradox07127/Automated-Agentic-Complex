@@ -67,14 +67,17 @@ class TurnsMixin:
         if command != {"action": "hush"}:
             self.guide.clear("user_spoke")
         self._nudged.clear()
-        if plugins.on("light_ai"):
-            self.proactive_log.said(said.text, said.reply_to, self.clock())
         if command is None:
             return self._answer_user(said, chat)
         with self._switch_lock:
             if self._other_topic(said.conversation_id):
                 return 409, {"error": "conversation_not_active"}
+        self._answers_her(said)
         return self._run_command(command)
+
+    def _answers_her(self, said):
+        if plugins.on("light_ai"):
+            self.proactive_log.said(said.text, said.reply_to, self.clock())
 
     @staticmethod
     def _opens_files(chat):
@@ -113,6 +116,7 @@ class TurnsMixin:
                     if code in ("scope_revoked", "unknown_scope"):
                         self.character_agent.drop_default_scope(scope_id)
                     scope_id = None
+            self._answers_her(said)
             words, shown, took_up = said.text, said.shown, None
             with self._turn_lock:  # a cancel of the old generation cannot cut the new line
                 if side:

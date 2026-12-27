@@ -2,7 +2,7 @@
   "type": "object",
   "properties": {
     "revoked": {
-      "const": true
+      "type": "boolean"
     }
   },
   "required": [

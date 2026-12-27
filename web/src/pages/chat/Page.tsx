@@ -39,7 +39,7 @@ import { useChatFeed } from './useChatFeed';
 import { useSettledTurns } from './useTurnData';
 import { SnsHead } from './SnsHead';
 import styles from './Chat.module.css';
-import { newTopic, useSendState } from './useSendState';
+import { newTopic, releaseScope, useSendState } from './useSendState';
 import { useStreamScroll } from './useStreamScroll';
 import { useTopicOpen } from './useTopicOpen';
 
@@ -454,7 +454,12 @@ export function ChatPage() {
                 return Promise.resolve('kept' as const);
               }}
               onResend={() => failed && void actions.resend(failed.text, failed.options, { conv: failed.conv, character: failed.character, failed: failed.id })}
-              onDiscardFailed={() => failed && dropFailed(failed.id)}
+              onDiscardFailed={() => {
+                if (!failed) return;
+                dropFailed(failed.id);
+                // One being sent again has its files on their way.
+                if (failed.options?.scope_id && !sending) releaseScope(failed.options.scope_id);
+              }}
               onRestore={() => current && void actions.restore(current)}
               onRecheck={() => void actions.recheck()}
               onStop={stopsRun || stopsSpeech ? onStop : null}

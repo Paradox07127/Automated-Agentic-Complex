@@ -259,6 +259,11 @@ def create_scope(h, controller, body):
 
 @_action
 def revoke_scope(h, controller, ident, body):
+    if body.get("unused"):
+        unused = ident not in controller.store.given_scopes() | h.server.history.awaited_scopes()
+        if unused:
+            controller.workspace.forget_runs((), scope_ids=[ident])
+        return 200, {"revoked": unused}
     controller.workspace.revoke_scope(ident)
     # A step that fails still lets the later ones take the folder's runs and what they made back.
     try:

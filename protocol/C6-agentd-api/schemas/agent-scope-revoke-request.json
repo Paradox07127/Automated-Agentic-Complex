@@ -1,6 +1,14 @@
 {
   "type": "object",
+  "properties": {
+    "unused": {
+      "type": "boolean"
+    }
+  },
   "examples": [
-    {}
+    {},
+    {
+      "unused": true
+    }
   ]
 }

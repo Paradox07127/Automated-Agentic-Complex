@@ -3293,6 +3293,19 @@ class ScopedCancelTests(unittest.TestCase):
         kept = self.c.store.detail('kept')
         self.assertEqual((kept['detail'], kept['redacted_reason']), (None, 'scope_revoked'))
 
+    def test_files_no_message_took_go_with_their_pasted_copy_and_those_work_was_given_stay(self):
+        pasted = self.fixture.root / 'pasted'; pasted.mkdir()
+        self.c.workspace.pasted = pasted
+        def drop(name):
+            (pasted / name).write_bytes(b'png')
+            return self.c.workspace.create_scope(files=[str(pasted / name)])['scope_id']
+        unused, given, awaited = drop('unused.png'), drop('given.png'), drop('awaited.png')
+        self.job(self.a, scope_id=given); self.job(self.a, running=False, scope_id=awaited)
+        replies = [self.request('/agent/scopes/' + scope + '/revoke', {'unused': True}) for scope in (unused, given, awaited)]
+        self.assertEqual([body['revoked'] for _, body in replies], [True, False, False])
+        self.assertEqual({scope['scope_id']: scope['revoked'] for scope in self.c.workspace.list_scopes()}, {given: False, awaited: False})
+        self.assertEqual(sorted(path.name for path in pasted.iterdir()), ['awaited.png', 'given.png'])
+
     def test_a_run_under_way_stops_once_what_it_read_is_deleted_and_no_other(self):
         fact = self.server.memory.add('张三的工资', 'asserted_by_user')
         read, other = self.job(self.a), self.job(self.a)

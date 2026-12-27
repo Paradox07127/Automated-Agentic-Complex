@@ -119,7 +119,9 @@ describe('the draft', () => {
 
   it('goes with its topic, including files still being picked or sent', async () => {
     let picked = (_: PickedHandle) => {};
-    const release = pickFrom([Promise.resolve(FILE), new Promise((r) => (picked = r))]);
+    const revoked: string[] = [];
+    const release = pickFrom([Promise.resolve(FILE), new Promise((r) => (picked = r))],
+      [{ method: 'POST', path: '/agent/scopes/:id/revoke', handler: ({ params }) => (revoked.push(params.id!), { status: 200, body: {} }) }]);
     const { onSend, finish } = held();
     const { rerender } = render(composer({ topicId: 'gone', onSend }));
     attach();
@@ -133,6 +135,7 @@ describe('the draft', () => {
     await finish({ message: 'kept', scope_id: 'old' });
     expect(release).toHaveBeenCalledWith(FILE.handle);
     expect(release).toHaveBeenCalledWith('late');
+    await waitFor(() => expect(revoked).toEqual(['old']));
     expect(box().value).toBe('');
     rerender(composer({ topicId: 'gone' }));
     expect(box().value).toBe('');

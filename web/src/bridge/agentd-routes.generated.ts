@@ -2223,7 +2223,7 @@ export interface AgentScopeResponse {
 }
 
 /** protocol/C6-agentd-api/schemas/agent-scope-revoked.json */
-export interface AgentScopeRevokedResponse { revoked: true }
+export interface AgentScopeRevokedResponse { revoked: boolean }
 
 /** protocol/C6-agentd-api/schemas/character-login.json */
 export interface CharacterLoginResponse {
@@ -2999,7 +2999,7 @@ export interface ConversationCancelRequestRequest { run_id: string; generation: 
 export type AgentScopeRequestRequest = { roots: string[]; output_root?: string | null; files?: string[] } | { roots?: string[]; output_root?: string | null; files: string[] };
 
 /** protocol/C6-agentd-api/schemas/agent-scope-revoke-request.json */
-export type AgentScopeRevokeRequestRequest = Record<string, unknown>;
+export interface AgentScopeRevokeRequestRequest { unused?: boolean }
 
 /** protocol/C6-agentd-api/schemas/agent-artifact-revert-request.json */
 export interface AgentArtifactRevertRequestRequest { run_id: string; path: string; expected_version: number }

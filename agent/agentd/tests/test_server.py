@@ -756,7 +756,7 @@ class CharacterSwitchTest(FeedServerCase):
         self.assertEqual("".join(e["text_delta"] for e in events), "哼。")
         self.assertEqual(self.switch(), (200, {"id": "birch", "changed": False}))
 
-    def said_while_switching(self, meanwhile=lambda: None, ends=True, path="/say"):
+    def said_while_switching(self, meanwhile=lambda: None, ends=True, path="/say", **more):
         """What a message sent while the line a switch cut still runs is answered; meanwhile runs after it."""
         cut, cut_done, said = self.server._switch_cut, threading.Event(), []
         def cutting():
@@ -766,7 +766,7 @@ class CharacterSwitchTest(FeedServerCase):
         with unittest.mock.patch.object(self.server, "_switch_cut", cutting):
             switching = threading.Thread(target=self.switch); switching.start()
             self.assertTrue(cut_done.wait(5))
-        saying = threading.Thread(target=lambda: said.append(self.request("POST", path, {"text": "你好"})[0]))
+        saying = threading.Thread(target=lambda: said.append(self.request("POST", path, {"text": "你好", **more})[0]))
         saying.start()
         try:
             support.until(self, lambda: self.server._switched._waiters, support.HANG)
@@ -798,6 +798,16 @@ class CharacterSwitchTest(FeedServerCase):
     def test_a_stop_ends_a_message_that_waits_for_a_switch(self):
         self.assertEqual(self.said_while_switching(lambda: self.server.cancel_turn("client_cancel")), [409])
         self.assertEqual((self.server.character, len(self.server._live_lines)), ("birch", 0))
+
+    def test_a_reply_that_is_refused_answers_nothing_she_said(self):
+        own, now = {"kind": "line", "id": "own"}, time.time()
+        self.server.proactive_log.shown("own", "line", "long_dwell", None, "要不要休息？", None, None, now)
+        self.server.inbox.add_unread({**own, "text": "要不要休息？"})
+        left = lambda: (self.server.proactive_log.entry("own")[1], self.server.inbox.view()["unread"])  # noqa: E731
+        self.assertEqual(self.said_while_switching(lambda: self.server.cancel_turn("client_cancel"), reply_to=own), [409])
+        self.assertEqual(left(), (None, {"count": 1, "text": "要不要休息？"}))
+        self.assertEqual(self.request("POST", "/say", {"text": "好", "reply_to": own})[0], 202)
+        self.assertEqual(left(), ("replied", None))
 
     def test_a_line_that_never_ends_holds_up_neither_the_switch_nor_the_next_line(self):
         conn, response = self.open_feed()
