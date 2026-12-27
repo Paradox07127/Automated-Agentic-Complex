@@ -96,3 +96,8 @@
   color: var(--ef-text-2);
   font: 600 15px var(--ef-font-num);
 }
+
+.none {
+  display: grid;
+  height: 60vh;
+}

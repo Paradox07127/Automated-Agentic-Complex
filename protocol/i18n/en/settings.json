@@ -151,12 +151,13 @@
     "deletes": "Deletes Data",
     "crumb": "Settings › {{group}} › {{section}}",
     "crumbFeatures": "Features › {{section}}",
-    "empty": "Nothing found for “{{q}}”. Try “screenshot”, “shortcut” or “outbound”.",
+    "empty": "Nothing found for “{{q}}”",
     "found_one": "Found <num>{{count}}</num> setting",
     "found_other": "Found <num>{{count}}</num> settings",
     "results_one": "{{count}} search result",
     "results_other": "{{count}} search results",
-    "elsewhere": "On Other Pages"
+    "elsewhere": "On Other Pages",
+    "emptyDesc": "Try “screenshot”, “shortcut” or “outbound”"
   },
   "nav": {
     "label": "Settings groups"

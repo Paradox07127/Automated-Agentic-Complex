@@ -2,7 +2,7 @@ import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { formatMs, isoToMs } from '../../domain';
 import type { WireTraceTurn } from '../../domain/wire';
-import { Btn, Empty, Fold, SecHead, Skel } from '../../ui';
+import { Btn, Empty, Fold, Icon, PageEmpty, SecHead, Skel } from '../../ui';
 import { GameFrame, StatusLamp } from '../../ui/game';
 import { clockOf, dayOf, fmtK, headTitle, isCue, LAMP, type ReadStatus, shapeOf, srcLabel, turnLabel } from './data';
 import { StepRows } from './StepRows';
@@ -105,6 +105,14 @@ function Head({ row, no, shape, title, sub }: { row: WireTraceTurn | null; no: n
 export function TurnDetail({ row, no, turn, st, emptyText, convTitle, related, onOpenChat, onLogs, onCopy }: TurnDetailProps) {
   const { t: tr } = useTranslation(['trace', 'common']);
   const shape = row ? shapeOf(row) : null;
+  if (!row && st !== 'loading' && st !== 'error')
+    return (
+      <GameFrame label={tr('detail.label')}>
+        <div className={d.none}>
+          <PageEmpty mark={<Icon name="history" />} title={emptyText} />
+        </div>
+      </GameFrame>
+    );
   if (!row || !turn || st !== 'ok') {
     return (
       <GameFrame label={tr('detail.label')}>

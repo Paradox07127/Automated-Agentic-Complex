@@ -151,10 +151,11 @@
     "deletes": "データ削除",
     "crumb": "設定 › {{group}} › {{section}}",
     "crumbFeatures": "機能 › {{section}}",
-    "empty": "「{{q}}」は見つかりませんでした。「スクリーンショット」「ショートカット」「外部送信」で検索してみてください",
+    "empty": "「{{q}}」は見つかりませんでした",
     "found_other": "<num>{{count}}</num> 件",
     "results_other": "検索結果 {{count}} 件",
-    "elsewhere": "ほかのページ"
+    "elsewhere": "ほかのページ",
+    "emptyDesc": "「スクリーンショット」「ショートカット」「外部送信」で検索してみてください"
   },
   "nav": {
     "label": "設定グループ"

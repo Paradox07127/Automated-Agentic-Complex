@@ -8,6 +8,11 @@
   padding: 1.5px;
 }
 
+.none {
+  display: grid;
+  height: 100%;
+}
+
 .hd {
   --theme: var(--ef-mission-accent);
 

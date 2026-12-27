@@ -40,11 +40,6 @@ export function capHideText(hideKey: string, platform: ShellPlatform = shellPlat
   return hideKey && platform === 'mac' ? i18next.t('character:rowTip.capHideKey', { key: hotkeyText(hideKey, platform) }) : i18next.t('character:rowTip.capHide');
 }
 
-/** A folder under the user's home, short: `%LOCALAPPDATA%\…` on Windows, `~/Library/…` on macOS. */
-export function shortDir(path: string, platform: ShellPlatform = shellPlatform()): string {
-  return platform === 'windows' ? path.replace(/^.*?\\AppData\\Local(?=\\|$)/i, '%LOCALAPPDATA%') : path.replace(/^.*?(?=Library)/, '~/');
-}
-
 /** The key the command wheel's help line waits on: Ctrl on Windows, where ⌘ is the Windows key; ⌘ on macOS. */
 export function commandKey(platform: ShellPlatform = shellPlatform()): { key: 'Control' | 'Meta'; down: (e: KeyboardEvent) => boolean } {
   return platform === 'windows' ? { key: 'Control', down: (e) => e.ctrlKey } : { key: 'Meta', down: (e) => e.metaKey };

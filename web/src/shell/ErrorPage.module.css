@@ -6,6 +6,18 @@
   padding: var(--ef-page-pad);
 }
 
+.root > [role='alert'] {
+  display: grid;
+  height: 320px;
+}
+
+.keys {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--ef-sp-8);
+  justify-content: center;
+}
+
 .raw {
   margin: var(--ef-sp-8) 0 0;
   max-height: 320px;

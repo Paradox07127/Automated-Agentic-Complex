@@ -8,7 +8,7 @@ import { bridgeFailure, failureLine, shellReason } from '../../domain/errorText'
 import i18next from '../../i18n';
 import { EdgeDeco } from '../../shell/EdgeDeco';
 import { FullWindow, PageHeaderSlot } from '../../shell/headerSlot';
-import { Btn, CharacterArt, Empty, ReadIssue, Spinner, Switch } from '../../ui';
+import { Btn, CharacterArt, Icon, PageEmpty, ReadIssue, Spinner, Switch } from '../../ui';
 import { GameSeg, Ground, TrainingRoom } from '../../ui/game';
 import { readRunningTasks } from './api';
 import { sizeText } from './labels';
@@ -291,27 +291,23 @@ export function CharacterPage() {
   else if (empty)
     body = (
       <section className={styles.empty} aria-label={t('page.empty')} data-character-empty="">
-        <Empty
-          icon="user"
-          title={t('page.empty')}
-          action={
-            <>
-              <Btn size="sm" variant="secondary" loading={packages.picking === 'files'} onClick={() => packages.start()} data-guide="char-import">
-                {t('page.importOperator')}
+        <PageEmpty mark={<Icon name="user" />} title={t('page.empty')}>
+          <span className={styles.emptyKeys}>
+            <Btn size="sm" variant="secondary" loading={packages.picking === 'files'} onClick={() => packages.start()} data-guide="char-import">
+              {t('page.importOperator')}
+            </Btn>
+            {!bridge.capabilities.filesOrFolderPicker && (
+              <Btn size="sm" variant="secondary" loading={packages.picking === 'folder'} onClick={() => packages.start(true)}>
+                {t('page.importFolder')}
               </Btn>
-              {!bridge.capabilities.filesOrFolderPicker && (
-                <Btn size="sm" variant="secondary" loading={packages.picking === 'folder'} onClick={() => packages.start(true)}>
-                  {t('page.importFolder')}
-                </Btn>
-              )}
-              {undo && (
-                <Btn size="sm" variant="secondary" onClick={undo.run}>
-                  {undo.label}
-                </Btn>
-              )}
-            </>
-          }
-        />
+            )}
+            {undo && (
+              <Btn size="sm" variant="secondary" onClick={undo.run}>
+                {undo.label}
+              </Btn>
+            )}
+          </span>
+        </PageEmpty>
       </section>
     );
   else if (pane === 'chain')

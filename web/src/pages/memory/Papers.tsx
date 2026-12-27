@@ -93,7 +93,7 @@ export function AddPop({ profile, onCancel, onSave }: { profile: ReadonlyArray<'
     >
       <div className={styles.paper}>
         <TextArea label={t('papers.content')} value={text} maxLength={500} rows={3} placeholder={t(isProfile ? `papers.addExample.${kind}` : 'papers.addPlaceholder')} disabled={busy} onChange={setText} />
-        <GameSeg label={t('papers.kind')} caption={t('papers.kind')} micro="Kind" value={kind} disabled={busy} options={[...profile.map((k) => ({ value: k, label: t(`papers.addKind.${k}`) })), ...ADD_CATS.map((c) => ({ value: c.kind, label: catName(c.cat) }))]} onChange={(v) => setKind(v as FactKind)} />
+        <GameSeg label={t('papers.kind')} caption={t('papers.kind')} value={kind} disabled={busy} options={[...profile.map((k) => ({ value: k, label: t(`papers.addKind.${k}`) })), ...ADD_CATS.map((c) => ({ value: c.kind, label: catName(c.cat) }))]} onChange={(v) => setKind(v as FactKind)} />
         <p>{t('papers.addNote', { source: SRC[isProfile ? 'confirmed_by_user' : 'asserted_by_user'].full })}</p>
       </div>
     </Pop>

@@ -4,7 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { getBridge } from '../bridge';
 import { FixActions } from '../features/fix';
 import i18next from '../i18n';
-import { Btn, ErrBar, Fold } from '../ui';
+import { Btn, Fold, Icon, PageEmpty } from '../ui';
 import { toast } from './toast';
 import styles from './ErrorPage.module.css';
 
@@ -23,7 +23,7 @@ export function reportPageException(error: unknown, componentStack: string | nul
   console.error(`page_exception: ${route ? `${route}: ` : ''}${head.split('\n')[0]}\n${frame}\n${stack}`);
 }
 
-/** A failure as one line with 重试 and 复制错误; the original text stays folded. The packaged app checks read data-page-fault. */
+/** A failure in the middle of the page with 重试 and 复制错误; the original text stays folded. The packaged app checks read data-page-fault. */
 function ErrorView({ error, message, onRetry, extra, onCopyFailed }: { error: unknown; message: string; onRetry: () => void; extra?: ReactNode; onCopyFailed?: (why: string) => void }) {
   const [copy, setCopy] = useState<'copied' | 'failed' | null>(null);
   const text = errorText(error);
@@ -35,19 +35,19 @@ function ErrorView({ error, message, onRetry, extra, onCopyFailed }: { error: un
     );
   return (
     <section className={styles.root} data-page-fault="error">
-      <ErrBar
-        message={message}
-        detail={copy === 'failed' ? unsupported : undefined}
-        onRetry={onRetry}
-        extra={
-          <>
-            <Btn size="sm" variant="ghost" icon="copy" onClick={() => void run()}>
+      <div role="alert">
+        <PageEmpty mark={<Icon name="warn" />} title={message} desc={copy === 'failed' ? unsupported : undefined}>
+          <span className={styles.keys}>
+            <Btn variant="primary" onClick={onRetry}>
+              {i18next.t('common:actions.retry')}
+            </Btn>
+            <Btn variant="secondary" onClick={() => void run()}>
               {i18next.t(copy === 'copied' ? 'shell:errorPage.copied' : 'shell:errorPage.copy')}
             </Btn>
             {extra}
-          </>
-        }
-      />
+          </span>
+        </PageEmpty>
+      </div>
       <Fold label={i18next.t('common:actions.details')}>
         <pre className={styles.raw} data-selectable="">
           {text}

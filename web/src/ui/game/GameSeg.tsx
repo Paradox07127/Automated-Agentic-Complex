@@ -1,7 +1,6 @@
 import { useRef, type CSSProperties, type KeyboardEvent } from 'react';
 import { useCompact } from '../compact';
 import { useToggleClip } from '../fx/ToggleClip';
-import { MicroLabel } from './Marks';
 import styles from './GameSeg.module.css';
 
 /** 分段开关（游戏的白分段） */
@@ -15,14 +14,13 @@ export interface GameSegProps {
   tone?: 'bar';
   label: string;
   caption?: string;
-  micro?: string;
   disabled?: boolean;
   onChange: (value: string) => void;
 }
 
 const NEXT: Record<string, number> = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 };
 
-export function GameSeg({ options, value, size: asked, width: askedWidth, tone, label, caption, micro, disabled, onChange }: GameSegProps) {
+export function GameSeg({ options, value, size: asked, width: askedWidth, tone, label, caption, disabled, onChange }: GameSegProps) {
   const compact = useCompact();
   const size = asked ?? (compact ? 'xs' : 'md');
   const width = askedWidth ?? (compact ? 'auto' : undefined);
@@ -65,7 +63,6 @@ export function GameSeg({ options, value, size: asked, width: askedWidth, tone, 
       {caption && (
         <span className={styles.cap} aria-hidden="true">
           {caption}
-          {micro && <MicroLabel>{micro}</MicroLabel>}
         </span>
       )}
       <div ref={track} role="radiogroup" aria-label={label} aria-disabled={disabled || undefined} className={styles.track} style={place} onKeyDown={onKeyDown}>
