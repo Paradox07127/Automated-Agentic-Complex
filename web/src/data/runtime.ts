@@ -14,19 +14,30 @@ export const RUNTIME_QUERY = queryOptions({ queryKey: RUNTIME_KEY, queryFn: () =
 /** Per client: its one `/feed` follower, how many readers hold it, and the newest notice revision it acted on. */
 const followers = new WeakMap<QueryClient, { readers: number; revision: number; stop: () => void }>();
 
+/** Looks for a sign-in made in a terminal, which sends no notice, each time the window gets the focus. */
+function watchSignIn(qc: QueryClient): () => void {
+  const look = () => {
+    const routes = qc.getQueryData<WireRuntimePublic>(RUNTIME_KEY)?.routes;
+    // A failed look leaves what is shown; the next focus looks again.
+    if (routes && Object.values(routes).some((r) => r.error === 'native_login_required')) void refreshRuntime(qc).catch(() => {});
+  };
+  window.addEventListener('focus', look);
+  return () => window.removeEventListener('focus', look);
+}
+
+/** For a page that reads the entry without the feed: the shell gives the first-time setup none. */
+export function useSignInWatch(enabled: boolean) {
+  const qc = useQueryClient();
+  useEffect(() => (enabled ? watchSignIn(qc) : undefined), [qc, enabled]);
+}
+
 /** agentd publishes `runtime` {revision} when the snapshot changes (runtime_notice.py); a newer revision, or a feed
  *  reload after missed events, reads the entry again. */
 function followRuntime(qc: QueryClient): () => void {
   let f = followers.get(qc);
   if (!f) {
     const entry = { readers: 0, revision: 0, stop: () => {} };
-    // A sign-in made in a terminal sends no notice.
-    const look = () => {
-      const routes = qc.getQueryData<WireRuntimePublic>(RUNTIME_KEY)?.routes;
-      // A failed look leaves what is shown; the next focus looks again.
-      if (routes && Object.values(routes).some((r) => r.error === 'native_login_required')) void refreshRuntime(qc).catch(() => {});
-    };
-    window.addEventListener('focus', look);
+    const unwatch = watchSignIn(qc);
     const unsubscribe = getBridge().feed.subscribe(
       (e) => {
         if (e.event !== 'runtime') return;
@@ -42,7 +53,7 @@ function followRuntime(qc: QueryClient): () => void {
       },
     );
     entry.stop = () => {
-      window.removeEventListener('focus', look);
+      unwatch();
       unsubscribe();
     };
     f = entry;
@@ -60,15 +71,10 @@ function followRuntime(qc: QueryClient): () => void {
   };
 }
 
-/** Keeps the shared entry current while `enabled`: the feed's notices, and a sign-in made outside the app. */
-export function useRuntimeFollower(enabled: boolean) {
-  const qc = useQueryClient();
-  useEffect(() => (enabled ? followRuntime(qc) : undefined), [qc, enabled]);
-}
-
 /** `enabled: false` (its feature is off): no read and no feed follower. */
 export function useRuntimePublic<T = WireRuntimePublic>({ select, enabled = true }: { select?: (r: WireRuntimePublic) => T; enabled?: boolean } = {}) {
-  useRuntimeFollower(enabled);
+  const qc = useQueryClient();
+  useEffect(() => (enabled ? followRuntime(qc) : undefined), [qc, enabled]);
   return useQuery({ ...RUNTIME_QUERY, select, enabled });
 }
 

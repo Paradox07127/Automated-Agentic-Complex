@@ -92,6 +92,28 @@ it('keeps a mail read through a read that began before agentd took it and ended 
   expect(result.current.unread).toBe(0);
 });
 
+it('shows a mail unread again when its save failed, also when another save goes through meanwhile', async () => {
+  const saved: string[] = [];
+  const waiting: Array<() => void> = [];
+  let hold = false;
+  vi.spyOn(getBridge().agentd, 'request').mockImplementation((async (_m: string, path: string, sent?: { ids: string[] }) => {
+    if (path === '/release-mail/read' && sent!.ids[0] === 'a') throw { code: 'agentd_down' };
+    if (path === '/release-mail/read') saved.push(...sent!.ids);
+    else if (hold) await new Promise<void>((r) => waiting.push(r));
+    return { status: 200, body: { releases: [REGULAR], read: [...saved], checked_at: null } };
+  }) as never);
+  const { result } = renderHook(() => useReleaseMail(), { wrapper: WithQuery });
+  await waitFor(() => expect(result.current.mails).toHaveLength(1));
+  hold = true;
+  let failed = Promise.resolve();
+  act(() => void (failed = result.current.markRead(['a'])));
+  await waitFor(() => expect(waiting).toHaveLength(1));
+  hold = false;
+  await act(() => result.current.markRead(['b']));
+  await act(async () => (waiting.splice(0).forEach((r) => r()), void (await failed)));
+  await waitFor(() => expect([...result.current.read]).toEqual(['b']));
+});
+
 it('keeps a mail read through an older reply still on its way, and through a first read from before it', async () => {
   const id = `release:${REGULAR.tag}`;
   const body = (read: string[]) => ({ status: 200, body: { releases: [REGULAR], read, checked_at: null, ok: true, offline: false } });

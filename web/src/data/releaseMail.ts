@@ -83,14 +83,21 @@ export function useReleaseMail() {
   /** Counts `ids` as read at once; a failed post reads the saved ones again, then calls `failed` with its error. */
   const markRead = useCallback(async (ids: string[], failed?: (e: unknown) => void) => {
     const loaded = qc.getQueryData(RELEASE_MAIL_KEY) !== undefined;
+    // A read this one cut off: it may be what puts another post's failure right.
+    let cut = false;
     const count = () => {
+      cut ||= qc.isFetching({ queryKey: RELEASE_MAIL_KEY }) > 0;
       void qc.cancelQueries({ queryKey: RELEASE_MAIL_KEY });
       qc.setQueryData<ReleaseMailResponse>(RELEASE_MAIL_KEY, (old) => old && { ...old, read: union(old.read, ids) });
     };
     if (loaded) count();
     const error = await post('/release-mail/read', { ids }).then(() => null, (e: unknown) => e);
-    // A read since then may have brought the list from before the post.
-    if (loaded && error === null) return count();
+    if (loaded && error === null) {
+      // A read since then may have brought the list from before the post.
+      count();
+      if (cut) void qc.invalidateQueries({ queryKey: RELEASE_MAIL_KEY });
+      return;
+    }
     // An invalidation alone would join a first read still out, from before the post.
     await qc.cancelQueries({ queryKey: RELEASE_MAIL_KEY });
     await qc.invalidateQueries({ queryKey: RELEASE_MAIL_KEY });
