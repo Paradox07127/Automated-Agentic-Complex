@@ -6,7 +6,7 @@ from motion.installed import COMPONENT as MOTION, WEIGHTS
 def show(h, code=200):
     index, store = h.server.component_index, h.server.component_store
     available = [{**{key: value for key, value in entry.items() if key not in DOWNLOAD_FIELDS},
-                  "installable": index.installable(entry), "needs_app": index.needs_app(entry)} for entry in index.entries()]
+                  "installable": index.installable(entry), "needs_app": index.needs_app(entry)} for entry in index.entries() if entry["platform"] == index.platform]
     h.json(code, {"store": {"installed": store.installed()}, "index": index.status(), "available": available,
                   "jobs": store.jobs()})
 

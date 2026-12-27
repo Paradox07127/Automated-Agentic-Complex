@@ -59,6 +59,13 @@ export function GenerateTry(p: GenerateTryProps) {
   // null until it is read; a failed read leaves it to the model's own answer.
   const [setup, setSetup] = useState<Awaited<ReturnType<typeof readServiceSetup>> | null>(null);
   const [text, setText] = useState('');
+  const field = useRef<HTMLTextAreaElement>(null);
+  /** Counted as agentd counts them; what goes over is cut before the cursor, from the words just put in. */
+  const fit = (value: string) => {
+    const at = field.current!.selectionEnd, head = [...value.slice(0, at)], over = [...value].length - MOTION_PROMPT_MAX;
+    setText(over > 0 ? head.slice(0, -over).join('') + value.slice(at) : value);
+  };
+  const composing = useRef(false);
   const [run, setRun] = useState<{ character: string; run: Run }>({ character: p.character, run: { phase: 'idle' } });
   const [made, setMade] = useState(0);
   // Only the newest request lands: one asked for the character shown before would take her slot.
@@ -128,8 +135,13 @@ export function GenerateTry(p: GenerateTryProps) {
         <TextArea
           label={t('generate.prompt')}
           value={text}
-          onChange={setText}
-          maxLength={MOTION_PROMPT_MAX}
+          ref={field}
+          onChange={(value) => (composing.current ? setText(value) : fit(value))}
+          onCompositionStart={() => (composing.current = true)}
+          onCompositionEnd={(e) => {
+            composing.current = false;
+            fit(e.currentTarget.value);
+          }}
           rows={3}
           placeholder={t('generate.placeholder')}
           disabled={busy}

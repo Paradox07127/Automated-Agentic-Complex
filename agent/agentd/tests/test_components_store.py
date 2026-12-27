@@ -359,7 +359,7 @@ class RoutesTest(unittest.TestCase):
         code, body = self.request("POST", "/components/refresh")
         self.assertEqual((code, body["index"]["state"]), (200, "ready"))
         self.assertEqual([(a["id"], a["installable"]) for a in body["available"]],
-                         [("engine.gsv", True), ("engine.old", False), ("runtime.win", False)])
+                         [("engine.gsv", True), ("engine.old", False)])
         listed = {key: value for key, value in self.entry.items() if key not in ("url", "sha256", "files", "archive_bytes")}
         self.assertEqual(body["available"][0], {**listed, "revoked": None, "installable": True, "needs_app": False})
         code, body = self.request("POST", "/components/install", {"id": "engine.gsv", "version": "1.0.0"})

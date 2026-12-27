@@ -274,6 +274,23 @@ describe('角色的动作 under 生成', () => {
     expect(await screen.findByRole('textbox', { name: '动作描述' })).toBeTruthy();
   });
 
+  it('takes 300 characters as agentd counts them, and cuts what goes over at the words put in', async () => {
+    motionOn();
+    render(<Try />);
+    const box = await screen.findByRole<HTMLTextAreaElement>('textbox', { name: '动作描述' });
+    const type = (value: string) => fireEvent.change(box, { target: { value } });
+    expect(box.hasAttribute('maxlength')).toBe(false);
+    type('👋'.repeat(300));
+    expect([...box.value]).toHaveLength(300);
+    type('👋'.repeat(310));
+    expect(box.value).toBe('👋'.repeat(300));
+    fireEvent.compositionStart(box);
+    type(`${'挥'.repeat(300)}shou`);
+    expect(box.value).toHaveLength(304);
+    fireEvent.compositionEnd(box);
+    expect(box.value).toBe('挥'.repeat(300));
+  });
+
   it('makes a clip from the words, picks it and plays it once; one that lands after the character changed is dropped', async () => {
     motionOn();
     let answer: (r: { ok: true; id: string; seconds: number }) => void = () => {};
