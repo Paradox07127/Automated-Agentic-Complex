@@ -181,7 +181,7 @@ class RuntimeRouteTests(unittest.TestCase):
                 self.assertEqual(probes, [])
 
     def test_partial_runtime_put_preserves_every_omitted_effective_setting(self):
-        for setup in (None, {'model': 'chosen-model', 'executable': '/synthetic/local_cli/codex',
+        for setup in (None, {'model': '/models/My Models/' + 'q' * 128, 'executable': '/synthetic/local_cli/codex',
                              'interactive_tools': False, 'max_budget_usd': 2.5,
                              'workspace_dir': '/synthetic/workspace'}):
             with self.subTest(saved=setup is not None):

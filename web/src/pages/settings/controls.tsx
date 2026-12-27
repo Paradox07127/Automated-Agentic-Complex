@@ -129,7 +129,7 @@ export function useControls() {
       />
     ),
     /** A number in [min, max] written on blur or Enter, clamped; `nullable`: empty is null (不限). Text that is no number goes back to the saved value. `unread`: a row agentd has not answered for shows min. `set` in place of writing the row alone. */
-    num: (id: string, { unread: marked, set, ...range }: { min: number; max: number; step?: number; nullable?: boolean; prefix?: string; unit?: string; format?: (n: number) => string; snap?: boolean; unread?: boolean; set?: (n: number | null) => void }, dis?: boolean, reason?: string) => {
+    num: (id: string, { unread: marked, set, ...range }: { min: number; max: number; step?: number; nullable?: boolean; prefix?: string; unit?: string; format?: (n: number) => string; snap?: boolean; freeInput?: boolean; unread?: boolean; set?: (n: number | null) => void }, dis?: boolean, reason?: string) => {
       const x = v(id);
       return (
         <NumberField

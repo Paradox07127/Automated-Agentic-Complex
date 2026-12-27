@@ -235,7 +235,7 @@ export function PiSections({ provider, background }: { provider?: ReactNode; bac
               title={labelOf('ctxWindow')}
               desc={i18next.t('settings:rowDesc.ctxWindow')}
               control={
-                <NumberField label={labelOf('ctxWindow')} value={Number(model.value('ctxWindow') ?? 4096)} min={4096} max={2_000_000} step={4096} int format={formatTokens} parse={parseTokens} snap freeInput disabled={ro || agentdOff} disabledReason={agentdOff ? t('shared.agentdOff') : t('shared.cantOperate')} onChange={(n) => n != null && model.set('ctxWindow', n)} />
+                <NumberField label={labelOf('ctxWindow')} value={Number(model.value('ctxWindow') ?? 4096)} min={1024} max={10_000_000} step={4096} int format={formatTokens} parse={parseTokens} snap freeInput disabled={ro || agentdOff} disabledReason={agentdOff ? t('shared.agentdOff') : t('shared.cantOperate')} onChange={(n) => n != null && model.set('ctxWindow', n)} />
               }
             />
             <SetRow id="images" title={labelOf('images')} desc={i18next.t('settings:rowDesc.images')} control={c.toggle('images', labelOf('images'))} />

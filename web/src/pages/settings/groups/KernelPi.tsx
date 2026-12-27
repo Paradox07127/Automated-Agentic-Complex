@@ -71,7 +71,7 @@ export function KernelPi({ children }: { children?: ReactNode }) {
         id="maxCost"
         title={labelOf('maxCost')}
         desc={t('kernelPi.maxCost.desc')}
-        control={c.num('maxCost', { min: 0.5, max: 20, step: 0.5, format: (n) => `$${n.toFixed(2)}`, snap: true, unread: true })}
+        control={c.num('maxCost', { min: 0.01, max: 100, step: 0.5, format: (n) => `$${n.toFixed(2)}`, snap: true, freeInput: true, unread: true })}
       />
       <WorkspaceRow off={toolsOff} />
       <SetRow id="runsrc" title={labelOf('runsrc')} desc={i18next.t('settings:rowDesc.runsrc')} control={c.choice('runsrc', RUNSRC)} />

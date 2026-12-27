@@ -89,10 +89,6 @@ def _agent_problem(config):
         and config["acp_agent"] not in list(LOCAL_COMMANDS)
 
 
-def _name(value):
-    return isinstance(value, str) and len(value) <= 128 and not any(c.isspace() for c in value)
-
-
 # No session is built from these; from COST only a Pi session.
 OUTSIDE_SESSION = frozenset(("history_retention", "reply_language", "daily_budget_usd", "daily_token_cap", "background",
                              "models_by_backend", "scope_id"))
@@ -218,7 +214,8 @@ class RuntimeSettings:
             raise ValueError("local_no_auth_requires_pi")
         if result["auth_source"] == "product_login" and result["backend"] not in ("codex", "claude"):
             raise ValueError("unsupported_auth_source")
-        if not _name(result["provider"]):
+        provider = result["provider"]
+        if not isinstance(provider, str) or len(provider) > 128 or any(c.isspace() for c in provider):
             raise ValueError("invalid_provider")
         if result["backend"] == "codex" and result["provider"] not in ("", "openai"):
             raise ValueError("provider_not_supported_by_harness")
@@ -252,7 +249,7 @@ class RuntimeSettings:
         if not isinstance(kept, dict) or set(kept) - set(BACKENDS):
             raise ValueError("invalid_models_by_backend")
         for model in (result["model"], *kept.values()):
-            if not _name(model):
+            if not isinstance(model, str) or len(model) > 1024:
                 raise ValueError("invalid_runtime_model")
         if result["scope_id"] is not None and (not isinstance(result["scope_id"], str) or
                                                not 1 <= len(result["scope_id"]) <= 128):
