@@ -238,6 +238,10 @@ it('takes the address of a model on this computer without a key, and one elsewhe
   expect(writes).toEqual([['PUT', '/character/runtime', { auth_source: 'local_no_auth' }]]);
   await go('http://10.0.0.5:8000/v1');
   expect(writes.at(-1)).toEqual(['PUT', '/character/runtime', { auth_source: 'api_key' }]);
+  // Many self-hosted servers take any placeholder.
+  type('apikey', 'API Key', 'x');
+  await click(inRow('apikey').getByRole('button', { name: '保存' }));
+  expect(writes.at(-1)).toEqual(['POST', '/model/settings', { provider: 'compatible', api_key: 'x' }]);
 });
 
 it('saves Pi with the address of a model on this computer while no engine was picked by the user', async () => {

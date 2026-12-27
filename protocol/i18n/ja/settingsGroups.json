@@ -200,7 +200,6 @@
     "stored": "キーはバックグラウンドサービスにのみ保存され、再表示されません",
     "fromPi": "Pi 設定（models.json）のキーを使用しています。ここで保存したキーが優先されます",
     "notSaved": "未保存",
-    "tooShort": "API Key が短すぎるため保存しませんでした",
     "saved": "API Key を保存しました",
     "saveFailed": "API Key を保存できませんでした：{{error}}",
     "removeTitle": "{{name}} の API Key を削除しますか？",

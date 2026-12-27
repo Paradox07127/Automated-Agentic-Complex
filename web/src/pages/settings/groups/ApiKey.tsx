@@ -30,7 +30,7 @@ export function ApiKeyControl({ provider, label = 'API Key', disabled, pending, 
   const offReason = pending ? t('shared.pendingSave') : agentdOff ? t('shared.agentdOff') : t('shared.cantOperate');
   return (
     <KeyEditor label={label} name={(provider === 'pi_catalog' && catalogProvider) || (SVC.find((o) => o.value === provider)?.label ?? provider)}
-      saved={saved} elsewhere={keyElsewhere(models, provider)} locked={ro || pending === true} disabled={disabled} offReason={offReason} removeNote={t('apiKey.removeNote')} min={8} beside={address === undefined ? undefined : labelOf('apiBase')}
+      saved={saved} elsewhere={keyElsewhere(models, provider)} locked={ro || pending === true} disabled={disabled} offReason={offReason} removeNote={t('apiKey.removeNote')} beside={address === undefined ? undefined : labelOf('apiBase')}
       update={async (key) => {
         const r = await saveModels({ ...slot, ...(address !== undefined && { base_url: address }), ...(key === '' ? { clear_key: true } : key !== null && { api_key: key }) });
         keySaved();
@@ -41,10 +41,10 @@ export function ApiKeyControl({ provider, label = 'API Key', disabled, pending, 
   );
 }
 
-/** The field of a saved secret, never read back: 移除 asks first. `kind`: what its texts call it. `min`: fewer characters are refused as a slip.
+/** The field of a saved secret, never read back: 移除 asks first. `kind`: what its texts call it.
  *  `beside`: the name of another field typed and not saved, which 保存 takes with the key or alone (`update(null)`). `update('')` removes;
  *  it resolves a notice in place of the usual one. `elsewhere`: one is kept for another address, and goes nowhere. `onType`: what the field holds, for a test before 保存. */
-export function KeyEditor({ kind = 'apiKey', label, name, saved, locked, disabled, offReason, removeNote, min = 1, beside, elsewhere = false, update, onEdit, onType }: {
+export function KeyEditor({ kind = 'apiKey', label, name, saved, locked, disabled, offReason, removeNote, beside, elsewhere = false, update, onEdit, onType }: {
   kind?: 'apiKey' | 'token';
   label: string;
   name: string;
@@ -53,7 +53,6 @@ export function KeyEditor({ kind = 'apiKey', label, name, saved, locked, disable
   disabled?: boolean;
   offReason: string;
   removeNote: string;
-  min?: number;
   beside?: string;
   elsewhere?: boolean;
   onEdit?: (editing: boolean) => void;
@@ -70,7 +69,6 @@ export function KeyEditor({ kind = 'apiKey', label, name, saved, locked, disable
 
   const save = () => {
     const typed = key.trim();
-    if (typed ? typed.length < min : !beside) return model.notify({ message: t('apiKey.tooShort'), severity: 'warning' });
     setSaving(true);
     void update(typed || null).then((said) => {
       setKey('');

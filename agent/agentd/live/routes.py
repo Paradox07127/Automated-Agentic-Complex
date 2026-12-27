@@ -32,7 +32,7 @@ def key(h):
 @_secrets
 def change_key(h, body):
     saved = body["api_key"].strip() if "api_key" in body else ""
-    if "api_key" in body and (not 8 <= len(saved) <= 8192 or not saved.isascii() or not saved.isprintable() or " " in saved):
+    if "api_key" in body and (not 1 <= len(saved) <= 8192 or not saved.isascii() or not saved.isprintable() or " " in saved):
         return 400, {"error": "invalid_api_key"}
     h.server.live_key.save(saved)
     # Revoke the session and any outstanding handshake only after successful persistence.

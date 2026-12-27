@@ -179,7 +179,7 @@ For other cases, see [The Model Won’t Connect](../trouble/model-offline.en.md)
 | --- | --- | --- |
 | Ollama on this computer | `http://127.0.0.1:11434/v1` | Choose “No Key Needed” |
 | LM Studio on this computer | `http://127.0.0.1:1234/v1` | Choose “No Key Needed” |
-| Another computer on your local network | `http://192.168.x.x:11434/v1` | Required, at least 8 characters. If the service does not check it, enter anything |
+| Another computer on your local network | `http://192.168.x.x:11434/v1` | Required. If the service does not check it, enter anything |
 | The internet | `https://<domain>/v1` | Enter the service’s key |
 
 `http://` works only for this computer, the local network, `.local` and Tailscale addresses. Every other address must use `https://`. The address cannot contain a user name, a password or `?` parameters.

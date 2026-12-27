@@ -93,7 +93,6 @@
   "chat": {
     "localCommand": "现在由本机命令启动。填写地址并保存后改用该地址，不再启动它；留空并保存则停用。",
     "modelId": "模型 ID",
-    "keyTooShort": "API Key 长度过短，未保存",
     "keySaved": "API Key 已保存",
     "keyFailed": "未能保存 API Key：{{reason}}",
     "keyStoredWindows": "加密后只保存在本机，仅当前 Windows 用户能解开，不会显示",

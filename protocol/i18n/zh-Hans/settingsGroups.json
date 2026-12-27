@@ -200,7 +200,6 @@
     "stored": "密钥仅保存于后台服务，不予回显",
     "fromPi": "正在使用你的 Pi 配置（models.json）里的密钥；在此保存的密钥优先使用",
     "notSaved": "尚未保存",
-    "tooShort": "API Key 长度过短，未保存",
     "saved": "API Key 已保存",
     "saveFailed": "未能保存 API Key：{{error}}",
     "removeTitle": "确认移除 {{name}} 的 API Key？",

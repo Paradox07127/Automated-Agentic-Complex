@@ -421,9 +421,9 @@ describe('首次设置', () => {
     fireEvent.click(row('apikey').getByRole('button', { name: '保存' }));
     await act(async () => {});
     expect(bodies('POST /model/settings')).toEqual([{ provider: 'openai' }]);
-    fireEvent.change(field(), { target: { value: 'sk-openai-0123456789' } });
+    fireEvent.change(field(), { target: { value: 'x' } });
     fireEvent.click(row('apikey').getByRole('button', { name: '保存' }));
-    await waitFor(() => expect(bodies('POST /model/settings').at(-1)).toEqual({ provider: 'openai', api_key: 'sk-openai-0123456789' }));
+    await waitFor(() => expect(bodies('POST /model/settings').at(-1)).toEqual({ provider: 'openai', api_key: 'x' }));
   });
 
   it('keeps drafts and late saves separate across providers in Pi’s catalog', async () => {

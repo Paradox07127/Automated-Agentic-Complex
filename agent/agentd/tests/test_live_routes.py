@@ -175,11 +175,11 @@ class LiveRoutesTest(unittest.TestCase):
             openai(api_key="chat-key-2")
             self.assertTrue(session.closed.is_set())
             before = models.snapshot()
-            own({"api_key": " live-only "}, {"has_key": True, "shared": True, "chat": False})
+            own({"api_key": " own-42 "}, {"has_key": True, "shared": True, "chat": False})
             self.assertEqual(models.snapshot(), before)
             session = started()
-            self.assertEqual(session.config.api_key, "live-only")
-            self.assertNotIn("live-only", repr(session.config))
+            self.assertEqual(session.config.api_key, "own-42")
+            self.assertNotIn("own-42", repr(session.config))
             openai(clear_key=True)
             self.assertFalse(session.closed.is_set(), "it uses its own key")
             openai(api_key="chat-key-3")
@@ -187,7 +187,7 @@ class LiveRoutesTest(unittest.TestCase):
             self.assertEqual(self.request("GET", "/live/key"), (200, {"has_key": True, "shared": True, "chat": False}))
             for path in self.config.parent.iterdir():
                 if path.is_file():
-                    self.assertNotIn(b"live-only", path.read_bytes())
+                    self.assertNotIn(b"own-42", path.read_bytes())
             own({"clear_key": True}, shared)
             self.assertTrue(session.closed.is_set())
             self.assertEqual(started().config.api_key, "chat-key-3")

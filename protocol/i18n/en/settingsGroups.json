@@ -201,7 +201,6 @@
     "stored": "The key is kept only in the background service and never shown again",
     "fromPi": "Uses the key in your Pi config (models.json); a key saved here is used first",
     "notSaved": "Not saved yet",
-    "tooShort": "The API Key is too short and wasn’t saved",
     "saved": "API Key saved",
     "saveFailed": "Couldn’t save the API Key: {{error}}",
     "removeTitle": "Remove the API Key for {{name}}?",

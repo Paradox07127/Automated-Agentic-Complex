@@ -156,7 +156,7 @@ export function LiveScreen() {
       <SRow data-keep-description id="live-key" indent wrap title="OpenAI API Key" desc={t(saved ? 'liveScreen.keyOwn' : shared ? 'liveScreen.keyShared' : chat ? 'liveScreen.keyChat' : 'liveScreen.keyDesc')} tip={t('liveScreen.keyTip')}
         control={<KeyEditor key={String(enabled)} label="OpenAI API Key" onEdit={setEditing} name={t('liveScreen.keyName')} saved={saved}
           locked={!enabled || ro || writing || testing || credential.isPending || phase === 'starting' || phase === 'stopping'}
-          offReason={phase === 'starting' || phase === 'stopping' ? status : offReason} removeNote={t('liveScreen.removeNote')} min={8} update={updateKey} />} />
+          offReason={phase === 'starting' || phase === 'stopping' ? status : offReason} removeNote={t('liveScreen.removeNote')} update={updateKey} />} />
       <SRow data-keep-description id="liveModel" indent title={labelOf('liveModel')} marks={<SavedMark id="liveModel" />} desc={t(chat ? 'liveScreen.modelNeedsKey' : 'liveScreen.modelDesc')} tip={t('liveScreen.modelTip')}
         control={seg('liveModel', selected, active || testing || chat)} />
       <SRow data-keep-description id="liveAppearance" indent title={labelOf('liveAppearance')} marks={<SavedMark id="liveAppearance" />}

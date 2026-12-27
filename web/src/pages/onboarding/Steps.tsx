@@ -234,7 +234,6 @@ function AccountRows({ g, svc }: { g: GuideSettings; svc: ModelProvider }) {
   useEffect(() => { if (keys) touched(); }, [keys, touched]);
   const cfg = models?.backends[svc];
   const saveKey = () => {
-    if (key.trim().length < 8) return model.notify({ message: t('chat.keyTooShort'), severity: 'warning' });
     setSaving(true);
     void saveModels({ provider: svc, ...(svc === 'pi_catalog' ? { pi_provider: cfg?.pi_provider } : {}), api_key: key.trim() })
       .then(
@@ -274,7 +273,7 @@ function AccountRows({ g, svc }: { g: GuideSettings; svc: ModelProvider }) {
             ) : (
               <>
                 <Field type="password" label="API Key" placeholder={cfg?.has_key ? t('chat.newKey') : t('chat.pasteKey')} value={key} disabled={ro || saving} onChange={setKey} />
-                <Btn loading={saving} disabled={ro || !key || saving} onClick={saveKey}>
+                <Btn loading={saving} disabled={ro || !key.trim() || saving} onClick={saveKey}>
                   {t('common:actions.save')}
                 </Btn>
               </>
