@@ -1,7 +1,7 @@
 {
   "page": {
     "messages": "Messages",
-    "notOnDesk": "The Operator isn’t on the desktop",
+    "notCurrent": "Switch to this Operator first",
     "older": "Load Earlier Messages",
     "thisChat": "This topic"
   },
@@ -67,8 +67,7 @@
     "deleteHint": "To just hide it for now, archive it instead.",
     "archiveInstead": "Archive Instead",
     "swapTitle": "Switch to {{name}}?",
-    "swapAway": "{{name}} isn’t on the desktop right now. ",
-    "swapFrom": "{{name}} will go back to the Operator list. ",
+    "swapFrom": "Your current Operator is {{name}}. ",
     "swapSend": "Your message will be sent to {{name}} once the switch is done.",
     "switchAndSend": "Switch and Send",
     "switch": "Switch"
@@ -105,7 +104,7 @@
   },
   "tabMenu": {
     "switch": "Switch to {{name}}",
-    "onDesk": "{{name}} is already on the desktop",
+    "current": "{{name}} is already your current Operator",
     "memory": "{{name}}’s Own Memories"
   },
   "stream": {

@@ -1,7 +1,7 @@
 {
   "page": {
     "messages": "消息",
-    "notOnDesk": "{{ta}}不在桌面上",
+    "notCurrent": "请先切换到{{ta}}",
     "older": "加载更早的消息",
     "thisChat": "当前话题"
   },
@@ -62,12 +62,11 @@
     "deleteBody_other": "该话题中的 {{count}} 轮记录将被一并删除，且无法恢复。",
     "deleteHint": "如仅需暂时隐藏，可选择归档。",
     "archiveInstead": "改为归档",
-    "swapTitle": "切换角色「{{name}}」出场？",
-    "swapAway": "{{name}} 当前未在桌面显示。",
-    "swapFrom": "{{name}} 将返回角色列表。",
+    "swapTitle": "切换到「{{name}}」？",
+    "swapFrom": "当前角色是 {{name}}。",
     "swapSend": "切换完成后将把该消息发送给 {{name}}。",
     "switchAndSend": "切换并发送",
-    "switch": "切换出场"
+    "switch": "切换"
   },
   "topics": {
     "label": "话题",
@@ -98,8 +97,8 @@
     "busyArchive": "{{ta}}执行中，结束后可归档"
   },
   "tabMenu": {
-    "switch": "切换「{{name}}」出场",
-    "onDesk": "{{name}} 已在桌面显示",
+    "switch": "切换到「{{name}}」",
+    "current": "{{name}} 已是当前角色",
     "memory": "{{name}} 的专属记忆"
   },
   "stream": {

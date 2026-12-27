@@ -10,6 +10,20 @@ import { chatBridge, mountChat, press, sendLive, takesLines, topics, type } from
 import { pluginsReset } from './plugins';
 import { settled } from './settled';
 
+it('announces a desktop character only while her model is actually visible', async () => {
+  let push: (s: RuntimeSnapshot) => void = () => {};
+  chatBridge([], (base) => ({ app: { ...base.app, onRuntime: (cb) => ((push = cb), () => {}) } }));
+  await mountChat();
+  const snapshot = await window.agenticComplex!.app.runtime();
+  const head = () => screen.getByRole('tab', { selected: true }).getAttribute('aria-label');
+  act(() => push(snapshot));
+  expect(head()).toContain('在桌面');
+  act(() => push({ ...snapshot, visibility: { hidden: true } }));
+  expect(head()).not.toContain('在桌面');
+  act(() => push({ ...snapshot, character: { ...snapshot.character, shown: null } }));
+  expect(head()).not.toContain('在桌面');
+});
+
 it.each([
   ['an empty roster', async () => [], '尚无可用角色', '前往角色页导入', () => expect(window.location.hash).toMatch(/\/character\?.*pane=manage/)],
   ['a roster the shell cannot read', vi.fn(() => Promise.reject(new Error('down'))), /^读取角色列表失败/, '重试', () => waitFor(() => expect(screen.queryByText('尚无可用角色')).toBeNull())],

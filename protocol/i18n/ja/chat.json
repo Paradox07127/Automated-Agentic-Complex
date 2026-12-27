@@ -1,7 +1,7 @@
 {
   "page": {
     "messages": "メッセージ",
-    "notOnDesk": "オペレーターがデスクトップにいません",
+    "notCurrent": "先にこのオペレーターに切り替えてください",
     "older": "以前のメッセージを読み込む",
     "thisChat": "現在のトピック"
   },
@@ -63,8 +63,7 @@
     "deleteHint": "一時的に隠すだけなら、アーカイブを選べます。",
     "archiveInstead": "アーカイブにする",
     "swapTitle": "「{{name}}」に切り替えますか？",
-    "swapAway": "{{name}} は現在デスクトップに表示されていません。",
-    "swapFrom": "{{name}} はオペレーター一覧に戻ります。",
+    "swapFrom": "現在のオペレーターは {{name}} です。",
     "swapSend": "切り替え後、このメッセージを {{name}} に送信します。",
     "switchAndSend": "切り替えて送信",
     "switch": "切り替え"
@@ -99,7 +98,7 @@
   },
   "tabMenu": {
     "switch": "「{{name}}」に切り替え",
-    "onDesk": "{{name}} はすでにデスクトップに表示中です",
+    "current": "現在のオペレーターは {{name}} です",
     "memory": "{{name}} 専用の記憶"
   },
   "stream": {

@@ -35,13 +35,13 @@ export function DeleteCard({ conv, busy, onClose, onArchive, onDelete }: { conv:
 
 export interface SwapAsk {
   who: ChatCharacter;
-  /** The character on the desktop now, when known. */
+  /** The current character, when known. */
   from: ChatCharacter | null;
   /** The line waiting to go to her; empty from her tab's menu. */
   text: string;
 }
 
-/** 换她出来: she is not on the desktop; yes brings her out (and then sends the line). */
+/** Confirm a change of character before sending the pending line. */
 export function SwapCard({ ask, onPick }: { ask: SwapAsk | null; onPick: (yes: boolean) => void }) {
   const { t } = useTranslation(['chat', 'common']);
   if (!ask) return null;
@@ -59,7 +59,7 @@ export function SwapCard({ ask, onPick }: { ask: SwapAsk | null; onPick: (yes: b
           <CharacterArt src={who.head} name={who.name} kind="head" shape="round" w={46} h={46} />
         </div>
         {text && <q className={styles.q}>{text}</q>}
-        <p>{`${t('dialogs.swapAway', { name: who.name })}${from ? t('dialogs.swapFrom', { name: from.name }) : ''}${text ? t('dialogs.swapSend', { name: who.name }) : ''}`}</p>
+        {(from || text) && <p>{from && t('dialogs.swapFrom', { name: from.name })}{text && t('dialogs.swapSend', { name: who.name })}</p>}
       </div>
     </Confirm>
   );

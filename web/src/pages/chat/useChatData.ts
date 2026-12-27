@@ -309,7 +309,7 @@ export function useUnread(id: string | null, topics: readonly Conversation[], op
   return Object.fromEntries(topics.flatMap((c) => (c.archived || (visible && c.id === open) || c.turn_count <= (seen[c.id] ?? 0) ? [] : [[c.id, c.turn_count - (seen[c.id] ?? 0)]])));
 }
 
-/** `/state` character: the one on the desktop, whom agentd answers as; the shell's snapshot keeps it current. */
+/** Who answers messages, even when hidden or without a desktop model. */
 export function usePresent() {
   const qc = useQueryClient();
   useEffect(

@@ -7,14 +7,14 @@ import type { ChatCharacter } from './useChatData';
 interface CharTabsProps {
   chars: ChatCharacter[];
   selected: string | null;
-  present: string | null;
+  onDesk: string | null;
   onPick: (id: string) => void;
   menuFor: (c: ChatCharacter) => MenuItem[];
 }
 
 /** The characters' heads in the header, as the board draws them: no formation mark and no add slot (this row picks whose topics show, not
  * who is on the desktop); screen readers hear which one is on the desktop. A right click opens her menu. */
-export function CharTabs({ chars, selected, present, onPick, menuFor }: CharTabsProps) {
+export function CharTabs({ chars, selected, onDesk, onPick, menuFor }: CharTabsProps) {
   const { t } = useTranslation('chat');
   const [ctx, setCtx] = useState<{ id: string; at: { x: number; y: number } } | null>(null);
   const [shownFor, setShownFor] = useState(selected);
@@ -31,7 +31,7 @@ export function CharTabs({ chars, selected, present, onPick, menuFor }: CharTabs
         current={selected}
         onPick={onPick}
         onMenu={(id, at) => setCtx({ id, at })}
-        heads={chars.map((c) => ({ id: c.id, name: c.name, head: c.head, ariaLabel: c.id === present ? t('charTabs.onDesk', { name: c.name }) : c.name }))}
+        heads={chars.map((c) => ({ id: c.id, name: c.name, head: c.head, ariaLabel: c.id === onDesk ? t('charTabs.onDesk', { name: c.name }) : c.name }))}
       />
       <ContextMenu label={open?.name ?? ''} items={open ? menuFor(open) : []} at={open ? (ctx!.at) : null} onClose={() => setCtx(null)} />
     </>

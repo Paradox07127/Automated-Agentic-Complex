@@ -60,7 +60,7 @@ export function ChatPage() {
   const charList = chars.data?.list ?? [];
   const character = pickedChar ?? present ?? chars.data?.shown ?? charList[0]?.id ?? null;
   const who = charList.find((c) => c.id === character);
-  const queueOff = character != null && present != null && character !== present ? t('page.notOnDesk', { ta: pronounOf(who?.gender) }) : null;
+  const queueOff = character != null && present != null && character !== present ? t('page.notCurrent', { ta: pronounOf(who?.gender) }) : null;
   const convs = useConversations(character);
   const [picked, setPicked] = useState<string | null>(q.get('conv'));
   // The turn a link points at: it is marked and scrolled to.
@@ -118,6 +118,7 @@ export function ChatPage() {
     refetchTasks();
   };
   const shell = useRuntimeSnapshot();
+  const onDesk = shell?.processes.avatar.state === 'running' && !shell.visibility.hidden ? shell.character.shown : null;
   const speaking = shell?.avatar.speaking === true;
   const agentd = shell?.processes.agentd;
   const textOnly = plugins.voice && shell?.tts.state === 'off' && !shell.tts.muted && shell.tts.reason === 'breeze_model_absent';
@@ -283,7 +284,7 @@ export function ChatPage() {
   };
   const tabMenuFor = (c: ChatCharacter): MenuItem[] => [
     { kind: 'item', label: t('topics.new'), disabled: c.id === present && working, reason: t('topics.busyNew'), onSelect: () => newTopicFor(c.id) },
-    { kind: 'item', label: t('tabMenu.switch', { name: c.name }), disabled: c.id === present, reason: t('tabMenu.onDesk', { name: c.name }), onSelect: () => void swapTo(c) },
+    { kind: 'item', label: t('tabMenu.switch', { name: c.name }), disabled: c.id === present, reason: t('tabMenu.current', { name: c.name }), onSelect: () => void swapTo(c) },
     { kind: 'item', label: t('tabMenu.memory', { name: c.name }), onSelect: () => navigate({ page: 'memory', view: 'about', owner: c.id }) },
   ];
   const openTopic = useTopicOpen(topBusy, actions.activate, (c) => {
@@ -390,7 +391,7 @@ export function ChatPage() {
       <ReadIssue q={convs} what={t('reads.conversations')} />
       <ReadIssue q={turns.query} what={t('reads.turns')} />
       <ReadIssue q={tasksQ} what={t('reads.tasks')} />
-      <PageHeaderSlot tabs={<CharTabs chars={charList} selected={character} present={present} onPick={pickChar} menuFor={tabMenuFor} />} />
+      <PageHeaderSlot tabs={<CharTabs chars={charList} selected={character} onDesk={onDesk} onPick={pickChar} menuFor={tabMenuFor} />} />
       <aside className={styles.list} data-g="list" data-guide="chat-topics">
         {listFailed || noChar ? null : (
           <ConvList
