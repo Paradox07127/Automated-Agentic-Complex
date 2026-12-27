@@ -1039,11 +1039,11 @@
 
 .hp {
   display: flex;
-  gap: calc(2 * var(--t));
 }
 
+/* Ten with the flag chip before them end short of the right key. */
 .hp i {
-  width: calc(18 * var(--t));
+  width: calc(17 * var(--t));
   height: calc(23 * var(--t));
   background: var(--icon_info_04) center / 240% no-repeat;
 }
