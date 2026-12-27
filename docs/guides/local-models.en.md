@@ -22,7 +22,7 @@ ollama pull qwen2.5:14b
 ollama serve
 ```
 
-3. Open **Settings › AI Engine**, select the engine Pi, choose **Compatible API** under **Model provider for Pi**, enter `http://127.0.0.1:11434/v1` in **Self-Hosted Model API (OpenAI-Compatible)** and click **Save** (an address on this computer needs no key).
+3. Open **Settings › AI Engine**, select the engine Pi, choose **Compatible API** under **Model provider for Pi**, enter `http://127.0.0.1:11434/v1` in **Self-Hosted Model API (OpenAI-Compatible)** and click **Save** (an address on this computer or the local network needs no key).
 4. The background service restarts by itself; then click **Refresh List** to pick your model, and run **Test Connection**. The test does not check tool calling, so also say something to the character.
 
 > [!WARNING]
