@@ -55,6 +55,13 @@ class PlayRoutesTest(unittest.TestCase):
         self.assertEqual(left, [(200, {"game": None})])
         self.assertEqual(self.feed(), [("start", True), ("act", True), ("leave", False)])
 
+    def test_no_table_opens_while_she_is_hidden(self):
+        support.enable_plugins(self, "card_game")
+        self.server.avatar["visible"] = False
+        for path in ("/play/table", "/play/landlord/start"):
+            self.assertEqual(self.call("POST", path), (409, {"error": "character_hidden"}))
+        self.assertIsNone(self.server.card_table.game)
+
     def test_she_leaves_the_table_once_the_user_did_nothing_for_ten_minutes(self):
         support.enable_plugins(self, "card_game")
         start(self.server)

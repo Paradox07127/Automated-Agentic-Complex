@@ -178,7 +178,8 @@
       "unknown_trace": "No events were recorded for this turn",
       "no_trace": "The background service has no event log turned on",
       "no_memory_journal": "Memory is off in the background service",
-      "not_found": "Not found. Refresh and try again; if that doesn’t help, restart the background service in Diagnostics"
+      "not_found": "Not found. Refresh and try again; if that doesn’t help, restart the background service in Diagnostics",
+      "character_hidden": "The Operator is hidden, so you can’t play cards. Show the Operator first"
     },
     "byStatus": {
       "notFound": "No matching record found",

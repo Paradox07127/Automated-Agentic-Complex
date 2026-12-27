@@ -38,6 +38,8 @@ def landlord(h, body):
 
 def _start(h, kind, extras=0):
     server, table = h.server, _table(h.server)
+    if not server.avatar["visible"]:
+        return h.json(409, {"error": "character_hidden"})
     table.stepped = lambda body, cause, rev: _stepped(server, body, cause, rev)
     table.bought = lambda relic: _bought(server, relic)
     table.away = lambda game: leave_table(server, "leave", game)
