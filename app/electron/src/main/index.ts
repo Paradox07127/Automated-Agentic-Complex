@@ -142,6 +142,7 @@ import { portableWindowsCopy, registerNotifications } from './platform/windows-n
 import { guardWebContents, type WebGuardPorts } from './web-guard.ts';
 import { currentCharacterOf, handleNudge, handleSettingsChanged, pagesRoot } from './wiring.ts';
 import { uiLanguage, type UiLanguage } from '../../../../protocol/i18n/language.mts';
+import { CARD_TABLE } from '../../../../protocol/ui-bridge/components.mts';
 import type { PressPhase } from '../../../../protocol/ui-bridge/desktop.mts';
 import { asObject, errorText } from '../../../../protocol/ui-bridge/values.mts';
 import { SERVICE_IDS, type ServiceId, UPDATE_MESSAGE } from '../../../../protocol/ui-bridge/shell.mts';
@@ -1839,6 +1840,7 @@ void app.whenReady().then(async () => {
   const table = cardTable = new CardTable({ link: hostLink, guests: tableGuests, overlay: () => overlays.cards,
     character: () => shownCharacter(),
     props: propsFile,
+    needProps: () => openMainAt(`#/features?item=use_${CARD_TABLE}`),
     fromC3: (b) => space.rectFromC3(b),
     post: (path, body) => agentdClient.request('POST', path, body), get: (path) => agentdClient.json('GET', path),
     log: companionLog, notify: (text) => desktop?.notice(text) });

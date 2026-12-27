@@ -85,6 +85,74 @@
   stroke-width: 3;
 }
 
+/* A tree's: pipes, --line wide. A lit one is full and glows, a blocked one is full in stretches, the others are empty. */
+.pipes {
+  --shell: var(--ef-tree-pipe);
+  --core: var(--ef-tree-flow);
+  --cap: var(--core);
+  fill: none;
+  stroke-linejoin: round;
+}
+
+.pipes[data-state='wait'] {
+  --core: var(--ef-g-reddot);
+}
+
+.pipes[data-state='ready'] {
+  --shell: var(--ef-tree-ready);
+  --core: var(--ef-tree-hollow);
+  --cap: var(--shell);
+}
+
+.pipes[data-state='off'] {
+  --shell: var(--ef-tree-idle);
+  --core: var(--ef-tree-hollow);
+  --cap: var(--shell);
+}
+
+/* On the group, not the paths: a stretch that several of them share steps back as one. */
+.pipes[data-far] {
+  opacity: 0.3;
+}
+
+.pipes > [data-layer='glow'] {
+  stroke: var(--core);
+  stroke-width: var(--line, 9px);
+  opacity: 0.5;
+  filter: blur(5px);
+}
+
+.pipes > [data-layer='shell'] {
+  stroke: var(--shell);
+  stroke-width: var(--line, 9px);
+}
+
+.pipes > [data-layer='core'] {
+  stroke: var(--core);
+  stroke-width: calc(var(--line, 9px) * 0.6);
+}
+
+.pipes[data-state='wait'] > [data-layer='core'] {
+  stroke-dasharray: 9 5;
+}
+
+.pipes > [data-layer='shine'] {
+  stroke: var(--ef-tree-shine);
+  stroke-width: calc(var(--line, 9px) * 0.2);
+}
+
+.pipes > [data-layer='cap'] {
+  stroke: var(--cap);
+  stroke-width: calc(var(--line, 9px) + 7px);
+}
+
+.link {
+  fill: none;
+  stroke: var(--ef-tree-link);
+  stroke-width: 3;
+  stroke-dasharray: 6 5;
+}
+
 /* Under the world's other layers (the world is a stacking context), so nodes and ports keep the pointer. */
 .hits {
   position: absolute;

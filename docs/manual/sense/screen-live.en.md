@@ -18,7 +18,7 @@ When you start a collaboration, the Operator can watch your screen while she ans
 
 ## The first time
 
-1. In [Features › Live Desktop Collaboration](app:features/plugins.screen_live), click “Turn On” and wait a few seconds.
+1. In [Features › Live Desktop Collaboration](app:features/plugins.screen_live), turn on the switch and wait a few seconds.
 2. If the “OpenAI API Key” row says it uses the key from AI Engine or the chat model, skip this step. Otherwise enter your key and click “Save”.
 3. Click “Test Connection”. When you see “Connected successfully. Collaboration not started.”, it is ready. The test sends no picture or sound; with the chat model, it sends one very short sentence.
 4. Put away anything on the screen you do not want her to see, and click “Start collaborating”.

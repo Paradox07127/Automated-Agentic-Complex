@@ -12,7 +12,7 @@ it('keeps a node drag on its own pointer while a second finger presses elsewhere
   const onMove = vi.fn();
   const onView = vi.fn();
   const onSelect = vi.fn();
-  render(<Canvas label="画布" nodes={[{ id: 'a', x: 0, y: 0, w: 100, h: 40, label: '节点 a' }]} view={{ x: 0, y: 0, zoom: 1 }} onView={onView} selected={null} onSelect={onSelect} onMove={onMove} onArrange={() => {}} legend={[]} ground="dots" />);
+  render(<Canvas label="画布" nodes={[{ id: 'a', x: 0, y: 0, w: 100, h: 40, label: '节点 a' }]} view={{ x: 0, y: 0, zoom: 1 }} onView={onView} selected={null} onSelect={onSelect} onMove={onMove} onArrange={() => {}} legend={[]} />);
   const a = screen.getByRole('button', { name: '节点 a' });
   const root = screen.getByRole('group', { name: '画布' });
   fireEvent.pointerDown(a, { button: 0, pointerId: 1, clientX: 10, clientY: 10 });
@@ -33,7 +33,7 @@ it('keeps a node drag on its own pointer while a second finger presses elsewhere
 it('an interrupted drag leaves the last saved position and the next keyboard selection intact', () => {
   const move = vi.fn();
   const pick = vi.fn();
-  render(<Canvas label="画布" nodes={[{ id: 'a', x: 8, y: 12, w: 100, h: 40, label: '节点 a' }]} selected={null} onSelect={pick} onMove={move} onArrange={() => {}} legend={[]} ground="hatch" />);
+  render(<Canvas label="画布" nodes={[{ id: 'a', x: 8, y: 12, w: 100, h: 40, label: '节点 a' }]} selected={null} onSelect={pick} onMove={move} onArrange={() => {}} legend={[]} />);
   const node = screen.getByRole('button', { name: '节点 a' });
   const initial = node.style.transform;
   for (const cancel of [() => fireEvent.pointerCancel(node, { pointerId: 1 }), () => fireEvent.lostPointerCapture(node, { pointerId: 1 }), () => fireEvent.keyDown(window, { key: 'Escape' }), () => fireEvent.blur(window)]) {
@@ -52,7 +52,7 @@ it('an interrupted drag leaves the last saved position and the next keyboard sel
 it('goes back to the view it opened with on 看全部 after a pan', () => {
   vi.spyOn(Element.prototype, 'clientWidth', 'get').mockReturnValue(1200);
   vi.spyOn(Element.prototype, 'clientHeight', 'get').mockReturnValue(800);
-  render(<Canvas label="画布" nodes={[{ id: 'a', x: 0, y: 0, w: 100, h: 40, label: '节点 a' }]} selected={null} onSelect={() => {}} onMove={() => {}} onArrange={() => {}} legend={[]} ground="hatch" />);
+  render(<Canvas label="画布" nodes={[{ id: 'a', x: 0, y: 0, w: 100, h: 40, label: '节点 a' }]} selected={null} onSelect={() => {}} onMove={() => {}} onArrange={() => {}} legend={[]} />);
   const root = screen.getByRole('group', { name: '画布' });
   const view = () => root.querySelector<HTMLElement>('[data-world]')!.style.transform;
   const first = view();
@@ -73,7 +73,7 @@ it('a new window size moves a panned tree only to keep a selected node that was 
   vi.stubGlobal('ResizeObserver', class { constructor(changed: () => void) { resized.push(changed); } observe() {} disconnect() {} });
   vi.spyOn(Element.prototype, 'clientWidth', 'get').mockImplementation(() => width);
   vi.spyOn(Element.prototype, 'clientHeight', 'get').mockReturnValue(800);
-  render(<Canvas label="画布" nodes={[{ id: 'a', x: 700, y: 0, w: 100, h: 40, label: '节点 a' }]} selected="a" onSelect={() => {}} onMove={() => {}} onArrange={() => {}} legend={[]} ground="hatch" />);
+  render(<Canvas label="画布" nodes={[{ id: 'a', x: 700, y: 0, w: 100, h: 40, label: '节点 a' }]} selected="a" onSelect={() => {}} onMove={() => {}} onArrange={() => {}} legend={[]} />);
   const root = screen.getByRole('group', { name: '画布' });
   const view = () => root.querySelector<HTMLElement>('[data-world]')!.style.transform;
   const resize = (to: number) => { width = to; act(() => resized.forEach((changed) => changed())); };
@@ -93,7 +93,7 @@ it('opens at full size where the nodes do not all fit, with the selected one in 
   vi.spyOn(Element.prototype, 'clientWidth', 'get').mockReturnValue(480);
   vi.spyOn(Element.prototype, 'clientHeight', 'get').mockReturnValue(540);
   const node = (id: string, x: number) => ({ id, x, y: 0, w: 186, h: 62, label: id });
-  render(<Canvas label="画布" nodes={[node('a', 0), node('b', 900)]} selected="b" onSelect={() => {}} onMove={() => {}} onArrange={() => {}} legend={[]} ground="hatch" />);
+  render(<Canvas label="画布" nodes={[node('a', 0), node('b', 900)]} selected="b" onSelect={() => {}} onMove={() => {}} onArrange={() => {}} legend={[]} />);
   const view = () => screen.getByRole('group', { name: '画布' }).querySelector<HTMLElement>('[data-world]')!.style.transform;
   const [x, zoom] = [Number(/translate\((-?[\d.]+)px/.exec(view())![1]), /scale\(([\d.]+)\)/.exec(view())![1]];
   expect(zoom).toBe('1');

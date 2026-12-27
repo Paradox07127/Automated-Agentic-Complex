@@ -11,10 +11,10 @@ export interface FeatureEntry {
   id: string;
   /** The line icon the table names; a user plug-in's own picture is a data: URL or none. */
   icon: string | null;
-  section: string;
   /** `<place>.<key>` (protocol/plugins/plugins.json `entries`). */
   entries: readonly string[];
   requires: readonly string[];
+  works_with: readonly string[];
   user: UserPlugin | null;
 }
 
@@ -39,7 +39,7 @@ export function entriesOf(e: FeatureEntry): Array<{ place: string; what: string 
   });
 }
 
-/** The game sprite drawn for each line icon of the table, and its size on a node (the details' block draws it a third larger). */
+/** The game sprite drawn for each line icon of the table, and its size in a 38 px square. */
 const SPRITE: Readonly<Record<string, [KitGlyphName, number]>> = {
   'g-chat': ['sns_icon_chat', 24],
   voice: ['icon_profile_voice', 34],

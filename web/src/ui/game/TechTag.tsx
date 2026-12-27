@@ -1,15 +1,14 @@
 import type { ReactNode } from 'react';
 import styles from './TechTag.module.css';
 
-/** 科技树节点右上角的小牌（功能画布节点的开、关、缺前提） */
+/** 科技树节点右上角的橙色小牌：这个功能现在为什么用不了 */
 export interface TechTagProps {
-  state: 'lit' | 'off' | 'lock';
   children: ReactNode;
 }
 
-export function TechTag({ state, children }: TechTagProps) {
+export function TechTag({ children }: TechTagProps) {
   return (
-    <span className={styles.tag} data-stub="TechTag" data-state={state}>
+    <span className={styles.tag} data-stub="TechTag">
       {children}
     </span>
   );

@@ -1,40 +1,31 @@
 .tile {
-  position: relative;
-  isolation: isolate;
   display: grid;
   flex: none;
   place-items: center;
-  width: 38px;
-  height: 38px;
-  background: var(--ef-kit-round-disc);
-  box-shadow: inset 0 0 0 var(--ef-lw-hair) var(--ef-k-w25);
-  color: var(--ef-k-w80);
-}
-
-.tile[data-tile='big'] {
-  width: 54px;
-  height: 54px;
-  box-shadow: inset 0 0 0 var(--ef-lw-hair) var(--ef-k-w35);
-  color: var(--ef-btn-dark-text);
-}
-
-.tile[data-state='lit'] {
+  border-radius: 2px;
   background: var(--ef-accent);
-  box-shadow: none;
   color: var(--ef-on-accent);
 }
 
-.tile[data-state='lock'] {
-  color: var(--ef-k-w35);
+/* The game's grey frame round a lit tile. */
+.tile[data-framed]:not([data-state='off']) {
+  outline: 3px solid color-mix(in srgb, var(--ef-tree-on-ink) 20%, transparent);
+  outline-offset: 3px;
 }
 
-:global(html[data-kit]) .tile[data-tile='node']:not([data-state='lit'])::before {
-  content: '';
-  position: absolute;
-  z-index: -1;
-  inset: 0;
-  background: var(--ef-k-w10);
-  mask: url('/game-ui/kit/deco_factechtree_line_bg.png') center / 38px 38px no-repeat;
+.tile[data-state='off'] {
+  background: none;
+  box-shadow: inset 0 0 0 1.5px var(--ef-tree-off-rim);
+  color: var(--ef-text-2);
+}
+
+.tile[data-state='warn'] {
+  background: var(--ef-g-reddot);
+}
+
+.tile[data-state='wait'] {
+  background: rgba(0, 0, 0, 0.28);
+  color: color-mix(in srgb, var(--ef-tree-on-ink) 60%, transparent);
 }
 
 /* A plug-in's own icon is no game sprite: a mask with or without the sprites. */
@@ -48,29 +39,4 @@
   display: inline-grid;
   flex: none;
   place-items: center;
-}
-
-/* A missing prerequisite: an orange disc with a lock over the square's lower right. */
-.lock {
-  position: absolute;
-  left: 25px;
-  top: 24px;
-  display: grid;
-  place-items: center;
-  width: 16px;
-  height: 16px;
-  border-radius: 50%;
-  background: var(--ef-g-reddot);
-  color: var(--ef-kit-tag-ink-light);
-}
-
-/* Light theme: a white square with a grey ring and the icon in grey ink, as the canvas's other plates. */
-:global([data-theme='light']) .tile:not([data-state='lit']) {
-  background: var(--ef-row);
-  box-shadow: inset 0 0 0 var(--ef-lw-hair) var(--ef-slab-rim);
-  color: var(--ef-text-2);
-}
-
-:global([data-theme='light']) .tile[data-state='lock'] {
-  color: var(--ef-text-3);
 }

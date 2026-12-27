@@ -186,3 +186,25 @@
 .used[data-near] {
   color: var(--ef-attention-text);
 }
+
+/* A set of rows inside a feature's settings: its name, then a rule to the edge. */
+.set {
+  display: flex;
+  align-items: center;
+  gap: var(--ef-sp-12);
+  margin: var(--ef-sp-16) 0 var(--ef-sp-8);
+  color: var(--ef-text-2);
+  font: var(--ef-fw-semibold) var(--ef-fs-12h) / 1.4 var(--ef-font-sans);
+  letter-spacing: 0.06em;
+}
+
+.set:first-child {
+  margin-top: 0;
+}
+
+.set::after {
+  content: '';
+  flex: 1;
+  height: var(--ef-lw-hair);
+  background: var(--ef-slab-rim);
+}

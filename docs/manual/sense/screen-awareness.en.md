@@ -14,7 +14,7 @@ It is not the same as [Read My Screen](screen-reading.en.md). Screen Awareness k
 
 ## Turn it on
 
-1. Open [Features › Screen Awareness](app:features/plugins.screen_awareness) and click “Turn On”.
+1. Open [Features › Screen Awareness](app:features/plugins.screen_awareness) and turn on the switch.
 2. A card asks what she may read: the text on screen (already on), what you type, and background screenshots. Set them and click “Turn On”. “Cancel” changes nothing, and Screen Awareness stays off.
 3. Grant the permissions it asks for. A Mac needs Screen Recording, Accessibility and Automation (Browser). Windows needs none.
 4. Wait a few seconds for the background service to restart.

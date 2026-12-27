@@ -373,7 +373,6 @@ function Editor({ character: id, name, switching, offline, toast, ask, g, reread
           onMove={(m) => setPositions({ ...positions, [view]: { ...placed, ...m } })}
           onArrange={() => setPositions({ ...positions, [view]: NO_POSITIONS })}
           legend={legend}
-          ground="dots"
           look="editor"
         />
       </div>

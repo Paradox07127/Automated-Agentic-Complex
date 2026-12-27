@@ -6,7 +6,7 @@ import { act, cleanup, fireEvent, render, screen, within } from '@testing-librar
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ComponentInUse } from '../../src/bridge/components';
 import type { RuntimeSnapshot } from '../../src/bridge/runtimeSnapshot';
-import type { StartInstalls, WireComponentEntry, WireComponentJob, WireComponents } from '../../../protocol/ui-bridge/components.mts';
+import { SERVICE_COMPONENT, type StartInstalls, type WireComponentEntry, type WireComponentJob, type WireComponents } from '../../../protocol/ui-bridge/components.mts';
 import { createFakeBridge } from '../../src/bridge/fake';
 import type { MockRoute } from '../../src/mock/types';
 import { demoNative } from '../../src/mock/settings';
@@ -22,7 +22,7 @@ import { visibleRoutes } from '../../src/shell/registry';
 import { ToastHost } from '../../src/shell/toast';
 import { SRowCompactScope } from '../../src/ui';
 import { stubMatchMedia } from './mediaStub';
-import { pluginsOn, pluginsReset, pluginsSaved } from './plugins';
+import { pluginsOn, pluginsReset, pluginsSaved, setPlugins } from './plugins';
 import { SettingsHost } from './settingsHarness';
 import { WithQuery } from './withQuery';
 
@@ -173,7 +173,7 @@ describe('GPT-SoVITS with 应用内置', () => {
 
 describe('和角色打牌', () => {
   async function page(node: ReactNode = <FeaturesPage />) {
-    pluginsOn('light_ai');
+    setPlugins({ 'plugins.light_ai': true, 'plugins.card_game': false });
     await pluginsSaved();
     sent = [];
     const router = createRouter({ routeTree: createRootRoute({ component: () => node }), history: createMemoryHistory({ initialEntries: ['/?still=1&item=plugins.card_game'] }) });
@@ -184,7 +184,7 @@ describe('和角色打牌', () => {
 
   it('is turned on by the shell once the card table is installed', async () => {
     await page();
-    await click(await within(await screen.findByRole('complementary')).findByRole('button', { name: '开启' }));
+    await click(await within(await screen.findByRole('complementary')).findByRole('switch', { name: '和角色打牌' }));
     expect(screen.getByRole('dialog', { name: '先下载牌桌素材？' }).textContent).toContain('100 MB');
     await go();
     await pass();
@@ -195,7 +195,7 @@ describe('和角色打牌', () => {
   it('stops the download from its details', async () => {
     await page();
     const panel = await screen.findByRole('complementary');
-    await click(await within(panel).findByRole('button', { name: '开启' }));
+    await click(await within(panel).findByRole('switch', { name: '和角色打牌' }));
     await go();
     await pass();
     await click(within(panel).getByRole('button', { name: '取消下载牌桌素材' }));
@@ -212,6 +212,35 @@ describe('和角色打牌', () => {
     await click(await screen.findByRole('option', { name: /^开启 和角色打牌/ }));
     expect(await screen.findByRole('dialog', { name: '先下载牌桌素材？' })).toBeTruthy();
     expect(sent).toEqual([]);
+  });
+});
+
+describe('动作生成', () => {
+  async function flip(found = true) {
+    setPlugins({ 'plugins.light_ai': true, 'plugins.motion_generation': false });
+    await pluginsSaved();
+    app.body = { ...app.body, available: found ? [{ ...entry(SERVICE_COMPONENT.motion, 'm'), version: '1.2.0' }] : [], index: found ? app.body.index : { state: 'failed', reason: 'fetch', at: null, url_set: true } };
+    sent = [];
+    const router = createRouter({ routeTree: createRootRoute({ component: FeaturesPage }), history: createMemoryHistory({ initialEntries: ['/?still=1&item=plugins.motion_generation'] }) });
+    render(<WithQuery><RouterProvider router={router} /></WithQuery>);
+    await pass(0);
+    await click(await within(await screen.findByRole('complementary')).findByRole('switch', { name: '动作生成' }));
+  }
+
+  it('asks to install its component first, with the size, and leaves the switch to the shell', async () => {
+    await flip();
+    expect(screen.getByRole('dialog').textContent).toContain('100 MB');
+    expect(sent).toEqual([]);
+    await go();
+    expect(sent).toEqual([['install', SERVICE_COMPONENT.motion, { 'plugins.motion_generation': true }]]);
+  });
+
+  it.each([['asked', true], ['with none to download', false]])('is turned on at once for a service of the user\'s own, %s', async (_, found) => {
+    await flip(found);
+    sent = [];
+    await click((found ? within(screen.getByRole('dialog')) : screen).getByRole('button', { name: '改用自己的服务地址' }));
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(sent).toEqual([['save', { 'plugins.motion_generation': true }]]);
   });
 });
 

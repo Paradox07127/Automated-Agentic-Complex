@@ -18,7 +18,7 @@ related: screen-reading, computer-use
 
 ## 第一次开始
 
-1. 在[功能 › 实时桌面协作](app:features/plugins.screen_live)点「开启」，等几秒。
+1. 在[功能 › 实时桌面协作](app:features/plugins.screen_live)打开开关，等几秒。
 2. 「OpenAI API Key」一行写着正在使用「AI 引擎」里的密钥，或者正在使用对话用的模型，就跳过这一步；否则填入密钥，点「保存」。
 3. 点「测试连接」。看到「连接成功，未开始协作。」就能用了。测试不发送画面和声音；用对话用的模型时，会向它发一句很短的话。
 4. 收起屏幕上不想让她看到的内容，点「开始协作」。

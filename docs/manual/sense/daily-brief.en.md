@@ -8,11 +8,11 @@ target: {"page":"features","item":"plugins.daily_brief"}
 related: screen-awareness, coding-sessions, review, usage-cap
 ---
 
-The Operator writes a daily report every day and a weekly report every week. They tell you what you did the day or week before, and what you could do next. Writing them is off by default. The same page also shows the statistics of your day with her: they are always there, without turning anything on, and cost nothing.
+The Operator writes a daily report every day and a weekly report every week. They tell you what you did the day or week before, and what you could do next. Writing them is off by default. The same page also shows the statistics of your day with her: they are always there, without turning anything on, and cost nothing. Writing uses the AI engine, so [AI Chat](app:features/plugins.light_ai) must be on first.
 
 ## Turn it on
 
-1. Click “Turn On Reports” at the lower right of the [Daily Report](app:overview) page, or “Turn On” in [Features › Daily Report](app:features/plugins.daily_brief), and wait a few seconds.
+1. Click “Turn On Reports” at the lower right of the [Daily Report](app:overview) page, or turn on the switch in [Features › Daily Report](app:features/plugins.daily_brief), and wait a few seconds.
 2. Under “Settings” in the feature’s details are “Enable Weekly Report” and “Report Time”. Set [Report Time](app:features/briefHour) to an hour when your computer is usually on. The default is 09:00.
 3. Open [Daily Report](app:overview) in the main window. When the lower right says something like “Will be written at 09:00”, you are set.
 
@@ -79,7 +79,7 @@ Daily and weekly reports are kept at most 30 days, or shorter when [History Rete
 
 ## Turn it off
 
-In [Features › Daily Report](app:features/plugins.daily_brief), click “Turn Off”. It takes effect at once. She writes no more reports, and [Projects](review.en.md) stops working. The statistics still show.
+In [Features › Daily Report](app:features/plugins.daily_brief), turn off the switch. It takes effect at once. She writes no more reports, and [Projects](review.en.md) stops working. The statistics still show.
 
 ## Common questions
 

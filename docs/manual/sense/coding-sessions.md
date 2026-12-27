@@ -14,7 +14,7 @@ related: review, daily-brief, dispatch-tasks, other-kernels
 
 ## 打开它
 
-1. 在[功能 › 智能体会话](app:features/plugins.coding_sessions)点「开启」，等几秒。
+1. 在[功能 › 智能体会话](app:features/plugins.coding_sessions)打开开关，等几秒。
 2. 照常在终端里启动 Claude Code 或 Codex，给它一件事做。
 
 不用改这两个工具的设置。她读的是它们存在你电脑上的会话记录，只读打开功能以后新写的部分。
@@ -68,7 +68,7 @@ Claude Code 运行命令或改文件前会问你。装好「Claude Code 桌面�
 
 ## 关掉它
 
-在[功能 › 智能体会话](app:features/plugins.coding_sessions)点「关闭」。
+在[功能 › 智能体会话](app:features/plugins.coding_sessions)关上开关。
 
 > [!WARNING]
 > 点「关闭并删除」后，应用会删除记下的会话、用到它们的项目进展、日报和周报，还会清空全部原始屏幕记录和截图，不能恢复。[回顾](review.md)里仅根据屏幕整理的工作片段会留下。装过的桌面审批会自动卸载，还没批的请求回到终端里，由你在那里回答。Claude Code 和 Codex 自己的记录不受影响。

@@ -29,7 +29,7 @@ async function withTable(body: (t: {
   a: FakeAvatar; table: CardTable; overlay: CardsOverlayWindow; posted: [string, unknown][]; log: string[]; calls: string[];
   notified: string[]; seats: unknown[];
   pushed: unknown[]; subscribe(): void; setGame(g: unknown): void;
-}) => Promise<void>): Promise<void> {
+}) => Promise<void>, props: string | null = '/props/cardtable.acchar'): Promise<void> {
   const dir = mkdtempSync(join(tmpdir(), 'tbl-')), log: string[] = [], notified: string[] = [];
   const link = new HostLink({ ...linkEnd(dir), pid: 4242, build: { git: 't', version: 't' }, fps: () => ({ userFps: 60, batteryLow: true }),
     log: (l) => log.push(l) });
@@ -47,7 +47,7 @@ async function withTable(body: (t: {
   const seats: unknown[] = [];
   const table = new CardTable({ link, overlay: () => overlay, character: () => link.currentCharacter,
     guests: { sync: (g, actions) => seats.push([g.guests, actions]), stop: async () => { seats.length = 0; } },
-    props: () => '/props/cardtable.acchar', fromC3: (b) => b, post: async (path, b) => { posted.push([path, b]); return { status: 200 }; },
+    props: () => props, needProps: () => { notified.push('needProps'); }, fromC3: (b) => b, post: async (path, b) => { posted.push([path, b]); return { status: 200 }; },
     get: async () => ({ status: 200, body: { game } }), log: (l) => log.push(l), notify: (t) => notified.push(t) });
   await link.start();
   link.rendererStarted();
@@ -121,6 +121,16 @@ test('an open the renderer refuses as busy: the overlay stays down and the user 
     assert.equal(overlay.open, false);
     assert.deepEqual(notified, ['牌桌没能打开：角色画面正忙，请稍后再试']);
   });
+});
+
+test('an open without the table\'s art asks to download it instead of only saying so', async () => {
+  await withTable(async ({ table, overlay, posted, notified }) => {
+    table.feed(event(OPEN));
+    assert.ok(await until(2, () => posted.length === 1));
+    assert.equal((posted[0]![1] as { ok: boolean }).ok, false);
+    assert.equal(overlay.open, false);
+    assert.deepEqual(notified, ['needProps']);
+  }, null);
 });
 
 test('agentd back without a game at the open table: C3 room close and the overlay down; with the game still on, nothing', async () => {

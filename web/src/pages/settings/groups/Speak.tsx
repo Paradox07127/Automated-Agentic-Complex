@@ -14,6 +14,7 @@ import { labelOf } from '../registry';
 import { SetRow } from '../SetRow';
 import { useBreezeModels } from './BreezeModels';
 import { defaultModel, jobRuns } from './breezeLibrary';
+import styles from '../groups.module.css';
 
 /** 跟随系统 and the devices `read` lists, read when the page opens, when one is plugged in or out, and again as the list opens. A saved
  *  device that is not there stays in the list and says so. */
@@ -103,8 +104,9 @@ function MicDeviceRow() {
   );
 }
 
-export function VoiceRows({ children }: { children?: ReactNode }) {
-  const { t } = useTranslation(['settingsGroups', 'common']);
+/** `talk`: the rows after the microphone's; `children`: those of the engine. */
+export function VoiceRows({ talk, children }: { talk: ReactNode; children: ReactNode }) {
+  const { t } = useTranslation(['settingsGroups', 'common', 'settings']);
   const { model, ro: groupRo, agentdOff, diag, reload } = useSettings();
   const c = useControls();
 
@@ -150,6 +152,7 @@ export function VoiceRows({ children }: { children?: ReactNode }) {
 
   return (
     <>
+      <h5 className={styles.set}>{t('settings:featureBoard.voiceSets.sound')}</h5>
       <SetRow
         id="mute"
         title={labelOf('mute')}
@@ -169,7 +172,10 @@ export function VoiceRows({ children }: { children?: ReactNode }) {
         control={c.slider('voice_volume')}
       />
       <SoundOutputRow />
+      <h5 className={styles.set}>{t('settings:featureBoard.voiceSets.talk')}</h5>
       <MicDeviceRow />
+      {talk}
+      <h5 className={styles.set}>{t('settings:featureBoard.voiceSets.engine')}</h5>
       {/* What speaks now, read only: 语音合成's card below picks it. */}
       <SetRow
         id="tts"

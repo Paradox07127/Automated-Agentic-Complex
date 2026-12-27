@@ -10,21 +10,20 @@ related: motions, motion-graph, motion-capture
 
 Write one sentence to make a new motion for her, such as "wave happily, then spin around". This feature is off by default, and works on macOS and Windows.
 
-It needs a motion generation component, which you install with one click in the settings. To run it on another computer, deploy the motion generation service yourself; the steps are in the second half of this page on the website.
+It needs a motion generation component; the first time you turn it on, you are asked whether to install it. To run it on another computer, deploy the motion generation service yourself; the steps are in the second half of this page on the website.
 
 ## Turn it on and install
 
-1. In [Features › Motion Generation](app:features/plugins.motion_generation), click "Turn On". It takes effect at once.
-2. In [Motion Generation Service](app:features/svc_motion), the connection mode is "Built-In" by default. On the "Motion Generation Component" row, click "Install".
-3. Pick a motion model, read the notes, and click "Install".
-4. When it's installed, click "Test Connection". It really generates a short motion. When you see "Passed" and the generation time, you're done. The first time takes longer, as the models must load.
+1. In [Features › Motion Generation](app:features/plugins.motion_generation), turn on the switch.
+2. If the component is not installed yet, a note first says how large the download is and what computer it needs. Click "Download and Install"; once it is installed, the feature turns itself on.
+3. To try it first, click "Test Connection" in [Motion Generation Service](app:features/svc_motion). It really generates a short motion. When you see "Passed" and the generation time, you're done. The first time takes longer, as the models must load.
 
 | Computer | Requirements |
 | --- | --- |
 | Mac | Apple silicon |
 | Windows | NVIDIA graphics card, driver 580 or newer |
 
-You can pick one of three motion models. When you install, each one shows how long 4 seconds of motion take, how much memory it uses (graphics memory on Windows) and how much it downloads:
+You can pick one of three motion models. When you change it, each one shows how long 4 seconds of motion take, how much memory it uses (graphics memory on Windows) and how much it downloads:
 
 | Motion model | What it's like |
 | --- | --- |
@@ -32,7 +31,7 @@ You can pick one of three motion models. When you install, each one shows how lo
 | HY-Motion 1.0 Lite | Slower than ARDY and uses more memory; reads Chinese and English |
 | HY-Motion 1.0 | The slowest of the three and uses the most memory; reads Chinese and English |
 
-To change it later, click "Change" on the "Motion Model" row. A model that's already installed is used at once; another one is downloaded first. You can remove an HY-Motion model you don't use on its own row.
+The first time you turn the feature on, ARDY is installed. To change it, click "Change" on the "Motion Model" row. A model that's already installed is used at once; another one is downloaded first. You can remove an HY-Motion model you don't use on its own row.
 
 > [!NOTE]
 > HY-Motion is from Tencent. Its license doesn't cover the EU, the UK or South Korea, so it can't be used there, and the motions it makes can't be used to train other models. It can't follow a route: walks across the desktop keep using the original walking motions.
@@ -41,7 +40,7 @@ The download size and the space it takes are shown when you install. The models 
 
 The component stays only in the app's own folder and doesn't change other software on your computer. If you don't want it anymore, click "Remove" on the same row. ARDY, the model that makes the motions, is from NVIDIA and is used under the NVIDIA Open Model Agreement; the model that reads the text is one we trained from a Jina AI model, and is used under CC BY-NC 4.0, for non-commercial use only.
 
-If you run your own motion generation service, choose "Address", enter it and click "Save". Paste the service's token into [Motion Generation Service Token](app:features/motionToken) and click "Save". Use `https://` unless the service is on this computer, the local network, a `.local` address or Tailscale.
+If you run your own motion generation service, click “Use my own service address” in that note, then choose "Address", enter it and click "Save". Paste the service's token into [Motion Generation Service Token](app:features/motionToken) and click "Save". Use `https://` unless the service is on this computer, the local network, a `.local` address or Tailscale.
 
 The app keeps your token when you select "Off" or "Built-In". It reuses the token when you return to the original address or change only the path. If the protocol, host or port changes, the app won't send the old token. Saving a new token replaces the old one. To delete it, click "Remove" next to "Token" and confirm before disconnecting.
 

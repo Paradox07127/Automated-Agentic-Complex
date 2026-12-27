@@ -14,7 +14,7 @@ related: filters, daily-brief, screen-reading, local-data
 
 ## 打开它
 
-1. 打开[功能 › 屏幕感知](app:features/plugins.screen_awareness)，点「开启」。
+1. 打开[功能 › 屏幕感知](app:features/plugins.screen_awareness)，打开开关。
 2. 卡片会问你她可以读什么：屏幕上的文字（已经勾上）、你打的字、后台截图。改好后点「开启」。点「取消」就什么都不改，屏幕感知也不会打开。
 3. 按提示给权限。Mac 要屏幕录制、辅助功能和自动化（浏览器），Windows 不用。
 4. 等后台服务重启完，大约几秒。

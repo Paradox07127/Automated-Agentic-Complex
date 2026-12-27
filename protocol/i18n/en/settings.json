@@ -901,22 +901,21 @@
     "count": "<n>{{on}}</n>/{{total}} on",
     "sections": {
       "chat": "Chat & Voice",
-      "tasks": "Tasks & Actions",
       "create": "Creation & Play",
-      "external": "External Access",
-      "screen": "Screen Awareness",
-      "custom": "Custom Plug-ins"
+      "sense": "Awareness"
     },
     "state": {
       "lit": "On",
       "off": "Off",
-      "lock": "Needs feature"
+      "warn": "On, but not usable now",
+      "wait": "On, waiting for another feature"
     },
-    "any": "Any",
     "legend": {
-      "lit": "Prerequisite on",
-      "off": "Prerequisite off",
-      "join": "Any one on is enough"
+      "lit": "Connected",
+      "ready": "What it needs is on; ready to turn on",
+      "wait": "Blocked: what it needs is off",
+      "link": "Works together; shown when you point at a feature",
+      "join": "Any one of them is enough"
     },
     "plugin": "Plug-in",
     "effect": {
@@ -936,8 +935,8 @@
       "screen_live": "Share your screen"
     },
     "needs": "Needs",
-    "drives": "Enables",
     "or": "or",
+    "orMark": "or",
     "settings": "Settings",
     "settingsOff": "Turn it on to set these",
     "noSettings": "This feature has no settings of its own",
@@ -1036,7 +1035,6 @@
         "ring": "$t(surfaces:ring.play) › $t(surfaces:ring.collaborate) (start sharing); “$t(surfaces:ring.stopShare)” while it is on"
       }
     },
-    "facts": "Permissions & cost",
     "perm": "Permissions",
     "sends": "Sends out",
     "cost": "Cost",
@@ -1059,22 +1057,226 @@
       "desc": "These {{name}} settings are in its details on Features",
       "excludeDesc": "Choose the apps and sites the Operator skips"
     },
-    "tagState": {
-      "lit": "On",
-      "off": "Off",
-      "lock": "Needs feature"
-    },
-    "hint": "Drag nodes to move · scroll to pan · Ctrl + scroll to zoom",
     "guide": "Deployment guide",
     "permMissing": "{{perm}} · not granted",
     "permNotConfirmed": "{{perm}} · not confirmed yet",
     "permOptional": "{{perm}} · optional",
     "permOptionalMissing": "{{perm}} · optional · not granted",
-    "permWhy": "Turned on but not running: {{perms}} is not allowed for this app. Click what is not granted under Permissions in Permissions & cost below to allow it, and it can run.",
-    "awarenessPermWhy": "Running in part: {{perms}} is not allowed for this app, so what needs it is not recorded. The apps you use and for how long are still recorded and sent to the model with your chats. Click what is not granted under Permissions in Permissions & cost below to allow it, and it can run in full.",
+    "permWhy": "Turned on but not running: {{perms}} is not allowed for this app. Allow it, and it can run.",
+    "awarenessPermWhy": "Running in part: {{perms}} is not allowed for this app, so what needs it is not recorded. The apps you use and for how long are still recorded and sent to the model with your chats.",
     "customEmpty": "Use “Import plug-in…” to add plug-ins made by others; before installing, you see the permissions each one needs",
     "listOr": " or ",
-    "reads": "the features’ state"
+    "reads": "the features’ state",
+    "first": "Needs {{name}}",
+    "notInstalled": "Not installed",
+    "turnOnThat": "Turn on {{names}}",
+    "amount": {
+      "label": "How much text",
+      "brief": "Brief",
+      "full": "Detailed"
+    },
+    "tab": {
+      "label": "Details",
+      "intro": "About",
+      "set": "Settings"
+    },
+    "key": {
+      "close": "Close details",
+      "back": "Back",
+      "expand": "Expand",
+      "fold": "Collapse"
+    },
+    "intro": {
+      "does": "What it does",
+      "needs": "What it needs",
+      "with": "Works with",
+      "send": "Data & cost"
+    },
+    "voiceSets": {
+      "sound": "Sound",
+      "talk": "Talking",
+      "engine": "Engine"
+    },
+    "needsVoice": {
+      "hear": "Hear replies",
+      "talk": "Talk",
+      "hearText": "Apple silicon and about 3.8 GB of free memory; the first time downloads a voice model of about 3.6 GB",
+      "hearTextWindows": "A dedicated NVIDIA card is recommended, with about 4.7 GB of free video memory; the first time downloads a voice model of about 3.6 GB",
+      "talkText": "AI Chat or Live Desktop Collaboration on; macOS 26 or later",
+      "talkTextWindows": "AI Chat or Live Desktop Collaboration on"
+    },
+    "with": {
+      "voice": {
+        "light_ai": "Replies are spoken, and you can talk instead of typing",
+        "screen_live": "While you share, hold to talk and your words go into the collaboration bar"
+      },
+      "personal_agent": {
+        "coding_sessions": "Work handed to Claude Code or Codex is listed with the sessions you started yourself"
+      },
+      "motion_generation": {
+        "motion_capture": "Motions from both go into one library"
+      },
+      "daily_brief": {
+        "personal_agent": "The report says what background tasks finished",
+        "screen_reading": "The report can name the sites you visited",
+        "screen_awareness": "The report can say which apps you used and for how long",
+        "coding_sessions": "The report says how coding sessions went"
+      }
+    },
+    "does": {
+      "light_ai": {
+        "a": {
+          "k": "Chat",
+          "v": "Talk with the Operator in Chat, desktop Quick Input or by voice"
+        },
+        "b": {
+          "k": "Remember",
+          "v": "Keeps what matters by itself; see and change it on “$t(common:nav.memory)”"
+        },
+        "c": {
+          "k": "Check in",
+          "v": "Speaks up first when the moment is right"
+        }
+      },
+      "voice": {
+        "a": {
+          "k": "Hear replies",
+          "v": "Replies are spoken aloud, made on your computer by default"
+        },
+        "b": {
+          "k": "Talk",
+          "v": "Hold the shortcut or the “$t(surfaces:dock.holdToTalk)” button, and let go to send; recordings become text on this computer only"
+        }
+      },
+      "personal_agent": {
+        "a": {
+          "k": "Hand over work",
+          "v": "Ask in Chat; long jobs run in the background"
+        },
+        "b": {
+          "k": "Schedules",
+          "v": "Create one on “$t(common:nav.tasks)” and it runs on time"
+        }
+      },
+      "computer_use": {
+        "a": {
+          "k": "Acts for you",
+          "v": "Ask in Chat or Live Desktop Collaboration, and the Operator clicks and types"
+        },
+        "b": {
+          "k": "Never touches",
+          "v": "Apps and sites on the exclusion list, and private windows"
+        }
+      },
+      "external_access": {
+        "a": {
+          "k": "Messages",
+          "v": "Other agents on this computer can have the Operator speak, act, or propose reminders and memories, which you confirm"
+        },
+        "b": {
+          "k": "Lookups",
+          "v": "They can look up what the Operator remembers and recent activity"
+        }
+      },
+      "screen_reading": {
+        "a": {
+          "k": "Reads a window",
+          "v": "Press the shortcut or the hover button; the front window is read once and answered"
+        },
+        "b": {
+          "k": "Reads a selection",
+          "v": "Selected text or the clipboard works too"
+        }
+      },
+      "screen_live": {
+        "a": {
+          "k": "Looks along",
+          "v": "Share your screen and ask by voice or text for live explanations and guidance"
+        },
+        "b": {
+          "k": "Acts for you",
+          "v": "With Computer Control on, the Operator can act directly"
+        }
+      },
+      "screen_awareness": {
+        "a": {
+          "k": "Knows what you do",
+          "v": "Keeps reading the front window and activity to pick a good moment to talk"
+        },
+        "b": {
+          "k": "Look back",
+          "v": "See what you used and for how long on “$t(common:nav.memory)”"
+        },
+        "c": {
+          "k": "Pause anytime",
+          "v": "From the Quick Wheel"
+        }
+      },
+      "daily_brief": {
+        "a": {
+          "k": "Reports",
+          "v": "At the time you set, sums up the day before and the week before"
+        },
+        "b": {
+          "k": "While off",
+          "v": "The statistics on “$t(common:nav.dailyReport)” still show"
+        }
+      },
+      "coding_sessions": {
+        "a": {
+          "k": "Progress",
+          "v": "See on “$t(common:nav.tasks)” how far local Claude Code and Codex sessions are"
+        },
+        "b": {
+          "k": "Desktop approvals",
+          "v": "Once installed, approve Claude Code’s requests on the desktop"
+        }
+      },
+      "motion_generation": {
+        "a": {
+          "k": "Motions from words",
+          "v": "Write one sentence to make a new motion and play it at once"
+        },
+        "b": {
+          "k": "Where it runs",
+          "v": "On this computer once the motion component is installed, or on a service of your own"
+        }
+      },
+      "motion_capture": {
+        "a": {
+          "k": "Motions from video",
+          "v": "Import a video to apply its body, hand and face motion"
+        },
+        "b": {
+          "k": "Live",
+          "v": "Pick a window or screen, and the Operator moves along with the person in it"
+        }
+      },
+      "dance": {
+        "a": {
+          "k": "Dances",
+          "v": "Drop .vmd and other MMD files onto the Operator, or import them in Operator › Dance"
+        },
+        "b": {
+          "k": "Music and camera",
+          "v": "Music and camera files play along"
+        }
+      },
+      "card_game": {
+        "a": {
+          "k": "Twenty-one",
+          "v": "Opens a card table on the desktop to play with the Operator"
+        },
+        "b": {
+          "k": "Dou Dizhu",
+          "v": "Always three players: you, the Operator and one guest"
+        },
+        "c": {
+          "k": "Shop",
+          "v": "Between rounds of twenty-one, buy blessings and cards to improve your deck"
+        }
+      }
+    }
   },
   "load": {
     "gpu": "GPU Load",

@@ -263,10 +263,10 @@ The blocks are in directory order. Each block has four lines: what it does, its 
 
 ### `pages/features/` (Features)
 
-- Does: all plug-ins on one canvas, in sections, with wires for prerequisites and the details beside it. Moved blocks keep their places in localStorage `ef.features.places`.
+- Does: all plug-ins as one tech tree: `graph.ts` works out the places from the window's size, wires show prerequisites, and `works_with` of `plugins.json` shows as dashed links while a feature is pointed at or picked. The details stand beside it, cover the page in a narrow window, and can be opened out. Moved cards are kept in localStorage `ef.features.moved`, Brief / Detailed in `ef.features.text`.
 - Entry: `main.html#/features`; `order` 75, hotkey `⌘6`.
 - Data: agentd `POST /plugins`, `POST /plugins/install`, `POST /plugins/install/:token`, `PUT /plugins/:id`, `DELETE /plugins/:id`; `/character/runtime` through `pages/settings` (`SettingsBody`, `useSettings`); the plug-in table reads `/plugins` through `shell/pluginTable.ts`; bridge `desktop.onState`, `logs.sources`, `files.pickFile`, `files.pickFolder`.
-- Tests: unit `features-detail`, `features-user-plugins`, `power-pages`; e2e `keyboard`; `e2e:smoke`.
+- Tests: unit `feature-graph`, `features-detail`, `features-user-plugins`, `power-pages`; e2e `keyboard`; `e2e:smoke`.
 
 ### `pages/home/` (Home)
 
@@ -442,7 +442,7 @@ Native loads each desktop panel by its hash: `stack.html#/<name>`. The `ROOTS` t
 
 ### `ui/`
 
-- Does: base components (`ui/index.ts`, such as `Btn`, `Dialog`, `Field`, `Menu`, `Select`, `Table`, `Tabs`, `Toast`). `ui/game` holds game-style parts; `ui/canvas` holds the canvas, nodes, wires, minimap and zoom bar; `ui/fx` holds motion. It also has the hooks `useRegion`, `useCountdown` and the fold block `Fold`. A part only one page uses lives in that page's folder.
+- Does: base components (`ui/index.ts`, such as `Btn`, `Dialog`, `Field`, `Menu`, `Select`, `Table`, `Tabs`, `Toast`). `ui/game` holds game-style parts; `ui/canvas` holds the canvas, nodes, wires, legend, minimap and zoom bar; `ui/fx` holds motion. It also has the hooks `useRegion`, `useCountdown` and the fold block `Fold`. A part only one page uses lives in that page's folder.
 - Entry: library, imported from `ui/index.ts`, `ui/game/index.ts`, `ui/canvas/index.ts` and `ui/fx/index.ts`.
 - Data: calls neither agentd nor the bridge. `Fold` keeps its open state in sessionStorage `ef.fold:<page><id>`.
 - Tests: unit `ui-controls`, `ui-overlays`, `region`, `orbit-pad`, `canvas-interaction`, `game-kit`, `shared-frame`, `settings-controls`; e2e `light-text`; `npm run check`.

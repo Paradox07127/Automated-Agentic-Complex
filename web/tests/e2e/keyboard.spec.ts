@@ -14,7 +14,7 @@ const button = (page: Page, name: string | RegExp) => page.getByRole('button', {
 
 test.describe('a choice keeps the focus after it is saved', () => {
   for (const [title, hash, name] of [
-    ['主动交互', 'features?plugins=all&perms=granted:all', '均衡'],
+    ['主动交互', 'features?plugins=all&perms=granted:all&item=plugins.light_ai', '均衡'],
     ['实时桌面协作', 'features?plugins=all&perms=granted:all&item=plugins.screen_live', '游戏风格'],
   ] as const)
     test(title, async ({ page }) => {
@@ -45,13 +45,12 @@ test('⌘F goes to the search box of the page that is open', async ({ page }) =>
   }
 });
 
-test('功能 in the smallest window at 125% keeps keyboard targets clear of the details and legend', async ({ page }) => {
+test('功能 in the smallest window at 125% keeps keyboard targets clear of the details and the keys below', async ({ page }) => {
   await page.setViewportSize({ width: 720, height: 480 });
   await open(page, 'features?plugins=all&still=1');
   const nodes = page.locator('[data-node]');
   await nodes.first().focus();
-  const zoom = page.getByRole('group', { name: '缩放', exact: true });
-  for (const target of await nodes.or(zoom.getByRole('button')).all()) {
+  for (const target of await nodes.or(page.locator('[data-dock] button')).all()) {
     await expect(target).toBeFocused();
     await expect.poll(() => target.evaluate((el) => {
       const r = el.getBoundingClientRect();
@@ -61,7 +60,7 @@ test('功能 in the smallest window at 125% keeps keyboard targets clear of the 
   }
   await page.locator('[data-node="voice"]').press('Enter');
   const details = page.getByRole('complementary', { name: '语音' });
-  const off = details.getByRole('button', { name: '关闭', exact: true });
+  const off = details.getByRole('switch', { name: '语音', exact: true });
   await expect(off).toBeInViewport({ ratio: 1 });
   await off.focus();
   await page.keyboard.press('Escape');

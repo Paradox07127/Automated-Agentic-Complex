@@ -64,10 +64,10 @@ describe('功能 canvas from GET /plugins', () => {
       await mount(`&item=${USER_PLUGIN.id}`);
       const panel = await screen.findByRole('complementary', { name: '截图翻译' });
       const setting = () => within(panel).getByRole('group', { name: '翻成' });
-      await act(async () => void fireEvent.click(within(panel).getByRole('button', { name: '关闭' })));
-      await waitFor(() => expect(within(panel).getByRole('button', { name: '开启' })).toBeTruthy());
-      expect(setting().getAttribute('aria-disabled')).toBe('true');
-      await act(async () => void fireEvent.click(within(panel).getByRole('button', { name: '开启' })));
+      const power = within(panel).getByRole('switch', { name: '截图翻译' });
+      await act(async () => void fireEvent.click(power));
+      await waitFor(() => expect(setting().getAttribute('aria-disabled')).toBe('true'));
+      await act(async () => void fireEvent.click(power));
       await waitFor(() => expect(setting().getAttribute('aria-disabled')).toBeNull());
     });
 

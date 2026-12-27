@@ -1,5 +1,4 @@
 import type { CSSProperties } from 'react';
-import { Icon } from '../Icon';
 import { KitGlyph, type KitGlyphName } from './KitGlyph';
 import styles from './FeatureIcon.module.css';
 
@@ -10,21 +9,18 @@ export interface FeatureIconProps {
   src?: string | null;
   /** 贴图边长 px（各贴图在样机里的大小不同） */
   size: number;
-  /** 方块：node 节点上的格、big 详情栏的格；不给就不画格 */
-  tile?: 'node' | 'big';
-  state: 'lit' | 'off' | 'lock';
+  /** 方块边长 px；不给就不画方块 */
+  tile?: number;
+  /** 方块外的一圈灰框 */
+  framed?: boolean;
+  state: 'lit' | 'off' | 'warn' | 'wait';
 }
 
-export function FeatureIcon({ name, src, size, tile, state }: FeatureIconProps) {
+export function FeatureIcon({ name, src, size, tile, framed, state }: FeatureIconProps) {
   const icon = src ? <span className={styles.icon} data-src="" style={{ width: size, height: size, '--kg-img': `url("${src}")` } as CSSProperties} /> : <KitGlyph name={name} size={size} />;
   return (
-    <span className={tile ? styles.tile : styles.bare} data-stub="FeatureIcon" data-tile={tile} data-state={state} aria-hidden="true">
+    <span className={tile ? styles.tile : styles.bare} style={tile ? { width: tile, height: tile } : undefined} data-stub="FeatureIcon" data-framed={framed || undefined} data-state={state} aria-hidden="true">
       {icon}
-      {tile === 'node' && state === 'lock' && (
-        <span className={styles.lock}>
-          <Icon name="lock" size={12} />
-        </span>
-      )}
     </span>
   );
 }

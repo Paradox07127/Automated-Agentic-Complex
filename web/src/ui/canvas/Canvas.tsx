@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperti
 import { Icon } from '../Icon';
 import { CanvasGroup, placeFrame, type CanvasGroupProps } from './CanvasGroup';
 import { CanvasJoin, joinAt } from './CanvasJoin';
+import { CanvasLegendKey } from './CanvasLegendKey';
 import { CanvasMinimap } from './CanvasMinimap';
 import { CanvasNode, type CanvasNodeProps } from './CanvasNode';
 import { CanvasWireHits, CanvasWires, slotAt } from './CanvasWires';
@@ -13,6 +14,7 @@ import {
   groupFrame,
   hotWires,
   layout,
+  linkPath,
   related,
   resolve,
   revealView,
@@ -21,8 +23,8 @@ import {
   type CanvasFramePad,
   type CanvasJoinEnds,
   type CanvasLayout,
+  type CanvasNodeState,
   type CanvasPoint,
-  type CanvasRect,
   type CanvasTone,
   type CanvasView,
   type CanvasWireSpec,
@@ -31,7 +33,7 @@ import {
 import { at, toneStyle } from './tone';
 import styles from './Canvas.module.css';
 
-export type CanvasNodeSpec = Omit<CanvasNodeProps, 'selected'>;
+export type CanvasNodeSpec = Omit<CanvasNodeProps, 'selected' | 'tree' | 'near' | 'far'>;
 
 /**
  * A wire between `node`, `node:port` or join ids, known as `from>to`; `slot` sits on its midpoint (a transition's name
@@ -41,14 +43,15 @@ export interface CanvasWire extends CanvasWireSpec {
   slot?: ReactNode;
 }
 
-/** An any-one join; its wires come from `ins` and `outs`, lit when a source is lit. */
+/** An any-one join; its wires come from `ins` and `outs`, lit when a source is lit. A tree lists them in `wires` and gives `state`. */
 export interface CanvasJoinSpec extends CanvasJoinEnds {
   label: string;
+  state?: CanvasWireState;
 }
 
-/** A legend entry: a wire sample, the join diamond, a trigger's square port, the lock mark, or a port colour. */
+/** A legend entry: a wire sample, the join diamond, a trigger's square port, the lock mark, a port colour, or a tree's node mark or link line. */
 export interface CanvasLegendItem {
-  mark: CanvasWireState | 'join' | 'trigger' | 'lock' | CanvasTone;
+  mark: CanvasWireState | 'join' | 'trigger' | 'lock' | 'link' | `node:${CanvasNodeState}` | CanvasTone;
   /** Colour of a lit wire sample, as on the wires it stands for. */
   tone?: CanvasTone;
   label: string;
@@ -72,8 +75,10 @@ export interface CanvasProps {
   onSelect: (id: string | null) => void;
   selectedWire?: string | null;
   onSelectWire?: (id: string | null) => void;
-  /** While a node is selected, the wires that do not touch it step back. */
-  focusWires?: boolean;
+  /** A tree's: pairs of nodes that go together without one needing the other, drawn for the node pointed at or selected. */
+  links?: ReadonlyArray<readonly [string, string]>;
+  /** Room round a frame's members; the look's own when not given. */
+  framePad?: CanvasFramePad;
   /** Something dragged in from outside was dropped at `point` (world); the canvas lights up while it is dragged over. */
   onDropItem?: (point: CanvasPoint, data: DataTransfer) => void;
   /** A node's new position, at the end of a drag or per arrow key. */
@@ -81,12 +86,8 @@ export interface CanvasProps {
   /** 整理: puts the default positions back. */
   onArrange: () => void;
   legend: CanvasLegendItem[];
-  /** A line between the legend and the zoom bar, gone when it does not fit whole. */
-  hint?: string;
-  /** Ground texture under the world, moving with it; drawn only with the game's sprites. dots: the node editor's dot grid; hatch: the tech tree's diagonal lines. */
-  ground: 'dots' | 'hatch';
   /**
-   * tree (default): rounded group areas, a legend capsule and a zoom bar under the minimap at the bottom right. editor:
+   * tree (default): the game's tech tree, its positions laid out for this very canvas; a legend key and a zoom bar at the bottom right. editor:
    * dashed chain frames, the zoom as chips at the top left, a flat legend bar, the minimap alone at the bottom right.
    */
   look?: 'tree' | 'editor';
@@ -104,16 +105,13 @@ const WHEEL_IDLE = 200;
 type Drag =
   | { kind: 'node'; pointer: number; id: string; sx: number; sy: number; from: CanvasPoint; last: CanvasPoint; moved: boolean; paint?: (p: CanvasPoint | null) => void }
   | { kind: 'pan'; pointer: number; sx: number; sy: number; from: CanvasView; moved: boolean; wire: string | null };
-/** Bottom inset of the tree footer, also the editor's gap above the legend, in px. */
+/** Room kept between the editor's fit and the legend along the bottom: the legend's own inset. */
 const LEGEND_GAP = 16;
-/** Margin round the tree's frames, in px. */
+/** The tree's fit: the margin round the frames, and the height kept clear for the keys along the bottom. */
 const FIT_PAD = 16;
-
-/** The view at 100 % with the rects' top left corner in the canvas's. */
-const corner = (rects: CanvasRect[]): CanvasView => {
-  const b = boundsOf(rects);
-  return { x: FIT_PAD + 4 - b.x, y: FIT_PAD - b.y, zoom: 1 };
-};
+const DOCK_ROW = 46;
+/** The part of a tree that its keys do not cover. */
+const clearOf = (size: { w: number; h: number }) => ({ w: size.w, h: size.h - DOCK_ROW });
 
 function Legend({ items, box }: { items: CanvasLegendItem[]; box: Ref<HTMLDivElement> }) {
   return (
@@ -140,7 +138,7 @@ function Legend({ items, box }: { items: CanvasLegendItem[]; box: Ref<HTMLDivEle
  * Writes one dragged node's position onto it and onto the joins, wires and frames that move with it, straight to the DOM:
  * a drag frame re-renders nothing. `null` puts back the rendered geometry.
  */
-function painter(world: HTMLElement, id: string, nodes: CanvasNodeSpec[], joins: CanvasJoinEnds[], groups: CanvasGroupProps[], geo: CanvasLayout, pad: CanvasFramePad) {
+function painter(world: HTMLElement, id: string, nodes: CanvasNodeSpec[], joins: CanvasJoinEnds[], groups: CanvasGroupProps[], geo: CanvasLayout, pad: CanvasFramePad, tree: boolean) {
   const rel = related(id, geo.wires, joins, groups);
   const all = (attr: string, keep: Set<string>) => [...world.querySelectorAll<HTMLElement>(`[${attr}]`)].filter((e) => keep.has(e.getAttribute(attr) ?? ''));
   const node = all('data-node', new Set([id]))[0];
@@ -151,7 +149,7 @@ function painter(world: HTMLElement, id: string, nodes: CanvasNodeSpec[], joins:
   const home = nodes.find((n) => n.id === id);
   return (p: CanvasPoint | null) => {
     if (!node || !home) return;
-    const r = resolve(p ? nodes.map((n) => (n.id === id ? { ...n, ...p } : n)) : nodes, joins);
+    const r = resolve(p ? nodes.map((n) => (n.id === id ? { ...n, ...p } : n)) : nodes, joins, tree);
     node.style.transform = at(p ?? home);
     for (const el of joinEls) {
       const j = r.joins.get(el.dataset.join ?? '');
@@ -161,7 +159,7 @@ function painter(world: HTMLElement, id: string, nodes: CanvasNodeSpec[], joins:
       const g = wireGeom(w, r);
       if (!g) continue;
       for (const el of wireEls.filter((e) => e.dataset.wire === w.id)) {
-        if (el instanceof SVGElement) el.setAttribute('d', g.d);
+        if (el instanceof SVGElement) el.setAttribute('d', (el.dataset.layer === 'cap' && g.cap) || g.d);
         else el.style.transform = slotAt(g);
       }
     }
@@ -185,18 +183,17 @@ export function Canvas({
   onSelect,
   selectedWire: wireSel = null,
   onSelectWire,
-  focusWires = false,
+  links = NONE,
+  framePad,
   onDropItem,
   onMove,
   onArrange,
   legend,
-  hint,
-  ground,
   look = 'tree',
 }: CanvasProps) {
   const root = useRef<HTMLDivElement>(null);
   const worldRef = useRef<HTMLDivElement>(null);
-  const bottomRef = useRef<HTMLDivElement>(null);
+  const legendRef = useRef<HTMLDivElement>(null);
   const drag = useRef<(Drag & { listeners: AbortController }) | null>(null);
   const justDragged = useRef(false);
   const [size, setSize] = useState({ w: 0, h: 0 });
@@ -204,6 +201,7 @@ export function Canvas({
   const lastSize = useRef(size);
   const [panning, setPanning] = useState(false);
   const [dropping, setDropping] = useState(false);
+  const [over, setOver] = useState<string | null>(null);
 
   // The view on screen: the caller's, moved live by a gesture that reports when it ends.
   const [live, setLive] = useState<CanvasView | null>(view ?? null);
@@ -231,53 +229,54 @@ export function Canvas({
     report.current?.(v);
   };
 
-  const pad = FRAME_PAD[look];
-  const geo = useMemo(() => layout(nodes, joins, wires, groups, pad), [nodes, joins, wires, groups, pad]);
-  const hot = useMemo(() => hotWires(geo.wires, joins, sel), [geo, joins, sel]);
+  const tree = look === 'tree';
+  const pad = framePad ?? FRAME_PAD[look];
+  const geo = useMemo(() => layout(nodes, joins, wires, groups, pad, tree), [nodes, joins, wires, groups, pad, tree]);
+  const active = (tree ? over : null) ?? sel;
+  const hot = useMemo(() => hotWires(geo.wires, joins, active), [geo, joins, active]);
+  const near = useMemo(() => new Set(links.flatMap(([a, b]) => (a === active ? [b] : b === active ? [a] : []))), [links, active]);
+  // Pointed at, a node keeps its colours with what its wires and links reach; every other one steps back.
+  const kept = useMemo(() => over === null ? null : new Set([over, ...near, ...geo.wires.flatMap((w) => (hot.has(w.id) ? [w.from, w.to] : []))]), [over, near, geo, hot]);
   const slots = useMemo(() => new Map(wires.flatMap((w) => (w.slot == null ? [] : [[`${w.from}>${w.to}`, w.slot] as const]))), [wires]);
   const fitAll = () => {
     const all = [...nodes, ...geo.frames.values()];
     if (look === 'editor') return fitView(all, { w: size.w, h: size.h - legendH - LEGEND_GAP });
-    const whole = fitView(all, size, FIT_PAD);
-    return whole.zoom < 1 ? whole : corner(all);
+    const b = boundsOf(all);
+    return b.x >= 0 && b.y >= 0 && b.x + b.w <= size.w && b.y + b.h <= size.h ? HOME : fitView(all, clearOf(size), FIT_PAD);
   };
   const fit = () => {
     commitView(fitAll());
     held.current = 'all';
   };
-  // A tree opens at 100 %, from the top left, as the game's tech tree does; what does not fit is a pan away.
+  // A tree opens at 100 %, as it was laid out for this canvas; what does not fit is a pan away.
+  const box = sel == null ? undefined : geo.boxes.get(sel);
   const open = () => {
-    const box = sel == null ? undefined : geo.boxes.get(sel);
-    const v = corner([...nodes, ...geo.frames.values()]);
-    commitView(box ? revealView(v, box, size) : v);
+    commitView(box ? revealView(HOME, box, clearOf(size)) : HOME);
     held.current = 'open';
   };
 
   useLayoutEffect(() => {
     const el = root.current;
-    const bottom = bottomRef.current;
-    if (!el || !bottom) return;
+    if (!el) return;
     const measure = () => {
-      // On the tree, a keyboard target must clear both the legend and the minimap.
-      setSize({ w: el.clientWidth, h: look === 'tree' ? el.clientHeight - bottom.offsetHeight - LEGEND_GAP : el.clientHeight });
-      setLegendH(bottom.offsetHeight);
+      setSize({ w: el.clientWidth, h: el.clientHeight });
+      setLegendH(legendRef.current?.offsetHeight ?? 0);
     };
     measure();
     const ro = new ResizeObserver(measure);
     ro.observe(el);
-    ro.observe(bottom);
+    if (legendRef.current) ro.observe(legendRef.current);
     return () => ro.disconnect();
   }, [look]);
 
   useLayoutEffect(() => {
     const before = lastSize.current;
     lastSize.current = size;
-    if (view !== undefined || size.w <= 0 || size.h <= 0) return;
+    if (view !== undefined || size.w === 0 || size.h === 0) return;
     if (live == null || held.current !== 'moved') (look === 'editor' || held.current === 'all' ? fit : open)();
-    else if (look === 'tree' && sel != null) {
-      const box = geo.boxes.get(sel);
+    else if (tree && box) {
       const v = liveRef.current;
-      if (box && revealView(v, box, before) === v) setView(revealView(v, box, size));
+      if (revealView(v, box, clearOf(before)) === v) setView(revealView(v, box, clearOf(size)));
     }
   }, [view, size]);
 
@@ -354,7 +353,8 @@ export function Canvas({
       if (Math.hypot(dx, dy) < 3) return;
       d.moved = true;
       if (d.kind === 'pan') setPanning(true);
-      if (d.kind === 'node' && worldRef.current) d.paint = painter(worldRef.current, d.id, nodes, joins, groups, geo, pad);
+      if (d.kind === 'node' && worldRef.current) d.paint = painter(worldRef.current, d.id, nodes, joins, groups, geo, pad, tree);
+      root.current?.toggleAttribute('data-dragging', d.kind === 'node');
     }
     if (d.kind === 'node') {
       const z = liveRef.current.zoom;
@@ -370,6 +370,7 @@ export function Canvas({
     if (!d || (e && e.pointerId !== d.pointer)) return;
     drag.current = null;
     d.listeners.abort();
+    root.current?.removeAttribute('data-dragging');
     const commit = e?.type === 'pointerup';
     if (d.kind === 'node') {
       // Put the rendered geometry back first: if the caller keeps the old position, nothing re-renders to undo the drag.
@@ -387,6 +388,10 @@ export function Canvas({
         onSelectWire?.(null);
       }
     }
+  };
+
+  const point = (e: PointerEvent<HTMLDivElement>) => {
+    if (tree && !drag.current) setOver((e.target as Element).closest<HTMLElement>('[data-node]')?.dataset.node ?? null);
   };
 
   const click = (e: MouseEvent<HTMLDivElement>) => {
@@ -423,7 +428,7 @@ export function Canvas({
     const to = { x: cur.x + step[0], y: cur.y + step[1] };
     onMove({ [cur.id]: to });
     if (size.w === 0) return;
-    const v = revealView(liveRef.current, { ...to, w: cur.w, h: cur.h }, size);
+    const v = revealView(liveRef.current, { ...to, w: cur.w, h: cur.h }, tree ? clearOf(size) : size);
     if (v !== liveRef.current) commitView(v);
   };
 
@@ -433,7 +438,7 @@ export function Canvas({
     const mid = geo.wires.find((w) => w.id === t.dataset.wire)?.mid;
     const box = t.dataset.node != null ? geo.boxes.get(t.dataset.node) : mid && { x: mid.x - 8, y: mid.y - 8, w: 16, h: 16 };
     if (!box || drag.current || size.w === 0) return;
-    const v = revealView(liveRef.current, box, size);
+    const v = revealView(liveRef.current, box, tree ? clearOf(size) : size);
     if (v !== liveRef.current) commitView(v);
   };
 
@@ -466,18 +471,18 @@ export function Canvas({
           const frame = geo.frames.get(g.id);
           return frame ? <CanvasGroup key={g.id} {...g} frame={frame} /> : null;
         })}
-        <CanvasWires wires={geo.wires} slots={slots} hot={hot} picked={wireSel} />
+        <CanvasWires tree={tree} wires={geo.wires} slots={slots} hot={hot} picked={wireSel} dim={kept !== null} link={active === null || near.size === 0 ? '' : linkPath(active, [...near], geo, groups)} />
         {joins.map((j) => {
           const at = geo.joins.get(j.id);
-          return at ? <CanvasJoin key={j.id} id={j.id} label={j.label} center={at.at} lit={at.lit} /> : null;
+          return at ? <CanvasJoin key={j.id} id={j.id} label={j.label} center={at.at} lit={at.lit} state={j.state} far={kept !== null && !kept.has(j.id)} /> : null;
         })}
         {nodes.map((n) => (
-          <CanvasNode key={n.id} {...n} selected={n.id === sel} />
+          <CanvasNode key={n.id} {...n} selected={n.id === sel} tree={tree} near={near.has(n.id)} far={kept !== null && !kept.has(n.id)} />
         ))}
         <CanvasWireHits wires={geo.wires} picked={wireSel} />
       </>
     ),
-    [groups, geo, slots, hot, wireSel, joins, nodes, sel],
+    [groups, geo, slots, hot, wireSel, joins, nodes, sel, tree, active, near, kept],
   );
 
   return (
@@ -496,6 +501,8 @@ export function Canvas({
       onPointerUp={end}
       onPointerCancel={end}
       onLostPointerCapture={end}
+      onPointerOver={point}
+      onPointerLeave={() => setOver(null)}
       onClick={click}
       onKeyDown={key}
       onFocus={focus}
@@ -504,25 +511,28 @@ export function Canvas({
       onDragLeave={dragLeave}
       onDrop={drop}
     >
-      <i className={styles.ground} data-ground={ground} aria-hidden="true" style={{ '--gx': `${shown.x}px`, '--gy': `${shown.y}px`, '--gz': shown.zoom } as CSSProperties} />
-      <div ref={worldRef} className={styles.world} data-world="" data-dim={(focusWires && sel != null && geo.boxes.has(sel)) || undefined} style={{ transform: `translate(${shown.x}px, ${shown.y}px) scale(${shown.zoom})` }}>
-        {world}
+      <i className={styles.ground} aria-hidden="true" style={{ '--gx': `${shown.x}px`, '--gy': `${shown.y}px`, '--gz': shown.zoom } as CSSProperties} />
+      <div className={styles.clip}>
+        <div ref={worldRef} className={styles.world} data-world="" style={{ transform: `translate(${shown.x}px, ${shown.y}px) scale(${shown.zoom})` }}>
+          {world}
+        </div>
       </div>
       {look === 'editor' && (
         <div className={styles.ctl} data-dock="">
           {zoomBar}
         </div>
       )}
-      <div className={styles.foot} ref={look === 'tree' ? bottomRef : null}>
-        <Legend items={legend} box={look === 'editor' ? bottomRef : null} />
-        {hint && (
-          <span className={styles.hint}>
-            <span>{hint}</span>
-          </span>
-        )}
+      <div className={styles.foot}>
+        {!tree && <Legend items={legend} box={legendRef} />}
         <div className={styles.dock} data-dock="">
-          <CanvasMinimap look={look} items={nodes} view={shown} size={look === 'tree' ? { w: size.w, h: size.h + legendH + LEGEND_GAP } : size} selected={sel} />
-          {look === 'tree' && zoomBar}
+          {tree ? (
+            <>
+              <CanvasLegendKey items={legend} />
+              {zoomBar}
+            </>
+          ) : (
+            <CanvasMinimap items={nodes} view={shown} size={size} selected={sel} />
+          )}
         </div>
       </div>
     </div>

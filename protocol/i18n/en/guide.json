@@ -25,7 +25,7 @@
       "2": "“Recap” organizes your desktop activity into a timeline and records only while Screen Awareness is enabled."
     },
     "features": {
-      "1": "This is the feature map: click any card to view details or toggle it; yellow wires indicate prerequisites are ready.",
+      "1": "This is the feature map: click any card to view details or toggle it; a yellow wire joins two features that are both on.",
       "2": "Use the right panel to tune options and see where each feature is triggered—Quick Wheel, hover actions, or shortcuts."
     },
     "teach-voice": {

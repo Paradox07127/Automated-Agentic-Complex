@@ -71,7 +71,7 @@ On the [Features](app:features) page, click the plug-in. Its details are on the 
 | --- | --- |
 | Change one you made | Click “Edit…”, make the change, then click “Save” |
 | Change the settings of an imported one | Change them directly. They take effect at once. A text box is saved only after you click somewhere else |
-| Stop using it for now | Click “Turn Off”. The settings are kept |
+| Stop using it for now | Turn off its switch. The settings are kept |
 | Update an imported one | Import the new version again. Settings the new version still knows are kept, the rest go back to defaults, and it turns on by itself after installing |
 | Remove | Click “Remove plug-in…” |
 

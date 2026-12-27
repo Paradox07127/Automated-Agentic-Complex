@@ -1,127 +1,180 @@
-// 功能's canvas as data: each plug-in's section, its node state, the prerequisite wires and any-one joins of `requires`, and the
-// default positions 整理 puts back.
-import { unmet } from '../../shell/switches';
-import type { CanvasNodeState, CanvasPoint, CanvasTone } from '../../ui/canvas';
+// 功能's canvas as data: each feature's state, the wires of `requires`, the pairs of `works_with`, and where 整理 puts each node.
+import type { CanvasFramePad, CanvasPoint, CanvasRect, CanvasTone, CanvasWireState } from '../../ui/canvas';
 
-export type SectionId = 'chat' | 'tasks' | 'create' | 'external' | 'screen' | 'custom';
-
-/** Sections in placing order, each starting in grid column `col`: a later one goes under what the earlier ones fill in its columns. */
-export const SECTIONS: ReadonlyArray<{ id: SectionId; col: number; tone?: CanvasTone; dashed?: true }> = [
-  { id: 'chat', col: 0, tone: 'accent' },
-  { id: 'tasks', col: 1, tone: 'blue' },
-  { id: 'create', col: 2, tone: 'orange' },
-  { id: 'external', col: 0, tone: 'violet' },
-  { id: 'screen', col: 0, tone: 'green' },
-  { id: 'custom', col: 2, dashed: true },
+/** The frames round features that go together. */
+export const FRAMES: ReadonlyArray<{ id: 'create' | 'chat' | 'sense'; members: readonly string[]; tone: CanvasTone }> = [
+  { id: 'create', members: ['motion_generation', 'motion_capture', 'dance', 'card_game'], tone: 'orange' },
+  { id: 'chat', members: ['voice'], tone: 'accent' },
+  { id: 'sense', members: ['screen_awareness', 'coding_sessions'], tone: 'green' },
 ];
 
 export interface FeatureItem {
   id: string;
   /** `requires`: ids, `a|b` for any one of them. */
   requires: readonly string[];
-  /** The table's `section`; one the canvas has no frame for goes into 'custom'. */
-  section?: string;
+  /** What it does more with, without needing it; each pair stands on one side only. */
+  works_with?: readonly string[];
 }
+
+/** lit: on; off; warn: on, but it cannot be used; wait: on, but what it requires does not run. */
+export type FeatureState = 'lit' | 'off' | 'warn' | 'wait';
 
 export interface FeatureGraph {
-  /** In section order; lock: a prerequisite is off. */
-  nodes: Array<{ id: string; section: SectionId; state: CanvasNodeState }>;
-  /** One per single prerequisite, lit while it runs. */
-  wires: Array<{ from: string; to: string; state: 'lit' | 'off' }>;
-  /** One per set of alternatives; a smaller set inside a larger one feeds it as a join. */
-  joins: Array<{ id: string; ins: string[]; outs: string[]; dx: number }>;
-  sections: Array<{ id: SectionId; members: string[]; lit: number }>;
+  nodes: Array<{ id: string; state: FeatureState; /** wait: the feature to turn on first. */ first: string | null }>;
+  /** Drawn in this order: of two on one stretch the better state is on top. */
+  wires: Array<{ from: string; to: string; state: CanvasWireState }>;
+  /** One per set of alternatives. */
+  joins: Array<{ id: string; ins: string[]; outs: string[]; state: CanvasWireState }>;
+  links: Array<[string, string]>;
 }
 
-export const NODE = { w: 186, h: 62 };
-// Three columns and their frames fit the smallest window's canvas (480 wide beside the details) at the least zoom.
-const COL = NODE.w + 130;
-const ROW = NODE.h + 14;
-/** Under a frame's 14 below and above the next frame's 34 title, 4 between frames. */
-const SECTION_GAP = 14 + 4 + 34;
+const RANK = ['off', 'ready', 'wait', 'lit'];
 
-/** The state tag's hue: yellow on, grey off, orange for a missing prerequisite. */
-export const TAG_TONE = { lit: 'attention', off: 'neutral', lock: 'warn' } as const;
+/** Between a source and what needs it. */
+const wireState = (runs: boolean, on: boolean): CanvasWireState => (runs ? (on ? 'lit' : 'ready') : on ? 'wait' : 'off');
 
-function grouped(items: readonly FeatureItem[]): Map<SectionId, FeatureItem[]> {
-  const out = new Map<SectionId, FeatureItem[]>(SECTIONS.map((s) => [s.id, []]));
-  for (const it of items) out.get(SECTIONS.find((s) => s.id === it.section)?.id ?? 'custom')!.push(it);
-  return out;
+/** `requires` less what another of its items already needs: a plug-in that reads the screen needs AI 对话 through 屏幕识读. */
+function direct(it: FeatureItem, byId: ReadonlyMap<string, FeatureItem>): string[] {
+  const through = it.requires.flatMap((r) => (r.includes('|') ? [] : (byId.get(r)?.requires ?? [])));
+  return it.requires.filter((r) => !through.includes(r));
 }
 
-export function featureGraph(items: readonly FeatureItem[], on: (id: string) => boolean): FeatureGraph {
-  const ids = new Set(items.map((i) => i.id));
-  const state = new Map(items.map((it): [string, CanvasNodeState] => [it.id, unmet(it.requires, on).length ? 'lock' : on(it.id) ? 'lit' : 'off']));
-  const lit = (id: string) => state.get(id) === 'lit';
-  const by = grouped(items);
+/** `warned`: those that are on and cannot be used, and a user's plug-in that is broken. */
+export function featureGraph(items: readonly FeatureItem[], on: (id: string) => boolean, warned: ReadonlySet<string>): FeatureGraph {
+  const byId = new Map(items.map((i) => [i.id, i]));
+  /** What keeps `id` from running: itself while off, else the first thing it needs that is off. */
+  const stop = (id: string): string | null => {
+    if (!on(id)) return id;
+    const lacks = (byId.get(id)?.requires ?? []).find((r) => r.split('|').every((a) => stop(a) !== null));
+    return lacks === undefined ? null : stop(lacks.split('|')[0]!);
+  };
+  const runs = (id: string) => stop(id) === null;
   const wires: FeatureGraph['wires'] = [];
-  const sets = new Map<string, { alts: string[]; outs: string[] }>();
+  const sets = new Map<string, { ins: string[]; outs: string[] }>();
   for (const it of items) {
-    for (const r of it.requires) {
-      // An alternative not on the canvas (a developer plug-in outside 开发者模式) is left out of the join.
-      const alts = r.split('|').filter((a) => ids.has(a));
-      if (alts.length === 1) wires.push({ from: alts[0]!, to: it.id, state: lit(alts[0]!) ? 'lit' : 'off' });
+    for (const r of direct(it, byId)) {
+      // An alternative not on the canvas (a feature this computer does not have) is left out of the join.
+      const alts = r.split('|').filter((a) => byId.has(a));
+      if (alts.length === 1) wires.push({ from: alts[0]!, to: it.id, state: wireState(runs(alts[0]!), on(it.id)) });
       if (alts.length < 2) continue;
       const key = [...alts].sort().join('+');
-      const s = sets.get(key) ?? { alts, outs: [] };
+      const s = sets.get(key) ?? { ins: alts, outs: [] };
       s.outs.push(it.id);
       sets.set(key, s);
     }
   }
-  const smallFirst = [...sets.entries()].sort(([, a], [, b]) => a.alts.length - b.alts.length);
-  const joins: FeatureGraph['joins'] = [];
-  for (const [key, s] of smallFirst) {
-    let ins = s.alts;
-    for (const j of joins) {
-      const inner = sets.get(j.id.slice('any+'.length))!.alts;
-      if (inner.length < s.alts.length && inner.every((a) => ins.includes(a))) ins = [...ins.filter((a) => !inner.includes(a)), j.id];
-    }
+  const joins = [...sets].map(([key, { ins, outs }]) => {
     // Not `:`, which the canvas reads as a port.
-    joins.push({ id: `any+${key}`, ins, outs: s.outs, dx: -30 });
-  }
-  // A join feeding another sits further left, so the two diamonds do not overlap.
-  for (const j of joins) if (joins.some((k) => k.ins.includes(j.id))) j.dx = -62;
+    const id = `any+${key}`, any = ins.some(runs), wanted = outs.some(on);
+    // While one of them runs, the others are not waited for.
+    for (const a of ins) wires.push({ from: a, to: id, state: any && !runs(a) ? 'off' : wireState(runs(a), wanted) });
+    for (const o of outs) wires.push({ from: id, to: o, state: wireState(any, on(o)) });
+    return { id, ins, outs, state: wireState(any, wanted) };
+  });
   return {
-    nodes: SECTIONS.flatMap((s) => by.get(s.id)!.map((it) => ({ id: it.id, section: s.id, state: state.get(it.id)! }))),
-    wires,
-    joins,
-    sections: SECTIONS.map((s) => {
-      const members = by.get(s.id)!.map((it) => it.id);
-      return { id: s.id, members, lit: members.filter(lit).length };
+    nodes: items.map(({ id }) => {
+      const first = on(id) ? stop(id) : null;
+      return { id, first, state: first !== null ? 'wait' : warned.has(id) ? 'warn' : on(id) ? 'lit' : 'off' };
     }),
+    wires: wires.sort((a, b) => RANK.indexOf(a.state) - RANK.indexOf(b.state)),
+    joins,
+    links: items.flatMap((it) => (it.works_with ?? []).filter((o) => byId.has(o)).map((o): [string, string] => [it.id, o])),
   };
 }
 
-/**
- * Default positions: each section under what the sections before it fill in its columns; inside it, plug-ins without a prerequisite
- * in its first column, the rest one column right, level with a prerequisite of theirs in the section when that row is free.
- */
-export function homeLayout(items: readonly FeatureItem[]): Record<string, CanvasPoint> {
-  const by = grouped(items);
-  const floor: number[] = [];
-  const out: Record<string, CanvasPoint> = {};
-  for (const s of SECTIONS) {
-    const members = by.get(s.id)!;
-    if (members.length === 0) continue;
-    const base = members.filter((m) => m.requires.length === 0);
-    const deps = members.filter((m) => m.requires.length > 0);
-    const depCol = s.col + (base.length ? 1 : 0);
-    const cols = [s.col, ...(deps.length ? [depCol] : [])];
-    const top = Math.max(0, ...cols.map((c) => floor[c] ?? 0));
-    const rowOf = new Map<string, number>();
-    base.forEach((m, i) => rowOf.set(m.id, i));
-    const taken = new Set<number>();
-    for (const m of deps) {
-      const near = m.requires.flatMap((r) => r.split('|')).map((id) => rowOf.get(id)).find((r) => r != null && !taken.has(r));
-      let row = near ?? 0;
-      while (near == null && taken.has(row)) row++;
-      taken.add(row);
-      out[m.id] = { x: depCol * COL, y: top + row * ROW };
-    }
-    base.forEach((m, i) => (out[m.id] = { x: s.col * COL, y: top + i * ROW }));
-    const rows = Math.max(1, base.length, taken.size ? Math.max(...taken) + 1 : 0);
-    const bottom = top + rows * ROW - 14 + SECTION_GAP;
-    for (const c of cols) floor[c] = bottom;
+/** Column and row of each built-in; 语音 lies midway between 实时桌面协作 and AI 对话. A plug-in goes into column 2, level with what it needs. */
+const PLACE: Readonly<Record<string, readonly [col: number, row: number]>> = {
+  light_ai: [0, 1],
+  voice: [0, 2.5],
+  screen_live: [0, 4],
+  personal_agent: [1, 0],
+  external_access: [1, 1],
+  screen_reading: [1, 2],
+  daily_brief: [1, 3],
+  computer_use: [1, 4],
+  motion_generation: [3, 0],
+  motion_capture: [3, 1],
+  dance: [3, 2],
+  card_game: [3, 3],
+  screen_awareness: [2, 4],
+  coding_sessions: [3, 4],
+};
+const LAST = 4, PLUGIN_COL = 2;
+const TRUNK = 'light_ai';
+
+type SizeName = 'full' | 'small' | 'mini';
+/** Card widths and heights, px: `trunk` is AI 对话's height, `plug` a plug-in's, `brief` and `briefTrunk` those without descriptions; `gap` the most room between two rows. */
+const SIZES: Readonly<Record<SizeName, { min: number; max: number; h: number; trunk: number; plug: number; brief: number; briefTrunk: number; pad: number; gap: number; line: number; badge: number }>> = {
+  full: { min: 236, max: 300, h: 88, trunk: 112, plug: 100, brief: 64, briefTrunk: 84, pad: 14, gap: 52, line: 9, badge: 20 },
+  small: { min: 180, max: 210, h: 66, trunk: 78, plug: 92, brief: 54, briefTrunk: 66, pad: 10, gap: 40, line: 7.5, badge: 18 },
+  mini: { min: 138, max: 168, h: 48, trunk: 56, plug: 48, brief: 48, briefTrunk: 56, pad: 8, gap: 70, line: 6.5, badge: 14 },
+};
+/** Room for a frame's title, for the keys along the bottom, and over the last row for its frame's title. */
+const HEAD = 36, DOCK = 62, LAST_ROOM = 42;
+/** The least room between two rows. */
+const ROW_MIN = 11;
+
+const clamp = (lo: number, v: number, hi: number) => Math.max(lo, Math.min(v, hi));
+
+/** Under this window width the details cover the page: beside them the tree would have less than TREE_MIN. */
+const TREE_MIN = 704, SIDE_MIN = 480, SIDE_MAX = 720;
+export const covers = (w: number) => w < TREE_MIN + SIDE_MIN;
+export const sideWidth = (w: number) => Math.min(clamp(SIDE_MIN, Math.round(w * 0.44), SIDE_MAX), w - TREE_MIN);
+
+/** Four columns of cards in `w`: each card takes its share within its size's limits, the gutters share the rest up to 390, and what is over centres the tree. */
+function columns(w: number, beside: boolean) {
+  const left = beside ? 22 : Math.max(26, Math.round(w * 0.026));
+  const room = w - left - (beside ? 32 : left);
+  const size: SizeName = room >= 1076 ? 'full' : room >= 820 ? 'small' : 'mini';
+  const card = Math.round(clamp(SIZES[size].min, room * 0.217, SIZES[size].max));
+  const rest = room - 4 * card, gutters = Math.min(rest, 390);
+  const xs = [left + (rest - gutters) / 2];
+  for (const share of [0.5, 0.24, 0.26]) xs.push(xs.at(-1)! + card + gutters * share);
+  return { size, card, xs: xs.map(Math.round) };
+}
+
+export interface TreeLayout {
+  size: SizeName;
+  line: number;
+  badge: number;
+  pad: CanvasFramePad;
+  at: Record<string, CanvasRect>;
+  /** A column's and a row's pitch: what a moved node's offset is kept in. */
+  step: CanvasPoint;
+}
+
+/** Where each node goes on a page `box` with `side` px of details beside the tree. The rows follow the whole page, so picking a feature moves none of them. */
+export function treeLayout(items: readonly FeatureItem[], box: { w: number; h: number }, side: number, brief: boolean): TreeLayout {
+  const byId = new Map(items.map((i) => [i.id, i]));
+  const whole = SIZES[columns(box.w, false).size];
+  const top = HEAD + whole.pad + 6 + whole.h / 2, foot = whole.h / 2 + whole.pad;
+  const pitch = clamp(whole.h + ROW_MIN, (box.h - DOCK - top - foot - LAST_ROOM) / LAST, whole.h + whole.gap);
+  const first = Math.round(top + Math.max(0, box.h - DOCK - top - foot - LAST_ROOM - LAST * pitch) / 2);
+  const { size, card, xs } = columns(box.w - side, side > 0);
+  const z = SIZES[size], h = brief ? z.brief : z.h, trunk = brief ? z.briefTrunk : z.trunk, plug = brief ? z.brief : z.plug;
+  // The last row and those under it are lower by its frame's title.
+  const rowY = (row: number) => Math.round(first + row * pitch + (row >= LAST ? LAST_ROOM : 0) + (row > LAST ? z.pad : 0));
+  const middle = Math.round((rowY(1) + trunk / 2 + rowY(LAST) - h / 2) / 2 + (HEAD - z.pad) / 2);
+  const at: Record<string, CanvasRect> = {};
+  const put = (id: string, col: number, y: number, height: number) => (at[id] = { x: xs[col]!, y: y - height / 2, w: card, h: height });
+  // Several plug-ins may stand one under another.
+  const plugH = items.filter((it) => !PLACE[it.id]).length > 1 ? Math.min(plug, pitch - ROW_MIN) : plug;
+  const taken = new Set<number>();
+  for (const it of items) {
+    const place = PLACE[it.id];
+    if (place) put(it.id, place[0], it.id === 'voice' ? middle : rowY(place[1]), it.id === TRUNK ? trunk : h);
+    if (place?.[0] === PLUGIN_COL) taken.add(place[1]);
   }
-  return out;
+  for (const it of items) {
+    if (PLACE[it.id]) continue;
+    const need = direct(it, byId)[0]?.split('|')[0];
+    const near = Math.min(LAST - 1, PLACE[need ?? TRUNK]?.[1] ?? 1);
+    // Level with what it needs, then down, then up, then under the last row.
+    const rows = [...Array.from({ length: LAST - near }, (_, i) => near + i), ...Array.from({ length: near }, (_, i) => near - 1 - i)];
+    let row = rows.find((r) => !taken.has(r));
+    for (let r = LAST + 1; row === undefined; r++) if (!taken.has(r)) row = r;
+    taken.add(row);
+    put(it.id, PLUGIN_COL, rowY(row), plugH);
+  }
+  return { size, line: z.line, badge: z.badge, pad: { side: z.pad, top: HEAD, bottom: z.pad }, at, step: { x: xs[1]! - xs[0]!, y: pitch } };
 }

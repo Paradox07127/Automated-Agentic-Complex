@@ -2,16 +2,10 @@
   position: absolute;
   left: 0;
   top: 0;
-  border-radius: var(--ef-r-card);
-  background: color-mix(in srgb, var(--ef-cv-white) 4.5%, transparent);
-  box-shadow: inset 0 0 0 var(--ef-lw-hair) var(--ef-slab);
+  border-radius: 2px;
+  background: var(--ef-tree-frame);
+  box-shadow: inset 0 0 0 var(--ef-lw-hair) var(--ef-tree-off-rim);
   pointer-events: none;
-}
-
-.group[data-dashed] {
-  border: 1.5px dashed color-mix(in srgb, var(--ef-cv-white) 30%, transparent);
-  background: none;
-  box-shadow: none;
 }
 
 .head {
@@ -40,10 +34,6 @@
   width: 3px;
   height: 12px;
   background: var(--tone, var(--ef-accent));
-}
-
-.group[data-dashed] .title::before {
-  background: var(--tone, var(--ef-cv-white));
 }
 
 .count {

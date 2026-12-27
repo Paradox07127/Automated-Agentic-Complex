@@ -1,0 +1,47 @@
+/* --badge: its side, px. */
+.mark {
+  display: grid;
+  place-items: center;
+  width: var(--badge, 18px);
+  height: var(--badge, 18px);
+  border-radius: 50%;
+  background: var(--ef-tree-disc);
+  box-shadow: 0 0 0 2px var(--ef-canvas);
+  color: var(--ef-accent);
+}
+
+.mark > svg {
+  width: 72%;
+  height: 72%;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: square;
+}
+
+:global([data-theme='dark']) .mark[data-mark='lit'] {
+  background: var(--ef-accent);
+  color: var(--ef-on-accent);
+}
+
+.mark[data-mark='off'] {
+  background: var(--ef-canvas);
+  box-shadow:
+    0 0 0 2px var(--ef-canvas),
+    inset 0 0 0 2.5px var(--ef-tree-ready);
+}
+
+.mark[data-mark='warn'] {
+  background: var(--ef-g-reddot);
+  color: var(--ef-on-accent);
+}
+
+.mark[data-mark='wait'] {
+  background: var(--ef-tree-lock);
+  color: var(--ef-tree-on-ink);
+}
+
+.mark[data-mark='wait'] > svg {
+  fill: currentColor;
+  stroke-width: 1.3;
+}

@@ -8,12 +8,12 @@ target: {"page":"features","item":"plugins.card_game"}
 related: touch, sleep, wheel
 ---
 
-Set up a card table on the desktop and play twenty-one or Dou Dizhu with the Operator. This feature is off by default. It needs no account and no system permission.
+Set up a card table on the desktop and play twenty-one or Dou Dizhu with the Operator. This feature is on by default. It needs no account and no system permission, and does nothing until you start a game.
 
 ## Start a game
 
-1. In [Features › Cards with the Operator](app:features/plugins.card_game), click **Turn On**. The first time, you are asked to download the card table art, and once it is installed she leaves the desktop for a few seconds and comes back, and the feature is on. After that the switch takes effect at once.
-2. Right-click her and choose **Play › Cards**.
+1. Right-click her and choose **Play › Cards**.
+2. The first time, you are asked to download the card table art. Once it is installed, choose **Cards** again.
 3. Once she sits down, choose **Twenty-one** or **Dou Dizhu**. Choose 2, 3 or 4 players for twenty-one. Dou Dizhu always has 3. Choosing **Cards** again keeps a game in progress.
 
 You and the current Operator always play. The game randomly invites other installed characters with 3D models, without repeats. In immersive view the first guest sits on the left of the screen and the second on the right. Players marked CPU fill any empty seats and have no 3D model. The lineup stays the same until the next game.

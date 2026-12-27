@@ -6,9 +6,10 @@ export type { CanvasGroupProps } from './CanvasGroup';
 export {
   clampZoom,
   revealView,
-  type CanvasNodeState,
+  type CanvasFramePad,
   type CanvasPoint,
   type CanvasPort,
+  type CanvasRect,
   type CanvasTone,
   type CanvasView,
   type CanvasWireState,

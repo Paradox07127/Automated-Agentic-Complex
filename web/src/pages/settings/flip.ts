@@ -1,5 +1,5 @@
 import { createElement, Fragment } from 'react';
-import { CARD_TABLE } from '../../../../protocol/ui-bridge/components.mts';
+import { CARD_TABLE, SERVICE_COMPONENT } from '../../../../protocol/ui-bridge/components.mts';
 import { getBridge } from '../../bridge';
 import i18next from '../../i18n';
 import { pluginKey } from '../../shell/plugins';
@@ -7,7 +7,7 @@ import { Btn } from '../../ui';
 import { pluginSaveChanges } from '../../shell/switches';
 import { useSettings, type RuntimeView, type SettingsCtxValue } from './ctx';
 import type { Vals } from './fields';
-import { firstUse } from './firstUse';
+import { firstUse, type FirstUseId } from './firstUse';
 import { nameOf } from './groups/Components';
 import type { SettingsModel } from './model';
 import { ASKED, askReadings, readingsOf } from './readings';
@@ -30,18 +30,26 @@ export const switchingText = (model: Pick<SettingsModel, 'restarting' | 'restart
       .join(i18next.t('settings:listSep')),
   });
 
+/** What each of these downloads before it is turned on. */
+export const FIRST_USE: Partial<Record<PluginId, FirstUseId>> = {
+  card_game: CARD_TABLE,
+  motion_generation: SERVICE_COMPONENT.motion,
+  motion_capture: SERVICE_COMPONENT.mocap,
+};
+
 /** The kernel 「AI 对话」 runs on: saved, else the runtime's, else Pi. */
 export const selectedKernel = (model: Pick<SettingsModel, 'value'>, runtime: RuntimeView | null) => String(model.value('kernel') ?? runtime?.selected ?? 'pi');
 
 /**
  * Turns a plug-in on or off as its card's switch does, `with` (prerequisites to turn on) saved with it; 「AI 对话」
  * at once with undo. What it reads by switches of their own is asked first and saved with it. Resolves false when nothing was saved:
- * the save failed or was cancelled at its ask, or the card table is downloaded first.
+ * the save failed or was cancelled at its ask, or what it runs on (FIRST_USE) is downloaded first. `own`: without that download, for
+ * a service of the user's own, whose rows it leads to.
  */
 export const usePluginFlip = () => pluginFlip(useSettings());
 
 export function pluginFlip({ model, goRow }: Pick<SettingsCtxValue, 'model' | 'goRow'>) {
-  return (id: PluginId, next: boolean, withIds: readonly PluginId[] = []): Promise<boolean> => {
+  const flip = (id: PluginId, next: boolean, withIds: readonly PluginId[] = [], own = false): Promise<boolean> => {
     const prereqs: Vals = Object.assign({}, ...withIds.map((p) => pluginSaveChanges(p, true)));
     const asks = next ? readingsOf([id, ...withIds], model.vals) : {}, asking = Object.keys(asks).length > 0;
     if (id === 'light_ai' && !asking) {
@@ -60,7 +68,26 @@ export function pluginFlip({ model, goRow }: Pick<SettingsCtxValue, 'model' | 'g
       const saved = model.set(pluginKey(id), next, { ...extra, ...picked });
       return Promise.resolve(saved).then((ok) => ok !== false);
     };
-    if (next && [id, ...withIds].includes('card_game')) return firstUse(CARD_TABLE, model.ask, () => write(), { ...extra, [pluginKey(id)]: true });
+    const first = next ? FIRST_USE[id] : undefined;
+    if (own) {
+      return write().then((ok) => {
+        if (ok) goRow(id === 'motion_generation' ? 'svc_motion' : 'svc_mocap');
+        return ok;
+      });
+    }
+    if (first) {
+      // The motion and mocap components have a stand-in: a service of the user's own, whose address is set on the feature once it is on.
+      const link = first !== CARD_TABLE && createElement(Btn, {
+        variant: 'link',
+        size: 'sm',
+        onClick: () => {
+          model.ask(null);
+          void flip(id, true, withIds, true);
+        },
+        children: i18next.t('settingsGroups:components.firstUse.ownServer'),
+      });
+      return firstUse(first, model.ask, () => write(), { ...extra, [pluginKey(id)]: true }, link);
+    }
     if (asking) return askReadings(model, i18next.t('shell:palette.plugin.on', { name: [id, ...withIds].map((p) => labelOf(pluginKey(p))).join(i18next.t('settings:listSep')) }), asks, i18next.t('settings:featureBoard.turnOn'),
       // One not answered for yet and left off stays so, and is not asked about again: a no would delete what it kept.
       async (picked) => {
@@ -85,4 +112,5 @@ export function pluginFlip({ model, goRow }: Pick<SettingsCtxValue, 'model' | 'g
       });
     });
   };
+  return flip;
 }

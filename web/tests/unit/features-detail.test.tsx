@@ -42,7 +42,7 @@ describe('a plug-in\'s details', () => {
     await mount('&item=plugins.screen_awareness');
     const panel = await screen.findByRole('complementary');
     const turnOff = async () => {
-      await act(async () => void fireEvent.click(await within(panel).findByRole('button', { name: '关闭' })));
+      await act(async () => void fireEvent.click(await within(panel).findByRole('switch', { name: '屏幕感知' })));
       return screen.findByRole('dialog');
     };
     const asked = await turnOff();
@@ -92,7 +92,9 @@ describe('Screen Awareness\'s records while it is off', () => {
     const client = createQueryClient();
     client.setQueryData(FACTS_KEY, { facts: [{ text: 'old' }] });
     await mount('&item=plugins.screen_awareness', client);
-    const row = await within(await screen.findByRole('complementary')).findByRole('group', { name: '清除最近观察记录' });
+    const panel = within(await screen.findByRole('complementary'));
+    fireEvent.click(await panel.findByRole('radio', { name: '设置' }));
+    const row = await panel.findByRole('group', { name: '清除最近观察记录' });
     fireEvent.click(within(row).getByRole('button', { name: '15 分钟' }));
     await act(async () => void fireEvent.click(await screen.findByRole('button', { name: '删除' })));
     await waitFor(() => expect(sent).toHaveBeenCalledWith('DELETE', '/observation?range=15m', undefined, undefined));
@@ -157,11 +159,15 @@ describe('功能 canvas', () => {
     setPlugins({ 'plugins.motion_generation': false });
     await mount('&item=plugins.motion_generation');
     const panel = within(await screen.findByRole('complementary'));
+    fireEvent.click(await panel.findByRole('radio', { name: '设置' }));
     expect(await panel.findByRole('group', { name: '去噪步数' })).toBeTruthy();
     expect(panel.queryByRole('group', { name: '动作生成服务令牌' })).toBeNull();
-    await act(async () => void fireEvent.click(panel.getByRole('button', { name: '开启' })));
-    expect(await panel.findByRole('group', { name: '动作组件' })).toBeTruthy();
-    expect(panel.getByRole('group', { name: '去噪步数' })).toBeTruthy();
+    cleanup();
+    pluginsOn('motion_generation');
+    await mount('&item=plugins.motion_generation');
+    const on = within(await screen.findByRole('complementary'));
+    expect(await on.findByRole('group', { name: '动作组件' })).toBeTruthy();
+    expect(on.getByRole('group', { name: '去噪步数' })).toBeTruthy();
   });
 
   it('lets 附带截图 be set from 电脑操作 while 屏幕识读 is off', async () => {
@@ -204,6 +210,23 @@ describe('功能 canvas', () => {
     await within(panel).findAllByText('语音输入需要 macOS 26 或更新');
     const told = Array.from(panel.querySelectorAll('[data-row]')).filter((r) => r.textContent?.includes('macOS 26')).map((r) => r.getAttribute('data-row'));
     expect(told).toEqual(['micDevice', 'hk_ptt', 'hk_talk']);
+  });
+
+  it('turns to 设置 for a link to a row, keeps the tab picked, and gives the focus back to the node on closing', async () => {
+    pluginsOn('light_ai');
+    await mount('&item=mute');
+    const tab = (name: string) => within(screen.getByRole('complementary')).getByRole('radio', { name });
+    await screen.findByRole('complementary');
+    expect(tab('设置').getAttribute('aria-checked')).toBe('true');
+    fireEvent.click(tab('介绍'));
+    expect(tab('介绍').getAttribute('aria-checked')).toBe('true');
+    fireEvent.click(screen.getByRole('button', { name: '展开' }));
+    expect(within(screen.getByRole('complementary')).queryByRole('radio', { name: '介绍' })).toBeNull();
+    fireEvent.keyDown(screen.getByRole('complementary'), { key: 'Escape' });
+    expect(tab('介绍').getAttribute('aria-checked')).toBe('true');
+    fireEvent.keyDown(screen.getByRole('complementary'), { key: 'Escape' });
+    expect(screen.queryByRole('complementary')).toBeNull();
+    expect((document.activeElement as HTMLElement).dataset.node).toBe('voice');
   });
 
   it('turns a locked feature on together with its prerequisite', async () => {

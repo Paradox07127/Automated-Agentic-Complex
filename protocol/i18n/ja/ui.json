@@ -9,7 +9,8 @@
     "zoomIn": "拡大",
     "arrange": "整列",
     "fitAll": "全体を表示",
-    "fitGraph": "全体"
+    "fitGraph": "全体",
+    "legend": "凡例"
   },
   "devMark": {
     "label": "開発者"

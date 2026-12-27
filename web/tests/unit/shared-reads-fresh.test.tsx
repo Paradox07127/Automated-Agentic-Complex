@@ -27,7 +27,7 @@ it('a switch turned on in 功能 shows at once wherever the saved values are rea
   mountPage(() => <><FeaturesPage /><Other /></>, '/?still=1&item=plugins.screen_reading');
   const other = await waitFor(() => screen.getByText('false', { selector: 'output' }));
   const panel = await screen.findByRole('complementary');
-  await act(async () => void fireEvent.click(await within(panel).findByRole('button', { name: /^开启/ })));
+  await act(async () => void fireEvent.click(await within(panel).findByRole('switch', { name: '屏幕识读' })));
   await waitFor(() => expect(other.textContent).toBe('true'));
 });
 

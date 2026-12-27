@@ -14,7 +14,7 @@ If you have never used these two tools, you do not need this feature.
 
 ## Turn it on
 
-1. In [Features › Agent Sessions](app:features/plugins.coding_sessions), click “Turn On” and wait a few seconds.
+1. In [Features › Agent Sessions](app:features/plugins.coding_sessions), turn on the switch and wait a few seconds.
 2. Start Claude Code or Codex in a terminal as usual and give it something to do.
 
 You do not need to change the settings of these two tools. She reads the session records they keep on your computer, and only the parts written after you turned the feature on.
@@ -68,7 +68,7 @@ In [Claude Code Desktop Approvals](app:features/hooks), click “Uninstall” an
 
 ## Turn it off
 
-In [Features › Agent Sessions](app:features/plugins.coding_sessions), click “Turn Off”.
+In [Features › Agent Sessions](app:features/plugins.coding_sessions), turn off the switch.
 
 > [!WARNING]
 > Clicking “Turn Off and Delete” deletes the sessions the app recorded, project updates and reports based on them, and all raw screen records and screenshots. This cannot be undone. [Recap](review.en.md) keeps segments based solely on screen activity. The app uninstalls desktop approvals and returns pending requests to your terminal. Claude Code and Codex keep their own records.

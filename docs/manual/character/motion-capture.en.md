@@ -10,7 +10,7 @@ related: mmd, motion-generation, filters
 
 Have her move like the person in a video. She can follow along while a video plays, or you can choose a video and extract the motion from it to watch. This feature is off by default, and works on macOS and Windows.
 
-It needs a motion capture component, which you install with one click in the settings. To run it on another computer, deploy the motion capture service yourself; the steps are in the second half of this page on the website.
+It needs a motion capture component; the first time you turn it on, you are asked whether to install it. To run it on another computer, deploy the motion capture service yourself; the steps are in the second half of this page on the website.
 
 ## Two ways to use it
 
@@ -24,10 +24,9 @@ It needs a motion capture component, which you install with one click in the set
 
 ## Turn it on and install
 
-1. In [Features › Video Motion Capture](app:features/plugins.motion_capture), click "Turn On". It takes effect at once.
-2. In [Motion Capture Service](app:features/svc_mocap), the connection mode is "Built-In" by default. On the "Motion Capture Component" row, click "Install".
-3. Read the notes that pop up, and click "Download and Install".
-4. When it's installed, click "Test" on the "Test Connection" row. When it says "Connected", you're done.
+1. In [Features › Video Motion Capture](app:features/plugins.motion_capture), turn on the switch.
+2. If the component is not installed yet, a note first says how large the download is and what computer it needs. Click "Download and Install"; once it is installed, the feature turns itself on.
+3. To try it first, click "Test" on the "Test Connection" row of [Motion Capture Service](app:features/svc_mocap). When it says "Connected", you're done.
 
 | Computer | Download | Space after install | Also needs |
 | --- | --- | --- | --- |
@@ -38,7 +37,7 @@ The models and software packages come from their publishers’ own addresses (Hu
 
 The component stays only in the app's own folder and doesn't change other software on your computer. It runs only while you use motion capture, and quits by itself after 5 minutes unused. If you don't want it anymore, click "Remove" on the same row. The pose model in it may only be used for non-commercial purposes.
 
-If you run your own motion capture service, choose "Address", enter it and click "Save". If the service has a token, paste it into [Motion Capture Service Token](app:features/mocapToken) and click "Save". Otherwise, leave it empty. Use `https://` unless the service is on this computer, the local network, a `.local` address or Tailscale.
+If you run your own motion capture service, click “Use my own service address” in that note, then choose "Address", enter it and click "Save". If the service has a token, paste it into [Motion Capture Service Token](app:features/mocapToken) and click "Save". Otherwise, leave it empty. Use `https://` unless the service is on this computer, the local network, a `.local` address or Tailscale.
 
 The app keeps your token when you select "Off" or "Built-In". It reuses the token when you return to the original address or change only the path. If the protocol, host or port changes, the app won't send the old token. Saving a new token replaces the old one. To delete it, click "Remove" next to "Token" and confirm before disconnecting.
 

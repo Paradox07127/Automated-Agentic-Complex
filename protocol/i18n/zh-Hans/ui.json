@@ -9,7 +9,8 @@
     "zoomIn": "放大",
     "arrange": "整理",
     "fitAll": "查看全部",
-    "fitGraph": "整图"
+    "fitGraph": "整图",
+    "legend": "图例"
   },
   "devMark": {
     "label": "开发者"

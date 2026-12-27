@@ -1,32 +1,33 @@
-import { useEffect, useState, type ReactNode } from 'react';
+import { Fragment, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { type PluginId, PLUGINS } from '../../../../protocol/plugins/plugins.generated.mts';
 import { getBridge } from '../../bridge';
-import { CARD_TABLE } from '../../../../protocol/ui-bridge/components.mts';
+import { CARD_TABLE, SERVICE_COMPONENT } from '../../../../protocol/ui-bridge/components.mts';
 import { shellPlatform } from '../../bridge/platformText';
+import i18next, { tKey } from '../../i18n';
 import { useCopy } from '../../features/trace/CodeBlock';
 import { navigate } from '../../shell/nav';
 import { pluginKey, usePlugins } from '../../shell/plugins';
-import { offReason, PLUGIN_OPEN, unmet } from '../../shell/switches';
+import { offReason, PLUGIN_OPEN, prerequisiteReason, unmet } from '../../shell/switches';
 import { openHelp } from '../../features/help';
 import { guideOf, SHOWCASE_ITEMS } from '../../features/codex/showcase';
 import { startTour } from '../../guide/GuideLayer';
-import { Btn, InfoTip, KV, Pill, SRow, SRowCompactScope, StatusTag } from '../../ui';
-import { FeatureIcon } from '../../ui/game';
+import { Btn, SRow, StatusTag } from '../../ui';
 import { bandTip, sendsOf, Why } from '../settings/Band';
 import { useSettings } from '../settings/ctx';
 import { ExcludeList } from '../settings/ExcludeList';
 import { useFeature } from '../settings/featureState';
-import { usePluginFlip, switchingOf } from '../settings/flip';
+import { FIRST_USE, usePluginFlip, switchingOf } from '../settings/flip';
 import { FirstUseLine } from '../settings/firstUse';
 import { permMissingText, type PermRow, unconfirmed } from '../settings/perms';
-import { type Components, useMissing } from '../settings/groups/Components';
+import { type Components, nameOf as componentName, useFirstUses, useMissing } from '../settings/groups/Components';
 import { ForgetRows } from '../settings/groups/Data';
 import { FeatureSettings } from '../settings/groups/FeatureRows';
 import type { Services } from '../settings/groups/ServicesData';
 import { featureRows, featureRowShown, groupOf, labelOf, OFF_ROWS } from '../settings/registry';
 import { costText, entriesOf, iconOf, nameOf, type FeatureEntry } from './entries';
-import { TAG_TONE, type FeatureGraph } from './graph';
+import { DetailFrame, Part, type FrameState } from './DetailFrame';
+import type { FeatureGraph } from './graph';
 import styles from './board.module.css';
 
 interface DetailProps {
@@ -36,20 +37,19 @@ interface DetailProps {
   on: (id: string) => boolean;
   services: Services;
   components: Components;
+  frame: FrameState;
+  /** A card table was asked for and its art is not there: asks to download it. */
+  asked: boolean;
   onPick: (id: string) => void;
 }
 
-/** A plug-in on its own: its alternatives, each as a chip that picks its node, green while on, orange while off. */
-function Chips({ ids, on, onPick }: { ids: readonly string[]; on: (id: string) => boolean; onPick: (id: string) => void }) {
-  const { t } = useTranslation('settings');
-  return ids.map((id, i) => (
-    <span key={id} className={styles.alt}>
-      <button type="button" className={styles.chip} data-on={on(id) || undefined} onClick={() => onPick(id)}>
-        {nameOf(id)}
-      </button>
-      {i < ids.length - 1 && <em>{t('featureBoard.or')}</em>}
-    </span>
-  ));
+/** A feature named in the details; it leads to that one's own. */
+export function MateChip({ id, name, lit, onPick }: { id: string; name: string; lit: boolean; onPick: (id: string) => void }) {
+  return (
+    <button type="button" className={styles.chip} data-on={lit || undefined} onClick={() => onPick(id)}>
+      {name}
+    </button>
+  );
 }
 
 /** What starts the `agentic-complex` MCP server 外部智能体接入 puts in the support dir's `bin`, found from the log folder beside it; null until read. */
@@ -110,38 +110,43 @@ export function PermNeed({ row }: { row: PermRow }) {
   );
 }
 
-/** The picked plug-in's details. Its own rows are greyed while it is off; its key turns it on with its missing prerequisites. */
-export function FeatureDetail({ id, graph, items, on, services, components, onPick }: DetailProps) {
-  const { t } = useTranslation(['settings', 'common', 'features']);
+/** `<a>.<b>` of the texts of what two features do together; it reads from either side. */
+const pairOf = (a: string, b: string) => ((PLUGINS.find((p) => p.id === a)?.works_with as readonly string[] | undefined)?.includes(b) ? `${a}.${b}` : `${b}.${a}`);
+
+/** The picked feature's details. Its rows are greyed while it is off; a prerequisite that is off can be turned on along with it. */
+export function FeatureDetail({ id, graph, items, on, services, components, frame, asked, onPick }: DetailProps) {
+  const { t } = useTranslation(['settings', 'common', 'features', 'settingsGroups']);
   const { model, perms, native, runtime, goRow } = useSettings();
   const running = usePlugins();
   const flip = usePluginFlip();
   const f = useFeature(id);
+  const firstUse = FIRST_USE[id];
   const tableMissing = useMissing(CARD_TABLE);
+  // Its download failed or cannot be had.
+  const failed = useFirstUses((s) => (firstUse ? s[firstUse]?.note !== undefined : false));
   const switching = switchingOf(model).find((s) => s.id === id);
   const p = PLUGINS.find((x) => x.id === id)!;
-  const state = graph.nodes.find((n) => n.id === id)!.state;
+  const node = graph.nodes.find((n) => n.id === id)!;
   const isOn = on(id);
   // The program is there only while the feature is on.
   const server = useMcpServer(id === 'external_access' && isOn);
+  // A link from a table that could not open: asked at once.
+  useEffect(() => {
+    if (asked) void flip(id, true);
+  }, [asked]);
   const reqs = p.requires as readonly string[];
   const lacks = unmet(reqs, on);
-  const drives = items.filter((it) => it.requires.some((r) => r.split('|').includes(id))).map((it) => it.id);
   const itemOf = (x: string) => items.find((it) => it.id === x);
   const named = (x: string) => nameOf(x, itemOf(x)?.user);
   // Turned off, these lose their last running prerequisite.
-  const stops = isOn ? drives.filter((d) => on(d) && itemOf(d)!.requires.some((r) => r.split('|').includes(id) && !r.split('|').some((x) => x !== id && on(x)))) : [];
+  const stops = isOn
+    ? items.filter((it) => on(it.id) && it.requires.some((r) => r.split('|').includes(id) && !r.split('|').some((x) => x !== id && on(x)))).map((it) => named(it.id))
+    : [];
   const rows = featureRows(id).filter((r) => groupOf(r) === 'features' && featureRowShown(r, model.vals, services.records.data));
-  const entries = entriesOf(itemOf(id)!);
   const to = PLUGIN_OPEN[id];
   const showcase = SHOWCASE_ITEMS.find((s) => s.id === id)!;
   const guide = guideOf(showcase, model.value('voiceProvider'));
   const openOff = !running[id] ? offReason(id) : f.state === 'missing_prerequisite' ? f.why : null;
-  const go = to && (
-    <Btn size="sm" go disabled={openOff != null} disabledReason={openOff ?? undefined} onClick={() => navigate(to)}>
-      {t('common:actions.open')}
-    </Btn>
-  );
 
   const rowsOf = (kinds: readonly string[]) =>
     kinds.flatMap((kind) => {
@@ -154,202 +159,190 @@ export function FeatureDetail({ id, graph, items, on, services, components, onPi
   const lacking = missing.filter((row) => f.missing.includes(row.kind));
   const sends = sendsOf(id, model.value);
   const withIds = lacks.map((r) => r.split('|')[0] as PluginId);
-  const blocked = !native;
+  const names = withIds.map((x) => nameOf(x)).join(t('listSep'));
 
-  // Yellow is for turning on alone; what an on plug-in offers is a white capsule.
-  let key;
-  if (isOn)
-    key = (
-      <Btn variant="secondary" size="lg" minWidth={180} tail="close" disabled={blocked} disabledReason={t('bandRow.unread')} onClick={() => flip(id, false)}>
-        {t('featureBoard.turnOff')}
-      </Btn>
-    );
-  else
-    key = (
-      <Btn variant="primary" size="lg" minWidth={180} disabled={blocked} disabledReason={t('bandRow.unread')} onClick={() => flip(id, true, withIds)}>
-        {withIds.length ? t('featureBoard.turnOnWith', { names: withIds.map((x) => nameOf(x)).join(t('listSep')) }) : t('featureBoard.turnOn')}
-      </Btn>
-    );
+  const notice = [
+    lacks.length > 0 && (
+      <p key="needs" className={styles.warn}>
+        <span>{prerequisiteReason(lacks)}</span>
+        <Btn size="sm" disabled={!native} disabledReason={t('bandRow.unread')} onClick={() => void (isOn ? flip(withIds[0]!, true, withIds.slice(1)) : flip(id, true, withIds))}>
+          {t(isOn ? 'featureBoard.turnOnThat' : 'featureBoard.turnOnWith', { names })}
+        </Btn>
+      </p>
+    ),
+    lacks.length === 0 && isOn && f.why && f.state !== 'unknown' && !switching && (
+      <div key="why" className={styles.warn}>
+        <Why f={f} plugin={id} />
+      </div>
+    ),
+    isOn && f.state === 'missing_permission' && (
+      <div key="perms" className={styles.warn}>
+        {/* Screen Awareness keeps recording the front app and its time without them. */}
+        <span>{t(id === 'screen_awareness' ? 'featureBoard.awarenessPermWhy' : 'featureBoard.permWhy', { perms: lacking.map((row) => row.label).join(t('listSep')) })}</span>
+        {lacking.map((row) => <PermNeed key={row.kind} row={row} />)}
+      </div>
+    ),
+    firstUse && (
+      <FirstUseLine key="first" id={firstUse} missing={firstUse === CARD_TABLE && isOn && tableMissing} onChoose={() => void flip(id, true)}>
+        {firstUse !== CARD_TABLE && failed && (
+          <Btn size="sm" variant="secondary" onClick={() => void flip(id, true, [], true)}>
+            {t('settingsGroups:components.firstUse.ownServer')}
+          </Btn>
+        )}
+      </FirstUseLine>
+    ),
+  ].filter(Boolean);
 
-  const [icon, size] = iconOf(p.icon);
-  const need: Array<{ key: string; value: ReactNode }> = [];
-  if (reqs.length)
-    need.push({
-      key: t('featureBoard.needs'),
-      value: (
-        <>
-          {reqs.map((r) => (
-            <span key={r} className={styles.alts} data-miss={lacks.includes(r) || undefined}>
-              <Chips ids={r.split('|').filter((a) => itemOf(a))} on={on} onPick={onPick} />
+  const mark = switching ? (
+    <StatusTag state="waiting" label={t(switching.on ? 'feature.switching.on' : 'feature.switching.off')} />
+  ) : f.state === 'restart' || f.state === 'unknown' ? (
+    <StatusTag state={f.state === 'restart' ? 'waiting' : 'pending'} label={t(`feature.state.${f.state}`, { n: 0 })} />
+  ) : undefined;
+
+  const does = (['a', 'b', 'c'] as const).flatMap((k) => {
+    const at = `settings:featureBoard.does.${id}.${k}`;
+    return i18next.exists(`${at}.k`) ? [{ key: k, name: tKey(`${at}.k` as 'settings:featureBoard.does.light_ai.a.k'), value: tKey(`${at}.v` as 'settings:featureBoard.does.light_ai.a.v') }] : [];
+  });
+  const needs = [
+    ...(id === 'voice'
+      ? [
+          { key: 'hear', name: t('featureBoard.needsVoice.hear'), value: t('featureBoard.needsVoice.hearText') },
+          { key: 'talk', name: t('featureBoard.needsVoice.talk'), value: t('featureBoard.needsVoice.talkText') },
+        ]
+      : []),
+    ...(reqs.length
+      ? [{
+          key: 'needs',
+          name: t('featureBoard.needs'),
+          value: reqs.map((r) => (
+            <span key={r} className={styles.alts}>
+              {r.split('|').filter(itemOf).map((a, i) => (
+                <Fragment key={a}>
+                  {i > 0 && <em>{t('featureBoard.or')}</em>}
+                  <MateChip id={a} name={nameOf(a)} lit={on(a)} onPick={onPick} />
+                </Fragment>
+              ))}
             </span>
-          ))}
-          {reqs.some((r) => r.includes('|')) && <small className={styles.anyNote}>{t('featureBoard.legend.join')}</small>}
-        </>
-      ),
-    });
-  if (drives.length)
-    need.push({
-      key: t('featureBoard.drives'),
-      value: drives.map((d) => (
-        <button key={d} type="button" className={styles.chip} data-on={on(d) || undefined} onClick={() => onPick(d)}>
-          {named(d)}
-        </button>
-      )),
-    });
+          )),
+        }]
+      : []),
+    ...(id === 'motion_generation' ? [{ key: 'part', name: componentName(SERVICE_COMPONENT.motion)!, value: t('settingsGroups:components.motion.needs') }] : []),
+    ...(id === 'motion_capture' ? [{ key: 'part', name: componentName(SERVICE_COMPONENT.mocap)!, value: t('settingsGroups:components.mocap.needs') }] : []),
+    {
+      key: 'perm',
+      name: t('featureBoard.perm'),
+      value: missing.length || optional.length ? (
+        <span className={styles.alts}>
+          {missing.map((row) => <PermNeed key={row.kind} row={row} />)}
+          {optional.map((row) =>
+            (row.state === 'denied' || row.state === 'notDetermined') && !unconfirmed(row) ? (
+              <button key={`optional-${row.kind}`} type="button" className={styles.go} onClick={() => goRow(row.kind)}>
+                {t('featureBoard.permOptionalMissing', { perm: row.label })}
+              </button>
+            ) : (
+              <span key={`optional-${row.kind}`}>{t('featureBoard.permOptional', { perm: row.label })}</span>
+            ),
+          )}
+        </span>
+      ) : t('featureBoard.permNone'),
+    },
+  ];
+  const mates = (
+    <Part
+      mates
+      title={t('featureBoard.intro.with')}
+      rows={graph.links
+        .flatMap(([a, b]) => (a === id ? [b] : b === id ? [a] : []))
+        .map((m) => ({ key: m, name: <MateChip id={m} name={named(m)} lit={on(m)} onPick={onPick} />, value: tKey(`settings:featureBoard.with.${pairOf(id, m)}` as 'settings:featureBoard.with.voice.light_ai') }))}
+    />
+  );
 
   return (
-    <div className={styles.detail} id={`set-${pluginKey(id)}`} data-nav-target={`set-${pluginKey(id)}`}>
-      <div className={styles.scroll}>
-        <header className={styles.dh}>
-          <FeatureIcon name={icon} size={Math.round((size * 4) / 3)} tile="big" state={state} />
-          <div className={styles.dt}>
-            <h3 className={styles.dname}>
-              {nameOf(id)}
-              <InfoTip>{bandTip(id)}</InfoTip>
-              <Pill tone={TAG_TONE[state]}>{t(`featureBoard.tagState.${state}`)}</Pill>
-              {switching ? (
-                <StatusTag state="waiting" label={t(switching.on ? 'feature.switching.on' : 'feature.switching.off')} />
-              ) : f.state !== 'usable' && f.state !== 'off' && (
-                <StatusTag
-                  state={f.state === 'restart' ? 'waiting' : f.state === 'unknown' ? 'pending' : 'blocked'}
-                  label={(id === 'screen_live' || f.missing.includes('screen_live')) && f.state === 'missing_account' ? t('feature.liveKey') : t(`feature.state.${f.state}`, { n: f.missing.length })}
-                />
-              )}
-            </h3>
-            <p className={styles.what}>{t(`band.${id}.desc`)}</p>
-          </div>
-        </header>
-        <div className={styles.help}>
-          {showcase.tour && (
-            <Btn size="sm" variant="secondary" icon="play" onClick={() => startTour(showcase.tour!)}>
-              {t('features:help.teach')}
-            </Btn>
-          )}
-          <Btn size="sm" variant="secondary" icon="help" onClick={() => openHelp({ entryId: showcase.docId })}>
-            {t('features:help.tabs.manual')}
-          </Btn>
-          {guide && (
-            <Btn size="sm" variant="secondary" onClick={() => openHelp(guide)}>
-              {t('featureBoard.guide')}
-            </Btn>
-          )}
-        </div>
-        {isOn && f.why && !switching && (
-          <div className={styles.why}>
-            <Why f={f} plugin={id} />
-          </div>
-        )}
-        {isOn && f.state === 'missing_permission' && (
-          <div className={styles.why}>
-            {/* Screen Awareness keeps recording the front app and its time without them. */}
-            <span>{t(id === 'screen_awareness' ? 'featureBoard.awarenessPermWhy' : 'featureBoard.permWhy', { perms: lacking.map((row) => row.label).join(t('listSep')) })}</span>
-          </div>
-        )}
-        {id === 'card_game' && (
+    <DetailFrame
+      {...frame}
+      anchor={`set-${pluginKey(id)}`}
+      name={nameOf(id)}
+      icon={iconOf(p.icon)}
+      state={node.state}
+      what={t(`band.${id}.desc`)}
+      tip={bandTip(id)}
+      mark={mark}
+      power={{ on: isOn, disabled: !native, disabledReason: t('bandRow.unread'), onChange: (next) => void flip(id, next) }}
+      notice={notice.length > 0 && notice}
+      links={
+        <>
+          {showcase.tour && <button type="button" onClick={() => startTour(showcase.tour!)}>{t('features:help.teach')}</button>}
+          <button type="button" onClick={() => openHelp({ entryId: showcase.docId })}>{t('features:help.tabs.manual')}</button>
+          {guide && <button type="button" onClick={() => openHelp(guide)}>{t('featureBoard.guide')}</button>}
+        </>
+      }
+      first={isOn && (rows.length > 0 || id === 'external_access') ? 'set' : 'intro'}
+      aside={frame.mode === 'full' && mates}
+      intro={
+        <>
+          <Part title={t('featureBoard.intro.does')} rows={does} />
+          <Part title={t('featureBoard.intro.needs')} rows={needs} />
+          {stops.length > 0 && <p className={styles.stops}>{t('featureBoard.stops', { names: stops.join(t('listSep')) })}</p>}
+          {frame.mode !== 'full' && mates}
+          <Part
+            title={t('featureBoard.intro.send')}
+            rows={[
+              {
+                key: 'sends',
+                name: t('featureBoard.sends'),
+                value: (
+                  <>
+                    {sends.length ? sends.join(t('listSep')) : t('feature.pill.sendsNone')}{' '}
+                    <Btn variant="link" size="sm" onClick={() => goRow('out')}>
+                      {t('featureBoard.sendsWhere')}
+                    </Btn>
+                  </>
+                ),
+              },
+              { key: 'cost', name: t('featureBoard.cost'), value: p.cost === 'none' ? t('featureBoard.costNone') : costText(p.cost, runtime) },
+            ]}
+          />
+          <Part
+            title={t(isOn ? 'featureBoard.where' : 'featureBoard.whereOff')}
+            end={to && (
+              <Btn size="sm" go disabled={openOff != null} disabledReason={openOff ?? undefined} onClick={() => navigate(to)}>
+                {t('common:actions.open')}
+              </Btn>
+            )}
+            rows={entriesOf(itemOf(id)!).map((e, i) => ({ key: String(i), name: e.place, value: e.what }))}
+          />
+        </>
+      }
+      settings={
+        isOn && rows.length ? (
           <div className={styles.rows}>
-            <SRowCompactScope>
-              <FirstUseLine id={CARD_TABLE} missing={isOn && tableMissing} onChoose={() => void flip(id, true)} />
-            </SRowCompactScope>
-          </div>
-        )}
-        {need.length > 0 && <KV items={need} />}
-        {stops.length > 0 && <p className={styles.warn}>{t('featureBoard.stops', { names: stops.map(named).join(t('listSep')) })}</p>}
-
-        <h4 className={styles.sec}>
-          {t('featureBoard.settings')}
-          {!isOn && rows.length > 0 && <small>{t('featureBoard.settingsOff')}</small>}
-        </h4>
-        {isOn && rows.length ? (
-          <div className={styles.rows}>
-            <SRowCompactScope>
-              <FeatureSettings plugin={id} services={services} components={components} />
-            </SRowCompactScope>
+            <FeatureSettings plugin={id} services={services} components={components} />
           </div>
         ) : !isOn && rows.length ? (
           <>
+            <p className={styles.none}>{t('featureBoard.settingsOff')}</p>
             {/* Off: the rows' names only; their controls read and write nothing until it is on. */}
             <div className={styles.rows} data-off="">
-              <SRowCompactScope>
-                {rows.filter((r) => !OFF_ROWS.has(r)).map((r) => (
-                  <SRow key={r} id={r} title={labelOf(r)} control={null} disabled disabledReason={t('featureBoard.settingsOff')} data-row={r} />
-                ))}
-              </SRowCompactScope>
+              {rows.filter((r) => !OFF_ROWS.has(r)).map((r) => (
+                <SRow key={r} id={r} title={labelOf(r)} control={null} disabled disabledReason={t('featureBoard.settingsOff')} data-row={r} />
+              ))}
             </div>
             {id === 'screen_awareness' && (
               <div className={styles.rows}>
-                <SRowCompactScope>
-                  <ExcludeList />
-                  <ForgetRows />
-                </SRowCompactScope>
+                <ExcludeList />
+                <ForgetRows />
               </div>
             )}
           </>
         ) : server ? (
           <div className={styles.rows}>
-            <SRowCompactScope>
-              <ConfigRow kind="json" text={configText.json(server)} />
-              <ConfigRow kind="codex" text={configText.codex(server)} />
-            </SRowCompactScope>
+            <ConfigRow kind="json" text={configText.json(server)} />
+            <ConfigRow kind="codex" text={configText.codex(server)} />
           </div>
         ) : (
           <p className={styles.none}>{t('featureBoard.noSettings')}</p>
-        )}
-
-        {entries.length > 0 && (
-          <>
-            <h4 className={styles.sec}>
-              {t(isOn ? 'featureBoard.where' : 'featureBoard.whereOff')}
-              {go && <span className={styles.secGo}>{go}</span>}
-            </h4>
-            <KV dim={!isOn} items={entries.map((e) => ({ key: e.place, value: e.what }))} />
-          </>
-        )}
-
-        <h4 className={styles.sec}>{t('featureBoard.facts')}</h4>
-        <KV
-          items={[
-            {
-              key: t('featureBoard.perm'),
-              value:
-                missing.length || optional.length
-                  ? [
-                      ...missing.map((row) => <PermNeed key={row.kind} row={row} />),
-                      ...optional.map((row) =>
-                        (row.state === 'denied' || row.state === 'notDetermined') && !unconfirmed(row) ? (
-                          <button key={`optional-${row.kind}`} type="button" className={styles.go} onClick={() => goRow(row.kind)}>
-                            {t('featureBoard.permOptionalMissing', { perm: row.label })}
-                          </button>
-                        ) : (
-                          <span key={`optional-${row.kind}`}>{t('featureBoard.permOptional', { perm: row.label })}</span>
-                        ),
-                      ),
-                    ]
-                  : t('featureBoard.permNone'),
-            },
-            {
-              key: t('featureBoard.sends'),
-              value: (
-                <>
-                  {sends.length ? sends.join(t('listSep')) : t('feature.pill.sendsNone')}{' '}
-                  <Btn variant="link" size="sm" onClick={() => goRow('out')}>
-                    {t('featureBoard.sendsWhere')}
-                  </Btn>
-                </>
-              ),
-            },
-            {
-              key: t('featureBoard.cost'),
-              value: p.cost === 'none' ? t('featureBoard.costNone') : costText(p.cost, runtime),
-            },
-          ]}
-        />
-      </div>
-      <div className={styles.act}>
-        {/* A tour frames the switch alone. */}
-        <span data-guide={`set-${pluginKey(id)}`} data-on={isOn}>
-          {key}
-        </span>
-      </div>
-    </div>
+        )
+      }
+    />
   );
 }

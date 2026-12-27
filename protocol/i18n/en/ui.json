@@ -9,7 +9,8 @@
     "zoomIn": "Zoom in",
     "arrange": "Tidy up",
     "fitAll": "Show all",
-    "fitGraph": "Fit"
+    "fitGraph": "Fit",
+    "legend": "Legend"
   },
   "devMark": {
     "label": "Developer"

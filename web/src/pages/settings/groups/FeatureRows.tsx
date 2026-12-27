@@ -117,12 +117,9 @@ export function FeatureSettings({ plugin, services, components }: FeatureSetting
       );
     case 'voice':
       return (
-        <>
-          <VoiceRows>
-            <ServiceCards s={services} ids={['tts']} components={components} />
-          </VoiceRows>
-          <Hotkeys ids={['hk_ptt', 'hk_talk']} />
-        </>
+        <VoiceRows talk={<Hotkeys ids={['hk_ptt', 'hk_talk']} />}>
+          <ServiceCards s={services} ids={['tts']} components={components} />
+        </VoiceRows>
       );
     case 'screen_awareness':
       return (

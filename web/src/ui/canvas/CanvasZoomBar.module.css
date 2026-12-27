@@ -31,12 +31,6 @@
   background: var(--ef-slab);
 }
 
-@container tree (max-width: 295px) {
-  .bar > button {
-    padding-inline: var(--ef-sp-6);
-  }
-}
-
 .pct {
   width: 40px;
   font: var(--ef-fw-bold) var(--ef-fs-caption) / var(--ef-lh-num) var(--ef-font-num);

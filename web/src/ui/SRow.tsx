@@ -1,5 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { CompactCtx, useCompact } from './compact';
+import { CompactCtx, DescCtx, useCompact } from './compact';
 import { InfoTip } from './InfoTip';
 import styles from './SRow.module.css';
 
@@ -74,10 +74,17 @@ export function SRowFootScope({ children }: SRowFootScopeProps) {
 
 export interface SRowCompactScopeProps {
   children: ReactNode;
+  /** Where the rows' descriptions go. */
+  desc?: 'under' | 'tip';
 }
 
-export function SRowCompactScope({ children }: SRowCompactScopeProps) {
-  return <CompactCtx.Provider value>{children}</CompactCtx.Provider>;
+export function SRowCompactScope({ children, desc }: SRowCompactScopeProps) {
+  const outer = useContext(DescCtx);
+  return (
+    <CompactCtx.Provider value>
+      <DescCtx.Provider value={desc ?? outer}>{children}</DescCtx.Provider>
+    </CompactCtx.Provider>
+  );
 }
 
 export function SRowFoot() {
@@ -98,7 +105,11 @@ export function SRow({ id, title, lead, subtitle, desc, descTone, tip, marks, co
   const scope = useContext(ReportCtx);
   const compact = useCompact();
   // A row marked data-keep-description keeps it in the row rather than in the foot line; a tone can come with a switch flip, so it does not.
-  const report = data['data-keep-description'] ? null : scope;
+  const where = useContext(DescCtx);
+  const report = data['data-keep-description'] || where !== 'row' ? null : scope;
+  // Only plain words: what a row says of its state stays in sight.
+  const folded = where === 'tip' && typeof desc === 'string' && !descTone && !data['data-keep-description'];
+  const said = folded ? [desc, tip].filter(Boolean).join(' ') : tip;
   const descId = `set-${id}-desc`;
   const note = useMemo(() => (desc != null ? { id, title, desc, tone: descTone } : null), [id, title, desc, descTone]);
 
@@ -151,7 +162,7 @@ export function SRow({ id, title, lead, subtitle, desc, descTone, tip, marks, co
           <span id={`set-${id}-title`} title={disabled && disabledReason ? undefined : title}>
             {title}
           </span>
-          {tip && <InfoTip>{tip}</InfoTip>}
+          {said && <InfoTip>{said}</InfoTip>}
           {marks}
         </div>
         {subtitle != null && (
@@ -159,8 +170,8 @@ export function SRow({ id, title, lead, subtitle, desc, descTone, tip, marks, co
             {subtitle}
           </div>
         )}
-        {desc != null && (
-          <div id={descId} className={report ? styles.vh : styles.d} data-tone={descTone} title={!report && typeof desc === 'string' ? desc : undefined}>
+        {desc != null && (where === 'row' || folded) && (
+          <div id={descId} className={report || folded ? styles.vh : styles.d} data-tone={descTone} title={!report && typeof desc === 'string' ? desc : undefined}>
             {desc}
           </div>
         )}
@@ -168,6 +179,11 @@ export function SRow({ id, title, lead, subtitle, desc, descTone, tip, marks, co
       <div className={styles.ctl} data-wrap={wrap || undefined} inert={disabled || undefined}>
         {control}
       </div>
+      {desc != null && where !== 'row' && !folded && (
+        <div id={descId} className={styles.under} data-tone={descTone}>
+          {desc}
+        </div>
+      )}
       {children != null && <div className={styles.extra}>{children}</div>}
     </div>
   );

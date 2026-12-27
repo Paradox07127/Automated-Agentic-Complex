@@ -19,7 +19,7 @@ for (const id of readdirSync(pages).filter((name) => existsSync(`${pages}${name}
 }
 
 test('the features page comes to rest: no animation still runs a few seconds after it opens', async ({ page }) => {
-  await page.goto('main.html#/features?plugins=all');
+  await page.goto('main.html#/features?plugins=all&item=plugins.light_ai');
   await expect(page.locator('[data-guide="features-detail"] svg').first()).toBeVisible();
   await expect.poll(() => page.evaluate(() => document.getAnimations().filter((a) => a.playState === 'running').length), { timeout: 15_000 }).toBe(0);
 });

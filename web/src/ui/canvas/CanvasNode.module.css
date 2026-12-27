@@ -211,3 +211,70 @@
   outline: 1.5px solid var(--ef-accent);
   outline-offset: 2px;
 }
+
+/* A tree's card: on, a dark slab; off, a pale empty plate; waiting for another, grey and hatched. */
+:global([data-look='tree']) .node {
+  gap: var(--node-gap, 9px);
+  padding: var(--node-pad, 0 16px 0 10px);
+  border-radius: 2px;
+  background: var(--ef-tree-on);
+  box-shadow:
+    inset 0 0 0 var(--ef-lw-hair) rgba(255, 255, 255, 0.09),
+    0 3px 7px -1px rgba(0, 0, 0, 0.34);
+  color: var(--ef-tree-on-ink);
+}
+
+:global([data-look='tree']) .node[data-state='off'] {
+  background: var(--ef-tree-off);
+  box-shadow: inset 0 0 0 var(--ef-lw-hair) var(--ef-tree-off-rim);
+  color: var(--ef-text-2);
+}
+
+:global([data-look='tree']) .node[data-state='wait'] {
+  background:
+    repeating-linear-gradient(135deg, rgba(0, 0, 0, 0.13) 0 3px, transparent 3px 8px),
+    var(--ef-tree-hold);
+}
+
+/* The mark sits where a wire leaves. */
+:global([data-look='tree']) .node > :global([data-mark]) {
+  position: absolute;
+  z-index: 2;
+  top: 50%;
+  right: calc(var(--badge, 18px) / -2);
+  translate: 0 -50%;
+}
+
+:global([data-look='tree']) .node[data-near] {
+  outline: 2px solid var(--ef-tree-link);
+  outline-offset: 3px;
+}
+
+:global([data-look='tree']) .node[data-far] {
+  opacity: 0.4;
+}
+
+:global([data-look='tree']) .node:focus-visible {
+  outline: 3px double var(--ef-focus);
+  outline-offset: 3px;
+}
+
+/* Picked: the game's yellow brackets round the card, past the mark at the right. */
+.brackets {
+  --l: var(--bracket, 14px);
+  --t: 3px;
+  --c: linear-gradient(var(--ef-g-techline) 0 0);
+  position: absolute;
+  inset: -8px calc(var(--badge, 18px) / -2 - 3px) -8px -8px;
+  background:
+    var(--c) 0 0 / var(--l) var(--t),
+    var(--c) 0 0 / var(--t) var(--l),
+    var(--c) 100% 0 / var(--l) var(--t),
+    var(--c) 100% 0 / var(--t) var(--l),
+    var(--c) 0 100% / var(--l) var(--t),
+    var(--c) 0 100% / var(--t) var(--l),
+    var(--c) 100% 100% / var(--l) var(--t),
+    var(--c) 100% 100% / var(--t) var(--l);
+  background-repeat: no-repeat;
+  pointer-events: none;
+}

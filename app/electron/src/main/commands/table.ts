@@ -54,6 +54,8 @@ interface CardTableOptions {
   overlay(): TableOverlay | null;
   character(): string | null;
   props(): string | null;
+  /** The app has no art for the table: asks the user to download it. */
+  needProps(): void;
   fromC3(b: Box): Rect;
   post(path: string, body: unknown): Promise<{ status: number }>;
   get(path: string): Promise<{ status: number; body: Record<string, unknown> | null }>;
@@ -63,7 +65,7 @@ interface CardTableOptions {
 
 const CLOSE_SENDS = 4, CLOSE_RETRY_MS = 500;
 
-type Why = 'noCharacter' | 'noProps' | 'unsupported' | 'busy' | 'unknown';
+type Why = 'noCharacter' | 'unsupported' | 'busy' | 'unknown';
 const notOpened = (why: Why) => i18n.t('appMain:desktop.tableNotOpened', { why: i18n.t(`appMain:desktop.tableWhy.${why}`) });
 
 export class CardTable {
@@ -107,13 +109,13 @@ export class CardTable {
       return;
     }
     // A refused open ends the table here too: a close still on its way is stale and would leave the overlay up.
-    const refuse = (reason: string, why: Why) => {
+    const refuse = (reason: string, tell: () => void) => {
       this.end();
       answer({ ok: false, reason });
-      this.o.notify(notOpened(why));
+      tell();
     };
-    if (this.o.character() === null) return refuse('the card table cannot open: she has no character', 'noCharacter');
-    if (this.o.props() === null) return refuse('the card table cannot open: the app has no card table props package (cardtable.acchar)', 'noProps');
+    if (this.o.character() === null) return refuse('the card table cannot open: she has no character', () => this.o.notify(notOpened('noCharacter')));
+    if (this.o.props() === null) return refuse('the card table cannot open: the app has no card table props package (cardtable.acchar)', () => this.o.needProps());
     const opened = (r: CommandResult, ack: C3Message | null) => {
       answer(r);
       if (turn !== this.turn) return;
@@ -134,7 +136,7 @@ export class CardTable {
       this.waiting = false;
       this.table = true;
       this.seat = null;
-      if (!this.o.link.sendRoom({ open: true }, opened)) refuse('unsupported', 'unsupported');
+      if (!this.o.link.sendRoom({ open: true }, opened)) refuse('unsupported', () => this.o.notify(notOpened('unsupported')));
     });
   };
 

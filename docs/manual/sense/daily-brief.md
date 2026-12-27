@@ -8,11 +8,11 @@ target: {"page":"features","item":"plugins.daily_brief"}
 related: screen-awareness, coding-sessions, review, usage-cap
 ---
 
-每天写一份日报，每周写一份周报，告诉你前一天、上一周做了什么，下一步可以做什么。写日报默认关着。同一页还有你和她这一天的统计，不用打开它也一直能看，不花额度。
+每天写一份日报，每周写一份周报，告诉你前一天、上一周做了什么，下一步可以做什么。写日报默认关着。同一页还有你和她这一天的统计，不用打开它也一直能看，不花额度。写简报要用 AI 引擎，所以要先开着[AI 对话](app:features/plugins.light_ai)。
 
 ## 打开它
 
-1. 在[每日简报](app:overview)页右下角点「开启日报」，或在[功能 › 每日简报](app:features/plugins.daily_brief)点「开启」，等几秒。
+1. 在[每日简报](app:overview)页右下角点「开启日报」，或在[功能 › 每日简报](app:features/plugins.daily_brief)打开开关，等几秒。
 2. 功能详情的「设置」里有「启用每周简报」和「简报生成时间」。把[简报生成时间](app:features/briefHour)改成你通常开着电脑的钟点。默认 09:00。
 3. 打开主窗口的[每日简报](app:overview)。右下角写着「将于 09:00 生成」这样的字，就设好了。
 
@@ -79,7 +79,7 @@ related: screen-awareness, coding-sessions, review, usage-cap
 
 ## 关掉它
 
-在[功能 › 每日简报](app:features/plugins.daily_brief)点「关闭」，马上生效。她不再写日报和周报，[项目](review.md)会停用。统计照样能看。
+在[功能 › 每日简报](app:features/plugins.daily_brief)关上开关，马上生效。她不再写日报和周报，[项目](review.md)会停用。统计照样能看。
 
 ## 常见问题
 

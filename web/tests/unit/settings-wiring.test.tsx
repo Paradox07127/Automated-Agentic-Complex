@@ -375,8 +375,8 @@ it('asks before 智能体会话 goes off, counting what its reading deletes, the
     </InFeatures>,
   );
   const panel = await screen.findByRole('complementary');
-  const toggle = () => within(panel).getByRole('button', { name: '关闭' });
-  await within(panel).findByRole('button', { name: '关闭' });
+  const toggle = () => within(panel).getByRole('switch', { name: '智能体会话' });
+  await within(panel).findByRole('switch', { name: '智能体会话' });
   await click(toggle());
   let dialog = await screen.findByRole('alertdialog');
   expect(preview).toHaveBeenCalledWith('agent_sessions');

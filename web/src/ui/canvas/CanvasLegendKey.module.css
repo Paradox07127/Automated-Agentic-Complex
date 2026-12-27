@@ -1,0 +1,91 @@
+.box {
+  position: relative;
+}
+
+.key {
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: var(--plate);
+  box-shadow: inset 0 0 0 var(--ef-lw-hair) var(--ef-cv-hud-ring);
+  color: var(--ef-cv-white);
+  font: var(--ef-fw-bold) var(--ef-fs-body) / 1 var(--ef-font-num);
+}
+
+/* InfoTip's ringed i. */
+.key > span {
+  display: grid;
+  place-items: center;
+  box-sizing: border-box;
+  width: 15px;
+  height: 15px;
+  padding-top: 1px;
+  border: 1px solid currentColor;
+  border-radius: 50%;
+  font-size: var(--ef-fs-micro);
+}
+
+.key:hover {
+  background:
+    linear-gradient(var(--ef-slab), var(--ef-slab)),
+    var(--plate);
+}
+
+.list {
+  --badge: 18px;
+  --line: 8px;
+  position: absolute;
+  right: 0;
+  bottom: 40px;
+  z-index: 1;
+  display: grid;
+  gap: 9px;
+  width: max-content;
+  max-width: 340px;
+  padding: var(--ef-sp-16) var(--ef-sp-20);
+  border-radius: var(--ef-r-g4);
+  background: var(--ef-surface-1);
+  box-shadow:
+    inset 0 0 0 var(--ef-lw-hair) var(--ef-slab-rim),
+    var(--ef-shadow-node);
+  color: var(--ef-text-1);
+  font: var(--ef-fw-regular) var(--ef-fs-body) / 1.3 var(--ef-font-sans);
+}
+
+.list > hr {
+  width: 100%;
+  height: var(--ef-lw-hair);
+  margin: var(--ef-sp-2) 0;
+  border: 0;
+  background: var(--ef-slab-rim);
+}
+
+.entry {
+  display: grid;
+  grid-template-columns: 30px minmax(0, 1fr);
+  gap: var(--ef-sp-12);
+  align-items: center;
+  justify-items: center;
+  min-height: 20px;
+}
+
+.entry > :last-child {
+  justify-self: start;
+}
+
+.line {
+  width: 30px;
+  height: 16px;
+  overflow: visible;
+}
+
+.join {
+  width: 13px;
+  height: 13px;
+  rotate: 45deg;
+  box-shadow: inset 0 0 0 2.5px var(--ef-tree-ready);
+}

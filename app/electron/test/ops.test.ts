@@ -246,7 +246,7 @@ test('each saved switch reaches the running agentd and renderer, or the save say
 test('a setting saved while agentd starts is no failure, as agentd reads it when it is ready, and one that is ready already hears of it', async (t) => {
   const heard: string[] = [];
   const call = caller(opsContext(scratch(t), { agentd: fakeAgentd((_m, path) => { heard.push(path); return { status: 503 }; }), supervisor: supervisor({ state: () => ({ kind: 'starting' }) }) }));
-  assert.deepEqual(await call('settings.save', { 'plugins.card_game': true }), { restart: 'none', values: { 'plugins.card_game': true }, notApplied: [] });
+  assert.deepEqual(await call('settings.save', { 'plugins.card_game': false }), { restart: 'none', values: { 'plugins.card_game': false }, notApplied: [] });
   assert.deepEqual(heard, ['/settings/changed']);
 });
 

@@ -304,6 +304,18 @@ for (const id of ['service.motion', 'service.mocap']) {
     await t.settled();
     assert.deepEqual([t.sent, t.state.shown], [[`install ${id} 1.2.0`], {}]);
   });
+  test(`the feature that waits for ${id} is turned on once it is installed, also when the app quit in between`, async () => {
+    const on = { 'plugins.motion_capture': true };
+    const t = app([offer(id, '1.2.0')], () => t.job(id, { state: 'done' }), { wishes: {}, config: {} });
+    await t.run();
+    t.installs.install(id, on);
+    await t.settled();
+    assert.deepEqual([t.sent, t.state.shown], [[`install ${id} 1.2.0`, `save ${JSON.stringify(on)}`, 'recompose plugins.motion_capture'], {}]);
+    const later = app([offer(id, '1.2.0')], () => {}, { wishes: { [id]: on }, config: {} });
+    later.body.store.installed.push(stored(id, '1.2.0'));
+    await later.run();
+    assert.deepEqual(later.sent, [`save ${JSON.stringify(on)}`, 'recompose plugins.motion_capture']);
+  });
 }
 
 test('the motion model chosen with its download is used once that is installed, and agentd goes on', async () => {

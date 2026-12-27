@@ -22,8 +22,8 @@ SHAPE = {"type": "array", "items": strict(
     entries={"type": "array", "items": {"type": "string", "pattern": rf"^({'|'.join(PLACES)})\.."}},
     # Grants the plug-in cannot work without, and grants one of its actions asks for when first used.
     permissions=TEXTS, asks_permissions=TEXTS,
-    # requires: "a|b" when either plug-in running is enough.
-    required_services=TEXTS, requires=TEXTS,
+    # requires: "a|b" when either plug-in running is enough. works_with: plug-ins it does more with, each pair on one side only.
+    required_services=TEXTS, requires=TEXTS, works_with=TEXTS,
     # "model_partial": runs here, some of its parts use the model; "local_or_service": runs here unless the user picks a
     # service of their own.
     cost={"enum": ["none", "model", "model_high", "own_account", "local", "service", "model_partial", "local_or_service"]},
@@ -45,6 +45,9 @@ def problems(plugins):
         out += [f"{field}: {item} is another plug-in's already" for item in repeated(items)]
     out += [f"{plugin['id']}: requires: {item} is itself or no plug-in" for plugin in plugins
             for item in "|".join(plugin["requires"]).split("|") if item and (item not in ids or item == plugin["id"])]
+    pairs = [" ".join(sorted((plugin["id"], other))) for plugin in plugins for other in plugin["works_with"]]
+    out += [f"works_with: {pair}: repeated, itself or no plug-in" for pair in pairs
+            if pairs.count(pair) > 1 or len(set(pair.split()) & set(ids)) < 2]
     return out
 
 

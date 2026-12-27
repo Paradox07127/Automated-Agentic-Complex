@@ -1,4 +1,4 @@
-/* Viewport: clips, never scrolls (a focused node off screen must not scroll it); the world is moved by one transform.
+/* Viewport: .clip clips, never scrolls (a focused node off screen must not scroll it); the world is moved by one transform.
    Its height is the parent's. */
 .root {
   /* The legend's and the zoom bar's ground, solid: nodes pass under them. */
@@ -6,7 +6,6 @@
   position: relative;
   width: 100%;
   height: 100%;
-  overflow: clip;
   background: var(--ef-canvas);
   cursor: grab;
   touch-action: none;
@@ -15,10 +14,6 @@
 
 .root[data-panning] {
   cursor: grabbing;
-}
-
-.root[data-look='tree'] {
-  container: tree / inline-size;
 }
 
 /* Something from outside is dragged over and can be dropped. */
@@ -32,11 +27,18 @@
    with the world without a layer of its own. */
 .ground {
   position: absolute;
-  inset: 0;
+  /* --ground-rise: how far it runs on over the canvas's top edge. */
+  inset: calc(-1 * var(--ground-rise, 0px)) 0 0;
   pointer-events: none;
 }
 
-:global(html[data-kit]) .ground[data-ground='dots'] {
+.clip {
+  position: absolute;
+  inset: 0;
+  overflow: clip;
+}
+
+:global(html[data-kit]) .ground {
   opacity: 0.19;
   background:
     url('/game-ui/kit/deco_04.png') var(--gx) var(--gy) / calc(256px * var(--gz)) calc(256px * var(--gz)),
@@ -44,21 +46,11 @@
     linear-gradient(90deg, color-mix(in srgb, var(--ef-text-2) 32%, transparent) 1px, transparent 1px) var(--gx) var(--gy) / calc(140px * var(--gz)) calc(140px * var(--gz));
 }
 
-:global(html[data-kit]) .ground[data-ground='hatch'] {
-  opacity: 0.035;
-  background: url('/game-ui/kit/deco_factechtree_line_bg.png') var(--gx) var(--gy) / calc(112px * var(--gz)) calc(112px * var(--gz));
-}
-
 .world {
   position: absolute;
   left: 0;
   top: 0;
   transform-origin: 0 0;
-}
-
-/* With a node selected (focusWires), the wires that do not touch it step back. */
-.world[data-dim] [data-wire]:not([data-hot], [data-picked]) {
-  opacity: 0.28;
 }
 
 .foot {
@@ -74,58 +66,34 @@
   pointer-events: auto;
 }
 
-/* One line high: words wider than the room left wrap whole under the empty first item, out of sight. */
-.hint {
-  flex: 1 1 0;
-  display: flex;
-  flex-wrap: wrap;
-  row-gap: var(--ef-sp-4);
-  min-width: 0;
-  height: calc(1em + var(--ef-sp-4));
-  margin-bottom: var(--ef-sp-4);
-  padding: var(--ef-sp-2) 0;
-  overflow: hidden;
-  color: var(--ef-k-w60);
-  font: var(--ef-fw-regular) var(--ef-fs-caption) / 1 var(--ef-font-sans);
-  white-space: nowrap;
-}
-
-.hint::before {
-  content: '';
-  height: 1em;
-}
-
-.hint > span {
-  margin: 0 var(--ef-sp-8) 0 var(--ef-sp-24);
-}
-
-:global([data-theme='light']) .hint {
-  color: var(--ef-text-2);
-}
-
 .dock {
-  display: grid;
+  display: flex;
+  gap: var(--ef-sp-8);
   margin-left: auto;
-  justify-items: end;
-  gap: var(--ef-sp-10);
   cursor: default;
+}
+
+:global(html[data-kit]) .root[data-look='tree'] .ground {
+  opacity: 0.1;
+}
+
+/* A dragged node's links are drawn again once it is let go. */
+.root[data-dragging] :global([data-link]) {
+  visibility: hidden;
 }
 
 .legend {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  /* 14 on the board; 2 less absorbs the 12 px text floor (11.5 there), so the capsule keeps its length. */
-  gap: var(--ef-sp-4) var(--ef-sp-12);
-  /* Left of the zoom bar and minimap column (about 240 px wide); past that it wraps into more rows,
-     and an entry longer than the whole capsule wraps its words. */
-  max-width: calc(100% - 260px);
-  min-height: 30px;
-  padding: var(--ef-sp-6) var(--ef-sp-12);
-  border-radius: var(--ef-r-15);
-  background: var(--plate);
-  box-shadow: inset 0 0 0 var(--ef-lw-hair) var(--ef-cv-hud-ring);
-  color: color-mix(in srgb, var(--ef-cv-white) 80%, transparent);
+  /* 12 on the board; 1 less absorbs the 12 px text floor (11.5 there), so the bar keeps its length. */
+  gap: var(--ef-sp-4) var(--ef-sp-11);
+  /* Left of the minimap; past that it wraps into more rows, and an entry longer than the whole bar wraps its words. */
+  max-width: calc(100% - 156px);
+  min-height: 22px;
+  padding: var(--ef-sp-2) var(--ef-sp-12);
+  background: var(--ef-cv-hud);
+  color: color-mix(in srgb, var(--ef-cv-white) 62%, transparent);
   font: var(--ef-fw-regular) var(--ef-fs-caption) / normal var(--ef-font-sans);
   cursor: default;
 }
@@ -133,13 +101,13 @@
 .entry {
   display: flex;
   align-items: center;
-  gap: var(--ef-sp-6);
+  gap: var(--ef-sp-5);
   max-width: 100%;
 }
 
 .mark {
   flex: none;
-  width: 22px;
+  width: 18px;
   height: 0;
   border-top: 2px dashed var(--ef-g-state-closed);
 }
@@ -171,7 +139,7 @@
 .mark[data-mark='tone'] {
   width: 8px;
   height: 8px;
-  margin: 0 var(--ef-sp-1);
+  margin: 0;
   border: 0;
   background: var(--tone);
   transform: rotate(45deg);
@@ -203,55 +171,4 @@
 
 .root[data-look='editor'] .foot {
   inset: auto var(--ef-sp-12) var(--ef-sp-10);
-}
-
-.root[data-look='editor'] .legend {
-  /* 12 on the board; 1 less absorbs the 12 px text floor (11.5 there), so the bar keeps its length. */
-  gap: var(--ef-sp-4) var(--ef-sp-11);
-  max-width: calc(100% - 156px);
-  min-height: 22px;
-  padding: var(--ef-sp-2) var(--ef-sp-12);
-  border-radius: 0;
-  background: var(--ef-cv-hud);
-  box-shadow: none;
-  color: color-mix(in srgb, var(--ef-cv-white) 62%, transparent);
-}
-
-.root[data-look='editor'] .entry {
-  gap: var(--ef-sp-5);
-}
-
-.root[data-look='editor'] .mark[data-mark='tone'] {
-  margin: 0;
-}
-
-.root[data-look='editor'] .mark:is([data-mark='lit'], [data-mark='off'], [data-mark='missing'], [data-mark='hard']) {
-  width: 18px;
-}
-
-@container tree (max-width: 439px) {
-  .foot {
-    inset-inline: var(--ef-sp-8);
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) auto;
-    gap: var(--ef-sp-6);
-  }
-
-  .legend {
-    max-width: 100%;
-    padding-inline: var(--ef-sp-6);
-  }
-
-  .hint {
-    display: none;
-  }
-
-  .dock {
-    display: contents;
-  }
-
-  .dock > [data-stub='CanvasZoomBar'] {
-    grid-column: 1 / -1;
-    justify-self: center;
-  }
 }

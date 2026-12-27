@@ -21,6 +21,7 @@ export const PLUGINS = [
     ],
     "required_services": [],
     "requires": [],
+    "works_with": [],
     "cost": "model",
     "outbound": [
       "kernel"
@@ -61,6 +62,10 @@ export const PLUGINS = [
       "tts_breeze"
     ],
     "requires": [],
+    "works_with": [
+      "light_ai",
+      "screen_live"
+    ],
     "cost": "local_or_service",
     "outbound": [
       "tts"
@@ -98,6 +103,9 @@ export const PLUGINS = [
     "requires": [
       "light_ai"
     ],
+    "works_with": [
+      "coding_sessions"
+    ],
     "cost": "model",
     "outbound": [
       "kernel",
@@ -131,6 +139,7 @@ export const PLUGINS = [
     "requires": [
       "light_ai|screen_live"
     ],
+    "works_with": [],
     "cost": "model_high",
     "outbound": [
       "kernel",
@@ -161,6 +170,9 @@ export const PLUGINS = [
       "motion"
     ],
     "requires": [],
+    "works_with": [
+      "motion_capture"
+    ],
     "cost": "service",
     "outbound": [
       "motion"
@@ -196,6 +208,7 @@ export const PLUGINS = [
       "mocap"
     ],
     "requires": [],
+    "works_with": [],
     "cost": "service",
     "outbound": [
       "mocap"
@@ -226,6 +239,7 @@ export const PLUGINS = [
     "asks_permissions": [],
     "required_services": [],
     "requires": [],
+    "works_with": [],
     "cost": "local",
     "outbound": [],
     "shell": {
@@ -237,7 +251,7 @@ export const PLUGINS = [
   },
   {
     "id": "card_game",
-    "default": false,
+    "default": true,
     "restart": "none",
     "icon": "grid",
     "section": "create",
@@ -249,6 +263,7 @@ export const PLUGINS = [
     "asks_permissions": [],
     "required_services": [],
     "requires": [],
+    "works_with": [],
     "cost": "model_partial",
     "outbound": [
       "kernel"
@@ -277,6 +292,7 @@ export const PLUGINS = [
     ],
     "required_services": [],
     "requires": [],
+    "works_with": [],
     "cost": "none",
     "outbound": [
       "agent_sessions"
@@ -309,6 +325,7 @@ export const PLUGINS = [
     "requires": [
       "light_ai"
     ],
+    "works_with": [],
     "cost": "model",
     "outbound": [
       "kernel",
@@ -345,6 +362,7 @@ export const PLUGINS = [
     "requires": [
       "light_ai"
     ],
+    "works_with": [],
     "cost": "model",
     "outbound": [
       "shot",
@@ -383,6 +401,7 @@ export const PLUGINS = [
     ],
     "required_services": [],
     "requires": [],
+    "works_with": [],
     "cost": "model_high",
     "outbound": [
       "collaboration"
@@ -415,6 +434,7 @@ export const PLUGINS = [
     ],
     "required_services": [],
     "requires": [],
+    "works_with": [],
     "cost": "model_partial",
     "outbound": [
       "activity",
@@ -455,7 +475,15 @@ export const PLUGINS = [
     "permissions": [],
     "asks_permissions": [],
     "required_services": [],
-    "requires": [],
+    "requires": [
+      "light_ai"
+    ],
+    "works_with": [
+      "personal_agent",
+      "screen_reading",
+      "screen_awareness",
+      "coding_sessions"
+    ],
     "cost": "model",
     "outbound": [
       "kernel"

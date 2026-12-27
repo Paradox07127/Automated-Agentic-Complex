@@ -41,3 +41,46 @@
 .join[data-lit] .label {
   color: var(--ef-accent-text);
 }
+
+/* A tree's: the word inside a larger diamond, which the wires run into. */
+:global([data-look='tree']) .join {
+  display: grid;
+  place-items: center;
+}
+
+:global([data-look='tree']) .join::before {
+  inset: -1.5px;
+  border: 0;
+  background: var(--ef-canvas);
+  box-shadow: inset 0 0 0 2.5px var(--ef-tree-ready);
+}
+
+:global([data-look='tree']) .join[data-state='lit']::before {
+  background: var(--ef-tree-flow);
+  box-shadow: inset 0 0 0 1.5px var(--ef-tree-pipe);
+}
+
+:global([data-look='tree']) .join[data-state='wait']::before {
+  background: var(--ef-g-reddot);
+  box-shadow: inset 0 0 0 1.5px var(--ef-tree-pipe);
+}
+
+:global([data-look='tree']) .join[data-far] {
+  opacity: 0.4;
+}
+
+:global([data-look='tree']) .label {
+  position: relative;
+  inset: auto;
+  translate: none;
+  height: auto;
+  padding: 0;
+  background: none;
+  box-shadow: none;
+  color: var(--ef-text-1);
+  font: var(--ef-fw-bold) var(--ef-fs-caption) / 1 var(--ef-font-sans);
+}
+
+:global([data-look='tree']) .join:is([data-state='lit'], [data-state='wait']) .label {
+  color: var(--ef-on-accent);
+}

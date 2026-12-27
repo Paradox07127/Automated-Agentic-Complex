@@ -84,7 +84,7 @@ export const TOURS: readonly GuideTour[] = [
     page: 'features',
     steps: [
       { target: 'features-canvas', speaker: 'her' },
-      { target: 'features-detail', speaker: 'tip' },
+      { target: 'features-detail', speaker: 'tip', at: { page: 'features', item: 'plugins.light_ai' } },
     ],
   }),
   tour({

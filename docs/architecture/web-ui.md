@@ -263,10 +263,10 @@ scripts/    i18n.mjs  i18n-types.mjs  route-contract.ts
 
 ### `pages/features/`（功能）
 
-- 作用：所有插件画在一张画布上，分区排列，前置条件用连线表示，旁边是详情。拖开的位置存在 localStorage `ef.features.places`。
+- 作用：所有插件画成一棵科技树：位置由 `graph.ts` 按窗口大小算出，前置条件用连线表示，`plugins.json` 的 `works_with`（配合使用）在指到或选中时用虚线表示；旁边是详情，窗口窄时盖住整页，也可以展开。拖开的卡片存在 localStorage `ef.features.moved`，「精简 / 详细」存在 `ef.features.text`。
 - 入口：`main.html#/features`；`order` 75，快捷键 `⌘6`。
 - 数据：agentd `POST /plugins`、`POST /plugins/install`、`POST /plugins/install/:token`、`PUT /plugins/:id`、`DELETE /plugins/:id`；`/character/runtime` 经 `pages/settings`（`SettingsBody`、`useSettings`）；插件表经 `shell/pluginTable.ts` 读 `/plugins`；桥 `desktop.onState`、`logs.sources`、`files.pickFile`、`files.pickFolder`。
-- 测试：单测 `features-detail`、`features-user-plugins`、`power-pages`；e2e `keyboard`；`e2e:smoke`。
+- 测试：单测 `feature-graph`、`features-detail`、`features-user-plugins`、`power-pages`；e2e `keyboard`；`e2e:smoke`。
 
 ### `pages/home/`（主页）
 
@@ -442,7 +442,7 @@ scripts/    i18n.mjs  i18n-types.mjs  route-contract.ts
 
 ### `ui/`
 
-- 作用：基础组件（`ui/index.ts`，如 `Btn`、`Dialog`、`Field`、`Menu`、`Select`、`Table`、`Tabs`、`Toast`）。子目录 `ui/game` 是游戏式部件，`ui/canvas` 是画布、节点、连线、小地图和缩放条，`ui/fx` 是动效。另有钩子 `useRegion`、`useCountdown` 和折叠块 `Fold`。只有一个页面用的部件写在那个页面的目录里。
+- 作用：基础组件（`ui/index.ts`，如 `Btn`、`Dialog`、`Field`、`Menu`、`Select`、`Table`、`Tabs`、`Toast`）。子目录 `ui/game` 是游戏式部件，`ui/canvas` 是画布、节点、连线、图例、小地图和缩放条，`ui/fx` 是动效。另有钩子 `useRegion`、`useCountdown` 和折叠块 `Fold`。只有一个页面用的部件写在那个页面的目录里。
 - 入口：库，从 `ui/index.ts`、`ui/game/index.ts`、`ui/canvas/index.ts`、`ui/fx/index.ts` 导入。
 - 数据：不调 agentd，也不调桥。`Fold` 把展开状态存在 sessionStorage `ef.fold:<页面><id>`。
 - 测试：单测 `ui-controls`、`ui-overlays`、`region`、`orbit-pad`、`canvas-interaction`、`game-kit`、`shared-frame`、`settings-controls`；e2e `light-text`；`npm run check`。

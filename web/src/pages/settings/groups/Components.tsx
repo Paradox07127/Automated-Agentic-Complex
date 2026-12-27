@@ -308,6 +308,12 @@ export const SERVICE_NOTES = {
   mocap: ['mocap.needs', 'mocap.place', 'mocap.local', 'mocap.licence'],
 } as const satisfies Record<AppService, readonly string[]>;
 
+/** What an install or update of service `id`'s component downloads and needs. */
+export const serviceNotes = (id: AppService, offered: WireComponentEntry | null): string[] => [
+  ...(offered !== null ? [i18next.t('settingsGroups:components.mocap.size', { download: sizeText(offered.bytes), disk: sizeText(offered.installed_bytes) })] : []),
+  ...SERVICE_NOTES[id].map((note) => i18next.t(`settingsGroups:components.${note}`)),
+];
+
 /** The row of service `id`'s component on its card. An install or update first lists what it downloads and needs; with nothing to install, why. */
 export function ServiceComponentLine({ c, id }: { c: Components; id: AppService }) {
   const { t } = useTranslation('settingsGroups');
@@ -322,10 +328,7 @@ export function ServiceComponentLine({ c, id }: { c: Components; id: AppService 
         onInstall={id === 'motion' ? () => setPicking(true) : undefined}
         confirm={(what, onConfirm) => ({
           title: t('components.mocap.title', { what }),
-          list: [
-            ...(row.offered !== null ? [t('components.mocap.size', { download: sizeText(row.offered.bytes), disk: sizeText(row.offered.installed_bytes) })] : []),
-            ...SERVICE_NOTES[id].map((note) => t(`components.${note}`)),
-          ],
+          list: serviceNotes(id, row.offered),
           confirmLabel: t(`components.${id}.go`),
           onConfirm,
         })}

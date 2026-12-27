@@ -5,16 +5,16 @@ import { del, put, seg } from '../../bridge/agentd';
 import { codeText, explain } from '../../domain/errorText';
 import { localized, offWhy, PLUGIN_TABLE_KEY, type UserPlugin, type UserPluginSetting } from '../../shell/pluginTable';
 import { Confirm } from '../../shell/feedback';
-import { unmet } from '../../shell/switches';
+import { prerequisiteReason, unmet } from '../../shell/switches';
 import { toast } from '../../shell/toast';
-import { Btn, Field, KV, Pill, Select, SRow, StatusTag, Switch } from '../../ui';
-import { FeatureIcon } from '../../ui/game';
+import { Btn, Field, Select, SRow, Switch } from '../../ui';
 import { useSettings } from '../settings/ctx';
 import { SettleSlider } from '../settings/SettleSlider';
 import { costText, effectOf, entriesOf, iconOf, nameOf, outboundOf, type FeatureEntry } from './entries';
-import { PermNeed } from './Detail';
+import { MateChip, PermNeed } from './Detail';
+import { DetailFrame, Part, type FrameState } from './DetailFrame';
 import { PluginForm } from './PluginForm';
-import { TAG_TONE, type FeatureGraph, type FeatureItem } from './graph';
+import type { FeatureGraph, FeatureItem } from './graph';
 import styles from './board.module.css';
 
 /**
@@ -80,12 +80,13 @@ interface PluginDetailProps {
   graph: FeatureGraph;
   items: readonly FeatureItem[];
   on: (id: string) => boolean;
+  frame: FrameState;
   onPick: (id: string) => void;
   onRemoved: () => void;
 }
 
 /** What it needs, sends and costs is as agentd works it out from its inputs; each change takes effect at once. */
-export function PluginDetail({ entry, graph, items, on, onPick, onRemoved }: PluginDetailProps) {
+export function PluginDetail({ entry, graph, items, on, frame, onPick, onRemoved }: PluginDetailProps) {
   const { t } = useTranslation(['userPlugins', 'settings', 'common']);
   const p = entry.user;
   const { perms, runtime, goRow } = useSettings();
@@ -94,7 +95,6 @@ export function PluginDetail({ entry, graph, items, on, onPick, onRemoved }: Plu
   const [removing, setRemoving] = useState(false);
   const [editing, setEditing] = useState(false);
   const name = nameOf(p.id, p);
-  const state = graph.nodes.find((n) => n.id === p.id)!.state;
   const broken = p.state === 'broken';
   const remove = async () => {
     setRemoving(true);
@@ -114,58 +114,29 @@ export function PluginDetail({ entry, graph, items, on, onPick, onRemoved }: Plu
   const blocked = p.on && (p.state === 'missing_account' || p.state === 'missing_prerequisite') ? offWhy(p) : null;
 
   const lacks = unmet(p.requires, on);
-  const need: Array<{ key: string; value: ReactNode }> = [
-    {
-      key: t('detail.from'),
-      value: [t(p.prompt == null ? 'install.file' : 'detail.made'), p.author, p.version].filter((x): x is string => !!x).map((x) => (
-        <span key={x} className={styles.chip}>
-          {x}
-        </span>
-      )),
-    },
-  ];
-  if (p.requires.length)
-    need.push({
-      key: t('settings:featureBoard.needs'),
-      // Of the alternatives the one that runs, else the first: what turning it on would need.
-      value: p.requires.flatMap((r) => {
-        const alts = r.split('|').filter((a) => items.some((it) => it.id === a));
-        const a = alts.find(on) ?? alts[0];
-        return a
-          ? [
-              <span key={r} className={styles.alts} data-miss={lacks.includes(r) || undefined}>
-                <button type="button" className={styles.chip} data-on={on(a) || undefined} onClick={() => onPick(a)}>
-                  {nameOf(a)}
-                </button>
-              </span>,
-            ]
-          : [];
-      }),
-    });
+  // Of the alternatives the one that runs, else the first: what turning it on would need.
+  const needs = p.requires.flatMap((r) => {
+    const alts = r.split('|').filter((a) => items.some((it) => it.id === a));
+    return alts.find(on) ?? alts[0] ?? [];
+  });
   const permRows = p.permissions.flatMap((kind) => {
     const row = perms.find((r) => r.kind === kind);
     return row && row.state !== 'unsupported' ? [<PermNeed key={kind} row={row} />] : [];
   });
-  const [icon, size] = iconOf(entry.icon);
-  const entries = entriesOf(entry);
 
   return (
-    <div className={styles.detail}>
-      <div className={styles.scroll}>
-        <header className={styles.dh}>
-          <FeatureIcon name={icon} src={p.icon} size={Math.round((size * 4) / 3)} tile="big" state={state} />
-          <div className={styles.dt}>
-            <h3 className={styles.dname}>
-              {name}
-              <Pill tone={TAG_TONE[state]}>{broken ? t('detail.brokenTag') : t(`settings:featureBoard.tagState.${state}`)}</Pill>
-              {blocked && <StatusTag state="blocked" label={t(`settings:feature.state.${p.state as 'missing_account' | 'missing_prerequisite'}`, { n: p.unmet.length })} />}
-            </h3>
-            <p className={styles.what}>{broken ? t('detail.broken', { reason: p.reason ?? '' }) : (p.reason === 'state_unreadable' && codeText(p.reason)) || effectOf(entry)}</p>
-          </div>
-        </header>
-        {blocked && (
-          <div className={styles.why}>
-            <span>{blocked}</span>
+    <>
+      <DetailFrame
+        {...frame}
+        name={name}
+        icon={iconOf(entry.icon)}
+        src={p.icon}
+        state={graph.nodes.find((n) => n.id === p.id)!.state}
+        what={broken ? t('detail.broken', { reason: p.reason ?? '' }) : (p.reason === 'state_unreadable' && codeText(p.reason)) || effectOf(entry)}
+        power={broken ? null : { on: p.on, disabled: busy, onChange: (next) => void save({ on: next }) }}
+        notice={blocked && (
+          <div className={styles.warn}>
+            <span>{lacks.length > 0 ? prerequisiteReason(lacks) : blocked}</span>
             {p.state === 'missing_account' && (
               <Btn variant="link" size="sm" onClick={() => goRow('kcur')}>
                 {t('settings:feature.action.account')}
@@ -173,65 +144,57 @@ export function PluginDetail({ entry, graph, items, on, onPick, onRemoved }: Plu
             )}
           </div>
         )}
-        <KV items={need} />
-
-        {!broken && (
+        links={
           <>
-            {p.prompt == null && <h4 className={styles.sec}>{t('settings:featureBoard.settings')}</h4>}
-            {p.settings.length ? (
+            {p.prompt != null && <button type="button" onClick={() => setEditing(true)}>{t('detail.edit')}</button>}
+            <button type="button" onClick={() => setAsking(true)}>{t('detail.remove')}</button>
+          </>
+        }
+        first={!broken && p.settings.length > 0 ? 'set' : 'intro'}
+        intro={
+          <>
+            <Part
+              title={t('settings:featureBoard.intro.needs')}
+              rows={[
+                { key: 'from', name: t('detail.from'), value: [t(p.prompt == null ? 'install.file' : 'detail.made'), p.author, p.version].filter(Boolean).join(' · ') },
+                ...(needs.length ? [{ key: 'needs', name: t('settings:featureBoard.needs'), value: <span className={styles.alts}>{needs.map((a) => <MateChip key={a} id={a} name={nameOf(a)} lit={on(a)} onPick={onPick} />)}</span> }] : []),
+                ...(broken ? [] : [{ key: 'perm', name: t('settings:featureBoard.perm'), value: permRows.length ? <span className={styles.alts}>{permRows}</span> : t('settings:featureBoard.permNone') }]),
+              ]}
+            />
+            {!broken && (
+              <>
+                <Part
+                  title={t('settings:featureBoard.intro.send')}
+                  end={<small>{t('detail.computed')}</small>}
+                  rows={[
+                    { key: 'sends', name: t('settings:featureBoard.sends'), value: outboundOf(p).join(t('listSep')) },
+                    { key: 'cost', name: t('settings:featureBoard.cost'), value: costText(p.cost, runtime) },
+                  ]}
+                />
+                <Part title={t(p.on ? 'settings:featureBoard.where' : 'settings:featureBoard.whereOff')} rows={entriesOf(entry).map((e, i) => ({ key: String(i), name: e.place, value: e.what }))} />
+              </>
+            )}
+          </>
+        }
+        settings={
+          <>
+            {p.settings.length > 0 ? (
               <div className={styles.rows}>
                 {p.settings.map((row) => (
                   <SettingRow key={row.key} row={row} disabled={!p.on} onSave={(value) => save({ settings: { [row.key]: value } })} />
                 ))}
               </div>
             ) : (
-              p.prompt == null && <p className={styles.none}>{t('settings:featureBoard.noSettings')}</p>
+              <p className={styles.none}>{t('settings:featureBoard.noSettings')}</p>
             )}
-            {p.skipped.length > 0 && <KV items={p.skipped.map((s) => ({ key: localized(s.name), value: <span title={s.reason}>{t('detail.newer')}</span> }))} />}
-            {entries.length > 0 && (
-              <>
-                <h4 className={styles.sec}>{t(p.on ? 'settings:featureBoard.where' : 'settings:featureBoard.whereOff')}</h4>
-                <KV dim={!p.on} items={entries.map((e) => ({ key: e.place, value: e.what }))} />
-              </>
-            )}
-            <h4 className={styles.sec}>
-              {t('settings:featureBoard.facts')}
-              <small>{t('detail.computed')}</small>
-            </h4>
-            <KV
-              items={[
-                { key: t('settings:featureBoard.perm'), value: permRows.length ? permRows : t('settings:featureBoard.permNone') },
-                { key: t('settings:featureBoard.sends'), value: outboundOf(p).join(t('listSep')) },
-                { key: t('settings:featureBoard.cost'), value: costText(p.cost, runtime) },
-              ]}
-            />
+            <Part title={t('detail.skipped')} rows={p.skipped.map((s, i) => ({ key: String(i), name: localized(s.name), value: <span title={s.reason}>{t('detail.newer')}</span> }))} />
           </>
-        )}
-      </div>
-      <div className={styles.act}>
-        <Btn size="sm" variant="secondary" onClick={() => setAsking(true)}>
-          {t('detail.remove')}
-        </Btn>
-        {p.prompt != null && (
-          <Btn size="sm" variant="secondary" onClick={() => setEditing(true)}>
-            {t('detail.edit')}
-          </Btn>
-        )}
-        {!broken &&
-          (p.on ? (
-            <Btn variant="secondary" size="lg" minWidth={180} tail="close" disabled={busy} onClick={() => void save({ on: false })}>
-              {t('settings:featureBoard.turnOff')}
-            </Btn>
-          ) : (
-            <Btn variant="primary" size="lg" minWidth={180} disabled={busy} onClick={() => void save({ on: true })}>
-              {t('settings:featureBoard.turnOn')}
-            </Btn>
-          ))}
-      </div>
+        }
+      />
       {editing && <PluginForm plugin={p} on={on} onClose={() => setEditing(false)} onSaved={() => setEditing(false)} />}
       {asking && (
         <Confirm danger tail="del" busy={removing} title={t('detail.removeTitle', { name })} note={t('detail.removeBody')} confirmLabel={t('detail.removeConfirm')} onCancel={() => setAsking(false)} onConfirm={() => void remove()} />
       )}
-    </div>
+    </>
   );
 }

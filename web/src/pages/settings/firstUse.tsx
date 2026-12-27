@@ -3,18 +3,19 @@
 import type { ReactNode } from 'react';
 import { getBridge } from '../../bridge';
 import { get, post } from '../../bridge/agentd';
-import { CARD_TABLE, offerOf, refusalOf, type StartInstalls, VOICE_ENGINE, type WireComponentEntry, type WireComponentIndex, type WireComponentJob, type WireComponents } from '../../../../protocol/ui-bridge/components.mts';
+import { type AppService, CARD_TABLE, offerOf, refusalOf, SERVICE_COMPONENT, type StartInstalls, VOICE_ENGINE, type WireComponentEntry, type WireComponentIndex, type WireComponentJob, type WireComponents } from '../../../../protocol/ui-bridge/components.mts';
 import i18next from '../../i18n';
 import { toast } from '../../shell/toast';
 import { Btn } from '../../ui';
 import { failure } from './api';
 import type { Vals } from './fields';
-import { type FirstUse, JobCtl, nameOf, readInUse, reasonText, setFirstUse, sizeText, useFirstUses } from './groups/Components';
+import { type FirstUse, JobCtl, nameOf, readInUse, readServiceSetup, reasonText, serviceNotes, setFirstUse, sizeText, useFirstUses } from './groups/Components';
 import type { ConfirmSpec } from '../../shell/feedback';
 import { SetRow } from './SetRow';
 import styles from './groups/Components.module.css';
 
-type FirstUseId = typeof VOICE_ENGINE | typeof CARD_TABLE;
+export type FirstUseId = typeof VOICE_ENGINE | typeof CARD_TABLE | (typeof SERVICE_COMPONENT)[AppService];
+const serviceOf = (id: FirstUseId) => (Object.keys(SERVICE_COMPONENT) as AppService[]).find((s) => SERVICE_COMPONENT[s] === id);
 const titleOf = (id: FirstUseId) => nameOf(id)!;
 
 const unavailable = (reason: string, final = false): FirstUse => ({ job: null, note: i18next.t('settingsGroups:components.firstUse.unavailable', { reason }), final });
@@ -73,10 +74,20 @@ function cancel(id: FirstUseId): void {
   );
 }
 
+/** Whether `id` is there or not wanted: a service of the user's own needs none, and one with no version for this computer cannot wait for it. */
+async function ready(id: FirstUseId): Promise<boolean> {
+  const service = serviceOf(id);
+  if (service) {
+    const setup = await readServiceSetup(service).catch(() => null);
+    return !setup?.app || !setup.off || setup.unpublished;
+  }
+  const used = await readInUse();
+  return !used || used.some((c) => c.id === id);
+}
+
 /** Does `now` when the app has `id`; else asks to download it, and the shell saves `changes` once it is installed. Resolves what `now` does, false after an ask. */
 export async function firstUse<T>(id: FirstUseId, ask: (spec: ConfirmSpec) => void, now: () => T | Promise<T>, changes: Vals, more?: ReactNode): Promise<T | false> {
-  const used = await readInUse();
-  if (!used || used.some((c) => c.id === id)) return now();
+  if (await ready(id)) return now();
   const at = useFirstUses.getState()[id];
   if (at && at.note === undefined) return false;
   setFirstUse(id, { job: null });
@@ -86,8 +97,10 @@ export async function firstUse<T>(id: FirstUseId, ask: (spec: ConfirmSpec) => vo
     return false;
   }
   setFirstUse(id, null);
+  const service = serviceOf(id);
   ask({
     title: i18next.t('settingsGroups:components.firstUse.title', { title: titleOf(id) }),
+    ...(service && { list: serviceNotes(service, found) }),
     note: <>{i18next.t('settingsGroups:components.firstUse.note', { size: sizeText(found.bytes) })} {more}</>,
     confirmLabel: i18next.t('settingsGroups:components.mocap.go'),
     onConfirm: () => void getBridge().components.install(id, changes).catch((e: unknown) => end(id, failedInstall(failure(e).text))),
