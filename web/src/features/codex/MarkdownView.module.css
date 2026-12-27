@@ -154,43 +154,6 @@
   margin-bottom: 0;
 }
 
-.block {
-  margin-top: 0;
-  margin-bottom: 14px;
-  background: #1f1f20;
-  color: #ededed;
-}
-
-.blockHead {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  min-height: 28px;
-  padding: 0 12px;
-  border-bottom: 1px solid #ffffff26;
-  color: #c6c6c6;
-  font-size: var(--ef-fs-caption);
-}
-
-.blockHead button {
-  padding: 2px 6px;
-  border: 0;
-  background: none;
-  color: inherit;
-  font: inherit;
-}
-
-.blockHead button:hover {
-  color: #fff;
-}
-
-.block pre {
-  margin: 0;
-  padding: 10px 12px;
-  overflow-x: auto;
-  font: var(--ef-t-mono);
-}
-
 .table {
   margin-top: 0;
   margin-bottom: 14px;

@@ -1,0 +1,57 @@
+/* In the paper's own ink, so it goes with both themes; the key stands beside the text, which never scrolls under it. */
+.frame {
+  display: flex;
+  align-items: flex-start;
+  min-width: 0;
+  margin: 6px 0 14px;
+  border: 1px solid color-mix(in srgb, currentColor 24%, transparent);
+  border-radius: 6px;
+  background: color-mix(in srgb, currentColor 6%, transparent);
+}
+
+.frame pre {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  padding: 11px 0 11px 14px;
+  overflow-x: auto;
+  cursor: text;
+  font: var(--ef-t-mono);
+}
+
+.frame code {
+  font: inherit;
+}
+
+.frame[data-wrap] pre {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.frame button {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  margin: 6px;
+  padding: 0;
+  border: 1px solid color-mix(in srgb, currentColor 24%, transparent);
+  border-radius: 6px;
+  background: none;
+  color: inherit;
+}
+
+.frame button:hover {
+  background: color-mix(in srgb, currentColor 12%, transparent);
+}
+
+.frame button[data-copied] {
+  border-color: #1a7f37;
+  color: #1a7f37;
+}
+
+:global([data-theme='dark']) .frame button[data-copied] {
+  border-color: #3fb950;
+  color: #3fb950;
+}

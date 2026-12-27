@@ -1,10 +1,9 @@
 import type { ReactNode } from 'react';
-import { useTranslation } from 'react-i18next';
 import type { NavTarget } from '../../shell/nav';
 import { Kbd } from '../../ui';
 import { BlockView, type MarkdownLook, words } from '../markdown/Markdown';
 import { type Block, parseBlocks } from '../markdown/parse';
-import { useCopy } from '../trace/CodeBlock';
+import { CodeFrame } from './CodeFrame';
 import { imageUrl } from './images';
 import { appTarget, imageWebUrl, leads, webUrlOf } from './links';
 import styles from './MarkdownView.module.css';
@@ -63,24 +62,6 @@ function image(alt: string, name: string, place: MarkdownPlace): ReactNode {
   return src ? <img className={styles.image} src={src} alt={alt} /> : webLink(`${alt} ↗`, imageWebUrl(name), place);
 }
 
-function CodeBlock({ lang, code }: { lang: string; code: string }) {
-  const { t } = useTranslation(['common', 'features']);
-  const { copied, copy } = useCopy(code);
-  return (
-    <div className={styles.block}>
-      <div className={styles.blockHead}>
-        <span>{lang}</span>
-        <button type="button" onClick={copy}>
-          {copied ? t('features:help.codeCopied') : t('actions.copy')}
-        </button>
-      </div>
-      <pre>
-        <code>{code}</code>
-      </pre>
-    </div>
-  );
-}
-
 const HEADINGS = ['h3', 'h4', 'h5'] as const;
 
 const lookOf = (place: MarkdownPlace): MarkdownLook => {
@@ -95,7 +76,7 @@ const lookOf = (place: MarkdownPlace): MarkdownLook => {
     },
     url: (url) => webLink(url, url, place),
     keyCap: (id) => <Kbd>{place.keyLabel(id)}</Kbd>,
-    code: (code, lang) => <CodeBlock lang={lang} code={code} />,
+    code: (code) => <CodeFrame code={code} />,
     joinsLines: true,
     text: (text) => <p>{words(text, look)}</p>,
     heading: (level, text) => {
@@ -139,7 +120,7 @@ function sections(blocks: readonly Block[], look: MarkdownLook, from = 0, above 
 /** A docs text, drawn from the shared parser (../markdown/parse.ts); its links and names do what `place` says. */
 export function MarkdownView({ text, place }: { text: string; place: MarkdownPlace }) {
   return (
-    <div className={styles.body} data-selectable="">
+    <div className={styles.body}>
       {sections(parseBlocks(text), lookOf(place)).views}
     </div>
   );

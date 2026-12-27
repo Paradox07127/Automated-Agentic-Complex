@@ -71,7 +71,17 @@ related: voice, reply-language, other-kernels, model-offline
 
 ### 用 Claude Code 或 Codex
 
-1. 先在终端里登录好：Claude Code 用 `claude auth login`，Codex 用 `codex login`。
+1. 先在终端里登录好。Claude Code 用：
+
+   ```bash
+   claude auth login
+   ```
+
+   Codex 用：
+
+   ```bash
+   codex login
+   ```
 2. 点它的引擎卡片，等几秒。
 
 它们没有「测试连接」，直接和她说一句话就知道通不通。更多见[外部 AI 引擎接入](../tasks/other-kernels.md)。
@@ -205,7 +215,11 @@ curl http://127.0.0.1:11434/v1/models
 
 把「自建模型接口（OpenAI 兼容 API）」的地址清空并保存，就停用这个模型。服务由你自己启动和停止，应用只管连接。
 
-服务在另一台电脑上、又不想对外开放端口时，在终端里运行 `ssh -N -L <端口>:127.0.0.1:<端口> <那台电脑>` 并开着，地址填 `http://127.0.0.1:<端口>/v1`。
+服务在另一台电脑上、又不想对外开放端口时，在终端里运行下面的命令并开着，地址填 `http://127.0.0.1:<端口>/v1`。
+
+```bash
+ssh -N -L <端口>:127.0.0.1:<端口> <那台电脑>
+```
 
 ### 模型能看图吗
 

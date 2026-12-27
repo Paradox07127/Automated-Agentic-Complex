@@ -26,7 +26,17 @@ ACP is a common way for agents to connect. Cursor, GitHub Copilot, Kimi Code, Qw
 
 ## Switch to it
 
-1. Install and sign in to that program on your computer. For Claude Code, run `claude auth login`; for Codex, run `codex login`.
+1. Install and sign in to that program on your computer. To sign in to Claude Code, run:
+
+   ```bash
+   claude auth login
+   ```
+
+   To sign in to Codex, run:
+
+   ```bash
+   codex login
+   ```
 2. Open [Settings › AI Engine](app:settings/kernel/kernel), and click its card. Each ACP agent installed has a [card](app:settings/kernel/acpAgent) of its own.
 
 It takes a few seconds. Then say something to her. If she answers, you are set.
@@ -43,7 +53,7 @@ Each engine card shows its state. When the selected engine cannot be used, a not
 
 ### Install an ACP agent
 
-The engine cards list only the agents installed on this computer. **More Engines**, below the cards, lists a few common ones; **Run in Terminal** installs one with the command in the table below. Install any other yourself:
+The engine cards list only the agents installed on this computer. **More Engines**, below the cards, lists a few common ones; **Run in Terminal** installs one with its command below. Install any other yourself:
 
 1. Install the agent as its own website says.
 2. Run its command once in the terminal, and sign in as it asks.
@@ -51,14 +61,41 @@ The engine cards list only the agents installed on this computer. **More Engines
 
 You can install these in the terminal with npm, which needs Node.js:
 
-| Agent | Command to install it | Its command afterwards |
-| --- | --- | --- |
-| OpenCode | `npm install -g opencode-ai` | `opencode` |
-| Kimi Code | `npm install -g @moonshot-ai/kimi-code` | `kimi` |
-| Qwen Code | `npm install -g @qwen-code/qwen-code` | `qwen` |
-| GitHub Copilot | `npm install -g @github/copilot` | `copilot` |
-| Cline | `npm install -g cline` | `cline` |
-| Kilo | `npm install -g @kilocode/cli` | `kilo` |
+- OpenCode; its command afterwards is `opencode`:
+
+  ```bash
+  npm install -g opencode-ai
+  ```
+
+- Kimi Code; its command afterwards is `kimi`:
+
+  ```bash
+  npm install -g @moonshot-ai/kimi-code
+  ```
+
+- Qwen Code; its command afterwards is `qwen`:
+
+  ```bash
+  npm install -g @qwen-code/qwen-code
+  ```
+
+- GitHub Copilot; its command afterwards is `copilot`:
+
+  ```bash
+  npm install -g @github/copilot
+  ```
+
+- Cline; its command afterwards is `cline`:
+
+  ```bash
+  npm install -g cline
+  ```
+
+- Kilo; its command afterwards is `kilo`:
+
+  ```bash
+  npm install -g @kilocode/cli
+  ```
 
 For DeepSeek Harness, install its desktop app on a Mac; on Windows, the terminal must be able to run `dsh`. The app also knows these: Amp, Google Antigravity, Auggie CLI, Autohand Code, Bob, Codebuddy Code, Cortex Code, Corust Agent, crow-cli, Cursor, DeepAgents, Devin, DimCode, Dirac, Factory Droid, fast-agent, GLM Agent, goose, Grok Build, Harn, Junie, Kimchi, Kiro CLI, MiniMax Code, Minion Code, Mistral Vibe, Muse Code, Nova, pi ACP, Qoder CLI, siGit Code, Stakpak, VT Code.
 

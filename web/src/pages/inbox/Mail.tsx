@@ -39,7 +39,7 @@ export function Mail({ mail, channel, onOpen }: MailProps) {
         <em>{mail.version}</em>
       </header>
       <div className={styles.body} data-g="detail">
-        <div ref={scroll} className={styles.text} role="group" aria-label={title} tabIndex={0} data-mail-text="" data-selectable="">
+        <div ref={scroll} className={styles.text} role="group" aria-label={title} tabIndex={0} data-mail-text="">
           <MarkdownView text={text} place={{ isEntry: () => false, onEntry: () => {}, onApp: navigate, onWeb: onOpen, keyLabel: (id) => id }} />
         </div>
       </div>

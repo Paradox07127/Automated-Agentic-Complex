@@ -7,6 +7,7 @@ import { openChatDraft } from '../../shell/chatInput';
 import { usePlugins } from '../../shell/plugins';
 import { toast } from '../../shell/toast';
 import { Empty, Fold } from '../../ui';
+import { CodeFrame } from '../codex/CodeFrame';
 import type { CodexEntry } from '../codex/types';
 import { FixActions, OPS } from '../fix';
 import styles from './HelpPanel.module.css';
@@ -102,7 +103,7 @@ export function ErrorPaper({ record, actions }: { record: ErrorRecordRow; action
         <FixActions code={code} omit={['copy_diagnostics']} onNav={onNav} />
         {raw && (
           <Fold label={t('common:actions.details')}>
-            <pre data-selectable="">{raw}</pre>
+            <CodeFrame code={raw} wrap />
           </Fold>
         )}
       </div>

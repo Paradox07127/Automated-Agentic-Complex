@@ -659,13 +659,6 @@
   overflow-wrap: anywhere;
 }
 
-.fix pre {
-  margin: 8px 0 0;
-  font: var(--ef-t-mono);
-  white-space: pre-wrap;
-  word-break: break-word;
-}
-
 /* A notice's picture: its line on white paper, a torn yellow burst at the left. */
 .banner {
   position: relative;

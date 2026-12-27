@@ -1,8 +1,12 @@
-import { cleanup, render } from '@testing-library/react';
-import { afterEach, expect, it } from 'vitest';
+import { act, cleanup, fireEvent, render, within } from '@testing-library/react';
+import { afterEach, expect, it, vi } from 'vitest';
+import { createFakeBridge } from '../../src/bridge/fake';
 import { MarkdownView } from '../../src/features/codex/MarkdownView';
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  delete window.agenticComplex;
+});
 
 const place = { isEntry: () => false, onEntry: () => {}, onApp: () => {}, onWeb: () => {}, keyLabel: (id: string) => id };
 const show = (text: string) => render(<MarkdownView text={text} place={place} />).container.firstElementChild!;
@@ -36,4 +40,14 @@ it('lists nest 20 deep, and what stands deeper is text', () => {
   const root = show(`${'- '.repeat(1000)}x`);
   expect(root.querySelectorAll('ul')).toHaveLength(20);
   expect(root.textContent).toBe(`${'- '.repeat(980)}x`);
+});
+
+it('only code can be selected, and its key copies all of it', async () => {
+  window.agenticComplex = createFakeBridge({ surface: 'main', still: true });
+  const write = vi.spyOn(window.agenticComplex.clipboard, 'writeText');
+  const root = show('Run `this`:\n\n```bash\nollama pull qwen3\nollama serve\n```');
+  expect([...root.parentElement!.querySelectorAll('[data-selectable]')].map((e) => e.textContent)).toEqual(['ollama pull qwen3\nollama serve']);
+  await act(async () => void fireEvent.click(within(root as HTMLElement).getByRole('button', { name: '复制' })));
+  expect(write).toHaveBeenCalledWith('ollama pull qwen3\nollama serve');
+  expect(within(root as HTMLElement).getByRole('button', { name: '已复制' })).toBeTruthy();
 });

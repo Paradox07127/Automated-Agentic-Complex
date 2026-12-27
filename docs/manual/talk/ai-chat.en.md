@@ -71,7 +71,17 @@ First check that your computer is up to it. 7B–9B models need 16 GB of memory 
 
 ### Use Claude Code or Codex
 
-1. Sign in from a terminal first: `claude auth login` for Claude Code, `codex login` for Codex.
+1. Sign in from a terminal first. For Claude Code:
+
+   ```bash
+   claude auth login
+   ```
+
+   For Codex:
+
+   ```bash
+   codex login
+   ```
 2. Click its engine card, then wait a few seconds.
 
 They have no “Test Connection”. Say something to her and you will know whether it works. For more, see [External AI Engines](../tasks/other-kernels.en.md).
@@ -205,7 +215,11 @@ curl http://127.0.0.1:11434/v1/models
 
 To stop using the model, clear the address in “Self-Hosted Model API (OpenAI-Compatible)” and save. You start and stop the service yourself; the app only connects.
 
-When the service runs on another computer and you do not want to open a port, run `ssh -N -L <port>:127.0.0.1:<port> <that computer>` in a terminal, keep it open, and set the address to `http://127.0.0.1:<port>/v1`.
+When the service runs on another computer and you do not want to open a port, run the command below in a terminal, keep it open, and set the address to `http://127.0.0.1:<port>/v1`.
+
+```bash
+ssh -N -L <port>:127.0.0.1:<port> <that computer>
+```
 
 ### Can the model see pictures?
 

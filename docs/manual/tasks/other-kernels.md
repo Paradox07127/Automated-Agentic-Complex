@@ -26,7 +26,17 @@ ACP 是智能体之间通用的接法，Cursor、GitHub Copilot、Kimi Code、Qw
 
 ## 换过去
 
-1. 在电脑上装好并登录那个程序。Claude Code 用 `claude auth login`，Codex 用 `codex login`。
+1. 在电脑上装好并登录那个程序。登录 Claude Code 用：
+
+   ```bash
+   claude auth login
+   ```
+
+   登录 Codex 用：
+
+   ```bash
+   codex login
+   ```
 2. 打开[设置 › AI 引擎](app:settings/kernel/kernel)，点它的卡片。每个装好的 ACP 智能体也各有一张[卡片](app:settings/kernel/acpAgent)。
 
 几秒后就换好了。然后跟她说一句话，她能回答就好了。
@@ -43,7 +53,7 @@ ACP 是智能体之间通用的接法，Cursor、GitHub Copilot、Kimi Code、Qw
 
 ### 装一个 ACP 智能体
 
-引擎卡片只列出这台电脑上装好的。卡片下面的「更多引擎」列着几种常见的，点「在终端运行」就用下表的命令安装。别的要自己装：
+引擎卡片只列出这台电脑上装好的。卡片下面的「更多引擎」列着几种常见的，点「在终端运行」就用下面的命令安装。别的要自己装：
 
 1. 照那个智能体官网的说明装好。
 2. 在终端里运行一次它的命令，按提示登录。
@@ -51,14 +61,41 @@ ACP 是智能体之间通用的接法，Cursor、GitHub Copilot、Kimi Code、Qw
 
 这几个可以在终端里用 npm 安装，要先装好 Node.js：
 
-| 智能体 | 安装命令 | 装好后的命令 |
-| --- | --- | --- |
-| OpenCode | `npm install -g opencode-ai` | `opencode` |
-| Kimi Code | `npm install -g @moonshot-ai/kimi-code` | `kimi` |
-| Qwen Code | `npm install -g @qwen-code/qwen-code` | `qwen` |
-| GitHub Copilot | `npm install -g @github/copilot` | `copilot` |
-| Cline | `npm install -g cline` | `cline` |
-| Kilo | `npm install -g @kilocode/cli` | `kilo` |
+- OpenCode，装好后的命令是 `opencode`：
+
+  ```bash
+  npm install -g opencode-ai
+  ```
+
+- Kimi Code，装好后的命令是 `kimi`：
+
+  ```bash
+  npm install -g @moonshot-ai/kimi-code
+  ```
+
+- Qwen Code，装好后的命令是 `qwen`：
+
+  ```bash
+  npm install -g @qwen-code/qwen-code
+  ```
+
+- GitHub Copilot，装好后的命令是 `copilot`：
+
+  ```bash
+  npm install -g @github/copilot
+  ```
+
+- Cline，装好后的命令是 `cline`：
+
+  ```bash
+  npm install -g cline
+  ```
+
+- Kilo，装好后的命令是 `kilo`：
+
+  ```bash
+  npm install -g @kilocode/cli
+  ```
 
 DeepSeek Harness 在 Mac 上装好它的桌面应用就行，在 Windows 上要能在终端里运行 `dsh`。应用还认得这些：Amp、Google Antigravity、Auggie CLI、Autohand Code、Bob、Codebuddy Code、Cortex Code、Corust Agent、crow-cli、Cursor、DeepAgents、Devin、DimCode、Dirac、Factory Droid、fast-agent、GLM Agent、goose、Grok Build、Harn、Junie、Kimchi、Kiro CLI、MiniMax Code、Minion Code、Mistral Vibe、Muse Code、Nova、pi ACP、Qoder CLI、siGit Code、Stakpak、VT Code。
 
