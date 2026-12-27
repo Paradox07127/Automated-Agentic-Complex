@@ -5,10 +5,12 @@ import tempfile
 from types import SimpleNamespace
 import unittest
 
+import numpy as np
 
 import test_model_import as box
 from agentic_complex_build import keys_v2
-from agentic_complex_build.model_import import build, skeleton
+from agentic_complex_build.model_import import build, kit, skeleton, switches
+from agentic_complex_build.model_import.model import Switch
 from character_library import PackagePath
 
 
@@ -44,6 +46,17 @@ class ModelImportBuild(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, '^unsupported_base:entry_name:'):move()
             with self.assertRaisesRegex(ValueError, '^unsupported_base:entry_name:'):work.write((outside/'doc.json').as_posix(), {})
             self.assertEqual(list(outside.iterdir()), [])
+
+
+    def test_a_switch_draws_what_it_hides_while_off_and_what_it_shows_while_on(self):
+        model = box.ModelImport().model(); model.switches = [Switch('脱外套', [], [1]), Switch('照れ', [0], [])]; settings, conditions = switches.read(model)
+        self.assertEqual([(s['name'], [v.get('hidden', False) for v in s['values']]) for s in settings], [('外套', [False, True]), ('照れ', [True, False])])
+        self.assertEqual(conditions, {1: {settings[0]['id']: [0]}, 0: {settings[1]['id']: [1]}})
+
+    def test_gold_cloth_that_the_file_leaves_dull_is_no_metal(self):
+        material = box.ModelImport().model().materials[1]; gold = np.full((2, 2, 3), (200, 150, 90), np.float32)
+        for shine, metal, smooth in ((None, 215, kit.METAL), (.05, 0, kit.PALE), (.45, 0, kit.METAL)):
+            material.shine = shine; self.assertEqual(kit.surface(material, gold)[0, 0, [0, 3]].tolist(), [metal, smooth])
 
 
 if __name__ == '__main__':

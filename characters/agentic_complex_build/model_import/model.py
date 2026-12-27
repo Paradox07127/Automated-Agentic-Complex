@@ -106,10 +106,6 @@ class Spring:
     colliders: list[int]
     # Chains with one number lie side by side around her, joined into one cloth; None hangs alone.
     ring: int | None = None
-
-
-@dataclass
-class Constraint:
     # One a bone: how far it may turn from its rest against its parent, in degrees; None without limits.
     limit: np.ndarray | None = None
 
@@ -121,6 +117,10 @@ class Switch:
     # Indices into Model.materials; those shown are hidden while it is off.
     shows: list[int]
     hides: list[int]
+
+
+@dataclass
+class Constraint:
     """A bone that takes a share of another's turn from its rest: twist and fold bones."""
     bone: int
     source: int
@@ -155,6 +155,7 @@ class Model:
     springs: list[Spring] = field(default_factory=list)
     colliders: list[Collider] = field(default_factory=list)
     constraints: list[Constraint] = field(default_factory=list)
+    switches: list[Switch] = field(default_factory=list)
     # What the file has and the import leaves out: codes for the report.
     left_out: list[str] = field(default_factory=list)
 

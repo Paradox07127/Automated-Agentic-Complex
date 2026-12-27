@@ -10,7 +10,7 @@ import numpy as np
 
 from .. import clip_measure, eff_mod, import_outfit, outfit_compose, package_copy
 from ..common import need
-from . import chains, clips, cloth, cutout, face, kit, parts, shade, skeleton
+from . import chains, clips, cloth, cutout, face, kit, parts, shade, skeleton, switches
 from character_library import container, read_json
 import package_format
 import vulkan_frame
@@ -138,9 +138,9 @@ def split(chosen, model, bound):
     return out
 
 
-def add_meshes(work, model, fit, chosen, faces):
+def add_meshes(work, model, fit, chosen, faces, conditions):
     """(the clones' names, [(part, its clone, the index file of its draws)], for each of these the triangles before its back sides, in
-    order). faces: mesh index -> (rig nodes, weights) of the meshes the face bones move."""
+    order, the segments of what conditions draw). conditions: material -> its settings' values. faces: mesh index -> (rig nodes, weights) of the meshes the face bones move."""
     borrowed, smooth = kit.borrowed(work.source), smooth_normals(model); missing = {p.kind for p in chosen}-set(borrowed); need(not missing, 'unsupported_base:no_'+'_'.join(sorted(missing)))
     carriers = fit.carriers(); bound = {i: held(*faces.get(i, (carriers[m.joints], m.weights))) for i, m in enumerate(model.meshes)}; ids = {n['source_id']: n['index'] for n in fit.nodes if n.get('source_id')}
     for m in work.palette['meshes']:
@@ -154,19 +154,23 @@ def add_meshes(work, model, fit, chosen, faces):
         result = import_outfit.eff_geometry(mesh, [(p.name, g) for p, (g, *_) in zip(mine, built)], work.source, work.palette, work.read_blob, work.rig_ids, bones)
         slots = import_outfit.material_variants(work.source, mesh)
         for group, p, (_, extra, _) in zip(result.replacement.groups, mine, built):
-            group.textures = {(material, slot): t for slot, t in {**p.textures, **extra}.items() for material in slots.get(slot, {})}
+            group.textures = {(material, slot): t for slot, t in {**p.textures, **extra}.items() for material in slots.get(slot, {})}; group.condition = conditions.get(p.material) or None
         clones.append(outfit_compose.clone_mesh(work.source, work.graph, work.palette, work.pack, work.put, work.read_blob, mesh, [result.replacement], APPEARANCE))
         names.append(clones[-1]['new_mesh']); drawn += [(p, names[-1], block) for p, block in zip(mine, clones[-1]['blocks'][0])]; fronts += [n for *_, n in built]
     work.pack['appearances'].append(dict(id=APPEARANCE, name=APPEARANCE, kind='imported', source=dict(format='model', folder=APPEARANCE, imported_at='')))
-    return names, drawn, fronts
+    return names, drawn, fronts, [s for c in clones for s in c['segments']]
 
 
-def outline(work, drawn, fronts):
-    """Leave the back sides out of the outlines: theirs, at the depth of what they go round, would cover the front."""
+def outline(work, model, drawn, fronts, segments):
+    """Leave the back sides out of the outlines: theirs, at the depth of what they go round, would cover the front. What she wears that the
+    file gives no outline has none."""
+    plain = {(name, block) for part, name, block in drawn if part.kind in ('cloth', 'cut', 'emit', 'glass') and not model.materials[part.material].outlined}
+    outfit_compose.remove_draws(work.source, work.graph, lambda d: d.get('pass_name') == 'CharacterOutline' and (d['mesh'], d['indices']['file']) in plain)
     for (_, name, block), n in zip(drawn, fronts):
         for d in work.source['draws']:
             if d['pass_name'] != 'CharacterOutline' or d['mesh'] != name or d['indices']['file'] != block or d['index_count'] == 3*n:continue
             d.update(indices=work.put(work.read_blob(d['indices'])[:3*n*d['index_component_bytes']], outfit_compose.entries(name)+'.fronts.idx%d' % (8*d['index_component_bytes'])), index_count=3*n)
+            segments += [dict(s, indices=d['indices']['file'], count=3*n) for s in segments if s['mesh'] == name and s['indices'] == block]
 
 
 def soles(model, fit, carriers):
@@ -304,11 +308,12 @@ def write(base, model, character, name, card, out, version='1.0.0', tell=lambda 
         for b in work.palette['face_base']:
             i = by_id[b['source_transform_id']]; new, old = fit.rest[i]['position'], fit.nodes[i]['position']
             b['position'] = {k: new[c]+float(fit.scale)*(b['position'][k]-old[c]) for c, k in enumerate('xyz')}
-        faces = face.fit(work, model, fit); offered(work); clones, drawn, fronts = add_meshes(work, model, fit, chosen, faces); cutout.write(work, model, drawn); outline(work, drawn, fronts)
+        faces = face.fit(work, model, fit); offered(work); settings, conditions = switches.read(model)
+        clones, drawn, fronts, segments = add_meshes(work, model, fit, chosen, faces, conditions); cutout.write(work, model, drawn); outline(work, model, drawn, fronts, segments)
         gone = lambda mesh: not mesh.startswith('outfit:'+APPEARANCE+'/') and not mesh.startswith(KEPT)
         outfit_compose.remove_meshes(work.source, work.graph, work.palette, gone)
         names = {c: 'S_actor_'+character+'_'+c.split('/', 1)[1].split('_', 3)[3] for c in clones}
-        for doc in (work.source['draws'], work.palette['meshes'], *(p.get('geometry', []) for p in work.graph['passes'])):
+        for doc in (segments, work.source['draws'], work.palette['meshes'], *(p.get('geometry', []) for p in work.graph['passes'])):
             for row in doc:row['mesh'] = names.get(row['mesh'], row['mesh'])
         for m in work.palette['meshes']:
             m.pop('appearances', None)
@@ -317,7 +322,7 @@ def write(base, model, character, name, card, out, version='1.0.0', tell=lambda 
         work.source.pop('texture_variants', None); work.palette['character'] = character
         work.pack.update(id=character, appearances=[dict(id='default', name=name)]); work.pack.pop('layers', None); work.pack.pop('source', None)
         tell('motions'); contacts = soles(model, fit, fit.carriers()); before = base_soles(read_json(work.root/'interaction/rig-profile.json'), fit)
-        retold(work, character, model, fit, contacts, list(names.values())); cloth.write(work, model, fit); move_clips(work, fit, before, contacts)
+        retold(work, character, model, fit, contacts, list(names.values())); switches.write(work, dict(id='default'), settings, segments); cloth.write(work, model, fit); move_clips(work, fit, before, contacts)
         body = clip_measure.Body(work.root); work.write(clip_measure.WALKS, clip_measure.stops(body, body.read(clip_measure.WALKS), anew=True))
         definition = dict(schema='endfield-character-definition', schema_version=1, id=character, version=version, display=dict(name={'zh-Hans': name}), aliases=[],
                           origin=dict(kind='model', base=base.id, author=model.info.author, version=model.info.version, license=model.info.license),

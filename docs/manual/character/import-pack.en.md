@@ -35,7 +35,8 @@ The app displays the model in the style of your other Operators. If a folder or 
 - Under "Motions and Lighting From", choose an installed Operator. Operators made from your own models can't lend their motions. The list explains why any other Operator is unavailable.
 - Read the license first. If the file forbids changes, turn on "I have the right to use this model" only if you own the model or have the author's permission.
 - "Spring Bones" tells you whether the app detected bones that can sway. The app tries to add missing ones. Whether hair or a skirt moves with the Operator also depends on which parts are attached to those bones.
-- "Not Used" lists parts the app can't bring over, such as expressions that change materials.
+- What the model can show or hide, such as a coat, glasses or a blush, becomes "Mod Switches" on the [Operator](app:character) page.
+- "Not Used" lists parts the app can't bring over, such as expressions that move textures.
 
 You can click "Cancel Import" during conversion. Once installation starts, you can no longer cancel. In Manage Operators, look for "Your own model". Click "Rebuild" to pick another motion source or convert again after an app update. The app keeps a copy of the model for rebuilding and removes that copy when you uninstall the Operator. Keep your original file.
 

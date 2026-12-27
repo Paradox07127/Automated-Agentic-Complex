@@ -32,6 +32,8 @@ class Figure:
         self.textures, self.morphs, self.bodies, self.joints = ['tex\\cloth.png'], [], [], []
         # By a bone's name: (what its IK brings to it, the bones that turn for it).
         self.iks = {}
+        # (name, triangles, alpha) of materials that take the last triangles.
+        self.more = []
         for slot, (parent, place) in BODY.items():
             # The torso hangs beside the pelvis in the file.
             self.bone(NAMES[slot], np.array(place)*(1, 1, -1)/.08, NAMES[parent] if parent not in (None, 'hips') or slot.endswith('Leg') else 'センター')
@@ -60,7 +62,8 @@ class Figure:
         out = b'PMX '+struct.pack('<f9B', 2., 8, 0, 0, *self.widths)+text('箱')+text('')+text('注释\r\n第二行')+text('')+struct.pack('<i', len(self.vertices))
         out += b''.join(struct.pack('<8f', *p, 0, 1, 0, .5, .5)+bytes([kind])+held+struct.pack('<f', 1) for p, (kind, held) in self.vertices)
         out += struct.pack('<i', 3*len(self.triangles))+b''.join(self.vertex(i) for t in self.triangles for i in t)+struct.pack('<i', len(self.textures))+b''.join(map(text, self.textures))
-        out += struct.pack('<i', 1)+text('服')+text('')+struct.pack('<4f3ff3fB4ff', 1, 1, 1, 1, 0, 0, 0, 5, .5, .5, .5, 1, 0, 0, 0, 1, 1)+self.index(0, 1)+self.index(-1, 1)+b'\0\1\0'+text('')+struct.pack('<i', 3*len(self.triangles))
+        rows = [('服', len(self.triangles)-sum(n for _, n, _ in self.more), 1), *self.more]; out += struct.pack('<i', len(rows))
+        for name, n, alpha in rows:out += text(name)+text('')+struct.pack('<4f3ff3fB4ff', 1, 1, 1, alpha, 0, 0, 0, 5, .5, .5, .5, 1, 0, 0, 0, 1, 1)+self.index(0, 1)+self.index(-1, 1)+b'\0\1\0'+text('')+struct.pack('<i', 3*n)
         out += struct.pack('<i', len(self.bones))
         for name, place, parent, append in self.bones:
             ik = self.iks.get(name); out += text(name)+text('')+struct.pack('<3f', *place)+self.index(parent, 3)
@@ -133,6 +136,20 @@ class PmxImport(unittest.TestCase):
         figure = Figure(); figure.body('頭', 0)
         for name, x, turn, spring in (('耳', 1, 0, 0), ('髪', -1, .5, 1000)):figure.swing(name, (x, 17, 0), '頭', 0, spring, turn); figure.box(name)
         held = {s.name: s.stiffness[0] for s in self.read(figure).springs}; self.assertGreater(held['耳'], 2*held['髪'])
+
+    def test_a_joint_across_a_cloth_does_not_limit_how_far_its_chains_bend(self):
+        figure = Figure(); figure.body('頭', 0)
+        for name, x, turn in (('髪', 1, .2), ('帯', -1, .4)):figure.swing(name, (x, 17, 0), '頭', 0, 0, turn); figure.box(name)
+        figure.joints.append((1, 2, 0, .01)); limits = {s.name: s.limit[0] for s in self.read(figure).springs}
+        self.assertAlmostEqual(limits['髪'], np.degrees(.2), 3); self.assertAlmostEqual(limits['帯'], np.degrees(.4), 3)
+
+    def test_a_morph_that_shows_or_hides_materials_is_a_switch(self):
+        figure = Figure(); figure.box('頭'); figure.box('頭'); figure.more = [('上着', 12, 1), ('照れ', 12, 0)]
+        def morph(name, *rows):return name, 8, [figure.index(i, 2)+struct.pack('<B28f', 1, 0, 0, 0, alpha, *[0]*24) for i, alpha in rows]
+        # The third shows what the second does; the last changes a colour only.
+        figure.morphs = [morph('脱上着', (1, -1)), morph('照れ', (2, 1)), morph('赤面', (2, 1)), morph('薄く', (1, -.5))]; model = self.read(figure)
+        self.assertEqual([(s.name, s.shows, s.hides) for s in model.switches], [('脱上着', [], [1]), ('照れ', [2], [])])
+        self.assertEqual(model.materials[2].factor[3], 1); self.assertIn(2, {m.material for m in model.meshes}); self.assertEqual(model.left_out, ['material_morph:薄く'])
 
     def test_a_zip_in_an_old_encoding_finds_its_textures(self):
         for encoding, folder, picture in (('cp932', 'モデル', 'ソ表.png'), ('gbk', '模型', '衣服颜色.png')):
