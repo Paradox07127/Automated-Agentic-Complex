@@ -143,7 +143,7 @@ class CharacterAgentController:
         if plugins.on("light_ai"):
             from character_agent.harness.codex_runner import discard_log_db
             discard_log_db(runner_root / 'codex')
-        self.settings = RuntimeSettings(state_dir, lambda provider: server.models.on_this_computer(provider))
+        self.settings = RuntimeSettings(state_dir, lambda provider, model: server.models.on_this_computer(provider, model))
         self.settings.choices.update(choices)
         self.web_search = WebSearchSettings(state_dir, MemorySecrets() if secrets is None else secrets)
         self.workspace = WorkspaceService(paths.character_files(self.state_dir), egress=server.egress)

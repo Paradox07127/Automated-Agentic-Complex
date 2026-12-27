@@ -226,7 +226,7 @@ class RuntimeRouteTests(unittest.TestCase):
                 expected = {**{key: before[key] for key in DEFAULTS}, **changes}
                 self.assertEqual({key: updated[key] for key in expected}, expected)
                 self.assertEqual({key: after[key] for key in expected}, expected)
-                self.assertEqual(RuntimeSettings(self.root, lambda provider: None).kept(), expected)
+                self.assertEqual(RuntimeSettings(self.root, lambda *_: None).kept(), expected)
 
     def test_a_language_web_access_and_retention_saved_in_config_json_are_followed_without_a_restart(self):
         config = self.root / 'config.json'

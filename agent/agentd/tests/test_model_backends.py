@@ -377,6 +377,22 @@ class ModelsTest(unittest.TestCase):
         self.assertEqual(abilities(reloaded), [False, False, 32768])
         self.assertFalse(reloaded.read_abilities())
 
+    def test_a_new_server_does_not_inherit_discovered_abilities_for_the_same_model(self):
+        old, new = "https://gateway.example/one/v1", "https://gateway.example/two/v1"
+        settings = self.reload(llm_url=old)
+        settings.save({"provider": "compatible", "model": "m", "reasoning": True})
+        shown = {"supports_images": True, "context_window": 262144, "reasoning": False}
+        with patch("models.model_backends.model_abilities", return_value=shown):
+            self.assertTrue(settings.read_abilities())
+        self.assertTrue(self.reload(llm_url=old).connection()[1]["supports_images"])
+        with patch("models.model_backends.model_abilities", return_value={}):
+            for changed in (self.reload(llm_url=new), settings):
+                changed.llm_url = new
+                changed.read_abilities()
+                config = changed.connection()[1]
+                self.assertEqual((config["supports_images"], config["context_window"], config["reasoning"]),
+                                 (False, 128000, True))
+
     def test_a_compatible_model_is_given_at_least_16384_tokens(self):
         atomic_write_json(self.settings.path, {"provider": "compatible", "backends": {"compatible": {
             "model": "m", "reasoning_effort": "", "supports_images": False, "context_window": 4096, "reasoning": False}}})

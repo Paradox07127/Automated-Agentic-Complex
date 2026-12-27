@@ -1940,7 +1940,7 @@ class IntegrationTests(IntegrationFixture):
             status = self.controller.engine.public()
             self.assertEqual((status['backend'], status['auth_source'], status['auto_selected']), ('codex', 'api_key', False))
             (self.root / 'character-runtime.json').write_text('{broken', encoding='utf-8')
-            self.controller.engine.settings = RuntimeSettings(self.root, lambda provider: None)
+            self.controller.engine.settings = RuntimeSettings(self.root, lambda *_: None)
             status = self.controller.engine.public()
         self.assertEqual((status['backend'], status['runtime_source'], status['auto_selected']), ('pi', 'bundled', False))
 
@@ -1951,7 +1951,7 @@ class IntegrationTests(IntegrationFixture):
         engine = self.controller.engine
         engine.discovery = SimpleNamespace(scan=lambda **_: scan)
         engine.session_factory_override = None
-        engine.settings = self.controller.settings = RuntimeSettings(self.root / 'fresh', lambda provider: None)
+        engine.settings = self.controller.settings = RuntimeSettings(self.root / 'fresh', lambda *_: None)
         def state():
             row = engine.runtime_snapshot()
             return row['backend'], row['auto_selected'], row['installed_runtimes_pending']

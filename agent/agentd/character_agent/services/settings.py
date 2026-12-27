@@ -113,7 +113,7 @@ RETENTION = {"keep": None, "7d": 7 * 86400, "30d": 30 * 86400}
 
 class RuntimeSettings:
     def __init__(self, state_dir, on_this_computer):
-        """on_this_computer(Pi provider, "" for its connection): whether its model runs here, None while it is not known."""
+        """on_this_computer(Pi provider, model), "" for its connection's: whether the model runs here, None while it is not known."""
         self.on_this_computer = on_this_computer
         self.purposes = None  # purpose -> engine of an older file while it is not known which one stays
         self.directory = Path(state_dir)
@@ -187,7 +187,7 @@ class RuntimeSettings:
 
     def runs_here(self, engine):
         """Whether the engine's model runs on this computer; None while that is not known."""
-        return engine["backend"] == "pi" and self.on_this_computer(engine["provider"])
+        return engine["backend"] == "pi" and self.on_this_computer(engine["provider"], engine["model"])
 
     def _one_background(self, config, purposes):
         """One that runs on this computer does all, else the one that reads the screen; purposes stay while that is not known."""

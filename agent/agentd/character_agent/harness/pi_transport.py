@@ -261,9 +261,8 @@ class ManagedPiSession(ManagedRunnerSession):
 
     def _address(self):
         """Where the model answers: the user's models.json names it for a provider of their own Pi."""
-        entry = self._user_entry or {}
-        model = next((m for m in entry.get("models") or () if m.get("id") == self.config.model), {})
-        return self.config.base_url or model.get("baseUrl") or entry.get("baseUrl") or ""
+        from models.model_backends import pi_address
+        return self.config.base_url or pi_address(self._user_entry or {}, self.config.model)
 
     def _send(self, message, link):
         if message["type"] == "query" and self.credential is not None:

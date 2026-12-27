@@ -111,6 +111,16 @@ def user_providers():
         raise ModelError("pi_models_unreadable") from None
 
 
+def pi_address(entry, model):
+    """Where model answers by entry, its provider in the user's Pi models.json."""
+    return next((m for m in entry.get("models") or () if m.get("id") == model), {}).get("baseUrl") or entry.get("baseUrl") or ""
+
+
+def _forget_abilities(config):
+    config.update({field: DEFAULTS["compatible"][field] for field in ABILITIES if field not in config.get("chosen", ())})
+    config.pop("abilities_url", None)
+
+
 class ModelSettings:
     def __init__(self, directory, secrets, llm_url=None, earlier_url=None):
         """llm_url: the compatible API's address, None when off. earlier_url: of its key where an earlier version kept that elsewhere."""
@@ -135,7 +145,7 @@ class ModelSettings:
             backends = stored.get("backends")
             if isinstance(backends, dict):
                 for provider, config in data["backends"].items():
-                    fields = (*config, "key_refs", "key_url", "chosen")
+                    fields = (*config, "key_refs", "key_url", "chosen", "abilities_url")
                     saved = backends.get(provider, {})
                     if not isinstance(saved, dict) or not isinstance(saved.get("key_refs", {}), dict) or any(
                             field in saved and type(saved[field]) is not type(config[field]) for field in config) or not isinstance(
@@ -146,6 +156,8 @@ class ModelSettings:
                         config["chosen"] = [field for field in ABILITIES if saved.get(field, config[field]) != config[field]]
                     config.update({field: saved[field] for field in fields if field in saved})
                     if provider == "compatible":
+                        if config.get("abilities_url", self.llm_url) != self.llm_url:  # another server's are not known yet
+                            _forget_abilities(config)
                         config["context_window"] = max(config["context_window"], MIN_WINDOW)
                     if "key_refs" in config:
                         config["key_refs"] = {slot: ref for slot, ref in config["key_refs"].items()
@@ -206,8 +218,8 @@ class ModelSettings:
             return False
         return name in (user_providers() if providers is None else providers)
 
-    def on_this_computer(self, provider):
-        """Whether the model of Pi's provider, "" for the connection, runs on this computer; None while it cannot be told."""
+    def on_this_computer(self, provider, model=""):
+        """Whether model, "" for the saved one, of Pi's provider, "" for the connection, runs on this computer; None while it cannot be told."""
         with self.lock:
             provider = provider or self.data["provider"]
             config = self.data["backends"].get(provider, {})
@@ -220,14 +232,14 @@ class ModelSettings:
             user = {} if config and provider != "pi_catalog" else user_providers().get(config.get("pi_provider", provider), {})
         except ModelError:
             return None
-        return is_loopback(user.get("baseUrl") or config.get("base_url") or "")
+        return is_loopback(pi_address(user, model or config.get("model")) or config.get("base_url") or "")
 
     def snapshot(self):
         with self.lock:
             data = copy.deepcopy(self.data)
             for provider, config in data["backends"].items():
                 key = self._key(provider, config)
-                for private in ("key_refs", "key_url", "chosen"):
+                for private in ("key_refs", "key_url", "chosen", "abilities_url"):
                     config.pop(private, None)
                 if key:
                     config["api_key"] = key
@@ -277,9 +289,9 @@ class ModelSettings:
                     config.update(pi_provider=name, model="")
             key_value = None
             if provider == "compatible":
-                chosen = config["chosen"] = [field for field in ABILITIES if field in config.get("chosen", ()) or field in body]
+                config["chosen"] = [field for field in ABILITIES if field in config.get("chosen", ()) or field in body]
                 if body.get("model", config["model"]).strip() != config["model"]:  # another model's are not known yet
-                    config.update({field: DEFAULTS[provider][field] for field in ABILITIES if field not in chosen})
+                    _forget_abilities(config)
             if provider == "compatible" and "base_url" in body:
                 raise ModelError("invalid_base_url")
             for key in ("model", "base_url", "api_key"):
@@ -355,10 +367,13 @@ class ModelSettings:
             config = updated["backends"]["compatible"]
             if config["model"] != model:
                 return False
+            if config.get("abilities_url", url) != url:
+                _forget_abilities(config)
             config.update({field: value for field, value in told.items() if field not in config.get("chosen", ())})
             config["context_window"] = max(config["context_window"], MIN_WINDOW)
             if updated == self.data:
                 return False
+            config["abilities_url"] = url
             atomic_write_json(self.path, self._with_broken(updated, self.broken), ensure_ascii=False)
             self.data = updated
         return True
@@ -374,6 +389,7 @@ class ModelSettings:
             key = self._key(provider, config)
             config.pop("key_refs", None)
             config.pop("key_url", None)
+            config.pop("abilities_url", None)
         if provider == "chatgpt":
             key = self.auth.saved_token()
         if provider == "pi_catalog" and self.user_key(config["pi_provider"]):

@@ -17,7 +17,7 @@ from infra.urls import is_loopback
 from test_pi_connection import PiConnectionCase
 
 
-unknown = lambda provider: None  # noqa: E731
+unknown = lambda *_: None  # noqa: E731
 
 
 class SettingsTests(unittest.TestCase):

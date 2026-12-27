@@ -128,7 +128,7 @@ class ResetTest(unittest.TestCase):
         stores = {path: support.fill_tables(path) for path in self.state.rglob("*.sqlite")}
         workspace.close()
         timeline.close()
-        settings = RuntimeSettings(self.state, lambda provider: None)
+        settings = RuntimeSettings(self.state, lambda *_: None)
         settings.save({**settings.kept(), "scope_id": scope})
         outside = Path(self.enterContext(tempfile.TemporaryDirectory()), "the user's.txt")
         outside.write_text("text", encoding="utf-8")
@@ -150,7 +150,7 @@ class ResetTest(unittest.TestCase):
         self.assertEqual({path.name for path in stores if not path.exists()}, {"activity.sqlite", "attention.sqlite", "timeline.sqlite"})
         self.assertEqual({table for path, tables in stores.items() if path.exists() for table in tables
                           if self.count(path.relative_to(self.state), table)}, KEPT | {"character_metadata"})
-        self.assertIsNone(RuntimeSettings(self.state, lambda provider: None).snapshot()["scope_id"])
+        self.assertIsNone(RuntimeSettings(self.state, lambda *_: None).snapshot()["scope_id"])
         self.assertEqual([d for d in gone if d.exists()], [])
         self.assertTrue(outside.exists())
 
@@ -199,7 +199,7 @@ class ResetLocalDataTest(unittest.TestCase):
         db = open_store(self.state / "agentd.sqlite")
         Timed(db).add("喝水", at=time.time() + 600)
         db.close()
-        settings = RuntimeSettings(self.state, lambda provider: None)
+        settings = RuntimeSettings(self.state, lambda *_: None)
         settings.save({**settings.kept(), "scope_id": "s"})
         with patch("character_agent.services.settings.atomic_write_json", side_effect=OSError), self.assertRaises(OSError):
             lifecycle.reset_local_data(self.state)

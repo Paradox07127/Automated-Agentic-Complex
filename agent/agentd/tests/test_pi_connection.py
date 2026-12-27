@@ -83,7 +83,7 @@ class PiConnectionCase(unittest.TestCase):
         c = self.engine = Engine.__new__(Engine)
         c.server = SimpleNamespace(models=self.models, runtime_notice=None)
         c.state_dir = self.root / "personal"
-        c.settings = RuntimeSettings(c.state_dir, lambda provider: None)
+        c.settings = RuntimeSettings(c.state_dir, lambda *_: None)
         c.settings.data["workspace_dir"] = str(self.root / "workspace")
         c.harness_sites = {"harness.pi": str(site)}
         c.session_factory_override = None
@@ -181,6 +181,11 @@ class SessionTests(PiConnectionCase):
         self.models.llm_url = "https://gateway.example/v1"
         self.engine.meter("character_agent", self.config(auth_source="local_no_auth"), "m", "completed", tokens, None, 10)
         self.assertEqual((meter.today()["estimated_usd"], meter.refusal("memory_extract")), (6, "usage_cap"))
+
+    def test_a_model_of_the_users_pi_runs_where_its_own_address_is(self):
+        entry = {"baseUrl": "https://relay.example/v1", "models": [{"id": "far"}, {"id": "near", "baseUrl": "http://127.0.0.1:1/v1"}]}
+        with patch("models.model_backends.user_providers", return_value={"relay": entry}):
+            self.assertEqual([self.models.on_this_computer("relay", model) for model in ("far", "near")], [False, True])
 
     def chatgpt_session(self):
         self.use("chatgpt", model="gpt-5.5")
