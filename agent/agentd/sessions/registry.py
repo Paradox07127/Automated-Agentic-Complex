@@ -133,7 +133,11 @@ class Registry:
 
     def superseded(self, event):
         session = self.sessions.get(event.key)
-        return session is not None and event.ts < session.event_times.get(event.agent_id, event.ts)
+        if session is None:
+            return False
+        # A subagent's log is read apart from its parent's: what it did before the user's last message says only that it ended.
+        return event.ts < session.event_times.get(event.agent_id, event.ts) or bool(event.agent_id) \
+            and event.kind != "subagent_stop" and event.ts < (session.started_at or event.ts)
 
     def ingest(self, event):
         with self.cv:

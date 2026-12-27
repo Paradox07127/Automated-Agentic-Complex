@@ -41,7 +41,7 @@ _TIMER_AFTER = re.compile(r"\s?(?:(?i:timeout|delay|wait|timer|interval|countdow
 _MUSIC_AFTER = re.compile(r"\s?(?:(?i:music|songs?|(?:rock|pop(?![- ]?up)|jazz|style|fashion)(?![a-z]))"
                           r"|的?(?:歌|音乐|摇滚|流行|风格)|の(?:音楽|曲|歌))")
 _SECONDS_AFTER = re.compile(r"\s?(?:(?i:cooldown|later|ago|left|remaining|long|each|per|max|tops)(?![a-z])"
-                            r"|后|之后|以后|过后|内|之内|以内|左右|上下|就|才|再|一次|一下|以上|以下|後|待|の(?:動画|待ち|タイマー|遅延|間隔|CM)"
+                            r"|后(?!期)|之后|以后|过后|内|之内|以内|左右|上下|就|才|再|一次|一下|以上|以下|後|待|の(?:動画|待ち|タイマー|遅延|間隔|CM)"
                             r"|的(?:视频|短视频|短片|片子|广告|片段|录音|语音|音频|延迟|间隔|倒计时|冷却|超时|等待|时长|时间|休息"
                             r"|停顿|空档|缓冲|曝光|长度|片头|开场|冲刺|热身|拉伸|训练|运动|憋气))")
 _SECONDS_BEFORE = re.compile(r"(?:等|等待|等了|等上|过|再|跑了|跑|跑步|用了|用|花了|花|耗时|只要|需要|要|大概|大约|约|最多|至少"

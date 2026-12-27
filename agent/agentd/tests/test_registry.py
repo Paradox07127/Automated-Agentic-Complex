@@ -135,6 +135,13 @@ class MultiSessionTest(unittest.TestCase):
         reg.ingest(claude("Stop", 4.0))
         self.assertEqual(reg.sessions[A].effective_state, "done")
 
+    def test_what_a_subagent_did_before_the_new_prompt_does_not_change_the_new_turn(self):
+        reg = Registry()
+        reg.ingest(claude("UserPromptSubmit", 10.0))
+        for name, extra in (("PreToolUse", {"tool_name": "AskUserQuestion"}), ("StopFailure", {})):
+            reg.ingest(claude(name, 7.0, agent_id="helper", cwd="/old", **extra))
+        self.assertEqual((reg.sessions[A].state, reg.sessions[A].cwd == "/old"), ("thinking", False))
+
     def test_subagent_failure_reports_error_and_releases_its_wait(self):
         reg = Registry()
         reg.ingest(claude("PreToolUse", 1.0, agent_id="helper", tool_name="Bash"))

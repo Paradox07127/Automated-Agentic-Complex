@@ -100,11 +100,11 @@ class BreezeModels:
 
     def resume(self):
         """Goes on with the download an agentd that stopped left, and removes the import it left."""
-        with self._lock:
-            index, unreadable = load_json(self.root / INDEX, LOG, _index)
-        for folder in () if unreadable else self.root.glob("imported-*"):
-            if folder.name not in _index(index or {"models": []})["models"]:
-                transfer.remove_tree(folder)
+        for partial in list(self.root.glob(f"imported-*/{MODEL_FILE}{transfer.PARTIAL}")):
+            try:
+                transfer.remove_tree(partial.parent)
+            except OSError as error:
+                LOG.warning("the import that did not end stays in %s: %s", partial.parent, error)
         if (model_id := self._worker.left()) in self._entries:
             self.download(model_id)
 
@@ -187,7 +187,10 @@ class BreezeModels:
             self._install({"id": job.id, "name": path.stem, "source": "imported",
                            "bytes": transfer.size(folder / MODEL_FILE), "precision": None})
         except Exception:
-            shutil.rmtree(folder)  # a folder that stays fails the job by its own error
+            with self._lock:
+                installed = job.id in _read_index(self.root / INDEX)["models"]  # only what follows it failed
+            if not installed:
+                shutil.rmtree(folder)  # a folder that stays fails the job by its own error
             raise
 
     def _install(self, entry):

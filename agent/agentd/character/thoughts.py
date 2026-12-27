@@ -425,7 +425,7 @@ class Thoughts:
         """(what she says, or None; the code of what kept her from finding words, or None)"""
         over, words, failed = self.glance() if trigger.kind in GLANCES else None, None, None
         # valid is asked many times a second, and still() may read a store.
-        still = functools.lru_cache(maxsize=1)(lambda second: trigger.still())
+        still = functools.lru_cache(maxsize=1)(lambda second: self.gate.check(trigger.kind) is None and trigger.still())
         try:
             language = self.semantic.reply()
             instructions, evidence = self._prompt(trigger)
@@ -433,7 +433,6 @@ class Thoughts:
                                        validate_output=lambda value: parse(value, language),
                                        valid=lambda: generation == self._generation and not self._void
                                        and self.clock() < trigger.expires
-                                       and self.gate.check(trigger.kind) is None
                                        and still(int(self.monotonic())))
             words = parse(result["value"], language)
         except Exception as error:

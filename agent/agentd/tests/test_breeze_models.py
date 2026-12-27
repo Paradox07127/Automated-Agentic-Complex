@@ -136,24 +136,25 @@ class BreezeModelsTest(Case):
         self.assertEqual(models.state()["job"]["reason"], "io")
         self.assertFalse(list(models.root.rglob("*.gguf*")))
 
-    def test_resume_recovers_a_stop_on_either_side_of_the_index_commit(self):
+    def test_a_start_removes_only_the_import_that_did_not_end(self):
         models = self.models()
-        before = BreezeModels(self.tmp / "before", lambda: "huggingface", catalog=catalog())
-        after = BreezeModels(self.tmp / "after", lambda: "huggingface", catalog=catalog())
-        write = breeze_models.atomic_write_json
+        kept = self.imported(models, self.gguf("kept.gguf"))
+        partial = models.root / "imported-0badcafe" / "model.gguf.partial"
+        partial.parent.mkdir()
+        partial.write_bytes(b"GGUF im")
+        (models.root / "models.json").write_text("{", encoding="utf-8")
+        with mock.patch.object(breeze_models.transfer, "remove_tree", side_effect=PermissionError("open")):
+            self.models().resume()  # a folder another program holds stays for the next start
+        self.models().resume()
+        self.assertFalse(partial.parent.exists())
+        self.assertEqual((models.root / kept / "model.gguf").read_bytes(), b"GGUF imported")
 
-        def commit(*args, **kwargs):
-            shutil.copytree(models.root, before.root)
-            write(*args, **kwargs)
-            shutil.copytree(models.root, after.root)
-
-        with mock.patch.object(breeze_models, "atomic_write_json", commit):
+    def test_a_voice_that_does_not_start_keeps_the_import(self):
+        models = self.models()
+        with mock.patch.object(models, "_on_current", side_effect=RuntimeError("voice")):
             model_id = self.imported(models, self.gguf("new.gguf"))
-        before.resume()
-        after.resume()
-        self.assertFalse(list(before.root.rglob("*.gguf*")))
-        self.assertEqual(after.state()["current"], model_id)
-        self.assertEqual((after.root / model_id / "model.gguf").read_bytes(), b"GGUF imported")
+        self.assertEqual(models.state()["current"], model_id)
+        self.assertTrue((models.root / model_id / "model.gguf").is_file())
 
     def test_a_download_resumes_from_its_partial(self):
         models = self.models()

@@ -83,7 +83,8 @@ class RequestBoundsTest(unittest.TestCase):
     def test_a_refusal_overrides_a_screen_question(self):
         for text in ("Don't look at my screen", "Do not read my window", "Without looking at my screen, where is the save button?",
                      "No screen reading, please", "I don't want you to read my screen", "不要看我的屏幕，讲个笑话",
-                     "别读取当前窗口，这个按钮做什么", "不用读屏，怎么导出 PDF", "画面を見ないで", "ウィンドウを読まないで"):
+                     "别读取当前窗口，这个按钮做什么", "不用读屏，怎么导出 PDF", "画面を見ないで", "ウィンドウを読まないで",
+                     "解释‘下载’按钮，不要看屏幕，再解释‘上传’按钮", "'下载'按钮，不要看屏幕，再解释 '上传'按钮"):
             with self.subTest(text):
                 self.assertFalse(about_screen(text))
         self.assertTrue(about_screen('What button says "do not read my window"?'))

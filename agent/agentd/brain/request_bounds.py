@@ -2,9 +2,10 @@
 about the screen."""
 import re
 
-# Literal text is data. Its verbs, question marks and takeover phrases grant no authority.
-LITERAL = re.compile(r'''(?<!「)「[^」]*」|(?<!『)『[^』]*』|(?<!“)“[^”]*”|(?<!‘)‘(?:[^’]|(?<=\w)’(?=\w))*’|'''
-                     r'''"(?:\\.|[^"\\])*"|(?<!\w)'(?:[^'\n]|(?<=\w)'(?=\w))*'(?!\w)|\x60[^\x60]*\x60''')
+# Literal text is data. Its verbs, question marks and takeover phrases grant no authority. A closing quote is an
+# apostrophe only between Latin letters: beside Chinese ones it ends the quote.
+LITERAL = re.compile(r'''(?<!「)「[^」]*」|(?<!『)『[^』]*』|(?<!“)“[^”]*”|(?<!‘)‘(?:[^’]|(?<=[A-Za-zÀ-ɏ])’(?=[A-Za-zÀ-ɏ]))*’|'''
+                     r'''"(?:\\.|[^"\\])*"|(?<![A-Za-zÀ-ɏ\d])'(?:[^'\n]|(?<=[A-Za-zÀ-ɏ])'(?=[A-Za-zÀ-ɏ]))*'(?![A-Za-zÀ-ɏ\d])|\x60[^\x60]*\x60''')
 
 
 def outside(text):

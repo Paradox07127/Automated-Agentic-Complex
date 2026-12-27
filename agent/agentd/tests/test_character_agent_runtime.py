@@ -183,6 +183,23 @@ class RuntimeTests(unittest.TestCase):
         self.assertEqual(effects, [])
         self.assertEqual(self.runtime.store.get('run-1')['state'], 'waiting_user')
 
+    def test_words_the_engine_did_not_take_reach_the_model_before_its_question(self):
+        from character_agent.services.interactions import InteractionService
+        service = InteractionService(self.runtime.store)
+        self.addCleanup(service.close)
+        said = []
+        def ask(session, prompt, options):
+            session.steer = lambda *_, **_kw: (False, 'unsupported')
+            self.runtime.steer('It is for Lin', lambda *_: None, turn_id='added')
+            args = {'questions': [{'id': 'q', 'question': 'Who is it for?'}]}
+            said.append(options['tool_handler']('ask_user', args))
+            options['tool_handler']('ask_user', args)
+            yield from chat(session, prompt, options)
+        self.script = ask
+        self.run_agent(scope_id=None, sources=[Questions(service, 'run-1')])
+        self.assertEqual(said, [{'asked': False, 'user_said': 'It is for Lin'}])
+        self.assertEqual(self.runtime.store.get('run-1')['state'], 'waiting_user')
+
     def test_a_question_ends_the_turn_as_her_reply_and_the_task_goes_on_with_the_answer_after_a_restart(self):
         from character_agent.services.interactions import InteractionService
         service = InteractionService(self.runtime.store)

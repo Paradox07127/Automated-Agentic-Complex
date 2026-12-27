@@ -511,7 +511,10 @@ class _Run:
         return value
 
     def _ask(self, source, args, tool_call_id):
-        """The question ends the run as its reply; the checkpoint lets the answer go on with its task."""
+        """The question ends the run as its reply; the checkpoint lets the answer go on with its task. What the user said
+        meanwhile goes to the model first: a run that waits keeps no words."""
+        if said := self.unread():
+            return {'asked': False, 'user_said': said}
         self.asked = '\n'.join(question['question'] for question in args['questions'])
         self.save_checkpoint()
         try:
