@@ -349,8 +349,9 @@ const runtimePath = join(config.agentdStateDir, 'ui-runtime.json');
 const agentdClient = new AgentdClient(runtimePath);
 const runningClient = new AgentdClient(runtimePath, 5);
 const roster = new Roster(agentdClient, rosterRead);
+const agentdRunning = (): boolean => supervisor.ready;
 const forwarding = agentdForwarding({
-  post: agentdPost(agentdClient), log: hostlinkLog, agentdRunning: () => agentdState.kind === 'running',
+  post: agentdPost(agentdClient), log: hostlinkLog, agentdRunning,
 });
 const space = c3Space(screen), toDip = c3Dip(screen);
 /** The pointer, in the placement space and in C3. */
@@ -384,7 +385,7 @@ const overlays = new Overlays({
   unregister: (id) => pages.delete(id),
 });
 const reports = rendererReports({
-  agentd: agentdClient, agentdRunning: () => agentdState.kind === 'running', settings: readObject,
+  agentd: agentdClient, agentdRunning, settings: readObject,
   dockOpen: () => desktop?.holdsWalks ?? false,
   weaponHidden: () => hostLink?.hiddenLayers.includes(WEAPON) ?? false,
   log: hostlinkLog,
@@ -666,7 +667,7 @@ const saysStandIn = (id: string) => desktop?.source.addFailure('stand-in',
 const switcher = (() => {
   const sw = new CharacterSwitch(linkSwitchPorts({
     link: hostLink, supportDir, agentd: agentdClient,
-    agentdRunning: () => agentdState.kind === 'running', restartAvatar: (id) => renderer.restartAs(id),
+    agentdRunning, restartAvatar: (id) => renderer.restartAs(id),
     restartAgentd: () => { void supervisor.restart(); },
     passOver: (id, failure, byAgentd) => {
       if (byAgentd) unloadable?.record(id, failure);

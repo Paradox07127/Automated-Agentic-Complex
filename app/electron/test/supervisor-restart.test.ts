@@ -159,7 +159,10 @@ test('restarting during startup still brings agentd up, and a stop during a rest
     supervisor.start();
     await supervisor.restart();
     await running(1);
-    await Promise.all([supervisor.restart(), supervisor.stop()]);
+    assert.equal(supervisor.ready, true);
+    const restarting = supervisor.restart();
+    assert.equal(supervisor.ready, false, 'the renderer must not send the next character to the retiring process');
+    await Promise.all([restarting, supervisor.stop()]);
     await sleep(500);
     assert.deepEqual([supervisor.state.kind, launches().length], ['stopped', 1]);
   });

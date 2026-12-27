@@ -277,6 +277,11 @@ export class AgentdSupervisor extends ChildSupervisor<SupervisorOptions> {
     return this.config;
   }
 
+  /** During a restart the old process is still running, but cannot take the next character's state. */
+  get ready(): boolean {
+    return this.state.kind === 'running' && !this.stopping;
+  }
+
   get plugins(): Plugins {
     return this.config.plugins;
   }
