@@ -101,6 +101,8 @@ class SessionLogTitleTest(unittest.TestCase):
     def write(self, path, *records):
         with open(path, "ab") as stream:
             stream.write(lines(*records))
+        # Scans are DISCOVER_S apart, so a change always moves the folder's time; these writes can share one Windows clock tick.
+        os.utime(path.parent, (self.now, self.now))
         self.now += tail.DISCOVER_S
         self.logs.poll_once()  # a file found by this scan is read from the next tick
         self.now += tail.TICK_S
