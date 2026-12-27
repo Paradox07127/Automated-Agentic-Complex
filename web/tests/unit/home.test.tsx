@@ -312,6 +312,11 @@ describe('home status row', () => {
     expect(text()).toContain(i18n.t('home:status.conn.lost'));
     at('connected');
     expect(text()).not.toContain(i18n.t('home:status.conn.lost'));
+    const mute = (muted: boolean) => act(() => listeners.forEach((cb) => cb({ ...snap, tts: { state: 'off', reason: 'breeze_model_absent', muted } })));
+    mute(true);
+    expect(text()).toContain(i18n.t('onboarding:voice.textOnly'));
+    mute(false);
+    expect(text()).not.toContain(i18n.t('onboarding:voice.textOnly'));
   });
 
   it('says whether she watches the screen, until when 免打扰 pauses it, and that 屏幕感知 is off; its tab opens that switch', async () => {

@@ -318,6 +318,12 @@ test('稍后再说 on the ask for a voice model holds while agentd restarts and 
   for (const ask of [{ reason: 'breeze_model_absent' }, { reason: 'base_absent', bytes_total: 5e8, sources: [] }]) {
     h.source.setVoiceState(ask);
     assert.equal(phase(), 'download_ask');
+    h.source.setVoiceState({ ...ask, muted: true });
+    assert.equal(phase(), undefined);
+    h.source.setVoiceState({ reason: 'base_downloading', muted: true, fraction: 0.25 });
+    assert.equal(phase(), 'downloading');
+    h.source.setVoiceState({ ...ask, muted: false });
+    assert.equal(phase(), 'download_ask');
     h.source.collapse('voice-base');
     h.source.setVoiceState({ state: 'probing', reason: null });
     h.source.setVoiceState(ask);

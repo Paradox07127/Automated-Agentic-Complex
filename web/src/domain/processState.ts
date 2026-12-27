@@ -15,4 +15,8 @@ const PROCESS = {
 
 export const processState = (state: RuntimeChildState): [Lamp, string] => [PROCESS[state][0], i18next.t(PROCESS[state][1])];
 
-export const VOICE_LAMP: Record<RuntimeSnapshot['tts']['state'], Lamp> = { ready: 'ok', probing: 'idle', unknown: 'idle', cold: 'paused', unreachable: 'failed', off: 'idle' };
+const VOICE_LAMP: Record<RuntimeSnapshot['tts']['state'], Lamp> = { ready: 'ok', probing: 'idle', unknown: 'idle', cold: 'paused', unreachable: 'failed', off: 'idle' };
+
+export function voiceStatus({ state, reason, muted }: RuntimeSnapshot['tts'], label: (state: RuntimeSnapshot['tts']['state'], reason: string | null) => string): [Lamp, string] {
+  return muted && reason !== 'plugin_off' ? ['idle', i18next.t('onboarding:voice.textOnly')] : [VOICE_LAMP[state], label(state, reason)];
+}

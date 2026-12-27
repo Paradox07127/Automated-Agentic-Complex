@@ -145,18 +145,17 @@ export const WIRE_DIAG_HOOKS: WireDiagHooks = {
 type WireTts = WireDiagConnections['tts'];
 const remote = (state: WireVoice['state'], reason: string | null): Pick<WireTts, keyof WireVoice | 'processes'> =>
   ({ provider: 'gsv-api', state, reason, processes: { server: null, sidecar: null } });
-/** The Breeze fields of connections.tts (agentd diagnostics.py): no Breeze model, nothing unloaded. */
-const NO_BREEZE = { breeze_model: null, unloaded: false };
+const VOICE_DEFAULTS = { breeze_model: null, unloaded: false, muted: false };
 
 /** `/diag/state` connections.tts in each voice state; off is the packaged build, which has no tts_url. */
 const WIRE_TTS: Record<WireVoice['state'], WireTts> = {
-  unknown: { configured: true, result: null, at: null, token_set: true, ...NO_BREEZE, ...remote('unknown', null) },
-  probing: { configured: true, result: null, at: null, token_set: true, ...NO_BREEZE, ...remote('probing', null) },
-  ready: { configured: true, result: 'complete', at: isoAt(14, 20), token_set: true, ...NO_BREEZE, ...remote('ready', null) },
-  cold: { configured: true, result: 'complete', at: isoAt(13, 40), token_set: true, ...NO_BREEZE, ...remote('cold', 'probe:ConnectionRefusedError') },
-  unreachable: { configured: true, result: 'connection_lost', at: isoAt(14, 20), token_set: true, ...NO_BREEZE, ...remote('unreachable', 'connection_lost') },
+  unknown: { configured: true, result: null, at: null, token_set: true, ...VOICE_DEFAULTS, ...remote('unknown', null) },
+  probing: { configured: true, result: null, at: null, token_set: true, ...VOICE_DEFAULTS, ...remote('probing', null) },
+  ready: { configured: true, result: 'complete', at: isoAt(14, 20), token_set: true, ...VOICE_DEFAULTS, ...remote('ready', null) },
+  cold: { configured: true, result: 'complete', at: isoAt(13, 40), token_set: true, ...VOICE_DEFAULTS, ...remote('cold', 'probe:ConnectionRefusedError') },
+  unreachable: { configured: true, result: 'connection_lost', at: isoAt(14, 20), token_set: true, ...VOICE_DEFAULTS, ...remote('unreachable', 'connection_lost') },
   off: { configured: false, result: null, at: null, token_set: false, provider: 'none', state: 'off', reason: 'not_configured',
-    processes: { server: null, sidecar: null }, ...NO_BREEZE },
+    processes: { server: null, sidecar: null }, ...VOICE_DEFAULTS },
 };
 
 /** `/diag/state` connections block. */

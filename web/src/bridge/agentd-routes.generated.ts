@@ -986,6 +986,7 @@ export interface DiagStateResponse {
     agentd: { started_at: string; epoch: number };
     tts: {
       configured: boolean;
+      muted: boolean;
       result: string | null;
       at: string | null;
       provider: 'local-gsv' | 'local-breeze' | 'breeze-api' | 'gsv-api' | 'openai-speech' | 'none';

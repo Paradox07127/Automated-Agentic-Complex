@@ -507,5 +507,8 @@ class SwitchTest(Case):
         server.rebuild_voice("pelica")
         with mock.patch.object(server.feed, "publish", wraps=server.feed.publish) as published:
             self.assertTrue(server.set_character("silent"))
-        states = [call.args[1]["state"] for call in published.call_args_list if call.args[0] == "voice_state"]
-        self.assertEqual(states, ["off"])
+            server.set_mute(True)
+            self.assertTrue(server._diag_connections()["tts"]["muted"])
+            server.set_mute(False)
+        states = [call.args[1] for call in published.call_args_list if call.args[0] == "voice_state"]
+        self.assertEqual([(s["state"], s["muted"]) for s in states], [("off", False), ("off", True), ("off", False)])

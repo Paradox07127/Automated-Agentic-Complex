@@ -129,7 +129,10 @@ class AgentdServer(AnnounceMixin, TimedMixin, TurnsMixin, SpeechControlMixin, Co
         if hasattr(self, '_voice'):
             self._voice.on_change = None
         self._voice = provider
-        provider.on_change = lambda state: self.feed.publish('voice_state', state.wire())
+        provider.on_change = self.publish_voice
+
+    def publish_voice(self, state):
+        self.feed.publish('voice_state', {**state.wire(), 'muted': self.muted})
 
     def __init__(self, address, hook_token, ui_token, broker=None,
                  tick_interval=0.5, gate=None, mouth=None,

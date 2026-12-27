@@ -3,7 +3,7 @@ import type { ChildState } from './agentd.ts';
 import type { GroundLine } from './avatar-resize.ts';
 import type { Stats } from './c3.ts';
 import type { CharacterGender } from './character.ts';
-import { isObject, parseJson } from './json.ts';
+import { isObject } from './json.ts';
 import { PushSource } from './push.ts';
 import type { SwitchFailure } from './switch.ts';
 import type { StartInstalls } from '../../../../protocol/ui-bridge/components.mts';
@@ -29,12 +29,13 @@ type TtsPhase = 'unknown' | 'probing' | 'ready' | 'cold' | 'unreachable' | 'off'
 const TTS_PHASES: readonly string[] = ['unknown', 'probing', 'ready', 'cold', 'unreachable', 'off'];
 
 interface TtsView {
-  phase: TtsPhase;
+  state: TtsPhase;
   reason: string | null;
+  muted: boolean;
 }
 
 /** Until agentd's current run reports its voice. */
-const NO_TTS: TtsView = { phase: 'unknown', reason: null };
+const NO_TTS: TtsView = { state: 'unknown', reason: null, muted: false };
 
 /** One of `services` as the shell runs it. */
 export interface ServiceView {
@@ -104,20 +105,9 @@ function initialRuntime(): Runtime {
 
 /** agentd's voice state wire (`state`, `reason`); null when `v` is not one. An unknown `state`
  *  reads `unknown`. */
-function ttsView(v: unknown): TtsView | null {
+export function ttsView(v: unknown): TtsView | null {
   if (!isObject(v) || typeof v.state !== 'string' || (v.reason != null && typeof v.reason !== 'string')) return null;
-  return { phase: TTS_PHASES.includes(v.state) ? v.state as TtsPhase : 'unknown', reason: (v.reason as string | undefined) ?? null };
-}
-
-/** agentd's `voice_state` event; null when `data` is not a voice state agentd reports. */
-export function agentdTts(data: string): TtsView | null {
-  return ttsView(parseJson(data));
-}
-
-/** The voice in a `GET /diag/state` body (`connections.tts`): agentd sends `voice_state` only on a change, so a run's
- *  first state is read there. */
-export function diagTts(body: unknown): TtsView | null {
-  return isObject(body) && isObject(body.connections) ? ttsView(body.connections.tts) : null;
+  return { state: TTS_PHASES.includes(v.state) ? v.state as TtsPhase : 'unknown', reason: (v.reason as string | undefined) ?? null, muted: v.muted === true };
 }
 
 /** agentd's local voice engine: gsv_server's and the text sidecar's pids, null while that process does not run. */
@@ -148,7 +138,7 @@ function runtimeJson(s: Runtime) {
     reason: p.state.kind === 'failed' ? p.state.reason : null,
     code: 'code' in p.state ? p.state.code ?? null : null, detail: 'detail' in p.state ? p.state.detail ?? null : null,
   });
-  const { current, shown, switching } = s.character, t = s.tts;
+  const { current, shown, switching } = s.character;
   return {
     config_error: s.configError,
     config_broke: s.configBroke,
@@ -160,7 +150,7 @@ function runtimeJson(s: Runtime) {
     avatar: { character: s.avatar.character, appearance: s.avatar.appearance, scale: Math.round(s.avatar.scale * 100) / 100,
       speaking: s.avatar.speaking, gpu_load: s.avatar.gpuLoad,
       ground: s.ground && { at: Math.round(s.ground.at), min: Math.ceil(s.ground.min), max: Math.floor(s.ground.max) } },
-    tts: { state: t.phase, reason: t.reason },
+    tts: s.tts,
     services: Object.fromEntries(SERVICE_IDS.map((id) => [id, { ...s.services[id], state: s.services[id].state && wireState(s.services[id].state) }])) as
       Record<ServiceId, Omit<ServiceView, 'state'> & { state: ReturnType<typeof wireState> | null }>,
     installs: s.installs,

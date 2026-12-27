@@ -73,6 +73,7 @@ export interface RuntimeSnapshot {
   tts: {
     state: 'unknown' | 'probing' | 'ready' | 'cold' | 'unreachable' | 'off';
     reason: string | null;
+    muted: boolean;
   };
   services: Record<ServiceId, RuntimeService>;
   /** The downloads the shell began at the app's start that are under way or failed. */

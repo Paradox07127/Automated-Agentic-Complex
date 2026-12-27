@@ -35,7 +35,8 @@ import { type LookWindow, PushToTalk, replyLocale, voiceFrontWindow } from '../c
 import { afterSeconds, sleep } from '../common/sleep.ts';
 import { startInstalls } from '../common/start-installs.ts';
 import { wishFile } from './component-wishes.ts';
-import { agentdTts, diagTts, diagVoicePids, RuntimeState, type ServiceView } from '../common/runtime.ts';
+import { parseJson } from '../common/json.ts';
+import { diagVoicePids, RuntimeState, ttsView, type ServiceView } from '../common/runtime.ts';
 import { captureMode, current, danceCacheBytes, desktopHotkeys, settingValues, stayInPlace } from '../common/settings.ts';
 import { CharacterSwitch } from '../common/switch.ts';
 import { ORIGIN, SCHEME } from '../common/ui.ts';
@@ -757,11 +758,14 @@ switcher.onChange = (view) => {
 const store = new AgentStore(runtimePath, undefined, companionLog, (connection) => runtime.set({ connection }));
 store.subscribe((e) => {
   if (e.event === 'speech_failed') return desktop?.source.speechFailed(e.data);
-  const tts = e.event === 'voice_state' ? agentdTts(e.data) : null;
+  if (e.event === 'voice_state') applyVoiceState(parseJson(e.data));
+});
+function applyVoiceState(wire: unknown): void {
+  const tts = ttsView(wire);
   if (!tts) return;
   runtime.set({ tts });
-  desktop?.source.setVoiceState(JSON.parse(e.data));
-});
+  desktop?.source.setVoiceState(wire);
+}
 /** agentd's `connections` diagnostics; null when it does not answer. */
 async function readConnections(): Promise<unknown> {
   try {
@@ -774,10 +778,9 @@ async function readConnections(): Promise<unknown> {
 }
 /** agentd sends voice_state only on a change: the voice it starts with is read once per run, unless a change came first. */
 async function seedTts(run: ChildState): Promise<void> {
-  const body = await readConnections(), tts = diagTts(body);
-  if (agentdState !== run || tts === null || runtime.snapshot().tts.state !== 'unknown') return;
-  runtime.set({ tts });
-  desktop?.source.setVoiceState((body as { connections: { tts: unknown } }).connections.tts);
+  const body = await readConnections();
+  if (agentdState !== run || runtime.snapshot().tts.state !== 'unknown') return;
+  applyVoiceState(asObject(asObject(body)?.connections)?.tts);
 }
 store.subscribe((e) => { if (e.event === 'components_changed') installs.ended(e.data); });
 store.subscribe((e) => void handleNudge(e, hostLink, helper, { helperY: traits().helperY, mainHeight: () => screen.getPrimaryDisplay().bounds.height },

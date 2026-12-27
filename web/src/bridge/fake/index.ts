@@ -149,7 +149,7 @@ function runtimeSnapshot(
     character: { current: character, shown: character, switching: false, gender: GENDERS[character] ?? null },
     visibility: { hidden },
     avatar: { ...avatar },
-    tts: { state: 'off', reason: 'not_configured' },
+    tts: { state: 'off', reason: 'not_configured', muted: false },
     services,
     installs,
     restarting: [],

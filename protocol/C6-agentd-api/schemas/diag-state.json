@@ -591,6 +591,9 @@
             "configured": {
               "type": "boolean"
             },
+            "muted": {
+              "type": "boolean"
+            },
             "result": {
               "type": [
                 "string",
@@ -687,6 +690,7 @@
           },
           "required": [
             "configured",
+            "muted",
             "result",
             "at",
             "provider",
@@ -1438,6 +1442,7 @@
         },
         "tts": {
           "configured": true,
+          "muted": false,
           "result": null,
           "at": null,
           "provider": "none",

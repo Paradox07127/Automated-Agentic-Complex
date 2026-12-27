@@ -222,6 +222,7 @@ class TurnsMixin:
         self.muted = on
         if on:
             self._cut("mute")
+        self.publish_voice(self.voice.state())
 
     def _run_command(self, command):
         action = command["action"]

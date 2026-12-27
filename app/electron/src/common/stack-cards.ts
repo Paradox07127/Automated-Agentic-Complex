@@ -45,7 +45,8 @@ const baseSize = (bytes: number) => (bytes >= 1e9 ? `${(bytes / 1e9).toFixed(1)}
 
 export function voiceBaseCard(wire: unknown): Json | null {
   const v = typeof wire === 'object' && wire !== null
-    ? wire as { reason?: unknown; fraction?: unknown; bytes_total?: unknown; sources?: unknown; retired?: unknown } : {};
+    ? wire as { reason?: unknown; fraction?: unknown; bytes_total?: unknown; sources?: unknown; retired?: unknown; muted?: unknown } : {};
+  if (v.muted === true && (v.reason === 'breeze_model_absent' || v.reason === 'base_absent')) return null;
   if (v.reason === 'breeze_model_absent') {
     return { id: VOICE_BASE_ID, kind: 'notice', variant: 'voice', phase: 'download_ask', engine: 'breeze',
       title: i18n.t('appCommon:cards.breeze.ask'), text: i18n.t('appCommon:cards.breeze.askText') };

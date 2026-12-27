@@ -1,5 +1,5 @@
 import type { RuntimeChildState, RuntimeSnapshot } from '../../../../bridge/runtimeSnapshot';
-import { processState, VOICE_LAMP, type Lamp } from '../../../../domain/processState';
+import { processState, voiceStatus, type Lamp } from '../../../../domain/processState';
 import { voiceText } from '../../../../domain/voiceState';
 import i18next from '../../../../i18n';
 import type { NavTarget } from '../../../../shell/nav';
@@ -49,10 +49,11 @@ export function statusCells(rt: RuntimeSnapshot | null, dev: boolean): StatusCel
   const cell = (name: string, [tone, label]: readonly [Lamp, string], to: NavTarget): StatusCell => ({ name, tone, label, ...(dev ? { to } : {}) });
   const process = (state: RuntimeChildState): [Lamp, string] => (state === 'port_in_use' ? ['failed', t('surfaces:console.process.portInUse')] : processState(state));
   const helper = rt.processes.helper?.state;
+  const [tone, label] = voiceStatus(rt.tts, voiceText);
   return [
     cell(t('surfaces:console.cell.agentd'), process(rt.processes.agentd.state), { page: 'diag', item: 'agentd' }),
     cell(t('common:nav.operator'), process(rt.processes.avatar.state), { page: 'diag', item: 'avatar' }),
-    { name: t('plugins:voice'), tone: VOICE_LAMP[rt.tts.state], label: voiceText(rt.tts.state, rt.tts.reason), to: { page: 'features', item: 'tts' } },
+    { name: t('plugins:voice'), tone, label, to: { page: 'features', item: 'tts' } },
     ...(helper === 'failed' || helper === 'backoff' ? [cell(t('surfaces:console.cell.helper'), [HELPER[helper][0], t(HELPER[helper][1])], { page: 'diag' })] : []),
   ];
 }
