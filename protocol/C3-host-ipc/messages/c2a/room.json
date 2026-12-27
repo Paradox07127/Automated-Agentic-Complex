@@ -15,6 +15,9 @@
     },
     "close": {
       "const": true
+    },
+    "landlord": {
+      "type": "boolean"
     }
   },
   "required": [

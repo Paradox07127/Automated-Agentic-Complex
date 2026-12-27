@@ -82,7 +82,7 @@ test('start: C3 room open, the receipt once she sits, the overlay up with her se
     const open = await ackRoom(a, 0, SEAT);
     assert.equal(posted.length, 0, 'no receipt before the ack');
     const { req: _req, ...line } = open;
-    assert.deepEqual(line, { v: 1, type: 'room', open: true });
+    assert.deepEqual(line, { v: 1, type: 'room', open: true, landlord: false });
     assert.ok(await until(2, () => posted.length === 1));
     assert.deepEqual(posted, [['/play/blackjack/receipts', { request_id: RID, seq: 3, ok: true }]]);
     assert.equal(overlay.open, true);
@@ -109,6 +109,28 @@ test('start: C3 room open, the receipt once she sits, the overlay up with her se
     assert.equal(overlay.open, false);
     assert.equal(calls.at(-1), 'destroy');
     assert.deepEqual(notified, [], 'an open that went through tells the user nothing');
+  });
+});
+
+test('Dou Dizhu picked at the open table moves her to its seat once, twenty-one back, and the lobby moves nobody', async () => {
+  await withTable(async ({ a, table, overlay, pushed, subscribe }) => {
+    const game = (mode: string) => table.feed({ ...LEFT, data: JSON.stringify({ game: { mode, guests: ['guest'] } }) });
+    const rooms = () => a.got.filter((m) => m.type === 'room').map((m) => m.landlord);
+    table.feed(event(OPEN));
+    await ackRoom(a, 0, SEAT);
+    assert.ok(await until(2, () => overlay.open));
+    subscribe();
+    game('lobby');
+    game('landlord');
+    assert.ok(await until(2, () => rooms().length === 2));
+    a.send({ type: 'ack', req: a.last('room')!.req, ok: false, error: 'busy' });
+    await ackRoom(a, 2, { ...SEAT, head: { ...SEAT.head, x: 420 } });
+    assert.ok(await until(2, () => pushed.length === 2));
+    game('landlord');
+    game('lobby');
+    game('blackjack');
+    await ackRoom(a, 3, SEAT);
+    assert.deepEqual(rooms(), [false, true, true, false]);
   });
 });
 

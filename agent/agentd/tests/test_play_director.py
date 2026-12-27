@@ -1,5 +1,6 @@
 """The card table as the renderer gets it; start and Timers drive a game for the other card table tests."""
 import unittest
+from collections import Counter
 
 import support  # noqa: F401
 from play import blackjack as bj
@@ -60,6 +61,7 @@ class TableTest(unittest.TestCase):
         director.step(game, lambda: True)
         rows = dict(events)["cards"]["cards"]
         self.assertEqual([c["id"] for c in rows if c["face"] == "up"], ["s13", "h13"])
+        self.assertEqual(Counter(c["place"] for c in rows), {"held_left": 17, "held_right": 18, "hand_her": 2})
         self.assertEqual(len({c["id"] for c in rows}), 37)
         self.assertEqual(actions, [RAISE_HAND])
         game["guests"] = ["guest"]

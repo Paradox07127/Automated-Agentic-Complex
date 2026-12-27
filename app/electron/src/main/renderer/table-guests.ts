@@ -2,6 +2,7 @@ import { runEndpoint } from '../../common/agentd.ts';
 import type { CaptureMode } from '../../common/settings.ts';
 import { CaptureExclusion } from './captures.ts';
 import { HostLink, type LinkOptions } from './link.ts';
+import { Seating } from './seating.ts';
 import { RendererSupervisor, type RendererOptions } from './supervisor.ts';
 
 interface Options {
@@ -17,6 +18,7 @@ interface Guest {
   id: string;
   renderer: RendererSupervisor;
   link: HostLink;
+  seating: Seating;
   captures: CaptureExclusion | null;
   started: Promise<void>;
   ready: boolean;
@@ -70,6 +72,7 @@ export class TableGuests {
         guest = this.create(index, id);
         this.seats.set(index, guest);
       }
+      guest.seating.game(game);
       const action: unknown = Array.isArray(actions) ? actions[index] : null;
       guest.action = typeof action === 'string' ? action : null;
       this.play(guest);
@@ -102,13 +105,14 @@ export class TableGuests {
       onStatus: o.changed, onFailed: fail });
     const captures = o.captureMode ? new CaptureExclusion(link, o.captureMode, () => fail('capture exclusion')) : null;
     captures?.share(this.sharing);
-    const g: Guest = { id, link, renderer, captures, started: link.start(), ready: false, stopped: false, action: null };
+    const seating = new Seating(link);
+    const g: Guest = { id, link, seating, renderer, captures, started: link.start(), ready: false, stopped: false, action: null };
     link.on(e => {
       if (g.stopped) return;
       if (e.kind === 'lost' || e.kind === 'watchdog') return fail(e.kind);
       if (e.kind !== 'hello') return;
       if (link.currentCharacter !== id) return fail('character unavailable');
-      if (!link.sendRoom({ open: true }, result => {
+      if (!seating.open(result => {
         if (!result.ok) return fail(result.reason);
         g.ready = true;
         this.play(g);

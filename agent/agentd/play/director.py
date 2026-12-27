@@ -9,6 +9,8 @@ GAZE_S = {"user": 2.0, "own_hand": 1.5, "room_point": 1.2}
 DECK = [0.69, 0.97, 1.2]
 USER_CARD = [-0.702, 0.97, 2.85]
 ASIDE = [0.8, 1.2, 0.6]
+# From her corner at Dou Dizhu: the middle of the table, the other player's face.
+MIDDLE, PARTNER = [0.11, 0.95, 1.13], [1.24, 1.15, 1.24]
 USER_LOOK, OWN_HAND = {"kind": "user"}, {"kind": "own_hand"}
 RAISE_HAND = "playcard_raise_hand"
 TAKE_CARD = "playcard_deal_self"  # only in the package of a character who has it
@@ -97,10 +99,10 @@ def guest_actions(game):
 
 
 def _landlord_step(game):
-    # The room has two stacks and one face-up row. Only a public play belongs in that row,
+    # Both players hold up their hands, backs to the table. Only a public play lies in the face-up row,
     # never the character's private hand. The HUD holds the whole play for longer runs and jokers.
     rows = [{"id": f"u{base + i}", "face": "down", "place": place, "order": i, "enh": None}
-            for base, place, count in ((0, "deck_user", game["counts"][0]), (20, "deck_her", game["counts"][1]))
+            for base, place, count in ((0, "held_left", game["counts"][2]), (20, "held_right", game["counts"][1]))
             for i in range(count)]
     target = game["target"]
     if len(target) <= 15 and all(c < 52 for c in target):
@@ -112,13 +114,13 @@ def _landlord_step(game):
         won = (game["winner"] == game["landlord"]) == (game["landlord"] == 1)
         beat = ("happy" if won else "sad", USER_LOOK, None)
     elif not last:
-        beat = ("relaxed", _at(DECK), None)
+        beat = ("relaxed", _at(MIDDLE), None)
     elif last["seat"] == 1 and last["action"] in ("call", "play"):
         beat = ("confident", USER_LOOK, RAISE_HAND)
     elif game["turn"] == 1:
         beat = ("think", OWN_HAND, None)
     else:
-        beat = (None, USER_LOOK if game["turn"] == 0 else _at(ASIDE), None)
+        beat = (None, USER_LOOK if game["turn"] == 0 else _at(PARTNER), None)
     return {"type": "landlord_" + (last["action"] if last else "deal")}, beat, cards
 
 

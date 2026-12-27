@@ -1278,7 +1278,7 @@ export class HostLink {
   }
 
   /** Opens her card table, or closes it; the `ack` of an open carries her seat. */
-  sendRoom(r: { open: true } | { close: true },
+  sendRoom(r: { open: true; landlord?: boolean } | { close: true },
     onResult?: (r: CommandResult, ack: A2c['ack'] | null) => void): boolean {
     const c = this.conn;
     return c !== null && this.command(c, { v: 1, type: 'room', ...r }, onResult as OpenRequest['done'], LINK_TIMING.room);

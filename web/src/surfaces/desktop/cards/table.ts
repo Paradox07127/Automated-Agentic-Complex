@@ -1,11 +1,11 @@
 // Where the renderer draws her table in the overlay's page, from her seat (`cards.onSeat`). The camera is fixed, so the table
-// keeps one size and place against her head box (0.24 m across whatever the cards' size) and the middle of her cards (the
-// table's middle at her rim). The numbers are measured on the renderer's frames at 1920 × 1050, where her head box is 136 px.
+// keeps one size and place against the row of her cards, wherever she sits at it (the row's middle is on the
+// table's middle at her rim). The numbers are measured on the renderer's frames at 1920 × 1050, where the row of her cards is 424 px.
 import type { CSSProperties } from 'react';
 import type { CardsSeat } from '../../../bridge';
 
-/** Her head box's width at the measure: one unit of the HUD. */
-const HEAD = 136;
+/** The width of the row of her cards at the measure, in units of the HUD. */
+const ROW = 424;
 /** From the middle of her cards, in units: the table's top (the wings by her) and its rim at her. */
 const TOP = 48;
 const RIM = 29;
@@ -21,7 +21,7 @@ const FAN_MIN = 150;
  *  table's left, top and width; from there `--mid` the table's middle, `--fan` the top of the user's cards, `--hand` the middle
  *  of hers, `--her-x` and `--her-y` the right middle of her head. */
 export function tableStyle({ head, hand }: CardsSeat, page: { width: number; height: number }): CSSProperties {
-  const unit = head.width / HEAD;
+  const unit = hand.width / ROW;
   const cx = hand.x + hand.width / 2, cy = hand.y + hand.height / 2;
   const top = cy - TOP * unit;
   const half = RIM_HALF * unit + (page.height - (cy - RIM * unit)) * SLOPE;

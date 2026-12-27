@@ -8,6 +8,7 @@ import type { Rect } from '../../common/placement.ts';
 import type { CardsOverlayWindow } from '../cards-overlay.ts';
 import { finite, type Region } from '../interactive-overlay.ts';
 import type { CommandResult, HostLink, LinkEvent } from '../renderer/link.ts';
+import { Seating } from '../renderer/seating.ts';
 import type { TableGuests } from '../renderer/table-guests.ts';
 import { asObject, errorText } from '../../../../../protocol/ui-bridge/values.mts';
 
@@ -76,11 +77,16 @@ export class CardTable {
   /** An open waits for her to leave the last table. */
   private waiting = false;
   private seat: RoomSeat | null = null;
+  private readonly seating: Seating;
   /** Until she has left the last table: the renderer refuses an open before. */
   private left: Promise<unknown> = Promise.resolve();
 
   constructor(o: CardTableOptions) {
     this.o = o;
+    this.seating = new Seating(o.link, (ack) => {
+      this.seat = roomSeat(ack) ?? this.seat;
+      this.push();
+    });
     o.link.on((e) => this.linkEvent(e));
   }
 
@@ -89,7 +95,10 @@ export class CardTable {
       // agentd has no game any more: the overlay goes at once, and she leaves without it.
       const data = asObject(parseJson(e.data));
       if (data?.game === null && (this.waiting || this.table || this.o.overlay()?.open)) this.leave();
-      else if (this.table && isObject(data?.game)) this.o.guests.sync(data.game, data.guest_actions);
+      else if (this.table && isObject(data?.game)) {
+        this.seating.game(data.game);
+        this.o.guests.sync(data.game, data.guest_actions);
+      }
       return;
     }
     const c = feedRoom(e);
@@ -136,12 +145,13 @@ export class CardTable {
       this.waiting = false;
       this.table = true;
       this.seat = null;
-      if (!this.o.link.sendRoom({ open: true }, opened)) refuse('unsupported', () => this.o.notify(notOpened('unsupported')));
+      if (!this.seating.open(opened)) refuse('unsupported', () => this.o.notify(notOpened('unsupported')));
     });
   };
 
   /** Sent again while the renderer is busy; its answer comes once her leaving motion ended. */
   private close(): Promise<CommandResult> {
+    this.seating.close();
     void this.o.guests.stop();
     const closing = new Promise<CommandResult>((resolve) => {
       let sends = 0;
@@ -166,7 +176,10 @@ export class CardTable {
     const game = await this.game();
     if (turn !== this.turn) return;
     if (game !== null && (final || game.phase !== 'game_over')) {
-      if (!final) this.o.guests.sync(game);
+      if (!final) {
+        this.seating.game(game);
+        this.o.guests.sync(game);
+      }
       return;
     }
     if (final) {
@@ -234,6 +247,7 @@ export class CardTable {
   }
 
   private end(): void {
+    this.seating.close();
     void this.o.guests.stop();
     this.waiting = false;
     this.table = false;

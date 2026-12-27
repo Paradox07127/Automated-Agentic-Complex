@@ -1,0 +1,149 @@
+/* 游戏自己的斗地主 HUD（预制体 cardgamelandlordhudmain）：每组贴图的位置和尺寸照预制体的数字，一个设计像素是 --t。组的位置随镜头改：
+   游戏从上往下看桌面，这里几乎平视，所以顶上一排贴着两位牌友的头顶，手牌贴着屏幕下沿。 */
+.group {
+  position: absolute;
+  left: calc(var(--mid) + var(--gx) * var(--t));
+  top: calc(var(--hand) + var(--gy) * var(--t));
+  width: 0;
+  height: 0;
+}
+
+/* From the page's bottom. */
+.group[data-from='bottom'] {
+  top: calc(100% - var(--gy) * var(--t));
+}
+
+.part {
+  position: absolute;
+  pointer-events: none;
+}
+
+.words {
+  position: absolute;
+  display: flex;
+  align-items: center;
+  overflow: hidden;
+  font-weight: var(--ef-fw-semibold);
+  line-height: 1.2;
+  white-space: nowrap;
+}
+
+.words > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.said {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+
+/* ---- Keys: the parts lie in the button, whose own box is the prefab's ---- */
+
+.key {
+  position: absolute;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font-family: var(--ef-font-sans);
+  transition: transform var(--ef-dur-g-btn) var(--ef-ease-g-enter), filter var(--ef-dur-g-btn-hover) var(--ef-ease-g-fade);
+}
+
+.key:not([aria-disabled]):hover {
+  filter: brightness(1.12);
+}
+
+.key:not([aria-disabled]):active {
+  transform: scale(0.98);
+}
+
+.key[aria-disabled] {
+  filter: grayscale(1) brightness(0.72);
+}
+
+.key > .centre {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+}
+
+/* ---- Players ---- */
+
+.avatar {
+  --av: calc(92 * var(--t));
+  position: absolute;
+}
+
+.bubble,
+.toast {
+  animation: come var(--ef-dur-g-panel-in) var(--ef-ease-g-enter) both;
+}
+
+@keyframes come {
+  from {
+    transform: scaleX(0.6);
+    opacity: 0;
+  }
+}
+
+/* ---- Cards ---- */
+
+.cards {
+  position: absolute;
+  display: flex;
+  justify-content: center;
+  transform: translate(-50%, -50%);
+}
+
+.cards > span {
+  width: var(--card-w);
+  flex: none;
+}
+
+.cards > span:not(:last-child) {
+  margin-right: calc(var(--step) - var(--card-w));
+}
+
+.hand {
+  --card-w: calc(116 * var(--t));
+  --step: min(calc(68 * var(--t)), calc((1180 * var(--t) - var(--card-w)) / max(1, var(--count) - 1)));
+  position: absolute;
+  bottom: 0;
+  left: var(--mid);
+  display: flex;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  transform: translateX(-50%);
+}
+
+.hand > li {
+  flex: none;
+  width: var(--card-w);
+}
+
+.hand > li:not(:last-child) {
+  margin-right: calc(var(--step) - var(--card-w));
+}
+
+.hand button {
+  display: block;
+  width: 100%;
+  padding: 0;
+  border: none;
+  background: none;
+  color: inherit;
+  transition: transform var(--ef-dur-g-btn) var(--ef-ease-g-enter);
+}
+
+.hand button:enabled:hover:not([aria-pressed='true']) {
+  transform: translateY(-6%);
+}
+
+.hand button[aria-pressed='true'] {
+  transform: translateY(-18%);
+}

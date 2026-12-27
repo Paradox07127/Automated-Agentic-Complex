@@ -413,7 +413,7 @@ export interface C2a {
   present: { v: 1; type: 'present'; token: string; side: 'left' | 'right'; phase: 'open' | 'close' };
   preview: { v: 1; type: 'preview'; message: Record<string, unknown> };
   quit: { v: 1; type: 'quit'; reason: string };
-  room: { v: 1; type: 'room'; req: number; open?: true; close?: true };
+  room: { v: 1; type: 'room'; req: number; open?: true; close?: true; landlord?: boolean };
   set_action_switches: { v: 1; type: 'set_action_switches'; req: number; character: string; switches: Record<string, boolean> };
   set_appearance: { v: 1; type: 'set_appearance'; req: number; id: string };
   set_audio_output: { v: 1; type: 'set_audio_output'; device: string };
