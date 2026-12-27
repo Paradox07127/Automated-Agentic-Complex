@@ -5,11 +5,10 @@
    "event": "behavior",
    "seq": 1,
    "behavior_id": "b-e1-1",
-   "type": "hold_window_edge",
+   "type": "sit",
    "target": {
     "kind": "window",
-    "window_id": 101,
-    "side": "left"
+    "window_id": 101
    },
    "trigger": {
     "source": "tick",
@@ -22,7 +21,6 @@
    "expires_at_ms": 1760900061000,
    "channels": [
     "full_body",
-    "left_hand",
     "contact"
    ],
    "exit": [

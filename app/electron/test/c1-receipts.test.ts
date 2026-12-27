@@ -75,7 +75,7 @@ test('her capabilities go after the states she sent before, with the latest; a l
     posted.push((body as { rev: number } | null)?.rev ?? null);
     return { status: 204, body: null };
   } });
-  const state = (rev: number) => f.onBodyState({ rev, at_ms: rev, holder: null, blocks: [], places: { floor_seat: true, window_tops: [], edges: [], walk: null } } as never);
+  const state = (rev: number) => f.onBodyState({ rev, at_ms: rev, holder: null, blocks: [], places: { floor_seat: true, window_tops: [], walk: null } } as never);
   const put = () => f.withBodyState(async (s) => { posted.push(['put', s?.rev ?? null]); });
   state(1);
   await put();

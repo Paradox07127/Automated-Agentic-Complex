@@ -193,7 +193,7 @@ class WalkTest(WindowSceneCase):
         blocks = ["body_locked:give_way"] if holder == "give_way" else []
         self.sp.body_report({"rev": self.seq + 100 if rev is None else rev, "at_ms": at_ms, "holder": holder,
                              "user_dances": False, "blocks": blocks, "places": {
-            "floor_seat": True, "window_tops": [], "edges": [{"window_id": 500, "generation": 1, "side": "left", "reach": True, "why": None}],
+            "floor_seat": True, "window_tops": [],
             "walk": {"left_pt": 0, "right_pt": 1000, "free_left": 100, "free_right": 100}}})
 
     def test_a_lost_end_needs_this_give_way_then_a_free_body(self):
@@ -231,12 +231,8 @@ class WalkTest(WindowSceneCase):
             leans.append(self.post(start + n / 10, scene([REAR], body=at(middle)))["pose"]["peek"] != 0)
         return leans
 
-    def test_beside_a_window_she_neither_leans_nor_takes_hold_of_it(self):
-        self.sp.director.routine.choose = lambda *a: None
-        self.body_state(None)
-        self.sp.poll()
+    def test_beside_a_window_she_does_not_lean(self):
         self.assertNotIn(True, self.stays(215))
-        self.assertEqual([m for m in self.registry.intents_since(0) if m.get("type") == "hold_window_edge"], [])
 
     def test_behind_a_window_she_leans_out_once_until_she_comes_out_and_goes_behind_again(self):
         for on in (True, False):

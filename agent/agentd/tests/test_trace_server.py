@@ -206,7 +206,7 @@ class ProactiveGlanceTest(test_character_agent_integration.IntegrationFixture):
                                                                   "frame": {"x": 350, "y": 0, "w": 300, "h": 400}}]},
                                   "shell")
         spatial.body_state.update({"rev": 1, "at_ms": 1, "holder": None, "user_dances": False, "blocks": [],
-                                   "places": {"floor_seat": True, "window_tops": [], "edges": [],
+                                   "places": {"floor_seat": True, "window_tops": [],
                                               "walk": {"left_pt": 0, "right_pt": 1000, "free_left": 100,
                                                        "free_right": 100}}})
         spatial.director.level = "idle"

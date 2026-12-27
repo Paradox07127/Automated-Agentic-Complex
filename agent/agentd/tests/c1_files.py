@@ -12,9 +12,8 @@ from infra import schema  # noqa: E402
 DEFINITIONS = {path.stem: schema.load(path)
                for path in (Path(__file__).resolve().parents[3] / "protocol/C1-agent-events/messages").glob("*.json")}
 TARGETS = {"idle": (None,), "observe": ("window", "point", None), "short_walk": ("window", "point", "edge", "step", "stage"),
-           "sit": ("window", None), "hold_window_edge": ("window",),
-           "attend_session": ("session",), "accompany": (None,), "listen": ("user", None), "think": (None,), "face": (None,),
-           "perform": (None,), "dispatch_unit": ("point", "rect")}
+           "sit": ("window", None), "attend_session": ("session",), "accompany": (None,), "listen": ("user", None),
+           "think": (None,), "face": (None,), "perform": (None,), "dispatch_unit": ("point", "rect")}
 UNIT_HOLD_S = (0.3, 10)
 UNIT_TTL_S = (0.5, 30)
 TTL_S = (0.5, 120)
@@ -69,8 +68,6 @@ def _behavior(m):
     problems, kind, kind_of = [], m["type"], (m["target"] or {}).get("kind")
     if kind_of not in TARGETS[kind]:
         problems.append(f"{kind} does not take target {kind_of!r}")
-    if kind == "hold_window_edge" and kind_of == "window" and m["target"].get("side") is None:
-        problems.append("hold_window_edge needs a side")
     if kind_of == "stage" and not {"across", "depth"} & m["target"].keys():
         problems.append("a stage target names across, depth or both")
     if kind == "face":

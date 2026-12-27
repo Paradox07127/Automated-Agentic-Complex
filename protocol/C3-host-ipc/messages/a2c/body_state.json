@@ -29,7 +29,6 @@
         "give_way",
         "seat",
         "window_seat",
-        "edge",
         "walk",
         "turn"
       ]
@@ -85,45 +84,6 @@
               "generation",
               "why",
               "sit"
-            ],
-            "additionalProperties": false
-          }
-        },
-        "edges": {
-          "type": "array",
-          "items": {
-            "type": "object",
-            "properties": {
-              "window_id": {
-                "type": "integer"
-              },
-              "generation": {
-                "type": "integer"
-              },
-              "why": {
-                "type": [
-                  "string",
-                  "null"
-                ],
-                "minLength": 1,
-                "maxBytes": 256
-              },
-              "reach": {
-                "type": "boolean"
-              },
-              "side": {
-                "enum": [
-                  "left",
-                  "right"
-                ]
-              }
-            },
-            "required": [
-              "window_id",
-              "generation",
-              "why",
-              "reach",
-              "side"
             ],
             "additionalProperties": false
           }
@@ -192,7 +152,6 @@
       "required": [
         "floor_seat",
         "window_tops",
-        "edges",
         "walk"
       ],
       "additionalProperties": false
@@ -232,22 +191,6 @@
             "generation": 1,
             "sit": false,
             "why": "out_of_reach"
-          }
-        ],
-        "edges": [
-          {
-            "window_id": 7,
-            "generation": 2,
-            "side": "left",
-            "reach": true,
-            "why": null
-          },
-          {
-            "window_id": 7,
-            "generation": 2,
-            "side": "right",
-            "reach": false,
-            "why": "no_side_room"
           }
         ],
         "walk": {

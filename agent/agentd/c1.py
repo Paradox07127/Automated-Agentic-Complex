@@ -6,7 +6,7 @@ PAYLOADS = ("motion", "action", "clip")
 PLAY_FIELDS = ("layer", "start", "blend_s", "loop", "ttl_s", "within")
 UNIT_FIELDS = ("act", "hold_s", "returns")
 LAYER_CHANNELS = {"base": ["full_body"], "overlay": ["head", "left_hand", "right_hand"]}
-EXECUTORS = ("short_walk", "sit", "hold_window_edge", "perform")
+EXECUTORS = ("short_walk", "sit", "perform")
 BLEND_S = (0, 2)
 FADE_S = (0.05, 2)
 HOLD_TRIGGERS = ("pat", "present", "drag_lift")
@@ -16,8 +16,8 @@ MOTION_STATE_PHASES = ("started", "cycle_end", "ended", "expired", "rejected")
 USER_PHASES = ("started", "ended", "expired", "rejected")
 BODY_BLOCKS = ("local_holds", "body_locked:pose", "body_locked:give_way", "user_plays", "framing_fixed", "framing_locked",
                "dragging")
-NO_ROOM_DETAILS = ("out_of_reach", "edge_closed", "not_fullscreen", "hold_phase", "tip_refused", "no_headroom",
-                   "title_buttons", "seat_phase", "no_side_room")
+NO_ROOM_DETAILS = ("out_of_reach", "edge_closed", "not_fullscreen", "no_headroom", "title_buttons", "seat_phase",
+                   "no_side_room")
 
 
 def contends(a, b):

@@ -22,7 +22,6 @@
         "give_way",
         "seat",
         "window_seat",
-        "edge",
         "walk",
         "turn",
         null
@@ -71,44 +70,6 @@
             "additionalProperties": false
           }
         },
-        "edges": {
-          "type": "array",
-          "items": {
-            "type": "object",
-            "properties": {
-              "window_id": {
-                "type": "integer"
-              },
-              "generation": {
-                "type": "integer"
-              },
-              "why": {
-                "type": [
-                  "string",
-                  "null"
-                ],
-                "minLength": 1
-              },
-              "side": {
-                "enum": [
-                  "left",
-                  "right"
-                ]
-              },
-              "reach": {
-                "type": "boolean"
-              }
-            },
-            "required": [
-              "window_id",
-              "generation",
-              "why",
-              "side",
-              "reach"
-            ],
-            "additionalProperties": false
-          }
-        },
         "walk": {
           "$ref": "../../C3-host-ipc/messages/a2c/body_state.json#/properties/places/properties/walk"
         },
@@ -119,7 +80,6 @@
       "required": [
         "floor_seat",
         "window_tops",
-        "edges",
         "walk"
       ],
       "additionalProperties": false
@@ -151,15 +111,6 @@
             "window_id": 7,
             "generation": 2,
             "sit": true,
-            "why": null
-          }
-        ],
-        "edges": [
-          {
-            "window_id": 7,
-            "generation": 2,
-            "side": "left",
-            "reach": true,
             "why": null
           }
         ],

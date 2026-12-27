@@ -5,7 +5,7 @@ import { labelTable } from '../labelTable';
 
 /** What she does in words: a behavior's type, `window_top` for a seat on a window, or her activity (motion/chooser.py). */
 const DOING: Record<string, string> = labelTable(
-  ['sit', 'observe', 'idle', 'short_walk', 'hold_window_edge', 'window_top', 'relax', 'think', 'wait', 'sleep', 'fly', 'guard', 'fidget', 'react', 'yawn'] as const,
+  ['sit', 'observe', 'idle', 'short_walk', 'window_top', 'relax', 'think', 'wait', 'sleep', 'fly', 'guard', 'fidget', 'react', 'yawn'] as const,
   (id) => i18next.t(`features:character.doing.${id}`),
 );
 

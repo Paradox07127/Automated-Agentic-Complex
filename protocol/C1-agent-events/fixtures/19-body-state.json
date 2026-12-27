@@ -1,19 +1,18 @@
 {
- "description": "身体状态：渲染器的 body_state 报本地反应占着身体（holder local），扶窗边被拒 busy，detail 是 body_state 的 blocks 键；agentd 不按 10 s 重试，等 body_state 报身体空闲（holder 为 null）后才再发，且只发 places.edges 里 reach 为真的那一侧",
+ "description": "身体状态：渲染器的 body_state 报本地反应占着身体（holder local），坐窗顶被拒 busy，detail 是 body_state 的 blocks 键；agentd 不按 10 s 重试，等 body_state 报身体空闲（holder 为 null）后才再发，且只发 places.window_tops 里 sit 为真的窗口",
  "messages": [
   {
    "event": "behavior",
    "seq": 1,
    "behavior_id": "b-e1-1",
-   "type": "hold_window_edge",
+   "type": "sit",
    "target": {
     "kind": "window",
-    "window_id": 101,
-    "side": "right"
+    "window_id": 101
    },
    "trigger": {
     "source": "tick",
-    "event": "routine:window_edge"
+    "event": "routine:window_top"
    },
    "display_session": null,
    "turn_id": null,
@@ -22,7 +21,6 @@
    "expires_at_ms": 1760900180000,
    "channels": [
     "full_body",
-    "right_hand",
     "contact"
    ],
    "exit": [
@@ -45,15 +43,14 @@
    "event": "behavior",
    "seq": 2,
    "behavior_id": "b-e1-2",
-   "type": "hold_window_edge",
+   "type": "sit",
    "target": {
     "kind": "window",
-    "window_id": 101,
-    "side": "right"
+    "window_id": 101
    },
    "trigger": {
     "source": "tick",
-    "event": "routine:window_edge"
+    "event": "routine:window_top"
    },
    "display_session": null,
    "turn_id": null,
@@ -62,7 +59,6 @@
    "expires_at_ms": 1760900200000,
    "channels": [
     "full_body",
-    "right_hand",
     "contact"
    ],
    "exit": [

@@ -9,7 +9,6 @@
       "enum": [
         "seat",
         "window_seat",
-        "edge_hold",
         "walk",
         "walk_back",
         "give_way",

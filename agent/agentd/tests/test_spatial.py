@@ -33,7 +33,6 @@ T0 = 1760900000.0
 COMPLETED_BY = ("speech_end", "session_state", "focus_change")  # these exits complete; the rest cancel
 BODY = {"rev": 1, "at_ms": 1, "holder": None, "user_dances": False, "blocks": [], "places": {  # her body free, every place within reach
     "floor_seat": True, "window_tops": [{"window_id": 101, "generation": 1, "sit": True, "why": None}],
-    "edges": [{"window_id": 101, "generation": 1, "side": side, "reach": True, "why": None} for side in ("left", "right")],
     "walk": {"left_pt": 0, "right_pt": 1000, "free_left": 100, "free_right": 100}}}
 MOTION = {"id": "gm-0123456789abcdef", "package": "demo@1.0.0", "length_s": 4.0, "travels": True}
 SWITCHES = {"stay_in_place": False, "sit_window_top": True, "lean_on_edges": True}
@@ -883,7 +882,7 @@ class HandoverTest(SpatialCase):
 
 class BodyHolderTest(SpatialCase):
     """The renderer's body_state against the chooser's performs and the proposals refused busy."""
-    PLACES = {"floor_seat": True, "window_tops": [], "edges": [], "walk": {"left_pt": 0, "right_pt": 1000, "free_left": 100, "free_right": 100}}
+    PLACES = {"floor_seat": True, "window_tops": [], "walk": {"left_pt": 0, "right_pt": 1000, "free_left": 100, "free_right": 100}}
 
     def setUp(self):
         super().setUp()

@@ -899,7 +899,6 @@ export interface DiagStateResponse {
       blocks: string[];
       floor_seat: boolean;
       window_tops: { usable: number; total: number };
-      edges: { usable: number; total: number };
     } | null;
     updated_at: string;
   };
@@ -2713,13 +2712,12 @@ export interface BehaviorMotionStateRequestRequest {
 export type BehaviorBodyStateRequestRequest = {
   rev: number;
   at_ms: number;
-  holder: 'agent' | 'local' | 'user' | 'drag' | 'pose' | 'give_way' | 'seat' | 'window_seat' | 'edge' | 'walk' | 'turn' | null;
+  holder: 'agent' | 'local' | 'user' | 'drag' | 'pose' | 'give_way' | 'seat' | 'window_seat' | 'walk' | 'turn' | null;
   user_dances: boolean;
   blocks: Array<'local_holds' | 'body_locked:pose' | 'body_locked:give_way' | 'user_plays' | 'framing_fixed' | 'framing_locked' | 'dragging'>;
   places: {
     floor_seat: boolean;
     window_tops: Array<{ window_id: number; generation: number; why: string | null; sit: boolean }>;
-    edges: Array<{ window_id: number; generation: number; why: string | null; side: 'left' | 'right'; reach: boolean }>;
     walk: { left_pt: number; right_pt: number; free_left: number; free_right: number };
     stage?: {
       x_m: number;
@@ -2737,7 +2735,7 @@ export type BehaviorBodyStateRequestRequest = {
 /** protocol/C6-agentd-api/schemas/behavior-body-action-request.json */
 export interface BehaviorBodyActionRequestRequest {
   at_ms: number;
-  kind: 'seat' | 'window_seat' | 'edge_hold' | 'walk' | 'walk_back' | 'give_way' | 'give_way_stand' | 'peek' | 'turn' | 'auto_facing';
+  kind: 'seat' | 'window_seat' | 'walk' | 'walk_back' | 'give_way' | 'give_way_stand' | 'peek' | 'turn' | 'auto_facing';
   phase: 'started' | 'ended' | 'refused';
   behavior_id: string | null;
   window_id: number | null;
@@ -2926,13 +2924,12 @@ export interface BehaviorCapabilitiesRequestRequest {
   body_state: {
     rev: number;
     at_ms: number;
-    holder: 'agent' | 'local' | 'user' | 'drag' | 'pose' | 'give_way' | 'seat' | 'window_seat' | 'edge' | 'walk' | 'turn' | null;
+    holder: 'agent' | 'local' | 'user' | 'drag' | 'pose' | 'give_way' | 'seat' | 'window_seat' | 'walk' | 'turn' | null;
     user_dances: boolean;
     blocks: Array<'local_holds' | 'body_locked:pose' | 'body_locked:give_way' | 'user_plays' | 'framing_fixed' | 'framing_locked' | 'dragging'>;
     places: {
       floor_seat: boolean;
       window_tops: Array<{ window_id: number; generation: number; why: string | null; sit: boolean }>;
-      edges: Array<{ window_id: number; generation: number; why: string | null; side: 'left' | 'right'; reach: boolean }>;
       walk: { left_pt: number; right_pt: number; free_left: number; free_right: number };
       stage?: {
         x_m: number;

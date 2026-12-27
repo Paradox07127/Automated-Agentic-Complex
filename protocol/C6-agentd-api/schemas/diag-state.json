@@ -1056,22 +1056,6 @@
                 "total"
               ],
               "additionalProperties": false
-            },
-            "edges": {
-              "type": "object",
-              "properties": {
-                "usable": {
-                  "type": "number"
-                },
-                "total": {
-                  "type": "number"
-                }
-              },
-              "required": [
-                "usable",
-                "total"
-              ],
-              "additionalProperties": false
             }
           },
           "required": [
@@ -1079,8 +1063,7 @@
             "holder",
             "blocks",
             "floor_seat",
-            "window_tops",
-            "edges"
+            "window_tops"
           ],
           "additionalProperties": false
         },
@@ -1549,10 +1532,6 @@
           "window_tops": {
             "usable": 1,
             "total": 2
-          },
-          "edges": {
-            "usable": 0,
-            "total": 1
           }
         },
         "updated_at": "2026-11-03T04:32:36.399-05:00"

@@ -1,15 +1,14 @@
 {
- "description": "扶窗中先用空闲通道回应：listen 不替换扶窗（replaces 为 null），只占眼、头、嘴",
+ "description": "坐在窗顶时先用空闲通道回应：listen 不替换坐下（replaces 为 null），只占眼、头、嘴",
  "messages": [
   {
    "event": "behavior",
    "seq": 1,
    "behavior_id": "b-e1-1",
-   "type": "hold_window_edge",
+   "type": "sit",
    "target": {
     "kind": "window",
-    "window_id": 101,
-    "side": "left"
+    "window_id": 101
    },
    "trigger": {
     "source": "tick",
@@ -22,7 +21,6 @@
    "expires_at_ms": 1760900061000,
    "channels": [
     "full_body",
-    "left_hand",
     "contact"
    ],
    "exit": [

@@ -1,5 +1,5 @@
 {
- "description": "重连：bridge 不带游标连 /events，第一条 snapshot 的 behaviors 带断线期间发出、还在跑的全部行为（扶窗和听并行，同夹具 06），渲染器照它们开始并回执",
+ "description": "重连：bridge 不带游标连 /events，第一条 snapshot 的 behaviors 带断线期间发出、还在跑的全部行为（坐窗顶和听并行，同夹具 06），渲染器照它们开始并回执",
  "messages": [
   {
    "event": "snapshot",
@@ -11,11 +11,10 @@
     {
      "seq": 1,
      "behavior_id": "b-e1-5",
-     "type": "hold_window_edge",
+     "type": "sit",
      "target": {
       "kind": "window",
-      "window_id": 101,
-      "side": "left"
+      "window_id": 101
      },
      "trigger": {
       "source": "tick",
@@ -28,7 +27,6 @@
      "expires_at_ms": 1760900061000,
      "channels": [
       "full_body",
-      "left_hand",
       "contact"
      ],
      "exit": [
