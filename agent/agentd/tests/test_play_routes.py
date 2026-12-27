@@ -124,7 +124,7 @@ class PlayRoutesTest(unittest.TestCase):
 
     def test_seat_selection_excludes_the_host_and_fills_missing_seats(self):
         support.enable_plugins(self, "card_game")
-        available = [e for e in self.server.characters.entries() if e[1] is not None]
+        available = [e for e in self.server.characters.entries() if e[1] is not None and e[1].render_enabled]
         others = {row["id"] for row, _, _ in available} - {self.server.character}
         for n in (2, 3, 4):
             status, body = self.call("POST", "/play/blackjack/start", {"players": n})

@@ -4,7 +4,7 @@ import unittest
 import support  # noqa: F401
 from play import blackjack as bj
 from play.blackjack import CHARACTER
-from play.director import RAISE_HAND, TAKE_CARD, Director, table
+from play.director import RAISE_HAND, TAKE_CARD, Director, guest_actions, table
 from test_blackjack import Rigged
 from support import fetch
 
@@ -62,6 +62,14 @@ class TableTest(unittest.TestCase):
         self.assertEqual([c["id"] for c in rows if c["face"] == "up"], ["s13", "h13"])
         self.assertEqual(len({c["id"] for c in rows}), 37)
         self.assertEqual(actions, [RAISE_HAND])
+        game["guests"] = ["guest"]
+        self.assertFalse(guest_actions(game))
+        game["history"] = [{"seat": 2, "action": "play"}]
+        self.assertEqual(guest_actions(game), [RAISE_HAND])
+
+    def test_a_draw_moves_only_the_acting_guest_even_with_an_empty_seat(self):
+        game = {"guests": [None, "guest"], "events": [{"type": "draw", "side": "guest2"}]}
+        self.assertEqual(guest_actions(game), [None, RAISE_HAND])
 
     def test_the_user_s_cards_keep_their_ids_when_she_gains_a_card(self):
         played = bj.Game(Rigged([10], [2]))

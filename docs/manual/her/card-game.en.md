@@ -16,7 +16,7 @@ Set up a card table on the desktop and play twenty-one or Dou Dizhu with the Ope
 2. Right-click her and choose **Play › Cards**.
 3. Once she sits down, choose **Twenty-one** or **Dou Dizhu**. Choose 2, 3 or 4 players for twenty-one. Dou Dizhu always has 3. Choosing **Cards** again keeps a game in progress.
 
-You and the current Operator always play. The other seats are drawn at random from the other installed characters, without repeats. If there are too few characters, players marked CPU fill the gaps. The lineup stays the same until the next game.
+You and the current Operator always play. The game randomly invites other installed characters with 3D models, without repeats. In immersive view the first guest sits on the left of the screen and the second on the right. Players marked CPU fill any empty seats and have no 3D model. The lineup stays the same until the next game.
 
 ## Dou Dizhu
 

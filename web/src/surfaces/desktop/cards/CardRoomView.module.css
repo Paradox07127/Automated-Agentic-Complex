@@ -55,7 +55,7 @@
 }
 
 .opponents {
-  top: calc(var(--her-y) - 30 * var(--t));
+  top: calc(var(--her-y) - 246 * var(--t));
   left: 8%;
   right: 8%;
   justify-content: space-between;

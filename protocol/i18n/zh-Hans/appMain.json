@@ -139,6 +139,7 @@
   },
   "desktop": {
     "notReady": "桌面浮层尚未就绪",
+    "tableGuestFailed": "有位牌友的模型没能加载，仍可继续打牌。",
     "tableNotOpened": "牌桌没能打开：{{why}}",
     "tableWhy": {
       "noCharacter": "还没有角色",

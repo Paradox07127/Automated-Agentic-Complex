@@ -27,7 +27,7 @@ const SEAT_PAGE = { head: { x: 300, y: 282.5, width: 30, height: 35 }, hand: { x
 /** A link with a fake renderer, the cards overlay over fake windows and a CardTable on a fake agentd. */
 async function withTable(body: (t: {
   a: FakeAvatar; table: CardTable; overlay: CardsOverlayWindow; posted: [string, unknown][]; log: string[]; calls: string[];
-  notified: string[];
+  notified: string[]; seats: unknown[];
   pushed: unknown[]; subscribe(): void; setGame(g: unknown): void;
 }) => Promise<void>): Promise<void> {
   const dir = mkdtempSync(join(tmpdir(), 'tbl-')), log: string[] = [], notified: string[] = [];
@@ -44,7 +44,9 @@ async function withTable(body: (t: {
     screens: () => [{ id: 1, frame: { x: 0, y: 0, w: 1440, h: 900 }, visibleFrame: { x: 0, y: 0, w: 1440, h: 875 } }], figure: () => null,
   });
   let game: unknown = { phase: 'player_turn' };
+  const seats: unknown[] = [];
   const table = new CardTable({ link, overlay: () => overlay, character: () => link.currentCharacter,
+    guests: { sync: (g, actions) => seats.push([g.guests, actions]), stop: async () => { seats.length = 0; } },
     props: () => '/props/cardtable.acchar', fromC3: (b) => b, post: async (path, b) => { posted.push([path, b]); return { status: 200 }; },
     get: async () => ({ status: 200, body: { game } }), log: (l) => log.push(l), notify: (t) => notified.push(t) });
   await link.start();
@@ -55,7 +57,7 @@ async function withTable(body: (t: {
     a.send({ type: 'window_frame', frame: FRAME, window_number: 7, scale: 2 });
     assert.ok(await until(2, () => link.avatarFrame !== null), log.join('\n'));
     const page = new PageSession((_sub, _stream, _kind, payload) => { if (payload) pushed.push(JSON.parse(payload.data)); });
-    await body({ a, table, overlay, posted, log, calls, notified, pushed,
+    await body({ a, table, overlay, posted, log, calls, notified, pushed, seats,
       subscribe: () => { ops.get('cards.onSeat')!([1], page); },
       setGame: (g) => { game = g; } });
   } finally {
@@ -75,7 +77,7 @@ async function ackRoom(a: FakeAvatar, seen: number, extra: Record<string, unknow
 }
 
 test('start: C3 room open, the receipt once she sits, the overlay up with her seat in its page; leave closes both', async () => {
-  await withTable(async ({ a, table, overlay, posted, calls, notified, pushed, subscribe }) => {
+  await withTable(async ({ a, table, overlay, posted, calls, notified, pushed, subscribe, seats }) => {
     table.feed(event(OPEN));
     const open = await ackRoom(a, 0, SEAT);
     assert.equal(posted.length, 0, 'no receipt before the ack');
@@ -93,7 +95,12 @@ test('start: C3 room open, the receipt once she sits, the overlay up with her se
     assert.ok(await until(2, () => pushed.length === 2));
     assert.deepEqual(pushed[1], { ...SEAT_PAGE, head: { ...SEAT_PAGE.head, x: 310 } });
 
+    const deal = { ...LEFT, data: JSON.stringify({ game: { guests: [null, 'guest'] }, guest_actions: [null, 'wave'] }) };
+    table.feed(deal);
+    assert.deepEqual(seats, [[[null, 'guest'], [null, 'wave']]]);
     table.feed(LEFT);
+    table.feed(deal);
+    assert.deepEqual(seats, [], 'a late deal cannot bring back a guest after leaving');
     table.feed(event(CLOSE));
     const close = await ackRoom(a, 1);
     assert.deepEqual({ ...close, req: 0 }, { v: 1, type: 'room', close: true, req: 0 });

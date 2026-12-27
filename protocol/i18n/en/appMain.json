@@ -139,6 +139,7 @@
   },
   "desktop": {
     "notReady": "The desktop overlays aren’t ready yet",
+    "tableGuestFailed": "A player’s model couldn’t load. You can keep playing.",
     "tableNotOpened": "The card table couldn’t open: {{why}}",
     "tableWhy": {
       "noCharacter": "there is no Operator yet",

@@ -19,7 +19,10 @@ import type { ShellPlatform } from '../../../../../protocol/ui-bridge/shell.mts'
 /** Seconds. */
 const RENDERER_TIMING = { startup: 180, stop: 4 } as const;
 
+type TableSeat = { side: 'left' | 'right'; window: number };
+
 interface LaunchInput {
+  tableSeat?: TableSeat | undefined;
   config: Config;
   /** config.json as read. */
   settings: Record<string, unknown>;
@@ -44,7 +47,9 @@ interface LaunchInput {
 export function rendererArguments(o: LaunchInput): string[] {
   const { config, settings, state, character, platform } = o;
   const args = ['--agentic-complex-window-level', 'status', '--agentic-complex-parent-pid', String(o.parentPid),
-    '--agentic-complex-agentd', `${config.agentdStateDir}/events-runtime.json`,
+    // Only the centre player listens to the companion's behaviour and speech stream.
+    ...(o.tableSeat ? ['--agentic-complex-table-seat', o.tableSeat.side, '--agentic-complex-table-window', String(o.tableSeat.window)]
+      : ['--agentic-complex-agentd', `${config.agentdStateDir}/events-runtime.json`]),
     '--agentic-complex-character', character, '--agentic-complex-host-socket', o.socketPath];
   const appearance = savedAppearance(state, character);
   if (appearance !== null) args.push('--agentic-complex-appearance', appearance);
@@ -86,7 +91,8 @@ function bundleExecutable(avatarApp: string): string | null {
 export type RendererLink = Pick<HostLink, 'listening' | 'startFailure' | 'path' | 'on' | 'sendQuit' | 'rendererFailed'
   | 'rendererStarted' | 'rendererStopped'>;
 
-interface RendererOptions {
+export interface RendererOptions {
+  tableSeat?: TableSeat;
   onStatus?: (state: ChildState) => void;
   config: Config;
   reload?: () => Config;
@@ -196,7 +202,7 @@ export class RendererSupervisor extends ChildSupervisor<RendererOptions> {
     this.startupFailure = null;
     const args = rendererArguments({ config: this.config, settings: this.options.settings(), state: this.options.state(), character,
       parentPid: process.pid, socketPath: link.path, captureDir: this.options.captureDir,
-      placement: this.options.placement?.(character), platform: this.options.platform,
+      placement: this.options.placement?.(character), platform: this.options.platform, tableSeat: this.options.tableSeat,
       previewRendezvous: this.options.previewRendezvous?.(), props: this.options.props?.(), bustScenes: this.options.bustScenes?.() });
     const child = this.launch(executable, [...this.options.prefix ?? [], ...args]);
     if (child === null) return;

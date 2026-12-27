@@ -126,6 +126,7 @@ import { rendererReports } from './renderer/reports.ts';
 import { CaptureExclusion } from './renderer/captures.ts';
 import { sendLiveRender } from './renderer/saved.ts';
 import { RendererSupervisor } from './renderer/supervisor.ts';
+import { TableGuests } from './renderer/table-guests.ts';
 import { catalogPackage, UnloadablePackages } from './renderer/unloadable.ts';
 import { Roster } from './roster.ts';
 import { diskFreeBytes, singleInstance } from './single-instance.ts';
@@ -396,7 +397,16 @@ const drops = new DropHandover({
   importMotion: (files) => importMotion(mainCtx!, async () => files),
   dance: (paths) => opsDance(mainCtx!, openMainAt)(paths),
 });
+const hostSettings = {
+  transport, pid: process.pid, build: { version: app.getVersion(), git: (typeof AAC_BUILD_GIT === 'string' && AAC_BUILD_GIT) || 'unknown' },
+  fps: () => {
+    const s = settingsNow();
+    return { userFps: Number(s.render_fps) as UserFps, batteryLow: s.battery_low_fps as boolean };
+  },
+  log: hostlinkLog,
+};
 const hostLink = new HostLink({
+  ...hostSettings,
   dance: (character, id, signal) => {
     if (!isDance(id)) return null;
     const folder = danceFolder(character, id, signal);
@@ -405,7 +415,6 @@ const hostLink = new HostLink({
     return folder;
   },
   path: transport === 'pipe' ? hostPipePath(supportDir) : hostSocketPath(supportDir, process.getuid?.() ?? 0),
-  transport, pid: process.pid, build: { version: app.getVersion(), git: (typeof AAC_BUILD_GIT === 'string' && AAC_BUILD_GIT) || 'unknown' },
   defaultCharacter: () => childCharacter(config) || null,
   recordError: (e) => recordError(supportDir, e),
   onAvatarShown: () => {
@@ -424,11 +433,6 @@ const hostLink = new HostLink({
       mainHeight: () => screen.getPrimaryDisplay().bounds.height, desktop: () => desktop }, at, excludedPids);
   },
   onPoseState: (s) => camera.poses.state(s), onCameraGesture: (g) => camera.camera.gesture(g),
-  fps: () => {
-    const s = settingsNow();
-    return { userFps: Number(s.render_fps) as UserFps, batteryLow: s.battery_low_fps as boolean };
-  },
-  log: hostlinkLog,
   remembered: rememberedLooks(supportDir, configPath),
   ...(readsUser && { onSurfaceTrack: (e): void => watchers?.track(e) }),
 });
@@ -452,6 +456,16 @@ hostLink.on((e) => {
   if (changed || e.kind === 'hello' || e.kind === 'lost') desktop?.pushState();
 });
 let cardTable: CardTable | null = null;
+const tableGuests = new TableGuests({
+  host: hostSettings, window: () => hostLink.avatarWindowNumber,
+  ...(traits().rendererExcludesCapture && { captureAlways: () => leftOutAlways() }),
+  launch: () => ({
+    config, settings: readObject, state: () => configStore.read(join(supportDir, 'state.json')) ?? {},
+    placement: () => placer.launchPlacement(shownCharacter() ?? childCharacter(config)), captureDir: CAPTURE_DIR, platform: shellPlatform(), props: propsFile,
+  }),
+  changed: () => helper.ownPidsChanged(),
+  failed: () => desktop?.notice(i18n.t('appMain:desktop.tableGuestFailed')),
+});
 const annotations = annotationFeed({ hidden: () => hostLink.hidden, overlay: () => overlays.annotation,
   point: (ids) => watchers?.point(ids), log: companionLog });
 const renderer = new RendererSupervisor({
@@ -809,7 +823,7 @@ const helper = new HelperSupervisor({
   },
 });
 /** The app's own processes: none of their windows is the user's. */
-const ownPids = (): number[] => [process.pid, helper.pid, renderer.pid].filter((pid) => pid !== undefined);
+const ownPids = (): number[] => [process.pid, helper.pid, renderer.pid, ...tableGuests.pids()].filter((pid) => pid !== undefined);
 const screenKeys = new DisplayKeys((op) => helper.request(op), (line) => appendLog(supportDir, 'placement', line),
   savedDisplayKeys(supportDir));
 const placer: AvatarPlacer = new AvatarPlacer({
@@ -893,6 +907,7 @@ const attention = workspaceWatch && axWatch && sharedBlacklist ? shellAttention(
     context?.systemPaused(paused);
     if (paused) endLiveFollows();
     hostLink.setSystemPaused(paused);
+    tableGuests.setSystemPaused(paused);
     collaboration.refresh();
     desktop?.pushState();
   },
@@ -1024,7 +1039,7 @@ const frames: FrameHub | null = sharedBlacklist && new FrameHub({
     return { pid, windowId, bounds: { x: box.x, y: traits().helperY(box.y, box.h, screen.getPrimaryDisplay().bounds.height), width: box.w, height: box.h } };
   },
   uncaptured: ids => helperDisplays ? helperDisplays.uncaptured(ids) : avatarExcluded() ? ids.filter(id => id === hostLink.avatarWindowNumber) : [],
-  avatarExcluded, sharing: on => captures?.share(on),
+  avatarExcluded, sharing: on => { captures?.share(on); tableGuests.share(on); },
   ownPids,
   paused: () => !attention?.reading || hostLink.hidden, hidden: () => hostLink.hidden, front: () => attention?.lastSample ?? null,
   panelFocused: () => collaboration.holdingFocus(),
@@ -1319,7 +1334,7 @@ function opsContext(surface: Surface): OpsContext {
     desktopShortcut: windowsLauncher && !explicitConfig ? (on) => windowsDesktopShortcut(windowsLauncher, companionLog, on) : undefined,
     uiLanguage: uiLanguageNow,
     saved: {
-      fps: () => { hostLink.fpsSettingsChanged(); },
+      fps: () => { hostLink.fpsSettingsChanged(); tableGuests.fpsSettingsChanged(); },
       hotkey: (key, name) => {
         if (key === 'voice_hotkey') pushToTalk?.hotkeySaved(name);
         hotkeys?.saved(key, name);
@@ -1332,6 +1347,7 @@ function opsContext(surface: Surface): OpsContext {
       renderLive: (keys) => {
         sendLiveRender(hostLink, readObject(), keys, () => { void renderer.restart(); }, companionLog);
         captures?.saved();
+        tableGuests.captureSettingsChanged();
       },
     },
     settingsChanges, settingsChanged: settingsKeysChanged,
@@ -1708,7 +1724,7 @@ app.on('will-quit', (e) => {
   // Stop active CLI tools in parallel with child shutdown, then clear scan files once no tool holds them open.
   const toolsStopped = stop('tools', () => stopRunningTools());
   void (async () => {
-    await stop('renderer', () => renderer.stop());
+    await Promise.all([stop('renderer', () => renderer.stop()), stop('table guests', () => tableGuests.stop())]);
     hostLink.stop();
     await stop('agentd', () => supervisor.stop());
     await toolsStopped;
@@ -1802,7 +1818,7 @@ void app.whenReady().then(async () => {
     ['desktop.action', mainDesktopAction((op) => collaborate(op))]]);
   store.subscribe(looksCommands({ looks, link: hostLink, post: (path, body) => agentdClient.request('POST', path, body), log: companionLog }));
   store.subscribe(settingsCommands(mainCtx, { speaking: () => hostLink.speaking, post: (path, body) => agentdClient.request('POST', path, body), log: companionLog }));
-  const table = cardTable = new CardTable({ link: hostLink, overlay: () => overlays.cards,
+  const table = cardTable = new CardTable({ link: hostLink, guests: tableGuests, overlay: () => overlays.cards,
     character: () => shownCharacter(),
     props: propsFile,
     fromC3: (b) => space.rectFromC3(b),

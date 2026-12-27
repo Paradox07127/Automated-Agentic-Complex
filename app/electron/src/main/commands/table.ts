@@ -8,6 +8,7 @@ import type { Rect } from '../../common/placement.ts';
 import type { CardsOverlayWindow } from '../cards-overlay.ts';
 import { finite, type Region } from '../interactive-overlay.ts';
 import type { CommandResult, HostLink, LinkEvent } from '../renderer/link.ts';
+import type { TableGuests } from '../renderer/table-guests.ts';
 import { asObject, errorText } from '../../../../../protocol/ui-bridge/values.mts';
 
 const ROOM_SEAT = 'room_seat';
@@ -48,6 +49,7 @@ function windowToPlacement(r: Region, frame: Rect): Rect {
 type TableOverlay = Pick<CardsOverlayWindow, 'open' | 'start' | 'stop' | 'place' | 'toPage' | 'seat'>;
 
 interface CardTableOptions {
+  guests: Pick<TableGuests, 'sync' | 'stop'>;
   link: Pick<HostLink, 'sendRoom' | 'avatarFrame' | 'on'>;
   overlay(): TableOverlay | null;
   character(): string | null;
@@ -83,7 +85,9 @@ export class CardTable {
   readonly feed = (e: StreamEvent): void => {
     if (e.event === 'blackjack') {
       // agentd has no game any more: the overlay goes at once, and she leaves without it.
-      if (this.o.overlay()?.open && asObject(parseJson(e.data))?.game === null) this.end();
+      const data = asObject(parseJson(e.data));
+      if (data?.game === null && (this.table || this.o.overlay()?.open)) this.end();
+      else if (this.table && isObject(data?.game)) this.o.guests.sync(data.game, data.guest_actions);
       return;
     }
     const c = feedRoom(e);
@@ -136,6 +140,7 @@ export class CardTable {
 
   /** Sent again while the renderer is busy; its answer comes once her leaving motion ended. */
   private close(): Promise<CommandResult> {
+    void this.o.guests.stop();
     const closing = new Promise<CommandResult>((resolve) => {
       let sends = 0;
       const send = () => {
@@ -157,7 +162,11 @@ export class CardTable {
     if (final && !this.o.overlay()?.open) return;
     const turn = this.turn;
     const game = await this.game();
-    if (turn !== this.turn || (game !== null && (final || game.phase !== 'game_over'))) return;
+    if (turn !== this.turn) return;
+    if (game !== null && (final || game.phase !== 'game_over')) {
+      if (!final) this.o.guests.sync(game);
+      return;
+    }
     if (final) {
       this.o.log('FEED room final results closed: agentd has no game');
       this.leave();
@@ -223,6 +232,7 @@ export class CardTable {
   }
 
   private end(): void {
+    void this.o.guests.stop();
     this.waiting = false;
     this.table = false;
     this.seat = null;

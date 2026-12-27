@@ -5,7 +5,7 @@ from brain.persona import cue
 from play import relics, shop
 from play.blackjack import Game, IllegalAction
 from play.landlord import Landlord, Lobby
-from play.director import ACTIONS, TAKE_CARD, Director
+from play.director import ACTIONS, TAKE_CARD, Director, guest_actions
 from play.seat import Seat
 from play.table import NoGame, Table
 from traces.trace_store import new_trace_id
@@ -42,7 +42,7 @@ def _start(h, kind, extras=0):
     table.bought = lambda relic: _bought(server, relic)
     table.away = lambda game: leave_table(server, "leave", game)
     candidates = [row["id"] for row, package, _ in server.characters.entries()
-                  if package is not None and row["id"] != server.character] if extras else []
+                  if package is not None and package.render_enabled and row["id"] != server.character] if extras else []
     view, game = table.start(kind, extras, candidates)
     h.json(200, view)
     if not seat(server).open_table(lambda ok: _opened(server, game, ok)) \
@@ -103,7 +103,10 @@ def _stepped(server, body, cause, rev):
         if rev <= getattr(server, "card_rev", 0):
             return
         server.card_rev = rev
-        server.feed.publish("blackjack", {"cause": cause, "game": body["game"]})
+        event = {"cause": cause, "game": body["game"]}
+        if actions := guest_actions(body["game"]):
+            event["guest_actions"] = actions
+        server.feed.publish("blackjack", event)
     _direct(server, body["game"])
     if body["game"]["phase"] == "game_over":
         seat(server).close_table("game_end")

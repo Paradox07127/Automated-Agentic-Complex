@@ -84,6 +84,18 @@ def table(game, n):
             "busted": {"her": _busted(game, n, CHARACTER), "user": _busted(game, n, USER)}}
 
 
+def guest_actions(game):
+    """One seated gesture per acting guest in this step, in the roster's order."""
+    guests = game.get("guests")
+    if not guests:
+        return []
+    if game.get("mode") == "landlord":
+        last = game["history"][-1] if game["history"] else None
+        return [RAISE_HAND] if guests[0] and last and last["seat"] == 2 and last["action"] in ("call", "play") else []
+    acting = {e.get("side") for e in game["events"] if e["type"] in ("draw", "stand")}
+    return [RAISE_HAND if guest and f"guest{i}" in acting else None for i, guest in enumerate(guests, 1)]
+
+
 def _landlord_step(game):
     # The room has two stacks and one face-up row. Only a public play belongs in that row,
     # never the character's private hand. The HUD holds the whole play for longer runs and jokers.
