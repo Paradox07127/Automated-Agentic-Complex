@@ -41,7 +41,7 @@
     "char": {
       "label": "Operator",
       "title": "Choose an Operator",
-      "lead": "Choose an Operator to stay on your desktop: hover to interact, right-click for the Quick Wheel.",
+      "lead": "Choose an Operator. When she appears on the desktop, hover to interact or right-click for the Quick Wheel.",
       "info": "You can also import your own model (VRM, PMX, GLB, glTF, FBX). It uses the motions of an Operator Pack, so import a pack first. You can skip this and choose later on the Operator page."
     },
     "chat": {
@@ -86,13 +86,16 @@
     "rosterLabel": "Operator roster",
     "quality": "Graphics quality",
     "qualityTip": "Lower it if things stutter; you can change it later in Settings.",
-    "noneDesc": "Import an Operator Pack (.acchar file) first to display an Operator on your desktop; after that you can import your own models"
+    "noModel": "This Operator has no desktop model for this device. You can still set up Chat or choose a different Operator.",
+    "noneDesc": "Import an Operator Pack (.acchar file) first. You can then add your own models."
   },
   "desk": {
     "unread": "Desktop status unavailable",
     "appearing": "Loading…",
     "here": "Running on the desktop",
-    "hidden": "Hidden"
+    "hidden": "Hidden",
+    "text": "No desktop model",
+    "offline": "Model unavailable. Retry on the Operator page."
   },
   "chat": {
     "localCommand": "A command on this computer starts it now. Saving an address here replaces that command; saving it empty turns the model off.",
@@ -179,14 +182,14 @@
   },
   "done": {
     "noCharTitle": "Setup Complete",
-    "noCharLead": "Import an Operator Pack and the Operator will appear on your desktop.",
+    "noCharLead": "Import a pack on the Operator page.",
+    "noDeskLead": "Manage the model on the Operator page. Once your AI Engine is set up, open Chat to talk.",
     "title": "{{name}} Is Ready",
     "talks": "You can now chat with {{name}}—hover to talk or type, and enable more capabilities anytime on the Features page.",
     "desktopOnly": "{{name}} is running on your desktop—right-click for the Quick Wheel, and enable Chat or more capabilities anytime on the Features page.",
     "textOnly": "Text replies only",
-    "running": "{{name}} is running on the desktop",
     "noOperator": "No Operator chosen",
-    "chatOff": "Off (desktop companion only)",
+    "chatOff": "Off",
     "connected": "Connected │ {{service}}",
     "configured": "Set up │ {{service}}",
     "noAccount": "No account connected",

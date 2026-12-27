@@ -5,6 +5,7 @@ import { explain } from '../../domain/errorText';
 import { ROSTER_KEY, useRoster } from '../../data/roster';
 import { useRuntimeSnapshot } from '../../data/runtimeSnapshot';
 import { switchCharacter } from '../../features/character/switchCharacter';
+import { RUNTIME_DOWN } from '../../features/character/useHostCharacter';
 import i18next from '../../i18n';
 import { usePackageImport } from '../character/PackageImport';
 import { STEP_IDS } from './copy';
@@ -15,7 +16,7 @@ import { settled, toast } from '../../shell/toast';
 const STEP_KEY = 'onboarding.step';
 
 /** Whether she is on the desktop: unread until the desktop reports, appearing while a switch loads her. */
-export type Desk = 'unread' | 'appearing' | 'here' | 'hidden';
+export type Desk = 'unread' | 'appearing' | 'here' | 'hidden' | 'text' | 'offline';
 
 export type Onboarding = ReturnType<typeof useOnboarding>;
 
@@ -99,7 +100,13 @@ export function useOnboarding() {
   };
 
   const current = characters?.find((c) => c.active) ?? null;
-  const desk: Desk = switching ? 'appearing' : runtime === null ? 'unread' : runtime.visibility.hidden ? 'hidden' : 'here';
+  const desk: Desk =
+    switching ? 'appearing'
+      : current?.renderEnabled === false ? 'text'
+      : !runtime || !current ? 'unread'
+      : runtime.visibility.hidden ? 'hidden'
+      : RUNTIME_DOWN.has(runtime.processes.avatar.state) ? 'offline'
+      : runtime.character.shown === current.id ? 'here' : 'appearing';
   return {
     step, goto, done, busy, finishError, finish, elsewhere, characters, rosterError, current, readCharacters, pick, desk,
     importPackage: () => packages.start(),

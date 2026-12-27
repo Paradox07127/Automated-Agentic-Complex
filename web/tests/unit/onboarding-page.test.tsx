@@ -89,9 +89,20 @@ describe('首次设置', () => {
     open({}, () => ({ onboarding: { finish } }));
     await screen.findByRole('radiogroup', { name: '角色名册' });
     await toStep(4);
+    await screen.findByText('快捷轮盘');
     press('完成');
     await waitFor(() => expect(finish).toHaveBeenCalledWith(true));
     expect(bodies('POST /model/test')).toEqual([]);
+  });
+
+  it('keeps quick input but omits the mouse instructions and quality control without a desktop model', async () => {
+    open({}, (fake) => ({ character: { ...fake.character, list: async () => (await fake.character.list()).map((c) => ({ ...c, renderEnabled: false })) } }));
+    await screen.findByRole('radiogroup', { name: '角色名册' });
+    expect(screen.queryByText('画质')).toBeNull();
+    await toStep(4);
+    await screen.findByText(/无桌面形象/);
+    expect(screen.queryByText(/已在桌面运行|快捷轮盘|右键点击|左键点击|悬停/)).toBeNull();
+    expect(screen.getByText(/快速输入/)).toBeTruthy();
   });
 
   it('goes on without a character when the library is empty', async () => {

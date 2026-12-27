@@ -28,7 +28,7 @@ import { labelOf } from '../settings/registry';
 import { SetRow } from '../settings/SetRow';
 import { Slab } from '../settings/Slab';
 import type { ModelProvider, WireCatalog } from '../settings/wire';
-import { backendIndicator, doneCopy } from './copy';
+import { backendIndicator } from './copy';
 import { GuideCard } from './GuideCard';
 import { KernelRow } from './KernelRow';
 import { blockerText, type GuideSettings } from './useGuideSettings';
@@ -50,7 +50,7 @@ export function Frame({ n, children }: { n: OnboardingStep; children: ReactNode 
     </div>
   );
 }
-const DESK: Record<Desk, VisualStateKey> = { unread: 'idle', appearing: 'waiting', here: 'ok', hidden: 'stopped' };
+const DESK: Record<Desk, VisualStateKey> = { unread: 'idle', appearing: 'waiting', here: 'ok', hidden: 'stopped', text: 'idle', offline: 'broken' };
 
 const QUALITIES = ['ultra', 'high', 'medium', 'low', 'light'] as const;
 
@@ -114,12 +114,14 @@ export function StepChar({ o }: { o: Onboarding }) {
         </div>
       )}
       {importingPackage && <ImportRun state={importing} />}
-      <SetRow
-        id="rnd.quality"
-        title={t('char.quality')}
-        info={t('char.qualityTip')}
-        control={controls.choice('rnd.quality', [...QUALITIES, ...(quality === 'custom' ? ['custom'] : [])].map((v) => ({ value: v, label: tKey(`settingsItems:options.render_quality.${v}`) })))}
-      />
+      {o.current && o.current.renderEnabled !== false && (
+        <SetRow
+          id="rnd.quality"
+          title={t('char.quality')}
+          info={t('char.qualityTip')}
+          control={controls.choice('rnd.quality', [...QUALITIES, ...(quality === 'custom' ? ['custom'] : [])].map((v) => ({ value: v, label: tKey(`settingsItems:options.render_quality.${v}`) })))}
+        />
+      )}
       {o.packageDialog}
     </div>
   );
@@ -358,7 +360,7 @@ export function StepDone({ o, g, v, missing, goto }: { o: Onboarding; g: GuideSe
   const { model } = g.ctx;
   const her = o.current;
   const ready = g.talks && (g.configured || g.test.state === 'ok');
-  const copy = doneCopy(her?.name ?? null, ready);
+  const visible = her && o.desk === 'here';
   const quick = o.hotkeys.hk_quick ?? String(model.value('hk_quick') ?? '');
   const { voice, voiceSource: source } = g.ctx.diag;
   const [voiceTone, voiceLabel]: Lamp =
@@ -387,7 +389,7 @@ export function StepDone({ o, g, v, missing, goto }: { o: Onboarding; g: GuideSe
   const lines: Array<[string, Lamp, ReactNode]> = [
     [
       t('common:nav.operator'),
-      !her ? ['idle', t('done.noOperator')] : [DESK[o.desk], o.desk === 'here' ? t('done.running', { name: her.name }) : `${her.name} │ ${t(`desk.${o.desk}`)}`],
+      !her ? ['idle', t('done.noOperator')] : [DESK[o.desk], `${her.name} │ ${t(`desk.${o.desk}`)}`],
       !her && <Btn size="sm" loading={o.packagePicking} onClick={o.importPackage}>{t('common:actions.import')}</Btn>,
     ],
     [t('steps.chat.label'), chat, g.talks && chat[0] !== 'ok' && <Btn size="sm" onClick={() => goto(2)}>{t('done.setUp')}</Btn>],
@@ -414,7 +416,11 @@ export function StepDone({ o, g, v, missing, goto }: { o: Onboarding; g: GuideSe
   ];
   return (
     <>
-      <GuideCard n={4} title={copy.title} lead={copy.lead} />
+      <GuideCard
+        n={4}
+        title={visible ? t('done.title', { name: her.name }) : t('done.noCharTitle')}
+        lead={!her ? t('done.noCharLead') : !visible ? t('done.noDeskLead') : t(chat[0] === 'ok' ? 'done.talks' : 'done.desktopOnly', { name: her.name })}
+      />
       {her && (
         <div className={styles.desk} data-g="frame" data-under="" aria-hidden="true">
           <span className={styles.fig}>
@@ -437,20 +443,18 @@ export function StepDone({ o, g, v, missing, goto }: { o: Onboarding; g: GuideSe
         </Slab>
         <Slab id="calls" variant="plate" title={her ? t('done.calls', { name: her.name }) : t('done.callsAny')}>
           <div className={styles.calls}>
-            <div className={styles.call}>
-              <span className={styles.how}>
-                <Mouse side="left" />
-                {t('done.leftClick')}
-              </span>
-              <b>{t('done.touch')}</b>
-            </div>
-            <div className={styles.call}>
-              <span className={styles.how}>
-                <Mouse side="right" />
-                {t('done.rightClick')}
-              </span>
-              <b>{t('done.wheel')}</b>
-            </div>
+            {visible && (
+              <>
+                <div className={styles.call}>
+                  <span className={styles.how}><Mouse side="left" />{t('done.leftClick')}</span>
+                  <b>{t('done.touch')}</b>
+                </div>
+                <div className={styles.call}>
+                  <span className={styles.how}><Mouse side="right" />{t('done.rightClick')}</span>
+                  <b>{t('done.wheel')}</b>
+                </div>
+              </>
+            )}
             <div className={styles.call}>
               <KeyCell keys={quick ? capsOf(hotkeyText(quick)) : undefined} />
               <b>{g.talks ? t('done.openChat') : t('done.quickInput')}</b>

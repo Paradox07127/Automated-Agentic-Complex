@@ -33,9 +33,3 @@ export const STEPS: Record<OnboardingStep, StepCopy> = {
 };
 
 export const STEP_IDS: OnboardingStep[] = [1, 2, 3, 4];
-
-/** The closing screen's title and line: whether she is on the desktop and can talk. */
-export function doneCopy(name: string | null, talks: boolean): { title: string; lead: string } {
-  if (!name) return { title: i18next.t('onboarding:done.noCharTitle'), lead: i18next.t('onboarding:done.noCharLead') };
-  return { title: i18next.t('onboarding:done.title', { name }), lead: talks ? i18next.t('onboarding:done.talks', { name }) : i18next.t('onboarding:done.desktopOnly', { name }) };
-}
