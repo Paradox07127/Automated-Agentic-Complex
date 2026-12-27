@@ -80,6 +80,20 @@ class SignalsTest(unittest.TestCase):
         self.ticks(1)
         self.assertEqual(self.reasons(), ['approval_wait'])
 
+    def test_a_held_reminder_does_not_follow_a_replacement_approval(self):
+        self.gate.focus = True
+        self.hook('UserPromptSubmit')
+        self.hook('PermissionRequest', tool_name='Bash', tool_input={'command': 'swift test'})
+        self.ticks(95)
+        self.hook('PostToolUse', tool_name='Bash', tool_input={'command': 'swift test'}, exit_code=0)
+        self.hook('PermissionRequest', tool_name='Bash', tool_input={'command': 'npm test'})
+        self.gate.focus = False
+        self.ticks(5)
+        self.assertEqual(self.posts, [])
+        self.ticks(90)
+        self.assertEqual(self.reasons(), ['approval_wait'])
+        self.assertIn('npm', self.posts[0]['text'])
+
     def away(self, away):
         self.presence = 'away' if away else 'present'
         self.gate.user = lambda: user(presence=self.presence, stage='offstage' if away else 'normal')
@@ -142,6 +156,38 @@ class SignalsTest(unittest.TestCase):
                 self.ticks(20)
                 self.assertEqual(self.reasons(), ['back'])
 
+    def test_a_scripted_welcome_leaves_the_session_error_to_be_told(self):
+        self.away(True)
+        self.hook('UserPromptSubmit')
+        self.hook('StopFailure', error='rate_limit')
+        self.ticks(900)
+        self.away(False)
+        self.thoughts.greeting = lambda: '欢迎回来。'
+        self.model.error = ValueError('model_unavailable')
+        self.thoughts.back(901)
+        self.ticks(5)
+        self.assertEqual(self.reasons(), ['back', 'session_error'])
+        self.assertIn('限流', self.posts[1]['text'])
+
+    def test_an_expired_failure_does_not_silence_the_next_failure(self):
+        self.gate.focus = True
+        self.failed()
+        self.ticks(int(HOLD) + 1)
+        self.gate.focus = False
+        self.ticks(1)
+        self.assertEqual(self.posts, [])
+        self.failed()
+        self.assertEqual(self.reasons(), ['check_failed'])
+
+    def test_a_pass_only_clears_its_own_failure_in_the_turn(self):
+        self.hook('UserPromptSubmit')
+        for command, code in (('swift test', 1), ('pytest', 1), ('pytest', 0)):
+            self.hook('PostToolUse', tool_name='Bash', tool_input={'command': command}, exit_code=code)
+        self.hook('Stop')
+        self.assertEqual(self.reasons(), ['check_failed'])
+        self.assertIn('swift test', self.posts[0]['text'])
+        self.assertNotIn('pytest', self.posts[0]['text'])
+
     def test_tests_that_keep_failing_are_told_once_until_they_pass(self):
         self.failed()
         self.now += 60
@@ -168,6 +214,14 @@ class SignalsTest(unittest.TestCase):
         self.now += 600
         self.hook('Stop', last_assistant_message='sk-test-1234567890abcdefghij 已经配好。')
         self.assertEqual(self.posts[0]['text'], 'Claude Code 在 Endfield 已完成：[已遮蔽:密钥] 已经配好。')
+
+    def test_a_done_line_keeps_periods_inside_the_first_sentence(self):
+        for sentence, rest in (('Updated main.py to v1.2 in 0.5 seconds.', ' Tests passed.'),
+                               ('修好了。', '测试通过。'), ('直した！', '次に進む。')):
+            self.hook('UserPromptSubmit')
+            self.now += 600
+            self.hook('Stop', last_assistant_message=sentence + rest)
+            self.assertEqual(self.posts[-1]['text'], 'Claude Code 在 Endfield 已完成：' + sentence)
 
 
 class FakeSemantic:
@@ -242,3 +296,13 @@ class WorkSignalsTest(unittest.TestCase):
                 self.client.waiting = change
                 self.tick(6 * 3600)
                 self.assertEqual((len(self.client.calls), self.posts), (sent, []))
+
+    def test_a_repeat_hidden_while_queued_waits_for_the_character_to_return(self):
+        self.repeat_data()
+        self.client.waiting = lambda: setattr(self.gate, 'user', lambda: user(stage='offstage', hidden=True))
+        self.tick(6 * 3600)
+        self.assertEqual(self.client.calls, [])
+        self.gate.user, self.client.waiting = user, lambda: None
+        self.tick(60)
+        self.tick(60)
+        self.assertEqual(len(self.client.calls), 1)

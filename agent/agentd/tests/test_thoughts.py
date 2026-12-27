@@ -158,6 +158,19 @@ class ThoughtsTest(unittest.TestCase):
         self.tell()
         self.assertEqual(self.kinds(), ["started"])
 
+    def test_a_queued_activity_checks_visibility_and_proactive_speech_before_dispatch(self):
+        for change in ("hidden", "disabled"):
+            with self.subTest(change=change):
+                self.setUp()
+                def silence():
+                    if change == "hidden":
+                        self.user = user(stage="offstage", hidden=True)
+                    else:
+                        self.gate.enabled = False
+                self.client.queued = silence
+                self.tell("activity")
+                self.assertEqual((len(self.client.calls), self.kinds()), (0, []))
+
     def test_one_event_gives_one_line_whatever_kinds_it_comes_as(self):
         ready = {"text": "测试没通过", "offer": None, "reply": None}
         self.tell("check_failed", ("claude:A", 1.0), words=ready, ready=True)
@@ -200,6 +213,22 @@ class ThoughtsTest(unittest.TestCase):
         self.t.back(1200)
         self.assertEqual(self.kinds(), ["turn_done", "back"])
         self.assertNotIn("SECRET-PROJECT", self.client.calls[0]["evidence"]["reason"])
+
+    def test_a_delayed_welcome_only_names_visible_news_from_the_absence(self):
+        self.gate.focus = True
+        self.outcomes = [{**self.rows[0], "kind": "error", "ts": self.now - 10},
+                         {**session("B", "done", "/work/Excluded"), "kind": "done", "ts": self.now - 5}]
+        self.t.back(900)
+        self.now += 30
+        self.outcomes.pop()
+        self.outcomes.append({**session("C", "done", "/work/Later"), "kind": "done", "ts": self.now})
+        self.rows.append(session("D", "awaiting_input", "/work/NewWait", since=self.now))
+        self.gate.focus = False
+        self.ticks(1)
+        reason = self.client.calls[0]["evidence"]["reason"]
+        self.assertIn('"SECRET-PROJECT" hit an error', reason)
+        for name in ("Excluded", "Later", "NewWait"):
+            self.assertNotIn(name, reason)
 
     def test_what_happens_to_others_while_a_line_is_worded_is_told_too(self):
         jobs, ready = [], {"offer": None, "reply": None}
@@ -247,8 +276,9 @@ class ThoughtsTest(unittest.TestCase):
         run = self.client.run
 
         def slow(*args, **kwargs):
+            value = run(*args, **kwargs)
             self.user = user(user_speaking=True)
-            return run(*args, **kwargs)
+            return value
         self.client.run = slow
         self.tell()
         self.assertEqual(self.thoughts(), [])

@@ -70,6 +70,7 @@ class ProactiveServerTest(test_server.ObservedCase):
                 self.server.thoughts.followed([{**task, "key": after, "state": before}], [{**task, "key": after, "state": after}])
         self.log("UserPromptSubmit", session="C", cwd="/w/garden-notes", prompt="tidy")
         self.log("Stop", session="C", cwd="/w/garden-notes")
+        self.now = time.time()
         self.server.thoughts.back(1200.0)
         self.assertEqual([call["evidence"]["reason"].count("garden-notes") for call in self.model.calls], [0, 0, 1])
         self.assertEqual([line["reason"] for line in self.lines()], [{"code": "thought"}] * 3)
@@ -284,8 +285,9 @@ class ProactiveServerTest(test_server.ObservedCase):
                 said, run = len(self.lines()), self.model.run
 
                 def answers(*args, **kwargs):
+                    value = run(*args, **kwargs)
                     self.model.run, self.server.gate.user = run, lambda: user(user_speaking=True)  # as the answer comes
-                    return run(*args, **kwargs)
+                    return value
                 self.model.run = answers
                 self.server.thoughts.tell(Trigger("started", case, "A session started working."))
                 self.assertEqual(self.lines()[said:], [])
@@ -316,8 +318,9 @@ class ProactiveServerTest(test_server.ObservedCase):
             return retract(turn_id, blank)
 
         def answers(*args, **kwargs):
+            value = run(*args, **kwargs)
             self.model.run, self.server.gate.user = run, lambda: user(user_speaking=True)
-            return run(*args, **kwargs)
+            return value
         self.server.history.retract, self.server.character_agent.cancel = worded, lambda *args, **kwargs: set()
         self.server._memories_changed([fact])
         self.assertIn("SECRET", json.dumps(self.model.calls[-1]["evidence"]))
@@ -411,6 +414,7 @@ class ProactiveServerTest(test_server.ObservedCase):
         """coding_sessions() while the user was away."""
         self.server.gate.enabled = False  # nothing is told of them yet
         test_server.AttentionServerTest.coding_sessions(self)
+        self.now = time.time()
         self.server.gate.enabled = True
         self.start()
 

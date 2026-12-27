@@ -101,7 +101,7 @@ class Signals:
         self.look = look
         self._lock = threading.RLock()
         self._turns = {}
-        self._failing = collections.OrderedDict()  # (display_session, label) of each check told as failed, until it passes
+        self._failing = collections.OrderedDict()  # (display_session, label) -> publication event, until the check passes
         self._tick_at = None
         self.worklog, self.semantic, self.language = worklog, semantic, language
         self.egress = egress
@@ -113,7 +113,7 @@ class Signals:
         return sid.startswith('own:') or self.sessions is not None and self.sessions.own_id(sid) != sid
 
     def _turn(self, event):
-        return self._turns.setdefault(event.key, {'start': event.ts, 'check': None, 'work': None, 'ended': False,
+        return self._turns.setdefault(event.key, {'start': event.ts, 'failures': {}, 'work': None, 'ended': False,
                                                  'message': '', 'error': ''})
 
     def on_hook(self, event, body):
@@ -132,8 +132,11 @@ class Signals:
             if event.kind in ('tool_end', 'tool_failure'):
                 result = parse(event.tool_name, body.get('tool_input'), body)
                 if result is not None:
-                    turn['check'] = label, failed = result
-                    if not failed:
+                    label, failed = result
+                    if failed:
+                        turn['failures'][label] = True
+                    else:
+                        turn['failures'].pop(label, None)
                         self._failing.pop((f'{event.source}:{event.session_id}', label), None)
             if event.kind == 'stop':
                 message = body.get('last_assistant_message')
@@ -166,12 +169,16 @@ class Signals:
             if event.kind not in ('stop', 'stop_failure'):
                 return False
             agent, project = APPS.get(row['source'], row['source']), self._session_name(row, event.ts)
-            lines, (label, failed) = self._lines(), turn['check'] or (None, False)
-            check = row['display_session'], label
-            if failed and check not in self._failing:
+            lines = self._lines()
+            failures = [label for label in turn['failures']
+                        if not (prior := self._failing.get((row['display_session'], label))) or not prior.is_set()]
+            if failures:
+                label = ', '.join(failures)
+                published = threading.Event()
                 if self._tell('check_failed', row, turn, lines['check'].format(agent=agent, label=label), lines['check_offer'],
-                              lines['check_reply'].format(project=project, label=label)):
-                    remember(self._failing, check, True, HISTORY)
+                              lines['check_reply'].format(project=project, label=label), published=published):
+                    for failed in failures:
+                        remember(self._failing, (row['display_session'], failed), published, HISTORY)
                 return True
             if event.kind == 'stop_failure':
                 detail = localized(ERRORS, self.language()).get(turn['error'], lines['error_default'])
@@ -181,7 +188,7 @@ class Signals:
             if event.kind == 'stop' and event.ts - turn['start'] >= 600 and turn['message']:
                 message = turn['message'].strip()
                 sentence = '' if STRUCTURED.match(message) else \
-                    re.split(r'(?<=[。！？.!?])\s*|\n', MARKDOWN.sub('', HEADING.sub('', message)).strip(), maxsplit=1)[0]
+                    re.split(r'(?<=[。！？])|(?<=[.!?])\s+|\n', MARKDOWN.sub('', HEADING.sub('', message)).strip(), maxsplit=1)[0]
                 done = lines['done'].format(agent=agent, project=project, sentence=sentence)
                 self._tell('turn_done', row, turn, done if sentence else done.rstrip(':： '))
                 return True
@@ -215,7 +222,7 @@ class Signals:
                 if row['effective_state'] == 'awaiting_approval' and now - row['since'] >= 90 \
                         and (own_app_wait(row) or not pending.intersection(row['pending_approvals'])):
                     self._tell('approval_wait', row, turn, self._approval_text(row, now),
-                               still=lambda row=row: self._state(row) == 'awaiting_approval')
+                               still=lambda row=row: self._state(row, since=row['since']) == 'awaiting_approval')
                 elif row['effective_state'] == 'stale' and turn['work'] in ('running_tool', 'thinking') \
                         and now - row['observed_at'] >= 900:
                     text = lines['quiet'].format(agent=APPS.get(row['source'], row['source']), target=self._target(row),
@@ -226,13 +233,15 @@ class Signals:
                                still=lambda row=row: self._state(row) == 'stale')
             self._repeat(now)
 
-    def _state(self, row):
+    def _state(self, row, *, since=None):
         """The state of the session of row now."""
         with self.registry.cv:
             session = self.registry.sessions.get((row['source'], row['session_id']))
+            if session and since is not None and session.since != since:
+                return None
             return session and session.effective_state
 
-    def _tell(self, kind, row, turn, *words, subject=None, still=None):
+    def _tell(self, kind, row, turn, *words, subject=None, still=None, published=None):
         """Told until the session begins another turn; what ended while the user was away waits for the return."""
         key = row['source'], row['session_id']
 
@@ -242,7 +251,7 @@ class Signals:
         away = self.presence() in ABSENT
         return self.thoughts.tell(Trigger(kind, subject or (row['display_session'], row['since']), words=_words(*words), ready=True,
                                           session=row['display_session'], ended_away=away and still is None, still=same,
-                                          expires=math.inf if away else self.clock() + HOLD))
+                                          expires=math.inf if away else self.clock() + HOLD, published=published))
 
     def _session_name(self, row, now):
         return session_names(self.registry.snapshot(now)['sessions'])[row['display_session']]
@@ -286,6 +295,9 @@ class Signals:
 
     def _find_repeat(self, summaries, version, day):
         def valid():
+            if self.gate.check('repeat') is not None:
+                self._repeat_day = None
+                return False
             return version == self._version() and all(self._summary_allowed(s) for s in summaries)
         reply = self.semantic.reply()
         for _ in range(2):

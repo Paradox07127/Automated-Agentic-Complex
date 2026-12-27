@@ -100,6 +100,7 @@ class Trigger:
     also: tuple = ()
     still: Callable = field(default=lambda: True)
     expires: float = math.inf  # clock time
+    published: threading.Event | None = None
 
     @property
     def group(self):
@@ -304,24 +305,24 @@ class Thoughts:
         if greeted or away_s < AWAY:
             return
         since = now - away_s
-        news = self._news(self.sessions(), since)
+        news = self._news(self.sessions(), since, now)
         if news or now - self.log.last("back") >= WELCOME_EVERY:
-            self.tell(Trigger("back", ("return", round(since)), read=lambda: self._while_away(since), expires=now + BACK_HOLD,
+            self.tell(Trigger("back", ("return", round(since)), read=lambda: self._while_away(since, now), expires=now + BACK_HOLD,
                               also=tuple((session, at) for session, (_, at) in news.items()),
                               still=lambda: self._returns == returns))
 
-    def _news(self, snapshot, since):
-        """{display_session: (what became of it since then, when)}, without what she told already"""
+    def _news(self, snapshot, since, returned):
+        """{display_session: (what became of it while away, when)}, without what she told already"""
         news = {o["display_session"]: (ENDED[o["kind"]], o["ts"]) for o in snapshot["outcomes"]
-                if o["kind"] in ENDED and o["ts"] >= since}
+                if o["kind"] in ENDED and since <= o["ts"] <= returned}
         news.update({s["display_session"]: (own_app_wait(s) or WAITING[s["effective_state"]], s["since"])
-                     for s in snapshot["sessions"] if s["effective_state"] in WAITING and s["since"] >= since})
+                     for s in snapshot["sessions"] if s["effective_state"] in WAITING and since <= s["since"] <= returned})
         return {session: (state, at) for session, (state, at) in news.items() if (session, at) not in self._done}
 
-    def _while_away(self, since):
+    def _while_away(self, since, returned):
         """(facts, material) of a return, as far as they may be told now."""
         snapshot, user, scene = self.sessions(), self.user(), self.scene()
-        news = self._news(snapshot, since)
+        news = self._news(snapshot, since, returned)
         facts = [f"{user} was away and just came back to the computer."]
         if news:
             names = session_names(snapshot["sessions"] + [o for o in snapshot["outcomes"] if o["display_session"] in news])
@@ -379,11 +380,15 @@ class Thoughts:
     def _say(self, trigger, generation):
         try:
             words, failed = (trigger.words, None) if trigger.words else self._word(trigger, generation)
+            line = trigger
+            if words is None and trigger.kind == "back" and (text := self.greeting()) is not None:
+                words, failed = {"text": text, "offer": None, "reply": None}, None
+                line = replace(trigger, also=())
             fresh = trigger.still() and self.clock() < trigger.expires
             why = words and self._why_not(replace(trigger, words=words))
             later = failed == "semantic_cancelled" or failed is not None and self.semantic.away("thought") is not None
             if fresh and why:
-                self._refused(replace(trigger, words=words), why, generation)
+                self._refused(replace(line, words=words), why, generation)
                 return
             with self._lock:
                 if (self._void or later) and fresh and not trigger.ready and generation == self._generation:
@@ -395,7 +400,7 @@ class Thoughts:
                     else "similar" if not trigger.ready and trigger.kind != "back" \
                     and any(_similar(words["text"], text) for text, _ in self.log.recent(RECENT)) else None
                 if dropped is None:
-                    self._publish(trigger, words)
+                    self._publish(line, words)
             if dropped is not None and self.on_decision is not None:
                 self.on_decision("thought.dropped", {"kind": trigger.kind, "reason": dropped}, secrets.token_hex(6))
         finally:
@@ -413,6 +418,8 @@ class Thoughts:
         self.gate.report(trigger.kind, "P2", None, ident)
         self.publish("thought", {"id": ident, **words, "reason": trigger.kind, "session_id": trigger.session,
                                  "at": wall(self.clock())})
+        if trigger.published is not None:
+            trigger.published.set()
 
     def _word(self, trigger, generation):
         """(what she says, or None; the code of what kept her from finding words, or None)"""
@@ -426,6 +433,7 @@ class Thoughts:
                                        validate_output=lambda value: parse(value, language),
                                        valid=lambda: generation == self._generation and not self._void
                                        and self.clock() < trigger.expires
+                                       and self.gate.check(trigger.kind) is None
                                        and still(int(self.monotonic())))
             words = parse(result["value"], language)
         except Exception as error:
@@ -434,8 +442,6 @@ class Thoughts:
         finally:
             if over is not None:
                 over()
-        if words is None and trigger.kind == "back" and (text := self.greeting()) is not None:
-            words, failed = {"text": text, "offer": None, "reply": None}, None
         return words, failed
 
     def _prompt(self, trigger):
