@@ -3,8 +3,32 @@ from pathlib import Path
 import tempfile
 import time
 import unittest
+from unittest.mock import AsyncMock, patch
 
 from runner_fixture import Link
+from character_agent.harness.acp_runner import AcpRunner
+from character_agent.harness.tool_bridge import BridgeServer
+
+
+class AcpModelTest(unittest.IsolatedAsyncioTestCase):
+    async def test_an_unavailable_model_reports_the_model_that_answered(self):
+        runner = AcpRunner({"model": "removed"}, {})
+        runner.init_reply = {}
+        runner.client = AsyncMock(cwd=".")
+        runner.client.request.side_effect = [
+            {"sessionId": "s", "configOptions": [{"id": "model", "type": "select", "category": "model",
+                "currentValue": "small", "options": [{"value": "small", "name": "Small"}]}]},
+            {"stopReason": "end_turn"}]
+        events = []
+        runner.emit = events.append
+        with patch.object(BridgeServer, "start"):
+            await runner.initialize({"tools": [], "system_prompt": ""})
+        runner.active = {"id": "run", "cancelled": False}
+        await runner.run({"prompt": "Hello"})
+        ready, result = events
+        self.assertTrue(result["success"])
+        self.assertFalse(ready["model_applied"])
+        self.assertEqual((ready["model"], result["model"]), ("Small", "Small"))
 
 
 class AcpRunnerTest(unittest.TestCase):

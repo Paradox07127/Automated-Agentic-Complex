@@ -1,4 +1,5 @@
 """Process-boundary regressions; fake runner, deliberately no model claims."""
+import asyncio
 import json
 import os
 from pathlib import Path
@@ -8,11 +9,13 @@ import threading
 import time
 from types import SimpleNamespace
 import unittest
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 from support import HANG, PICTURE, assert_private, link_dir, until
 from character_agent.harness.cli_transports import CodexConfig
+from character_agent.harness.codex_client import AppServer
 from character_agent.harness.pi_transport import PiProcess
+from character_agent.harness.stdio import RunnerFailure
 from character_agent.harness.transport import HarnessError, join_reapers, ManagedRunnerSession, record_frame, runner_environment
 from infra.platform import make_private_dir
 
@@ -42,6 +45,9 @@ for raw in sys.stdin:
   rid=m['run_id']
   if m['prompt']=='wait':
    pending=rid
+  elif m['prompt']=='steer':
+   pending=rid
+   send(dict(type='text_delta',run_id=rid,text='Working'))
   elif m['prompt']=='tool':
    pending=rid
    send(dict(type='tool_request',run_id=rid,tool_call_id='call-'+str(queries),name='fixture',args={'query':queries}))
@@ -61,6 +67,11 @@ for raw in sys.stdin:
    send(dict(type='text_delta',run_id=rid,text='\ud800'))
    send(dict(type='result',run_id=rid,success=False,subtype='model_error',session_id='session',
     error_message='quoted request text'))
+ elif m['type']=='steer':
+  if m['text']=='Later':
+   time.sleep(5.1)
+   send(dict(type='steer_result',run_id=pending,steer_id=m['steer_id'],accepted=True,code=None))
+  send(dict(type='result',run_id=pending,success=True,subtype='success'))
  elif m['type']=='tool_result':
   if pending==m['run_id']:
    send(dict(type='text_delta',run_id=pending,text=json.dumps(m['result'])))
@@ -93,6 +104,19 @@ class FakeSession(ManagedRunnerSession):
                          Path(self.config.state_dir).absolute() / "workspace")
 
 
+class StdioTests(unittest.IsolatedAsyncioTestCase):
+    async def test_the_request_timeout_includes_a_stalled_write_and_the_queue_behind_it(self):
+        client = AppServer([], {}, ".", None)
+        client.proc = SimpleNamespace(stdin=SimpleNamespace(write=Mock(), drain=asyncio.Event().wait))
+        async with asyncio.timeout(1):
+            errors = await asyncio.gather(client.request("turn/start", {"input": [PICTURE]}, timeout=.02),
+                                          client.request("config/read", {}, timeout=.01), return_exceptions=True)
+        for error in errors:
+            self.assertIsInstance(error, RunnerFailure)
+            self.assertEqual(str(error), "codex_request_timeout")
+        self.assertEqual(client.pending, {})
+
+
 class ManagedTransportTests(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
@@ -114,6 +138,17 @@ class ManagedTransportTests(unittest.TestCase):
                                                   "input_schema": {"type": "object"}}], permission_handler)
         self.sessions.append(session)
         return session
+
+    def test_steering_waits_for_the_answer_or_the_end_of_the_run(self):
+        session = self.session()
+        for words, expected in (("Later", (True, None)), ("Dropped", (False, "steer_dropped"))):
+            with self.subTest(words):
+                events = session.stream("steer", system_prompt="persona", run_id=words)
+                self.assertEqual(next(events)["type"], "ready")
+                self.assertEqual(next(events)["text"], "Working")
+                outcome = session.steer(words, run_id=words)
+                self.assertTrue(list(events)[-1]["success"])
+                self.assertEqual(outcome, expected)
 
     def test_per_run_tool_handler_replaces_stale_scope_closure(self):
         session = self.session()

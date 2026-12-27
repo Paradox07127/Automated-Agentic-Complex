@@ -119,7 +119,7 @@ class AcpRunner(McpRunner):
             if found:
                 options = await self.set_option(*found, options)
             extra["effort_applied"] = found is not None
-        if not requested:
+        if not extra.get("model_applied"):
             self.model = next((v.get("name") or current for _, current, values in selects(options, "model")
                                for v in values if v["value"] == current), "")
         self.emit({"type": "ready", "session_id": self.session_id, "model": self.model,

@@ -224,6 +224,10 @@ class RestrictedStartTests(unittest.IsolatedAsyncioTestCase):
         for file in files: file.unlink()
         return len(files)
 
+    async def test_native_start_launches_only_app_server(self):
+        await self.start('native', native_tools=True, web_access='off', auth_mode='product_login')
+        self.assertEqual(self.starts(), 1)
+
     async def test_a_second_background_run_starts_codex_once(self):
         await self.start('one')
         self.assertEqual(self.starts(), 5)

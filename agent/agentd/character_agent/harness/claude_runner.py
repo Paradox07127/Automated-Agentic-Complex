@@ -61,6 +61,11 @@ def cli_argv(cli, config):
     return argv
 
 
+def successful(result):
+    return (result.get("is_error") is False and result.get("subtype") == "success" and result.get("stop_reason") != "refusal"
+            and result.get("terminal_reason") in (None, "completed") and result.get("api_error_status") is None)
+
+
 def result_usage(usage):
     return {key: usage[key] for key in ("input_tokens", "output_tokens", "cache_read_input_tokens",
                                         "cache_creation_input_tokens", "cache_creation") if usage.get(key) is not None}
@@ -440,7 +445,7 @@ class ClaudeRunner(McpRunner):
     def hold(self, run, message):
         """Keeps a result until the run ends: the last turn's, with what all of them used and were refused."""
         held = run["result"] or {}
-        if held and not message.get("num_turns") and not message.get("result"):  # its turn answers several ends together, and is still to come
+        if held and successful(message) and not message.get("num_turns") and not message.get("result"):
             message = {**held, "usage": message.get("usage"), "permission_denials": message.get("permission_denials")}
         run["result"] = {**message, "usage": add_usage(result_usage(held.get("usage") or {}), result_usage(message.get("usage") or {})),
                          "permission_denials": [*(held.get("permission_denials") or ()), *(message.get("permission_denials") or ())]}
@@ -597,8 +602,7 @@ class ClaudeRunner(McpRunner):
             subtype, stop = result.get("subtype") or "failed", result.get("stop_reason")
             terminal = result.get("terminal_reason")
             status, said = result.get("api_error_status"), result.get("result") or ""
-            success = result.get("is_error") is False and subtype == "success" and not run["cancelled"] and \
-                stop != "refusal" and terminal in (None, "completed") and status is None
+            success = successful(result) and not run["cancelled"]
             cost = self.cost(result)
             # Every message streams as the final answer, so the reply is all of them; result.result is only the last.
             text = (said if self.config.get("output_schema") else "".join(run["text"]) or said) if success else "".join(run["text"])

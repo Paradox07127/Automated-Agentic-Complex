@@ -1,5 +1,6 @@
 """One caller owns a stream; a separate reader serves its requests."""
 import base64
+from concurrent.futures import Future
 import contextvars
 from dataclasses import asdict, replace
 import functools
@@ -290,7 +291,6 @@ def cancelled_now(value):
 class ManagedRunnerSession:
     """A session's engine. _open(env) gives the link to it: start(receive), which receive hears each message of and
     None at the end, send(message), stop_run(run_id), running, at_work, and close(), which returns once its processes are gone."""
-    STEER_WAIT = 5
     IDLE_SECONDS = 900  # without a run, then its process ends; the next run starts one and sends the history
     LEFT_SECONDS = 5  # between two looks at whether an engine that no run comes to any more is done
     UNAVAILABLE = "sdk_unavailable"
@@ -316,7 +316,6 @@ class ManagedRunnerSession:
         self._ready = None
         self._idle_timer = None
         self._seen, self._withdrawn = set(), set()
-        self._steers = {}
         self.session_id = None
 
     def _open(self, env):
@@ -344,6 +343,11 @@ class ManagedRunnerSession:
         events.put(event)
 
     def _receive(self, link, events, message):
+        if message is None or message["type"] in ("result", "error"):
+            with self._state_lock:
+                active = self._active
+                if active and self._link is link and (message is None or message.get("run_id") in (None, active["id"])):
+                    self._drop_steers(active)
         if message is None:
             self._queue({"type": "eof"}, events)
             with self._state_lock:
@@ -368,10 +372,8 @@ class ManagedRunnerSession:
                 self.on_own_turn(message)
         elif kind == "steer_result":
             with self._state_lock:
-                waiter = self._steers.get(message.get("steer_id"))
-            if waiter is not None:
-                waiter[1] = message
-                waiter[0].set()
+                if self._active and (waiter := self._active["steers"].pop(message["steer_id"], None)):
+                    waiter.set_result((message["accepted"], message["code"]))
         else:
             self._queue(message, events)
 
@@ -577,7 +579,7 @@ class ManagedRunnerSession:
                 return
             # Tool and permission work runs on reader-spawned threads; the caller's context carries its turn's trace.
             active = {"id": run_id, "handler": tool_handler, "cancel_signal": cancelled, "cancelled": False,
-                      "context": contextvars.copy_context()}
+                      "context": contextvars.copy_context(), "steers": {}, "ended": False}
             with self._state_lock:
                 self._active = active
                 link = self._link
@@ -628,6 +630,7 @@ class ManagedRunnerSession:
             with self._state_lock:
                 if self._active and self._active["id"] == run_id:
                     self._active["cancelled"] = True
+                    self._drop_steers(self._active)
                     self._active = None
             # A generator closed early must not leave its response for the next user's input.
             if started and not finished:
@@ -671,26 +674,29 @@ class ManagedRunnerSession:
                 else:
                     self.close()
 
+    def _drop_steers(self, active):
+        active["ended"] = True
+        for waiter in active["steers"].values():
+            waiter.set_result((False, "steer_dropped"))
+        active["steers"].clear()
+
     def steer(self, text, *, run_id, material=()):
         """Sends `text` to the model inside run run_id. material: as stream's, with the files that come with it. Returns (accepted, code), code
         None when accepted."""
         steer_id = secrets.token_hex(12)
-        waiter = [threading.Event(), None]
+        waiter = Future()
         with self._state_lock:
             active, link = self._active, self._link
-            if not active or active["cancelled"] or link is None or run_id != active["id"]:
+            if not active or active["ended"] or link is None or run_id != active["id"]:
                 return False, "no_active_run"
-            self._steers[steer_id] = waiter
+            active["steers"][steer_id] = waiter
         try:
             link.send({"type": "steer", "run_id": run_id, "steer_id": steer_id, "text": text, "material": list(material)})
-            if not waiter[0].wait(self.STEER_WAIT):
-                return False, "steer_timeout"
         except HarnessError:
-            return False, "steer_failed"
-        finally:
             with self._state_lock:
-                self._steers.pop(steer_id)
-        return waiter[1]["accepted"], waiter[1]["code"]
+                active["steers"].pop(steer_id, None)
+            return False, "steer_failed"
+        return waiter.result()
 
     def interrupt(self):
         with self._state_lock:
@@ -698,6 +704,7 @@ class ManagedRunnerSession:
             if not active or active["cancelled"] or link is None:
                 return
             active["cancelled"] = True
+            self._drop_steers(active)
         link.stop_run(active["id"])
 
     def stop_beside(self):
@@ -724,6 +731,7 @@ class ManagedRunnerSession:
             link, self._link = self._link, None
             if self._active:
                 self._active["cancelled"] = True
+                self._drop_steers(self._active)
             self._ready = None
             self.session_id = None
             if link is not None:

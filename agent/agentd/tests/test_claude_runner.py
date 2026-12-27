@@ -408,6 +408,18 @@ class OwnTurnsTest(unittest.TestCase):
                 result = runner.next("result")[0]
                 self.assertEqual((result["subtype"], result["text"]), outcome)
 
+    def test_a_failed_empty_follow_up_ends_the_job_with_its_error_and_both_turns_usage(self):
+        runner = self.link(awaits_agents=True)
+        runner.query()
+        runner.tell(state("running"), begun(), beside(AGENT), *says("Working"), ends("Working"),
+                    beside(), begun(), ends("", None, own=True, num_turns=0, subtype="error_during_execution",
+                                            is_error=True, errors=["Tool failed"], usage={"input_tokens": 2}), state("idle"))
+        result = runner.next("result")[0]
+        self.assertFalse(result["success"])
+        self.assertEqual(result["subtype"], "error_during_execution")
+        self.assertEqual(result["failure"], {"code": "tool_failed", "detail": "Tool failed"})
+        self.assertEqual(result["usage"], {"output_tokens": 5, "input_tokens": 2})
+
     def test_a_stop_while_only_a_sub_agent_works_ends_the_session(self):
         runner = self.link(awaits_agents=True)
         runner.query()

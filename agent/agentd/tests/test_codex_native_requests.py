@@ -3,7 +3,7 @@ import asyncio
 from pathlib import Path
 import sys
 import unittest
-from unittest.mock import patch
+from unittest.mock import AsyncMock, patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from character_agent.harness.codex_client import AppServer
@@ -171,6 +171,60 @@ class NativeRequestTests(unittest.IsolatedAsyncioTestCase):
                     self.assertEqual((begun[1]['approvalPolicy'], begun[1]['sandboxPolicy']['type'], begun[1]['sandboxPolicy']['networkAccess']),
                                      ('on-request', 'workspaceWrite', True))
                     self.assertTrue(said[1].endswith('\nMake it blue') and 'Skip the drafts' not in said[1], said)  # what the stopped turn had not read
+
+    async def test_a_replacement_turn_keeps_each_unread_instruction(self):
+        self.runner.config.update(native_tools=True, workspace_dir='/work', approval_mode='all')
+        self.runner.approval_mode = 'all'
+        self.client.interrupt = AsyncMock()
+        self.client.request = AsyncMock(side_effect=[{'turn': {'id': 'first'}}, {}, {}, {}, {'turn': {'id': 'second'}}])
+        task = asyncio.create_task(self.runner.run({'prompt': 'Write', 'folders': []}))
+        await asyncio.sleep(0)
+        for index, words in enumerate(('Stop after the drafts', 'Stop', 'Stop after the drafts')):
+            await self.runner.steer({'run_id': 'run', 'steer_id': str(index), 'text': words})
+        self.client.events.put_nowait(('item/completed', {'threadId': 'thread', 'turnId': 'first', 'item': {
+            'type': 'userMessage', 'id': 'u', 'content': [{'type': 'text', 'text': 'Stop after the drafts'}]}}))
+        self.runner.config['approval_mode'] = 'ask'
+        await self.runner.apply_approval_mode()
+        for ident, status in (('first', 'interrupted'), ('second', 'completed')):
+            self.client.events.put_nowait(('turn/completed', {'threadId': 'thread', 'turn': {'id': ident, 'status': status}}))
+        await asyncio.wait_for(task, 5)
+        self.assertTrue(self.events[-1]['success'])
+        prompt = self.client.request.call_args.args[1]['input'][0]['text']
+        self.assertEqual(prompt.split('\n\n')[1:], ['Stop', 'Stop after the drafts'])
+
+    async def test_a_message_read_before_the_steer_reply_is_accepted_before_the_run_ends(self):
+        task = asyncio.create_task(self.runner.run({'prompt': 'Write', 'folders': []}))
+        await asyncio.sleep(0)
+        self.client.dispatch({'id': self.client.writes[0]['id'], 'result': {'turn': {'id': 'turn'}}})
+        await asyncio.sleep(0)
+        steer = self.client.serve(self.runner.steer({'run_id': 'run', 'steer_id': 's', 'text': 'Stop'}))
+        await asyncio.sleep(0)
+        self.client.dispatch({'method': 'item/completed', 'params': {'threadId': 'thread', 'turnId': 'turn', 'item': {
+            'type': 'userMessage', 'id': 'u', 'content': self.client.writes[-1]['params']['input']}}})
+        self.client.dispatch({'method': 'turn/completed', 'params': {'threadId': 'thread', 'turn': {'id': 'turn', 'status': 'completed'}}})
+        await task
+        self.assertEqual([e['accepted'] for e in self.events if e['type'] == 'steer_result'], [True])
+        self.assertTrue(steer.done())
+
+    async def test_only_a_running_helpers_completed_edits_reach_the_workspace(self):
+        self.runner.config.update(native_tools=True, workspace_dir='/work', approval_mode='ask')
+        self.client.request = AsyncMock(return_value={'turn': {'id': 'main'}})
+        helper = {'threadId': 'helper', 'turnId': 'sub'}
+        edit = {'id': 'edit', 'type': 'fileChange', 'status': 'completed',
+                'changes': [{'path': 'notes.md', 'kind': {'type': 'add'}}]}
+        for event in (
+            ('turn/started', {'threadId': 'helper', 'turn': {'id': 'sub'}}),
+            ('item/completed', {**helper, 'turnId': 'old', 'item': edit}),
+            ('item/completed', {**helper, 'item': {**edit, 'status': 'failed'}}),
+            ('item/completed', {**helper, 'item': edit}),
+            ('item/completed', {**helper, 'item': {'type': 'agentMessage', 'id': 'private', 'text': 'Working'}}),
+            ('turn/completed', {'threadId': 'helper', 'turn': {'id': 'sub', 'status': 'completed'}}),
+            ('item/completed', {**helper, 'item': edit}),
+            ('turn/completed', {'threadId': 'thread', 'turn': {'id': 'main', 'status': 'completed'}})):
+            self.client.events.put_nowait(event)
+        await self.runner.run({'prompt': 'Write', 'folders': []})
+        self.assertEqual([e['type'] for e in self.events], ['files', 'result'])
+        self.assertEqual([Path(p).name for p in self.events[0]['files']], ['notes.md'])
 
     async def test_a_new_approval_mode_reaches_the_sub_agents_and_stops_those_that_did_all_unasked(self):
         self.runner.effective = {}

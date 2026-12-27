@@ -94,8 +94,9 @@ class StdioChild:
     async def ask(self, key, message, timeout):
         future = self.pending[key] = asyncio.get_running_loop().create_future()
         try:
-            await self.write(message)
-            return await asyncio.wait_for(future, timeout)
+            async with asyncio.timeout(timeout):
+                await self.write(message)
+                return await future
         except asyncio.TimeoutError:
             raise RunnerFailure(self.TIMEOUT) from None
         finally:

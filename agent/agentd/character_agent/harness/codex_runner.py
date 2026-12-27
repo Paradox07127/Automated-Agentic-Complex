@@ -123,7 +123,7 @@ class CodexRunner(Runner):
         self.model = None
         self.token_usage = {}
         self.approval_mode = None  # the one its thread is in
-        self.helpers = {}  # the thread of a sub-agent -> its turn, None while it rests
+        self.helpers = {}  # the thread of a sub-agent -> (run, turn), None while it rests
         # What start_client found for self.config: the CLI's version (None when unknown), its -c settings and the
         # config app-server read back.
         self.cli_version, self.settings, self.effective = None, {}, {}
@@ -155,10 +155,6 @@ class CodexRunner(Runner):
             env["AAC_CODEX_API_KEY"] = config["api_key"]
         cli = str(Path(config["cli_path"]).resolve())
         if config.get("native_tools"):
-            try:
-                self.cli_version = await self.version(cli, env)
-            except (RunnerFailure, OSError):
-                pass
             return await self.connect(cli, env)
         shared = Path(config.get("shared_dir") or root)
         # What a restricted start asks the CLI; the same until the program or the user's config changes.
@@ -357,6 +353,8 @@ class CodexRunner(Runner):
         final_text, usage, context_tokens = "", {}, None
         previous_usage = self.token_usage
         items, streamed_items, turned_down = {}, set(), {}
+        unread, steering = {}, {}  # steer id -> submitted message, and its task while the request is pending
+        prompt, replayed = message["prompt"], []
         try:
             injected = [{'type': 'message', 'role': item['role'], 'content': [
                             {'type': 'input_text' if item['role'] == 'user' else 'output_text', 'text': item['content']}]}
@@ -365,13 +363,20 @@ class CodexRunner(Runner):
                 await self.client.request('thread/inject_items', {'threadId': self.thread_id, 'items': injected})
             if run["cancelled"]:
                 raise asyncio.CancelledError
-            run.update(folders=message["folders"], unread=[])  # unread: words that joined the turn and Codex has not given its model
-            await self.start_turn(run, message["prompt"], message.get("images", ()))
+            run.update(folders=message["folders"], unread=unread, steering=steering)
+            await self.start_turn(run, prompt, message.get("images", ()))
             while True:
                 method, params = await self.client.next_event()
-                if method in ("turn/started", "turn/completed") and params.get("threadId") not in (None, self.thread_id):
-                    self.helpers[params["threadId"]] = params["turn"]["id"] if method == "turn/started" else None
-                if params.get("threadId") not in (None, self.thread_id) or params.get("turnId") not in (None, self.turn_id):
+                thread, turn_id = params.get("threadId"), params.get("turnId")
+                main = thread in (None, self.thread_id) and turn_id in (None, self.turn_id)
+                if method in ("turn/started", "turn/completed") and thread not in (None, self.thread_id):
+                    self.helpers[thread] = (run["id"], params["turn"]["id"]) if method == "turn/started" else None
+                item = params.get("item", {})
+                if method == "item/completed" and (main or self.helpers.get(thread) == (run["id"], turn_id)) \
+                        and item.get("type") == "fileChange" and item["status"] == "completed":
+                    self.wrote(run, [change["kind"].get("move_path") or change["path"] for change in item["changes"]
+                                     if change["kind"]["type"] != "delete"])
+                if not main:
                     continue
                 if method == "error" and params["willRetry"]:
                     if classify_failure(codex_info=params["error"].get("codexErrorInfo"))["code"] == "network":
@@ -390,7 +395,6 @@ class CodexRunner(Runner):
                 elif method in ("item/started", "item/completed") or method.startswith("item/") and method.endswith(("/delta", "Delta")):
                     if run["cancelled"]:
                         continue
-                    item = params.get("item", {})
                     item_id = item.get("id") or params.get("itemId")
                     native_kind = item.get("type") or method.split("/")[1]
                     if native_kind == "reasoning":
@@ -426,10 +430,15 @@ class CodexRunner(Runner):
                         if method == "item/completed":
                             if native_kind == "userMessage":
                                 read = "".join(part.get("text", "") for part in item["content"])
-                                run["unread"] = [words for words in run["unread"] if words not in read]
-                            if native_kind == "fileChange" and item["status"] == "completed":
-                                self.wrote(run, [change["kind"].get("move_path") or change["path"] for change in item["changes"]
-                                                 if change["kind"]["type"] != "delete"])
+                                if read == prompt:
+                                    heard, replayed, prompt = replayed, [], None
+                                else:
+                                    heard = [key for key, sent in unread.items() if sent["text"] == read][:1]
+                                for key in heard:
+                                    sent = unread.pop(key)
+                                    if pending := steering.pop(key, None):  # the notification came before the RPC reply
+                                        pending.cancel()
+                                        self.steer_result(sent)
                             # copy: Codex keeps its pictures in a folder of its own.
                             if native_kind == "imageGeneration" and item.get("savedPath") and not item.get("failure"):
                                 self.emit({"type": "files", "run_id": run["id"], "files": [item["savedPath"]], "copy": True})
@@ -465,13 +474,18 @@ class CodexRunner(Runner):
                     error = turn.get("error") or {}
                     if turn.get("status") == "interrupted" and run.get("asked_now") and not run["cancelled"]:
                         self.turn_id = run["asked_now"] = None
-                        await self.start_turn(run, "\n\n".join([ASKED_NOW, *run["unread"]]))  # an interrupt drops them
+                        for pending in steering.values():
+                            pending.cancel()  # only the replacement prompt can deliver these now
+                        replayed = list(unread)
+                        prompt = "\n\n".join([ASKED_NOW, *(sent["text"] for sent in unread.values())])
+                        await self.start_turn(run, prompt)
                         continue
                     success = turn.get("status") == "completed" and not error and not run["cancelled"]
                     if success and turned_down:
                         self.turn_id = None
                         if words := await self.allowed_after_all(run, turned_down):
-                            await self.start_turn(run, words)
+                            prompt = words
+                            await self.start_turn(run, prompt)
                             continue
                         success = not run["cancelled"]
                     self.emit({"type": "result", "run_id": run["id"], "session_id": self.thread_id,
@@ -498,6 +512,8 @@ class CodexRunner(Runner):
             self.emit({"type": "error", "run_id": run["id"], "code": code, "failure": classify_failure(code, exited),
                        "message": "Codex character harness failed"})
         finally:
+            for pending in steering.values():
+                pending.cancel()
             self.turn_id = None
             if self.active is run:
                 self.active = None
@@ -529,12 +545,12 @@ class CodexRunner(Runner):
         if not self.config.get("native_tools"):
             return
         self.emit({"type": "approval_mode", "mode": mode})
-        for thread, turn in list(self.helpers.items()):
+        for thread, helper in list(self.helpers.items()):
             try:
                 await self.client.request("thread/settings/update", {
                     "threadId": thread, **turn_policy(mode, self.effective.get("sandbox_workspace_write") or {})})
-                if turn and self.approval_mode == "all" and mode != "all":
-                    await self.client.interrupt(thread, turn)
+                if helper and self.approval_mode == "all" and mode != "all":
+                    await self.client.interrupt(thread, helper[1])
             except RunnerFailure:  # its turn just ended, or its thread is gone
                 pass
         if not run or run["cancelled"] or not turn_id:
@@ -555,11 +571,12 @@ class CodexRunner(Runner):
             return self.steer_result(message, "no_active_run")
         if not self.turn_id:
             return self.steer_result(message, "not_steerable_now")
-        code = None
+        key, code = message["steer_id"], None
+        run["unread"][key] = message
+        run["steering"][key] = asyncio.current_task()
         try:
             await self.client.request("turn/steer", {"threadId": self.thread_id,
-                "input": [{"type": "text", "text": message.get("text")}], "expectedTurnId": self.turn_id})
-            run["unread"].append(message["text"])
+                "input": [{"type": "text", "text": message["text"]}], "expectedTurnId": self.turn_id}, timeout=None)
         except RpcError as error:
             info = (error.error.get("data") or {}).get("codexErrorInfo") or {}
             text = error.detail
@@ -567,6 +584,9 @@ class CodexRunner(Runner):
                 "no_active_run" if text.startswith(("no active turn", "expected active turn id")) else "steer_failed"
         except RunnerFailure:
             code = "steer_failed"
+        del run["steering"][key]
+        if code:
+            del run["unread"][key]
         self.steer_result(message, code)
 
     async def end_commands(self):
