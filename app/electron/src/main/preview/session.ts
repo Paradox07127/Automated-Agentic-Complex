@@ -279,9 +279,9 @@ export class PreviewSession<S> {
     this.syncPlayback();
   }
 
-  disconnect(): void {
+  disconnect(detail = 'the window closed'): void {
     this.selection = null;
-    this.release('the window closed');
+    this.release(detail);
   }
 
   /** An off-screen release keeps the selection so the next load does not replay a drawn one-shot. */

@@ -81,7 +81,7 @@ export class PreviewController {
    *  camera and music, standing at 0 s until resumed.
    *  A show a newer one superseded (the page's, or an expression's or generated clip's) answers with the newer one's outcome. */
   show(rect: PreviewRect, action: string | null, loop: boolean, revision: number, stage = false): Promise<boolean> {
-    const newer = (): Promise<boolean> | null => (this.latest !== answer ? this.latest : null);
+    const newer = (): Promise<boolean> | false | null => (this.latest === answer ? null : this.latest ?? false);
     const answer: Promise<boolean> = this.load({ rect, action, loop, revision, stage })
       .then((on) => (on ? true : newer() ?? false), (e: unknown) => newer() ?? Promise.reject(e));
     this.latest = answer;
@@ -178,12 +178,12 @@ export class PreviewController {
     return s === null || this.placed === null ? Promise.resolve(false) : this.show(s.rect, s.action, s.loop, s.revision, s.stage);
   }
 
-  hide(): void {
+  hide(serviceEnding?: string): void {
     this.request += 1;
     this.placed = null;
     this.latest = null;
     this.making?.abort();
-    this.options.view.hide();
+    this.options.view.hide(serviceEnding);
   }
 
   /** A package was published, removed or baked again: the next show reads the library anew. */

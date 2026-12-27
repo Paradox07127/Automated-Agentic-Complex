@@ -1473,6 +1473,8 @@ function setAvatarHidden(hidden: boolean, reason = 'user'): void {
   hideReason = reason;
   reports.visibility(hidden, reason);
   if (!['capture', 'capture_end'].includes(reason)) watchers?.userSetHidden();
+  // Retire the preview before the renderer closes its transport. The page learns of the hide later.
+  if (hidden) preview?.hide('character hidden');
   renderer.setEnabled(!hidden);
   if (hidden) {
     annotations.clear();

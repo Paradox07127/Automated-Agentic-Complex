@@ -101,9 +101,10 @@ export class WindowPreview {
   /** `f` is called when the view lost its service under a preview on screen. */
   onReload(f: () => void): void { this.reload = f; }
 
-  hide(): void {
+  hide(serviceEnding?: string): void {
     if (this.shown) this.options.log('character preview page hide');
     this.shown = false;
+    if (serviceEnding) this.session?.disconnect(serviceEnding);
     if (this.win && !this.win.isDestroyed()) this.win.webContents.send(PREVIEW_HIDE);
     this.sync();
   }

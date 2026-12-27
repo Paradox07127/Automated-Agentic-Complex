@@ -80,6 +80,18 @@ test('avatar.preview.playGenerated plays the files agentd holds of the clip', as
   }
 });
 
+test('hiding her during the first frame cancels the preview without reporting a lost service', async () => {
+  const view = new FakeView(), loading = Promise.withResolvers<void>(), frame = Promise.withResolvers<boolean>();
+  const page = new PreviewController({ view, avatar: () => ({ character: 'si', appearance: null }), modSettings: () => ({}), look: () => ({}), library: async () => library, dance: () => '/cache' });
+  view.load = () => { loading.resolve(); return frame.promise; };
+  const shown = page.show(rect, null, false, 0);
+  await loading.promise;
+  page.hide('character hidden');
+  frame.reject(new Error('the preview service went away'));
+  assert.equal(await shown, false);
+  await assert.rejects(page.show(rect, null, false, 1), /service went away/);
+});
+
 test('a generated clip deleted while it is on the stage gives way to the action at the next show', async () => {
   const view = new FakeView();
   const c = new PreviewController({ view, avatar: () => ({ character: 'si', appearance: null }), modSettings: () => ({}), look: () => ({}), library: async () => library, dance: () => '/cache' });
