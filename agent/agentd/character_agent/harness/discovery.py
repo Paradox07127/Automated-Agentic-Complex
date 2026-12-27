@@ -1,5 +1,5 @@
 import asyncio
-from concurrent.futures import Future, wait as wait_all
+from concurrent.futures import Future, as_completed, wait as wait_all
 import copy
 import json
 import logging
@@ -132,7 +132,7 @@ class DiscoveryService:
         self.path = path
         self.on_change = on_change
         self.picked = picked
-        self._lock = threading.Lock()  # probes run outside this lock
+        self._lock = threading.Condition()  # probes run outside this lock
         self._checks = {}  # (backend, resolved path) -> one reply shared by the scan and a turn
         self._scanning = threading.Lock()  # one probe run at a time
         self._cached = None
@@ -202,6 +202,15 @@ class DiscoveryService:
             row["backend"] == backend and Path(row["path"]).resolve() == Path(path).resolve() for row in self._cached["runtimes"])
             for backend, path in self.picked())
 
+    def first_scan(self, backend):
+        """Yield this engine's probes as they answer, sharing them with the inventory already starting."""
+        with self._lock:
+            self._lock.wait_for(lambda: self._checks or self._cached is not None or self._background is None)
+            if self._cached is not None:
+                return self._current_rows()[0]
+            replies = [reply for (name, _), reply in self._checks.items() if name == backend]
+        return (reply.result() for reply in as_completed(replies))
+
     def scan(self, refresh=False, *, wait=True, selected=None):
         """Answers from any cache at once; only refresh, no cache at all or a newly picked executable waits for the
         probes, which take seconds. A selected (backend, path) needs only its own reply. An incomplete scan has no scanned_at."""
@@ -265,6 +274,7 @@ class DiscoveryService:
                 finally:
                     with self._lock:
                         self._background = None
+                        self._lock.notify_all()
             self._background = threading.Thread(target=run, args=(self._scans,), name="runtime-discovery-refresh", daemon=True)
             self._background.start()
 
@@ -285,6 +295,7 @@ class DiscoveryService:
                         candidates[key] = backend, source, path
             with self._lock:
                 checks = [self._check(*candidate) for candidate in candidates.values()]
+                self._lock.notify_all()
             try:
                 result = _results(checks)
                 identities = [self._identity(row['path']) for row in result]

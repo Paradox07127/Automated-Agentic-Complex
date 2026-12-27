@@ -33,7 +33,7 @@
       "character_context_unavailable": "No Operator is loaded yet: import an Operator Pack on the Operator page; if one is already listed there, wait a moment",
       "acp_agent_missing": "The ACP agent you picked isn’t on this computer. Install it, or pick another one",
       "acp_agent_unavailable": "The ACP agent you picked doesn’t answer, or its version isn’t supported. Update it, or pick another one",
-      "acp_agent_unlockable": "This ACP agent’s own tools can’t be turned off, so background work isn’t given to it. Set up a connection for the built-in Pi, or choose another engine for this purpose",
+      "acp_agent_unlockable": "This ACP agent can take tasks you assign, but it can’t turn off its tools for automatic work like organizing memories. Connect the built-in Pi or choose another background model",
       "local_runtime_missing": "No usable Claude Code, Codex or ACP agent was found; install one and sign in, then check again in Settings › AI Engine",
       "no_character": "The Operator library is empty; import an Operator on the Operator page",
       "output_truncated": "The reply was cut off at the model’s output limit; generate it in parts or switch to a model with a higher output limit",

@@ -95,15 +95,18 @@ def _read(path):
 
 
 def user_providers():
-    """{id: entry} of the providers whose key is written in the user's own Pi models.json; never the app's own services."""
+    """{id: entry} of the providers in the user's own Pi models.json, excluding the app's own services."""
     try:
         text = user_models_path().read_text(encoding="utf-8-sig")
         # Pi takes // comments and trailing commas.
         text = re.sub(r'("(?:\\.|[^"\\])*")|//[^\n]*', lambda m: m[1] or "", text)
         text = re.sub(r'("(?:\\.|[^"\\])*")|,(\s*[}\]])', lambda m: m[1] or m[2], text)
-        # "$NAME" and "!command" name a key kept elsewhere.
-        return {name: entry for name, entry in json.loads(text)["providers"].items()
-                if name not in DEFAULTS and entry.get("apiKey") and entry["apiKey"][0] not in "$!"}
+        providers = {name: entry for name, entry in json.loads(text)["providers"].items() if name not in DEFAULTS}
+        for entry in providers.values():
+            # "$NAME" and "!command" name a key kept elsewhere.
+            if entry.get("apiKey") and entry["apiKey"][0] in "$!":
+                del entry["apiKey"]
+        return providers
     except FileNotFoundError:
         return {}
     except (OSError, ValueError, KeyError, TypeError, AttributeError):
@@ -216,7 +219,7 @@ class ModelSettings:
         """Whether Pi's provider name runs with the key in the user's own Pi config: the app has none for it."""
         if not name or name in self.data["backends"]["pi_catalog"].get("key_refs", {}):
             return False
-        return name in (user_providers() if providers is None else providers)
+        return bool((user_providers() if providers is None else providers).get(name, {}).get("apiKey"))
 
     def on_this_computer(self, provider, model=""):
         """Whether model, "" for the saved one, of Pi's provider, "" for the connection, runs on this computer; None while it cannot be told."""
@@ -393,9 +396,11 @@ class ModelSettings:
             config.pop("abilities_url", None)
         if provider == "chatgpt":
             key = self.auth.saved_token()
-        if provider == "pi_catalog" and self.user_key(config["pi_provider"]):
-            config["user_key"] = True
-        elif not key and provider != "compatible":
+        if provider == "pi_catalog":
+            providers = user_providers()
+            config["user_models"] = config["pi_provider"] in providers
+            config["user_key"] = self.user_key(config["pi_provider"], providers)
+        if not key and provider != "compatible" and not config.get("user_key"):
             raise ModelError("missing_api_key")
         return provider, config, key
 

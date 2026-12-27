@@ -159,13 +159,16 @@ class Engine:
         """Counts one call of the engine config names, and returns what its trace step says of it."""
         usage = usage or {}
         provider, channel = self.account(config)
-        self.server.usage.record(model, purpose, SimpleNamespace(**usage), status=status, local=bool(self.settings.runs_here(config)),
+        local = config["_pi_account"]["local"] if "_pi_account" in config else bool(self.settings.runs_here(config))
+        self.server.usage.record(model, purpose, SimpleNamespace(**usage), status=status, local=local,
                                  provider=provider, channel=channel, counted=counted,
                                  cost_usd=cost_usd, cost_source=None if cost_usd is None else "sdk_estimate")
         return usage_attrs(purpose, config["backend"], model, status, usage, cost_usd, duration_ms)
 
     def account(self, config):
         """(company, kind of account) a run on config is counted under."""
+        if account := config.get("_pi_account"):
+            return account["provider"], account["channel"]
         provider, auth = HARNESSES[config["backend"]].provider or config["provider"], config["auth_source"]
         if not provider and config["backend"] == "pi":
             try:
@@ -200,13 +203,16 @@ class Engine:
                          if Path(row["path"]).resolve() == picked.resolve()), None)
         return min(rows, key=lambda row: (not row["entry_supported"], not row["authenticated"]), default=None)
 
-    def config(self, *, background=False, wait=False):
-        return (self.background if background else self.effective)(self.settings.snapshot(), wait=wait)
-
     def background(self, config, *, wait=False):
-        """The engine of work nobody watches, which takes no ACP agent whose own tools stay on. When the main one is such an agent
-        the built-in Pi takes its place, and without a connection there this raises."""
-        value = self.effective({**config, **(config["background"] or {})}, wait=wait)
+        """A dispatched job uses the chosen background model or follows the main engine, with its own tools on."""
+        return self.effective({**config, **(config["background"] or {})}, wait=wait)
+
+    def config(self, *, background=False, wait=False):
+        """Automatic work needs an engine whose own tools can be turned off."""
+        config = self.settings.snapshot()
+        if not background:
+            return self.effective(config, wait=wait)
+        value = self.background(config, wait=wait)
         if value["backend"] != "acp" or value["acp_agent"] is None or acp_agents.lockable(value["acp_agent"]):
             return value
         if config["background"] is None:
@@ -271,9 +277,12 @@ class Engine:
             except ValueError as failure:
                 pi = not isinstance(failure, NoPiConnection)
         # Another service the user picked stays, though its key is gone: Codex would send the words to another company.
-        if not pi and self.server.models.data["provider"] == "chatgpt":
-            rows = self.installed_runtimes(wait=wait)
-            if not rows and not wait: return True
+        if not pi and self.server.models.data["provider"] == "chatgpt" and self.discovery is not None:
+            scan = self.discovery.scan(wait=False)
+            rows = scan["runtimes"]
+            if scan["scanned_at"] is None:
+                if not wait: return True
+                rows = self.discovery.first_scan("codex")
             plan = next((r for r in rows if r["backend"] == "codex" and r["entry_supported"] and r["auth_method"] in PLANS), None)
             if plan:
                 choice = {"backend": "codex", "runtime_source": "local", "auth_source": "existing_login", "executable": plan["path"]}
@@ -303,18 +312,14 @@ class Engine:
         return [self._backend_row(key, found) for key in keys]
 
     def route(self, *, background=False):
-        """Check only the requested engine. A turn need not wait for the other route or the settings page."""
+        """Check only the engine of this chat or dispatched job."""
         self._auto_select()
-        saved = self.settings.kept()
+        saved = self.settings.snapshot()
         own = saved["background"] if background else None
-        try:
-            config = self.config(background=background, wait=True)
-        except ValueError as refused:
-            config, error = own or saved, str(refused)
-        else:
-            available = self.available_backends(engine=config)
-            error = self._readiness(config, available, False, True, None if own else self.settings.error)[0]
-        if background:
+        config = (self.background if background else self.effective)(saved, wait=True)
+        available = self.available_backends(engine=config)
+        error = self._readiness(config, available, False, True, None if own else self.settings.error)[0]
+        if own:
             self._note("background", error)
         else:
             self._note_chat(error)
@@ -564,7 +569,9 @@ class Engine:
         return value
 
     def capability(self, route="chat"):
-        """route: chat, or background for what runs on the background engine."""
+        """A job follows chat unless the user chose a separate model for it."""
+        if route == "job":
+            route = "background" if self.settings.kept()["background"] else "chat"
         if route == "background" and self.settings.kept()["background"] is None and route not in self._statuses:
             route = "chat"
         return dict(self._statuses.get(route) or {"state": "unknown", "reason": "runtime_not_scanned"})
@@ -608,6 +615,8 @@ class Engine:
         elif provider == "pi_catalog" and backend["pi_provider"]:
             value = {"provider": backend["pi_provider"], "base_url": "",
                      "auth_source": "user_config" if backend.get("user_key") else "api_key"}
+            if backend["user_models"]:
+                value["models_path"] = str(user_models_path())
         else:
             raise NoPiConnection("pi_connection_missing")
         if value["auth_source"] not in ("none", "user_config") and not key:

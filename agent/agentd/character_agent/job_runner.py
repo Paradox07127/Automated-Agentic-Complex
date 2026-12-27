@@ -233,11 +233,7 @@ class JobRunner:
 
     def _run_job(self, job, cancel, trace):
         s, p = self.server, job['payload']
-        config, cid = p['config'], p['character_id']
-        try:
-            config = self.engine.background(self.settings.of_job(config))
-        except ValueError as refused:  # the engine or its connection changed while the job was queued
-            return {'job_state': 'failed', 'run_id': job['run_id'], 'error': str(refused), 'reason': None}
+        config, cid = self.engine.background(self.settings.of_job(p['config'])), p['character_id']
         store = self.controller.jobs.store
 
         def current():
@@ -298,9 +294,9 @@ class JobRunner:
         if previous not in p.get('unsaid', ()) and (last := self.store.answer(previous)):
             context['what_you_handed_in_last'] = s.egress.observed(last)
         knowledge = self.controller.knowledge(character_id=cid, words_only=words_only)
+        config['_awaits_agents'] = True
         runtime = PersonalAgentRuntime(paths.character_agent(self.state_dir),
-            lambda definitions, own_tools: self.engine._session_factory(definitions, {**config, '_awaits_agents': True}, job['run_id'],
-                                                                 folder=folder),
+            lambda definitions, own_tools: self.engine._session_factory(definitions, config, job['run_id'], folder=folder),
             self.controller.workspace, backend=config['backend'], model=self.engine._model(config),
             event_sink=lambda event: self.controller._event(event, work_kind='background', job_id=job['job_id']),
             run_store=self.store, tools=self.tools, egress=s.egress, own_folder=None if folder else self.settings.workspace)
@@ -401,7 +397,6 @@ class JobRunner:
         if job['payload']['scope_id']: self.controller.workspace.validate_scope(job['payload']['scope_id'])
         self.engine._auto_select()
         config = self.settings.snapshot()
-        self.engine.background(self.settings.of_job(config))  # raises when nothing may run it
         epoch = self.server.consent.snapshot()[1]  # sync_privacy would wait for the turn lock, whose holder can wait for publish()
         value = jobs.store.resume(ident, text=text, meant=meant, said_in=said_in, shown=shown, files=files,
                                   config=config, consent_epoch=epoch, start_fresh=start_fresh)

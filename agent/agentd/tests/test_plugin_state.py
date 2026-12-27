@@ -71,7 +71,7 @@ class PluginStateTest(unittest.TestCase):
     def test_the_brief_needs_the_account_of_the_background_engine(self):
         ready, out = {"state": "configured", "reason": None}, {"state": "unavailable", "reason": "native_login_required"}
         for chat, background, brief, talk in ((ready, out, "missing_account", "usable"), (out, ready, "usable", "missing_account")):
-            engine = NS(capability=lambda route="chat", at={"chat": chat, "background": background}: at[route])
+            engine = NS(capability=lambda route="chat", at={"chat": chat, "job": chat, "background": background}: at[route])
             with self.subTest(brief=brief), running("daily_brief", "light_ai"):
                 states = collect(server(character_agent=NS(engine=engine)))
                 self.assertEqual((states["daily_brief"]["state"], states["light_ai"]["state"]), (brief, talk))

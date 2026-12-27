@@ -643,8 +643,8 @@
     "tasksOff": "Available once Tasks & Schedules is on"
   },
   "background": {
-    "withheld": "{{names}} cannot turn off their own tools, so they take no background work",
-    "standIn": "This AI engine cannot turn off its own tools, so the built-in engine Pi does the background work with the service it is connected to",
+    "withheld": "{{names}} can’t turn off their own tools for automatic work. To assign tasks to one of them, choose it as your main AI engine and follow that choice here",
+    "standIn": "Your chosen engine still handles tasks you assign. The built-in Pi handles automatic work like organizing memories and writing reports",
     "desc": "Used for background tasks, deciding when to speak, reading the screen, memory and reports; chat and computer control use the AI engine above",
     "followMain": "Same as AI Engine",
     "model": "Name of the model for background work"

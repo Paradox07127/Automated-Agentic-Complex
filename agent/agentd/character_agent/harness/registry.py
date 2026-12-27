@@ -49,9 +49,7 @@ def _pi_session(integration, config, common, definitions):
         if served := integration._served.get((connection["base_url"], common["model"])):
             common["context_window"] = min(served, common["context_window"])
     credential = None
-    if connection["auth_source"] == "user_config":
-        common["models_path"] = str(pi_config.user_models_path())
-    elif connection["auth_source"] != "none":
+    if connection["auth_source"] not in ("none", "user_config"):
         # Read again for every query: a ChatGPT token expires while the pi session lives on.
         credential = lambda: integration._credential(config)
         common["api_key"] = integration._credential(config, refresh=False)
@@ -64,6 +62,7 @@ def _pi_session(integration, config, common, definitions):
         plan=(config["provider"] or saved.get("provider")) == "chatgpt",
         effort=config["effort"] or backend.get("reasoning_effort") or None, node=node, runtime_dir=runtime_dir)
     session = ManagedPiSession(options, definitions, _approvals(integration, "pi"))
+    config["_pi_account"] = session.account
     session.credential = credential
     if common["native_tools"]:
         def on_ready(event):
@@ -79,8 +78,7 @@ def pi_catalog(integration, provider):
     from models.model_backends import user_providers
     models, unreadable = integration.server.models, {}
     try:
-        providers = user_providers()
-        users = {name: entry for name, entry in providers.items() if models.user_key(name, providers)}
+        users = user_providers()
     except ModelError as error:
         users, unreadable = {}, {"user_models_error": str(error)}
     node, runtime_dir = _pi_node(integration, integration.settings.snapshot())
@@ -89,7 +87,7 @@ def pi_catalog(integration, provider):
     names = {row["id"]: row["name"] for row in catalog["providers"]}
     names.update({name: entry.get("name") or names.get(name, name) for name, entry in users.items()})
     return {**catalog, **unreadable,
-            "providers": [{"id": name, "name": title, "user_key": name in users} for name, title in names.items()]}
+            "providers": [{"id": name, "name": title, "user_key": models.user_key(name, users)} for name, title in names.items()]}
 
 
 def _cli_session(integration, session, config):

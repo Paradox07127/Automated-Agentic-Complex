@@ -177,6 +177,8 @@ class ManagedPiSession(ManagedRunnerSession):
 
     def __init__(self, *args):
         super().__init__(*args)
+        self.account = {"provider": self.config.provider, "channel": "pi_" + self.config.auth_source,
+                        "local": is_loopback(self._address())}
         # The user's Pi MCP servers that did not start or need a sign-in, by name.
         self.mcp_unavailable = []
 
@@ -198,7 +200,9 @@ class ManagedPiSession(ManagedRunnerSession):
                 raise HarnessError(str(error)) from None
             if self.running and entry != self._user_entry:
                 self.close()
-            self._user_entry, self._sent_key = entry, entry and entry["apiKey"]
+            self._user_entry = entry
+            if self.config.auth_source == "user_config":
+                self._sent_key = entry and entry.get("apiKey")
         return super()._ensure(system_prompt, cancelled)
 
     def _queue(self, event, events):
@@ -268,7 +272,7 @@ class ManagedPiSession(ManagedRunnerSession):
         if message["type"] == "query" and self.credential is not None:
             message = {**message, "api_key": self._sent_key}
         if message["type"] == "init":
-            local = is_loopback(self._address())
+            local = self.account["local"] = is_loopback(self._address())
             message = {**message, "config": self.config.wire(), "local": local, "offline": dict(FAILURE_TEXT)["network"],
                        "no_retry": NO_RETRY + (NO_RETRY_LOCAL if local else ())}
         super()._send(message, link)

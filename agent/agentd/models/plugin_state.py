@@ -6,7 +6,7 @@ from models import capabilities
 from voice.voice_provider import SERVICES
 
 ACCOUNT_COSTS = ("model", "model_high", "own_account")
-BACKGROUND = ("daily_brief", "personal_agent")  # their work runs on the background engine
+ROUTES = {"daily_brief": "background", "personal_agent": "job"}
 UNAVAILABLE = ("off", "unavailable", "degraded")
 
 
@@ -73,7 +73,7 @@ def plugin(server, entry):
         else:
             kernel = {**kernel, "source": "kernel"}
     else:
-        kernel = account(server, "background" if entry["id"] in BACKGROUND else "chat") if entry["cost"] in ACCOUNT_COSTS else None
+        kernel = account(server, ROUTES.get(entry["id"], "chat")) if entry["cost"] in ACCOUNT_COSTS else None
     services = {name: service(server, name) for name in entry["required_services"]}
     if not on:
         state = "off"

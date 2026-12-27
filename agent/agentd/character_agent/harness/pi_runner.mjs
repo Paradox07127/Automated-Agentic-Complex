@@ -327,7 +327,7 @@ function builtinTools(sdk, shellPath) {
     .filter(name => !(name in unavailable) && (name !== "powershell" || shell.powershell));
   return { names, shell, unavailable };
 }
-// modelsPath: the user's own models.json, read for a provider that runs with the key in it; that runtime gets no key of the app's.
+// modelsPath supplies the user's provider definition. A runtime key takes precedence over its key.
 async function loadSdk(runtimeDir, modelsPath = null) {
   const [major, minor] = process.versions.node.split(".").map(Number);
   if (major < 22 || (major === 22 && minor < 19)) throw new Error("pi_node_version_mismatch");

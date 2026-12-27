@@ -48,7 +48,7 @@ class PiConfig(HarnessConfig):
     workspace_dir: str | None = None
     native_tools: bool = False
     user_agent_dir: str | None = None
-    # The user's own models.json, for a provider that runs with the key in it (auth_source user_config).
+    # The user's own models.json defines the provider. Only user_config takes its key from there.
     models_path: str | None = None
     retry: bool = True
 

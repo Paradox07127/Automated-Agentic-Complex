@@ -738,24 +738,6 @@ class IntegrationTests(IntegrationFixture):
             self.line('继续')
         self.assertEqual((sent[-1]['message'], engine()), (SENT['resumed'], 'pi'))
 
-    def test_a_job_no_engine_may_run_says_why_when_it_is_asked_for_and_when_the_engine_changed_while_it_waited(self):
-        def script(session, prompt, options):
-            answers.append(options['tool_handler']('work_start', {'title': '整理', 'instruction': '整理资料'}))
-            yield from chat(session, prompt, options)
-        self.script, answers = script, []
-        refused = Mock(side_effect=ValueError('acp_agent_unlockable'))
-        with patch.object(self.controller.engine, 'background', refused):
-            self.line('在后台整理资料')
-            self.assertEqual(answers, [{'error': {'code': 'acp_agent_unlockable'}}])
-        self.assertEqual(self.controller.jobs.store.list(), [])
-        with patch.object(self.controller.jobs, 'start'):
-            job = self.controller.submit_job('整理', '整理资料', '整理资料')
-        with patch.object(self.controller.engine, 'background', refused):
-            self.controller.jobs.start()
-            until(self, lambda: self.controller.jobs.store.get(job['job_id'])['state'] == 'failed', 3)
-            self.assertRaisesRegex(ValueError, 'acp_agent_unlockable', self.controller.job_runner.resume_job, job['job_id'])
-        self.assertEqual(self.request('GET', f"/work/{job['job_id']}/steps")[1]['failed'], {'error': 'acp_agent_unlockable', 'failure': None})
-
     def test_a_job_opens_the_links_the_user_sent_without_a_card_but_not_those_of_a_schedule(self):
         def script(session, prompt, options):
             if options['run_id'].startswith('bg-'):

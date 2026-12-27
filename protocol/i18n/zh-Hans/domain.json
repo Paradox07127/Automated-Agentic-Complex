@@ -33,7 +33,7 @@
       "character_context_unavailable": "还没有加载角色：请在「角色」页导入角色包；若那里已列出角色，请稍候",
       "acp_agent_missing": "这台电脑上找不到所选的 ACP 智能体，请装好它，或另选一个",
       "acp_agent_unavailable": "所选 ACP 智能体没有响应，或版本不受支持：请更新它，或另选一个",
-      "acp_agent_unlockable": "所选 ACP 智能体关不掉自带的工具，后台工作不会交给它：请给内置的 Pi 配置连接，或为这项用途另选 AI 引擎",
+      "acp_agent_unlockable": "所选 ACP 智能体能接你派的任务，但关不掉自带的工具，整理记忆等后台工作不会交给它。请给内置的 Pi 配置连接，或另选后台用的模型",
       "local_runtime_missing": "未找到可用的 Claude Code、Codex 或 ACP 智能体，安装并登录后请在「设置 › AI 引擎」重新检测",
       "no_character": "当前角色库为空，请前往「角色」页导入角色",
       "output_truncated": "回复长度超出模型输出上限已被截断，请分段生成或更换输出上限更高的模型",

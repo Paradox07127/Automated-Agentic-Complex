@@ -21,6 +21,7 @@ from brain.egress import EgressPolicy
 from brain.provider import Mouth
 from character_agent.integration import CharacterAgentController
 from daemon.agentd_server import AgentdServer
+from models.plugin_state import collect
 from sessions.own import SessionManager
 from support import FakeProcess, enable_plugins, give_stores, HANG, dev_character, link_dir, model_services, until
 from test_character_agent_runtime import FakeSession
@@ -242,6 +243,20 @@ class WorkToolTests(unittest.TestCase):
     def ended(self, ident, state='done'):
         until(self, lambda: self.manage('read', work_id=ident)['state'] == state, HANG)
         return self.manage('read', work_id=ident)
+
+    def test_a_dispatched_job_uses_the_chosen_acp_agent_even_when_automatic_work_uses_pi(self):
+        self.controller.settings.save({'backend': 'acp', 'runtime_source': 'local', 'acp_agent': 'goose', 'model': 'chosen'})
+        self.assertEqual(self.controller.engine.config(background=True)['backend'], 'pi')
+        job = self.controller.submit_job('整理', '整理资料', '整理资料')
+        self.ended(job['job_id'])
+        run = self.controller.store.get(job['run_id'])
+        self.assertEqual((run['backend'], run['model']), ('acp', 'chosen'))
+        with patch.object(self.controller.engine, 'route_error', return_value='pi_connection_missing'):
+            self.assertEqual(self.controller.engine.public()['routes']['background']['error'], 'acp_agent_unlockable')
+            self.assertTrue(collect(self.server)['personal_agent']['account']['ready'])
+            self.controller.job_runner.resume_job(job['job_id'], text='继续')
+            self.ended(job['job_id'])
+        self.assertEqual(self.server.usage.today()['by_channel']['acp_existing_login']['input_tokens'], 4)
 
     def test_a_word_joins_running_work_and_stays_in_it_when_it_goes_on(self):
         ident, gate, begun = self.working()

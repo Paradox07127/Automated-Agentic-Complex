@@ -88,6 +88,35 @@ class RuntimeRouteTests(unittest.TestCase):
     def quiet(self):
         until(self, lambda: self.discovery._background is None)
 
+    def test_the_first_message_uses_the_signed_in_codex_while_other_probes_run(self):
+        engine = self.controller.engine
+        engine.discovery = self.discovery
+        checking, release = threading.Event(), threading.Event()
+        candidates = []
+        for name in ('codex', 'claude'):
+            path = self.root / name
+            path.touch()
+            path.chmod(0o755)
+            candidates.append((name, 'local_cli', path))
+
+        def inspect(candidate):
+            backend, _, path = candidate
+            if backend == 'claude':
+                checking.set()
+                release.wait()
+            return {**self.found(backend, True), 'path': str(path)}
+
+        with patch.object(self.discovery, '_local_candidates', return_value=candidates), \
+                patch.object(self.discovery, '_inspect', inspect), ThreadPoolExecutor() as pool:
+            self.discovery.warm()
+            try:
+                self.assertTrue(checking.wait(5))
+                self.assertEqual(pool.submit(engine.route).result(timeout=2), {'backend': 'codex', 'ready': True, 'error': None})
+            finally:
+                release.set()
+                self.quiet()
+            self.assertEqual([r['backend'] for r in engine.installed_runtimes()], ['codex', 'claude'])
+
     def test_automatic_codex_follows_the_subscription_install(self):
         engine = self.controller.engine
         engine.logins.signed_in = lambda *_: False

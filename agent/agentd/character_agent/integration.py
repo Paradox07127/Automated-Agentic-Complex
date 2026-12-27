@@ -252,7 +252,6 @@ class CharacterAgentController:
             route = self.engine.route(background=True)
             if not route['ready']: raise KernelNotReady(route['error'], route['backend'])
         config = dict(config or self.settings.snapshot())
-        self.engine.background(self.settings.of_job(config))  # raises when nothing may run it
         _, epoch = self.server.sync_privacy()
         if not valid() or self.server.closing: raise ValueError('run_cancelled')
         require_conversation = conversation_id is not _INFER_CONVERSATION and conversation_id is not None

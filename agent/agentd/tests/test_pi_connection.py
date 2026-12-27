@@ -1,5 +1,6 @@
 """Pi without a runtime provider uses the 「pi 账号与凭据」 connection; fake credentials only."""
 import json
+import os
 from pathlib import Path
 import sys
 import tempfile
@@ -10,6 +11,7 @@ from unittest.mock import patch
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from infra.secrets import MemorySecrets, ModelError
 from infra.store import open_store
+from character_agent.harness import registry
 from character_agent.harness.transport import HarnessError, join_reapers
 from character_agent.engine import Engine
 from character_agent.services.settings import DEFAULTS, RuntimeSettings
@@ -149,6 +151,40 @@ class SavedProviderTests(PiConnectionCase):
 
 
 class SessionTests(PiConnectionCase):
+    def test_switching_services_during_a_call_keeps_its_account_and_local_cost(self):
+        self.engine.settings.on_this_computer = self.models.on_this_computer
+        db = open_store(self.root / "agentd.sqlite")
+        self.addCleanup(db.close)
+        meter = self.engine.server.usage = UsageMeter(db)
+        self.use("compatible", model="m")
+        config = self.config()
+        session = self.engine._session_factory([], config)
+        self.addCleanup(session.close)
+        self.use("deepseek", api_key="another-key", model="other")
+        self.engine.meter("character_agent", config, "m", "completed", {"input_tokens": 1000}, None, 10)
+        today = meter.today()
+        self.assertEqual((self.engine.account(config), list(today["by_channel"]), today["local"], today["estimated_usd"]),
+                         (("compatible", "pi_none"), ["pi_none"], 1, 0))
+
+    def test_a_provider_from_models_json_still_answers_with_the_key_saved_in_the_app(self):
+        entry = {"name": "My relay", "baseUrl": "http://127.0.0.1:8000/v1", "api": "openai-completions",
+                 "apiKey": "file-key", "models": [{"id": "fixture"}]}
+        (self.root / "models.json").write_text(json.dumps({"providers": {"relay": entry}}), encoding="utf-8")
+        runner = self.root / "fake_runner.py"
+        runner.write_text(FAKE_RUNNER, encoding="utf-8")
+        with patch.dict(os.environ, PI_CODING_AGENT_DIR=str(self.root)):
+            self.use("pi_catalog", pi_provider="relay", model="fixture", api_key="app-key")
+            session = self.engine._session_factory([], self.config(runtime_source="local", executable=sys.executable))
+            session.RUNNER = runner
+            self.addCleanup(session.close)
+            list(session.stream("hi", system_prompt="Mira"))
+            frames = [json.loads(line)["frame"] for line in (self.engine.state_dir / "character-agent/runner/pi/frames.jsonl")
+                      .read_text(encoding="utf-8").splitlines()]
+            self.assertEqual((session._address(), frames[-1]["api_key"]), (entry["baseUrl"], "app-key"))
+            with patch.object(registry, "list_models", return_value={"providers": []}):
+                self.assertIn({"id": "relay", "name": "My relay", "user_key": False},
+                              registry.pi_catalog(self.engine, "relay")["providers"])
+
     def test_a_run_is_counted_under_the_connection_it_used(self):
         for provider, expected in (('chatgpt', ('openai', 'pi_chatgpt_plan')), ('compatible', ('compatible', 'pi_none'))):
             with self.subTest(provider=provider):

@@ -352,7 +352,7 @@ class SemanticService:
                 # A cancelled run may have sent its whole prompt before any token came back, so it is recorded too.
                 if session and meter:
                     try:
-                        used = c.engine.meter(purpose, config, sdk_result.get('model') or c.engine._model(config), state, sdk_result.get('usage'),
+                        used = c.engine.meter(purpose, session_config, sdk_result.get('model') or c.engine._model(config), state, sdk_result.get('usage'),
                                               sdk_result.get('cost_usd'), round((time.monotonic()-started)*1000),
                                               counted=error_code not in AWAY)
                     except Exception:
