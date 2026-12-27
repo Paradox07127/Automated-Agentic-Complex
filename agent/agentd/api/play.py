@@ -55,8 +55,8 @@ def _step(h, cause, step):
         view, rev = step(_table(h.server))
     except NoGame:
         return h.json(409, {"error": "no_game"})
-    except IllegalAction:
-        return h.json(409, {"error": "illegal_action"})
+    except IllegalAction as refused:
+        return h.json(409, {"error": refused.code})
     h.json(200, view)
     _stepped(h.server, view, cause, rev)
 

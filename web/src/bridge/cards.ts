@@ -17,6 +17,8 @@ export interface CardFaces {
   rank: Record<string, string>;
   /** By suit, then rank. */
   suit: Record<CardSuit, Record<string, string>>;
+  /** The jokers: the `rank` image they share, and each one's own in the suit's place. The big one takes the red `rankColor`. */
+  joker: Record<'rank' | 'little' | 'big', string>;
   /** By suit: RGBA, 0 to 1. */
   rankColor: Record<CardSuit, [number, number, number, number]>;
   /** An enhanced card's look, by enhance, for the enhances the art has. */

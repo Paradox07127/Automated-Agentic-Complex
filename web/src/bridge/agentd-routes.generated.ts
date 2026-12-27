@@ -208,6 +208,7 @@ export interface PlayBlackjackResponse {
       cards: number[];
       kind?: 'single' | 'pair' | 'triple' | 'triple_single' | 'triple_pair' | 'bomb_single' | 'bomb_pair' | 'plane' | 'plane_single' | 'plane_pair' | 'straight' | 'pairs' | 'bomb' | 'rocket';
     }>;
+    playable: boolean;
     hints: Array<number[]>;
   } | { mode: 'lobby'; phase: 'lobby'; revision: number } | null | {
     round: number;

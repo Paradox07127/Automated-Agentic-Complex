@@ -7,7 +7,7 @@ from collections import Counter
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from play.landlord import IllegalAction, Landlord, moves, ordered  # noqa: E402
+from play.landlord import CannotBeat, IllegalAction, InvalidPattern, Landlord, hints, moves, ordered  # noqa: E402
 
 
 def cards(text):
@@ -28,13 +28,18 @@ class LandlordTest(unittest.TestCase):
         self.assertEqual(ordered(cards("35A"), None, enemies=[1])[0].cards, tuple(cards("A")))
         self.assertEqual(ordered(cards("355"), None, enemies=[1])[0].kind, "pair")
 
+    def test_a_lead_empties_a_combination_before_a_low_single_and_keeps_the_twos(self):
+        self.assertEqual(ordered(cards("3456789JJK"), None)[0].kind, "straight")
+        self.assertEqual(ordered(cards("3777JJK"), None)[0].kind, "triple_pair")
+        self.assertEqual(ordered(cards("3667222"), None)[0].cards, tuple(cards("66")))
+
     def test_shapes_attachments_and_winning_plays(self):
         for hand, kind in [("2", "single"), ("33", "pair"), ("TTT", "triple"), ("3332", "triple_single"),
                            ("JJJAA", "triple_pair"), ("444456", "bomb_single"), ("AAAA4455", "bomb_pair"),
-                           ("QQQKKK", "plane"), ("33344477", "plane_single"), ("3334445577", "plane_pair"),
+                           ("QQQKKK", "plane"), ("33344478", "plane_single"), ("333444xX", "plane_single"), ("3334445577", "plane_pair"),
                            ("TJQKA", "straight"), ("JJQQKK", "pairs"), ("2222", "bomb"), ("xX", "rocket")]:
             self.assertEqual([m.kind for m in whole(hand)], [kind], hand)
-        for bad in ("3456", "JJQQ", "JQKA2", "KKAA22", "AAA222", "333344", "33334444", "33344456A", "3344552"):
+        for bad in ("3456", "JJQQ", "JQKA2", "KKAA22", "AAA222", "333344", "33334444", "33344456A", "3344552", "33344477"):
             self.assertFalse(whole(bad), bad)
         for high, low in (("xX", "2222"), ("3333", "2"), ("5555", "4444"), ("44455567", "3334442X"),
                           ("44433", "33322"), ("444456", "3333K2"), ("QQKKAA", "334455")):
@@ -44,32 +49,74 @@ class LandlordTest(unittest.TestCase):
         self.assertFalse(whole("456789")[0].beats(whole("34567")[0]))
         self.assertFalse(whole("555666")[0].beats(whole("334455")[0]))
 
-    def test_redeal_challenge_and_passes(self):
+    def test_hints_follow_the_game_s_order_and_leave_bombs_whole(self):
+        shown = lambda hand, target=None: [m.kind for m in hints(cards(hand), target)]
+        self.assertEqual(shown("33445"), ["single", "single", "single", "pair", "pair"])
+        self.assertEqual(shown("34444"), ["single", "bomb"])
+        self.assertEqual(shown("45555xX", whole("4")[0]), ["single", "single", "bomb", "rocket"])
+        self.assertEqual(shown("5555", whole("44")[0]), ["bomb"])
+
+    def test_bids_go_round_the_table_for_two_rounds_and_a_redeal_starts_at_the_next_seat(self):
+        for bids, seats, landlord in (
+                (["call", "decline", "decline"], [0, 2, 1], 0),
+                (["decline", "decline", "call"], [0, 2, 1], 1),
+                (["call", "call", "call", "decline", "call"], [0, 2, 1, 0, 2], 2),
+                (["call", "call", "call", "decline", "decline"], [0, 2, 1, 0, 2], 1),
+                (["call", "call", "decline", "call"], [0, 2, 1, 0], 0),
+                (["decline", "call", "call", "call"], [0, 2, 1, 2], 2)):
+            g = Landlord(random.Random(3))
+            g._deal(0)
+            turns = []
+            for action in bids:
+                self.assertEqual(g.phase, "bid", bids)
+                turns.append(g.turn)
+                g.step(action)
+            self.assertEqual((turns, g.landlord, g.turn, len(g.hands[landlord])), (seats, landlord, landlord, 20), bids)
+            self.assertEqual(sorted(sum(g.hands, [])), list(range(54)))
         g = Landlord(random.Random(3))
+        g._deal(0)
         for _ in range(3):
             g.step("decline")
-        self.assertEqual((g.deal, g.snapshot()["kitty"]), (2, []))
-        first = g.turn
-        for action in ("call", "call", "decline", "call"):
-            g.step(action)
-        self.assertEqual((g.turn, g.landlord, len(g.hands[first])), (first, first, 20))
-        self.assertEqual(sorted(sum(g.hands, [])), list(range(54)))
-        for action, selection in (("pass", []), ("play", []), ("play", [g.hands[first][0]] * 2),
-                                  ("play", [g.hands[(first + 1) % 3][0]])):
-            with self.assertRaises(IllegalAction):
+        self.assertEqual((g.deal, g.turn, g.snapshot()["kitty"]), (3, 2, []))
+
+    def test_passes_return_the_lead_and_a_refused_play_says_why(self):
+        g = Landlord(random.Random(7))
+        g.phase, g.turn, g.landlord = "trick", 0, 0
+        g.hands = [cards("3459A"), cards("6677"), cards("88TT")]
+        for action, selection, error in (("pass", (), IllegalAction), ("play", (), IllegalAction),
+                                         ("play", cards("33"), IllegalAction), ("play", cards("34"), InvalidPattern)):
+            with self.assertRaises(IllegalAction) as refused:
                 g.step(action, selection)
-        g.step("play", [g.hands[first][-1]])
+            self.assertIs(type(refused.exception), error)
+        g.step("play", cards("A"))
         g.step("pass")
         g.step("pass")
-        self.assertEqual((g.turn, g.target), (first, None))
+        self.assertEqual((g.turn, g.target), (0, None))
+        g.step("play", cards("5"))
+        g.step("play", cards("T"))
+        g.step("pass")
+        with self.assertRaises(CannotBeat):
+            g.step("play", cards("9"))
+        self.assertEqual((g.snapshot()["hints"], g.snapshot()["playable"]), ([], False))
+        g.hands[0] = cards("3333")
+        g.target = whole("2")[0]
+        self.assertEqual((len(g.snapshot()["hints"]), g.snapshot()["playable"]), (1, True))
+
+    def test_a_farmer_blocks_the_landlord_who_would_go_out_over_their_partner(self):
+        g = Landlord(random.Random(7))
+        g.phase, g.turn, g.landlord = "trick", 2, 0
+        g.hands = [cards("9"), cards("5X"), cards("34")]
+        g.step("play", cards("3"))
+        g.computer()
+        self.assertEqual(g.history[-1]["cards"], cards("X"))
 
     def test_a_farmer_can_pass_to_their_partner_or_finish_for_both(self):
         g = Landlord(random.Random(7))
-        g.phase, g.turn, g.landlord = "trick", 1, 0
-        g.hands = [cards("9"), cards("34"), cards("55")]
+        g.phase, g.turn, g.landlord = "trick", 2, 0
+        g.hands = [cards("9T"), cards("55"), cards("34")]
         g.step("play", cards("3"))
         g.computer()
         self.assertEqual(g.history[-1]["action"], "pass")
         g.step("pass")
         g.computer()
-        self.assertEqual((g.phase, g.winner), ("game_over", 1))
+        self.assertEqual((g.phase, g.winner), ("game_over", 2))

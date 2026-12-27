@@ -75,7 +75,8 @@ function useTable() {
     } catch (e) {
       readFailed.current = false;
       const { code } = bridgeFailure(e);
-      setFailure(code === 'no_game' ? t('error.noGame') : code === 'illegal_action' ? t('error.illegal') : t('error.other', { reason: reasonText(e) }));
+      setFailure(code === 'no_game' ? t('error.noGame') : code === 'illegal_action' ? t('error.illegal') : code === 'invalid_pattern' ? t('ddz.invalid')
+        : code === 'cannot_beat' ? t('ddz.weaker') : t('error.other', { reason: reasonText(e) }));
       void reread();
     } finally {
       running.current = false;

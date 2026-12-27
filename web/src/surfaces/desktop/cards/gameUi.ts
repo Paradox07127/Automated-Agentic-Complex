@@ -44,6 +44,7 @@ interface Face2dFile {
   back: string;
   rank: Record<string, string>;
   suit: Record<CardSuit, Record<string, string>>;
+  joker: CardFaces['joker'];
   rank_color: Record<CardSuit, Rgba>;
   styles: Partial<Record<CardEnh, { front: Side; back: Side }>>;
 }
@@ -63,7 +64,8 @@ interface CatalogueFile {
   effect_types: Record<string, { type: string | null; icon: string }>;
 }
 
-const urls = (images: Record<string, string>) => Object.fromEntries(Object.entries(images).map(([k, v]) => [k, gameUi(v)]));
+const urls = <K extends string>(images: Record<K, string>) =>
+  Object.fromEntries(Object.entries<string>(images).map(([k, v]) => [k, gameUi(v)])) as Record<K, string>;
 const st = ({ scale, offset }: Texture): [number, number, number, number] => [...scale, ...offset];
 
 /** The rainbow layer of a style's front material; none without the _PLAYINGCARD_RAINBOW keyword. */
@@ -79,7 +81,7 @@ function rainbowOf({ keywords, properties: p }: Side): CardRainbow | undefined {
 function facesOf(f: Face2dFile, shop: ShopArt): CardFaces {
   const ranks = new Set(Object.values(f.rank));
   return {
-    size: f.size, face: gameUi(f.face), back: gameUi(f.back), rank: urls(f.rank), rankColor: f.rank_color, shop,
+    size: f.size, face: gameUi(f.face), back: gameUi(f.back), rank: urls(f.rank), joker: urls(f.joker), rankColor: f.rank_color, shop,
     suit: Object.fromEntries(Object.entries(f.suit).map(([s, images]) => [s, urls(images)])) as CardFaces['suit'],
     enh: Object.fromEntries(Object.entries(f.styles).map(([e, { front, back }]): [string, CardStyle] => {
       const face = front.properties._BaseColorMap.png!, rainbow = rainbowOf(front);

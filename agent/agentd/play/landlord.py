@@ -25,7 +25,7 @@ class Move:
 
 
 def moves(hand):
-    """One representative per choice of ranks. Suits never affect a comparison."""
+    """One representative per choice of ranks. Suits never affect a comparison. Wings all differ in rank."""
     groups = {}
     for card in sorted(hand):
         groups.setdefault(rank(card), []).append(card)
@@ -55,19 +55,27 @@ def moves(hand):
                 yield Move(kind, end, body)
                 if copies != 3:
                     continue
-                rest = [g for k, g in groups.items() if not start <= k <= end]
                 for size, wing in ((1, "single"), (2, "pair")):
-                    # A pair may supply two singles. Pair wings must have distinct ranks.
-                    options = [g[:size] for g in rest if len(g) >= size]
-                    if size == 1:
-                        options = [[c] for g in rest for c in g]
-                    seen = set()
+                    options = [g[:size] for k, g in groups.items() if not start <= k <= end and len(g) >= size]
                     for parts in combinations(options, span):
-                        tail = tuple(c for part in parts for c in part)
-                        key = tuple(map(rank, tail))
-                        if key not in seen:
-                            seen.add(key)
-                            yield Move("plane_" + wing, end, body + tail)
+                        yield Move("plane_" + wing, end, body + tuple(c for part in parts for c in part))
+
+
+# The game's order of what its hint offers to lead with.
+LEADS = ("single", "pair", "triple", "triple_single", "triple_pair", "straight", "pairs", "plane", "plane_single", "plane_pair",
+         "bomb_single", "bomb_pair", "bomb", "rocket")
+
+
+def hints(hand, target):
+    """The game's hints in its order: every play that beats target and takes no card out of a bomb."""
+    fours = {r for r, n in Counter(map(rank, hand)).items() if n == 4}
+
+    def order(m):
+        kind = LEADS.index(m.kind) if target is None or m.kind != target.kind else -1
+        return kind, m.high, len(m.cards), tuple(map(rank, m.cards))
+
+    return sorted((m for m in moves(hand) if m.beats(target) and (m.kind == "bomb" or fours.isdisjoint(map(rank, m.cards)))),
+                  key=order)
 
 
 def _mask(cards):
@@ -128,10 +136,20 @@ def ordered(hand, target, *, enemies=(), partner=None, played=()):
         danger = (last_single and move.kind == "single" or last_pair and move.kind == "pair") and not control
         feed = not target and not last_single and partner == 1 and move.kind == "single"
         value = -move.high if danger else move.high
+        # Of leads that leave as few plays, the longest one without a two or a joker.
+        lead = () if target else (max(used) >= 12, -len(move.cards))
         return (left != 0, not (left == 1 and control), danger, not feed, left + split + 0.5 * bomb,
-                bomb, split, value, sum(map(rank, move.cards)))
+                bomb, split, *lead, value, sum(map(rank, move.cards)))
 
     return sorted(legal, key=cost)
+
+
+class InvalidPattern(IllegalAction):
+    code = "invalid_pattern"
+
+
+class CannotBeat(IllegalAction):
+    code = "cannot_beat"
 
 
 class Lobby:
@@ -146,37 +164,42 @@ class Landlord:
     def __init__(self, rng):
         self.rng = rng
         self.deal = 0
-        self._deal()
+        self._deal(rng.randrange(3))
 
-    def _deal(self):
+    def _after(self, seat):
+        """The user, the guest on their left, the character."""
+        return (seat + 2) % 3
+
+    def _deal(self, first):
         self.deal += 1
         deck = list(range(54))
         self.rng.shuffle(deck)
         self.hands = [sorted(deck[i:51:3], reverse=True) for i in range(3)]
         self.kitty = deck[51:]
         self.phase = "bid"
-        self.turn = self.rng.randrange(3)
-        self.bidder = self.first = self.landlord = self.winner = None
-        self.bids = 0
+        self.turn = self.first = first
+        self.bidder = self.landlord = self.winner = None
+        self.bids, self.declined = [0, 0, 0], set()
         self.lead = self.target = None
         self.history = []
 
     def _bid(self, yes):
+        """Two rounds at most: a seat's second bid takes it, as does a bid no other seat is left to answer."""
         if yes:
-            if self.first is None:
-                self.first = self.turn
+            self.bids[self.turn] += 1
             self.bidder = self.turn
-        self.bids += 1
-        if self.bids < 3:
-            self.turn = (self.turn + 1) % 3
-        elif self.bidder is None:
-            self._deal()
-        elif self.bids == 3 and self.first != self.bidder:
-            self.turn = self.first  # one last chance for the original caller
         else:
+            self.declined.add(self.turn)
+        following = self._after(self.turn)
+        left = [seat for seat in (following, self._after(following), self.turn) if seat not in self.declined]
+        if not left:
+            self._deal(self._after(self.first))
+        elif self.bids[self.turn] == 2 or left == [self.bidder]:
             self.landlord = self.turn = self.bidder
             self.hands[self.turn] = sorted(self.hands[self.turn] + self.kitty, reverse=True)
             self.phase = "trick"
+        else:
+            self.turn = left[0]
 
     def _play(self, move):
         if move:
@@ -188,7 +211,7 @@ class Landlord:
                 self.phase = "game_over"
                 self.winner = self.turn
                 return
-        self.turn = (self.turn + 1) % 3
+        self.turn = self._after(self.turn)
         if self.turn == self.lead:
             self.target = self.lead = None
 
@@ -207,9 +230,12 @@ class Landlord:
             hand = self.hands[self.turn]
             if not cards or not set(cards).issubset(hand):
                 raise IllegalAction()
-            move = next((m for m in moves(cards) if len(m.cards) == len(cards) and m.beats(self.target)), None)
+            readings = [m for m in moves(cards) if len(m.cards) == len(cards)]
+            if not readings:
+                raise InvalidPattern()
+            move = next((m for m in readings if m.beats(self.target)), None)
             if move is None:
-                raise IllegalAction()
+                raise CannotBeat()
             row.update(kind=move.kind, cards=list(move.cards))
         elif action != "pass" or cards or not self.target:
             raise IllegalAction()
@@ -237,18 +263,19 @@ class Landlord:
             return
         options = self.options()
         teammate = self.lead is not None and self.landlord not in (self.lead, self.turn)
-        if not options or teammate and len(options[0].cards) < len(hand):
+        landlord_next = self._after(self.turn) == self.landlord
+        threat = landlord_next and self.target and len(self.hands[self.landlord]) == len(self.target.cards)
+        if not options or teammate and not threat and len(options[0].cards) < len(hand):
             self.step("pass")
         else:
             self.step("play", options[0].cards)
 
     def snapshot(self):
-        hints = []
-        if self.phase == "trick" and self.turn == 0:
-            hints = [list(m.cards) for m in self.options()]
+        mine = self.phase == "trick" and self.turn == 0
         return {"mode": "landlord", "phase": self.phase, "deal": self.deal, "turn": self.turn,
                 "landlord": self.landlord, "bidder": self.bidder, "winner": self.winner,
                 "kitty": self.kitty[:] if self.landlord is not None else [],
                 "hand": self.hands[0][:], "counts": list(map(len, self.hands)),
                 "lead": self.lead, "target": list(self.target.cards) if self.target else [],
-                "history": self.history[-3:], "hints": hints}
+                "history": self.history[-3:], "playable": mine and any(m.beats(self.target) for m in moves(self.hands[0])),
+                "hints": [list(m.cards) for m in hints(self.hands[0], self.target)] if mine else []}

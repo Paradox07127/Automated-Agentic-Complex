@@ -20,9 +20,9 @@ You and the current Operator always play. The game randomly invites other instal
 
 ## Dou Dizhu
 
-You, the Operator and a third player each get 17 cards. A random player bids first. Other players can challenge, and the first bidder gets a final chance if challenged. If everyone declines, the cards are dealt again. The landlord takes the three extra cards and leads. The other two players are farmers and win together if either goes out first.
+You, the Operator and a third player each get 17 cards. A random player chooses **Coup** or **Forfeit** first, then the next player, for up to two rounds. Forfeit and you are out of the Coup. The player with two Coups, or the only one left, becomes the Warlord, which is the landlord. If all three forfeit, the cards are dealt again and the next player starts. The Warlord takes the three Warlord Cards and leads. The other two are Pioneers, the farmers, and win together if either goes out first.
 
-Click cards to select or deselect them. Cycle through legal plays with **Hint** and confirm with **Play**. You can **Pass** when following. Two passes give the lead back to the player who last played cards. Open **Rules** for the combinations. The two jokers use card backs marked SJ and BJ.
+Click cards to select or deselect them. Cycle through plays from low to high with **Tip** and confirm with **Play**. Tip never breaks up a Bomb. To do that, pick the cards yourself. You can **Stand** when following. When two players stand, the lead returns to the player who last played cards. Open **Rules** for the combinations.
 
 Each computer player can see its own cards, public plays and the number of cards left in each hand. Return to the lobby after the game to choose again.
 

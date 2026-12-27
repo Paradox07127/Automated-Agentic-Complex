@@ -30,6 +30,16 @@ export function GameCardFace({ card, faces, label }: { card: WireCard; faces: Ca
   );
 }
 
+export function JokerFace({ big, faces, label }: { big: boolean; faces: CardFaces; label: string }) {
+  return (
+    <span className={styles.card} role="img" aria-label={label} style={frame(faces)}>
+      <img className={styles.layer} src={faces.face} alt="" draggable={false} />
+      <img className={styles.layer} src={faces.joker[big ? 'big' : 'little']} alt="" draggable={false} />
+      <span className={styles.rank} style={{ '--glyph': `url("${faces.joker.rank}")`, '--ink': cssColour(faces.rankColor[big ? 'hearts' : 'spades']) } as CSSProperties} />
+    </span>
+  );
+}
+
 /** The back of a card in the game's proportion; an enhanced card's back when the package has its look. */
 export function GameCardBack({ faces, enh }: { faces: CardFaces; enh?: CardEnh | null }) {
   const look = enh ? faces.enh[enh] : undefined;

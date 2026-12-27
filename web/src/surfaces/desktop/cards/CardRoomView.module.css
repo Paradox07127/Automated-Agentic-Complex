@@ -30,21 +30,12 @@
   transition: transform var(--ef-dur-g-btn) var(--ef-ease-g-enter);
 }
 
-.hand button:enabled:hover {
+.hand button:enabled:hover:not([aria-pressed='true']) {
   transform: translateY(-6%);
 }
 
 .hand button[aria-pressed='true'] {
   transform: translateY(-18%);
-}
-
-.joker.joker {
-  position: absolute;
-  inset: 4% auto auto 2%;
-  padding: 2%;
-  writing-mode: vertical-rl;
-  height: auto;
-  font-size: max(10px, calc(var(--card-w) * 0.22));
 }
 
 .kitty, .turn, .opponents {

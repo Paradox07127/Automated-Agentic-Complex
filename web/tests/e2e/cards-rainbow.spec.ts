@@ -30,6 +30,7 @@ test('the enhanced card animates while the plain and gold cards stay static', as
   const faces = {
     size: [206, 288], face: 'base.png', back: 'base.png', rank,
     suit: Object.fromEntries(suits.map((s) => [s, rank])),
+    joker: { rank: 'clear.png', little: 'clear.png', big: 'clear.png' },
     rank_color: Object.fromEntries(suits.map((s) => [s, [0, 0, 0, 1]])),
     styles: { colorful: { front: side(true), back: side(false) }, gold: { front: side(false), back: side(false) } },
   };

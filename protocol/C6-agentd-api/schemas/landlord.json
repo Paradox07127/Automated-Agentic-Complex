@@ -146,6 +146,10 @@
         "additionalProperties": false
       }
     },
+    "playable": {
+      "type": "boolean",
+      "description": "Some cards in the user's hand can be played now, the ones out of a bomb included, which hints leaves out."
+    },
     "hints": {
       "type": "array",
       "items": {
@@ -176,6 +180,7 @@
     "lead",
     "target",
     "history",
+    "playable",
     "hints"
   ],
   "additionalProperties": false

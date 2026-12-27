@@ -2,10 +2,11 @@
 // words and drawn marks when not, the game's gold icon, and a card as the game's 2D card, or its name in words when the app
 // has no card art.
 import type { CSSProperties, ReactNode } from 'react';
+import { useTranslation } from 'react-i18next';
 import type { CardFaces, ShopArt, ShopEntry } from '../../../bridge';
 import { tKey } from '../../../i18n';
 import type { WireCard } from './api';
-import { GameCardFace } from '../GameCard';
+import { GameCardFace, JokerFace } from '../GameCard';
 import { hud } from './gameUi';
 import styles from './art.module.css';
 
@@ -64,6 +65,12 @@ export function cardLabel(card: WireCard, faces: CardFaces | null): string {
 export function TableCard({ card, faces }: { card: WireCard; faces: CardFaces | null }) {
   const label = cardLabel(card, faces);
   return faces ? <GameCardFace card={card} faces={faces} label={label} /> : <span className={styles.named}>{label}</span>;
+}
+
+export function JokerCard({ big, faces }: { big: boolean; faces: CardFaces | null }) {
+  const { t } = useTranslation('play');
+  const label = t(big ? 'ddz.high' : 'ddz.low');
+  return faces ? <JokerFace big={big} faces={faces} label={label} /> : <span className={styles.named}>{label}</span>;
 }
 
 /** The game's big suit figures (white), by suit. */

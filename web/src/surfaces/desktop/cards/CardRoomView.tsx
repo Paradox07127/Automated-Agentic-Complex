@@ -1,4 +1,4 @@
-import { useRef, useState, type CSSProperties } from 'react';
+import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { CardFaces } from '../../../bridge';
 import { Confirm } from '../../../shell/feedback';
@@ -7,7 +7,7 @@ import { useTableSeats } from './useTableSeats';
 import { Avatar } from './Avatar';
 import { useRegions } from '../hooks/useRegions';
 import { dealLandlord, openTable, playLandlord, startGame, type CardRoom, type WireTable } from './api';
-import { GameKey, TableCard } from './art';
+import { GameKey, JokerCard, TableCard } from './art';
 import { FinalResult } from './FinalSettle';
 import { Frame } from './Pending';
 import { SUITS } from './gameUi';
@@ -32,12 +32,7 @@ type Props = {
 };
 
 function Face({ id, faces }: { id: number; faces: CardFaces | null }) {
-  const { t } = useTranslation('play');
-  // The table's current art includes 13 ranks. Keep the jokers distinct with the table back and a name plate.
-  if (id >= 52) return <>
-    {faces && <GameCardBack faces={faces} />}
-    <span className={`${h.round} ${s.joker}`}>{t(id === 52 ? 'ddz.low' : 'ddz.high')}</span>
-  </>;
+  if (id >= 52) return <JokerCard big={id === 53} faces={faces} />;
   return <TableCard faces={faces} card={{ rank: (Math.floor(id / 4) + 2) % 13 + 1, suit: SUITS[id % 4]!,
     uid: id, face_up: true, temp: false, enh: null }} />;
 }
@@ -51,17 +46,21 @@ export function CardRoomView({ room, faces, missing, position, backdrops, busy, 
   const ref = useRef<HTMLDivElement>(null);
   useRegions(ref);
   const [modal, setModal] = useState<'rules' | 'leave' | 'players' | null>(null);
+  // A dialog of the deal being played must not lie over its result.
+  const over = room.phase === 'game_over';
+  useEffect(() => setModal(null), [over]);
   const seats = useTableSeats(room.mode === 'landlord' ? room.guests : []);
   const names = [seats.user.name, seats.character.name, seats.guest1.name];
   const deal = () => void run('deal', dealLandlord);
   const state = busy ? 'notSelect' : 'normal';
   const reason = t('reason.busy');
-  const won = room.mode === 'landlord' && (room.winner === room.landlord) === (room.landlord === 0);
+  const landlordWon = room.mode === 'landlord' && room.winner === room.landlord;
+  const won = room.mode === 'landlord' && landlordWon === (room.landlord === 0);
   return <div ref={ref} className={h.root} style={backdrops} data-surface-root="cards" data-theme="dark" data-phase={room.phase}>
-    {room.phase === 'game_over' ? <FinalResult title={t('ddz.name')} place={won ? 'first' : 'second'}
+    {over ? <FinalResult title={t('ddz.name')} place={won ? 'first' : 'second'}
       result={t(won ? 'final.first' : 'final.second')} user={{ name: names[0]! }} busy={busy} onLobby={() => void run('lobby', openTable)} onAgain={deal}>
       <section className={`${final.block} ${s.outcome}`}>
-        <h3>{t(won ? 'ddz.win' : 'ddz.lose')}</h3>
+        <h3>{t(landlordWon ? 'ddz.landlordWins' : 'ddz.farmersWin')}</h3>
         <p>{t('ddz.finished', { name: names[room.winner!]! })}</p>
         {names.map((name, i) => <p key={i}>{name} · {t(room.landlord === i ? 'ddz.landlord' : 'ddz.farmer')} · {t('ddz.remaining', { n: room.counts[i]! })}</p>)}
         <Cards cards={room.target} faces={faces} />
@@ -101,17 +100,18 @@ function Round({ game: g, busy, run, faces, names, heads }: Pick<Props, 'busy' |
   game: Match; names: string[]; heads: (string | undefined)[];
 }) {
   const { t } = useTranslation('play');
-  const [pick, select] = useState({ revision: -1, cards: [] as number[], next: 0 });
+  const [pick, select] = useState({ revision: -1, cards: [] as number[] });
   const chosen = pick.revision === g.revision ? pick.cards : [];
   const mine = g.turn === 0;
   const role = (i: number) => g.landlord === null ? '' : t(g.landlord === i ? 'ddz.landlord' : 'ddz.farmer');
   const act = (action: 'call' | 'decline' | 'pass' | 'play') => void run(action, () =>
     playLandlord({ action, revision: g.revision, ...(action === 'play' ? { cards: chosen } : {}) }));
   const target = g.history.findLast(row => row.action === 'play');
-  const turn = g.phase === 'bid' ? (g.bidder === null ? 'bid' : 'raise') : g.lead === null ? 'lead' : 'follow';
+  const turn = g.phase === 'bid' ? 'bid' : g.lead === null ? 'lead' : 'follow';
   const state = busy ? 'notSelect' : 'normal';
   const reason = t('reason.busy');
-  const hint = pick.revision === g.revision ? pick.next : 0;
+  // From the shown hint to the one after it, from any other selection to the first.
+  const hint = (g.hints.findIndex(cards => cards.length === chosen.length && cards.every(c => chosen.includes(c))) + 1) % g.hints.length;
   return <>
     <div className={s.opponents}>
       {[2, 1].map(i => {
@@ -128,28 +128,26 @@ function Round({ game: g, busy, run, faces, names, heads }: Pick<Props, 'busy' |
       <Cards cards={g.kitty} faces={faces} />
     </div>
     <div className={s.turn} role="status">
-      <span className={h.round}>{role(0)} {t(`ddz.${turn}`, { name: names[g.turn]! })}</span>
+      <span className={h.round}>{role(g.turn)}{g.landlord !== null && ' · '}{t(`ddz.${turn}`, { name: names[g.turn]! })}</span>
       {g.lead !== null && target?.kind && <><span className={h.round}>{t(`ddz.kinds.${target.kind}`)}</span><Cards cards={g.target} faces={faces} /></>}
-      {mine && g.phase === 'trick' && !g.hints.length && <span className={h.round}>{t('ddz.none')}</span>}
+      {mine && g.phase === 'trick' && !g.playable && <span className={h.round}>{t('ddz.none')}</span>}
     </div>
     {mine && (g.phase === 'bid' ? <>
       <TableKey tone="stand" state={state} reason={reason} onPress={() => act('decline')}>{t('ddz.decline')}</TableKey>
-      <TableKey tone="go" state={state} reason={reason} onPress={() => act('call')}>{t(g.bidder === null ? 'ddz.call' : 'ddz.grab')}</TableKey>
+      <TableKey tone="go" state={state} reason={reason} onPress={() => act('call')}>{t('ddz.call')}</TableKey>
     </> : <>
       {g.lead !== null && <TableKey tone="stand" state={state} reason={reason} onPress={() => act('pass')}>{t('ddz.pass')}</TableKey>}
-      {!!g.hints.length && <>
-        <span className={`${panel.dark} ${s.key} ${s.hint}`} data-region>
-          <GameKey label={t('ddz.hint')} busy={busy} off={busy ? reason : null}
-            onPress={() => select({ revision: g.revision, cards: g.hints[hint % g.hints.length]!, next: hint + 1 })} />
-        </span>
-        <TableKey tone="go" state={!chosen.length ? 'empty' : state} reason={busy ? reason : t('reason.notNow')} onPress={() => act('play')}>{t('ddz.play')}</TableKey>
-      </>}
+      {!!g.hints.length && <span className={`${panel.dark} ${s.key} ${s.hint}`} data-region>
+        <GameKey label={t('ddz.hint')} busy={busy} off={busy ? reason : null}
+          onPress={() => select({ revision: g.revision, cards: g.hints[hint]! })} />
+      </span>}
+      {g.playable && <TableKey tone="go" state={!chosen.length ? 'empty' : state} reason={busy ? reason : t('reason.notNow')} onPress={() => act('play')}>{t('ddz.play')}</TableKey>}
     </>)}
     <ol className={`${h.fan} ${s.hand}`} aria-label={t('aria.handUser')}>
       {g.hand.map((id, i) => <li key={id} className={h.slot} data-fresh={faces && g.phase === 'bid' || undefined}
         style={{ '--a': '0deg', '--n': i / 5 } as CSSProperties}>
         <button type="button" data-region aria-pressed={chosen.includes(id)} disabled={!mine || busy || g.phase !== 'trick'}
-          onClick={() => select({ revision: g.revision, cards: chosen.includes(id) ? chosen.filter(c => c !== id) : [...chosen, id], next: 0 })}>
+          onClick={() => select({ revision: g.revision, cards: chosen.includes(id) ? chosen.filter(c => c !== id) : [...chosen, id] })}>
           <span className={h.flip}>
             <span className={h.front}><Face id={id} faces={faces} /></span>
             {faces && <span className={h.rear}><GameCardBack faces={faces} /></span>}
