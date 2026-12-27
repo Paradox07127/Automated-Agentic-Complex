@@ -6,7 +6,8 @@
 
 .plate > button {
   position: relative;
-  display: block;
+  display: grid;
+  align-content: center;
   width: 100%;
   height: 62px;
   padding: var(--ef-sp-8) var(--ef-sp-14);
@@ -43,14 +44,6 @@
 /* Picked: the wiki's yellow bar at the left edge. */
 .plate > button[aria-pressed='true'] {
   box-shadow: inset var(--ef-sp-5) 0 0 var(--ef-kit-wrow-bar), var(--ef-shadow-g-drop);
-}
-
-.plate small {
-  display: block;
-  margin-bottom: var(--ef-sp-5);
-  color: var(--ef-k-w50);
-  font: var(--ef-fw-bold) var(--ef-fs-mark) / 1 var(--ef-font-num);
-  letter-spacing: 0.18em;
 }
 
 /* The name comes first and ends in … only past the whole line; the note takes what is left and ends in …. 22 px: the board's

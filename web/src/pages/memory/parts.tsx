@@ -2,7 +2,7 @@ import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { MemorySource } from '../../domain';
 import { Btn, IconBtn, Row as SharedRow, SecHead, Sheet, type RowProps as SharedRowProps } from '../../ui';
-import { Barcode, Diamond, MicroLabel } from '../../ui/game';
+import { Diamond, MicroLabel } from '../../ui/game';
 import { useMaxWidth } from '../../shell/pageHooks';
 import { SRC } from './model';
 import styles from './parts.module.css';
@@ -65,16 +65,14 @@ export function Row({ lead, title, sub, end, selected, fresh, onClick }: RowProp
   );
 }
 
-export function DetailHead({ title, micro, onClose }: { title: ReactNode; micro: string; onClose?: () => void }) {
+export function DetailHead({ title, micro, onClose }: { title: ReactNode; micro?: string | undefined; onClose?: () => void }) {
   const { t } = useTranslation('common');
   return (
     <div className={side.dh}>
       <i className={side.y} aria-hidden="true" />
       <span className={side.dt}>{title}</span>
-      <MicroLabel>{micro}</MicroLabel>
-      <span className={side.bcode}>
-        <Barcode width={86} height={18} />
-      </span>
+      {micro && <MicroLabel>{micro}</MicroLabel>}
+      <span className={side.gap} />
       {onClose && <IconBtn icon="close" label={t('actions.close')} size="sm" onClick={onClose} />}
     </div>
   );

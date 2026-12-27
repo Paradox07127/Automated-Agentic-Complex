@@ -35,16 +35,8 @@
   text-overflow: ellipsis;
 }
 
-/* The barcode gives way before the title does. */
-.bcode {
-  display: flex;
-  flex: 0 100 86px;
-  justify-content: flex-end;
-  min-width: 0;
-  margin-left: auto;
-  overflow: hidden;
-  color: var(--ef-text-1);
-  opacity: 0.6;
+.gap {
+  flex: 1;
 }
 
 .blk {

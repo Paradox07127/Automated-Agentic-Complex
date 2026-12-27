@@ -7,7 +7,7 @@ import { unmasked } from '../../i18n/unmask';
 import { keyText } from '../../bridge/platformText';
 import { get, seg } from '../../bridge/agentd';
 import type { ObservationSourcesResponse } from '../../bridge/agentd-routes.generated';
-import { Btn, Empty, ErrBar, InfoTip, KV, Pill, ReadIssue, SearchField, Skel, Spinner } from '../../ui';
+import { Btn, Empty, ErrBar, InfoTip, KV, PageEmpty, Pill, ReadIssue, SearchField, Skel, Spinner } from '../../ui';
 import { IndexCell } from '../../ui/game';
 import { navigate as go } from '../../shell/nav';
 import { Frame, Spacer, Text } from './Detail';
@@ -106,29 +106,32 @@ export function Review({ reads = true }: { reads?: boolean }) {
     );
   else if (items.length === 0)
     body = (
-      <List>
-        <Empty
-          size="compact"
-          title={query ? t('review.noMatch') : kind === 'summaries' ? t('review.noEvents') : t('review.noRaw')}
-          {...(query
-            ? {
-                action: (
-                  <Lnk
-                    onClick={() => {
-                      setDraft('');
-                      setQuery('');
-                    }}
-                  >
-                    {t('archive.clearFilter')}
-                  </Lnk>
-                ),
-              }
-            : {
-                desc: kind === 'summaries' ? t('review.noEventsDesc') : t('review.noRawDesc'),
-                action: <Btn onClick={() => go({ page: 'settings', group: 'privacy' })}>{t('review.openSettings')}</Btn>,
-              })}
-        />
-      </List>
+      query ? (
+        <List>
+          <Empty
+            inline
+            title={t('review.noMatch')}
+            action={
+              <Lnk
+                onClick={() => {
+                  setDraft('');
+                  setQuery('');
+                }}
+              >
+                {t('archive.clearFilter')}
+              </Lnk>
+            }
+          />
+        </List>
+      ) : (
+        <PageEmpty
+          mark={<Glyph name={kind === 'summaries' ? 'history' : 'eye'} />}
+          title={t(kind === 'summaries' ? 'review.noEvents' : 'review.noRaw')}
+          desc={t(kind === 'summaries' ? 'review.noEventsDesc' : 'review.noRawDesc')}
+        >
+          <Btn onClick={() => go({ page: 'settings', group: 'privacy' })}>{t('review.openSettings')}</Btn>
+        </PageEmpty>
+      )
     );
   else
     body = (
@@ -169,9 +172,6 @@ export function Review({ reads = true }: { reads?: boolean }) {
     <div className={styles.body} data-wide={!open || undefined}>
       {reads && <ReadIssue q={list} what={t('common:nav.recap')} onRetry={() => (list.isFetchNextPageError ? list.fetchNextPage() : list.refetch())} />}
       <LeftCol label={t('review.kindCol')}>
-        <div className={styles.sep} aria-hidden="true">
-          Seen / Records
-        </div>
         {KINDS.map((k, i) => (
           <IndexCell key={k.id} i={i} icon={<Glyph name={k.icon} />} label={t(`review.kinds.${k.id}`)} pressed={kind === k.id} onClick={() => (setKind(k.id), setSel(null), setDrawer(false))} />
         ))}
@@ -248,7 +248,7 @@ function ActivityDetail({ item, onBrief, onClose }: { item: Activity; onBrief: (
     </>
   );
   return (
-    <Frame id={item.id} head={<DetailHead title={title(item)} micro={`${summary ? 'Event' : 'Raw'} / ${formatClock(at)}`} {...(onClose ? { onClose } : {})} />} foot={foot}>
+    <Frame id={item.id} head={<DetailHead title={title(item)} {...(onClose ? { onClose } : {})} />} foot={foot}>
       <KV
         items={[
           {

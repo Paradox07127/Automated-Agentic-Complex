@@ -7,6 +7,7 @@ import { activityLabel, CORRECTABLE_ACTIVITIES } from '../../domain';
 import { Btn, KV, type KVProps, Menu, ReadIssue } from '../../ui';
 import { nowOf, readTask } from '../../features/observe/data';
 import { useActions } from '../../features/observe/useActions';
+import styles from './Cols.module.css';
 
 /** No event marks a new guess, task or context item. */
 const POLL_MS = 30_000;
@@ -61,7 +62,12 @@ export function NowGuess() {
   return (
     <>
       <ReadIssue q={task} what={t('now.task')} />
-      {items.length > 0 && <KV items={items} />}
+      {items.length > 0 && (
+        <>
+          <h3 className={styles.now}>{t('now.title')}</h3>
+          <KV items={items} />
+        </>
+      )}
     </>
   );
 }

@@ -40,13 +40,7 @@ export function howText(f: Fact): string {
 
 /** The archive's categories over agentd's kinds (memory.py KINDS); 档案 is the nameplate, not a cell. */
 export type Cat = 'about' | 'pref' | 'deal' | 'exp' | 'other';
-export const CATS: Array<{ id: Cat; en: string }> = [
-  { id: 'about', en: 'Profile' },
-  { id: 'pref', en: 'Preference' },
-  { id: 'deal', en: 'Agreement' },
-  { id: 'exp', en: 'Experience' },
-  { id: 'other', en: 'Clue' },
-];
+export const CATS: readonly Cat[] = ['about', 'pref', 'deal', 'exp', 'other'];
 export const catName = (c: Cat): string => (c === 'about' ? i18next.t('common:nav.profile') : i18next.t(`memory:cat.${c}`));
 const CAT_OF: Record<FactKind, Cat> = { name: 'about', birthday: 'about', fact: 'other', preference: 'pref', agreement: 'deal', experience: 'exp' };
 export const catOf = (f: Pick<Fact, 'kind'>): Cat => CAT_OF[f.kind];

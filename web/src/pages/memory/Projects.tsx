@@ -7,9 +7,8 @@ import type { MemoryProjectsResponse, MemorySessionsResponse } from '../../bridg
 import { formatClock } from '../../../../protocol/ui-bridge/time.mts';
 import { secToMs } from '../../domain/units';
 import { keyText } from '../../bridge/platformText';
-import { Empty, ReadIssue, SearchField, Skel } from '../../ui';
+import { Empty, PageEmpty, ReadIssue, SearchField, Skel } from '../../ui';
 import { Frame, Line, Lines, Note, Text } from './Detail';
-import detail from './Detail.module.css';
 import { ymd } from './model';
 import { Block, DetailCol, DetailHead, List, Lnk, Panel, Row, Glyph, useNarrow } from './parts';
 import styles from './Cols.module.css';
@@ -45,7 +44,7 @@ export function Projects({ projects, failed, initialQ, onSession }: ProjectsProp
         <Skel rows={6} height={58} still={failed} />
       </List>
     );
-  else if (projects.length === 0) list = <List><Empty size="compact" title={t('projects.none')} /></List>;
+  else if (projects.length === 0) list = <PageEmpty mark={<Glyph name="folder" />} title={t('projects.none')} desc={t('projects.noneDesc')} />;
   else if (shown.length === 0) list = <List><Empty inline title={t('projects.noMatch')} action={<Lnk onClick={() => setQ('')}>{t('archive.clearFilter')}</Lnk>} /></List>;
   else
     list = (
@@ -55,14 +54,7 @@ export function Projects({ projects, failed, initialQ, onSession }: ProjectsProp
             <Row
               selected={open?.project === p.project}
               lead={<Glyph name="folder" size={18} />}
-              title={
-                <>
-                  <span className={detail.code} aria-hidden="true">
-                    {`00.1${String(all.indexOf(p) + 1).padStart(2, '0')}`}
-                  </span>
-                  {nameOf(t, p)}
-                </>
-              }
+              title={nameOf(t, p)}
               sub={
                 <>
                   <span className="num">{ymd(secToMs(p.last_at))}</span>
@@ -101,7 +93,7 @@ function ProjectDetail({ project, onSession, onClose }: { project: Project; onSe
   const { t } = useTranslation(['memory', 'common']);
   const q = useQuery({ queryKey: ['memory', 'project', project.project], queryFn: () => get<MemorySessionsResponse>(`/memory/sessions?${new URLSearchParams({ project: project.project })}`) });
   return (
-    <Frame id={project.project} head={<DetailHead title={nameOf(t, project)} micro="Project" {...(onClose ? { onClose } : {})} />}>
+    <Frame id={project.project} head={<DetailHead title={nameOf(t, project)} {...(onClose ? { onClose } : {})} />}>
       <Block title={t('projects.progress')}>
         {project.days.length === 0 ? (
           <Note>{t('projects.noDays')}</Note>

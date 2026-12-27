@@ -6,7 +6,7 @@ import { formatClock } from '../../../../protocol/ui-bridge/time.mts';
 import { Btn, KV, Menu, Pill, TextArea, useGameClip } from '../../ui';
 import { useDevMode } from '../../shell/devMode';
 import { useEvidence, type Evidence } from './data';
-import { catLabel, catOf, CATS, factText, howText, SRC, ymd } from './model';
+import { catLabel, factText, howText, SRC, ymd } from './model';
 import { Block, DetailHead, Lnk, Quote, SrcMark } from './parts';
 import styles from './Detail.module.css';
 import parts from './parts.module.css';
@@ -106,7 +106,6 @@ export function Detail({ fact: f, now, editing, onEdit, onSave, onDelete, onQuie
     live.current = true;
     return () => void (live.current = false);
   }, []);
-  const { en } = CATS.find((c) => c.id === catOf(f))!;
   const dev = useDevMode();
   const save = () => {
     const sent = draft;
@@ -155,7 +154,7 @@ export function Detail({ fact: f, now, editing, onEdit, onSave, onDelete, onQuie
     </>
   );
   return (
-    <Frame id={f.id} head={<DetailHead title={catLabel(f)} micro={dev ? `${en} / ${f.id.slice(0, 6)}` : en} {...(onClose ? { onClose } : {})} />} foot={foot}>
+    <Frame id={f.id} head={<DetailHead title={catLabel(f)} micro={dev ? f.id.slice(0, 6) : undefined} {...(onClose ? { onClose } : {})} />} foot={foot}>
         {editing && base.version !== f.version && (
           <Note>
             {t('detail.updatedElsewhere', { text: factText(f) })} <Lnk onClick={reload}>{t('detail.loadLatest')}</Lnk>

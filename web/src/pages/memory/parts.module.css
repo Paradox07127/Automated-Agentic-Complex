@@ -14,18 +14,8 @@
   box-shadow: inset 0 1px 0 var(--ef-contour), 0 0 0 1px var(--ef-rowplate-ic);
 }
 
-/* Corner ticks (profile__bg_profile_rectangle_frame). */
-.pn::after {
-  content: '';
-  position: absolute;
-  inset: 4px;
-  pointer-events: none;
-  opacity: 0.8;
-  background:
-    linear-gradient(var(--ef-text-3), var(--ef-text-3)) 0 0 / 7px 1px no-repeat,
-    linear-gradient(var(--ef-text-3), var(--ef-text-3)) 0 0 / 1px 7px no-repeat,
-    linear-gradient(var(--ef-text-3), var(--ef-text-3)) 100% 100% / 7px 1px no-repeat,
-    linear-gradient(var(--ef-text-3), var(--ef-text-3)) 100% 100% / 1px 7px no-repeat;
+.pn:has(> [data-stub='PageEmpty']) {
+  display: grid;
 }
 
 .list {

@@ -5,7 +5,7 @@ import type { Fact } from '../../domain';
 import { BottomBarSlot, PageHeaderSlot } from '../../shell/headerSlot';
 import { usePlugins } from '../../shell/plugins';
 import { offReason } from '../../shell/switches';
-import { Btn, Empty, Kbd, pageKeysOff, Pill, SecHead, Skel } from '../../ui';
+import { Btn, Empty, Icon, Kbd, PageEmpty, pageKeysOff, Pill, SecHead, Skel } from '../../ui';
 import { IndexCell } from '../../ui/game';
 import type { Evidence } from './data';
 import { Detail } from './Detail';
@@ -92,7 +92,7 @@ export function Archive({ facts, failed, now, interactive, fresh, initialSel, q,
     [all, cat, q],
   );
   const groups = useMemo(
-    () => (cat === 'all' && !searching ? CATS.map((c) => ({ ...c, rows: shown.filter((f) => catOf(f) === c.id) })).filter((c) => c.rows.length > 0) : null),
+    () => (cat === 'all' && !searching ? CATS.map((id) => ({ id, rows: shown.filter((f) => catOf(f) === id) })).filter((c) => c.rows.length > 0) : null),
     [cat, searching, shown],
   );
   const order = groups ? groups.flatMap((c) => c.rows) : shown;
@@ -158,6 +158,7 @@ export function Archive({ facts, failed, now, interactive, fresh, initialSel, q,
     />
   );
 
+  const level = cat === 'all' ? t('archive.all') : catName(cat);
   let list: ReactNode;
   if (facts == null)
     list = (
@@ -167,18 +168,9 @@ export function Archive({ facts, failed, now, interactive, fresh, initialSel, q,
     );
   else if (all.length === 0)
     list = (
-      <List>
-        <Empty
-          icon="data"
-          title={t('archive.emptyTitle')}
-          desc={t('archive.emptyDesc')}
-          action={
-            <Btn onClick={onChat}>
-              {t('archive.goChat')}
-            </Btn>
-          }
-        />
-      </List>
+      <PageEmpty mark={<Icon name="data" />} title={t('archive.emptyTitle')} desc={t('archive.emptyDesc')}>
+        <Btn onClick={onChat}>{t('archive.goChat')}</Btn>
+      </PageEmpty>
     );
   else if (shown.length === 0)
     list = (
@@ -191,27 +183,24 @@ export function Archive({ facts, failed, now, interactive, fresh, initialSel, q,
       <List label={t('archive.listLabel')}>
         {groups.map((c) => (
           <div key={c.id} role="group" aria-label={catName(c.id)} className={styles.grp}>
-            <SecHead title={catName(c.id)} count={c.rows.length} micro={c.en} />
+            <SecHead title={catName(c.id)} count={c.rows.length} />
             {c.rows.map(row)}
           </div>
         ))}
       </List>
     );
-  else {
-    const c = CATS.find((x) => x.id === cat);
+  else
     list = (
       <List label={t('archive.listLabel')}>
-        <SecHead title={c ? catName(c.id) : t('archive.all')} count={shown.length} {...(c ? { micro: c.en } : {})} />
+        <SecHead title={level} count={shown.length} />
         {shown.map(row)}
       </List>
     );
-  }
 
   const cells: Array<{ id: Pick; label: string }> = [
     { id: 'all', label: t('archive.all') },
-    ...CATS.filter((c) => c.id !== 'about').map((c) => ({ id: c.id, label: catName(c.id) })),
+    ...CATS.filter((id) => id !== 'about').map((id) => ({ id, label: catName(id) })),
   ];
-  const level = cat === 'all' ? t('archive.all') : catName(cat);
   const legend = (
     [
       [['↑', '↓'], t('keys.select')],

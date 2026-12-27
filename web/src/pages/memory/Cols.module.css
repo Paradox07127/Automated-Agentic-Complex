@@ -19,9 +19,9 @@
   padding-bottom: calc(var(--ef-sp-44) + var(--ef-sp-32));
 }
 
-/* 项目 has no left column: the list starts at the page margin. */
+/* 项目 has no left column: a list of names at the page margin, and the open project in the rest. */
 .body[data-flat] {
-  grid-template-columns: minmax(0, 1fr) clamp(340px, 28vw, 430px);
+  grid-template-columns: clamp(340px, 32vw, 460px) minmax(0, 1fr);
 }
 
 .body[data-flat][data-wide] {
@@ -99,25 +99,11 @@
   background: var(--ef-rule);
 }
 
-/* Over the left column's category cells, `INDEX ──── ⁄⁄⁄⁄`: label, a rule and a short hatch at its end. */
-.sep {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  margin: 6px 0 2px;
-  font: 600 10px var(--ef-font-num);
-  letter-spacing: 0.14em;
-  text-transform: uppercase;
+/* Between the kinds of record and what she takes the user to be doing now. */
+.now {
+  margin: var(--ef-sp-16) 0 0;
   color: var(--ef-text-2);
-}
-
-.sep::after {
-  content: '';
-  flex: 1;
-  height: 5px;
-  border-top: 1px solid var(--ef-text-3);
-  background: repeating-linear-gradient(-60deg, var(--ef-text-3) 0 1px, transparent 1px 5px) right 0 top 1px / 44px 4px no-repeat;
-  opacity: 0.6;
+  font: var(--ef-t-meta);
 }
 
 .sum {

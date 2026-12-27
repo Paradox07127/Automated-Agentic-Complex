@@ -28,7 +28,7 @@ export function ClearCard({ who, facts, onCancel, onConfirm }: { who: string | n
   const confirmWord = t('papers.clearWord');
   const armed = word.trim() === confirmWord;
   const count = facts.length;
-  const cats = CATS.map((c) => ({ id: c.id, n: facts.filter((f) => catOf(f) === c.id).length })).filter((c) => c.n > 0);
+  const cats = CATS.map((id) => ({ id, n: facts.filter((f) => catOf(f) === id).length })).filter((c) => c.n > 0);
   return (
     <Confirm
       danger

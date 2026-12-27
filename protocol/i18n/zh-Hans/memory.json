@@ -174,7 +174,7 @@
     "clearItem_other": "{{cat}} <num>{{count}}</num> 条"
   },
   "projects": {
-    "none": "尚无项目记录。后台服务整理你的工作会话后，项目进展将自动汇总于此",
+    "none": "尚无项目记录",
     "noMatch": "无匹配的项目",
     "sessions": "会话 <num>{{n}}</num>",
     "search": "搜索项目",
@@ -186,7 +186,8 @@
     "noSessions": "尚无关联会话",
     "viewInBrief": "在简报中查看 ›",
     "unnamed": "其他会话",
-    "noDays": "尚无每日进展"
+    "noDays": "尚无每日进展",
+    "noneDesc": "后台服务整理你的工作会话后，项目进展会汇总在这里"
   },
   "review": {
     "kinds": {

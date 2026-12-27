@@ -6,14 +6,15 @@
       "lore": "設定資料",
       "other": "その他のコンテキスト"
     },
-    "guess": "推測",
+    "guess": "活動",
     "correct": "訂正",
     "correctHead": "推測を訂正（1 時間この理解を使用）",
     "undoCorrect": "訂正を取り消す",
     "task": "タスク",
     "until": "{{time}} まで",
     "deny": "否定",
-    "ctx": "コンテキスト"
+    "ctx": "コンテキスト",
+    "title": "今のあなたについての推測"
   },
   "briefs": {
     "period": {

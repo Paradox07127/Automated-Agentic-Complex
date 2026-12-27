@@ -48,6 +48,14 @@
   background: linear-gradient(45deg, transparent 45%, var(--ef-text-3) 45% 55%, transparent 55%);
 }
 
+.root p {
+  max-width: min(520px, calc(100% - 48px));
+  margin: 0;
+  color: var(--ef-text-2);
+  font: var(--ef-t-text);
+  text-wrap: balance;
+}
+
 /* A locked key keeps its name, in the secondary ink, as WatchKey's. */
 .root [data-dormant] {
   --btn-fg: var(--ef-text-2);

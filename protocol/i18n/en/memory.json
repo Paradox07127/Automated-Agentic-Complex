@@ -179,7 +179,7 @@
     "clearItem_other": "{{cat}}: <num>{{count}}</num>"
   },
   "projects": {
-    "none": "No projects yet. Work projects will appear here once the background service organizes your sessions.",
+    "none": "No projects yet",
     "noMatch": "No matching projects",
     "sessions": "Sessions <num>{{n}}</num>",
     "search": "Search projects",
@@ -192,7 +192,8 @@
     "noSessions": "No linked sessions yet",
     "viewInBrief": "View in Daily Report ›",
     "unnamed": "Other sessions",
-    "noDays": "No daily progress yet"
+    "noDays": "No daily progress yet",
+    "noneDesc": "Your work projects appear here once the background service has organized your sessions"
   },
   "review": {
     "kinds": {

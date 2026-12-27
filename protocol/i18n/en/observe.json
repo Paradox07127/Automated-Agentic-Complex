@@ -6,14 +6,15 @@
       "lore": "Lore",
       "other": "Other Context"
     },
-    "guess": "Guess",
+    "guess": "Activity",
     "correct": "Correct",
     "correctHead": "Correct the guess (used for one hour)",
     "undoCorrect": "Undo Correction",
     "task": "Task",
     "until": "until {{time}}",
     "deny": "Deny",
-    "ctx": "Context"
+    "ctx": "Context",
+    "title": "What the Operator Thinks You Are Doing"
   },
   "briefs": {
     "period": {

@@ -85,13 +85,6 @@
   min-width: 0;
 }
 
-/* Decorative record number in front of a project's title. */
-.code {
-  margin-right: 8px;
-  font: 600 12px var(--ef-font-num);
-  color: var(--ef-text-2);
-}
-
 .note {
   margin: 0;
   font-size: 12px;
