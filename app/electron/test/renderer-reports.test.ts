@@ -31,6 +31,7 @@ function setup(settings: Record<string, unknown> = {}, holdEdits?: Promise<void>
       state.link?.saveMotionEdits(character, edits);
     },
   });
+  reports.agentdCharacter('aster');
   return { reports, state, shown, posted: (path: string) => calls.filter((c) => c[0] === path).map((c) => c[1]) };
 }
 
@@ -134,7 +135,12 @@ test('agentd hears what she can do again once she has loaded her package again, 
   assert.deepEqual(puts(), []);
   state.running = true;
   reports.agentdReady();
+  await settle();
+  // The new process can still be loading another character. Neither request belongs to her.
+  assert.deepEqual([puts(), posted('/behavior/motion_edits?character_id=aster')], [[], []]);
+  reports.agentdCharacter('aster');
   assert.ok(await until(1, () => puts().length === 1));
+  assert.equal(posted('/behavior/motion_edits?character_id=aster').length, 1);
   reports.linkEvent({ kind: 'character', event: { kind: 'changed', id: 'aster' } });
   assert.ok(await until(1, () => puts().length === 2));
   assert.deepEqual(puts()[1], puts()[0]);
@@ -150,7 +156,7 @@ test('agentd hears what she can do again once she has loaded her package again, 
 test('only the current motion list and service can put edits on the renderer', async () => {
   for (const change of ['restart', 'reload', 'switch']) {
     const release = Promise.withResolvers<void>();
-    const { reports, state, shown } = setup({}, release.promise);
+    const { reports, state, shown, posted } = setup({}, release.promise);
     const list = (character: string) => reports.linkEvent({ kind: 'message', message: { v: 1, type: 'actions', character, actions: [], switches: {} } });
     list('aster');
     await settle();
@@ -160,6 +166,12 @@ test('only the current motion list and service can put edits on the renderer', a
     else list(next);
     release.resolve();
     await settle();
+    if (change !== 'reload') {
+      assert.deepEqual(shown, [], change);
+      assert.equal(posted(`/behavior/motion_edits?character_id=${next}`).length, change === 'restart' ? 1 : 0);
+      reports.agentdCharacter(next);
+      await settle();
+    }
     assert.deepEqual(shown, [[next, { wave: true }]], change);
   }
 });

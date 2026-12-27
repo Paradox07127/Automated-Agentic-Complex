@@ -749,6 +749,7 @@ runtime.set(genderOf(launched || null));
 avatarChanged();
 switcher.onUserSwitch = (id) => void titleOverlay.open(id);
 switcher.onChange = (view) => {
+  reports.agentdCharacter(view.agentd);
   avatarChanged();
   runtime.set({ character: view, ...(!view.switching && genderOf(view.current)) });
   titleOverlay.view(view);

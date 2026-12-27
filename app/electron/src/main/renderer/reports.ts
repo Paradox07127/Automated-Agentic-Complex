@@ -60,7 +60,7 @@ export function rendererReports(o: ReportPorts) {
   const putter = <T extends object>(path: string, read: () => T | null, early: (a: { status: number; reply: Record<string, unknown> }) => boolean,
     taken?: (sent: T, reply: Record<string, unknown>) => void, put = (sent: T) => request('PUT', path, sent)) => {
     let tail: Promise<void> = Promise.resolve(), delivered = '';
-    // The renderer can win the race on an import. agentdReady sends the latest table for the new run.
+    // A renderer can connect during an import before the new service starts.
     const table = () => o.agentdRunning() ? read() : null;
     const key = (value = table()) => JSON.stringify([run, link, value]);
     return (again = false) => {
@@ -71,6 +71,7 @@ export function rendererReports(o: ReportPorts) {
         for (let pause = 250; ; pause = Math.min(pause * 2, 5000)) {
           const answer = await put(sent);
           if (early(answer)) {
+            if (key() !== sentKey) return;
             if (pause === 250) o.log(`${path} status=${answer.status}, trying again until agentd takes it`);
             await sleep(pause);
             if (key() !== sentKey) return;
@@ -85,14 +86,16 @@ export function rendererReports(o: ReportPorts) {
     };
   };
 
+  // The renderer switches first. Both reports belong to the character agentd has confirmed.
+  let confirmed: string | null = null;
   let capabilities: { character_id: string; body_id: string; capabilities: Record<string, boolean> } | null = null;
   let dispatchesUnit = false;
-  const deliver = putter('/behavior/capabilities', () => capabilities, (a) => a.status === 409, undefined,
+  const deliver = putter('/behavior/capabilities', () => capabilities?.character_id === confirmed ? capabilities : null, (a) => a.status === 409, undefined,
     (sent) => o.withBodyState((body_state) => request('PUT', '/behavior/capabilities', { ...sent, body_state })));
 
   // A reload can replace the motion list without changing the character id.
   let character: string | null = null, list = 0;
-  const deliverMotion = putter('/behavior/motion_edits', () => (character === null ? null : { character, list }),
+  const deliverMotion = putter('/behavior/motion_edits', () => character !== null && character === confirmed ? { character, list } : null,
     (a) => a.reply.error === 'character_changed', (sent, reply) => o.motionEdits(sent.character, reply as unknown as MotionEdits),
     (sent) => request('GET', `/behavior/motion_edits?character_id=${encodeURIComponent(sent.character)}`, undefined));
 
@@ -180,8 +183,14 @@ export function rendererReports(o: ReportPorts) {
     agentdReady: () => {
       clearSpeech();
       run += 1;
+      confirmed = null;
       putVisibility();
-      deliver();
+    },
+    agentdCharacter: (id: string | null) => {
+      if (id === confirmed) return;
+      confirmed = id;
+      if (id === null) return;
+      deliver(true);
       deliverMotion();
     },
     /** Her hover buttons opened or closed; while agentd is not running its next
