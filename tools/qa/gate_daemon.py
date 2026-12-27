@@ -173,7 +173,9 @@ def record_flaky(state, sha, found):
     with open(state / 'flaky.jsonl', 'a', encoding='utf-8') as f:
         for suite, (tests, log) in found.items():
             if log and Path(log).exists():
-                kept = state / 'flaky' / f'{utc()}-{sha[:12]}-{suite}'
+                # Windows forbids colons in a directory name. Keep the JSON timestamp in UTC.
+                stamp = utc().replace(':', '-')
+                kept = state / 'flaky' / f'{stamp}-{sha[:12]}-{suite}'
                 kept.mkdir(parents=True, exist_ok=True)
                 log = shutil.copytree(log, kept, dirs_exist_ok=True) if Path(log).is_dir() else shutil.copy(log, kept)
                 log = str(log)

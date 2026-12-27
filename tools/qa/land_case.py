@@ -56,6 +56,9 @@ red = [s for s in red if s not in skipped]
 n = sum(1 for _ in open(ctl / 'calls.jsonl'))
 receipts = checkout / '.local/gate-receipts' / ('none' if (ctl / 'no-receipt').exists() else 'dev')
 receipts.mkdir(parents=True, exist_ok=True)
+for suite in red:
+    (receipts / (suite + '.log')).write_text('red ' + suite)
+print('logs: ' + str(receipts))
 suites = [dict(id=s, status='FAIL', log=s + '.log') for s in red] + [dict(id='swift', status='PASS', log='swift.log')]
 if (ctl / 'empty').exists(): suites = []
 receipt = receipts / f'{n}.json'

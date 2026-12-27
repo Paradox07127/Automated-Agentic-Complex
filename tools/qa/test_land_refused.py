@@ -156,6 +156,8 @@ class LandRefusedTest(LandCase):
         result = self.land(checkout=other)
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertEqual(self.git(self.main, 'rev-parse', 'main'), tip)
+        logs = list((self.main / '.local/gate-daemon/flaky').glob('*/web-unit.log'))
+        self.assertEqual([p.read_text(encoding='utf-8') for p in logs], ['red web-unit'])
 
 
 if __name__ == '__main__':
