@@ -67,7 +67,7 @@ const SERVICE_PLUGINS = PLUGINS.flatMap((p) => (p.id === 'voice' ? [] : p.requir
  *  service; without app.runtime, 后台 alone; last 屏幕感知; AI 引擎 before them all while chat cannot run.
  *  A tab goes where its state is set: AI 引擎, 语音, the services and 屏幕感知 to their settings,
  *  后台 and 角色 to their 诊断 row. */
-export function Status({ box, conn }: { box: Box; conn: Conn }) {
+export function Status({ box, conn, canRender }: { box: Box; conn: Conn; canRender: boolean }) {
   const rt = useRuntimeSnapshot();
   const plugins = usePlugins();
   const [desk, setDesk] = useState<DesktopState | null>(null);
@@ -82,8 +82,8 @@ export function Status({ box, conn }: { box: Box; conn: Conn }) {
   if (rt) {
     rows.push(
       // Her page holds 显示角色.
-      rt.visibility.hidden
-        ? [i18next.t('common:nav.operator'), ['idle', i18next.t('home:status.process.hidden')], { page: 'character' }]
+      !canRender || rt.visibility.hidden
+        ? [i18next.t('common:nav.operator'), ['idle', i18next.t(canRender ? 'home:status.process.hidden' : 'character:name.noModel')], { page: 'character' }]
         : [i18next.t('common:nav.operator'), processState(rt.processes.avatar.state), { page: 'diag', item: 'avatar' }],
       [i18next.t('plugins:voice'), rt.config_error != null ? processState('stopped') : voiceStatus(rt.tts, voiceShort), { page: 'features', item: 'tts' }],
     );

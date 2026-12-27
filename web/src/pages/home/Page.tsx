@@ -33,7 +33,7 @@ import { useNow } from '../../shell/clock';
 import { isExpired } from '../../features/approval';
 import { useOverview, type OverviewSnapshot } from '../../data/overview';
 import { useOverviewActions } from '../../features/approval/useOverviewActions';
-import { failed } from '../character/operatorScene';
+import { failed, needsModel } from '../character/operatorScene';
 import { useLook } from '../../features/character/useLook';
 import { noteTitle } from '../inbox/notes';
 import { dayText } from '../inbox/when';
@@ -199,9 +199,13 @@ export function HomePage() {
     );
     // `listed` reads `routes`.
   }, [routes, plugins, newFeatures, t]);
+  const roster = useRoster();
+  const who = roster.data?.find((c) => c.active);
+  const canRender = who?.renderEnabled !== false;
   const right = useMemo(() => {
     return RIGHT.flatMap((k): ListKey[] => {
       const { to } = k;
+      if (!canRender && to?.page === 'character' && needsModel(to.pane)) return [];
       const page = to && listed(to.page);
       if ((k.dev && !dev) || (to && (!page || routeBlock(page, plugins))) || rightBlock(k, plugins)) return [];
       const base = { id: k.id, icon: k.icon, title: k.title, hotkey: k.hotkey };
@@ -213,7 +217,7 @@ export function HomePage() {
       if (k.act) return [{ ...base, onClick: ACTS[k.act] }];
       return [{ ...base, onClick: () => to && go(to) }];
     });
-  }, [routes, plugins, dev, quietOn, liveOn, t]);
+  }, [routes, plugins, dev, quietOn, liveOn, canRender, t]);
   const rightKeys = useMemo(() => <RightList keys={right} scale={k} style={z(40)} />, [right, k]);
   const next = remindersOn && q.data ? nextReminder(snap.reminders, now) : null;
   const t0 = localMidnight(now);
@@ -238,8 +242,6 @@ export function HomePage() {
   };
   const character = routeOf('character');
   const worn = useLook().id;
-  const roster = useRoster();
-  const who = roster.data?.find((c) => c.active);
   const outfit = who?.appearances.find((a) => a.id === worn)?.name ?? null;
   const settings = routeOf('settings');
   const inbox = routeOf('inbox');
@@ -276,9 +278,9 @@ export function HomePage() {
     void syncNotices().catch(() => {});
   }, [lookForUpdates, sync, syncNotices]);
   // agentd keeps her body's state while the shell hides her.
-  const hidden = shell?.visibility.hidden === true;
+  const hidden = canRender && shell?.visibility.hidden === true;
   const { app, acting: body, mood } = nowQ.data ?? {};
-  const acting = hidden ? t('status.process.hidden') : body;
+  const acting = !canRender ? null : hidden ? t('status.process.hidden') : body;
   const doing = [app ? t('page.currentApp', { app: unhidden(app) }) : null, acting].filter(Boolean).join(' │ ');
   const herNow = [acting, mood ? t('page.mood', { mood: moodWord(mood as MoodKey) }) : null].filter(Boolean).join(' │ ') || null;
   const card = useMemo(
@@ -291,11 +293,11 @@ export function HomePage() {
           head={who?.head ?? null}
           cover={who?.card}
           doing={doing}
-          meta={<LiveCharMeta outfit={outfit} />}
+          meta={canRender && <LiveCharMeta outfit={outfit} />}
           onClick={() => go({ page: 'character', ...(who && { pane: 'persona' }) })}
         />
       ),
-    [character, who?.name, who?.head, who?.card, doing, outfit],
+    [character, who?.name, who?.head, who?.card, doing, outfit, canRender],
   );
   const bar = useMemo(() => {
     // As the 对话 key: locked while every chat plug-in is off, and then it opens the first one's switch.
@@ -363,7 +365,7 @@ export function HomePage() {
             <Counters box={COUNTERS} />
             <CloseKey box={QUIT} icon="power" danger label={t('common:actions.quitAgenticComplex')} onClick={() => setQuitting(true)} />
             <CloseKey box={CLOSE} />
-            <Status box={STATUS} conn={conn} />
+            <Status box={STATUS} conn={conn} canRender={canRender} />
             {entered && !still && <Sway root={hud} on={attended} />}
           </div>
           </div>

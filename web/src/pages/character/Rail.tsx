@@ -6,6 +6,7 @@ import { usePlugins } from '../../shell/plugins';
 import type { PluginId } from '../../../../protocol/plugins/plugins.generated.mts';
 import { offReason, switchRoute } from '../../shell/switches';
 import { RailCell } from './RailCell';
+import { needsModel } from './operatorScene';
 import styles from './Rail.module.css';
 
 export type RailItem = 'overview' | 'look' | 'motion' | 'generate' | 'mocap' | 'voice' | 'persona';
@@ -29,13 +30,14 @@ const PLUGIN: Partial<Record<RailItem, PluginId>> = { generate: 'motion_generati
 
 interface RailProps {
   value: RailItem | 'mmd';
+  canRender?: boolean;
   sub?: boolean;
   onGo: (item: RailItem) => void;
   onMmd?: (to: NavTarget) => void;
   onCurrent?: () => void;
 }
 
-export function Rail({ value, sub, onGo, onMmd, onCurrent }: RailProps) {
+export function Rail({ value, canRender = true, sub, onGo, onMmd, onCurrent }: RailProps) {
   const { t } = useTranslation(['character', 'common']);
   const plugins = usePlugins();
   const { dance } = plugins;
@@ -70,7 +72,7 @@ export function Rail({ value, sub, onGo, onMmd, onCurrent }: RailProps) {
     const ro = new ResizeObserver(fit);
     ro.observe(rail);
     return () => ro.disconnect();
-  }, [names]);
+  }, [names, canRender]);
   const cell = (x: Item) => (
     <RailCell
       key={x.id}
@@ -83,16 +85,20 @@ export function Rail({ value, sub, onGo, onMmd, onCurrent }: RailProps) {
   );
   return (
     <nav ref={nav} className={styles.rail} data-g="menu" aria-label={t('rail.label')} data-guide="char-sections">
-      {ITEMS.map(cell)}
-      <i className={styles.ruler} aria-hidden="true" />
-      <RailCell
-        label={t('common:nav.dance')}
-        icon="icon_jump_btn_character"
-        dormant={locked('dance')}
-        current={value === 'mmd'}
-        onClick={() => (value === 'mmd' ? onCurrent?.() : onMmd?.(mmd))}
-      />
-      {cell({ id: 'mocap', icon: 'icon_common_live' })}
+      {ITEMS.filter((item) => canRender || !needsModel(item.id)).map(cell)}
+      {canRender && (
+        <>
+          <i className={styles.ruler} aria-hidden="true" />
+          <RailCell
+            label={t('common:nav.dance')}
+            icon="icon_jump_btn_character"
+            dormant={locked('dance')}
+            current={value === 'mmd'}
+            onClick={() => (value === 'mmd' ? onCurrent?.() : onMmd?.(mmd))}
+          />
+          {cell({ id: 'mocap', icon: 'icon_common_live' })}
+        </>
+      )}
     </nav>
   );
 }

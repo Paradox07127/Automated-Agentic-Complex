@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next';
 import type { Failure } from '../../domain/errorText';
 import { FixActions, NOTICE_OFFERS } from '../../features/fix';
 import { ErrorNotice } from '../../features/error';
-import { Btn, IconBtn } from '../../ui';
+import { Btn, Icon, IconBtn, PageEmpty } from '../../ui';
 import { Diamond, LoadBar, PowerState } from '../../ui/game';
 import { NameBlock, OfflineRow, SwitchStatus, UnloadableRow, type NameFacts, type PackActions, type UnloadableActions, type VoiceBinding } from './NameBlock';
 import { useInspect } from './useInspect';
@@ -44,7 +44,8 @@ export interface StageProps {
   onDismiss: () => void;
   status?: StageStatus | null | undefined;
   deck?: boolean;
-  characterId?: string;
+  /** Null for a character without a model on this device. An empty string means none is selected. */
+  characterId: string | null;
   previewAction?: string | undefined;
   previewAppearance?: string | undefined;
   previewRequest?: number | undefined;
@@ -108,6 +109,7 @@ export function Stage(p: StageProps) {
       {/* Under every part of the scene: the drag, wheel and pinch on her go to the inspection camera. */}
       {p.characterId && <div ref={setGrip} className={styles.grip} data-inspect="" />}
       <div ref={setEl} className={styles.stage} data-off={p.offline || undefined} data-preview-stage="" data-live={preview.phase === 'live' || undefined}>
+        {p.characterId === null && p.sw.phase === 'idle' && <PageEmpty mark={<Icon name="user" />} title={t('name.noModel')} desc={t('name.noModelHint')} />}
         {load && (
           <div className={styles.load}>
             <LoadBar fraction={load.fraction} name={p.name} onDone={load.onDone} />
@@ -145,7 +147,7 @@ export function Stage(p: StageProps) {
         </div>
       ) : (
         <div className={styles.details} data-g="info">
-          {p.name && <NameBlock name={p.name} en={p.en} active={p.active && !p.hidden} voice={p.voice} facts={p.facts} pack={p.pack} activity={p.sw.phase !== 'idle' ? null : p.activity} offline={p.offline} />}
+          {p.name && <NameBlock name={p.name} en={p.en} active={p.active && !p.hidden && !p.offline} voice={p.voice} facts={p.facts} pack={p.pack} activity={p.sw.phase !== 'idle' ? null : p.activity} offline={p.offline} />}
           {p.characterId === '' && p.sw.phase === 'idle' && (
             <span className={styles.tag} role="status">{t('stage.none')}</span>
           )}

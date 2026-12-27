@@ -5,6 +5,9 @@ import i18next from '../../i18n';
 import { useCompactScene } from './compact';
 import type { Toast } from '../../shell/feedback';
 
+export const needsModel = (pane?: string | null) =>
+  pane === 'look' || pane === 'motion' || pane === 'generate' || pane === 'mocap' || pane === 'mmd' || pane === 'chain';
+
 export interface SceneReport {
   deck: boolean;
   compact: boolean;

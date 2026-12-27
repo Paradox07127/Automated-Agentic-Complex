@@ -34,7 +34,7 @@
     "confirm": "切换",
     "cancel": "暂不切换",
     "first": "资源加载完成后启用 {{name}}。",
-    "swap": "{{name}} 的资源加载完成后接替 {{current}}。在此之前 {{current}} 照常显示和说话。",
+    "swap": "{{name}} 准备好后将接替 {{current}}。",
     "tasks_other": "{{swap}}当前有 {{count}} 个任务正在运行（{{titles}}），任务不会中断。",
     "titleJoin": "、",
     "tasksUnread": "{{swap}}未能读取任务列表。"
@@ -469,6 +469,8 @@
     "version": "版本",
     "size": "占用",
     "deskTitle": "当前在桌面展示的角色",
+    "noModel": "无桌面形象",
+    "noModelHint": "这个角色包没有适用于此设备的形象。你可以编辑角色设定，或在上方切换角色。",
     "records": "人事档案",
     "retryIn": "将在 {{seconds}} 秒后重试",
     "restart": "重启角色画面",

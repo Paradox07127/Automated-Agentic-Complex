@@ -20,7 +20,7 @@ import { usePackageImport } from './PackageImport';
 import { ExportRows } from './ExportRows';
 import { freedOf } from './Manage';
 import { isPane, Operator, OperatorSkel } from './Operator';
-import type { SceneReport } from './operatorScene';
+import { needsModel, type SceneReport } from './operatorScene';
 import { currentOf, RUNTIME_DOWN, useHostCharacter } from '../../features/character/useHostCharacter';
 import { PER_CHARACTER } from '../../data/characterSwitch';
 import { ROSTER_KEY, useRoster } from '../../data/roster';
@@ -89,8 +89,7 @@ export function CharacterPage() {
   const params = usePageParams();
   const row = params.get('row');
   const view = params.get('view');
-  const pane = params.get('pane');
-  const mmd = pane === 'mmd';
+  const requested = params.get('pane');
   const bridge = getBridge();
   const host = useHostCharacter();
 
@@ -100,9 +99,12 @@ export function CharacterPage() {
   const roster = noCatalog ? NO_ROSTER : list.data;
   const inactive = host.known && host.current === null && host.avatar?.state === 'stopped' && !roster?.some((c) => c.active);
   const her = inactive ? undefined : currentOf(roster?.filter((c) => !c.damaged), host.current);
+  const canRender = her?.renderEnabled !== false;
+  const pane = !canRender && needsModel(requested) ? 'overview' : requested;
+  const mmd = pane === 'mmd';
   const cur = her?.id ?? '';
   const name = roster?.find((c) => c.id === cur)?.name ?? '';
-  const motions = useQuery({ queryKey: ['character', 'motions', cur], queryFn: () => getBridge().avatar.actions(), enabled: roster != null && host.shown != null });
+  const motions = useQuery({ queryKey: ['character', 'motions', cur], queryFn: () => getBridge().avatar.actions(), enabled: canRender && cur !== '' && host.shown === cur });
   const qc = useQueryClient();
   // On removal only reread the roster. The previous profile and motions can still be mounted after their package is gone.
   const refreshCharacters = (reloadCurrent = false) => {
@@ -113,7 +115,7 @@ export function CharacterPage() {
     void motions.refetch();
     void qc.invalidateQueries({ queryKey: ['character', 'motion-graph'] });
   };
-  const library = useMotionLibrary({ character: cur, onChanged: packRebuilt });
+  const library = useMotionLibrary({ character: canRender ? cur : '', onChanged: packRebuilt });
   const motionsChanged = () => {
     packRebuilt();
     library.refetch();
@@ -137,7 +139,7 @@ export function CharacterPage() {
   });
 
   const avatarState = host.avatar?.state;
-  const offline = avatarState != null && RUNTIME_DOWN.has(avatarState);
+  const offline = canRender && avatarState != null && RUNTIME_DOWN.has(avatarState);
   const backoff = host.avatar?.backoff ?? null;
   const switching = host.switching || sw.state.phase === 'running';
   const [scene, setScene] = useState<SceneReport>({ deck: false, compact: false });

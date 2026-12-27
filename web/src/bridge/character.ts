@@ -44,6 +44,8 @@ export interface CharacterEntry {
   loadFailure?: { code: string; detail?: string };
   appearances: CharacterAppearance[];
   active: boolean;
+  /** False when this package has no desktop model for the device. Independent of visibility and process health. */
+  renderEnabled?: boolean | undefined;
   /** The package has a voice profile; without one she only shows text and never speaks (agentd `voice_enabled`). */
   voice: boolean;
   /** The package has the game's 3D stage (`interaction/stage.json`): the live preview draws the room behind her. */

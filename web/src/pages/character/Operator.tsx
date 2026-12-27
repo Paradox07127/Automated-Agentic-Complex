@@ -135,7 +135,8 @@ export function Operator(p: OperatorProps) {
   const look = useLook();
   useRosterFollowsLook(look.id);
   const importState = useImportState();
-  const { data: doing } = useDiagState({ refetchInterval: 5_000, select: bodyDoing });
+  const ch = p.roster.find((c) => c.id === p.current);
+  const canRender = ch?.renderEnabled !== false;
   const pane = p.pane ?? 'motion';
   const [lookTab, setLookTab] = useState<LookTab>('look');
   const [facial, setFacial] = useState<{ character: string; id: string | null }>({ character: p.current, id: null });
@@ -185,7 +186,6 @@ export function Operator(p: OperatorProps) {
   useCharEntrance(opRef, midRef, listRef);
   useSwitchFade(midRef, p.current);
 
-  const ch = p.roster.find((c) => c.id === p.current);
   const pick = rows.find((r) => r.a.id === sel) ?? rows.find((r) => r.a.id === firstPick(rows.map((x) => x.a)));
   const motion = pick?.a;
   const switching = p.switching;
@@ -200,7 +200,8 @@ export function Operator(p: OperatorProps) {
   const manage = pane === 'manage';
   const overview = at === 'overview';
   const mode: StageMode = overview ? 'overview' : 'detail';
-  const isBare = bare && pane === 'overview';
+  const isBare = canRender && bare && pane === 'overview';
+  const { data: doing } = useDiagState({ enabled: overview && canRender && !p.offline, refetchInterval: 5_000, select: bodyDoing });
   const plate = pane === 'persona' || pane === 'voice';
   // The binding key is the 声线 pane's: its import and save read it again.
   const voice = useQuery({ queryKey: ['character', 'voice', p.current, 'binding'], queryFn: () => readVoiceBinding(p.current), enabled: (overview || plate) && p.current !== '' }).data ?? null;
@@ -432,7 +433,7 @@ export function Operator(p: OperatorProps) {
       />
       {isBare && <FullWindow deco="page" />}
       {overview && !manage && (
-        <CharKeys {...who} onManage={() => go({ pane: 'manage' })} run={packageRun} bare={isBare} onBare={setBare} name={ch?.name} en={ch?.en} />
+        <CharKeys {...who} onManage={() => go({ pane: 'manage' })} run={packageRun} bare={isBare} onBare={canRender ? setBare : undefined} name={ch?.name} en={ch?.en} />
       )}
       {manage && (
         <Manage {...who} onBack={() => go({})} backoff={p.backoff} hidden={hidden} failure={p.avatarFailure ?? null} onRestart={wake.onClick} onImport={p.onImportPackage} picking={p.importPicking} onRebuild={p.onRebuild} onRemove={p.onRemovePackage} onExport={p.onExportPackage} run={packageRun} unloadable={cantLoad} />
@@ -444,18 +445,18 @@ export function Operator(p: OperatorProps) {
           deck={deck}
           name={overview && !manage ? (ch?.name ?? '') : ''}
           en={ch?.en}
-          active={ch?.active}
+          active={canRender && ch?.active}
           voice={voice}
           facts={{ look: lookRow?.name, version: ch?.version, bytes: ch?.bytes, profile }}
           pack={{
             onExport: ch && !ch.origin ? () => p.onExportPackage(ch) : undefined,
             onRemove: ch ? () => p.onRemovePackage([ch]) : undefined,
-            onHide: ch?.active && !hidden && !p.offline ? () => void getBridge().avatar.setVisible(false).catch(failed(t('name.hide'), p.toast)) : undefined,
+            onHide: canRender && ch?.active && !hidden && !p.offline ? () => void getBridge().avatar.setVisible(false).catch(failed(t('name.hide'), p.toast)) : undefined,
             undo: p.undo,
             onManage: () => go({ pane: 'manage' }),
             busy: packBusy(who, t),
           }}
-          activity={overview ? (doing ?? null) : null}
+          activity={canRender && overview ? (doing ?? null) : null}
           offline={p.offline}
           backoff={p.backoff}
           hidden={hidden}
@@ -468,7 +469,7 @@ export function Operator(p: OperatorProps) {
           currentName={ch?.name ?? ''}
           onRetry={p.sw.retry}
           onDismiss={p.sw.dismiss}
-          characterId={p.current}
+          characterId={canRender ? p.current : null}
           previewAction={asked?.id}
           previewRequest={asked?.request}
           previewAppearance={lookId}
@@ -499,6 +500,7 @@ export function Operator(p: OperatorProps) {
         </div>
       )}
       <Rail
+        canRender={canRender}
         value={at}
         sub={manage}
         onGo={(item) => {

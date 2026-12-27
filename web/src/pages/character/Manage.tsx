@@ -197,7 +197,8 @@ export function Manage(p: ManageProps) {
             size: c.damaged ? '—' : c.bytes !== undefined ? sizeText(c.bytes) : '',
             bad: c.damaged === true,
           };
-          if (multi) return <PkgRow key={c.id} {...row} tags={c.active && <Pill tone="neutral">{t('manage.tag.desk')}</Pill>} pick={{ checked: picked.has(c.id), onChange: () => toggle(c.id), label: c.name }} />;
+          const onDesk = c.active && c.renderEnabled !== false && !p.hidden && !p.offline;
+          if (multi) return <PkgRow key={c.id} {...row} tags={onDesk && <Pill tone="neutral">{t('manage.tag.desk')}</Pill>} pick={{ checked: picked.has(c.id), onChange: () => toggle(c.id), label: c.name }} />;
           return (
             <PkgRow
               key={c.id}
@@ -205,7 +206,7 @@ export function Manage(p: ManageProps) {
               open={{ onClick: () => !head.on && p.onPick(c), disabled: head.disabled, title: head.title, target: p.pending === c.id }}
               tags={
                 <>
-                  {c.active && <Pill tone="neutral">{t('manage.tag.desk')}</Pill>}
+                  {onDesk && <Pill tone="neutral">{t('manage.tag.desk')}</Pill>}
                   {c.damaged && <Pill tone="warn">{t(c.outdated ? 'manage.tag.outdated' : 'manage.tag.damaged')}</Pill>}
                   {failureOf(c) && <Pill tone="warn">{t('manage.tag.unloadable')}</Pill>}
                   {c.damaged && (c.outdated === 'rebuild' ? rebuild(c) : (

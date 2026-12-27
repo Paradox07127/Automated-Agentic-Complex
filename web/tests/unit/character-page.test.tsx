@@ -174,6 +174,21 @@ it('follows the avatar process: stopped, a package it cannot load, running again
   await waitFor(() => expect(screen.queryByText('无法载入这个角色包')).toBeNull());
 });
 
+it('keeps switching and persona available without a renderer and leaves the motion tools idle', async () => {
+  const roster = await bridge.character.list();
+  vi.spyOn(bridge.character, 'list').mockResolvedValue(roster.map((c) => ({ ...c, renderEnabled: !c.active })));
+  const imported = vi.spyOn(bridge.character, 'listImportedMotions');
+  const actions = vi.spyOn(bridge.avatar, 'actions');
+  const push = avatarPushes();
+  await mount('&pane=motion');
+  await push({ state: 'stopped' });
+  expect(isDisabled(await head('佩丽卡'))).toBe(false);
+  expect(screen.getByRole('button', { name: '设定' })).toBeTruthy();
+  for (const name of ['重启角色画面', '隐藏界面', '外观', '动作', '舞蹈']) expect(screen.queryByRole('button', { name })).toBeNull();
+  expect(imported).not.toHaveBeenCalled();
+  expect(actions).not.toHaveBeenCalled();
+});
+
 it('says she is hidden, not stopped, and 显示角色 shows her instead of restarting', async () => {
   await bridge.avatar.setVisible(false);
   const push = avatarPushes();

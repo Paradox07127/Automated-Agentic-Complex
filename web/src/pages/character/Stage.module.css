@@ -21,6 +21,10 @@
     bottom var(--switch-in, 667ms) var(--ef-ease-g-enter);
 }
 
+.stage > [data-stub='PageEmpty'] {
+  height: 100%;
+}
+
 /* Detail pages: the left part, next to the panel, above the status slot and the action bar. */
 .frame[data-mode='detail'] .stage {
   right: calc(var(--rail) + var(--gap) + var(--panel-room) + 12px);

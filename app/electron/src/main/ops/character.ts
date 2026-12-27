@@ -32,6 +32,7 @@ import { fileFilter, filesOrFolderProperties } from '../platform/index.ts';
 import { lastAppearance } from '../renderer/looks.ts';
 import { LiveFollow } from '../stream/follow.ts';
 import { readCatalogDocument } from '../catalog.ts';
+import { drawn } from '../config.ts';
 import { type Character, type Listed, ownLooks, type Roster } from '../roster.ts';
 import { type AvatarHost, LIBRARY, libraryMotion, MOTION_EDITS } from './avatar.ts';
 import type { OpsContext, PageOps } from './context.ts';
@@ -920,7 +921,9 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
       const { character: current = ctx.switcher.current, characters = [] } = said;
       const { root, entries } = readCatalogDocument(catalog);
       return entries.filter((e) => e.worn_by === undefined).map((entry) => {
-        const { id, name } = entry, c = characters.find((x) => x.id === id && x.package === entry.package), bare = { id, en: '', appearances: [], voice: false };
+        const { id, name } = entry, c = characters.find((x) => x.id === id && x.package === entry.package);
+        const renderEnabled = drawn(c && !('unreadable' in c) ? c : entry, ctx.platform);
+        const bare = { id, en: '', appearances: [], voice: false, renderEnabled };
         // Not in an answer of agentd yet.
         if (c === undefined) return { ...bare, name, active: id === current };
         const at = c.installed_at !== null && { installedAt: c.installed_at };
@@ -930,7 +933,7 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
         return { ...bare, name: c.name, en: c.en, active, voice: c.voice, version: c.version, stage: c.stage,
           ...Object.fromEntries((Object.keys(c.art) as ArtKind[]).map((kind) => [kind, `${SCHEME}://${HOST}/characters/${id}/${kind}.${ART_TYPES[kind]}`])), bytes: c.bytes, keptBytes: c.kept_bytes, ...at,
           ...(c.imports && { imports: c.imports }), ...(c.gender && { gender: c.gender }), ...(c.origin && { origin: c.origin as unknown as ModelOrigin }), ...(loadFailure && { loadFailure }),
-          ...(active && looksOf(ctx, root, c, characters.filter((m) => m.worn_by === id))) };
+          ...(active && renderEnabled !== false && looksOf(ctx, root, c, characters.filter((m) => m.worn_by === id))) };
       });
     },
     'character.switchTo': async ([id]) => {

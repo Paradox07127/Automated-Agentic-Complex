@@ -27,7 +27,7 @@ interface CharKeysProps extends Omit<HeadStripProps, 'listRef' | 'onImport' | 'o
   onManage: () => void;
   run: ImportState | null;
   bare: boolean;
-  onBare: (bare: boolean) => void;
+  onBare: ((bare: boolean) => void) | undefined;
   name?: string | undefined;
   en?: string | undefined;
 }
@@ -90,7 +90,7 @@ export function CharKeys(p: CharKeysProps) {
     const esc = (e: KeyboardEvent) => {
       if (e.key !== 'Escape' || e.defaultPrevented) return;
       e.preventDefault();
-      p.onBare(false);
+      p.onBare?.(false);
     };
     document.addEventListener('keydown', esc);
     return () => document.removeEventListener('keydown', esc);
@@ -100,7 +100,7 @@ export function CharKeys(p: CharKeysProps) {
       <div ref={boxRef} className={styles.keys} data-g="bottomMenu" data-char-keys="" data-bare="">
         <div className={styles.drag} data-window-drag="" aria-hidden="true" />
         <span className={styles.back}>
-          <RoundKey kind="back" label={t('keys.showUi')} onClick={() => p.onBare(false)} />
+          <RoundKey kind="back" label={t('keys.showUi')} onClick={() => p.onBare?.(false)} />
         </span>
         {p.name && (
           <span className={styles.her}>
@@ -113,10 +113,14 @@ export function CharKeys(p: CharKeysProps) {
   return (
     <div ref={boxRef} className={styles.keys} data-g="bottomMenu" data-char-keys="">
       <CornerKey ref={gridKey} kind="list" label={t('manage.all')} expanded={open} onClick={() => setOpen((v) => !v)} data-guide="char-manage" />
-      <span className={styles.pv}>
-        <CornerKey ref={bareKey} kind="preview" label={t('keys.hideUi')} onClick={() => (setOpen(false), p.onBare(true))} />
-      </span>
-      <span className={styles.hint}>{t('keys.camera')}</span>
+      {p.onBare && (
+        <>
+          <span className={styles.pv}>
+            <CornerKey ref={bareKey} kind="preview" label={t('keys.hideUi')} onClick={() => (setOpen(false), p.onBare?.(true))} />
+          </span>
+          <span className={styles.hint}>{t('keys.camera')}</span>
+        </>
+      )}
       {open && (
         <div className={pop.pop} role="dialog" aria-label={t('manage.all')} data-theme="dark">
           <div className={pop.hd}>
