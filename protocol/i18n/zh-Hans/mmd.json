@@ -1,7 +1,5 @@
 {
   "page": {
-    "tabLibrary": "舞蹈库",
-    "tabMocap": "视频动捕",
     "noOperators": "当前无可用角色",
     "loadingOperator": "正在加载角色",
     "processDown": "角色画面未运行",

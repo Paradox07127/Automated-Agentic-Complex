@@ -23,7 +23,7 @@ export function appTarget(href: string): NavTarget {
 
 /** The places inside a page an `app:` link can name; for 设置 and 功能 the settings registry has them. */
 const PLACES: ReadonlySet<string> = new Set([
-  ...(['motion', 'look', 'voice', 'manage', 'mmd', 'persona'] as const).map((pane) => ({ page: 'character', pane }) satisfies NavTarget),
+  ...(['motion', 'generate', 'mocap', 'look', 'voice', 'manage', 'mmd', 'persona'] as const).map((pane) => ({ page: 'character', pane }) satisfies NavTarget),
   ...(['about', 'projects', 'activity'] as const).map((view) => ({ page: 'memory', view }) satisfies NavTarget),
   ...(['run', 'sched', 'done'] as const).map((tab) => ({ page: 'tasks', tab }) satisfies NavTarget),
 ].map((x) => JSON.stringify(x)));

@@ -6,10 +6,10 @@ import type { CharacterBindingResponse } from '../../bridge/agentd-routes.genera
 import type { Toast } from '../../shell/feedback';
 import { changedRows, settled } from '../../shell/toast';
 import { navigate } from '../../shell/nav';
-import { Icon, Menu, ReadIssue, Skel, type MenuItem } from '../../ui';
-import { KitGlyph, PanelHead } from '../../ui/game';
+import { Btn, Icon, Menu, ReadIssue, SecHead, Skel, SRow, type MenuItem } from '../../ui';
 import { explain } from '../../domain/errorText';
 import { Panel } from './Panel';
+import rowStyles from '../../ui/PaneRow.module.css';
 import styles from './PersonaPane.module.css';
 
 interface Catchphrase {
@@ -110,10 +110,10 @@ export function PersonaPane({ character, toast, open: linked }: { character: str
   });
 
   return panel(
-    <section className={styles.doc} data-stub="DocCard" aria-label={t('persona.title')} key={character}>
-      <PanelHead title={t('persona.title')} icon={<KitGlyph name="icon_profile_record_2" size={16} />} />
-      <div className={styles.field} data-row="persona.user_title">
+    <section className={styles.doc} aria-label={t('persona.title')} key={character}>
+      <div data-row="persona.user_title">
         <DocRow
+          id="user_title"
           label={t('persona.fields.user_title')}
           value={
             <button type="button" className={`${styles.v} ${styles.go}`} data-value="line" aria-label={t('persona.inMemory', { label: t('persona.fields.user_title') })} onClick={() => navigate(name.fact_id ? { page: 'memory', sel: name.fact_id } : { page: 'memory', view: 'about' })}>
@@ -130,8 +130,9 @@ export function PersonaPane({ character, toast, open: linked }: { character: str
         const value = lines ? lines.join('\n') : (p.overrides[k as Exclude<TextKey, 'tone_rules'>] ?? defaults[k as Exclude<TextKey, 'tone_rules'>]);
         const on = open === k;
         return (
-          <div key={k} className={styles.field} data-row={`persona.${k}`} data-open={on || undefined} data-modified={changed(k) || undefined}>
+          <div key={k} data-row={`persona.${k}`} data-open={on || undefined} data-modified={changed(k) || undefined}>
             <DocRow
+              id={k}
               label={title}
               changed={changed(k)}
               editing={on}
@@ -230,75 +231,86 @@ function Catchphrases({ items, restore, onSave }: { items: Catchphrase[]; restor
     });
   };
   return (
-    <div data-row="persona.catchphrases">
-      <div className={styles.phrases} data-stub="DocList" role="group" aria-label={t('persona.fields.catchphrases')}>
-        <div className={styles.phrasesName} aria-hidden="true">
-          {t('persona.fields.catchphrases')}
-        </div>
-        {draft.map((c, i) => {
-          const label = t('persona.phrase', { n: i + 1 });
-          return open === i ? (
-            <div key={i} className={styles.field} onBlur={leave}>
-              <DocRow
-                label={t('persona.line', { n: i + 1 })}
-                editing
-                value={
-                  <span className={styles.pair}>
-                    <input className={styles.input} aria-label={label} value={c.phrase} autoFocus onChange={(e) => setDraft(at(i, { ...c, phrase: e.target.value }))} />
-                    <input className={styles.input} aria-label={t('persona.when', { n: i + 1 })} value={c.when} onChange={(e) => setDraft(at(i, { ...c, when: e.target.value }))} />
-                  </span>
-                }
-              />
-            </div>
-          ) : (
-            <div key={i} className={styles.field}>
-              <div className={styles.pp} data-stub="PhraseRow">
-                <b title={c.phrase}>{c.phrase}</b>
-                {c.when && <small>{c.when}</small>}
-                <span className={styles.ppMore}>
-                  <Menu
-                    look="dots"
-                    align="right"
-                    label={t('persona.more', { label })}
-                    size="lg"
-                    items={[
-                      { kind: 'item', label: t('common:actions.edit'), onSelect: () => setOpen(i) },
-                      { kind: 'item', label: t('persona.remove', { n: i + 1 }), danger: true, onSelect: () => remove(i) },
-                      restore,
-                    ]}
-                  />
-                </span>
-              </div>
-            </div>
-          );
-        })}
-        <div className={styles.pp} data-stub="PhraseRow" data-add="">
-          <button
-            type="button"
+    <div className={`${rowStyles.stack} ${styles.phrases}`} data-row="persona.catchphrases" role="group" aria-label={t('persona.fields.catchphrases')}>
+      <SecHead
+        title={t('persona.fields.catchphrases')}
+        right={
+          <Btn
+            size="sm"
+            icon="plus"
             onClick={() => {
               ++rev.current;
               setDraft([...draft, { phrase: '', when: '' }]);
               setOpen(draft.length);
             }}
           >
-            ＋ {t('persona.add')}
-          </button>
-        </div>
-      </div>
+            {t('persona.add')}
+          </Btn>
+        }
+      />
+      {draft.map((c, i) => {
+        const label = t('persona.phrase', { n: i + 1 });
+        return open === i ? (
+          <div key={i} onBlur={leave}>
+            <DocRow
+              id={`phrase_${i}`}
+              label={t('persona.line', { n: i + 1 })}
+              editing
+              value={
+                <span className={styles.pair}>
+                  <input className={styles.input} aria-label={label} value={c.phrase} autoFocus onChange={(e) => setDraft(at(i, { ...c, phrase: e.target.value }))} />
+                  <input className={styles.input} aria-label={t('persona.when', { n: i + 1 })} value={c.when} onChange={(e) => setDraft(at(i, { ...c, when: e.target.value }))} />
+                </span>
+              }
+            />
+          </div>
+        ) : (
+          <SRow
+            key={i}
+            id={`persona_phrase_${i}`}
+            title={c.phrase}
+            tone="dark"
+            className={rowStyles.row}
+            data-phrase=""
+            control={
+              <>
+                {c.when && <small className={styles.when}>{c.when}</small>}
+                <Menu
+                  look="dots"
+                  align="right"
+                  label={t('persona.more', { label })}
+                  size="md"
+                  items={[
+                    { kind: 'item', label: t('common:actions.edit'), onSelect: () => setOpen(i) },
+                    { kind: 'item', label: t('persona.remove', { n: i + 1 }), danger: true, onSelect: () => remove(i) },
+                    restore,
+                  ]}
+                />
+              </>
+            }
+          />
+        );
+      })}
     </div>
   );
 }
 
-function DocRow({ label, value, changed, editing, menu }: { label: string; value: ReactNode; changed?: boolean; editing?: boolean; menu?: ReactNode }) {
+function DocRow({ id, label, value, changed, editing, menu }: { id: string; label: string; value: ReactNode; changed?: boolean; editing?: boolean; menu?: ReactNode }) {
   const { t } = useTranslation('game');
   return (
-    <div className={styles.entry} data-stub="DocRow" data-editing={editing || undefined}>
-      <span className={styles.name}>{label}</span>
-      <div className={styles.value}>{value}</div>
-      <span className={styles.end}>
-        {!editing && changed && <span className={styles.edited}>{t('changed')}</span>}
-        {!editing && menu && <span className={styles.more}>{menu}</span>}
-      </span>
-    </div>
+    <SRow
+      id={`persona_${id}`}
+      title={label}
+      tone="dark"
+      className={styles.entry}
+      data-editing={editing || undefined}
+      control={
+        <>
+          <div className={styles.value}>{value}</div>
+          {!editing && changed && <span className={styles.edited}>{t('changed')}</span>}
+          {!editing && menu}
+        </>
+      }
+    />
   );
 }

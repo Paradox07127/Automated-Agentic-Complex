@@ -91,9 +91,9 @@ interface Place {
   dev?: true;
 }
 
-/** 主页's RIGHT keys with a page (功能 is a page of its own here), then the places without a key. */
+/** 主页's RIGHT keys with a page (任务 is a page of its own here), then the places without a key. */
 const places = (): Place[] =>
-  [...RIGHT, ...INNER].flatMap((k): Place[] => (k.to && k.to.page !== 'features' ? [{ id: k.id, title: k.title, icon: k.icon, to: k.to, block: (plugins: PluginState) => rightBlock(k, plugins), ...(k.dev ? { dev: true as const } : {}) }] : []));
+  [...RIGHT, ...INNER].flatMap((k): Place[] => (k.to && k.id !== 'tasks' ? [{ id: k.id, title: k.title, icon: k.icon, to: k.to, block: (plugins: PluginState) => rightBlock(k, plugins), ...(k.dev ? { dev: true as const } : {}) }] : []));
 
 /** Items in display order. `saved`: the values config.json holds, null while unread. */
 export function paletteItems(

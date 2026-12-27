@@ -2,7 +2,7 @@ import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useStat
 import { Trans, useTranslation } from 'react-i18next';
 import type { AvatarAction, ImportedMotionEntry } from '../../bridge';
 import { keyText } from '../../bridge/platformText';
-import { Btn, Empty, Chips, Pill, SearchField, SecHead, SRow, SRowFoot, SRowFootScope, Switch } from '../../ui';
+import { Btn, Empty, Pill, SearchField, SecHead, SRow, SRowFoot, SRowFootScope, Switch } from '../../ui';
 import { DarkRow, FootBar, GameSeg, PickBar, PickBox } from '../../ui/game';
 import { useCompact } from './compact';
 import { MotionEditDialog, type MotionEdit } from '../../features/character/MotionEditDialog';
@@ -225,17 +225,7 @@ export function MotionSwitches(p: MotionSwitchesProps) {
   const { t } = useTranslation(['character', 'common']);
   const listRef = useRef<HTMLDivElement>(null);
   const groups = useMemo(() => p.groups.map((g) => ({ ...g, rows: g.rows.filter((r) => !r.a.missing) })).filter((g) => g.rows.length > 0), [p.groups]);
-  const [at, setAt] = useState<string | null>(null);
-  const here = groups.some((g) => g.key === at) ? at : (groups[0]?.key ?? null);
   const lockReason = p.offline ? t('commit.offline') : p.lock ? t('shared.switchLock') : undefined;
-  const jump = (key: string) => {
-    setAt(key);
-    const box = listRef.current;
-    const el = box?.querySelector<HTMLElement>(`[data-group="${key}"]`);
-    if (!box || !el) return;
-    if (box.scrollHeight > box.clientHeight) box.scrollTop = el.offsetTop;
-    else el.scrollIntoView({ block: 'start' });
-  };
   const any = groups.length > 0;
   useEffect(() => {
     if (any && p.sel) listRef.current?.querySelector(`[data-motion-switch="${CSS.escape(p.sel)}"]`)?.scrollIntoView({ block: 'nearest' });
@@ -244,14 +234,9 @@ export function MotionSwitches(p: MotionSwitchesProps) {
   return (
     <SRowFootScope>
       <div className={styles.sw} data-motion-switches="">
-        {groups.length > 1 && (
-          <div className={styles.chips}>
-            <Chips label={t('motionTable.jump')} options={groups.map((g) => ({ value: g.key, label: g.name }))} value={here} onPick={jump} />
-          </div>
-        )}
         <div className={styles.rules} ref={listRef}>
           {groups.map((g) => (
-            <section key={g.key} className={styles.grp} data-group={g.key} aria-label={g.name}>
+            <section key={g.key} className={styles.grp} aria-label={g.name}>
               <SecHead title={g.name} />
               {g.rows.map(({ a }) => {
                 const on = p.value(a);

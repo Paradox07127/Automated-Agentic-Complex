@@ -319,22 +319,6 @@ describe('动作编排 › 动作开关', () => {
   });
 });
 
-describe('动作 › 开关', () => {
-  it('reads her motions again when a setting that is one of their rows changed elsewhere', async () => {
-    const told: Array<(c: { ids: string[] }) => void> = [];
-    vi.spyOn(bridge.settings, 'onChange').mockImplementation((cb) => (told.push(cb as never), () => {}));
-    let on = true;
-    vi.spyOn(bridge.avatar, 'actions').mockImplementation(async () => [{ id: 'look_cursor', label: '看向鼠标', enabled: on, section: 'touch' }]);
-    setNavRouter(mountPage(CharacterPage, '/?still=1&pane=motion').router);
-    await click(await screen.findByRole('tab', { name: /开关/ }));
-    const row = () => screen.getByRole('switch', { name: '看向鼠标' }).getAttribute('aria-checked');
-    await waitFor(() => expect(row()).toBe('true'));
-    on = false;
-    await act(async () => told.forEach((cb) => cb({ ids: ['beh.mouse'] })));
-    await waitFor(() => expect(row()).toBe('false'));
-  });
-});
-
 describe('动作编排 › 入口', () => {
   it('keeps a moved block where it was put after the page is left, until 整理', async () => {
     const { unmount } = await mount();

@@ -265,7 +265,7 @@
     "goGenerate": "Motion Generation",
     "goGenerateDesc": "Make a new motion from one sentence on the Operator page",
     "goMocap": "Video Motion Capture",
-    "goMocapDesc": "Take a motion from a video on the Dance page",
+    "goMocapDesc": "Take a motion from a video on the Operator page",
     "goPlay": "Cards",
     "goPlayDesc": "Play twenty-one or Dou Dizhu with the Operator",
     "moreFeatures": "More Features",

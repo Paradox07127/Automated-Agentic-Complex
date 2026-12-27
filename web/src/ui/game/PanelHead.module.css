@@ -1,28 +1,15 @@
-/* Panel head. doc (.cr-doc .dh): a 32 px #353533 bar, a 16 px icon and the title at 14 px in 85 % white, an 88×8 strip of
-   barcode at the right end. bar (.cr-bar): a 22 px #3a3a3a strip at 13 px, its shadow straight down. */
+/* Panel head (.cr-bar): a 22 px #3a3a3a strip at 13 px, its shadow straight down. */
 .head {
   display: flex;
   align-items: center;
   gap: var(--ef-sp-8);
   min-width: 0;
-  height: var(--ef-h-md);
-  padding: 0 var(--ef-sp-12);
-  background: var(--ef-k-doc-head);
-  color: var(--ef-k-w85);
-  font: var(--ef-fw-regular) var(--ef-fs-text) / 1.45 var(--ef-font-sans);
-}
-
-.icon {
-  display: inline-grid;
-  flex: none;
-  place-items: center;
-  width: 16px;
-  height: 16px;
-}
-
-.icon > * {
-  width: 16px;
-  height: 16px;
+  height: 22px;
+  padding: 0 var(--ef-sp-8);
+  background: var(--ef-k-bar);
+  color: var(--ef-hud-ink);
+  font: var(--ef-fw-regular) var(--ef-fs-body) / 1.45 var(--ef-font-sans);
+  box-shadow: 0 2px 4px -1px var(--ef-k-b35);
 }
 
 .title {
@@ -43,32 +30,6 @@
   justify-content: flex-end;
   gap: 0 var(--ef-sp-8);
   min-width: 0;
-  font: var(--ef-t-meta);
-}
-
-/* doc's barcode: 22 % white, 40×7 tiles repeated along an 88×8 strip. */
-:global(html[data-kit]) .head[data-look='doc']::after {
-  content: '';
-  flex: none;
-  width: 88px;
-  height: 8px;
-  margin-left: auto;
-  background: var(--ef-k-w22);
-  mask: url('/game-ui/kit/deco_num03.png') right / 40px 7px repeat-x;
-  pointer-events: none;
-}
-
-.head[data-look='bar'] {
-  height: 22px;
-  padding: 0 var(--ef-sp-8);
-  background: var(--ef-k-bar);
-  color: var(--ef-hud-ink);
-  font-size: var(--ef-fs-body);
-  box-shadow: 0 2px 4px -1px var(--ef-k-b35);
-}
-
-.head[data-look='bar'] .right {
-  font: inherit;
   font-weight: 700;
   letter-spacing: 1px;
 }

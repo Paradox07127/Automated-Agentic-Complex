@@ -98,13 +98,13 @@ export function NameBlock(p: NameBlockProps) {
       )}
       {lines.length > 0 && (
         <section className={styles.sec} aria-label={t('name.pack')}>
-          <PanelHead look="bar" title={t('name.pack')} right={pack && <Menu look="dots" align="right" label={t('name.packMenu')} items={menu} />} />
+          <PanelHead title={t('name.pack')} right={pack && <Menu look="dots" align="right" label={t('name.packMenu')} items={menu} />} />
           <KV look="cells" items={lines} />
         </section>
       )}
       {items.length > 0 && (
         <section className={styles.sec} aria-label={t('name.records')}>
-          <PanelHead look="bar" title={t('name.records')} />
+          <PanelHead title={t('name.records')} />
           <KV look="cells" items={items.map((c) => ({ key: t(`profile.${PROFILE_KEYS[c.label]}`), value: c.value }))} />
         </section>
       )}

@@ -84,7 +84,7 @@
   color: var(--ef-text-1);
 }
 
-/* 声音 and 风格, each a plate under its head, then 高级参数, straight on the training room. */
+/* 声音 and 风格, each a head over its rows, then 高级参数, straight on the training room. */
 .rows {
   display: flex;
   flex: 1;
@@ -133,9 +133,9 @@
   min-width: 0;
 }
 
-/* An engine's own block under 接口: the plate's full width, split from the rows by the same hairline. */
+/* An engine's own groups under 接口. */
 .engine:not(:empty) {
-  border-top: 1px solid var(--ef-slab-rim);
+  margin-top: var(--ef-sp-6);
 }
 
 .reset {

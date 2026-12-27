@@ -4,19 +4,12 @@ import styles from './PanelHead.module.css';
 /** 面板头 */
 export interface PanelHeadProps {
   title: string;
-  icon?: ReactNode;
   right?: ReactNode;
-  look?: 'doc' | 'bar';
 }
 
-export function PanelHead({ title, icon, right, look = 'doc' }: PanelHeadProps) {
+export function PanelHead({ title, right }: PanelHeadProps) {
   return (
-    <div className={styles.head} data-stub="PanelHead" data-look={look}>
-      {icon != null && (
-        <span className={styles.icon} aria-hidden="true">
-          {icon}
-        </span>
-      )}
+    <div className={styles.head} data-stub="PanelHead">
       <h3 className={styles.title} title={title}>
         {title}
       </h3>

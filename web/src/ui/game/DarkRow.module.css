@@ -139,6 +139,21 @@ button.hit:focus-visible {
   text-overflow: ellipsis;
 }
 
+/* A row without a lead starts at its name, as far in as the row ends. */
+.title:first-child {
+  padding-left: var(--ef-sp-12);
+}
+
+/* Its barcode gives way to a long name. */
+.hit:has(> .title:first-child) {
+  flex: 1 0 auto;
+  max-width: 100%;
+}
+
+:global(html[data-kit]) .row:has(.title:first-child):not([data-end])::after {
+  flex-shrink: 1;
+}
+
 .title {
   min-width: 0;
 }

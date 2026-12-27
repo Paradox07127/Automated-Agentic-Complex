@@ -11,7 +11,6 @@ import { Confirm, type Toast } from '../../shell/feedback';
 import { navigate } from '../../shell/nav';
 import { Btn, Empty, ErrBar, Field, Fold, IconBtn, Pill, PresetField, ReadIssue, SecHead, Skel, Slider, SRow } from '../../ui';
 import { explain } from '../../domain/errorText';
-import { useAppTheme } from './useAppTheme';
 import { SETTLE_MS, useAutosave } from './useAutosave';
 import rowStyles from '../../ui/PaneRow.module.css';
 import styles from './BreezeVoice.module.css';
@@ -73,7 +72,6 @@ export function BreezeVoice({ characterId, language, toast }: BreezeVoiceProps) 
 function BreezeBody({ characterId, lang, toast }: { characterId: string; lang: Lang; toast: Toast }) {
   const { t } = useTranslation(['character', 'common']);
   const qc = useQueryClient();
-  const theme = useAppTheme() ?? 'dark';
   const refs = useQuery({ queryKey: refsKey(characterId, lang), queryFn: () => readBreezeReferences(characterId, lang) });
   const voice = useQuery({ queryKey: voiceKey(characterId), queryFn: () => readBreezeVoice(characterId) });
   const player = usePcmPlayer();
@@ -192,7 +190,7 @@ function BreezeBody({ characterId, lang, toast }: { characterId: string; lang: L
     const isLoading = loadingClip === c.id;
     const isDeleting = deletingId === c.id;
     return (
-      <SRow
+      <SRow tone="dark"
         key={c.id}
         id={`breeze_ref_${c.id}`}
         title={spoken(c)}
@@ -213,7 +211,7 @@ function BreezeBody({ characterId, lang, toast }: { characterId: string; lang: L
             {on ? (
               <Pill tone="accent">{t('breeze.current')}</Pill>
             ) : (
-              <Btn size="sm" variant="secondary" disabled={isDeleting} disabledReason={t('breeze.deleting')} onClick={() => save({ reference_id: c.id })}>
+              <Btn size="sm" disabled={isDeleting} disabledReason={t('breeze.deleting')} onClick={() => save({ reference_id: c.id })}>
                 {t('breeze.use')}
               </Btn>
             )}
@@ -264,16 +262,16 @@ function BreezeBody({ characterId, lang, toast }: { characterId: string; lang: L
         {packaged.length > 0 && (
           <div className={styles.group} role="group" aria-label={t('breeze.packageClips')}>
             <SecHead title={t('breeze.packageClips')} />
-            <div className={rowStyles.plate} data-theme={theme}>
+            <div className={rowStyles.stack}>
               {packaged.map(clipRow)}
             </div>
           </div>
         )}
         <div className={styles.group} role="group" aria-label={t('breeze.userClips')}>
           <SecHead title={t('breeze.userClips')} />
-          <div className={rowStyles.plate} data-theme={theme}>
+          <div className={rowStyles.stack}>
             {clips.filter((c) => c.source === 'user').map(clipRow)}
-            <SRow
+            <SRow tone="dark"
               id="breeze_upload"
               title={t('breeze.upload')}
               desc={t('breeze.uploadDesc')}
@@ -293,14 +291,14 @@ function BreezeBody({ characterId, lang, toast }: { characterId: string; lang: L
                       e.target.value = '';
                     }}
                   />
-                  <Btn variant="secondary" icon="upload" disabled={adding} onClick={() => input.current?.click()}>
+                  <Btn size="sm" icon="upload" disabled={adding} onClick={() => input.current?.click()}>
                     {t('breeze.pickFile')}
                   </Btn>
                 </>
               }
             />
             {picked && (
-              <SRow
+              <SRow tone="dark"
                 id="breeze_upload_words"
                 title={t('breeze.words')}
                 desc={t('breeze.wordsDesc', { file: picked.file })}
@@ -308,10 +306,10 @@ function BreezeBody({ characterId, lang, toast }: { characterId: string; lang: L
                 indent
                 control={
                   <span className={styles.ctl} data-upload="">
-                    <Btn variant="secondary" loading={adding} disabled={!words.trim()} disabledReason={t('breeze.wordsFirst')} onClick={add}>
+                    <Btn size="sm" loading={adding} disabled={!words.trim()} disabledReason={t('breeze.wordsFirst')} onClick={add}>
                       {t('breeze.add')}
                     </Btn>
-                    <Btn variant="text" disabled={adding} onClick={() => draftOf(null)}>
+                    <Btn size="sm" variant="text" disabled={adding} onClick={() => draftOf(null)}>
                       {t('breeze.cancel')}
                     </Btn>
                   </span>
@@ -334,8 +332,8 @@ function BreezeBody({ characterId, lang, toast }: { characterId: string; lang: L
             )}
           </div>
         </div>
-        <div className={rowStyles.plate} data-theme={theme}>
-          <SRow
+        <div className={rowStyles.stack}>
+          <SRow tone="dark"
             id="breeze_strength"
             title={t('breeze.strength')}
             desc={t('breeze.strengthDesc')}
@@ -358,10 +356,10 @@ function BreezeBody({ characterId, lang, toast }: { characterId: string; lang: L
           />
         </div>
         <Fold variant="head" label={t('breeze.advanced')} open={advanced} onToggle={setAdvanced} right={resetAdvanced}>
-          <div className={rowStyles.plate} data-theme={theme} data-breeze-advanced="">
-            <SRow id="breeze_temperature" title={t('breeze.temperature')} desc={t('breeze.temperatureDesc')} className={rowStyles.row} control={preset('temperature', 0.1, 2, 0.05, t('breeze.default'))} />
-            <SRow id="breeze_top_k" title={t('breeze.topK')} desc={t('breeze.topKDesc')} className={rowStyles.row} control={preset('top_k', 1, 100, 1, t('breeze.default'))} />
-            <SRow id="breeze_seed" title={t('breeze.seed')} desc={t('breeze.seedDesc')} className={rowStyles.row} control={preset('seed', 0, 2 ** 31 - 1, 1, t('breeze.seedRandom'))} />
+          <div className={rowStyles.stack} data-breeze-advanced="">
+            <SRow tone="dark" id="breeze_temperature" title={t('breeze.temperature')} desc={t('breeze.temperatureDesc')} className={rowStyles.row} control={preset('temperature', 0.1, 2, 0.05, t('breeze.default'))} />
+            <SRow tone="dark" id="breeze_top_k" title={t('breeze.topK')} desc={t('breeze.topKDesc')} className={rowStyles.row} control={preset('top_k', 1, 100, 1, t('breeze.default'))} />
+            <SRow tone="dark" id="breeze_seed" title={t('breeze.seed')} desc={t('breeze.seedDesc')} className={rowStyles.row} control={preset('seed', 0, 2 ** 31 - 1, 1, t('breeze.seedRandom'))} />
           </div>
         </Fold>
       </div>

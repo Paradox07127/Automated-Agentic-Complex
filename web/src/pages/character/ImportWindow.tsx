@@ -208,7 +208,7 @@ function PackageView({ c, on, reading, onReplace, onFolder }: { c: Readable; on:
         </div>
         {a && (
           <section className={styles.sec}>
-            <PanelHead look="bar" title={t('importer.fields.who', { ta: pronounOf(genderOf(c)) })} />
+            <PanelHead title={t('importer.fields.who', { ta: pronounOf(genderOf(c)) })} />
             <p className={styles.persona}>{a.persona || NONE}</p>
           </section>
         )}

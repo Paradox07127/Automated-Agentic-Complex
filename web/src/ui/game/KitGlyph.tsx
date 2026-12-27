@@ -16,7 +16,6 @@ const PLAIN = {
   icon_profile_record_2: 'file',
   icon_jump_btn_character: 'radio',
   icon_setting_voicemanage: 'mic',
-  icon_hide: 'eye',
   ui_main_menu_option_btn: 'tune',
   icon_sns_chat_emoticon: 'user',
   icon_explore: 'bolt',

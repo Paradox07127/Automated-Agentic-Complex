@@ -16,6 +16,12 @@
   padding: var(--ef-sp-4) var(--ef-sp-8) var(--ef-sp-4) var(--ef-sp-12);
   background: var(--ef-k-foot);
   color: var(--ef-hud-ink);
+  transition: background-color var(--ef-dur-g-btn) linear;
+}
+
+/* A bar of nothing but the foot line shows only while a row has something to say; its room stays. */
+.bar:has(> .hint:only-child > [data-stub='SRowFoot']:empty) {
+  background: none;
 }
 
 .hint {

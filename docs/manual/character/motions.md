@@ -14,11 +14,10 @@ related: motion-graph, motion-generation, mmd, look-and-motion
 | 动作库 | 预览、导入、改名、删除 |
 | 开关 | 决定她平时做不做某个动作 |
 | 表情 | 预览她的表情 |
-| 生成 | 用一句话做新动作，见[动作生成](motion-generation.md) |
 
 窗口不够宽时，放不下的页签收在最右边的「+1」这类按钮里，点开再选。
 
-右边的「动作编排」是进阶功能，见[动作编排](motion-graph.md)。跳舞的动作不在这里，在[舞蹈](mmd.md)。
+右边的「动作编排」是进阶功能，见[动作编排](motion-graph.md)。跳舞的动作不在这里，在[舞蹈](mmd.md)。用一句话做新动作，在[生成](motion-generation.md)。
 
 ## 预览动作
 
@@ -36,7 +35,7 @@ related: motion-graph, motion-generation, mmd, look-and-motion
 
 ## 关掉不喜欢的动作
 
-1. 点「开关」。动作按对话、反应、待机、互动这些分组排好，点上面的分组名能跳过去。
+1. 点「开关」。动作按对话、反应、待机、招呼与回应这些分组排好。
 2. 鼠标停在一行上，底部会写它什么时候做。
 3. 关掉它。拨一下就存好了，不用再点保存。
 

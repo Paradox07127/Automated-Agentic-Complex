@@ -241,7 +241,7 @@ The blocks are in directory order. Each block has four lines: what it does, its 
 
 ### `pages/character/` (Operator)
 
-- Does: the character roster, looks and outfits, Operator Pack import, motions, voice, persona, settings and the MMD pane.
+- Does: the character roster, looks and outfits, Operator Pack import, motions, motion generation, video mocap, voice, persona, settings and the MMD pane.
 - Entry: `main.html#/character`; `order` 15, hotkey `⌘4`. The MMD pane mounts `MmdPage` from `pages/mmd`.
 - Data: agentd `/work`, `/motions/library` (`api.ts`), `/character/runtime` (`PackageImport.tsx`); per character `/characters/:id/binding` (`PersonaPane.tsx`), `/characters/:id/mod-settings` (`modSettingsTable.ts`), `/characters/:id/voice` (`VoicePane.tsx`), `/characters/:id/voice/breeze` and `/characters/:id/voice/references` (`BreezeVoice.tsx`), `/characters/:id/profile` (`Operator.tsx`), `/characters/:id/motion-graph` (`graph/graph.ts`); bridge `avatar.*`, `character.*`, `files.pickFile`, `settings.save`, `services.read`, `supervisor.restart`, `app.action`; `data/characterSwitch`, `data/diag`, `data/roster`, `data/runtimeSnapshot`, `data/settings`.
 - Tests: unit `character-*` (except `character-switch-reread`, which does not import this page), `char-*`, `motion-*`, `her-motions`, `head-strip`, `mod-settings`, `model-import`, `outfit-import`, `package-import`; e2e `character-chain`, `nav`; `e2e:smoke`.
@@ -290,10 +290,10 @@ The blocks are in directory order. Each block has four lines: what it does, its 
 
 ### `pages/mmd/`
 
-- Does: the MMD pane of the Operator page: stage preview, timeline, desktop play bar, dance library and the video mocap tab.
+- Does: the MMD pane of the Operator page: stage preview, timeline, desktop play bar and dance library.
 - Entry: no `route.ts`. `pages/character/Page.tsx` mounts `MmdPage`; the URL is `main.html#/character?pane=mmd`.
-- Data: bridge `mmd.list`, `mmd.detail`, `mmd.dropScan`, `mmd.scan`, `mmd.importScan`, `mmd.stopImport`, `mmd.setMedia`, `mmd.rename`, `mmd.remove`, `mmd.restore`, `mmd.onBake`, `mmd.pickScanAudio`, `avatar.playAction`, `avatar.stopAction`, `avatar.playPlaylist`, `avatar.stopPlaylist`, `avatar.playlistState`, `avatar.onActionProgress`, `avatar.preview`, `avatar.details`, `character.getPlaylist`, `character.setPlaylist`, `files.pickFile`, `mocap.startLive`, `mocap.stopLive`, `mocap.pushFrame`, `mocap.captureVideo`, `mocap.listSources`; agentd `/components` (`MocapTry.tsx`); `data/roster`.
-- Tests: unit `mmd-page`, `mmd-import`, `mocap`, `character-playlist`, `action-transport`; e2e that open it with `character?pane=mmd`: `light-text`, `overflow-guard`.
+- Data: bridge `mmd.list`, `mmd.detail`, `mmd.dropScan`, `mmd.scan`, `mmd.importScan`, `mmd.stopImport`, `mmd.setMedia`, `mmd.rename`, `mmd.remove`, `mmd.restore`, `mmd.onBake`, `mmd.pickScanAudio`, `avatar.playAction`, `avatar.stopAction`, `avatar.playPlaylist`, `avatar.stopPlaylist`, `avatar.playlistState`, `avatar.onActionProgress`, `avatar.preview`, `avatar.details`, `character.getPlaylist`, `character.setPlaylist`, `files.pickFile`; `data/roster`.
+- Tests: unit `mmd-page`, `mmd-import`, `character-playlist`, `action-transport`; e2e that open it with `character?pane=mmd`: `light-text`, `overflow-guard`.
 
 ### `pages/onboarding/` (First-Time Setup)
 

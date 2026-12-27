@@ -3,19 +3,29 @@ import { useTranslation } from 'react-i18next';
 import type { KitGlyphName } from '../../ui/game';
 import type { NavTarget } from '../../shell/nav';
 import { usePlugins } from '../../shell/plugins';
+import type { PluginId } from '../../../../protocol/plugins/plugins.generated.mts';
 import { offReason, switchRoute } from '../../shell/switches';
 import { RailCell } from './RailCell';
 import styles from './Rail.module.css';
 
-export type RailItem = 'overview' | 'look' | 'motion' | 'voice' | 'persona';
+export type RailItem = 'overview' | 'look' | 'motion' | 'generate' | 'mocap' | 'voice' | 'persona';
 
-const ITEMS: ReadonlyArray<{ id: RailItem; icon: KitGlyphName }> = [
+interface Item {
+  id: RailItem;
+  icon: KitGlyphName;
+}
+
+const ITEMS: readonly Item[] = [
   { id: 'overview', icon: 'charinfo_icon' },
   { id: 'look', icon: 'backpack_icon' },
   { id: 'motion', icon: 'icon_profile_barbell' },
+  { id: 'generate', icon: 'icon_explore' },
   { id: 'voice', icon: 'icon_profile_voice_2' },
   { id: 'persona', icon: 'icon_profile_record_2' },
 ];
+
+/** The sections a plug-in makes. Off, one is locked, and its page still opens: it says how to turn it on, and the saved motions stay the user's. */
+const PLUGIN: Partial<Record<RailItem, PluginId>> = { generate: 'motion_generation', mocap: 'motion_capture' };
 
 interface RailProps {
   value: RailItem | 'mmd';
@@ -27,12 +37,16 @@ interface RailProps {
 
 export function Rail({ value, sub, onGo, onMmd, onCurrent }: RailProps) {
   const { t } = useTranslation(['character', 'common']);
-  const dance = usePlugins().dance;
+  const plugins = usePlugins();
+  const { dance } = plugins;
+  const locked = (id: PluginId | undefined) => (id && !plugins[id] ? offReason(id) : undefined);
   const mmd: NavTarget = dance ? { page: 'character', pane: 'mmd' } : switchRoute('dance');
   const label: Record<RailItem, string> = {
     overview: t('common:nav.overview'),
     look: t('common:nav.appearance'),
     motion: t('common:nav.motions'),
+    generate: t('common:nav.generate'),
+    mocap: t('common:nav.mocap'),
     voice: t('common:nav.voice'),
     persona: t('persona.title'),
   };
@@ -57,25 +71,28 @@ export function Rail({ value, sub, onGo, onMmd, onCurrent }: RailProps) {
     ro.observe(rail);
     return () => ro.disconnect();
   }, [names]);
+  const cell = (x: Item) => (
+    <RailCell
+      key={x.id}
+      label={label[x.id]}
+      icon={x.icon}
+      dormant={locked(PLUGIN[x.id])}
+      current={x.id === value}
+      onClick={() => (x.id !== value || sub ? onGo(x.id) : onCurrent?.())}
+    />
+  );
   return (
     <nav ref={nav} className={styles.rail} data-g="menu" aria-label={t('rail.label')} data-guide="char-sections">
-      {ITEMS.map((x) => (
-        <RailCell
-          key={x.id}
-          label={label[x.id]}
-          icon={x.icon}
-          current={x.id === value}
-          onClick={() => (x.id !== value || sub ? onGo(x.id) : onCurrent?.())}
-        />
-      ))}
+      {ITEMS.map(cell)}
       <i className={styles.ruler} aria-hidden="true" />
       <RailCell
         label={t('common:nav.dance')}
         icon="icon_jump_btn_character"
-        dormant={dance ? undefined : offReason('dance')}
+        dormant={locked('dance')}
         current={value === 'mmd'}
         onClick={() => (value === 'mmd' ? onCurrent?.() : onMmd?.(mmd))}
       />
+      {cell({ id: 'mocap', icon: 'icon_common_live' })}
     </nav>
   );
 }

@@ -173,8 +173,8 @@
         "note": "Moves across the full-screen layer"
       },
       "touch": {
-        "name": "Interaction",
-        "note": "Plays on cursor interaction"
+        "name": "Greetings & Responses",
+        "note": "Plays when greeting, responding or finishing a task"
       },
       "battle": {
         "name": "Showcase",

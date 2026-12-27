@@ -20,21 +20,13 @@ export function Panel(p: PanelProps) {
   const { t } = useTranslation('character');
   const ref = useRef<HTMLElement>(null);
   const compact = useCompactScene(ref);
-  const body = <CompactProvider value={compact}>{p.children}</CompactProvider>;
+  const tabbed = 'tabs' in p;
   return (
-    <section ref={ref} className={styles.panel} data-g="detail" data-switch="panel" aria-label={'label' in p ? p.label : undefined}>
-      {'label' in p ? (
-        <div className={styles.body} data-pane={p.pane}>
-          {body}
-        </div>
-      ) : (
-        <>
-          <GameTabs label={t('panel.tabs')} tabs={p.tabs} value={p.value} onChange={p.onTab} />
-          <div className={styles.body} data-pane={p.pane} role="tabpanel" aria-label={p.tabs.find((x) => x.id === p.value)?.label}>
-            {body}
-          </div>
-        </>
-      )}
+    <section ref={ref} className={styles.panel} data-g="detail" data-switch="panel" aria-label={tabbed ? undefined : p.label}>
+      {tabbed && <GameTabs label={t('panel.tabs')} tabs={p.tabs} value={p.value} onChange={p.onTab} />}
+      <div className={styles.body} data-pane={p.pane} role={tabbed ? 'tabpanel' : undefined} aria-label={tabbed ? p.tabs.find((x) => x.id === p.value)?.label : undefined}>
+        <CompactProvider value={compact}>{p.children}</CompactProvider>
+      </div>
     </section>
   );
 }

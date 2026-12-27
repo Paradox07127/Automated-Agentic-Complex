@@ -119,7 +119,7 @@
   flex: none;
 }
 
-/* A tab's sections in the panel. */
+/* The library in the panel. */
 .lib {
   display: flex;
   flex-direction: column;
@@ -168,10 +168,6 @@
   flex: none;
   max-height: 45%;
   overflow: hidden auto;
-}
-
-.lib[hidden] {
-  display: none;
 }
 
 .why {

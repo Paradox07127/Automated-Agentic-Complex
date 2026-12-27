@@ -241,7 +241,7 @@ scripts/    i18n.mjs  i18n-types.mjs  route-contract.ts
 
 ### `pages/character/`（角色）
 
-- 作用：角色名册、外观和服装、角色包导入、动作、语音、人设、设置和 MMD 面板。
+- 作用：角色名册、外观和服装、角色包导入、动作、动作生成、视频动捕、语音、人设、设置和 MMD 面板。
 - 入口：`main.html#/character`；`order` 15，快捷键 `⌘4`。MMD 面板挂 `pages/mmd` 的 `MmdPage`。
 - 数据：agentd `/work`、`/motions/library`（`api.ts`）、`/character/runtime`（`PackageImport.tsx`）；每个角色的 `/characters/:id/binding`（`PersonaPane.tsx`）、`/characters/:id/mod-settings`（`modSettingsTable.ts`）、`/characters/:id/voice`（`VoicePane.tsx`）、`/characters/:id/voice/breeze` 和 `/characters/:id/voice/references`（`BreezeVoice.tsx`）、`/characters/:id/profile`（`Operator.tsx`）、`/characters/:id/motion-graph`（`graph/graph.ts`）；桥 `avatar.*`、`character.*`、`files.pickFile`、`settings.save`、`services.read`、`supervisor.restart`、`app.action`；`data/characterSwitch`、`data/diag`、`data/roster`、`data/runtimeSnapshot`、`data/settings`。
 - 测试：单测 `character-*`（`character-switch-reread` 除外，它不导入本页）、`char-*`、`motion-*`、`her-motions`、`head-strip`、`mod-settings`、`model-import`、`outfit-import`、`package-import`；e2e `character-chain`、`nav`；`e2e:smoke`。
@@ -290,10 +290,10 @@ scripts/    i18n.mjs  i18n-types.mjs  route-contract.ts
 
 ### `pages/mmd/`
 
-- 作用：角色页的 MMD 面板：舞台预览、时间线、桌面播放条、舞蹈库和视频动捕页签。
+- 作用：角色页的 MMD 面板：舞台预览、时间线、桌面播放条、舞蹈库。
 - 入口：没有 `route.ts`。`pages/character/Page.tsx` 挂 `MmdPage`，URL 是 `main.html#/character?pane=mmd`。
-- 数据：桥 `mmd.list`、`mmd.detail`、`mmd.dropScan`、`mmd.scan`、`mmd.importScan`、`mmd.stopImport`、`mmd.setMedia`、`mmd.rename`、`mmd.remove`、`mmd.restore`、`mmd.onBake`、`mmd.pickScanAudio`、`avatar.playAction`、`avatar.stopAction`、`avatar.playPlaylist`、`avatar.stopPlaylist`、`avatar.playlistState`、`avatar.onActionProgress`、`avatar.preview`、`avatar.details`、`character.getPlaylist`、`character.setPlaylist`、`files.pickFile`、`mocap.startLive`、`mocap.stopLive`、`mocap.pushFrame`、`mocap.captureVideo`、`mocap.listSources`；agentd `/components`（`MocapTry.tsx`）；`data/roster`。
-- 测试：单测 `mmd-page`、`mmd-import`、`mocap`、`character-playlist`、`action-transport`；e2e 用 `character?pane=mmd` 打开它：`light-text`、`overflow-guard`。
+- 数据：桥 `mmd.list`、`mmd.detail`、`mmd.dropScan`、`mmd.scan`、`mmd.importScan`、`mmd.stopImport`、`mmd.setMedia`、`mmd.rename`、`mmd.remove`、`mmd.restore`、`mmd.onBake`、`mmd.pickScanAudio`、`avatar.playAction`、`avatar.stopAction`、`avatar.playPlaylist`、`avatar.stopPlaylist`、`avatar.playlistState`、`avatar.onActionProgress`、`avatar.preview`、`avatar.details`、`character.getPlaylist`、`character.setPlaylist`、`files.pickFile`；`data/roster`。
+- 测试：单测 `mmd-page`、`mmd-import`、`character-playlist`、`action-transport`；e2e 用 `character?pane=mmd` 打开它：`light-text`、`overflow-guard`。
 
 ### `pages/onboarding/`（首次设置）
 

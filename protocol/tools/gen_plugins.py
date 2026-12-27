@@ -10,7 +10,7 @@ from emit import TEXT, TEXTS, repeated, run, strict, table  # noqa: E402
 
 MANIFEST = "protocol/plugins/plugins.json"
 # Where an entry is; its words are the web's settings:featureBoard.entry.<id>.<key>.
-PLACES = ("chat", "memory", "home", "tasks", "dailyReport", "operator", "settings", "dance", "palette", "ring", "dock",
+PLACES = ("chat", "memory", "home", "tasks", "dailyReport", "operator", "settings", "palette", "ring", "dock",
           "quick", "hotkey", "topbar", "elsewhere")
 SHAPE = {"type": "array", "items": strict(
     id=TEXT, default={"type": "boolean"},

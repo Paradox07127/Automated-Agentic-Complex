@@ -7,16 +7,6 @@
   min-width: 0;
 }
 
-.rows {
-  display: flex;
-  flex-direction: column;
-  gap: var(--ef-sp-8);
-  min-width: 0;
-  padding: var(--ef-sp-8) var(--ef-sp-8) var(--ef-sp-8);
-  background: color-mix(in srgb, var(--ef-canvas) 92%, transparent);
-  color: var(--ef-text-1);
-}
-
 /* The control column is only as wide as its switch or segments, so a description keeps one line where it fits;
    where it still does not, it wraps (SRow's `-desc`) instead of ending in an ellipsis. */
 .rows .row[data-stub='SRow'] {
@@ -79,9 +69,8 @@
 .source {
   display: flex;
   flex-direction: column;
+  align-items: flex-start;
   gap: var(--ef-sp-4);
-  padding: var(--ef-sp-6);
-  background: color-mix(in srgb, var(--ef-canvas) 60%, transparent);
 }
 
 .thumb {

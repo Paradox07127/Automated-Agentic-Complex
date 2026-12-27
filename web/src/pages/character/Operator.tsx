@@ -10,8 +10,6 @@ import type { CharacterProfile } from '../../domain';
 import { FullWindow, PageHeaderSlot } from '../../shell/headerSlot';
 import { navigate } from '../../shell/nav';
 import { useDiagState } from '../../data/diag';
-import { usePlugins } from '../../shell/plugins';
-import { offReason } from '../../shell/switches';
 import { Skel } from '../../ui';
 import { KitGlyph, type GameTab } from '../../ui/game';
 import { useCharEntrance, useDrawer, useSwitchFade } from './charMotion';
@@ -24,6 +22,7 @@ import { ExpressionList } from './ExpressionList';
 import { GenerateTry } from './GenerateTry';
 import { LookPane, useModTable, type LookTab } from './LookPane';
 import { Manage } from './Manage';
+import { MocapTry } from './MocapTry';
 import { MotionSwitches, MotionTable } from './MotionTable';
 import { Panel } from './Panel';
 import { PersonaPane } from './PersonaPane';
@@ -75,7 +74,7 @@ export interface OperatorProps {
   motionRow?: string;
   /** The persona field the address opens to edit. */
   personaOpen?: string | null;
-  motionView?: 'generate' | 'switches';
+  motionView?: 'switches';
   voiceTab?: 'cfg';
   toast: Toast;
   ask: (spec: ConfirmSpec) => void;
@@ -87,11 +86,11 @@ export interface OperatorProps {
   onScene?: (s: SceneReport) => void;
 }
 
-const PANES = ['overview', 'manage', 'motion', 'look', 'voice', 'persona'] as const;
+const PANES = ['overview', 'manage', 'motion', 'generate', 'mocap', 'look', 'voice', 'persona'] as const;
 export type Pane = (typeof PANES)[number];
 export const isPane = (v: string | null): v is Pane => PANES.some((x) => x === v);
 
-type MotionTab = 'motion' | 'switches' | 'expression' | 'generate';
+type MotionTab = 'motion' | 'switches' | 'expression';
 
 const NO_ACTIONS: AvatarAction[] = [];
 
@@ -135,7 +134,6 @@ export function Operator(p: OperatorProps) {
   const look = useLook();
   useRosterFollowsLook(look.id);
   const importState = useImportState();
-  const plugins = usePlugins();
   const { data: doing } = useDiagState({ refetchInterval: 5_000, select: bodyDoing });
   const pane = p.pane ?? 'motion';
   const [lookTab, setLookTab] = useState<LookTab>('look');
@@ -206,9 +204,9 @@ export function Operator(p: OperatorProps) {
   const profile = useQuery({ queryKey: ['character', 'profile', p.current], queryFn: () => get<CharacterProfileResponse>(`/characters/${seg(p.current)}/profile`), enabled: overview && p.current !== '' }).data ?? null;
   const mods = Object.hasOwn(modTable.looks, lookId) ? modTable.looks[lookId] : undefined;
   const modTab = mods != null || modTable.failed != null;
-  const lt = (lookTab === 'mod' && !modTab) || (lookTab === 'weapon' && weaponShown === undefined) ? 'look' : lookTab;
-  // A pick goes when the character or the tab changes: the bar never plays another character's motion.
-  const onGenerate = pane === 'motion' && motionTab === 'generate';
+  const lt = lookTab === 'mod' && !modTab ? 'look' : lookTab;
+  // A pick goes when the character or the section changes: the bar never plays another character's motion.
+  const onGenerate = pane === 'generate';
   if (herPick && (herPick.character !== p.current || !onGenerate)) setHerPick(null);
   const her = onGenerate && herPick?.character === p.current ? herPick : null;
   const herWhy = p.offline ? t('shared.notRunning') : switching ? t('shared.switchLock') : her ? null : t('preview.noPick');
@@ -230,14 +228,12 @@ export function Operator(p: OperatorProps) {
     at === 'look'
       ? [
           { id: 'look', label: t('operator.tab.outfits'), icon: 'backpack_icon' },
-          ...(weaponShown !== undefined ? [{ id: 'weapon', label: t('operator.tab.weapon'), icon: 'icon_hide' as const }] : []),
           ...(modTab ? [{ id: 'mod', label: t('operator.tab.mods'), icon: 'ui_main_menu_option_btn' as const }] : []),
         ]
       : [
           { id: 'motion', label: t('operator.tab.library'), icon: 'icon_profile_barbell' },
           { id: 'switches', label: t('operator.tab.switches'), icon: 'ui_main_menu_option_btn' },
           { id: 'expression', label: t('common:nav.expressions'), icon: 'icon_sns_chat_emoticon' },
-          { id: 'generate', label: t('common:nav.generate'), icon: 'icon_explore', dormant: plugins.motion_generation ? undefined : offReason('motion_generation') },
         ];
   const tab = pane === 'look' ? lt : pane === 'motion' ? motionTab : pane;
   const onTab = (id: string) => {
@@ -307,10 +303,6 @@ export function Operator(p: OperatorProps) {
       label: t('common:nav.expressions'),
       node: <ExpressionList character={p.current} playing={playingFacial} onPlaying={(id) => setFacial({ character: p.current, id })} toast={p.toast} />,
     },
-    generate: {
-      label: t('operator.generate'),
-      node: <GenerateTry character={p.current} toast={p.toast} stamp={herPlays} selected={her?.id ?? null} onSelect={(x) => setHerPick(x && { character: p.current, ...x })} onTable={(id) => (setSel(id), setMotionTab('motion'), go({ pane: 'motion', row: id }))} />,
-    },
   };
 
   useSectionSwitch(at, opRef);
@@ -319,8 +311,20 @@ export function Operator(p: OperatorProps) {
     <VoicePane character={p.current} toast={p.toast} tab={p.voiceTab} />
   ) : pane === 'persona' ? (
     <PersonaPane character={p.current} toast={p.toast} open={p.personaOpen} />
+  ) : pane === 'generate' ? (
+    <Panel label={t('operator.generate')} pane={pane}>
+      <section className={styles.motions}>
+        <GenerateTry character={p.current} toast={p.toast} stamp={herPlays} selected={her?.id ?? null} onSelect={(x) => setHerPick(x && { character: p.current, ...x })} onTable={(id) => (setSel(id), setMotionTab('motion'), go({ pane: 'motion', row: id }))} />
+      </section>
+    </Panel>
+  ) : pane === 'mocap' ? (
+    <Panel label={t('common:nav.mocap')} pane={pane}>
+      <section className={styles.motions}>
+        <MocapTry character={p.current} />
+      </section>
+    </Panel>
   ) : (
-    <Panel tabs={tabs} value={tab} onTab={onTab} pane={pane}>
+    <Panel {...(tabs.length > 1 ? { tabs, value: tab, onTab } : { label: t('common:nav.appearance') })} pane={pane}>
       {pane === 'motion' && (
         // Stays mounted, hidden, under the pane's other tabs: a return to 动作表 does not build every row again.
         <section className={styles.motions} aria-label={t('operator.tab.library')} hidden={motionTab !== 'motion'}>
@@ -423,7 +427,7 @@ export function Operator(p: OperatorProps) {
       />
       {isBare && <FullWindow deco="page" />}
       {overview && !manage && (
-        <CharKeys {...who} onManage={() => go({ pane: 'manage' })} run={packageRun} bare={isBare} onBare={setBare} onPersona={ch && (() => go({ pane: 'persona' }))} name={ch?.name} en={ch?.en} />
+        <CharKeys {...who} onManage={() => go({ pane: 'manage' })} run={packageRun} bare={isBare} onBare={setBare} name={ch?.name} en={ch?.en} />
       )}
       {manage && (
         <Manage {...who} onBack={() => go({})} backoff={p.backoff} hidden={hidden} failure={p.avatarFailure ?? null} onRestart={wake.onClick} onImport={p.onImportPackage} picking={p.importPicking} onRebuild={p.onRebuild} onRemove={p.onRemovePackage} onExport={p.onExportPackage} run={packageRun} unloadable={cantLoad} />

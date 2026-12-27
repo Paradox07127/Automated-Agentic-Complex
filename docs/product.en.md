@@ -125,8 +125,8 @@ The **Operator** page (`⌘4` / `Ctrl+4`) shows a top head strip for rapid switc
 - **Appearance**: switch built-in outfits, import EFMI appearance mods, and toggle individual parts and colors live.
 - **Motions**: browse, preview in live 3D (when the Operator view is connected), and toggle Operator motions and expressions.
   - **Import**: import VMD, BVH, glTF, GLB, VRMA, FBX, and motion ZIP archives (or drag a `.vmd` onto the desktop Operator for the Dance Library, or a `.bvh` / `.vrma` to import it as an Operator motion). See [Importing external motion](guides/motion-import.en.md).
-  - **Generate** (requires the **Motion Generation** plug-in): test text-to-motion synthesis live. See [External motion generation service](architecture/motion-provider.en.md).
   - **Motion editor**: inspect and edit motion orchestration chains.
+- **Generate** (requires the **Motion Generation** plug-in): test text-to-motion synthesis live. See [External motion generation service](architecture/motion-provider.en.md).
 - **Voice**: play her fixed lines or any line you type; on the **Voice Style** tab, check voice status and adjust per-Operator loudness compensation.
 - **Dance** (shown when the Operator view is available):
   - **Dance Library**: shared across all Operators; supports multi-file MMD project import (body, facial/lip-sync, camera VMD, and audio with `[fN]` offset alignment), audio swapping, renaming, deletion, per-Operator setlists, and in-place or centered fullscreen playback.

@@ -19,7 +19,7 @@
   flex: none;
 }
 
-/* 动作开关: the section chips, the rows scrolling under them, the foot line at the bottom of the pane. */
+/* 动作开关: the rows scrolling, the foot line at the bottom of the pane. */
 .sw {
   display: flex;
   flex: 1;
@@ -28,13 +28,7 @@
   min-height: 0;
 }
 
-.chips {
-  flex: none;
-}
-
-/* Positioned: a section's offsetTop, which the chips jump to, counts from here. */
 .rules {
-  position: relative;
   display: flex;
   flex: 1;
   flex-direction: column;

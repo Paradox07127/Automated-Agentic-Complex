@@ -1,13 +1,8 @@
-/* 角色页「模组开关」: the rows of a category under its title, on a plate that keeps them readable over the preview. */
+/* 角色页「模组开关」: the rows of a category under its title. */
 .group {
   flex: none;
   min-width: 0;
   margin-top: var(--ef-sp-8);
-}
-
-.rows {
-  background: color-mix(in srgb, var(--ef-canvas) 92%, transparent);
-  color: var(--ef-text-1);
 }
 
 /* The mod menu's picture of the setting, before its title. */

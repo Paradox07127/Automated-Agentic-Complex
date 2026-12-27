@@ -71,7 +71,7 @@ const opened = async (label: string) => {
   await act(async () => void fireEvent.click(screen.getByRole('button', { name: `编辑「${label}」` })));
   return screen.getByRole('textbox', { name: label });
 };
-/** Opens the ··· menu of a field (its row key) or of a catchphrase (its capsule). */
+/** Opens the ··· menu of a field (its row key) or of a catchphrase (its row). */
 const more = async (el: HTMLElement) => {
   await act(async () => void fireEvent.click(within(el).getByRole('button', { name: /更多操作$/ })));
 };
@@ -80,9 +80,9 @@ const restore = async (key: string) => {
   await more(row(key));
   await act(async () => void fireEvent.click(screen.getByRole('menuitem', { name: '恢复角色包原文' })));
 };
-/** The catchphrase capsules, without 添加口头禅. */
-const capsules = () => [...row('catchphrases').querySelectorAll<HTMLElement>('[data-stub="PhraseRow"]:not([data-add])')];
-const phrases = () => capsules().map((c) => c.querySelector('b')?.textContent);
+/** The catchphrases' rows. */
+const lines = () => [...row('catchphrases').querySelectorAll<HTMLElement>('[data-phrase]')];
+const phrases = () => lines().map((c) => c.querySelector('span[title]')?.textContent);
 
 afterEach(() => {
   cleanup();
@@ -125,14 +125,14 @@ describe('角色 › 设定', () => {
     await waitFor(() => expect(puts().at(-1)).toEqual({ persona: null }));
   });
 
-  it('lists 口头禅 as capsules under the fields and saves the whole list after a phrase changes, is added or is removed', async () => {
+  it('lists 口头禅 under the fields and saves the whole list after a phrase changes, is added or is removed', async () => {
     await open();
-    expect(capsules().map((c) => [...c.children].slice(0, 2).map((x) => x.textContent))).toEqual([['嗯！', '同意的时候。']]);
-    await more(capsules()[0]!);
+    expect(lines().map((c) => [c.querySelector('span[title]'), c.querySelector('small')].map((x) => x?.textContent))).toEqual([['嗯！', '同意的时候。']]);
+    await more(lines()[0]!);
     await act(async () => void fireEvent.click(screen.getByRole('menuitem', { name: '编辑' })));
     await edit(screen.getByRole('textbox', { name: '口头禅 1' }), '好！');
     await waitFor(() => expect(puts().at(-1)).toEqual({ persona: { overrides: { catchphrases: [{ phrase: '好！', when: '同意的时候。' }] } } }));
-    await act(async () => void fireEvent.click(within(row('catchphrases')).getByRole('button', { name: '＋ 添加口头禅' })));
+    await act(async () => void fireEvent.click(within(row('catchphrases')).getByRole('button', { name: '添加口头禅' })));
     const phrase = screen.getByRole('textbox', { name: '口头禅 2' });
     const when = screen.getByRole('textbox', { name: '口头禅 2 使用场景' });
     // Moving from the phrase to its time keeps it open and saves nothing yet.
@@ -145,7 +145,7 @@ describe('角色 › 设定', () => {
     await waitFor(() =>
       expect(puts().at(-1)).toEqual({ persona: { overrides: { catchphrases: [{ phrase: '好！', when: '同意的时候。' }, { phrase: '前辈', when: '他答应以后。' }] } } }),
     );
-    await more(capsules()[0]!);
+    await more(lines()[0]!);
     await act(async () => void fireEvent.click(screen.getByRole('menuitem', { name: '删除口头禅 1' })));
     await waitFor(() => expect(puts().at(-1)).toEqual({ persona: { overrides: { catchphrases: [{ phrase: '前辈', when: '他答应以后。' }] } } }));
   });
@@ -205,7 +205,7 @@ describe('角色 › 设定', () => {
 
   it('reopens a changed 口头禅 with what was typed when its save fails', async () => {
     const failed = await openFailing();
-    await more(capsules()[0]!);
+    await more(lines()[0]!);
     await act(async () => void fireEvent.click(screen.getByRole('menuitem', { name: '编辑' })));
     await edit(screen.getByRole('textbox', { name: '口头禅 1' }), '好！');
     await failed();
@@ -216,10 +216,10 @@ describe('角色 › 设定', () => {
     let release = () => {};
     const held = new Promise<void>((r) => (release = r));
     const failed = await openFailing(held);
-    await more(capsules()[0]!);
+    await more(lines()[0]!);
     await act(async () => void fireEvent.click(screen.getByRole('menuitem', { name: '编辑' })));
     await edit(screen.getByRole('textbox', { name: '口头禅 1' }), '好！');
-    await act(async () => void fireEvent.click(within(row('catchphrases')).getByRole('button', { name: '＋ 添加口头禅' })));
+    await act(async () => void fireEvent.click(within(row('catchphrases')).getByRole('button', { name: '添加口头禅' })));
     await act(async () => void fireEvent.change(screen.getByRole('textbox', { name: '口头禅 2' }), { target: { value: '新的一句' } }));
     await act(async () => release());
     await failed();

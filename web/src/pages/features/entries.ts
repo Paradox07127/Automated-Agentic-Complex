@@ -19,7 +19,7 @@ export interface FeatureEntry {
 }
 
 /** Pages take their nav name; the desktop and shell places their own. */
-const PAGES: ReadonlySet<string> = new Set(['chat', 'memory', 'home', 'tasks', 'dailyReport', 'operator', 'settings', 'dance']);
+const PAGES: ReadonlySet<string> = new Set(['chat', 'memory', 'home', 'tasks', 'dailyReport', 'operator', 'settings']);
 
 const placeText = (p: string) => (PAGES.has(p) ? tKey(`common:nav.${p as 'chat'}`) : tKey(`settings:featureBoard.place.${p as 'palette'}`));
 

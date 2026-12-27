@@ -12,7 +12,7 @@ import { usePlugins } from '../../shell/plugins';
 import { offReason } from '../../shell/switches';
 import { toast } from '../../shell/toast';
 import { Btn, InfoTip, Menu, Pill, ReadIssue, SearchField } from '../../ui';
-import { FootBar, GameSeg, LoadBar, type GameTab } from '../../ui/game';
+import { FootBar, GameSeg, LoadBar } from '../../ui/game';
 import { usePageParams } from '../../shell/feedback';
 import { HeadStrip } from '../character/HeadStrip';
 import opStyles from '../character/Operator.module.css';
@@ -36,7 +36,6 @@ import { ImportDialog } from './ImportDialog';
 import { Inspector } from './Inspector';
 import { found, Library, notPlayable } from './Library';
 import { MediaDialog } from './MediaDialog';
-import { MocapTry } from './MocapTry';
 import { Setlist } from './Setlist';
 import { Status, type StatusLine } from './Status';
 import { Timeline } from './Timeline';
@@ -45,13 +44,6 @@ import { useSetlist } from './useSetlist';
 import styles from './Page.module.css';
 
 const NO_ROSTER: CharacterEntry[] = [];
-
-type MmdTab = 'library' | 'mocap';
-
-const TABS: Array<Omit<GameTab, 'label'> & { id: MmdTab }> = [
-  { id: 'library', icon: 'radio' },
-  { id: 'mocap', icon: 'g-shot' },
-];
 
 export interface MmdShell {
   /** The head a switch runs to; '' locks every head (a switch from the tray). */
@@ -151,15 +143,6 @@ export function MmdPage({ shell }: { shell: MmdShell }) {
     setLanded(linked);
     if (linked) setSel(linked);
   }
-  // A link's tab (`?view=mocap`) opens when the page opens and when a new link lands.
-  const linkedTab = params.get('view');
-  const [tab, setTab] = useState<MmdTab>(linkedTab === 'mocap' ? 'mocap' : 'library');
-  const [tabLanded, setTabLanded] = useState(linkedTab);
-  if (linkedTab !== tabLanded) {
-    setTabLanded(linkedTab);
-    setTab(linkedTab === 'mocap' ? 'mocap' : 'library');
-  }
-  const lib = tab === 'library';
   // A narrow scene draws the panel as a drawer over the stage: the lit MMD rail cell opens and closes it.
   const [drawer, setDrawer] = useState(true);
   const opRef = useRef<HTMLDivElement>(null);
@@ -197,7 +180,7 @@ export function MmdPage({ shell }: { shell: MmdShell }) {
   const why = picked ? notPlayable(picked, current) : null;
   const playable = picked != null && why == null;
   const playableIds = useMemo(() => new Set(entries.filter((e) => e.failed[current] === undefined).map((e) => e.id)), [list.data, dance, ch == null, current]);
-  const setlist = useSetlist(current, playableIds, lib && dance && !offline && !switching);
+  const setlist = useSetlist(current, playableIds, dance && !offline && !switching);
   const listOff = playOff ?? setlist.off;
   // Only the dance the desktop plays: her reports, 4 a second, draw the timeline alone.
   const [deskId, setDeskId] = useState<string | null>(null);
@@ -317,7 +300,7 @@ export function MmdPage({ shell }: { shell: MmdShell }) {
   const cannot = picked && why != null ? t('page.notPlayable', { title: picked.title, why }) : null;
 
   return (
-    <div ref={opRef} className={`${opStyles.op} ${styles.page}`} data-page="mmd" data-view="mmd" data-panel="wide" data-deck={(lib && entries.length > 0) || undefined} data-drawer={drawer ? undefined : 'closed'} data-theme="light">
+    <div ref={opRef} className={`${opStyles.op} ${styles.page}`} data-page="mmd" data-view="mmd" data-panel="wide" data-deck={entries.length > 0 || undefined} data-drawer={drawer ? undefined : 'closed'} data-theme="light">
       <ReadIssue shell q={list} what={t('reads.library')} />
       {/* The stage says that the dance is being made, which this read waits for too. */}
       {(!picked || bakes[picked.id] === undefined) && <ReadIssue shell q={detailQ} what={t('reads.detail')} />}
@@ -330,16 +313,16 @@ export function MmdPage({ shell }: { shell: MmdShell }) {
           <div className={styles.left}>
             <Stage
               character={current}
-              action={lib && playable && !desk ? picked.id : undefined}
-              making={picked && lib ? (bakes[picked.id] ?? null) : null}
+              action={playable && !desk ? picked.id : undefined}
+              making={picked ? (bakes[picked.id] ?? null) : null}
               request={request}
               loop={loop}
               blocked={offline || switching}
               why={ch ? (offline ? t('page.processDown') : switching ? t('page.switching') : null) : null}
-              desk={lib && desk}
+              desk={desk}
               failure={failedSwitch ? { text: t('page.switchFailed', { name: failedSwitch.target.name, reason: failedSwitch.reason }), onRetry: shell.onRetry, onDismiss: shell.onDismiss } : null}
             />
-            {lib && picked && (
+            {picked && (
               <div className={styles.tlAt} data-theme="dark">
                 <DeskTimeline
                   entry={picked}
@@ -349,7 +332,7 @@ export function MmdPage({ shell }: { shell: MmdShell }) {
                 />
               </div>
             )}
-            {lib && entries.length > 0 && (
+            {entries.length > 0 && (
               <div className={styles.deskAt} data-theme="dark">
                 <FootBar
                   look="desk"
@@ -379,15 +362,15 @@ export function MmdPage({ shell }: { shell: MmdShell }) {
               </div>
             )}
           </div>
-          <Panel tabs={TABS.map((x) => ({ ...x, label: t(x.id === 'library' ? 'page.tabLibrary' : 'page.tabMocap') }))} value={tab} onTab={(id) => setTab(id as MmdTab)} pane="mmd">
-            {lib && !dance && (
+          <Panel label={t('common:nav.dance')} pane="mmd">
+            {!dance && (
               <section className={styles.lib} aria-label={t('page.libraryAria')}>
                 <Off plugin="dance" title={t('plugins:dance')} reason={offReason('dance')}>
                   {null}
                 </Off>
               </section>
             )}
-            {lib && dance && (
+            {dance && (
               <div className={styles.shelf}>
                 <section className={styles.lib} aria-label={t('page.libraryAria')}>
                   {noCharacter ? (
@@ -437,10 +420,6 @@ export function MmdPage({ shell }: { shell: MmdShell }) {
                 )}
               </div>
             )}
-            {/* Kept mounted under 舞蹈库 so a capture still running lands its clip here. */}
-            <section className={styles.lib} aria-label={t('page.tabMocap')} hidden={lib}>
-              {noCharacter ? <p className={styles.why}>{noCharacter}</p> : <MocapTry character={current} hidden={lib} />}
-            </section>
           </Panel>
         </>
       )}

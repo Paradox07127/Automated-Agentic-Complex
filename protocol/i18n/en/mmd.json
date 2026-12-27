@@ -1,7 +1,5 @@
 {
   "page": {
-    "tabLibrary": "Dance Library",
-    "tabMocap": "Video Motion Capture",
     "noOperators": "No Operators available",
     "loadingOperator": "Loading the Operator",
     "processDown": "The Operator view isn’t running",

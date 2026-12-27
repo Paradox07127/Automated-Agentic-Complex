@@ -50,7 +50,7 @@ The app keeps your token when you select "Off" or "Built-In". It reuses the toke
 
 ## Generate a motion
 
-1. Open [Operator › Motions](app:character/motion) and click the "Generate" tab.
+1. Open [Operator › Generate](app:character/generate). While the feature is off, this cell on the right has a lock; its page says how to turn it on.
 2. Describe the motion in Chinese, Japanese or English, in up to 300 characters, and click "Generate".
 3. When it's ready, the preview on the left plays it once. If you don't like it, change the description, or click "Regenerate".
 4. To see her do it on the desktop, click "Desktop Preview" at the bottom.

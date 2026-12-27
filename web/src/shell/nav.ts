@@ -36,14 +36,14 @@ export type NavTarget =
   | { page: 'home'; focus?: string }
   /** 消息, or with `tab` 更新; `sel`: a release's tag, opens that mail. */
   | { page: 'inbox'; tab?: 'updates'; sel?: string; focus?: string }
-  /** `pane: 'mmd'`: `sel` the dance (an `mmd_` id) to select, `view: 'mocap'` opens 视频动捕. */
-  | { page: 'character'; pane?: 'motion' | 'chain' | 'look' | 'voice' | 'manage' | 'mmd' | 'persona'; row?: string; sel?: string; view?: 'mocap' | 'generate'; focus?: string }
+  /** `pane: 'mmd'`: `sel` the dance (an `mmd_` id) to select. */
+  | { page: 'character'; pane?: 'motion' | 'generate' | 'mocap' | 'chain' | 'look' | 'voice' | 'manage' | 'mmd' | 'persona'; row?: string; sel?: string; focus?: string }
   | {
       page: 'diag';
-      tab?: 'overview' | 'turns' | 'logs';
-      /** Overview row (`agentd`, `avatar`, `voice`) or `usage` (model calls). */
+      tab?: 'overview' | 'usage' | 'errors' | 'turns' | 'logs';
+      /** A service of 总览 or 错误: its row's, process's, service's or plug-in's id; `usage` without a tab: 发言与用量. */
       item?: string;
-      /** A turn_id or trace_id: 对话轮次 opens it, the overview its error record. */
+      /** A turn_id or trace_id: 对话轮次 opens it, without a tab 错误 its record. */
       turn?: string;
       /** 日志: the log source. */
       src?: string;

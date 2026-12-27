@@ -4,7 +4,6 @@ import { useTranslation } from 'react-i18next';
 import { getBridge, type ModSettingValues } from '../../bridge';
 import { Btn, Chips, ReadIssue, SecHead, SRow } from '../../ui';
 import { FootBar } from '../../ui/game';
-import { useAppTheme } from './useAppTheme';
 import type { Toast } from '../../shell/feedback';
 import { settled } from '../../shell/toast';
 import { shellReason } from '../../domain/errorText';
@@ -57,7 +56,6 @@ const valuesQuery = (character: string) => ({
 export function ModSettings({ character, appearance: { id }, settings, ro, toast }: ModSettingsProps) {
   const { t } = useTranslation(['character', 'common']);
   const qc = useQueryClient();
-  const theme = useAppTheme();
   const stored = useQuery(valuesQuery(character));
   const change = useMutation({
     mutationKey: CHANGE,
@@ -169,7 +167,7 @@ export function ModSettings({ character, appearance: { id }, settings, ro, toast
             onFocus={() => setAt(g.category)}
           >
             <SecHead title={g.title} right={reset(g.title, g.rows)} />
-            <div className={styles.rows} data-theme={theme ?? 'dark'}>
+            <div className={rowStyles.stack}>
               {g.rows.map((s) => {
                 const note = adjusted?.find((a) => a.id === s.id);
                 return (
@@ -177,7 +175,7 @@ export function ModSettings({ character, appearance: { id }, settings, ro, toast
                     key={s.id}
                     id={`mod-${s.id}`}
                     title={s.name}
-                    tone={theme === 'light' ? undefined : 'dark'}
+                    tone="dark"
                     className={rowStyles.row}
                     marks={s.icon && <img className={styles.icon} src={s.icon} alt="" />}
                     desc={note && t(`mods.adjusted.${note.reason}`)}

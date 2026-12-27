@@ -14,9 +14,11 @@ related: look-and-motion, motions, voice, breeze-voice, memory
 | [总览](app:character) | 她的资料。只能看 |
 | [外观](app:character/look) | 服装和模组，见[外观和外观模组](look-and-motion.md) |
 | [动作](app:character/motion) | 动作和表情，见[动作和表情](motions.md) |
+| [生成](app:character/generate) | 用一句话做新动作，见[动作生成](motion-generation.md) |
 | [语音](app:character/voice) | 试听，调声线 |
 | [设定](app:character/persona) | 性格、说话风格、口头禅 |
 | [舞蹈](app:character/mmd) | 见[舞蹈](mmd.md) |
+| [动捕](app:character/mocap) | 从视频里取动作，见[视频动捕](motion-capture.md) |
 
 ## 总览
 
@@ -41,7 +43,7 @@ related: look-and-motion, motions, voice, breeze-voice, memory
 | 口头禅 | 她在什么场合会说哪一句 |
 
 1. 点那一项的文字，改好。
-2. 点一下右边面板里别的地方，比如面板标题，短暂出现「设定已保存」，这一项标上「已改」就行了。点左边她的画面不算，不会保存。不想改了，按 Esc 放弃。
+2. 点一下右边别的地方，比如另一项的名字，短暂出现「设定已保存」，这一项标上「已改」就行了。点左边她的画面不算，不会保存。不想改了，按 Esc 放弃。
 3. 跟她说句话试试，从下一次回复起生效。
 
 改过的项目标着「已改」。点它的「···」，选「恢复角色包原文」就还原。

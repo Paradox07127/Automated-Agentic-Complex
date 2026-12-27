@@ -781,7 +781,7 @@
       "tip": "Lets other agents on this computer connect through MCP or the command line: have the Operator speak or gesture, propose reminders and memories (you confirm them), and look up saved memories. With Read Text on Screen on, they can also look up the past day’s apps, window titles and sites. No extra system permission needed; model quota is used only when the Operator passes on a notice in their own words. Turning it off removes the entry you pasted into the settings of Claude Code, Codex, Gemini CLI and Cursor."
     },
     "motion_generation": {
-      "desc": "Type a one-line prompt in Operator › Motions › Generate to create and preview new motions; Play › Motion Generation on the Quick Wheel opens it.",
+      "desc": "Type a one-line prompt in Operator › Generate to create and preview new motions; Play › Motion Generation on the Quick Wheel opens it.",
       "tip": "Makes Operator animations from a text description. Install the motion generation component in Features › Motion Generation, and motions are made on this computer with nothing sent out. You can also connect a motion generation service you host, which then receives the descriptions."
     },
     "dance": {
@@ -797,7 +797,7 @@
       "tip": "The views you share and the text you send go to OpenAI, or to the chat model when there is no OpenAI key, and are billed by usage. Speech is transcribed on this computer; only the text is sent, after you confirm it. Text on screen is not automatically redacted. Acting for you also requires Computer Control."
     },
     "motion_capture": {
-      "desc": "Import a video in Operator › Dance › Video Motion Capture to apply its body, hand, and face motion; Play › Video Motion Capture on the Quick Wheel opens it.",
+      "desc": "Import a video in Operator › Mocap to apply its body, hand, and face motion; Play › Video Motion Capture on the Quick Wheel opens it.",
       "tip": "Reads body pose, 3D fingers and facial gaze from a video and, after anime-style retargeting, drives the current Operator directly. The motion capture service is called only when you extract a video or start a live follow. A live follow reads the window or screen you pick, excluded apps and private windows included; with a remote service, those pictures go to that computer. In Features › Video Motion Capture, connect a fast local or a remote high-precision GPU motion capture service.",
       "tipWindows": "Reads body pose, 3D fingers and facial gaze from a video and, after anime-style retargeting, drives the current Operator directly. The motion capture service is called only when you extract a video or start a live follow. A live follow reads the window or screen you pick, excluded apps and private windows included; with a remote service, those pictures go to that computer. In Features › Video Motion Capture, connect a fast local (needs an NVIDIA graphics card) or a remote high-precision GPU motion capture service."
     }
@@ -1011,12 +1011,12 @@
         "none": "No UI button; called by local MCP or CLI clients"
       },
       "motion_generation": {
-        "tab": "$t(common:nav.motions) › $t(common:nav.generate) tab",
+        "rail": "$t(common:nav.generate) cell on the right rail",
         "ring": "$t(surfaces:ring.play) › $t(surfaces:ring.goGenerate)",
         "palette": "$t(plugins:motion_generation)"
       },
       "motion_capture": {
-        "page": "$t(mmd:page.tabMocap) tab (pick a video)",
+        "rail": "$t(common:nav.mocap) cell on the right rail (pick a video)",
         "ring": "$t(surfaces:ring.play) › $t(surfaces:ring.goMocap)",
         "palette": "$t(surfaces:ring.goMocap)"
       },

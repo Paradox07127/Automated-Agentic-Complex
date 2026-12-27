@@ -78,8 +78,8 @@ export function playItems(s: DesktopState | null): CmdItem[] {
   const t = i18next.t;
   const off = s?.hidden ? t('surfaces:ring.shareHidden') : null;
   const items: (CmdItem | false)[] = [
-    on('motion_generation') && { id: 'goGenerate', label: t('surfaces:ring.goGenerate'), icon: 'bolt', desc: t('surfaces:ring.goGenerateDesc'), to: { page: 'character', pane: 'motion', view: 'generate' } },
-    on('motion_capture') && { id: 'goMocap', label: t('surfaces:ring.goMocap'), icon: 'eye', desc: t('surfaces:ring.goMocapDesc'), to: { page: 'character', pane: 'mmd', view: 'mocap' } },
+    on('motion_generation') && { id: 'goGenerate', label: t('surfaces:ring.goGenerate'), icon: 'bolt', desc: t('surfaces:ring.goGenerateDesc'), to: { page: 'character', pane: 'generate' } },
+    on('motion_capture') && { id: 'goMocap', label: t('surfaces:ring.goMocap'), icon: 'eye', desc: t('surfaces:ring.goMocapDesc'), to: { page: 'character', pane: 'mocap' } },
     on('card_game') && { id: 'playCards', label: t('surfaces:ring.goPlay'), icon: 'star', desc: t('surfaces:ring.goPlayDesc') },
     on('screen_live') && { id: 'collaborate', label: t('surfaces:ring.collaborate'), icon: 'look', desc: t('surfaces:ring.shareHint'), ...(off && { off }) },
     { id: 'goFeatures', label: t('surfaces:ring.moreFeatures'), icon: 'hand', desc: t('surfaces:ring.moreFeaturesDesc'), to: { page: 'features' } },

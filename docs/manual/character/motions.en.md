@@ -14,11 +14,10 @@ See which motions and expressions she has, turn off the ones you don't like, and
 | Library | Preview, import, rename, delete |
 | On / Off | Decides whether she does a motion on her own |
 | Expressions | Preview her expressions |
-| Generate | Make a new motion from one sentence. See [Motion Generation](motion-generation.en.md) |
 
 When the window isn't wide enough, the tabs that don't fit go into a button such as "+1" on the far right. Click it, then choose.
 
-The "Motion editor" on the right is an advanced feature; see [Motion Editor](motion-graph.en.md). Dance motions aren't here; they are in [Dance](mmd.en.md).
+The "Motion editor" on the right is an advanced feature; see [Motion Editor](motion-graph.en.md). Dance motions aren't here; they are in [Dance](mmd.en.md). To make a new motion from one sentence, use [Generate](motion-generation.en.md).
 
 ## Preview a motion
 
@@ -36,7 +35,7 @@ When there are many motions, find a name with the search box at the top. Once yo
 
 ## Turn off motions you don't like
 
-1. Click "On / Off". Motions are grouped as "Talk", "Reactions", "Idle", "Interaction" and so on. Click a group name at the top to jump to it.
+1. Click "On / Off". Motions are grouped as "Talk", "Reactions", "Idle", "Greetings & Responses" and so on.
 2. Hover over a row, and the bottom says when she does it.
 3. Turn it off. One flip saves it; there is no need to click save.
 

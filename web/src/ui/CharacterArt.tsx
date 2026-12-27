@@ -8,7 +8,7 @@ export interface CharacterArtProps {
   kind: 'head' | 'portrait';
   w: number;
   h: number;
-  /** Without it, the cut corners with the hatch behind; bare: no frame, right-angled corners. */
+  /** Without it, right-angled on a framed ground; bare: no frame and no ground. */
   shape?: 'round' | 'square' | 'bare';
 }
 

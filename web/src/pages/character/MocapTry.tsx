@@ -13,7 +13,7 @@ import i18next from '../../i18n';
 import { useDevMode } from '../../shell/devMode';
 import { navigate } from '../../shell/nav';
 import { usePlugins } from '../../shell/plugins';
-import { keepHerMotion } from '../character/api';
+import { keepHerMotion } from './api';
 import { readMocap, saveMocap, testMocap, type MocapSource } from '../settings/api';
 import { readServiceSetup } from '../settings/groups/Components';
 import { offReason, switchRoute } from '../../shell/switches';
@@ -25,8 +25,6 @@ import styles from './MocapTry.module.css';
 interface MocapTryProps {
   /** The character the page shows; a clip made for another one is dropped. */
   character: string;
-  /** Its tab is not shown: the pane keeps its result, reads nothing and ends a live follow. */
-  hidden: boolean;
 }
 
 interface LiveStats {
@@ -125,13 +123,13 @@ export function MocapTry(p: MocapTryProps) {
   // With the plug-in off its controls show disabled beside 去开启: nothing is read.
   const services = useQuery({
     queryKey: SERVICES_KEY,
-    enabled: enabled && !p.hidden,
+    enabled,
     gcTime: 0,
     // 应用内置 may have no version for this computer: 前往连接 cannot lead to an install.
     queryFn: () => readServiceSetup('mocap'),
   });
   const off = services.data?.off ?? null;
-  const ready = enabled && !p.hidden && off === false;
+  const ready = enabled && off === false;
   const optionsRead = useQuery({ queryKey: OPTIONS_KEY, enabled: ready, gcTime: 0, queryFn: readMocap });
   const options = optionsRead.data;
   const noService = () => qc.setQueryData<Awaited<ReturnType<typeof readServiceSetup>>>(SERVICES_KEY, (s) => s && { ...s, off: true });
@@ -310,7 +308,7 @@ export function MocapTry(p: MocapTryProps) {
     : health.data?.ok === false ? mocapReason(health.data.reason ?? '', 'unreachable') : null;
   const body = t(liveStats?.detected ? 'mocap.bodyLocked' : 'mocap.bodySearching');
   const row = (id: string, title: string, desc: string | undefined, control: ReactNode, children?: ReactNode) => (
-    <SRow id={id} title={title} desc={desc} className={`${rowStyles.row} ${styles.row}`} control={control}>
+    <SRow tone="dark" id={id} title={title} desc={desc} className={`${rowStyles.row} ${styles.row}`} control={control}>
       {children}
     </SRow>
   );
@@ -335,7 +333,7 @@ export function MocapTry(p: MocapTryProps) {
         </div>
       )}
       <SecHead title={t('mocap.sourceHead')} />
-      <div className={styles.rows} data-theme="dark">
+      <div className={`${rowStyles.stack} ${styles.rows}`}>
         {row(
           'mocap_source',
           t('mocap.source'),
@@ -356,7 +354,7 @@ export function MocapTry(p: MocapTryProps) {
               'mocap_video',
               t('mocap.video'),
               video ? video.displayName : t('mocap.noVideo'),
-              <Btn variant="secondary" disabled={pluginOff != null || busy} disabledReason={pluginOff ?? undefined} onClick={pickVideo}>
+              <Btn size="sm" disabled={pluginOff != null || busy} disabledReason={pluginOff ?? undefined} onClick={pickVideo}>
                 {t('mocap.pickVideo')}
               </Btn>,
             )
@@ -364,7 +362,7 @@ export function MocapTry(p: MocapTryProps) {
               'mocap_screen',
               t('mocap.screen'),
               sources?.length === 0 && !loadingSources && !liveError && pluginOff == null ? t('mocap.noSources') : t('mocap.screenDesc'),
-              <Btn variant="secondary" disabled={pluginOff != null || liveActive || starting || loadingSources} disabledReason={pluginOff ?? undefined} onClick={() => setRefresh((n) => n + 1)}>
+              <Btn size="sm" disabled={pluginOff != null || liveActive || starting || loadingSources} disabledReason={pluginOff ?? undefined} onClick={() => setRefresh((n) => n + 1)}>
                 {t(loadingSources ? 'mocap.refreshing' : 'mocap.refresh')}
               </Btn>,
               !!sources?.length && (
@@ -393,7 +391,7 @@ export function MocapTry(p: MocapTryProps) {
       </div>
       <SecHead title={t('mocap.recognition')} />
       <ReadIssue q={optionsRead} what={t('reads.mocapOptions')} />
-      <div className={styles.rows} data-theme="dark">
+      <div className={`${rowStyles.stack} ${styles.rows}`}>
         {toggle('mocap_hands', t('mocap.hands'), t('mocap.handsDesc'), 'include_hands')}
         {!file && toggle('mocap_face', t('mocap.face'), t('mocap.faceDesc'), 'include_face')}
       </div>

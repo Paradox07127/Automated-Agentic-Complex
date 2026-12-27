@@ -151,7 +151,7 @@ export const PLUGINS = [
     "icon": "star",
     "section": "create",
     "entries": [
-      "operator.tab",
+      "operator.rail",
       "ring.ring",
       "palette.palette"
     ],
@@ -186,7 +186,7 @@ export const PLUGINS = [
     "icon": "play",
     "section": "create",
     "entries": [
-      "dance.page",
+      "operator.rail",
       "ring.ring",
       "palette.palette"
     ],

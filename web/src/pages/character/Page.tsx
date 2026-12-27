@@ -369,7 +369,7 @@ export function CharacterPage() {
           pane={isPane(pane) ? pane : 'overview'}
           motionRow={(pane === 'motion' && row) || undefined}
           personaOpen={params.get('edit')}
-          motionView={pane === 'motion' && (view === 'generate' || view === 'switches') ? view : undefined}
+          motionView={pane === 'motion' && view === 'switches' ? view : undefined}
           voiceTab={params.get('tab') === 'cfg' || row ? 'cfg' : undefined}
           toast={fb.toast}
           ask={fb.ask}
@@ -381,7 +381,7 @@ export function CharacterPage() {
     );
 
   const panel = pane === 'chain' ? null : mmd ? t('common:nav.dance') : pane === 'manage' ? t('manage.all') : pane === 'look' ? t('common:nav.appearance')
-    : pane === 'voice' ? t('common:nav.voice') : pane === 'persona' ? t('persona.title') : pane === 'motion' ? t('common:nav.motions') : t('common:nav.overview');
+    : pane === 'voice' ? t('common:nav.voice') : pane === 'persona' ? t('persona.title') : pane === 'motion' ? t('common:nav.motions') : pane === 'generate' ? t('common:nav.generate') : pane === 'mocap' ? t('common:nav.mocap') : t('common:nav.overview');
   const inner = mmd || (isPane(pane) && pane !== 'overview');
   const stage = inner ? (scene.deck ? 'deck' : 'wide') : undefined;
   return (

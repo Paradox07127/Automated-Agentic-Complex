@@ -50,7 +50,7 @@ Only Live Follow needs a system permission: on a Mac, grant "Screen Recording" i
 > Live Follow ignores the [Exclusion List](../privacy/filters.en.md), and doesn't skip private windows or password fields. It keeps reading whatever window or screen you chose; this is by design. Don't open private content while she follows, and choose a window rather than a whole screen when you can. When the motion capture service is on another computer, these images are sent to that computer.
 
 1. First play the video, with the person's whole body in the picture.
-2. Open [Operator › Dance](app:character/mmd), click the "Video Motion Capture" tab, and choose "Live Follow" as the "Source".
+2. Open [Operator › Mocap](app:character/mocap), and choose "Live Follow" as the "Source".
 3. Choose a window or screen under "Shared Screen". If the one you want isn't there, click "Refresh".
 4. Click "Start Live Follow". Each start takes a few seconds to load the model; the first time after installing, it may take about three minutes.
 
@@ -63,7 +63,7 @@ When there are several people in the picture, she follows the one who moves the 
 
 She goes on following while the main window is minimized or covered. Click "Stop Following" to end. It also stops by itself when:
 
-- You switch to "Dance Library", leave this page, or close the main window.
+- You leave this page, or close the main window.
 - You switch Operators, or hide her.
 - You turn on DND, or the computer locks or sleeps.
 
@@ -77,7 +77,7 @@ The images are used only to read the motion, and aren't saved. The app's own win
 
 Videos can be MP4, MOV, WebM, MKV or AVI, up to 256 MB. Only the first 15 seconds are used; for a later part, trim the video first.
 
-An extracted motion is with the motions she makes, in [Operator › Motions](app:character/motion), marked "Taken from a video". There you can play it, favorite it, add it to the motion table or delete it. Of those you don't favorite only the latest stay: newer ones push old ones out. Favorites stay, and like favorite generated motions, she also does them when idle.
+An extracted motion is with the motions she makes, in [Operator › Generate](app:character/generate), marked "Taken from a video". There you can play it, favorite it, add it to the motion table or delete it. Of those you don't favorite only the latest stay: newer ones push old ones out. Favorites stay, and like favorite generated motions, she also does them when idle.
 
 ## Recognition options
 

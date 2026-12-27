@@ -411,7 +411,6 @@
     "all": "All motions",
     "search": "Search",
     "filter": "Filter motions",
-    "jump": "Jump to section",
     "none": {
       "match": "No matching motions"
     },

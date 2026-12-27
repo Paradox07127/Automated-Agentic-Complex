@@ -19,7 +19,6 @@ import { usePlugins } from '../../shell/plugins';
 import { Btn, Empty, Field, Fold, IconBtn, PresetField, ReadIssue, SecHead, Select, Skel, Slider, SRow, SRowFoot, SRowFootScope } from '../../ui';
 import { DarkRow, FootBar, GameSeg, PowerState, StatusLamp } from '../../ui/game';
 import { MODELS_KEY } from '../settings/groups/BreezeModels';
-import { useAppTheme } from './useAppTheme';
 import { BreezeVoice, failText, refsKey, voiceKey } from './BreezeVoice';
 import { SETTLE_MS, useAutosave } from './useAutosave';
 import { Panel } from './Panel';
@@ -159,7 +158,6 @@ function VoiceBody({ character, voice, provider, volume, tab, toast }: VoiceBody
   const qc = useQueryClient();
   const breezeLang = voice.language === 'zh' || voice.language === 'en' ? voice.language : null;
   const breeze = voiceInterface(provider) === 'breeze';
-  const theme = useAppTheme() ?? 'dark';
   const breezeVoice = useQuery({ queryKey: voiceKey(character), queryFn: () => readBreezeVoice(character), enabled: breeze });
   const breezeRefs = useQuery({
     queryKey: refsKey(character, breezeLang ?? 'zh'),
@@ -398,7 +396,7 @@ function VoiceBody({ character, voice, provider, volume, tab, toast }: VoiceBody
   // The tuning is per character, so a reference saved under another voice is not one of these, and speech does not use it.
   const ref = refs.find((r) => r.id === cur.reference_id)?.id ?? prof?.default_reference_id ?? refs[0]?.id ?? '';
   const row = (id: string, title: string, desc: string, control: ReactNode) => (
-    <SRow id={id} title={title} desc={desc} className={rowStyles.row} control={control} data-nav-target={`set-${id}`} />
+    <SRow tone="dark" id={id} title={title} desc={desc} className={rowStyles.row} control={control} data-nav-target={`set-${id}`} />
   );
   const textRow = (id: string, title: string, desc: string, value: string, onChange: (v: string) => void, placeholder?: string) =>
     row(
@@ -445,13 +443,13 @@ function VoiceBody({ character, voice, provider, volume, tab, toast }: VoiceBody
     : resetBtn(cur.reference_id === null, () => set({ reference_id: null }));
   const advanced = (defaults: Partial<Record<Param, number | null>>) => (
     <Fold label={t('voice.advanced')} summary={t('voice.advancedSummary', { state: setParams > 0 ? t('voice.advancedSet', { count: setParams }) : t('voice.advancedDefault') })}>
-      <div className={rowStyles.plate} data-theme={theme}>
+      <div className={rowStyles.stack}>
         {params.map((x) => {
           const fallback = defaults[x.key];
           const value = cur[x.key];
           const label = t(`voice.param.${x.key}`);
           return (
-            <SRow
+            <SRow tone="dark"
               key={x.key}
               id={`voice_${x.key}`}
               title={label}
@@ -517,7 +515,7 @@ function VoiceBody({ character, voice, provider, volume, tab, toast }: VoiceBody
   const section = (title: string, rows: ReactNode, reset?: ReactNode) => (
     <>
       <SecHead title={title} right={reset} />
-      <div className={rowStyles.plate} data-theme={theme}>
+      <div className={rowStyles.stack}>
         {rows}
       </div>
     </>

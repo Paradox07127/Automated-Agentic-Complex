@@ -61,8 +61,8 @@ export const RIGHT: readonly RightSpec[] = [
 /** The places inside pages that have no key: ⌘K alone opens them. */
 export const INNER: readonly RightSpec[] = [
   named(() => i18next.t('common:nav.profile'), { id: 'facts', icon: 'file', to: { page: 'memory', view: 'about' } }),
-  named(() => i18next.t('plugins:motion_generation'), { id: 'generate', icon: 'bolt', plugin: 'motion_generation', to: { page: 'character', pane: 'motion', view: 'generate' } }),
-  named(() => i18next.t('surfaces:ring.goMocap'), { id: 'mocap', icon: 'eye', plugin: 'motion_capture', to: { page: 'character', pane: 'mmd', view: 'mocap' } }),
+  named(() => i18next.t('plugins:motion_generation'), { id: 'generate', icon: 'bolt', plugin: 'motion_generation', to: { page: 'character', pane: 'generate' } }),
+  named(() => i18next.t('surfaces:ring.goMocap'), { id: 'mocap', icon: 'eye', plugin: 'motion_capture', to: { page: 'character', pane: 'mocap' } }),
   named(() => i18next.t('home:right.her'), { id: 'her', icon: 'user', to: { page: 'overview', tab: 'char' } }),
   // The page fills its 应用 tab only while 屏幕感知 is on (agentd's brief focus.enabled).
   named(() => i18next.t('home:right.time'), { id: 'time', icon: 'g-trace', plugin: 'screen_awareness', to: { page: 'overview', tab: 'tm' } }),

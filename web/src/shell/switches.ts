@@ -17,8 +17,8 @@ export const PLUGIN_OPEN: Partial<Record<PluginId, NavTarget>> = {
   daily_brief: { page: 'overview' },
   personal_agent: { page: 'tasks' },
   coding_sessions: { page: 'tasks' },
-  motion_generation: { page: 'character', pane: 'motion', view: 'generate' },
-  motion_capture: { page: 'character', pane: 'mmd', view: 'mocap' },
+  motion_generation: { page: 'character', pane: 'generate' },
+  motion_capture: { page: 'character', pane: 'mocap' },
   dance: { page: 'character', pane: 'mmd' },
 };
 

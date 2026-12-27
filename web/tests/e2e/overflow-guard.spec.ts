@@ -22,6 +22,7 @@ const PAGES = [
   'character?pane=manage',
   'character?pane=motion',
   'character?pane=mmd',
+  'character?pane=mocap',
   'onboarding',
   'settings?plugins=all&group=general',
   'settings?plugins=all&group=privacy',

@@ -15,6 +15,7 @@ const PAGES = [
   'character?pane=motion',
   'character?pane=voice',
   'character?pane=mmd',
+  'character?pane=mocap',
   'diag',
   'diag?tab=turns',
   'diag?tab=logs',

@@ -259,7 +259,7 @@
     "goGenerate": "モーション生成",
     "goGenerateDesc": "オペレーターページで一文から新しいモーションを生成",
     "goMocap": "動画モーションキャプチャ",
-    "goMocapDesc": "ダンスページで動画からモーションを抽出",
+    "goMocapDesc": "オペレーターページで動画からモーションを抽出",
     "goPlay": "トランプ",
     "goPlayDesc": "オペレーターとブラックジャックや闘地主で遊ぶ",
     "moreFeatures": "その他の機能",

@@ -14,9 +14,11 @@ See her details, change her personality and way of speaking, and listen to her v
 | [Overview](app:character) | Her details. View only |
 | [Appearance](app:character/look) | Outfits and mods. See [Appearance and Appearance Mods](look-and-motion.en.md) |
 | [Motions](app:character/motion) | Motions and expressions. See [Motions and Expressions](motions.en.md) |
+| [Generate](app:character/generate) | Make a new motion from one sentence. See [Motion Generation](motion-generation.en.md) |
 | [Voice](app:character/voice) | Preview her voice, adjust the voice style |
 | [Persona](app:character/persona) | Personality, way of speaking, catchphrases |
 | [Dance](app:character/mmd) | See [Dance](mmd.en.md) |
+| [Mocap](app:character/mocap) | Take motions from a video. See [Video Motion Capture](motion-capture.en.md) |
 
 ## Overview
 
@@ -41,7 +43,7 @@ In [Persona](app:character/persona), click an item to change it:
 | Catchphrases | Which line she says on which occasion |
 
 1. Click the text of that item and change it.
-2. Click somewhere else in the right pane, such as the pane title. "Persona saved" shows briefly and the item is marked "Changed": that's it. Clicking her view on the left doesn't count and doesn't save. To give up the change, press Esc.
+2. Click somewhere else in the right pane, such as the name of another item. "Persona saved" shows briefly and the item is marked "Changed": that's it. Clicking her view on the left doesn't count and doesn't save. To give up the change, press Esc.
 3. Say something to her to try it. It takes effect from her next reply.
 
 Changed items are marked "Changed". To undo one, click its "···" and choose "Restore Operator Pack text".
