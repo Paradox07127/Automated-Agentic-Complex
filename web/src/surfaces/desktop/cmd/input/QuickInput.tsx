@@ -10,7 +10,6 @@ import { append, typeInto, useDictation } from '../../../../shell/dictation';
 import { navRoute, type NavTarget } from '../../../../shell/nav';
 import { pluginActions, usePluginTableRead, type PluginAction } from '../../../../shell/pluginTable';
 import { usePlugins } from '../../../../shell/plugins';
-import { useNoMicrophone } from '../../../../pages/settings/perms';
 import { FeatureIcon, PalRow } from '../../../../ui/game';
 import { sentLine, type SentLine } from '../../bubble/useQuickInput';
 import { usePresence } from '../../hooks/usePresence';
@@ -139,13 +138,12 @@ export function QuickInput({ role, kind, prefill, voice, autoFocus, look, attach
     setPick(0);
   };
 
-  const noMic = useNoMicrophone();
   const field = useRef<HTMLTextAreaElement>(null);
   // Closed while it records, the box is gone: the words join the kept text.
   const mic = useDictation((said) => {
     if (field.current) typeInto(field.current, said);
     else edit(append(useSend.getState().draft, said));
-  }, (e) => {
+  }, (e, noMic) => {
     const { code, detail } = bridgeFailure(e);
     setMissing(noMic ? t('chat:actions.voiceNoMic') : t('quickInput.voiceFailed', { reason: code === 'declined' && detail ? detail : reasonText(e) }));
   });

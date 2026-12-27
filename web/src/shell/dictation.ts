@@ -9,9 +9,13 @@ const gap = (before: string, after: string) => (/[\p{Script=Latin}\p{N}.,!?;:]$/
 /** What a microphone key shows: `held` down, or `on` until the words are there. */
 export type MicState = 'held' | 'on' | null;
 
+export async function noMicrophone(media: MediaDevices): Promise<boolean> {
+  return !(await media.enumerateDevices()).some((d) => d.kind === 'audioinput');
+}
+
 /** The microphone key of an input box: `keys` go on the element around its button and tell the shell each press and release.
  *  `heard` gets the words, `failed` why there are none; `end` ends the take. */
-export function useDictation(heard: (said: string) => void, failed: (e: unknown) => void) {
+export function useDictation(heard: (said: string) => void, failed: (e: unknown, noMic: boolean) => void) {
   const [state, setState] = useState<MicState>(null);
   const live = useRef(false);
   const held = useRef(false);
@@ -22,7 +26,11 @@ export function useDictation(heard: (said: string) => void, failed: (e: unknown)
     if (live.current) return void tell('down');
     live.current = true;
     setState('held');
-    void tell('down').then((said) => said && heard(said)).catch(failed).finally(() => {
+    void tell('down').then((said) => said && heard(said)).catch(async (e) => {
+      // Only a failed take needs a device list. If Windows won't share it, show the original error.
+      const media = navigator.mediaDevices;
+      failed(e, media ? await noMicrophone(media).catch(() => false) : false);
+    }).finally(() => {
       live.current = false;
       setState(null);
     });

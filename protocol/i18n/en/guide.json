@@ -7,7 +7,7 @@
       "3Windows": "“Notices” at the top left holds news, the manual and troubleshooting; “Mailbox” beside it keeps recent messages and what changed in each version. The app icon at the lower right of the taskbar shows items waiting for you and Do Not Disturb."
     },
     "chat": {
-      "1": "Type here and press Return to send; hold {key:hk_ptt} for voice input, or press {key:hk_quick} on desktop for Quick Input.",
+      "1": "Press Enter to send. On the desktop, press {key:hk_quick} for Quick Input. When voice input is available, hold {key:hk_ptt} to speak.",
       "2": "Topics on the left are saved per Operator. Drag files into the input box or onto the desktop Operator to ask about them directly.",
       "3": "No model is configured yet: click “Set Up” to sign in or enter an API Key under Settings › AI Engine."
     },

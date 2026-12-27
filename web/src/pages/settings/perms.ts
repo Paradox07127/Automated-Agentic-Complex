@@ -3,6 +3,7 @@ import type { AgenticComplexBridge, PermissionState } from '../../bridge';
 import type { PermissionRow } from '../../domain';
 import type { VisualStateKey } from '../../domain/states';
 import i18next from '../../i18n';
+import { noMicrophone } from '../../shell/dictation';
 import { PLUGINS } from '../../../../protocol/plugins/plugins.generated.mts';
 import type { PluginState } from '../../shell/plugins';
 import type { PermissionKind } from '../../../../protocol/ui-bridge/shell.mts';
@@ -48,8 +49,8 @@ export function useNoMicrophone(enabled = true): boolean {
     let latest = 0;
     const count = () => {
       const read = ++latest;
-      void media.enumerateDevices().then(
-        (list) => read === latest && setNone(!list.some((d) => d.kind === 'audioinput')),
+      void noMicrophone(media).then(
+        (none) => read === latest && setNone(none),
         () => {},
       );
     };

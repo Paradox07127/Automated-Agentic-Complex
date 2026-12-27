@@ -4,12 +4,14 @@ import type { PickedHandle } from '../../src/bridge';
 import { createFakeBridge } from '../../src/bridge/fake';
 import type { MockRoute } from '../../src/mock';
 import { Composer, dropDraft, type ComposerProps, type SendOptions, type SendResult } from '../../src/pages/chat/Composer';
+import { ToastHost } from '../../src/shell/toast';
 import { pluginsOn, pluginsReset } from './plugins';
 
 beforeEach(() => pluginsOn());
 afterEach(() => {
   pluginsReset();
   cleanup();
+  vi.unstubAllGlobals();
   delete window.agenticComplex;
 });
 
@@ -259,6 +261,28 @@ describe('语音输入', () => {
     expect([box().value, box().selectionStart, document.activeElement]).toEqual(['记一下：明天下午三点开会。别忘了', 12, box()]);
     send();
     expect(onSend).toHaveBeenCalledExactlyOnceWith('记一下：明天下午三点开会。别忘了', { look: true, files: [FILE], quote_turn: { turn_id: 't1', part: 'reply' } });
+  });
+
+  it('leaves devices alone while typing and explains failed dictation with the microphone connected at that moment', async () => {
+    const dictate = shell();
+    const enumerateDevices = vi.fn(async (): Promise<{ kind: string }[]> => []);
+    const media = Object.assign(new EventTarget(), { enumerateDevices });
+    vi.stubGlobal('navigator', Object.assign(Object.create(navigator), { mediaDevices: media }));
+    render(<>{composer({ topicId: 'plug' })}<ToastHost /></>);
+    await ready();
+    type('保留草稿');
+    expect(enumerateDevices).not.toHaveBeenCalled();
+    const attempt = () => {
+      dictate.mockRejectedValueOnce({ code: 'declined', detail: '没听清' });
+      down();
+      up();
+    };
+    attempt();
+    await screen.findByText(/没有找到麦克风/);
+    enumerateDevices.mockResolvedValue([{ kind: 'audioinput' }]);
+    attempt();
+    await screen.findByText('没听清');
+    expect(box().value).toBe('保留草稿');
   });
 
   it('keeps the words in the topic they were said in, and keeps the text when none came', async () => {

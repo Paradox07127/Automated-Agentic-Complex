@@ -17,7 +17,6 @@ import { offReason, switchRoute } from '../../shell/switches';
 import { toast } from '../../shell/toast';
 import { Btn, Icon, IconBtn, Menu, TextArea, type MenuItem } from '../../ui';
 import { PowerState } from '../../ui/game';
-import { useNoMicrophone } from '../settings/perms';
 import { AttachTray, type TrayItem } from './AttachTray';
 import { reasonOf } from './reasons';
 import { inputChanged, watchInput } from './useSendState';
@@ -188,7 +187,9 @@ function MicKey({ state, keys }: { state: MicState; keys: HTMLAttributes<HTMLEle
   const { t } = useTranslation(['surfaces', 'shell']);
   const on = usePlugins().voice;
   const [voice, setVoice] = useState<DesktopState['pips']['voice'] | null>(null);
-  useEffect(() => getBridge().desktop.onState((s) => setVoice(s.pips.voice)), []);
+  useEffect(() => {
+    if (on) return getBridge().desktop.onState((s) => setVoice(s.pips.voice));
+  }, [on]);
   const off = !on ? offReason('voice') : voice === 'denied' ? t('dock.micDenied') : voice !== 'on' ? t('dock.voiceOff') : null;
   const openOff = () => {
     if (!on) navigate(switchRoute('voice'));
@@ -225,11 +226,10 @@ export function Composer(p: ComposerProps) {
   const warmedAt = useRef(-Infinity);
   const onScreen = (k: string) => field.current != null && at(k) === at(now.current);
   const tell = (k: string, text: string | null) => onScreen(k) && setNote(text);
-  const noMic = useNoMicrophone();
   const mic = useDictation((words) => {
     if (field.current && onScreen(key)) typeInto(field.current, words);
     else update(key, (cur) => ({ ...cur, input: { text: append(cur.input.text, words) } }));
-  }, (e) => micFailed(e, noMic, t));
+  }, (e, noMic) => micFailed(e, noMic, t));
   const edit = (next: Partial<Draft>) => update(key, (cur) => ({ ...cur, ...next }));
   // Her engine ends while nobody talks to her: opening the page, coming back to it and typing start it before the first line.
   useEffect(() => {
