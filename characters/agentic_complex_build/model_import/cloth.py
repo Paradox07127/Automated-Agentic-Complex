@@ -25,6 +25,8 @@ ROUND = ('Skirt', 'Coat')
 # The least gravity in m/s2, for a file whose bones hang as they were made often gives none; and the share of it a chain in that place is spared.
 GRAVITY, FALLOFF = {'Bust': 0., 'Skirt': 5., 'Coat': 5.}, {'Skirt': .7, 'Coat': .7}
 COLLIDERS = 32
+# A joint that lets a bone turn this far, in degrees, holds nothing back.
+WIDE = 90.
 # The solver's settleFrames: cloth that starts on a body already sitting goes there from the pose it was made in, for its bones have no curves.
 SETTLE = 15
 # The bars that stand for a seat are this thick, of its height.
@@ -114,18 +116,18 @@ def around(group, fit, given):
 def numbers(group, kind, model, fit, moves):
     """The team's numbers from its springs'. A spring moves a bone's tip by so many metres a second; the solver turns a bone back by a
     share of its angle in each of three passes of a step of 1/90 s, and gravity is an acceleration."""
-    rows, depth = [], {}
+    rows, depth, most = [], {}, []
     for t in group:
         for b in t.bones:
             a = model.bones[b].parent; s, k = moves[b]; length = max(float(np.linalg.norm(fit.heads[b]-fit.heads[a])), 1e-4); depth[b] = depth.get(a, 0)+length
             pull = max(float(s.stiffness[k]), 0)/60; back = 1-(1-pull/(length+pull))**(2/3); power = float(np.linalg.norm(s.gravity[k]))
-            rows.append((depth[b], min((1-(1-back)**(1/3))/.2, 1), (np.arctan2(power, 60*pull)*back*length if pull else power/90)*8100/2.75, min((1-(1-np.clip(s.drag[k], 0, 1))**(2/3))/.2, .6), max(float(s.radius[k]), .005), *s.gravity[k]))
-    rows = np.array(rows); d = rows[:, 0]/rows[:, 0].max()
+            rows.append((depth[b], min((1-(1-back)**(1/3))/.2, 1), (np.arctan2(power, 60*pull)*back*length if pull else power/90)*8100/2.75, min((1-(1-np.clip(s.drag[k], 0, 1))**(2/3))/.2, .6), max(float(s.radius[k]), .005), *s.gravity[k])); most.append(180. if s.limit is None else float(s.limit[k]))
+    rows, most = np.array(rows), np.array(most); d = rows[:, 0]/rows[:, 0].max()
     def ends(v):
         slope, start = np.polyfit(d, v, 1) if np.ptp(d) > .05 else (0., v.mean()); return np.clip((start, start+slope), v.min(), v.max())
     way = rows[:, 5:].sum(0)@RIG; way = unit(way) if np.linalg.norm(way) > 1e-6 else np.array([0., -1, 0])
     return dict(restore=tuple(np.round(ends(rows[:, 1]), 2)), radius=tuple(np.round(ends(rows[:, 4]), 3)), damping=round(float(rows[:, 3].mean()), 2), way=tuple(np.round(way, 2)),
-                gravity=round(float(np.clip(rows[:, 2].mean(), GRAVITY.get(kind, 2.), 10)), 1))
+                gravity=round(float(np.clip(rows[:, 2].mean(), GRAVITY.get(kind, 2.), 10)), 1), limit=tuple(5*np.maximum(np.round(ends(most)/5), 1)) if most.max() < WIDE else None)
 
 
 class Shape:
@@ -331,7 +333,7 @@ def record(name, group, kind, joined, team, colliders, fit):
     for t in group:bones += [dict(bone=node_name(fit, fit.own[b]), attribute='Move', parent=node_name(fit, fit.rest[fit.own[b]]['parent'])) for b in t.bones]
     out = dict(name=name, enabled=True, clothType=1, connectionMode=0, rootBones=[node_name(fit, t.top) for t in group], bones=bones, clothSimulateWeight=1., blendWeight=1., animationPoseRatio=0., rotationalInterpolation=.5, rootRotation=.5,
                resetToAnimationPose=dict(whenWeightLow=False, weightThreshold=.1), stabilizationTimeAfterReset=.1, gravity=team['gravity'], gravityDirection=exact(team['way']), gravityFalloff=FALLOFF.get(kind, .5), damping=steady(team['damping']),
-               angleRestoration=dict(use=True, stiffness=curve(team['restore']), velocityAttenuation=.8, gravityFalloff=0.), angleLimit=dict(use=False, limitAngle=steady(60), stiffness=1.), distance=dict(stiffness=steady(1)), tether=dict(compressionLimit=.4),
+               angleRestoration=dict(use=True, stiffness=curve(team['restore']), velocityAttenuation=.8, gravityFalloff=0.), angleLimit=dict(use=team['limit'] is not None, limitAngle=curve(team['limit'] or (60, 60)), stiffness=1.), distance=dict(stiffness=steady(1)), tether=dict(compressionLimit=.4),
                inertia=dict(anchorInertia=0., worldInertia=.5, localInertia=.5, depthInertia=0., centrifugalAcceleration=0., movementInertiaSmoothing=.4, movementSpeedLimit=limit(5.), localMovementSpeedLimit=limit(5., False),
                             particleSpeedLimit=limit(4.), rotationSpeedLimit=limit(720.), localRotationSpeedLimit=limit(720., False), teleportMode=0, teleportDistance=.5, teleportRotation=90.),
                motion=dict(useMaxDistance=False, maxDistance=steady(.3), useBackstop=False, backstopRadius=.1, backstopDistance=steady(0), stiffness=1., normalAxis=2),
@@ -357,7 +359,7 @@ def grouped(model, fit, all_trees, moves):
         else:rest += [(kind, t) for t in group]
     for kind, t in rest:
         team = numbers([t], kind, model, fit, moves); alike.setdefault((kind, t.slot, tuple(team.values()), tuple(moves[t.bones[0]][0].colliders)), []).append(t)
-    return out+[(key[0], group, None, dict(zip(('restore', 'radius', 'damping', 'way', 'gravity'), key[2]))) for key, group in alike.items()]
+    return out+[(key[0], group, None, dict(zip(('restore', 'radius', 'damping', 'way', 'gravity', 'limit'), key[2]))) for key, group in alike.items()]
 
 
 def write(work, model, fit):

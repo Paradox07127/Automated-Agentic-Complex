@@ -106,6 +106,17 @@ class Spring:
 
 @dataclass
 class Constraint:
+    # One a bone: how far it may turn from its rest against its parent, in degrees; None without limits.
+    limit: np.ndarray | None = None
+
+
+@dataclass
+class Switch:
+    """What the file lets one turn on: it shows some materials and hides others."""
+    name: str
+    # Indices into Model.materials; those shown are hidden while it is off.
+    shows: list[int]
+    hides: list[int]
     """A bone that takes a share of another's turn from its rest: twist and fold bones."""
     bone: int
     source: int

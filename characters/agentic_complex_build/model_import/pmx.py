@@ -183,8 +183,9 @@ class File:
         _, slows, turns_less, _, _, mode = d.one('5fB'); return Body(bone, group, mask, shape, size, place, turn, max(slows, turns_less), mode)
 
     def read_joint(self):
-        """(body, body, the springs of its three turns, whether it lets neither move or turn against the other)."""
-        d = self.d; self.text(); self.text(); kind, a, b = d.one('B'), self.index(self.body), self.index(self.body); held = not any(d.one('18f')[6:]); d.one('3f'); return a, b, d.one('3f'), held and kind < 2
+        """(body, body, the springs of its three turns, whether it lets neither move or turn against the other, how far it lets one turn, in degrees)."""
+        d = self.d; self.text(); self.text(); kind, a, b = d.one('B'), self.index(self.body), self.index(self.body); ends = d.one('18f')[6:]; d.one('3f')
+        return a, b, d.one('3f'), not any(ends) and kind < 2, float(np.degrees(np.abs(ends[6:]).max())) if kind < 2 else 180.
 
     def read_soft(self):
         d = self.d; name = self.text(); self.text(); d.one('B'); self.index(self.material); d.one('BHB'); d.one('2i2fi'); d.one('18f'); d.one('4i'); d.one('3f')
@@ -425,8 +426,8 @@ def physics(file, skeleton, place, unit):
         chain = [leaf]
         while above[chain[0]] is not None:chain = [parent[(above[chain[0]] or chain)[0]], *above[chain[0]], *chain]
         chains[leaf] = chain
-    springs_of = {}
-    for _, b, k, locked in file.joined:
+    springs_of, limits = {}, {}
+    for a, b, k, locked, most in file.joined:
         # Of its three springs the one about the bone's own length is often the odd one out.
         if b >= 0:springs_of[id(file.bodies[b])] = max(springs_of.get(id(file.bodies[b]), 0), np.inf if locked else float(np.median(k)))
     group = {leaf: leaf for leaf in chains}
@@ -450,11 +451,11 @@ def physics(file, skeleton, place, unit):
         if tip < 0 or parent[tip] != leaf:tip = len(bones); bones.append(Bone(bones[leaf].name+'_tip', leaf, end))
         whole = [*chain, tip]; lengths = [float(np.linalg.norm(bones[b].head-bones[a].head)) for a, b in zip(whole, whole[1:])]; lengths.append(lengths[-1]); rows = []
         for b, length in zip(whole, lengths):
-            r = body_of.get(b, rows and rows[-1][0]); rows.append((r, stiffness(springs_of.get(id(r), 0), length), 1-(1-np.clip(r.damping, 0, 1))**(1/60), (min(r.size) if r.shape == 1 else r.size[0])*unit))
+            r = body_of.get(b, rows and rows[-1][0]); rows.append((r, stiffness(springs_of.get(id(r), 0), length), 1-(1-np.clip(r.damping, 0, 1))**(1/60), (min(r.size) if r.shape == 1 else r.size[0])*unit, limits.get(id(r), 180.)))
         mine = [body_of[b] for b in chain if b in body_of]
         touched = [i for i, c in enumerate(seen) if any(m.mask >> c.group & 1 and c.mask >> m.group & 1 for m in mine)]
         springs.append(Spring(bones[chain[0]].name, whole, np.array([r[1] for r in rows]), np.tile((0, -FALL, 0), (len(whole), 1)), np.array([r[2] for r in rows]), np.array([r[3] for r in rows]),
-                              touched, number.get(ring)))
+                              touched, number.get(ring), np.array([r[4] for r in rows])))
     return colliders, springs
 
 
@@ -474,6 +475,11 @@ def material(file, i, source, member, decoded, left_out):
     shown = np.clip(diffuse[:3]*LIGHT+ambient, 0, 1); alpha = float(np.clip(diffuse[3], 0, 1))
     return Material(name, pixels, np.append(linear(shown), alpha), True, 0., 1., None, None, None, np.zeros(3), 'blend' if alpha < 1 else 'opaque', CUTOFF, i, both)
 
+        # A joint across a cloth says how far its chains part, not how far one bends.
+        x, y = (int(to[file.bodies[i].bone]) if i >= 0 and file.bodies[i].bone >= 0 else -1 for i in (a, b))
+        if y in ancestors(parent, x) if x >= 0 else False:x, y, b = y, x, a
+        # Without any turn the chain would be a rod: such a joint still gives where it moves.
+        if most > 1 and x >= 0 and y >= 0 and x in ancestors(parent, y):limits[id(file.bodies[b])] = min(limits.get(id(file.bodies[b]), 180.), most)
 
 def seen_through(material, uvs, triangles):
     """MikuMikuDance blends every triangle, so a soft edge counts as a hole's."""
