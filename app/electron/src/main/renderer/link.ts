@@ -389,6 +389,15 @@ export class HostLink {
     this.rendererRunning = false;
   }
 
+  /** Remember her look across a reconnect, but only while she is still installed. */
+  rosterChanged(characters: readonly { id: string }[]): void {
+    if (this.currentCharacter === null || characters.some((c) => c.id === this.currentCharacter)) return;
+    this.currentCharacter = this.shownPackage = this.currentAppearance = null;
+    this.appearances = [];
+    this.layers = [];
+    this.hiddenLayers = [];
+  }
+
   private wearer(id: string): string { return this.options.worn?.by(id) ?? id; }
 
   /** The package whose body `character` has: a motion, a dance and a preview are of a body, not of who she is. */

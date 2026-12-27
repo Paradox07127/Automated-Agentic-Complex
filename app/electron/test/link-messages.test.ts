@@ -7,6 +7,7 @@ import { test } from 'node:test';
 import { HostLink, type LinkOptions } from '../src/main/renderer/link.ts';
 import { playChain } from '../src/main/renderer/play-chain.ts';
 import { rendererReports } from '../src/main/renderer/reports.ts';
+import { currentCharacterOf } from '../src/main/wiring.ts';
 import { FakeAvatar, linkEnd, WAIT_OUT_SCALE } from './fake-avatar.ts';
 import { sleep, until } from './wait.ts';
 
@@ -75,6 +76,22 @@ test('a renderer that connects again is hidden, paused and dressed as the one be
       assert.ok(await until(2, () => !link.connected));
     }
     assert.equal(puts.length, 2);
+  });
+});
+
+test('a preview opened before the new renderer connects never asks for the uninstalled character or her outfit', async () => {
+  await withLink({}, async (link) => {
+    const avatar = await attach(link, { appearance: 'coat', hidden_layers: ['hat'] });
+    const preview = (launch: string) => [currentCharacterOf({ current: null }, link, launch), link.currentAppearance, link.hiddenLayers];
+    link.rosterChanged([{ id: 'aster' }]);
+    assert.deepEqual(preview('aster'), ['aster', 'coat', ['hat']]);
+    avatar.close();
+    assert.ok(await until(2, () => !link.connected));
+    assert.deepEqual(preview('aster'), ['aster', 'coat', []]);
+    link.rosterChanged([]);
+    assert.deepEqual(preview(''), [null, null, []]);
+    link.rosterChanged([{ id: 'birch' }]);
+    assert.deepEqual(preview('birch'), ['birch', null, []]);
   });
 });
 

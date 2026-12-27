@@ -1323,7 +1323,10 @@ function opsContext(surface: Surface): OpsContext {
           catalogCharacters = config.characters = fresh.characters;
           config.worn = fresh.worn;
           config.character = fresh.character;
-          if (!switcher.busy) runtime.set(genderOf(switcher.current ?? null));
+          hostLink.rosterChanged(catalogCharacters);
+          launched = childCharacter(config);
+          avatarChanged();
+          if (!switcher.busy) runtime.set(genderOf(switcher.current ?? launched));
           void roster.ask().then(rosterRead);
         } catch (e) {
           companionLog(`roster not refreshed: ${errorText(e)}`);
@@ -1686,7 +1689,7 @@ ipcMain.handle(BRIDGE_INVOKE, (e, message: unknown): Reply | Promise<Reply> => {
   const win = BrowserWindow.fromWebContents(e.sender);
   if (win) pageContents.set(entry.page, win.webContents);
   return handle(entry.surface, { mainFrame: frame === e.sender.mainFrame, origin: frame.origin }, message, entry.ops ?? ops, entry.page,
-    (op, error) => recordError(supportDir, opFailureRecord(op, error, currentCharacterOf(switcher, hostLink, launched))));
+    (op, error) => recordError(supportDir, opFailureRecord(op, error, shownCharacter())));
 });
 
 /** The Mac's app menu. Windows gets none, not
