@@ -39,7 +39,8 @@ class AgentItemStreamTests(unittest.TestCase):
     def start_server(self):
         root = Path(self.tmp.name)
         with patch('daemon.agentd_server.LocalServer.__init__', return_value=None):
-            self.server = AgentdServer(('127.0.0.1', 0), 'fixture-hook', 'fixture-ui')
+            # These tests drive each line. The answer scheduler also asks speech.busy() between lines.
+            self.server = AgentdServer(('127.0.0.1', 0), 'fixture-hook', 'fixture-ui', tick_interval=1000)
         s = self.server
         self.db = give_stores(self, s, root)
         s.history.recover()
