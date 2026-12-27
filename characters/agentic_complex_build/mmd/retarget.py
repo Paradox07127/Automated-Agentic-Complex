@@ -78,15 +78,16 @@ class MmdSource:
                 out[:, j] = wp[:, bone] + qrot(wq[:, bone], point - self.sk.rest[bone])
         return out
 
-    def rotations(self, wq):
-        out = np.zeros((wq.shape[0], len(self.names), 4))
-        for j, (_, _, rot) in enumerate(self.attach):
+    def rotations(self, ev):
+        """Source joint matrices, sharing the evaluated bones except for the halfway spine turn."""
+        out = []
+        for _, _, rot in self.attach:
             if rot[0] == 'bone':
-                out[:, j] = wq[:, rot[1]]
+                out.append(ev['R'][:, rot[1]])
             else:
-                a, c = wq[:, rot[1]], wq[:, rot[2]]
-                out[:, j] = qmul(a, qpow(qmul(qconj(a), c), .5))
-        return rotation.as_matrix(out)
+                a, c = ev['wq'][:, rot[1]], ev['wq'][:, rot[2]]
+                out.append(rotation.as_matrix(qmul(a, qpow(qmul(qconj(a), c), .5))))
+        return out
 
     def skeleton(self):
         return {'names': self.names, 'neutral_joints': self.neutral.tolist(), 'parents': self.parents}
@@ -99,11 +100,12 @@ def mmd_child_dir(sk, m):
 
 class VmdToNative:
     def __init__(self, rig, Retarget, sk):
-        self.rig, self.sk = rig, sk
+        self.rig = rig
         self.src = MmdSource(sk, rig)
         self.ret = Retarget(rig, self.src.skeleton())
         r, C, b = rig, self.ret.C, sk.idx
         self.C = C
+        self.ret.cal[r.hips] = r.restR[r.hips]
         self.fingers = []  # (VoiceA node, MMD bone, cal)
         ids = r.humanoid
         for side, s, _ in SIDES:
@@ -140,15 +142,11 @@ class VmdToNative:
                 self.twist.append((None if mmd is None else b[s + mmd], u, E,
                                    [(j, r.restR[r.parent[j]].T @ axis) for j in js], shares))
 
-    def spread_twists(self, q, lq, last):
-        """Roll each VoiceA twist node (still at its rest local rotation) by its share of the roll. q (F,N,4), lq (F,B,4).
-        The roll is unwrapped over frames from `last` (twist entry -> the roll of the frame before q's), which takes q's last."""
-        r = self.rig
-        for i, (m, u, E, nodes, shares) in enumerate(self.twist):
-            d = lq[:, m] if m is not None else rotation.compose(q[:, E], rotation.inv(r.q0[E]))
-            tau = np.unwrap(np.concatenate([[last[i]] if i in last else [], twist_angle(d, u)]))[1 if i in last else 0:]
-            last[i] = tau[-1]
-            spread_roll(nodes, shares, tau, q)
+    def spread_twists(self, q, lq):
+        """Roll each twist node by its share of the segment roll, unwrapped over the whole dance."""
+        for m, u, E, nodes, shares in self.twist:
+            d = lq[:, m] if m is not None else rotation.compose(q[:, E], rotation.inv(self.rig.q0[E]))
+            spread_roll(nodes, shares, np.unwrap(twist_angle(d, u)), q)
 
     def origin(self, first):
         """The source point that maps to her rest hips: over the floor point of frame 0's hips `first`, at the height hips stand at."""
@@ -156,34 +154,41 @@ class VmdToNative:
         return np.array([first[0], hips[1], first[2]])
 
     def bake(self, ev, foot_ik=False, progress=None):
-        """{'Q': (F,N,4), 'T': (F,N,3)} of MmdSkeleton.evaluate_vmd's output. progress: called with the fraction of frames baked, at
-        least every 2% of them, the last time with 1."""
+        """{'Q': (F,N,4), 'T': (F,N,3)} of MmdSkeleton.evaluate_vmd's output. Progress advances by joint, ending at 1."""
         r, ret, C = self.rig, self.ret, self.C
-        wq, wp, Rm = ev['wq'], ev['wp'], ev['R']
-        F = len(wq)
-        xyz, srcR = self.src.positions(wp, wq), self.src.rotations(wq)
-        lower, origin = self.sk.idx['下半身'], self.origin(xyz[0, ret.si['Hips']])
-        Q, T, rolls = np.zeros((F, r.N, 4)), np.zeros((F, r.N, 3)), {}
-        # Frames are baked in blocks; they depend on each other only through foot IK's frame-0 ankles and the unwrapped rolls.
-        step = max(1, F // 50)
-        for first in range(0, F, step):
-            s = slice(first, first + step)
-            targets = {r.hips: C @ Rm[s, lower] @ C.T @ r.restR[r.hips], **{p: C @ Rm[s, m] @ C.T @ cal for p, m, cal in self.fingers}}
-            q, t, w = ret.frames(xyz[s], srcR[s], origin, targets)
-            if first == 0:
-                ankle0 = {side: w[0, self.leg[side][2], :3, 3].copy() for side in 'LR'}
-            if foot_ik:
-                Rw = r.rotations(w)
-                for side in 'LR':
-                    th, ca, fo, to = self.leg[side]
-                    a = self.src_ankle[side]
-                    goal = ankle0[side] + (wp[s, a] - wp[0, a]) @ (ret.scale * C).T
-                    fwd = w[:, to, :3, 3] - w[:, fo, :3, 3]
-                    fwd[:, 1] = 0
-                    hint = (w[:, ca, :3, 3] - w[:, th, :3, 3]) + .05 * units(fwd)
-                    r.solve_limb_frames(q, t, (th, ca, fo), goal, endR=Rw[:, fo], hints=hint)
-            self.spread_twists(q, ev['lq'][s], rolls)
-            Q[s], T[s] = q, t
-            if progress is not None:
-                progress(min(first + step, F) / F)
-        return {'Q': Q, 'T': T}
+        wp, Rm = ev['wp'], ev['R']
+        hips = (wp[:, self.src.legs[0]] + wp[:, self.src.legs[1]]) / 2
+        srcR = self.src.rotations(ev)
+        sources = {j: (srcR[k], ret.cal[j]) for j, k in ret.mapping.items()}
+        sources.update({p: (Rm[:, m], cal) for p, m, cal in self.fingers})
+        order = r.above(tuple(sources))
+        total = len(order) + (2 if foot_ik else 0) + 1
+
+        def joints():
+            for i, j in enumerate(order, 1):
+                if j in sources:
+                    source, cal = sources[j]
+                    yield j, C @ source @ (C.T @ cal)
+                else:
+                    yield j, None
+                if progress is not None:
+                    progress(i / total)
+
+        world = {}
+        q, t = ret.pose(hips, self.origin(hips[0]), joints(), world)
+        if foot_ik:
+            for i, side in enumerate('LR', 1):
+                th, ca, fo, to = self.leg[side]
+                a = self.src_ankle[side]
+                ankle = world[fo][:, :3, 3]
+                goal = ankle[0] + (wp[:, a] - wp[0, a]) @ (ret.scale * C).T
+                fwd = world[to][:, :3, 3] - ankle
+                fwd[:, 1] = 0
+                hint = (world[ca][:, :3, 3] - world[th][:, :3, 3]) + .05 * units(fwd)
+                r.solve_limb(q, slice(None), (th, ca, fo), world, goal, r.rotations(world[fo]), hint)
+                if progress is not None:
+                    progress((len(order) + i) / total)
+        self.spread_twists(q, ev['lq'])
+        if progress is not None:
+            progress(1.0)
+        return {'Q': q, 'T': t}

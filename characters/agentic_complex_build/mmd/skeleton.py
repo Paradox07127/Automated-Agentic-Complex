@@ -57,8 +57,8 @@ class MmdSkeleton:
         into existing wq/wp, for frames in `mask`."""
         F = lq.shape[0]
         if bones is None:
-            wq = np.zeros((F, self.B, 4))
-            wp = np.zeros((F, self.B, 3))
+            wq = np.empty((self.B, F, 4)).swapaxes(0, 1)
+            wp = np.empty((self.B, F, 3)).swapaxes(0, 1)
             bones = range(self.B)
             mask = slice(None)
         for b in bones:
@@ -138,7 +138,9 @@ class MmdSkeleton:
     def evaluate_vmd(self, vmd, frame_times):
         """The pose at the source frames frame_times (F,): local rotations lq and world rotations wq (F,B,4), positions wp
         (F,B,3) and rotation matrices R (F,B,3,3), RH."""
-        lq, lt = np.zeros((len(frame_times), self.B, 4)), np.zeros((len(frame_times), self.B, 3))
+        # FK, IK and retargeting visit one bone across all frames. Keep those rows contiguous.
+        lq = np.zeros((self.B, len(frame_times), 4)).swapaxes(0, 1)
+        lt = np.zeros((self.B, len(frame_times), 3)).swapaxes(0, 1)
         lq[..., 3] = 1
         tracks = sample_vmd(vmd, frame_times, {*self.idx, *reference.LEG_HELPERS})
         helpers = {reference.LEG_HELPERS[name]: tracks.pop(name)[1] * QFLIP for name in reference.LEG_HELPERS if name in tracks}
@@ -153,4 +155,4 @@ class MmdSkeleton:
             for name, turn in helpers.items():
                 lq[:, self.idx[name]] = qmul(turn, lq[:, self.idx[name]])
             wq, wp = self.fk(lq, lt)
-        return {'lq': lq, 'wq': wq, 'wp': wp, 'R': as_matrix(wq)}
+        return {'lq': lq, 'wq': wq, 'wp': wp, 'R': as_matrix(wq.swapaxes(0, 1)).swapaxes(0, 1)}

@@ -30,23 +30,39 @@ ORTHOGONAL = 1e-12 + 1e-5 * EYE  # np.isclose's tolerance
 
 def from_matrix(matrix):
     """Rotation.from_matrix(matrix).as_quat(); a matrix whose m @ m.T is off identity by more than ORTHOGONAL (1e-12 off
-    the diagonal, about 1e-5 on it) is first projected with SVD."""
-    m = np.array(matrix, float)
-    if np.any(np.linalg.det(m) <= 0): raise ValueError('Non-positive determinant in rotation matrix.')
-    skew = ~np.all(np.abs(m @ np.swapaxes(m, -1, -2) - EYE) <= ORTHOGONAL, axis=(-2, -1))
+    the diagonal, about 1e-5 on it) is first projected to its orthogonal polar factor."""
+    m = np.asarray(matrix, float)
+    det = np.einsum('...i,...i->...', m[..., 0, :], np.cross(m[..., 1, :], m[..., 2, :]))
+    if np.any(det <= 0): raise ValueError('Non-positive determinant in rotation matrix.')
+    error = m @ m.swapaxes(-1, -2) - EYE
+    skew = ~np.all(np.abs(error) <= ORTHOGONAL, axis=(-2, -1))
     if np.any(skew):
-        u, _, vt = np.linalg.svd(m[skew], full_matrices=False)
-        m[skew] = u @ vt
-    trace = m[..., 0, 0] + m[..., 1, 1] + m[..., 2, 2]
-    diagonal = np.empty(trace.shape + (4,))
-    diagonal[..., 0], diagonal[..., 1], diagonal[..., 2], diagonal[..., 3] = m[..., 0, 0], m[..., 1, 1], m[..., 2, 2], trace
-    choice = np.argmax(diagonal, -1)
-    c = np.empty(trace.shape + (4, 4))  # the four candidate quaternions, one per row
-    c[..., 0, 0], c[..., 0, 1], c[..., 0, 2], c[..., 0, 3] = 1 - trace + 2 * m[..., 0, 0], m[..., 1, 0] + m[..., 0, 1], m[..., 2, 0] + m[..., 0, 2], m[..., 2, 1] - m[..., 1, 2]
-    c[..., 1, 0], c[..., 1, 1], c[..., 1, 2], c[..., 1, 3] = m[..., 1, 0] + m[..., 0, 1], 1 - trace + 2 * m[..., 1, 1], m[..., 2, 1] + m[..., 1, 2], m[..., 0, 2] - m[..., 2, 0]
-    c[..., 2, 0], c[..., 2, 1], c[..., 2, 2], c[..., 2, 3] = m[..., 2, 0] + m[..., 0, 2], m[..., 2, 1] + m[..., 1, 2], 1 - trace + 2 * m[..., 2, 2], m[..., 1, 0] - m[..., 0, 1]
-    c[..., 3, 0], c[..., 3, 1], c[..., 3, 2], c[..., 3, 3] = m[..., 2, 1] - m[..., 1, 2], m[..., 0, 2] - m[..., 2, 0], m[..., 1, 0] - m[..., 0, 1], 1 + trace
-    return normalize(np.take_along_axis(c, choice[..., None, None], -2)[..., 0, :])
+        m = m.copy()
+        if np.max(np.abs(error)) < 3e-5:
+            # Two Newton-Schulz steps square the error twice, from norm < 1e-4 to roundoff.
+            r = (EYE - .5 * error[skew]) @ m[skew]
+            m[skew] = (1.5 * EYE - .5 * (r @ r.swapaxes(-1, -2))) @ r
+        else:
+            u, _, vt = np.linalg.svd(m[skew], full_matrices=False)
+            m[skew] = u @ vt
+    x, y, z = m[..., 0, 0], m[..., 1, 1], m[..., 2, 2]
+    trace = x + y + z
+    # Markley's trace branch covers small turns. Keep the first diagonal on ties.
+    q = np.stack([m[..., 2, 1] - m[..., 1, 2], m[..., 0, 2] - m[..., 2, 0],
+                  m[..., 1, 0] - m[..., 0, 1], 1 + trace], -1)
+    other = trace <= np.maximum(np.maximum(x, y), z)
+    if np.any(other):
+        r = m[other]
+        i = np.argmax(r.diagonal(axis1=-2, axis2=-1), -1)
+        j, k = (i + 1) % 3, (i + 2) % 3
+        n = np.arange(len(i))
+        turn = np.empty((len(i), 4))
+        turn[n, i] = 1 - trace[other] + 2 * r[n, i, i]
+        turn[n, j] = r[n, j, i] + r[n, i, j]
+        turn[n, k] = r[n, k, i] + r[n, i, k]
+        turn[:, 3] = r[n, k, j] - r[n, j, k]
+        q[other] = turn
+    return normalize(q)
 
 
 def from_rotvec(rotvec):

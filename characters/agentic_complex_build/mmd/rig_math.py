@@ -88,7 +88,7 @@ def spread_twists(rig,twist,q):
         if tau.ndim and len(tau)>1:tau=np.unwrap(tau,axis=0)
         spread_roll(nodes,shares,tau,q)
 class Rig:
-    """Rig math over nodes, parent, order, t0, q0, s, rest, restR, ids, humanoid and hips, which a subclass sets."""
+    """Rig math over nodes, parent, order, t0, q0, s, uniform, rest, restR, ids, humanoid and hips, which a subclass sets."""
     def chain(self,j):
         c=[]
         while j>=0:c.append(j);j=self.parent[j]
@@ -113,18 +113,28 @@ class Rig:
         return world
     def rotations(self,world):
         r=world[...,:3,:3];return r/np.linalg.norm(r,axis=-2)[...,None,:]
+    def inverse_basis(self,j,m):
+        """Inverse of node j's world rotation-scale block, m = scale * R on a uniformly scaled chain."""
+        scale=self.uniform[j]
+        if not scale:return np.linalg.inv(m)
+        return m.swapaxes(-1,-2) if scale==1 else m.swapaxes(-1,-2)/(scale*scale)
     def set_world_rotation(self, q, world, j, r, on=slice(None)):
         """Set j's rotation in place. world must contain its parent's transform before this turn."""
         parent = self.parent[j]
-        basis = np.eye(3) if parent < 0 else world[on, parent, :3, :3]
-        q[on, j] = rotation.from_matrix(np.linalg.inv(basis) @ r[on])
+        inv = np.eye(3) if parent < 0 else self.inverse_basis(parent, world[on, parent, :3, :3])
+        q[on, j] = rotation.from_matrix(inv @ r[on])
     def solve_limb_frames(self,Q,T,chain,targets,endR=None,hints=None,frames=None):
         """Two-bone IK of chain on each of frames (default every frame) of Q (F,N,4), T (F,N,3), in place; targets, endR and hints
         have one row per solved frame. Returns the overshoot of each."""
-        frames=np.arange(len(Q)) if frames is None else np.asarray(frames,int)
-        if not len(frames):return np.zeros(0)
-        a,b,c=[self.ids[x] if isinstance(x,str) else x for x in chain];q,t=Q[frames],T[frames];w=self.fk(q,t,[a,b,c])
-        wa,wb=self.rotations(w[:,[a,b]]).swapaxes(0,1);p,e,h=w[:,a,:3,3],w[:,b,:3,3],w[:,c,:3,3]
+        frames=slice(None) if frames is None else np.asarray(frames,int)
+        if not len(targets):return np.zeros(0)
+        nodes=tuple(self.ids[x] if isinstance(x,str) else x for x in chain)
+        world=self.fk(Q[frames],T[frames],nodes).swapaxes(0,1)
+        return self.solve_limb(Q,frames,nodes,world,targets,endR,hints)
+    def solve_limb(self,Q,frames,chain,world,targets,endR,hints):
+        """Solve from the free pose already evaluated for these frames. world[node] holds its (F,4,4) transforms."""
+        a,b,c=chain;wa,wb=self.rotations(world[a]),self.rotations(world[b])
+        p,e,h=(world[j][:,:3,3] for j in chain)
         l1=np.linalg.norm(e-p,axis=-1);l2=np.linalg.norm(h-e,axis=-1)
         d=targets-p;rawdist=np.linalg.norm(d,axis=-1);d=units(d);dist=np.clip(rawdist,abs(l1-l2)+1e-6,l1+l2-1e-6)
         along=(l1*l1-l2*l2+dist*dist)/(2*dist);height=np.sqrt(np.maximum(0,l1*l1-along*along))
@@ -132,9 +142,17 @@ class Rig:
         pole=hints-d*np.sum(hints*d,-1,keepdims=True)
         pole=np.where(np.linalg.norm(pole,axis=-1,keepdims=True)<1e-6,np.where(abs(d[:,2:])<.8,np.cross(d,[0,0,1]),np.cross(d,[1,0,0])),pole)
         desired_elbow=p+d*along[:,None]+units(pole)*height[:,None];clamped=p+d*dist[:,None]
-        for j,r in [(a,swings(e-p,desired_elbow-p)@wa),(b,swings(h-e,clamped-desired_elbow)@wb)]+([] if endR is None else [(c,endR)]):
-            par=self.parent[j];pw=np.eye(3) if par<0 else self.fk(q,t,[par])[:,par,:3,:3]
-            q[:,j]=rotation.from_matrix(np.linalg.inv(pw)@r);Q[frames,j]=q[:,j]
+        turns={a:swings(e-p,desired_elbow-p)@wa,b:swings(h-e,clamped-desired_elbow)@wb}
+        if endR is not None:turns[c]=endR
+        # Propagate only the changed bases down the limb, including any intervening helper nodes.
+        path=self.chain(c if endR is not None else b);par=self.parent[a]
+        pw=np.eye(3) if par<0 else world[par][:,:3,:3]
+        for j in path[path.index(a):]:
+            if j in turns:
+                inv=np.eye(3) if par<0 else self.inverse_basis(par,pw)
+                Q[frames,j]=rotation.from_matrix(inv@turns[j])
+            if j!=path[-1]:pw=pw@(rotation.as_matrix(Q[frames,j])*self.s[j])
+            par=j
         return np.maximum(0,rawdist-l1-l2)
     def finger(self,side,n):
         """Finger n's (0 thumb .. 4 little) joint nodes from the hand out and its tip node, None for each the rig lacks;
@@ -178,18 +196,28 @@ class Retarget:
     def frames(self,xyz,srcR,initialroot,targets={}):
         """One retarget step per frame: xyz (F,J,3), srcR (F,J,3,3) -> q (F,N,4), t (F,N,3), world (F,N,4,4). targets: node ->
         its world rotations (F,3,3), in place of the source joint's."""
-        r=self.rig;si=self.si;C=self.C;F=len(xyz);q=np.repeat(r.q0[None],F,0);t=np.repeat(r.t0[None],F,0);world=np.zeros((F,)+r.rest.shape)
-        body=np.array([basis(x[si['RightLeg']]-x[si['LeftLeg']],x[si['Neck1']]-x[si['Hips']]) for x in xyz]);rootDelta=C@body@self.sb.T@C.T
+        r=self.rig;si=self.si;C=self.C;hips=xyz[:,si['Hips']]
         desired={j:C@srcR[:,k]@C.T@self.cal[j] for j,k in self.mapping.items()}
-        if not self.hips_from_rotation:desired[r.hips]=rootDelta@self.root_cal
+        if not self.hips_from_rotation:
+            body=basis(xyz[:,si['RightLeg']]-xyz[:,si['LeftLeg']],xyz[:,si['Neck1']]-hips)
+            desired[r.hips]=C@body@self.sb.T@C.T@self.root_cal
         desired.update(targets)
-        rootpos=[r.rest[r.hips,:3,3]+self.scale*C@(x[si['Hips']]-initialroot) for x in xyz]
-        eye=np.broadcast_to(np.eye(4),(F,4,4))
-        for j in r.order:
-            par=r.parent[j];pw=eye if par<0 else world[:,par]
-            if j in desired:q[:,j]=rotation.from_matrix(np.linalg.inv(pw[:,:3,:3])@desired[j])
-            if j==r.hips:
-                inv=np.linalg.inv(pw)
-                for f in range(F):t[f,j]=(inv[f]@np.r_[rootpos[f],1])[:3]
-            m=eye.copy();m[:,:3,:3]=rotation.as_matrix(q[:,j])*r.s[j][None,:] if j in desired else self.rest_local[j];m[:,:3,3]=t[:,j];world[:,j]=pw@m
+        world=np.empty((len(xyz),)+r.rest.shape)
+        q,t=self.pose(hips,initialroot,((j,desired.get(j)) for j in r.order),world.swapaxes(0,1))
         return q,t,world
+    def pose(self,hips,initialroot,joints,world):
+        """Apply (node, world rotation or None for rest) parent first, writing world[node] across all frames."""
+        r=self.rig;F=len(hips);q=np.repeat(r.q0[None],F,0);t=np.repeat(r.t0[None],F,0)
+        rootpos=r.rest[r.hips,:3,3]+(hips-initialroot)@(self.scale*self.C).T
+        eye=np.broadcast_to(np.eye(4),(F,4,4))
+        m=eye.copy()
+        for j,desired in joints:
+            par=r.parent[j];pw=eye if par<0 else world[par]
+            if desired is not None:
+                inv=np.eye(3) if par<0 else r.inverse_basis(par,pw[:,:3,:3])
+                turn=rotation.from_matrix(inv@desired);q[:,j]=turn
+                if j==r.hips:t[:,j]=(inv@(rootpos-pw[:,:3,3])[...,None])[...,0]
+                m[:,:3,:3]=rotation.as_matrix(turn)*r.s[j]
+            else:m[:,:3,:3]=self.rest_local[j]
+            m[:,:3,3]=t[:,j] if j==r.hips else r.t0[j];world[j]=pw@m
+        return q,t
