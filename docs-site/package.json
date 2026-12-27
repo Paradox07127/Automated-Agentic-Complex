@@ -8,7 +8,7 @@
   },
   "scripts": {
     "dev": "astro dev",
-    "build": "astro build && node scripts/emit-bundle.mjs"
+    "build": "astro build && node scripts/emit-bundle.mjs && python3 -I scripts/check-bundle.py"
   },
   "dependencies": {
     "@astrojs/starlight": "0.43.4",

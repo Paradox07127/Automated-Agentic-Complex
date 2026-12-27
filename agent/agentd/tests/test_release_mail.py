@@ -12,7 +12,7 @@ from urllib.error import URLError
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from brain.release_mail import ReleaseMail  # noqa: E402
+from brain.release_mail import read_notices, ReleaseMail  # noqa: E402
 from infra.schema import load, problems  # noqa: E402
 
 SCHEMAS = Path(__file__).resolve().parents[3] / "protocol/C6-agentd-api/schemas"
@@ -88,6 +88,11 @@ class ReleaseMailTests(unittest.TestCase):
                 self.bundle = {"version": "2", "notices": [{**saved[0], **bad}]}
                 got = self.mail().sync("notices", force=True)
                 self.assertEqual((got["ok"], got["notices"]), (False, saved))
+
+    def test_a_notice_past_a_limit_is_named(self):
+        notice = self.bundle["notices"][0]
+        with self.assertRaisesRegex(ValueError, "body.*n2"):
+            read_notices(json.dumps({"version": "2", "notices": [notice, {**notice, "id": "n2", "body": "长" * 4001}]}))
 
     @unittest.skipUnless(shutil.which("node"), "the docs site's scripts run on node")
     def test_every_notice_file_reaches_a_bundle_the_app_accepts(self):

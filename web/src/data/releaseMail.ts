@@ -83,12 +83,14 @@ export function useReleaseMail() {
   /** Counts `ids` as read at once; a failed post reads the saved ones again, then calls `failed` with its error. */
   const markRead = useCallback(async (ids: string[], failed?: (e: unknown) => void) => {
     const loaded = qc.getQueryData(RELEASE_MAIL_KEY) !== undefined;
-    if (loaded) {
+    const count = () => {
       void qc.cancelQueries({ queryKey: RELEASE_MAIL_KEY });
       qc.setQueryData<ReleaseMailResponse>(RELEASE_MAIL_KEY, (old) => old && { ...old, read: union(old.read, ids) });
-    }
+    };
+    if (loaded) count();
     const error = await post('/release-mail/read', { ids }).then(() => null, (e: unknown) => e);
-    if (loaded && error === null) return;
+    // A read since then may have brought the list from before the post.
+    if (loaded && error === null) return count();
     // An invalidation alone would join a first read still out, from before the post.
     await qc.cancelQueries({ queryKey: RELEASE_MAIL_KEY });
     await qc.invalidateQueries({ queryKey: RELEASE_MAIL_KEY });
@@ -98,13 +100,13 @@ export function useReleaseMail() {
   return { status, mails, read, unread: mails.filter((m) => !read.has(m.id)).length, checkedAt: mail?.checked_at ?? null, sync, markRead };
 }
 
-/** The notices for this build's version: the built-in and the website's saved ones. `sync` asks the website
+/** The notices for this build's version, none until it is read: the built-in and the website's saved ones. `sync` asks the website
  *  (agentd at most every 6 hours) and rejects when agentd does not answer. */
 export function useCodex() {
   const running = useRunning();
   const { status, data } = useSaved();
   const notices = useMemo(
-    () => noticesWith(data?.notices).filter((n) => !running || (compare(n.min_version ?? running, running) <= 0 && compare(n.max_version ?? running, running) >= 0)),
+    () => (running === undefined ? [] : noticesWith(data?.notices)).filter((n) => !running || (compare(n.min_version ?? running, running) <= 0 && compare(n.max_version ?? running, running) >= 0)),
     [data?.notices, running],
   );
   return { status: running === undefined ? 'pending' : status, notices, sync: useSync('notices') };

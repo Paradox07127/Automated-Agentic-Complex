@@ -34,6 +34,7 @@
     "emptyDesc": "有新版本时会寄到这里"
   },
   "noGithub": "现在连不上 GitHub",
+  "notSaved": "更新记录没能读出或保存，请稍后重试",
   "message": {
     "task": "任务消息",
     "update": "版本更新",

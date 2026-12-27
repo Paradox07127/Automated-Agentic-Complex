@@ -21,7 +21,7 @@ const RUNNING = release('20261219.2', '正在用的');
 const OLD = release('20261218.1', '旧的一封');
 
 /** The page on build 20261219.2 with these releases saved, nothing read; `reachable`: GitHub answers a sync; the first `refused` reads find agentd down. */
-async function mount(releases: ReleaseMailResponse['releases'], reachable = true, search = '&tab=updates', refused = 0) {
+async function mount(releases: ReleaseMailResponse['releases'], reachable = true, search = '&tab=updates', refused = 0, offline = !reachable) {
   const bridge = getBridge();
   const info = await bridge.app.info();
   vi.spyOn(bridge.app, 'info').mockResolvedValue({ ...info, version: '0.2.0', build: '20261219.2' });
@@ -29,7 +29,7 @@ async function mount(releases: ReleaseMailResponse['releases'], reachable = true
   const request = vi.spyOn(bridge.agentd, 'request').mockImplementation(async (_method, path, body) => {
     if (path === '/release-mail/read' && refused-- > 0) return { status: 0, body: null, error: { code: 'offline' } };
     if (path === '/release-mail/read') read = [...read, ...(body as { ids: string[] }).ids];
-    const sync = path === '/release-mail/sync' ? { ok: reachable, offline: !reachable } : {};
+    const sync = path === '/release-mail/sync' ? { ok: reachable, offline } : {};
     return { status: 200, body: { ...sync, releases, read, checked_at: releases.length > 0 ? '2026-12-20T12:00:00+00:00' : null } as never };
   });
   const client = createQueryClient();
@@ -73,6 +73,11 @@ it('offers 下载更新 on a newer version only, and says why where the updater 
   const open = vi.spyOn(getBridge().open, 'url');
   fireEvent.click(screen.getByRole('button', { name: '前往 GitHub' }));
   expect(open).toHaveBeenCalledWith(RUNNING.url);
+});
+
+it.each([[true, /现在连不上 GitHub/], [false, /更新记录没能读出或保存/]])('a look that failed says whether the network did it (offline: %s)', async (offline, why) => {
+  await mount([RUNNING], false, '&tab=updates', 0, offline);
+  await waitFor(() => expect(document.body.textContent).toMatch(why), { timeout: 5000 });
 });
 
 it('looks for new mails again by itself once agentd is back', async () => {

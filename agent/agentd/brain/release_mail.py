@@ -49,7 +49,7 @@ def _calendar_date(value):
         return False
 
 
-def _notices(raw):
+def read_notices(raw):
     data = json.loads(raw)
     if not isinstance(data, dict):
         raise ValueError("invalid_bundle")
@@ -61,21 +61,23 @@ def _notices(raw):
     for item in notices:
         if not isinstance(item, dict):
             raise ValueError("invalid_notice_item")
-        if not all(_safe_str(item.get(key), limit) for key, limit in (("id", 64), ("title", 200), ("body", 4000))):
-            raise ValueError("invalid_notice_fields")
+        of = f" in {item.get('id')}"
+        for key, limit in (("id", 64), ("title", 200), ("body", 4000)):
+            if not _safe_str(item.get(key), limit):
+                raise ValueError(f"invalid_notice_{key}{of}")
         if not _calendar_date(item.get("date")):
-            raise ValueError("invalid_notice_date")
+            raise ValueError("invalid_notice_date" + of)
         for key, choices in _NOTICE_CHOICES.items():
             if item.get(key) is not None and item[key] not in choices:
-                raise ValueError(f"invalid_notice_{key}")
+                raise ValueError(f"invalid_notice_{key}{of}")
         for key, limit in _NOTICE_TEXTS.items():
             if item.get(key) is not None and not _safe_str(item[key], limit, allow_empty=True):
-                raise ValueError(f"invalid_notice_{key}")
+                raise ValueError(f"invalid_notice_{key}{of}")
         url = item.get("url")
         if url is not None and not (_safe_str(url, 512) and url.startswith("https://")):
-            raise ValueError("invalid_notice_url")
+            raise ValueError("invalid_notice_url" + of)
         if not _safe_target(item.get("target")):
-            raise ValueError("invalid_notice_target")
+            raise ValueError("invalid_notice_target" + of)
     return [{key: item[key] for key in item if key in _NOTICE_KEYS} for item in notices]
 
 
@@ -115,7 +117,7 @@ class ReleaseMail:
         releases = repo_url.replace("https://github.com/", "https://api.github.com/repos/") + "/releases?per_page=30"
         # source: (address, parser, seconds a check holds, the state's key of its last check)
         self._sources = {"releases": (releases, _releases, 3600, "checked_at"),
-                         "notices": (docs_url + "/codex-bundle.json", _notices, 6 * 3600, "notices_checked_at")}
+                         "notices": (docs_url + "/codex-bundle.json", read_notices, 6 * 3600, "notices_checked_at")}
         self._clock = clock
         self._fetcher = fetcher
         self._lock = threading.Lock()

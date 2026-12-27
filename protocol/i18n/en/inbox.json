@@ -37,6 +37,7 @@
     "emptyDesc": "Each new version arrives here as a mail"
   },
   "noGithub": "GitHub can’t be reached now",
+  "notSaved": "The list of updates couldn’t be read or saved. Try again later.",
   "message": {
     "task": "Task",
     "update": "App Update",

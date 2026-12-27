@@ -1,4 +1,4 @@
-import { useIsFetching } from '@tanstack/react-query';
+import { useIsFetching, useQueryClient } from '@tanstack/react-query';
 import { act, cleanup, renderHook, waitFor } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
 import { getBridge } from '../../src/bridge';
@@ -56,6 +56,40 @@ it('shows a notice only on the versions it names', async () => {
   const { result } = renderHook(() => useCodex(), { wrapper: WithQuery });
   await waitFor(() => expect(result.current.status).toBe('success'));
   expect(result.current.notices.filter((n) => n.date === '2100-01-01').map((n) => n.id)).toEqual(['all', 'this']);
+});
+
+it('holds every notice back until the running build is known', async () => {
+  const bridge = getBridge();
+  const info = await bridge.app.info();
+  let known = (_: typeof info) => {};
+  vi.spyOn(bridge.app, 'info').mockReturnValue(new Promise((r) => (known = r)));
+  const later = { id: 'later', tag: 'SYSTEM', date: '2100-01-01', title: 'later', summary: 'later', body: 'later', min_version: '9.0.0' };
+  const request = vi.spyOn(bridge.agentd, 'request').mockResolvedValue({ status: 200, body: { notices: [later] } as never });
+  const { result } = renderHook(() => ({ ...useCodex(), reading: useIsFetching({ queryKey: ['release-mail'] }) }), { wrapper: WithQuery });
+  await waitFor(() => expect([request.mock.calls.length, result.current.reading]).toEqual([1, 0]));
+  expect(result.current.notices).toEqual([]);
+  await act(async () => known({ ...info, version: '0.2.0', build: '20261220.42050' }));
+  await waitFor(() => expect(result.current.notices.length).toBeGreaterThan(0));
+  expect(result.current.notices.map((n) => n.id)).not.toContain('later');
+});
+
+it('keeps a mail read through a read that began before agentd took it and ended before its answer', async () => {
+  const id = `release:${REGULAR.tag}`;
+  let taken = () => {};
+  vi.spyOn(getBridge().agentd, 'request').mockImplementation((async (_m: string, path: string) => {
+    if (path === '/release-mail/read') await new Promise<void>((r) => (taken = r));
+    return { status: 200, body: { releases: [REGULAR], read: path === '/release-mail/read' ? [id] : [], checked_at: null } };
+  }) as never);
+  const { result } = renderHook(() => ({ ...useReleaseMail(), qc: useQueryClient() }), { wrapper: WithQuery });
+  await waitFor(() => expect(result.current.mails).toHaveLength(1));
+  await act(async () => {
+    const marked = result.current.markRead([id]);
+    await result.current.qc.refetchQueries({ queryKey: ['release-mail'] });
+    taken();
+    await marked;
+  });
+  await act(() => new Promise((r) => setTimeout(r, 20)));
+  expect(result.current.unread).toBe(0);
 });
 
 it('keeps a mail read through an older reply still on its way, and through a first read from before it', async () => {

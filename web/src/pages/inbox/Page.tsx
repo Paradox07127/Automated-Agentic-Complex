@@ -136,7 +136,8 @@ function Updates({ tabs }: { tabs: ReactNode }) {
   const asks = (force: boolean) => ({
     queryKey: ['release-look'],
     queryFn: async () => {
-      if (!(await sync(force)).ok) throw new Error(t('noGithub'));
+      const { ok, offline } = await sync(force);
+      if (!ok) throw new Error(t(offline ? 'noGithub' : 'notSaved'));
       return null;
     },
   });
