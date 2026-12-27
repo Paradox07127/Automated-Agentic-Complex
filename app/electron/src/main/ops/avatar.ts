@@ -86,7 +86,7 @@ function playlistOf(ctx: OpsContext): PlaylistHost {
       const { player } = followCharacter(ctx, made);
       player.received(m.play_id, m.phase);
       const next = m.phase === 'started' ? player.next : null;
-      if (next !== null && made.character !== null) ctx.dances?.ahead(link.dressed(made.character), next);
+      if (next !== null && made.character !== null) void ctx.dances?.ahead(link.dressed(made.character), next);
     });
     playlistHosts.set(link, made);
   }

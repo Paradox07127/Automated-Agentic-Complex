@@ -15,7 +15,7 @@ import { writeLibrary } from './character-library.ts';
 import { opsContext } from './ops-context.ts';
 import { settle } from './wait.ts';
 
-interface Run { args: string[]; signal: AbortSignal; progress: ((p: ImportProgress) => void) | undefined; made(folder: string): void }
+interface Run { args: string[]; signal: AbortSignal; progress: ((p: ImportProgress) => void) | undefined; made(folder: string): void; fail(): void }
 
 function over(name: string, body: (f: { library: string; dances: Dances; runs: Run[]; logs: string[]; waited: () => unknown }) => Promise<void>): void {
   test(name, async () => {
@@ -28,7 +28,8 @@ function over(name: string, body: (f: { library: string; dances: Dances; runs: R
       limitBytes: () => 7e9, playing: () => ['mmd_on', 'wave'], log: (line) => logs.push(line),
       runTool: (_script, args, progress, signal) => new Promise((resolve) => {
         signal.addEventListener('abort', () => resolve({ status: -1, last: '', stderr: '' }));
-        runs.push({ args, signal, progress, made: (folder) => resolve({ status: 0, last: JSON.stringify({ ok: true, folder }), stderr: '' }) });
+        runs.push({ args, signal, progress, made: (folder) => resolve({ status: 0, last: JSON.stringify({ ok: true, folder }), stderr: '' }),
+          fail: () => resolve({ status: 2, last: '', stderr: '{"reason": "bad_vmd", "detail": ""}' }) });
       }) });
     let waited: unknown = null;
     dances.events.subscribe((e) => { waited = JSON.parse(e.data as string); });
@@ -86,6 +87,25 @@ over('all who wait for a song share its one bake, which ends once each gave up; 
   void dances.folder('si', 'mmd_2', early.signal);
   early.abort();
   assert.deepEqual([runs.length, runs[1]!.signal.aborted], [2, false]);
+});
+
+over('new songs are made one after another for whoever is on, past one that fails, until Dance is off', async ({ dances, runs, logs }) => {
+  let her: string | null = 'si';
+  const actions = () => runs.map((r) => r.args.find((a) => a.startsWith('--action='))!.slice(9));
+  const all = dances.imported(() => her, ['mmd_1', 'mmd_2', 'mmd_3', 'mmd_4']);
+  await settle();
+  assert.deepEqual([actions(), runs[0]!.args.includes('--ahead')], [['mmd_1'], true]);
+  runs[0]!.made('/1');
+  await settle();
+  runs[1]!.fail();
+  await settle();
+  assert.deepEqual([actions(), logs.length], [['mmd_1', 'mmd_2', 'mmd_3'], 1]);
+  dances.stop();
+  await all;
+  assert.equal(runs.length, 3);
+  her = null;
+  await dances.imported(() => her, ['mmd_4']);
+  assert.equal(runs.length, 3);
 });
 
 over('turning Dance off cancels the next song and the timeline read without logging a bake failure', async ({ library, dances, runs, logs }) => {

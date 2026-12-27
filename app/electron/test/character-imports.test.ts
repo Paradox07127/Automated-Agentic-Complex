@@ -23,7 +23,7 @@ import { lastCharacter, pickFolder, saveLastCharacter, savePickFolder } from '..
 import { catalogPackage, UnloadablePackages } from '../src/main/renderer/unloadable.ts';
 import { type Character, Roster } from '../src/main/roster.ts';
 import { opsContext, supervisor } from './ops-context.ts';
-import { sleep, until } from './wait.ts';
+import { settle, sleep, until } from './wait.ts';
 import { listed, writeLibrary } from './character-library.ts';
 
 class Link {
@@ -170,6 +170,7 @@ const danceTool = (fail: (dance: Dance) => { reason: string; detail: string } | 
     mkdirSync(arg(args, '--unpack-to'));
     return scanned(arg(args, '--unpack-to'));
   }
+  if (args[0] === 'bake') return done({ ok: true, folder: '/made' });
   return done({ ok: true, results: planned(args).map((dance) => {
     const failure = fail(dance);
     return failure !== null ? { ok: false, ...failure } : { ok: true, id: 'mmd_1', title: dance.title, duration_s: 220, has_bgm: true, warnings: [] };
@@ -194,6 +195,7 @@ over('the page hears why a dance tool refused: the reason it printed, or its raw
 });
 
 over('mmd.importScan imports each body with the chosen face, camera, music and offset, leaves her as she is and deletes the scan', async (f) => {
+  packaged(f, 'si');
   let dances: Dance[] = [];
   const tool = danceTool();
   f.tool = (script, args) => {
@@ -208,6 +210,8 @@ over('mmd.importScan imports each body with the chosen face, camera, music and o
   assert.deepEqual(dances, [['A', '-a'], ['B', 'b']].map(([label, title]) => ({ source: join(unpacked, `${label}.vmd`), morph: join(unpacked, 'lip.vmd'),
     camera: join(unpacked, 'cam.vmd'), bgm: join(unpacked, 'inst.wav'), bgm_start: -0.633, title, project: 'ダンス', role: label })));
   assert.deepEqual([f.restarts, f.switcher.held, existsSync(unpacked)], [[], false, false]);
+  await settle();
+  assert.deepEqual(f.ran('bake').map((run) => [arg(run, '--character'), run.includes('--action=mmd_1')]), [['si', true], ['si', true]]);
   assert.equal((await f.call('mmd.importScan', { ...PLAN, token }) as Imported).reason, 'scan_gone');
 });
 

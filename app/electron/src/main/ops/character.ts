@@ -1374,6 +1374,8 @@ export function mmdOps(ctx: OpsContext, picker: ImportPicker = electronPicker(ct
         }
         await discardScratch(ctx, taken.dir);
       }
+      const { avatar } = ctx, her = () => (avatar.currentCharacter === null ? null : avatar.dressed(avatar.currentCharacter));
+      if (!quitting.signal.aborted) void dances().imported(her, actions.map((a) => a.id));
       return { ok: true as const, actions, failed, left: left.length };
     }),
     'mmd.stopImport': () => {

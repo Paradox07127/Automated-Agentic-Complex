@@ -132,13 +132,26 @@ export class Dances {
     return bake.folder;
   }
 
-  /** Bakes `id` while another plays, so that it starts without a wait. */
-  ahead(character: string, id: string): void {
-    if (this.cached(character, id) !== null) return;
-    const bake = this.bake(character, id, true);
-    bake.folder.catch((e: unknown) => {
-      if (!bake.stop.signal.aborted) this.options.log(`dance ${id} not made ahead: ${errorText(e)}`);
-    });
+  /** Bakes `id` before it is asked for, so that it starts without a wait; false once `stop` ended it. */
+  async ahead(character: string, id: string): Promise<boolean> {
+    let bake: Bake | null = null;
+    try {
+      if (this.cached(character, id) !== null) return true;
+      bake = this.bake(character, id, true);
+      await bake.folder;
+    } catch (e) {
+      if (bake?.stop.signal.aborted) return false;
+      this.options.log(`dance ${id} not made ahead: ${errorText(e)}`);
+    }
+    return true;
+  }
+
+  /** `ahead` for new songs, one at a time, each for the character on then; ends when there is none. */
+  async imported(character: () => string | null, ids: string[]): Promise<void> {
+    for (const id of ids) {
+      const her = character();
+      if (her === null || !danceOn(this.options) || !await this.ahead(her, id)) return;
+    }
   }
 
   private bake(character: string, id: string, ahead: boolean): Bake {

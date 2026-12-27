@@ -49,7 +49,7 @@ When it says "Imported" and the dance is in the list, it worked. She carries on 
 2. Under "On Desktop" at the bottom left, choose where she dances.
 3. Click "Play on Desktop". Before that you can choose the speed (0.5×, 1×, 2×), and change "Once" to "Loop" to have her keep dancing.
 
-The first time an Operator dances a dance, it takes a few seconds, up to about 20, to get ready; the stage shows the progress. A dance that is ready is kept, so it starts at once the next time.
+After an import, the new dances get ready in the background for your current Operator. One that is not ready yet takes a few seconds, up to about 20, the first time she dances it; the stage shows the progress. A dance that is ready is kept, so it starts at once the next time.
 
 | On Desktop | Effect |
 | --- | --- |
