@@ -55,35 +55,78 @@ def moved(p, centre, move):
     t, a, s = move; y = p-centre; return y@(turns(a)*(1+s[:, None])).transpose(0, 2, 1)+t[:, None]-y
 
 
-def solve(y, z, w):
-    """The (positions, angles, scales less 1) that take the points y (n, 3) nearest to z (e, n, 3), each counted w (e, n)."""
-    total = np.maximum(w.sum(1), 1e-30)[:, None]; ym, zm = w@y/total, np.einsum('en,eni->ei', w, z)/total; a, b = y-ym[:, None], z-zm[:, None]
-    c, m = ((w[:, :, None]*v).transpose(0, 2, 1)@a for v in (a, b))
+def solve(y, z, w, counts):
+    """Moves (names, bones, 3) fitting points y to z, counted by w. Each bone has counts[k] successive vertices."""
+    bone = np.repeat(np.arange(len(counts)), counts); used = counts > 0; start = (np.cumsum(counts)-counts)[used]
+    def sums(v):
+        out = np.zeros((len(v), len(counts), *v.shape[2:]))
+        out[:, used] = np.add.reduceat(v, start, axis=1)
+        return out
+    w = w[..., None]; total = np.maximum(sums(w), 1e-30); ym, zm = sums(w*y)/total, sums(w*z)/total
+    a, b = y-ym[:, bone], z-zm[:, bone]
+    c, m = (sums((w*v)[..., None]*a[..., None, :]) for v in (a, b))
     # A flat patch says nothing of how it scales across, and one that shrinks to a point nothing of its turn: they do neither.
-    hold = (np.trace(c, axis1=1, axis2=2)*3e-3+1e-22)[:, None, None]*np.eye(3); c, m = c+hold, m+hold; s = np.ones((len(z), 3)); calm = 7*hold+total[:, :, None]*1e-8*np.eye(3); size = np.einsum('eii->ei', c)
+    hold = (np.trace(c, axis1=-2, axis2=-1)*3e-3+1e-22)[..., None, None]*np.eye(3); c, m = c+hold, m+hold
+    calm = 7*hold+total[..., None]*1e-8*np.eye(3); size = np.einsum('...ii->...i', c)
+    # A patch that only translates has identical covariances. Its turn and scale are the identity.
+    active = (m != c).any(axis=(-2, -1)); r = np.broadcast_to(np.eye(3), m.shape).copy(); s = np.ones_like(size)
+    m, calm, size = m[active], calm[active], size[active]; scale = s[active]
     for _ in range(12):
-        u, _, v = np.linalg.svd(m*s[:, None]+calm); u[:, :, 2] *= np.sign(np.linalg.det(u@v))[:, None]; r = u@v
-        s = np.maximum(np.einsum('eij,eij->ej', r, m)/size, 1e-4)
-    return zm-np.einsum('eij,ej->ei', r, s*ym), angles(r), s-1
+        u, _, v = np.linalg.svd(m*scale[:, None]+calm); u[:, :, 2] *= np.sign(np.linalg.det(u@v))[:, None]; turn = u@v
+        scale = np.maximum(np.einsum('eij,eij->ej', turn, m)/size, 1e-4)
+    r[active], s[active] = turn, scale
+    return zm-np.einsum('...ij,...j->...i', r, s*ym), angles(r), s-1
+
+
+def matrices(moves):
+    """Translations and scaled turns for all bones, at full and half expression."""
+    t, a, s = (np.concatenate([m, m/2]) for m in moves)
+    return t, turns(a)*(1+s[:, :, None])
+
+
+def paths(p, centres, transforms, bones):
+    """(vertices, choices, expressions, 3) moves on the requested bones. Group the points by bone for one batched product."""
+    t, r = transforms; flat = bones.ravel(); order = flat.argsort(kind='stable'); count = np.bincount(flat, minlength=len(centres))
+    # Pad the last block of each bone so every product has the same number of rows.
+    width = 32; blocks = (count+width-1)//width; which = np.repeat(np.arange(len(count)), blocks)
+    at = np.arange(len(order))+np.repeat(np.cumsum(np.r_[0, (blocks*width-count)[:-1]]), count)
+    y = np.zeros((len(which)*width, 3)); y[at] = p[order//bones.shape[1]]-centres[flat[order]]
+    out = y.reshape(-1, width, 3)@r.transpose(1, 3, 0, 2).reshape(len(centres), 3, -1)[which]
+    out = out.reshape(-1, width, len(t), 3); out += t[:, which].swapaxes(0, 1)[:, None]; out = out.reshape(-1, len(t), 3); out -= y[:, None]
+    index = np.empty_like(at); index[order] = at
+    return out[index].reshape(*bones.shape, len(t), 3)
+
+
+def linear(g, b):
+    """Solve the positive definite systems of one to three weights by eliminating the last variable."""
+    if b.shape[-1] == 1:return b*(1/g[..., 0])
+    x = np.empty_like(b); a, c, d = g[..., 0, 0], g[..., 0, 1], g[..., 1, 1]; u, v = b[..., 0], b[..., 1]
+    if b.shape[-1] == 3:
+        p, q, r, w = g[..., 0, 2], g[..., 1, 2], 1/g[..., 2, 2], b[..., 2]
+        a, c, d, u, v = a-p*r*p, c-p*r*q, d-q*r*q, u-p*r*w, v-q*r*w
+    ratio = c/a; x[..., 1] = (v-ratio*u)/(d-ratio*c); x[..., 0] = (u-c*x[..., 1])/a
+    if b.shape[-1] == 3:x[..., 2] = (w-p*x[..., 0]-q*x[..., 1])*r
+    return x
 
 
 def shares(g, b, most):
-    """(m, k) weights x, none under 0 and their sum at most `most`, that make x·g·x-2·b·x least, and that least value."""
-    m, k = b.shape; best, least = np.zeros((m, k)), np.zeros(m)
-    # Two bones may move alike.
-    g = g+np.eye(k)*(np.einsum('mkk->mk', g)*1e-8+1e-18)[:, None]
-    for size in range(1, k+1):
-        for on in map(list, combinations(range(k), size)):
-            h, c = g[:, on][:, :, on], b[:, on]; *rest, last = range(size); full = h[:, rest, last]
-            # The weights as they come, then with the head left out: the last is what the others leave.
-            free = np.linalg.solve(h, c[:, :, None])[:, :, 0]; held = np.zeros((m, size)); held[:, last] = most
-            if rest:
-                left = h[:, rest][:, :, rest]-full[:, :, None]-full[:, None]+h[:, None, last:, last]; left += np.eye(size-1)*(np.einsum('mkk->mk', left)*1e-8+h[:, last, last:]*1e-12+1e-18)[:, None]
-                held[:, rest] = np.linalg.solve(left, (c[:, rest]-c[:, last:]-most[:, None]*(full-h[:, last, last:]))[:, :, None])[:, :, 0]
-                held[:, last] -= held[:, rest].sum(1)
-            for x, fits in ((free, free.sum(1) <= most), (held, True)):
-                value = np.einsum('mi,mij,mj->m', x, h, x)-2*(c*x).sum(1); better = (value < least)&(x >= 0).all(1)&fits; least[better] = value[better]; best[better] = 0; best[np.ix_(better, on)] = x[better]
-    return best, least
+    """Best weights with every bone present. A negative weight leaves the choice to a smaller set."""
+    size = b.shape[-1]; diag = np.einsum('...ii->...i', g); diag += diag*1e-8+1e-18
+    free = linear(g, b)
+    if size == 1:
+        x = np.clip(free, 0, most[:, None, None])
+        return x, (x*g[..., 0]*x-2*(b*x))[..., 0]
+    # With the head left out the last weight is what the others leave.
+    full, last = g[..., :-1, -1], g[..., -1, -1:]
+    left = g[..., :-1, :-1]-full[..., None]-full[..., None, :]+last[..., None]
+    diag = np.einsum('...ii->...i', left); diag += diag*1e-8+last*1e-12+1e-18
+    rhs = b[..., :-1]-b[..., -1:]-most[:, None, None]*(full-last)
+    held = np.empty_like(free); held[..., :-1] = linear(left, rhs)
+    held[..., -1] = most[:, None]-held[..., :-1].sum(-1)
+    def cost(x):
+        return np.where((x >= 0).all(-1), np.einsum('...i,...ij,...j->...', x, g, x)-2*(b*x).sum(-1), np.inf)
+    a, c = np.where(free.sum(-1) <= most[:, None], cost(free), np.inf), cost(held)
+    return np.where((c < a)[..., None], held, free), np.minimum(a, c)
 
 
 class Pool:
@@ -106,10 +149,13 @@ class Pool:
 
     def clusters(self, most):
         """Up to `most` groups of vertices, each moved nearly as one: the bones' first places and moves."""
-        p, d, w = self.p, self.d, self.weight; label = np.zeros(len(p), int); count = 1; most_seen, least = 0, np.inf
+        p, d, w = self.p, self.d, self.weight; label = np.zeros(len(p), int); count = 1; most_seen, least = 0, np.inf; terms = self.terms()
         while True:
             for _ in range(4):
-                centres, moves = self.bones(label, count); cost = self.cost(centres, moves); label = cost.argmin(1); used, label = np.unique(label, return_inverse=True); count = len(used)
+                centres, moves = self.bones(label, count); cost = self.cost(centres, matrices(moves), terms)
+                used, next_label = np.unique(cost.argmin(1), return_inverse=True)
+                if count == len(used) and np.array_equal(label, next_label):break
+                label, count = next_label, len(used)
             cost = cost[np.arange(len(p)), used[label]]; total = np.bincount(label, cost, count); wanted = min(count, most-count); split = np.argsort(-total)[:wanted]
             split = [k for k in split if total[k] > 1e-9 and (label == k).sum() > 3]
             # Groups that a split parts may fall together again.
@@ -120,59 +166,80 @@ class Pool:
                 other = far.argmax(); label[mine[((feature-feature[other])**2).sum(1) > far]] = count; count += 1
 
     def bones(self, label, count):
-        centres = np.stack([np.bincount(label, self.p[:, k], count) for k in range(3)], 1)/np.maximum(np.bincount(label, minlength=count), 1)[:, None]; out = []
-        for k in range(count):
-            mine = label == k; out.append(self.bone(mine, centres[k], self.d[:, mine], np.ones(mine.sum())))
-        return centres, tuple(np.stack(v, 1) for v in zip(*out))
+        counts = np.bincount(label, minlength=count)
+        centres = np.stack([np.bincount(label, self.p[:, k], count) for k in range(3)], 1)/np.maximum(counts, 1)[:, None]
+        mine = label.argsort(kind='stable'); y = self.p[mine]-centres[label[mine]]
+        return centres, solve(y, y+self.d[:self.names, mine], self.weight[:self.names, mine], counts)
 
-    def bone(self, mine, centre, goal, share):
-        """The moves of a bone at `centre` that take the vertices `mine`, on it by `share`, nearest to their moves `goal`."""
-        y = self.p[mine]-centre; return solve(y, y+goal[:self.names]/share[:, None], self.weight[:self.names, mine]*share*share)
+    def terms(self):
+        """Weighted products of each vertex with its moves and itself, shared across the cluster iterations."""
+        n = len(self.p); origin = self.p.mean(0); q = np.c_[self.p-origin, np.ones(n)]; w = self.weight.T
+        goal = (self.d.swapaxes(0, 1)*w[..., None])[..., None]*q[:, None, None]
+        square = w[..., None, None]*(q[:, :, None]*q[:, None])[:, None]
+        return origin, goal.reshape(n, -1), square.reshape(n, -1), np.einsum('eni,eni,en->n', self.d, self.d, self.weight)
 
-    def path(self, p, centre, move):
-        """moved(), then moved() half shown."""
-        return np.concatenate([moved(p, centre, move), moved(p, centre, [v/2 for v in move])])
-
-    def paths(self, centres, moves):
-        """(2 names, bones, n, 3): each vertex's move on each bone alone."""
-        return np.stack([self.path(self.p, c, [m[:, k] for m in moves]) for k, c in enumerate(centres)], 1)
-
-    def cost(self, centres, moves, path=None, part=False):
-        """(n, bones): how far each bone alone leaves each vertex, near ones first; part: the vertex takes the best share of its move."""
-        if path is None:return np.concatenate([(pool := self.only(at)).cost(centres, moves, pool.paths(centres, moves), part) for at in self.batches(len(centres))])
-        a, goal = self.scaled(self.paths(centres, moves) if path is None else path); on, own = (a@goal[:, :, None])[:, :, 0], np.einsum('nkm,nkm->nk', a, a)
+    def cost(self, centres, transforms, terms, part=False):
+        """For q = (p-origin, 1) the move is A q and its squared length is q' A' A q."""
+        t, r = transforms; origin, goal, square, length = terms
+        a = r-np.eye(3); shift = t-np.einsum('ekij,kj->eki', a, centres-origin)
+        a = np.concatenate([a, shift[..., None]], -1).swapaxes(0, 1)
+        on = goal@a.reshape(len(centres), -1).T; own = square@(a.swapaxes(-1, -2)@a).reshape(len(centres), -1).T
         share = np.clip(on/np.maximum(own, 1e-18), 0, self.most[:, None]) if part else 1
-        return (goal*goal).sum(1)[:, None]+share*(share*own-2*on)+(.02*np.linalg.norm(self.p[:, None]-centres, axis=2))**2
+        p, c = self.p-origin, centres-origin
+        distance = (p*p).sum(1)[:, None]+(c*c).sum(1)-2*(p@c.T)
+        return length[:, None]+share*(share*own-2*on)+.02**2*distance
 
-    def scaled(self, path):
-        """((n, bones, m), (n, m)): the bones' moves of each vertex and its own, every expression in one row and counted by its weight."""
-        root = np.sqrt(self.weight)[:, :, None]; return (path*root[:, None]).transpose(2, 1, 0, 3).reshape(len(self.p), path.shape[1], -1), (self.d*root).transpose(1, 0, 2).reshape(len(self.p), -1)
-
-    def bind(self, path, near, before):
-        """Each vertex's best three of its bones `near`, one after another, or those it had before: ((n, 3) bones, (n, 3) weights)."""
-        n = len(self.p); rows = np.arange(n)[:, None]; near = np.concatenate([near, before], 1); a, goal = self.scaled(path); a = a[rows, near]; g, b = a@a.transpose(0, 2, 1), (a@goal[:, :, None])[:, :, 0]
+    def bind(self, centres, transforms, before):
+        """Best three bones, adding one at a time, or the previous three. Only the contenders need their full paths."""
+        n = len(self.p); rows = np.arange(n); near = np.argsort(self.cost(centres, transforms, self.terms(), True), 1)[:, :NEAR]
+        kinds = near.shape[1]; near = np.concatenate([near, before], 1); path = paths(self.p, centres, transforms, near)
+        root = np.sqrt(self.weight.T)[..., None]; a = (path*root[:, None]).reshape(n, near.shape[1], -1); goal = (self.d.swapaxes(0, 1)*root).reshape(n, -1)
+        g, b = a@a.transpose(0, 2, 1), (a@goal[..., None])[..., 0]
         def tried(sets):
-            """The best of each vertex's sets of bones, (n, sets, size)."""
-            count, size = sets.shape[1:]; at = rows[:, None]; x, value = shares(g[at[..., None], sets[..., None], sets[:, :, None]].reshape(-1, size, size), b[at, sets].reshape(-1, size), np.repeat(self.most, count))
-            best = value.reshape(n, count).argmin(1); return sets[rows[:, 0], best], x.reshape(n, count, size)[rows[:, 0], best], value.reshape(n, count)[rows[:, 0], best]
-        kinds = near.shape[1]-3; every = np.broadcast_to(np.arange(kinds)[None, :, None], (n, kinds, 1)); chosen, x, value = tried(every); out, w = np.repeat(chosen, 3, 1), np.pad(x, ((0, 0), (0, 2)))
-        for size in (2, 3):
-            chosen, x, new = tried(np.concatenate([np.repeat(chosen[:, None], kinds, 1), every], 2)); better = (new < value)&(self.count >= size); value = np.where(better, new, value)
-            out[better] = np.pad(chosen, ((0, 0), (0, 3-size)), 'edge')[better]; w[better] = np.pad(x, ((0, 0), (0, 3-size)))[better]
-        old, x, new = tried(np.broadcast_to(np.arange(kinds, kinds+3), (n, 1, 3))); better = (new < value)&(self.count >= 3); out[better], w[better] = old[better], x[better]
-        return near[rows, out], w
+            index = sets.transpose(2, 0, 1)
+            h = g[rows[:, None], index[None], index[:, None]].transpose(2, 3, 1, 0)
+            return shares(h, b[rows[:, None, None], sets], self.most)
+        every = np.broadcast_to(np.arange(kinds)[None, :, None], (n, kinds, 1))
+        out, w, value = np.zeros((n, 3), int), np.zeros((n, 3)), np.zeros(n)
+        old = np.arange(kinds, kinds+3); previous = np.zeros(n); kept = np.zeros_like(w); chosen = out
+        for size in (1, 2, 3):
+            # Every singleton and every pair with the first winner has already competed by the third round.
+            sets = every if size == 1 else np.concatenate([np.broadcast_to(chosen[:, None, :size-1], (n, kinds, size-1)), every], 2)
+            subsets = np.array(list(combinations(range(3), size)))
+            all_x, all_cost = tried(np.concatenate([sets, np.broadcast_to(old[subsets], (n, *subsets.shape))], 1))
+            x, cost = all_x[:, :kinds], all_cost[:, :kinds]
+            if size == 3:
+                pair = sets[:, :, 1:]; two, less = tried(pair); take = less <= cost
+                x = np.where(take[..., None], np.pad(two, ((0, 0), (0, 0), (1, 0))), x); cost = np.minimum(cost, less)
+            best = cost.argmin(1); new = cost[rows, best]; better = (new < value)&(self.count >= size)
+            chosen = sets[rows, np.where(better, best, 0)]
+            out[better, :size] = chosen[better]; out[better, size:] = chosen[better, -1:]; w[better, :size] = x[rows, best][better]; value[better] = new[better]
+            x, cost = all_x[:, kinds:], all_cost[:, kinds:]; best = cost.argmin(1); new = cost[rows, best]; better = new < previous
+            previous[better] = new[better]; kept[better] = 0; kept[rows[better, None], subsets[best[better]]] = x[rows, best][better]
+        better = (previous < value)&(self.count >= 3); out[better], w[better] = old, kept[better]
+        return near[rows[:, None], out], w, path[rows[:, None], out]
 
     def move(self, centres, moves, weights):
         """Take the four bones that matter least to where the vertices are farthest off."""
-        left = self.d.copy()
-        for at in self.batches(len(centres)):left[:, at] -= np.einsum('nk,ekni->eni', weights[at], self.only(at).paths(centres, moves))
-        off = (self.weight*(left**2).sum(2)).sum(0)
-        lost = [(self.weight*((left+weights[:, k, None]*self.path(self.p, c, [m[:, k] for m in moves]))**2).sum(2)).sum()-off.sum() for k, c in enumerate(centres)]
+        bone, mine = np.nonzero(weights.T)
+        path = paths(self.p[mine], centres, matrices(moves), bone[:, None])[:, 0]*weights[mine, bone, None, None]
+        made = np.zeros_like(self.d); np.add.at(made.swapaxes(0, 1), mine, path); left = self.d-made
+        error = self.weight*(left**2).sum(2); off = error.sum(0)
+        removed = self.weight[:, mine]*((left[:, mine]+path.swapaxes(0, 1))**2).sum(2)
+        start = np.cumsum(np.r_[0, np.bincount(bone, minlength=len(centres))]); lost = np.empty(len(centres))
+        # Sum the full error in vertex order so tied losses rank consistently.
+        total = off.sum()
+        for k, (a, b) in enumerate(zip(start, start[1:])):
+            at = mine[a:b]; saved = error[:, at]; error[:, at] = removed[:, a:b]
+            lost[k] = error.sum()-total; error[:, at] = saved
+        chosen, patches = [], []
         for k in np.argsort(lost)[:4]:
             worst = off.argmax(); near = np.argsort(np.linalg.norm(self.p-self.p[worst], axis=1)+.3*np.linalg.norm(self.d-self.d[:, worst, None], axis=2).max(0))[:12]
             if lost[k] > off[near].sum():break
-            off[near] = 0; centres[k] = self.p[near].mean(0)
-            for m, v in zip(moves, self.bone(near, centres[k], self.d[:, near], np.ones(len(near)))):m[:, k] = v
+            off[near] = 0; centres[k] = self.p[near].mean(0); chosen.append(k); patches.append(near)
+        if chosen:
+            mine = np.concatenate(patches); counts = np.array([len(p) for p in patches]); y = self.p[mine]-np.repeat(centres[chosen], counts, axis=0)
+            for m, v in zip(moves, solve(y, y+self.d[:self.names, mine], self.weight[:self.names, mine], counts)):m[:, chosen] = v
 
     def fit(self, most, rounds=20):
         """(bones' places, their moves per name, (n, bones) weights)."""
@@ -182,18 +249,33 @@ class Pool:
         base = self.weight; rows = np.arange(len(self.p))[:, None]; held, x, left = np.zeros((len(rows), 3), int), np.zeros((len(rows), 3)), np.empty_like(self.d)
         for turn in range(rounds):
             if 2 <= turn < rounds-6:self.move(centres, moves, weights)
-            for at in self.batches(len(centres)):
-                pool = self.only(at); path = pool.paths(centres, moves); near = np.argsort(pool.cost(centres, moves, path, True), 1)[:, :NEAR]; held[at], x[at] = pool.bind(path, near, held[at])
-                left[:, at] = pool.d-np.einsum('nj,enji->eni', x[at], path[:, held[at], rows[:len(pool.p)]])
+            transforms = matrices(moves)
+            for at in self.batches(NEAR+3):
+                pool = self.only(at); held[at], x[at], path = pool.bind(centres, transforms, held[at])
+                left[:, at] = pool.d-np.einsum('nj,njei->eni', x[at], path)
             weights = np.zeros((len(rows), len(centres))); np.add.at(weights, (rows, held), x)
             if turn == rounds-1:break
             self.weight = base*np.clip(np.linalg.norm(left, axis=2)/8e-4, .5, 4)**2
+            # Disjoint patches can be solved together. Each shared vertex waits for its last bone's residual.
+            ready = np.zeros(len(rows), int); stages = []
             for k in range(len(centres)):
                 mine = np.flatnonzero(weights[:, k] > .02)
                 if len(mine) < 3:continue
-                share, w = weights[mine, k], self.weight[:, mine]; goal = left[:, mine]+share[:, None]*self.path(self.p, centres[k], [m[:, k] for m in moves])[:, mine]; new = self.bone(mine, centres[k], goal, share)
-                after = goal-share[:, None]*self.path(self.p[mine], centres[k], new); was, now = ((w*(v**2).sum(2)).sum(1).reshape(2, -1).sum(0) for v in (left[:, mine], after)); better = now < was; left[np.ix_(np.tile(better, 2), mine)] = after[np.tile(better, 2)]
-                for m, v in zip(moves, new):m[better, k] = v[better]
+                stage = ready[mine].max(); ready[mine] = stage+1
+                if stage == len(stages):stages.append([])
+                stages[stage].append((k, mine))
+            for stage in stages:
+                keys, patches = zip(*stage); keys = np.array(keys); counts = np.array([len(p) for p in patches])
+                mine = np.concatenate(patches); group = np.repeat(np.arange(len(keys)), counts); bone = keys[group]
+                p, share, w = self.p[mine], weights[mine, bone], self.weight[:, mine]
+                y = p-centres[bone]; before = left[:, mine]
+                goal = before+share[:, None]*paths(p, centres, transforms, bone[:, None])[:, 0].swapaxes(0, 1)
+                new = solve(y, y+goal[:self.names]/share[:, None], w[:self.names]*share*share, counts)
+                after = goal-share[:, None]*paths(p, centres[keys], matrices(new), group[:, None])[:, 0].swapaxes(0, 1)
+                start = np.cumsum(counts)-counts
+                was, now = (np.add.reduceat(w*(v**2).sum(2), start, 1).reshape(2, self.names, -1).sum(0) for v in (before, after))
+                better = now < was; left[:, mine] = np.where(np.tile(better[:, group], (2, 1))[..., None], after, before)
+                for m, v in zip(moves, new):m[:, keys] = np.where(better[..., None], v, m[:, keys])
         self.weight = base; return centres, moves, weights
 
 
@@ -255,7 +337,7 @@ class Face:
                 axis = dict(lookLeft=(0, -1, 0), lookRight=(0, 1, 0), lookUp=(-1, 0, 0), lookDown=(1, 0, 0))[name]; bone = self.body.heads[self.model.humanoid[EYES[k]]]@self.frame
                 r = self.frame.T@swing(axis, np.radians(amount))@self.frame; out[name] = (r@(eye-bone)+bone-eye)/gain, angles(r)/gain, np.zeros(3)
             elif (d := self.shown(name)) is not None:
-                y = self.p[mine]-eye; out[name] = tuple(v[0]*min(1, amount)/gain for v in solve(y, (y+d[mine])[None], np.ones((1, len(mine)))))
+                y = self.p[mine]-eye; out[name] = tuple(v[0, 0]*min(1, amount)/gain for v in solve(y, (y+d[mine])[None], np.ones((1, len(mine))), np.array([len(y)])))
         return out
 
     def follow(self, k, d, nodes, places):
@@ -265,7 +347,7 @@ class Face:
         group = Pool(self.p[core], d[:, core], share[core], share[core], ()).clusters(len(nodes))[2] if len(d) else np.zeros(len(core), int); at[core] = np.array(nodes)[group]
         for i in np.unique(at[core]).tolist():
             mine = core[at[core] == i]; places[i] = centre = self.p[mine].mean(0); a = share[mine]; y = self.p[mine]-centre
-            if len(d):own[i] = solve(y, y+d[:, mine]/a[:, None], np.tile(a*a, (len(d), 1))); on = np.flatnonzero((at == i)&(share > .02)); left[:, on] -= share[on, None]*moved(self.p[on], centre, own[i])
+            if len(d):own[i] = tuple(v[:, 0] for v in solve(y, y+d[:, mine]/a[:, None], np.tile(a*a, (len(d), 1)), np.array([len(y)]))); on = np.flatnonzero((at == i)&(share > .02)); left[:, on] -= share[on, None]*moved(self.p[on], centre, own[i])
         return own, at, left
 
 
@@ -392,7 +474,11 @@ def fit(work, model, body):
         key = np.round(np.concatenate([face.p[at], *left[:, at], most[at, None], room[at, None]], 1), 5); _, first, same = np.unique(key, axis=0, return_index=True, return_inverse=True); same = same.reshape(-1); one = at[first]
         centres, moves, weights = Pool(face.p[one], left[:, one], most[one], room[one], [names.index(n) for n in BLINKS if n in names]).fit(len(free)); region = regions(face, one, names, d[:, one], weights)
         order = np.argsort(-weights, 1, kind='stable')[:, :3]; k = order.shape[1]; spots = np.array(free)
-        out[at, :k], on[at, :k] = np.take_along_axis(weights, order, 1)[same], spots[order][same]; left[:, at] -= sum(weights[:, k, None]*moved(face.p[one], c, [m[:, k] for m in moves]) for k, c in enumerate(centres))[:, same]
+        out[at, :k], on[at, :k] = np.take_along_axis(weights, order, 1)[same], spots[order][same]
+        made = np.zeros((len(names), len(one), 3))
+        for k, c in enumerate(centres):
+            mine = np.flatnonzero(weights[:, k]); made[:, mine] += weights[mine, k, None]*moved(face.p[one[mine]], c, [m[:, k] for m in moves])
+        left[:, at] -= made[:, same]
         for k, centre in enumerate(centres):places[free[k]] = centre; bones.append((source[free[k]], region[k], named([m[:, k] for m in moves])))
     closed = {}
     if 'blinkLeft' in names or 'blinkRight' in names:
