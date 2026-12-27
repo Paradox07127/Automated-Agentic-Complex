@@ -1,0 +1,27 @@
+.view {
+  display: grid;
+  flex: 1;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--ef-sp-16);
+  align-content: start;
+  min-height: 0;
+  padding: var(--ef-sp-16) var(--ef-sp-24);
+  overflow: hidden auto;
+}
+
+.cols {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--ef-sp-16);
+  align-items: start;
+}
+
+@container page (max-width: 1100px) {
+  .view {
+    padding: var(--ef-sp-12) var(--ef-sp-16);
+  }
+
+  .cols {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

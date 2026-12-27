@@ -28,7 +28,9 @@
     "mocap": "キャプチャ",
     "audioLog": "音声記録",
     "chatTurns": "会話ターン",
-    "logs": "ログ"
+    "logs": "ログ",
+    "usage": "発言と使用量",
+    "errors": "エラー"
   },
   "actions": {
     "cancel": "キャンセル",

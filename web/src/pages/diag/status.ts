@@ -2,7 +2,7 @@ import type { FailureComponent } from '../../../../protocol/errors/errors.genera
 import type { AgentdConnection, SupervisorTarget, UsagePartId } from '../../bridge/protocol';
 import type { RuntimeProcess, RuntimeSnapshot } from '../../bridge/runtimeSnapshot';
 import type { VisualStateKey } from '../../domain';
-import { failureEntry, failureWords, type Failure } from '../../domain/errorText';
+import { failureEntry, type Failure } from '../../domain/errorText';
 import { processState } from '../../domain/processState';
 import { runtimeError } from '../../domain/runtimeError';
 import { VOICE_REASON_PREFIX } from '../../domain/voiceState';
@@ -11,20 +11,8 @@ import { labelTable } from '../../features/labelTable';
 import i18next from '../../i18n';
 import type { NavTarget } from '../../shell/nav';
 import type { CapabilitiesResponse } from '../../bridge/agentd-routes.generated';
-import type { ServiceId } from '../../../../protocol/ui-bridge/shell.mts';
-
-/** The processes with a row: a service only under `local`, `voice` (gsv_server) and `voiceText` (its text sidecar)
- *  only while agentd runs them; supervisor.restart takes none of them. */
-export type ProcKey = Exclude<UsagePartId, 'shell'>;
-
-/** The services' rows, in order; each has a name and what the shell's process is for. */
-export const SERVICE_ROWS: readonly ServiceId[] = ['tts_api', 'tts_openai', 'tts_breeze', 'motion', 'mocap', 'llm'];
-
-/** agentd's local voice engine's rows: id and program. */
-const VOICE_ROWS: readonly ['voice' | 'voiceText', string][] = [
-  ['voice', 'gsv_server'],
-  ['voiceText', 'text_sidecar.py'],
-];
+import { SERVICE_IDS } from '../../../../protocol/ui-bridge/shell.mts';
+import type { ProcKey } from './coverage';
 
 type Kind = RuntimeProcess['state'];
 
@@ -39,26 +27,23 @@ const KIND_TONE: Record<Kind, VisualStateKey> = {
 
 export interface DiagProcess {
   key: ProcKey;
-  name: string;
-  sub: string;
   tone: VisualStateKey;
-  /** The state, and the cause's reason after it when there is one. */
-  status_text: string;
-  /** The state alone (重启中, 启动失败), for a row that shows `cause` beside it. */
+  /** The state alone (重启中, 启动失败). */
   state_text: string;
   /** Why it is restarting or failed, as the shell reports it; absent when it reports none. */
   cause?: Failure;
+  /** The shell's sentence on a failure that has no code. */
+  reason: string | null;
   pid: number | null;
   /** Share of the whole machine in percent, its children's with it; null when not read. */
   cpu_percent: number | null;
   cores: number;
   memory_mb: number | null;
   backoff_s?: number;
-  restartable: boolean;
 }
 
-/** The failure table's part for a row's process; a service's cause names none. */
-export const PART_OF: Readonly<Partial<Record<ProcKey, FailureComponent>>> = { agentd: 'agentd', avatar: 'renderer' };
+/** The failure table's part for a process; a service's cause names none. */
+export const PART_OF: Readonly<Partial<Record<string, FailureComponent>>> = { agentd: 'agentd', avatar: 'renderer', helper: 'helper' };
 
 /** The shell's cause of a restart or failure (protocol/errors/README.md): `code` and `detail` beside the state, or a code as `reason`. */
 function causeOf({ state, code, detail, reason }: RuntimeProcess): Failure | undefined {
@@ -69,51 +54,47 @@ function causeOf({ state, code, detail, reason }: RuntimeProcess): Failure | und
 
 const NO_CAUSE = { backoff: null, reason: null, code: null, detail: null };
 
-/** 后台服务, 角色 and the `local` services as the shell runs them, agentd also from the bridge connection, and the voice
- *  engine's processes `load` names; CPU and memory from `load`. */
+/** The processes the shell runs, agentd also from the bridge connection, then those only `load` names: the shell's own and the
+ *  voice engine's; CPU and memory from `load`. */
 export function processesOf(rt: Pick<RuntimeSnapshot, 'processes' | 'services'>, load: Load | null | undefined, connection: AgentdConnection | null): DiagProcess[] {
-  const row = (key: ProcKey, name: string, sub: string, s: RuntimeProcess): DiagProcess => {
+  const row = (key: ProcKey, s: RuntimeProcess): DiagProcess => {
     const own = load?.members.filter((m) => m.id === key && m.rootPid === s.pid) ?? [];
     const cpu = own.flatMap((m) => m.cpuPercent ?? []);
     const cause = causeOf(s);
     let [tone, text] = [KIND_TONE[s.state], processState(s.state)[1]];
-    const state = text;
-    if (cause) text = i18next.t('diag:process.withReason', { state: text, reason: failureWords(cause, PART_OF[key]).reason });
-    else if (s.reason) text = i18next.t('diag:process.withReason', { state: text, reason: s.reason });
     if (key === 'agentd' && connection != null && connection !== 'connected' && s.state === 'running')
       [tone, text] = ['failed', connection === 'unauthorized' ? i18next.t('diag:process.refused') : i18next.t('common:status.notResponding')];
     return {
       key,
-      name,
-      sub,
       tone,
-      status_text: text,
-      state_text: cause ? state : text,
+      state_text: text,
       ...(cause ? { cause } : {}),
+      reason: cause ? null : s.reason,
       pid: s.pid,
       cores: load?.cores ?? 1,
       cpu_percent: cpu.length ? cpu.reduce((a, b) => a + b, 0) : null,
       memory_mb: own.length ? own.reduce((sum, m) => sum + m.memoryBytes, 0) / 2 ** 20 : null,
       ...(s.backoff != null ? { backoff_s: s.backoff } : {}),
-      restartable: key === 'agentd' || key === 'avatar',
     };
   };
-  const services = SERVICE_ROWS.flatMap((k) => {
+  const services = SERVICE_IDS.flatMap((k) => {
     const { state, pid, detail } = rt.services[k];
-    return state ? [row(k, i18next.t(`diag:process.service.${k}.name`), i18next.t(`diag:process.service.${k}.sub`), { ...NO_CAUSE, state: state.kind, pid, backoff: state.seconds ?? null, reason: state.reason ?? null, detail })] : [];
+    return state ? [row(k, { ...NO_CAUSE, state: state.kind, pid, backoff: state.seconds ?? null, reason: state.kind === 'running' ? null : (state.reason ?? detail) })] : [];
   });
-  const voice = VOICE_ROWS.flatMap(([k, sub]) => {
+  const read = (['shell', 'voice', 'voiceText'] as const).flatMap((k) => {
     const pid = load?.members.find((m) => m.id === k)?.rootPid;
-    return pid ? [row(k, i18next.t(`diag:process.voice.${k}`), sub, { ...NO_CAUSE, state: 'running', pid })] : [];
+    return pid ? [row(k, { ...NO_CAUSE, state: 'running', pid })] : [];
   });
-  return [row('agentd', procName('agentd'), 'agentd', rt.processes.agentd), row('avatar', procName('avatar'), i18next.t('diag:shared.renderHost'), rt.processes.avatar), ...services, ...voice];
+  const { agentd, avatar, helper } = rt.processes;
+  return [row('agentd', agentd), row('avatar', avatar), ...(helper ? [row('helper', helper)] : []), ...services, ...read];
 }
 
-export const procName = (k: SupervisorTarget): string => (k === 'agentd' ? i18next.t('diag:shared.agentd') : i18next.t('common:nav.operator'));
+export const procName = (k: SupervisorTarget): string => (k === 'agentd' ? i18next.t('diag:shared.agentd') : i18next.t('diag:overview.avatar.name'));
 
 const SERVICE_LIMIT = { cpu: [20, 50], mem: [64, 128] } as { cpu: [number, number]; mem: [number, number] };
 /** Attention and too-high lines per process: CPU as a share of one core in percent, memory in MB. */
-export const LIMITS: Readonly<Record<ProcKey, typeof SERVICE_LIMIT>> = {
+export const LIMITS: Readonly<Record<UsagePartId, typeof SERVICE_LIMIT>> = {
+  shell: { cpu: [80, 200], mem: [1024, 2048] },
   agentd: { cpu: [50, 100], mem: [600, 1024] },
   avatar: { cpu: [120, 250], mem: [1536, 3072] },
   tts_api: SERVICE_LIMIT,
@@ -136,6 +117,9 @@ export interface DiagIssue {
   detail: string;
   to: NavTarget | null;
 }
+
+/** /capabilities items that land on the AI 引擎 row; `voice` lands on 语音's. */
+export const KERNEL_CAPS: ReadonlySet<string> = new Set(['generation', 'mouth', 'personal_agent']);
 
 const CAP_LABEL: Readonly<Record<string, string>> = labelTable(['generation', 'mouth', 'voice', 'personal_agent'] as const, (id) => i18next.t(`diag:cap.name.${id}`));
 const CAP_ORDER = ['generation', 'mouth', 'voice'];

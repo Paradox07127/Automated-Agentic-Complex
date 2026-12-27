@@ -103,7 +103,7 @@ The blocks are in directory order. Each block has four lines: what it does, its 
 
 - Does: agentd queries shared across pages, and the React Query setup. It reads failed queries again when agentd comes back, reads again after a character switch, and resets when access changes.
 - Entry: library. `main.tsx` calls `createQueryClient`, `refetchFailedWhenAgentdUp`, `rereadOnCharacterSwitch` and `followSettings`.
-- Data: agentd `/feed`, `/blacklist`, `/conversations`, `/diag/state`, `/episodes`, `/memory`, `/release-mail`, `/work` and others; bridge `app.info`, `app.onRuntime`, `character.list`, `feed.subscribe`, `settings.read`, `settings.save`, `settings.onChange`.
+- Data: agentd `/feed`, `/blacklist`, `/conversations`, `/diag/state`, `/episodes`, `/memory`, `/release-mail`, `/work` and others; bridge `app.info`, `app.onRuntime`, `character.list`, `feed.subscribe`, `guide.state`, `guide.mark`, `settings.read`, `settings.save`, `settings.onChange`.
 - Tests: unit `agentd-up-refetch`, `query-client-offline`, `character-switch-reread`, `runtime-query`, `runTools`, `release-mail-data`, `shared-reads-fresh`, `kept-error`.
 
 ### `design/`
@@ -213,8 +213,8 @@ The blocks are in directory order. Each block has four lines: what it does, its 
 
 ### `features/usage/`
 
-- Does: the component load bars. It takes two `supervisor.usage` readings and splits CPU, memory and GPU by app part. `ComponentsLoad.tsx` exports the hook `useLoad` and the views `LoadPanel` and `UsagePanel`.
-- Entry: library. The settings page uses it in `LoadStrip.tsx` and `groups/Components.tsx`, the diagnostics page in `Processes.tsx` and `procText.ts`.
+- Does: the component load bars. It takes two `supervisor.usage` readings and splits CPU, memory and GPU by app part. `ComponentsLoad.tsx` exports the hook `useLoad` and the view `LoadPanel`.
+- Entry: library. The settings page uses it in `LoadStrip.tsx` and `groups/Components.tsx`, the diagnostics page in `LoadStrip.tsx`, `Overview.tsx`, `status.ts` and `useProcSamples.ts`.
 - Data: bridge `supervisor.usage`.
 - Tests: unit `components-load`.
 
@@ -243,8 +243,8 @@ The blocks are in directory order. Each block has four lines: what it does, its 
 
 - Does: the character roster, looks and outfits, Operator Pack import, motions, motion generation, video mocap, voice, persona, settings and the MMD pane.
 - Entry: `main.html#/character`; `order` 15, hotkey `⌘4`. The MMD pane mounts `MmdPage` from `pages/mmd`.
-- Data: agentd `/work`, `/motions/library` (`api.ts`), `/character/runtime` (`PackageImport.tsx`); per character `/characters/:id/binding` (`PersonaPane.tsx`), `/characters/:id/mod-settings` (`modSettingsTable.ts`), `/characters/:id/voice` (`VoicePane.tsx`), `/characters/:id/voice/breeze` and `/characters/:id/voice/references` (`BreezeVoice.tsx`), `/characters/:id/profile` (`Operator.tsx`), `/characters/:id/motion-graph` (`graph/graph.ts`); bridge `avatar.*`, `character.*`, `files.pickFile`, `settings.save`, `services.read`, `supervisor.restart`, `app.action`; `data/characterSwitch`, `data/diag`, `data/roster`, `data/runtimeSnapshot`, `data/settings`.
-- Tests: unit `character-*` (except `character-switch-reread`, which does not import this page), `char-*`, `motion-*`, `her-motions`, `head-strip`, `mod-settings`, `model-import`, `outfit-import`, `package-import`; e2e `character-chain`, `nav`; `e2e:smoke`.
+- Data: agentd `/work`, `/motions/library` (`api.ts`), `/character/runtime` (`PackageImport.tsx`); per character `/characters/:id/binding` (`PersonaPane.tsx`), `/characters/:id/mod-settings` (`modSettingsTable.ts`), `/characters/:id/voice` (`VoicePane.tsx`), `/characters/:id/voice/breeze` and `/characters/:id/voice/references` (`BreezeVoice.tsx`), `/characters/:id/profile` (`Operator.tsx`), `/characters/:id/motion-graph` (`graph/graph.ts`); `/components` (`GenerateTry.tsx`, `MocapTry.tsx`); bridge `avatar.*`, `character.*`, `mocap.*`, `files.pickFile`, `settings.save`, `services.read`, `supervisor.restart`, `app.action`; `data/characterSwitch`, `data/diag`, `data/roster`, `data/runtimeSnapshot`, `data/settings`.
+- Tests: unit `character-*` (except `character-switch-reread`, which does not import this page), `char-*`, `motion-*`, `her-motions`, `head-strip`, `mocap`, `mod-settings`, `model-import`, `outfit-import`, `package-import`; e2e `character-chain`, `nav`; `e2e:smoke`.
 
 ### `pages/chat/` (Chat)
 
@@ -255,10 +255,11 @@ The blocks are in directory order. Each block has four lines: what it does, its 
 
 ### `pages/diag/` (Diagnostics)
 
-- Does: the state of each part, what the models cost today, the last errors, copying the diagnostic info and restarting, for everyone; `?turn=` opens the reason that turn failed. Developer mode adds the tabs “Overview”, “Chat Turns” and “Logs” and the internal numbers.
+- Does: the tabs “Overview” (a device plate for each service and feature), “Remarks & Usage” and “Errors” (by service), and copying the diagnostic info and restarting, for everyone; `?item=` marks one, `?item=usage` opens “Remarks & Usage”, `?turn=` opens that turn's error. Developer mode adds the tabs “Chat Turns” and “Logs” and the internal numbers.
+- Covers: `PROCESS_ROW`, `SERVICE_ROW` and `PLUGIN_ROW` in `coverage.ts` name the row of every process, external service and plug-in, and a missing one does not compile; `services.ts` works out each row's state.
 - Entry: `main.html#/diag`; `order` 110, `devOnly`. It mounts `TraceView` from `pages/trace`.
-- Data: agentd `/diag/state`, `/proactive/stats`, `/trace/turns`, `/trace/turns/:id`, `/capabilities`, `POST /voice/reset`; bridge `diag.subscribe`, `supervisor.state`, `supervisor.restart`, `avatar.onStats`, `avatar.details`, `permissions.status`, `app.info`, `logs.errors`, `app.onRuntime`, `clipboard.writeText`; `data/runtimeSnapshot`, `data/diag`, `data/runtime`.
-- Tests: unit `diag-*`; e2e `light-text`; `e2e:smoke`.
+- Data: agentd `/diag/state`, `/proactive/stats`, `/trace/turns`, `/trace/turns/:id`, `/capabilities`, `/plugins`, `/motion/settings`, `/mocap/health` (asked only of a service that already runs), `/live/state`, `POST /voice/reset`; bridge `diag.subscribe`, `supervisor.state`, `supervisor.usage`, `supervisor.restart`, `avatar.onStats`, `avatar.details`, `permissions.status`, `app.info`, `logs.errors`, `app.onRuntime`, `clipboard.writeText`; `data/runtimeSnapshot`, `data/diag`, `data/runtime`.
+- Tests: unit `diag-*`; e2e `light-text`, `overflow-guard`, `small-window`; `e2e:smoke`.
 
 ### `pages/features/` (Features)
 

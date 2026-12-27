@@ -1,0 +1,48 @@
+/* The machine's load atop 总览: four cells in one line, the name and the value over a thin bar. */
+.strip {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: var(--ef-sp-16);
+}
+
+.cell {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 3px var(--ef-sp-8);
+  min-width: 0;
+}
+
+.label {
+  color: var(--ef-text-2);
+  font: var(--ef-t-meta);
+  white-space: nowrap;
+}
+
+.value {
+  color: var(--ef-text-1);
+  font: var(--ef-fw-regular) var(--ef-fs-caption) / var(--ef-lh-meta) var(--ef-font-num);
+  white-space: nowrap;
+}
+
+.bar {
+  display: flex;
+  grid-column: 1 / -1;
+  height: var(--ef-sp-6);
+  overflow: hidden;
+  background: var(--ef-chart-cell-empty);
+}
+
+.bar i {
+  flex: none;
+  box-shadow: inset -1px 0 0 var(--ef-base);
+}
+
+.bar [data-ink='avatar'] { background: var(--ef-chart-part-1); }
+.bar [data-ink='agentd'] { background: var(--ef-chart-part-2); }
+.bar [data-ink='shell'] { background: var(--ef-chart-part-3); }
+.bar [data-ink='voice'] { background: var(--ef-chart-part-4); }
+.bar [data-ink='motion'] { background: var(--ef-chart-part-5); }
+.bar [data-ink='mocap'] { background: var(--ef-chart-part-6); }
+.bar [data-ink='llm'] { background: var(--ef-chart-part-7); }
+.bar [data-ink='all'] { background: var(--ef-ink-s2); }
+.bar [data-ink='others'] { background: var(--ef-hatch), var(--ef-chart-cell-empty); }

@@ -110,22 +110,22 @@ describe('diag restart', () => {
   };
 
   it('an agentd that comes back failed is 重启失败, not 已重启', async () => {
-    mount('');
+    mount('item=agentd');
     render(<ToastHost />);
-    await waitFor(() => expect(document.querySelector('[data-proc="agentd"]')?.textContent).toContain('pid 100'));
+    await waitFor(() => expect(document.querySelector('[data-row="agentd"]')?.textContent).toContain('pid 100'));
     await menu('重启后台服务', '重启后台服务');
     expect(restarts).toEqual(['agentd']);
     agentd({ state: 'failed', reason: 'exit 3', pid: null });
     end(false);
-    await waitFor(() => expect(screen.getByText('■ 重启失败')).toBeTruthy());
+    await waitFor(() => expect(screen.getByText(/■ 重启失败/)).toBeTruthy());
     expect(document.body.textContent).not.toContain('已重启');
     expect(screen.getByText('后台服务未能重新启动')).toBeTruthy();
   });
 
   it('an agentd that comes back shows its new pid, and one that keeps failing the seconds to the next try and the cause', async () => {
-    mount('');
+    mount('item=agentd');
     render(<ToastHost />);
-    const row = () => document.querySelector('[data-proc="agentd"]')?.textContent;
+    const row = () => document.querySelector('[data-row="agentd"]')?.textContent;
     await waitFor(() => expect(row()).toContain('pid 100'));
     await menu('重启后台服务', '重启后台服务');
     agentd({ state: 'stopped', pid: null });
@@ -143,10 +143,10 @@ describe('diag restart', () => {
     await waitFor(() => expect(document.querySelector('[data-page="diag"]')?.textContent).toContain('近 30 分钟'));
   });
 
-  it('全部重启 and a process row ask first, and a process that is restarting is not restarted again', async () => {
-    mount('');
+  it('全部重启 and the one on a plate ask first, and a process that is restarting is not restarted again', async () => {
+    mount('item=agentd');
     render(<ToastHost />);
-    const row = () => within(document.querySelector<HTMLElement>('[data-proc="agentd"]')!);
+    const row = () => within(document.querySelector<HTMLElement>('[data-row="agentd"]')!);
     await waitFor(() => expect(row().getByRole('button', { name: '重启' })).toBeTruthy());
     fireEvent.click(row().getByRole('button', { name: '重启' }));
     fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: '取消' }));
@@ -172,32 +172,33 @@ describe('diag restart', () => {
       await new Promise<void>((done) => { deliver = done; });
       return { status: 200, body: DIAG_STATE };
     });
-    mount('');
+    mount('tab=usage');
     await waitFor(() => expect(deliver).toBeDefined());
     await act(async () => {
       push({ event: 'blocks', id: 'b', data: JSON.stringify({ gate }) });
       deliver!();
     });
-    await waitFor(() => expect(document.querySelector('[data-row="gate"]')?.textContent).toContain('会议'));
+    await waitFor(() => expect(screen.getByRole('region', { name: '主动发言' }).textContent).toContain('会议'));
   });
 
   it('shows the state the stream sends, reads all again after a gap or a reconnect, and stops while paused', async () => {
     const request = vi.spyOn(window.agenticComplex!.agentd, 'request');
     const state = (meeting: boolean) => act(async () => push({ event: 'state', id: 'b', data: JSON.stringify({ ...DIAG_STATE, gate: { ...DIAG_STATE.gate, why: meeting ? ['meeting'] : [] } }) } as StreamEvent));
-    const speech = () => document.querySelector('[data-row="gate"]')?.textContent;
+    const speech = () => screen.queryByRole('region', { name: '主动发言' })?.textContent;
     /** `then` reads the turns again, which no stream event carries. */
     const rereads = async (then: () => void) => {
       request.mockClear();
       await act(async () => then());
       await waitFor(() => expect(request.mock.calls.map(([, path]) => path.split('?')[0])).toContain('/trace/turns'));
     };
-    mount('');
+    mount('tab=usage');
     await waitFor(() => expect(speech()).toContain('无拦截条件'));
     await state(true);
-    expect(speech()).toContain('会议');
+    await waitFor(() => expect(speech()).toContain('会议'));
     await rereads(() => push({ event: 'gap', id: null, data: '{}' }));
     await rereads(() => reopened());
     await state(true);
+    await waitFor(() => expect(speech()).toContain('会议'));
     fireEvent.click(screen.getByRole('button', { name: '暂停' }));
     await state(false);
     expect(speech()).toContain('会议');
@@ -207,7 +208,7 @@ describe('diag restart', () => {
 
 it('names every kind of model use, background tasks too', async () => {
   setDevMode(true);
-  mount('tab=overview');
+  mount('tab=usage');
   const uses = await screen.findByRole('list', { name: '按调用次数' });
   expect(uses.textContent).toContain('后台任务');
   expect(uses.textContent).not.toMatch(/[a-z]+_[a-z]+/);
@@ -227,15 +228,23 @@ describe('diag without 开发者模式', () => {
     const errors = async () => ({ records: [{ source: 'agentd' as const, at: NOW, component: 'agentd', code: 'quota_exhausted', message: 'text turn failed', detail: 'openai/gpt-5.5: HTTP 429', turn_id: 'turn-9', trace_id: 'trace-9', req: null, count: 1 }] });
     window.agenticComplex = { ...fake, supervisor: { ...fake.supervisor, restart }, logs: { ...fake.logs, errors } };
     mount('turn=turn-9');
-    await waitFor(() => expect(within(screen.getByRole('list', { name: '错误' })).getAllByText(/余额不足/)).toHaveLength(1));
-    expect(screen.getByRole('list', { name: '错误' }).querySelector('ul li')!.textContent).toContain('×1');
-    const page = document.querySelector('[data-page="diag"]')!;
-    await waitFor(() => expect(page.textContent).toMatch(/\$0\.42.*花费/));
-    expect(page.textContent).toContain('连接正常');
-    expect(page.textContent).not.toMatch(/pid|P95|quota_exhausted|HTTP 429|被拦/);
-    expect(screen.queryByRole('tab')).toBeNull();
+    await waitFor(() => expect(within(screen.getByRole('region', { name: 'AI 引擎' })).getAllByText(/余额不足/).length).toBeGreaterThan(0));
+    expect(document.querySelector('[data-nav-target="error-turn-9"]')!.textContent).toContain('×1');
+    const page = () => document.querySelector('[data-page="diag"]')!.textContent;
+    const internal = /pid|P95|CPU|quota_exhausted|HTTP 429|被拦|openai/;
+    expect(page()).not.toMatch(internal);
+    expect(screen.getAllByRole('tab').map((x) => x.textContent)).toEqual(['总览', '发言与用量', '错误']);
+    cleanup();
+    mount('tab=usage');
+    await waitFor(() => expect(page()).toMatch(/\$0\.42.*花费/));
+    expect(page()).not.toMatch(internal);
+    cleanup();
+    mount('item=agentd');
+    await waitFor(() => expect(page()).toContain('连接正常'));
+    expect(page()).not.toMatch(internal);
+    expect(screen.queryByRole('button', { name: '日志' })).toBeNull();
     expect(screen.getByRole('button', { name: '复制诊断信息' })).toBeTruthy();
-    fireEvent.click(screen.getByRole('button', { name: '重启' }));
+    fireEvent.click(screen.getAllByRole('button', { name: '重启' }).find((b) => b.getAttribute('aria-haspopup') === 'menu')!);
     fireEvent.click(screen.getByRole('menuitem', { name: '重启后台服务' }));
     expect(restart).not.toHaveBeenCalled();
     fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: '重启后台服务' }));
@@ -245,10 +254,10 @@ describe('diag without 开发者模式', () => {
 
 it.each([[false, false], [true, true]])('an opened error record tells its raw text only in developer mode (%s)', async (dev, raw) => {
   setDevMode(dev);
-  mount('tab=overview');
-  const list = await screen.findByRole('list', { name: '错误' });
+  mount('tab=errors&item=shell');
+  const list = await screen.findByRole('region', { name: '应用界面' });
   for (const head of within(list).getAllByRole('button', { expanded: false })) fireEvent.click(head);
-  expect(list.querySelectorAll('ul li').length).toBeGreaterThan(5);
+  expect(list.querySelectorAll('li').length).toBeGreaterThan(1);
   expect(list.textContent!.includes('FactList.tsx')).toBe(raw);
   expect(list.innerHTML.includes('op_failed')).toBe(raw);
 });

@@ -1,100 +1,93 @@
-import type { ReactNode } from 'react';
-import { useTranslation } from 'react-i18next';
-import type { AppInfo } from '../../bridge/protocol';
-import { fromWaiting } from '../../domain/adapt';
-import { formatDuration, type Health, type VisualStateKey, type WireDiagState, type WireRuntimePublic } from '../../domain';
-import { formatClock } from '../../../../protocol/ui-bridge/time.mts';
-import { ttsText, voiceShort, voiceSource, voiceText } from '../../domain/voiceState';
-import i18next from '../../i18n';
-import { Btn, ErrBar, SecHead, Skel } from '../../ui';
-import { Barcode, ReadTick } from '../../ui/game';
-import type { NavTarget } from '../../shell/nav';
-import { ErrorPanel } from './ErrorPanel';
-import { gateHolds, GatePanel, SPEAK_WHEN } from './GatePanel';
-import { Processes, type ProcessesProps } from './Processes';
-import { capReason, lampOf, SERVICE_ROWS, type DiagIssue, type DiagProcess } from './status';
-import { UsageCard } from './UsageCard';
-import { serviceTarget } from './useDiagActions';
-import type { ServiceId } from '../../../../protocol/ui-bridge/shell.mts';
-import { DeviceRow, type DeviceRowProps } from './DeviceRow';
-import styles from './Diag.module.css';
-
-/** /capabilities items that land on the 角色内核 row; `voice` lands on the 语音 row, the rest go to the bar above. */
-const KERNEL_CAPS = new Set(['generation', 'mouth', 'personal_agent']);
-
-interface FlowBrief {
-  turns: number;
-  fails: number;
-  approvals: number;
-  /** /trace/turns could not be read, and nothing has been. */
-  unread: boolean;
-}
+import { useMemo, useState } from 'react';
+import { Trans, useTranslation } from 'react-i18next';
+import type { SupervisorTarget } from '../../bridge/protocol';
+import type { RuntimeSnapshot } from '../../bridge/runtimeSnapshot';
+import type { PluginId } from '../../../../protocol/plugins/plugins.generated.mts';
+import type { LogSourceId } from '../../../../protocol/ui-bridge/shell.mts';
+import { stateVisual } from '../../domain/status';
+import { MINUTE } from '../../domain/units';
+import { useLoad } from '../../features/usage/ComponentsLoad';
+import { navigate as go } from '../../shell/nav';
+import { switchRoute } from '../../shell/switches';
+import { Btn, ErrBar, Icon, SecHead, Skel } from '../../ui';
+import { GameSeg, StatusLamp } from '../../ui/game';
+import { PROCESS_ROW, rowOfItem, ROWS, type RowId } from './coverage';
+import { LoadStrip } from './LoadStrip';
+import { Service, type Measured, type Metric, type ServiceProps } from './Service';
+import { settingsOf, type ServiceRow } from './services';
+import { processesOf, type DiagIssue } from './status';
+import type { RowAction } from './useDiagActions';
+import { useProcSamples } from './useProcSamples';
+import s from './Overview.module.css';
 
 export interface OverviewProps {
-  /** 开发者模式: process ids and numbers, the turns, what holds her speech back, and the way to a failure's turn. */
+  /** 开发者模式: process ids, readings and curves, and the logs. */
   dev: boolean;
-  loading: boolean;
-  /** Why config.json did not load at the start: agentd was never started. */
-  configError: string | null;
-  health: Health | null;
-  /** agentd is gone: the time of the last data (0 when nothing was read). */
-  staleAt: number | null;
+  live: boolean;
   now: number;
-  procs: DiagProcess[] | null;
-  runtime: WireRuntimePublic | null;
-  d: WireDiagState | null;
-  issues: DiagIssue[];
-  /** /capabilities could not be read: `issues` says nothing about the kernel. */
-  capsUnread: boolean;
-  screenOff: boolean;
-  textOnly: boolean;
-  fps: number | null;
-  p95: number | null;
-  /** Seconds of the last minute whose P95 frame time went over budget. */
-  over: number;
-  renderWhy: string;
-  flow: FlowBrief;
-  source: AppInfo | null;
-  highlight: string | null;
-  go: (to: NavTarget) => void;
-  onRestart: (target: 'agentd' | 'avatar') => void;
+  /** The page clock when it opened. */
+  base: number;
+  /** The address's `item`. */
+  item: string | null;
+  /** null until the states have been read. */
+  services: { rows: ServiceRow[]; off: PluginId[] } | null;
+  runtime: RuntimeSnapshot | null;
+  /** agentd is gone: its readings stop. */
+  gone: boolean;
+  /** Troubles no row stands for. */
+  others: DiagIssue[];
+  logOf: (id: RowId) => LogSourceId;
+  actions: Partial<Record<SupervisorTarget, RowAction>>;
+  onRestart: (target: SupervisorTarget) => void;
   onVoiceReset: () => void;
-  /** `/diag/state` could not be read, and nothing has been. */
-  stateUnread: boolean;
-  /** A turn_id or trace_id: the error record of that turn opens. */
-  turn: string | null;
-  processes: Omit<ProcessesProps, 'onRestart'>;
 }
 
-interface Row extends DeviceRowProps {
-  key: string;
-}
+const troubled = (r: ServiceRow) => ['failed', 'warning'].includes(stateVisual(r.state).tone);
+/** Where a row stands on the line that hangs off the row above it. */
+const childOf = (rows: ServiceRow[], i: number): ServiceProps['child'] => {
+  const hangs = (r: ServiceRow | undefined) => r != null && 'child' in ROWS[r.id];
+  return hangs(rows[i]) ? (hangs(rows[i + 1]) ? 'mid' : 'last') : undefined;
+};
 
-/** One row per part (lamp, word, reason, fix), dependencies as a tree, then what was spent and the error records; 开发者模式 adds the processes' curves, the last hour's turns and what holds her speech back. */
-export function Overview({ rows, ...p }: OverviewProps & { rows: ReturnType<typeof rowsOf> }) {
-  const { t } = useTranslation(['diag', 'common']);
-  if (p.loading)
-    return (
-      <div className={styles.view}>
-        <SecHead title={t('overview.link')} micro="SERVICE DEVICE LINK" />
-        <Skel rows={5} shape="cards" />
-      </div>
-    );
-  const { link, run } = rows;
-  const others = p.issues.filter((i) => !KERNEL_CAPS.has(i.id) && i.id !== 'voice');
+/** Every service once on a device plate; a feature takes a whole plate only when it needs the user or runs a process of its own. */
+export function Overview({ dev, live, now, base, item, services, runtime, gone, others, logOf, actions, onRestart, onVoiceReset }: OverviewProps) {
+  const { t } = useTranslation(['diag', 'common', 'plugins']);
+  // The load is read here, so a reading redraws nothing else on the page.
+  const load = useLoad(live);
+  const samples = useProcSamples(load, base, dev);
+  const [metric, setMetric] = useState<Metric>('cpu');
+  const procs = useMemo(() => (dev && runtime ? processesOf(runtime, load, null).filter((p): p is Measured => p.key !== 'helper' && p.pid != null) : []), [dev, runtime, load]);
+  const end = samples.at(-1)?.at ?? now;
+  const mins = Math.max(1, Math.round((end - (samples[0]?.at ?? end)) / MINUTE));
+
+  const linked = item && services ? rowOfItem(item, (id) => services.rows.some((r) => r.id === id)) : null;
+  const target = (id: RowId) => (id === linked ? item! : id);
+  const plate = (row: ServiceRow, child?: ServiceProps['child']) => (
+    <Service
+      key={row.id}
+      row={row}
+      child={child}
+      target={target(row.id)}
+      highlight={row.id === linked}
+      dev={dev}
+      procs={procs.filter((p) => PROCESS_ROW[p.key] === row.id)}
+      metric={metric}
+      samples={samples}
+      mins={mins}
+      stale={gone && row.id === 'agentd'}
+      log={logOf(row.id)}
+      action={row.restart && actions[row.restart]}
+      onRestart={onRestart}
+      onVoiceReset={onVoiceReset}
+    />
+  );
+  const of = (group: 'service' | 'feature') => services?.rows.filter((r) => ROWS[r.id].group === group) ?? [];
+  const parts = of('service'), features = of('feature');
+  const wide = features.filter((r) => troubled(r) || procs.some((p) => PROCESS_ROW[p.key] === r.id));
+  const calm = features.filter((r) => !wide.includes(r));
+
   return (
-    <div className={styles.view}>
-      {p.screenOff && (
-        <ErrBar
-          tone="warning"
-          message={p.textOnly ? t('overview.screenOffTextOnly') : t('overview.screenOff')}
-          extra={
-            <Btn size="sm" onClick={() => p.go({ page: 'settings', group: 'privacy', item: 'screenRecording' })}>
-              {t('common:actions.goToSettings')}
-            </Btn>
-          }
-        />
-      )}
+    <div className={s.view}>
       {others.map((i) => (
         <ErrBar
           key={i.id}
@@ -102,256 +95,84 @@ export function Overview({ rows, ...p }: OverviewProps & { rows: ReturnType<type
           message={`${i.title} │ ${i.detail}`}
           extra={
             i.to && (
-              <Btn size="sm" onClick={() => p.go(i.to!)}>
+              <Btn size="sm" onClick={() => go(i.to!)}>
                 {t('common:actions.goToSettings')}
               </Btn>
             )
           }
         />
       ))}
-      <SecHead title={t('overview.link')} count={link.length} micro="SERVICE DEVICE LINK" />
-      <div className={styles.board}>{link.map((r) => rowEl(r, p.highlight))}</div>
-      {p.dev && (
+      <LoadStrip view={load} />
+      <SecHead
+        title={t('overview.link')}
+        count={services ? parts.length : undefined}
+        micro="SERVICE DEVICE LINK"
+        right={
+          dev && (
+            <span className={s.metric}>
+              <span className={s.legend}>
+                <Trans t={t} i18nKey="proc.legend" values={{ metric: metric === 'cpu' ? 'CPU' : t('shared.memory') }} count={mins} components={{ num: <span className="num" /> }} />
+              </span>
+              <GameSeg
+                label={t('proc.curve')}
+                size="sm"
+                value={metric}
+                options={[
+                  { value: 'cpu', label: 'CPU' },
+                  { value: 'mem', label: t('shared.memory') },
+                ]}
+                onChange={(v) => setMetric(v as Metric)}
+              />
+            </span>
+          )
+        }
+      />
+      {!services ? (
+        <Skel rows={6} shape="cards" />
+      ) : (
         <>
-          <Processes {...p.processes} onRestart={p.onRestart} />
-          <SecHead title={t('overview.run')} count={run.length} micro="RUNTIME 1H" />
-          <div className={styles.board}>{run.map((r) => rowEl(r, p.highlight))}</div>
-          {p.d && <GatePanel waiting={fromWaiting(p.d.gate)} gate={p.d.gate} />}
+          <div className={s.board}>{parts.map((r, i) => plate(r, childOf(parts, i)))}</div>
+          <SecHead title={t('common:nav.features')} count={features.length} micro="FEATURE LINK" />
+          <div className={s.board}>
+            {wide.map((r) => plate(r))}
+            {calm.length > 0 && (
+              <div className={s.tiles}>
+                {calm.map((r) => (
+                  <Tile key={r.id} row={r} target={target(r.id)} highlight={r.id === linked} />
+                ))}
+              </div>
+            )}
+          </div>
+          {services.off.length > 0 && (
+            <div className={s.off} role="group" aria-label={t('overview.off')}>
+              <span>{t('overview.off')}</span>
+              {services.off.map((id) => (
+                <button key={id} type="button" data-off={id} onClick={() => go(switchRoute(id))}>
+                  {t(`plugins:${id}`)}
+                </button>
+              ))}
+            </div>
+          )}
         </>
       )}
-      <UsageCard budget={p.d?.budget ?? null} calls={p.dev} unread={p.stateUnread} />
-      <ErrorPanel now={p.now} go={p.go} dev={p.dev} turn={p.turn} />
-      {p.dev && p.source && <Source info={p.source} />}
     </div>
   );
 }
 
-function rowEl({ key, ...r }: Row, highlight: string | null) {
-  return <DeviceRow key={key} {...r} highlight={highlight === key} data-nav-target={`proc-${key}`} data-row={key} />;
-}
-
-const tick = (value: string, unit: string | undefined, label: string, tone: 'main' | 'ink' | 'warn' | 'bad' = 'main', opt = false): ReactNode =>
-  opt ? (
-    <span className={styles.opt} key={label}>
-      <ReadTick value={value} unit={unit} label={label} tone={tone} />
-    </span>
-  ) : (
-    <ReadTick key={label} value={value} unit={unit} label={label} tone={tone} />
-  );
-
-export function rowsOf(p: OverviewProps): { link: Row[]; run: Row[] } {
-  const gone = p.staleAt != null;
-  const at = p.staleAt ? formatClock(p.staleAt) : null;
-  const proc = (k: string) => p.procs?.find((x) => x.key === k) ?? null;
-  const agentd = proc('agentd');
-  const avatar = proc('avatar');
-  const services = SERVICE_ROWS.flatMap((k) => proc(k) ?? []);
-  const h = p.health;
-  const t = i18next.t;
-  const unknown = t('common:status.unknown');
-
-  const agentdRow: Row = {
-    key: 'agentd',
-    icon: 'data',
-    name: t('diag:shared.agentd'),
-    state: gone ? 'failed' : agentd ? lampOf(agentd) : 'idle',
-    stateLabel: gone && p.configError === null ? t('common:status.notResponding') : (agentd?.status_text ?? unknown),
-    why: gone
-      ? at
-        ? t('diag:overview.agentd.goneSince', { time: at })
-        : t('diag:overview.agentd.unreadable')
-      : !p.d
-        ? t('diag:overview.agentd.unreadable')
-        : h?.agentd.up && h.agentd.started_at
-          ? t('diag:overview.agentd.upFor', { time: formatDuration(p.now - h.agentd.started_at) })
-          : t('diag:overview.agentd.linkOk'),
-    micro: 'AGENTD',
-  };
-
-  const kernelIssue = p.issues.find((i) => KERNEL_CAPS.has(i.id));
-  const rt = p.runtime;
-  const runtimeRow: Row = {
-    key: 'runtime',
-    icon: 'kernel',
-    name: t('diag:overview.runtime.name'),
-    sub: [h?.runtime.name || null, rt?.model || null].filter(Boolean).join(' │ ') || '—',
-    child: 'mid',
-    ...(gone
-      ? { state: 'idle' as const, stateLabel: unknown, why: t('diag:overview.runtime.gone'), dim: true }
-      : h?.runtime.ready
-        ? p.capsUnread
-          ? { state: 'idle' as const, stateLabel: unknown, why: t('diag:overview.runtime.unreadable') }
-          : kernelIssue
-            ? { state: 'warning' as const, stateLabel: kernelIssue.title, why: kernelIssue.detail }
-            : { state: 'ok' as const, stateLabel: t('common:status.ready'), why: t('diag:overview.runtime.ok') }
-        : {
-            state: 'failed' as const,
-            stateLabel: t('common:status.unavailable'),
-            why: kernelIssue?.detail ?? (h?.runtime.error ? capReason(h.runtime.error) : t('diag:overview.runtime.unreadable')),
-          }),
-    micro: 'RUNTIME',
-    go: { label: t('diag:overview.runtime.go'), external: true, onClick: () => p.go(kernelIssue?.to ?? { page: 'settings', group: 'kernel', item: 'kernel' }) },
-  };
-
-  const backoff = avatar?.backoff_s;
-  const avatarRow: Row = {
-    key: 'avatar',
-    icon: 'user',
-    name: t('diag:overview.avatar.name'),
-    child: 'mid',
-    state: avatar ? lampOf(avatar) : 'idle',
-    stateLabel: avatar?.status_text ?? unknown,
-    why:
-      backoff != null
-        ? t('diag:overview.restartIn', { count: backoff })
-        : avatar && avatar.tone === 'running'
-          ? p.fps != null
-            ? p.over === 0
-              ? t('diag:overview.avatar.steady')
-              : p.dev
-                ? t('diag:overview.avatar.overBudget', { count: p.over })
-                : undefined
-            : p.renderWhy
-          : t('diag:overview.avatar.hidden'),
-    actions:
-      avatar && avatar.tone !== 'running' && backoff == null ? (
-        <Btn size="sm" variant="secondary" icon="refresh" onClick={() => p.onRestart('avatar')}>
-          {t('diag:shared.restartAvatar')}
-        </Btn>
-      ) : undefined,
-    reads:
-      p.dev && p.fps != null
-        ? [tick(String(Math.round(p.fps)), 'fps', t('diag:host.fps')), tick(p.p95?.toFixed(1) ?? '—', p.p95 == null ? undefined : 'ms', 'P95', p.over > 0 ? 'warn' : 'ink', true)]
-        : undefined,
-    micro: 'AVATAR',
-  };
-
-  const tts = p.d?.connections.tts;
-  const v = h?.voice.state ?? 'unknown';
-  const voiceIssue = p.issues.find((i) => i.id === 'voice');
-  const reason = h?.voice.reason;
-  const said = voiceText(v, reason);
-  const voiceRow: Row = {
-    key: 'voice',
-    icon: 'voice',
-    name: t('plugins:voice'),
-    sub: [tts ? (voiceSource(tts.provider) ?? 'TTS') : 'TTS', p.d?.mouth_voice.muted ? t('diag:shared.muted') : null].filter(Boolean).join(' │ '),
-    child: services.length > 0 ? 'mid' : 'last',
-    micro: 'TTS',
-    go: { label: t('diag:overview.voice.go'), external: true, onClick: () => p.go({ page: 'features', item: 'tts' }) },
-    ...(gone
-      ? { state: 'idle' as const, stateLabel: unknown, why: t('diag:overview.voice.gone'), dim: true }
-      : v === 'unreachable'
-        ? {
-            state: 'failed' as const,
-            stateLabel: t('common:status.cantConnect'),
-            why: [
-              tts?.result && tts.result !== 'complete' && tts.result !== 'cancelled' ? ttsText(tts.result) : voiceIssue?.detail,
-              t('diag:overview.voice.textOnly'),
-            ]
-              .filter(Boolean)
-              .join(' │ '),
-            actions: (
-              <Btn size="sm" variant="secondary" icon="refresh" onClick={p.onVoiceReset}>
-                {t('diag:overview.voice.reconnect')}
-              </Btn>
-            ),
-          }
-        : {
-            state: (v === 'ready' ? 'ok' : v === 'probing' ? 'waiting' : 'idle') as VisualStateKey,
-            stateLabel: v === 'ready' ? t('common:status.ready') : reason ? voiceShort(v, reason) : voiceText(v),
-            why:
-              v === 'off'
-                ? reason && reason !== 'not_configured' ? said : capReason('no_tts')
-                : said !== voiceText(v)
-                  ? said
-                  : tts?.at ? t('diag:overview.voice.lastLine', { time: formatClock(Date.parse(tts.at)) }) : said,
-          }),
-  };
-
-  const serviceRows: Row[] = services.map((s, i) => ({
-    key: s.key,
-    icon: 'sync',
-    name: s.name,
-    sub: s.sub,
-    child: i === services.length - 1 ? 'last' : 'mid',
-    state: lampOf(s),
-    stateLabel: s.status_text,
-    why: s.backoff_s != null ? t('diag:overview.restartIn', { count: s.backoff_s }) : t('diag:overview.service.why'),
-    actions:
-      lampOf(s) === 'ok' ? undefined : (
-        <Btn size="sm" go onClick={() => p.go(serviceTarget(s.key as ServiceId))}>
-          {t('common:actions.goToSettings')}
-        </Btn>
-      ),
-    micro: s.key.toUpperCase(),
-  }));
-
-  const f = p.flow;
-  const flowRow: Row = {
-    key: 'flow',
-    icon: 'hub',
-    name: t('common:nav.chatTurns'),
-    sub: t('diag:shared.lastHour'),
-    go: { label: t('common:nav.chatTurns'), onClick: () => p.go({ page: 'diag', tab: 'turns' }) },
-    reads: [
-      tick(f.unread ? '—' : String(f.turns), undefined, t('diag:overview.flow.turns')),
-      tick(f.unread ? '—' : String(f.fails), undefined, t('common:status.failed'), f.fails ? 'bad' : 'ink', true),
-    ],
-    ...(gone
-      ? { state: 'idle' as const, stateLabel: at ? t('diag:overview.flow.stoppedAt', { time: at }) : unknown, why: t('diag:overview.flow.gone'), dim: true }
-      : f.unread
-        ? { state: 'idle' as const, stateLabel: unknown, dim: true }
-        : f.fails > 0
-          ? {
-              state: 'warning' as const,
-              stateLabel: t('diag:overview.flow.hasFails'),
-              why: f.approvals ? t('diag:shared.approvals', { count: f.approvals }) : undefined,
-            }
-          : f.approvals
-            ? { state: 'waiting' as const, stateLabel: t('diag:overview.flow.attention'), why: t('diag:shared.approvals', { count: f.approvals }) }
-            : f.turns === 0
-              ? { state: 'idle' as const, stateLabel: t('common:status.idle'), why: t('diag:shared.noTurnsLastHour') }
-              : { state: 'ok' as const, stateLabel: t('diag:overview.flow.ok'), why: t('diag:overview.flow.noFails') }),
-  };
-
-  const g = p.d?.gate;
-  const holds = g ? gateHolds(g) : [];
-  const gateRow: Row = {
-    key: 'gate',
-    icon: 'radio',
-    name: t('diag:gate.name'),
-    sub: t('diag:shared.today'),
-    ...(gone || !g
-      ? { state: 'idle' as const, stateLabel: unknown, why: gone ? t('diag:shared.agentdGone') : t('diag:overview.gate.unreadable'), dim: gone, micro: 'GATE' }
-      : {
-          state: (holds.length ? 'warning' : 'ok') as VisualStateKey,
-          stateLabel: holds.length ? t('diag:overview.gate.held') : t('diag:overview.gate.allowed'),
-          why: holds.length ? holds.join(' │ ') : t('diag:overview.gate.clear'),
-          reads: [tick(String(g.today), undefined, t('diag:shared.today')), tick(String(g.blocked_today), undefined, t('diag:gate.blocked'), 'ink', true)],
-          actions: g.enabled ? undefined : (
-            <Btn size="sm" go onClick={() => p.go(SPEAK_WHEN)}>
-              {t('common:actions.goToSettings')}
-            </Btn>
-          ),
-        }),
-  };
-
-  return { link: [agentdRow, runtimeRow, avatarRow, voiceRow, ...serviceRows], run: [flowRow, gateRow] };
-}
-
-function Source({ info }: { info: AppInfo }) {
-  const { t } = useTranslation('diag');
+/** A feature that needs nothing: a small plate that opens its card. */
+function Tile({ row, target, highlight }: { row: ServiceRow; target: string; highlight: boolean }) {
+  const { icon, name } = ROWS[row.id];
   return (
-    <p className={styles.source}>
-      <Barcode width={28} height={12} />
-      <span>{t('overview.source.label')}</span>
-      <b>{t('overview.source.packaged')}</b>
-      {info.buildGit && (
-        <span className="num" data-selectable>
-          {info.buildGit.slice(0, 9)}
+    <button type="button" className={s.tile} data-row={row.id} data-hl={highlight || undefined} data-nav-target={`proc-${target}`} title={row.why ?? undefined} onClick={() => go(settingsOf(row.id)!)}>
+      <span className={s.plate}>
+        <span className={s.glyph} aria-hidden="true">
+          <Icon name={icon} size={16} />
         </span>
-      )}
-    </p>
+        <b className={s.name}>{name()}</b>
+      </span>
+      <span className={s.lamp}>
+        <StatusLamp state={row.state} label={row.word} size="sm" />
+      </span>
+    </button>
   );
 }

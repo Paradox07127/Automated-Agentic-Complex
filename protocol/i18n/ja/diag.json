@@ -2,7 +2,6 @@
   "shared": {
     "agentd": "バックグラウンドサービス",
     "agentdGone": "バックグラウンドサービスが停止しています",
-    "renderHost": "オペレーター表示プロセス",
     "restart": "再起動",
     "restartAvatar": "オペレーター表示を再起動",
     "memory": "メモリ",
@@ -34,35 +33,22 @@
   "process": {
     "service": {
       "tts_api": {
-        "name": "GPT-SoVITS API",
-        "sub": "GPT-SoVITS API に接続"
+        "name": "GPT-SoVITS API"
       },
       "tts_openai": {
-        "name": "OpenAI 互換 API",
-        "sub": "OpenAI 互換 API に接続"
+        "name": "OpenAI 互換 API"
       },
       "tts_breeze": {
-        "name": "Breeze サーバー",
-        "sub": "自分で動かす Breeze サーバーに接続"
-      },
-      "motion": {
-        "name": "モーション生成サービス",
-        "sub": "モーション生成サービスに接続"
-      },
-      "mocap": {
-        "name": "モーションキャプチャサービス",
-        "sub": "動画モーションキャプチャサービスに接続"
+        "name": "Breeze サーバー"
       },
       "llm": {
-        "name": "モデルサービス",
-        "sub": "互換モデルサービスに接続"
+        "name": "モデルサービス"
       }
     },
     "voice": {
       "voice": "GPT-SoVITS エンジン",
       "voiceText": "音声テキスト処理"
     },
-    "withReason": "{{state}}：{{reason}}",
     "refused": "接続拒否"
   },
   "cap": {
@@ -147,8 +133,6 @@
   },
   "overview": {
     "link": "サービス",
-    "run": "稼働",
-    "screenOff": "画面収録が許可されていません",
     "screenOffTextOnly": "画面収録が許可されていません │ 画面認識はウィンドウのテキストのみ読み取り、画面は撮影しません",
     "restartIn_other": "{{count}}秒後に自動で再起動",
     "agentd": {
@@ -178,7 +162,13 @@
       "lastLine": "前回の発話 {{time}}"
     },
     "service": {
-      "why": "アプリが管理するローカルプロセス"
+      "down": "設定のアドレスに接続できません。サービスが起動していて、アドレスが正しいか確認してください",
+      "noPerm": "このアプリにまだ許可されていません：{{perms}}",
+      "sessionsAt": "最後のセッションメッセージ {{time}}",
+      "noSessions": "Claude Code がまだ接続されていないため、セッションを受け取れません",
+      "readAt": "最後に画面を読み取り {{time}}",
+      "readFailed": "{{time}} の画面読み取りに失敗しました",
+      "quiet": "サイレント中のため、画面は見ません"
     },
     "flow": {
       "turns": "ターン",
@@ -186,19 +176,22 @@
       "gone": "バックグラウンドサービスが停止しています。以下は最後にキャッシュしたデータです",
       "hasFails": "失敗あり",
       "noFails": "直近1時間に失敗なし",
-      "unreadable": "ターンを読み込めません：{{why}}",
       "attention": "要注意",
       "ok": "正常"
     },
-    "gate": {
-      "unreadable": "ゲートの状態を読み込めません",
-      "held": "保留中",
-      "allowed": "許可",
-      "clear": "妨げる条件なし"
-    },
     "source": {
-      "label": "実行元",
       "packaged": "正式パッケージ"
+    },
+    "off": "オフの機能",
+    "shell": {
+      "name": "アプリ画面"
+    },
+    "helper": {
+      "name": "システムヘルパー"
+    },
+    "word": {
+      "on": "オン",
+      "needs": "要対応"
     }
   },
   "gate": {
@@ -232,25 +225,20 @@
       "responded": "反応あり",
       "accepted": "提案採用",
       "rate": "反応率"
-    }
+    },
+    "clear": "妨げる条件なし"
   },
   "proc": {
-    "title": "プロセス",
-    "info": "各項目に子プロセスを含め、個別のサービスは一度だけ数えます。CPU は全コアに対する割合です。過去30分間に取得した値を表示します。",
     "curve": "曲線",
     "legend_other": "{{metric}} │ 直近 <num>{{count}}</num> 分",
     "restartingMark": "◌ 再起動中…",
     "restarting": "再起動中",
-    "backoff_other": "{{count}}秒後に再試行",
-    "uptime": "稼働 {{time}}",
     "chartLabel_other": "{{name}} {{metric}}、直近 {{count}} 分",
     "warnAt": "注意 {{value}}",
     "warnLine": "注意ライン",
     "badAt": "過大 {{value}}",
     "badLine": "過大ライン",
     "justStarted": "記録を開始したばかりです",
-    "cpuTick": "CPU │ 全コア",
-    "memTick": "メモリ注意 {{value}}",
     "memBar": "{{name}}のメモリ。目盛りは注意ライン、満タンは過大ライン"
   },
   "usage": {
@@ -293,7 +281,8 @@
     "title": "エラー",
     "what": "エラー記録",
     "none": "エラー記録はありません",
-    "toTurns": "会話ターン ›"
+    "toTurns": "会話ターン ›",
+    "recent_other": "直近24時間のエラー {{count}} 件"
   },
   "reads": {
     "state": "バックグラウンドサービスの状態",

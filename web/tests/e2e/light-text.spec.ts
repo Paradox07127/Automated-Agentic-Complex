@@ -17,6 +17,9 @@ const PAGES = [
   'character?pane=mmd',
   'character?pane=mocap',
   'diag',
+  'diag?plugins=all&item=agentd',
+  'diag?tab=usage',
+  'diag?tab=errors',
   'diag?tab=turns',
   'diag?tab=logs',
 ];

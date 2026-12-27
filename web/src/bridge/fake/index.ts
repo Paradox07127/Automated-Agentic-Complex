@@ -145,7 +145,7 @@ function runtimeSnapshot(
     config_broke: null,
     // `demo=disconnected`: agentd is gone while the bridge still serves the last data it read.
     agentd_connection: hashQuery().get('demo') === 'disconnected' ? 'offline' : 'connected',
-    processes: { ...processes, helper: null },
+    processes: { ...processes, helper: { state: 'running', pid: 4244, backoff: null, reason: null, code: null, detail: null } },
     character: { current: character, shown: character, switching: false, gender: GENDERS[character] ?? null },
     visibility: { hidden },
     avatar: { ...avatar },

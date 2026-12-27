@@ -38,7 +38,7 @@ afterEach(() => {
 describe('diag read failures', () => {
   it('the week\'s counts that could not be read are told in the page\'s bar, whose 重试 reads them', async () => {
     const bridge = install('/proactive/stats');
-    mount('');
+    mount('&tab=usage');
     const bar = (await screen.findByText(/^读取近 7 天的统计失败/)).closest('[role="alert"]') as HTMLElement;
     const again = vi.spyOn(bridge.agentd, 'request');
     fireEvent.click(within(bar).getByRole('button', { name: '重试' }));
@@ -63,7 +63,7 @@ describe('diag read failures', () => {
 
   it('a /diag/state that agentd answers with an error says it could not read its state, not that agentd is gone', async () => {
     install('/diag/state');
-    mount('');
+    mount('&item=agentd');
     const row = await waitFor(() => document.querySelector<HTMLElement>('[data-row="agentd"]') ?? Promise.reject(new Error('no agentd row')));
     await waitFor(() => expect(row.textContent).toContain('无法读取后台服务状态'));
     expect(row.textContent).not.toContain('无响应');

@@ -4,26 +4,19 @@ import { OPS } from '../../features/fix';
 import type { SupervisorTarget } from '../../bridge/protocol';
 import { formatClock } from '../../../../protocol/ui-bridge/time.mts';
 import i18next from '../../i18n';
-import { navigate, type NavTarget } from '../../shell/nav';
+import { navigate } from '../../shell/nav';
 import { toast } from '../../shell/toast';
-import { procName, type ProcKey } from './status';
+import { procName } from './status';
 import { appNow } from '../../bridge/clock';
-import type { ServiceId } from '../../../../protocol/ui-bridge/shell.mts';
+import type { LogSourceId } from '../../../../protocol/ui-bridge/shell.mts';
 
 export type RestartTarget = 'agentd' | 'avatar' | 'all';
 
 /** Per-row action state after the user acted: restart in flight, or done. */
 export type RowAction = { kind: 'restart'; phase: 'busy' | 'done'; at: number; text?: string };
 
-/** The 日志 tab's source of a process row; voice runs inside agentd, the services share one log. */
-const LOG_OF: Record<ProcKey, string> = { agentd: 'agentd', avatar: 'avatar', voice: 'voice', voiceText: 'voiceText', tts_api: 'services', tts_openai: 'services', tts_breeze: 'services', motion: 'services', mocap: 'services', llm: 'services' };
-
-/** 查看日志 opens that process's log on the 日志 tab. */
-export const viewLogs = (key: ProcKey) => navigate({ page: 'diag', tab: 'logs', src: LOG_OF[key] });
-
-/** A service's card in 功能, the compatible API's in 设置 › AI 引擎; the voice interfaces' services share the voice card. */
-export const serviceTarget = (key: ServiceId): NavTarget => (key === 'llm' ? { page: 'settings', group: 'kernel', item: 'svc_llm' } : { page: 'features', item: `svc_${key.startsWith('tts') ? 'tts' : key}` });
-export const serviceSettings = (key: ServiceId) => navigate(serviceTarget(key));
+/** 查看日志 opens that log on the 日志 tab. */
+export const viewLogs = (src: LogSourceId) => navigate({ page: 'diag', tab: 'logs', src });
 
 /** The restart dialog of a target. */
 export const confirmOf = (target: RestartTarget): { title: string; note: string; danger: boolean; confirmLabel: string } => ({
@@ -37,7 +30,7 @@ const names = (keys: SupervisorTarget[]) => keys.map(procName).join(i18next.t('a
 
 /** Restart and copy: every control shows progress in its row and ends with a toast. */
 export function useDiagActions(now: number) {
-  const [actions, setActions] = useState<Partial<Record<ProcKey, RowAction>>>({});
+  const [actions, setActions] = useState<Partial<Record<SupervisorTarget, RowAction>>>({});
   // Every entry point goes through `restart`: a process in here is not asked again.
   const inFlight = useRef(new Set<SupervisorTarget>());
 

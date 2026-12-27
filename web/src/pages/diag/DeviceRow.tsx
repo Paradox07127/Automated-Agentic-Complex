@@ -20,6 +20,8 @@ export interface DeviceRowProps extends Omit<HTMLAttributes<HTMLDivElement>, 'ch
   state: VisualStateKey;
   stateLabel?: string;
   why?: ReactNode;
+  /** 原因右边的曲线 */
+  chart?: ReactNode;
   actions?: ReactNode;
   /** 读数块：ReadTick ×1–2；没有时写 `micro` */
   reads?: ReactNode;
@@ -30,7 +32,7 @@ export interface DeviceRowProps extends Omit<HTMLAttributes<HTMLDivElement>, 'ch
   highlight?: boolean;
 }
 
-export function DeviceRow({ icon, name, sub, state, stateLabel, why, actions, reads, micro, go, child, dim, highlight, ...rest }: DeviceRowProps) {
+export function DeviceRow({ icon, name, sub, state, stateLabel, why, chart, actions, reads, micro, go, child, dim, highlight, ...rest }: DeviceRowProps) {
   const tone = stateVisual(state).tone;
   return (
     <div
@@ -39,6 +41,7 @@ export function DeviceRow({ icon, name, sub, state, stateLabel, why, actions, re
       data-stub="DeviceRow"
       data-tone={tone}
       data-child={child}
+      data-chart={chart != null || undefined}
       data-dim={dim || undefined}
       data-hl={highlight || undefined}
     >
@@ -58,6 +61,7 @@ export function DeviceRow({ icon, name, sub, state, stateLabel, why, actions, re
           </span>
         )}
       </div>
+      {chart != null && <div className={styles.chart}>{chart}</div>}
       <div className={styles.acts}>{actions}</div>
       <div className={styles.reads}>{reads ?? (micro && <MicroLabel>{micro}</MicroLabel>)}</div>
       <div className={styles.goCell}>

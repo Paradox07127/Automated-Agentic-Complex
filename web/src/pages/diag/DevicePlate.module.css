@@ -1,4 +1,4 @@
-/* A device's name plate (DeviceRow, the diagnostics' process row): dark in both themes, a light corner, its glyph in a 34 px box. */
+/* A device's name plate (DeviceRow, 总览's feature tiles, 错误's services): dark in both themes, a light corner, its glyph in a 34 px box. */
 .plate {
   position: relative;
   display: grid;

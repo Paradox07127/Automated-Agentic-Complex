@@ -8,31 +8,34 @@ import { appNow } from '../../bridge/clock';
 import { keyText } from '../../bridge/platformText';
 import { DIAG_STATE_KEY } from '../../data/diag';
 import { useRuntimeSnapshot } from '../../data/runtimeSnapshot';
-import { formatDuration, type RenderSample, type WireDiagState, type WireVoice } from '../../domain';
+import type { RenderSample, WireDiagState, WireVoice } from '../../domain';
 import { formatClock } from '../../../../protocol/ui-bridge/time.mts';
 import { ttsText, voiceLamp, voiceState } from '../../domain/voiceState';
 import { HOUR } from '../../domain/units';
 import { Btn, ReadIssue, Kbd, type KbdItem, Menu, pageKeysOff } from '../../ui';
 import { StatusLamp } from '../../ui/game';
 import { AwayKeys } from '../../features/fix';
-import { useDemo } from '../../shell/demo';
 import { Confirm } from '../../shell/feedback';
 import { BottomBarSlot, PageHeaderSlot } from '../../shell/headerSlot';
 import { toast } from '../../shell/toast';
 import { navigate as go, useParam } from '../../shell/nav';
 import { useNow } from '../../shell/clock';
+import { usePlugins } from '../../shell/plugins';
 import { useOverview } from '../../data/overview';
-import { Overview, rowsOf, type OverviewProps } from './Overview';
+import type { RowId } from './coverage';
+import { ErrorsView } from './ErrorsView';
+import { Overview } from './Overview';
 import { renderWhy } from './renderWhy';
-import { issuesOf, processesOf } from './status';
-import { useAgentdRuntime, useDiagSnap, useDiagStream, useRenderStats, useSideReads, useTurns } from './useDiag';
+import { logOf, servicesOf } from './services';
+import { issuesOf, KERNEL_CAPS } from './status';
+import { useAgentdRuntime, useDiagSnap, useDiagStream, useFeatureReads, useRenderStats, useSideReads, useTurns } from './useDiag';
 import { confirmOf, useDiagActions, viewLogs, type RestartTarget } from './useDiagActions';
+import { UsageView } from './UsageView';
 import { explain } from '../../domain/errorText';
 import type { WireDiagItem } from './wire';
 import bars from '../trace/Bars.module.css';
 import styles from './Diag.module.css';
 
-const ROW_ITEMS = new Set(['agentd', 'avatar', 'voice']);
 /** Trace kinds that add a turn to the list or settle one. */
 const LIST_KINDS = new Set(['input.received', 'model.finished', 'playback.ended', 'playback.interrupted', 'cancel.acked', 'turn.settled']);
 /** The turn list is read again at most once in this long; events inside it share one read at its end. */
@@ -48,25 +51,38 @@ const overviewReads = (samples: readonly RenderSample[]) => {
   return `${last?.fps != null ? Math.round(last.fps) : ''}│${last?.p95_ms?.toFixed(1) ?? ''}│${overBudget(samples)}`;
 };
 
-/** `dev`: 开发者模式, with the tabs, the processes' curves, the turns and what holds her speech back. */
-export function NowView({ dev, tabs }: { dev: boolean; tabs?: ReactNode }) {
-  const { t } = useTranslation(['diag', 'common']);
-  const { still } = useDemo();
+type NowTab = 'overview' | 'usage' | 'errors';
+
+export interface NowViewProps {
+  tab: NowTab;
+  tabs: ReactNode;
+  /** How many tabs the number keys reach. */
+  count: number;
+  /** 开发者模式: the internal numbers, the curves, the turns and the logs. */
+  dev: boolean;
+}
+
+/** The tabs that show how things stand now, under one live lamp; each reads only what it shows. */
+export function NowView({ tab, tabs, count, dev }: NowViewProps) {
+  const { t } = useTranslation(['diag', 'common', 'settings']);
   const qc = useQueryClient();
   const item = useParam('item');
+  const turn = useParam('turn');
   const [paused, setPaused] = useState(false);
-  const [highlight, setHighlight] = useState<string | null>(null);
   const [confirm, setConfirm] = useState<RestartTarget | null>(null);
+  const overview = tab === 'overview';
 
   const base = useMemo(() => appNow(), []);
   const now = useNow();
   const ds = useDiagSnap();
   const live = !paused;
-  const side = useSideReads();
-  const turns = useTurns(dev);
-  const { data: work } = useOverview(dev);
+  const side = useSideReads(overview);
+  const flow = dev && tab === 'usage';
+  const turns = useTurns(flow);
+  const { data: work } = useOverview(flow);
+  const plugins = usePlugins();
   const renderAvailable = getBridge().capabilities.avatar;
-  const samples = useRenderStats(renderAvailable && !paused, overviewReads);
+  const samples = useRenderStats(renderAvailable && overview && !paused, overviewReads);
   const runtime = useRuntimeSnapshot();
   const act = useDiagActions(now);
 
@@ -77,6 +93,7 @@ export function NowView({ dev, tabs }: { dev: boolean; tabs?: ReactNode }) {
   }, []);
   const onItem = useCallback(
     (_kind: 'trace' | 'decision', it: WireDiagItem) => {
+      if (it.status === 'failed') void qc.invalidateQueries({ queryKey: ['diag', 'errors'] });
       const r = turnsRead.current;
       if (!LIST_KINDS.has(it.kind) || r.timer) return;
       const read = () => {
@@ -129,15 +146,6 @@ export function NowView({ dev, tabs }: { dev: boolean; tabs?: ReactNode }) {
     );
   }, [qc, t]);
 
-  useEffect(() => {
-    if (item && ROW_ITEMS.has(item)) setHighlight(item);
-  }, [item]);
-  useEffect(() => {
-    if (!highlight || still) return;
-    const id = setTimeout(() => setHighlight(null), 1600);
-    return () => clearTimeout(id);
-  }, [highlight, still]);
-
   const togglePause = useCallback(() => {
     // The stream sent nothing while paused, and resubscribing brings only a fresh state: turns are read again here.
     if (paused) void qc.invalidateQueries({ queryKey: ['diag'] });
@@ -153,61 +161,38 @@ export function NowView({ dev, tabs }: { dev: boolean; tabs?: ReactNode }) {
   const offline = connection === 'offline';
   const staleAt = offline ? (ds.data ? ds.at : 0) : null;
   const unreadAt = ds.isError && !offline && d ? ds.at : null;
-  const procs = runtime ? processesOf(runtime, null, side.connection) : null;
-
-  const since = now - HOUR;
-  const hourTurns = (turns.data ?? []).filter((x) => x.started_at >= since);
+  const engine = side.runtime;
+  const { table, ...feature } = useFeatureReads(overview && !offline, runtime?.services ?? null, `${String(engine.data?.ready)} ${String(engine.data?.error)}`);
 
   const caps = side.caps.data ?? null;
-  // A shell without this permission (Windows) leaves it out.
-  const screenOff = side.perms.data?.screenRecording === 'denied' || side.perms.data?.screenRecording === 'notDetermined';
-  const why = renderWhy(renderAvailable, health?.avatar ?? null, side.avatar.data ?? null);
-  const loading = !ds.data && !ds.isError;
-
-  const ov: OverviewProps = {
-    dev,
-    loading,
-    configError: runtime?.config_error ?? null,
-    health,
-    staleAt,
-    now,
-    procs,
-    runtime: side.runtime.data ?? null,
-    d,
-    issues: issuesOf(caps),
-    capsUnread: side.caps.isError && !caps,
-    screenOff,
-    textOnly: caps?.items.share_screenshots?.reason === 'off',
-    fps: last?.fps ?? null,
-    p95: last?.p95_ms ?? null,
-    over: overBudget(samples),
-    renderWhy: why,
-    flow: {
-      turns: hourTurns.length,
-      fails: hourTurns.filter((x) => x.result === 'failed').length,
-      approvals: work.pending.filter((x) => x.kind === 'approval' && !x.resolved).length,
-      unread: turns.isError && !turns.data,
-    },
-    stateUnread: ds.isError && !d,
-    source: side.app.data ?? null,
-    highlight,
-    go,
-    onRestart: setConfirm,
-    onVoiceReset: reconnectVoice,
-    turn: useParam('turn'),
-    processes: {
-      runtime,
-      connection: side.connection,
-      live,
-      base,
-      uptime: health?.agentd.up && health.agentd.started_at ? { agentd: formatDuration(now - health.agentd.started_at) } : {},
-      agentdGone: staleAt != null && !runtime?.config_error,
-      actions: act.actions,
-    },
-  };
-  const rows = loading ? { link: [], run: [] } : rowsOf(ov);
-  const linkOk = rows.link.filter((r) => r.state === 'ok').length;
-  const linkBad = rows.link.filter((r) => r.state === 'failed').length;
+  const issues = issuesOf(caps);
+  const services =
+    runtime && health && side.perms.status !== 'pending'
+      ? servicesOf({
+          dev,
+          now,
+          staleAt,
+          runtime,
+          health,
+          engineReading: plugins.light_ai && engine.isPending,
+          model: engine.data?.model ?? null,
+          d,
+          issues,
+          capsUnread: side.caps.isError && !caps,
+          caps,
+          perms: side.perms.data ?? {},
+          plugins,
+          table: table.data?.builtin,
+          ...feature,
+          frames: { fps: last?.fps ?? null, p95: last?.p95_ms ?? null, over: overBudget(samples), why: renderWhy(renderAvailable, health.avatar, side.avatar.data ?? null) },
+          app: side.app.data ?? null,
+        })
+      : null;
+  const settled = offline || (!(plugins.light_ai && engine.isPending) && !table.isPending);
+  const good = services?.rows.filter((r) => r.state === 'ok' || r.state === 'running').length ?? 0;
+  const bad = services?.rows.filter((r) => r.state === 'failed').length ?? 0;
+  const log = (id: RowId) => logOf(id, runtime, d);
+  const hourTurns = (turns.data ?? []).filter((x) => x.started_at >= now - HOUR);
 
   useEffect(() => {
     if (!dev) return;
@@ -223,7 +208,7 @@ export function NowView({ dev, tabs }: { dev: boolean; tabs?: ReactNode }) {
   }, [dev, offline, togglePause]);
 
   return (
-    <div className={styles.page} data-page="diag" data-tab="overview">
+    <div className={styles.page} data-page="diag" data-tab={tab}>
       <AwayKeys>
         {dev && (
           <Btn size="sm" go onClick={() => viewLogs('agentd')}>
@@ -235,21 +220,22 @@ export function NowView({ dev, tabs }: { dev: boolean; tabs?: ReactNode }) {
         </Btn>
       </AwayKeys>
       <ReadIssue q={ds} what={t('reads.state')} />
-      <ReadIssue q={turns} what={t('common:nav.chatTurns')} />
+      {flow && <ReadIssue q={turns} what={t('common:nav.chatTurns')} />}
+      {overview && <ReadIssue q={table} what={t('settings:featureBoard.reads')} />}
       <span className={styles.wm} aria-hidden="true">
         DIAG
       </span>
       <PageHeaderSlot
-        {...(tabs ? { tabs } : {})}
+        tabs={tabs}
         right={
           <span className={bars.reads}>
-            {!loading && (
+            {overview && services && (
               <span className={bars.reads}>
                 <Trans
                   t={t}
                   i18nKey="now.linkReads"
-                  values={{ ok: linkOk, bad: linkBad }}
-                  components={{ long: <span className={styles.long} data-fold="1" />, num: <b className="num" />, sl: <span className={bars.sl} />, bad: <b className="num" data-bad={linkBad > 0 || undefined} /> }}
+                  values={{ ok: good, bad }}
+                  components={{ long: <span className={styles.long} data-fold="1" />, num: <b className="num" />, sl: <span className={bars.sl} />, bad: <b className="num" data-bad={bad > 0 || undefined} /> }}
                 />
               </span>
             )}
@@ -270,13 +256,9 @@ export function NowView({ dev, tabs }: { dev: boolean; tabs?: ReactNode }) {
               variant="bar"
               held
               items={[
-                ...(dev
-                  ? [
-                      { keys: ['Q', 'E'], label: t('now.keys.switchTab') },
-                      { keys: ['1', '3'], label: t('now.keys.jumpTab'), more: true },
-                      { keys: ['Space'], label: t('common:actions.pause'), more: true },
-                    ]
-                  : []),
+                { keys: ['Q', 'E'], label: t('now.keys.switchTab') },
+                { keys: ['1', String(count)], label: t('now.keys.jumpTab'), more: true },
+                ...(dev ? [{ keys: ['Space'], label: t('common:actions.pause'), more: true }] : []),
                 { keys: ['esc'], label: t('common:nav.home') },
               ].map((it: KbdItem) => ({ ...it, keys: it.keys.map((k) => keyText(k)) }))}
             />
@@ -305,7 +287,38 @@ export function NowView({ dev, tabs }: { dev: boolean; tabs?: ReactNode }) {
           </>
         }
       />
-      <Overview {...ov} rows={rows} />
+      {overview && (
+        <Overview
+          dev={dev}
+          live={live}
+          now={now}
+          base={base}
+          item={item}
+          services={settled ? services : null}
+          runtime={runtime}
+          gone={offline}
+          others={issues.filter((i) => !KERNEL_CAPS.has(i.id) && i.id !== 'voice')}
+          logOf={log}
+          actions={act.actions}
+          onRestart={setConfirm}
+          onVoiceReset={reconnectVoice}
+        />
+      )}
+      {tab === 'usage' && (
+        <UsageView
+          dev={dev}
+          d={d}
+          unread={ds.isError && !d}
+          staleAt={staleAt}
+          flow={{
+            turns: hourTurns.length,
+            fails: hourTurns.filter((x) => x.result === 'failed').length,
+            approvals: work.pending.filter((x) => x.kind === 'approval' && !x.resolved).length,
+            unread: turns.isError && !turns.data,
+          }}
+        />
+      )}
+      {tab === 'errors' && <ErrorsView now={now} dev={dev} item={item} turn={turn} logOf={log} />}
       {confirm && (
         <Confirm
           {...confirmOf(confirm)}

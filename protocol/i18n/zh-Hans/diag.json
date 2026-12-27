@@ -2,7 +2,6 @@
   "shared": {
     "agentd": "后台服务",
     "agentdGone": "后台服务未运行",
-    "renderHost": "角色画面进程",
     "restart": "重启",
     "restartAvatar": "重启角色画面",
     "memory": "内存",
@@ -34,35 +33,22 @@
   "process": {
     "service": {
       "tts_api": {
-        "name": "GPT-SoVITS 接口",
-        "sub": "连接 GPT-SoVITS 接口"
+        "name": "GPT-SoVITS 接口"
       },
       "tts_openai": {
-        "name": "OpenAI 兼容接口",
-        "sub": "连接 OpenAI 兼容接口"
+        "name": "OpenAI 兼容接口"
       },
       "tts_breeze": {
-        "name": "Breeze 服务",
-        "sub": "连接自己部署的 Breeze 服务"
-      },
-      "motion": {
-        "name": "动作生成服务",
-        "sub": "连接动作生成服务"
-      },
-      "mocap": {
-        "name": "动捕服务",
-        "sub": "连接视频动捕服务"
+        "name": "Breeze 服务"
       },
       "llm": {
-        "name": "模型服务",
-        "sub": "连接兼容模型服务"
+        "name": "模型服务"
       }
     },
     "voice": {
       "voice": "GPT-SoVITS 引擎",
       "voiceText": "语音文本前端"
     },
-    "withReason": "{{state}}：{{reason}}",
     "refused": "拒绝连接"
   },
   "cap": {
@@ -147,8 +133,6 @@
   },
   "overview": {
     "link": "服务",
-    "run": "运行",
-    "screenOff": "屏幕录制未授权",
     "screenOffTextOnly": "屏幕录制未授权 │ 屏幕感知仅读取窗口文本，不截取画面",
     "restartIn_other": "{{count}} 秒后自动重启",
     "agentd": {
@@ -178,7 +162,13 @@
       "lastLine": "上一句 {{time}}"
     },
     "service": {
-      "why": "由应用托管的本地进程"
+      "down": "连不上设置里填的地址。请确认那台服务已经启动，地址没有写错",
+      "noPerm": "系统还没有允许本应用使用：{{perms}}",
+      "sessionsAt": "上次收到会话消息 {{time}}",
+      "noSessions": "Claude Code 还没有接上，暂时收不到它的会话",
+      "readAt": "上次读取屏幕 {{time}}",
+      "readFailed": "{{time}} 读取屏幕没有成功",
+      "quiet": "免打扰中，暂时不看屏幕"
     },
     "flow": {
       "turns": "轮",
@@ -186,19 +176,22 @@
       "gone": "后台服务未运行，以下为最后缓存的数据",
       "hasFails": "存在失败",
       "noFails": "近 1 小时无失败",
-      "unreadable": "无法读取轮次：{{why}}",
       "attention": "需要注意",
       "ok": "正常"
     },
-    "gate": {
-      "unreadable": "无法读取闸门状态",
-      "held": "暂不允许",
-      "allowed": "允许",
-      "clear": "无拦截条件"
-    },
     "source": {
-      "label": "运行来源",
       "packaged": "正式打包"
+    },
+    "off": "未开启",
+    "shell": {
+      "name": "应用界面"
+    },
+    "helper": {
+      "name": "系统助手"
+    },
+    "word": {
+      "on": "已开启",
+      "needs": "需要处理"
     }
   },
   "gate": {
@@ -232,25 +225,20 @@
       "responded": "有回应",
       "accepted": "采纳建议",
       "rate": "回应率"
-    }
+    },
+    "clear": "无拦截条件"
   },
   "proc": {
-    "title": "进程",
-    "info": "每项包含其子进程，已单列的服务只计算一次。CPU 按整机计算。曲线保留最近 30 分钟内采集的读数。",
     "curve": "曲线",
     "legend_other": "{{metric}} │ 近 <num>{{count}}</num> 分钟",
     "restartingMark": "◌ 正在重启…",
     "restarting": "正在重启",
-    "backoff_other": "{{count}} 秒后重试",
-    "uptime": "运行 {{time}}",
     "chartLabel_other": "{{name}} {{metric}}，近 {{count}} 分钟",
     "warnAt": "注意 {{value}}",
     "warnLine": "注意线",
     "badAt": "过高 {{value}}",
     "badLine": "过高线",
     "justStarted": "刚开始记录",
-    "cpuTick": "CPU │ 整机占比",
-    "memTick": "内存 │ 注意线 {{value}}",
     "memBar": "{{name}}内存，刻度是注意线，满格是过高线"
   },
   "usage": {
@@ -293,7 +281,8 @@
     "title": "错误",
     "what": "错误记录",
     "none": "没有错误记录",
-    "toTurns": "对话轮次 ›"
+    "toTurns": "对话轮次 ›",
+    "recent_other": "近 24 小时有 {{count}} 个错误"
   },
   "reads": {
     "state": "后台服务状态",

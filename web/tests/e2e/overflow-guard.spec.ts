@@ -29,6 +29,9 @@ const PAGES = [
   'overview?plugins=all',
   'inbox',
   'tasks?plugins=all&tab=run',
+  'diag?plugins=all',
+  'diag?plugins=all&tab=usage',
+  'diag?plugins=all&tab=errors',
   'diag?plugins=all&tab=logs',
 ];
 

@@ -155,7 +155,7 @@
       "agentd": "サービス",
       "companion": "アプリ本体",
       "avatar": "オペレーター",
-      "helper": "システム補助",
+      "helper": "システムヘルパー",
       "services": "外部サービス",
       "voiceBreeze": "Breeze エンジン",
       "voice": "GPT-SoVITS エンジン",

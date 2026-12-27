@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query';
 import { getBridge } from '../../bridge';
 import { get } from '../../bridge/agentd';
 import { appNow } from '../../bridge/clock';
@@ -12,6 +12,11 @@ import { HOUR, isoWithOffset } from '../../domain/units';
 import type { WireDiagItem } from './wire';
 import { agentdUp } from '../../data/agentdUp';
 import { useAgentdConnection } from '../../data/runtimeSnapshot';
+import type { RuntimeSnapshot } from '../../bridge/runtimeSnapshot';
+import { PLUGIN_TABLE_KEY, readPluginTable } from '../../shell/pluginTable';
+import { usePlugins } from '../../shell/plugins';
+import { PLUGINS } from '../../../../protocol/plugins/plugins.generated.mts';
+import { liveState, readMotion, testMocap } from '../settings/api';
 
 const opts = { staleTime: Number.POSITIVE_INFINITY } as const;
 
@@ -24,22 +29,40 @@ export function useDiagSnap() {
   return { data: q.data, status: q.status, isError: q.isError, error: q.error, at, dataUpdatedAt: q.dataUpdatedAt, refetch: q.refetch };
 }
 
-/** Bridge-side readings the page needs besides `/diag/state`. The user changes a permission in the system's settings: coming back to the window reads them again. */
-export function useSideReads() {
+/** Bridge-side readings 总览 needs besides `/diag/state`, read while it is `on` screen. The user changes a permission in the system's settings: coming back to the window reads them again. */
+export function useSideReads(on: boolean) {
   const bridge = getBridge();
   const connection = useAgentdConnection();
-  const caps = useQuery({ ...CAPABILITIES_QUERY, refetchOnMount: 'always' });
-  const avatar = useQuery({ queryKey: ['diag', 'avatar'], queryFn: () => bridge.avatar.details(), enabled: bridge.capabilities.avatar, ...opts });
-  const runtime = useRuntimePublic();
-  const perms = useQuery({ queryKey: ['diag', 'permissions'], queryFn: () => bridge.permissions.status(), ...opts, refetchOnMount: 'always' });
-  const app = useQuery({ queryKey: ['diag', 'app'], queryFn: () => bridge.app.info(), ...opts });
+  const { light_ai } = usePlugins();
+  const caps = useQuery({ ...CAPABILITIES_QUERY, refetchOnMount: 'always', enabled: on });
+  const avatar = useQuery({ queryKey: ['diag', 'avatar'], queryFn: () => bridge.avatar.details(), enabled: on && bridge.capabilities.avatar, ...opts });
+  const runtime = useRuntimePublic({ enabled: on && light_ai });
+  const perms = useQuery({ queryKey: ['diag', 'permissions'], queryFn: () => bridge.permissions.status(), ...opts, refetchOnMount: 'always', enabled: on });
+  const app = useQuery({ queryKey: ['diag', 'app'], queryFn: () => bridge.app.info(), enabled: on, ...opts });
   const reread = perms.refetch;
   useEffect(() => {
+    if (!on) return;
     const onFocus = () => void reread();
     window.addEventListener('focus', onFocus);
     return () => window.removeEventListener('focus', onFocus);
-  }, [reread]);
+  }, [on, reread]);
   return { connection, caps, runtime, avatar, perms, app };
+}
+
+/** What the features say of themselves, each read only while its plug-in runs; `engine`: the AI engine's readiness, on which
+ *  agentd's account of the plug-ins turns. */
+export function useFeatureReads(on: boolean, services: RuntimeSnapshot['services'] | null, engine: string) {
+  const plugins = usePlugins();
+  const switches = PLUGINS.map((p) => plugins[p.id]).join();
+  const read = { ...opts, refetchOnMount: 'always' } as const;
+  const table = useQuery({ queryKey: [...PLUGIN_TABLE_KEY, 'diag', switches, engine], queryFn: readPluginTable, placeholderData: keepPreviousData, ...read, enabled: on });
+  // At an address or run by the shell, the service's own state says it.
+  const motion = useQuery({ queryKey: ['diag', 'motion'], queryFn: readMotion, ...read, enabled: on && plugins.motion_generation && services?.motion.mode === 'app' });
+  // `/mocap/health` starts the built-in engine, so only a service that already runs is asked.
+  const mocapUp = services?.mocap.reachable === true || services?.mocap.state?.kind === 'running';
+  const mocap = useQuery({ queryKey: ['diag', 'mocap'], queryFn: testMocap, ...read, enabled: on && plugins.motion_capture && mocapUp });
+  const live = useQuery({ queryKey: ['diag', 'live'], queryFn: liveState, ...read, refetchOnWindowFocus: 'always', enabled: on && plugins.screen_live });
+  return { table, motion, mocap: { data: mocapUp ? mocap.data : undefined, error: mocapUp ? mocap.error : null }, live };
 }
 
 /** The shell's runtime push: the renderer's details are read again while `live`; agentd's return re-reads every diag query (the diag stream reconnects silently). */

@@ -103,7 +103,7 @@ scripts/    i18n.mjs  i18n-types.mjs  route-contract.ts
 
 - 作用：跨页共享的 agentd 查询和 React Query 配置。agentd 恢复后重读失败的查询，换角色后重读，访问权限变化时重置。
 - 入口：库。`main.tsx` 调 `createQueryClient`、`refetchFailedWhenAgentdUp`、`rereadOnCharacterSwitch`、`followSettings`。
-- 数据：agentd `/feed`、`/blacklist`、`/conversations`、`/diag/state`、`/episodes`、`/memory`、`/release-mail`、`/work` 等；桥 `app.info`、`app.onRuntime`、`character.list`、`feed.subscribe`、`settings.read`、`settings.save`、`settings.onChange`。
+- 数据：agentd `/feed`、`/blacklist`、`/conversations`、`/diag/state`、`/episodes`、`/memory`、`/release-mail`、`/work` 等；桥 `app.info`、`app.onRuntime`、`character.list`、`feed.subscribe`、`guide.state`、`guide.mark`、`settings.read`、`settings.save`、`settings.onChange`。
 - 测试：单测 `agentd-up-refetch`、`query-client-offline`、`character-switch-reread`、`runtime-query`、`runTools`、`release-mail-data`、`shared-reads-fresh`、`kept-error`。
 
 ### `design/`
@@ -213,8 +213,8 @@ scripts/    i18n.mjs  i18n-types.mjs  route-contract.ts
 
 ### `features/usage/`
 
-- 作用：组件负载条。它取两次 `supervisor.usage` 读数，按应用部件分出 CPU、内存和 GPU。`ComponentsLoad.tsx` 导出钩子 `useLoad` 和视图 `LoadPanel`、`UsagePanel`。
-- 入口：库。设置页的 `LoadStrip.tsx`、`groups/Components.tsx` 和诊断页的 `Processes.tsx`、`procText.ts` 使用它。
+- 作用：组件负载条。它取两次 `supervisor.usage` 读数，按应用部件分出 CPU、内存和 GPU。`ComponentsLoad.tsx` 导出钩子 `useLoad` 和视图 `LoadPanel`。
+- 入口：库。设置页的 `LoadStrip.tsx`、`groups/Components.tsx` 和诊断页的 `LoadStrip.tsx`、`Overview.tsx`、`status.ts`、`useProcSamples.ts` 使用它。
 - 数据：桥 `supervisor.usage`。
 - 测试：单测 `components-load`。
 
@@ -243,8 +243,8 @@ scripts/    i18n.mjs  i18n-types.mjs  route-contract.ts
 
 - 作用：角色名册、外观和服装、角色包导入、动作、动作生成、视频动捕、语音、人设、设置和 MMD 面板。
 - 入口：`main.html#/character`；`order` 15，快捷键 `⌘4`。MMD 面板挂 `pages/mmd` 的 `MmdPage`。
-- 数据：agentd `/work`、`/motions/library`（`api.ts`）、`/character/runtime`（`PackageImport.tsx`）；每个角色的 `/characters/:id/binding`（`PersonaPane.tsx`）、`/characters/:id/mod-settings`（`modSettingsTable.ts`）、`/characters/:id/voice`（`VoicePane.tsx`）、`/characters/:id/voice/breeze` 和 `/characters/:id/voice/references`（`BreezeVoice.tsx`）、`/characters/:id/profile`（`Operator.tsx`）、`/characters/:id/motion-graph`（`graph/graph.ts`）；桥 `avatar.*`、`character.*`、`files.pickFile`、`settings.save`、`services.read`、`supervisor.restart`、`app.action`；`data/characterSwitch`、`data/diag`、`data/roster`、`data/runtimeSnapshot`、`data/settings`。
-- 测试：单测 `character-*`（`character-switch-reread` 除外，它不导入本页）、`char-*`、`motion-*`、`her-motions`、`head-strip`、`mod-settings`、`model-import`、`outfit-import`、`package-import`；e2e `character-chain`、`nav`；`e2e:smoke`。
+- 数据：agentd `/work`、`/motions/library`（`api.ts`）、`/character/runtime`（`PackageImport.tsx`）；每个角色的 `/characters/:id/binding`（`PersonaPane.tsx`）、`/characters/:id/mod-settings`（`modSettingsTable.ts`）、`/characters/:id/voice`（`VoicePane.tsx`）、`/characters/:id/voice/breeze` 和 `/characters/:id/voice/references`（`BreezeVoice.tsx`）、`/characters/:id/profile`（`Operator.tsx`）、`/characters/:id/motion-graph`（`graph/graph.ts`）；`/components`（`GenerateTry.tsx`、`MocapTry.tsx`）；桥 `avatar.*`、`character.*`、`mocap.*`、`files.pickFile`、`settings.save`、`services.read`、`supervisor.restart`、`app.action`；`data/characterSwitch`、`data/diag`、`data/roster`、`data/runtimeSnapshot`、`data/settings`。
+- 测试：单测 `character-*`（`character-switch-reread` 除外，它不导入本页）、`char-*`、`motion-*`、`her-motions`、`head-strip`、`mocap`、`mod-settings`、`model-import`、`outfit-import`、`package-import`；e2e `character-chain`、`nav`；`e2e:smoke`。
 
 ### `pages/chat/`（对话）
 
@@ -255,10 +255,11 @@ scripts/    i18n.mjs  i18n-types.mjs  route-contract.ts
 
 ### `pages/diag/`（诊断）
 
-- 作用：各部分的状态、今天的模型费用、最近的错误、复制诊断信息和重启，所有人都能用；`?turn=` 打开那一轮的错误原因。开发者模式下多出页签「总览」「对话轮次」「日志」和内部数字。
+- 作用：页签「总览」（每个服务和功能一条设备牌）「发言与用量」「错误」（按服务分组），以及复制诊断信息和重启，所有人都能用；`?item=` 标出一条，`?item=usage` 打开「发言与用量」，`?turn=` 打开那一轮的错误。开发者模式下多出页签「对话轮次」「日志」和内部数字。
+- 覆盖：`coverage.ts` 的 `PROCESS_ROW`、`SERVICE_ROW`、`PLUGIN_ROW` 写明每个进程、外置服务和插件归哪一行，少写一个就编译不过；`services.ts` 算出各行的状态。
 - 入口：`main.html#/diag`；`order` 110，`devOnly`。它挂 `pages/trace` 的 `TraceView`。
-- 数据：agentd `/diag/state`、`/proactive/stats`、`/trace/turns`、`/trace/turns/:id`、`/capabilities`、`POST /voice/reset`；桥 `diag.subscribe`、`supervisor.state`、`supervisor.restart`、`avatar.onStats`、`avatar.details`、`permissions.status`、`app.info`、`logs.errors`、`app.onRuntime`、`clipboard.writeText`；`data/runtimeSnapshot`、`data/diag`、`data/runtime`。
-- 测试：单测 `diag-*`；e2e `light-text`；`e2e:smoke`。
+- 数据：agentd `/diag/state`、`/proactive/stats`、`/trace/turns`、`/trace/turns/:id`、`/capabilities`、`/plugins`、`/motion/settings`、`/mocap/health`（只问已经在运行的服务）、`/live/state`、`POST /voice/reset`；桥 `diag.subscribe`、`supervisor.state`、`supervisor.usage`、`supervisor.restart`、`avatar.onStats`、`avatar.details`、`permissions.status`、`app.info`、`logs.errors`、`app.onRuntime`、`clipboard.writeText`；`data/runtimeSnapshot`、`data/diag`、`data/runtime`。
+- 测试：单测 `diag-*`；e2e `light-text`、`overflow-guard`、`small-window`；`e2e:smoke`。
 
 ### `pages/features/`（功能）
 

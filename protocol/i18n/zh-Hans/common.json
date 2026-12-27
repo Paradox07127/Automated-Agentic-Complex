@@ -28,7 +28,9 @@
     "mocap": "动捕",
     "audioLog": "语音记录",
     "chatTurns": "对话轮次",
-    "logs": "日志"
+    "logs": "日志",
+    "usage": "发言与用量",
+    "errors": "错误"
   },
   "actions": {
     "cancel": "取消",

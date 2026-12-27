@@ -16,10 +16,10 @@ interface GatePanelProps {
 
 const STATS_REFRESH_MS = 60_000;
 /** The row that turns proactive speech back on. */
-export const SPEAK_WHEN: NavTarget = { page: 'features', item: 'speakWhen' };
+const SPEAK_WHEN: NavTarget = { page: 'features', item: 'speakWhen' };
 
 /** What currently holds proactive speech back; empty when nothing does. */
-export function gateHolds(g: WireDiagGate): string[] {
+function gateHolds(g: WireDiagGate): string[] {
   return [...(g.enabled ? [] : ['off' as const]), ...g.why].map((id) => i18next.t(`diag:gate.hold.${id}`));
 }
 
@@ -35,11 +35,17 @@ export function GatePanel({ waiting, gate }: GatePanelProps) {
   const replied = entries.reduce((s, [, v]) => s + v.replied, 0);
   const accepted = entries.reduce((s, [, v]) => s + v.accepted, 0);
   const responded = replied + accepted;
+  const holds = gateHolds(gate);
 
   return (
     <GameFrame title={t('gate.name')} micro="GATE" label={t('gate.name')}>
       <div className={styles.rows}>
-        {gateHolds(gate).map((held, i) => (
+        {holds.length === 0 && (
+          <div className={styles.gr}>
+            <StatusLamp state="ok" label={t('gate.clear')} />
+          </div>
+        )}
+        {holds.map((held, i) => (
           <div key={held} className={styles.gr}>
             <StatusLamp state="warning" label={held} />
             {i === 0 && !gate.enabled && (

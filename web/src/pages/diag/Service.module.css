@@ -1,0 +1,22 @@
+.acts {
+  display: grid;
+  gap: var(--ef-sp-4);
+  justify-items: end;
+}
+
+.mem {
+  display: grid;
+  gap: var(--ef-sp-4);
+}
+
+.meter {
+  display: block;
+  width: 86px;
+  margin-left: 9px;
+}
+
+@container page (max-width: 1100px) {
+  .meter {
+    display: none;
+  }
+}

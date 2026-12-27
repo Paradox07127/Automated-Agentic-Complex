@@ -1,0 +1,137 @@
+.view {
+  display: grid;
+  flex: 1;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--ef-sp-8);
+  align-content: start;
+  min-height: 0;
+  padding: var(--ef-sp-12) var(--ef-sp-24) var(--ef-sp-16);
+  overflow: hidden auto;
+}
+
+.board {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 4px;
+}
+
+.metric {
+  display: flex;
+  gap: var(--ef-sp-10);
+  align-items: center;
+}
+
+.legend {
+  color: var(--ef-text-2);
+  font: var(--ef-t-meta);
+  white-space: nowrap;
+}
+
+.tiles {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(272px, 1fr));
+  gap: 4px;
+}
+
+/* DeviceRow's plate and gridded face, small. */
+.tile {
+  --cell: color-mix(in srgb, var(--ef-text-1) 6%, transparent);
+
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  min-height: 44px;
+  padding: 0;
+  border: 0;
+  background: var(--dg-grid);
+  color: var(--ef-text-1);
+  text-align: left;
+  transition: filter var(--ef-dur-g-btn-hover) var(--ef-ease-g-fade);
+}
+
+.tile:hover {
+  filter: brightness(1.05);
+}
+
+/* Over the plate, which covers an outline. */
+.tile[data-hl]::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border: 2px solid var(--ef-accent);
+  pointer-events: none;
+}
+
+.plate {
+  composes: plate from './DevicePlate.module.css';
+  gap: 0 var(--ef-sp-8);
+  align-items: center;
+  background: var(--dg-plate);
+}
+
+.tile .plate {
+  grid-template-columns: 30px minmax(0, 1fr);
+  padding: var(--ef-sp-4) var(--ef-sp-10);
+}
+
+.glyph {
+  composes: glyph from './DevicePlate.module.css';
+}
+
+.tile .glyph {
+  width: 30px;
+  height: 30px;
+}
+
+.name {
+  display: -webkit-box;
+  overflow: hidden;
+  font: var(--ef-fw-semibold) var(--ef-fs-body) / 16px var(--ef-font-sans);
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+.lamp {
+  display: grid;
+  align-content: center;
+  min-width: 92px;
+  padding: 0 var(--ef-sp-10);
+  background-image: linear-gradient(var(--cell) 1px, transparent 1px), linear-gradient(90deg, var(--cell) 1px, transparent 1px);
+  background-size: 12px 12px;
+}
+
+/* What is off: names packed in lines, a click opens the feature's card. */
+.off {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--ef-sp-4);
+  align-items: center;
+  color: var(--ef-text-2);
+  font: var(--ef-t-meta);
+}
+
+.off > span {
+  margin-right: var(--ef-sp-6);
+}
+
+.off button {
+  min-height: 24px;
+  padding: 0 var(--ef-sp-10);
+  border: 1px solid var(--ef-line);
+  border-radius: 12px;
+  background: none;
+  color: inherit;
+  font: inherit;
+  white-space: nowrap;
+}
+
+.off button:hover {
+  background: var(--ef-overlay-hover);
+  color: var(--ef-text-1);
+}
+
+@container page (max-width: 1100px) {
+  .view {
+    padding: var(--ef-sp-10) var(--ef-sp-16) var(--ef-sp-12);
+  }
+}

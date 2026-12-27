@@ -20,13 +20,15 @@ Turning it off only hides these pages and settings; nothing is deleted. Settings
 
 ## The Diagnostics page
 
-Click "Diagnostics" on Home, or the "Service" or "Operator" tag at the top. Without Developer Mode this page shows which parts are running, what was spent today and the recent errors; you can copy the diagnostic info and restart. Each error says its reason; click it to see when it happened.
+Click "Diagnostics" on Home, or the "Service" or "Operator" tag at the top. Without Developer Mode this page has three tabs, "Overview", "Remarks & Usage" and "Errors": which parts are running, what was spent today, and what went wrong. You can copy the diagnostic info and restart. Each error says its reason and what to do.
 
-With it on there are three tabs and the internal numbers. Press Q, E or the number keys to switch:
+With it on you also get "Chat Turns", "Logs" and the internal numbers. Press Q, E or the number keys to switch tabs:
 
 | Tab | What you can see | When to use it |
 | --- | --- | --- |
-| Overview | Whether each part works, why she isn't starting conversations, how much processor and memory each process uses, today's usage, and recent errors | Something doesn't work, your computer gets slow, or she has been silent for a long time |
+| Overview | Whether each service and feature works. What doesn't work shows the reason and a button to fix it; services also show processor and memory curves. Features that are off are at the end | Something doesn't work, or your computer gets slow |
+| Remarks & Usage | Why she isn't starting conversations, the chat turns of the last hour, and today's model usage | She has been silent for a long time, or you want to know what was spent |
+| Errors | Errors grouped by service, with when each happened and what to do. The tab has a mark when there were errors in the last 24 hours | Something went wrong and you want to know why |
 | Chat Turns | The full course of every answer | An answer was slow or failed |
 | Logs | Run logs of each part, which you can filter by source and level and search | Someone asks you for logs |
 
@@ -52,9 +54,9 @@ It also shows how long this answer took, what it cost and which model it used. T
 
 ## Check memory and processor use
 
-1. Open the Diagnostics page and look at "Processes" in "Overview".
-2. Find the row with the largest numbers, and see whether its curve keeps rising.
-3. Click "Logs" in that row to see what it is busy with, or click "Restart" to start it over.
+1. Open "Overview" on the Diagnostics page. Every service with its own process shows its processor and memory use in the list.
+2. Find the row with the largest numbers, and see whether its curve keeps rising. Switch between processor and memory at the top right.
+3. Click "Logs" to see what it is busy with. You can restart the Background Service and the Operator view here.
 
 ## Extra settings
 

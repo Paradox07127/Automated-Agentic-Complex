@@ -1,0 +1,214 @@
+.view {
+  display: grid;
+  flex: 1;
+  grid-template-rows: minmax(0, 1fr);
+  min-height: 0;
+  padding: var(--ef-sp-16) var(--ef-sp-24);
+}
+
+/* The services that failed beside the picked one's records, each scrolling on its own. */
+.split {
+  display: grid;
+  flex: 1;
+  grid-template-columns: minmax(300px, 2fr) minmax(0, 3fr);
+  grid-template-rows: minmax(0, 1fr);
+  gap: var(--ef-sp-12);
+  min-height: 0;
+}
+
+.list,
+.pane {
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: var(--ef-text-3) transparent;
+}
+
+.list {
+  display: grid;
+  gap: 4px;
+  align-content: start;
+}
+
+/* The overview's device plate: the service and its last cause │ how often and when last. */
+.row {
+  --cell: color-mix(in srgb, var(--ef-text-1) 6%, transparent);
+
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 80px;
+  min-height: 60px;
+  padding: 0;
+  border: 0;
+  background: var(--dg-grid);
+  text-align: left;
+  transition: filter var(--ef-dur-g-btn-hover) var(--ef-ease-g-fade);
+}
+
+.row:hover {
+  filter: brightness(1.05);
+}
+
+/* Over the plate, which covers an outline. */
+.row[aria-current]::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border: 2px solid var(--ef-accent);
+  pointer-events: none;
+}
+
+.plate {
+  composes: plate from './DevicePlate.module.css';
+  gap: 0 10px;
+  align-content: center;
+  align-items: center;
+  background: var(--dg-plate);
+}
+
+.glyph {
+  composes: glyph from './DevicePlate.module.css';
+  grid-row: 1 / 3;
+}
+
+.name {
+  composes: name from './DevicePlate.module.css';
+}
+
+.line {
+  color: color-mix(in srgb, var(--ef-g-watch-ink) 66%, transparent);
+  font: var(--ef-t-meta);
+  text-wrap: pretty;
+}
+
+.count {
+  display: grid;
+  gap: var(--ef-sp-4);
+  align-content: center;
+  padding: 0 var(--ef-sp-12);
+  background-image: linear-gradient(var(--cell) 1px, transparent 1px), linear-gradient(90deg, var(--cell) 1px, transparent 1px);
+  background-size: 12px 12px;
+}
+
+.count .n {
+  font-size: var(--ef-fs-title-2);
+}
+
+.n {
+  color: var(--ef-danger-text);
+  font: var(--ef-fw-semibold) var(--ef-fs-caption) / 1 var(--ef-font-num);
+}
+
+.at {
+  color: var(--ef-text-2);
+  font: var(--ef-fw-regular) var(--ef-fs-caption) / var(--ef-lh-meta) var(--ef-font-num);
+  white-space: nowrap;
+}
+
+.pane {
+  background: var(--dg-read);
+}
+
+.head {
+  composes: plate;
+  min-height: 60px;
+}
+
+.pane .head {
+  grid-template-columns: 34px minmax(0, 1fr) auto auto;
+}
+
+.pane .glyph {
+  grid-row: auto;
+}
+
+.head h3 {
+  margin: 0;
+  font: var(--ef-fw-semibold) var(--ef-fs-title-2) / 22px var(--ef-font-sans);
+}
+
+.head button {
+  position: relative;
+  z-index: 1;
+}
+
+.recs {
+  margin: 0;
+  padding: var(--ef-sp-4) var(--ef-sp-16) var(--ef-sp-12);
+  list-style: none;
+}
+
+.recs > li + li {
+  border-top: 1px solid var(--ef-line-subtle);
+}
+
+.rec {
+  display: grid;
+  grid-template-columns: 14px auto minmax(0, 1fr) auto;
+  gap: var(--ef-sp-8);
+  align-items: baseline;
+  width: 100%;
+  padding: var(--ef-sp-7) var(--ef-sp-4);
+  border: 0;
+  background: none;
+  color: var(--ef-text-1);
+  font: var(--ef-t-table);
+  text-align: left;
+}
+
+.rec > svg {
+  align-self: center;
+  transition: transform var(--ef-dur-instant);
+}
+
+.rec[aria-expanded='true'] > svg {
+  transform: rotate(90deg);
+}
+
+.rec:hover {
+  background: var(--ef-overlay-hover);
+}
+
+.rec:focus-visible {
+  outline-offset: -3px;
+}
+
+.more {
+  display: grid;
+  gap: var(--ef-sp-8);
+  justify-items: start;
+  padding: 0 var(--ef-sp-4) var(--ef-sp-12) 64px;
+  color: var(--ef-text-1);
+  font: var(--ef-t-table);
+}
+
+.more p {
+  margin: 0;
+}
+
+.raw {
+  display: grid;
+  gap: 2px;
+  color: var(--ef-text-2);
+  font: var(--ef-t-mono);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.acts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--ef-sp-8);
+}
+
+@container page (max-width: 1100px) {
+  .view {
+    padding: var(--ef-sp-12) var(--ef-sp-16);
+  }
+
+  .split {
+    grid-template-columns: 300px minmax(0, 1fr);
+  }
+}

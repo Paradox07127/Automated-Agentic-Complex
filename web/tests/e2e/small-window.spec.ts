@@ -29,8 +29,10 @@ for (const lang of ['en', 'ja'])
     await expect(page.getByRole('form')).toBeVisible();
     expect(await sideways(page)).toEqual([]);
 
-    await open(page, 'diag', lang);
-    expect(await sideways(page)).toEqual([]);
+    for (const hash of ['diag?plugins=all', 'diag?tab=usage', 'diag?tab=errors']) {
+      await open(page, hash, lang);
+      expect(await sideways(page), hash).toEqual([]);
+    }
 
     await open(page, 'overview?plugins=all', lang);
     await page.getByRole('radio', { name: lang === 'en' ? 'Motions' : 'モーション', exact: true }).click();
@@ -52,6 +54,15 @@ for (const lang of ['en', 'ja'])
     );
     expect(over, 'names that run under their value').toEqual([]);
   });
+
+test('诊断\'s 总览 scrolls in its own area, and fits 1280 × 800 with the features that are on by default', async ({ page }) => {
+  const scrolls = () => page.locator('main').evaluate((main) => [main, main.querySelector('[data-row="agentd"]')!.parentElement!.parentElement!].map((e) => e.scrollHeight > e.clientHeight + 1));
+  await open(page, 'diag?tab=overview', 'zh-Hans');
+  await expect(page.locator('main [data-row="agentd"]')).toBeVisible();
+  expect(await scrolls()).toEqual([false, true]);
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await expect.poll(scrolls).toEqual([false, false]);
+});
 
 for (const [lang, t] of Object.entries({ 'zh-Hans': zh, en, ja }))
   test(`adding dances with long names and going on with the setlist fit beside their neighbours (${lang})`, async ({ page }) => {

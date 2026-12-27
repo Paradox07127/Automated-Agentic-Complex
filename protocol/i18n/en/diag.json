@@ -2,7 +2,6 @@
   "shared": {
     "agentd": "Background Service",
     "agentdGone": "Background service not running",
-    "renderHost": "Operator view process",
     "restart": "Restart",
     "restartAvatar": "Restart Operator View",
     "memory": "Memory",
@@ -35,35 +34,22 @@
   "process": {
     "service": {
       "tts_api": {
-        "name": "GPT-SoVITS API",
-        "sub": "Connects to the GPT-SoVITS API"
+        "name": "GPT-SoVITS API"
       },
       "tts_openai": {
-        "name": "OpenAI-Compatible API",
-        "sub": "Connects to the OpenAI-compatible API"
+        "name": "OpenAI-Compatible API"
       },
       "tts_breeze": {
-        "name": "Breeze server",
-        "sub": "Connects to your own Breeze server"
-      },
-      "motion": {
-        "name": "Motion Generation Service",
-        "sub": "Connects to the motion generation service"
-      },
-      "mocap": {
-        "name": "Motion Capture Service",
-        "sub": "Connects to the video motion capture service"
+        "name": "Breeze server"
       },
       "llm": {
-        "name": "Model Service",
-        "sub": "Connects to a compatible model service"
+        "name": "Model Service"
       }
     },
     "voice": {
       "voice": "GPT-SoVITS Engine",
       "voiceText": "Voice Text Frontend"
     },
-    "withReason": "{{state}}: {{reason}}",
     "refused": "Connection Refused"
   },
   "cap": {
@@ -148,8 +134,6 @@
   },
   "overview": {
     "link": "Services",
-    "run": "Runtime",
-    "screenOff": "Screen Recording not allowed",
     "screenOffTextOnly": "Screen Recording not allowed │ Screen Awareness reads window text only and takes no screenshots",
     "restartIn_one": "Restarts on its own in {{count}} second",
     "restartIn_other": "Restarts on its own in {{count}} seconds",
@@ -181,7 +165,13 @@
       "lastLine": "Last line {{time}}"
     },
     "service": {
-      "why": "A local process the app manages"
+      "down": "Can’t reach the address in Settings. Make sure that service is running and its address is right",
+      "noPerm": "Not allowed for this app yet: {{perms}}",
+      "sessionsAt": "Last session message {{time}}",
+      "noSessions": "Claude Code isn’t connected yet, so its sessions don’t show",
+      "readAt": "Last read the screen {{time}}",
+      "readFailed": "Reading the screen didn’t work at {{time}}",
+      "quiet": "Do Not Disturb is on; not looking at the screen for now"
     },
     "flow": {
       "turns": "Turns",
@@ -189,19 +179,22 @@
       "gone": "Background service not running; showing the last cached data",
       "hasFails": "Has Failures",
       "noFails": "No failures in the last hour",
-      "unreadable": "Can’t read turns: {{why}}",
       "attention": "Needs Attention",
       "ok": "OK"
     },
-    "gate": {
-      "unreadable": "Can’t read the gate state",
-      "held": "Held Back",
-      "allowed": "Allowed",
-      "clear": "Nothing is holding it back"
-    },
     "source": {
-      "label": "Running From",
       "packaged": "Packaged Build"
+    },
+    "off": "Turned Off",
+    "shell": {
+      "name": "App windows"
+    },
+    "helper": {
+      "name": "System Helper"
+    },
+    "word": {
+      "on": "Turned On",
+      "needs": "Needs Attention"
     }
   },
   "gate": {
@@ -235,19 +228,15 @@
       "responded": "Answered",
       "accepted": "Taken",
       "rate": "Response Rate"
-    }
+    },
+    "clear": "Nothing is holding it back"
   },
   "proc": {
-    "title": "Processes",
-    "info": "Each group includes its children. Separate services count once. CPU is a share of the whole machine. Charts retain readings from the last 30 minutes.",
     "curve": "Curve",
     "legend_one": "{{metric}} │ last <num>{{count}}</num> minute",
     "legend_other": "{{metric}} │ last <num>{{count}}</num> minutes",
     "restartingMark": "◌ Restarting…",
     "restarting": "Restarting",
-    "backoff_one": "Retrying in {{count}} second",
-    "backoff_other": "Retrying in {{count}} seconds",
-    "uptime": "Up {{time}}",
     "chartLabel_one": "{{name}} {{metric}}, last {{count}} minute",
     "chartLabel_other": "{{name}} {{metric}}, last {{count}} minutes",
     "warnAt": "Caution {{value}}",
@@ -255,8 +244,6 @@
     "badAt": "High {{value}}",
     "badLine": "High line",
     "justStarted": "Recording just started",
-    "cpuTick": "CPU │ All cores",
-    "memTick": "Mem │ Caution {{value}}",
     "memBar": "{{name}} memory; the mark is the caution line, full is the high line"
   },
   "usage": {
@@ -300,7 +287,9 @@
     "title": "Errors",
     "what": "error records",
     "none": "No error records",
-    "toTurns": "Chat Turns ›"
+    "toTurns": "Chat Turns ›",
+    "recent_one": "{{count}} error in the last 24 hours",
+    "recent_other": "{{count}} errors in the last 24 hours"
   },
   "reads": {
     "state": "the background service’s state",

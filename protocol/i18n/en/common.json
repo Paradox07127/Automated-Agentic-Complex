@@ -28,7 +28,9 @@
     "mocap": "Mocap",
     "audioLog": "Audio Log",
     "chatTurns": "Chat Turns",
-    "logs": "Logs"
+    "logs": "Logs",
+    "usage": "Remarks & Usage",
+    "errors": "Errors"
   },
   "actions": {
     "cancel": "Cancel",

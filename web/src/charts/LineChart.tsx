@@ -21,7 +21,7 @@ interface LineChartProps {
 }
 
 /** In px, leaving room for the time scale below the plot. */
-const H = 96, T = 8, PH = H - T - 20;
+const H = 72, T = 8, PH = H - T - 20;
 const INK = 'var(--ef-text-1)';
 const fmtT = (at: number) => formatClock(at, { seconds: true });
 const zh = (text: string) => (/[^\x00-\x7F]/.test(text) ? s.zh : undefined);

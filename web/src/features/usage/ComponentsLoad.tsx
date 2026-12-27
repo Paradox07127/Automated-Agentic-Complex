@@ -102,7 +102,7 @@ function tenthPercents(shares: number[]): number[] {
 }
 
 /** `processes`: each part's processes with their ids under it. */
-export function UsagePanel({ view, processes = false }: { view: LoadView; processes?: boolean }) {
+function UsagePanel({ view, processes = false }: { view: LoadView; processes?: boolean }) {
   const { t } = useTranslation('settingsGroups');
   const waiting = t('components.load.reading');
   const absent = t('components.load.unavailable');
