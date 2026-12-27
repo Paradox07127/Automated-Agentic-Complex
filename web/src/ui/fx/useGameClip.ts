@@ -103,7 +103,8 @@ export function useGameClip(clip: GameClip, rootRef: RefObject<Element | null>, 
       settle: () => {
         held.current = true;
         for (const a of anims.current) {
-          a.commitStyles();
+          // The running plug-ins can remove a whole row while home is opening.
+          if ((a.effect as KeyframeEffect).target?.isConnected) a.commitStyles();
           a.cancel();
         }
         anims.current = [];

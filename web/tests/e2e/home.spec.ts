@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { collectErrors, settle } from './shots.ts';
 
 async function open(page: Page) {
   await page.setViewportSize({ width: 1385, height: 770 });
@@ -21,6 +22,16 @@ const pointer = (page: Page, keys: string) =>
 test('home: every key, card and slot of the tilted watch takes a click at the middle of its drawn face', async ({ page }) => {
   await open(page);
   expect((await pointer(page, 'button')).filter((k) => !k.hit).map((k) => k.name)).toEqual([]);
+});
+
+test('home finishes opening when disabled tools remove a row during the entrance', async ({ page }) => {
+  const errors = collectErrors(page);
+  await page.goto('main.html#/home?plugins=-screen_reading,-voice');
+  await expect(page.getByRole('button', { name: '搜索' })).toBeVisible();
+  await settle(page);
+  await page.getByRole('button', { name: '搜索' }).click();
+  await expect(page.getByRole('dialog', { name: '搜索' })).toBeVisible();
+  expect(errors).toEqual([]);
 });
 
 test('home list: in 开发者模式 the wheel reaches 诊断', async ({ page }) => {
