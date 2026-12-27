@@ -78,7 +78,7 @@ class ServerTest(unittest.TestCase):
             self.assertEqual(self.call('/v1/skeleton', token=token)[0], 401)
             self.assertEqual(self.call('/v1/warm', token=token, raw=b'')[0], 401)
             self.assertEqual(self.call('/v1/generate', {'prompt': 'a', 'seconds': 2}, token=token)[0], 401)
-        self.assertEqual(self.backend.requests, [])
+        self.assertEqual(self.backend.requests[1:], [])  # after the service's own first run
 
     def test_bad_body_is_400(self):
         bad = [
@@ -98,7 +98,7 @@ class ServerTest(unittest.TestCase):
         self.assertEqual(self.call('/v1/generate', raw=b'\xff\xfe')[0], 400)
         huge = b'{"prompt": "a", "seconds": 1' + b'0'*400 + b'}'
         self.assertEqual(self.call('/v1/generate', raw=huge)[0], 400)
-        self.assertEqual(self.backend.requests, [])
+        self.assertEqual(self.backend.requests[1:], [])  # after the service's own first run
 
     def test_a_request_reaches_the_model_in_frames_and_the_motion_comes_back_whole(self):
         # The demo identifies direct multilingual input even before the first prompt loads the model.
@@ -115,9 +115,11 @@ class ServerTest(unittest.TestCase):
             self.assertEqual(z['posed_joints'].shape, (1, 120, J, 3))
             self.assertEqual(z['global_rot_mats'].shape, (1, 120, J, 3, 3))
             self.assertEqual(z['foot_contacts'].shape, (1, 120, 4))
-        self.assertEqual(self.backend.requests, [{'segments': [('a person waves their right hand', 120)], 'seed': 7, 'steps': 6, 'weights': (2.0, 2.0),
+        first, asked = self.backend.requests
+        self.assertEqual(first['segments'], [('', 30)])  # the card is ready before the first request
+        self.assertEqual(asked, {'segments': [('a person waves their right hand', 120)], 'seed': 7, 'steps': 6, 'weights': (2.0, 2.0),
             'root': [{'frame': 0, 'x': 0.0, 'z': 0.0, 'yaw': 0.0}, {'frame': 119, 'x': 0.5, 'z': 1.0, 'yaw': None}],
-            'effectors': [{'joint': 'RightHand', 'frame': 60, 'pos': [0.2, 1.3, 0.4]}]}])
+            'effectors': [{'joint': 'RightHand', 'frame': 60, 'pos': [0.2, 1.3, 0.4]}]})
 
 
 # Starts motion/server.py, over a backend that loads nothing, as agentd does, and ends once that names its port.
@@ -127,8 +129,9 @@ import sys, types
 sys.path.insert(0, sys.argv.pop(1))
 import server
 class Backend:
-    model_name, default_steps = 'none', 4
+    model_name, default_steps, min_steps, default_weights = 'none', 4, 1, (2.0, 2.0)
     def __init__(self, *args, **options): pass
+    def generate(self, **request): pass
 sys.modules['backend_ardy'] = types.SimpleNamespace(ArdyBackend=Backend)
 server.main()
 ''', sys.argv[1], '--port', '0', '--parent-pid', str(os.getpid()), '--token-file', sys.argv[2], '--text-model', sys.argv[3]],

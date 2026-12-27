@@ -68,6 +68,8 @@ Mac 先用 Python 3.12 运行一次 [motion/setup_mac.py](../../motion/setup_mac
 
 Windows（NVIDIA 显卡，驱动 580 或更新）先用 Python 3.12 运行一次 [motion/setup_windows.py](../../motion/setup_windows.py) `<部署目录>`：它在 `<部署目录>\venv` 建虚拟环境，按 hash 装 `motion/requirements-windows.lock`（含 PyTorch 官方的 CUDA 版 torch）和 ARDY，把 ARDY 权重和文本编码器下载到 `<部署目录>\models`；再次运行保留已下载的文件，失败时说明是哪一步、哪个地址，最后打印本机命令。设置中本机命令一栏填 `"<仓库>\motion\run_windows.bat" "<部署目录>\venv\Scripts\python.exe" "<部署目录>\models" "<令牌文件>" 48830`，路径带引号；令牌文件只写一行令牌，与设置中填的令牌相同。ARDY 约占 1.0 GB 显存。
 
+服务开始监听后先自己生成一秒没有提示词的动作，让显卡完成初始化；它不加载编码器，也不占请求的排队名额，这时到的请求排在它后面。
+
 首次处理新提示词时加载编码器。连续 `--text-idle-s` 秒没有新提示词就会释放编码器（默认 900，0 为常驻），最近 256 条结果仍保留在内存中。`GET /v1/health` 的 `text_encoder.kind` 在加载前后均为 `multilingual`，表示直接读取三种语言。`loaded` 表示模型当前是否在内存中，`cache_size` 是已缓存的条数。
 
 `POST /v1/warm`（空请求体即可）立即回 202（无响应体），在后台线程加载已释放的编码器并重置空闲计时；当前角色的有效动作驱动为 generated、`motion_generation` 插件开启且配置了服务地址时，agentd 在每个聊天轮次（用户发言或她主动开口）调用语言模型之前请求一次（60 秒内至多一次），使编码器与模型写回复的 2-3 秒同时加载；Windows 上本机动作生成服务与本机 Breeze 引擎并用时不发这个请求；赶不上 4 秒预算的那一句由分句意图驱动的游戏手势代替。HTTP 客户端验证骨架顺序、关节集合和归档大小，重定向器进一步检查数组形状和数值。外部模型收到提示词和走路、转身的 root 约束；窗口 ID、可见范围和输入时机均留在本机。坐窗口和扶窗边用角色自己的动作。

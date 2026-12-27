@@ -155,6 +155,10 @@ class Server(ThreadingHTTPServer):
 def serve(backend, token, host, port, default_steps):
     """A bound server, not yet serving, over backend."""
     expected, worker = f'Bearer {token}'.encode(), Worker()
+    # The graphics card loads its code in its first run, which the first request would wait for. Without words, so the text
+    # encoder stays closed, and not through submit, where it would take a request's place.
+    worker.pool.submit(backend.generate, segments=[('', FPS)], seed=0, steps=backend.min_steps, weights=backend.default_weights,
+                       root=[], effectors=[])
 
     class Handler(BaseHTTPRequestHandler):
         timeout = TIMEOUT_S
