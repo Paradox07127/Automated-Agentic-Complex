@@ -101,12 +101,13 @@ class Engine:
         for patch in self.lock['patches'][name]:
             self.run('git', 'apply', self.here / patch['file'], cwd=self.work / name)
 
-    def build(self, source, target, files, flags, mac=(), windows=(), delayed=(), outside=False):
+    def build(self, source, target, files, flags, mac=(), windows=(), delayed=()):
         """Configures source with flags and this system's, builds target and puts files in OUT_DIR. delayed: DLLs that must be
-        delay loaded. outside: on Windows the build tree is in TEMP, whose path is shorter."""
+        delay loaded."""
         out = Path(sys.argv[1]).resolve(); out.mkdir(parents=True, exist_ok=True)
         with tempfile.TemporaryDirectory(prefix=self.name + '-') as temporary:
-            build = Path(temporary) if WINDOWS and outside else self.work / 'build'
+            # Both Vulkan shader generators nest a second CMake build. Under a worktree its objects exceed cl's MAX_PATH.
+            build = Path(temporary) if WINDOWS else self.work / 'build'
             system = ['-G', 'Ninja', *windows] if WINDOWS else [
                 '-DCMAKE_OSX_ARCHITECTURES=arm64', '-DCMAKE_OSX_DEPLOYMENT_TARGET=15.0', *mac]
             self.logged('configure.log', 'cmake', '-S', source, '-B', build, '-DCMAKE_BUILD_TYPE=Release', *system, *flags)

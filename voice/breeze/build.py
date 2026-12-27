@@ -19,8 +19,6 @@ breeze.build(source, 'breeze-server', ('breeze-server.exe' if WINDOWS else 'bree
                   '-DGGML_METAL_EMBED_LIBRARY=ON', '-DGGML_OPENMP=OFF'],
              # Patch 0009 registers the Vulkan backend only when System32 has vulkan-1.dll, which a PC whose GPU driver
              # brings no Vulkan lacks.
-             windows=['-DCMAKE_EXE_LINKER_FLAGS=/DELAYLOAD:vulkan-1.dll delayimp.lib', '-DBREEZE_VULKAN=ON',
+             windows=['-DCMAKE_CXX_FLAGS=/utf-8', '-DCMAKE_EXE_LINKER_FLAGS=/DELAYLOAD:vulkan-1.dll delayimp.lib', '-DBREEZE_VULKAN=ON',
                       '-DGGML_AVX2=ON', '-DGGML_FMA=ON', '-DGGML_F16C=ON'],
-             delayed=('vulkan-1.dll',),
-             # The objects of ggml-vulkan's shader generator pass MAX_PATH under the cache, which cl.exe cannot open.
-             outside=True)
+             delayed=('vulkan-1.dll',))
