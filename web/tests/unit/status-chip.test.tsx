@@ -26,19 +26,17 @@ it('marks agentd as away, and opens 诊断 once it did not come back', async () 
   const snap = await h.bridge.app.runtime();
   let push: (s: typeof snap) => void = () => {};
   vi.spyOn(h.bridge.app, 'onRuntime').mockImplementation((cb) => ((push = cb), () => {}));
-  const open = vi.spyOn(h.bridge.window, 'openMain');
   render(<ChipRoot />);
   await h.push.presence({ offline: true });
   expect(screen.queryByRole('button', { name: '未接入' })).toBeNull();
   act(() => push({ ...snap, processes: { ...snap.processes, agentd: { ...snap.processes.agentd, state: 'failed' } } }));
   await press('未接入');
-  expect(open.mock.calls[0]![0]).toMatch(/^\/diag\?/);
+  expect(h.openMain.mock.calls[0]![0]).toMatch(/^\/diag\?/);
 });
 
 it('opens what waits: a folded approval in her bubble, else a question, a session or a reminder where it can be answered', async () => {
   const h = mount();
   const action = vi.spyOn(h.bridge.desktop, 'action').mockResolvedValue();
-  const open = vi.spyOn(h.bridge.window, 'openMain').mockImplementation(() => {});
   const jump = vi.spyOn(h.bridge.open, 'jumpToSession').mockResolvedValue();
   const card = (id: string, collapsed: boolean) => ({ id, kind: 'approval', at: 1, collapsed, item: { id, display_session: 'claude:a' } }) as never;
   const waits = (id: string) => ({ id, status: 'needs_you' as const, own_app: false, updated_at: 1 });
@@ -52,10 +50,10 @@ it('opens what waits: a folded approval in her bubble, else a question, a sessio
   expect(jump.mock.calls).toEqual([['claude:b']]);
   await h.push.presence({ pending: pendingOf({ questions: [{ title: '用哪个分支？' }] }) });
   await press('待处理 2 项');
-  expect(open.mock.lastCall![0]).toMatch(/^\/(tasks|overview)\?/);
+  expect(h.openMain.mock.lastCall![0]).toMatch(/^\/(tasks|overview)\?/);
   await h.push.presence({ pending: pendingOf({ reminders: [{ id: 'r1', at: Date.now() / 1000 + 3600, state: 'due' }] }) });
   await press('提醒 1 条');
-  expect(open.mock.lastCall![0]).toMatch(/reminders|sched/);
+  expect(h.openMain.mock.lastCall![0]).toMatch(/reminders|sched/);
   expect(action).toHaveBeenCalledOnce();
 });
 
@@ -151,9 +149,8 @@ it('shows while the screen is shared with her, and when that waits for the user'
 
 describe('an error', () => {
   const error = (h: ReturnType<typeof mount>) => {
-    const open = vi.spyOn(h.bridge.window, 'openMain');
     const action = vi.spyOn(h.bridge.desktop, 'action').mockResolvedValue();
-    return { open: async () => (await press('出错'), open.mock.lastCall?.[0]), action };
+    return { open: async () => (await press('出错'), h.openMain.mock.lastCall?.[0]), action };
   };
   /** Past the bubble's own time for an error line. */
   const fade = () => act(async () => vi.advanceTimersByTime(10_000));

@@ -46,13 +46,12 @@ it('draws nothing but her face while she thinks or uses a tool', async () => {
 
 it('names a planned task and the step she is on of how many in the tip, and a click opens 任务', async () => {
   const c = mountChip();
-  const open = vi.spyOn(c.bridge.window, 'openMain').mockImplementation(() => {});
   await c.push.presence(presenceOf('running_tool'));
   await c.push.event('plan', { run_id: 'r1', title: '整理本周提交周报', steps });
   expect(column()).toBe('');
   expect(tip()).toEqual(['在处理任务：读取文件中', '整理本周提交周报', '统计 4/5']);
   fireEvent.click(screen.getByRole('button'));
-  expect(open).toHaveBeenCalledWith(expect.stringMatching(/^\/tasks/));
+  expect(c.openMain).toHaveBeenCalledWith(expect.stringMatching(/^\/tasks/));
 });
 
 it('keeps her own task apart from the background count, and stays a way to 任务 once every step is done', async () => {

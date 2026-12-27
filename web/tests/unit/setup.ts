@@ -16,6 +16,8 @@ beforeEach(() => {
   if (typeof Element === 'undefined') return;
   globalThis.ResizeObserver ??= StubObserver as unknown as typeof ResizeObserver;
   globalThis.IntersectionObserver ??= StubObserver as unknown as typeof IntersectionObserver;
+  // The router resets the viewport on navigation. jsdom exposes scrollTo but has no viewport.
+  window.scrollTo = () => undefined;
   Element.prototype.scrollIntoView ??= () => undefined;
   Element.prototype.setPointerCapture ??= () => undefined;
   document.getAnimations ??= () => [];

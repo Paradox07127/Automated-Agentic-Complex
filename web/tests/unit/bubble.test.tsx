@@ -133,17 +133,17 @@ describe('an approval', () => {
 
   it('work for Claude Code or Codex is approved on its full card, where the user says what it may do in the folder', async () => {
     const h = mount();
-    const openMain = vi.spyOn(h.bridge.window, 'openMain');
     await h.push.cards();
     const dispatch = { target: 'codex', cwd: '/w/p', prompt: 'x', source: 'agent', utterance: null, modes: ['read_only', 'workspace_write'], mode: 'read_only', once: false, cwd_from: null, title: '修断线' };
     await h.push.event('stack', { cards: [{ id: 'a1', kind: 'approval', at: 1, fetched_at: Date.now(), approval: { ...WIRE_APPROVALS[0], request_id: 'a1', kind: 'dispatch', dangerous: false, danger_rule: null, dispatch } }] });
     expect(within(asking()!).queryByRole('button', { name: '批准' })).toBeNull();
     await click('详情', asking()!);
-    expect(openMain).toHaveBeenCalledExactlyOnceWith('/tasks?sel=a1&focus=task-a1');
+    expect(h.openMain).toHaveBeenCalledExactlyOnceWith('/tasks?sel=a1&focus=task-a1');
     expect(h.posted(DECISION)).toEqual([]);
   });
 
   it('a failure without a reason shows its title alone', async () => {
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(null);
     const h = mount();
     await h.push.cards({ id: 'announce-1', kind: 'error', at: 1, task_id: 's1', title: 'codex 的会话出错了', reason: '' });
     expect(said('codex 的会话出错了')).toBeTruthy();

@@ -44,6 +44,8 @@ export function desktopHarness(hash: string, answers: Record<string, Answer> = {
     event('line', { line_id: id, text_delta: text, final: false, cancelled: false, error: null, lane: 'character', reason: null, ...extra });
   return {
     bridge,
+    // In the app this opens a second window. Only the browser demo navigates the panel itself.
+    openMain: vi.spyOn(bridge.window, 'openMain').mockImplementation(() => {}),
     posted: (path: string) => request.mock.calls.filter(([method, p]) => method === 'POST' && p === path).map((c) => c[2]),
     push: {
       state: tap<DesktopState>(bridge.desktop, 'onState'),
