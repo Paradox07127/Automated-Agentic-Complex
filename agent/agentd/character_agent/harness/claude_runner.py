@@ -19,6 +19,7 @@ CLI_ENV = {**TURN_ENV, "CLAUDE_CODE_SKIP_PROMPT_HISTORY": "1", "CLAUDE_CODE_DISA
            "CLAUDE_CODE_RETRY_WATCHDOG": "1", "CLAUDE_CODE_RETRY_WATCHDOG_MAX_WAIT_MS": "160000",
            "CLAUDE_CODE_RETRY_WATCHDOG_MAX_USAGE_LIMIT_WAIT_MS": "1"}
 ISOLATED_ENV = {"ENABLE_TOOL_SEARCH": "false"}
+UNCACHED_ENV = {"DISABLE_PROMPT_CACHING": "1"}
 # With its own tools the CLI loads an MCP tool when it is needed, except one marked so.
 ALWAYS_LOAD = {"anthropic/alwaysLoad": True}
 STREAM_ARGS = ("-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose",
@@ -218,7 +219,7 @@ class ClaudeRunner(McpRunner):
         return bool(self.turns.agents) or not self.turns.idle
 
     async def start_client(self):
-        env = {**self.env, **CLI_ENV, **({} if self.native else ISOLATED_ENV)}
+        env = {**self.env, **CLI_ENV, **({} if self.native else ISOLATED_ENV), **({} if self.config.get("caches", True) else UNCACHED_ENV)}
         self.client = ClaudeCli(cli_argv(str(Path(self.config["cli_path"]).resolve()), self.config), env, self.work_dir(),
                                 self.cli_message, self.exited, on_request=self.cli_request)
         await self.client.start()

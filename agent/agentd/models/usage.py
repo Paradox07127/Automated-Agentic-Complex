@@ -42,6 +42,7 @@ class Purpose(NamedTuple):
     tools: tuple[str, ...] = ()
     priority: int = 4  # lower runs first
     day: int | None = None  # calls a day; None: the user asked for it, so no cap holds it
+    caches: bool = True  # False: hardly any of its prompt comes again within the hour, and a cache write costs twice the input
 
 
 PURPOSES = {
@@ -49,10 +50,10 @@ PURPOSES = {
     "repeat": Purpose("low", seconds=30, day=1),
     "user_vision": Purpose("low", priority=0),
     "approval_check": Purpose("low", priority=0),
-    "observation_summary": Purpose("low", tools=("observation_image",), day=144),
+    "observation_summary": Purpose("low", tools=("observation_image",), day=144, caches=False),
     "memory_extract": Purpose("medium", priority=2, day=40),
-    "worklog_fast": Purpose("low", day=120),
-    "worklog_deep": Purpose("medium", day=41),
+    "worklog_fast": Purpose("low", day=120, caches=False),
+    "worklog_deep": Purpose("medium", day=41, caches=False),
 }
 BACKGROUND = frozenset(name for name, row in PURPOSES.items() if row.day is not None)
 # USD per million tokens for a call without a price: Sonnet-class list prices, above most compatible APIs.

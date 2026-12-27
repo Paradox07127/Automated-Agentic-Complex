@@ -8,6 +8,7 @@ import unittest
 from support import add_episode
 
 from brain.egress import EgressPolicy
+from character_agent.runtime import _added_lines
 from character_agent.services.knowledge import KNOWN_CHARS, NOTED_NOTE, SAID_NOTE, KnowledgeService
 from character_agent.services.memory_service import MemoryTurn
 from personal.timed import Timed
@@ -83,6 +84,17 @@ class KnowledgeTests(unittest.TestCase):
         self.fact("最新的" + "长" * 30)
         self.assertNotIn("喜欢绿茶", self.make_service().known())  # the oldest make room
         self.assertNotIn("不想聊工作", known)
+
+    def test_a_full_list_of_facts_seldom_drops_one_so_the_chat_session_goes_on(self):
+        restarts, last = 0, ""
+        for n in range(130):
+            self.now += 60
+            self.fact(f"{n:03d}" + "长" * 57)
+            known = self.make_service().known()
+            restarts += n > 0 and _added_lines(last, known) is None
+            self.assertLessEqual(len(known), KNOWN_CHARS + 1000)
+            last = known
+        self.assertLessEqual(restarts, 2)
 
     def test_no_implicit_permission_for_observations_or_inferred_facts(self):
         self.episode()

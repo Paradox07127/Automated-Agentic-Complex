@@ -34,6 +34,8 @@ class ClaudeConfig(LocalConfig):
     cli_path: str
     # JSON Schema of the final answer; None: text.
     output_schema: dict | None = None
+    # Whether the prompt is written to the provider's cache.
+    caches: bool = True
     # A run lasts until none of its sub-agents works, and answers with what the CLI says last.
     awaits_agents: bool = False
 

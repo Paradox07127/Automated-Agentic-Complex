@@ -548,8 +548,8 @@ class ClaudeIsolationAndProcessGroupTest(unittest.IsolatedAsyncioTestCase):
             state = Path(directory) / "state"
             workspace = Path(directory) / "work"
             workspace.mkdir()
-            for native in (True, False):
-                with self.subTest(native=native):
+            for native, more in ((True, {}), (False, {}), (False, {"caches": False})):
+                with self.subTest(native=native, **more):
                     captured = []
 
                     class DummyCli:
@@ -560,7 +560,7 @@ class ClaudeIsolationAndProcessGroupTest(unittest.IsolatedAsyncioTestCase):
                             pass
 
                     config = {"cli_path": str(Path(directory) / "claude"), "state_dir": str(state),
-                              "native_tools": native, "workspace_dir": str(workspace), "approval_mode": "auto"}
+                              "native_tools": native, "workspace_dir": str(workspace), "approval_mode": "auto", **more}
                     with mock.patch.object(claude_runner, "ClaudeCli", DummyCli):
                         await ClaudeRunner(config, {}).start_client()
                     _, env, _ = captured[0]
@@ -570,3 +570,4 @@ class ClaudeIsolationAndProcessGroupTest(unittest.IsolatedAsyncioTestCase):
                         self.assertNotIn("ENABLE_TOOL_SEARCH", env)
                     else:
                         self.assertEqual(env.get("ENABLE_TOOL_SEARCH"), "false")
+                    self.assertEqual(env.get("DISABLE_PROMPT_CACHING"), "1" if more else None)

@@ -4,6 +4,7 @@ import bisect
 import datetime
 import hashlib
 import json
+import math
 import re
 import threading
 import time
@@ -27,6 +28,8 @@ MAX_LIMIT = 20
 MAX_CHARS = 16000
 MAX_DEPENDENCIES = 2048
 KNOWN_CHARS = 6000  # of the facts in the instructions; an older one is found with knowledge_search
+# The oldest make room this many characters at a time: each time they do, the chat starts a new session with its whole prompt.
+KNOWN_STEP = 1500
 SAID_NOTE = "What you know about the user, as they said or confirmed it (follow the agreements):"
 NOTED_NOTE = "What you noted about the user yourself (it may be out of date; never give it as something they told you):"
 NOTED = "noted by you, not said by the user"
@@ -450,14 +453,13 @@ class KnowledgeService(ToolSource):
 
     def known(self):
         """The part of the instructions that lists what she knows about the user, the newest first; "" for nothing."""
-        said, noted, left = [], [], KNOWN_CHARS
-        for row in reversed(self.memory.visible(self.character_id)) if self.memory is not None and self._allowed("memory") else ():
-            if row["quiet"] or self._visible_fact(row) is None:
-                continue
-            text = self._masked(row["text"], row["source"])
-            left -= len(text)
-            if left < 0:
-                break
+        said, noted = [], []
+        rows = self.memory.visible(self.character_id) if self.memory is not None and self._allowed("memory") else ()
+        facts = [(row, self._masked(row["text"], row["source"])) for row in rows if not row["quiet"] and self._visible_fact(row) is not None]
+        spare = math.ceil((sum(len(text) for _, text in facts) - KNOWN_CHARS) / KNOWN_STEP) * KNOWN_STEP
+        while spare > 0:
+            spare -= len(facts.pop(0)[1])
+        for row, text in reversed(facts):
             (said if row["source"] in TRUSTED else noted).append(text)
             self._known.add(row["fact_id"])
         return "\n".join("\n- ".join([note, *facts]) for note, facts in ((SAID_NOTE, said), (NOTED_NOTE, noted)) if facts)

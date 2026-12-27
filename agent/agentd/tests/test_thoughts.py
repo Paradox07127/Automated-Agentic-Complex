@@ -172,6 +172,13 @@ class ThoughtsTest(unittest.TestCase):
         self.tell()
         self.assertIn(self.known, self.client.calls[-1]["instructions"])
 
+    def test_every_kind_of_thought_has_the_same_instructions_so_the_next_one_finds_them_cached(self):
+        for n, kind in enumerate(("stuck", "result", "started")):
+            self.now += 3600
+            self.tell(kind, n)
+        self.assertEqual([call["evidence"]["kind"] for call in self.client.calls], ["stuck", "result", "started"])
+        self.assertEqual(len({call["instructions"] for call in self.client.calls}), 1)
+
     def test_the_welcome_tells_what_ended_meanwhile_so_the_end_is_not_told_again(self):
         self.user = user(stage="offstage", presence="away")
         ended = {**self.rows[0], "kind": "done", "ts": T0 + 10}

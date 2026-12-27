@@ -77,8 +77,6 @@ AIMS = {
     "result": "Be glad for them, or mention in passing what they could do next; do not retell it, do not take credit.\n",
     "comment": "Say it: pick one concrete thing from the material tied to what they are doing right now, or what they are doing "
                "when it holds no more; do not say how long they have stayed. A small remark while they code or read is welcome.\n"}
-ANSWER = ('Return only one JSON object: {"thought": "..." or null, "offer": "..." or null, "reply": "..." or null}, with no '
-          'other text or code fence.')
 SCHEMA = closed(thought=nullable(TEXT), offer=nullable(TEXT), reply=nullable(TEXT))
 KNOWN_NOTE = "Use the following only where it fits; never quiz {user_title} about it.\n"
 AGENTS = {"claude": "Claude", "codex": "Codex"}
@@ -466,6 +464,7 @@ class Thoughts:
                 + f"\n  You: {masked(reply)}" for at, said, reply in chat)
         known = self.known()
         known = f"{KNOWN_NOTE}{known}\n" if known else ""
-        return f"<thought>\n{known}{ASK}{AIMS.get(trigger.kind, '')}{ANSWER}\n</thought>".replace(USER_SLOT, self.user()), \
-            {"observed": self.egress.observed(observed), "reason": self.egress.observed(reason),
+        aims = "".join(f"- {kind}: {aim}" for kind, aim in AIMS.items())
+        return f"<thought>\n{known}{ASK}What evidence.kind asks of you besides, when it is listed here:\n{aims}</thought>".replace(USER_SLOT, self.user()), \
+            {"kind": trigger.kind, "observed": self.egress.observed(observed), "reason": self.egress.observed(reason),
              "material": self.egress.observed(material)}
