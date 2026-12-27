@@ -3,7 +3,7 @@
 // `characters/<id>/<kind>` (ART_TYPES: `head.png`, `card.webp` and so on) from the character packages and `characters/<id>/looks/<look id>.png` from the
 // look pictures (renderer/look-thumbs.ts).
 import { existsSync, realpathSync } from 'node:fs';
-import { type FileHandle, open, realpath } from 'node:fs/promises';
+import { type FileHandle, open, readFile, realpath } from 'node:fs/promises';
 import { extname, join, sep } from 'node:path';
 import { Readable } from 'node:stream';
 import { ART_TYPES, type ArtKind } from '../common/character.ts';
@@ -47,7 +47,7 @@ export interface UiServe {
   mark(html: string): string;
 }
 
-/** Answers requests from `root`'s files, streamed as they are on disk, `art/` from `art`'s, `game-ui/` from `gameUi`'s;
+/** Answers requests from `root`'s files, `art/` from `art`'s, `game-ui/` from `gameUi`'s;
  *  `characters` and `looks` give a character's picture and the PNG of one of her looks, null for none. `root` must exist, a
  *  missing `art` or `gameUi` leaves its part to `root`. Every answer carries the CSP; a page is marked. */
 export function uiServer(root: string, art: string | null = null, characters: ((id: string, kind: ArtKind) => Promise<Buffer | null>) | null = null,
@@ -80,7 +80,13 @@ export function uiServer(root: string, art: string | null = null, characters: ((
     }
     const ext = extname(path).slice(1).toLowerCase(), mime = MIME_TYPES[ext];
     if (!mime) return missing();
+    const cache = (own === null && parts[0] === 'assets') || FONTS.has(ext) ? IMMUTABLE : 'no-cache';
     try {
+      // A window loads many small scripts and styles together. Read each once without a stream per file.
+      if (mime.startsWith('text/')) {
+        const body = ext === 'html' ? Buffer.from(mark(await readFile(path, 'utf8'))) : await readFile(path);
+        return found(mime, ext === 'html' ? 'no-cache' : cache, body.length, body);
+      }
       file = await open(path);
     } catch {
       // Gone or unreadable since it was found.
@@ -91,14 +97,8 @@ export function uiServer(root: string, art: string | null = null, characters: ((
       await file.close();
       return missing();
     }
-    if (ext === 'html') {
-      const page = Buffer.from(mark(await file.readFile('utf8')));
-      await file.close();
-      return found(mime, 'no-cache', page.length, page);
-    }
     // The stream closes the file at its end or when the page drops the request.
-    return found(mime, (own === null && parts[0] === 'assets') || FONTS.has(ext) ? IMMUTABLE : 'no-cache', st.size,
-      Readable.toWeb(file.createReadStream()) as ReadableStream<Uint8Array>);
+    return found(mime, cache, st.size, Readable.toWeb(file.createReadStream()) as ReadableStream<Uint8Array>);
   };
   return Object.assign(serve, { mark });
 }

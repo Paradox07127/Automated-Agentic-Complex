@@ -66,6 +66,19 @@ export default defineConfig(({ mode }) => ({
     assetsInlineLimit: 0,
     rolldownOptions: {
       input: { main: 'main.html', stack: 'stack.html' },
+      // The desktop scheme opens each file separately. Group the window's static imports
+      // without making a small desktop panel load the window or its other panels.
+      output: {
+        codeSplitting: {
+          groups: [
+            // i18n awaits the selected language. Its shared text must not import i18n back.
+            { name: 'translations', tags: ['$initial'], test: /[\\/]protocol[\\/]i18n[\\/]/ },
+            { name: 'base', test: /[\\/](?:ErrBar\.tsx|devMode\.ts|useSystemTheme\.ts|LanguageRoot\.tsx)$/ },
+            { name: 'panels', test: /[\\/]src[\\/]surfaces[\\/]desktop[\\/]/, entriesAware: true },
+            { name: 'shell', test: /[\\/]src[\\/]shell[\\/]Layout\.tsx$/ },
+          ],
+        },
+      },
     },
   },
   test: {

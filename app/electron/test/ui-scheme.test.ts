@@ -22,6 +22,8 @@ test('the pages get their own files whole, under a policy that lets no other scr
     const r = await get(`agentic-complex-ui://app/${path}`), policy = r.headers.get('Content-Security-Policy')!;
     assert.deepEqual([r.status, r.headers.get('Content-Type'), r.headers.get('X-Content-Type-Options')], [200, type, 'nosniff']);
     assert.ok(Buffer.from(await r.arrayBuffer()).equals(Buffer.from(content)), path);
+    assert.equal(r.headers.get('Content-Length'), String(Buffer.byteLength(content)), path);
+    assert.match(r.headers.get('Cache-Control')!, path.startsWith('assets/') ? /immutable/ : /^no-cache$/, path);
     for (const rule of ["default-src 'none'", 'script-src agentic-complex-ui:', 'connect-src agentic-complex-ui:', "form-action 'none'", "frame-src 'none'"]) {
       assert.ok(policy.split('; ').includes(rule), rule);
     }
