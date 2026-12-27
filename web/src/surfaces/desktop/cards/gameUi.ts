@@ -1,6 +1,8 @@
 // The game's card-table art the app carries, served under game-ui/cardtable/ of the page's origin: the 2D cards (face2d.json),
 // the shop's catalogue and icons (shop/), and the table's HUD pieces by their game names (hud/). Every URL of it is built here.
+import i18next from 'i18next';
 import { useEffect, useState } from 'react';
+import type { UiLanguage } from '../../../../../protocol/i18n/language.mts';
 import type { CardEnh, CardFaces, CardRainbow, CardStyle, CardSuit, ShopArt, ShopEntry } from '../../../bridge';
 
 const ROOT = '/game-ui/cardtable/';
@@ -51,8 +53,8 @@ interface Face2dFile {
 
 interface Entry {
   id: string;
-  name: string | null;
-  description: string | null;
+  name: Record<UiLanguage, string> | null;
+  description: Record<UiLanguage, string> | null;
   icon: string | null;
 }
 
@@ -92,9 +94,10 @@ function facesOf(f: Face2dFile, shop: ShopArt): CardFaces {
 }
 
 function shopOf(c: CatalogueFile): ShopArt {
+  const lang = i18next.language as UiLanguage;
   // A relic pool of the goods has no name.
   const byId = (entries: Entry[]) =>
-    Object.fromEntries(entries.flatMap((e): [string, ShopEntry][] => (e.name ? [[e.id, { name: e.name, desc: e.description ?? '', icon: e.icon && gameUi(e.icon) }]] : [])));
+    Object.fromEntries(entries.flatMap((e): [string, ShopEntry][] => (e.name ? [[e.id, { name: e.name[lang], desc: e.description?.[lang] ?? '', icon: e.icon && gameUi(e.icon) }]] : [])));
   return {
     relics: byId(c.relics),
     goods: byId(c.goods),
