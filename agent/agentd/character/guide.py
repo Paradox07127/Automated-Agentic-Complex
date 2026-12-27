@@ -163,6 +163,8 @@ class Guide:
             accompanying = kind in captions and any(
                 m["n"] == self._pointed_mark and m["owner"] is owner and m["kind"] not in captions
                 for m in self._marks)
+            if mark["act"] and gesture and self._cursor():
+                gesture = "look"
             if target is not None and not self._places and not accompanying:
                 self._change({"window_id": window_id, "rect": dict(rect), "target": target,
                               **({"gesture": gesture} if gesture else {}), **({"act": True} if pressed else {})}, mark["n"])
@@ -218,6 +220,10 @@ class Guide:
     def dress(self, style):
         """style() -> the current character's annotate style or None."""
         self._style = style
+
+    def _cursor(self):
+        """Her steps show as a mouse pointer: she looks there, and neither draws nor sends her unit."""
+        return (self._style() or {}).get("stroke") == "cursor"
 
     def arrived(self, place, on_way=False, unit=False, why=None):
         with self._lock:
@@ -301,7 +307,7 @@ class Guide:
                 self._arm(UNSETTLED_HOLD)
             self._send()
             self._change({"window_id": place["window_id"], "rect": dict(rect), "target": target,
-                          **({"act": True} if act else {})})
+                          **({"act": True, **({"gesture": "look"} if self._cursor() else {})} if act else {})})
         self._tell()
         return place
 

@@ -1,4 +1,5 @@
 {
+  "actMarksDesc": "Points out what is being operated with a brush stroke or a mouse pointer",
   "danceCacheDesc": "Played dances stay on disk so they start at once next time; over the limit, those not played for longest go first",
   "liveScreen": {
     "appearanceDesc": "Choose how notes and labels look on your desktop.",

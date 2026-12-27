@@ -9,8 +9,9 @@ import { fxCalm } from '../../ui/fx/motion';
 import { srgbLinear } from './gl';
 import { useOwnSize } from './hooks/useOwnSize';
 import { useRegions } from './hooks/useRegions';
-import { type BrushLine, clocks, ease, type InkDrop, inkReach, inkRendererNow, lineLength, normals, type Point, smooth, useInkRenderer } from './inkBrush';
+import { type BrushLine, clocks, ease, inkReach, inkRendererNow, lineLength, normals, type Point, smooth, useInkRenderer } from './inkBrush';
 import type { PageAnnotation } from '../../../../protocol/ui-bridge/annotations.mts';
+import { MarkCursor } from './MarkCursor';
 import { reasonText } from './reason';
 import styles from './AnnotateRoot.module.css';
 
@@ -28,6 +29,8 @@ const HOVER_PAD = 16;
 const CLOSE_HALF = 12;
 /** An act's marks that follow the last one's sooner than this, ms, show whole at once: their stroke would never be finished. */
 const FAST_STEP = 600;
+/** The longest a step's stroke takes to draw, ms. */
+const STEP_MS = 220;
 
 const center = (r: Rect): Point => ({ x: r.x + r.width / 2, y: r.y + r.height / 2 });
 
@@ -61,11 +64,19 @@ function labelPosition(r: Rect, w: number, h: number) {
   return { left: clamp(p.left, 0, vw - w), top: clamp(p.top, 0, vh - h) };
 }
 
+/** A box or ring already stands round what pointer `a` points at. */
+const framed = (a: PageAnnotation, list: PageAnnotation[]) => list.some(({ kind, rect: b }) =>
+  (kind === 'box' || kind === 'ring') && b.x === a.rect.x && b.y === a.rect.y && b.width === a.rect.width && b.height === a.rect.height);
+
 const within = (r: Rect, p: Point, pad: number) =>
   p.x >= r.x - pad && p.y >= r.y - pad && p.x <= r.x + r.width + pad && p.y <= r.y + r.height + pad;
 
 /** Room between a control and the ink strokes around it. */
-const INK_PAD = 8;
+const INK_PAD = 6;
+/** Half the spot an ink ring leaves clear round a point she shows. */
+const SPOT = 7;
+/** A control taller than this is an area. */
+const TALL = 96;
 
 type Rand = () => number;
 
@@ -91,7 +102,7 @@ function wave(rand: Rand) {
 const num = (v: number) => String(Math.round(v * 10) / 10);
 const poly = (ps: Point[], close: boolean) => `M ${ps.map((p) => `${num(p.x)} ${num(p.y)}`).join(' L ')}${close ? ' Z' : ''}`;
 /** The widest a brush gets on `r`. */
-const inkWidth = (r: Rect) => clamp(3.5 + 0.012 * (r.width + r.height), 4, 7);
+const inkWidth = (r: Rect) => clamp(2.4 + 0.007 * (r.width + r.height), 2.6, 4.4);
 
 /** How far from `r`'s centre along (ux, uy) a point is `d` from `r`. */
 function reach(r: Rect, ux: number, uy: number, d: number): number {
@@ -195,16 +206,6 @@ function inkArrow(from: Point, r: Rect, rand: Rand, w: number): BrushLine[] {
   return [{ line: shaft, w: nib(shaft, shaftW), dry: 1, at: 0, span: 0.7 }, { line: head, w: nib(head, headW), dry: 0.75, at: 0.7, span: 0.3 }];
 }
 
-/** A drop of ink just off the side of `r` facing `from` (lower left without one): its centre and radius. */
-function inkDrop(r: Rect, from: Point | undefined, w: number, framed: boolean): { at: Point; R: number } {
-  const c = center(r), R = framed ? w * 1.1 + 2 : Math.min(POINTER_R, r.width / 2, r.height / 2);
-  const dx = from ? from.x - c.x : -0.6, dy = from ? from.y - c.y : 0.8, l = Math.hypot(dx, dy) || 1, ux = dx / l, uy = dy / l;
-  // A button's drop sits outside its frame. A standalone pointer marks a precise point,
-  // where even a small visual offset can indicate a different chart value.
-  const at = framed ? reach(r, ux, uy, INK_PAD + w * 2.4 + 6 + R * 1.25) : 0;
-  return { at: { x: c.x + ux * at, y: c.y + uy * at }, R };
-}
-
 /** A short stroke under a `width`×`height` label, from its left. */
 function inkUnderline(width: number, height: number, rand: Rand): BrushLine[] {
   const len = Math.max(24, width * 0.72), x0 = width * 0.06 + rand() * 4, y0 = height + 5, rise = -1 - rand() * 2, bow = (rand() - 0.5) * 3;
@@ -212,14 +213,32 @@ function inkUnderline(width: number, height: number, rand: Rand): BrushLine[] {
   return [{ line, w: nib(line, line.map((_, i) => 4.5 * (0.7 + 0.45 * (1 - smooth(0, 0.15, i / 24))))), dry: 0.7, at: 0, span: 1 }];
 }
 
-/** The ink strokes of an annotation of kind box, ring or arrow. */
+/** One stroke under the control a step works on, or under the middle of an area too tall for its lower edge to say where. */
+function inkUnder(r: Rect, rand: Rand, w: number): BrushLine[] {
+  const area = r.height > TALL, c = center(r), len = area ? Math.min(r.width, 96) : clamp(r.width * 0.96, 26, 420);
+  const x0 = c.x - len / 2, y0 = area ? c.y + 14 : r.y + r.height + 4 + w, rise = -0.006 * len, bow = (rand() - 0.5) * 2;
+  const line = Array.from({ length: 41 }, (_, i) => ({ x: x0 + (len * i) / 40, y: y0 + (rise * i) / 40 + bow * Math.sin((Math.PI * i) / 40) }));
+  return [{ line, w: nib(line, line.map((_, i) => w * (0.55 + 0.45 * smooth(0, 0.08, i / 40)))), dry: 0.82, at: 0, span: 1 }];
+}
+
+/** What shows of her steps in ink: an arrow where she drags or scrolls, else the one stroke of the step's box. */
+function inkSteps(list: PageAnnotation[]): PageAnnotation[] {
+  const moves = list.some((a) => a.act && a.kind === 'arrow');
+  return list.filter((a) => (a.act ? a.kind === (moves ? 'arrow' : 'box') : a.kind !== 'pointer' || !framed(a, list)));
+}
+
+/** The ink strokes of an annotation of kind box, ring, arrow or pointer. */
 function inkStrokes(a: PageAnnotation): BrushLine[] {
   const rand = seeded(a.id), w = inkWidth(a.rect);
   switch (a.kind) {
     case 'box':
-      return loop(a.rect, rand, false, w, 0.5);
+      return a.act ? inkUnder(a.rect, rand, w * 0.72) : loop(a.rect, rand, false, w, 0.3);
+    case 'pointer': {
+      const c = center(a.rect);
+      return loop({ x: c.x - SPOT, y: c.y - SPOT, width: 2 * SPOT, height: 2 * SPOT }, rand, true, w, 0.3);
+    }
     case 'ring':
-      return loop(a.rect, rand, true, w, 0.4);
+      return loop(a.rect, rand, true, w, 0.3);
     case 'arrow':
       return a.from ? inkArrow(a.from, a.rect, rand, w) : [];
     default:
@@ -277,36 +296,36 @@ function BrushPass({ line, band, duration, delay, color, mask, pen }: {
   </>;
 }
 
-/** `strokes` (and `drops`) in `color`, each drawn in along its line over its part of `drawMs`; at once when calm. With the
+/** `strokes` in `color`, each drawn in along its line over its part of `drawMs`; at once when calm. With the
  *  game's brush art and a hex color they are drawn with its textures, else as filled outlines: the plain line's sketch. */
-function InkStrokes({ strokes, drops = [], color, drawMs, calm, pen = false }: {
-  strokes: BrushLine[]; drops?: InkDrop[]; color: string; drawMs: number; calm: boolean; pen?: boolean;
+function InkStrokes({ strokes, color, drawMs, calm, pen = false }: {
+  strokes: BrushLine[]; color: string; drawMs: number; calm: boolean; pen?: boolean;
 }) {
   const brush = useInkRenderer();
   if (color.startsWith('#') && brush !== null) {
     if (brush === undefined) return null;
-    return <InkCanvas lines={strokes} drops={drops} color={color} drawMs={drawMs} calm={calm} pen={pen} />;
+    return <InkCanvas lines={strokes} color={color} drawMs={drawMs} calm={calm} pen={pen} />;
   }
   return <InkOutlines strokes={strokes} color={color} drawMs={drawMs} calm={calm} pen={pen} />;
 }
 
 /** Dark ink's rim of paper, seen over dark windows: each shadow's blur in CSS px and its opacity in percent. On the stroke's own
  *  canvas: a CSS filter would redraw the whole screen's layer with every frame of a stroke. */
-const RIM = [[0.6, 100], [0.6, 100], [1.2, 100], [4, 45]] as const;
+const RIM = [[0.6, 100], [0.6, 100], [1.2, 90]] as const;
 /** How far the rim shows past the ink. */
-const RIM_REACH = 12;
+const RIM_REACH = 5;
 
 /** The textured brush: one canvas over the strokes' box, drawn in frame by frame and then left as it is. */
-function InkCanvas({ lines, drops, color, drawMs, calm, pen }: {
-  lines: BrushLine[]; drops: InkDrop[]; color: string; drawMs: number; calm: boolean; pen: boolean;
+function InkCanvas({ lines, color, drawMs, calm, pen }: {
+  lines: BrushLine[]; color: string; drawMs: number; calm: boolean; pen: boolean;
 }) {
   const ref = useRef<HTMLCanvasElement>(null);
-  const pad = inkReach(lines, drops) + RIM_REACH, points = [...lines.flatMap((l) => l.line), ...drops.map((d) => d.c)];
+  const pad = inkReach(lines) + RIM_REACH, points = lines.flatMap((l) => l.line);
   const xs = points.map((p) => p.x), ys = points.map((p) => p.y);
   const box = { x: Math.min(...xs) - pad, y: Math.min(...ys) - pad, width: Math.max(...xs) - Math.min(...xs) + 2 * pad,
     height: Math.max(...ys) - Math.min(...ys) + 2 * pad };
   // Strokes rebuilt on a re-render are the same strokes: only a different shape restarts the draw.
-  const shape = `${lines.map((l) => `${poly(l.line, false)}:${l.at}:${l.dry}`).join('|')}#${drops.map((d) => `${d.c.x},${d.c.y},${d.r}`).join('|')}`;
+  const shape = lines.map((l) => `${poly(l.line, false)}:${l.at}:${l.dry}`).join('|');
   useLayoutEffect(() => {
     // No canvas for a stroke set with nothing to draw.
     const canvas = ref.current, ctx = canvas?.getContext('2d'), brush = inkRendererNow();
@@ -320,7 +339,7 @@ function InkCanvas({ lines, drops, color, drawMs, calm, pen }: {
     const start = performance.now(), ms = calm ? 0 : drawMs;
     let request = 0;
     const frame = (now: number) => {
-      if (brush.paint(ctx, box, lines, drops, rgb, now - start, ms, pen, rim)) request = requestAnimationFrame(frame);
+      if (brush.paint(ctx, box, lines, rgb, now - start, ms, pen, rim)) request = requestAnimationFrame(frame);
     };
     frame(start);
     return () => cancelAnimationFrame(request);
@@ -352,31 +371,14 @@ function InkOutlines({ strokes, color, drawMs, calm, pen }: { strokes: BrushLine
   });
 }
 
-function InkShape({ a, color, calm, annotations }: {
-  a: PageAnnotation; color: string; calm: boolean; annotations: PageAnnotation[];
-}) {
+function InkShape({ a, color, calm }: { a: PageAnnotation; color: string; calm: boolean }) {
   const r = a.rect;
   // Drawn at the rect's origin and moved there: a window that moves carries its marks without drawing them in again.
   const fx = a.from && a.from.x - r.x, fy = a.from && a.from.y - r.y;
   const local = useMemo(() => ({ ...a, rect: { x: 0, y: 0, width: r.width, height: r.height },
     from: fx === undefined || fy === undefined ? undefined : { x: fx, y: fy } }), [a.id, a.kind, r.width, r.height, fx, fy]);
   const strokes = useMemo(() => inkStrokes(local), [local]);
-  const framed = a.kind === 'pointer' && annotations.some(({ kind, rect }) =>
-    (kind === 'box' || kind === 'ring') && rect.x === r.x && rect.y === r.y && rect.width === r.width && rect.height === r.height);
-  const brush = useInkRenderer();
-  const drop = useMemo(() => local.kind === 'pointer' ? inkDrop(local.rect, local.from, inkWidth(local.rect), framed) : null,
-    [local, framed]);
-  // The drop waits for the brush art, so it lands once.
-  if (drop && brush === undefined) return null;
-  let mark;
-  if (!drop) mark = <InkStrokes strokes={strokes} color={color} drawMs={a.drawMs} calm={calm} />;
-  else if (brush) {
-    // The splat sheet's drops are ragged and holed: wider than the round one to carry as much ink.
-    const rand = seeded(`${a.id}:drop`);
-    mark = <InkStrokes strokes={[]} drops={[{ c: drop.at, r: drop.R * 1.7, cell: Math.floor(rand() * 4), turn: rand() * 2 * Math.PI, at: 0 }]}
-      color={color} drawMs={a.drawMs} calm={calm} />;
-  } else mark = <g style={{ '--annotate-line': color } as CSSProperties}><Shape a={local} calm={calm} /></g>;
-  return <g transform={`translate(${r.x} ${r.y})`}>{mark}</g>;
+  return <g transform={`translate(${r.x} ${r.y})`}><InkStrokes strokes={strokes} color={color} drawMs={a.drawMs} calm={calm} /></g>;
 }
 
 /** Sample an elliptical arc in the same top-left page coordinates as the path and pointer. */
@@ -618,7 +620,9 @@ export function AnnotateRoot() {
     return getBridge().annotate.onState((s) => {
       const box = s.annotations.find((a) => a.act && a.kind === 'box');
       if (box && box.id !== step.id) step = { id: box.id, at: performance.now(), fast: performance.now() - step.at < FAST_STEP };
-      setState(step.fast ? { ...s, annotations: s.annotations.map((a) => (a.act ? { ...a, drawMs: 0 } : a)) } : s);
+      const annotations = s.annotations.map((a) => (a.act ? { ...a, drawMs: step.fast ? 0 : Math.min(a.drawMs, STEP_MS) } : a));
+      // Between two steps the list is empty and names no style: the cursor stays for the next one.
+      setState((was) => ({ annotations, style: s.style ?? (annotations.length ? undefined : was.style) }));
     });
   }, []);
   useEffect(() => {
@@ -634,9 +638,11 @@ export function AnnotateRoot() {
   useRegions(ref);
 
   const brush = useInkRenderer();
-  const list = state.annotations, ink = state.style?.stroke === 'ink' ? state.style.color : undefined;
+  const { style } = state, ink = style?.stroke === 'ink' ? style.color : undefined, cursor = style?.stroke === 'cursor';
+  const list = useMemo(() => (ink !== undefined ? inkSteps(state.annotations)
+    : cursor ? state.annotations.filter((a) => !a.act && a.kind !== 'pointer') : state.annotations), [state.annotations, ink, cursor]);
   // Her own click brings the pointer onto a mark: a close button there would take that click from the app.
-  const over = list.some((a) => a.act) ? null : pointer;
+  const over = state.annotations.some((a) => a.act) ? null : pointer;
   // The one drawn last is on top.
   const hovered = over ? list.findLast((a) => !a.fading && !a.typography && a.kind !== 'note' && within(a.rect, over, HOVER_PAD)) : undefined;
   const corner = hovered && {
@@ -655,7 +661,7 @@ export function AnnotateRoot() {
         {list.filter(a => !a.typography && a.kind !== 'highlight' && a.kind !== 'note').map((a) => (
           <g key={`${a.id}:${a.kind}`} data-kind={a.kind} className={a.fading && !calm ? styles.vanish : undefined}>
             {a.points || a.angles ? <Pen a={a} color={ink} calm={calm} /> :
-              ink === undefined ? <Shape a={a} calm={calm} /> : <InkShape a={a} color={ink} calm={calm} annotations={list} />}
+              ink === undefined ? <Shape a={a} calm={calm} /> : <InkShape a={a} color={ink} calm={calm} />}
           </g>
         ))}
       </svg>
@@ -664,6 +670,7 @@ export function AnnotateRoot() {
   return (
     <div ref={ref} className={styles.root} data-theme="dark">
       {marks}
+      {cursor && <MarkCursor list={state.annotations} calm={calm} />}
       {list.map((a) => a.text !== undefined && (a.space && a.typography?.layout === 'inline'
         ? <ColumnText key={a.id} a={a} pointer={over} />
         : <Label key={`${a.id}:${a.kind}`} a={a} calm={calm} ink={ink} pointer={over} />))}

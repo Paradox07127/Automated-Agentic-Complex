@@ -360,6 +360,18 @@ const TABLE = [
     "restart": "none"
   },
   {
+    "key": "act_marks",
+    "id": "actMarks",
+    "page": "features/act",
+    "kind": "choice",
+    "options": [
+      "brush",
+      "cursor"
+    ],
+    "default": "brush",
+    "restart": "none"
+  },
+  {
     "key": "live_provider",
     "id": "liveModel",
     "page": "features/act",

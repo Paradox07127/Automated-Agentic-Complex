@@ -332,6 +332,14 @@ class ActTest(unittest.TestCase):
         self.assertEqual(self.log, [[42, 42]])
         self.assertEqual((self.told[-1]["window_id"], self.told[-1]["act"]), (42, True))
 
+    def test_with_the_mouse_pointer_she_looks_at_an_act_and_neither_draws_nor_sends_her_unit(self):
+        self.guide.before_act("snap-1", "3")
+        self.assertNotIn("gesture", self.told[-1])
+        self.guide.clear("user_spoke")
+        self.guide.dress(lambda: {"stroke": "cursor"})
+        self.guide.before_act("snap-1", "3")
+        self.assertEqual((self.told[-1]["act"], self.told[-1]["gesture"]), (True, "look"))
+
     def test_her_place_outlasts_its_box_while_she_is_on_her_way_and_a_clear_ends_it_at_once(self):
         self.guide.before_act("snap-1", "3")
         self.guide.arrived(self.told[-1], on_way=True)

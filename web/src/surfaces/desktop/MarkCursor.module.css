@@ -1,0 +1,50 @@
+/* The tip of the arrow stands on the point: (2, 2) of its drawing. */
+.cursor {
+  position: absolute;
+  top: -2px;
+  left: -2px;
+  transform-origin: 2px 2px;
+  opacity: 0;
+  transition: opacity 160ms linear;
+  will-change: transform;
+}
+
+.cursor[data-shown='true'] {
+  opacity: 1;
+}
+
+.cursor svg {
+  display: block;
+  overflow: visible;
+  filter: drop-shadow(0 1px 2px rgb(0 0 0 / 45%));
+}
+
+.cursor path {
+  fill: var(--ef-accent);
+  stroke: var(--ef-on-accent);
+  stroke-width: 1.6px;
+  stroke-linejoin: round;
+}
+
+.ripple {
+  position: absolute;
+  width: 34px;
+  height: 34px;
+  margin: -17px 0 0 -17px;
+  border: 3px solid var(--ef-accent);
+  border-radius: 50%;
+  box-shadow: 0 0 0 1.5px color-mix(in srgb, var(--ef-on-accent) 80%, transparent), inset 0 0 0 1px color-mix(in srgb, var(--ef-on-accent) 50%, transparent);
+  animation: ripple 420ms cubic-bezier(.2, .7, .3, 1) both;
+}
+
+@keyframes ripple {
+  from {
+    opacity: 1;
+    transform: scale(0.25);
+  }
+
+  to {
+    opacity: 0;
+    transform: scale(1);
+  }
+}

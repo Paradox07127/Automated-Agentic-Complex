@@ -1,6 +1,7 @@
 {
   "items": {
     "live_appearance": "Desktop Annotation Style",
+    "act_marks": "Pointing Style",
     "live_provider": "Collaboration Model",
     "live_scope": "Collaboration Scope",
     "live_open_mic": "Keep Listening While Collaborating",
@@ -132,6 +133,10 @@
     "live_appearance": {
       "game": "Game",
       "page": "Match Page"
+    },
+    "act_marks": {
+      "brush": "Brush",
+      "cursor": "Mouse Pointer"
     },
     "live_provider": {
       "gpt-6-luna": "GPT-6 Luna",

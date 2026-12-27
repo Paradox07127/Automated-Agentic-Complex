@@ -19,12 +19,9 @@ export interface PageTypography {
 
 export type AnnotationKind = 'box' | 'ring' | 'arrow' | 'label' | 'pointer' | 'line' | 'arc' | 'path' | 'ink' | 'highlight' | 'hand' | 'note' | 'sketch';
 
-/** How her character draws them; without one they are the page's plain lines. */
-export interface AnnotationStyle {
-  stroke: 'ink';
-  /** `#RRGGBB`. */
-  color: string;
-}
+/** `ink`: her character's brush in `color`, `#RRGGBB`; `cursor`: a mouse pointer of hers, and plain lines for what she draws;
+ *  without a style, plain lines. */
+export type AnnotationStyle = { stroke: 'ink'; color: string } | { stroke: 'cursor' };
 
 /** An annotation as the page draws it: rects and points in its CSS px, top-left origin. */
 export interface PageAnnotation {

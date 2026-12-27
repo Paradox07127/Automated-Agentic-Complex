@@ -254,7 +254,8 @@ class AgentdServer(AnnounceMixin, TimedMixin, TurnsMixin, SpeechControlMixin, Co
         self.body_state = self.spatial.body_state
         self.guide.on_change(self.spatial.director.guided)
         self.spatial.director.arrived = self.guide.arrived
-        self.guide.dress(lambda: chooser.pack.annotate if (chooser := self.spatial.chooser) is not None else None)
+        self.guide.dress(lambda: {"stroke": "cursor"} if saved_value(self.privacy_config, "act_marks") == "cursor"
+                         else chooser.pack.annotate if (chooser := self.spatial.chooser) is not None else None)
         self.registry.consumed = self.spatial.consumed
         self.registry.on_intent = self.spatial.motion_intent
         self.motion = None

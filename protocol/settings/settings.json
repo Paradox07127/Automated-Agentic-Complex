@@ -33,6 +33,7 @@
   {"key": "update_channel", "id": "updateChannel", "page": "about/about", "kind": "choice", "options": ["stable", "beta"], "default": "stable", "restart": "none"},
   {"key": "dev_mode", "id": "dev", "page": "about/troubleshooting", "kind": "toggle", "default": false, "restart": "none", "keep": true},
   {"key": "live_appearance", "id": "liveAppearance", "page": "features/act", "kind": "choice", "options": ["game", "page"], "default": "page", "restart": "none"},
+  {"key": "act_marks", "id": "actMarks", "page": "features/act", "kind": "choice", "options": ["brush", "cursor"], "default": "brush", "restart": "none"},
   {"key": "live_provider", "id": "liveModel", "page": "features/act", "kind": "choice", "options": ["gpt-6-luna", "gpt-6.1-terra"], "default": "gpt-6.1-terra", "restart": "none"},
   {"key": "live_scope", "id": "liveScope", "page": "features/act", "kind": "choice", "options": ["display", "window"], "default": "display", "restart": "none"},
   {"key": "live_open_mic", "id": "liveOpenMic", "page": "features/act", "kind": "toggle", "default": false, "restart": "none"},

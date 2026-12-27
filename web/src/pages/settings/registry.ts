@@ -103,6 +103,7 @@ const RAW: (string | Raw)[] = [
   ['k_ask', 'kernel', 'act'],
   'webAccess',
   ['plugins.computer_use', 'features', 'act', 'plugins:computer_use'],
+  'actMarks',
   ['plugins.screen_live', 'features', 'act', 'plugins:screen_live'],
   'liveAppearance', 'liveModel', 'liveScope', 'liveOpenMic',
   ['plugins.personal_agent', 'features', 'act', 'plugins:personal_agent'],
@@ -283,11 +284,11 @@ const CARD_ROWS: Readonly<Partial<Record<PluginId, readonly string[]>>> = {
   voice: ['mute', 'voice_volume', 'soundOutput', 'micDevice', 'tts', 'svc_tts', 'voiceProvider', 'voiceModelSource', 'voiceUnload', 'voiceInlineSounds', 'svc_tts_api', 'svc_tts_openai', 'svc_tts_breeze'],
   screen_awareness: ['wintext', 'typing', 'bgshot'],
   screen_reading: ['shot'],
-  computer_use: ['shot'],
+  computer_use: ['shot', 'actMarks'],
   coding_sessions: ['hooks'],
   daily_brief: ['brief_weekly', 'briefHour'],
   personal_agent: ['scope'],
-  screen_live: ['liveAppearance', 'liveModel', 'liveScope', 'liveOpenMic'],
+  screen_live: ['actMarks', 'liveAppearance', 'liveModel', 'liveScope', 'liveOpenMic'],
   motion_generation: ['svc_motion', 'motionModel', 'motionBackend', 'motionSteps', 'motionTextWeight', 'motionPathWeight', 'motionToken'],
   motion_capture: ['svc_mocap', 'mocapToken'],
   dance: ['danceCache'],
@@ -378,7 +379,7 @@ export const entryTarget = ({ id, group }: RegEntry): NavTarget =>
       : group === 'features' ? { page: 'features', item: id } : { page: 'settings', group, item: id };
 
 /** Rows another plug-in reads too: its card holds them as well, and either plug-in on is enough. */
-const ROW_ALSO: Readonly<Partial<Record<string, PluginId>>> = { shot: 'computer_use', scope: 'light_ai' };
+const ROW_ALSO: Readonly<Partial<Record<string, PluginId>>> = { shot: 'computer_use', scope: 'light_ai', actMarks: 'screen_live' };
 
 /** Rows that work while their plug-in is off: agentd clears Screen Awareness's records without starting it, and the exclusions hold for every feature that reads the screen. */
 export const OFF_ROWS: ReadonlySet<string> = new Set(['exclude', 'delrecent', 'delact']);

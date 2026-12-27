@@ -105,8 +105,7 @@
 
 /* Ink: the character's own brush in its color on a rim of paper, which keeps dark ink seen over dark windows. */
 .ink {
-  filter: drop-shadow(0 0 0.6px var(--ef-paper)) drop-shadow(0 0 0.6px var(--ef-paper)) drop-shadow(0 0 1.2px var(--ef-paper))
-    drop-shadow(0 0 4px color-mix(in srgb, var(--ef-paper) 45%, transparent));
+  filter: drop-shadow(0 0 0.6px var(--ef-paper)) drop-shadow(0 0 0.6px var(--ef-paper)) drop-shadow(0 0 1.2px var(--ef-paper));
 }
 
 .underline {

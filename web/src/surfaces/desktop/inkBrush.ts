@@ -19,16 +19,6 @@ export interface BrushLine {
   span: number;
 }
 
-/** A drop of ink: radius `r`, splat `cell` (0 to 3, the 2×2 sheet's row by row) turned by `turn` radians, landing at `at` of the
- *  draw time. */
-export interface InkDrop {
-  c: Point;
-  r: number;
-  cell: number;
-  turn: number;
-  at: number;
-}
-
 /** Where the ink lies in a stroke texture, as fractions of its size: it starts at u0, its pressed head ends at uh, its
  *  tail starts at ut and ends at u1; its body is vh of its height, centred at vc. Measured on the textures' alpha. */
 interface StrokeTexture {
@@ -174,19 +164,17 @@ function strip(b: BrushLine, s: StrokeTexture, wide: number): Float32Array {
   return out;
 }
 
-/** The farthest any ink lies off its centre line or drop centre: the margin a box round them needs. A drop's splat is a
- *  square up to 1.12 times its radius while it lands, turned any way. */
-export function inkReach(lines: BrushLine[], drops: InkDrop[]): number {
+/** The farthest any ink lies off its centre line: the margin a box round the lines needs. */
+export function inkReach(lines: BrushLine[]): number {
   const w = Math.max(0, ...lines.flatMap((b) => b.w));
-  return Math.max(w * (1 + PRESS) * BODY * BLEED_WIDE * (Math.max(DRY.vc, 1 - DRY.vc) / DRY.vh), ...drops.map((d) => d.r * 1.12 * Math.SQRT2)) + 2;
+  return Math.max(w * (1 + PRESS) * BODY * BLEED_WIDE * (Math.max(DRY.vc, 1 - DRY.vc) / DRY.vh)) + 2;
 }
 
-/** A square of half side `r` at `c`, turned by `turn` radians, showing splat `cell` of the 2×2 sheet; its clock is 0, so
- *  any progress shows it. */
-function quad(c: Point, r: number, cell: number, turn: number): Float32Array {
-  const out = new Float32Array(24), cos = Math.cos(turn), sin = Math.sin(turn);
+/** A square of half side `r` at `c` showing splat `cell` of the 2×2 sheet; its clock is 0, so any progress shows it. */
+function quad(c: Point, r: number, cell: number): Float32Array {
+  const out = new Float32Array(24);
   [[-1, -1], [1, -1], [-1, 1], [1, 1]].forEach(([x, y], i) => {
-    out.set([c.x + r * (x! * cos - y! * sin), c.y + r * (x! * sin + y! * cos), ((cell % 2) + (x! + 1) / 2) / 2,
+    out.set([c.x + r * x!, c.y + r * y!, ((cell % 2) + (x! + 1) / 2) / 2,
       (Math.floor(cell / 2) + (y! + 1) / 2) / 2, 0, 0], i * 6);
   });
   return out;
@@ -212,9 +200,9 @@ class InkRenderer {
     this.buffer = gl.createBuffer();
   }
 
-  /** `rim`: the canvas filter laid round the ink. Draws `lines` and `drops` in `color` (0 to 1 each) into `target`, which covers `box` at its own pixel size, `ms` into a
-   *  draw of `drawMs`; at once for drawMs 0. Returns whether any is still drawing in. */
-  paint(target: CanvasRenderingContext2D, box: Box, lines: BrushLine[], drops: InkDrop[], color: [number, number, number],
+  /** Draws `lines` in `color` (0 to 1 each) into `target`, which covers `box` at its own pixel size, `ms` into a draw of `drawMs`;
+   *  at once for drawMs 0. `rim`: the canvas filter laid round the ink. Returns whether any is still drawing in. */
+  paint(target: CanvasRenderingContext2D, box: Box, lines: BrushLine[], color: [number, number, number],
     ms: number, drawMs: number, pen: boolean, rim: string): boolean {
     const gl = this.gl, canvas = gl.canvas as OffscreenCanvas, W = target.canvas.width, H = target.canvas.height;
     if (canvas.width < W) canvas.width = W;
@@ -255,16 +243,8 @@ class InkRenderer {
       if (t < 1) {
         // Just behind the reveal's soft front, so the drop sits on the ink, not ahead of it.
         const nib = nibAt(b, p.clock, Math.max(0, progress - 0.012)), r = nib.w * NIB;
-        draw(quad(nib.p, r, NIB_CELL, 0), this.splats, 2, 0.9 * smooth(0, 0.1, t), 0);
+        draw(quad(nib.p, r, NIB_CELL), this.splats, 2, 0.9 * smooth(0, 0.1, t), 0);
       }
-    }
-    for (const d of drops) {
-      const t = share(d.at, 0.35);
-      if (t < 1) drawing = true;
-      if (t <= 0) continue;
-      // Lands a little large and settles.
-      const r = d.r * (0.3 + 0.82 * smooth(0, 0.6, t) - 0.12 * smooth(0.6, 1, t));
-      draw(quad(d.c, r, d.cell, d.turn), this.splats, 2, smooth(0, 0.4, t), 0);
     }
     target.clearRect(0, 0, W, H);
     target.filter = rim;

@@ -108,6 +108,7 @@ export function FeatureSettings({ plugin, services, components }: FeatureSetting
   const used = diag.screenshots ? t('see.shotsUsed', { used: diag.screenshots.used, limit: diag.screenshots.limit }) : (unreadText(diag, 'screenshots') ?? '');
   const shot = <SetRow id="shot" title={labelOf('shot')} desc={t('see.shotDesc')} info={t('see.shotInfo') + used} indent control={c.toggle('shot')} />;
   const scopes = <RowSource of="agentd"><ScopeList /></RowSource>;
+  const marks = <SetRow id="actMarks" title={labelOf('actMarks')} desc={t('actMarksDesc')} indent control={c.choice('actMarks')} />;
   switch (plugin) {
     case 'light_ai':
       return (
@@ -141,7 +142,7 @@ export function FeatureSettings({ plugin, services, components }: FeatureSetting
         </>
       );
     case 'computer_use':
-      return shot;
+      return <>{shot}{marks}</>;
     case 'coding_sessions':
       return <HookRows />;
     case 'daily_brief':
@@ -149,7 +150,7 @@ export function FeatureSettings({ plugin, services, components }: FeatureSetting
     case 'personal_agent':
       return scopes;
     case 'screen_live':
-      return <LiveScreen />;
+      return <><LiveScreen />{marks}</>;
     case 'motion_generation':
       return <ServiceCards s={services} ids={['motion']} components={components} />;
     case 'motion_capture':

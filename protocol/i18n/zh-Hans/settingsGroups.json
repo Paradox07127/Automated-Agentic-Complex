@@ -1,4 +1,5 @@
 {
+  "actMarksDesc": "{{ta}}操作时，用笔触或鼠标指针指出正在操作的位置",
   "danceCacheDesc": "放过的舞蹈留在硬盘上，再放不用等；超过上限时先删最久没放的",
   "liveScreen": {
     "appearanceDesc": "选择{{ta}}在桌面上显示便签和文字的样式。",
