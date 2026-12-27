@@ -98,6 +98,7 @@ test('words not sent when the session ended by itself are in the bar again after
   await panel.send({ op: 'show', standby: true });
   assert.ok(await until(3, () => shown('#restart')));
   await open();
+  assert.ok(await there('#request'), 'the restarted bar shows the input');
   assert.equal(await page(`document.querySelector('#request').value`), '把合计填上');
   await type('');
 });
