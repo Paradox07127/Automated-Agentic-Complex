@@ -128,7 +128,12 @@ test('agentd hears what she can do again once she has loaded her package again, 
   const { reports, state, posted } = setup();
   const puts = () => posted('/behavior/capabilities');
   const list = (perform: boolean) => reports.linkEvent({ kind: 'message', message: { v: 1, type: 'actions', character: 'aster', actions: [], switches: {}, behavior_capabilities: { perform } } });
+  state.running = false; // an import can start the renderer while agentd is still restarting
   list(true);
+  await settle();
+  assert.deepEqual(puts(), []);
+  state.running = true;
+  reports.agentdReady();
   assert.ok(await until(1, () => puts().length === 1));
   reports.linkEvent({ kind: 'character', event: { kind: 'changed', id: 'aster' } });
   assert.ok(await until(1, () => puts().length === 2));

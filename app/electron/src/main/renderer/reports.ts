@@ -57,9 +57,11 @@ export function rendererReports(o: ReportPorts) {
   /** A function that puts `table()` (null: nothing to put) once per agentd run and link while it stays the same, or `again`,
    *  each put after the one before it. One that `early` says agentd cannot take yet is tried again after 250 ms
    *  doubling to 5 s until it takes the table or the table, run or link is another. */
-  const putter = <T extends object>(path: string, table: () => T | null, early: (a: { status: number; reply: Record<string, unknown> }) => boolean,
+  const putter = <T extends object>(path: string, read: () => T | null, early: (a: { status: number; reply: Record<string, unknown> }) => boolean,
     taken?: (sent: T, reply: Record<string, unknown>) => void, put = (sent: T) => request('PUT', path, sent)) => {
     let tail: Promise<void> = Promise.resolve(), delivered = '';
+    // The renderer can win the race on an import. agentdReady sends the latest table for the new run.
+    const table = () => o.agentdRunning() ? read() : null;
     const key = (value = table()) => JSON.stringify([run, link, value]);
     return (again = false) => {
       tail = tail.then(async () => {
@@ -90,7 +92,7 @@ export function rendererReports(o: ReportPorts) {
 
   // A reload can replace the motion list without changing the character id.
   let character: string | null = null, list = 0;
-  const deliverMotion = putter('/behavior/motion_edits', () => (character === null || !o.agentdRunning() ? null : { character, list }),
+  const deliverMotion = putter('/behavior/motion_edits', () => (character === null ? null : { character, list }),
     (a) => a.reply.error === 'character_changed', (sent, reply) => o.motionEdits(sent.character, reply as unknown as MotionEdits),
     (sent) => request('GET', `/behavior/motion_edits?character_id=${encodeURIComponent(sent.character)}`, undefined));
 
@@ -101,8 +103,8 @@ export function rendererReports(o: ReportPorts) {
     if (cameraPlayback) o.ownLine?.(false);
     cameraPlayback = null;
   };
-  const putVisibility = putter('/avatar/visibility', () => (o.agentdRunning()
-    ? { ...shown, dock_open: o.dockOpen?.() ?? false, weapon_hidden: o.weaponHidden() } : null), (a) => a.status === 0 || a.status >= 500);
+  const putVisibility = putter('/avatar/visibility', () => ({ ...shown, dock_open: o.dockOpen?.() ?? false, weapon_hidden: o.weaponHidden() }),
+    (a) => a.status === 0 || a.status >= 500);
   // The link's own connection_lost receipt has no utterance_id: an open speech's comes from its started.
   const utterances = new Map<string, UtterancePlayback>();
   const speechUtterance = new Map<string, string>();
