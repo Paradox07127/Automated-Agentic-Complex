@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Motion service: keeps an ARDY (default) or Kimodo backend loaded and returns one generated SOMA-30 motion per request.
+"""Motion service: keeps an ARDY (default), Kimodo or HY-Motion backend loaded and returns one generated SOMA-30 motion per request.
 
 GET /v1/health, GET /v1/skeleton, POST /v1/generate (npz bytes, B=1), POST /v1/warm (202 at once, no body; the
 text encoder loads on a thread). Every request needs `Authorization: Bearer <token>`.
@@ -35,6 +35,7 @@ TIMEOUT_S = 30.0
 MAX_BODY = 1 << 16
 CAPACITY = 2  # one running, one waiting
 TEXT_FILES = ('config.json', 'encoder.json', 'tokenizer.json', 'model.safetensors')
+HYMOTION_FILES = ('motion.ckpt', 'joints.bin', *(f'{part}/{name}' for part in ('qwen', 'clip') for name in ('tokenizer.json', 'model.safetensors')))
 EFFECTOR_JOINTS = ('LeftHand', 'RightHand', 'LeftFoot', 'RightFoot', 'Hips')
 
 
@@ -116,10 +117,12 @@ def parse_generate(body, backend, default_steps):
         if len(_list(key['pos'], f'{name}.pos')) != 3:
             raise BadRequest(f'{name}.pos must have 3 entries')
         effectors.append({'joint': key['joint'], 'frame': frame, 'pos': [_number(v, f'{name}.pos') for v in key['pos']]})
+    if (root or effectors) and not backend.constraints:
+        raise BadRequest(f'{backend.model_name} takes no constraints')
     return {'segments': [(prompt, ends[i+1]-ends[i]) for i, (prompt, _) in enumerate(asked)],
             'seed': _int(body['seed'], 'seed', 0, 2**32-1) if 'seed' in body else random.randrange(2**32),
             'steps': _int(body.get('steps', default_steps), 'steps', backend.min_steps, backend.max_steps),
-            'weights': tuple(_number(body.get(k, d), k, *WEIGHT) for k, d in zip(('text_weight', 'path_weight'), backend.default_weights)),
+            'weights': tuple(None if d is None else _number(body.get(k, d), k, *WEIGHT) for k, d in zip(('text_weight', 'path_weight'), backend.default_weights)),
             'root': root, 'effectors': effectors}
 
 
@@ -188,10 +191,10 @@ def serve(backend, token, host, port, default_steps):
             if path == '/v1/health':
                 health = {'ok': True, 'model': b.model_name, 'device': b.device, 'busy': worker.busy, 'lora': b.lora, 'text_encoder': b.text.status(),
                           'format': 'endfield-soma30-npz/v1',
-                          'capabilities': {'effectors': list(EFFECTOR_JOINTS), 'max_seconds': SECONDS[1], 'fps': FPS, 'segments': b.max_segments},
+                          'capabilities': {'effectors': list(EFFECTOR_JOINTS) if b.constraints else [], 'root': b.constraints, 'max_seconds': SECONDS[1], 'fps': FPS, 'segments': b.max_segments},
                           'parameters': {'steps': {'min': b.min_steps, 'max': b.max_steps, 'default': default_steps},
                                          **{k: {'min': WEIGHT[0], 'max': WEIGHT[1], 'default': d}
-                                            for k, d in zip(('text_weight', 'path_weight'), b.default_weights)}}}
+                                            for k, d in zip(('text_weight', 'path_weight'), b.default_weights) if d is not None}}}
                 self._json(200, health)
             elif path == '/v1/skeleton':
                 self._json(200, {**b.skeleton, 'lora': b.lora})
@@ -254,16 +257,17 @@ def exit_with(parent):
 def main():
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument('--token-file', required=True)
-    p.add_argument('--backend', choices=('ardy', 'kimodo', 'both'), default='ardy')
+    p.add_argument('--backend', choices=('ardy', 'kimodo', 'both', 'hymotion', 'hymotion-lite'), default='ardy')
     p.add_argument('--host', default='127.0.0.1')
     p.add_argument('--port', type=int, default=48830)
     p.add_argument('--parent-pid', type=int, help='exit once this process, which started the service, has')
     p.add_argument('--device', choices=('cuda', 'mps', 'cpu'), default='cuda')
     p.add_argument('--default-steps', type=int)
-    p.add_argument('--text-model', type=Path, required=True, help="the text encoder's directory")
+    p.add_argument('--text-model', type=Path, help="the text encoder's directory; HY-Motion has its own")
     p.add_argument('--text-idle-s', type=float, default=IDLE_S, help='the encoder is released after so long unused; 0: never')
     kimodo = p.add_argument_group('kimodo')
     kimodo.add_argument('--lora', help='lora.pt from lora/train.py')
+    p.add_argument('--hymotion', type=Path, help=f"HY-Motion's directory: {', '.join(HYMOTION_FILES)}")
     args = p.parse_args()
     token = Path(args.token_file).read_text(encoding='utf-8').strip()
     if not token:
@@ -271,11 +275,18 @@ def main():
     if args.parent_pid is not None:
         threading.Thread(target=exit_with, args=(args.parent_pid,), daemon=True).start()
     # It loads on the first prompt, long after the service reports healthy.
-    missing = [str(args.text_model / name) for name in TEXT_FILES if not (args.text_model / name).exists()]
+    hymotion = args.backend.startswith('hymotion')
+    folder, needed = (args.hymotion, HYMOTION_FILES) if hymotion else (args.text_model, TEXT_FILES)
+    if folder is None:
+        p.error(f"--backend {args.backend} needs {'--hymotion' if hymotion else '--text-model'}")
+    missing = [str(folder / name) for name in needed if not (folder / name).exists()]
     if missing:
-        sys.exit(f'text encoder files missing: {", ".join(missing)}; run the motion setup (setup_mac.py or setup_windows.py) again')
-    text = LazyTextEncoder(args.text_model, args.device, args.text_idle_s)
-    if args.backend == 'kimodo':
+        sys.exit(f'model files missing: {", ".join(missing)}; run the motion setup (setup_mac.py or setup_windows.py) again')
+    text = LazyTextEncoder(folder, args.device, args.text_idle_s)
+    if hymotion:
+        from backend_hymotion import HyMotionBackend
+        backend = HyMotionBackend(args.backend, folder, args.device, text)
+    elif args.backend == 'kimodo':
         from backend_kimodo import KimodoBackend
         backend = KimodoBackend(args.device, text, lora=args.lora)
     elif args.backend == 'both':

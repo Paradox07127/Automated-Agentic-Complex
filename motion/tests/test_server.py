@@ -34,6 +34,7 @@ class FakeBackend:
     default_steps = 4
     default_weights = (2.0, 2.0)
     max_segments = 3
+    constraints = True
 
     def __init__(self):
         self.requests = []
@@ -71,6 +72,15 @@ class ServerTest(unittest.TestCase):
         except urllib.error.HTTPError as e:
             with e:
                 return e.code, dict(e.headers), e.read()
+
+    def test_a_model_without_constraints_says_so_and_refuses_them(self):
+        self.backend.constraints, self.backend.default_weights = False, (5.0, None)
+        health = json.loads(self.call('/v1/health')[2])
+        self.assertEqual((health['capabilities']['root'], health['capabilities']['effectors'], sorted(health['parameters'])), (False, [], ['steps', 'text_weight']))
+        body = {'prompt': 'walks', 'seconds': 2}
+        self.assertEqual(self.call('/v1/generate', {**body, 'constraints': {'root': [{'t': 0, 'x': 0, 'z': 0}]}})[0], 400)
+        self.assertEqual(self.call('/v1/generate', body)[0], 200)
+        self.assertEqual(self.backend.requests[-1]['weights'], (5.0, None))
 
     def test_missing_or_wrong_token_is_401(self):
         for token in [None, 'wrong', TOKEN+'x']:

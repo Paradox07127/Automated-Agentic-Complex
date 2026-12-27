@@ -119,6 +119,10 @@ export function MotionTokenRow({ pending, app, configured, up }: { pending: bool
   useEffect(() => {
     if (awaiting) readRanges();
   }, [awaiting]);
+  const motionModel = model.value('motionModel');
+  useEffect(() => {
+    if (src !== null) readRanges();
+  }, [motionModel]);
   /** Undefined while the number is left to the service. */
   const saved = (id: Parameter['id']) => {
     const v = model.value(id);
@@ -133,7 +137,7 @@ export function MotionTokenRow({ pending, app, configured, up }: { pending: bool
   const need = !motionOn ? t('secrets.needPlugin') : !configured ? t(app ? 'secrets.needComponent' : 'secrets.needService') : undefined;
   const backendReason = (motionOn && pending ? t('shared.pendingSave') : need) ?? (off ? notRead : undefined);
   const backendDesc = need ?? (src == null ? notRead : model.value('motionBackend') ? t('secrets.backendOn') : t('secrets.backendOff'));
-  const parameterReason = (key: Parameter['key']) => backendReason ?? (src?.ranges[key] ? undefined : t('secrets.parameterNeedService'));
+  const parameterReason = (key: Parameter['key']) => backendReason ?? (src?.ranges[key] ? undefined : t(src && Object.keys(src.ranges).length > 0 ? 'secrets.parameterNotInModel' : 'secrets.parameterNeedService'));
   const resetReason = backendReason ?? (src && Object.keys(src.ranges).length > 0 ? undefined : t('secrets.parameterNeedService'));
   return (
     <>

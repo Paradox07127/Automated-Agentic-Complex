@@ -256,6 +256,8 @@
       "harnessPi": "Pi ランタイム",
       "voiceGsv": "GPT-SoVITS エンジン",
       "serviceMotion": "モーション生成用コンポーネント",
+      "motionHymotionLite": "HY-Motion 1.0 Lite",
+      "motionHymotion": "HY-Motion 1.0",
       "serviceMocap": "モーションキャプチャ用コンポーネント",
       "cardTable": "カードテーブル素材"
     },
@@ -341,6 +343,27 @@
       },
       "meter": "{{what}}：使用中 {{value}}"
     }
+  },
+  "motionModel": {
+    "name": {
+      "ardy": "ARDY",
+      "hymotion-lite": "HY-Motion 1.0 Lite",
+      "hymotion": "HY-Motion 1.0"
+    },
+    "change": "モーションモデルを変更",
+    "changeShort": "変更",
+    "use": "使う",
+    "inUse": "このモデルを使用中です",
+    "time": "4 秒の動き",
+    "memory": "メモリ",
+    "gpuMemory": "グラフィックメモリ",
+    "download": "ダウンロード",
+    "seconds": "約 {{n}} 秒",
+    "unavailable": "未公開",
+    "noRoute": "HY-Motion は決めた道筋どおりには歩けません。デスクトップ上を移動するときは、もとの歩くモーションを使います",
+    "source": "HY-Motion は Tencent のモデルで、中国語と英語を読めます。日本語の説明では、違う動きになることがよくあります",
+    "licence": "HY-Motion のライセンスは EU・英国・韓国には適用されないため、これらの地域では使えません。生成したモーションを他のモデルの学習に使うこともできません",
+    "measured": "速度とメモリは {{machine}} で測った値です。性能の低いコンピューターではもっと遅くなります"
   },
   "data": {
     "noUndo": "削除すると元に戻せません",
@@ -738,6 +761,7 @@
     "parameterInfo": "{{effect}}。{{min}}～{{max}} で指定できます。既定値は {{default}} です。",
     "parameterRange": "{{min}}～{{max}} の数値を入力してください",
     "parameterNeedService": "モーション生成サービスに接続していません",
+    "parameterNotInModel": "今のモーションモデルにはこの項目がありません",
     "parameters": "モーション生成の値",
     "parametersDesc": "上の 3 項目をモーション生成サービスの既定値に戻します",
     "tokenStored": "トークンはバックグラウンドサービスにのみ保存され、再表示されません",

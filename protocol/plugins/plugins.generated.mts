@@ -170,6 +170,7 @@ export const PLUGINS = [
     },
     "web": {
       "settings": [
+        "features.motionModel",
         "features.motionBackend",
         "features.motionSteps",
         "features.motionTextWeight",

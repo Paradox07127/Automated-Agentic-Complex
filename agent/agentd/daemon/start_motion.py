@@ -13,7 +13,9 @@ from motion.provider import HttpMotionProvider
 from observation.privacy import saved_value
 from voice.providers.breeze_cpp_proc import list_devices, run_device
 
-HANDOFF_GIB = 8.5  # a graphics card of at most this much memory holds Breeze or local motion generation, not both
+# A graphics card of at most this much memory holds Breeze or local motion generation, not both; by motion model, of which HY-Motion
+# at most holds 5 GiB more than ARDY.
+HANDOFF_GIB = {"ardy": 8.5, "hymotion-lite": 12.5, "hymotion": 13.5}
 TUNNELS = {"ssh.exe", "plink.exe", "putty.exe"}  # what answers here for a service on another computer
 
 
@@ -21,10 +23,11 @@ class HandedOff:
     """The client of local motion generation where Breeze may run on the same graphics card. On a card too small for both
     it generates nothing while she speaks, and holds her voice's model unloaded while it generates."""
 
-    def __init__(self, client, server, devices, tunnelled=lambda: False):
-        """tunnelled(): whether the service runs on another computer, behind a port forwarded to this one."""
+    def __init__(self, client, server, devices, tunnelled=lambda: False, model=lambda: "ardy"):
+        """model(): the motion model that runs; tunnelled(): whether the service runs on another computer, behind a port forwarded to this one."""
         self.client, self.server, self.devices, self.tunnelled = client, server, devices, tunnelled
-        self._small = None  # whether the card is too small, once read
+        self.model = model
+        self._card_gib = None  # the card's memory once read, 0 without a card
         self._lock = threading.Lock()  # over server.motion_holds
 
     def generate(self, *args, **kwargs):
@@ -55,7 +58,7 @@ class HandedOff:
 
     def _card_small(self):
         """A listing that failed counts as small, unloading being the safe side, and is read again the next time."""
-        if self._small is None:
+        if self._card_gib is None:
             try:
                 devices = self.devices()
             except OSError:  # breeze-server cannot be started
@@ -63,8 +66,8 @@ class HandedOff:
             if not devices:
                 return True
             card = run_device(devices)
-            self._small = card is not None and card.total_gib <= HANDOFF_GIB
-        return self._small
+            self._card_gib = 0 if card is None else card.total_gib
+        return 0 < self._card_gib <= HANDOFF_GIB[self.model()]
 
     def warm(self, *args, **kwargs):
         return None if self.server.bindings.voice_provider == "breeze_cpp" else self.client.warm(*args, **kwargs)
@@ -80,7 +83,7 @@ def vram_handoff(server, args, client):
         return client
     devices = lambda: list_devices(args.breeze_server, args.state_dir)  # noqa: E731
     if args.motion_app:
-        return HandedOff(client, server, devices)
+        return HandedOff(client, server, devices, model=lambda: server.motion.settings.model)
     port = urlsplit(args.motion_url).port or 80
     return HandedOff(client, server, devices, lambda: port_program(port) in TUNNELS)
 
@@ -91,7 +94,8 @@ def start(server, args, motion_settings, mocap_settings):
     from mocap.service import MocapService
     state_dir = server.state_dir
     motion_settings.follow(vars(args))
-    installed = InstalledMotion(state_dir / paths.MOTION_RUN, lambda: server.component_store.payload(MOTION, OLDEST_MOTION)) \
+    installed = InstalledMotion(state_dir / paths.MOTION_RUN, lambda: server.component_store.payload(MOTION, OLDEST_MOTION),
+                                model=lambda: motion_settings.model, weights=lambda id: server.component_store.payload(id)) \
         if args.motion_app else None
     server.motion = Performer(motion_settings, server.registry.publish_event,
                               lambda: server.characters.package(server.character), paths.rig_cache(state_dir),

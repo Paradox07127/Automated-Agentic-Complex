@@ -117,6 +117,7 @@
     "reply_language": "{{ta}}回复用的语言",
     "web_access": "允许{{ta}}联网",
     "history_retention": "历史记录保留时长",
+    "motion_model": "动作模型",
     "motion_realtime": "对话实时动作生成",
     "motion_steps": "去噪步数",
     "motion_text_weight": "听从描述的程度",
@@ -237,6 +238,11 @@
       "15": "15 分钟后",
       "60": "1 小时后",
       "never": "不释放（常驻）"
+    },
+    "motion_model": {
+      "ardy": "ARDY",
+      "hymotion-lite": "混元动作 1.0 Lite",
+      "hymotion": "混元动作 1.0"
     },
     "voice_model_source": {
       "auto": "自动",

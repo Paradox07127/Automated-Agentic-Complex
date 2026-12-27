@@ -2,7 +2,7 @@ from infra.token_settings import TokenSettings
 from motion.provider import PARAMETERS
 from observation.privacy import saved_settings
 
-CHOICES = ("motion_realtime", *(f"motion_{name}" for name in PARAMETERS))
+CHOICES = ("motion_realtime", "motion_model", *(f"motion_{name}" for name in PARAMETERS))
 
 
 class MotionSettings(TokenSettings):
@@ -13,6 +13,7 @@ class MotionSettings(TokenSettings):
     def follow(self, saved):
         """config.json's settings by key, CHOICES among them."""
         self.backend = "generated" if saved["motion_realtime"] else "game"
+        self.model = saved["motion_model"]
         self.parameters = {name: value for name in PARAMETERS if (value := saved[f"motion_{name}"]) != ""}
 
     def public(self):

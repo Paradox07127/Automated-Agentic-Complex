@@ -602,6 +602,7 @@
     "voiceInlineSounds": "句中声音 笑 叹气 咳嗽 Breeze 语音",
     "svc_tts": "tts TTS 语音 语音服务 GPT-SoVITS 接口 OpenAI 地址 本机 命令 高级 日志 令牌 API Key 测试",
     "svc_motion": "Kimodo 动作 地址 本机 命令 高级 日志 内置 安装 下载 移除",
+    "motionModel": "动作 模型 ARDY 混元 HY-Motion 更换 显存 速度",
     "motionBackend": "动作 生成 对话 motion generated",
     "motionSteps": "动作 生成 步数 去噪 细致 速度 steps",
     "motionTextWeight": "动作 生成 描述 贴合 强度 引导",

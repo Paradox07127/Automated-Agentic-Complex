@@ -153,7 +153,7 @@ const RAW: (string | Raw)[] = [
   'voiceProvider', 'voiceModelSource', 'voiceUnload', 'voiceInlineSounds',
   ['svc_tts', 'features', 'chat', 'settingsItems:items.voice_provider'],
   ['svc_motion', 'features', 'create'],
-  'motionBackend', 'motionSteps', 'motionTextWeight', 'motionPathWeight',
+  'motionModel', 'motionBackend', 'motionSteps', 'motionTextWeight', 'motionPathWeight',
   ['motionToken', 'features', 'create'],
   ['svc_mocap', 'features', 'create'],
   ['mocapToken', 'features', 'create'],
@@ -279,7 +279,7 @@ const CARD_ROWS: Readonly<Partial<Record<PluginId, readonly string[]>>> = {
   daily_brief: ['brief_weekly', 'briefHour'],
   personal_agent: ['scope'],
   screen_live: ['liveAppearance', 'liveModel', 'liveScope', 'liveOpenMic'],
-  motion_generation: ['svc_motion', 'motionBackend', 'motionSteps', 'motionTextWeight', 'motionPathWeight', 'motionToken'],
+  motion_generation: ['svc_motion', 'motionModel', 'motionBackend', 'motionSteps', 'motionTextWeight', 'motionPathWeight', 'motionToken'],
   motion_capture: ['svc_mocap', 'mocapToken'],
   dance: ['danceCache'],
 };

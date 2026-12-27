@@ -159,6 +159,12 @@ Motion generation component (tools/release/build_motion_component.py; service.mo
     jinaai/jina-embeddings-v5-text-nano-text-matching by Jina AI (CC BY-NC 4.0); its LICENSE, LICENSE-LLAMA-3.txt and NOTICE,
     which names the changes and the training data, are downloaded with it.
   The component's licenses/NOTICE.txt and each package's *.dist-info carry the texts.
+Motion models for that component (tools/release/build_motion_weights.py; motion.hymotion and motion.hymotion-lite, which the
+  app installs on request and downloads from their publishers)
+  tencent/HY-Motion-1.0. Tencent HY-MOTION 1.0 Community License, which does not cover the European Union, the United Kingdom
+    and South Korea; its text is downloaded with it.
+  Qwen/Qwen3-8B-AWQ. Apache-2.0; its text is downloaded with it.
+  openai/clip-vit-large-patch14 (CLIP), its text half as comfyanonymous/flux_text_encoders publishes it. MIT.
 Documentation website (docs-site/package.json)
   astro, @astrojs/starlight. MIT.
 Windows helper speech runtime (app/helpers/windows/third_party.ps1, which pins the release and its sha256)

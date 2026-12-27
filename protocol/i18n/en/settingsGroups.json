@@ -257,6 +257,8 @@
       "harnessPi": "Pi Runtime",
       "voiceGsv": "GPT-SoVITS Engine",
       "serviceMotion": "Motion Generation Component",
+      "motionHymotionLite": "HY-Motion 1.0 Lite",
+      "motionHymotion": "HY-Motion 1.0",
       "serviceMocap": "Motion Capture Component",
       "cardTable": "Card Table Art"
     },
@@ -342,6 +344,27 @@
       },
       "meter": "{{what}}: {{value}} in use"
     }
+  },
+  "motionModel": {
+    "name": {
+      "ardy": "ARDY",
+      "hymotion-lite": "HY-Motion 1.0 Lite",
+      "hymotion": "HY-Motion 1.0"
+    },
+    "change": "Change Motion Model",
+    "changeShort": "Change",
+    "use": "Use",
+    "inUse": "This model is in use",
+    "time": "4 s of motion",
+    "memory": "Memory",
+    "gpuMemory": "Graphics memory",
+    "download": "Download",
+    "seconds": "about {{n}} s",
+    "unavailable": "None yet",
+    "noRoute": "HY-Motion can’t follow a set route: walks across the desktop keep using the original walking motions",
+    "source": "HY-Motion is from Tencent and reads Chinese and English; descriptions in Japanese often give the wrong motion",
+    "licence": "HY-Motion’s license doesn’t cover the EU, the UK or South Korea, so it can’t be used there; the motions it makes can’t be used to train other models",
+    "measured": "Speed and memory were measured on {{machine}}; less powerful computers are slower"
   },
   "data": {
     "noUndo": "Deleted data can’t be restored",
@@ -741,6 +764,7 @@
     "parameterInfo": "{{effect}}. {{min}}–{{max}}, {{default}} by default.",
     "parameterRange": "Enter a number from {{min}} to {{max}}",
     "parameterNeedService": "The motion generation service isn’t connected",
+    "parameterNotInModel": "The current motion model has no such option",
     "parameters": "Motion Generation Values",
     "parametersDesc": "Puts the three values above back to the motion generation service’s defaults",
     "tokenStored": "The token is kept only in the background service and never shown again",

@@ -40,6 +40,12 @@ class HttpMotionProvider:
         with self._lock:
             return url in self._parameters
 
+    def forget(self, url):
+        """Another model answers there from now on."""
+        with self._lock:
+            self._capabilities.pop(url, None)
+            self._parameters.pop(url, None)
+
     def generate(self, url, token, parts, *, timeout, seed=None, constraints=None, **parameters):
         """The npz bytes of one motion that does parts [(prompt, seconds)] in a row; constraints: the service's {root};
         timeout: s; parameters: numbers for those of parameters(url), kept within their range. A request
@@ -50,6 +56,8 @@ class HttpMotionProvider:
             raise ServiceError("unsupported_segments")
         if "max_seconds" in declared and seconds > declared["max_seconds"]:
             raise ServiceError("exceeds_max_seconds")
+        if constraints is not None and not declared.get("root", True):
+            raise ServiceError("unsupported_constraints")
         listed = [{"prompt": prompt, "seconds": s} for prompt, s in parts]
         body = listed[0] if len(listed) == 1 else {"segments": listed}
         body.update({k: v for k, v in (("seed", seed), ("constraints", constraints)) if v is not None})
@@ -101,7 +109,7 @@ class HttpMotionProvider:
 
     def health(self, url, token):
         """{model?, device?} of GET /v1/health, which must declare WIRE_FORMAT and may declare capabilities
-        {max_seconds, fps, segments} and parameters {<PARAMETERS>: {min, max, default}}; keeps both for generate."""
+        {root, max_seconds, fps, segments} and parameters {<PARAMETERS>: {min, max, default}}; keeps both for generate."""
         doc = self._document(url, "/v1/health", token)
         if doc.get("ok") is not True:
             raise ServiceError("provider_not_ready")
@@ -113,7 +121,7 @@ class HttpMotionProvider:
         most = declared.get("max_seconds", 1)
         segments, parameters = declared.get("segments", 1), doc.get("parameters", {})
         if not (type(most) in (int, float) and most > 0 and declared.get("fps", FPS) == FPS
-                and type(segments) is int and segments > 0 and isinstance(parameters, dict)
+                and type(segments) is int and segments > 0 and type(declared.get("root", True)) is bool and isinstance(parameters, dict)
                 and all(isinstance(p, dict) and all(type(p.get(k)) in (int, float) for k in ("min", "max", "default"))
                         for p in parameters.values())):
             raise ServiceError("invalid_motion_capabilities")

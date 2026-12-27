@@ -68,6 +68,7 @@ class SomaBackend:
     them, and _part."""
     default_weights = (2.0, 2.0)  # text, path
     max_segments = 4
+    constraints = True
     lora = None  # {'name'} of the merged LoRA
 
     def _encode(self, prompt):

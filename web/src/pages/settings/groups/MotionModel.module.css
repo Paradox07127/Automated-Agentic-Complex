@@ -1,0 +1,55 @@
+.used {
+  display: flex;
+  align-items: center;
+  gap: var(--ef-sp-16);
+}
+
+/* One grid for the head and the rows: the dot, the name, then the three costs. */
+.models {
+  display: grid;
+  grid-template-columns: auto 1fr repeat(3, auto);
+  column-gap: var(--ef-sp-16);
+  margin-bottom: var(--ef-sp-12);
+}
+
+.head,
+.model {
+  display: grid;
+  grid-column: 1 / -1;
+  grid-template-columns: subgrid;
+  align-items: center;
+  padding: var(--ef-sp-8) var(--ef-sp-12);
+}
+
+.head {
+  color: var(--ef-text-2);
+  font-size: var(--ef-fs-caption);
+  line-height: var(--ef-lh-meta);
+}
+
+.head > :first-child {
+  grid-column: 3;
+}
+
+.head > *,
+.cell {
+  text-align: right;
+}
+
+.model {
+  cursor: pointer;
+}
+
+.model[data-picked] {
+  background: var(--ef-overlay-hover);
+}
+
+.model[data-off] {
+  color: var(--ef-text-2);
+  cursor: default;
+}
+
+.cell {
+  font-family: var(--ef-font-num);
+  white-space: nowrap;
+}

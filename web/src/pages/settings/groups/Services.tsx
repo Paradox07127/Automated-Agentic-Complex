@@ -62,7 +62,7 @@ const STATE = {
 const OWNER = new Map<string, PluginId>(PLUGINS.flatMap((p) => p.required_services.map((s) => [s, p.id] as const)));
 
 /** Rows inside a card other than its own `svc_<id>_…` fields. */
-const CARD_OF: Readonly<Record<string, ServiceId>> = { motionBackend: 'motion', motionSteps: 'motion', motionTextWeight: 'motion', motionPathWeight: 'motion', motionToken: 'motion', mocapToken: 'mocap' };
+const CARD_OF: Readonly<Record<string, ServiceId>> = { motionModel: 'motion', motionBackend: 'motion', motionSteps: 'motion', motionTextWeight: 'motion', motionPathWeight: 'motion', motionToken: 'motion', mocapToken: 'mocap' };
 const inCard = (row: string, id: ServiceId) => row === serviceRow(id) || row.startsWith(`${serviceRow(id)}_`) || CARD_OF[row] === id;
 
 /** The voice card's row; the service cards below it are `serviceRow`'s. */

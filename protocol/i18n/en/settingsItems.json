@@ -117,6 +117,7 @@
     "reply_language": "Reply Language",
     "web_access": "Allow the Operator Online",
     "history_retention": "History Retention",
+    "motion_model": "Motion Model",
     "motion_realtime": "Live Motion Generation in Chat",
     "motion_steps": "Denoising Steps",
     "motion_text_weight": "Follow the Description",
@@ -237,6 +238,11 @@
       "15": "After 15 minutes",
       "60": "After 1 hour",
       "never": "Never (keep loaded)"
+    },
+    "motion_model": {
+      "ardy": "ARDY",
+      "hymotion-lite": "HY-Motion 1.0 Lite",
+      "hymotion": "HY-Motion 1.0"
     },
     "voice_model_source": {
       "auto": "Automatic",

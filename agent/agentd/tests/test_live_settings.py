@@ -200,15 +200,17 @@ class LiveSettingsTest(unittest.TestCase):
 
     def test_the_choice_and_numbers_of_motion_generation_reach_what_sends_them(self):
         settings = MotionSettings(self.tmp, None)
-        prewarmed = []
+        prewarmed, renewed = [], []
         self.server.character = "laevatain"
-        self.server.motion = SimpleNamespace(settings=settings, installed=None, prewarm=prewarmed.append)
+        self.server.motion = SimpleNamespace(settings=settings, installed=SimpleNamespace(close=lambda: None), prewarm=prewarmed.append, renew=lambda: renewed.append(settings.model))
         for saved, expected in (({}, ("generated", {})), ({"motion_realtime": False, "motion_steps": 6}, ("game", {"steps": 6})),
                                 ({"motion_steps": "", "motion_path_weight": 1.5}, ("generated", {"path_weight": 1.5}))):
             with self.subTest(saved):
                 self.put(**saved)
                 self.assertEqual((settings.backend, settings.parameters), expected)
-        self.assertEqual(prewarmed, ["game", "generated"])
+        self.assertEqual((prewarmed, renewed), (["game", "generated"], []))
+        self.put(motion_model="hymotion")
+        self.assertEqual((prewarmed[2:], renewed), (["generated"], ["hymotion"]))
 
     def test_an_unreadable_config_or_a_wrong_body_changes_nothing(self):
         self.put(mute=True)

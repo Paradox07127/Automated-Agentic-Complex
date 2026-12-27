@@ -222,9 +222,11 @@ class SwitchesMixin:
             self.character_agent.reply_language.follow(settings["ui_language"])
         self.character_agent.follow_choices({key: settings[key] for key in CHOICES})
         if self.motion is not None:
-            backend = self.motion.settings.backend
+            before = self.motion.settings.backend, self.motion.settings.model
             self.motion.settings.follow(settings)
-            if self.motion.settings.backend != backend and self.character is not None:
+            if self.motion.settings.model != before[1] and self.motion.installed is not None:
+                self.motion.renew()
+            if (self.motion.settings.backend, self.motion.settings.model) != before and self.character is not None:
                 self.motion.prewarm(effective(self)["motion"]["driver"])
         self.ui_language = settings["ui_language"]
         if self.egress is not None:

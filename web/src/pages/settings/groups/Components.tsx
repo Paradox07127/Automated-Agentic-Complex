@@ -8,7 +8,7 @@ import { formatClock } from '../../../../../protocol/ui-bridge/time.mts';
 import { get, post } from '../../../bridge/agentd';
 import type { ComponentInUse } from '../../../bridge/components';
 import { useRuntimeSnapshot } from '../../../data/runtimeSnapshot';
-import { type AppService, CARD_TABLE, compareVersions, COMPONENT_PLATFORM, fits, isServiceComponent, offerOf, refusal, RUNNING, SERVICE_COMPONENT, type StartInstalls, VOICE_ENGINE, type WireComponentEntry, type WireComponentJob, type WireComponents } from '../../../../../protocol/ui-bridge/components.mts';
+import { type AppService, CARD_TABLE, compareVersions, COMPONENT_PLATFORM, fits, isServiceComponent, MOTION_WEIGHTS, offerOf, refusal, RUNNING, SERVICE_COMPONENT, type StartInstalls, VOICE_ENGINE, type WireComponentEntry, type WireComponentJob, type WireComponents } from '../../../../../protocol/ui-bridge/components.mts';
 import { Btn } from '../../../ui';
 import { LoadBar } from '../../../ui/game';
 import { failure } from '../api';
@@ -18,6 +18,7 @@ import { SetRow } from '../SetRow';
 import { SetSection } from '../SetSection';
 import styles from './Components.module.css';
 import { LoadPanel } from '../../../features/usage/ComponentsLoad';
+import { MotionModelDialog, MotionModelRows } from './MotionModel';
 
 const NO_INSTALLS: StartInstalls = {};
 type Running = 'downloading' | 'verifying' | 'installing';
@@ -38,7 +39,7 @@ export const reasonText = (of: 'jobReason' | 'brokenReason' | 'indexReason', rea
 
 type ComponentAction = 'install' | 'update' | 'remove';
 
-interface ComponentRow {
+export interface ComponentRow {
   id: string;
   title: string;
   version: string | null;
@@ -53,7 +54,7 @@ interface ComponentRow {
 }
 
 /** The components named in the page's language; the index's title names the rest. */
-const NAMES: Readonly<Record<string, 'harnessPi' | 'voiceGsv' | 'serviceMotion' | 'serviceMocap' | 'cardTable'>> = { 'harness.pi': 'harnessPi', [VOICE_ENGINE]: 'voiceGsv', [SERVICE_COMPONENT.motion]: 'serviceMotion', [SERVICE_COMPONENT.mocap]: 'serviceMocap', [CARD_TABLE]: 'cardTable' };
+const NAMES: Readonly<Record<string, 'harnessPi' | 'voiceGsv' | 'serviceMotion' | 'motionHymotion' | 'motionHymotionLite' | 'serviceMocap' | 'cardTable'>> = { 'harness.pi': 'harnessPi', [VOICE_ENGINE]: 'voiceGsv', [SERVICE_COMPONENT.motion]: 'serviceMotion', [MOTION_WEIGHTS.hymotion]: 'motionHymotion', [MOTION_WEIGHTS['hymotion-lite']]: 'motionHymotionLite', [SERVICE_COMPONENT.mocap]: 'serviceMocap', [CARD_TABLE]: 'cardTable' };
 export const nameOf = (id: string) => (Object.hasOwn(NAMES, id) ? i18next.t(`settingsGroups:components.names.${NAMES[id]!}`) : undefined);
 
 /** Pi's own version, without the number of the app's bundle of it (tools/release/harness_runtime.py `pi_bundle`). */
@@ -212,8 +213,9 @@ export function JobCtl({ job, title, onCancel, busy = false, disabled = false }:
   );
 }
 
-/** One component's row: its version and size, then its progress and 取消, or 安装, 更新 or 移除. `confirm`: what an install or update asks first. */
-export function ComponentLine({ c, row, info, confirm }: { c: Components; row: ComponentRow; info?: string; confirm?: (what: string, install: () => void) => ConfirmSpec }) {
+/** One component's row: its version and size, then its progress and 取消, or 安装, 更新 or 移除. `confirm`: what an install or update asks first;
+ *  `onInstall`: takes the place of 安装; `onRemove`: goes before a removal. */
+export function ComponentLine({ c, row, info, confirm, onInstall, onRemove }: { c: Components; row: ComponentRow; info?: string; confirm?: (what: string, install: () => void) => ConfirmSpec; onInstall?: () => void; onRemove?: () => Promise<unknown> }) {
   const { t } = useTranslation('settingsGroups');
   const { ro, model } = useSettings();
   const cancel = t('components.action.cancel', { title: row.title });
@@ -230,7 +232,8 @@ export function ComponentLine({ c, row, info, confirm }: { c: Components; row: C
         disabled={ro || c.busy !== null}
         disabledReason={t('shared.cantOperate')}
         onClick={() => {
-          if (kind === 'remove') void c.act(what, () => getBridge().components.remove(row.id));
+          if (kind === 'remove') void c.act(what, async () => (await onRemove?.(), getBridge().components.remove(row.id)));
+          else if (kind === 'install' && onInstall) onInstall();
           else if (confirm) model.ask(confirm(what, install));
           else install();
         }}
@@ -300,7 +303,7 @@ function Refresh({ c, reading = false }: { c: Components; reading?: boolean }) {
 }
 
 /** What an install of each lists after its size. */
-const SERVICE_NOTES = {
+export const SERVICE_NOTES = {
   motion: ['motion.needs', 'mocap.place', 'motion.local', 'motion.source', 'motion.licence'],
   mocap: ['mocap.needs', 'mocap.place', 'mocap.local', 'mocap.licence'],
 } as const satisfies Record<AppService, readonly string[]>;
@@ -309,12 +312,14 @@ const SERVICE_NOTES = {
 export function ServiceComponentLine({ c, id }: { c: Components; id: AppService }) {
   const { t } = useTranslation('settingsGroups');
   const component = SERVICE_COMPONENT[id];
+  const [picking, setPicking] = useState(false);
   const row = c.rows.find((r) => r.id === component);
   if (row) {
-    return (
+    const line = (
       <ComponentLine
         c={c}
         row={row}
+        onInstall={id === 'motion' ? () => setPicking(true) : undefined}
         confirm={(what, onConfirm) => ({
           title: t('components.mocap.title', { what }),
           list: [
@@ -325,6 +330,14 @@ export function ServiceComponentLine({ c, id }: { c: Components; id: AppService 
           onConfirm,
         })}
       />
+    );
+    if (id !== 'motion') return line;
+    return (
+      <>
+        {line}
+        <MotionModelRows c={c} base={row} onPick={() => setPicking(true)} />
+        {picking && <MotionModelDialog c={c} base={row} onClose={() => setPicking(false)} />}
+      </>
     );
   }
   const reading = !c.failed && (c.body === null || c.body.index.state === 'loading');

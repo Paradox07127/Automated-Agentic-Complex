@@ -256,6 +256,8 @@
       "harnessPi": "Pi 运行时",
       "voiceGsv": "GPT-SoVITS 引擎",
       "serviceMotion": "动作组件",
+      "motionHymotionLite": "混元动作 1.0 Lite",
+      "motionHymotion": "混元动作 1.0",
       "serviceMocap": "动捕组件",
       "cardTable": "牌桌素材"
     },
@@ -341,6 +343,27 @@
       },
       "meter": "{{what}}：已用 {{value}}"
     }
+  },
+  "motionModel": {
+    "name": {
+      "ardy": "ARDY",
+      "hymotion-lite": "混元动作 1.0 Lite",
+      "hymotion": "混元动作 1.0"
+    },
+    "change": "更换动作模型",
+    "changeShort": "更换",
+    "use": "使用",
+    "inUse": "正在使用这个模型",
+    "time": "做 4 秒动作",
+    "memory": "占用内存",
+    "gpuMemory": "占用显存",
+    "download": "下载",
+    "seconds": "约 {{n}} 秒",
+    "unavailable": "暂无",
+    "noRoute": "混元不能照着指定的路线走：她在桌面上走动时，仍用原来的走路动作",
+    "source": "混元动作来自腾讯，读中文和英文；用日文描述时，动作常常不对",
+    "licence": "混元的许可不适用于欧盟、英国和韩国，在这些地方不能用；生成的动作也不能用来训练别的模型",
+    "measured": "速度和占用在 {{machine}} 上测得，配置低一些的电脑会更慢"
   },
   "data": {
     "noUndo": "删除后无法恢复",
@@ -738,6 +761,7 @@
     "parameterInfo": "{{effect}}。可填 {{min}}–{{max}}，默认 {{default}}。",
     "parameterRange": "请输入 {{min}}–{{max}} 之间的数值",
     "parameterNeedService": "动作生成服务没有连上",
+    "parameterNotInModel": "现在的动作模型没有这一项",
     "parameters": "动作生成参数",
     "parametersDesc": "将以上三项恢复为动作生成服务的默认值",
     "tokenStored": "令牌仅保存于后台服务，不予回显",

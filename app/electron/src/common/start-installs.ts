@@ -39,8 +39,8 @@ export function startInstalls(o: {
   wishes: { read(): InstallWishes; write(wishes: InstallWishes): void };
   wait(ms: number): Promise<void>;
   changed(installs: StartInstalls): void;
-  /** The components on disk are read again, without agentd's restart: it has no part in the card table. `keys`: the config keys saved for
-   *  it, which agentd and the shell then take. */
+  /** The components on disk are read again, without agentd's restart: it has no part in the card table and starts a service when it is
+   *  used. `keys`: the config keys saved for them, which agentd and the shell then take. */
   recompose(keys: string[]): void;
   /** `what`: the components and the pages' ids of the saved rows it is for. */
   restart(what: string[]): void;
@@ -80,7 +80,7 @@ export function startInstalls(o: {
   };
   const place = (id: string, version: string) => { placed[id] = { id, version, op: 'install', state: 'installing', fraction: null, reason: null }; };
 
-  /** Saves what waited for `ids` and has them used, by agentd's restart but for the card table. */
+  /** Saves what waited for `ids` and has them used, by agentd's restart but for the card table and the services. */
   const finish = (ids: string[]) => {
     const asked = ids.filter((id) => id in wishes), waited = { ...wishes };
     const values: Record<string, SettingValue> = Object.assign({}, ...asked.map((id) => wishes[id]));
@@ -97,6 +97,9 @@ export function startInstalls(o: {
       }
       ready = ids.filter((id) => !asked.includes(id));
     }
+    const service = ready.filter(isServiceComponent), keys = service.flatMap((id) => Object.keys(waited[id] ?? {}));
+    if (keys.length > 0) o.recompose(keys);
+    ready = ready.filter((id) => !service.includes(id));
     if (ready.includes(CARD_TABLE)) {
       end(CARD_TABLE, null);
       delete placed[CARD_TABLE];
@@ -138,7 +141,7 @@ export function startInstalls(o: {
           if (begun.has(id)) {
             if (!job || job.state === 'failed') end(id, job ?? null);
             else if (job.state !== 'done') now[id] = job;
-            else if (isServiceComponent(id)) drop(id);
+            else if (isServiceComponent(id)) finish([id]);
             else if (!placed[id]) {
               finishedByRead.add(id);
               place(id, job.version);
@@ -153,7 +156,7 @@ export function startInstalls(o: {
             begun.add(id);
             now[id] = job;
           } else if (copy && (!offer || offer.version === copy.version)) {
-            if (isServiceComponent(id)) drop(id);
+            if (isServiceComponent(id)) finish([id]);
             else {
               place(id, copy.version);
               stored.push(id);

@@ -602,6 +602,7 @@
     "voiceInlineSounds": "笑い声 ため息 せき Breeze 音声",
     "svc_tts": "tts TTS ボイス 音声サービス GPT-SoVITS API OpenAI URL ローカル コマンド 詳細設定 ログ トークン API Key テスト",
     "svc_motion": "Kimodo モーション URL ローカル コマンド 詳細設定 ログ 内蔵 インストール ダウンロード 削除",
+    "motionModel": "モーション モデル ARDY HY-Motion 混元 変更 メモリ 速度",
     "motionBackend": "モーション 生成 会話 motion generated",
     "motionSteps": "モーション 生成 ステップ ノイズ除去 細かさ 速度 steps",
     "motionTextWeight": "モーション 生成 説明 強さ 忠実",

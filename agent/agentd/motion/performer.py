@@ -138,6 +138,13 @@ class Performer:
                 self._ended = Ended(self._ended.off + 1, self._ended.hidden)
                 self._stop_automatic()
 
+    def renew(self):
+        """The installed service, another motion model chosen, starts again with it at the next request."""
+        self.installed.let_go()
+        with self._fit_lock:
+            self._retargets = {}
+            self.client.forget(self._service_url)
+
     def show(self, visible):
         """True the first time she is shown and when she returns."""
         with self._lock:
@@ -375,7 +382,8 @@ class Performer:
                 checks.append("low_end")
             if not checks or left() < 1.2 * took:
                 break
-            if "stage" in checks and constraints is None:
+            declared = self.client.capabilities(self.service_url)
+            if "stage" in checks and constraints is None and declared.get("root", True):
                 way = None if stage is None else stages.way_for(stage, tracks["path"], " ".join(p for p, _ in sent))
                 if way is None:
                     break
@@ -387,7 +395,7 @@ class Performer:
                     constraints["root"].append({"t": t, "x": x, "z": z})
             elif "stage" not in checks and "low_end" in checks and RISE not in sent \
                     and sum(s for _, s in sent) + RISE[1] <= catalog.MAX_LENGTH \
-                    and len(sent) < self.client.capabilities(self.service_url).get("segments", 1):
+                    and len(sent) < declared.get("segments", 1):
                 sent = [*sent, RISE]
             else:
                 seed = secrets.randbelow(2**31 - 1)

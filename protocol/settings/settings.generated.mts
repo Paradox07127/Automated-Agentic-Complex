@@ -580,6 +580,20 @@ const TABLE = [
     "live": "agentd"
   },
   {
+    "key": "motion_model",
+    "id": "motionModel",
+    "page": "features/create",
+    "kind": "dropdown",
+    "options": [
+      "ardy",
+      "hymotion-lite",
+      "hymotion"
+    ],
+    "default": "ardy",
+    "restart": "none",
+    "live": "agentd"
+  },
+  {
     "key": "motion_steps",
     "id": "motionSteps",
     "page": "features/create",

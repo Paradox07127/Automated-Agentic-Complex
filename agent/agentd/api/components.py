@@ -1,6 +1,6 @@
 from components.index import DOWNLOAD_FIELDS
 from mocap.installed import COMPONENT as MOCAP
-from motion.installed import COMPONENT as MOTION
+from motion.installed import COMPONENT as MOTION, WEIGHTS
 
 
 def show(h, code=200):
@@ -13,7 +13,7 @@ def show(h, code=200):
 
 def _release(server, component):
     """What stops the service that runs from the files of component, None for another component."""
-    service = {MOCAP: server.mocap, MOTION: server.motion}.get(component)
+    service = {MOCAP: server.mocap, **dict.fromkeys((MOTION, *WEIGHTS.values()), server.motion)}.get(component)
     return service.installed.let_go if service is not None and service.installed is not None else None
 
 

@@ -71,6 +71,51 @@ describe('settings › 服务 › 组件', () => {
     expect(install.mock.calls).toEqual([[id, {}]]);
   });
 
+  it('安装 lets the user pick the motion model by its time, memory and download, and brings the picked one with the component', async () => {
+    const { install } = await draw();
+    await act(async () => void fireEvent.click(within(row('动作组件')).getByRole('button', { name: '安装动作组件' })));
+    const dialog = screen.getByRole('dialog', { name: '安装动作组件？' }), models = () => within(dialog).getAllByRole('radio');
+    expect(models().map((m) => [m.getAttribute('aria-label'), m.getAttribute('aria-checked')])).toEqual([
+      ['ARDY 约 0.2 秒 2.3 GB 1.2 GB', 'true'], ['混元动作 1.0 Lite 约 1.6 秒 6.3 GB 7.6 GB', 'false'], ['混元动作 1.0 约 2.3 秒 7.2 GB 9.8 GB', 'false']]);
+    expect(dialog.textContent).not.toContain('欧盟');
+    await act(async () => void fireEvent.click(models()[2]!));
+    for (const text of ['欧盟、英国和韩国', '约 9.8 GB', 'Apple M5 Max']) expect(dialog.textContent).toContain(text);
+    expect(dialog.textContent).not.toContain('ARDY 来自 NVIDIA');
+    await act(async () => void fireEvent.click(within(dialog).getByRole('button', { name: '下载并安装' })));
+    expect(install.mock.calls).toEqual([['service.motion', {}], ['motion.hymotion', { motionModel: 'hymotion' }]]);
+  });
+
+  it('更换 downloads only the other model, and removing the one in use goes back to ARDY first', async () => {
+    const app = cardTable(null, []), [base, lite] = ['service.motion', 'motion.hymotion-lite'].map((id) => componentsBody().available.find((e) => e.id === id)!);
+    const stored = (e: typeof base) => ({ id: e!.id, version: e!.version, bytes: 1, platform: 'macos-arm64', broken: null });
+    app.body.available = [base!, lite!];
+    app.body.store.installed = [stored(base)];
+    native = { ...native, saved: { ...native.saved, motionSteps: 6 } };
+    const { install } = await draw(app), save = vi.spyOn(window.agenticComplex!.settings, 'save');
+    install.mockResolvedValue(null);
+    const pick = async (at: number) => {
+      await act(async () => void fireEvent.click(within(row('动作模型')).getByRole('button', { name: '更换动作模型' })));
+      const dialog = screen.getByRole('dialog', { name: '更换动作模型' });
+      await act(async () => void fireEvent.click(within(dialog).getAllByRole('radio')[at]!));
+      return dialog;
+    };
+    const dialog = await pick(2);
+    expect(within(dialog).getAllByRole('radio').map((m) => [m.getAttribute('aria-checked'), m.getAttribute('aria-disabled')])).toEqual([['true', null], ['false', null], ['false', 'true']]);
+    await act(async () => void fireEvent.click(within(dialog).getAllByRole('radio')[1]!));
+    await act(async () => void fireEvent.click(within(dialog).getByRole('button', { name: '下载并安装' })));
+    expect(install.mock.calls).toEqual([['motion.hymotion-lite', { motionSteps: '', motionModel: 'hymotion-lite' }]]);
+    app.body.store.installed.push(stored(lite));
+    await act(async () => void fireEvent.click(within(row('动捕组件')).getByRole('button', { name: '刷新' })));
+    await settle();
+    await act(async () => void fireEvent.click(within(await pick(1)).getByRole('button', { name: '使用' })));
+    await settle();
+    expect(row('动作模型').textContent).toContain('混元动作 1.0 Lite');
+    expect(save.mock.calls).toEqual([[{ motionSteps: '', motionModel: 'hymotion-lite' }]]);
+    await act(async () => void fireEvent.click(within(row('混元动作 1.0 Lite')).getByRole('button', { name: '移除混元动作 1.0 Lite' })));
+    await settle();
+    expect(row('动作模型').textContent).toContain('ARDY');
+  });
+
   it('更新 shows the shell\'s download with 取消, which says so and offers 更新 again', async () => {
     await draw();
     const table = row('牌桌素材');

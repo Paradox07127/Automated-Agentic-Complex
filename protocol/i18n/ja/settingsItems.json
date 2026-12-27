@@ -117,6 +117,7 @@
     "reply_language": "返答言語",
     "web_access": "オペレーターのインターネット接続を許可",
     "history_retention": "履歴の保存期間",
+    "motion_model": "モーションモデル",
     "motion_realtime": "会話中のリアルタイムモーション生成",
     "motion_steps": "ノイズ除去ステップ数",
     "motion_text_weight": "説明に従う度合い",
@@ -237,6 +238,11 @@
       "15": "15分後",
       "60": "1時間後",
       "never": "解放しない（常駐）"
+    },
+    "motion_model": {
+      "ardy": "ARDY",
+      "hymotion-lite": "HY-Motion 1.0 Lite",
+      "hymotion": "HY-Motion 1.0"
     },
     "voice_model_source": {
       "auto": "自動",

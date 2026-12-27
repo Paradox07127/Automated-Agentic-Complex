@@ -609,6 +609,7 @@
     "voiceInlineSounds": "sounds in speech laugh sigh cough Breeze voice",
     "svc_tts": "tts TTS voice voice service GPT-SoVITS API OpenAI URL local command advanced log token API Key test",
     "svc_motion": "Kimodo motion URL local command advanced log built in install download remove",
+    "motionModel": "motion model ARDY Hunyuan HY-Motion change graphics memory speed",
     "motionBackend": "motion generate chat motion generated",
     "motionSteps": "motion generate steps denoising detail speed",
     "motionTextWeight": "motion generate description prompt strength guidance",

@@ -305,3 +305,14 @@ for (const id of ['service.motion', 'service.mocap']) {
     assert.deepEqual([t.sent, t.state.shown], [[`install ${id} 1.2.0`], {}]);
   });
 }
+
+test('the motion model chosen with its download is used once that is installed, and agentd goes on', async () => {
+  const t = app([offer('motion.hymotion', '1.0')], () => {
+    assert.deepEqual(t.sent, ['install motion.hymotion 1.0']);
+    t.job('motion.hymotion', { state: 'done' });
+  }, { wishes: {}, config: {} });
+  await t.run();
+  t.installs.install('motion.hymotion', { motion_model: 'hymotion' });
+  await t.settled();
+  assert.deepEqual([t.sent, t.state.shown], [['install motion.hymotion 1.0', 'save {"motion_model":"hymotion"}', 'recompose motion_model'], {}]);
+});

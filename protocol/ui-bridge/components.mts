@@ -13,7 +13,10 @@ export const VOICE_ENGINE = 'voice.gsv';
 /** The services with 应用内置 and the component of each: shown on its service's card, not in 组件. agentd runs it straight from the store. */
 export const SERVICE_COMPONENT = { motion: 'service.motion', mocap: 'service.mocap' } as const satisfies Partial<Record<ServiceId, string>>;
 export type AppService = keyof typeof SERVICE_COMPONENT;
-export const isServiceComponent = (id: string): boolean => Object.values<string>(SERVICE_COMPONENT).includes(id);
+
+/** The motion models of the setting `motion_model` that service.motion itself does not hold, and the component of each; agentd's motion/installed.py WEIGHTS. */
+export const MOTION_WEIGHTS = { 'hymotion-lite': 'motion.hymotion-lite', hymotion: 'motion.hymotion' } as const;
+export const isServiceComponent = (id: string): boolean => Object.values<string>({ ...SERVICE_COMPONENT, ...MOTION_WEIGHTS }).includes(id);
 
 /** `broken`: null, or why the store directory does not hold it (`missing`, `manifest`, `manifest:<field>`); the other fields are null then. */
 export interface WireInstalledComponent {

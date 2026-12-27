@@ -16,13 +16,26 @@ It needs a motion generation component, which you install with one click in the 
 
 1. In [Features › Motion Generation](app:features/plugins.motion_generation), click "Turn On". It takes effect at once.
 2. In [Motion Generation Service](app:features/svc_motion), the connection mode is "Built-In" by default. On the "Motion Generation Component" row, click "Install".
-3. Read the notes that pop up, and click "Install".
+3. Pick a motion model, read the notes, and click "Install".
 4. When it's installed, click "Test Connection". It really generates a short motion. When you see "Passed" and the generation time, you're done. The first time takes longer, as the models must load.
 
 | Computer | Requirements |
 | --- | --- |
 | Mac | Apple silicon |
 | Windows | NVIDIA graphics card, driver 580 or newer |
+
+You can pick one of three motion models. When you install, each one shows how long 4 seconds of motion take, how much memory it uses (graphics memory on Windows) and how much it downloads:
+
+| Motion model | What it's like |
+| --- | --- |
+| ARDY | The fastest and the lightest; it can follow a route across the desktop; reads Chinese, Japanese and English |
+| HY-Motion 1.0 Lite | Slower than ARDY and uses more memory; reads Chinese and English |
+| HY-Motion 1.0 | The slowest of the three and uses the most memory; reads Chinese and English |
+
+To change it later, click "Change" on the "Motion Model" row. A model that's already installed is used at once; another one is downloaded first. You can remove an HY-Motion model you don't use on its own row.
+
+> [!NOTE]
+> HY-Motion is from Tencent. Its license doesn't cover the EU, the UK or South Korea, so it can't be used there, and the motions it makes can't be used to train other models. It can't follow a route: walks across the desktop keep using the original walking motions.
 
 The download size and the space it takes are shown when you install. The models and software packages come from their publishers’ own addresses (Hugging Face, GitHub, PyTorch and the Python package index). The download is large, so check your network and disk space first; while it installs, it needs extra free space for a short time, at most as much as the download. You can click "Cancel" while it downloads. If it doesn't install, the row says why; click "Install" to try again, and what was downloaded is not downloaded again.
 
@@ -172,4 +185,4 @@ After the text model is released, the next new description has to load it again 
 
 ## Connect another motion model
 
-Any service that answers in the same format works; see [External Motion Generation Service](../../architecture/motion-provider.en.md) for the format. The service in the repository uses ARDY by default and also supports Kimodo.
+Any service that answers in the same format works; see [External Motion Generation Service](../../architecture/motion-provider.en.md) for the format. The service in the repository uses ARDY by default and also supports Kimodo and HY-Motion.

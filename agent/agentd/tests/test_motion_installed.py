@@ -12,7 +12,7 @@ from components.index import Index
 from components.store import Store
 from infra.platform import COMPONENT_PLATFORM
 from infra.service_http import ServiceError
-from motion.installed import COMPONENT, OLDEST, InstalledProvider, Server
+from motion.installed import COMPONENT, OLDEST, WEIGHTS, InstalledProvider, Server
 from motion.performer import Performer
 
 # Prints the line motion/server.py prints once it listens. It takes a moment to start and to generate.
@@ -20,12 +20,14 @@ SCRIPT = """import argparse, http.server, io, json, pathlib, time, zipfile
 p = argparse.ArgumentParser()
 p.add_argument('--port', type=int)
 p.add_argument('--token-file', type=pathlib.Path)
+p.add_argument('--backend')
+p.add_argument('--hymotion')
 args, _ = p.parse_known_args()
 token = args.token_file.read_text(encoding='utf-8')
 time.sleep(0.3)
 class H(http.server.BaseHTTPRequestHandler):
     def do_GET(self):
-        body = json.dumps({'ok': True, 'format': 'endfield-soma30-npz/v1', 'model': 'ARDY-test', 'capabilities': {'segments': 4, 'max_seconds': 10},
+        body = json.dumps({'ok': True, 'format': 'endfield-soma30-npz/v1', 'model': f'{args.backend}-test {pathlib.Path(args.hymotion or ".").parent.parent.name}'.strip(), 'capabilities': {'root': args.hymotion is None, 'segments': 4, 'max_seconds': 10},
                            'parameters': {'steps': {'min': 1, 'max': 10, 'default': 8}}, 'joints': []}).encode()
         if self.path == '/v1/generate':
             self.rfile.read(int(self.headers['Content-Length']))
@@ -52,7 +54,8 @@ class InstalledMotionTest(base.MotionCase):
         self.store = self.server.component_store = Store(self.state / "components")
         self.server.component_index = Index(None)
         (self.state / "server.py").write_text(SCRIPT, encoding="utf-8")
-        self.installed = Server(self.state / "run", lambda: self.store.payload(COMPONENT, OLDEST), self.state / "server.py")
+        self.installed = Server(self.state / "run", lambda: self.store.payload(COMPONENT, OLDEST), self.state / "server.py",
+                                lambda: self.settings.model, self.store.payload)
         self.addCleanup(self.installed.close)
         self.provider = InstalledProvider(self.installed)
         self.provider.skeleton = lambda url, token: {}
@@ -125,9 +128,30 @@ class InstalledMotionTest(base.MotionCase):
             self.server.motion.clock = lambda: clock() + seconds
         with mock.patch.object(self.server.motion, "_start_service", slow_start):
             status, tested = self.request("POST", "/motion/test", {})
-        self.assertEqual((status, tested["ok"], tested.get("model")), (200, True, "ARDY-test"), tested)
+        self.assertEqual((status, tested["ok"], tested.get("model")), (200, True, "ardy-test"), tested)
         self.assertIsNotNone(self.installed.status().server_pid)
         self.assertEqual(self.request("GET", "/motion/settings")[1]["ranges"]["steps"]["max"], 10)
         self.assertEqual(self.request("POST", "/components/remove", {"id": COMPONENT})[0], 200)
         self.assertEqual((self.installed.status().server_pid, self.store.installed()), (None, []))
         self.assertEqual(self.request("POST", "/motion/test", {}), (200, {"ok": False, "reason": "no_service"}))
+
+    def test_another_motion_model_runs_once_its_own_component_is_there_and_makes_no_motion_along_a_route(self):
+        self.install()
+        self.server.motion = Performer(self.settings, lambda *args: None, lambda: base.fixture_package(self.state / "pkg"),
+                                       self.state / "cache", offer=lambda spec: (True, None), client=self.provider,
+                                       retarget=base.FakeRetarget, installed=self.installed, service_url=COMPONENT)
+        asked = lambda: self.request("POST", "/motion/test", {})[1]  # noqa: E731
+        route = lambda: self.provider.generate(COMPONENT, None, [("walks", 2.0)], timeout=10, constraints={"root": []})  # noqa: E731
+        self.assertEqual(asked()["model"], "ardy-test")
+        self.assertTrue(route())
+        self.settings.model = "hymotion"
+        self.server.motion.renew()
+        self.assertEqual(asked(), {"ok": False, "reason": "no_service"})
+        weights = WEIGHTS["hymotion"]
+        (self.store.root / weights / "1.0/payload").mkdir(parents=True)
+        (self.store.root / "installed.json").write_text(json.dumps({COMPONENT: OLDEST, weights: "1.0"}), encoding="utf-8")
+        self.assertEqual(asked()["model"], f"hymotion-test {weights}")
+        with self.assertRaisesRegex(ServiceError, "unsupported_constraints"):
+            route()
+        self.assertEqual(self.request("POST", "/components/remove", {"id": weights})[0], 200)
+        self.assertIsNone(self.installed.status().server_pid)

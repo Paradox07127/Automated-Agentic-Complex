@@ -23,6 +23,8 @@ const AVAILABLE: readonly WireComponentEntry[] = [
   entry({ id: 'voice.gsv', version: '1.1.0', kind: 'engine', title: 'GPT-SoVITS 引擎', bytes: 398_458_880 }),
   entry({ id: 'props.cardtable', version: '1.2.0', kind: 'weights', title: '牌桌素材', bytes: 31_457_280 }),
   entry({ id: 'service.motion', version: '1.2', kind: 'engine', title: 'Motion generation service', bytes: 1_255_000_000, installed_bytes: 2_200_000_000 }),
+  entry({ id: 'motion.hymotion-lite', version: '1.0', kind: 'weights', title: 'HY-Motion 1.0 Lite', bytes: 6_957_035_390, installed_bytes: 6_957_035_390 }),
+  entry({ id: 'motion.hymotion', version: '1.0', kind: 'weights', title: 'HY-Motion 1.0', bytes: 9_285_206_366, installed_bytes: 9_285_206_366 }),
   entry({ id: 'service.mocap', version: '1.0', kind: 'engine', title: 'Motion capture service', bytes: 238_738_605, installed_bytes: 573_000_000 }),
   entry({ id: 'engine.mocap', version: '2.0.0', kind: 'engine', title: 'Video Mocap Engine', bytes: 1_288_490_188 }),
   entry({ id: 'runtime.cuda', version: '12.4', kind: 'runtime', title: 'CUDA Runtime', bytes: 2_147_483_648, revoked: '签名密钥已轮换', installable: false }),
@@ -30,7 +32,7 @@ const AVAILABLE: readonly WireComponentEntry[] = [
 
 /** GET /components: the index read at 11:20 local, the voice engine's update at 42 % and the mocap engine's install failed. */
 export function componentsBody(): WireComponents {
-  const demo = hashQuery().get('demo'), services = AVAILABLE.filter((e) => isServiceComponent(e.id));
+  const demo = hashQuery().get('demo'), services = AVAILABLE.filter((e) => isServiceComponent(e.id) && e.kind === 'engine');
   return {
     store: { installed: demo !== 'service-installed' ? [] : services.map((e) => ({ id: e.id, version: e.version, bytes: e.installed_bytes, platform: e.platform, broken: null })) },
     index: { state: 'ready', reason: null, at: '2026-12-04T03:20:00Z', url_set: true },
