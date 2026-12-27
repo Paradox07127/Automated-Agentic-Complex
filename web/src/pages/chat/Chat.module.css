@@ -80,7 +80,7 @@
   flex-wrap: wrap;
   justify-content: center;
   gap: 8px;
-  margin: 24px 0 0;
+  margin: 14px 0 0;
 }
 
 /* FriendDialogueSendArea (.c-in): the send band across the plate's foot, a 30 % white hairline on its top edge. */
@@ -94,16 +94,19 @@
   border-top-color: var(--ef-k-b12);
 }
 
-/* No conversation at all: one centered empty state. */
-.empty {
-  position: relative;
-  display: flex;
-  flex: 1;
-  justify-content: center;
-  padding: 18vh var(--msg-pad) 24px;
+/* Nothing said, or nobody to talk to: the empty page takes the whole plate. */
+.empty,
+.tips,
+.msgs > div:has(> :is(.empty, [data-stub='PageEmpty']):only-child) {
+  display: grid;
+  min-height: 0;
 }
 
-.tips {
-  position: relative;
+.empty {
+  flex: 1;
+}
+
+.msgs > div:has(> :is(.empty, [data-stub='PageEmpty']):only-child) {
+  height: 100%;
 }
 

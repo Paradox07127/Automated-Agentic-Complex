@@ -22,6 +22,7 @@ import { Btn, Menu, ReadIssue, Skel, type MenuItem } from '../../ui';
 import { TimeMark } from '../../ui/game';
 import { navigate } from '../../shell/nav';
 import { createChatActions, type StopTarget } from './actions';
+import { ChatEmpty } from './ChatEmpty';
 import { CharTabs } from './CharTabs';
 import { ChatApproval, ChatQuestion } from './ChatApproval';
 import { PageHeaderSlot } from '../../shell/headerSlot';
@@ -29,8 +30,8 @@ import { Composer } from './Composer';
 import { DeleteCard, SwapCard, type SwapAsk } from './ConvDialogs';
 import { ConvList } from './ConvList';
 import { LiveTail } from './LiveTail';
-import { Examples, MessageList, timeLine, useOneTabStop, walkLines } from './MessageList';
-import { ChatEmpty, useChatMotion } from './motion';
+import { MessageList, timeLine, useOneTabStop, walkLines } from './MessageList';
+import { useChatMotion } from './motion';
 import { RosterEnd } from './RosterEnd';
 import { runEndLabel } from './stream';
 import { kernelState, useCharacters, useChatTasks, useConversations, useConvOwner, usePiKeyMissing, usePresent, useRuntime, useTurns, type ChatCharacter } from './useChatData';
@@ -422,9 +423,7 @@ export function ChatPage() {
         }}>{motion.node}
         {current && !empty && <SnsHead title={current.title} meta={t('head.meta', { name: roleName, count: current.turn_count })} menu={<Menu look="dots" align="right" size="disc" label={t('topics.manage', { title: current.title })} items={manageItems(current)} />} />}
         {fresh && replies.length === 0 ? (
-          <ChatEmpty>
-            <Examples onPick={(text) => setDraft({ text, topic: slot })} />
-          </ChatEmpty>
+          <ChatEmpty onPick={(text) => setDraft({ text, topic: slot })} />
         ) : (
           <div className={styles.msgs} ref={scroller} data-g="messages" role="log" aria-label={t('page.messages')} tabIndex={0} onKeyDown={walkLines}>
             <div>{body}</div>

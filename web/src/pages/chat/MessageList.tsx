@@ -3,10 +3,9 @@ import { useTranslation } from 'react-i18next';
 import type { Message } from '../../domain';
 import { formatClock } from '../../../../protocol/ui-bridge/time.mts';
 import i18next, { intlLocale } from '../../i18n';
-import { Btn } from '../../ui';
 import { TimeMark } from '../../ui/game';
+import { ChatEmpty } from './ChatEmpty';
 import { TextMessage, type TextMessageProps } from './TextMessage';
-import styles from './Chat.module.css';
 import msg from './Messages.module.css';
 
 /** Quiet before a message that puts a time line above it; the page draws the first one. */
@@ -22,22 +21,6 @@ export function timeLine(at: number, nowDay: string) {
 const TimeLine = memo(function TimeLine({ at, nowDay }: { at: number; nowDay: string; lang: string }) {
   return <TimeMark>{timeLine(at, nowDay)}</TimeMark>;
 });
-
-const EXAMPLES = ['morning', 'tired', 'dinner'] as const;
-
-/** Example lines for a conversation with nothing in it yet; a click puts one in the composer. */
-export function Examples({ onPick }: { onPick: (text: string) => void }) {
-  const { t } = useTranslation('chat');
-  return (
-    <div className={styles.examples}>
-      {EXAMPLES.map((id) => (
-        <Btn key={id} size="sm" variant="secondary" onClick={() => onPick(t(`examples.${id}`))}>
-          {t(`examples.${id}`)}
-        </Btn>
-      ))}
-    </div>
-  );
-}
 
 const LINE = '[data-bub][tabindex]';
 const KEY = 'button:not(:disabled), a[href]';
@@ -126,7 +109,7 @@ function Day({ rows, children }: { rows: number; children: ReactNode }) {
 export function MessageList(p: MessageListProps) {
   const { t, i18n } = useTranslation(['chat', 'common']);
   const { messages, roleName, roleId, headUrl, onQuote, onOpenTrace } = p;
-  if (messages.length === 0 && p.onExample) return <Examples onPick={p.onExample} />;
+  if (messages.length === 0 && p.onExample) return <ChatEmpty onPick={p.onExample} />;
 
   const nowDay = new Date(p.now).toDateString();
   const lastReply = messages.findLastIndex((m) => m.kind === 'ai');

@@ -118,7 +118,9 @@
   "examples": {
     "morning": "Good morning!",
     "tired": "I’m a bit tired today. Keep me company?",
-    "dinner": "Help me decide what to have for dinner"
+    "dinner": "Help me decide what to have for dinner",
+    "none": "Nothing Said Yet",
+    "desc": "Say something, or start with one of these"
   },
   "turn": {
     "state": {

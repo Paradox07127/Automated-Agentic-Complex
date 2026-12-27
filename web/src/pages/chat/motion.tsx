@@ -1,8 +1,7 @@
-// SNS chat motion: game clips of the contact panel (snsFriendIn, the contact cell's in and selected frame, dialog change, the empty dialog) and of message rows (snsCellIn).
-import { useRef, useState, type ReactNode, type RefObject } from 'react';
+// SNS chat motion: game clips of the contact panel (snsFriendIn, the contact cell's in and selected frame, dialog change) and of message rows (snsCellIn).
+import { useRef, useState, type RefObject } from 'react';
 import { gameClips, type GameClip } from '../../design/gameClips.generated';
 import { useGameClip } from '../../ui';
-import chat from './Chat.module.css';
 
 /** snsCellIn on a message row: the cell's fade, and its body's 11 px slide moved onto the whole row. */
 const ROW_IN: GameClip = {
@@ -35,17 +34,4 @@ export function useChatMotion(conv: string | null) {
   if (seen.conv !== conv) setSeen({ conv, switched: seen.switched || seen.conv != null });
   const node = seen.switched && conv != null ? <Play key={conv} clip={gameClips.snsDialogChange} root={ref} /> : null;
   return { ref, node };
-}
-
-/** No conversation: snsEmptyIn's tips bar around the empty state. */
-export function ChatEmpty({ children }: { children: ReactNode }) {
-  const ref = useRef<HTMLDivElement>(null);
-  useGameClip(gameClips.snsEmptyIn, ref, { autoplay: true });
-  return (
-    <div ref={ref} className={chat.empty}>
-      <div className={chat.tips} data-g="tips">
-        {children}
-      </div>
-    </div>
-  );
 }
