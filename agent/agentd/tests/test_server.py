@@ -1343,7 +1343,9 @@ class ContextEditTest(ObservedCase):
                 conn, response = self.open_feed()
                 self.start_line("说个长的")
                 self.assertEqual(self.next_event(response)["event"], "turn_accepted")
-                self.next_event(response)
+                # A feed notification can precede the model receiving the context we are about to delete.
+                self.assertTrue(support.wait_for(lambda: self.server.mouth.calls, timeout=support.HANG))
+                self.assertIn(f"正文 {path}", self.server.mouth.calls[0][1])
                 self.assertEqual(self.request("DELETE", path)[0], 200)
                 events = self.lines_until_final(response)
                 conn.close()
