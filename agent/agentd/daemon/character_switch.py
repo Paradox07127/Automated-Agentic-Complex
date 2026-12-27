@@ -55,21 +55,33 @@ class CharacterSwitchMixin:
         library = self.characters.catalog and self.characters.library()
         if library is None or not (folder := library.root / ".uninstall-cleanup").exists():
             return
-        try:
-            current = library.snapshot()
-        except (OSError, ValueError):
-            return
-        if current["revision"] < 1 or current["unread"]:  # a catalog that is gone or damaged does not say she was removed
-            return
         state_dir = os.path.normcase(str(self.state_dir.resolve()))
-        installed = {entry["id"] for entry in current["characters"]}
+        installed = None
         for path in folder.glob("character-*.json"):
-            record, cid = read_json(path), path.stem.removeprefix("character-")
-            if record.get("state_dir") != state_dir:
+            try:
+                record = read_json(path)
+            except ValueError as error:
+                LOG.warning("Cannot read removal record %s: %s", path, error)
                 continue
-            if record.get("stage") in ("facts", "state") and ID.fullmatch(cid) and cid not in installed \
-                    and self.forget_character(cid)[0] != 200:
-                return
+            cid = path.stem.removeprefix("character-")
+            if not isinstance(record, dict) or record.get("state_dir") != state_dir \
+                    or record.get("stage") not in ("facts", "state") or not ID.fullmatch(cid):
+                continue
+            if installed is None:
+                try:
+                    current = library.snapshot()
+                except (OSError, ValueError) as error:
+                    LOG.warning("Cannot check removed characters: %s", error)
+                    current = None
+                if current is None or current["revision"] < 1:
+                    if self.memory.ids("all", CHARACTER_OWNER_PREFIX + cid):
+                        return False
+                    continue
+                if current["unread"]:  # she may still be installed, but her unreadable entry cannot run a job
+                    return
+                installed = {entry["id"] for entry in current["characters"]}
+            if cid not in installed and self.forget_character(cid)[0] != 200:
+                return False
             path.unlink()
         with suppress(OSError):
             folder.rmdir()

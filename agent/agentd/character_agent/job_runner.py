@@ -60,7 +60,7 @@ class JobRunner:
             if self.controller.jobs.stopped.is_set(): raise RuntimeError('scheduler_closed')  # the event comes again at the next start
             try: return self.resume_job(job['job_id'])
             except ValueError as refused:  # it cannot go on: what it did is told as its end
-                if str(refused) == 'plugin_off': raise  # the event comes again once tasks are on
+                if str(refused) in ('plugin_off', 'deletion_pending'): raise  # replay when work can start
         kind = {'succeeded': 'job_done', 'failed': 'job_failed'}.get(event['state'])
         if kind and self.server.behavior is not None:
             self.server.behavior.event(kind)
@@ -119,8 +119,7 @@ class JobRunner:
     def hand_over(self, title, *, engine, folder, instruction, user_request, mode, changes_files, cwd_from, source_run_id, character_id, shown):
         """A job for the user's own Claude Code or Codex. mode: what the user lets it do in this folder, None to ask them on a card, which
         offers writing first for work that changes_files."""
-        if not self.controller.takes_work: raise ValueError('plugin_off')
-        jobs, source = self.controller.jobs, self.store.get(source_run_id)
+        jobs, source = self.controller.require_jobs(), self.store.get(source_run_id)
         payload = {'engine': engine, 'folder': folder, 'instruction': instruction, 'user_request': user_request, 'mode': mode,
                    'changes_files': changes_files, 'cwd_from': cwd_from, 'source_run_id': source_run_id, 'character_id': character_id}
         if shown is not None: payload['shown'] = shown
@@ -201,7 +200,7 @@ class JobRunner:
 
     def may_work_in(self, folder, mode):
         """Raises when a coding engine she handed work to may not go on in folder."""
-        if not self.controller.takes_work: raise ValueError('plugin_off')
+        self.controller.require_jobs()
         if not self.lets_work_in(folder, mode): raise ValueError('scope_revoked')
 
     def lets_work_in(self, folder, mode):
@@ -381,8 +380,7 @@ class JobRunner:
 
     def resume_job(self, ident, *, text='', meant='', said_in=None, shown=None, files=None):
         """The job goes on, on the engine set now."""
-        jobs = self.controller.jobs
-        if not self.controller.takes_work: raise ValueError('plugin_off')
+        jobs = self.controller.require_jobs()
         job = jobs.store.get(ident, private=True)
         if job is None: raise ValueError('unknown_job')
         if (job['payload'] or {}).get('engine'):

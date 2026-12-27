@@ -16,6 +16,16 @@ class MemorySyncMixin:
             self._delete_derived(episodes)
         if pending := self.memory.pending_erasures():
             self._memories_changed(pending, reason=reason)
+        if self.jobs_held:
+            with self._switch_lock:
+                if not self.jobs_held or self.closing:
+                    return
+                if self.finish_removals() is False:
+                    return False
+                self.jobs_held = False
+                if "finish_erasures" in self.degraded:
+                    self.degraded.remove("finish_erasures")
+                self.character_agent.job_runner.start()
 
     def forget_said(self):
         """Something she knew or saw is gone or excluded: no line of her own that waits, and no model, takes up her words of

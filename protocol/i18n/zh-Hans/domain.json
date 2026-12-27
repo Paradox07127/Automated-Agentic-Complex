@@ -39,6 +39,7 @@
       "output_truncated": "回复长度超出模型输出上限已被截断，请分段生成或更换输出上限更高的模型",
       "version_conflict": "该记录已更新，请刷新后重试",
       "job_not_resumable": "该任务当前状态不支持继续，请刷新状态后重试",
+      "deletion_pending": "还在删除数据，请等删除完成后再试",
       "busy": "{{ta}}正在执行中，请先停止当前轮次",
       "archived": "请先从归档中恢复该话题",
       "conversation_not_active": "请先在对话页打开这个话题，再继续",

@@ -189,6 +189,39 @@ class AgentItemStreamTests(unittest.TestCase):
         self.assertNotIn('Private itinerary', str(self.server.trace.turn(trace, with_text=True)))
         self.assertTrue(self.server.runs.get('run')['delivery_revoked'])
 
+    def test_the_next_reply_finishes_deleting_chat_and_starts_waiting_work(self):
+        s, jobs = self.server, self.controller.jobs
+        fact = self.observed_fact()
+        self.frames = [{'type': 'result', 'success': True, 'text': 'Private itinerary'}]
+        self.deliver()
+        s.memory.delete_derived([7])
+        s.jobs_held = True
+        job = jobs.store.submit('Other work', {})
+        with patch.object(s.history, 'retract', side_effect=sqlite3.OperationalError('busy')), self.assertRaises(sqlite3.OperationalError):
+            s._finish_erasures()
+        self.assertEqual(jobs.store.get(job['job_id'])['state'], 'queued')
+        self.assertIn(fact, s.memory.pending_erasures())
+        self.frames = [{'type': 'result', 'success': True, 'text': 'Next'}]
+        def execute(job, cancel):
+            return {'job_state': 'succeeded', 'reply': str(s.window())}
+        with patch.object(jobs, 'execute', execute):
+            self.deliver(run='next')
+            self.assertTrue(wait_for(lambda: jobs.store.get(job['job_id'])['state'] == 'succeeded'))
+            self.assertNotIn('Private itinerary', jobs.store.get(job['job_id'])['result']['reply'])
+
+    def test_work_refused_during_deletion_says_why(self):
+        from character_agent.services.orchestration import OrchestrationTurn
+
+        self.server.jobs_held = True
+        turn = OrchestrationTurn(self.controller, 'Plan the trip', {}, self.server.character, None, 'run')
+        turn.open(lambda: True)
+        with self.subTest('chat'):
+            self.assertEqual(turn.call('work_start', {'title': 'Plan', 'instruction': 'Plan the trip'}),
+                             {'error': {'code': 'deletion_pending'}})
+        with self.subTest('task list'):
+            self.assertEqual(fetch(self.server, 'POST', '/work', {'title': 'Plan', 'text': 'Plan the trip'}),
+                             (409, {'error': 'deletion_pending'}))
+
     def test_a_failed_trace_cleanup_is_retried_before_the_next_reply(self):
         self.observed_fact()
         self.frames = [{'type': 'result', 'success': True, 'text': 'Private itinerary'}]
@@ -197,6 +230,7 @@ class AgentItemStreamTests(unittest.TestCase):
         with patch.object(s.trace, 'forget', side_effect=sqlite3.OperationalError('busy')), self.assertLogs('daemon.memory_sync'):
             s._forget_derived([7])
         self.assertEqual(s.window(), [])
+        s.memory.clear()
         self.frames = [{'type': 'result', 'success': True, 'text': 'Next'}]
         self.deliver(run='next')
         self.assertNotIn('Private itinerary', str(s.trace.turn(trace, with_text=True)))

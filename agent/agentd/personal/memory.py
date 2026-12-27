@@ -466,7 +466,11 @@ class Memory:
         where, args = _clears(scope, owner)
         with self.forgetting(), self.lock, self.db:
             rows = self.db.execute(f"SELECT fact_id, MAX(state = 'active') FROM facts{where} GROUP BY fact_id", args).fetchall()
+            pending = set(self.pending_erasures())
             for fact_id, _ in rows:
+                if fact_id in pending:
+                    self.db.execute("UPDATE memory_settings SET value = ? WHERE key = ?",
+                                    (json.dumps(self.lines(fact_id)), PENDING_ERASURE + fact_id))
                 self._retire(fact_id)
             if rows:
                 self._forget_prompts()

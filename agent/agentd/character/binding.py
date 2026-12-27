@@ -94,13 +94,14 @@ def _saved_file(path):
 
 
 def forget_user_titles(state_dir):
-    """Deletes the names for the user that drop_user_titles() keeps."""
+    """Deletes the names for the user that drop_user_titles() keeps. False if the file remains unread."""
     path = Path(state_dir) / FILE
-    saved, _ = _saved_file(path)
+    saved, unreadable = _saved_file(path)
     if saved:
         characters = {cid: {key: value for key, value in _untitled(record).items() if key != "user_title"} if isinstance(record, dict) else record
                       for cid, record in saved["characters"].items()}
         atomic_write_json(path, {**saved, "characters": characters})
+    return not unreadable
 
 
 class Bindings:

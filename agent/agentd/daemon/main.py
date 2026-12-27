@@ -193,6 +193,7 @@ def run(args, secret_store, stages):
         "session_id": None, "detail": None, "origin": None})
     start_observation.start_capture(server, args, store_db)
     server.timed_held = True
+    server.jobs_held = True
     server.timed = Timed(store_db, changed=lambda: server.feed.publish("timed", {}))
     enter("character_agent")
     start_agent.start(server, args, store_db, secret_store, enter)
@@ -206,10 +207,9 @@ def run(args, secret_store, stages):
     enter("recovery")
     if plugins.on("personal_agent"):
         start_optional(server, "tell_cut_off", server.tell_cut_off)  # once the voice is set up, so its announcements can be spoken
-    server.timed_held = False
     enter("memory")
-    start_optional(server, "finish_removals", server.finish_removals)
     start_optional(server, "finish_erasures", server._finish_erasures)
+    server.timed_held = False
     if light:
         start_optional(server, "memory_pipeline", server.character_agent.memory_pipeline.start)
     if plugins.on("daily_brief"):

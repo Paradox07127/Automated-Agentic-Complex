@@ -15,6 +15,7 @@ class TimedMixin:
     """What her one list of later things does when its time comes, and how it is changed."""
     _later = ()  # (seq, {id: revision}) of due reminders to say once the dance, or the user's words and her answer, end
     timed_held = False  # while agentd starts: a replayed job can make work due before anything can be said
+    jobs_held = False  # until startup has finished deleting what a job could read
 
     def _timed_waiting(self):
         timed = self.timed
@@ -31,7 +32,7 @@ class TimedMixin:
             return
         controller = self.character_agent
         # With its plug-in on, work waits for the program that does it.
-        items, missed, work = self.timed.due(not plugins.on("personal_agent") or controller.jobs is not None)
+        items, missed, work = self.timed.due(not plugins.on("personal_agent") or controller.jobs is not None and not self.jobs_held)
         words = self._headlines()
         for item in missed:
             self._announce_reminders("reminder_missed", RESULT, words["missed_time"].format(

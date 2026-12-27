@@ -40,6 +40,7 @@ def probe():
     from observation import summary
     from personal.memory import Memory
     from personal.timed import merge
+    from traces.trace_store import TraceStore
     from voice.breeze_models import BreezeModels
     from support import fetch
 
@@ -227,6 +228,8 @@ def probe():
     def bind(server):
         server.server_port = server.server_address[1]
 
+    if os.environ.get("TEST_TRACE_BUSY"):
+        patch.object(TraceStore, "forget", side_effect=sqlite3.OperationalError("busy")).start()
     with patch.object(AgentdServer, "server_bind", bind), patch.object(AgentdServer, "server_activate"), \
             patch.object(AgentdServer, "serve_forever", serve), patch.object(AgentdServer, "shutdown"), \
             patch.object(DiscoveryService, "_local_candidates", candidates), \
@@ -255,6 +258,83 @@ class PluginStartupTest(unittest.TestCase):
         self.assertNotIn("Exception in thread", result.stderr)
         self.assertNotRegex(result.stderr, "stack: .* not read")
         return json.loads(next(line[9:] for line in result.stdout.splitlines() if line.startswith("snapshot ")))
+
+    def test_queued_work_waits_for_character_and_observation_deletions(self):
+        from character_agent.services.jobs import JobStore
+        from personal.memory import Memory
+
+        with tempfile.TemporaryDirectory() as directory:
+            state = Path(directory) / "state"
+            state.mkdir()
+            catalog = Path(directory) / "current.json"
+            catalog.write_text("{", encoding="utf-8")
+            record = catalog.parent / ".uninstall-cleanup/character-aster.json"
+            record.parent.mkdir()
+            record.write_text(json.dumps({"stage": "facts", "state_dir": os.path.normcase(str(state.resolve()))}), encoding="utf-8")
+            flags = "--plugin-on", "light_ai", "--plugin-on", "personal_agent", "--character-catalog", str(catalog)
+            with contextlib.closing(open_store(state / "agentd.sqlite")) as db:
+                memory = Memory(db)
+                hers = memory.add("private", "asserted_by_user", owner="aster")
+                fact = memory.add("trip", "observed_context", evidence=["episode:7"])
+                memory.record_uses([(fact, 1)], "trip-plan", "mentioned")
+                memory.delete_derived([7])
+                job = JobStore(memory).submit("trip", {"user_request": "plan"}, source_turn_id="trip-plan")
+            self.snapshot(*flags, directory=directory)
+            with contextlib.closing(open_store(state / "agentd.sqlite")) as db:
+                jobs = JobStore(Memory(db))
+                self.assertEqual(jobs.get(job["job_id"])["state"], "interrupted")
+                self.assertEqual([j["state"] for j in jobs.list() if j["title"] == "fixture"], ["queued"])
+                self.assertIsNone(db.execute("SELECT 1 FROM personal_job_events WHERE state='running'").fetchone())
+            self.assertTrue(record.exists())
+            catalog.write_text(json.dumps({"revision": 1, "characters": []}), encoding="utf-8")
+            self.snapshot(*flags, directory=directory)
+            with contextlib.closing(open_store(state / "agentd.sqlite")) as db:
+                memory = Memory(db)
+                self.assertIsNone(memory.text(hers))
+                self.assertFalse(JobStore(memory).list(states=("queued",)))
+
+    def test_a_busy_trace_store_does_not_hold_queued_work(self):
+        from character_agent.services.jobs import JobStore
+        from personal.memory import Memory
+
+        with tempfile.TemporaryDirectory() as directory:
+            state = Path(directory) / "state"
+            state.mkdir()
+            with contextlib.closing(open_store(state / "agentd.sqlite")) as db:
+                memory = Memory(db)
+                fact = memory.add("trip", "observed_context", evidence=["episode:7"])
+                memory.record_uses([(fact, 1)], "trip-plan", "mentioned")
+                memory.delete_derived([7])
+            self.snapshot("--plugin-on", "light_ai", "--plugin-on", "personal_agent", directory=directory, TEST_TRACE_BUSY="1")
+            with contextlib.closing(open_store(state / "agentd.sqlite")) as db:
+                memory = Memory(db)
+                self.assertEqual(memory.pending_erasures(), [fact])
+                self.assertFalse(JobStore(memory).list(states=("queued",)))
+
+    def test_an_unreadable_character_or_removal_record_does_not_hold_other_work(self):
+        from character_agent.services.jobs import JobStore
+        from personal.memory import Memory
+
+        for damaged in ("entry", "record"):
+            with self.subTest(damaged=damaged), tempfile.TemporaryDirectory() as directory:
+                state = Path(directory) / "state"
+                state.mkdir()
+                catalog = Path(directory) / "current.json"
+                entries = [{"id": "aster"}] if damaged == "entry" else []
+                catalog.write_text(json.dumps({"revision": 1, "characters": entries}), encoding="utf-8")
+                record = catalog.parent / ".uninstall-cleanup/character-aster.json"
+                record.parent.mkdir()
+                intent = {"stage": "facts", "state_dir": os.path.normcase(str(state.resolve()))}
+                record.write_text(json.dumps(intent) if damaged == "entry" else "{", encoding="utf-8")
+                with contextlib.closing(open_store(state / "agentd.sqlite")) as db:
+                    fact = Memory(db).add("private", "asserted_by_user", owner="aster")
+                self.snapshot("--plugin-on", "light_ai", "--plugin-on", "personal_agent",
+                              "--character-catalog", str(catalog), directory=directory)
+                with contextlib.closing(open_store(state / "agentd.sqlite")) as db:
+                    memory = Memory(db)
+                    self.assertEqual(memory.text(fact), "private")
+                    self.assertTrue(record.exists())
+                    self.assertFalse(JobStore(memory).list(states=("queued",)))
 
     def test_a_coding_success_replayed_at_start_makes_the_projects_scheduled_work_due(self):
         from character_agent.services.jobs import JobStore

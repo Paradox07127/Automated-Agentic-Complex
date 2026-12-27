@@ -201,8 +201,14 @@ class CharacterAgentController:
 
     @property
     def takes_work(self):
-        """Whether work the user hands over may begin."""
+        """Whether her tasks are on."""
         return self.jobs is not None and not self.jobs.stopped.is_set()
+
+    def require_jobs(self):
+        """The coordinator that can start work, or why it cannot."""
+        if not self.takes_work: raise ValueError('plugin_off')
+        if self.server.jobs_held: raise work_list.WorkError('deletion_pending')
+        return self.jobs
 
     def _open_jobs(self):
         self.jobs = JobCoordinator(JobStore(self.server.memory), self.job_runner._execute_job, self._cancel_job,
@@ -213,6 +219,7 @@ class CharacterAgentController:
         if on:
             self._open_jobs()
             self.job_runner.recover()
+            if self.server.jobs_held: return self.renew()
             self.job_runner.go_on()
             for job in self.jobs.store.list(states=('interrupted',), limit=None):
                 if (job['result'] or {}).get('reason') == 'plugin_off':
@@ -243,8 +250,7 @@ class CharacterAgentController:
                    stored=lambda job_id: None):
         """words_only: the job reads nothing of its conversation, which it only reports to. own_words: the user typed or said
         user_request, though no chat turn asked for the job. named_files: those the user asked for by name; its result says which of them was not found. shown: what of it they could read, where a button of hers sent some of it. stored: see JobStore.submit."""
-        jobs = self.jobs
-        if not self.takes_work: raise ValueError('plugin_off')
+        jobs = self.require_jobs()
         if not isinstance(user_request, str) or not 1 <= len(user_request) <= 8000 or not isinstance(instruction, str) or not 1 <= len(instruction) <= 8000:
             raise ValueError('invalid_job_instruction')
         if scope_id: self.workspace.validate_scope(scope_id)

@@ -106,7 +106,8 @@ def _reset(state_dir):
         except OSError:
             kept.append(directory)
     # Last: one that cannot be saved stops no deletion.
-    forget_user_titles(state_dir)
+    if not forget_user_titles(state_dir):
+        kept.append(state_dir / BINDINGS)
     kept += forget_set_aside(state_dir / BINDINGS)
     if stored(state_dir).get("scope_id"):  # its folder went with the workspace
         change_stored(state_dir, {"scope_id": None})

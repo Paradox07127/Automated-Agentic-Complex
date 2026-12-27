@@ -39,6 +39,7 @@
       "output_truncated": "The reply was cut off at the model’s output limit; generate it in parts or switch to a model with a higher output limit",
       "version_conflict": "This record has been updated; refresh and try again",
       "job_not_resumable": "This task can’t continue in its current state; refresh its status and try again",
+      "deletion_pending": "Data is still being deleted. Try again when the deletion is finished",
       "busy": "The Operator is busy; stop the current turn first",
       "archived": "Restore this topic from the archive first",
       "conversation_not_active": "Open this topic on the Chat page first, then continue",

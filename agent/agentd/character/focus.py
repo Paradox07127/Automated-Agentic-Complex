@@ -78,10 +78,11 @@ class Focus:
             if self.session is not None:
                 raise ValueError("focus_running")
             now = self.clock()
-            self.session = {"start": now, "end": now + minutes * 60, "minutes": minutes, "started_by": started_by,
-                            "counts": dict.fromkeys(COUNTS, 0), "categories": {}}
+            session = {"start": now, "end": now + minutes * 60, "minutes": minutes, "started_by": started_by,
+                       "counts": dict.fromkeys(COUNTS, 0), "categories": {}}
+            self._save(session)
+            self.session = session
             self._beat = None
-            self._save()
             return self.public()
 
     def stop(self):
@@ -101,14 +102,14 @@ class Focus:
         with self.lock:
             if self.session is not None:
                 self.session["counts"][kind] += n
-                self._save()
+                self._save(self.session)
 
     def session_done(self, ident):
         with self.lock:
             if self.session is not None and ident not in (done := self.session.setdefault("done", [])):
                 done.append(ident)
                 self.session["counts"]["sessions"] = len(done)
-                self._save()
+                self._save(self.session)
 
     def beat(self, category, ts, active):
         with self.lock:
@@ -120,7 +121,7 @@ class Focus:
                 categories[last[1]] = categories.get(last[1], 0.0) + ts - last[0]
                 if self._saved_at is None or ts - self._saved_at >= SAVE_BEATS:
                     self._saved_at = ts
-                    self._save()
+                    self._save(self.session)
 
     def public(self):
         self._settle()
@@ -145,18 +146,13 @@ class Focus:
         return words["line"].format(ran=ran, done=words["done"].format(done) if done else "")
 
     def _end(self, end):
-        session, self.session, self._beat = self.session, None, None
-        if session is None:
-            if self._unread:
-                with contextlib.suppress(OSError):
-                    self.path.unlink(missing_ok=True)
-                    self._unread = False
-            return None
-        if self.path is not None:
+        if self.path is not None and (self.session is not None or self._unread):
             self.path.unlink(missing_ok=True)
-        return {**session, "end": end}
+            self._unread = False
+        session, self.session, self._beat = self.session, None, None
+        return None if session is None else {**session, "end": end}
 
-    def _save(self):
+    def _save(self, session):
         if self.path is not None:
-            atomic_write_json(self.path, self.session)
+            atomic_write_json(self.path, session)
             self._unread = False
