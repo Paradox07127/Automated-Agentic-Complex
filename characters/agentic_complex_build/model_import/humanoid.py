@@ -9,7 +9,7 @@ from .model import REQUIRED, Expression
 from .pmx import HEIGHT, HEIGHTS, blocks
 
 # A guess leaves out bones that only spread a limb's turn.
-SPREADS = re.compile('twist|roll|share|_end$|nub$', re.I)
+SPREADS = re.compile('twist|roll|share|_end$|nub$|捩|捻|扭', re.I)
 # Standard expression -> the shape keys that are it, the surest first.
 SHAPES = dict(aa='vrcvaa visemeaa fclmtha moutha aa a jawopen', ih='vrcvih vrcvi visemei visemeih fclmthi mouthi ih i', ou='vrcvou vrcvu visemeu visemeou fclmthu mouthu ou u mouthpucker',
               ee='vrcve vrcvee visemee visemeee fclmthe mouthe ee e', oh='vrcvoh vrcvo visemeo visemeoh fclmtho moutho oh o mouthfunnel',

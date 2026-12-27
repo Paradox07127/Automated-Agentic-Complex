@@ -8,7 +8,7 @@ import unittest
 import numpy as np
 
 from test_model_import import BODY, SKIN, write_vrm
-from agentic_complex_build.model_import import formats, humanoid
+from agentic_complex_build.model_import import bone_names, formats, humanoid
 from agentic_complex_build.motion_import.humanoid_map import VRM_TO_CANONICAL, map_skeleton
 
 LIMBS = ('UpperArm', 'LowerArm', 'Hand', 'UpperLeg', 'LowerLeg', 'Foot')
@@ -22,6 +22,10 @@ NAMES = {
     'vroid': ('J_Bip_C_Hips J_Bip_C_Spine J_Bip_C_Head', 'J_Bip_*_UpperArm J_Bip_*_LowerArm J_Bip_*_Hand J_Bip_*_UpperLeg J_Bip_*_LowerLeg J_Bip_*_Foot', 'L R'),
     'rigify': ('DEF-spine DEF-spine.001 DEF-spine.006', 'DEF-upper_arm.* DEF-forearm.* DEF-hand.* DEF-thigh.* DEF-shin.* DEF-foot.*', 'L R'),
     'character_creator': ('CC_Base_Hip CC_Base_Waist CC_Base_Head', 'CC_Base_*_Upperarm CC_Base_*_Forearm CC_Base_*_Hand CC_Base_*_Thigh CC_Base_*_Calf CC_Base_*_Foot', 'L R'),
+    'mmd': ('下半身 上半身 頭', '腕.* ひじ.* 手首.* 足.* ひざ.* 足首.*', 'L R'),
+    'mmd_english': ('LowerBody UpperBody Head', 'Arm_* Elbow_* Wrist_* Leg_* Knee_* Ankle_*', 'L R'),
+    'chinese': ('骨盆 脊椎 头', '*上臂 *前臂 *手腕 *大腿 *小腿 *脚踝', '左 右'),
+    'korean': ('골반 허리 머리', '*위팔 *아래팔 *손목 *허벅지 *종아리 *발목', '왼쪽 오른쪽'),
     'plain': ('ＨＩＰＳ torso head', '* arm|*_elbow|*Wrist|* leg|*-knee|*ankle', 'left right')}
 
 
@@ -87,6 +91,14 @@ class Formats(unittest.TestCase):
             with self.subTest(system):
                 names = named(system); bones = [names.get(s, f'b{i}') for i, s in enumerate(slots)]; mapping, spine, _ = map_skeleton(bones, parents)
                 self.assertEqual({k: bones[i] for k, i in mapping.items()}, {VRM_TO_CANONICAL[s]: n for s, n in names.items() if s != 'spine'}); self.assertEqual([bones[i] for i in spine], [names['spine']])
+
+    def test_legs_skinned_to_copies_of_their_bones_are_the_copies(self):
+        bones = [('センター', -1), ('上半身', 0), ('頭', 1), ('下半身', 0)]
+        for side in '左右':
+            for names, top in ((('腕', 'ひじ', '手首'), 1), (('足', 'ひざ', '足首'), 3), (('足D', 'ひざD', '足首D'), 3)):
+                for name in names:bones.append((side+name, top)); top = len(bones)-1
+        names, parent = zip(*bones); _, slots = bone_names.named(names, parent, range(len(bones)))
+        self.assertEqual([names[slots[s]] for s in ('hips', 'spine', 'leftUpperLeg', 'rightLowerLeg', 'rightFoot')], ['センター', '上半身', '左足D', '右ひざD', '右足首D'])
 
     def test_a_skeleton_without_names_is_told_by_its_shape(self):
         for legacy in (False, True):self.stands(self.glb({}, legacy))

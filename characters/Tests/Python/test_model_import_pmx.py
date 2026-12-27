@@ -112,6 +112,11 @@ class PmxImport(unittest.TestCase):
         nodes, slots = base_rig(); fit = skeleton.Fit(nodes, slots, model); self.assertLess(fit.at['leftHand'][0], 0); self.assertGreater(fit.at['rightHand'][0], 0)
         self.assertAlmostEqual(fit.placed(model.meshes[0])[:, 1].min(), 0, places=6)
 
+    def test_a_file_with_bones_named_in_chinese_is_read(self):
+        limbs = dict(UpperArm='大臂', LowerArm='小臂', Hand='手', UpperLeg='大腿', LowerLeg='小腿', Foot='脚')
+        with mock.patch.dict(NAMES, spine='腰部', hips='骨盆', head='头', leftEye='左眼', rightEye='右眼', **{side+part: mark+name for side, mark in (('left', '左'), ('right', '右')) for part, name in limbs.items()}):
+            model = self.read(Figure()); self.assertEqual({s: model.bones[model.humanoid[s]].name for s in BODY if s != 'hips'}, {s: n for s, n in NAMES.items() if s != 'hips'})
+
     def test_bodies_become_springs_and_colliders(self):
         figure = Figure(); figure.body('下半身', 0, 1, (2, .5, .7)); figure.body('頭', 0, group=3)
         for k, x in enumerate((-1, 1)):

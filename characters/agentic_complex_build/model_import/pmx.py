@@ -211,6 +211,14 @@ def sided(name):
     return '', name
 
 
+def same(bones, a, b):return np.linalg.norm(bones[a].head-bones[b].head) < .02
+
+
+def copies(bones):
+    """Bone -> the bone at its place whose whole turn it takes: the legs' skin hangs on such copies of the leg bones."""
+    return {i: b.append[0] for i, b in enumerate(bones) if b.flags & APPEND_TURN and b.append[0] >= 0 and abs(b.append[1]-1) < 1e-3 and same(bones, i, b.append[0])}
+
+
 def humanoid(bones, weight):
     """Slot -> bone of the file; weight: how much skin each holds."""
     # It takes this module's sizes.
@@ -221,11 +229,15 @@ def humanoid(bones, weight):
             for i, b in enumerate(bones):found.setdefault(read(getattr(b, label)), i)
     slots = {slot: ('', wanted) for slot, wanted in table['bones'].items()} | {side+slot: (side, wanted) for slot, wanted in table['sided_bones'].items() for side in ('left', 'right')}
     out = {slot: next(found[side, n] for n in wanted if (side, n) in found) for slot, (side, wanted) in slots.items() if any((side, n) in found for n in wanted)}
+    parent = [b.parent for b in bones]; usable = np.zeros(len(bones), bool); twins = copies(bones)
+    for i in np.flatnonzero(weight > 0):
+        for b in {i, twins.get(i, i)}:usable[[b, *ancestors(parent, b)]] = True
+    def own(slots):return {s: twins.get(b, b) for s, b in slots.items()}
+    # Those with a fixed axis spread a limb's twist.
+    usable &= [not b.flags & (IK | FIXED_AXIS) for b in bones]
     if general.required(out) < len(REQUIRED):
-        parent = [b.parent for b in bones]; usable = np.zeros(len(bones), bool)
-        for i in np.flatnonzero(weight > 0):usable[[i, *ancestors(parent, i)]] = True
-        usable &= [not b.flags & IK for b in bones]
-        return max([out]+[general.body([Bone(getattr(b, label) or b.name, b.parent, b.head) for b in bones], usable, weight)[1] for label in ('name', 'english')], key=general.required)
+        return max([out]+[own(general.body([Bone(getattr(b, label) or b.name, b.parent, b.head) for b in bones], usable, weight)[1]) for label in ('name', 'english')], key=general.required)
+    for label in ('name', 'english'):out = general.joined(out, own(general.named([getattr(b, label) for b in bones], parent, np.flatnonzero(usable))[1]), parent)
     for side in ('left', 'right'):
         base, tip, wrist, knuckle = (out.get(side+s) for s in ('ThumbProximal', 'ThumbDistal', 'Hand', 'IndexProximal'))
         if side+'ThumbMetacarpal' in out or None in (base, tip, wrist, knuckle):continue
@@ -244,17 +256,14 @@ class Skeleton:
         def last(b):
             while into[b] != b:b = into[b]
             return b
-        def same(a, b):return np.linalg.norm(raw[a].head-raw[b].head) < .02
         def join(b, other):
             if b not in body and b not in driven and last(other) != b and b not in ancestors(parent, other):into[b] = other
-        for i, b in enumerate(raw):
-            # The legs' skin hangs on copies of the leg bones that take their whole turn.
-            if b.flags & APPEND_TURN and b.append[0] >= 0 and abs(b.append[1]-1) < 1e-3 and same(i, b.append[0]):join(i, b.append[0])
+        for i, source in copies(raw).items():join(i, source)
         for i, b in enumerate(raw):
             # A sleeve's or a cape's bones that IK keeps along the arm, whose bones lie at the same places.
             for link in b.ik[1] if b.ik else ():
                 if link < 0 or link in body:continue
-                if (twin := next((a for a in ancestors(parent, i) if a in body and same(a, link)), None)) is not None:join(link, twin)
+                if (twin := next((a for a in ancestors(parent, i) if a in body and same(raw, a, link)), None)) is not None:join(link, twin)
                 elif weight[link] > 0:left_out.append('ik:'+raw[link].name)
         for i in range(n):
             if last(i) != i:weight[last(i)] += weight[i]; weight[i] = 0
