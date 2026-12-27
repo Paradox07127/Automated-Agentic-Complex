@@ -20,6 +20,21 @@ class MemoryCursorTests(unittest.TestCase):
     factory=semantic_fixture.SemanticTests.factory
     source=semantic_fixture.SemanticTests.source
 
+    def test_new_turn_after_clearing_history_or_deleting_the_newest_topic(self):
+        history = self.server.history
+        self.source(ident='kept')
+        topic = history.conversations.create(character_id='aster')['id']
+        self.source(ident='last')
+        self.pipeline.run_once()
+        history.conversations.delete(topic, {'expected_version': history.conversations.get(topic)['revision']})
+        self.source(ident='after-delete')
+        with self.subTest('delete'):
+            self.assertEqual([s['source_id'] for s in self.pipeline.sources()], ['history:after-delete'])
+        history.clear()
+        self.source(ident='after-clear')
+        with self.subTest('clear'):
+            self.assertEqual([s['source_id'] for s in self.pipeline.sources()], ['history:after-clear'])
+
     def test_old_history_is_paged_oldest_first_and_cursor_survives_restart(self):
         now=time.time()
         for i in range(230):

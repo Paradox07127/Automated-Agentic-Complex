@@ -306,7 +306,7 @@ class Memory:
         """line id -> [{id, text}] of the facts still kept that its run read with a tool or its words repeat."""
         with self.lock:
             return self._grouped(self.db.execute(
-                "SELECT DISTINCT u.line_id, f.fact_id, f.text, f.source, f.evidence FROM fact_uses u JOIN facts f USING(fact_id)"
+                "SELECT DISTINCT u.line_id, f.fact_id, f.text, f.source, f.evidence FROM fact_uses u JOIN facts f USING(fact_id, version)"
                 " WHERE u.line_id IN (SELECT value FROM json_each(?)) AND f.state = 'active' ORDER BY f.id",
                 (json.dumps(list(line_ids)),)).fetchall())
 

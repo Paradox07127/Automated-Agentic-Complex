@@ -147,6 +147,31 @@ class AgentItemStreamTests(unittest.TestCase):
             [row] = history_rows(s.history)
             self.assertEqual((row['state'], row['raw_reply']), ('interrupted', heard))
 
+    def test_retry_and_restart_finish_an_episode_deletion_before_fact_retirement(self):
+        support.enable_plugins(self, 'daily_brief')
+        for restart in (False, True):
+            with self.subTest(restart=restart):
+                s = self.server
+                episode = support.add_episode(s.episodes, 100, 200, 'Travel')
+                source = f'episode:{episode}'
+                fact = s.memory.add('Private itinerary', 'observed_context', evidence=[source])
+                s.worklog.put_day('day', '2026-10-23', {'headline': 'Trip', 'body': {}, 'inject': '', 'partial': False,
+                                                       'sources': [source], 'requires': []})
+                path = f'/episodes/{episode}'
+                with patch.object(s.worklog, 'forget_days', side_effect=sqlite3.OperationalError('busy')), patch.object(s, 'handle_error'):
+                    self.assertEqual(fetch(s, 'DELETE', path)[0], 500)
+                self.assertIsNone(s.episodes.get(episode))
+                self.assertTrue(s.worklog.reports())
+                if restart:
+                    s.shutdown_cleanly()
+                    self.start_server()
+                    self.server._finish_erasures()
+                else:
+                    self.assertEqual(fetch(s, 'DELETE', path)[0], 200)
+                self.assertIsNone(self.server.memory.text(fact))
+                self.assertFalse(self.server.worklog.reports())
+                self.assertEqual(fetch(self.server, 'DELETE', path)[0], 404)
+
     def test_restart_finishes_a_deletion_interrupted_after_retirement(self):
         fact = self.observed_fact()
         self.frames = [{'type': 'result', 'success': True, 'text': 'Private itinerary'}]

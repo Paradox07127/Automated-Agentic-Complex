@@ -14,6 +14,7 @@ LISTS = ("threads", "open_questions", "apps", "hosts", "user_actions", "agent_ac
 
 
 SELECT = f"SELECT {', '.join('e.' + c for c in COLUMNS)} FROM episodes e"
+PENDING_ERASURE = "forget:episode:"
 
 
 def _row(row):
@@ -148,7 +149,8 @@ class Episodes:
         with self.lock:
             found = [row[0] for row in self.db.execute(
                 f"SELECT id FROM episodes WHERE id IN ({', '.join('?' * len(ids))})", list(ids))]
-            return self._delete(found)
+            pending = [ident for ident in self.pending_erasures() if ident in ids]
+            return self._delete(found) + pending
 
     def delete_matching(self, hides, summaries=()):
         """Those made from a window hides() names, or from one of summaries."""
@@ -165,14 +167,24 @@ class Episodes:
             return ids if dry else self._delete(ids)
 
     def clear(self):
-        with self.lock:
+        with self.lock, self.db:
+            self.db.execute("INSERT OR REPLACE INTO memory_settings SELECT ? || id, '' FROM episodes", (PENDING_ERASURE,))
             deleted = self.db.execute("DELETE FROM episodes").rowcount
             self.db.execute("DELETE FROM episodes_fts")
-            self.db.commit()
         return deleted
 
     def _delete(self, ids):
-        self.db.executemany("DELETE FROM episodes_fts WHERE rowid = ?", [(row_id,) for row_id in ids])
-        self.db.executemany("DELETE FROM episodes WHERE id = ?", [(row_id,) for row_id in ids])
-        self.db.commit()
+        with self.db:
+            self.db.executemany("INSERT OR REPLACE INTO memory_settings VALUES (?, '')", [(PENDING_ERASURE + str(i),) for i in ids])
+            self.db.executemany("DELETE FROM episodes_fts WHERE rowid = ?", [(row_id,) for row_id in ids])
+            self.db.executemany("DELETE FROM episodes WHERE id = ?", [(row_id,) for row_id in ids])
         return ids
+
+    def pending_erasures(self):
+        with self.lock:
+            return [int(key.removeprefix(PENDING_ERASURE)) for key, in self.db.execute(
+                "SELECT key FROM memory_settings WHERE key GLOB ?", (PENDING_ERASURE + "*",))]
+
+    def finish_erasures(self, ids):
+        with self.lock, self.db:
+            self.db.executemany("DELETE FROM memory_settings WHERE key = ?", [(PENDING_ERASURE + str(i),) for i in ids])

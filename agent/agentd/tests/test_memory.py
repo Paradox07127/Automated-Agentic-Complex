@@ -30,6 +30,13 @@ class MemoryTest(unittest.TestCase):
         self.now += 1
         return self.now
 
+    def test_a_reply_does_not_credit_a_later_correction(self):
+        fact = self.memory.add("喜欢茶", "asserted_by_user")
+        self.memory.record_uses([(fact, 1)], "before", "read")
+        version = self.memory.correct(fact, "喜欢咖啡")
+        self.memory.record_uses([(fact, version)], "after", "read")
+        self.assertEqual(self.memory.used(["before", "after"]), {"after": [{"id": fact, "text": "喜欢咖啡"}]})
+
     def test_reads_leave_out_a_fact_drawn_from_an_episode_the_lists_hide_and_show_it_again_once_the_entry_goes(self):
         lists = Blacklist(Path(self.tmp.name) / "blacklist.json")
         memory = self.memory

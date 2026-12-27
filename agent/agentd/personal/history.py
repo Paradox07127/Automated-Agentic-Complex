@@ -257,6 +257,7 @@ class History:
                 forget_index(self.db, run_ids)
                 forget_quotes(self.db)
                 self.db.execute("DELETE FROM history_turns")
+                self.db.execute("DELETE FROM memory_settings WHERE key='agent_memory_history_cursor'")
                 self.db.execute("DELETE FROM history_fts")
                 conversations = self.conversations
                 conversations._delete_jobs("conversation_id IS NOT NULL AND state NOT IN ('queued','running')")
@@ -500,6 +501,8 @@ class Conversations:
                 self.db.executemany('DELETE FROM conversation_settings WHERE key IN (SELECT ? || event_id FROM conversation_turns WHERE conversation_id=?)',
                                     [(key, ident) for key in (QUOTE, SHOWED, TOOK_UP)])
                 self.db.execute('DELETE FROM history_turns WHERE event_id IN (SELECT event_id FROM conversation_turns WHERE conversation_id=?)', (ident,))
+                self.db.execute("UPDATE memory_settings SET value=MIN(CAST(value AS INTEGER), (SELECT COALESCE(MAX(id),0) FROM history_turns))"
+                                " WHERE key='agent_memory_history_cursor'")
                 self.db.execute('DELETE FROM conversation_turns WHERE conversation_id=?', (ident,))
                 self.db.execute('DELETE FROM conversations WHERE id=?', (ident,))
                 forget_index(self.db, run_ids, conversation_id=ident)

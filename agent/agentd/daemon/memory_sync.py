@@ -12,6 +12,8 @@ LOG = logging.getLogger(__name__)
 
 class MemorySyncMixin:
     def _finish_erasures(self, *, reason="memory_changed"):
+        if episodes := self.episodes.pending_erasures():
+            self._delete_derived(episodes)
         if pending := self.memory.pending_erasures():
             self._memories_changed(pending, reason=reason)
 
@@ -36,8 +38,8 @@ class MemorySyncMixin:
         self.forget_said()
         checkpoint(self.memory)
 
-    def _forget_derived(self, episode_ids, wait=True, *, reason="memory_changed", hides=None, revoked=()):
-        """episode_ids None: from any; hides, revoked: from windows it hides and under those permissions too. wait False: the turns go on a thread, for a caller that may hold _mouth_lock."""
+    def _delete_derived(self, episode_ids, hides=None, revoked=()):
+        pending = self.episodes.pending_erasures() if episode_ids is None else episode_ids
         gone = episode_ids and {f"episode:{ident}" for ident in episode_ids}
         if gone is None or gone:
             self.worklog.forget_days(lambda source: source.startswith("episode:") if gone is None else source in gone)
@@ -46,6 +48,12 @@ class MemorySyncMixin:
             self.feed.publish("memory", {"action": "deleted", "fact_id": fact_id})
         if facts:
             checkpoint(self.memory)
+        self.episodes.finish_erasures(pending)
+        return facts
+
+    def _forget_derived(self, episode_ids, wait=True, *, reason="memory_changed", hides=None, revoked=()):
+        """episode_ids None: from any; hides, revoked: from windows it hides and under those permissions too. wait False: the turns go on a thread, for a caller that may hold _mouth_lock."""
+        facts = self._delete_derived(episode_ids, hides, revoked)
         if wait:
             self._finish_erasures(reason=reason)
         elif facts:

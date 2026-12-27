@@ -11,6 +11,7 @@ from unittest.mock import patch
 import support
 from support import trace_events
 from character.desk_log import DeskLog
+from character_agent.services.jobs import JobStore
 from character_agent.services.store import RunStore
 from infra import plugins
 from infra.localtime import wall
@@ -121,6 +122,16 @@ class BriefDayTest(unittest.TestCase):
         body = self.brief()
         self.assertEqual(([m['text'] for m in body['memories']], body['her']['states']['sit']), (['喜欢乌龙茶'], 10))
 
+    def test_do_not_disturb_can_have_started_more_than_a_week_ago(self):
+        plugins.resolved.update(screen_awareness=True)
+        for day, until in ((-9, None), (-8, self.clock(10, -8))):
+            self.at = self.clock(9, day)
+            self.trace.emit('quiet.changed', new_trace_id(), attrs={'on': True, 'until': until and wall(until)})
+            self.trace.flush()
+            with self.subTest(until=until):
+                expected = [] if until else [{'start': self.start, 'end': self.now}]
+                self.assertEqual(self.brief()['focus']['quiet'], expected)
+
     def test_do_not_disturb_is_one_span_from_its_start_to_its_end(self):
         plugins.resolved.update(screen_awareness=True)
         for hours, on, until in ((-1, True, 1), (2, True, None), (3, True, 5), (4, False, None), (6, True, None)):
@@ -129,6 +140,65 @@ class BriefDayTest(unittest.TestCase):
         self.trace.flush()
         self.assertEqual(self.brief()['focus']['quiet'], [
             {'start': self.clock(a), 'end': self.clock(b)} for a, b in ((0, 1), (2, 4), (6, 12))])
+
+    def test_a_resumed_job_keeps_each_days_files(self):
+        plugins.resolved.update(personal_agent=True)
+        jobs = JobStore(self.server.memory, clock=lambda: self.at)
+        runs = self.server.runs = self.server.character_agent.store
+        files = {}
+        self.server.character_agent.workspace = SimpleNamespace(written=lambda ids: {i: files[i] for i in ids if i in files})
+        self.at = self.clock(9)
+        job = jobs.submit('Report', {'user_request': 'Write a report'})['job_id']
+        for day, name in enumerate(('first.pdf', 'second.xlsx')):
+            self.at = self.clock(9, day)
+            if day:
+                jobs.resume(job)
+            run = jobs.claim()['run_id']
+            runs.begin(run, 'topic', 'aster', day)
+            runs.finish(run, 'completed')
+            files[run] = [{'path': name}]
+            jobs.settle(job, 'succeeded')
+        self.now = self.clock(12, 1)
+        self.assertEqual(self.brief()['done'][0]['files'], ['first.pdf'])
+        self.assertEqual(brief_day(self.server, self.day + timedelta(days=1), self.now)['done'][0]['files'], ['second.xlsx'])
+
+    def test_a_resumed_job_does_not_lend_its_failure_to_an_earlier_run(self):
+        plugins.resolved.update(personal_agent=True)
+        jobs = JobStore(self.server.memory, clock=lambda: self.at)
+        self.at = self.clock(9)
+        first = jobs.submit('Report', {'user_request': 'Write a report'})
+        jobs.claim()
+        jobs.settle(first['job_id'], 'failed', {'error': 'unavailable'})
+        self.at = self.clock(9, 1)
+        jobs.resume(first['job_id'])
+        jobs.claim()
+        jobs.settle(first['job_id'], 'failed', {'error': 'timeout'})
+        self.now = self.clock(12, 1)
+        [error] = self.brief()['errors']
+        self.assertEqual((error['run_id'], error['reason']), (first['run_id'], None))
+        self.at = self.clock(9)
+        self.trace.emit('turn.settled', new_trace_id(), turn_id=first['run_id'], status='failed',
+                        attrs={'state': 'failed', 'error_code': 'unavailable'})
+        self.trace.flush()
+        self.assertEqual([(e['run_id'], e['reason']) for e in self.brief()['errors']], [(first['run_id'], 'unavailable')])
+
+    def test_a_failed_run_only_accounts_for_its_own_job_event(self):
+        plugins.resolved.update(personal_agent=True)
+        jobs = JobStore(self.server.memory, clock=lambda: self.at)
+        runs = self.server.character_agent.store
+        self.at = self.clock(9)
+        first = jobs.submit('Report', {'user_request': 'Write a report'})
+        run = jobs.claim()['run_id']
+        runs.begin(run, 'topic', 'aster', 0)
+        with patch('time.time', return_value=self.at):
+            runs.finish(run, 'failed', result={'error': 'timeout'})
+        jobs.settle(first['job_id'], 'failed', {'error': 'timeout'})
+        self.at = self.clock(10)
+        second = jobs.resume(first['job_id'])
+        jobs.claim()
+        jobs.settle(first['job_id'], 'failed', {'reason': 'unavailable'})
+        self.assertEqual([(e['run_id'], e['reason']) for e in self.brief()['errors']],
+                         [(run, 'timeout'), (second['run_id'], 'unavailable')])
 
     def test_an_old_day_lists_each_task_it_counts_on_the_day_it_finished_once(self):
         plugins.resolved.update(personal_agent=True, coding_sessions=True)

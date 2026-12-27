@@ -98,7 +98,7 @@ def _failed_runs(agent, rows, since, stop):
     """{run id: its error}, whose task_id is the piece of work the run belongs to."""
     with agent.store.lock:
         found = agent.store.db.execute(
-            "SELECT run_id,r.task_id,json_extract(c.data,'$.goal'),json_extract(result,'$.error'),ended_at"
+            "SELECT run_id,r.task_id,json_extract(c.data,'$.goal'),COALESCE(json_extract(result,'$.error'),json_extract(result,'$.reason')),ended_at"
             " FROM character_runs r LEFT JOIN character_checkpoints c USING(run_id)"
             " WHERE state='failed' AND ended_at>=? AND ended_at<?", (since, stop)).fetchall()
     jobs = {run_id: (job_id, title) for run_id, job_id, title in rows(
@@ -111,19 +111,26 @@ def _failed_runs(agent, rows, since, stop):
     return made
 
 
-def _agent_work(server, rows, since, stop, failing, finished, errors):
-    """Her jobs, and the tasks an earlier version's chats have. failing: the work whose run tells its error."""
+def _agent_work(server, rows, since, stop, runs, finished, errors):
+    """Her jobs, and the tasks an earlier version's chats have. runs: failures by run id."""
     from character_agent.services.work_list import run_files
-    jobs = rows("SELECT e.at,e.state,job_id,j.title,CASE WHEN json_extract(j.payload,'$.engine') IS NULL THEN j.run_id END,"
-                "COALESCE(json_extract(j.result,'$.error'),json_extract(j.result,'$.reason'))"
+    jobs = rows("SELECT e.at,e.state,e.job_id,j.title,CASE WHEN json_extract(j.payload,'$.engine') IS NULL THEN r.run_id END,"
+                "CASE WHEN j.run_id=r.run_id THEN COALESCE(json_extract(j.result,'$.error'),json_extract(j.result,'$.reason')) END"
                 " FROM personal_job_events e JOIN personal_jobs j USING(job_id)"
+                " LEFT JOIN personal_job_runs r ON r.run_id=(SELECT run_id FROM personal_job_runs WHERE job_id=e.job_id"
+                " AND created_at<=e.at ORDER BY generation DESC LIMIT 1)"
                 " WHERE e.state IN ('succeeded','needs_review','failed') AND e.at>=? AND e.at<?", (since, stop))
     files = run_files(server, [run_id for *_, run_id, _ in jobs if run_id])
     for at, state, job_id, title, run_id, reason in jobs:
         if state != 'failed':
             finished(job_id, title, at, [_name(file['path']) for file in files.get(run_id, ())])
-        elif job_id not in failing:
-            errors.append(_error('task', job_id, at, title, reason, task_id=job_id, run_id=run_id))
+        elif run_id not in runs:
+            error = _error('task', job_id, at, title, reason, task_id=job_id, run_id=run_id)
+            if run_id:
+                runs[run_id] = error
+            else:
+                errors.append(error)
+    failing = {run['task_id'] for run in runs.values()}
     for at, state, task_id, title, reason, run_id, artifacts in rows(
             "SELECT e.at,e.kind,e.task_id,t.title,json_extract(t.result_json,'$.reason'),"
             "json_extract(t.result_json,'$.run_id'),json_extract(d.payload,'$.artifacts')"
@@ -197,7 +204,7 @@ def _failed_turns(rows, since, stop, runs, errors):
             (since - STORED_EARLY, since, stop)):
         run = runs.get(turn_id)
         if run is not None and (source == 'background' or run['task_id']):  # it names the work
-            run.update(turn_id=None if source == 'background' else turn_id, trace_id=trace_id)
+            run.update(turn_id=None if source == 'background' else turn_id, trace_id=trace_id, reason=run['reason'] or code)
             continue
         if run is not None:
             del runs[turn_id]
@@ -215,7 +222,9 @@ def _traces(rows, switches, spatial, since, start, stop, now):
         kinds.append('speech.finished')
     if switches['scr'] or switches['shot']:
         kinds.append('egress.checked')
-    for kind, wall, raw in rows(
+    prior = rows("SELECT kind,t_wall,json_extract(event,'$.attrs') FROM trace_events WHERE kind='quiet.changed'"
+                 " AND julianday(t_wall)<julianday(?,'unixepoch') ORDER BY julianday(t_wall) DESC,id DESC LIMIT 1", (since,))
+    for kind, wall, raw in prior + rows(
             f"SELECT kind,t_wall,json_extract(event,'$.attrs') FROM trace_events WHERE kind IN ({','.join('?' * len(kinds))})"
             " AND (kind!='behavior.dispatched' OR json_extract(event,'$.attrs.target_kind')='window')"
             " AND (kind NOT IN ('speech.finished','egress.checked') OR stored_at>=?)"
@@ -305,7 +314,7 @@ def _outcomes(server, rows, switches, since, start, stop):
     if switches['agent']:
         runs = _failed_runs(server.character_agent, rows, since, stop)
         _chat_work(server, rows, since, stop, finished, errors)
-        _agent_work(server, rows, since, stop, {run['task_id'] for run in runs.values()}, finished, errors)
+        _agent_work(server, rows, since, stop, runs, finished, errors)
     if switches['code']:
         _coding_sessions(server, rows, since, stop, finished, errors)
     _failed_turns(_rows(server.trace), since, stop, runs, errors)
