@@ -1,5 +1,4 @@
 """The text encoder as the service holds it: loaded on the first prompt it has not read lately and closed again when idle."""
-import functools
 import re
 import threading
 
@@ -16,33 +15,43 @@ class LazyTextEncoder:
 
     def __init__(self, directory, device, idle_s=IDLE_S, load=None):
         self.directory, self.device, self.idle_s, self.load = directory, device, idle_s, load
-        self._read = functools.lru_cache(KEPT)(self._embed)
+        self._kept = {}  # what the encoder said of the last KEPT prompts, the one read longest ago first
         self._encoder = None
         self._timer = None
         self._lock = threading.Lock()  # held while the encoder loads, encodes or closes
 
     def status(self):
-        return {'kind': 'multilingual' if self.load is None else 'own', 'loaded': self._encoder is not None, 'cache_size': self._read.cache_info().currsize}
+        return {'kind': 'multilingual' if self.load is None else 'own', 'loaded': self._encoder is not None, 'cache_size': len(self._kept)}
 
     def encode(self, prompt):
         """What the motion model reads: of the multilingual one, the float32 [4096] vector."""
-        return self._read(prompt.strip())[0]
+        return self.encode_all([prompt])[0]
+
+    def encode_all(self, prompts):
+        """encode of each, the new ones read together."""
+        return [said for said, _ in self._read([prompt.strip() for prompt in prompts])]
 
     def travels(self, prompt):
         """Whether the act goes somewhere. The words of an English prompt tell better than the encoder does."""
-        return self._read(prompt.strip())[1][0] if KANA_OR_HAN.search(prompt) else acts.travels(prompt)
+        return self._read([prompt.strip()])[0][1][0] if KANA_OR_HAN.search(prompt) else acts.travels(prompt)
 
     def goes(self, prompt):
         """Whether the act goes somewhere or turns her around."""
-        return any(self._read(prompt.strip())[1]) if KANA_OR_HAN.search(prompt) else acts.goes(prompt)
+        return any(self._read([prompt.strip()])[0][1]) if KANA_OR_HAN.search(prompt) else acts.goes(prompt)
 
     def warm(self):
         with self._lock:
             self._used()
 
-    def _embed(self, text):
-        with self._lock:
-            return self._used().embed(text)
+    def _read(self, prompts):
+        said = {prompt: self._kept.pop(prompt) for prompt in dict.fromkeys(prompts) if prompt in self._kept}
+        if new := [prompt for prompt in dict.fromkeys(prompts) if prompt not in said]:
+            with self._lock:
+                said |= zip(new, self._used().embed_all(new))
+        self._kept |= said
+        for prompt in list(self._kept)[:-KEPT]:
+            del self._kept[prompt]
+        return [said[prompt] for prompt in prompts]
 
     def _used(self):
         """The encoder, loaded when it is closed, its idle clock restarted; called under _lock."""

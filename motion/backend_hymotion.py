@@ -1,6 +1,5 @@
 """HY-Motion 1.0 or its Lite on cuda, mps or cpu. It moves a body of SMPL's 22 joints; what goes out is the same motion on SOMA-30,
-in the arrays the other backends give. It takes no constraints, and several acts in a row as one prompt."""
-import re
+in the arrays the other backends give. It takes no constraints; of several acts in a row each is made alone and joined to the one before."""
 import time
 from pathlib import Path
 
@@ -25,7 +24,8 @@ for side, (collar, shoulder, elbow, wrist, hip, knee, ankle, toe) in (('Left', (
 # How high a joint is above the ground its part of the body rests on, metres.
 ABOVE = {'ToeBase': .017, 'Foot': .067, 'Shin': .05, 'Hand': .03, 'ForeArm': .04, 'Hips': .1, 'Chest': .1, 'Head': .1}
 SMOOTH = np.exp(-.5*np.arange(-4, 5)**2)  # frames
-CJK = re.compile('[\u3040-\u30ff\u3400-\u9fff]')
+JOINED = 12  # frames in which an act fades into the next
+FADE = ((t := (np.arange(JOINED)+1)/(JOINED+1))*t*(3-2*t))[:, None]
 
 
 def shortest(a, b):
@@ -53,12 +53,13 @@ def smoothed(turns):
     return u @ v
 
 
-def one_prompt(texts):
-    """Acts to do in a row as one prompt."""
-    texts = [text.strip().rstrip('.。') for text in texts]
-    if len(texts) == 1:
-        return texts[0]
-    return '，然后'.join(texts) if CJK.search(texts[0]) else ', then '.join([texts[0], *(re.sub(r'^(?:an?|the) person ', '', t, flags=re.IGNORECASE) for t in texts[1:])])
+def turned(made, yaw):
+    """made [F, FEATURES] turned about the vertical through the origin."""
+    c, s = np.cos(yaw), np.sin(yaw)
+    turn, made = np.array([[c, 0, s], [0, 1, 0], [-s, 0, c]]), made.copy()
+    made[:, :3] = made[:, :3] @ turn.T
+    made[:, 3:9] = (turn @ made[:, 3:9].reshape(-1, 3, 2)).reshape(-1, 6)
+    return made
 
 
 class HyMotionBackend:
@@ -72,7 +73,12 @@ class HyMotionBackend:
         """directory: server.py's HYMOTION_FILES; text: a LazyTextEncoder, which this makes one of a PromptEncoder."""
         self.model_name, self.device, self.text = NAMES[name], device, text
         self.dtype = torch.float32 if device == 'cpu' else torch.bfloat16
-        text.load = lambda: PromptEncoder(directory, device, self.dtype)
+
+        def load():
+            encoder = PromptEncoder(directory, device, self.dtype)
+            encoder.embed_all(['A person stands.'])  # the first prompt takes twice as long as those after it
+            return encoder
+        text.load = load
         self.model = MotionTransformer(Path(directory) / 'motion.ckpt', device, self.dtype)
         self.joints = np.fromfile(Path(directory) / 'joints.bin', '<f4').reshape(-1, 3)[:len(PARENTS)].astype(float)
         self.sk = sk = SOMASkeleton30()
@@ -88,20 +94,37 @@ class HyMotionBackend:
 
     def generate(self, segments, seed, steps, weights, root, effectors):
         """As SomaBackend's, without constraints."""
-        frames, prompt = sum(count for _, count in segments), one_prompt([text for text, _ in segments])
         with torch.inference_mode():
             t0 = time.perf_counter()
-            words, sentence = (part.to(self.device, self.dtype) for part in self.text.encode(prompt)) if prompt else (None, None)
+            read = iter(self.text.encode_all([text for text, _ in segments if text.strip()]))
+            prompts = [tuple(part.to(self.device, self.dtype) for part in next(read)) if text.strip() else None for text, _ in segments]
             t1 = time.perf_counter()
-            noise = torch.randn(FRAMES, FEATURES, generator=torch.Generator().manual_seed(seed))[:frames].to(self.device)
-            made = self.model.sample(noise, words, sentence, steps, weights[0])
+            noise = torch.randn(len(segments), FRAMES, FEATURES, generator=torch.Generator().manual_seed(seed)).to(self.device)
+            counts = [frames+JOINED for _, frames in segments[:-1]]+[segments[-1][1]]
+            made, *rest = self.model.sample([part[:count] for part, count in zip(noise, counts)], prompts, steps, weights[0])
+            for part in rest:
+                made = self._joined(made, part)
             motion = self._on_soma(made)
             t2 = time.perf_counter()
         return motion, (t1-t0)*1e3, (t2-t1)*1e3
 
+    def _facing(self, frame):
+        """The yaw of the hips in one frame [FEATURES]."""
+        across = rotations(frame[3:9].reshape(3, 2)) @ (self.joints[1]-self.joints[2])
+        return np.arctan2(-across[2], across[0])
+
+    def _joined(self, before, after):
+        """after placed where before stands JOINED frames from its end, facing the same way, the one fading into the other.
+        Held to those frames while it is made instead, it jumps out of them: the model starts every motion standing."""
+        at = before[-JOINED, :3]*(1, 0, 1)
+        after = turned(after, self._facing(before[-JOINED])-self._facing(after[0]))
+        after[:, :3] += at
+        after[:JOINED] = before[-JOINED:]+(after[:JOINED]-before[-JOINED:])*FADE
+        return np.concatenate((before[:-JOINED], after))
+
     def _on_soma(self, made):
         """The arrays, B=1, of the motion [F, FEATURES] of the 22 joints; it starts over the origin, its hips facing +z."""
-        turns = smoothed(rotations(made[:, 3:].reshape(len(made), -1, 3, 2)))
+        turns = smoothed(rotations(made[:, 3:3+6*len(PARENTS)].reshape(len(made), -1, 3, 2)))
         at = self.joints[0]+savgol_filter(made[:, :3], 11, 5, axis=0)
         for joint in range(1, len(PARENTS)):
             turns[:, joint] = turns[:, PARENTS[joint]] @ turns[:, joint]

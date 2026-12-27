@@ -67,6 +67,7 @@ class SomaBackend:
     module), device, model, sk and text (a LazyTextEncoder), calls _set_reference, and has _headings(yaws) -> what cs takes for
     them, and _part."""
     default_weights = (2.0, 2.0)  # text, path
+    join_weight = None  # in place of the path's for a part without constraints, which is held to the part before alone
     max_segments = 4
     constraints = True
     lora = None  # {'name'} of the merged LoRA
@@ -158,6 +159,7 @@ class SomaBackend:
             # Every root key counts from this part's start too: an effector is placed on the whole route.
             route, own_effectors = ([dict(k, frame=k['frame']-start+before) for k in keys] for keys in (root, effectors))
             own_root, own_effectors = ([k for k in keys if before <= k['frame'] < before+frames] for keys in (route, own_effectors))
+            held_by = self.join_weight if parts and not own_root and not own_effectors and self.join_weight is not None else weights[1]
             if parts:
                 last = rep.inverse(parts[-1][:, -JOINED:], is_normalized=False)
                 pos, rot, ground = last['posed_joints'][0], last['global_rot_mats'][0], last['smooth_root_pos'][0][..., [0, 2]]
@@ -181,7 +183,7 @@ class SomaBackend:
                                                                            to_normalize=not parts, device=dev)
             if parts:  # a part is made from the origin
                 obs = rep.normalize(rep.translate_2d(obs, -ground[:1])*mask)
-            made = rep.unnormalize(self._part(feat, total, steps, weights, heading, obs, mask).float())
+            made = rep.unnormalize(self._part(feat, total, steps, (weights[0], held_by), heading, obs, mask).float())
             if parts:
                 made = rep.translate_2d(made, ground[:1])
                 old = torch.linspace(1, 0, JOINED, device=dev)[:, None]

@@ -13,10 +13,11 @@ import torch.nn.functional as F
 from safetensors.torch import load_file
 from tokenizers import Tokenizer
 
-FEATURES = 201  # translation, then 22 joints of 6D rotation
+FEATURES = 201  # translation, 22 joints of 6D rotation, then 66 numbers of no use here
 FRAMES = 360  # of the motions it was trained on, the longest it makes
 REACH = 60  # frames a frame looks at on either side
 WORDS = 128  # tokens of a prompt
+FINE = 3  # steps at the end in float32: in halves their rounding stays in the motion, and the whole body trembles
 HAN = re.compile('([\u3400-\u9fff\uf900-\ufaff])')
 HEAD = 64  # numbers of an attention head
 # hymotion/network/text_encoders/model_constants.py: what the text encoder was asked in training.
@@ -60,16 +61,16 @@ class MotionTransformer:
                                                   (('double_blocks.', 1), ('single_blocks.', 1), ('text_refiner.individual_token_refiner.blocks.', 3)))
 
     def _linear(self, x, name):
-        return F.linear(x, self.w[f'{name}.weight'], self.w[f'{name}.bias'])
+        return F.linear(x, self.w[f'{name}.weight'].to(x.dtype), self.w[f'{name}.bias'].to(x.dtype))
 
     def _two(self, x, name):
         return self._linear(F.silu(self._linear(x, f'{name}.0')), f'{name}.2')
 
-    def _time(self, t, name):
+    def _time(self, t, name, dtype):
         """[B, 1, width] of the numbers t [B]."""
         half = self.width//2
         turns = t[:, None].float()*torch.exp(-math.log(10000)*torch.arange(half, device=self.device)/half)
-        return self._two(torch.cat((turns.cos(), turns.sin()), -1).to(self.dtype), f'{name}.blocks')[:, None]
+        return self._two(torch.cat((turns.cos(), turns.sin()), -1).to(dtype), f'{name}.blocks')[:, None]
 
     def _shifts(self, adapter, name, count):
         return self._linear(F.silu(adapter), f'{name}.linear').chunk(count, -1)
@@ -78,10 +79,10 @@ class MotionTransformer:
         q, k, v = (heads(part) for part in x.chunk(3, -1))
         return rms(q, self.w[f'{norms}q_norm.weight']), rms(k, self.w[f'{norms}k_norm.weight']), v
 
-    def _refined(self, words, t):
-        """The prompt's tokens, each having read the others."""
+    def _refined(self, words, t, spoken):
+        """The prompts' tokens, each having read the others of its own; spoken [B, L]: which are tokens and not filling."""
         w, name = self.w, 'text_refiner'
-        adapter = self._time(t, f'{name}.timestep_encoder')+self._two(words.mean(1), f'{name}.context_encoder.linears')[:, None]
+        adapter = self._time(t, f'{name}.timestep_encoder', words.dtype)+self._two((words*spoken[..., None]).sum(1)/spoken.sum(1, keepdim=True), f'{name}.context_encoder.linears')[:, None]
         x = self._linear(words, f'{name}.input_embedder')
         for block in (f'{name}.individual_token_refiner.blocks.{i}' for i in range(self.refiner)):
             attention_gate, mlp_gate = self._shifts(adapter, f'{block}.adaLN_modulation', 2)
@@ -89,20 +90,21 @@ class MotionTransformer:
             q, k, v = (heads(part) for part in self._linear(h, f'{block}.self_attn_qkv').chunk(3, -1))
             q, k = (layer_norm(part, w[f'{block}.self_attn_{side}_norm.weight'], w[f'{block}.self_attn_{side}_norm.bias'])
                     for part, side in ((q, 'q'), (k, 'k')))
-            x = x+self._linear(attend(q, k, v), f'{block}.self_attn_proj')*attention_gate
+            x = x+self._linear(attend(q, k, v, spoken[:, None, None]), f'{block}.self_attn_proj')*attention_gate
             h = layer_norm(x, w[f'{block}.norm2.weight'], w[f'{block}.norm2.bias'])
             x = x+self._linear(F.silu(self._linear(h, f'{block}.mlp.fc1')), f'{block}.mlp.fc2')*mlp_gate
         return x
 
-    def places(self, frames, words):
-        """(cos, sin, mask) for a sequence of so many frames and tokens."""
+    def places(self, moving, spoken):
+        """(cos, sin, mask) for sequences of which moving [B, frames] and spoken [B, L] say what is not filling."""
+        frames, words = moving.shape[1], spoken.shape[1]
         at = torch.cat((torch.arange(frames), FRAMES+torch.arange(words))).to(self.device).float()
         angles = at[:, None]*10000.0**(-torch.arange(0, HEAD, 2, device=self.device)/HEAD)
         frame = torch.arange(frames, device=self.device)
         mask = torch.ones(frames+words, frames+words, dtype=torch.bool, device=self.device)
         mask[:frames, :frames] = (frame[:, None]-frame).abs() <= REACH
         mask[frames:, :frames] = False  # the prompt does not read the motion
-        return angles.cos(), angles.sin(), mask
+        return angles.cos(), angles.sin(), (mask & torch.cat((moving, spoken), 1)[:, None])[:, None]
 
     @staticmethod
     def _turned(x, cos, sin):
@@ -114,11 +116,12 @@ class MotionTransformer:
         cos, sin, mask = places
         return attend(self._turned(q, cos, sin), self._turned(k, cos, sin), v, mask)
 
-    def flow(self, x, words, sentence, t, places):
-        """[B, frames, FEATURES] of x at the times t [B], 0 for noise to 1; words [B, L, 4096], sentence [B, 1, 768]."""
+    def flow(self, x, words, sentence, t, places, spoken):
+        """[B, frames, FEATURES] of x at the times t [B], 0 for noise to 1; words [B, L, 4096], sentence [B, 1, 768], whose dtype it
+        computes in."""
         frames = x.shape[1]
-        adapter = self._time(t*1000, 'timestep_encoder')+self._two(sentence, 'vtxt_encoder.linears')
-        streams = {'motion': self._linear(x.to(self.dtype), 'input_encoder'), 'text': self._refined(self._linear(words, 'ctxt_encoder'), t)}
+        adapter = self._time(t*1000, 'timestep_encoder', words.dtype)+self._two(sentence, 'vtxt_encoder.linears')
+        streams = {'motion': self._linear(x.to(words.dtype), 'input_encoder'), 'text': self._refined(self._linear(words, 'ctxt_encoder'), t, spoken)}
         for i in range(self.double):
             said, asked = {}, []
             for name, h in streams.items():
@@ -140,23 +143,29 @@ class MotionTransformer:
         shift, scale = self._shifts(adapter, 'final_layer.adaLN_modulation', 2)
         return self._linear(layer_norm(x[:, :frames])*(1+scale)+shift, 'final_layer.linear').float()
 
-    def sample(self, noise, words, sentence, steps, guidance):
-        """The motion [frames, FEATURES], in its own units, that noise becomes; words and sentence None: without a prompt."""
-        length = 1 if words is None else len(words)
-        quiet = self.no_words.expand(1, length, -1), self.no_sentence
-        if words is not None:
-            quiet = torch.cat((quiet[0], words[None])), torch.cat((quiet[1], sentence[None, None]))
-        places, x = self.places(len(noise), length), noise[None]
+    def sample(self, noises, prompts, steps, guidance):
+        """The motions [frames, FEATURES], in its own units, that noises become, all at once; prompts: (words, sentence) of each, or
+        None for one without a prompt."""
+        prompts = [(self.no_words[0], self.no_sentence.flatten()) if prompt is None else prompt for prompt in prompts]
+        x, words = (torch.nn.utils.rnn.pad_sequence(parts, True) for parts in (noises, [words for words, _ in prompts]))
+        moving, spoken = (torch.arange(most, device=self.device) < torch.tensor([[len(part)] for part in parts], device=self.device)
+                          for most, parts in ((x.shape[1], noises), (words.shape[1], [words for words, _ in prompts])))
+        words = torch.cat((self.no_words.expand(*words.shape[:2], -1), words))
+        sentences = torch.stack([self.no_sentence.flatten()]*len(prompts)+[sentence for _, sentence in prompts])[:, None]
+        spoken = spoken.repeat(2, 1)
+        places = self.places(moving.repeat(2, 1), spoken)
         for i in range(steps):
-            flow = self.flow(x.expand(len(quiet[0]), -1, -1), *quiet, torch.full((len(quiet[0]),), i/steps, device=self.device), places)
-            x = x+(flow[:1] if words is None else flow[:1]+guidance*(flow[1:]-flow[:1]))/steps
-        return x[0].cpu().numpy()*self.std+self.mean
+            if i == steps-FINE:
+                words, sentences = words.float(), sentences.float()
+            plain, told = self.flow(x.repeat(2, 1, 1), words, sentences, torch.full((len(words),), i/steps, device=self.device), places, spoken).chunk(2)
+            x = x+(plain+guidance*(told-plain))/steps
+        return [made[:len(noise)]*self.std+self.mean for made, noise in zip(x.cpu().numpy(), noises)]
 
 
 class Qwen:
     """Qwen3-8B without its last matrix. AWQ keeps a matrix as 4-bit numbers, eight to an int32, with a zero and a scale for every
     128 inputs of an output; each is unpacked as it is used, so that the card holds the 4 bits alone."""
-    ORDER = (0, 2, 4, 6, 1, 3, 5, 7)  # the output each four bits of an int32 are for, from the lowest
+    ORDER = (0, 4, 1, 5, 2, 6, 3, 7)  # where each output's four bits are in an int32, from the lowest
     GROUP = 128
     HEAD = 128
 
@@ -167,20 +176,25 @@ class Qwen:
         self.start = len(self.tokenizer.encode(self.before, add_special_tokens=False).ids)
         weights = load_file(directory / 'model.safetensors')
         self.table = weights.pop('model.embed_tokens.weight')  # on the CPU: a prompt reads a few rows
-        self.w = {k.removeprefix('model.'): v.to(device) if v.dtype == torch.int32 else v.to(device, dtype) for k, v in weights.items()}
+        self.w = {k.removeprefix('model.'): self._paired(v.to(device)) if v.dtype == torch.int32 else v.to(device, dtype) for k, v in weights.items()}
         self.layers = 1+max(int(k.split('.')[1]) for k in self.w if k.startswith('layers.'))
-        self.shifts = 4*torch.tensor([self.ORDER.index(i) for i in range(8)], device=device, dtype=torch.int32)
+
+    def _paired(self, packed):
+        """Two outputs to a byte, in order: bytes unpack in a third less time than the int32."""
+        bits = ((packed[..., None] >> 4*torch.tensor(self.ORDER, device=packed.device, dtype=torch.int32)) & 15).to(torch.uint8)
+        return (bits[..., 0::2] | bits[..., 1::2] << 4).flatten(-2)
 
     def _linear(self, x, name):
-        unpacked = lambda part: ((self.w[f'{name}.{part}'][..., None] >> self.shifts) & 15).flatten(-2).to(self.dtype)  # noqa: E731
-        matrix = (unpacked('qweight').unflatten(0, (-1, self.GROUP))-unpacked('qzeros')[:, None])*self.w[f'{name}.scales'][:, None]
+        unpacked = lambda part: torch.stack(((pairs := self.w[f'{name}.{part}']) & 15, pairs >> 4), -1).flatten(-2).to(torch.int8)  # noqa: E731
+        matrix = (unpacked('qweight').unflatten(0, (-1, self.GROUP))-unpacked('qzeros')[:, None]).to(self.dtype)*self.w[f'{name}.scales'][:, None]
         return x @ matrix.flatten(0, 1)
 
-    def encode(self, text):
-        """[tokens, 4096]: what it holds for each token of text and of the words that close it."""
-        ids = self.tokenizer.encode(f'{self.before}{text}<|im_end|>\n', add_special_tokens=False).ids[:self.start+WORDS]
-        x = self.table[ids].to(self.device, self.dtype)
-        angles = torch.arange(len(ids), device=self.device)[:, None]*1e6**(-torch.arange(0, self.HEAD, 2, device=self.device)/self.HEAD)
+    def encode(self, texts):
+        """[tokens, 4096] of each: what it holds for each token of the text and of the words that close it."""
+        ids = [self.tokenizer.encode(f'{self.before}{text}<|im_end|>\n', add_special_tokens=False).ids[:self.start+WORDS] for text in texts]
+        # Filled at the end, which no token before it reads.
+        x = torch.nn.utils.rnn.pad_sequence([self.table[line] for line in ids], True).to(self.device, self.dtype)
+        angles = torch.arange(x.shape[1], device=self.device)[:, None]*1e6**(-torch.arange(0, self.HEAD, 2, device=self.device)/self.HEAD)
         cos, sin = angles.cos().to(self.dtype), angles.sin().to(self.dtype)
 
         def turned(h):
@@ -190,12 +204,12 @@ class Qwen:
             h = rms(x, self.w[f'{name}.input_layernorm.weight'])
             q, k, v = (heads(self._linear(h, f'{name}.self_attn.{part}_proj'), self.HEAD) for part in 'qkv')
             q, k = (turned(rms(part, self.w[f'{name}.self_attn.{side}_norm.weight'])) for part, side in ((q, 'q'), (k, 'k')))
-            most = q.shape[0]//k.shape[0]
-            seen = attend(q[None], k.repeat_interleave(most, 0)[None], v.repeat_interleave(most, 0)[None], causal=True)[0]
+            most = q.shape[1]//k.shape[1]
+            seen = attend(q, k.repeat_interleave(most, 1), v.repeat_interleave(most, 1), causal=True)
             x = x+self._linear(seen, f'{name}.self_attn.o_proj')
             h = rms(x, self.w[f'{name}.post_attention_layernorm.weight'])
             x = x+self._linear(F.silu(self._linear(h, f'{name}.mlp.gate_proj'))*self._linear(h, f'{name}.mlp.up_proj'), f'{name}.mlp.down_proj')
-        return rms(x, self.w['norm.weight'])[self.start:]
+        return [line[self.start:len(at)] for line, at in zip(rms(x, self.w['norm.weight']), ids)]
 
 
 class Clip:
@@ -236,9 +250,9 @@ class PromptEncoder:
         self.qwen, self.clip, self.device = Qwen(Path(directory) / 'qwen', device, dtype), Clip(Path(directory) / 'clip'), device
 
     @torch.inference_mode()
-    def embed(self, text):
-        """((what Qwen holds for its tokens, what CLIP holds for it), None): it does not say whether the act travels."""
-        return (self.qwen.encode(text).cpu(), self.clip.encode(text)), None
+    def embed_all(self, texts):
+        """Of each ((what Qwen holds for its tokens, what CLIP holds for it), None): it does not say whether the act travels."""
+        return [((words.cpu(), self.clip.encode(text)), None) for words, text in zip(self.qwen.encode(texts), texts)]
 
     def close(self):
         self.qwen = self.clip = None

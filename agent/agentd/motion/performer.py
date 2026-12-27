@@ -37,7 +37,7 @@ REQUEST_BUDGET = 2.5  # s: the host plays the pack's clip once a requested motio
 RETARGET_RESERVE = 0.3  # s kept for retarget and store after generate
 MIN_TOE_CM = -3.0  # a perform whose source toes sink deeper than this below Kimodo's ground: not published
 MIN_PELVIS_M = 0.45  # a walk or turn whose target pelvis drops below this is collapsed/fallen: not published
-LOW_END = 0.85  # of her standing pelvis height: a perform that ends lower gets RISE after it
+LOW_END = 0.85  # of her standing pelvis height: a perform that ends lower gets RISE after it when there is time for it
 RISE = ("A person stands up straight.", 2.0)
 TRIES = 3
 # deg per frame: 1800°/s at 30 fps, faster than any bone turns in the game's own clips; a motion past it twitches
@@ -141,6 +141,8 @@ class Performer:
     def renew(self):
         """The installed service, another motion model chosen, starts again with it at the next request."""
         self.installed.let_go()
+        with self._lock:
+            self._warmed = None
         with self._fit_lock:
             self._retargets = {}
             self.client.forget(self._service_url)
@@ -272,7 +274,7 @@ class Performer:
 
     def _reuse(self, draft, generation, trace_id, texts, asked, ended):
         began, package = self.clock(), draft.package
-        chosen = self.tried.choose(package, library_key(draft.parts), self.fits)
+        chosen = self.tried.choose(package, library_key(draft.parts), self.settings.model, self.fits)
         if chosen is None:
             return False
         row, variants = chosen
@@ -399,7 +401,7 @@ class Performer:
                 sent = [*sent, RISE]
             else:
                 seed = secrets.randbelow(2**31 - 1)
-        return clip, checks, attempt
+        return clip, [check for check in checks if check != "low_end"], attempt
 
     def _background_generate(self, wanted, token, parts, **options):
         """The service runs one at a time and admits one more: a variant sent first could take a perform's slot."""
@@ -442,7 +444,7 @@ class Performer:
 
     def _put_row(self, draft, clip, source, checks=(), trim=True):
         self.tried.put(draft, clip.id, clip.meta, clip.keys, clip.tracks, prompt=written(draft.parts),
-                       key=library_key(draft.parts), source=source, length_s=clip.length_s, checks=list(checks), trim=trim)
+                       key=library_key(draft.parts), model=self.settings.model, source=source, length_s=clip.length_s, checks=list(checks), trim=trim)
 
     def generating(self):
         with self._lock:
@@ -492,7 +494,7 @@ class Performer:
     def library_prompts(self):
         seen, prompts = {prompt_key(prompt) for prompt in self.recent_prompts()}, []
         for row in sorted(self.library_rows(), key=lambda row: (not row["kept"], -row["plays"])):
-            if row["key"] and row["prompt"] and row["checks"] == [] and (key := prompt_key(row["prompt"])) not in seen:
+            if row["key"] and row["prompt"] and row["checks"] == [] and _made_by(row, self.settings.model) and (key := prompt_key(row["prompt"])) not in seen:
                 seen.add(key)
                 prompts.append(row["prompt"])
                 if len(prompts) == REMINDED:
@@ -667,6 +669,7 @@ class Performer:
             try:
                 self._start_service(ended)
                 self._retarget_for(self.package(), self.settings.token(), ended)
+                self.warm(driver)
             except Exception as error:
                 if self._active(ended):
                     LOG.warning("motion prewarm failed: %s", _reason(error, repr(error)))
@@ -888,13 +891,12 @@ LIBRARY_FIELDS = ("id", "prompt", "source", "length_s", "created", "plays", "kep
 
 
 PROMPT_MAX = REQUEST_SCHEMAS["motions-try-request.json"]["properties"]["prompt"]["maxLength"]
-_ASKED = {prompt_key(written): act.get("ask", act["en"]) for act in catalog.ACTS for written in (act["en"], *act.get("also", ()))}
 
 
 def asked(parts):
     sent = []
     for prompt, seconds in parts:
-        full = catalog.sentence(_ASKED.get(prompt_key(prompt), prompt))
+        full = catalog.sentence(prompt)
         sent.append((full if len(full) <= PROMPT_MAX else prompt, seconds))
     return sent
 
@@ -1075,7 +1077,7 @@ class TriedStore:
             self._offered = {key: at for key, at in self._offered.items() if now - at <= HOST_WAIT}
             self._offered[motion_id] = now
 
-    def put(self, draft, motion_id, meta_bytes, keys_bytes, tracks=None, *, prompt, key, source, length_s,
+    def put(self, draft, motion_id, meta_bytes, keys_bytes, tracks=None, *, prompt, key, model=None, source, length_s,
             checks, trim=True):
         """trim False: the caller deletes the row of a refused offer again, which must cost no other one, or calls trim."""
         package, folder = draft.package, self._dir(draft.package)
@@ -1090,7 +1092,7 @@ class TriedStore:
                 if tracks is not None:
                     (clip / "tracks.json").write_bytes(_document(tracks))
                 index += [{
-                    "id": motion_id, "prompt": prompt, "key": key, "source": source,
+                    "id": motion_id, "prompt": prompt, "key": key, "model": model, "source": source,
                     "length_s": length_s, "checks": checks, "created": time.time(), "played": None, "plays": 0,
                     "kept": False, "path": None if tracks is None else _hull(tracks["path"]),
                     "rig": self._rig_of(package)}]
@@ -1149,10 +1151,12 @@ class TriedStore:
             except OSError:
                 return []
 
-    def choose(self, package, key, fits):
+    def choose(self, package, key, model, fits):
+        """model: one that another motion model made is hers to repeat only while the user keeps it."""
         if not key:
             return None
-        rows = [row for row in self.rows(package, key) if row["checks"] == [] and row["playable"] and fits(row["path"])]
+        rows = [row for row in self.rows(package, key) if row["checks"] == [] and row["playable"] and _made_by(row, model)
+                and fits(row["path"])]
         return (min(rows, key=longest_ago), len(rows)) if rows else None
 
     def played(self, package, motion_id):
@@ -1202,6 +1206,10 @@ SLIGHT_TURN = 45  # degrees
 
 def _number(value):
     return type(value) is int or type(value) is float and math.isfinite(value)
+
+
+def _made_by(row, model):
+    return row["kept"] or row.get("model", "ardy") == model
 
 
 def _failed_checks(quality, kind):

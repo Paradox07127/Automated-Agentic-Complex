@@ -79,6 +79,9 @@ class MultilingualEncoder:
         travels, turns = (linear(z, 'acts') > 0).tolist()
         return vector.numpy(), (travels, turns)
 
+    def embed_all(self, texts):
+        return [self.embed(text) for text in texts]
+
     def close(self):
         self.layers = self.norm = self.frequencies = self.table = self.heads = self.tokenizer = None
         gc.collect()

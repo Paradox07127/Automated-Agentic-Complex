@@ -283,6 +283,13 @@ class PerformerTest(MotionCase):
         self.assertEqual(len(self.client.calls), 3)
         self.assertEqual(self.behaviors(), [])
 
+    def test_an_act_that_ends_low_is_played_as_it_is_when_standing_up_after_it_does_not_come_out(self):
+        performer = self.performer()
+        performer._retarget = type("Retarget", (FakeRetarget,), {"quality": {**FakeRetarget.quality, "pelvis_end": 0.5}})
+        performer.start([("kneels down", 3.0)], 4, "trace-1")
+        self.assertTrue(wait_for(lambda: self.traced))
+        self.assertEqual([kind for kind, *_ in self.traced], ["motion.published"])
+
 
 class SettingsRouteTest(MotionCase):
     def setUp(self):

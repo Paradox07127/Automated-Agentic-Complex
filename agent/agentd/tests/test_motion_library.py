@@ -20,13 +20,13 @@ import test_motion_performer as base  # noqa: E402
 PACKAGE = base.fixture_package("pkg")
 
 
-def seed(store, prompt, count=1, source="chat", package=PACKAGE):
+def seed(store, prompt, count=1, source="chat", package=PACKAGE, model="ardy"):
     """count rows of prompt put in store; their ids, oldest first."""
     ids = []
     for _ in range(count):
         motion_id = "gm-" + secrets.token_hex(8)
         store.put(store.begin(lambda: package), motion_id, json.dumps({"name": motion_id, "length": 2.5}).encode(), b"EFKEY001",
-                  prompt=prompt, key=prompt_key(prompt), source=source, length_s=2.5, checks=[])
+                  prompt=prompt, key=prompt_key(prompt), model=model, source=source, length_s=2.5, checks=[])
         ids.append(motion_id)
         clock_tick()
     return ids
@@ -161,6 +161,21 @@ class ReuseTest(base.MotionCase):
         performer.start([("A person bows slightly.", 3.0)], 4, "trace-2")
         self.assertTrue(base.wait_for(lambda: len(self.traced) == 2))
         self.assertEqual([row["plays"] for row in performer.library()], [1] + [0] * (LIBRARY_LOOSE - 1))
+
+    def test_another_motion_model_makes_its_own_and_repeats_only_what_the_user_kept(self):
+        performer = self.performer()
+        for prompt in ("waves", "bows"):
+            seed(performer.tried, prompt, package=performer.package())
+        kept = next(row["id"] for row in performer.library() if row["prompt"] == "bows")
+        self.assertEqual(self.request("PUT", f"/motions/library/{kept}", {"kept": True})[0], 200)
+        self.settings.model = "hymotion"
+        self.assertEqual(performer.library_prompts(), ["bows"])
+        for prompt, made in (("bows", 0), ("waves", 1)):
+            with self.subTest(prompt):
+                self.client.calls.clear()
+                performer.start([(prompt, 2.0)], 4, "trace-" + prompt, False)
+                self.assertTrue(base.wait_for(lambda: self.traced and self.traced[-1][1] == "trace-" + prompt))
+                self.assertEqual(len(self.client.calls), made)
 
     def test_a_kept_motion_outlives_a_package_update_and_a_changed_body_leaves_it_to_delete_only(self):
         body = [base.fixture_package(self.state / "pkg")]

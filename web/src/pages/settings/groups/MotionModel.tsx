@@ -17,7 +17,7 @@ type MotionModel = (typeof MODELS)[number];
 /** Seconds for a motion of 4 seconds, its words read too, and the most memory the service held, GB; measured on MEASURED_ON. */
 const COST = {
   mac: { ardy: [0.2, 2.3], 'hymotion-lite': [1.6, 6.3], hymotion: [2.3, 7.2] },
-  windows: { ardy: [0.2, 1.7], 'hymotion-lite': [1.0, 5.3], hymotion: [1.3, 6.5] },
+  windows: { ardy: [0.2, 1.7], 'hymotion-lite': [1.0, 5.4], hymotion: [1.4, 6.7] },
 } as const satisfies Record<string, Record<MotionModel, readonly [number, number]>>;
 const MEASURED_ON = { mac: 'Apple M5 Max', windows: 'RTX 5090' } as const;
 

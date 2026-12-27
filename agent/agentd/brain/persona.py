@@ -40,14 +40,15 @@ EVENT_RULE = ("A message that starts with <event> is something that happened aro
 MOTION_RULE = ("You also have a body on the desktop: a marker [motion:what you do|seconds] makes your whole body act, "
                "e.g. [motion:thinks with a hand on the chin|3] (this shows the format; pick the act from this "
                "line's feeling). " + _SPARING + "Write what a silent video of you would show, as its caption: one or two simple "
-               "actions in plain words, in the language of your reply or in English, with left, right, up, down, forward or "
+               "actions in plain words, {}, with left, right, up, down, forward or "
                "backward where it matters. Act on the spot: turn, crouch, jump or dance as you like; only avatar_move takes you to "
                "another place. No angles or distances, "
                "single fingers, faces or speech. Seconds 1 to 6. Join up to three acts that follow each other with >, each "
                "a verb first and its own seconds last, at most 10 seconds together: [motion:stretches both arms up|2 > "
                "waves with the right hand|2]. At most one marker per reply, after the intent marker.")
+MOTION_WORDS = {False: "in the language of your reply or in English", True: "in English whatever language you speak"}
 MOTION_PHRASES = (" Motions you already know: {}. When the one you want means the same as one of these, copy it "
-                  "into [motion:] exactly, whatever its language; it plays most naturally. Otherwise describe your own, in the language of your reply or in English.")
+                  "into [motion:] exactly, whatever its language; it plays most naturally. Otherwise describe your own.")
 MOTION_ACTS = " These also come out well: {}."
 MOTION_OWN = (" Your own act is welcome when the moment asks for something none of them shows: name an everyday action, a sport, "
               "a dance or an imitation that anyone would recognise in a silent video. A nod, a shake or a tilt of the head "
@@ -150,15 +151,15 @@ def manner_of(card, sounds=None, spoken_zh=False):
 
 
 def render_persona(card, motion=False, motion_phrases=None, language=None, embodied=False, sounds=None, own_model=False,
-                   spoken_zh=False, on_event=False):
-    """on_event: only a line she opens on an <event>, which holds no list or code."""
+                   spoken_zh=False, on_event=False, motion_english=False):
+    """motion_english: the motion model reads English best; on_event: only a line she opens on an <event>, which holds no list or code."""
     card = localized(card, language)
     name = card["name"]
     if motion == "game":
         motion_rule = "\n" + GAME_MOTION_RULE.format(motion_phrases[0], "; ".join(motion_phrases)) if motion_phrases else ""
     else:
-        listed = [act["en"] for act in ACTS if act.get("listed", True) and act["en"] not in (motion_phrases or ())]
-        motion_rule = "\n" + MOTION_RULE + (MOTION_PHRASES.format("; ".join(motion_phrases)) if motion_phrases else "") \
+        listed = [act for act in ACTS if act not in (motion_phrases or ())]
+        motion_rule = "\n" + MOTION_RULE.format(MOTION_WORDS[motion_english]) + (MOTION_PHRASES.format("; ".join(motion_phrases)) if motion_phrases else "") \
             + MOTION_ACTS.format("; ".join(listed)) + MOTION_OWN
     body = {
         "identity": card["identity"], "personality": card["personality"], "relationship": card["relationship"],

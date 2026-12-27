@@ -15,6 +15,7 @@ class ArdyBackend(SomaBackend):
     model_name = 'ARDY-SOMA-RP-30FPS-KimodoRep-Horizon60'
     min_steps = 1
     default_steps = 8
+    join_weight = 1.0  # at 2 the held frames often outweigh the words of the next act
 
     def __init__(self, device, text):
         """text: a LazyTextEncoder."""

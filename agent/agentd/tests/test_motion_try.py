@@ -18,10 +18,10 @@ class TryRouteTest(base.MotionCase):
         def generate(prompt):
             return self.request("POST", "/motions/try", {"prompt": prompt, "seconds": 3})[1]["motion"]["id"]
 
-        for short in ("向右走。", "左に歩く！", "要转身？", "looks back?"):
+        for short, sent in (("向右走。", "向右走。"), ("左に歩く", "左に歩く"), ("looks back?", "A person looks back?")):
             with self.subTest(short):
                 keys = self.fetch(f"/motions/{generate(short)}/keys")[2]
-                self.assertTrue(keys.endswith(f"A person {short}".encode()))
+                self.assertTrue(keys.endswith(b"NPZ " + sent.encode()))
         prompt = "向右走" * 100  # A full prompt must reach the service intact, without exceeding its limit.
         motion = generate(prompt)
         files = [f"/motions/{motion}/{name}" for name in ("meta", "keys")]

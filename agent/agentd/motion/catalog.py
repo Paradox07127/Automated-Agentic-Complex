@@ -7,17 +7,22 @@ import c1
 SECTIONS = ("talk", "react", "touch", "idle")
 MIN_LENGTH, MAX_LENGTH = c1.MOTION_LENGTH  # s
 _SUBJECT = re.compile(r"(?:an?|the) (?:person|man|woman|girl|character)\b", re.IGNORECASE)
+_KANA_OR_HAN = re.compile("[\u3040-\u30ff\u3400-\u9fff]")
 GROUPS = json.loads((Path(__file__).with_name("phrases.json")).read_text(encoding="utf-8"))
 ACTS = json.loads((Path(__file__).with_name("acts.json")).read_text(encoding="utf-8"))
 
 
 def sentence(text):
-    text = text.strip().rstrip(".! ")
+    """What a motion model is asked for: Chinese and Japanese as written, an English act as a sentence about a person."""
+    text = text.strip()
+    if _KANA_OR_HAN.search(text):
+        return text
+    text = text.rstrip(".! ")
     if text.casefold().startswith("she "):
         text = text[4:]
     if not _SUBJECT.match(text):
         text = "A person " + text[:1].lower() + text[1:]
-    return text if text.endswith(("。", "！", "？", "?")) else text + "."
+    return text if text.endswith("?") else text + "."
 
 
 def prompt_key(prompt):
