@@ -63,3 +63,25 @@ it('takes clicks on what a hover shows under reduced motion, which no transition
   await vi.waitFor(() => expect(sent.mock.calls.at(-1)?.[0]).toEqual([{ x: 10, y: 40, width: 200, height: 80 }]));
   document.body.toggleAttribute('data-reduce-motion', false);
 });
+
+// The blur is native's: a box ahead of the growing, fading card, or left behind it, shows as a bare rectangle.
+it('has the desktop blurred where the glass shows at each frame of an animation, and nowhere once it is gone', async () => {
+  mount();
+  const blur = vi.spyOn(window.agenticComplex!.window, 'setBlur');
+  const { container, rerender } = render(<Panel><section style={{ clipPath: 'inset(20px 0px 40px 30px round 16px)', opacity: 0.5 }}><i data-blur="" /></section></Panel>);
+  const card = container.querySelector<HTMLElement>('section')!, glass = container.querySelector<HTMLElement>('[data-blur]')!;
+  vi.spyOn(card, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 0, 400, 300));
+  vi.spyOn(glass, 'getBoundingClientRect').mockReturnValue(new DOMRect(8, 50, 384, 240));
+  const running = { playState: 'running', effect: { target: card }, finished: new Promise(() => {}) };
+  container.firstElementChild!.getAnimations = () => (running.playState === 'running' ? [running as unknown as Animation] : []);
+  card.className = 'grows';
+  await act(async () => {});
+  const box = { x: 8, y: 50, width: 384, height: 240 };
+  expect(blur).toHaveBeenLastCalledWith({ ...box, alpha: 0.5, clip: { x: 30, y: 20, width: 370, height: 240, radius: 16 } });
+  running.playState = 'finished';
+  card.removeAttribute('style');
+  await vi.waitFor(() => expect(blur).toHaveBeenLastCalledWith({ ...box, alpha: 1, clip: { ...box, radius: 0 } }));
+  rerender(<Panel />);
+  await act(async () => {});
+  expect(blur).toHaveBeenLastCalledWith(null);
+});

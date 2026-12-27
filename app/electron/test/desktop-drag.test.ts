@@ -169,3 +169,20 @@ test('OffsetFile moves a file that does not parse as an object to <name>.unreada
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test('the blur under the page leaves out a window she is drawn behind, and goes with the page', () => {
+  const { win, contents } = fakeWindow(), drawn: unknown[] = [];
+  Object.assign(contents, { insertCSS: async () => 'k', removeInsertedCSS: async () => {} });
+  let covers: Rect[] = [];
+  const p = panelOn(win, { covers: () => covers, blur: (_win, blur, holes) => { drawn.push(blur && holes); } });
+  p.start();
+  p.setInteractiveRegions([{ x: 0, y: 0, width: 300, height: 200, drag: false }], []);
+  p.move(r(200, 200, 300, 200), false);
+  const box = { x: 0, y: 50, width: 300, height: 150 };
+  p.setBlur({ ...box, alpha: 1, clip: { ...box, radius: 0 } });
+  covers = [r(0, 150, 300, 200)];
+  p.tick();
+  contents.emit('render-process-gone');
+  assert.deepEqual(drawn, [[], [{ x: 0, y: 0, width: 100, height: 150 }], null]);
+  p.stop();
+});

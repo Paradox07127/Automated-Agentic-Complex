@@ -12,6 +12,7 @@ import { formatAgo } from '../../domain/time';
 import { ttsText } from '../../domain/voiceState';
 import { unmasked } from '../../i18n/unmask';
 import { navRoute, type NavTarget } from '../../shell/nav';
+import { useMedia } from '../../shell/pageHooks';
 import { usePlugins } from '../../shell/plugins';
 import { type Drafts } from '../../features/approval';
 import { Btn } from '../../ui/Btn';
@@ -144,8 +145,10 @@ export function BubbleRoot() {
   const anchor = useAnchor(placeOf);
   const state = useDesktopState((s) => s && {
     tts: s.tts, playback: s.playback, showBubble: s.showBubble, bubbleOpacity: s.bubbleOpacity, character: s.character, plugins: s.plugins,
-    pips: { voice: s.pips.voice }, away: s.away,
+    pips: { voice: s.pips.voice }, away: s.away, blur: s.blur,
   });
+  // The glass is opaque under these.
+  const opaque = useMedia('(prefers-reduced-transparency: reduce), (prefers-contrast: more)');
   const plugins = usePlugins();
   const input = useQuickInput();
   const { notice, unfold, again: openedUnread, setAgain } = useCommands();
@@ -659,6 +662,7 @@ export function BubbleRoot() {
         timer={said ? timer : null}
         speaking={said && line && playing}
         hovered={hovered}
+        blur={state?.blur === true && !opaque}
         notes={notes}
       />
     );

@@ -1,11 +1,12 @@
 import { useEffect, type RefObject } from 'react';
 import { fxCalm } from '../../../ui/fx/motion';
-import { getBridge, type GlassRect, type Region } from '../../../bridge';
+import { getBridge, type Blur, type GlassRect, type Region } from '../../../bridge';
 
 const SELECTOR = '[data-region], [data-drag]';
 const GLASS = '[data-glass]';
-const WATCHED = `${SELECTOR}, ${GLASS}`;
-const MARKS = ['data-region', 'data-drag', 'data-glass'];
+const BLUR = '[data-blur]';
+const WATCHED = `${SELECTOR}, ${GLASS}, ${BLUR}`;
+const MARKS = ['data-region', 'data-drag', 'data-glass', 'data-blur'];
 
 /** A region or glass card came, went, or was marked or unmarked: the ResizeObserver watches the new set. */
 function regionsChanged(r: MutationRecord): boolean {
@@ -37,11 +38,30 @@ function glassRects(root: HTMLElement): GlassRect[] {
   });
 }
 
+/** The box of `el` as it shows now, by the opacity and the `clip-path: inset()` (Talk's growth) of what it is in under `root`. */
+function blurOf(el: HTMLElement, root: HTMLElement): Blur {
+  const box = (e: Element) => {
+    const r = e.getBoundingClientRect();
+    return { x: r.left, y: r.top, width: r.width, height: r.height };
+  };
+  const blur: Blur = { ...box(el), alpha: 1, clip: { ...box(el), radius: 0 } };
+  for (let e: HTMLElement | null = el; e && e !== root; e = e.parentElement) {
+    const { opacity, clipPath } = getComputedStyle(e);
+    blur.alpha *= Number(opacity || 1);
+    const [insets, round] = (/^inset\((.*)\)$/.exec(clipPath)?.[1] ?? '').split(' round ').map((s) => s.split(' ').map(parseFloat));
+    if (!round) continue;
+    const [top = 0, right = top, bottom = top, left = right] = insets!, r = box(e);
+    blur.clip = { x: r.x + left, y: r.y + top, width: Math.max(0, r.width - left - right), height: Math.max(0, r.height - top - bottom), radius: round[0]! };
+  }
+  return blur;
+}
+
 /**
  * Reports the `[data-region]` (clickable) and `[data-drag]` (moves the panel) rects under `ref` as the panel's interactive
  * regions, coalesced per task (not per animation frame: a hidden panel gets none, and it stays hidden until it reports a
  * region) and only when they changed. Clicks outside them pass through to the desktop. The `[data-glass]` cards go with
- * them as `glass` rects, which native backs with glass.
+ * them as `glass` rects, which native backs with glass. Under the `[data-blur]` glass native blurs the desktop
+ * (`window.setBlur`), told at each frame while an animation moves or fades it.
  */
 export function useRegions(ref: RefObject<HTMLElement | null>) {
   useEffect(() => {
@@ -49,12 +69,19 @@ export function useRegions(ref: RefObject<HTMLElement | null>) {
     if (!root) return;
     const bridge = getBridge();
     let sent = '';
+    let blurred = 'null';
     let queued = false;
     let live = true;
     const report = () => {
       queued = false;
       if (!live) return;
-      whenAnimated();
+      const running = whenAnimated();
+      const el = root.querySelector<HTMLElement>(BLUR), blur = el && blurOf(el, root), blurKey = JSON.stringify(blur);
+      if (blurKey !== blurred) {
+        blurred = blurKey;
+        bridge.window.setBlur(blur);
+      }
+      if (el && running.some((a) => (a.effect as KeyframeEffect).target?.contains(el))) nextFrame();
       const regions = collect(root);
       const glass = glassRects(root);
       const key = JSON.stringify([regions, glass]);
@@ -65,28 +92,33 @@ export function useRegions(ref: RefObject<HTMLElement | null>) {
     // A game clip (Web Animations) fires no animationend: what it moves is reported again once it ends.
     const awaited = new WeakSet<Animation>();
     const whenAnimated = () => {
-      for (const a of root.getAnimations?.({ subtree: true }) ?? []) {
-        if (a.playState !== 'running' || awaited.has(a)) continue;
+      const running = (root.getAnimations?.({ subtree: true }) ?? []).filter((a) => a.playState === 'running');
+      for (const a of running) {
+        if (awaited.has(a)) continue;
         awaited.add(a);
         a.finished.then(later, later);
       }
+      return running;
     };
     const later = () => {
       if (queued) return;
       queued = true;
       queueMicrotask(report);
     };
-    // A row of buttons ends a dozen animations in a frame: their ends are read once, at the next one.
     let framed = false;
-    const settled = (e: Event) => {
-      const t = e.target;
-      // An animation around a region moves it as well as one inside it.
-      if (framed || !(t instanceof Element) || (t.closest(WATCHED) == null && t.querySelector(WATCHED) == null)) return;
+    const nextFrame = () => {
+      if (framed) return;
       framed = true;
       requestAnimationFrame(() => {
         framed = false;
         later();
       });
+    };
+    // A row of buttons ends a dozen animations in a frame: their ends are read once, at the next one.
+    const settled = (e: Event) => {
+      const t = e.target;
+      // An animation around a region moves it as well as one inside it.
+      if (t instanceof Element && (t.closest(WATCHED) != null || t.querySelector(WATCHED) != null)) nextFrame();
     };
     const pointed = (e: Event) => fxCalm() && settled(e);
     const ro = new ResizeObserver(later);

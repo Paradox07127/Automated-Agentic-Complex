@@ -2,8 +2,9 @@ import { useCallback, useSyncExternalStore } from 'react';
 
 const mq = (query: string) => (typeof window.matchMedia === 'function' ? window.matchMedia(query) : null);
 
-export function useMaxWidth(px: number): boolean {
-  const query = `(max-width: ${px}px)`;
+export const useMaxWidth = (px: number): boolean => useMedia(`(max-width: ${px}px)`);
+
+export function useMedia(query: string): boolean {
   const subscribe = useCallback(
     (on: () => void) => {
       const m = mq(query);

@@ -130,7 +130,7 @@
   display: none;
 }
 
-/* The desktop behind a panel cannot be blurred: the glass keeps the panel's tint and takes more of it. */
+/* Where the shell cannot blur the desktop behind it, the glass takes more of the panel's tint. */
 .plate {
   position: absolute;
   inset: 0;
@@ -146,6 +146,11 @@
   inset: 8px 7px 8px;
   border-radius: 9px;
   background: rgb(38 40 38 / calc(var(--bubble-a, 0.9) * 0.92));
+}
+
+/* Over the blur of a white desktop, a grey of 150, it stays dark enough for white text at every 气泡透明度. */
+.glass[data-blur] {
+  background: rgb(38 40 38 / calc(0.3 + var(--bubble-a, 0.9) / 3));
 }
 
 :global(html[data-kit]) .glass {

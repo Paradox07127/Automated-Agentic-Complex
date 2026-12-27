@@ -191,6 +191,8 @@ const bustScenes = () => {
   const art = packaged === null ? GAME_UI : join(packaged.webRoot, 'game-ui'), folder = art && join(art, 'bust-window');
   return folder && existsSync(folder) ? folder : null;
 };
+/** The talk window's glass (CommFloat.module.css `.glass`): its picture and the slices in points. */
+const glassMask = () => ({ file: join((packaged === null ? GAME_UI : join(packaged.webRoot, 'game-ui')) ?? '', 'kit/bg_sns_tweet_decorate_11.png'), top: 10, left: 10.5, bottom: 11, right: 94.5 });
 const after = (ms: number, fn: () => void) => afterSeconds(ms / 1000, fn);
 /** Off with `--no-attention` (test and host runs): no window, input or screen of the user's is read, no hot key taken. */
 const readsUser = !process.argv.includes('--no-attention');
@@ -1460,6 +1462,7 @@ function desktopState(): Record<string, unknown> {
     plugins: PLUGIN_IDS.filter((id) => on[id]),
     playing: play.id, poses: desktopPoses(camera.poses), playback: reports.playback(),
     capture: hostLink.capabilities.includes('capture') === true,
+    blur: macAddon !== null,
   };
 }
 
@@ -1613,6 +1616,7 @@ function startDesktop(): void {
     frontFullscreen: () => attention?.frontFullscreen ?? false,
     systemNotes: () => readObject().system_notifications !== false,
     covers: () => (watchers?.covers ?? []).map((b) => space.rectFromC3(b)),
+    ...(macAddon && { blur: (win, blur, holes) => macAddon.setBlur(win.getNativeWindowHandle(), JSON.stringify(blur && { ...blur, holes, mask: glassMask() })) }),
     reserved: () => collaborationAreas().map(area => area.frame),
     bust: () => {
       const c = hostLink.lastPipeline?.render.camera;

@@ -73,6 +73,8 @@ export interface TalkProps {
   speaking: boolean;
   /** The pointer is on it, by the mouse or native's pointer: the bubble's actions and ✕ show. */
   hovered: boolean;
+  /** The desktop is blurred under the window's glass. */
+  blur: boolean;
   /** Notices and errors under what is said. */
   notes: ReactNode;
 }
@@ -244,7 +246,7 @@ export function Talk(p: TalkProps) {
         </p>
       )}
       <div className={styles.body}>
-        {win && <CommPlate />}
+        {win && <CommPlate blur={p.blur} />}
         <div ref={log.ref} className={styles.log} role="log" data-fade={(win && log.faded) || undefined} onScroll={log.onScroll}>
           {shown.map((row, i) => {
             const id = rowId(row);

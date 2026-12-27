@@ -35,6 +35,12 @@ export interface GlassRect {
   h: number;
 }
 
+/** The desktop blurred under the page: a box in the space of `Region`, its opacity, and all that shows of it now. */
+export interface Blur extends Rect {
+  alpha: number;
+  clip: Rect & { radius: number };
+}
+
 export interface AnnotateOverlayState {
   annotations: PageAnnotation[];
   style?: AnnotationStyle;
@@ -109,6 +115,8 @@ export interface DesktopState {
   playing?: string | null;
   /** Her pose slots in menu order and the held row's id; null while her renderer has none. */
   poses?: DesktopPoses | null;
+  /** The shell can blur the desktop under a page (`window.setBlur`). */
+  blur?: boolean;
   /** Both her renderer and this app list C3 `capture` (拍照's shutter). */
   capture?: boolean;
   /** Her voice in the latest utterances, by the utterance_id the `/feed` line carries: `playing` from a clause's started,
@@ -153,6 +161,8 @@ export type SayResult = { ok: true; line?: string; conversation?: string; cursor
 export interface DesktopWindowOps {
   /** The content size in CSS px, which the native panel takes as its own. */
   setContentSize(s: { width: number; height: number }): void;
+  /** Blurs the desktop under the page there; null, as at first, blurs nothing. */
+  setBlur(b: Blur | null): void;
   /** Gives the page's own panel the keyboard, without opening 快速输入. */
   takeKey(): void;
   /** Hands the keyboard back to the app that had it. */

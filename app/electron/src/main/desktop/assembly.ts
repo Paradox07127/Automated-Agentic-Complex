@@ -27,10 +27,10 @@ import { supportDirOf } from '../config.ts';
 import { subscriptionId, watch } from '../ops/events.ts';
 import type { WebGuardPorts } from '../web-guard.ts';
 import { OffsetFile } from './offsets.ts';
-import { MAX_REGIONS, parseRegions } from '../interactive-overlay.ts';
+import { finite, MAX_REGIONS, parseRegions } from '../interactive-overlay.ts';
 import { placementScale } from '../platform/screens.ts';
 import type { PanelGroup } from './group.ts';
-import { DesktopPanel, type Region } from './panel.ts';
+import { DesktopPanel, type PanelOptions, type Region } from './panel.ts';
 
 export interface DesktopOptions {
   configPath: string;
@@ -59,6 +59,8 @@ export interface DesktopOptions {
   frontFullscreen(): boolean;
   systemNotes(): boolean;
   covers(): Rect[];
+  /** `PanelOptions.blur`; absent where the system draws none. */
+  blur?: PanelOptions['blur'];
   reserved(): Rect[];
   bust(): Bust | null;
   hover(): { present: boolean; within(grow: number): boolean };
@@ -182,7 +184,7 @@ export class DesktopAssembly {
           options.register(contents, page, this.ops(p));
         },
         unregister: options.unregister, guard: options.guard, log: options.log, passAll: options.clickThroughAll, appHidden: options.appHidden,
-        ...(isFed(kind) && { covers: options.covers }), ...(kind === 'mood' && { inert: true }),
+        ...(isFed(kind) && { covers: options.covers }), ...(options.blur && { blur: options.blur }), ...(kind === 'mood' && { inert: true }),
       });
       p.onVisibility = () => this.kick();
       p.onUserMoved = (frame) => this.follow.userMoved(kind, frame);
@@ -757,6 +759,13 @@ export class DesktopAssembly {
         });
         p.setInteractiveRegions(regions, rects);
         this.kick();
+        return null;
+      }],
+      ['window.setBlur', ([b]) => {
+        const blur = b as Record<string, unknown> | null, clip = blur?.clip as Record<string, unknown> | undefined;
+        if (blur && !finite(blur.alpha, clip?.radius)) throw new BridgeFailure('invalid_args', 'Blur | null');
+        const [box, seen] = blur ? parseRegions([blur, clip]) : [];
+        p.setBlur(box && seen ? { ...box, alpha: blur!.alpha as number, clip: { ...seen, radius: clip!.radius as number } } : null);
         return null;
       }],
       ['window.setContentSize', ([s]) => {

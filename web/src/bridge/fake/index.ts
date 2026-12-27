@@ -533,6 +533,7 @@ export function createFakeBridge(opts: FakeBridgeOptions): AgenticComplexBridge 
     annotate: fakeAnnotate,
     window: {
       setInteractiveRegions: (r, glass) => sent('window.setInteractiveRegions', r, glass),
+      setBlur: (b) => sent('window.setBlur', b),
       setContentSize: (s) => sent('window.setContentSize', s),
       takeKey: () => {},
       releaseKey: () => {},

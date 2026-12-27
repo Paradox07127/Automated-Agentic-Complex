@@ -148,6 +148,7 @@
     "grant.close": {"on": ["stack"]},
     "cards.onSeat": {"on": ["stack"], "kind": "watch"},
     "window.setInteractiveRegions": {"on": ["stack"], "kind": "sync"},
+    "window.setBlur": {"on": ["stack"], "kind": "sync"},
     "window.close": {"on": ["stack"], "kind": "sync"},
     "window.openMain": {"on": ["stack"], "kind": "sync"},
     "window.onRoute": {"on": ["main", "onboarding"]},

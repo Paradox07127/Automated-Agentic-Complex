@@ -13,6 +13,9 @@ import { errorText } from '../../../../../protocol/ui-bridge/values.mts';
 
 export interface Region { x: number; y: number; width: number; height: number; drag: boolean }
 
+/** The desktop blurred under the page: its box and opacity, and the box that shows of it while the card grows. */
+export interface Blur extends Rectangle { alpha: number; clip: Rectangle & { radius: number } }
+
 export interface PanelOptions {
   kind: PanelKind;
   /** It takes no pointer, and one near it holds nothing still. */
@@ -31,6 +34,8 @@ export interface PanelOptions {
   log(line: string): void;
   guard: WebGuardPorts;
   covers?(): Rect[];
+  /** Draws `blur` under the page without its `holes`; null takes it away. */
+  blur?(win: BrowserWindow, blur: Blur | null, holes: Rectangle[]): void;
 }
 
 const FREEZE_SLOP = 12;
@@ -69,6 +74,7 @@ export class DesktopPanel implements FollowPanel {
   private regions: Region[] = [];
   private regionsKey = '';
   private glass: Rect[] = [];
+  private blur: Blur | null = null;
   private awaitingFrame = false;
   private frozen = false;
   private thawFrom: number | null = null;
@@ -251,6 +257,12 @@ export class DesktopPanel implements FollowPanel {
     if (this.isShown) this.poll();
   }
 
+  setBlur(blur: Blur | null): void {
+    const win = this.win, drawn = this.blur !== null;
+    this.blur = blur;
+    if (win && !win.isDestroyed() && (blur || drawn)) this.o.blur?.(win, blur, blur ? this.holes(win.getBounds()) : []);
+  }
+
   setContentSize(size: { w: number; h: number }): void {
     const old = this.preferredSize;
     if (old && Math.abs(old.w - size.w) < SIZE_STEP && Math.abs(old.h - size.h) < SIZE_STEP) return;
@@ -302,6 +314,7 @@ export class DesktopPanel implements FollowPanel {
     this.regions = [];
     this.regionsKey = '';
     this.glass = [];
+    this.setBlur(null);
     this.lastPollKey = null;
   }
 
@@ -428,6 +441,7 @@ export class DesktopPanel implements FollowPanel {
     }
     if (path === this.clipPath) return;
     this.clipPath = path;
+    this.setBlur(this.blur);
     const old = this.clipCss;
     this.clipCss = path ? contents.insertCSS(`html { clip-path: path(evenodd, 'M0 0H99999V99999H0Z${path}') !important; }`).catch((e: unknown) => {
       this.desk(`clip-path insert failed: ${errorText(e)}`);

@@ -26,11 +26,11 @@ export function CommTitle({ name, speaking }: { name: string; speaking: boolean 
   );
 }
 
-/** 正文板：深色玻璃、内外两圈细线、右上缺口里的三色短线和板下的短划 */
-export function CommPlate() {
+/** 正文板：深色玻璃、内外两圈细线、右上缺口里的三色短线和板下的短划；blur：外壳在玻璃下模糊桌面，底色变浅 */
+export function CommPlate({ blur }: { blur: boolean }) {
   return (
     <span className={styles.plate} data-stub="CommPlate" aria-hidden="true">
-      <i className={styles.glass} />
+      <i className={styles.glass} data-blur={blur ? '' : undefined} />
       <i className={styles.rim} />
       <i className={styles.lines} />
       <i className={styles.marks} />

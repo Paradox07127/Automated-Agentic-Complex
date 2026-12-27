@@ -8,6 +8,6 @@ export function buildPreviewAddon(out) {
   const include = createRequire(import.meta.url)('node-api-headers').include_dir;
   mkdirSync(dirname(out), { recursive: true });
   execFileSync('xcrun', ['clang', '-bundle', '-undefined', 'dynamic_lookup', '-fobjc-arc', '-O2', '-Wall', '-Werror',
-    '-DNAPI_VERSION=8', '-mmacosx-version-min=15.0', `-I${include}`, '-framework', 'AppKit', '-framework', 'IOSurface',
+    '-DNAPI_VERSION=8', '-mmacosx-version-min=15.0', `-I${include}`, '-framework', 'AppKit', '-framework', 'QuartzCore', '-framework', 'IOSurface',
     join(import.meta.dirname, 'preview.m'), '-o', out], { stdio: 'inherit' });
 }

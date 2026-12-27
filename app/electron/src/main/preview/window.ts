@@ -12,14 +12,15 @@ import { type CameraView, previewOutput, PreviewSession, type PreviewSelection, 
 import { errorText } from '../../../../../protocol/ui-bridge/values.mts';
 
 /** The macOS addon (native/mac/preview.m): the Mach bootstrap name the renderer gets as
- *  `--agentic-complex-preview-rendezvous`, the same on every call, each line as its text, and windows that must not activate
- *  the app. */
+ *  `--agentic-complex-preview-rendezvous`, the same on every call, each line as its text, windows that must not activate
+ *  the app, and the blurred desktop under a page (`json`: a DesktopPanel blur, the holes in it and its shape). */
 export interface MacAddon {
   rendezvous(): string;
   start(onMessage: (json: string, surface: PreviewSurface | null, sequence: number) => void): void;
   send(json: string): boolean;
   stop(): void;
   setPreventsActivation(nativeWindowHandle: Buffer, brushCanvas?: boolean): boolean;
+  setBlur(nativeWindowHandle: Buffer, json: string): void;
 }
 
 /** The macOS addon as the preview's transport: each line parsed once, a line that is not a JSON object dropped. */

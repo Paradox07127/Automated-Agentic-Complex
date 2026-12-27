@@ -2,9 +2,10 @@
 // This process checks in
 // `<bundle id>.preview.<pid>`; the renderer gets the name as `--agentic-complex-preview-rendezvous`, looks it up and says `hello`
 // with its own receive port. rendezvous(), start(onMessage), send(json), stop(),
-// setPreventsActivation(nativeWindowHandle).
+// setPreventsActivation(nativeWindowHandle), setBlur(nativeWindowHandle, json).
 #import <AppKit/AppKit.h>
 #import <IOSurface/IOSurface.h>
+#import <QuartzCore/QuartzCore.h>
 #include <bootstrap.h>
 #include <mach/mach.h>
 #include <node_api.h>
@@ -402,6 +403,91 @@ static napi_value SetPreventsActivation(napi_env env, napi_callback_info info) {
   return result;
 }
 
+/** The blurred desktop under a window's page. It covers the content view and is flipped: its coordinates are the page's. */
+@interface EWBlurView : NSView
+@property(readonly) NSVisualEffectView *glass;
+@end
+
+@implementation EWBlurView
+- (BOOL)isFlipped { return YES; }
+
+- (instancetype)initWithFrame:(NSRect)frame mask:(NSDictionary *)mask {
+  self = [super initWithFrame:frame];
+  self.autoresizingMask = NSViewWidthSizable | NSViewHeightSizable;
+  self.wantsLayer = YES;
+  self.layer.mask = [CAShapeLayer layer];
+  _glass = [[NSVisualEffectView alloc] initWithFrame:NSZeroRect];
+  _glass.blendingMode = NSVisualEffectBlendingModeBehindWindow;
+  _glass.state = NSVisualEffectStateActive;
+  _glass.material = NSVisualEffectMaterialHUDWindow;
+  _glass.appearance = [NSAppearance appearanceNamed:NSAppearanceNameDarkAqua];
+  _glass.wantsLayer = YES;
+  CGImageRef picture = [[[NSImage alloc] initWithContentsOfFile:mask[@"file"]] CGImageForProposedRect:NULL context:nil hints:nil];
+  if (picture) {
+    CGFloat w = CGImageGetWidth(picture) / 2.0, h = CGImageGetHeight(picture) / 2.0, left = [mask[@"left"] doubleValue], bottom = [mask[@"bottom"] doubleValue];
+    CALayer *shape = [CALayer layer];
+    shape.contents = (__bridge id)picture;
+    shape.contentsScale = 2;
+    shape.contentsCenter = CGRectMake(left / w, bottom / h, 1 - (left + [mask[@"right"] doubleValue]) / w, 1 - ([mask[@"top"] doubleValue] + bottom) / h);
+    _glass.layer.mask = shape;
+  } else {
+    _glass.layer.cornerRadius = 9;
+    _glass.layer.masksToBounds = YES;
+  }
+  [self addSubview:_glass];
+  return self;
+}
+@end
+
+static CGRect RectOf(NSDictionary<NSString *, NSNumber *> *r) {
+  return CGRectMake(r[@"x"].doubleValue, r[@"y"].doubleValue, r[@"width"].doubleValue, r[@"height"].doubleValue);
+}
+
+// setBlur(handle: Buffer, json: string): void. `json` is null, which removes it, or {x, y, width, height, alpha, clip, holes, mask}:
+// `clip` {x, y, width, height, radius} is all that shows of it now, `mask` {file, top, left, bottom, right} the nine-slice picture of
+// its shape at 2x, taken when the blur is made; without the picture its corners are round. Main thread only.
+static napi_value SetBlur(napi_env env, napi_callback_info info) {
+  size_t argc = 2, handle = 0, length = 0;
+  napi_value argv[2];
+  void *data = NULL;
+  char json[MAX_JSON];
+  napi_get_cb_info(env, info, &argc, argv, NULL, NULL);
+  if (argc < 2 || napi_get_buffer_info(env, argv[0], &data, &handle) != napi_ok || handle != sizeof(void *)
+      || !StringArg(env, argv[1], json, sizeof(json), &length)) {
+    Throw(env, "setBlur(nativeWindowHandle, json)");
+    return NULL;
+  }
+  NSView *content = ((__bridge NSView *)(*(void **)data)).window.contentView;
+  EWBlurView *view = nil;
+  for (NSView *v in content.subviews) if ([v isKindOfClass:EWBlurView.class]) view = (EWBlurView *)v;
+  NSDictionary *blur = [NSJSONSerialization JSONObjectWithData:[NSData dataWithBytes:json length:length] options:NSJSONReadingFragmentsAllowed error:NULL];
+  if (![blur isKindOfClass:NSDictionary.class]) {
+    [view removeFromSuperview];
+    return NULL;
+  }
+  [CATransaction begin];
+  CATransaction.disableActions = YES;
+  if (!view) {
+    view = [[EWBlurView alloc] initWithFrame:content.bounds mask:blur[@"mask"]];
+    [content addSubview:view positioned:NSWindowBelow relativeTo:nil];
+  }
+  double radius = [blur[@"clip"][@"radius"] doubleValue];
+  CGPathRef path = CGPathCreateWithRoundedRect(RectOf(blur[@"clip"]), radius, radius, NULL);
+  for (NSDictionary *hole in blur[@"holes"]) {
+    CGPathRef cut = CGPathCreateWithRect(RectOf(hole), NULL), rest = CGPathCreateCopyBySubtractingPath(path, cut, false);
+    CGPathRelease(cut);
+    CGPathRelease(path);
+    path = rest;
+  }
+  ((CAShapeLayer *)view.layer.mask).path = path;
+  CGPathRelease(path);
+  view.glass.frame = RectOf(blur);
+  view.glass.layer.mask.frame = view.glass.bounds;
+  view.alphaValue = [blur[@"alpha"] doubleValue];
+  [CATransaction commit];
+  return NULL;
+}
+
 NAPI_MODULE_INIT() {
   const napi_property_descriptor functions[] = {
     { "rendezvous", NULL, RendezvousJS, NULL, NULL, NULL, napi_default, NULL },
@@ -409,6 +495,7 @@ NAPI_MODULE_INIT() {
     { "send", NULL, Send, NULL, NULL, NULL, napi_default, NULL },
     { "stop", NULL, Stop, NULL, NULL, NULL, napi_default, NULL },
     { "setPreventsActivation", NULL, SetPreventsActivation, NULL, NULL, NULL, napi_default, NULL },
+    { "setBlur", NULL, SetBlur, NULL, NULL, NULL, napi_default, NULL },
   };
   napi_define_properties(env, exports, sizeof(functions) / sizeof(functions[0]), functions);
   return exports;

@@ -319,6 +319,11 @@
   color: var(--ef-k-w55);
 }
 
+/* The glass over the blurred desktop is lighter than without the blur: what stands on it is nearly white. */
+.talk:has([data-blur]) :is(.plugin, .notes [role='alert']) {
+  color: var(--ef-k-w85);
+}
+
 [data-talk='window'] .notes > * {
   margin: 0 20px 12px;
 }

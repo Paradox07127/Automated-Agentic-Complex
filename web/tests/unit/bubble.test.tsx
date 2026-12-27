@@ -12,7 +12,7 @@ import '../../src/locales/en';
 import { pressKey } from './pressKey';
 import { settled } from './settled';
 
-stubMatchMedia();
+const media = stubMatchMedia();
 afterEach(() => {
   cleanup();
   vi.useRealTimers();
@@ -974,4 +974,20 @@ describe('the shell\'s own notices', () => {
     await h.push.cards({ id: 'voice-base', kind: 'notice', variant: 'voice', at: 1, phase, title: '语音模型' });
     for (const name of keys) screen.getByRole('button', { name });
   });
+});
+
+it('blurs the desktop under the window alone, where the shell can and the system asks for no opaque ground', async () => {
+  const h = mount();
+  const blurred = () => document.querySelector('[data-blur]') !== null;
+  await h.push.state(state({ blur: true }));
+  await h.push.line('l1', '早。', { final: true });
+  expect([talk('bubble') !== null, blurred()]).toEqual([true, false]);
+  await h.push.line('l2', '构建过了。', { final: true });
+  expect([win() !== null, blurred()]).toEqual([true, true]);
+  await act(async () => media.set('(prefers-reduced-transparency: reduce), (prefers-contrast: more)', true));
+  expect(blurred()).toBe(false);
+  await act(async () => media.set('(prefers-reduced-transparency: reduce), (prefers-contrast: more)', false));
+  expect(blurred()).toBe(true);
+  await h.push.state(state());
+  expect(blurred()).toBe(false);
 });
