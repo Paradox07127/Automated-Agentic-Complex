@@ -32,6 +32,8 @@ CUTOFF = .5
 # The least share of a surface half clear that makes it a layer over another.
 SOFT = .25
 INSIDE = np.array([(a, b, 7-a-b) for a in range(1, 6) for b in range(1, 7-a)])/7
+# How much of its angle the solver gives back at a joint that may not turn: MikuMikuDance's own yields a little under a weight.
+LOCKED = 1.
 # A blink moves the lids at least this share of the way in an expression that closes the eyes.
 CLOSES = .4
 
@@ -139,7 +141,7 @@ class File:
         n = len(self.bones); parent = [b.parent for b in self.bones]; at = parent+[b.tail for b in self.bones if b.flags & TAIL_BONE]+[b.append[0] for b in self.bones if b.append]+[i for b in self.bones if b.ik for i in (b.ik[0], *b.ik[1])]+[b.bone for b in self.bodies]
         if not n or any(not -1 <= i < n for i in at) or self.joints.size and self.joints.max() >= n:raise bad_model('joint', 'pmx')
         for i in range(n):ancestors(parent, i)
-        if any(not -1 <= i < len(self.bodies) for _, a, b, _ in self.joined for i in (a, b)):raise bad_model('body')
+        if any(not -1 <= i < len(self.bodies) for a, b, *_ in self.joined for i in (a, b)):raise bad_model('body')
         for name, _, _, _, texture, _ in self.materials:
             if not -1 <= texture < len(self.textures):raise bad_model('index', name)
         for name, kind, rows in self.morphs:
@@ -181,8 +183,8 @@ class File:
         _, slows, turns_less, _, _, mode = d.one('5fB'); return Body(bone, group, mask, shape, size, place, turn, max(slows, turns_less), mode)
 
     def read_joint(self):
-        """(kind, body, body, the springs of its three turns)."""
-        d = self.d; self.text(); self.text(); kind, a, b = d.one('B'), self.index(self.body), self.index(self.body); d.one('18f'); d.one('3f'); return kind, a, b, d.one('3f')
+        """(body, body, the springs of its three turns, whether it lets neither move or turn against the other)."""
+        d = self.d; self.text(); self.text(); kind, a, b = d.one('B'), self.index(self.body), self.index(self.body); held = not any(d.one('18f')[6:]); d.one('3f'); return a, b, d.one('3f'), held and kind < 2
 
     def read_soft(self):
         d = self.d; name = self.text(); self.text(); d.one('B'); self.index(self.material); d.one('BHB'); d.one('2i2fi'); d.one('18f'); d.one('4i'); d.one('3f')
@@ -395,7 +397,7 @@ def rotation(turn):
 
 def stiffness(spring, length):
     """The unit of the joint's constant depends on the author's masses, so only its order of size counts."""
-    restores = .15 if spring <= 0 else .3+.1*np.clip(np.log10(spring), 0, 3)
+    restores = LOCKED if np.isinf(spring) else .15 if spring <= 0 else .3+.1*np.clip(np.log10(spring), 0, 3)
     # The cloth solver's share of a turn it takes back in a step, as the share in 1/60 s and then as a speed.
     kept = (1-.2*restores)**4.5; return 60*length*(1-kept)/kept
 
@@ -424,15 +426,15 @@ def physics(file, skeleton, place, unit):
         while above[chain[0]] is not None:chain = [parent[(above[chain[0]] or chain)[0]], *above[chain[0]], *chain]
         chains[leaf] = chain
     springs_of = {}
-    for _, _, b, k in file.joined:
+    for _, b, k, locked in file.joined:
         # Of its three springs the one about the bone's own length is often the odd one out.
-        if b >= 0:springs_of[id(file.bodies[b])] = max(springs_of.get(id(file.bodies[b]), 0), float(np.median(k)))
+        if b >= 0:springs_of[id(file.bodies[b])] = max(springs_of.get(id(file.bodies[b]), 0), np.inf if locked else float(np.median(k)))
     group = {leaf: leaf for leaf in chains}
     def root(leaf):
         while group[leaf] != leaf:leaf = group[leaf]
         return leaf
     bodies = {id(b): bone for bone, b in body_of.items()}
-    for _, a, b, _ in file.joined:
+    for a, b, *_ in file.joined:
         x, y = (bodies.get(id(file.bodies[i])) if i >= 0 else None for i in (a, b))
         if x is None or y is None or x == y or x in ancestors(parent, y) or y in ancestors(parent, x):continue
         mine = [leaf for leaf, chain in chains.items() if x in chain or y in chain]

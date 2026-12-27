@@ -50,9 +50,9 @@ class Figure:
         at = self.names.index(name); first = len(self.vertices); centre = self.bones[at][1]
         self.vertices += [(p*.5+centre, (0, self.index(at, 3))) for p in CORNERS]; self.triangles += (FACES+first).tolist(); return first
 
-    def swing(self, name, place, parent, joined, spring=0, **body):
-        """A bone with a body that swings, and the joint from body `joined` to it."""
-        self.bone(name, place, parent); self.body(name, 1, **body); self.joints.append((joined, len(self.bodies)-1, spring))
+    def swing(self, name, place, parent, joined, spring=0, turn=.5, **body):
+        """A bone with a body that swings, and the joint from body `joined` to it, which turns up to `turn` either way."""
+        self.bone(name, place, parent); self.body(name, 1, **body); self.joints.append((joined, len(self.bodies)-1, spring, turn))
 
     def body(self, name, mode, shape=0, size=(1, 1, 1), group=0, mask=0xffff):self.bodies.append((self.names.index(name), group, mask, shape, size, self.bones[self.names.index(name)][1], .5, mode))
 
@@ -71,7 +71,7 @@ class Figure:
         out += struct.pack('<i', 1)+text('Root')+text('')+b'\1'+struct.pack('<i', 1)+b'\0'+self.index(0, 3)+struct.pack('<i', len(self.bodies))
         for bone, group, mask, shape, size, place, damping, mode in self.bodies:
             out += text('b')+text('')+self.index(bone, 3)+struct.pack('<BHB9f5fB', group, mask, shape, *size, *place, 0, 0, 0, 1, damping, damping, 0, .5, mode)
-        out += struct.pack('<i', len(self.joints))+b''.join(text('j')+text('')+b'\0'+self.index(a, 5)+self.index(b, 5)+struct.pack('<24f', *[0]*21, *[k]*3) for a, b, k in self.joints)
+        out += struct.pack('<i', len(self.joints))+b''.join(text('j')+text('')+b'\0'+self.index(a, 5)+self.index(b, 5)+struct.pack('<24f', *[0]*12, *[-turn]*3, *[turn]*3, *[0]*3, *[k]*3) for a, b, k, turn in self.joints)
         return out
 
 
@@ -123,11 +123,16 @@ class PmxImport(unittest.TestCase):
             for i in range(2):
                 figure.swing(f'裾{k}_{i}', (x, 9-i, -1), f'裾{k}_{i-1}' if i else '下半身', len(figure.bodies)-1 if i else 0, 10, group=1, mask=0xfff7); figure.box(f'裾{k}_{i}')
         # A joint across the two strands.
-        figure.joints.append((3, 5, 0)); figure.swing('髪', (0, 16, 1), '頭', 1); figure.box('髪'); model = self.read(figure); skirt = [s for s in model.springs if s.name.startswith('裾')]
+        figure.joints.append((3, 5, 0, .5)); figure.swing('髪', (0, 16, 1), '頭', 1); figure.box('髪'); model = self.read(figure); skirt = [s for s in model.springs if s.name.startswith('裾')]
         self.assertEqual([[model.bones[b].name for b in s.bones] for s in model.springs], [[f'裾{k}_0', f'裾{k}_1', f'裾{k}_1_tip'] for k in range(2)]+[['髪', '髪_tip']])
         self.assertEqual([s.ring for s in model.springs], [0, 0, None]); self.assertEqual([s.colliders for s in skirt], [[0], [0]])
         box = model.colliders[0]; self.assertAlmostEqual(box.radius, .6*.08); np.testing.assert_allclose(abs(box.end-box.start), (2*1.4*.08, 0, 0), atol=1e-6)
         self.assertGreater(skirt[0].stiffness[0], model.springs[2].stiffness[0]); np.testing.assert_allclose(1-(1-skirt[0].drag)**60, .5, atol=1e-6)
+
+    def test_a_locked_joint_holds_harder_than_a_free_one(self):
+        figure = Figure(); figure.body('頭', 0)
+        for name, x, turn, spring in (('耳', 1, 0, 0), ('髪', -1, .5, 1000)):figure.swing(name, (x, 17, 0), '頭', 0, spring, turn); figure.box(name)
+        held = {s.name: s.stiffness[0] for s in self.read(figure).springs}; self.assertGreater(held['耳'], 2*held['髪'])
 
     def test_a_zip_in_an_old_encoding_finds_its_textures(self):
         for encoding, folder, picture in (('cp932', 'モデル', 'ソ表.png'), ('gbk', '模型', '衣服颜色.png')):
