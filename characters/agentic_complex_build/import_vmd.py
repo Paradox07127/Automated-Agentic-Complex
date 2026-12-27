@@ -283,52 +283,81 @@ def boxes(f, start, end):
         start += size
 
 
+class Mp4Sound:
+    """The boxes of an MP4's sound track; track is None without one."""
+    def __init__(self, f, size):
+        self.f, self.track, self.moov = f, None, None
+        self.moov = self.child((0, size), b'moov')
+        for kind, a, b in boxes(f, *self.moov) if self.moov else ():
+            if kind == b'trak' and (hdlr := self.child((a, b), b'mdia', b'hdlr')) and self.read(hdlr, 8, 4) == b'soun': self.track = (a, b); break
+
+    def child(self, box, *kinds):
+        for kind in kinds:
+            box = box and next(((a, b) for k, a, b in boxes(self.f, *box) if k == kind), None)
+        return box
+
+    def read(self, box, at, length):
+        if not box or at < 0 or length < 0 or box[0] + at + length > box[1]: return b''
+        self.f.seek(box[0] + at); return self.f.read(length)
+
+    def timescale(self, box):
+        if not box: return 0
+        raw = self.read(box, 20 if self.read(box, 0, 1) == b'\1' else 12, 4)
+        return struct.unpack('>I', raw)[0] if len(raw) == 4 else 0
+
+    def edits(self):
+        """[(start in the track's own time units or -1 for silence, length, 0 in a last one that runs on)] of its edit list (ISO/IEC
+        14496-12 8.6.6), with the units per second."""
+        elst = self.child(self.track, b'edts', b'elst')
+        head = self.read(elst, 4, 4)
+        rate, movie = self.timescale(self.child(self.track, b'mdia', b'mdhd')), self.timescale(self.child(self.moov, b'mvhd'))
+        if len(head) != 4 or rate <= 0 or movie <= 0: return [], rate
+        wide = self.read(elst, 0, 1) == b'\1'; step = 20 if wide else 12
+        count = min(struct.unpack('>I', head)[0], MAX_ELST_ENTRIES, max(0, (elst[1] - elst[0] - 8) // step))
+        rows = [struct.unpack('>Qq' if wide else '>Ii', self.read(elst, 8 + n * step, 16 if wide else 8)) for n in range(count)]
+        return [(media, round(duration * rate / movie)) for duration, media in rows], rate
+
+    def priming(self):
+        """The frames of AAC's usual encoder delay; 0 for another codec."""
+        stsd = self.child(self.track, b'mdia', b'minf', b'stbl', b'stsd')
+        return 2112 if stsd and self.read(stsd, 12, 4) == b'mp4a' else 0
+
+
 def mp4_trim(f, size):
     """codec_trim of an MP4, which Media Foundation decodes whole: the sound track's iTunSMPB (Apple's gapless tag), else its
-    first edit (ISO/IEC 14496-12 8.6.6), else AAC's 2112 priming as afconvert takes it."""
-    def child(box, *kinds):
-        for kind in kinds:
-            box = box and next(((a, b) for k, a, b in boxes(f, *box) if k == kind), None)
-        return box
-    def read(box, at, length):
-        if not box or at < 0 or length < 0 or box[0] + at + length > box[1]: return b''
-        f.seek(box[0] + at); return f.read(length)
-    def timescale(box):
-        if not box: return 0
-        raw = read(box, 20 if read(box, 0, 1) == b'\1' else 12, 4)
-        return struct.unpack('>I', raw)[0] if len(raw) == 4 else 0
-    moov = child((0, size), b'moov')
-    if not moov: return None
-    for kind, a, b in boxes(f, *moov):
-        if kind == b'trak' and (hdlr := child((a, b), b'mdia', b'hdlr')) and read(hdlr, 8, 4) == b'soun': track = (a, b); break
-    else: return None
-    ilst = child(moov, b'udta', b'meta')
-    ilst = ilst and ilst[1] - ilst[0] >= 4 and child((ilst[0] + 4, ilst[1]), b'ilst')
+    edit, else AAC's priming as afconvert takes it."""
+    sound = Mp4Sound(f, size)
+    if not sound.track: return None
+    ilst = sound.child(sound.moov, b'udta', b'meta')
+    ilst = ilst and ilst[1] - ilst[0] >= 4 and sound.child((ilst[0] + 4, ilst[1]), b'ilst')
     for kind, a, b in boxes(f, *ilst) if ilst else ():
-        name, data = child((a, b), b'name'), child((a, b), b'data')
-        if kind == b'----' and name and data and read(name, 4, 8) == b'iTunSMPB':
+        name, data = sound.child((a, b), b'name'), sound.child((a, b), b'data')
+        if kind == b'----' and name and data and sound.read(name, 4, 8) == b'iTunSMPB':
             if data[1] - data[0] < 8: continue
-            fields = read(data, 8, data[1] - data[0] - 8).split()
+            fields = sound.read(data, 8, data[1] - data[0] - 8).split()
             if len(fields) >= 4:
                 try: return int(fields[1], 16), int(fields[3], 16) or None
                 except ValueError: continue
-    if elst := child(track, b'edts', b'elst'):
-        head = read(elst, 4, 4)
-        if len(head) == 4:
-            wide, count = read(elst, 0, 1) == b'\1', struct.unpack('>I', head)[0]
-            step = 20 if wide else 12
-            limit = min(count, MAX_ELST_ENTRIES, max(0, (elst[1] - elst[0] - 8) // step))
-            for at in range(8, 8 + limit * step, step):
-                raw = read(elst, at, 16 if wide else 8)
-                if len(raw) < (16 if wide else 8): break
-                duration, media = struct.unpack('>Qq' if wide else '>Ii', raw)
-                if media >= 0:
-                    mdhd_ts = timescale(child(track, b'mdia', b'mdhd'))
-                    mvhd_ts = timescale(child(moov, b'mvhd'))
-                    if mdhd_ts <= 0 or mvhd_ts <= 0: return None
-                    return media, round(duration * mdhd_ts / mvhd_ts) or None
-    stsd = child(track, b'mdia', b'minf', b'stbl', b'stsd')
-    return (2112, None) if stsd and read(stsd, 12, 4) == b'mp4a' else None
+    for media, length in sound.edits()[0]:
+        if media >= 0: return media, length or None
+    return (sound.priming(), None) if sound.priming() else None
+
+
+def mp4_pieces(source, plain):
+    """[(first frame or -1 for silence, frames or None for all the rest)], at 48 kHz, of the decoded copy plain that an MP4 of several
+    edits plays; None for any other file, and no copy. Neither platform's decoder follows such a list: plain has none, nor the gapless tag."""
+    with open(source, 'rb') as f:
+        if f.read(8)[4:] != b'ftyp': return None
+        sound = Mp4Sound(f, os.fstat(f.fileno()).st_size)
+        edits, rate = sound.edits() if sound.track else ([], 0)
+        if len(edits) < 2: return None
+        # afconvert takes off the priming it guesses; Media Foundation decodes from the first frame.
+        lead, edts = sound.priming() if sys.platform != 'win32' else 0, sound.child(sound.track, b'edts')
+        f.seek(0); data = bytearray(f.read())
+    data[edts[0]-4:edts[0]] = b'free'
+    plain.write_bytes(data.replace(b'iTunSMPB', b'iTunNone'))
+    at = lambda units: round(units * 48000 / rate)
+    return [(at(max(media - lead, 0)) if media >= 0 else -1, at(length) if length else None) for media, length in edits]
 
 
 def codec_trim(source):
@@ -339,10 +368,10 @@ def codec_trim(source):
         f.seek(0); return mp3_trim(f)
 
 
-def decoder(source, decoded, tmp):
+def decoder(source, decoded, tmp, whole):
     if sys.platform != 'win32': return ['/usr/bin/afconvert','-f','WAVE','-d','LEI16@48000','-c','2',str(source),str(decoded)]
     if source.suffix.lower() in ('.aif', '.aiff'): source = aiff_to_wav(source, Path(tmp)/'aiff.wav')
-    trim = codec_trim(source)
+    trim = None if whole else codec_trim(source)
     # A library path carries \\?\, which Media Foundation reads as a network path.
     return [native_library.path('music'), plain_path(source), plain_path(decoded)] + ([str(n) for n in trim if n is not None] if trim else [])
 
@@ -351,8 +380,9 @@ def decoder(source, decoded, tmp):
 def decoded_music(source):
     """source as a 48 kHz 16-bit stereo WAV, gone when the context ends."""
     with tempfile.TemporaryDirectory(prefix='agentic-complex-bgm-') as tmp:
-        decoded = Path(tmp)/'decoded.wav'
-        result = subprocess.run(decoder(source, decoded, tmp), capture_output=True, text=True, encoding='utf-8', errors='replace', timeout=120)
+        decoded, plain = Path(tmp)/'decoded.wav', Path(tmp)/'plain.m4a'
+        pieces = mp4_pieces(source, plain)
+        result = subprocess.run(decoder(plain if pieces else source, decoded, tmp, whole=pieces is not None), capture_output=True, text=True, encoding='utf-8', errors='replace', timeout=120)
         # music-decode's exit code without Media Foundation.
         need(sys.platform != 'win32' or result.returncode != 3, 'music_decoder: '+result.stderr[-800:].strip())
         need(result.returncode == 0, f'music_unreadable: {source.name}: {result.stderr[-800:].strip()}')
@@ -371,6 +401,17 @@ def prepare_music(source, output, start, duration):
     """A negative start leads with -start seconds of silence."""
     need(math.isfinite(start), 'invalid_bgm_start')
     source = Path(source)
+def joined(decoded, pieces, output):
+    """The pieces of mp4_pieces of the WAV decoded, one after the other."""
+    with wave.open(str(decoded), 'rb') as audio, wave.open(str(output), 'wb') as out:
+        out.setparams(audio.getparams()); width = audio.getnchannels() * audio.getsampwidth()
+        for first, frames in pieces:
+            if first < 0: out.writeframes(bytes(min(frames or 0, 48000 * MAX_SECONDS) * width)); continue
+            audio.setpos(min(first, audio.getnframes()))
+            out.writeframes(audio.readframes(audio.getnframes() if frames is None else frames))
+    return output
+
+
     with decoded_music(source) as audio:
         frames = max(1, math.ceil(duration*48000)); lead=min(frames, max(0, round(-start*48000)))
         audio.setpos(min(audio.getnframes(), max(0, round(start*48000))))
@@ -380,6 +421,7 @@ def prepare_music(source, output, start, duration):
     output.unlink(missing_ok=True)  # in a stage it may be a link to the live package's file
     with wave.open(str(output),'wb') as audio:
         audio.setparams((2,2,48000,0,'NONE','not compressed')); audio.writeframes(raw)
+        if pieces: decoded = joined(decoded, pieces, Path(tmp)/'joined.wav')
     return dict(source=source.name, source_start_seconds=start, padded_frames=missing, frames=frames, sample_rate=48000)
 
 

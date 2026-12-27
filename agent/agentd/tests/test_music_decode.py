@@ -67,6 +67,32 @@ class PrepareMusicTests(unittest.TestCase):
         self.check(FIXTURES / "tone-48k-mono.m4a", mono=True)
         self.check(FIXTURES / "tone-44k1-stereo.flac")
 
+    def test_an_m4a_of_several_edits_plays_each_where_its_list_says(self):
+        """Silence, the tone from its half and the tone from its start: 0.1, 0.2 and 0.1 s."""
+        data = bytearray((FIXTURES / "tone-48k-mono.m4a").read_bytes())
+        boxes = {}
+        def walk(at, end):
+            while at + 8 <= end:
+                size, kind = struct.unpack(">I4s", data[at:at + 8]); boxes.setdefault(kind, (at, size))
+                if kind in (b"moov", b"trak", b"mdia"): walk(at + 8, at + size)
+                at += size
+        walk(0, len(data))
+        movie = struct.unpack(">I", data[boxes[b"mvhd"][0] + 20:][:4])[0]; rate = struct.unpack(">I", data[boxes[b"mdhd"][0] + 20:][:4])[0]
+        rows = b"".join(struct.pack(">IiI", round(seconds * movie), -1 if start is None else 1024 + round(start * rate), 0x10000)
+                        for seconds, start in ((.1, None), (.2, .5), (.1, 0)))
+        edits = struct.pack(">I4sI4sII", 24 + len(rows), b"edts", 16 + len(rows), b"elst", 0, 3) + rows
+        old = boxes.get(b"edts"); at, was = old or (sum(boxes[b"tkhd"]), 0)
+        grown = len(edits) - was
+        self.assertGreater(at, boxes[b"mdat"][0], "the sound's place does not move")
+        data[at:at + was] = edits
+        for box in (b"trak", b"moov"):
+            start, size = boxes[box]; data[start:start + 4] = struct.pack(">I", size + grown)
+        source = self.root / "edits.m4a"; source.write_bytes(data)
+        prepare_music(source, self.root / "out.wav", 0, .5)
+        left = read(self.root / "out.wav")[4]
+        self.assertLess(max(map(abs, left[:4700])), 50); self.assertLess(max(map(abs, left[19300:])), 50)
+        self.assertAlmostEqual(crossings(left[4800:14400]), 176, delta=4); self.assertAlmostEqual(crossings(left[14400:19200]), 88, delta=4)
+
     def test_aiff(self):
         frames = 44100
         samples = [round(8000 * math.sin(2 * math.pi * f * i / 44100)) for i in range(frames) for f in (440, 660)]
