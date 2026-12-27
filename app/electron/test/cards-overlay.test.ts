@@ -3,6 +3,7 @@ import { test } from 'node:test';
 import type { Handler } from '../src/common/bridge.ts';
 import type { PageSession } from '../src/common/page.ts';
 import { CardsOverlayWindow } from '../src/main/cards-overlay.ts';
+import type { ScreenInfo } from '../src/common/placement.ts';
 import { fakeWindow } from './fake-window.ts';
 
 test('桌面打牌 covers the screen but takes clicks only over its keys, and a lost page takes it down', (t) => {
@@ -23,4 +24,40 @@ test('桌面打牌 covers the screen but takes clicks only over its keys, and a 
   assert.deepEqual(calls, ['ignore false', 'ignore true']);
   emit('render-process-gone');
   assert.equal(calls.at(-1), 'destroy');
+});
+
+function overlayOn(makeWindow: () => ReturnType<typeof fakeWindow>['win']) {
+  const [left, right] = [0, 1920].map((x, i) => ({ id: i + 1, frame: { x, y: 0, w: 1920, h: 1080 }, visibleFrame: { x, y: 0, w: 1920, h: 1080 } })) as [ScreenInfo, ScreenInfo];
+  const at = { x: 800 };
+  const overlay = new CardsOverlayWindow({
+    url: '', makeWindow, toDip: (r) => ({ x: r.x, y: 1080 - (r.y + r.h), width: r.w, height: r.h }), fromC3: (b) => b, cursor: () => ({ x: 0, y: 0 }),
+    register: () => {}, unregister: () => {}, baseOps: new Map(), screens: () => [left, right], figure: () => ({ x: at.x, y: 0, w: 300, h: 800 }),
+  });
+  return { overlay, at };
+}
+
+test('the window closed by the system ends the game, a stop does not', (t) => {
+  t.mock.timers.enable({ apis: ['setInterval'] });
+  const { win, emit } = fakeWindow(52);
+  const { overlay } = overlayOn(() => win);
+  let gone = 0;
+  overlay.start(() => { gone += 1; });
+  emit('win:closed');
+  assert.deepEqual([gone, overlay.open], [1, false]);
+  const next = fakeWindow(53);
+  const again = overlayOn(() => next.win).overlay;
+  again.start(() => { gone += 1; });
+  again.stop();
+  next.emit('win:closed');
+  assert.equal(gone, 1);
+});
+
+test('a new game over the last results covers the display she is on now', (t) => {
+  t.mock.timers.enable({ apis: ['setInterval'] });
+  const { win } = fakeWindow(54);
+  const { overlay, at } = overlayOn(() => win);
+  overlay.start(() => {});
+  at.x = 2700;
+  overlay.start(() => {});
+  assert.equal(overlay.toPage({ x: 1920, y: 0, w: 10, h: 10 })?.x, 0);
 });

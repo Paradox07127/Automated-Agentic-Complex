@@ -232,6 +232,17 @@ test('hidden or without a renderer while she still leaves the last game: the nex
   }
 });
 
+test('a game that ended while the table was opening: the late answer does not bring the overlay up', async () => {
+  await withTable(async ({ a, table, overlay, posted }) => {
+    table.feed(event(OPEN));
+    assert.ok(await until(2, () => rooms(a) === 1));
+    table.feed(LEFT);
+    await ackRoom(a, 0, SEAT);
+    assert.ok(await until(2, () => posted.length === 1));
+    assert.equal(overlay.open, false);
+  });
+});
+
 test('left again before she stood up from the last game: the next open waits for both closes', async () => {
   await withTable(async ({ a, table }) => {
     table.feed(event(CLOSE));

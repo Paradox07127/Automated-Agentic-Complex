@@ -32,10 +32,13 @@ export class CardsOverlayWindow extends InteractiveOverlay<CardsOverlayOptions> 
     this.seats.send(seat);
   }
 
-  /** Shows the table over the display under her foot; already open, it stays where it is. `gone` runs when the page is
-   *  lost or hung and takes the window down, not on stop(). */
+  /** Shows the table over the display under her foot; still open with the last game's results, it moves there. `gone` runs
+   *  when the window closes or its page is lost or hung, not on stop(). */
   start(gone: () => void): void {
-    if (this.shown) return;
+    if (this.shown) {
+      this.gone = gone;
+      return this.place();
+    }
     const screen = this.screen();
     if (!screen) return;
     const win = this.window();
@@ -62,18 +65,21 @@ export class CardsOverlayWindow extends InteractiveOverlay<CardsOverlayOptions> 
     return { 'cards.onSeat': watch('cards.onSeat', this.seats) };
   }
 
-  /** A page that is gone or hung. */
-  protected cancel(): void {
-    const gone = this.gone;
+  override stop(): void {
+    this.gone = null;
     this.end();
-    gone?.();
   }
 
+  /** A page that is gone or hung. */
+  protected cancel(): void { this.end(); }
+
   protected end(): void {
+    const gone = this.gone;
     this.shown = false;
     this.gone = null;
     this.visible = null;
     this.seats = new PushSource('seat');
     this.release();
+    gone?.();
   }
 }

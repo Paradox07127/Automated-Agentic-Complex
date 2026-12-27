@@ -88,7 +88,7 @@ export class CardTable {
     if (e.event === 'blackjack') {
       // agentd has no game any more: the overlay goes at once, and she leaves without it.
       const data = asObject(parseJson(e.data));
-      if (data?.game === null && (this.table || this.o.overlay()?.open)) this.end();
+      if (data?.game === null && (this.waiting || this.table || this.o.overlay()?.open)) this.leave();
       else if (this.table && isObject(data?.game)) this.o.guests.sync(data.game, data.guest_actions);
       return;
     }

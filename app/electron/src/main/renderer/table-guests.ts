@@ -71,10 +71,8 @@ export class TableGuests {
         this.seats.set(index, guest);
       }
       const action: unknown = Array.isArray(actions) ? actions[index] : null;
-      if (!guest.stopped && typeof action === 'string') {
-        guest.action = action;
-        this.play(guest);
-      }
+      guest.action = typeof action === 'string' ? action : null;
+      this.play(guest);
     }
   }
 
