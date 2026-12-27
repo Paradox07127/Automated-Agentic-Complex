@@ -55,15 +55,22 @@ def read(attention, since):
     return {"focus": focus, "before_own": before and {**before, "secure_input": False}}
 
 
-def snapshot(stored, now, registry, capture, own):
+def snapshot(stored, now, judged, front, capture, own):
     """stored: read()'s."""
-    state = registry.snapshot(now)
+    state, shown = judged or ({"sessions": [], "outcomes": []}, None)
+    own_sessions = []
+    if shown and own is not None:
+        for session in list(own.sessions.values()):
+            row = session.to_dict()
+            ident = session.native_id or row["session_id"]
+            if shown({**row, "source": row["target"], "session_id": ident, "display_session": f"{row['target']}:{ident}"}):
+                own_sessions.append(row)
     events = [{"session": o["display_session"], "kind": o["kind"], "tool": o.get("tool_name"),
                "tool_category": o.get("tool_category"), "ts": o["ts"]} for o in state["outcomes"]]
     return {**stored, "now": now,
-            "window_text": capture.window_text() if capture is not None else None,
+            "window_text": front,
             "observations": capture.observations_snapshot() if capture is not None else [],
-            "own_sessions": [s.to_dict() for s in list(own.sessions.values())] if own is not None else [],
+            "own_sessions": own_sessions,
             "sessions": state["sessions"], "events": events}
 
 

@@ -3,13 +3,31 @@ import json
 from pathlib import Path
 import sys
 import time
+import unittest
+from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from test_trace_server import TraceServerCase  # noqa: E402
-from support import trace_events, validate_stream  # noqa: E402
+from support import give_stores, trace_events, validate_stream  # noqa: E402
+from daemon.agentd_server import AgentdServer  # noqa: E402
 
 TITLE = "某个私密的窗口标题"
+
+
+class ObservationBlockTest(unittest.TestCase):
+    def test_one_expiry_scan_for_all_retained_observations(self):
+        with patch.object(AgentdServer, "server_bind"), patch.object(AgentdServer, "server_activate"), patch.object(AgentdServer, "_tick_loop"):
+            server = AgentdServer(("127.0.0.1", 0), "hook", "ui")
+        give_stores(self, server)
+        self.addCleanup(server.server_close)
+        capture = server.capture
+        capture.share_text = True
+        for window in range(1, 33):
+            self.assertEqual(capture.look(window)[0], 202)
+        with patch.object(capture, "_expire", wraps=capture._expire) as expire:
+            block = server.diag_state(block="observation")["observation"]
+        self.assertEqual((len(block["pending"]), expire.call_count), (32, 1))
 
 
 class DiagStateTest(TraceServerCase):

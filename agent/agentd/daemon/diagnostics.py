@@ -175,7 +175,7 @@ class DiagnosticsMixin:
         capture = self.capture
         with capture._lock:  # the request threads change both dicts
             now, opened = capture.clock(), dict(capture.open)
-            records = [r for r in map(capture.observation, list(capture.observations)) if r is not None]
+            records = capture.observations_snapshot()
             policy_epoch = capture.policy_epoch
         ended = sorted((r for r in records if r["status"] != "pending"), key=_settled_at, reverse=True)[:5]
         return {"policy_epoch": policy_epoch, "pending": [{"request_id": r["request_id"], "window_id": r["window_id"], "mode": r["mode"],

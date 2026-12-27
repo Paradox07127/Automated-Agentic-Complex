@@ -42,6 +42,8 @@ def _clock(ts):
 
 class ContextMixin:
     _held = None  # (what it was read from, clock time, what _stored() read)
+    _before_character = None
+    _recent = None  # (sources, earliest cutoff, latest cutoff, text)
     _presence = None  # (presence, clock time) of user_now's presence as situation() first saw it
 
     def situation(self):
@@ -96,7 +98,8 @@ class ContextMixin:
             used.append(("sessions", None))
         now = now or datetime.datetime.now().astimezone()
         shared = self.external_session_activity_allowed()
-        snapshot, shows = session_judge(self) if shared else (self.registry.snapshot(), None)
+        judged = session_judge(self) if shared else None
+        snapshot, shows = judged or (self.registry.snapshot(), None)
         titles = self.registry.titles() if shared else None
         names = session_names(snapshot["sessions"], titles) if shared else {}
         sessions = "; ".join(f"{names[s['display_session']]} {s['effective_state']}"
@@ -113,7 +116,7 @@ class ContextMixin:
                  state != "idle" and f"Focus: {focus}{state}",
                  self._approvals_context(snapshot, titles, shows) if shared else waiting and f"Pending approvals: {waiting}",
                  interrupted,
-                 self._attention_context(look, refused, used, quoted, turn=True, offered=offered))
+                 self._attention_context(look, refused, used, quoted, turn=True, offered=offered, judged=judged))
         return "\n".join(line for line in lines if line)
 
     def _approvals_context(self, snapshot, titles, shown):
@@ -146,10 +149,21 @@ class ContextMixin:
         """turn: for a turn of the user's, who may write it on the app's own page: it is then told what they did in the window before."""
         if self.attention is None:
             return None
-        user, now, stored = self.user_now.snapshot(), self.attention.clock(), self._stored()
-        inputs = activity.snapshot(stored, now, self.registry, self.capture, self.sessions)
+        front = self.capture.window_text() if self.capture is not None else None
+        return self._activity(turn, front)
+
+    def _activity(self, turn, front, judged=None):
+        character = self.character, self.character_since
+        shared = self.external_session_activity_allowed()
+        user, now = self.user_now.snapshot(), self.attention.clock()
+        stored = self._stored(now, character, self.coding if shared else None)
+        judged = (judged or session_judge(self)) if shared else None
+        inputs = activity.snapshot(stored, now, judged, front, self.capture, self.sessions)
         scene = activity.assemble(inputs, user)
         with self._state_lock:  # a forget_user_state() meanwhile would be undone by update()
+            if self._before_character != character:
+                self.before_away.clear()
+                self._before_character = character
             state = {"activity": user["doing"],
                      **user_state.derive(stored["inputs"], stored["prompts"], inputs["focus"], scene["subject"], now)}
             before = self.before_away.update(state, now, user["absence"])
@@ -162,17 +176,17 @@ class ContextMixin:
         return {**scene, **self._consented_state(state),
                 "before_away": before and {**self._consented_state(before), "ts": before["ts"]}, "now": self._now(stored["desktop"])}
 
-    def _stored(self):
+    def _stored(self, now, character, coding):
         """What the scene reads from the stores: read again once they, the exclusions or the switches change, and after
         HELD_S for what only grows old."""
-        attention, timeline, now = self.attention, self.timeline, self.attention.clock()
-        coding = self.coding if self.external_session_activity_allowed() else None
-        made_of = (attention.revision, attention.blacklist.rules(), coding and coding.revision,
+        attention, timeline = self.attention, self.timeline
+        made_of = (character, attention.revision, attention.blacklist.rules(), coding and coding.revision,
                    timeline and (timeline.revision, timeline.serial))
         held = self._held
         if held is None or held[0] != made_of or not 0 <= now - held[1] < HELD_S:
-            since = now - user_state.READ_WINDOW
-            stored = {**activity.read(attention, since), "desktop": timeline and timeline.now(),
+            _, arrived = character
+            since = max(now - user_state.READ_WINDOW, arrived)
+            stored = {**activity.read(attention, since), "desktop": timeline and timeline.now(arrived),
                       "inputs": timeline.inputs(since) if timeline else [], "prompts": coding.prompts(since) if coding else []}
             held = self._held = made_of, now, stored
         return held[2]
@@ -196,17 +210,24 @@ class ContextMixin:
         the time this character was there."""
         if self.timeline is None or self.observation_paused():
             return ""
-        since = max(self.clock() - RECENT_SCREEN, self.character_since)
+        character, arrived = self.character, self.character_since
+        since = max(self.clock() - RECENT_SCREEN, arrived)
         last = next(iter(self.summaries.latest(since, limit=1)), None)
         if last is not None:
             since = last["segment"] + SEGMENT_S
-        screen = self.screen_text_allowed()
-        records = [record for s in self.timeline.segments(since) for record in self.timeline.given(s["segment"])[0]
-                   if record["ts"] >= since and (screen or record["kind"] != "selection")]
+        screen, typed = self.summaries.allowed(["window_text"]), self.summaries.allowed(["typed_text"])
+        timeline = self.timeline
+        sources = (timeline, timeline.revision, timeline.serial, last, screen, typed, character, arrived)
+        cached = self._recent
+        if cached is not None and cached[0] == sources and cached[1] <= since <= cached[2]:
+            return cached[3]
+        records = timeline.recent(since, screen, typed)
         parts = [] if last is None else [f"Summary of the ten minutes from {_clock(last['segment'])}:\n{last['text']}"]
         if records:
             parts.append(f"{'Since then' if parts else 'Lately'}:\n{digest(records, SINCE_CHARS)}")
-        return "\n".join(parts)
+        text = "\n".join(parts)
+        self._recent = sources, since, records[0]["ts"] if records else math.inf, text
+        return text
 
     def forget_user_state(self):
         with self._state_lock:
@@ -237,13 +258,13 @@ class ContextMixin:
         why = "timeout" if time.monotonic() >= ends else (self.capture.observation(look) or {}).get("reason") or "deleted"
         return [], UNSEEN.format(why), None
 
-    def _attention_context(self, look=None, refused=None, used=None, quoted=None, turn=False, offered=()):
+    def _attention_context(self, look=None, refused=None, used=None, quoted=None, turn=False, offered=(), judged=None):
         """turn: as in activity()."""
         self.sync_privacy()
         read = [] if quoted is None else quoted
         note = used.append if used is not None else lambda _: None
         front = self.capture.window_text()
-        text = self._screen_context(note, front, turn) if self.attention is not None else ""
+        text = self._screen_context(note, front, turn, judged) if self.attention is not None else ""
         if refused is not None:
             text += UNSEEN.format(refused)
         elif look is not None:
@@ -276,9 +297,9 @@ class ContextMixin:
             note(("window_text", None))
         return text if quoted is not None else text + "".join(read)
 
-    def _screen_context(self, note, front, turn):
+    def _screen_context(self, note, front, turn, judged):
         """front: the front window, whose title and text the caller adds, or None."""
-        scene = self.activity(turn)
+        scene = self._activity(turn, front, judged)
         current = scene["now"] if scene["now"] is not None and scene["now"]["basis"] else None
         text = f"Scene: {scene['activity']}"
         text += f", working on: {scene['thread']}" if scene["thread"] else ""
@@ -302,15 +323,15 @@ class ContextMixin:
             if where or actions:
                 text += "\nNow: " + "; ".join(p for p in (where, actions and f"latest actions: {actions}") if p)
         today, clock_now = midnight(), datetime.datetime.now().timestamp()
-        summary = self.attention.summary(today, clock_now, "app")
+        summary, first_active, last_break = self.attention.summary_with_break(today, clock_now, "app")
         top = ", ".join(f"{i['key']} {round(i['seconds'] / 60)} min" for i in summary["items"][:5])
         text += f"\nActive today: {round(summary['active_s'] / 60)} min; most used: {top}" if summary["items"] else ""
         # a user who muted breaks is not told how long they have sat there
-        runs = [] if "break" in self.gate.muted else self.attention.afk_runs(today, clock_now)
-        away = [run for run in runs if run[2] == "afk"]
-        if away:
-            start, end, _ = away[-1]
+        if "break" in self.gate.muted:
+            return text
+        if last_break:
+            start, end = last_break
             text += f"\nAt the computer for {round((clock_now - end) / 60)} min since a break of {round((end - start) / 60)} min."
-        elif runs:
-            text += f"\nAt the computer for {round((clock_now - runs[0][0]) / 60)} min today."
+        elif first_active is not None:
+            text += f"\nAt the computer for {round((clock_now - first_active) / 60)} min today."
         return text

@@ -307,6 +307,9 @@ class AttentionStore:
         return [{"start": s, "duration": d, "data": json.loads(data)} for s, d, data in rows]
 
     def summary(self, since, until, by):
+        return self.summary_with_break(since, until, by)[0]
+
+    def summary_with_break(self, since, until, by):
         with self.lock:
             afk = self._range("afk", since, until)
             spans = self._range(BUCKETS[by], since, until)
@@ -330,9 +333,11 @@ class AttentionStore:
         items = sorted(totals.items(), key=lambda kv: -kv[1])[:TOP]
         active_s = sum(b - a for a, b in active)
         afk_s = sum(b - a for a, b, data in afk if data["status"] == "afk")
-        return {"since": since, "until": until, "active_s": round(active_s, 1), "afk_s": round(afk_s, 1),
-                "unknown_s": round(max(0.0, until - since - active_s - afk_s), 1),
-                "items": [{"key": k, "seconds": round(v, 1)} for k, v in items]}
+        summary = {"since": since, "until": until, "active_s": round(active_s, 1), "afk_s": round(afk_s, 1),
+                   "unknown_s": round(max(0.0, until - since - active_s - afk_s), 1),
+                   "items": [{"key": k, "seconds": round(v, 1)} for k, v in items]}
+        last_break = next(((a, b) for a, b, data in reversed(afk) if data["status"] == "afk"), None)
+        return summary, active[0][0] if active else None, last_break
 
     def afk_runs(self, since, until):
         with self.lock:

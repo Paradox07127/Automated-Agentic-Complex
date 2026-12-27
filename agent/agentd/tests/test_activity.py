@@ -47,7 +47,7 @@ class _Own:
         self.sessions = {}
 
     def put(self, body):
-        self.sessions[body["session_id"]] = SimpleNamespace(to_dict=lambda body=dict(body): body)
+        self.sessions[body["session_id"]] = SimpleNamespace(native_id=None, to_dict=lambda body=dict(body): body)
 
 
 class _Handler(ContextInputMixin):
@@ -67,6 +67,7 @@ class _Daemon(ContextMixin):
 
     timeline = coding = None
     character_agent = None
+    character, character_since = "aster", float("-inf")
 
     def __init__(self, attention, registry, own, user_now, gate, consent, text):
         self.capture = SimpleNamespace(window_text=lambda: text or None, observations_snapshot=lambda: [])
@@ -77,6 +78,12 @@ class _Daemon(ContextMixin):
 
     def external_session_activity_allowed(self):
         return True
+
+    def _signals_open(self):
+        return True
+
+    def _session_rules(self):
+        return lambda row: False
 
     def screen_text_allowed(self):
         return True

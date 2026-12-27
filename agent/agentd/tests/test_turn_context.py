@@ -96,6 +96,33 @@ class TurnContextTests(unittest.TestCase):
         self.assertNotIn('改完了旧窗口', told)
         self.assertNotIn('收件箱', told)
 
+    def test_recent_screen_reuses_unchanged_records_only_until_they_age_out_or_change(self):
+        s = self.server
+        s.share_screen_text = s.share_typed_text = True
+        timeline = self.timeline((3595, 'window', 'Mail', 'Inbox', {}), (10, 'window', 'Code', 'Editor', {}))
+        now = timeline.clock()
+        s.clock = lambda: now
+        first = s.recent_screen()
+        self.assertIn('Inbox', first)
+        queries = []
+        timeline.db.set_trace_callback(queries.append)
+        now += 2
+        self.assertEqual(s.recent_screen(), first)
+        self.assertEqual(len(queries), 0)
+        now += 4
+        self.assertNotIn('Inbox', s.recent_screen())
+        timeline.ingest([support.typed(now, 'draft')])
+        self.assertIn('draft', s.recent_screen())
+        timeline.blacklist.add('titles', 'server.py')
+        self.assertNotIn('draft', s.recent_screen())
+        segment = timeline.segments()[-1]['segment']
+        self.assertTrue(timeline.add_summary(segment, 'Saved work', timeline.revision))
+        self.assertIn('Saved work', s.recent_screen())
+        s.summaries.clear()
+        self.assertIn('Editor', s.recent_screen())
+        timeline.clear()
+        self.assertEqual(s.recent_screen(), '')
+
     def test_an_observed_task_passes_the_current_egress(self):
         # Stored while sensitive-text masking was off.
         observed = [{'id': 'hyp-1', 'title': '回复 alice@example.com', 'state': 'waiting', 'progress': '起草', 'next_step': ''}]

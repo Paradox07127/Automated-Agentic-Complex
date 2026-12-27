@@ -120,13 +120,13 @@ class Timeline:
                                    r["tree"]["text"])).fetchone()
         return row and row[0]
 
-    def now(self):
+    def now(self, since=float("-inf")):
         columns = ("id", "kind", *WINDOW, "target", "text")
         with self.lock:
             state = self.state
             ids = [i for i in (state["window_src"], *(a["id"] for a in state["actions"])) if i is not None]
-            rows = self.db.execute(f"SELECT id, kind, {', '.join(WINDOW)}, target, substr(text, 1, {TEXT_MAX}) FROM timeline WHERE id IN"
-                                   f" ({', '.join('?' * len(ids))})", ids).fetchall()
+            rows = self.db.execute(f"SELECT id, kind, {', '.join(WINDOW)}, target, substr(text, 1, {TEXT_MAX}) FROM timeline"
+                                   f" WHERE ts >= ? AND id IN ({', '.join('?' * len(ids))})", (since, *ids)).fetchall()
         live, (hides, _) = {}, judges(self.blacklist)
         for row in rows:
             r = dict(zip(columns, row))
@@ -159,6 +159,11 @@ class Timeline:
     def records(self, segment):
         return self._read(f"SELECT id, {CUT} FROM timeline WHERE ts >= ? AND ts < ? AND {SHOWN} ORDER BY ts, id",
                           (segment, segment + SEGMENT_S))
+
+    def recent(self, since, screen, typed):
+        shown = SHOWN if screen else "kind = 'text_input' AND text IS NOT NULL"
+        records = self._read(f"SELECT id, {CUT} FROM timeline WHERE ts >= ? AND {shown} ORDER BY ts, id", (since,))
+        return [r for record in records if (r := given(record, screen, typed)) is not None]
 
     def given(self, segment):
         """The records of the segment as a model may be given them now, and the add_summary() marks of a text made from them."""
