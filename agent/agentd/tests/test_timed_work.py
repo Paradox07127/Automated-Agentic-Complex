@@ -1,6 +1,7 @@
 """Work set for later: that each time starts it once, what stops it, and the chat tool that keeps the list."""
 from datetime import datetime
 from pathlib import Path
+import sqlite3
 import sys
 import tempfile
 import time
@@ -105,6 +106,38 @@ class TimedWorkTests(unittest.TestCase):
         kept = self.timed.get(item['id'])
         self.assertEqual((kept['last_job_id'], kept['last_error'], kept['at']), (None, None, item['at']))
 
+    def test_reminders_are_delivered_before_work_starts(self):
+        work = self.timed.add(**WORK)
+        reminder = self.timed.add('喝水', at=work['at'])
+        self.now = work['at']
+        announced = []
+
+        def starting(*args, **kwargs):
+            announced.extend(i['data']['headline'] for i in self.server.feed.since(0) if i['event'] == 'announce')
+            self.timed.snooze(reminder['id'], self.now + 900)
+            return self.submit(*args, **kwargs)
+
+        self.controller.submit_job.side_effect = starting
+        self.server._timed_due()
+        self.assertEqual(announced, ['日程提醒：喝水'])
+        self.assertEqual(self.timed.get(reminder['id'])['at'], self.now + 900)
+
+    def test_a_snooze_before_announcement_removes_only_that_firing(self):
+        moved = self.timed.add('浇花', at=self.now + 60)
+        kept = self.timed.add('喝水', at=self.now + 60)
+        self.now += 60
+        due = self.timed.due
+
+        def snooze(*args):
+            pending = due(*args)
+            self.timed.snooze(moved['id'], self.now + 900)
+            return pending
+
+        with patch.object(self.timed, 'due', snooze):
+            self.server._timed_due()
+        [notice] = [i['data'] for i in self.server.feed.since(0) if i['event'] == 'announce']
+        self.assertEqual((notice['headline'], list(notice['timed_revisions'])), ('日程提醒：喝水', [kept['id']]))
+
     def test_the_chat_tool_adds_changes_starts_and_deletes_at_once(self):
         turn = self.turn()
         saved = turn.call('timed', {'action': 'add', **WORK})['saved']
@@ -130,6 +163,27 @@ class TimedWorkTests(unittest.TestCase):
         fetch(self.server, 'PUT', f'/timed/{ident}', {'scope_id': None})
         turn.call('timed', {'action': 'change', 'id': ident, 'does': 'work', 'text': '晚报'})
         self.assertIsNone(self.timed.get(ident)['scope_id'])
+
+    def test_work_changed_to_a_reminder_cannot_run_in_chat(self):
+        self.controller.workspace = SimpleNamespace(validate_scope=Mock())
+        turn = self.turn('scope-1')
+        ident = turn.call('timed', {'action': 'add', **WORK})['saved']['id']
+        self.server.run_timed(self.timed.get(ident), ahead=True)
+        self.controller.submit_job.reset_mock()
+        self.assertEqual(fetch(self.server, 'PUT', f'/timed/{ident}', {'does': 'tell', 'text': '喝水'})[0], 200)
+        result = turn.call('timed', {'action': 'run_now', 'id': ident})
+        self.controller.submit_job.assert_not_called()
+        self.assertIn('error', result)
+        kept = self.timed.get(ident)
+        for name in ('instruction', 'scope_id', 'conversation_id', 'last_job_id', 'last_run_at', 'last_error'):
+            self.assertIsNone(kept[name], name)
+
+    def test_a_reminder_cannot_become_work_while_tasks_are_off(self):
+        with patch.dict(plugins.resolved, {'personal_agent': False}):
+            saved = fetch(self.server, 'POST', '/timed', {'text': '日报', **DAILY})[1]['entry']
+            change = {'does': 'work', 'instruction': WORK['instruction']}
+            self.assertEqual(fetch(self.server, 'PUT', '/timed/' + saved['id'], change), (409, {'error': 'plugin_off'}))
+        self.assertEqual(self.timed.list(), [saved])
 
     def test_the_chat_tool_takes_one_time_and_counts_seconds_from_the_call(self):
         turn = self.turn()
@@ -172,3 +226,12 @@ class TimedWorkTests(unittest.TestCase):
         self.assertEqual(fetch(self.server, 'POST', '/timed', WORK, headers={'Idempotency-Key': 'save-1'})[0], 201)
         self.assertEqual(len(self.timed.list()), 2)
         self.assertNotEqual(kept['id'], created['id'])
+
+    def test_failed_receipt_deletion_keeps_the_entry(self):
+        self.server.load_receipts(self.db)
+        headers = {'Idempotency-Key': 'save'}
+        saved = fetch(self.server, 'POST', '/timed', WORK, headers=headers)[1]['entry']
+        self.db.execute("CREATE TEMP TRIGGER fail BEFORE DELETE ON idempotency_receipts BEGIN SELECT RAISE(ABORT, 'busy'); END")
+        with self.assertRaisesRegex(sqlite3.IntegrityError, 'busy'):
+            self.server.delete_timed(saved['id'])
+        self.assertEqual(self.timed.list(), [saved])

@@ -36,18 +36,20 @@ class TimedMixin:
         for item in missed:
             self._announce_reminders("reminder_missed", RESULT, words["missed_time"].format(
                 text=item["text"], time=time.strftime("%H:%M", time.localtime(item["at"]))), [item])
+        if items:
+            revisions = {item["id"]: item["revision"] for item in items}
+            items = [item for item in self.timed.list(("due",)) if revisions.get(item["id"]) == item["revision"]]
+        if items:
+            delivered = self._announce_reminders("reminder_due", TIMED, words["due"].format(
+                items=words["separator"].join(i["text"] for i in items)), items)
+            if delivered:
+                self.focus.count("reminders", len(items))
+            for item in items:
+                if delivered or repeats(item):
+                    self.timed.told(item)
         for item in work:
             with FAILURES("run_timed"), suppress(ValueError):  # its entry keeps why
                 self.run_timed(item)
-        if not items:
-            return
-        delivered = self._announce_reminders("reminder_due", TIMED, words["due"].format(
-            items=words["separator"].join(i["text"] for i in items)), items)
-        if delivered:
-            self.focus.count("reminders", len(items))
-        for item in items:
-            if delivered or repeats(item):
-                self.timed.told(item)
 
     def _announce_reminders(self, kind, level, headline, items):
         return self.announce({"ts": time.time(), "level": level, "kind": kind, "headline": headline, "project": None,
@@ -56,7 +58,7 @@ class TimedMixin:
                               **({"silent": True} if self._reminders_off() else {})})
 
     def _say_later(self):
-        if self.gate.check("reminder_due", TIMED) == "user_speaking" or self.talks():
+        if self.gate.check("reminder_due", TIMED) == "user_speaking" or self._streaming_lines or self.talks():
             return
         later, self._later = self._later, ()
         revisions = {ident: revision for _, due in later for ident, revision in due.items()}
@@ -98,6 +100,8 @@ class TimedMixin:
         """A reminder that becomes work gets its place as new work does: this conversation and scope_id."""
         item = self.timed.get(ident)
         if changes.get("does") == "work" and item["does"] == "tell":
+            if not plugins.on("personal_agent"):
+                raise ValueError("plugin_off")
             changes = {"conversation_id": self.history.conversations.active, "scope_id": scope_id, **changes}
         if {**item, **changes}["does"] == "work":
             place = item if changes.get("state") == "on" else {}
@@ -106,19 +110,17 @@ class TimedMixin:
 
     def delete_timed(self, ident):
         """The entry it was. The answer kept against a resend holds its text and goes too."""
-        item = self.timed.delete(ident)
         with self._receipts_lock:
+            item = self.timed.delete(ident)
             for key in [key for key, receipt in self._receipts.items() if receipt["done"].is_set() and receipt["answer"]
                         and (receipt["answer"][1].get("entry") or {}).get("id") == ident]:
                 del self._receipts[key]
-            if self.receipts_db is not None:
-                with self.receipts_db as db:
-                    db.execute("DELETE FROM idempotency_receipts WHERE length(request) = 64"
-                               " AND json_extract(answer, '$[1].entry.id') = ?", (ident,))
         return item
 
     def run_timed(self, item, ahead=False):
         """Starts the work of an entry; its job. ahead: the user wants it now, whatever its time."""
+        if item["does"] == "tell":
+            raise ValueError("not_work")
         controller, halt = self.character_agent, False
         try:
             if not plugins.on("personal_agent"):

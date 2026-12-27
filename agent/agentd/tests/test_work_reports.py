@@ -1,9 +1,11 @@
 """Work she handed over that ended is told once, in the work's own conversation; her voice only where the moment allows it."""
 import datetime
 from pathlib import Path
+import sqlite3
 import sys
 import threading
 from types import SimpleNamespace
+import unittest
 from unittest.mock import Mock, patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
@@ -15,6 +17,7 @@ from personal.rituals import Rituals  # noqa: E402
 import support
 from support import HANG, clock_tick, until, user  # noqa: E402
 import test_character_agent_integration as integration  # noqa: E402
+import test_work_tools  # noqa: E402
 
 
 class WorkReportCase(integration.IntegrationFixture):
@@ -61,6 +64,46 @@ class WorkReportCase(integration.IntegrationFixture):
 
     def said(self):
         return ''.join(call[2] for call in self.speech.calls if call[0] == 'speak')
+
+
+class ReportRecoveryTests(unittest.TestCase):
+    factory = test_work_tools.WorkToolTests.factory
+    tick, told = WorkReportCase.tick, WorkReportCase.told
+
+    def setUp(self):
+        test_work_tools.WorkToolTests.setUp(self)
+        self.jobs = self.controller.jobs.store
+        self.conversation = self.server.history.conversations.active
+        self.job = self.jobs.submit('整理资料', {'character_id': self.server.character}, conversation_id=self.conversation)
+        self.jobs.settle(self.job['job_id'], 'succeeded', from_states=('queued',))
+        self.server.character = 'somebody-else'
+
+    def test_a_failed_scan_retries_without_another_job(self):
+        with patch.object(self.jobs, 'results_since', side_effect=sqlite3.OperationalError), \
+                self.assertRaises(sqlite3.OperationalError):
+            self.tick()
+        self.tick()
+        self.assertEqual(self.told(self.conversation), ['「整理资料」做完了，结果在任务页'])
+
+    def test_a_report_cannot_restore_cleared_history(self):
+        write = self.server._write_report
+
+        def clear_first(*args):
+            with self.server._write_lock:
+                self.server.history.clear(self.server.runs)
+            write(*args)
+
+        with patch.object(self.server, '_write_report', clear_first):
+            self.tick()
+        self.assertEqual(self.db.execute('SELECT reply FROM history_turns').fetchall(), [])
+
+    def test_a_saved_report_survives_a_failed_delivery_mark_once(self):
+        with patch.object(self.jobs, 'told', side_effect=sqlite3.OperationalError), self.assertRaises(sqlite3.OperationalError):
+            self.tick()
+        self.server._reports_marker = None  # restart
+        self.tick()
+        self.assertEqual(self.told(self.conversation), ['「整理资料」做完了，结果在任务页'])
+        self.assertIn('told_at', self.jobs.get(self.job['job_id'])['result'])
 
 
 class WorkReportTests(WorkReportCase):

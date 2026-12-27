@@ -176,6 +176,8 @@ class Timed:
         with self._writing() as now:
             item = self.get(ident)
             columns = {name: value for name, value in changes.items() if name not in TIME}
+            if item["does"] == "work" and columns.get("does") == "tell":
+                columns.update(instruction=None, conversation_id=None, scope_id=None, last_job_id=None, last_run_at=None)
             if {**item, **columns}["does"] == "work" and not {**item, **columns}["instruction"]:
                 raise ValueError("instruction_required")
             # The page sends the whole entry: a time it already waits for keeps a snooze.
@@ -233,6 +235,8 @@ class Timed:
             item = self.get(ident)
             _delete_from_copy(paths.before_update(Path(self.db.execute("PRAGMA database_list").fetchone()[2]).parent), ident)
             self.db.execute("DELETE FROM timed WHERE id = ?", (ident,))
+            self.db.execute("DELETE FROM idempotency_receipts WHERE length(request) = 64"
+                            " AND json_extract(answer, '$[1].entry.id') = ?", (ident,))
             return item
 
     def happened(self, kind, **facts):

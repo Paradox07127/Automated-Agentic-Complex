@@ -194,9 +194,13 @@ class AnnounceMixin:
             return
         # before the reports: a claimed line that ends unvoiced meanwhile clears it (_report_unvoiced)
         self._reports_marker, self._reports_retry_at = marker, float("inf")
-        untold = [work for work in self._ended_work() if not self._tell_work(work)]
-        if untold:
-            self._reports_retry_at = 0.0 if self._must_wait() else time.monotonic() + REPORT_RETRY
+        try:
+            untold = [work for work in self._ended_work() if not self._tell_work(work)]
+            if untold:
+                self._reports_retry_at = 0.0 if self._must_wait() else time.monotonic() + REPORT_RETRY
+        except Exception:
+            self._reports_marker = None
+            raise
 
     def _ended_work(self):
         """The work she handed over that ended and nobody told, oldest first."""
@@ -232,6 +236,10 @@ class AnnounceMixin:
 
         def told():
             jobs.told(work["job_id"], work["run_id"])
+        saved = self.history.newest([key]).get(key)
+        if saved and saved["state"] == "completed":
+            told()
+            return True
         if work["character_id"] != self.character:
             self._write_report(key, plain, work)
             told()
@@ -305,6 +313,8 @@ class AnnounceMixin:
         """The line of a character who is not here: recorded, not said by the one who is."""
         now = time.time()
         with self._write_lock:
+            if work["conversation_id"] and not self.history.conversations.exists(work["conversation_id"]):
+                return
             self.history.record(turn_id=key, source="proactive", character_id=work["character_id"], persona_revision=None,
                                 user_text="", reply=plain, state="completed", started_at=now,
                                 conversation_id=work["conversation_id"])
@@ -348,7 +358,7 @@ class AnnounceMixin:
             if not self._announces_aloud():
                 self._announce_slots.clear()  # their cards tell them
                 return
-            if not self._announce_slots or self._switching or self.speech.busy() \
+            if not self._announce_slots or self._switching or self._streaming_lines or self.speech.busy() \
                     or self.spatial.dancing() or self.live.active():
                 return
             key, (_, seq, headline, kind, level) = next(iter(self._announce_slots.items()))
@@ -377,7 +387,7 @@ class AnnounceMixin:
         if level == TIMED and not announcement.get("silent") and self._announces_aloud():
             refused = self.gate.check(kind, level)
             if refused in (None, "user_speaking"):
-                later = "dancing" if self.spatial.dancing() else refused or ("busy" if self.talks() else None)
+                later = "dancing" if self.spatial.dancing() else refused or ("busy" if self._streaming_lines or self.talks() else None)
         if announcement.get("silent"):
             speak, reason = False, None
         elif later is not None:
@@ -414,7 +424,7 @@ class AnnounceMixin:
             if terminal:
                 self._ended[key] = now
             self._announce_slots.pop(key, None)
-            if waits or self.spatial.dancing() or self._switching \
+            if waits or self.spatial.dancing() or self._switching or self._streaming_lines \
                     or level != TIMED and (self.speech.busy() or self.live.active()):
                 self._announce_slots[key] = (now, item["seq"], announcement["headline"], kind, level)
             else:

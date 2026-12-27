@@ -14,11 +14,48 @@ from daemon.agentd_server import AgentdServer  # noqa: E402
 from daemon.line import Line  # noqa: E402
 from infra.store import open_store  # noqa: E402
 from observation.desktop_presence import snapshot  # noqa: E402
+from voice.providers.base import AudioChunk  # noqa: E402
 import test_server  # noqa: E402
 import support
 from support import give_stores, serve_in_thread, local, user  # noqa: E402
 
 HOOK, UI = "hook-token", "ui-token"
+
+
+class AnnouncementTests(unittest.TestCase):
+    def test_a_session_failure_waits_between_reply_clauses(self):
+        spoken = []
+
+        class Voice:
+            provider, kind = "gsv_cpp", "local"
+
+            def synthesize_clause(self, request):
+                spoken.append(request.text)
+                yield AudioChunk(bytes(960), 48000)
+
+        with mock.patch.object(AgentdServer, "server_bind"), mock.patch.object(AgentdServer, "server_activate"):
+            server = AgentdServer(("127.0.0.1", 0), HOOK, UI, tick_interval=3600)
+        give_stores(self, server)
+        self.addCleanup(server.server_close)
+        relay = server.speech = support.speech_relay(None, 1, engine=lambda _: Voice())
+        self.addCleanup(relay.close)
+        for queued in (False, True):
+            with self.subTest(queued=queued):
+                spoken.clear()
+                with server._mouth_turn(Line(server)):
+                    _, reply = server._begin_utterance("reply", server.turn_generation, None, "immediate")
+                    relay.add_clause(reply, "我看看。")
+                    support.until(self, lambda: not relay.busy())
+                    server.gate.user = lambda: user(user_speaking=queued)
+                    server.announce({"ts": time.time(), "level": "P1", "kind": "session_failed", "headline": "出错了。"})
+                    server.gate.user = user
+                    server._announce_due()
+                    self.assertIsNotNone(relay.add_clause(reply, "整理好了。"))
+                    relay.end_utterance(reply)
+                support.until(self, lambda: not relay.busy())
+                server._announce_due()
+                support.until(self, lambda: not relay.busy())
+                self.assertEqual(spoken, ["我看看。", "整理好了。", "出错了。"])
 
 
 class TimedServerTest(unittest.TestCase):
