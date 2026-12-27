@@ -1431,8 +1431,12 @@ const guide = onboardingWindow({
   desktopState: watchDesktopState,
   register: (contents, page, guideOps) => pages.set(contents.id, { surface: 'onboarding', page, ops: guideOps }),
   openMain: openMainAt,
-  greet: () => void agentdClient.text('POST', '/character/greeting', {}).then((r) => { if (r.status !== 200) log(`ONBOARDING no greeting: ${r.status} ${r.body}`); },
-    (e: unknown) => log(`ONBOARDING no greeting: ${errorText(e)}`)),
+  greet: () => {
+    if (!agentdRunning() || !hostLink.connected || hostLink.hidden) return;
+    void agentdClient.text('POST', '/character/greeting', {}).then((r) => {
+      if (r.status !== 200) log(`ONBOARDING no greeting: ${r.status} ${r.body}`);
+    }, (e: unknown) => log(`ONBOARDING no greeting: ${errorText(e)}`));
+  },
   log,
 });
 
