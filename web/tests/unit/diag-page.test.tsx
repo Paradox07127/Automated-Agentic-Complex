@@ -178,13 +178,13 @@ describe('diag restart', () => {
       push({ event: 'blocks', id: 'b', data: JSON.stringify({ gate }) });
       deliver!();
     });
-    await waitFor(() => expect(screen.getByRole('region', { name: '主动发言' }).textContent).toContain('会议'));
+    await waitFor(() => expect(document.querySelector('[data-row="gate"]')?.textContent ?? '').toContain('会议'));
   });
 
   it('shows the state the stream sends, reads all again after a gap or a reconnect, and stops while paused', async () => {
     const request = vi.spyOn(window.agenticComplex!.agentd, 'request');
     const state = (meeting: boolean) => act(async () => push({ event: 'state', id: 'b', data: JSON.stringify({ ...DIAG_STATE, gate: { ...DIAG_STATE.gate, why: meeting ? ['meeting'] : [] } }) } as StreamEvent));
-    const speech = () => screen.queryByRole('region', { name: '主动发言' })?.textContent;
+    const speech = () => document.querySelector('[data-row="gate"]')?.textContent ?? '';
     /** `then` reads the turns again, which no stream event carries. */
     const rereads = async (then: () => void) => {
       request.mockClear();

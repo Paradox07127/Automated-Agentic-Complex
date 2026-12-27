@@ -29,24 +29,13 @@ export function GameFrame({ title, micro, foot, variant = 'monitor', label, comp
   if (variant === 'media')
     return (
       <div {...own}>
-        <i className={styles.cross} data-at="a" aria-hidden="true" />
-        <i className={styles.cross} data-at="b" aria-hidden="true" />
         <i className={styles.tickL} aria-hidden="true" />
         <i className={styles.tickR} aria-hidden="true" />
-        <span className={styles.mediaCode}>
-          <Barcode width={40} height={8} />
-        </span>
         {children}
       </div>
     );
   return (
     <div {...own}>
-      {title != null && (
-        <span className={styles.tagTitle}>
-          {title}
-          {micro && <MicroLabel>{micro}</MicroLabel>}
-        </span>
-      )}
       {children}
       {foot && (
         <span className={styles.foot} aria-hidden="true">

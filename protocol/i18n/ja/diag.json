@@ -210,15 +210,12 @@
       "thoughts_spent": "本日の思いつきの回数を使い切りました。明日再開します"
     },
     "waitsFor": "{{what}}待ち",
-    "today": "今日の自発的な発言",
-    "blockedCount": "保留 <num>{{n}}</num>",
     "quiet": {
       "name": "サイレント時間帯",
       "set": "設定済み",
       "unset": "未設定"
     },
     "week": {
-      "summary": "直近7日 自発 <num>{{shown}}</num> 件 │ 反応あり <num>{{responded}}</num>（<num>{{rate}}</num>） │ 提案採用 <num>{{accepted}}</num>",
       "table": "直近7日の自発的な発言への反応",
       "trigger": "トリガー",
       "shown": "自発",
@@ -226,7 +223,38 @@
       "accepted": "提案採用",
       "rate": "反応率"
     },
-    "clear": "妨げる条件なし"
+    "clear": "妨げる条件なし",
+    "trigger": {
+      "break": "休憩のリマインド",
+      "water": "水分補給のリマインド",
+      "repeat": "繰り返しの作業",
+      "integration_notice": "外部からの通知",
+      "integration_say": "外部からの発言",
+      "back": "おかえりの挨拶",
+      "morning": "朝の挨拶",
+      "birthday": "誕生日の挨拶",
+      "comment": "コメント",
+      "card_game": "カードゲーム",
+      "activity": "日常の話題",
+      "started": "タスク開始",
+      "stuck": "行き詰まり時の声かけ",
+      "result": "タスクの結果",
+      "needs_input": "回答待ち",
+      "error": "エラー",
+      "approval_wait": "承認待ち",
+      "check_failed": "チェック失敗",
+      "session_error": "セッションエラー",
+      "run_quiet": "長時間応答なし",
+      "turn_done": "1 ターン完了",
+      "dispatch_done": "依頼の完了",
+      "dispatch_failed": "依頼の失敗",
+      "dispatch_review": "依頼の確認待ち",
+      "needs_review": "タスクの確認待ち",
+      "succeeded": "タスク完了",
+      "failed": "タスク失敗",
+      "interrupted": "タスク中断"
+    },
+    "said": "発言"
   },
   "proc": {
     "curve": "曲線",
@@ -244,7 +272,6 @@
   "usage": {
     "title": "モデル呼び出し",
     "info": "呼び出しは種類別に回数を、トークンはチャネル別に数えます。塗りつぶしは新規入力、斜線はキャッシュ、灰色は出力です。",
-    "frame": "今日のモデル呼び出し",
     "byCall": "種類別の呼び出し回数",
     "byChannel": "チャネル別トークン",
     "tokens": {

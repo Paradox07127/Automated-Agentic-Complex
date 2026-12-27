@@ -1,31 +1,27 @@
 /* Model calls today: the cost, bars by call kind, stacked bars by channel. */
-.col {
-  display: grid;
-  gap: var(--ef-sp-8);
-  min-width: 0;
-}
-
-.sums {
+.by {
   display: flex;
-  flex-wrap: wrap;
-  gap: var(--ef-sp-24);
-}
-
-.note {
-  margin: 0;
+  justify-content: space-between;
+  margin: var(--ef-sp-4) 0 0;
   color: var(--ef-text-2);
   font: var(--ef-t-meta);
 }
 
-.calls {
-  display: grid;
-  gap: 6px;
-  padding: var(--ef-sp-12);
+.key {
+  display: inline-flex;
+  gap: var(--ef-sp-12);
+}
+
+.key i {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  margin-right: var(--ef-sp-4);
 }
 
 .bars {
   display: grid;
-  gap: 6px;
+  gap: 10px;
 }
 
 .bar {
@@ -86,18 +82,18 @@
   height: 100%;
 }
 
-.stk i[data-k='in'] {
+:is(.stk, .key) i[data-k='in'] {
   background: var(--ef-accent);
 }
 
-:global([data-theme='light']) .stk i[data-k='in'] {
+:global([data-theme='light']) :is(.stk, .key) i[data-k='in'] {
   background: var(--ef-text-1);
 }
 
-.stk i[data-k='cache'] {
+:is(.stk, .key) i[data-k='cache'] {
   background: repeating-linear-gradient(-60deg, color-mix(in srgb, var(--ef-text-1) 55%, transparent) 0 2px, transparent 2px 5px);
 }
 
-.stk i[data-k='out'] {
+:is(.stk, .key) i[data-k='out'] {
   background: color-mix(in srgb, var(--ef-text-1) 38%, transparent);
 }

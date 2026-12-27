@@ -14,27 +14,6 @@
   --gf-rim: color-mix(in srgb, #000 22%, transparent);
 }
 
-/* Monitor: a black chamfered tag in the top-left corner holds the title and its micro English. */
-.tagTitle {
-  position: absolute;
-  top: 0;
-  left: 0;
-  z-index: 3;
-  display: flex;
-  gap: var(--ef-sp-8);
-  align-items: center;
-  height: 22px;
-  padding: 0 var(--ef-sp-12) 0 var(--ef-sp-8);
-  background: var(--ef-g-watch-map);
-  color: var(--ef-g-watch-ink);
-  font: var(--ef-fw-medium) var(--ef-fs-caption) / 1 var(--ef-font-sans);
-  clip-path: polygon(0 0, 100% 0, calc(100% - 8px) 100%, 0 100%);
-}
-
-.tagTitle > [aria-hidden] {
-  opacity: 0.6;
-}
-
 .foot {
   position: absolute;
   right: 10px;
@@ -46,7 +25,7 @@
   pointer-events: none;
 }
 
-/* Media: #171717 at .5, a 4 px bar outside each side with a tick on it, crosses in two corners. */
+/* Media: #171717 at .5, a 4 px bar outside each side with a tick on it. */
 .frame[data-variant='media'] {
   --gf-bg: color-mix(in srgb, var(--ef-canvas) 50%, transparent);
   --gf-rim: color-mix(in srgb, var(--ef-g-watch-ink) 12%, transparent);
@@ -96,50 +75,6 @@
 
 .tickR {
   right: -9.5px;
-}
-
-.mediaCode {
-  position: absolute;
-  top: 10px;
-  right: 14px;
-  color: var(--ef-text-1);
-  opacity: 0.3;
-}
-
-.cross {
-  position: absolute;
-  width: 9px;
-  height: 9px;
-  color: var(--ef-text-3);
-}
-
-.cross::before,
-.cross::after {
-  content: '';
-  position: absolute;
-  background: currentColor;
-}
-
-.cross::before {
-  left: 4px;
-  width: 1px;
-  height: 9px;
-}
-
-.cross::after {
-  top: 4px;
-  width: 9px;
-  height: 1px;
-}
-
-.cross[data-at='a'] {
-  top: -5px;
-  left: -5px;
-}
-
-.cross[data-at='b'] {
-  right: -5px;
-  bottom: -5px;
 }
 
 /* Chart (the power statistic plate): a dark head bar, then a light gridded face. */

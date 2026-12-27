@@ -199,7 +199,7 @@
   },
   "gate": {
     "name": "Proactive Remarks",
-    "blocked": "Held Back",
+    "blocked": "Held",
     "hold": {
       "off": "Proactive remarks off",
       "meeting": "In a meeting or sharing the screen",
@@ -213,15 +213,12 @@
       "thoughts_spent": "No thoughts left for today; they go on tomorrow"
     },
     "waitsFor": "Waiting for {{what}}",
-    "today": "Proactive Remarks Today",
-    "blockedCount": "Held back <num>{{n}}</num>",
     "quiet": {
       "name": "Do Not Disturb Hours",
       "set": "Set",
       "unset": "Not Set"
     },
     "week": {
-      "summary": "Last 7 days: <num>{{shown}}</num> proactive │ <num>{{responded}}</num> answered (<num>{{rate}}</num>) │ <num>{{accepted}}</num> suggestions taken",
       "table": "Responses to proactive remarks, last 7 days",
       "trigger": "Trigger",
       "shown": "Proactive",
@@ -229,7 +226,38 @@
       "accepted": "Taken",
       "rate": "Response Rate"
     },
-    "clear": "Nothing is holding it back"
+    "clear": "Nothing is holding it back",
+    "trigger": {
+      "break": "Break Reminder",
+      "water": "Water Reminder",
+      "repeat": "Repeated Work",
+      "integration_notice": "External Notice",
+      "integration_say": "External Line",
+      "back": "Welcome Back",
+      "morning": "Good Morning",
+      "birthday": "Birthday",
+      "comment": "Comment",
+      "card_game": "Card Game",
+      "activity": "Daily Activity",
+      "started": "Task Started",
+      "stuck": "Offer to Help",
+      "result": "Task Result",
+      "needs_input": "Waiting for Your Answer",
+      "error": "Error",
+      "approval_wait": "Waiting for Approval",
+      "check_failed": "Check Failed",
+      "session_error": "Session Error",
+      "run_quiet": "Quiet Run",
+      "turn_done": "Turn Finished",
+      "dispatch_done": "Dispatch Finished",
+      "dispatch_failed": "Dispatch Failed",
+      "dispatch_review": "Dispatch to Review",
+      "needs_review": "Task to Review",
+      "succeeded": "Task Finished",
+      "failed": "Task Failed",
+      "interrupted": "Task Interrupted"
+    },
+    "said": "Spoke"
   },
   "proc": {
     "curve": "Curve",
@@ -249,7 +277,6 @@
   "usage": {
     "title": "Model Calls",
     "info": "Calls are counted by kind; tokens by channel: solid is new input, hatched is cache, grey is output.",
-    "frame": "Today’s model calls",
     "byCall": "Calls by kind",
     "byChannel": "Tokens by channel",
     "tokens": {

@@ -15,37 +15,34 @@
   overflow: auto;
 }
 
-/* A shown source reads as a picked turn (List.module.css .tr[aria-selected]): accent band in from the left, moving stripes, dark strip. */
+/* A shown source is a dark plate behind the yellow bar, in both themes; one left out is an outline. */
 .srcs > :global([data-stub='Row'][aria-pressed='true']) {
-  --row-cat: var(--ef-on-accent);
-  border-color: var(--ef-accent-press);
-  background: var(--ef-accent);
-  animation: var(--wipe-in) 0.5s var(--ef-ease-g-enter) both;
+  --row-cat: var(--ef-accent);
+  --row-line: transparent;
+  --ef-on-accent: var(--ef-hud-ink);
+  --ef-k-b60: var(--ef-k-w72);
+  background: var(--ef-k-plate-deep);
 }
 
-.srcs > :global([data-stub='Row'][aria-pressed='true'])::before {
-  background-color: transparent;
-  animation: none;
+.srcs > :global([data-stub='Row'][aria-pressed='true'])::after,
+.srcs > :global([data-stub='Row'][aria-pressed='true']) [data-g='line'] {
+  visibility: hidden;
 }
 
-.srcs > :global([data-stub='Row'][aria-pressed='true'])::after {
-  width: 150px;
-  background: repeating-linear-gradient(115deg, color-mix(in srgb, var(--ef-on-accent) 9%, transparent) 0 3px, transparent 3px 9px);
-  opacity: 1;
-  mask: linear-gradient(90deg, #000 10%, transparent);
-  animation: var(--stripe) var(--ef-dur-g-hatch) linear infinite;
+.srcs > :global([data-stub='Row']:not([aria-pressed='true'])) {
+  --ef-text-1: var(--ef-text-2);
+  --ef-k-sub: var(--ef-text-3);
+  --row-line: var(--ef-line);
+  background: none;
+  box-shadow: inset 0 0 0 var(--ef-lw-hair) var(--row-line);
 }
 
 .srcs > :global([data-stub='Row'][aria-pressed='true']) :is(.miss, .ec[data-z]) {
-  color: color-mix(in srgb, var(--ef-on-accent) 80%, transparent);
+  color: var(--ef-k-w60);
 }
 
-.srcs > :global([data-stub='Row'][aria-pressed='true']) .ec {
-  color: var(--ef-danger-strong);
-}
-
-.rail[data-hidden] .srcs > :global([data-stub='Row'][aria-pressed='true'])::after {
-  animation-play-state: paused;
+.srcs > :global([data-stub='Row'][aria-pressed='true']) .ec:not([data-z]) {
+  color: var(--ef-danger-vivid);
 }
 
 /* An empty source dims by colour, not opacity, so its words keep 4.5:1 in both themes. */
@@ -67,24 +64,19 @@
 }
 
 .where {
+  display: grid;
+  gap: var(--ef-sp-2);
   padding: 6px 4px 0;
   border-top: 1px dashed var(--ef-text-3);
   color: var(--ef-text-2);
-  font: 12px / 16px var(--ef-font-mono);
-  overflow-wrap: anywhere;
+  font: var(--ef-t-meta);
 }
 
-/* A folder: its name over its path, the copy key at the right. */
+/* A log folder's name and its copy key; the path is the row's tip. */
 .path {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  align-items: start;
-  gap: var(--ef-sp-4);
-}
-
-.lbl {
-  display: block;
-  font-family: var(--ef-font-sans);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
 }
 
 @media (max-width: 1100px) {

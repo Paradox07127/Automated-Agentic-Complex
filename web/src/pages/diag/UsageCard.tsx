@@ -3,8 +3,9 @@ import { formatTokens, type WireDiagBudget, type WireUsage } from '../../domain'
 import { labelTable } from '../../features/labelTable';
 import i18next from '../../i18n';
 import { SecHead, Skel } from '../../ui';
-import { GameFrame, MicroLabel, ReadTick } from '../../ui/game';
+import { ReadTick } from '../../ui/game';
 import styles from './UsageCard.module.css';
+import view from './UsageView.module.css';
 
 const TOKC = ['in', 'cache', 'out'] as const;
 const tokName = (id: (typeof TOKC)[number]): string => i18next.t(`diag:usage.tokens.${id}`);
@@ -72,52 +73,58 @@ export function UsageCard({ budget, calls: bars, unread }: UsageCardProps) {
         .sort((a, b) => b.v - a.v)
     : [];
   return (
-    <section id="diag-usage" className={styles.col} data-nav-target="diag-usage" aria-label={t('usage.title')}>
+    <section id="diag-usage" className={view.panel} data-nav-target="diag-usage" aria-label={t('usage.title')}>
       <SecHead
         title={t('usage.title')}
         {...(bars ? { info: t('usage.info') } : {})}
         right={t('shared.today')}
       />
-      <GameFrame label={t('usage.frame')}>
-        <div className={styles.calls}>
-          {!m ? (
-            <Skel rows={2} still={unread} />
-          ) : (
-            <div className={styles.sums}>
-              <ReadTick value={`$${(m.cost_usd + m.estimated_usd).toFixed(2)}`} label={t('usage.cost')} />
-              <ReadTick value={String(m.calls)} label={t('usage.calls')} tone="ink" />
-              <ReadTick value={formatTokens(m.input_tokens + m.cache_creation_input_tokens + m.cache_read_input_tokens + m.output_tokens)} label="Token" tone="ink" />
-            </div>
-          )}
-          {bars && calls.length > 0 && (
-            <>
-              <MicroLabel>BY CALL</MicroLabel>
-              <DgBars label={t('usage.byCall')} rows={calls} />
-            </>
-          )}
-          {bars && chans.length > 0 && (
-            <>
-              <MicroLabel>BY CHANNEL TOKEN</MicroLabel>
-              <div className={styles.bars} role="list" aria-label={t('usage.byChannel')}>
-                {chans.map((c) => {
-                  const sum = c.p.in + c.p.cache + c.p.out;
-                  return (
-                    <div key={c.k} role="listitem" className={styles.bar} aria-label={`${c.label} ${TOKC.map((id) => `${tokName(id)} ${formatTokens(c.p[id])}`).join(' │ ')}`}>
-                      <span className={styles.bl} title={c.label}>{c.label}</span>
-                      <span className={styles.stk} style={{ width: `${(sum / cmax) * 100}%` }}>
-                        {TOKC.map((id) => (
-                          <i key={id} data-k={id} style={{ width: `${sum ? (c.p[id] / sum) * 100 : 0}%` }} />
-                        ))}
-                      </span>
-                      <span className={styles.bv}>{formatTokens(sum)}</span>
-                    </div>
-                  );
-                })}
-              </div>
-            </>
-          )}
+      {!m ? (
+        <Skel rows={2} still={unread} />
+      ) : (
+        <div className={view.sums}>
+          <ReadTick value={`$${(m.cost_usd + m.estimated_usd).toFixed(2)}`} label={t('usage.cost')} />
+          <ReadTick value={String(m.calls)} label={t('usage.calls')} tone="ink" />
+          <ReadTick value={formatTokens(m.input_tokens + m.cache_creation_input_tokens + m.cache_read_input_tokens + m.output_tokens)} label="Token" tone="ink" />
         </div>
-      </GameFrame>
+      )}
+      {bars && calls.length > 0 && (
+        <>
+          <h4 className={styles.by}>{t('usage.byCall')}</h4>
+          <DgBars label={t('usage.byCall')} rows={calls} />
+        </>
+      )}
+      {bars && chans.length > 0 && (
+        <>
+          <h4 className={styles.by}>
+            {t('usage.byChannel')}
+            <span className={styles.key}>
+              {TOKC.map((id) => (
+                <span key={id}>
+                  <i data-k={id} aria-hidden="true" />
+                  {tokName(id)}
+                </span>
+              ))}
+            </span>
+          </h4>
+          <div className={styles.bars} role="list" aria-label={t('usage.byChannel')}>
+            {chans.map((c) => {
+              const sum = c.p.in + c.p.cache + c.p.out;
+              return (
+                <div key={c.k} role="listitem" className={styles.bar} aria-label={`${c.label} ${TOKC.map((id) => `${tokName(id)} ${formatTokens(c.p[id])}`).join(' │ ')}`}>
+                  <span className={styles.bl} title={c.label}>{c.label}</span>
+                  <span className={styles.stk} style={{ width: `${(sum / cmax) * 100}%` }}>
+                    {TOKC.map((id) => (
+                      <i key={id} data-k={id} style={{ width: `${sum ? (c.p[id] / sum) * 100 : 0}%` }} />
+                    ))}
+                  </span>
+                  <span className={styles.bv}>{formatTokens(sum)}</span>
+                </div>
+              );
+            })}
+          </div>
+        </>
+      )}
     </section>
   );
 }

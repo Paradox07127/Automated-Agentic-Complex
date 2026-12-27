@@ -6,7 +6,7 @@ import { navigate as go } from '../../shell/nav';
 import { Skel } from '../../ui';
 import { ReadTick } from '../../ui/game';
 import { DeviceRow, type DeviceRowProps } from './DeviceRow';
-import { GatePanel } from './GatePanel';
+import { GateRow, WeekPanel } from './GatePanel';
 import { UsageCard } from './UsageCard';
 import s from './UsageView.module.css';
 
@@ -27,9 +27,12 @@ export function UsageView({ dev, d, unread, staleAt, flow }: UsageViewProps) {
   if (!dev) return <div className={s.view}>{calls}</div>;
   return (
     <div className={s.view}>
-      <Turns staleAt={staleAt} flow={flow} />
+      <div className={s.board}>
+        <Turns staleAt={staleAt} flow={flow} />
+        {d ? <GateRow waiting={fromWaiting(d.gate)} gate={d.gate} /> : <Skel rows={1} still={unread} />}
+      </div>
       <div className={s.cols}>
-        {d ? <GatePanel waiting={fromWaiting(d.gate)} gate={d.gate} /> : <Skel rows={6} still={unread} />}
+        <WeekPanel />
         {calls}
       </div>
     </div>

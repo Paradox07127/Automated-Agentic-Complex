@@ -43,7 +43,7 @@
 .ll {
   position: relative;
   min-height: 0;
-  padding: 4px 0 34px;
+  padding: 4px 0 12px;
   overflow: hidden auto;
   overscroll-behavior: contain;
   font: 12px / 22px var(--ef-font-num);
@@ -215,25 +215,6 @@
   left: 50%;
   z-index: 3;
   transform: translateX(-50%);
-}
-
-.cap {
-  position: absolute;
-  right: 14px;
-  bottom: 8px;
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  color: var(--ef-text-2);
-  font: 600 9px var(--ef-font-num);
-  letter-spacing: 0.14em;
-  pointer-events: none;
-}
-
-.cap i {
-  width: 96px;
-  height: 7px;
-  background: repeating-linear-gradient(90deg, currentcolor 0 2px, transparent 2px 4px, currentcolor 4px 5px, transparent 5px 8px, currentcolor 8px 11px, transparent 11px 13px);
 }
 
 .skl {

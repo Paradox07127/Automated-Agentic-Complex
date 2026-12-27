@@ -1,19 +1,39 @@
 .view {
   display: grid;
   flex: 1;
+  grid-template-rows: auto minmax(0, 1fr);
   grid-template-columns: minmax(0, 1fr);
-  gap: var(--ef-sp-16);
-  align-content: start;
+  gap: var(--ef-sp-12);
   min-height: 0;
-  padding: var(--ef-sp-16) var(--ef-sp-24);
+  padding: var(--ef-sp-12) var(--ef-sp-24) var(--ef-sp-16);
   overflow: hidden auto;
+}
+
+.board {
+  display: grid;
+  gap: 4px;
 }
 
 .cols {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: var(--ef-sp-16);
-  align-items: start;
+  gap: var(--ef-sp-12);
+}
+
+/* A plate on the console grid, down to the page's foot. */
+.panel {
+  display: grid;
+  gap: var(--ef-sp-12);
+  align-content: start;
+  min-width: 0;
+  padding: var(--ef-sp-12) var(--ef-sp-16) var(--ef-sp-16);
+  background: var(--dg-grid);
+}
+
+.sums {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--ef-sp-24);
 }
 
 @container page (max-width: 1100px) {

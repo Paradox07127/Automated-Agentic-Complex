@@ -1,6 +1,6 @@
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode, type RefObject } from 'react';
 import { useTranslation } from 'react-i18next';
-import { keyText, shortDir } from '../../bridge/platformText';
+import { keyText } from '../../bridge/platformText';
 import { Btn, Empty, IconBtn, Menu, type MenuItem, MoreLines, Row, SearchField, SecHead } from '../../ui';
 import { GameFrame, GameSeg } from '../../ui/game';
 import { localMidnight } from '../../domain';
@@ -296,7 +296,7 @@ export function LogView({ logs, f, sel, now, searchRef, turnNo, onF, onSelect, o
                 key={id}
                 height="compact"
                 title={<span className={empty ? ra.miss : undefined}>{logName(id)}</span>}
-                sub={<span className={empty ? ra.miss : undefined}>{[s?.file ?? id, s ? size(s.bytes) : null, !empty ? when : null].filter(Boolean).join(' │ ')}</span>}
+                sub={<span className={empty ? ra.miss : undefined}>{[s ? size(s.bytes) : null, !empty ? when : null].filter(Boolean).join(' │ ')}</span>}
                 right={
                   <span className={ra.ec} data-z={e === 0 || undefined}>
                     {e > 0 ? (
@@ -317,15 +317,11 @@ export function LogView({ logs, f, sel, now, searchRef, turnNo, onF, onSelect, o
         {dirs && (
           <div className={ra.where}>
             <div className={ra.path} title={dirs.support}>
-              <span>
-                <span className={ra.lbl}>{tr('logs.view.dir')}</span>…/{dirs.support.split(/[\\/]/).slice(-2).join('/')}
-              </span>
+              {tr('logs.view.dir')}
               <IconBtn icon="copy" size="sm" label={`${tr('common:actions.copy')} ${tr('logs.view.dir')}`} onClick={() => onCopy(dirs.support, tr('logs.view.copiedDir'))} />
             </div>
             <div className={ra.path} title={dirs.web}>
-              <span>
-                <span className={ra.lbl}>{tr('logs.view.uiDir')}</span>{shortDir(dirs.web)}
-              </span>
+              {tr('logs.view.uiDir')}
               <IconBtn icon="copy" size="sm" label={`${tr('common:actions.copy')} ${tr('logs.view.uiDir')}`} onClick={() => onCopy(dirs.web, tr('logs.view.copiedUiPath'))} />
             </div>
           </div>
@@ -357,10 +353,6 @@ export function LogView({ logs, f, sel, now, searchRef, turnNo, onF, onSelect, o
           <div ref={ll} className={g.ll} role="log" aria-live="off" aria-label={tr('logs.view.lines')}>
             {body}
           </div>
-          <span className={g.cap} aria-hidden="true">
-            <i />
-            AIC // LOG // {on.size} SOURCES // LOCAL ONLY
-          </span>
           {!f.follow && fresh > 0 && logs.status === 'success' && (
             <span className={g.pill}>
               <Btn variant="primary" size="sm" icon="chevd" onClick={() => onF({ follow: true })}>
