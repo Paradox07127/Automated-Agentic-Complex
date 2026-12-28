@@ -269,6 +269,14 @@
       "openai": "OpenAI-Compatible API"
     },
     "baseAbsent": "Base model not downloaded",
+    "baseFailedBecause": "Base model download failed: {{why}}",
+    "baseWhy": {
+      "disk_space": "not enough disk space",
+      "download": "the network dropped or the download source can’t be reached",
+      "sha256": "the file check failed",
+      "unpack": "the files couldn’t be unpacked",
+      "io": "files couldn’t be read or written"
+    },
     "baseDownloading": "Downloading base model",
     "unsupported": "Not supported: {{why}}",
     "unloaded": "Breeze temporarily released GPU memory for local motion generation; voice resumes automatically when finished",

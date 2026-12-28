@@ -211,7 +211,8 @@ GSV base model (agent/agentd/voice/gsv_base_manifest.json)
   lid.176.bin in it: fastText's language identification model (https://fasttext.cc/docs/en/language-identification.html).
     Creative Commons Attribution-Share-Alike 3.0.
   Its bert_tokenizer files, nltk_data.tar.gz and resampy_kaiser_best.bin: licence see the source page.
-  open_jtalk_dic_utf_8-1.11 (https://github.com/r9y9/open_jtalk/releases/tag/v1.11.1), the Open JTalk dictionary.
+  open_jtalk_dic_utf_8-1.11 (https://github.com/r9y9/open_jtalk/releases/tag/v1.11.1), the Open JTalk dictionary,
+    from https://huggingface.co/XXXXRT/GPT-SoVITS-Pretrained.
     Modified BSD (the COPYING files of Open JTalk and of its NAIST-jdic dictionary).
 Breeze models (agent/agentd/voice/breeze_models.json)
   The Breeze-TTS-2 gguf weights of https://huggingface.co/HoppouAI/Breeze-TTS-2.cpp, conversions of

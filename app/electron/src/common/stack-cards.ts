@@ -39,7 +39,7 @@ export const VOICE_BASE_ID = 'voice-base';
 /** The first part of agentd's failure reason (voice/transfer.py Job.reason). */
 const BASE_FAILURES = ['disk_space', 'download', 'sha256', 'unpack'] as const;
 
-const BASE_SOURCES: Record<string, string> = { 'huggingface.co': 'Hugging Face', 'github.com': 'GitHub' };
+const BASE_SOURCES: Record<string, string> = { 'huggingface.co': 'Hugging Face' };
 
 const baseSize = (bytes: number) => (bytes >= 1e9 ? `${(bytes / 1e9).toFixed(1)} GB` : `${Math.round(bytes / 1e6)} MB`);
 

@@ -95,10 +95,15 @@ export const VOICE_REASON_PREFIX = [
   ['base_failed', 'baseFailed'],
 ] as const;
 
+/** Why the base model did not come (voice/transfer.py Job.reason), where one is known. */
+const BASE_WHY = ['disk_space', 'download', 'sha256', 'unpack', 'io'] as const;
+
 /** speech.py also reports `http_<status>` when the TTS answers with an error; the startup probe's reason is `probe:<code>`. */
 export const ttsText = (code: string): string => {
   const missing = /^base_failed:import_missing:(\d+)$/.exec(code)?.[1];
   if (missing) return i18next.t('domain:voice.result.missingBase', { count: Number(missing) });
+  const why = BASE_WHY.find((x) => code === `base_failed:${x}`);
+  if (why) return i18next.t('domain:voice.baseFailedBecause', { why: i18next.t(`domain:voice.baseWhy.${why}`) });
   const c = code.startsWith('probe:') ? code.slice(6) : code.startsWith('base_failed:') ? 'base_failed' : code;
   if (c === 'base_absent') return i18next.t('domain:voice.baseAbsent');
   if (c === 'base_downloading') return i18next.t('domain:voice.baseDownloading');

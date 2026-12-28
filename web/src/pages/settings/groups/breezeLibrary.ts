@@ -9,8 +9,12 @@ const RUNNING: ReadonlySet<WireVoiceModelJob['state']> = new Set(['downloading',
 export const jobRuns = (job: WireVoiceModelJob | null): boolean => job != null && RUNNING.has(job.state);
 export const defaultModel = (m: WireVoiceModels): WireVoiceModel | undefined => m.models.find((x) => x.default);
 
+/** The exception's type in an `error:<type>` reason, for the ⓘ jobFailure's words point to. */
+export const jobErrorInfo = (reason: string | null | undefined): string | undefined =>
+  reason?.startsWith('error:') ? i18next.t('settingsGroups:breeze.failed.errorInfo', { type: reason.slice(6) }) : undefined;
+
 export function jobFailure(reason: string | null): string {
-  const key = reason === 'disk_space' || reason === 'download' || reason === 'sha256' || reason === 'io' ? reason : 'error';
+  const key = reason === 'disk_space' || reason === 'download' || reason === 'sha256' || reason === 'unpack' || reason === 'io' ? reason : 'error';
   return i18next.t(`settingsGroups:breeze.failed.${key}`);
 }
 

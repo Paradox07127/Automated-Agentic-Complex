@@ -268,6 +268,14 @@
       "openai": "OpenAI 互換 API"
     },
     "baseAbsent": "ベースモデル未ダウンロード",
+    "baseFailedBecause": "ベースモデルのダウンロードに失敗：{{why}}",
+    "baseWhy": {
+      "disk_space": "ディスクの空きが足りません",
+      "download": "回線が切れたか、ダウンロード元に接続できません",
+      "sha256": "ファイルの検証に失敗しました",
+      "unpack": "展開に失敗しました",
+      "io": "ファイルの読み書きに失敗しました"
+    },
     "baseDownloading": "ベースモデルをダウンロード中",
     "unsupported": "非対応：{{why}}",
     "unloaded": "Breeze がローカルモーション生成のためにVRAMを一時解放しています。完了後に音声が自動再開します",

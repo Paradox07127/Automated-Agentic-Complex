@@ -7,6 +7,7 @@ import { demoNative } from '../../src/mock/settings';
 import type { Native } from '../../src/pages/settings/native';
 import { ServicesGroup } from '../../src/pages/settings/groups/Services';
 import { ServiceCards, useServices } from '../../src/pages/settings/groups/ServicesData';
+import { ttsText } from '../../src/domain/voiceState';
 import { voiceTestFailure } from '../../src/pages/settings/groups/SpeakService';
 import { applyService, type ServiceDraft } from '../../src/pages/settings/servicesDraft';
 import { SRowCompactScope } from '../../src/ui';
@@ -65,6 +66,11 @@ it.each([
   ['base_not_ready', '语音底模未就绪'], ['empty_stream', '未返回音频'], ['invalid_token', '令牌无效'], ['unreachable', '无法连接'], ['http_500', '服务返回状态码 500'],
   ['unsupported:no_api_voice', '尚未填写声线'],
 ])('a voice test that fails with %s says %s', (reason, said) => expect(voiceTestFailure(reason)).toBe(said));
+
+it.each([
+  ['disk_space', '底模下载失败：磁盘空间不足'], ['download', '底模下载失败：网络中断或连不上下载来源'], ['sha256', '底模下载失败：文件校验未通过'],
+  ['unpack', '底模下载失败：解压失败'], ['io', '底模下载失败：读写文件失败'], ['error:KeyError', '底模下载失败'],
+])('a base model that failed with %s says %s', (reason, said) => expect(ttsText(`base_failed:${reason}`)).toBe(said));
 
 describe('what a service record may hold', () => {
   const draft = (over: Partial<ServiceDraft>): ServiceDraft => ({ mode: 'url', url: '', command: '', cwd: '', ...over });

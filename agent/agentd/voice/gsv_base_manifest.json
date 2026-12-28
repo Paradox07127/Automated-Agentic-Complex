@@ -20,6 +20,6 @@
     {"name": "frontend/bert_tokenizer/tokenizer_config.json", "url": "https://huggingface.co/KakaruHayate/GSV.CPP/resolve/9bee803acb002e609a20128c94b03c78ca38ad54/frontend/bert_tokenizer/tokenizer_config.json", "bytes": 19, "sha256": "61785aeaba176fba6d6489f27dccfd2ddee6aee2af0e590451cab7d8b57e0874"},
     {"name": "frontend/nltk_data.tar.gz", "url": "https://huggingface.co/KakaruHayate/GSV.CPP/resolve/9bee803acb002e609a20128c94b03c78ca38ad54/frontend/nltk_data.tar.gz", "bytes": 2434583, "sha256": "e62e916c76d9917ba1225f57359cdafa47949515e86eed45c322b7a35bf93322", "unpack": "nltk_data"},
     {"name": "frontend/fast_langdetect/lid.176.bin", "url": "https://huggingface.co/KakaruHayate/GSV.CPP/resolve/9bee803acb002e609a20128c94b03c78ca38ad54/frontend/fast_langdetect/lid.176.bin", "bytes": 131266198, "sha256": "7e69ec5451bc261cc7844e49e4792a85d7f09c06789ec800fc4a44aec362764e"},
-    {"name": "frontend/open_jtalk_dic_utf_8-1.11.tar.gz", "url": "https://github.com/r9y9/open_jtalk/releases/download/v1.11.1/open_jtalk_dic_utf_8-1.11.tar.gz", "bytes": 23646843, "sha256": "fe6ba0e43542cef98339abdffd903e062008ea170b04e7e2a35da805902f382a", "unpack": "frontend/open_jtalk_dic_utf_8-1.11"}
+    {"name": "frontend/open_jtalk_dic_utf_8-1.11.tar.gz", "url": "https://huggingface.co/XXXXRT/GPT-SoVITS-Pretrained/resolve/0c47645e02a7bc3688d7b263b0042c81e3cd82cd/open_jtalk_dic_utf_8-1.11.tar.gz", "bytes": 23646843, "sha256": "fe6ba0e43542cef98339abdffd903e062008ea170b04e7e2a35da805902f382a", "unpack": "frontend/open_jtalk_dic_utf_8-1.11"}
   ]
 }

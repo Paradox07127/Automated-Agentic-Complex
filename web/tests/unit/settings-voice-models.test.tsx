@@ -173,3 +173,9 @@ it('downloads a missing base model with its progress, and cancels it', async () 
   await click(screen.getByRole('button', { name: '取消' }));
   expect(writes.map((c) => c[1])).toEqual(['/voice/base/retry', '/voice/base/cancel']);
 });
+
+it('says why the base model did not download', async () => {
+  base = { ...ABSENT, state: 'failed', reason: 'download' };
+  await drawBase();
+  expect(row('当前版本').getByText('下载已中断，请检查网络连接或在「语音模型」中切换下载来源后重试')).toBeTruthy();
+});

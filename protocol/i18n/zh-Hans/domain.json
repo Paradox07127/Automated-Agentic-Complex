@@ -268,6 +268,14 @@
       "openai": "OpenAI 兼容接口"
     },
     "baseAbsent": "底模未下载",
+    "baseFailedBecause": "底模下载失败：{{why}}",
+    "baseWhy": {
+      "disk_space": "磁盘空间不足",
+      "download": "网络中断或连不上下载来源",
+      "sha256": "文件校验未通过",
+      "unpack": "解压失败",
+      "io": "读写文件失败"
+    },
     "baseDownloading": "底模下载中",
     "unsupported": "不支持：{{why}}",
     "unloaded": "Breeze 已暂时释放显存用于本地动作生成，生成结束后将自动恢复语音",

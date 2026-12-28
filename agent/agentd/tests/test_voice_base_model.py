@@ -22,7 +22,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from infra import paths  # noqa: E402
 from voice import base_model, transfer  # noqa: E402
 from voice.base_model import BaseModel, load_manifest  # noqa: E402
-from voice.voice_provider import EngineVoice  # noqa: E402
+from voice.voice_provider import BASE_MANIFEST, EngineVoice  # noqa: E402
 from support import FakeRelay, link_dir, link_file, serve_in_thread, until  # noqa: E402
 
 SHA_A = hashlib.sha256(b"a").hexdigest()
@@ -281,6 +281,12 @@ class BaseModelTest(unittest.TestCase):
             self.assertIn("hf_mirror", sources)
             half = len(self.blobs[first]) * 9 // 10
             self.assertEqual(self.server.requests[:2], [(first, None), (first, f"bytes={half}-")])
+
+    def test_every_shipped_model_file_is_on_the_host_the_download_source_picks(self):
+        for path in (BASE_MANIFEST, base_model.RECOGNIZER_MANIFEST):
+            for file in load_manifest(json.loads(path.read_bytes())).files:
+                with self.subTest(file=file.name):
+                    self.assertTrue(file.url.startswith("https://huggingface.co/"), file.url)
 
     def test_a_folder_filled_by_an_earlier_app_is_ready_without_a_request(self):
         for first in self.kinds():

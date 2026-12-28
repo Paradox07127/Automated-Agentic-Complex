@@ -846,7 +846,6 @@
     "baseProgress": "Base model download progress",
     "baseMissing_one": "The folder is missing {{count}} base model file",
     "baseMissing_other": "The folder is missing {{count}} base model files",
-    "baseFailed": "Base model download failed",
     "baseModel": {
       "groupBreeze": "Breeze models",
       "group": "GPT-SoVITS base model",
@@ -902,6 +901,7 @@
       "disk_space": "Not enough disk space. Free some space, then try again",
       "download": "Download stopped. Check the network or switch the source, then retry",
       "sha256": "Damaged download deleted. Try again or switch the download source",
+      "unpack": "Couldn’t unpack the files. Try again; if it keeps failing, check the disk",
       "io": "Couldn’t read or write the files. Check the disk, then try again",
       "error": "Didn’t finish. Try again; if it keeps failing, see the error type in ⓘ",
       "errorInfo": "Error type: {{type}}"

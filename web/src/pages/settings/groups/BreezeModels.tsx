@@ -17,7 +17,7 @@ import { useControls } from '../controls';
 import { useSettings } from '../ctx';
 import { labelOf, pluginOffText } from '../registry';
 import { SetRow } from '../SetRow';
-import { defaultModel, jobFailure, jobRuns, writeFailure } from './breezeLibrary';
+import { defaultModel, jobErrorInfo, jobFailure, jobRuns, writeFailure } from './breezeLibrary';
 import { Progress } from './Components';
 import styles from './Services.module.css';
 import { useKeptError } from '../../../data/keptError';
@@ -143,8 +143,9 @@ function BaseRows({ v, base: x, estimate, disabled }: { v: VoiceBase; base: Wire
           </span>
         }
         state={x.state === 'downloading' ? null : <StatusTag state={tone} label={label} />}
-        desc={x.state === 'failed' ? (problem ?? t('services.baseFailed')) : undefined}
+        desc={x.state === 'failed' ? (problem ?? jobFailure(x.reason)) : undefined}
         descTone="bad"
+        info={jobErrorInfo(x.reason)}
         indent
         control={
           x.state === 'verifying' ? null : x.state === 'downloading' ? (
@@ -230,7 +231,6 @@ export function BreezeRows({ b, v, breeze, local, sounds, voiceOn, gsvEstimate, 
       : j.state === 'verifying' ? t('breeze.job.verifying')
       : j.source ? t('breeze.job.downloading', { source: t(`breeze.source.${j.source}`) })
       : t('breeze.job.connecting');
-  const failedType = job?.reason?.startsWith('error:') ? job.reason.slice(6) : null;
   const retryable = job ? m?.models.find((x) => x.id === job.id && x.precision !== null) : undefined;
 
   const offer = breeze && m && !current && !job && fallback && (
@@ -343,7 +343,7 @@ export function BreezeRows({ b, v, breeze, local, sounds, voiceOn, gsvEstimate, 
           title={jobName(job)}
           desc={job.state === 'failed' ? jobFailure(job.reason) : jobText(job)}
           descTone={job.state === 'failed' ? 'bad' : 'attention'}
-          info={failedType ? t('breeze.failed.errorInfo', { type: failedType }) : undefined}
+          info={jobErrorInfo(job.reason)}
           indent
           control={
             job.state === 'verifying' ? null : runs ? (
