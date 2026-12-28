@@ -474,6 +474,12 @@
                 "number",
                 "null"
               ]
+            },
+            "reveal_left_s": {
+              "type": [
+                "number",
+                "null"
+              ]
             }
           },
           "required": [
@@ -493,7 +499,8 @@
             "round_winner",
             "winner",
             "events",
-            "settle_left_s"
+            "settle_left_s",
+            "reveal_left_s"
           ],
           "additionalProperties": false
         }
@@ -968,7 +975,8 @@
             "side": "user"
           }
         ],
-        "settle_left_s": null
+        "settle_left_s": null,
+        "reveal_left_s": null
       }
     },
     {

@@ -179,6 +179,15 @@ class ThinkingTest(unittest.TestCase):
         thread.start()
         self.threads.append(thread)
 
+    def dealt(self):
+        """A game of twenty-one past its opening reveal."""
+        _, game = self.table.start(Game)
+        self.table.begin(game)
+        [reveal] = [timer for timer in self.timers.made if timer.args[1] == "reveal" and not timer.cancelled]
+        reveal.fn(*reveal.args)
+        self.steps.clear()
+        return game
+
     def done(self):
         self.on.set()
         for thread in self.threads:
@@ -203,7 +212,7 @@ class ThinkingTest(unittest.TestCase):
         self.assertEqual((self.steps, game.history), ([], []))
 
     def test_a_step_that_waited_for_another_is_not_taken_in_the_next_game(self):
-        self.table.start(Game)
+        self.dealt()
         refused = []
 
         def again():
@@ -225,8 +234,7 @@ class ThinkingTest(unittest.TestCase):
     def test_the_wait_for_the_user_does_not_end_the_game_in_the_middle_of_their_step(self):
         gone = []
         self.table.away = gone.append
-        _, game = self.table.start(Game)
-        self.table.begin(game)
+        self.dealt()
         [away] = [timer for timer in self.timers.made if timer.args[1] == "away" and not timer.cancelled]
         with patch.object(Game, "act", self.slowly):
             self.run_aside(lambda: self.table.act("hit"))

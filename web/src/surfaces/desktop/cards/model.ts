@@ -58,7 +58,7 @@ const MAIN: Partial<Record<Phase, Key>> = { none: 'start', turn: 'hit', wait: 'a
 
 function side(game: WireGame, who: Who, phase: Phase): SideView {
   const s = game.sides[who]!, shop = phase === 'shop';
-  return {
+  const view: SideView = {
     ...s,
     who,
     fresh: Math.min(s.hand.length, game.events.filter((e) => e.type === 'draw' && e.side === who).length),
@@ -69,6 +69,8 @@ function side(game: WireGame, who: Who, phase: Phase): SideView {
     mark: shop ? null : s.busted ? 'bust' : s.points === s.score_cap ? 'twentyOne' : s.stood ? 'stood' : null,
     goldDelta: game.events.reduce((sum, e) => (e.type === 'gold' && e.side === who && e.reason === 'settle' ? sum + (e.delta ?? 0) : sum), 0),
   };
+  // The opening shows every deck before the first card: the user's in their fan, no points yet.
+  return game.reveal_left_s == null ? view : { ...view, hand: s.deck, fresh: s.deck.length, points: 0, mark: null };
 }
 
 function statusOf({ sides: { user }, winner, round_winner }: WireGame, phase: Phase): Status {
@@ -83,7 +85,8 @@ function statusOf({ sides: { user }, winner, round_winner }: WireGame, phase: Ph
 
 export function tableView(game: WireGame | null): TableView {
   const legal = game?.legal_actions ?? [];
-  const phase: Phase = !game ? 'none' : game.phase !== 'play' ? PHASE[game.phase] : legal.includes('stand') ? 'turn' : 'wait';
+  const revealing = game?.reveal_left_s != null;
+  const phase: Phase = !game ? 'none' : game.phase !== 'play' ? PHASE[game.phase] : revealing || legal.includes('stand') ? 'turn' : 'wait';
   const key = (k: Key | undefined): KeyView | null => (k ? { key: k, enabled: k === 'start' || k === 'again' || legal.includes(k) } : null);
   return {
     phase,
@@ -92,8 +95,8 @@ export function tableView(game: WireGame | null): TableView {
     maxHp: game?.max_hp ?? 0,
     status: game ? statusOf(game, phase) : 'none',
     loss: game ? Math.max(game.sides.user.hp_lost, game.sides.character.hp_lost) : 0,
-    main: key(MAIN[phase]),
-    stand: phase === 'turn' ? key('stand') : null,
+    main: revealing ? null : key(MAIN[phase]),
+    stand: phase === 'turn' && !revealing ? key('stand') : null,
     leave: phase !== 'none' && phase !== 'over',
     sides: game && {
       user: side(game, 'user', phase), character: side(game, 'character', phase),

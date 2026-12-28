@@ -12,7 +12,7 @@ from play import blackjack as bj
 from play.landlord import Landlord
 from play.table import Table
 from test_blackjack import Rigged
-from test_play_director import Timers, start
+from test_play_director import Timers, end_reveal, start
 from support import fetch
 
 ROUTES = (("POST", "/play/table"), ("POST", "/play/landlord/start"), ("POST", "/play/landlord/act"),
@@ -54,7 +54,21 @@ class PlayRoutesTest(unittest.TestCase):
         timer.cancelled = True
         timer.fn(*timer.args)
         self.assertEqual(left, [(200, {"game": None})])
-        self.assertEqual(self.feed(), [("start", True), ("act", True), ("leave", False)])
+        self.assertEqual(self.feed(), [("start", True), ("turn", True), ("act", True), ("leave", False)])
+
+    def test_nothing_is_drawn_while_the_opening_shows_the_decks(self):
+        support.enable_plugins(self, "card_game")
+        self.call("POST", "/play/blackjack/start", {"players": 2, "level": "easy"})
+        game = self.call("GET", "/play/blackjack")[1]["game"]
+        self.assertEqual((game["legal_actions"], game["reveal_left_s"]), ([], 7.0))
+        self.assertEqual(self.turns.made, [], "it waits for her to sit")
+        [room] = [i["data"] for i in self.server.feed.since(0) if i["event"] == "room"]
+        self.call("POST", "/play/blackjack/receipts", {"request_id": room["request_id"], "seq": room["seq"], "ok": True})
+        self.assertEqual(self.call("POST", "/play/blackjack/act", {"action": "stand"})[0], 409)
+        end_reveal(self.server)
+        game = self.call("GET", "/play/blackjack")[1]["game"]
+        self.assertIsNone(game["reveal_left_s"])
+        self.assertEqual(self.call("POST", "/play/blackjack/act", {"action": "stand"})[0], 200)
 
     def test_no_table_opens_while_she_is_hidden(self):
         support.enable_plugins(self, "card_game")

@@ -10,9 +10,15 @@ from test_blackjack import Rigged
 from support import fetch
 
 
+def end_reveal(server):
+    """The table's timer of the opening reveal fires."""
+    [timer] = [t for t in server.card_table._timers if t.args[1] == "reveal"]
+    timer.fn(*timer.args)
+
+
 def start(server):
-    """POST /play/blackjack/start and the shell's ok receipt of the table's open it sent, on which the game begins; the
-    start's status and the game as GET /play/blackjack then has it."""
+    """POST /play/blackjack/start, the shell's ok receipt of the table's open it sent, on which the game begins, and the
+    end of the opening reveal; the start's status and the game as GET /play/blackjack then has it."""
     status, body = fetch(server, "POST", "/play/blackjack/start", {"players": 2, "level": "easy"})
     if status != 200:
         return status, body
@@ -20,6 +26,7 @@ def start(server):
     if opens:
         fetch(server, "POST", "/play/blackjack/receipts", {"request_id": opens[-1]["request_id"], "seq": opens[-1]["seq"],
                                                              "ok": True})
+    end_reveal(server)
     return status, fetch(server, "GET", "/play/blackjack")[1]
 
 
@@ -115,6 +122,21 @@ class TableTest(unittest.TestCase):
         self.assertEqual((second["id"], second["face"]), (f"u{SUITS.index(hers[0]['suit']) * 13 + hers[0]['rank'] - 1}", "up"))
         self.assertEqual(sum(r["place"].startswith("deck_") for r in rows),
                          sum(len(side["deck_uids"]) for side in game["sides"].values()))
+
+    def test_the_opening_shows_every_seat_s_deck_and_gathers_it_again(self):
+        game = bj.Game(Rigged([2, 3, 4, 5, 6, 7, 8, 9, 10, 11], [2, 3, 4, 5, 6, 7, 8, 9, 10, 11]))
+        opening = {**game.snapshot(), "reveal_left_s": 7.0}
+        timers = Timers()
+        director, shown, _ = self._director(timers)
+        director.step(opening, lambda: True)
+        for timer in sorted(timers.made, key=lambda t: t.interval):
+            timer.fn(*timer.args)
+        piles, faces, gathered = (item["cards"] for item in shown)
+        self.assertEqual({r["place"] for r in piles}, {"deck_her", "deck_user"})
+        self.assertEqual(Counter(r["place"] for r in faces), {"hand_her": 10, "hand_user": 10})
+        self.assertEqual({r["face"] for r in faces if r["place"] == "hand_her"}, {"up"})
+        self.assertEqual(Counter((r["place"], r["face"]) for r in gathered), {("deck_her", "down"): 10, ("deck_user", "down"): 10})
+        self.assertEqual({r["id"] for r in gathered}, {r["id"] for r in faces})
 
     def test_a_guest_s_win_is_a_loss_for_her(self):
         game = bj.Game(Rigged([10], [2]), 1).snapshot()

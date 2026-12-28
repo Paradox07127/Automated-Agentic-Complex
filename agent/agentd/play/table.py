@@ -9,6 +9,7 @@ from play.landlord import Landlord, Lobby
 
 LONE_TURN_S = 3.0
 SETTLE_S = LAID_S + SETTLE_IN_S + SETTLE_COUNT_S
+REVEAL_S = 7.0  # the decks lie open as a game of twenty-one begins; the game's own wait is in its scene config
 AWAY_S = 600.0  # the user's turn, shop or results without a step of theirs
 STEPS = {"lone": Game.advance, "settle": Game.end_summary, "computers": Game.computer_step,
          "computer": Landlord.computer}
@@ -19,7 +20,7 @@ class NoGame(LookupError):
 
 
 class Table:
-    """settle_left_s is None outside its phase."""
+    """settle_left_s and reveal_left_s are None outside their phases."""
 
     def __init__(self, rng=None, timer=threading.Timer, clock=time.monotonic):
         self._rng = rng if rng is not None else random.Random()
@@ -28,6 +29,7 @@ class Table:
         self._steps = threading.Lock()  # one step at a time; taken before _lock
         self.game = None
         self._begun = False  # she sits: the game takes its steps
+        self._reveal = False  # the opening shows the decks: nothing is drawn
         self._guests = []
         self.stepped = lambda body, cause, rev: None
         self.bought = lambda relic: None
@@ -48,6 +50,7 @@ class Table:
             self._guests = self._rng.sample(candidates, min(guests, len(candidates)))
             self._guests += [None] * (guests - len(self._guests))
             self.game = kind(self._rng)
+            self._reveal = isinstance(self.game, Game)
             return self._body(), self.game
 
     def begin(self, game):
@@ -87,6 +90,8 @@ class Table:
             with self._lock:
                 if self.game is not game:
                     raise NoGame()
+                if self._reveal:
+                    raise IllegalAction("the decks are being shown")
             played = self._played(game, step)
             with self._lock:
                 if self.game is not game:
@@ -135,6 +140,8 @@ class Table:
                 waits["computers"] = step
         elif game is not None and game.phase == "game_over":
             waits["away"] = AWAY_S
+        elif game is not None and self._reveal:
+            waits = {"reveal": REVEAL_S} if self._begun else {}
         elif game is not None and (choosing := game.choosing()):
             waits = {"away": AWAY_S} if USER in choosing else {"lone": LONE_TURN_S}
         now = self._clock()
@@ -153,6 +160,13 @@ class Table:
                 if armed != self._armed:
                     return
                 game = self.game
+                if kind == "reveal":
+                    self._reveal = False
+                    self._arm()
+                    body, rev = self._body(), self._armed
+            if kind == "reveal":
+                self.stepped(body, "turn", rev)
+                return
             if kind != "away":
                 played = self._played(game, STEPS[kind])
                 with self._lock:
@@ -179,6 +193,11 @@ class Table:
             view["seated"] = self._begun
         if isinstance(self.game, (Lobby, Landlord)):
             return {"game": {**view, "revision": self._armed}}
-        settle = self._deadlines.get("settle")
-        left = None if settle is None else round(max(0.0, settle - self._clock()), 3)
-        return {"game": {**view, "settle_left_s": left}}
+        def left(kind):
+            deadline = self._deadlines.get(kind)
+            return None if deadline is None else round(max(0.0, deadline - self._clock()), 3)
+        reveal = None
+        if self._reveal:
+            view["legal_actions"] = []
+            reveal = REVEAL_S if left("reveal") is None else left("reveal")
+        return {"game": {**view, "settle_left_s": left("settle"), "reveal_left_s": reveal}}

@@ -564,6 +564,7 @@ export interface PlayBlackjackResponse {
       }>;
     }>;
     settle_left_s: number | null;
+    reveal_left_s: number | null;
   };
 }
 

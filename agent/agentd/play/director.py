@@ -4,6 +4,7 @@ from play.blackjack import CHARACTER, SUITS, USER
 
 BEAT = 1.0  # seconds between the beats of one step
 DEAL_S = 0.4  # a new round's decks lie this long before its first cards leave them
+GATHER_S = 1.0  # the opening's open decks start back this long before it ends
 HOLD_S, FADE_S = 2.0, 0.2
 GAZE_S = {"user": 2.0, "own_hand": 1.5, "room_point": 1.2}
 # Metres from her root along her right, up and ahead: the tops of the decks in the room package's cards.json.
@@ -54,6 +55,15 @@ def table(game, dealt=True):
              for uid, enh, place, k in mine + piles if backs[uid] < ROWS]
     return {"cards": rows[:ROWS],
             "busted": {name: dealt and game["sides"][side]["busted"] for name, side in (("her", CHARACTER), ("user", USER))}}
+
+
+def opening(game):
+    """Every seat's whole deck dealt out open, then the same cards back on the decks."""
+    open_decks = {name: {**side, "hand": side["deck"], "deck_uids": [], "deck_backs": [], "discards": [], "busted": False}
+                  for name, side in game["sides"].items()}
+    shown = table({**game, "sides": open_decks})
+    return shown, {**shown, "cards": [{**row, "face": "down", "place": row["place"].replace("hand_", "deck_")}
+                                      for row in shown["cards"]]}
 
 
 def guest_actions(game):
@@ -150,7 +160,13 @@ class Director:
             return
         events = game["events"] if game else []
         planned, at = [], 0.0  # [(seconds from now, event, beat, cards)]
-        if game and "sides" in game:
+        if game and game.get("reveal_left_s") is not None:
+            shown, gathered = opening(game)
+            laid, quiet = {"type": "table"}, (None, None, None)
+            planned = [(0.0, laid, quiet, table(game, dealt=False)), (DEAL_S, laid, quiet, shown),
+                       (game["reveal_left_s"] - GATHER_S, laid, quiet, gathered)]
+            events = []  # the game's first step plays them once the decks are back
+        elif game and "sides" in game:
             # The numbers on the page change at once, so the cards do too: no later step can cut one short.
             laid = {"type": "table"}
             if any(e["type"] == "round_start" for e in events):

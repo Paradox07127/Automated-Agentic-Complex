@@ -10,7 +10,7 @@ from api import play as play_api
 from daemon.agentd_server import AgentdServer
 from infra import plugins
 from play.table import Table
-from test_play_director import Timers
+from test_play_director import Timers, end_reveal
 from support import KernelLines, fetch
 
 OPEN = {"open": True}
@@ -82,8 +82,13 @@ class SeatRouteTest(unittest.TestCase):
         self.call("POST", "/play/blackjack/receipts", {"request_id": opened["request_id"], "seq": opened["seq"], "ok": True})
         self.timers.run()
         self.timers.made.clear()
+        reveal = len(self.cards())
+        self.assertEqual(reveal, 3)  # the full decks, every deck open, gathered again
+        end_reveal(self.server)
+        self.timers.run()
+        self.timers.made.clear()
         game = self.call("GET", "/play/blackjack")[1]["game"]
-        start = self.cards()
+        start = self.cards()[reveal:]
         self.assertEqual(len(start), 2)  # the full decks, then the first cards
         self.assertEqual({row["place"] for row in start[0]["cards"]}, {"deck_her", "deck_user"})
         while game["phase"] != "game_over" or game["settle_left_s"] is not None:
