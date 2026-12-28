@@ -1,4 +1,5 @@
 """A user's model as a character: a synthetic VRM through the reader, the part table and the skeleton, and a clip in its proportions."""
+import dataclasses
 import json
 from pathlib import Path
 import struct
@@ -142,6 +143,25 @@ class ModelImport(unittest.TestCase):
         np.testing.assert_allclose(fit.bind[slots['leftEye']][:3, 3], (-.03, 1.26-fit.origin[1], .09), atol=1e-6)
         self.assertEqual(fit.carriers()[model.humanoid['leftEye']], slots['head'])
         self.assertEqual([n['rotation'] for n in fit.rest], [n['rotation'] for n in nodes])
+
+    def test_a_forearm_with_twist_bones_turns_by_the_games(self):
+        model = self.model(); nodes, slots = base_rig(); fore, hand = slots['leftLowerArm'], slots['leftHand']; twists = [len(nodes), len(nodes)+1]
+        for k, parent in enumerate((fore, twists[0])):
+            nodes.append(dict(nodes[-1], index=len(nodes), parent=parent, path=nodes[parent]['path']+'/Bip001_L_ForeTwist%d' % k, source_id='twist%d' % k, position=[0., -.18*k, 0]))
+        Bone = type(model.bones[0]); elbow, wrist = (model.bones[model.humanoid['left'+s]].head for s in ('LowerArm', 'Hand')); own = len(model.bones)
+        model.bones += [Bone('左手捩', model.humanoid['leftLowerArm'], (elbow+wrist)/2), Bone('cuff', own, elbow*.1+wrist*.9)]
+        held = [(0, own, 0), (.25, own, 0), (.5, own, 0), (.9, own, .5), (.9, own+1, 0)]; other = model.humanoid['leftHand']
+        mesh = dataclasses.replace(model.meshes[0], positions=np.array([elbow+(wrist-elbow)*t for t, _, _ in held]), joints=np.array([[b, other, 0, 0] for _, b, _ in held]),
+                                   weights=np.array([[1-w, w, 0, 0] for _, _, w in held]), gaze=np.zeros(len(held))); model.meshes.append(mesh)
+        fit = skeleton.Fit(nodes, slots, model); found = [{int(n): round(float(w), 6) for n, w in zip(*row) if w > 1e-6} for row in zip(*fit.bound(mesh))]
+        self.assertEqual(found, [{fore: 1}, {fore: .5, twists[0]: .5}, {twists[0]: 1}, {twists[0]: .1, twists[1]: .4, hand: .5}, {fit.own[own+1]: 1}])
+        # What hangs from a twist bone goes with the game's nearest.
+        self.assertEqual((fit.rest[fit.own[own+1]]['parent'], own in fit.own), (twists[1], False))
+        # Curves that turn the skin the other way round than the hand are left out, or a sleeve winds up.
+        def kept(turn, skin):
+            wave = np.sin(np.linspace(0, np.pi, 31)); curves = [(n, 'rotation', c, f(np.radians(a)*wave/2)) for n, a in ((hand, turn), *((t, skin) for t in twists)) for c, f in ((1, np.sin), (3, np.cos))]
+            raw, _ = clips.moved(self.clip(curves), fit, fit.kept(), [], []); return set(keys_v2.unpacked(raw)[1]['node'].tolist())
+        self.assertEqual((kept(120, 40), kept(120, -65)), ({hand, *twists}, {hand}))
 
     def clip(self, curves):
         """EFKEY002 keys at 30 frames a second of (node, attribute, component, a value a frame) curves, a lone value held."""

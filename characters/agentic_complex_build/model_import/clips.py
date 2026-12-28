@@ -151,6 +151,23 @@ def written(header, rows, data, times, legs):
     return keys_v2.pack(count, rate, length, rows.tobytes(), data, weights), len(rows)
 
 
+def winding(header, table, payload, values, wrap, nodes, root, last, hand):
+    """Whether a clip turns the forearm's last twist bone the other way round than the hand: a third of the hand's turn, 60 degrees at most, is to lie between them."""
+    lines = []
+    for i in (last, hand):
+        lines.append([])
+        while i != root:lines[-1].insert(0, i); i = nodes[i]['parent']
+    chain = sorted({i for line in lines for i in line}); index = np.full(len(nodes), -1); index[chain] = np.arange(len(chain)); use = index[table['node']] >= 0; rows = table[use]
+    if last not in rows['node']:return False
+    rest = np.array([nodes[i]['position']+nodes[i]['rotation']+nodes[i]['scale'] for i in chain], float); axis = np.array(nodes[hand]['position'])/np.linalg.norm(nodes[hand]['position'])
+    local = matrices(poses_at(header, rows, payload, values[use], moments(header), wrap, rest, index, len(rows)), chain); turns = []
+    for line in lines:
+        turn, still = np.eye(3), np.eye(3)
+        for i in line:turn = turn@unit(local[i]); still = still@as_matrix(np.array(nodes[i]['rotation'], float))
+        q = from_matrix(turn@still.T); turns.append(2*np.arctan2(q[..., :3]@axis, q[..., 3]))
+    return bool((np.cos(turns[0]-turns[1]) < 0).any())
+
+
 def moved_batch(entries, fit, keep, base_soles, soles):
     """Yield (entry, keys, curve count), solving the legs of a few thousand frames at a time."""
     chain = set()
@@ -183,6 +200,8 @@ def moved_batch(entries, fit, keep, base_soles, soles):
             nodes = table['node']; rotation = (table['attribute'] == 1) & leg[nodes]
             solve = set(bones) <= set(nodes[rotation].tolist())
             keep_row = keep[nodes]
+            for _, _, _, (root, *twists), hand in fit.twists:
+                if winding(header, table, payload, values, wrap, fit.nodes, root, twists[-1], hand):keep_row &= ~np.isin(nodes, twists)
             if solve:keep_row &= ~rotation
             # Rescale the position keys and stored tangents in place, rounding to float32 before sampling.
             pos = keep_row & (table['attribute'] == 0); data = bytearray(payload)

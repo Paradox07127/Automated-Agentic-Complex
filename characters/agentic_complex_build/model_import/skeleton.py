@@ -24,6 +24,11 @@ UPRIGHT = ('hips', 'spine', 'chest', 'upperChest', 'neck', 'head', 'leftFoot', '
 # The names of the other bones a clip poses that the body needs: the biped's own with its twist bones, the foot helpers of the leg
 # solver and the roots.
 HELPERS = re.compile(r'Bip001(?:[ _].*)?|.*_ty_(?:plus|minus)|(?:.*_)?Root')
+# The bones that spread a limb's twist, the game's and a file's.
+TWIST = re.compile('twist|捩|捻|扭', re.I)
+# How far along the forearm its skin turns with the forearm and with the game's two twist bones, which hold a third and two thirds of the
+# wrist's twist: measured on the game's bare arms.
+TWISTS = np.array([0., .5, 1.])
 # The source id of the model's bone 0; the game's own are random 64-bit numbers.
 OWN_IDS = 1000
 
@@ -52,7 +57,8 @@ class Fit:
     """slots: humanoid slot -> node index. scale: the model's legs over the base's. origin: the place in the model, in rig axes, that comes to
     the rig's. heads: each model bone's place in rig axes. rest: the new node records. bind: each node's matrix as the model's mesh is bound to
     it, in rig axes. own: model bone -> its own node, after the base's in rest and bind. hold: the first own bone of a spring that starts at a
-    body bone -> the node at the body bone's place it hangs from, for the solver turns the node that holds a chain."""
+    body bone -> the node at the body bone's place it hangs from, for the solver turns the node that holds a chain. twists: for each forearm of
+    a model with twist bones there, (them, its place, its way over its length squared, the nodes at TWISTS, the hand's)."""
 
     def __init__(self, nodes, slots, model):
         self.nodes, self.slots, self.model = nodes, slots, model
@@ -68,7 +74,7 @@ class Fit:
         for slot in self.at:self.at[slot] = self.heads[model.humanoid[slot]]
         for a, b in POINTS_AT.items():
             if a in self.at and b in self.at and np.linalg.norm(self.at[b]-self.at[a]) < 1e-3:raise bad_model('proportions', a)
-        self.eyes(); self.place(); self.append()
+        self.eyes(); self.place(); self.twists = [*self.twisting()]; self.append()
 
     @functools.cached_property
     def stood(self):
@@ -120,9 +126,28 @@ class Fit:
                 if p in stretch:stretch[i] = stretch[p]
             self.bind[i] = matrix(rotation, position); self.rest.append(dict(n, position=[float(v) for v in local]))
 
+    def twisting(self):
+        """The rows of `twists`."""
+        model = self.model; body = set(model.humanoid.values()); swung = {b for s in model.springs for b in s.bones}; own = {}
+        for b, bone in enumerate(model.bones):
+            limb = b
+            while limb >= 0 and limb not in body:limb = model.bones[limb].parent
+            if limb != b and b not in swung and TWIST.search(bone.name):own.setdefault(limb, []).append(b)
+        for side in SIDES:
+            bone, root, line = model.humanoid[side+'LowerArm'], self.slots[side+'LowerArm'], []
+            for i, n in enumerate(self.nodes):
+                if n['parent'] in {root, *line} and TWIST.search(name := n['path'].rsplit('/', 1)[-1]) and HELPERS.fullmatch(name):line.append(i)
+            if bone not in own or len(line) < 2:continue
+            start = self.at[side+'LowerArm']; way = self.at[side+'Hand']-start; way = way/(way@way)
+            yield own[bone], start, way, np.array([root, *sorted(line, key=lambda i: (self.bind[i][:3, 3]-start)@way)[-2:]]), self.slots[side+'Hand']
+
+    def beside(self, b, start, way, nodes):
+        """The one of a forearm's nodes whose place on it is nearest to the model's bone."""
+        return int(nodes[abs(TWISTS-(self.heads[b]-start)@way).argmin()])
+
     def append(self):
         """Give a node to each bone that is no body bone, moves vertices, leads to one that does or swings with one, and hangs from the body."""
-        model = self.model; body = set(model.humanoid.values()); needed = np.zeros(len(model.bones), bool); above = set(); carrier = self.carriers({}); self.own, self.hold = {}, {}
+        model = self.model; body = set(model.humanoid.values()); needed = np.zeros(len(model.bones), bool); above = {b for bones, *_ in self.twists for b in bones}; carrier = self.carriers({}); self.own, self.hold = {}, {}
         for b in model.humanoid.values():
             while b >= 0:above.add(b); b = model.bones[b].parent
         for m in model.meshes:needed[np.unique(m.joints[m.weights > 0])] = True
@@ -139,6 +164,8 @@ class Fit:
         for b, bone in enumerate(model.bones):
             if not needed[b] or b in body or b in above:continue
             parent = self.own.get(bone.parent, int(carrier[bone.parent]) if bone.parent >= 0 else self.slots['hips'])
+            for bones, *beside, _ in self.twists:
+                if bone.parent in bones:parent = self.beside(b, *beside)
             if bone.parent not in self.own and (bone.parent, b) in swinging:
                 parent = self.hold[b] = self.node(parent, 'model_hold_%d' % b, OWN_IDS+len(model.bones)+b, self.heads[bone.parent])
             # The cloth solver finds a node by the last part of its path.
@@ -158,8 +185,22 @@ class Fit:
         """Each model bone's rig node: a body bone's slot, another's own node or its nearest ancestor's. The eyes stay with the head."""
         node = {**{b: self.slots[s] for s, b in self.model.humanoid.items() if s in self.slots and not s.endswith('Eye')},
                 **{b: self.slots['head'] for s, b in self.model.humanoid.items() if s.endswith('Eye')}, **(self.own if own is None else own)}; out = []
+        for bones, start, way, nodes, _ in self.twists:node.update((b, self.beside(b, start, way, nodes)) for b in bones)
         for i, bone in enumerate(self.model.bones):out.append(node.get(i, out[bone.parent] if bone.parent >= 0 else self.slots['hips']))
         return np.array(out)
+
+    def bound(self, mesh):
+        """(rig nodes, weights) of the mesh's vertices. What a twist bone holds goes to the base's forearm and its twist bones by where the vertex lies."""
+        nodes, weights = self.carriers()[mesh.joints], mesh.weights
+        for bones, start, way, ends, _ in self.twists:
+            mine = np.isin(mesh.joints, bones); total = np.where(mine, mesh.weights, 0).sum(1)
+            if not total.any():continue
+            along = ((self.placed(mesh)-start)@way).clip(0, 1); k = (along >= TWISTS[1]).astype(int); share = (along-TWISTS[k])/(TWISTS[k+1]-TWISTS[k])
+            weights = np.where(np.pad(mine, ((0, 0), (0, weights.shape[1]-4))), 0, weights)
+            nodes, weights = np.column_stack([nodes, ends[k], ends[k+1]]), np.column_stack([weights, total*(1-share), total*share])
+        if weights.shape[1] > 4:
+            most = np.argsort(-weights, axis=1, kind='stable')[:, :4]; nodes, weights = np.take_along_axis(nodes, most, 1), np.take_along_axis(weights, most, 1); weights = weights/weights.sum(1, keepdims=True)
+        return nodes, weights
 
     def kept(self):
         """The nodes whose curves a clip keeps: the body's and their ancestors."""

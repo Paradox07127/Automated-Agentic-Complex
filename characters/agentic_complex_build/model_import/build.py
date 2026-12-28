@@ -143,7 +143,7 @@ def add_meshes(work, model, fit, chosen, faces, conditions):
     """(the clones' names, [(part, its clone, the index file of its draws)], for each of these the triangles before its back sides, in
     order, the segments of what conditions draw). conditions: material -> its settings' values. faces: mesh index -> (rig nodes, weights) of the meshes the face bones move."""
     borrowed, smooth = kit.borrowed(work.source), smooth_normals(model); missing = {p.kind for p in chosen}-set(borrowed); need(not missing, 'unsupported_base:no_'+'_'.join(sorted(missing)))
-    carriers = fit.carriers(); bound = {i: held(*faces.get(i, (carriers[m.joints], m.weights))) for i, m in enumerate(model.meshes)}; ids = {n['source_id']: n['index'] for n in fit.nodes if n.get('source_id')}
+    bound = {i: held(*faces[i] if i in faces else fit.bound(m)) for i, m in enumerate(model.meshes)}; ids = {n['source_id']: n['index'] for n in fit.nodes if n.get('source_id')}
     for m in work.palette['meshes']:
         if m['mesh'] not in {b[0] for b in borrowed.values()}:continue
         for b in m['bones']:b['bindpose_row_major'] = bindpose(fit, ids[b['source_transform_id']])
