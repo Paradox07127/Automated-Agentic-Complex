@@ -530,12 +530,12 @@ def bake_dance(package, folder, action, body, morph=None, camera=None, foot_ik=T
     folder=Path(folder)
     write_json(folder/'body.json',dict(metadata,keys=dict(file='body.keys'))); (folder/'body.keys').write_bytes(container.compressed_keys(keys))
     report=dict(face=None,cuts=None)
+    source_origin=conv.origin(conv.src.positions(ev['wp'][:1],ev['wq'][:1])[0,conv.ret.si['Hips']])
+    to_rig=dict(scale=float(conv.ret.scale),basis=conv.level.tolist(),source_origin=source_origin.tolist(),
+                rig_origin=conv.rig.rest[conv.rig.hips,:3,3].tolist(),unity_mirror='x')
     if camera_vmd:
         from .mmd import camera as mmd_camera
         sampled=mmd_camera.sample(camera_vmd.cameras,frames)
-        source_origin=conv.origin(conv.src.positions(ev['wp'][:1],ev['wq'][:1])[0,conv.ret.si['Hips']])
-        to_rig=dict(scale=float(conv.ret.scale),basis=conv.level.tolist(),source_origin=source_origin.tolist(),
-                    rig_origin=conv.rig.rest[conv.rig.hips,:3,3].tolist(),unity_mirror='x')
         document=mmd_camera.document(clip,sampled,to_rig); report['cuts']=document['cuts']
         write_json(folder/'camera.json',document)
     from .mmd import morph as mmd_morph
@@ -549,7 +549,7 @@ def bake_dance(package, folder, action, body, morph=None, camera=None, foot_ik=T
     stance_start,stance_end=stances(rig_doc,q,t,humanoid=humanoid)
     progress('write', 1)
     return dict(action=action,clip=clip,length=metadata['length'],stance_start=stance_start,stance_end=stance_end,
-                face=face is not None,camera=camera_vmd is not None,report=report)
+                face=face is not None,camera=camera_vmd is not None,to_rig=to_rig,report=report)
 
 
 def package_rig(package):

@@ -102,7 +102,8 @@ App 用 `agent/agentd/motion_tool.py import` 把 BVH、glTF/GLB、VRMA、FBX 动
 - 支持 VMD 0002 的身体、根位移、Bezier 插值、手指、扭转和标准足/趾 IK，以及准标准骨骼 腰、肩P、足D、ひざD、足首D。头发、裙子等原模型自己的骨骼不用，她的由物理驱动。重定向以项目自行编写的标准 MMD 控制骨架为源，动作原模型的比例不同会影响效果。
 - 表情和眼神：VMD 带 morph 或眼睛骨骼的转动，且角色包有 `original-face-controls.json`（`endfield-original-face-controls-v2`）和 `emotion-lipsync.json` 时，`import_vmd.py` 用 `mmd/morph.py` 把能映射的 morph 和眼睛的转动写成 `face.json`，宿主随舞蹈播放。口型 VMD 的眼神盖在身体 VMD 的上面。照れ、頬染め 等是脸红，只用于脸部材质绑了 `_EmotionMap` 贴图的角色。包里的 `mmd-morph-map.json` 覆盖默认映射。
 - 相机：有相机 VMD 时，`import_vmd.py` 写出 `camera.json`；宿主只在 `set_render.camera.track` 为 `stage` 时按它在舞台框里取景。
-- 不导入灯光和 PMX 模型，不做完整的 MMD 物理。
+- 舞台：`python3 -I characters/build.py import_stage <PMX、文件夹或 ZIP> --output <歌曲文件夹>/stage.acstage` 把舞台模型（PMX）和它的贴图写成一个文件。渲染宿主在这首歌的舞蹈里把它画在她身后：预览里一直画，桌面上只在舞蹈占满全屏时画。`dance.json` 的 `to_rig` 让它和舞蹈用同一个比例，她的脚踩在舞台的地面（y = 0）上。舞台按静止姿势画，用漫反射颜色和贴图、透明度、双面，不受灯光影响；她的影子落在上面。
+- 不读 MME 的 `.fx` 特效、`.x` 和 `.vac` 配件、舞台自己的动作和灯光，不做完整的 MMD 物理。贴图是 DDS 或 WebP 的材质用它的纯色，命令的 `left_out` 会列出来。
 - 竖版取景沿用角色原来的构图，大幅横移或伸展可能超出画框。
 
 ## 结构

@@ -13,7 +13,8 @@ from pathlib import Path, PurePosixPath
 RENDERER = 'private/renderer'
 RENDERER_LIBRARIES = [f'{RENDERER}/core/src', f'{RENDERER}/core/include', f'{RENDERER}/core/shaders', f'{RENDERER}/core/third_party',
     f'{RENDERER}/common/src', f'{RENDERER}/common/include', f'{RENDERER}/common/third_party']
-CONTENT_SOURCES = ('characters/agentic_complex_build/import_vmd.py', 'characters/agentic_complex_build/common.py',
+CONTENT_SOURCES = ('characters/agentic_complex_build/import_vmd.py', 'characters/agentic_complex_build/import_stage.py',
+    'characters/agentic_complex_build/common.py',
     'characters/agentic_complex_build/stance.py', 'characters/packaging/container.py',
     'characters/packaging/package_format.py', 'characters/packaging/neutral_package.py', 'characters/packaging/vulkan_frame.py',
     'characters/packaging/vulkan_producers.py',

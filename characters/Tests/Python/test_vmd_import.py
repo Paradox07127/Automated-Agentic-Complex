@@ -132,8 +132,9 @@ class VmdImportTests(unittest.TestCase):
             path=self.root/'crouch.vmd';write_vmd(Vmd(bones=[BoneKey('センター',f,(2,y,0),(0,0,0,1)) for f,y in ((0,low),(30,0))]),path)
             baked=VmdToNative(rig,Retarget,sk).bake(sk.evaluate_vmd(checked_vmd(path),np.arange(31)),foot_ik=True)
             np.testing.assert_allclose(baked['T'][-1,rig.hips],rig.t0[rig.hips],atol=1e-6)
-            folder,_=self.baked(package,path,camera=camera)
-            origins.append(json.loads((folder/'camera.json').read_text(encoding='utf-8'))['to_rig']['source_origin'])
+            folder,dance=self.baked(package,path,camera=camera);to_rig=json.loads((folder/'camera.json').read_text(encoding='utf-8'))['to_rig']
+            # A stage is placed by the dance's own, with or without a camera.
+            self.assertEqual((dance['to_rig'],self.baked(package,path)[1]['to_rig']),(to_rig,to_rig));origins.append(to_rig['source_origin'])
         np.testing.assert_allclose(origins[0],origins[1],atol=1e-6)
     def testAFootIsHeldOnlyWhileItStands(self):
         """Longer shins than the source's: the foot stands, steps 10 units to the side in the air and stands again."""
