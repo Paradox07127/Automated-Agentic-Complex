@@ -156,6 +156,13 @@ class FetchTests(unittest.TestCase):
         result = turn(fetch=FakeFetch(body=body)).call('web_fetch', {'url': 'https://lake.example/a'})
         self.assertEqual(result['content'].count('</external_content>'), 1)
 
+    def test_a_pdf_at_an_address_is_read(self):
+        body = (Path(__file__).parent / 'fixtures/documents/three-pages.pdf').read_bytes()
+        result = turn(fetch=lambda url, **_: FetchResult(url, 200, 'application/pdf', body)).call(
+            'web_fetch', {'url': 'https://lake.example/notes.pdf'})
+        self.assertEqual((result['title'], result['truncated']), ('Quarterly notes', False))
+        self.assertIn('Charlie page three', result['content'])
+
     def test_an_address_of_unknown_origin_passes_redact_before_it_leaves(self):
         fetch = FakeFetch()
         turn(fetch=fetch).call('web_fetch', {'url': 'https://lake.example/a?' + KEY})
