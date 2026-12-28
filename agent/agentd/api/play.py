@@ -22,7 +22,7 @@ def show(h):
 
 
 def start(h, body):
-    _start(h, Game, body["players"] - 2)
+    _start(h, partial(Game, extras=body["players"] - 2, level=body["level"]), body["players"] - 2)
 
 
 def lobby(h, body):

@@ -14,7 +14,7 @@ Set up a card table on the desktop and play twenty-one or Dou Dizhu with the Ope
 
 1. Right-click her and choose **Play › Cards**.
 2. The first time, you are asked to download the card table art. Once it is installed, choose **Cards** again.
-3. Once she sits down, choose **Twenty-one** or **Dou Dizhu**. Choose 2, 3 or 4 players for twenty-one. Dou Dizhu always has 3; choose **Easy** or **Hard** before the deal. Choosing **Cards** again keeps a game in progress.
+3. Once she sits down, choose **Twenty-one** or **Dou Dizhu**. Choose 2, 3 or 4 players for twenty-one; Dou Dizhu always has 3. Then choose **Easy** or **Hard**. Choosing **Cards** again keeps a game in progress.
 
 You and the current Operator always play. The game randomly invites other installed characters with 3D models, without repeats. In immersive view the first guest sits on the left of the screen and the second on the right. Players marked CPU fill any empty seats and have no 3D model. The lineup stays the same until the next game.
 
@@ -121,9 +121,12 @@ An enhanced card has a different back from a normal card.
 
 ## How she plays
 
-- When the next card has a 50% or higher chance to bust her, she stands. If she holds a blessing that can save one bust and has not used it, she keeps drawing.
-- In the shop, she first buys blessings that raise the point cap or add extra points, and after that keeps buying the same kind.
-- She raises her hand when she draws or stands. If the Operator has no such motion, she just sits.
+The difficulty sets how well she and the guests play.
+
+- On **Easy**, a player stands when the next card has a 50% or higher chance to bust. With an unused blessing that can save one bust, the player keeps drawing. In the shop, blessings that raise the point cap or add extra points come first, and after that the same kind.
+- On **Hard**, before each draw, stand and purchase, a player tries out many ways the game could go on and takes the choice that ends best. She looks at your points, and risks a card when she is about to lose. Like you, she can see which cards are left in each deck, but not which one comes next, and she does not look at your shop.
+
+She raises her hand when she draws or stands. If the Operator has no such motion, she just sits.
 
 When she buys certain blessings that raise the point cap, she makes a passing remark.
 
@@ -133,7 +136,7 @@ When she buys certain blessings that raise the point cap, she makes a passing re
 ## Leave or play again
 
 - To leave in the middle, click **Leave** at the top left and confirm once more.
-- When the game is over, click **Go to lobby** to choose again, or **Play again** to keep the same player count or difficulty.
+- When the game is over, click **Go to lobby** to choose again, or **Play again** to keep the same player count and difficulty.
 
 She returns to her usual place when you leave.
 

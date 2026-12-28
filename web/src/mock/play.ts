@@ -197,7 +197,7 @@ class Game {
       };
     };
     return {
-      round: this.round, turn: this.turn, phase: this.phase, dealer: this.dealer,
+      level: 'easy', round: this.round, turn: this.turn, phase: this.phase, dealer: this.dealer,
       legal_actions: legal, max_hp: MAX_HP, hp_at_stake: hpLoss(this.round),
       shop: null, pending: null, settle_left_s: this.settleLeft(), settle_count_s: SETTLE_COUNT_S,
       round_winner: this.roundWinner, winner: this.winner,

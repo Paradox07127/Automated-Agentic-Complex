@@ -1,6 +1,6 @@
 import type { CardSuit } from '../../../bridge';
 import { get, post } from '../../../bridge/agentd';
-import type { PlayBlackjackActRequestRequest, PlayBlackjackResponse, PlayLandlordActRequestRequest, PlayLandlordStartRequestRequest } from '../../../bridge/agentd-routes.generated';
+import type { PlayBlackjackActRequestRequest, PlayBlackjackResponse, PlayBlackjackStartRequestRequest, PlayLandlordActRequestRequest, PlayLandlordStartRequestRequest } from '../../../bridge/agentd-routes.generated';
 
 export type Action = PlayBlackjackActRequestRequest['action'];
 
@@ -38,7 +38,7 @@ export const readTable = () => get<WireTable>('/play/blackjack');
 export const openTable = () => post<WireTable>('/play/table');
 export const dealLandlord = (body: PlayLandlordStartRequestRequest) => post<WireTable>('/play/landlord/start', body);
 export const playLandlord = (body: PlayLandlordActRequestRequest) => post<WireTable>('/play/landlord/act', body);
-export const startGame = (players: 2 | 3 | 4) => post<WireTable>('/play/blackjack/start', { players });
+export const startGame = (body: PlayBlackjackStartRequestRequest) => post<WireTable>('/play/blackjack/start', body);
 export const actOn = (action: Action) => post<WireTable>('/play/blackjack/act', { action });
 export const leaveGame = () => post<WireTable>('/play/blackjack/leave');
 /** The shop's steps and the answer to a pending choice, in the shop and during play. */

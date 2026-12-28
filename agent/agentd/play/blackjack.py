@@ -1,4 +1,4 @@
-from play import character_policy, relics
+from play import character_policy, lookahead, relics
 from play.shop import (ENHANCES, HAND_CAP, HIT, KINGDOM_CAP, RELIC_SLOTS, SLOTLESS, STAND, SUITS, Visit, card, card_points,
                        change_offer, changed, full, option_view, pack_offer, shown, slots_used)
 
@@ -86,8 +86,10 @@ class _Seat:
 
 
 class Game:
-    def __init__(self, rng, extras=0):
+    def __init__(self, rng, extras=0, level="easy"):
         self._rng = rng
+        self.level = level
+        self._asked = USER  # the seat whose choices come from outside; None in lookahead's copies
         # Round the table from the user's left; the guests sit at her sides.
         self.names = (USER, "guest1", CHARACTER, "guest2")[:2 + extras] if extras else SEATS
         self._seats = {name: _Seat() for name in self.names}
@@ -161,18 +163,32 @@ class Game:
             self._shop_action(USER, action, slot)
         self._tidy()
 
-    def character_step(self):
-        if self.phase != "shop" or self._seats[CHARACTER].visit.ready:
-            raise IllegalAction("she is not shopping")
+    def computer_step(self):
+        shopping = self._shopping()
+        if not shopping:
+            raise IllegalAction("no computer is shopping")
         self._step()
-        self._character_step()
+        if shopping[0] == CHARACTER:
+            self._character_step()
+        else:
+            for step in self._shop_steps(shopping[0]):
+                self._purchase(shopping[0], step)
         self._tidy()
 
     def next_step_s(self):
-        """Seconds until her next shop step; None while she does not shop."""
-        if self.phase != "shop" or self._seats[CHARACTER].visit.ready:
+        """Seconds until the computers' next shop step; None while none of them shops. Only she takes her time, and only
+        while the user shops too."""
+        shopping = self._shopping()
+        if not shopping:
             return None
-        return self._plan[0]["after_s"]
+        return self._plan[0]["after_s"] if shopping[0] == CHARACTER and not self._seats[USER].visit.ready else 0.0
+
+    def _shopping(self):
+        """The computers still shopping, she last."""
+        if self.phase != "shop":
+            return []
+        return [name for name in self.names if name not in SEATS and not self._seats[name].visit.ready] \
+            + [CHARACTER] * (not self._seats[CHARACTER].visit.ready)
 
     def snapshot(self):
         choosing = self.choosing()
@@ -183,6 +199,7 @@ class Game:
             legal = [ADVANCE] if choosing else []
         pending = self._pending_view(user.pending)
         return {
+            "level": self.level,
             "round": self.round,
             "turn": self.turn,
             "phase": self.phase,
@@ -241,11 +258,14 @@ class Game:
     def _play_turn(self, choices):
         for name in self.choosing():
             if name not in choices:
-                choices[name] = character_policy.draw_or_stand(self._view(name)) if self._seats[name].can_draw() \
-                    else STAND
+                choices[name] = self._draw_or_stand(name) if self._seats[name].can_draw() else STAND
         self._queue = [("stand", name, None) if choices[name] == STAND else ("draw", name, False)
                        for name in self._order() if name in choices] + [("end", None, None)]
         self._drain()
+
+    def _draw_or_stand(self, name):
+        return lookahead.draw_or_stand(self, name) if self.level == "hard" \
+            else character_policy.draw_or_stand(self._view(name))
 
     def _drain(self):
         while self._queue and self._seats[USER].pending is None:
@@ -388,7 +408,7 @@ class Game:
 
     def _ask(self, name, pending):
         self._seats[name].pending = pending
-        if name == USER:
+        if name == self._asked:
             return
         self._resolve(name, character_policy.answer(self._view(name), self._pending_view(pending)))
 
@@ -452,15 +472,35 @@ class Game:
             seat.visit = Visit(self._rng, self.round == 1, seat.relics, relics.POOL)
             seat.visit.ready = seat.hp == 0
         self._tidy()
-        # The two extra opponents shop independently without waiting on the character's animation.
-        for name in [name for name in self.names if name not in SEATS]:
-            while self.phase == "shop" and not self._seats[name].visit.ready:
-                for step in character_policy.shop_steps(self._view(name), self._rng):
-                    self._purchase(name, step)
+        if self.level == "easy":  # a hard computer's step takes long: computer_step takes them one at a time
+            for name in [name for name in self.names if name not in SEATS]:
+                self._shop_out(name)
         if self.phase == "shop" and not self._seats[CHARACTER].visit.ready:
-            self._plan = character_policy.shop_steps(self._view(CHARACTER), self._rng)
-            if self._seats[USER].hp == 0:
+            self._plan = self._shop_steps(CHARACTER)
+            if self._seats[USER].hp == 0 and self.level == "easy":
                 self._her_rest()
+
+    def _shop_steps(self, name):
+        if self.level == "hard":
+            return character_policy.timed([lookahead.shop_step(self, name)], self._rng)
+        return character_policy.shop_steps(self._view(name), self._rng)
+
+    def _shop_out(self, name):
+        while self.phase == "shop" and not self._seats[name].visit.ready:
+            for step in self._shop_steps(name):
+                self._purchase(name, step)
+
+    def shop_choices(self, name):
+        steps = [{"action": FINISH}, {"action": REFRESH}] + [{"action": BUY, "slot": k}
+                                                             for k in range(len(self._seats[name].visit.slots))]
+        return [step for step in steps if self._allows(name, step)]
+
+    def _allows(self, name, step):
+        try:
+            self._check_shop(name, step["action"], step.get("slot"))
+        except IllegalAction:
+            return False
+        return True
 
     def _tidy(self):
         if self.phase == "shop":
@@ -511,17 +551,14 @@ class Game:
         else:
             visit.ready = True
             self._emit({"type": "ready", "side": name})
-            if name == USER and not self._seats[CHARACTER].visit.ready:
+            if name == USER and not self._seats[CHARACTER].visit.ready and self.level == "easy":
                 self._her_rest()
             elif all(s.visit.ready for s in self._seats.values()):
                 self._close_shop()
 
     def _purchase(self, name, step):
-        try:
-            self._check_shop(name, step["action"], step.get("slot"))
+        if self._allows(name, step):
             self._shop_action(name, step["action"], step.get("slot"))
-        except IllegalAction:
-            pass
 
     def _character_step(self):
         step = self._plan.pop(0)
@@ -529,7 +566,7 @@ class Game:
         if self.phase == "shop" and not self._seats[CHARACTER].visit.ready \
                 and (step["action"] == REFRESH or not self._plan):
             self._tidy()
-            self._plan = character_policy.shop_steps(self._view(CHARACTER), self._rng)
+            self._plan = self._shop_steps(CHARACTER)
 
     def _her_rest(self):
         while self.phase == "shop" and not self._seats[CHARACTER].visit.ready:
@@ -571,11 +608,13 @@ class Game:
         }
 
     def _view(self, name):
+        """What character_policy reads, which must not change the cards in it."""
         seat = self._seats[name]
-        return {"round": self.round, "side": self._side(name), "minimum": seat.minimum, "pile": [shown(c) for c in seat.deck],
+        side = {"hand": seat.hand, "points": seat.points, "score_cap": seat.cap, "base_cap": seat.base_cap,
+                "gold": seat.gold, "relics": seat.relics, "deck": seat.deck + seat.hand + seat.discards}
+        return {"side": side, "minimum": seat.minimum, "pile": seat.deck, "hand_cap": HAND_CAP,
                 "used": [relic for relic, state in seat.state.items() if state["used"] == self.round],
-                "hand_cap": HAND_CAP, "shop": seat.visit.view(seat.relics) if seat.visit is not None else None,
-                "pending": self._pending_view(seat.pending)}
+                "shop": seat.visit.view(seat.relics) if seat.visit is not None else None}
 
     @staticmethod
     def _pending_view(pending):

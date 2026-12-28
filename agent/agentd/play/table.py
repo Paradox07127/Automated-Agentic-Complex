@@ -1,3 +1,4 @@
+import math
 import random
 import threading
 import time
@@ -8,7 +9,7 @@ from play.landlord import Landlord, Lobby
 LONE_TURN_S = 3.0
 SETTLE_S = SETTLE_IN_S + SETTLE_COUNT_S
 AWAY_S = 600.0  # the user's turn or shop without a step of theirs
-STEPS = {"lone": Game.advance, "settle": Game.end_summary, "her": Game.character_step}
+STEPS = {"lone": Game.advance, "settle": Game.end_summary, "computers": Game.computer_step}
 
 
 class NoGame(LookupError):
@@ -35,14 +36,14 @@ class Table:
         with self._lock:
             return self._body()
 
-    def start(self, kind=Game, extras=0, candidates=()):
+    def start(self, kind=Game, guests=0, candidates=()):
         with self._lock:
             self.game = None
             self._arm()
             # Draw once per match, including a rematch. A vacant seat is explicitly a computer.
-            self._guests = self._rng.sample(candidates, min(extras, len(candidates))) if candidates else []
-            self._guests += [None] * (extras - len(self._guests))
-            self.game = Game(self._rng, extras) if kind is Game else kind(self._rng)
+            self._guests = self._rng.sample(candidates, min(guests, len(candidates))) if candidates else []
+            self._guests += [None] * (guests - len(self._guests))
+            self.game = kind(self._rng)
             return self._body(), self.game
 
     def begin(self, game):
@@ -98,8 +99,8 @@ class Table:
             raise IllegalAction()
         return self.game
 
-    def _arm(self, hers=False, begin=False):
-        """hers: after her own step, which leaves the user's away wait running."""
+    def _arm(self, theirs=False, begin=False):
+        """theirs: after a computer's shop step, which leaves the user's away wait running."""
         for timer in self._timers:
             timer.cancel()
         if not begin:
@@ -115,12 +116,12 @@ class Table:
         elif game is not None and game.phase == "shop":
             waits["away"], step = AWAY_S, game.next_step_s()
             if step is not None:
-                waits["her"] = step
+                waits["computers"] = step
         elif game is not None and (choosing := game.choosing()):
             waits = {"away": AWAY_S} if USER in choosing else {"lone": LONE_TURN_S}
         now = self._clock()
-        held = {kind: at for kind, at in self._deadlines.items() if kind != "lone" and (hers or kind != "away")}
-        self._deadlines = {kind: held.get(kind, now + seconds) for kind, seconds in waits.items()}
+        held = {kind: at for kind, at in self._deadlines.items() if kind != "lone" and (theirs or kind != "away")}
+        self._deadlines = {kind: min(held.get(kind, math.inf), now + seconds) for kind, seconds in waits.items()}
         self._timers = []
         for kind, deadline in self._deadlines.items():
             timer = self._timer(max(0.0, deadline - now), self._expire, args=(self._armed, kind))
@@ -142,7 +143,7 @@ class Table:
                 self._deadlines.pop(kind)
                 STEPS[kind](game)
                 bought = game.bought
-                self._arm(hers=kind == "her")
+                self._arm(theirs=kind == "computers")
                 body, rev = self._body(), self._armed
         if kind == "away":
             self.away(game)

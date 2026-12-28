@@ -13,7 +13,7 @@ const side: WireSide = {
   deck_backs: [null, null], deck_uids: [9, 4], discards: [],
 };
 const game = (o: Partial<WireGame> = {}): WireGame => ({
-  round: 2, turn: 3, phase: 'play', dealer: 'user', legal_actions: ['hit', 'stand'], max_hp: 10,
+  level: 'easy', round: 2, turn: 3, phase: 'play', dealer: 'user', legal_actions: ['hit', 'stand'], max_hp: 10,
   hp_at_stake: 2, sides: { user: side, character: side }, round_winner: null, winner: null, events: [], shop: null, pending: null, settle_left_s: null, settle_count_s: 3.9, ...o,
 });
 const shopGame = (o: Partial<WireGame> = {}) => game({
@@ -67,11 +67,17 @@ const press = async (name: string) => {
 };
 
 describe('CardsRoot', () => {
-  it('sends the selected player count before dealing twenty-one', async () => {
-    const { posted } = await mount({ mode: 'lobby', phase: 'lobby', revision: 1 });
+  it('asks for the players and the difficulty of twenty-one, and plays the next game with the same', async () => {
+    const { posted, answer, feed } = await mount({ mode: 'lobby', phase: 'lobby', revision: 1 });
     await press('21 点');
+    await press('2 人');
+    await press('返回');
     await press('4 人');
-    expect(posted()).toEqual([['start', { players: 4 }]]);
+    await press('困难');
+    answer.table = game({ level: 'hard', guests: [null, null], phase: 'game_over', winner: 'user', legal_actions: [] });
+    await feed();
+    await press('再来一局');
+    expect(posted()).toEqual([['start', { players: 4, level: 'hard' }], ['start', { players: 4, level: 'hard' }]]);
   });
 
   it('asks how hard a landlord game should be, and deals the next one as hard', async () => {

@@ -108,7 +108,7 @@ def shop_steps(view, rng):
     good = [k for k in left if slots[k]["kind"] == "relic" and (rank(slots[k]["id"], owned) or (9,))[0] <= 1]
     if shop["refresh_cost"] == 0 and not good:
         steps.append({"action": "refresh"})
-        return _timed(steps, rng)
+        return timed(steps, rng)
     packs = _packs_for(family(owned), side["deck"])
     for k in left:
         if slots[k]["kind"] == "pack" and slots[k]["id"] in packs and gold >= slots[k]["price"]:
@@ -120,10 +120,10 @@ def shop_steps(view, rng):
             steps.append({"action": "buy", "slot": k})
             break
     steps.append({"action": "finish"})
-    return _timed(steps, rng)
+    return timed(steps, rng)
 
 
-def _timed(steps, rng):
+def timed(steps, rng):
     timed = [dict(step, after_s=round(rng.uniform(*STEP_S), 3)) for step in steps]
     if timed[-1]["action"] == "finish":
         before = sum(step["after_s"] for step in timed[:-1])

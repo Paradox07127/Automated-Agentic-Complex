@@ -212,6 +212,7 @@ export interface PlayBlackjackResponse {
     playable: boolean;
     hints: Array<number[]>;
   } | { mode: 'lobby'; phase: 'lobby'; revision: number } | null | {
+    level: 'easy' | 'hard';
     round: number;
     turn: number;
     phase: 'play' | 'round_over' | 'shop' | 'game_over';
@@ -2631,7 +2632,7 @@ export interface PlayLandlordStartRequestRequest { level: 'easy' | 'hard' }
 export interface PlayLandlordActRequestRequest { action: 'call' | 'decline' | 'pass' | 'play'; revision: number; cards?: number[] }
 
 /** protocol/C6-agentd-api/schemas/play-blackjack-start-request.json */
-export interface PlayBlackjackStartRequestRequest { players: 2 | 3 | 4 }
+export interface PlayBlackjackStartRequestRequest { players: 2 | 3 | 4; level: 'easy' | 'hard' }
 
 /** protocol/C6-agentd-api/schemas/play-blackjack-act-request.json */
 export interface PlayBlackjackActRequestRequest { action: 'hit' | 'stand' | 'advance' }

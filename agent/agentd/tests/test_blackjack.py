@@ -3,6 +3,7 @@ from pathlib import Path
 import random
 import sys
 import unittest
+from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
@@ -53,7 +54,7 @@ class PointsTest(unittest.TestCase):
         seat.hand = h((1, 'hearts'), (5, 'clubs'))
         seat.deck = h((10, 'spades'), (9, 'diamonds'))
         view = game._view(CHARACTER)
-        self.assertEqual(view['side']['bust_pct'], 0)
+        self.assertEqual(game._side(CHARACTER)['bust_pct'], 0)
         self.assertEqual(bj.character_policy.draw_or_stand(view), HIT)
         offer = h((10, 'spades'), (4, 'clubs'), (5, 'diamonds'))
         self.assertEqual(bj.character_policy.answer(view, {'kind': 'peek', 'offer': offer}), 2)
@@ -129,8 +130,10 @@ def play_out(game, limit=2000):
             return snap
         if snap['pending'] is not None:
             game.shop('pick', choice={'peek': 0, 'rewind': 'keep', 'suit': 'spades'}.get(snap['pending']['kind']))
-        elif snap['phase'] == 'shop':
+        elif snap['phase'] == 'shop' and not snap['sides'][USER]['ready']:
             game.shop('finish')
+        elif snap['phase'] == 'shop':
+            game.computer_step()
         elif USER in game.choosing():
             game.act(HIT if snap['sides'][USER]['points'] < 15 and HIT in snap['legal_actions'] else STAND)
         elif snap['phase'] == 'round_over':
@@ -150,3 +153,29 @@ class WholeGameTest(unittest.TestCase):
             self.assertLessEqual(len(left), 1)
             self.assertEqual(snap['winner'], left[0] if left else None)
             self.assertEqual(snap['events'][-1], {'type': 'game_end', 'winner': snap['winner']})
+
+
+class HardTest(unittest.TestCase):
+    def test_she_risks_a_bust_rather_than_stand_on_a_lost_round(self):
+        for level, cards in (("easy", 2), ("hard", 3)):
+            game = bj.Game(Rigged([10, 10], [10, 5, 10, 11, 12, 13, 13, 5, 6, 6]), level=level)
+            game.act(HIT)
+            game.act(STAND)
+            self.assertEqual(len(game._seats[CHARACTER].hand), cards, level)
+
+    def test_she_shops_while_a_choice_of_the_user_waits(self):
+        game = bj.Game(Rigged([10, 10], [10, 5]), level="hard")
+        game._settle()
+        game.end_summary()
+        waiting = {"kind": "pack", "offer": h((2, "spades"), (3, "hearts"), (4, "clubs"))}
+        game._seats[USER].pending = waiting
+        while game.next_step_s() is not None:
+            game.computer_step()
+        self.assertTrue(game._seats[CHARACTER].relics)
+        self.assertIs(game._seats[USER].pending, waiting)
+
+    def test_a_hard_game_of_four_ends_with_one_survivor_or_none(self):
+        game = bj.Game(random.Random(4), 2, "hard")
+        with patch.multiple(bj.lookahead, DRAW_GAMES=4, SHOP_GAMES=4):
+            snap = play_out(game)
+        self.assertLessEqual(sum(side["hp"] > 0 for side in snap["sides"].values()), 1)

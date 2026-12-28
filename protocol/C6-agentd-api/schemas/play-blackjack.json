@@ -22,6 +22,7 @@
         {
           "type": "object",
           "properties": {
+            "level": {"enum": ["easy", "hard"]},
             "round": {
               "type": "integer"
             },
@@ -472,6 +473,7 @@
             }
           },
           "required": [
+            "level",
             "round",
             "turn",
             "phase",
@@ -500,6 +502,7 @@
   "examples": [
     {
       "game": {
+        "level": "easy",
         "round": 1,
         "turn": 2,
         "phase": "play",

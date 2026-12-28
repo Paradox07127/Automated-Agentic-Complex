@@ -82,7 +82,7 @@ class PlayRoutesTest(unittest.TestCase):
         game.end_summary()
         table.begin(game)
         now[0] += 5.0
-        her = next(t for t in waiting() if t.args[1] == "her")
+        her = next(t for t in waiting() if t.args[1] == "computers")
         her.fn(*her.args)
         away = next(t for t in waiting() if t.args[1] == "away")
         self.assertEqual(away.interval, 595.0)  # her shopping does not count
@@ -135,7 +135,7 @@ class PlayRoutesTest(unittest.TestCase):
         available = [e for e in self.server.characters.entries() if e[1] is not None and e[1].render_enabled]
         others = {row["id"] for row, _, _ in available} - {self.server.character}
         for n in (2, 3, 4):
-            status, body = self.call("POST", "/play/blackjack/start", {"players": n})
+            status, body = self.call("POST", "/play/blackjack/start", {"players": n, "level": "hard"})
             self.assertEqual(status, 200)
             game = body["game"]
             self.assertEqual(len(game["sides"]), n)
@@ -151,7 +151,7 @@ class PlayRoutesTest(unittest.TestCase):
             with patch.object(self.server.characters, "entries", return_value=entries):
                 self.assertEqual(self.call("POST", "/play/landlord/start", {"level": "easy"})[1]["game"]["guests"], [None])
         with patch.object(self.server.characters, "entries", return_value=[]):
-            self.assertEqual(self.call("POST", "/play/blackjack/start", {"players": 4})[1]["game"]["guests"], [None, None])
+            self.assertEqual(self.call("POST", "/play/blackjack/start", {"players": 4, "level": "easy"})[1]["game"]["guests"], [None, None])
         self.call("POST", "/play/blackjack/leave")
 
     def test_every_route_answers_plugin_off_and_starts_no_game(self):
@@ -160,7 +160,7 @@ class PlayRoutesTest(unittest.TestCase):
                 with self.subTest(path=path):
                     body = {"action": "hit"} if path.endswith("/act") else None
                     if path == "/play/blackjack/start":
-                        body = {"players": 2}
+                        body = {"players": 2, "level": "easy"}
                     if path == "/play/landlord/start":
                         body = {"level": "easy"}
                     if path == "/play/landlord/act":

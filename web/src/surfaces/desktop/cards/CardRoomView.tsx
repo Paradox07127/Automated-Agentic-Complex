@@ -33,6 +33,8 @@ export function CardRoomView({ room, faces, missing, position, backdrops, busy, 
   const ref = useRef<HTMLDivElement>(null);
   useRegions(ref);
   const [modal, setModal] = useState<'types' | 'leave' | 'players' | 'level' | null>(null);
+  /** The twenty-one game whose difficulty is asked for; null for a landlord one. */
+  const [players, setPlayers] = useState<2 | 3 | 4 | null>(null);
   // A dialog of the lobby must not lie over the deal, nor one of the deal over its result.
   const over = room.phase === 'game_over';
   useEffect(() => setModal(null), [over, room.mode]);
@@ -59,21 +61,22 @@ export function CardRoomView({ room, faces, missing, position, backdrops, busy, 
           <span className={h.round}>{t('ddz.title')}</span>
         </div>
         <TableKey tone="stand" state={state} reason={reason} onPress={() => setModal('players')}>{t('ddz.twenty')}</TableKey>
-        <TableKey tone="go" state={state} reason={reason} onPress={() => setModal('level')}>{t('ddz.name')}</TableKey>
+        <TableKey tone="go" state={state} reason={reason} onPress={() => { setPlayers(null); setModal('level'); }}>{t('ddz.name')}</TableKey>
       </> : <LandlordTable key={room.deal} game={room} busy={busy} run={run} faces={faces} names={names} heads={[undefined, seats.character.head, seats.guest1.head]}
         onLeave={() => setModal('leave')} onTypes={() => setModal('types')} />}
       {missing && <p className={h.artMissing}>{t('artMissing')}</p>}
     </section>}
     {failure && <div role="alert" className={h.shopFailure} data-region>{failure}
       <GameKey label={t('ddz.retry')} busy={false} off={null} onPress={retry} /></div>}
-    {modal === 'players' && <Frame kind="players" title={t('ddz.twenty')} line={t('group.choose')} busy={busy}
+    {modal === 'players' && <Frame key="players" kind="players" title={t('ddz.twenty')} line={t('group.choose')} busy={busy}
       keys={[{ tone: 'skip', label: t('ddz.back'), onPress: () => setModal(null) },
-        ...([2, 3, 4] as const).map(n => ({ tone: 'alt' as const, label: t('group.players', { n }), onPress: () => void run('start', () => startGame(n)) }))]}>
+        ...([2, 3, 4] as const).map(n => ({ tone: 'alt' as const, label: t('group.players', { n }), onPress: () => { setPlayers(n); setModal('level'); } }))]}>
       <div className={s.rules}><p>{t('group.extra')}</p></div>
     </Frame>}
-    {modal === 'level' && <Frame kind="level" title={t('ddz.name')} line={t('ddz.level')} busy={busy}
-      keys={[{ tone: 'skip', label: t('ddz.back'), onPress: () => setModal(null) },
-        ...(['easy', 'hard'] as const).map(level => ({ tone: 'alt' as const, label: t(`ddz.${level}`), onPress: () => deal(level) }))]}>
+    {modal === 'level' && <Frame key="level" kind="level" title={t(players ? 'ddz.twenty' : 'ddz.name')} line={t('ddz.level')} busy={busy}
+      keys={[{ tone: 'skip', label: t('ddz.back'), onPress: () => setModal(players && 'players') },
+        ...(['easy', 'hard'] as const).map(level => ({ tone: 'alt' as const, label: t(`ddz.${level}`),
+          onPress: () => players ? void run('start', () => startGame({ players, level })) : deal(level) }))]}>
       {null}
     </Frame>}
     {modal === 'types' && <LandlordTypes faces={faces} onClose={() => setModal(null)} />}

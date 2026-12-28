@@ -70,7 +70,7 @@ class SeatRouteTest(unittest.TestCase):
 
     def test_a_scripted_game_opens_the_table_sends_each_step_s_cards_and_closes_it(self):
         support.enable_plugins(self, "card_game")
-        self.step("/play/blackjack/start", {"players": 2})
+        self.step("/play/blackjack/start", {"players": 2, "level": "easy"})
         self.assertEqual(len(self.rooms()), 1)
         self.assertEqual({k: v for k, v in self.rooms()[0].items() if k not in ("seq", "request_id")}, OPEN)
         opened = self.rooms()[0]  # the shell's receipt of the open starts the game
@@ -118,7 +118,7 @@ class SeatRouteTest(unittest.TestCase):
 
     def test_an_open_the_shell_never_answers_leaves_the_game_at_its_deadline(self):
         support.enable_plugins(self, "card_game")
-        self.step("/play/blackjack/start", {"players": 2})
+        self.step("/play/blackjack/start", {"players": 2, "level": "easy"})
         [deadline] = self.opens.made
         deadline.fn(*deadline.args)
         self.assertIsNone(self.server.card_table.game)

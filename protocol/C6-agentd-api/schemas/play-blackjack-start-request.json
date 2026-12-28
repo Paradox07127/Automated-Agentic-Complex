@@ -1,9 +1,10 @@
 {
   "type": "object",
   "properties": {
-    "players": { "enum": [2, 3, 4] }
+    "players": { "enum": [2, 3, 4] },
+    "level": { "enum": ["easy", "hard"] }
   },
-  "required": ["players"],
+  "required": ["players", "level"],
   "additionalProperties": false,
-  "examples": [{ "players": 4 }]
+  "examples": [{ "players": 4, "level": "hard" }]
 }

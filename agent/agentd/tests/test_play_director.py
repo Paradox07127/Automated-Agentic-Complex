@@ -13,7 +13,7 @@ from support import fetch
 def start(server):
     """POST /play/blackjack/start and the shell's ok receipt of the table's open it sent, on which the game begins; the
     start's status and the game as GET /play/blackjack then has it."""
-    status, body = fetch(server, "POST", "/play/blackjack/start", {"players": 2})
+    status, body = fetch(server, "POST", "/play/blackjack/start", {"players": 2, "level": "easy"})
     if status != 200:
         return status, body
     opens = [item["data"] for item in server.feed.since(0) if item["event"] == "room" and "open" in item["data"]]

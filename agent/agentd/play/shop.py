@@ -108,9 +108,9 @@ class Visit:
         """The relic a slot of slot_type rolls from pool; any of pool when its own pools have none; None when pool is
         empty."""
         if slot_type == "recommended":
-            genres = {name: 1 + GENRE_WEIGHT * sum(relic_pool(relic) == name for relic in owned)
-                      for name in GENRE_POOLS.values() if name not in COMMON_POOLS
-                      and any(relic_pool(relic) == name for relic in pool)}
+            offered, held = {relic_pool(relic) for relic in pool}, [relic_pool(relic) for relic in owned]
+            genres = {name: 1 + GENRE_WEIGHT * held.count(name)
+                      for name in GENRE_POOLS.values() if name not in COMMON_POOLS and name in offered}
             if genres:
                 genre, = rng.choices(list(genres), genres.values())
                 pool = [relic for relic in pool if relic_pool(relic) == genre]

@@ -84,8 +84,11 @@ function useTable() {
     }
   };
   const press = (key: Key) => {
-    const seats = game && 'dealer' in game ? game.guests?.length : 0;
-    void run(key, key === 'start' ? openTable : key === 'again' ? () => startGame(seats === 2 ? 4 : seats === 1 ? 3 : 2) : () => actOn(key));
+    if (key === 'again') {
+      if (!game || !('dealer' in game)) return;
+      const { guests, level } = game;
+      void run(key, () => startGame({ players: guests?.length === 2 ? 4 : guests?.length === 1 ? 3 : 2, level }));
+    } else void run(key, key === 'start' ? openTable : () => actOn(key));
   };
   const shop = (body: ShopAction, key: string) => void run(key, () => shopOn(body));
   const retry = () => {
