@@ -22,7 +22,8 @@
   position: absolute;
   top: calc(var(--u) * 92);
   left: 0;
-  width: calc(var(--u) * 365);
+  width: max-content;
+  min-width: calc(var(--u) * 365);
   padding: calc(var(--u) * 12) calc(var(--u) * 20) calc(var(--u) * 10) calc(var(--u) * 64);
   border-radius: 0 calc(var(--u) * 3) calc(var(--u) * 3) 0;
   background: color-mix(in srgb, var(--ef-g-btn-face) 94%, transparent);
@@ -31,7 +32,7 @@
 
 .head h2 {
   margin: 0;
-  font: var(--ef-fw-medium) max(var(--ef-fs-caption), calc(var(--u) * 17)) / 1.3 var(--ef-font-sans);
+  font: var(--ef-fw-medium) max(var(--ef-fs-caption), calc(var(--u) * 20)) / 1.3 var(--ef-font-sans);
 }
 
 .head h2::before,
@@ -41,17 +42,17 @@
 }
 
 .head h2::before {
-  content: '[ ';
+  content: '[\a0';
 }
 
 .head h2::after {
-  content: ' ]';
+  content: '\a0]';
 }
 
 .head p {
   margin: calc(var(--u) * 4) 0 0;
   color: var(--ef-paper-text-2);
-  font-size: max(var(--ef-fs-caption), calc(var(--u) * 13));
+  font-size: max(var(--ef-fs-caption), calc(var(--u) * 14));
 }
 
 .head p::before {
@@ -109,12 +110,12 @@
 
 .options {
   position: absolute;
-  top: calc(var(--u) * -12);
+  top: calc(var(--u) * 8);
   left: 0;
   display: flex;
   flex-direction: column;
   gap: calc(var(--u) * 10);
-  width: calc(var(--u) * 252);
+  width: calc(var(--u) * 284);
 }
 
 .options button {
@@ -199,11 +200,11 @@
 .optionDesc {
   position: absolute;
   top: calc(var(--u) * 210);
-  left: calc(var(--u) * 252);
+  left: calc(var(--u) * 290);
   display: flex;
   flex-direction: column;
   gap: calc(var(--u) * 8);
-  width: calc(var(--u) * 280);
+  width: calc(var(--u) * 260);
 }
 
 .optionBig .mark {
@@ -230,8 +231,8 @@
 
 .optionDesc p {
   margin: 0;
-  color: var(--ef-g-btn-light-press);
-  font-size: max(var(--ef-fs-caption), calc(var(--u) * 12));
+  color: var(--ef-hud-ink);
+  font-size: max(var(--ef-fs-caption), calc(var(--u) * 14));
   line-height: 1.5;
   white-space: pre-line;
 }
@@ -290,9 +291,10 @@
 
 .suitRelic p {
   margin: 0;
-  color: var(--ef-g-btn-face);
-  font-size: max(var(--ef-fs-caption), calc(var(--u) * 13));
+  color: var(--ef-hud-ink);
+  font-size: max(var(--ef-fs-caption), calc(var(--u) * 15));
   line-height: 1.5;
+  white-space: pre-line;
 }
 
 .relicIcon {
@@ -336,7 +338,7 @@
 
 .suits button small {
   color: var(--ef-paper-text-2);
-  font-size: max(var(--ef-fs-caption), calc(var(--u) * 12));
+  font-size: max(var(--ef-fs-caption), calc(var(--u) * 14));
 }
 
 .suits button[aria-checked='true'] {
@@ -362,8 +364,8 @@
   left: 0;
   right: 0;
   margin: 0;
-  color: var(--ef-g-btn-face);
-  font-size: max(var(--ef-fs-caption), calc(var(--u) * 13));
+  color: var(--ef-hud-ink);
+  font-size: max(var(--ef-fs-caption), calc(var(--u) * 15));
   text-align: center;
 }
 

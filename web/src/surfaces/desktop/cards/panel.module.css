@@ -27,8 +27,8 @@
 .carrots i {
   width: calc(var(--u) * 13);
   height: calc(var(--u) * 15);
-  background: var(--icon_info_04_1) center / contain no-repeat;
-  opacity: 0.6;
+  background: var(--icon_info_04_1) center / 200% no-repeat;
+  opacity: 0.8;
 }
 
 .carrots i[data-cell='on'] {

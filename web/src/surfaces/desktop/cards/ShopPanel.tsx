@@ -91,11 +91,13 @@ export function ShopPanel({ shop, round, maxHp, sides, faces, seats, busy, onSho
               <Coin />
               <b>{shop.refresh_cost}</b>
             </span>
+            <img src={hud('dwr_entrust_refreshicon')} alt="" draggable={false} />
           </GameKey>
         </span>
         <span className={`${styles.finish} ${panel.quit}`}>
           <GameKey label={t('shop.finish')} busy={busy === 'finish'} off={waiting ? t('reason.busy') : null} onPress={() => onShop({ action: 'finish' }, 'finish')}>
-            <img src={hud('deco_card_game_hud_02_1')} alt="" draggable={false} />
+            <img src={hud('icon_shopmain_17')} alt="" draggable={false} />
+            <img src={hud('icon_shopmain_18')} alt="" draggable={false} />
           </GameKey>
         </span>
       </div>
@@ -176,14 +178,14 @@ export function ShopPanel({ shop, round, maxHp, sides, faces, seats, busy, onSho
             </span>
           </button>
         </section>
-        <section className={styles.block}>
+        <section className={styles.block} data-deck>
           <h3>{t('shop.deck')}</h3>
           <button type="button" aria-label={t('shop.deckOpen', { n: me.deck.length })} onClick={() => onInfo('user', 'deck')}>
             <span className={styles.count}>
               <b>{me.deck.length}</b>
             </span>
             <span className={styles.deckBack} aria-hidden="true">
-              {faces ? <img src={faces.back} alt="" draggable={false} /> : <i />}
+              <img src={hud('icon_shopmain_7')} alt="" draggable={false} />
             </span>
           </button>
         </section>
@@ -198,6 +200,7 @@ export function ShopPanel({ shop, round, maxHp, sides, faces, seats, busy, onSho
             }}
           >
             <span className={styles.cart} aria-hidden="true">
+              <img src={hud('icon_shopmain_8')} alt="" draggable={false} />
               {chosen && <img src={hud('icon_shopmain_8_1')} alt="" draggable={false} />}
             </span>
           </GameKey>

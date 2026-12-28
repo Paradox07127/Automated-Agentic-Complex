@@ -99,6 +99,7 @@
     "clubs": "梅花"
   },
   "round": "{{round}}轮",
+  "turn": "第{{n}}回合",
   "stake": "本轮失败惩罚",
   "stakeN": "×{{n}}",
   "dealer": "起始结算玩家",
@@ -261,6 +262,8 @@
   "final": {
     "title": "终局结算",
     "game": "巫数乱斗",
+    "won": "胜利",
+    "lost": "失败",
     "rank": "排名",
     "first": "1st",
     "third": "3rd",

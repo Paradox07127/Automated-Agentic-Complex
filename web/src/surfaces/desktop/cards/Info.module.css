@@ -178,44 +178,44 @@
 
 .carrots {
   composes: carrots from './panel.module.css';
-  gap: calc(var(--u) * 1);
 }
 
-/* 当前点数 in the game's ring, filled as far as the cap. */
-.ring {
+.carrots i {
+  width: calc(var(--u) * 16);
+  height: calc(var(--u) * 20);
+}
+
+/* 当前点数 inside the game's ring, filled as far as the cap; the cap beside it. */
+.block .ring {
   position: relative;
-  flex-wrap: wrap;
-  padding-left: calc(var(--u) * 6);
+  align-items: center;
+  gap: calc(var(--u) * 8);
+}
+
+.ring b {
+  display: grid;
+  place-items: center;
+  width: calc(var(--u) * 52);
+  height: calc(var(--u) * 52);
 }
 
 .ring::before {
   content: '';
   position: absolute;
-  top: calc(var(--u) * -4);
-  left: calc(var(--u) * -6);
-  width: calc(var(--u) * 64);
-  height: calc(var(--u) * 64);
+  width: calc(var(--u) * 52);
+  height: calc(var(--u) * 52);
   border-radius: 50%;
-  background: conic-gradient(color-mix(in srgb, var(--ef-hud-ink) 70%, transparent) var(--ring), color-mix(in srgb, var(--ef-hud-ink) 14%, transparent) 0);
-  mask: radial-gradient(circle, transparent 0 calc(var(--u) * 26), var(--ef-hud-shade) calc(var(--u) * 27));
+  background: conic-gradient(var(--ef-g-card-cyan) var(--ring), color-mix(in srgb, var(--ef-hud-ink) 18%, transparent) 0);
+  mask: radial-gradient(circle, transparent 0 calc(var(--u) * 21.5), var(--ef-hud-shade) calc(var(--u) * 22.5));
 }
 
-.ring b {
-  position: relative;
+.block .ring b {
+  font-size: max(var(--ef-fs-caption), calc(var(--u) * 23));
 }
 
 .ring small {
-  flex-basis: 100%;
-  padding-left: calc(var(--u) * 58);
   color: var(--ef-g-btn-light-press);
-  font-size: max(var(--ef-fs-caption), calc(var(--u) * 12));
-}
-
-/* +N over the game's dark tag. */
-.tag {
-  justify-content: center;
-  min-height: calc(var(--u) * 52);
-  background: var(--deco_card_game_hud_39) center / contain no-repeat;
+  font-size: max(var(--ef-fs-caption), calc(var(--u) * 14));
 }
 
 .block > p {

@@ -1,0 +1,70 @@
+/* 两种玩法共用的游戏 HUD 部件：位置和尺寸照预制体的数字，一个设计像素是 --t。组的位置从她那排牌的中线算起，不看她坐在哪一侧，
+   所以换玩法时她还没换座，名牌也不动。 */
+.group {
+  position: absolute;
+  left: calc(var(--mid) + var(--gx) * var(--t));
+  top: calc(var(--hand) + var(--gy) * var(--t));
+  width: 0;
+  height: 0;
+}
+
+/* From the page's bottom. */
+.group[data-from='bottom'] {
+  top: calc(100% - var(--gy) * var(--t));
+}
+
+.part {
+  position: absolute;
+  pointer-events: none;
+}
+
+.words {
+  position: absolute;
+  display: flex;
+  align-items: center;
+  overflow: hidden;
+  font-weight: var(--ef-fw-semibold);
+  line-height: 1.2;
+  white-space: nowrap;
+}
+
+.words > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* The parts lie in the button, whose own box is the prefab's. */
+.key {
+  position: absolute;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font-family: var(--ef-font-sans);
+  transition: transform var(--ef-dur-g-btn) var(--ef-ease-g-enter), filter var(--ef-dur-g-btn-hover) var(--ef-ease-g-fade);
+}
+
+.key:not([aria-disabled]):hover {
+  filter: brightness(1.12);
+}
+
+.key:not([aria-disabled]):active {
+  transform: scale(0.98);
+}
+
+/* A step the table answers at once does not flash the keys. */
+.key[aria-disabled] {
+  filter: grayscale(1) brightness(0.72);
+  transition-delay: 0s, 250ms;
+}
+
+.centre {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+}
+
+.icon {
+  position: absolute;
+  top: 0;
+}

@@ -99,6 +99,7 @@
     "clubs": "clubs"
   },
   "round": "Round {{round}}",
+  "turn": "Turn {{n}}",
   "stake": "Penalty for losing this round",
   "stakeN": "×{{n}}",
   "dealer": "Settles first",
@@ -148,7 +149,7 @@
   "cap": "Point cap {{n}}",
   "tip": {
     "bust": "Bust chance",
-    "blessing": "Blessings not counted",
+    "blessing": "Before blessings",
     "pct": "{{n}}%",
     "noCards": "Deck is empty",
     "full": "Hand is full"
@@ -178,7 +179,7 @@
     "players": "Players",
     "shelf": "Shelf",
     "ready": "Ready",
-    "wait": "Getting ready",
+    "wait": "Choosing",
     "extraRelic": "Extra blessing",
     "relicBar": "Witch blessings {{n}}/{{max}}, open player info",
     "deckOpen": "Deck of {{n}}, open player info",
@@ -261,6 +262,8 @@
   "final": {
     "title": "Final results",
     "game": "Witch Numbers Brawl",
+    "won": "Won",
+    "lost": "Lost",
     "rank": "Rank",
     "first": "1st",
     "third": "3rd",

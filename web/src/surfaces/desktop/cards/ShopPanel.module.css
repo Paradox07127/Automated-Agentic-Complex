@@ -10,7 +10,7 @@
   z-index: 3;
   display: grid;
   grid-template-columns: max(calc(var(--u) * 176), 150px) 1fr;
-  grid-template-rows: calc(var(--u) * 78) calc(var(--u) * 40) 1fr auto calc(var(--u) * 112);
+  grid-template-rows: calc(var(--u) * 56) calc(var(--u) * 64) 1fr auto calc(var(--u) * 122);
   grid-template-areas:
     'top top'
     'players title'
@@ -20,8 +20,9 @@
   color: var(--ink);
   font-family: var(--ef-font-sans);
   font-size: max(var(--ef-fs-caption), calc(var(--u) * 13));
-  background: var(--grid), radial-gradient(ellipse at 50% 45%, color-mix(in srgb, var(--ef-hud-shade) 62%, transparent), color-mix(in srgb, var(--ef-hud-shade) 86%, transparent));
-  backdrop-filter: blur(6px);
+  background:
+    linear-gradient(0deg, color-mix(in srgb, var(--ef-g-state-ink) 94%, transparent) calc(var(--u) * 100), transparent calc(var(--u) * 100)),
+    var(--grid), color-mix(in srgb, var(--ef-g-state-ink) 82%, transparent);
 }
 
 /* ---- Top bar ---- */
@@ -33,18 +34,7 @@
   align-items: center;
   gap: calc(var(--u) * 16);
   padding: 0 calc(var(--u) * 16);
-  background: linear-gradient(180deg, color-mix(in srgb, var(--ef-g-prts-blue) 26%, transparent), transparent 85%);
-}
-
-/* A hairline under the bar with a bright run at its left, as the game's top bar has. */
-.top::after {
-  content: '';
-  position: absolute;
-  left: 0;
-  right: 0;
-  bottom: calc(var(--u) * 14);
-  height: 1px;
-  background: linear-gradient(90deg, var(--ef-g-prts-blue) 0 calc(var(--u) * 180), color-mix(in srgb, var(--ef-hud-ink) 12%, transparent) calc(var(--u) * 180));
+  background: linear-gradient(90deg, color-mix(in srgb, var(--ef-g-card-cyan) 46%, var(--ef-g-state-ink)), color-mix(in srgb, var(--ef-g-card-cyan) 18%, var(--ef-g-state-ink)) 60%, var(--ef-g-state-ink));
 }
 
 /* 离场: the game's white plate with the exit icon. */
@@ -77,12 +67,12 @@
   align-items: center;
   gap: calc(var(--u) * 12);
   min-width: calc(var(--u) * 150);
-  height: calc(var(--u) * 26);
+  height: calc(var(--u) * 32);
   margin-left: auto;
-  padding: 0 calc(var(--u) * 14) 0 calc(var(--u) * 6);
-  border-radius: calc(var(--u) * 13);
+  padding: 0 calc(var(--u) * 16) 0 calc(var(--u) * 3);
+  border-radius: calc(var(--u) * 16);
   background: color-mix(in srgb, var(--ef-hud-solid) 80%, transparent);
-  font: var(--ef-fw-semibold) max(var(--ef-fs-caption), calc(var(--u) * 15)) / 1 var(--ef-font-num);
+  font: var(--ef-fw-semibold) max(var(--ef-fs-caption), calc(var(--u) * 20)) / 1 var(--ef-font-num);
 }
 
 .gold b {
@@ -114,9 +104,9 @@
 
 /* 刷新: a white capsule, the cost in its dark left half. */
 .refresh button {
-  gap: calc(var(--u) * 12);
-  height: max(32px, calc(var(--u) * 30));
-  padding: 0 calc(var(--u) * 16) 0 calc(var(--u) * 4);
+  gap: calc(var(--u) * 10);
+  height: max(32px, calc(var(--u) * 38));
+  padding: 0 calc(var(--u) * 14) 0 calc(var(--u) * 5);
   border-radius: calc(var(--u) * 6);
   background: color-mix(in srgb, var(--ef-g-btn-face) 92%, transparent);
   color: var(--ef-paper-text);
@@ -126,12 +116,18 @@
   background: var(--ef-g-btn-hover);
 }
 
+.refresh button > img {
+  order: 1;
+  width: calc(var(--u) * 20);
+  filter: brightness(0);
+}
+
 .refreshCost {
   display: inline-flex;
   align-items: center;
   gap: calc(var(--u) * 8);
-  height: calc(var(--u) * 24);
-  padding: 0 calc(var(--u) * 12) 0 calc(var(--u) * 6);
+  height: calc(var(--u) * 28);
+  padding: 0 calc(var(--u) * 14) 0 calc(var(--u) * 6);
   border-radius: calc(var(--u) * 4);
   background: var(--ef-g-btn-hover);
   font-family: var(--ef-font-num);
@@ -141,20 +137,18 @@
 .finish button {
   gap: calc(var(--u) * 14);
   min-width: calc(var(--u) * 190);
-  height: calc(var(--u) * 42);
-  padding: 0 calc(var(--u) * 22) 0 calc(var(--u) * 12);
+  height: calc(var(--u) * 46);
+  padding: 0 calc(var(--u) * 26) 0 calc(var(--u) * 14);
   border-radius: calc(var(--u) * 4) 0 0 calc(var(--u) * 4);
   font-size: max(var(--ef-fs-caption), calc(var(--u) * 17));
 }
 
 .finish img {
-  height: calc(var(--u) * 28);
-  transform: scaleX(-1);
+  height: calc(var(--u) * 36);
 }
 
-.finish button > span::before {
-  content: '→';
-  margin-right: calc(var(--u) * 14);
+.finish img + img {
+  height: calc(var(--u) * 24);
 }
 
 /* ---- Title ---- */
@@ -166,7 +160,7 @@
   align-items: baseline;
   gap: calc(var(--u) * 10);
   margin: 0 0 0 calc(var(--u) * 30);
-  font: var(--ef-fw-semibold) max(var(--ef-fs-caption), calc(var(--u) * 18)) / 1 var(--ef-font-sans);
+  font: var(--ef-fw-semibold) max(var(--ef-fs-caption), calc(var(--u) * 22)) / 1 var(--ef-font-sans);
 }
 
 .title::before,
@@ -185,7 +179,7 @@
 
 .title small {
   color: var(--ink-2);
-  font: var(--ef-fw-regular) max(var(--ef-fs-caption), calc(var(--u) * 12)) / 1 var(--ef-font-sans);
+  font: var(--ef-fw-regular) max(var(--ef-fs-caption), calc(var(--u) * 14)) / 1 var(--ef-font-sans);
 }
 
 /* ---- Players ---- */
@@ -207,9 +201,9 @@
 .players button {
   position: relative;
   display: grid;
-  grid-template-columns: calc(var(--u) * 58) 1fr;
+  grid-template-columns: calc(var(--u) * 48) 1fr;
   grid-template-rows: auto auto;
-  column-gap: calc(var(--u) * 10);
+  column-gap: calc(var(--u) * 8);
   align-items: center;
   width: 100%;
   padding: calc(var(--u) * 6) calc(var(--u) * 14) calc(var(--u) * 6) calc(var(--u) * 30);
@@ -273,7 +267,7 @@
   display: flex;
   gap: calc(var(--u) * 12);
   margin: 0;
-  padding: 0 calc(var(--u) * 24) 0 0;
+  padding: 0 calc(var(--u) * 20) 0 0;
   list-style: none;
 }
 
@@ -281,8 +275,8 @@
 .good {
   position: relative;
   display: flex;
-  width: calc(var(--u) * 196);
-  min-height: calc(var(--u) * 304);
+  width: calc(var(--u) * 204);
+  min-height: calc(var(--u) * 326);
 }
 
 /* The card itself: grey picture frame over a pale paper body. */
@@ -317,9 +311,7 @@
   padding: calc(var(--u) * 22) calc(var(--u) * 44) calc(var(--u) * 14);
   color: var(--ef-hud-ink);
   font-size: max(var(--ef-fs-caption), calc(var(--u) * 60));
-  background:
-    repeating-linear-gradient(-45deg, color-mix(in srgb, var(--ef-hud-ink) 7%, transparent) 0 1px, transparent 1px calc(var(--u) * 7)),
-    linear-gradient(180deg, color-mix(in srgb, var(--ef-hud-shade) 62%, var(--ef-hud-ink-2)), color-mix(in srgb, var(--ef-hud-shade) 20%, var(--ef-hud-ink-2)));
+  background: var(--bg_shopmain_deco_34) center / cover no-repeat, var(--ef-g-label);
 }
 
 /* A thin square frame behind the icon, as the game's picture box has. */
@@ -353,7 +345,7 @@
 
 .name {
   padding: calc(var(--u) * 12) calc(var(--u) * 14) calc(var(--u) * 4);
-  font: var(--ef-fw-semibold) max(var(--ef-fs-caption), calc(var(--u) * 17)) / 1.25 var(--ef-font-sans);
+  font: var(--ef-fw-semibold) max(var(--ef-fs-caption), calc(var(--u) * 19)) / 1.25 var(--ef-font-sans);
   overflow-wrap: anywhere;
 }
 
@@ -370,11 +362,11 @@
 .desc {
   flex: 1;
   min-height: 0;
-  padding: 0 calc(var(--u) * 14);
+  padding: 0 calc(var(--u) * 10) 0 calc(var(--u) * 14);
   overflow-y: auto;
-  color: var(--ef-paper-text-2);
-  font-size: max(var(--ef-fs-caption), calc(var(--u) * 12));
-  line-height: 1.45;
+  color: color-mix(in srgb, var(--ef-paper-text) 78%, transparent);
+  font-size: max(var(--ef-fs-caption), calc(var(--u) * 13.5));
+  line-height: 1.5;
   white-space: pre-line;
   scrollbar-width: thin;
 }
@@ -392,12 +384,12 @@
 }
 
 .price b {
-  font: var(--ef-fw-semibold) max(var(--ef-fs-caption), calc(var(--u) * 22)) / 1 var(--ef-font-num);
+  font: var(--ef-fw-semibold) max(var(--ef-fs-caption), calc(var(--u) * 26)) / 1 var(--ef-font-num);
 }
 
 .price s {
   color: var(--ef-paper-text-2);
-  font: max(var(--ef-fs-caption), calc(var(--u) * 12)) / 1 var(--ef-font-num);
+  font: max(var(--ef-fs-caption), calc(var(--u) * 15)) / 1 var(--ef-font-num);
 }
 
 .why {
@@ -518,15 +510,14 @@
   display: flex;
   align-items: center;
   gap: calc(var(--u) * 10);
-  height: calc(var(--u) * 26);
+  height: calc(var(--u) * 32);
 }
 
 .caps dt {
   display: flex;
   align-items: center;
   gap: calc(var(--u) * 8);
-  color: var(--ink-2);
-  font-size: max(var(--ef-fs-caption), calc(var(--u) * 12));
+  font-size: max(var(--ef-fs-caption), calc(var(--u) * 15));
 }
 
 .caps dt img {
@@ -537,7 +528,7 @@
 .caps dd {
   margin: 0;
   color: var(--ef-g-card-cyan);
-  font: var(--ef-fw-semibold) max(var(--ef-fs-caption), calc(var(--u) * 15)) / 1 var(--ef-font-num);
+  font: var(--ef-fw-semibold) max(var(--ef-fs-caption), calc(var(--u) * 20)) / 1 var(--ef-font-num);
 }
 
 /* ---- Bottom bar ---- */
@@ -568,9 +559,8 @@
 .block h3 {
   margin: 0 0 calc(var(--u) * 4);
   padding-bottom: calc(var(--u) * 3);
-  border-bottom: 1px solid color-mix(in srgb, var(--ef-hud-ink) 30%, transparent);
-  color: var(--ink-2);
-  font: var(--ef-fw-regular) max(var(--ef-fs-caption), calc(var(--u) * 12)) / 1.2 var(--ef-font-sans);
+  border-bottom: calc(var(--u) * 1.5) solid var(--ef-g-card-cyan);
+  font: var(--ef-fw-medium) max(var(--ef-fs-caption), calc(var(--u) * 14)) / 1.2 var(--ef-font-sans);
 }
 
 .block::after {
@@ -600,19 +590,23 @@
 .count {
   margin: 0;
   color: var(--ink-2);
-  font: max(var(--ef-fs-caption), calc(var(--u) * 13)) / 1 var(--ef-font-num);
+  font: max(var(--ef-fs-caption), calc(var(--u) * 18)) / 1 var(--ef-font-num);
 }
 
 .count b {
   color: var(--ink);
-  font: var(--ef-fw-semibold) max(var(--ef-fs-caption), calc(var(--u) * 24)) / 1 var(--ef-font-num);
+  font: var(--ef-fw-semibold) max(var(--ef-fs-caption), calc(var(--u) * 30)) / 1 var(--ef-font-num);
 }
 
 .cells {
   composes: carrots from './panel.module.css';
   display: flex;
-  gap: calc(var(--u) * 2);
-  margin-top: calc(var(--u) * 6);
+  margin-top: calc(var(--u) * 4);
+}
+
+.cells i {
+  width: calc(var(--u) * 17);
+  height: calc(var(--u) * 21);
 }
 
 .relics {
@@ -624,9 +618,9 @@
   position: relative;
   display: grid;
   place-items: center;
-  width: calc(var(--u) * 40);
-  height: calc(var(--u) * 40);
-  padding: calc(var(--u) * 4);
+  width: calc(var(--u) * 48);
+  height: calc(var(--u) * 48);
+  padding: calc(var(--u) * 5);
   border: 1px solid color-mix(in srgb, var(--ef-hud-ink) 45%, transparent);
   background: color-mix(in srgb, var(--ef-hud-ink) 8%, transparent);
   color: var(--ef-hud-ink);
@@ -677,21 +671,15 @@
   text-align: center;
 }
 
-.deckBack {
-  width: calc(var(--u) * 40);
-  aspect-ratio: 206 / 288;
+.block[data-deck] {
+  min-width: calc(var(--u) * 170);
 }
 
-.deckBack > * {
+/* The game's deck, standing out over its block. */
+.deckBack img {
   display: block;
-  width: 100%;
-  height: 100%;
-  border-radius: calc(var(--u) * 3);
-  box-shadow: calc(var(--u) * 2) calc(var(--u) * 2) 0 color-mix(in srgb, var(--ef-hud-ink) 30%, transparent);
-}
-
-.deckBack > i {
-  background: repeating-linear-gradient(45deg, var(--ef-g-prts-blue) 0 calc(var(--u) * 3), var(--ef-hud-ink) calc(var(--u) * 3) calc(var(--u) * 6));
+  height: calc(var(--u) * 92);
+  margin: calc(var(--u) * -26) 0 calc(var(--u) * -6) calc(var(--u) * 8);
 }
 
 .buy {
@@ -705,14 +693,16 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  min-width: calc(var(--u) * 230);
-  height: calc(var(--u) * 66);
+  gap: calc(var(--u) * 20);
+  min-width: calc(var(--u) * 250);
+  height: calc(var(--u) * 74);
   padding: 0 calc(var(--u) * 30) 0 calc(var(--u) * 18);
   border: 0;
   border-radius: calc(var(--u) * 4);
   background: color-mix(in srgb, var(--ef-g-btn-face) 88%, transparent);
   color: var(--ef-paper-text);
-  font: var(--ef-fw-semibold) max(var(--ef-fs-caption), calc(var(--u) * 18)) / 1 var(--ef-font-sans);
+  font: var(--ef-fw-semibold) max(var(--ef-fs-caption), calc(var(--u) * 21)) / 1 var(--ef-font-sans);
+  box-shadow: 0 calc(var(--u) * 3) calc(var(--u) * 8) color-mix(in srgb, var(--ef-hud-shade) 45%, transparent);
 }
 
 .buy[data-ready] button {
@@ -723,15 +713,21 @@
   background: var(--ef-g-btn-accent-hover);
 }
 
-/* The cart's place: the game's cart is not in the app; the tick shows once a good is picked. */
+/* The game's cart; once a good is picked, its tick over it. */
 .cart {
-  display: grid;
-  place-items: center;
-  width: calc(var(--u) * 44);
-  height: calc(var(--u) * 44);
+  position: relative;
+  width: calc(var(--u) * 58);
 }
 
 .cart img {
+  display: block;
   width: 100%;
   filter: brightness(0);
+}
+
+.cart img + img {
+  position: absolute;
+  top: calc(var(--u) * -10);
+  right: calc(var(--u) * -10);
+  width: calc(var(--u) * 26);
 }

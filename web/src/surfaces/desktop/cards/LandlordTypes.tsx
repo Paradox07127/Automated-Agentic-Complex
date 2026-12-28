@@ -4,7 +4,8 @@ import { useTranslation } from 'react-i18next';
 import type { CardFaces } from '../../../bridge';
 import { useOverlayFocus } from '../../../ui/Dialog';
 import { SUITS } from './gameUi';
-import { Cards, Part, Words } from './LandlordTable';
+import { Cards } from './LandlordTable';
+import { Part, Words } from './parts';
 import s from './LandlordTypes.module.css';
 
 /** The game's examples (CardGameDoudizhuCardTypeTable): suit letter and rank, 14 and 15 the jokers; `more`: the run may go on. */

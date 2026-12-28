@@ -34,7 +34,7 @@ export function ItemIcon({ entry, kind }: { entry: ShopEntry | null; kind: 'reli
 
 /** 巫术金块: the game's gold icon. */
 export function Coin() {
-  return <img className={styles.coin} src={hud('icon_shopmain_15')} alt="" draggable={false} />;
+  return <span className={styles.coin} aria-hidden="true"><i style={{ '--coin': `url("${hud('icon_shopmain_15')}")` } as CSSProperties} /></span>;
 }
 
 /** A side's HP, one carrot a point; `cell` says how the i-th draws. */

@@ -29,16 +29,25 @@
 
 .bar {
   position: relative;
+  display: flex;
+  align-items: flex-end;
+  gap: calc(var(--u) * 24);
+  padding: 0 calc(var(--u) * 350) calc(var(--u) * 5) calc(var(--u) * 22);
   flex: none;
   height: calc(var(--u) * 56);
   border-bottom: calc(var(--u) * 5) solid var(--ef-hud-solid);
   background: var(--ef-g-card-cyan);
 }
 
+.bar p {
+  margin: 0;
+  color: var(--ef-g-state-ink);
+  font: var(--ef-fw-medium) max(var(--ef-fs-caption), calc(var(--u) * 16)) / 1.2 var(--ef-font-sans);
+}
+
 .bar h2 {
-  position: absolute;
-  bottom: calc(var(--u) * 2);
-  left: calc(var(--u) * 22);
+  position: relative;
+  flex: none;
   margin: 0;
   color: var(--ef-g-label);
   font: var(--ef-fw-semibold) max(var(--ef-fs-caption), calc(var(--u) * 30)) / 1 var(--ef-font-sans);
@@ -56,57 +65,14 @@
   background: repeating-linear-gradient(90deg, color-mix(in srgb, var(--ef-hud-shade) 40%, transparent) 0 calc(var(--u) * 3), transparent calc(var(--u) * 3) calc(var(--u) * 5));
 }
 
-/* The colour blocks over the bar's right: grey, yellow, cyan-green, pink and a tall white one. */
+/* The game's figures in grey, white and colour, their lower part on the bar. */
 .blocks {
   position: absolute;
-  right: calc(var(--u) * 140);
+  right: calc(var(--u) * 150);
   bottom: calc(var(--u) * -5);
-  display: flex;
-  align-items: flex-end;
-  gap: calc(var(--u) * 4);
-  height: calc(var(--u) * 58);
-}
-
-.blocks i {
-  display: block;
-}
-
-.blocks i:nth-child(1) {
-  position: relative;
-  width: calc(var(--u) * 44);
-  height: calc(var(--u) * 22);
-  margin-bottom: calc(var(--u) * 24);
-  background: var(--ef-g-btn-light-press);
-}
-
-/* The thin yellow bar right of the grey block. */
-.blocks i:nth-child(1)::after {
-  content: '';
-  position: absolute;
-  top: calc(var(--u) * 9);
-  left: calc(var(--u) * 55);
-  width: calc(var(--u) * 26);
-  height: calc(var(--u) * 4);
-  background: var(--ef-g-card-yellow);
-}
-
-.blocks i:nth-child(2) {
-  width: calc(var(--u) * 12);
-  height: calc(var(--u) * 22);
-  margin-bottom: calc(var(--u) * 24);
-  background: linear-gradient(180deg, var(--ef-g-card-teal) 0 50%, var(--ef-g-card-pink) 50%);
-}
-
-.blocks i:nth-child(3) {
-  width: calc(var(--u) * 72);
-  height: calc(var(--u) * 26);
-  background: var(--ef-g-btn-hover);
-}
-
-.blocks i:nth-child(4) {
-  width: calc(var(--u) * 40);
-  height: calc(var(--u) * 58);
-  background: var(--ef-g-btn-hover);
+  width: calc(var(--u) * 184);
+  height: calc(var(--u) * 61);
+  background: var(--bg_shopmain_deco_38) bottom / 100% auto no-repeat;
 }
 
 .glyphs {
@@ -177,10 +143,11 @@
 .theme {
   position: absolute;
   top: 50%;
-  left: calc(50% - var(--u) * 410);
+  left: calc(50% - var(--u) * 300);
   width: calc(var(--u) * 727);
   height: calc(var(--u) * 164);
   background: 0 0 / 100% 100% no-repeat;
+  mask: linear-gradient(90deg, transparent, var(--ef-hud-shade) 30%);
   transform: translateY(-50%);
 }
 
@@ -204,9 +171,16 @@
   background: color-mix(in srgb, var(--ef-hud-ink) 40%, transparent);
 }
 
+.row:is([data-state='bust'], [data-state='bustOut'])::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(90deg, var(--ef-g-card-pink), color-mix(in srgb, var(--ef-g-card-pink) 30%, transparent) 30%, transparent 60%);
+}
+
 .row[data-state='bust'] .points,
 .row[data-state='bustOut'] .points {
-  color: var(--ef-g-card-pink-rim);
+  color: var(--ef-hud-ink);
 }
 
 /* The points count from the hand's to the settled ones while the extra points' bubble shows. */
@@ -222,7 +196,7 @@
 
 @keyframes countOut {
   to {
-    visibility: hidden;
+    opacity: 0;
   }
 }
 
@@ -299,8 +273,9 @@
   align-items: center;
   gap: calc(var(--u) * 6);
   min-width: 0;
-  color: var(--ef-g-btn-face);
-  font-size: max(var(--ef-fs-caption), calc(var(--u) * 15));
+  color: var(--ef-hud-ink);
+  font-weight: var(--ef-fw-medium);
+  font-size: max(var(--ef-fs-caption), calc(var(--u) * 17));
 }
 
 .name img {
@@ -325,18 +300,17 @@
 .carrots {
   display: flex;
   align-self: center;
-  gap: calc(var(--u) * 1);
   margin-right: calc(var(--u) * 6);
-  padding: calc(var(--u) * 3) calc(var(--u) * 8);
+  padding: calc(var(--u) * 2) calc(var(--u) * 10);
   border-radius: calc(var(--u) * 12);
   background: color-mix(in srgb, var(--ef-hud-shade) 45%, transparent);
 }
 
 .carrots i {
-  width: calc(var(--u) * 15);
-  height: calc(var(--u) * 17);
-  background: var(--icon_info_04_1) center / contain no-repeat;
-  opacity: 0.55;
+  width: calc(var(--u) * 17);
+  height: calc(var(--u) * 21);
+  background: var(--icon_info_04_1) center / 200% no-repeat;
+  opacity: 0.8;
 }
 
 .carrots i[data-cell='on'] {
@@ -419,15 +393,10 @@
   gap: calc(var(--u) * 10);
   width: calc(var(--u) * 112);
   height: calc(var(--u) * 34);
-  padding: 0 calc(var(--u) * 10);
+  padding: 0 calc(var(--u) * 4);
   border-radius: calc(var(--u) * 17);
   background: color-mix(in srgb, var(--ef-hud-ink) 15%, transparent);
-  font: var(--ef-fw-medium) max(var(--ef-fs-caption), calc(var(--u) * 16)) / 1 var(--ef-font-num);
-}
-
-.gold img {
-  width: calc(var(--u) * 26);
-  height: calc(var(--u) * 26);
+  font: var(--ef-fw-medium) max(var(--ef-fs-caption), calc(var(--u) * 19)) / 1 var(--ef-font-num);
 }
 
 .gold b {

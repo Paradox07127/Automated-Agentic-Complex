@@ -66,14 +66,12 @@ export function InfoPanel({ side, seat, maxHp, faces, initialTab = 'relics', onC
                 <dt>{t('info.points')}</dt>
                 <dd className={styles.ring} style={{ '--ring': `${Math.min(1, side.points / side.cap) * 360}deg` } as CSSProperties}>
                   <b>{side.points}</b>
-                  <small>
-                    /{side.cap} {t('info.cap')}
-                  </small>
+                  <small>{t('cap', { n: side.cap })}</small>
                 </dd>
               </div>
               <div data-cell="extra">
                 <dt>{t('info.extra')}</dt>
-                <dd className={styles.tag}>
+                <dd>
                   <b>+{side.extra}</b>
                 </dd>
               </div>

@@ -5,7 +5,7 @@
   inset: 0;
   z-index: 4;
   background:
-    linear-gradient(90deg, color-mix(in srgb, var(--ef-g-btn-face) 92%, transparent) 0 calc(var(--u) * 210), transparent calc(var(--u) * 210)),
+    linear-gradient(90deg, color-mix(in srgb, var(--ef-g-btn-face) 92%, transparent) 0 calc(var(--u) * 170), transparent calc(var(--u) * 170)),
     linear-gradient(90deg, color-mix(in srgb, var(--ef-hud-shade) 70%, transparent), color-mix(in srgb, var(--ef-hud-shade) 30%, transparent));
   color: var(--ef-hud-ink);
   font-family: var(--ef-font-sans);
@@ -15,12 +15,13 @@
 .final {
   composes: slide from './panel.module.css';
   position: absolute;
-  top: calc(var(--u) * 120);
-  left: calc(var(--u) * 162);
+  top: 50%;
+  left: calc(var(--u) * 120);
+  translate: 0 -50%;
   display: flex;
   flex-direction: column;
   gap: calc(var(--u) * 6);
-  width: calc(var(--u) * 342);
+  width: calc(var(--u) * 420);
 }
 
 .title {
@@ -40,7 +41,7 @@
   flex-direction: column;
   gap: calc(var(--u) * 4);
   margin: 0;
-  font: var(--ef-fw-semibold) max(var(--ef-fs-caption), calc(var(--u) * 20)) / 1.2 var(--ef-font-sans);
+  font: var(--ef-fw-semibold) max(var(--ef-fs-caption), calc(var(--u) * 26)) / 1.2 var(--ef-font-sans);
 }
 
 .title small {
@@ -63,7 +64,7 @@
 
 .rank span {
   align-self: start;
-  font-size: max(var(--ef-fs-caption), calc(var(--u) * 13));
+  font-size: max(var(--ef-fs-caption), calc(var(--u) * 16));
 }
 
 .rank img {
@@ -93,7 +94,7 @@
   align-items: center;
   gap: calc(var(--u) * 8);
   margin: 0 0 calc(var(--u) * 8);
-  font: var(--ef-fw-regular) max(var(--ef-fs-caption), calc(var(--u) * 13)) / 1 var(--ef-font-sans);
+  font: var(--ef-fw-regular) max(var(--ef-fs-caption), calc(var(--u) * 15)) / 1 var(--ef-font-sans);
 }
 
 /* The thin rule right of a block's name, as the game's. */
@@ -153,32 +154,70 @@
   min-width: 0;
 }
 
-/* Every card of the deck in one row, as close as the row needs. */
+/* Every card of the deck in one row, as close as the row needs; the last keeps its whole width inside the block. */
 .cards > span {
   flex: 0 1 calc(var(--u) * 40);
   min-width: 0;
-  max-width: calc(var(--u) * 40);
-  overflow: visible;
+}
+
+.cards > span:last-child {
+  flex-shrink: 0;
 }
 
 .cards > span > * {
   width: calc(var(--u) * 40);
 }
 
-.player {
+/* Everyone at the table, the winner on white. */
+.players {
+  display: flex;
+  flex-direction: column;
+  gap: calc(var(--u) * 4);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.players li {
   display: flex;
   align-items: center;
   gap: calc(var(--u) * 12);
-  margin-top: calc(var(--u) * 6);
-  padding: calc(var(--u) * 6) calc(var(--u) * 10);
-  border-top: calc(var(--u) * 5) solid var(--ef-g-card-cyan);
+  padding: calc(var(--u) * 5) calc(var(--u) * 16) calc(var(--u) * 5) calc(var(--u) * 8);
+  border-left: calc(var(--u) * 5) solid transparent;
+  background: color-mix(in srgb, var(--ef-hud-solid) 92%, transparent);
+  font-size: max(var(--ef-fs-caption), calc(var(--u) * 17));
+}
+
+.players li[data-won] {
+  border-left-color: var(--ef-g-card-cyan);
   background: var(--ef-g-btn-hover);
   color: var(--ef-paper-text);
-  font-size: max(var(--ef-fs-caption), calc(var(--u) * 14));
+}
+
+.players b {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  font-weight: var(--ef-fw-semibold);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.players span:last-child {
+  display: flex;
+  align-items: center;
+  gap: calc(var(--u) * 6);
+  font-variant-numeric: tabular-nums;
+}
+
+.carrot {
+  width: calc(var(--u) * 20);
+  height: calc(var(--u) * 24);
+  background: var(--icon_info_04) center / 200% no-repeat;
 }
 
 .avatar {
-  --av: calc(var(--u) * 64);
+  --av: calc(var(--u) * 46);
 }
 
 /* ---- The keys at the lower right ---- */
@@ -196,11 +235,12 @@
   align-items: center;
   gap: calc(var(--u) * 16);
   min-height: 32px;
-  height: calc(var(--u) * 74);
-  padding: 0 calc(var(--u) * 22);
+  height: calc(var(--u) * 78);
+  padding: 0 calc(var(--u) * 26);
+  box-shadow: 0 calc(var(--u) * 3) calc(var(--u) * 8) color-mix(in srgb, var(--ef-hud-shade) 45%, transparent);
   border: 0;
   border-radius: calc(var(--u) * 4);
-  font: var(--ef-fw-semibold) max(var(--ef-fs-caption), calc(var(--u) * 18)) / 1 var(--ef-font-sans);
+  font: var(--ef-fw-semibold) max(var(--ef-fs-caption), calc(var(--u) * 21)) / 1 var(--ef-font-sans);
   transition: background var(--ef-dur-g-btn-hover) var(--ef-ease-g-fade);
 }
 
@@ -213,7 +253,8 @@
 }
 
 .lobby button {
-  width: calc(var(--u) * 138);
+  width: calc(var(--u) * 160);
+  padding: 0 calc(var(--u) * 8);
   flex-direction: column;
   justify-content: center;
   gap: calc(var(--u) * 6);
@@ -224,7 +265,8 @@
 }
 
 .again button {
-  width: calc(var(--u) * 222);
+  justify-content: center;
+  width: calc(var(--u) * 240);
   background: var(--ef-g-card-yellow);
   color: var(--ef-paper-text);
 }

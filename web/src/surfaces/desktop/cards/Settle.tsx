@@ -43,12 +43,8 @@ export function Settle({ view, faces, seats, next, left, count }: {
     <section className={styles.summary} aria-label={title} data-next={next}>
       <header className={styles.bar}>
         <h2>{title}</h2>
-        <span className={styles.blocks} aria-hidden="true">
-          <i />
-          <i />
-          <i />
-          <i />
-        </span>
+        {!view.sides.guest1 && <p role="status">{t(`status.${view.status}`, { n: view.loss })}</p>}
+        <i className={styles.blocks} aria-hidden="true" />
         <img className={styles.glyphs} src={hud('deco_settlement_6')} alt="" draggable={false} />
       </header>
       <div className={styles.body}>

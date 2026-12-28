@@ -1,75 +1,17 @@
-// A round of Dou Dizhu in the game's own HUD. Every `box` is [x, y, width, height] of the prefab: from the group's middle, y up.
-import { useState, type CSSProperties, type ReactNode } from 'react';
+// A round of Dou Dizhu in the game's own HUD.
+import { useState, type CSSProperties } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { CardFaces } from '../../../bridge';
 import { GameCardBack } from '../GameCard';
 import { playLandlord, type CardRoom, type WireTable } from './api';
 import { JokerCard, TableCard } from './art';
 import { Avatar } from './Avatar';
-import { hud, SUITS } from './gameUi';
+import { SUITS } from './gameUi';
+import { Bar, Group, Key, Leave, Part, px, TINTS, Tints, Words } from './parts';
 import h from '../CardsRoot.module.css';
 import s from './LandlordTable.module.css';
 
 export type Match = Extract<CardRoom, { mode: 'landlord' }>;
-type Box = readonly [x: number, y: number, width: number, height: number];
-type Slice = readonly [top: number, right: number, bottom: number, left: number];
-
-const px = (n: number) => `calc(${n} * var(--t))`;
-const place = ([x, y, w, height]: Box): CSSProperties => ({ left: px(x - w / 2), top: px(-y - height / 2), width: px(w), height: px(height) });
-
-/** The game multiplies its white sprites by a colour, their black shadows stay. */
-const TINTS = { yellow: '#FFF100', green: '#98DE65', dark: '#2F2F2F', plate: '#222222', black: '#000000', soft: '#94D861',
-  tab: '#FFEB55', leaf: '#06841E', grey: '#444444' } as const;
-type Tint = keyof typeof TINTS;
-const Tints = () => (
-  <svg width="0" height="0" aria-hidden="true" style={{ position: 'absolute' }}>
-    {Object.entries(TINTS).map(([name, hex]) => {
-      const [r, g, b] = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255);
-      return (
-        <filter key={name} id={`ddz-${name}`} colorInterpolationFilters="sRGB">
-          <feColorMatrix values={`${r} 0 0 0 0 0 ${g} 0 0 0 0 0 ${b} 0 0 0 0 0 1 0`} />
-        </filter>
-      );
-    })}
-  </svg>
-);
-
-const SLICE: Readonly<Record<string, Slice>> = {
-  deco_card_game_hud_05: [0, 45, 0, 52], deco_card_game_hud_12: [0, 47, 0, 52], deco_card_game_hud_108: [0, 12, 0, 86],
-  deco_card_game_hud_292: [26, 35, 30, 35], bg_common_r8_shadown_p2: [21, 29, 37, 28], bg_common_r10_shadown_p2: [18, 25, 32, 25],
-  bg_common_shadow_r0_p2_02: [15, 15, 15, 15], deco_card_game_hud_137: [0, 99, 0, 19], deco_card_game_hud_185: [0, 400, 0, 33],
-  bg_collection_tag_r16: [0, 21, 0, 21], bg_common_r8_2: [20, 20, 20, 20],
-};
-
-/** A sprite of the prefab; `art` a number: of the card game's own HUD. Without `art` a plain rectangle. */
-export function Part({ art, box, tint, alpha, tile, flip, turn }: {
-  art?: string; box: Box; tint?: Tint; alpha?: number; tile?: readonly [number, number]; flip?: boolean; turn?: number;
-}) {
-  const name = art && /^\d/.test(art) ? `deco_card_game_hud_${art}` : art;
-  const slice = name && SLICE[name], url = name && `url("${hud(name)}")`;
-  return <i className={s.part} aria-hidden="true" style={{ ...place(box),
-    ...(!url ? { background: tint && TINTS[tint] } : slice
-      ? { borderStyle: 'solid', borderWidth: 0, borderImage: `${url} ${slice.join(' ')} fill / ${slice.map(px).join(' ')} stretch` }
-      : { background: `${url} 0 0 / ${tile ? tile.map(px).join(' ') : '100% 100%'}` }),
-    ...(url && tint && { filter: `url("#ddz-${tint}")` }), ...(alpha !== undefined && { opacity: alpha }),
-    ...((flip || turn) && { transform: `${flip ? 'scaleX(-1) ' : ''}rotate(${turn ?? 0}deg)` }) }} />;
-}
-
-export function Words({ box, size, color, end, children }: { box: Box; size: number; color?: string; end?: 'left' | 'right'; children: ReactNode }) {
-  return <b className={s.words} style={{ ...place(box), fontSize: `max(12px, ${px(size)})`, color,
-    justifyContent: end === 'left' ? 'flex-start' : end === 'right' ? 'flex-end' : 'center' }}><span>{children}</span></b>;
-}
-
-function Group({ at: [x, y], bottom, label, className, children }: { at: readonly [number, number]; bottom?: boolean; label?: string; className?: string | undefined; children: ReactNode }) {
-  return <div className={s.group} data-from={bottom ? 'bottom' : undefined} role={label ? 'group' : undefined} aria-label={label}
-    style={{ '--gx': x, '--gy': bottom ? y : -y } as CSSProperties}>{className ? <div className={className}>{children}</div> : children}</div>;
-}
-
-function Key({ box, label, off, onPress, children }: { box: Box; label: string; off?: string | null; onPress: () => void; children: ReactNode }) {
-  return <button type="button" className={s.key} style={place(box)} data-region aria-label={label} aria-disabled={off ? true : undefined}
-    title={off ?? undefined} onClick={() => { if (!off) onPress(); }}><span className={s.centre}>{children}</span></button>;
-}
-
 function Face({ id, faces }: { id: number; faces: CardFaces | null }) {
   if (id >= 52) return <JokerCard big={id === 53} faces={faces} />;
   return <TableCard faces={faces} card={{ rank: (Math.floor(id / 4) + 2) % 13 + 1, suit: SUITS[id % 4]!,
@@ -110,7 +52,7 @@ function Player({ side, name, head, count, landlord, said, waits }: {
   return <Group at={[side * 790, 553]} label={name}>
     <Part art="bg_common_r8_shadown_p2" box={[0, -9, 318, 104]} tint="plate" alpha={0.86} />
     {waits && <Part box={[0, -38, 290, 4]} tint="yellow" />}
-    <span className={s.part} style={{ left: px(-side * 103 - 46), top: px(-46) }}><Avatar className={s.avatar} src={head} /></span>
+    <span className={s.head} style={{ left: px(-side * 103 - 46) }}><Avatar className={s.avatar} src={head} /></span>
     <Words box={[side * 41, 18, 196, 34]} size={24} end={end}>{name}</Words>
     <Count n={count} x={side < 0 ? 0 : -35} y={-18} size={30} />
     {landlord !== null && <Role landlord={landlord} x={-side * 189} />}
@@ -143,8 +85,8 @@ function Toast({ kind, children }: { kind: string | null; children: string }) {
   </Group>;
 }
 
-export function LandlordTable({ game: g, busy, run, faces, names, heads, onLeave, onTypes }: {
-  game: Match; busy: boolean; faces: CardFaces | null; names: string[]; heads: (string | undefined)[];
+export function LandlordTable({ game: g, busy, leaving, run, faces, names, heads, onLeave, onTypes }: {
+  game: Match; busy: boolean; leaving: boolean; faces: CardFaces | null; names: string[]; heads: (string | undefined)[];
   run: (key: string, request: () => Promise<WireTable>) => Promise<void>; onLeave: () => void; onTypes: () => void;
 }) {
   const { t } = useTranslation('play');
@@ -172,11 +114,7 @@ export function LandlordTable({ game: g, busy, run, faces, names, heads, onLeave
     <Tints />
     <p className={s.said} role="status">{role}{t(`ddz.${turn}`, { name: names[g.turn]! })}{mine && !bidding && !g.playable && ` · ${t('ddz.none')}`}</p>
 
-    <Group at={[-829, 662]}><Key box={[0, 0, 215, 80]} label={t('key.leave')} off={off} onPress={onLeave}>
-      <Part art="bg_common_shadow_r0_p2_02" box={[0, 1, 216, 66]} />
-      <Part art="deco_mainhud_exit_icon" box={[-70, -1, 36, 44]} tint="black" />
-      <Words box={[19.6, 2.75, 125, 45]} size={28} color={TINTS.black}>{t('key.leave')}</Words>
-    </Key></Group>
+    <Leave off={leaving ? t('reason.busy') : null} onPress={onLeave} />
     <Group at={[807, 662]}><Key box={[0, 0, 260, 54]} label={t('ddz.types')} onPress={onTypes}>
       <Part art="111" box={[0, 0, 272, 68]} /><Part art="110" box={[-86.9, -4.3, 104, 104]} />
       <Part art="112" box={[90.7, 0, 28, 28]} alpha={0.3} /><Words box={[9, -1, 130, 34]} size={26}>{t('ddz.types')}</Words>
@@ -209,20 +147,13 @@ export function LandlordTable({ game: g, busy, run, faces, names, heads, onLeave
       <Part box={[0, 0, 400, 54]} tint="dark" alpha={0.94} /><Part box={[0, -25, 400, 4]} tint="yellow" />
       <Words box={[0, 0, 360, 40]} size={30}>{t('ddz.none')}</Words></Group>}
 
-    <Group at={[-600, 118]} bottom>{mine && (bidding || follows) ? <Key box={[-522, 0, 1044, 94]} label={t(`ddz.${stop}`)} off={off} onPress={() => act(stop)}>
-      <Part art="05" box={[9, -12, 1070, 124]} tint="dark" flip /><Part art="13" box={[548, -8, 36, 112]} tint="dark" />
-      <Part art={!bidding && !g.playable ? '125' : '101'} box={[422, 0, 144, 88]} />
-      <Words box={[235, -8, 200, 48]} size={36} end="right">{t(`ddz.${stop}`)}</Words><Part art="03" box={[313, -34, 44, 12]} alpha={0.4} />
-    </Key> : <><Part art="12" box={[-513, -12, 1070, 124]} flip /><Part art="11" box={[-104, -11, 184, 48]} /></>}</Group>
-    <Group at={[600, 118]} bottom>{mine && (bidding || g.playable) ? <Key box={[522, 0, 1044, 94]} label={t(`ddz.${go}`)}
-      off={off ?? (!bidding && !chosen.length ? t('reason.notNow') : null)} onPress={() => act(go)}>
-      <Part art="05" box={[-9, -12, 1070, 124]} tint="yellow" /><Part art="01" box={[-548, -14, 36, 112]} tint="yellow" />
-      {bidding ? <Part art="100" box={[-418, 0, 144, 88]} tint="black" /> : <>
-        <Part art="99_1" box={[-462, -0.6, 52, 73]} tint="black" />
-        {([[16.2, 0.8, 15], [24.1, 0.6, 30], [30.4, 0.4, 45]] as const).map(([x, y, turn]) => <Part key={turn} art="02_3" box={[x - 418, y, 50, 72]} tint="black" turn={turn} />)}
-        <Part box={[-408, 0, 30, 31]} tint="yellow" /><Part art="02_2" box={[-408, 0.2, 50, 72]} tint="black" /></>}
-      <Words box={[-235, -8, 200, 48]} size={36} end="left" color={TINTS.black}>{t(`ddz.${go}`)}</Words><Part art="03" box={[-313, -34, 44, 12]} alpha={0.6} />
-    </Key> : <><Part art="12" box={[513, -12, 1070, 124]} /><Part art="11" box={[104, -11, 184, 48]} flip /></>}</Group>
+    <Bar side="left" tint="dark" label={mine && (bidding || follows) ? t(`ddz.${stop}`) : undefined} off={off} onPress={() => act(stop)}
+      icon={<Part art={!bidding && !g.playable ? '125' : '101'} box={[0, 0, 144, 88]} />} />
+    <Bar side="right" label={mine && (bidding || g.playable) ? t(`ddz.${go}`) : undefined} off={off ?? (!bidding && !chosen.length ? t('reason.notNow') : null)}
+      onPress={() => act(go)} icon={bidding ? <Part art="100" box={[0, 0, 144, 88]} tint="black" /> : <>
+        <Part art="99_1" box={[-44, -0.6, 52, 73]} tint="black" />
+        {([[16.2, 0.8, 15], [24.1, 0.6, 30], [30.4, 0.4, 45]] as const).map(([x, y, turn]) => <Part key={turn} art="02_3" box={[x, y, 50, 72]} tint="black" turn={turn} />)}
+        <Part box={[10, 0, 30, 31]} tint="yellow" /><Part art="02_2" box={[10, 0.2, 50, 72]} tint="black" /></>} />
     {mine && !bidding && !!g.hints.length && <Group at={[660, 224]} bottom><Key box={[0, 0, 86, 86]} label={t('ddz.hint')} off={off}
       onPress={() => select({ revision: g.revision, cards: g.hints[hint]! })}>
       <Part art="165" box={[0, -9, 108, 108]} tint="yellow" /><Part art="164" box={[0, 0, 92, 92]} /><Part art="166_2" box={[0, 0, 31, 46]} tint="black" />

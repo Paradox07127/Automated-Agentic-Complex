@@ -1,8 +1,71 @@
-.rules {
-  max-width: 68%;
-  margin: auto;
-  max-height: 100%;
-  overflow: auto;
+/* The name of what is chosen, on the band's title plate. */
+.title {
+  position: absolute;
+  top: calc(-30 * var(--t));
+  margin: 0;
+  padding: calc(8 * var(--t)) calc(24 * var(--t));
+  border-bottom: calc(3 * var(--t)) solid var(--ef-g-card-yellow);
+  background: var(--plate);
+  font-weight: var(--ef-fw-semibold);
+  font-size: max(14px, calc(32 * var(--t)));
+  line-height: 1.25;
+  white-space: nowrap;
+}
+
+/* On the table between the two keys. */
+.setup {
+  position: absolute;
+  bottom: calc(-92 * var(--t));
+  left: calc(-500 * var(--t));
+  display: flex;
+  flex-direction: column;
+  gap: calc(12 * var(--t));
+  box-sizing: border-box;
+  width: calc(1000 * var(--t));
+  padding: calc(18 * var(--t)) calc(28 * var(--t));
+  border-radius: calc(10 * var(--t));
+  background: var(--plate);
+}
+
+.setup p {
+  margin: 0;
+  color: var(--ef-hud-ink-2);
+  font-size: max(12px, calc(20 * var(--t)));
+  line-height: 1.35;
+}
+
+.pick {
+  display: flex;
+  align-items: center;
+  gap: calc(12 * var(--t));
+}
+
+.pick > span {
+  flex: 1;
+  font-weight: var(--ef-fw-semibold);
+  font-size: max(12px, calc(25 * var(--t)));
+}
+
+.pick > button {
+  min-width: calc(180 * var(--t));
+  height: max(32px, calc(58 * var(--t)));
+  padding: 0 calc(16 * var(--t));
+  border: calc(2 * var(--t)) solid color-mix(in srgb, var(--ef-hud-ink) 28%, transparent);
+  border-radius: calc(9 * var(--t));
+  background: color-mix(in srgb, var(--ef-hud-ink) 8%, transparent);
+  color: var(--ef-hud-ink);
+  font: var(--ef-fw-semibold) max(12px, calc(25 * var(--t))) / 1 var(--ef-font-sans);
+  transition: background var(--ef-dur-g-btn-hover) var(--ef-ease-g-fade);
+}
+
+.pick > button:hover {
+  background: color-mix(in srgb, var(--ef-hud-ink) 18%, transparent);
+}
+
+.pick > button[aria-pressed='true'] {
+  border-color: var(--ef-g-card-yellow);
+  background: var(--ef-g-card-yellow);
+  color: var(--ef-g-state-ink);
 }
 
 .outcome {

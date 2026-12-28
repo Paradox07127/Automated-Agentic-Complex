@@ -71,9 +71,13 @@ describe('CardsRoot', () => {
     const { posted, answer, feed } = await mount({ mode: 'lobby', phase: 'lobby', revision: 1 });
     await press('21 点');
     await press('2 人');
+    expect(screen.getByRole('button', { name: '2 人' }).getAttribute('aria-pressed')).toBe('true');
+    await press('4 人');
     await press('返回');
+    await press('21 点');
     await press('4 人');
     await press('困难');
+    await press('开始');
     answer.table = game({ level: 'hard', guests: [null, null], phase: 'game_over', winner: 'user', legal_actions: [] });
     await feed();
     await press('再来一局');
@@ -85,7 +89,9 @@ describe('CardsRoot', () => {
     await press('斗地主');
     answer.table = trick({ level: 'hard', phase: 'bid', landlord: null });
     await press('困难');
+    await press('开始');
     expect(screen.queryByRole('dialog')).toBeNull();
+    expect(screen.getByRole('button', { name: '夺权' })).toBeTruthy();
     answer.table = trick({ level: 'hard', phase: 'game_over', winner: 0, counts: [0, 2, 3], hand: [], hints: [] });
     await feed();
     await press('再来一局');
@@ -141,11 +147,11 @@ describe('CardsRoot', () => {
     await press('提示');
   });
 
-  it('says why cards were refused', async () => {
+  it('says why cards were refused, with nothing to retry', async () => {
     await mount(trick(), { status: 409, body: {}, error: { code: 'cannot_beat' } });
     await press('提示');
     await press('出牌');
-    expect(screen.getByRole('alert').textContent).toContain('选择的牌型小于上家，无法出牌');
+    expect(screen.getByRole('alert').textContent).toBe('选择的牌型小于上家，无法出牌');
   });
 
   it('plays a key press and shows the settled round; without the game art the hand reads in words', async () => {
@@ -217,6 +223,22 @@ describe('CardsRoot', () => {
     expect(screen.queryByRole('button', { name: '购买' })).toBeNull();
   });
 
+  it('offers 重试 over the last summary, and 离场 in the lobby, while a read has failed', async () => {
+    const summary = await mount(game({ phase: 'game_over', legal_actions: [], round_winner: 'user', winner: 'user', settle_left_s: 6.9 }));
+    summary.request.mockRejectedValueOnce(new Error('offline'));
+    await summary.feed();
+    summary.answer.table = game({ phase: 'game_over', legal_actions: [], round_winner: 'user', winner: 'user', user_place: 1 });
+    await press('重试');
+    expect(screen.queryByRole('button', { name: '重试' })).toBeNull();
+    cleanup();
+    const lobby = await mount({ mode: 'lobby', phase: 'lobby' } as CardRoom);
+    lobby.request.mockRejectedValueOnce(new Error('offline'));
+    await lobby.feed();
+    expect(screen.getByRole('button', { name: '21 点' }).getAttribute('aria-disabled')).toBe('true');
+    await press('离场');
+    expect(lobby.posted()).toEqual([['leave', undefined]]);
+  });
+
   it('sells nothing from a shelf that a failed read left out of date, and offers 重试', async () => {
     const { feed, request, posted } = await mount(shopGame());
     await press('巫术祝福，3 巫术金块');
@@ -236,7 +258,7 @@ describe('CardsRoot', () => {
     answer.table = trick({ phase: 'game_over', winner: 0, counts: [0, 2, 3], hand: [] });
     await feed();
     expect(screen.queryByText(/每人 17 张/)).toBeNull();
-    expect(screen.getByRole('heading', { name: '军阀胜利' })).toBeTruthy();
+    expect(screen.getByText('军阀胜利')).toBeTruthy();
   });
 
   it('buys only the picked good the user can pay for, and refreshes, locks and finishes the shop', async () => {

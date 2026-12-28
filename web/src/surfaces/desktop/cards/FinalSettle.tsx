@@ -2,7 +2,7 @@ import { useRef, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { CardFaces } from '../../../bridge';
 import { useOverlayFocus } from '../../../ui/Dialog';
-import type { SideView } from './model';
+import type { TableView } from './model';
 import type { Who } from './api';
 import type { Seat } from './Settle';
 import { Avatar } from './Avatar';
@@ -12,10 +12,10 @@ import styles from './FinalSettle.module.css';
 import panel from './panel.module.css';
 
 /** The game's end as the game's final settle (终局结算), over the whole screen. */
-export function FinalSettle({ me, faces, user, winner, rank, busy, onLobby, onAgain }: {
-  me: SideView;
+export function FinalSettle({ sides, faces, seats, winner, rank, busy, onLobby, onAgain }: {
+  sides: NonNullable<TableView['sides']>;
   faces: CardFaces | null;
-  user: Seat;
+  seats: Record<Who, Seat>;
   /** The game's winner; null for a tie. */
   winner: Who | null;
   rank: number | null;
@@ -24,11 +24,13 @@ export function FinalSettle({ me, faces, user, winner, rank, busy, onLobby, onAg
   onAgain: () => void;
 }) {
   const { t } = useTranslation('play');
-  const art = faces?.shop ?? null;
+  const art = faces?.shop ?? null, me = sides.user;
   const place = rank && rank > 1 ? 'second' : winner === null ? 'tie' : winner === 'user' ? 'first' : 'second';
   const result = rank === 4 ? 'fourth' : rank === 3 ? 'third' : place;
   return (
-    <FinalResult title={t('final.game')} place={place} result={t(`final.${result}`)} {...{ user, busy, onLobby, onAgain }}>
+    <FinalResult title={t('final.game')} place={place} label={t('final.rank')} result={t(`final.${result}`)} {...{ busy, onLobby, onAgain }}
+      players={Object.values(sides).sort((a, b) => b.hp - a.hp).map((s) => ({ ...seats[s.who], key: s.who, won: s.who === winner,
+        note: s.hp ? <><i className={styles.carrot} />{s.hp}</> : t('settle.out') }))}>
       <section className={styles.block} aria-label={t('final.relics')}>
         <h3>{t('final.relics')}</h3>
         <ul className={styles.relics}>
@@ -59,8 +61,10 @@ export function FinalSettle({ me, faces, user, winner, rank, busy, onLobby, onAg
   );
 }
 
-export function FinalResult({ title, place, result, children, user, busy, onLobby, onAgain }: {
-  title: string; place: 'first' | 'second' | 'tie'; result: string; children: ReactNode; user: Seat;
+/** `players`: everyone at the table, each with how the game left them. */
+export function FinalResult({ title, place, label, result, children, players, busy, onLobby, onAgain }: {
+  title: string; place: 'first' | 'second' | 'tie'; label: string; result: string; children?: ReactNode;
+  players: readonly (Seat & { key: string; won: boolean; note: ReactNode })[];
   busy: boolean; onLobby: () => void; onAgain: () => void;
 }) {
   const { t } = useTranslation('play');
@@ -78,18 +82,21 @@ export function FinalResult({ title, place, result, children, user, busy, onLobb
           </h2>
         </header>
         <div className={styles.rank} data-place={place}>
-          <span>{t('final.rank')}</span>
+          <span>{label}</span>
           {place !== 'tie' && <img src={hud('deco_card_game_hud_136')} alt="" draggable={false} />}
           <b>{result}</b>
         </div>
+        <ol className={styles.players}>
+          {players.map((p) => <li key={p.key} data-won={p.won || undefined}>
+            <Avatar src={p.head} className={styles.avatar} />
+            <b title={p.name}>{p.name}</b>
+            <span>{p.note}</span>
+          </li>)}
+        </ol>
         {children}
-        <div className={styles.player}>
-          <Avatar src={user.head} className={styles.avatar} />
-          <span>{user.name}</span>
-        </div>
       </section>
       <div className={styles.keys}>
-        {([['lobby', onLobby, 'icon_settlement_5'], ['again', onAgain, 'deco_card_game_hud_158']] as const).map(([key, press, icon]) => (
+        {([['lobby', onLobby, 'icon_settlement_5'], ['again', onAgain, 'dwr_entrust_refreshicon']] as const).map(([key, press, icon]) => (
           <span key={key} className={`${styles[key]} ${key === 'lobby' ? panel.dark : ''}`}>
             <GameKey label={t(`final.${key}`)} busy={busy} off={busy ? t('reason.busy') : null} onPress={press}>
               <img src={hud(icon)} alt="" draggable={false} />

@@ -1,0 +1,668 @@
+/* 21 点牌桌上的件，贴图和尺寸照游戏的预制体，一个设计像素是 --t；组和两边的长键在 parts.module.css。贴图按 `--<游戏贴图名>` 取用。 */
+
+/* ---- The band's title and the user's gold ---- */
+
+.status {
+  position: absolute;
+  top: calc(-32 * var(--t));
+  display: flex;
+  align-items: center;
+  gap: calc(16 * var(--t));
+  width: calc(1380 * var(--t));
+  height: calc(60 * var(--t));
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+.round,
+.says {
+  display: flex;
+  align-items: baseline;
+  gap: calc(14 * var(--t));
+  padding: calc(7 * var(--t)) calc(20 * var(--t));
+  border-bottom: calc(3 * var(--t)) solid var(--ef-g-card-cyan);
+  background: linear-gradient(90deg, var(--plate) 82%, color-mix(in srgb, var(--plate) 70%, transparent));
+  font-weight: var(--ef-fw-semibold);
+  font-size: max(12px, calc(22 * var(--t)));
+  line-height: 1.25;
+}
+
+.round b {
+  font-size: max(14px, calc(36 * var(--t)));
+  line-height: 1;
+}
+
+.round span {
+  color: var(--ef-hud-ink-2);
+}
+
+/* The game's penalty banner: a red warning end on a white plate. */
+.stake {
+  display: flex;
+  align-items: center;
+  gap: calc(8 * var(--t));
+  height: calc(46 * var(--t));
+  padding: 0 calc(16 * var(--t));
+  background: var(--ef-hud-ink);
+  box-shadow: 0 calc(4 * var(--t)) calc(8 * var(--t)) color-mix(in srgb, var(--ef-hud-shade) 40%, transparent);
+  color: var(--ef-g-state-ink);
+  font-weight: var(--ef-fw-semibold);
+  font-size: max(12px, calc(23 * var(--t)));
+}
+
+.warn {
+  display: grid;
+  place-items: center;
+  align-self: stretch;
+  width: calc(46 * var(--t));
+  margin-left: calc(-16 * var(--t));
+  background: var(--ef-danger-vivid);
+}
+
+.warn img {
+  width: calc(28 * var(--t));
+}
+
+.carrot {
+  height: calc(36 * var(--t));
+}
+
+.stake b {
+  font: var(--ef-fw-semibold) max(12px, calc(26 * var(--t))) / 1 var(--ef-font-num);
+}
+
+.says {
+  flex: 0 1 auto;
+  min-width: 0;
+  border-bottom-color: var(--ef-g-card-yellow);
+  white-space: normal;
+  animation: rise var(--ef-dur-g-panel-in) var(--ef-ease-g-enter) both;
+}
+
+.status:is([data-status='roundLost'], [data-status='gameLost'], [data-tone='warn']) .says {
+  border-bottom-color: var(--ef-danger-vivid);
+}
+
+@keyframes rise {
+  from {
+    translate: 0 calc(12 * var(--t));
+    opacity: 0;
+  }
+}
+
+.gold {
+  position: absolute;
+  top: calc(-28 * var(--t));
+  right: 0;
+  display: flex;
+  align-items: center;
+  gap: calc(10 * var(--t));
+  width: calc(216 * var(--t));
+  height: calc(54 * var(--t));
+  padding: 0 calc(24 * var(--t)) 0 calc(6 * var(--t));
+  border-radius: calc(27 * var(--t));
+  background: var(--plate);
+  font: var(--ef-fw-semibold) max(12px, calc(32 * var(--t))) / 1 var(--ef-font-num);
+  font-variant-numeric: tabular-nums;
+}
+
+.gold > img,
+.gold > span:first-child {
+  font-size: calc(36 * var(--t));
+}
+
+.gold b {
+  margin-left: auto;
+}
+
+.delta {
+  color: var(--ef-g-card-yellow);
+  font-size: max(12px, calc(24 * var(--t)));
+  animation: stamp var(--ef-dur-g-select) var(--ef-ease-g-enter) both;
+}
+
+.delta[data-down] {
+  color: var(--ef-danger-vivid);
+}
+
+@keyframes stamp {
+  from {
+    scale: 1.4;
+    opacity: 0;
+  }
+}
+
+/* ---- The others: one plate each over their head ---- */
+
+.rival {
+  position: absolute;
+  top: calc(-52 * var(--t));
+  left: calc(-243 * var(--t));
+  width: calc(486 * var(--t));
+  height: calc(104 * var(--t));
+  padding: 0;
+  border: 0;
+  border-radius: calc(8 * var(--t));
+  background: none;
+  color: inherit;
+  font-family: var(--ef-font-sans);
+  text-align: left;
+  transition: filter var(--ef-dur-g-btn-hover) var(--ef-ease-g-fade);
+}
+
+.rival:hover {
+  filter: brightness(1.2);
+}
+
+.rival[data-out] {
+  filter: grayscale(1) brightness(0.75);
+}
+
+.centre {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+}
+
+.head {
+  --av: calc(92 * var(--t));
+  position: absolute;
+  top: calc(5 * var(--t));
+  left: calc(8 * var(--t));
+}
+
+.who {
+  position: absolute;
+  top: calc(12 * var(--t));
+  left: calc(112 * var(--t));
+  display: flex;
+  align-items: center;
+  gap: calc(8 * var(--t));
+  width: calc(252 * var(--t));
+  height: calc(34 * var(--t));
+}
+
+.who b {
+  min-width: 0;
+  overflow: hidden;
+  font-weight: var(--ef-fw-semibold);
+  font-size: max(12px, calc(25 * var(--t)));
+  line-height: 1.3;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.who > img {
+  flex: none;
+  width: calc(28 * var(--t));
+}
+
+.hearts {
+  position: absolute;
+  bottom: calc(14 * var(--t));
+  left: calc(110 * var(--t));
+}
+
+.out {
+  position: absolute;
+  bottom: calc(14 * var(--t));
+  left: calc(112 * var(--t));
+  font-size: max(12px, calc(24 * var(--t)));
+}
+
+.tally {
+  position: absolute;
+  top: calc(6 * var(--t));
+  right: calc(12 * var(--t));
+  width: calc(104 * var(--t));
+  --box: 64;
+}
+
+/* 先手: the game's flag chip, yellow arrows and flag on a dark tile with a yellow edge. */
+.flag {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  gap: calc(3 * var(--t));
+  width: calc(58 * var(--t));
+  height: calc(32 * var(--t));
+  margin-left: auto;
+  border-radius: calc(9 * var(--t));
+  background: var(--ef-g-state-ink);
+  box-shadow: inset 0 0 0 calc(2 * var(--t)) color-mix(in srgb, var(--ef-g-card-yellow) 60%, transparent);
+}
+
+.flag img {
+  width: calc(26 * var(--t));
+  margin: 0 calc(-3 * var(--t));
+}
+
+/* ---- The user's: points, cards, HP ---- */
+
+.score {
+  position: absolute;
+  bottom: calc(10 * var(--t));
+  width: calc(150 * var(--t));
+  --box: 92;
+  transform: translateX(-50%);
+}
+
+.life {
+  position: absolute;
+  bottom: calc(20 * var(--t));
+  left: calc(206 * var(--t));
+  display: flex;
+  align-items: center;
+  gap: calc(8 * var(--t));
+  height: calc(52 * var(--t));
+  padding: 0 calc(14 * var(--t)) 0 0;
+  border-radius: calc(26 * var(--t));
+  background: color-mix(in srgb, var(--ef-hud-shade) 72%, transparent);
+}
+
+/* The user's emblem opens their details. */
+.emblem > button {
+  display: grid;
+  place-items: center;
+  width: max(32px, calc(60 * var(--t)));
+  height: max(32px, calc(60 * var(--t)));
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: var(--ef-g-state-ink);
+  box-shadow: 0 0 0 calc(3 * var(--t)) color-mix(in srgb, var(--ef-hud-ink) 30%, transparent);
+  transition: box-shadow var(--ef-dur-g-btn-hover) var(--ef-ease-g-fade);
+}
+
+.emblem > button:hover {
+  box-shadow: 0 0 0 calc(3 * var(--t)) var(--ef-g-card-yellow);
+}
+
+.emblem > button:active {
+  transform: scale(0.95);
+}
+
+.emblem img {
+  width: calc(40 * var(--t));
+}
+
+.first {
+  position: absolute;
+  bottom: calc(86 * var(--t));
+  left: calc(214 * var(--t));
+}
+
+.fan {
+  position: absolute;
+  top: var(--fan);
+  left: var(--mid);
+  width: calc(240 * var(--t));
+  height: var(--card-h);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  transform: translateX(-50%);
+}
+
+.hp {
+  display: flex;
+}
+
+.hp i {
+  width: calc(25 * var(--t));
+  height: calc(30 * var(--t));
+  background: var(--icon_info_04) center / 200% no-repeat;
+}
+
+/* A carrot this round can take: the game's red flash behind it. */
+.hp i[data-cell='stake'] {
+  background: var(--icon_info_04) center / 200% no-repeat, var(--icon_info_04_2) center / 100% 100% no-repeat;
+  animation: stake var(--ef-dur-g-pulse) var(--ef-ease-g-fade) infinite alternate;
+}
+
+@keyframes stake {
+  to {
+    opacity: 0.6;
+  }
+}
+
+.hp i:is([data-cell='lost'], [data-cell='off']) {
+  background-image: var(--icon_info_04_1);
+  opacity: 0.8;
+}
+
+.hp i[data-cell='lost'] {
+  animation: lose var(--ef-dur-g-complete) var(--ef-ease-g-exit) both;
+}
+
+@keyframes lose {
+  from {
+    transform: scale(1.5);
+  }
+}
+
+/* The game's score plate: the framed tile, the cyan fill rising towards the cap; at the cap all lit with a flash and a ring going
+   out, past it pink with a shake. --box is its side. */
+.points {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: calc(4 * var(--t));
+  width: 100%;
+}
+
+.box {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: calc(var(--box) * var(--t));
+  height: calc(var(--box) * var(--t));
+  background: var(--deco_card_game_hud_232) center / 100% 100% no-repeat;
+}
+
+.box > b {
+  position: relative;
+  font: var(--ef-fw-semibold) max(14px, calc(var(--box) * 0.56 * var(--t))) / 1 var(--ef-font-num);
+  font-variant-numeric: tabular-nums;
+  text-shadow: 0 calc(1 * var(--t)) calc(4 * var(--t)) color-mix(in srgb, var(--ef-hud-shade) 80%, transparent);
+}
+
+.fill,
+.burst {
+  position: absolute;
+  inset: calc(var(--box) * 0.045 * var(--t));
+  border-radius: calc(var(--box) * 0.1 * var(--t));
+  background: var(--deco_card_game_hud_229) center / 100% 100% no-repeat;
+}
+
+.fill {
+  clip-path: inset(calc(100% - var(--score-fill)) 0 0 0);
+  transition: clip-path var(--ef-dur-g-progress) var(--ef-ease-g-progress);
+}
+
+.points[data-point='full'] .fill {
+  background-image: var(--deco_card_game_hud_230);
+  clip-path: none;
+  animation: point-full var(--ef-dur-g-complete) var(--ef-ease-g-enter) both;
+}
+
+.points[data-point='bust'] .fill {
+  background-image: var(--deco_card_game_hud_235);
+  clip-path: none;
+  animation: point-bust var(--ef-dur-g-complete) var(--ef-ease-g-enter) both;
+}
+
+@keyframes point-full {
+  from {
+    scale: 1.25;
+    filter: drop-shadow(0 0 calc(12 * var(--t)) var(--ef-g-card-full-glow)) brightness(1.6);
+  }
+}
+
+.burst {
+  mix-blend-mode: plus-lighter;
+  pointer-events: none;
+  animation: point-ring var(--ef-dur-g-complete) var(--ef-ease-g-exit) both;
+}
+
+@keyframes point-ring {
+  from {
+    scale: 1;
+    opacity: 0.8;
+  }
+
+  to {
+    scale: 2;
+    opacity: 0;
+  }
+}
+
+@keyframes point-bust {
+  0% {
+    scale: 1.3;
+    filter: drop-shadow(0 0 calc(12 * var(--t)) var(--ef-g-card-bust-glow)) brightness(1.5);
+  }
+
+  30% {
+    translate: calc(-3 * var(--t)) 0;
+  }
+
+  50% {
+    translate: calc(3 * var(--t)) 0;
+  }
+
+  70% {
+    translate: calc(-2 * var(--t)) 0;
+  }
+}
+
+/* Extra points the settle adds, on the plate's top right. */
+.extra {
+  position: absolute;
+  top: calc(-10 * var(--t));
+  left: calc(100% - 20 * var(--t));
+  padding: calc(2 * var(--t)) calc(9 * var(--t));
+  border-radius: calc(6 * var(--t));
+  background: var(--ef-g-card-yellow);
+  color: var(--ef-g-state-ink);
+  font: var(--ef-fw-semibold) max(12px, calc(20 * var(--t))) / 1.1 var(--ef-font-num);
+  white-space: nowrap;
+  animation: stamp var(--ef-dur-g-select) var(--ef-ease-g-enter) both;
+}
+
+.cap {
+  padding: calc(1 * var(--t)) calc(8 * var(--t));
+  border-radius: calc(4 * var(--t));
+  background: color-mix(in srgb, var(--ef-hud-shade) 72%, transparent);
+  color: var(--ef-hud-ink);
+  font: var(--ef-fw-semibold) max(12px, calc(var(--box) * 0.2 * var(--t) + 3 * var(--t))) / 1.25 var(--ef-font-num);
+  white-space: nowrap;
+}
+
+/* ---- The tip over 抽牌 ---- */
+
+.tip {
+  animation: rise var(--ef-dur-g-cell-in) var(--ef-ease-g-enter) both;
+  position: absolute;
+  color: var(--ef-g-state-ink);
+}
+
+.tip:is([data-level='high'], [data-tip='no_cards'], [data-tip='full']) {
+  color: var(--ef-hud-ink);
+}
+
+.pct {
+  position: absolute;
+  top: calc(-118 * var(--t));
+  right: calc(-338 * var(--t));
+  font: var(--ef-fw-semibold) max(14px, calc(40 * var(--t))) / 1 var(--ef-font-num);
+  font-variant-numeric: tabular-nums;
+  transform: translateY(-50%);
+}
+
+/* ---- The state bubble: its soft shadow, the plate and its rim in the state's colours, the state's icon over its left end ---- */
+
+.mark {
+  position: absolute;
+  top: calc(44 * var(--t));
+  left: 0;
+}
+
+.mark[data-mine] {
+  top: calc(var(--fan) - 34 * var(--t));
+  left: var(--mid);
+}
+
+.bubble {
+  --bp: var(--ef-hud-ink);
+  --br: var(--ef-g-card-cyan);
+  position: absolute;
+  left: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: calc(6 * var(--t));
+  height: calc(44 * var(--t));
+  padding: 0 calc(20 * var(--t)) 0 calc(6 * var(--t));
+  color: var(--ef-g-state-ink);
+  font-weight: var(--ef-fw-semibold);
+  font-size: max(12px, calc(25 * var(--t)));
+  white-space: nowrap;
+  transform: translateX(-50%);
+  animation: bubble-in var(--ef-dur-g-select) var(--ef-ease-g-enter) both;
+}
+
+.bubble[data-state='bust'] {
+  --bp: var(--ef-g-card-pink);
+  --br: var(--ef-g-card-pink-rim);
+  color: var(--ef-hud-ink);
+}
+
+.bubble[data-state='stood'] {
+  --br: var(--ef-g-card-blue);
+}
+
+.bubble[data-state='ready'] {
+  --br: var(--ef-g-card-teal);
+}
+
+.bubble[data-state='wait'] {
+  --br: var(--ef-g-card-mute);
+}
+
+.bubbleShadow,
+.bubblePlate,
+.bubbleRim {
+  position: absolute;
+  pointer-events: none;
+}
+
+.bubbleShadow {
+  inset: calc(-6 * var(--t)) calc(-8 * var(--t));
+  border-image: var(--deco_card_game_hud_248) 40 fill / calc(20 * var(--t));
+  opacity: 0.5;
+  transform: translate(calc(10 * var(--t)), calc(8 * var(--t)));
+}
+
+.bubblePlate {
+  inset: calc(-2 * var(--t)) calc(-3 * var(--t)) calc(-8 * var(--t));
+  background: var(--bp);
+  -webkit-mask-box-image: var(--deco_card_game_hud_249) 22 22 28 22 / calc(11 * var(--t)) calc(11 * var(--t)) calc(14 * var(--t));
+}
+
+.bubbleRim {
+  inset: 0;
+  background: var(--br);
+  -webkit-mask-box-image: var(--deco_card_game_hud_250) 20 / calc(10 * var(--t));
+}
+
+.bubble img {
+  position: relative;
+  width: calc(66 * var(--t));
+  margin: calc(-12 * var(--t)) 0 0 calc(-18 * var(--t));
+}
+
+.bubbleText {
+  position: relative;
+}
+
+@keyframes bubble-in {
+  from {
+    scale: 0.6;
+    opacity: 0;
+  }
+
+  60% {
+    scale: 1.08;
+    opacity: 1;
+  }
+}
+
+/* ---- 抽牌's icon: the card is drawn off the pile again and again ---- */
+
+.loop {
+  position: absolute;
+  top: calc(-41 * var(--t));
+  left: calc(-65 * var(--t));
+  width: calc(130 * var(--t));
+  height: calc(82 * var(--t));
+}
+
+.figure,
+.drawn,
+.edges {
+  position: absolute;
+  top: 50%;
+  transform: translateY(-50%);
+}
+
+.figure {
+  left: 0;
+  height: calc(74 * var(--t));
+  filter: brightness(0);
+}
+
+.drawn {
+  left: calc(50 * var(--t));
+  display: grid;
+  place-items: center;
+  width: calc(50 * var(--t));
+  height: calc(50 * var(--t));
+  background: var(--ef-g-card-yellow);
+  animation: draw var(--ef-dur-g-loop) var(--ef-ease-g-fade) infinite;
+}
+
+.drawn img {
+  height: calc(74 * var(--t));
+  filter: brightness(0);
+}
+
+.edges {
+  left: calc(105 * var(--t));
+  display: flex;
+  gap: calc(4 * var(--t));
+  height: calc(70 * var(--t));
+}
+
+.edges i {
+  width: calc(4 * var(--t));
+  border-radius: calc(2 * var(--t));
+  background: var(--ef-hud-shade);
+  transform-origin: bottom;
+  animation: edge var(--ef-dur-g-loop) var(--ef-ease-g-fade) infinite;
+}
+
+.edges i:nth-child(2) {
+  animation-delay: calc(var(--ef-dur-g-loop) / 6);
+}
+
+.edges i:nth-child(3) {
+  animation-delay: calc(var(--ef-dur-g-loop) / 3);
+}
+
+@keyframes draw {
+  0%,
+  45% {
+    transform: translate(0, -50%);
+  }
+
+  70% {
+    transform: translate(calc(-8 * var(--t)), -50%);
+  }
+}
+
+@keyframes edge {
+  0%,
+  20% {
+    transform: scaleY(0);
+  }
+
+  50%,
+  100% {
+    transform: scaleY(1);
+  }
+}
+
+[data-reduce-motion] .burst {
+  display: none;
+}
