@@ -119,7 +119,7 @@ const none: Unsubscribe = () => {};
 /** `update=found|downloading|ready` in the page address: what 关于 offers. */
 function fakeUpdate(): RuntimeSnapshot['update'] {
   const state = hashQuery().get('update');
-  return state === 'found' || state === 'downloading' || state === 'ready' ? { version: '0.3.0', state, fraction: state === 'downloading' ? 0.42 : 0 } : null;
+  return state === 'found' || state === 'downloading' || state === 'ready' ? { version: '0.3.0', state, fraction: state === 'downloading' ? 0.42 : 0, bytes: 180 * 1024 ** 2 } : null;
 }
 
 function runtimeSnapshot(
@@ -358,7 +358,7 @@ export function createFakeBridge(opts: FakeBridgeOptions): AgenticComplexBridge 
       list: async () => componentsInUse(),
       // The download stays where it began: no preview shows its end.
       install: async (id) => {
-        installs[id] = { id, version: offerOf(componentsBody(), id)?.version ?? '', op: 'install', state: 'downloading', fraction: 0, reason: null };
+        installs[id] = { id, version: offerOf(componentsBody(), id)?.version ?? '', op: 'install', state: 'downloading', fraction: 0, bytes: null, reason: null };
         publish();
         return null;
       },

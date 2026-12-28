@@ -78,7 +78,7 @@ export function startInstalls(o: {
     const { status, body } = await o.agentd.json(method, path, json);
     return { status, body: status === 200 || status === 202 ? body as unknown as WireComponents | null : null };
   };
-  const place = (id: string, version: string) => { placed[id] = { id, version, op: 'install', state: 'installing', fraction: null, reason: null }; };
+  const place = (id: string, version: string) => { placed[id] = { id, version, op: 'install', state: 'installing', fraction: null, bytes: null, reason: null }; };
 
   /** Saves what waited for `ids` and has them used, by agentd's restart but for the card table and the services. */
   const finish = (ids: string[]) => {
@@ -91,7 +91,7 @@ export function startInstalls(o: {
     } catch (e) {
       o.log(`components installed, their settings not saved: ${String(e)}`);
       for (const id of asked) {
-        end(id, { id, version: '', op: 'install', state: 'failed', fraction: null, reason: 'error:save' });
+        end(id, { id, version: '', op: 'install', state: 'failed', fraction: null, bytes: null, reason: 'error:save' });
         delete placed[id];
         delete under[id];
       }
@@ -137,7 +137,7 @@ export function startInstalls(o: {
         const now: StartInstalls = {}, stored: string[] = [], seen = wanted();
         for (const id of seen) {
           const job = body.jobs.find((j) => j.id === id), offer = offerOf(body, id);
-          const at: WireComponentJob = { id, version: offer?.version ?? '', op: 'install', state: 'downloading', fraction: null, reason: null };
+          const at: WireComponentJob = { id, version: offer?.version ?? '', op: 'install', state: 'downloading', fraction: null, bytes: null, reason: null };
           if (begun.has(id)) {
             if (!job || job.state === 'failed') end(id, job ?? null);
             else if (job.state !== 'done') now[id] = job;
@@ -224,7 +224,7 @@ export function startInstalls(o: {
       delete placed[id];
       wishes[id] = values;
       o.wishes.write(wishes);
-      under = { ...under, [id]: { id, version: '', op: 'install', state: 'downloading', fraction: null, reason: null } };
+      under = { ...under, [id]: { id, version: '', op: 'install', state: 'downloading', fraction: null, bytes: null, reason: null } };
       tell();
       if (turn === null && live()) void follow(live);
     },

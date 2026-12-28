@@ -165,6 +165,7 @@ export interface ComponentsResponse {
     op: 'install';
     state: string;
     fraction: number | null;
+    bytes: number;
     reason: string | null;
   }>;
 }
@@ -1070,8 +1071,8 @@ export interface DesktopPresenceResponse {
     run_id: string | null;
     since: number | null;
     background: Array<{ run_id: string; title: string | null }>;
-    body: { activity: string | null; mood: string | null };
     failed: Array<{ run_id: string; job_id: string | null; at: number; code: string | null; error: string | null }>;
+    body: { activity: string | null; mood: string | null };
   };
   sessions: Array<{ id: string; status: 'needs_you' | 'error' | 'done'; own_app: boolean; updated_at: number }>;
   pending: {

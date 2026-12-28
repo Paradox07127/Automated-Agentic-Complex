@@ -64,12 +64,16 @@ export interface UpdaterOptions {
   tell(version: string): Promise<boolean>;
   /** What 关于 offers now. */
   offer(update: UpdateOffer | null): void;
+  /** Opens 关于, where a download asked for in a message box shows how far it is. */
+  showProgress(): void;
   /** A native message box; the index of the button pressed. */
   ask(message: string, detail: string, buttons: string[]): Promise<number>;
   quit(): void;
   /** companion.log. */
   log(line: string): void;
 }
+
+const bytesOf = (update: UpdateInfo) => (update.DeltasToTarget.length > 0 ? null : update.TargetFullRelease.Size);
 
 interface Found { manager: UpdateManagerPort; update: UpdateInfo; version: string; channel: UpdateChannel }
 
@@ -146,7 +150,7 @@ export class Updater {
   private async fetch({ manager, update, version, channel }: Found): Promise<void> {
     // One download at a time: the other channel's may still run.
     if (this.fetching && this.fetching.version !== version) await this.fetching.done.catch(() => {});
-    const offer = (state: UpdateOffer['state'], fraction: number) => this.o.offer({ version, state, fraction });
+    const offer = (state: UpdateOffer['state'], fraction: number) => this.o.offer({ version, state, fraction, bytes: bytesOf(update) });
     this.fetching ??= { version, done: (async () => {
       offer('downloading', 0);
       try {
@@ -223,7 +227,7 @@ export class Updater {
     if (older) {
       if (!this.fetching) this.o.offer(null);
     } else {
-      if (!this.fetching) this.o.offer({ version, state: this.downloaded === version ? 'ready' : 'found', fraction: 0 });
+      if (!this.fetching) this.o.offer({ version, state: this.downloaded === version ? 'ready' : 'found', fraction: 0, bytes: bytesOf(update) });
       if (!this.manual && this.o.told.read() !== version && await this.o.tell(version)) this.o.told.write(version);
     }
     if (!this.manual || this.stopped) return;
@@ -237,6 +241,7 @@ export class Updater {
         [i18n.t('appMain:updater.download'), i18n.t('appMain:updater.later')],
       ) !== 0 || this.stopped) return;
       if (this.moved(channel)) return this.run();
+      this.o.showProgress();
       try {
         await this.fetch(found);
       } catch (e) {

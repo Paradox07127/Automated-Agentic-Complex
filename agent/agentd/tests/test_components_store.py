@@ -365,7 +365,7 @@ class RoutesTest(unittest.TestCase):
         code, body = self.request("POST", "/components/install", {"id": "engine.gsv", "version": "1.0.0"})
         self.assertEqual(code, 202)
         self.assertEqual(body["jobs"], [{"id": "engine.gsv", "version": "1.0.0", "op": "install",
-                                         "state": "downloading", "fraction": 0.0, "reason": None}])
+                                         "state": "downloading", "fraction": 0.0, "bytes": self.entry["bytes"], "reason": None}])
         self.assertEqual(self.request("POST", "/components/install", {"id": "engine.gsv", "version": "1.0.0"}),
                          (409, {"error": "busy"}))
         self.server.sessions = SimpleNamespace(sessions={"own:1": SimpleNamespace(busy=True)})

@@ -67,7 +67,7 @@ export function AboutGroup() {
                 {t('about.update.download', { version: update.version })}
               </Btn>
             )}
-            {update?.state === 'downloading' && <Progress pct={Math.round(update.fraction * 100)} label={t('about.update.downloading', { version: update.version })} />}
+            {update?.state === 'downloading' && <Progress pct={Math.round(update.fraction * 100)} label={t('about.update.downloading', { version: update.version })} done={update.bytes && update.fraction * update.bytes} />}
             {update?.state === 'ready' && (
               <>
                 <StatusTag state="waiting" label={t('about.update.nextLaunch', { version: update.version })} />

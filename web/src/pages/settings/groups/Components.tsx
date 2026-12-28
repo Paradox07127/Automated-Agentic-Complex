@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { create } from 'zustand';
 import { useTranslation } from 'react-i18next';
 import i18next, { tKey } from '../../../i18n';
@@ -187,11 +187,38 @@ export function useComponents({ enabled = true }: { enabled?: boolean } = {}) {
 
 export type Components = ReturnType<typeof useComponents>;
 
-export function Progress({ pct, label }: { pct: number; label: string }) {
+/** The changes of `done` a rate is taken over: the updater reports only every 5%. */
+const RATE_CHANGES = 5;
+
+/** Bytes a second over the last changes of `done`, falling while none comes; null before the second one. */
+function useRate(done: number | null): number | null {
+  const changes = useRef<{ at: number; done: number }[]>([]);
+  const [, tick] = useState(0);
+  const running = done !== null;
+  useEffect(() => {
+    if (!running) return;
+    const id = setInterval(() => tick((n) => n + 1), 1000);
+    return () => clearInterval(id);
+  }, [running]);
+  useEffect(() => {
+    if (done === null) return;
+    changes.current = [...changes.current, { at: Date.now(), done }].slice(-RATE_CHANGES);
+  }, [done]);
+  const first = changes.current[0], last = changes.current.at(-1);
+  if (!first || !last || last.done <= first.done) return null;
+  return (last.done - first.done) / ((Date.now() - first.at) / 1000);
+}
+
+const rateText = (rate: number) => (rate < MB ? `${Math.round(rate / 1024)} KB/s` : `${(rate / MB).toFixed(1)} MB/s`);
+
+/** `done`: the bytes that are here; without it no speed shows. */
+export function Progress({ pct, label, done = null }: { pct: number; label: string; done?: number | null }) {
+  const rate = useRate(done);
   return (
     <span className={styles.progress}>
       <LoadBar fraction={pct / 100} variant="port" label={label} />
       <span className={styles.pct}>{pct}%</span>
+      {rate !== null && <span className={styles.rate}>{rateText(rate)}</span>}
     </span>
   );
 }
@@ -202,7 +229,7 @@ export function JobCtl({ job, title, onCancel, busy = false, disabled = false }:
   return (
     <>
       {job.state === 'downloading' && job.fraction !== null ? (
-        <Progress pct={Math.round(job.fraction * 100)} label={t('components.progress', { title })} />
+        <Progress pct={Math.round(job.fraction * 100)} label={t('components.progress', { title })} done={job.bytes && job.fraction * job.bytes} />
       ) : (
         <span className={styles.job}>{t(`components.running.${job.state as Running}`)}</span>
       )}

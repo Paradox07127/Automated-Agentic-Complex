@@ -127,7 +127,7 @@ class Store:
         with self._lock:
             jobs = [(version, worker.job) for version, worker in self._jobs.values() if not worker.stop.is_set()]
         return [{"id": job.id, "version": version, "op": "install", "state": job.state, "fraction": job.fraction,
-                 "reason": job.reason} for version, job in jobs if job is not None]
+                 "bytes": job.total, "reason": job.reason} for version, job in jobs if job is not None]
 
     def install(self, entry, release=None):
         """False while an install of its id runs. entry: of the index, or without url one of files alone. release(): as remove's, once installed.json names the new version."""

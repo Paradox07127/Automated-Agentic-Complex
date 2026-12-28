@@ -60,6 +60,8 @@ export interface WireComponentJob {
   op: 'install';
   state: 'downloading' | 'verifying' | 'installing' | 'done' | 'failed';
   fraction: number | null;
+  /** What `fraction` is of; null before agentd has the job. */
+  bytes: number | null;
   reason: string | null;
 }
 

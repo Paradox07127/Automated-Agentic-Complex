@@ -17,7 +17,7 @@ function harness(o: Partial<UpdaterOptions> = {}) {
       checkForUpdatesAsync: async () => {
         h.calls.push(`check ${options.ExplicitChannel}${prerelease ? ' prereleases' : ''}`);
         if (h.found instanceof Error) throw h.found;
-        return h.found === null ? null : { TargetFullRelease: { Version: h.found }, IsDowngrade: h.older } as UpdateInfo;
+        return h.found === null ? null : { TargetFullRelease: { Version: h.found, Size: 300 }, DeltasToTarget: [], IsDowngrade: h.older } as unknown as UpdateInfo;
       },
       downloadUpdateAsync: async (u, progress) => {
         h.calls.push(`download ${u.TargetFullRelease.Version}`);
@@ -29,6 +29,7 @@ function harness(o: Partial<UpdaterOptions> = {}) {
     told: { read: () => h.told, write: (version) => { h.told = version; } },
     tell: async (version) => { h.calls.push(`tell ${version}`); return true; },
     offer: (update) => h.offers.push(update),
+    showProgress: () => h.calls.push('show progress'),
     ask: async (message) => {
       h.calls.push(`ask ${message}`);
       return h.answer(message);
@@ -55,7 +56,7 @@ test('a check on its own tells of each version once, over restarts too, and open
   next.told = h.told;
   await next.updater.check(false);
   assert.deepEqual(next.take().slice(1), []);
-  assert.deepEqual(next.offers, [{ version: '0.3.0', state: 'found', fraction: 0 }]);
+  assert.deepEqual(next.offers, [{ version: '0.3.0', state: 'found', fraction: 0, bytes: 300 }]);
   next.found = '0.4.0';
   await next.updater.check(false);
   assert.deepEqual(next.take().slice(1), ['tell 0.4.0']);
@@ -78,8 +79,8 @@ test('关于 downloads on its key, shows how far it is, and installs on the next
   h.take();
   await h.updater.download();
   assert.deepEqual(h.take(), ['download 0.3.0']);
-  assert.deepEqual(h.offers.slice(1), [{ version: '0.3.0', state: 'downloading', fraction: 0 }, { version: '0.3.0', state: 'downloading', fraction: 0.4 },
-    { version: '0.3.0', state: 'ready', fraction: 1 }]);
+  assert.deepEqual(h.offers.slice(1), [{ version: '0.3.0', state: 'downloading', fraction: 0, bytes: 300 }, { version: '0.3.0', state: 'downloading', fraction: 0.4, bytes: 300 },
+    { version: '0.3.0', state: 'ready', fraction: 1, bytes: 300 }]);
   await h.updater.install();
   assert.deepEqual(h.take(), ['apply 0.3.0', 'quit']);
 });
@@ -100,7 +101,7 @@ test('a version found on another channel during a download is downloaded too bef
   h.downloads = async () => {};
   end();
   await Promise.all([first, second]);
-  assert.deepEqual(h.take().filter((c) => !c.startsWith('ask')).slice(-4), ['download 0.4.0-beta.2', 'check osx-arm64-stable', 'download 0.3.0', 'apply 0.3.0', 'quit'].slice(-4));
+  assert.deepEqual(h.take().filter((c) => !c.startsWith('ask')).slice(-4), ['show progress', 'download 0.3.0', 'apply 0.3.0', 'quit']);
 });
 
 test('检查更新 asks before it downloads and before it installs', async () => {
@@ -109,7 +110,7 @@ test('检查更新 asks before it downloads and before it installs', async () =>
   assert.deepEqual(h.take(), ['check osx-arm64-stable', 'ask 发现新版本 0.3.0']);
   h.answer = (message) => (message.startsWith('发现') ? 0 : 1);
   await h.updater.check(true);
-  assert.deepEqual(h.take().slice(1), ['ask 发现新版本 0.3.0', 'download 0.3.0', 'ask 新版本 0.3.0 已下载完成']);
+  assert.deepEqual(h.take().slice(1), ['ask 发现新版本 0.3.0', 'show progress', 'download 0.3.0', 'ask 新版本 0.3.0 已下载完成']);
   // Left for the next start: only 检查更新 asks again.
   await h.updater.check(false);
   assert.deepEqual(h.take().filter((c) => c.startsWith('ask')), []);

@@ -265,7 +265,7 @@ describe('角色的动作 under 生成', () => {
     let tell = (_: StartInstalls) => {};
     const { onRuntime } = bridge.app;
     bridge.app.onRuntime = (cb) => onRuntime((s) => { tell = (installs) => cb({ ...s, installs }); tell({ 'service.motion': job }); });
-    const job: WireComponentJob = { id: 'service.motion', version: '1.2', op: 'install', state: 'downloading', fraction: 0, reason: null };
+    const job: WireComponentJob = { id: 'service.motion', version: '1.2', op: 'install', state: 'downloading', fraction: 0, bytes: null, reason: null };
     render(<Try />);
     await click(await screen.findByRole('button', { name: /前往更新/ }));
     expect(screen.getByText(/已装的动作组件和现在的应用不合用/)).toBeTruthy();

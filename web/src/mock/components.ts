@@ -38,9 +38,9 @@ export function componentsBody(): WireComponents {
     index: { state: 'ready', reason: null, at: '2026-12-04T03:20:00Z', url_set: true },
     available: AVAILABLE.map((e) => ({ ...e, requires: { ...e.requires } })),
     jobs: [
-      { id: 'voice.gsv', version: '1.1.0', op: 'install', state: 'downloading', fraction: 0.42, reason: null },
-      { id: 'engine.mocap', version: '2.0.0', op: 'install', state: 'failed', fraction: null, reason: 'sha256' },
-      ...(demo !== 'service-loading' ? [] : services.map((e) => ({ id: e.id, version: e.version, op: 'install' as const, state: 'downloading' as const, fraction: 0.37, reason: null }))),
+      { id: 'voice.gsv', version: '1.1.0', op: 'install', state: 'downloading', fraction: 0.42, bytes: 640_000_000, reason: null },
+      { id: 'engine.mocap', version: '2.0.0', op: 'install', state: 'failed', fraction: null, bytes: 640_000_000, reason: 'sha256' },
+      ...(demo !== 'service-loading' ? [] : services.map((e) => ({ id: e.id, version: e.version, op: 'install' as const, state: 'downloading' as const, fraction: 0.37, bytes: e.bytes, reason: null }))),
     ],
   };
 }
@@ -58,7 +58,7 @@ export const routes: MockRoute[] = [
       if (!found.installable) return { status: 409, body: { error: 'not_installable' } };
       const now = componentsBody();
       return { status: 202, body: { ...now, jobs: [...now.jobs.filter((j) => j.id !== found.id),
-        { id: found.id, version: found.version, op: 'install', state: 'downloading', fraction: 0, reason: null }] } };
+        { id: found.id, version: found.version, op: 'install', state: 'downloading', fraction: 0, bytes: found.bytes, reason: null }] } };
     },
   },
   {

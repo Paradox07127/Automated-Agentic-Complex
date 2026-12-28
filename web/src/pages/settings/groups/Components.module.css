@@ -24,7 +24,8 @@
 }
 
 .meta,
-.pct {
+.pct,
+.rate {
   color: var(--sr-ink-2);
   font-family: var(--ef-font-num);
   font-size: var(--ef-fs-caption);
@@ -41,15 +42,22 @@
   display: flex;
   align-items: center;
   gap: var(--ef-sp-8);
-  width: 160px;
 }
 
-.progress > :first-child {
-  flex: 1;
+/* The kit's baseplate does not show on a white card. */
+.progress > :first-child[role] {
+  width: 112px;
+  background: color-mix(in srgb, var(--ef-text-1) 14%, transparent);
 }
 
 .pct {
   min-width: 4ch;
+  color: var(--ef-text-2);
+  text-align: right;
+}
+
+.rate {
+  min-width: 9ch;
   color: var(--ef-text-2);
   text-align: right;
 }

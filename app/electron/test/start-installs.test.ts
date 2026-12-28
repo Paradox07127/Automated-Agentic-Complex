@@ -29,7 +29,7 @@ function app(available: WireComponentEntry[], poll: () => void, disk: { wishes: 
       const { id } = (json ?? {}) as { id: string }, running = body.jobs.some((j) => j.id === id && j.state === 'downloading');
       if (path === '/components/cancel' && !running) return { status: 404, body: {} };
       if (path === '/components/install' || path === '/components/cancel') body.jobs = body.jobs.filter((j) => j.id !== id);
-      if (path === '/components/install') body.jobs.push({ ...json as { id: string; version: string }, op: 'install', state: 'downloading', fraction: 0.4, reason: null });
+      if (path === '/components/install') body.jobs.push({ ...json as { id: string; version: string }, op: 'install', state: 'downloading', fraction: 0.4, bytes: 300, reason: null });
       if (path === '/components/remove') setImmediate(() => tell(id, true));
       return { status: path === '/components/install' ? 202 : 200, body: body as unknown as Record<string, unknown> };
     } } as unknown as AgentdApi,
@@ -50,7 +50,7 @@ test('what is on and not in the app is downloaded; the backend starts again for 
   });
   await t.run();
   assert.deepEqual(t.sent, ['install voice.gsv 1.10.0', 'install props.cardtable 1.1.0', 'restart voice.gsv', 'recompose']);
-  assert.deepEqual(t.state.shown, { 'voice.gsv': { id: 'voice.gsv', version: '1.10.0', op: 'install', state: 'installing', fraction: null, reason: null } });
+  assert.deepEqual(t.state.shown, { 'voice.gsv': { id: 'voice.gsv', version: '1.10.0', op: 'install', state: 'installing', fraction: null, bytes: null, reason: null } });
   t.used.push({ id: 'voice.gsv' }, { id: 'props.cardtable' });
   await t.run();
   assert.deepEqual([t.state.shown, t.sent.length], [{}, 4]);

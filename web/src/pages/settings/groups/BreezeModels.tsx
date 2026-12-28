@@ -150,7 +150,7 @@ function BaseRows({ v, base: x, estimate, disabled }: { v: VoiceBase; base: Wire
         control={
           x.state === 'verifying' ? null : x.state === 'downloading' ? (
             <>
-              <Progress pct={Math.round((x.fraction ?? 0) * 100)} label={t('services.baseProgress')} />
+              <Progress pct={Math.round((x.fraction ?? 0) * 100)} label={t('services.baseProgress')} done={x.bytes_done} />
               <Btn size="sm" variant="secondary" disabled={disabled} disabledReason={off} onClick={v.cancel}>
                 {t('common:actions.cancel')}
               </Btn>
@@ -348,7 +348,7 @@ export function BreezeRows({ b, v, breeze, local, sounds, voiceOn, gsvEstimate, 
           control={
             job.state === 'verifying' ? null : runs ? (
               <>
-                <Progress pct={Math.round(job.fraction * 100)} label={t('breeze.progress', { name: jobName(job) })} />
+                <Progress pct={Math.round(job.fraction * 100)} label={t('breeze.progress', { name: jobName(job) })} done={job.bytes_done} />
                 <Btn variant="secondary" disabled={disabled} disabledReason={off} onClick={cancel}>
                   {t('common:actions.cancel')}
                 </Btn>

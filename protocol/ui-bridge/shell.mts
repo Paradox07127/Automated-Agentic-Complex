@@ -44,8 +44,9 @@ export const APP_ACTIONS = ['reveal_logs', 'copy_diagnostics', 'open_onboarding'
   'open_config', 'quit', 'check_updates', 'download_update', 'install_update'] as const;
 export type AppActionName = typeof APP_ACTIONS[number];
 
-/** The new version 关于 offers; `fraction` of it is downloaded, and `ready` installs at the next start. */
-export interface UpdateOffer { version: string; state: 'found' | 'downloading' | 'ready'; fraction: number }
+/** The new version 关于 offers; `fraction` of it is downloaded, and `ready` installs at the next start. `bytes`: what
+ *  the download comes to; null for one made of deltas, whose share is not of bytes. */
+export interface UpdateOffer { version: string; state: 'found' | 'downloading' | 'ready'; fraction: number; bytes: number | null }
 
 /** agentd's `GET /running`: what a restart of it would cut off; `service`: it did not answer in time. */
 export type RestartWait = 'reply' | 'live' | 'task' | 'coding' | 'service';

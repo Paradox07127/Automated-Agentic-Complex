@@ -1593,6 +1593,7 @@ const updater = new Updater({
     return (await agentdClient.request('POST', '/desktop/inbox/notice', body).catch(() => null))?.status === 200;
   },
   offer: (update) => runtime.set({ update }),
+  showProgress: () => openMainAt(MENU_ROUTES.update),
   ask: async (message, detail, buttons) =>
     (await dialog.showMessageBox({ type: 'info', message, detail, buttons, defaultId: 0, cancelId: buttons.length - 1, noLink: true })).response,
   quit: () => app.quit(),
