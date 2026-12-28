@@ -22,7 +22,7 @@ afterEach(() => {
 
 /** The dance page with 导入 MMD's sheet open. */
 async function open() {
-  mountPage(() => <MmdPage shell={SHELL} />);
+  mountPage(() => <MmdPage shell={SHELL} />, undefined, { toasts: true });
   await waitFor(() => expect(screen.getByRole('button', { name: '导入 MMD…' }).getAttribute('aria-disabled')).toBeNull());
   await click(screen.getByRole('button', { name: '导入 MMD…' }));
   return within(await screen.findByRole('dialog', { name: '导入 MMD' }));
@@ -44,27 +44,27 @@ it('imports the bodies ticked with the names, camera, music and vocal chosen, th
   await click(sheet.getByRole('button', { name: '导入' }));
   expect(imp).toHaveBeenCalledWith({
     token: 'scan_1', songs: [{ song: 0, project: 'サンプル', items: ['A', 'B'].map((dancer, body) => ({ body, title: `サンプル · SampleDancer${dancer}`,
-      faces: [], camera: null, audio: 0, bgmStartS: 1.25, vocal: { audio: 1, offsetS: -0.633, volume: 0.95 } })) }],
+      faces: [], camera: null, stage: 0, audio: 0, bgmStartS: 1.25, vocal: { audio: 1, offsetS: -0.633, volume: 0.95 } })) }],
   });
   await waitFor(() => expect(document.querySelector('[data-mmd="mmd_dance_2"]')).not.toBeNull());
 
   const set = vi.spyOn(bridge.mmd, 'setMedia');
-  await click(await screen.findByRole('button', { name: '更换音频' }));
-  const dialog = within(screen.getByRole('dialog', { name: '更换音频' }));
+  await click(await screen.findByRole('button', { name: '更换音频与场景' }));
+  const dialog = within(screen.getByRole('dialog', { name: '更换音频与场景' }));
   fireEvent.change(dialog.getByRole('textbox', { name: '音乐偏移' }), { target: { value: '-0.5' } });
   await click(dialog.getByRole('button', { name: '选择其他人声文件' }));
   expect(dialog.getByRole('button', { name: '人声' }).textContent).toContain('vocal.wav');
   await click(dialog.getByRole('button', { name: '保存' }));
   expect(set).toHaveBeenLastCalledWith('mmd_dance_1', { bgm: { offsetS: -0.5 }, vocal: { file: 'picked_1', offsetS: -0.633, volume: 0.95 } });
 
-  await click(await screen.findByRole('button', { name: '更换音频' }));
-  const again = within(screen.getByRole('dialog', { name: '更换音频' }));
+  await click(await screen.findByRole('button', { name: '更换音频与场景' }));
+  const again = within(screen.getByRole('dialog', { name: '更换音频与场景' }));
   await click(again.getByRole('checkbox', { name: '人声单独一个文件' }));
   await click(again.getByRole('button', { name: '选择其他音频' }));
   await click(again.getByRole('button', { name: '保存' }));
   expect(set).toHaveBeenLastCalledWith('mmd_dance_1', { bgm: { file: 'picked_2', offsetS: -0.5 }, vocal: null });
-  await click(await screen.findByRole('button', { name: '更换音频' }));
-  const last = within(screen.getByRole('dialog', { name: '更换音频' }));
+  await click(await screen.findByRole('button', { name: '更换音频与场景' }));
+  const last = within(screen.getByRole('dialog', { name: '更换音频与场景' }));
   await click(last.getByRole('checkbox', { name: '人声单独一个文件' }));
   expect(last.getByRole<HTMLInputElement>('textbox', { name: '人声偏移' }).value).toBe('-0.5');
   expect(last.getByRole('button', { name: '保存' }).getAttribute('aria-disabled')).toBe('true'); // no vocal is chosen yet
@@ -75,10 +75,52 @@ it('imports the bodies ticked with the names, camera, music and vocal chosen, th
 
   // Nothing is changed of a dance without music, which would be made again.
   const calls = set.mock.calls.length;
-  await click(await screen.findByRole('button', { name: '更换音频' }));
-  await click(within(screen.getByRole('dialog', { name: '更换音频' })).getByRole('button', { name: '保存' }));
-  expect(screen.queryByRole('dialog', { name: '更换音频' })).toBeNull();
+  await click(await screen.findByRole('button', { name: '更换音频与场景' }));
+  await click(within(screen.getByRole('dialog', { name: '更换音频与场景' })).getByRole('button', { name: '保存' }));
+  expect(screen.queryByRole('dialog', { name: '更换音频与场景' })).toBeNull();
   expect(set).toHaveBeenCalledTimes(calls);
+});
+
+it('a stage picked at the import is behind the dance, and changing it leaves the sound alone', async () => {
+  const imp = vi.spyOn(bridge.mmd, 'importScan'), set = vi.spyOn(bridge.mmd, 'setMedia');
+  const sheet = await open();
+  const shown = (box: typeof sheet) => box.getByRole('button', { name: '场景' }).textContent;
+  expect(shown(sheet)).toContain('サンプルステージ.pmx');
+  await click(sheet.getByRole('button', { name: '选择其他场景' }));
+  await waitFor(() => expect(shown(sheet)).toContain('hall.pmx'));
+  await click(sheet.getByRole('button', { name: '导入' }));
+  expect(imp.mock.calls[0]![0].songs[0]!.items.map((i) => i.stage)).toEqual([1]);
+
+  const change = async () => {
+    await click(await screen.findByRole('button', { name: '更换音频与场景' }));
+    return within(screen.getByRole('dialog', { name: '更换音频与场景' }));
+  };
+  // Where one panel takes files or folders only, the key asks which.
+  Object.assign(bridge.capabilities, { filesOrFolderPicker: false });
+  const pick = vi.spyOn(bridge.mmd, 'pickStage');
+  let dialog = await change();
+  expect(shown(dialog)).toContain('hall.pmx');
+  await click(dialog.getByRole('button', { name: '选择其他场景' }));
+  await click(screen.getByRole('menuitem', { name: '选择文件夹' }));
+  expect(pick).toHaveBeenCalledWith(true);
+  await waitFor(() => expect(shown(dialog)).toContain('stage.pmx'));
+  await click(dialog.getByRole('button', { name: '保存' }));
+  expect(set).toHaveBeenLastCalledWith('mmd_dance_1', { stage: { file: 'stage_1' } });
+  dialog = await change();
+  await click(dialog.getByRole('button', { name: '场景' }));
+  await click(within(screen.getByRole('listbox', { name: '场景' })).getByRole('option', { name: '无' }));
+  await click(dialog.getByRole('button', { name: '保存' }));
+  expect(set).toHaveBeenLastCalledWith('mmd_dance_1', { stage: null });
+  dialog = await change();
+  expect(shown(dialog)).toContain('无');
+});
+
+it('a pick without a stage says so over the dialog and changes nothing', async () => {
+  vi.spyOn(bridge.mmd, 'pickScanStage').mockResolvedValue({ ok: false, reason: 'no_stage', detail: 'girl.zip' });
+  const sheet = await open();
+  await click(sheet.getByRole('button', { name: '选择其他场景' }));
+  expect(await screen.findByText(/^这里没有场景模型/)).toBeTruthy();
+  expect(sheet.getByRole('button', { name: '场景' }).textContent).toContain('サンプルステージ.pmx');
 });
 
 it('a scan that answers after 取消 or after the page is gone opens nothing and is dropped', async () => {
@@ -116,7 +158,28 @@ it('a dance whose face data was too large to import says so by name', async () =
   expect(hook.result.current.note).toEqual({ ok: true, text: '已导入「示例舞蹈」，有 1 条提示。「示例舞蹈」的表情数据太大，没有导入表情', missed: [] });
 });
 
-const PLAN = { token: 'scan_1', songs: [{ song: 0, items: [{ body: 0, title: '示例舞蹈', faces: [], camera: null, audio: null, bgmStartS: null, vocal: null }], project: '示例舞蹈' }] };
+it('dances whose stage does not read come without it, by name and with the tool\'s own words', async () => {
+  const dances = ['A', 'B', 'C', 'D', 'E'].map((title) => ({ id: `mmd_${title}`, title, durationS: 8, hasBgm: false, format: 'vmd', warnings: [], ...(title !== 'E' && { stageError: 'unsupported_model:pmx_version:1.0' }) }));
+  vi.spyOn(bridge.mmd, 'importScan').mockResolvedValue({ ok: true, actions: dances, failed: [], left: 0 });
+  const hook = renderHook(() => useMmdImport(() => {}));
+  await act(async () => hook.result.current.confirm(PLAN));
+  expect(hook.result.current.note).toEqual({ ok: true, text: '已导入 5 支舞蹈。「A」「B」「C」…的场景读不出来，没有导入场景', missed: [{ text: '', raw: 'unsupported_model:pmx_version:1.0' }] });
+});
+
+it('the pictures a stage goes without are counted and named, at an import and at a change', async () => {
+  const stageLeftOut = ['missing_texture:tex\\floor.png', 'missing_texture:tex\\wall.png', 'image_format:sky.dds'];
+  const dance = (title: string) => ({ id: `mmd_${title}`, title, durationS: 8, hasBgm: false, format: 'vmd', warnings: [], stageLeftOut });
+  vi.spyOn(bridge.mmd, 'importScan').mockResolvedValue({ ok: true, actions: [dance('A'), dance('B')], failed: [], left: 0 });
+  vi.spyOn(bridge.mmd, 'setMedia').mockResolvedValue({ ok: true, action: dance('A') });
+  const pictures = '缺少的贴图：tex\\floor.png、tex\\wall.png\n读不出的贴图：sky.dds';
+  const hook = renderHook(() => useMmdImport(() => {}));
+  await act(async () => hook.result.current.confirm(PLAN));
+  expect(hook.result.current.note).toEqual({ ok: true, text: '已导入「A」「B」。「A」「B」的场景有 3 张贴图缺少或读不出来，用到的地方显示纯色', missed: [], pictures });
+  await act(async () => void hook.result.current.setMedia('mmd_A', { stage: { file: 'stage_1' } }));
+  expect(hook.result.current.note).toEqual({ ok: true, text: '已保存「A」的音频与场景。「A」的场景有 3 张贴图缺少或读不出来，用到的地方显示纯色', pictures });
+});
+
+const PLAN = { token: 'scan_1', songs: [{ song: 0, items: [{ body: 0, title: '示例舞蹈', faces: [], camera: null, stage: null, audio: null, bgmStartS: null, vocal: null }], project: '示例舞蹈' }] };
 
 it('a folder of songs imports every song ticked, each as it was edited, and one whose choices do not hold is named', async () => {
   const real = bridge.mmd.scan.bind(bridge.mmd);

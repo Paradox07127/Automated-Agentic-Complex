@@ -21,8 +21,9 @@ The switch is in [Features › Dance](app:features/plugins.dance). The Operator 
 | Lip sync `.vmd` | Mouth shapes, expressions and where the eyes look | Optional |
 | Music | The whole song or its backing track. WAV, MP3, M4A, AAC, FLAC, AIF and AIFF are supported | Optional |
 | Vocal | A file with the singing only, in the same formats. The app doesn't take the vocal out of a whole song | Optional |
+| Stage `.pmx` | The stage behind her, in one folder or ZIP with its pictures | Optional |
 
-You can choose files, a whole folder, or a ZIP. `.pmx` models aren't used; she dances with her own body.
+You can choose files, a whole folder, or a ZIP. `.pmx` models of people aren't used; she dances with her own body.
 
 ## Import a dance
 
@@ -30,14 +31,15 @@ You can choose files, a whole folder, or a ZIP. `.pmx` models aren't used; she d
 2. In the window that opens, check the "Dance Name" and tick "Body Motion". A dance for two lists two lines; each one you tick is imported as one dance.
 3. Check that "Lip Sync", "Camera" and "Audio" are right. The app picks them for you first. When the music isn't among the files, click the folder icon next to it to choose one. With several dancers ticked, use "Dancer" to look at each one's own; when there are several lip-sync files you may tick more than one.
 4. When the music doesn't match the motion, fill in "Music Offset": a positive number skips that many seconds at the start of the music, a negative number starts the music that many seconds later.
-5. When the backing track and the singing are two files, tick "Vocal in a separate file" and choose the "Vocal". It has a "Vocal Offset" and a "Vocal Volume" of its own; the offset works as the music's does, and 100% is as loud as the file. When the file names say which is the backing track (off vocal, inst) and which the vocal, the app ticks and chooses for you.
-6. Click "Import".
+5. To have her dance on a stage, choose the "Stage". When the files hold just one, the app chooses it for you; click the folder icon next to it to choose another `.pmx` file, folder or ZIP. A stage that can't be read is left out, and the dance still works.
+6. When the backing track and the singing are two files, tick "Vocal in a separate file" and choose the "Vocal". It has a "Vocal Offset" and a "Vocal Volume" of its own; the offset works as the music's does, and 100% is as loud as the file. When the file names say which is the backing track (off vocal, inst) and which the vocal, the app ticks and chooses for you.
+7. Click "Import".
 
 You can also drag the `.vmd` files, along with the music, onto her on the desktop. For ZIPs and folders, use "Import MMD…". Import BVH and other motion files in [Operator › Motions](app:character/motion).
 
 ### Import many dances at once
 
-When you choose a folder, choose the one that holds many songs (ZIPs inside are opened too), or select several ZIPs together. The app matches each song's motion, lip sync, camera and music by folder and lists the songs on the left of the window. Untick the ones you don't want, click a song to change its name and files on the right, then click "Import N".
+When you choose a folder, choose the one that holds many songs (ZIPs inside are opened too), or select several ZIPs together. The app matches each song's motion, lip sync, camera, stage and music by folder and lists the songs on the left of the window. Untick the ones you don't want, click a song to change its name and files on the right, then click "Import N".
 
 You can click "Stop importing" during the import; the dances already imported stay. When some dances can't be imported, the others still are, and the app says which ones were left out and why.
 
@@ -57,6 +59,8 @@ After an import, the new dances get ready in the background for your current Ope
 | --- | --- |
 | Centered on Full Screen (default) | Dances with music or a camera fill the whole screen, filmed with the dance's camera; if a dance has none, the camera goes along with her |
 | In Place | She dances right where she is |
+
+A dance with a stage shows it behind her in the preview and on the full screen, not in place.
 
 She can dance without this page open too: right-click her, choose "Motions › Dances", and pick one; or choose "Play Setlist" ("Continue Setlist" when the last show stopped partway). Up to 7 dances are listed there, with the ones in the setlist first.
 
@@ -81,7 +85,7 @@ While she dances on the desktop, a player bar sits at the bottom of the screen: 
 
 ## What's in the Dance Library
 
-![Dance page: on the right, the Dance Library and her setlist, with Change Audio, Rename and Delete open under the selected dance; on the left, the preview, the timeline and Play on Desktop](../../images/dance-page.webp)
+![Dance page: on the right, the Dance Library and her setlist, with Change Audio or Stage, Rename and Delete open under the selected dance; on the left, the preview, the timeline and Play on Desktop](../../images/dance-page.webp)
 
 Dances are shared by all Operators, and you can keep as many as you like. When there are many, use the search box. A dance she can't do says why on its line.
 
@@ -89,7 +93,7 @@ Open a dance to see how she blinks, a music offset you can change (with a separa
 
 | Button | Effect |
 | --- | --- |
-| Change Audio | Use another piece of music, or add, change or take off a separate vocal, then click "Save". Set "Audio" to "None" for no music |
+| Change Audio or Stage | Use another piece of music, or add, change or take off a separate vocal or a stage, then click "Save". Set "Audio" or "Stage" to "None" for none |
 | Rename | 1 to 64 characters |
 | Delete… | Deletes it from all Operators |
 
@@ -157,6 +161,8 @@ Everything resumes by itself when she finishes. The same goes for [following a v
 | No body motion | The files hold only camera, lip sync or music. Choose the body motion `.vmd` with them |
 | The music can’t be opened | The music file is broken. Choose another, or set "Audio" to "None" to import the motion first and add music later |
 | The system component that decodes music is missing | Only on some Windows computers. Install the Media Feature Pack under Optional features, restart and try again |
+| Can’t read the stage | The stage's file is broken or did not finish downloading. Click "Change Audio or Stage" to choose another, or set "Stage" to "None" |
+| There is no stage model (PMX) here | The files hold no stage, or only a model of a person. Unpack RAR and 7z archives first |
 | The ZIP has a password | Unpack it first, then import the folder |
 | Not enough disk space | Free some space, then import again |
 | Motion is longer than 360 s | This line is too long and can't be ticked |
@@ -164,6 +170,8 @@ Everything resumes by itself when she finishes. The same goes for [following a v
 | The archive can’t be read or has unsafe paths | Unpack it first, then import the folder |
 | This motion is already imported | It is already in the Dance Library. Search for its name |
 
-**Motion but no sound**: see whether this dance says "No Music". If so, click "Change Audio" to add it.
+**Motion but no sound**: see whether this dance says "No Music". If so, click "Change Audio or Stage" to add it.
+
+**Parts of the stage are a plain colour**: a picture is missing or can't be read. After you import or change a stage, the top of the page lists which ones. Pictures in DDS or WebP format can't be drawn. If one is missing, put it back into the stage's folder, click "Change Audio or Stage" and choose the stage again, this time the whole folder or ZIP rather than only the `.pmx`. A stage's effects, lights and moving parts aren't shown either.
 
 **The Dance feature was turned off**: a dance in progress stops. The Dance Library is kept, and works again when you turn the feature back on.

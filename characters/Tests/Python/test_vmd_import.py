@@ -116,12 +116,13 @@ class VmdImportTests(unittest.TestCase):
         # The renderer's cubic of each piece at its middle (facial_animation.cpp).
         for a,b in zip(keys,keys[1:]):self.assertAlmostEqual((a['value']+b['value'])/2+(b['time']-a['time'])*(a['outSlope']-b['inSlope'])/8,.5,places=6)
     def testTheScanOffersACameraInsideADancersFile(self):
+        from agentic_complex_build.import_stage import look
         from agentic_complex_build.import_vmd import vmd_info
         sys.path.insert(0,str(CHARACTERS.parent/'agent/agentd'))
         from motion.mmd_songs import scan
         lin=bytes([20,107,20,107]*6);path=self.root/'both/dance.vmd';path.parent.mkdir()
         write_vmd(Vmd(bones=self.bones(),cameras=[(f,-40.,(0,10,0),(0,0,0),lin,30,0) for f in (0,30)]),path)
-        [song]=scan([path.parent],self.root/'unpacked',vmd_info)['songs'];[camera]=song['cameras']
+        [song]=scan([path.parent],self.root/'unpacked',vmd_info,look)['songs'];[camera]=song['cameras']
         self.assertEqual((song['suggested']['media'][0]['camera'],camera['path'],camera['duration_s'],len(song['bodies'])),(0,str(path),1,1))
         folder,dance=self.baked(self.package(),path,camera=Path(camera['path']));self.assertTrue(dance['camera'] and (folder/'camera.json').is_file())
     def testADanceThatStartsCrouchedStandsOnTheFloor(self):

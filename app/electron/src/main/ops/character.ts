@@ -4,7 +4,7 @@ import { randomUUID } from 'node:crypto';
 import { existsSync, readFileSync, renameSync, rmSync } from 'node:fs';
 import { mkdir, mkdtemp, readFile, rm, stat, writeFile } from 'node:fs/promises';
 import { basename, dirname, extname, join } from 'node:path';
-import type { MmdScan } from '../../../../../protocol/ui-bridge/motion.mts';
+import type { MmdScan, MmdSong } from '../../../../../protocol/ui-bridge/motion.mts';
 import { i18n } from '../../common/i18n.ts';
 import { BridgeFailure } from '../../common/bridge.ts';
 import { detailOf, MAX_DETAIL } from '../../common/c3.ts';
@@ -151,7 +151,7 @@ const MMD_BATCH = 10;
 export interface ImportPicker {
   file(o: PickOptions): Promise<string | null>;
   folder(o: Omit<PickOptions, 'extensions'>): Promise<string | null>;
-  /** Files and folders where one panel takes both, else what `folder` says. `fromDownloads`: the panel opens in 下载. */
+  /** Files and folders, or one stage, where one panel takes both, else what `folder` says. `fromDownloads`: the panel opens in 下载. */
   filesOrFolder(o: PickOptions & { folder: boolean; fromDownloads?: boolean }): Promise<string[]>;
   saveAs(o: { title: string; name: string; extensions: string[] }): Promise<string | null>;
 }
@@ -171,7 +171,7 @@ async function openPanel(supportDir: string, o: Omit<PickOptions, 'extensions'> 
 const electronPicker = (supportDir: string): ImportPicker => ({
   file: async (o) => (await openPanel(supportDir, o, ['openFile']))[0] ?? null,
   folder: async (o) => (await openPanel(supportDir, o, ['openDirectory']))[0] ?? null,
-  filesOrFolder: (o) => openPanel(supportDir, o, filesOrFolderProperties(o.folder)),
+  filesOrFolder: (o) => openPanel(supportDir, o, filesOrFolderProperties(o.folder).filter((p) => o.kind !== 'stage' || p !== 'multiSelections')),
   saveAs: async (o) => {
     const { BrowserWindow, dialog } = await import('electron');
     // With a filter the panel appends the extension before it asks about overwriting, on macOS and Windows alike.
@@ -1239,6 +1239,8 @@ export function mmdOps(ctx: OpsContext, picker: ImportPicker = electronPicker(ct
   };
   /** The files of `mmd.pickMedia`, by the name the page has for each. */
   const picked = new Map<string, string>();
+  /** The same of `mmd.pickStage`. */
+  const pickedStages = new Map<string, MmdSong['stages'][number]>();
   /** Counts the scans started; only the last one started may become pending. */
   let scans = 0;
   /** Stops the import running now. */
@@ -1256,7 +1258,21 @@ export function mmdOps(ctx: OpsContext, picker: ImportPicker = electronPicker(ct
     if (pending === null || pending.token !== token) throw scanGone();
     return pending;
   };
+  const songOf = (token: unknown, song: unknown) => {
+    const { scan } = waiting(token), of = scan.songs[song as number];
+    if (of === undefined) throw new BridgeFailure('bad_args', 'song');
+    return { scan, of };
+  };
   const pickAudio = () => picker.file({ kind: 'music', title: i18n.t('appMain:character.chooseAudio'), message: i18n.t('appMain:character.chooseAudioMessage'), extensions: BGM_EXTENSIONS });
+  /** The stages in what the user picks, the best first; empty when nothing was picked. */
+  const pickStages = async (folder: unknown) => {
+    if (typeof folder !== 'boolean') throw new BridgeFailure('bad_args', 'folder');
+    const [source] = await picker.filesOrFolder({ kind: 'stage', title: i18n.t('appMain:character.chooseStage'), message: i18n.t('appMain:character.chooseStageMessage'),
+      extensions: ['pmx', 'zip'], folder });
+    if (!danceOn(ctx)) await drop();
+    needDance(ctx);
+    return source === undefined ? [] : (await run(ctx, 'dance_tool', ['stages', '--source', source], undefined, quitting.signal)).stages as MmdSong['stages'];
+  };
 
   return {
     'mmd.list': () => replying(async () => {
@@ -1309,21 +1325,28 @@ export function mmdOps(ctx: OpsContext, picker: ImportPicker = electronPicker(ct
     /** Adds music picked anywhere to the audio of the pending scan's song `song`; `audio` is its index there. */
     'mmd.pickScanAudio': ([token, song]) => replying(async () => {
       needDance(ctx);
-      const songOf = () => {
-        const { scan } = waiting(token), of = scan.songs[song as number];
-        if (of === undefined) throw new BridgeFailure('bad_args', 'mmd.pickScanAudio');
-        return { scan, of };
-      };
-      songOf();
+      songOf(token, song);
       const path = await pickAudio();
       if (!danceOn(ctx)) await drop();
       needDance(ctx);
       if (path === null) return CANCELLED;
       // The scan may have been replaced or dropped while the panel was open.
-      const { scan, of } = songOf();
+      const { scan, of } = songOf(token, song);
       let audio = of.audio.findIndex((a) => a.path === path);
       if (audio < 0) audio = of.audio.push({ path, name: basename(path) }) - 1;
       return { ok: true as const, scan, audio };
+    }),
+    /** Adds the stages in what is picked anywhere to those of the song `song`; `stage` is the index of the first of them there. */
+    'mmd.pickScanStage': ([token, song, folder]) => replying(async () => {
+      needDance(ctx);
+      songOf(token, song);
+      const found = await pickStages(folder);
+      if (found.length === 0) return CANCELLED;
+      const { scan, of } = songOf(token, song), [first] = found.map((stage) => {
+        const at = of.stages.findIndex((s) => s.path === stage.path && s.model === stage.model);
+        return at < 0 ? of.stages.push(stage) - 1 : at;
+      });
+      return { ok: true as const, scan, stage: first! };
     }),
     /** Every dance the plan names, a batch at a time: the library keeps the batches begun before `mmd.stopImport`, 舞蹈 off or a full disk. */
     'mmd.importScan': ([value]) => replying(async () => {
@@ -1331,9 +1354,10 @@ export function mmdOps(ctx: OpsContext, picker: ImportPicker = electronPicker(ct
       const taken = waiting(asObject(value)?.token), plan = mmdPlanArg(value, taken.scan);
       const all = plan.songs.flatMap((of) => {
         const song = taken.scan.songs[of.song]!, chosen = (list: { path: string }[], index: number | null) => (index === null ? null : list[index]!.path);
-        return of.items.map(({ body, title, faces, camera, audio, bgmStartS, vocal }) => ({ source: song.bodies[body]!.path, morph: faces.map((f) => song.faces[f]!.path),
+        return of.items.map(({ body, title, faces, camera, stage, audio, bgmStartS, vocal }) => ({ source: song.bodies[body]!.path, morph: faces.map((f) => song.faces[f]!.path),
           camera: chosen(song.cameras, camera), bgm: chosen(song.audio, audio), bgm_start: audio === null ? null : bgmStartS,
-          vocal: chosen(song.audio, vocal && vocal.audio), vocal_start: vocal && vocal.offsetS, vocal_volume: vocal && vocal.volume, title, project: of.project, role: song.bodies[body]!.label }));
+          vocal: chosen(song.audio, vocal && vocal.audio), vocal_start: vocal && vocal.offsetS, vocal_volume: vocal && vocal.volume,
+          stage: stage === null ? null : song.stages[stage]!, title, project: of.project, role: song.bodies[body]!.label }));
       });
       const actions: ImportedMotion[] = [], failed: ({ title: string } & MotionFailure)[] = [];
       let left = all;
@@ -1400,14 +1424,29 @@ export function mmdOps(ctx: OpsContext, picker: ImportPicker = electronPicker(ct
       picked.set(file, path);
       return { ok: true as const, file, name: basename(path) };
     }),
+    'mmd.pickStage': ([folder]) => replying(async () => {
+      needDance(ctx);
+      const found = await pickStages(folder);
+      if (found.length === 0) return CANCELLED;
+      return { ok: true as const, stages: found.map((stage) => {
+        const file = randomUUID();
+        pickedStages.set(file, stage);
+        return { file, name: stage.name };
+      }) };
+    }),
     'mmd.setMedia': ([value, media]) => {
-      const id = danceArg(value, 'mmd.setMedia'), change = mmdMediaArg(media, picked);
+      const id = danceArg(value, 'mmd.setMedia'), change = mmdMediaArg(media, picked, pickedStages);
       const args = (['bgm', 'vocal'] as const).flatMap((key) => {
         const track: { file?: string; offsetS?: number; volume?: number } | null = change[key] === undefined ? {} : change[key];
         if (track === null) return [`--no-${key}`];
         return [...(track.file === undefined ? [] : [`--${key}=${picked.get(track.file)!}`]), ...(track.offsetS === undefined ? [] : [`--${key}-start=${track.offsetS}`]),
           ...(track.volume === undefined ? [] : [`--${key}-volume=${track.volume}`])];
       });
+      if (change.stage === null) args.push('--no-stage');
+      else if (change.stage !== undefined) {
+        const { path, model } = pickedStages.get(change.stage.file)!;
+        args.push(`--stage=${path}`, `--stage-model=${model}`);
+      }
       return replying(async () => {
         needDance(ctx);
         return { ok: true as const, action: importedDance(await dances().change('media', id, args)) };

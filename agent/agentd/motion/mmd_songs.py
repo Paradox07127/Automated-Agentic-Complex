@@ -1,4 +1,4 @@
-"""Sorts picked files, folders and ZIPs of MMD dances into songs, each with its own bodies, faces, cameras and music."""
+"""Sorts picked files, folders and ZIPs of MMD dances into songs, each with its own bodies, faces, cameras, music and stages."""
 from dataclasses import dataclass, field
 from difflib import SequenceMatcher
 import os
@@ -113,12 +113,13 @@ def split(folder, title):
     return songs + found
 
 
-def scan(paths, unpack, read):
-    """The songs of paths; a ZIP, also one in a picked folder, is unpacked under unpack and read as a folder."""
+def scan(paths, unpack, read, look):
+    """The songs of paths; a ZIP, also one in a picked folder, is unpacked under unpack and read as a folder. look(source, model):
+    whether the PMX file model of the picked folder or file source is a character, whether it has room to dance in, and the paths of its pictures."""
     if unpack.exists(): fail("bad_source", "--unpack-to already exists: " + str(unpack))
-    root, ignored, zips = Folder(""), [], []
+    root, ignored, zips, pictures = Folder(""), [], [], set()
 
-    def add(folder, path):
+    def add(folder, path, source):
         if path.suffix.lower() == ".zip":
             zips.append(path)
             inside = unpack / str(len(zips))
@@ -129,23 +130,33 @@ def scan(paths, unpack, read):
                 return
             fill(folder.folders.setdefault(path.name, Folder(path.stem)), inside, files)
             return
-        item = sort(path, read)
-        (folder.files if "kind" in item else ignored).append(item)
+        item = stage(path, source) if path.suffix.lower() == ".pmx" else sort(path, read)
+        if "kind" in item: folder.files.append(item)
+        else: ignored.append(dict(item, path=path))
+
+    def stage(path, source):
+        model = path.name if path == source else path.relative_to(source).as_posix()
+        try: person, room, of = look(source, model)
+        except ValueError: return dict(name=path.name, reason="bad_stage")
+        if person: return dict(name=path.name, reason="not_motion")
+        pictures.update(of)
+        return dict(path=str(path), source=str(source), model=model, name=path.name, kind="stage", room=room)
 
     def fill(folder, base, files):
         for path in files:
             at = folder
             for name in path.relative_to(base).parts[:-1]: at = at.folders.setdefault(name, Folder(name))
-            add(at, path)
+            add(at, path, base)
 
     for path in paths:
         if path.is_dir(): fill(root.folders.setdefault(str(path), Folder(path.name)), path, walk(path))
-        elif path.is_file(): add(root, path)
+        elif path.is_file(): add(root, path, path)
         else: fail("bad_source", "no such file or folder: " + str(path))
     if not root.bodies():
-        broken = [item for item in ignored if item["reason"] not in ("not_motion", "no_keys", "not_dancer")]
+        broken = [item for item in ignored if item["reason"] not in ("not_motion", "no_keys", "not_dancer", "bad_stage")]
         if len(broken) == 1: fail(broken[0]["reason"], broken[0]["name"])
         fail("no_body", ", ".join(item["name"] for item in broken) or "no body motion")
     songs = [dict(title=s.title.strip()[:TITLE].strip(), **song(s.items, s.offered, s.preferred)) for s in split(root, None)]
     songs.sort(key=lambda s: s["title"])
-    return dict(songs=songs, ignored=sorted(ignored, key=lambda item: item["name"]))
+    unused = [dict(name=item["name"], reason=item["reason"]) for item in ignored if item.get("path") not in pictures]
+    return dict(songs=songs, ignored=sorted(unused, key=lambda item: item["name"]))

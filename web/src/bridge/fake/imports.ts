@@ -17,8 +17,9 @@ const sampleSong = (): MmdSong => ({
   ],
   faces: [],
   cameras: [{ path: `${ROOT}/camera_v1.0.vmd`, name: 'camera_v1.0.vmd', durationS: 223, placeFrame: null }],
+  stages: [{ path: `${ROOT}/サンプルステージ.pmx`, model: 'サンプルステージ.pmx', name: 'サンプルステージ.pmx' }],
   audio: ['サンプルダンス_inst.wav', 'サンプルダンス_vocal.wav'].map((name) => ({ path: `${ROOT}/${name}`, name })),
-  suggested: { body: 0, media: [0, 1].map(() => ({ face: null, camera: 0, audio: 0, vocal: 1, bgmStartS: -0.633 })) },
+  suggested: { body: 0, media: [0, 1].map(() => ({ face: null, camera: 0, stage: 0, audio: 0, vocal: 1, bgmStartS: -0.633 })) },
 });
 
 /** A folder of `n` songs, each a file or two; the second one's body is too long. */
@@ -27,8 +28,9 @@ const sampleSongs = (n: number): MmdSong[] => Array.from({ length: n }, (_, i) =
   bodies: [{ path: `${ROOT}/${i}/dance.vmd`, name: 'dance.vmd', label: 'dance', model: 'サンプルモデルA ver1.20', durationS: i === 1 ? 400 : 180 + i, placeFrame: null, hasMorph: i % 3 === 0 }],
   faces: [],
   cameras: i % 2 === 0 ? [{ path: `${ROOT}/${i}/camera.vmd`, name: 'camera.vmd', durationS: 180 + i, placeFrame: null }] : [],
+  stages: [],
   audio: i % 4 === 3 ? [] : [{ path: `${ROOT}/${i}/song.mp3`, name: 'song.mp3' }],
-  suggested: { body: 0, media: [{ face: null, camera: i % 2 === 0 ? 0 : null, audio: i % 4 === 3 ? null : 0, vocal: null, bgmStartS: null }] },
+  suggested: { body: 0, media: [{ face: null, camera: i % 2 === 0 ? 0 : null, stage: null, audio: i % 4 === 3 ? null : 0, vocal: null, bgmStartS: null }] },
 }));
 
 const sampleScan = (folder: boolean): MmdScan => ({
@@ -65,7 +67,7 @@ export function fakeImports(character: () => string) {
   let motionsMade = 0;
   // `songs=<n>`: a library of that many dances, for a check at scale.
   let mmd: MmdEntry[] = Array.from({ length: Number(hashQuery().get('songs')) || 0 }, (_, i) => ({
-    id: `mmd_song_${i}`, title: `${i % 3 === 0 ? '极乐净土' : i % 3 === 1 ? 'ゴーストダンス' : 'Bad Apple!!'} ${i + 1}`, durationS: 120 + (i % 150), bgm: i % 7 !== 0 ? { name: 'song.wav', offsetS: null } : null, vocal: null, hasCamera: i % 2 === 0,
+    id: `mmd_song_${i}`, title: `${i % 3 === 0 ? '极乐净土' : i % 3 === 1 ? 'ゴーストダンス' : 'Bad Apple!!'} ${i + 1}`, durationS: 120 + (i % 150), bgm: i % 7 !== 0 ? { name: 'song.wav', offsetS: null } : null, vocal: null, stage: null, hasCamera: i % 2 === 0,
     hasFace: i % 4 !== 0, project: null, role: null, createdAt: '2026-12-24T00:00:00Z', failed: {},
   }));
   let deleted: MmdEntry[] = [];
@@ -150,6 +152,7 @@ export function fakeImports(character: () => string) {
   let pending: { token: string; scan: MmdScan } | null = null;
   let made = 0;
   const picked = new Map<string, string>();
+  let stagesPicked = 0;
   /** A new dance; `ImportedMotion` of it. */
   const add = (e: Omit<MmdEntry, 'id' | 'createdAt' | 'failed'>) => {
     const id = `mmd_dance_${++made}`;
@@ -177,7 +180,8 @@ export function fakeImports(character: () => string) {
             const song = taken.scan.songs[of.song]!, body = song.bodies[item.body]!;
             actions.push(await progressed('mmd', item.title, 300 / plan.songs.length, () => add({
               title: item.title, durationS: body.durationS, bgm: item.audio === null ? null : { name: song.audio[item.audio]!.name, offsetS: item.bgmStartS },
-              vocal: item.vocal && { name: song.audio[item.vocal.audio]!.name, offsetS: item.vocal.offsetS, volume: item.vocal.volume }, hasCamera: item.camera !== null,
+              vocal: item.vocal && { name: song.audio[item.vocal.audio]!.name, offsetS: item.vocal.offsetS, volume: item.vocal.volume },
+              stage: item.stage === null ? null : { name: song.stages[item.stage]!.name }, hasCamera: item.camera !== null,
               hasFace: item.faces.length > 0 || body.hasMorph, project: of.project, role: body.label,
             }), undefined, total > 1 ? { done: actions.length, total } : {}));
           }
@@ -199,13 +203,24 @@ export function fakeImports(character: () => string) {
       if (audio < 0) audio = list.push({ path, name: 'song.wav' }) - 1;
       return { ok: true, scan: structuredClone(pending.scan), audio };
     },
+    // As if the user picked a folder of one stage outside the project.
+    pickScanStage: async (token, song) => {
+      if (pending === null || pending.token !== token) return { ok: false, reason: 'scan_gone', detail: '识别结果已失效，请重新导入' };
+      const stage = pending.scan.songs[song]!.stages.push({ path: '/elsewhere/hall', model: 'hall.pmx', name: 'hall.pmx' }) - 1;
+      return { ok: true, scan: structuredClone(pending.scan), stage };
+    },
+    pickStage: async () => {
+      const file = `stage_${++stagesPicked}`;
+      picked.set(file, 'stage.pmx');
+      return { ok: true, stages: [{ file, name: 'stage.pmx' }] };
+    },
     // As if the user picked vocal.wav, then vocal 2.wav.
     pickMedia: async () => {
       const file = `picked_${picked.size + 1}`, name = picked.size === 0 ? 'vocal.wav' : `vocal ${picked.size + 1}.wav`;
       picked.set(file, name);
       return { ok: true, file, name };
     },
-    setMedia: async (id, { bgm, vocal }) => {
+    setMedia: async (id, { bgm, vocal, stage }) => {
       const e = mmd.find((m) => m.id === id);
       if (e === undefined) return { ok: false, reason: 'unknown_action', detail: id };
       const named = ({ file, ...to }: { file?: string }) => ({ ...to, ...(file !== undefined && { name: picked.get(file)! }) });
@@ -213,6 +228,7 @@ export function fakeImports(character: () => string) {
       if (vocal) e.vocal = { name: '', offsetS: null, volume: 1, ...e.vocal, ...named(vocal) };
       if (bgm === null) e.bgm = null;
       if (vocal === null || bgm === null) e.vocal = null;
+      if (stage !== undefined) e.stage = stage && { name: picked.get(stage.file)! };
       return { ok: true, action: { id, title: e.title, durationS: e.durationS, hasBgm: e.bgm !== null, format: 'vmd', warnings: [] } };
     },
     // A cut every 8 s, a mouth open on every other second, music swelling to the middle.

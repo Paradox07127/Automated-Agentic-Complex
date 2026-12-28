@@ -6,6 +6,7 @@ from pathlib import Path
 import sys
 import tempfile
 import unittest
+import zipfile
 
 import numpy as np
 
@@ -43,6 +44,19 @@ class ImportStage(unittest.TestCase):
     def test_a_picture_that_is_missing_leaves_its_surface_plain(self):
         (self.folder/'tex/floor.png').unlink(); document, _, said = self.packed()
         self.assertEqual(said['left_out'], ['missing_texture:tex\\floor.png']); self.assertIsNone(document['materials'][0]['texture']); self.assertEqual(len(document['textures']), 2)
+
+    def test_its_own_files_read_the_same_apart_from_what_lay_around_them(self):
+        """A model in a folder of its own, whose pictures lie beside that folder, two folders down in a ZIP with more in it."""
+        data = (self.folder/'stage.pmx').read_bytes().replace('tex\\'.encode('utf-16-le'), '..\\\\'.encode('utf-16-le')); names = {}
+        with zipfile.ZipFile(self.folder/'all.zip', 'w') as z:
+            z.writestr('MMD/Hall/model/stage.pmx', data); z.writestr('MMD/readme.txt', '')
+            for p in (self.folder/'tex').iterdir():z.writestr('MMD/Hall/'+p.name, p.read_bytes())
+        files, [model] = import_stage.opened(self.folder/'all.zip')
+        with zipfile.ZipFile(self.folder/'own.zip', 'w') as z:
+            for name, held in import_stage.own_files(files, model, []):z.writestr(name, held); names[name] = len(held)
+        self.assertEqual(sorted(names), ['floor.png', 'hedge.png', 'model/stage.pmx', 'wall.png'])
+        entries, left_out = import_stage.write(self.folder/'own.zip', self.folder/'own.acstage')
+        self.assertEqual((left_out, sum(n.startswith('textures/') for n in entries)), ([], 3))
 
     def test_what_is_no_stage_writes_nothing(self):
         (self.folder/'stage.pmx').write_bytes(b'PMX nothing')

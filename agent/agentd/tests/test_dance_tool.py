@@ -1,8 +1,11 @@
 """The songs of the MMD library through dance_tool, beside a character whose package they leave as it is."""
+import contextlib
 import json
 import math
+import mmap
 import os
 from pathlib import Path
+import shutil
 import struct
 import sys
 import unittest
@@ -16,6 +19,22 @@ from test_motion_tool import needs_numpy
 import dance_tool
 
 GB = 1024 ** 3
+
+
+@contextlib.contextmanager
+def mapped(path):
+    """The bytes of path as a renderer has them: on Windows its file is open for others to delete, and mapped."""
+    if os.name == "nt":
+        import ctypes
+        from ctypes import wintypes
+        import msvcrt
+        kernel = ctypes.WinDLL("kernel32", use_last_error=True); kernel.CreateFileW.restype = wintypes.HANDLE
+        kernel.CreateFileW.argtypes = [wintypes.LPCWSTR, wintypes.DWORD, wintypes.DWORD, ctypes.c_void_p, wintypes.DWORD, wintypes.DWORD, wintypes.HANDLE]
+        handle = kernel.CreateFileW(str(path), 0x80000000, 1 | 4, None, 3, 0, None)
+        if handle == wintypes.HANDLE(-1).value: raise ctypes.WinError(ctypes.get_last_error())
+        file = os.fdopen(msvcrt.open_osfhandle(handle, os.O_RDONLY), "rb")
+    else: file = path.open("rb")
+    with file, mmap.mmap(file.fileno(), 0, access=mmap.ACCESS_READ) as held: yield held
 
 
 @needs_numpy
@@ -44,11 +63,11 @@ class DanceToolTests(unittest.TestCase):
         self.assertEqual(result.returncode, 2, result.stdout)
         return json.loads(result.stderr.splitlines()[-1])["reason"]
 
-    def add(self, *dances):
-        """import's results for dances, each (VMD, music or None) and maybe (its vocal, start, volume)."""
+    def add(self, *dances, stage=None):
+        """import's results for dances, each (VMD, music or None) and maybe (its vocal, start, volume); stage: (the file, folder or ZIP, the model in it) of them all."""
         plan = self.root / "plan.json"
         plan.write_text(json.dumps([dict(source=str(vmd), morph=[], camera=None, bgm=bgm and str(bgm), bgm_start=None, vocal=vocal and str(vocal), vocal_start=start,
-                                         vocal_volume=volume, title=vmd.stem, project="p", role="r")
+                                         vocal_volume=volume, stage=stage and dict(path=str(stage[0]), model=stage[1]), title=vmd.stem, project="p", role="r")
                                     for vmd, bgm, *more in dances for vocal, start, volume in more or [(None, None, None)]]), encoding="utf-8")
         return self.tool("import", "--plan", plan)["results"]
 
@@ -82,7 +101,7 @@ class DanceToolTests(unittest.TestCase):
     def test_a_file_that_does_not_read_or_copy_leaves_the_other_dances(self):
         library = self.installed()
         plan = self.root / "plan.json"; music = self.wav("song.wav")
-        plan.write_text(json.dumps([dict(source=str(self.vmd(n, seconds)), morph=[], camera=None, bgm=str(music) if n == "b" else None, bgm_start=None, vocal=None, title=n, project=None, role=None)
+        plan.write_text(json.dumps([dict(source=str(self.vmd(n, seconds)), morph=[], camera=None, bgm=str(music) if n == "b" else None, bgm_start=None, vocal=None, stage=None, title=n, project=None, role=None)
                                     for seconds, n in enumerate("abc", 1)]), encoding="utf-8")
         copy = dance_tool.clone_or_copy
         def broken(source, target):
@@ -226,6 +245,95 @@ class DanceToolTests(unittest.TestCase):
         self.tool("media", "--action", action, "--no-bgm")
         self.assertEqual((self.listed()[action]["bgm"], self.listed()[action]["vocal"]), (None, None))
         self.assertEqual(self.refused("media", "--action", action, "--vocal", voice), "no_source")
+
+    def hall(self, name, **shape):
+        from stage_fixtures import write_stage
+        return write_stage(self.root / name, **shape)
+
+    def shown(self, folder):
+        """stage.json of the stage behind the bake folder; None without one."""
+        from character_library import container
+        path = folder.parent / "stage.acstage"
+        return json.loads(container.Package(path).read("stage.json")) if path.exists() else None
+
+    def test_dances_share_one_copy_of_their_stage_which_changes_without_a_new_bake(self):
+        self.installed()
+        hall = self.hall("hall"); bare = self.hall("bare"); [path.unlink() for path in (bare.parent / "tex").iterdir()]
+        archive = shutil.make_archive(str(self.root / "packed"), "zip", self.root, "hall")
+        [one] = self.add((self.vmd("one"), self.wav("song.wav")), stage=(hall, "stage.pmx")); [two] = self.add((self.vmd("two", 2), None), stage=(archive, "hall/stage.pmx"))
+        self.assertEqual([len([name for name in self.sources() if name.endswith(".zip")]), self.listed()[two["id"]]["stage"]], [1, dict(name="stage.pmx")])
+        action = one["id"]; folder = self.bake(action); music = folder.parent / "music.wav"
+        made = lambda: [path.stat().st_mtime_ns for path in (folder / "body.keys", music)]
+        before = made(); self.assertEqual(len(self.shown(folder)["textures"]), 3)
+        self.tool("media", "--action", action, "--stage", bare, "--stage-model", "stage.pmx"); self.assertEqual((len(self.shown(folder)["textures"]), made()), (0, before))
+        self.tool("trim", "--limit", 0); self.assertEqual(self.bake(action), folder); before = made()
+        self.assertEqual(len(self.shown(folder)["textures"]), 0, "the library kept the new one")
+        self.tool("media", "--action", action, "--no-stage"); self.assertEqual((self.shown(folder), made(), self.listed()[action]["stage"]), (None, before, None))
+        self.assertEqual(len(self.shown(self.bake(two["id"]))["textures"]), 3, "the other dance has its own still")
+        self.tool("media", "--action", two["id"], "--no-stage"); self.assertFalse([name for name in self.sources() if name.endswith(".zip")])
+        index = self.songs / "index.json"; doc = json.loads(index.read_bytes())
+        for entry in doc["entries"]: del entry["stage"]
+        index.write_text(json.dumps(doc), encoding="utf-8")
+        self.assertIsNone(self.listed()[action]["stage"], "a library of before there were stages")
+
+    def test_a_stage_that_does_not_read_stops_neither_the_import_nor_the_dance(self):
+        self.installed()
+        broken = self.root / "broken.pmx"; broken.write_bytes(b"PMX nothing")
+        [plain] = self.add((self.vmd("one"), None), stage=(broken, "broken.pmx"))
+        self.assertIn("pmx_version", plain["stage_error"]); self.assertIsNone(self.listed()[plain["id"]]["stage"])
+        [song] = self.add((self.vmd("two", 2), None), stage=(self.hall("hall"), "stage.pmx")); action = song["id"]
+        self.assertIsNone(song["stage_error"])
+        self.assertEqual(self.refused("media", "--action", action, "--stage", broken, "--stage-model", "broken.pmx"), "bad_stage")
+        self.assertEqual(self.listed()[action]["stage"], dict(name="stage.pmx"))
+        [kept] = [path for path in (self.songs / "sources").iterdir() if path.suffix == ".zip"]; kept.unlink()
+        folder = self.bake(action); self.assertTrue((folder / "dance.json").is_file())
+        self.assertIn("stage.pmx", (folder.parent / "stage.acstage").read_text(encoding="utf-8"), "the renderer finds no stage in it and tells the page")
+
+    def test_the_pictures_a_stage_goes_without_are_named_when_it_is_chosen(self):
+        self.installed(); hall = self.hall("hall"); tex = hall.parent / "tex"
+        (tex / "floor.png").unlink(); (tex / "wall.png").write_bytes(b"DDS " + bytes(124)); (tex / "hedge.png").write_bytes((tex / "hedge.png").read_bytes()[:200])
+        lost = ["missing_texture:tex\\floor.png", "image_format:tex\\Wall.PNG", "image_format:tex\\hedge.png"]
+        [song] = self.add((self.vmd("one"), None), stage=(hall, "stage.pmx")); self.assertEqual((song["stage_error"], song["stage_left_out"]), (None, lost))
+        media = lambda *change: self.tool("media", "--action", song["id"], *change)["stage_left_out"]
+        self.assertEqual(media("--stage", self.hall("whole"), "--stage-model", "stage.pmx"), [])
+        self.assertEqual((media("--stage", hall, "--stage-model", "stage.pmx"), media("--no-stage")), (lost, []))
+
+    def test_a_stage_the_renderer_reads_is_replaced_and_taken_away(self):
+        self.installed()
+        [song] = self.add((self.vmd("one"), None), stage=(self.hall("hall"), "stage.pmx")); action = song["id"]; folder = self.bake(action); path = folder.parent / "stage.acstage"
+        for change in (("--stage", self.hall("tall", pillar=((-9, 0, -7), (-6, 30, -4))), "--stage-model", "stage.pmx"), ("--no-stage",)):
+            before = path.read_bytes()
+            with mapped(path) as held:
+                self.tool("media", "--action", action, *change)
+                self.assertEqual(bytes(held[:len(before)]), before)
+            self.assertNotEqual(path.exists() and path.read_bytes(), before)
+
+    def test_the_stages_of_what_the_user_picks_are_told_from_its_characters(self):
+        from test_model_import_pmx import Figure
+        self.installed()
+        folder = self.root / "MMD"; hall = self.hall("MMD/Hall"); (folder / "girl.pmx").write_bytes(Figure().bytes()); (folder / "broken.pmx").write_bytes(b"PMX nothing")
+        from stage_fixtures import WHITE, box, pmx
+        (folder / "Chair.pmx").write_bytes(pmx([("椅子", box((0, 0, 0), (6, 10, 6)), *WHITE, -1, False)], []))
+        found = lambda source: [(s["path"], s["model"], s["name"]) for s in self.success(tool_command("dance_tool.py", "stages", "--source", source))["stages"]]
+        self.assertEqual(found(folder), [(str(folder), "Hall/stage.pmx", "stage.pmx"), (str(folder), "Chair.pmx", "Chair.pmx")])
+        archive = shutil.make_archive(str(self.root / "packed"), "zip", folder); self.assertEqual([s[1] for s in found(archive)], ["Hall/stage.pmx", "Chair.pmx"])
+        for file in (hall, folder / "girl.pmx"): self.assertEqual(found(file), [(str(file), file.name, file.name)], "a file picked by itself is the user's word")
+        why = lambda source: json.loads(tool_command("dance_tool.py", "stages", "--source", source).stderr.splitlines()[-1])["reason"]
+        self.assertEqual(why(folder / "broken.pmx"), "bad_stage")
+        shutil.rmtree(hall.parent); (folder / "Chair.pmx").unlink(); (folder / "broken.pmx").unlink(); self.assertEqual(why(folder), "no_stage")
+
+    def test_the_stage_a_scan_finds_beside_a_dance_comes_with_its_pictures(self):
+        """Its model lies in a folder of its own, and its pictures beside that folder."""
+        self.installed(); hall = self.hall("Song/Stage"); stage = hall.parent; (stage / "model").mkdir()
+        (stage / "model/stage.pmx").write_bytes(hall.read_bytes().replace("tex\\".encode("utf-16-le"), "..\\\\".encode("utf-16-le"))); hall.unlink()
+        for picture in (stage / "tex").iterdir(): picture.rename(stage / picture.name)
+        shutil.copy(self.vmd("one"), self.root / "Song/dance.vmd"); archive = Path(shutil.make_archive(str(self.root / "packed"), "zip", self.root, "Song"))
+        for turn, source in enumerate((self.root / "Song", archive)):
+            with self.subTest(source.name):
+                found = self.success(tool_command("dance_tool.py", "scan", "--source", source, "--unpack-to", self.root / ("unpacked%d" % turn))); [song] = found["songs"]; [hall] = song["stages"]
+                self.assertEqual((hall["name"], song["suggested"]["media"][0]["stage"], found["ignored"]), ("stage.pmx", 0, []))
+                [dance] = self.add((self.vmd("one", turn + 1), None), stage=(hall["path"], hall["model"]))
+                self.assertEqual((dance["stage_error"], len(self.shown(self.bake(dance["id"]))["textures"])), (None, 3))
 
     def test_music_changed_while_a_song_is_being_made_is_in_the_song(self):
         library = self.installed()

@@ -17,6 +17,26 @@
   min-width: 0;
 }
 
+/* What stands behind her fills the window: the page's own ground covers it under the header, the panel and the rail, whose words would not read on it. */
+.top {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: var(--ef-k-gs);
+}
+
+.frame {
+  position: absolute;
+  inset: 0 calc(var(--rail) + var(--gap) + min(var(--gap), var(--panel-room)) + var(--panel-room)) 0 0;
+  box-shadow: 0 0 0 100vmax var(--ef-k-gs);
+  pointer-events: none;
+}
+
+.frame + .left .src {
+  border-radius: 999px;
+  background: var(--ef-k-gs);
+}
+
 /* The stage: the shell draws the live preview in this rect, so nothing here is a control while she is drawn. */
 .stage {
   position: relative;

@@ -70,7 +70,7 @@ export function Inspector({ entry, detail, sound, editOff, onMedia, onRename, on
       )}
       <div className={styles.ops} role="group" aria-label={t('inspector.opsAria')}>
         <Btn size="xs" disabled={editOff != null} disabledReason={editOff ?? ''} onClick={onMedia}>
-          {t('inspector.changeAudio')}
+          {t('inspector.changeMedia')}
         </Btn>
         <Btn size="xs" disabled={editOff != null} disabledReason={editOff ?? ''} onClick={onRename}>
           {t('inspector.rename')}

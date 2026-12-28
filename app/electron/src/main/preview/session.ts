@@ -57,8 +57,9 @@ export interface PreviewSelection {
   dance?: { id: string; folder: string };
 }
 
-/** A stage load's `position`: `t` seconds of `duration` into its clip; `action` the dance it plays. */
-interface StagePosition { t: number; duration: number; playing: boolean; action: string }
+/** A stage load's `position`: `t` seconds of `duration` into its clip; `action` the dance it plays, `stageError` why what
+ *  stands behind her does not show. */
+interface StagePosition { t: number; duration: number; playing: boolean; action: string; stageError?: string }
 
 /** Preview `view`: `turn` degrees on her camera yaw, `tilt` degrees on its pitch (±80), `zoom` the share 0.1–2 of the fitted
  *  frame shown, `pan` the shown centre's offset from the fit's in fitted-frame sizes (y down), `frame` where the fit sits in the
@@ -161,6 +162,8 @@ export class PreviewSession<S> {
   private onScreen = false;
   private stageAt = 0;
   private positioned = false;
+  /** The current load's `stage_error`. */
+  private stageError: string | undefined;
 
   constructor(options: SessionOptions<S>) {
     this.options = options;
@@ -462,7 +465,9 @@ export class PreviewSession<S> {
         this.reportProgress(message.fraction);
         return;
       case 'loaded':
-        if (message.load_id === this.loadID && this.progressed !== null) this.reportProgress(0.95);
+        if (message.load_id !== this.loadID) return;
+        this.stageError = typeof message.stage_error === 'string' ? message.stage_error : undefined;
+        if (this.progressed !== null) this.reportProgress(0.95);
         return;
       case 'position': {
         const { t, duration, playing } = message;
@@ -473,7 +478,7 @@ export class PreviewSession<S> {
         // The `pause` a hide sends brings one more.
         if (!this.options.presenter.active) return;
         this.positioned = true;
-        this.options.position?.({ t, duration, playing, action });
+        this.options.position?.({ t, duration, playing, action, ...(this.stageError !== undefined && { stageError: this.stageError }) });
         return;
       }
       case 'stats': {

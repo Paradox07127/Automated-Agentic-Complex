@@ -216,6 +216,8 @@
       "music_too_large": "音乐文件超过 256 MB，请换成较小的文件",
       "music_decoder": "这台电脑缺少系统的音乐解码组件。请在 Windows「可选功能」里安装「媒体功能包」，重启后再试",
       "no_body": "没有找到身体动作：请选择包含舞蹈动作 VMD 的文件或文件夹",
+      "bad_stage": "这个场景读不出来，请换一个",
+      "no_stage": "这里没有场景模型（PMX）",
       "too_many_files": "所选文件夹里的文件太多（超过 10000 个），请分几次选择",
       "zip_locked": "压缩包有密码，请先解压再导入文件夹",
       "disk_full": "磁盘空间不足，请先清理磁盘再导入"
@@ -227,6 +229,7 @@
       "bad_vmd": "无法读取该文件",
       "vmd_incomplete": "文件不完整",
       "vmd_old": "旧版 MMD 格式",
+      "bad_stage": "无法读取该模型",
       "bad_zip": "压缩包打不开",
       "zip_locked": "压缩包有密码",
       "other_archive": "请先解压",

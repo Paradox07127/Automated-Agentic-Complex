@@ -152,8 +152,8 @@ def named(vocal, bodies):
 def song(items, offered=(), preferred=()):
     """The sorted items of one song by kind, the body suggested, and the media that go with each body. offered: items it shares with
     other songs, chosen for it when their path is in preferred."""
-    bodies, faces, cameras, audio = ([dict(item) for item in sorted([*items, *offered], key=lambda x: x["name"]) if item["kind"] == kind]
-                                     for kind in ("body", "face", "camera", "audio"))
+    bodies, faces, cameras, audio, stages = ([dict(item) for item in sorted([*items, *offered], key=lambda x: x["name"]) if item["kind"] == kind]
+                                     for kind in ("body", "face", "camera", "audio", "stage"))
     for body, label in zip(bodies, labels([body["label"] for body in bodies])): body["label"] = label
     longest = max(body["duration_s"] for body in bodies)
     # A prop's or a correction's motion lasts as long as the dance and has far fewer keys.
@@ -176,6 +176,8 @@ def song(items, offered=(), preferred=()):
         vocal = best(of, audio, lambda item: (said := vocals.get(item["path"])) and (said[at] == most if most else not any(said) or len(vocals) == 1))
         if backing is not None and vocal is not None: return dict(audio=backing, vocal=vocal)
         return dict(audio=next((i for i in (best(of, audio, songs), backing, vocal) if i is not None), None), vocal=None)
+    # Of two it is the user's to say which.
+    halls = [i for i, item in enumerate(stages) if mine(item) and item["room"]]
     def media(of):
         camera = best(of, cameras, lambda item: near(item, of))
         if camera is None and any(map(mine, cameras)):
@@ -184,11 +186,13 @@ def song(items, offered=(), preferred=()):
             if cameras[nearest]["duration_s"] >= of["duration_s"] / 2: camera = nearest
         face = 0 if len(faces) == 1 and mine(faces[0]) else next((i for i, f in enumerate(faces) if part_of(f, of, bodies)), None)
         frame = of["place_frame"]
-        return dict(face=face, camera=camera, **music(of), bgm_start_s=round(frame / FPS, 3) if frame is not None else None)
+        return dict(face=face, camera=camera, stage=halls[0] if len(halls) == 1 else None, **music(of), bgm_start_s=round(frame / FPS, 3) if frame is not None else None)
     suggested = dict(body=body, media=[media(b) for b in bodies])
-    for item in (*bodies, *faces, *cameras, *audio):
-        for key in ("kind", "keys", "camera_s"): item.pop(key, None)
-    return dict(bodies=bodies, faces=faces, cameras=cameras, audio=audio, suggested=suggested)
+    # Its model file told one from another; its pictures may lie anywhere in what was picked.
+    for item in stages: item["path"] = item.pop("source")
+    for item in (*bodies, *faces, *cameras, *audio, *stages):
+        for key in ("kind", "keys", "camera_s", "room"): item.pop(key, None)
+    return dict(bodies=bodies, faces=faces, cameras=cameras, audio=audio, stages=stages, suggested=suggested)
 
 
 def classify(paths, read) -> dict:

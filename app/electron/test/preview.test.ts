@@ -94,6 +94,19 @@ test('after a package changed the next load is of a service started anew, which 
   s.disconnect();
 });
 
+test('why the stage behind a dance does not show comes with its positions, and not with those of the next load', async () => {
+  const transport = new FakeTransport(), presenter = new FakePresenter(), places: unknown[] = [];
+  const s = new PreviewSession<string>({ transport, presenter, log: () => {}, position: (p) => places.push(p) });
+  const dance = { id: 'mmd_a', folder: '/made' }, at = { t: 0, duration: 9, playing: false };
+  for (const [load_id, why] of [[1, { stage_error: 'stage.acstage is not a zip file' }], [2, {}]] as const) {
+    void s.load(selection({ dance, request: load_id })).catch(() => {});
+    transport.emit({ event: 'loaded', load_id, ...why });
+    transport.emit({ event: 'position', load_id, ...at });
+  }
+  assert.deepEqual(places, [{ ...at, action: 'mmd_a', stageError: 'stage.acstage is not a zip file' }, null, { ...at, action: 'mmd_a' }]);
+  s.disconnect();
+});
+
 test('a stalled frame ring reconnects once and cannot ack through the new connection', async () => {
   const { s, transport, presenter } = session();
   const value = selection({ clip: 'wave' });

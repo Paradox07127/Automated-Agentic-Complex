@@ -32,11 +32,12 @@ export function importedMotion(o: Json): ImportedMotion {
 
 /** A song of dance_tool's import or media result, as `mmd.importScan` and `mmd.setMedia` send it. */
 export function importedDance(o: Json): ImportedMotion {
-  return { id: o.id, title: o.title, durationS: o.duration_s, hasBgm: o.has_bgm, format: 'vmd', warnings: o.warnings } as ImportedMotion;
+  return { id: o.id, title: o.title, durationS: o.duration_s, hasBgm: o.has_bgm, format: 'vmd', warnings: o.warnings,
+    ...(isString(o.stage_error) && { stageError: o.stage_error }), stageLeftOut: o.stage_left_out } as ImportedMotion;
 }
 
-/** MMD files the import panel offers: VMD, a ZIP of them, and the music. */
-export const MMD_SCAN_EXTENSIONS = ['vmd', 'zip', ...BGM_EXTENSIONS];
+/** MMD files the import panel offers: VMD, the model of a stage, a ZIP of them, and the music. */
+export const MMD_SCAN_EXTENSIONS = ['vmd', 'pmx', 'zip', ...BGM_EXTENSIONS];
 
 const isIndex = (v: unknown): v is number => Number.isInteger(v) && (v as number) >= 0;
 const isVolume = (v: unknown) => finite(v) && v >= 0 && v <= VOCAL_VOLUME_MAX;
@@ -49,7 +50,8 @@ interface ScannedSong {
   faces: { path: string; name: string; duration_s: number; morphs: number }[];
   cameras: { path: string; name: string; duration_s: number; place_frame: number | null }[];
   audio: { path: string; name: string }[];
-  suggested: { body: number; media: { face: number | null; camera: number | null; audio: number | null; vocal: number | null; bgm_start_s: number | null }[] };
+  stages: MmdSong['stages'];
+  suggested: { body: number; media: { face: number | null; camera: number | null; stage: number | null; audio: number | null; vocal: number | null; bgm_start_s: number | null }[] };
 }
 
 export function scannedMmd(line: Json): MmdScan {
@@ -64,12 +66,13 @@ function scannedSong(o: ScannedSong): MmdSong {
     faces: o.faces.map(({ duration_s: durationS, ...f }) => ({ ...f, durationS })),
     cameras: o.cameras.map(({ duration_s: durationS, place_frame: placeFrame, ...c }) => ({ ...c, durationS, placeFrame })),
     audio: o.audio,
+    stages: o.stages,
     suggested: { body: o.suggested.body, media: o.suggested.media.map(({ bgm_start_s: bgmStartS, ...m }) => ({ ...m, bgmStartS })) },
   };
 }
 
 /** `mmd.importScan`'s plan against the pending `scan`: one or more distinct songs, of each one or more distinct bodies with
- *  1–64-character titles, distinct faces, a camera and music of the song or none, a finite offset or none, a vocal over the music or none; trimmed. Anything else is bad_args. */
+ *  1–64-character titles, distinct faces, a camera, a stage and music of the song or none, a finite offset or none, a vocal over the music or none; trimmed. Anything else is bad_args. */
 export function mmdPlanArg(value: unknown, scan: MmdScan): MmdImportPlan {
   const bad = new BridgeFailure('bad_args', 'mmd.importScan');
   if (!isObject(value) || !Array.isArray(value.songs) || value.songs.length === 0) throw bad;
@@ -85,12 +88,12 @@ function songPlan(value: unknown, { songs }: MmdScan, bad: BridgeFailure): MmdIm
   const items = value.items.map((i: unknown) => {
     const title = isObject(i) ? motionTitle(i.title) : null;
     if (!isObject(i) || title === null || !isIndex(i.body) || i.body >= scan.bodies.length || !Array.isArray(i.faces) || new Set(i.faces).size !== i.faces.length
-      || !i.faces.every((f) => isIndex(f) && f < scan.faces.length) || !inside(i.camera, scan.cameras) || !inside(i.audio, scan.audio)
+      || !i.faces.every((f) => isIndex(f) && f < scan.faces.length) || !inside(i.camera, scan.cameras) || !inside(i.stage, scan.stages) || !inside(i.audio, scan.audio)
       || !(i.bgmStartS === null || finite(i.bgmStartS))) throw bad;
     const { vocal } = i;
     if (vocal !== null && !(isObject(vocal) && i.audio !== null && isIndex(vocal.audio) && vocal.audio < scan.audio.length
       && (vocal.offsetS === null || finite(vocal.offsetS)) && isVolume(vocal.volume))) throw bad;
-    return { body: i.body, title, faces: i.faces as number[], camera: i.camera as number | null, audio: i.audio as number | null, bgmStartS: i.bgmStartS as number | null,
+    return { body: i.body, title, faces: i.faces as number[], camera: i.camera as number | null, stage: i.stage as number | null, audio: i.audio as number | null, bgmStartS: i.bgmStartS as number | null,
       vocal: vocal as MmdImportPlan['songs'][number]['items'][number]['vocal'] };
   });
   const project = motionTitle(value.project);
@@ -98,12 +101,14 @@ function songPlan(value: unknown, { songs }: MmdScan, bad: BridgeFailure): MmdIm
   return { song: value.song as number, items, project };
 }
 
-/** `mmd.setMedia`'s change: some of a music and a vocal, each null or some of a file `picked` has, a finite offset and, for the vocal, a volume. */
-export function mmdMediaArg(value: unknown, picked: ReadonlyMap<string, string>): MmdMedia {
+/** `mmd.setMedia`'s change: some of a music and a vocal, each null or some of a file `picked` has, a finite offset and, for the vocal, a volume, and of
+ *  a stage, null or a file `stages` has. */
+export function mmdMediaArg(value: unknown, picked: ReadonlyMap<string, unknown>, stages: ReadonlyMap<string, unknown>): MmdMedia {
   const known = (v: unknown, keys: readonly string[]): v is Json => isObject(v) && Object.keys(v).length > 0 && Object.keys(v).every((k) => keys.includes(k));
   const track = (v: unknown, keys: readonly string[]) => v === undefined || v === null || known(v, keys)
     && (v.file === undefined || picked.has(v.file as string)) && (v.offsetS === undefined || finite(v.offsetS)) && (v.volume === undefined || isVolume(v.volume));
-  if (!known(value, ['bgm', 'vocal']) || !track(value.bgm, ['file', 'offsetS']) || !track(value.vocal, ['file', 'offsetS', 'volume'])) {
+  const stage = (v: unknown) => v === undefined || v === null || (known(v, ['file']) && stages.has(v.file as string));
+  if (!known(value, ['bgm', 'vocal', 'stage']) || !stage(value.stage) || !track(value.bgm, ['file', 'offsetS']) || !track(value.vocal, ['file', 'offsetS', 'volume'])) {
     throw new BridgeFailure('bad_args', 'mmd.setMedia');
   }
   return value as MmdMedia;

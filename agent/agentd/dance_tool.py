@@ -2,9 +2,10 @@
 
 mmd-library/
   index.json                      the songs, and those deleted
-  sources/                        each song's files once: the VMDs gzipped, the music and the vocal as they came
+  sources/                        each song's files once: the VMDs gzipped, the music and the vocal as they came, a stage's model and pictures as one ZIP
   fits/                           how each character's helper bones follow her body, learnt again when it is gone
   cache/<song>/music.wav          what the renderers read (hc_dance.h), the vocal mixed into the music; any song's folder can go and is made again when it is played
+  cache/<song>/stage.acstage      the stage behind the dance, for the renderers (import_stage); text that says why when it cannot be made
   cache/<song>/<character>@<ms>.<BAKE>/  her bake, <ms> the time of her package file; failed.json there says why there is none
 
 An import, an edit or a bake changes no character package. On success stdout ends with one JSON result line, after the progress lines of
@@ -24,6 +25,7 @@ import shutil
 import sys
 import tempfile
 import time
+import zipfile
 
 AGENTD = Path(__file__).resolve().parent
 sys.path.insert(0, str(AGENTD))  # -I leaves the script's folder off the path
@@ -38,8 +40,9 @@ from resource_store import clone_or_copy, digest
 SCHEMA = "endfield-mmd-library/v2"
 INPUTS = ("source", "morph", "camera")
 TRACKS = ("bgm", "vocal")  # a vocal lies over a bgm only; a row without the field has none
+KEPT = (*INPUTS, *TRACKS, "stage")
 FIELDS = {"id", "title", "duration_s", "created_at", "removed_at", *INPUTS, "bgm", "foot_lock", "has_face", "project"}
-BAKE_STAGES = (("read", .05), ("sample", .05), ("retarget", .6), ("write", .2), ("music", .1))
+BAKE_STAGES = (("read", .05), ("sample", .05), ("retarget", .55), ("write", .2), ("music", .1), ("stage", .05))
 BAKE = 7  # add 1 here and in dances.ts when a dance bakes to something else, and every song is made again when it is next played
 READERS = 4  # files read, checked and packed at the same time
 STALE_S = 3600  # a folder a bake left that long ago is of one that was killed
@@ -60,7 +63,7 @@ def load(library):
     doc["entries"], doc["unread"] = [], []
     for row in rows:
         readable = isinstance(row, dict) and FIELDS <= row.keys()
-        if readable: row.setdefault("vocal", None)
+        if readable: row.setdefault("vocal", None); row.setdefault("stage", None)
         doc["entries" if readable else "unread"].append(row)
     if doc["unread"]: print("mmd-library: %d entries cannot be read" % len(doc["unread"]), file=sys.stderr)
     return doc
@@ -82,7 +85,7 @@ def reclaim(library, doc):
     sources = folder_of(library) / "sources"
     # Nobody knows which files an unread row keeps.
     if doc["unread"] or not sources.is_dir(): return
-    live = {entry[key]["file"] for entry in doc["entries"] if kept(entry) for key in (*INPUTS, *TRACKS) if entry[key] is not None}
+    live = {entry[key]["file"] for entry in doc["entries"] if kept(entry) for key in KEPT if entry[key] is not None}
     for path in sources.iterdir():
         if path.name not in live and path.is_file():
             with contextlib.suppress(OSError): path.unlink()
@@ -115,6 +118,22 @@ def keep(library, path, file):
     return name
 
 
+def packed_stage(path, model, scratch):
+    """(the stage `model` of the PMX file, folder or ZIP path as one ZIP in the folder scratch, named as the library keeps it: one file for
+    one stage, whatever it came in; the pictures it goes without, as import_stage names them)."""
+    sha, partial, left_out = hashlib.sha256(), scratch / (os.urandom(6).hex() + ".zip"), []
+    try:
+        stage = content_module("import_stage"); files, _ = stage.opened(path, model)
+        with zipfile.ZipFile(partial, "w", zipfile.ZIP_DEFLATED, compresslevel=1) as archive:
+            for name, data in stage.own_files(files, model, left_out):
+                sha.update(name.encode() + b"\0" + hashlib.sha256(data).digest()); archive.writestr(name, data)
+    except ValueError as error: fail("bad_stage", error)
+    return partial.replace(scratch / (sha.hexdigest()[:24] + ".zip")), left_out
+
+
+def stage_name(model): return model.replace("\\", "/").split("/")[-1]
+
+
 def checked_music(path):
     if path.suffix.lower() not in AUDIO: fail("music_format", path.name)
     try: content_module("import_vmd").check_music(path)
@@ -144,19 +163,25 @@ def checked(dance, scratch):
 def song_key(entry):
     music, vocal = (entry[key] for key in TRACKS)
     return (tuple(entry[key] and entry[key]["file"] for key in INPUTS), music and (music["file"], music["offset_s"] or 0),
-            vocal and (vocal["file"], vocal["offset_s"] or 0, vocal["volume"]))
+            vocal and (vocal["file"], vocal["offset_s"] or 0, vocal["volume"]), entry["stage"] and entry["stage"]["file"])
 
 
 def import_songs(args):
     """Takes in the dances of the JSON file --plan: [{source, morph: [face files], camera, bgm, bgm_start, vocal, vocal_start,
-    vocal_volume, title, project, role}]; per dance its song, or why there is none."""
+    vocal_volume, stage: {path, model} as `stages` names it, title, project, role}]; per dance its song, or why there is none. One whose stage
+    does not read comes without it, and says why; one whose stage lacks pictures names them."""
     library = Library(args.library)
     paths = (*INPUTS, *TRACKS)
-    dances = [dict(row, **{key: Path(row[key]) if row[key] is not None else None for key in ("source", "camera", *TRACKS)}, morph=[Path(p) for p in row["morph"]]) for row in json.loads(args.plan.read_text("utf-8"))]
+    dances = [dict(row, **{key: Path(row[key]) if row[key] is not None else None for key in ("source", "camera", *TRACKS)}, morph=[Path(p) for p in row["morph"]],
+                   stage=row["stage"] and (row["stage"]["path"], row["stage"]["model"])) for row in json.loads(args.plan.read_text("utf-8"))]
     copy = content_module("package_copy")
     bar, results = Progress(total=len(dances), done=0), []
     bar.show("read", 0)
     with tempfile.TemporaryDirectory(prefix="agentic-complex-dances-") as scratch, ThreadPoolExecutor(READERS) as pool, locked(library):
+        stages, unread = {}, {}
+        for path, model in {dance["stage"] for dance in dances if dance["stage"]}:
+            try: stages[path, model] = packed_stage(Path(path), model, Path(scratch))
+            except Failure as error: unread[path, model] = str(error)
         doc = load(library)
         taken = {row.get("id", "").casefold() for row in (*doc["entries"], *doc["unread"]) if isinstance(row, dict)}
         active, removed, added = {}, {}, {}
@@ -169,6 +194,8 @@ def import_songs(args):
                 files = {key: info["files"][key] and dict(file=info["files"][key][0], name=dance["face_name"] if key == "morph" else dance[key].name) for key in paths}
                 if files["bgm"]: files["bgm"]["offset_s"] = dance["bgm_start"]
                 if files["vocal"]: files["vocal"].update(offset_s=dance["vocal_start"], volume=dance["vocal_volume"])
+                pack, left_out = stages.get(dance["stage"], (None, []))
+                files["stage"] = pack and dict(file=pack.name, name=stage_name(dance["stage"][1]))
                 identity = song_key(files)
                 if identity in active:
                     results.append(dict(ok=False, reason="already_imported", detail="the library has %s as %s" % (dance["source"].name, active[identity])))
@@ -178,6 +205,7 @@ def import_songs(args):
                     try:
                         for key in paths:
                             if files[key]: keep(library, dance[key], info["files"][key])
+                        if pack: keep(library, pack, (pack.name, None))
                     except (OSError, PackageError) as error:
                         reason, detail = unexpected(error)
                         results.append(dict(ok=False, reason=reason, detail=detail))
@@ -189,7 +217,7 @@ def import_songs(args):
                     active[identity] = action
                     taken.add(action.casefold())
                     results.append(dict(ok=True, id=action, title=entry["title"], duration_s=entry["duration_s"], has_bgm=entry["bgm"] is not None,
-                                        warnings=[] if info["whole"] else ["vmd_tail"]))
+                                        warnings=[] if info["whole"] else ["vmd_tail"], stage_error=unread.get(dance["stage"]), stage_left_out=left_out))
             bar.counts["done"] += 1; bar.show("read", bar.counts["done"] / len(dances))
         if added:
             doc["entries"] = [e for e in doc["entries"] if e["id"] not in added] + list(added.values())
@@ -219,7 +247,7 @@ def list_songs(args):
         if entry["removed_at"] is not None: continue
         project = entry["project"] or dict(title=None, role=None)
         track = lambda key: entry[key] and {k: v for k, v in entry[key].items() if k != "file"}
-        entries.append(dict(id=entry["id"], title=entry["title"], duration_s=entry["duration_s"], bgm=track("bgm"), vocal=track("vocal"),
+        entries.append(dict(id=entry["id"], title=entry["title"], duration_s=entry["duration_s"], bgm=track("bgm"), vocal=track("vocal"), stage=track("stage"),
                             has_camera=entry["camera"] is not None, has_face=entry["has_face"], project=project["title"], role=project["role"],
                             created_at=entry["created_at"], failed=failed.get(entry["id"], {})))
     return dict(ok=True, entries=entries)
@@ -268,6 +296,22 @@ def make_music(entry, files, output, length):
     except ValueError as error: source_failure(error, "music_unreadable")
 
 
+def make_stage(library, entry, output, scratch):
+    """The stage of entry for the renderers, made in the folder scratch. When it cannot be made, why takes its place in the file: the
+    renderers dance without it, and the preview says that it does not show."""
+    try: content_module("import_stage").write(unpacked(library, entry, "stage", scratch), output)
+    except (Failure, ValueError) as error:
+        print("mmd-library: the stage of %s: %s" % (entry["id"], error), file=sys.stderr)
+        output.write_text(str(error), encoding="utf-8")
+
+
+def place_stage(song, made, scratch):
+    """Puts the file made, None for none, where the renderers read the stage of the folder song. On Windows a file that one of them reads can be
+    moved, but neither replaced nor deleted."""
+    with contextlib.suppress(FileNotFoundError): replace(song / "stage.acstage", scratch / "stage.old")
+    if made: replace(made, song / "stage.acstage")
+
+
 def baked(library, package, action, limit, keeping=(), progress=lambda stage, fraction: None):
     """The folder the renderers read of the song action for package's character, made when there is none; the cache then takes at most limit
     bytes, but for this song and those of keeping."""
@@ -285,28 +329,33 @@ def baked(library, package, action, limit, keeping=(), progress=lambda stage, fr
             try: dance = vmd.bake_dance(package, made, action, files["source"], files["morph"], files["camera"], entry["foot_lock"], progress, fits=folder_of(library) / "fits")
             except KeyError as error: fail("missing_bones", "%s's rig cannot take MMD motion: %r" % (package.id, error))
             except ValueError as error: source_failure(error)
-            music = song / "music.wav"
+            music, stage, made_stage = song / "music.wav", song / "stage.acstage", Path(temporary) / "stage.acstage"
             if files["bgm"] and not music.is_file():
                 progress("music", 0)
                 make_music(entry, files, Path(temporary) / "music.wav", dance["length"])
+            if entry["stage"] and not stage.is_file():
+                progress("stage", 0)
+                make_stage(library, entry, made_stage, scratch)
         except Failure as error:
             write_json(folder / "failed.json", dict(reason=error.reason, detail=str(error)))
             raise
         write_json(made / "dance.json", dict(dance, music=files["bgm"] is not None))
-        size = sum(path.stat().st_size for path in (*made.iterdir(), Path(temporary) / "music.wav") if path.is_file())
+        size = sum(path.stat().st_size for path in (*made.iterdir(), Path(temporary) / "music.wav", made_stage) if path.is_file())
         trim(cache, limit - size, {action, *keeping})
         with locked(library):
-            # Meanwhile the song may have got other music, or the cache may have let its music go.
+            # Meanwhile the song may have got other music or another stage, or the cache may have let them go.
             now = live(load(library), action)
-            fresh = all(now[key] == entry[key] for key in TRACKS) and (not files["bgm"] or music.is_file() or (Path(temporary) / "music.wav").is_file())
+            fresh = (all(now[key] == entry[key] for key in (*TRACKS, "stage")) and (not files["bgm"] or music.is_file() or (Path(temporary) / "music.wav").is_file())
+                     and (not entry["stage"] or stage.is_file() or made_stage.is_file()))
             if fresh:
                 song.mkdir(exist_ok=True)
                 # Her package before this one, or why the last bake failed.
                 for old in song.glob(package.id + "@*"): drop(old)
                 if (Path(temporary) / "music.wav").is_file(): replace(Path(temporary) / "music.wav", music)
+                if made_stage.is_file(): place_stage(song, made_stage, Path(temporary))
                 os.rename(made, folder); os.utime(song)
     if not fresh: return baked(library, package, action, limit, keeping, progress)
-    progress("music", 1)
+    progress("stage", 1)
     return folder
 
 
@@ -365,16 +414,18 @@ def detail(args):
 
 
 def media(args):
-    """Gives a song other music or another vocal over it, takes one away (the music its vocal too), or moves it or makes it louder; what is not named
-    stays. Her bakes stay as long as the song has music before and after, and a renderer that plays it keeps the music it has read."""
+    """Gives a song other music, another vocal over it or another stage, takes one away (the music its vocal too), or moves the sound or makes it
+    louder; what is not named stays. Her bakes stay unless the song gets its first music or loses it, and a renderer that plays it keeps what it has read."""
     given = dict(bgm=dict(offset_s=args.bgm_start), vocal=dict(offset_s=args.vocal_start, volume=args.vocal_volume))
     if not all(value is None or math.isfinite(value) for values in given.values() for value in values.values()): fail("bad_source", "a start or a volume is no finite number")
     library, files = Library(args.library), {}
     for key in TRACKS:
         path = getattr(args, key)
         if path: checked_music(path); files[key] = path, packed(path)
-    with locked(library):
+    with tempfile.TemporaryDirectory(prefix="agentic-complex-stage-") as folder, locked(library):
+        pack, left_out = packed_stage(args.stage, args.stage_model, Path(folder)) if args.stage else (None, [])
         doc = load(library); entry = live(doc, args.action); had = entry["bgm"] is not None
+        heard = [entry[key] and dict(entry[key]) for key in TRACKS]; staged = args.no_stage or args.stage is not None
         for key in TRACKS:
             values = {name: value for name, value in given[key].items() if value is not None}
             if args.no_bgm or getattr(args, "no_" + key): entry[key] = None
@@ -384,15 +435,21 @@ def media(args):
             elif values and entry[key] is None: fail("no_source", "%s has no %s" % (args.action, key))
             elif values: entry[key].update(values)
         if entry["vocal"] and not entry["bgm"]: fail("no_source", "a vocal needs music under it")
+        if staged:
+            if pack: keep(library, pack, (pack.name, None))
+            entry["stage"] = dict(file=pack.name, name=stage_name(args.stage_model)) if pack else None
         song = folder_of(library) / "cache" / args.action
         made = next(song.glob("*/dance.json"), None)
-        if made is not None and had and entry["bgm"]:
+        if made is not None and had == (entry["bgm"] is not None):
             with tempfile.TemporaryDirectory(prefix=".baking-", dir=song.parent, ignore_cleanup_errors=True) as temporary:
-                make_music(entry, {key: unpacked(library, entry, key, Path(temporary)) for key in TRACKS}, Path(temporary) / "music.wav", read_json(made)["length"])
-                replace(Path(temporary) / "music.wav", song / "music.wav")
+                scratch = Path(temporary); mixed = entry["bgm"] and heard != [entry[key] for key in TRACKS]
+                if mixed: make_music(entry, {key: unpacked(library, entry, key, scratch) for key in TRACKS}, scratch / "music.wav", read_json(made)["length"])
+                if entry["stage"] and staged: make_stage(library, entry, scratch / "stage.acstage", scratch)
+                if mixed: replace(scratch / "music.wav", song / "music.wav")
+                if staged: place_stage(song, scratch / "stage.acstage" if entry["stage"] else None, scratch)
         elif not drop(song): fail("file_in_use", "%s is playing" % args.action)
         save(library, doc)
-    return dict(ok=True, id=entry["id"], title=entry["title"], duration_s=entry["duration_s"], has_bgm=entry["bgm"] is not None, warnings=[])
+    return dict(ok=True, id=entry["id"], title=entry["title"], duration_s=entry["duration_s"], has_bgm=entry["bgm"] is not None, warnings=[], stage_left_out=left_out)
 
 
 def rename(args):
@@ -446,7 +503,24 @@ def clean(args):
 
 
 def scan_files(args):
-    return dict(ok=True, **scan([args.source.resolve(), *(extra.resolve() for extra in args.extra)], args.unpack_to.resolve(), content_module("import_vmd").vmd_info))
+    stage = content_module("import_stage")
+    def look(source, model):
+        files, _ = stage.opened(source, model); person, room, pictures = stage.look(files, model)
+        return person, room, [(source if source.is_dir() else source.parent) / name for name in pictures]
+    return dict(ok=True, **scan([args.source.resolve(), *(extra.resolve() for extra in args.extra)], args.unpack_to.resolve(), content_module("import_vmd").vmd_info, look))
+
+
+def list_stages(args):
+    """The stages in the PMX file, folder or ZIP --source, those with room to dance in first. A PMX file picked by itself is one whatever it shows."""
+    stage, found, broken = content_module("import_stage"), [], None
+    try: files, models = stage.opened(args.source)
+    except ValueError as error: fail("no_stage" if str(error).split(":")[1] == "no_model" else "bad_stage", error)
+    for model in models:
+        try: person, room, _ = stage.look(files, model)
+        except ValueError as error: broken = error; continue
+        if not person or args.source.suffix.lower() == ".pmx": found.append((not room, model))
+    if not found: fail("bad_stage" if broken else "no_stage", broken or args.source.name)
+    return dict(ok=True, stages=[dict(path=str(args.source), model=model, name=stage_name(model)) for _, model in sorted(found)])
 
 
 def main():
@@ -463,6 +537,7 @@ def main():
         return sub
 
     command("scan", scan_files, paths=("source", "unpack-to")).add_argument("--extra", type=Path, action="append", default=[])
+    command("stages", list_stages, paths=("source",))
     command("import", import_songs, paths=("library", "plan"))
     command("list", list_songs)
     command("bake", bake, "character", "action", cache=True).add_argument("--ahead", action="store_true", help="for later: give way to other work")
@@ -474,6 +549,9 @@ def main():
         track.add_argument("--" + key, type=Path); track.add_argument("--no-" + key, action="store_true")
         sub.add_argument("--%s-start" % key, type=float)
     sub.add_argument("--vocal-volume", type=float, help="1 as the file has it")
+    behind = sub.add_mutually_exclusive_group()
+    behind.add_argument("--stage", type=Path, help="the PMX file, folder or ZIP of a stage"); behind.add_argument("--no-stage", action="store_true")
+    sub.add_argument("--stage-model", help="which model of --stage, as stages names it")
     command("rename", rename, "action", "title")
     command("remove", remove, "action")
     command("restore", restore, "action")

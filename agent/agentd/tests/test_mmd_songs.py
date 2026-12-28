@@ -19,6 +19,13 @@ def read(path):
                 camera_frames=frames)
 
 
+def look(source, model):
+    """A model file's text is `person`, `prop` or `stage`, with its picture after it, or the reason it does not read."""
+    path = source / model if source.is_dir() else source; kind, *pictures = path.read_text(encoding="utf-8").split()
+    if kind not in ("person", "prop", "stage"): raise ValueError(kind)
+    return kind == "person", kind != "prop", [path.parent / name for name in pictures]
+
+
 class MmdSongsTests(unittest.TestCase):
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory(); self.addCleanup(self.temp.cleanup)
@@ -29,7 +36,7 @@ class MmdSongsTests(unittest.TestCase):
             path = self.root / name; path.parent.mkdir(parents=True, exist_ok=True); path.write_text(held, encoding="utf-8")
 
     def scan(self, *names):
-        return mmd_songs.scan([self.root / name for name in names] or [self.root], Path(self.temp.name) / "unpacked", read)
+        return mmd_songs.scan([self.root / name for name in names] or [self.root], Path(self.temp.name) / "unpacked", read, look)
 
     def songs(self, *names):
         """{title: the names of its body, camera, face and music as suggested}"""
@@ -149,6 +156,21 @@ class MmdSongsTests(unittest.TestCase):
         self.put({"Feel/Pattern 1/dance.vmd": "body 80", "Feel/Pattern 1/a.wav": "", "Feel/Pattern 2/dance.vmd": "body 110", "Feel/Pattern 2/b.wav": "",
                   "Other/x.vmd": "body 30"})
         self.assertEqual(set(self.songs()), {"Feel · Pattern 1", "Feel · Pattern 2", "Other"})
+
+    def test_a_stage_beside_a_dance_is_suggested_and_neither_a_character_nor_a_prop_is_taken_for_one(self):
+        self.put({"Song/dance.vmd": "body 200", "Song/Stage/hall.pmx": "stage floor.png", "Song/Stage/floor.png": "", "Song/girl.pmx": "person", "Song/mic.pmx": "prop",
+                  "Song/broken.pmx": "truncated", "Song/readme.txt": ""})
+        found = self.scan(); [song] = found["songs"]
+        self.assertEqual(([s["name"] for s in song["stages"]], [m["stage"] for m in song["suggested"]["media"]]), (["hall.pmx", "mic.pmx"], [0]))
+        self.assertEqual({i["name"]: i["reason"] for i in found["ignored"]}, {"girl.pmx": "not_motion", "broken.pmx": "bad_stage", "readme.txt": "not_motion"}, "a stage uses its pictures")
+        self.put({"Song/sky.pmx": "stage"})
+        self.assertIsNone(self.scan()["songs"][0]["suggested"]["media"][0]["stage"], "which of two is the user's to say")
+
+    def test_a_stage_beside_several_songs_goes_to_the_one_its_name_speaks_of(self):
+        self.put({"Pack/orange.vmd": "body 200", "Pack/orange.wav": "", "Pack/gift.vmd": "body 200", "Pack/gift.wav": "", "Pack/gift stage.pmx": "stage",
+                  "Pack/Halls/orange stage.pmx": "stage"})
+        self.assertEqual({song["title"]: song["stages"][song["suggested"]["media"][0]["stage"]] for song in self.scan()["songs"]},
+                         {name: dict(path=str(self.root), model=model, name=model.split("/")[-1]) for name, model in (("orange", "Pack/Halls/orange stage.pmx"), ("gift", "Pack/gift stage.pmx"))})
 
     def test_an_archive_that_does_not_open_leaves_the_others(self):
         self.root.mkdir()

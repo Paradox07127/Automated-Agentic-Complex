@@ -11,6 +11,8 @@ export interface MmdEntry {
   bgm: { name: string; offsetS: number | null } | null;
   /** What is mixed over `bgm`, from an offset of its own; `volume` 1 is as the file has it. */
   vocal: { name: string; offsetS: number | null; volume: number } | null;
+  /** What stands behind her; null for none. */
+  stage: { name: string } | null;
   hasCamera: boolean;
   hasFace: boolean;
   project: string | null;
@@ -33,6 +35,9 @@ type MmdImportScanResult = { ok: true; actions: ImportedMotion[]; failed: { titl
 /** The pending scan with the picked music in the song's `audio`, `audio` the index of it there. `scan_gone`: the scan was dropped. */
 type MmdPickAudioResult = { ok: true; scan: MmdScan; audio: number } | { ok: false; reason: string; detail?: string };
 
+/** The pending scan with the picked stages in the song's `stages`, `stage` the index of the one to choose. `no_stage`: nothing picked is a stage. */
+type MmdPickScanStageResult = { ok: true; scan: MmdScan; stage: number } | { ok: false; reason: string; detail?: string };
+
 /** What one dance holds, for the MMD page's timeline and detail. */
 export interface MmdDetail {
   id: string;
@@ -51,6 +56,8 @@ export interface MmdDetail {
 type MmdDetailResult = { ok: true; detail: MmdDetail } | { ok: false; reason: string; detail?: string };
 
 type MmdPickMediaResult = { ok: true; file: string; name: string } | { ok: false; reason: string; detail?: string };
+
+type MmdPickStageResult = { ok: true; stages: { file: string; name: string }[] } | { ok: false; reason: string; detail?: string };
 
 type MmdMediaResult = { ok: true; action: ImportedMotion } | { ok: false; reason: string; detail?: string };
 
@@ -83,9 +90,13 @@ export interface MmdOps {
   dropScan(token: string): Promise<void>;
   /** Asks for music anywhere for the song `song` of the scan `token` and adds it to its `audio` once; `reason`: `cancelled` or `scan_gone`. */
   pickScanAudio(token: string, song: number): Promise<MmdPickAudioResult>;
+  /** Asks for a stage anywhere, a PMX file, ZIP or folder (`folder` as in `scan`), for the song `song` of the scan `token`. */
+  pickScanStage(token: string, song: number, folder: boolean): Promise<MmdPickScanStageResult>;
   /** Asks for music anywhere, for `setMedia`; `file` stands for it there. `reason`: `cancelled`. */
   pickMedia(): Promise<MmdPickMediaResult>;
-  /** Changes the music and the vocal of the dance `id`, its id kept: other files, or how many seconds of each come before the dance. What
+  /** `pickScanStage` for `setMedia`: the stages in what was picked, the one to choose first. */
+  pickStage(folder: boolean): Promise<MmdPickStageResult>;
+  /** Changes the music, the vocal and the stage of the dance `id`, its id kept: other files, or how many seconds of each come before the dance. What
    *  plays it goes on as it is. */
   setMedia(id: string, media: MmdMedia): Promise<MmdMediaResult>;
   rename(id: string, title: string): Promise<{ ok: true; title: string } | { ok: false; reason: string; detail?: string }>;

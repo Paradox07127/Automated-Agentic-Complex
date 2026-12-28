@@ -1,6 +1,7 @@
 import { useId } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Field, IconBtn, NumberField, Select } from '../../ui';
+import { getBridge } from '../../bridge';
+import { Field, IconBtn, Menu, NumberField, Select } from '../../ui';
 import i18next from '../../i18n';
 import { VOCAL_VOLUME_MAX } from '../../../../protocol/ui-bridge/motion.mts';
 import styles from './ImportDialog.module.css';
@@ -75,6 +76,32 @@ export function Tracks({ sound, audio, voices, onChange, onPick }: TracksProps) 
         </>
       )}
     </>
+  );
+}
+
+interface StagePickProps {
+  /** An index into `stages`, or NONE. */
+  value: string;
+  stages: { name: string }[];
+  onChange: (stage: string) => void;
+  /** Picks another: a folder when `folder`, where one panel does not take files and folders. */
+  onPick: (folder: boolean) => void;
+}
+
+/** The cell of `.media` that chooses what stands behind a dance. */
+export function StagePick({ value, stages, onChange, onPick }: StagePickProps) {
+  const { t } = useTranslation('mmd');
+  const label = t('library.stage'), other = t('import.otherStage');
+  return (
+    <div className={`${styles.audio} ${styles.stage}`}>
+      <Select label={label} prefix={label} value={value} options={[{ value: NONE, label: t('import.none') }, ...stages.map((s, i) => ({ value: String(i), label: s.name }))]} onChange={onChange} />
+      {getBridge().capabilities.filesOrFolderPicker ? <IconBtn icon="folder" label={other} size="sm" onClick={() => onPick(false)} /> : (
+        <Menu label={other} icon="folder" align="right" items={[
+          { kind: 'item', label: t('page.pickFiles'), icon: 'file', onSelect: () => onPick(false) },
+          { kind: 'item', label: t('page.pickFolder'), icon: 'folder', onSelect: () => onPick(true) },
+        ]} />
+      )}
+    </div>
   );
 }
 

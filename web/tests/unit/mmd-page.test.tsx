@@ -14,7 +14,7 @@ import { pluginsReset, setPlugins } from './plugins';
 let bridge: AgenticComplexBridge;
 const SHELL: MmdShell = { pending: null, onPick: vi.fn(), onImport: vi.fn(), sw: { phase: 'idle' }, onRetry: vi.fn(), onDismiss: vi.fn() };
 const DANCE: MmdEntry = {
-  id: 'mmd_a', title: '舞蹈甲', durationS: 12.5, bgm: { name: 'a.wav', offsetS: null }, vocal: null, hasCamera: true, hasFace: false, project: null, role: null, createdAt: '',
+  id: 'mmd_a', title: '舞蹈甲', durationS: 12.5, bgm: { name: 'a.wav', offsetS: null }, vocal: null, stage: null, hasCamera: true, hasFace: false, project: null, role: null, createdAt: '',
   failed: {},
 };
 const SAVED = { ok: true as const, action: { id: 'mmd_a', title: '舞蹈甲', format: 'vmd', durationS: 12.5, hasBgm: true, warnings: [] } };
@@ -146,7 +146,8 @@ describe('舞蹈 page', () => {
     await mount();
     await waitFor(() => expect(show).toHaveBeenLastCalledWith(expect.objectContaining({ action: 'mmd_a' })));
     const before = show.mock.calls.length;
-    await click(await screen.findByRole('button', { name: '更换音频' }));
+    await click(await screen.findByRole('button', { name: '更换音频与场景' }));
+    await click(screen.getByRole('button', { name: '选择其他音频' }));
     await click(screen.getByRole('button', { name: '保存' }));
     await waitFor(() => expect(given).toHaveBeenCalled());
     await waitFor(() => expect(show.mock.calls.length).toBeGreaterThan(before));
@@ -188,14 +189,25 @@ describe('舞蹈 page', () => {
     const read = deferred<Awaited<ReturnType<typeof bridge.mmd.list>>>();
     list.mockReturnValue(read.promise);
     const volume = () => screen.getByRole<HTMLInputElement>('spinbutton', { name: '人声音量' });
-    await click(screen.getByRole('button', { name: '更换音频' }));
-    const dialog = within(screen.getByRole('dialog', { name: '更换音频' }));
+    await click(screen.getByRole('button', { name: '更换音频与场景' }));
+    const dialog = within(screen.getByRole('dialog', { name: '更换音频与场景' }));
     fireEvent.keyDown(dialog.getByRole('spinbutton', { name: '人声音量' }), { key: 'ArrowDown' });
     await click(dialog.getByRole('button', { name: '保存' }));
     await waitFor(() => expect(control.mock.calls.map(([c]) => c)).toEqual([{ op: 'seek', at: 7 }, { op: 'resume' }]));
     expect([volume().value, volume().disabled]).toEqual(['100', true]);
     await act(async () => read.resolve({ ok: true, entries: [{ ...DANCE, vocal: { name: 'v.wav', offsetS: 1, volume: 0.95 } }] }));
     await waitFor(() => expect([volume().value, volume().disabled]).toEqual(['95', false]));
+  });
+
+  it('says on the preview that the stage behind her does not show, until a load that shows it', async () => {
+    const placed = new Set<(p: PreviewPosition | null) => void>();
+    vi.spyOn(bridge.avatar.preview, 'onPosition').mockImplementation((cb) => (placed.add(cb), () => void placed.delete(cb)));
+    await mount();
+    const at = { t: 0, duration: 12.5, playing: false, action: 'mmd_a' };
+    await act(async () => placed.forEach((cb) => cb({ ...at, stageError: 'stage.acstage: not a zip' })));
+    expect(screen.getByText('场景读不出来，请重新选择').title).toBe('stage.acstage: not a zip');
+    await act(async () => placed.forEach((cb) => cb(at)));
+    expect(screen.queryByText('场景读不出来，请重新选择')).toBeNull();
   });
 
   it('goes back to where it was when a second change comes before the preview shows the first', async () => {
@@ -230,8 +242,8 @@ describe('舞蹈 page', () => {
     await mount();
     const volume = await screen.findByRole('spinbutton', { name: '人声音量' });
     await act(async () => void (fireEvent.focus(volume), fireEvent.change(volume, { target: { value: '50' } }), fireEvent.blur(volume)));
-    await click(screen.getByRole('button', { name: '更换音频' }));
-    const dialog = within(screen.getByRole('dialog', { name: '更换音频' }));
+    await click(screen.getByRole('button', { name: '更换音频与场景' }));
+    const dialog = within(screen.getByRole('dialog', { name: '更换音频与场景' }));
     expect(dialog.getByRole<HTMLInputElement>('spinbutton', { name: '人声音量' }).value).toBe('50');
     fireEvent.change(dialog.getByRole('textbox', { name: '人声偏移' }), { target: { value: '2' } });
     await click(dialog.getByRole('button', { name: '保存' }));

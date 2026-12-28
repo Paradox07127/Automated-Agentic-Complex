@@ -60,6 +60,10 @@ export interface ImportedMotion {
   hasBgm: boolean;
   format: string;
   warnings: string[];
+  /** Why a dance came without the stage chosen for it: what the tool says of the stage. */
+  stageError?: string;
+  /** The pictures the stage chosen for a dance goes without: `missing_texture:<name>`, `image_format:<name>`. */
+  stageLeftOut?: string[];
 }
 
 /** A motion's import: on success the avatar loads again with the action.

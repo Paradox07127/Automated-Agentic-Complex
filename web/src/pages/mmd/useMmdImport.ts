@@ -1,14 +1,17 @@
 import { useEffect, useRef, useState } from 'react';
 import { getBridge, type ImportedMotion } from '../../bridge';
 import { motionImportReason, rawReason } from '../../features/character/labels';
+import { leftOutGroups } from '../character/importText';
 import type { MmdImportPlan, MmdMedia, MmdScan } from '../../../../protocol/ui-bridge/motion.mts';
 import i18next from '../../i18n';
 import { shellReason } from '../../domain/errorText';
+import { toast } from '../../shell/toast';
 
 /** Dances left out for one reason: `raw` is the tool's own text. */
 interface Missed { text: string; raw: string | undefined }
 
-export interface ImportNote { ok: boolean; text: string; missed?: Missed[] }
+/** `pictures`: those a stage goes without, by name. */
+export interface ImportNote { ok: boolean; text: string; missed?: Missed[]; pictures?: string }
 
 interface MmdImport {
   running: boolean;
@@ -26,19 +29,39 @@ interface MmdImport {
   pickAudio: (song: number) => Promise<number | null>;
   /** Music picked anywhere, for `setMedia`; null when none was picked. */
   pickMedia: () => Promise<{ file: string; name: string } | null>;
+  /** Adds the stages in what is picked anywhere to the pending scan; the index of the one to choose in the song's `stages`, null when none was added. */
+  pickScanStage: (song: number, folder: boolean) => Promise<number | null>;
+  /** The stages in what is picked anywhere, for `setMedia`, the one to choose first. */
+  pickStage: (folder: boolean) => Promise<{ file: string; name: string }[]>;
   setMedia: (id: string, media: MmdMedia) => Promise<unknown>;
 }
+
+type NoteKey = 'importFailed' | 'parseFailed' | 'audioFailed' | 'mediaFailed';
 
 /** Dances named in a line; more are counted. */
 const NAMED = 3;
 
 const quoted = (actions: { title: string }[]) => actions.map((a) => i18next.t('mmd:note.quoted', { title: a.title })).join('');
+/** `actions` named in a line, and more only told of. */
+const some = (actions: ImportedMotion[]) => quoted(actions.slice(0, NAMED)) + (actions.length > NAMED ? '…' : '');
+
+/** The pictures the stages of `actions` go without: a sentence, and their names; nothing when they have them all. */
+const lostPictures = (actions: ImportedMotion[]) => {
+  const plain = actions.filter((a) => a.stageLeftOut?.length), codes = [...new Set(plain.flatMap((a) => a.stageLeftOut!))];
+  return codes.length > 0 && {
+    said: i18next.t('mmd:note.stagePictures', { titles: some(plain), count: codes.length }),
+    pictures: leftOutGroups(codes).map(({ what, names }) => i18next.t('mmd:note.missedNames', { titles: what, reason: names })).join('\n'),
+  };
+};
+
 const importedText = (actions: ImportedMotion[]) => {
   const n = actions.reduce((sum, a) => sum + a.warnings.length, 0);
   const faceless = actions.filter((a) => a.warnings.includes('face_budget'));
-  if (actions.length > NAMED) return i18next.t('mmd:note.importedCount', { count: actions.length });
+  const bare = actions.filter((a) => a.stageError !== undefined);
+  const stageless = bare.length === 0 ? '' : i18next.t('mmd:note.stageUnreadable', { titles: some(bare) });
+  if (actions.length > NAMED) return i18next.t('mmd:note.importedCount', { count: actions.length }) + stageless;
   return (n ? i18next.t('mmd:note.importedHints', { titles: quoted(actions), count: n }) : i18next.t('mmd:note.imported', { titles: quoted(actions) }))
-    + (faceless.length > 0 ? i18next.t('mmd:note.faceTooLarge', { titles: quoted(faceless) }) : '');
+    + (faceless.length > 0 ? i18next.t('mmd:note.faceTooLarge', { titles: quoted(faceless) }) : '') + stageless;
 };
 
 /** The failures of an import by reason and the tool's text: a full library leaves many dances out for one. */
@@ -53,7 +76,7 @@ const missedOf = (failed: { title: string; reason: string; detail: string }[]): 
   return [...by.values()].map(({ titles, reason, raw }) => ({ text: i18next.t('mmd:note.missedNames', { titles: quoted(titles), reason }), raw }));
 };
 
-/** One scan, import or change of music at a time; `onImported` runs once the avatar is back, with the dances an import added (none after `setMedia`, which ends
+/** One scan, import or change of music and stage at a time; `onImported` runs once the avatar is back, with the dances an import added (none after `setMedia`, which ends
  *  when it does). */
 export function useMmdImport(onImported: (added: ImportedMotion[]) => unknown): MmdImport {
   const [running, setRunning] = useState(false);
@@ -63,9 +86,9 @@ export function useMmdImport(onImported: (added: ImportedMotion[]) => unknown): 
   const scans = useRef(0);
   const scanning = useRef(false);
   const [stopping, setStopping] = useState(false);
-  const failed = (reason: string, key: 'importFailed' | 'parseFailed' | 'audioFailed', raw?: string) =>
+  const failed = (reason: string, key: NoteKey, raw?: string) =>
     setNote({ ok: false, text: i18next.t(`mmd:note.${key}`, { reason }), ...(raw !== undefined && { missed: [{ text: '', raw }] }) });
-  const refused = (r: { reason: string; detail?: string }, key: 'importFailed' | 'parseFailed' | 'audioFailed') => {
+  const refused = (r: { reason: string; detail?: string }, key: NoteKey) => {
     const words = motionImportReason(r.reason, r.detail);
     failed(words, key, rawReason(r.reason, r.detail, words));
   };
@@ -122,14 +145,16 @@ export function useMmdImport(onImported: (added: ImportedMotion[]) => unknown): 
           if (r.actions.length > 0) onImported(r.actions);
           const [only] = r.failed;
           if (only && r.failed.length === 1 && r.actions.length === 0 && r.left === 0) return refused(only, 'importFailed');
+          const lost = lostPictures(r.actions);
           setNote({
             ok: r.failed.length === 0 && r.left === 0,
             text: [
-              r.actions.length > 0 && importedText(r.actions),
+              r.actions.length > 0 && importedText(r.actions) + (lost ? lost.said : ''),
               r.failed.length > 0 && i18next.t('mmd:note.missed', { count: r.failed.length }),
               r.left > 0 && i18next.t('mmd:note.stopped', { count: r.left }),
             ].filter(Boolean).join(i18next.t('mmd:note.join')),
-            missed: missedOf(r.failed),
+            missed: r.failed.length > 0 ? missedOf(r.failed) : [...new Set(r.actions.flatMap((a) => a.stageError ?? []))].slice(0, 1).map((raw) => ({ text: '', raw })),
+            ...(lost && { pictures: lost.pictures }),
           });
         },
         (e: unknown) => {
@@ -181,6 +206,23 @@ export function useMmdImport(onImported: (added: ImportedMotion[]) => unknown): 
     return null;
   };
 
+  /** `pick`'s answer, or null after a notice over the open dialog of why there is none. */
+  const stageOf = async <T extends { ok: true }>(pick: Promise<T | { ok: false; reason: string; detail?: string }>): Promise<T | null> => {
+    const r = await pick.catch((e: unknown) => ({ ok: false as const, reason: 'failed', detail: shellReason(e) }));
+    if (r.ok) return r;
+    if (r.reason !== 'cancelled') toast(motionImportReason(r.reason, r.detail), { severity: 'danger' });
+    return null;
+  };
+
+  const pickScanStage = async (song: number, folder: boolean): Promise<number | null> => {
+    const { token } = pending!;
+    const r = await stageOf(getBridge().mmd.pickScanStage(token, song, folder));
+    if (r) setPending((p) => (p?.token === token ? { token, scan: r.scan } : p));
+    return r && r.stage;
+  };
+
+  const pickStage = async (folder: boolean) => (await stageOf(getBridge().mmd.pickStage(folder)))?.stages ?? [];
+
   const setMedia = (id: string, media: MmdMedia) => {
     setRunning(true);
     setNote(null);
@@ -190,17 +232,18 @@ export function useMmdImport(onImported: (added: ImportedMotion[]) => unknown): 
         (r) => {
           setRunning(false);
           if (r.ok) {
-            setNote({ ok: true, text: i18next.t(media.bgm === null ? 'mmd:note.audioRemoved' : 'mmd:note.audioChanged', { title: r.action.title }) });
+            const lost = lostPictures([r.action]);
+            setNote({ ok: true, text: i18next.t('mmd:note.mediaSaved', { title: r.action.title }) + (lost ? lost.said : ''), ...(lost && { pictures: lost.pictures }) });
             return onImported([]);
           }
-          if (r.reason !== 'cancelled') refused(r, 'audioFailed');
+          if (r.reason !== 'cancelled') refused(r, 'mediaFailed');
         },
         (e: unknown) => {
           setRunning(false);
-          failed(shellReason(e), 'audioFailed');
+          failed(shellReason(e), 'mediaFailed');
         },
       );
   };
 
-  return { running, note, pending, scan, confirm, cancel, stop, stopping, pickAudio, pickMedia, setMedia };
+  return { running, note, pending, scan, confirm, cancel, stop, stopping, pickAudio, pickMedia, pickScanStage, pickStage, setMedia };
 }

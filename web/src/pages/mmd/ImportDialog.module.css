@@ -157,6 +157,15 @@
   min-width: 0;
 }
 
+/* The names of stages are long: a line of its own, but beside a camera that has no lip sync next to it. */
+.stage {
+  grid-column: 1 / -1;
+}
+
+.media > [data-stub='Select']:first-child + .stage {
+  grid-column: auto;
+}
+
 .offset {
   display: flex;
   align-items: center;

@@ -39,6 +39,7 @@ export function Status({ line, end }: StatusProps) {
             </Fold>
           )
         )}
+        {line.pictures && <code className={`${styles.raw} ${styles.pictures}`}>{line.pictures}</code>}
       </div>
     );
   return (

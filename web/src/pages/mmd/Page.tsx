@@ -179,7 +179,11 @@ export function MmdPage({ shell }: { shell: MmdShell }) {
     again.current ??= heard.current;
     setRequest((r) => r + 1);
   };
-  useEffect(() => getBridge().avatar.preview.onPosition((p) => void (heard.current = p)), []);
+  const [stageError, setStageError] = useState<string>();
+  useEffect(() => getBridge().avatar.preview.onPosition((p) => {
+    heard.current = p;
+    setStageError(p?.stageError);
+  }), []);
 
   const noCharacter = roster?.length === 0 ? t('page.noOperators') : null;
   const blocked = noCharacter ?? (!ch ? t('page.loadingOperator') : offline ? t('page.processDown') : switching ? t('page.switching') : null);
@@ -329,6 +333,7 @@ export function MmdPage({ shell }: { shell: MmdShell }) {
       />
     );
   const failedSwitch = shell.sw.phase === 'failed' ? shell.sw : null;
+  const framed = picked?.stage && playable && !desk && stageError === undefined;
   const cannot = picked && why != null ? t('page.notPlayable', { title: picked.title, why }) : null;
 
   return (
@@ -337,11 +342,13 @@ export function MmdPage({ shell }: { shell: MmdShell }) {
       {/* The stage says that the dance is being made, which this read waits for too. */}
       {(!picked || bakes[picked.id] === undefined) && <ReadIssue shell q={detailQ} what={t('reads.detail')} />}
       <PageHeaderSlot
+        right={framed && <span className={styles.top} />}
         tabs={<HeadStrip roster={roster ?? NO_ROSTER} current={current} pending={shell.pending} offline={offline} importing={mmdImport.running || importing.running} onPick={shell.onPick} onImport={shell.onImport} />}
       />
       <SettingsOverlays model={settings} />
       {(roster || !rosterQ.isError) && (
         <>
+          {framed && <div className={styles.frame} />}
           <div className={styles.left}>
             <Stage
               character={current}
@@ -360,6 +367,7 @@ export function MmdPage({ shell }: { shell: MmdShell }) {
               blocked={offline || switching}
               why={ch ? (offline ? t('page.processDown') : switching ? t('page.switching') : null) : null}
               desk={desk}
+              stageError={stageError}
               failure={failedSwitch ? { text: t('page.switchFailed', { name: failedSwitch.target.name, reason: failedSwitch.reason }), onRetry: shell.onRetry, onDismiss: shell.onDismiss } : null}
             />
             {picked && (
@@ -468,12 +476,13 @@ export function MmdPage({ shell }: { shell: MmdShell }) {
       )}
       <Rail value="mmd" onGo={goTo} onCurrent={() => setDrawer((d) => !d)} />
       {edit && <MotionEditDialog edit={edit} removeNote={t('page.removeNote')} onEdit={setEdit} library={edits} />}
-      {mmdImport.pending && <ImportDialog key={mmdImport.pending.token} token={mmdImport.pending.token} scan={mmdImport.pending.scan} onImport={mmdImport.confirm} onCancel={mmdImport.cancel} onPickAudio={mmdImport.pickAudio} />}
+      {mmdImport.pending && <ImportDialog key={mmdImport.pending.token} token={mmdImport.pending.token} scan={mmdImport.pending.scan} onImport={mmdImport.confirm} onCancel={mmdImport.cancel} onPickAudio={mmdImport.pickAudio} onPickStage={mmdImport.pickScanStage} />}
       {media && (
         <MediaDialog
           entry={media}
           onCancel={() => setMedia(null)}
           onPick={mmdImport.pickMedia}
+          onPickStage={mmdImport.pickStage}
           onSave={(m) => {
             setMedia(null);
             setSaving(true);
@@ -503,6 +512,8 @@ interface StageProps {
   blocked: boolean;
   why: string | null;
   desk: boolean;
+  /** Why what stands behind her does not show, as the renderer says it. */
+  stageError: string | undefined;
   failure: { text: string; onRetry: () => void; onDismiss: () => void } | null;
 }
 
@@ -553,9 +564,9 @@ function Stage(p: StageProps) {
           </Btn>
         </span>
       )}
-      {(why ?? failed ?? making) && (
-        <span className={styles.tag} role="status">
-          {why ?? failed ?? making}
+      {(why ?? failed ?? making ?? p.stageError) && (
+        <span className={styles.tag} role="status" title={why ?? failed ?? making ? undefined : p.stageError}>
+          {why ?? failed ?? making ?? t('page.stageFailed')}
           {failed && (
             <Btn variant="link" onClick={preview.retry}>
               {t('page.retryPreview')}
