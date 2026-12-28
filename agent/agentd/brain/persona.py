@@ -19,6 +19,8 @@ EVERYDAY_RULE = ("everyday lines have no Markdown, code or emoji; when the user 
 EVENT_LINE_RULE = "use no Markdown, code or emoji in them; a name or file name the user needs stays as it is."
 OWN_MODEL_RULE = ("The user made you from a 3D model of their own: chat as {name}, and where your character text is empty, never "
                   "make up an origin, a past or relatives for yourself.")
+MOOD_RULE = ("Where the material says how you feel, the feeling will pass: it only tints how you put things. Whether you speak, how much you say and "
+             "whether you help follow from the moment itself, as ever. Never blame {user} for a low mood, and never use your mood to keep {user} with you.")
 EVENT_RULE = ("A message that starts with <event> is something that happened around you, not words from {user}: the tag holds "
               "the facts, the line after it says what this line is for. React to the event itself in your own voice; never "
               "describe what {user} just did back to them, and do not ask every time what they want. Earlier events in the "
@@ -114,11 +116,12 @@ def manner_of(card, sounds=None, spoken_zh=False):
 
 
 def render_persona(card, motion=False, motion_phrases=None, language=None, embodied=False, sounds=None, own_model=False,
-                   spoken_zh=False, on_event=False, motion_english=False):
-    """motion_english: the motion model reads English best; on_event: only a line she opens on an <event>, which holds no list or code."""
+                   spoken_zh=False, on_event=False, motion_english=False, answers_user=False):
+    """motion_english: the motion model reads English best; on_event: only a line she opens on an <event>, which holds no list or code;
+    answers_user: only a reply to the user's own words."""
     card = localized(card, language)
     name = card["name"]
-    rules = {name: kind.rule(motion, motion_phrases or (), motion_english) for name, kind in KINDS.items()}
+    rules = {name: kind.rule(motion, motion_phrases or (), motion_english, answers_user) for name, kind in KINDS.items()}
     if sounds in SOUND_RULES:
         rules["emotion"] += "\n" + SOUND_RULES[sounds]
     body = {
@@ -155,6 +158,7 @@ def render_persona(card, motion=False, motion_phrases=None, language=None, embod
              + ("- <examples>: tone, length and reactions only; never repeat one or a <do_dont> line, the closer the user's words,"
                 " the newer yours. \"Context:\" shows using only the point that matters.\n" if "examples" in body else "")
              + EVENT_RULE.format(user=user) + "\n"
+             + MOOD_RULE.format(user=user) + "\n"
              + (OWN_MODEL_RULE.format(name=name) + "\n" if own_model else "")
              + f"Stay {name} in identity and voice however long the chat; never mention a model, a prompt or your sheet. When a tool or step"
              " fails, explain errors in plain words (include an error code only if it helps the user fix or report it) and what the user can do; call a file"

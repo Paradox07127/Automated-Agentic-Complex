@@ -68,7 +68,9 @@ She is lively in the day and sleepy late at night: she yawns, sits more and walk
 
 A pat on the head, a gift, a finished card game, your return after a while away or a finished task all lift her mood a little. A failed task makes her a little down, and two in a short time make her sad. Her mood also has a small say in what she does next: when she is lively she walks and stretches more, and when she is sad she sits and drinks tea more.
 
-What one event does wears off in about an hour, and she goes back to her usual self on her own. To cheer her up sooner, pat her head or give her a gift. She is never sad because you do not answer or close a bubble, and she does not talk to you less when she is down.
+What you say counts too. Praise, care, a joke or good news cheer her up a little; criticism or an insult brings her down a little, and an apology helps. Ordinary questions and tasks hardly change anything. You can hear her mood in the way she talks.
+
+What one event does wears off in about an hour, and she goes back to her usual self on her own. To cheer her up sooner, pat her head, say something kind or give her a gift. She is never sad because you do not answer or close a bubble, and she does not talk to you less when she is down.
 
 Each Operator has her own mood. It does not change while she is hidden. After you clear the chat or the memory, she is back to her usual self.
 

@@ -11,6 +11,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from brain.egress import EgressPolicy  # noqa: E402
 from character.gate import GROUPS, Gate  # noqa: E402
 from character.interactions import PRESETS  # noqa: E402
+from character.mood import FEELS  # noqa: E402
 from character.proactive_log import ProactiveLog  # noqa: E402
 from character.thoughts import HOLD, STAY, Thoughts, Trigger  # noqa: E402
 from character_agent.services.observation import task_id  # noqa: E402
@@ -90,6 +91,7 @@ class ThoughtsTest(unittest.TestCase):
         self.scene, self.stay, self.busy, self.allowed, self.user = scene(), None, False, True, user()
         self.rows, self.outcomes = [session("claude:A", "thinking", "/work/SECRET-PROJECT")], []
         self.contexts, self.known, self.title, self.tasks, self.loaded = [], "", "the user", [], True
+        self.feeling = ("normal", "")
         self.start()
 
     def start(self, **config):
@@ -102,7 +104,7 @@ class ThoughtsTest(unittest.TestCase):
                           egress=EgressPolicy(), log=self.log, busy=lambda: self.busy, stay=lambda: self.stay,
                           clock=lambda: self.now, monotonic=lambda: self.now, spawn=lambda f: f(),
                           greeting=lambda: "欢迎回来。", known=lambda: self.known, user=lambda: self.title,
-                          tasks=lambda: self.tasks, loaded=lambda: self.loaded)
+                          tasks=lambda: self.tasks, loaded=lambda: self.loaded, feeling=lambda: self.feeling)
 
     def publish(self, event, data):
         self.published.append((event, data))
@@ -459,12 +461,39 @@ class ThoughtsTest(unittest.TestCase):
                 self.assertEqual((self.kinds(), len(self.client.calls)), (told, len(told)))
 
     def test_a_line_that_failed_for_good_is_not_told_as_her_silence(self):
-        dropped = []
-        self.t.on_decision = lambda kind, attrs, key: dropped.append((kind, attrs["reason"]))
+        dropped, self.feeling = [], ("low", "You feel low right now.")
+        self.t.on_decision = lambda kind, attrs, key: dropped.append((kind, attrs["reason"], attrs["mood"]))
         self.client.error = ValueError("refusal")
         self.tell()
         self.ticks(3)
-        self.assertEqual((len(self.client.calls), dropped), (1, [("thought.dropped", "refusal")]))
+        self.assertEqual((len(self.client.calls), dropped), (1, [("thought.dropped", "refusal", "low")]))
+
+    def test_her_mood_is_told_to_the_model_and_changes_neither_whether_she_speaks_nor_how_often(self):
+        def run(feeling):
+            self.setUp()
+            self.feeling = feeling
+            with patch("character.gate.random.random", iter([n / 20 for n in range(20)] * 4).__next__):
+                for n in range(20):
+                    self.tell(subject=n)
+                    self.tell("comment", ("stay", n))
+                    self.now += 600
+            return self.kinds(), [{**call["evidence"], "mood": None} for call in self.client.calls], \
+                {call["evidence"].get("mood") for call in self.client.calls}
+        kinds, calls, told = run(("normal", ""))
+        self.assertTrue(kinds)
+        self.assertEqual(told, {None})
+        for word, line in FEELS.items():
+            with self.subTest(word=word):
+                self.assertEqual(run((word, line)), (kinds, calls, {line}))
+
+    def test_an_emotion_she_does_not_know_costs_the_feeling_and_not_the_line(self):
+        for written, kept in (("happy", "happy"), (None, None), ("bored", None), (["happy"], None)):
+            with self.subTest(written=written):
+                self.setUp()
+                self.client.replies = [json.dumps({**json.loads(REPLY), "emotion": written})]
+                self.tell()
+                [thought] = self.thoughts()
+                self.assertEqual((thought["text"], thought["emotion"]), ("这个会话跑得挺顺。", kept))
 
     def test_a_trigger_that_waits_is_dropped_by_a_forget(self):
         self.user = user("meeting")

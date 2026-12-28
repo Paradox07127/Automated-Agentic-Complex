@@ -281,6 +281,8 @@ def assemble_turn_context(controller, server, trace, text, wait, refused, turn_s
             parts.append(egress.observed(seen))
         used += [('observation_task', t['id']) for t in tasks]
     knowledge.saw = knowledge.saw or bool(used)
+    if feeling := server.mood.feeling()[1]:
+        parts.append(feeling)
     if local_time_line:
         parts.append(local_time_line)
     context = "\n".join(parts)
@@ -314,7 +316,7 @@ def build_turn_prompts(controller, server, trace, text, wait, refused, turn_star
     if setting != "harness":
         system += "\n" + SYSTEM_RULE
     sheet = lambda card, **said: render_persona(card, motion, phrases, embodied=embodied, own_model=own_model,  # noqa: E731
-                                                on_event=mode == "embodied_only",
+                                                on_event=mode == "embodied_only", answers_user=source in ("text", "voice"),
                                                 motion_english=motion is True and server.motion.settings.model != "ardy", **said)
     used = catchphrases_in(card, [turn[1]["content"] for turn in history[-CATCHPHRASE_REPLIES:]])
     on_event = [turn[0]["content"].startswith("<event ") for turn in history]

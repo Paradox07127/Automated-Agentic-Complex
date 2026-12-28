@@ -51,7 +51,8 @@ def start_thoughts(server):
                                known=lambda: server.character_agent.knowledge().known(),
                                tasks=lambda: server.character_agent.observations.tasks(),
                                loaded=lambda: server.character is not None,
-                               chat=lambda: server.history.exchanges(server.character, CHAT_TURNS))
+                               chat=lambda: server.history.exchanges(server.character, CHAT_TURNS),
+                               feeling=server.mood.feeling)
     server.thoughts.on_decision = server._decision
     server.signals = Signals(server.gate, server.thoughts, server.registry, sessions=server.sessions,
                              presence=lambda: server.user_now.snapshot()["presence"],

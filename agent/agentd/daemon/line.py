@@ -7,7 +7,7 @@ import time
 from dataclasses import dataclass
 
 from brain.language import SUPPORTED, mismatch
-from brain.markers import MarkerStream, Unsounded, unsounded
+from brain.markers import CHAT, MarkerStream, Unsounded, unfelt, unsounded
 from brain.persona import recorded
 from character.binding import effective, motion_service_available
 from character.moment import RESULT
@@ -96,6 +96,8 @@ class Line(threading.Event):
         self.conversation_id = None
         self.shown = None  # of text, as in Message
         self.took_up = None  # turn_id of the user's message before, which this line answers too
+        self.felt = source not in ("text", "voice")  # her mood took what the user said, or this answers nothing they said
+        self.said_beside = False  # the user has said more, which a side line answers: past its first step its model may speak of that
         self.running = None  # what a page that opens now shows of the turn
         self.forgotten = False  # its conversation was deleted before it ended
         self.answer = None  # the StreamedReply its run writes to
@@ -473,6 +475,8 @@ class Line(threading.Event):
                     self.word_at = time.monotonic()
                     raw.append(delta)
                     piece, at, at_felt = _marked(markers, delta) if scripted is None else ((delta, [], []), [], [])
+                    if markers.felt and (not self.said_beside or prepared.opening):
+                        self._feel(markers.felt)
                     if self.quiet:
                         piece, at, at_felt = (piece[0], [], []), [], []
                     seen = shown_text.feed(piece[0])
@@ -500,7 +504,7 @@ class Line(threading.Event):
                     show(seen)
                     if time.monotonic() - progressed >= PROGRESS_GAP:
                         progressed = time.monotonic()
-                        self._record_progress(unsounded("".join(spoken)).strip(), "".join(raw))
+                        self._record_progress(unsounded("".join(spoken)).strip(), unfelt("".join(raw)))
             except Exception as e:
                 error = str(e) if isinstance(e, ModelError) else getattr(e, "code", None) or type(e).__name__
                 self.detail = failure_detail((getattr(e, "failure", None) or {}).get("detail") or getattr(e, "detail", None))
@@ -533,7 +537,7 @@ class Line(threading.Event):
             if self.facts and words and line_id not in daemon._erased:
                 daemon.memory.record_uses([(fact_id, version) for fact_id, (version, fact) in self.facts.items() if mentions(words, fact)],
                                           line_id, "mentioned")
-            self._record(words, state, started_at, words if user_cut else "".join(raw), cut=user_cut)
+            self._record(words, state, started_at, words if user_cut else unfelt("".join(raw)), cut=user_cut)
             for dropped in markers.dropped:
                 daemon._step(trace, "marker.dropped", new_span_id(), attrs=dropped)
             daemon._step(trace, "line.parsed", new_span_id(), texts={"text": words},
@@ -566,6 +570,16 @@ class Line(threading.Event):
             if shown is not None:
                 daemon._text_line(line_id, generation, trace["trace_id"], shown)
             trace["done"] = True
+
+    def _feel(self, felt):
+        """Her mood takes what the user said, once; only as talk when she wrote those words for a button or a plug-in did."""
+        daemon, trace = self.daemon, self.trace
+        if self.felt:
+            return
+        self.felt = True
+        if trace["character_id"] == daemon.character and daemon._traced(trace):
+            own = self.shown is None and not trace.get("plugin") and not trace.get("question")
+            daemon.mood.felt(*(felt if own else CHAT), told=trace["remember"])
 
     def _heard_of(self, words):
         """The user begins to hear or to read it."""
@@ -630,6 +644,8 @@ class Line(threading.Event):
         daemon, trace = self.daemon, self.trace
         try:
             self.end_glance("line_ended")
+            if trace.get("begun") or self.spoken:  # else her model never had the words
+                self._feel(CHAT)
             state = self.state or ("cancelled" if self.is_set() else "failed")
             if state == "completed" and self.waiting_user:
                 state = "waiting_user"

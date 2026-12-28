@@ -602,6 +602,8 @@ class _Run:
         if event.get('item_id'):
             self.items.take(event)
         kind = event.get("type")
+        if (kind == "tool_started" or event.get("kind") == "tool_call") and (answer := getattr(self.cancel, 'answer', None)) is not None:
+            answer.worked()
         if kind == "network":
             self.emit("reconnected" if event["ok"] else "reconnecting")
         elif kind == "waiting_for_agents":

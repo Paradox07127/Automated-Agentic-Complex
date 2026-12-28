@@ -452,7 +452,7 @@ class AnnounceMixin:
                 self._voice_announcement(item["seq"], announcement["headline"], kind)
         return True
 
-    def _voice_announcement(self, seq, headline, kind):
+    def _voice_announcement(self, seq, headline, kind, emotion=None):
         """The utterance that says it; None when it stays text."""
         language = TEXT_LANGUAGES[self.word_language()]
         if not self.voice.voiced() or not self._speaks(language):
@@ -460,7 +460,9 @@ class AnnounceMixin:
         relay, utterance = self._begin_utterance(f"announce-{seq}", self.turn_generation, None, "clause_end")
         if relay is None:
             return self._text_announcement(seq, headline, kind)
-        self._speaking = relay.add_clause(utterance, headline, text_language=language)
+        self._speaking = relay.add_clause(utterance, headline, text_language=language, emotion=emotion)
+        if emotion is not None and self._speaking is not None:
+            self._clause_intent(f"announce-{seq}", "none", emotion, self.turn_generation, new_trace_id(), relay.clause_ref(self._speaking))
         relay.end_utterance(utterance)
         return utterance
 
@@ -469,9 +471,13 @@ class AnnounceMixin:
         if kind != "reminder_due" or not self.avatar["visible"] or self.spatial.dancing() \
                 or self.spatial.at_table() or self.registry.front()["current"] != "idle":
             return
+        self._act_text(seq, headline, "greet", None)
+
+    def _act_text(self, seq, headline, intent, emotion):
+        """Her face and body go with words that are only shown."""
         line_id, generation, trace_id = f"announce-{seq}", self.turn_generation, new_trace_id()
         self._text_line(line_id, generation, trace_id)
-        self._clause_intent(line_id, "greet", None, generation, trace_id, None)
+        self._clause_intent(line_id, intent, emotion, generation, trace_id, None)
         self._text_line(line_id, generation, trace_id, min(TEXT_HOLD_MAX_MS, TEXT_HOLD_MS * len(headline)))
 
     def tell_cut_off(self):

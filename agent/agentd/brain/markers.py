@@ -10,6 +10,12 @@ INTENTS = {"none", "idle", "listen", "think", "greet", "acknowledge", "explain",
 # shared with the renderer's face
 EMOTIONS = {"happy", "sad", "angry", "surprised", "afraid", "shy", "worried", "puzzled", "serious", "confident",
             "sulky", "disdain", "hurt", "sleepy", "calm"}
+# what a message of the user's may do to her: the kinds of character.mood.EVENTS that only words bring
+FELT = {"praise": "they praise or thank you", "affection": "they care for you or comfort you", "play": "they joke or play with you",
+        "good_news": "they share something good that happened to them", "confide": "they tell you what troubles them",
+        "apology": "they apologize to you", "complaint": "they criticize you or are unhappy with what you did",
+        "insult": "they swear at you or belittle you"}
+CHAT = ("chat", 1)  # what any other message is
 # Longest bracket run treated as a possible marker; longer ones are plain text.
 MAX_MARKER = 64
 MOTION_PARTS, MOTION_TOTAL = 3, 10  # motions of one marker and the seconds they may last together
@@ -31,6 +37,11 @@ POINT_RULE = ("When this turn's material holds the user's window as its controls
               "user where something is: put [point:#number] at the start of the sentence that talks about it, the number "
               "being the one that starts that control's line. At most 6 per reply, and none when you are not sure which "
               "line it is; without such a window in the material, write no [point:] marker.")
+FELT_RULE = ("When the user's message does something to you, put one marker [felt:kind|strength] right after the intent marker, before any "
+             "other: [felt:praise|1] shows the format. The kind is one of: " + "; ".join(f"{kind} ({what})" for kind, what in FELT.items())
+             + ". The strength is 1 ordinary, 2 clear or 3 strong. It says what this message does to you, not how you feel now and not the tone "
+             "of your reply; judge this message alone, whatever your earlier replies carried. Questions, requests, small talk, words the user "
+             "quotes or passes on and what they say about anyone or anything else do nothing to you: write none, and none when you are not sure.")
 MOTION_RULE = ("You also have a body on the desktop: a marker [motion:what you do|seconds] makes your whole body act, "
                "e.g. [motion:thinks with a hand on the chin|3] (this shows the format; pick the act from this "
                "line's feeling). " + _SPARING + "Write what a silent video of you would show, as its caption: one or two simple "
@@ -62,7 +73,12 @@ def _motions(value):
         return found
 
 
-def _motion_rule(motion, phrases, english):
+def _felt(value):
+    kind, _, strength = value.partition("|")
+    return (kind, int(strength)) if kind in FELT and strength in ("1", "2", "3") else None
+
+
+def _motion_rule(motion, phrases, english, _):
     if not motion or motion == "game" and not phrases:
         return ""
     known = "; ".join(phrases)
@@ -74,11 +90,12 @@ def _motion_rule(motion, phrases, english):
     return rule + (MOTION_SIT if "sits down" in phrases else "")
 
 
-# rule: render_persona's (motion, motion_phrases, motion_english) -> the prompt's rule, "" while the feature is off;
+# rule: render_persona's (motion, motion_phrases, motion_english, answers_user) -> the prompt's rule, "" while the feature is off;
 # read: the text after "name:" -> its value, None for a marker to drop; refusal: what the trace calls a dropped one.
 Kind = namedtuple("Kind", "rule read refusal limit", defaults=("invalid", MAX_MARKER))
 KINDS = {  # in the order of their rules in the prompt
     "intent": Kind(lambda *_: INTENT_RULE, lambda name: name if name in INTENTS else None, "unknown"),
+    "felt": Kind(lambda *given: FELT_RULE if given[-1] else "", _felt),
     "emotion": Kind(lambda *_: EMOTION_RULE, lambda name: name if name in EMOTIONS else None, "unknown"),
     "motion": Kind(_motion_rule, _motions, limit=200 * MOTION_PARTS),
     "point": Kind(lambda *_: POINT_RULE, lambda element: element[1:] if _ELEMENT.match(element) else None),
@@ -91,6 +108,10 @@ _CUT = re.compile(rf"\[({_NAMES}):[^\]]*$")
 _MARKED = re.compile("(?:" + "|".join(rf"\[{name}:(?=[^\[\]\n]{{0,{kind.limit - len(name) - 2}}}(?:\]|\Z))"
                                       for name, kind in KINDS.items()) + r")[^\[\]\n]*(?:\]|\Z)")
 _HALF = re.compile(r"\[(?:" + "|".join(name[:n] for name in KINDS for n in range(1, len(name) + 1)) + r")\Z")
+# [felt:] is never the user's to read, in code neither, so of a broken one what can be told from her words goes.
+_FELT_HEAD = re.compile(r"\[felt: ?[a-z_]*(?: ?\| ?\d*)?")
+_FELT = re.compile(rf"\[felt:[^\[\]\n]{{0,{MAX_MARKER - 6}}}\]|{_FELT_HEAD.pattern}|\[f(?:e(?:lt?)?)?\Z")
+_FELT_AT = re.compile(r"\[(?:felt:|(?:f(?:e(?:lt?)?)?)?\Z)")
 _FENCE = re.compile(r"(`{3,})")
 _CODE_EDGE = re.compile(r"`+|\n")
 SOUNDS = ("[笑]", "[叹气]", "[咳嗽]", "[清嗓子]", "(laugh)", "(sigh)", "(cough)", "(clears throat)")
@@ -127,9 +148,14 @@ def unsounded(text):
     return shown.feed(text) + shown.close()
 
 
+def unfelt(text):
+    """What she wrote without what she took the user's words for, which no model reads again."""
+    return _FELT.sub("", text)
+
+
 def unmarked(text):
     """A whole answer as the user reads it: no markers, none cut off at its end, no inline sounds; links stay."""
-    parts, code = _FENCE.split(text), ""
+    parts, code = _FENCE.split(unfelt(text)), ""
     for at, part in enumerate(parts):
         if at % 2:
             code = _code_after(code, part)
@@ -179,6 +205,7 @@ class MarkerStream:
         self._returned = 0
         self.found = {name: [] for name in KINDS}  # (its place in the text returned, its value) of each valid marker
         self.elements = self.found["point"]
+        self.felt = None  # (kind, strength) of the first [felt:], CHAT for one that is no good; None before it comes
         self.dropped = []
 
     @property
@@ -195,7 +222,7 @@ class MarkerStream:
         data, self._pending = self._pending + chunk, ""
         text = []
         while data:
-            start = -1 if len(self._code) >= 3 else data.find("[")
+            start = data.find("[") if len(self._code) < 3 else at.start() if (at := _FELT_AT.search(data)) else -1
             edge = _CODE_EDGE.search(data)
             if edge and (start < 0 or edge.start() < start):
                 text.append(data[:edge.start()])
@@ -215,7 +242,12 @@ class MarkerStream:
             inner = data[1:end] if end > 0 else data[1:]
             limit = next((kind.limit for name, kind in KINDS.items() if data.startswith(f"[{name}:")), MAX_MARKER)
             ticks = inner.count("`") if end > 0 else 0
-            if "[" in inner or ticks % 2 or ticks and self._code or (end < 0 and len(data) > limit) or end > limit:
+            head = _FELT_HEAD.match(data)
+            if "[" in inner or ticks % 2 or ticks and self._code or (end < 0 and len(data) > limit) or end > limit or head and "\n" in inner:
+                if head:
+                    self._refuse("felt", "invalid")
+                    data = data[head.end():]
+                    continue
                 text.append("[")
                 data = data[1:]
                 continue
@@ -239,17 +271,27 @@ class MarkerStream:
                 text.append(data[:end + 1])
             else:
                 kind = KINDS[match[1]]
-                if (value := kind.read(match[2])) is None:
-                    self.dropped.append({"kind": match[1], "reason": kind.refusal})
+                if (value := None if head and self._code else kind.read(match[2])) is None:
+                    self._refuse(match[1], kind.refusal)
                 else:
+                    if head:
+                        self.felt = self.felt or value
                     self.found[match[1]].append((self._returned + sum(map(len, text)), value))
             data = data[end + 1:]
         return "".join(text)
 
+    def _refuse(self, kind, reason):
+        self.dropped.append({"kind": kind, "reason": reason})
+        if kind == "felt":
+            self.felt = self.felt or CHAT
+
     def close(self):
         text, self._pending = self._pending, ""
+        if head := _FELT_HEAD.match(text):
+            self._refuse("felt", "cut_off")
+            return text[head.end():], [], []
         cut = _CUT.match(text)
         kind = cut.group(1) if cut else next((k for k in KINDS if len(text) > 1 and f"[{k}:".startswith(text)), None)
         if kind:
-            self.dropped.append({"kind": kind, "reason": "cut_off"})
+            self._refuse(kind, "cut_off")
         return ("" if kind else text), [], []

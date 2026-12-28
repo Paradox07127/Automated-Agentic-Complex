@@ -167,10 +167,12 @@ class RitualsGlueMixin:
                                  datetime.datetime.fromisoformat(data["at"]).timestamp())
         self.mood_bubble.show("ponder")
         with self._announce_lock:
-            utterance = None
-            if self.speech is not None and not self._text_only("proactive") and not self.closing \
-                    and not self.spatial.dancing() and not self._talking() and self._streaming_lines == 0:
-                utterance = self._voice_announcement(data["id"], data["text"], event)
+            utterance, emotion = None, data.get("emotion")
+            if not self.closing and not self.spatial.dancing() and not self._talking() and self._streaming_lines == 0:
+                if self.speech is not None and not self._text_only("proactive"):
+                    utterance = self._voice_announcement(data["id"], data["text"], event, emotion)
+                if utterance is None and emotion is not None and self.avatar["visible"]:
+                    self._act_text(data["id"], data["text"], "none", emotion)
             return self.feed.publish("line", {"line_id": data["id"], "text_delta": data["text"], "intents": [], "final": True,
                                               "speak": utterance is not None, "utterance_id": utterance, "cancelled": False,
                                               "error": None, "reason": {"code": event}, "lane": "character",

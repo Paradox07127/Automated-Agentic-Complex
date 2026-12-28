@@ -11,7 +11,8 @@ import threading
 import time
 from typing import Callable
 
-from brain.persona import PROMPT_USER, USER_SLOT
+from brain.markers import EMOTIONS
+from brain.persona import MOOD_RULE, PROMPT_USER, USER_SLOT
 from character.gate import GROUPS, WAITS_FOR
 from character_agent.services.observation import task_id
 from character_agent.services.semantic import room
@@ -66,7 +67,9 @@ ASK = ("evidence.observed is the desktop scene right now, the sessions being tra
        "reply: when offer has content, the line {user_title} says on accepting it, in {user_title}'s own first person (such as "
        "\"Sure, look at the error\"); null when offer is null.\n"
        "Lengths: thought about 25-80 characters in Chinese or Japanese or 12-35 words in English; offer at most 15 characters "
-       "or 6 words, reply at most 12 characters or 5 words; few ellipses.\n")
+       "or 6 words, reply at most 12 characters or 5 words; few ellipses.\n"
+       "emotion: the feeling your voice and face show as you say thought; null for a neutral line.\n"
+       "evidence.mood, when it is there, is how you feel. " + MOOD_RULE.format(user=USER_SLOT) + "\n")
 AIMS = {
     "back": "This time you always say something: welcome them back in your own voice. When evidence.reason tells what happened to "
             "sessions while they were away, first the names and states of these sessions, like a message handed over in passing, "
@@ -78,7 +81,7 @@ AIMS = {
     "result": "Be glad for them, or mention in passing what they could do next; do not retell it, do not take credit.\n",
     "comment": "Say it: pick one concrete thing from the material tied to what they are doing right now, or what they are doing "
                "when it holds no more; do not say how long they have stayed. A small remark while they code or read is welcome.\n"}
-SCHEMA = closed(thought=nullable(TEXT), offer=nullable(TEXT), reply=nullable(TEXT))
+SCHEMA = closed(thought=nullable(TEXT), offer=nullable(TEXT), reply=nullable(TEXT), emotion=nullable({**TEXT, "enum": sorted(EMOTIONS)}))
 KNOWN_NOTE = "Use the following only where it fits; never quiz {user_title} about it.\n"
 AGENTS = {"claude": "Claude", "codex": "Codex"}
 
@@ -87,8 +90,8 @@ AGENTS = {"claude": "Claude", "codex": "Codex"}
 class Trigger:
     """A reason to speak up. subject: the event it is about, told once whatever the kind. facts: what the model hears of
     it, with USER_SLOT for the user and nothing that was seen or remembered; read() gives that and the material when it
-    words the line, of what may be told by then. words: {text, offer, reply}; ready: they came with the trigger and no
-    model writes them, so it shows also while she is busy. session: its display_session. ended_away: a session that ended
+    words the line, of what may be told by then. words: {text, offer, reply}, with emotion when a
+    model wrote them; ready: they came with the trigger and no model writes them, so it shows also while she is busy. session: its display_session. ended_away: a session that ended
     while the user was away. also: the subjects of other events the line tells too. still: whether it is still so."""
     kind: str
     subject: object
@@ -130,7 +133,8 @@ def parse(value, language=None):
     if offer and not reply or len(thought) > 2 * room(MAX_CHARS, language) \
             or max(len(offer), len(reply)) > room(OFFER_CHARS, language):
         raise ValueError("invalid_thought")
-    return {"text": thought, "offer": offer or None, "reply": reply if offer else None}
+    emotion = next((name for name in EMOTIONS if name == value.get("emotion")), None)
+    return {"text": thought, "offer": offer or None, "reply": reply if offer else None, "emotion": emotion}
 
 
 def _similar(a, b):
@@ -163,14 +167,17 @@ class Thoughts:
                  sessions=lambda: {"sessions": [], "outcomes": []}, consent=lambda: False, *, egress, log,
                  busy=lambda: False, stay=lambda: None, glance=lambda: None, greeting=lambda: None,
                  clock=time.time, monotonic=time.monotonic, spawn=_thread, work=lambda cwds: "", user=lambda: PROMPT_USER,
-                 known=lambda: "", tasks=lambda: [], loaded=lambda: True, chat=lambda: []):
+                 known=lambda: "", tasks=lambda: [], loaded=lambda: True, chat=lambda: [],
+                 feeling=lambda: ("normal", "")):
         """consent() -> titles and text may reach the model. tasks() -> those a model may be told of now. stay() ->
         AttentionStore.dwell(). glance() -> what ends the look at the front window, or None. greeting() -> the welcome of her
-        card, for when no model can word one. loaded() -> there is a character to say anything. chat() -> History.exchanges() of the last turns."""
+        card, for when no model can word one. loaded() -> there is a character to say anything. chat() -> History.exchanges() of the last turns.
+        feeling() -> Mood.feeling(), for how she words a line and never for whether."""
         self.gate, self.publish, self.semantic, self.user = gate, publish, semantic, user
         self.scene, self.context, self.sessions, self.consent = scene, context, sessions, consent
         self.work, self.log, self.egress, self.busy, self.stay = work, log, egress, busy, stay
         self.glance, self.greeting, self.known, self.tasks, self.loaded, self.chat = glance, greeting, known, tasks, loaded, chat
+        self.feeling = feeling
         self.clock, self.spawn = clock, spawn
         self.monotonic = monotonic  # for elapsed seconds, which a sleep of the computer does not add to
         self.on_decision = None
@@ -404,7 +411,7 @@ class Thoughts:
                 if dropped is None:
                     self._publish(line, words)
             if dropped is not None and self.on_decision is not None:
-                self.on_decision("thought.dropped", {"kind": trigger.kind, "reason": dropped}, secrets.token_hex(6))
+                self.on_decision("thought.dropped", {"kind": trigger.kind, "reason": dropped, "mood": self.feeling()[0]}, secrets.token_hex(6))
         finally:
             with self._lock:
                 if self._wording is trigger:
@@ -474,4 +481,4 @@ class Thoughts:
         aims = "".join(f"- {kind}: {aim}" for kind, aim in AIMS.items())
         return f"<thought>\n{known}{ASK}What evidence.kind asks of you besides, when it is listed here:\n{aims}</thought>".replace(USER_SLOT, self.user()), \
             {"kind": trigger.kind, "observed": self.egress.observed(observed), "reason": self.egress.observed(reason),
-             "material": self.egress.observed(material)}
+             "material": self.egress.observed(material), **({"mood": mood} if (mood := self.feeling()[1]) else {})}

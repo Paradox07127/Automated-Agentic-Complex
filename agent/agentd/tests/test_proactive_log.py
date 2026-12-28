@@ -122,6 +122,28 @@ class ThoughtVoiceTest(unittest.TestCase):
         [gone] = [item["data"] for item in self.server.feed.since(0) if item["event"] == "conversation"]
         self.assertEqual((gone["action"], gone["conversation_id"]), ("deleted", line["conversation_id"]))
 
+    def feels(self, emotion):
+        """(what her voice was given, the clause intents, the faces over her head) of a thought with this emotion."""
+        events, faces = [], []
+        publish = self.server.registry.publish_event
+        self.server.registry.publish_event = lambda kind, data: (events.append((kind, data)), publish(kind, data))
+        self.server._proactive_publish("thought", {"id": "t1", "reason": "started", "text": "测试过了。", "session_id": None, "offer": None,
+                                                   "reply": None, "emotion": emotion, "at": datetime.datetime.now().astimezone().isoformat()})
+        faces = [item["data"]["face"] for item in self.server.feed.since(0) if item["event"] == "mood"]
+        return self.server.speech.emotions, [(data["intent"], data["emotion"], data["clause_id"] is not None)
+                                             for kind, data in events if kind == "clause_intent"], faces
+
+    def test_the_feeling_of_a_thought_reaches_her_voice_and_her_face_and_without_a_voice_her_face_alone(self):
+        self.assertEqual(self.feels("happy"), (["happy"], [("none", "happy", True)], ["ponder"]))
+        self.setUp()
+        self.server.muted = True
+        self.assertEqual(self.feels("happy"), ([], [("none", "happy", False)], ["ponder", "happy"]))
+        for muted, voiced in ((False, [None]), (True, [])):
+            with self.subTest(muted=muted):
+                self.setUp()
+                self.server.muted = muted
+                self.assertEqual(self.feels(None), (voiced, [], ["ponder"]))
+
     def test_a_thought_stays_text_while_she_cannot_speak(self):
         def muted():
             self.server.muted = True

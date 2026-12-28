@@ -1,6 +1,7 @@
 """Her mood: how far events move it, how it returns to usual, and what of the user's touches and of the ends of work reaches it."""
 from datetime import datetime, timezone
 import random
+import threading
 import time
 from types import SimpleNamespace
 import unittest
@@ -8,12 +9,16 @@ import unittest.mock
 
 import support
 import test_server
+from brain.markers import FELT_RULE  # noqa: E402
+from brain.persona import MOOD_RULE  # noqa: E402
 from character.behavior import Behavior  # noqa: E402
-from character.mood import DOWN, EVENTS, UP, Mood  # noqa: E402
+from character.mood import DOWN, EVENTS, FEELS, FRESH, UP, WHY, Mood  # noqa: E402
 from character.routine import Routine  # noqa: E402
 from character_agent.job_runner import JobRunner  # noqa: E402
 from sessions.claude_log import ClaudeLog  # noqa: E402
+from daemon.line import Message  # noqa: E402
 from sessions.events import normalize_claude  # noqa: E402
+from test_character_agent_integration import IntegrationFixture, history_rows  # noqa: E402
 
 STILL = SimpleNamespace(uniform=lambda low, high: low)  # her activity's slow swing begins at 0 with the clock
 
@@ -119,6 +124,28 @@ class MoodTest(unittest.TestCase):
         self.assertEqual(self.mood.word(), "normal")
         self.shown = "birch"
         self.assertEqual(self.mood.word(), "pleased")
+
+    def test_a_model_hears_how_she_feels_and_for_half_an_hour_what_brought_it_about(self):
+        self.assertEqual(self.mood.feeling(), ("normal", ""))
+        self.feel((0, "failed"))
+        self.assertEqual(self.mood.feeling(), ("down", "You feel a little low right now; a task just failed."))
+        self.feel(*[(1, "failed")] * 3, (1, "pinch_annoyed"), (1, "pat"))
+        self.assertEqual(self.mood.feeling()[1], "You feel low right now; a task just failed.", "a pat is no reason to be low")
+        self.now += FRESH + 1
+        word, told = self.mood.feeling()
+        self.assertEqual((word in ("low", "down"), told), (True, FEELS[word] + "."))
+        self.shown = None
+        self.assertEqual(self.mood.feeling()[1], "")
+        for kind in EVENTS:
+            with self.subTest(kind=kind):
+                self.start()
+                self.feel(*[(0, kind)] * 4)
+                word, told = self.mood.feeling()
+                self.assertEqual(told, "" if word == "normal" else FEELS[word] + (f"; {WHY[kind]}." if kind in WHY else "."))
+                if EVENTS[kind][2] == "talk" or word in ("low", "down"):
+                    self.assertNotIn("the user", told)
+                self.mood.reset()
+                self.assertEqual(self.mood.feeling(), ("normal", ""))
 
     def test_a_clock_set_back_does_not_make_it_grow(self):
         self.feel((600, "failed"), (0, "drag"))
@@ -233,6 +260,150 @@ class MoodSourcesTest(test_server.FeedServerCase):
                 self.assertEqual((self.ended(), self.habits()), (["sad"], {}))
         self.logged(5, "invalid_request")
         self.assertEqual((self.ended(), self.habits()), (["sad"], {"failed": 1}))
+
+
+def wrote(text, item_id="said"):
+    return {"type": "text_delta", "text": text, "item_id": item_id, "kind": "assistant_text", "phase": "final", "status": "delta"}
+
+
+class MoodTalkTest(IntegrationFixture):
+    """What the user says to her reaches her mood, and her mood what she is asked."""
+
+    def habits(self):
+        return MoodSourcesTest.habits(self)
+
+    def replies(self, *chunks):
+        def script(session, prompt, options):
+            for chunk in chunks:
+                yield wrote(chunk)
+            yield {"type": "result", "success": True, "text": "".join(chunks)}
+        self.script = script
+
+    def told(self):
+        """What mood.changed told."""
+        return [row[0] for row in self.server.trace.db.execute("SELECT kind FROM trace_events WHERE kind = 'mood.changed'")]
+
+    def settled(self):
+        support.until(self, lambda: not self.server._live_lines, support.HANG)
+
+    def test_what_she_marks_counts_once_and_stays_out_of_what_is_shown_and_of_what_a_model_reads_again(self):
+        for chunks, kind in ((("[intent:greet][fe", "lt:praise|2]谢谢", "。"), "praise"), (("[intent:greet]在。",), "chat"),
+                             (("[felt:夸奖|2]谢谢。[felt:praise|2]",), "chat"), (("[felt:praise|1][felt:insult|3]谢谢。",), "praise")):
+            with self.subTest(chunks=chunks):
+                self.server.mood.reset()
+                self.replies(*chunks)
+                body, events = self.line("你真好")
+                self.settled()
+                self.assertEqual(self.habits(), {kind: 1})
+                self.assertIn("".join(event["text_delta"] for event in events), ("谢谢。", "在。"))
+                kept = str((history_rows(self.server.history), self.server.window(), self.controller.store.items(body["run_id"])))
+                self.assertIn("[intent:greet]" if "greet" in chunks[0] else "谢谢", kept)
+                self.assertNotIn("felt", kept)
+
+    def test_words_she_wrote_herself_and_a_line_of_her_own_are_no_praise(self):
+        self.replies("[intent:greet][felt:praise|3]好呀。")
+        self.line("你真棒", surface="thought_offer", shown="夸夸我？")
+        self.settled()
+        self.server.say(Message("你真棒", remember=False, plugin="alice.praise.run"))
+        self.settled()
+        self.server.say(Message("你真棒", question="asked"))
+        self.settled()
+        self.assertEqual(self.habits(), {"chat": 3})
+        self.assertTrue(self.server.claim_line("own", "（主动搭话）"))
+        self.settled()
+        self.assertEqual(self.habits(), {"chat": 3})
+        said = [item["data"]["text_delta"] for item in self.server.feed.since(0) if item["event"] == "line"]
+        self.assertNotIn("felt", str((said, history_rows(self.server.history))))
+
+    def test_a_message_and_one_said_while_she_works_on_it_count_once_each(self):
+        begun, gate, first, work = threading.Event(), threading.Event(), [], []
+
+        def script(session, prompt, options):
+            if not prompt.endswith("笨蛋，整理资料"):
+                yield wrote("[felt:praise|1]谢谢。")
+                yield {"type": "result", "success": True, "text": "[felt:praise|1]谢谢。"}
+                return
+            yield from first
+            begun.set()
+            gate.wait(support.HANG)
+            for name in work:
+                yield from session.use(options, name, {})
+            yield wrote("[felt:insult|1]整理好了。")
+            yield {"type": "result", "success": True, "text": "[felt:insult|1]整理好了。"}
+        self.script = script
+        self.addCleanup(gate.set)
+        # what she writes after a step may answer the words that reached her meanwhile, which the side reply counts
+        for case, first, work, habits in (("her first words", [], [], {"insult": 1, "praise": 1}),
+                                          ("after other words", [wrote("我看看。", "work")], [], {"chat": 1, "praise": 1}),
+                                          ("after a tool", [], ["knowledge_search"], {"chat": 1, "praise": 1})):
+            with self.subTest(case):
+                self.server.mood.reset()
+                begun.clear(), gate.clear()
+                self.server.say(Message("笨蛋，整理资料"))
+                self.assertTrue(begun.wait(support.HANG))
+                self.assertTrue(self.server.say(Message("你真好"))[1]["side"])
+                support.until(self, lambda: self.habits().get("praise") and len(self.server._live_lines) == 1, support.HANG)
+                gate.set()
+                self.settled()
+                self.assertEqual(self.habits(), habits)
+
+    def test_a_message_counts_once_her_model_had_it_also_when_the_reply_is_cut(self):
+        begun, words = threading.Event(), []
+
+        def script(session, prompt, options):
+            for word in words:
+                yield wrote(word)
+            begun.set()
+            support.until(self, options["cancelled"], support.HANG)
+            yield {"type": "result", "success": False, "subtype": "cancelled"}
+        self.script = script
+        for words, habits in (([], {}), (["[intent:greet]"], {"chat": 1}), (["[felt:insult|2]", "哼。"], {"chat": 1, "insult": 1})):
+            with self.subTest(words=words):
+                begun.clear()
+                self.server.say(Message("笨蛋"))
+                self.assertTrue(begun.wait(support.HANG))
+                if words:
+                    support.until(self, lambda: self.server._user_line.spoken, support.HANG)
+                self.server.cancel_turn("client_cancel")
+                self.settled()
+                self.assertEqual(self.habits(), habits)
+
+    def test_a_chat_that_leaves_no_trace_moves_her_and_is_not_told_of(self):
+        self.replies("[felt:praise|1]谢谢。")
+        self.assertEqual(self.server.say(Message("你真好", remember=False))[0], 202)
+        self.settled()
+        self.server.trace.flush()
+        self.assertEqual((self.server.mood.word(), self.told(), history_rows(self.server.history)), ("pleased", [], []))
+        self.server.mood.reset()
+        self.server.mood.word()
+        self.line("你真好")
+        self.settled()
+        self.server.trace.flush()
+        self.assertIn("mood.changed", self.told())
+
+    def asked(self, **said):
+        """(the prompt, the system prompt) of the next message."""
+        self.line("在吗", **said)
+        self.settled()
+        call = next(session for session in reversed(self.sessions) if session.calls).calls[-1]
+        return call["prompt"], call["system_prompt"]
+
+    def test_she_is_told_of_a_mood_that_is_not_her_usual_one_and_only_a_reply_to_the_user_asks_what_their_words_did(self):
+        with unittest.mock.patch.object(self.server.mood, "feeling", lambda: ("normal", "")):
+            calm, system = self.asked()
+        self.assertNotIn("You feel", calm)
+        self.assertEqual((system.count(FELT_RULE), system.count(MOOD_RULE.format(user=self.server.user_title()))), (1, 1))
+        self.server.mood.felt("failed")
+        self.server.mood.felt("failed")
+        low, after = self.asked()
+        self.assertEqual(after, system, "her mood must not end the session")
+        self.assertEqual(low.count("You feel low right now; a task just failed.\n"), 1)
+        self.replies("[intent:greet]好久没动了。")
+        self.assertTrue(self.server.claim_line("own", "（主动搭话）"))
+        self.settled()
+        own = self.sessions[-1].calls[-1]
+        self.assertIn("You feel low right now", own["prompt"])
+        self.assertNotIn("[felt:", own["prompt"] + own["system_prompt"])
 
 
 if __name__ == "__main__":

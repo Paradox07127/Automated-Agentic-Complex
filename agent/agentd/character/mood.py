@@ -29,6 +29,13 @@ HALF_UP, HALF_DOWN, HALF_ACTIVITY, HALF_HABIT, HALF_CROWD = 40 * 60.0, 32 * 60.0
 WAVE, WAVE_PERIOD = .08, (150 * 60.0, 240 * 60.0)  # the slow swing of her activity, and its period in seconds
 SAME_TOUCH = 2.0  # seconds in which the renderer's word of a touch and the shell's click tell of one
 TOUCHES = {"pat", "pinch"}
+FRESH = 30 * 60.0  # seconds a model hears of what brought her mood about
+FEELS = {"low": "You feel low right now", "down": "You feel a little low right now", "pleased": "You are in a good mood right now",
+         "happy": "You feel happy right now", "lively": "You feel full of energy right now", "lazy": "You feel relaxed and laid-back right now"}
+# what brought it about, for a model: nothing said in a talk, and nothing that would put a low mood down to the user
+WHY = {"pat": "the user just patted your head", "pinch": "the user just pinched your cheek", "drag": "the user just picked you up and moved you",
+       "gift": "the user just gave you a gift", "back": "the user just came back", "done": "a task just finished well",
+       "failed": "a task just failed", "game": "a card game with the user just ended"}
 KEYS = 256  # how many of the latest are kept
 
 
@@ -52,6 +59,7 @@ class _State:
     habits: dict = field(default_factory=dict)  # kind -> how many of late
     crowd: list = field(default_factory=lambda: [0.0, 0.0])  # how many good and bad ones of late
     touched: dict = field(default_factory=dict)  # kind -> when it last counted
+    cause: tuple = (None, 0.0)  # the last kind of WHY that led to the mood it left her in, and when
     pleasure: str = "normal"  # the word of her pleasure alone
     word: str = "normal"
 
@@ -78,6 +86,12 @@ class _State:
         self.x += max(-MOST, min(MOST, moved)) * max(0, min(1, room))
         self.y = max(LOWEST, min(HIGHEST, self.y + activity * share))
 
+    def leads(self, kind):
+        """Whether an event of that kind takes her towards the word she is at."""
+        pleasure, activity, _ = EVENTS[kind]
+        return {"low": pleasure < 0, "down": pleasure < 0, "pleased": pleasure > 0, "happy": pleasure > 0,
+                "lively": activity > 0, "lazy": activity < 0}.get(self.word, False)
+
     def rename(self, group):
         """The attrs of mood.changed when her word is another now, else None. group: of the event that changed it, None for the time."""
         def holds(word, entry):
@@ -100,8 +114,8 @@ class Mood:
         self._shown = "normal"  # the word last read
         self._lock = threading.Lock()
 
-    def felt(self, kind, strength=1, key=None):
-        """Takes one of EVENTS. key: names what happened, which counts once however often it is told."""
+    def felt(self, kind, strength=1, key=None, told=True):
+        """Takes one of EVENTS. key: names what happened, which counts once however often it is told. told: mood.changed may tell of it."""
         group = EVENTS[kind][2]
         with self._lock:
             state = self._now()
@@ -113,7 +127,11 @@ class Mood:
             if kind not in TOUCHES or state.at - state.touched.get(kind, -math.inf) >= SAME_TOUCH:
                 state.touched[kind] = state.at
                 state.take(kind, strength)
-                changes.append(state.rename(group))
+                change = state.rename(group)
+                if told:
+                    changes.append(change)
+                if kind in WHY and state.leads(kind):
+                    state.cause = (kind, state.at)
         self._tell(changes)
 
     def word(self):
@@ -127,13 +145,24 @@ class Mood:
         self._tell([change])
         return word
 
+    def feeling(self):
+        """(her word, what a model is told of it): "" while she is as usual or not shown."""
+        word = self.word()
+        with self._lock:
+            state = self._now()
+            if state is None or word not in FEELS:
+                return word, ""
+            kind, at = state.cause
+            why = WHY[kind] if kind and state.at - at <= FRESH and state.leads(kind) else None
+        return word, FEELS[word] + (f"; {why}." if why else ".")
+
     def reset(self, character=None):
         """Back to usual, for character or, without one, for each; her word follows when it is next read."""
         with self._lock:
             for cid, state in self._states.items():
                 if character in (None, cid):
                     state.x = state.y = 0.0
-                    state.habits, state.crowd = {}, [0.0, 0.0]
+                    state.habits, state.crowd, state.cause = {}, [0.0, 0.0], (None, 0.0)
 
     def _now(self):
         """The state of the character on stage, brought to this moment; None without one. Under the lock."""

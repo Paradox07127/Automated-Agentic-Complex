@@ -3,9 +3,10 @@ import unittest
 import support  # noqa: F401  (builds the dev library's package files)
 
 from brain.characters import Repository
-from brain.markers import MarkerStream, unmarked
+from brain.markers import CHAT, FELT, MarkerStream, unfelt, unmarked
 from brain.parser import parse_command as parse
 from brain.persona import catchphrases_in
+from character.mood import EVENTS
 from brain.request_bounds import about_screen, forbids_live
 
 NAMES = Repository().names()
@@ -67,6 +68,24 @@ class MarkerStreamTest(unittest.TestCase):
         stream = MarkerStream()
         self.assertEqual(stream.feed("看[point:#12]这里[point:100,200]和[point:Safari]。")[0], "看这里和。")
         self.assertEqual(stream.elements, [(1, "12")])
+
+    def test_what_she_took_the_words_for_is_never_shown_and_only_a_good_first_one_counts_as_more_than_talk(self):
+        code = '```\nfuncs[felix] [f] [emotion:happy]'
+        cases = (("[intent:greet][felt:praise|2]谢谢。", "谢谢。", ("praise", 2)), ("谢谢。", "谢谢。", None),
+                 ("[felt:praise|1]好[felt:insult|3]的", "好的", ("praise", 1)), ("[felt:夸奖|2]好[felt:insult|3]的", "好的", CHAT),
+                 ("[felt:praise]好", "好", CHAT), ("[felt:praise|4]好", "好", CHAT), ("[felt:chat|1]好", "好", CHAT),
+                 ("好[felt:pra", "好", CHAT), ("好[fe", "好", CHAT), ("[felt:praise|1 好呀，谢谢你", " 好呀，谢谢你", CHAT),
+                 ("[felt:praise|1\n好呀[看](url)", "\n好呀看", CHAT), ("[felt:praise|1" + "很长" * 40 + "]", "很长" * 40 + "]", CHAT),
+                 (code + "[felt:praise|1]\n```好", code + "\n```好", CHAT), (code + "[felt:pra", code, CHAT), ("`[felt:praise|1]`好", "``好", CHAT))
+        for answer, words, felt in cases:
+            for chunks in ([answer], list(answer)):
+                with self.subTest(answer=answer, chunks=len(chunks)):
+                    stream = MarkerStream()
+                    shown = "".join([stream.feed(chunk)[0] for chunk in chunks] + [stream.close()[0]])
+                    self.assertEqual((shown, stream.felt), (words, felt))
+            self.assertNotIn("felt", unfelt(answer))
+            self.assertNotIn("felt", unmarked(answer))
+        self.assertEqual({kind for kind, (_, _, group) in EVENTS.items() if group == "talk"}, {*FELT, CHAT[0]})
 
 
 class ParseCommandTest(unittest.TestCase):

@@ -2,7 +2,7 @@ import json
 import threading
 import time
 import uuid
-from brain.markers import unmarked
+from brain.markers import unfelt, unmarked
 from character_agent.services.jobs import WORD
 from infra.store import open_private_db
 from tool_gateway.ledger import ACT
@@ -123,7 +123,7 @@ class RunStore:
         with self.lock:
             if not self.db.execute("SELECT 1 FROM character_runs WHERE run_id=?", (value['run_id'],)).fetchone():
                 return
-            text = (value.get('text') or '') if value['kind'] == 'assistant_text' else ''
+            text = unfelt(value.get('text') or '') if value['kind'] == 'assistant_text' else ''
             summary = value.get('summary')
             steps = json.dumps(value['steps']) if value.get('steps') is not None else None
             if value['run_id'] in self._redacted_runs:

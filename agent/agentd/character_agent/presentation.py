@@ -4,6 +4,8 @@ from character_agent.harness.transport import HarnessError
 
 
 class PreparedReply:
+    opening = False  # whether what stream() gave last is of the run's first step, before the model can read what the user said since
+
     def __init__(self, text, model, usage=None, facts=None, error=None, *, failure=None, final_item_id=None,
                  guide_actions=None):
         self.model, self.usage = model, None
@@ -50,17 +52,30 @@ class StreamedReply(PreparedReply):
         self.memory_changed = False  # the run changed memory: prepare needs the mouth lock its line holds
         self.reply = self.failure = None
         self._parts = []
+        self._first = None  # how many of the parts are of the first step; None: it goes on
         self._ended = self._done = False
         self._cv = threading.Condition()
 
     def delta(self, text, item_id=None, final=True):
         with self._cv:
+            if self._parts and item_id != self._parts[-1][1]:
+                self._stepped()
             self._parts.append((text, item_id, final))
             self._cv.notify_all()
+
+    def worked(self):
+        """The run used a tool."""
+        with self._cv:
+            self._stepped()
+
+    def _stepped(self):
+        if self._first is None:
+            self._first = len(self._parts)
 
     def pause(self):
         """The run works on and may add nothing: stream() gives an empty piece, after which what it gave is spoken whole."""
         with self._cv:
+            self._stepped()
             if self._parts:
                 self._parts.append((None, None, False))
                 self._cv.notify_all()
@@ -99,8 +114,8 @@ class StreamedReply(PreparedReply):
                     parts, last = self._parts[taken:], self._done
             if not self.dispatch_allowed():
                 return
-            taken += len(parts)
-            for part, part_item, final in parts:
+            for at, (part, part_item, final) in enumerate(parts, taken):
+                self.opening = self._first is None or at < self._first
                 if part is None:
                     yield ""
                 if not part:
@@ -121,6 +136,7 @@ class StreamedReply(PreparedReply):
                     final_said.append(part)
                     final_parts.append(part)
                 yield part
+            taken += len(parts)
             if last and not parts:
                 break
         if self.failure is not None:
@@ -136,6 +152,7 @@ class StreamedReply(PreparedReply):
         if rest and said and not final_said and not rest.startswith("\n\n"):
             rest = "\n\n" + rest
         if rest:
+            self.opening = self._first is None
             said.append(rest)
             yield rest
         self._keep()

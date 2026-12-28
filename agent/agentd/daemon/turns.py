@@ -121,6 +121,7 @@ class TurnsMixin:
             with self._turn_lock:  # a cancel of the old generation cannot cut the new line
                 if side:
                     generation = self.turn_generation
+                    self._user_line.said_beside = True
                     if self._line.reopens is not None:
                         self._line.reopens = 0.0
                     self._end_sides(self._ending_sides("supersede"), "superseded")

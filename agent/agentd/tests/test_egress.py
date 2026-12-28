@@ -155,7 +155,7 @@ class EgressPolicyTest(unittest.TestCase):
         thoughts = Thoughts(Gate(enabled=True), None, semantic, consent=lambda: True,
                             context=lambda: '甲乙丙丁戊己庚 alice@example.com Bearer secret-value', egress=policy,
                             log=NO_LOG)
-        self.assertEqual(thoughts._word(Trigger('activity', 1), 0), ({'text': '想法', 'offer': None, 'reply': None}, None))
+        self.assertEqual(thoughts._word(Trigger('activity', 1), 0), ({'text': '想法', 'offer': None, 'reply': None, 'emotion': None}, None))
         [sent] = semantic.calls
         self.assertNotIn('alice@example.com', sent['evidence']['observed'])
         self.assertEqual(policy.redactions, {'key': 1, 'email': 1, 'phone': 0, 'private_key': 0, 'card': 0, 'id_card': 0, 'ssn': 0})
