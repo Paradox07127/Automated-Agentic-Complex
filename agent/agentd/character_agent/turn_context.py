@@ -2,11 +2,10 @@ import json
 import re
 
 from brain.language import SYSTEM_RULE, localized
-from brain.markers import unsounded
+from brain.markers import MARKER, unsounded
 from brain.persona import catchphrases_in, manner_of, render_guide_examples, render_persona
 from character.thoughts import RECENT
 from character_agent.services.interactions import question_text, said_before
-from character_agent.services.semantic import MARKER
 from character_agent.services.work import ENDED_FOR, OPEN, latest_step, works
 from infra import plugins
 from infra.localtime import local

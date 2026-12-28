@@ -1,31 +1,17 @@
 import re
 
 from brain.language import SUPPORTED
-from brain.markers import EMOTIONS, INTENTS
+from brain.markers import KINDS
 from infra.platform import USER_MACHINE
-from motion.catalog import ACTS
 
 HAIKU_RULE = "The rules in this system prompt hold for the whole conversation."
 SECTIONS = ("identity", "personality", "relationship", "knowledge", "tone_rules", "catchphrases", "do_dont", "examples")
 PROMPT_USER = "the user"
 USER_SLOT = "{user_title}"
-_SPARING = ("Motions give a line weight: give one to a line that carries a clear feeling or gesture, such as a greeting, "
-            "good news, comfort, embarrassment or a goodbye, and match it to that feeling; ordinary answers, explanations "
-            "and reports get none. ")
-# INTENTS and EMOTIONS are sorted so the prompt stays byte-stable
-INTENT_RULE = ("Start every reply with one intent marker [intent:name], the name one of: " + ", ".join(sorted(INTENTS))
-               + ". The text follows it directly; write no other bracket marker unless a rule below gives one.")
-EMOTION_RULE = ("A reply may put one emotion marker [emotion:name] right after the intent marker, and another right "
-                "before a clause where the feeling changes, the name one of: " + ", ".join(sorted(EMOTIONS))
-                + "; a neutral line has none.")
 SOUND_RULES = {"zh-Hans": "台词里偶尔可以写 [笑] [叹气] [咳嗽] [清嗓子]，读出来就是这个声音，别多用。",
                "en": "Now and then a line may hold (laugh), (sigh), (cough) or (clears throat), voiced as that sound; "
                      "use them sparingly."}
 SPOKEN_WORDS = "prefer words of the reply language to English abbreviations and terms"
-POINT_RULE = ("When this turn's material holds the user's window as its controls, one per numbered line, you can show the "
-              "user where something is: put [point:#number] at the start of the sentence that talks about it, the number "
-              "being the one that starts that control's line. At most 6 per reply, and none when you are not sure which "
-              "line it is; without such a window in the material, write no [point:] marker.")
 GUIDE = "guide"
 GUIDE_EXAMPLES = 3
 EVERYDAY_RULE = ("everyday lines have no Markdown, code or emoji; when the user asks for code, a list or a table, say one spoken "
@@ -37,29 +23,6 @@ EVENT_RULE = ("A message that starts with <event> is something that happened aro
               "the facts, the line after it says what this line is for. React to the event itself in your own voice; never "
               "describe what {user} just did back to them, and do not ask every time what they want. Earlier events in the "
               "conversation keep only their tag.")
-MOTION_RULE = ("You also have a body on the desktop: a marker [motion:what you do|seconds] makes your whole body act, "
-               "e.g. [motion:thinks with a hand on the chin|3] (this shows the format; pick the act from this "
-               "line's feeling). " + _SPARING + "Write what a silent video of you would show, as its caption: one or two simple "
-               "actions in plain words, {}, with left, right, up, down, forward or "
-               "backward where it matters. Act on the spot: turn, crouch, jump or dance as you like; only avatar_move takes you to "
-               "another place. No angles or distances, "
-               "single fingers, faces or speech. Seconds 1 to 6. Join up to three acts that follow each other with >, each "
-               "a verb first and its own seconds last, at most 10 seconds together: [motion:stretches both arms up|2 > "
-               "waves with the right hand|2]. At most one marker per reply, after the intent marker.")
-MOTION_WORDS = {False: "in the language of your reply or in English", True: "in English whatever language you speak"}
-MOTION_PHRASES = (" Motions you already know: {}. When the one you want means the same as one of these, copy it "
-                  "into [motion:] exactly, whatever its language; it plays most naturally. Otherwise describe your own.")
-MOTION_ACTS = " These also come out well: {}."
-MOTION_OWN = (" Your own act is welcome when the moment asks for something none of them shows: name an everyday action, a sport, "
-              "a dance or an imitation that anyone would recognise in a silent video. A nod, a shake or a tilt of the head "
-              "alone does not show; give the arms something to do with it.")
-GAME_MOTION_RULE = ("You also have a body on the desktop: a marker [motion:phrase|seconds] makes your whole body play one of "
-                    "your ready motions. A whole greeting with one reads [intent:greet][emotion:happy][motion:{0}|3] and then "
-                    "the words (this shows the format; pick the act from this line's feeling). "
-                    + _SPARING + "Copy the phrase exactly from this list, without rewording or describing any other act; "
-                    "if none fits the feeling, leave the marker out: {1}. Seconds 1 to 6, at most one per reply, after the "
-                    "intent marker.")
-
 
 BASE_LANGUAGE = "zh-Hans"
 LOCALIZED = ("name", "user_title", "examples", "catchphrases", "tone_rules", "familiarity_rules", "post_history_instructions")
@@ -155,22 +118,15 @@ def render_persona(card, motion=False, motion_phrases=None, language=None, embod
     """motion_english: the motion model reads English best; on_event: only a line she opens on an <event>, which holds no list or code."""
     card = localized(card, language)
     name = card["name"]
-    if motion == "game":
-        motion_rule = "\n" + GAME_MOTION_RULE.format(motion_phrases[0], "; ".join(motion_phrases)) if motion_phrases else ""
-    else:
-        listed = [act for act in ACTS if act not in (motion_phrases or ())]
-        motion_rule = "\n" + MOTION_RULE.format(MOTION_WORDS[motion_english]) + (MOTION_PHRASES.format("; ".join(motion_phrases)) if motion_phrases else "") \
-            + MOTION_ACTS.format("; ".join(listed)) + MOTION_OWN
-    if motion and "sits down" in (motion_phrases or ()):
-        motion_rule += (" When asked simply to sit down, use the exact motion phrase 'sits down' on its own. "
-                        "A motion is a request. Avoid claiming it has already happened.")
+    rules = {name: kind.rule(motion, motion_phrases or (), motion_english) for name, kind in KINDS.items()}
+    if sounds in SOUND_RULES:
+        rules["emotion"] += "\n" + SOUND_RULES[sounds]
     body = {
         "identity": card["identity"], "personality": card["personality"], "relationship": card["relationship"],
         "knowledge": f"Knows: {card['knowledge']['knows']}\nDoes not know: {card['knowledge']['does_not_know']}",
         **_localized_sections(card),
         "do_dont": "\n".join(f"- Do: {p['do']}\n  Don't: {p['dont']}" for p in card["do_dont"]),
-        "markers": INTENT_RULE + "\n" + EMOTION_RULE + ("\n" + SOUND_RULES[sounds] if sounds in SOUND_RULES else "")
-                   + (motion_rule if motion else "") + "\n" + POINT_RULE,
+        "markers": "\n".join(filter(None, rules.values())),
     }
     if "canon" in card:
         body["canon"] = card["canon"]

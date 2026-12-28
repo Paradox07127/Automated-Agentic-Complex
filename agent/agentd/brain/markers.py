@@ -1,5 +1,8 @@
-"""Streaming parser for inline [intent:x] / [emotion:x] / [point:#n] / [motion:text|seconds > ...] markers (C3)."""
+"""The inline [name:value] markers of a reply (C3): KINDS lists them, and the prompt's rules and the parser come from it."""
+from collections import namedtuple
 import re
+
+from motion.catalog import ACTS
 
 # C1 intent enum.
 INTENTS = {"none", "idle", "listen", "think", "greet", "acknowledge", "explain",
@@ -10,21 +13,86 @@ EMOTIONS = {"happy", "sad", "angry", "surprised", "afraid", "shy", "worried", "p
 # Longest bracket run treated as a possible marker; longer ones are plain text.
 MAX_MARKER = 64
 MOTION_PARTS, MOTION_TOTAL = 3, 10  # motions of one marker and the seconds they may last together
-MAX_MOTION_MARKER = 200 * MOTION_PARTS  # a [motion:...] marker carries an English description of each
 MAX_LINK_TARGET = 300  # longest "(target)" held back as a Markdown link's; a longer one stays text
-_KINDS = ("intent", "emotion", "motion", "point")
-_MARKER = re.compile(r"^(intent|emotion|motion|point):(.*)$")
-_CUT = re.compile(r"\[(intent|emotion|motion|point):[^\]]*$")
-# A marker of a whole answer: in one line, closed or cut off by the answer's end, and no longer than MarkerStream takes.
-_MARKED = re.compile(rf"(?:\[motion:(?=[^\[\]\n]{{0,{MAX_MOTION_MARKER - 8}}}(?:\]|\Z))|(?=\[[^\[\]\n]{{0,{MAX_MARKER - 1}}}(?:\]|\Z))"
-                     r"\[(?:intent|emotion|point):)[^\[\]\n]*(?:\]|\Z)")
-_FENCE = re.compile(r"(`{3,})")
-_CODE_EDGE = re.compile(r"`+|\n")
-_HALF = re.compile(r"\[(?:" + "|".join(kind[:n] for kind in _KINDS for n in range(1, len(kind) + 1)) + r")\Z")
-_ELEMENT = re.compile(r"^#(\d{1,4})$")
+_ELEMENT = re.compile(r"^#\d{1,4}$")
 MOTION_TEXT = re.compile(r"[^\[\]|>\n]{1,160}")  # an act in words, or the name of one of her motions
 _MOTION = re.compile(rf"^({MOTION_TEXT.pattern})\|(\d+(?:\.\d+)?)$")
 MOTION_SECONDS = (1, 6)
+_SPARING = ("Motions give a line weight: give one to a line that carries a clear feeling or gesture, such as a greeting, "
+            "good news, comfort, embarrassment or a goodbye, and match it to that feeling; ordinary answers, explanations "
+            "and reports get none. ")
+# INTENTS and EMOTIONS are sorted so the prompt stays byte-stable
+INTENT_RULE = ("Start every reply with one intent marker [intent:name], the name one of: " + ", ".join(sorted(INTENTS))
+               + ". The text follows it directly; write no other bracket marker unless a rule below gives one.")
+EMOTION_RULE = ("A reply may put one emotion marker [emotion:name] right after the intent marker, and another right "
+                "before a clause where the feeling changes, the name one of: " + ", ".join(sorted(EMOTIONS))
+                + "; a neutral line has none.")
+POINT_RULE = ("When this turn's material holds the user's window as its controls, one per numbered line, you can show the "
+              "user where something is: put [point:#number] at the start of the sentence that talks about it, the number "
+              "being the one that starts that control's line. At most 6 per reply, and none when you are not sure which "
+              "line it is; without such a window in the material, write no [point:] marker.")
+MOTION_RULE = ("You also have a body on the desktop: a marker [motion:what you do|seconds] makes your whole body act, "
+               "e.g. [motion:thinks with a hand on the chin|3] (this shows the format; pick the act from this "
+               "line's feeling). " + _SPARING + "Write what a silent video of you would show, as its caption: one or two simple "
+               "actions in plain words, {}, with left, right, up, down, forward or backward where it matters. Act on the spot: turn, "
+               "crouch, jump or dance as you like; only avatar_move takes you to another place. No angles or distances, single "
+               "fingers, faces or speech. Seconds 1 to 6. Join up to three acts that follow each other with >, each a verb first "
+               "and its own seconds last, at most 10 seconds together: [motion:stretches both arms up|2 > waves with the right "
+               "hand|2]. At most one marker per reply, after the intent marker.")
+MOTION_PHRASES = (" Motions you already know: {}. When the one you want means the same as one of these, copy it "
+                  "into [motion:] exactly, whatever its language; it plays most naturally. Otherwise describe your own.")
+MOTION_OWN = (" These also come out well: {}. Your own act is welcome when the moment asks for something none of them shows: name an "
+              "everyday action, a sport, a dance or an imitation that anyone would recognise in a silent video. A nod, a shake or a "
+              "tilt of the head alone does not show; give the arms something to do with it.")
+GAME_MOTION_RULE = ("You also have a body on the desktop: a marker [motion:phrase|seconds] makes your whole body play one of "
+                    "your ready motions. A whole greeting with one reads [intent:greet][emotion:happy][motion:{0}|3] and then "
+                    "the words (this shows the format; pick the act from this line's feeling). "
+                    + _SPARING + "Copy the phrase exactly from this list, without rewording or describing any other act; "
+                    "if none fits the feeling, leave the marker out: {1}. Seconds 1 to 6, at most one per reply, after the "
+                    "intent marker.")
+MOTION_SIT = (" When asked simply to sit down, use the exact motion phrase 'sits down' on its own. "
+              "A motion is a request. Avoid claiming it has already happened.")
+
+
+def _motions(value):
+    parts = [_MOTION.match(part.strip()) for part in value.split(">")]
+    found = [(part.group(1).strip(), float(part.group(2))) for part in parts if part]
+    if len(found) == len(parts) <= MOTION_PARTS and sum(s for _, s in found) <= MOTION_TOTAL \
+            and all(MOTION_SECONDS[0] <= s <= MOTION_SECONDS[1] for _, s in found):
+        return found
+
+
+def _motion_rule(motion, phrases, english):
+    if not motion or motion == "game" and not phrases:
+        return ""
+    known = "; ".join(phrases)
+    if motion == "game":
+        rule = GAME_MOTION_RULE.format(phrases[0], known)
+    else:
+        rule = MOTION_RULE.format("in English whatever language you speak" if english else "in the language of your reply or in English") \
+            + (MOTION_PHRASES.format(known) if phrases else "") + MOTION_OWN.format("; ".join(act for act in ACTS if act not in phrases))
+    return rule + (MOTION_SIT if "sits down" in phrases else "")
+
+
+# rule: render_persona's (motion, motion_phrases, motion_english) -> the prompt's rule, "" while the feature is off;
+# read: the text after "name:" -> its value, None for a marker to drop; refusal: what the trace calls a dropped one.
+Kind = namedtuple("Kind", "rule read refusal limit", defaults=("invalid", MAX_MARKER))
+KINDS = {  # in the order of their rules in the prompt
+    "intent": Kind(lambda *_: INTENT_RULE, lambda name: name if name in INTENTS else None, "unknown"),
+    "emotion": Kind(lambda *_: EMOTION_RULE, lambda name: name if name in EMOTIONS else None, "unknown"),
+    "motion": Kind(_motion_rule, _motions, limit=200 * MOTION_PARTS),
+    "point": Kind(lambda *_: POINT_RULE, lambda element: element[1:] if _ELEMENT.match(element) else None),
+}
+_NAMES = "|".join(KINDS)
+MARKER = re.compile(rf"\[(?:{_NAMES}):[^\[\]\n]*\]")
+_INNER = re.compile(rf"^({_NAMES}):(.*)$")
+_CUT = re.compile(rf"\[({_NAMES}):[^\]]*$")
+# A marker of a whole answer: in one line, closed or cut off by the answer's end, and no longer than MarkerStream takes.
+_MARKED = re.compile("(?:" + "|".join(rf"\[{name}:(?=[^\[\]\n]{{0,{kind.limit - len(name) - 2}}}(?:\]|\Z))"
+                                      for name, kind in KINDS.items()) + r")[^\[\]\n]*(?:\]|\Z)")
+_HALF = re.compile(r"\[(?:" + "|".join(name[:n] for name in KINDS for n in range(1, len(name) + 1)) + r")\Z")
+_FENCE = re.compile(r"(`{3,})")
+_CODE_EDGE = re.compile(r"`+|\n")
 SOUNDS = ("[笑]", "[叹气]", "[咳嗽]", "[清嗓子]", "(laugh)", "(sigh)", "(cough)", "(clears throat)")
 SOUND = re.compile("|".join(map(re.escape, SOUNDS)))
 
@@ -109,18 +177,23 @@ class MarkerStream:
         self._pending = ""
         self._code = ""
         self._returned = 0
-        self.motions = []  # the [(prompt, seconds)] of each valid motion marker, in order
+        self.found = {name: [] for name in KINDS}  # (its place in the text returned, its value) of each valid marker
+        self.elements = self.found["point"]
         self.dropped = []
-        self.elements = []
+
+    @property
+    def motions(self):
+        return [parts for _, parts in self.found["motion"]]
 
     def feed(self, chunk):
-        out = self._feed(chunk)
-        self._returned += len(out[0])
-        return out
+        lifted = [(self.found[name], len(self.found[name])) for name in ("intent", "emotion")]
+        text = self._feed(chunk)
+        self._returned += len(text)
+        return (text, *([value for _, value in found[seen:]] for found, seen in lifted))
 
     def _feed(self, chunk):
         data, self._pending = self._pending + chunk, ""
-        text, intents, emotions = [], [], []
+        text = []
         while data:
             start = -1 if len(self._code) >= 3 else data.find("[")
             edge = _CODE_EDGE.search(data)
@@ -140,7 +213,7 @@ class MarkerStream:
             data = data[start:]
             end = data.find("]")
             inner = data[1:end] if end > 0 else data[1:]
-            limit = MAX_MOTION_MARKER if data.startswith("[motion:") else MAX_MARKER
+            limit = next((kind.limit for name, kind in KINDS.items() if data.startswith(f"[{name}:")), MAX_MARKER)
             ticks = inner.count("`") if end > 0 else 0
             if "[" in inner or ticks % 2 or ticks and self._code or (end < 0 and len(data) > limit) or end > limit:
                 text.append("[")
@@ -149,7 +222,7 @@ class MarkerStream:
             if end < 0:
                 self._pending = data
                 break
-            match = _MARKER.match(inner)
+            match = _INNER.match(inner)
             if match is None:
                 after = data[end + 1:]
                 close = _target_end(after) if after.startswith("(") else -1
@@ -165,37 +238,18 @@ class MarkerStream:
                     continue
                 text.append(data[:end + 1])
             else:
-                self._marker(match.group(1), match.group(2), intents, emotions,
-                             self._returned + sum(map(len, text)))
+                kind = KINDS[match[1]]
+                if (value := kind.read(match[2])) is None:
+                    self.dropped.append({"kind": match[1], "reason": kind.refusal})
+                else:
+                    self.found[match[1]].append((self._returned + sum(map(len, text)), value))
             data = data[end + 1:]
-        return "".join(text), intents, emotions
+        return "".join(text)
 
     def close(self):
         text, self._pending = self._pending, ""
         cut = _CUT.match(text)
-        kind = cut.group(1) if cut else next((k for k in _KINDS if len(text) > 1 and f"[{k}:".startswith(text)), None)
+        kind = cut.group(1) if cut else next((k for k in KINDS if len(text) > 1 and f"[{k}:".startswith(text)), None)
         if kind:
             self.dropped.append({"kind": kind, "reason": "cut_off"})
         return ("" if kind else text), [], []
-
-    def _marker(self, name, value, intents, emotions, at):
-        if name == "intent" and value in INTENTS:
-            intents.append(value)
-        elif name == "emotion" and value in EMOTIONS:
-            emotions.append(value)
-        elif name in ("intent", "emotion"):
-            self.dropped.append({"kind": name, "reason": "unknown"})
-        elif name == "motion":
-            parts = [_MOTION.match(part.strip()) for part in value.split(">")]
-            found = [(part.group(1).strip(), float(part.group(2))) for part in parts if part]
-            if len(found) == len(parts) <= MOTION_PARTS and sum(s for _, s in found) <= MOTION_TOTAL \
-                    and all(MOTION_SECONDS[0] <= s <= MOTION_SECONDS[1] for _, s in found):
-                self.motions.append(found)
-            else:
-                self.dropped.append({"kind": name, "reason": "invalid"})
-        elif name == "point":
-            element = _ELEMENT.match(value)
-            if element:
-                self.elements.append((at, element.group(1)))
-            else:
-                self.dropped.append({"kind": name, "reason": "invalid"})

@@ -4,6 +4,7 @@ import re
 import time
 import uuid
 
+from brain.markers import MARKER
 from character_agent.services.jobs import JobStore
 from personal.quotes import forget_quotes
 
@@ -361,7 +362,7 @@ class Conversations:
             keys = [c[0] for c in cursor.description]
             rows = [dict(zip(keys, row)) for row in cursor]
         for row in rows:
-            shown = re.sub(r'\[(?:intent|emotion|motion|point):[^\[\]\n]*\]', '', row['preview'] or '')
+            shown = MARKER.sub('', row['preview'] or '')
             row['preview'] = ' '.join(shown.split())[:60]
             for flag in ('active', 'pinned', 'archived'):
                 row[flag] = bool(row[flag])

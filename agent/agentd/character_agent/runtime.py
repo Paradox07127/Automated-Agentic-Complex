@@ -11,10 +11,10 @@ import time
 from character_agent.services.approvals import ERRORS
 from character_agent.services.interactions import ASK_TOOL
 from character_agent.services.jobs import WORD
-from character_agent.services.semantic import MARKER
 from character_agent.services.workspace import valid_scopes
 from character_agent.run_tools import NativeTools, TaskTools
 from brain.language import localized
+from brain.markers import MARKER
 from tool_gateway.registry import BUILTIN, Offer
 from infra.canonical_json import digest
 

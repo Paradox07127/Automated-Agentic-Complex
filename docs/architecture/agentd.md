@@ -33,7 +33,7 @@ agentd 是角色一侧的后台服务，Python 3.12 实现，只监听 127.0.0.1
 | `traces/` | T1 trace 的格式常量（`trace_format`）和存储（`trace_store`）；事件都由 agentd 自己记，`playback.*` 来自渲染器的播放回执（`SpeechControlMixin.playback`） |
 | `play/` | 用户和角色一起玩的小游戏：21 点规则、对局状态机和她的出牌（`blackjack`），纯逻辑；当前唯一一局对局，只在内存里（`table`），`card_game` 插件开着时由 `api/play.py` 在 `/play/blackjack` 上提供 |
 | `tool_gateway/` | 工具网关，见[工具网关](tool-gateway.md) |
-| `brain/` | 「嘴」：按 id 读角色卡、设定和默认角色（`characters`）、角色卡排版（`persona`）、关键词设定（`lorebook`）、交给角色内核写台词（`provider`）、行内标记、确定性命令（`parser`）、出站遮蔽（`egress`） |
+| `brain/` | 「嘴」：按 id 读角色卡、设定和默认角色（`characters`）、角色卡排版（`persona`）、关键词设定（`lorebook`）、交给角色内核写台词（`provider`）、行内标记的清单和解析（`markers`）、确定性命令（`parser`）、出站遮蔽（`egress`） |
 | `character_agent/` | 角色主会话与可替换内核，见「角色内核」 |
 | `tools/` | 单独运行的脚本：`install_hooks.py`、自有会话的桌面控制 MCP 门面 `computer_use_mcp.py`、外部 agent 接入 CLI `agentic_complex.py` |
 | `tests/` | unittest 测试、假 CLI（`fakes/`）、夹具（`fixtures/`）和共用的 `support.py` |

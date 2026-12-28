@@ -7,6 +7,7 @@ import time
 import uuid
 
 from brain import language
+from brain.markers import MARKER
 from brain.persona import addressed, called, localized
 from character.binding import bound, effective
 from character_agent.harness.registry import HARNESSES
@@ -31,7 +32,6 @@ IMAGE_TOOL = {'name':'observation_image','description':'Return the screenshot th
     'input_schema':{'type':'object','properties':{},'additionalProperties':False}}
 THOUGHT_EXAMPLES = 4
 AWAY_WAIT = 60, 1800  # seconds automatic work first waits for an engine that is away, doubled up to the second
-MARKER = re.compile(r'\[(?:intent|emotion|motion|point):[^\]]*\]')
 
 
 def room(limit, reply):

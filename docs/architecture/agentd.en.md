@@ -33,7 +33,7 @@ A new module goes into the domain package it belongs to; the root holds only fil
 | `traces/` | T1 trace format constants (`trace_format`) and storage (`trace_store`); agentd records every event itself, `playback.*` from the renderer's playback receipts (`SpeechControlMixin.playback`) |
 | `play/` | Games the user plays with the character: twenty-one rules, the game state machine and her play (`blackjack`), pure logic; the one game in progress, in memory only (`table`), which `api/play.py` serves on `/play/blackjack` while the `card_game` plug-in is on |
 | `tool_gateway/` | The tool gateway; see the [tool gateway](tool-gateway.en.md) |
-| `brain/` | The "mouth": character cards, lore and the default character by id (`characters`), card rendering (`persona`), keyword lore (`lorebook`), handing lines to the character AI Engine (`provider`), inline markers, deterministic commands (`parser`), outbound masking (`egress`) |
+| `brain/` | The "mouth": character cards, lore and the default character by id (`characters`), card rendering (`persona`), keyword lore (`lorebook`), handing lines to the character AI Engine (`provider`), the list of inline markers and their parser (`markers`), deterministic commands (`parser`), outbound masking (`egress`) |
 | `character_agent/` | The main character conversation and swappable AI Engines; see "Character AI Engines" |
 | `tools/` | Standalone scripts: `install_hooks.py`, the desktop-control MCP facade for own sessions `computer_use_mcp.py`, the outside-agent CLI `agentic_complex.py` |
 | `tests/` | unittest tests, fake CLIs (`fakes/`), fixtures (`fixtures/`), and the shared `support.py` |
