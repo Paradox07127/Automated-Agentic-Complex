@@ -512,6 +512,7 @@ class DesktopStream(unittest.TestCase):
         for name, before in (("after a press", lambda: self.emit("click", "审核")), ("after a refused step", lambda: self.refused("click", "审核页")),
                              ("in the next reply", lambda: (self.refused("click", "不存在"), self.emit("click", "审核"), self.refused("click", "不存在")))):
             with self.subTest(name):
+                self.events.clear()
                 self.request("点审核，看到完成")
                 before()
                 self.assertEqual(self.refused("check", "完成")["reason"], "unverified")
