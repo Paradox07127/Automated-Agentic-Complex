@@ -70,7 +70,7 @@
     "avatar.modSettings.set": {"on": ["main"]},
     "avatar.onStats": {"on": ["main", "stack"], "kind": "watch"},
     "character.list": {"on": ["main", "stack", "onboarding"]},
-    "character.switchTo": {"on": ["main", "onboarding"]},
+    "character.switchTo": {"on": ["main", "stack", "onboarding"]},
     "character.import": {"on": ["main", "onboarding"]},
     "character.removePackage": {"on": ["main"]},
     "character.lastChange": {"on": ["main"]},

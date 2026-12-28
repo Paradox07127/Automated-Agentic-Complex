@@ -384,7 +384,7 @@ function overlayWindow(level: Overlay): BrowserWindow {
   return win;
 }
 const overlays = new Overlays({
-  makeWindow: overlayWindow, ops: () => stackOps(), toDip, fromC3: space.rectFromC3, screens: space.screens, figure: avatarFigure, mouseDowns: presses,
+  makeWindow: overlayWindow, ops: () => stackOps().shared, toDip, fromC3: space.rectFromC3, screens: space.screens, figure: avatarFigure, mouseDowns: presses,
   register: (contents, page, overlayOps) => pages.set(contents.id, { surface: 'stack', page, ops: overlayOps }),
   unregister: (id) => pages.delete(id),
 });
@@ -1321,9 +1321,17 @@ async function pick(kind: PickKind, properties: ('openFile' | 'openDirectory')[]
   return result.filePaths[0] ?? null;
 }
 
-let stackRegistry: ReturnType<typeof registry> | undefined;
-/** The desktop panels' and overlays' ops, made at the first use, once what they read is up. */
-const stackOps = () => stackRegistry ??= registry(opsContext('stack'));
+let stackRegistry: { shared: ReturnType<typeof registry>; switchTo: Handler<PageSession> } | undefined;
+/** Only the console offers direct character selection. Other overlays share the remaining handlers. */
+function stackOps() {
+  if (!stackRegistry) {
+    const shared = registry(opsContext('stack'));
+    const switchTo = shared.get('character.switchTo')!;
+    shared.delete('character.switchTo');
+    stackRegistry = { shared, switchTo };
+  }
+  return stackRegistry;
+}
 
 /** The microphone inside an input box, of the chat page and of 快速输入. */
 const dictationOps: [string, Handler<PageSession>][] = pushToTalk ? [['desktop.dictate', dictation<PageSession>(
@@ -1562,14 +1570,11 @@ inbox.onChange = () => desktop?.inboxChanged();
 // agentd keeps 最近消息 and 未读 over its own restarts and drops them at a new launch of the shell.
 process.env.AGENTD_SHELL_LAUNCH = randomUUID();
 const menus = shellMenus({
-  recent: inbox,
-  characters: () => configError === null ? config.characters.map((c) => ({ id: c.id, name: c.name })) : null,
-  currentCharacter: () => shownCharacter(),
+  configError: configError !== null,
   processes: () => processStatus(configError !== null, agentdState, rendererState, [rendererState, agentdState,
     ...[...services.values()].flatMap((s) => (s.supervised ? [s.state] : []))]),
   link: hostLink, switcher: {
     get busy() { return switcher.held || switcher.busy; },
-    switchOutcome: (id) => switcher.switchOutcome(id),
   }, observation, pushToTalk, setHidden: (hidden) => { setAvatarHidden(hidden); },
   desktop: () => desktop, placer: () => placer, bust: () => readObject().framing === 'bust', saveSettings: saveRows,
   restartChildren: () => {
@@ -1658,7 +1663,7 @@ function startDesktop(): void {
     appHidden, performing: () => hostLink.performing,
     register: (contents, page, panelOps) => pages.set(contents.id, { surface: 'stack', page, ops: panelOps }),
     unregister: (id) => pages.delete(id),
-    baseOps: new Map([...stackOps(), ...dictationOps]),
+    baseOps: new Map([...stackOps().shared, ...dictationOps]), switchTo: stackOps().switchTo,
     request: agentdClient.text.bind(agentdClient),
     lookTarget: async () => {
       if (!context) throw new BridgeFailure('offline', i18n.t('appMain:app.lookUnavailable'));

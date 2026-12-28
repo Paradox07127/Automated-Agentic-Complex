@@ -209,13 +209,24 @@
 
 /* Compact (the menu-bar popover): a 44 px head, the name a size down, a little less room round the text. */
 .char[data-compact] .charIn {
-  padding: var(--ef-sp-8) 10px var(--ef-sp-8) var(--ef-sp-12);
+  /* Reserve the right edge for the console's visibility and switch buttons. */
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 10px;
+  padding: var(--ef-sp-8) 65px var(--ef-sp-8) var(--ef-sp-12);
+}
+
+.char[data-compact] .charGo {
+  display: none;
 }
 
 .char[data-compact] .charHead {
   width: 44px;
   height: 44px;
   margin-left: 0;
+}
+
+.char[data-compact] .charDoing {
+  font-size: 11.5px;
 }
 
 .char[data-compact] .charName {

@@ -17,25 +17,20 @@ function find(menu: MenuItem[], label: string): MenuItem {
 }
 const click = (i: MenuItem) => (i.click as () => void)();
 
-test('menus: with a config error 打开主页, 诊断 and 退出 still work', () => {
+test('menus: with a config error 打开主窗口, 诊断 and 退出 still work', () => {
   const calls: string[] = [];
   const menu = trayContextMenu('mac', { ...MENU_STATE_DEFAULTS, configError: '服务 tts 的地址无效' }, ports(calls));
-  for (const label of ['打开主页', '诊断', '退出 Agentic Complex']) click(find(menu, label));
+  for (const label of ['打开主窗口', '诊断', '退出 Agentic Complex']) click(find(menu, label));
   assert.deepEqual(calls, ['/home', '/diag', 'quit']);
 });
 
-test('最近消息: a pick marks that one read at agentd and opens its session, one without a session leads nowhere, a new version to 关于', async () => {
+test('an announcement marks that one read at agentd and opens its session, one without a session leads nowhere, a new version to 关于', () => {
   const posts: string[] = [], calls: string[] = [];
   const recent = new Inbox({ json: async (_method, path, body) => { posts.push(`${path} ${JSON.stringify(body)}`); return { status: 200, body: {} }; } }, () => {});
   recent.receive({ event: 'inbox', id: '1', data: JSON.stringify({ unread: null, recent: [
     { id: 'b', text: '第 2 条', at: 2, session_id: null, unread: true }, { id: 'a', text: '第 1 条', at: 1, session_id: 'own:a&b', unread: true },
     { id: 'app-update', text: '发现新版本 0.3.0', at: 0, session_id: null, unread: true }] }) });
-  const menu = trayContextMenu('mac', { ...MENU_STATE_DEFAULTS, recent: recent.rows() },
-    { ...ports(), openAnnouncement: (id) => { openAnnouncement(recent, (route) => calls.push(route), id); } });
-  const rows = find(menu, '最近消息').submenu as MenuItem[];
-  click(find(rows, '● 第 1 条'));
-  click(find(rows, '● 第 2 条'));
-  click(find(rows, '● 发现新版本 0.3.0'));
+  for (const id of ['a', 'b', 'app-update']) openAnnouncement(recent, (route) => calls.push(route), id);
   assert.deepEqual(calls, ['/tasks?sel=own:a%26b&focus=task-own:a%26b', '/settings?group=about&item=update&focus=set-update']);
   assert.deepEqual(posts, ['/desktop/inbox/read {"id":"a"}', '/desktop/inbox/read {"id":"b"}', '/desktop/inbox/read {"id":"app-update"}']);
 });
@@ -49,7 +44,7 @@ test('the tray menu brings her back while hidden and hides her while she is ther
   assert.equal(find(menu({}), '隐藏角色').enabled, false);
 });
 
-test('reconnecting keeps cleared chat and read badges clear and recovers missed messages after a failed read', async () => {
+test('reconnecting keeps cleared chat badges clear and recovers missed messages after a failed read', async () => {
   const alert = { id: 'a', text: '提醒', at: 1, unread: true };
   const old = { recent: [alert], unread: { count: 1, text: '旧对话' } };
   const cleared = { recent: [{ ...alert, unread: false }], unread: null };
@@ -68,7 +63,6 @@ test('reconnecting keeps cleared chat and read badges clear and recovers missed 
   slow.resolve();
   await settle();
   assert.ok(!previews.includes('旧对话'));
-  assert.equal(inbox.rows()[0]?.unread, false);
 
   answer = Promise.reject(new Error('offline'));
   push('stream', { latest_seq: 6 });
@@ -80,7 +74,6 @@ test('reconnecting keeps cleared chat and read badges clear and recovers missed 
   push('inbox', { seq: 7, ...cleared });
   await settle();
   assert.equal(inbox.unread(), null);
-  assert.equal(inbox.rows()[0]?.unread, false);
 });
 
 test('menus: ⌘W closes the focused window, never a desktop overlay', () => {
@@ -123,14 +116,21 @@ test('重置角色位置 in half-body view tells of a failed save and moves her 
   assert.deepEqual([moved, notices.length], [1, 1]);
 });
 
-test('切换角色: a switch that fails says whose and why', async () => {
-  const notices: string[] = [];
-  const menus = shellMenus({ characters: () => [{ id: 'birch', name: '示例乙' }], switcher: { busy: false, switchOutcome: async () => ({ kind: 'failed', reason: 'timeout' }) },
-    desktop: () => null, placer: () => null, notice: (_id: string, title: string) => notices.push(title) } as unknown as Parameters<typeof shellMenus>[0]);
-  menus.ports().switchCharacter!('birch');
-  await settle();
-  assert.equal(notices.length, 1);
-  assert.match(notices[0]!, /示例乙.*没有及时响应/);
+test('the native menu keeps recovery available without the console and reserves diagnostics for developers', () => {
+  for (const platform of ['mac', 'windows'] as const) {
+    const calls: string[] = [];
+    const menu = (devMode: boolean) => trayContextMenu(platform, { ...MENU_STATE_DEFAULTS, devMode }, {
+      ...ports(calls), resetPosition: () => calls.push('position'), resetPanels: () => calls.push('panels'),
+      restartChildren: () => calls.push('restart'), checkUpdates: () => calls.push('updates'),
+    });
+    const normal = menu(false);
+    assert.deepEqual(normal.filter(i => i.type !== 'separator').map(i => i.id),
+      ['home', 'visibility', 'resetPosition', 'resetPanels', 'restartChildren', 'settings', 'checkUpdates', 'quit']);
+    for (const i of normal) if (i.enabled) click(i);
+    assert.deepEqual(calls, ['/home', 'position', 'panels', 'restart', '/settings', 'updates', 'quit']);
+    for (const label of ['诊断', '对话轮次']) click(find(menu(true), label));
+    assert.deepEqual(calls.slice(-2), ['/diag', '/diag?tab=turns']);
+  }
 });
 
 test('the menu bar icon tells of every open microphone, also one that opened by itself and hears nobody yet', () => {

@@ -1,13 +1,8 @@
 import { inboxFeed, type InboxSnapshot, type UnreadItem } from '../../../../protocol/ui-bridge/desktop.mts';
-import { formatClock } from '../../../../protocol/ui-bridge/time.mts';
 import { asObject, errorText } from '../../../../protocol/ui-bridge/values.mts';
 import type { ChildState } from './agentd.ts';
 import type { AgentdApi } from './c6.ts';
 import type { StreamEvent } from './page.ts';
-
-export interface MenuOption { id: string; name: string }
-
-interface MenuAnnouncement { id: string; text: string; time: string; unread: boolean }
 
 export function unreadItem(v: unknown): UnreadItem | null {
   const o = asObject(v);
@@ -32,10 +27,6 @@ export class Inbox {
     this.onChange?.();
   }).receive;
 
-  rows(): MenuAnnouncement[] {
-    return this.snapshot.recent.map((x) => ({ id: x.id, text: x.text, time: formatClock(x.at * 1000), unread: x.unread }));
-  }
-
   unread(): { count: number; text: string } | null {
     return this.snapshot.unread;
   }
@@ -43,10 +34,6 @@ export class Inbox {
   open(id: string): string | null {
     void this.send('POST', '/desktop/inbox/read', { id });
     return this.snapshot.recent.find((x) => x.id === id)?.session_id ?? null;
-  }
-
-  markAllRead(): void {
-    void this.send('POST', '/desktop/inbox/read', { all: true });
   }
 
   private async send(method: string, path: string, body?: unknown): Promise<Record<string, unknown> | null> {
@@ -62,10 +49,6 @@ export class Inbox {
 }
 
 export interface MenuState {
-  recent: MenuAnnouncement[];
-  characters: MenuOption[];
-  currentCharacter: string | null;
-  characterSwitching: boolean;
   avatarHidden: boolean;
   avatarConnected: boolean;
   configError: string | null;
@@ -73,13 +56,12 @@ export interface MenuState {
 }
 
 export const MENU_STATE_DEFAULTS: MenuState = {
-  recent: [],
-  characters: [], currentCharacter: null, characterSwitching: false, avatarHidden: false, avatarConnected: false,
+  avatarHidden: false, avatarConnected: false,
   configError: null, devMode: false,
 };
 
 export const MENU_ROUTES = {
-  home: '/home', conversation: '/chat', diag: '/diag', turns: '/diag?tab=turns', character: '/character', settings: '/settings', inbox: '/inbox',
+  home: '/home', conversation: '/chat', diag: '/diag', turns: '/diag?tab=turns', settings: '/settings',
   update: '/settings?group=about&item=update&focus=set-update',
 } as const;
 

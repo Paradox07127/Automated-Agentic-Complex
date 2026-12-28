@@ -78,7 +78,7 @@ The desktop layer is six transparent, frameless, shadowless panel windows, each 
 
 ## Tray and menus
 
-On macOS a left click on the menu bar icon opens or closes the console; a right click or an Option left click closes the console and pops up the menu. Without the desktop panels a left click also pops up the menu (`desktop/tray.ts`). On Windows the tray menu is the right-click context menu.
+On both platforms a left click on the menu bar or tray icon toggles the console. It offers chat, messages and character selection. Of the desktop panels, only the visible console can call `character.switchTo`. A right click closes the console and opens the native menu with visibility, recovery, settings, updates and quit controls. Without desktop panels, a left click also opens this menu (`desktop/tray.ts`).
 
 ## Operator page preview
 

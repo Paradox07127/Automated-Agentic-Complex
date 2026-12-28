@@ -169,6 +169,8 @@
     "notNumber": "{{label}}は変更されていません：数字ではありません。{{min}}～{{max}} の数字を入力してください"
   },
   "console": {
+    "switch": "切替",
+    "switchLabel": "オペレーター切替",
     "label": "Agentic Complex メニュー",
     "closeMenu": "メニューを閉じる",
     "show": "表示",

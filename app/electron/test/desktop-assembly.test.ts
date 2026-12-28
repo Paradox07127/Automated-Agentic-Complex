@@ -88,7 +88,7 @@ function setup(o: { mouseDowns?: DesktopOptions['mouseDowns']; request?: AgentdA
       pages.set(routes.get(contents.id)!, { page, ops });
     },
     unregister: () => {},
-    baseOps: new Map(),
+    baseOps: new Map(), switchTo: ([id]) => { calls.push(`switch ${id}`); return { ok: true }; },
     request: o.request ?? (async () => ({ status: 503, body: '{}' })),
     lookTarget: o.lookTarget ?? (async () => ({ why: 'no_focus' })),
     feed: o.feed ?? null,
@@ -607,9 +607,12 @@ test('tray clicks leave a loading console open and a blur at the icon cannot inv
   assert.ok(!h.calls.includes('show /console'));
   h.call('/console', 'window.setContentSize', [{ width: 310, height: 240 }]);
   assert.ok(h.calls.includes('show /console'));
+  h.call('/console', 'character.switchTo', ['birch']);
+  assert.equal(h.calls.at(-1), 'switch birch');
   win.emit('blur');
   click();
   assert.ok(!h.desktop.consoleOpen);
+  assert.throws(() => h.call('/console', 'character.switchTo', ['birch']), /unavailable/);
   click();
   regions();
   h.call('/console', 'window.close', [first]);

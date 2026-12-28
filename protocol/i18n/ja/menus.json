@@ -1,15 +1,10 @@
 {
   "tray": {
-    "home": "ホームを開く",
-    "conversation": "会話",
+    "home": "メイン画面を開く",
     "show": "オペレーターを表示",
     "hide": "オペレーターを非表示",
-    "recent": "最近のメッセージ",
-    "markAllRead": "すべて既読にする",
-    "allRecent": "すべて表示",
     "resetPosition": "オペレーターの位置をリセット",
     "resetPanels": "デスクトップパネルをリセット",
-    "characters": "オペレーター切り替え",
     "settings": "設定…",
     "checkUpdates": "アップデートを確認",
     "diag": "診断",
@@ -41,14 +36,7 @@
     "window": "ウインドウ",
     "minimize": "しまう"
   },
-  "items": {
-    "characterPage": "オペレーターページを開く…"
-  },
   "shell": {
-    "rendererNotConnected": "オペレーターの準備ができていません。少し待ってから再試行するか、トレイメニューの「バックグラウンドサービスとオペレーターを再起動」を選んでください",
-    "rendererTimeout": "オペレーターが時間内に応答しませんでした。もう一度お試しいただくか、トレイメニューの「バックグラウンドサービスとオペレーターを再起動」を選んでください",
-    "configError": "「ホーム」または「診断」で原因を確認してください",
-    "switchFailed": "{{name}} に切り替えられませんでした",
-    "switchFailedWhy": "{{name}} に切り替えられませんでした：{{why}}"
+    "configError": "メイン画面または「診断」で原因を確認してください"
   }
 }

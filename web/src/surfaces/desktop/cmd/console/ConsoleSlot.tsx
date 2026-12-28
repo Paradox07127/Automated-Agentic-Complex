@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState, type CSSProperties } from 'react';
+import { useCallback, useEffect, useRef, useState, type CSSProperties } from 'react';
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { getBridge, type DesktopState } from '../../../../bridge';
@@ -19,7 +19,9 @@ import { Btn } from '../../../../ui/Btn';
 import { Icon } from '../../../../ui/Icon';
 import { CharCard, CloseKey, DarkRow, NewsBanner, StatusRow, YellowKey } from '../../../../ui/game';
 import { type DesktopPresence, doingOf, uncarded } from '../../tags/presence';
-import { useActiveCharacter } from '../../hooks/useActiveCharacter';
+import { useCharacterList } from '../../hooks/useActiveCharacter';
+import { CharacterArt } from '../../../../ui/CharacterArt';
+import { switchCharacter } from '../../../../features/character/switchCharacter';
 import { reasonOrOff, reasonText } from '../../reason';
 import { statusCells, waitingOf } from './model';
 import { pathOf, QuitAsk, ROUND, rounded } from './Parts';
@@ -49,15 +51,19 @@ const TIGHT_BELOW = 540;
 /** Menu bar popover, most needed first: her and the main window, what waits, the unread news, the main window's most used
  *  pages, then whether all is well. Decisions stay in the main window. */
 export function ConsoleSlot({ state, presence, close, maxHeight }: ConsoleSlotProps) {
-  const { t } = useTranslation(['surfaces', 'common', 'plugins']);
+  const { t } = useTranslation(['surfaces', 'common', 'plugins', 'character']);
   const bridge = getBridge();
   const [note, setNote] = useState<{ message: string; detail?: string } | null>(null);
-  const [switching, setSwitching] = useState(false);
+  const [changingVisibility, setChangingVisibility] = useState(false);
   const [asking, setAsking] = useState(false);
   const cancelQuit = useCallback(() => setAsking(false), []);
   const runtime = useRuntimeSnapshot();
   const plugins = usePlugins();
-  const head = useActiveCharacter()?.head ?? null;
+  const roster = useCharacterList();
+  const [choosing, setChoosing] = useState(false);
+  const [target, setTarget] = useState<string | null>(null);
+  const trigger = useRef<HTMLButtonElement>(null);
+  const locked = changingVisibility || target !== null || runtime?.character.switching === true;
   const process = state ? runtime?.processes.agentd.state : undefined;
   const backoff = runtime?.processes.agentd.backoff ?? null;
   const offline = process != null && process !== 'running';
@@ -78,6 +84,32 @@ export function ConsoleSlot({ state, presence, close, maxHeight }: ConsoleSlotPr
   });
   const unread = useMessages().data?.filter((m) => m.unread) ?? [];
   const character = state?.character ?? null;
+  const choices = state?.characters ?? [];
+  const canChoose = choices.some(c => c.id !== character?.id);
+  const expanded = choosing && canChoose && !asking && configError == null;
+  const dismiss = useCallback(() => {
+    setChoosing(false);
+    trigger.current?.focus();
+  }, []);
+  useEffect(() => {
+    if (!expanded) return;
+    const escape = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return;
+      e.preventDefault();
+      dismiss();
+    };
+    window.addEventListener('keydown', escape, true);
+    return () => window.removeEventListener('keydown', escape, true);
+  }, [expanded, dismiss]);
+  const choose = async ({ id, name }: DesktopState['characters'][number]) => {
+    if (locked || id === character?.id) return;
+    setNote(null);
+    setTarget(id);
+    const failure = await switchCharacter(id);
+    setTarget(null);
+    if (failure) setNote({ message: t('character:name.switchFailed', { name }), detail: failure.reason });
+    else dismiss();
+  };
   const newsHeight = tight ? 62 : 70;
   // The shared card and banner slabs, reshaped by the stylesheet; the banner keeps its sprite's margins.
   const shapes = {
@@ -93,13 +125,13 @@ export function ConsoleSlot({ state, presence, close, maxHeight }: ConsoleSlotPr
   // The menu stays open: her card turns 隐藏 into 显示 and back once the shell says she changed.
   const toggle = async (hide: boolean) => {
     setNote(null);
-    setSwitching(true);
+    setChangingVisibility(true);
     try {
       await bridge.desktop.action(hide ? 'hide' : 'show');
     } catch (e) {
       setNote({ message: t(hide ? 'console.hideFailed' : 'console.showFailed'), detail: reasonText(e) });
     } finally {
-      setSwitching(false);
+      setChangingVisibility(false);
     }
   };
   const openAnnouncement = (id: string) => {
@@ -141,15 +173,19 @@ export function ConsoleSlot({ state, presence, close, maxHeight }: ConsoleSlotPr
   const dev = useDevMode();
   const cells = statusCells(runtime, dev);
   const hidden = state?.hidden === true;
-  // Its name, Operator and doing lines need the full height in the short form too. 隐藏 or 显示 takes the arrow's place.
+  // Buttons are siblings of the card so switching never opens the character page.
   const card = (
     <div className={styles.char}>
-      <CharCard box={{ width: CARD_W, height: CARD_H }} compact name={character?.name ?? t('common:nav.operator')} head={head}
+      <CharCard box={{ width: CARD_W, height: CARD_H }} compact name={character?.name ?? t('common:nav.operator')} head={roster.find(c => c.id === character?.id)?.head ?? null}
         doing={offline ? '—' : doingOf(presence)} onClick={() => go({ page: 'character' })} />
       <span className={styles.show}>
-        <Btn size="xs" icon={hidden ? 'eye' : 'privacy'} disabled={switching} onClick={() => void toggle(!hidden)}>
+        <Btn size="xs" disabled={locked} onClick={() => void toggle(!hidden)}>
           {t(hidden ? 'console.show' : 'console.hide')}
         </Btn>
+        {canChoose && <Btn ref={trigger} size="xs" pressed={expanded} label={t('console.switchLabel')} aria-expanded={expanded}
+          aria-controls={expanded ? 'console-characters' : undefined} disabled={locked} onClick={() => { setChoosing(!expanded); setNote(null); }}>
+          {t('console.switch')}
+        </Btn>}
       </span>
     </div>
   );
@@ -175,7 +211,7 @@ export function ConsoleSlot({ state, presence, close, maxHeight }: ConsoleSlotPr
               <b>Agentic Complex</b>
             </span>
             <CloseKey box={{ width: 26, height: 26 }} icon="settings" label={t('common:nav.settings')} onClick={() => go({ page: 'settings' })} />
-            <CloseKey box={{ width: 26, height: 26 }} icon="power" danger label={t('common:actions.quitAgenticComplex')} onClick={() => setAsking(true)} />
+            <CloseKey box={{ width: 26, height: 26 }} icon="power" danger label={t('common:actions.quitAgenticComplex')} onClick={() => { setChoosing(false); setAsking(true); }} />
             <CloseKey box={{ width: 26, height: 26 }} label={t('console.closeMenu')} onClick={close} />
           </>
         )}
@@ -203,6 +239,22 @@ export function ConsoleSlot({ state, presence, close, maxHeight }: ConsoleSlotPr
               {card}
               <YellowKey label={t('console.openMain')} icon="side" autoFocus onClick={() => go({ page: 'home' })} />
             </div>
+            {expanded && (
+              <div id="console-characters" className={styles.choices} role="group" aria-label={t('console.switchLabel')}>
+                {choices.map(c => {
+                  const current = c.id === character?.id;
+                  return (
+                    <button key={c.id} type="button" disabled={current || locked} aria-current={current || undefined}
+                      aria-label={current ? c.name : t('character:heads.switchTo', { name: c.name })} onClick={() => void choose(c)}>
+                      <CharacterArt src={roster.find(row => row.id === c.id)?.head} name={c.name} kind="head" shape="round" w={28} h={28} />
+                      <span title={c.name}>{c.name}</span>
+                      {current ? <Icon name="check" size={16} /> : target === c.id ? <small role="status">{t('character:heads.switching')}</small> : null}
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+            {note && <ErrBar message={note.message} detail={note.detail} />}
             {waits}
             <NewsBanner box={{ width: INNER, height: newsHeight }}
               items={unread.map((r) => ({ id: r.id, kind: t('console.news'), title: r.text, at: formatClock(r.at * 1000), go: () => openAnnouncement(r.id) }))}
@@ -210,7 +262,6 @@ export function ConsoleSlot({ state, presence, close, maxHeight }: ConsoleSlotPr
             <Keys go={go} />
           </>
         )}
-        {note && <ErrBar message={note.message} detail={note.detail} />}
         {cells.length > 0 && (
           <div className={styles.status}>
             {/* A failed cell is a link that is down: the same plug and 未接入 as the panels, its own word as the tip. Each opens its page. */}

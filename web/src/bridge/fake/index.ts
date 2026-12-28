@@ -449,6 +449,7 @@ export function createFakeBridge(opts: FakeBridgeOptions): AgenticComplexBridge 
         character = id;
         avatar.character = id;
         publish();
+        desktop.publish();
         return { ok: true };
       },
       ...importing.ops,
@@ -564,6 +565,12 @@ export function createFakeBridge(opts: FakeBridgeOptions): AgenticComplexBridge 
       ...desktop.desktop,
       // The host starts the live screen, as native's 'collaborate', on the saved scope.
       action: async (name, arg) => {
+        if (name === 'hide' || name === 'show') {
+          hidden = name === 'hide';
+          publish();
+          desktop.publish();
+          return;
+        }
         if (name === 'collaborate' && arg === 'stop') await request('POST', '/live/stop');
         else if (name === 'collaborate') await request('POST', '/live/start', { scope: 'display' });
         return desktop.desktop.action(name, arg);

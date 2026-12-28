@@ -169,6 +169,8 @@
     "notNumber": "{{label}}没有更改：输入的不是数字。请输入 {{min}}–{{max}} 之间的数字"
   },
   "console": {
+    "switch": "切换",
+    "switchLabel": "切换角色",
     "label": "Agentic Complex 菜单",
     "closeMenu": "关闭菜单",
     "show": "显示",

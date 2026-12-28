@@ -174,6 +174,8 @@
     "notNumber": "{{label}} not changed: that isn't a number. Enter a number from {{min}} to {{max}}"
   },
   "console": {
+    "switch": "Switch",
+    "switchLabel": "Switch Operator",
     "label": "Agentic Complex Menu",
     "closeMenu": "Close Menu",
     "show": "Show",

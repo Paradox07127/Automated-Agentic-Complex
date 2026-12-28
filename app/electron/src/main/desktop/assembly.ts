@@ -52,6 +52,7 @@ export interface DesktopOptions {
   register(contents: WebContents, page: PageSession, ops: ReadonlyMap<string, Handler<PageSession>>): void;
   unregister(id: number): void;
   baseOps: ReadonlyMap<string, Handler<PageSession>>;
+  switchTo: Handler<PageSession>;
   request: AgentdApi['text'];
   lookTarget(): Promise<LookTarget>;
   notifier: ConstructorParameters<typeof StackSource>[0]['notifier'];
@@ -878,6 +879,10 @@ export class DesktopAssembly {
         return null;
       }],
     ];
+    if (kind === 'console') own.push(['character.switchTo', (args, page) => {
+      if (!this.consoleOpen || !p.presented) throw new BridgeFailure('unavailable', 'console');
+      return this.o.switchTo(args, page);
+    }]);
     return new Map([...this.o.baseOps, ...own]);
   }
 }

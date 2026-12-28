@@ -72,7 +72,7 @@ function fakeAnchor(panel: DesktopPanel): DesktopAnchor {
 export function createFakeDesktop(
   query: () => URLSearchParams,
   runtime: () => RuntimeSnapshot,
-): { onAnchor: AgenticComplexBridge['window']['onAnchor']; desktop: AgenticComplexBridge['desktop'] } {
+): { publish(): void; onAnchor: AgenticComplexBridge['window']['onAnchor']; desktop: AgenticComplexBridge['desktop'] } {
   const state = (): DesktopState => {
     const r = runtime(), id = r.character.current;
     return {
@@ -119,16 +119,22 @@ export function createFakeDesktop(
       observation: { active: false },
     };
   };
+  const listeners = new Set<(s: DesktopState) => void>();
   const commands = new Set<(c: DesktopCommand) => void>();
   let opened = false;
   let heard = (_: string) => {};
   return {
+    publish: () => listeners.forEach((cb) => cb(state())),
     onAnchor: (cb) => {
       const panel = hashPanel();
       return panel === null ? () => {} : once(() => fakeAnchor(panel), cb);
     },
     desktop: {
-      onState: (cb) => once(state, cb),
+      onState: (cb) => {
+        listeners.add(cb);
+        const off = once(state, cb);
+        return () => { listeners.delete(cb); off(); };
+      },
       onPresence: (cb) => once(presence, cb),
       onCommand: (cb) => {
         const panel = hashPanel();

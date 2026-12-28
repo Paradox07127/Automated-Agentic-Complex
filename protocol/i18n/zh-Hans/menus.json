@@ -1,15 +1,10 @@
 {
   "tray": {
-    "home": "打开主页",
-    "conversation": "对话",
+    "home": "打开主窗口",
     "show": "显示角色",
     "hide": "隐藏角色",
-    "recent": "最近消息",
-    "markAllRead": "全部标为已读",
-    "allRecent": "查看全部",
     "resetPosition": "重置角色位置",
     "resetPanels": "重置桌面浮窗",
-    "characters": "切换角色",
     "settings": "设置…",
     "checkUpdates": "检查更新",
     "diag": "诊断",
@@ -41,14 +36,7 @@
     "window": "窗口",
     "minimize": "最小化"
   },
-  "items": {
-    "characterPage": "打开角色页…"
-  },
   "shell": {
-    "rendererNotConnected": "{{ta}}还没有准备好，请稍等几秒再试；仍不行请在托盘菜单选「重启后台服务与角色」",
-    "rendererTimeout": "{{ta}}没有及时响应，请再试一次；仍不行请在托盘菜单选「重启后台服务与角色」",
-    "configError": "请打开「主页」或「诊断」排查",
-    "switchFailed": "未能切换至 {{name}}",
-    "switchFailedWhy": "未能切换至 {{name}}：{{why}}"
+    "configError": "请打开主窗口或「诊断」排查"
   }
 }

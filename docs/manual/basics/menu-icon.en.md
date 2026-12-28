@@ -12,27 +12,27 @@ Left-click and right-click open different things.
 
 ## Left-click: see status, bring her back
 
-- Her card has "Show" or "Hide".
+- Click her card for details. Use "Show" or "Hide" to change visibility. When another Operator is available, click "[Switch](../character/switch-character.en.md)" and choose one to switch immediately.
 - "[Open App](../start/main-window.en.md)", plus four ways into Chat, Tasks, Memory and Features.
-- Things waiting for you, and unread messages, are listed here.
+- Check pending requests and unread messages. Choose "Mark All as Read" or open the inbox with "View all".
 - Whether the background service, the Operator and voice are running normally.
 
 Settings and Quit are at the top right. Quit asks you once first, because the background service and her on the desktop stop together.
 
-## Right-click: switch Operators, restart when something goes wrong
+## Right-click for app controls and recovery
 
 | Menu item | What it does |
 | --- | --- |
-| Open Home, Chat | Opens that page of the main window |
-| Recent Messages | Shows the latest ones; “View All” opens the inbox |
+| Open App | Opens Home in the main window |
 | Show Operator, Hide Operator | Brings her back when she is hidden, or takes her off the desktop |
 | Reset Operator Position | Brings her back to the default position when she is off screen or hidden behind something |
 | Reset Desktop Panels | Use it when the [bubbles and cards](../her/bubble.en.md) are out of place |
-| Switch Operator | Switches at once, without asking |
+| Restart Background Service and Operator | Try this first when she doesn't move or doesn't answer |
 | Settings… | Opens Settings |
 | Check for Updates | [Checks for a new version](news.en.md) right away |
-| Restart Background Service and Operator | Try this first when she doesn't move or doesn't answer |
 | Quit Agentic Complex | Stops everything |
+
+Developer mode adds "Diagnostics" and "Chat Turns". If the app cannot read its configuration, you can still open the main window, open Diagnostics or quit.
 
 ## The icon changes
 

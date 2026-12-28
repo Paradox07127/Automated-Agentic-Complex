@@ -149,26 +149,67 @@
   display: flex;
 }
 
-/* 隐藏 or 显示 sits in the card's top right corner, beside her name; the lines under the name run on beneath it. */
 .show {
   position: absolute;
-  top: var(--ef-sp-4);
-  right: var(--ef-sp-8);
+  inset: 6px var(--ef-sp-8) auto auto;
+  display: grid;
+  gap: 6px;
   z-index: 1;
 }
 
-.char [data-stub='CharCard'] span:has(> b[title]) + span {
-  visibility: hidden;
+.show button {
+  justify-content: center;
+  width: 52px;
+  padding-inline: 5px;
 }
 
-/* Her name ends before the capsule: its width less the hidden arrow's 14 px and gap. */
-.char [data-stub='CharCard'] b[title] {
-  margin-right: 50px;
+.choices {
+  display: grid;
+  gap: 2px;
+  max-height: 172px;
+  padding: 4px;
+  overflow: auto;
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--ef-text-1) 8%, transparent);
+  scrollbar-width: thin;
 }
 
-/* Hide, Show and 非表示 are wider than 隐藏 and 显示. */
-.char:not(:lang(zh)) [data-stub='CharCard'] b[title] {
-  margin-right: 58px;
+.choices button {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--ef-sp-8);
+  min-height: 39px;
+  padding: 5px 10px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: inherit;
+  text-align: left;
+  font: inherit;
+  cursor: pointer;
+}
+
+.choices button > span[title] {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.choices button:disabled {
+  cursor: default;
+}
+
+.choices button[aria-current] {
+  background: color-mix(in srgb, var(--ef-g-yellow) 25%, transparent);
+  font-weight: var(--ef-fw-semibold);
+}
+
+.choices button:enabled:hover,
+.choices button:focus-visible {
+  background: var(--ef-base);
+  outline: 2px solid var(--ef-focus);
+  outline-offset: -2px;
 }
 
 .more {

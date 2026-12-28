@@ -1,15 +1,10 @@
 {
   "tray": {
-    "home": "Open Home",
-    "conversation": "Chat",
+    "home": "Open App",
     "show": "Show Operator",
     "hide": "Hide Operator",
-    "recent": "Recent Messages",
-    "markAllRead": "Mark All as Read",
-    "allRecent": "View All",
     "resetPosition": "Reset Operator Position",
     "resetPanels": "Reset Desktop Panels",
-    "characters": "Switch Operator",
     "settings": "Settings…",
     "checkUpdates": "Check for Updates",
     "diag": "Diagnostics",
@@ -41,14 +36,7 @@
     "window": "Window",
     "minimize": "Minimize"
   },
-  "items": {
-    "characterPage": "Open Operator Page…"
-  },
   "shell": {
-    "rendererNotConnected": "the Operator isn't ready yet. Wait a few seconds and try again, or choose \"Restart Background Service and Operator\" from the tray menu",
-    "rendererTimeout": "the Operator did not respond in time. Try again, or choose \"Restart Background Service and Operator\" from the tray menu",
-    "configError": "open Home or Diagnostics to troubleshoot",
-    "switchFailed": "Couldn't switch to {{name}}",
-    "switchFailedWhy": "Couldn't switch to {{name}}: {{why}}"
+    "configError": "open the main window or Diagnostics to troubleshoot"
   }
 }

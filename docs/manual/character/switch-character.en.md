@@ -11,7 +11,7 @@ One Operator is on the desktop at a time. You can switch at any time.
 
 **On the Operator page**: open [Operator](app:character), click a portrait in the row at the top, then click "Switch". When you have many Operators, click "All Operators" at the bottom left.
 
-**Without opening a window**: right-click the app icon in the menu bar (on Windows, at the bottom right of the taskbar) and choose one under "Switch Operator". This switches at once, without asking.
+**From the icon** Left-click the menu bar or system tray icon. Click "Switch" on her card and choose an Operator. The change takes effect immediately. "Switch" appears when another Operator is available.
 
 Until the new Operator has loaded, the current one stays on the desktop, keeps talking and still answers you.
 

@@ -64,6 +64,36 @@ it.each([['隐藏', false, 'hide'], ['显示', true, 'show']])('%s on her card d
   expect(action.mock.calls).toEqual([[sent]]);
 });
 
+it('switches once from the hidden character card without showing her or opening a page, and allows retry', async () => {
+  const { bridge, push } = mount({ hidden: true });
+  const open = vi.spyOn(bridge.window, 'openMain');
+  const action = vi.spyOn(bridge.desktop, 'action');
+  type Result = Awaited<ReturnType<typeof bridge.character.switchTo>>;
+  let resolve!: (result: Result) => void;
+  const pending = new Promise<Result>((done) => { resolve = done; });
+  const change = vi.spyOn(bridge.character, 'switchTo').mockReturnValueOnce(pending).mockResolvedValue({ ok: true });
+  const a = { id: 'a', name: '甲' }, b = { id: 'b', name: '乙' };
+  push(state({ hidden: true, character: a, characters: [a] }));
+  const picker = () => screen.queryByRole('button', { name: '切换角色' });
+  expect(picker()).toBeNull();
+  push(state({ hidden: true, character: a, characters: [a, b] }));
+  fireEvent.click(picker()!);
+  fireEvent.keyDown(window, { key: 'Escape' });
+  expect(picker()?.getAttribute('aria-expanded')).toBe('false');
+  fireEvent.click(picker()!);
+  const pick = () => fireEvent.click(screen.getByRole('button', { name: '切换到 乙' }));
+  pick();
+  pick();
+  expect(change).toHaveBeenCalledExactlyOnceWith('b');
+  await flush(async () => resolve({ ok: false, stage: 'avatar', reason: 'switch_timeout' }));
+  expect(screen.getByText(/未能切换至 乙/)).toBeTruthy();
+  await flush(async () => void pick());
+  expect(change.mock.calls).toEqual([['b'], ['b']]);
+  expect(picker()?.getAttribute('aria-expanded')).toBe('false');
+  expect(open).not.toHaveBeenCalled();
+  expect(action).not.toHaveBeenCalled();
+});
+
 it('opens 功能 in the main window and closes the menu', () => {
   const { bridge } = mount();
   const open = vi.spyOn(bridge.window, 'openMain');
