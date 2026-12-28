@@ -11,7 +11,7 @@ from .backdrop import Backdrop
 from .face_mapper import HeadRoiFaceTracker
 from .ground import Ground, Steps
 from .sequence import pack_sequence
-from .smoothing import LegSmoother, PoseSmoother, steady_whole
+from .smoothing import LimbSmoother, PoseSmoother, steady_whole
 
 FPS = 30  # of every analyzed video
 PERSON_SCORE = 0.30  # detector score that starts following somebody
@@ -30,6 +30,9 @@ SAME_VIDEO = 0.50
 FILLED = 0.85  # of its box: a video changes all over, someone moving in front of a still background does not
 VIDEO_CHECK = 2.0  # seconds until the video is looked for again
 MOTION_SIDE = 480  # longer side, in pixels, of the pictures kept to find the video and who moves; body and face use the full one
+PATCH = 8  # side, in pixels of those pictures, of the patches whose means tell a still picture from one that moves
+STILL = 3.0  # most that a patch's mean, of 255, changes by the JPEG alone; a person moves it by far more
+STILL_SECONDS = 0.1  # for which a picture stands before it is still: a video slower than the window's pictures repeats its own
 SEEN_MARGIN = 0.015  # of the picture's sides
 WHOLE = (0.0, 0.0, 1.0, 1.0)  # left, top, right and bottom, as fractions of the whole picture
 
@@ -389,8 +392,8 @@ class InstantHmrBackend:
 
         joints3d, contacts = [], []
         for part in parts:
-            legs = LegSmoother()
-            steady = [(legs(self._joints(*pose), seen, dt), seen) for pose, (_, _, seen, _) in zip(steady_whole([frame[0] for frame in part], dt), part)]
+            limbs = LimbSmoother()
+            steady = [(limbs(self._joints(*pose), seen, dt), seen) for pose, (_, _, seen, _) in zip(steady_whole([frame[0] for frame in part], dt), part)]
             first = Ground()
             for frame in steady:
                 first(*frame, dt)
@@ -417,7 +420,32 @@ class InstantHmrBackend:
             'change': None,
             'backdrop': Backdrop(),
             'doubt': None,  # where else a video was found at the last look
+            'part': WHOLE,  # what was asked for when it was last not the whole for the video's sake
+            'fitted': None,  # the last _frame_pose
+            'looks': {},  # how each part looked since the followed person last changed, by its region
+            'looked': 0.0,  # when that was
+            'still': False,  # whether the last picture kept the fit of one before
         }
+
+    def _patches(self, bgr):
+        """The mean of each PATCH by PATCH pixels of `bgr`, shrunk."""
+        gray = self._shrink(bgr[..., 1]).astype(np.float32)
+        return self._cv2.resize(gray, tuple(max(1, n // PATCH) for n in gray.shape[::-1]), interpolation=self._cv2.INTER_AREA)
+
+    @staticmethod
+    def _unchanged(st, patches, region):
+        """Whether the followed person looks in the part `region`, by its _patches, as when they last changed."""
+        before = st['looks'].get(tuple(region))
+        if before is None:
+            return st['still']  # what moves now shows in the part that was still, which comes next
+        if before.shape != patches.shape:
+            return False
+        h, w = patches.shape
+        region = np.asarray(region)
+        box = (st['person']['bbox'] - np.tile(region[:2], 2)) / np.tile(region[2:] - region[:2], 2) * [w, h, w, h]
+        x0, y0 = np.floor(box[:2]).astype(int).clip(0)
+        x1, y1 = np.ceil(box[2:]).astype(int).clip(0)
+        return np.abs(patches - before)[y0:y1, x0:x1].max(initial=0) < STILL
 
     def _look_for_video(self, st, bgr):
         """Takes a whole picture into st['video'], the box of the video in it, None until known."""
@@ -461,18 +489,26 @@ class InstantHmrBackend:
         if tuple(region) == WHOLE:
             self._look_for_video(st, bgr)
         video = np.array(WHOLE) if st['video'] is None else st['video']
-        found = self._find_person(bgr, st, t, region, video)
+        patches = self._patches(bgr)
+        if not person or person['missed'] or not self._inside(person['raw'][None], video)[0] or not self._unchanged(st, patches, region):
+            st.update(looks={}, looked=t)
+        st['looks'].setdefault(tuple(region), patches)
+        # The network answers one picture otherwise with every encoding and every cut of it, so a still one keeps its fit.
+        st['still'] = still = t - st['looked'] >= STILL_SECONDS
+        if still:
+            person.update(smoothed=t, seen=t)
+        found = still or self._find_person(bgr, st, t, region, video)
         aspect = bgr.shape[1] / (region[2] - region[0]) / (bgr.shape[0] / (region[3] - region[1]))
         if st['video'] is None or st['doubt'] is not None or t - st['whole'][0] >= VIDEO_CHECK:
             wanted = WHOLE
         else:
-            wanted = self._around(person['bbox'], aspect, region) if found else video
+            wanted = st['part'] = self._around(person['bbox'], aspect, st['part'] if still else region) if found else video
         new = found and 'known' not in person
         if new:
             person['known'] = True
         camera = st['backdrop'](bgr, region, person['bbox']) if found else None
-        return dict(region=[round(float(v), 5) for v in wanted], bgr=bgr, part=region, video=video, t=t, dt=dt, new=new, camera=camera, aspect=aspect,
-                    box=person['bbox'] if found else None, detected=person['raw'] if found and person['seen'] == t else None)
+        return dict(region=[round(float(v), 5) for v in wanted], bgr=bgr, part=region, video=video, t=t, dt=dt, new=new, still=still, camera=camera,
+                    aspect=aspect, box=person['bbox'] if found else None, detected=person['raw'] if found and not still and person['seen'] == t else None)
 
     def fit(self, st, frame, *, include_face):
         """The body network's answer to one picture, from its find(), for pose() to go on from."""
@@ -488,11 +524,13 @@ class InstantHmrBackend:
             size, origin = self._scale(bgr, region)
             face = self._face_pool.submit(st['face'].step_bgr, bgr, person_bbox=box * size - origin, dt=dt)
 
-        pose, flat, seen = self._frame_pose(bgr, box, region, video)
-        inside = np.clip(flat, video[:2], video[2:])
-        joints = np.r_[inside.min(axis=0), inside.max(axis=0)]
-        around = st['track']['around'] if frame['detected'] is None else frame['detected'] - joints
-        st['track'] = dict(t=frame['t'], joints=joints, around=around)
+        if not frame['still']:
+            st['fitted'] = _, flat, _ = self._frame_pose(bgr, box, region, video)
+            inside = np.clip(flat, video[:2], video[2:])
+            joints = np.r_[inside.min(axis=0), inside.max(axis=0)]
+            around = st['track']['around'] if frame['detected'] is None else frame['detected'] - joints
+            st['track'] = dict(t=frame['t'], joints=joints, around=around)
+        pose, flat, seen = st['fitted']
         return dict(frame, pose=pose, flat=flat, seen=seen, face=face)
 
     def pose(self, st, frame):
@@ -501,10 +539,10 @@ class InstantHmrBackend:
             return {'ok': True, 'detected_person': False, 'detected_face': False}
         t, pose, flat, seen, face = (frame[k] for k in ('t', 'pose', 'flat', 'seen', 'face'))
         if frame['new']:
-            st['body'] = dict(smoother=PoseSmoother(), legs=LegSmoother(), ground=Ground(), steps=Steps(), at=t - frame['dt'])
+            st['body'] = dict(smoother=PoseSmoother(), limbs=LimbSmoother(), ground=Ground(), steps=Steps(), at=t - frame['dt'])
         body = st['body']
         since, body['at'] = t - body['at'], t
-        joints = body['legs'](self._joints(*body['smoother'](*pose, since)), seen, since)
+        joints = body['limbs'](self._joints(*body['smoother'](*pose, since)), seen, since, still=frame['still'])
         joints, down = body['ground'](joints, seen, since, body['steps'](flat * [frame['aspect'], 1], joints, frame['camera'], since))
 
         semantic = face.result() if face else None

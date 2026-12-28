@@ -23,7 +23,7 @@ LIMBS = [[bone(side, x) for x in limb] for limb in (('UpperArm', 'LowerArm', 'Ha
 LIMB_JOINTS = np.array([[5, 7, 62], [6, 8, 41], [9, 11, 13], [10, 12, 14]])  # of the source, for LIMBS
 ARMS, LEGS = [0, 1], [2, 3]  # of LIMBS
 LOWER = ('hips', 'leftUpperLeg', 'leftLowerLeg', 'leftFoot', 'leftToes', 'rightUpperLeg', 'rightLowerLeg', 'rightFoot', 'rightToes')
-HOLD_SECONDS = 0.13  # in which a live foot goes from free to held
+HOLD_SECONDS = 0.13  # in which a live foot goes from free to held, and a hand from its place on her head to free
 SIZE_SECONDS = 0.5  # of a live person's leg lengths, whose median is their size
 SIZE_FIRST, SIZE_LATER = 0.12, 1.65  # seconds in which she covers all but 1/e of the way to it: for the first SIZE_SECONDS, then
 ROOM = 0.45  # metres from her place that steps carry her before they turn into steps on the spot
@@ -314,9 +314,10 @@ class MocapRetarget:
             out[f, [0, 2]] = state.at
         return out, held
 
-    def _solve_frames(self, joints, contacts, weights, scale, state, include_hands):
+    def _solve_frames(self, joints, contacts, weights, touch, scale, state, include_hands):
         """(local rotations (F, N, 4), local positions (F, N, 3), whether any finger followed the source (F,)) of the consecutive
-        frames joints (F, 70, 3). contacts (F, 2): whether each foot carries the body; weights (F, 2): how firmly it holds its place."""
+        frames joints (F, 70, 3). contacts (F, 2): whether each foot carries the body; weights (F, 2): how firmly it holds its place;
+        touch (F, 2): how firmly a hand at the head does."""
         rig, body, F = self.rig, self.body, len(joints)
         q, t = np.repeat(rig.q0[None], F, 0), np.repeat(rig.t0[None], F, 0)
         pts = _body_points(joints)
@@ -353,7 +354,7 @@ class MocapRetarget:
         t[:, rig.hips], held = self._path(pts, over, contacts, scale, state)
         X = body.places(W, t[:, rig.hips])
         t[:, rig.hips, 1] -= self._plant_feet(W, X, over, weights, held)
-        self._place_hands(W, X, pts, head_turn, scale)
+        self._place_hands(W, X, pts, head_turn, touch, scale)
         self._clear_hands(W, X)
         self._bend_on_hinges(W, X)
         q[:, body.nodes] = body.local(W)
@@ -421,10 +422,10 @@ class MocapRetarget:
         self.body.reach(W, X, np.arange(len(W))[:, None], LEGS, goal, bend + 0.02 * knee_forward[:, None])
         return down
 
-    def _place_hands(self, W, X, pts, head_turn, scale):
+    def _place_hands(self, W, X, pts, head_turn, touch, scale):
         """A hand at the head keeps its place on it: her arms and head have other proportions than the person's."""
         off = np.stack([pts['leftHand'], pts['rightHand']], 1) - pts['head'][:, None]
-        share = np.clip((TOUCH[1] - np.linalg.norm(off, axis=-1)) / (TOUCH[1] - TOUCH[0]), 0.0, 1.0)
+        share = touch * np.clip((TOUCH[1] - np.linalg.norm(off, axis=-1)) / (TOUCH[1] - TOUCH[0]), 0.0, 1.0)
         frames, arms = np.nonzero(share)
         if len(frames):
             ears = X[frames, self.body.at['head']] + np.matvec(head_turn[frames], self.ears)
@@ -471,7 +472,7 @@ class MocapRetarget:
         contacts = np.column_stack([_clean_contacts(touching[:, k] | touching[:, k + 1]) for k in (0, 2)])
         # The averaged contacts ramp a foot in and out of its hold.
         weights = np.column_stack([np.clip(_average(x, 5), 0.0, 1.0) for x in contacts.T])
-        Q, T, _ = self._solve_frames(joints, contacts, weights, scale, LiveRetargetState(), include_hands)
+        Q, T, _ = self._solve_frames(joints, contacts, weights, np.ones((F, 2)), scale, LiveRetargetState(), include_hands)
 
         # Keep her near the stage anchor: the hips lose their travel and each foot holds where it touched down.
         hips = rig.hips
@@ -541,7 +542,10 @@ class MocapRetarget:
         touching = frame_doc.get('foot_contacts') or [0.0] * 4
         down = np.array([[max(touching[:2]) > 0.5, max(touching[2:]) > 0.5]])
         state.hold = down[0].astype(float) if state.hold is None else np.clip(down[0], state.hold - dt / HOLD_SECONDS, state.hold + dt / HOLD_SECONDS)
-        q, t, hands = self._solve_frames(joints[None], down, state.hold[None], scale, state, include_hands)
+        # A hand outside the picture is a guess, which often lies at the face.
+        shown = np.array([frame_doc['joints2d'][wrist][2] for wrist in LIMB_JOINTS[ARMS, 2]], float)
+        state.touch = shown if state.touch is None else np.clip(shown, state.touch - dt / HOLD_SECONDS, state.touch + dt / HOLD_SECONDS)
+        q, t, hands = self._solve_frames(joints[None], down, state.hold[None], state.touch[None], scale, state, include_hands)
         q, t, state.has_hands = q[0], t[0], bool(hands[0])
 
         q, t = rig.unity_pose(q, t)
@@ -570,5 +574,6 @@ class LiveRetargetState:
         self.legs = deque()  # (at_s, length)
         self.scale = None
         self.hold = None  # how firmly each foot holds its place, 0 to 1
+        self.touch = None  # how firmly each hand at her head holds its place there, 0 to 1
         self.at = np.zeros(2)  # the hips' x and z
         self.anchor = [None, None]  # where each carrying foot's ankle came down, x and z

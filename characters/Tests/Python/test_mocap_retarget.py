@@ -98,9 +98,9 @@ def _stand_then_walk():
     return buf.getvalue(), F
 
 
-def live_frame(joints, semantic=None, dt=1 / 30):
-    """The first of joints as the service answers it, `semantic` the face in the picture, None without one."""
-    return dict(joints3d=joints[0].tolist(), dt=dt, detected_face=semantic is not None, face_semantic=semantic or {})
+def live_frame(joints, semantic=None, dt=1 / 30, unseen=()):
+    """The first of joints as the service answers it, `semantic` the face in the picture, None without one; the joints `unseen` lie outside it."""
+    return dict(joints3d=joints[0].tolist(), joints2d=[[0.5, 0.5, int(k not in unseen)] for k in range(70)], dt=dt, detected_face=semantic is not None, face_semantic=semantic or {})
 
 
 class MocapRetargetTests(unittest.TestCase):
@@ -253,6 +253,19 @@ class MocapRetargetTests(unittest.TestCase):
                     heights.append(last - first)
                 self.assertGreater(min(np.abs(heights)), 0.02, name)
                 self.assertAlmostEqual(*heights, delta=0.01, msg=f'{name} after {seconds} s')
+
+    def test_a_hand_guessed_outside_the_picture_is_not_put_on_her_head(self):
+        joints = np.load(io.BytesIO(_synthetic_mhr70()))['joints3d'].astype(float)
+        joints[:, 7], joints[:, 62] = [0.40, 1.50, 0.15], [0.20, 1.62, 0.05]  # the left wrist beside the face
+        turns = {}
+        for unseen in ((), (62,)):
+            pose = self.rt.step_live(live_frame(joints, unseen=unseen), LiveRetargetState())
+            turns[unseen] = {node: q for node, *q in pose['bones']}[self.rt.rig.humanoid['leftUpperArm']]
+        with mock.patch.object(mocap_retarget, 'TOUCH', (0.0, 0.001)):  # no hand is near her head
+            pose = self.rt.step_live(live_frame(joints), LiveRetargetState())
+        free = {node: q for node, *q in pose['bones']}[self.rt.rig.humanoid['leftUpperArm']]
+        self.assertGreater(np.abs(np.subtract(turns[()], free)).max(), 0.01)
+        np.testing.assert_allclose(turns[(62,)], free, atol=1e-4)
 
     def test_only_steps_carry_her_and_no_farther_than_her_room(self):
         stand = np.load(io.BytesIO(_synthetic_mhr70()))['joints3d'][0].astype(float)

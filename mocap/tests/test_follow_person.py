@@ -12,7 +12,7 @@ ROOT = Path(__file__).resolve().parents[2]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-from mocap.backend_instant import WHOLE, Ground, InstantHmrBackend, LegSmoother, PoseSmoother  # noqa: E402
+from mocap.backend_instant import WHOLE, Ground, InstantHmrBackend, LimbSmoother, PoseSmoother  # noqa: E402
 
 SIZE = 416
 DANCER = (100, 100, 60, 140)  # centre x, centre y, width, height
@@ -43,6 +43,7 @@ def _backend():
     be._hmr = types.SimpleNamespace(focal_px=lambda h, w: 100.0, body=types.SimpleNamespace(
         run=lambda names, feeds, opts: [np.zeros((1, 70, 3), np.float32)]))
     be._fit_body = fit
+    be._unchanged = lambda st, patches, region: False  # the scene changes, its pictures do not
     be._look_for_video = lambda st, bgr: st.update(be.video)
     be._joints_only = None
     be._loaded = True
@@ -110,6 +111,27 @@ class FollowPersonTests(unittest.TestCase):
         self.assertGreater(min(behind), .1)
         self.assertAlmostEqual(*behind, delta=.05)
 
+    def test_a_still_picture_keeps_its_fit_however_it_is_encoded_and_cut(self):
+        del self.be._unchanged
+        self.be._patches = lambda bgr: bgr[::8, ::8, 1].astype(np.float32)
+        self.be.video = {'video': np.array(WHOLE)}
+        rng, part, regions, fits, new = np.random.default_rng(0), WHOLE, [], [], []
+        for n in range(90):  # the dancer starts to move at the 80th picture; every 20th is the whole for the video's sake
+            self.stream['whole'] = (-9.0 if n % 20 == 18 else self.stream['t_sim'], None)
+            regions.append(part)
+            x0, y0, x1, y1 = part
+            self.be.scene = [(((DANCER[0] - x0 * SIZE) / (x1 - x0), (DANCER[1] - y0 * SIZE) / (y1 - y0), DANCER[2] / (x1 - x0), DANCER[3] / (y1 - y0)), 0.9)]
+            picture = np.full((SIZE, SIZE, 3), 100 + 10 * max(0, n - 79), np.uint8) + rng.integers(0, 2, (SIZE, SIZE, 3), np.uint8)
+            answer = self.step(picture, dt=1 / 30, region=part)
+            fits.append(len(self.be.fitted))
+            new.append(answer['new_person'])
+            part = tuple(answer['region'])
+        self.assertIn(WHOLE, regions[20:79])
+        self.assertEqual(len(set(regions[20:79])), 2)
+        self.assertEqual(fits[20], fits[79])
+        self.assertEqual(fits[89], fits[79] + 10)
+        self.assertEqual(sum(new), 1)
+
     def test_somebody_who_walks_off_is_not_taken_for_an_onlooker_where_they_stood(self):
         at = [100 + 15 * max(0, n - 4) for n in range(22)]
         found = []
@@ -172,10 +194,10 @@ class FollowPersonTests(unittest.TestCase):
 
     def test_the_smoothing_and_the_answer_go_by_the_seconds_since_the_pose_before(self):
         picture, seconds = np.zeros((SIZE, SIZE, 3), np.uint8), []
-        for spied in (PoseSmoother, LegSmoother, Ground):
-            def spy(*args, call=spied.__call__):
+        for spied in (PoseSmoother, LimbSmoother, Ground):
+            def spy(*args, call=spied.__call__, **more):
                 seconds.append(args[3])
-                return call(*args)
+                return call(*args, **more)
             patched = unittest.mock.patch.object(spied, '__call__', spy)
             patched.start()
             self.addCleanup(patched.stop)

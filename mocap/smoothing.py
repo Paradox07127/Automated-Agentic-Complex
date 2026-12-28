@@ -2,13 +2,17 @@
 import numpy as np
 
 ROOT, BODY = slice(3, 6), slice(6, 68)  # of the MHR parameters: the turn of the whole body as Euler angles, then the joints'
-LEGS = (9, [11, 13, 15, 16, 17]), (10, [12, 14, 18, 19, 20])  # left and right: the hip, then knee, ankle and foot
 # (cutoff in Hz of somebody who stands still, how much it grows with speed): radians, except the last.
 TURN, JOINTS, REST, SHAPE = (2.0, 0.7), (3.0, 1.2), (2.4, 1.0), (0.2, 0.0)
-UNSEEN = 0.3  # cutoff in Hz of a leg outside the picture, which is a guess that changes with every picture
+UNSEEN_LEG, UNSEEN_ARM = 0.3, 0.1  # cutoff in Hz of a limb outside the picture, which is a guess that changes with every picture
 SEEN = 1000.0  # and of one inside, which PoseSmoother has steadied already
 LET_GO = 12.0  # how fast the first grows to the second, as an exponent a second
 SPEED_CUTOFF = 1.0
+# Of the left and right leg, upper arm, and forearm with its hand: the joint it hangs from, its own, those of which one in the
+# picture shows it, and its cutoff while none is.
+LIMBS = ((9, [11, 13, 15, 16, 17], [11, 13], UNSEEN_LEG), (10, [12, 14, 18, 19, 20], [12, 14], UNSEEN_LEG),
+         (5, [7], [7, 62], UNSEEN_ARM), (6, [8], [8, 41], UNSEEN_ARM),
+         (7, [*range(42, 63)], [62], UNSEEN_ARM), (8, [*range(21, 42)], [41], UNSEEN_ARM))
 SUDDEN = 0.8, 12.0  # radians and radians a second: a turn beyond their sum is front taken for back, not a turn
 BELIEVED = 0.12  # seconds after which such a turn is taken for true
 
@@ -133,20 +137,21 @@ class PoseSmoother:
         return self._params.astype(np.float32), self._shape(shape, dt).astype(np.float32)
 
 
-class LegSmoother:
-    """Keeps a leg that is outside the picture from thrashing about."""
+class LimbSmoother:
+    """Keeps a leg, arm or hand that is outside the picture from thrashing about."""
 
     def __init__(self):
-        self._legs = [_OneEuro((SEEN, 0.0)) for _ in LEGS]
+        self._limbs = [_OneEuro((SEEN, 0.0)) for _ in LIMBS]
 
-    def __call__(self, joints, seen, dt):
-        """The 70 joints in metres; `seen` says which of them are in the picture."""
-        joints = joints.copy()
-        for leg, (hip, below) in zip(self._legs, LEGS):
+    def __call__(self, joints, seen, dt, still=False):
+        """The 70 joints in metres; `seen` says which of them are in the picture, and `still` that it is the one before."""
+        out = joints.copy()
+        for limb, (parent, below, shows, unseen) in zip(self._limbs, LIMBS):
             # Back in the picture it is let go over a moment, not at once.
-            leg.cutoff = min(SEEN, leg.cutoff * np.exp(LET_GO * dt)) if seen[below[:2]].any() else UNSEEN
-            joints[below] = joints[hip] + leg(joints[below] - joints[hip], dt)
-        return joints
+            shown = seen[shows].any()
+            limb.cutoff = min(SEEN, limb.cutoff * np.exp(LET_GO * dt)) if shown else unseen
+            out[below] = out[parent] + (limb.x if still and not shown else limb(joints[below] - joints[parent], dt))
+        return out
 
 
 def steady_whole(poses, dt):
