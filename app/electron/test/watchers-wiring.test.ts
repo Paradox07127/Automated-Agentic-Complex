@@ -109,10 +109,10 @@ test('the front window is read for the timeline only with screen text on; what i
 });
 
 test('the first press after the helper starts is held until its release', () => {
-  const mouse = new MouseDowns({ helper: { request: async () => ok({ watching: true }) }, cursor: () => ({ x: 0, y: 0 }), now: () => 0, log: () => {} });
+  const mouse = new MouseDowns({ helper: { request: async () => ok({ watching: true }) }, cursor: () => ({ x: 0, y: 0 }), inputTime: () => 0, log: () => {} });
   mouse.helper(true);
-  mouse.event('input.activity', { kind: 'mouse_down' });
-  assert.equal(mouse.buttonsDown, true);
+  mouse.event('input.activity', { kind: 'mouse_down', at: 1 });
+  assert.deepEqual(mouse.press, { x: 0, y: 0 });
   mouse.event('input.activity', { kind: 'mouse_up' });
-  assert.equal(mouse.buttonsDown, false);
+  assert.equal(mouse.press, null);
 });

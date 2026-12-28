@@ -26,6 +26,7 @@ interface WatcherOptions {
   saved(): Record<string, unknown> | null;
   /** The pointer in C3 global points. */
   cursor(): { x: number; y: number };
+  inputTime(): number;
   /** The primary display's height in points. */
   mainHeight(): number;
   /** Placement units per point at `p` in C3 global points. */
@@ -66,7 +67,6 @@ interface ShellWatchers {
 
 export function shellWatchers(o: WatcherOptions): ShellWatchers {
   const y = traits().helperY;
-  const seconds = () => performance.now() / 1000;
   const link = o.link;
   /** SurfaceSource's, while a renderer is linked. */
   let surfaceTick: { ms: number; fn: () => void } | null = null;
@@ -91,7 +91,7 @@ export function shellWatchers(o: WatcherOptions): ShellWatchers {
   const surfaces = new SurfaceSource({
     helper: o.helper, workspace: o.workspace, link, cursor: readCursor, ownPids: o.ownPids,
     systemPaused: () => o.attention()?.systemPaused ?? false, helperY: y,
-    pointerDown: () => mouse.buttonsDown, press: () => (mouse.buttonsDown ? pressAt : null),
+    pointerDown: () => mouse.press !== null, press: () => mouse.press,
     ...(o.windowScene && { windowScene: o.windowScene }), now: () => performance.now(), every: sharedEvery, log: o.linkLog,
   });
   let rects: KeepClearRect[] = [];
@@ -125,15 +125,12 @@ export function shellWatchers(o: WatcherOptions): ShellWatchers {
     }
   });
   const unwatchWorkspace = o.workspace.subscribe(() => syncClock());
-  /** Where the latest press began. */
-  let pressAt: { x: number; y: number } | null = null;
-  const mouse = new MouseDowns({ helper: o.helper, cursor: readCursor, now: seconds, log: o.log });
+  const mouse = new MouseDowns({ helper: o.helper, cursor: readCursor, inputTime: o.inputTime, log: o.log });
   let outsideListeners = 0;
   function syncMouseDemand(): void {
     mouse.setWanted(link.hello !== null || outsideListeners > 0);
   }
   syncMouseDemand();
-  mouse.on((at) => { pressAt = at; });
   function runSharedTick(): void {
     if (ticking) return;
     const paused = isPaused();
@@ -203,14 +200,14 @@ export function shellWatchers(o: WatcherOptions): ShellWatchers {
     onMouseDown(listener) {
       outsideListeners += 1;
       syncMouseDemand();
-      const cancel = mouse.on((at) => listener(at));
+      const cancel = mouse.on(listener);
       return () => {
         cancel();
         outsideListeners -= 1;
         syncMouseDemand();
       };
     },
-    get buttonsDown() { return mouse.buttonsDown; },
+    get buttonsDown() { return mouse.press !== null; },
     get covers() { return surfaces.covers; },
     stop() {
       surfaceTick = null;

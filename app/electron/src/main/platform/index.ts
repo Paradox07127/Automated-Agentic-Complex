@@ -253,9 +253,9 @@ export function terminalLaunch(command: string, executable: (paths: string[]) =>
 }
 
 /** The addon built to `path`: native/mac/preview.m on macOS, native/win/preview.cpp (under PipeTransport) on Windows. */
-export function previewAddon(path: string): { mac: MacAddon } | { win: WinAddon } {
-  const addon: unknown = createRequire(import.meta.url)(path);
-  return mac ? { mac: addon as MacAddon } : { win: addon as WinAddon };
+export function previewAddon(path: string): ({ mac: MacAddon } | { win: WinAddon }) & { inputTime(): number } {
+  const addon = createRequire(import.meta.url)(path) as (MacAddon | WinAddon) & { inputTime(): number };
+  return { ...(mac ? { mac: addon as MacAddon } : { win: addon as WinAddon }), inputTime: addon.inputTime };
 }
 
 /**

@@ -182,9 +182,9 @@ export class DesktopFollow {
     this.panels.cmd?.takeKey();
   }
 
-  close(): void {
+  close(reason: 'outside' | 'blur' | 'quick input' | 'command' = 'command'): void {
     if (!this.wheelOpen) return;
-    this.log('desk: close ring');
+    this.log(`desk: close ring (${reason})`);
     this.openCommand = this.wheel = null;
     this.command({ kind: 'close' });
     this.panels.cmd?.releaseKey();
@@ -216,7 +216,7 @@ export class DesktopFollow {
    *  the open. */
   openQuickInput(first?: DesktopCommand): void {
     this.log('desk: open quick input');
-    if (this.wheelOpen) this.close();
+    if (this.wheelOpen) this.close('quick input');
     else this.command({ kind: 'close' });
     this.closeConsole();
     if (first) this.command(first);

@@ -110,6 +110,11 @@ void activity(const char* kind, uint64_t* sent, uint64_t now, const char* motion
     }
     json::Value data = json::object({{"kind", json::str(kind)}});
     if (motion) data.set("motion", json::str(motion));
+    if (std::strcmp(kind, "mouse_down") == 0) {
+        // WM_INPUT may have waited in the queue. Extend its 32-bit message time across tick rollover.
+        const DWORD age = static_cast<DWORD>(now) - static_cast<DWORD>(GetMessageTime());
+        data.set("at", json::number(static_cast<double>(now - age) / 1000.0));
+    }
     if (escape) {
         data.set("key", json::str("escape"));
         data.set("at", json::number(static_cast<double>(now) / 1000.0));

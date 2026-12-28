@@ -488,8 +488,16 @@ static napi_value SetBlur(napi_env env, napi_callback_info info) {
   return NULL;
 }
 
+// CGEvent.timestamp uses uptime nanoseconds.
+static napi_value InputTime(napi_env env, napi_callback_info info) {
+  napi_value seconds;
+  napi_create_double(env, clock_gettime_nsec_np(CLOCK_UPTIME_RAW) / 1e9, &seconds);
+  return seconds;
+}
+
 NAPI_MODULE_INIT() {
   const napi_property_descriptor functions[] = {
+    { "inputTime", NULL, InputTime, NULL, NULL, NULL, napi_default, NULL },
     { "rendezvous", NULL, RendezvousJS, NULL, NULL, NULL, napi_default, NULL },
     { "start", NULL, Start, NULL, NULL, NULL, napi_default, NULL },
     { "send", NULL, Send, NULL, NULL, NULL, napi_default, NULL },

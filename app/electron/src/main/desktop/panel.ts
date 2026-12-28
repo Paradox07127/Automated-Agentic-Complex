@@ -190,7 +190,7 @@ export class DesktopPanel implements FollowPanel {
           this.dragMoved();
         }
       }
-      if (mouse.type === 'mouseUp') {
+      if (mouse.type === 'mouseUp' && mouse.button === 'left') {
         this.pressedInRegion = false;
         const press = this.press;
         this.press = null;

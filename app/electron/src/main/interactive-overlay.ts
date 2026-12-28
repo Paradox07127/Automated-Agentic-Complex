@@ -54,7 +54,8 @@ export abstract class InteractiveOverlay<O extends OverlayOptions> {
   protected visible: Rect | null = null;
   protected regions: Region[] = [];
   /** A press that began in a region is not let go yet. */
-  protected pressing = false;
+  private readonly held = new Set<Electron.MouseInputEvent['button']>();
+  protected get pressing(): boolean { return this.held.size > 0; }
   private ignoring = true;
   private timer: ReturnType<typeof setInterval> | null = null;
   private unpress: (() => void) | null = null;
@@ -128,9 +129,9 @@ export abstract class InteractiveOverlay<O extends OverlayOptions> {
     contents.on('unresponsive', () => this.cancel());
     // The panel never activates the app; a press in a region keys it so its keys reach it.
     contents.on('before-mouse-event', (_e, mouse) => {
-      if (mouse.type === 'mouseUp') this.pressing = false;
+      if (mouse.type === 'mouseUp') this.held.delete(mouse.button);
       if (mouse.type !== 'mouseDown' || !this.regions.some((r) => within(r, mouse.x, mouse.y))) return;
-      this.pressing = true;
+      this.held.add(mouse.button);
       if (!this.keyed) return;
       win.setFocusable(true);
       win.focus();
@@ -160,7 +161,7 @@ export abstract class InteractiveOverlay<O extends OverlayOptions> {
     this.timer = null;
     this.unpress?.();
     this.unpress = null;
-    this.pressing = false;
+    this.held.clear();
     const win = this.win;
     this.win = null;
     if (!win || win.isDestroyed()) return;

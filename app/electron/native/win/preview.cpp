@@ -356,12 +356,20 @@ FARPROC WINAPI LoadHost(unsigned event, PDelayLoadInfo info) {
   return reinterpret_cast<FARPROC>(GetModuleHandleW(nullptr));
 }
 
+// Same clock as the helper's extended WM_INPUT message time.
+napi_value InputTime(napi_env env, napi_callback_info) {
+  napi_value seconds;
+  napi_create_double(env, static_cast<double>(GetTickCount64()) / 1000.0, &seconds);
+  return seconds;
+}
+
 }  // namespace
 
 extern "C" const PfnDliHook __pfnDliNotifyHook2 = LoadHost;
 
 NAPI_MODULE_INIT() {
   const napi_property_descriptor functions[] = {
+    {"inputTime", nullptr, InputTime, nullptr, nullptr, nullptr, napi_default, nullptr},
     {"openProcess", nullptr, OpenPid, nullptr, nullptr, nullptr, napi_default, nullptr},
     {"duplicate", nullptr, Duplicate, nullptr, nullptr, nullptr, napi_default, nullptr},
     {"close", nullptr, Close, nullptr, nullptr, nullptr, napi_default, nullptr},

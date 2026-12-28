@@ -55,7 +55,7 @@ export interface DesktopOptions {
   lookTarget(): Promise<LookTarget>;
   notifier: ConstructorParameters<typeof StackSource>[0]['notifier'];
   feed: EventSource | null;
-  mouseDowns(listener: () => void): () => void;
+  mouseDowns(listener: (at: Point) => void): () => void;
   sample(): AnchorSample;
   avatarHidden(): boolean;
   frontFullscreen(): boolean;
@@ -201,7 +201,7 @@ export class DesktopAssembly {
       (screen) => this.scaleOf(screen));
     // Without the helper's mouse presses the wheel and the console still close when their panel loses the keyboard.
     this.panels.cmd.onBlur = () => {
-      this.follow.close();
+      this.follow.close('blur');
       if (!this.panels.console.isKey) this.follow.closeConsole();
       this.kick();
     };
@@ -378,8 +378,7 @@ export class DesktopAssembly {
 
   stop(): void {
     this.started = this.presenceWanted = false;
-    this.stopOutsideClicks?.();
-    this.stopOutsideClicks = null;
+    this.resetOutsideClicks();
     if (this.timer) clearInterval(this.timer);
     this.timer = null;
     this.stopAwaiting();
@@ -424,6 +423,7 @@ export class DesktopAssembly {
     // The wheel gets her screen first, which `desktop.onState` does not follow as she walks.
     this.pushState();
     this.o.ringOpened();
+    this.resetOutsideClicks();
     this.follow.openWheel(centre, this.o.screens(), at);
     this.hoverTick();
     this.kick();
@@ -438,6 +438,7 @@ export class DesktopAssembly {
     this.panels.console.start();
     if (!this.follow.consoleOpen) this.consoleCommand.send({ kind: 'close' });
     this.statusItem = statusItem;
+    this.resetOutsideClicks();
     this.follow.openConsole(statusItem);
     this.kick();
   }
@@ -478,12 +479,12 @@ export class DesktopAssembly {
   }
 
   /** A press on the menu bar button is left to its click, which closes the console. */
-  private mouseDown(): void {
+  private mouseDown(at: Point): void {
     if (!this.follow.closesOnOutsideClick) return;
-    const at = this.o.mouse(), s = this.statusItem;
+    const s = this.statusItem;
     if (this.follow.consoleOpen && s && boxContains(s, at)) return;
     if (!this.panels.console.contains(at)) this.follow.closeConsole();
-    if (!this.panels.cmd.contains(at)) this.follow.close();
+    if (!this.panels.cmd.contains(at)) this.follow.close('outside');
     this.kick();
   }
 
@@ -670,14 +671,17 @@ export class DesktopAssembly {
     return !this.o.avatarHidden() && this.presenceShown !== false;
   }
 
+  /** A reopened wheel or console must not inherit the previous panel's press subscription. */
+  private resetOutsideClicks(): void {
+    this.stopOutsideClicks?.();
+    this.stopOutsideClicks = null;
+  }
+
   private kick(reads: Reads = this.o): void {
     this.followTick(reads);
     this.syncPresenceDemand();
-    if (this.started && this.follow.closesOnOutsideClick) this.stopOutsideClicks ??= this.o.mouseDowns(() => this.mouseDown());
-    else if (this.stopOutsideClicks) {
-      this.stopOutsideClicks();
-      this.stopOutsideClicks = null;
-    }
+    if (this.started && this.follow.closesOnOutsideClick) this.stopOutsideClicks ??= this.o.mouseDowns((at) => this.mouseDown(at));
+    else this.resetOutsideClicks();
     this.syncClock();
   }
 

@@ -11,6 +11,8 @@ import type { AgentdApi } from '../src/common/c6.ts';
 import { PageSession } from '../src/common/page.ts';
 import type { EventSource, StreamEvent } from '../src/common/page.ts';
 import type { Rect } from '../src/common/placement.ts';
+import { MouseDowns } from '../src/main/attention/mouse-downs.ts';
+import { ok } from './fake-helper.ts';
 import { settle } from './wait.ts';
 
 (globalThis as Record<string, unknown>).__desktopAssemblyElectron = {
@@ -39,7 +41,7 @@ function fakeWindow(route: string, id: number, shown: (route: string) => void, m
 }
 
 /** An assembly on fake windows, with no hot keys, until `done`, with config.json in a temporary support dir. */
-function setup(o: { request?: AgentdApi['text']; feed?: EventSource; makeWindow?: (kind: string) => void;
+function setup(o: { mouseDowns?: DesktopOptions['mouseDowns']; request?: AgentdApi['text']; feed?: EventSource; makeWindow?: (kind: string) => void;
   unread?: DesktopOptions['unread']; state?: () => Record<string, unknown>; hidden?: () => boolean; lookTarget?: DesktopOptions['lookTarget']; systemPaused?: () => boolean; idleSeconds?: () => number; hover?: DesktopOptions['hover']; config?: object; body?: () => Rect; moving?: () => boolean; appHidden?: () => boolean; performing?: () => boolean; mouse?: DesktopOptions['mouse']; blacklist?: object } = {}) {
   const dir = mkdtempSync(join(tmpdir(), 'desktop-assembly-'));
   writeFileSync(join(dir, 'config.json'), JSON.stringify(o.config ?? {}));
@@ -72,7 +74,7 @@ function setup(o: { request?: AgentdApi['text']; feed?: EventSource; makeWindow?
     screens: () => [{ id: 1, frame: { x: 0, y: 0, w: 1512, h: 982 }, visibleFrame: { x: 0, y: 0, w: 1512, h: 957 } }],
     cursorDip: () => ({ x: 0, y: 0 }), mouse: o.mouse ?? (() => ({ x: 0, y: 0 })), clickThroughAll: () => false, systemPaused: o.systemPaused ?? (() => false),
     idleSeconds: o.idleSeconds ?? (() => 0),
-    mouseDowns: () => () => {},
+    mouseDowns: o.mouseDowns ?? (() => () => {}),
     unread: o.unread ?? (() => null),
     dockChanged() {},
     appHidden: o.appHidden ?? (() => false), performing: o.performing ?? (() => false),
@@ -566,6 +568,31 @@ test('a cold bubble page that subscribes late still hears the command that woke 
   assert.deepEqual(h.watch('/bubble', 'desktop.onCommand', page), [{ kind: 'notice', text: '角色在忙，等这一轮做完' }],
     'each of its subscriptions hears it');
   assert.deepEqual(h.watch('/bubble', 'desktop.onCommand'), []);
+  h.done();
+});
+
+test('a delayed global press cannot dismiss the panel it opened, but the next outside press can', () => {
+  let clock = 1;
+  const mouse = new MouseDowns({ helper: { request: async () => ok({ watching: true }) },
+    cursor: () => ({ x: 0, y: 0 }), inputTime: () => clock, log() {} });
+  const h = setup({ mouseDowns: (press) => mouse.on(press) });
+  h.desktop.start();
+  const down = (at: number) => mouse.event('input.activity', { kind: 'mouse_down', own: true, at });
+  const open = () => h.desktop.openWheel({ x: 700, y: 500 }, true);
+  open();
+  down(0.99); // The renderer won the race. The page has not yet sent its regions.
+  assert.ok(h.desktop.wheelOpen);
+  clock = 2;
+  open();
+  down(2); // A second opening in the same OS tick as its press.
+  assert.ok(h.desktop.wheelOpen);
+  down(2.001);
+  assert.ok(!h.desktop.wheelOpen);
+  down(3); // Global input reached the shell before the console opened.
+  clock = 3;
+  h.desktop.openConsole(null);
+  down(3.001);
+  assert.ok(!h.desktop.consoleOpen);
   h.done();
 });
 

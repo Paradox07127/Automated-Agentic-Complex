@@ -59,12 +59,14 @@ test('the panel window: a press in a drag region that travels 4 pt or less reach
   p.setInteractiveRegions([{ x: 0, y: 0, width: 300, height: 200, drag: true }], []);
   p.move(r(400, 600, 300, 200), false);
   const placed = setBounds.length;
-  const event = (type: string, x: number, y: number, clickCount = 1) => {
+  const event = (type: string, x: number, y: number, clickCount = 1, button = 'left') => {
     let prevented = false;
-    contents.emit('before-mouse-event', { preventDefault: () => { prevented = true; } }, { type, button: 'left', x, y, clickCount });
+    contents.emit('before-mouse-event', { preventDefault: () => { prevented = true; } }, { type, button, x, y, clickCount });
     return prevented;
   };
   assert.equal(event('mouseDown', 120, 40), true);
+  assert.equal(event('mouseUp', 120, 40, 1, 'right'), false);
+  assert.equal(sent.length, 0, 'another button cannot complete the pending click');
   mouse = { x: 503, y: 500 };
   event('mouseMove', 123, 40);
   assert.equal(p.isDragging, false);

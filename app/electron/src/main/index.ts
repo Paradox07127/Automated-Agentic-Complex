@@ -1002,7 +1002,7 @@ const sceneClient = new AgentdClient(agentdClient.runtimePath, 0.75);
 const sceneSession = randomUUID();
 const watchers = workspaceWatch ? shellWatchers({
   helper, workspace: workspaceWatch, link: hostLink, saved: peekObject,
-  cursor: c3Pointer,
+  cursor: c3Pointer, inputTime: nativeAddon.inputTime,
   mainHeight: () => screen.getPrimaryDisplay().bounds.height,
   unitAt: (p) => unitAt(space.pointFromC3(p)),
   ownPids,
@@ -1651,7 +1651,7 @@ function startDesktop(): void {
       return context.lookTarget();
     },
     feed: store,
-    mouseDowns: presses,
+    mouseDowns: (listener) => presses((at) => listener(space.pointFromC3(at))),
     notifier: new SystemNotifier({ supported: () => Notification.isSupported(), create: (c) => new Notification(c),
       notificationPath: (id) => desktop?.source.notificationPath(id) ?? null, openMain: openMainAt, recent: inbox,
       granted: async () => (await helperStatus({ helper, log }, ['notifications']))?.notifications === 'granted' }),

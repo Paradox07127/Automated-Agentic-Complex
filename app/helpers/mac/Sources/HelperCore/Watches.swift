@@ -234,8 +234,12 @@ enum InputWatch {
     private static func send(_ kind: String, _ motion: String?, _ event: CGEvent, escapeAt: TimeInterval? = nil) {
         // `reads` may use it while the main thread takes a new list.
         let generation = started, own = own
+        // Stamp the press before the asynchronous window lookup, on the same uptime clock as the shell.
+        let downAt = kind == "mouse_down" ? Double(event.timestamp) / 1e9 : nil
         func send(_ target: Int32?) {
-            state.send("input.activity", activityData(kind: kind, motion: motion, own: own, target: target, escapeAt: escapeAt), generation)
+            var data = activityData(kind: kind, motion: motion, own: own, target: target, escapeAt: escapeAt)
+            if let downAt { data["at"] = downAt }
+            state.send("input.activity", data, generation)
         }
         guard own != nil else { return send(nil) }
         let pid = Int32(truncatingIfNeeded: event.getIntegerValueField(.eventTargetUnixProcessID))

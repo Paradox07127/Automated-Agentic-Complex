@@ -95,11 +95,12 @@ test('a drag that leaves the bar keeps the pointer until it is let go', () => {
     s.overlay.plays(DANCE);
     Object.assign(s.cursor, { x: 700, y: 780 });
     s.call('window.setInteractiveRegions', [{ x: 360, y: 448, width: 480, height: 72 }]);
-    s.emit('before-mouse-event', {}, { type: 'mouseDown', x: 580, y: 482 });
+    s.emit('before-mouse-event', {}, { type: 'mouseDown', button: 'left', x: 580, y: 482 });
     Object.assign(s.cursor, { x: 700, y: 300 });
+    s.emit('before-mouse-event', {}, { type: 'mouseUp', button: 'right', x: 580, y: 2 });
     s.overlay.tick();
     assert.equal(s.made[0]!.at(-1), 'ignore false');
-    s.emit('before-mouse-event', {}, { type: 'mouseUp', x: 580, y: 2 });
+    s.emit('before-mouse-event', {}, { type: 'mouseUp', button: 'left', x: 580, y: 2 });
     s.overlay.tick();
     assert.equal(s.made[0]!.at(-1), 'ignore true');
   } finally {
