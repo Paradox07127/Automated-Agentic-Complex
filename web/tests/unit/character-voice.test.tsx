@@ -91,6 +91,21 @@ describe('试听', () => {
   });
 });
 
+describe('Breeze without its model', () => {
+  it('says the model is not downloaded where it would say 可用, and in a preview that fails', async () => {
+    const toast = vi.fn();
+    const none: MockRoute = { method: 'GET', path: '/voice/models', handler: () => ({ status: 200, body: { models: [], current: null, job: null } }) };
+    const off: MockRoute = { method: 'POST', path: '/voice/preview', handler: () => ({ status: 503, body: { error: 'no_tts' } }) };
+    await open({ provider: 'breeze_cpp', toast, routes: [none, off] });
+    await screen.findByRole('list', { name: '语音记录' });
+    await click(line('早安'));
+    await waitFor(() => expect(toast).toHaveBeenCalledWith('试听失败：尚未安装 Breeze 语音模型，请在「功能 › 语音」中下载或导入', { severity: 'danger' }));
+    await click(tab('声线'));
+    expect(await screen.findByText('未下载模型')).toBeTruthy();
+    expect(screen.queryByText('可用')).toBeNull();
+  });
+});
+
 describe('声线 saves as it changes', () => {
   it('stores a loudness change at once when the pane closes, the slider still settling', async () => {
     await open({ tab: 'cfg' });

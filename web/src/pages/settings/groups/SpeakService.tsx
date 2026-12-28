@@ -4,6 +4,7 @@ import i18next from '../../../i18n';
 import { AgentdCallError, post, testVoice } from '../../../bridge/agentd';
 import type { OkResponse } from '../../../bridge/agentd-routes.generated';
 import { Btn, Fold, StatusTag } from '../../../ui';
+import { ttsText } from '../../../domain/voiceState';
 import { failure } from '../api';
 import { useSettings } from '../ctx';
 import { serviceName } from '../servicesDraft';
@@ -42,7 +43,11 @@ const VOICE_FAIL = ['bad_stream', 'no_voice'] as const;
 const voiceOwn: OwnFailure = (r) => {
   const known = VOICE_FAIL.find((x) => x === r);
   if (r === 'unsupported:no_openai_voice') return i18next.t('settingsGroups:voiceTest.noOpenaiVoice');
-  return known ? i18next.t(`settingsGroups:voiceTest.${known}`) : null;
+  if (r === 'invalid_token') return i18next.t('settingsGroups:shared.testFail.badToken');
+  if (known) return i18next.t(`settingsGroups:voiceTest.${known}`);
+  if (r === 'unreachable' || r === 'timeout' || r.startsWith('http_')) return null;
+  const said = ttsText(r);
+  return said === i18next.t('domain:voice.result.other') ? null : said;
 };
 
 /** POST /voice/test `reason` → what the test row says. */

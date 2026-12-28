@@ -95,6 +95,8 @@ python3 -I -c "import sqlite3, sys; db = sqlite3.connect(f'file:{sys.argv[1]}?mo
   - 模型下载失败：失败原因显示在「功能 › 语音」，也不是语音原因码。`download` 是没下完整，再点下载会从已下的部分接着下；`disk_space` 是磁盘剩余空间不够；`io` 是读写文件失败；`error:<异常类型>` 是其他错误，冒号后是异常的类型名。
   - `sha256`：下载完成后算一次 sha256，和目录里的不符，文件已删除。重新下载；仍不符时在设置里把下载来源 `voice_model_source` 换成另一个。导入的 `.gguf` 不做这项检查。
   - 内存不够：没有专门的原因码。模型装不进内存或显存时 `breeze-server` 退出，原因是 `engine_failed:server_exited: <退出码>`，连续崩 5 次后是 `engine_failed:crash_loop: …`（界面：语音引擎异常），详情看 `breeze_cpp/logs/server.out`。到「功能 › 语音」换更小的模型，每个模型旁有估计内存。Windows 上本机动作生成运行时，显存不超过 8.5 GiB 的卡会先卸下 Breeze 的模型，这段时间的句子要等到装回，等不到时是 `engine_not_ready`。
+  - `engine_broke`（语音引擎中断）：内置引擎的进程在合成时断开或 120 秒没有回应。它会自己重新启动，下一句照常。反复出现时看 `breeze_cpp/logs/server.out`。
+  - `engine_not_ready`（语音引擎还没准备好）：一句话等了 120 秒，内置引擎仍没载入模型。稍后再试；硬盘慢或内存紧张时换更小的模型。
   - `unsupported:no_reference`（当前角色缺少参考音频）：角色包里没有这个声线语言的参考音频，用户也没传过。用 Breeze 时到角色页「语音 › 声线」里上传一段；内置的 GPT-SoVITS 只用角色包里的，换成 Breeze。
   - `unsupported:language_unsupported`（Breeze 暂不支持当前语言）：Breeze 只会说 `zh` 和 `en`，日语声线不行。到「功能 › 语音」换成 GPT-SoVITS。
 

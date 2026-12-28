@@ -3,8 +3,7 @@ import sqlite3
 import time
 
 from daemon.constants import SPEECH_TRACES
-from voice.reasons_generated import UNREACHABLE
-from voice.speech import PLAYER_GONE
+from voice.speech import PLAYER_GONE, TTS_GONE
 from sessions.registry import remember
 from traces.trace_store import new_span_id
 from infra.localtime import ms_since, wall
@@ -360,7 +359,7 @@ class SpeechControlMixin:
             relay = self.speech
             turn = relay and relay.turn_of(speech_id)  # None: a relay agentd does not speak through
             if turn is not None and not attrs["total_samples"]:
-                if attrs["reason"] == UNREACHABLE and (line := self._voiced_lines.get(turn)):
+                if attrs["reason"] in TTS_GONE and (line := self._voiced_lines.get(turn)):
                     line.held = True
                 self._settle(turn, relay.utterance_of(speech_id))
             if turn is None or turn not in self._speech_failed_turns:

@@ -128,7 +128,7 @@ const CAP_ORDER = ['generation', 'mouth', 'voice'];
 const CAP_REASON: Readonly<Record<string, string>> = labelTable(
   [
     'settings_unreadable', 'no_tts', 'unreachable', 'bad_stream', 'empty_stream', 'not_running', 'exited', 'timeout', 'plugin_off', 'not_configured',
-    'start_failed', 'breeze_model_absent', 'http_401', 'http_503', 'connection_lost',
+    'start_failed', 'breeze_model_absent', 'http_401', 'http_503', 'connection_lost', 'engine_broke', 'engine_not_ready',
   ] as const,
   (id) => (id === 'not_running' ? i18next.t('common:status.notRunning') : i18next.t(`diag:cap.reason.${id}`)),
 );

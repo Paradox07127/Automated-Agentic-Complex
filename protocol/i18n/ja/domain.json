@@ -250,6 +250,8 @@
       "gsvEngineMissing": "GPT-SoVITS エンジンが未インストールまたはファイルが不完全です",
       "breezeEngineMissing": "Breeze 音声エンジンが未インストールまたはファイルが不完全です",
       "breezeModelAbsent": "Breeze 音声モデルが未インストールです。「機能 › ボイス」でダウンロードまたはインポートしてください",
+      "engineBroke": "音声エンジンが中断しました",
+      "engineNotReady": "音声エンジンの準備がまだできていません。しばらくしてからもう一度お試しください",
       "gsvNoAddress": "GPT-SoVITS API のアドレスが未入力",
       "openaiNoAddress": "OpenAI 互換 API のアドレスが未入力",
       "breezeNoAddress": "Breeze サーバーのアドレスが未入力",

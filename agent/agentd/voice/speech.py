@@ -17,7 +17,8 @@ from traces.trace_store import new_trace_id
 from voice.providers.base import ENGINE_INFO, AudioChunk, ClauseRequest, EngineError
 from voice.providers.c2_writer import SAMPLE_RATE, C2Writer, c2_items
 from voice import pacing
-from voice.reasons_generated import BAD_STREAM, CONNECTION_LOST, EMPTY_STREAM, UNREACHABLE, UNSUPPORTED_NO_REFERENCE
+from voice.reasons_generated import (BAD_STREAM, CONNECTION_LOST, EMPTY_STREAM, ENGINE_BROKE, UNREACHABLE,
+                                     UNSUPPORTED_NO_REFERENCE)
 from voice.spoken import spoken_breeze, spoken_zh
 
 EXPIRES_MS = 120_000  # how long an engine may take to become ready for a clause
@@ -33,6 +34,7 @@ OVER = ("ended", "interrupted", "failed", "unknown")
 # Interruptions that do not cut the line. A failed stream loses only the rest of that clause.
 STREAM_FAILURES = ("speech_stream_cancelled", "speech_stream_stalled")
 PLAYER_GONE = (CONNECTION_LOST, *STREAM_FAILURES)
+TTS_GONE = (UNREACHABLE, ENGINE_BROKE)  # failures that end the rest of the utterance too
 # Seconds past the rest of its audio a renderer may stay silent, as it sends receipts only on a change.
 RECEIPT_STALE = 10.0
 CUT_POLL = 0.25  # seconds; the longest a cut waits to end a wait on the ensure or on the utterance before
@@ -175,7 +177,7 @@ class _Out:
                 utterance = relay._utterances.get(speech.v2["utterance_id"])
                 if utterance is not None:
                     utterance.missed = True
-                    if failure == UNREACHABLE:
+                    if failure in TTS_GONE:
                         skipped = [clause.speech_id for clause in utterance.queue]
                         relay._stop_queue(utterance, failure)
         if self.last_seq is None and not speech.reason:
@@ -509,7 +511,7 @@ class SpeechRelay:
 
     def _stop_queue(self, utterance, reason):
         utterance.stopped = utterance.stopped or reason
-        state = "failed" if reason == UNREACHABLE else "cancelled"
+        state = "failed" if reason in TTS_GONE else "cancelled"
         for clause in utterance.queue:
             clause.reason, clause.state, clause.prepared = reason, state, None
             clause.done.set()

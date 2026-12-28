@@ -265,6 +265,8 @@ class _Stream(LocalStream):
 
 
 class _ApiStream(_Stream):
+    LOST = UNREACHABLE
+
     def _speak(self, server, found):
         """_Stream's, registering the reference again once when the server answers 404: it restarted and forgot the
         voice ids it gave."""

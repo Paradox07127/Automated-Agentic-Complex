@@ -68,7 +68,7 @@ function voiceFailure(reason: string | null, apiKey = false): string {
 }
 
 /** A built-in engine's reasons when its process stops mid-synthesis; agentd starts it again by itself. */
-const ENGINE_BROKE = ['unreachable', 'bad_stream', 'empty_stream'];
+const ENGINE_BROKE = ['engine_broke', 'bad_stream', 'empty_stream'];
 const BUILT_IN = ['gsv_cpp', 'breeze_cpp'];
 
 function IdleLines() {
@@ -166,6 +166,7 @@ function VoiceBody({ character, voice, provider, volume, tab, toast }: VoiceBody
   });
   // Built-in Breeze speaks with the model 设置 › 语音 made current.
   const breezeModels = useQuery({ queryKey: MODELS_KEY, queryFn: readVoiceModels, enabled: provider === 'breeze_cpp' });
+  const noBreezeModel = breezeModels.data != null && breezeModels.data.current == null;
   const player = usePcmPlayer();
   /** An OpenAI 兼容接口 voice that still lacks its model: shown, not stored. */
   const [unsent, setUnsent] = useState<WireOpenaiVoice | null>(null);
@@ -288,7 +289,7 @@ function VoiceBody({ character, voice, provider, volume, tab, toast }: VoiceBody
       (e: unknown) => {
         if (!mine()) return;
         setBusy(null);
-        const code = bridgeFailure(e).code;
+        const code = bridgeFailure(e).code === 'no_tts' && provider === 'breeze_cpp' && readsNow.current[2] === null ? 'breeze_model_absent' : bridgeFailure(e).code;
         const said = code ? voiceFailure(code, provider === 'openai_speech') : null;
         // For a code it does not know voiceFailure only says 原因未知, where the failed call's own words say more.
         fail(said && said !== i18next.t('domain:voice.result.other') ? said : failText(e));
@@ -533,7 +534,7 @@ function VoiceBody({ character, voice, provider, volume, tab, toast }: VoiceBody
               t('voice.desc.interface'),
               <span className={`${styles.ref} ${styles.iface}`}>
                 <span className={styles.pack}>{name}</span>
-                <StatusLamp size="sm" wrap state={unsupported ? 'broken' : 'ok'} label={unsupported === 'unsupported:language_unsupported' ? t('breeze.languageShort') : unsupported ? t('voice.unsupported', { reason: voiceUnsupported(unsupported) ?? unsupported }) : t('voice.canSpeak')} />
+                <StatusLamp size="sm" wrap state={noBreezeModel ? 'waiting' : unsupported ? 'broken' : 'ok'} label={noBreezeModel ? i18next.t('domain:voice.short.breezeModelAbsent') : unsupported === 'unsupported:language_unsupported' ? t('breeze.languageShort') : unsupported ? t('voice.unsupported', { reason: voiceUnsupported(unsupported) ?? unsupported }) : t('voice.canSpeak')} />
                 <Btn size="sm" go onClick={() => navigate({ page: 'features', item: 'svc_tts' })}>
                   {t('voice.toServices')}
                 </Btn>

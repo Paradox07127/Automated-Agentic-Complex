@@ -250,6 +250,8 @@
       "gsvEngineMissing": "GPT-SoVITS engine is not installed or incomplete",
       "breezeEngineMissing": "Breeze voice engine is not installed or incomplete",
       "breezeModelAbsent": "Breeze voice model not installed yet; download or import one in Features › Voice",
+      "engineBroke": "The voice engine stopped",
+      "engineNotReady": "The voice engine is not ready yet. Try again shortly",
       "gsvNoAddress": "GPT-SoVITS API has no address",
       "openaiNoAddress": "OpenAI-compatible API has no address",
       "breezeNoAddress": "Breeze server has no address",

@@ -30,7 +30,7 @@ const stateText = (state: VoiceState): string => i18next.t(TEXT[state]);
 type ResultKey = 'connectionLost' | 'timeout' | 'badStream' | 'emptyStream' | 'http401' | 'http503' | 'startFailed'
   | 'secretStoreUnavailable' | 'baseFailed' | 'noVoice' | 'noApiVoice' | 'noOpenaiVoice' | 'noReference'
   | 'languageUnsupported' | 'pluginOff' | 'gsvEngineMissing' | 'breezeEngineMissing' | 'breezeModelAbsent'
-  | 'gsvNoAddress' | 'openaiNoAddress' | 'breezeNoAddress';
+  | 'gsvNoAddress' | 'openaiNoAddress' | 'breezeNoAddress' | 'engineBroke' | 'engineNotReady';
 
 const resultText = (key: ResultKey): string => i18next.t(`domain:voice.result.${key}`);
 
@@ -57,6 +57,8 @@ const RESULT = {
   base_failed: 'baseFailed',
   plugin_off: 'pluginOff',
   breeze_model_absent: 'breezeModelAbsent',
+  engine_broke: 'engineBroke',
+  engine_not_ready: 'engineNotReady',
 } as const satisfies Record<VoiceResultCode, ResultKey | 'unreachable'>;
 
 const TTS_RESULT: Readonly<Record<string, ResultKey | 'unreachable'>> = { ...RESULT, ...NO_VOICE };
@@ -83,6 +85,7 @@ export const VOICE_REASON_PREFIX = [
   ['not_configured:', 'notConfigured'],
   ['unsupported:', 'unsupported'],
   ['probe:base_not_ready', 'baseNotReady'],
+  ['base_not_ready', 'baseNotReady'],
   ['probe:engine_failed', 'engineFailed'],
   ['probe:engine_unresponsive', 'engineUnresponsive'],
   ['probe:', 'probe'],

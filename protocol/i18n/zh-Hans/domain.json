@@ -250,6 +250,8 @@
       "gsvEngineMissing": "GPT-SoVITS 引擎未安装或文件不完整",
       "breezeEngineMissing": "Breeze 语音引擎未安装或文件不完整",
       "breezeModelAbsent": "尚未安装 Breeze 语音模型，请在「功能 › 语音」中下载或导入",
+      "engineBroke": "语音引擎中断",
+      "engineNotReady": "语音引擎还没准备好，请稍后再试",
       "gsvNoAddress": "GPT-SoVITS 接口未填写地址",
       "openaiNoAddress": "OpenAI 兼容接口未填写地址",
       "breezeNoAddress": "Breeze 服务未填写地址",

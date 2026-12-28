@@ -246,6 +246,15 @@ class BreezeEngineTest(unittest.TestCase):
         server.direct = (None, None, server.pcm)
         self.assertEqual(self.speak(engine), server.pcm)
 
+    def test_a_connection_that_fails_is_told_as_the_engine_s_own_stop_and_as_a_service_out_of_reach(self):
+        server = BreezeServer(self, "secret")
+        service = support.speech_relay(server.url, 1, token="secret",
+                                       engine=lambda relay: BreezeApiEngine(relay, self.tuning, self.resolver)).engine
+        for engine, reason in ((self.engine(server, self.resolver), "engine_broke"), (service, "unreachable")):
+            with self.subTest(reason=reason), mock.patch("http.client.HTTPConnection.connect", side_effect=ConnectionRefusedError), \
+                    self.assertRaisesRegex(EngineError, f"^{reason}$"):
+                self.speak(engine)
+
     def test_the_user_s_server_is_sent_the_saved_token_and_her_clip_again_after_a_restart(self):
         server = BreezeServer(self, "secret", prefix="/breeze")
         engine = support.speech_relay(server.url, 1, token="secret",

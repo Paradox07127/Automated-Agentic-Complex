@@ -97,6 +97,7 @@ class ClauseStream(Iterator[AudioChunk]):
 class SocketStream(ClauseStream):
     """A clause read from a socket, which close() shuts down from another thread. A subclass gives _next(), the next
     item, and _end(error), called when it raised; both run on the reading thread."""
+    LOST = UNREACHABLE  # the reason when the connection fails
 
     def __init__(self):
         self._lock = threading.Lock()
@@ -117,7 +118,7 @@ class SocketStream(ClauseStream):
             self._end(e)
             if self._closed:  # close() interrupted the read
                 raise StopIteration from None
-            raise EngineError(UNREACHABLE if isinstance(e, OSError) else BAD_STREAM) from e
+            raise EngineError(self.LOST if isinstance(e, OSError) else BAD_STREAM) from e
         except BaseException as e:
             self._end(e)
             raise

@@ -67,6 +67,8 @@
       "not_configured": "未配置语音合成服务",
       "start_failed": "语音模块启动失败",
       "breeze_model_absent": "尚未安装 Breeze 语音模型",
+      "engine_broke": "语音引擎中断",
+      "engine_not_ready": "语音引擎还没准备好，请稍后再试",
       "http_401": "语音合成服务拒绝了密钥，请检查 API Key",
       "http_503": "语音合成服务暂时不可用，请稍后再试",
       "connection_lost": "与语音合成服务的连接已断开，下一句会自动重试"

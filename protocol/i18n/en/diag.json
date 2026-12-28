@@ -68,6 +68,8 @@
       "not_configured": "No voice synthesis service set up",
       "start_failed": "The voice module failed to start",
       "breeze_model_absent": "No Breeze voice model yet",
+      "engine_broke": "The voice engine stopped",
+      "engine_not_ready": "The voice engine is not ready yet. Try again shortly",
       "http_401": "The speech service rejected the key; check the API Key",
       "http_503": "The speech service is temporarily unavailable; try again later",
       "connection_lost": "The connection to the speech service dropped; the next line tries again on its own"

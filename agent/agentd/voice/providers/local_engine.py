@@ -7,6 +7,7 @@ from urllib.parse import urlsplit
 from brain.egress import redact
 from voice.providers.base import EngineError, SocketStream
 from voice.providers.local_proc import FAILED, READY, health
+from voice.reasons_generated import ENGINE_BROKE, ENGINE_NOT_READY
 from voice.speech import CONNECT_S, CUT_POLL, connect
 
 HEALTH_S = 3.0  # seconds for the server's GET /health
@@ -62,6 +63,7 @@ class LocalEngine:
 class LocalStream(SocketStream):
     """A subclass gives _open(), the response it reads after its requests, None when closed first, and _read(), the
     next AudioChunk of it, StopIteration once it ended."""
+    LOST = ENGINE_BROKE
 
     def __init__(self, engine, request):
         super().__init__()
@@ -133,7 +135,7 @@ class LocalStream(SocketStream):
             if status is not None:
                 return status
             if time.time() * 1000 >= self.request.expires_at_ms:
-                raise EngineError("engine_not_ready")
+                raise EngineError(ENGINE_NOT_READY)
 
     def _connect(self, server):
         """A new connection to server as the stream's; False when closed first."""

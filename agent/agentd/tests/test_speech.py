@@ -305,17 +305,21 @@ class UtteranceTest(unittest.TestCase):
         relay.end_utterance(utterance_id)
         return utterance_id, ids
 
-    def test_an_unreachable_voice_reports_failure_for_every_queued_clause(self):
-        engine = ServiceEngine(None)
-        engine.synthesize_clause = mock.Mock(side_effect=ConnectionRefusedError)
-        relay = support.speech_relay(None, 1, engine=lambda _: engine)
-        events = []
-        relay.on_event = lambda *event: events.append(event)
-        relay.hold(5)
-        utterance, ids = self.spoken(relay, ["第一句。", "第二句。", "第三句。"])
-        relay.release()
-        self.assertEqual(self.states(relay, utterance, len(ids)), ["failed"] * len(ids))
-        self.assertEqual(events, [("speech.failed", sid, {"reason": "unreachable"}) for sid in ids])
+    def test_a_voice_that_is_gone_reports_failure_for_every_queued_clause(self):
+        for error, reason in ((ConnectionRefusedError, "unreachable"),
+                              (speech_module.EngineError("engine_broke"), "engine_broke")):
+            with self.subTest(reason=reason):
+                engine = ServiceEngine(None)
+                engine.synthesize_clause = mock.Mock(side_effect=error)
+                relay = support.speech_relay(None, 1, engine=lambda _: engine)
+                events = []
+                relay.on_event = lambda *event: events.append(event)
+                relay.hold(5)
+                utterance, ids = self.spoken(relay, ["第一句。", "第二句。", "第三句。"])
+                relay.release()
+                self.assertEqual(self.states(relay, utterance, len(ids)), ["failed"] * len(ids))
+                self.assertEqual(events, [("speech.failed", sid, {"reason": reason}) for sid in ids])
+                self.assertEqual(engine.synthesize_clause.call_count, 1)
 
     def test_clauses_go_in_order_one_at_a_time_as_valid_v2_streams(self):
         tts, relay = self.relay(delay=0.01)
