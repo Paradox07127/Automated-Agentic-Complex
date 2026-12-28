@@ -62,6 +62,15 @@ test('诊断\'s 总览 scrolls in its own area, and fits 1280 × 800 with the fe
   expect(await scrolls()).toEqual([false, true]);
   await page.setViewportSize({ width: 1280, height: 800 });
   await expect.poll(scrolls).toEqual([false, false]);
+  // The least window at larger interface scales.
+  for (const width of [800, 720]) {
+    await page.setViewportSize({ width, height: 600 });
+    const past = await page.locator('main [data-stub="DeviceRow"]').evaluateAll((rows) =>
+      rows.filter((row) => [...row.children].some((cell) => cell.getBoundingClientRect().right > row.getBoundingClientRect().right + 1 || cell.scrollWidth > cell.clientWidth + 1))
+        .map((row) => row.textContent),
+    );
+    expect(past, `past the end of a row or cell at ${width}`).toEqual([]);
+  }
 });
 
 for (const [lang, t] of Object.entries({ 'zh-Hans': zh, en, ja }))
