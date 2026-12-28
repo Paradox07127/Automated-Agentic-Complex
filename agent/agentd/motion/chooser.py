@@ -645,6 +645,14 @@ class MotionChooser:
             self.seat = self.play = self.next = self.tier_at = None
             self.base = self.pack.normal
 
+    def discard_reactions(self):
+        """Events and gestures that lost their moment do not play on the next idle frame."""
+        self.asks.clear()
+        self.shot = self.clause = self.fidget_due = self.intent_due = None
+        self.last_input = ("idle", None, None)
+        self.intent = "idle"
+        self.tier_at = None
+
     def ask(self, kind, name, ran=None):
         if kind == "event" and name not in self.pack.event_names:
             return

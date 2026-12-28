@@ -243,7 +243,8 @@ class Spatial:
 
     def poll(self):
         s = self._seen = self.observe()
-        facts = self.director.facts and self.director.facts()  # outside the lock: it reads the registry and stores
+        # The director reads the registry and stores outside the lock.
+        facts = None if self.dancing() or not self.director.facts else self.director.facts()
         with self._lock:
             now = self.clock()
             if self.chooser is not None and s["voicing"] != self._voice:
@@ -257,6 +258,8 @@ class Spatial:
                         self._end(record, "expired")
                 elif record.get("exiting") and now - record["exiting_at"] >= EXIT_WAIT:
                     self._end(record, "expired")
+            if self.dancing():
+                return
             self._flush_deferred(s, now)
             if self.gives_way():
                 self._covered_at = now
@@ -573,9 +576,11 @@ class Spatial:
                 return False, "unsupported"
             if self.forbidden(kind, target):
                 return False, "switch_off"
+            if self.dancing():
+                return False, "user_play"
             if self._waiting_for_pose(spec):
                 return False, "busy"
-            if self._user_plays() and (_holds_body(spec) or self.dancing()):
+            if self._user_plays() and _holds_body(spec):
                 return False, "user_play"
             if self._table is not None and not self._table_own(spec):
                 return False, "table"
@@ -872,7 +877,7 @@ class Spatial:
 
     def motion_intent(self, intent, withheld):
         """Runs under registry.cv, so it only queues and wakes the motion clock."""
-        if self.chooser is None:
+        if self.chooser is None or self.dancing():
             return
         item = {"kind": "intent", "intent": intent["intent"], "state": intent["state"],
                 "display_session": intent["display_session"]}
@@ -889,7 +894,7 @@ class Spatial:
     def motion(self, item):
         """Never call it holding registry.cv: it takes the Spatial lock, then registry.cv."""
         with self._lock:
-            if self.chooser is None:
+            if self.chooser is None or self.dancing() and item["kind"] not in ("voice", "text_line"):
                 return
             self._drain()
             if item["kind"] == "voice":
@@ -923,7 +928,7 @@ class Spatial:
         with self._lock:
             record = self.last_return = {**decision, "played": []}
             s, now, chooser = self._seen, self.clock(), self.chooser
-            record["why"] = decision["why"] or ("guide" if self.director.pointing() else
+            record["why"] = decision["why"] or ("user_play" if self.dancing() else "guide" if self.director.pointing() else
                                                 "no_motion" if s is None or chooser is None else None)
             if record["why"] is None:
                 def ran(part):
@@ -1018,7 +1023,15 @@ class Spatial:
                 self.chooser.set_framing(self._framing())
                 self._publish_reactions()
             if state["user_dances"] and not danced:
+                self.director.suspend(self.clock())
+                self._drop_deferred("user_play")
                 self._cancel_each(lambda r: True, "replaced", "user_play")
+                self._intents.clear()
+                self._enter = False
+                if self.chooser is not None:
+                    self.chooser.discard_reactions()
+            elif state["holder"] in ("user", "drag", "pose") and before != state["holder"]:
+                self.director.user_took_body()
             if state["holder"] in ("user", "pose"):
                 self._user_play = False
             elif state["holder"] != "drag" and (before in ("user", "pose") or self._user_clip is not None or danced and not state["user_dances"]):
@@ -1040,6 +1053,7 @@ class Spatial:
                     self._user_play_over()
                 return
             self._user_play = True
+            self.director.user_took_body()
             for record in list(self.active.values()):
                 if _holds_body(record["behavior"]):
                     self.cancel(record, "replaced", "user_play")
@@ -1055,6 +1069,7 @@ class Spatial:
         with self._lock:
             held, self._table = self._table is not None, None if actions is None else frozenset(actions)
             if self._table is not None and not held:
+                self.director.user_took_body()
                 self._cancel_each(lambda r: not self._table_own(r["spec"]), "replaced", "table")
             elif self._table is None and held:
                 self.director.forget()
@@ -1066,6 +1081,7 @@ class Spatial:
         with self._lock:
             held, self._follows = self._follows, on
             if on and not held and self._table is None:
+                self.director.user_took_body()
                 self._cancel_each(lambda r: True, "replaced", "follow")
             elif held and not on:
                 self.director.forget()
@@ -1089,7 +1105,7 @@ class Spatial:
         if self._seen is None:
             self._seen = self.observe()
         with self._lock:
-            if self.chooser is None:
+            if self.chooser is None or self.dancing():
                 return None
             s, now = self._seen, self.clock()
             self._drain()
@@ -1153,6 +1169,8 @@ class Spatial:
 
     def _choose(self, s, now):
         """Under the lock: sends what the chooser wants next."""
+        if self.dancing():
+            return
         chooser, gate = self.chooser, self._gate(s)
         if self._enter and not self._seated and self.stage() not in BLOCKING:
             self._enter = False

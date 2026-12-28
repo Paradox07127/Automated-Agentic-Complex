@@ -131,6 +131,11 @@ class Routine:
         self._treat = None  # clock time a celebration offered a tea break
         self._undo = None
 
+    def pause(self, now):
+        """No old plan or accumulated need for movement when she comes back."""
+        self.end(now)
+        self._at = None
+
     def advance(self, now, sitting, away=False, rate=1.0, typing=False):
         if self._at is not None and now > self._at:
             dt = min(now - self._at, 7200.0)

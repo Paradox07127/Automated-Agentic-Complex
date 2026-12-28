@@ -261,10 +261,17 @@ class Director:
         self._latched = {scope: latch for scope, latch in self._latched.items() if scope[0] == "target"}
         self._waiting = None
 
+    def user_took_body(self):
+        # A walk to the edge belongs to the moment quiet began. It must not
+        # come back on a late busy receipt or once the user lets go.
+        self._edge = self._waiting = self._step = None
+        self._fidget_owed = False
+
     def stage_event(self, name):
         self._latched = {scope: latch for scope, latch in self._latched.items()
                          if scope[0] != "target" or _window_of(latch[2][0]) is not None}
-        self._edge = {"pending": True, "walk": None, "parked": False} if name == "stage.quiet" else None
+        walk = name == "stage.quiet" and not self.port.body_taken()
+        self._edge = {"pending": True, "walk": None, "parked": False} if walk else None
 
     def return_activity(self, row):
         """A return row's face as (yaw, reason, hold seconds) or None, its welcome, and whether it reports."""
@@ -365,6 +372,15 @@ class Director:
         self._latch(record["spec"], reason)
         if self._level(s) == "routine" and record.get("ended") is None:
             self.on_loop(now, s)
+
+    def suspend(self, now):
+        self.user_took_body()
+        self.forget()
+        self.routine.pause(now)
+        self.loop_end = self._one_shot = self._given = self._rim = None
+        if self.level != "held":
+            self.port.trace_level(self.level, "held", "body_taken")
+            self.level = "held"
 
     def poll(self, s, now, facts=None):
         self.loop_end = None

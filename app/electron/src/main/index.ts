@@ -733,6 +733,7 @@ hostLink.on((e) => {
   if (e.kind !== 'actionProgress') return;
   const now = e.progress !== null && isDance(e.progress.id) ? e.progress : null;
   if (now?.playId === dancing?.playId) return;
+  if (now) endLiveFollows('stream_ended');
   dancing = now && { playId: now.playId, id: now.id };
   return tellDance();
 });

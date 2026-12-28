@@ -62,6 +62,8 @@ After an import, the new dances get ready in the background for your current Ope
 | Centered on Full Screen (default) | Dances with music or a camera fill the whole screen, filmed with the dance's camera; if a dance has none, the camera goes along with her |
 | In Place | She dances right where she is |
 
+In Upper Body view, she dances full screen even if you chose "In Place", then returns to Upper Body view. Starting a dance ends live following.
+
 A dance with a stage shows it behind her in the preview and on the full screen, not in place.
 
 A dance with lyrics shows them at the bottom of the preview and, on the desktop, at the bottom of the screen she dances on, where clicks pass through them. When the file has a time for each word, the words change colour as they are sung. To hide them, open the dance and turn off "Show Lyrics".
@@ -147,7 +149,7 @@ She keeps to the dance, and nothing disturbs her:
 - Reminders that come due and things that wait for your approval reach you as system notifications, with [Use System Notifications](app:settings/general/sysnotify) on. With it off there is only a sound, and what you have not dealt with shows beside her after the dance.
 - What you tell her with Quick Input she answers in text on the [Chat](app:chat) page.
 
-Everything resumes by itself when she finishes. The same goes for [following a video live](motion-capture.en.md).
+When the dance ends, she responds to what’s happening now. She won’t catch up on missed gestures or walk to the edge because a meeting started during the dance. The same goes for [following a video live](motion-capture.en.md).
 
 ## Limits
 

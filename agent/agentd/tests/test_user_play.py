@@ -81,6 +81,62 @@ class UserPlayTest(SpatialCase):
                 self.spatial.body_report({**BODY, "holder": "agent"})
                 self.assertTrue(self.performs())
 
+    def test_quiet_during_a_play_does_not_send_her_across_the_screen_afterwards(self):
+        for mode in ("dance", "play", "table", "follow", "drag", "pose"):
+            with self.subTest(mode=mode):
+                self.setUp()
+                sp = self.spatial
+                if mode == "table":
+                    sp.table([])
+                elif mode == "follow":
+                    sp.follow(True)
+                elif mode in ("drag", "pose"):
+                    sp.body_report({**BODY, "holder": mode})
+                else:
+                    start_play(sp, DANCE, dance=mode == "dance")
+                sp.stage = lambda: "quiet"
+                sp.stage_event("stage.quiet")
+                self.step()
+                if mode == "table":
+                    sp.table(None)
+                elif mode == "follow":
+                    sp.follow(False)
+                elif mode in ("drag", "pose"):
+                    sp.body_report(BODY)
+                else:
+                    end_play(sp, DANCE)
+                self.step()
+                self.assertFalse(any(m["type"] == "short_walk" for m in self.sent))
+                sp.stage = lambda: "normal"
+                sp.stage_event("stage.normal")
+                self.step()
+                sp.stage = lambda: "quiet"
+                sp.stage_event("stage.quiet")
+                self.step()
+                self.assertEqual([m["target"]["kind"] for m in self.sent if m["type"] == "short_walk"], ["edge"])
+
+    def test_a_dance_drops_the_walk_and_greetings_instead_of_replaying_them(self):
+        sp = self.spatial
+        sp.stage = lambda: "quiet"
+        sp.stage_event("stage.quiet")
+        start_play(sp, DANCE)
+        self.step()
+        end_play(sp, DANCE)
+        self.step()
+        self.assertFalse(any(m["type"] == "short_walk" for m in self.sent))
+        sp.stage = lambda: "normal"
+        sp.stage_event("stage.normal")
+        sp.user_play(True)
+        greet = {"kind": "event", "key": "user.greet"}
+        sp.motion(greet)
+        start_play(sp, DANCE)
+        sp.motion(greet)
+        end_play(sp, DANCE)
+        self.assertNotIn("wave", [m.get("clip", {}).get("id") for m in self.performs()])
+        sp.motion(greet)
+        self.run_clock(2)
+        self.assertIn("wave", [m.get("clip", {}).get("id") for m in self.sent])
+
     def test_an_agentd_started_anew_during_a_dance_knows_of_it(self):
         self.spatial.set_capabilities("aster", CAPS)
         self.spatial.body_report(user_state(True))

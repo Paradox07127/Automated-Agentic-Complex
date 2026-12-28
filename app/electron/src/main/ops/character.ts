@@ -492,11 +492,11 @@ function keptModel(library: string, id: string): { path: string; member: string;
 }
 
 /** Only active captures need to hear when the screen is taken away. */
-const liveFollowEnds = new Set<() => void>();
+const liveFollowEnds = new Set<(reason: string) => void>();
 
 /** Ends every live follow at once: no picture is taken and no pose reaches her after this. */
-export function endLiveFollows(): void {
-  for (const end of liveFollowEnds) end();
+export function endLiveFollows(reason = 'capture_unavailable'): void {
+  for (const end of liveFollowEnds) end(reason);
 }
 
 /** An inspected file; `bgm`: the music file a motion was given. */
@@ -513,7 +513,7 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
 
   /** Gives up the screen and her pose. */
   function releaseLive(streamId: string): void {
-    liveFollowEnds.delete(captureLost);
+    liveFollowEnds.delete(endFollowing);
     ctx.mocapLive.stop(streamId);
     ctx.mocapLive.sendLivePose({ active: false });
     ctx.mocapLive.setActive(false);
@@ -525,7 +525,6 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
     if (last?.follow) last.follow.end(reason);
     else if (last) releaseLive(last.streamId);
   }
-  function captureLost(): void { endFollowing('capture_unavailable'); }
 
   /** The packages of an inspection, until their install or the next inspection. */
   let checked: { token: string; candidates: PackageCandidate[] } | null = null;
@@ -1173,7 +1172,7 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
       const live = ctx.mocapLive;
       endFollowing();
       const ticket: NonNullable<typeof following> = following = { streamId, follow: null, previewed: 0, asked: true };
-      liveFollowEnds.add(captureLost);
+      liveFollowEnds.add(endFollowing);
       live.setActive(true);
       try {
         await live.start(streamId, sourceId);
