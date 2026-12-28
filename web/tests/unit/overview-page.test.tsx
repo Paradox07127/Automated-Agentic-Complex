@@ -17,7 +17,6 @@ import { pluginKey } from '../../src/shell/plugins';
 import { mountPage } from './mountPage';
 import { pluginsOn, pluginsReset, setPlugins } from './plugins';
 
-const T = { timeout: 3000 };
 const today = () => dayKey(appNow());
 
 beforeEach(() => {
@@ -45,13 +44,13 @@ function serve(over: (path: string) => unknown) {
   vi.spyOn(bridge.agentd, 'request').mockImplementation(async (method, path, body) => (over(path) ?? (await real(method, path, body))) as never);
 }
 
-const events = () => screen.findByRole('region', { name: '这一天发生的事' }, T);
+const events = () => screen.findByRole('region', { name: '这一天发生的事' });
 
 it('opens with 屏幕感知 off: the hour bars are her minutes, and 应用 says what turns it on', async () => {
   setPlugins(Object.fromEntries(PLUGINS.map((p) => [pluginKey(p.id), p.id === 'daily_brief'])));
   window.location.hash = '#/overview?sw=voice';
   mount();
-  await screen.findByRole('table', { name: '角色每小时在桌面（分钟）' }, T);
+  await screen.findByRole('table', { name: '角色每小时在桌面（分钟）' });
   fireEvent.click(screen.getByRole('radio', { name: '应用' }));
   expect(await screen.findByRole('button', { name: '开启屏幕感知' })).toBeTruthy();
 });
@@ -76,9 +75,9 @@ it.each([
   const state = (await getBridge().agentd.request('GET', '/diag/state')) as { status: number; body: { budget: object } };
   serve((path) => (path === '/diag/state' ? { ...state, body: { ...state.body, budget: { ...state.body.budget, screenshots } } } : undefined));
   mount(`&tab=tm${search.replace('yesterday', shift(today(), -1))}`);
-  const apps = await screen.findByRole('radio', { name: '应用' }, T);
+  const apps = await screen.findByRole('radio', { name: '应用' });
   await waitFor(() => expect(apps.getAttribute('aria-checked')).toBe('true'));
-  if (shown) await screen.findByText('今日截图 12 / 200 次', {}, T);
+  if (shown) await screen.findByText('今日截图 12 / 200 次');
   else await act(async () => new Promise((r) => setTimeout(r, 50)));
   expect(screen.queryByText(/今日截图/) != null).toBe(shown);
 });
@@ -88,7 +87,7 @@ it('says so when the open requests cannot be read, and offers to read again', as
   serve((p) => (p === '/agent/snapshot' ? { status: 500, body: { error: 'internal' } } : null));
   mount();
   await events();
-  const bar = (await screen.findByText(/^读取待处理失败/, undefined, T)).closest<HTMLElement>('[role="alert"]')!;
+  const bar = (await screen.findByText(/^读取待处理失败/)).closest<HTMLElement>('[role="alert"]')!;
   expect(within(bar).getByRole('button', { name: '重试' })).toBeTruthy();
 });
 
@@ -102,8 +101,8 @@ it.each([
   serve((path) => void asked.push(path));
   const [, back] = /date=(\d+)/.exec(search)!;
   mount(search.replace(`date=${back}`, `date=${shift(today(), -Number(back))}`));
-  await waitFor(() => expect(asked).toContain(`/brief/day?date=${shift(today(), -days)}`), T);
-  if (search.includes('sum')) await waitFor(() => expect(asked).toContain(`/memory/sessions?day=${shift(today(), -60)}`), T);
+  await waitFor(() => expect(asked).toContain(`/brief/day?date=${shift(today(), -days)}`));
+  if (search.includes('sum')) await waitFor(() => expect(asked).toContain(`/memory/sessions?day=${shift(today(), -60)}`));
 });
 
 it('says the backend is coming back, leads to 诊断 once it failed, and goes on by itself when it is back', async () => {
@@ -116,7 +115,7 @@ it('says the backend is coming back, leads to 诊断 once it failed, and goes on
   vi.spyOn(bridge.app, 'onRuntime').mockImplementation((cb) => (listeners.add(cb), cb(snap), () => listeners.delete(cb)));
   const push = (s: typeof up) => listeners.forEach((cb) => cb(s));
   mount();
-  await screen.findByText('后台服务正在恢复', undefined, T);
+  await screen.findByText('后台服务正在恢复');
   const kept = document.querySelector('[data-page="overview"]')!;
   expect(screen.queryByRole('button', { name: '打开诊断' })).toBeNull();
   act(() => push({ ...snap, processes: { ...snap.processes, agentd: { ...snap.processes.agentd, state: 'failed' } } }));
@@ -130,7 +129,7 @@ it('says the backend is coming back, leads to 诊断 once it failed, and goes on
 it('closing a linked episode drops ep from the address, so a step to another day does not open it again', async () => {
   pluginsOn();
   const router = mount('&ep=ep-1');
-  const sheet = await screen.findByRole('dialog', undefined, T);
+  const sheet = await screen.findByRole('dialog');
   fireEvent.click(within(sheet).getByRole('button', { name: '关闭' }));
   await waitFor(() => expect(new URLSearchParams(router.state.location.searchStr).has('ep')).toBe(false));
   // The header's day keys are drawn in the shell's slot, which this mount has not; they change the address the same way.
@@ -143,7 +142,7 @@ it('closing a linked episode drops ep from the address, so a step to another day
 it('shows the report of the day before', async () => {
   pluginsOn();
   mount();
-  expect(await screen.findByText('预算报告改到第二版，构建失败查清了', undefined, T)).toBeTruthy();
+  expect(await screen.findByText('预算报告改到第二版，构建失败查清了')).toBeTruthy();
 });
 
 const readDay = async () => (await getBridge().agentd.request<BriefDay>('GET', `/brief/day?date=${today()}`)).body!;
@@ -173,7 +172,7 @@ it('shows a raw error reason only in 开发者模式', async () => {
 it('counts the work she told of, done or cut off by a restart, under one name', async () => {
   pluginsOn();
   mount();
-  expect(await screen.findByText(/^提醒 1 · 闲聊 1 · 关心 1 · 报告结果 2$/, undefined, T)).toBeTruthy();
+  expect(await screen.findByText(/^提醒 1 · 闲聊 1 · 关心 1 · 报告结果 2$/)).toBeTruthy();
 });
 
 it('says why a report could not be written', () => {

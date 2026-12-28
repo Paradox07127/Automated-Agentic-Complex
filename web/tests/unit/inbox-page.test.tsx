@@ -84,7 +84,7 @@ it('offers the download on the newest mail alone, since the updater brings that 
 
 it.each([[true, /现在连不上 GitHub/], [false, /更新记录没能读出或保存/]])('a look that failed says whether the network did it (offline: %s)', async (offline, why) => {
   await mount([RUNNING], false, '&tab=updates', 0, offline);
-  await waitFor(() => expect(document.body.textContent).toMatch(why), { timeout: 5000 });
+  await waitFor(() => expect(document.body.textContent).toMatch(why));
 });
 
 it('looks for new mails again by itself once agentd is back', async () => {

@@ -54,14 +54,13 @@ function mount(query = '', view = 'about') {
   return { router, client };
 }
 
-const T = { timeout: 3000 };
 const writes = () => calls.filter(([m]) => m !== 'GET');
-const detail = () => screen.findByRole('complementary', { name: '记忆详情' }, T);
+const detail = () => screen.findByRole('complementary', { name: '记忆详情' });
 const editor = () => screen.getByRole<HTMLTextAreaElement>('textbox', { name: '编辑此条记忆' });
 const type = (box: HTMLElement, value: string) => fireEvent.change(box, { target: { value } });
 const factRow = (key: string) => document.querySelector<HTMLElement>(`[data-fact="${v31Id(key)}"] [role="button"]`)!;
 async function openClear() {
-  await waitFor(() => expect(document.querySelector('[data-fact]')).not.toBeNull(), T);
+  await waitFor(() => expect(document.querySelector('[data-fact]')).not.toBeNull());
   fireEvent.click(screen.getByRole('button', { name: /^管理/ }));
   fireEvent.click(await screen.findByRole('menuitem', { name: /清空记忆/ }));
   return screen.findByRole('alertdialog');
@@ -78,7 +77,7 @@ function hold(method: string) {
 
 it('a memory shows the words it was taken from, without the run of that chat', async () => {
   mount(`&sel=${v31Id('p1')}`);
-  await waitFor(async () => expect((await detail()).textContent).toContain('先说结论，细节放后面'), T);
+  await waitFor(async () => expect((await detail()).textContent).toContain('先说结论，细节放后面'));
   expect(calls.filter(([, path]) => path.startsWith('/memory/runs/'))).toEqual([]);
 });
 
@@ -131,7 +130,7 @@ describe('what is private', () => {
   it('自动记录 关 stops the recording', async () => {
     mount();
     const off = () => within(screen.getByRole('radiogroup', { name: '自动记录' })).getByRole('radio', { name: '关' });
-    await waitFor(() => expect(factRow('p1')).not.toBeNull(), T);
+    await waitFor(() => expect(factRow('p1')).not.toBeNull());
     fireEvent.click(off());
     fireEvent.click(off());
     await waitFor(() => expect(off().getAttribute('aria-checked')).toBe('true'));
@@ -141,7 +140,7 @@ describe('what is private', () => {
   it('自动记录 that could not be read shows neither 开 nor 关 and cannot be pressed', async () => {
     answer = (_m, path) => (path === '/memory' ? { status: 500, body: null, error: { code: 'internal' } } : undefined);
     mount();
-    await screen.findByText(/^读取记忆失败：/, {}, T);
+    await screen.findByText(/^读取记忆失败：/);
     const options = within(screen.getByRole('radiogroup', { name: '自动记录' })).getAllByRole('radio');
     expect(options.map((o) => o.getAttribute('aria-checked'))).toEqual(['false', 'false']);
     options.forEach((o) => fireEvent.click(o));
@@ -166,7 +165,7 @@ describe('what is private', () => {
     const { client } = mount('&view=activity');
     followSettings(client, getBridge().settings.onChange);
     await act(async () => fireEvent.click(await screen.findByRole('tab', { name: /^回顾/ })));
-    fireEvent.click(await screen.findByText('记录b', {}, T));
+    fireEvent.click(await screen.findByText('记录b'));
     await screen.findByText('原文b');
     const old = await list;
     let read!: (r: Reply) => void;
@@ -180,7 +179,7 @@ describe('what is private', () => {
   it('a character’s own memories are shown, exported and added under her name', async () => {
     const save = vi.spyOn(getBridge().files, 'saveAgentdExport').mockResolvedValue(true);
     mount('&owner=si');
-    await waitFor(() => expect([...document.querySelectorAll('[data-fact]')].map((r) => r.getAttribute('data-fact')).sort()).toEqual([v31Id('o1'), v31Id('o2')]), T);
+    await waitFor(() => expect([...document.querySelectorAll('[data-fact]')].map((r) => r.getAttribute('data-fact')).sort()).toEqual([v31Id('o1'), v31Id('o2')]));
     fireEvent.click(screen.getByRole('button', { name: /^管理/ }));
     fireEvent.click(await screen.findByRole('menuitem', { name: '导出 祀 的记忆' }));
     expect(save.mock.calls[0]![0].path).toBe('/memory/export?owner=character%3Asi');
@@ -197,13 +196,13 @@ describe('what is private', () => {
       return within(await screen.findByRole('dialog', { name: '新增一条记忆' }));
     };
     mount();
-    fireEvent.click(await screen.findByRole('button', { name: /^全部/ }, T));
+    fireEvent.click(await screen.findByRole('button', { name: /^全部/ }));
     expect((await open()).queryByText('称呼')).toBeNull();
     cleanup();
     answer = (_m, path) =>
       path === '/memory' ? read('GET', path).then((r) => ({ ...r, body: { ...(r.body as object), facts: (r.body as { facts: Array<{ kind: string }> }).facts.filter((f) => f.kind !== 'name') } })) : undefined;
     mount();
-    fireEvent.click(await screen.findByRole('button', { name: /^全部/ }, T));
+    fireEvent.click(await screen.findByRole('button', { name: /^全部/ }));
     const pop = await open();
     expect(pop.queryByText('生日')).toBeNull();
     fireEvent.click(pop.getByText('称呼'));
@@ -216,7 +215,7 @@ describe('what is private', () => {
     setDevMode(false);
     answer = (_m, path) => (path.startsWith('/observation/sources?') ? { status: 200, body: { items: [], next_cursor: null } } : undefined);
     mount('', 'activity');
-    fireEvent.click(await screen.findByRole('button', { name: '更正' }, T));
+    fireEvent.click(await screen.findByRole('button', { name: '更正' }));
     fireEvent.click(await screen.findByRole('menuitem', { name: '参加会议' }));
     await waitFor(() => expect(writes()).toEqual([['PUT', '/context/activity', { activity: 'meeting', minutes: 60 }]]));
     fireEvent.click(await screen.findByRole('button', { name: '否认' }));
@@ -241,7 +240,7 @@ describe('what is private', () => {
     };
     const { client } = mount('&view=activity');
     await act(async () => fireEvent.click(await screen.findByRole('tab', { name: /^回顾/ })));
-    await screen.findByText('旧的原文', {}, T);
+    await screen.findByText('旧的原文');
     gone = true;
     await act(() => client.invalidateQueries({ queryKey: ['memory', 'activity'] }));
     await screen.findByText('该来源已过期、已被排除或无读取权限');
@@ -254,7 +253,7 @@ describe('what is private', () => {
       path.startsWith('/observation/sources?') ? { status: 200, body: { items: [row], next_cursor: null } }
         : path.includes(row.id) ? { status: 200, body: { text: '私有记录', next_offset: null } } : undefined;
     mount('', 'activity');
-    await screen.findByText('私有记录', {}, T);
+    await screen.findByText('私有记录');
     calls = [];
     act(() => setPlugins({ 'plugins.screen_awareness': false }));
     expect(calls.some(([, path]) => path.startsWith('/observation/sources'))).toBe(false);
@@ -271,8 +270,8 @@ describe('what is private', () => {
 describe('项目', () => {
   it('a project shows what each day got done, what is left and its sessions', async () => {
     mount();
-    fireEvent.click(await screen.findByRole('tab', { name: /^项目/ }, T));
-    await screen.findByText('验证断线恢复', {}, T);
+    fireEvent.click(await screen.findByRole('tab', { name: /^项目/ }));
+    await screen.findByText('验证断线恢复');
     const shown = within(screen.getByRole('complementary', { name: '项目详情' }));
     shown.getByText('断线重连已修好，重连检查通过');
     shown.getByText('验证主窗口展示');
@@ -282,7 +281,7 @@ describe('项目', () => {
     setPlugins({ 'plugins.light_ai': true, 'plugins.daily_brief': true, 'plugins.coding_sessions': false });
     answer = (_m, path) => (path === '/memory/projects' ? { status: 200, body: { projects: [] } } : undefined);
     mount('', 'projects');
-    await screen.findByText('尚无项目记录', {}, T);
+    await screen.findByText('尚无项目记录');
     expect(screen.queryByRole('button', { name: '前往开启' })).toBeNull();
     expect(document.body.textContent).not.toContain('尚未开启');
   });
@@ -338,7 +337,7 @@ it('opens on the first tab that is on, and on 档案 for a memory asked for', as
   setPlugins({ 'plugins.light_ai': false, 'plugins.daily_brief': false, 'plugins.screen_awareness': true });
   const open = async (query: string) => {
     mountPage(MemoryPage, `/?still=1${query}`, { client: createQueryClient(), toasts: true });
-    const tab = (await screen.findAllByRole('tab', { selected: true }, T))[0]!.textContent;
+    const tab = (await screen.findAllByRole('tab', { selected: true }))[0]!.textContent;
     cleanup();
     return tab;
   };

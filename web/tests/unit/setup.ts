@@ -3,7 +3,7 @@ import { configure } from '@testing-library/react';
 import { beforeEach } from 'vitest';
 
 // findBy and waitFor give up after 1 s of the wall clock, which a slow machine takes to load one page.
-configure({ asyncUtilTimeout: 10_000 });
+configure({ asyncUtilTimeout: 20_000 });
 
 class StubObserver {
   observe() {}

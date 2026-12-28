@@ -4,6 +4,7 @@ import type { AvatarAction } from '../../src/bridge';
 import { createFakeBridge } from '../../src/bridge/fake';
 import type { AgenticComplexBridge } from '../../src/bridge/protocol';
 import { MmdPage, type MmdShell } from '../../src/pages/mmd/Page';
+import { isDisabled } from './dom';
 import { mountPage } from './mountPage';
 
 let bridge: AgenticComplexBridge;
@@ -100,9 +101,10 @@ describe('MMD list', () => {
     // The import key as if a folder of songs was picked.
     const scan = bridge.mmd.scan.bind(bridge.mmd);
     vi.spyOn(bridge.mmd, 'scan').mockImplementation(() => scan({ folder: true }));
-    await click(await screen.findByRole('button', { name: '导入 MMD…' }));
+    await waitFor(() => expect(isDisabled(screen.getByRole('button', { name: '导入 MMD…' }))).toBe(false));
+    await click(screen.getByRole('button', { name: '导入 MMD…' }));
     await click(within(await screen.findByRole('dialog', { name: '导入 MMD' })).getByRole('button', { name: /^导入 \d+ 支$/ }));
-    const result = await screen.findByText(/已导入 \d+ 支舞蹈/, {}, { timeout: 5000 });
+    const result = await screen.findByText(/已导入 \d+ 支舞蹈/);
     const made = (await bridge.mmd.list() as { entries: { id: string }[] }).entries.map((e) => e.id).filter((id) => id.startsWith('mmd_dance_'));
     expect(made.length).toBeGreaterThan(1);
     const line = within(result.closest('[data-motion-import]')!.parentElement!);

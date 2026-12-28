@@ -41,7 +41,7 @@ it('imports the bodies ticked with the names, camera and music offset chosen, th
     token: 'scan_1', songs: [{ song: 0, project: 'サンプル', items: ['A', 'B'].map((dancer, body) => ({ body, title: `サンプル · SampleDancer${dancer}`,
       faces: [], camera: null, audio: 0, bgmStartS: 1.25 })) }],
   });
-  await waitFor(() => expect(document.querySelector('[data-mmd="mmd_dance_2"]')).not.toBeNull(), { timeout: 4000 });
+  await waitFor(() => expect(document.querySelector('[data-mmd="mmd_dance_2"]')).not.toBeNull());
 
   const set = vi.spyOn(bridge.mmd, 'setMedia');
   await click(await screen.findByRole('button', { name: '更换音频' }));

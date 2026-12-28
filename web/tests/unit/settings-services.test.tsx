@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { act, cleanup, configure, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createFakeBridge } from '../../src/bridge/fake';
 import type { RuntimeService } from '../../src/bridge/runtimeSnapshot';
@@ -14,7 +14,6 @@ import { FeatureRows, SettingsHost } from './settingsHarness';
 import type { ServiceId, ServiceRecord } from '../../../protocol/ui-bridge/shell.mts';
 
 // findBy*/waitFor give up after 1 s by default, which a loaded gate machine can exceed between a click and its render.
-configure({ asyncUtilTimeout: 3000 });
 
 const OFF: ServiceRecord = { mode: 'off', url: '', command: [], cwd: '' };
 const ALL_OFF: Record<ServiceId, ServiceRecord> = { tts_api: OFF, tts_openai: OFF, tts_breeze: OFF, motion: OFF, mocap: OFF, llm: OFF };

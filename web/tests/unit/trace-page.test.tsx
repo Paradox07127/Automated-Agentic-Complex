@@ -162,7 +162,7 @@ it('查看日志 lists a line written after the turns page read the logs', async
     return { ...r, lines: [...r.lines, { source: 'agentd', off: 9_999_999, at: isoToMs(row.started_at) + 1, level: 'info', text: 'written later', more: [], turn: null }] };
   });
   fireEvent.click(go);
-  expect(await screen.findByText('written later', {}, { timeout: 3000 })).toBeTruthy();
+  expect(await screen.findByText('written later')).toBeTruthy();
 });
 
 it('日志 picks every line a folded row holds, so a copy leaves none out', () => {

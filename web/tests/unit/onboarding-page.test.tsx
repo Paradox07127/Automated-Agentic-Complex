@@ -147,7 +147,7 @@ describe('首次设置', () => {
     await toStep(2);
     expect(screen.queryByRole('button', { name: '测试' })).toBeNull();
     up = true;
-    await waitFor(() => expect(isDisabled(screen.getByRole('button', { name: '测试' }))).toBe(false), { timeout: 3000 });
+    await waitFor(() => expect(isDisabled(screen.getByRole('button', { name: '测试' }))).toBe(false));
   });
 
   it('says that a refused account read leaves the rows read-only, and reads it again on 重新连接', async () => {

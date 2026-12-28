@@ -20,7 +20,7 @@ afterEach(() => {
 it('lists an unresolved approval among the day’s events with 外部智能体接入 the only work plug-in on', async () => {
   pluginsOn('daily_brief', 'screen_awareness', 'external_access');
   mountPage(OverviewPage);
-  await waitFor(() => expect(document.querySelector(`[data-nav-target="item-${A1}"]`)).not.toBeNull(), { timeout: 3000 });
+  await waitFor(() => expect(document.querySelector(`[data-nav-target="item-${A1}"]`)).not.toBeNull());
 });
 
 it('a consent change drops what the pages cached under the old consent and reads it again; other settings leave it', async () => {

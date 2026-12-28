@@ -161,7 +161,7 @@ describe('a word to a task', () => {
     await send('再加一列合计');
     rows = [next, pick(WIRE_WORK, T4)];
     act(() => emit('work', { id: chat.id, state: null, run_id: null, conversation_id: null }));
-    await waitFor(() => expect(row(chat.id)).toBeNull(), { timeout: 3000 });
+    await waitFor(() => expect(row(chat.id)).toBeNull());
     expect(screen.getByLabelText<HTMLTextAreaElement>(/^补充要求/).value).toBe('再加一列合计');
     await act(async () => answer());
     await waitFor(() => expect(sel(router)).toBe(next.id));
@@ -191,7 +191,7 @@ describe('a word to a task', () => {
     fireEvent.change(await screen.findByLabelText(/^补充要求/), { target: { value: '金额保留两位小数' } });
     rows = [{ ...t3, state: 'done', ended_at: NOW / 1000 }, pick(WIRE_WORK, T4)];
     act(() => emit('work', { id: T3, state: 'done', run_id: t3.run_id, conversation_id: null }));
-    await waitFor(() => expect(screen.getByRole('tab', { name: /历史/ }).getAttribute('aria-selected')).toBe('true'), { timeout: 3000 });
+    await waitFor(() => expect(screen.getByRole('tab', { name: /历史/ }).getAttribute('aria-selected')).toBe('true'));
     expect(screen.getByLabelText<HTMLTextAreaElement>(/^补充要求/).value).toBe('金额保留两位小数');
   });
 
@@ -219,7 +219,7 @@ describe('a word to a task', () => {
     fireEvent.change(field(), { target: { value: '再补一条测试' } });
     rows = [{ ...running, state: 'done', ended_at: NOW / 1000 }, pick(WIRE_WORK, T3)];
     act(() => emit('work', { id, state: 'done', run_id: null, conversation_id: null }));
-    await waitFor(() => expect(screen.getByRole('tab', { name: /历史/ }).getAttribute('aria-selected')).toBe('true'), { timeout: 3000 });
+    await waitFor(() => expect(screen.getByRole('tab', { name: /历史/ }).getAttribute('aria-selected')).toBe('true'));
     // The user's own session takes the next word in the same field; a dispatched one goes on with a note.
     expect((id === S_C07A ? field() : await screen.findByLabelText<HTMLTextAreaElement>(/^补充要求/)).value).toBe('再补一条测试');
   });
@@ -492,7 +492,7 @@ describe('the list follows agentd', () => {
     await waitFor(() => expect(row(older(1).id)).toBeTruthy());
     taken = true;
     act(() => emit('work', { id: null, state: null, run_id: null, conversation_id: null }));
-    await waitFor(() => expect(row(older(1).id)).toBeNull(), { timeout: 3000 });
+    await waitFor(() => expect(row(older(1).id)).toBeNull());
   });
 
   it('a row a new task pushes onto the second page stays listed, once', async () => {
@@ -509,7 +509,7 @@ describe('the list follows agentd', () => {
     expect(rows(last.id)).toBe(1);
     added = true;
     act(() => emit('work'));
-    await waitFor(() => expect(rows(fresh.id)).toBe(1), { timeout: 3000 });
+    await waitFor(() => expect(rows(fresh.id)).toBe(1));
     await waitFor(() => expect(client.isFetching()).toBe(0));
     expect(rows(last.id)).toBe(1);
   });

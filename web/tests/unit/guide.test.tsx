@@ -53,7 +53,7 @@ it('a click on the framed target goes on to the step it opened; a step whose pag
   fireEvent.click(document.querySelector('[data-guide="here"]')!);
   await waitFor(() => expect(screen.getByRole('dialog').textContent).toContain('二'));
   fireEvent.click(screen.getByRole('button', { name: '下一步' }));
-  await waitFor(() => expect(screen.getByRole('dialog').textContent).toContain('四'), { timeout: 3000 });
+  await waitFor(() => expect(screen.getByRole('dialog').textContent).toContain('四'));
 });
 
 it('a step at a switch waits until it is saved on', async () => {
