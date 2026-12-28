@@ -12,9 +12,9 @@
   },
   "poses": {
     "data_facialmorph_emotion_sleepy": {"eye_thinkcloseeyes_a_L_ctrl": 0.6, "eye_thinkcloseeyes_a_R_ctrl": 0.6},
-    "data_facialmorph_emotion_disdaina": {"eye_thinkcloseeyes_a_L_ctrl": 0.35, "eye_thinkcloseeyes_a_R_ctrl": 0.35},
-    "data_facialmorph_emotion_paina": {"brow_pain_a_L_ctrl": 1, "brow_pain_a_R_ctrl": 1, "mouth_pain_a_ctrl": 1, "eye_thinkcloseeyes_a_L_ctrl": 0.45, "eye_thinkcloseeyes_a_R_ctrl": 0.45},
-    "data_facialmorph_emotion_vertigoa": {"brow_vertigo_a_L_ctrl": 1, "brow_vertigo_a_R_ctrl": 1, "mouth_vertigo_a_ctrl": 1, "eye_thinkcloseeyes_a_L_ctrl": 0.45, "eye_thinkcloseeyes_a_R_ctrl": 0.45},
+    "data_facialmorph_emotion_disdaina": {"eye_thinkcloseeyes_a_L_ctrl": 0.5, "eye_thinkcloseeyes_a_R_ctrl": 0.5},
+    "data_facialmorph_emotion_paina": {"brow_pain_a_L_ctrl": 1, "brow_pain_a_R_ctrl": 1, "mouth_pain_a_ctrl": 1, "eye_thinkcloseeyes_a_L_ctrl": 0.6, "eye_thinkcloseeyes_a_R_ctrl": 0.6},
+    "data_facialmorph_emotion_vertigoa": {"brow_vertigo_a_L_ctrl": 1, "brow_vertigo_a_R_ctrl": 1, "mouth_vertigo_a_ctrl": 1, "eye_thinkcloseeyes_a_L_ctrl": 0.6, "eye_thinkcloseeyes_a_R_ctrl": 0.6},
     "data_facialmorph_emotion_thinklooklefta": {"eye_offset_l_L_ctrl": 0.35, "eye_offset_l_R_ctrl": 0.35, "eye_offset_u_L_ctrl": 0.1, "eye_offset_u_R_ctrl": 0.1}
   }
 }
