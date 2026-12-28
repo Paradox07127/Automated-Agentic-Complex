@@ -1,5 +1,8 @@
 """A model's springs as the cloth document the solver reads."""
 from collections import Counter
+import json
+from pathlib import Path
+import tempfile
 import unittest
 
 import numpy as np
@@ -42,6 +45,39 @@ class ModelImportCloth(unittest.TestCase):
         self.assertEqual({nodes[b['bone']]['index'] for b in moving}, {fit.own[b] for s in self.model.springs for b in s.bones[1:]})
         for b in moving:self.assertEqual(nodes[b['bone']]['parent'], nodes[b['parent']]['index'])
         self.assertEqual(sorted((t['name'], len(t['rootBones'])) for t in doc['teams']), [('VRM_Hair_1', 1), ('VRM_Ribbon_1', 1)])
+
+    def tied(self, turn=0, cut=1, name='tie_%02d_jnt', rig=None, at=.2):
+        """(nodes, slots, the three nodes of a tie on the base's head, the bones of the model's own): the model's lies on the base's, turned by `turn`
+        degrees, each stretch of it cut in `cut`; rig: the base it is added to, `at` in front of the head."""
+        nodes, slots = rig or box.base_rig(); tie = [len(nodes)+k for k in range(3)]
+        for k, i in enumerate(tie):nodes.append(dict(nodes[-1], index=i, parent=i-1 if k else slots['head'], path=nodes[i-1 if k else slots['head']]['path']+'/tie%s_%02d_jnt' % ('' if rig is None else '_b', k+1), source_id=str(i), position=[0., -.2 if k else 0, 0 if k else at]))
+        fit = skeleton.Fit(nodes, slots, self.model); a = np.radians(turn); top, end = fit.bind[tie[:2], :3, 3]; way = (end-top)@np.array([[np.cos(a), np.sin(a), 0], [-np.sin(a), np.cos(a), 0], [0, 0, 1]])
+        first = len(self.model.bones); self.chain('tie', self.model.humanoid['head'], [(top+way*k/cut+fit.origin)*(-1, 1, 1) for k in range(2*cut+1)])
+        bones = list(range(first, len(self.model.bones)))
+        for k, b in enumerate(bones):self.model.bones[b].name = name % (k+1)
+        return nodes, slots, tie, bones
+
+    def test_a_tie_on_the_bases_own_bones_moves_with_its_clips_and_its_cloth(self):
+        nodes, slots, tie, bones = self.tied(); fit = skeleton.Fit(nodes, slots, self.model); self.assertEqual([fit.own[b] for b in bones], tie); self.assertTrue(fit.kept()[tie].all())
+        game = dict(schema='actor-cloth/v1', teams=[dict(name='tie', gravity=4., collider=dict(radius=dict(value=.04, keys=[dict(time=0., value=1.)]), colliders=[0]))], colliders=[dict(name='chest', center=[0., .2, 0], size=[.2, .2, .4])],
+                    ribbonDrivers=[], followDampers=[], extensions=dict(lengthLimit=1.05))
+        self.chain('ribbon', self.model.humanoid['head'], [(.1, 1.3, 0), (.1, 1.2, 0)]); self.model.springs[-1].colliders = [0]; self.model.colliders = [Collider(self.model.humanoid['head'], np.array([.1, 1.2, 0.]), np.array([.1, 1.2, .1]), .02)]
+        with tempfile.TemporaryDirectory() as folder:
+            work = Work(); work.root = Path(folder); (work.root/'interaction').mkdir(); (work.root/cloth.FILE).write_text(json.dumps(game), encoding='utf-8'); cloth.write(work, self.model, skeleton.Fit(nodes, slots, self.model))
+        doc = work.files[cloth.FILE]; self.assertEqual([t['name'] for t in doc['teams']], ['tie', 'VRM_Ribbon_1']); team, own = doc['teams']; scale = fit.scale
+        # Lengths are the model's size, a curve over the chain and a pull are not; its own chain finds its colliders after the base's.
+        np.testing.assert_allclose((team['collider']['radius']['value'], *doc['colliders'][0]['size'], team['gravity'], team['collider']['radius']['keys'][0]['value']), (.04*scale, .2*scale, .2*scale, .4*scale, 4, 1))
+        self.assertTrue(own['collider']['colliders']); self.assertNotIn(0, own['collider']['colliders'])
+
+    def test_a_tie_that_only_shares_names_keeps_its_own_bones(self):
+        nodes, slots, tie, bones = self.tied(turn=20); fit = skeleton.Fit(nodes, slots, self.model); self.assertTrue(all(fit.own[b] >= len(nodes) for b in bones)); self.assertFalse(fit.kept()[tie].any())
+
+    def test_a_tie_cut_finer_than_the_bases_bends_as_softly(self):
+        nodes, slots, *_ = self.tied(); nodes, slots, tie, bones = self.tied(cut=4, name='my_tie_%d', rig=(nodes, slots), at=.4); fit = skeleton.Fit(nodes, slots, self.model); self.assertEqual({fit.own[b] for b in bones}, set(tie[:2]))
+        mesh = self.model.meshes[0]; at = {b: np.flatnonzero((mesh.joints[:, 0] == b) & (mesh.weights[:, 0] == 1))[0] for b in bones[1:8]}; found = fit.bound(mesh)
+        def held(b):return {int(n): round(float(w), 3) for n, w in zip(*(x[at[b]] for x in found)) if w > 1e-6}
+        # The middle of a stretch turns with it alone, its end half with the next.
+        self.assertEqual([held(bones[k]) for k in (2, 3, 4, 5, 6)], [{tie[0]: 1}, {tie[0]: .75, tie[1]: .25}, {tie[0]: .5, tie[1]: .5}, {tie[0]: .25, tie[1]: .75}, {tie[1]: 1}])
 
     def test_a_skirt_is_joined_round_her_and_touches_nothing_as_it_was_made(self):
         for angles, parents, joined in ((range(0, 360, 45), None, 'SequentialLoopMesh'), (range(60, 301, 40), None, 'SequentialNonLoopMesh'), (range(30, 360, 60), ['leftUpperLeg']*3+['rightUpperLeg']*3, None)):

@@ -6,8 +6,11 @@ import numpy as np
 from ..mmd.rig_math import unit
 from ..mmd.rotation import from_matrix
 from .skeleton import RIG, SIDES, swing
+from character_library import read_json
 
 FILE = 'interaction/actor-cloth.json'
+# The fields of a cloth document that are lengths or places.
+LENGTHS = ('localPosition', 'center', 'size', 'bakedLocalPosition', 'maxLocalOffsetFromBake', 'position', 'length', 'startRadius', 'endRadius', 'backstopRadius')
 # What a chain is by its name, the first that matches; the solver knows a team's part by the same words in the team's name.
 KINDS = [(kind, re.compile(words, re.I)) for kind, words in (
     ('Bust', 'breast|bust|oppai|胸|乳'),
@@ -63,6 +66,7 @@ class Tree:
 def trees(model, fit):
     moves = {}; aside = {s.bones[0] for s in model.springs if s.aside}
     for s in model.springs:
+        if not fit.follows.keys().isdisjoint(s.bones):continue
         for k, (a, b) in enumerate(zip(s.bones, s.bones[1:])):
             if b in fit.own and (a in fit.own or b in fit.hold):moves.setdefault(b, (s, k))
     below = dict(moves)
@@ -169,7 +173,7 @@ def node_name(fit, node):return fit.rest[node]['path'].rsplit('/', 1)[-1]
 def body(model, fit, moves):
     """(the vertices that move with the body in rig axes, the body node each follows)."""
     carrier = fit.carriers({}); swings = np.zeros(len(model.bones), bool)
-    for b, bone in enumerate(model.bones):swings[b] = b in moves or bone.parent >= 0 and swings[bone.parent] and b in fit.own
+    for b, bone in enumerate(model.bones):swings[b] = b in moves or b in fit.follows or bone.parent >= 0 and swings[bone.parent] and b in fit.own
     points, nodes = [], []
     for m in model.meshes:
         most = np.take_along_axis(m.joints, m.weights.argmax(1)[:, None], 1)[:, 0]; on = (m.weights.max(1) > .5) & ~swings[most]; points.append(fit.placed(m)[on]); nodes.append(carrier[most[on]])
@@ -311,7 +315,7 @@ def drivers(model, fit, moves, skirts):
     for c in sorted(model.constraints, key=lambda c: c.bone):
         if c.bone in slots:model.left_out.append('constraint:'+model.bones[c.bone].name); continue
         # A bone that swings goes by its spring; one that moves nothing has no node.
-        if c.bone in moves or c.bone not in fit.own:continue
+        if c.bone in moves or c.bone not in fit.own or c.bone in fit.follows:continue
         if c.axis is not None:model.left_out.append('constraint:'+model.bones[c.bone].name); continue
         node, slot = fit.own[c.bone], slots.get(c.source, '')
         # Her own turn on the spot is in the hips' too.
@@ -374,8 +378,27 @@ def grouped(model, fit, all_trees, moves):
     return out+[(key[0], group, None, dict(zip(('restore', 'radius', 'damping', 'way', 'gravity', 'limit'), key[2]))) for key, group in alike.items()]
 
 
+def lengths(doc, factor):
+    """doc with its lengths, in metres, times factor."""
+    if isinstance(doc, list):return [lengths(v, factor) for v in doc]
+    if not isinstance(doc, dict):return doc
+    return {k: [x*factor for x in v] if k in LENGTHS and isinstance(v, list) else v*factor if k in LENGTHS and isinstance(v, (int, float)) else dict(v, value=v['value']*factor) if k in ('radius', 'maxDistance', 'backstopDistance') else lengths(v, factor) for k, v in doc.items()}
+
+
+def games(work, fit):
+    """The base's own cloth document on the model's body, empty where the model has none of its bones."""
+    if not fit.game or not (work.root/FILE).is_file():return {}
+    doc = lengths(read_json(work.root/FILE), float(fit.scale)); node = {n['path'].rsplit('/', 1)[-1]: n['index'] for n in fit.nodes}
+    def apart(world, a, b):return (np.linalg.inv(world[a])@world[b])[:3, 3]
+    # Where a joint of the model lies elsewhere than the base's, so do the places measured from it.
+    for driven, by in ((s['driven'], d) for r in doc.get('ribbonDrivers', []) for s in r['drivenSetups'] for d in s['drivers']):
+        if by['driver'] in node and driven in node:a, b = node[by['driver']], node[driven]; by['bakedLocalPosition'] = exact(by['bakedLocalPosition']+apart(fit.bind, a, b)-float(fit.scale)*apart(fit.old, a, b))
+    return doc
+
+
 def write(work, model, fit):
-    """Write interaction/actor-cloth.json into the package copy `work`; a model without springs and drivers has none."""
+    """Write interaction/actor-cloth.json into the package copy `work`; a model without springs and drivers has none, unless it follows the base's."""
+    game = games(work, fit)
     all_trees, moves = trees(model, fit)
     points, nodes = body(model, fit, moves); own = limbs(fit, points, nodes); chair = seats(work, fit); files = the_files(model, fit, points); hem = hems(model, fit); colliders, seen, teams, count, skirts = [], {}, [], {}, []
     def listed(key, made):
@@ -389,6 +412,8 @@ def write(work, model, fit):
             skirts += lifted(fit, group); at += [listed(('seat', s.node, *exact((*s.start, *s.end, *s.radii)), *clips), dict(s.document(fit), name=s.limb, clips=clips)) for s, clips in chair if not any(t.lies for t in group)]
         count[kind] = count.get(kind, 0)+1; teams.append(record(f'VRM_{kind}_{count[kind]}', group, kind, joined, team, at, fit))
     ribbons, rebinds, turns = drivers(model, fit, moves, skirts)
-    if not teams and not ribbons and not turns:return
-    work.write(FILE, dict(schema='actor-cloth/v1', teams=teams, colliders=colliders, ribbonDrivers=ribbons, attachmentRebinds=rebinds, boneTurns=turns, followDampers=[], extensions=dict(lengthLimit=1.05, settleFrames=SETTLE)))
+    if not teams and not ribbons and not turns and not game:return
+    for t in teams:t['collider']['colliders'] = [c+len(game.get('colliders', [])) for c in t['collider']['colliders']]
+    whole = dict(teams=teams, colliders=colliders, ribbonDrivers=ribbons, attachmentRebinds=rebinds, followDampers=[], **({'sleeveSolvers': []} if 'sleeveSolvers' in game else {}))
+    work.write(FILE, dict(schema='actor-cloth/v1', **{k: game.get(k, [])+v for k, v in whole.items()}, boneTurns=turns, extensions=dict(lengthLimit=1.05, **(dict(settleFrames=SETTLE) if teams else {}))))
     work.pack['interaction']['data'].append(dict(file=FILE))

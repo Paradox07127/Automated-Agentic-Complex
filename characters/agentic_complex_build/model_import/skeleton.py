@@ -29,6 +29,12 @@ TWIST = re.compile('twist|捩|捻|扭', re.I)
 # How far along the forearm its skin turns with the forearm and with the game's two twist bones, which hold a third and two thirds of the
 # wrist's twist: measured on the game's bare arms.
 TWISTS = np.array([0., .5, 1.])
+# Bones of the base's names are its own where the middle one leads on within this many degrees of the base's: 0 on a game character's own model,
+# 7 and more between two characters that share names.
+ALIKE = 3.
+# A chain of other names is one of the base's cut finer where it starts this near it, in metres of the base, and its middle bone lies this share
+# of its way from the start off it: 2 mm and .07 on the game's own, an arm held otherwise at rest included; 3 mm and .24 on a skirt made anew.
+ALONG = .005, .12
 # The source id of the model's bone 0; the game's own are random 64-bit numbers.
 OWN_IDS = 1000
 
@@ -42,6 +48,12 @@ def swing(a, b):
 
 def matrix(rotation, position):
     out = np.eye(4); out[:3, :3], out[:3, 3] = rotation, position; return out
+
+
+def summed(nodes, weights):
+    """Rows of (nodes, weights) with each node once: its first place holds the whole, the others nothing."""
+    same = nodes[:, :, None] == nodes[:, None]; first = same.argmax(2) == np.arange(nodes.shape[1])
+    return nodes, np.where(first, (same*weights[:, None]).sum(2), 0).astype(weights.dtype)
 
 
 def world(nodes):
@@ -58,9 +70,13 @@ class Fit:
     the rig's. heads: each model bone's place in rig axes. rest: the new node records. bind: each node's matrix as the model's mesh is bound to
     it, in rig axes. own: model bone -> its own node, after the base's in rest and bind. hold: the first own bone of a spring that starts at a
     body bone -> the node at the body bone's place it hangs from, for the solver turns the node that holds a chain. twists: for each forearm of
-    a model with twist bones there, (them, its place, its way over its length squared, the nodes at TWISTS, the hand's)."""
+    a model with twist bones there, (them, its place, its way over its length squared, the nodes at TWISTS, the hand's). game: model bone -> the
+    base's node it is, for clothes and hair made on the base's own skeleton; they follow its clips and its cloth. follows: `game` and
+    the chains cut finer than the base's, each bone with the node that turns the stretch it lies on. blends: a bone of a chain cut finer -> the
+    neighbour of its node and the share of it that turns with that, for the base's own skin goes half with each at a joint. face: the nodes that move
+    the face, which none is."""
 
-    def __init__(self, nodes, slots, model):
+    def __init__(self, nodes, slots, model, face=()):
         self.nodes, self.slots, self.model = nodes, slots, model
         self.old = world(nodes); self.heads = np.array([b.head for b in model.bones])@RIG
         self.at = {slot: self.heads[i] for slot, i in model.humanoid.items() if slot in slots}
@@ -74,7 +90,9 @@ class Fit:
         for slot in self.at:self.at[slot] = self.heads[model.humanoid[slot]]
         for a, b in POINTS_AT.items():
             if a in self.at and b in self.at and np.linalg.norm(self.at[b]-self.at[a]) < 1e-3:raise bad_model('proportions', a)
-        self.eyes(); self.place(); self.twists = [*self.twisting()]; self.append()
+        self.game = self.follows = {}; self.blends = {}; self.eyes(); self.place(); still = self.kept(); still[[*face]] = True; self.game = self.alike(still)
+        if self.game:self.place(); self.follows = {**self.along(still), **self.game}
+        self.twists = [*self.twisting()]; self.append()
 
     @functools.cached_property
     def stood(self):
@@ -104,7 +122,7 @@ class Fit:
             elif slot not in self.at:self.at[slot] = self.at['head']+self.scale*(self.old[self.slots[slot]][:3, 3]-self.old[self.slots['head']][:3, 3])
 
     def place(self):
-        slot_of = {i: s for s, i in self.slots.items() if s in self.at}
+        slot_of = {i: s for s, i in self.slots.items() if s in self.at}; mine = {n: b for b, n in self.game.items()}
         middle = np.mean([self.old[self.slots[s+'UpperLeg']][:3, 3] for s in SIDES], 0)
         # Any place serves as the hips' node: the base's own, above the middle of the thighs, keeps how a hip turn carries the legs.
         hips = self.slots['hips']; thighs = (self.at['leftUpperLeg']+self.at['rightUpperLeg'])/2
@@ -120,11 +138,46 @@ class Fit:
                 elif (child := POINTS_AT.get(slot)) in self.at and child in self.slots:
                     ahead = np.linalg.solve(self.old[i], self.old[self.slots[child]][:, 3])[:3]; wanted = self.at[child]-position
                     rotation = swing(rotation@ahead, wanted)@rotation; stretch[i] = np.linalg.norm(wanted)/max(np.linalg.norm(rotation@ahead), 1e-6)
+            elif i in mine:position = self.heads[mine[i]]; local = np.linalg.solve(parent[:3, :3], position-parent[:3, 3])
             else:
                 # A twist bone lies along its limb.
                 local = local*stretch.get(p, self.scale); position = parent[:3, :3]@local+parent[:3, 3]
                 if p in stretch:stretch[i] = stretch[p]
             self.bind[i] = matrix(rotation, position); self.rest.append(dict(n, position=[float(v) for v in local]))
+
+    def alike(self, still):
+        """`game`, empty for a model that was not made on the base's skeleton. still: the nodes of the body and the face."""
+        def once(names):
+            held = {}
+            for i, name in names:held.setdefault(name, []).append(i)
+            return {name: i[0] for name, i in held.items() if len(i) == 1}
+        body = set(self.model.humanoid.values()); nodes = once((n['index'], n['path'].rsplit('/', 1)[-1]) for n in self.nodes)
+        out = {b: nodes[name] for name, b in once((b, bone.name) for b, bone in enumerate(self.model.bones)).items() if name in nodes and b not in body and not still[nodes[name]]}
+        bone = {n: b for b, n in out.items()}; off = []
+        for b, n in out.items():
+            if (above := bone.get(self.nodes[n]['parent'])) is None:continue
+            u, v = self.heads[b]-self.heads[above], self.bind[n][:3, 3]-self.bind[self.nodes[n]['parent']][:3, 3]
+            if min(size := (np.linalg.norm(u), np.linalg.norm(v))) > 1e-3:off.append(np.degrees(np.arccos(np.clip(u@v/size[0]/size[1], -1, 1))))
+        return out if off and np.median(off) < ALIKE else {}
+
+    def along(self, still):
+        """The bones of `follows` that are not in `game`; fills `blends`."""
+        ends = np.array([(n['parent'], n['index']) for n in self.nodes if n['parent'] >= 0 and not still[n['index']] and not still[n['parent']]]); out = {}
+        above = {end: node for node, end in ends.tolist()}; start = self.bind[ends[:, 0], :3, 3]; way = self.bind[ends[:, 1], :3, 3]-start; body = set(self.model.humanoid.values())
+        for s in self.model.springs:
+            bones = [b for b in s.bones if b not in body]
+            if len(bones) < 2 or self.game.keys() >= {*bones}:continue
+            p = self.heads[bones][:, None]-start; share = ((p*way).sum(2)/np.maximum((way**2).sum(1), 1e-12)).clip(0, 1); off = np.linalg.norm(p-share[..., None]*way, axis=2)
+            far = np.linalg.norm(self.heads[bones]-self.heads[bones[0]], axis=1); near = off.min(1)
+            if near[0] < ALONG[0]*self.scale and np.median(near[1:]/np.maximum(far[1:], 1e-3)) < ALONG[1]:
+                stretch = off.argmin(1); share = share[np.arange(len(bones)), stretch]
+                # A tip past the last joint does not cut a stretch.
+                if not any(b not in self.game and .05 < v < .95 for b, v in zip(bones, share)):continue
+                for b, (node, end), v in zip(bones, ends[stretch].tolist(), share.tolist()):
+                    if b in self.game and self.game[b] != node:node, v = self.game[b], 0.
+                    out[b] = node; beside = above.get(node) if v < .5 else end if end in above.values() else None
+                    if beside is not None:self.blends[b] = beside, abs(v-.5)
+        return out
 
     def twisting(self):
         """The rows of `twists`."""
@@ -163,6 +216,7 @@ class Fit:
         swinging = {pair for s in model.springs if needed[s.bones[:-1]].any() for pair in zip(s.bones, s.bones[1:])}
         for b, bone in enumerate(model.bones):
             if not needed[b] or b in body or b in above:continue
+            if b in self.follows:self.own[b] = self.follows[b]; continue
             parent = self.own.get(bone.parent, int(carrier[bone.parent]) if bone.parent >= 0 else self.slots['hips'])
             for bones, *beside, _ in self.twists:
                 if bone.parent in bones:parent = self.beside(b, *beside)
@@ -191,20 +245,24 @@ class Fit:
 
     def bound(self, mesh):
         """(rig nodes, weights) of the mesh's vertices. What a twist bone holds goes to the base's forearm and its twist bones by where the vertex lies."""
-        nodes, weights = self.carriers()[mesh.joints], mesh.weights
+        nodes, weights = self.carriers()[mesh.joints], mesh.weights; blends = {b: v for b, v in self.blends.items() if b in self.own}
+        if blends:
+            other, share = np.arange(len(self.model.bones)), np.zeros(len(self.model.bones), np.float32)
+            for b, (node, v) in blends.items():other[b], share[b] = node, v
+            part = weights*share[mesh.joints]; nodes, weights = summed(np.concatenate([nodes, other[mesh.joints]], 1), np.concatenate([weights-part, part], 1))
         for bones, start, way, ends, _ in self.twists:
             mine = np.isin(mesh.joints, bones); total = np.where(mine, mesh.weights, 0).sum(1)
             if not total.any():continue
             along = ((self.placed(mesh)-start)@way).clip(0, 1); k = (along >= TWISTS[1]).astype(int); share = (along-TWISTS[k])/(TWISTS[k+1]-TWISTS[k])
-            weights = np.where(np.pad(mine, ((0, 0), (0, weights.shape[1]-4))), 0, weights)
+            weights = np.where(np.pad(mine, ((0, 0), (0, weights.shape[1]-mine.shape[1]))), 0, weights)
             nodes, weights = np.column_stack([nodes, ends[k], ends[k+1]]), np.column_stack([weights, total*(1-share), total*share])
         if weights.shape[1] > 4:
             most = np.argsort(-weights, axis=1, kind='stable')[:, :4]; nodes, weights = np.take_along_axis(nodes, most, 1), np.take_along_axis(weights, most, 1); weights = weights/weights.sum(1, keepdims=True)
         return nodes, weights
 
     def kept(self):
-        """The nodes whose curves a clip keeps: the body's and their ancestors."""
-        keep = np.zeros(len(self.nodes), bool); body = set(self.slots.values())
+        """The nodes whose curves a clip keeps: the body's, those of `follows` and their ancestors."""
+        keep = np.zeros(len(self.nodes), bool); body = {*self.slots.values(), *self.follows.values()}
         for i, n in enumerate(self.nodes):
             if i in body or HELPERS.fullmatch(n['path'].rsplit('/', 1)[-1]):
                 while i >= 0 and not keep[i]:keep[i] = True; i = self.nodes[i]['parent']
