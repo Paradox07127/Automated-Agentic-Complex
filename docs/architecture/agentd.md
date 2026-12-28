@@ -314,7 +314,7 @@ curl -N -H "Authorization: Bearer $UI" http://127.0.0.1:48800/events
 - **心情词**：愉悦的 `low`、`down`、`pleased`、`happy` 优先，都不是时看活跃的 `lively`、`lazy`，其余是 `normal`；`delighted` 是外露多的角色的 `happy`（见下面的 `outward`）。词随行为 tick 发到 C1 的 `mood` 和桌面状态的 `body.mood`，它换她的表情，不打断正在播的动作；例行活动挑下一个时，`routine.LEAN` 按它给各活动的分数乘一个 0.65–1.45 的系数，能选的活动不变。
 - **性格参数**：角色包的卡里可以有 `temper`：`energy`（平时的活跃）、`joy` 和 `hurt`（好事、坏事的分量）、`recover`（愉悦回到平时的快慢）、`outward`（外露多少）、`reactions`、`likes`。没写的按平常值（`mood.Temper`），用户自己的模型做的角色没有这一项。用户的改动存在 `PUT /characters/<id>/binding` 的 `persona.overrides.temper`，和包里的按子项合并（`binding.bound`），去掉一项就回到包里的值。范围和名字写在 `persona-overrides.json`，接口和 `check_card` 都按它校验。改完立刻生效，不动当前的心情（`Mood.take_temper`）；换角色、她的包换新版本时也一样。
 - **`outward`** 不改数值，只改心情词：低于 0.8 时 `happy` 显示成 `pleased`、`low` 显示成 `down`，高于 1.2 时 `happy` 显示成 `delighted`。`energy` 超过 ±0.12 时，她平静下来的词就是 `lively` 或 `lazy`。
-- **`reactions`** 是脸上最先出现的情绪，`null` 表示由她自己决定。`praise`、`insult` 在回答用户的系统文本里各写一行，由模型写 `[emotion:]`。算数的 `pat`、`pinch`，以及任务失败后她做反应时，走 `first_face`：发一条没有台词的 `clause_intent`，脸上显示 3 秒（她正在说话时不换脸），头顶冒对应的气泡。失败后的反应动作有这种情绪的片段就用，没有就用难过的。
+- **`reactions`** 是脸上最先出现的情绪，`null` 表示由她自己决定。`praise`、`insult` 在回答用户的系统文本里各写一行，由模型写 `[emotion:]`。算数的 `pat`、`pinch`，以及任务失败的那一刻（不等她的反应动作：出错的会话在等用户时动作要排队），走 `first_face`：发一条没有台词的 `clause_intent`，脸上显示 3 秒（她正在说话时不换脸），头顶冒对应的气泡。失败后的反应动作有这种情绪的片段就用，没有就用难过的。
 - **`likes`** 和 `LEAN` 一起乘进例行活动的分数，合起来夹在 0.65–1.45。
 - **`mood.changed`**：词变化时记进 `trace_events`，只有前后两个词、两个数和大类（`touch`、`talk`、`task`、`play`、`return`，随时间变回来时为空），不记具体是哪件事。不留记录的临时对话改变心情时不记。`thought.dropped` 带当时的心情词，用来比较各种心情下她选择不说的比例。
 - **「心情变化」开关**（`mood_changes`，`Mood.switch`）关掉后什么都不收，词固定是 `normal`，不记 `mood.changed`；系统文本里没有 `[felt:]` 的规则和 `MOOD_RULE`，材料里没有心情那一句。`reactions` 和 `likes` 照常。关和开都从平时开始。

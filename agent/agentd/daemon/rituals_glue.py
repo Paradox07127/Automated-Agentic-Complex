@@ -128,13 +128,17 @@ class RitualsGlueMixin:
 
     def touched(self, kind):
         if self.mood.felt(kind) and (emotion := self.mood.temper().reactions.get(kind)) is not None:
-            self.first_face(emotion, self.talks())
+            self.first_face(emotion)
 
-    def first_face(self, emotion, talking):
+    def failure_face(self, emotion):
+        if self.spatial.director.activity != "sleep":
+            self.first_face(emotion)
+
+    def first_face(self, emotion):
         """What a touch or a failure puts on her face, unless she talks or plays, and over her head."""
         if self.spatial.dancing() or self.spatial.at_table():
             return
-        if not talking:
+        if not self.talks():
             line = {"line_id": "face-" + secrets.token_hex(6), "turn_generation": self.turn_generation, "trace_id": new_trace_id()}
             self.registry.publish_event("clause_intent", {**line, "utterance_id": None, "clause_id": None, "spoken_text_revision": None,
                                                           "intent": "none", "emotion": emotion})

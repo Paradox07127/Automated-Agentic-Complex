@@ -196,7 +196,6 @@ class Director:
         # kept until one runs: a target drawn at each poll would never match the one refused
         self._step = None
         self.facts, self.behavior = None, None
-        self.first_face = lambda emotion, talking: None  # shows an emotion before the mood she is in
         self.favourite = lambda offer: False  # plays, through offer, a motion the user kept: whether it plays one
         self.activity = None
         self._given = self._shown = None
@@ -637,8 +636,6 @@ class Director:
             mood, first = due
             clip = first if first is not None and self.port.acts("react", first) else mood
             shot = {"name": "react", "clip": clip, "mood": mood if first is None else None, "cause": "result", "detour": False}
-            if first is not None:
-                self.first_face(first, _speech(s))
         elif urge is not None and not (urge == "fidget" and not owed and self._favourite(s, now)):
             shot = {"name": urge, **({"clip": "sleepy", "mood": "sleepy", "cause": "tired"} if urge == "yawn"
                                      else {"clip": "normal", "mood": None, "cause": "restless"}),

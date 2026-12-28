@@ -488,19 +488,20 @@ class MoodChangeTest(DirectedCase):
                 self.spatial._enter = False  # no entrance
                 self.directed()
                 faces = []
-                self.spatial.director.first_face = lambda emotion, talking: faces.append((emotion, talking))
+                self.spatial.director.behavior.first_face = faces.append
                 self.mood.take_temper("demo", Temper(reactions={"failed": named}))
                 self.run_clock(5)
                 self.step()
                 sent, shown = len(self.sent), set()
                 self.spatial.director.behavior.event("job_failed", "j")
+                self.assertEqual(faces, [named] if named else [], "at once: the motion waits while a failed session needs the user")
                 for _ in range(4):
                     self.step(0)
                     shown.add((self.registry.activity, self.registry.mood))
                     self.run_clock(1)
                 self.assertIn(("react", mood), shown)
                 self.assertIn(clip, [m["clip"]["id"] for m in self.sent[sent:] if "clip" in m])
-                self.assertEqual(faces, [(named, False)] if named else [])
+                self.assertEqual(len(faces), bool(named))
 
     def test_a_fidget_keeps_the_mood_she_is_in_and_is_drawn_as_in_any(self):
         root = tempfile.mkdtemp()

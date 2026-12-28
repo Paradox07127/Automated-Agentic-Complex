@@ -134,6 +134,7 @@ def overlay(window):
 class Behavior:
     def __init__(self, emit, on_decision, *, routine, mood, clock=time.time):
         self.emit, self.on_decision, self.clock, self.routine, self._mood = emit, on_decision, clock, routine, mood
+        self.first_face = lambda emotion: None  # shows an emotion before the mood she is in
         self._events = []
         self._ends = deque(maxlen=ENDS_KEPT)
         self._recorded, self._recorded_at = None, None
@@ -153,6 +154,9 @@ class Behavior:
                 self.routine.after_celebration(now)
         if happy or served:
             self._mood.felt("done" if happy else "failed")
+        # not with the react, which waits while a failed session needs the user
+        if not happy and (first := self._mood.temper().reactions.get("failed")) is not None:
+            self.first_face(first)
 
     def reaction(self, now):
         """(the mood of the react the oldest fresh result calls for, the emotion her nature puts on her face first or None),
