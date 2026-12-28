@@ -58,12 +58,38 @@ describe('her wheel', () => {
 
   it('a greyed slot says why and runs nothing; a number runs its slot and closes the wheel', async () => {
     const { action, close, press, wheel } = await wheelOn({ capture: false });
-    await press('3', '3');
+    await press('5', '5');
     expect(wheel().textContent).toContain('当前画面暂不支持截图');
     expect(action).not.toHaveBeenCalled();
     await press('Escape', '4');
     expect(action.mock.calls).toEqual([['hide']]);
     await waitFor(() => expect(close).toHaveBeenCalledTimes(1));
+  });
+
+  it('shows the current framing and switches directly to the other one in the same slot', async () => {
+    const { action, notice, open, press, push, wheel } = await wheelOn({ framing: 'full' });
+    expect(wheel().textContent).toContain('当前为全身');
+    screen.getByRole('menuitem', { name: '3 切换到半身' });
+    await flush(async () => void fireEvent.pointerDown(window, { button: 0, clientX: 100, clientY: 0 }));
+    expect(action.mock.calls).toEqual([['framing']]);
+    expect(notice).toHaveBeenLastCalledWith('已切换为半身', true);
+
+    await open();
+    await push({ ...STATE, framing: 'bust' });
+    screen.getByRole('menuitem', { name: '3 切换到全身' });
+    await press('ArrowRight', 'ArrowRight', 'ArrowRight');
+    expect(wheel().textContent).toContain('当前为半身');
+    await press('3');
+    expect(action.mock.calls).toEqual([['framing'], ['framing']]);
+    expect(notice).toHaveBeenLastCalledWith('已切换为全身', true);
+  });
+
+  it('keeps upper-body adjustments, reset and photos reachable without full-body movement controls', async () => {
+    const { action, press } = await wheelOn({ framing: 'bust' });
+    await press('5');
+    expect(screen.getAllByRole('menuitem').map((item) => item.getAttribute('aria-label'))).toEqual(['1 调整半身', '2 重置位置', '3 拍照']);
+    await press('2');
+    expect(action.mock.calls).toEqual([['resetPosition'], ['resetBoxes']]);
   });
 
   it('shows her again from the same slot while she is hidden', async () => {
@@ -162,10 +188,10 @@ describe('her wheel', () => {
       (document.activeElement as HTMLElement).blur();
       fireEvent.keyDown(document.body, { key: k });
     });
-    await flush(async () => void fireEvent.pointerDown(window, { button: 0, clientX: 100, clientY: 0 }));
-    expect(screen.getByRole('menu').textContent).toContain('镜头');
-    await key('1');
-    expect(action).toHaveBeenCalled();
+    await flush(async () => void fireEvent.pointerDown(window, { button: 0, clientX: 0, clientY: 100 }));
+    screen.getByRole('menuitem', { name: '4 调整镜头' });
+    await key('4');
+    expect(action.mock.calls).toEqual([['adjustCamera']]);
     await open();
     close.mockClear();
     await key('Escape');

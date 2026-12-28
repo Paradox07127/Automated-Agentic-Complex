@@ -11,7 +11,7 @@ Choose whether she shows her full body or only her upper body, turn the camera t
 
 ## Full body or upper body
 
-Choose in [Framing](app:settings/desktop/beh.framing), or right-click her and turn **Upper Body** on or off under **Display**.
+Right-click her and choose **To Upper Body** or **To Full Body** on the right of the wheel, or press **3** while the wheel is open. You can also choose a view in [Framing](app:settings/desktop/beh.framing).
 
 | Option | What she does |
 | --- | --- |

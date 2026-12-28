@@ -10,13 +10,13 @@ import type { NavTarget } from '../../../shell/nav';
 import type { GameWheelItem } from '../../../ui/game/GameWheel';
 
 export type CmdActionId =
-  | 'goChat' | 'resize' | 'quiet' | 'quietEnd' | 'hide' | 'show' | 'photo' | 'home' | 'view' | 'place' | 'roam' | 'actions' | 'stop'
+  | 'goChat' | 'resize' | 'quiet' | 'quietEnd' | 'hide' | 'show' | 'photo' | 'home' | 'view' | 'roam' | 'actions' | 'stop'
   | 'dances' | 'dance' | 'playlist' | 'goMmd' | 'goGenerate' | 'goMocap' | 'playCards' | 'goFeatures' | 'play' | 'poses' | 'gift' | 'pose'
   | 'framing' | 'adjustCamera' | 'quietFor' | 'quietCustom'
   | 'collaborate' | 'stopShare';
 
 /** The levels under the first, named as the slot that opens each. */
-export type CmdLevel = Extract<CmdActionId, 'quiet' | 'view' | 'place' | 'actions' | 'dances' | 'poses' | 'play'>;
+export type CmdLevel = Extract<CmdActionId, 'quiet' | 'view' | 'actions' | 'dances' | 'poses' | 'play'>;
 
 export interface CmdItem extends GameWheelItem {
   id: CmdActionId;
@@ -46,6 +46,11 @@ export function giftOff(actions: readonly AvatarAction[]): string | null {
 
 type Song = Pick<MmdEntry, 'id' | 'title' | 'durationS'>;
 
+export function currentFraming(s: DesktopState | null): string {
+  if (!s) return '';
+  return i18next.t(s.framing === 'bust' ? 'surfaces:ring.currentBust' : 'surfaces:ring.currentFull');
+}
+
 /** The wheel's 8 fixed slots clockwise from the top, the four on the axes the ones used most. `actions` and `songs` name what she plays;
  *  `gift` is why 送礼物 cannot play; 打开对话 leaves its slot empty while no chat kernel runs. */
 export function wheelItems(s: DesktopState | null, actions: readonly AvatarAction[], songs: readonly Song[], gift: string | null): (CmdItem | null)[] {
@@ -57,12 +62,10 @@ export function wheelItems(s: DesktopState | null, actions: readonly AvatarActio
     s?.quiet
       ? { id: 'quietEnd', label: t('surfaces:ring.quietEnd'), icon: 'moon', desc: t('surfaces:ring.quietEndDesc'), on: true }
       : { id: 'quiet', label: t('surfaces:ring.quiet'), icon: 'moon', deeper: true },
-    { id: 'view', label: t('surfaces:ring.view'), icon: 'g-image', deeper: true },
+    s && { id: 'framing', label: t(s.framing === 'bust' ? 'surfaces:ring.toFull' : 'surfaces:ring.toBust'), icon: 'user', desc: currentFraming(s) },
     s?.hidden ? { id: 'show', label: t('surfaces:console.show'), icon: 'eye' }
       : { id: 'hide', label: t('surfaces:ring.hide'), icon: 'privacy', desc: t('surfaces:ring.hideDesc') },
-    // 半身 has one thing to place: back to the bottom of her screen. Her size is in 调整半身.
-    s?.framing === 'bust' ? { id: 'home', label: t('surfaces:ring.home'), icon: 'loc', desc: t('surfaces:ring.homeDesc') }
-      : { id: 'place', label: t('surfaces:ring.place'), icon: 'tune', deeper: true },
+    { id: 'view', label: t('surfaces:ring.view'), icon: 'tune', desc: t('surfaces:ring.viewDesc'), deeper: true },
     s?.plugins.includes('light_ai')
       ? { id: 'goChat', label: t('surfaces:ring.goChat'), icon: 'send', desc: t('surfaces:ring.goChatDesc'), to: { page: 'chat' } }
       : null,
@@ -110,24 +113,22 @@ export function quietItems(): CmdItem[] {
   ];
 }
 
-/** 展示's level; 调整半身 also sizes and places her box. */
+/** Keep the first three full-body shortcuts. In upper-body mode the camera panel also controls size and height. */
 export function viewItems(s: DesktopState | null): CmdItem[] {
   const t = i18next.t;
-  return [
-    { id: 'framing', label: t('surfaces:ring.framing'), icon: 'user', on: s?.framing === 'bust' },
-    s?.framing === 'bust' ? { id: 'adjustCamera', label: t('surfaces:ring.adjustBust'), icon: 'grid', desc: t('surfaces:ring.adjustBustDesc') }
-      : { id: 'adjustCamera', label: t('surfaces:ring.adjustCamera'), icon: 'grid', desc: t('surfaces:ring.adjustCameraDesc') },
-    { id: 'photo', label: t('surfaces:photo.title'), icon: 'eye', desc: t('surfaces:ring.photoDesc'), ...(s?.capture === false && { off: t('surfaces:shared.noCapture') }) },
+  const home: CmdItem = { id: 'home', label: t('surfaces:ring.home'), icon: 'loc', desc: t('surfaces:ring.homeDesc') };
+  const photo: CmdItem = { id: 'photo', label: t('surfaces:photo.title'), icon: 'eye', desc: t('surfaces:ring.photoDesc'), ...(s?.capture === false && { off: t('surfaces:shared.noCapture') }) };
+  if (s?.framing === 'bust') return [
+    { id: 'adjustCamera', label: t('surfaces:ring.adjustBust'), icon: 'grid', desc: t('surfaces:ring.adjustBustDesc') },
+    home,
+    photo,
   ];
-}
-
-/** 位置与大小's level, 全身's only. */
-export function placeItems(s: DesktopState | null): CmdItem[] {
-  const t = i18next.t;
   return [
     { id: 'resize', label: t('surfaces:ring.resize'), icon: 'tune', desc: t('surfaces:ring.resizeDesc', { key: figureKey() }) },
-    { id: 'home', label: t('surfaces:ring.home'), icon: 'loc', desc: t('surfaces:ring.homeDesc') },
+    home,
     { id: 'roam', label: t('surfaces:ring.roam'), icon: 'sync', desc: t(s?.freeRoam ? 'surfaces:ring.roamOn' : 'surfaces:ring.roamOff'), on: s?.freeRoam === true },
+    { id: 'adjustCamera', label: t('surfaces:ring.adjustCamera'), icon: 'grid', desc: t('surfaces:ring.adjustCameraDesc') },
+    photo,
   ];
 }
 

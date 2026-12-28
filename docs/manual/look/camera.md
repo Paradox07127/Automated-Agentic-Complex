@@ -11,7 +11,7 @@ related: move, wheel, picture, window-play
 
 ## 全身还是半身
 
-在[展示方式](app:settings/desktop/beh.framing)里选，或右键点她，在「展示」里开关「半身」。
+右键点她，选轮盘右侧的「切换到半身」或「切换到全身」，也可以直接按 3。还可以在[展示方式](app:settings/desktop/beh.framing)里选。
 
 | 选项 | 她会怎样 |
 | --- | --- |

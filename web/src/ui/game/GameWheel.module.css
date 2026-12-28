@@ -255,6 +255,15 @@
   text-overflow: ellipsis;
 }
 
+/* English action names can span two lines inside the disc. */
+.title:lang(en) {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  white-space: normal;
+  text-wrap: balance;
+}
+
 .rule {
   width: 120px;
   height: 1px;

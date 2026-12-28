@@ -29,7 +29,7 @@ Open [Settings › Desktop › Movement Mode](app:settings/desktop/beh.stay):
 | Free Roam (default) | Walks around by herself, keeping away from where you are typing and from pop-ups |
 | Stay in Place | Stays only where you put her, and does not move out of the way |
 
-When you right-click her, **Free Roam** under **Spot & Size** is the same switch. While you type, she does not walk across the window you type in.
+When you right-click her, **Free Roam** under **Display** is the same switch. While you type, she does not walk across the window you type in.
 
 ## Walking sounds
 
@@ -41,7 +41,7 @@ The quick way: hold ⌘ (Alt on Windows) and scroll on her. Her size is saved wh
 
 To set an exact value:
 
-1. Right-click her, choose **Spot & Size**, then **Resize**.
+1. Right-click her, choose **Display**, then **Resize**.
 2. Drag **Operator Size**, from 50% to 200%. Here you can also set **Ground Height**: raise it and she stands a bit further above the bottom edge of the screen; lower it and her legs go below the edge. Even at the lowest setting her upper body stays visible.
 3. Click **Finish**, or press Return.
 
@@ -49,7 +49,7 @@ You can also change both in [Settings › Graphics](app:settings/render/look-sca
 
 ## Show only her upper body
 
-Right-click her and turn on **Upper Body** under **Display**, or choose it in [Framing](app:settings/desktop/beh.framing). She is fixed to the bottom edge of the screen, as if on a video call with you:
+Right-click her and choose **To Upper Body**, or choose it in [Framing](app:settings/desktop/beh.framing). She is fixed to the bottom edge of the screen, as if on a video call with you:
 
 - You can only drag her left and right. She does not walk and does not sit on windows.
 - Set her size, height and angle in **Display › Adjust Upper Body**. Turn on **Cover the Dock** (on Windows, **Cover the Taskbar**) so she can reach the very bottom edge of the screen. For what each slider does, see [Full body, upper body and photos](../look/camera.en.md).

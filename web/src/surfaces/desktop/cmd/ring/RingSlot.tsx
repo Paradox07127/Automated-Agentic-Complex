@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { getBridge, type AvatarAction, type DesktopState, type MmdEntry } from '../../../../bridge';
 import { commandKey } from '../../../../bridge/platformText';
 import { GameWheel, type WheelPress } from '../../../../ui/game/GameWheel';
-import { actionItems, danceItems, giftOff, liveLabel, placeItems, playItems, poseItems, quietItems, viewItems, wheelItems, type CmdItem, type CmdLevel } from '../actions';
+import { actionItems, currentFraming, danceItems, giftOff, liveLabel, playItems, poseItems, quietItems, viewItems, wheelItems, type CmdItem, type CmdLevel } from '../actions';
 import { QuietCustom } from './QuietCustom';
 import { runCmdAction, type RunItem } from './run';
 import { WHEEL_BOX } from '../../../../../../protocol/ui-bridge/desktop.mts';
@@ -14,7 +14,7 @@ let out: Promise<void> | null = null;
 
 /** The number and name of the slot that opened each level, for the level's centre; 姿态's number depends on what stands before it. */
 const OPENED_BY = {
-  play: ['08', 'surfaces:ring.play'], quiet: ['02', 'surfaces:ring.quiet'], view: ['03', 'surfaces:ring.view'], place: ['05', 'surfaces:ring.place'],
+  play: ['08', 'surfaces:ring.play'], quiet: ['02', 'surfaces:ring.quiet'], view: ['05', 'surfaces:ring.view'],
   actions: ['01', 'common:nav.motions'], dances: ['01', 'surfaces:ring.dances'], poses: [null, 'surfaces:ring.poses'],
 } as const satisfies Record<CmdLevel, unknown>;
 
@@ -133,10 +133,10 @@ export function RingSlot({ state, at, close }: { state: DesktopState | null; at:
     if (level === null)
       return {
         items: wheelItems(state, names, songs ?? [], actions === 'unread' ? t('ring.actionsUnread') : actions && giftOff(actions)),
-        center: { en: 'AGENTIC COMPLEX', name: state?.character?.name ?? t('common:nav.operator'), desc: sharing ? liveLabel(sharing) : t('ring.standby') },
+        center: { en: 'AGENTIC COMPLEX', name: state?.character?.name ?? t('common:nav.operator'), desc: sharing ? liveLabel(sharing) : currentFraming(state) },
       };
     const levels = {
-      play: playItems, quiet: quietItems, view: viewItems, place: placeItems, poses: poseItems,
+      play: playItems, quiet: quietItems, view: viewItems, poses: poseItems,
       dances: () => danceItems(state, setlist ?? [], songs ?? []),
       actions: () => actionItems(state, setlist ?? [], resume, songs ?? []),
     };
