@@ -613,9 +613,9 @@ class Director:
             shot = self._trigger(s, now, name, hard is None)
         given = (name, mood)
         if shot is not None:
-            name, mood, cause = shot["name"], shot["mood"], shot["cause"]
+            name, mood, cause = shot["name"], shot["mood"] or mood, shot["cause"]
             if not shot["detour"]:
-                given = (name, mood)
+                given = (name, shot["mood"] or "normal")
         label = (name, mood)
         if given != self._given and self.level in MOVES:
             self._given = given
@@ -627,7 +627,7 @@ class Director:
         self.activity = name
 
     def _trigger(self, s, now, sustained, free):
-        """The one-shot whose trigger fires now, started, or None."""
+        """The one-shot whose trigger fires now, started, or None; its mood None: the one she is in, which does not choose its clip."""
         shot = None
         owed, self._fidget_owed = self._fidget_owed, False
         mood = sustained != "sleep" and self.behavior.reaction(now)
@@ -635,7 +635,7 @@ class Director:
         if mood:
             shot = {"name": "react", "mood": mood, "cause": "result", "detour": False}
         elif urge is not None and not (urge == "fidget" and not owed and self._favourite(s, now)):
-            shot = {"name": urge, **({"mood": "sleepy", "cause": "tired"} if urge == "yawn" else {"mood": "normal", "cause": "restless"}),
+            shot = {"name": urge, **({"mood": "sleepy", "cause": "tired"} if urge == "yawn" else {"mood": None, "cause": "restless"}),
                     "detour": urge == "fidget" and self.port.fidget("normal")}
         if shot is not None:
             self._one_shot = shot

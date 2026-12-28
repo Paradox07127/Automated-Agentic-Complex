@@ -472,6 +472,34 @@ class MoodChangeTest(DirectedCase):
         self.assertIn("nod", [clip for _, clip, _ in shown["usual"]])
         self.assertEqual(shown["sad"], shown["usual"])
 
+    def test_a_fidget_keeps_the_mood_she_is_in_and_is_drawn_as_in_any(self):
+        root = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, root)
+        pack = Path(root) / "fidgets"
+        shutil.copytree(PACK, pack)
+        path = pack / "animation/intent-motion-map.json"
+        table = json.loads(path.read_text(encoding="utf-8"))
+        table["activities"]["fidget"] = {"*": ["wave"], "low": ["nod"]}
+        path.write_text(json.dumps(table), encoding="utf-8")
+        self.wear(MotionChooser(pack))
+        self.spatial._enter = False  # no entrance
+        self.directed()
+        for _ in range(2):
+            self.mood.felt("failed")
+        self.run_clock(5)
+        self.step()
+        self.routine.needs["comfort"] = 0.0
+        shown = set()
+        for _ in range(8):
+            self.step()
+            self.run_clock(1)
+            shown.add((self.registry.activity, self.registry.mood))
+        self.assertIn(("fidget", "low"), shown)
+        self.assertEqual({mood for _, mood in shown}, {"low"})
+        clips = [m["clip"]["id"] for m in self.performs()]
+        self.assertIn("wave", clips)
+        self.assertNotIn("nod", clips)
+
 
 class FullscreenTest(DirectedCase):
     def test_a_fullscreen_video_keeps_her_at_the_edge_but_not_frozen_in_one_pose(self):
