@@ -1,5 +1,6 @@
 """Read a PMX 2.0 or 2.1 file (MikuMikuDance) into a Model."""
 from dataclasses import dataclass
+import heapq
 from importlib import resources
 import json
 import posixpath
@@ -188,9 +189,13 @@ class File:
         _, slows, turns_less, _, _, mode = d.one('5fB'); return Body(bone, group, mask, shape, size, place, turn, max(slows, turns_less), mode)
 
     def read_joint(self):
-        """(body, body, the springs of its three turns, whether it lets neither move or turn against the other, how far it lets one turn, in degrees)."""
-        d = self.d; self.text(); self.text(); kind, a, b = d.one('B'), self.index(self.body), self.index(self.body); ends = d.one('18f')[6:]; d.one('3f')
-        return a, b, d.one('3f'), not any(ends) and kind < 2, float(np.degrees(np.abs(ends[6:]).max())) if kind < 2 else 180.
+        """(body, body, its spring, whether it lets neither move or turn against the other, how far it lets one turn about each of its
+        axes, in degrees, its axes: a matrix's columns)."""
+        d = self.d; self.text(); self.text(); kind, a, b = d.one('B'), self.index(self.body), self.index(self.body); numbers = d.one('18f'); ends = numbers[6:]; d.one('3f'); springs = np.array(d.one('3f'))
+        # An axis whose least angle is over its most turns freely.
+        low, high = np.degrees(ends[6:9]), np.degrees(ends[9:]); turns = np.where(low > high, 180., np.maximum(abs(low), abs(high))) if kind < 2 else np.full(3, 180.)
+        # Of the springs of the axes it turns on the one about the bone's own length is often the odd one out.
+        return a, b, float(np.median(springs[turns > 0] if turns.any() else springs)), not any(ends) and kind < 2, turns, rotation(numbers[3:6])
 
     def read_soft(self):
         d = self.d; name = self.text(); self.text(); d.one('B'); self.index(self.material); d.one('BHB'); d.one('2i2fi'); d.one('18f'); d.one('4i'); d.one('3f')
@@ -296,11 +301,15 @@ class Skeleton:
         self.carries = self.weight > 0
         for i in range(len(order)-1, -1, -1):
             if self.carries[i] and parents[i] >= 0:self.carries[parents[i]] = True
-        self.constraints = []
-        for i, b in enumerate(order):
-            if not raw[b].flags & APPEND_TURN or raw[b].append[0] < 0 or i in self.body or i in self.above or not self.carries[i]:continue
-            source = int(self.to[raw[b].append[0]])
-            if source not in (i, -1) and raw[b].append[1]:self.constraints.append(Constraint(i, source, float(raw[b].append[1])))
+        self.constraints = []; waiting = np.flatnonzero(self.carries).tolist()
+        while waiting:
+            i = waiting.pop(); b = raw[order[i]]
+            if not b.flags & APPEND_TURN or b.append[0] < 0 or i in self.body or i in self.above:continue
+            source = int(self.to[b.append[0]])
+            if source in (i, -1) or not b.append[1]:continue
+            self.constraints.append(Constraint(i, source, float(b.append[1])))
+            # What moves skin only through another bone's share swings too.
+            while source >= 0 and not self.carries[source]:self.carries[source] = True; waiting.append(source); source = parents[source]
 
 
 def powers(q, share):
@@ -439,31 +448,63 @@ def physics(file, skeleton, place, unit):
         bone = int(to[b.bone]) if b.bone >= 0 else -1
         if bone < 0:continue
         if b.mode:
-            if bone not in skeleton.body and bone not in skeleton.above and skeleton.carries[bone]:body_of.setdefault(bone, b)
+            if bone not in skeleton.body and bone not in skeleton.above and skeleton.carries[bone]:body_of[bone] = b
             continue
         held.add(bone); way = np.zeros(3)
         if b.shape == 1:axis = int(np.argmax(b.size)); radius = (b.size.sum()-b.size[axis])/2; way[axis] = max(b.size[axis]-radius, 0)
         else:radius = b.size[0]; way[1] = b.size[1]/2 if b.shape == 2 else 0
         way = rotation(b.turn)@way; colliders.append(Collider(bone, place(b.place-way), place(b.place+way), float(radius*unit))); seen.append(b)
-    above = {}
+    def end(bone):
+        raw = file.bones[skeleton.order[bone]]; tail = raw.tail; return place(raw.head+tail) if isinstance(tail, tuple) else place(file.bones[tail].head) if tail >= 0 else None
+    def reach(bone):
+        """Where a swinging bone ends."""
+        head, middle, far = bones[bone].head, place(body_of[bone].place), end(bone)
+        # A ball swings by its middle, wherever the bone points.
+        if not body_of[bone].shape and np.linalg.norm(middle-head) > .01:return middle
+        if far is None or np.linalg.norm(far-head) < 1e-3:far = 2*middle-head
+        return far if np.linalg.norm(far-head) >= 1e-3 else head-(0, .07, 0)
+    def swing(bone, turns, axes):
+        """How far a joint with these axes lets the bone swing: a turn about its own length moves it nowhere."""
+        return float(np.delete(turns, np.argmax(abs((reach(bone)-bones[bone].head)*AXES@axes))).max())
+    def aside(b, bone):
+        """Whether b hangs on the bone nearer its head than its end, where it says nothing of how that one turns."""
+        return (far := end(bone)) is not None and np.linalg.norm(bones[b].head-bones[bone].head) < .5*np.linalg.norm(far-bones[bone].head)
+    above, hung = {}, set()
     for b in body_of:
         path = [b]
         while (p := parent[path[-1]]) >= 0 and p not in body_of and p not in held and p not in skeleton.body and p not in skeleton.above:path.append(p)
-        above[b] = path[:0:-1] if p in body_of else None
+        above[b] = None
+        if p in body_of:
+            if aside(path[-1], p):hung.add(b)
+            else:above[b] = path[:0:-1]
     chains = {}
     for leaf in sorted(set(body_of)-{parent[(above[b] or [b])[0]] for b in body_of if above[b] is not None}):
         chain = [leaf]
         while above[chain[0]] is not None:chain = [parent[(above[chain[0]] or chain)[0]], *above[chain[0]], *chain]
         chains[leaf] = chain
-    springs_of, limits = {}, {}
-    for a, b, k, locked, most in file.joined:
-        # Of its three springs the one about the bone's own length is often the odd one out.
-        if b >= 0:springs_of[id(file.bodies[b])] = max(springs_of.get(id(file.bodies[b]), 0), np.inf if locked else float(np.median(k)))
+    springs_of, limits, held_by, near = {}, {}, set(), {}
+    for a, b, k, locked, *turn in file.joined:
+        if a >= 0 and b >= 0:near.setdefault(a, []).append((b, turn)); near.setdefault(b, []).append((a, turn))
         # A joint across a cloth says how far its chains part, not how far one bends.
         x, y = (int(to[file.bodies[i].bone]) if i >= 0 and file.bodies[i].bone >= 0 else -1 for i in (a, b))
         if y in ancestors(parent, x) if x >= 0 else False:x, y, b = y, x, a
+        if b >= 0:springs_of[id(file.bodies[b])] = max(springs_of.get(id(file.bodies[b]), 0), np.inf if locked else k)
+        if x < 0 or y < 0 or x not in ancestors(parent, y):continue
+        body = file.bodies[b]; held_by.add(id(body))
         # Without any turn the chain would be a rod: such a joint still gives where it moves.
-        if most > 1 and x >= 0 and y >= 0 and x in ancestors(parent, y):limits[id(file.bodies[b])] = min(limits.get(id(file.bodies[b]), 180.), most)
+        if body_of.get(y) is body and turn[0].max() > 1:limits[id(body)] = min(limits.get(id(body), 180.), swing(y, *turn))
+    numbered = {id(b): i for i, b in enumerate(file.bodies)}
+    for bone, body in body_of.items():
+        # No joint ties it to a bone above: it turns as far as the joints between it and the body let it together.
+        if id(body) in held_by:continue
+        far, waiting = {numbered[id(body)]: 0.}, [(0., numbered[id(body)])]
+        while waiting:
+            most, i = heapq.heappop(waiting)
+            if not file.bodies[i].mode:
+                if any(turn[0].max() > 1 for _, turn in near[numbered[id(body)]]):limits[id(body)] = most
+                break
+            for j, turn in near.get(i, ()):
+                if (both := most+swing(bone, *turn)) < far.get(j, 180.):far[j] = both; heapq.heappush(waiting, (both, j))
     group = {leaf: leaf for leaf in chains}
     def root(leaf):
         while group[leaf] != leaf:leaf = group[leaf]
@@ -476,20 +517,15 @@ def physics(file, skeleton, place, unit):
         for leaf in mine[1:]:group[root(leaf)] = root(mine[0])
     rings = [root(leaf) for leaf in chains]; number = {r: i for i, r in enumerate(dict.fromkeys(r for r in rings if rings.count(r) > 1))}; springs = []
     for (leaf, chain), ring in zip(chains.items(), rings):
-        raw = file.bones[skeleton.order[leaf]]; tail, end = raw.tail, None; tip = int(to[tail]) if isinstance(tail, int) and tail >= 0 else -1
-        if isinstance(tail, tuple):end = place(raw.head+tail)
-        elif tail >= 0:end = place(file.bones[tail].head)
-        if end is None or np.linalg.norm(end-bones[leaf].head) < 1e-3:
-            tip, end = -1, 2*place(body_of[leaf].place)-bones[leaf].head
-            if np.linalg.norm(end-bones[leaf].head) < 1e-3:end = bones[leaf].head-(0, .07, 0)
-        if tip < 0 or parent[tip] != leaf:tip = len(bones); bones.append(Bone(bones[leaf].name+'_tip', leaf, end))
+        tail = file.bones[skeleton.order[leaf]].tail; far = reach(leaf); tip = int(to[tail]) if isinstance(tail, int) and tail >= 0 and np.array_equal(far, end(leaf)) else -1
+        if tip < 0 or parent[tip] != leaf:tip = len(bones); bones.append(Bone(bones[leaf].name+'_tip', leaf, far))
         whole = [*chain, tip]; lengths = [float(np.linalg.norm(bones[b].head-bones[a].head)) for a, b in zip(whole, whole[1:])]; lengths.append(lengths[-1]); rows = []
         for b, length in zip(whole, lengths):
             r = body_of.get(b, rows and rows[-1][0]); rows.append((r, stiffness(springs_of.get(id(r), 0), length), 1-(1-np.clip(r.damping, 0, 1))**(1/60), (min(r.size) if r.shape == 1 else r.size[0])*unit, limits.get(id(r), 180.)))
         mine = [body_of[b] for b in chain if b in body_of]
         touched = [i for i, c in enumerate(seen) if any(m.mask >> c.group & 1 and c.mask >> m.group & 1 for m in mine)]
         springs.append(Spring(bones[chain[0]].name, whole, np.array([r[1] for r in rows]), np.tile((0, -FALL, 0), (len(whole), 1)), np.array([r[2] for r in rows]), np.array([r[3] for r in rows]),
-                              touched, number.get(ring), np.array([r[4] for r in rows])))
+                              touched, number.get(ring), np.array([r[4] for r in rows]), chain[0] in hung))
     return colliders, springs
 
 

@@ -81,5 +81,11 @@ class ModelImportChains(unittest.TestCase):
         for k in range(3):mesh.joints[8*k:8*k+8] = first+k; mesh.positions[8*k:8*k+8] += model.bones[first+k].head+(0, -.05, -.05)-mesh.positions[8*k:8*k+8].mean(0)
         joints = mesh.joints.copy(); (tail,) = self.grown(); self.assertEqual(tail.bones, [first, first+1, first+3]); np.testing.assert_array_equal(mesh.joints, joints); self.assertEqual(self.teams(), [('VRM_Tail_1', None)])
 
+    def test_breast_bones_of_a_file_that_can_hold_no_springs_swing(self):
+        model = self.model; first = len(model.bones); mesh = model.meshes[1]
+        for k, name in enumerate(('Breast_L', 'Breast_R')):
+            model.bones.append(Bone(name, model.humanoid['spine'], np.array([.08-.16*k, 1.2, .05]))); mesh.joints[8*k:8*k+8] = first+k; mesh.positions[8*k:8*k+8] = mesh.positions[8*k:8*k+8]*.1+model.bones[first+k].head+(0, -.02, .06)
+        self.assertEqual([s.bones for s in self.grown()], [[first, first+2], [first+1, first+3]]); self.assertEqual(self.teams(), [('VRM_Bust_1', None)])
+
 
 if __name__ == '__main__':unittest.main()

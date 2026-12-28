@@ -12,7 +12,8 @@ import zipfile
 import numpy as np
 
 from test_model_import import BODY, CLOTH, base_rig, png
-from agentic_complex_build.model_import import kit, parts, pmx, skeleton, source
+from test_model_import_cloth import Work
+from agentic_complex_build.model_import import cloth, kit, parts, pmx, skeleton, source
 
 NAMES = dict(hips='下半身', spine='上半身', head='頭', leftEye='左目', rightEye='右目',
              **{side+part: mark+name for side, mark in (('left', '左'), ('right', '右')) for part, name in dict(UpperArm='腕', LowerArm='ひじ', Hand='手首', UpperLeg='足', LowerLeg='ひざ', Foot='足首').items()})
@@ -74,7 +75,7 @@ class Figure:
         out += struct.pack('<i', 1)+text('Root')+text('')+b'\1'+struct.pack('<i', 1)+b'\0'+self.index(0, 3)+struct.pack('<i', len(self.bodies))
         for bone, group, mask, shape, size, place, damping, mode in self.bodies:
             out += text('b')+text('')+self.index(bone, 3)+struct.pack('<BHB9f5fB', group, mask, shape, *size, *place, 0, 0, 0, 1, damping, damping, 0, .5, mode)
-        out += struct.pack('<i', len(self.joints))+b''.join(text('j')+text('')+b'\0'+self.index(a, 5)+self.index(b, 5)+struct.pack('<24f', *[0]*12, *[-turn]*3, *[turn]*3, *[0]*3, *[k]*3) for a, b, k, turn in self.joints)
+        out += struct.pack('<i', len(self.joints))+b''.join(text('j')+text('')+b'\0'+self.index(a, 5)+self.index(b, 5)+struct.pack('<24f', *[0]*3, *(tilt or [0]*3), *[0]*6, *(-np.broadcast_to(turn, 3)), *np.broadcast_to(turn, 3), *[0]*3, *np.broadcast_to(k, 3)) for a, b, k, turn, *tilt in self.joints)
         return out
 
 
@@ -142,6 +143,51 @@ class PmxImport(unittest.TestCase):
         for name, x, turn in (('髪', 1, .2), ('帯', -1, .4)):figure.swing(name, (x, 17, 0), '頭', 0, 0, turn); figure.box(name)
         figure.joints.append((1, 2, 0, .01)); limits = {s.name: s.limit[0] for s in self.read(figure).springs}
         self.assertAlmostEqual(limits['髪'], np.degrees(.2), 3); self.assertAlmostEqual(limits['帯'], np.degrees(.4), 3)
+
+    def test_a_breast_swings_what_the_file_ties_to_it_as_far_as_its_joints_allow(self):
+        figure = Figure(); figure.body('上半身', 0); figure.bone('左胸上', (1, 14, -1), '上半身'); figure.body('左胸上', 1); figure.joints.append((0, 1, 0, .1))
+        # No skin hangs on the bone that swings; two bodies are its, and MikuMikuDance leaves it as the last has it.
+        figure.bone('左胸', (1, 14, -2), '上半身'); figure.body('左胸', 1, size=(3, 1, 1)); figure.body('左胸', 1, size=(.5, 1, 1)); figure.joints += [(0, 2, 0, 0), (1, 3, (100, 0, 0), (.2, 0, 0))]
+        figure.bone('左胸D', (1, 14, -1), '上半身', ('左胸', .7)); figure.bone('左胸先', (1, 14, -2), '左胸D'); figure.box('左胸先'); model = self.read(figure); named = {b.name: i for i, b in enumerate(model.bones)}
+        spring, = model.springs; self.assertEqual([model.bones[b].name for b in spring.bones], ['左胸', '左胸_tip']); self.assertEqual([(c.bone, c.source, round(c.weight, 5)) for c in model.constraints], [(named['左胸D'], named['左胸'], .7)])
+        self.assertAlmostEqual(spring.radius[0], .5*.08, 6); self.assertAlmostEqual(spring.limit[0], np.degrees(.3), 3)
+        # Its spring is the one about the axis it turns on.
+        length = float(np.linalg.norm(model.bones[spring.bones[1]].head-model.bones[spring.bones[0]].head)); self.assertAlmostEqual(spring.stiffness[0], pmx.stiffness(100, length), 5)
+
+    def test_a_bone_swings_as_far_as_the_axes_across_it_allow(self):
+        # A bone here points down. One turned the wrong way round is free; the tilt lays the joint's X along the bone.
+        for turn, tilt, limit in (((.2, -1, 0), (), .2), ((.1, .5, .2), (), .2), ((-1, .2, .2), (), np.pi), ((0, .2, 0), (), 0), ((-1, .2, .1), (0, 0, np.pi/2), .2)):
+            with self.subTest(turn=turn, tilt=tilt):
+                figure = Figure(); figure.body('上半身', 0); figure.swing('左胸', (1, 14, -1), '上半身', 0); figure.box('左胸'); figure.joints[0] = (0, 1, 0, turn, *tilt)
+                self.assertAlmostEqual(self.read(figure).springs[0].limit[0], np.degrees(limit), 3)
+
+    def test_a_breast_another_loose_body_ties_to_her_keeps_its_least_limit(self):
+        figure = Figure(); figure.body('上半身', 0); figure.bone('横', (1, 14, -.5), '上半身'); figure.body('横', 1); figure.swing('左胸', (1, 14, -1), '上半身', 0); figure.box('左胸')
+        figure.joints = [(0, 1, 0, (0, .5, 0)), (1, 2, 0, (0, .5, 0))]; self.assertLess(self.read(figure).springs[0].limit[0], 1)
+
+    def test_a_joint_written_from_the_far_end_gives_its_spring_to_what_moves(self):
+        held = []
+        for ends in ((0, 1), (1, 0)):
+            figure = Figure(); figure.body('上半身', 0); figure.swing('左胸', (1, 14, -1), '上半身', 0); figure.box('左胸'); figure.joints = [(*ends, 100, .2)]; held.append(self.read(figure).springs[0].stiffness[0])
+        self.assertAlmostEqual(*held)
+
+    def test_a_chain_no_skin_hangs_on_swings_whole_for_what_takes_its_turn(self):
+        figure = Figure(); figure.body('上半身', 0); figure.swing('左胸', (1, 14, -1), '上半身', 0); figure.swing('左胸先', (1, 13, -1), '左胸', 1); figure.bone('左胸D', (1, 13, -1), '上半身', ('左胸先', .7)); figure.box('左胸D'); model = self.read(figure)
+        self.assertEqual([[model.bones[b].name for b in s.bones] for s in model.springs], [['左胸', '左胸先', '左胸先_tip']])
+
+    def test_what_hangs_on_the_side_of_a_swinging_bone_does_not_steer_it(self):
+        # A bone here ends a unit below its head: the strap sits by the head, the strand goes on from the end.
+        for name, place, chains in (('紐', (1, 14, -2.1), [['左胸', '左胸_tip'], ['紐', '紐_tip']]), ('髪', (1, 13, -2), [['左胸', '髪', '髪_tip']])):
+            figure = Figure(); figure.body('上半身', 0); figure.swing('左胸', (1, 14, -2), '上半身', 0); figure.box('左胸'); figure.swing(name, place, '左胸', 1); figure.box(name); model = self.read(figure)
+            self.assertEqual([[model.bones[b].name for b in s.bones] for s in model.springs], chains)
+        # So it stays in what is written, where the one it hangs on is the second of its chain.
+        figure = Figure(); figure.body('上半身', 0); figure.swing('左胸', (1, 14, -2), '上半身', 0); figure.swing('左胸先', (1, 13, -2), '左胸', 1); figure.box('左胸先'); figure.bone('結び', (1, 13, -2.1), '左胸先'); figure.swing('紐', (1, 13, -2.2), '結び', 2); figure.box('紐')
+        work = Work(); model = self.read(figure); cloth.write(work, model, skeleton.Fit(*base_rig(), model))
+        self.assertEqual([(t['name'], [b['bone'].split('_', 2)[2] for b in t['bones']]) for t in work.files[cloth.FILE]['teams']], [('VRM_Bust_1', ['左胸', '左胸先', '左胸先_tip']), ('VRM_Belt_1', ['紐', '紐_tip'])])
+
+    def test_a_ball_swings_by_its_middle(self):
+        figure = Figure(); figure.body('上半身', 0); figure.swing('左胸', (1, 14, -1), '上半身', 0); figure.box('左胸'); figure.bodies[-1] = (*figure.bodies[-1][:5], (1, 14, -2), *figure.bodies[-1][6:])
+        model = self.read(figure); np.testing.assert_allclose(model.bones[model.springs[0].bones[-1]].head, np.array((1, 14, -2))*pmx.AXES*.08, atol=1e-6)
 
     def test_a_morph_that_shows_or_hides_materials_is_a_switch(self):
         figure = Figure(); figure.box('頭'); figure.box('頭'); figure.more = [('上着', 12, 1), ('照れ', 12, 0)]

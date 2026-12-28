@@ -9,7 +9,7 @@ from . import cloth, parts
 from .model import Bone, Spring
 
 # What a chain is -> (how much of its angle the solver gives back at its root and tip, the radius of its bones there in metres, the share of its speed it loses in a frame).
-SWINGS = dict(Hair=((.35, .2), (.008, .012), .12), Tail=((.4, .3), (.03, .02), .12), Ear=((.8, .7), (.01, .01), .2), Ribbon=((.3, .2), (.01, .01), .12), Skirt=((.3, .15), (.03, .05), .12), Coat=((.3, .15), (.03, .05), .12))
+SWINGS = dict(Bust=((.2, .2), (.04, .04), .12), Hair=((.35, .2), (.008, .012), .12), Tail=((.4, .3), (.03, .02), .12), Ear=((.8, .7), (.01, .01), .2), Ribbon=((.3, .2), (.01, .01), .12), Skirt=((.3, .15), (.03, .05), .12), Coat=((.3, .15), (.03, .05), .12))
 LOCKS = 40
 WAYS = 72
 # How far apart the levels are, in thighs, and how many of them are the hips'.
@@ -92,7 +92,7 @@ def hung(shape, at, grid, column, level, closed=False, stays=None):
 
 
 def named(shape):
-    """Springs for the model's own bones that hang as hair, cloth, a tail or ears by their names, or a chain of them by what it carries."""
+    """Springs for the model's own bones that hang as hair, cloth, a tail, ears or breasts by their names, or a chain of them by what it carries."""
     model = shape.model; count = len(model.bones); held, holds, top, lines, rings = {}, np.zeros(count, bool), np.arange(count), {}, {}
     for m in model.meshes:
         most = np.take_along_axis(m.joints, m.weights.argmax(1)[:, None], 1)[:, 0]

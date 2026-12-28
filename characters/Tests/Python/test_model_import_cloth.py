@@ -6,7 +6,8 @@ import numpy as np
 
 import test_model_import as box
 from agentic_complex_build.model_import import cloth, skeleton
-from agentic_complex_build.model_import.model import Bone, Collider, Spring
+from agentic_complex_build.model_import.model import Bone, Collider, Constraint, Spring
+from agentic_complex_build.mmd.rotation import as_matrix
 
 
 class Work:
@@ -62,6 +63,43 @@ class ModelImportCloth(unittest.TestCase):
             if abs(place[0]) > .05 and place[2] > .05:self.assertGreater(share[near], 2*share[other])
             if place[2] < -.05:self.assertLess(share[near]+share[other], .01)
         self.assertEqual(seen, 8)
+
+    def test_a_bone_takes_its_share_of_anothers_turn_after_the_cloth_when_that_one_swings(self):
+        chest = self.model.humanoid['spine']; arm = self.model.humanoid['leftUpperArm']; swung = self.chain('胸', chest, [(.1, 1.3, .1), (.1, 1.2, .15)])[0]
+        skin, twice, twist = (self.chain(n, p, [(.1, 1.25, .1)])[0] for n, p in (('skin', chest), ('twice', chest), ('twist', chest))); del self.model.springs[1:]
+        self.model.constraints = [Constraint(skin, twice, .7), Constraint(twice, swung, 1.2), Constraint(twist, arm, -.5)]; doc, fit = self.document(); names = {n['path'].rsplit('/', 1)[-1]: i for i, n in enumerate(fit.rest)}
+        self.assertEqual([(names[t['bone']], names[t['source']], t['weight'], t['afterCloth']) for t in doc['boneTurns']], [(fit.own[twice], fit.own[swung], 1.2, True), (fit.own[twist], fit.slots['leftUpperArm'], -.5, False), (fit.own[skin], fit.own[twice], .7, True)])
+        # In the pose the model was made in nothing turns, and a turn is the same one in her axes whichever bone it is read from.
+        for t in doc['boneTurns']:
+            node, source = names[t['bone']], names[t['source']]; above, beside = (fit.bind[fit.rest[i]['parent']][:3, :3] for i in (node, source)); above, beside = (m/np.linalg.norm(m, axis=0) for m in (above, beside)); made = beside@as_matrix(np.array(t['sourceRotation'])); at = fit.bind[source][:3, :3]
+            np.testing.assert_allclose(made, at/np.linalg.norm(at, axis=0), atol=1e-6); np.testing.assert_allclose(above@as_matrix(np.array(t['between'])), beside, atol=1e-6)
+
+    def test_what_holds_a_chain_keeps_the_share_it_takes_of_another_bone(self):
+        arm = self.model.humanoid['leftUpperArm']; held, moved = self.chain('胸', self.model.humanoid['spine'], [(.1, 1.3, .1), (.1, 1.2, .15)]); taker, = self.chain('skin', self.model.humanoid['spine'], [(.1, 1.25, .1)]); del self.model.springs[1:]
+        self.model.constraints = [Constraint(held, arm, .5), Constraint(moved, arm, .5), Constraint(taker, held, 1.)]; doc, fit = self.document(); names = {n['path'].rsplit('/', 1)[-1]: i for i, n in enumerate(fit.rest)}
+        self.assertEqual([(names[t['bone']], names[t['source']], t['afterCloth']) for t in doc['boneTurns']], [(fit.own[held], fit.slots['leftUpperArm'], False), (fit.own[taker], fit.own[held], True)])
+
+    def test_a_strap_on_a_breast_meets_only_what_the_file_lists_for_it(self):
+        spine = self.model.humanoid['spine']; at = np.array((0, 1.1, .1))
+        for held in (False, True):
+            # On the bone that swings itself, and on one that takes its turn; beside it the same strap on her body.
+            self.setUp(); self.model.colliders = [Collider(spine, at, at+(0, .1, 0), .03)]; on = self.chain('胸', spine, [(.06, 1.2, .15), (.06, 1.15, .25)])[0]
+            if held:taker, = self.chain('skin', spine, [(.06, 1.2, .15)]); self.model.springs.pop(); self.model.constraints = [Constraint(taker, on, 1.)]; on = taker
+            for x, parent in ((.06, on), (-.06, spine)):self.chain('strap', parent, [(x, 1.2, .2), (x, 1.05, .2)]); self.model.springs[-1].colliders = [0]
+            doc, _ = self.document(); met = {t['name']: [doc['colliders'][i]['name'].split('_')[0] for i in t['collider']['colliders']] for t in doc['teams']}
+            self.assertEqual((met['VRM_Bust_1'], met['VRM_Belt_1']), ([], ['file'])); self.assertLess({'file', 'ground'}, set(met['VRM_Belt_2']))
+
+    def test_a_bone_takes_its_share_from_a_mirrored_limb(self):
+        nodes, slots = box.base_rig(); arm = nodes[slots['leftUpperArm']]; arm['scale'] = [-1., -1, -1]
+        for n in nodes:
+            if n['parent'] == arm['index']:n['position'] = [-v for v in n['position']]
+        bone, = self.chain('twist', self.model.humanoid['spine'], [(.1, 1.25, .1)]); self.model.springs.clear(); work = Work()
+        for part in ('UpperArm', 'LowerArm'):
+            self.model.constraints = [Constraint(bone, self.model.humanoid['left'+part], .5)]; cloth.write(work, self.model, skeleton.Fit(nodes, slots, self.model)); turn, = work.files[cloth.FILE]['boneTurns']; self.assertAlmostEqual(np.linalg.norm(turn['between']), 1, 6)
+
+    def test_a_breast_stands_as_it_was_made_and_a_strand_of_hair_hangs(self):
+        self.chain('左胸', self.model.humanoid['spine'], [(.1, 1.3, .1), (.1, 1.25, .2)]); self.chain('hair', self.model.humanoid['head'], [(.1, 1.3, 0), (.1, 1.2, 0)]); doc, _ = self.document()
+        self.assertEqual({t['name']: (t['gravityFalloff'], t['rootRotation']) for t in doc['teams']}, {'VRM_Bust_1': (1., 1.), 'VRM_Hair_1': (.5, .5)})
 
 
 if __name__ == '__main__':unittest.main()

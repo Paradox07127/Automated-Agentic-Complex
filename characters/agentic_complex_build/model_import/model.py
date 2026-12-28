@@ -119,6 +119,8 @@ class Spring:
     ring: int | None = None
     # One a bone: how far it may turn from its rest against its parent, in degrees; None without limits.
     limit: np.ndarray | None = None
+    # It hangs on the side of a bone that swings, which it does not turn.
+    aside: bool = False
 
 
 @dataclass
