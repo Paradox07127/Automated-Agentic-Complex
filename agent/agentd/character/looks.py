@@ -1,4 +1,4 @@
-from character.routes import mod_settings_of
+from character.routes import looks_settings_of
 from character_library import PackageError
 
 WAIT_S = 10.0  # s agentd waits for a set_appearance reply
@@ -57,7 +57,7 @@ class Looks:
         server = self.server
         try:
             package = server.characters.package(server.character)
-            pack, table = mod_settings_of(package)
+            pack, table = looks_settings_of(server, package)
         except PackageError as error:
             return {"error": {"code": str(error)}}
         except ValueError:

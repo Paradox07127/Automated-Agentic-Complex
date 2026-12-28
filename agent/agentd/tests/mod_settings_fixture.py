@@ -38,10 +38,10 @@ TABLE = {"schema": "endfield-mod-settings/v1", "appearances": {"mod_a": {
                       {"variant": "mod_a/cloth_01/_BaseMap/2", "when": {"color": [2], "coat": [0, 1]}}]}]}}}
 
 
-def modded(root, table=TABLE, variants=VARIANTS, draws=DRAWS, store=None):
+def modded(root, table=TABLE, variants=VARIANTS, draws=DRAWS, store=None, cid="fixture"):
     """The weapon fixture's package source with a real source manifest, a mod_a appearance and, unless table is None,
     interaction/mod-settings.json. store, when given, turns each variant's raw bytes into the bytes its file stores."""
-    fixture(root, weapon=True)
+    fixture(root, cid, weapon=True)
     def rewrite(path, value):
         data = value if isinstance(value, bytes) else (json.dumps(value, ensure_ascii=False, sort_keys=True) + "\n").encode()
         (root / path).parent.mkdir(parents=True, exist_ok=True); (root / path).write_bytes(data)

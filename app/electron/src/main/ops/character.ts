@@ -1038,9 +1038,14 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
       const expected = motionID(of), appearance = motionID(id);
       if (expected === null || appearance === null) throw new BridgeFailure('bad_args', 'character.removeOutfit');
       return onOutfit(editing(ctx, expected, async (library, character, link) => {
+        const forget = () => configStore.update(ctx.config.path, (config) => {
+          const { [appearance]: gone, ...kept } = storedModSettings(config, character);
+          return gone === undefined ? null : withModSettings(config, character, kept);
+        });
         if (readCatalogDocument(ctx.library.catalog!).entries.some((e) => e.id === appearance && e.worn_by === character)) {
           if (link.currentAppearance === appearance) await takeOffModel(ctx, character);
           await run(ctx, 'character_tool', ['remove', appearance, '--library', library]);
+          forget();
           rosterChanged();
           return { ok: true, appearance: { id: appearance } };
         }
@@ -1050,10 +1055,7 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
         if (original !== undefined && lastAppearance(supportDir, character) === appearance) {
           saveLastAppearance(supportDir, character, original);
         }
-        configStore.update(ctx.config.path, (config) => {
-          const { [appearance]: gone, ...kept } = storedModSettings(config, character);
-          return gone === undefined ? null : withModSettings(config, character, kept);
-        });
+        forget();
         await reloadAvatar(ctx);
         return { ok: true, appearance: { id: appearance } };
       }));

@@ -73,9 +73,17 @@ def mod_settings_of(package):
     return pack, table
 
 
+def looks_settings_of(server, package):
+    """mod_settings_of the package, with the settings of each model she wears as a look, whose package has one look, under the model's id."""
+    pack, table = mod_settings_of(package)
+    for model in server.characters.worn(package.id):
+        table["appearances"].update((model.id, entry) for entry in mod_settings_of(model)[1]["appearances"].values())
+    return pack, table
+
+
 @_packaged
 def mod_settings(server, package):
-    return dict(character=package.id, package_key=package.key_text, **mod_settings_of(package)[1])
+    return dict(character=package.id, package_key=package.key_text, **looks_settings_of(server, package)[1])
 
 
 @_packaged

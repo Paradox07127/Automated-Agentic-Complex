@@ -252,6 +252,21 @@ test("a model of the user's worn as a look is drawn in her place, and she stays 
   }
 });
 
+test('the switches of a model she wears are kept under its id and drawn on the one look its package has', async () => {
+  const s = await stack({ config: { mod_settings: { aster: { default: { coat: 2 }, robe: { coat: 1 } } } }, worn: [{ id: 'robe', name: '袍子', by: 'aster' }] });
+  try {
+    const a = await s.avatar();
+    assert.equal((await s.call('avatar.setAppearance', 'robe')).ok, true);
+    assert.deepEqual(a.sent('set_character').at(-1)!.mod_settings, { default: { coat: 1 } });
+    assert.deepEqual(await s.call('avatar.modSettings.set', { character: 'aster', appearance: 'robe', values: { coat: 0 } }), { ok: true, value: { values: { coat: 0 }, adjusted: [] } });
+    const sent = a.sent('set_mod_settings').at(-1)!;
+    assert.deepEqual([sent.character, sent.appearance, sent.values], ['robe', 'default', { coat: 0 }]);
+    assert.deepEqual(s.config().mod_settings, { aster: { default: { coat: 2 }, robe: { coat: 0 } } });
+  } finally {
+    s.done();
+  }
+});
+
 test('a worn model that does not load leaves her in her own look, now and at the next start', async () => {
   const s = await stack({ worn: [{ id: 'cedar', name: '雪松', by: 'aster' }] });
   try {

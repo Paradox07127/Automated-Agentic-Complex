@@ -34,12 +34,14 @@ test('presets reach both the desktop and preview, preserving independent frame a
   }
 });
 
-test('a start in a model she wears names that package, without the look and mod settings of her own', () => {
+test('a start in a model she wears names that package, with its own switches and without the look and layers of her own', () => {
   const start = (look: string) => rendererArguments({ config: { agentdStateDir: '/a', characters: [], worn: [{ id: 'robe', name: 'Robe', by: 'aster' }] } as unknown as Config,
-    settings: { mod_settings: { aster: { default: { coat: 1 } } } }, state: { last_appearance: { aster: look, birch: 'robe' }, hidden_layers: { aster: ['weapon'] } },
+    settings: { mod_settings: { aster: { default: { coat: 1 }, robe: { hat: 1 } } } }, state: { last_appearance: { aster: look, birch: 'robe' }, hidden_layers: { aster: ['weapon'] } },
     character: 'aster', parentPid: 1, socketPath: '/s', captureDir: '/p', platform: 'mac' });
-  const of = (args: string[]) => [args[args.indexOf('--agentic-complex-character') + 1], ...['appearance', 'hidden-layers', 'mod-settings'].map((n) => args.includes(`--agentic-complex-${n}`))];
-  assert.deepEqual([of(start('robe')), of(start('summer'))], [['robe', false, false, false], ['aster', true, true, true]]);
+  const of = (args: string[]) => [args[args.indexOf('--agentic-complex-character') + 1], ...['appearance', 'hidden-layers'].map((n) => args.includes(`--agentic-complex-${n}`)),
+    JSON.parse(args[args.indexOf('--agentic-complex-mod-settings') + 1]!)];
+  assert.deepEqual([of(start('robe')), of(start('summer'))],
+    [['robe', false, false, { default: { hat: 1 } }], ['aster', true, true, { default: { coat: 1 }, robe: { hat: 1 } }]]);
 });
 
 test('every setting of how she is drawn reaches her at a start with the value a save sends her, and the ones the preview shows reach it', () => {

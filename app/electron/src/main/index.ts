@@ -19,7 +19,7 @@ import { type ActionPlayed, type Box, boxContains, type UserFps } from '../commo
 import { DesktopPlay, dictation, mainDesktopAction } from '../common/desktop-action.ts';
 import { avatarHovered } from '../common/desktop-hover.ts';
 import type { KeepClearRect } from '../common/keepclear.ts';
-import { foldSettingRows } from '../common/looks.ts';
+import { foldSettingRows, packageSettings } from '../common/looks.ts';
 import { type Point, WEAPON } from '../common/placement.ts';
 import {
   componentStoreDir, type Config, IDS, isVoice, launchCharacter, leavesService, statusTitle,
@@ -664,7 +664,10 @@ const preview = previewTransport ? new PreviewController({
     return { character: body, appearance: body === character ? hostLink.currentAppearance : null, hiddenLayers: hostLink.hiddenLayers };
   },
   library: (id) => loadMotionLibrary(roster, id, shellPlatform()),
-  modSettings: (id) => looks.modSettings(id) ?? {},
+  modSettings: (id) => {
+    const character = config.worn.find((w) => w.id === id)?.by ?? id;
+    return packageSettings(looks.modSettings(character), character, id);
+  },
   look: () => previewLook(renderSettings(readObject(), shellPlatform())),
   dance: (character, id, signal) => danceFolder(character, id, signal),
 }) : null;

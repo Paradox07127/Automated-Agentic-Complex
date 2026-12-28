@@ -13,7 +13,7 @@ import {
   fpsTier, MAX_LINE, type Stats, type UserFps, Watchdog,
 } from '../../common/c3.ts';
 import { type A2c, type A2cMessage, a2cProblem, type C2a, type C2aMessage, isA2c } from '../../common/c3.generated.ts';
-import { type AppearanceOption, type LayerOption, type ModReceipt, type ModValues } from '../../common/looks.ts';
+import { type AppearanceOption, type LayerOption, MODEL_LOOK, type ModReceipt, type ModValues, packageSettings } from '../../common/looks.ts';
 import { type ErrorInput, LineLimiter } from '../../common/error-record.ts';
 import type { SurfaceUpdate, SurfaceWindow } from '../../common/surfaces.ts';
 import type { CharacterEvent } from '../../common/switch.ts';
@@ -1112,7 +1112,7 @@ export class HostLink {
     const hidden = model ? null : this.options.remembered?.hiddenLayers(id);
     if (hidden) m.hidden_layers = hidden;
     // Every remembered appearance of the new character, left out when the line would not fit.
-    const mods = model ? {} : this.options.remembered?.modSettings(id) ?? {};
+    const mods = packageSettings(this.options.remembered?.modSettings(id) ?? {}, id, shown);
     if (Object.keys(mods).length > 0) {
       m.mod_settings = mods;
       if (Buffer.byteLength(JSON.stringify(m)) >= MAX_LINE) {
@@ -1186,9 +1186,10 @@ export class HostLink {
   async setModSettings(character: string, appearance: string, values: ModValues): Promise<ModReceipt> {
     const c = this.conn;
     if (c === null) throw disconnected();
-    const m = await this.request(c, { v: 1, type: 'set_mod_settings', character, appearance, values }, 'mod_settings', LINK_TIMING.ack,
+    const look = this.options.worn?.by(appearance) === character ? MODEL_LOOK : appearance;
+    const m = await this.request(c, { v: 1, type: 'set_mod_settings', character, appearance: look, values }, 'mod_settings', LINK_TIMING.ack,
       (why) => refusal(why, i18n.t('appMain:link.modBusy'), i18n.t('appMain:link.modRefused')));
-    return { ...m, adjusted: m.adjusted ?? [] };
+    return { ...m, appearance, adjusted: m.adjusted ?? [] };
   }
 
   /** Stops the play shown, or `playId` when it is a play sent or the one she plays; does nothing otherwise. Plays sent and

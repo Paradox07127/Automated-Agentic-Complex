@@ -31,6 +31,16 @@ export function modArgument(all: Record<string, ModValues>): string | null {
   return utf8Bytes(text) <= MAX_LINE ? text : null;
 }
 
+/** The one look the package of a model of the user's has. */
+export const MODEL_LOOK = 'default';
+
+/** `character`'s sets as the package `shown` she is drawn from takes them: a model she wears keeps its set under the model's id. */
+export function packageSettings(all: Record<string, ModValues>, character: string, shown: string): Record<string, ModValues> {
+  if (shown === character) return all;
+  const own = all[shown];
+  return own === undefined ? {} : { [MODEL_LOOK]: own };
+}
+
 /** Skip appearances with invalid switch tables in config.json. */
 export function storedModSettings(config: Record<string, unknown>, character: string): Record<string, ModValues> {
   const all = isObject(config.mod_settings) ? config.mod_settings[character] : undefined;

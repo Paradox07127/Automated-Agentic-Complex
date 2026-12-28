@@ -435,7 +435,9 @@ over('a model of the user\'s worn as a look is one of her looks and no character
   assert.equal(arg(f.ran('list')[0]!, '--character'), 'robe', 'a motion is made for the body she has');
   const order: string[] = [], tool = f.tool;
   f.tool = (script, args) => { order.push(`${args[0]} in ${f.link.body}`); return tool(script, args); };
+  writeFileSync(join(f.dir, 'config.json'), JSON.stringify({ mod_settings: { si: { robe: { hat: 1 }, summer: { hat: 1 } } } }));
   assert.deepEqual(await f.call('character.removeOutfit', 'si', 'robe'), { ok: true, appearance: { id: 'robe' } });
+  assert.deepEqual(JSON.parse(readFileSync(join(f.dir, 'config.json'), 'utf8')), { mod_settings: { si: { summer: { hat: 1 } } } });
   assert.deepEqual([order, f.restarts, f.ran('remove').map((t) => [t[0], t[2]])], [['remove in si'], ['her own'], [['character_tool.py', 'robe']]]);
   wears('robe');
   assert.deepEqual(await f.call('character.undo', 'abc'), { ok: true });

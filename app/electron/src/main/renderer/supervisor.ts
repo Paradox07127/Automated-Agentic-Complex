@@ -6,7 +6,7 @@ import { type ChildState, failedState, failureReason, sameState, rendererExit } 
 import { detailOf, type Failure } from '../../common/c3.ts';
 import { launchLook, renderSettings } from '../../common/camera-model.ts';
 import type { Config } from '../../common/config.ts';
-import { modArgument, storedModSettings } from '../../common/looks.ts';
+import { modArgument, packageSettings, storedModSettings } from '../../common/looks.ts';
 import { savedAppearance, savedHiddenLayers } from '../../common/placement.ts';
 import { captureMode } from '../../common/settings.ts';
 import { ChildSupervisor } from '../agentd/supervisor.ts';
@@ -58,15 +58,15 @@ export function rendererArguments(o: LaunchInput): string[] {
     ...(o.tableSeat ? ['--agentic-complex-table-seat', o.tableSeat.side, '--agentic-complex-table-window', String(o.tableSeat.window)]
       : ['--agentic-complex-agentd', eventsRuntime(config)]),
     '--agentic-complex-character', shown, '--agentic-complex-host-socket', o.socketPath];
-  // Her look, layers and mod settings are of her own package.
+  // Her look and layers are of her own package.
   if (shown === character) {
     const appearance = savedAppearance(state, character);
     if (appearance !== null) args.push('--agentic-complex-appearance', appearance);
     const hidden = savedHiddenLayers(state, character);
     if (hidden !== null && hidden.length > 0) args.push('--agentic-complex-hidden-layers', hidden.join(','));
-    const mods = modArgument(storedModSettings(settings, character));
-    if (mods !== null) args.push('--agentic-complex-mod-settings', mods);
   }
+  const mods = modArgument(packageSettings(storedModSettings(settings, character), character, shown));
+  if (mods !== null) args.push('--agentic-complex-mod-settings', mods);
   // She starts on the character's last screen.
   if (o.placement) args.push('--agentic-complex-placement', o.placement);
   if (settings.battery_low_fps === false) args.push('--agentic-complex-battery-low-fps', '0');
