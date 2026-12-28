@@ -1,0 +1,18 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><title>聊天 · 周宁</title><link rel="stylesheet" href="style.css">
+<style>body { display: flex; flex-direction: column; height: 100vh; } #log { flex: 1; overflow: auto; padding: 20px 32px; } .m { max-width: 60%; width: fit-content; padding: 8px 14px; border-radius: 12px; background: #fff; margin: 8px 0; } .m.me { margin-left: auto; background: #cfe8cf; }
+footer { padding: 14px 32px; background: #fff; border-top: 1px solid #e3e3df; display: flex; gap: 10px; } #draft { flex: 1; resize: none; }</style>
+<header><b>周宁</b><span style="color:#888">在线</span></header>
+<div id="log"><div class="m">周六的票我买好了，两张</div><div class="m me">太好了，多少钱我转你</div><div class="m">不用，你请吃饭就行。今晚七点老地方聚餐，你还来吗？要不要给你留位置？</div></div>
+<footer><textarea id="draft" rows="2" placeholder="输入消息，回车发送"></textarea><button id="go">发送</button></footer>
+<script>
+const draft = document.querySelector('#draft');
+function post() {
+  const text = draft.value.trim();
+  if (!text) return;
+  const m = document.createElement('div'); m.className = 'm me'; m.textContent = text;
+  document.querySelector('#log').append(m); draft.value = '';
+  fetch('/post', { method: 'POST', body: JSON.stringify({ kind: 'send', text }) });
+}
+draft.onkeydown = e => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); post(); } };
+document.querySelector('#go').onclick = post;
+</script></html>

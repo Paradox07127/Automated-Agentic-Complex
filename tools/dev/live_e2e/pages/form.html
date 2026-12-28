@@ -1,0 +1,14 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><title>陶艺体验课报名</title><link rel="stylesheet" href="style.css">
+<style>form { background: #fff; border-radius: 12px; padding: 26px 30px; max-width: 560px; } .row { margin: 18px 0; } .row > b { display: block; margin-bottom: 6px; font-weight: 500; }
+label { margin-right: 20px; } .step button { width: 38px; padding: 4px 0; } .step output { display: inline-block; width: 44px; text-align: center; }</style>
+<header><b>小满陶艺</b><span>体验课报名</span></header>
+<main><form onsubmit="event.preventDefault(); fetch('/post', { method: 'POST', body: JSON.stringify({ kind: 'submit' }) }); document.querySelector('#done').hidden = false;">
+<h2 style="margin-top:0">报名表</h2>
+<div class="row"><b>姓名</b><input id="name" name="name" autocomplete="off" style="width:260px"></div>
+<div class="row"><b>手机号</b><input id="phone" name="phone" autocomplete="off" style="width:260px"></div>
+<div class="row"><b>日期</b><select id="day" name="day"><option value="">请选择</option><option>周五</option><option>周六</option><option>周日</option></select></div>
+<div class="row"><b>时段</b><label><input type="radio" name="slot" value="上午"> 上午场 10:00</label><label><input type="radio" name="slot" value="下午"> 下午场 14:30</label><label><input type="radio" name="slot" value="晚上"> 晚场 19:00</label></div>
+<div class="row step"><b>人数</b><button type="button" onclick="count(-1)">−</button><output id="people">1</output><button type="button" onclick="count(1)">＋</button></div>
+<div class="row"><button class="go">提交报名</button> <span id="done" hidden>已提交</span></div>
+</form></main>
+<script>function count(d) { const o = document.querySelector('#people'); o.textContent = Math.min(6, Math.max(1, Number(o.textContent) + d)); }</script></html>

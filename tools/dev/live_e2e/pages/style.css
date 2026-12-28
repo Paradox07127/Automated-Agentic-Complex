@@ -1,0 +1,8 @@
+body { margin: 0; font: 16px/1.6 -apple-system, "PingFang SC", sans-serif; color: #222; background: #f6f6f4; }
+header { padding: 14px 32px; background: #fff; border-bottom: 1px solid #e3e3df; display: flex; gap: 24px; align-items: center; }
+header b { font-size: 20px; }
+main { max-width: 980px; margin: 0 auto; padding: 24px 32px 60px; }
+button { font: inherit; padding: 6px 14px; border: 1px solid #ccc; border-radius: 6px; background: #fff; cursor: pointer; }
+button.go { background: #d9480f; color: #fff; border-color: #d9480f; }
+input, select, textarea { font: inherit; padding: 6px 10px; border: 1px solid #bbb; border-radius: 6px; background: #fff; }
+a { color: inherit; }

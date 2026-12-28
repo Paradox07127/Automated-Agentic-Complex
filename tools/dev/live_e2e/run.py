@@ -461,7 +461,7 @@ class Harness:
         // While she acts, an answer stands above her step.
         const text = [document.querySelector('#reply'), s].filter(Boolean).map(e => e.textContent).join('\\n');
         const r = {t: Date.now() / 1000, text, reply: shown('#reply'), progress: s?.dataset.tone === 'progress',
-          review: shown('#review'), manual: shown('#manual'), interrupt: shown('#interrupt'), standby: shown('#restart'),
+          review: shown('#review'), interrupt: shown('#interrupt'), standby: shown('#restart'),
           resting: document.querySelector('section')?.title || ''};
         const key = JSON.stringify({...r, t: 0});
         if (key !== last) { last = key; rec.push(r); }
@@ -486,11 +486,11 @@ class Harness:
     FIELD = """(() => {
       const i = document.querySelector('#request'), a = document.activeElement, shown = s => !!document.querySelector(s);
       return {value: i?.value, readOnly: i?.readOnly, shown: !!i, focused: a === i, active: a ? (a.id || a.tagName) : null, pageFocus: document.hasFocus(),
-        status: document.querySelector('#reply, #status')?.textContent ?? '', review: shown('#review'), manual: shown('#manual'),
+        status: document.querySelector('#reply, #status')?.textContent ?? '', review: shown('#review'),
         standby: shown('#restart')};
     })()"""
-    CARD = """(() => ({review: !!document.querySelector('#review'), manual: !!document.querySelector('#manual'),
-      summary: document.querySelector('#summary')?.textContent || document.querySelector('#original')?.value}))()"""
+    CARD = """(() => ({review: !!document.querySelector('#review'),
+      summary: document.querySelector('#summary')?.textContent}))()"""
 
     def center(self, selector):
         return self.bar.evaluate(f"(() => {{ const r = document.querySelector('{selector}').getBoundingClientRect();"
@@ -525,16 +525,15 @@ class Harness:
         return enter
 
     def answer_card(self, approve):
-        """Presses the card's button that the user who typed the request would (evidence.card_button)."""
-        card = wait(lambda: (lambda c: c if c['review'] or c['manual'] else None)(self.bar.evaluate(self.CARD)), 3, 0.1)
+        """Presses the card's button that the user who typed the request would ."""
+        card = wait(lambda: (lambda c: c if c['review'] else None)(self.bar.evaluate(self.CARD)), 3, 0.1)
         if not card:
             self.events.append(f'agentd 说有卡（{(self.live_state() or {}).get("phase")}），栏里 3 s 内没出现')
             return
-        button = evidence.card_button(card, approve, FIXTURE_TITLE)
+        button = 'approve' if approve else 'decline'
         self.bar.click(*self.center('#' + button))
-        kind = '代填卡' if card['manual'] else '确认卡'
-        label = BAR[{'approve': 'confirm', 'decline': 'decline', 'dismiss': 'dismiss'}[button]]
-        self.events.append(f'栏里出现{kind}「{card["summary"]}」，按了「{label}」')
+        label = BAR['confirm' if approve else 'decline']
+        self.events.append(f'栏里出现确认卡「{card["summary"]}」，按了「{label}」')
         wait(lambda: (self.live_state() or {}).get('phase') not in evidence.CARDS, 5, 0.1)
 
     def idle(self, seconds=300, since=None):
@@ -783,15 +782,14 @@ class Harness:
         gaps = [evidence.ms(a['t'], b['t']) for a, b in zip(presses, presses[1:])]
         step = evidence.step_of(tree)
         texts = [r for r in record if r['text'] and r['text'] not in FIXED]
-        progress = [ms for t in mine for ms in t['progress_ms']]
-        metrics.update(steps_verified=sum((t['end'] or {}).get('verified', 0) for t in mine), presses=len(presses),
+        metrics.update(presses=len(presses),
                        step_after=step and step[0], between_presses_ms=evidence.median(gaps),
-                       misses=sum(e['event'] == 'miss' for e in ledger if e['t'] >= enter), progress_lines=len(progress),
+                       misses=sum(e['event'] == 'miss' for e in ledger if e['t'] >= enter),
                        # The bar's own lines between the announcement and the answer, a repeated one too.
                        progress_lines_shown=len([r for r in texts if not r['reply']][1:]),
                        total_ms=evidence.ms(enter, result_time(record)),
                        review_shown=any(r['review'] for r in record))
-        notes = [f'进度行（距提交 ms）：{progress}', f'栏里依次出现：{" → ".join(r["text"] for r in texts)}']
+        notes = [f'栏里依次出现：{" → ".join(r["text"] for r in texts)}']
         return metrics, notes + stopped_short(step), detail
 
     def scattered(self, i, name, layout):
@@ -1152,7 +1150,7 @@ def main(argv=None):
                     except NotRun as e:
                         repeats.append({'status': 'not run', 'notes': [f'没能开启会话：{e}']})
                         continue
-                used = h.totals.get('requests', 0) + h.totals.get('router_requests', 0)
+                used = h.totals.get('requests', 0)
                 if used + COST[name] > BUDGET:
                     repeats.append({'status': 'not run', 'notes': [f'预算：已用 {used} 次模型请求，再跑可能超过 {BUDGET}']})
                     continue

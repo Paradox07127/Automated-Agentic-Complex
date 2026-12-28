@@ -1,0 +1,11 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><title>山葵杂货 · 商品详情</title><link rel="stylesheet" href="style.css"><script src="goods.js"></script>
+<header><b><a href="shop.html" style="text-decoration:none">山葵杂货</a></b><span>商品详情</span><span id="bag" style="margin-left:auto">购物车 0</span></header>
+<main><div style="display:flex;gap:28px"><div style="width:380px;height:320px;border-radius:12px;background:linear-gradient(135deg,#dfe7dc,#f3e4d0)"></div>
+<div><h1 id="name"></h1><p id="price" style="color:#d9480f;font-size:26px"></p><p>现货，48 小时内发出，7 天无理由退换。</p><button id="add">加入购物车</button> <button class="go" id="now">立即购买</button></div></div></main>
+<script>
+const item = GOODS.find(g => g.id === Number(new URLSearchParams(location.search).get('id')));
+document.querySelector('#name').textContent = item.name;
+document.querySelector('#price').textContent = '¥' + item.price.toFixed(2);
+document.querySelector('#add').onclick = () => bag(item.id);
+document.querySelector('#now').onclick = () => buy(item.id);
+</script></html>

@@ -1,0 +1,27 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><title>山葵杂货 · 厨房用品</title><link rel="stylesheet" href="style.css"><script src="goods.js"></script>
+<style>
+#list { display: grid; grid-template-columns: repeat(3, 1fr); gap: 18px; margin-top: 18px; }
+.item { background: #fff; border-radius: 10px; padding: 14px; }
+.item .pic { display: block; height: 130px; border-radius: 8px; background: linear-gradient(135deg, #dfe7dc, #f3e4d0); }
+.item .name { display: block; margin-top: 8px; text-decoration: none; }
+.price { color: #d9480f; font-weight: 600; }
+.sort { position: relative; display: inline-block; }
+#menu { position: absolute; top: 40px; left: 0; background: #fff; border: 1px solid #ccc; border-radius: 6px; width: 150px; z-index: 2; box-shadow: 0 6px 18px #0002; }
+#menu div { padding: 7px 14px; cursor: pointer; } #menu div:hover { background: #f0f0ec; }
+</style>
+<header><b>山葵杂货</b><span>厨房用品</span><span id="bag" style="margin-left:auto">购物车 0</span></header>
+<main><div class="sort"><button id="sort">综合排序 ▾</button><div id="menu" hidden></div></div><div id="list"></div></main>
+<script>
+const ORDERS = { 综合排序: () => 0, 销量优先: (a, b) => (a.id * 7 % 12) - (b.id * 7 % 12), 价格从低到高: (a, b) => a.price - b.price, 价格从高到低: (a, b) => b.price - a.price };
+let order = '综合排序';
+const list = document.querySelector('#list'), menu = document.querySelector('#menu');
+function draw() {
+  document.querySelector('#sort').textContent = order + ' ▾';
+  list.innerHTML = [...GOODS].sort(ORDERS[order]).map(g => `<div class="item"><a class="pic" href="item.html?id=${g.id}"></a><a class="name" href="item.html?id=${g.id}">${g.name}</a><div class="price">¥${g.price.toFixed(2)}</div>
+    <button onclick="bag(${g.id})">加入购物车</button> <button class="go" onclick="buy(${g.id})">立即购买</button></div>`).join('');
+}
+menu.innerHTML = Object.keys(ORDERS).map(k => `<div>${k}</div>`).join('');
+menu.onclick = e => { order = e.target.textContent; menu.hidden = true; send('sort', { order }); draw(); };
+document.querySelector('#sort').onclick = () => { menu.hidden = !menu.hidden; };
+draw();
+</script></html>

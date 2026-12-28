@@ -61,7 +61,6 @@ def turns(rows):
         started = head['t'] - head['attrs'].get('elapsed_ms', 0) / 1000 if head['t'] is not None else None
         end = next((s for s in steps if s['attrs'].get('stage') == 'end'), None)
         stage = lambda name: [s for s in steps if s['attrs'].get('stage') == name]  # noqa: E731
-        narrations = stage('narrate')
         receipts = stage('receipt')
         out.append({
             'trace': trace, 'started': started,
@@ -69,11 +68,10 @@ def turns(rows):
                        **{k: v for k, v in s['attrs'].items() if k not in ('stage', 'elapsed_ms', 'timings_ms', 'counts')}}
                       for s in steps],
             'end': end and {'status': end['status'], 'reason': end['attrs'].get('reason'), 'ms': end['attrs'].get('elapsed_ms'),
-                            'dispatched': end['attrs'].get('dispatched', 0), 'verified': end['attrs'].get('verified', 0)},
+                            'dispatched': end['attrs'].get('dispatched', 0)},
             'timings_ms': (end or {}).get('attrs', {}).get('timings_ms', {}),
             'counts': (end or {}).get('attrs', {}).get('counts', {}),
-            'progress_ms': [s['attrs'].get('elapsed_ms') for s in narrations if s['attrs'].get('kind') == 'progress'],
-            'narrations': len(narrations),
+            'rounds': [{k: s['attrs'].get(k) for k in ('first_ms', 'reply_ms', 'steps')} for s in stage('round')],
             'command_failures': [s['attrs'].get('reason') for s in stage('command') if s['status'] == 'failed'],
             'ignored': [s['attrs'].get('reason') for s in stage('ignored')],
             'first_receipt_ms': receipts[0]['attrs'].get('elapsed_ms') if receipts else None,
@@ -82,9 +80,8 @@ def turns(rows):
     return out
 
 
-# Where a request's time went, by its route step and its end step's timings_ms (live/metrics.py).
-TIMING_KEYS = ('route_by', 'route_ms', 'send_to_first_token', 'request_to_first_token', 'submit_to_first_action',
-               'submit_to_verified', 'submit_to_playback')
+# Where a request's time went, by its end step's timings_ms (live/metrics.py).
+TIMING_KEYS = ('send_to_first_token', 'request_to_first_token', 'submit_to_first_action', 'submit_to_playback')
 
 
 def playback_ms(turn):
@@ -97,10 +94,7 @@ def playback_ms(turn):
 def request_timings(turn):
     if turn is None:
         return dict.fromkeys(TIMING_KEYS)
-    route = next((s for s in turn['steps'] if s['stage'] == 'route'), {})
-    timings = turn['timings_ms']
-    return {'route_by': route.get('by'), 'route_ms': route.get('route_ms'),
-            **{k: timings.get(k) for k in TIMING_KEYS[2:-1]}, 'submit_to_playback': playback_ms(turn)}
+    return {**{k: turn['timings_ms'].get(k) for k in TIMING_KEYS[:-1]}, 'submit_to_playback': playback_ms(turn)}
 
 
 def request_at(requests, typed):
@@ -129,13 +123,13 @@ def first_status(record, since, test):
 # /live/state phases (agent/agentd/live/session.py _state) with no request running and no card waiting.
 SETTLED = ('sharing', 'waiting', 'dormant')
 # Phases that wait for the user to answer a card; the bar hides its input field until then.
-CARDS = ('review', 'manual')
+CARDS = ('review',)
 
 
 def bar_result(record, since):
     """The first status from `since` on that is neither empty, a progress line nor a card."""
     return next((r for r in status_after(record, since) if r['text'] and not r.get('progress')
-                 and not r.get('review') and not r.get('manual')), None)
+                 and not r.get('review')), None)
 
 
 def turn_over(state, record, since):
@@ -148,13 +142,6 @@ def turn_over(state, record, since):
     return 'over' if since is None or bar_result(record, since) else 'quiet'
 
 
-def card_button(card, approve, title):
-    """The card's button to press; a review is approved only in an act scenario and only when it names the window `title`."""
-    if card.get('manual'):
-        return 'dismiss'
-    return 'approve' if approve and title in card.get('summary', '') else 'decline'
-
-
 def ms(start, end):
     return round((end - start) * 1000) if start is not None and end is not None else None
 
@@ -164,7 +151,7 @@ def presses_between(ledger, start, end=None, button=None):
             and (button is None or e.get('button') == button)]
 
 
-def yielded(ledger, enter, poke, steps, still=1.5):
+def yielded(ledger, enter, poke, steps, still=.4):
     after = presses_between(ledger, poke)
     return {'poke_to_resume_ms': ms(poke, after[0]['t'] if after else None),
             'presses_while_yielding': len(presses_between(ledger, poke, poke + still)),
