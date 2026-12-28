@@ -11,7 +11,6 @@ for (const [name, url, ready] of [
   ['an approval card', `main.html#/tasks?plugins=all&sel=${encodeURIComponent(T2)}`, '[data-stub="ApprovalCard"]'],
   ['the photo bar', 'stack.html#/photo?', '[data-stub="Btn"]'],
   ['the camera panel', 'stack.html#/camera?', '[data-stub="Btn"]'],
-  ['the size panel', 'stack.html#/resize?', '[data-stub="Btn"]'],
 ] as const)
   test(`${name} shows no key hint`, async ({ page }) => {
     await page.goto(`${url}&still=1`);

@@ -12,7 +12,7 @@ import { StackErrorBoundary } from './surfaces/desktop/StackErrorBoundary';
 import { applyInitialTheme } from './shell/useSystemTheme';
 
 // Native loads each desktop panel with its own hash path: `#/bubble`, `#/chip`, `#/dock`, `#/mood`, `#/cmd`, `#/console`,
-// `#/camera`, `#/resize`, `#/photo`, `#/annotate`, `#/title`, `#/grant`, `#/cards`, `#/dance`, `#/downloads`, `#/collab`. Each panel loads only its own Root's chunk.
+// `#/camera`, `#/photo`, `#/annotate`, `#/title`, `#/grant`, `#/cards`, `#/dance`, `#/downloads`, `#/collab`. Each panel loads only its own Root's chunk.
 const path = window.location.hash.replace(/^#/, '').split('?')[0];
 
 await loadFakeBridge();
@@ -32,7 +32,6 @@ const ROOTS: Record<string, () => RootModule> = {
   '/cmd': () => import('./surfaces/desktop/CmdRoot').then((m) => ({ default: m.CmdRoot })),
   '/console': () => import('./surfaces/desktop/ConsoleRoot').then((m) => ({ default: m.ConsoleRoot })),
   '/camera': () => import('./surfaces/desktop/CameraRoot').then((m) => ({ default: m.CameraRoot })),
-  '/resize': () => import('./surfaces/desktop/ResizeRoot').then((m) => ({ default: m.ResizeRoot })),
   '/photo': () => import('./surfaces/desktop/PhotoRoot').then((m) => ({ default: m.PhotoRoot })),
   '/annotate': () => import('./surfaces/desktop/AnnotateRoot').then((m) => ({ default: m.AnnotateRoot })),
   '/title': () => import('./surfaces/desktop/TitleRoot').then((m) => ({ default: m.TitleRoot })),

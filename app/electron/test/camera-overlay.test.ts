@@ -1,4 +1,5 @@
-// 调整镜头's camera mode and its window (src/main/camera/overlay.ts) over a fake BrowserWindow, a fake camera and fake presses.
+// The 调整全身 / 调整半身 window (src/main/camera/overlay.ts) over a fake BrowserWindow, a fake camera and fake presses, with her size and
+// her standing line kept by the real placer over a renderer that takes one placement a frame.
 import assert from 'node:assert/strict';
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -8,13 +9,23 @@ import { handle } from '../src/common/bridge.ts';
 import { PageSession } from '../src/common/page.ts';
 import type { ScreenInfo } from '../src/common/placement.ts';
 import { ORIGIN } from '../src/common/ui.ts';
-import { CameraOverlayWindow, type CameraTarget } from '../src/main/camera/overlay.ts';
+import { CameraOverlayWindow, type CameraTarget, type StandingTarget } from '../src/main/camera/overlay.ts';
 import { shellCamera } from '../src/main/camera/shell.ts';
 import { saveSettings } from '../src/main/ops/settings.ts';
+import { readState } from '../src/main/placement/store.ts';
 import { fakeWindow } from './fake-window.ts';
+import { macFrames } from './mac-frames.ts';
 
 const SCREENS: ScreenInfo[] = [{ id: 1, frame: { x: 0, y: 0, w: 1440, h: 900 }, visibleFrame: { x: 0, y: 0, w: 1440, h: 875 } },
   { id: 2, frame: { x: 1440, y: 0, w: 1920, h: 1080 }, visibleFrame: { x: 1440, y: 0, w: 1920, h: 1050 } }];
+
+/** Her with her foot at (200, 100) DIP on the main screen of a display with `k` units a DIP, 40 points up. */
+const standingAt = (k: number, placed: string[] = []): StandingTarget => ({
+  resizeStart: () => ({ frame: { x: 100 * k, y: 100 * k, w: 200 * k, h: 300 * k }, scale: 1, visible: { x: 0, y: 0, w: 1440 * k, h: 875 * k }, ground: 40, height: 875 }),
+  resizePreview: (scale, ground) => { placed.push(`${scale} ${ground}`); },
+  resizeCommit: (scale, ground) => { placed.push(`commit ${scale} ${ground}`); },
+  followResize: () => {},
+});
 
 function overlayWith(target?: CameraTarget, o: { toDip?: (r: { x: number; y: number; w: number; h: number }) => { x: number; y: number; width: number; height: number } } = {}) {
   const { win, emit } = fakeWindow(41);
@@ -41,10 +52,13 @@ function overlayWith(target?: CameraTarget, o: { toDip?: (r: { x: number; y: num
   return { overlay, emit, call, commit, pushed, press: (at: { x: number; y: number }) => press(at) };
 }
 
-function cameraRig(t: TestContext) {
+const HER = { x: 700, scale: 0.87 }, SAVED = { framing: 'full', render_camera_yaw: 6, render_camera_pitch: -2, render_camera_zoom: 1.5 };
+
+function cameraRig(t: TestContext, saved: Record<string, string | number> = { framing: 'bust', bust_camera_fov: 40, bust_camera_yaw: 6 }) {
   const dir = mkdtempSync(join(tmpdir(), 'camera-framing-'));
   const configPath = join(dir, 'config.json'), changed: string[] = [];
   const disk = { full: false }, renders: Record<string, unknown>[] = [];
+  const mac = macFrames(dir, SCREENS[0]!, HER);
   let o!: ReturnType<typeof overlayWith>;
   const shell = shellCamera({
     link: { connected: true, lastPipeline: null,
@@ -55,16 +69,16 @@ function cameraRig(t: TestContext) {
       saveSettings(configPath, v);
     },
     settingsChanged: (keys) => changed.push(...keys), restartAvatar: () => {},
-    figure: () => ({ x: 100, y: 100, w: 200, h: 400 }), standing: () => { throw new Error('no size or height gesture here'); }, log: () => {}, notice: () => {},
+    figure: () => ({ x: 600, y: 0, w: 200, h: 400 }), standing: () => mac.placer, log: () => {}, notice: () => {},
     overlay: (camera) => (o = overlayWith(camera)).overlay,
   });
-  t.after(() => { o.overlay.stop(); shell.stop(); rmSync(dir, { recursive: true, force: true }); });
-  saveSettings(configPath, { framing: 'bust', bust_camera_fov: 40, bust_camera_yaw: 6 });
+  t.after(() => { o.overlay.stop(); shell.stop(); mac.placer.stop(); rmSync(dir, { recursive: true, force: true }); });
+  saveSettings(configPath, saved);
   assert.equal(shell.camera.begin(), true);
-  return { ...o, disk, configPath, changed, renders };
+  return { ...o, disk, dir, configPath, changed, renders, her: mac.her, frame: mac.frame };
 }
 
-test('during a dance 调整镜头 says how to move its camera, and leaves hers', () => {
+test('during a dance 调整全身 says how to move its camera, and leaves hers', () => {
   const told: unknown[] = [], opened: unknown[] = [];
   const shell = shellCamera({
     link: { connected: true, lastPipeline: { render: { camera: { stage: true } } } as never,
@@ -112,7 +126,7 @@ test('取消 after an unreadable config restores the last known camera without o
 test('on a HiDPI display (200% Windows placement units), begin and pressed scale coordinates to CSS px', () => {
   const o = overlayWith(undefined, { toDip: (r) => ({ x: r.x / 2, y: (1800 - (r.y + r.h)) / 2, width: r.w / 2, height: r.h / 2 }) });
   try {
-    o.overlay.begin({ x: 200, y: 100, w: 400, h: 800 }, { yaw: 0, pitch: 0, zoom: 1 }, 2, 'full');
+    o.overlay.begin({ x: 200, y: 100, w: 400, h: 800 }, { yaw: 0, pitch: 0 }, null, 'bust', standingAt(2));
     o.call('camera.onState', 1);
     const push = o.pushed.at(-1) as { area: { x: number; y: number; width: number; height: number } };
     assert.deepEqual(push.area, { x: 76, y: -36.5, width: 248, height: 448 });
@@ -128,10 +142,108 @@ test('on a HiDPI display (200% Windows placement units), begin and pressed scale
 
 test('a press outside the area and the panel cancels, one inside does not', () => {
   const o = overlayWith();
-  o.overlay.begin({ x: 100, y: 100, w: 200, h: 400 }, { yaw: 0, pitch: 0, zoom: 1 }, null, 'full');
+  o.overlay.begin({ x: 100, y: 100, w: 200, h: 400 }, { yaw: 0, pitch: 0, zoom: 1 }, null, 'full', standingAt(1));
   o.call('window.setInteractiveRegions', [{ x: 76, y: 351, width: 248, height: 448 }]);
   o.press({ x: 150, y: 300 });
   assert.equal(o.overlay.open, true);
   o.press({ x: 900, y: 300 });
   assert.equal(o.overlay.open, false);
+});
+
+/** Where the renderer has her: her size and line, and the last camera it was sent. */
+const seen = (o: ReturnType<typeof cameraRig>) => {
+  const { yaw, pitch, zoom } = o.renders.at(-1) ?? {};
+  return { ...o.her, camera: [yaw, pitch, zoom] };
+};
+
+type Edit = 'size' | 'height' | 'camera' | 'reset';
+const EDITS: Record<Edit, [op: string, arg: unknown]> = {
+  size: ['camera.stand', { scale: 1.25 }],
+  height: ['camera.stand', { ground: 250 }],
+  camera: ['camera.set', { yaw: 90, pitch: 10, zoom: 3 }],
+  reset: ['camera.act', 'reset'],
+};
+
+for (const edits of [['size', 'height'], ['height', 'size'], ['size', 'height', 'camera'], ['size', 'camera', 'height', 'reset'], ['size'], ['height'], ['camera']] as Edit[][]) {
+  test(`调整全身: 取消 after ${edits.join(', ')} puts all of it back and saves nothing`, (t) => {
+    const o = cameraRig(t, SAVED), config = readFileSync(o.configPath, 'utf8');
+    for (const edit of edits) {
+      o.call(...EDITS[edit]);
+      o.frame();
+    }
+    if (edits.includes('size')) assert.equal(o.her.scale, 1.25, 'the preview is live');
+    if (edits.includes('height')) assert.equal(o.her.ground, 250, 'the preview is live');
+    o.call('camera.act', 'cancel');
+    o.frame();
+    assert.equal(o.overlay.open, false);
+    const { camera, ...her } = seen(o);
+    assert.deepEqual(her, { scale: HER.scale, ground: 0 });
+    if (edits.includes('camera')) assert.deepEqual(camera, [6, -2, 1.5]);
+    else assert.equal(o.renders.length, 0, 'a camera nobody moved is not sent');
+    assert.equal(readFileSync(o.configPath, 'utf8'), config);
+    assert.equal(readState(o.dir).ground, undefined);
+  });
+}
+
+test('调整全身: a press outside undoes size, height and camera as 取消 does', (t) => {
+  const o = cameraRig(t, SAVED);
+  o.call('window.setInteractiveRegions', [{ x: 1000, y: 100, width: 260, height: 300 }]);
+  for (const edit of ['size', 'height', 'camera'] as const) o.call(...EDITS[edit]);
+  o.frame();
+  o.press({ x: 100, y: 100 });
+  o.frame();
+  assert.deepEqual(seen(o), { scale: HER.scale, ground: 0, camera: [6, -2, 1.5] });
+});
+
+test('调整全身: 恢复默认 puts size and height back and leaves the camera; 复位 the other way round', (t) => {
+  const o = cameraRig(t, SAVED);
+  const value = () => (o.pushed.at(-1) as { value: { zoom: number }; standing: { scale: number; ground: number } });
+  o.call('camera.onState', 1);
+  for (const edit of ['size', 'height', 'camera'] as const) o.call(...EDITS[edit]);
+  o.frame();
+  o.call('camera.act', 'resetStanding');
+  o.frame();
+  assert.deepEqual([o.her, value().value.zoom], [{ scale: 1, ground: 0 }, 3]);
+  o.call(...EDITS.size);
+  o.frame();
+  o.call('camera.act', 'reset');
+  o.frame();
+  assert.deepEqual([o.her.scale, value().value.zoom], [1.25, 1]);
+});
+
+test('调整全身: a 完成 whose camera is not written saves no size or height either, and 取消 still undoes all', async (t) => {
+  const o = cameraRig(t, SAVED);
+  for (const edit of ['size', 'height', 'camera'] as const) o.call(...EDITS[edit]);
+  o.frame();
+  o.disk.full = true;
+  assert.equal((await o.commit()).ok, false);
+  assert.deepEqual([o.overlay.open, readState(o.dir).ground], [true, undefined]);
+  o.call('camera.act', 'cancel');
+  o.frame();
+  assert.deepEqual(seen(o), { scale: HER.scale, ground: 0, camera: [6, -2, 1.5] });
+});
+
+test('调整全身: 完成 keeps every change', async (t) => {
+  const o = cameraRig(t, SAVED);
+  for (const edit of ['size', 'height', 'camera'] as const) o.call(...EDITS[edit]);
+  assert.ok((await o.commit()).ok);
+  o.frame();
+  assert.deepEqual(seen(o), { scale: 1.25, ground: 250, camera: [90, 10, 3] });
+  assert.deepEqual([readState(o.dir).ground, JSON.parse(readFileSync(o.configPath, 'utf8')).render_camera_zoom], [{ aster: 250 }, 3]);
+});
+
+test('on a 200% Windows display her line stays in points, and the area over her grows from her foot', () => {
+  const o = overlayWith(undefined, { toDip: (r) => ({ x: r.x / 2, y: (1800 - (r.y + r.h)) / 2, width: r.w / 2, height: r.h / 2 }) }), placed: string[] = [];
+  try {
+    o.overlay.begin({ x: 200, y: 200, w: 400, h: 600 }, { yaw: 0, pitch: 0, zoom: 1 }, null, 'full', standingAt(2, placed));
+    o.call('camera.onState', 1);
+    o.call('camera.stand', { scale: 1.5 });
+    const { area, standing } = o.pushed.at(-1) as { area: object; standing: object };
+    assert.deepEqual(area, { x: 26, y: 301, width: 348, height: 498 });
+    assert.deepEqual(standing, { scale: 1.5, ground: 40, minGround: -875 / 3, maxPercent: 200 });
+    o.call('camera.stand', { ground: 5000 });
+    assert.deepEqual(placed, ['1.5 40', `1.5 ${875 / 3}`], 'a third of the visible frame at most');
+  } finally {
+    o.overlay.stop();
+  }
 });

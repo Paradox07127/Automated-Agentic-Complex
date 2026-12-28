@@ -119,13 +119,16 @@
     "coverWindows": "Cover the Taskbar",
     "reset": "Reset Camera",
     "resetDone": "Camera reset",
-    "actionFailed": "Couldn't adjust the camera: {{reason}}",
-    "title": "Adjust Camera",
+    "actionFailed": "Adjustment failed: {{reason}}",
     "presets": "Presets",
     "yaw": "Horizontal",
     "pitch": "Vertical",
     "zoom": "Camera Zoom",
-    "distance": "Camera Distance"
+    "distance": "Camera Distance",
+    "figure": "Operator Size",
+    "ground": "Ground Height",
+    "groundHint": "How high above the bottom of the screen the Operator stands",
+    "standingReset": "Restored to default"
   },
   "annotate": {
     "close": "Close Annotation",
@@ -161,14 +164,6 @@
     "granted": "{{name}} allowed",
     "dragLabel": "Drag {{app}}",
     "dragFailed": "Couldn't start dragging. Click + under the list to add it manually."
-  },
-  "resize": {
-    "size": "Operator Size",
-    "title": "Resize",
-    "ground": "Ground Height",
-    "groundHint": "How high above the bottom of the screen the Operator stands",
-    "restored": "Restored to default",
-    "actionFailed": "Adjustment failed: {{reason}}"
   },
   "valueBox": {
     "notNumber": "{{label}} not changed: that isn't a number. Enter a number from {{min}} to {{max}}"
@@ -216,8 +211,6 @@
     "goChat": "Open Chat",
     "goChatDesc": "Opens Chat in the main window",
     "play": "Play",
-    "resize": "Resize",
-    "resizeDesc": "Size and ground height. Or hold {{key}} and scroll on the Operator",
     "quietEnd": "End DND",
     "quietEndDesc": "Ends Do Not Disturb and resumes Proactive Interaction",
     "quiet": "DND",
@@ -246,8 +239,8 @@
     "toFull": "To Full Body",
     "currentFull": "Now showing full body",
     "currentBust": "Now showing upper body",
-    "adjustCamera": "Adjust Camera",
-    "adjustCameraDesc": "Turn or zoom. Or drag on the Operator with the middle button",
+    "adjustFull": "Adjust Full Body",
+    "adjustFullDesc": "Size, ground height, and camera. Or on the Operator: {{key}}+scroll, middle-button drag",
     "adjustBust": "Adjust Upper Body",
     "adjustBustDesc": "Adjust camera, head height, scale, and bottom gap",
     "roam": "Free Roam",

@@ -24,11 +24,11 @@ Full body and upper body each keep their own camera, so switching back and forth
 
 The most direct way, where you see the result as you go:
 
-1. Right-click her, choose **Display**, then **Adjust Camera**. With upper body, it is called **Adjust Upper Body**.
+1. Right-click her, choose **Display**, then **Adjust Full Body**. With upper body, it is called **Adjust Upper Body**.
 2. Drag on her to turn, and scroll to zoom in and out. You can also drag the small square and the sliders in the panel, or type numbers.
 3. Click **Finish**, or press Return. Press Esc or click **Cancel** to go back to how things were before you opened the panel.
 
-![The Adjust Camera panel: a square you can drag at the top left, Full Body, Close-Up and Reset Camera on the right, Horizontal, Vertical and Camera Zoom below, and Cancel and Finish at the bottom](../../images/camera-panel.webp)
+![The Adjust Full Body panel: a square you can drag at the top left, Full Body, Close-Up and Reset Camera on the right, Horizontal, Vertical and Camera Zoom below, then Operator Size and Ground Height, and Cancel, Reset to Default and Finish at the bottom](../../images/camera-panel.webp)
 
 | In the panel | What it does |
 | --- | --- |
@@ -36,7 +36,9 @@ The most direct way, where you see the result as you go:
 | Close-Up | Zooms in to her upper body |
 | Reset Camera | Angle and distance go back to the defaults. With upper body, every item in the panel goes back to its default |
 | Horizontal, Vertical | Turn left and right, look up and down |
-| Camera Zoom | 100% to 400%. Only with full body |
+| Camera Zoom | 100% to 400%. Moves the camera closer; her size setting stays the same. Only with full body |
+| Operator Size, Ground Height | How big she is on the desktop, and how high above the bottom of the screen she stands. Only with full body. See [Drag and resize her](../her/move.en.md) |
+| Reset to Default | Operator Size goes back to 100% and Ground Height to 0. The camera stays. Only with full body |
 | Camera Distance, Field of View, Head Height | Only with upper body. See below |
 | Scale, Bottom Gap, Cover the Dock | Only with upper body. On Windows it is **Cover the Taskbar** |
 
@@ -100,8 +102,8 @@ The photo is a PNG with a transparent background: only her, no desktop. It is sa
 
 **I cannot click Close-Up**: Zoom in with **Camera Zoom**. The effect is the same.
 
-**Adjust Camera does not open**: Show her first. While she is hidden, there is no camera to adjust.
+**Adjust Full Body does not open**: Show her first. While she is hidden, there is no camera to adjust.
 
-**The camera is all turned around**: Open **Adjust Camera**, click **Reset Camera**, then click **Finish**.
+**The camera is all turned around**: Open **Adjust Full Body** or **Adjust Upper Body**, click **Reset Camera**, then click **Finish**.
 
 **I want her to stand higher above the bottom edge, but still in full body**: That is [Ground Height](app:settings/render/look-ground). See [Move her and change her size](../her/move.en.md).

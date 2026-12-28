@@ -6,8 +6,6 @@ import { asObject, finiteNumber } from './values.mts';
 export const DESKTOP_ACTIONS = [
   'look', 'hide', 'show',
   'gift', 'freeRoam', 'resetPosition',
-  /** Her wheel's 调整大小: the resize frame on her. */
-  'resize',
   /** Her wheel's 拍照: the photo bar under her. */
   'photo',
   'quit', 'resetBoxes', 'openStack', 'quickInput',
@@ -19,7 +17,7 @@ export const DESKTOP_ACTIONS = [
   'pose',
   /** 半身 / 全身: flips config.json `framing`. */
   'framing',
-  /** 调整镜头: camera mode on her. */
+  /** 调整全身 / 调整半身: her camera, and her size and height. */
   'adjustCamera',
   /** The status chip's 未读: the newest unread line or thought again in the bubble. */
   'openUnread',

@@ -20,7 +20,7 @@ import { componentsBody, componentsInUse } from '../../mock/components';
 import { offerOf } from '../../../../protocol/ui-bridge/components.mts';
 import { withQuality } from '../../../../protocol/settings/quality.mts';
 import { SETTINGS } from '../../../../protocol/settings/settings.generated.mts';
-import { fakeAnnotate, fakeCamera, fakeCards, fakeDance, fakeDownloads, fakeGrant, fakeResize, PHOTO_DEMO } from './overlays';
+import { fakeAnnotate, fakeCamera, fakeCards, fakeDance, fakeDownloads, fakeGrant, PHOTO_DEMO } from './overlays';
 import { mockRoutes } from '../../mock';
 import { MOTIONS } from '../../mock/character';
 import { CHARACTER_LOOKS, CHARACTERS, GENDERS, NO_VOICE, NOW, PACKAGE_FACTS, RENDER_STATS, SWITCH_REJECT } from '../../mock/fixtures';
@@ -530,7 +530,6 @@ export function createFakeBridge(opts: FakeBridgeOptions): AgenticComplexBridge 
       onState: () => none,
     },
     camera: fakeCamera(),
-    resize: fakeResize(),
     grant: fakeGrant,
     cards: fakeCards,
     dance: fakeDance,

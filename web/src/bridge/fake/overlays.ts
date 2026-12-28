@@ -1,5 +1,5 @@
-// What the fake bridge shows on the 调整镜头, 调整大小, 拍照, annotation, 拖进系统设置 and 桌面打牌 pages, which native fills with its own state.
-import type { CameraOps, CameraOverlayState, CameraValue, DanceBarState, DanceOps, DownloadItem, DownloadsOps, GrantOps, PhotoOverlayState, ResizeOps, ResizeOverlayState } from '../overlays';
+// What the fake bridge shows on the 调整全身, 拍照, annotation, 拖进系统设置 and 桌面打牌 pages, which native fills with its own state.
+import type { CameraOps, CameraOverlayState, CameraValue, DanceBarState, DanceOps, DownloadItem, DownloadsOps, GrantOps, PhotoOverlayState } from '../overlays';
 import type { CardsOps, CardsSeat } from '../cards';
 import type { AnnotateOps, AnnotateOverlayState, Region } from '../desktop';
 import type { GrantGuideState } from '../../../../protocol/ui-bridge/shell.mts';
@@ -18,9 +18,8 @@ const CAMERA_DEMO: CameraOverlayState = {
   editing: true,
   closeup: true,
   framing: 'full',
+  standing: { scale: 1.2, ground: GROUND, minGround: -300, maxPercent: 200 },
 };
-
-const RESIZE_DEMO: ResizeOverlayState = { frame: FRAME, scale: 1.2, ground: GROUND, minGround: -300, maxPercent: 200 };
 
 export const PHOTO_DEMO: PhotoOverlayState = { anchor: FRAME, capture: true };
 
@@ -73,42 +72,17 @@ export const fakeCards: CardsOps = {
 };
 
 /** Her frame at `scale`, feet on `ground`. */
-function standing(scale: number, ground: number): Region {
+function frameAt(scale: number, ground: number): Region {
   const width = BASE.width * scale, height = BASE.height * scale;
   const page = { width: window.innerWidth || 960, height: window.innerHeight || 640 };
   return { x: page.width * 0.4 - width / 2, y: page.height - ground - height, width, height };
 }
 
-/** 调整大小 on the page: `set` and `setGround` move her frame and push the state, as native does. */
-export function fakeResize(): ResizeOps {
-  let scale = RESIZE_DEMO.scale, ground = RESIZE_DEMO.ground;
-  const listeners = new Set<(s: ResizeOverlayState) => void>();
-  const state = (): ResizeOverlayState => ({ ...RESIZE_DEMO, frame: standing(scale, ground), scale, ground });
-  const push = () => listeners.forEach((l) => l(state()));
-  return {
-    onState: (cb) => {
-      listeners.add(cb);
-      cb(state());
-      return () => void listeners.delete(cb);
-    },
-    set: async (s) => {
-      scale = clamp(s, 0.5, 2);
-      push();
-    },
-    setGround: async (px) => {
-      // As native: from the lowest ground up to a third of the screen.
-      ground = clamp(px, RESIZE_DEMO.minGround, Math.floor((window.innerHeight || 640) / 3));
-      push();
-    },
-    act: done,
-  };
-}
-
-/** 调整镜头 on the page: `set` changes the value and pushes the state, as native does. */
+/** 调整全身 on the page: `set` and `stand` change the values and push the state, as native does. */
 export function fakeCamera(): CameraOps {
-  let value: CameraValue = CAMERA_DEMO.value;
+  let value: CameraValue = CAMERA_DEMO.value, standing = CAMERA_DEMO.standing!;
   const listeners = new Set<(s: CameraOverlayState) => void>();
-  const state = (): CameraOverlayState => ({ ...CAMERA_DEMO, area: standing(1.2, GROUND), value });
+  const state = (): CameraOverlayState => ({ ...CAMERA_DEMO, area: frameAt(standing.scale, standing.ground), value, standing });
   const push = () => listeners.forEach((l) => l(state()));
   return {
     onState: (cb) => {
@@ -127,6 +101,11 @@ export function fakeCamera(): CameraOps {
         ...(v.pitch !== undefined && { pitch: clamp(v.pitch, -20, 20) }),
         ...(v.zoom !== undefined && { zoom: clamp(v.zoom, 1, 4) }),
       };
+      push();
+    },
+    stand: async ({ scale = standing.scale, ground = standing.ground }) => {
+      // As native: from the lowest ground up to a third of the screen.
+      standing = { ...standing, scale: clamp(scale, 0.5, 2), ground: clamp(ground, standing.minGround, Math.floor((window.innerHeight || 640) / 3)) };
       push();
     },
     act: done,

@@ -1,4 +1,4 @@
-// Her camera: config.json's keys, 调整镜头's camera mode, and the `set_render` groups of the saved settings.
+// Her camera: config.json's keys, 调整全身 / 调整半身's camera mode, and the `set_render` groups of the saved settings.
 import type { CameraValue } from '../../../../protocol/ui-bridge/desktop.mts';
 import { SETTINGS } from '../../../../protocol/settings/settings.generated.mts';
 import { current, type SettingValue, settingValues } from './settings.ts';
@@ -63,7 +63,7 @@ interface CameraModeCallbacks {
   onFinish(): void;
 }
 
-/** 调整镜头 on `framing`'s camera, until `onFinish`. */
+/** The panel's or a gesture's edit of `framing`'s camera, until `onFinish`. */
 export class CameraMode {
   readonly framing: Framing;
   /** The host's close-up zoom; null until it reports one, and in bust. */

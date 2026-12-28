@@ -16,8 +16,8 @@ import { sleep, until } from './wait.ts';
 /** Her at half her size and 40 points up on a visible frame 900 points high; what she is told goes to `placed`. */
 const standingAt = (placed: string[]) => () => ({
   resizeStart: () => ({ frame: { x: 700, y: 40, w: 60, h: 100 }, scale: 0.5, visible: { x: 0, y: 0, w: 1440, h: 900 }, ground: 40, height: 900 }),
-  resizePreview: (scale: number) => { placed.push(`size ${scale.toFixed(3)}`); },
-  resizeGround: (ground: number) => { placed.push(`ground ${ground}`); },
+  resizePreview: (scale: number, ground: number) => { placed.push(`${scale.toFixed(3)} ${ground}`); },
+  followResize: () => {},
   resizeCommit: (scale: number, ground: number) => { placed.push(`commit ${scale} ${ground}`); },
 });
 
@@ -169,7 +169,7 @@ test('the wheel changes her size and a Shift drag her height, saved at the end; 
     };
     both();
     assert.ok(await until(2, () => rig.placed.some((l) => l.startsWith('commit'))), `${rig.placed}`);
-    assert.deepEqual(rig.placed, ['size 0.750', 'ground 130.4', 'ground 130', 'commit 0.75 130']);
+    assert.deepEqual(rig.placed, ['0.750 40', '0.750 130.4', '0.750 130', 'commit 0.75 130']);
     // Turning the camera leaves both alone.
     gesture('began');
     gesture('changed', { dx: 5 });

@@ -358,9 +358,9 @@ scripts/    i18n.mjs  i18n-types.mjs  route-contract.ts
 
 #### `camera`
 
-- 作用：调整镜头。在她身上拖动、滚轮或捏合；面板上有视角方块、预设、「水平」「俯仰」「镜头缩放」滑块（半身时另有自己的几行）和「取消」「完成」。
+- 作用：调整全身 / 调整半身。在她身上拖动、滚轮或捏合；面板上有视角方块、预设、「水平」「俯仰」「镜头缩放」滑块，下面一组是「角色大小」「地面高度」和它们的「恢复默认」（半身时另有自己的几行），最后是「取消」「完成」。「取消」撤销这次打开后的全部改动。
 - 入口：`stack.html#/camera`，`CameraRoot.tsx`。
-- 数据：桥 `camera.*`、`camera.onState`。不调 agentd。
+- 数据：桥 `camera.*`、`camera.onState`；布局在 `resizeLayout.ts`。不调 agentd。
 - 测试：单测 `camera-overlay`。
 
 #### `cards`
@@ -425,13 +425,6 @@ scripts/    i18n.mjs  i18n-types.mjs  route-contract.ts
 - 入口：`stack.html#/photo`，`PhotoRoot.tsx`。
 - 数据：桥 `photo.onState`、`photo.capture`、`photo.copy`、`photo.reveal`、`photo.close`。不调 agentd。
 - 测试：单测 `photo-overlay`。
-
-#### `resize`
-
-- 作用：调整大小。围住她的括号，和一张卡：「角色大小」「地面高度」滑块，「恢复默认」「取消」「完成」。
-- 入口：`stack.html#/resize`，`ResizeRoot.tsx`。
-- 数据：桥 `resize.*`、`resize.onState`；布局在 `resizeLayout.ts`。
-- 测试：单测 `resize-overlay`。
 
 #### `title`
 

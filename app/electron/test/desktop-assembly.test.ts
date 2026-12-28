@@ -100,7 +100,7 @@ function setup(o: { mouseDowns?: DesktopOptions['mouseDowns']; request?: AgentdA
     avatarHidden: o.hidden ?? (() => false), frontFullscreen: () => false,
     hover: o.hover ?? (() => ({ present: false, within: () => false })),
     state: o.state ?? (() => ({})),
-    actions: { look() {}, collaborate: async () => { calls.push('collaborate'); }, setHidden() {}, resetPosition() {}, resize() {}, photo() {},
+    actions: { look() {}, collaborate: async () => { calls.push('collaborate'); }, setHidden() {}, resetPosition() {}, photo() {},
       quit() {} },
     present: (_token, side, phase) => {
       calls.push(`present ${side} ${phase}`);

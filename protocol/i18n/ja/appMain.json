@@ -81,15 +81,12 @@
     "danceOff": "ダンスはOFF：「機能」で「ダンス」をONにしてください"
   },
   "camera": {
-    "ended": "カメラ調整は終了しました"
+    "ended": "調整は終了しました"
   },
   "photo": {
     "ended": "写真撮影は終了しました",
     "noShot": "まだ撮影していません",
     "readFailed": "写真を読み込めませんでした"
-  },
-  "resize": {
-    "ended": "サイズ調整は終了しました"
   },
   "pose": {
     "titles": {

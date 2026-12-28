@@ -10,7 +10,7 @@ import type { NavTarget } from '../../../shell/nav';
 import type { GameWheelItem } from '../../../ui/game/GameWheel';
 
 export type CmdActionId =
-  | 'goChat' | 'resize' | 'quiet' | 'quietEnd' | 'hide' | 'show' | 'photo' | 'home' | 'view' | 'roam' | 'actions' | 'stop'
+  | 'goChat' | 'quiet' | 'quietEnd' | 'hide' | 'show' | 'photo' | 'home' | 'view' | 'roam' | 'actions' | 'stop'
   | 'dances' | 'dance' | 'playlist' | 'goMmd' | 'goGenerate' | 'goMocap' | 'playCards' | 'goFeatures' | 'play' | 'poses' | 'gift' | 'pose'
   | 'framing' | 'adjustCamera' | 'quietFor' | 'quietCustom'
   | 'collaborate' | 'stopShare';
@@ -113,7 +113,7 @@ export function quietItems(): CmdItem[] {
   ];
 }
 
-/** Keep the first three full-body shortcuts. In upper-body mode the camera panel also controls size and height. */
+/** The first item opens the one panel of that view: camera, size and height. */
 export function viewItems(s: DesktopState | null): CmdItem[] {
   const t = i18next.t;
   const home: CmdItem = { id: 'home', label: t('surfaces:ring.home'), icon: 'loc', desc: t('surfaces:ring.homeDesc') };
@@ -124,10 +124,9 @@ export function viewItems(s: DesktopState | null): CmdItem[] {
     photo,
   ];
   return [
-    { id: 'resize', label: t('surfaces:ring.resize'), icon: 'tune', desc: t('surfaces:ring.resizeDesc', { key: figureKey() }) },
+    { id: 'adjustCamera', label: t('surfaces:ring.adjustFull'), icon: 'tune', desc: t('surfaces:ring.adjustFullDesc', { key: figureKey() }) },
     home,
     { id: 'roam', label: t('surfaces:ring.roam'), icon: 'sync', desc: t(s?.freeRoam ? 'surfaces:ring.roamOn' : 'surfaces:ring.roamOff'), on: s?.freeRoam === true },
-    { id: 'adjustCamera', label: t('surfaces:ring.adjustCamera'), icon: 'grid', desc: t('surfaces:ring.adjustCameraDesc') },
     photo,
   ];
 }

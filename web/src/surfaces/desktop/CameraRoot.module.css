@@ -13,12 +13,20 @@
   cursor: grabbing;
 }
 
-/* The card's head: the small view cube at the left, 全身 / 近景 and 复位 beside it. */
+/* Wide enough that a pixel of a slider is a small step. */
+section.panel {
+  min-width: 320px;
+  padding-top: 0;
+}
+
+/* The small view cube at the left, 全身 / 近景 and 复位 beside it. */
 .top {
+  composes: head from './DeskPanel.module.css';
   display: flex;
   align-items: center;
   gap: 10px;
-  padding: 0 0 4px 6px;
+  margin: 0 -16px 6px;
+  padding: 16px 8px 2px 16px;
 }
 
 /* The cube in the card's flow at half the character stage's size. */
@@ -33,18 +41,76 @@
   height: 44px;
 }
 
+/* In the middle of the head, which leaves room over the cube for its axis. */
 .presets {
   display: flex;
   flex: 1;
   justify-content: flex-end;
   align-items: center;
   gap: 4px;
+  margin-top: -14px;
 }
 
-/* 半身's 位置与大小 (her box's size and height on the screen), set apart from the camera rows above it. */
+/* 位置与大小 (her size and height on the screen), set apart from the camera rows above it. */
 .group {
   display: flex;
   flex-direction: column;
-  gap: inherit;
-  margin-top: var(--ef-sp-10);
+  margin: 6px -16px 0;
+  padding: 6px 16px 0;
+  border-top: 1px solid rgb(255 255 255 / 0.14);
+}
+
+/* Her standing line while 地面高度 is edited: a dashed paper line across the page. */
+.ground {
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: 0;
+  border-top: 1.5px dashed color-mix(in srgb, var(--ef-paper) 80%, transparent);
+  pointer-events: none;
+}
+
+/* The 角色大小 slider with its marks over it: each mark's figure and a short tick, at the slider's place for it. */
+.scale {
+  position: relative;
+  padding-top: 20px;
+}
+
+/* As wide as the slider's track. */
+.marks {
+  position: absolute;
+  top: 6px;
+  right: 0;
+  left: 0;
+  height: 14px;
+  pointer-events: none;
+}
+
+.marks i {
+  position: absolute;
+  top: 0;
+  /* The knob's centre: it travels inside the track, 19 px (half its width) in from each end. */
+  left: calc((100% - 38px) * var(--at) + 19px);
+  font: 600 var(--ef-fs-caption) / 1 var(--ef-font-num);
+  font-style: normal;
+  color: var(--ef-text-3);
+  translate: -50% 0;
+}
+
+.marks i::after {
+  content: '';
+  position: absolute;
+  top: 13px;
+  left: 50%;
+  width: 1px;
+  height: 8px;
+  background: var(--ef-text-3);
+}
+
+.marks i[data-on] {
+  color: var(--ef-accent);
+}
+
+.marks i[data-on]::after {
+  background: var(--ef-accent);
 }

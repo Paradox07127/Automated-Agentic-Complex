@@ -114,13 +114,16 @@
     "coverWindows": "盖住任务栏",
     "reset": "复位",
     "resetDone": "镜头已复位",
-    "actionFailed": "镜头调整失败：{{reason}}",
-    "title": "调整镜头",
+    "actionFailed": "调整失败：{{reason}}",
     "presets": "预设",
     "yaw": "水平",
     "pitch": "俯仰",
     "zoom": "镜头缩放",
-    "distance": "镜头距离"
+    "distance": "镜头距离",
+    "figure": "角色大小",
+    "ground": "地面高度",
+    "groundHint": "{{ta}}站立水平线距屏幕底边的高度",
+    "standingReset": "已恢复默认"
   },
   "annotate": {
     "close": "关闭标注",
@@ -156,14 +159,6 @@
     "granted": "已允许{{name}}",
     "dragLabel": "拖动 {{app}}",
     "dragFailed": "未能发起拖动，请点击列表下方的 + 手动添加"
-  },
-  "resize": {
-    "size": "角色大小",
-    "title": "调整大小",
-    "ground": "地面高度",
-    "groundHint": "{{ta}}站立水平线距屏幕底边的高度",
-    "restored": "已恢复默认",
-    "actionFailed": "调整失败：{{reason}}"
   },
   "valueBox": {
     "notNumber": "{{label}}没有更改：输入的不是数字。请输入 {{min}}–{{max}} 之间的数字"
@@ -210,8 +205,6 @@
     "goChat": "打开对话",
     "goChatDesc": "在主窗口打开对话页",
     "play": "玩法",
-    "resize": "调整大小",
-    "resizeDesc": "调大小和地面高度；也可按住 {{key}} 在{{ta}}身上滚动滚轮",
     "quietEnd": "结束免打扰",
     "quietEndDesc": "恢复主动交互",
     "quiet": "免打扰",
@@ -240,8 +233,8 @@
     "toFull": "切换到全身",
     "currentFull": "当前为全身",
     "currentBust": "当前为半身",
-    "adjustCamera": "调整镜头",
-    "adjustCameraDesc": "转动、拉近镜头；也可按住鼠标中键在{{ta}}身上拖动",
+    "adjustFull": "调整全身",
+    "adjustFullDesc": "调整大小、地面高度与镜头；也可按住 {{key}} 滚动滚轮，或按住鼠标中键拖动",
     "adjustBust": "调整半身",
     "adjustBustDesc": "调整镜头、头部高度、缩放与离底边高度",
     "roam": "自由活动",

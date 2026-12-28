@@ -4,10 +4,10 @@ import type { Region } from '../../bridge';
 
 type Size = { width: number; height: number };
 
-/** The corner brackets stand this far off her frame. */
-export const BRACKET_OUTSET = 8;
-/** The panel to her frame, over the brackets. */
-const PANEL_GAP = BRACKET_OUTSET + 16;
+/** Room kept round her frame. */
+const FRAME_OUTSET = 8;
+/** The panel to her frame. */
+const PANEL_GAP = FRAME_OUTSET + 16;
 /** The panel to the page's edges. */
 const PAGE_INSET = 12;
 
@@ -22,7 +22,7 @@ export function panelBeside(figure: Region, page: Size, panel: Size): { x: numbe
   if (right <= maxX) return { x: right, y, side: 'right' };
   if (left >= PAGE_INSET) return { x: left, y, side: 'left' };
   if (top >= PAGE_INSET) return { x: clamp(figure.x + figure.width / 2 - panel.width / 2, PAGE_INSET, maxX), y: top, side: 'top' };
-  return page.width - right >= figure.x - BRACKET_OUTSET ? { x: clamp(right, PAGE_INSET, maxX), y, side: 'right' } : { x: clamp(left, PAGE_INSET, maxX), y, side: 'left' };
+  return page.width - right >= figure.x - FRAME_OUTSET ? { x: clamp(right, PAGE_INSET, maxX), y, side: 'right' } : { x: clamp(left, PAGE_INSET, maxX), y, side: 'left' };
 }
 
 /** Centred under `anchor` `gap` below it; at `flipTop` when the page ends first; kept `edge` inside the page. */

@@ -114,13 +114,16 @@
     "coverWindows": "タスクバーに重ねる",
     "reset": "カメラリセット",
     "resetDone": "カメラをリセットしました",
-    "actionFailed": "カメラの調整に失敗しました：{{reason}}",
-    "title": "カメラ調整",
+    "actionFailed": "調整に失敗しました：{{reason}}",
     "presets": "プリセット",
     "yaw": "水平",
     "pitch": "上下",
     "zoom": "カメラズーム",
-    "distance": "カメラ距離"
+    "distance": "カメラ距離",
+    "figure": "オペレーターのサイズ",
+    "ground": "地面の高さ",
+    "groundHint": "オペレーターが立つ位置の画面下端からの高さ",
+    "standingReset": "デフォルトに戻しました"
   },
   "annotate": {
     "close": "注釈を閉じる",
@@ -156,14 +159,6 @@
     "granted": "{{name}}を許可しました",
     "dragLabel": "{{app}} をドラッグ",
     "dragFailed": "ドラッグを開始できませんでした。リスト下の + から手動で追加してください"
-  },
-  "resize": {
-    "size": "オペレーターのサイズ",
-    "title": "サイズ調整",
-    "ground": "地面の高さ",
-    "groundHint": "オペレーターが立つ位置の画面下端からの高さ",
-    "restored": "デフォルトに戻しました",
-    "actionFailed": "調整に失敗しました：{{reason}}"
   },
   "valueBox": {
     "notNumber": "{{label}}は変更されていません：数字ではありません。{{min}}～{{max}} の数字を入力してください"
@@ -210,8 +205,6 @@
     "goChat": "会話を開く",
     "goChatDesc": "メインウィンドウで会話ページを開く",
     "play": "遊ぶ",
-    "resize": "サイズ調整",
-    "resizeDesc": "サイズと地面の高さ。{{key}}＋スクロールでもサイズ変更",
     "quietEnd": "サイレント終了",
     "quietEndDesc": "自発的な交流を再開",
     "quiet": "サイレント",
@@ -240,8 +233,8 @@
     "toFull": "全身に切替",
     "currentFull": "現在は全身表示",
     "currentBust": "現在は上半身表示",
-    "adjustCamera": "カメラ調整",
-    "adjustCameraDesc": "向きと距離。中ボタンのドラッグでも回せます",
+    "adjustFull": "全身を調整",
+    "adjustFullDesc": "サイズ、地面の高さ、カメラを調整。{{key}}＋スクロール、中ボタンのドラッグでも可",
     "adjustBust": "上半身を調整",
     "adjustBustDesc": "カメラ、頭の高さ、拡大率、下端からの高さを調整",
     "roam": "自由行動",

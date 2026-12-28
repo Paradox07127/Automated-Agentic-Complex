@@ -1,4 +1,4 @@
-// What the user does to her with the pointer alone (`camera_gesture`), and 调整镜头's camera mode: her camera, saved to config.json at
+// What the user does to her with the pointer alone (`camera_gesture`), and 调整全身 / 调整半身: her camera, saved to config.json at
 // the end, and in 全身 her size and her standing line, which the placer keeps.
 import { failureReason } from '../../common/agentd.ts';
 import { i18n } from '../../common/i18n.ts';
@@ -11,8 +11,7 @@ import type { CameraGesture, HostLink } from '../renderer/link.ts';
 import { shellPlatform } from '../platform/index.ts';
 import { sendLiveRender } from '../renderer/saved.ts';
 import { ResizeMode } from '../../common/avatar-resize.ts';
-import type { AvatarPlacer } from '../placement/controller.ts';
-import type { CameraOverlayWindow } from './overlay.ts';
+import type { CameraOverlayWindow, StandingTarget } from './overlay.ts';
 import { errorText } from '../../../../../protocol/ui-bridge/values.mts';
 
 export interface CameraPorts {
@@ -25,8 +24,8 @@ export interface CameraPorts {
   restartAvatar(): void;
   /** Her figure's box in C3 global points; null without one. */
   figure(): Box | null;
-  standing(): Pick<AvatarPlacer, 'resizeStart' | 'resizePreview' | 'resizeGround' | 'resizeCommit'>;
-  /** Makes 调整镜头's window on the camera its values go to; null while there is none. */
+  standing(): StandingTarget;
+  /** Makes the 调整全身 / 调整半身 window on the camera its values go to; null while there is none. */
   overlay: ((camera: AvatarCamera) => Pick<CameraOverlayWindow, 'open' | 'begin'>) | null;
   notice(text: string, receipt?: boolean): void;
   log(line: string): void;
@@ -67,7 +66,7 @@ export class AvatarCamera {
     if (!initial) return false;
     this.interrupt();
     const zoom = (link.lastPipeline?.render as { camera?: { closeup_zoom?: unknown } } | undefined)?.camera?.closeup_zoom;
-    this.overlay.begin(visual, initial.value, typeof zoom === 'number' && zoom >= ZOOM[0] && zoom <= ZOOM[1] ? zoom : null, initial.framing);
+    this.overlay.begin(visual, initial.value, typeof zoom === 'number' && zoom >= ZOOM[0] && zoom <= ZOOM[1] ? zoom : null, initial.framing, this.ports.standing());
     return true;
   }
 
@@ -99,6 +98,7 @@ export class AvatarCamera {
       this.resize.set(Math.round(this.resize.scale * 100) / 100);
       this.resize.setGround(Math.round(this.resize.ground));
       this.resize.done();
+      this.resize = null;
     }
     try {
       edit.commit();
@@ -117,11 +117,9 @@ export class AvatarCamera {
       edit.set({ size: edit.value.size! * size, rise: edit.value.rise! + rise / start.height });
       return;
     }
-    this.resize ??= new ResizeMode(start.frame, start.scale, start.ground, start.height, {
-      onScaleChange: (scale) => standing.resizePreview(scale),
-      onGroundChange: (ground) => standing.resizeGround(ground),
-      onCommit: (scale, _frame, ground) => standing.resizeCommit(scale, ground),
-      onFinish: () => { this.resize = null; },
+    this.resize ??= new ResizeMode(start.scale, start.ground, start.height, {
+      onChange: (scale, ground) => standing.resizePreview(scale, ground),
+      onCommit: (scale, ground) => standing.resizeCommit(scale, ground),
     });
     this.resize.set(this.resize.scale * size);
     this.resize.setGround(this.resize.ground + rise);

@@ -43,7 +43,6 @@ export async function runCmdAction(item: RunItem, state: RunState): Promise<void
       case 'hide':
       case 'show':
       case 'photo':
-      case 'resize':
       case 'adjustCamera':
       case 'gift':
         await desktop.action(item.id);

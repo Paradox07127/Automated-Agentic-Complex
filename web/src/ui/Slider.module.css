@@ -54,16 +54,18 @@
   right: 0;
   left: 0;
   height: 4px;
+  border-radius: var(--bar-r, 0);
   background: linear-gradient(90deg, var(--ef-kit-slider-fill) calc(var(--fill-n, 0.5) * 100%), var(--ef-kit-slider-rest) 0);
   pointer-events: none;
 }
 
 .knob {
   position: absolute;
-  top: 7px;
-  left: calc(var(--fill-n, 0.5) * (100% - 38px));
-  width: 38px;
-  height: 6px;
+  top: calc(10px - var(--knob-h, 6px) / 2);
+  left: calc(var(--fill-n, 0.5) * (100% - 38px) + 19px - var(--knob-w, 38px) / 2);
+  width: var(--knob-w, 38px);
+  height: var(--knob-h, 6px);
+  border-radius: var(--knob-r, 0);
   background: var(--ef-kit-slider-handle);
   box-shadow: var(--ef-shadow-kit-handle);
   pointer-events: none;
@@ -99,7 +101,7 @@
 
 .tick {
   position: absolute;
-  top: 14px;
+  top: calc(11px + var(--knob-h, 6px) / 2);
   left: calc(var(--tick-n, 0) * (100% - 38px) + 19px);
   width: 1px;
   height: 6px;

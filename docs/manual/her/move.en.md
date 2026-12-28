@@ -41,9 +41,9 @@ The quick way: hold ⌘ (Alt on Windows) and scroll on her. Her size is saved wh
 
 To set an exact value:
 
-1. Right-click her, choose **Display**, then **Resize**.
+1. Right-click her, choose **Display**, then **Adjust Full Body**.
 2. Drag **Operator Size**, from 50% to 200%. Here you can also set **Ground Height**: raise it and she stands a bit further above the bottom edge of the screen; lower it and her legs go below the edge. Even at the lowest setting her upper body stays visible.
-3. Click **Finish**, or press Return.
+3. Click **Finish**, or press Return. Press Esc or click **Cancel** and her size, height and camera go back to how they were before you opened the panel.
 
 You can also change both in [Settings › Graphics](app:settings/render/look-scale).
 
@@ -67,7 +67,7 @@ Put the pointer on her. Each change is saved when you let go:
 
 With only her upper body on screen, size and height change its own **Scale** and **Bottom Gap**. While she dances full screen, these move [the dance's camera](../character/mmd.en.md) instead.
 
-To put the camera back, right-click her and choose **Reset Camera** in **Display › Adjust Camera**.
+To put the camera back, right-click her and choose **Reset Camera** in **Display › Adjust Full Body**, or **Adjust Upper Body** in upper-body view.
 
 ## Common questions
 

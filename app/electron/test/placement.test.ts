@@ -89,7 +89,7 @@ test('地面高度: saved per character on 完成, told to every new renderer an
   try {
     s.link.hello();
     assert.deepEqual(grounds(), [], 'nothing saved: the renderer keeps its own line');
-    s.p.resizeGround(64);
+    s.p.resizePreview(1, 64);
     assert.deepEqual([grounds(), readState(s.dir).ground], [[64], undefined], 'a live line is not saved');
     s.p.resizeCommit(1, 80);
     assert.deepEqual([grounds(), readState(s.dir).ground], [[80], { aster: 80 }]);

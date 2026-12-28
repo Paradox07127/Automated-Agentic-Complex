@@ -81,15 +81,12 @@
     "danceOff": "Dance is off: turn on “Dance” in Features"
   },
   "camera": {
-    "ended": "Adjust Camera has ended"
+    "ended": "Adjusting has ended"
   },
   "photo": {
     "ended": "Take Photo has ended",
     "noShot": "No photo taken yet",
     "readFailed": "Couldn't read the photo"
-  },
-  "resize": {
-    "ended": "Resizing has ended"
   },
   "pose": {
     "titles": {

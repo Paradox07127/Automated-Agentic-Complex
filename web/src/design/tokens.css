@@ -133,6 +133,7 @@
   --ef-hud-bubble-text: #E2E2E2;
   --ef-hud-bubble-text-2: var(--ef-hud-ink-2);
   --ef-hud-bubble-rim: rgba(255,255,255,.09);
+  --ef-hud-rim: rgba(202,202,202,.38);
   --ef-kit-cap-ink-text: rgba(255,255,255,.78);
   --ef-kit-slider-fill: rgba(255,255,255,.7);
   --ef-kit-slider-rest: rgba(255,255,255,.2);
@@ -299,6 +300,7 @@
   --ef-hud-bubble-text: #1F1F1F;
   --ef-hud-bubble-text-2: #5D5D5B;
   --ef-hud-bubble-rim: rgba(0,0,0,.1);
+  --ef-hud-rim: rgba(0,0,0,.22);
   --ef-kit-cap-ink-text: #5C5C5C;
   --ef-kit-slider-fill: rgba(22,22,22,.7);
   --ef-kit-slider-rest: rgba(22,22,22,.2);

@@ -1,4 +1,4 @@
-/* What the desktop's 拍照, 调整大小, 调整镜头 and grant overlays share. */
+/* What the desktop's 拍照, 调整全身 / 调整半身 and grant overlays share. */
 
 /* An overlay's page over the whole screen; only its parts with data-region take the pointer. */
 .cover {
@@ -7,22 +7,44 @@
   overflow: hidden;
 }
 
-/* A row: the lead with its diamond, then the label, the control taking the rest and the reading at the right on one line;
-   a whole-width control on a second line. */
-.row {
-  display: flex;
-  align-items: stretch;
-  background: linear-gradient(180deg, var(--ef-surface-3), var(--ef-surface-2));
+/* The frame of the game's window over the scene: dark glass, a light line round it and no shadow outside. */
+.frame {
+  --glass: linear-gradient(180deg, rgb(44 44 45 / 0.95), rgb(33 33 34 / 0.92));
+  --rim: inset 0 0 0 1px var(--ef-hud-rim), inset 0 0 0 4px rgb(255 255 255 / 0.04);
+  /* The photo menu's round slider handle. */
+  --knob-w: 32px;
+  --knob-h: 10px;
+  --knob-r: 5px;
+  --bar-r: 2px;
+
+  border-radius: var(--ef-r-10);
+  background: var(--glass);
+  box-shadow: var(--rim);
   color: var(--ef-text-1);
-  box-shadow: inset 0 1px 0 var(--ef-line);
 }
 
-.main {
+@media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
+  .frame {
+    --glass: var(--ef-hud-solid);
+  }
+}
+
+/* A card's head: the photo menu's twill over the chat window's title plate, and the light line under it. */
+.head {
+  border-bottom: 1px solid rgb(255 255 255 / 0.3);
+  border-radius: var(--ef-r-10) var(--ef-r-10) 0 0;
+  background: #3a3a3a;
+  box-shadow: inset 0 0 0 1px var(--ef-hud-rim);
+}
+
+:global(html[data-kit]) .head {
+  background: url('/game-ui/kit/deco_shot_tab_twill.png') center / cover no-repeat #3a3a3a;
+}
+
+/* A row: the label and the reading at the right on one line; a control over the whole width on a second line. */
+.row {
   display: flex;
-  flex: 1;
   flex-direction: column;
-  min-width: 0;
-  padding: 0 8px;
 }
 
 .line {
@@ -32,25 +54,15 @@
   min-height: 32px;
 }
 
+.line:has(+ .below) {
+  min-height: 24px;
+}
+
+/* Its slider's track runs the row's whole width. */
 .below {
-  margin-top: -6px;
-  padding-bottom: 2px;
-}
+  --track-w: 100%;
 
-.lead {
-  display: grid;
-  flex: none;
-  place-items: center;
-  align-self: stretch;
-  width: 20px;
-  background: var(--ef-surface-1);
-}
-
-.lead i {
-  width: 6px;
-  height: 6px;
-  box-shadow: inset 0 0 0 1.5px var(--ef-text-3);
-  transform: rotate(45deg);
+  margin-top: -4px;
 }
 
 .t {
@@ -60,20 +72,14 @@
   font: 500 13px / 1.3 var(--ef-font-sans);
 }
 
-.ctl {
-  position: relative;
-  flex: 1;
-  min-width: 0;
-}
-
-/* The reading as a box to type in: the figures over a line that lights while it has the caret. */
+/* The reading as a box to type in: a line under the figures shows under the pointer and lights while it has the caret. */
 .box {
   display: flex;
   flex: none;
   justify-content: flex-end;
   align-items: baseline;
   min-width: 52px;
-  border-bottom: 1px solid var(--ef-line-strong);
+  border-bottom: 1px solid transparent;
   cursor: text;
 }
 
@@ -103,37 +109,33 @@
   border-bottom: 1px solid var(--ef-accent);
 }
 
-/* One small card beside her: the rows stacked, the foot at the bottom; its backing slab sits to the right and down. No
-   desktop blur: a HUD band dense enough, with a shadow under its words, keeps them legible on a light or a dark desktop. */
+/* One small card beside her: the rows stacked, the foot at the bottom. */
 .panel {
+  composes: frame;
   position: absolute;
   display: flex;
   flex-direction: column;
-  gap: 2px;
   /* 260 px, wider only where a language's words need it; the card measures itself to find its place. */
   min-width: 260px;
   width: max-content;
-  padding: 6px 8px;
-  background: var(--ef-hud-panel);
-  color: var(--ef-text-1);
-  text-shadow: 0 1px 2px color-mix(in srgb, var(--ef-hud-band) 80%, transparent);
-  box-shadow: var(--ef-shadow-card);
+  padding: 10px 16px 12px;
   white-space: nowrap;
 }
 
 /* The row's slider runs its full width; the box at the right is its reading. It adds no width of its own, so the card's
    width comes from its words. */
-:is(.ctl, .below) [data-stub='Slider'] {
+.below [data-stub='Slider'] {
+  display: flex;
   width: 100%;
   contain: inline-size;
 }
 
-:is(.ctl, .below) [data-stub='Slider'] > :last-child {
+.below [data-stub='Slider'] > :last-child {
   display: none;
 }
 
 /* The range input's own width gives way to the row's. */
-:is(.ctl, .below) [data-stub='Slider'] :is(span, input) {
+.below [data-stub='Slider'] :is(span, input) {
   min-width: 0;
 }
 
@@ -142,8 +144,8 @@
   flex-wrap: wrap;
   justify-content: flex-end;
   align-items: center;
-  gap: 6px;
-  padding-top: 4px;
+  gap: 8px;
+  padding-top: 10px;
 }
 
 .foot > :first-child {
@@ -153,7 +155,7 @@
 .note,
 .err {
   margin: 0;
-  padding: var(--ef-sp-2) var(--ef-sp-8);
+  padding-top: var(--ef-sp-8);
   font: var(--ef-t-meta);
   white-space: normal;
   color: var(--ef-text-2);

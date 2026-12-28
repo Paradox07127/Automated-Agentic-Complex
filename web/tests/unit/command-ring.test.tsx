@@ -58,7 +58,7 @@ describe('her wheel', () => {
 
   it('a greyed slot says why and runs nothing; a number runs its slot and closes the wheel', async () => {
     const { action, close, press, wheel } = await wheelOn({ capture: false });
-    await press('5', '5');
+    await press('5', '4');
     expect(wheel().textContent).toContain('当前画面暂不支持截图');
     expect(action).not.toHaveBeenCalled();
     await press('Escape', '4');
@@ -82,6 +82,14 @@ describe('her wheel', () => {
     await press('3');
     expect(action.mock.calls).toEqual([['framing'], ['framing']]);
     expect(notice).toHaveBeenLastCalledWith('已切换为全身', true);
+  });
+
+  it('opens her size, height and camera from one slot in full body', async () => {
+    const { action, press } = await wheelOn({ framing: 'full' });
+    await press('5');
+    expect(screen.getAllByRole('menuitem').map((item) => item.getAttribute('aria-label'))).toEqual(['1 调整全身', '2 重置位置', '3 自由活动', '4 拍照']);
+    await press('1');
+    expect(action.mock.calls).toEqual([['adjustCamera']]);
   });
 
   it('keeps upper-body adjustments, reset and photos reachable without full-body movement controls', async () => {
@@ -189,8 +197,8 @@ describe('her wheel', () => {
       fireEvent.keyDown(document.body, { key: k });
     });
     await flush(async () => void fireEvent.pointerDown(window, { button: 0, clientX: 0, clientY: 100 }));
-    screen.getByRole('menuitem', { name: '4 调整镜头' });
-    await key('4');
+    screen.getByRole('menuitem', { name: '1 调整全身' });
+    await key('1');
     expect(action.mock.calls).toEqual([['adjustCamera']]);
     await open();
     close.mockClear();

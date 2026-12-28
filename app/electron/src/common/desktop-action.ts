@@ -23,7 +23,6 @@ export interface DesktopActionPorts {
   openStack(): void;
   openUnread(): void;
   collaborate?(request: CollaborationAction): Promise<void>;
-  resize(): void;
   photo(): void;
   talk?(phase: PressPhase, page: unknown): void;
   stopPlay?(): void;
@@ -81,7 +80,6 @@ export function desktopAction<P>(ports: DesktopActionPorts): Handler<P> {
       case 'adjustCamera': given(ports.adjustCamera)(); break;
       case 'openStack': ports.openStack(); break;
       case 'openUnread': ports.openUnread(); break;
-      case 'resize': ports.resize(); break;
       case 'photo': ports.photo(); break;
       case 'resetPosition': await ports.resetPosition(); break;
       case 'quit': ports.quit(); break;

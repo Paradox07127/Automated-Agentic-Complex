@@ -1694,7 +1694,6 @@ function startDesktop(): void {
       look: () => { void context?.look(); },
       setHidden: (hidden) => { setAvatarHidden(hidden); },
       resetPosition: menus.resetPosition,
-      resize: () => { overlays.resize?.begin(); },
       photo: () => { overlays.photo?.begin(); },
       adjustCamera: () => { camera.camera.begin(); },
       quit: () => app.quit(),
@@ -1864,7 +1863,7 @@ void app.whenReady().then(async () => {
     supervisor.start();
     helper.start();
     placer.start();
-    overlays.start({ placer, avatar: hostLink, captureDir: CAPTURE_DIR, live: () => live, helper, agentd: agentdClient, log: companionLog,
+    overlays.start({ avatar: hostLink, captureDir: CAPTURE_DIR, live: () => live, helper, agentd: agentdClient, log: companionLog,
       acting: targets => collaboration.makeWay(targets),
       dance: { enabled: () => !stopping && !hostLink.hidden, bar: () => readObject().desktop_dance_bar !== false, onHer: () => hovered(0), volume: danceVolume, setVolume: (volume) => {
         saveSettings(configPath, { dance_volume: volume });

@@ -1,4 +1,4 @@
-// The overlay windows over the desktop: 调整镜头, 调整大小, 拍照, her annotations, 桌面打牌, the dance player's strip and lyrics, the downloads and 拖进系统设置.
+// The overlay windows over the desktop: 调整全身 / 调整半身, 拍照, her annotations, 桌面打牌, the dance player's strip and lyrics, the downloads and 拖进系统设置.
 import { app, type BrowserWindow, clipboard, ClipboardItem, nativeImage, type Rectangle, screen, shell } from 'electron';
 import { readFileSync } from 'node:fs';
 import { basename, join } from 'node:path';
@@ -20,8 +20,6 @@ import { DownloadsOverlayWindow } from './downloads-overlay.ts';
 import { GrantGuide, settingsWindowFrom } from './grant/guide.ts';
 import type { OverlayOptions } from './interactive-overlay.ts';
 import { readGrant } from './ops/permissions.ts';
-import type { AvatarPlacer } from './placement/controller.ts';
-import { ResizeOverlayWindow } from './placement/resize-overlay.ts';
 import { type Overlay, privacyListsTakeDrops, traits } from './platform/index.ts';
 import type { LiveStream } from './stream/live.ts';
 import { matchPage } from './stream/page-surface.ts';
@@ -38,7 +36,6 @@ interface OverlaysOptions extends Pick<Required<OverlayOptions>, 'toDip' | 'from
 }
 
 export class Overlays {
-  resize: ResizeOverlayWindow | null = null;
   photo: PhotoOverlayWindow | null = null;
   annotation: AnnotationOverlayWindow | null = null;
   cards: CardsOverlayWindow | null = null;
@@ -65,10 +62,9 @@ export class Overlays {
     return this.camera = new CameraOverlayWindow(this.ports('camera', 'camera', { presses: this.o.mouseDowns, camera }));
   }
 
-  start(p: { placer: AvatarPlacer; avatar: PhotoTarget; captureDir: string; captureSaved(file: string): void; live(): LiveStream | null; helper: HelperPort;
+  start(p: { avatar: PhotoTarget; captureDir: string; captureSaved(file: string): void; live(): LiveStream | null; helper: HelperPort;
     acting(targets: Rectangle[]): void; dance: { enabled(): boolean; bar(): boolean; onHer(): boolean; volume(): number; setVolume(volume: number): void }; downloads: { quiet(): boolean; cancel(id: string): Promise<void>; close(): void; openMain(route: string): void }; agentd: Pick<AgentdApi, 'request'>; log(line: string): void }): void {
     const presses = this.o.mouseDowns;
-    this.resize = new ResizeOverlayWindow(this.ports('resize', 'resize', { presses, target: p.placer }));
     this.photo = new PhotoOverlayWindow(this.ports('photo', 'camera', {
       presses, link: p.avatar, captureDir: p.captureDir, captureSaved: p.captureSaved,
       copyCapture: async (file: string) => {
@@ -126,6 +122,6 @@ export class Overlays {
   }
 
   stop(): void {
-    for (const overlay of [this.camera, this.resize, this.photo, this.annotation, this.cards, this.dance, this.downloads, this.grant]) overlay?.stop();
+    for (const overlay of [this.camera, this.photo, this.annotation, this.cards, this.dance, this.downloads, this.grant]) overlay?.stop();
   }
 }

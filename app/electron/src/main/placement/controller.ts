@@ -132,9 +132,9 @@ export class AvatarPlacer {
     return start && { ...start, ground: this.ground ?? 0, height: start.visible.h / this.o.unitAt(middle(start.visible)) };
   }
 
-  resizeGround(ground: number, done?: (result: GroundResult) => void): void {
+  private setLine(ground: number, done?: (result: GroundResult) => void): void {
     this.ground = ground;
-    this.sendGround(ground, done);
+    this.sendGround({ ground }, done);
     this.tellGround();
   }
 
@@ -142,7 +142,7 @@ export class AvatarPlacer {
   setGround(ground: number): Promise<GroundResult> | null {
     const line = this.groundLine();
     if (!line) return null;
-    const result = new Promise<GroundResult>((resolve) => this.resizeGround(Math.min(Math.max(ground, line.min), line.max), resolve));
+    const result = new Promise<GroundResult>((resolve) => this.setLine(Math.min(Math.max(ground, line.min), line.max), resolve));
     this.saveGround();
     return result;
   }
@@ -163,8 +163,11 @@ export class AvatarPlacer {
     if (character !== null) saveGround(this.o.supportDir, character, this.ground ?? 0);
   }
 
-  resizePreview(scale: number): void {
-    this.o.link.sendSetPlacement({ scale });
+  /** In one message: of two in a frame the Mac's renderer takes only the newer. */
+  resizePreview(scale: number, ground: number): void {
+    this.ground = ground;
+    this.sendGround({ scale, ground });
+    this.tellGround();
   }
 
   followResize(listener: ((foot: { x: number; y: number }) => void) | null): void {
@@ -172,13 +175,11 @@ export class AvatarPlacer {
   }
 
   resizeCommit(scale: number, ground: number): void {
-    this.resizePreview(scale);
-    if (ground !== (this.ground ?? 0)) this.resizeGround(ground);
-    else this.ground = ground;
+    this.resizePreview(scale, ground);
     this.saveGround();
   }
 
-  private sendGround(ground: number, done?: (result: GroundResult) => void): void {
+  private sendGround(line: { scale?: number; ground: number }, done?: (result: GroundResult) => void): void {
     this.finishGround?.('superseded');
     let cancel: (() => void) | undefined, retries = 0;
     const finish = (result: GroundResult) => {
@@ -188,7 +189,7 @@ export class AvatarPlacer {
     };
     this.finishGround = finish;
     const send = () => {
-      const sent = this.o.link.sendSetPlacement({ ground }, (r) => {
+      const sent = this.o.link.sendSetPlacement(line, (r) => {
         if (this.finishGround !== finish) return;
         if (!r.ok && (r.reason === 'busy' || r.reason === 'unsupported') && retries++ < GROUND_TRIES) {
           cancel = afterSeconds(GROUND_RETRY, send);
@@ -241,7 +242,7 @@ export class AvatarPlacer {
       // A new renderer stands her on the bottom until it is told her saved line.
       const character = this.o.link.currentCharacter;
       this.ground = character === null ? null : readGround(this.o.supportDir, character);
-      if (this.ground !== null) this.sendGround(this.ground);
+      if (this.ground !== null) this.sendGround({ ground: this.ground });
       this.linked = true;
       this.syncVisibility();
       const late = this.placeAtHello;
@@ -291,7 +292,7 @@ export class AvatarPlacer {
         const character = this.o.link.currentCharacter;
         const saved = character === null ? null : readGround(this.o.supportDir, character);
         if (saved !== null || this.ground !== null) {
-          this.resizeGround(saved ?? 0);
+          this.setLine(saved ?? 0);
         }
         break;
       }

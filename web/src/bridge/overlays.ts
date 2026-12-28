@@ -4,8 +4,16 @@ import type { GrantGuideState } from '../../../protocol/ui-bridge/shell.mts';
 import type { Region } from './desktop';
 import type { Unsubscribe } from './protocol';
 
-// `camera.*`: the 调整镜头 overlay.
+// `camera.*`: the 调整全身 / 调整半身 overlay.
 export type { CameraValue };
+
+/** Her size and where she stands in 全身. */
+export interface Standing {
+  /** 1 is 100 %, 0.5 at least. */
+  scale: number;
+  /** Her standing line's height above the bottom of the visible frame, in page points; below it under 0. */
+  ground: number;
+}
 
 export interface CameraOverlayState {
   /** The receiving area over her, in page points. */
@@ -17,10 +25,14 @@ export interface CameraOverlayState {
   closeup: boolean;
   /** config.json `framing`: bust has 视场角 and no 全身 or 近景. */
   framing: 'full' | 'bust';
+  /** Null in bust, whose size and height are in `value`. `minGround`: the lowest the shell lets her line go at her size;
+   *  `maxPercent`: her largest size, in whole percent. */
+  standing: (Standing & { minGround: number; maxPercent: number }) | null;
 }
 
-/** 全身, 近景, 复位, 完成 and leaving without saving; bust takes no `fullBody` or `closeup`. */
-export type CameraAction = 'fullBody' | 'closeup' | 'reset' | 'commit' | 'cancel';
+/** 全身, 近景, 复位 (the camera), 恢复默认 (her size and line), 完成, and leaving with everything as it was; bust takes no `fullBody`,
+ *  `closeup` or `resetStanding`, and its `reset` is every row's. */
+export type CameraAction = 'fullBody' | 'closeup' | 'reset' | 'resetStanding' | 'commit' | 'cancel';
 
 export interface CameraOps {
   /** The current state first, then each change. */
@@ -34,33 +46,9 @@ export interface CameraOps {
   magnify(magnification: number): Promise<void>;
   /** Puts the given fields live, each kept in its range; a field the framing does not have is ignored. */
   set(v: Partial<CameraValue>): Promise<void>;
+  /** Puts her size or her line live, each kept in its limits; not in bust. */
+  stand(v: Partial<Standing>): Promise<void>;
   act(action: CameraAction): Promise<void>;
-}
-
-// `resize.*`: the 调整大小 overlay.
-export interface ResizeOverlayState {
-  /** Her frame in page points. */
-  frame: Region;
-  scale: number;
-  /** Her standing line's height above the bottom of the visible frame, in page points; below it under 0. */
-  ground: number;
-  /** The lowest the shell lets that line go at her size. */
-  minGround: number;
-  /** The largest size, in whole percent, the shell shows her at. */
-  maxPercent: number;
-}
-
-/** 恢复默认, 完成 and leaving without saving. */
-export type ResizeAction = 'restoreDefault' | 'done' | 'cancel';
-
-export interface ResizeOps {
-  /** The current state first, then each change. */
-  onState(cb: (s: ResizeOverlayState) => void): Unsubscribe;
-  /** Her size, kept in 0.5–2 and below what her screen holds. */
-  set(scale: number): Promise<void>;
-  /** Her standing line's height above the bottom of the visible frame, in page points, kept from `minGround` to a third of the frame. */
-  setGround(px: number): Promise<void>;
-  act(action: ResizeAction): Promise<void>;
 }
 
 // `photo.*`: the 拍照 overlay.

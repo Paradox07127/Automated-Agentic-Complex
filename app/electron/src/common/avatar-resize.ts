@@ -1,9 +1,6 @@
-// 调整大小's resize mode: one uniform scale with her foot's midpoint fixed, and the height of her standing line. Rects are in
-// the placement space (y up).
+// Her size and the height of her standing line while 调整全身 or a gesture edits them. Rects are in the placement space (y up).
 import { placementBox } from './desktop-anchor.ts';
-import { type AvatarPlacement, contains, type Point, type Rect, sameRect, type ScreenInfo, screenUnderFoot } from './placement.ts';
-
-type ResizePhase = 'editing' | 'committed' | 'cancelled';
+import { type AvatarPlacement, contains, type Point, type Rect, type ScreenInfo, screenUnderFoot } from './placement.ts';
 
 const SCALE_MIN = 0.5;
 export const SCALE_MAX = 2;
@@ -25,36 +22,25 @@ export function groundLimits(visibleHeight: number, scale: number): { min: numbe
 const clampScale = (s: number) => Math.min(Math.max(s, SCALE_MIN), SCALE_MAX);
 
 interface ResizeCallbacks {
-  /** Live scale and frame while editing; also the entry values on a cancel that undoes a change. */
-  onScaleChange(scale: number, frame: Rect): void;
-  /** Live standing line while editing; also the entry one on a cancel that undoes a change. */
-  onGroundChange(ground: number): void;
-  /** Final scale, frame and standing line, once, on 完成. */
-  onCommit(scale: number, frame: Rect, ground: number): void;
-  /** After 完成 or a cancel. */
-  onFinish(): void;
+  /** Both, live while editing; also the entry ones on a cancel that undoes a change. */
+  onChange(scale: number, ground: number): void;
+  /** The final ones, on 完成. */
+  onCommit(scale: number, ground: number): void;
 }
 
 export class ResizeMode {
-  private readonly entry: { scale: number; frame: Rect; ground: number };
+  private readonly entry: { scale: number; ground: number };
   private readonly visibleHeight: number;
-  /** Her size at scale 1. */
-  private readonly base: { w: number; h: number };
   scale: number;
-  frame: Rect;
   ground: number;
-  phase: ResizePhase = 'editing';
   private readonly c: ResizeCallbacks;
 
-  /** `frame` is her rect at `scale`; `ground` her standing line above the bottom of a visible frame `visibleHeight` high. */
-  constructor(frame: Rect, scale: number, ground: number, visibleHeight: number, callbacks: ResizeCallbacks) {
-    const s = clampScale(scale);
-    this.scale = s;
-    this.frame = frame;
+  /** `ground`: her standing line above the bottom of a visible frame `visibleHeight` high. */
+  constructor(scale: number, ground: number, visibleHeight: number, callbacks: ResizeCallbacks) {
     this.visibleHeight = visibleHeight;
-    this.ground = this.clampGround(ground);
-    this.entry = { scale: s, frame, ground: this.ground };
-    this.base = { w: frame.w / s, h: frame.h / s };
+    this.scale = clampScale(scale);
+    this.ground = this.clampGround(ground, this.scale);
+    this.entry = { scale: this.scale, ground: this.ground };
     this.c = callbacks;
   }
 
@@ -63,55 +49,30 @@ export class ResizeMode {
     return groundLimits(this.visibleHeight, this.scale).min;
   }
 
-  /** The 大小 row: `scale` kept in 0.5–2, anchored at the foot's midpoint. */
-  set(scale: number): void {
-    if (this.phase !== 'editing') return;
-    const s = clampScale(scale), w = this.base.w * s, h = this.base.h * s;
-    const frame = { x: this.frame.x + (this.frame.w - w) / 2, y: this.frame.y, w, h };
-    if (s !== this.scale || !sameRect(frame, this.frame)) {
-      this.scale = s;
-      this.frame = frame;
-      this.c.onScaleChange(s, frame);
-    }
-    this.setGround(this.ground);
-  }
+  /** The 角色大小 row: `scale` kept in 0.5–2. */
+  set(scale: number): void { this.apply(scale, this.ground); }
 
   /** The 地面高度 row: `ground` kept within its limits. */
-  setGround(ground: number): void {
-    if (this.phase !== 'editing') return;
-    const g = this.clampGround(ground);
-    if (g === this.ground) return;
+  setGround(ground: number): void { this.apply(this.scale, ground); }
+
+  /** 恢复默认: back to 100 % and the line to the bottom of the visible frame. */
+  restoreDefault(): void { this.apply(DEFAULT_SCALE, DEFAULT_GROUND); }
+
+  done(): void { this.c.onCommit(this.scale, this.ground); }
+
+  /** Back to the entry scale and line. */
+  cancel(): void { this.apply(this.entry.scale, this.entry.ground); }
+
+  private apply(scale: number, ground: number): void {
+    const s = clampScale(scale), g = this.clampGround(ground, s);
+    if (s === this.scale && g === this.ground) return;
+    this.scale = s;
     this.ground = g;
-    this.c.onGroundChange(g);
+    this.c.onChange(s, g);
   }
 
-  /** 恢复默认: back to 100 % anchored at the foot's midpoint, and the line to the bottom of the visible frame; stays in resize mode. */
-  restoreDefault(): void {
-    this.set(DEFAULT_SCALE);
-    this.setGround(DEFAULT_GROUND);
-  }
-
-  /** 完成 or Return. */
-  done(): void {
-    if (this.phase !== 'editing') return;
-    this.phase = 'committed';
-    this.c.onCommit(this.scale, this.frame, this.ground);
-    this.c.onFinish();
-  }
-
-  /** Esc or a press outside: back to the entry scale and line, no commit. */
-  cancel(): void {
-    if (this.phase !== 'editing') return;
-    const { scale, frame, ground } = this.entry, resized = scale !== this.scale || !sameRect(frame, this.frame), moved = ground !== this.ground;
-    Object.assign(this, this.entry);
-    this.phase = 'cancelled';
-    if (resized) this.c.onScaleChange(this.scale, this.frame);
-    if (moved) this.c.onGroundChange(this.ground);
-    this.c.onFinish();
-  }
-
-  private clampGround(g: number): number {
-    const { min, max } = groundLimits(this.visibleHeight, this.scale);
+  private clampGround(g: number, scale: number): number {
+    const { min, max } = groundLimits(this.visibleHeight, scale);
     return Math.min(Math.max(g, min), max);
   }
 }

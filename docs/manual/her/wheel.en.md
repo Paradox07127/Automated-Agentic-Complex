@@ -23,7 +23,7 @@ Counting clockwise from the top:
 | 2 | DND › | See below. Becomes **End DND** while it is on |
 | 3 | To Upper Body / To Full Body | Switches directly to the named view. Point to the slot to see the current view in the center |
 | 4 | Hide | Makes her disappear. For how to call her back, see [Show or hide her](hide.en.md). Becomes **Show** while she is hidden |
-| 5 | Display › | In full-body view, choose Resize, Reset Spot, Free Roam, Adjust Camera or Take Photo. In upper-body view, choose Adjust Upper Body, Reset Spot or Take Photo |
+| 5 | Display › | In full-body view, choose Adjust Full Body, Reset Spot, Free Roam or Take Photo. In upper-body view, choose Adjust Upper Body, Reset Spot or Take Photo |
 | 6 | Open Chat | Opens the Chat page in the main window. This slot is missing when **AI Chat** is off |
 | 7 | Give Gift | Plays her gift-receiving motion, then she says a line. Grey when the Operator has no such motion |
 | 8 | Play › | Motion Generation, Video Motion Capture, Cards and Collaborate, each only when on, then **More Features**. While you collaborate this slot is **Stop collaborating** |

@@ -1,20 +1,24 @@
-// 调整镜头's window over the screen under her foot. Esc and a press outside the regions cancel; Return reaches the page, whose
-// number boxes keep their own. Frames are in the placement space (y up) unless named DIP.
+// The 调整全身 / 调整半身 window over the screen under her foot: her camera, and in 全身 her size and her standing line. Esc and a
+// press outside the regions cancel; Return reaches the page, whose number boxes keep their own. Frames are in the placement space
+// (y up) unless named DIP.
 import { i18n } from '../../common/i18n.ts';
 import { BridgeFailure } from '../../common/bridge.ts';
 import type { Box } from '../../common/c3.ts';
 import type { CameraValue } from '../../../../../protocol/ui-bridge/desktop.mts';
+import { ResizeMode, SCALE_MAX } from '../../common/avatar-resize.ts';
 import { cameraArea, CameraMode, type Framing } from '../../common/camera-model.ts';
 import { placementToCss } from '../../common/desktop-layout.ts';
-import type { ScreenInfo } from '../../common/placement.ts';
+import type { Point, Rect, ScreenInfo } from '../../common/placement.ts';
 import { PushSource } from '../../common/push.ts';
-import { finite, InteractiveOverlay, type OverlayOptions, type Region } from '../interactive-overlay.ts';
+import { finite, InteractiveOverlay, type OverlayOptions } from '../interactive-overlay.ts';
 import { watch } from '../ops/events.ts';
+import type { AvatarPlacer } from '../placement/controller.ts';
 import type { AvatarCamera } from './gesture.ts';
 import { asObject } from '../../../../../protocol/ui-bridge/values.mts';
 import type { PageOps } from '../ops/context.ts';
 
 export type CameraTarget = Pick<AvatarCamera, 'live' | 'cancelled' | 'commit'>;
+export type StandingTarget = Pick<AvatarPlacer, 'resizeStart' | 'resizePreview' | 'resizeCommit' | 'followResize'>;
 
 interface CameraOverlayOptions extends OverlayOptions {
   /** The connected displays, the main one first. */
@@ -22,8 +26,8 @@ interface CameraOverlayOptions extends OverlayOptions {
   camera: CameraTarget;
 }
 
-const ACTIONS = ['fullBody', 'closeup', 'reset', 'commit', 'cancel'] as const;
-/** 半身 has no 全身 or 近景. */
+const ACTIONS = ['fullBody', 'closeup', 'reset', 'resetStanding', 'commit', 'cancel'] as const;
+/** 半身 has no 全身 or 近景, and its size and height are among its camera's. */
 const BUST_ACTIONS: readonly (typeof ACTIONS)[number][] = ['reset', 'commit', 'cancel'];
 /** What `camera.set` may name: numbers, and `cover` a boolean. */
 const FIELDS: readonly (keyof CameraValue)[] = ['yaw', 'pitch', 'zoom', 'distance', 'fov', 'head', 'size', 'rise', 'cover'];
@@ -31,21 +35,29 @@ const FIELDS: readonly (keyof CameraValue)[] = ['yaw', 'pitch', 'zoom', 'distanc
 export class CameraOverlayWindow extends InteractiveOverlay<CameraOverlayOptions> {
   readonly states = new PushSource('state');
   private mode: CameraMode | null = null;
-  private area: Region | null = null;
+  /** Null in 半身. */
+  private standing: ResizeMode | null = null;
+  private target: StandingTarget | null = null;
+  /** Her figure when the panel opened, with her foot and size then, and her foot now. */
+  private from: { visual: Rect; foot: Point; scale: number } | null = null;
+  private foot: Point = { x: 0, y: 0 };
 
   get open(): boolean { return this.mode !== null; }
 
   protected get dragging(): boolean { return this.mode?.dragging === true; }
 
   /** `visual`: her box in C3 global points; `closeupZoom`: null until the host reports one. */
-  begin(visual: Box, value: CameraValue, closeupZoom: number | null, framing: Framing): void {
+  begin(visual: Box, value: CameraValue, closeupZoom: number | null, framing: Framing, target: StandingTarget): void {
     if (this.mode) return;
-    const screen = this.underFoot(visual, this.o.screens());
-    if (!screen) return;
+    const start = framing === 'full' ? target.resizeStart() : null;
+    if (framing === 'full' && !start) return;
+    const visible = start?.visible ?? this.underFoot(visual, this.o.screens())?.visibleFrame;
+    if (!visible) return;
     const win = this.window();
-    const visible = this.visible = screen.visibleFrame;
-    const k = this.scale(visible);
-    this.area = cameraArea(placementToCss(this.o.fromC3(visual), k), placementToCss(visible, k));
+    this.visible = visible;
+    const { x, y, w } = start?.frame ?? { x: 0, y: 0, w: 0 };
+    this.foot = { x: x + w / 2, y };
+    this.from = { visual: this.o.fromC3(visual), foot: this.foot, scale: start?.scale ?? 1 };
     this.mode = new CameraMode(value, closeupZoom, {
       onChange: (v) => {
         this.o.camera.live(v);
@@ -55,6 +67,20 @@ export class CameraOverlayWindow extends InteractiveOverlay<CameraOverlayOptions
       onCancel: () => this.o.camera.cancelled(),
       onFinish: () => this.end(),
     }, framing);
+    if (start) {
+      this.target = target;
+      this.standing = new ResizeMode(start.scale, start.ground, start.height, {
+        onChange: (scale, ground) => {
+          target.resizePreview(scale, ground);
+          this.push();
+        },
+        onCommit: (scale, ground) => target.resizeCommit(scale, ground),
+      });
+      target.followResize((foot) => {
+        this.foot = foot;
+        this.push();
+      });
+    }
     this.push();
     this.show(win, visible);
   }
@@ -95,27 +121,49 @@ export class CameraOverlayWindow extends InteractiveOverlay<CameraOverlayOptions
         editing().set(o as Partial<CameraValue>);
         return null;
       },
+      'camera.stand': ([fields]) => {
+        const o = asObject(fields), mode = editing();
+        if (!this.standing || !o || !Object.entries(o).every(([k, v]) => (k === 'scale' || k === 'ground') && finite(v))) {
+          throw new BridgeFailure('invalid_args', `{scale, ground}: finite, each optional; not in ${mode.framing === 'bust' ? 'this' : 'bust'} framing`);
+        }
+        if (o.scale !== undefined) this.standing.set(o.scale as number);
+        if (o.ground !== undefined) this.standing.setGround(o.ground as number);
+        return null;
+      },
       'camera.act': ([name]) => {
-        const actions: readonly unknown[] = this.mode?.framing === 'bust' ? BUST_ACTIONS : ACTIONS;
+        const mode = editing(), standing = this.standing, actions: readonly unknown[] = standing ? ACTIONS : BUST_ACTIONS;
         if (!actions.includes(name)) throw new BridgeFailure('invalid_args', actions.join(' | '));
-        editing()[name as (typeof ACTIONS)[number]]();
+        const action = name as (typeof ACTIONS)[number];
+        if (action === 'resetStanding') standing!.restoreDefault();
+        else if (action === 'cancel') this.cancel();
+        else mode[action]();
+        // A camera that was not saved threw: her size waits for the next 完成 too.
+        if (action === 'commit') standing?.done();
         return null;
       },
     };
   }
 
   protected cancel(): void {
+    this.standing?.cancel();
     this.mode?.cancel();
   }
 
   private push(): void {
-    const m = this.mode;
-    if (!m || !this.area) return;
-    this.states.send({ area: this.area, value: m.value, editing: true, closeup: m.closeupZoom !== null, framing: m.framing });
+    const { mode: m, from, visible, standing, foot } = this;
+    if (!m || !from || !visible) return;
+    // Her box grows from her foot and goes with it.
+    const grown = (standing?.scale ?? from.scale) / from.scale, k = this.scale(visible), { visual } = from;
+    const box = { x: foot.x + (visual.x - from.foot.x) * grown, y: foot.y + (visual.y - from.foot.y) * grown, w: visual.w * grown, h: visual.h * grown };
+    this.states.send({ area: cameraArea(placementToCss(box, k), placementToCss(visible, k)), value: m.value, editing: true, closeup: m.closeupZoom !== null,
+      framing: m.framing, standing: standing && { scale: standing.scale, ground: standing.ground, minGround: standing.groundMin, maxPercent: SCALE_MAX * 100 } });
   }
 
   protected end(): void {
     this.mode = null;
+    this.standing = null;
+    this.target?.followResize(null);
+    this.target = null;
     this.release();
   }
 }

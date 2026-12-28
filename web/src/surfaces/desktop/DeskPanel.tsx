@@ -19,23 +19,16 @@ export function useAdjustmentKeys(cancel: () => void, apply: () => void) {
   }, []);
 }
 
-/** A dark row: the label, the control and the reading at the right; `below`, a control that needs the row's whole width, goes on a
- *  second line. */
-export function DeskRow({ label, value, below, children, ...rest }: { label: string; value?: ReactNode; below?: ReactNode; children?: ReactNode }
+/** A row: the label and the reading at the right; `below`, a control over the row's whole width, goes on a second line. */
+export function DeskRow({ label, value, below, ...rest }: { label: string; value?: ReactNode; below?: ReactNode }
   & Omit<HTMLAttributes<HTMLDivElement>, 'children'>) {
   return (
     <div {...rest} className={styles.row}>
-      <span className={styles.lead} aria-hidden="true">
-        <i />
-      </span>
-      <div className={styles.main}>
-        <div className={styles.line}>
-          <span className={styles.t}>{label}</span>
-          {children && <div className={styles.ctl}>{children}</div>}
-          {value}
-        </div>
-        {below && <div className={styles.below}>{below}</div>}
+      <div className={styles.line}>
+        <span className={styles.t}>{label}</span>
+        {value}
       </div>
+      {below && <div className={styles.below}>{below}</div>}
     </div>
   );
 }

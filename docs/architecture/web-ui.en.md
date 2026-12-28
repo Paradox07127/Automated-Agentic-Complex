@@ -358,9 +358,9 @@ Native loads each desktop panel by its hash: `stack.html#/<name>`. The `ROOTS` t
 
 #### `camera`
 
-- Does: Adjust Camera. Drag, scroll or pinch over her; the panel has a view cube, presets, the “Horizontal”, “Vertical” and “Camera Zoom” sliders (upper body has its own rows), and “Cancel” and “Finish”.
+- Does: Adjust Full Body / Adjust Upper Body. Drag, scroll or pinch over her; the panel has a view cube, presets, the “Horizontal”, “Vertical” and “Camera Zoom” sliders, then “Operator Size” and “Ground Height” with their own “Reset to Default” (upper body has its own rows), and “Cancel” and “Finish”. “Cancel” undoes every change since it opened.
 - Entry: `stack.html#/camera`, `CameraRoot.tsx`.
-- Data: bridge `camera.*`, `camera.onState`. It does not call agentd.
+- Data: bridge `camera.*`, `camera.onState`; the layout is in `resizeLayout.ts`. It does not call agentd.
 - Tests: unit `camera-overlay`.
 
 #### `cards`
@@ -425,13 +425,6 @@ Native loads each desktop panel by its hash: `stack.html#/<name>`. The `ROOTS` t
 - Entry: `stack.html#/photo`, `PhotoRoot.tsx`.
 - Data: bridge `photo.onState`, `photo.capture`, `photo.copy`, `photo.reveal`, `photo.close`. It does not call agentd.
 - Tests: unit `photo-overlay`.
-
-#### `resize`
-
-- Does: Resize. Brackets around her, and a card with the “Operator Size” and “Ground Height” sliders and “Reset to Default”, “Cancel” and “Finish”.
-- Entry: `stack.html#/resize`, `ResizeRoot.tsx`.
-- Data: bridge `resize.*`, `resize.onState`; the layout is in `resizeLayout.ts`.
-- Tests: unit `resize-overlay`.
 
 #### `title`
 
