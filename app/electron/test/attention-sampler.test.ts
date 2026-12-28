@@ -113,6 +113,23 @@ function setup(o: { helper?: Record<string, Answer>; post?: () => Promise<number
   };
 }
 
+test('an app that comes to the front before its window opens has the window by the next beat', async () => {
+  let front: Record<string, unknown> = { pid: 702, name: 'TextEdit', app_id: 'com.apple.TextEdit', window: null };
+  const t = setup({ aware: false, helper: { 'attention.sample': (p) => ok(sampleResult(p.signals_only ? { front: null } : { front })) } });
+  t.sampler.agentd(true);
+  await t.debounce();
+  // The first answer has the window read once more.
+  await t.second();
+  await t.debounce();
+  assert.equal(t.sampler.lastSample?.front?.windowId, null);
+  front = sampleResult().front as Record<string, unknown>;
+  await t.second();
+  assert.equal(t.sampler.lastSample?.front?.windowId, 640);
+  const reads = t.requests.length;
+  await t.second();
+  assert.equal(t.requests.slice(reads).find(([op]) => op === 'attention.sample')?.[1].signals_only, true);
+});
+
 test('secure input the helper does not know is asked once more; only a known false sends the front window\'s title or reads as off', async () => {
   const wrong: string[] = [];
   for (const { answers, known } of SECURE_READINGS) {

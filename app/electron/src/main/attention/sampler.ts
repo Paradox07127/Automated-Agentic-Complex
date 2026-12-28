@@ -459,7 +459,9 @@ export class AttentionSampler {
     mainHeight: number | null; videoRect: Rect | null; full: boolean } | null> {
     const generation = this.beatGeneration, revision = this.workspaceRevision;
     const sensesInput = this.ports.sensesInput();
-    const full = this.workspaceDirty || this.workspaceSample === null || (aware && !this.workspaceTitled);
+    const known = this.workspaceSample;
+    // An app can come to the front before its window opens, and nothing tells when it does.
+    const full = this.workspaceDirty || known === null || (known.front !== null && !known.front.window) || (aware && !this.workspaceTitled);
     if (full) this.workspaceDirty = false;
     const mediaNeeded = this.ports.media() && !this.paused;
     if (!mediaNeeded) this.mediaSample = null;
