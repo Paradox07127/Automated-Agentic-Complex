@@ -61,9 +61,10 @@ const importedDesk = async (id: string): Promise<Desk> => {
 const openEngine = () => navigate({ page: 'settings', group: 'kernel' });
 
 const copied = (c: FileChoice) => {
-  if (c.look) return { look: true };
+  const materials = c.materials ? { materials: true } : {};
+  if (c.look) return { look: true, ...materials };
   const copy = (['persona', 'voice'] as const).filter((part) => c[part]);
-  return copy.length > 0 ? { copy } : {};
+  return { ...(copy.length > 0 ? { copy } : {}), ...materials };
 };
 const convert = (task: string, index: number, c: FileChoice): Promise<ModelImportResult> =>
   converting(task, () => getBridge().character.import({ step: 'start', task, index, as: 'model', name: c.name.trim(), base: c.base, ...copied(c) }));

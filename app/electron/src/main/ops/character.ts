@@ -703,7 +703,7 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
   }
 
   /** Converts the model while the page may still switch her, then holds her and installs the package made of it. `more`: whether
-   *  `base` wears it as a look, and what of hers a new character starts with. */
+   *  `base` wears it as a look, what of hers a new character starts with, and whether its clothes take her materials. */
   async function importModel(library: string, conversion: Conversion, name: string, base: string,
     from: { source: string; member: string; more: string[] } | { rebuild: string }): Promise<Json> {
     const signal = AbortSignal.any([conversion.stop.signal, quitting.signal]);
@@ -765,6 +765,7 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
         const name = rebuild?.name ?? motionTitle(request.name), base = motionID(request.base);
         if (name === null || base === null) return null;
         const more = request.look === true ? ['--worn'] : ['persona', 'voice'].filter((part) => Array.isArray(request.copy) && request.copy.includes(part)).map((part) => `--copy=${part}`);
+        if (request.materials === true) more.push('--materials');
         return stoppable(task, (conversion) => importModel(dirname(catalog), conversion, name, base,
           rebuild ? { rebuild: rebuild.id } : { source: file.path, member: file.held.model!.member as string, more }));
       }

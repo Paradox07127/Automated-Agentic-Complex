@@ -20,8 +20,8 @@ const MODEL: HeldModel = {
   format: 'vrm1', members: ['box.vrm'], member: 'box.vrm',
   info: { name: '方块', author: '示例作者', version: null, comment: null, license: {}, mayChange: true, thumbnail: null },
   body: { bones: true, missing: [], expressions: 3, eyes: true, swings: false }, leftOut: [], missingTextures: [], triangles: 12, bytes: 1024,
-  bases: [{ id: 'si', name: '祀', usable: false, reason: 'outdated', lacks: [], voice: true }, { id: 'cedar', name: '陈千语', usable: true, reason: null, lacks: [], voice: false },
-    { id: 'birch', name: '佩丽卡', usable: true, reason: null, lacks: [], voice: true }], base: 'cedar',
+  bases: [{ id: 'si', name: '祀', usable: false, reason: 'outdated', lacks: [], voice: true, materials: true }, { id: 'cedar', name: '陈千语', usable: true, reason: null, lacks: [], voice: false, materials: false },
+    { id: 'birch', name: '佩丽卡', usable: true, reason: null, lacks: [], voice: true, materials: true }], base: 'cedar',
 };
 const held = (more: Partial<HeldFile> = {}): HeldFile => ({ index: 0, file: 'box.vrm', kind: 'model', also: [], model: MODEL, error: null, ...more });
 
@@ -98,6 +98,33 @@ it('asks whether a model is a new character or a look, then whose; a new one sta
   await press(key('导入'));
   expect(calls).toHaveBeenLastCalledWith({ ...start, base: 'birch', look: true });
   await waitFor(() => expect(toast).toHaveBeenCalledWith('「方块」已导入，换成佩丽卡后可以在「外观」里穿上'));
+});
+
+it('takes the clothes\' materials from her only when ticked, for a new character and a look, and only from one that has them', async () => {
+  const { calls } = await open(held());
+  const start = { step: 'start', task: 't1', index: 0, as: 'model', name: '方块' };
+  const mine = (name: string) => screen.getByRole('switch', { name: `使用${name}的衣服材质` });
+  const choose = async (field: string, name: string) => {
+    await press(screen.getByRole('button', { name: field }));
+    await press(screen.getByRole('option', { name }));
+  };
+  expect(mine('陈千语').getAttribute('aria-disabled')).toBe('true');
+  await choose('动作和光照取自', '佩丽卡');
+  expect(mine('佩丽卡').getAttribute('aria-checked')).toBe('false');
+  await press(mine('佩丽卡'));
+  await press(screen.getByRole('radio', { name: '外观' }));
+  expect(mine('佩丽卡').getAttribute('aria-checked')).toBe('true');
+  await press(key('导入'));
+  expect(calls).toHaveBeenLastCalledWith({ ...start, base: 'birch', look: true, materials: true });
+});
+
+it('drops the choice of her materials with a change to one that has none', async () => {
+  const { calls } = await open(held({ model: { ...MODEL, base: 'birch' } }));
+  await press(screen.getByRole('switch', { name: '使用佩丽卡的衣服材质' }));
+  await press(screen.getByRole('button', { name: '动作和光照取自' }));
+  await press(screen.getByRole('option', { name: '陈千语' }));
+  await press(key('导入'));
+  expect(calls).toHaveBeenLastCalledWith({ step: 'start', task: 't1', index: 0, as: 'model', name: '方块', base: 'cedar' });
 });
 
 it('puts a model dropped on 外观 on her at once; it can be made again and deleted there', async () => {

@@ -51,6 +51,8 @@ class Part:
     # [(mesh index, triangle mask, sheet mask)]
     pieces: list = field(default_factory=list)
     textures: dict = field(default_factory=dict)
+    # painted()'s, of the base's cloth whose material it takes.
+    lent: tuple | None = None
 
 
 def borrowed(source):
@@ -71,6 +73,24 @@ def borrowed(source):
     if found:best = min(found, key=lambda d: rank('cloth', d)); out['cut'] = best['mesh'], both(best)
     elif 'cloth' in out:out['cut'] = out['cloth']
     return out
+
+
+def painted(source, kind, name):
+    """(mesh, whether its draws show both sides) of the base's largest cloth that is painted with the texture `name` and drawn as a part of
+    `kind` is; None without one."""
+    if kind not in ('cloth', 'cut', 'emit', 'glass'):return None
+    def fits(d):
+        used = {n: r for r in d['resources'] for n in r['names']}
+        return '_BaseMap' in used and used['_BaseMap'].get('texture', {}).get('name', '').lower() == name.lower() and (kind != 'emit' or '_EmissionMap' in used)
+    found = [d for d in source['draws'] if d['pass_name'] == 'ForwardLit' and d['mesh'].startswith('S_actor_') and '_cloth_' in d['mesh'] and (d['queue'] >= SEE_THROUGH) == (kind == 'glass') and fits(d)]
+    if not found:return None
+    best = max(found, key=lambda d: (kind == 'cut' and d['queue'] == cutout.CLIPPED, d['index_count'])); return best['mesh'], best['native_state']['fields']['culling'] == 0
+
+
+def lends(source, model, decisions):
+    """Whether the base has a material for a piece of the model's cloth."""
+    worn = {(KINDS[k], game.name) for d in decisions if (game := model.materials[model.meshes[d.mesh].material].game) for k in np.unique(d.kinds)}
+    return any(painted(source, *piece) for piece in worn)
 
 
 def texture(pixels, color, holes=None):
@@ -156,9 +176,9 @@ def levels(model, materials, decisions):
     return skin, pale, max(190., float(np.percentile(cloth, 96))) if len(cloth) else 255.
 
 
-def textures(material, kind, skin, pale, white, shade=None, made=None, bake=texture, toned=False):
+def textures(material, kind, skin, pale, white, shade=None, made=None, bake=texture, toned=False, lent=False):
     """Slot name -> TextureBlob of one part; skin, pale, white: levels(); shade: the (height, width) picture of its occlusion.
-    toned: its colours are the game's already."""
+    toned: its colours are the game's already; lent: it takes a material of the base's, which keeps its own maps where the model has none."""
     if made is None:made = {}
     shade = np.full((4, 4), 255, np.float32) if shade is None else np.ascontiguousarray(shade, np.float32)
     # Materials of this model share decoded maps. Only the skin's colour and the cloth's gloss carry the part's shade.
@@ -199,7 +219,8 @@ def textures(material, kind, skin, pale, white, shade=None, made=None, bake=text
             pixels = np.dstack((cloth, alpha)) if kind == 'cut' else cloth
         made[base] = bake(pixels, True, 3 if kind == 'cut' else None)
     out['_BaseMap'] = made[base]
-    if kind == 'hair':
+    if lent:out = {'_BaseMap': made[base]}
+    elif kind == 'hair':
         out['_MetallicGlossMap'] = solid((0, 200, 248, SECOND_HIGHLIGHT))
         key = 'mask', source
         if key not in made:
@@ -238,8 +259,9 @@ def painted_hair():
     return {'_LineMap': solid((36, 36, 36, 255)), '_MetallicGlossMap': solid((0, 53, 248, SECOND_HIGHLIGHT))}
 
 
-def parts(model, decisions, shade=lambda part: None):
-    """The model's Parts in the order they are drawn; lifts the see-through layers off the face."""
+def parts(model, decisions, shade=lambda part: None, source=None):
+    """The model's Parts in the order they are drawn; lifts the see-through layers off the face. source: the base's manifest, to take its cloth's
+    materials for what is painted with their textures."""
     materials = settled(model); measured = levels(model, materials, decisions); out, made = {}, {}
     model.decisions = model.settled = None
     # A game character's face is on a model that wears the game's textures, renamed as those of its clothes may be.
@@ -256,7 +278,10 @@ def parts(model, decisions, shade=lambda part: None):
         if pending is not None:pending.result()
         pending = encoder.submit(texture, pixels, color, holes); return pending
     with ThreadPoolExecutor(1) as encoder:
-        for part in out.values():part.textures = textures(materials[part.material], part.kind, *measured, shade(part), made, bake, toned)
+        for part in out.values():
+            game = model.materials[part.material].game
+            if source is not None and game:part.lent = painted(source, part.kind, game.name)
+            lent = part.lent is not None; part.textures = textures(materials[part.material], part.kind, *measured, shade(part), made, bake, toned or lent, lent)
     for part in out.values():
         for slot, blob in part.textures.items():
             if isinstance(blob, Future):part.textures[slot] = blob.result()

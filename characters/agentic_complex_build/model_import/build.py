@@ -142,16 +142,18 @@ def split(chosen, model, bound):
 def add_meshes(work, model, fit, chosen, faces, conditions):
     """(the clones' names, [(part, its clone, the index file of its draws)], for each of these the triangles before its back sides, in
     order, the segments of what conditions draw). conditions: material -> its settings' values. faces: mesh index -> (rig nodes, weights) of the meshes the face bones move."""
-    borrowed, smooth = kit.borrowed(work.source), smooth_normals(model); missing = {p.kind for p in chosen}-set(borrowed); need(not missing, 'unsupported_base:no_'+'_'.join(sorted(missing)))
+    borrowed, smooth = kit.borrowed(work.source), smooth_normals(model); missing = {p.kind for p in chosen if p.lent is None}-set(borrowed); need(not missing, 'unsupported_base:no_'+'_'.join(sorted(missing)))
+    def lent(p):return p.lent or borrowed[p.kind]
+    meshes = dict.fromkeys(b[0] for b in (*borrowed.values(), *(p.lent for p in chosen if p.lent)))
     bound = {i: held(*faces[i] if i in faces else fit.bound(m)) for i, m in enumerate(model.meshes)}; ids = {n['source_id']: n['index'] for n in fit.nodes if n.get('source_id')}
     for m in work.palette['meshes']:
-        if m['mesh'] not in {b[0] for b in borrowed.values()}:continue
+        if m['mesh'] not in meshes:continue
         for b in m['bones']:b['bindpose_row_major'] = bindpose(fit, ids[b['source_transform_id']])
     bones = import_outfit.rig_bones(work.rig); chosen = split(chosen, model, bound); clones, names, drawn, fronts = [], [], [], []
-    for mesh in dict.fromkeys(b[0] for b in borrowed.values()):
-        mine = [p for p in chosen if borrowed[p.kind][0] == mesh]
+    for mesh in meshes:
+        mine = [p for p in chosen if lent(p)[0] == mesh]
         if not mine:continue
-        built = [part_mesh(p, model, fit, bound, borrowed[p.kind][1], smooth) for p in mine]
+        built = [part_mesh(p, model, fit, bound, lent(p)[1], smooth) for p in mine]
         result = import_outfit.eff_geometry(mesh, [(p.name, g) for p, (g, *_) in zip(mine, built)], work.source, work.palette, work.read_blob, work.rig_ids, bones)
         slots = import_outfit.material_variants(work.source, mesh)
         for group, p, (_, extra, _) in zip(result.replacement.groups, mine, built):
@@ -293,16 +295,17 @@ def move_clips(work, fit, before, contacts):
     work.write(name, manifest); work.write(manifest['rig']['file'], dict(work.rig, nodes=fit.rest))
 
 
-def write(base, model, character, name, card, out, version='1.0.0', lore=None, voice=None, worn=False, tell=lambda stage: None):
+def write(base, model, character, name, card, out, version='1.0.0', lore=None, voice=None, worn=False, materials=False, tell=lambda stage: None):
     """Write the package of `model` from the Package `base` to the file `out`; returns the report: what each piece was taken for, and why.
-    lore: its lore file's content, None for none; voice: the voice component of `base` it speaks with; worn: it is a look of `base`, not a character of its own."""
+    lore: its lore file's content, None for none; voice: the voice component of `base` it speaks with; worn: it is a look of `base`, not a character of its own;
+    materials: its cloth takes the materials of `base`'s that is painted with the same textures."""
     tell('textures'); chains.grow(model); decisions = parts.decide(model)
     with tempfile.TemporaryDirectory(prefix='model-import-') as folder:
         work = Copy(package_copy.overlay_stage(base, Path(folder)/'stage')); entry = work.entry
         slots = read_json(work.root/'animation/humanoid.json')['bones']
         index = {n['path']: n['index'] for n in work.rig['nodes']}
         need(not any('/model_' in p for p in index), 'unsupported_base:imported')
-        fit = skeleton.Fit(work.rig['nodes'], {s: index[p] for s, p in slots.items()}, model); chosen = kit.parts(model, decisions, shade.Shade(model, fit, decisions))
+        fit = skeleton.Fit(work.rig['nodes'], {s: index[p] for s, p in slots.items()}, model); chosen = kit.parts(model, decisions, shade.Shade(model, fit, decisions), work.source if materials else None)
         own = fit.rest[len(fit.nodes):]; work.rig = dict(work.rig, nodes=fit.nodes+own); work.rig_ids.update(n['source_id'] for n in own)
         # The face pose the player starts every frame from; face.fit has the last word on it.
         by_id = {n['source_id']: n['index'] for n in fit.nodes if n.get('source_id')}

@@ -864,6 +864,8 @@
     "asNew": "新角色",
     "asLook": "外观",
     "copy": {
+      "materials": "使用{{name}}的衣服材质",
+      "noMaterials": "这个模型的衣服贴图和{{name}}的对不上",
       "persona": "复制{{name}}的设定",
       "voice": "复制{{name}}的语音",
       "noVoice": "{{name}}没有语音"

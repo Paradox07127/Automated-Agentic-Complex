@@ -884,6 +884,8 @@
     "asNew": "New Operator",
     "asLook": "Appearance",
     "copy": {
+      "materials": "Use {{name}}’s Clothing Materials",
+      "noMaterials": "This model’s clothing textures do not match {{name}}’s",
       "persona": "Copy {{name}}’s Persona",
       "voice": "Copy {{name}}’s Voice",
       "noVoice": "{{name}} has no voice"

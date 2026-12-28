@@ -151,6 +151,8 @@ export interface ModelBase {
   lacks: string[];
   /** She has a voice of her own, which a new character can take. */
   voice: boolean;
+  /** She has materials for clothes painted with the model's textures. */
+  materials: boolean;
 }
 
 /** A 3D model file as model_tool inspect read it; `thumbnail` is a data URL. */
@@ -216,9 +218,9 @@ export type CharacterOps = ImportStateOps & {
   /** Installs the packages `items` of an inspection, in turn, an installed one replaced only where `replace`; the import events
    *  title each `第 i/N 个：名字`. */
   import(request: { step: 'start'; task: string; items: { index: number; replace: boolean }[] }): Promise<PackageInstallResult>;
-  /** Makes a character of the model `index`, with what of `base` is in `copy`, or with `look` a look that `base` wears; outside the switch.
+  /** Makes a character of the model `index`, with what of `base` is in `copy`, or with `look` a look that `base` wears; with `materials` its clothes take hers; outside the switch.
    *  A rebuild keeps its name and what it is. */
-  import(request: { step: 'start'; task: string; index: number; as: 'model'; name: string; base: string; look?: boolean; copy?: ('persona' | 'voice')[] }): Promise<ModelImportResult>;
+  import(request: { step: 'start'; task: string; index: number; as: 'model'; name: string; base: string; look?: boolean; copy?: ('persona' | 'voice')[]; materials?: boolean }): Promise<ModelImportResult>;
   /** Asks for the music of the motion `index` and answers its name. */
   import(request: { step: 'music'; task: string; index: number }): Promise<{ ok: true; bgm: string } | Refused>;
   /** Adds the motion (of a file with several, those of `takes`), with its music when `music`, or the appearance to the current character; `character_changed` when she is not `character`. */

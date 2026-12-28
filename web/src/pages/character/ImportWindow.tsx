@@ -21,8 +21,8 @@ export type Held = Pick<Extract<ImportInspection, { ok: true }>, 'task' | 'files
 export type Readable = Exclude<PackageCandidate, { error: string }>;
 
 /** What the user set for one file: `as` the kind it is imported as; for a model its name, whether it is a look
- *  of the character `base` or a new one with her motions and light, what else of hers that one starts with, and whether they said they may use one whose author forbids changes; for a motion its music and, of a file with several, the ticked ones. */
-export interface FileChoice { as: HeldKind | null; name: string; look: boolean; base: string; persona: boolean; voice: boolean; mine: boolean; bgm: string | null; takes: number[] }
+ *  of the character `base` or a new one with her motions and light, what else of hers that one starts with, whether its clothes take her materials, and whether they said they may use one whose author forbids changes; for a motion its music and, of a file with several, the ticked ones. */
+export interface FileChoice { as: HeldKind | null; name: string; look: boolean; base: string; persona: boolean; voice: boolean; materials: boolean; mine: boolean; bgm: string | null; takes: number[] }
 export interface Choices { replace: Record<number, boolean>; files: Record<number, FileChoice> }
 
 export interface ImportPlan {
@@ -51,6 +51,7 @@ export const firstChoice = (f: HeldFile, look = false): FileChoice => ({
   base: f.model?.base ?? '',
   persona: false,
   voice: false,
+  materials: false,
   mine: false,
   bgm: f.bgm ?? null,
   takes: f.takes?.map((x) => x.index) ?? [],
@@ -329,7 +330,10 @@ function ModelView({ file, model, choice, onChoice, onMember, reading, rebuild }
         {read && !(rebuild !== null && choice.look) && (model.bases?.length ? (
           <div className={styles.pick}>
             <span aria-hidden="true" data-alt={t(choice.look ? 'importer.fields.base' : 'importer.fields.wearer')}>{t(choice.look ? 'importer.fields.wearer' : 'importer.fields.base')}</span>
-            <Select label={t(choice.look ? 'importer.fields.wearer' : 'importer.fields.base')} value={choice.base} disabled={reading} options={baseOptions(model.bases)} onChange={(to) => onChoice({ base: to, voice: choice.voice && model.bases!.some((b) => b.id === to && b.voice) })} />
+            <Select label={t(choice.look ? 'importer.fields.wearer' : 'importer.fields.base')} value={choice.base} disabled={reading} options={baseOptions(model.bases)} onChange={(id) => {
+              const to = model.bases!.find((b) => b.id === id)!;
+              onChoice({ base: id, voice: choice.voice && to.voice, materials: choice.materials && to.materials });
+            }} />
           </div>
         ) : (
           <div className={styles.ask} data-tone="warn">
@@ -341,12 +345,12 @@ function ModelView({ file, model, choice, onChoice, onMember, reading, rebuild }
             <p>{noBase()}</p>
           </div>
         ) : null}
-        {read && asked && !choice.look && base?.usable && (['persona', 'voice'] as const).map((part) => {
-          const label = t(`importer.copy.${part}`, { name: base.name }), none = part === 'voice' && !base.voice;
+        {read && asked && base?.usable && (choice.look ? ['materials'] as const : ['materials', 'persona', 'voice'] as const).map((part) => {
+          const label = t(`importer.copy.${part}`, { name: base.name }), none = part !== 'persona' && !base[part];
           return (
             <div key={part} className={styles.pick}>
               <span aria-hidden="true">{label}</span>
-              <Switch checked={choice[part] && !none} label={label} disabled={none} disabledReason={t('importer.copy.noVoice', { name: base.name })} onChange={(on) => onChoice({ [part]: on })} />
+              <Switch checked={choice[part] && !none} label={label} disabled={none} disabledReason={t(part === 'materials' ? 'importer.copy.noMaterials' : 'importer.copy.noVoice', { name: base.name })} onChange={(on) => onChoice({ [part]: on })} />
             </div>
           );
         })}

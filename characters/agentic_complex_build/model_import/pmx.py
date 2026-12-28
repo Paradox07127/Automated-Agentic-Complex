@@ -561,7 +561,7 @@ def material(file, i, decoded, errors, left_out):
     name, diffuse, ambient, both, texture, corners, outlined, shine = file.materials[i]; pixels = game = None
     if texture >= 0 and corners and diffuse[3] > 0:
         left_out += [errors.pop(k) for k in (texture, *((texture, slot) for slot in MAPS)) if k in errors]; pixels = decoded.get(texture)
-        if found := GAME.search(file.textures[texture]):game = Painted(found[2].lower(), {slot: decoded[texture, slot] for slot in MAPS if (texture, slot) in decoded})
+        if found := GAME.search(file.textures[texture]):game = Painted(found[1]+'D', found[2].lower(), {slot: decoded[texture, slot] for slot in MAPS if (texture, slot) in decoded})
     shown = np.clip(diffuse[:3]*LIGHT+ambient, 0, 1); alpha = float(np.clip(diffuse[3], 0, 1))
     return Material(name, pixels, np.append(linear(shown), alpha), True, 0., 1., None, None, None, np.zeros(3), 'blend' if alpha < 1 else 'opaque', CUTOFF, i, both, outlined, shine, game)
 

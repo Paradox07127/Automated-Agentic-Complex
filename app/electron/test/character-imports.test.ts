@@ -856,11 +856,12 @@ over('a model comes in as a look of the character it names, or as a new one with
   catalog(f, ['si']);
   f.tool = (_script, args) => done(args[0] === 'inspect' ? modelLine() : args[0] === 'install' ? { revision: 2, ids: ['si'] }
     : { ok: true, character: 'user_box', name: 'Box', package: arg(args, '--out'), model: '/m', left_out: [] });
-  for (const more of [{ look: true }, { copy: ['voice'] }, {}]) {
+  for (const more of [{ look: true }, { copy: ['voice'] }, {}, { materials: true }, { look: true, materials: true }]) {
     const { task } = await f.import({ step: 'inspect' }, ['/Box.vrm']);
     assert.equal((await f.import({ step: 'start', task, index: 0, as: 'model', name: 'Box', base: 'si', ...more })).ok, true);
   }
-  assert.deepEqual(f.ran('build').map((t) => t.filter((a) => a === '--worn' || a.startsWith('--copy'))), [['--worn'], ['--copy=voice'], []]);
+  assert.deepEqual(f.ran('build').map((t) => t.filter((a) => a === '--worn' || a === '--materials' || a.startsWith('--copy'))),
+    [['--worn'], ['--copy=voice'], [], ['--materials'], ['--worn', '--materials']]);
 });
 
 over('a rebuilt model installs once no switch is under way, cannot be cancelled then, replaces her and has her load it', async (f) => {

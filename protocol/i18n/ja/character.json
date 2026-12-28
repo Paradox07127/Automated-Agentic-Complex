@@ -864,6 +864,8 @@
     "asNew": "新しいオペレーター",
     "asLook": "外見",
     "copy": {
+      "materials": "{{name}} の衣装の質感を使う",
+      "noMaterials": "このモデルの衣装テクスチャは {{name}} のものと一致しません",
       "persona": "{{name}} の設定をコピー",
       "voice": "{{name}} の音声をコピー",
       "noVoice": "{{name}} には音声がありません"

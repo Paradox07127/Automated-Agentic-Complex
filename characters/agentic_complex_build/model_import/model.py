@@ -20,6 +20,8 @@ class Bone:
 @dataclass
 class Painted:
     """What the game's own artists painted."""
+    # The colour's own name.
+    name: str
     # face, body, hair, iris or cloth.
     part: str
     # The shader's name of a map -> its pixels as the shader reads them.

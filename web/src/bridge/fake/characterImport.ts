@@ -35,9 +35,9 @@ const PACKAGES: PackageCandidate[] = [
 ];
 
 const BASES: ModelBase[] = [
-  { id: 'si', name: '祀', usable: true, reason: null, lacks: [], voice: true },
-  { id: 'voice_a', name: '佩丽卡', usable: true, reason: null, lacks: [], voice: false },
-  { id: 'cedar', name: '陈千语', usable: false, reason: 'no_material', lacks: ['glass', 'overlay'], voice: true },
+  { id: 'si', name: '祀', usable: true, reason: null, lacks: [], voice: true, materials: true },
+  { id: 'voice_a', name: '佩丽卡', usable: true, reason: null, lacks: [], voice: false, materials: false },
+  { id: 'cedar', name: '陈千语', usable: false, reason: 'no_material', lacks: ['glass', 'overlay'], voice: true, materials: false },
 ];
 const VRM: HeldModel = {
   format: 'vrm1', members: ['clip.vrm'], member: 'clip.vrm',

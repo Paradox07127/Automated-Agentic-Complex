@@ -131,30 +131,33 @@ def about(files, member):
     return "vrm1" if modern else "vrm0", read(bare, dict(meta=meta, humanoid=dict(humanBones={}))).info
 
 
-def kinds(model):
-    parts = content_module("model_import.parts")
-    return {parts.KINDS[kind] for decision in parts.decide(model) for kind in set(decision.kinds.tolist())}
+def pieces(model):
+    """(what each piece of model was taken for, the kinds of piece it has)."""
+    parts = content_module("model_import.parts"); decisions = parts.decide(model)
+    return decisions, {parts.KINDS[kind] for decision in decisions for kind in set(decision.kinds.tolist())}
 
 
-def lent(package):
-    """(why package cannot be a base, else None; the kinds of piece it has shaders for; its number of motions)."""
-    if own_model(package.document): return "imported", set(), 0
-    if not package.render_enabled: return "no_body", set(), 0
+def lent(package, model=None, decisions=()):
+    """(why package cannot be a base, else None; the kinds of piece it has shaders for; its number of motions; whether it has
+    materials for model's cloth)."""
+    if own_model(package.document): return "imported", set(), 0, False
+    if not package.render_enabled: return "no_body", set(), 0, False
     source, manifest = (read_json(package.resolve(package.native_entry[key])) for key in ("source", "actor_archive"))
-    return None, set(content_module("model_import.kit").borrowed(source)), len(manifest["clips"])
+    kit = content_module("model_import.kit")
+    return None, set(kit.borrowed(source)), len(manifest["clips"]), model is not None and kit.lends(source, model, decisions)
 
 
-def bases(library, wanted, current):
+def bases(library, wanted, current, model=None, decisions=()):
     snapshot = library.snapshot(); rows, motions = [], {}
     for entry in snapshot["characters"]:
         if "worn_by" in entry: continue
-        name, lacks, voice = entry["id"], [], False
+        name, lacks, voice, materials = entry["id"], [], False, False
         try:
             package = Package(library.root / entry["package"]); name, voice = package.name, package.voice_enabled
-            reason, lends, motions[entry["id"]] = lent(package)
+            reason, lends, motions[entry["id"]], materials = lent(package, model, decisions)
             lacks = sorted(wanted - lends) if reason is None else []
         except BAD_PACKAGE as error: reason = "outdated" if str(error) == OTHER_VERSION else "damaged"
-        rows.append(dict(id=entry["id"], name=name, usable=reason is None and not lacks, reason=reason or ("no_material" if lacks else None), lacks=lacks, voice=voice))
+        rows.append(dict(id=entry["id"], name=name, usable=reason is None and not lacks, reason=reason or ("no_material" if lacks else None), lacks=lacks, voice=voice, materials=materials))
     usable = [row["id"] for row in rows if row["usable"]]; current = current or snapshot.get("default_character")
     return rows, current if current in usable else max(usable, key=motions.get, default=None)
 
@@ -220,14 +223,14 @@ def inspected(args, folder):
                members=sorted({member, *held.models[:ITEMS - 1]}), member=member,
                info=dict(name=None, author=None, version=None, comment=None, license={}, may_change=None, thumbnail=None),
                body=dict(bones=False, missing=[], expressions=0, eyes=False, swings=False), left_out=[], missing_textures=[], triangles=0, bytes=held.bytes)
-    model, info, wanted, files = None, None, set(), opened(path)
+    model, info, wanted, decisions, files = None, None, set(), (), opened(path)
     if out["format"] == "vrm":
         try: out["format"], info = about(files, member)
         except BAD_FILE: pass
     try:
         model = load(files, member); info = model.info
         content_module("model_import.chains").grow(model)
-        wanted = kinds(model)
+        decisions, wanted = pieces(model)
     except (Failure, ValueError) as error:
         code, detail = failure(error); out["error"] = dict(code=code, detail=detail[:TEXT])
         if code == "unsupported_model:missing_bone": out["body"]["missing"] = detail.split(",")
@@ -244,7 +247,7 @@ def inspected(args, folder):
         if info.thumbnail is not None and len(info.thumbnail) <= MAX_PICTURE:
             picture = folder / ("thumbnail.png" if info.thumbnail.startswith(b"\x89PNG") else "thumbnail.jpg"); picture.write_bytes(info.thumbnail)
             out["info"]["thumbnail"] = plain_path(picture)
-    out["bases"], out["base"] = bases(Library(args.library), wanted, args.character)
+    out["bases"], out["base"] = bases(Library(args.library), wanted, args.character, model, decisions)
     return out
 
 
@@ -267,16 +270,16 @@ def named(card, name):
     return dict(card, name=name, **({"i18n": {code: {key: value for key, value in said.items() if key != "name"} for code, said in card["i18n"].items()}} if "i18n" in card else {}))
 
 
-def convert(library, args, folder, source, member, name, base, character, version, worn, copies, replaces=None):
+def convert(library, args, folder, source, member, name, base, character, version, worn, copies, materials, replaces=None):
     progress = Progress().span(STAGES); progress("read", 0)
     if args.out.exists(): fail("output_already_exists", args.out)
     installed = library.package(base)
     if installed is None: fail("missing_base", base)
-    package = Package(installed.path); reason, lends, _ = lent(package)
+    package = Package(installed.path); reason, lends, *_ = lent(package)
     if reason is not None: fail("unsupported_base:" + reason, base)
     keep = folder / "model"; keep.mkdir()
     files = opened(source); model = load(files, member)
-    content_module("model_import.chains").grow(model); lacks = kinds(model) - lends
+    content_module("model_import.chains").grow(model); lacks = pieces(model)[1] - lends
     if lacks: fail("unsupported_base:no_material", ",".join(sorted(lacks)))
     # Every file the model took; its names may be none a directory of this system can hold.
     with zipfile.ZipFile(keep / SOURCE, "w") as archive:
@@ -284,11 +287,11 @@ def convert(library, args, folder, source, member, name, base, character, versio
     part = folder / ("package" + SUFFIX)
     card, lore = (package.card(), read_json(package.resolve(package.lore_ref))) if "persona" in copies else (CARD, None)
     report = content_module("model_import.build").write(package, model, character, name, named(card, name), part, version=version, lore=lore,
-                                                        voice=package.components.get("voice") if "voice" in copies else None, worn=worn,
+                                                        voice=package.components.get("voice") if "voice" in copies else None, worn=worn, materials=materials,
                                                         tell=lambda stage: progress(stage, 0))
     Package(part)
     write_json(keep / "imports.json", dict(schema=SCHEMA, name=name, member=member, base=dict(id=package.id, version=package.version),
-                                           author=model.info.author, license=model.info.license, may_change=model.info.may_change, version=version, replaces=replaces, worn=worn, copies=copies,
+                                           author=model.info.author, license=model.info.license, may_change=model.info.may_change, version=version, replaces=replaces, worn=worn, copies=copies, materials=materials,
                                            created_at=now()))
     args.out.parent.mkdir(parents=True, exist_ok=True)
     # Another run may have written it since.
@@ -311,7 +314,7 @@ def run_build(args):
     with working(args.scratch) as folder:
         held = holds(args.source, args.member)
         if held.kind != "model": fail("unsupported_model:member", args.member or args.source.name)
-        return convert(library, args, folder, args.source, held.member, name, args.base, args.id or new_id(library, name), args.version, args.worn, args.copy)
+        return convert(library, args, folder, args.source, held.member, name, args.base, args.id or new_id(library, name), args.version, args.worn, args.copy, args.materials)
 
 
 def run_rebuild(args):
@@ -323,7 +326,7 @@ def run_rebuild(args):
     major, minor, patch = version_key(installed["version"])
     with working(args.scratch) as folder:
         return convert(library, args, folder, index.parent / SOURCE, kept["member"], kept["name"], args.base or kept["base"]["id"],
-                       args.character, "%d.%d.%d" % (major, minor, patch + 1), kept.get("worn", False), kept.get("copies", []), installed["package"])
+                       args.character, "%d.%d.%d" % (major, minor, patch + 1), kept.get("worn", False), kept.get("copies", []), kept.get("materials", False), installed["package"])
 
 
 def main(argv=None):
@@ -343,6 +346,7 @@ def main(argv=None):
             sub.add_argument("--name", required=True); sub.add_argument("--id"); sub.add_argument("--version", default="1.0.0")
             sub.add_argument("--worn", action="store_true", help="a look of the base, not a character of its own")
             sub.add_argument("--copy", action="append", default=[], choices=COPIES, help="take the base's persona and lore, or its voice, too")
+            sub.add_argument("--materials", action="store_true", help="draw cloth painted with the base's textures with the base's materials")
     args = parser.parse_args(argv)
     done, failed = threading.Event(), None
     threading.Thread(target=watch, args=(SECONDS[args.command], done), daemon=True).start()

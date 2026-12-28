@@ -36,9 +36,10 @@ class ModelToolTests(unittest.TestCase):
         written = mock.patch.object(model_tool.content_module("model_import.build"), "write", self.write)
         written.start(); self.addCleanup(written.stop)
 
-    def write(self, base, model, character, name, card, out, version, lore, voice, worn, tell):
+    def write(self, base, model, character, name, card, out, version, lore, voice, worn, materials, tell):
         """build.write's package in miniature: motion_fixture's body with the card, lore, name, voice and origin it was given."""
         from test_vmd_import import authored_rig
+        self.materials = materials
         for stage in ("textures", "motions", "package"): tell(stage)
         with tempfile.TemporaryDirectory() as folder:
             tree = Path(folder) / "tree"; motion_fixture(tree, character, rig=authored_rig())
@@ -177,6 +178,21 @@ class ModelToolTests(unittest.TestCase):
         again = self.built("rebuild", "both", out="again.acchar")
         self.library.install(again["package"], replace=True, model=again["model"]); package = self.library.package("both")
         self.assertEqual((package.card()["identity"], package.components.get("voice")), ("a real fixture", voice))
+
+    def test_a_model_takes_her_bases_materials_only_when_asked(self):
+        self.base()
+        for args, wanted in (((), False), (("--materials",), True), (("--materials", "--worn"), True)):
+            made = self.built("build", self.vrm(), "--base", "base", "--name", "Box", *args, out="made%d%d.acchar" % (wanted, len(args)))
+            self.assertEqual(self.materials, wanted)
+        self.library.install(made["package"], model=made["model"])
+        self.built("rebuild", "box", out="again.acchar"); self.assertTrue(self.materials)
+
+    def test_an_inspection_tells_whose_materials_fit_the_models_cloth(self):
+        self.base(); self.base("other")
+        kit = model_tool.content_module("model_import.kit")
+        with mock.patch.object(kit, "lends", lambda source, model, decisions: source["draws"][0]["mesh"].startswith("S_actor_other")):
+            code, result = self.run_tool("inspect", self.vrm(), "--library", self.library.root, "--scratch", self.scratch)
+        self.assertEqual((code, {row["id"]: row["materials"] for row in result["bases"]}), (0, dict(base=False, other=True)))
 
     def test_a_character_of_another_format_is_made_again_from_her_kept_model_once_her_base_is_new(self):
         self.installed()
