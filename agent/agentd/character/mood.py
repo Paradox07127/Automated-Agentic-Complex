@@ -39,6 +39,8 @@ FEELS = {"low": "You feel low right now", "down": "You feel a little low right n
 WHY = {"pat": "the user just patted your head", "pinch": "the user just pinched your cheek", "drag": "the user just picked you up and moved you",
        "gift": "the user just gave you a gift", "back": "the user just came back", "done": "a task just finished well",
        "failed": "a task just failed", "game": "a card game with the user just ended"}
+# said this way, or she brings the cause up in line after line
+WHY_ASKED = "If asked why: {}. Otherwise say nothing of either; it is only heard in your tone."
 KEYS = 256  # how many of the latest are kept
 
 
@@ -179,7 +181,7 @@ class Mood:
                 return word, ""
             kind, at = state.cause
             why = WHY[kind] if kind and state.at - at <= FRESH and state.leads(kind) else None
-        return word, FEELS[word] + (f"; {why}." if why else ".")
+        return word, FEELS[word] + "." + (" " + WHY_ASKED.format(why) if why else "")
 
     def reset(self, character=None):
         """Back to usual, for character or, without one, for each; her word follows when it is next read."""

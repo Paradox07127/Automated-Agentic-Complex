@@ -13,7 +13,7 @@ import test_server
 from brain.markers import FELT_RULE  # noqa: E402
 from brain.persona import MOOD_RULE  # noqa: E402
 from character.behavior import Behavior  # noqa: E402
-from character.mood import DOWN, EVENTS, FEELS, FRESH, HIGHEST, LOWEST, UP, WAVE, WHY, Mood, Temper  # noqa: E402
+from character.mood import DOWN, EVENTS, FEELS, FRESH, HIGHEST, LOWEST, UP, WAVE, WHY, WHY_ASKED, Mood, Temper  # noqa: E402
 from character.routine import Routine  # noqa: E402
 from character_agent.job_runner import JobRunner  # noqa: E402
 from sessions.claude_log import ClaudeLog  # noqa: E402
@@ -129,9 +129,9 @@ class MoodTest(unittest.TestCase):
     def test_a_model_hears_how_she_feels_and_for_half_an_hour_what_brought_it_about(self):
         self.assertEqual(self.mood.feeling(), ("normal", ""))
         self.feel((0, "failed"))
-        self.assertEqual(self.mood.feeling(), ("down", "You feel a little low right now; a task just failed."))
+        self.assertEqual(self.mood.feeling(), ("down", "You feel a little low right now. " + WHY_ASKED.format("a task just failed")))
         self.feel(*[(1, "failed")] * 3, (1, "pinch_annoyed"), (1, "pat"))
-        self.assertEqual(self.mood.feeling()[1], "You feel low right now; a task just failed.", "a pat is no reason to be low")
+        self.assertEqual(self.mood.feeling()[1], "You feel low right now. " + WHY_ASKED.format("a task just failed"), "a pat is no reason to be low")
         self.now += FRESH + 1
         word, told = self.mood.feeling()
         self.assertEqual((word in ("low", "down"), told), (True, FEELS[word] + "."))
@@ -142,7 +142,7 @@ class MoodTest(unittest.TestCase):
                 self.start()
                 self.feel(*[(0, kind)] * 4)
                 word, told = self.mood.feeling()
-                self.assertEqual(told, "" if word == "normal" else FEELS[word] + (f"; {WHY[kind]}." if kind in WHY else "."))
+                self.assertEqual(told, "" if word == "normal" else FEELS[word] + "." + (" " + WHY_ASKED.format(WHY[kind]) if kind in WHY else ""))
                 if EVENTS[kind][2] == "talk" or word in ("low", "down"):
                     self.assertNotIn("the user", told)
                 self.mood.reset()
@@ -162,7 +162,7 @@ class MoodTest(unittest.TestCase):
                 self.feel(*events)
                 self.assertEqual(self.mood.word(), word)
                 self.assertEqual(self.changes[-1]["after"] if self.changes else "normal", word)
-        self.assertEqual(self.mood.feeling()[1], "You feel very happy right now; the user just patted your head.")
+        self.assertEqual(self.mood.feeling()[1], "You feel very happy right now. " + WHY_ASKED.format("the user just patted your head"))
         slow, fast = [], []
         for recover, took in ((.5, slow), (1.5, fast)):
             self.start()
@@ -482,7 +482,7 @@ class MoodTalkTest(IntegrationFixture):
         self.server.mood.felt("failed")
         low, after = self.asked()
         self.assertEqual(after, system, "her mood must not end the session")
-        self.assertEqual(low.count("You feel low right now; a task just failed.\n"), 1)
+        self.assertEqual(low.count("You feel low right now. " + WHY_ASKED.format("a task just failed") + "\n"), 1)
         self.replies("[intent:greet]好久没动了。")
         self.assertTrue(self.server.claim_line("own", "（主动搭话）"))
         self.settled()
