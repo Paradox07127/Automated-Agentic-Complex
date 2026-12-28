@@ -45,9 +45,11 @@ def check(writes, task, step, act, reply):
     # A verified press may come again, as Next does on each page, and a key that only moves; text, other keys and drags may not.
     sent = (DISPATCHING,) if step[0] == "key" and step[3] in MOVES else \
         (DISPATCHING, ACCEPTED) if step[0] == "click" else (DISPATCHING, ACCEPTED, VERIFIED)
-    if any(w.task == task and w.step == step and w.state in sent and
-           not (i >= reply and w.state != DISPATCHING and w.act.effect == "none" and _repeats(step, act)) for i, w in enumerate(writes)):
-        raise Refused("duplicate")
+    before = [w for i, w in enumerate(writes) if w.task == task and w.step == step and w.state in sent and
+              not (i >= reply and w.state != DISPATCHING and w.act.effect == "none" and _repeats(step, act))]
+    if before:
+        harmless = _repeats(step, act) and all(w.state == ACCEPTED and w.act.effect == "none" for w in before)
+        raise Refused("no_effect_seen" if harmless else "duplicate", False)
     # An unknown write holds back its own control, and everything later in its task.
     if any(w.state == UNKNOWN and (w.task == task or w.step[1:3] == step[1:3]) for w in writes):
         raise Refused("unknown_result")

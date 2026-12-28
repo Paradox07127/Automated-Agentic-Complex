@@ -46,6 +46,8 @@ WHY = {
     "occluded_target": "Another window or element covers that place.",
     "action_refused": "The control does not take this action.",
     "effect_unseen": "The press before it has shown no effect yet. See in this view whether it had one.",
+    "no_effect_seen": "This step went out in an earlier reply and showed no effect. It was not sent again. Go on another way.",
+    "unverified": "That text is not in the window, or it was there before the step. Judge from the picture whether the step worked.",
     "until_shown": "The text of your until line shows. When the request needs more steps, go on without that line.",
 }
 NO_FOCUS = {
@@ -1005,7 +1007,9 @@ class Turn:
                 raise Refused("unverified")
             self.expected = expected
             return
-        if not steps or steps[-1]["sent"] is not True:
+        if not steps:
+            raise Refused("unverified")
+        if steps[-1]["sent"] is not True:
             raise Refused("read_only")
         if not visible(self.desktop.view, expected):
             if not self._read_effect(lambda view: visible(view, expected), .8):

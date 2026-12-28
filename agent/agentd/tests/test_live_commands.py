@@ -505,10 +505,17 @@ class DesktopStream(unittest.TestCase):
             self.emit("key", SHORTCUT_MODIFIER + "+z")
         self.refused("click", "不存在")
         self.assertEqual(self.dispatches, ["3"] * 3 + [None] * 3)
-        results = self.results()
-        self.emit("click", "审核")
-        self.assertTrue(support.wait_for(lambda: self.live._live.turn is None))
+        self.assertEqual(self.refused("click", "审核")["reason"], "no_effect_seen")
         self.assertEqual(len(self.dispatches), 6)
+
+    def test_a_check_of_text_that_is_not_there_leaves_the_request_going(self):
+        for name, before in (("after a press", lambda: self.emit("click", "审核")), ("after a refused step", lambda: self.refused("click", "审核页")),
+                             ("in the next reply", lambda: (self.refused("click", "不存在"), self.emit("click", "审核"), self.refused("click", "不存在")))):
+            with self.subTest(name):
+                self.request("点审核，看到完成")
+                before()
+                self.assertEqual(self.refused("check", "完成")["reason"], "unverified")
+                self.done()
 
     def test_a_click_that_sends_goes_out_once_in_a_reply_while_its_result_is_not_seen(self):
         self.asked_for, results = {"send"}, self.results()
