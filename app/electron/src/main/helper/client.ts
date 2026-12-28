@@ -41,6 +41,7 @@ export interface ConnectionOptions {
 export class HelperConnection {
   private readonly options: ConnectionOptions;
   private lastId = 0;
+  private lastInput = 0;
   private readonly pending = new Map<number, { op: HelperOp; resolve: (r: Reply) => void; timer: ReturnType<typeof setTimeout> }>();
   /** The names of ignored events already logged. */
   private readonly ignored = new Set<unknown>();
@@ -95,7 +96,12 @@ export class HelperConnection {
     if (!isObject(message) || message.v !== PROTOCOL) return this.fail(`a message has no "v": ${PROTOCOL}`);
     if ('ok' in message) return this.answer(message);
     if ('event' in message) {
-      const { event, data } = message;
+      const { event, data, seq } = message;
+      // The helper numbers its ordered stream per connection. Two real presses can share a clock tick.
+      if (event === 'input.activity') {
+        if (typeof seq !== 'number' || !Number.isSafeInteger(seq) || seq <= this.lastInput) return;
+        this.lastInput = seq;
+      }
       if (typeof event === 'string' && Object.hasOwn(spec.events, event) && isObject(data)) this.options.onEvent?.({ event, data });
       else if (!this.ignored.has(event)) {
         this.ignored.add(event);

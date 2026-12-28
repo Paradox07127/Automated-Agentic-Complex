@@ -878,11 +878,16 @@ const helper = new HelperSupervisor({
     control?.helper(running);
   },
   onEvent: (e) => {
+    watchers?.event(e.event, e.data);
+    // The point belongs only to local desktop hit testing.
+    if (e.event === 'input.activity' && e.data.kind === 'mouse_down') {
+      delete e.data.x;
+      delete e.data.y;
+    }
     workspaceWatch?.event(e.event, e.data);
     axWatch?.event(e.event, e.data);
     pushToTalk?.event(e.event, e.data);
     attention?.event(e.event, e.data);
-    watchers?.event(e.event, e.data);
     recorders?.event(e.event, e.data);
     live?.event(e.event, e.data);
     helperDisplays?.event(e.event, e.data);

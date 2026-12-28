@@ -1,13 +1,12 @@
-// The user's mouse presses anywhere: the helper's `input.watch` sends an `input.activity` of kind `mouse_down` for each press, which carries no position, so the pointer is read
-// when it arrives. It reads presses of every button, and a `mouse_up` for each release.
+// Global button changes from the helper. Preserve the original screen point through delayed delivery.
 import type { Point } from '../../common/placement.ts';
 import type { HelperPort } from '../../common/push-to-talk.ts';
 
 interface MouseDownPorts {
   /** `watcher`: HelperSupervisor.request's, whose `input.watch` stays on while another watcher wants it. */
   helper: HelperPort;
-  /** The pointer in C3 global points. */
-  cursor(): Point;
+  /** Convert a helper screen point to C3 global points. */
+  fromHelper(point: Point): Point;
   /** Seconds on the OS clock that stamps mouse_down before it crosses the helper link. */
   inputTime(): number;
   log(line: string): void;
@@ -23,21 +22,21 @@ export class MouseDowns {
   private requestPending = false;
   private generation = 0;
   private failed: string | null = null;
-  private down: Point | null = null;
+  private readonly down = new Map<number, Point>();
 
   constructor(ports: MouseDownPorts) {
     this.ports = ports;
   }
 
-  /** Pointer sampled for the current press, cleared on release or disconnect. */
-  get press(): Point | null { return this.down; }
+  /** A second button cannot steal or finish the drag that started first. */
+  get press(): Point | null { return this.down.values().next().value ?? null; }
 
   helper(running: boolean): void {
     this.running = running;
     if (!running) {
       this.generation += 1;
       this.requestPending = false;
-      this.down = null;
+      this.down.clear();
       return;
     }
     this.sync();
@@ -46,7 +45,7 @@ export class MouseDowns {
   setWanted(wanted: boolean): void {
     if (this.wanted === wanted) return;
     this.wanted = wanted;
-    if (!wanted) this.down = null;
+    if (!wanted) this.down.clear();
     this.sync();
   }
 
@@ -71,9 +70,12 @@ export class MouseDowns {
   /** A helper event; only `input.activity`'s `mouse_down` and `mouse_up` are read. */
   event(name: string, data: Record<string, unknown>): void {
     if (!this.wanted || name !== 'input.activity') return;
-    if (data.kind === 'mouse_up') this.down = null;
-    if (data.kind !== 'mouse_down' || typeof data.at !== 'number') return;
-    const at = this.down = this.ports.cursor();
+    const { kind, button, x, y } = data;
+    if (typeof button !== 'number') return;
+    if (kind === 'mouse_up') this.down.delete(button);
+    if (kind !== 'mouse_down' || typeof data.at !== 'number' || typeof x !== 'number' || typeof y !== 'number') return;
+    const at = this.ports.fromHelper({ x, y });
+    this.down.set(button, at);
     // A window can already have opened on this same press. Only observers present when it
     // happened can act on it, even if delivery was delayed or a callback opens another panel.
     for (const entry of [...this.listeners]) {

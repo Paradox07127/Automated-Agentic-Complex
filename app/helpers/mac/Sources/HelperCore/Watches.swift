@@ -140,7 +140,7 @@ struct PointerMotion {
 
 /// `input.watch`: a listen-only event tap for the input kinds computer control watches and the mouse
 /// releases. Movement uses relative deltas locally. A key's code is read only when Escape is asked for, to find
-/// Escape presses; no pointer position is read.
+/// Escape presses. Only a button press carries a position, for desktop hit testing.
 enum InputWatch {
     /// The marker `control.act` sets on the events it generates.
     static let marker: Int64 = 0x454E44464355
@@ -235,10 +235,16 @@ enum InputWatch {
         // `reads` may use it while the main thread takes a new list.
         let generation = started, own = own
         // Stamp the press before the asynchronous window lookup, on the same uptime clock as the shell.
-        let downAt = kind == "mouse_down" ? Double(event.timestamp) / 1e9 : nil
+        let button = kind == "mouse_down" || kind == "mouse_up" ? event.getIntegerValueField(.mouseEventButtonNumber) : nil
+        let press = kind == "mouse_down" ? (Double(event.timestamp) / 1e9, event.location) : nil
         func send(_ target: Int32?) {
             var data = activityData(kind: kind, motion: motion, own: own, target: target, escapeAt: escapeAt)
-            if let downAt { data["at"] = downAt }
+            if let button { data["button"] = button }
+            if let (at, point) = press {
+                data["at"] = at
+                data["x"] = point.x
+                data["y"] = point.y
+            }
             state.send("input.activity", data, generation)
         }
         guard own != nil else { return send(nil) }

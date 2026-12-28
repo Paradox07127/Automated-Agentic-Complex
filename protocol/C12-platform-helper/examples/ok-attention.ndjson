@@ -18,7 +18,7 @@
 {"v":1,"id":7,"ok":true,"result":{"alt":true,"shift":false,"control":false,"meta":false}}
 {"v":1,"id":8,"op":"input.watch","params":{"enabled":true}}
 {"v":1,"id":8,"ok":true,"result":{"watching":true}}
-{"v":1,"event":"input.activity","seq":5,"data":{"kind":"mouse_down"}}
+{"v":1,"event":"input.activity","seq":5,"data":{"kind":"mouse_down","button":0,"x":20,"y":40,"at":123.4}}
 {"v":1,"event":"input.activity","seq":6,"data":{"kind":"mouse_up"}}
 {"v":1,"event":"input.activity","seq":7,"data":{"kind":"key"}}
 {"v":1,"id":9,"op":"input.watch","params":{"enabled":false}}

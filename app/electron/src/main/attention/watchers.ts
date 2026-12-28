@@ -125,7 +125,8 @@ export function shellWatchers(o: WatcherOptions): ShellWatchers {
     }
   });
   const unwatchWorkspace = o.workspace.subscribe(() => syncClock());
-  const mouse = new MouseDowns({ helper: o.helper, cursor: readCursor, inputTime: o.inputTime, log: o.log });
+  const mouse = new MouseDowns({ helper: o.helper, inputTime: o.inputTime, log: o.log,
+    fromHelper: (point) => ({ x: point.x, y: y(point.y, 0, o.mainHeight()) }) });
   let outsideListeners = 0;
   function syncMouseDemand(): void {
     mouse.setWanted(link.hello !== null || outsideListeners > 0);

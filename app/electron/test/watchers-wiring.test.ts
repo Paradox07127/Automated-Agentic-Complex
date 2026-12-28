@@ -8,6 +8,7 @@ import { DEFAULT_PLUGINS, shellPlan } from '../src/common/plugins.ts';
 import { attentionSample, type FakeAnswer, ok } from './fake-helper.ts';
 import { AxWatchMux } from '../src/main/attention/ax-watch.ts';
 import { BlacklistFile } from '../src/main/attention/blacklist.ts';
+import { HelperConnection } from '../src/main/helper/client.ts';
 import { MouseDowns } from '../src/main/attention/mouse-downs.ts';
 import { shellRecorders } from '../src/main/attention/watchers.ts';
 import { WorkspaceWatch } from '../src/main/helper/workspace.ts';
@@ -108,11 +109,24 @@ test('the front window is read for the timeline only with screen text on; what i
   }
 });
 
-test('the first press after the helper starts is held until its release', () => {
-  const mouse = new MouseDowns({ helper: { request: async () => ok({ watching: true }) }, cursor: () => ({ x: 0, y: 0 }), inputTime: () => 0, log: () => {} });
+test('replayed presses do not click twice and another button cannot end a drag', () => {
+  const mouse = new MouseDowns({ helper: { request: async () => ok({ watching: true }) },
+    fromHelper: ({ x, y }) => ({ x, y: 900 - y }), inputTime: () => 0, log() {} });
   mouse.helper(true);
-  mouse.event('input.activity', { kind: 'mouse_down', at: 1 });
-  assert.deepEqual(mouse.press, { x: 0, y: 0 });
-  mouse.event('input.activity', { kind: 'mouse_up' });
+  const wire = new HelperConnection({ write() {}, onBroken: assert.fail, onEvent: e => mouse.event(e.event, e.data) });
+  const hit: number[] = [];
+  mouse.on(p => hit.push(p.x));
+  const feed = (seq: number, button: number, x?: number) => {
+    const data = x === undefined ? { kind: 'mouse_up', button } : { kind: 'mouse_down', button, x, y: 25, at: 1 };
+    wire.feed(Buffer.from(JSON.stringify({ v: 1, event: 'input.activity', seq, data }) + '\n'));
+  };
+  feed(1, 0, -50);
+  feed(1, 0, -50);
+  feed(2, 1, 10);
+  feed(3, 1);
+  assert.deepEqual(mouse.press, { x: -50, y: 875 });
+  feed(4, 0);
+  feed(2, 1, 10);
   assert.equal(mouse.press, null);
+  assert.deepEqual(hit, [-50, 10]);
 });

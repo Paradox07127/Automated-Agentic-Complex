@@ -1292,11 +1292,14 @@
     "input.activity": {
       "platforms": ["macos", "windows"],
       "after": ["input.watch"],
-      "description": "Each mouse_down carries at, the original press time in seconds on the system uptime clock shared with the shell. Only movement carries a motion class. own, sent only when input.watch got own_pids, is true when the input goes to a window of one of those processes: a key to the process with the keyboard focus, a pointer input to the top window under the pointer. No pointer position, displacement, device id or key is sent, but that a key is Escape: while input.watch's escape is on, each real press of Escape (not an auto-repeat, not control.act's own) is a key with key escape and at, its time in seconds on the helper's monotonic clock, and is never held back by the one-key-per-100-ms limit.",
+      "description": "Mouse down and up carry button (0 left, 1 right, 2 middle). Each mouse_down carries at in system uptime seconds and its screen x,y (top-left origin, points on macOS, physical pixels on Windows) for local desktop hit testing only. Only movement carries a motion class. own, sent only when input.watch got own_pids, is true when the input goes to a window of one of those processes: a key to the process with the keyboard focus, a pointer input to the top window under the pointer. No movement coordinates, displacement, device id or key is sent, but that a key is Escape: while input.watch's escape is on, each real press of Escape (not an auto-repeat, not control.act's own) is a key with key escape and at, its time in seconds on the helper's monotonic clock, and is never held back by the one-key-per-100-ms limit.",
       "data": {
         "type": "object",
         "properties": {
           "kind": {"type": "string", "enum": ["key", "mouse_down", "mouse_up", "scroll", "move"]},
+          "button": {"type": "integer", "minimum": 0},
+          "x": {"type": "number"},
+          "y": {"type": "number"},
           "motion": {"type": "string", "enum": ["nudge", "continuous", "drag"]},
           "own": {"type": "boolean"},
           "key": {"type": "string", "enum": ["escape"]},

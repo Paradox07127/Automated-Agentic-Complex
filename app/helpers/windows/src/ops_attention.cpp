@@ -95,14 +95,14 @@ DWORD key_target() {
     return info.hwndFocus ? owner_pid(info.hwndFocus) : front_pid();
 }
 
-// Raw Input carries no target or position: both are read as the message is handled.
-DWORD pointer_target() {
-    POINT at{};
-    return GetCursorPos(&at) ? owner_pid(GetAncestor(WindowFromPoint(at), GA_ROOTOWNER)) : 0;
+// WM_INPUT's queued point is in screen pixels. Preserve negative coordinates on secondary monitors.
+POINT message_point() {
+    const DWORD xy = GetMessagePos();
+    return {static_cast<short>(LOWORD(xy)), static_cast<short>(HIWORD(xy))};
 }
 
 // sent: the tick of the last event of a throttled kind.
-void activity(const char* kind, uint64_t* sent, uint64_t now, const char* motion = nullptr, bool escape = false) {
+void activity(const char* kind, uint64_t* sent, uint64_t now, const char* motion = nullptr, bool escape = false, int button = -1) {
     if (!g_input || (g_presses_only && std::strncmp(kind, "mouse_", 6) != 0)) return;
     if (sent) {
         if (now - *sent < kActivityMs) return;
@@ -110,7 +110,11 @@ void activity(const char* kind, uint64_t* sent, uint64_t now, const char* motion
     }
     json::Value data = json::object({{"kind", json::str(kind)}});
     if (motion) data.set("motion", json::str(motion));
+    const POINT point = message_point();
+    if (button >= 0) data.set("button", json::integer(button));
     if (std::strcmp(kind, "mouse_down") == 0) {
+        data.set("x", json::integer(point.x));
+        data.set("y", json::integer(point.y));
         // WM_INPUT may have waited in the queue. Extend its 32-bit message time across tick rollover.
         const DWORD age = static_cast<DWORD>(now) - static_cast<DWORD>(GetMessageTime());
         data.set("at", json::number(static_cast<double>(now - age) / 1000.0));
@@ -125,7 +129,7 @@ void activity(const char* kind, uint64_t* sent, uint64_t now, const char* motion
         own = g_own;
     }
     if (own) {
-        DWORD target = std::strcmp(kind, "key") == 0 ? key_target() : pointer_target();
+        DWORD target = std::strcmp(kind, "key") == 0 ? key_target() : owner_pid(GetAncestor(WindowFromPoint(point), GA_ROOTOWNER));
         data.set("own", json::boolean(std::find(own->begin(), own->end(), target) != own->end()));
     }
     send_event("input.activity", std::move(data), g_input);
@@ -270,24 +274,23 @@ void count_input(const RAWINPUT& raw, uint64_t now, bool dragging) {
     }
     if (buttons & RI_MOUSE_LEFT_BUTTON_DOWN) ++g_left_clicks;
     if (buttons & RI_MOUSE_RIGHT_BUTTON_DOWN) ++g_right_clicks;
-    if (buttons & (RI_MOUSE_LEFT_BUTTON_DOWN | RI_MOUSE_RIGHT_BUTTON_DOWN | RI_MOUSE_MIDDLE_BUTTON_DOWN |
-                   RI_MOUSE_BUTTON_4_DOWN | RI_MOUSE_BUTTON_5_DOWN)) {
-        g_last_click = now;
-        activity("mouse_down", nullptr, now);
-    }
-    if (buttons & (RI_MOUSE_LEFT_BUTTON_UP | RI_MOUSE_RIGHT_BUTTON_UP | RI_MOUSE_MIDDLE_BUTTON_UP |
-                   RI_MOUSE_BUTTON_4_UP | RI_MOUSE_BUTTON_5_UP)) {
-        activity("mouse_up", nullptr, now);
+    // A single Raw Input packet can contain changes for multiple buttons.
+    constexpr USHORT down[] = {RI_MOUSE_LEFT_BUTTON_DOWN, RI_MOUSE_RIGHT_BUTTON_DOWN, RI_MOUSE_MIDDLE_BUTTON_DOWN,
+                               RI_MOUSE_BUTTON_4_DOWN, RI_MOUSE_BUTTON_5_DOWN};
+    for (int i = 0; i < 5; ++i) {
+        if (buttons & down[i]) {
+            g_last_click = now;
+            activity("mouse_down", nullptr, now, nullptr, false, i);
+        }
+        if (buttons & (down[i] << 1)) activity("mouse_up", nullptr, now, nullptr, false, i);
     }
     if (buttons & (RI_MOUSE_WHEEL | RI_MOUSE_HWHEEL)) {
         ++g_scrolls;
         g_last_scroll = now;
         activity("scroll", &g_scroll_sent, now);
     }
-    // input.actions: Raw Input has no position, so the cursor's, read as the message is handled.
-    POINT at{};
-    if ((buttons & (RI_MOUSE_LEFT_BUTTON_UP | RI_MOUSE_RIGHT_BUTTON_DOWN)) && !synthetic && uia::actions_on() &&
-        GetCursorPos(&at)) {
+    if ((buttons & (RI_MOUSE_LEFT_BUTTON_UP | RI_MOUSE_RIGHT_BUTTON_DOWN)) && !synthetic && uia::actions_on()) {
+        const POINT at = message_point();
         if (buttons & RI_MOUSE_LEFT_BUTTON_UP) uia::click_action(at, false);
         if (buttons & RI_MOUSE_RIGHT_BUTTON_DOWN) uia::click_action(at, true);
     }

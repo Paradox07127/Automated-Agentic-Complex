@@ -574,10 +574,10 @@ test('a cold bubble page that subscribes late still hears the command that woke 
 test('a delayed global press cannot dismiss the panel it opened, but the next outside press can', () => {
   let clock = 1;
   const mouse = new MouseDowns({ helper: { request: async () => ok({ watching: true }) },
-    cursor: () => ({ x: 0, y: 0 }), inputTime: () => clock, log() {} });
+    fromHelper: (p) => p, inputTime: () => clock, log() {} });
   const h = setup({ mouseDowns: (press) => mouse.on(press) });
   h.desktop.start();
-  const down = (at: number) => mouse.event('input.activity', { kind: 'mouse_down', own: true, at });
+  const down = (at: number) => mouse.event('input.activity', { kind: 'mouse_down', button: 1, x: 0, y: 0, own: true, at });
   const open = () => h.desktop.openWheel({ x: 700, y: 500 }, true);
   open();
   down(0.99); // The renderer won the race. The page has not yet sent its regions.
