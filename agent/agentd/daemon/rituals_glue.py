@@ -130,6 +130,10 @@ class RitualsGlueMixin:
         if self.mood.felt(kind) and (emotion := self.mood.temper().reactions.get(kind)) is not None:
             self.first_face(emotion)
 
+    def show_body(self, activity, mood):
+        self.registry.set_activity(activity, mood)
+        self.presence_feed.poke()
+
     def failure_face(self, emotion):
         if self.spatial.director.activity != "sleep":
             self.first_face(emotion)

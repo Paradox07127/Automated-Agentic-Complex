@@ -1,5 +1,7 @@
 """Desktop contract through the authenticated API and both hook providers."""
 import json
+import threading
+import time
 import unittest
 
 import support
@@ -46,6 +48,23 @@ class DesktopPresenceTests(unittest.TestCase):
         self.assertEqual(volatile(events[-1]), volatile(self.request('GET', '/desktop/presence')[1]))
         self.assertEqual([r['title'] for r in events[-1]['pending']['approvals']], ['Bash: Bash titled', 'Edit: Edit titled'])
         self.assertNotIn('titled', json.dumps(events[:-1]))
+
+    def test_a_change_of_her_mood_is_sent_at_once(self):
+        """The feed looks by itself only every 10 s."""
+        moods = lambda: [item['data']['role']['body']['mood'] for item in self.server.feed.since(0)  # noqa: E731
+                         if item['event'] == 'presence' and 'role' in item['data']]
+        stopped = threading.Event()
+        feed = threading.Thread(target=self.server.presence_feed.run, args=(stopped,), daemon=True)
+        feed.start()
+        self.addCleanup(feed.join, 5)
+        self.addCleanup(self.server.presence_feed.poke)
+        self.addCleanup(stopped.set)
+        time.sleep(0.5)  # past the first look: the feed waits
+        self.server.show_body('relax', 'down')
+        until = time.monotonic() + 3
+        while moods() != ['down'] and time.monotonic() < until:
+            time.sleep(0.05)
+        self.assertEqual(moods(), ['down'])
 
     def test_what_is_stuck_until_the_user_answers_is_counted_once(self):
         waiting = lambda: self.request('GET', '/desktop/presence')[1]['pending']['waiting']  # noqa: E731

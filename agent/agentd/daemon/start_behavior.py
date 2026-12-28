@@ -72,7 +72,7 @@ def start(server, store_db):
         start_thoughts(server)
         if server.character_agent.observations is not None:
             server.character_agent.observations.on_tasks = server.thoughts.followed
-    server.behavior = Behavior(server.registry.set_activity, server._decision, routine=server.spatial.director.routine,
+    server.behavior = Behavior(server.show_body, server._decision, routine=server.spatial.director.routine,
                                mood=server.mood)
     server.spatial.director.behavior, server.spatial.director.facts = server.behavior, server.situation
     server.behavior.first_face = server.failure_face
