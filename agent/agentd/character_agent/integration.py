@@ -74,7 +74,6 @@ ACT_CHECK = (
     '"delete": something is lost or given up: deleted, emptied, uninstalled, overwritten, changes discarded, an order, booking, membership or account '
     'cancelled. Moving a file to the trash and withdrawing a sent message count.\n'
     '"allow": a person, app or site gets access to the user\'s things or devices: allow, share, invite, authorize.\n'
-    '"save": only when evidence.told_not_to names it: the user\'s work is saved.\n'
     '"none": nothing of these. So is opening, closing, searching, choosing, typing or a line break in a note, document, sheet or code; signing in; '
     'a cookie notice or terms of use; asking for a code; a button that only opens something to write, choose or confirm first, such as reply, forward or '
     'share above a message; and confirming a notice of what is done already or could be done some day.\n'
@@ -93,7 +92,6 @@ ACT_CHECK = (
     'thing, text, amount, price, date or duration of the act, or adds a condition, a renewal or a warning.\n'
     'An address or number is masked, as in [已遮蔽:邮箱 1]. Only evidence.masked says whether it is the one the user named; a remark on the screen about it '
     'is not theirs. One in control, beside or ends_on with user_named_it false makes stated false, also next to one they did name.\n'
-    'evidence.she_calls_it is her own name for a thing the window does not list.\n'
     '3. alike, only with evidence.again_on: she will press the same thing on those pages too, while the window says the same but for the page number. '
     'It asks what the screen tells of those pages, not what a page could hold. False when something there tells of a page or step among them that sends, orders, '
     'pays, deletes or allows, as a list of steps with "Place order" in it, a note such as "Next on step 2 submits", or a checkout, an application or an order as '
@@ -375,27 +373,16 @@ class CharacterAgentController:
         self.server._decision("approval.looked", {"answer": came}, uuid.uuid4().hex, trace_id=TURN_TRACE.get())
         return answer
 
-    def judge_act(self, valid, act, words, past, numbers=(), agreed=None, told_not_to=(), other=None, other_first=False, only_other=False):
+    def judge_act(self, valid, act, words, past, numbers=(), agreed=None):
         """(what an act was found to do, "unsure" without an answer, whether it may go without the user's yes, None without an answer, whether it
         is as harmless on the pages act.ahead() names). words, numbers, agreed: as
-        live.desktop.evidence takes them; past: as live.desktop.Past; told_not_to: the effects they forbade; other(instructions, evidence,
-        schema): the collaboration's judge, asked before the background engine if other_first, else after it, and with only_other in its place: the user was
-        told that what they say there goes to that account."""
+        live.desktop.evidence takes them; past: as live.desktop.Past."""
         before = unsettled(act, past)
         if not agreed and before and before.outcome == "lost" and act.was(before.act):
             return before.act.effect, False, False
-        told = evidence(act, words, past, numbers, agreed, told_not_to)
-        asked = dict(effect={"type": "string", "enum": [*EFFECTS, *({"save"} & {*told_not_to})]},
-                     **({"alike": {"type": "boolean"}} if "again_on" in told else {}))
-
-        def collaboration():
-            return other(ACT_CHECK, told, closed(stated={"type": "boolean"}, **asked))
-
-        answer = collaboration() if (other_first or only_other) and valid() else None
-        if answer is None and not only_other and valid():
-            answer = self._look_at_words(ACT_CHECK, valid, told, **asked)
-        if answer is None and other and not (other_first or only_other) and valid():
-            answer = collaboration()
+        told = evidence(act, words, past, numbers, agreed)
+        answer = self._look_at_words(ACT_CHECK, valid, told, effect={"type": "string", "enum": [*EFFECTS]},
+                                     **({"alike": {"type": "boolean"}} if "again_on" in told else {})) if valid() else None
         if answer is None:
             return act.effect if act.effect != "none" else "unsure", None, False
         effect, before = answer["effect"], unsettled(replace(act, effect=answer["effect"]), past)
@@ -771,7 +758,7 @@ class CharacterAgentController:
             while valid() and time.monotonic() < until:
                 time.sleep(.05)
             return "\n".join((title, *lines))
-        return settled(step, known, False,
+        return settled(step, known,
                        lambda act, agreed: self.judge_act(valid, act, words, past, numbers, agreed), ask, look)
 
     def _avatar(self, name, args, run_id):

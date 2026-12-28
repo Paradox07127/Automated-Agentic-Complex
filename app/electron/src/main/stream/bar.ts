@@ -41,7 +41,6 @@ export interface BarPorts {
   yieldFocus(): Promise<boolean>;
   /** The bar has the keyboard now. */
   hasKeyboard(): boolean;
-  draftTarget(): Promise<object | null> | null;
   dictation?: { recorder: Recorder; locale(): Promise<string> };
   /** 协作时一直听我说. */
   listensOn(): boolean;
@@ -49,7 +48,6 @@ export interface BarPorts {
   mayListen(since?: number): boolean;
   /** Reads now what `mayListen` goes by, not at the next turn. */
   check(): void;
-  copy(text: string): void;
   /** The user ended the collaboration. */
   end(): void;
   restart(): Promise<void>;
@@ -252,7 +250,7 @@ export class Bar {
       return this.say(code, 'progress');
     }
     this.parked = null;
-    const works = code === 'acting' || code === 'yielding', asks = (code === 'review' || code === 'manual') && !!request?.label;
+    const works = code === 'acting' || code === 'yielding', asks = code === 'review' && !!request?.label;
     this.finished = !works && !asks && code !== 'ready';
     if (works) this.step = request?.token ?? this.step;
     if (!refused) this.acting = works && request?.token ? { token: request.token, escapes: true } : null;
@@ -260,15 +258,14 @@ export class Bar {
       this.parked = [code, request];
       return;
     }
-    this.card = asks ? { kind: code as 'review' | 'manual', token: request.token, text: request.label,
-      ...(request.proposal !== undefined && { proposal: request.proposal }) } : null;
+    this.card = asks ? { token: request.token, text: request.label } : null;
     if (asks) {
       this.stopWaiting();
       this.inField = false;
     } else if (this.finished && speaking && !refused && !this.take!.cut) this.drop();
     if (this.take?.begun) return;
     if (code === 'ready') this.say(this.submitted && 'sent');
-    else this.say(this.card?.proposal !== undefined ? 'correct' : code, '', code === 'acting' && request?.label ? request.label : undefined);
+    else this.say(code, '', code === 'acting' && request?.label ? request.label : undefined);
   }
 
   /** Her voice began or ended, in any window of the app. */
@@ -349,10 +346,7 @@ export class Bar {
     else if (act === 'undo') this.undo();
     else if (act === 'stop') this.stop();
     else if (act === 'escape') this.escape();
-    else if (act === 'copy') {
-      this.o.copy(this.card!.text);
-      this.say('copied');
-    } else if (this.card) this.decide(act as 'confirm' | 'decline' | 'dismiss', d.text);
+    else if (this.card) this.decide(act as 'confirm' | 'decline');
     this.draw();
   }
 
@@ -373,7 +367,7 @@ export class Bar {
   private presence(): void {
     if (this.o.now() - this.present < PRESENCE_MS) return;
     this.present = this.o.now();
-    void this.o.input({ phase: 'presence', mode: 'ask' }).catch(() => {});
+    void this.o.input({ phase: 'presence' }).catch(() => {});
   }
 
   private edit(text: string): void {
@@ -423,13 +417,13 @@ export class Bar {
 
   private stop(): void {
     if (!this.acting) return;
-    this.post('interrupt', { mode: 'act', token: this.acting.token });
+    this.post('interrupt', { token: this.acting.token });
   }
 
-  private decide(act: 'confirm' | 'decline' | 'dismiss', text?: string): void {
-    this.post(act, { token: this.card!.token, ...(act === 'confirm' && this.card!.proposal !== undefined && { text }) });
+  private decide(act: 'confirm' | 'decline'): void {
+    this.post(act, { token: this.card!.token });
     this.card = null;
-    this.say(act === 'dismiss' ? '' : 'acting');
+    this.say('acting');
   }
 
   private undo(): void {
@@ -447,7 +441,7 @@ export class Bar {
 
   private escape(): void {
     const { escaped } = this;
-    if (this.card) this.decide(this.card.kind === 'manual' ? 'dismiss' : 'decline');
+    if (this.card) this.decide('decline');
     else if (this.holdBack()) return;
     else if (this.take?.begun || this.draft) this.undo();
     else if (escaped && (this.acting || escaped.stops)) {
@@ -675,36 +669,30 @@ export class Bar {
     return !!parked;
   }
 
-  // The way to agentd: one at a time, in the order the user acted.
+  // The way to agentd: one at a time, in the order the user acted, but for a stop.
 
   /** `asked` false: a take that opened by itself begins, which never takes the keyboard from the user. */
   private post(phase: string, fields: Record<string, unknown>, asked = true): void {
-    const pauses = this.pauses, draft = fields.draft_id;
-    const gone = () => this.closed || !!this.ended || (phase === 'interrupt' && this.acting?.token !== fields.token) ||
-      (phase === 'draft_begin' && this.take?.id !== draft && this.draft?.id !== draft);
-    this.chain = this.chain.then(() => this.deliver(phase, fields, pauses, asked, gone)).catch(() => {
+    const failed = () => {
       if (gone()) return;
       this.o.log(phase + ' connection failed');
       this.refuse(phase, 'connectionError', 'uncertain');
-    }).then(() => this.draw());
+    };
+    const pauses = this.pauses, draft = fields.draft_id;
+    const gone = () => this.closed || !!this.ended || (phase === 'interrupt' && this.acting?.token !== fields.token) ||
+      (phase === 'draft_begin' && this.take?.id !== draft && this.draft?.id !== draft);
+    // A stop waits for nothing that was sent before it.
+    if (phase === 'interrupt') void this.deliver(phase, fields, pauses, asked, gone).catch(failed).then(() => this.draw());
+    else this.chain = this.chain.then(() => this.deliver(phase, fields, pauses, asked, gone)).catch(failed).then(() => this.draw());
   }
 
   private async deliver(phase: string, fields: Record<string, unknown>, pauses: number, asked: boolean, gone: () => boolean): Promise<void> {
     if (phase === 'draft_words') return this.tellNow(fields.draft_id as string);
     const draft = fields.draft_id, begins = phase === 'draft_begin', acts = phase === 'text' || phase === 'confirm';
     if (gone()) return;
-    let handed = true;
     if ((begins || acts) && ((!asked && this.o.hasKeyboard()) || !await this.o.yieldFocus())) {
       this.o.log(phase + ' focus not restored');
-      if (gone()) return;
-      handed = false;
-      // Words need no target: her pictures and her steps each check the focus themselves. A card's edit does.
-      if (phase === 'confirm') {
-        await this.o.input({ phase: 'decline', mode: 'auto', token: fields.token });
-        return this.refuse(phase, 'no_live_window', 'failed');
-      }
     }
-    const target = handed && draft && (begins || acts) ? await this.o.draftTarget() : null;
     if (gone()) return;
     if (acts && pauses !== this.pauses) return phase === 'text' ? this.sent('failed') : undefined;
     if (phase === 'text' && this.sending?.auto === 'held') {
@@ -713,7 +701,7 @@ export class Bar {
       this.typed = true;
       return this.say('editDraft');
     }
-    const r = await this.o.input({ mode: 'auto', ...fields, phase, ...(begins && !handed && { unbound: true }), ...(target && { target }) });
+    const r = await this.o.input({ ...fields, phase });
     // Also when the session ended meanwhile: what agentd took is not left as unsent.
     if (phase === 'text' && r.status === 200) this.sent('accepted');
     if (gone() || phase === 'draft_discard') return;
@@ -734,7 +722,7 @@ export class Bar {
     const t = this.take;
     if (t?.id !== id || t.phase === 'finishing') return;
     const words = t.words;
-    await this.o.input({ phase: 'draft_words', mode: 'auto', draft_id: id, text: this.text + this.joined(words) }).catch(() => {});
+    await this.o.input({ phase: 'draft_words', draft_id: id, text: this.text + this.joined(words) }).catch(() => {});
     t.telling = false;
     if (this.take === t && t.words !== words) this.tell(t);
   }

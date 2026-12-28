@@ -67,10 +67,9 @@ def recent_input(now):
     return None if now["presence"] == "unknown" else now["input_active"]
 
 
-def card(step, words, past, numbers, language, app=""):
+def card(step, words, past, numbers, language, app):
     """(title, lines) of the card for a step, an Action. words, past, numbers: as live.desktop.evidence takes them; numbers grows by the masks
-    shown. What the screen says stands in quotes, and no word is the model's but the key, the consequence and the text it types. app: none
-    on the collaboration bar, which has the text to edit."""
+    shown. What the screen says stands in quotes, and no word is the model's but the key, the consequence and the text it types."""
     act, params, said, before = step.act, step.params, localized(SAID, language), unsettled(step.act, past)
 
     def quoted(text):
@@ -78,7 +77,7 @@ def card(step, words, past, numbers, language, app=""):
     title = said[params["action"]].format(it=quoted(act.name) or said["spot"], key="+".join((*params.get("modifiers", ()), params.get("key", ""))))
     if act.effect in said["kinds"]:
         title = said["does"].format(act=title, kinds=said["kinds"][act.effect])
-    lines = [*filter(None, (quoted(act.window or app), quoted(act.part), act.to and said["to"].format(quoted(act.to)), quoted(act.text) if app else ""))]
+    lines = [*filter(None, (quoted(act.window or app), quoted(act.part), act.to and said["to"].format(quoted(act.to)), quoted(act.text)))]
     shown = "\n".join((title, *lines))
     lines += [said["named" if named else "other"].format(mask) for mask, named in named_masks(numbers, words) if named is not None and f":{mask}]" in shown]
     if before and before.outcome == "lost" and act.was(before.act):
@@ -169,7 +168,7 @@ class DesktopLeases:
         if shot is None:
             return args, None, None  # the client refuses it
         view, now = _view(shot), None
-        step = Action(args, None, act=described(view, args, args["consequence"]))
+        step = Action(args, described(view, args, args["consequence"]))
         past = [Past(Act(**kept), state, at, of) for of, state, kept, at in self._ledger.noted(run_id)]
         for one in past:
             if one.run == run_id and one.outcome != "done" and step.act.was(one.act):

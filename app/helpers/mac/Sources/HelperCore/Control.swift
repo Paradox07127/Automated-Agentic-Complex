@@ -186,7 +186,7 @@ enum ControlInput {
 
     /// A mouse event posted to a process reaches AppKit with no window, and AppKit drops it, unless it carries the window's
     /// number and its point in the window; nil when this system lacks the setter.
-    private static func aimed(_ events: [CGEvent?], at window: Int, origin: CGPoint) -> [CGEvent]? {
+    static func aimed(_ events: [CGEvent?], at window: Int, origin: CGPoint) -> [CGEvent]? {
         guard let setWindowLocation else { return nil }
         for case let event? in events {
             event.setIntegerValueField(windowNumberField, value: Int64(window))
@@ -217,7 +217,7 @@ enum ControlInput {
         }
     }
 
-    private static func typed(_ text: Substring, _ units: Int) -> [CGEvent]? {
+    static func typed(_ text: Substring, _ units: Int) -> [CGEvent]? {
         let source = CGEventSource(stateID: .privateState)
         var chunks: [[UniChar]] = [[]]
         for character in text {
@@ -234,7 +234,7 @@ enum ControlInput {
         })
     }
 
-    private static func marked(_ events: [CGEvent?]) -> [CGEvent]? {
+    static func marked(_ events: [CGEvent?]) -> [CGEvent]? {
         let made = events.compactMap { $0 }
         for event in made { event.setIntegerValueField(.eventSourceUserData, value: InputWatch.marker) }
         return made.count == events.count ? made : nil
@@ -259,12 +259,16 @@ enum ControlInput {
         return true
     }
 
-    private static func send(_ event: CGEvent, to pid: pid_t) {
-        guard record else { return event.postToPid(pid) }
+    /// To the process `pid`, or without one to the whole session, as a person's.
+    static func send(_ event: CGEvent, to pid: pid_t?) {
+        guard record else {
+            if let pid { event.postToPid(pid) } else { event.post(tap: .cghidEventTap) }
+            return
+        }
         logError("recorded input type=\(event.type.rawValue) x=\(event.location.x) y=\(event.location.y) "
             + "delta_y=\(event.getIntegerValueField(.scrollWheelEventPointDeltaAxis1)) "
             + "keycode=\(event.getIntegerValueField(.keyboardEventKeycode)) flags=\(event.flags.rawValue) "
-            + "marker=\(event.getIntegerValueField(.eventSourceUserData)) pid=\(pid)")
+            + "marker=\(event.getIntegerValueField(.eventSourceUserData)) pid=\(pid ?? 0)")
     }
 }
 
@@ -327,8 +331,8 @@ enum Control {
     static let lineText = TreeText(names: true, titleScalars: C12Ops.Limits.controlObserveTitleScalars,
                                    valueScalars: C12Ops.Limits.controlObserveValueScalars)
     private static let pressActions: Set<String> = [kAXPressAction, kAXConfirmAction, kAXPickAction]
-    /// One action at a time.
-    private static let acting = NSLock()
+    /// One action at a time, `control.input`'s steps too.
+    static let acting = NSLock()
 
     private static var now: TimeInterval { Date().timeIntervalSince1970 }
 
@@ -340,7 +344,7 @@ enum Control {
     /// The tests' switch: secure event input is a session-wide state they do not turn on.
     static var secureInputOn: () -> Bool = { IsSecureEventInputEnabled() }
 
-    private static func checkSecureInput() throws(Outcome) {
+    static func checkSecureInput() throws(Outcome) {
         if secureInputOn() { throw .failure(code: "secure_input", message: "secure event input is on") }
     }
 

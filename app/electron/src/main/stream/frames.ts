@@ -1,5 +1,5 @@
 // One resident track per selected source. Another consumer never broadens its view.
-import { browserOf, mayBePrivate, sampleKnown, type AttentionSample, type BlacklistRules, type Rect, type Tab, type WindowApp, windowTab } from '../../common/attention.ts';
+import { browserOf, mayBePrivate, pageOwner, sampleKnown, type AttentionSample, type BlacklistRules, type Rect, type Tab, type WindowApp, windowTab } from '../../common/attention.ts';
 import { contains, overlaps, type Mask, type MediaReader, type MotionRequest, type Part, type Picture, PUSHED_FEED, sameBounds, type SourceTile } from '../../common/capture.ts';
 import { readGate } from '../../common/capture-rules.ts';
 import type { ControlTarget } from '../../common/computer-control.ts';
@@ -9,7 +9,6 @@ import { asObject } from '../../../../../protocol/ui-bridge/values.mts';
 
 export interface DesktopFrame {
   picture: Picture;
-  gap?: boolean;
   screens: Rect[];
   /** Local only, for matching actions to the visible front window. */
   front: Tab & { pid: number; windowId: number; bounds: Rect; title: string | null } | null;
@@ -86,9 +85,11 @@ async function guardSample(helper: Ports['helper']): Promise<Record<string, unkn
   return check?.ok && check.result.locked === false && check.result.secure_input === false ? check.result : null;
 }
 
-/** The focus probe never asks for the content of a field. Treat an old or unavailable helper as unknown. */
+/** Whether no password field is known to have the focus. A focus that could not be read, as in a browser whose
+ *  accessibility tree is not built, stops no picture. */
 export async function focusClear(helper: Ports['helper']): Promise<boolean> {
-  return (await guardSample(helper))?.focus_clear === true;
+  const sample = await guardSample(helper);
+  return sample !== null && sample.focus_clear !== false;
 }
 
 /** While the panel holds the focus: no lock or secure input, and the focused element is in one of `own`. Never reads a field. */
@@ -255,7 +256,9 @@ async function snapshot(p: Ports, look: Look, retryCanvas = true): Promise<Snaps
   if (retryCanvas && canvas !== drawing) return snapshot(p, look, false);
   const { windows, avatar } = apart(p, listed, drawing);
   const front = sample.front;
-  const at = windows.findIndex(w => w.pid === front?.pid && w.windowId === front.windowId);
+  const owners = windows.map((_, i) => pageOwner(windows, i));
+  // A browser's list or bubble in front is no other view than the page it belongs to.
+  const at = owners[windows.findIndex(w => w.pid === front?.pid && w.windowId === front.windowId)] ?? -1;
   const behind = !on && front?.pid != null && own.includes(front.pid);
   const most = (w: Listed[number]) => behind || !!on && 2 * area(w.bounds, on) >= area(w.bounds, w.bounds);
   const top = windows.findIndex(w => w.app && most(w) && !own.includes(w.pid));
@@ -268,24 +271,26 @@ async function snapshot(p: Ports, look: Look, retryCanvas = true): Promise<Snaps
   const inView = (w: Listed[number], i: number) => only ? i < at && w.pid === front!.pid && overlaps(w.bounds, windows[at].bounds)
     : !windows.slice(0, i).some(v => v.opaque && contains(v.bounds, w.bounds));
   const unread: Tab = { host: null, incognito: null };
-  const tabs = await Promise.all(windows.map((w, i) => {
+  const read = await Promise.all(windows.map((w, i) => {
     const app = apps[i];
+    if (owners[i] !== i) return unread;
     if (!browsers[i]) return windowTab(p.helper, app, w.windowId);
     if (taken) return taken.has(w.windowId) ? pages.read(w, app) : unread;
-    if (!waited[i] && !inView(w, i)) return unread;
+    if (!waited[i] && !windows.some((v, j) => owners[j] === i && inView(v, j))) return unread;
     const kept = pages.get(w);
     if (kept) return kept;
     if (waited[i]) return pages.read(w, app);
     pages.behind(w, app);
     return unread;
   }));
+  const tabs = owners.map(i => read[i]);
   const rules = p.blacklist(), blocked: Rect[] = [], visible: Rect[] = [], refused: number[] = [], shows = new Set<number>();
   // `page` never leaves the shell. A changed tab must retire the old view even in the same browser window.
   let sharedFront: DesktopFrame['front'] = null;
   let target: DesktopFrame['target'] = null, page: string | null = null, refusal = '';
   for (const [i, w] of windows.entries()) {
     const focused = i === at, tab = tabs[i], settled = !browsers[i] || waited[i];
-    const denied = readGate({ window: { windowId: w.windowId, pid: w.pid, app: w.appName, title: w.title,
+    const denied = readGate({ window: { windowId: w.windowId, pid: w.pid, app: w.appName, title: windows[owners[i]].title,
       bundleId: w.appId, exe: w.exe, urlHost: tab.host }, secureInput: false, incognito: tab.incognito },
     { purpose: 'live', rules, ownPids: own, screenOff: false, paused: false });
     if (denied || (!w.appId && !w.appName)) {
@@ -301,7 +306,7 @@ async function snapshot(p: Ports, look: Look, retryCanvas = true): Promise<Snaps
       if (browsers[i]) shows.add(w.windowId);
       const kept = retained?.pid === w.pid && retained.windowId === w.windowId;
       // On the chosen display, or behind a window of ours: the front window, else the one worked on, else the topmost.
-      if (on || behind ? (w.app || focused) && most(w) && (!target || focused || kept && target.windowId !== front?.windowId)
+      if (on || behind ? (w.app || focused) && most(w) && (!target || focused || kept && target.windowId !== windows[at]?.windowId)
         : focused || kept && p.panelFocused()) {
         target = { pid: w.pid, windowId: w.windowId, bounds: w.bounds };
         page = mayBePrivate(w.appId, w.exe) ? JSON.stringify([tab.host, w.title]) : null;
@@ -432,7 +437,7 @@ export class FrameHub {
         return this.sync();
       };
       await open(o.only ? [active] : tiles);
-      let last = '', covered = '', force = true, gap = false, refused = '', picked = 'null', sent = false;
+      let last = '', covered = '', force = true, refused = '', picked = 'null', sent = false;
       let canvas = this.p.drawing(), hidden: number | null = null;
       const pages = new Pages(this.p.helper);
       const desktopSnapshot = async (shown?: ReadonlySet<number>) => {
@@ -472,7 +477,7 @@ export class FrameHub {
         timer = setTimeout(next, came ? 0 : delay);
       };
       const lost = (reason: string) => {
-        gap = force = true;
+        force = true;
         if (reason && reason !== refused) failed(reason);
         else if (last) failed('view_changed');
         last = '';
@@ -480,7 +485,7 @@ export class FrameHub {
       };
       const retryAfterPanel = () => {
         // Never reuse an image taken while the user was interacting with our own panel.
-        gap = force = true;
+        force = true;
         schedule(BUSY_MS);
       };
       const tick = async () => {
@@ -494,7 +499,7 @@ export class FrameHub {
           this.focus = null;
           last = '';
           sent = false;
-          gap = force = true;
+          force = true;
         }
         this.aside = wanted?.bounds ?? null;
         if (!o.only) active = wanted ?? ((o.busy() && sent ? null : under()) ?? active);
@@ -564,18 +569,17 @@ export class FrameHub {
             this.focus = null;
             failed('view_changed');
           } else if (masks !== JSON.stringify([after.masks, after.allowed]) || JSON.stringify(o.chosen()) !== picked) {
-            // A covered frame is not proof that the target underneath stayed unchanged.
-            gap = force = true;
+            force = true;
           } else {
             if (pending !== input) return wait();
             this.focus = after.target;
             last = key;
             covered = masks;
-            const posted = await send({ picture, gap, screens: ordered.map(t => t.bounds), target: this.focus, chosen: !!wanted,
+            const posted = await send({ picture, screens: ordered.map(t => t.bounds), target: this.focus, chosen: !!wanted,
               front: after.front, masks: after.masks });
             if (posted) seen = picture.data;
             if (posted && input === pending) input = null;
-            gap = force = false;
+            force = false;
             sent = true;
           }
         }

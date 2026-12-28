@@ -1,5 +1,5 @@
 {"v":1,"id":1,"op":"hello","params":{"protocol":1,"client":"electron","client_version":"0.1.0"}}
-{"v":1,"id":1,"ok":true,"result":{"protocol":1,"platform":"macos","pid":4242,"ops":["hello","cancel","shutdown","screens.list","windows.list","windows.at_point","workspace.watch","attention.sample","presence.watch","browser.front_tab","input.modifiers","input.watch","ax.focused","ax.dialog_buttons","ax.overlays","ax.hit_chain","ax.window_text","ax.selected_text","ax.video_rect","ax.watch","capture.window","ocr.recognize","mic.start","mic.stop","ptt.register","ptt.unregister","control.observe","control.act","control.listen","control.respond","permissions.status","permissions.request","clipboard.read","apps.running","apps.activate"],"events":["workspace.changed","presence.edge","input.activity","ax.notification","mic.level","speech.partial","ptt.down","ptt.up","control.request"]}}
+{"v":1,"id":1,"ok":true,"result":{"protocol":1,"platform":"macos","pid":4242,"ops":["hello","cancel","shutdown","screens.list","windows.list","windows.at_point","workspace.watch","attention.sample","presence.watch","browser.front_tab","input.modifiers","input.watch","ax.focused","ax.dialog_buttons","ax.overlays","ax.hit_chain","ax.window_text","ax.selected_text","ax.video_rect","ax.watch","capture.window","ocr.recognize","mic.start","mic.stop","ptt.register","ptt.unregister","control.observe","control.act","control.input","control.listen","control.respond","permissions.status","permissions.request","clipboard.read","apps.running","apps.activate"],"events":["workspace.changed","presence.edge","input.activity","ax.notification","mic.level","speech.partial","ptt.down","ptt.up","control.request"]}}
 {"v":1,"id":2,"op":"control.listen","params":{"endpoint":"/Users/me/Library/Application Support/AgenticComplex/run/computer-control.sock"}}
 {"v":1,"id":2,"ok":true,"result":{"endpoint":"/Users/me/Library/Application Support/AgenticComplex/run/computer-control.sock"}}
 {"v":1,"event":"control.request","seq":1,"data":{"conn":1,"request":{"id":"r1","session_id":"codex-7","method":"desktop_observe","params":{"target":{"pid":702,"window_id":640},"include_text":true}}}}
@@ -23,3 +23,9 @@
 {"v":1,"id":12,"ok":false,"error":{"code":"action_refused","message":"cmd+q acts outside the target window","retryable":false}}
 {"v":1,"id":13,"op":"control.act","params":{"snapshot_id":"o-7","action":"select","element_id":"1","text":"bread"}}
 {"v":1,"id":13,"ok":true,"result":{"effect":"confirmed"}}
+{"v":1,"id":14,"op":"control.input","params":{"step":{"kind":"click","x":1010.5,"y":154,"button":"left","count":1,"modifiers":["cmd"]},"own_pids":[4200,4242]}}
+{"v":1,"id":14,"ok":true,"result":{"at":1763530012.25,"snapped":{"x":1020,"y":152,"role":"AXButton","label":"Save"}}}
+{"v":1,"id":15,"op":"control.input","params":{"step":{"kind":"drag","points":[[300,400],[640.5,420]]}}}
+{"v":1,"id":15,"ok":true,"result":{"at":1763530013.5,"snapped":null}}
+{"v":1,"id":16,"op":"control.input","params":{"step":{"kind":"text","text":"买牛奶\nmilk"}}}
+{"v":1,"id":16,"ok":false,"error":{"code":"secure_input","message":"secure event input is on","retryable":false}}

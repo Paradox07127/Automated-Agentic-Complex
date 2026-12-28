@@ -119,7 +119,7 @@ export function ConsoleSlot({ state, presence, close, maxHeight }: ConsoleSlotPr
     </div>
   );
   const waits = [
-    live && waitRow('live', t(live.phase === 'manual' ? 'live.manual' : 'live.review'), t('live.focus'), () => {
+    live && waitRow('live', t('live.review'), t('live.focus'), () => {
       setNote(null);
       void bridge.desktop.action('collaborate', 'focus').then(close, (e) => {
         console.error('collaborate focus failed', e);

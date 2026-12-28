@@ -161,7 +161,7 @@ export function ChipRoot() {
         };
       case 'waiting':
         // The collaboration's step first: it holds up the user's own work.
-        if (collaboration === 'review') return { key: m.kind, shape: 'waiting', label: liveTip, tip: liveTip, cap: t(live?.phase === 'manual' ? 'live.manual' : 'live.review'), count: m.count, onClick: openPanel };
+        if (collaboration === 'review') return { key: m.kind, shape: 'waiting', label: liveTip, tip: liveTip, cap: t('live.review'), count: m.count, onClick: openPanel };
         return { key: m.kind, shape: 'waiting', label: t('chip.waiting', { count: m.count }), tip: t('chip.waiting', { count: m.count }), count: m.count, onClick: openWaiting };
       case 'error': {
         const { why, to } = m.errors[0]!;

@@ -93,7 +93,7 @@ const serve = uiServer(web!);
 const services = { preload, client: client as never, addon: null, avoid: () => [], pages: (request: Request) => serve(request.url),
   dictation: { recorder, locale: async () => 'zh-CN' }, listensOn: () => always, mayListen: () => true, check: () => {},
   press: (phase: string, _page: unknown, to: { share: SharedVoicePress }) => { if (phase === 'down') to.share('start'); return true; }, restart: async () => {},
-  withdraw: (cause: string) => { posts.push({ path: 'withdraw:' + cause }); }, log: () => {}, draftTarget: () => null };
+  withdraw: (cause: string) => { posts.push({ path: 'withdraw:' + cause }); }, log: () => {} };
 const panel: CollaborationPanel = new CollaborationPanel(services);
 const win = () => (panel as unknown as { win: BrowserWindow }).win;
 const ON: CollaborationState = { on: true, scope: 'window', phase: 'sharing', receiving: true, pending: 0,

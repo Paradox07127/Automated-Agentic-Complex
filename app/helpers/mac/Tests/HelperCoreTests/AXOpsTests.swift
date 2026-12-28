@@ -75,8 +75,8 @@ final class AXOpsTests: XCTestCase {
         static func == (a: Element, b: Element) -> Bool { a.path.count == b.path.count }
     }
 
-    private func secureOrUnder(_ id: Identity, in path: [Identity?], known: AncestorCache<Element>? = nil, step: TimeInterval = 0) -> Bool {
-        AXOps.secureOrUnder(Element(id: id, path: path), id, known: known, identity: { $0.id }, parent: { node in
+    private func secureOrUnder(_ id: Identity, in path: [Identity?], known: AncestorCache<Element>? = nil, unread: Bool = true, step: TimeInterval = 0) -> Bool {
+        AXOps.secureOrUnder(Element(id: id, path: path), id, known: known, unread: unread, identity: { $0.id }, parent: { node in
             Thread.sleep(forTimeInterval: step)
             guard let above = node.path.first else { return (nil, false) }
             return (above.map { Element(id: $0, path: Array(node.path.dropFirst())) }, above == nil)
@@ -96,6 +96,17 @@ final class AXOpsTests: XCTestCase {
         let start = Date()
         XCTAssertTrue(secureOrUnder(text, in: Array(repeating: group, count: 50) + [app], step: 0.02), "a walk cut short")
         XCTAssertLessThan(Date().timeIntervalSince(start), 0.5, "a slow app held the op")
+    }
+
+    /// A picture of the screen stops only for a focus known to be in a password control: a browser whose tree is not built
+    /// has none to read, and secure input tells of its password fields.
+    func testAPictureStopsOnlyForAFocusKnownToBeInAPasswordControl() {
+        XCTAssertNil(Attention.clearFocus(nil), "no focus could be read")
+        XCTAssertFalse(secureOrUnder(text, in: [group, nil], unread: false), "a chain that broke off")
+        XCTAssertFalse(secureOrUnder(text, in: Array(repeating: group, count: 200), unread: false), "a page deeper than the limit")
+        XCTAssertFalse(secureOrUnder(Identity(role: nil, failed: true), in: [app], unread: false), "a focus that could not be judged")
+        XCTAssertTrue(secureOrUnder(password, in: [group, app], unread: false))
+        XCTAssertTrue(secureOrUnder(text, in: [group, password, app], unread: false))
     }
 
     /// The burst of notifications of typing walks once, but a focus that becomes a password control is one at once, and one

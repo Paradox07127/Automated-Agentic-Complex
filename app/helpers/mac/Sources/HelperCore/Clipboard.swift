@@ -8,7 +8,7 @@ enum Clipboard {
 
     /// Test runs name a private pasteboard here, so that they neither read the user's clipboard nor meet the system's
     /// paste-privacy prompt.
-    static let pasteboardName = ProcessInfo.processInfo.environment["AC_HELPER_PASTEBOARD"]
+    static var pasteboardName = ProcessInfo.processInfo.environment["AC_HELPER_PASTEBOARD"]
 
     /// Main thread.
     static func read(_ params: [String: Any]) -> Outcome {

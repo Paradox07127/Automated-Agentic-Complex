@@ -105,7 +105,6 @@ class AgentdServer(AnnounceMixin, TimedMixin, TurnsMixin, SpeechControlMixin, Co
         return payer, chat.name, "", chat
 
     def _live_sessions(self):
-        from live.router import Router
         from live.session import LiveSessions
         return LiveSessions(self.guide, self.feed.publish, trace=self._trace, egress=lambda: self.egress,
                             paused=self.hidden, user_turn=self.user_now.user_turn, speech_cancelled=self._speech_cancelled,
@@ -116,7 +115,6 @@ class AgentdServer(AnnounceMixin, TimedMixin, TurnsMixin, SpeechControlMixin, Co
                             serves=self._live_serves,
                             appearance=lambda: saved_value(self.privacy_config, "live_appearance"),
                             controller=lambda: self.character_agent, wake_voice=lambda: self.voice.wake(),
-                            router=lambda key: Router(key) if key else None,
                             character=lambda: self.characters.load_card(self.character).get("name", "") if self.character else "",
                             language=lambda: self.word_language(), reply_language=lambda: self.reply_language_fixed(),
                             voice=lambda: self.speech if self.speech is not None and self.voice.voiced()

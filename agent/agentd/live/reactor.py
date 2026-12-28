@@ -123,49 +123,18 @@ class Reactor:
         self._fed = 0
         self._said = ""
 
-    def target(self, frame, rect, *, pointing=True):
-        if self._journal:
-            self._journal.elapsed("submit_to_point")
-        for key in ("press", "motion", "confirmed"):
-            self._guide.unmark(self, ("action", key))
-        revision = self._revision()
-        self._guide.mark(self, ("action", "target"), "box", frame["window_id"], rect,
-                         target=_window(frame), closed=lambda: self._dismissed(revision), duration=420,
-                         gesture="live" if pointing else "look")
-        self._guide.mark(self, ("action", "pointer"), "pointer", frame["window_id"], rect, duration=140)
-
-    def candidates(self, frame, controls):
-        revision = self._revision()
-        for index, control in enumerate(controls, 1):
-            self._guide.mark(self, ("action", f"choice-{index}"), "box", frame["window_id"], control.rect,
-                             f"{index} · {control.label}", closed=lambda: self._dismissed(revision))
-
     def fade_actions(self):
         self._guide.fade_actions(self)
 
-    def confirmed(self, frame, rect):
-        edge = rect["x"] + rect["width"]
-        width = frame["focus"]["width"]
-        badge = dict(x=max(0, min(width - 20, edge + 4)), y=max(0, rect["y"]), width=18, height=14)
-        self._guide.mark(self, ("action", "confirmed"), "ink", frame["window_id"], badge,
-                         points=[dict(x=0, y=.5), dict(x=.35, y=1), dict(x=1, y=0)], duration=160)
+    def press(self, frame, x, y):
+        """Where her next input goes."""
+        placed = self._place(Mark("@press", "ring", _around(frame, x, y, 28)), frame)
+        if placed:
+            window_id, _, rect, _ = placed
+            self._guide.mark(self, ("action", "press"), "ring", window_id, rect, duration=480, gesture="live",
+                             target=_window(frame) if window_id else None, pressed=True)
 
-    def pressed(self, frame, rect, params, *, dispatch):
-        kind = params["action"]
-        if kind == "drag":
-            self._guide.mark(self, ("action", "motion"), "arrow", frame["window_id"], rect,
-                             start=dict(x=params["x"], y=params["y"]), duration=180)
-        elif kind == "scroll":
-            sign = 1 if params["delta_y"] > 0 else -1
-            self._guide.mark(self, ("action", "motion"), "arrow", frame["window_id"], rect,
-                             start=dict(x=params["x"], y=params["y"] + 44 * sign), duration=120)
-        elif kind in ("set_value", "insert_text"):
-            # The typing cue stays on the field edge and never repeats private text.
-            rect = dict(rect, width=min(14, rect["width"]), height=min(20, rect["height"]))
-        self._guide.mark(self, ("action", "press"), "ring", frame["window_id"], rect, duration=480,
-                         target=_window(frame) if dispatch else None, pressed=dispatch, gesture="live")
-
-    def draw(self, command, frame, *, with_speech=False, before_click=False):
+    def draw(self, command, frame, *, with_speech=False):
         """False for a mark outside the frame, None for a new one past the most that stay up."""
         op, a = command.op, command.args
         def box(x, y, w, h):
@@ -176,8 +145,8 @@ class Reactor:
             return box(min(xs), min(ys), max(max(xs) - min(xs), 1), max(max(ys) - min(ys), 1))
         if op == "point":
             mark = Mark("@target", "box", box(*a[:4]), a[4] if len(a) == 5 else None)
-        elif op in ("look", "move", "walk", "unit"):
-            mark = Mark("@target", "pointer", _around(frame, a[0], a[1], 12), speed=a[2] if len(a) > 2 else 0)
+        elif op in ("look", "walk", "unit"):
+            mark = Mark("@target", "pointer", _around(frame, *a, 12))
         elif op in ("path", "ink", "highlight"):
             mark = Mark(a[0], op, bounds(a[2]), points=tuple(a[2]), speed=a[1])
         elif op == "sketch":
@@ -210,8 +179,7 @@ class Reactor:
                 self.mark(mark, frame, measure=True)
             self._pending[mark.id] = (mark, frame, self._fed)
             return True
-        gesture = op if op in ("look", "walk", "unit") else "look" if before_click else None
-        return self.mark(mark, frame, gesture=gesture)
+        return self.mark(mark, frame, gesture=op if op in ("look", "walk", "unit") else None)
 
     def _draw_pending(self):
         for mark, frame, _ in self._pending.values():

@@ -180,26 +180,28 @@ enum AXOps {
 
     /// Whether `element`, just read as `id`, or an element above it may be a password control. The walk goes up `parent` to
     /// the app or to an element with no parent; a parent that failed to read, `ancestorLimit` elements, as on a cyclic tree,
-    /// or `ancestorSeconds` end it with a password control. `known` keeps what was found above `element`.
-    static func secureOrUnder<Node: Equatable>(_ element: Node, _ id: Identity, since: Date = Date(), known: AncestorCache<Node>?, identity: (Node) -> Identity,
+    /// or `ancestorSeconds` end it with `unread`, as an element that failed to read. `known` keeps what was found above `element`.
+    static func secureOrUnder<Node: Equatable>(_ element: Node, _ id: Identity, since: Date = Date(), known: AncestorCache<Node>?, unread: Bool = true,
+                                               identity: (Node) -> Identity,
                                                parent: (Node) -> (node: Node?, failed: Bool)) -> Bool {
-        if id.maybeSecure { return true }
+        func secret(_ id: Identity) -> Bool { unread ? id.maybeSecure : id.secure }
+        if secret(id) { return true }
         if id.role == kAXApplicationRole { return false }
         if let kept = known?.verdict(element) { return kept }
         let deadline = since.addingTimeInterval(ancestorSeconds)
         func under() -> Bool {
             var node = element
             for _ in 1..<ancestorLimit {
-                guard Date() < deadline else { return true }
+                guard Date() < deadline else { return unread }
                 let up = parent(node)
-                guard let next = up.node else { return up.failed }
-                guard Date() < deadline else { return true }
+                guard let next = up.node else { return up.failed && unread }
+                guard Date() < deadline else { return unread }
                 let above = identity(next)
-                if above.maybeSecure { return true }
+                if secret(above) { return true }
                 if above.role == kAXApplicationRole { return false }
                 node = next
             }
-            return true
+            return unread
         }
         let secure = under()
         known?.keep(element, secure)
@@ -207,8 +209,8 @@ enum AXOps {
     }
 
     static func secureOrUnder(_ element: AXUIElement, _ id: Identity, _ reader: AXReader, since: Date = Date(),
-                              known: AncestorCache<AXUIElement>? = nil) -> Bool {
-        secureOrUnder(element, id, since: since, known: known, identity: { reader.identity($0).id }, parent: { node in
+                              known: AncestorCache<AXUIElement>? = nil, unread: Bool = true) -> Bool {
+        secureOrUnder(element, id, since: since, known: known, unread: unread, identity: { reader.identity($0).id }, parent: { node in
             let before = reader.failures
             let up = reader.parent(node)
             return (up, reader.failures > before || reader.timedOut)

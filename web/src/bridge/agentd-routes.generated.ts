@@ -2738,19 +2738,10 @@ export interface LiveStartRequestRequest { scope: 'display' | 'window'; payer?: 
 /** protocol/C6-agentd-api/schemas/live-input-request.json */
 export type LiveInputRequestRequest = {
   session_id: string;
-  mode: 'auto' | 'ask' | 'guide' | 'act';
   phase: string;
   token?: string;
   text?: string;
   draft_id?: string;
-  unbound?: true;
-  target?: {
-    pid: number;
-    window_id: number;
-    bounds: { x: number; y: number; width: number; height: number };
-    focus_id?: string;
-    caret_offset?: number;
-  };
   request_id?: string;
   activity?: {
     events?: Array<{
@@ -2783,8 +2774,6 @@ export interface LiveFrameRequestRequest {
   height: number;
   window_id: number;
   captured_at: number;
-  regions?: { base_seq: number; changed: string };
-  gap?: true;
   screens: Array<{ x: number; y: number; width: number; height: number }>;
   focus: null | { x: number; y: number; width: number; height: number };
   views: Array<{ x: number; y: number; width: number; height: number }>;

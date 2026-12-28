@@ -98,17 +98,10 @@ def frame(h, body):
 
 def _frame(body):
     """The keyword arguments of LiveSessions.frame; None for what the request schema cannot refuse."""
-    seq = body["seq"]
-    if "gap" in body and "regions" in body or len(body["views"]) != len(body["screens"]) or \
+    if len(body["views"]) != len(body["screens"]) or \
             (body["pid"] > 0, body["window_id"] > 0) != (body["focus"] is not None,) * 2:
         return None
-    regions = None
     try:
-        if "regions" in body:
-            entry = body["regions"]
-            if entry["base_seq"] >= seq:
-                return None
-            regions = entry["base_seq"], base64.b64decode(entry["changed"], validate=True)
         jpeg = base64.b64decode(body["jpeg_base64"], validate=True)
     except ValueError:
         return None
@@ -117,4 +110,4 @@ def _frame(body):
     return {key: body.get(key) for key in (
         "session_id", "capture_id", "pid", "seq", "width", "height", "window_id", "captured_at",
         "screens", "focus", "views")} | {
-        "jpeg": body["jpeg_base64"], "regions": regions, "gap": "gap" in body, "chosen": "chosen" in body}
+        "jpeg": body["jpeg_base64"], "chosen": "chosen" in body}

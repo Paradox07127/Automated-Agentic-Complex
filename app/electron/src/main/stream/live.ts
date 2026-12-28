@@ -1,14 +1,12 @@
 // User-initiated collaboration only: the shared pictures of the displays, or of the front window alone.
-import { createHash } from 'node:crypto';
 import type { CollaborationState } from '../../../../../protocol/ui-bridge/desktop.mts';
 import { collaborationState, interruptDone } from './summary.ts';
 import { actionsOn, watchActions } from './activity.ts';
-import { FrameChanges, type DecodePixels } from './changes.ts';
 import type { PageAnchor, PageFit, PageSurface } from './page-surface.ts';
 import { barFocusSafe, focusClear, type FrameHub, type DesktopFrame, type Share } from './frames.ts';
-import { type AttentionSample, type AttentionWindow, type BlacklistRules, decodeRect, mayBePrivate, type Rect, type Tab, windowTab } from '../../common/attention.ts';
+import { type AttentionSample, type BlacklistRules, decodeRect, type Rect, type Tab } from '../../common/attention.ts';
 import type { AgentdApi } from '../../common/c6.ts';
-import { contains, type PanelRequest, RESPONDING_PHASES, sameBounds } from '../../common/capture.ts';
+import { contains, type PanelRequest, RESPONDING_PHASES } from '../../common/capture.ts';
 import { readGate } from '../../common/capture-rules.ts';
 import type { HelperPort } from '../../common/push-to-talk.ts';
 import { type AgentdReply, OwnCapture } from '../../common/screen-context.ts';
@@ -17,7 +15,6 @@ import { asObject } from '../../../../../protocol/ui-bridge/values.mts';
 
 export interface LiveStreamPorts {
   changed(state: CollaborationState): void;
-  pixels: DecodePixels;
   measurePage(at: PageAnchor, surface: PageSurface): PageFit | undefined;
   frames?: Pick<FrameHub, 'share'>;
   panel(id: string | null, scope: CollaborationState['scope'], standby?: boolean): void;
@@ -53,7 +50,6 @@ export class LiveStream {
   private readonly ports: LiveStreamPorts;
   private summary = collaborationState({});
   private readonly own = new OwnCapture();
-  private readonly changes: FrameChanges;
   private active = false;
   private scope: CollaborationState['scope'] = 'display';
   /** The display the model chose as the large view. */
@@ -98,7 +94,6 @@ export class LiveStream {
   private loggedEnd: string | null = null;
   constructor(ports: LiveStreamPorts) {
     this.ports = ports;
-    this.changes = new FrameChanges(ports.pixels);
   }
 
   status(): CollaborationState { return this.summary; }
@@ -170,7 +165,7 @@ export class LiveStream {
   aside(run: string): void {
     if (!this.sessionId) return;
     this.inputsTaken++;
-    void this.input('aside', 'act', { token: run });
+    void this.input('aside', { token: run });
   }
 
   /** Stops sharing here and asks agentd to end. */
@@ -187,7 +182,7 @@ export class LiveStream {
     this.noticeVersion++;
     this.report({ ended: this.failed });
     // A terminal capture error closes the named grant via invalidate. Other losses need an explicit end.
-    if (!error) void this.input('end', 'ask');
+    if (!error) void this.input('end');
   }
 
   private logEnded(cause: string) {
@@ -257,43 +252,6 @@ export class LiveStream {
     if (this.recent.length) this.expire(this.ports.now());
     this.sync();
     if (old?.windowId !== sample.front?.windowId || old?.title !== sample.front?.title) this.share?.refresh();
-  }
-
-  /** Bind a potential edit to the window at dictation start, without taking a screenshot. */
-  async draftTarget() {
-    if (!this.policy() || !this.helperUp || !this.needsMonitor || this.ports.panelFocused()) return null;
-    const front = this.sample?.front, bounds = this.sample?.frontBounds;
-    // The sample tells neither the title nor the page of a window that may be private.
-    const page = front && front.windowId !== null && mayBePrivate(front.bundleId, front.exe) ? await this.page(front, front.windowId) : undefined;
-    if (page === null) return null;
-    const target = this.front(page);
-    if (!target || !bounds || target.windowId !== front?.windowId) return null;
-    const id = this.sessionId, title = front.title;
-    const { pid, windowId } = target;
-    // Only the focused element and selection geometry. A collapsed caret needs no text or window tree.
-    const result = await this.ports.helper.request('ax.focused', { pid, check_selection: true },
-      AbortSignal.timeout(180)).catch(() => null);
-    const box = this.sample?.frontBounds;
-    if (!this.policy() || !this.helperUp || id !== this.sessionId || !this.inFront(target, page) ||
-        this.ports.panelFocused() || !box || !sameBounds(box, bounds) || this.sample?.front?.title !== title) return null;
-    const view = { pid, window_id: windowId, bounds };
-    const focus = result?.ok ? asObject(result.result.focus) : null;
-    if (!focus || focus.pid !== pid || typeof focus.element_key !== 'string' || !focus.element_key) return null;
-    const field = decodeRect(focus.frame), caret = decodeRect(focus.caret);
-    const offset = typeof focus.caret_offset === 'number' && Number.isSafeInteger(focus.caret_offset) &&
-      focus.caret_offset >= 0 ? focus.caret_offset : null;
-    if (!field || focus.selection_empty !== true || (!caret && offset === null)) return view;
-    // Keep the title, element identifier and geometry out of the API and logs.
-    const focus_id = createHash('sha256').update(JSON.stringify([id, page?.title ?? title, focus.element_key, field, caret, offset])).digest('hex');
-    return { ...view, focus_id, ...(offset !== null && { caret_offset: offset }) };
-  }
-
-  /** The title and page of a window as it is now; null when it is gone. A browser slower than dictation can wait counts as unread. */
-  private async page({ bundleId: appId, exe, pid }: AttentionWindow, windowId: number) {
-    const [listed, tab] = await Promise.all([this.ports.helper.request('windows.list', { pid, include_titles: true }),
-      windowTab(this.ports.helper, { appId, exe }, windowId, AbortSignal.timeout(180))]);
-    const window = listed.ok && listed.result.windows.find(w => w.window_id === windowId);
-    return window ? { title: window.title ?? null, ...tab } : null;
   }
 
   /** Background observation can omit titles and tabs. Use the checked picture for what it omitted. */
@@ -367,7 +325,7 @@ export class LiveStream {
     this.escapeAt = null;
     this.ports.log('LIVE stop by escape twice');
     const id = this.sessionId;
-    void this.input('interrupt', 'act', { token }).then(reply => {
+    void this.input('interrupt', { token }).then(reply => {
       if (id !== this.sessionId || token !== this.inputToken) return;
       if (!interruptDone(reply)) return this.ports.notice('connectionError');
       this.inputToken = null;
@@ -417,21 +375,19 @@ export class LiveStream {
   }
 
   private waitingForHost(code: string) {
-    return ['acting', 'yielding', 'manual', 'review', ...RESPONDING_PHASES, 'responding'].includes(code);
+    return ['acting', 'yielding', 'review', ...RESPONDING_PHASES, 'responding'].includes(code);
   }
 
   private notice(data: Record<string, unknown>, privateCard: boolean) {
-    const { code, token, hint, label, proposal } = data;
+    const { code, token, hint, label } = data;
     if (typeof code !== 'string') return;
     this.noticeVersion++;
     this.busy(this.waitingForHost(code) ? code : null);
-    this.changes.track(code === 'acting' || code === 'yielding' || code === 'review');
     const stoppable = code === 'acting' || code === 'yielding' || (code === 'readingView' && data.monitor === true);
     this.inputToken = stoppable && typeof token === 'string' ? token : null;
     this.syncWatch();
     if (code === 'frame_timeout') {
       this.clearActivity();
-      this.changes.reset();
       this.surface = null;
       this.seq++; // A late HTTP acknowledgement must not repopulate the local page sampler.
     }
@@ -443,18 +399,15 @@ export class LiveStream {
       this.ports.notice('answer', { token, label });
       return;
     }
-    if (typeof token === 'string' && (this.inputToken || (this.waitingForHost(code) &&
-        !['review', 'manual'].includes(code)))) {
+    if (typeof token === 'string' && (this.inputToken || (this.waitingForHost(code) && code !== 'review'))) {
       // A private text comes with the panel read: until then the last one of the same act stays up.
       const kept = data.private === true && this.step.token === token ? this.step.label : '';
       this.step = { token, label: typeof hint === 'string' ? hint : typeof label === 'string' ? label : kept };
       this.ports.notice(code, { ...this.step });
       if (data.private === true) void this.refreshPanel();
-    } else if (code !== 'review' && code !== 'manual') this.ports.notice(code);
+    } else if (code !== 'review') this.ports.notice(code);
     else if (!privateCard) void this.refreshPanel();
-    else if (typeof token === 'string' && typeof label === 'string') {
-      this.ports.notice(code, { token, label, ...(typeof proposal === 'string' && { proposal }) });
-    }
+    else if (typeof token === 'string' && typeof label === 'string') this.ports.notice(code, { token, label });
   }
 
   private async readState(): Promise<void> {
@@ -471,7 +424,7 @@ export class LiveStream {
     if (version !== this.noticeVersion || !this.sessionId) return;
     if (this.failed) {
       // If the shutdown request was lost, only end the same grant. Never re-open its sources.
-      void this.input('end', 'ask');
+      void this.input('end');
     } else if (r.body.panel_pending === true && r.body.wanted === true) {
       if (typeof r.body.phase === 'string') this.busy(r.body.phase);
       void this.refreshPanel();
@@ -483,7 +436,7 @@ export class LiveStream {
   private async refreshPanel() {
     const id = this.sessionId, version = ++this.noticeVersion;
     if (!id || !this.policy()) return;
-    const r = await this.input('panel', 'ask');
+    const r = await this.input('panel');
     if (this.sessionId !== id || version !== this.noticeVersion || !this.policy()) return;
     if (r.status !== 200 || !r.body) return this.withdraw('panel_read_failed');
     this.notice(r.body, true);
@@ -523,8 +476,6 @@ export class LiveStream {
       this.withdrawn = null;
       this.watch(false);
       this.needsMonitor = !!id && s.watch_input === true;
-      this.changes.reset();
-      this.changes.track(false);
       this.stopShare();
       this.failed = null;
       this.surface = null;
@@ -559,7 +510,6 @@ export class LiveStream {
   private dropView(error?: string) {
     this.clearActivity();
     if (this.captureId) this.layouts.clear();
-    this.changes.reset();
     this.surface = null;
     if (this.sessionId && this.captureId) {
       void this.call('POST', '/live/invalidate', { session_id: this.sessionId, capture_id: this.captureId, seq: ++this.seq, ...(error && { error }) });
@@ -604,16 +554,15 @@ export class LiveStream {
     this.stopShare('capture_failed');
   }
 
-  private async send({ picture, screens, target, gap, chosen, front, masks }: DesktopFrame) {
+  private async send({ picture, screens, target, chosen, front, masks }: DesktopFrame) {
     const id = this.sessionId, capture = this.captureId;
     const current = () => this.sessionId === id && this.captureId === capture;
     if (!this.allowed() || (this.ports.panelFocused() &&
         (!await barFocusSafe(this.ports.helper, this.ports.ownPids()) || !current() || !this.allowed() || !this.ports.panelFocused()))) return false;
     const seq = ++this.seq;
-    const regions = this.changes.offer(seq, picture, gap);
     this.framesSent++;
     const r = await this.call('POST', '/live/frame', {
-      session_id: id, capture_id: capture, seq, jpeg_base64: picture.data, ...regions,
+      session_id: id, capture_id: capture, seq, jpeg_base64: picture.data,
       width: picture.width, height: picture.height, captured_at: picture.at / 1000, ...(chosen && { chosen }),
       screens, views: picture.views, focus: target?.bounds ?? null, pid: target?.pid ?? 0, window_id: target?.windowId ?? 0,
     });
@@ -664,8 +613,8 @@ export class LiveStream {
     return refusal === null ? { pid: front!.pid!, windowId: front!.windowId! } : null;
   }
 
-  private input(phase: string, mode: string, fields: Record<string, unknown> = {}): Promise<AgentdReply> {
-    return this.call('POST', '/live/input', { session_id: this.sessionId, phase, mode, ...fields });
+  private input(phase: string, fields: Record<string, unknown> = {}): Promise<AgentdReply> {
+    return this.call('POST', '/live/input', { session_id: this.sessionId, phase, ...fields });
   }
 
   private async call(method: 'GET' | 'POST', path: string, body?: Record<string, unknown>): Promise<AgentdReply> {

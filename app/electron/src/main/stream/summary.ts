@@ -7,7 +7,7 @@ export function interruptDone(r: AgentdReply): boolean {
   return r.status === 200 || r.status === 409 && r.body?.error === 'stale_turn';
 }
 
-const phases: CollaborationState['phase'][] = ['review', 'manual', 'acting', 'listening', 'transcribing', 'responding',
+const phases: CollaborationState['phase'][] = ['review', 'acting', 'listening', 'transcribing', 'responding',
   'dormant', 'waking', 'reconnecting'];
 const reasons = new Set(['stopped', 'paused','permission_denied', 'capture_failed', 'connection_failed',
   'missing_api_key', 'chat_unavailable', 'invalid_key', 'rate_limit', 'quota', 'model_denied', 'plugin_off', 'secret_store_unavailable']);
@@ -22,7 +22,7 @@ export function collaborationState(s: Record<string, unknown>): CollaborationSta
     on, receiving, ended, scope: s.scope === 'window' ? 'window' : 'display',
     phase: on ? s.wanted !== true ? 'paused' : phase ?? (receiving ? 'sharing' : 'waiting')
       : s.phase === 'starting' ? 'starting' : ended === null ? 'idle' : ended === 'stopped' ? 'stopped' : 'failed',
-    pending: on && s.wanted === true && (phase === 'review' || phase === 'manual') && s.pending === 1 ? 1 : 0,
+    pending: on && s.wanted === true && phase === 'review' && s.pending === 1 ? 1 : 0,
     ...(on && s.capture_error ? { capture_error: 'capture_failed' } : {}),
   };
 }

@@ -1039,7 +1039,6 @@ const collaboration: CollaborationPanel = new CollaborationPanel({
     return [...(body ? [body] : []), ...desktop?.visibleCards() ?? []].map(toDip);
   },
   log: message => companionLog('LIVE panel ' + message),
-  draftTarget: () => live?.draftTarget() ?? null,
   dictation: pushToTalk ? { recorder: pushToTalk.recorder,
     locale: () => replyLocale(agentdClient.json.bind(agentdClient), i18n.language as UiLanguage) } : undefined,
   press: pushToTalk?.button.bind(pushToTalk),
@@ -1115,11 +1114,6 @@ const mocap = new MocapLive({ frames, link: hostLink, enabled: () => pluginsNow(
 const live = sharedBlacklist && attention ? new LiveStream({
   helper, agentd: agentdClient, frames: frames ?? undefined,
   pointer: () => captureBounds(screen, { ...screen.getCursorScreenPoint(), width: 1, height: 1 }),
-  pixels: picture => {
-    const image = nativeImage.createFromBuffer(Buffer.from(picture.data, 'base64'));
-    const size = image.getSize();
-    return size.width === picture.width && size.height === picture.height ? image.toBitmap() : null;
-  },
   measurePage: (at, surface) => measurePage(at, surface,
     () => nativeImage.createFromBuffer(Buffer.from(surface.picture.data, 'base64'))),
   panel: (id, scope, standby) => {
@@ -1154,7 +1148,10 @@ const control = sharedBlacklist ? shellControl({
   ownPids,
   panelFocused: () => collaboration.holdingFocus(),
   aside: run => live?.aside(run),
-  input: phase => live?.controlInput(phase),
+  input: phase => {
+    collaboration.pressing(phase === 'sending');
+    live?.controlInput(phase);
+  },
   focusSafe: () => live?.mayAct() ?? Promise.resolve(true),
   log: companionLog,
   onState: () => desktop?.pushState(),

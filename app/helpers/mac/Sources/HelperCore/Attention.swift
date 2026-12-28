@@ -17,12 +17,14 @@ enum Attention {
     private static var gpuBase: (pid: pid_t, gpuNs: UInt64, wallNs: UInt64)?
     private static var gpuLast: Double?
 
-    // A password field can give focus to a plain child. Check the chain without reading values or selections.
-    static func clearFocus(_ element: AXUIElement?) -> Bool {
-        guard let element, let pid = AX.pid(element), !AX.skipped(pid) else { return false }
+    /// Whether the focus is in no password control, which can give it to a plain child: checks the chain without reading
+    /// values or selections. Nil when it could not be read, as in a browser whose tree is not built.
+    static func clearFocus(_ element: AXUIElement?) -> Bool? {
+        guard let element, let pid = AX.pid(element), !AX.skipped(pid) else { return nil }
         let reader = AXReader(pid: pid, limit: AX.probe), begin = Date()
         let id = reader.identity(element).id
-        return !reader.timedOut && !AXOps.secureOrUnder(element, id, reader, since: begin)
+        if !AXOps.secureOrUnder(element, id, reader, since: begin), !reader.timedOut { return true }
+        return AXOps.secureOrUnder(element, id, reader, unread: false) ? false : nil
     }
 
     // The capture indicator can itself be a layer-zero window above the document it belongs
@@ -75,8 +77,8 @@ enum Attention {
             "screen_mode": JSON.optional(mode),
         ]
         if flag(params, "guard_focus") {
-            result["focus_clear"] = !IsSecureEventInputEnabled() && AX.trusted
-                && clearFocus(AXReader(pid: 0, limit: AX.probe).element(AX.systemWide, kAXFocusedUIElementAttribute))
+            result["focus_clear"] = JSON.optional(IsSecureEventInputEnabled() ? false : AX.trusted
+                ? clearFocus(AXReader(pid: 0, limit: AX.probe).element(AX.systemWide, kAXFocusedUIElementAttribute)) : nil)
         }
         if media && flag(params, "include_audio") { result["audio_clients"] = JSON.optional(Devices.audioClients()) }
         if flag(params, "include_input") {

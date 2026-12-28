@@ -1,113 +1,64 @@
 """Who controls the computer, from agentd's side: a stopped run never acts again, the user's next line starts free of that
 Stop, an act whose reply was lost is never repeated, an act needs a working input watch, and every kind of step yields to
 the user's own input. app/electron/test/control-rules.test.ts holds the shell to the same five."""
-from pathlib import Path
-import sys
 import threading
-import time
 import unittest
 from unittest.mock import patch
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from live_support import Collaboration, until
 import support
-from live import provider
-from live.commands import Command
-import test_live_commands as fixtures
-from test_live_session import ACT
+from live.turn import message
 from tool_gateway import desktop
 from tool_gateway.computer_use import ComputerControlClient, ComputerUseError
 
-REVOKE = desktop.revoke_session
 WINDOW = dict(pid=88, window_id=123, bounds=dict(x=-800, y=45, width=800, height=520))
 VIEW = dict(target=WINDOW, tree="1 button Save", mode="full", elements=[], expires_in_s=60, user_inputs=0)
 SAVE = {"action": "press", "element_id": "1"}
+DONE = '["done","好了"]\n'
 
 
 class Shell:
     """The computer control host as a run meets it. How the two processes word it is in this class alone."""
 
     def __init__(self, test):
-        self.known, self.stopped, self.acts, self.live = set(), set(), [], None
+        self.known, self.stopped, self.acts = set(), set(), []
         self.watched, self.lose = True, False
-        self.watching, self.still = threading.Event(), threading.Event()
-        self.watching.set()
+        self.still = threading.Event()  # the user's hands are off the mouse and the keyboard
         self.still.set()
-        self.taken, self.cancelled = False, set()
-        self.over = self.again = False  # the user works while the next act is out; while she reads afresh after an aside
-        self.read = lambda method, params: {**VIEW, "snapshot_id": f"s{len(self.acts)}"}
-
-        def exchange(client, method, params, timeout):
-            result = self.answer(client.session_id, method, lambda: self.read(method, params))
-            if method == "desktop_watch" and params.get("aside") and self.live:
-                self.live.frame(self.live.provider.frames[-1] + 1)
-            return result
-        mock = patch.object(ComputerControlClient, "_exchange", exchange)
+        self.waited = 0  # the watches that began
+        self.on_act = lambda: None  # what the user does while an act is out
+        mock = patch.object(ComputerControlClient, "_exchange", lambda client, method, params, timeout: self.answer(client.session_id, method))
         mock.start()
         test.addCleanup(mock.stop)
 
-    def answer(self, session, method, read):
+    def answer(self, session, method):
         if method in ("desktop_release", "desktop_cancel"):
-            self.cancelled.add(session)
             if method == "desktop_release":
                 self.known.discard(session)
                 self.stopped.discard(session)
             return {}
         self.known.add(session)
+        if method == "desktop_watch":
+            self.waited += 1
+            if not self.watched:
+                raise ComputerUseError("input_monitor_unavailable", "synthetic")
+            until(lambda: self.still.is_set() or session in self.stopped)
         if session in self.stopped:
             raise ComputerUseError("stopped", "synthetic")
         if method == "desktop_watch":
-            self.watching.wait(5)
-            if not self.watched:
-                raise ComputerUseError("input_monitor_unavailable", "synthetic")
-            while not self.still.wait(.01):
-                if self.taken or session in self.stopped | self.cancelled:
-                    raise ComputerUseError("user_paused" if self.taken else "stopped", "synthetic")
             return {}
-        if self.again and self.acts and method == "desktop_observe":
-            self.again = False
-            self.touch()
-        if self.live and not self.still.is_set():
-            raise ComputerUseError("user_paused", "synthetic", dispatched=False if method == "desktop_act" else None)
-        if method == "desktop_act":
+        if method in ("desktop_act", "desktop_input"):
             self.acts.append(session)
-            if self.over:
-                self.over = False
-                self.touch()
-                return {"action_id": "over", "effect": "unverifiable", "verified": False, "user_acted": True}
+            self.on_act()
             if self.lose:
                 raise ComputerUseError("bridge_timeout", "synthetic")
-        return read()
+            if method == "desktop_input":
+                return {} if self.still.is_set() else {"user_acted": True}
+        return {**VIEW, "snapshot_id": f"s{len(self.acts)}"}
 
     def stop(self):
         """The user presses Stop."""
         self.stopped |= self.known
-
-    def collaborate(self, test):
-        """A collaboration on this shell."""
-        s = self.live = fixtures.DesktopStream()
-        test.addCleanup(s.doCleanups)
-        s.setUp()
-        plain = s.client.call
-        self.read = lambda method, params: {**plain(method, params), "expires_in_s": 60}
-        for mock in (patch("tool_gateway.desktop.ComputerControlClient", ComputerControlClient),
-                     patch("tool_gateway.desktop.revoke_session", REVOKE)):
-            mock.start()
-            test.addCleanup(mock.stop)
-        return s
-
-    def touch(self):
-        """The user clicks in another app."""
-        self.still.clear()
-        self.live.live.input(dict(session_id=self.live.session, mode="act", phase="aside",
-                                  token="character:" + self.live.live._live.turn.run_id))
-
-    def rest(self):
-        """The user has let go of the mouse and the keyboard for long enough."""
-        self.still.set()
-
-    def keep_on(self):
-        """The user's own input goes on past the limit after which the work is theirs."""
-        self.taken = True
 
 
 class ChatRules(unittest.TestCase):
@@ -158,162 +109,105 @@ class ChatRules(unittest.TestCase):
 
 class CollaborationRules(unittest.TestCase):
     def setUp(self):
-        self.shell = Shell(self)
-        self.s = self.shell.collaborate(self)
-        self.results = self.s.results()
+        for name, seconds in (("QUIET", .01), ("SETTLE", .03), ("FRESH_WAIT", .1), ("OPEN_WAIT", .1)):
+            fast = patch("live.turn." + name, seconds)
+            fast.start()
+            self.addCleanup(fast.stop)
+        self.shell, self.c = Shell(self), Collaboration(self)
+        self.c.controller.tools.desktop = desktop.DesktopLeases(lambda: support.SimpleNamespace(socket_path="none"), lambda: None, lambda *_: None)
 
-    def ended(self):
-        """What the request that runs ends with."""
-        before = len(self.results)
-        self.assertTrue(support.wait_for(lambda: len(self.results) > before or self.s.live._live.turn is None))
-        return self.results[-1]
+    def touch(self, token=None):
+        """The user clicks in another app."""
+        self.shell.still.clear()
+        return self.c.input("aside", token=token or "character:" + self.c.turn.run_id)[0]
 
-    def begin(self, text="点击保存草稿，然后点击审核"):
-        self.s.request(text)
-        self.s.revision = self.s.provider.revision
-        self.assertTrue(support.wait_for(lambda: self.s.live._live.turn is None or self.s.live._live.turn.yields))
-
-    def click(self, title):
-        self.s.provider.emit(Command("click", (title,), self.s.provider.frames[-1], self.s.provider.revision))
+    def waiting(self, *lines):
+        """A reply that writes lines and is then cut."""
+        def answer(text, cancelled):
+            yield from lines
+            until(cancelled)
+        return answer
 
     def went(self, count):
-        self.assertTrue(support.wait_for(lambda: len(self.shell.acts) == count), self.shell.acts)
+        until(lambda: len(self.shell.acts) == count and (not self.c.turn or len(self.c.turn._steps)))
 
     def test_a_stopped_request_never_acts_again_and_the_next_line_does(self):
-        self.begin()
-        self.click("保存草稿")
-        self.went(1)
-        self.shell.stop()
-        self.click("审核")
-        self.assertEqual(self.ended(), "stopped")
-        self.click("审核")
-        self.assertEqual(len(self.shell.acts), 1)
-        self.begin("点击审核")
-        self.click("审核")
-        self.went(2)
+        self.shell.on_act = self.shell.stop
+        self.c.say("保存再审核", '["click",10,10]\n["click",20,20]\n')
+        self.c.over()
+        self.assertEqual((len(self.shell.acts), self.c.lines), (1, [message("stopped", "zh")]))
+        self.shell.on_act = lambda: None
+        self.c.say("点审核", '["click",20,20]\n', DONE)
+        self.c.over()
+        self.assertEqual(len(self.shell.acts), 2)
 
     def test_an_act_whose_reply_was_lost_is_not_repeated(self):
         self.shell.lose = True
-        self.begin()
-        self.click("保存草稿")
-        self.click("保存草稿")
-        self.ended()
-        self.assertEqual(len(self.shell.acts), 1)
-        self.assertIsNone(self.s.provider.receipts[-1]["sent"])
+        self.c.say("保存", '["click",10,10]\n["click",10,10]\n', '["click",10,10]\n')
+        self.c.over()
+        self.assertEqual((len(self.shell.acts), self.c.lines), (1, [message("bridge_timeout", "zh")]))
 
     def test_without_a_working_input_watch_she_neither_clicks_nor_opens_anything(self):
         self.shell.watched = False
         with patch("live.turn.launch") as launch:
-            for text in ("点击审核", "打开 https://example.org/"):
-                self.s.request(text, "auto")
-                self.click("审核")
-                self.assertTrue(support.wait_for(lambda: self.s.live._live.turn is None))
-                self.assertEqual(self.results[-1], "input_monitor_unavailable", text)
+            for line in ('["click",10,10]\n', '["open","https://example.org/"]\n'):
+                self.c.lines.clear()
+                self.c.say("做", line)
+                self.c.over()
+                self.assertEqual(self.c.lines, [message("input_monitor_unavailable", "zh")], line)
         launch.assert_not_called()
         self.assertEqual(self.shell.acts, [])
 
     def test_she_steps_aside_for_the_users_input_and_goes_on_after_it(self):
-        self.begin()
-        self.click("保存草稿")
+        self.c.say("保存再审核", self.waiting('["click",10,10,"保存"]\n'), '["click",20,20,"审核"]\n', DONE)
         self.went(1)
-        self.shell.touch()
-        self.s.notice("yielding")
-        self.click("审核")
+        self.assertEqual(self.touch("character:another"), 409)
+        self.assertEqual(self.touch(), 200)
+        until(lambda: self.shell.waited == 2)
+        self.assertEqual((self.c.notices()[-1], len(self.c.talk.asked)), ("yielding", 1))
+        self.assertEqual(self.touch(), 200)  # once more, as the wait ends
+        self.shell.still.set()
+        self.c.over()
+        self.assertEqual(self.shell.waited, 3)
+        self.assertEqual(len(self.shell.acts), 2)
+        self.assertIn('only this was carried out: click "保存"', self.c.talk.asked[1])
+
+    def test_input_while_an_act_is_out_keeps_the_act_as_done(self):
+        self.shell.on_act = lambda: self.shell.still.clear()
+        self.c.say("保存再审核", '["click",10,10,"保存"]\n["click",20,20,"审核"]\n', DONE)
+        until(lambda: self.shell.waited == 2)
+        self.shell.still.set()
+        self.c.over()
         self.assertEqual(len(self.shell.acts), 1)
-        self.shell.rest()
-        self.assertTrue(support.wait_for(lambda: self.s.provider.receipts[-1].get("skipped") == "user_input", timeout=8))
-        self.s.provider.emit(Command("click", ("旧控件",), 1, self.s.provider.revision))
-        self.click("审核")
-        self.went(2)
-
-    def test_input_while_an_act_is_out_keeps_what_the_act_came_to_and_she_goes_on(self):
-        self.shell.over = True
-        self.begin()
-        self.click("保存草稿")
-        self.s.notice("yielding")
-        self.shell.rest()
-        self.assertTrue(support.wait_for(lambda: self.s.provider.receipts[-1].get("skipped") == "user_input", timeout=8))
-        self.assertIs(self.s.provider.receipts[0]["sent"], True)
-        self.click("审核")
-        self.went(2)
-
-    def test_a_second_touch_while_she_reads_afresh_is_one_more_aside(self):
-        self.begin()
-        self.click("保存草稿")
-        self.went(1)
-        self.assertTrue(support.wait_for(lambda: self.s.provider.receipts[-1]["reason"] == "dispatched"))
-        self.shell.again = True
-        self.shell.touch()
-        self.shell.rest()
-        self.assertTrue(support.wait_for(lambda: not self.shell.again, timeout=8))
-        self.assertFalse(support.wait_for(lambda: self.results, timeout=.3))
-        self.shell.rest()
-        self.assertTrue(support.wait_for(lambda: self.s.provider.receipts[-1].get("skipped") == "user_input", timeout=8))
-        self.click("审核")
-        self.went(2)
-
-    def wait_behind(self):
-        """The user says one more request while she works: it waits for the first."""
-        self.s.router.always = dict(ACT, when="after")
-        self.assertEqual(self.s.live.input(dict(phase="text", mode="auto", session_id=self.s.session, text="点击审核",
-                                                request_id="later"))[0], 200)
-        self.assertTrue(support.wait_for(lambda: self.s.live._live.queued))
-
-    def test_a_request_that_waited_when_stop_was_pressed_never_starts(self):
-        self.begin("点击保存草稿")
-        self.wait_behind()
-        self.shell.stop()
-        self.click("保存草稿")
-        self.assertEqual(self.ended(), "stopped")
-        support.settle(self, "live-commands")
-        self.assertNotIn("点击审核", self.s.provider.texts)
-        self.assertEqual(self.shell.acts, [])
-
-    def test_a_request_that_waited_began_when_it_was_said_so_a_later_stop_holds_it(self):
-        self.begin("点击保存草稿")
-        self.s.router.always = dict(ACT, when="after")
-        self.s.router.go.clear()
-        self.addCleanup(self.s.router.go.set)
-        self.s.live.input(dict(phase="text", mode="auto", session_id=self.s.session, text="点击审核"))
-        self.assertTrue(support.wait_for(lambda: self.s.router.calls))
-        stopped = time.time() * 1000
-        self.assertTrue(support.wait_for(lambda: time.time() * 1000 > stopped))
-        self.s.router.go.set()
-        self.assertTrue(support.wait_for(lambda: self.s.live._live.queued))
-        enter = self.s.controller.tools.desktop.enter
-        with patch.object(self.s.controller.tools.desktop, "enter", wraps=enter) as entered:
-            self.s.provider.emit(provider.ReplyEnd(1, self.s.provider.revision))
-            self.assertTrue(support.wait_for(lambda: entered.called))
-        self.assertLessEqual(entered.call_args.args[1], stopped)
+        self.assertIn('only this was carried out: click "保存"', self.c.talk.asked[1])
 
     def test_a_stop_while_she_is_aside_ends_the_request(self):
-        self.begin()
-        self.shell.touch()
-        self.assertFalse(support.wait_for(lambda: self.results, timeout=.1))
+        self.c.say("保存再审核", self.waiting('["click",10,10]\n'), '["click",20,20]\n')
+        self.went(1)
+        self.touch()
+        until(lambda: self.shell.waited == 2)
         self.shell.stop()
-        self.shell.rest()
-        self.assertTrue(support.wait_for(lambda: self.results or getattr(self.s.provider, "receipts", None), timeout=8))
-        self.click("审核")
-        self.assertEqual((self.ended(), self.shell.acts), ("stopped", []))
+        self.c.over()
+        self.assertEqual((len(self.shell.acts), self.c.lines), (1, [message("stopped", "zh")]))
 
-    def test_input_that_goes_on_hands_the_request_to_the_user(self):
-        self.begin()
-        session = self.s.provider
-        self.assertTrue(session.asked.wait(5))
-        words = session.words
-        self.shell.touch()
-        self.shell.keep_on()
-        self.assertTrue(support.wait_for(lambda: self.s.live._live.turn is None))
-        # The old reply arrives after handoff, without a new question.
-        session.emit(Command("click", ("审核",), session.frames[-1], session.revision, words=words))
-        self.assertEqual(self.shell.acts, [])
+    def test_the_stop_of_the_bar_ends_the_request_it_was_shown_for_and_no_other(self):
+        self.c.say("保存再审核", self.waiting('["click",10,10]\n'))
+        self.went(1)
+        self.assertEqual(self.c.input("interrupt", token="another")[0], 409)
+        self.assertEqual(self.c.input("interrupt", token=self.c.turn.input_id)[0], 200)
+        self.assertEqual((self.c.turn, self.c.notices()[-1], self.c.live.state()["on"]), (None, "interrupted", True))
 
     def test_opening_something_yields_to_the_users_input(self):
-        self.shell.watching.clear()
+        self.shell.still.clear()
         with patch("live.turn.launch") as launch:
-            self.s.request("打开 https://example.org/", "auto")
-            self.shell.touch()
-            self.shell.watching.set()
-            support.settle(self, "live-commands")
+            self.c.say("打开示例网站", '["open","https://example.org/"]\n', '["done","你先忙。"]\n')
+            until(lambda: self.shell.waited)
+            self.touch()
+            self.shell.still.set()
+            self.c.over()
         launch.assert_not_called()
-        self.assertIsNone(self.s.live._live.turn)
+        self.assertIn("used the mouse or the keyboard themselves", self.c.talk.asked[1])
+
+
+if __name__ == "__main__":
+    unittest.main()

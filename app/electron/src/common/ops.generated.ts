@@ -75,6 +75,21 @@ export type C12AxElement = {
 export type C12AxWindow = { title: string | null; doc: string | null };
 export type C12Image = { format: 'png' | 'jpeg'; width: number; height: number; data: string };
 export type C12OcrLine = { text: string; bounds: C12Rect };
+export type C12ControlKey = 'a' | 'b' | 'c' | 'd' | 'e' | 'f' | 'g' | 'h' | 'i' | 'j' | 'k' | 'l' | 'm' | 'n' | 'o' | 'p' | 'q' | 'r' | 's' | 't' | 'u' | 'v' | 'w' | 'x' | 'y' | 'z' | '0' | '1' | '2' | '3' | '4' | '5' | '6' | '7' | '8' | '9' | 'return' | 'escape' | 'tab' | 'space' | 'delete' | 'backspace' | 'up' | 'down' | 'left' | 'right' | 'home' | 'end' | 'pageup' | 'pagedown' | '=' | '-' | ',' | '.' | '/' | ';' | '\'' | '[' | ']' | '\\' | '`' | 'f1' | 'f2' | 'f3' | 'f4' | 'f5' | 'f6' | 'f7' | 'f8' | 'f9' | 'f10' | 'f11' | 'f12';
+export type C12ControlModifiers = Array<'cmd' | 'ctrl' | 'alt' | 'shift'>;
+export type C12ControlStep = {
+  kind: 'click' | 'move' | 'drag' | 'scroll' | 'key' | 'text';
+  x?: number;
+  y?: number;
+  button?: 'left' | 'right' | 'middle';
+  count?: number;
+  modifiers?: C12ControlModifiers;
+  points?: Array<number[]>;
+  dx?: number;
+  dy?: number;
+  key?: C12ControlKey;
+  text?: string;
+};
 export type C12ControlTarget = { pid: number; app_id: string; window_id: number; bounds: C12Rect; launched_at: number };
 export type C12ControlElement = { element_id: string; role: string; enabled: boolean; actions: string[]; bounds?: C12Rect };
 export type C12ClipItem = { types: string[]; file?: string; url?: string; text?: string };
@@ -125,7 +140,7 @@ export interface HelperResults {
     front_gpu_busy: number | null;
     capture_indicator: boolean | null;
     screen_mode: 'windowed' | 'fullscreen' | 'exclusive' | 'presentation' | null;
-    focus_clear?: boolean;
+    focus_clear?: boolean | null;
   };
   'presence.watch': { watching: boolean };
   'browser.front_tab': { url_host: string | null; incognito: boolean | null; window_id?: number | null };
@@ -179,6 +194,7 @@ export interface HelperResults {
     image_sensitive?: boolean;
   };
   'control.act': { effect: 'confirmed' | 'unverifiable' };
+  'control.input': { at: number; snapped: { x: number; y: number; role: string; label: string | null } | null };
   'control.listen': { endpoint: string };
   'control.respond': { sent: boolean };
   'permissions.status': {

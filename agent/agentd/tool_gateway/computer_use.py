@@ -154,7 +154,8 @@ def validate(method, params, *, internal=False):
     if method == "desktop_status" and isinstance(params, dict) and set(params) == {"switches_only"} and params["switches_only"] is True:
         return
     if method in ("desktop_release", "desktop_cancel") and params == {} or \
-            method == "desktop_watch" and internal and params in ({}, {"aside": True}):
+            method == "desktop_watch" and internal and params in ({}, {"aside": True}) or \
+            method == "desktop_input" and internal:  # a collaboration's step, made by turn.step_of
         return
     if method not in TOOL_NAMES + GUIDE_TOOL_NAMES or not isinstance(params, dict):
         raise ComputerUseError("invalid_arguments", "Unknown desktop tool or non-object arguments")

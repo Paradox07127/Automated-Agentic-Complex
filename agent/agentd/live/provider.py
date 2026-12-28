@@ -18,27 +18,10 @@ class Config:
     chat: object = None  # the ChatModel that answers in place of the key
 
 
-@dataclass(frozen=True, repr=False)
-class Event:
-    ago: float = field(compare=False)  # seconds before `Activity.received`: grows with each message about the same event
-    text: str
-
-
-@dataclass(frozen=True, repr=False)
-class Activity:
-    events: tuple[Event, ...]
-    pointer: dict | None
-    received: float = field(compare=False)
-    epoch: int
-
-
 @dataclass(frozen=True)
 class ReplyEnd:
-    seq: int
-    revision: int
-    words: int = 0
+    serial: int
     reason: str = "completed"
-    aside: str | None = None
 
 
 @dataclass(frozen=True)

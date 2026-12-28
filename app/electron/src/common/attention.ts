@@ -331,6 +331,15 @@ export function browserState(app: WindowApp, reply: HelperAnswer<'browser.front_
   return { host: normalHost(reply.result.url_host), incognito: reply.result.incognito };
 }
 
+/** The index of the window whose page `windows[i]` shows, in a list from front to back: itself, but for a window without a title that
+ *  a browser puts over its page (a drop-down list, a zoom bubble, suggestions) the next titled one of that browser behind it. */
+export function pageOwner(windows: readonly { pid: number; title: string | null; appId: string | null; exe?: string | null }[], i: number): number {
+  const w = windows[i];
+  if (w.title || browserOf({ appId: w.appId, exe: w.exe ?? null }) == null) return i;
+  const owner = windows.findIndex((v, j) => j > i && v.pid === w.pid && !!v.title);
+  return owner < 0 ? i : owner;
+}
+
 /** The page a window shows: its site ('' for a page without one, null when it could not be read) and whether the window is private. */
 export interface Tab { host: string | null; incognito: boolean | null }
 

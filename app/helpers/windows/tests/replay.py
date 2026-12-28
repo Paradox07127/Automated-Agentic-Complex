@@ -321,6 +321,7 @@ class Window:
         ready.set()
         message = wintypes.MSG()
         while user.GetMessageW(ctypes.byref(message), None, 0, 0) > 0:
+            user.TranslateMessage(ctypes.byref(message))  # typed text is characters only after it
             user.DispatchMessageW(ctypes.byref(message))
         user.UnregisterClassW(self.title, wintypes.HANDLE(instance))
 
@@ -375,6 +376,7 @@ class Window:
 def other_app_main(mode):
     """The process of other_app: its window in front until stdin closes; locked, no other program may take the front and
     its thread answers nothing; slow, it answers UI Automation late."""
+    user.SetProcessDpiAwarenessContext(ctypes.c_void_p(-4))  # PER_MONITOR_AWARE_V2
     window = Window('C12 replay other app', 900, 500, 240, 120)
     window.slow = 1.5 if mode == 'slow' else 0
     bring_front(window.hwnd)
@@ -467,7 +469,7 @@ def fixtures(checks, scratch, desktop):
     ours = {name for name, op in SPEC['ops'].items() if 'windows' in op['platforms']}
     with Window('C12 replay fixtures') as window:
         for path in sorted((C12 / 'examples').glob('ok-*.ndjson')):
-            with session(checks, path.name, AC_HELPER_MIC_WAV=quiet) as helper:
+            with session(checks, path.name, AC_HELPER_MIC_WAV=quiet, AC_HELPER_INPUT_RECORD='1') as helper:
                 for request in requests_of(path)[1:]:  # session has sent the hello
                     op, params = request['op'], request['params']
                     if op == 'permissions.request' and params['kind'] == 'microphone':
@@ -842,7 +844,7 @@ def hung_app(checks, scratch, desktop):
         got = observe(helper, window, include_image=True)
         checks.expect(got == {'error': 'ax_timeout'}, 'control.observe of a hung app gives nothing of it', f'{got!a:.300}')
         got = helper.ask('attention.sample', guard_focus=True)
-        checks.expect(got['secure_input'] is None and got['focus_clear'] is False, 'an unread focus does not count as clear', got)
+        checks.expect(got['secure_input'] is None and got['focus_clear'] is None, 'an unread focus does not count as clear', got)
         got = soon(lambda: (helper.ask('ax.focused').get('focus') or {}).get('role'), 10)
         checks.expect(got == 'AXTextField', 'the app is read again once it answers', got)
         with other_app('slow') as slow:
@@ -921,6 +923,44 @@ def control(checks, scratch, desktop):
             got = helper.ask('control.act', **aimed(observe(helper, window), window, **params))
             sent = [(vk or chr(scan), flags) for _, vk, scan, flags in recorded(helper)[before:]]
             checks.expect(got == {'effect': 'unverifiable'} and sent == want, f'{params["action"]} types what was asked for', f'{got}, {sent}')
+
+
+def direct(checks, scratch, desktop):
+    """control.input's steps reach what is on the screen, really sent: a button, a field, and a window under one of the app's
+    own. The pointer goes back where it was."""
+    was = wintypes.POINT()
+    user.GetCursorPos(ctypes.byref(was))
+    controls = {'button': ('BUTTON', 'Press', TABSTOP, 60, 40, 120, 40), 'edit': ('EDIT', 'milk', EDIT, 8, 200, 220, 24)}
+    try:
+        with Window('C12 replay direct', 880, 460, 300, 300, controls) as window, session(checks, 'direct') as helper:
+            window.focus('edit')
+            middle, edge = centre(window.controls['button']), rect(window.controls['button'])
+
+            def step(own=(), **step):
+                started = time.time()
+                got = helper.ask('control.input', step=step, own_pids=list(own))
+                print(f'note: control.input {step["kind"]} {(got.get("at", started) - started) * 1000:.0f} ms to the last event, '
+                      f'{(time.time() - started) * 1000:.0f} ms to the answer', flush=True)
+                time.sleep(0.2)
+                return got
+            got = step(kind='click', x=edge['x'] + 4, y=edge['y'] + 4)
+            checks.expect(got.get('snapped') == {**middle, 'role': 'AXButton', 'label': 'Press'} and soon(lambda: window.clicks) == 1,
+                          'a click near a button\'s edge presses its middle', f'{got}, {window.clicks}')
+            window.focus('edit')
+            step(kind='key', key='a', modifiers=['ctrl'])
+            step(kind='text', text='\u4e70\u725b\u5976 milk')
+            checks.expect(soon(lambda: window.text('edit') == '\u4e70\u725b\u5976 milk'), 'text arrives as written', ascii(window.text('edit')))
+            pressed = window.clicks
+            with other_app() as cover:
+                style, own = user.GetWindowLongW(wintypes.HWND(cover), -20), [pid_of(cover)]
+                there = user.GetAncestor(wintypes.HWND(user.WindowFromPoint(wintypes.POINT(middle['x'], middle['y']))), 2)
+                step(kind='click', **middle)
+                over = window.clicks
+                got = step(own, kind='click', **middle)
+                checks.expect(over == 1 and soon(lambda: window.clicks == 2) and user.GetWindowLongW(wintypes.HWND(cover), -20) == style,
+                              'a click goes past a window of own_pids to the one beneath, and only past those', f'{got}, {pressed} before, {over}, {window.clicks}, the window there is the other app\'s: {there == cover}')
+    finally:
+        user.SetCursorPos(was.x, was.y)
 
 
 @contextlib.contextmanager
@@ -1252,7 +1292,7 @@ def browsers(checks, scratch, desktop):
 
 
 ALWAYS = (protocol, crash, control_pipe, microphone, models, fixtures)
-DESKTOP = (secrets, keys, windows, pictures, hung_app, control, refusals, dialog_buttons, consoles, browsers)
+DESKTOP = (secrets, keys, windows, pictures, hung_app, control, direct, refusals, dialog_buttons, consoles, browsers)
 
 
 def main(scenarios=None):

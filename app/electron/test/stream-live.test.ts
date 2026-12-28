@@ -61,7 +61,7 @@ function harness(o: { panel?: LiveStreamPorts['panel']; enabled?: boolean; state
   const ports: LiveStreamPorts = {
     pointer: () => h.pointer,
     measurePage: () => undefined, frames: frameHub, panel: o.panel ?? (() => {}), changed: () => {},
-    panelFocused: () => h.panel, notice: o.notice ?? (() => {}), pixels: () => null,
+    panelFocused: () => h.panel, notice: o.notice ?? (() => {}),
     helper: { request: async (op, params = {}, signal) => {
       calls.push([op, params]);
       const answer = h.answers[op];
@@ -107,7 +107,7 @@ function harness(o: { panel?: LiveStreamPorts['panel']; enabled?: boolean; state
   };
   const stream = new LiveStream(ports);
   const input = (phase: string, session_id = 'session') => {
-    const body: Record<string, unknown> = { phase, session_id, mode: 'auto' };
+    const body: Record<string, unknown> = { phase, session_id };
     return stream.withActivity(body)!.activity;
   };
   return { h, stream, ports, input };
@@ -296,7 +296,7 @@ test('Escape twice elsewhere stops the current step and can be retried after a f
   h.interruptStatus = 503;
   escape(13.1);
   assert.deepEqual(h.inputs,
-    [{ session_id: 'session', phase: 'interrupt', mode: 'act', token: 'one' }]);
+    [{ session_id: 'session', phase: 'interrupt', token: 'one' }]);
   await settle();
   assert.equal(shown.at(-1), 'connectionError');
   h.interruptStatus = 200;
@@ -325,54 +325,6 @@ test('Escape twice elsewhere stops the current step and can be retried after a f
   await settle();
   assert.equal(shown.at(-1), 'acting', 'the old session lost its stop reply');
   stream.agentd(false);
-});
-
-test('dictation binds only the foreground caret and never needs the document tree for an empty selection', async () => {
-  const { h, stream } = await streaming({ state: { ...ON, capture_id: undefined, watch_input: true } });
-  stream.sampled(sample(640, { frontBounds: BOUNDS }));
-  let offset = 8;
-  h.answers['ax.focused'] = params => {
-    assert.deepEqual(params, { pid: 702, check_selection: true });
-    return { ok: true, result: { focus: { pid: 702, frame: BOUNDS, element_key: 'private-key', editable: true,
-      caret_offset: offset, selection_empty: true } } };
-  };
-  const first = await stream.draftTarget();
-  assert.equal(first?.pid, 702);
-  assert.deepEqual(await stream.draftTarget(), first);
-  assert.doesNotMatch(JSON.stringify(first), /notes\.txt|private-key/);
-  offset++;
-  assert.notDeepEqual(await stream.draftTarget(), first);
-  stream.sampled(sample(640, { frontBounds: BOUNDS, secureInput: true }));
-  assert.equal(await stream.draftTarget(), null);
-  assert.deepEqual(h.ops(), ['ax.focused', 'ax.focused', 'ax.focused']);
-  stream.agentd(false);
-});
-
-test('dictation binds a browser window by its page, and none that is private, excluded or unread', async () => {
-  const { h, stream } = await streaming({ state: { ...ON, capture_id: undefined, watch_input: true },
-    rules: parseBlacklist({ domains: ['bank.com'], titles: ['Secret'] }) });
-  const front = { app: 'Safari', bundleId: 'com.apple.Safari', pid: 702, windowId: 640, title: null, urlHost: null };
-  stream.sampled(sample(640, { front, frontIncognito: null, frontBounds: BOUNDS }));
-  h.answers['ax.focused'] = () => ({ ok: true, result: { focus: { pid: 702, frame: BOUNDS, element_key: 'k', editable: true, caret_offset: 1, selection_empty: true } } });
-  for (const [host, incognito, title, bound] of [['docs.com', null, 'Form', true], ['docs.com', false, 'Form', true], ['docs.com', true, 'Form', false],
-    ['bank.com', null, 'Form', false], [null, null, 'Form', false], ['docs.com', null, 'Secret form', false], ['docs.com', null, null, false]] as const) {
-    h.answers['browser.front_tab'] = () => ({ ok: true, result: { url_host: host, incognito, window_id: 640 } });
-    h.answers['windows.list'] = () => ({ ok: true, result: { windows: [{ window_id: 640, pid: 702, bounds: BOUNDS, layer: 0, title, app_id: 'com.apple.Safari', app_name: 'Safari' }] } });
-    assert.equal((await stream.draftTarget())?.window_id, bound ? 640 : undefined, JSON.stringify([host, incognito, title]));
-  }
-  stream.agentd(false);
-});
-
-test('dictation does not wait for a browser that is slow to tell its page', async () => {
-  const { h, stream } = await streaming({ state: { ...ON, capture_id: undefined, watch_input: true } });
-  const front = { app: 'Safari', bundleId: 'com.apple.Safari', pid: 702, windowId: 640, title: null, urlHost: null };
-  stream.sampled(sample(640, { front, frontIncognito: null, frontBounds: BOUNDS }));
-  h.answers['windows.list'] = () => ({ ok: true, result: { windows: [{ window_id: 640, pid: 702, bounds: BOUNDS, layer: 0, title: 'Form', app_id: 'com.apple.Safari', app_name: 'Safari' }] } });
-  // As HelperConnection does, the request ends with the helper's answer to the cancel.
-  h.answers['browser.front_tab'] = (_, signal) => new Promise(resolve => signal?.addEventListener('abort', () =>
-    resolve({ ok: false, error: { code: 'cancelled', message: '' } }), { once: true }));
-  const late = Promise.withResolvers<string>(), timer = setTimeout(late.resolve, 1000, 'waited');
-  try { assert.equal(await Promise.race([stream.draftTarget(), late.promise]), null); } finally { clearTimeout(timer); stream.agentd(false); }
 });
 
 test('the panel can stop the current action before a hint arrives and after reconnecting', async () => {
@@ -414,7 +366,7 @@ test('reconnecting during a review never replays approval or revives withdrawn t
   h.feed?.({ event: 'live.notice', data: JSON.stringify({ session_id: 'session', code: 'interrupted' }) });
   request.resolve({ code: 'review', label: 'already revoked', token: 'withdrawn' });
   await settle(8);
-  assert.deepEqual(h.inputs, [{ phase: 'panel', session_id: 'session', mode: 'ask' }]);
+  assert.deepEqual(h.inputs, [{ phase: 'panel', session_id: 'session' }]);
   assert.deepEqual(shown, ['interrupted']);
   stream.agentd(false);
 });
@@ -627,7 +579,7 @@ test('losing the helper retires a grant even if the supervisor restarts immediat
   assert.equal(stream.ownCaptureRecent(), false);
   stream.helper(true);
   await settle(5);
-  assert.deepEqual(h.inputs, [{ session_id: 'session', phase: 'end', mode: 'ask' }]);
+  assert.deepEqual(h.inputs, [{ session_id: 'session', phase: 'end' }]);
   assert.deepEqual(h.shares.map(share => share.stopped), [true]);
   h.live({ ...ON, session_id: 'fresh' });
   assert.deepEqual(h.shares.map(share => share.stopped), [true, false]);
@@ -666,13 +618,13 @@ test('late frame acceptance cannot restore a timed-out or revoked view and a pol
   stream.sampled(sample(640));
   h.live(ON);
   await h.shares[0].send(frame(640, 3));
-  assert.deepEqual(h.inputs, [{ session_id: 'session', phase: 'end', mode: 'ask' }]);
+  assert.deepEqual(h.inputs, [{ session_id: 'session', phase: 'end' }]);
   assert.equal(h.frames.length, 2);
   h.live({ ...ON, session_id: 'new' });
   await h.push(frame(640, 4));
   assert.equal(h.frames.at(-1)?.session_id, 'new');
   stream.withdraw('display_layout_changed');
-  assert.deepEqual(h.inputs.at(-1), { session_id: 'new', phase: 'end', mode: 'ask' });
+  assert.deepEqual(h.inputs.at(-1), { session_id: 'new', phase: 'end' });
   stream.agentd(false);
 });
 
@@ -681,7 +633,7 @@ test('an end the bar could not deliver stops the desktop share here and asks age
   stream.withdraw('panel_end_failed');
   await settle(5);
   assert.equal(h.shares[0].stopped, true);
-  assert.deepEqual(h.inputs.at(-1), { session_id: 'session', phase: 'end', mode: 'ask' });
+  assert.deepEqual(h.inputs.at(-1), { session_id: 'session', phase: 'end' });
   assert.equal(stream.status().receiving, false);
   stream.agentd(false);
 });
@@ -719,7 +671,7 @@ test('a restart cancelled from the old bar never opens a capture, and its late e
     assert.equal(h.shares.length, 0, order);
     assert.equal(panels.some(Boolean), false);
     assert.equal(stream.status().phase, 'stopped');
-    assert.deepEqual(h.inputs, [{ phase: 'end', mode: 'ask', session_id: 'session' }]);
+    assert.deepEqual(h.inputs, [{ phase: 'end', session_id: 'session' }]);
     h.live(OFF);
     const next = { ...ON, session_id: 'next', scope: 'window' };
     const allowed = stream.starting('window');

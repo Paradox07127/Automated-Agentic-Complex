@@ -4,7 +4,6 @@ from urllib.parse import urlsplit
 
 from infra.secrets import ModelError
 from live.desktop import Refused
-from live.intent import proposed_homepage
 from tool_gateway.web import WebError, search
 
 LOG = logging.getLogger(__name__)
@@ -31,21 +30,6 @@ def result_row(row, blacklist, egress):
             blacklist.hides({"url_host": host, "title": shown}) for shown in (title, row["title"])):
         return None
     return parts, title
-
-
-def candidates(rows, blacklist, egress):
-    result = {}
-    for row in rows[:8]:
-        if not isinstance(row, dict) or not isinstance(row.get("url"), str):
-            continue
-        found = result_row(row, blacklist, egress)
-        if not found:
-            continue
-        parts, title = found
-        host = parts.hostname
-        if host == parts.netloc.lower() and proposed_homepage(host):
-            result.setdefault(host, title)
-    return result
 
 
 def search_backend(controller):
@@ -76,13 +60,3 @@ def results(controller, query, blacklist, egress):
         raise Refused("search_failed") from None
     rows = [(result_row(row, blacklist, egress), row["snippet"].strip()) for row in found]
     return [{"title": row[1], "host": row[0].hostname, "excerpt": egress.observed(excerpt)} for row, excerpt in rows if row and excerpt]
-
-
-def lookup(controller, query, blacklist, egress):
-    backend = search_backend(controller)
-    if backend is None:
-        return None
-    try:
-        return candidates(search(backend, query, count=6), blacklist, egress)
-    except (WebError, OSError, ValueError, ModelError):
-        raise Refused("search_failed") from None

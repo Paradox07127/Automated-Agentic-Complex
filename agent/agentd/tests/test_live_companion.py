@@ -1,0 +1,533 @@
+"""A collaboration around its work (live/session.py, live/reactor.py): her voice and her marks, the user's dictation, the pictures it takes,
+its sleep and its end, a lost connection, and what the panel, the chat and the background tasks bring to it."""
+from pathlib import Path
+import tempfile
+import threading
+import time
+import unittest
+from unittest.mock import Mock, patch
+
+from live_support import SCREEN, Collaboration, ProviderError, Talk, Voice, until
+from character.guide import MARKS
+from infra import plugins
+from live.intent import no_view
+from live.session import IDLE_SECONDS
+from observation.blacklist import Blacklist
+
+DONE = '["done","好了"]\n'
+
+
+def held(*lines):
+    """A reply that writes lines and then goes on until it is cut."""
+    def answer(text, cancelled):
+        yield from lines
+        until(cancelled)
+    return answer
+
+
+class Companion(unittest.TestCase):
+    def setUp(self):
+        for name, seconds in (("turn.QUIET", .01), ("turn.SETTLE", .03), ("turn.FRESH_WAIT", .1), ("turn.OPEN_WAIT", .1), ("session.STABLE", .02)):
+            fast = patch("live." + name, seconds)
+            fast.start()
+            self.addCleanup(fast.stop)
+
+    def shown(self, c):
+        return next((data["annotations"] for event, data in reversed(c.events) if event == "annotations"), [])
+
+    def draft(self, c, phase, ident="d", **fields):
+        status, body = c.input(phase, draft_id=ident, **fields)
+        self.assertEqual(status, 200, body)
+
+
+class VoiceAndMarksTest(Companion):
+    def setUp(self):
+        super().setUp()
+        self.relay, self.told = Voice(), []
+        self.c = Collaboration(self, self.relay, speech_cancelled=lambda *cut: self.told.append(cut))
+
+    def test_a_mark_comes_with_the_words_about_it_and_the_end_takes_both_away(self):
+        c = self.c
+        c.say("保存在哪", held('["ring","save",100,50,40,20]\n["say","请先点这里。然后"]\n'))
+        until(lambda: self.relay.clauses)
+        self.assertEqual(self.shown(c), [])
+        c.live.reached("s1")
+        self.assertEqual(self.shown(c)[0]["rect"], {"x": 200, "y": 100, "width": 80, "height": 40})
+        self.assertTrue(c.live.stop())
+        self.assertEqual((self.shown(c), self.relay.cut), ([], ["u1"]))
+        last = [data for event, data in c.events if event == "line"][-1]
+        self.assertTrue(last["final"] and last["cancelled"])
+        self.assertEqual(c.frame(), (409, {"error": "no_session"}))
+
+    def test_talking_over_her_stops_her_voice_and_not_her_work(self):
+        c = self.c
+        c.desktop.gate = threading.Event()
+        c.say("点保存", '["say","我来点保存。"]\n["click",10,10]\n', DONE)
+        until(lambda: c.turn.acts)
+        turn = c.turn
+        self.draft(c, "draft_begin")
+        self.assertEqual(self.told, [("s1", "client_cancel")])
+        self.assertIs(c.turn, turn)
+        self.draft(c, "draft_discard")
+        c.desktop.gate.set()
+        c.over()
+        self.assertEqual(len(c.desktop.inputs), 1)
+
+    def test_the_model_learns_how_much_of_its_last_answer_the_user_heard(self):
+        c = self.c
+        c.say("讲讲这张表", '["say","第一列是日期。第二列是金额。"]\n')
+        c.over()
+        self.relay.heard = "第一列是日期。"
+        self.draft(c, "draft_begin")
+        self.draft(c, "draft_ready")
+        c.say("金额怎么算的", '["say","含税。"]\n', draft_id="d")
+        c.over()
+        self.assertIn('cut your last answer off after hearing "第一列是日期。"', c.talk.asked[1])
+
+    def test_an_answer_cut_long_ago_is_not_told_as_the_last_one(self):
+        c = self.c
+        self.relay.heard = "我来"
+        c.say("点保存", held('["say","我来点保存。"]\n["click",10,10]\n'))
+        until(lambda: c.desktop.inputs)
+        self.draft(c, "draft_begin")
+        self.draft(c, "draft_ready")
+        c.say("再点确认", '["done"]\n', draft_id="d")
+        c.over()
+        c.say("这是什么", '["say","一张表。"]\n')
+        c.over()
+        self.assertNotIn("cut your last answer off", c.talk.asked[2])
+
+    def test_nothing_is_spoken_into_the_users_open_microphone_and_the_recording_goes_on(self):
+        for end in (DONE, ProviderError("response_failed")):
+            with self.subTest(end):
+                relay = Voice()
+                c = Collaboration(self, relay)
+                c.desktop.gate = threading.Event()
+                c.say("点保存", '["click",10,10]\n', end)
+                until(lambda: c.turn.acts)
+                self.draft(c, "draft_begin")
+                c.events.clear()
+                c.desktop.gate.set()
+                c.over()
+                self.assertEqual(relay.clauses, [])
+                self.assertTrue(c.lines)
+                self.assertLessEqual(set(c.notices()), {"ready", "acting"})  # any other code ends the recording on the bar
+                self.draft(c, "draft_ready")
+                c.say("这是什么", '["say","一张表。"]\n', draft_id="d")
+                c.over()
+                self.assertEqual(relay.clauses, ["一张表。"])
+
+    def test_a_spoken_request_is_acknowledged_at_once_and_a_typed_or_discarded_one_is_not(self):
+        c, relay = self.c, self.relay
+
+        def listen(reactor, frame, current):
+            reactor._listening = ticket = object()
+            reactor._prepared = ticket, relay, "嗯，我在。", object()
+        with patch("live.reactor.Reactor.listen", listen):
+            for text, spoken in (("这是什么", True), ("这是什么", False), (None, True), ("等等", True)):
+                with self.subTest(text=text, spoken=spoken):
+                    relay.clauses.clear()
+                    if spoken:
+                        self.draft(c, "draft_begin")
+                        self.draft(c, "draft_ready" if text else "draft_discard")
+                    if text:
+                        c.say(text, *['["say","一张表。"]\n'] * (text == "这是什么"), **({"draft_id": "d"} if spoken else {}))
+                        c.over()
+                    self.assertEqual(relay.clauses, ["嗯，我在。"] * (spoken and text == "这是什么") + ["一张表。"] * (text == "这是什么"))
+
+
+class MarksTest(Companion):
+    def test_closing_her_mark_ends_an_explanation_and_not_her_work(self):
+        for works in (False, True):
+            with self.subTest(works=works):
+                c = Collaboration(self)
+                c.say("怎么保存", held(*['["click",10,10]\n'] * works, '["ring","save",100,50,40,20]\n'))
+                until(lambda: any(a["kind"] == "ring" and a["rect"]["width"] == 80 for a in self.shown(c)))
+                mark = next(a for a in self.shown(c) if a["rect"]["width"] == 80)
+                self.assertTrue(c.guide.gone(mark["id"], "user"))
+                self.assertEqual(c.turn is not None, works)
+
+    def test_a_drawing_with_more_marks_than_stay_up_keeps_its_first(self):
+        c = Collaboration(self)
+        c.say("标出这些按钮", held(*(f'["label","m{n}",100,{40 * n + 5},80,30,"第{n}"]\n' for n in range(MARKS + 2)), '["label","m0",100,5,80,30,"改过"]\n'))
+        until(lambda: any(a["text"] == "改过" for a in self.shown(c)))
+        self.assertEqual({a["text"] for a in self.shown(c)}, {"改过", *(f"第{n}" for n in range(1, MARKS))})
+
+    def test_marks_that_answer_a_question_stay_after_the_answer(self):
+        c = Collaboration(self)
+        c.say("保存在哪", '["point",100,50,40,20,"保存"]\n["say","在这里。"]\n')
+        c.over()
+        self.assertEqual([bool(a.get("fading")) for a in self.shown(c)], [False])
+
+
+class DisplaysTest(Companion):
+    NEAR, FAR = dict(x=0, y=0, width=1920, height=1080), dict(x=-1280, y=100, width=1280, height=800)
+
+    def setUp(self):
+        super().setUp()
+        c = self.c = Collaboration(self)
+        self.stale = []
+
+        def shell():
+            """The large view is 960 by 600 at most, the other display 320 pixels wide at its right."""
+            if c.live.state().get("display"):
+                self.stale.append(send(self.NEAR, self.FAR)[1]["reason"])
+                return send(self.FAR, self.NEAR, chosen=True)
+            return send(self.NEAR, self.FAR)
+
+        def send(large, small, **fields):
+            c.seq += 1
+            return c.live.frame(c.seq, f"picture-{c.seq}", 1280, 640, 7, time.time(), [large, small],
+                                [dict(x=0, y=0, width=960, height=540 if large is self.NEAR else 600), dict(x=960, y=0, width=320, height=180 if small is self.NEAR else 200)],
+                                large, 70, c.session_id, **fields)
+        c.frame = shell
+        shell()
+
+    def test_a_mark_lands_on_the_display_it_was_drawn_on_and_none_between_two(self):
+        c = self.c
+        c.say("框出它们", held('["box","here",100,50,20,10]\n["box","there",980,20,10,10]\n["box","gap",1000,400,5,5]\n["label","end",10,10,40,20,"完"]\n'))
+        until(lambda: any(a.get("text") == "完" for a in self.shown(c)))
+        self.assertEqual([a["rect"] for a in self.shown(c)][:-1], [dict(x=200, y=100, width=40, height=20), dict(x=-1200, y=180, width=40, height=40)])
+
+    def test_she_turns_to_another_display_to_act_there_and_the_next_request_begins_at_the_users(self):
+        c = self.c
+        c.say("点那边的确定", '["click",1000,50,"确定"]\n', '["display",2]\n', '["click",480,300,"确定"]\n', DONE)
+        c.over()
+        self.assertIn("small view", c.talk.asked[1])
+        self.assertEqual([(step["x"], step["y"]) for step in c.desktop.inputs], [(-640, 500)])
+        self.assertIn("stale_capture", self.stale)
+        self.assertNotIn("display", c.live.state())
+        self.assertTrue(c.frame()[1]["taken"])
+
+
+class LifeTest(Companion):
+    def setUp(self):
+        super().setUp()
+        self.now = 100.0
+
+    def open(self, **options):
+        return Collaboration(self, clock=lambda: self.now, **options)
+
+    def rest(self, c, seconds=IDLE_SECONDS):
+        self.now += seconds
+        c.live.expire()
+
+    def test_an_idle_minute_stops_the_capture_and_the_user_coming_back_starts_it_again(self):
+        c = self.open()
+        capture = c.live.state()["capture_id"]
+        c.say("这一页讲了什么", '["say","价格。"]\n')
+        c.over()
+        self.rest(c, IDLE_SECONDS - 1)
+        self.assertEqual((c.live.state()["capture_id"], c.live.state()["receiving"]), (capture, True))
+        c.live._live.jobs["running"] = None  # a background task of hers needs no picture
+        self.rest(c, 1)
+        state = c.live.state()
+        self.assertEqual((state["on"], state["phase"], state["receiving"], state.get("capture_id")), (True, "dormant", False, None))
+        self.assertEqual(c.frame()[1]["reason"], "stale_capture")
+        self.assertEqual(c.input("presence")[0], 200)
+        state = c.live.state()
+        self.assertEqual(state["phase"], "waiting")
+        self.assertNotIn(state["capture_id"], (None, capture))
+        self.assertTrue(c.frame()[1]["taken"])
+        self.assertFalse(c.talk.closed)
+
+    def test_a_draft_left_on_the_bar_lets_her_sleep_and_can_still_be_sent(self):
+        c = self.open()
+        self.draft(c, "draft_begin")
+        self.rest(c)
+        self.assertEqual(c.live.state()["phase"], "listening")
+        c.talk.replies.append('["say","旧答案"]\n')
+        self.draft(c, "draft_words", text="讲个笑话")
+        c.asks(1)
+        self.draft(c, "draft_ready")
+        self.rest(c)
+        self.assertEqual(c.live.state()["phase"], "dormant")
+        c.say("讲个笑话", '["say","一个笑话。"]\n', draft_id="d")
+        c.over()
+        self.assertEqual(c.lines, ["一个笑话。"])
+
+    def test_a_picture_from_after_the_computer_slept_is_not_taken(self):
+        c = self.open()
+        self.now += 8 * 3600  # the wait for the idle minute stood still
+        self.assertEqual(c.frame()[1]["reason"], "stale_capture")
+
+    @unittest.skipUnless(hasattr(time, "clock_gettime"), "time.monotonic counts the sleep of Windows")
+    def test_the_idle_minute_goes_on_while_the_mac_sleeps(self):
+        with patch("time.clock_gettime", lambda clock: {time.CLOCK_MONOTONIC: self.now}[clock]):
+            c = Collaboration(self)
+            self.rest(c)
+            self.assertTrue(c.live.state().get("dormant"))
+
+    def test_a_stop_while_it_opens_leaves_nothing_on(self):
+        c = self.open()
+        c.live.stop()
+        go, entered = threading.Event(), threading.Event()
+        late = Talk()
+
+        def connect(rules):
+            entered.set()
+            go.wait(3)
+            return late
+        c.chat.talk = connect
+        opening = threading.Thread(target=c.live.start)
+        opening.start()
+        entered.wait(3)
+        self.assertTrue(c.live.stop())
+        go.set()
+        opening.join(3)
+        self.assertFalse(c.live.state()["on"])
+        until(lambda: late.closed)
+
+    def test_a_stop_with_nothing_at_work_ends_the_collaboration_and_a_wait_does_not(self):
+        c = self.open()
+        c.input("text", text="算了")
+        self.assertEqual((c.live.state()["on"], c.notices()[-1]), (True, "interrupted"))
+        c.input("text", text="停")
+        self.assertFalse(c.live.state()["on"])
+
+
+class PicturesTest(Companion):
+    def test_a_window_she_must_not_see_reaches_the_model_neither_now_nor_as_the_last_picture(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        path, refuse = Path(folder.name) / "blacklist.json", ""
+        c = Collaboration(self, secure_input=lambda: refuse == "secure_input", window_blocked=lambda window: "blacklisted" if window == 99 else None)
+        c.live.blacklist = Blacklist(path)
+        whole = path.read_text(encoding="utf-8")
+        for refuse, reason in (("secure_input", "secure_input"), ("window", "blacklisted"), ("unreadable list", "blacklisted"), ("paused", "paused")):
+            with self.subTest(refuse):
+                c.frame()
+                path.write_text("{bad" if refuse == "unreadable list" else whole, encoding="utf-8")
+                c.hidden = refuse == "paused"
+                self.assertEqual(c.frame(window=99 if refuse == "window" else 7)[1], {"taken": False, "reason": reason})
+                self.assertFalse(c.live.state()["receiving"])
+                c.hidden = False
+                c.talk.asked.clear()
+                c.talk.pictures.clear()
+                c.say("这是什么", '["say","看不到。"]\n')
+                until(lambda: not c.turn)
+                self.assertEqual(c.talk.pictures, [None])
+                self.assertIn(reason, c.talk.asked[0])
+        refuse = ""
+        path.write_text(whole, encoding="utf-8")
+        self.assertTrue(c.frame()[1]["taken"])
+
+    def test_not_wanting_to_be_looked_at_holds_for_the_work_under_way_too(self):
+        c = Collaboration(self)
+        c.say("点保存", held('["click",10,10]\n'))
+        until(lambda: c.desktop.inputs)
+        c.say("别看我的屏幕了", '["click",20,20]\n', '["done","好，不看了。"]\n')
+        c.over()
+        self.assertEqual((c.talk.pictures[1:], len(c.desktop.inputs)), ([None, None], 1))
+
+    def test_words_against_looking_are_told_from_words_about_what_is_shown(self):
+        for text in ("Please don't look at what is shown on my screen", "Ignore whatever's on my screen", "请不要截取或读取我屏幕上的任何内容", "画面を見たり、使ったりしないで",
+                     "画面に映っているものを見ないでください", "不用屏幕，直接告诉我", "不要上传截图，点保存", "只要不看屏幕，怎么答都行", "画面を使わずに保存して",
+                     "Summarize my notes without capturing or sharing my screen", "No need to look at the screen. Make this sentence shorter"):
+            self.assertTrue(no_view(text), text)
+        for text in ("Read the screen, don't share it", "Why is there no content on my screen?", "不要保存，读一下屏幕上的内容", "保存しないで、画面の内容を読んで",
+                     "要不要看屏幕右边那个", "I don't see the window, bring it back", "Don't close this window"):
+            self.assertFalse(no_view(text), text)
+
+    def test_what_the_user_just_did_is_told_masked_and_in_the_pixels_of_the_picture(self):
+        c = Collaboration(self)
+        c.say("这个呢", '["say","好。"]\n', activity=dict(events=[dict(kind="click", label="写给 alice@example.com", role="button", ago=1.2)], pointer=dict(x=400, y=300)))
+        c.over()
+        self.assertIn("1.2 s ago click", c.talk.asked[0])
+        self.assertIn("pointer at (200, 150)", c.talk.asked[0])
+        self.assertNotIn("alice", c.talk.asked[0])
+        c.say("别看屏幕，二加二等于几", '["say","四。"]\n', activity=dict(events=[dict(kind="click", label="客户发票", ago=1.2)], pointer=dict(x=400, y=300)))
+        c.over()
+        self.assertNotRegex(c.talk.asked[1], "客户发票|pointer")
+
+
+class DraftTest(Companion):
+    def test_a_discarded_draft_leaves_nothing_of_the_answer_that_was_ready_for_it(self):
+        c = Collaboration(self)
+        self.draft(c, "draft_begin")
+        c.talk.replies.append('["say","好的。"]\n["click",10,10]\n')
+        self.draft(c, "draft_words", text="点审核")
+        c.asks(1)
+        self.draft(c, "draft_discard")
+        self.assertIsNone(c.turn)
+        c.say("这是什么", '["say","一张表。"]\n')
+        c.over()
+        self.assertEqual((c.desktop.inputs, c.lines), ([], ["一张表。"]))
+
+
+    def test_words_heard_again_unchanged_do_not_ask_again(self):
+        c = Collaboration(self)
+        self.draft(c, "draft_begin")
+        c.talk.replies.append('["say","一张表。"]\n')
+        for ago in (1, 1.4):
+            self.draft(c, "draft_words", text="这是什么", activity=dict(events=[dict(kind="click", ago=ago)]))
+            c.asks(1)
+        self.draft(c, "draft_ready")
+        c.say("这是什么。", draft_id="d")
+        c.over()
+        self.assertEqual((len(c.talk.asked), c.lines), (1, ["一张表。"]))
+
+
+class RequestsTest(Companion):
+    def test_a_yes_that_comes_after_the_stop_lets_nothing_out(self):
+        c = Collaboration(self)
+        c.say("回复他", '["confirm","把「好的」发给小明"]\n["click",10,10,"发送"]\n')
+        until(lambda: "review" in c.notices())
+        token = c.panel()["token"]
+        self.assertEqual(c.input("interrupt", token=c.turn.input_id)[0], 200)
+        self.assertEqual(c.input("confirm", token=token)[0], 409)
+        self.assertEqual(c.desktop.inputs, [])
+
+    def test_a_request_delivered_twice_is_done_once_and_only_its_own_answer_stands_on_the_bar(self):
+        c = Collaboration(self)
+        c.say("这是什么", '["say","一张表。"]\n', request_id="a")
+        c.say("这是什么", request_id="a")
+        c.over()
+        c.say("这是什么", request_id="a")
+        self.assertEqual((len(c.talk.asked), c.notices()[-1]), (1, "ready"))
+        self.assertEqual(c.panel(), dict(code="answer", token="a", label="一张表。"))
+        self.assertTrue(c.live.state()["panel_answer"])
+        c.say("合计多少", held('["say","19919"]\n'), request_id="b")
+        self.assertEqual((c.panel()["code"], c.panel()["token"]), ("responding", c.turn.input_id))
+        c.input("interrupt", token=c.turn.input_id)
+        self.assertEqual(c.panel(), {"code": "ready"})
+        self.assertNotIn("一张表", str([data for event, data in c.events if event in ("live", "live.notice")]))
+
+    def test_the_chat_hands_a_request_over_only_with_the_users_yes_and_for_the_screen_it_was_about(self):
+        c, text = Collaboration(self), "在增长最大的行旁边画个圈"
+        for words in ("别用实时协作，帮我标注", "Don't use Realtime", "リアルタイム共有を使わないで", "停"):
+            self.assertIsNone(c.live.review_offer(words))
+        old = c.live.review_offer(text)
+        c.frame(window=8)
+        self.assertIn("error", old())
+
+        def pending():
+            self.assertEqual(c.live.review_offer(text)()["effect"], "not_executed")
+            self.assertIsNone(c.live.review_offer(text))
+            self.assertIn(text, c.panel()["label"])
+            self.assertNotIn(text, str(c.events))
+            return c.panel()["token"]
+        second = c.live.review_offer(text)
+        self.assertEqual(c.input("decline", token=pending())[0], 200)
+        self.assertIn("error", second())
+        revoked = pending()
+        c.live.invalidate(c.session_id)
+        self.assertEqual(c.input("confirm", token=revoked)[0], 409)
+        c.frame()
+        token = pending()
+        self.assertEqual(c.talk.asked, [])
+        c.talk.replies.append('["say","画好了。"]\n')
+        self.assertEqual(c.input("confirm", token=token)[0], 200)
+        c.over()
+        self.assertEqual(c.input("confirm", token=token)[0], 409)
+        self.assertEqual([asked.count(text) for asked in c.talk.asked], [1])
+
+    @patch.dict(plugins.resolved, personal_agent=True)
+    def test_a_background_task_gets_the_users_words_alone_and_its_end_is_told_once_between_requests(self):
+        for quick in (False, True):  # done before the hand-over is
+            with self.subTest(quick=quick):
+                c, goal = Collaboration(self), "在后台整理会议要点"
+                c.controller.jobs = Mock()
+                c.controller.jobs.store.get.return_value = {"state": "succeeded" if quick else "queued"}
+                c.controller.submit_job = Mock(return_value={"job_id": "task", "title": "会议要点"})
+                c.say("屏幕上是什么", '["say","机密报表。"]\n')
+                c.over()
+                c.say(goal, '["handoff"]\n')
+                c.over()
+                self.assertEqual(c.controller.submit_job.call_args.args, (goal,) * 3)
+                self.assertTrue(c.controller.submit_job.call_args.kwargs["words_only"])
+                self.assertIn("「会议要点」已交给后台", "".join(c.lines))
+                if not quick:
+                    self.draft(c, "draft_begin")
+                    c.live.job_updated("other", "failed")
+                    c.live.job_updated("task", "succeeded")
+                    self.assertNotIn("有结果了", "".join(c.lines))
+                    self.draft(c, "draft_discard")
+                c.live.job_updated("task", "succeeded")
+                self.assertEqual("".join(c.lines).count("有结果了"), 1)
+                self.assertNotIn("没完成", "".join(c.lines))
+                self.assertEqual(len(c.talk.asked), 2)
+
+
+class ConnectionTest(Companion):
+    GOAL = "点保存再点确认"
+
+    def lost(self, *before):
+        """A collaboration whose connection was lost while GOAL is at work and is not open again before self.go is set."""
+        c, self.go, self.fresh = Collaboration(self), threading.Event(), Talk()
+        self.addCleanup(self.go.set)
+
+        def reply(text, cancelled):
+            yield from before
+            until(lambda: len(c.desktop.inputs) == len(before))
+            raise ProviderError("connection_lost")
+
+        def connect(rules):
+            self.go.wait(3)
+            if self.fresh is None:
+                raise ProviderError("chat_unavailable")
+            return self.fresh
+        c.chat.talk = connect
+        c.say(self.GOAL, reply)
+        until(lambda: c.live._live.reopening)
+        c.talk = self.fresh
+        return c
+
+    def test_what_was_done_before_the_loss_is_told_and_not_sent_again(self):
+        c = self.lost('["click",10,10,"保存"]\n')
+        c.talk.replies += ['["click",20,20,"确认"]\n', DONE]
+        self.go.set()
+        c.over()
+        self.assertEqual([step["x"] for step in c.desktop.inputs], [20, 40])
+        self.assertIn('only this was carried out: click "保存"', c.talk.asked[0])
+        self.assertIn(self.GOAL, c.talk.asked[0].split("Now:")[-1])
+
+    def test_a_stop_while_it_reconnects_drops_the_request(self):
+        c = self.lost()
+        c.input("text", text="停下")
+        self.go.set()
+        until(lambda: not c.live._live.reopening)
+        self.assertEqual((c.turn, c.notices()[-1], c.live.state()["on"]), (None, "interrupted", True))
+        c.say("这是什么", '["say","一张表。"]\n')
+        c.over()
+        self.assertNotIn(self.GOAL, c.talk.asked[0].split("Now:")[-1])
+
+    def test_a_cut_request_is_told_again_where_the_conversation_does_not_keep_it(self):
+        for cut in ("words", "hands"):
+            with self.subTest(cut):
+                c = Collaboration(self)
+                c.talk.keeps_cut = False
+                c.say(self.GOAL, held('["click",10,10,"保存"]\n'))
+                until(lambda: c.desktop.inputs and c.turn._steps)
+                c.talk.replies.append(DONE)
+                if cut == "words":
+                    c.say("快一点")
+                else:
+                    c.input("aside", token="character:" + c.turn.run_id)
+                c.over()
+                self.assertIn(self.GOAL, c.talk.asked[1])
+
+    def test_words_typed_while_it_reconnects_go_along_with_the_request(self):
+        c = self.lost()
+        c.say("不用点确认了", DONE)
+        self.go.set()
+        c.over()
+        self.assertIn(self.GOAL, c.talk.asked[0])
+        self.assertIn("User, meanwhile: 不用点确认了", c.talk.asked[0])
+
+    def test_an_end_while_it_reconnects_and_a_connection_that_cannot_open_leave_nothing_on(self):
+        c = self.lost()
+        fresh = self.fresh
+        c.live.stop()
+        self.go.set()
+        until(lambda: fresh.closed)
+        self.assertEqual((c.live.state()["on"], fresh.asked), (False, []))
+        c = self.lost()
+        self.fresh = None
+        self.go.set()
+        until(lambda: not c.live.state()["on"])
+        self.assertEqual(c.live.state()["ended"], "connection_failed")
+
+
+if __name__ == "__main__":
+    unittest.main()

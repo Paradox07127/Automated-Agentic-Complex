@@ -425,10 +425,10 @@ test('act: within USER_QUIET_MS of the user\'s last key, click or scroll nothing
     const first = await h.ask('desktop_act', { snapshot_id: await h.observe(), ...PRESS });
     assert.ok(first.result);
     h.host.event('input.activity', { kind: 'scroll' });
-    await h.advance(500);
+    await h.advance(200);
     assert.equal((await h.ask('desktop_act', { snapshot_id: await h.observe(), ...PRESS })).error?.code, 'user_paused');
     assert.equal(h.sent('control.act').length, 1);
-    await h.advance(300);
+    await h.advance(200);
     assert.ok((await h.ask('desktop_act', { snapshot_id: await h.observe(), ...PRESS })).result);
     assert.equal(h.sent('control.act').length, 2);
   } finally { await h.host.stop(); }
@@ -710,8 +710,8 @@ test('Stop between two acts refuses every run that began before it, also one tha
   } finally { await h.host.stop(); }
 });
 
-test('a collaboration request waits 1 s after the mouse, 1.5 s after a key or click, and is the user\'s after 20 s in a row', async () => {
-  for (const [data, still] of [[{ kind: 'move', motion: 'continuous' }, 1000], [{ kind: 'move', motion: 'drag' }, 1500], [{ kind: 'key' }, 1500], [{ kind: 'scroll' }, 1500]] as const) {
+test('a collaboration request waits 400 ms after the user\'s mouse or keys, and is the user\'s after 20 s in a row', async () => {
+  for (const data of [{ kind: 'move', motion: 'continuous' }, { kind: 'move', motion: 'drag' }, { kind: 'key' }, { kind: 'scroll' }]) {
     const h = await setup();
     try {
       assert.deepEqual((await h.ask('desktop_watch')).result, {});
@@ -719,7 +719,7 @@ test('a collaboration request waits 1 s after the mouse, 1.5 s after a key or cl
       assert.equal((await h.ask('desktop_observe', { ...TARGET, streaming: true })).error?.code, 'user_paused');
       const from = h.clock;
       assert.deepEqual((await h.ask('desktop_watch', { aside: true })).result, {});
-      assert.equal(h.clock - from, still, JSON.stringify(data));
+      assert.equal(h.clock - from, 400, JSON.stringify(data));
       assert.ok(await h.observe({ ...TARGET, streaming: true }));
     } finally { await h.host.stop(); }
   }
@@ -729,7 +729,10 @@ test('a collaboration request waits 1 s after the mouse, 1.5 s after a key or cl
       await h.ask('desktop_watch');
       for (let s = 0; s <= seconds; s += 1) {
         h.host.event('input.activity', { kind: 'key' });
-        await h.advance(s < seconds ? 1000 : 0);
+        for (let ms = 0; s < seconds && ms < 1000; ms += 250) {
+          h.host.event('input.activity', { kind: 'key' });
+          await h.advance(250);
+        }
       }
       assert.equal((await h.ask('desktop_watch', { aside: true })).error?.code, code, `${seconds} s`);
     } finally { await h.host.stop(); }
@@ -850,6 +853,120 @@ for (const [name, interrupt, code] of [
     }
   });
 }
+
+const CLICK = { kind: 'click', x: 100, y: 100 }, INPUT = ok({ at: 12.5, snapped: { x: 90, y: 95, role: 'AXButton', label: 'Save' } });
+
+test('desktop_input sends its step at once: no app, window or control is read before it or after it', async () => {
+  const h = await setup({ helper: { 'control.input': INPUT } });
+  try {
+    await h.ask('desktop_watch');
+    const from = h.requests.length;
+    const r = await h.ask('desktop_input', { step: CLICK });
+    assert.deepEqual(r.result, { input_at: 12.5, menu: false, snapped: { x: 90, y: 95, role: 'AXButton', label: 'Save' } });
+    assert.deepEqual(h.requests.slice(from).map(([op]) => op), ['windows.list', 'control.input', 'control.respond']);
+    assert.deepEqual(h.sent('control.input')[0][1], { step: CLICK, own_pids: [OWN] });
+    assert.deepEqual(h.inputs, ['sending', 'sent']);
+    await h.ask('desktop_input', { step: CLICK });
+    assert.equal(h.sent('windows.list').length, 2, 'the click may have opened another window');
+  } finally { await h.host.stop(); }
+});
+
+test('keys go by the window in front, not by one that floats over it, and never into a password field', async () => {
+  const floats = { ...WINDOWS[0], pid: 1, window_id: 11, app_id: 'com.example.floats', title: 'floats' }, front = { ...WINDOWS[1], pid: 2, window_id: 22, app_id: 'com.example.secret', title: 'secret' };
+  for (const [code, sample, rules] of [
+    ['blacklisted', { front: { pid: 2, window: front } }, { bundle_ids: ['com.example.secret'] }],
+    [undefined, { front: { pid: 1, window: floats } }, { bundle_ids: ['com.example.secret'] }],
+    ['secure_input', { front: null, focus_clear: false }, {}],
+    [undefined, { front: null, focus_clear: null }, {}],
+  ] as const) {
+    const h = await setup({ helper: { 'control.input': INPUT, 'windows.list': ok({ windows: [floats, front] }),
+      'attention.sample': ok({ ts: 0, locked: false, secure_input: false, ...sample }) } });
+    try {
+      h.state.blacklist = parseBlacklist(rules);
+      const r = await h.ask('desktop_input', { step: { kind: 'text', text: 'hi' } });
+      assert.equal(r.error?.code, code, JSON.stringify(sample));
+    } finally { await h.host.stop(); }
+  }
+});
+
+test('a browser\'s drop-down list is clicked as the page it belongs to', async () => {
+  const page = { ...WINDOWS[0], pid: 1, window_id: 11, app_id: 'com.google.Chrome', title: 'Form' }, list = { ...page, window_id: 12, title: '', layer: 101 };
+  for (const [host, code] of [['example.com', undefined], ['blocked.example', 'blacklisted']] as const) {
+    const h = await setup({ helper: { 'control.input': INPUT, 'windows.list': ok({ windows: [list, page] }),
+      'browser.front_tab': (p) => ok({ url_host: p.window_id === 11 ? host : null, incognito: p.window_id === 11 ? false : null, window_id: p.window_id }) } });
+    try {
+      h.state.blacklist = parseBlacklist({ domains: ['blocked.example'] });
+      const r = await h.ask('desktop_input', { step: { kind: 'click', x: page.bounds.x + 5, y: page.bounds.y + 5 } });
+      assert.equal(r.error?.code, code);
+      if (!code) assert.equal((r.result as { menu: boolean }).menu, true);
+    } finally { await h.host.stop(); }
+  }
+});
+
+test('desktop_input is refused before anything goes out: control off, stopped, no input watch, the user at work, their bar, a hidden window', async () => {
+  type H = Awaited<ReturnType<typeof setup>>;
+  const key = { kind: 'key', key: 'return' }, drag = { kind: 'drag', points: [[2000, 2000], [100, 100]] };
+  for (const [code, step, prepare] of [
+    ['disabled', CLICK, (h: H) => { h.state.plugins = { read: true, act: false, images: true }; }],
+    ['stopped', CLICK, (h: H) => { void h.host.stopControl(); }],
+    ['input_monitor_unavailable', CLICK, (h: H) => { h.helper['input.watch'] = err('permission_denied'); h.host.helper(false); }],
+    ['user_paused', CLICK, (h: H) => { h.host.event('input.activity', { kind: 'key' }); }],
+    // They begin while the windows are listed.
+    ['user_paused', CLICK, (h: H) => { const list = h.helper['windows.list'] as FakeAnswer;
+      h.helper['windows.list'] = () => { h.host.event('input.activity', { kind: 'key' }); return list; }; }],
+    ['user_typing', key, (h: H) => { h.state.panel = true; }],
+    ['blacklisted', CLICK, (h: H) => { h.state.blacklist = parseBlacklist({ bundle_ids: ['com.apple.TextEdit'] }); }],
+    ['blacklisted', drag, (h: H) => { h.state.blacklist = parseBlacklist({ titles: ['notes.txt'] }); }],
+    ['blacklisted', key, (h: H) => { h.state.blacklist = parseBlacklist({ bundle_ids: ['com.apple.TextEdit'] }); }],
+    ['blacklisted', { kind: 'text', text: 'hi' }, (h: H) => { h.state.blacklist = parseBlacklist({ titles: ['notes.txt'] }); }],
+  ] as const) {
+    const h = await setup({ helper: { 'control.input': INPUT,
+      // Her own window lies over the user's.
+      'windows.list': ok({ windows: [WINDOWS[3], ...WINDOWS.slice(0, 3)].map((w) => ({ ...w, app_id: APPS.find((a) => a.pid === w.pid)!.app_id })) }) } });
+    try {
+      await h.ask('desktop_watch');
+      prepare(h);
+      const from = h.clock, r = await h.ask('desktop_input', { step });
+      assert.deepEqual([r.error?.code, r.error?.dispatched, h.sent('control.input').length], [code, false, 0], JSON.stringify(step));
+      if (code === 'user_typing') assert.equal(h.clock - from, 1500);
+    } finally { await h.host.stop(); }
+  }
+});
+
+test('desktop_input clicks beside a bar that has the keyboard, and types once the bar gave it back', async () => {
+  const h = await setup({ helper: { 'control.input': INPUT } });
+  try {
+    h.state.panel = true;
+    assert.ok((await h.ask('desktop_input', { step: CLICK })).result);
+    h.hooks.onSleep = () => { h.state.panel = false; };
+    assert.ok((await h.ask('desktop_input', { step: { kind: 'text', text: 'hi' } })).result);
+  } finally { await h.host.stop(); }
+});
+
+test('the user\'s input during a desktop_input stops it at the helper and is told in its answer; the next one waits for them; a Stop is an error', async () => {
+  for (const stop of [false, true]) {
+    const h = await setup();
+    let signal: AbortSignal | undefined;
+    try {
+      await h.ask('desktop_watch');
+      h.helper['control.input'] = (_p, s) => {
+        signal = s;
+        return new Promise((resolve) => { s!.addEventListener('abort', () => resolve(err('cancelled'))); });
+      };
+      const asked = h.ask('desktop_input', { step: { kind: 'drag', points: [[1, 1], [500, 500]] } });
+      assert.ok(await until(1, () => h.sent('control.input').length > 0));
+      if (stop) void h.host.stopControl();
+      else h.host.event('input.activity', { kind: 'mouse_down' });
+      const r = await asked;
+      assert.equal(signal?.aborted, true);
+      if (stop) assert.deepEqual([r.error?.code, r.error?.dispatched], ['stopped', undefined]);
+      else {
+        assert.deepEqual(r.result, { input_at: null, menu: false, snapped: null, user_acted: true });
+        assert.equal((await h.ask('desktop_input', { step: CLICK })).error?.code, 'user_paused');
+      }
+    } finally { await h.host.stop(); }
+  }
+});
 
 test('the user\'s own input between two acts: the next act is user_paused once, even on the snapshot an act returned, then they go on', async () => {
   const h = await setup();

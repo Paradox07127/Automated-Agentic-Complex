@@ -67,8 +67,8 @@ function setup(o: { helper?: Record<string, () => FakeAnswer | Promise<FakeAnswe
       s.keyboard = false;
       return s.handsBack;
     },
-    hasKeyboard: () => s.keyboard, draftTarget: () => null, dictation: { recorder, locale: async () => 'zh-CN' },
-    listensOn: () => s.always, mayListen: (since = 0) => s.may && s.checked >= since, check: () => { s.checks += 1; s.onCheck(); }, copy: () => {}, end: () => { s.ends += 1; }, restart: async () => {},
+    hasKeyboard: () => s.keyboard, dictation: { recorder, locale: async () => 'zh-CN' },
+    listensOn: () => s.always, mayListen: (since = 0) => s.may && s.checked >= since, check: () => { s.checks += 1; s.onCheck(); }, end: () => { s.ends += 1; }, restart: async () => {},
     after: (ms, fn) => {
       const t = { at: clock + ms, fn, live: true };
       timers.push(t);
@@ -263,7 +263,7 @@ test('Esc twice within 2 s stops the step she is on by then, and never ends the 
     assert.equal(s.view!.status, hint, next);
     s.bar.act('escape', {});
     await settle(5);
-    assert.deepEqual([s.posts, s.view!.status, s.ends], [[{ mode: 'act', phase: 'interrupt', token: 'b' }], text, 0], next);
+    assert.deepEqual([s.posts, s.view!.status, s.ends], [[{ phase: 'interrupt', token: 'b' }], text, 0], next);
     s.bar.notice(next, { token: 'c', label: '填写合计' });
     s.bar.act('escape', {});
     await s.advance(1900);
@@ -280,7 +280,7 @@ test('Esc twice within 2 s stops the step she is on by then, and never ends the 
 });
 
 test('a request that waited can be stopped once it starts, and a late notice of the one before it cannot', async () => {
-  for (const result of ['app', 'website', 'interrupted']) {
+  for (const result of ['stale_review', 'interrupted']) {
     const s = setup();
     s.bar.notice('acting', { token: 'a', label: '打开计算器' });
     s.bar.notice(result);
@@ -291,8 +291,18 @@ test('a request that waited can be stopped once it starts, and a late notice of 
     s.bar.act('escape', {});
     s.bar.act('escape', {});
     await settle(5);
-    assert.deepEqual([s.posts, s.ends], [[{ mode: 'act', phase: 'interrupt', token: 'b' }], 0], result);
+    assert.deepEqual([s.posts, s.ends], [[{ phase: 'interrupt', token: 'b' }], 0], result);
   }
+});
+
+test('a stop goes out at once, also while something sent before it has no answer', async () => {
+  const s = setup();
+  s.reply = phase => phase === 'interrupt' ? { status: 200, body: {} } : new Promise(() => {});
+  await hold(s);
+  s.bar.notice('acting', { token: 'b', label: '填写合计' });
+  s.bar.act('stop', {});
+  await settle(5);
+  assert.deepEqual(s.posts.at(-1), { phase: 'interrupt', token: 'b' });
 });
 
 test('stop can be retried after a lost request, without a late failure changing the next step', async () => {
@@ -322,7 +332,7 @@ test('a late notice of a request that began while the user spoke brings no stop 
   press('start');
   await settle(5);
   s.bar.notice('responding', { token: 'a', label: '' });
-  s.bar.notice('app');
+  s.bar.notice('stale_review');
   press('stop');
   await settle(5);
   s.bar.act('undo', {});
@@ -437,14 +447,18 @@ test('a noise or a silence without words leaves her work and her answer alone an
   }
 });
 
-test('a typed question goes out also when the app in front does not tell where the keyboard went, a card\'s edit does not', async () => {
+test('a typed question and a yes go out also when the app in front does not tell where the keyboard went', async () => {
   const s = setup();
   s.handsBack = false;
   s.bar.act('edit', { text: '这是什么' });
   s.bar.act('send', {});
   await settle(10);
   const sent = s.posts.find((p) => p.phase === 'text')!;
-  assert.deepEqual([sent?.text, 'target' in sent, 'unbound' in sent, s.view!.text], ['这是什么', false, false, '']);
+  assert.deepEqual([sent?.text, s.view!.text], ['这是什么', '']);
+  s.bar.notice('review', { token: 'r', label: '发送给小明' });
+  s.bar.act('confirm', {});
+  await settle(10);
+  assert.deepEqual(s.posts.at(-1), { phase: 'confirm', token: 'r' });
 });
 
 test('while the user writes in the bar what the room says is not heard, and never takes the keyboard from them', async () => {
@@ -463,8 +477,8 @@ test('while the user writes in the bar what the room says is not heard, and neve
   assert.equal(s.open(), 1);
   // The keyboard is on a button of the bar.
   await s.tell('speech.partial', { text: '你好' });
-  const begun = s.posts.find((p) => p.phase === 'draft_begin')!;
-  assert.deepEqual([begun.unbound, s.yields], [true, 0]);
+  assert.ok(s.posts.some((p) => p.phase === 'draft_begin'));
+  assert.equal(s.yields, 0);
 });
 
 test('a click into the field while a sentence is heard keeps its words there to be changed', async () => {

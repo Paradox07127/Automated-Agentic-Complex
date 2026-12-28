@@ -5,14 +5,6 @@
       "type": "string",
       "minLength": 1
     },
-    "mode": {
-      "enum": [
-        "auto",
-        "ask",
-        "guide",
-        "act"
-      ]
-    },
     "phase": {
       "type": "string"
     },
@@ -26,45 +18,6 @@
       "type": "string",
       "minLength": 1,
       "maxLength": 64
-    },
-    "unbound": {
-      "const": true
-    },
-    "target": {
-      "type": "object",
-      "properties": {
-        "pid": {
-          "type": "integer",
-          "minimum": 1
-        },
-        "window_id": {
-          "type": "integer",
-          "minimum": 1
-        },
-        "bounds": {
-          "$ref": "live-rect.json"
-        },
-        "focus_id": {
-          "type": "string",
-          "minLength": 1,
-          "maxLength": 128
-        },
-        "caret_offset": {
-          "type": "integer",
-          "minimum": 0
-        }
-      },
-      "required": [
-        "pid",
-        "window_id",
-        "bounds"
-      ],
-      "additionalProperties": false,
-      "dependentRequired": {
-        "caret_offset": [
-          "focus_id"
-        ]
-      }
     },
     "request_id": {
       "type": "string",
@@ -136,15 +89,9 @@
   },
   "required": [
     "session_id",
-    "mode",
     "phase"
   ],
   "additionalProperties": false,
-  "dependentRequired": {
-    "target": [
-      "draft_id"
-    ]
-  },
   "anyOf": [
     {
       "properties": {
@@ -155,7 +102,6 @@
       "propertyNames": {
         "enum": [
           "session_id",
-          "mode",
           "phase"
         ]
       }
@@ -164,15 +110,11 @@
       "properties": {
         "phase": {
           "const": "presence"
-        },
-        "mode": {
-          "const": "ask"
         }
       },
       "propertyNames": {
         "enum": [
           "session_id",
-          "mode",
           "phase"
         ]
       }
@@ -181,9 +123,6 @@
       "properties": {
         "phase": {
           "const": "aside"
-        },
-        "mode": {
-          "const": "act"
         }
       },
       "required": [
@@ -192,7 +131,6 @@
       "propertyNames": {
         "enum": [
           "session_id",
-          "mode",
           "phase",
           "token"
         ]
@@ -203,7 +141,6 @@
         "phase": {
           "enum": [
             "decline",
-            "dismiss",
             "interrupt"
           ]
         }
@@ -214,7 +151,6 @@
       "propertyNames": {
         "enum": [
           "session_id",
-          "mode",
           "phase",
           "token"
         ]
@@ -224,11 +160,6 @@
       "properties": {
         "phase": {
           "const": "confirm"
-        },
-        "text": {
-          "minLength": 1,
-          "maxLength": 4000,
-          "maxBytes": 4096
         }
       },
       "required": [
@@ -237,10 +168,8 @@
       "propertyNames": {
         "enum": [
           "session_id",
-          "mode",
           "phase",
-          "token",
-          "text"
+          "token"
         ]
       }
     },
@@ -248,9 +177,6 @@
       "properties": {
         "phase": {
           "const": "draft_begin"
-        },
-        "mode": {
-          "const": "auto"
         }
       },
       "required": [
@@ -259,33 +185,8 @@
       "propertyNames": {
         "enum": [
           "session_id",
-          "mode",
           "phase",
-          "draft_id",
-          "target"
-        ]
-      }
-    },
-    {
-      "properties": {
-        "phase": {
-          "const": "draft_begin"
-        },
-        "mode": {
-          "const": "auto"
-        }
-      },
-      "required": [
-        "draft_id",
-        "unbound"
-      ],
-      "propertyNames": {
-        "enum": [
-          "session_id",
-          "mode",
-          "phase",
-          "draft_id",
-          "unbound"
+          "draft_id"
         ]
       }
     },
@@ -293,9 +194,6 @@
       "properties": {
         "phase": {
           "const": "draft_words"
-        },
-        "mode": {
-          "const": "auto"
         },
         "text": {
           "maxLength": 2000
@@ -308,7 +206,6 @@
       "propertyNames": {
         "enum": [
           "session_id",
-          "mode",
           "phase",
           "draft_id",
           "text",
@@ -323,9 +220,6 @@
             "draft_ready",
             "draft_discard"
           ]
-        },
-        "mode": {
-          "const": "auto"
         }
       },
       "required": [
@@ -334,7 +228,6 @@
       "propertyNames": {
         "enum": [
           "session_id",
-          "mode",
           "phase",
           "draft_id"
         ]
@@ -356,11 +249,9 @@
       "propertyNames": {
         "enum": [
           "session_id",
-          "mode",
           "phase",
           "text",
           "request_id",
-          "target",
           "activity"
         ]
       }
@@ -369,9 +260,6 @@
       "properties": {
         "phase": {
           "const": "text"
-        },
-        "mode": {
-          "const": "auto"
         },
         "text": {
           "pattern": "\\S",
@@ -386,12 +274,10 @@
       "propertyNames": {
         "enum": [
           "session_id",
-          "mode",
           "phase",
           "text",
           "request_id",
           "draft_id",
-          "target",
           "activity"
         ]
       }
@@ -405,7 +291,6 @@
       "propertyNames": {
         "enum": [
           "session_id",
-          "mode",
           "phase",
           "request_id"
         ]
@@ -416,7 +301,6 @@
     {
       "session_id": "b02882780445dcf3b6593e27",
       "phase": "text",
-      "mode": "auto",
       "text": "帮我看这个页面"
     }
   ]

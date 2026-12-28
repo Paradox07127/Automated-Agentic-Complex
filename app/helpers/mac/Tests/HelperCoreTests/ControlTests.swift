@@ -1,5 +1,6 @@
 // The control ops over made-up windows: what a password control keeps back, where keys go, stopping, and a watch's held
 // events. Opens no window and sends no input.
+import AppKit
 import ApplicationServices
 import CoreGraphics
 import Darwin
@@ -387,6 +388,105 @@ final class ControlTests: XCTestCase {
             }
         }
         XCTAssertEqual(recorded.count, 2, "a key went into the password field")
+    }
+
+    /// `step` run as the helper does, off the main thread and recorded: its error's code and the events' types, places and keys.
+    private func direct(_ step: [String: Any], stop: Int = .max) -> (code: String?, events: [(type: UInt32, x: Double, key: Int, line: String)]) {
+        var checks = 0, failed: String?
+        let request = Request(cancelled: { checks += 1; return checks >= stop }, commit: { true })
+        let lines = recordedInput {
+            let done = expectation(description: "the step ends")
+            DispatchQueue.global().async {
+                failed = code { () throws(Outcome) in try DirectInput.run(try DirectInput.step(step), own: [], request) }
+                done.fulfill()
+            }
+            wait(for: [done], timeout: 5)
+        }
+        return (failed, lines.map { line in
+            func value(_ name: String) -> Double { line.components(separatedBy: " \(name)=")[1].split(separator: " ").first.flatMap { Double($0) }! }
+            return (UInt32(value("type")), value("x"), Int(value("keycode")), line)
+        })
+    }
+
+    func testADirectStepGoesToTheWholeSessionMarkedAsHers() {
+        let went = direct(["kind": "click", "x": -9000, "y": -9000, "count": 2])
+        XCTAssertNil(went.code)
+        XCTAssertEqual(went.events.map(\.type), [CGEventType.mouseMoved, .leftMouseDown, .leftMouseUp, .leftMouseDown, .leftMouseUp].map(\.rawValue))
+        XCTAssertTrue(went.events.allSatisfy { $0.x == -9000 && $0.line.contains("marker=\(InputWatch.marker) pid=0") }, "\(went.events)")
+        for lacking in [["kind": "click", "x": 1], ["kind": "click", "x": 1, "y": 1, "count": 4], ["kind": "drag", "points": [[1, 2], [3]]], ["kind": "key"]] as [[String: Any]] {
+            XCTAssertEqual(direct(lacking).code, "bad_request", "\(lacking)")
+        }
+    }
+
+    /// A button or a modifier left down after a Stop turns everything the user does next into something else.
+    func testACancelledDirectStepLetsGoOfWhatItHeld() {
+        let drag = direct(["kind": "drag", "points": [[-9000, -9000], [-8000, -9000]]], stop: 5)
+        XCTAssertEqual(drag.code, "cancelled")
+        XCTAssertEqual(drag.events.map(\.type), [CGEventType.mouseMoved, .leftMouseDown, .leftMouseDragged, .leftMouseUp].map(\.rawValue))
+        XCTAssertEqual(drag.events.last?.x, drag.events[2].x)
+        let key = direct(["kind": "key", "key": "=", "modifiers": ["cmd", "shift"]], stop: 4)
+        XCTAssertEqual(key.code, "cancelled")
+        XCTAssertEqual(key.events.map(\.key), [55, 56, 56, 55])
+        let flags = key.events.last?.line.components(separatedBy: " flags=")[1].split(separator: " ").first.flatMap { UInt64($0) }
+        XCTAssertEqual(flags.map { CGEventFlags(rawValue: $0).intersection([.maskCommand, .maskShift]) }, [], "\(key.events)")
+    }
+
+    func testSecureInputHoldsBackDirectKeysAndTextNotTheMouse() {
+        secureInput({ true }) {
+            for step in [["kind": "key", "key": "a"], ["kind": "text", "text": "买牛奶"], ["kind": "text", "text": "1"]] {
+                let went = direct(step)
+                XCTAssertEqual(went.code, "secure_input")
+                XCTAssertEqual(went.events.count, 0)
+            }
+            XCTAssertNil(direct(["kind": "click", "x": -9000, "y": -9000]).code)
+        }
+    }
+
+    /// An input method composes typed letters into other words, and a typed Return may send the message.
+    func testOnlyTextNoInputMethodChangesIsTyped() {
+        for (text, layout, editable, typed) in [("milk", true, true, true), ("milk", false, true, false), ("milk", false, false, false),
+                                                ("128*46=", false, false, true), ("128*46=", false, true, false), ("a\nb", true, true, false),
+                                                ("买牛奶", true, true, false), (String(repeating: "a", count: 21), true, true, false)] {
+            XCTAssertEqual(DirectInput.typable(text, layout: layout, editable: { editable }), typed, "\(text) \(layout) \(editable)")
+        }
+    }
+
+    func testAPasteGivesTheAppItsTextAndTheUserTheirClipboardBack() {
+        let was = Clipboard.pasteboardName, name = "ac-helper-test-\(getpid())"
+        Clipboard.pasteboardName = name
+        defer { Clipboard.pasteboardName = was }
+        let board = NSPasteboard(name: NSPasteboard.Name(name))
+        defer { board.releaseGlobally() }
+        board.clearContents()
+        board.setString("the user's", forType: .string)
+        var seen: String?
+        DispatchQueue.global().async {
+            let before = DispatchQueue.main.sync { board.changeCount }
+            while DispatchQueue.main.sync(execute: { board.changeCount }) == before { usleep(10_000) }
+            seen = DispatchQueue.main.sync { board.string(forType: .string) }
+        }
+        XCTAssertNil(direct(["kind": "text", "text": "买牛奶\nmilk"]).code)
+        XCTAssertEqual(seen, "买牛奶\nmilk")
+        XCTAssertEqual(board.string(forType: .string), "the user's")
+    }
+
+    /// AppKit's own hit test finds no window in a process without an NSApplication, as the helper is.
+    func testTheWindowUnderAPointIsFoundPastTheAppsOwn() throws {
+        let corner = CGPoint(x: 2, y: 2), top = DirectInput.taker(corner, own: [])
+        let window = try XCTUnwrap(top.window)
+        XCTAssertFalse(top.covered)
+        let under = DirectInput.taker(corner, own: [window.pid])
+        XCTAssertTrue(under.covered)
+        XCTAssertNotEqual(under.window?.pid, window.pid)
+    }
+
+    func testAClickMovesOnlyToTheMiddleOfASmallButton() {
+        let at = CGPoint(x: 12, y: 12), small = CGRect(x: 10, y: 10, width: 100, height: 30)
+        XCTAssertEqual(DirectInput.snap(at, role: "AXButton", frame: small, label: "Save")?.point, CGPoint(x: 60, y: 25))
+        for (role, frame) in [("AXTextField", small), ("AXLink", small), ("AXButton", CGRect(x: 0, y: 0, width: 500, height: 30)),
+                              ("AXButton", CGRect(x: 40, y: 10, width: 100, height: 30))] {
+            XCTAssertNil(DirectInput.snap(at, role: role, frame: frame, label: nil), "\(role) \(frame)")
+        }
     }
 
     /// Text past the end must not crash the helper.

@@ -396,6 +396,13 @@ bool inside_password(IUIAutomation* automation, IUIAutomationElement* element) {
     return walk_up(automation, element, [](const Node& node) { return info(node.Get()).password; }, own, false);
 }
 
+// Unlike secure_or_under false when what is above could not be read.
+static bool under_secure(IUIAutomation* automation, IUIAutomationElement* element) {
+    Patience brief(automation, kAncestorMs);
+    Reads own;
+    return walk_up(automation, element, [](const Node& node) { return info(node.Get()).secure; }, own, false);
+}
+
 bool page_clear(IUIAutomation* automation, IUIAutomationElement* element, const Info& info, Reads& reads) {
     if (secure_or_under(automation, element, info, reads)) return false;
     if (info.type == UIA_EditControlTypeId || info.type == UIA_ComboBoxControlTypeId) return true;
@@ -592,7 +599,8 @@ json::Value element_json(IUIAutomation* automation, IUIAutomationElement* elemen
 
 Focus read_focus(DWORD front, bool guard, bool roles) {
     struct Found {
-        std::atomic<std::optional<bool>> blocked{std::nullopt};  // counts also when the roles after it come too late
+        std::atomic<std::optional<bool>> blocked{std::nullopt};  // these two count also when the roles after them come too late
+        std::atomic<std::optional<bool>> clear{std::nullopt};
         std::vector<json::Value> roles;
     };
     auto found = std::make_shared<Found>();
@@ -600,9 +608,10 @@ Focus read_focus(DWORD front, bool guard, bool roles) {
         Reads reads{front};
         ComPtr<IUIAutomationElement> element;
         if (!reads.ok(automation->GetFocusedElementBuildCache(cache_request(automation), &element))) return;
-        // Nothing has the focus: no password control has it, but a live picture needs a focus that is shown clear.
+        // Nothing has the focus: no password control has it.
         if (!element || is_desktop(automation, element.Get())) {
-            if (!guard) found->blocked = false;
+            found->blocked = false;
+            found->clear = true;
             return;
         }
         const Info i = info(element.Get());
@@ -612,8 +621,11 @@ Focus read_focus(DWORD front, bool guard, bool roles) {
         BOOL on = FALSE;
         if (i.type && i.pid && SUCCEEDED(element->get_CachedIsPassword(&on))) {
             // A picture shows what an inner text field of a password control holds.
-            const bool blocked = guard ? secure_or_under(automation, element.Get(), i, reads) : i.password;
+            const bool blocked = i.password || guard && inside_password(automation, element.Get());
             if (!reads.timed_out) found->blocked = blocked;
+            if (blocked || i.secure) found->clear = false;
+            else if (guard && !secure_or_under(automation, element.Get(), i, reads)) found->clear = reads.timed_out ? std::nullopt : std::optional(true);
+            else if (guard && under_secure(automation, element.Get())) found->clear = false;
         }
         if (!roles) return;
         const Info w = info(nearest(automation, element.Get(), UIA_WindowControlTypeId, reads).Get());
@@ -624,7 +636,7 @@ Focus read_focus(DWORD front, bool guard, bool roles) {
     };
     // No back-off for a wait that another read made long; a timeout of the app itself backs it off.
     const bool done = !(front && skipped(front)) && call(kSampleMs, 0, work, On::focus);
-    Focus focus{found->blocked, done ? found->roles : std::vector<json::Value>()};
+    Focus focus{found->blocked, found->clear, done ? found->roles : std::vector<json::Value>()};
     focus.roles.resize(3);
     return focus;
 }

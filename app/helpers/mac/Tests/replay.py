@@ -195,9 +195,9 @@ def shape(value):
 
 def replay_ok(exe, checks):
     """Every ok-*.ndjson, whose answers validate.check reads: an op this Mac has succeeds or answers one of its own
-    errors, and nothing private comes that was not asked for."""
+    errors, and nothing private comes that was not asked for. No input is posted."""
     for path in sorted((C12 / 'examples').glob('ok-*.ndjson')):
-        helper = Helper(exe)
+        helper = Helper(exe, env={**os.environ, 'AC_HELPER_INPUT_RECORD': '1'})
         for request in win.requests_of(path):
             op = request['op']
             if op in NOT_SENT:
@@ -396,7 +396,8 @@ def denied_checks(exe, checks):
                 ('desktop.start', {'displays': [ABSENT_WINDOW]}),
                 ('mic.start', {'session': 'denied', 'locale': 'en-US'}), ('ptt.register', {'combo': 'right_option'}),
                 ('control.observe', {'pid': me, 'window_id': ABSENT_WINDOW, 'lifetime_ms': 60000}),
-                ('control.act', {'snapshot_id': 'o-none-1', 'action': 'click', 'x': 1, 'y': 1})]:
+                ('control.act', {'snapshot_id': 'o-none-1', 'action': 'click', 'x': 1, 'y': 1}),
+                ('control.input', {'step': {'kind': 'click', 'x': 1, 'y': 1}})]:
             got = helper.ask(op, params)
             checks.expect(code(got) == 'permission_denied', f'{op} without the grant answers permission_denied', f'answer {got!r:.200}')
         for op, params in [('ax.watch', {'pid': None, 'notifications': []}), ('input.watch', {'enabled': False})]:

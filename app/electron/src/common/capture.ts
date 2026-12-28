@@ -158,7 +158,7 @@ export type MediaMessage = RenderRequest | MotionRequest | { ids: string[]; fps:
   | { push: string; frame: VideoPicture | null };
 export const PANEL_ACTION = 'collaboration:action';
 export const PANEL_STATE = 'collaboration:state';
-export interface PanelRequest { token: string; label: string; proposal?: string }
+export interface PanelRequest { token: string; label: string }
 /** agentd's live sub-phases that the panel shows as `responding`. */
 export const RESPONDING_PHASES: readonly string[] = ['readingView', 'lookingUp', 'readingResult'];
 export const MEDIA_ROLE = '--aac-capture-worker';

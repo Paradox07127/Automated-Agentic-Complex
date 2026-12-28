@@ -205,8 +205,10 @@ def render_ts(spec):
 
 
 def render_py():
-    params = json.loads((ROOT / OPS).read_text(encoding="utf-8"))["ops"]["control.act"]["params"]["properties"]
-    lists = {"ACTIONS": params["action"]["enum"], "KEYS": params["key"]["enum"], "MODIFIERS": params["modifiers"]["items"]["enum"]}
+    spec = json.loads((ROOT / OPS).read_text(encoding="utf-8"))
+    types = spec["types"]
+    lists = {"ACTIONS": spec["ops"]["control.act"]["params"]["properties"]["action"]["enum"], "KEYS": types["control_key"]["enum"],
+             "MODIFIERS": types["control_modifiers"]["items"]["enum"]}
     return f"# {NOTICE}\n" + "".join(f"{name} = {pprint.pformat(tuple(values), width=110, compact=True)}\n"
                                      for name, values in lists.items())
 

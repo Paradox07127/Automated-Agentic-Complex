@@ -19,7 +19,7 @@ from live import provider  # noqa: E402
 from live.credential import LiveCredential  # noqa: E402
 from infra.secrets import MemorySecrets  # noqa: E402
 from models.model_backends import ModelSettings  # noqa: E402
-from test_live_session import ACT, ASK, FakeRouter, ScriptedSession  # noqa: E402
+from live_support import Talk, until  # noqa: E402
 
 HOOK = "hook-token"
 WINDOW = {"x": 0, "y": 25, "width": 1280, "height": 800}
@@ -45,16 +45,15 @@ class LiveRoutesTest(unittest.TestCase):
 
     def setUp(self):
         self.opened = []
-        registered = patch.dict(provider.PROVIDERS, {provider.LUNA: self.open})
-        registered.start()
-        self.addCleanup(registered.stop)
+        talks = patch("live.stream.KeyTalk", self.open)
+        talks.start()
+        self.addCleanup(talks.stop)
         support.enable_plugins(self, "screen_live")
         tmp = tempfile.TemporaryDirectory(ignore_cleanup_errors=sys.platform == "win32")
         self.addCleanup(tmp.cleanup)
         self.server = AgentdServer(("127.0.0.1", 0), HOOK, support.UI)
         support.give_stores(self, self.server, tmp.name)
         self.server.character_agent = support.KernelLines(self.server)
-        self.server.live._router = lambda key: FakeRouter()
         thread = support.serve_in_thread(self.server)
         self.addCleanup(thread.join, 2)
         self.addCleanup(self.server.server_close)
@@ -64,10 +63,11 @@ class LiveRoutesTest(unittest.TestCase):
         self.secrets = MemorySecrets()
         self.server.live_key = LiveCredential(self.config.parent, self.secrets)
 
-    def open(self, config):
-        session = ScriptedSession(config)
-        self.opened.append(session)
-        return session
+    def open(self, key, model, rules):
+        talk = Talk()
+        talk.key = key
+        self.opened.append(talk)
+        return talk
 
     def provide(self, name):
         self.config.write_text(json.dumps({"live_provider": name if "/" in name else "key/" + name}), encoding="utf-8")
@@ -101,11 +101,6 @@ class LiveRoutesTest(unittest.TestCase):
         self.server.on_switch["screen_live"](False)
         self.assertFalse(self.server.live.active())
 
-    def visual_request(self, sid, goal="帮我看这个页面"):
-        status, _ = self.request("POST", "/live/input", dict(session_id=sid, phase="text", mode="auto", text=goal))
-        self.assertEqual(status, 200)
-        return self.server.live.state()["capture_id"]
-
     def test_a_session_starts_and_goes_on_under_do_not_disturb_and_ends_when_she_is_hidden(self):
         self.provide(provider.LUNA)
         self.server.set_avatar(True, "user")
@@ -120,31 +115,20 @@ class LiveRoutesTest(unittest.TestCase):
         self.server.set_avatar(False, "user")
         self.assertFalse(self.server.live.state()["on"])
 
-    def test_a_cold_request_cannot_follow_a_replaced_window_or_a_cancelled_question(self):
-        support.enable_plugins(self, "computer_use")
+    def test_a_request_waits_for_the_picture_of_the_capture_it_began(self):
         self.server.avatar["visible"] = True
         self.provide(provider.LUNA)
-        self.server.live._router = lambda key: FakeRouter(ACT, ASK)
-        sid = self.request("POST", "/live/start")[1]["session_id"]
-
-        def post(phase, **fields):
-            return self.request("POST", "/live/input", dict(session_id=sid, mode="act", phase=phase, **fields))
-
-        first = self.visual_request(sid, "点击审核")
-        self.assertTrue(support.wait_for(lambda: post("panel")[1].get("monitor")))
-        waiting = post("panel")[1]
-        self.assertEqual(waiting["code"], "readingView")
-        self.assertEqual(self.server.live.state()["capture_id"], first)
-        self.assertEqual(post("aside", token="character:" + self.server.live._live.waiting.run_id)[0], 200)
-        self.assertEqual(self.visual_request(sid), first)
-        self.assertEqual(post("interrupt", token=waiting["token"])[0], 409)
-        self.assertTrue(support.wait_for(lambda: self.server.live.state()["phase"] == "readingView"))
-        self.assertTrue(self.request("POST", "/live/invalidate", dict(session_id=sid, seq=1, capture_id=first))[1]["ok"])
-        frame = frame_body(2, session_id=sid, capture_id="another", window_id=99)
+        state = self.request("POST", "/live/start")[1]
+        sid, capture = state["session_id"], state["capture_id"]
+        self.assertEqual(self.request("POST", "/live/input", dict(session_id=sid, phase="text", text="帮我看这个页面"))[0], 200)
+        until(lambda: self.request("GET", "/live/state")[1]["phase"] == "readingView")
+        self.assertTrue(self.request("POST", "/live/invalidate", dict(session_id=sid, seq=1, capture_id=capture))[1]["ok"])
+        frame = frame_body(2, session_id=sid, capture_id="another")
         self.assertEqual(self.request("POST", "/live/frame", frame)[1]["reason"], "stale_capture")
-        self.assertTrue(self.request("POST", "/live/frame", {**frame, "seq": 3, "capture_id": first})[1]["taken"])
-        support.settle(self, "live-view", "live-route")
-        self.assertFalse(self.opened[0].texts)
+        self.assertEqual(self.opened[0].asked, [])
+        self.assertTrue(self.request("POST", "/live/frame", {**frame, "seq": 3, "capture_id": capture})[1]["taken"])
+        until(lambda: self.opened[0].pictures)
+        self.assertEqual(self.opened[0].pictures, [frame["jpeg_base64"]])
 
     def test_a_session_uses_the_ai_engines_openai_key_until_it_has_its_own(self):
         self.server.avatar["visible"] = True
@@ -170,34 +154,32 @@ class LiveRoutesTest(unittest.TestCase):
         self.assertEqual(self.request("GET", "/live/key"), (200, none))
         openai(api_key="chat-key", base_url="https://api.openai.com/v1")
         self.assertEqual(self.request("GET", "/live/key"), (200, shared))
-        with patch.dict(provider.PROVIDERS, {provider.TERRA: self.open}):
-            session = started()
-            self.assertEqual(session.config.api_key, "chat-key")
-            openai(model="gpt-5")
-            self.assertFalse(session.closed.is_set(), "the key is the same")
-            openai(api_key="chat-key-2")
-            self.assertTrue(session.closed.is_set())
-            before = models.snapshot()
-            own({"api_key": " own-42 "}, {"has_key": True, "shared": True, "payer": "key", "model": provider.TERRA})
-            self.assertEqual(models.snapshot(), before)
-            session = started()
-            self.assertEqual(session.config.api_key, "own-42")
-            self.assertNotIn("own-42", repr(session.config))
-            openai(clear_key=True)
-            self.assertFalse(session.closed.is_set(), "it uses its own key")
-            openai(api_key="chat-key-3")
-            self.server.live_key = LiveCredential(self.config.parent, self.secrets, models.openai_key)
-            self.assertEqual(self.request("GET", "/live/key"), (200, {"has_key": True, "shared": True, "payer": "key", "model": provider.TERRA}))
-            for path in self.config.parent.iterdir():
-                if path.is_file():
-                    self.assertNotIn(b"own-42", path.read_bytes())
-            own({"clear_key": True}, shared)
-            self.assertTrue(session.closed.is_set())
-            self.assertEqual(started().config.api_key, "chat-key-3")
-            openai(clear_key=True)
-            self.assertTrue(self.opened[-1].closed.is_set())
-            self.assertEqual(self.request("GET", "/live/key"), (200, none))
-            self.assertFalse(self.secrets._values)
+        session = started()
+        self.assertEqual(session.key, "chat-key")
+        openai(model="gpt-5")
+        self.assertFalse(session.closed, "the key is the same")
+        openai(api_key="chat-key-2")
+        until(lambda: session.closed)
+        before = models.snapshot()
+        own({"api_key": " own-42 "}, {"has_key": True, "shared": True, "payer": "key", "model": provider.TERRA})
+        self.assertEqual(models.snapshot(), before)
+        session = started()
+        self.assertEqual(session.key, "own-42")
+        openai(clear_key=True)
+        self.assertFalse(session.closed, "it uses its own key")
+        openai(api_key="chat-key-3")
+        self.server.live_key = LiveCredential(self.config.parent, self.secrets, models.openai_key)
+        self.assertEqual(self.request("GET", "/live/key"), (200, {"has_key": True, "shared": True, "payer": "key", "model": provider.TERRA}))
+        for path in self.config.parent.iterdir():
+            if path.is_file():
+                self.assertNotIn(b"own-42", path.read_bytes())
+        own({"clear_key": True}, shared)
+        until(lambda: session.closed)
+        self.assertEqual(started().key, "chat-key-3")
+        openai(clear_key=True)
+        until(lambda: self.opened[-1].closed)
+        self.assertEqual(self.request("GET", "/live/key"), (200, none))
+        self.assertFalse(self.secrets._values)
 
     def test_the_models_to_pick_are_those_of_each_account_and_a_key_adds_its_own_only_without_chatgpt(self):
         self.server.live_key.save("sk")
@@ -233,42 +215,31 @@ class LiveRoutesTest(unittest.TestCase):
         self.assertTrue(self.server.live.state()["on"])
         self.assertEqual(self.request("POST", "/live/test")[0], 409)
 
-    def test_local_dictation_sends_only_the_edited_draft_once_and_rejects_a_replaced_window(self):
+    def test_local_dictation_sends_only_the_edited_draft_once(self):
         self.provide(provider.LUNA)
         self.server.avatar["visible"] = True
-        self.server.live._router = lambda key: FakeRouter(ASK, ACT)
         status, state = self.request("POST", "/live/start")
         self.assertEqual(status, 200)
         sid = state["session_id"]
         session = self.opened[0]
         def post(phase, draft="one", **kw):
             return self.request("POST", "/live/input", dict(session_id=sid, phase=phase,
-                                                           mode="auto", draft_id=draft, **kw))[0]
-        target = dict(pid=22, window_id=7, bounds=WINDOW)
+                                                           draft_id=draft, **kw))[0]
         self.assertEqual(post("draft_begin", pcm="AAAA"), 400)
-        self.assertEqual(post("draft_begin", unbound="true"), 400)
-        self.assertEqual(post("draft_begin", unbound=True), 200)
-        self.assertEqual(post("draft_ready", unbound=True), 400)
-        self.assertEqual(post("draft_discard"), 200)
         self.assertEqual(post("draft_begin"), 200)
         self.assertEqual(self.server.live.state()["phase"], "listening")
         line = dict(text="这张图的单位是什么？", request_id="reviewed")
         self.assertEqual(post("text", **line), 409)
         self.assertEqual(post("draft_ready"), 200)
         self.assertEqual(self.server.live.state()["phase"], "waiting")
-        self.assertFalse(session.texts)
+        self.assertEqual(session.asked, [])
         self.assertEqual(post("draft_discard", "other"), 409)
         self.assertEqual(post("text", **line), 200)
         self.assertEqual(post("text", **line), 200)
         capture = self.server.live.state()["capture_id"]
         self.assertTrue(self.request("POST", "/live/frame", frame_body(1, session_id=sid, capture_id=capture))[1]["taken"])
-        self.assertTrue(support.wait_for(lambda: session.texts))
-        self.assertEqual(post("draft_begin", "two", target=target), 200)
-        self.assertEqual(post("draft_ready", "two"), 200)
-        self.assertEqual(post("text", "two", text="打开计算器", request_id="late", target=dict(target, window_id=10)), 200)
-        self.assertTrue(support.wait_for(lambda: any(
-            i["event"] == "live.notice" and i["data"]["code"] == "stale_draft" for i in self.server.feed.since(0))))
-        self.assertEqual(session.texts, [line["text"]])
+        until(lambda: session.asked)
+        self.assertEqual([asked.count(line["text"]) for asked in session.asked], [1])
 
     def test_the_renderer_is_told_once_to_stop_a_sentence_cut_in_a_collaboration(self):
         self.provide(provider.LUNA)
@@ -301,7 +272,7 @@ class LiveRoutesTest(unittest.TestCase):
                 with self.assertLogs(None, "INFO") as logged:
                     self.request("POST", "/live/input", dict(session_id=body["session_id"], phase="text", mode="ask", text=asked))
                     ending()
-                    self.assertTrue(self.opened[-1].closed.is_set())
+                    until(lambda: self.opened[-1].closed)
                 self.assertFalse(self.server.live.state()["on"])
                 self.assertNotIn(asked, "\n".join(r.getMessage() for r in logged.records))
                 if name == "hidden":

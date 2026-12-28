@@ -821,7 +821,7 @@ Outcome attention_sample(const json::Value& params) {
     const bool guard = flag(params, "guard_focus");
     const uia::Focus focus = uia::read_focus(pid, guard, !signals_only);
     result.set("secure_input", focus.blocked ? json::boolean(*focus.blocked) : json::null());
-    if (guard) result.set("focus_clear", json::boolean(focus.blocked == false));
+    if (guard) result.set("focus_clear", focus.clear ? json::boolean(*focus.clear) : json::null());
     size_t role = 0;
     for (const char* key : {"focus_role", "focus_window_role", "focus_window_subrole"}) {
         result.set(key, focus.roles[role++]);

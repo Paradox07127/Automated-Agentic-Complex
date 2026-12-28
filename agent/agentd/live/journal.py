@@ -45,16 +45,6 @@ class Journal:
             self.add("review_wait", self.reviewing)
             self.reviewing = None
 
-    def native(self, result):
-        if self.timings is None:
-            return
-        for name in ("ax_startup", "ax_tree", "ax_retry_wait"):
-            value = result.get(name + "_ms")
-            if type(value) in (float, int) and 0 <= value <= 60000:
-                self.elapsed(name, time.monotonic() - value / 1000)
-                if name == "ax_retry_wait":
-                    self.timings.note(self.turn, "retries")
-
     def heard(self, started):
         if self.playback:
             return
@@ -72,11 +62,8 @@ class Journal:
         if self.ended:
             attrs["dropped_steps"] = self.dropped
         if self.timings is not None:
-            if stage == "receipt" and attrs.get("reason") in ("stale_snapshot", "target_changed"):
-                self.timings.note(self.turn, "stale")
             if self.ended:
                 attrs.setdefault("dispatched", 0)
-                attrs.setdefault("verified", 0)
                 self.reviewed()
                 attrs.update(self.timings.summary(self.turn))
         if self.trace is None:

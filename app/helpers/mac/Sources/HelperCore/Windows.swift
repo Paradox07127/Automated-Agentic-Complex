@@ -73,11 +73,14 @@ enum Windows {
     }
 
     /// The process that owns the window; nil once it is gone.
-    static func owner(_ id: Int) -> Int32? {
+    static func owner(_ id: Int) -> Int32? { numbered(id)?.pid }
+
+    /// The window without its titles; nil once it is gone.
+    static func numbered(_ id: Int) -> Window? {
         guard id <= Int(UInt32.max),
               let info = CGWindowListCopyWindowInfo([.optionIncludingWindow], CGWindowID(id)) as? [[String: Any]],
               let found = info.first.flatMap({ window($0, titles: false) }), found.id == id else { return nil }
-        return found.pid
+        return found
     }
 
     static func window(_ w: [String: Any], titles: Bool) -> Window? {

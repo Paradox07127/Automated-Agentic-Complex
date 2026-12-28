@@ -85,6 +85,7 @@ enum Ops {
             "ptt.unregister": Handler(onMain: true, run: PushToTalk.unregister),
             "control.observe": Handler(cancellable: Control.observe),
             "control.act": Handler(committing: Control.act),
+            "control.input": Handler(committing: DirectInput.input),
             "control.listen": Handler(committing: ControlListen.listen, answered: ControlListen.answered, queue: listen),
             "control.respond": Handler(run: ControlListen.respond),
             "clipboard.read": Handler(onMain: true, run: Clipboard.read),

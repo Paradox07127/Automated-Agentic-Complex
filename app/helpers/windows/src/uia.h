@@ -35,6 +35,7 @@ Outcome browser_front_tab(const json::Value& params);
 // ops_control_ui.cpp
 Outcome control_observe(const json::Value& params);
 Outcome control_act(const json::Value& params);
+Outcome control_input(const json::Value& params);
 
 namespace uia {
 
@@ -146,7 +147,8 @@ json::Value value_text(IUIAutomationElement* element, const Info& info, int max_
                        bool* cut = nullptr, bool* unread = nullptr);
 
 struct Focus {
-    std::optional<bool> blocked;     // a password control (guard: Info::secure) has the focus; empty: UIA cannot tell
+    std::optional<bool> blocked;     // a password control has the focus; empty: UIA cannot tell
+    std::optional<bool> clear;       // guard: neither the focus nor what holds it is Info::secure; empty: it could not be read
     std::vector<json::Value> roles;  // role, then the window's and its subrole; null where UIA does not answer
 };
 // Not from a UIA thread.

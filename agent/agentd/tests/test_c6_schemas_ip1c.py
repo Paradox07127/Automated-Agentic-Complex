@@ -41,18 +41,13 @@ class LimitTest(unittest.TestCase):
         self.edges("/interaction/tap", {"character_id": "aster"}, [{"count": 1}, {"count": 20}], [{"count": 0}, {"count": 21}])
         self.edges("/agent/web-search", {}, [{"key": ""}, {"key": "a" * 4096}], [{"key": "a" * 4097}])
 
-    def test_each_phase_of_live_input_takes_its_own_mode_and_keys(self):
-        self.edges("/live/input", {"session_id": "a", "mode": "auto"},
-                   [{"phase": "panel"}, {"phase": "end", "request_id": "r"}, {"phase": "presence", "mode": "ask"},
-                    {"phase": "aside", "mode": "act", "token": "t"}, {"phase": "confirm", "token": "t", "text": "a" * 4000},
-                    {"phase": "draft_begin", "draft_id": "d"}, {"phase": "draft_begin", "draft_id": "d", "unbound": True},
+    def test_each_phase_of_live_input_takes_its_own_keys(self):
+        self.edges("/live/input", {"session_id": "a"},
+                   [{"phase": "panel"}, {"phase": "end", "request_id": "r"}, {"phase": "presence"},
+                    {"phase": "aside", "token": "t"}, {"phase": "confirm", "token": "t"}, {"phase": "draft_begin", "draft_id": "d"},
                     {"phase": "text", "text": "a" * 2000}, {"phase": "text", "text": "a", "draft_id": "d", "request_id": "r"}],
-                   [{"phase": "other"}, {"phase": "panel", "token": "t"}, {"phase": "presence"}, {"phase": "confirm"},
-                    {"phase": "confirm", "token": "t", "text": ""}, {"phase": "confirm", "token": "t", "text": "\ud800"},
-                    {"phase": "confirm", "token": "t", "text": "好" * 1366}, {"phase": "interrupt"},
-                    {"phase": "draft_ready", "draft_id": "d", "mode": "act"}, {"phase": "text", "text": " "},
-                    {"phase": "text", "text": "a" * 2001}, {"phase": "text", "text": "a", "draft_id": "d"},
-                    {"phase": "text", "mode": "ask", "text": "a", "draft_id": "d", "request_id": "r"}])
+                   [{"phase": "other"}, {"phase": "panel", "token": "t"}, {"phase": "confirm"}, {"phase": "interrupt"},
+                    {"phase": "text", "text": " "}, {"phase": "text", "text": "a" * 2001}, {"phase": "text", "text": "a", "draft_id": "d"}])
 
 
 class WriteBodiesTest(unittest.TestCase):

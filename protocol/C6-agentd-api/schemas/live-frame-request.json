@@ -38,26 +38,6 @@
     "captured_at": {
       "type": "number"
     },
-    "regions": {
-      "type": "object",
-      "properties": {
-        "base_seq": {
-          "type": "integer",
-          "minimum": 0
-        },
-        "changed": {
-          "type": "string"
-        }
-      },
-      "required": [
-        "base_seq",
-        "changed"
-      ],
-      "additionalProperties": false
-    },
-    "gap": {
-      "const": true
-    },
     "screens": {
       "type": "array",
       "items": {

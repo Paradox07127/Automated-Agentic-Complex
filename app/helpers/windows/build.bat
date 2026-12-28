@@ -38,6 +38,10 @@ if /i "%~1"=="--test" (
   if errorlevel 1 goto finish
   cl /nologo /std:c++17 /EHsc /utf-8 /DUNICODE /D_UNICODE "%~dp0tests\secure_names_test.cpp" "%SRC%\json.cpp" /Fe:secure_names_test.exe /link user32.lib
   if errorlevel 1 goto finish
+  cl /nologo /std:c++17 /EHsc /W4 /utf-8 /DUNICODE /D_UNICODE "%~dp0tests\input_step_test.cpp" "%SRC%\json.cpp" /Fe:input_step_test.exe /link user32.lib
+  if errorlevel 1 goto finish
+  input_step_test.exe
+  if errorlevel 1 goto finish
   secure_names_test.exe "%~dp0..\..\..\protocol\C12-platform-helper\examples\secure-names.json"
 )
 :finish

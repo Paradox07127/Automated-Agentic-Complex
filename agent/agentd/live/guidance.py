@@ -5,36 +5,13 @@ def localized(language, zh, en, ja):
     return {"en": en, "ja": ja}.get(language, zh)
 
 
-_LABELS = {
-    "bold": ("加粗", "Bold", "太字"),
-    "italic": ("斜体", "Italic", "斜体"),
-    "underline": ("下划线", "Underline", "下線"),
-    "left": ("左对齐", "Align left", "左揃え"),
-    "center": ("居中", "Center", "中央揃え"),
-    "right": ("右对齐", "Align right", "右揃え"),
-}
-
-
-def _name(kind, language):
-    return localized(language, *_LABELS[kind])
-
-
-_KINDS = {"press": "press", "click": "press", "double_click": "double", "right_click": "right",
-          "set_value": "fill", "insert_text": "fill", "key": "key", "drag": "drag"}
-ANNOUNCE = {
-    "press": ("我来点「{}」。", "I'll click “{}”.", "「{}」を押します。"),
-    "double": ("我来双击「{}」。", "I'll double-click “{}”.", "「{}」をダブルクリックします。"),
-    "right": ("我来右键点「{}」。", "I'll right-click “{}”.", "「{}」を右クリックします。"),
-    "fill": ("我来填「{}」。", "I'll fill in “{}”.", "「{}」に入力します。"),
-    "key": ("我来按一下{}。", "I'll press {}.", "{}を押します。"),
-    "drag": ("我来拖动一下。", "I'll drag it.", "ドラッグします。"),
-    None: ("我来操作这一步。", "I'll do this step.", "この操作をします。"),
-}
+_KINDS = {"click": "press", "double": "double", "right": "right", "type": "fill", "key": "key", "drag": "drag", "open": "open"}
 DONE = {
     "press": ("点了「{}」。", "Clicked “{}”.", "「{}」を押しました。"),
     "double": ("双击了「{}」。", "Double-clicked “{}”.", "「{}」をダブルクリックしました。"),
     "right": ("右键点了「{}」。", "Right-clicked “{}”.", "「{}」を右クリックしました。"),
-    "fill": ("填好了「{}」。", "Filled in “{}”.", "「{}」に入力しました。"),
+    "fill": ("输入了文字。", "Typed the text.", "文字を入力しました。"),
+    "open": ("打开了「{}」。", "Opened “{}”.", "「{}」を開きました。"),
     "key": ("按了{}。", "Pressed {}.", "{}を押しました。"),
     "drag": ("拖好了。", "Dragged it.", "ドラッグしました。"),
     None: ("这一步操作过了。", "I did that step.", "この操作をしました。"),
@@ -54,28 +31,8 @@ def narrated(action, title):
 
 def line(table, step, language):
     kind, title = step
-    return localized(language, *table[kind if title or kind == "drag" else None]).format(title)
+    return localized(language, *table[kind if title or kind in ("drag", "fill") else None]).format(title)
 
 
-def progress(receipts, language, steps=()):
-    labels = [_name(r["format"], language) for r in receipts if r.get("verified") and r.get("format") in _LABELS]
-    parts = [*dict.fromkeys(labels), *(line(DONE, step, language)[:-1] for step in steps[-3:])]
-    if parts:
-        return "✓ " + " · ".join(parts)
-    return ""
-
-
-def takeover_reply(receipts, language):
-    verified = [r for r in receipts if r.get("verified") and r.get("sent") and r.get("actor") == "assistant"]
-    pending = any(r.get("sent") is not False and not r.get("verified") for r in receipts)
-    parts = []
-    for step in verified:
-        if step.get("format") in _LABELS:
-            name = _name(step["format"], language)
-            parts.append(localized(language, f"「{name}」已经核对。", f"I verified {name}. ", f"「{name}」を確認しました。"))
-    if verified and not parts:
-        parts.append(localized(language, "上一步已核对。", "I checked that step. ", "前の操作を確認しました。"))
-    if pending:
-        parts.append(localized(language, "有一步还没核实。", "One or more steps are unconfirmed. ", "未確認の操作があります。"))
-    parts.append(localized(language, "接下来交给你。", "I'll leave the rest to you.", "続きはお任せします。"))
-    return "".join(parts)
+def progress(steps, language):
+    return "✓ " + " · ".join(line(DONE, step, language)[:-1] for step in steps[-3:]) if steps else ""

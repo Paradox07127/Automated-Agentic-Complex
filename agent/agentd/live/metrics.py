@@ -12,7 +12,7 @@ class Timings:
         self._lock = threading.Lock()
         self._turn = None
         self._durations, self._counts = {}, {}
-        self._usage = {"drained": 0, "drain_ms": 0, "launches": 0, "frames_received": 0, "images_sent": 0, "image_pixels": 0,
+        self._usage = {"launches": 0, "frames_received": 0, "images_sent": 0, "image_pixels": 0,
                        "requests": 0, "responses": 0, "missing_usage": 0, "input_tokens": 0,
                        "image_tokens": 0, "output_tokens": 0, "cached_tokens": 0}
 
@@ -20,7 +20,7 @@ class Timings:
         with self._lock:
             self._turn, self._submitted = turn, time.monotonic()
             self._durations = {}
-            self._counts = {**dict.fromkeys(self._usage, 0), "retries": 0, "stale": 0}
+            self._counts = dict.fromkeys(self._usage, 0)
 
     def summary(self, turn):
         with self._lock:
@@ -30,11 +30,6 @@ class Timings:
             # Cancellations can finish before the provider's final bill. Do not attribute it to the next request.
             pending = max(0, self._counts["requests"] - self._counts["responses"])
             return {"timings_ms": self._durations, "counts": {**self._counts, "pending_usage": pending}}
-
-    def note(self, turn, name):
-        with self._lock:
-            if turn is not None and turn == self._turn:
-                self._counts[name] += 1
 
     def count(self, *, turn=None, **items):
         with self._lock:

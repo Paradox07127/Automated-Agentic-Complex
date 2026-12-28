@@ -1,5 +1,5 @@
 // The window of the collaboration bar: where it stands, whose the keyboard is, and what of it a picture must not show.
-import { clipboard, screen, systemPreferences, type BrowserWindow, type Rectangle, type WebContents } from 'electron';
+import { screen, systemPreferences, type BrowserWindow, type Rectangle, type WebContents } from 'electron';
 import { contains, overlaps, PANEL_ACTION, PANEL_ROLE, PANEL_STATE, type PanelRequest } from '../../common/capture.ts';
 import type { AgentdApi } from '../../common/c6.ts';
 import { i18n } from '../../common/i18n.ts';
@@ -18,7 +18,7 @@ import type { CollaborationState, PressPhase } from '../../../../../protocol/ui-
 
 /** The clear room the window keeps round its card, for the card's shadow and the ✕ on its edge (CollabBar.module.css). */
 const ROOM = { side: 14, top: 12, bottom: 18 };
-/** The window at rest and the tallest it grows to (a review card with a proposal). */
+/** The window at rest and the tallest it grows to (a card that asks). */
 const WIDTH = 420 + 2 * ROOM.side, REST = 42 + ROOM.top + ROOM.bottom, TALLEST = 170 + ROOM.top + ROOM.bottom;
 const POLL_MS = 1000 / 30;
 const SLIDE_MS = 160;
@@ -27,7 +27,7 @@ const RETURN_MS = 700;
 /** Of a control larger than this only the middle, where she presses, has to be free. */
 const PRESSED = { width: 480, height: 96 };
 
-interface PanelOptions extends Pick<BarPorts, 'dictation' | 'draftTarget' | 'listensOn' | 'mayListen' | 'check' | 'log'> {
+interface PanelOptions extends Pick<BarPorts, 'dictation' | 'listensOn' | 'mayListen' | 'check' | 'log'> {
   preload: string;
   /** Answers the page's own files, as in the app's other windows. */
   pages(request: Request): Promise<Response>;
@@ -63,7 +63,8 @@ export class CollaborationPanel {
   /** What of the page takes the pointer, in the window; everything else, and all of it while a button she presses is under it, lets clicks through. */
   private solid: Region[] = [];
   private held = false;
-  private through = false;
+  private through: boolean | null = false;
+  private pressed = false;
   private poll: ReturnType<typeof setInterval> | null = null;
   private targets: Rectangle[] = [];
   /** Where the card stood before it made way, by its left and bottom edges. */
@@ -148,9 +149,15 @@ export class CollaborationPanel {
     return { x: x + card.x, y: y + card.y, width: card.width, height: card.height };
   }
 
+  /** Her input is on its way: on Windows the helper opens this window to it for that time, and closes it as it was. */
+  pressing(on: boolean) {
+    this.pressed = on;
+    this.through = null;
+  }
+
   private reach() {
     const win = this.open();
-    if (!win) return;
+    if (!win || this.pressed) return;
     const b = win.getBounds(), at = screen.getCursorScreenPoint(), card = this.card();
     const under = !!card && this.targets.some(t => overlaps(card, t));
     const through = !this.held && (under || !!this.slide || !this.solid.some(r => within(r, at.x - b.x, at.y - b.y)));
@@ -273,11 +280,10 @@ export class CollaborationPanel {
         return !this.handoff || await this.handoff;
       },
       hasKeyboard: () => win.isFocused(),
-      copy: text => clipboard.writeText(text),
       restart: () => this.o.restart((this.restart ??= new AbortController()).signal),
       end: () => end(),
       after: (ms, fn) => afterSeconds(ms / 1000, fn), now: Date.now,
-      draftTarget: this.o.draftTarget, dictation: this.o.dictation, listensOn: this.o.listensOn, mayListen: this.o.mayListen, check: this.o.check, log: this.o.log,
+      dictation: this.o.dictation, listensOn: this.o.listensOn, mayListen: this.o.mayListen, check: this.o.check, log: this.o.log,
     }, scope, unsent);
     const end = () => {
       if (this.win !== win) return;
@@ -287,7 +293,7 @@ export class CollaborationPanel {
       void (async () => {
         // An end agentd did not take leaves sharing on with no bar: ask once more, then stop it here.
         for (let attempt = 0; attempt < 2; attempt++) {
-          const r = await input({ phase: 'end', mode: 'ask' }).catch(() => null);
+          const r = await input({ phase: 'end' }).catch(() => null);
           if (r?.status === 200 || this.win) return;
           this.o.log('end ' + (r ? 'status=' + r.status : 'connection failed'));
         }

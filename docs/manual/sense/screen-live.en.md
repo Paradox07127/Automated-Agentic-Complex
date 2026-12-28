@@ -38,22 +38,18 @@ From then on, right-click her and choose “Play › Collaborate” to start; wh
 | Open an app or website | “Open Calculator”, “Open github.com” |
 | Mark up the screen | “Draw a line under the total and put a to-check note next to it” |
 
-You can keep talking while she works. Starting to speak cuts her voice. Ask a question and she answers aloud while she continues, even if you ask her to point. Say “Not that one, the one on the left” and she finishes the input already sent, drops the remaining steps and follows your correction. Your earlier restrictions still apply. You can switch tasks or queue up to 8 requests for later.
+You can keep talking while she works. Starting to speak cuts her voice, and the work goes on. Ask a question and she answers it, then goes on with what she was doing. Say “Not that one, the one on the left” and she drops the remaining steps and follows your correction. Say “Never mind, do … instead” and she does the new thing.
 
-If a window opens, moves or changes size, she looks again and continues from the steps already taken. If she was about to answer a question about the screen, she checks the new picture first.
-
-When a step does not work out, for example because a button has another name, several have the same one, or something covers it, she looks at the new picture and goes on another way. If she really cannot go on, she tells you why. You can stop her at any time.
+She uses the mouse and the keyboard as you do, and can click whatever is visible on the screen: any app, menus, the Dock or the taskbar, dialogs. After a few steps she looks at the new picture, and tells you it is done only when she sees that it is. When a step does not work out, she goes on another way. If she really cannot go on, she tells you why. You can stop her at any time.
 
 > [!WARNING]
-> Clicks, typing, formatting, saving, drags and shortcuts **do not ask you first**. Typing replaces what was in a single-line field. In a multi-line text area that already has text, she does not overwrite it this way.
+> Clicks, typing, formatting, saving, drags and shortcuts **do not ask you first**. When you have her change a field, what was in it is replaced.
 
-She shows a card first only for a step that cannot be taken back and that you did not ask for: send, submit, publish, pay, delete, authorize, share, and “Yes” or “OK” in a dialog that asks about one of these. If you say “send it”, she sends it. If you only say “answer this email”, she writes the answer and then asks whether to send it. If you say “don’t send it yet”, she does not send it. What you say covers only what it names: after one send or payment she asks before the next one, unless you asked for more than one. She also asks before she repeats a step whose result never came back, and when she cannot tell right now whether a step can be taken back; the card says so.
+She shows a card first only for a step that cannot be taken back and that you did not ask for, such as send, publish, pay, delete for good or authorize. If you say “send it”, she sends it. If you only say “answer this email”, she writes the answer and then asks whether to send it. She judges this herself and can be wrong, so say “don’t send it yet” when it matters.
 
-The card says what she will do and to what: which file, to whom, dropped where. Addresses and numbers are masked, with a note that says whether it is the one you named. She does it only if you click “Confirm”. Clicking “Cancel” stops it. The card waits until you answer or tell her to stop.
+The card says what she is about to do. She does it only if you click “Confirm”. Clicking “Cancel” stops it. The card waits until you answer or tell her to stop.
 
-To check every step first, say “ask me before each step”. This holds for the whole collaboration, until you say she need not ask.
-
-A confirmation covers only that one step. You can edit the text on the card. After you edit it, she types it only this once and pauses the steps that follow.
+To check every step first, say “ask me before each step”.
 
 ## What is on the collaboration bar
 
@@ -65,7 +61,7 @@ A confirmation covers only that one step. You can edit the text on the card. Aft
 | Dark round key ■ | Stops what she is doing. The collaboration goes on |
 | ✕ on the top right corner | Ends the whole collaboration |
 
-While she acts, the bar shrinks to a small strip that says what she is doing. Click the strip to add something: it opens, keeps what you half typed, and shrinks again when you leave it empty. When the place she has to click is under the bar, the bar moves away first and comes back when she is done.
+While she acts, the bar shrinks to a small strip that says what she is doing. Click the strip to add something: it opens, keeps what you half typed, and shrinks again when you leave it empty. She can click what is under the bar, too.
 
 Hold the pointer over the bar to see the scope or “Standing by”. You can drag it away, and it opens there next time. It never appears in the picture she sees. If you cannot find it, hold the pointer over her and click “Collaboration Bar”.
 
@@ -84,7 +80,7 @@ Turn on [Keep Listening While Collaborating](app:features/liveOpenMic) and you n
 ## How to stop and end
 
 - **Stop just this step**: click “Stop”. While she is acting, you can also press Esc twice in any app. What she has done is not undone.
-- **Take over**: move the mouse or type. She steps aside first, and continues once you have stopped for a second or two. If you keep working for more than 20 seconds, the task is yours. You can also say “I’ll do it myself”.
+- **Take over**: move the mouse or type. She steps aside first, and continues once you have stopped. If you keep working for more than 20 seconds, the task is yours. You can also say “I’ll do it myself”.
 - **End everything**: click “End”, or right-click her and choose “Stop Collaborating”.
 
 > [!NOTE]
@@ -118,7 +114,7 @@ If the network drops, she reconnects once by herself and goes on with unfinished
 - While a collaboration runs, your computer keeps one picture ready and the system’s screen recording mark stays on until standby. While a draft is open or she works with the screen, pictures can be sent ahead, even before you finish speaking. Unchanged pictures are reused. She sends changing pictures ahead at most once a second and uses the latest one for a request. Saying “don’t look at the screen” excludes the picture from that request. It cannot recall a picture sent earlier.
 - She is not in the picture she sees, so nothing is hidden behind her. On Windows, your own recordings do not show her during this time either; see [Show or hide her](../her/hide.en.md).
 - While sharing, your words can go to the model with the current pointer position and up to six actions from the past minute, including clicks, context menus, shortcuts, submissions, control labels and the titles of windows you switched to.
-- Speech is transcribed on your computer. The recording stays there. The bar can send recognized words as you speak. Before you finish, she may open an app or address you name, scroll, point, move, look, draw or click a control your computer recognizes as harmless. Other steps and spoken answers wait for the final words. Cancelling drops waiting steps. It leaves earlier actions in place.
+- Speech is transcribed on your computer. The recording stays there. The bar can send recognized words as you speak, so that she can think ahead. She acts and answers only once you have finished.
 - Apps and sites on the [Exclusion List](../privacy/filters.en.md) and recognized private windows are blacked out. Capture pauses when the system reports secure input. A browser may supply the site address without identifying a private window. Its contents can then reach the model. Close private windows before sharing.
 - Changing or removing the key in use ends a running collaboration.
 
@@ -130,10 +126,6 @@ If the network drops, she reconnects once by herself and goes on with unfinished
 
 **It says “Blocked by privacy settings”**: this window or site is on the Exclusion List, or the browser marked it as private.
 
-**It says “Target changed. Undo and retry.”**: you switched windows while talking, or the cursor moved while you dictated a whole form. Click “Undo”, select again and say it again.
-
-**She says “I couldn't confirm the target while you spoke.”**: you asked her to type, and the cursor moved while you spoke. Click the place to write in and say it again. For a click, a moved cursor does not matter.
-
 **Out of credit or invalid key**: check your limit and key with the account in use, OpenAI or the provider of the chat model, then click “Test Connection”.
 
 <!-- web -->
@@ -144,27 +136,15 @@ Apart from showing the way, everything below needs [Computer Control](app:featur
 
 ### Format and save
 
-In a supported document app, select the text first, then say what you want: bold, italic, underline, align left, center, align right, or save. She checks the selection and skips formatting that is already applied. When she cannot confirm that a file was saved, she tells you.
+Say what to change and how, for example “Make the title bold, center it, then save”. You need not select the text first. She does it herself.
 
-### Fill in and check
+### Fill in a form
 
-Give the field names, the values and the order of buttons in full, for example:
+Say what goes in each field, for example “Name Lin Xiao, phone 555-0142, pick Saturday, don’t submit it yet”. What you say is sent to the model. Do not have her fill in passwords, card numbers or verification codes. She leaves those to you.
 
-“Enter “AB-17” in Batch number, click Preview, then click Validate. It should end with “Passed”.”
+### Move content across windows
 
-When she can recognize these fields and buttons, the quoted values stay on your computer and are left out of the instructions sent to the model. Tasks that need the picture to find the place still send the picture. Do not have her fill in passwords or verification codes.
-
-### Fill in a field across windows
-
-1. Set “Collaboration Scope” to “Whole Screen”, and keep both windows fully visible on the same display.
-2. Bring the window you want filled in to the front.
-3. Say “Copy the title from the left window into the right one”, or “Put the left window’s title into the right window’s draft. Don’t send it”.
-
-She reads the text from the picture and types it into a field of the front window. Any field in that window works. If the window has several fields, name the one you mean. If you say “don’t send it”, she does not press Send. She does not simply overwrite a multi-line field that already has text.
-
-### Write into a code editor
-
-In VS Code, VSCodium and Cursor, the editor easily changes text that has brackets, quotes or line breaks. She does not type it. She puts the original text in the collaboration bar and shows “Not inserted. Copy and paste.” Click “Copy” and paste it yourself.
+Set “Collaboration Scope” to “Whole Screen”, keep both windows visible, and say “Copy the address on the left into the note on the right”. If a window has several fields, name the one you mean.
 
 ### Open apps and websites
 
@@ -177,8 +157,8 @@ In VS Code, VSCodium and Cursor, the editor easily changes text that has bracket
 
 In a normal window of Chrome, Safari, Edge and other browsers she can click, fill in, scroll, go back and reload, as in any other app. For example, “Fill in this form, but don’t submit it yet” or “Go back a page”.
 
-- Just say what you want. She does not ask before she types or clicks. She asks only before a step that cannot be taken back and that you did not ask for, such as send, pay or delete.
-- She skips recognized private windows, sites on the Exclusion List and password fields.
+- Just say what you want. She does not ask before she types or clicks.
+- She cannot see recognized private windows or sites on the Exclusion List, and does not type into password fields.
 - She steps aside when you move the mouse, and stops when you press Esc twice.
 
 ### Hand work to the background
@@ -208,8 +188,8 @@ If web access is off, or the search service is missing or has no key, she tells 
 
 | Scope | What she sees | Where she acts |
 | --- | --- | --- |
-| Whole Screen | The display with the pointer as a large picture, the others as small ones beside it. When your question is about another display, she turns that one into the large picture herself | The front window on the display shown large. After she turns to another display, she first brings the window there to the front |
-| Current Window | Only the front window; the rest of the screen is black | That same window |
+| Whole Screen | The display with the pointer as a large picture, the others as small ones beside it. When your question is about another display, she turns that one into the large picture herself | Anything visible in the large picture, menus and the Dock included |
+| Current Window | Only the front window; the rest of the screen is black | Only what she can see, so that window. Nothing locks her input to it |
 
 If you move the pointer to another display while she answers or acts, she stays with the one she was looking at.
 

@@ -144,6 +144,10 @@ struct PointerMotion {
 enum InputWatch {
     /// The marker `control.act` sets on the events it generates.
     static let marker: Int64 = 0x454E44464355
+    /// An event of this helper: the marker is lost on the way from the HID tap, the process it came from is not.
+    static func hers(_ event: CGEvent) -> Bool {
+        event.getIntegerValueField(.eventSourceUserData) == marker || event.getIntegerValueField(.eventSourceUnixProcessID) == Int64(getpid())
+    }
     static let state = WatchState()
     private static var tap = ListenTap()
     private static var started = 0
@@ -210,7 +214,7 @@ enum InputWatch {
     }
 
     private static let tapped: CGEventTapCallBack = { _, type, event, _ in
-        guard !tap.reenable(type), event.getIntegerValueField(.eventSourceUserData) != marker else { return Unmanaged.passUnretained(event) }
+        guard !tap.reenable(type), !hers(event) else { return Unmanaged.passUnretained(event) }
         let kind = kind(type), now = ProcessInfo.processInfo.systemUptime
         if escapePress(asked: escape, type: type, key: {
             (event.getIntegerValueField(.keyboardEventKeycode), event.getIntegerValueField(.keyboardEventAutorepeat))
@@ -352,7 +356,7 @@ enum ActionWatch {
     }
 
     private static let tapped: CGEventTapCallBack = { _, type, event, _ in
-        guard !tap.reenable(type), event.getIntegerValueField(.eventSourceUserData) != InputWatch.marker else {
+        guard !tap.reenable(type), !InputWatch.hers(event) else {
             return Unmanaged.passUnretained(event)
         }
         let generation = started

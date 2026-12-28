@@ -1,12 +1,12 @@
-"""Resolve only the user's submitted words. Screen text and model output cannot launch anything."""
-from dataclasses import dataclass
+"""What is read of the user's own words on this computer, and what the system opens by name."""
+from pathlib import PureWindowsPath
 import re
-import subprocess
-from urllib.parse import urlencode, urlsplit
+from urllib.parse import urlsplit
 
 from brain.parser import parse_command
 from infra.platform.launch import applications
 from brain.request_bounds import outside
+from live.desktop import Refused
 
 _ALIASES = {
     "天气": ("Weather", "MSN Weather"), "天気": ("Weather", "MSN Weather"),
@@ -17,78 +17,47 @@ _ALIASES = {
     "chrome": ("Google Chrome",), "谷歌浏览器": ("Google Chrome",),
     "edge": ("Microsoft Edge",), "vscode": ("Visual Studio Code",), "火狐": ("Firefox",),
 }
-_PREFIX = r"(?:(?:请|麻烦|帮我|替我|给我|直接|你来|一下|please\b|for me\b|help me\b|could you\b|can you\b|would you\b|I (?:want|need) (?:you )?to\b)\s*)*"
-_OPEN = re.compile(_PREFIX + r"(?:打开|启动|访问|前往|open\b|launch\b|visit\b|go to\b)\s*(?:一下)?\s*(.+)", re.I)
 _HOST = re.compile(r"(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}", re.I)
 _FILE = re.compile(r"\.(?:json|csv|md|txt|pdf|docx?|xlsx?|pptx?|zip|png|jpe?g|py|js|ts|log|ya?ml|toml|ini|cfg)$", re.I)
-
-
-@dataclass(frozen=True)
-class Destination:
-    kind: str
-    value: str
-    installed: tuple = ()
 
 
 def app_names(name):
     return {s.casefold() for s in (name, *_ALIASES.get(name.casefold(), ()))}
 
 
-def web_url(value):
-    """Only HTTPS addresses with DNS names. No shell, credentials, local schemes or arbitrary ports."""
+def _address(value):
+    """The web address that value is; None for a name, a file or another scheme."""
     if re.search(r'[\s\\<>"\x00-\x1f\x7f]', value):
         return None
-    url = value if value.lower().startswith("https://") else "https://" + value
+    given = re.match(r"https?://", value, re.I)
+    url = value if given else "https://" + value
     try:
-        parts = urlsplit(url)
-        host = parts.hostname
+        host = urlsplit(url).hostname
     except ValueError:
         return None
-    if not host or not _HOST.fullmatch(host) or parts.netloc.lower() != host or host.endswith((".local", ".internal", ".localhost")):
+    return url if host and (given or _HOST.fullmatch(host) and not _FILE.search(value)) else None
+
+
+def launch_target(name, blacklist):
+    """(what the system opens for it, whether that is a web address); None when no installed app has the name."""
+    name = name.strip()
+    url = _address(name)
+    if url:
+        if blacklist and blacklist.hides({"url_host": urlsplit(url).hostname}):
+            raise Refused("blacklisted", False)
+        return url, True
+    installed, wanted = list(applications()), app_names(name)
+    found = {target for shown, target, _ in installed if shown.casefold() in wanted} or \
+        {target for shown, target, _ in installed if name.casefold() in shown.casefold()}
+    if len(found) != 1:
         return None
-    return url
-
-
-def _address(value):
-    url = web_url(value)
-    return url if url and (re.match(r"https://|www\.", value, re.I) or not _FILE.search(value)) else None
-
-
-def destination(text):
-    """An address written out: the one request whose target needs no router."""
-    text = text.strip().rstrip("。！!")
-    opened = _OPEN.fullmatch(text) or re.fullmatch(r"(.+?)を(?:開いて|起動して)(?:ください)?", text)
-    url = opened and _address(opened[1].strip())
-    return Destination("website", url) if url else None
-
-
-def targeted(text, kind, value):
-    """The router's target when it is the user's own words and real on this computer; None: an ordinary act."""
-    value = value.strip()
-    if not value or value.casefold() not in text.casefold():
-        return None
-    if kind == "search":
-        return search_for(value)
-    if kind == "website":
-        url = _address(value)
-        return Destination("website", url) if url else None if re.search(r"[/\\:@]", value) or _FILE.search(value) else \
-            Destination("site", value)
-    try:
-        installed = tuple(applications())
-    except (OSError, ValueError, subprocess.SubprocessError):
-        return None
-    names = app_names(value)
-    return Destination("app", value, installed) if any(name.casefold() in names for name, _, _ in installed) else None
-
-
-def search_for(value):
-    return Destination("search", "https://www.google.com/search?" + urlencode({"q": value}))
-
-
-def proposed_homepage(value):
-    if not _HOST.fullmatch(value) or any(label.startswith("xn--") for label in value.lower().split(".")):
-        return None
-    return web_url(value.lower() + "/")
+    target = found.pop()
+    # An app excluded by any of its names (Calculator) stays excluded under another (计算器).
+    for shown, path, bundle in installed:
+        if path == target and blacklist and any(blacklist.hides({"app": shown, "bundle_id": ident}) for ident in
+                                                {bundle, PureWindowsPath(bundle).name.lower() if bundle and bundle.lower().endswith(".exe") else bundle}):
+            raise Refused("blacklisted", False)
+    return target, False
 
 
 # Screen text, a generated answer or a recent picture must never acquire another view.
@@ -108,23 +77,16 @@ _NO_VIEW = re.compile(
     r"(?:" + _WORDS + r"){0,6}(?:" + _LOOK + r")(?:" + _WORDS + "|" + _LOOK + r"|或者|或|以及|和|、){0,8}"
     r"(?:屏|画面|截图|(?:窗口|桌面|页面|界面|这页)(?(bare)(?!了)))|(?:" + _WORDS + r"){0,6}(?:屏幕|画面|截图|截屏|录屏))|"
     r"(?:只|仅)(?:用|看|根据)?(?:文字|文本)|"
-    r"\b(?:(?:(?<!\bi )(?:do not|don['’]?t)|never|without|avoid|no)\s+(?:" + _SEES + r"\s+" + _SHOWN + _OF + _PICTURES +
+    r"\b(?:(?:(?<!\bi )(?:do not|don['’]?t)(?:\s+(?:need|have)\s+to)?|no\s+need\s+to|never|without|avoid|no)\s+(?:" + _SEES + r"\s+" + _SHOWN + _OF + _PICTURES +
     r"(?:screen|display|desktop|window|page|screenshots?)|" + _OF + _PICTURES + r"(?:screen|display|screenshots?))|"
     r"ignore\s+" + _SHOWN + _OF + _PICTURES + r"(?:screen|display|desktop|window|page|screenshots?))\b|\btext[ -]only\b|"
     r"(?:画面|画面共有|ウィンドウ|スクリーン(?:ショット)?)" + _SHOWN_JA + r"(?:を|は)?"
     r"(?:見ない|見ず|使わず|使わない|読まない|読み取らず|読み取らない|共有しない|撮らず|撮らない|とらない|キャプチャしない|"
     r"(?:(?:見|使っ|読ん|読み取っ|共有し|撮っ|とっ|キャプチャし)たり、?)+(?:は|も)?(?:しない|せず))|テキスト(?:のみ|だけ)", re.I)
-# Of what _NO_VIEW found: she must not see the screen herself. The rest is about a capture, a share or how to answer.
-_UNSEEN = re.compile(r"看|读|获取|访问|识别|(?:使用|上传|发送|(?<!不)用).*(?:屏|画面|桌面|截图)|不用(?:" + _WORDS + r")*(?:屏幕|画面|桌面)|"
-                     r"见|見|読|使[わっ]|\b(?:look|read|view|see)|"
-                     r"\b(?:us|access|check|send|upload|ignor)\w*\b.*\b(?:screen|display|desktop|screenshots?)\b", re.I)
-_MARK = re.compile(
-    r"指向|指出|指给|指一下|圈|框|箭头|标记|标注|标出|高亮|画(?!面)|写上|加上|涂鸦|手绘|贴|便签|笔记|划线|小聪明|看向|走到|"
-    r"\b(?:show|point|mark|draw|sketch|label|highlight|underline|circle|annotate|note|pin|outline|walk|look at)\b|"
-    r"示して|描いて|囲んで|付箋|マーク", re.I)
 _STOP_PHRASES = ("等等", "等一下", "等下", "先等等", "先别动", "别动", "先停", "算了", "不用了", "别弄了", "别做了", "不要了", "够了",
                  "先这样", "wait", "hold on", "hang on", "stop it", "never mind", "nevermind", "cancel that", "that's enough",
-                 "leave it", "待って", "ちょっと待って", "止めて", "もういい")
+                 "leave it", "我自己来", "让我来", "我来吧", "我接手", "剩下的我来", "i'll do it myself", "i'll do it", "let me do it", "let me take over",
+                 "i'll take over", "i'll take it from here", "自分でやる", "自分でやります", "あとは自分でやる", "待って", "ちょっと待って", "止めて", "もういい")
 _STOP_FILLER = r"(?:[\s。！!？?，,、.…~～]|啊|吧|了|呀|ね|よ)*"
 _STOP = re.compile(
     r"(?:[^\s。！!？?，,、.]{1,4}[，,、]\s*)?" + _STOP_FILLER
@@ -140,33 +102,6 @@ def stops(text):
     return stop_word(text) or bool(_STOP.fullmatch(text.strip().lower().replace("’", "'")))
 
 
-_TAKEOVER = re.compile(
-    r"(?:(?:停|等等|好了?|行了?|算了|ok|okay|stop|wait)[\s，,。.、！!]*)?(?:"
-    r"(?:我自己|(?:剩下|后面|接下来)的?(?:就?让?)?我(?:自己)?)来(?:吧|做|弄|操作)?|我来(?:吧|做|弄|操作)?|(?:让)?我接手(?:吧|了)?|"
-    r"(?:i['’]?ll|let me) (?:take over(?: from here)?|do (?:it|the rest)(?: myself)?|take it from here)|"
-    r"(?:あとは|残りは)?(?:自分で|私が)やり(?:ます|ますね)|(?:あとは|残りは)?(?:自分で|私が)やる(?:よ|ね)?|引き継ぎます)[\s。.！!]*", re.I)
-
-
-def takes_over(text):
-    return bool(_TAKEOVER.fullmatch(text.strip()))
-
-
-def no_view(text, act=False):
-    """Whether the user forbids her a picture of the screen. act: for something she does there, which a word against captures or
-    sharing alone does not stop."""
-    return any(not act or _UNSEEN.search(found[0]) for found in _NO_VIEW.finditer(outside(text)))
-
-
-_VISUAL = re.compile(r"\b(?:(?:look|watch|view|inspect)(?:ing|ed|es)?|see(?:ing)?|screen(?:shot)?|display|picture|image|photo)s?\b|"
-                     r"看|盯|监视|監視|屏|螢幕|画面|畫面|截图|截圖|图片|圖片|照片|画像|見|スクリーン|モニター|写真", re.I)
-_NEGATIVE = re.compile(r"\b(?:no|not|never|without|avoid|stop|ignore|cannot|\w+n['’]?t)\b|"
-                       r"不|别|別|勿|无|無|没|禁止|ない|なく|ず|ません|ぬ|やめ", re.I)
-
-
-def may_forbid_view(text):
-    """A reason to leave the first picture to the router, not a decision about permission."""
-    return no_view(text) or bool(_VISUAL.search(text) and _NEGATIVE.search(text))
-
-
-def wants_marks(text):
-    return bool(_MARK.search(outside(text)))
+def no_view(text):
+    """Whether the user forbids her a picture of the screen."""
+    return bool(_NO_VIEW.search(outside(text)))

@@ -5,7 +5,6 @@ import type { PressPhase } from '../../../../protocol/ui-bridge/desktop.mts';
 import { unmasked } from '../../i18n/unmask';
 import { Btn } from '../../ui/Btn';
 import { IconBtn } from '../../ui/IconBtn';
-import { TextArea } from '../../ui/TextArea';
 import { CloseKey } from '../../ui/game/CloseKey';
 import { InputCapsule } from './cmd/input/InputCapsule';
 import styles from './CollabBar.module.css';
@@ -15,9 +14,6 @@ declare global {
     collaboration: BarBridge;
   }
 }
-
-/** agentd's longest corrected text, in UTF-8 bytes. */
-const MAX_PROPOSAL = 4096;
 
 /** How long the bar stays open for more words to her while she acts, once the pointer and the caret have left it. */
 const FOLD_MS = 600;
@@ -77,8 +73,6 @@ function Card({ view }: { view: BarView }) {
   const { act } = window.collaboration;
   const { card, take } = view;
   const [text, setText] = useState(view.text);
-  const [proposal, setProposal] = useState('');
-  const [composing, setComposing] = useState(false);
   const [opened, setOpened] = useState(false);
   const [over, setOver] = useState(false);
   const [caret, setCaret] = useState(false);
@@ -86,17 +80,15 @@ function Card({ view }: { view: BarView }) {
   if (was !== view) {
     setWas(view);
     if (view.rev !== was.rev || take || was.take) setText(view.text);
-    if (card?.token !== was.card?.token) setProposal(card?.proposal ?? '');
     if (view.focus !== was.focus) setOpened(true);
     // The shell empties the field once its words went out; `sending` itself can pass between two draws.
     if (view.rev !== was.rev && !view.text) setOpened(false);
   }
   const field = useRef<HTMLTextAreaElement>(null);
   const summary = useRef<HTMLDivElement>(null);
-  const original = useRef<HTMLTextAreaElement>(null);
   const small = view.stops && !card && !take && !text && !opened && !caret;
   useEffect(() => {
-    if (view.focus) (summary.current ?? original.current ?? field.current)?.focus();
+    if (view.focus) (summary.current ?? field.current)?.focus();
   }, [view.focus]);
   useEffect(() => {
     if (!opened || over || caret) return;
@@ -106,11 +98,10 @@ function Card({ view }: { view: BarView }) {
   useEffect(() => {
     if (take) field.current?.scrollTo(0, field.current.scrollHeight);
   }, [take, text]);
-  const invalid = card?.proposal !== undefined && (composing || !proposal || new TextEncoder().encode(proposal).length > MAX_PROPOSAL);
   // While she acts, what she answered stands before the last line, which is her step.
   const cut = view.stops ? view.status.lastIndexOf('\n') : -1;
   const reply = view.tone === 'reply' ? view.status : view.status.slice(0, Math.max(cut, 0));
-  const status = invalid ? t('invalidText') : view.status.slice(cut + 1) || (view.ended && t('standbyHint')) || (view.stops && t('acting')) || '';
+  const status = view.status.slice(cut + 1) || (view.ended && t('standbyHint')) || (view.stops && t('acting')) || '';
   // How the session rests when her pictures have stopped; while they are only about to come the bar is ready.
   const rests = !view.receiving && view.dot !== t('onDisplay') && view.dot !== t('onWindow') ? view.dot : '';
   const hint = take ? view.status : rests || (view.mic === 'open' ? t('listening') : view.mic === 'waits' ? t('micWaits') : view.mic === 'muted' ? t('micMuted') : t('prompt'));
@@ -121,26 +112,12 @@ function Card({ view }: { view: BarView }) {
   return (
     <section className={styles.card} data-solid="" data-pill={small ? 'works' : view.ended ? 'ended' : undefined} title={view.ended ? undefined : view.dot}
       onPointerEnter={() => setOver(true)} onPointerLeave={() => setOver(false)}>
-      {card?.kind === 'manual' && (
-        <div id="manual" className={styles.above}>
-          <TextArea id="original" ref={original} label={t('manual')} readOnly rows={3} value={card.text} />
-          <div className={styles.keys}>
-            <Btn id="dismiss" size="sm" variant="secondary" onClick={() => act('dismiss')}>{t('dismiss')}</Btn>
-            <Btn id="copy" size="sm" variant="primary" onClick={() => act('copy')}>{t('copy')}</Btn>
-          </div>
-        </div>
-      )}
-      {card?.kind === 'review' && (
+      {card && (
         <div id="review" className={styles.above}>
           <div id="summary" ref={summary} className={styles.words} role="alert" tabIndex={0}>{unmasked(card.text)}</div>
-          {card.proposal !== undefined && (
-            <TextArea id="proposal" label={t('correct')} rows={1} value={proposal} onChange={setProposal} maxLength={4000}
-              onCompositionStart={() => setComposing(true)} onCompositionEnd={() => setComposing(false)} />
-          )}
           <div className={styles.keys}>
-            {invalid && <span id="status" className={styles.status} role="status">{status}</span>}
             <Btn id="decline" size="sm" variant="secondary" onClick={() => act('decline')}>{t('decline')}</Btn>
-            <Btn id="approve" size="sm" variant="primary" disabled={invalid} onClick={() => act('confirm', { text: proposal })}>{t('confirm')}</Btn>
+            <Btn id="approve" size="sm" variant="primary" onClick={() => act('confirm')}>{t('confirm')}</Btn>
           </div>
         </div>
       )}

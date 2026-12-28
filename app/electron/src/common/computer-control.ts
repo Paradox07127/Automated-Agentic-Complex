@@ -30,7 +30,7 @@ export class ControlError extends Error {
   readonly helperCode: string | null;
   /** The helper's own English reason. */
   readonly detail: string | null;
-  private readonly key: string;
+  readonly key: string;
   private readonly params: Record<string, string>;
   constructor(code: string, key: string, params: Record<string, string> = {}, helperCode: string | null = null, detail: string | null = null) {
     const text = tKey(`appMain:controlError.${key}`, { ...params, lng: 'zh-Hans' });
@@ -118,10 +118,10 @@ export const SETTLE_MAX_MS = 1000;
 export const SETTLE_BUSY_MAX_MS = 5000;
 /** Before the second read of an app that did not answer AX in time: the Mac helper reads no AX of that app for 2 s after. */
 export const AX_RETRY_MS = 2200;
-/** Independent deadlines. A later move must never shorten the quiet time of a click. */
-export const USER_QUIET_MS = { move: 180, key: 600, click: 800 } as const;
+/** How long the user must be still before an act. */
+export const USER_QUIET_MS = 400;
 /** How long a collaboration waits after the user's own input, and how long they go on in a row until the work is theirs. */
-export const ASIDE_MS = { move: 1000, other: 1500, handover: 20_000 } as const;
+export const ASIDE_MS = { wait: 400, handover: 20_000 } as const;
 export const DRIVER = 'agentic-complex-native-ax-v1';
 
 /** The most a scroll moves, either way. */

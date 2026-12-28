@@ -24,7 +24,7 @@ const places = (masks: Mask[]) => masks.map(({ windowId: _, ...place }) => place
 
 function fixture(panelBounds: () => typeof target | null = () => null) {
   const requests: RenderRequest[] = [], motions: MotionRequest[] = [], tracks: string[][] = [];
-  const h = { cursor: right, panel: false, locked: false, paused: false, hidden: false, frame: 1, focusClear: true, stopped: 0, windows: [foreground, privateWindow], drawing: 0,
+  const h = { cursor: right, panel: false, locked: false, paused: false, hidden: false, frame: 1, focusClear: true as boolean | null, stopped: 0, windows: [foreground, privateWindow], drawing: 0,
     avatar: null as DesktopFrame['target'], leftOut: [] as number[], maskedWindows: [] as (number | undefined)[][], asked: [] as number[][], onDraw: () => {}, captured: () => Date.now(), steady: 0, still: false, data: '', onList: () => {}, onMotion: () => {}, focused: null as Record<string, unknown> | null,
     rules: parseBlacklist({ bundle_ids: ['secret'] }), screenReads: 0, secure: (): boolean | null => false,
     displays: [{ id: 'one', bounds: left }, { id: 'two', bounds: right }], ops: [] as string[], avatarExcluded: false, shares: [] as boolean[],
@@ -223,11 +223,11 @@ test('focus returning from the collaboration panel discards the interrupted fram
       setTimeout(() => { h.panel = false; h.focusClear = true; }, 24);
     } else if (requests.length === 3) h.focusClear = false;
   };
-  const stop = share(async frame => { events.push((frame.gap ? 'gap-' : 'received-') + requests.length); },
+  const stop = share(async () => { events.push('received-' + requests.length); },
     reason => { events.push(reason); ready.resolve(); });
   try {
     await ready.promise;
-    assert.deepEqual(events, ['gap-2', 'paused']);
+    assert.deepEqual(events, ['received-2', 'paused']);
     assert.equal(requests[1].force, true);
   } finally { stop(); }
 });
@@ -635,6 +635,24 @@ test('an unchanged browser page is asked for its tab only for a picture that lea
   }
 });
 
+test('a browser\'s drop-down list in front shows with its page, and both are hidden with an excluded one', async () => {
+  const page = { pid: 12, window_id: 55, app_id: 'com.google.Chrome', app_name: 'Google Chrome', title: 'Form', bounds: target, alpha: 1 };
+  const list = { ...page, window_id: 56, title: '', bounds: { ...target, width: 200, height: 100 } };
+  for (const host of ['example.com', 'blocked.example']) {
+    const { h, share, requests } = fixture();
+    h.windows = [list, page];
+    h.rules = parseBlacklist({ domains: ['blocked.example'] });
+    h.front = { front: { windowId: 56, pid: 12, bundleId: 'com.google.Chrome' } } as AttentionSample;
+    h.browserTab = id => ({ ok: true, result: id === 55 ? { url_host: host, incognito: false, window_id: 55 } : { url_host: null, incognito: null, window_id: null } }) as Tab;
+    const done = Promise.withResolvers<number | null>();
+    const stop = share(async f => { done.resolve(f.target?.windowId ?? null); }, reason => { if (reason !== 'view_changed') done.reject(new Error(reason)); });
+    try {
+      assert.equal(await done.promise, host === 'example.com' ? 55 : null);
+      assert.equal(requests[0].masks.length, host === 'example.com' ? 0 : 2);
+    } finally { stop(); }
+  }
+});
+
 test('a refused window behind an allowed one is masked only where it shows, left out once the capture leaves it out', async () => {
   const { h, hub, share, requests } = fixture();
   const behind = { pid: 12, window_id: 44, app_id: 'other', app_name: 'Other', bounds: { x: -2, y: 38, width: 1924, height: 1042 } };
@@ -711,6 +729,14 @@ test('she hidden, the screen is not shared and no window title is read; do not d
       assert.equal(h.ops.includes('windows.list'), !hidden);
     } finally { stop(); }
   }
+});
+
+test('a focus nobody could read, as in a browser just opened, stops no picture', async () => {
+  const { h, share } = fixture();
+  h.focusClear = null;
+  const seen = Promise.withResolvers<unknown>();
+  const stop = share(async frame => { seen.resolve(frame.target?.windowId); }, seen.resolve);
+  try { assert.equal(await seen.promise, 42); } finally { stop(); }
 });
 
 test('a field that hides what is typed stops the pictures, not the share: they go on once the focus leaves it', async () => {

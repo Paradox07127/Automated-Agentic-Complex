@@ -77,12 +77,11 @@ test('a review card grows the bar, keeps its mask, and approve or decline return
   }
 });
 
-test('a card and an answer name a masked address in the language of the display, and the text to change keeps its mark', options, async () => {
+test('a card and an answer name a masked address in the language of the display', options, async () => {
   const text = (selector: string) => page<string>(`(e => e?.value ?? e?.textContent ?? '')(document.querySelector('${selector}'))`);
   assert.equal(await panel.send({ op: 'show', language: 'en' }), true);
-  await panel.send({ op: 'notice', code: 'review', request: { token: 'r1', label: 'Send to [已遮蔽:邮箱 1]', proposal: 'To [已遮蔽:邮箱]' } });
+  await panel.send({ op: 'notice', code: 'review', request: { token: 'r1', label: 'Send to [已遮蔽:邮箱 1]' } });
   assert.ok(await until(3, async () => await text('#summary') === 'Send to [hidden: email 1]'), await text('#summary'));
-  assert.equal(await text('#proposal'), 'To [已遮蔽:邮箱]');
   await click('#decline');
   await type('who wrote it');
   await click('#send');
@@ -103,21 +102,19 @@ test('words not sent when the session ended by itself are in the bar again after
   await type('');
 });
 
-test('a review or manual card that comes while the user records shows once the recording ends', options, async () => {
-  for (const [code, selector] of [['review', '#review'], ['manual', '#manual']]) {
-    await open();
-    await panel.send({ op: 'hold', phase: 'draft_begin' });
-    const before = (await phases()).length;
-    await click('#mic');
-    assert.ok(await until(3, async () => (await phases()).slice(before).includes('draft_begin')));
-    await panel.send({ op: 'notice', code, request: { token: 'r-' + code, label: '将以下请求交给实时桌面协作？' } });
-    assert.equal(await shown('#request'), true, code + ' waits for the recording');
-    // The stub microphone fails the draft.
-    await panel.send({ op: 'release', phase: 'draft_begin' });
-    assert.ok(await until(3, () => shown(selector)), code + ' shows after the recording');
-    assert.equal(await shown('#request'), false);
-    await click(code === 'review' ? '#decline' : '#dismiss');
-  }
+test('a card that comes while the user records shows once the recording ends', options, async () => {
+  await open();
+  await panel.send({ op: 'hold', phase: 'draft_begin' });
+  const before = (await phases()).length;
+  await click('#mic');
+  assert.ok(await until(3, async () => (await phases()).slice(before).includes('draft_begin')));
+  await panel.send({ op: 'notice', code: 'review', request: { token: 'r', label: '将以下请求交给实时桌面协作？' } });
+  assert.equal(await shown('#request'), true, 'it waits for the recording');
+  // The stub microphone fails the draft.
+  await panel.send({ op: 'release', phase: 'draft_begin' });
+  assert.ok(await until(3, () => shown('#review')), 'it shows after the recording');
+  assert.equal(await shown('#request'), false);
+  await click('#decline');
 });
 
 test('while she acts the bar is a pill with the stop control; a click brings the field, which folds away again when left empty', options, async () => {

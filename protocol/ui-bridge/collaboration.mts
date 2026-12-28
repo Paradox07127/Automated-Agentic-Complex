@@ -20,7 +20,7 @@ export interface BarView {
   /** She works on something 停止 can stop, and pressing Esc twice in any app does it too. */
   stops: boolean;
   escapes: boolean;
-  card: { kind: 'review' | 'manual'; token: string; text: string; proposal?: string } | null;
+  card: { token: string; text: string } | null;
   /** The session ended by itself; the bar stays to start another. */
   ended: null | 'offer' | 'starting';
   /** A new number asks for the keyboard. */
@@ -30,7 +30,7 @@ export interface BarView {
 /** What the user did in the bar, with its own fields. `touch`: a key or a click in the field; `enter` and
  *  `leave`: the cursor came into it or left it. `size`: how high the page is and which of its rects take the pointer. `hold`: a
  *  button went down in the page, or came up again. */
-export type BarAct = 'edit' | 'send' | 'touch' | 'enter' | 'leave' | 'mic' | 'undo' | 'stop' | 'confirm' | 'decline' | 'copy' | 'dismiss' | 'escape'
+export type BarAct = 'edit' | 'send' | 'touch' | 'enter' | 'leave' | 'mic' | 'undo' | 'stop' | 'confirm' | 'decline' | 'escape'
   | 'restart' | 'end' | 'size' | 'hold';
 
 /** What goes with an act. Rects are in the page's CSS px. */

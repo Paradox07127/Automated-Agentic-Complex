@@ -1,33 +1,33 @@
-"""Collaboration on a signed-in account or the chat's engine, behind the Responses stream. Never persist media."""
-from collections import deque
-import json
+"""Collaboration on a signed-in account or the chat's engine: one engine session for the whole conversation. Never persist media."""
 import logging
-import queue
 import secrets
 import threading
 import time
 
 from character_agent.harness import acp_agents, deepseek
 from character_agent.harness.transport import HarnessError
-from character_agent.services.semantic import failure_code, structured
+from character_agent.services.semantic import failure_code
 from live import stream
 from live.provider import CLOUD, ProviderError, TERRA
-from live.router import CHAT_JUDGE_SECONDS, Router
 
 LOG = logging.getLogger(__name__)
-ROUTER_BUDGET = 12  # seconds; each question starts a run of the engine, where a WebSocket stands open
-LIMITED = 3  # seconds before a run the rate limit holds is asked anew: at once it is refused again, and Codex itself waits 17-43 s
+LIMITED = 3  # seconds before a reply the rate limit holds is asked anew: at once it is refused again, and Codex itself waits 17-43 s
 CLAUDE = "claude/"  # before a Claude model in the setting; a ChatGPT one stands alone
 KEY = "key/"  # before a model that an OpenAI key serves
 SONNET = "sonnet"
 PI_PLAN = "pi_chatgpt_plan"  # engine.account of the ChatGPT sign-in that Pi carries
 ACCOUNTS = {"claude": "claude", "chatgpt": "codex"}  # account -> the engine that runs on it
-BARE = "\nWrite no code fences and nothing around the JSON."
-AS_JSON = "\nThere is no function to call here: write the arguments of `{name}` as one JSON object. Its schema: {schema}"
 UNUSABLE = ("auth_expired", "access_denied", "model_unavailable", "model_images_unavailable", "model_tools_unsupported",
             "model_catalog_not_verified")
-CODES = {"quota_exhausted": "insufficient_quota", "rate_limited": "rate_limit_exceeded",
-         **dict.fromkeys((*UNUSABLE, "chat_unavailable"), "chat_unavailable")}
+CODES = {"quota_exhausted": "quota", "rate_limited": "rate_limit", **dict.fromkeys((*UNUSABLE, "chat_unavailable"), "chat_unavailable")}
+
+
+def _offered(engine, config, model):
+    """Whether the account still has the model; a list that cannot be read is no reason to pass over the pick."""
+    try:
+        return any(row["id"] == model for row in engine.plan_models(config))
+    except ValueError:
+        return True
 
 
 def usable(engine):
@@ -37,7 +37,8 @@ def usable(engine):
 def serving(engine, key, picked, wait=False):
     """(who serves the collaboration, its model) for the picked model, "" the best one there is: claude or chatgpt, a signed-in account; key, an
     OpenAI key, where it was picked or no account serves; chat, the chat's own engine, which no pick names. None when nothing does.
-    engine None: no character agent runs. wait: for the first answer of the sign-in probes, so that no key is taken for an account."""
+    engine None: no character agent runs. wait: for the first answer of the sign-in probes, so that no key is taken for an account, and for the
+    list of the account's models: a pick it no longer has counts as ""."""
     account = (lambda backend: engine.plan_config(backend, wait)) if engine else lambda backend: None
     if picked.startswith(KEY):
         name = picked.removeprefix(KEY)
@@ -45,7 +46,11 @@ def serving(engine, key, picked, wait=False):
     if picked.startswith(CLAUDE):
         return ("claude", picked.removeprefix(CLAUDE)) if account("claude") else None
     if picked:
-        return ("chatgpt", picked) if account("codex") else None
+        config = account("codex")
+        if config is None:
+            return None
+        if not wait or _offered(engine, config, picked):
+            return "chatgpt", picked
     if account("claude"):
         return "claude", SONNET
     if account("codex"):
@@ -92,232 +97,137 @@ class ChatModel:
         self.account = engine, payer, model
         self._began = _destination(_checked(engine, payer, model))
         self.name = model or engine._model(engine.config()) or engine.config()["backend"]
-        # Long side in pixels, None: the shell's. Claude scales a larger picture down, and her coordinates would miss.
+        # Long side in pixels, None: the shell's. Claude hits small controls in this as in a larger one, for fewer tokens.
         self.frame_side = None if payer == "chatgpt" else 1568
 
-    def connect(self, reply=None):
-        return Connection(*self.account, self._began, reply)
-
-    def router(self):
-        return Router("", connect=lambda key: self.connect(), budget=ROUTER_BUDGET)
+    def talk(self, rules):
+        return ChatTalk(*self.account, self._began, rules)
 
 
-class Connection:
-    """One worker per busy lane. Only its latest completed response remains available to fork."""
+class ChatTalk:
+    """The conversation as one session of the engine, which stays open and so reads each picture and word once."""
 
-    def __init__(self, engine, payer, model, began, reply):
-        self._engine, self._account, self._began = engine, (payer, model), began
-        self._reply = reply
-        self._events = queue.SimpleQueue()
+    keeps_cut = True  # as stream.KeyTalk
+
+    def __init__(self, engine, payer, model, began, rules):
+        self._engine, self._account, self._began, self._rules = engine, (payer, model), began, rules
+        self._session = None
+        self._used = False  # the session holds a part of the conversation
+        self._closed = False
         self._lock = threading.Lock()
-        self._lanes, self._contexts, self._last = {}, {}, {}
-        self._spare = None
-        self._warming = threading.Lock()
-        self._closed = threading.Event()
         try:
-            self._prepare()
+            self._open()
         except (ValueError, HarnessError, OSError):
             raise ProviderError("chat_unavailable") from None
+        self._warming = threading.Thread(target=self._warm, args=(self._session,), name="live-warm", daemon=True)
+        self._warming.start()
 
-    def _emit(self, kind, lane, **fields):
-        self._events.put(json.dumps({"type": kind, "stream_id": lane, **fields}, ensure_ascii=False))
-
-    def send(self, message):
-        request = json.loads(message)
-        lane = request.get("stream_id", "main")
-        with self._lock:
-            if self._closed.is_set():
-                raise ConnectionError
-            if lane in self._lanes:
-                self._lanes[lane].append(request)
-                return
-            self._lanes[lane] = deque([request])
-        threading.Thread(target=self._serve, args=(lane,), name="live-chat", daemon=True).start()
-
-    def _serve(self, lane):
-        while True:
-            with self._lock:
-                if self._closed.is_set():
-                    return
-                if not self._lanes[lane]:
-                    del self._lanes[lane]
-                    return
-                request = self._lanes[lane].popleft()
-                reply = self._reply(lane) if self._reply else None
-                parent = request.get("previous_response_id")
-                if parent and parent not in self._contexts:
-                    self._emit("error", lane, error={"code": "previous_response_not_found"})
-                    continue
-                history, picture = self._contexts.get(parent, ([], None))
-            ident = "live-" + secrets.token_hex(8)
-            self._emit("response.created", lane, response={"id": ident})
-            self._emit("response.in_progress", lane, response={"id": ident})
-            content = [part for item in request["input"] for part in item["content"]]
-            prompt = "\n".join(part["text"] for part in content if part["type"] == "input_text")
-            for part in content:
-                if part["type"] == "input_image":
-                    picture = part["image_url"].partition(",")[2]
-            turn = [{"role": "user", "content": prompt}] if prompt else []
-            generate = request.get("generate", True)
-            if generate:
-                until = time.monotonic() + stream.RESPONSE_LIMIT
-                while True:
-                    response, answer = self._run(lane, ident, request, history, prompt, picture, reply, until)
-                    if response["status"] != "limited":
-                        break
-                    again = time.monotonic() + LIMITED
-                    while time.monotonic() < again and not (reply and reply.dropped is not None) and not self._closed.wait(.05):
-                        pass
-                turn.append({"role": "assistant", "content": answer})
-            else:
-                response = {"status": "completed", "usage": {"input_tokens": 0, "output_tokens": 0}}
-            with self._lock:
-                if self._closed.is_set():
-                    return
-                if response["status"] == "completed" and reply and not reply.transient:
-                    old = self._last.get(lane)
-                    if old:
-                        del self._contexts[old]
-                    self._last[lane] = ident
-                    self._contexts[ident] = ([*history, turn] if turn else history, picture)
-                self._emit("response." + response["status"], lane, response={"id": ident, **response})
-                if self._lanes[lane]:
-                    continue
-                del self._lanes[lane]
-                break
-        if generate:
-            try:
-                self._prepare()
-            except (ValueError, HarnessError, OSError):
-                LOG.info("no chat session started ahead")  # the next request tries again and says why
-
-    def recv(self, timeout=None):
-        try:
-            message = self._events.get(timeout=timeout)
-        except queue.Empty:
-            raise TimeoutError from None
-        if message is None:
-            raise ConnectionError
-        return message
-
-    def close(self):
-        with self._lock:
-            self._closed.set()
-            self._lanes.clear()
-            self._contexts.clear()
-            self._last.clear()
-            spare, self._spare = self._spare, None
-        if spare:
-            spare[1].close()
-        self._events.put(None)
-
-    def _session(self, checked):
+    def _config(self):
+        checked = _checked(self._engine, *self._account)
         if checked is None or _destination(checked) != self._began:  # what was said and shown goes to no other account
             raise ValueError("chat_unavailable")
-        config = checked[0]
-        return self._engine._session_factory([], {**config, "effort": "low"}, actor_id="live-" + secrets.token_hex(8),
-                                             native_tools=False)
+        return checked[0]
 
-    def _prepare(self):
-        if not self._warming.acquire(blocking=False):
-            return
-        session = None
-        try:
-            with self._lock:
-                if self._closed.is_set() or self._spare:
-                    return
-            checked = _checked(self._engine, *self._account)
-            session = self._session(checked)
-            session.prewarm()
-            with self._lock:
-                if not self._closed.is_set():
-                    self._spare = checked, session
-                    session = None
-        finally:
-            self._warming.release()
-            if session is not None:
-                session.close()
-
-    def _take(self):
-        checked = _checked(self._engine, *self._account)
+    def _open(self):
+        config = self._config()
+        session = self._engine._session_factory([], {**config, "effort": "low"}, actor_id="live-" + secrets.token_hex(8), native_tools=False)
         with self._lock:
-            spare, self._spare = self._spare, None
-        if spare and spare[0] == checked:
-            return checked[0], spare[1]
-        if spare:
-            spare[1].close()
-        session = self._session(checked)
-        return checked[0], session
+            if self._closed:
+                raise ValueError("chat_unavailable")
+            self._session, self._used = session, False
+        return session
 
-    def _run(self, lane, ident, request, history, prompt, picture, reply, until):
-        """until: when the whole answer is due. A run the rate limit holds before its first words ends as "limited" while there is time to ask anew."""
-        started, config, session, result, code = time.monotonic(), None, None, {}, None
-        system = request["instructions"]
-        function = next(iter(request.get("tools", ())), None)
-        if function:
-            system += AS_JSON.format(name=function["name"], schema=json.dumps(function["parameters"], ensure_ascii=False))
-        system += BARE
-        written, pending, limited = [], "", False
-
-        def cancelled():
-            return self._closed.is_set() or reply is not None and reply.dropped is not None
-
-        def write(lines):
-            for line in lines:
-                if not line.lstrip().startswith("```"):
-                    written.append(line)
-                    if function is None:
-                        self._emit("response.output_text.delta", lane, response_id=ident, delta=line)
-
+    def _warm(self, session):
+        """The engine starts and reads its instructions before the first request."""
         try:
-            config, session = self._take()
-            timeout = CHAT_JUDGE_SECONDS if function and function["name"] == "judge" else until - time.monotonic()
-            for event in session.stream(prompt, system_prompt=system, history=history, cancelled=cancelled, run_id=ident,
-                                        images=[{"mimeType": "image/jpeg", "data": picture}] if picture else (), timeout=timeout):
-                kind = event["type"]
-                if kind == "ready" and picture and not event.get("prompt_images", True):
-                    raise ValueError("model_images_unavailable")
-                if kind == "text_delta":
-                    *lines, pending = (pending + event["text"]).splitlines(keepends=True) or [""]
-                    if pending.endswith("\n"):
-                        lines, pending = [*lines, pending], ""
-                    write(lines)
-                elif kind == "limited" and not written and not pending and until - time.monotonic() > 2 * LIMITED:
-                    limited = True
+            session.takes_pictures(self._rules, lambda: self._closed)
+        except (ValueError, HarnessError, OSError):
+            LOG.info("collaboration's engine not started ahead")  # the first request tries again and says why
+
+    def reset(self):
+        with self._lock:
+            session, self._session = self._session, None
+        if session:
+            threading.Thread(target=session.close, name="live-close", daemon=True).start()
+
+    def close(self):
+        self._closed = True
+        self.reset()
+
+    def reply(self, text, jpeg, cancelled, billed):
+        until = time.monotonic() + stream.RESPONSE_LIMIT
+        while True:
+            held = False
+            for delta in self._run(text, jpeg, cancelled, billed, until):
+                if delta is None:
+                    held = True
                     break
+                yield delta
+            if not held:
+                return
+            LOG.info("collaboration held by the rate limit, asking anew")
+            fresh = self._used
+            self.reset()
+            again = time.monotonic() + LIMITED
+            while time.monotonic() < again:
+                if cancelled():
+                    break
+                time.sleep(stream.POLL)
+            if fresh:
+                raise ProviderError("forgotten")
+            if cancelled():
+                return
+
+    def _run(self, text, jpeg, cancelled, billed, until):
+        """None once the rate limit holds the reply back before its first words, while there is time to ask anew."""
+        started, result, code, config, said, ran = time.monotonic(), {}, None, None, False, False
+        try:
+            config = self._config()
+            while self._warming.is_alive() and not cancelled() and time.monotonic() < until:  # one at a time may use the session
+                self._warming.join(stream.POLL)
+            if cancelled():
+                return
+            session = self._session or self._open()
+            if self._used and not session.running:  # it closed while nobody spoke
+                self.reset()
+                raise ProviderError("forgotten")
+            ran, used, self._used = True, self._used, True
+            for event in session.stream(text, system_prompt=self._rules, cancelled=cancelled, run_id="live-" + secrets.token_hex(8),
+                                        images=[{"mimeType": "image/jpeg", "data": jpeg}] if jpeg else (), timeout=max(1, until - time.monotonic())):
+                kind = event["type"]
+                if kind == "ready" and jpeg and not event.get("prompt_images", True):
+                    raise ValueError("model_images_unavailable")
+                if kind == "text_delta" and event["text"]:
+                    said = True
+                    yield event["text"]
+                elif kind == "limited" and not said and until - time.monotonic() > 2 * LIMITED:
+                    self._used, ran = used, False
+                    yield None
+                    return
                 elif kind == "result":
                     result = event
-            if limited:
-                code = "rate_limited"
-            elif not result.get("success"):
+            if cancelled():
+                return
+            if not result.get("success"):
                 code = failure_code(result, result.get("error") or "incomplete")
-            else:
-                write([pending] if written or pending else (result.get("text") or "").splitlines(keepends=True))
+            elif not said and result.get("text"):
+                yield result["text"]
         except HarnessError as error:
-            code = failure_code({"failure": error.failure}, error.code)
+            code = "response_timeout" if error.code == "run_timeout" else failure_code({"failure": error.failure}, error.code)
         except (ValueError, OSError) as error:
-            code = str(error) if str(error) in CODES else "chat_unavailable" if session is None else type(error).__name__
-        status = "cancelled" if cancelled() else "failed" if code else "completed"
-        output = []
-        if function and status == "completed":
-            try:
-                output = [{"type": "function_call", "name": function["name"], "arguments": json.dumps(structured("".join(written)))}]
-            except ValueError:
-                status, code = "failed", "invalid_json"
-        if session is not None:
-            session.close()
+            code = str(error) if str(error) in CODES else type(error).__name__
+        finally:
+            status = "cancelled" if cancelled() else "failed" if code else "completed"
+            if config is not None and result:
+                self._engine.meter("live_voice", config, result.get("model") or self._engine._model(config), status,
+                                   result.get("usage"), result.get("cost_usd"), round((time.monotonic() - started) * 1000))
+            if ran:
+                billed(_usage(result.get("usage")), status)
+        if code and not self._closed:
             if code == "auth_expired":
                 self._engine.check_login()
-            self._engine.meter("live_voice", config, result.get("model") or self._engine._model(config), status,
-                               result.get("usage"), result.get("cost_usd"), round((time.monotonic() - started) * 1000))
-        if limited and status == "failed":
-            LOG.info("chat model held by its rate limit in collaboration, asking anew")
-            return {"status": "limited"}, ""
-        if status == "failed":
-            code = CODES.get(code, "response_failed")
-            LOG.info("chat model reply failed in collaboration: %s", code)
-        return {"status": status, "output": output, "usage": _usage(result.get("usage")),
-                "error": {"code": code} if status == "failed" else None}, "".join(written)
+            LOG.info("collaboration's reply failed: %s", code)
+            raise ProviderError(CODES.get(code, code if code == "response_timeout" else "response_failed"))
 
 
 def _usage(usage):
