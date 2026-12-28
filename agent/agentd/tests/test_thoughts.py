@@ -326,6 +326,19 @@ class ThoughtsTest(unittest.TestCase):
         self.tell("activity", 6)
         self.assertEqual(self.kinds(), ["activity", "started", "activity", "activity", "activity"])
 
+    def test_a_line_the_user_wanted_less_of_is_forgotten_after_an_hour(self):
+        self.client.replies = [REPLY] * 3
+        self.tell(subject=1)
+        self.log.feedback(self.thoughts()[-1]["id"], "less", self.now)
+        self.now += 3500
+        self.tell(subject=2)
+        self.assertEqual(len(self.thoughts()), 1)
+        self.assertIn("asked for less", self.client.calls[-1]["evidence"]["observed"])
+        self.now += 200
+        self.tell(subject=3)
+        self.assertEqual(len(self.thoughts()), 2)
+        self.assertNotIn("asked for less", self.client.calls[-1]["evidence"]["observed"])
+
     def test_ten_closed_bubbles_silence_nothing_and_the_model_hears_of_them(self):
         for n in range(10):
             self.client.replies = [json.dumps({**json.loads(REPLY), "thought": chr(0x4e00 + n) * 9})]

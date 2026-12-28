@@ -39,7 +39,7 @@ from traces.trace_store import EVENT, _event  # noqa: E402
 
 HOOK, UI, EVENTS = "hook-token", "ui-token", "events-token"
 # A ProactiveLog that keeps nothing, for the thoughts and signals a test builds without a store.
-NO_LOG = SimpleNamespace(recent=lambda count: [], last=lambda kind: 0)
+NO_LOG = SimpleNamespace(recent=lambda count, since=0: [], last=lambda kind: 0)
 # A picture of a message, as an engine's session gets it: 8 x 8 pixels of one colour.
 PICTURE = {"mimeType": "image/png",
            "data": "iVBORw0KGgoAAAANSUhEUgAAAAgAAAAICAIAAABLbSncAAAAEUlEQVR4nGNQSFiAFTEMLQkAAmxIAbLcbYIAAAAASUVORK5CYII="}

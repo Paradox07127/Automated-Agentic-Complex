@@ -35,6 +35,7 @@ STAY = 180  # seconds in one window after which she says a word about it, once
 MAX_CHARS = 120  # a thought over twice this is rejected; an English reply gets room(MAX_CHARS)
 OFFER_CHARS = 60
 RECENT = 5
+RECENT_FOR = 3600  # seconds her model hears of a line and does not repeat it
 SIMILAR = 0.5  # character-bigram Jaccard over which a thought repeats one of them
 KEPT = 256
 NAME_MAX = 60  # characters of a session name her welcome quotes; the name comes from outside agentd
@@ -399,7 +400,7 @@ class Thoughts:
                 dropped = "reset" if generation != self._generation else "gone" if not fresh or trigger.subject in self._done \
                     else failed or "silent" if words is None \
                     else "similar" if not trigger.ready and trigger.kind != "back" \
-                    and any(_similar(words["text"], text) for text, _ in self.log.recent(RECENT)) else None
+                    and any(_similar(words["text"], text) for text, _ in self.log.recent(RECENT, self.clock() - RECENT_FOR)) else None
                 if dropped is None:
                     self._publish(line, words)
             if dropped is not None and self.on_decision is not None:
@@ -450,7 +451,7 @@ class Thoughts:
         if self.consent():
             observed, names = self.context()[:OBSERVED_CHARS], session_names(rows)
             listed = "; ".join(f"{names[s['display_session']]} ({s['effective_state']})" for s in rows[:8])
-            recent = self.log.recent(RECENT)
+            recent = self.log.recent(RECENT, self.clock() - RECENT_FOR)
             if trigger.session in names:
                 reason += f" Session: {names[trigger.session]}."
                 if work := self.work([s["cwd"] for s in rows if s["display_session"] == trigger.session and s["cwd"]]):

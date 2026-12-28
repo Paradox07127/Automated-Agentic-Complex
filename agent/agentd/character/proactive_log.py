@@ -64,11 +64,11 @@ class ProactiveLog:
             self.db.execute("INSERT INTO memory_settings (key, value) VALUES ('lines_withheld_until', ?)"
                             " ON CONFLICT(key) DO UPDATE SET value = excluded.value", (repr(last),))
 
-    def recent(self, count):
-        """[(text, outcome)] of what she said last on her own and a model may hear of, newest first."""
+    def recent(self, count, since=0):
+        """[(text, outcome)] of what she said last on her own after since and a model may hear of, newest first."""
         with self._lock:
-            return self.db.execute(f"SELECT text, outcome FROM proactive_log WHERE {TOLD}"
-                                   " ORDER BY shown_at DESC, rowid DESC LIMIT ?", (count,)).fetchall()
+            return self.db.execute(f"SELECT text, outcome FROM proactive_log WHERE {TOLD} AND shown_at > ?"
+                                   " ORDER BY shown_at DESC, rowid DESC LIMIT ?", (since, count)).fetchall()
 
     def thoughts(self, since, count):
         """[(id, shown_at, text, offer)] of her last thoughts shown after since that a model may hear of, oldest first. What she says in a
