@@ -5,7 +5,7 @@ import unittest
 import numpy as np
 
 import test_model_import as vrm_box
-from agentic_complex_build.model_import import cutout, kit, parts
+from agentic_complex_build.model_import import cutout, kit, parts, pmx
 
 
 def picture(alpha, rgb=(40, 60, 160)):
@@ -38,11 +38,24 @@ class ModelCutout(unittest.TestCase):
         # A body as pale as her face.
         model = self.model(); model.materials[0].color = picture(np.full((4, 4), 255), (243, 221, 219)); self.assertEqual(self.named(model, 'Body', 'opaque', picture(np.full((4, 4), 255), (245, 229, 226))), {'skin'})
 
+    def test_what_shows_of_a_surface_tells_a_layer_from_one_with_holes(self):
+        """Rows of alpha on a square: soft strokes with much empty about them, lace, strands with soft tips, and plain cloth."""
+        square = np.array([[0, 0], [1, 0], [0, 1], [1, 1]], float), np.array([[0, 1, 2], [2, 1, 3]])
+        for name, rows, kind in (('strokes', [0]*32+[90]*7+[255], 'blend'), ('lace', [0]*20+[90]*2+[255]*18, 'mask'), ('strands', [90]*6+[255]*34, 'mask'), ('cloth', [255]*40, 'opaque')):
+            self.assertEqual(pmx.seen_through(SimpleNamespace(color=picture(np.tile(np.array(rows)[:, None], (1, 40)))), *square), kind, name)
+
     def test_a_see_through_part_keeps_its_own_colours(self):
         """A blue veil, of which a corner is solid red."""
         a = np.full((4, 4), 76); a[0, 0] = 255; m = self.model().materials[1]; m.alpha, m.color = 'blend', picture(a); m.color[0, 0, :3] = 255, 0, 0
         for kind, share in (('glass', 1), ('overlay', .9)):
             raw = np.frombuffer(kit.textures(m, kind, None, 1., 255.)['_BaseMap'].data, np.uint8)[:64].reshape(4, 4, 4)[::-1]; np.testing.assert_allclose(raw[1, 1], (*np.multiply((40, 60, 160), share), 76), atol=1)
+
+    def test_a_see_through_part_shines_as_its_file_says(self):
+        """Ink and gauze that a file makes dull reflect nothing, or the lent gauze's sheen would colour them; a lens, and what a file says nothing of, do."""
+        m = self.model().materials[1]; m.alpha, m.color = 'blend', picture(np.full((4, 4), 76))
+        for shine, gloss, coat in ((0., [0, 0, 255, kit.DARK], 0), (.55, [0, 255, 255, 235], 255), (None, [0, 255, 255, 235], 255)):
+            m.shine = shine; made = kit.textures(m, 'glass', None, 1., 255.)
+            self.assertEqual([np.frombuffer(made[slot].data, np.uint8)[:4].tolist() for slot in ('_MetallicGlossMap', '_ClearCoatMask')], [gloss, [coat]*4], shine)
 
     def test_only_lamps_glow(self):
         def kinds(light, glow, small=False, skin=False):

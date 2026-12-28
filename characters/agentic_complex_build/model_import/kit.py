@@ -237,7 +237,11 @@ def textures(material, kind, skin, pale, white, shade=None, made=None, bake=text
             _, alpha = paint()
             made[key] = None if alpha is None else bake(np.repeat(alpha[..., None], 4, -1), False, 0)
         if made[key] is not None:out['_HairBrowMask'] = made[key]
-    elif kind in ('glass', 'overlay'):out['_MetallicGlossMap'] = solid((0, 255, 255, 235 if kind == 'glass' else 0))
+    elif kind == 'overlay':out['_MetallicGlossMap'] = solid((0, 255, 255, 0))
+    elif kind == 'glass':
+        # The lent gauze has an iridescent highlight, which its reflectance lets through at any smoothness.
+        dull = material.shine is not None and material.shine < SHINY; out['_MetallicGlossMap'] = solid((0, 0, 255, DARK) if dull else (0, 255, 255, 235))
+        if dull:out['_ClearCoatMask'] = solid((0, 0, 0, 0))
     elif kind in ('cloth', 'cut', 'emit'):
         finish = (material.name, material.shine) if material.toon else (material.metallic, material.roughness, id(material.metal_map))
         size = (8, 8) if material.color is None else material.color.shape[:2]

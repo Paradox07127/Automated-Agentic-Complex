@@ -33,7 +33,7 @@ CUTOFF = .5
 # How the game names a character's colour, and by the shader's name the letters that its other maps have in place of D.
 GAME = re.compile(r'(T_actor_\w+_(face|body|hair|iris|cloth)_\d+_)D(\.\w+)$', re.I)
 MAPS = {'_BumpMap': 'N', '_MetallicGlossMap': 'P', '_SplitNormalMap': 'HN', '_OutlineMask': 'ST'}
-# The least share of a surface half clear that makes it a layer over another.
+# The least share, of what shows of a surface, half clear that makes it a layer over another.
 SOFT = .25
 INSIDE = np.array([(a, b, 7-a-b) for a in range(1, 6) for b in range(1, 7-a)])/7
 # The material flag that draws its outline.
@@ -569,8 +569,8 @@ def material(file, i, decoded, errors, left_out):
 def seen_through(material, uvs, triangles):
     """MikuMikuDance blends every triangle, so a soft edge counts as a hole's."""
     h, w = material.color.shape[:2]; at = np.einsum('ki,nij->nkj', INSIDE, uvs[triangles]).reshape(-1, 2) % 1
-    alpha = material.color[(at[:, 1]*h).astype(int).clip(0, h-1), (at[:, 0]*w).astype(int).clip(0, w-1), 3]
-    return 'blend' if ((alpha > 12) & (alpha < 243)).mean() > SOFT else 'mask' if (alpha < 255*CUTOFF).any() else 'opaque'
+    alpha = material.color[(at[:, 1]*h).astype(int).clip(0, h-1), (at[:, 0]*w).astype(int).clip(0, w-1), 3]; seen = alpha > 12
+    return 'blend' if (seen & (alpha < 243)).sum() > SOFT*seen.sum() else 'mask' if (alpha < 255*CUTOFF).any() else 'opaque'
 
 
 def model(source, member, data):
