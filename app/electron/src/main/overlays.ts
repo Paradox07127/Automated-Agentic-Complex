@@ -1,4 +1,4 @@
-// The overlay windows over the desktop: 调整镜头, 调整大小, 拍照, her annotations, 桌面打牌, the dance player's strip and 拖进系统设置.
+// The overlay windows over the desktop: 调整镜头, 调整大小, 拍照, her annotations, 桌面打牌, the dance player's strip and lyrics and 拖进系统设置.
 import { app, type BrowserWindow, clipboard, ClipboardItem, nativeImage, type Rectangle, screen, shell } from 'electron';
 import { readFileSync } from 'node:fs';
 import { basename, join } from 'node:path';
@@ -64,7 +64,7 @@ export class Overlays {
   }
 
   start(p: { placer: AvatarPlacer; avatar: PhotoTarget; captureDir: string; captureSaved(file: string): void; live(): LiveStream | null; helper: HelperPort;
-    acting(targets: Rectangle[]): void; dance: { enabled(): boolean; onHer(): boolean; volume(): number; setVolume(volume: number): void }; agentd: Pick<AgentdApi, 'request'>; log(line: string): void }): void {
+    acting(targets: Rectangle[]): void; dance: { enabled(): boolean; bar(): boolean; onHer(): boolean; volume(): number; setVolume(volume: number): void }; agentd: Pick<AgentdApi, 'request'>; log(line: string): void }): void {
     const presses = this.o.mouseDowns;
     this.resize = new ResizeOverlayWindow(this.ports('resize', 'resize', { presses, target: p.placer }));
     this.photo = new PhotoOverlayWindow(this.ports('photo', 'camera', {

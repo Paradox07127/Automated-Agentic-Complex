@@ -1,7 +1,7 @@
 import { Trans, useTranslation } from 'react-i18next';
 import type { MmdDetail, MmdEntry } from '../../bridge';
 import { useDevMode } from '../../shell/devMode';
-import { Btn, NumberField } from '../../ui';
+import { Btn, NumberField, Switch } from '../../ui';
 import { VocalVolume } from './Tracks';
 import type { DanceSound } from './useSound';
 import styles from './Inspector.module.css';
@@ -48,12 +48,14 @@ export function Inspector({ entry, detail, sound, editOff, onMedia, onRename, on
           )}
         </p>
       )}
-      {placed && (
+      {(placed?.bgm || placed?.lyrics) && (
         <div className={styles.offsets} data-fact="bgm">
-          <label className={styles.offset} title={t('inspector.offsetTip')}>
-            {t('import.offset')}
-            <NumberField label={t('import.offset')} size="sm" step={0.05} format={(s) => s.toFixed(2)} unit={t('import.seconds')} value={placed.offsetS} {...off} onChange={(s) => sound.set({ ...placed, offsetS: s ?? 0 })} />
-          </label>
+          {placed.bgm && (
+            <label className={styles.offset} title={t('inspector.offsetTip')}>
+              {t('import.offset')}
+              <NumberField label={t('import.offset')} size="sm" step={0.05} format={(s) => s.toFixed(2)} unit={t('import.seconds')} value={placed.bgm.offsetS} {...off} onChange={(s) => sound.set({ ...placed, bgm: { offsetS: s ?? 0 } })} />
+            </label>
+          )}
           {placed.vocal && (
             <>
               <label className={styles.offset} title={t('inspector.vocalOffsetTip')}>
@@ -64,6 +66,18 @@ export function Inspector({ entry, detail, sound, editOff, onMedia, onRename, on
                 {t('import.vocalVolume')}
                 <VocalVolume size="sm" value={placed.vocal.volume} {...off} onChange={(volume) => sound.set({ ...placed, vocal: { ...placed.vocal!, volume } })} />
               </label>
+            </>
+          )}
+          {placed.lyrics && (
+            <>
+              <label className={styles.offset} title={t('inspector.lyricsOffsetTip')}>
+                {t('import.lyricsOffset')}
+                <NumberField label={t('import.lyricsOffset')} size="sm" step={0.05} format={(s) => s.toFixed(2)} unit={t('import.seconds')} value={placed.lyrics.offsetS} {...off} onChange={(s) => sound.set({ ...placed, lyrics: { ...placed.lyrics!, offsetS: s ?? 0 } })} />
+              </label>
+              <span className={styles.offset}>
+                <span aria-hidden="true">{t('inspector.showLyrics')}</span>
+                <Switch label={t('inspector.showLyrics')} size="xs" checked={placed.lyrics.shown} {...off} onChange={(shown) => sound.set({ ...placed, lyrics: { ...placed.lyrics!, shown } })} />
+              </span>
             </>
           )}
         </div>

@@ -15,7 +15,7 @@ export const offsetOf = (text: string): number | null | undefined => {
   return Number.isFinite(n) ? n : undefined;
 };
 
-/** A dance's music, and the vocal over it when `apart`, as the form holds them: `audio` and `voice` are indices into their files, or NONE. */
+/** A dance's music, the vocal over it when `apart`, and its lyrics, as the form holds them: `audio`, `voice` and `lyrics` are indices into their files, or NONE. */
 export interface Sound {
   audio: string;
   offset: string;
@@ -24,35 +24,40 @@ export interface Sound {
   voiceOffset: string;
   /** 1 as the file has it. */
   volume: number;
+  lyrics: string;
+  lyricsOffset: string;
 }
 
 export const hasVocal = (s: Sound) => s.audio !== NONE && s.apart;
 
-/** Why the sound cannot be used as chosen. */
+/** Why the sound or the lyrics cannot be used as chosen. */
 export const soundFault = (s: Sound): string | null =>
-  s.audio === NONE ? null
-    : offsetOf(s.offset) === undefined ? i18next.t('mmd:import.badOffset')
-      : !s.apart ? null
-        : s.voice === NONE ? i18next.t('mmd:import.needVocal')
-          : offsetOf(s.voiceOffset) === undefined ? i18next.t('mmd:import.badVocalOffset') : null;
+  s.audio !== NONE && offsetOf(s.offset) === undefined ? i18next.t('mmd:import.badOffset')
+    : hasVocal(s) && s.voice === NONE ? i18next.t('mmd:import.needVocal')
+      : hasVocal(s) && offsetOf(s.voiceOffset) === undefined ? i18next.t('mmd:import.badVocalOffset')
+        : s.lyrics !== NONE && offsetOf(s.lyricsOffset) === undefined ? i18next.t('mmd:import.badLyricsOffset') : null;
+
+export type Track = 'audio' | 'voice' | 'lyrics';
+const OTHER = { audio: 'import.otherAudio', voice: 'import.otherVocal', lyrics: 'import.otherLyrics' } as const;
 
 interface TracksProps {
   sound: Sound;
   audio: { name: string }[];
   voices: { name: string }[];
+  lyrics: { name: string }[];
   onChange: (to: Partial<Sound>) => void;
-  onPick: (track: 'audio' | 'voice') => void;
+  onPick: (track: Track) => void;
 }
 
-/** The cells of `.media` that choose a dance's music and vocal. */
-export function Tracks({ sound, audio, voices, onChange, onPick }: TracksProps) {
+/** The cells of `.media` that choose a dance's music, vocal and lyrics. */
+export function Tracks({ sound, audio, voices, lyrics, onChange, onPick }: TracksProps) {
   const { t } = useTranslation('mmd');
   const vocal = hasVocal(sound);
-  const file = (track: 'audio' | 'voice', label: string, files: { name: string }[]) => (
+  const file = (track: Track, label: string, files: { name: string }[]) => (
     <div className={styles.audio}>
       <Select label={label} prefix={label} value={sound[track]} options={[{ value: NONE, label: t('import.none') }, ...files.map((f, i) => ({ value: String(i), label: f.name }))]}
         onChange={(v) => onChange({ [track]: v })} />
-      <IconBtn icon="folder" label={t(track === 'audio' ? 'import.otherAudio' : 'import.otherVocal')} size="sm" onClick={() => onPick(track)} />
+      <IconBtn icon="folder" label={t(OTHER[track])} size="sm" onClick={() => onPick(track)} />
     </div>
   );
   return (
@@ -75,6 +80,8 @@ export function Tracks({ sound, audio, voices, onChange, onPick }: TracksProps) 
           </div>
         </>
       )}
+      {file('lyrics', t('library.lyrics'), lyrics)}
+      <OffsetField label={t('import.lyricsOffset')} value={sound.lyricsOffset} off={sound.lyrics === NONE} onChange={(lyricsOffset) => onChange({ lyricsOffset })} />
     </>
   );
 }

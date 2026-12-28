@@ -14,7 +14,7 @@ import { pluginsReset, setPlugins } from './plugins';
 let bridge: AgenticComplexBridge;
 const SHELL: MmdShell = { pending: null, onPick: vi.fn(), onImport: vi.fn(), sw: { phase: 'idle' }, onRetry: vi.fn(), onDismiss: vi.fn() };
 const DANCE: MmdEntry = {
-  id: 'mmd_a', title: '舞蹈甲', durationS: 12.5, bgm: { name: 'a.wav', offsetS: null }, vocal: null, stage: null, hasCamera: true, hasFace: false, project: null, role: null, createdAt: '',
+  id: 'mmd_a', title: '舞蹈甲', durationS: 12.5, bgm: { name: 'a.wav', offsetS: null }, vocal: null, stage: null, lyrics: null, hasCamera: true, hasFace: false, project: null, role: null, createdAt: '',
   failed: {},
 };
 const SAVED = { ok: true as const, action: { id: 'mmd_a', title: '舞蹈甲', format: 'vmd', durationS: 12.5, hasBgm: true, warnings: [] } };
@@ -58,7 +58,7 @@ describe('舞蹈 page', () => {
     const hide = vi.spyOn(bridge.avatar.preview, 'hide');
     await mount();
     await waitFor(() => expect(show).toHaveBeenLastCalledWith(expect.objectContaining({ action: 'mmd_a' })));
-    await act(async () => listeners.forEach((l) => l({ id: 'mmd_a', tS: 3, durationS: 12.5, paused: false })));
+    await act(async () => listeners.forEach((l) => l({ id: 'mmd_a', tS: 3, durationS: 12.5, paused: false, rate: 1, shiftS: 0 })));
     await waitFor(() => expect(hide).toHaveBeenCalled());
     expect(screen.getByRole('button', { name: '停止桌面播放' })).toBeTruthy();
   });
@@ -72,9 +72,9 @@ describe('舞蹈 page', () => {
     });
     const control = vi.spyOn(bridge.avatar, 'controlAction').mockResolvedValue();
     vi.spyOn(bridge.mmd, 'detail').mockResolvedValue({ ok: true, detail: { id: 'mmd_a', source: null, face: null, camera: { cuts: [3, 8], fovDeg: [12, 40] },
-      lanes: { bins: 1, mouth: null, loudness: null } } });
+      lanes: { bins: 1, mouth: null, loudness: null }, lyrics: null } });
     const offset = vi.spyOn(bridge.mmd, 'setMedia').mockResolvedValue(SAVED);
-    const at = (tS: number, paused = true) => act(async () => hear({ id: 'mmd_a', tS, durationS: 12.5, paused }));
+    const at = (tS: number, paused = true) => act(async () => hear({ id: 'mmd_a', tS, durationS: 12.5, paused, rate: 1, shiftS: 0 }));
     await mount();
     await at(4, false);
     await click(await screen.findByRole('button', { name: '进一帧（.）' }));
@@ -146,7 +146,7 @@ describe('舞蹈 page', () => {
     await mount();
     await waitFor(() => expect(show).toHaveBeenLastCalledWith(expect.objectContaining({ action: 'mmd_a' })));
     const before = show.mock.calls.length;
-    await click(await screen.findByRole('button', { name: '更换音频与场景' }));
+    await click(await screen.findByRole('button', { name: '更换配套文件' }));
     await click(screen.getByRole('button', { name: '选择其他音频' }));
     await click(screen.getByRole('button', { name: '保存' }));
     await waitFor(() => expect(given).toHaveBeenCalled());
@@ -189,8 +189,8 @@ describe('舞蹈 page', () => {
     const read = deferred<Awaited<ReturnType<typeof bridge.mmd.list>>>();
     list.mockReturnValue(read.promise);
     const volume = () => screen.getByRole<HTMLInputElement>('spinbutton', { name: '人声音量' });
-    await click(screen.getByRole('button', { name: '更换音频与场景' }));
-    const dialog = within(screen.getByRole('dialog', { name: '更换音频与场景' }));
+    await click(screen.getByRole('button', { name: '更换配套文件' }));
+    const dialog = within(screen.getByRole('dialog', { name: '更换配套文件' }));
     fireEvent.keyDown(dialog.getByRole('spinbutton', { name: '人声音量' }), { key: 'ArrowDown' });
     await click(dialog.getByRole('button', { name: '保存' }));
     await waitFor(() => expect(control.mock.calls.map(([c]) => c)).toEqual([{ op: 'seek', at: 7 }, { op: 'resume' }]));
@@ -208,6 +208,30 @@ describe('舞蹈 page', () => {
     expect(screen.getByText('场景读不出来，请重新选择').title).toBe('stage.acstage: not a zip');
     await act(async () => placed.forEach((cb) => cb(at)));
     expect(screen.queryByText('场景读不出来，请重新选择')).toBeNull();
+  });
+
+  it('shows the lyrics over the preview with the music, whose place, theirs and the switch move or hide them at once', async () => {
+    vi.mocked(bridge.mmd.list).mockResolvedValue({ ok: true, entries: [{ ...DANCE, bgm: { name: 'a.wav', offsetS: 2 }, vocal: { name: 'v.wav', offsetS: 2, volume: 1 }, lyrics: { name: 'a.lrc', offsetS: null, shown: true } }] });
+    vi.spyOn(bridge.mmd, 'detail').mockResolvedValue({ ok: true, detail: { id: 'mmd_a', source: null, face: null, camera: null, lanes: { bins: 1, mouth: null, loudness: null },
+      lyrics: [{ from: 3, to: 5, rows: [{ text: 'あ' }] }, { from: 5, to: 6, rows: [{ text: 'い' }] }] } });
+    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue(new DOMRect(400, 80, 360, 640));
+    const show = vi.spyOn(bridge.avatar.preview, 'show').mockResolvedValue(true);
+    const placed = new Set<(p: PreviewPosition | null) => void>();
+    vi.spyOn(bridge.avatar.preview, 'onPosition').mockImplementation((cb) => (placed.add(cb), () => void placed.delete(cb)));
+    const set = vi.spyOn(bridge.mmd, 'setMedia').mockResolvedValue(SAVED);
+    await mount();
+    const line = () => document.querySelector('[data-lyrics] > :not([data-out])')?.textContent;
+    const toggle = await screen.findByRole('switch', { name: '显示歌词' });
+    await waitFor(() => expect(show).toHaveBeenLastCalledWith(expect.objectContaining({ action: 'mmd_a' })));
+    await act(async () => placed.forEach((cb) => cb({ t: 2.98, duration: 12.5, playing: false, action: 'mmd_a' })));
+    await waitFor(() => expect(line()).toBe('あ'));
+    const shows = show.mock.calls.length, field = screen.getByRole('spinbutton', { name: '歌词偏移' });
+    await act(async () => void fireEvent.keyDown(field, { key: 'ArrowUp' }));
+    expect(line()).toBe('い');
+    await click(toggle);
+    expect(line()).toBeUndefined();
+    await waitFor(() => expect(set).toHaveBeenCalledWith('mmd_a', { bgm: { offsetS: 2 }, vocal: { offsetS: 2, volume: 1 }, lyrics: { offsetS: 0.05, shown: false } }));
+    expect(show.mock.calls.length, 'the sound is as it was').toBe(shows);
   });
 
   it('goes back to where it was when a second change comes before the preview shows the first', async () => {
@@ -242,8 +266,8 @@ describe('舞蹈 page', () => {
     await mount();
     const volume = await screen.findByRole('spinbutton', { name: '人声音量' });
     await act(async () => void (fireEvent.focus(volume), fireEvent.change(volume, { target: { value: '50' } }), fireEvent.blur(volume)));
-    await click(screen.getByRole('button', { name: '更换音频与场景' }));
-    const dialog = within(screen.getByRole('dialog', { name: '更换音频与场景' }));
+    await click(screen.getByRole('button', { name: '更换配套文件' }));
+    const dialog = within(screen.getByRole('dialog', { name: '更换配套文件' }));
     expect(dialog.getByRole<HTMLInputElement>('spinbutton', { name: '人声音量' }).value).toBe('50');
     fireEvent.change(dialog.getByRole('textbox', { name: '人声偏移' }), { target: { value: '2' } });
     await click(dialog.getByRole('button', { name: '保存' }));

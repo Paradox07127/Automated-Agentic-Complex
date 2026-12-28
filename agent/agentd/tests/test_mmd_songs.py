@@ -6,7 +6,7 @@ import unittest
 import zipfile
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from motion import mmd_songs
+from motion import lyrics, mmd_songs
 from motion.zip_import import Failure
 
 
@@ -172,6 +172,19 @@ class MmdSongsTests(unittest.TestCase):
         self.assertEqual({song["title"]: song["stages"][song["suggested"]["media"][0]["stage"]] for song in self.scan()["songs"]},
                          {name: dict(path=str(self.root), model=model, name=model.split("/")[-1]) for name, model in (("orange", "Pack/Halls/orange stage.pmx"), ("gift", "Pack/gift stage.pmx"))})
 
+    def test_the_lyrics_beside_a_dance_are_suggested_when_they_are_the_only_ones_or_have_its_name(self):
+        line = "[00:01.00]a"
+        def suggested(*names):
+            return {song["title"]: None if at is None else song["lyrics"][at]["name"] for song in self.scan(*names)["songs"] for at in [song["suggested"]["media"][0]["lyrics"]]}
+        self.put({"Song/dance.vmd": "body 200", "Song/orange.wav": "", "Song/words.lrc": line, "Song/plain.srt": "no times"})
+        self.assertEqual(suggested("Song"), {"Song": "words.lrc"}, "the only one that reads")
+        self.assertEqual(self.scan("Song")["ignored"], [dict(name="plain.srt", reason="bad_lyrics")])
+        self.put({"Song/other.lrc": line}); self.assertEqual(suggested("Song"), {"Song": None}, "which of two is the user's to say")
+        self.put({"Song/orange_romaji.lrc": line}); self.assertEqual(suggested("Song"), {"Song": "orange_romaji.lrc"}, "of the music's name")
+        self.put({"Song/orange.lrc": line}); self.assertEqual(suggested("Song"), {"Song": "orange.lrc"}, "the very name")
+        self.put({"Pack/gift.vmd": "body 90", "Pack/gift.wav": "", "Pack/motion2.vmd": "body 60", "Pack/moon.vmd": "body 70", "Pack/moon.mp3": "", "Pack/gift lyrics.ass": "Dialogue: 0,0:00:01.00,0:00:02.00,,,0,0,0,,a"})
+        self.assertEqual(suggested("Pack"), {"gift": "gift lyrics.ass", "motion2": None, "moon": None}, "of several songs, the one it speaks of")
+
     def test_an_archive_that_does_not_open_leaves_the_others(self):
         self.root.mkdir()
         with zipfile.ZipFile(self.root / "Gift.zip", "w") as archive: archive.writestr("gift.vmd", "body 100")
@@ -184,3 +197,58 @@ class MmdSongsTests(unittest.TestCase):
         self.put({"cut.vmd": "vmd_incomplete"})
         with self.assertRaises(Failure) as caught: self.scan("cut.vmd")
         self.assertEqual((caught.exception.reason, str(caught.exception)), ("vmd_incomplete", "cut.vmd"))
+
+
+class LyricsTests(unittest.TestCase):
+    """motion.lyrics reads a file as the lines the pages show."""
+
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory(); self.addCleanup(self.temp.cleanup)
+
+    def read(self, suffix, text, encoding="utf-8"):
+        path = Path(self.temp.name) / ("song" + suffix); path.write_bytes(text.encode(encoding))
+        return lyrics.read(path)
+
+    def test_a_plain_file_has_lines_that_last_until_the_next_and_a_translation_under_its_original(self):
+        found = self.read(".lrc", "[ti:Song]\r\n[offset:+500]\r\n[00:03.50][01:03.500]歌う\r\n[00:05]\r\n[00:08.5]end\r\n[00:03.50]sing\r\nno time\r\n")
+        self.assertEqual([(line["from"], line["to"], [row["text"] for row in line["rows"]]) for line in found],
+                         [(3, 4.5, ["歌う", "sing"]), (8, 63, ["end"]), (63, None, ["歌う"])])
+        self.assertFalse(any("words" in row for line in found for row in line["rows"]))
+
+    def test_the_words_of_an_enhanced_file_have_their_times_also_where_the_line_comes_again(self):
+        first, again, last = self.read(".lrc", "[00:10.00][01:10.00]<00:10.00>Hel<00:10.50>lo <00:11.00>you<00:11.40>\n[00:12.00]\n[02:00.00]<02:00.00>a <02:00.50>b")
+        self.assertEqual(first["rows"], [dict(text="Hello you", words=[[10, 10.5, "Hel"], [10.5, 11, "lo "], [11, 11.4, "you"]])])
+        self.assertEqual((again["from"], again["rows"][0]["words"][1]), (70, [70.5, 71, "lo "]))
+        self.assertEqual(last["rows"][0]["words"][-1], [120.5, 121.5, "b"], "nothing says when the last word ends")
+
+    def test_subtitles_give_their_times_and_text_without_markup(self):
+        self.assertEqual(self.read(".srt", "1\n00:00:01,500 --> 00:00:02,000\n<i>one</i>\n{\\an8}uno\n\n2\n00:01:00,000 --> 00:01:01,000 X1:0\n1 < 2\n"),
+                         [{"from": 1.5, "to": 2, "rows": [dict(text="one"), dict(text="uno")]}, {"from": 60, "to": 61, "rows": [dict(text="1 < 2")]}])
+
+    def test_styled_subtitles_give_their_text_and_karaoke_and_neither_drawings_nor_effect_pieces(self):
+        event = "%s: 0,0:00:%s,Default,,0,0,0,%s,%s"
+        found = self.read(".ass", "\n".join(["[V4+ Styles]", "Format: Name, Fontname", "Style: Default,Arial", "[Events]", "Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text",
+            event % ("Dialogue", "01.00,0:00:04.00", "", "{\\pos(1,2)}{\\k50\\1c&H00&}あ{note}{\\kf100}い, う\\Nえ"), event % ("Dialogue", "01.00,0:00:05.00", "", "sub{\\p1}m 0 0 l 9 9{\\p0}\\htitle"),
+            event % ("Dialogue", "01.00,0:00:05.00", "", "sub title"), event % ("Dialogue", "01.20,0:00:04.00", "fx", "{\\move(1,2,3,4)}あ"),
+            event % ("Comment", "06.00,0:00:07.00", "karaoke", "{\\K100}か"), event % ("Comment", "08.00,0:00:09.00", "", "said by nobody"), "Dialogue: 0,0:00:09"]))
+        self.assertEqual(found, [
+            {"from": 1, "to": 5, "rows": [dict(text="あい, う", words=[[1, 1.5, "あ"], [1.5, 2.5, "い, う"]]), dict(text="え", words=[[1.5, 2.5, "え"]]), dict(text="sub title")]},
+            {"from": 6, "to": 7, "rows": [dict(text="か", words=[[6, 7, "か"]])]}])
+
+    def test_lines_that_overlap_stay_apart_but_a_translation_a_moment_late_joins_its_original(self):
+        event = "Dialogue: 0,0:00:0%s,0:00:0%s,Default,,0,0,0,,%s"
+        found = self.read(".ass", "\n".join(event % line for line in (("1.00", "5.00", "one"), ("4.00", "8.05", "two"), ("4.02", "8.00", "zwei"), ("8.00", "9.00", "three"), ("9.00", "9.04", "four"), ("9.04", "9.90", "five"))))
+        self.assertEqual([(line["from"], line["to"], [row["text"] for row in line["rows"]]) for line in found],
+                         [(1, 5, ["one"]), (4, 8, ["two", "zwei"]), (8, 9, ["three"]), (9, 9.04, ["four"]), (9.04, 9.9, ["five"])])
+
+    def test_a_file_reads_in_the_encoding_it_was_written_in(self):
+        for text, encodings in (("夜に駆ける 沈むように", ("utf-8", "utf-8-sig", "utf-16", "utf-16-le", "utf-16-be", "shift_jis", "gb18030")),
+                                ("月亮代表我的心，轻轻的一个吻", ("utf-8", "utf-8-sig", "utf-16", "utf-16-le", "utf-16-be", "gb18030"))):
+            for encoding in encodings:
+                with self.subTest(text=text, encoding=encoding):
+                    self.assertEqual(self.read(".lrc", "[00:01.00]%s\n[00:02.00]%s" % (text, text), encoding)[0]["rows"], [dict(text=text)])
+
+    def test_a_file_without_a_timed_line_is_none(self):
+        for suffix in lyrics.FILES:
+            for text in ("", "words without times", "[ti:x]\n[00:01.00]\n"):
+                with self.subTest(suffix=suffix), self.assertRaisesRegex(ValueError, "^bad_lyrics"): self.read(suffix, text)

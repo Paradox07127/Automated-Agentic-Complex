@@ -53,7 +53,7 @@ describe('her wheel', () => {
       close: vi.spyOn(page.bridge.window, 'close') };
   }
   const writes = (request: { mock: { calls: unknown[][] } }) => request.mock.calls.filter(([method]) => method !== 'GET').map(([, path, body]) => [path, body]);
-  const dance = (id: string, title = id): MmdEntry => ({ id, title, durationS: 252, bgm: { name: 'a.wav', offsetS: null }, vocal: null, stage: null, hasCamera: true, hasFace: true, project: null, role: null, createdAt: '', failed: {} });
+  const dance = (id: string, title = id): MmdEntry => ({ id, title, durationS: 252, bgm: { name: 'a.wav', offsetS: null }, vocal: null, stage: null, lyrics: null, hasCamera: true, hasFace: true, project: null, role: null, createdAt: '', failed: {} });
 
   it('a greyed slot says why and runs nothing; a number runs its slot and closes the wheel', async () => {
     const { action, close, press, wheel } = await wheelOn({ capture: false });

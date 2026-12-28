@@ -105,7 +105,7 @@ function fixture(extra: Partial<OpsContext> = {}) {
         return f.tool(script, args, progress, signal);
       } },
     dances: new Dances({ config: { path: join(dir, 'config.json') }, catalog: join(library, 'current.json'),
-      limitBytes: () => 5e9, playing: () => [], log: (line) => { f.logged.push(line); },
+      limitBytes: () => 5e9, playing: () => [], onChange: () => {}, log: (line) => { f.logged.push(line); },
       runTool: async (script, args, progress, signal) => {
         f.tools.push([script, ...args]);
         return f.tool(script, args, progress, signal);
@@ -158,10 +158,10 @@ function scanned(root: string): ToolResult {
   return done({ ok: true, ignored: [], songs: [{ title: 'ダンス',
     bodies: ['A', 'B'].map((label) => ({ ...at(`${label}.vmd`), label, model: label, duration_s: 220, place_frame: -19, has_morph: true })),
     faces: [{ ...at('lip.vmd'), duration_s: 210, morphs: 5 }], cameras: [{ ...at('cam.vmd'), duration_s: 223, place_frame: null }],
-    audio: [at('inst.wav'), at('voice.wav')], stages: [{ ...at('hall.pmx'), model: 'hall.pmx' }], suggested: { body: 0, media: ['A', 'B'].map(() => ({ face: 0, camera: 0, stage: 0, audio: 0, vocal: 1, bgm_start_s: -0.633 })) } }] });
+    audio: [at('inst.wav'), at('voice.wav')], stages: [{ ...at('hall.pmx'), model: 'hall.pmx' }], lyrics: [at('song.lrc')], suggested: { body: 0, media: ['A', 'B'].map(() => ({ face: 0, camera: 0, stage: 0, audio: 0, vocal: 1, lyrics: 0, bgm_start_s: -0.633 })) } }] });
 }
-const PLAN = { songs: [{ song: 0, items: [{ body: 0, title: '-a', faces: [0], camera: 0, stage: 0, audio: 0, bgmStartS: -0.633, vocal: { audio: 1, offsetS: -1, volume: 0.8 } },
-  { body: 1, title: 'b', faces: [], camera: null, stage: null, audio: 0, bgmStartS: 0.5, vocal: null }], project: 'ダンス' }] };
+const PLAN = { songs: [{ song: 0, items: [{ body: 0, title: '-a', faces: [0], camera: 0, stage: 0, audio: 0, bgmStartS: -0.633, vocal: { audio: 1, offsetS: -1, volume: 0.8 }, lyrics: { file: 0, offsetS: 0.5 } },
+  { body: 1, title: 'b', faces: [], camera: null, stage: null, audio: 0, bgmStartS: 0.5, vocal: null, lyrics: null }], project: 'ダンス' }] };
 type Dance = { source: string; morph: string[]; camera: string | null; bgm: string; bgm_start: number; title: string; role: string };
 const planned = (args: string[]) => JSON.parse(readFileSync(arg(args, '--plan'), 'utf8')) as Dance[];
 
@@ -210,8 +210,8 @@ over('mmd.importScan imports each body with the chosen face, camera, music and o
   assert.deepEqual([reply.ok, reply.actions.map((a) => a.title)], [true, ['-a', 'b']]);
   assert.deepEqual(dances, [
     { label: 'A', title: '-a', morph: [join(unpacked, 'lip.vmd')], camera: join(unpacked, 'cam.vmd'), start: -0.633, vocal: join(unpacked, 'voice.wav'), vocal_start: -1, vocal_volume: 0.8,
-      stage: { path: join(unpacked, 'hall.pmx'), model: 'hall.pmx', name: 'hall.pmx' } },
-    { label: 'B', title: 'b', morph: [], camera: null, start: 0.5, vocal: null, vocal_start: null, vocal_volume: null, stage: null },
+      stage: { path: join(unpacked, 'hall.pmx'), model: 'hall.pmx', name: 'hall.pmx' }, lyrics: join(unpacked, 'song.lrc'), lyrics_start: 0.5 },
+    { label: 'B', title: 'b', morph: [], camera: null, start: 0.5, vocal: null, vocal_start: null, vocal_volume: null, stage: null, lyrics: null, lyrics_start: null },
   ].map(({ label, start, ...own }) => ({ ...own, source: join(unpacked, `${label}.vmd`), bgm: join(unpacked, 'inst.wav'), bgm_start: start, project: 'ダンス', role: label })));
   assert.deepEqual([f.restarts, f.switcher.held, existsSync(unpacked)], [[], false, false]);
   await settle();
@@ -221,7 +221,7 @@ over('mmd.importScan imports each body with the chosen face, camera, music and o
 
 over('mmd.setMedia changes what it names of the music and the vocal, with files only from its own panel', async (f) => {
   f.picks = ['/my songs/voice.wav'];
-  const { file, name } = await f.call('mmd.pickMedia') as { file: string; name: string };
+  const { file, name } = await f.call('mmd.pickMedia', 'audio') as { file: string; name: string };
   assert.equal(name, 'voice.wav');
   f.tool = () => done({ ok: true, id: 'mmd_a', title: 'a', duration_s: 1, has_bgm: true, warnings: [] });
   const ran: string[][] = [];
@@ -268,6 +268,40 @@ over('a stage picked anywhere is one of the song\'s to import with, and one of i
   assert.deepEqual(ran, [['--action=mmd_a', '--stage=/my stages', '--stage-model=Hall/hall.pmx'], ['--action=mmd_a', '--bgm-start=2', '--no-stage']]);
   assert.deepEqual(await f.call('mmd.setMedia', 'mmd_a', { stage: { file: '/etc/passwd' } }), { error: 'bad_args' });
   assert.equal((await f.call('mmd.pickStage', false) as Imported).reason, 'cancelled');
+});
+
+over('lyrics picked anywhere are one of the song\'s to import with, and those of their own panel, their place and whether they show change a dance\'s', async (f) => {
+  const tool = danceTool();
+  let dances: { lyrics: string }[] = [];
+  f.tool = (script, args) => {
+    if (args[0] === 'media') return done({ ok: true, id: 'mmd_a', title: 'a', duration_s: 1, has_bgm: true, warnings: [], stage_left_out: [] });
+    if (args[0] === 'import') dances = planned(args) as unknown as typeof dances;
+    return tool(script, args);
+  };
+  const { token } = await scan(f);
+  for (const _ of ['once', 'twice']) {
+    f.picks = ['/my songs/mine.srt'];
+    const reply = await f.call('mmd.pickScanFile', token, 0, 'lyrics') as { scan: { songs: { lyrics: { name: string }[] }[] }; at: number };
+    assert.deepEqual([reply.at, reply.scan.songs[0]!.lyrics.map((l) => l.name)], [1, ['song.lrc', 'mine.srt']]);
+  }
+  assert.deepEqual(f.asked.at(-1)!.extensions, ['lrc', 'srt', 'ass', 'ssa']);
+  const items = [{ ...PLAN.songs[0]!.items[0]!, lyrics: { file: 1, offsetS: null } }];
+  for (const lyrics of [{ file: 2, offsetS: null }, { file: 0, offsetS: '1' }, 1]) {
+    assert.equal((await f.call('mmd.importScan', { songs: [{ ...PLAN.songs[0]!, items: [{ ...items[0]!, lyrics }] }], token }) as Imported).reason, 'bad_args');
+  }
+  assert.equal((await f.call('mmd.importScan', { songs: [{ ...PLAN.songs[0]!, items }], token }) as Imported).ok, true);
+  assert.deepEqual(dances.map((d) => d.lyrics), ['/my songs/mine.srt']);
+
+  f.picks = ['/my songs/new.ass'];
+  const { file, name } = await f.call('mmd.pickMedia', 'lyrics') as { file: string; name: string };
+  assert.equal(name, 'new.ass');
+  const ran: string[][] = [];
+  for (const lyrics of [{ file, offsetS: -1 }, { shown: false }, { offsetS: 2, shown: true }, null]) {
+    assert.equal((await f.call('mmd.setMedia', 'mmd_a', { lyrics }) as Imported).ok, true);
+    ran.push(f.ran('media').at(-1)!.slice(5));
+  }
+  assert.deepEqual(ran, [['--lyrics=/my songs/new.ass', '--lyrics-start=-1'], ['--no-lyrics-shown'], ['--lyrics-start=2', '--lyrics-shown'], ['--no-lyrics']]);
+  for (const lyrics of [{ file: '/etc/passwd' }, { shown: 1 }, { volume: 1 }]) assert.deepEqual(await f.call('mmd.setMedia', 'mmd_a', { lyrics }), { error: 'bad_args' });
 });
 
 over('at start and at quit the files unpacked for a dance import that never came are deleted', async (f) => {
@@ -338,7 +372,7 @@ over('a picker opens where the last one of its kind picked, music in the dances\
 
 over('舞蹈 turned off while a dance panel is open runs no tool on what was picked', async (f) => {
   f.tool = danceTool();
-  for (const [op, ...args] of [['mmd.scan', { folder: false }], ['mmd.pickMedia'], ['mmd.pickStage', false], ['mmd.pickScanAudio', 0], ['mmd.pickScanStage', 0, false]]) {
+  for (const [op, ...args] of [['mmd.scan', { folder: false }], ['mmd.pickMedia', 'audio'], ['mmd.pickStage', false], ['mmd.pickScanFile', 0, 'audio'], ['mmd.pickScanStage', 0, false]]) {
     writeFileSync(join(f.dir, 'config.json'), '{}');
     f.whilePicking = () => {};
     const { token } = await scan(f);

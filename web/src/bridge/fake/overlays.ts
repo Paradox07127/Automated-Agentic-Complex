@@ -3,6 +3,7 @@ import type { CameraOps, CameraOverlayState, CameraValue, DanceBarState, DanceOp
 import type { CardsOps, CardsSeat } from '../cards';
 import type { AnnotateOps, AnnotateOverlayState, Region } from '../desktop';
 import type { GrantGuideState } from '../../../../protocol/ui-bridge/shell.mts';
+import { SONG } from './imports';
 import { clamp } from '../../../../protocol/ui-bridge/values.mts';
 
 /** Her frame on a 960×640 page. */
@@ -35,7 +36,7 @@ const ANNOTATE_DEMO: AnnotateOverlayState = {
 
 const done = async (): Promise<void> => {};
 
-const DANCE_DEMO: DanceBarState = { id: 'mmd_honeymoon', title: '蜜月アン・ドゥ・トロワ', previous: true, next: true, volume: 0.8, near: true };
+const DANCE_DEMO: DanceBarState = { id: 'mmd_honeymoon', title: '蜜月アン・ドゥ・トロワ', previous: true, next: true, lyrics: { lines: SONG, offsetS: 0 }, bar: true, volume: 0.8, near: true };
 export const fakeDance: DanceOps = { onState: (cb) => (cb(DANCE_DEMO), () => {}), setVolume: done };
 
 export const fakeAnnotate: AnnotateOps = { onState: (cb) => (cb(ANNOTATE_DEMO), () => {}), dismiss: done };

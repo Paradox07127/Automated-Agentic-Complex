@@ -5,7 +5,7 @@ import { Pop } from '../../ui/game';
 import i18next from '../../i18n';
 import { length } from './Library';
 import { MMD_IGNORED_REASON } from './labels';
-import { hasVocal, NONE, offsetOf, soundFault, StagePick, Tracks, type Sound } from './Tracks';
+import { hasVocal, NONE, offsetOf, soundFault, StagePick, Tracks, type Sound, type Track } from './Tracks';
 import type { MmdImportPlan, MmdScan, MmdSong } from '../../../../protocol/ui-bridge/motion.mts';
 import styles from './ImportDialog.module.css';
 
@@ -55,7 +55,8 @@ const draftOf = (song: MmdSong): Draft => {
     on: !long, title: song.title, bodies: long ? [] : [s.body],
     media: s.media.map((m) => {
       const offset = String(m.bgmStartS ?? '');
-      return { faces: m.face === null ? [] : [m.face], camera: choice(m.camera), stage: choice(m.stage), audio: choice(m.audio), offset, apart: m.vocal !== null, voice: choice(m.vocal), voiceOffset: offset, volume: 1 };
+      return { faces: m.face === null ? [] : [m.face], camera: choice(m.camera), stage: choice(m.stage), audio: choice(m.audio), offset, apart: m.vocal !== null, voice: choice(m.vocal), voiceOffset: offset, volume: 1,
+        lyrics: choice(m.lyrics), lyricsOffset: '' };
     }),
   };
 };
@@ -74,9 +75,10 @@ const mediaWith = (all: Media[], at: number, to: Partial<Media>): Media[] => {
 };
 
 const itemsOf = (song: MmdSong, d: Draft) => d.bodies.map((body) => {
-  const media = d.media[body]!, { faces, camera, stage, audio, offset, voice, voiceOffset, volume } = media;
+  const media = d.media[body]!, { faces, camera, stage, audio, offset, voice, voiceOffset, volume, lyrics, lyricsOffset } = media;
   return { body, title: itemTitle(d.title, song, body), faces, camera: index(camera), stage: index(stage), audio: index(audio), bgmStartS: audio === NONE ? null : offsetOf(offset)!,
-    vocal: hasVocal(media) ? { audio: index(voice)!, offsetS: offsetOf(voiceOffset)!, volume } : null };
+    vocal: hasVocal(media) ? { audio: index(voice)!, offsetS: offsetOf(voiceOffset)!, volume } : null,
+    lyrics: lyrics === NONE ? null : { file: index(lyrics)!, offsetS: offsetOf(lyricsOffset)! } };
 });
 
 /** Why the song cannot be imported as chosen. */
@@ -90,13 +92,13 @@ interface ImportDialogProps {
   scan: MmdScan;
   onImport: (plan: MmdImportPlan) => void;
   onCancel: () => void;
-  /** Adds music from anywhere to the `audio` of song `song`; the index of it there, null when none was added. */
-  onPickAudio: (song: number) => Promise<number | null>;
+  /** Adds a file from anywhere to the `audio` or `lyrics` of song `song`; the index of it there, null when none was added. */
+  onPickFile: (song: number, kind: 'audio' | 'lyrics') => Promise<number | null>;
   /** The same for the `stages` of song `song`. */
   onPickStage: (song: number, folder: boolean) => Promise<number | null>;
 }
 
-export function ImportDialog({ token, scan, onImport, onCancel, onPickAudio, onPickStage }: ImportDialogProps) {
+export function ImportDialog({ token, scan, onImport, onCancel, onPickFile, onPickStage }: ImportDialogProps) {
   const { t } = useTranslation(['mmd', 'common', 'features']);
   const [drafts, setDrafts] = useState(() => scan.songs.map(draftOf));
   const [shown, setShown] = useState(0);
@@ -124,7 +126,7 @@ export function ImportDialog({ token, scan, onImport, onCancel, onPickAudio, onP
       draft={drafts[at]!}
       onChange={(to) => change(at, to)}
       onMedia={(dancer, to) => changeMedia(at, dancer, to)}
-      onPickAudio={(dancer, track) => void onPickAudio(at).then((i) => i !== null && changeMedia(at, dancer, { [track]: String(i) }))}
+      onPickTrack={(dancer, track) => void onPickFile(at, track === 'lyrics' ? track : 'audio').then((i) => i !== null && changeMedia(at, dancer, { [track]: String(i) }))}
       onPickStage={(dancer, folder) => void onPickStage(at, folder).then((i) => i !== null && changeMedia(at, dancer, { stage: String(i) }))}
     />
   );
@@ -171,7 +173,7 @@ export function ImportDialog({ token, scan, onImport, onCancel, onPickAudio, onP
                 {scan.songs.map((song, i) => {
                   const d = drafts[i]!, off = !open.includes(i);
                   const first = d.bodies[0] ?? song.suggested.body, body = song.bodies[first]!, media = d.media[first]!;
-                  const has = [media.camera !== NONE && t('library.camera'), media.stage !== NONE && t('library.stage'), media.audio !== NONE && t('library.music'), (media.faces.length > 0 || body.hasMorph) && t('library.lipSync')].filter(Boolean);
+                  const has = [media.camera !== NONE && t('library.camera'), media.stage !== NONE && t('library.stage'), media.audio !== NONE && t('library.music'), media.lyrics !== NONE && t('library.lyrics'), (media.faces.length > 0 || body.hasMorph) && t('library.lipSync')].filter(Boolean);
                   return (
                     <li key={i} className={styles.songRow} data-mmd-song={i} data-shown={shown === i || undefined} data-tone={off ? 'danger' : undefined}>
                       <input type="checkbox" className={styles.box} aria-label={d.title} checked={d.on} disabled={off} onChange={(e) => change(i, { on: e.currentTarget.checked })} />
@@ -212,11 +214,11 @@ interface SongFormProps {
   draft: Draft;
   onChange: (to: Partial<Draft>) => void;
   onMedia: (dancer: number, to: Partial<Media>) => void;
-  onPickAudio: (dancer: number, track: 'audio' | 'voice') => void;
+  onPickTrack: (dancer: number, track: Track) => void;
   onPickStage: (dancer: number, folder: boolean) => void;
 }
 
-function SongForm({ song, draft, onChange, onMedia, onPickAudio, onPickStage }: SongFormProps) {
+function SongForm({ song, draft, onChange, onMedia, onPickTrack, onPickStage }: SongFormProps) {
   const { t } = useTranslation('mmd');
   const longId = useId(), songId = useId();
   const [picked, setPicked] = useState<number | null>(null);
@@ -287,7 +289,7 @@ function SongForm({ song, draft, onChange, onMedia, onPickAudio, onPickStage }: 
         )}
         <Select label={t('library.camera')} prefix={t('library.camera')} value={media.camera} options={options(song.cameras)} onChange={(camera) => set({ camera })} />
         <StagePick value={media.stage} stages={song.stages} onChange={(stage) => set({ stage })} onPick={(folder) => onPickStage(dancer, folder)} />
-        <Tracks sound={media} audio={song.audio} voices={song.audio} onChange={set} onPick={(track) => onPickAudio(dancer, track)} />
+        <Tracks sound={media} audio={song.audio} voices={song.audio} lyrics={song.lyrics} onChange={set} onPick={(track) => onPickTrack(dancer, track)} />
       </div>
     </>
   );

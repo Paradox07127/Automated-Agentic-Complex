@@ -16,7 +16,7 @@ it('a click on the bar seeks there; a drag seeks once, where it is let go', () =
   // The bar: 200 px wide from x 100.
   vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue(new DOMRect(100, 0, 200, 8));
   const onControl = vi.fn();
-  render(<Transport progress={{ id: 'mmd_a', tS: 10, durationS: 100, paused: false }} onControl={onControl} />);
+  render(<Transport progress={{ id: 'mmd_a', tS: 10, durationS: 100, paused: false, rate: 1, shiftS: 0 }} onControl={onControl} />);
   const bar = screen.getByRole('slider', { name: '播放进度' });
   fireEvent.pointerDown(bar, { clientX: 150, pointerId: 1, button: 0 });
   fireEvent.pointerUp(bar, { clientX: 150, pointerId: 1, button: 0 });
@@ -39,7 +39,7 @@ it('the character page shows the player of a motion on the desktop while she rep
   render(<OperatorPage />, { wrapper: WithQuery });
   await act(async () => void fireEvent.click(screen.getByRole('grid', { name: '全部动作' }).querySelector('[data-motion="nod"] button')!));
   await act(async () => void fireEvent.click(screen.getByRole('button', { name: /桌面预览/ })));
-  await push({ id: 'nod', tS: 0.5, durationS: 1.2, paused: true });
+  await push({ id: 'nod', tS: 0.5, durationS: 1.2, paused: true, rate: 1, shiftS: 0 });
   await act(async () => void fireEvent.click(within(player()!).getByRole('button', { name: '继续' })));
   expect(control).toHaveBeenCalledWith({ op: 'resume' });
   await push(null);

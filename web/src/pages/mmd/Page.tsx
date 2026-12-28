@@ -35,6 +35,7 @@ import { currentOf, RUNTIME_DOWN, useHostCharacter, useMmdBakes } from '../../fe
 import { importStageLabel, useImportState } from '../../features/character/useImportState';
 import { useLivePreview } from '../../features/character/usePreview';
 import { ImportDialog } from './ImportDialog';
+import { Lyrics } from '../../features/character/Lyrics';
 import { Inspector } from './Inspector';
 import { found, Library, notPlayable } from './Library';
 import { MediaDialog } from './MediaDialog';
@@ -236,6 +237,7 @@ export function MmdPage({ shell }: { shell: MmdShell }) {
     if (mixed) replay();
     return refresh();
   });
+  const sung = sound.value?.lyrics;
   const setlist = useSetlist(current, playableIds, dance && !offline && !switching, sound.saved);
   const listOff = playOff ?? setlist.off;
   // The setlist's own speed while it plays the dance shown.
@@ -368,6 +370,7 @@ export function MmdPage({ shell }: { shell: MmdShell }) {
               why={ch ? (offline ? t('page.processDown') : switching ? t('page.switching') : null) : null}
               desk={desk}
               stageError={stageError}
+              lyrics={sung?.shown && detailQ.data?.lyrics ? { lines: detailQ.data.lyrics, offsetS: (sound.value?.bgm?.offsetS ?? 0) + sung.offsetS, rate: modes.speed } : null}
               failure={failedSwitch ? { text: t('page.switchFailed', { name: failedSwitch.target.name, reason: failedSwitch.reason }), onRetry: shell.onRetry, onDismiss: shell.onDismiss } : null}
             />
             {picked && (
@@ -456,7 +459,7 @@ export function MmdPage({ shell }: { shell: MmdShell }) {
                           sound={sound}
                           editOff={editOff}
                           // The list may not have the last change yet.
-                          onMedia={() => setMedia(e.bgm && sound.value ? { ...e, bgm: { ...e.bgm, offsetS: sound.value.offsetS }, vocal: e.vocal && { ...e.vocal, ...sound.value.vocal } } : e)}
+                          onMedia={() => setMedia({ ...e, bgm: e.bgm && { ...e.bgm, ...sound.value?.bgm }, vocal: e.vocal && { ...e.vocal, ...sound.value?.vocal }, lyrics: e.lyrics && { ...e.lyrics, ...sound.value?.lyrics } })}
                           onRename={() => setEdit({ kind: 'rename', id: e.id, title: e.title })}
                           onRemove={() => setEdit({ kind: 'remove', id: e.id })}
                         />
@@ -476,7 +479,7 @@ export function MmdPage({ shell }: { shell: MmdShell }) {
       )}
       <Rail value="mmd" onGo={goTo} onCurrent={() => setDrawer((d) => !d)} />
       {edit && <MotionEditDialog edit={edit} removeNote={t('page.removeNote')} onEdit={setEdit} library={edits} />}
-      {mmdImport.pending && <ImportDialog key={mmdImport.pending.token} token={mmdImport.pending.token} scan={mmdImport.pending.scan} onImport={mmdImport.confirm} onCancel={mmdImport.cancel} onPickAudio={mmdImport.pickAudio} onPickStage={mmdImport.pickScanStage} />}
+      {mmdImport.pending && <ImportDialog key={mmdImport.pending.token} token={mmdImport.pending.token} scan={mmdImport.pending.scan} onImport={mmdImport.confirm} onCancel={mmdImport.cancel} onPickFile={mmdImport.pickFile} onPickStage={mmdImport.pickScanStage} />}
       {media && (
         <MediaDialog
           entry={media}
@@ -499,6 +502,13 @@ function DeskTimeline(p: Omit<ComponentProps<typeof Timeline>, 'desk' | 'onContr
   return <Timeline {...p} desk={transport.progress?.id === p.entry.id ? transport.progress : null} onControl={transport.control} />;
 }
 
+/** The lyrics where the stage's preview has the dance `action`. */
+function StageLyrics({ action, ...lyrics }: Omit<ComponentProps<typeof Lyrics>, 'at'> & { action: string }) {
+  const [at, setAt] = useState<ComponentProps<typeof Lyrics>['at']>(null);
+  useEffect(() => getBridge().avatar.preview.onPosition((p) => setAt(p && p.action === action ? { t: p.t, paused: !p.playing } : null)), [action]);
+  return <Lyrics {...lyrics} at={at} />;
+}
+
 interface StageProps {
   character: string;
   /** The dance to preview; absent plays her idle. */
@@ -514,6 +524,8 @@ interface StageProps {
   desk: boolean;
   /** Why what stands behind her does not show, as the renderer says it. */
   stageError: string | undefined;
+  /** Those of `action` to show over its preview. */
+  lyrics: Omit<ComponentProps<typeof Lyrics>, 'at'> | null;
   failure: { text: string; onRetry: () => void; onDismiss: () => void } | null;
 }
 
@@ -541,6 +553,11 @@ function Stage(p: StageProps) {
       {(p.making ?? preview.progress) != null && (
         <div className={styles.load}>
           <LoadBar fraction={p.making ?? preview.progress!} />
+        </div>
+      )}
+      {p.action && p.lyrics && !p.why && (
+        <div className={styles.lyrics} data-theme="dark">
+          <StageLyrics action={p.action} {...p.lyrics} />
         </div>
       )}
       {on && !p.desk && inspect.moved && (

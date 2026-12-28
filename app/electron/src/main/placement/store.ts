@@ -73,11 +73,11 @@ export function forgetRemovedCharacter(supportDir: string, installed: readonly s
 }
 
 /** What a window that picks files is for; each kind opens where its last one picked. */
-export type PickKind = 'character' | 'dance' | 'music' | 'stage' | 'mod' | 'video' | 'model' | 'program' | 'scope' | 'plugin' | 'workspace';
+export type PickKind = 'character' | 'dance' | 'music' | 'stage' | 'lyrics' | 'mod' | 'video' | 'model' | 'program' | 'scope' | 'plugin' | 'workspace';
 
-/** Where the window of `kind` opens: its last folder, for music and stages the dances' before their first; undefined when it is gone. */
+/** Where the window of `kind` opens: its last folder, for music, stages and lyrics the dances' before their first; undefined when it is gone. */
 export function pickFolder(supportDir: string, kind: PickKind): string | undefined {
-  const folders = asObject(readState(supportDir).pick_folders), last = folders?.[kind] ?? (kind === 'music' || kind === 'stage' ? folders?.dance : undefined);
+  const folders = asObject(readState(supportDir).pick_folders), last = folders?.[kind] ?? (kind === 'music' || kind === 'stage' || kind === 'lyrics' ? folders?.dance : undefined);
   return typeof last === 'string' && existsSync(last) ? last : undefined;
 }
 

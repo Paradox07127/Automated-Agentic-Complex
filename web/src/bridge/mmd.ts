@@ -1,5 +1,5 @@
 // `mmd.*` types: the MMD library every character shares, re-exported by protocol.ts.
-import type { ImportState, MmdBake, MmdImportPlan, MmdMedia, MmdScan } from '../../../protocol/ui-bridge/motion.mts';
+import type { ImportState, LyricLine, MmdBake, MmdImportPlan, MmdMedia, MmdScan } from '../../../protocol/ui-bridge/motion.mts';
 import type { ImportedMotion, Unsubscribe } from './protocol';
 
 /** A dance in the MMD library every character shares; `failed` has dance_tool's code of why it cannot be played, by the character it failed for.
@@ -13,6 +13,8 @@ export interface MmdEntry {
   vocal: { name: string; offsetS: number | null; volume: number } | null;
   /** What stands behind her; null for none. */
   stage: { name: string } | null;
+  /** What is sung, `offsetS` seconds earlier than its file has it; `shown` is the user's choice. */
+  lyrics: { name: string; offsetS: number | null; shown: boolean } | null;
   hasCamera: boolean;
   hasFace: boolean;
   project: string | null;
@@ -32,8 +34,8 @@ type MmdScanResult = { ok: true; token: string; scan: MmdScan } | { ok: false; r
 type MmdImportScanResult = { ok: true; actions: ImportedMotion[]; failed: { title: string; reason: string; detail: string }[]; left: number }
   | { ok: false; reason: string; detail?: string };
 
-/** The pending scan with the picked music in the song's `audio`, `audio` the index of it there. `scan_gone`: the scan was dropped. */
-type MmdPickAudioResult = { ok: true; scan: MmdScan; audio: number } | { ok: false; reason: string; detail?: string };
+/** The pending scan with the picked file in the song's `audio` or `lyrics`, `at` the index of it there. `scan_gone`: the scan was dropped. */
+type MmdPickScanFileResult = { ok: true; scan: MmdScan; at: number } | { ok: false; reason: string; detail?: string };
 
 /** The pending scan with the picked stages in the song's `stages`, `stage` the index of the one to choose. `no_stage`: nothing picked is a stage. */
 type MmdPickScanStageResult = { ok: true; scan: MmdScan; stage: number } | { ok: false; reason: string; detail?: string };
@@ -50,6 +52,7 @@ export interface MmdDetail {
   /** `bins` equal slices of the dance; each value 0–1. mouth: the largest mouth control weight in the slice; loudness: the RMS
    *  of what is heard in the slice over the loudest slice. null without a face clip / without music. */
   lanes: { bins: number; mouth: number[] | null; loudness: number[] | null };
+  lyrics: LyricLine[] | null;
 }
 
 /** `unknown_action`: no such dance; else why it cannot be made for her. */
@@ -88,15 +91,15 @@ export interface MmdOps {
   stopImport(): Promise<void>;
   /** Deletes the scan's unpacked files; nothing for another token. */
   dropScan(token: string): Promise<void>;
-  /** Asks for music anywhere for the song `song` of the scan `token` and adds it to its `audio` once; `reason`: `cancelled` or `scan_gone`. */
-  pickScanAudio(token: string, song: number): Promise<MmdPickAudioResult>;
+  /** Asks for music or lyrics anywhere for the song `song` of the scan `token` and adds the file to its `audio` or `lyrics` once; `reason`: `cancelled` or `scan_gone`. */
+  pickScanFile(token: string, song: number, kind: 'audio' | 'lyrics'): Promise<MmdPickScanFileResult>;
   /** Asks for a stage anywhere, a PMX file, ZIP or folder (`folder` as in `scan`), for the song `song` of the scan `token`. */
   pickScanStage(token: string, song: number, folder: boolean): Promise<MmdPickScanStageResult>;
-  /** Asks for music anywhere, for `setMedia`; `file` stands for it there. `reason`: `cancelled`. */
-  pickMedia(): Promise<MmdPickMediaResult>;
+  /** Asks for music or lyrics anywhere, for `setMedia`; `file` stands for it there. `reason`: `cancelled`. */
+  pickMedia(kind: 'audio' | 'lyrics'): Promise<MmdPickMediaResult>;
   /** `pickScanStage` for `setMedia`: the stages in what was picked, the one to choose first. */
   pickStage(folder: boolean): Promise<MmdPickStageResult>;
-  /** Changes the music, the vocal and the stage of the dance `id`, its id kept: other files, or how many seconds of each come before the dance. What
+  /** Changes the music, the vocal, the stage and the lyrics of the dance `id`, its id kept: other files, or how many seconds of each come before the dance. What
    *  plays it goes on as it is. */
   setMedia(id: string, media: MmdMedia): Promise<MmdMediaResult>;
   rename(id: string, title: string): Promise<{ ok: true; title: string } | { ok: false; reason: string; detail?: string }>;

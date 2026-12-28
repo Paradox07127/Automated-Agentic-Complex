@@ -27,7 +27,7 @@ export type AvatarHost = Pick<HostLink, 'hello' | 'hidden' | 'currentCharacter' 
   | 'saveMotionEdits' | 'saveSwitches' | 'playChain' | 'on' | 'controlAction' | 'actionProgress' | 'livePlays' | 'linked'>;
 
 /** protocol.ts `ActionProgress`. */
-const progressJson = (p: ActionProgress | null) => (p === null ? null : { id: p.id, tS: p.t, durationS: p.duration, paused: p.paused });
+const progressJson = (p: ActionProgress | null) => (p === null ? null : { id: p.id, tS: p.t, durationS: p.duration, paused: p.paused, rate: p.rate, shiftS: p.shift });
 /** Metrics.avatarScale. */
 const SCALES = { min: 0.5, max: 2 };
 /** A renderer without `actions`. */

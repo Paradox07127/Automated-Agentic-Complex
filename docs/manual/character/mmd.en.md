@@ -22,6 +22,7 @@ The switch is in [Features › Dance](app:features/plugins.dance). The Operator 
 | Music | The whole song or its backing track. WAV, MP3, M4A, AAC, FLAC, AIF and AIFF are supported | Optional |
 | Vocal | A file with the singing only, in the same formats. The app doesn't take the vocal out of a whole song | Optional |
 | Stage `.pmx` | The stage behind her, in one folder or ZIP with its pictures | Optional |
+| Lyrics `.lrc`, `.srt`, `.ass`, `.ssa` | Lyrics that show line by line with the music; a line and its translation show together | Optional |
 
 You can choose files, a whole folder, or a ZIP. `.pmx` models of people aren't used; she dances with her own body.
 
@@ -33,7 +34,8 @@ You can choose files, a whole folder, or a ZIP. `.pmx` models of people aren't u
 4. When the music doesn't match the motion, fill in "Music Offset": a positive number skips that many seconds at the start of the music, a negative number starts the music that many seconds later.
 5. To have her dance on a stage, choose the "Stage". When the files hold just one, the app chooses it for you; click the folder icon next to it to choose another `.pmx` file, folder or ZIP. A stage that can't be read is left out, and the dance still works.
 6. When the backing track and the singing are two files, tick "Vocal in a separate file" and choose the "Vocal". It has a "Vocal Offset" and a "Vocal Volume" of its own; the offset works as the music's does, and 100% is as loud as the file. When the file names say which is the backing track (off vocal, inst) and which the vocal, the app ticks and chooses for you.
-7. Click "Import".
+7. To see the lyrics while she dances, choose the "Lyrics". Their second 0 is the start of the music file, so they move with "Music Offset". If they are still early or late, change "Lyrics Offset".
+8. Click "Import".
 
 You can also drag the `.vmd` files, along with the music, onto her on the desktop. For ZIPs and folders, use "Import MMD…". Import BVH and other motion files in [Operator › Motions](app:character/motion).
 
@@ -62,6 +64,8 @@ After an import, the new dances get ready in the background for your current Ope
 
 A dance with a stage shows it behind her in the preview and on the full screen, not in place.
 
+A dance with lyrics shows them at the bottom of the preview and, on the desktop, at the bottom of the screen she dances on, where clicks pass through them. When the file has a time for each word, the words change colour as they are sung. To hide them, open the dance and turn off "Show Lyrics". The fonts, colours, positions and animations of an `.ass` or `.ssa` file with effects aren't shown, only its words and times are used.
+
 She can dance without this page open too: right-click her, choose "Motions › Dances", and pick one; or choose "Play Setlist" ("Continue Setlist" when the last show stopped partway). Up to 7 dances are listed there, with the ones in the setlist first.
 
 ### Move the camera while she dances
@@ -79,13 +83,13 @@ This works on a dance's own camera too, whose moves go on as usual. It lasts unt
 
 ### The player bar on the desktop
 
-While she dances on the desktop, a player bar sits at the bottom of the screen: pause, jump, change the volume or stop, and with several dances in a row, go to the previous or the next one. It shows for a few seconds at the start and then fades. Rest the pointer on her or on the bar's place to bring it back; it fades 2 seconds after the pointer leaves, and stays while the dance is paused. Click the speaker for an upright volume slider, and click elsewhere to close it. To do without it, turn off "Dance Player Bar" in [Settings › Desktop](app:settings/desktop/beh.danceBar).
+While she dances on the desktop, a player bar sits at the bottom of the screen: pause, jump, change the volume or stop, and with several dances in a row, go to the previous or the next one. It shows for a few seconds at the start and then fades. Rest the pointer on her or on the bar's place to bring it back; it fades 2 seconds after the pointer leaves, and stays while the dance is paused. Click the speaker for an upright volume slider, and click elsewhere to close it. To do without it, turn off "Dance Player Bar" in [Settings › Desktop](app:settings/desktop/beh.danceBar); the lyrics stay.
 
 **To stop**: click "Stop Dancing" at the right of the player bar, click "Stop on Desktop" on this page, or click "Stop Motion" in the [Quick Wheel](../her/wheel.en.md).
 
 ## What's in the Dance Library
 
-![Dance page: on the right, the Dance Library and her setlist, with Change Audio or Stage, Rename and Delete open under the selected dance; on the left, the preview, the timeline and Play on Desktop](../../images/dance-page.webp)
+![Dance page: on the right, the Dance Library and her setlist, with Change Files, Rename and Delete open under the selected dance; on the left, the preview, the timeline and Play on Desktop](../../images/dance-page.webp)
 
 Dances are shared by all Operators, and you can keep as many as you like. When there are many, use the search box. A dance she can't do says why on its line.
 
@@ -93,7 +97,7 @@ Open a dance to see how she blinks, a music offset you can change (with a separa
 
 | Button | Effect |
 | --- | --- |
-| Change Audio or Stage | Use another piece of music, or add, change or take off a separate vocal or a stage, then click "Save". Set "Audio" or "Stage" to "None" for none |
+| Change Files | Use another piece of music, or add, change or take off a separate vocal, a stage or lyrics, then click "Save". Set "Audio", "Stage" or "Lyrics" to "None" for none |
 | Rename | 1 to 64 characters |
 | Delete… | Deletes it from all Operators |
 
@@ -161,7 +165,8 @@ Everything resumes by itself when she finishes. The same goes for [following a v
 | No body motion | The files hold only camera, lip sync or music. Choose the body motion `.vmd` with them |
 | The music can’t be opened | The music file is broken. Choose another, or set "Audio" to "None" to import the motion first and add music later |
 | The system component that decodes music is missing | Only on some Windows computers. Install the Media Feature Pack under Optional features, restart and try again |
-| Can’t read the stage | The stage's file is broken or did not finish downloading. Click "Change Audio or Stage" to choose another, or set "Stage" to "None" |
+| Can’t read the stage | The stage's file is broken or did not finish downloading. Click "Change Files" to choose another, or set "Stage" to "None" |
+| Can’t read these lyrics, or they have no times | The file is broken, or it has the words without times. Choose an LRC, SRT or ASS file with times |
 | There is no stage model (PMX) here | The files hold no stage, or only a model of a person. Unpack RAR and 7z archives first |
 | The ZIP has a password | Unpack it first, then import the folder |
 | Not enough disk space | Free some space, then import again |
@@ -170,8 +175,8 @@ Everything resumes by itself when she finishes. The same goes for [following a v
 | The archive can’t be read or has unsafe paths | Unpack it first, then import the folder |
 | This motion is already imported | It is already in the Dance Library. Search for its name |
 
-**Motion but no sound**: see whether this dance says "No Music". If so, click "Change Audio or Stage" to add it.
+**Motion but no sound**: see whether this dance says "No Music". If so, click "Change Files" to add it.
 
-**Parts of the stage are a plain colour**: a picture is missing or can't be read. After you import or change a stage, the top of the page lists which ones. Pictures in DDS or WebP format can't be drawn. If one is missing, put it back into the stage's folder, click "Change Audio or Stage" and choose the stage again, this time the whole folder or ZIP rather than only the `.pmx`. A stage's effects, lights and moving parts aren't shown either.
+**Parts of the stage are a plain colour**: a picture is missing or can't be read. After you import or change a stage, the top of the page lists which ones. Pictures in DDS or WebP format can't be drawn. If one is missing, put it back into the stage's folder, click "Change Files" and choose the stage again, this time the whole folder or ZIP rather than only the `.pmx`. A stage's effects, lights and moving parts aren't shown either.
 
 **The Dance feature was turned off**: a dance in progress stops. The Dance Library is kept, and works again when you turn the feature back on.

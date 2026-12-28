@@ -2,7 +2,7 @@
 // the library's bake after a switch, and the progress of a running import.
 import { hashQuery } from '../../ui/pageQuery';
 import type { AvatarAction, AgenticComplexBridge, ImportedMotion, MmdEntry } from '../protocol';
-import { IMPORT_IDLE, type ImportStage, type ImportState, type MmdScan, type MmdSong } from '../../../../protocol/ui-bridge/motion.mts';
+import { IMPORT_IDLE, type ImportStage, type ImportState, type LyricLine, type MmdScan, type MmdSong } from '../../../../protocol/ui-bridge/motion.mts';
 
 const ROOT = '/tmp/agentic-complex-mmd-scan/scan';
 
@@ -19,7 +19,8 @@ const sampleSong = (): MmdSong => ({
   cameras: [{ path: `${ROOT}/camera_v1.0.vmd`, name: 'camera_v1.0.vmd', durationS: 223, placeFrame: null }],
   stages: [{ path: `${ROOT}/サンプルステージ.pmx`, model: 'サンプルステージ.pmx', name: 'サンプルステージ.pmx' }],
   audio: ['サンプルダンス_inst.wav', 'サンプルダンス_vocal.wav'].map((name) => ({ path: `${ROOT}/${name}`, name })),
-  suggested: { body: 0, media: [0, 1].map(() => ({ face: null, camera: 0, stage: 0, audio: 0, vocal: 1, bgmStartS: -0.633 })) },
+  lyrics: [{ path: `${ROOT}/サンプルダンス.lrc`, name: 'サンプルダンス.lrc' }],
+  suggested: { body: 0, media: [0, 1].map(() => ({ face: null, camera: 0, stage: 0, audio: 0, vocal: 1, lyrics: 0, bgmStartS: -0.633 })) },
 });
 
 /** A folder of `n` songs, each a file or two; the second one's body is too long. */
@@ -29,9 +30,17 @@ const sampleSongs = (n: number): MmdSong[] => Array.from({ length: n }, (_, i) =
   faces: [],
   cameras: i % 2 === 0 ? [{ path: `${ROOT}/${i}/camera.vmd`, name: 'camera.vmd', durationS: 180 + i, placeFrame: null }] : [],
   stages: [],
+  lyrics: [],
   audio: i % 4 === 3 ? [] : [{ path: `${ROOT}/${i}/song.mp3`, name: 'song.mp3' }],
-  suggested: { body: 0, media: [{ face: null, camera: i % 2 === 0 ? 0 : null, stage: null, audio: i % 4 === 3 ? null : 0, vocal: null, bgmStartS: null }] },
+  suggested: { body: 0, media: [{ face: null, camera: i % 2 === 0 ? 0 : null, stage: null, audio: i % 4 === 3 ? null : 0, vocal: null, lyrics: null, bgmStartS: null }] },
 }));
+
+/** A line every 4 s, sung over 3 of them, with its translation. */
+export const SONG: LyricLine[] = Array.from({ length: 50 }, (_, i) => {
+  const from = i * 4, words = i % 2 === 0 ? ['光', 'の', '中', 'で', '踊り', '続ける'] : ['こ', 'の', '手', 'を', '離さ', 'ない', 'で'];
+  return { from, to: from + 4, rows: [{ text: words.join(''), words: words.map((w, k) => [from + (k * 3) / words.length, from + ((k + 1) * 3) / words.length, w]) },
+    { text: i % 2 === 0 ? 'Dancing on in the light' : 'Never let go of this hand' }] };
+});
 
 const sampleScan = (folder: boolean): MmdScan => ({
   songs: folder ? sampleSongs(12) : [sampleSong()],
@@ -67,7 +76,7 @@ export function fakeImports(character: () => string) {
   let motionsMade = 0;
   // `songs=<n>`: a library of that many dances, for a check at scale.
   let mmd: MmdEntry[] = Array.from({ length: Number(hashQuery().get('songs')) || 0 }, (_, i) => ({
-    id: `mmd_song_${i}`, title: `${i % 3 === 0 ? '极乐净土' : i % 3 === 1 ? 'ゴーストダンス' : 'Bad Apple!!'} ${i + 1}`, durationS: 120 + (i % 150), bgm: i % 7 !== 0 ? { name: 'song.wav', offsetS: null } : null, vocal: null, stage: null, hasCamera: i % 2 === 0,
+    id: `mmd_song_${i}`, title: `${i % 3 === 0 ? '极乐净土' : i % 3 === 1 ? 'ゴーストダンス' : 'Bad Apple!!'} ${i + 1}`, durationS: 120 + (i % 150), bgm: i % 7 !== 0 ? { name: 'song.wav', offsetS: null } : null, vocal: null, stage: null, lyrics: null, hasCamera: i % 2 === 0,
     hasFace: i % 4 !== 0, project: null, role: null, createdAt: '2026-12-24T00:00:00Z', failed: {},
   }));
   let deleted: MmdEntry[] = [];
@@ -181,7 +190,8 @@ export function fakeImports(character: () => string) {
             actions.push(await progressed('mmd', item.title, 300 / plan.songs.length, () => add({
               title: item.title, durationS: body.durationS, bgm: item.audio === null ? null : { name: song.audio[item.audio]!.name, offsetS: item.bgmStartS },
               vocal: item.vocal && { name: song.audio[item.vocal.audio]!.name, offsetS: item.vocal.offsetS, volume: item.vocal.volume },
-              stage: item.stage === null ? null : { name: song.stages[item.stage]!.name }, hasCamera: item.camera !== null,
+              stage: item.stage === null ? null : { name: song.stages[item.stage]!.name },
+              lyrics: item.lyrics && { name: song.lyrics[item.lyrics.file]!.name, offsetS: item.lyrics.offsetS, shown: true }, hasCamera: item.camera !== null,
               hasFace: item.faces.length > 0 || body.hasMorph, project: of.project, role: body.label,
             }), undefined, total > 1 ? { done: actions.length, total } : {}));
           }
@@ -194,14 +204,14 @@ export function fakeImports(character: () => string) {
     dropScan: async (token) => {
       if (pending?.token === token) pending = null;
     },
-    // As if the user picked song.wav outside the project.
-    pickScanAudio: async (token, song) => {
+    // As if the user picked song.wav or song.lrc outside the project.
+    pickScanFile: async (token, song, kind) => {
       if (pending === null || pending.token !== token) return { ok: false, reason: 'scan_gone', detail: '识别结果已失效，请重新导入' };
-      const path = '/elsewhere/song.wav';
-      const list = pending.scan.songs[song]!.audio;
-      let audio = list.findIndex((a) => a.path === path);
-      if (audio < 0) audio = list.push({ path, name: 'song.wav' }) - 1;
-      return { ok: true, scan: structuredClone(pending.scan), audio };
+      const name = kind === 'audio' ? 'song.wav' : 'song.lrc', path = `/elsewhere/${name}`;
+      const list = pending.scan.songs[song]![kind];
+      let at = list.findIndex((a) => a.path === path);
+      if (at < 0) at = list.push({ path, name }) - 1;
+      return { ok: true, scan: structuredClone(pending.scan), at };
     },
     // As if the user picked a folder of one stage outside the project.
     pickScanStage: async (token, song) => {
@@ -214,13 +224,13 @@ export function fakeImports(character: () => string) {
       picked.set(file, 'stage.pmx');
       return { ok: true, stages: [{ file, name: 'stage.pmx' }] };
     },
-    // As if the user picked vocal.wav, then vocal 2.wav.
-    pickMedia: async () => {
-      const file = `picked_${picked.size + 1}`, name = picked.size === 0 ? 'vocal.wav' : `vocal ${picked.size + 1}.wav`;
+    // As if the user picked lyrics.ass, or vocal.wav, then vocal 2.wav.
+    pickMedia: async (kind) => {
+      const file = `picked_${picked.size + 1}`, name = kind === 'lyrics' ? 'lyrics.ass' : picked.size === 0 ? 'vocal.wav' : `vocal ${picked.size + 1}.wav`;
       picked.set(file, name);
       return { ok: true, file, name };
     },
-    setMedia: async (id, { bgm, vocal, stage }) => {
+    setMedia: async (id, { bgm, vocal, stage, lyrics }) => {
       const e = mmd.find((m) => m.id === id);
       if (e === undefined) return { ok: false, reason: 'unknown_action', detail: id };
       const named = ({ file, ...to }: { file?: string }) => ({ ...to, ...(file !== undefined && { name: picked.get(file)! }) });
@@ -228,10 +238,12 @@ export function fakeImports(character: () => string) {
       if (vocal) e.vocal = { name: '', offsetS: null, volume: 1, ...e.vocal, ...named(vocal) };
       if (bgm === null) e.bgm = null;
       if (vocal === null || bgm === null) e.vocal = null;
+      if (lyrics) e.lyrics = { name: '', offsetS: null, ...e.lyrics, shown: true, ...named(lyrics) };
+      if (lyrics === null) e.lyrics = null;
       if (stage !== undefined) e.stage = stage && { name: picked.get(stage.file)! };
       return { ok: true, action: { id, title: e.title, durationS: e.durationS, hasBgm: e.bgm !== null, format: 'vmd', warnings: [] } };
     },
-    // A cut every 8 s, a mouth open on every other second, music swelling to the middle.
+    // A cut every 8 s, a mouth open on every other second, music swelling to the middle, a line of the lyrics every 4 s.
     detail: async (id) => {
       const e = mmd.find((m) => m.id === id);
       if (e === undefined) return { ok: false, reason: 'unknown_action', detail: id };
@@ -248,6 +260,7 @@ export function fakeImports(character: () => string) {
             mouth: e.hasFace ? Array.from({ length: bins }, (_, i) => (Math.floor(at(i)) % 2 === 0 ? 0.8 : 0)) : null,
             loudness: e.bgm ? Array.from({ length: bins }, (_, i) => 1 - Math.abs(i / bins - 0.5)) : null,
           },
+          lyrics: e.lyrics && SONG,
         },
       };
     },

@@ -26,7 +26,7 @@ export const hostText = shellReason;
 /** motion_tool's reason codes for a VMD it did not import. */
 const MOTION_IMPORT_REASON: Record<string, string> = labelTable(
   [
-    'too_many_actions', 'too_many_media', 'bad_vmd', 'vmd_incomplete', 'vmd_old', 'no_body', 'bad_stage', 'no_stage', 'too_many_files',
+    'too_many_actions', 'too_many_media', 'bad_vmd', 'vmd_incomplete', 'vmd_old', 'no_body', 'bad_stage', 'no_stage', 'bad_lyrics', 'too_many_files',
     'music_unreadable', 'music_format', 'music_too_large', 'music_decoder', 'too_long', 'missing_bones', 'busy', 'validate_failed', 'unsupported_format', 'bad_source',
     'no_animation', 'unmapped_skeleton', 'already_imported', 'unknown_action', 'not_imported', 'bad_title', 'outside_package',
     'bad_zip', 'zip_locked', 'disk_full', 'scan_gone', 'unsupported_character',

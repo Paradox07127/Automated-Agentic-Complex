@@ -11,6 +11,9 @@ type Json = Record<string, unknown>;
 /** motion/zip_import.py AUDIO. */
 export const BGM_EXTENSIONS = ['wav', 'mp3', 'm4a', 'aac', 'flac', 'aif', 'aiff'];
 
+/** motion/lyrics.py FILES. */
+export const LYRICS_EXTENSIONS = ['lrc', 'srt', 'ass', 'ssa'];
+
 /** NSString `pathExtension`, lowercased: none for a name that only starts with a dot. */
 export const extensionOf = (path: string): string => {
   const name = baseName(path), dot = name.lastIndexOf('.');
@@ -36,7 +39,7 @@ export function importedDance(o: Json): ImportedMotion {
     ...(isString(o.stage_error) && { stageError: o.stage_error }), stageLeftOut: o.stage_left_out } as ImportedMotion;
 }
 
-/** MMD files the import panel offers: VMD, the model of a stage, a ZIP of them, and the music. */
+/** MMD files the import panel offers: VMD, the model of a stage, a ZIP of them, and the music; on the dance page the lyrics too. */
 export const MMD_SCAN_EXTENSIONS = ['vmd', 'pmx', 'zip', ...BGM_EXTENSIONS];
 
 const isIndex = (v: unknown): v is number => Number.isInteger(v) && (v as number) >= 0;
@@ -51,7 +54,8 @@ interface ScannedSong {
   cameras: { path: string; name: string; duration_s: number; place_frame: number | null }[];
   audio: { path: string; name: string }[];
   stages: MmdSong['stages'];
-  suggested: { body: number; media: { face: number | null; camera: number | null; stage: number | null; audio: number | null; vocal: number | null; bgm_start_s: number | null }[] };
+  lyrics: { path: string; name: string }[];
+  suggested: { body: number; media: { face: number | null; camera: number | null; stage: number | null; audio: number | null; vocal: number | null; lyrics: number | null; bgm_start_s: number | null }[] };
 }
 
 export function scannedMmd(line: Json): MmdScan {
@@ -67,12 +71,13 @@ function scannedSong(o: ScannedSong): MmdSong {
     cameras: o.cameras.map(({ duration_s: durationS, place_frame: placeFrame, ...c }) => ({ ...c, durationS, placeFrame })),
     audio: o.audio,
     stages: o.stages,
+    lyrics: o.lyrics,
     suggested: { body: o.suggested.body, media: o.suggested.media.map(({ bgm_start_s: bgmStartS, ...m }) => ({ ...m, bgmStartS })) },
   };
 }
 
 /** `mmd.importScan`'s plan against the pending `scan`: one or more distinct songs, of each one or more distinct bodies with
- *  1–64-character titles, distinct faces, a camera, a stage and music of the song or none, a finite offset or none, a vocal over the music or none; trimmed. Anything else is bad_args. */
+ *  1–64-character titles, distinct faces, a camera, a stage and music of the song or none, a finite offset or none, a vocal over the music or none, lyrics of the song or none; trimmed. Anything else is bad_args. */
 export function mmdPlanArg(value: unknown, scan: MmdScan): MmdImportPlan {
   const bad = new BridgeFailure('bad_args', 'mmd.importScan');
   if (!isObject(value) || !Array.isArray(value.songs) || value.songs.length === 0) throw bad;
@@ -90,25 +95,28 @@ function songPlan(value: unknown, { songs }: MmdScan, bad: BridgeFailure): MmdIm
     if (!isObject(i) || title === null || !isIndex(i.body) || i.body >= scan.bodies.length || !Array.isArray(i.faces) || new Set(i.faces).size !== i.faces.length
       || !i.faces.every((f) => isIndex(f) && f < scan.faces.length) || !inside(i.camera, scan.cameras) || !inside(i.stage, scan.stages) || !inside(i.audio, scan.audio)
       || !(i.bgmStartS === null || finite(i.bgmStartS))) throw bad;
-    const { vocal } = i;
+    const { vocal, lyrics } = i;
     if (vocal !== null && !(isObject(vocal) && i.audio !== null && isIndex(vocal.audio) && vocal.audio < scan.audio.length
       && (vocal.offsetS === null || finite(vocal.offsetS)) && isVolume(vocal.volume))) throw bad;
+    if (lyrics !== null && !(isObject(lyrics) && isIndex(lyrics.file) && lyrics.file < scan.lyrics.length && (lyrics.offsetS === null || finite(lyrics.offsetS)))) throw bad;
     return { body: i.body, title, faces: i.faces as number[], camera: i.camera as number | null, stage: i.stage as number | null, audio: i.audio as number | null, bgmStartS: i.bgmStartS as number | null,
-      vocal: vocal as MmdImportPlan['songs'][number]['items'][number]['vocal'] };
+      vocal, lyrics } as MmdImportPlan['songs'][number]['items'][number];
   });
   const project = motionTitle(value.project);
   if (new Set(items.map((i) => i.body)).size !== items.length || project === null) throw bad;
   return { song: value.song as number, items, project };
 }
 
-/** `mmd.setMedia`'s change: some of a music and a vocal, each null or some of a file `picked` has, a finite offset and, for the vocal, a volume, and of
- *  a stage, null or a file `stages` has. */
+/** `mmd.setMedia`'s change: some of a music and a vocal, each null or some of a file `picked` has, a finite offset and, for the vocal, a volume, of
+ *  a stage, null or a file `stages` has, and of lyrics, null or some of a file `picked` has, a finite offset and whether they show. */
 export function mmdMediaArg(value: unknown, picked: ReadonlyMap<string, unknown>, stages: ReadonlyMap<string, unknown>): MmdMedia {
   const known = (v: unknown, keys: readonly string[]): v is Json => isObject(v) && Object.keys(v).length > 0 && Object.keys(v).every((k) => keys.includes(k));
   const track = (v: unknown, keys: readonly string[]) => v === undefined || v === null || known(v, keys)
-    && (v.file === undefined || picked.has(v.file as string)) && (v.offsetS === undefined || finite(v.offsetS)) && (v.volume === undefined || isVolume(v.volume));
+    && (v.file === undefined || picked.has(v.file as string)) && (v.offsetS === undefined || finite(v.offsetS)) && (v.volume === undefined || isVolume(v.volume))
+    && (v.shown === undefined || typeof v.shown === 'boolean');
   const stage = (v: unknown) => v === undefined || v === null || (known(v, ['file']) && stages.has(v.file as string));
-  if (!known(value, ['bgm', 'vocal', 'stage']) || !stage(value.stage) || !track(value.bgm, ['file', 'offsetS']) || !track(value.vocal, ['file', 'offsetS', 'volume'])) {
+  if (!known(value, ['bgm', 'vocal', 'stage', 'lyrics']) || !stage(value.stage) || !track(value.bgm, ['file', 'offsetS']) || !track(value.vocal, ['file', 'offsetS', 'volume'])
+    || !track(value.lyrics, ['file', 'offsetS', 'shown'])) {
     throw new BridgeFailure('bad_args', 'mmd.setMedia');
   }
   return value as MmdMedia;

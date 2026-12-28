@@ -19,6 +19,10 @@ export type PlayControl = { op: 'pause' } | { op: 'resume' } | { op: 'seek'; at:
 /** The loudest a dance's vocal is mixed over its music; 1 is as its file has it. */
 export const VOCAL_VOLUME_MAX = 4;
 
+/** One line of a dance's lyrics in seconds of its music, `to` null for as long as that lasts; the next may start before it. `rows` stand under each other, an original with its
+ *  translation. `words` are the times a row is sung in: from, to and the text. */
+export interface LyricLine { from: number; to: number | null; rows: Array<{ text: string; words?: Array<[number, number, string]> }> }
+
 /** One song of motion_tool mmd-scan: the VMDs with bone keys, with morph keys only, with camera keys, the music, the
  *  models a dance can have behind it (`model` in the PMX file, folder or ZIP `path`), and its choice of each. Files whose names speak of no song are in each song's lists. `placeFrame` is a `[fN]` stem's N (30 fps). */
 export interface MmdSong {
@@ -29,36 +33,38 @@ export interface MmdSong {
   cameras: Array<{ path: string; name: string; durationS: number; placeFrame: number | null }>;
   audio: Array<{ path: string; name: string }>;
   stages: Array<{ path: string; model: string; name: string }>;
+  lyrics: Array<{ path: string; name: string }>;
   /** Indices into the lists; `media` has what goes with each body, whose `bgmStartS` is its `placeFrame / 30`. `vocal` only where `audio` is
    *  an accompaniment without it. */
-  suggested: { body: number; media: Array<{ face: number | null; camera: number | null; stage: number | null; audio: number | null; vocal: number | null; bgmStartS: number | null }> };
+  suggested: { body: number; media: Array<{ face: number | null; camera: number | null; stage: number | null; audio: number | null; vocal: number | null; lyrics: number | null; bgmStartS: number | null }> };
 }
 
 /** What motion_tool mmd-scan makes of the files, folders and ZIPs picked: at least one song, and the files it left out. */
 export interface MmdScan {
   songs: MmdSong[];
-  /** `reason`: `not_motion`, `not_dancer`, `no_keys`, `bad_vmd`, `vmd_incomplete`, `vmd_old`, `bad_stage`, `bad_zip`, `zip_locked`, `other_archive`, `disk_full`. */
+  /** `reason`: `not_motion`, `not_dancer`, `no_keys`, `bad_vmd`, `vmd_incomplete`, `vmd_old`, `bad_stage`, `bad_lyrics`, `bad_zip`, `zip_locked`, `other_archive`, `disk_full`. */
   ignored: Array<{ name: string; reason: string }>;
 }
 
 /** What to import of the scan's song `song`, and its title: each body as its own dance with its title, its faces (a later one over those
  *  before it), camera, stage and music (indices, null for none), and the music's offset in seconds (negative: silence before it). `vocal` is mixed
- *  over the music, from an offset of its own. */
+ *  over the music, from an offset of its own; `lyrics` are shown with it, `offsetS` seconds earlier than their file has them. */
 export interface MmdSongPlan {
   song: number;
   items: Array<{ body: number; title: string; faces: number[]; camera: number | null; stage: number | null; audio: number | null; bgmStartS: number | null;
-    vocal: { audio: number; offsetS: number | null; volume: number } | null }>;
+    vocal: { audio: number; offsetS: number | null; volume: number } | null; lyrics: { file: number; offsetS: number | null } | null }>;
   project: string;
 }
 
 export interface MmdImportPlan { token: string; songs: MmdSongPlan[] }
 
-/** What `mmd.setMedia` changes of a dance's music, of the vocal mixed over it and of its stage: what is left out stays, null takes it away (the
- *  music its vocal too). `file` is a file of `mmd.pickMedia`, a stage's one of `mmd.pickStage`. */
+/** What `mmd.setMedia` changes of a dance's music, of the vocal mixed over it, of its stage and of its lyrics: what is left out stays, null takes
+ *  it away (the music its vocal too). `file` is a file of `mmd.pickMedia`, a stage's one of `mmd.pickStage`; new lyrics are shown. */
 export interface MmdMedia {
   bgm?: { file?: string; offsetS?: number } | null;
   vocal?: { file?: string; offsetS?: number; volume?: number } | null;
   stage?: { file: string } | null;
+  lyrics?: { file?: string; offsetS?: number; shown?: boolean } | null;
 }
 
 /** A song being made for the character that the user waits for, as `mmd.onBake` lists them. */

@@ -1,8 +1,8 @@
 // The songs every character shares (`<library>/mmd-library`): one is baked for a character when it is first played, into a
 // cache of its own beside every package. dance_tool.py writes it; a song already there costs no process.
-import { existsSync, readdirSync, statSync, utimesSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync, statSync, utimesSync } from 'node:fs';
 import { dirname, join } from 'node:path';
-import type { MmdBake } from '../../../../protocol/ui-bridge/motion.mts';
+import type { LyricLine, MmdBake } from '../../../../protocol/ui-bridge/motion.mts';
 import { asObject, errorText } from '../../../../protocol/ui-bridge/values.mts';
 import { BridgeFailure } from '../common/bridge.ts';
 import { resultLine, toolFailure } from '../common/character.ts';
@@ -39,6 +39,8 @@ interface DancesOptions extends DanceConfig {
   limitBytes(): number;
   /** The actions she plays, whose files stay. */
   playing(): string[];
+  /** The songs, or what one of them holds, changed. */
+  onChange(): void;
   log(line: string): void;
 }
 
@@ -78,7 +80,18 @@ export class Dances {
   }
 
   /** The library's songs changed, or why one of them cannot be baked. */
-  changed(): void { this.listed = null; }
+  changed(): void {
+    this.listed = null;
+    this.options.onChange();
+  }
+
+  /** What the desktop shows of the song `id`: its title, the second its music starts from and its lyrics, null unless they are chosen to show. */
+  async told(id: string): Promise<{ title: string; musicS: number; lyrics: { lines: LyricLine[]; offsetS: number } | null }> {
+    const { entries } = await this.list() as { entries: { id: string; title: string; bgm: { offset_s: number | null } | null; lyrics: { file: string; offset_s: number | null; shown: boolean } | null }[] };
+    const song = entries.find((e) => e.id === id), sung = song?.lyrics?.shown ? song.lyrics : null;
+    return { title: song?.title ?? id, musicS: song?.bgm?.offset_s ?? 0,
+      lyrics: sung && { lines: JSON.parse(readFileSync(join(this.library, 'mmd-library', 'sources', sung.file), 'utf8')) as LyricLine[], offsetS: sung.offset_s ?? 0 } };
+  }
 
   /** dance_tool `command` that changes the song `id`. */
   async change(command: 'rename' | 'remove' | 'restore' | 'media', id: string, args: string[] = []): Promise<Record<string, unknown>> {

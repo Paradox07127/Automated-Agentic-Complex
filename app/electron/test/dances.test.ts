@@ -15,26 +15,28 @@ import { writeLibrary } from './character-library.ts';
 import { opsContext } from './ops-context.ts';
 import { settle } from './wait.ts';
 
-interface Run { args: string[]; signal: AbortSignal; progress: ((p: ImportProgress) => void) | undefined; made(folder: string): void; fail(): void }
+interface Run { args: string[]; signal: AbortSignal; progress: ((p: ImportProgress) => void) | undefined; made(folder: string): void; says(answer: object): void; fail(): void }
 
-function over(name: string, body: (f: { library: string; dances: Dances; runs: Run[]; logs: string[]; waited: () => unknown }) => Promise<void>): void {
+function over(name: string, body: (f: { library: string; dances: Dances; runs: Run[]; logs: string[]; waited: () => unknown; changes: () => number }) => Promise<void>): void {
   test(name, async () => {
     const library = mkdtempSync(join(tmpdir(), 'dances-')), runs: Run[] = [];
     const catalog = writeLibrary(library, [{ id: 'si' }]);
     mkdirSync(join(library, 'packages', 'si'), { recursive: true });
     writeFileSync(join(library, 'packages', 'si', '1.0.0.acchar'), '');
     const logs: string[] = [];
+    let changes = 0;
     const dances = new Dances({ config: { path: join(library, 'config.json') }, catalog,
-      limitBytes: () => 7e9, playing: () => ['mmd_on', 'wave'], log: (line) => logs.push(line),
+      limitBytes: () => 7e9, playing: () => ['mmd_on', 'wave'], log: (line) => logs.push(line), onChange: () => { changes += 1; },
       runTool: (_script, args, progress, signal) => new Promise((resolve) => {
         signal.addEventListener('abort', () => resolve({ status: -1, last: '', stderr: '' }));
         runs.push({ args, signal, progress, made: (folder) => resolve({ status: 0, last: JSON.stringify({ ok: true, folder }), stderr: '' }),
+          says: (answer) => resolve({ status: 0, last: JSON.stringify({ ok: true, ...answer }), stderr: '' }),
           fail: () => resolve({ status: 2, last: '', stderr: '{"reason": "bad_vmd", "detail": ""}' }) });
       }) });
     let waited: unknown = null;
     dances.events.subscribe((e) => { waited = JSON.parse(e.data as string); });
     try {
-      await body({ library, dances, runs, logs, waited: () => waited });
+      await body({ library, dances, runs, logs, waited: () => waited, changes: () => changes });
     } finally {
       rmSync(library, { recursive: true, force: true });
     }
@@ -67,6 +69,24 @@ print(bake_name(SimpleNamespace(id="si", path=path)))
   assert.ok(runs[0]!.args.includes('--limit=7000000000') && runs[0]!.args.includes('--keep=mmd_on') && !runs[0]!.args.includes('--keep=wave'));
   runs[0]!.made('/new');
   assert.equal(await made, '/new');
+});
+
+over('the dance she plays is told with its lyrics while they are chosen to show, again after each change', async ({ library, dances, runs, changes }) => {
+  const lines = [{ from: 1, to: null, rows: [{ text: 'あ' }] }];
+  mkdirSync(join(library, 'mmd-library', 'sources'), { recursive: true });
+  writeFileSync(join(library, 'mmd-library', 'sources', 'a.json'), JSON.stringify(lines));
+  const lyrics = { file: 'a.json', name: 'a.lrc', offset_s: 0.5, shown: true };
+  const told = async (own: object) => {
+    dances.changed();
+    const answer = dances.told('mmd_1');
+    runs.at(-1)!.says({ entries: [{ id: 'mmd_1', title: '甲', bgm: { offset_s: -2 }, lyrics, ...own }] });
+    return answer;
+  };
+  assert.deepEqual(await told({}), { title: '甲', musicS: -2, lyrics: { lines, offsetS: 0.5 } });
+  assert.deepEqual(await told({ bgm: null, lyrics: { ...lyrics, offset_s: null } }), { title: '甲', musicS: 0, lyrics: { lines, offsetS: 0 } });
+  assert.deepEqual(await told({ lyrics: { ...lyrics, shown: false } }), { title: '甲', musicS: -2, lyrics: null });
+  assert.deepEqual(await told({ lyrics: null, id: 'mmd_2' }), { title: 'mmd_1', musicS: 0, lyrics: null });
+  assert.equal(changes(), 4);
 });
 
 over('all who wait for a song share its one bake, which ends once each gave up; one made ahead goes on', async ({ dances, runs, waited }) => {

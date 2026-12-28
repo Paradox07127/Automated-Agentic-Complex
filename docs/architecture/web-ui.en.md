@@ -293,7 +293,7 @@ The blocks are in directory order. Each block has four lines: what it does, its 
 
 - Does: the MMD pane of the Operator page: stage preview, timeline, desktop play bar and dance library.
 - Entry: no `route.ts`. `pages/character/Page.tsx` mounts `MmdPage`; the URL is `main.html#/character?pane=mmd`.
-- Data: bridge `mmd.list`, `mmd.detail`, `mmd.dropScan`, `mmd.scan`, `mmd.importScan`, `mmd.stopImport`, `mmd.pickMedia`, `mmd.pickStage`, `mmd.setMedia`, `mmd.rename`, `mmd.remove`, `mmd.restore`, `mmd.onBake`, `mmd.pickScanAudio`, `mmd.pickScanStage`, `avatar.playAction`, `avatar.stopAction`, `avatar.playPlaylist`, `avatar.stopPlaylist`, `avatar.playlistState`, `avatar.onActionProgress`, `avatar.preview`, `avatar.details`, `character.getPlaylist`, `character.setPlaylist`, `files.pickFile`; `data/roster`.
+- Data: bridge `mmd.list`, `mmd.detail`, `mmd.dropScan`, `mmd.scan`, `mmd.importScan`, `mmd.stopImport`, `mmd.pickMedia`, `mmd.pickStage`, `mmd.setMedia`, `mmd.rename`, `mmd.remove`, `mmd.restore`, `mmd.onBake`, `mmd.pickScanFile`, `mmd.pickScanStage`, `avatar.playAction`, `avatar.stopAction`, `avatar.playPlaylist`, `avatar.stopPlaylist`, `avatar.playlistState`, `avatar.onActionProgress`, `avatar.preview`, `avatar.details`, `character.getPlaylist`, `character.setPlaylist`, `files.pickFile`; `data/roster`.
 - Tests: unit `mmd-page`, `mmd-import`, `character-playlist`, `action-transport`; e2e that open it with `character?pane=mmd`: `light-text`, `overflow-guard`.
 
 ### `pages/onboarding/` (First-Time Setup)

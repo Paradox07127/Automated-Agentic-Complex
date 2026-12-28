@@ -35,6 +35,9 @@ test('drop: a package, a model or an archive opens the character page\'s import 
     drop('/m/her.pmx', '/m/dance.vmd', '/m/notes.md');
     await settle(20);
     assert.equal(opened.length, 8);
+    drop('/m/dance.vmd', '/m/song.wav', '/m/song.lrc');
+    await settle(20);
+    assert.match(opened.pop()!, /pane=mmd/, 'a dance with its music and lyrics');
     for (const route of opened) assert.match(route, /^\/character\?import=[0-9a-f-]{36}$/);
     assert.equal(desktop.calls.length, 1);
     assert.match(desktop.calls[0]!, /notes\.md/);

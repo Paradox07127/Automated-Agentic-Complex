@@ -706,6 +706,7 @@ const dances = config.characterCatalog ? new Dances({
   runTool: (script, args, progress, signal) => runAgentdTool(config.python, PYTHON_FLAGS, config.agentdDir, script, args, progress, signal),
   limitBytes: () => danceCacheBytes(readObject()),
   playing: () => hostLink.livePlays.map((p) => p.id),
+  onChange: () => { if (dancing) void tellDance(); },
   log: (line) => companionLog(`AVATAR ${line}`),
 }) : null;
 /** `mmd_…` of the user's plays: a song of the library, made for `character` when it is not. */
@@ -717,16 +718,23 @@ const danceNotice = async (text: 'danceMaking' | 'danceNotMade', id: string): Pr
   const { entries } = await dances!.list() as { entries: { id: string; title: string }[] };
   desktop?.notice(i18n.t(`appMain:character.${text}`, { name: entries.find((e) => e.id === id)?.title ?? id }), text === 'danceMaking');
 };
-/** The dance she plays on the desktop, for the player's strip. */
-let dancing: string | null = null;
-hostLink.on(async (e) => {
+/** The dance she plays on the desktop, for the player's strip and the lyrics; `musicS` is the second its music started from, which a later change
+ *  of the song leaves as it is. */
+let dancing: { playId: string; id: string; musicS?: number } | null = null;
+const tellDance = async (): Promise<void> => {
+  const now = dancing;
+  if (now === null) return overlays.dance?.plays(null);
+  const { title, musicS, lyrics } = await dances!.told(now.id).catch(() => ({ title: now.id, musicS: 0, lyrics: null }));
+  if (dancing !== now) return;
+  const from = now.musicS ??= musicS;
+  overlays.dance?.plays({ id: now.id, title, ...playlistSides(mainCtx!), lyrics: lyrics && { ...lyrics, offsetS: from + lyrics.offsetS } });
+};
+hostLink.on((e) => {
   if (e.kind !== 'actionProgress') return;
-  const id = e.progress !== null && isDance(e.progress.id) ? e.progress.id : null, play = id && e.progress!.playId;
-  if (play === dancing) return;
-  dancing = play;
-  if (id === null) return overlays.dance?.plays(null);
-  const { entries } = await dances!.list().catch(() => ({ entries: [] })) as { entries: { id: string; title: string }[] };
-  if (dancing === play) overlays.dance?.plays({ id, title: entries.find((d) => d.id === id)?.title ?? id, ...playlistSides(mainCtx!) });
+  const now = e.progress !== null && isDance(e.progress.id) ? e.progress : null;
+  if (now?.playId === dancing?.playId) return;
+  dancing = now && { playId: now.playId, id: now.id };
+  return tellDance();
 });
 // Only a setlist's dance is answered so: the one who asked for a single one hears why.
 hostLink.on((e) => {
@@ -837,9 +845,8 @@ function settingsKeysChanged(keys: string[]): void {
   if (keys.includes('switch_title') && peekObject().switch_title === false) titleOverlay.stop();
   if (keys.includes('dance_volume')) {
     preview?.setVolume(danceVolume());
-    overlays.dance?.volumeChanged();
   }
-  if (keys.includes('desktop_dance_bar') && peekObject().desktop_dance_bar === false) overlays.dance?.stop();
+  if (keys.includes('dance_volume') || keys.includes('desktop_dance_bar')) overlays.dance?.settingChanged();
   if (keys.includes('dance_cache_gb')) void dances?.trim().catch((e: unknown) => companionLog(`AVATAR dance cache not trimmed: ${errorText(e)}`));
 }
 const sharedBlacklist = readsUser || process.argv.includes('--control')
@@ -1842,7 +1849,7 @@ void app.whenReady().then(async () => {
     placer.start();
     overlays.start({ placer, avatar: hostLink, captureDir: CAPTURE_DIR, live: () => live, helper, agentd: agentdClient, log: companionLog,
       acting: targets => collaboration.makeWay(targets),
-      dance: { enabled: () => !stopping && !hostLink.hidden && readObject().desktop_dance_bar !== false, onHer: () => hovered(0), volume: danceVolume, setVolume: (volume) => {
+      dance: { enabled: () => !stopping && !hostLink.hidden, bar: () => readObject().desktop_dance_bar !== false, onHer: () => hovered(0), volume: danceVolume, setVolume: (volume) => {
         saveSettings(configPath, { dance_volume: volume });
         sendLiveRender(hostLink, readObject(), ['dance_volume'], () => { void renderer.restart(); }, companionLog);
         settingsKeysChanged(['dance_volume']);

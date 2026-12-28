@@ -6,11 +6,11 @@ import type { DanceBarState } from '../../src/bridge/overlays';
 import { DanceRoot } from '../../src/surfaces/desktop/DanceRoot';
 import { stubMatchMedia } from './mediaStub';
 
-// The dance's bar on the desktop, and the level's slider it opens.
+// The dance's bar on the desktop, the level's slider it opens, and the lyrics over it.
 
 stubMatchMedia();
-const STATE: DanceBarState = { id: 'mmd_a', title: '甲', previous: false, next: true, volume: 0.8, near: false };
-let push: (s: Partial<DanceBarState>) => Promise<void>, plays: (paused: boolean) => Promise<void>, setVolume: ReturnType<typeof vi.fn>;
+const STATE: DanceBarState = { id: 'mmd_a', title: '甲', previous: false, next: true, lyrics: null, bar: true, volume: 0.8, near: false };
+let push: (s: Partial<DanceBarState>) => Promise<void>, plays: (paused: boolean, at?: Partial<ActionProgress>) => Promise<void>, setVolume: ReturnType<typeof vi.fn>;
 /** How far the key stands under the top of its page. */
 let top = 180;
 beforeEach(async () => {
@@ -24,7 +24,7 @@ beforeEach(async () => {
   vi.spyOn(bridge.avatar, 'onActionProgress').mockImplementation((cb) => (progress.add(cb), () => void progress.delete(cb)));
   setVolume = vi.spyOn(bridge.dance, 'setVolume').mockResolvedValue(undefined as never) as never;
   push = (s) => act(async () => onState({ ...STATE, ...s }));
-  plays = (paused) => act(async () => progress.forEach((cb) => cb({ id: 'mmd_a', tS: 3, durationS: 60, paused })));
+  plays = (paused, at) => act(async () => progress.forEach((cb) => cb({ id: 'mmd_a', tS: 3, durationS: 60, paused, rate: 1, shiftS: 0, ...at })));
   render(<DanceRoot />);
   await push({});
   await plays(false);
@@ -76,6 +76,61 @@ it('stays while a control of it is held or the slider is open, which closes a mo
     expect([on(), slider()]).toEqual([false, null]);
     await push({ near: true });
   }
+});
+
+/** The rows of the lines that show, and how much of each word is sung. */
+const line = () => [...document.querySelectorAll('[data-lyrics] > :not([data-out]) > * > *')].map((row) => row.firstElementChild!.textContent);
+const sung = () => [...document.querySelectorAll<HTMLElement>('[data-lyrics] > :not([data-out]) [aria-hidden] > *')].map((w) => Math.round(parseFloat(w.style.getPropertyValue('--sung'))));
+const LYRICS: DanceBarState['lyrics'] = { offsetS: 1, lines: [
+  { from: 5, to: 6, rows: [{ text: 'あい', words: [[5, 5.4, 'あ'], [5.4, 6, 'い']] }, { text: 'love' }] }, { from: 7, to: 8, rows: [{ text: 'つぎ' }] }, { from: 8, to: null, rows: [{ text: 'end' }] }] };
+
+it('shows each line of the lyrics when it is sung, between the reports and at the speed of the play, also where the bar is switched off', async () => {
+  await push({ lyrics: LYRICS, bar: false });
+  expect([screen.queryByRole('region', { name: '舞蹈播放条', hidden: true }), line()]).toEqual([null, []]);
+  await plays(false, { tS: 3.8 });
+  await run(180);
+  expect(line()).toEqual([]);
+  await run(40);
+  expect(line()).toEqual(['あい', 'love']);
+  // Late on its way, a report does not take the words back; one from another place moves them.
+  await run(180);
+  expect(sung()).toEqual([50, 0]);
+  await plays(false, { tS: 4.15 });
+  expect(sung()).toEqual([50, 0]);
+  await plays(false, { tS: 5.8, rate: 2 });
+  expect(line()).toEqual([]);
+  await run(110);
+  expect(line()).toEqual(['つぎ']);
+  await run(500);
+  expect(line()).toEqual(['end']);
+  await plays(true, { tS: 4.7 });
+  await run(2000);
+  expect([line(), sung()]).toEqual([['あい', 'love'], [100, 50]]);
+  await plays(true, { tS: 4.7, shiftS: 1.5 });
+  expect(line()).toEqual(['つぎ']);
+});
+
+it('keeps a line that is still sung over the next one that is already there', async () => {
+  await push({ lyrics: { offsetS: 0, lines: [{ from: 1, to: 5, rows: [{ text: 'ab', words: [[1, 4, 'a'], [4, 5, 'b']] }] }, { from: 4, to: 8, rows: [{ text: 'cd' }, { text: 'sub' }] }] } });
+  await plays(false, { tS: 3.9 });
+  expect(line()).toEqual(['ab']);
+  await run(620);
+  expect([line(), sung()[0]]).toEqual([['ab', 'cd', 'sub'], 100]);
+  expect(sung()[1]).toBeGreaterThan(40);
+  const next = screen.getByText('cd');
+  await run(500);
+  expect(line()).toEqual(['cd', 'sub']);
+  expect(screen.getAllByText('cd')).toContain(next);
+});
+
+it('shows a line whole at once under reduced motion', async () => {
+  document.body.setAttribute('data-reduce-motion', '');
+  await push({ lyrics: LYRICS });
+  await plays(true, { tS: 4.1 });
+  expect([line(), sung()]).toEqual([['あい', 'love'], []]);
+  await plays(true, { tS: 6.1 });
+  expect([line(), document.querySelector('[data-out]')]).toEqual([['つぎ'], null]);
+  document.body.removeAttribute('data-reduce-motion');
 });
 
 it('takes no click while it is hidden, also under reduced motion, where no transition tells of it', async () => {

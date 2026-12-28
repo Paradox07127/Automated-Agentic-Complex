@@ -1,0 +1,82 @@
+/* The lines that are sung, at the foot of the box around it and in its text size; clicks pass. */
+.lyrics {
+  display: grid;
+  align-items: end;
+  color: var(--ef-hud-ink);
+  font-family: var(--ef-font-sans);
+  font-weight: 600;
+  line-height: 1.35;
+  letter-spacing: 0.03em;
+  text-align: center;
+  pointer-events: none;
+}
+
+.lines {
+  display: grid;
+  grid-area: 1 / 1;
+  gap: 0.25em;
+}
+
+.line {
+  margin: 0;
+  animation: in 140ms linear;
+}
+
+.line[data-end='out'] {
+  animation: out 140ms linear forwards;
+}
+
+.line[data-end='room'] {
+  visibility: hidden;
+}
+
+.lyrics[data-calm] .line {
+  animation: none;
+}
+
+@keyframes in {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes out {
+  to {
+    opacity: 0;
+  }
+}
+
+.row {
+  display: grid;
+}
+
+/* The translation under an original. */
+.row + .row {
+  font-size: 0.72em;
+}
+
+.text,
+.sung {
+  grid-area: 1 / 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  text-wrap: balance;
+}
+
+.text i,
+.sung i {
+  font-style: normal;
+}
+
+/* Read over any window: the outline is drawn under the letters. */
+.text {
+  -webkit-text-stroke: 0.16em color-mix(in srgb, var(--ef-hud-band) 88%, transparent);
+  paint-order: stroke fill;
+  text-shadow: 0 0.06em 0.22em var(--ef-hud-band);
+}
+
+.sung i {
+  background: linear-gradient(90deg, var(--ef-accent) var(--sung), transparent 0);
+  background-clip: text;
+  color: transparent;
+}

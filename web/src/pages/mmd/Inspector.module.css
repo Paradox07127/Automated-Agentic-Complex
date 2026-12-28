@@ -27,7 +27,7 @@
   font-weight: var(--ef-fw-medium);
 }
 
-/* The place of the music and of its vocal in the dance: the names in one column, their fields in the next. */
+/* The place of the music, of its vocal and of the lyrics in the dance: the names in one column, their fields in the next. */
 .offsets {
   display: grid;
   grid-template-columns: max-content minmax(0, 240px);

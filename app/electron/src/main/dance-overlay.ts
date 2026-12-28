@@ -1,5 +1,5 @@
-// The player's strip at the foot of the screen a dance plays on: `stack.html#/dance` in a window with room above it for its
-// volume, there while she dances on the desktop. The page shows it for the first seconds, once the pointer rests on its place or on her,
+// The player's strip and, over it, the lyrics at the foot of the screen a dance plays on: `stack.html#/dance`, there while she dances on the
+// desktop. The page shows the strip for the first seconds, once the pointer rests on its place or on her,
 // and while she is paused.
 import type { DanceBarState } from '../../../../protocol/ui-bridge/desktop.mts';
 import { clamp } from '../../../../protocol/ui-bridge/values.mts';
@@ -11,9 +11,10 @@ import { InteractiveOverlay, type OverlayOptions, within } from './interactive-o
 import { watch } from './ops/events.ts';
 import type { PageOps } from './ops/context.ts';
 
-/** The window, the strip's place at its foot, and its distance from the bottom of the visible frame, in DIP. */
-const SIZE = { w: 480, h: 232 };
-const STRIP_H = 72;
+/** The window, less wide on a narrow display, the strip's place in the middle of its foot, and its distance from the bottom of the visible
+ *  frame, in DIP. */
+const SIZE = { w: 1200, h: 520 };
+const STRIP = { w: 480, h: 72 };
 const FOOT = 12;
 /** The pointer on its way across does not bring it up. */
 const DWELL_MS = 300;
@@ -28,8 +29,10 @@ interface DanceOverlayOptions extends Omit<OverlayOptions, 'presses'> {
   screens(): ScreenInfo[];
   /** Her figure in C3 global points; null while she has none. */
   figure(): Box | null;
-  /** The switch 舞蹈播放条, and she is not hidden. */
+  /** She is not hidden. */
   enabled(): boolean;
+  /** The switch 舞蹈播放条. */
+  bar(): boolean;
   /** The pointer is on her. */
   onHer(): boolean;
   volume(): number;
@@ -50,29 +53,32 @@ export class DanceOverlayWindow extends InteractiveOverlay<DanceOverlayOptions> 
   protected override get dragging(): boolean { return this.pressing; }
 
   /** The dance that plays now and the ones beside it in the list; null once none does. */
-  plays(dance: Pick<DanceBarState, 'id' | 'title' | 'previous' | 'next'> | null): void {
+  plays(dance: Pick<DanceBarState, 'id' | 'title' | 'previous' | 'next' | 'lyrics'> | null): void {
     if (this.closing) clearTimeout(this.closing);
     this.closing = null;
     if (dance === null) {
       if (this.state) this.closing = setTimeout(() => this.end(), GAP_MS);
       return;
     }
-    if (!this.o.enabled()) return this.end();
+    if (!this.o.enabled() || (!this.o.bar() && dance.lyrics === null)) return this.end();
     if (this.state) return this.push(dance);
     const screen = this.underFoot(this.o.figure(), this.o.screens());
     if (!screen) return;
-    const win = this.window(), v = screen.visibleFrame, k = this.scale(v);
-    const strip: Rect = this.visible = { x: v.x + (v.w - SIZE.w * k) / 2, y: v.y + FOOT * k, w: SIZE.w * k, h: SIZE.h * k };
+    const win = this.window(), v = screen.visibleFrame, k = this.scale(v), w = Math.min(SIZE.w * k, v.w);
+    const place: Rect = this.visible = { x: v.x + (v.w - w) / 2, y: v.y + FOOT * k, w, h: SIZE.h * k };
     this.push({ ...dance, near: false });
-    this.show(win, strip);
+    this.show(win, place);
   }
 
-  /** Of the setting, whoever changed it. */
-  volumeChanged(): void { this.push({}); }
+  /** 舞蹈播放条 or the volume, whoever changed it. */
+  settingChanged(): void {
+    if (this.state?.lyrics === null && !this.o.bar()) this.end();
+    else this.push({});
+  }
 
   private push(change: Partial<DanceBarState>): void {
     if (this.state === null && change.id === undefined) return;
-    this.state = { ...this.state!, ...change, volume: this.o.volume() };
+    this.state = { ...this.state!, ...change, bar: this.o.bar(), volume: this.o.volume() };
     this.states.send(this.state);
   }
 
@@ -81,7 +87,7 @@ export class DanceOverlayWindow extends InteractiveOverlay<DanceOverlayOptions> 
     const win = this.win;
     if (!this.state || !win || win.isDestroyed()) return;
     const m = this.o.cursor(), b = win.getBounds(), now = performance.now();
-    const on = within({ ...b, y: b.y + b.height - STRIP_H, height: STRIP_H }, m.x, m.y)
+    const on = within({ x: b.x + (b.width - STRIP.w) / 2, y: b.y + b.height - STRIP.h, width: STRIP.w, height: STRIP.h }, m.x, m.y)
       || this.regions.some((r) => within(r, m.x - b.x, m.y - b.y)) || this.o.onHer();
     if (on !== this.there.on) this.there = { on, at: now };
     if (on !== this.state.near && now - this.there.at >= (on ? DWELL_MS : LINGER_MS)) this.push({ near: on });

@@ -11,6 +11,10 @@ export interface ActionProgress {
   tS: number;
   durationS: number;
   paused: boolean;
+  /** How fast it plays, 1 as made. */
+  rate: number;
+  /** How many seconds earlier its music is than when it began. */
+  shiftS: number;
 }
 
 /**

@@ -1,17 +1,13 @@
-"""Sorts picked files, folders and ZIPs of MMD dances into songs, each with its own bodies, faces, cameras, music and stages."""
+"""Sorts picked files, folders and ZIPs of MMD dances into songs, each with its own bodies, faces, cameras, music, lyrics and stages."""
 from dataclasses import dataclass, field
-from difflib import SequenceMatcher
 import os
 from pathlib import Path
-import re
 
-from motion.zip_import import TRACK_WORDS, Failure, extract, fail, near, song, sort, spelled, track, walk
+from motion.zip_import import Failure, alike, extract, fail, near, song, sort, stem, track, walk
 
 TITLE = 64
 # Dancers of one song fill a folder up to here; more files that share no name are as many songs.
 DANCERS = 8
-# What a file's name says of its kind, not of its song.
-KIND_WORDS = re.compile(r"motion|dance|camera|cam|audio|music|bgm|lipsync|lip|full|モーション|カメラワーク|カメラ|かめら|リップシンク|リップ|表情|配布用|配布|音源|动作|镜头|音乐|表情|口型|\W|_")
 
 
 @dataclass
@@ -31,17 +27,6 @@ class Song:
     items: list
     offered: list = field(default_factory=list)
     preferred: set = field(default_factory=set)
-
-
-def alike(a, b):
-    """Whether two file names speak of one song: their longest common part is at least half of the shorter name."""
-    a, b = (KIND_WORDS.sub("", TRACK_WORDS.sub("", spelled(name))) for name in (a, b))
-    if not a or not b: return False
-    size = SequenceMatcher(None, a, b, autojunk=False).find_longest_match().size
-    return a == b or size >= (3 if a.isascii() or b.isascii() else 2) and size * 2 >= min(len(a), len(b))
-
-
-def stem(item): return Path(item["name"]).stem
 
 
 def parts_of_one(names):
@@ -153,7 +138,7 @@ def scan(paths, unpack, read, look):
         elif path.is_file(): add(root, path, path)
         else: fail("bad_source", "no such file or folder: " + str(path))
     if not root.bodies():
-        broken = [item for item in ignored if item["reason"] not in ("not_motion", "no_keys", "not_dancer", "bad_stage")]
+        broken = [item for item in ignored if item["reason"] not in ("not_motion", "no_keys", "not_dancer", "bad_stage", "bad_lyrics")]
         if len(broken) == 1: fail(broken[0]["reason"], broken[0]["name"])
         fail("no_body", ", ".join(item["name"] for item in broken) or "no body motion")
     songs = [dict(title=s.title.strip()[:TITLE].strip(), **song(s.items, s.offered, s.preferred)) for s in split(root, None)]

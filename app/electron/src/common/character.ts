@@ -54,8 +54,9 @@ export function importedMotions(line: Json): ImportedMotionEntry[] {
 
 /** dance_tool `list`'s entries as `mmd.list` sends them. */
 export function mmdEntries(line: Json): MmdEntry[] {
-  return (line.entries as (Json & { bgm: Json | null; vocal: Json | null; stage: Json | null })[]).map(({ bgm, vocal, stage, ...e }) => ({ id: e.id, title: e.title, durationS: e.duration_s, hasCamera: e.has_camera,
+  return (line.entries as (Json & { bgm: Json | null; vocal: Json | null; stage: Json | null; lyrics: Json | null })[]).map(({ bgm, vocal, stage, lyrics, ...e }) => ({ id: e.id, title: e.title, durationS: e.duration_s, hasCamera: e.has_camera,
     bgm: bgm && { name: bgm.name, offsetS: bgm.offset_s }, vocal: vocal && { name: vocal.name, offsetS: vocal.offset_s, volume: vocal.volume }, stage: stage && { name: stage.name },
+    lyrics: lyrics && { name: lyrics.name, offsetS: lyrics.offset_s, shown: lyrics.shown },
     hasFace: e.has_face === true, project: e.project ?? null, role: e.role ?? null, createdAt: e.created_at,
     failed: e.failed }) as MmdEntry);
 }

@@ -44,27 +44,27 @@ it('imports the bodies ticked with the names, camera, music and vocal chosen, th
   await click(sheet.getByRole('button', { name: '导入' }));
   expect(imp).toHaveBeenCalledWith({
     token: 'scan_1', songs: [{ song: 0, project: 'サンプル', items: ['A', 'B'].map((dancer, body) => ({ body, title: `サンプル · SampleDancer${dancer}`,
-      faces: [], camera: null, stage: 0, audio: 0, bgmStartS: 1.25, vocal: { audio: 1, offsetS: -0.633, volume: 0.95 } })) }],
+      faces: [], camera: null, stage: 0, audio: 0, bgmStartS: 1.25, vocal: { audio: 1, offsetS: -0.633, volume: 0.95 }, lyrics: { file: 0, offsetS: null } })) }],
   });
   await waitFor(() => expect(document.querySelector('[data-mmd="mmd_dance_2"]')).not.toBeNull());
 
   const set = vi.spyOn(bridge.mmd, 'setMedia');
-  await click(await screen.findByRole('button', { name: '更换音频与场景' }));
-  const dialog = within(screen.getByRole('dialog', { name: '更换音频与场景' }));
+  await click(await screen.findByRole('button', { name: '更换配套文件' }));
+  const dialog = within(screen.getByRole('dialog', { name: '更换配套文件' }));
   fireEvent.change(dialog.getByRole('textbox', { name: '音乐偏移' }), { target: { value: '-0.5' } });
   await click(dialog.getByRole('button', { name: '选择其他人声文件' }));
   expect(dialog.getByRole('button', { name: '人声' }).textContent).toContain('vocal.wav');
   await click(dialog.getByRole('button', { name: '保存' }));
   expect(set).toHaveBeenLastCalledWith('mmd_dance_1', { bgm: { offsetS: -0.5 }, vocal: { file: 'picked_1', offsetS: -0.633, volume: 0.95 } });
 
-  await click(await screen.findByRole('button', { name: '更换音频与场景' }));
-  const again = within(screen.getByRole('dialog', { name: '更换音频与场景' }));
+  await click(await screen.findByRole('button', { name: '更换配套文件' }));
+  const again = within(screen.getByRole('dialog', { name: '更换配套文件' }));
   await click(again.getByRole('checkbox', { name: '人声单独一个文件' }));
   await click(again.getByRole('button', { name: '选择其他音频' }));
   await click(again.getByRole('button', { name: '保存' }));
   expect(set).toHaveBeenLastCalledWith('mmd_dance_1', { bgm: { file: 'picked_2', offsetS: -0.5 }, vocal: null });
-  await click(await screen.findByRole('button', { name: '更换音频与场景' }));
-  const last = within(screen.getByRole('dialog', { name: '更换音频与场景' }));
+  await click(await screen.findByRole('button', { name: '更换配套文件' }));
+  const last = within(screen.getByRole('dialog', { name: '更换配套文件' }));
   await click(last.getByRole('checkbox', { name: '人声单独一个文件' }));
   expect(last.getByRole<HTMLInputElement>('textbox', { name: '人声偏移' }).value).toBe('-0.5');
   expect(last.getByRole('button', { name: '保存' }).getAttribute('aria-disabled')).toBe('true'); // no vocal is chosen yet
@@ -75,10 +75,41 @@ it('imports the bodies ticked with the names, camera, music and vocal chosen, th
 
   // Nothing is changed of a dance without music, which would be made again.
   const calls = set.mock.calls.length;
-  await click(await screen.findByRole('button', { name: '更换音频与场景' }));
-  await click(within(screen.getByRole('dialog', { name: '更换音频与场景' })).getByRole('button', { name: '保存' }));
-  expect(screen.queryByRole('dialog', { name: '更换音频与场景' })).toBeNull();
+  await click(await screen.findByRole('button', { name: '更换配套文件' }));
+  await click(within(screen.getByRole('dialog', { name: '更换配套文件' })).getByRole('button', { name: '保存' }));
+  expect(screen.queryByRole('dialog', { name: '更换配套文件' })).toBeNull();
   expect(set).toHaveBeenCalledTimes(calls);
+});
+
+it('lyrics picked at the import go with the dance from their own start, and changing or removing them leaves the sound alone', async () => {
+  const imp = vi.spyOn(bridge.mmd, 'importScan'), set = vi.spyOn(bridge.mmd, 'setMedia');
+  const sheet = await open();
+  const shown = (box: typeof sheet) => box.getByRole('button', { name: '歌词' }).textContent;
+  expect(shown(sheet)).toContain('サンプルダンス.lrc');
+  await click(sheet.getByRole('button', { name: '选择其他歌词' }));
+  await waitFor(() => expect(shown(sheet)).toContain('song.lrc'));
+  fireEvent.change(sheet.getByRole('textbox', { name: '歌词偏移' }), { target: { value: 'x' } });
+  expect(sheet.getByRole('button', { name: '导入' }).getAttribute('aria-disabled')).toBe('true');
+  fireEvent.change(sheet.getByRole('textbox', { name: '歌词偏移' }), { target: { value: '0.5' } });
+  await click(sheet.getByRole('button', { name: '导入' }));
+  expect(imp.mock.calls[0]![0].songs[0]!.items.map((i) => i.lyrics)).toEqual([{ file: 1, offsetS: 0.5 }]);
+
+  const change = async () => {
+    await click(await screen.findByRole('button', { name: '更换配套文件' }));
+    return within(screen.getByRole('dialog', { name: '更换配套文件' }));
+  };
+  let dialog = await change();
+  expect([shown(dialog), dialog.getByRole<HTMLInputElement>('textbox', { name: '歌词偏移' }).value]).toEqual([expect.stringContaining('song.lrc'), '0.5']);
+  await click(dialog.getByRole('button', { name: '选择其他歌词' }));
+  await waitFor(() => expect(shown(dialog)).toContain('lyrics.ass'));
+  await click(dialog.getByRole('button', { name: '保存' }));
+  expect(set).toHaveBeenLastCalledWith('mmd_dance_1', { lyrics: { file: 'picked_1', offsetS: 0.5 } });
+  dialog = await change();
+  await click(dialog.getByRole('button', { name: '歌词' }));
+  await click(within(screen.getByRole('listbox', { name: '歌词' })).getByRole('option', { name: '无' }));
+  await click(dialog.getByRole('button', { name: '保存' }));
+  expect(set).toHaveBeenLastCalledWith('mmd_dance_1', { lyrics: null });
+  await waitFor(() => expect(screen.queryByRole('switch', { name: '显示歌词' })).toBeNull());
 });
 
 it('a stage picked at the import is behind the dance, and changing it leaves the sound alone', async () => {
@@ -92,8 +123,8 @@ it('a stage picked at the import is behind the dance, and changing it leaves the
   expect(imp.mock.calls[0]![0].songs[0]!.items.map((i) => i.stage)).toEqual([1]);
 
   const change = async () => {
-    await click(await screen.findByRole('button', { name: '更换音频与场景' }));
-    return within(screen.getByRole('dialog', { name: '更换音频与场景' }));
+    await click(await screen.findByRole('button', { name: '更换配套文件' }));
+    return within(screen.getByRole('dialog', { name: '更换配套文件' }));
   };
   // Where one panel takes files or folders only, the key asks which.
   Object.assign(bridge.capabilities, { filesOrFolderPicker: false });
@@ -176,10 +207,10 @@ it('the pictures a stage goes without are counted and named, at an import and at
   await act(async () => hook.result.current.confirm(PLAN));
   expect(hook.result.current.note).toEqual({ ok: true, text: '已导入「A」「B」。「A」「B」的场景有 3 张贴图缺少或读不出来，用到的地方显示纯色', missed: [], pictures });
   await act(async () => void hook.result.current.setMedia('mmd_A', { stage: { file: 'stage_1' } }));
-  expect(hook.result.current.note).toEqual({ ok: true, text: '已保存「A」的音频与场景。「A」的场景有 3 张贴图缺少或读不出来，用到的地方显示纯色', pictures });
+  expect(hook.result.current.note).toEqual({ ok: true, text: '已保存「A」的配套文件。「A」的场景有 3 张贴图缺少或读不出来，用到的地方显示纯色', pictures });
 });
 
-const PLAN = { token: 'scan_1', songs: [{ song: 0, items: [{ body: 0, title: '示例舞蹈', faces: [], camera: null, stage: null, audio: null, bgmStartS: null, vocal: null }], project: '示例舞蹈' }] };
+const PLAN = { token: 'scan_1', songs: [{ song: 0, items: [{ body: 0, title: '示例舞蹈', faces: [], camera: null, stage: null, audio: null, bgmStartS: null, vocal: null, lyrics: null }], project: '示例舞蹈' }] };
 
 it('a folder of songs imports every song ticked, each as it was edited, and one whose choices do not hold is named', async () => {
   const real = bridge.mmd.scan.bind(bridge.mmd);

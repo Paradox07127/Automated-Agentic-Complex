@@ -27,7 +27,7 @@ test('her progress of the play reaches the page until its end; pause and seek na
     a.send({ type: 'action_progress', play_id: playId, t_s: 1.5, duration_s: 184.2, paused: false });
     a.send({ type: 'action_progress', play_id: 'someone-else', t_s: 3, duration_s: 9, paused: false });
     assert.ok(await until(2, () => link.actionProgress !== null));
-    assert.deepEqual(link.actionProgress, { playId, id: 'mmd_dance', t: 1.5, duration: 184.2, paused: false });
+    assert.deepEqual(link.actionProgress, { playId, id: 'mmd_dance', t: 1.5, duration: 184.2, paused: false, rate: 1, shift: 0 });
 
     const pause = link.controlAction({ op: 'pause' });
     assert.ok(await until(2, () => a.last('control_action') !== undefined));
@@ -48,6 +48,10 @@ test('her progress of the play reaches the page until its end; pause and seek na
       a.send({ type: 'ack', req, ok: true });
       await done;
     }
+
+    a.send({ type: 'action_progress', play_id: playId, t_s: 5, duration_s: 184.2, paused: false });
+    assert.ok(await until(2, () => link.actionProgress!.t === 5));
+    assert.deepEqual([link.actionProgress!.rate, link.actionProgress!.shift], [0.75, -0.1]);
 
     a.send({ type: 'action_played', play_id: playId, id: 'mmd_dance', phase: 'completed', reason: null });
     assert.ok(await until(2, () => link.actionProgress === null));

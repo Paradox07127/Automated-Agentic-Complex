@@ -1,7 +1,8 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { getBridge, type ActionProgress } from '../../bridge';
 import type { DanceBarState } from '../../bridge/overlays';
+import { Lyrics } from '../../features/character/Lyrics';
 import { Transport, useActionTransport } from '../../features/character/Transport';
 import { Volume } from '../../features/character/Volume';
 import { useBrief } from '../../ui/useBrief';
@@ -14,8 +15,8 @@ import styles from './DanceRoot.module.css';
 /** A dance's strip shows this long when it begins. */
 const FRESH_MS = 3000;
 
-/** `stack.html#/dance`: the player of the dance on the desktop, in one bar at the foot of her screen. Native keeps the window while
- *  she dances; the bar comes up when a dance begins, with the
+/** `stack.html#/dance`: the player of the dance on the desktop, in one bar at the foot of her screen, and its lyrics over the bar's place.
+ *  Native keeps the window while she dances; the bar comes up when a dance begins, with the
  *  pointer on its place or on her, and while she is paused or the user has hold of it. */
 export function DanceRoot() {
   const { t } = useTranslation('surfaces');
@@ -48,10 +49,16 @@ export function DanceRoot() {
   const last = useRef<ActionProgress | null>(null);
   if (progress !== null) last.current = progress;
   const shown = progress ?? last.current;
+  const at = useMemo(() => progress && progress.id === id ? { t: progress.tS + progress.shiftS, paused: progress.paused } : null, [progress, id]);
   const on = state !== null && shown !== null && (state.near || fresh || held || level || shown.paused || note !== null);
   return (
     <div ref={ref} className={panel.cover} data-theme="dark">
-      {state && shown && (
+      {state?.lyrics && (
+        <div className={styles.lyrics}>
+          <Lyrics {...state.lyrics} rate={progress?.rate ?? 1} at={at} />
+        </div>
+      )}
+      {state?.bar && shown && (
         <section className={styles.bar} data-region={on || undefined} data-on={on || undefined} onPointerDown={() => setHeld(true)} aria-label={t('dance.title')}>
           <b className={styles.name} title={state.title}>
             {note ?? state.title}

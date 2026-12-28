@@ -293,7 +293,7 @@ scripts/    i18n.mjs  i18n-types.mjs  route-contract.ts
 
 - 作用：角色页的 MMD 面板：舞台预览、时间线、桌面播放条、舞蹈库。
 - 入口：没有 `route.ts`。`pages/character/Page.tsx` 挂 `MmdPage`，URL 是 `main.html#/character?pane=mmd`。
-- 数据：桥 `mmd.list`、`mmd.detail`、`mmd.dropScan`、`mmd.scan`、`mmd.importScan`、`mmd.stopImport`、`mmd.pickMedia`、`mmd.pickStage`、`mmd.setMedia`、`mmd.rename`、`mmd.remove`、`mmd.restore`、`mmd.onBake`、`mmd.pickScanAudio`、`mmd.pickScanStage`、`avatar.playAction`、`avatar.stopAction`、`avatar.playPlaylist`、`avatar.stopPlaylist`、`avatar.playlistState`、`avatar.onActionProgress`、`avatar.preview`、`avatar.details`、`character.getPlaylist`、`character.setPlaylist`、`files.pickFile`；`data/roster`。
+- 数据：桥 `mmd.list`、`mmd.detail`、`mmd.dropScan`、`mmd.scan`、`mmd.importScan`、`mmd.stopImport`、`mmd.pickMedia`、`mmd.pickStage`、`mmd.setMedia`、`mmd.rename`、`mmd.remove`、`mmd.restore`、`mmd.onBake`、`mmd.pickScanFile`、`mmd.pickScanStage`、`avatar.playAction`、`avatar.stopAction`、`avatar.playPlaylist`、`avatar.stopPlaylist`、`avatar.playlistState`、`avatar.onActionProgress`、`avatar.preview`、`avatar.details`、`character.getPlaylist`、`character.setPlaylist`、`files.pickFile`；`data/roster`。
 - 测试：单测 `mmd-page`、`mmd-import`、`character-playlist`、`action-transport`；e2e 用 `character?pane=mmd` 打开它：`light-text`、`overflow-guard`。
 
 ### `pages/onboarding/`（首次设置）

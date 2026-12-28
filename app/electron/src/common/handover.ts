@@ -1,7 +1,8 @@
-import { BGM_EXTENSIONS, CHARACTER_DROP_EXTENSIONS, extensionOf } from './imports.ts';
+import { BGM_EXTENSIONS, CHARACTER_DROP_EXTENSIONS, extensionOf, LYRICS_EXTENSIONS } from './imports.ts';
 import type { DropItem } from './stack-cards.ts';
 
 const AUDIO_EXTENSIONS = new Set(BGM_EXTENSIONS);
+const LYRICS = new Set(LYRICS_EXTENSIONS);
 
 export interface DropSplit { character: string[]; dance: string[]; source: string | null; bgm: string | null; rest: DropItem[] }
 
@@ -15,10 +16,11 @@ export function splitMotion(items: DropItem[]): DropSplit {
   const vmds = files(VMD), character = files(CHARACTER), source = files(MOTION_EXTENSIONS)[0];
   const bgm = vmds.length > 0 || source ? files(AUDIO_EXTENSIONS)[0] : undefined;
   const dance = vmds.length > 0 ? [...vmds, ...(bgm ? [bgm] : [])].map((i) => i.path) : [];
-  const used = new Set<DropItem | undefined>([...character, ...vmds, source, bgm]);
+  const lyrics = vmds.length > 0 && character.length === 0 ? files(LYRICS) : [];
+  const used = new Set<DropItem | undefined>([...character, ...vmds, source, bgm, ...lyrics]);
   return {
     character: character.length > 0 ? [...character.map((i) => i.path), ...dance] : [],
-    dance: character.length > 0 ? [] : dance,
+    dance: character.length > 0 ? [] : [...dance, ...lyrics.map((i) => i.path)],
     source: source?.path ?? null,
     bgm: dance.length > 0 ? null : bgm?.path ?? null,
     rest: items.filter((i) => !used.has(i)),

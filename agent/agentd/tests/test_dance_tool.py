@@ -63,11 +63,11 @@ class DanceToolTests(unittest.TestCase):
         self.assertEqual(result.returncode, 2, result.stdout)
         return json.loads(result.stderr.splitlines()[-1])["reason"]
 
-    def add(self, *dances, stage=None):
-        """import's results for dances, each (VMD, music or None) and maybe (its vocal, start, volume); stage: (the file, folder or ZIP, the model in it) of them all."""
+    def add(self, *dances, stage=None, lyrics=(None, None)):
+        """import's results for dances, each (VMD, music or None) and maybe (its vocal, start, volume); stage: (the file, folder or ZIP, the model in it) and lyrics: (the file, its start) of them all."""
         plan = self.root / "plan.json"
         plan.write_text(json.dumps([dict(source=str(vmd), morph=[], camera=None, bgm=bgm and str(bgm), bgm_start=None, vocal=vocal and str(vocal), vocal_start=start,
-                                         vocal_volume=volume, stage=stage and dict(path=str(stage[0]), model=stage[1]), title=vmd.stem, project="p", role="r")
+                                         vocal_volume=volume, stage=stage and dict(path=str(stage[0]), model=stage[1]), lyrics=lyrics[0] and str(lyrics[0]), lyrics_start=lyrics[1], title=vmd.stem, project="p", role="r")
                                     for vmd, bgm, *more in dances for vocal, start, volume in more or [(None, None, None)]]), encoding="utf-8")
         return self.tool("import", "--plan", plan)["results"]
 
@@ -101,7 +101,7 @@ class DanceToolTests(unittest.TestCase):
     def test_a_file_that_does_not_read_or_copy_leaves_the_other_dances(self):
         library = self.installed()
         plan = self.root / "plan.json"; music = self.wav("song.wav")
-        plan.write_text(json.dumps([dict(source=str(self.vmd(n, seconds)), morph=[], camera=None, bgm=str(music) if n == "b" else None, bgm_start=None, vocal=None, stage=None, title=n, project=None, role=None)
+        plan.write_text(json.dumps([dict(source=str(self.vmd(n, seconds)), morph=[], camera=None, bgm=str(music) if n == "b" else None, bgm_start=None, vocal=None, stage=None, lyrics=None, title=n, project=None, role=None)
                                     for seconds, n in enumerate("abc", 1)]), encoding="utf-8")
         copy = dance_tool.clone_or_copy
         def broken(source, target):
@@ -334,6 +334,32 @@ class DanceToolTests(unittest.TestCase):
                 self.assertEqual((hall["name"], song["suggested"]["media"][0]["stage"], found["ignored"]), ("stage.pmx", 0, []))
                 [dance] = self.add((self.vmd("one", turn + 1), None), stage=(hall["path"], hall["model"]))
                 self.assertEqual((dance["stage_error"], len(self.shown(self.bake(dance["id"]))["textures"])), (None, 3))
+
+    def test_lyrics_are_kept_as_their_lines_and_changed_moved_hidden_and_taken_away_without_a_new_bake(self):
+        self.installed()
+        def text(name, *said):
+            path = self.root / name; path.write_text("".join("[00:0%d.00]%s\n" % line for line in enumerate(said, 1)), encoding="utf-8"); return path
+        broken = text("broken.lrc")
+        [song] = self.add((self.vmd("one"), self.wav("song.wav")), lyrics=(text("song.lrc", "あ", "い"), -.5)); action = song["id"]
+        self.assertEqual([self.add((self.vmd("one"), self.wav("song.wav")), lyrics=(self.root / name, start))[0].get("reason") for name, start in (("song.lrc", -.5), ("broken.lrc", None))], ["already_imported", "bad_lyrics"])
+        folder = self.bake(action); music = folder.parent / "music.wav"; made = lambda: [path.stat().st_mtime_ns for path in (folder / "body.keys", music)]; before = made()
+        def held():
+            """The words the dance has, and how the list has them."""
+            kept = self.listed()[action]["lyrics"]; file = json.loads((self.songs / "sources" / kept["file"]).read_text(encoding="utf-8"))
+            self.assertEqual((self.tool("detail", "--character", "fixture", "--action", action, "--limit", GB)["detail"]["lyrics"], made()), (file, before))
+            return [line["rows"][0]["text"] for line in file], kept["name"], kept["offset_s"], kept["shown"]
+        self.assertEqual(held(), (["あ", "い"], "song.lrc", -.5, True))
+        media = lambda *change: self.tool("media", "--action", action, *change)
+        media("--bgm-start", 0, "--no-lyrics-shown", "--lyrics-start", 1); self.assertEqual(held(), (["あ", "い"], "song.lrc", 1, False))
+        self.assertEqual(self.refused("media", "--action", action, "--lyrics", broken), "bad_lyrics")
+        media("--lyrics", text("new.srt.lrc", "う")); self.assertEqual(held(), (["う"], "new.srt.lrc", None, True), "a new file shows, from its own start")
+        self.assertEqual(len([name for name in self.sources() if name.endswith(".json")]), 1)
+        media("--no-lyrics"); self.assertIsNone(self.listed()[action]["lyrics"]); self.assertFalse([name for name in self.sources() if name.endswith(".json")])
+        self.assertEqual((self.refused("media", "--action", action, "--lyrics-shown"), made()), ("no_source", before))
+        media("--lyrics", self.root / "song.lrc"); media("--no-bgm"); self.assertEqual(self.listed()[action]["lyrics"]["name"], "song.lrc", "they show without music too")
+        index = self.songs / "index.json"; doc = json.loads(index.read_bytes())
+        for entry in doc["entries"]: del entry["lyrics"]
+        index.write_text(json.dumps(doc), encoding="utf-8"); self.assertIsNone(self.listed()[action]["lyrics"], "a library of before there were lyrics")
 
     def test_music_changed_while_a_song_is_being_made_is_in_the_song(self):
         library = self.installed()

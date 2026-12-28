@@ -19,7 +19,7 @@ import type { PageSession } from '../../common/page.ts';
 import { WEAPON } from '../../common/placement.ts';
 import { danceOn, needDance } from '../dances.ts';
 import {
-  BGM_EXTENSIONS, CHARACTER_DROP_EXTENSIONS, extensionOf, type HeldFile, heldPackage, IMPORT_EXTENSIONS, importedDance, importedMotion, inspectedFile, MMD_SCAN_EXTENSIONS, mmdMediaArg, mmdPlanArg,
+  BGM_EXTENSIONS, CHARACTER_DROP_EXTENSIONS, extensionOf, type HeldFile, heldPackage, IMPORT_EXTENSIONS, importedDance, importedMotion, inspectedFile, LYRICS_EXTENSIONS, MMD_SCAN_EXTENSIONS, mmdMediaArg, mmdPlanArg,
   motionImportTitle, type Picture, scannedMmd,
 } from '../../common/imports.ts';
 import { silentSource } from '../../common/push.ts';
@@ -1195,12 +1195,12 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
 function mmdDetail(line: Json): MmdDetail {
   const d = line.detail as { id: string; source: string | null;
     face: { mapped: string[]; unmapped: string[]; blink_from_dance: boolean } | null; camera: { cuts: number[]; fov_deg: [number, number] } | null;
-    lanes: { bins: number; mouth: number[] | null; loudness: number[] | null } };
+    lanes: { bins: number; mouth: number[] | null; loudness: number[] | null }; lyrics: MmdDetail['lyrics'] };
   return {
     id: d.id, source: d.source,
     face: d.face && { mapped: d.face.mapped, unmapped: d.face.unmapped, blinkFromDance: d.face.blink_from_dance },
     camera: d.camera && { cuts: d.camera.cuts, fovDeg: d.camera.fov_deg },
-    lanes: d.lanes,
+    lanes: d.lanes, lyrics: d.lyrics,
   };
 }
 
@@ -1263,7 +1263,12 @@ export function mmdOps(ctx: OpsContext, picker: ImportPicker = electronPicker(ct
     if (of === undefined) throw new BridgeFailure('bad_args', 'song');
     return { scan, of };
   };
-  const pickAudio = () => picker.file({ kind: 'music', title: i18n.t('appMain:character.chooseAudio'), message: i18n.t('appMain:character.chooseAudioMessage'), extensions: BGM_EXTENSIONS });
+  const pickFile = (kind: unknown) => {
+    if (kind !== 'audio' && kind !== 'lyrics') throw new BridgeFailure('bad_args', 'kind');
+    return picker.file(kind === 'audio'
+      ? { kind: 'music', title: i18n.t('appMain:character.chooseAudio'), message: i18n.t('appMain:character.chooseAudioMessage'), extensions: BGM_EXTENSIONS }
+      : { kind, title: i18n.t('appMain:character.chooseLyrics'), message: i18n.t('appMain:character.chooseLyricsMessage'), extensions: LYRICS_EXTENSIONS });
+  };
   /** The stages in what the user picks, the best first; empty when nothing was picked. */
   const pickStages = async (folder: unknown) => {
     if (typeof folder !== 'boolean') throw new BridgeFailure('bad_args', 'folder');
@@ -1303,7 +1308,7 @@ export function mmdOps(ctx: OpsContext, picker: ImportPicker = electronPicker(ct
         const root = importFiles(supportDir, 'mmd-scan');
         const [, , paths] = await Promise.all([drop(), mkdir(root, { recursive: true, mode: 0o700 }),
           dropped ?? picker.filesOrFolder({ kind: 'dance', title: i18n.t('appMain:character.importMmd'), message: i18n.t('appMain:character.importMmdMessage'),
-            extensions: MMD_SCAN_EXTENSIONS, folder: o.folder as boolean })]);
+            extensions: [...MMD_SCAN_EXTENSIONS, ...LYRICS_EXTENSIONS], folder: o.folder as boolean })]);
         needDance(ctx);
         if (paths.length === 0 || serial !== scans) return CANCELLED;
         const token = randomUUID(), dir = join(root, token);
@@ -1322,19 +1327,19 @@ export function mmdOps(ctx: OpsContext, picker: ImportPicker = electronPicker(ct
     'mmd.dropScan': async ([token]) => {
       if (pending?.token === token) await drop();
     },
-    /** Adds music picked anywhere to the audio of the pending scan's song `song`; `audio` is its index there. */
-    'mmd.pickScanAudio': ([token, song]) => replying(async () => {
+    /** Adds music or lyrics picked anywhere to those of the pending scan's song `song`; `at` is the index there. */
+    'mmd.pickScanFile': ([token, song, kind]) => replying(async () => {
       needDance(ctx);
       songOf(token, song);
-      const path = await pickAudio();
+      const path = await pickFile(kind);
       if (!danceOn(ctx)) await drop();
       needDance(ctx);
       if (path === null) return CANCELLED;
       // The scan may have been replaced or dropped while the panel was open.
-      const { scan, of } = songOf(token, song);
-      let audio = of.audio.findIndex((a) => a.path === path);
-      if (audio < 0) audio = of.audio.push({ path, name: basename(path) }) - 1;
-      return { ok: true as const, scan, audio };
+      const { scan, of } = songOf(token, song), files = of[kind];
+      let at = files.findIndex((f) => f.path === path);
+      if (at < 0) at = files.push({ path, name: basename(path) }) - 1;
+      return { ok: true as const, scan, at };
     }),
     /** Adds the stages in what is picked anywhere to those of the song `song`; `stage` is the index of the first of them there. */
     'mmd.pickScanStage': ([token, song, folder]) => replying(async () => {
@@ -1354,9 +1359,10 @@ export function mmdOps(ctx: OpsContext, picker: ImportPicker = electronPicker(ct
       const taken = waiting(asObject(value)?.token), plan = mmdPlanArg(value, taken.scan);
       const all = plan.songs.flatMap((of) => {
         const song = taken.scan.songs[of.song]!, chosen = (list: { path: string }[], index: number | null) => (index === null ? null : list[index]!.path);
-        return of.items.map(({ body, title, faces, camera, stage, audio, bgmStartS, vocal }) => ({ source: song.bodies[body]!.path, morph: faces.map((f) => song.faces[f]!.path),
+        return of.items.map(({ body, title, faces, camera, stage, audio, bgmStartS, vocal, lyrics }) => ({ source: song.bodies[body]!.path, morph: faces.map((f) => song.faces[f]!.path),
           camera: chosen(song.cameras, camera), bgm: chosen(song.audio, audio), bgm_start: audio === null ? null : bgmStartS,
           vocal: chosen(song.audio, vocal && vocal.audio), vocal_start: vocal && vocal.offsetS, vocal_volume: vocal && vocal.volume,
+          lyrics: chosen(song.lyrics, lyrics && lyrics.file), lyrics_start: lyrics && lyrics.offsetS,
           stage: stage === null ? null : song.stages[stage]!, title, project: of.project, role: song.bodies[body]!.label }));
       });
       const actions: ImportedMotion[] = [], failed: ({ title: string } & MotionFailure)[] = [];
@@ -1414,10 +1420,10 @@ export function mmdOps(ctx: OpsContext, picker: ImportPicker = electronPicker(ct
       importing?.abort();
       return undefined;
     },
-    /** Asks for music anywhere for `mmd.setMedia`: the page gets a name for the file, not its path. */
-    'mmd.pickMedia': () => replying(async () => {
+    /** Asks for music or lyrics anywhere for `mmd.setMedia`: the page gets a name for the file, not its path. */
+    'mmd.pickMedia': ([kind]) => replying(async () => {
       needDance(ctx);
-      const path = await pickAudio();
+      const path = await pickFile(kind);
       needDance(ctx);
       if (path === null) return CANCELLED;
       const file = randomUUID();
@@ -1436,11 +1442,12 @@ export function mmdOps(ctx: OpsContext, picker: ImportPicker = electronPicker(ct
     }),
     'mmd.setMedia': ([value, media]) => {
       const id = danceArg(value, 'mmd.setMedia'), change = mmdMediaArg(media, picked, pickedStages);
-      const args = (['bgm', 'vocal'] as const).flatMap((key) => {
-        const track: { file?: string; offsetS?: number; volume?: number } | null = change[key] === undefined ? {} : change[key];
+      const args = (['bgm', 'vocal', 'lyrics'] as const).flatMap((key) => {
+        const track: { file?: string; offsetS?: number; volume?: number; shown?: boolean } | null = change[key] === undefined ? {} : change[key];
         if (track === null) return [`--no-${key}`];
         return [...(track.file === undefined ? [] : [`--${key}=${picked.get(track.file)!}`]), ...(track.offsetS === undefined ? [] : [`--${key}-start=${track.offsetS}`]),
-          ...(track.volume === undefined ? [] : [`--${key}-volume=${track.volume}`])];
+          ...(track.volume === undefined ? [] : [`--${key}-volume=${track.volume}`]),
+          ...(track.shown === undefined ? [] : [track.shown ? `--${key}-shown` : `--no-${key}-shown`])];
       });
       if (change.stage === null) args.push('--no-stage');
       else if (change.stage !== undefined) {

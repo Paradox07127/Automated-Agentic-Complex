@@ -25,10 +25,10 @@ interface MmdImport {
   /** Ends the import running now; the dances it has made stay. */
   stop: () => void;
   stopping: boolean;
-  /** Adds music picked anywhere to the pending scan; its index in the song's `audio`, null when none was added. */
-  pickAudio: (song: number) => Promise<number | null>;
-  /** Music picked anywhere, for `setMedia`; null when none was picked. */
-  pickMedia: () => Promise<{ file: string; name: string } | null>;
+  /** Adds music or lyrics picked anywhere to the pending scan; the index in the song's `audio` or `lyrics`, null when none was added. */
+  pickFile: (song: number, kind: 'audio' | 'lyrics') => Promise<number | null>;
+  /** Music or lyrics picked anywhere, for `setMedia`; null when none was picked. */
+  pickMedia: (kind: 'audio' | 'lyrics') => Promise<{ file: string; name: string } | null>;
   /** Adds the stages in what is picked anywhere to the pending scan; the index of the one to choose in the song's `stages`, null when none was added. */
   pickScanStage: (song: number, folder: boolean) => Promise<number | null>;
   /** The stages in what is picked anywhere, for `setMedia`, the one to choose first. */
@@ -76,7 +76,7 @@ const missedOf = (failed: { title: string; reason: string; detail: string }[]): 
   return [...by.values()].map(({ titles, reason, raw }) => ({ text: i18next.t('mmd:note.missedNames', { titles: quoted(titles), reason }), raw }));
 };
 
-/** One scan, import or change of music and stage at a time; `onImported` runs once the avatar is back, with the dances an import added (none after `setMedia`, which ends
+/** One scan, import or change of a dance's files at a time; `onImported` runs once the avatar is back, with the dances an import added (none after `setMedia`, which ends
  *  when it does). */
 export function useMmdImport(onImported: (added: ImportedMotion[]) => unknown): MmdImport {
   const [running, setRunning] = useState(false);
@@ -180,13 +180,13 @@ export function useMmdImport(onImported: (added: ImportedMotion[]) => unknown): 
     void getBridge().mmd.stopImport();
   };
 
-  const pickAudio = async (song: number): Promise<number | null> => {
+  const pickFile = async (song: number, kind: 'audio' | 'lyrics'): Promise<number | null> => {
     const { token } = pending!;
     try {
-      const r = await getBridge().mmd.pickScanAudio(token, song);
+      const r = await getBridge().mmd.pickScanFile(token, song, kind);
       if (r.ok) {
         setPending((p) => (p?.token === token ? { token, scan: r.scan } : p));
-        return r.audio;
+        return r.at;
       }
       if (r.reason !== 'cancelled') refused(r, 'audioFailed');
     } catch (e) {
@@ -195,9 +195,9 @@ export function useMmdImport(onImported: (added: ImportedMotion[]) => unknown): 
     return null;
   };
 
-  const pickMedia = async () => {
+  const pickMedia = async (kind: 'audio' | 'lyrics') => {
     try {
-      const r = await getBridge().mmd.pickMedia();
+      const r = await getBridge().mmd.pickMedia(kind);
       if (r.ok) return { file: r.file, name: r.name };
       if (r.reason !== 'cancelled') refused(r, 'audioFailed');
     } catch (e) {
@@ -245,5 +245,5 @@ export function useMmdImport(onImported: (added: ImportedMotion[]) => unknown): 
       );
   };
 
-  return { running, note, pending, scan, confirm, cancel, stop, stopping, pickAudio, pickMedia, pickScanStage, pickStage, setMedia };
+  return { running, note, pending, scan, confirm, cancel, stop, stopping, pickFile, pickMedia, pickScanStage, pickStage, setMedia };
 }

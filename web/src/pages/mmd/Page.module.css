@@ -65,6 +65,14 @@
   cursor: grabbing;
 }
 
+/* At the foot of the picture, clear of the key in its corner. */
+.lyrics {
+  position: absolute;
+  inset: auto 56px 14px;
+  font-size: 18px;
+  pointer-events: none;
+}
+
 .reset {
   position: absolute;
   right: 12px;
@@ -223,11 +231,16 @@
   }
 }
 
-/* While the panel lies over the stage as a drawer (Operator.module.css), the timeline and the play bar stop at its left edge:
+/* While the panel lies over the stage as a drawer (Operator.module.css), the timeline, the play bar and the lyrics stop at its left edge:
    the drawer's row gaps would show their keys under it. */
 @container op (max-width: 1040px) {
   .page:not([data-drawer='closed']) :is(.tlAt, .deskAt) {
     margin-right: var(--panel-w);
+  }
+
+  .page:not([data-drawer='closed']) .lyrics {
+    right: calc(var(--panel-w) + 14px);
+    left: 14px;
   }
 
   /* In the narrower bar the track switch takes a line under its caption, its options as tight as GameSeg's sm ones, rather

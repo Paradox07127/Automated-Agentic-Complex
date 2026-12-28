@@ -1,4 +1,5 @@
 from collections import Counter
+from difflib import SequenceMatcher
 from functools import reduce
 from operator import and_
 import os
@@ -9,6 +10,7 @@ import zipfile
 import zlib
 
 from character_library import PackageError, extract_zip, need_space
+from motion import lyrics
 
 MAX_ZIP_BYTES = 512 * 1024 ** 2
 MAX_FILES = 2000
@@ -28,6 +30,9 @@ TRACKS = dict(song=r"(?<![a-z])(?:(?:on|with)(?: *|[_-])vocals?|vocals?[\W_]*ver
               accompaniment=r"(?<![a-z])(?:(?:off|no|without)(?: *|[_-])vocals?|with[\W_]*backing[\W_]*vocals?|vocals?[\W_]*off|instrumentals?|inst|karaoke)(?![a-z])|カラオケ|伴奏|オフ[ ・_-]?(?:ボ|ヴォ)ーカル|(?:ボ|ヴォ)ーカル(?:なし|無し|抜き|オフ)|[无無去]除?人声|人声(?:去除|消除)",
               vocal=r"(?<![a-z])(?:vocals?|vox)(?![a-z])|人声|(?:ボ|ヴォ)ーカル|歌声")
 TRACK_WORDS = re.compile("|".join("(?P<%s>%s)" % kind for kind in TRACKS.items()))
+
+# What a file's name says of its kind, not of its song.
+KIND_WORDS = re.compile(r"motion|dance|camera|cam|audio|music|bgm|lyrics?|subtitles?|lipsync|lip|full|モーション|カメラワーク|カメラ|かめら|リップシンク|リップ|表情|配布用|配布|音源|歌詞|歌词|字幕|动作|镜头|音乐|表情|口型|\W|_")
 
 
 class Failure(Exception):
@@ -97,6 +102,17 @@ def spelled(name):
     return re.sub(r"(?<=[a-z])(?=[A-Z])", " ", unicodedata.normalize("NFKC", name)).casefold()
 
 
+def alike(a, b):
+    """Whether two file names speak of one song: their longest common part is at least half of the shorter name."""
+    a, b = (KIND_WORDS.sub("", TRACK_WORDS.sub("", spelled(name))) for name in (a, b))
+    if not a or not b: return False
+    size = SequenceMatcher(None, a, b, autojunk=False).find_longest_match().size
+    return a == b or size >= (3 if a.isascii() or b.isascii() else 2) and size * 2 >= min(len(a), len(b))
+
+
+def stem(item): return Path(item["name"]).stem
+
+
 def track(item):
     """The key of TRACKS the audio file item is; one that says nothing is a whole song."""
     said = [match.lastgroup for match in TRACK_WORDS.finditer(spelled(Path(item["name"]).stem))]
@@ -104,10 +120,14 @@ def track(item):
 
 
 def sort(path, read):
-    """What the scan of a dance takes path as: {path, name, kind: body | face | camera | audio, ...}, or {name, reason} when it takes it as nothing."""
+    """What the scan of a dance takes path as: {path, name, kind: body | face | camera | audio | lyrics, ...}, or {name, reason} when it takes it as nothing."""
     suffix = path.suffix.lower()
     item = dict(path=str(path), name=path.name)
     if suffix in AUDIO: return dict(item, kind="audio")
+    if suffix in lyrics.FILES:
+        try: lyrics.read(path)
+        except ValueError: return dict(name=path.name, reason="bad_lyrics")
+        return dict(item, kind="lyrics")
     if suffix in OTHER_ARCHIVES: return dict(name=path.name, reason="other_archive")
     if suffix != ".vmd": return dict(name=path.name, reason="not_motion")
     try: info = read(path)
@@ -152,8 +172,8 @@ def named(vocal, bodies):
 def song(items, offered=(), preferred=()):
     """The sorted items of one song by kind, the body suggested, and the media that go with each body. offered: items it shares with
     other songs, chosen for it when their path is in preferred."""
-    bodies, faces, cameras, audio, stages = ([dict(item) for item in sorted([*items, *offered], key=lambda x: x["name"]) if item["kind"] == kind]
-                                     for kind in ("body", "face", "camera", "audio", "stage"))
+    bodies, faces, cameras, audio, stages, texts = ([dict(item) for item in sorted([*items, *offered], key=lambda x: x["name"]) if item["kind"] == kind]
+                                     for kind in ("body", "face", "camera", "audio", "stage", "lyrics"))
     for body, label in zip(bodies, labels([body["label"] for body in bodies])): body["label"] = label
     longest = max(body["duration_s"] for body in bodies)
     # A prop's or a correction's motion lasts as long as the dance and has far fewer keys.
@@ -176,7 +196,12 @@ def song(items, offered=(), preferred=()):
         vocal = best(of, audio, lambda item: (said := vocals.get(item["path"])) and (said[at] == most if most else not any(said) or len(vocals) == 1))
         if backing is not None and vocal is not None: return dict(audio=backing, vocal=vocal)
         return dict(audio=next((i for i in (best(of, audio, songs), backing, vocal) if i is not None), None), vocal=None)
-    # Of two it is the user's to say which.
+    def words(names):
+        """The lyrics of the one of names, else those that speak of one, else the only ones there are; of two it is the user's to say which."""
+        for fits in (lambda item: any(spelled(stem(item)) == spelled(name) for name in names), lambda item: any(alike(stem(item), name) for name in names), mine):
+            found = [i for i, item in enumerate(texts) if fits(item)]
+            if found: return found[0] if len(found) == 1 else None
+    # The same of two stages.
     halls = [i for i, item in enumerate(stages) if mine(item) and item["room"]]
     def media(of):
         camera = best(of, cameras, lambda item: near(item, of))
@@ -185,14 +210,15 @@ def song(items, offered=(), preferred=()):
             # One of an excerpt leaves most of the dance without a camera.
             if cameras[nearest]["duration_s"] >= of["duration_s"] / 2: camera = nearest
         face = 0 if len(faces) == 1 and mine(faces[0]) else next((i for i, f in enumerate(faces) if part_of(f, of, bodies)), None)
-        frame = of["place_frame"]
-        return dict(face=face, camera=camera, stage=halls[0] if len(halls) == 1 else None, **music(of), bgm_start_s=round(frame / FPS, 3) if frame is not None else None)
+        frame, sound = of["place_frame"], music(of)
+        return dict(face=face, camera=camera, stage=halls[0] if len(halls) == 1 else None, **sound,
+                    lyrics=words([stem(of), *(stem(audio[i]) for i in sound.values() if i is not None)]), bgm_start_s=round(frame / FPS, 3) if frame is not None else None)
     suggested = dict(body=body, media=[media(b) for b in bodies])
     # Its model file told one from another; its pictures may lie anywhere in what was picked.
     for item in stages: item["path"] = item.pop("source")
-    for item in (*bodies, *faces, *cameras, *audio, *stages):
+    for item in (*bodies, *faces, *cameras, *audio, *stages, *texts):
         for key in ("kind", "keys", "camera_s", "room"): item.pop(key, None)
-    return dict(bodies=bodies, faces=faces, cameras=cameras, audio=audio, stages=stages, suggested=suggested)
+    return dict(bodies=bodies, faces=faces, cameras=cameras, audio=audio, stages=stages, lyrics=texts, suggested=suggested)
 
 
 def classify(paths, read) -> dict:
