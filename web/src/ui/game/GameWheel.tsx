@@ -103,12 +103,13 @@ export function GameWheel({ items, center, origin, press, label, level, onRun, o
   const c = origin ? { x: clamp(origin.x, EXTENT, WHEEL_BOX - EXTENT), y: clamp(origin.y, EXTENT, WHEEL_BOX - EXTENT - HELP) } : null;
   const moved = !!(origin && c && (c.x !== origin.x || c.y !== origin.y));
   // Live values the window listeners read.
+  // `aimed`: the forwarded press has gone as far as the cancel circle reaches, so a click whose hand shakes picks nothing;
   // `left`: the forwarded press has been outside the centre; `released`: its release was taken, or the press was spent;
   // `rest`: the slot the forwarded press last moved onto, `restId` the key of the item there then, and `resting` its timer;
   // `opener`: the slot whose rest opened this level, which neither picks nor rests again until the pointer leaves it;
   // `opening`: that rest has just asked for a level, so the level that follows is the press's own; `level`: the one drawn.
   const live = useRef({
-    sel, settled: !moved, left: false, released: false, rest: null as Sel, restId: null as string | null, opener: null as Sel,
+    sel, settled: !moved, aimed: !moved, left: false, released: false, rest: null as Sel, restId: null as string | null, opener: null as Sel,
     opening: false, level, resting: undefined as ReturnType<typeof setTimeout> | undefined, origin, items, onRun, onBack, onClose,
   });
   live.current = { ...live.current, sel, items, onRun, onBack, onClose, origin };
@@ -134,11 +135,11 @@ export function GameWheel({ items, center, origin, press, label, level, onRun, o
     const r = root.current?.getBoundingClientRect();
     return r ? { x: r.left + r.width / 2, y: r.top + r.height / 2 } : { x: 0, y: 0 };
   };
-  /** The pointer at `x`, `y` has moved far enough from where the wheel opened, which is off the centre once that moved inward. */
-  const settles = (x: number, y: number) => {
+  /** The pointer at `x`, `y` is `far` from where the wheel opened, which is off the centre once that moved inward. */
+  const settles = (x: number, y: number, far: number) => {
     const m = centreOf();
     const o = live.current.origin && c ? { x: m.x + (live.current.origin.x - c.x), y: m.y + (live.current.origin.y - c.y) } : m;
-    return Math.hypot(x - o.x, y - o.y) >= SETTLE_PX;
+    return Math.hypot(x - o.x, y - o.y) >= far;
   };
   /** The slot under a point from the centre; an empty slot is none. */
   const slotAt = (dx: number, dy: number): Sel => {
@@ -168,12 +169,12 @@ export function GameWheel({ items, center, origin, press, label, level, onRun, o
     const l = live.current;
     if (!press || l.released) return;
     const m = centreOf();
-    if (!l.settled) l.settled = settles(press.x, press.y);
-    // Until it settles the pointer is where the wheel opened: its centre.
-    const s: Sel = l.settled ? slotAt(press.x - m.x, press.y - m.y) : 'cancel';
+    if (!l.aimed) l.aimed = settles(press.x, press.y, R.cancel);
+    // Until it aims the pointer is where the wheel opened: its centre.
+    const s: Sel = l.aimed ? slotAt(press.x - m.x, press.y - m.y) : 'cancel';
     if (s !== 'cancel') l.left = true;
     if (press.phase === 'move') {
-      if (!l.settled) return;
+      if (!l.aimed) return;
       setSel(s);
       if (s !== l.opener) l.opener = null;
       // Only a move onto a slot starts the rest: still on it once its level opened, the pointer opens nothing more.
@@ -213,7 +214,7 @@ export function GameWheel({ items, center, origin, press, label, level, onRun, o
     const onMove = (e: PointerEvent) => {
       const l = live.current;
       if (!l.settled) {
-        if (!settles(e.clientX, e.clientY)) return;
+        if (!settles(e.clientX, e.clientY, SETTLE_PX)) return;
         l.settled = true;
       }
       const s = pick(e);

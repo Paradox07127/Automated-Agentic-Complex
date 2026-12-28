@@ -7,6 +7,7 @@ import type { DesktopCommand, DesktopState } from '../../src/bridge/protocol';
 import { createQueryClient } from '../../src/data/queryClient';
 import { BubbleRoot } from '../../src/surfaces/desktop/BubbleRoot';
 import { CmdRoot } from '../../src/surfaces/desktop/CmdRoot';
+import { WHEEL_BOX } from '../../../protocol/ui-bridge/desktop.mts';
 import { isDisabled } from './dom';
 import { stubMatchMedia } from './mediaStub';
 
@@ -139,6 +140,20 @@ describe('her wheel', () => {
     expect(screen.queryByRole('menuitem', { name: '1 舞蹈' })).toBeNull();
     await press('Escape');
     screen.getByRole('menuitem', { name: '1 舞蹈' });
+  });
+
+  it.each([['near a screen corner', 400, 380], ['near the screen bottom', 260, 420], ['with room around it', 260, 260]])('a right click whose hand shakes keeps the wheel and picks nothing, %s', async (_, x, y) => {
+    const { action, command, close, wheel } = await wheelOn();
+    await command({ kind: 'close' });
+    await command({ kind: 'open', mode: 'ring', at: { x, y } });
+    // The wheel's box is not laid out here: its centre is the page's 0, 0, and the pointer rests where the wheel opened.
+    const from = { x: x - Math.min(x, WHEEL_BOX - 226), y: y - Math.min(y, WHEEL_BOX - 226 - 32) };
+    await flush(async () => void fireEvent.pointerMove(window, { clientX: from.x + 6, clientY: from.y + 6 }));
+    await command({ kind: 'ringPointer', phase: 'move', x: from.x + 6, y: from.y + 6 });
+    await command({ kind: 'ringPointer', phase: 'up', x: from.x + 6, y: from.y + 6, ms: 150 });
+    expect(action).not.toHaveBeenCalled();
+    expect(close).not.toHaveBeenCalled();
+    expect(wheel().textContent).toContain('隐藏');
   });
 
   it('takes its keys with the focus on the page: a number in a level opened by a click, and Esc', async () => {
