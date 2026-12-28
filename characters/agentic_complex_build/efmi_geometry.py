@@ -286,6 +286,63 @@ def match(parts, template_words):
     return out
 
 
+def made_bones(mod):
+    """The merged-skeleton ids no component has, which a compute shader of the mod makes."""
+    if not mod.merged_skeleton or mod.bones_count is None or 'compute' not in mod.custom_shaders.values():return set()
+    return set(range(mod.bones_count)).difference(*(range(o, o+c) for o, c in mod.skeleton.values() if o is not None and c is not None))
+
+
+def skinned_vertices(elements):
+    """(positions, bone ids, weights summing to 1), a row a vertex; None for ids of a mesh's own bones."""
+    ids, fmt = elements.get('BLENDINDICES0', (None, None))
+    if ids is None or fmt == 'R8G8B8A8_UINT' or 'BLENDWEIGHTS0' not in elements:return None
+    points = elements['POSITION0'][0].reshape(-1, 3); n = min(len(points), len(ids)//4, len(elements['BLENDWEIGHTS0'][0])//4)
+    weights = mesh_codec.normalize_weights(elements['BLENDWEIGHTS0'][0])[0].reshape(-1, 4)
+    return points[:n], ids.reshape(-1, 4)[:n], weights[:n]
+
+
+def followed_bones(mod, made):
+    """Each id of `made` -> {bone: share}: the two bones that hold most of the mod's own meshes nearest its vertices."""
+    rows = []
+    for component in mod.components.values():
+        try:found = skinned_vertices(read_streams(mod, component, [])[0])
+        # One the import cannot read, such as a part the mod hides, lends no bones.
+        except ValueError:continue
+        if found:rows.append(found)
+    if not rows:return {}
+    points, ids, weights = (np.concatenate(column) for column in zip(*rows))
+    own = np.isin(ids, list(made)) & (weights > 0)
+    body = ~own.any(1)
+    if not body.any():return {}
+    points = points.astype(np.float64); body_points, body_ids, body_weights = points[body], ids[body], weights[body]
+    squares, out = (body_points**2).sum(1), {}
+    for g in np.unique(ids[own]).tolist():
+        share = np.where(ids == g, weights, 0).sum(1); at = np.flatnonzero(share)
+        near = np.concatenate([(squares-2*points[part]@body_points.T).argmin(1) for part in np.array_split(at, len(at)//512+1)])
+        held = np.bincount(body_ids[near].ravel(), (body_weights[near]*share[at, None]).ravel())
+        top = held.argsort()[::-1][:2]; top = top[held[top] > 0]
+        out[g] = dict(zip(top.tolist(), (held[top]/held[top].sum()).tolist()))
+    return out
+
+
+def follow_body(parts, mod, made):
+    """Give each vertex of `parts` the bones that stand in for its `made` ones: no shader of a mod runs here."""
+    found = skinned_vertices(parts.elements)
+    if found is None:return
+    _, ids, weights = found
+    rows = np.flatnonzero((np.isin(ids, list(made)) & (weights > 0)).any(1))
+    if not len(rows) or not (bones := followed_bones(mod, made)):return
+    ids, weights = ids.copy(), weights.copy()
+    for i in rows:
+        held = {}
+        for b, w in zip(ids[i].tolist(), weights[i].tolist()):
+            for to, share in bones.get(b, {b: 1.0}).items() if w else ():held[to] = held.get(to, 0)+w*share
+        top = sorted(held.items(), key=lambda x: -x[1])[:4]+[(0, 0.0)]*4
+        ids[i], weights[i] = [b for b, _ in top[:4]], [w for _, w in top[:4]]
+    weights /= weights.sum(1, keepdims=True)
+    parts.elements.update(BLENDINDICES0=(ids.ravel(), parts.elements['BLENDINDICES0'][1]), BLENDWEIGHTS0=(weights.ravel(), 'R32G32B32A32_FLOAT'))
+
+
 def component_bones(parts, mod, component, palette, mesh_of_component):
     """The palette bone record of a BLENDINDICES id: a merged-skeleton id through the offset table, else one of this mesh."""
     id_format = parts.elements.get('BLENDINDICES0', (None, None))[1]
@@ -297,8 +354,7 @@ def component_bones(parts, mod, component, palette, mesh_of_component):
         if merged:
             if mod.bones_count is not None and g >= mod.bones_count:raise ValueError(unresolved)
             hits = [(k, g-o) for o, c, k in table if o <= g < o+c]
-            # A declared bone no component has, with a compute shader in the mod: one the mod's shader makes into the skeleton.
-            if not hits and mod.bones_count is not None and 'compute' in mod.custom_shaders.values():
+            if g in made_bones(mod):
                 raise ValueError(f'unsupported_geometry:virtual_bones:{component.id}:{g}')
             if len(hits) != 1:raise ValueError(unresolved)
             [(k, l)] = hits
@@ -423,6 +479,7 @@ def build(parts, palette, read_blob, rig_ids, bone):
 def component_geometry(mod, component, mesh, source, palette, read_blob, rig_ids, mesh_of_component):
     """The GeometryResult replacing template `mesh` with `component`, or None when it is that mesh's own geometry."""
     parts = read_component(mod, component, mesh, source, read_blob)
+    if made := made_bones(mod):follow_body(parts, mod, made)
     bone = component_bones(parts, mod, component, palette, mesh_of_component)
     if parts.unmodified and same_skin(parts, palette, rig_ids, bone, read_blob):return None
     return build(parts, palette, read_blob, rig_ids, bone)

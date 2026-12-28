@@ -111,6 +111,93 @@ class ImportOutfitTests(unittest.TestCase):
         self.assertEqual({r.replacement.mesh: (r.replacement.groups[0].indices, r.replacement.extra_bones) for r in results.values()},
                          {'Body': (blobs['Hat'], []), 'Hat': (blobs['Body'], [])})
 
+    def test_a_bone_the_mod_s_compute_shader_makes_follows_the_bones_of_the_body_under_its_vertices(self):
+        def vertices(*rows):return b''.join(struct.pack('<4H4H', *w, *ids) for w, ids in rows)
+        full, none = 65535, (0, 0, 0)
+        files = {'leg.vb': struct.pack('<6f', -1, 0, 0, 1, 0, 0), 'leg.sk': vertices(((full, *none), (0, *none)), ((full, *none), (1, *none))),
+                 # The skirt hangs from the hip (2); its hem is half hip, half a bone of the mod's own: 3 by the left leg, 4 by the right.
+                 'skirt.vb': struct.pack('<9f', 0, 0, 1, -1, 0, .1, 1, 0, .1),
+                 'skirt.sk': vertices(((full, *none), (2, *none)), ((32768, 32767, 0, 0), (2, 3, 0, 0)), ((32768, 32767, 0, 0), (2, 4, 0, 0))),
+                 'all.ib': struct.pack('<3H', 0, 1, 1)+struct.pack('<3H', 0, 1, 2)}
+        blobs = {'Leg': struct.pack('<3H', 0, 1, 1), 'Skirt': struct.pack('<3H', 2, 1, 0), 'positions': bytes(36)}
+        ini = '[Constants]\nglobal $bones_count = 5\n[Pool_MergedSkeleton]\n[CustomShaderSkirt]\ncs = skirt.hlsl\ncs-u0 = ResourceSkeleton\ndispatch = 1, 1, 1\n[ResourceSkeleton]\ntype = RWStructuredBuffer\n'
+        for cid, (mesh, name, offset, count) in enumerate([('Leg', 'leg', 0, 2), ('Skirt', 'skirt', 2, 1)]):
+            ini += (f'[TextureOverride_Component{cid}]\nhash = {efmi_geometry.crc32c(blobs[mesh]):08x}\n$\\EFMIv1\\component_id = {cid}\nrun = CommandListDraw{cid}\n'
+                    f'[CommandListDraw{cid}]\nib = ResourceIB\nvb0 = ResourceVB{cid}\nvb2 = ResourceSkin{cid}\ndrawindexed = 3, {3*cid}, 0\n'
+                    f'[ResourceVB{cid}]\nstride = 12\nfilename = {name}.vb\n[ResourceSkin{cid}]\ntype = Buffer\nstride = 16\nfilename = {name}.sk\n'
+                    f'[CommandListBones{cid}]\n$pool_mergedskeleton_component_vertexgroupoffsets[{cid}] = {offset}\n$pool_mergedskeleton_component_vertexgroupcounts[{cid}] = {count}\n')
+        ini += '[ResourceIB]\nformat = R16_UINT\nfilename = all.ib\n'
+        palette = dict(meshes=[dict(mesh='Leg', bones=[dict(source_transform_id=10), dict(source_transform_id=11)]), dict(mesh='Skirt', bones=[dict(source_transform_id=12)])])
+        source = dict(draws=[dict(mesh=mesh, pass_name='ForwardLit', index_component_bytes=2, index_count=3, indices=dict(file=mesh),
+                                  attributes=[dict(source_channel=0, file='positions', stride=12, format='R32G32B32_SFLOAT'),
+                                              dict(source_channel=12, stride=16, format='R32G32B32A32_SFLOAT'),
+                                              dict(source_channel=13, stride=16, format='R32G32B32A32_UINT')]) for mesh in ('Leg', 'Skirt')])
+        with tempfile.TemporaryDirectory() as folder:
+            for name, data in {'mod.ini': ini.encode(), **files}.items():(Path(folder)/name).write_bytes(data)
+            mod = efmi_mod.load_mod(folder)
+            rows, _, _, meshes = import_outfit.match_components(mod, source, palette, lambda r: blobs[r['file']], {})
+            bones = import_outfit.bone_sources(mod.components, meshes, {})
+            results = import_outfit.geometries(mod, rows, mod.components, source, palette, lambda r: blobs[r['file']], {10, 11, 12}, bones)
+        skirt = results[1].replacement
+        names = [12, *(b['source_transform_id'] for b in skirt.extra_bones)]
+        weights, ids = array('f', skirt.channels[12]), array('I', skirt.channels[13])
+        held = [{names[b]: round(w, 2) for b, w in zip(ids[i:i+4], weights[i:i+4]) if w} for i in range(0, 12, 4)]
+        self.assertEqual(held, [{12: 1.0}, {12: .5, 10: .5}, {12: .5, 11: .5}])
+
+    def matched(self, draws, ini, programs=None):
+        """(place -> (material, resource) keys, warnings) of the mod `ini`, whose hat.dds is a 2x2 RGBA8 texture, on a template of
+        `draws`, mesh -> its same-shaped 2x2 textures: resource name -> fill byte; components 0, 1... replace the meshes in order. Each
+        draw runs the program P of the pass table `programs`."""
+        blobs, source = {}, dict(draws=[])
+        for mesh, textures in draws.items():
+            resources = []
+            for name, fill in textures.items():
+                blobs[mesh+name] = bytes([fill])*16
+                resources.append(dict(category='separate_images', names=[name], file=mesh+name, texture=dict(
+                    rd_format_name='R8G8B8A8_UNORM', width=2, height=2, mip_count=1, mips=[dict(offset=0, size=16, width=2, height=2)])))
+            source['draws'].append(dict(mesh=mesh, material=mesh, pass_name='ForwardLit', stages=[dict(program='p')], resources=resources))
+        read_blob = lambda r: blobs[r['file']]
+        hashes = {name: h for mesh in draws for h, names in import_outfit.texture_hashes(source, mesh, read_blob).items() for name in names}
+        header = bytearray(124); struct.pack_into('<7I', header, 0, 124, 0x100f, 2, 2, 8, 0, 1); struct.pack_into('<2I4s', header, 72, 32, 0x4, b'DX10')
+        for c in range(len(draws)):
+            ini += f'[TextureOverride_Component{c}]\nhash = {c}111aaaa\n$\\EFMIv1\\component_id = {c}\nrun = CommandListDraw\n'
+        with tempfile.TemporaryDirectory() as folder:
+            (Path(folder)/'mod.ini').write_text(ini.format(**hashes), encoding='utf-8')
+            for name, fill in (('hat.dds', 9), ('first.dds', 8)):
+                (Path(folder)/name).write_bytes(b'DDS '+bytes(header)+struct.pack('<5I', 28, 3, 0, 1, 0)+bytes([fill])*16)
+            mod, meshes = efmi_mod.load_mod(folder), dict(enumerate(draws))
+            components = import_outfit.evaluate(mod, source, meshes, {}, mod.components, table=programs)
+            rows, assigned, warnings = import_outfit.match_textures(mod, source, read_blob, {}, set(), meshes, {}, {}, components, None, programs or {})
+        self.bound = {r['file'] for r in rows if r['resource']}
+        return {p: list(m) for p, m in assigned.items()}, warnings
+
+    def test_a_texture_named_normal_that_replaces_by_hash_goes_only_where_the_template_has_that_texture(self):
+        ini = ('[CommandListDraw]\nrun = CommandList\\EFMIv1\\OverrideTextures\ndrawindexed = 3, 0, 0\n[ResourceHat_Normal]\nfilename = hat.dds\n'
+               '[TextureOverrideHatNormal]\nhash = {_SplitNormalMap}\nthis = ResourceHat_Normal\n')
+        self.assertEqual(self.matched({'Body': {'_BumpMap': 1}, 'Hat': {'_SplitNormalMap': 2}}, ini), ({('Hat', None): [('Hat', '_SplitNormalMap')]}, []))
+
+    def test_a_map_bound_by_role_takes_the_template_s_texture_of_that_role_among_others_of_its_shape(self):
+        ini = ('[CommandListDraw]\nResource\\RabbitFX\\{role} = ref ResourceHat\nrun = CommandList\\RabbitFX\\SetTextures\ndrawindexed = 3, 0, 0\n'
+               '[ResourceHat]\nfilename = hat.dds\n')
+        own = {'_LineMap': 1, '_BaseMap': 2, '_MetallicGlossMap': 3, '_SplitNormalMap': 4}
+        for role, name in (('Diffuse', '_BaseMap'), ('LightMap', '_MetallicGlossMap'), ('NormalMap', '_SplitNormalMap')):
+            for programs, place in ((None, ('Hat', None)), ({'P': dict(programs=['p'], ps_t={'3': '_LineMap'}, ps_cb={}, vs_cb={})}, ('Hat', None, 'P'))):
+                with self.subTest(role=role, place=place):
+                    self.assertEqual(self.matched({'Hat': own}, ini.replace('{role}', role), programs), ({place: [('Hat', name)]}, []))
+
+    def test_a_map_bound_by_role_wins_over_another_texture_at_the_same_map_s_own_register(self):
+        ini = ('[CommandListDraw]\nps-t3 = ResourceOther\nResource\\RabbitFX\\Diffuse = ref ResourceHat\nrun = CommandList\\RabbitFX\\SetTextures\ndrawindexed = 3, 0, 0\n'
+               '[ResourceHat]\nfilename = hat.dds\n[ResourceOther]\nfilename = first.dds\n')
+        programs = {'P': dict(programs=['p'], ps_t={'3': '_BaseMap'}, ps_cb={}, vs_cb={})}
+        self.assertEqual(self.matched({'Hat': {'_BaseMap': 1}}, ini, programs), ({('Hat', None, 'P'): [('Hat', '_BaseMap')]}, ['texture_unbound:first.dds']))
+        self.assertEqual(self.bound, {'hat.dds'})
+
+    def test_only_a_map_handed_to_another_mod_for_an_effect_is_reported_as_that_mod_s(self):
+        ini = ('[CommandListDraw]\nResource\\RabbitFX\\{role} = ref ResourceHat\nif $worn == 1\nrun = CommandList\\RabbitFX\\SetTextures\ndrawindexed = 3, 0, 0\nendif\n'
+               '[ResourceHat]\nfilename = hat.dds\n[Constants]\nglobal $worn = 0\n')
+        for role, warnings in (('Diffuse', []), ('FXMap', ['external_namespace:hat.dds'])):
+            with self.subTest(role):self.assertEqual(self.matched({'Hat': {'_BaseMap': 1}}, ini.replace('{role}', role)), ({}, warnings))
+
     def test_a_group_that_blends_takes_the_translucent_draw_of_its_shader_among_draws_of_the_package_s_own_programs(self):
         def draw(mesh, stage, blend=1):
             return dict(mesh=mesh, pass_name='ForwardLit', stages=[stage], attributes=[], resources=[], native_state=dict(blend=dict(rtBlend0=dict(destBlend=blend))))

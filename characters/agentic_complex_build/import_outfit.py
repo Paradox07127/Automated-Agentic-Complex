@@ -29,6 +29,8 @@ EXTERNAL_NAME = re.compile(r'([0-9a-f]{8})-\d+-\d+-(diffuse|light|normal)map\.dd
 SEMANTIC_NAME = re.compile(r'(?<![a-z])(diffuse|light|normal)(?:map)?(?![a-z])', re.IGNORECASE)
 # The slots RabbitFX's rewritten character shaders read the material's maps from (its SetTextures: Diffuse, Lightmap, Normalmap).
 RABBITFX_SLOTS = {'ps-t70': 'diffusemap', 'ps-t71': 'lightmap', 'ps-t72': 'normalmap'}
+# The character shaders' resource of each role; the hair's shader names its normal map _SplitNormalMap.
+ROLE_RESOURCES = {'diffusemap': ('_BaseMap',), 'lightmap': ('_MetallicGlossMap',), 'normalmap': ('_BumpMap', '_SplitNormalMap')}
 HINTS_FILE = 'efmi-slot-hints.json'
 HINTS_SCHEMA = 'endfield-efmi-slot-hints/v1'
 # The variables the mod's command lists are evaluated with: the game draws level 0.
@@ -329,7 +331,7 @@ def texture_targets(mod, drawn, hidden, by_component, components=None, groups=No
         if filename in targets or not name or name.group(1).lower() not in by_hash:continue
         mesh = by_hash[name.group(1).lower()]
         targets[filename] = {(mesh, None)}; slots[filename, mesh] = {name.group(2).lower()+'map'}
-    warnings += ['external_namespace:'+f for _, f in mod.external_textures if f not in targets]
+    warnings += ['external_namespace:'+f for key, f in mod.external_textures if f not in targets and key not in efmi_mod.RABBITFX_MAPS]
     warnings += ['texture_unbound:'+f for f in dict.fromkeys(f for _, f in mod.textures) if f not in targets]
     for filename in targets:
         if filename not in hashes and (match := TEXTURE_HASH.search(Path(filename).name)):hashes[filename] = match.group(1).lower()
@@ -422,8 +424,16 @@ def match_textures(mod, source, read_blob, drawn, hidden, by_component, hints, f
     def own_of(place, blob):
         return {n: materials[fitting(materials, blob)[0]] for n, materials in kinds(*place[::2]).items()}
     def programmed(filename, place):
-        return {programs[place[2]]['ps_t'].get(own[4:]) for s in slots.get((filename, place[0]), ())
-                for program, _, own in [s.rpartition('|')] if program == place[2]} & set(kinds(*place[::2]))
+        return {n for s in slots.get((filename, place[0]), ()) for program, _, own in [s.rpartition('|')] if program == place[2]
+                for n in (programs[program]['ps_t'].get(own[4:]), *ROLE_RESOURCES.get(RABBITFX_SLOTS.get(own), ()))} & set(kinds(*place[::2]))
+    roles = {}
+    for (filename, mesh), bound in slots.items():
+        for p in targets.get(filename, ()):
+            for n in {n for s in bound for program, _, own in [s.rpartition('|')] if p[0] == mesh and (program,) == (p[2:] or ('',))
+                      for n in ROLE_RESOURCES.get(RABBITFX_SLOTS.get(own), ())}:roles.setdefault(p, {}).setdefault(n, set()).add(filename)
+    def shadowed(filename, place):
+        """The resources a shader of RabbitFX reads from another file of this place, whatever else binds them."""
+        return {n for n, files in roles.get(place, {}).items() if filename not in files}
     def other_hash(mesh, key, h):
         found = claimed.get(mesh, {}).get(key)
         return bool(h and found and found != h)
@@ -450,7 +460,7 @@ def match_textures(mod, source, read_blob, drawn, hidden, by_component, hints, f
         lower = {(int(s[4:]), hint(*slot_key(source, mesh, s))) for (f, m), bound in slots.items() if m == mesh and f != filename
                  for s in bound if s.startswith('ps-t')}
         held = {hint(p, s) for p, s in keys if not s.startswith('ps-t') or not any(r == hint(p, s) and n < int(s[4:]) for n, r in lower)}
-        if hinted := held & set(own):return hinted, True
+        if hinted := (held | {n for _, s in keys for n in ROLE_RESOURCES.get(s, ())}) & set(own):return hinted, True
         fits = {n for n, t in own.items() if t['rd_format_name'] == blob.rd_format_name and shaped(blob, t)}
         if keys and program_hints(source, mesh, hints):
             guessed.add(filename)
@@ -470,10 +480,10 @@ def match_textures(mod, source, read_blob, drawn, hidden, by_component, hints, f
         if bound and all(s.startswith('filter:') for s in bound):return not hashed(filename, mesh)
         def dead(s):
             program, _, own = s.rpartition('|')
-            if program:return programs[program]['ps_t'].get(own[4:]) not in kinds(mesh, program)
+            if program:return not programmed(filename, (mesh, None, program))
             if s.startswith(('hash:', 'filter:')):return True
             if s.startswith('ps-t'):return s not in table and slot_key(source, mesh, s) not in known and int(s[4:]) >= efmi_mod.TEMPLATE_REGISTERS
-            return s in RABBITFX_SLOTS.values() and s not in named and slot_key(source, mesh, s) not in known
+            return s in ROLE_RESOURCES and not set(ROLE_RESOURCES[s]) & set(kinds(mesh)) and s not in named and slot_key(source, mesh, s) not in known
         return bool((table or any('|' in s for s in bound)) and bound) and not hashes.get(filename) and not hashed(filename, mesh) and \
             all(dead(s) for s in bound)
     warnings += [('texture_unbound:' if all(unread(f, p[0]) for p in places) else 'texture_unsupported:')+f for f, places in unsupported.items()]
@@ -483,7 +493,7 @@ def match_textures(mod, source, read_blob, drawn, hidden, by_component, hints, f
         # A hash override or a filter replaces a texture only on the meshes whose template has it, also where the file equals it.
         if any(hashed(filename, p[0]) for p in places):
             places = [p for p in places if hashed(filename, p[0]) or
-                      any(not s.startswith(('hash:', 'filter:')) for s in slots.get((filename, p[0]), ()))]
+                      any('ps-t' in s for s in slots.get((filename, p[0]), ()))]
         places = [p for p in places if p[0] not in unchanged.get(filename, {})]
         dead = [p for p in places if len(p) > 2 and not programmed(filename, p)]
         places = [p for p in places if p not in dead]
@@ -497,8 +507,10 @@ def match_textures(mod, source, read_blob, drawn, hidden, by_component, hints, f
         own = {p: own_of(p, blob) for p in places}
         if all(unread(filename, m) for m in meshes):warnings.append('texture_unbound:'+filename); continue
         found = [(programmed(filename, p), True) if len(p) > 2 else candidates(filename, p[0], own[p], blob) for p in places]
-        fits = [c for c, _ in found]
-        rank = 1 if all(named for _, named in found) else 2 if all(any(sized(blob, own[p][n]) for n in c) for p, c in zip(places, fits)) else 3
+        found = [(p, c-shadowed(filename, p), named) for p, (c, named) in zip(places, found) if not c or c-shadowed(filename, p)]
+        if not found:warnings.append('texture_unbound:'+filename); continue
+        places, fits = [p for p, _, _ in found], [c for _, c, _ in found]
+        rank = 1 if all(named for _, _, named in found) else 2 if all(any(sized(blob, own[p][n]) for n in c) for p, c in zip(places, fits)) else 3
         first = min((int(s[4:]) for m in meshes for s in slots.get((filename, m), ()) if s.startswith('ps-t')), default=0) if rank == 1 else 0
         placing.append((rank, first, i, row, places, blob, own, fits))
     guesses = [(row['file'], {(p, n) for p, c in zip(places, fits) for n in c})

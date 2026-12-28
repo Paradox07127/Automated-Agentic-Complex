@@ -191,6 +191,14 @@ endif
                 efmi_geometry.index_groups(shell, part(base), 8)
         self.assertEqual(list(efmi_geometry.index_groups(shell, part(5), 8)[1]), [5, 6, 7])
 
+    def test_rabbitfx_settextures_binds_the_maps_set_since_its_last_run_to_the_next_draws(self):
+        text, files = resources('A', 'B', 'C')
+        ini = component('Resource\\RabbitFx\\Diffuse = ref ResourceA\nResource\\RabbitFx\\LightMap = ref ResourceB\nrun = CommandList\\RabbitFx\\SetTextures\n'
+                        'drawindexed = 3, 0, 0\nResource\\RabbitFX\\NormalMap = ref ResourceC\nrun = CommandList\\RabbitFX\\SetTextures\ndrawindexed = 3, 3, 0')
+        first, second = self.textures(self.mod(ini+text, files))
+        self.assertEqual(first, {'ps-t70': ((files[0], ()),), 'ps-t71': ((files[1], ()),)})
+        self.assertEqual(second, {'ps-t72': ((files[2], ()),)})
+
     def test_command_lists_that_double_at_each_step_are_refused_and_one_that_runs_itself_ends(self):
         twice = ''.join(f'\n[CommandList{n}]\nrun = CommandList{n+1}\nrun = CommandList{n+1}\n' for n in range(40))
         with self.assertRaisesRegex(ValueError, '^mod_too_large$'):self.mod(component('run = CommandList0')+twice)

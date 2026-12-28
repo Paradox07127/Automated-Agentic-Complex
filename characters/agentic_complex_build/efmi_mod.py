@@ -51,6 +51,9 @@ REGISTER = 'commandlist\\efmiv1\\registermod'
 OVERRIDE_TEXTURES = 'commandlist\\efmiv1\\overridetextures'
 DRAW_CUSTOM = 'commandlist\\efmiv1\\callback_component_drawcustom'
 SHAPEKEY_SETTER = 'customshader\\efmiv1\\shapekeysetter'
+# RabbitFX's SetTextures binds the maps a mod handed it to the slots its character shaders read, then forgets them.
+RABBITFX_SETTER = 'commandlist\\rabbitfx\\settextures'
+RABBITFX_MAPS = {'resource\\rabbitfx\\diffuse': 'ps-t70', 'resource\\rabbitfx\\lightmap': 'ps-t71', 'resource\\rabbitfx\\normalmap': 'ps-t72'}
 STREAM = re.compile(r'ib|vb\d+')
 SLOT = re.compile(r'ps-t\d+')
 FILTER_SLOT = re.compile(r'ps-t\[\s*([^\]]*?)\s*\]')
@@ -702,6 +705,11 @@ class Run:
             name = self.lists[name]
             if name is None:return
         if name == OVERRIDE_TEXTURES:return self.check(conditions, fork, depth)
+        if name == RABBITFX_SETTER:
+            for resource, slot in RABBITFX_MAPS.items():
+                if resource in self.saved:self.bind(slot, resource, fork, self.slots); del self.saved[resource]
+                else:self.slots.pop(slot, None)
+            return
         if name == SHAPEKEY_SETTER:
             cid, sid = self.values.get('$component_id'), self.values.get('$shapekey_id')
             if cid is not None and sid is not None:self.shape_keys.setdefault(int(cid), {})[int(sid)] = self.values.get('$shapekey_value')
