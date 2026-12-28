@@ -176,7 +176,7 @@ describe('an approval', () => {
 
   it('shows at once beside the open input, takes neither its focus nor its text, and no Enter there decides it', async () => {
     const h = mount();
-    await h.push.command({ kind: 'open', mode: 'input' });
+    await h.push.command({ kind: 'open', mode: 'input', inputId: crypto.randomUUID() });
     const field = box();
     field.focus();
     fireEvent.change(field, { target: { value: '写到一半' } });
@@ -203,7 +203,7 @@ describe('a question of hers', () => {
 
   it.each([true, false])('shows with its answers, the input open: %s, and a picked one is sent', async (open) => {
     const h = mount();
-    if (open) await h.push.command({ kind: 'open', mode: 'input' });
+    if (open) await h.push.command({ kind: 'open', mode: 'input', inputId: crypto.randomUUID() });
     await h.push.cards();
     await h.push.event('stack', stack);
     await act(async () => void fireEvent.click(within(question()!).getByRole('radio', { name: '不包含' })));
@@ -227,7 +227,7 @@ describe('a question of hers', () => {
   it('keeps the keyboard while an answer is written beside an empty input, which else closes by itself', async () => {
     vi.useFakeTimers();
     const h = mount();
-    await h.push.command({ kind: 'open', mode: 'input' });
+    await h.push.command({ kind: 'open', mode: 'input', inputId: crypto.randomUUID() });
     await h.push.cards();
     await h.push.event('stack', stack);
     const release = vi.spyOn(h.bridge.window, 'releaseKey');
@@ -240,7 +240,7 @@ describe('a question of hers', () => {
   it('left for another app holds up neither an approval nor the end of an empty input, and keeps its words', async () => {
     vi.useFakeTimers();
     const h = mount();
-    await h.push.command({ kind: 'open', mode: 'input' });
+    await h.push.command({ kind: 'open', mode: 'input', inputId: crypto.randomUUID() });
     await h.push.cards();
     await h.push.event('stack', stack);
     const field = () => within(question()!).getByRole<HTMLTextAreaElement>('textbox');
@@ -284,7 +284,7 @@ describe('a question of hers', () => {
   it('gets the keyboard for its field beside the open input too, which another app may have taken', async () => {
     const h = mount();
     const keyed = vi.spyOn(h.bridge.window, 'takeKey');
-    await h.push.command({ kind: 'open', mode: 'input' });
+    await h.push.command({ kind: 'open', mode: 'input', inputId: crypto.randomUUID() });
     await h.push.cards();
     await h.push.event('stack', stack);
     await act(async () => void fireEvent.mouseDown(within(question()!).getByRole('textbox')));
@@ -396,7 +396,7 @@ describe('a drop on her', () => {
   /** Native opens 快速输入 with the scope the page hands it. */
   const opens = (h: ReturnType<typeof mount>) => vi.spyOn(h.bridge.desktop, 'action').mockImplementation(async (_, arg) => {
     if (arg) await h.push.command({ kind: 'scope', ...(JSON.parse(arg) as { scopeId: string; files: number }) });
-    await h.push.command({ kind: 'open', mode: 'input' });
+    await h.push.command({ kind: 'open', mode: 'input', inputId: crypto.randomUUID() });
   });
   const card = () => screen.queryByRole('dialog', { name: '拖给角色' });
 
@@ -456,7 +456,7 @@ describe('what the user writes', () => {
   it('goes out once', async () => {
     const h = mount();
     const say = vi.spyOn(h.bridge.desktop, 'say');
-    await h.push.command({ kind: 'open', mode: 'input' });
+    await h.push.command({ kind: 'open', mode: 'input', inputId: crypto.randomUUID() });
     fireEvent.change(box(), { target: { value: '整理成三条' } });
     await act(async () => {
       fireEvent.click(screen.getByRole('button', { name: /发送消息/ }));
@@ -471,7 +471,7 @@ describe('what the user writes', () => {
     const say = vi.spyOn(h.bridge.desktop, 'say').mockImplementation(async () => ({ ok: true, line: `u${(n += 1)}` }));
     const fail = (id: string) => h.push.line(id, '', { final: true, error: 'timeout' });
     await h.push.command({ kind: 'scope', scopeId: 's1', files: 1 });
-    await h.push.command({ kind: 'open', mode: 'input' });
+    await h.push.command({ kind: 'open', mode: 'input', inputId: crypto.randomUUID() });
     await send('看一下');
     await h.push.accepted('u1');
     await fail('u1');
@@ -484,7 +484,7 @@ describe('what the user writes', () => {
     expect(say).toHaveBeenCalledTimes(3);
     for (const [request] of say.mock.calls) expect(request).toMatchObject({ text: '看一下', scope_id: 's1' });
     // agentd may still be at work on a line the panel gave up on, and another window may be in front of one that took it.
-    await h.push.command({ kind: 'open', mode: 'input' });
+    await h.push.command({ kind: 'open', mode: 'input', inputId: crypto.randomUUID() });
     await send('提醒我关灯');
     await h.push.accepted('u4');
     await h.push.event('gap');
@@ -500,7 +500,7 @@ describe('what the user writes', () => {
     let mended_at: number | null = null;
     const h = mount({ 'GET /character/runtime': async () => ({ status: 200, body: { mended_at, routes: { chat: { ready: true, error: null } } } }) });
     vi.spyOn(h.bridge.desktop, 'say').mockResolvedValue({ ok: true, line: 'u1' });
-    await h.push.command({ kind: 'open', mode: 'input' });
+    await h.push.command({ kind: 'open', mode: 'input', inputId: crypto.randomUUID() });
     await send('你好');
     await h.push.accepted('u1');
     await h.push.line('u1', '', { final: true, error: 'credentials_rejected' });
@@ -515,7 +515,7 @@ describe('what the user writes', () => {
     const h = mount();
     const say = vi.spyOn(h.bridge.desktop, 'say').mockResolvedValue({ ok: true, line: 'u1' });
     await h.push.state(state({ plugins: ['light_ai', 'screen_reading'] }));
-    await h.push.command({ kind: 'open', mode: 'input' });
+    await h.push.command({ kind: 'open', mode: 'input', inputId: crypto.randomUUID() });
     await click('附上当前窗口');
     await send('这是什么');
     await h.push.accepted('u1');
@@ -530,7 +530,7 @@ describe('what the user writes', () => {
     const h = mount();
     vi.spyOn(h.bridge.desktop, 'action').mockResolvedValue();
     await h.push.state(state());
-    const open = () => h.push.command({ kind: 'open', mode: 'input' });
+    const open = () => h.push.command({ kind: 'open', mode: 'input', inputId: crypto.randomUUID() });
     await open();
     // A draft outlives its window.
     fireEvent.change(box(), { target: { value: '' } });
@@ -606,7 +606,7 @@ describe('停止', () => {
 
   it('stays beside the open input', async () => {
     const h = mount({ [CANCEL]: cancelled(true) });
-    await h.push.command({ kind: 'open', mode: 'input' });
+    await h.push.command({ kind: 'open', mode: 'input', inputId: crypto.randomUUID() });
     await h.push.line('u1', '我先想想，');
     await click('停止');
     expect(h.posted('/turn/cancel')).toHaveLength(1);
@@ -615,7 +615,7 @@ describe('停止', () => {
 
   it('is part of 结束', async () => {
     const h = mount({ [CANCEL]: cancelled(true) });
-    await h.push.command({ kind: 'open', mode: 'input' });
+    await h.push.command({ kind: 'open', mode: 'input', inputId: crypto.randomUUID() });
     await h.push.line('u1', '我先想想，');
     await click('结束');
     expect(screen.queryByRole('textbox')).toBeNull();
@@ -671,6 +671,21 @@ describe('what she says', () => {
     expect(win()!.textContent).toContain('第一句。');
   });
 
+  it('a repeated open keeps the field and a stale close cannot remove a newer reply', async () => {
+    const h = mount();
+    const command = { kind: 'open', mode: 'input', inputId: 'one' } as const;
+    await h.push.command(command);
+    const first = box();
+    await h.push.command(command);
+    expect(box()).toBe(first);
+    await h.push.command({ ...command, inputId: 'two' });
+    const second = box();
+    await h.push.command({ kind: 'closeInput', inputId: 'one' });
+    expect(box()).toBe(second);
+    await h.push.command({ kind: 'closeInput', inputId: 'two' });
+    expect(screen.queryByRole('dialog', { name: '快速输入' })).toBeNull();
+  });
+
   it('is the small bubble again once the line before it went away', async () => {
     vi.useFakeTimers();
     const h = mount();
@@ -689,7 +704,7 @@ describe('what she says', () => {
     const h = mount();
     await h.push.line('u0', '第一句。', { final: true });
     await h.push.line('u1', passage, { final: true });
-    await h.push.command({ kind: 'open', mode: 'input' });
+    await h.push.command({ kind: 'open', mode: 'input', inputId: crypto.randomUUID() });
     if (how === 'Escape') {
       fireEvent.keyDown(box(), { key: 'Escape' });
       within(win()!).getByRole('button', { name: '回复' });
@@ -698,13 +713,13 @@ describe('what she says', () => {
     expect(win()).toBeNull();
     await run(500);
     // 结束 ended that talk.
-    await h.push.command({ kind: 'open', mode: 'input' });
+    await h.push.command({ kind: 'open', mode: 'input', inputId: crypto.randomUUID() });
     expect(win() === null).toBe(how === '结束');
   });
 
   it.each(['Escape', '关闭'])('goes on with the line she is saying after the input closed with %s', async (how) => {
     const h = mount();
-    await h.push.command({ kind: 'open', mode: 'input' });
+    await h.push.command({ kind: 'open', mode: 'input', inputId: crypto.randomUUID() });
     await h.push.line('u1', '前半句，');
     if (how === 'Escape') fireEvent.keyDown(box(), { key: 'Escape' });
     else await click(how);
@@ -715,13 +730,13 @@ describe('what she says', () => {
   it('keeps the end of a line said after the input closed with 对话气泡 off, and none of it goes unread', async () => {
     const h = mount();
     await h.push.state(state({ showBubble: false }));
-    await h.push.command({ kind: 'open', mode: 'input' });
+    await h.push.command({ kind: 'open', mode: 'input', inputId: crypto.randomUUID() });
     await h.push.line('u0', '要不要歇一下？', { final: true, reason: OWN });
     await h.push.line('u1', '前半句，');
     fireEvent.keyDown(box(), { key: 'Escape' });
     await h.push.line('u1', '后半句。', { final: true });
     expect(h.posted(UNREAD)).toEqual([]);
-    await h.push.command({ kind: 'open', mode: 'input' });
+    await h.push.command({ kind: 'open', mode: 'input', inputId: crypto.randomUUID() });
     within(win()!).getByText('前半句，后半句。');
   });
 
@@ -729,7 +744,7 @@ describe('what she says', () => {
     const h = mount();
     vi.spyOn(h.bridge.desktop, 'dictate').mockImplementation(() => new Promise(() => {}));
     await h.push.state(state());
-    await h.push.command({ kind: 'open', mode: 'input' });
+    await h.push.command({ kind: 'open', mode: 'input', inputId: crypto.randomUUID() });
     await click('语音输入');
     await h.push.line('u1', '要不要歇一下？', { final: true });
     expect(win()!.querySelector('[data-icon="mic"]')).not.toBeNull();
@@ -744,7 +759,7 @@ describe('what she says', () => {
       .mockResolvedValueOnce({ ok: true, line: 'l2', conversation: 'c2' })
       .mockResolvedValueOnce({ ok: true, line: 'l3', conversation: 'c1' })
       .mockImplementationOnce(() => new Promise((resolve) => { finish = () => resolve({ ok: true, line: 'late', conversation: 'c1' }); }));
-    await h.push.command({ kind: 'open', mode: 'input' });
+    await h.push.command({ kind: 'open', mode: 'input', inputId: crypto.randomUUID() });
     await send('旧话题的提问');
     await say('l1', '旧话题一。', 'c1');
     await send('保留的提问');
@@ -769,7 +784,7 @@ describe('what she says', () => {
     vi.spyOn(h.bridge.desktop, 'say')
       .mockResolvedValueOnce({ ok: true, line: 'old', conversation: 'before', cursor: 'abc-8' })
       .mockResolvedValueOnce({ ok: true, line: 'new', conversation: 'after', cursor: 'abc-10' });
-    await h.push.command({ kind: 'open', mode: 'input' });
+    await h.push.command({ kind: 'open', mode: 'input', inputId: crypto.randomUUID() });
     await send('之前的提问');
     await h.push.accepted('old', 'before');
     await h.push.line('old', '之前的回答', { conversation_id: 'before' });
@@ -807,7 +822,7 @@ describe('what she says', () => {
     expect(said(item.text)).toBeTruthy();
     await h.push.event('conversation', { action: 'deleted', conversation_id: 'topic' });
     expect(screen.queryByText(item.text)).toBeNull();
-    await h.push.command({ kind: 'open', mode: 'input' });
+    await h.push.command({ kind: 'open', mode: 'input', inputId: crypto.randomUUID() });
     expect(screen.queryByText(item.text)).toBeNull();
   });
 
@@ -964,7 +979,7 @@ describe('while she dances', () => {
     const h = mount();
     vi.spyOn(h.bridge.desktop, 'say').mockResolvedValue({ ok: true, line: 'l1' });
     await h.push.state(state({ performing: true }));
-    await h.push.command({ kind: 'open', mode: 'input' });
+    await h.push.command({ kind: 'open', mode: 'input', inputId: crypto.randomUUID() });
     await h.push.line('d1', '要不要歇一下？', { final: true, reason: OWN });
     expect(said('要不要歇一下？')).toBeNull();
     await send('几点了');
@@ -981,7 +996,7 @@ describe('while she dances', () => {
     let answered = (_: SayResult) => {};
     vi.spyOn(h.bridge.desktop, 'say').mockReturnValue(new Promise((resolve) => { answered = resolve; }));
     await h.push.state(state({ performing: true }));
-    await h.push.command({ kind: 'open', mode: 'input' });
+    await h.push.command({ kind: 'open', mode: 'input', inputId: crypto.randomUUID() });
     await send('几点了');
     const accepted = () => h.push.event('turn_accepted', { line_id: 'l1', conversation_id: null, side: false, quiet: true });
     if (order === 'before') await accepted();

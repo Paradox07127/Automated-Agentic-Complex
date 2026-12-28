@@ -36,13 +36,13 @@ export function BubbleInput({ open, inWindow, state, engine, attachment, onDrop,
   // Where her engine opens no files a drop says so as the chat's does.
   const refuses = state != null && !opensFiles(state.plugins.includes('personal_agent'), engine);
   const [still] = useState(() => pageQuery().get('still') === '1');
-  const [sent, setSent] = useState({ n: 0, count: 0 });
-  const rounds = sent.n === open.n ? sent.count : 0;
+  const [sent, setSent] = useState({ id: '', count: 0 });
+  const rounds = sent.id === open.id ? sent.count : 0;
   // Wait for the desktop's switches before warming a new input. A failed warm-up is reported on send.
   const chatOn = state?.plugins.includes('light_ai');
   useEffect(() => {
     if (chatOn) void post('/chat/prewarm', {}).catch(() => {});
-  }, [chatOn, open.n, rounds]);
+  }, [chatOn, open.id, rounds]);
   const first = rounds === 0;
   return (
     <div
@@ -56,7 +56,7 @@ export function BubbleInput({ open, inWindow, state, engine, attachment, onDrop,
       }}
     >
       <QuickInput
-        key={`${open.n}.${rounds}`}
+        key={`${open.id}.${rounds}`}
         role={state?.character?.name ?? t('common:nav.operator')}
         kind={inWindow ? 'row' : 'capsule'}
         prefill={first ? open.prefill : undefined}
@@ -71,7 +71,7 @@ export function BubbleInput({ open, inWindow, state, engine, attachment, onDrop,
         onEnd={onEnd}
         onSent={(text, since, line) => {
           onSent(text, since, line);
-          setSent({ n: open.n, count: rounds + 1 });
+          setSent({ id: open.id, count: rounds + 1 });
         }}
       />
     </div>

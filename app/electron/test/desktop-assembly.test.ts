@@ -377,6 +377,24 @@ test('a card\'s field gets the keyboard and gives it back without 快速输入 o
   h.done();
 });
 
+test('only the input opened by the first click closes on a double click, with no echo for a reply', () => {
+  const h = setup();
+  h.desktop.start();
+  const first = h.desktop.openQuickInput();
+  const commands = h.watch('/bubble', 'desktop.onCommand') as { kind: string }[];
+  h.desktop.closeQuickInput(first);
+  assert.deepEqual(commands.at(-1), { kind: 'closeInput', inputId: first });
+  commands.length = 0;
+  h.call('/bubble', 'window.takeKey', ['reply']);
+  h.desktop.closeQuickInput(first);
+  h.call('/bubble', 'window.releaseKey', []);
+  assert.equal(commands.some(c => c.kind === 'open'), false);
+  assert.ok(h.desktop.quickInputOpen);
+  h.call('/bubble', 'window.releaseKey', ['reply']);
+  assert.ok(!h.desktop.quickInputOpen);
+  h.done();
+});
+
 /** The chip page: its column, 118 tall, drawn while its anchor has room, reported a moment after it changes. */
 function chipPage(h: ReturnType<typeof setup>) {
   const anchors = h.watch('/chip', 'window.onAnchor') as { docked: string | null }[];

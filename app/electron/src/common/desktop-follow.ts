@@ -32,7 +32,9 @@ export interface OffsetStore {
 }
 
 /** `at`, `x` and `y` are CSS px from the page's top-left; `ms` counts from the press. */
-export type DesktopCommand = { kind: 'open'; mode: 'ring' | 'input'; at?: Point } | { kind: 'close' } | { kind: 'openConsole' }
+export type InputOpen = { kind: 'open'; mode: 'input'; inputId: string };
+export type DesktopCommand = { kind: 'open'; mode: 'ring'; at?: Point } | InputOpen | { kind: 'closeInput'; inputId: string }
+  | { kind: 'close' } | { kind: 'openConsole' }
   | { kind: 'scope'; scopeId: string; files: number } | SelectionCommand | { kind: 'expandStack' } | { kind: 'notice'; text: string }
   | { kind: 'reopen'; item: UnreadItem }
   | { kind: 'ringPointer'; phase: 'move'; x: number; y: number } | { kind: 'ringPointer'; phase: 'up'; x: number; y: number; ms: number }
@@ -89,8 +91,8 @@ function depth(a: Rect, b: Rect): number {
 
 export class DesktopFollow {
   /** The open the wheel went out with, while it is open. */
-  openCommand: DesktopCommand | null = null;
-  quickInputOpen = false;
+  openCommand: Extract<DesktopCommand, { mode: 'ring' }> | null = null;
+  input: InputOpen | null = null;
   consoleOpen = false;
   private cmdShown = false;
   private consoleShown = false;
@@ -214,19 +216,23 @@ export class DesktopFollow {
 
   /** A bare `close` goes out without a wheel too, so a page that kept its last open starts afresh; `first` goes out just before
    *  the open. */
-  openQuickInput(first?: DesktopCommand): void {
+  openQuickInput(input: InputOpen, first?: DesktopCommand, local = false): void {
     this.log('desk: open quick input');
     if (this.wheelOpen) this.close('quick input');
     else this.command({ kind: 'close' });
     this.closeConsole();
     if (first) this.command(first);
-    this.quickInputOpen = true;
-    this.command({ kind: 'open', mode: 'input' });
+    this.input = input;
+    // A reply unfolded by the bubble already has its text and focus. Do not mount it twice.
+    if (!local) this.command(input);
     this.panels.bubble?.takeKey();
   }
 
   closeQuickInput(): void {
-    this.quickInputOpen = false;
+    if (!this.input) return;
+    const { inputId } = this.input;
+    this.input = null;
+    this.command({ kind: 'closeInput', inputId });
     this.panels.bubble?.releaseKey();
   }
 

@@ -141,7 +141,8 @@ export function createFakeDesktop(
         // Native does not replay commands (DesktopPushSource replay: false): one opening command, to the pages there are.
         if (!opened) {
           opened = true;
-          queueMicrotask(() => commands.forEach((c) => c({ kind: 'open', mode })));
+          const cmd: DesktopCommand = mode === 'input' ? { kind: 'open', mode, inputId: crypto.randomUUID() } : { kind: 'open', mode };
+          queueMicrotask(() => commands.forEach((c) => c(cmd)));
         }
         return () => void commands.delete(cb);
       },
@@ -156,9 +157,10 @@ export function createFakeDesktop(
       action: async (name, arg) => {
         if (name !== 'quickInput') return;
         const scope = arg ? (JSON.parse(arg) as { scopeId: string; files: number }) : null;
+        const inputId = crypto.randomUUID();
         commands.forEach((cb) => {
           if (scope) cb({ kind: 'scope', ...scope });
-          cb({ kind: 'open', mode: 'input' });
+          cb({ kind: 'open', mode: 'input', inputId });
         });
       },
     },

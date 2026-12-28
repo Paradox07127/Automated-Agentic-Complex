@@ -6,7 +6,7 @@ import { BridgeFailure, type Handler } from '../../common/bridge.ts';
 import type { AgentdApi } from '../../common/c6.ts';
 import { desktopAction, type DesktopActionPorts } from '../../common/desktop-action.ts';
 import { type AnchorSample, placementBox } from '../../common/desktop-anchor.ts';
-import { type DesktopCommand, DesktopFollow } from '../../common/desktop-follow.ts';
+import { type DesktopCommand, type InputOpen, DesktopFollow } from '../../common/desktop-follow.ts';
 import { DOCK_IDLE, dockOpen, type DockState, dockStep, ENTER_GROW, KEEP_GROW } from '../../common/desktop-hover.ts';
 import { type Bust, CHEST, type PanelKind } from '../../common/desktop-layout.ts';
 import { say } from '../../common/desktop-say.ts';
@@ -134,7 +134,7 @@ export class DesktopAssembly {
     if (kind !== 'bubble') return [];
     const taker = this.bubbleStartupPage ??= { page, generation: page.generation };
     if (taker.page !== page || taker.generation !== page.generation) this.bubbleStartup = [];
-    return this.bubbleStartup.length > 0 || !this.follow.quickInputOpen ? this.bubbleStartup : [{ kind: 'open', mode: 'input' }];
+    return this.bubbleStartup.length > 0 || !this.follow.input ? this.bubbleStartup : [this.follow.input];
   }
   private openingFeed: Partial<Record<Fed, StreamEvent[]>> = {};
   /** The read whose answer still counts: a later read or a presence event makes it stale. */
@@ -229,11 +229,11 @@ export class DesktopAssembly {
     this.pushState();
   }
 
-  get holdsWalks(): boolean { return this.dockShown || this.follow.quickInputOpen; }
+  get holdsWalks(): boolean { return this.dockShown || this.quickInputOpen; }
 
   get stateSource(): EventSource { return this.state; }
 
-  get quickInputOpen(): boolean { return this.follow.quickInputOpen; }
+  get quickInputOpen(): boolean { return this.follow.input !== null; }
 
   get wheelOpen(): boolean { return this.follow.wheelOpen; }
 
@@ -448,14 +448,19 @@ export class DesktopAssembly {
     this.kick();
   }
 
-  openQuickInput(first?: DesktopCommand): void {
-    this.wakeBubble([...(first ? [first] : []), { kind: 'open', mode: 'input' }]);
-    this.follow.openQuickInput(first);
+  openQuickInput(first?: DesktopCommand, localId?: string): string {
+    const input: InputOpen = { kind: 'open', mode: 'input', inputId: localId ?? randomUUID() };
+    if (this.follow.input?.inputId === input.inputId) return input.inputId;
+    this.bubbleStartup = [];
+    if (!localId) this.wakeBubble([...(first ? [first] : []), input]);
+    this.follow.openQuickInput(input, first, localId !== undefined);
     this.heardWalks();
     this.kick();
+    return input.inputId;
   }
 
-  closeQuickInput(): void {
+  closeQuickInput(inputId: string): void {
+    if (this.follow.input?.inputId !== inputId) return;
     this.bubbleStartup = [];
     this.follow.closeQuickInput();
     this.heardWalks();
@@ -463,7 +468,7 @@ export class DesktopAssembly {
   }
 
   private reportComm(): void {
-    const open = this.follow.quickInputOpen, side = open ? this.follow.sideOf('bubble') : this.commSent?.side;
+    const open = this.quickInputOpen, side = open ? this.follow.sideOf('bubble') : this.commSent?.side;
     if (!side || (this.commSent ? this.commSent.open === open && this.commSent.side === side : !open)) return;
     this.commSent = { open, side };
     const fact = { panel: 'comm', open, side };
@@ -632,7 +637,7 @@ export class DesktopAssembly {
 
   private syncPresenceDemand(): void {
     const want = this.started && (!this.o.avatarHidden() || this.follow.consoleOpen || this.follow.wheelOpen
-      || this.follow.quickInputOpen || this.panels.bubble.isShown);
+      || this.quickInputOpen || this.panels.bubble.isShown);
     if (want === this.presenceWanted) return;
     this.presenceWanted = want;
     if (want) void this.pollPresence();
@@ -791,15 +796,16 @@ export class DesktopAssembly {
         else p.close();
         return null;
       }],
-      ['window.takeKey', () => {
-        p.takeKey();
+      ['window.takeKey', ([inputId]) => {
+        if (kind === 'bubble' && typeof inputId === 'string' && inputId) this.openQuickInput(undefined, inputId);
+        else p.takeKey();
         return null;
       }],
-      ['window.releaseKey', () => {
+      ['window.releaseKey', ([inputId]) => {
         if (kind === 'cmd') this.close();
         else if (kind === 'console') this.closeConsole();
-        else if (kind === 'bubble') this.closeQuickInput();
-        else p.releaseKey();
+        else if (kind === 'bubble' && typeof inputId === 'string') this.closeQuickInput(inputId);
+        else if (kind !== 'bubble' || !this.quickInputOpen) p.releaseKey();
         return null;
       }],
       ['desktop.say', async ([request]) => {

@@ -58,7 +58,9 @@ export type CmdMode = 'ring' | 'input';
 
 export type DesktopCommand =
   /** `at`: the wheel's centre in its page, CSS px from the top-left, where she was right-clicked; the hot key's open has none. */
-  | { kind: 'open'; mode: CmdMode; prefill?: string; at?: { x: number; y: number } }
+  | { kind: 'open'; mode: 'ring'; at?: { x: number; y: number } }
+  | { kind: 'open'; mode: 'input'; inputId: string; prefill?: string }
+  | { kind: 'closeInput'; inputId: string }
   /** The console page's own channel (`#/console`) opens with it; the other pages never get it. */
   | { kind: 'openConsole' }
   | { kind: 'close' }
@@ -167,10 +169,10 @@ export interface DesktopWindowOps {
   setContentSize(s: { width: number; height: number }): void;
   /** Blurs the desktop under the page there; null, as at first, blurs nothing. */
   setBlur(b: Blur | null): void;
-  /** Gives the page's own panel the keyboard, without opening 快速输入. */
-  takeKey(): void;
-  /** Hands the keyboard back to the app that had it. */
-  releaseKey(): void;
+  /** A reply already unfolded by the bubble names its input. Cards borrow the keyboard without one. */
+  takeKey(inputId?: string): void;
+  /** Return a borrowed key or close only the named input. */
+  releaseKey(inputId?: string): void;
   /** Subscribing also tells the native panel the page is alive. */
   onAnchor(cb: (a: DesktopAnchor) => void): Unsubscribe;
   /** One info line in native's ui.log. */

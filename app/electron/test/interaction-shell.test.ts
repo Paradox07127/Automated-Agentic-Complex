@@ -16,7 +16,7 @@ function shellWith(t: TestContext, avatar_click: string) {
     playAction: async () => {},
   };
   const desktop = { quickInputOpen: false, notice() {}, pushState() {},
-    openQuickInput() { calls.push('quickInput'); desktop.quickInputOpen = true; },
+    openQuickInput() { calls.push('quickInput'); desktop.quickInputOpen = true; return 'clicked'; },
     closeQuickInput() { calls.push('close'); desktop.quickInputOpen = false; } };
   const shell = interactionShell({
     request: async (_method, path, body) => { calls.push(path); requests.push(body); return { status: 202, body: '{}' }; },

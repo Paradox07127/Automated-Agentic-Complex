@@ -22,7 +22,7 @@ interface InteractionOptions {
     actions(character: string): Promise<Actions>;
     playAction(character: string, id: string, speed: number, loop: boolean): Promise<void>;
   } | null;
-  desktop(): { readonly quickInputOpen: boolean; openQuickInput(): void; closeQuickInput(): void; notice(text: string): void; pushState(): void } | null;
+  desktop(): { readonly quickInputOpen: boolean; openQuickInput(): string; closeQuickInput(inputId: string): void; notice(text: string): void; pushState(): void } | null;
   openChat(): void;
   onContextMenu(at: { x: number; y: number }, held: boolean): void;
   onRingPointer(phase: 'move' | 'up', at: { x: number; y: number }): void;
@@ -39,7 +39,7 @@ export function interactionShell(o: InteractionOptions): Interaction {
   let run: ReturnType<typeof setTimeout> | undefined;
   let taps: { character: string; count: number; asking: boolean } | null = null;
   /** The last left click opened 快速输入: a double click's first half, unless the user meant it. */
-  let opened = false;
+  let opened: string | null = null;
 
   const tap = async (character: string, count: number, region: string | null): Promise<string | null> => {
     const json: Record<string, unknown> = { character_id: character, count };
@@ -52,8 +52,7 @@ export function interactionShell(o: InteractionOptions): Interaction {
   const leftClicked = (region: string | null) => {
     const desktop = o.desktop();
     if (o.settings().avatar_click === 'quick_input' && desktop) {
-      opened = !desktop.quickInputOpen;
-      if (opened) desktop.openQuickInput();
+      opened = desktop.quickInputOpen ? null : desktop.openQuickInput();
       return;
     }
     const character = o.link?.currentCharacter;
@@ -89,8 +88,8 @@ export function interactionShell(o: InteractionOptions): Interaction {
       if (e.kind === 'left') leftClicked(e.region);
       else {
         if (taps?.count) taps.count -= 1;
-        if (opened) o.desktop()?.closeQuickInput();
-        opened = false;
+        if (opened) o.desktop()?.closeQuickInput(opened);
+        opened = null;
         o.openChat();
       }
     },

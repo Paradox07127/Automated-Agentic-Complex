@@ -3,9 +3,9 @@ import { getBridge, type SayReplyTo, type SayRequest, type SayResult } from '../
 import { reasonOrOff } from '../reason';
 import { useAttachment, type Attachment } from '../cmd/input/selection';
 
-/** One unfolding of 快速输入; `n` counts them, so each open starts its box afresh. */
+/** One unfolding of 快速输入; `id` identifies it, so each open starts its box afresh. */
 export interface OpenInput {
-  n: number;
+  id: string;
   prefill?: string;
   /** The bubble line 回复 quotes. */
   quote?: string;
@@ -34,25 +34,30 @@ export function useQuickInput() {
   const [dropped, setDropped] = useState<Attachment | null>(null);
   const [open, setOpen] = useState<OpenInput | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const opens = useRef(0);
+  const active = useRef<string | null>(null);
   /** A card's field has the panel's key, with no input. */
   const lent = useRef(false);
 
   useEffect(
     () =>
       getBridge().desktop.onCommand((c) => {
-        if (c.kind !== 'open' || c.mode !== 'input') return;
+        if (c.kind === 'closeInput' && c.inputId === active.current) {
+          active.current = null;
+          setOpen(null);
+          setError(null);
+        }
+        if (c.kind !== 'open' || c.mode !== 'input' || active.current === c.inputId) return;
+        active.current = c.inputId;
         lent.current = false;
-        const n = (opens.current += 1);
         setError(null);
-        setOpen((o) => ({ n, prefill: c.prefill, quote: o?.quote, replyTo: o?.replyTo }));
+        setOpen({ id: c.inputId, prefill: c.prefill });
       }),
     [],
   );
 
   return {
     open,
-    unquote: () => setOpen((o) => o && { n: o.n, prefill: o.prefill }),
+    unquote: () => setOpen((o) => o && { id: o.id, prefill: o.prefill }),
     /** Native gives the panel the key for a card's field; `takeBack` once the card is done with it. Beside the open input the key stays with the panel. */
     lend: () => {
       lent.current = !open;
@@ -66,18 +71,23 @@ export function useQuickInput() {
     attachment: attachment === dropped ? null : attachment,
     drop: () => setDropped(attachment),
     /** Unfolds it here at once and asks native for the key; the next line sent answers `replyTo`, whose words are `quote`. */
-    unfold: (o: Omit<OpenInput, 'n'> = {}) => {
-      const n = (opens.current += 1);
+    unfold: (o: Omit<OpenInput, 'id'> = {}) => {
+      const id = crypto.randomUUID();
+      active.current = id;
       lent.current = false;
       setError(null);
-      setOpen({ n, ...o });
-      void getBridge().desktop.action('quickInput').catch((failure: unknown) => {
-        if (opens.current === n) setError(reasonOrOff(failure));
-      });
+      setDropped(attachment);
+      setOpen({ id, ...o });
+      try {
+        getBridge().window.takeKey(id);
+      } catch (failure) {
+        setError(reasonOrOff(failure));
+      }
     },
     close: () => {
-      getBridge().window.releaseKey();
-      opens.current += 1;
+      if (!open || active.current !== open.id) return;
+      active.current = null;
+      getBridge().window.releaseKey(open.id);
       setError(null);
       setOpen(null);
     },

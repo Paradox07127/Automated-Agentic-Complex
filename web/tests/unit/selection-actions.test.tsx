@@ -30,7 +30,7 @@ async function openInput(attached: DesktopCommand) {
   const send = async (...cs: DesktopCommand[]) => {
     for (const c of cs) await flush(async () => listeners.forEach((cb) => cb(c)));
   };
-  await send(attached, { kind: 'open', mode: 'input' });
+  await send(attached, { kind: 'open', mode: 'input', inputId: crypto.randomUUID() });
   const dialog = await screen.findByRole('dialog', { name: '快速输入' });
   const press = (name: string) => flush(async () => fireEvent.click(within(screen.getByRole('dialog', { name: '快速输入' })).getByRole('button', { name })));
   const line = async (value: string) => {
@@ -96,7 +96,7 @@ describe('what 快速输入 opened with', () => {
 
   it('an attachment goes with the open it came for, not with the next one', async () => {
     const { say, send, line } = await openInput(WINDOW);
-    await send({ kind: 'close' }, { kind: 'open', mode: 'input' });
+    await send({ kind: 'close' }, { kind: 'open', mode: 'input', inputId: crypto.randomUUID() });
     await line('你好');
     expect(say).toHaveBeenCalledExactlyOnceWith({ text: '你好', attachWindow: false, surface: 'quick_input' });
   });

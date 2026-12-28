@@ -298,7 +298,7 @@ describe('快速输入 under the bubble', () => {
     const page = mount('bubble');
     const say = vi.spyOn(page.bridge.desktop, 'say');
     const open = async () => {
-      await page.command({ kind: 'open', mode: 'input', ...(prefill !== undefined && { prefill }) });
+      await page.command({ kind: 'open', mode: 'input', inputId: crypto.randomUUID(), ...(prefill !== undefined && { prefill }) });
       return screen.findByRole<HTMLTextAreaElement>('textbox');
     };
     const type = (value: string) => void fireEvent.change(screen.getByRole('textbox'), { target: { value } });
