@@ -47,7 +47,8 @@ def policy_settings(root, shared, catalog, config, mcp_names=()):
             "model_catalog_json": str(catalog), "web_search": "disabled",
             "approval_policy": "on-request", "approvals_reviewer": "user", "sandbox_mode": "read-only",
             "project_doc_max_bytes": 0, "skills.bundled.enabled": False, "skills.include_instructions": False,
-            "developer_instructions": "",
+            # Its text on the read-only sandbox is about Codex's own tools, which are off: the model refuses the app's by it.
+            "developer_instructions": "", "include_permissions_instructions": False,
             "notify": [], "orchestrator.skills.enabled": False, "orchestrator.mcp.enabled": False,
             "features": {**{name: False for name in DISABLED_FEATURES}, "skip_host_skill_discovery": True},
             "mcp_servers": {name: {"enabled": False} for name in mcp_names},

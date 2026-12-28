@@ -513,7 +513,7 @@ class ConnectionTest(Companion):
         self.go.set()
         c.over()
         self.assertIn(self.GOAL, c.talk.asked[0])
-        self.assertIn("User, meanwhile: 不用点确认了", c.talk.asked[0])
+        self.assertIn("\nUser: 不用点确认了", c.talk.asked[0])
 
     def test_an_end_while_it_reconnects_and_a_connection_that_cannot_open_leave_nothing_on(self):
         c = self.lost()

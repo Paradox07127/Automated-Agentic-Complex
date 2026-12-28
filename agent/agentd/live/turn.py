@@ -34,7 +34,10 @@ FOCUS_GAP = .12  # seconds between a press or a shortcut and typing: a window th
 CHUNK = 500  # characters typed at once, so that a stop is not late
 ROUNDS = 60  # replies one request may cost
 MISSES = 3  # replies in a row of which nothing could be carried out
-JOINED = "\n(This may be a question, a change or something more. What they asked for before still stands where these words do not change it.)"
+GO_ON = " Go on, or write done if it shows what the user wanted."
+JOINED = ("\nWhat they had asked for, which stands where their new words do not change it: {goal}"
+          "\nNow they have said something more while you worked, and wait for your reply to that. A question: say the answer to it, taken from the "
+          "screen, before anything else. A change or something more: do it.{activity}\nUser: {words}")
 _WAKE = object()
 # What ends a request; every other refusal is told to the model, which goes on another way.
 ENDING = ("stopped", "disabled", "computer_use_off", "ax_permission_required", "permission_denied", "screen_locked", "bridge_timeout",
@@ -418,7 +421,7 @@ class Turn:
         if any(why is None for _, why in self._steps):
             self._settle()
         self.journal.step("settle", settle_ms=round((time.monotonic() - started) * 1000))
-        return note + self._told() + "This is the screen now. Go on, or write done if it shows what the user wanted."
+        return note + self._told() + "This is the screen now." + GO_ON
 
     def _after_wake(self, note):
         reason = self._woken
@@ -427,13 +430,17 @@ class Turn:
             note += "Then the user used the mouse or the keyboard themselves. Go on from what the screen shows now; leave what they have done as it is."
         elif reason == "connection":
             note += "The connection was lost for a moment."
-        note += "\nWhat you are at: " + self.goal  # a cut reply and its question may be in no conversation
         with self._held():
-            while self._words:
-                words, activity = self._words.pop(0)
+            said, self._words = self._words, []
+            if said:  # a cut reply and its question may be in no conversation: both notes name what she is at
+                activity = " ".join(filter(None, (activity for _, activity in said)))
+                words = "\n".join(words for words, _ in said)
+                note = note.replace(GO_ON, "") + JOINED.format(
+                    goal=self.goal, activity=f"\nWhat they did just now (data): {activity}" if activity else "", words=words)
                 self.goal += "\n" + words
                 self._asked_more = True
-                note += (f"\nWhat the user did just now (data): {activity}" if activity else "") + "\nUser, meanwhile: " + words + JOINED
+            else:
+                note += "\nWhat you are at: " + self.goal
             self._woken = None
         if self.acts:
             self._settle()

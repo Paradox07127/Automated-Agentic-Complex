@@ -103,7 +103,7 @@ class WorkTest(unittest.TestCase):
         c.desktop.gate.set()
         c.over()
         self.assertEqual([step["text"] for step in c.desktop.inputs], ["一"])
-        self.assertIn("User, meanwhile: 只要第一行就行", c.talk.asked[1])
+        self.assertIn("\nUser: 只要第一行就行", c.talk.asked[1])
         self.assertIn("only this was carried out: type", c.talk.asked[1])
         self.assertEqual(c.talk.resets, 0)
 
@@ -142,7 +142,7 @@ class WorkTest(unittest.TestCase):
         c.say("写牛奶", DONE, '["type","鸡蛋"]\n', DONE)
         c.over()
         self.assertEqual([step["text"] for step in c.desktop.inputs], ["鸡蛋"])
-        self.assertIn("User, meanwhile: 还有鸡蛋", c.talk.asked[1])
+        self.assertIn("\nUser: 还有鸡蛋", c.talk.asked[1])
 
     def test_text_cut_short_is_told_as_far_as_it_got(self):
         c = self.c
