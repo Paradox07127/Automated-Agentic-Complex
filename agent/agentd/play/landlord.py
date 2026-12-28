@@ -83,12 +83,13 @@ def _mask(cards):
     return sum(1 << (4 * rank(c)) for c in cards)
 
 
-def _partitions(options):
-    """Exact minimum combination search on one hand. Every partition uses its lowest rank once or more."""
+def _partitions(options, free=()):
+    """Exact minimum combination search on one hand; the plays of free do not count. Every partition uses its lowest
+    rank once or more."""
     groups = [[] for _ in range(15)]
     for m in options:
         mask = _mask(m.cards)
-        groups[min(map(rank, m.cards))].append(mask)
+        groups[min(map(rank, m.cards))].append((mask, m not in free))
     for group in groups:
         group.sort(reverse=True)
     best = {0: 0}
@@ -98,17 +99,47 @@ def _partitions(options):
         if state not in best:
             low = ((state & -state).bit_length() - 1) // 4
             size = 21
-            for take in groups[low]:
+            for take, counts in groups[low]:
                 diff = (state | guard) - take
                 if diff & guard != guard:
                     continue
-                size = min(size, 1 + minimum(diff ^ guard))
-                if size == 1:
+                size = min(size, counts + minimum(diff ^ guard))
+                if size == (0 if free else 1):
                     break
             best[state] = size
         return best[state]
 
     return minimum
+
+
+def _beatable(move, unseen, size):
+    """Whether size cards out of unseen, a count of each rank, can hold a play that beats move."""
+    if move.kind == "rocket":
+        return False
+    if size > 1 and unseen[13] and unseen[14]:
+        return True
+    bomb = move.kind == "bomb"
+    if size > 3 and any(unseen[r] == 4 and (not bomb or r > move.high) for r in range(13)):
+        return True
+    if bomb or size < len(move.cards):
+        return False
+    body = Counter(map(rank, move.cards))
+    copies = body[move.high]
+    run = move.kind.split("_")[0] in ("straight", "pairs", "plane")
+    span = next(n for n in range(1, 13) if body[move.high - n] < copies) if run else 1
+    wings = [n for r, n in body.items() if not move.high - span < r <= move.high]
+    return any(all(unseen[r] >= copies for r in range(end - span + 1, end + 1))
+               and sum(n >= min(wings, default=0) for r, n in unseen.items() if not end - span < r <= end) >= len(wings)
+               for end in range(move.high + 1, 12 if run else 15))
+
+
+def certain(hand, legal, *, enemies, played):
+    """The plays of legal that no enemy can beat and that leave a hand which empties with one beatable play at most."""
+    unseen, size = Counter(map(rank, set(range(54)).difference(hand, played))), max(enemies)
+    patterns = list(moves(hand))
+    safe = {m for m in patterns if not _beatable(m, unseen, size)}
+    beatable, state = _partitions(patterns, safe), _mask(hand)
+    return [m for m in legal if m in safe and beatable(state - _mask(m.cards)) <= 1]
 
 
 def ordered(hand, target, *, enemies=(), partner=None, played=()):
@@ -245,6 +276,7 @@ class Landlord:
         self._play(move)
 
     def options(self):
+        """What the rules would play, best first, and which of it wins for certain."""
         opponents, partner = [], None
         for i, cards in enumerate(self.hands):
             if i != self.turn:
@@ -252,8 +284,9 @@ class Landlord:
                     opponents.append(len(cards))
                 else:
                     partner = len(cards)
-        return ordered(self.hands[self.turn], self.target, enemies=opponents, partner=partner,
-                       played=(c for row in self.history for c in row["cards"]))
+        hand, played = self.hands[self.turn], [c for row in self.history for c in row["cards"]]
+        plays = ordered(hand, self.target, enemies=opponents, partner=partner, played=played)
+        return plays, certain(hand, plays, enemies=opponents, played=played)
 
     def computer(self):
         # Only this seat's hand and public information are available to the policy.
@@ -266,31 +299,33 @@ class Landlord:
         if self.level == "hard":
             self._best()
             return
-        options = self.options()
+        options, wins = self.options()
         teammate = self.lead is not None and self.landlord not in (self.lead, self.turn)
         landlord_next = self._after(self.turn) == self.landlord
         threat = landlord_next and self.target and len(self.hands[self.landlord]) == len(self.target.cards)
-        if not options or teammate and not threat and len(options[0].cards) < len(hand):
+        if wins:
+            self.step("play", wins[0].cards)
+        elif not options or teammate and not threat and len(options[0].cards) < len(hand):
             self.step("pass")
         else:
             self.step("play", options[0].cards)
 
     def _best(self):
-        from play.landlord_net import best  # not at module level: numpy slows agentd's start
+        from play.landlord_net import chances  # not at module level: numpy slows agentd's start
         me, hand = self.turn, self.hands[self.turn]
         plays = [m.cards for m in moves(hand) if m.beats(self.target)] + ([()] if self.target else [])
-        choice = 0
-        if len(plays) > 1:
+        choice = next((k for k, cards in enumerate(plays) if len(cards) == len(hand)), 0)
+        if len(plays) > 1 and len(plays[choice]) < len(hand):
             tricks = [row for row in self.history if row["action"] in ("play", "pass")]
             role = "landlord" if me == self.landlord else "down" if me == self._after(self.landlord) else "up"
             # The network sees the kitty shrink by rank as the landlord plays, whichever card of the rank it was.
             kitty = Counter(map(rank, self.kitty)) - Counter(rank(c) for row in tricks if row["seat"] == self.landlord
                                                              for c in row["cards"])
-            choice = best(role, [list(map(rank, cards)) for cards in plays], list(map(rank, hand)),
+            choice = chances(role, [list(map(rank, cards)) for cards in plays], list(map(rank, hand)),
                           [rank(c) for seat, cards in enumerate(self.hands) if seat != me for c in cards],
                           [[rank(c) for row in tricks if row["seat"] == seat for c in row["cards"]]
                            for seat in (me, (me + 1) % 3, (me + 2) % 3)],
-                          list(kitty.elements()), [list(map(rank, row["cards"])) for row in tricks])
+                          list(kitty.elements()), [list(map(rank, row["cards"])) for row in tricks]).argmax()
         self.step("play", plays[choice]) if plays[choice] else self.step("pass")
 
     def snapshot(self):

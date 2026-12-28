@@ -2,12 +2,18 @@
 from pathlib import Path
 import random
 import sys
+import threading
+import time
 import unittest
 from collections import Counter
+from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from play.landlord import CannotBeat, IllegalAction, InvalidPattern, Landlord, hints, moves, ordered  # noqa: E402
+from play.blackjack import Game  # noqa: E402
+from play.landlord import CannotBeat, IllegalAction, InvalidPattern, Landlord, certain, hints, moves, ordered  # noqa: E402
+from play.table import NoGame, Table  # noqa: E402
+from test_play_director import Timers  # noqa: E402
 
 
 def cards(text):
@@ -121,6 +127,20 @@ class LandlordTest(unittest.TestCase):
         g.computer()
         self.assertEqual((g.phase, g.winner), ("game_over", 2))
 
+    def test_a_sure_win_is_taken_over_the_partner_and_a_whole_hand_goes_out_at_once(self):
+        g = Landlord(random.Random(7), "easy")
+        g.phase, g.turn, g.landlord = "trick", 2, 1
+        g.hands = [cards("QQ3"), cards("A"), cards("TT46")]
+        g.step("play", cards("TT"))
+        g.step("pass")
+        g.computer()  # one card cannot beat a pair, and the 3 goes out next
+        self.assertEqual(g.history[-1]["cards"], cards("QQ"))
+        g = Landlord(random.Random(7), "hard")
+        g.phase, g.turn, g.landlord = "trick", 0, 0
+        g.hands = [cards("66222"), cards("45"), cards("78")]
+        g.computer()
+        self.assertEqual(g.winner, 0)
+
     def test_the_hard_level_beats_the_easy_one_on_the_same_deals_from_both_sides(self):
         won = 0
         for seed in range(20):
@@ -131,3 +151,87 @@ class LandlordTest(unittest.TestCase):
                     g.computer()
                 won += (g.winner == g.landlord) == (role == "landlord")
         self.assertGreaterEqual(won, 26, "of 40 games")
+
+    def test_a_play_with_wings_is_beaten_only_by_one_whose_wings_can_be_had(self):
+        hand = cards("555667")
+        lead = [m for m in moves(hand) if m.kind == "triple_pair"]
+        for others, sure in (("AAAKJ89", lead), ("AAAKK89", [])):
+            unseen = cards(others)
+            played = set(range(54)).difference(hand, unseen)
+            self.assertEqual(certain(hand, lead, enemies=(5,), played=played), sure, others)
+
+
+class ThinkingTest(unittest.TestCase):
+    """What the user does while a computer or their own step still thinks."""
+
+    def setUp(self):
+        self.thinks, self.on, self.steps, self.timers, self.threads = threading.Event(), threading.Event(), [], Timers(), []
+        self.addCleanup(self.on.set)
+        self.table = Table(random.Random(3), timer=self.timers)
+        self.table.stepped = lambda *step: self.steps.append(step)
+
+    def slowly(self, game, *_):
+        self.thinks.set()
+        self.on.wait(10)
+
+    def run_aside(self, fn):
+        thread = threading.Thread(target=fn, daemon=True)
+        thread.start()
+        self.threads.append(thread)
+
+    def done(self):
+        self.on.set()
+        for thread in self.threads:
+            thread.join(10)
+
+    def test_the_table_is_read_and_left_while_a_computer_thinks(self):
+        class Theirs(Landlord):
+            def __init__(self, rng):
+                super().__init__(rng, "easy")
+                self.turn = 1
+        with patch.dict("play.table.STEPS", computer=self.slowly):
+            view, game = self.table.start(Theirs)
+            self.table.begin(game)
+            self.run_aside(self.timers.run)
+            self.assertTrue(self.thinks.wait(10))
+            reads = []
+            reader = threading.Thread(target=lambda: reads.extend((self.table.view(), self.table.leave()[0])), daemon=True)
+            reader.start()
+            reader.join(5)
+            self.assertEqual(reads, [view, {"game": None}])
+            self.done()
+        self.assertEqual((self.steps, game.history), ([], []))
+
+    def test_a_step_that_waited_for_another_is_not_taken_in_the_next_game(self):
+        self.table.start(Game)
+        refused = []
+
+        def again():
+            try:
+                self.table.act("hit")
+            except NoGame:
+                refused.append(True)
+        with patch.object(Game, "act", self.slowly):
+            for step in (again, again):
+                self.run_aside(step)
+            self.assertTrue(self.thinks.wait(10))
+            time.sleep(.05)  # the second waits for the first
+            self.table.leave()
+            _, new = self.table.start(Game)
+            before = new.snapshot()
+        self.done()
+        self.assertEqual((refused, new.snapshot()), ([True, True], before))
+
+    def test_the_wait_for_the_user_does_not_end_the_game_in_the_middle_of_their_step(self):
+        gone = []
+        self.table.away = gone.append
+        _, game = self.table.start(Game)
+        self.table.begin(game)
+        [away] = [timer for timer in self.timers.made if timer.args[1] == "away" and not timer.cancelled]
+        with patch.object(Game, "act", self.slowly):
+            self.run_aside(lambda: self.table.act("hit"))
+            self.assertTrue(self.thinks.wait(10))
+            self.run_aside(lambda: away.fn(*away.args))
+            time.sleep(.05)
+            self.done()
+        self.assertEqual(gone, [])

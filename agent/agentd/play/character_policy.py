@@ -1,24 +1,18 @@
 from play.relics import number_card
-from play.shop import HIT, KINGDOM_CAP, PACKS, STAND, SUITS, card_points, full
+from play.shop import HIT, KINGDOM_CAP, RELIC_SLOTS, STAND, SUITS, card_points, full, slots_used
 
 STAND_BUST_P = 0.5
 SAVERS = ("R96", "R55")
 STEP_S = (0.8, 1.5)  # seconds before each shop step
 READY_S = (2.0, 6.0)  # seconds from the shop's opening to her being ready
-TIER_A = ("R35", "R32", "R99", "R96", "R91", "R92", "R31", "R36")
-FAMILIES = {"seven": ("R51", "R52", "R53", "R54", "R55", "R56"),
-            "portrait": ("R41", "R42", "R43", "R44", "R45", "R46", "R47"),
-            "suit": ("R71", "R72", "R73", "R74", "R75", "R76", "R77"),
-            "color": ("R81", "R82", "R83", "R84", "R85", "R86", "R87"),
-            "deck": ("R61", "R62", "R63", "R64", "R65", "R66"),
-            "hand": ("R23", "R25", "R24", "R27", "R21", "R26")}
-FAMILY_FROM = 2
-TIER_B = ("R25", "R23")
-TIER_C = ("R93", "R94", "R98", "R81")
-NEVER = ("R22", "R34")
+# The relics she buys, best first, by what each adds to the games won between two seats that play by these rules. The
+# others lose games: each takes one of the few slots.
+WANTED = ("R99", "R31", "R96", "R36", "R25", "R91", "R65", "R37", "R76", "R23", "R81", "R82")
+POOR = ("R22", "R34", "R95", "R99")  # an easy computer buys any other
+R99_FROM = 2  # relic slots used before she takes R99, which ends her income
+REFRESH_KEEP = 3  # gold a paid refresh must leave her
 CHANGE_GOLD = 4
-CHANGE_PICKS = ("rewind", "colorful")
-SUIT_FAMILIES = ("suit", "color")
+CHANGE_PICKS = ("kingdom", "rewind")
 PACK_GAP = 7  # the gap to the cap at which she judges a pack card: the gap the game's AI players stood at
 
 
@@ -32,7 +26,14 @@ def drawn(card, side):
 def bust_p(now, cap_after, pile, side):
     if not pile:
         return 1.0
-    return sum(now + gain > cap_after + raised for gain, raised in (drawn(card, side) for card in pile)) / len(pile)
+    tens, raises, room, busts = "R32" in side["relics"], "R36" in side["relics"], cap_after - now, 0
+    for card in pile:  # drawn, spelt out: the look-ahead spends most of its time here
+        rank = card["rank"]
+        over = (rank if rank < 10 else 10) - room - KINGDOM_CAP * (card["enh"] == "kingdom")
+        if 2 <= rank <= 10:
+            over += 10 * tens - 4 * (raises and rank >= 8)
+        busts += over > 0
+    return busts / len(pile)
 
 
 def next_cap(cap, owned):
@@ -43,48 +44,37 @@ def draw_or_stand(view):
     side = view["side"]
     if side["points"] >= side["score_cap"] or len(side["hand"]) >= view["hand_cap"] or not view["pile"]:
         return STAND
+    score, top = view["score"], view["top"]
+    if score > top and not view["playing"]:
+        return STAND
     unused = [relic for relic in SAVERS if relic in side["relics"] and relic not in view["used"]]
     # R55 saves only a bust at 24 or less
     if "R96" in unused or "R55" in unused and any(view["minimum"] + drawn(c, side)[0] <= 24 for c in view["pile"]):
         return HIT
     risk = bust_p(view["minimum"], next_cap(side["score_cap"], side["relics"]), view["pile"], side)
-    return STAND if risk >= STAND_BUST_P else HIT
+    return STAND if risk >= (1 if score < top else STAND_BUST_P) else HIT  # to stand below top loses the round
 
 
-def family(owned):
-    """The family of relics she builds on: the one she owns most of, at least FAMILY_FROM; else None."""
-    counts = {name: sum(relic in members for relic in owned) for name, members in FAMILIES.items()}
-    best = max(counts, key=counts.get)
-    return best if counts[best] >= FAMILY_FROM else None
-
-
-def rank(relic, owned):
-    """(tier, place) of a relic she would buy, lower first; None for one she never buys."""
-    if relic in NEVER or relic == "R95" and "R46" not in owned:
-        return None
-    if relic in TIER_A:
-        return 0, TIER_A.index(relic)
-    mine = family(owned)
-    if mine is not None and relic in FAMILIES[mine]:
-        return 1, FAMILIES[mine].index(relic)
-    if relic in TIER_B:
-        return 1, max(len(members) for members in FAMILIES.values()) + TIER_B.index(relic)
-    if relic in TIER_C:
-        return 2, TIER_C.index(relic)
-    return 3, 0
-
-
-def _suit(deck):
-    return max(SUITS, key=lambda suit: sum(card["suit"] == suit for card in deck))
-
-
-def _packs_for(mine, deck):
-    return {"portrait": ("FaceCardPack",), "seven": ("SmallCardPack",), "hand": ("SmallCardPack",),
-            "suit": (f"{_suit(deck).capitalize()}CardPack",), "color": ("EnhancedCardPack",),
-            "deck": tuple(PACKS)}.get(mine, ())
+def wants(relic, owned):
+    return relic in WANTED and (relic != "R99" or slots_used(owned) >= R99_FROM)
 
 
 def shop_steps(view, rng):
+    return timed(shop_plan(view), rng)
+
+
+def easy_plan(view):
+    """One relic a visit: the first she wants, else the first that is not a poor one."""
+    side, owned = view["side"], view["side"]["relics"]
+    offers = [(not wants(slot["id"], owned), k) for k, slot in enumerate(view["shop"]["slots"])
+              if slot["kind"] == "relic" and not slot["sold"] and slot["price"] <= side["gold"] and not slot["full"]
+              and slot["id"] not in POOR]
+    return [{"action": "buy", "slot": k} for _, k in sorted(offers)[:1]] + [{"action": "finish"}]
+
+
+def shop_plan(view):
+    if not view["careful"]:
+        return easy_plan(view)
     side, shop = view["side"], view["shop"]
     gold, owned, slots = side["gold"], list(side["relics"]), shop["slots"]
     discount = any(slot["kind"] == "relic" and slot["price"] < slot["full_price"] for slot in slots)
@@ -95,9 +85,9 @@ def shop_steps(view, rng):
         for k in left:
             if slots[k]["kind"] != "relic" or full(owned, slots[k]["id"]):
                 continue
-            place, price = rank(slots[k]["id"], owned), slots[k]["price" if discount else "full_price"]
-            if place is not None and price <= gold:
-                offers.append((place, k, price))
+            price = slots[k]["price" if discount else "full_price"]
+            if wants(slots[k]["id"], owned) and price <= gold:
+                offers.append((WANTED.index(slots[k]["id"]), k, price))
         if not offers:
             break
         _, k, price = min(offers)
@@ -105,13 +95,13 @@ def shop_steps(view, rng):
         gold, discount = gold - price, False
         owned.append(slots[k]["id"])
         left.remove(k)
-    good = [k for k in left if slots[k]["kind"] == "relic" and (rank(slots[k]["id"], owned) or (9,))[0] <= 1]
-    if shop["refresh_cost"] == 0 and not good:
+    wanted = any(slots[k]["kind"] == "relic" and wants(slots[k]["id"], owned) for k in left)
+    cost = shop["refresh_cost"]
+    if not wanted and slots_used(owned) < RELIC_SLOTS and (cost == 0 or gold - cost >= REFRESH_KEEP):
         steps.append({"action": "refresh"})
-        return timed(steps, rng)
-    packs = _packs_for(family(owned), side["deck"])
+        return steps
     for k in left:
-        if slots[k]["kind"] == "pack" and slots[k]["id"] in packs and gold >= slots[k]["price"]:
+        if slots[k]["kind"] == "pack" and gold >= slots[k]["price"]:
             steps.append({"action": "buy", "slot": k})
             gold -= slots[k]["price"]
             break
@@ -120,7 +110,7 @@ def shop_steps(view, rng):
             steps.append({"action": "buy", "slot": k})
             break
     steps.append({"action": "finish"})
-    return timed(steps, rng)
+    return steps
 
 
 def timed(steps, rng):
@@ -152,7 +142,7 @@ def answer(view, pending):
     if kind == "pack":
         return _pack_pick(view, pending["offer"])
     plain = [k for k in pending["cards"] if side["deck"][k]["enh"] is None]
-    for enh in CHANGE_PICKS[::-1] if family(side["relics"]) in SUIT_FAMILIES else CHANGE_PICKS:
+    for enh in CHANGE_PICKS:
         if {"type": "enh", "value": enh} in pending["options"] and plain:
             return {"card": max(plain, key=lambda k: card_points(side["deck"][k]["rank"])),
                     "option": pending["options"].index({"type": "enh", "value": enh})}
@@ -160,15 +150,8 @@ def answer(view, pending):
 
 
 def _pack_pick(view, offer):
-    """The offered card of her family; else the one that lowers her bust chance at PACK_GAP most; else none."""
+    """The offered card that lowers her bust chance at PACK_GAP most; none when every one raises it."""
     side = view["side"]
-    mine = family(side["relics"])
-    fits = {"portrait": lambda card: card["rank"] >= 11, "seven": lambda card: card["rank"] in (6, 7),
-            "suit": lambda card: card["suit"] == _suit(side["deck"]), "color": lambda card: card["enh"] == "colorful",
-            "hand": lambda card: card["rank"] <= 4, "deck": lambda card: True}.get(mine, lambda card: False)
-    for k, card in enumerate(offer):
-        if fits(card):
-            return k
     cap = side["base_cap"]
     now = bust_p(cap - PACK_GAP, cap, side["deck"], side)
     after = [(bust_p(cap - PACK_GAP, cap, side["deck"] + [card], side), card_points(card["rank"]), k)

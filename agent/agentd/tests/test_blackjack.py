@@ -66,7 +66,7 @@ class PointsTest(unittest.TestCase):
 
 class RoundTest(unittest.TestCase):
     def test_a_bust_stands_at_once_and_loses_the_round(self):
-        game = bj.Game(Rigged([10, 10, 2], [10, 7]))
+        game = bj.Game(Rigged([10, 10, 2], [10, 10]))
         game.act(HIT)
         game.act(HIT)
         snap = game.snapshot()
@@ -123,7 +123,7 @@ class CarryOverTest(unittest.TestCase):
         self.assertEqual(bj.character_policy.answer(game._view(CHARACTER), {'kind': 'peek', 'offer': offer}), 1)
 
 
-def play_out(game, limit=2000):
+def play_out(game, limit=2000, buys=False):
     for _ in range(limit):
         snap = game.snapshot()
         if snap['phase'] == 'game_over':
@@ -131,11 +131,13 @@ def play_out(game, limit=2000):
         if snap['pending'] is not None:
             game.shop('pick', choice={'peek': 0, 'rewind': 'keep', 'suit': 'spades'}.get(snap['pending']['kind']))
         elif snap['phase'] == 'shop' and not snap['sides'][USER]['ready']:
-            game.shop('finish')
+            can = [k for k, slot in enumerate(snap['shop']['slots'])
+                   if buys and not slot['sold'] and not slot['full'] and slot['price'] <= snap['sides'][USER]['gold']]
+            game.shop(*('buy', can[0]) if can else ('finish',))
         elif snap['phase'] == 'shop':
             game.computer_step()
         elif USER in game.choosing():
-            game.act(HIT if snap['sides'][USER]['points'] < 15 and HIT in snap['legal_actions'] else STAND)
+            game.act(HIT if snap['sides'][USER]['points'] < (17 if buys else 15) and HIT in snap['legal_actions'] else STAND)
         elif snap['phase'] == 'round_over':
             game.end_summary()
         else:
@@ -154,14 +156,55 @@ class WholeGameTest(unittest.TestCase):
             self.assertEqual(snap['winner'], left[0] if left else None)
             self.assertEqual(snap['events'][-1], {'type': 'game_end', 'winner': snap['winner']})
 
+    def test_a_user_who_draws_to_17_and_buys_what_comes_wins_some_easy_games(self):
+        won = sum(play_out(bj.Game(random.Random(seed)), buys=True)["winner"] == USER for seed in range(100))
+        self.assertGreaterEqual(won, 10, "of 100 games")
+
 
 class HardTest(unittest.TestCase):
     def test_she_risks_a_bust_rather_than_stand_on_a_lost_round(self):
-        for level, cards in (("easy", 2), ("hard", 3)):
+        for level in ("easy", "hard"):
             game = bj.Game(Rigged([10, 10], [10, 5, 10, 11, 12, 13, 13, 5, 6, 6]), level=level)
             game.act(HIT)
             game.act(STAND)
-            self.assertEqual(len(game._seats[CHARACTER].hand), cards, level)
+            self.assertEqual(len(game._seats[CHARACTER].hand), 3, level)
+
+    def test_she_draws_no_card_on_a_round_already_won(self):
+        for level in ("easy", "hard"):
+            game = bj.Game(Rigged([10, 10, 10], [10, 5, 2, 2, 2, 3, 3, 3, 4, 4]), level=level)
+            game.act(HIT)
+            game.act(HIT)  # the user busts
+            game.advance()
+            self.assertEqual((len(game._seats[CHARACTER].hand), game.round_winner), (3, CHARACTER), level)
+
+    def test_what_a_blessing_pays_at_the_settle_counts_before_she_stands(self):
+        for level in ("easy", "hard"):
+            game = bj.Game(Rigged(), level=level)
+            user, her = game._seats[USER], game._seats[CHARACTER]
+            user.hand, user.stood = h((9, "spades"), (9, "hearts")), True
+            her.hand, her.deck = h((10, "clubs"), (9, "clubs")), h((1, "clubs"), (2, "clubs"))
+            self.assertEqual(game._draw_or_stand(CHARACTER), STAND, level)
+            user.relics.append("R81")  # one point for each suit in the hand
+            self.assertEqual(game._draw_or_stand(CHARACTER), HIT, level)
+
+    def test_every_choice_in_a_shop_is_played_on_for_as_many_rounds(self):
+        game = bj.Game(Rigged(), level="hard")
+        game.phase, game.round = "shop", 4
+        for seat in game._seats.values():  # as R56 can leave them: nobody can lose any more
+            seat.deck, seat.hand = [], []
+            seat.visit = bj.Visit(game._rng, False, seat.relics, bj.relics.POOL)
+        game._seats[USER].visit.ready = True
+        rounds, start = {}, bj.Game._start_round
+
+        def next_round(played):
+            start(played)
+            rounds.setdefault(played, []).append(played.round)
+            self.assertLess(played.round, 100, "the game never ends")
+        with patch.object(bj.Game, "_start_round", next_round), \
+                patch.object(bj.character_policy, "shop_plan", return_value=[{"action": "finish"}]):
+            self.assertEqual(bj.lookahead.shop_step(game, CHARACTER), {"action": "finish"})
+        self.assertGreater(len(rounds), bj.lookahead.SHOP_GAMES // 4)
+        self.assertEqual({played[-1] for played in rounds.values()}, {4 + bj.lookahead.PLAY_ROUNDS})
 
     def test_she_shops_while_a_choice_of_the_user_waits(self):
         game = bj.Game(Rigged([10, 10], [10, 5]), level="hard")

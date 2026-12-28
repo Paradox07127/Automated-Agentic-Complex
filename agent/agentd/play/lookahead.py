@@ -1,14 +1,18 @@
-"""The hard computer of twenty-one: plays each choice on in copies of the game, by character_policy's rules, and takes the
-best. A copy knows only what the seat sees: the order of the piles and the other seats' shelves are drawn anew."""
+"""The hard computer of twenty-one: plays each choice on in copies of the game, by character_policy's rules, and leaves
+what the rules do for a choice that does better. A copy knows only what the seat sees: the order of the piles and the
+other seats' shelves are drawn anew."""
 import copy
+import math
 import pickle
 import random
+from statistics import fmean, pstdev
 
-from play import relics
+from play import character_policy, relics
 from play.shop import HIT, STAND, Visit
 
-DRAW_GAMES = 24
+DRAW_GAMES = 64
 SHOP_GAMES = 32
+PLAY_ROUNDS = 30  # a copy that lasts longer counts as a draw: with both piles empty nobody loses any more
 GOLD_HP = 0.05  # HP that one gold is worth at a round's end
 
 
@@ -30,15 +34,23 @@ def _copies(game, name, n):
     return make
 
 
-def _best(choices, value, games):
-    """The choice of the highest total value(choice, k) over the games k; the worse half leaves after each quarter."""
-    total = dict.fromkeys(range(len(choices)), 0)
+def _best(rule, choices, value, games):
+    """rule, what the rules do, unless another choice leads it by more than the error of that lead, by the mean of
+    value(choice, k) over the games k. After each quarter those behind by as much leave, and the worse half of the rest."""
+    base, values, leads = [], {at: [] for at, choice in enumerate(choices) if choice != rule}, {}
     for k in range(games):
-        for at in total:
-            total[at] += value(choices[at], k)
-        if len(total) > 2 and (k + 1) % (games // 4) == 0:
-            total = dict(sorted(total.items(), key=lambda item: -item[1])[:max(2, len(total) // 2)])
-    return choices[max(total, key=total.get)]
+        base.append(value(rule, k))
+        for at in values:
+            values[at].append(value(choices[at], k))
+        if (k + 1) % (games // 4) == 0:
+            gains = {at: [a - b for a, b in zip(got, base)] for at, got in values.items()}
+            leads = {at: (fmean(gain), pstdev(gain) / math.sqrt(k + 1)) for at, gain in gains.items()}
+            left = sorted((at for at, (lead, error) in leads.items() if lead + error > 0), key=lambda at: -leads[at][0])
+            values = {at: values[at] for at in left[:(len(left) + 1) // 2]}
+            if not values:
+                return rule
+    at = next(iter(values))
+    return choices[at] if leads[at][0] > leads[at][1] else rule
 
 
 def draw_or_stand(game, name):
@@ -52,26 +64,33 @@ def draw_or_stand(game, name):
         worth = {other: seat.hp + GOLD_HP * seat.gold for other, seat in new._seats.items()}
         mine = worth.pop(name)
         return mine - sum(worth.values()) / len(worth)
-    return _best((HIT, STAND), lead, DRAW_GAMES)
+    return _best(character_policy.draw_or_stand(game._view(name)), (HIT, STAND), lead, DRAW_GAMES)
 
 
 def shop_step(game, name):
-    make = _copies(game, name, SHOP_GAMES)
+    make, last = _copies(game, name, SHOP_GAMES), game.round + PLAY_ROUNDS
 
     def won(step, k):
         new = make(k)
+        seed = new._rng.getrandbits(32)
         new._purchase(name, step)
-        return _won(new, name)
-    return _best(game.shop_choices(name), won, SHOP_GAMES)
+        return _won(new, name, seed, last)
+    return _best(character_policy.shop_plan(game._view(name))[0], game.shop_choices(name), won, SHOP_GAMES)
 
 
-def _won(game, name):
-    while game.phase != "game_over" and game._seats[name].hp > 0:
+def _won(game, name, seed, last):
+    """last: the round that is not played any more. Each round and each seat's shopping draws from a seed of its own: one
+    seat's choices leave the others their luck, and fewer games tell two choices apart."""
+    while game.phase != "game_over" and game._seats[name].hp > 0 and game.round < last:
+        seeds = seed + 8 * game.round
         if game.summary:
+            game._rng.seed(seeds)
             game.end_summary()
         elif game.phase == "play":
             game._play_turn({})
         else:
-            for other in reversed(game.names):  # the user last: their finish runs her plan, which a copy lacks
+            # the user last: their finish runs her plan, which a copy lacks
+            for at, other in enumerate(reversed(game.names), 1):
+                game._rng.seed(seeds + at)
                 game._shop_out(other)
-    return game.winner == name or 0.5 * (game.phase == "game_over" and game.winner is None)
+    return game.winner == name or 0.5 * (game.winner is None and (game.phase == "game_over" or game.round == last))

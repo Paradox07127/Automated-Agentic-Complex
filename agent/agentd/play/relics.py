@@ -150,6 +150,19 @@ def _plain(fx, enh):
         fx.enhance(card, enh)
 
 
+# The points a relic adds to a seat's hand as the round settles.
+PAYS = {
+    "R23": lambda seat: len(seat.hand) // 5 * 2,
+    "R26": lambda seat: 10 * (len(seat.hand) >= shop.HAND_CAP),
+    "R41": lambda seat: 3 * (sum(map(face, seat.hand)) >= 2),
+    "R46": lambda seat: 66 - seat.points if sorted(card["rank"] for card in seat.hand) == list(FACES) else 0,
+    "R54": lambda seat: 21 * (seat.points == 21),
+    "R66": lambda seat: len(seat.deck) // 3,
+    "R73": lambda seat: 6 * (bool(seat.hand) and one_suit(seat.hand)),
+    "R81": lambda seat: suits_in(seat.hand),
+}
+
+
 def _r21_settle(fx):
     if len(fx.hand) >= 4:
         for card in fx.hand:
@@ -164,10 +177,9 @@ def _r22_draw(fx, card):
 
 
 def _r23_settle(fx):
-    n = len(fx.hand) // 5
-    if n:
-        fx.extra(2 * n, this_round=True)
-        fx.gold(2 * n)
+    if n := PAYS["R23"](fx.seat):
+        fx.extra(n, this_round=True)
+        fx.gold(n)
 
 
 def _r25_draw(fx, card):
@@ -177,9 +189,9 @@ def _r25_draw(fx, card):
         fx.cap(1, this_round=True)
 
 
-def _r26_settle(fx):
-    if len(fx.hand) >= shop.HAND_CAP:
-        fx.extra(10, this_round=True)
+def _pays(fx):
+    if n := PAYS[fx.relic](fx.seat):
+        fx.extra(n, this_round=True)
 
 
 def _r27_draw(fx, card):
@@ -218,8 +230,8 @@ def _r37_bust(fx):
 
 
 def _r41_settle(fx):
-    if sum(face(card) for card in fx.hand) >= 2:
-        fx.extra(3, this_round=True)
+    if n := PAYS["R41"](fx.seat):
+        fx.extra(n, this_round=True)
         fx.gold(3)
     else:
         for card in fx.pick(fx.unheld):
@@ -260,7 +272,7 @@ def _r45_draw(fx, card):
 
 
 def _r46_settle(fx):
-    if sorted(card["rank"] for card in fx.hand) == list(FACES):
+    if PAYS["R46"](fx.seat):
         fx.set_points(66)
         fx.hp(2)
 
@@ -298,7 +310,7 @@ def _r53(fx):
 
 
 def _r54_settle(fx):
-    if fx.seat.points == 21:
+    if PAYS["R54"](fx.seat):
         fx.set_points(42)
         fx.gold(3)
 
@@ -349,12 +361,6 @@ def _r65_round_start(fx):
         fx.cap(2 * n, this_round=True)
 
 
-def _r66_settle(fx):
-    n = len(fx.deck) // 3
-    if n:
-        fx.extra(n, this_round=True)
-
-
 def _r71(fx):
     suit = fx.suit_chosen
     for card in fx.pick([card for card in fx.unheld if not suited(card, suit)]):
@@ -369,8 +375,8 @@ def _r72_card_gained(fx, card):
 
 
 def _r73_settle(fx):
-    if fx.hand and one_suit(fx.hand):
-        fx.extra(6, this_round=True)
+    if n := PAYS["R73"](fx.seat):
+        fx.extra(n, this_round=True)
         fx.gold(4)
 
 
@@ -396,12 +402,6 @@ def _r77_draw(fx, card):
     if fx.previous is not None and any(suited(card, suit) and suited(fx.previous, suit) for suit in shop.SUITS):
         fx.extra(1, this_round=True)
         fx.gold(1)
-
-
-def _r81_settle(fx):
-    n = suits_in(fx.hand)
-    if n:
-        fx.extra(n, this_round=True)
 
 
 def _suited_draw(change, *suits):
@@ -455,7 +455,7 @@ HANDLERS = {
     "R23": {"gain": lambda fx: fx.extra(2), "settle": _r23_settle},
     "R24": {"draw": lambda fx, card: fx.gain(3, temp=True, shuffle=True)},
     "R25": {"draw": _r25_draw},
-    "R26": {"settle": _r26_settle},
+    "R26": {"settle": _pays},
     "R27": {"draw": _r27_draw},
     "R31": {"gain": _r31, "shop_enter": _r31},
     "R32": {"gain": _cap(5), "draw": _r32_draw},
@@ -482,7 +482,7 @@ HANDLERS = {
     PEEK: {},
     "R64": {"gain": _r64_gain},
     "R65": {"round_start": _r65_round_start},
-    "R66": {"settle": _r66_settle},
+    "R66": {"settle": _pays},
     "R71": {"gain": _r71, "shop_enter": _r71},
     "R72": {"card_gained": _r72_card_gained},
     "R73": {"settle": _r73_settle},
@@ -490,7 +490,7 @@ HANDLERS = {
     "R75": {"round_start": _r75_round_start},
     "R76": {"round_start": _r76_round_start},
     "R77": {"draw": _r77_draw},
-    "R81": {"settle": _r81_settle, "shop_enter": lambda fx: _plain(fx, "colorful")},
+    "R81": {"settle": _pays, "shop_enter": lambda fx: _plain(fx, "colorful")},
     "R82": {"draw": _suited_draw(Effects.cap, "hearts", "diamonds")},
     "R83": {"draw": _suited_draw(Effects.cap, "spades", "clubs")},
     "R84": {"draw": _suited_draw(Effects.extra, "hearts"),

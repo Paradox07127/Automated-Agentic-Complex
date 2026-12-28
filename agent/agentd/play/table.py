@@ -1,3 +1,4 @@
+import copy
 import math
 import random
 import threading
@@ -9,7 +10,8 @@ from play.landlord import Landlord, Lobby
 LONE_TURN_S = 3.0
 SETTLE_S = SETTLE_IN_S + SETTLE_COUNT_S
 AWAY_S = 600.0  # the user's turn or shop without a step of theirs
-STEPS = {"lone": Game.advance, "settle": Game.end_summary, "computers": Game.computer_step}
+STEPS = {"lone": Game.advance, "settle": Game.end_summary, "computers": Game.computer_step,
+         "computer": Landlord.computer}
 
 
 class NoGame(LookupError):
@@ -23,6 +25,7 @@ class Table:
         self._rng = rng if rng is not None else random.Random()
         self._timer, self._clock = timer, clock
         self._lock = threading.Lock()
+        self._steps = threading.Lock()  # one step at a time; taken before _lock
         self.game = None
         self._guests = []
         self.stepped = lambda body, cause, rev: None
@@ -66,24 +69,36 @@ class Table:
             return self._body(), self._armed
 
     def act(self, action):
-        with self._lock:
-            self._game()
-            if action == ADVANCE:
-                self.game.advance()
-            else:
-                self.game.act(action)
-            self._arm()
-            return self._body(), self._armed
+        body, rev, _ = self._step(lambda game: game.advance() if action == ADVANCE else game.act(action))
+        return body, rev
 
     def shop(self, action, slot=None, choice=None):
-        with self._lock:
-            self._game().shop(action, slot, choice)
-            bought = self.game.bought
-            self._arm()
-            body, rev = self._body(), self._armed
+        body, rev, bought = self._step(lambda game: game.shop(action, slot, choice))
         for relic in bought:
             self.bought(relic)
         return body, rev
+
+    def _step(self, step):
+        with self._lock:
+            game = self._game()  # before the wait for a step under way: another game may begin meanwhile
+        with self._steps:
+            with self._lock:
+                if self.game is not game:
+                    raise NoGame()
+            played = self._played(game, step)
+            with self._lock:
+                if self.game is not game:
+                    raise NoGame()
+                vars(game).update(played)
+                self._arm()
+                return self._body(), self._armed, game.bought
+
+    def _played(self, game, step):
+        """What game holds after step, which runs on a copy without _lock: a read or a leave need not wait while a
+        computer thinks."""
+        new = copy.deepcopy(game, {id(self._rng): self._rng})
+        step(new)
+        return vars(new)
 
     def leave(self, game=None):
         with self._lock:
@@ -130,21 +145,20 @@ class Table:
             timer.start()
 
     def _expire(self, armed, kind):
-        with self._lock:
-            if armed != self._armed:
-                return
-            game = self.game
-            if kind == "computer":
-                self._deadlines.pop(kind)
-                game.computer()
-                self._arm()
-                body, rev, bought = self._body(), self._armed, ()
-            elif kind != "away":
-                self._deadlines.pop(kind)
-                STEPS[kind](game)
-                bought = game.bought
-                self._arm(theirs=kind == "computers")
-                body, rev = self._body(), self._armed
+        with self._steps:
+            with self._lock:
+                if armed != self._armed:
+                    return
+                game = self.game
+            if kind != "away":
+                played = self._played(game, STEPS[kind])
+                with self._lock:
+                    if armed != self._armed:
+                        return
+                    vars(game).update(played)
+                    self._deadlines.pop(kind)
+                    self._arm(theirs=kind == "computers")
+                    body, rev, bought = self._body(), self._armed, getattr(game, "bought", ())
         if kind == "away":
             self.away(game)
             return

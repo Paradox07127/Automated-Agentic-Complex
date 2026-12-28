@@ -6,13 +6,16 @@ from pathlib import Path
 import numpy as np
 
 HISTORY = 60
-BATCH = 64  # plays valued at once, which bounds the working memory
+BATCH = 8  # plays valued at once: as many as the processor's cache holds the working memory of
 
 
 @cache
 def _net(role):
+    """The weights of a convolution are kept by cell of its square, then by channel."""
     with np.load(Path(__file__).with_name("fpdou") / "weights.npz") as file:
-        return [tuple(file[f"{role}/{layer}/{part}"].astype(np.float32) for part in "wb") for layer in range(13)]
+        layers = [tuple(file[f"{role}/{layer}/{part}"].astype(np.float32) for part in "wb") for layer in range(13)]
+    return [(w.reshape(-1, 9, w.shape[1]).swapaxes(0, 1).reshape(w.shape), b) if 1 <= at <= 10 else (w, b)
+            for at, (w, b) in enumerate(layers)]
 
 
 def _grid(ranks):
@@ -30,22 +33,27 @@ def _play(ranks):
     return grid
 
 
-def _convolve(x, layer):
-    n, rows, columns, _ = x.shape
-    padded = np.pad(x, ((0, 0), (1, 1), (1, 1), (0, 0)))
-    cells = np.stack([padded[:, i:i + rows, j:j + columns] for i in range(3) for j in range(3)], -1)
-    weights, bias = layer
-    return (cells.reshape(-1, len(weights)) @ weights + bias).reshape(n, rows, columns, -1)
-
-
-def _win_chance(net, x):
+def _win_chance(net, shared, plays):
+    """shared: the first layer's output without channel 0, which holds the play."""
     weights, bias = net[0]
-    x = np.pad(x, ((0, 0), (2, 2), (2, 2), (0, 0))) @ weights + bias
+    x = np.pad(plays, ((0, 0), (2, 2), (2, 2)))[..., None] * weights[0] + shared
+    n, rows, columns, channels = x.shape
+    padded = np.zeros((n, rows + 2, columns + 2, channels), np.float32)
+    squares = np.empty((n, rows, columns, 9, channels), np.float32)
+
+    def convolve(x, layer):
+        padded[:, 1:-1, 1:-1] = x
+        for k in range(9):
+            i, j = divmod(k, 3)
+            squares[..., k, :] = padded[:, i:i + rows, j:j + columns]
+        weights, bias = layer
+        return (squares.reshape(-1, len(weights)) @ weights + bias).reshape(x.shape)
+
     for block in range(1, 11, 2):
-        inner = np.maximum(_convolve(x, net[block]), 0)
-        x = np.maximum(x + _convolve(inner, net[block + 1]), 0)
+        inner = np.maximum(convolve(x, net[block]), 0)
+        x = np.maximum(x + convolve(inner, net[block + 1]), 0)
     weights, bias = net[11]
-    x = (x @ weights + bias).transpose(0, 3, 1, 2).reshape(len(x), -1)
+    x = (x @ weights + bias).transpose(0, 3, 1, 2).reshape(n, -1)
     weights, bias = net[12]
     x = x @ weights + bias
     # Eight outcomes: lost with three bombs or more down to none, then won with none up to three or more.
@@ -53,12 +61,10 @@ def _win_chance(net, x):
     return x[:, 4:].sum(axis=1) / x.sum(axis=1)
 
 
-def best(role, plays, hand, unseen, played, kitty, history):
-    """The index of the best of plays. Cards are given by rank: played for this seat, the one before it and the one
+def chances(role, plays, hand, unseen, played, kitty, history):
+    """How likely each of plays is to win. Cards are given by rank: played for this seat, the one before it and the one
     before that; kitty without what the landlord has played; history oldest first, with an empty entry for a pass."""
-    x = np.zeros((len(plays), 4, 15, 8 + HISTORY + 1), np.float32)
-    for i, ranks in enumerate(plays):
-        x[i, ..., 0] = _play(ranks)
+    x = np.zeros((4, 15, 8 + HISTORY + 1), np.float32)  # channel 0 is the play's
     x[..., 1] = _grid(hand)
     x[..., 2] = x[..., 3] = _grid(unseen)
     for i, ranks in enumerate(played):
@@ -67,4 +73,7 @@ def best(role, plays, hand, unseen, played, kitty, history):
     for i, ranks in enumerate(history[:-HISTORY - 1:-1]):
         x[..., 8 + i] = _play(ranks)
     net = _net(role)
-    return int(np.concatenate([_win_chance(net, x[i:i + BATCH]) for i in range(0, len(x), BATCH)]).argmax())
+    weights, bias = net[0]
+    shared = np.pad(x, ((2, 2), (2, 2), (0, 0))) @ weights + bias
+    grids = np.stack([_play(ranks) for ranks in plays])
+    return np.concatenate([_win_chance(net, shared, grids[i:i + BATCH]) for i in range(0, len(grids), BATCH)])

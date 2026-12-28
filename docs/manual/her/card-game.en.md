@@ -123,8 +123,9 @@ An enhanced card has a different back from a normal card.
 
 The difficulty sets how well she and the guests play.
 
-- On **Easy**, a player stands when the next card has a 50% or higher chance to bust. With an unused blessing that can save one bust, the player keeps drawing. In the shop, blessings that raise the point cap or add extra points come first, and after that the same kind.
-- On **Hard**, before each draw, stand and purchase, a player tries out many ways the game could go on and takes the choice that ends best. She looks at your points, and risks a card when she is about to lose. Like you, she can see which cards are left in each deck, but not which one comes next, and she does not look at your shop.
+- On both levels a player looks at everyone's points: one who has already won draws no more, and one who would lose by standing risks a card. Otherwise a player stands when the next card has a 50% or higher chance to bust, and keeps drawing with an unused blessing that can save one bust.
+- On **Easy**, a player buys at most one blessing a visit, does not refresh the shop and buys no card packs.
+- On **Hard**, a player buys the blessings that win most, pays to refresh the shop when it has none of them, and buys card packs. Before each draw, stand and purchase, a player tries out many ways the game could go on and takes a choice that is clearly better. Like you, she can see which cards are left in each deck, but not which one comes next, and she does not look at your shop.
 
 She raises her hand when she draws or stands. If the Operator has no such motion, she just sits.
 
