@@ -148,7 +148,7 @@ export function Timeline(p: TimelineProps) {
             <span>A</span>
             <span>B</span>
           </button>
-          {p.volume && p.entry.hasBgm && <Volume {...p.volume} />}
+          {p.volume && p.entry.bgm && <Volume {...p.volume} />}
         </span>
         <span className={styles.clock} aria-label={tr('timeline.clock')}>
           {`${now?.paused && t > 0 ? exact(t) : minSec(t)} / ${minSec(total)}`}

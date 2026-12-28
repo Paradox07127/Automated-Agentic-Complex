@@ -19,7 +19,7 @@ import type { PageSession } from '../../common/page.ts';
 import { WEAPON } from '../../common/placement.ts';
 import { danceOn, needDance } from '../dances.ts';
 import {
-  BGM_EXTENSIONS, CHARACTER_DROP_EXTENSIONS, extensionOf, type HeldFile, heldPackage, IMPORT_EXTENSIONS, importedDance, importedMotion, inspectedFile, MMD_SCAN_EXTENSIONS, mmdPlanArg,
+  BGM_EXTENSIONS, CHARACTER_DROP_EXTENSIONS, extensionOf, type HeldFile, heldPackage, IMPORT_EXTENSIONS, importedDance, importedMotion, inspectedFile, MMD_SCAN_EXTENSIONS, mmdMediaArg, mmdPlanArg,
   motionImportTitle, type Picture, scannedMmd,
 } from '../../common/imports.ts';
 import { silentSource } from '../../common/push.ts';
@@ -1194,12 +1194,11 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
 function mmdDetail(line: Json): MmdDetail {
   const d = line.detail as { id: string; source: string | null;
     face: { mapped: string[]; unmapped: string[]; blink_from_dance: boolean } | null; camera: { cuts: number[]; fov_deg: [number, number] } | null;
-    bgm: { name: string; offset_s: number | null } | null; lanes: { bins: number; mouth: number[] | null; loudness: number[] | null } };
+    lanes: { bins: number; mouth: number[] | null; loudness: number[] | null } };
   return {
     id: d.id, source: d.source,
     face: d.face && { mapped: d.face.mapped, unmapped: d.face.unmapped, blinkFromDance: d.face.blink_from_dance },
     camera: d.camera && { cuts: d.camera.cuts, fovDeg: d.camera.fov_deg },
-    bgm: d.bgm && { name: d.bgm.name, offsetS: d.bgm.offset_s },
     lanes: d.lanes,
   };
 }
@@ -1237,6 +1236,8 @@ export function mmdOps(ctx: OpsContext, picker: ImportPicker = electronPicker(ct
     pending = null;
     if (old) await discardScratch(ctx, old.dir);
   };
+  /** The files of `mmd.pickMedia`, by the name the page has for each. */
+  const picked = new Map<string, string>();
   /** Counts the scans started; only the last one started may become pending. */
   let scans = 0;
   /** Stops the import running now. */
@@ -1329,8 +1330,9 @@ export function mmdOps(ctx: OpsContext, picker: ImportPicker = electronPicker(ct
       const taken = waiting(asObject(value)?.token), plan = mmdPlanArg(value, taken.scan);
       const all = plan.songs.flatMap((of) => {
         const song = taken.scan.songs[of.song]!, chosen = (list: { path: string }[], index: number | null) => (index === null ? null : list[index]!.path);
-        return of.items.map(({ body, title, faces, camera, audio, bgmStartS }) => ({ source: song.bodies[body]!.path, morph: faces.map((f) => song.faces[f]!.path),
-          camera: chosen(song.cameras, camera), bgm: chosen(song.audio, audio), bgm_start: audio === null ? null : bgmStartS, title, project: of.project, role: song.bodies[body]!.label }));
+        return of.items.map(({ body, title, faces, camera, audio, bgmStartS, vocal }) => ({ source: song.bodies[body]!.path, morph: faces.map((f) => song.faces[f]!.path),
+          camera: chosen(song.cameras, camera), bgm: chosen(song.audio, audio), bgm_start: audio === null ? null : bgmStartS,
+          vocal: chosen(song.audio, vocal && vocal.audio), vocal_start: vocal && vocal.offsetS, vocal_volume: vocal && vocal.volume, title, project: of.project, role: song.bodies[body]!.label }));
       });
       const actions: ImportedMotion[] = [], failed: ({ title: string } & MotionFailure)[] = [];
       let left = all;
@@ -1387,27 +1389,27 @@ export function mmdOps(ctx: OpsContext, picker: ImportPicker = electronPicker(ct
       importing?.abort();
       return undefined;
     },
-    'mmd.setMedia': ([id, media]) => {
-      const action = motionID(id), { bgm: choice, bgmStartS } = asObject(media) ?? {};
-      if (action === null || (choice !== 'pick' && choice !== 'none') || !(bgmStartS === null || Number.isFinite(bgmStartS))) {
-        throw new BridgeFailure('bad_args', 'mmd.setMedia');
-      }
-      return replying(async () => {
-        needDance(ctx);
-        const bgm = choice === 'pick' ? await pickAudio() : null;
-        if (choice === 'pick' && bgm === null) return CANCELLED;
-        needDance(ctx);
-        return { ok: true as const, action: importedDance(await dances().change('media', action, bgm === null ? ['--no-bgm']
-          : [`--bgm=${bgm}`, ...(bgmStartS === null ? [] : [`--bgm-start=${bgmStartS}`])])) };
+    /** Asks for music anywhere for `mmd.setMedia`: the page gets a name for the file, not its path. */
+    'mmd.pickMedia': () => replying(async () => {
+      needDance(ctx);
+      const path = await pickAudio();
+      needDance(ctx);
+      if (path === null) return CANCELLED;
+      const file = randomUUID();
+      picked.set(file, path);
+      return { ok: true as const, file, name: basename(path) };
+    }),
+    'mmd.setMedia': ([value, media]) => {
+      const id = danceArg(value, 'mmd.setMedia'), change = mmdMediaArg(media, picked);
+      const args = (['bgm', 'vocal'] as const).flatMap((key) => {
+        const track: { file?: string; offsetS?: number; volume?: number } | null = change[key] === undefined ? {} : change[key];
+        if (track === null) return [`--no-${key}`];
+        return [...(track.file === undefined ? [] : [`--${key}=${picked.get(track.file)!}`]), ...(track.offsetS === undefined ? [] : [`--${key}-start=${track.offsetS}`]),
+          ...(track.volume === undefined ? [] : [`--${key}-volume=${track.volume}`])];
       });
-    },
-    'mmd.setOffset': ([value, offset]) => {
-      const id = danceArg(value, 'mmd.setOffset');
-      if (!Number.isFinite(offset)) throw new BridgeFailure('bad_args', 'mmd.setOffset');
       return replying(async () => {
         needDance(ctx);
-        await dances().change('offset', id, [`--bgm-start=${offset as number}`]);
-        return { ok: true as const };
+        return { ok: true as const, action: importedDance(await dances().change('media', id, args)) };
       });
     },
     'mmd.rename': ([value, title]) => {

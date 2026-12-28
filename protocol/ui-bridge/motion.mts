@@ -16,6 +16,9 @@ export const SPEED_MAX = 2;
 export type PlayControl = { op: 'pause' } | { op: 'resume' } | { op: 'seek'; at: number } | { op: 'rate'; rate: number }
   | { op: 'loop'; part: [from: number, to: number] | null } | { op: 'shift'; by: number };
 
+/** The loudest a dance's vocal is mixed over its music; 1 is as its file has it. */
+export const VOCAL_VOLUME_MAX = 4;
+
 /** One song of motion_tool mmd-scan: the VMDs with bone keys, with morph keys only, with camera keys, the music, and its choice of
  *  each. Files whose names speak of no song are in each song's lists. `placeFrame` is a `[fN]` stem's N (30 fps). */
 export interface MmdSong {
@@ -25,8 +28,9 @@ export interface MmdSong {
   faces: Array<{ path: string; name: string; durationS: number; morphs: number }>;
   cameras: Array<{ path: string; name: string; durationS: number; placeFrame: number | null }>;
   audio: Array<{ path: string; name: string }>;
-  /** Indices into the lists; `media` has what goes with each body, whose `bgmStartS` is its `placeFrame / 30`. */
-  suggested: { body: number; media: Array<{ face: number | null; camera: number | null; audio: number | null; bgmStartS: number | null }> };
+  /** Indices into the lists; `media` has what goes with each body, whose `bgmStartS` is its `placeFrame / 30`. `vocal` only where `audio` is
+   *  an accompaniment without it. */
+  suggested: { body: number; media: Array<{ face: number | null; camera: number | null; audio: number | null; vocal: number | null; bgmStartS: number | null }> };
 }
 
 /** What motion_tool mmd-scan makes of the files, folders and ZIPs picked: at least one song, and the files it left out. */
@@ -37,14 +41,23 @@ export interface MmdScan {
 }
 
 /** What to import of the scan's song `song`, and its title: each body as its own dance with its title, its faces (a later one over those
- *  before it), camera and music (indices, null for none), and the music's offset in seconds (negative: silence before it). */
+ *  before it), camera and music (indices, null for none), and the music's offset in seconds (negative: silence before it). `vocal` is mixed
+ *  over the music, from an offset of its own. */
 export interface MmdSongPlan {
   song: number;
-  items: Array<{ body: number; title: string; faces: number[]; camera: number | null; audio: number | null; bgmStartS: number | null }>;
+  items: Array<{ body: number; title: string; faces: number[]; camera: number | null; audio: number | null; bgmStartS: number | null;
+    vocal: { audio: number; offsetS: number | null; volume: number } | null }>;
   project: string;
 }
 
 export interface MmdImportPlan { token: string; songs: MmdSongPlan[] }
+
+/** What `mmd.setMedia` changes of a dance's music and of the vocal mixed over it: what is left out stays, null takes it away (the music its
+ *  vocal too). `file` is a file of `mmd.pickMedia`. */
+export interface MmdMedia {
+  bgm?: { file?: string; offsetS?: number } | null;
+  vocal?: { file?: string; offsetS?: number; volume?: number } | null;
+}
 
 /** A song being made for the character that the user waits for, as `mmd.onBake` lists them. */
 export interface MmdBake {

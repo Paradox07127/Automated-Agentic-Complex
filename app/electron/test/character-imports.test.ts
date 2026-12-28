@@ -158,9 +158,10 @@ function scanned(root: string): ToolResult {
   return done({ ok: true, ignored: [], songs: [{ title: 'ダンス',
     bodies: ['A', 'B'].map((label) => ({ ...at(`${label}.vmd`), label, model: label, duration_s: 220, place_frame: -19, has_morph: true })),
     faces: [{ ...at('lip.vmd'), duration_s: 210, morphs: 5 }], cameras: [{ ...at('cam.vmd'), duration_s: 223, place_frame: null }],
-    audio: [at('inst.wav')], suggested: { body: 0, media: ['A', 'B'].map(() => ({ face: 0, camera: 0, audio: 0, bgm_start_s: -0.633 })) } }] });
+    audio: [at('inst.wav'), at('voice.wav')], suggested: { body: 0, media: ['A', 'B'].map(() => ({ face: 0, camera: 0, audio: 0, vocal: 1, bgm_start_s: -0.633 })) } }] });
 }
-const PLAN = { songs: [{ song: 0, items: [{ body: 0, title: '-a', faces: [0], camera: 0, audio: 0, bgmStartS: -0.633 }, { body: 1, title: 'b', faces: [], camera: null, audio: 0, bgmStartS: 0.5 }], project: 'ダンス' }] };
+const PLAN = { songs: [{ song: 0, items: [{ body: 0, title: '-a', faces: [0], camera: 0, audio: 0, bgmStartS: -0.633, vocal: { audio: 1, offsetS: -1, volume: 0.8 } },
+  { body: 1, title: 'b', faces: [], camera: null, audio: 0, bgmStartS: 0.5, vocal: null }], project: 'ダンス' }] };
 type Dance = { source: string; morph: string[]; camera: string | null; bgm: string; bgm_start: number; title: string; role: string };
 const planned = (args: string[]) => JSON.parse(readFileSync(arg(args, '--plan'), 'utf8')) as Dance[];
 
@@ -208,13 +209,29 @@ over('mmd.importScan imports each body with the chosen face, camera, music and o
   const reply = await f.call('mmd.importScan', { ...PLAN, token }) as Imported;
   assert.deepEqual([reply.ok, reply.actions.map((a) => a.title)], [true, ['-a', 'b']]);
   assert.deepEqual(dances, [
-    { label: 'A', title: '-a', morph: [join(unpacked, 'lip.vmd')], camera: join(unpacked, 'cam.vmd'), start: -0.633 },
-    { label: 'B', title: 'b', morph: [], camera: null, start: 0.5 },
+    { label: 'A', title: '-a', morph: [join(unpacked, 'lip.vmd')], camera: join(unpacked, 'cam.vmd'), start: -0.633, vocal: join(unpacked, 'voice.wav'), vocal_start: -1, vocal_volume: 0.8 },
+    { label: 'B', title: 'b', morph: [], camera: null, start: 0.5, vocal: null, vocal_start: null, vocal_volume: null },
   ].map(({ label, start, ...own }) => ({ ...own, source: join(unpacked, `${label}.vmd`), bgm: join(unpacked, 'inst.wav'), bgm_start: start, project: 'ダンス', role: label })));
   assert.deepEqual([f.restarts, f.switcher.held, existsSync(unpacked)], [[], false, false]);
   await settle();
   assert.deepEqual(f.ran('bake').map((run) => [arg(run, '--character'), run.includes('--action=mmd_1')]), [['si', true], ['si', true]]);
   assert.equal((await f.call('mmd.importScan', { ...PLAN, token }) as Imported).reason, 'scan_gone');
+});
+
+over('mmd.setMedia changes what it names of the music and the vocal, with files only from its own panel', async (f) => {
+  f.picks = ['/my songs/voice.wav'];
+  const { file, name } = await f.call('mmd.pickMedia') as { file: string; name: string };
+  assert.equal(name, 'voice.wav');
+  f.tool = () => done({ ok: true, id: 'mmd_a', title: 'a', duration_s: 1, has_bgm: true, warnings: [] });
+  const ran: string[][] = [];
+  for (const media of [{ vocal: { file, offsetS: -1.5, volume: 0.5 } }, { bgm: { offsetS: 2 }, vocal: null }]) {
+    assert.equal((await f.call('mmd.setMedia', 'mmd_a', media) as Imported).ok, true);
+    ran.push(f.ran('media').at(-1)!.slice(4));;
+  }
+  assert.deepEqual(ran, [['--action=mmd_a', '--vocal=/my songs/voice.wav', '--vocal-start=-1.5', '--vocal-volume=0.5'], ['--action=mmd_a', '--bgm-start=2', '--no-vocal']]);
+  for (const media of [{}, { vocal: { file: '/etc/passwd' } }, { vocal: { volume: 5 } }, { bgm: { volume: 1 } }, { bgm: { offsetS: NaN } }]) {
+    assert.deepEqual(await f.call('mmd.setMedia', 'mmd_a', media), { error: 'bad_args' });
+  }
 });
 
 over('at start and at quit the files unpacked for a dance import that never came are deleted', async (f) => {
@@ -286,7 +303,7 @@ over('a picker opens where the last one of its kind picked, music in the dances\
 over('舞蹈 turned off while a dance panel is open runs no tool on what was picked', async (f) => {
   f.tool = danceTool();
   const { token } = await scan(f);
-  for (const [op, ...args] of [['mmd.pickScanAudio', token, 0], ['mmd.scan', { folder: false }], ['mmd.setMedia', 'mmd_a', { bgm: 'pick', bgmStartS: null }]]) {
+  for (const [op, ...args] of [['mmd.pickScanAudio', token, 0], ['mmd.scan', { folder: false }], ['mmd.pickMedia']]) {
     writeFileSync(join(f.dir, 'config.json'), '{}');
     f.whilePicking = () => writeFileSync(join(f.dir, 'config.json'), '{"plugins":{"dance":false}}');
     f.picks = op === 'mmd.scan' ? [['/b.zip']] : ['/song.mp3'];

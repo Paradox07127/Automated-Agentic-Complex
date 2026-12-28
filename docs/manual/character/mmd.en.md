@@ -19,7 +19,8 @@ The switch is in [Features › Dance](app:features/plugins.dance). The Operator 
 | Body motion `.vmd` | How she dances | **Required** |
 | Camera `.vmd` | Camera moves and cuts | Optional |
 | Lip sync `.vmd` | Mouth shapes, expressions and where the eyes look | Optional |
-| Music | The backing track. WAV, MP3, M4A, AAC, FLAC, AIF and AIFF are supported | Optional |
+| Music | The whole song or its backing track. WAV, MP3, M4A, AAC, FLAC, AIF and AIFF are supported | Optional |
+| Vocal | A file with the singing only, in the same formats. The app doesn't take the vocal out of a whole song | Optional |
 
 You can choose files, a whole folder, or a ZIP. `.pmx` models aren't used; she dances with her own body.
 
@@ -29,7 +30,8 @@ You can choose files, a whole folder, or a ZIP. `.pmx` models aren't used; she d
 2. In the window that opens, check the "Dance Name" and tick "Body Motion". A dance for two lists two lines; each one you tick is imported as one dance.
 3. Check that "Lip Sync", "Camera" and "Audio" are right. The app picks them for you first. When the music isn't among the files, click the folder icon next to it to choose one. With several dancers ticked, use "Dancer" to look at each one's own; when there are several lip-sync files you may tick more than one.
 4. When the music doesn't match the motion, fill in "Music Offset": a positive number skips that many seconds at the start of the music, a negative number starts the music that many seconds later.
-5. Click "Import".
+5. When the backing track and the singing are two files, tick "Vocal in a separate file" and choose the "Vocal". It has a "Vocal Offset" and a "Vocal Volume" of its own; the offset works as the music's does, and 100% is as loud as the file. When the file names say which is the backing track (off vocal, inst) and which the vocal, the app ticks and chooses for you.
+6. Click "Import".
 
 You can also drag the `.vmd` files, along with the music, onto her on the desktop. For ZIPs and folders, use "Import MMD…". Import BVH and other motion files in [Operator › Motions](app:character/motion).
 
@@ -83,15 +85,17 @@ While she dances on the desktop, a player bar sits at the bottom of the screen: 
 
 Dances are shared by all Operators, and you can keep as many as you like. When there are many, use the search box. A dance she can't do says why on its line.
 
-Open a dance to see how she blinks, a music offset you can change, and three buttons ([Developer Mode](app:settings/about/dev) adds the number of expressions, the camera cuts and the field of view):
+Open a dance to see how she blinks, a music offset you can change (with a separate vocal, also the vocal's offset and volume), and three buttons ([Developer Mode](app:settings/about/dev) adds the number of expressions, the camera cuts and the field of view):
 
 | Button | Effect |
 | --- | --- |
-| Change Audio | Use another piece of music, or choose "No Audio" to remove it |
+| Change Audio | Use another piece of music, or add, change or take off a separate vocal, then click "Save". Set "Audio" to "None" for no music |
 | Rename | 1 to 64 characters |
 | Delete… | Deletes it from all Operators |
 
 **Music and moves don't match**: while she dances, click − and ＋ of "Music Offset", 0.05 seconds at a time, and hear it at once; or type a number. The larger the number, the earlier the music. It is saved by itself, without choosing the music again.
+
+**The vocal doesn't match the backing track, or is too loud or too quiet**: change "Vocal Offset" and "Vocal Volume". With a separate vocal, a change to any of the three mixes the sound again: the preview stops for a moment and goes on from the same place; a dance on the desktop has the change the next time it plays. When the two are too loud together, both are turned down, so the sound does not distort.
 
 > [!WARNING]
 > After a delete, you can click "Undo" while the notice is shown. After that, to dance it again, import it again from the original files.
@@ -133,7 +137,7 @@ Gaze following, head turning, click reactions and everyday motions pause first, 
 | What | At most |
 | --- | --- |
 | One dance | 360 seconds |
-| One piece of music | 256 MB |
+| One piece of music or vocal | 256 MB |
 | One ZIP | 512 MB, 2000 files, 1 GB unpacked |
 | One folder | 10,000 files |
 | Space for dances that are ready | 5 GB by default. When it is full, the ones not danced for longest go first and are made ready again the next time. Change "Dance Cache Limit" in [Features › Dance](app:features/plugins.dance) |

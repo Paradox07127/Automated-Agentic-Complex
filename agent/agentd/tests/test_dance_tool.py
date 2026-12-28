@@ -3,9 +3,11 @@ import json
 import math
 import os
 from pathlib import Path
+import struct
 import sys
 import unittest
 from unittest import mock
+import wave
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from test_character_library import tool_command
@@ -43,10 +45,11 @@ class DanceToolTests(unittest.TestCase):
         return json.loads(result.stderr.splitlines()[-1])["reason"]
 
     def add(self, *dances):
-        """import's results for dances, each (VMD, music or None)."""
+        """import's results for dances, each (VMD, music or None) and maybe (its vocal, start, volume)."""
         plan = self.root / "plan.json"
-        plan.write_text(json.dumps([dict(source=str(vmd), morph=[], camera=None, bgm=bgm and str(bgm), bgm_start=None, title=vmd.stem, project="p", role="r")
-                                    for vmd, bgm in dances]), encoding="utf-8")
+        plan.write_text(json.dumps([dict(source=str(vmd), morph=[], camera=None, bgm=bgm and str(bgm), bgm_start=None, vocal=vocal and str(vocal), vocal_start=start,
+                                         vocal_volume=volume, title=vmd.stem, project="p", role="r")
+                                    for vmd, bgm, *more in dances for vocal, start, volume in more or [(None, None, None)]]), encoding="utf-8")
         return self.tool("import", "--plan", plan)["results"]
 
     def bake(self, action, character="fixture", limit=GB, *more):
@@ -71,7 +74,7 @@ class DanceToolTests(unittest.TestCase):
         self.assertIn("noise.mp3", results[2]["detail"])
         self.assertEqual([results[n]["warnings"] for n in (0, 5)], [[], ["vmd_tail"]])
         listed = self.listed()
-        self.assertEqual([(listed[results[n]["id"]]["duration_s"], listed[results[n]["id"]]["has_bgm"]) for n in (0, 3, 5)], [(1, True), (2, False), (3, False)])
+        self.assertEqual([(listed[results[n]["id"]]["duration_s"], listed[results[n]["id"]]["bgm"]) for n in (0, 3, 5)], [(1, dict(name="song.wav", offset_s=None)), (2, None), (3, None)])
         self.assertEqual((len(listed), len(self.sources())), (3, 4), "the library keeps the files of the dances it took")
         self.assertEqual(files(), before)
         self.assertEqual(self.add((left, self.wav("song.wav")))[0]["reason"], "already_imported")
@@ -79,7 +82,7 @@ class DanceToolTests(unittest.TestCase):
     def test_a_file_that_does_not_read_or_copy_leaves_the_other_dances(self):
         library = self.installed()
         plan = self.root / "plan.json"; music = self.wav("song.wav")
-        plan.write_text(json.dumps([dict(source=str(self.vmd(n, seconds)), morph=[], camera=None, bgm=str(music) if n == "b" else None, bgm_start=None, title=n, project=None, role=None)
+        plan.write_text(json.dumps([dict(source=str(self.vmd(n, seconds)), morph=[], camera=None, bgm=str(music) if n == "b" else None, bgm_start=None, vocal=None, title=n, project=None, role=None)
                                     for seconds, n in enumerate("abc", 1)]), encoding="utf-8")
         copy = dance_tool.clone_or_copy
         def broken(source, target):
@@ -148,12 +151,13 @@ class DanceToolTests(unittest.TestCase):
         self.installed()
         [song] = self.add((self.vmd("one"), self.wav("first.wav"))); action = song["id"]
         detail = lambda: self.tool("detail", "--character", "fixture", "--action", action, "--limit", GB)["detail"]
-        self.assertEqual((detail()["bgm"]["name"], len(detail()["lanes"]["loudness"])), ("first.wav", 600))
+        music = lambda: self.listed()[action]["bgm"]
+        self.assertEqual((music()["name"], len(detail()["lanes"]["loudness"])), ("first.wav", 600))
         with (self.root / "second.wav").open("wb") as file: file.write((self.root / "first.wav").read_bytes()[:-400])
         self.tool("media", "--action", action, "--bgm", self.root / "second.wav")
-        self.assertEqual((detail()["bgm"]["name"], len(self.sources())), ("second.wav", 2), "the first music is gone")
+        self.assertEqual((music()["name"], len(self.sources())), ("second.wav", 2), "the first music is gone")
         self.tool("media", "--action", action, "--no-bgm")
-        self.assertEqual((detail()["bgm"], detail()["lanes"]["loudness"], self.listed()[action]["has_bgm"]), (None, None, False))
+        self.assertEqual((music(), detail()["lanes"]["loudness"]), (None, None))
         self.tool("rename", "--action", action, "--title", " 慢舞 ")
         self.assertEqual(self.listed()[action]["title"], "慢舞")
         self.assertEqual(self.refused("rename", "--action", action, "--title", " "), "bad_title")
@@ -175,16 +179,53 @@ class DanceToolTests(unittest.TestCase):
         self.installed()
         [song, silent] = self.add((self.vmd("one"), self.wav("song.wav")), (self.vmd("two", 2), None)); action = song["id"]
         folder = self.bake(action); music = folder.parent / "music.wav"; body = (folder / "body.keys").stat().st_mtime_ns; before = music.read_bytes()
-        self.tool("offset", "--action", action, "--bgm-start", -.25)
+        self.tool("media", "--action", action, "--bgm-start", -.25)
         moved = music.read_bytes(); lead = 44 + 12000 * 4
         self.assertEqual((moved[44:lead], moved[lead:lead + 4000], len(moved)), (bytes(48000), before[44:4044], len(before)))
         self.assertEqual((self.bake(action), (folder / "body.keys").stat().st_mtime_ns), (folder, body))
-        self.assertEqual(self.tool("detail", "--character", "fixture", "--action", action, "--limit", GB)["detail"]["bgm"]["offset_s"], -.25)
+        self.assertEqual(self.listed()[action]["bgm"]["offset_s"], -.25)
+        self.tool("media", "--action", action, "--bgm-start", 0)
+        self.assertEqual(self.add((self.root / "one.vmd", self.root / "song.wav"))[0]["reason"], "already_imported", "a start left empty is a start at 0")
+        self.tool("media", "--action", action, "--bgm-start", -.25)
         self.tool("trim", "--limit", 0); self.bake(action)
         self.assertEqual(music.read_bytes(), moved)
-        self.tool("trim", "--limit", 0); self.tool("offset", "--action", action, "--bgm-start", 0); self.bake(action)
+        self.tool("trim", "--limit", 0); self.tool("media", "--action", action, "--bgm-start", 0); self.bake(action)
         self.assertEqual(music.read_bytes(), before, "moved while the cache had let it go")
-        self.assertEqual(self.refused("offset", "--action", silent["id"], "--bgm-start", 1), "no_source")
+        self.assertEqual(self.refused("media", "--action", silent["id"], "--bgm-start", 1), "no_source")
+
+    def test_a_vocal_is_mixed_into_the_music_and_changed_without_a_new_bake(self):
+        self.installed()
+        def tone(name, left):
+            with wave.open(str(self.root / name), "wb") as audio:
+                audio.setparams((2, 2, 48000, 0, "NONE", "not compressed")); audio.writeframes(struct.pack("<hh", left, 0) * 48000)
+            return self.root / name
+        inst, voice, other = tone("inst.wav", 1000), tone("voice.wav", 200), tone("other.wav", 300)
+        [song, plain, another] = self.add((self.vmd("one"), inst, (voice, -.5, 2)), (self.vmd("one"), inst), (self.vmd("one"), inst, (other, None, 1)))
+        self.assertEqual([r["ok"] for r in (song, plain, another)], [True] * 3, "each vocal makes a dance of its own")
+        action = song["id"]; folder = self.bake(action); body = (folder / "body.keys").stat().st_mtime_ns
+        def heard():
+            """The left channel before and after the half second, with the bake as it was."""
+            with wave.open(str(folder.parent / "music.wav"), "rb") as audio: data = audio.readframes(48000)
+            self.assertEqual((folder / "body.keys").stat().st_mtime_ns, body)
+            return tuple(struct.unpack_from("<h", data, 4 * frame)[0] for frame in (100, 30000))
+        self.assertEqual(heard(), (1000, 1400))
+        self.tool("media", "--action", action, "--vocal-start", 0, "--vocal-volume", .5); self.assertEqual(heard(), (1100, 1100))
+        self.assertEqual(self.listed()[action]["vocal"], dict(name="voice.wav", offset_s=0, volume=.5))
+        self.tool("media", "--action", action, "--vocal", other); self.assertEqual(heard(), (1300, 1300))
+        self.tool("remove", "--action", another["id"]); self.tool("remove", "--action", plain["id"])
+        self.tool("trim", "--limit", 0); self.assertEqual(self.bake(action), folder); body = (folder / "body.keys").stat().st_mtime_ns
+        self.assertEqual(heard(), (1300, 1300), "the library kept the vocal")
+        self.tool("media", "--action", action, "--no-vocal"); self.assertEqual(heard(), (1000, 1000))
+        # A dance of the library as versions without vocals wrote it.
+        index = self.songs / "index.json"; doc = json.loads(index.read_bytes())
+        for entry in doc["entries"]: del entry["vocal"]
+        index.write_text(json.dumps(doc), encoding="utf-8")
+        self.assertIsNone(self.listed()[action]["vocal"])
+        self.assertEqual(self.refused("media", "--action", action, "--vocal-volume", 1), "no_source")
+        self.tool("media", "--action", action, "--vocal", voice, "--vocal-start", -.5); self.assertEqual(heard(), (1000, 1200))
+        self.tool("media", "--action", action, "--no-bgm")
+        self.assertEqual((self.listed()[action]["bgm"], self.listed()[action]["vocal"]), (None, None))
+        self.assertEqual(self.refused("media", "--action", action, "--vocal", voice), "no_source")
 
     def test_music_changed_while_a_song_is_being_made_is_in_the_song(self):
         library = self.installed()

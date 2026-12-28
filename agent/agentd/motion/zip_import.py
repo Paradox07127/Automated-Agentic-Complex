@@ -1,6 +1,10 @@
+from collections import Counter
+from functools import reduce
+from operator import and_
 import os
 from pathlib import Path
 import re
+import unicodedata
 import zipfile
 import zlib
 
@@ -17,6 +21,13 @@ PLACE = re.compile(r"\[f(-?\d+)\]$")
 SEPARATORS = "_ -."
 # A name's words that can tell a dancer; of plain letters and digits, not the short ones of a version.
 WORDS = re.compile(r"[^\W_]{3,}|[^\W_a-zA-Z0-9]+")
+# What a music file's `spelled` name says it holds: the whole song, the song without its vocal, or the vocal alone. The last word that is found
+# counts, as a label follows the title, and a word counts for one only: "off vocal ver" says nothing of a "vocal ver". Only spaces or one
+# sign may join on or off to a vocal: "Carry On (vocal)" is the vocal of "Carry On".
+TRACKS = dict(song=r"(?<![a-z])(?:(?:on|with)(?: *|[_-])vocals?|vocals?[\W_]*ver(?:sion)?)(?![a-z])|(?<![ァ-ヴー])オン[ ・_-]?(?:ボ|ヴォ)ーカル|(?:ボ|ヴォ)ーカル(?:入り|有り|あり|オン(?!リー))|(?<!只)[有带含]人声|(?<![纯仅])(?<!只有)人声版",
+              accompaniment=r"(?<![a-z])(?:(?:off|no|without)(?: *|[_-])vocals?|with[\W_]*backing[\W_]*vocals?|vocals?[\W_]*off|instrumentals?|inst|karaoke)(?![a-z])|カラオケ|伴奏|オフ[ ・_-]?(?:ボ|ヴォ)ーカル|(?:ボ|ヴォ)ーカル(?:なし|無し|抜き|オフ)|[无無去]除?人声|人声(?:去除|消除)",
+              vocal=r"(?<![a-z])(?:vocals?|vox)(?![a-z])|人声|(?:ボ|ヴォ)ーカル|歌声")
+TRACK_WORDS = re.compile("|".join("(?P<%s>%s)" % kind for kind in TRACKS.items()))
 
 
 class Failure(Exception):
@@ -81,6 +92,17 @@ def labels(stems):
     return [rest[:len(rest) - len(suffix)].strip(SEPARATORS) or stem for rest, stem in zip(rests, stems)]
 
 
+def spelled(name):
+    """name in one spelling, SongInst as two words."""
+    return re.sub(r"(?<=[a-z])(?=[A-Z])", " ", unicodedata.normalize("NFKC", name)).casefold()
+
+
+def track(item):
+    """The key of TRACKS the audio file item is; one that says nothing is a whole song."""
+    said = [match.lastgroup for match in TRACK_WORDS.finditer(spelled(Path(item["name"]).stem))]
+    return said[-1] if said else "song"
+
+
 def sort(path, read):
     """What the scan of a dance takes path as: {path, name, kind: body | face | camera | audio, ...}, or {name, reason} when it takes it as nothing."""
     suffix = path.suffix.lower()
@@ -115,6 +137,18 @@ def part_of(face, body, bodies):
     return any(word in Path(body["name"]).stem and not all(word in name for name in names) for word in WORDS.findall(Path(face["name"]).stem))
 
 
+def named(vocal, bodies):
+    """For each dancer of bodies, how many letters of her name the name of the file vocal has, in words that not every dancer has."""
+    words = lambda text: Counter(re.findall(r"[^\W_]+", text))
+    stems = [placed(Path(b["path"]))[0] for b in bodies]
+    whole, names = [unicodedata.normalize("NFKC", s).casefold() for s in stems], [words(spelled(s)) for s in stems]
+    shared = reduce(and_, names) if len(names) > 1 else Counter()
+    said = words(TRACK_WORDS.sub(" ", spelled(Path(vocal["name"]).stem))) - shared
+    # A long word may also lie within her name, where nothing parts it from the title.
+    telling = lambda word: WORDS.fullmatch(word) and not all(word in text for text in whole)
+    return [sum(len(word) for word in said if word in name - shared or word in text and telling(word)) for text, name in zip(whole, names)]
+
+
 def song(items, offered=(), preferred=()):
     """The sorted items of one song by kind, the body suggested, and the media that go with each body. offered: items it shares with
     other songs, chosen for it when their path is in preferred."""
@@ -132,6 +166,16 @@ def song(items, offered=(), preferred=()):
     # After the camera files: a dancer's own is chosen when none of them fits.
     cameras += [dict(path=b["path"], name=b["name"], duration_s=b["camera_s"], place_frame=b["place_frame"])
                 for b in sorted(bodies, key=lambda b: b is not bodies[body]) if b["camera_s"] is not None]
+    vocals = {item["path"]: named(item, bodies) for item in audio if mine(item) and track(item) == "vocal"}
+    def music(of):
+        """The vocal goes with an accompaniment only: a whole song has its own."""
+        songs, plain = (lambda item, kind=kind: mine(item) and track(item) == kind for kind in ("song", "accompaniment"))
+        backing, at = best(of, audio, plain), bodies.index(of)
+        # The one that names her most, else one that names no dancer, else the only one there is.
+        most = max((said[at] for said in vocals.values()), default=0)
+        vocal = best(of, audio, lambda item: (said := vocals.get(item["path"])) and (said[at] == most if most else not any(said) or len(vocals) == 1))
+        if backing is not None and vocal is not None: return dict(audio=backing, vocal=vocal)
+        return dict(audio=next((i for i in (best(of, audio, songs), backing, vocal) if i is not None), None), vocal=None)
     def media(of):
         camera = best(of, cameras, lambda item: near(item, of))
         if camera is None and any(map(mine, cameras)):
@@ -140,7 +184,7 @@ def song(items, offered=(), preferred=()):
             if cameras[nearest]["duration_s"] >= of["duration_s"] / 2: camera = nearest
         face = 0 if len(faces) == 1 and mine(faces[0]) else next((i for i, f in enumerate(faces) if part_of(f, of, bodies)), None)
         frame = of["place_frame"]
-        return dict(face=face, camera=camera, audio=best(of, audio), bgm_start_s=round(frame / FPS, 3) if frame is not None else None)
+        return dict(face=face, camera=camera, **music(of), bgm_start_s=round(frame / FPS, 3) if frame is not None else None)
     suggested = dict(body=body, media=[media(b) for b in bodies])
     for item in (*bodies, *faces, *cameras, *audio):
         for key in ("kind", "keys", "camera_s"): item.pop(key, None)

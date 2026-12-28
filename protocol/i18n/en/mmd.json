@@ -50,6 +50,8 @@
     "needBody": "Select at least one body motion",
     "badName": "The name must be 1–64 characters",
     "badOffset": "The music offset must be a number (seconds)",
+    "badVocalOffset": "The vocal offset must be a number (seconds)",
+    "needVocal": "Choose the vocal file, or clear “Vocal in a separate file”",
     "none": "None",
     "title": "Import MMD",
     "name": "Dance Name",
@@ -58,7 +60,13 @@
     "tooLong": "Motion is longer than {{max}} s",
     "audio": "Audio",
     "otherAudio": "Choose Other Audio",
+    "backing": "Backing",
+    "vocal": "Vocal",
+    "vocalApart": "Vocal in a separate file",
+    "otherVocal": "Choose Other Vocal",
     "offset": "Music Offset",
+    "vocalOffset": "Vocal Offset",
+    "vocalVolume": "Vocal Volume",
     "seconds": "s",
     "unused": "Unused Files",
     "songs": "Dances",
@@ -80,7 +88,8 @@
     "opsAria": "Dance Actions",
     "changeAudio": "Change Audio",
     "offsetTip": "The larger the number, the earlier the music",
-    "offsetFailed": "Music offset not saved: {{reason}}",
+    "vocalOffsetTip": "The larger the number, the earlier the vocal",
+    "offsetFailed": "Audio change not saved: {{reason}}",
     "rename": "Rename",
     "remove": "Delete…"
   },
@@ -158,13 +167,6 @@
     "stop": "Stop importing",
     "stopping": "Stopping",
     "missed": "Dances not imported"
-  },
-  "media": {
-    "pickAudio": "Choose Audio",
-    "removeAudio": "Remove Audio",
-    "newAudio": "Choose New Audio",
-    "noAudio": "No Audio",
-    "noBgm": "This dance has no audio"
   },
   "mocap": {
     "live": "Live Follow",

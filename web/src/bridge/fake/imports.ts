@@ -17,8 +17,8 @@ const sampleSong = (): MmdSong => ({
   ],
   faces: [],
   cameras: [{ path: `${ROOT}/camera_v1.0.vmd`, name: 'camera_v1.0.vmd', durationS: 223, placeFrame: null }],
-  audio: [{ path: `${ROOT}/サンプルダンス_inst.wav`, name: 'サンプルダンス_inst.wav' }],
-  suggested: { body: 0, media: [0, 1].map(() => ({ face: null, camera: 0, audio: 0, bgmStartS: -0.633 })) },
+  audio: ['サンプルダンス_inst.wav', 'サンプルダンス_vocal.wav'].map((name) => ({ path: `${ROOT}/${name}`, name })),
+  suggested: { body: 0, media: [0, 1].map(() => ({ face: null, camera: 0, audio: 0, vocal: 1, bgmStartS: -0.633 })) },
 });
 
 /** A folder of `n` songs, each a file or two; the second one's body is too long. */
@@ -28,7 +28,7 @@ const sampleSongs = (n: number): MmdSong[] => Array.from({ length: n }, (_, i) =
   faces: [],
   cameras: i % 2 === 0 ? [{ path: `${ROOT}/${i}/camera.vmd`, name: 'camera.vmd', durationS: 180 + i, placeFrame: null }] : [],
   audio: i % 4 === 3 ? [] : [{ path: `${ROOT}/${i}/song.mp3`, name: 'song.mp3' }],
-  suggested: { body: 0, media: [{ face: null, camera: i % 2 === 0 ? 0 : null, audio: i % 4 === 3 ? null : 0, bgmStartS: null }] },
+  suggested: { body: 0, media: [{ face: null, camera: i % 2 === 0 ? 0 : null, audio: i % 4 === 3 ? null : 0, vocal: null, bgmStartS: null }] },
 }));
 
 const sampleScan = (folder: boolean): MmdScan => ({
@@ -65,10 +65,9 @@ export function fakeImports(character: () => string) {
   let motionsMade = 0;
   // `songs=<n>`: a library of that many dances, for a check at scale.
   let mmd: MmdEntry[] = Array.from({ length: Number(hashQuery().get('songs')) || 0 }, (_, i) => ({
-    id: `mmd_song_${i}`, title: `${i % 3 === 0 ? '极乐净土' : i % 3 === 1 ? 'ゴーストダンス' : 'Bad Apple!!'} ${i + 1}`, durationS: 120 + (i % 150), hasBgm: i % 7 !== 0, hasCamera: i % 2 === 0,
+    id: `mmd_song_${i}`, title: `${i % 3 === 0 ? '极乐净土' : i % 3 === 1 ? 'ゴーストダンス' : 'Bad Apple!!'} ${i + 1}`, durationS: 120 + (i % 150), bgm: i % 7 !== 0 ? { name: 'song.wav', offsetS: null } : null, vocal: null, hasCamera: i % 2 === 0,
     hasFace: i % 4 !== 0, project: null, role: null, createdAt: '2026-12-24T00:00:00Z', failed: {},
   }));
-  const mmdOffsets = new Map<string, number>();
   let deleted: MmdEntry[] = [];
   let importing = IMPORT_IDLE;
   const importWatchers = new Set<(s: ImportState) => void>();
@@ -150,11 +149,12 @@ export function fakeImports(character: () => string) {
   let scans = 0;
   let pending: { token: string; scan: MmdScan } | null = null;
   let made = 0;
+  const picked = new Map<string, string>();
   /** A new dance; `ImportedMotion` of it. */
   const add = (e: Omit<MmdEntry, 'id' | 'createdAt' | 'failed'>) => {
     const id = `mmd_dance_${++made}`;
     mmd.push({ ...e, id, createdAt: new Date().toISOString(), failed: {} });
-    return { id, title: e.title, durationS: e.durationS, hasBgm: e.hasBgm, format: 'vmd', warnings: [] };
+    return { id, title: e.title, durationS: e.durationS, hasBgm: e.bgm !== null, format: 'vmd', warnings: [] };
   };
   const ops: AgenticComplexBridge['mmd'] = {
     list: async () => ({ ok: true, entries: mmd.map((e) => ({ ...e })) }),
@@ -174,9 +174,10 @@ export function fakeImports(character: () => string) {
         const total = plan.songs.reduce((n, s) => n + s.items.length, 0);
         for (const of of plan.songs) {
           for (const item of of.items) {
-            const body = taken.scan.songs[of.song]!.bodies[item.body]!;
+            const song = taken.scan.songs[of.song]!, body = song.bodies[item.body]!;
             actions.push(await progressed('mmd', item.title, 300 / plan.songs.length, () => add({
-              title: item.title, durationS: body.durationS, hasBgm: item.audio !== null, hasCamera: item.camera !== null,
+              title: item.title, durationS: body.durationS, bgm: item.audio === null ? null : { name: song.audio[item.audio]!.name, offsetS: item.bgmStartS },
+              vocal: item.vocal && { name: song.audio[item.vocal.audio]!.name, offsetS: item.vocal.offsetS, volume: item.vocal.volume }, hasCamera: item.camera !== null,
               hasFace: item.faces.length > 0 || body.hasMorph, project: of.project, role: body.label,
             }), undefined, total > 1 ? { done: actions.length, total } : {}));
           }
@@ -198,16 +199,22 @@ export function fakeImports(character: () => string) {
       if (audio < 0) audio = list.push({ path, name: 'song.wav' }) - 1;
       return { ok: true, scan: structuredClone(pending.scan), audio };
     },
-    // `pick` as if the user picked off vocal.wav.
-    setMedia: async (id, media) => {
+    // As if the user picked vocal.wav, then vocal 2.wav.
+    pickMedia: async () => {
+      const file = `picked_${picked.size + 1}`, name = picked.size === 0 ? 'vocal.wav' : `vocal ${picked.size + 1}.wav`;
+      picked.set(file, name);
+      return { ok: true, file, name };
+    },
+    setMedia: async (id, { bgm, vocal }) => {
       const e = mmd.find((m) => m.id === id);
       if (e === undefined) return { ok: false, reason: 'unknown_action', detail: id };
-      return progressed('mmd', media.bgm === 'pick' ? 'off vocal' : '', 200, () => {
-        e.hasBgm = media.bgm === 'pick';
-        return { ok: true as const, action: { id, title: e.title, durationS: e.durationS, hasBgm: e.hasBgm, format: 'vmd', warnings: [] } };
-      }).catch(busyReply);
+      const named = ({ file, ...to }: { file?: string }) => ({ ...to, ...(file !== undefined && { name: picked.get(file)! }) });
+      if (bgm) e.bgm = { name: '', offsetS: null, ...e.bgm, ...named(bgm) };
+      if (vocal) e.vocal = { name: '', offsetS: null, volume: 1, ...e.vocal, ...named(vocal) };
+      if (bgm === null) e.bgm = null;
+      if (vocal === null || bgm === null) e.vocal = null;
+      return { ok: true, action: { id, title: e.title, durationS: e.durationS, hasBgm: e.bgm !== null, format: 'vmd', warnings: [] } };
     },
-    setOffset: async (id, offsetS) => (mmdOffsets.set(id, offsetS), { ok: true }),
     // A cut every 8 s, a mouth open on every other second, music swelling to the middle.
     detail: async (id) => {
       const e = mmd.find((m) => m.id === id);
@@ -220,11 +227,10 @@ export function fakeImports(character: () => string) {
           id, source: `${e.title}.vmd`,
           face: e.hasFace ? { mapped: ['あ', 'い', 'まばたき'], unmapped: ['てへぺろ'], blinkFromDance: true } : null,
           camera: e.hasCamera ? { cuts: Array.from({ length: Math.floor(e.durationS / 8) }, (_, k) => (k + 1) * 8), fovDeg: [12, 40] } : null,
-          bgm: e.hasBgm ? { name: 'song.wav', offsetS: mmdOffsets.get(id) ?? 0 } : null,
           lanes: {
             bins,
             mouth: e.hasFace ? Array.from({ length: bins }, (_, i) => (Math.floor(at(i)) % 2 === 0 ? 0.8 : 0)) : null,
-            loudness: e.hasBgm ? Array.from({ length: bins }, (_, i) => 1 - Math.abs(i / bins - 0.5)) : null,
+            loudness: e.bgm ? Array.from({ length: bins }, (_, i) => 1 - Math.abs(i / bins - 0.5)) : null,
           },
         },
       };

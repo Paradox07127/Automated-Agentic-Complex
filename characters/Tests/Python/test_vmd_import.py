@@ -225,6 +225,22 @@ class VmdImportTests(unittest.TestCase):
         report=prepare_music(source,self.root/'music/late.wav',-1,.1)
         with wave.open(str(self.root/'music/late.wav'),'rb')as w:self.assertEqual(w.readframes(4800),bytes(4800*4))
 
+    def testVocalIsMixedAtItsPlaceAndLoudnessAndOnlyAMixThatWouldClipIsLowered(self):
+        def tone(name,left,right):
+            with wave.open(str(self.root/name),'wb')as w:
+                w.setparams((2,2,48000,0,'NONE','not compressed'));w.writeframes(struct.pack('<hh',left,right)*4800)
+            return self.root/name
+        music,quiet,loud=tone('music.wav',20000,-20000),tone('quiet.wav',1000,-3000),tone('loud.wav',16000,-1000)
+        def mixed(vocal,start=0):
+            prepare_music(music,self.root/'mix.wav',start,.1,vocal)
+            with wave.open(str(self.root/'mix.wav'),'rb')as w:data=w.readframes(w.getnframes())
+            self.assertEqual(len(data),4800*4)
+            return [struct.unpack_from('<hh',data,frame*4) for frame in (0,2399,2400,4799)]
+        self.assertEqual(mixed((quiet,-.05,2.0)),[(20000,-20000)]*2+[(22000,-26000)]*2)
+        self.assertEqual(mixed((quiet,.05,.5),start=-.05),[(500,-1500)]*2+[(20000,-20000)]*2)
+        scale=32767/36000
+        self.assertEqual(mixed((loud,-.05,1.0)),[(round(20000*scale),round(-20000*scale))]*2+[(32767,round(-21000*scale))]*2)
+
     def package(self,face=False):
         """The authored rig as a package (agentd's motion fixture), with face an authored face of a few controls."""
         sys.path.insert(0,str(CHARACTERS.parent/'agent/agentd/tests'))

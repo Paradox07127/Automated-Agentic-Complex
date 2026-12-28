@@ -2,13 +2,13 @@
 
 mmd-library/
   index.json                      the songs, and those deleted
-  sources/                        each song's files once: the VMDs gzipped, the music as it came
+  sources/                        each song's files once: the VMDs gzipped, the music and the vocal as they came
   fits/                           how each character's helper bones follow her body, learnt again when it is gone
-  cache/<song>/music.wav          what the renderers read (hc_dance.h); any song's folder can go and is made again when it is played
+  cache/<song>/music.wav          what the renderers read (hc_dance.h), the vocal mixed into the music; any song's folder can go and is made again when it is played
   cache/<song>/<character>@<ms>.<BAKE>/  her bake, <ms> the time of her package file; failed.json there says why there is none
 
 An import, an edit or a bake changes no character package. On success stdout ends with one JSON result line, after the progress lines of
-import, bake, detail, media and offset. On failure the last stderr line is {"ok": false, "reason", "detail"}.
+import, bake, detail and media. On failure the last stderr line is {"ok": false, "reason", "detail"}.
 """
 import argparse
 from concurrent.futures import ThreadPoolExecutor
@@ -37,6 +37,7 @@ from resource_store import clone_or_copy, digest
 
 SCHEMA = "endfield-mmd-library/v2"
 INPUTS = ("source", "morph", "camera")
+TRACKS = ("bgm", "vocal")  # a vocal lies over a bgm only; a row without the field has none
 FIELDS = {"id", "title", "duration_s", "created_at", "removed_at", *INPUTS, "bgm", "foot_lock", "has_face", "project"}
 BAKE_STAGES = (("read", .05), ("sample", .05), ("retarget", .6), ("write", .2), ("music", .1))
 BAKE = 6  # add 1 here and in dances.ts when a dance bakes to something else, and every song is made again when it is next played
@@ -59,6 +60,7 @@ def load(library):
     doc["entries"], doc["unread"] = [], []
     for row in rows:
         readable = isinstance(row, dict) and FIELDS <= row.keys()
+        if readable: row.setdefault("vocal", None)
         doc["entries" if readable else "unread"].append(row)
     if doc["unread"]: print("mmd-library: %d entries cannot be read" % len(doc["unread"]), file=sys.stderr)
     return doc
@@ -80,7 +82,7 @@ def reclaim(library, doc):
     sources = folder_of(library) / "sources"
     # Nobody knows which files an unread row keeps.
     if doc["unread"] or not sources.is_dir(): return
-    live = {entry[key]["file"] for entry in doc["entries"] if kept(entry) for key in (*INPUTS, "bgm") if entry[key] is not None}
+    live = {entry[key]["file"] for entry in doc["entries"] if kept(entry) for key in (*INPUTS, *TRACKS) if entry[key] is not None}
     for path in sources.iterdir():
         if path.name not in live and path.is_file():
             with contextlib.suppress(OSError): path.unlink()
@@ -132,23 +134,25 @@ def checked(dance, scratch):
         limit = motion_import(".take").MAX_SECONDS
         if info["seconds"] > limit: fail("too_long", "the motion lasts %.1f s; at most %d s" % (info["seconds"], limit))
         if info["seconds"] <= 0: fail("bad_vmd", "the motion has a single frame")
-        if dance["bgm"]: checked_music(dance["bgm"])
-        return dict(info, files={key: dance[key] and packed(dance[key]) for key in (*INPUTS, "bgm")})
+        for key in TRACKS:
+            if dance[key]: checked_music(dance[key])
+        return dict(info, files={key: dance[key] and packed(dance[key]) for key in (*INPUTS, *TRACKS)})
     except Failure as error: return error.reason, str(error)
     except OSError as error: return unexpected(error)
 
 
 def song_key(entry):
-    music = entry["bgm"]
-    return tuple(entry[key] and entry[key]["file"] for key in INPUTS), music and (music["file"], music["offset_s"])
+    music, vocal = (entry[key] for key in TRACKS)
+    return (tuple(entry[key] and entry[key]["file"] for key in INPUTS), music and (music["file"], music["offset_s"] or 0),
+            vocal and (vocal["file"], vocal["offset_s"] or 0, vocal["volume"]))
 
 
 def import_songs(args):
-    """Takes in the dances of the JSON file --plan: [{source, morph: [face files], camera, bgm, bgm_start, title, project, role}]; per dance its song,
-    or why there is none."""
+    """Takes in the dances of the JSON file --plan: [{source, morph: [face files], camera, bgm, bgm_start, vocal, vocal_start,
+    vocal_volume, title, project, role}]; per dance its song, or why there is none."""
     library = Library(args.library)
-    paths = (*INPUTS, "bgm")
-    dances = [dict(row, **{key: Path(row[key]) if row[key] is not None else None for key in ("source", "camera", "bgm")}, morph=[Path(p) for p in row["morph"]]) for row in json.loads(args.plan.read_text("utf-8"))]
+    paths = (*INPUTS, *TRACKS)
+    dances = [dict(row, **{key: Path(row[key]) if row[key] is not None else None for key in ("source", "camera", *TRACKS)}, morph=[Path(p) for p in row["morph"]]) for row in json.loads(args.plan.read_text("utf-8"))]
     copy = content_module("package_copy")
     bar, results = Progress(total=len(dances), done=0), []
     bar.show("read", 0)
@@ -164,6 +168,7 @@ def import_songs(args):
             else:
                 files = {key: info["files"][key] and dict(file=info["files"][key][0], name=dance["face_name"] if key == "morph" else dance[key].name) for key in paths}
                 if files["bgm"]: files["bgm"]["offset_s"] = dance["bgm_start"]
+                if files["vocal"]: files["vocal"].update(offset_s=dance["vocal_start"], volume=dance["vocal_volume"])
                 identity = song_key(files)
                 if identity in active:
                     results.append(dict(ok=False, reason="already_imported", detail="the library has %s as %s" % (dance["source"].name, active[identity])))
@@ -213,7 +218,8 @@ def list_songs(args):
     for entry in sorted(load(library)["entries"], key=lambda e: e["created_at"]):
         if entry["removed_at"] is not None: continue
         project = entry["project"] or dict(title=None, role=None)
-        entries.append(dict(id=entry["id"], title=entry["title"], duration_s=entry["duration_s"], has_bgm=entry["bgm"] is not None,
+        track = lambda key: entry[key] and {k: v for k, v in entry[key].items() if k != "file"}
+        entries.append(dict(id=entry["id"], title=entry["title"], duration_s=entry["duration_s"], bgm=track("bgm"), vocal=track("vocal"),
                             has_camera=entry["camera"] is not None, has_face=entry["has_face"], project=project["title"], role=project["role"],
                             created_at=entry["created_at"], failed=failed.get(entry["id"], {})))
     return dict(ok=True, entries=entries)
@@ -255,6 +261,13 @@ def unpacked(library, entry, key, scratch):
     return plain
 
 
+def make_music(entry, files, output, length):
+    """The music.wav of entry's TRACKS, whose files are in files, for a dance of length seconds."""
+    vocal = entry["vocal"]
+    try: content_module("import_vmd").prepare_music(files["bgm"], output, entry["bgm"]["offset_s"] or 0, length, vocal and (files["vocal"], vocal["offset_s"] or 0, vocal["volume"]))
+    except ValueError as error: source_failure(error, "music_unreadable")
+
+
 def baked(library, package, action, limit, keeping=(), progress=lambda stage, fraction: None):
     """The folder the renderers read of the song action for package's character, made when there is none; the cache then takes at most limit
     bytes, but for this song and those of keeping."""
@@ -267,7 +280,7 @@ def baked(library, package, action, limit, keeping=(), progress=lambda stage, fr
         made, scratch = Path(temporary) / "made", Path(temporary) / "sources"; made.mkdir(); scratch.mkdir()
         vmd = content_module("import_vmd")
         try:
-            files = {key: unpacked(library, entry, key, scratch) for key in (*INPUTS, "bgm")}
+            files = {key: unpacked(library, entry, key, scratch) for key in (*INPUTS, *TRACKS)}
             progress("read", 1)
             try: dance = vmd.bake_dance(package, made, action, files["source"], files["morph"], files["camera"], entry["foot_lock"], progress, fits=folder_of(library) / "fits")
             except KeyError as error: fail("missing_bones", "%s's rig cannot take MMD motion: %r" % (package.id, error))
@@ -275,8 +288,7 @@ def baked(library, package, action, limit, keeping=(), progress=lambda stage, fr
             music = song / "music.wav"
             if files["bgm"] and not music.is_file():
                 progress("music", 0)
-                try: vmd.prepare_music(files["bgm"], Path(temporary) / "music.wav", entry["bgm"]["offset_s"] or 0, dance["length"])
-                except ValueError as error: source_failure(error, "music_unreadable")
+                make_music(entry, files, Path(temporary) / "music.wav", dance["length"])
         except Failure as error:
             write_json(folder / "failed.json", dict(reason=error.reason, detail=str(error)))
             raise
@@ -285,7 +297,8 @@ def baked(library, package, action, limit, keeping=(), progress=lambda stage, fr
         trim(cache, limit - size, {action, *keeping})
         with locked(library):
             # Meanwhile the song may have got other music, or the cache may have let its music go.
-            fresh = live(load(library), action)["bgm"] == entry["bgm"] and (not files["bgm"] or music.is_file() or (Path(temporary) / "music.wav").is_file())
+            now = live(load(library), action)
+            fresh = all(now[key] == entry[key] for key in TRACKS) and (not files["bgm"] or music.is_file() or (Path(temporary) / "music.wav").is_file())
             if fresh:
                 song.mkdir(exist_ok=True)
                 # Her package before this one, or why the last bake failed.
@@ -347,42 +360,39 @@ def detail(args):
         id=entry["id"], source=entry["source"]["name"],
         face=dict(report["face"], blink_from_dance=face["pause_auto_blink"]) if face else None,
         camera=dict(cuts=[round(frame / camera["frame_rate"], 3) for frame in report["cuts"]], fov_deg=[min(camera["fov_deg"]), max(camera["fov_deg"])]) if camera else None,
-        bgm=dict(name=entry["bgm"]["name"], offset_s=entry["bgm"]["offset_s"]) if entry["bgm"] else None,
         lanes=dict(bins=BINS, mouth=mouth_lane(face, mids) if face else None,
                    loudness=loudness_lane(folder.parent / "music.wav", dance["length"], BINS) if dance["music"] else None)))
 
 
 def media(args):
-    """Gives a song other music or none: its bakes go, as they name the music."""
-    if args.bgm_start is not None and not math.isfinite(args.bgm_start): fail("bad_source", "--bgm-start must be a finite number of seconds")
-    library = Library(args.library)
-    if args.bgm: checked_music(args.bgm)
-    file = packed(args.bgm) if args.bgm else None
+    """Gives a song other music or another vocal over it, takes one away (the music its vocal too), or moves it or makes it louder; what is not named
+    stays. Her bakes stay as long as the song has music before and after, and a renderer that plays it keeps the music it has read."""
+    given = dict(bgm=dict(offset_s=args.bgm_start), vocal=dict(offset_s=args.vocal_start, volume=args.vocal_volume))
+    if not all(value is None or math.isfinite(value) for values in given.values() for value in values.values()): fail("bad_source", "a start or a volume is no finite number")
+    library, files = Library(args.library), {}
+    for key in TRACKS:
+        path = getattr(args, key)
+        if path: checked_music(path); files[key] = path, packed(path)
     with locked(library):
-        doc = load(library); entry = live(doc, args.action)
-        if not drop(folder_of(library) / "cache" / args.action): fail("file_in_use", "%s is playing" % args.action)
-        entry["bgm"] = dict(file=keep(library, args.bgm, file), name=args.bgm.name, offset_s=args.bgm_start) if args.bgm else None
-        save(library, doc)
-    return dict(ok=True, id=entry["id"], title=entry["title"], duration_s=entry["duration_s"], has_bgm=entry["bgm"] is not None, warnings=[])
-
-
-def offset(args):
-    """Moves a song's music in its dance. The bakes stay, and a renderer that plays the song keeps the music it has read."""
-    if not math.isfinite(args.bgm_start): fail("bad_source", "--bgm-start must be a finite number of seconds")
-    library = Library(args.library)
-    with locked(library):
-        doc = load(library); entry = live(doc, args.action)
-        if entry["bgm"] is None: fail("no_source", "%s has no music" % args.action)
+        doc = load(library); entry = live(doc, args.action); had = entry["bgm"] is not None
+        for key in TRACKS:
+            values = {name: value for name, value in given[key].items() if value is not None}
+            if args.no_bgm or getattr(args, "no_" + key): entry[key] = None
+            elif key in files:
+                path, file = files[key]
+                entry[key] = dict(dict(offset_s=None) if key == "bgm" else dict(offset_s=None, volume=1), file=keep(library, path, file), name=path.name, **values)
+            elif values and entry[key] is None: fail("no_source", "%s has no %s" % (args.action, key))
+            elif values: entry[key].update(values)
+        if entry["vocal"] and not entry["bgm"]: fail("no_source", "a vocal needs music under it")
         song = folder_of(library) / "cache" / args.action
         made = next(song.glob("*/dance.json"), None)
-        if made is not None:
+        if made is not None and had and entry["bgm"]:
             with tempfile.TemporaryDirectory(prefix=".baking-", dir=song.parent, ignore_cleanup_errors=True) as temporary:
-                music = Path(temporary) / "music.wav"
-                try: content_module("import_vmd").prepare_music(unpacked(library, entry, "bgm", Path(temporary)), music, args.bgm_start, read_json(made)["length"])
-                except ValueError as error: source_failure(error, "music_unreadable")
-                replace(music, song / "music.wav")
-        entry["bgm"]["offset_s"] = args.bgm_start; save(library, doc)
-    return dict(ok=True, id=args.action)
+                make_music(entry, {key: unpacked(library, entry, key, Path(temporary)) for key in TRACKS}, Path(temporary) / "music.wav", read_json(made)["length"])
+                replace(Path(temporary) / "music.wav", song / "music.wav")
+        elif not drop(song): fail("file_in_use", "%s is playing" % args.action)
+        save(library, doc)
+    return dict(ok=True, id=entry["id"], title=entry["title"], duration_s=entry["duration_s"], has_bgm=entry["bgm"] is not None, warnings=[])
 
 
 def rename(args):
@@ -459,10 +469,11 @@ def main():
     command("trim", trim_cache, cache=True)
     command("detail", detail, "character", "action", cache=True)
     sub = command("media", media, "action")
-    music = sub.add_mutually_exclusive_group(required=True)
-    music.add_argument("--bgm", type=Path); music.add_argument("--no-bgm", action="store_true")
-    sub.add_argument("--bgm-start", type=float)
-    command("offset", offset, "action").add_argument("--bgm-start", type=float, required=True)
+    for key in TRACKS:
+        track = sub.add_mutually_exclusive_group()
+        track.add_argument("--" + key, type=Path); track.add_argument("--no-" + key, action="store_true")
+        sub.add_argument("--%s-start" % key, type=float)
+    sub.add_argument("--vocal-volume", type=float, help="1 as the file has it")
     command("rename", rename, "action", "title")
     command("remove", remove, "action")
     command("restore", restore, "action")

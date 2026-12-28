@@ -28,7 +28,7 @@ async function open() {
   return within(await screen.findByRole('dialog', { name: '导入 MMD' }));
 }
 
-it('imports the bodies ticked with the names, camera and music offset chosen, then changes the music of the new dance', async () => {
+it('imports the bodies ticked with the names, camera, music and vocal chosen, then changes the music of the new dance', async () => {
   const imp = vi.spyOn(bridge.mmd, 'importScan');
   const sheet = await open();
   await click(sheet.getAllByRole('checkbox')[1]!);
@@ -36,10 +36,15 @@ it('imports the bodies ticked with the names, camera and music offset chosen, th
   await click(sheet.getByRole('button', { name: '镜头' }));
   await click(within(screen.getByRole('listbox', { name: '镜头' })).getByRole('option', { name: '无' }));
   fireEvent.change(sheet.getByRole('textbox', { name: '音乐偏移' }), { target: { value: '1.25' } });
+  // The files suggest an accompaniment with its vocal beside it, which starts where the music did.
+  fireEvent.keyDown(sheet.getByRole('spinbutton', { name: '人声音量' }), { key: 'ArrowDown' });
+  fireEvent.change(sheet.getByRole('textbox', { name: '人声偏移' }), { target: { value: 'x' } });
+  expect(sheet.getByRole('button', { name: '导入' }).getAttribute('aria-disabled')).toBe('true');
+  fireEvent.change(sheet.getByRole('textbox', { name: '人声偏移' }), { target: { value: '-0.633' } });
   await click(sheet.getByRole('button', { name: '导入' }));
   expect(imp).toHaveBeenCalledWith({
     token: 'scan_1', songs: [{ song: 0, project: 'サンプル', items: ['A', 'B'].map((dancer, body) => ({ body, title: `サンプル · SampleDancer${dancer}`,
-      faces: [], camera: null, audio: 0, bgmStartS: 1.25 })) }],
+      faces: [], camera: null, audio: 0, bgmStartS: 1.25, vocal: { audio: 1, offsetS: -0.633, volume: 0.95 } })) }],
   });
   await waitFor(() => expect(document.querySelector('[data-mmd="mmd_dance_2"]')).not.toBeNull());
 
@@ -47,8 +52,33 @@ it('imports the bodies ticked with the names, camera and music offset chosen, th
   await click(await screen.findByRole('button', { name: '更换音频' }));
   const dialog = within(screen.getByRole('dialog', { name: '更换音频' }));
   fireEvent.change(dialog.getByRole('textbox', { name: '音乐偏移' }), { target: { value: '-0.5' } });
-  await click(dialog.getByRole('button', { name: '选择音频' }));
-  expect(set).toHaveBeenLastCalledWith('mmd_dance_1', { bgm: 'pick', bgmStartS: -0.5 });
+  await click(dialog.getByRole('button', { name: '选择其他人声文件' }));
+  expect(dialog.getByRole('button', { name: '人声' }).textContent).toContain('vocal.wav');
+  await click(dialog.getByRole('button', { name: '保存' }));
+  expect(set).toHaveBeenLastCalledWith('mmd_dance_1', { bgm: { offsetS: -0.5 }, vocal: { file: 'picked_1', offsetS: -0.633, volume: 0.95 } });
+
+  await click(await screen.findByRole('button', { name: '更换音频' }));
+  const again = within(screen.getByRole('dialog', { name: '更换音频' }));
+  await click(again.getByRole('checkbox', { name: '人声单独一个文件' }));
+  await click(again.getByRole('button', { name: '选择其他音频' }));
+  await click(again.getByRole('button', { name: '保存' }));
+  expect(set).toHaveBeenLastCalledWith('mmd_dance_1', { bgm: { file: 'picked_2', offsetS: -0.5 }, vocal: null });
+  await click(await screen.findByRole('button', { name: '更换音频' }));
+  const last = within(screen.getByRole('dialog', { name: '更换音频' }));
+  await click(last.getByRole('checkbox', { name: '人声单独一个文件' }));
+  expect(last.getByRole<HTMLInputElement>('textbox', { name: '人声偏移' }).value).toBe('-0.5');
+  expect(last.getByRole('button', { name: '保存' }).getAttribute('aria-disabled')).toBe('true'); // no vocal is chosen yet
+  await click(last.getByRole('button', { name: '伴奏' }));
+  await click(within(screen.getByRole('listbox', { name: '伴奏' })).getByRole('option', { name: '无' }));
+  await click(last.getByRole('button', { name: '保存' }));
+  expect(set).toHaveBeenLastCalledWith('mmd_dance_1', { bgm: null });
+
+  // Nothing is changed of a dance without music, which would be made again.
+  const calls = set.mock.calls.length;
+  await click(await screen.findByRole('button', { name: '更换音频' }));
+  await click(within(screen.getByRole('dialog', { name: '更换音频' })).getByRole('button', { name: '保存' }));
+  expect(screen.queryByRole('dialog', { name: '更换音频' })).toBeNull();
+  expect(set).toHaveBeenCalledTimes(calls);
 });
 
 it('a scan that answers after 取消 or after the page is gone opens nothing and is dropped', async () => {
@@ -86,7 +116,7 @@ it('a dance whose face data was too large to import says so by name', async () =
   expect(hook.result.current.note).toEqual({ ok: true, text: '已导入「示例舞蹈」，有 1 条提示。「示例舞蹈」的表情数据太大，没有导入表情', missed: [] });
 });
 
-const PLAN = { token: 'scan_1', songs: [{ song: 0, items: [{ body: 0, title: '示例舞蹈', faces: [], camera: null, audio: null, bgmStartS: null }], project: '示例舞蹈' }] };
+const PLAN = { token: 'scan_1', songs: [{ song: 0, items: [{ body: 0, title: '示例舞蹈', faces: [], camera: null, audio: null, bgmStartS: null, vocal: null }], project: '示例舞蹈' }] };
 
 it('a folder of songs imports every song ticked, each as it was edited, and one whose choices do not hold is named', async () => {
   const real = bridge.mmd.scan.bind(bridge.mmd);
@@ -136,6 +166,43 @@ it('each dancer keeps the faces and the start of her own, and a camera chosen fo
   fireEvent.change(sheet.getByRole('textbox', { name: '音乐偏移' }), { target: { value: '2.5' } });
   await click(sheet.getByRole('button', { name: '导入' }));
   expect(imp.mock.calls[0]![0].songs[0]!.items.map((i) => [i.faces, i.camera, i.audio, i.bgmStartS])).toEqual([[[0, 1], null, 0, 0], [[2], null, 0, 2.5]]);
+});
+
+it.each([[1, 1], [1, 2]])('changes the vocal of the other dancer too only where she has the same file (%i and %i)', async (...vocals) => {
+  const real = bridge.mmd.scan.bind(bridge.mmd);
+  vi.spyOn(bridge.mmd, 'scan').mockImplementation(async (o) => {
+    const scan = await real(o);
+    if (!scan.ok) return scan;
+    const song = scan.scan.songs[0]!;
+    const media = song.suggested.media.map((m, i) => ({ ...m, vocal: vocals[i]! }));
+    return { ...scan, scan: { ...scan.scan, songs: [{ ...song, audio: [...song.audio, { path: '/b.wav', name: 'b.wav' }], suggested: { body: 0, media } }] } };
+  });
+  const imp = vi.spyOn(bridge.mmd, 'importScan');
+  const sheet = await open();
+  await click(sheet.getByRole('checkbox', { name: /SampleDancerB/ }));
+  fireEvent.keyDown(sheet.getByRole('spinbutton', { name: '人声音量' }), { key: 'ArrowDown' });
+  fireEvent.change(sheet.getByRole('textbox', { name: '人声偏移' }), { target: { value: '2' } });
+  await click(sheet.getByRole('button', { name: '人声' }));
+  await click(within(screen.getByRole('listbox', { name: '人声' })).getByRole('option', { name: 'サンプルダンス_inst.wav' }));
+  await click(sheet.getByRole('button', { name: '导入' }));
+  const changed = { audio: 0, offsetS: 2, volume: 0.95 };
+  expect(imp.mock.calls[0]![0].songs[0]!.items.map((i) => i.vocal)).toEqual([changed, vocals[1] === 1 ? changed : { audio: 2, offsetS: -0.633, volume: 1 }]);
+});
+
+it('a vocal taken from one dancer stays with another who has her own', async () => {
+  const real = bridge.mmd.scan.bind(bridge.mmd);
+  vi.spyOn(bridge.mmd, 'scan').mockImplementation(async (o) => {
+    const scan = await real(o);
+    if (!scan.ok) return scan;
+    const song = scan.scan.songs[0]!;
+    return { ...scan, scan: { ...scan.scan, songs: [{ ...song, suggested: { body: 0, media: song.suggested.media.map((m, i) => ({ ...m, vocal: i })) } }] } };
+  });
+  const imp = vi.spyOn(bridge.mmd, 'importScan');
+  const sheet = await open();
+  await click(sheet.getByRole('checkbox', { name: /SampleDancerB/ }));
+  await click(sheet.getByRole('checkbox', { name: '人声单独一个文件' }));
+  await click(sheet.getByRole('button', { name: '导入' }));
+  expect(imp.mock.calls[0]![0].songs[0]!.items.map((i) => i.vocal?.audio)).toEqual([undefined, 1]);
 });
 
 it('says of an import which dances did not come, once for each reason, with the tool\'s own words', async () => {

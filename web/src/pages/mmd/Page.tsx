@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import type { PlayControl } from '../../../../protocol/ui-bridge/motion.mts';
 import { getBridge, type CharacterEntry, type MmdEntry } from '../../bridge';
+import type { PreviewPosition } from '../../bridge/motionOverrides';
 import { keyText } from '../../bridge/platformText';
 import { useRoster } from '../../data/roster';
 import { useNative } from '../../data/settings';
@@ -41,7 +42,7 @@ import { Setlist } from './Setlist';
 import { Status, type StatusLine } from './Status';
 import { Timeline } from './Timeline';
 import { useMmdImport } from './useMmdImport';
-import { useOffset } from './useOffset';
+import { useSound } from './useSound';
 import { useSetlist } from './useSetlist';
 import styles from './Page.module.css';
 
@@ -78,17 +79,19 @@ export function MmdPage({ shell }: { shell: MmdShell }) {
   const switching = host.switching || shell.sw.phase === 'running';
   const list = useQuery({ queryKey: ['mmd', 'list'], queryFn: async () => { const r = await getBridge().mmd.list(); if (!r.ok) throw new Error(motionImportReason(r.reason, r.detail)); return r.entries; }, enabled: dance });
   const refresh = () => {
-    void qc.invalidateQueries({ queryKey: ['mmd', 'list'] });
-    // 换音源 keeps the id, so the inspector's music and loudness lane come only from a new read.
-    return qc.invalidateQueries({ queryKey: ['mmd', 'detail'] });
+    // 换音源 keeps the id, so the loudness lane comes only from a new read.
+    void qc.invalidateQueries({ queryKey: ['mmd', 'detail'] });
+    return qc.invalidateQueries({ queryKey: ['mmd', 'list'] });
   };
   // The dances of the import whose result shows.
   const [imported, setImported] = useState<string[]>([]);
   const mmdImport = useMmdImport((added) => {
-    refresh();
-    setRequest((r) => r + 1);
     setImported(added.map((a) => a.id));
-    if (added[0]) setSel(added[0].id);
+    if (added[0]) {
+      setSel(added[0].id);
+      setRequest((r) => r + 1);
+    } else replay();
+    return refresh();
   });
   // Files dropped on her open this page with `?drop=`: they are scanned as if picked here, once, as the token is good for one scan.
   const dropped = params.get('drop');
@@ -107,7 +110,7 @@ export function MmdPage({ shell }: { shell: MmdShell }) {
     call.finally(() => setSaving(false)).then(
       (r) => {
         if (!r.ok) return failed(motionImportReason(r.reason, r.detail));
-        refresh();
+        void refresh();
         done?.();
       },
       (e: unknown) => failed(shellReason(e)),
@@ -168,6 +171,15 @@ export function MmdPage({ shell }: { shell: MmdShell }) {
   // The import result shown last; picking another dance folds it away until the next import.
   const [seen, setSeen] = useState<typeof mmdImport.note>(null);
   const [request, setRequest] = useState(0);
+  // The stage's place in the dance, and the one it goes back to once it plays again with another mix.
+  const heard = useRef<PreviewPosition | null>(null);
+  const again = useRef<PreviewPosition | null>(null);
+  const replay = () => {
+    // A load that has not shown yet has ended the place it goes back to.
+    again.current ??= heard.current;
+    setRequest((r) => r + 1);
+  };
+  useEffect(() => getBridge().avatar.preview.onPosition((p) => void (heard.current = p)), []);
 
   const noCharacter = roster?.length === 0 ? t('page.noOperators') : null;
   const blocked = noCharacter ?? (!ch ? t('page.loadingOperator') : offline ? t('page.processDown') : switching ? t('page.switching') : null);
@@ -216,9 +228,11 @@ export function MmdPage({ shell }: { shell: MmdShell }) {
     staleTime: Infinity,
   });
   // Whichever plays it moves at once; the stage under a desktop play has let go of its music.
-  const bgm = detailQ.data?.id === picked?.id ? detailQ.data?.bgm : null;
-  const offset = useOffset(picked?.id, bgm ? (bgm.offsetS ?? 0) : null, (c) => (desk ? void getBridge().avatar.controlAction(c).catch(() => {}) : controlStage(c)), async () => refresh());
-  const setlist = useSetlist(current, playableIds, dance && !offline && !switching, offset.saved);
+  const sound = useSound(picked, (c) => (desk ? void getBridge().avatar.controlAction(c).catch(() => {}) : controlStage(c)), async (mixed) => {
+    if (mixed) replay();
+    return refresh();
+  });
+  const setlist = useSetlist(current, playableIds, dance && !offline && !switching, sound.saved);
   const listOff = playOff ?? setlist.off;
   // The setlist's own speed while it plays the dance shown.
   const listed = desk && setlist.now.playing && setlist.now.id === picked.id;
@@ -240,7 +254,7 @@ export function MmdPage({ shell }: { shell: MmdShell }) {
   };
   const play = (id: string) => {
     const of = current;
-    void offset.saved().then(() => getBridge().avatar.playAction(id, modes.speed, { loop })).then(
+    void sound.saved().then(() => getBridge().avatar.playAction(id, modes.speed, { loop })).then(
       () => setLooping(loop ? { character: of, id } : null),
       (e: unknown) => {
         const code = bridgeFailure(e).code ?? '';
@@ -334,6 +348,14 @@ export function MmdPage({ shell }: { shell: MmdShell }) {
               action={playable && !desk ? picked.id : undefined}
               making={picked ? (bakes[picked.id] ?? null) : null}
               request={request}
+              onLive={() => {
+                const at = again.current;
+                again.current = null;
+                if (at === null || at.action !== picked?.id) return;
+                heard.current = at;
+                controlStage({ op: 'seek', at: at.t });
+                if (at.playing) controlStage({ op: 'resume' });
+              }}
               loop={loop}
               blocked={offline || switching}
               why={ch ? (offline ? t('page.processDown') : switching ? t('page.switching') : null) : null}
@@ -423,9 +445,10 @@ export function MmdPage({ shell }: { shell: MmdShell }) {
                         <Inspector
                           entry={e}
                           detail={detailQ.data ?? null}
-                          offset={offset}
+                          sound={sound}
                           editOff={editOff}
-                          onMedia={() => setMedia(e)}
+                          // The list may not have the last change yet.
+                          onMedia={() => setMedia(e.bgm && sound.value ? { ...e, bgm: { ...e.bgm, offsetS: sound.value.offsetS }, vocal: e.vocal && { ...e.vocal, ...sound.value.vocal } } : e)}
                           onRename={() => setEdit({ kind: 'rename', id: e.id, title: e.title })}
                           onRemove={() => setEdit({ kind: 'remove', id: e.id })}
                         />
@@ -450,9 +473,11 @@ export function MmdPage({ shell }: { shell: MmdShell }) {
         <MediaDialog
           entry={media}
           onCancel={() => setMedia(null)}
+          onPick={mmdImport.pickMedia}
           onSave={(m) => {
             setMedia(null);
-            mmdImport.setMedia(media.id, m);
+            setSaving(true);
+            void sound.saved().then(() => mmdImport.setMedia(media.id, m)).finally(() => setSaving(false));
           }}
         />
       )}
@@ -472,6 +497,8 @@ interface StageProps {
   /** 0–1 of the dance while it is made for her; null when it is not being made. */
   making: number | null;
   request: number;
+  /** After each load that shows. */
+  onLive: () => void;
   loop: boolean;
   blocked: boolean;
   why: string | null;
@@ -484,6 +511,9 @@ function Stage(p: StageProps) {
   const [el, setEl] = useState<HTMLDivElement | null>(null);
   const [grip, setGrip] = useState<HTMLDivElement | null>(null);
   const preview = useLivePreview(p.character ? el : null, { character: p.character, action: p.action, request: p.request, loop: p.loop, stage: true, blocked: p.blocked || p.desk });
+  useEffect(() => {
+    if (preview.phase === 'live') p.onLive();
+  }, [preview.phase]);
   const on = !!p.character;
   const inspect = useInspect(on ? grip : null, el, `${p.character}|${p.action ?? ''}`);
   const why = p.why ?? (p.action && preview.phase === 'failed' && preview.failure.code === 'plugin_off' ? offReason('dance') : null);

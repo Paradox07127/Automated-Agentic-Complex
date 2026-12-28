@@ -50,6 +50,8 @@
     "needBody": "ボディモーションを1つ以上選択してください",
     "badName": "名前は 1–64 文字にしてください",
     "badOffset": "音楽オフセットは数値（秒）で入力してください",
+    "badVocalOffset": "ボーカルオフセットは数値（秒）で入力してください",
+    "needVocal": "ボーカルのファイルを選ぶか、「ボーカルは別のファイル」のチェックを外してください",
     "none": "なし",
     "title": "MMDをインポート",
     "name": "ダンス名",
@@ -58,7 +60,13 @@
     "tooLong": "モーションが {{max}} 秒を超えています",
     "audio": "オーディオ",
     "otherAudio": "ほかのオーディオを選択",
+    "backing": "伴奏",
+    "vocal": "ボーカル",
+    "vocalApart": "ボーカルは別のファイル",
+    "otherVocal": "ほかのボーカルを選択",
     "offset": "音楽オフセット",
+    "vocalOffset": "ボーカルオフセット",
+    "vocalVolume": "ボーカル音量",
     "seconds": "秒",
     "unused": "未使用のファイル",
     "songs": "ダンス",
@@ -77,7 +85,8 @@
     "opsAria": "ダンス操作",
     "changeAudio": "オーディオを変更",
     "offsetTip": "数字が大きいほど音楽が早くなります",
-    "offsetFailed": "音楽オフセットを保存できません：{{reason}}",
+    "vocalOffsetTip": "数字が大きいほどボーカルが早くなります",
+    "offsetFailed": "オーディオの変更を保存できません：{{reason}}",
     "rename": "名前を変更",
     "remove": "削除…"
   },
@@ -149,13 +158,6 @@
     "stop": "取り込みを停止",
     "stopping": "停止しています",
     "missed": "取り込めなかったダンス"
-  },
-  "media": {
-    "pickAudio": "オーディオを選択",
-    "removeAudio": "オーディオを削除",
-    "newAudio": "新しいオーディオを選択",
-    "noAudio": "オーディオなし",
-    "noBgm": "このダンスにはオーディオがありません"
   },
   "mocap": {
     "live": "リアルタイム追従",

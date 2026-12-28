@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ActionProgress } from '../../src/bridge';
 import { createFakeBridge } from '../../src/bridge/fake';
 import type { AgenticComplexBridge, MmdEntry, MotionPlaylist } from '../../src/bridge/protocol';
+import type { PreviewPosition } from '../../src/bridge/motionOverrides';
 import { MmdPage, type MmdShell } from '../../src/pages/mmd/Page';
 import { useSetlist } from '../../src/pages/mmd/useSetlist';
 import { setDevMode } from '../../src/shell/devMode';
@@ -13,9 +14,10 @@ import { pluginsReset, setPlugins } from './plugins';
 let bridge: AgenticComplexBridge;
 const SHELL: MmdShell = { pending: null, onPick: vi.fn(), onImport: vi.fn(), sw: { phase: 'idle' }, onRetry: vi.fn(), onDismiss: vi.fn() };
 const DANCE: MmdEntry = {
-  id: 'mmd_a', title: '舞蹈甲', durationS: 12.5, hasBgm: true, hasCamera: true, hasFace: false, project: null, role: null, createdAt: '',
+  id: 'mmd_a', title: '舞蹈甲', durationS: 12.5, bgm: { name: 'a.wav', offsetS: null }, vocal: null, hasCamera: true, hasFace: false, project: null, role: null, createdAt: '',
   failed: {},
 };
+const SAVED = { ok: true as const, action: { id: 'mmd_a', title: '舞蹈甲', format: 'vmd', durationS: 12.5, hasBgm: true, warnings: [] } };
 const click = (el: Element) => act(async () => void fireEvent.click(el));
 
 function deferred<T>() {
@@ -70,8 +72,8 @@ describe('舞蹈 page', () => {
     });
     const control = vi.spyOn(bridge.avatar, 'controlAction').mockResolvedValue();
     vi.spyOn(bridge.mmd, 'detail').mockResolvedValue({ ok: true, detail: { id: 'mmd_a', source: null, face: null, camera: { cuts: [3, 8], fovDeg: [12, 40] },
-      bgm: { name: 'a.wav', offsetS: null }, lanes: { bins: 1, mouth: null, loudness: null } } });
-    const offset = vi.spyOn(bridge.mmd, 'setOffset').mockResolvedValue({ ok: true });
+      lanes: { bins: 1, mouth: null, loudness: null } } });
+    const offset = vi.spyOn(bridge.mmd, 'setMedia').mockResolvedValue(SAVED);
     const at = (tS: number, paused = true) => act(async () => hear({ id: 'mmd_a', tS, durationS: 12.5, paused }));
     await mount();
     await at(4, false);
@@ -100,18 +102,18 @@ describe('舞蹈 page', () => {
     const shifts = control.mock.calls.flatMap(([c]) => (c.op === 'shift' ? [c.by] : []));
     expect(shifts).toHaveLength(2);
     expect(shifts[0]! + shifts[1]!).toBeCloseTo(0.1);
-    await waitFor(() => expect(offset).toHaveBeenCalledWith('mmd_a', 0.1));
+    await waitFor(() => expect(offset).toHaveBeenCalledWith('mmd_a', { bgm: { offsetS: 0.1 } }));
     expect(offset).toHaveBeenCalledTimes(1);
 
     // A save that ends while a later one still waits must not bring back the place before both.
-    const saves: ((r: { ok: true }) => void)[] = [];
+    const saves: ((r: typeof SAVED) => void)[] = [];
     offset.mockImplementation(() => new Promise((done) => void saves.push(done)));
     for (const calls of [2, 3]) {
       await act(async () => void fireEvent.keyDown(field, { key: 'ArrowUp' }));
       await new Promise((r) => setTimeout(r, 450));
       if (calls === 2) expect(offset).toHaveBeenCalledTimes(2);
     }
-    await act(async () => saves[0]!({ ok: true }));
+    await act(async () => saves[0]!(SAVED));
     expect(Number(field.getAttribute('aria-valuenow'))).toBeCloseTo(0.1);
 
     const speed = screen.getAllByRole('slider', { name: '播放速度' })[0]!;
@@ -140,14 +142,100 @@ describe('舞蹈 page', () => {
   it('plays a dance again with the music it was just given', async () => {
     vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue(new DOMRect(400, 80, 360, 640));
     const show = vi.spyOn(bridge.avatar.preview, 'show').mockResolvedValue(true);
-    const given = vi.spyOn(bridge.mmd, 'setMedia').mockResolvedValue({ ok: true, action: { id: 'mmd_a', title: '舞蹈甲', format: 'vmd', durationS: 12.5, hasBgm: true, warnings: [] } });
+    const given = vi.spyOn(bridge.mmd, 'setMedia').mockResolvedValue(SAVED);
     await mount();
     await waitFor(() => expect(show).toHaveBeenLastCalledWith(expect.objectContaining({ action: 'mmd_a' })));
     const before = show.mock.calls.length;
     await click(await screen.findByRole('button', { name: '更换音频' }));
-    await click(screen.getByRole('button', { name: '选择音频' }));
+    await click(screen.getByRole('button', { name: '保存' }));
     await waitFor(() => expect(given).toHaveBeenCalled());
     await waitFor(() => expect(show.mock.calls.length).toBeGreaterThan(before));
+  });
+
+  it('mixes a changed vocal again, and the preview goes on with it from where it was', async () => {
+    vi.mocked(bridge.mmd.list).mockResolvedValue({ ok: true, entries: [{ ...DANCE, vocal: { name: 'v.wav', offsetS: 1, volume: 1 } }] });
+    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue(new DOMRect(400, 80, 360, 640));
+    const show = vi.spyOn(bridge.avatar.preview, 'show').mockImplementation(() => new Promise((shown) => setTimeout(() => shown(true), 20)));
+    const control = vi.spyOn(bridge.avatar.preview, 'control').mockResolvedValue();
+    const placed = new Set<(p: PreviewPosition | null) => void>();
+    vi.spyOn(bridge.avatar.preview, 'onPosition').mockImplementation((cb) => (placed.add(cb), () => void placed.delete(cb)));
+    const set = vi.spyOn(bridge.mmd, 'setMedia').mockResolvedValue(SAVED);
+    await mount();
+    await waitFor(() => expect(show).toHaveBeenLastCalledWith(expect.objectContaining({ action: 'mmd_a' })));
+    await act(async () => placed.forEach((cb) => cb({ t: 7, duration: 12.5, playing: true, action: 'mmd_a' })));
+    const before = show.mock.calls.length;
+    control.mockClear();
+    await act(async () => void fireEvent.keyDown(screen.getByRole('spinbutton', { name: '音乐偏移' }), { key: 'ArrowUp' }));
+    await act(async () => void fireEvent.keyDown(screen.getByRole('spinbutton', { name: '人声音量' }), { key: 'ArrowDown' }));
+    await waitFor(() => expect(set).toHaveBeenCalledWith('mmd_a', { bgm: { offsetS: 0.05 }, vocal: { offsetS: 1, volume: 0.95 } }));
+    expect(set).toHaveBeenCalledTimes(1);
+    await waitFor(() => expect(show.mock.calls.length).toBeGreaterThan(before));
+    await waitFor(() => expect(control.mock.calls.map(([c]) => c)).toEqual([{ op: 'seek', at: 7 }, { op: 'resume' }]));
+  });
+
+  it('goes on from where it was after 更换音频, whose fields stay off until the list has the change', async () => {
+    const list = vi.mocked(bridge.mmd.list).mockResolvedValue({ ok: true, entries: [{ ...DANCE, vocal: { name: 'v.wav', offsetS: 1, volume: 1 } }] });
+    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue(new DOMRect(400, 80, 360, 640));
+    const show = vi.spyOn(bridge.avatar.preview, 'show').mockImplementation(() => new Promise((shown) => setTimeout(() => shown(true), 20)));
+    const control = vi.spyOn(bridge.avatar.preview, 'control').mockResolvedValue();
+    const placed = new Set<(p: PreviewPosition | null) => void>();
+    vi.spyOn(bridge.avatar.preview, 'onPosition').mockImplementation((cb) => (placed.add(cb), () => void placed.delete(cb)));
+    vi.spyOn(bridge.mmd, 'setMedia').mockResolvedValue(SAVED);
+    await mount();
+    await waitFor(() => expect(show).toHaveBeenLastCalledWith(expect.objectContaining({ action: 'mmd_a' })));
+    await act(async () => placed.forEach((cb) => cb({ t: 7, duration: 12.5, playing: true, action: 'mmd_a' })));
+    control.mockClear();
+    const read = deferred<Awaited<ReturnType<typeof bridge.mmd.list>>>();
+    list.mockReturnValue(read.promise);
+    const volume = () => screen.getByRole<HTMLInputElement>('spinbutton', { name: '人声音量' });
+    await click(screen.getByRole('button', { name: '更换音频' }));
+    const dialog = within(screen.getByRole('dialog', { name: '更换音频' }));
+    fireEvent.keyDown(dialog.getByRole('spinbutton', { name: '人声音量' }), { key: 'ArrowDown' });
+    await click(dialog.getByRole('button', { name: '保存' }));
+    await waitFor(() => expect(control.mock.calls.map(([c]) => c)).toEqual([{ op: 'seek', at: 7 }, { op: 'resume' }]));
+    expect([volume().value, volume().disabled]).toEqual(['100', true]);
+    await act(async () => read.resolve({ ok: true, entries: [{ ...DANCE, vocal: { name: 'v.wav', offsetS: 1, volume: 0.95 } }] }));
+    await waitFor(() => expect([volume().value, volume().disabled]).toEqual(['95', false]));
+  });
+
+  it('goes back to where it was when a second change comes before the preview shows the first', async () => {
+    vi.mocked(bridge.mmd.list).mockResolvedValue({ ok: true, entries: [{ ...DANCE, vocal: { name: 'v.wav', offsetS: 1, volume: 1 } }] });
+    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue(new DOMRect(400, 80, 360, 640));
+    const placed = new Set<(p: PreviewPosition | null) => void>();
+    const place = (p: PreviewPosition | null) => placed.forEach((cb) => cb(p));
+    vi.spyOn(bridge.avatar.preview, 'onPosition').mockImplementation((cb) => (placed.add(cb), () => void placed.delete(cb)));
+    const shows: (() => void)[] = [];
+    vi.spyOn(bridge.avatar.preview, 'show').mockImplementation(() => new Promise((shown) => (place(null), shows.push(() => shown(true)))));
+    const control = vi.spyOn(bridge.avatar.preview, 'control').mockResolvedValue();
+    vi.spyOn(bridge.mmd, 'setMedia').mockResolvedValue(SAVED);
+    await mount();
+    await waitFor(() => expect(screen.getByRole('spinbutton', { name: '人声音量' })).toBeTruthy());
+    await act(async () => shows.forEach((shown) => shown()));
+    await act(async () => place({ t: 7, duration: 12.5, playing: true, action: 'mmd_a' }));
+    control.mockClear();
+    for (const _ of [1, 2]) {
+      const before = shows.length;
+      await act(async () => void fireEvent.keyDown(screen.getByRole('spinbutton', { name: '人声音量' }), { key: 'ArrowDown' }));
+      await waitFor(() => expect(shows.length).toBeGreaterThan(before));
+      // A load stands at its first frame before it shows.
+      await act(async () => place({ t: 0, duration: 12.5, playing: false, action: 'mmd_a' }));
+    }
+    await act(async () => shows.forEach((shown) => shown()));
+    expect(control.mock.calls.map(([c]) => c)).toEqual([{ op: 'seek', at: 7 }, { op: 'resume' }]);
+  });
+
+  it('opens 更换音频 on the volume just typed, and saves its change after that one', async () => {
+    vi.mocked(bridge.mmd.list).mockResolvedValue({ ok: true, entries: [{ ...DANCE, vocal: { name: 'v.wav', offsetS: 1, volume: 1 } }] });
+    const set = vi.spyOn(bridge.mmd, 'setMedia').mockResolvedValue(SAVED);
+    await mount();
+    const volume = await screen.findByRole('spinbutton', { name: '人声音量' });
+    await act(async () => void (fireEvent.focus(volume), fireEvent.change(volume, { target: { value: '50' } }), fireEvent.blur(volume)));
+    await click(screen.getByRole('button', { name: '更换音频' }));
+    const dialog = within(screen.getByRole('dialog', { name: '更换音频' }));
+    expect(dialog.getByRole<HTMLInputElement>('spinbutton', { name: '人声音量' }).value).toBe('50');
+    fireEvent.change(dialog.getByRole('textbox', { name: '人声偏移' }), { target: { value: '2' } });
+    await click(dialog.getByRole('button', { name: '保存' }));
+    await waitFor(() => expect(set.mock.calls.map(([, m]) => m.vocal)).toEqual([{ offsetS: 1, volume: 0.5 }, { offsetS: 2, volume: 0.5 }]));
   });
 
   it('plays one dance on the desktop at the speed picked, and a loop of it can be stopped', async () => {
@@ -166,9 +254,10 @@ describe('舞蹈 page', () => {
 
   it.each([[false], [true]])('shows how a dance was mapped and cut only in developer mode (%s)', async (dev) => {
     setDevMode(dev);
+    vi.mocked(bridge.mmd.list).mockResolvedValue({ ok: true, entries: [{ ...DANCE, bgm: { name: 'a.wav', offsetS: 0.5 } }] });
     vi.spyOn(bridge.mmd, 'detail').mockResolvedValue({
       ok: true,
-      detail: { id: 'mmd_a', source: 'a.vmd', face: { mapped: ['あ'], unmapped: [], blinkFromDance: true }, camera: { cuts: [3, 6], fovDeg: [12, 40] }, bgm: { name: 'a.wav', offsetS: 0.5 }, lanes: null },
+      detail: { id: 'mmd_a', source: 'a.vmd', face: { mapped: ['あ'], unmapped: [], blinkFromDance: true }, camera: { cuts: [3, 6], fovDeg: [12, 40] }, lanes: null },
     } as unknown as Awaited<ReturnType<typeof bridge.mmd.detail>>);
     await mount();
     const facts = (await screen.findByText(/沿用舞蹈眨眼/)).parentElement!.textContent!;

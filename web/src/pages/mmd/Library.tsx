@@ -62,7 +62,7 @@ const Row = memo(function Row({ e, why, on, place, addOff, act, children }: RowP
         title={<span className={styles.nm} title={e.title}>{e.title}</span>}
         chips={[
           ...(e.hasCamera ? [{ label: t('library.camera') }] : []),
-          { label: t(e.hasBgm ? 'library.music' : 'library.noMusic'), off: !e.hasBgm },
+          { label: t(e.bgm ? 'library.music' : 'library.noMusic'), off: !e.bgm },
           ...(e.hasFace ? [{ label: t('library.lipSync') }] : []),
         ]}
         label={

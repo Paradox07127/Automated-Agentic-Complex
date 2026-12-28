@@ -168,6 +168,22 @@
   width: 120px;
 }
 
+/* The choice of a vocal of its own, on a line of its own. */
+.apart {
+  display: flex;
+  grid-column: 1 / -1;
+  align-items: center;
+  gap: var(--ef-sp-12);
+  min-height: 32px;
+  color: var(--ef-text-1);
+  font: var(--ef-t-text);
+}
+
+.volume {
+  composes: offset;
+  grid-column: 2;
+}
+
 .ignored {
   display: flex;
   flex-direction: column;

@@ -70,6 +70,69 @@ class MmdSongsTests(unittest.TestCase):
         self.put({"Duo/a.vmd": "both 200", "Duo/b.vmd": "body 200", "Solo/a.vmd": "both 100", "Solo/a cam.vmd": "camera 100"})
         self.assertEqual(self.songs(), {"Duo": ("a.vmd", "a.vmd", None, None), "Solo": ("a.vmd", "a cam.vmd", None, None)})
 
+    def music(self, *names):
+        """The names of the music and the vocal suggested for each body of the one song picked."""
+        [song] = self.scan(*names)["songs"]
+        name = lambda i: None if i is None else song["audio"][i]["name"]
+        return [(name(m["audio"]), name(m["vocal"])) for m in song["suggested"]["media"]]
+
+    def test_the_full_song_comes_before_its_accompaniment_and_an_accompaniment_brings_its_vocal(self):
+        for files, chosen in ((("Song (off vocal).wav", "Song.wav"), ("Song.wav", None)),
+                              (("Song off_vocal.wav", "Song (on vocal).wav"), ("Song (on vocal).wav", None)),
+                              (("人声.wav", "伴奏.wav"), ("伴奏.wav", "人声.wav")),
+                              (("Song_Vocals.wav", "SongInst.wav"), ("SongInst.wav", "Song_Vocals.wav")),
+                              (("カラオケ.wav",), ("カラオケ.wav", None)), (("Song vocal.wav",), ("Song vocal.wav", None)),
+                              (("Instinct.wav", "Instinct (Instrumental).wav"), ("Instinct.wav", None)),
+                              (("A VOCALOID song.wav", "A VOCALOID song -offvocal-.wav"), ("A VOCALOID song.wav", None)),
+                              (("Song (Off Vocal Ver.).wav", "Song.wav"), ("Song.wav", None)),
+                              (("Song Off Vocal Ver.wav", "Song Vocal.wav"), ("Song Off Vocal Ver.wav", "Song Vocal.wav")),
+                              (("Karaoke Night -inst-.wav", "Karaoke Night (vocal ver.).wav"), ("Karaoke Night (vocal ver.).wav", None)),
+                              (("Song (vocal off).wav", "Song vocal.wav"), ("Song (vocal off).wav", "Song vocal.wav")),
+                              (("Song ボーカル無し.wav", "Song ボーカル.wav"), ("Song ボーカル無し.wav", "Song ボーカル.wav")),
+                              (("Song オフボーカル.wav", "Song オンボーカル.wav"), ("Song オンボーカル.wav", None)),
+                              (("Song_ヴォーカルオフ.wav", "Song_ヴォーカルオン.wav"), ("Song_ヴォーカルオン.wav", None)),
+                              (("Song オフボーカル.wav", "Song ボーカルオンリー.wav"), ("Song オフボーカル.wav", "Song ボーカルオンリー.wav")),
+                              (("Song_伴奏.wav", "Song_有人声.wav"), ("Song_有人声.wav", None)), (("Song_伴奏.wav", "Song_带人声.wav"), ("Song_带人声.wav", None)),
+                              (("Song_伴奏.wav", "Song_含人声.wav"), ("Song_含人声.wav", None)), (("Song_无人声版.wav", "Song_人声版.wav"), ("Song_人声版.wav", None)),
+                              (("Carry On (inst).wav", "Carry On (vocal).wav"), ("Carry On (inst).wav", "Carry On (vocal).wav")),
+                              (("Switch Off - inst.wav", "Switch Off - vocal.wav"), ("Switch Off - inst.wav", "Switch Off - vocal.wav")),
+                              (("Karaoke Night (Instrumental).wav", "Karaoke Night (Vocals).wav"), ("Karaoke Night (Instrumental).wav", "Karaoke Night (Vocals).wav")),
+                              (("Song_伴奏.wav", "Song_纯人声版.wav"), ("Song_伴奏.wav", "Song_纯人声版.wav")), (("Song_伴奏.wav", "Song_只有人声.wav"), ("Song_伴奏.wav", "Song_只有人声.wav")),
+                              (("ライオン_伴奏.wav", "ライオン_ボーカル.wav"), ("ライオン_伴奏.wav", "ライオン_ボーカル.wav")),
+                              (("Song (Instrumental with backing vocals).wav", "Song vocal.wav"), ("Song (Instrumental with backing vocals).wav", "Song vocal.wav")),
+                              (("Song_伴奏(去除人声).wav", "Song_人声.wav"), ("Song_伴奏(去除人声).wav", "Song_人声.wav")),
+                              (("Song (off  vocal).wav", "Song vocal.wav"), ("Song (off  vocal).wav", "Song vocal.wav"))):
+            with self.subTest(files), tempfile.TemporaryDirectory() as root:
+                self.root = Path(root) / "picked"
+                self.put({"Song/dance.vmd": "body 200", **{"Song/" + name: "" for name in files}})
+                self.assertEqual(self.music("Song"), [chosen])
+
+    def test_each_dancer_of_one_song_gets_the_vocal_of_her_own(self):
+        self.put({"Duo/miku.vmd": "body 200", "Duo/rin.vmd": "body 190", "Duo/miku vocal.wav": "", "Duo/rin vocal.wav": "", "Duo/inst.wav": ""})
+        self.assertEqual(self.music("Duo"), [("inst.wav", "miku vocal.wav"), ("inst.wav", "rin vocal.wav")])
+        for bodies, vocals, chosen in ((("Song_Miku", "Song_Rin"), ("Song_miku_vocal", "Song_rin_vocal"), (0, 1)),
+                                       (("Bad Apple_A", "Bad Apple_B"), ("Bad Apple_A_vocal", "Bad Apple_B_vocal"), (0, 1)),
+                                       (("A Day_A", "A Day_B"), ("A Day_A_vocal", "A Day_B_vocal"), (0, 1)),
+                                       (("Song_DancerA_v1.1", "Song_DancerB_v1.2"), ("DancerA_Vocal_v1.2", "dancerb_vocal"), (0, 1)),
+                                       (("Song_Karin", "Song_Rin"), ("1 rin vocal", "2 karin vocal"), (1, 0)),
+                                       (("極楽浄土ミク", "極楽浄土リン"), ("ミクボーカル", "リンボーカル"), (0, 1)),
+                                       (("Song_Miku", "Song_Rin"), ("Song_miku_vocal", "Song_vocal"), (0, 1)),
+                                       (("Song_Miku", "Song_Rin"), ("Song_miku_rin_vocal",), (0, 0)),
+                                       (("Song_Miku", "Song_Rin"), ("Song feat. Miku_vocal",), (0, 0)),
+                                       (("Song_Miku", "Song_Rin", "Song_Luka"), ("Song_miku_vocal", "Song_rin_vocal"), (None, 0, 1)),
+                                       (("Song_Miku", "Song_Rin"), ("Song_vocal", "Song_vocal_2"), (0, 0)),
+                                       (("Song_Rin",), ("Song_miku_vocal", "Song_rin_vocal"), (1,))):
+            with self.subTest(bodies=bodies, vocals=vocals), tempfile.TemporaryDirectory() as root:
+                self.root = Path(root) / "picked"
+                self.put({**{f"Duo/{name}.vmd": "body 200" for name in bodies}, **{f"Duo/{name}.wav": "" for name in (*vocals, "inst")}})
+                self.assertEqual(self.music("Duo"), [("inst.wav", None if i is None else vocals[i] + ".wav") for i in chosen])
+        self.put({"Alone/Song_Miku.vmd": "body 200", "Alone/Song_Rin.vmd": "body 200", "Alone/Song (vocal Miku).wav": ""})
+        self.assertEqual(self.music("Alone"), [("Song (vocal Miku).wav", None)] * 2)
+
+    def test_a_word_inside_another_word_of_a_title_is_part_of_the_title(self):
+        self.put({"instant.vmd": "body 200", "merchant.vmd": "body 90", "instant.wav": ""})
+        self.assertEqual({title: song[3] for title, song in self.songs("instant.vmd", "merchant.vmd", "instant.wav").items()}, {"instant": "instant.wav", "merchant": None})
+
     def test_two_songs_of_one_length_keep_apart_when_each_has_its_own_music(self):
         self.put({"Pack/orange.vmd": "body 200", "Pack/orange.wav": "", "Pack/gift.vmd": "body 200", "Pack/gift.wav": ""})
         self.assertEqual(self.songs(), {"orange": ("orange.vmd", None, None, "orange.wav"), "gift": ("gift.vmd", None, None, "gift.wav")})

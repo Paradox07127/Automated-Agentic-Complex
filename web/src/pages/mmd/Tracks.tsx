@@ -1,0 +1,95 @@
+import { useId } from 'react';
+import { useTranslation } from 'react-i18next';
+import { Field, IconBtn, NumberField, Select } from '../../ui';
+import i18next from '../../i18n';
+import { VOCAL_VOLUME_MAX } from '../../../../protocol/ui-bridge/motion.mts';
+import styles from './ImportDialog.module.css';
+
+export const NONE = 'none';
+
+/** The offset field: empty is none, else a finite number of seconds; undefined when it does not read. */
+export const offsetOf = (text: string): number | null | undefined => {
+  if (text.trim() === '') return null;
+  const n = Number(text);
+  return Number.isFinite(n) ? n : undefined;
+};
+
+/** A dance's music, and the vocal over it when `apart`, as the form holds them: `audio` and `voice` are indices into their files, or NONE. */
+export interface Sound {
+  audio: string;
+  offset: string;
+  apart: boolean;
+  voice: string;
+  voiceOffset: string;
+  /** 1 as the file has it. */
+  volume: number;
+}
+
+export const hasVocal = (s: Sound) => s.audio !== NONE && s.apart;
+
+/** Why the sound cannot be used as chosen. */
+export const soundFault = (s: Sound): string | null =>
+  s.audio === NONE ? null
+    : offsetOf(s.offset) === undefined ? i18next.t('mmd:import.badOffset')
+      : !s.apart ? null
+        : s.voice === NONE ? i18next.t('mmd:import.needVocal')
+          : offsetOf(s.voiceOffset) === undefined ? i18next.t('mmd:import.badVocalOffset') : null;
+
+interface TracksProps {
+  sound: Sound;
+  audio: { name: string }[];
+  voices: { name: string }[];
+  onChange: (to: Partial<Sound>) => void;
+  onPick: (track: 'audio' | 'voice') => void;
+}
+
+/** The cells of `.media` that choose a dance's music and vocal. */
+export function Tracks({ sound, audio, voices, onChange, onPick }: TracksProps) {
+  const { t } = useTranslation('mmd');
+  const vocal = hasVocal(sound);
+  const file = (track: 'audio' | 'voice', label: string, files: { name: string }[]) => (
+    <div className={styles.audio}>
+      <Select label={label} prefix={label} value={sound[track]} options={[{ value: NONE, label: t('import.none') }, ...files.map((f, i) => ({ value: String(i), label: f.name }))]}
+        onChange={(v) => onChange({ [track]: v })} />
+      <IconBtn icon="folder" label={t(track === 'audio' ? 'import.otherAudio' : 'import.otherVocal')} size="sm" onClick={() => onPick(track)} />
+    </div>
+  );
+  return (
+    <>
+      {file('audio', t(vocal ? 'import.backing' : 'import.audio'), audio)}
+      <OffsetField label={t('import.offset')} value={sound.offset} off={sound.audio === NONE} onChange={(offset) => onChange({ offset })} />
+      <label className={styles.apart}>
+        <input type="checkbox" className={styles.box} checked={vocal} disabled={sound.audio === NONE}
+          // A vocal most often comes from the same recording session as the music, and starts where it does.
+          onChange={(e) => onChange({ apart: e.currentTarget.checked, ...(sound.voice === NONE && { voiceOffset: sound.offset }) })} />
+        <span>{t('import.vocalApart')}</span>
+      </label>
+      {vocal && (
+        <>
+          {file('voice', t('import.vocal'), voices)}
+          <OffsetField label={t('import.vocalOffset')} value={sound.voiceOffset} onChange={(voiceOffset) => onChange({ voiceOffset })} />
+          <div className={styles.volume}>
+            <span className={styles.cap}>{t('import.vocalVolume')}</span>
+            <VocalVolume size="sm" value={sound.volume} onChange={(volume) => onChange({ volume })} />
+          </div>
+        </>
+      )}
+    </>
+  );
+}
+
+function OffsetField({ label, value, off = false, onChange }: { label: string; value: string; off?: boolean; onChange: (v: string) => void }) {
+  const { t } = useTranslation('mmd');
+  const id = useId();
+  return (
+    <div className={styles.offset}>
+      <label className={styles.cap} htmlFor={id}>{label}</label>
+      <Field id={id} label={label} size="sm" inputMode="decimal" mono value={value} placeholder="0" disabled={off} invalid={!off && offsetOf(value) === undefined} suffix={t('import.seconds')} onChange={onChange} />
+    </div>
+  );
+}
+
+export function VocalVolume({ value, onChange, ...field }: { value: number; onChange: (volume: number) => void; size: 'sm'; disabled?: boolean; disabledReason?: string }) {
+  const { t } = useTranslation('mmd');
+  return <NumberField {...field} label={t('import.vocalVolume')} unit="%" int min={0} max={VOCAL_VOLUME_MAX * 100} step={5} value={Math.round(value * 100)} onChange={(v) => onChange((v ?? 100) / 100)} />;
+}

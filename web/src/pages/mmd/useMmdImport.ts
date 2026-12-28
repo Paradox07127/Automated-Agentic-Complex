@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { getBridge, type ImportedMotion } from '../../bridge';
 import { motionImportReason, rawReason } from '../../features/character/labels';
-import type { MmdImportPlan, MmdScan } from '../../../../protocol/ui-bridge/motion.mts';
+import type { MmdImportPlan, MmdMedia, MmdScan } from '../../../../protocol/ui-bridge/motion.mts';
 import i18next from '../../i18n';
 import { shellReason } from '../../domain/errorText';
 
@@ -24,7 +24,9 @@ interface MmdImport {
   stopping: boolean;
   /** Adds music picked anywhere to the pending scan; its index in the song's `audio`, null when none was added. */
   pickAudio: (song: number) => Promise<number | null>;
-  setMedia: (id: string, media: { bgm: 'pick' | 'none'; bgmStartS: number | null }) => void;
+  /** Music picked anywhere, for `setMedia`; null when none was picked. */
+  pickMedia: () => Promise<{ file: string; name: string } | null>;
+  setMedia: (id: string, media: MmdMedia) => Promise<unknown>;
 }
 
 /** Dances named in a line; more are counted. */
@@ -51,8 +53,9 @@ const missedOf = (failed: { title: string; reason: string; detail: string }[]): 
   return [...by.values()].map(({ titles, reason, raw }) => ({ text: i18next.t('mmd:note.missedNames', { titles: quoted(titles), reason }), raw }));
 };
 
-/** One scan, import or change of music at a time; `onImported` runs once the avatar is back, with the dances an import added (none after `setMedia`). */
-export function useMmdImport(onImported: (added: ImportedMotion[]) => void): MmdImport {
+/** One scan, import or change of music at a time; `onImported` runs once the avatar is back, with the dances an import added (none after `setMedia`, which ends
+ *  when it does). */
+export function useMmdImport(onImported: (added: ImportedMotion[]) => unknown): MmdImport {
   const [running, setRunning] = useState(false);
   const [note, setNote] = useState<MmdImport['note']>(null);
   const [pending, setPending] = useState<MmdImport['pending']>(null);
@@ -167,18 +170,30 @@ export function useMmdImport(onImported: (added: ImportedMotion[]) => void): Mmd
     return null;
   };
 
-  const setMedia = (id: string, media: { bgm: 'pick' | 'none'; bgmStartS: number | null }) => {
+  const pickMedia = async () => {
+    try {
+      const r = await getBridge().mmd.pickMedia();
+      if (r.ok) return { file: r.file, name: r.name };
+      if (r.reason !== 'cancelled') refused(r, 'audioFailed');
+    } catch (e) {
+      failed(shellReason(e), 'audioFailed');
+    }
+    return null;
+  };
+
+  const setMedia = (id: string, media: MmdMedia) => {
     setRunning(true);
     setNote(null);
-    getBridge()
+    return getBridge()
       .mmd.setMedia(id, media)
       .then(
         (r) => {
           setRunning(false);
           if (r.ok) {
-            setNote({ ok: true, text: i18next.t(media.bgm === 'pick' ? 'mmd:note.audioChanged' : 'mmd:note.audioRemoved', { title: r.action.title }) });
-            onImported([]);
-          } else if (r.reason !== 'cancelled') refused(r, 'audioFailed');
+            setNote({ ok: true, text: i18next.t(media.bgm === null ? 'mmd:note.audioRemoved' : 'mmd:note.audioChanged', { title: r.action.title }) });
+            return onImported([]);
+          }
+          if (r.reason !== 'cancelled') refused(r, 'audioFailed');
         },
         (e: unknown) => {
           setRunning(false);
@@ -187,5 +202,5 @@ export function useMmdImport(onImported: (added: ImportedMotion[]) => void): Mmd
       );
   };
 
-  return { running, note, pending, scan, confirm, cancel, stop, stopping, pickAudio, setMedia };
+  return { running, note, pending, scan, confirm, cancel, stop, stopping, pickAudio, pickMedia, setMedia };
 }

@@ -1,5 +1,5 @@
 // `mmd.*` types: the MMD library every character shares, re-exported by protocol.ts.
-import type { ImportState, MmdBake, MmdImportPlan, MmdScan } from '../../../protocol/ui-bridge/motion.mts';
+import type { ImportState, MmdBake, MmdImportPlan, MmdMedia, MmdScan } from '../../../protocol/ui-bridge/motion.mts';
 import type { ImportedMotion, Unsubscribe } from './protocol';
 
 /** A dance in the MMD library every character shares; `failed` has dance_tool's code of why it cannot be played, by the character it failed for.
@@ -8,7 +8,9 @@ export interface MmdEntry {
   id: string;
   title: string;
   durationS: number;
-  hasBgm: boolean;
+  bgm: { name: string; offsetS: number | null } | null;
+  /** What is mixed over `bgm`, from an offset of its own; `volume` 1 is as the file has it. */
+  vocal: { name: string; offsetS: number | null; volume: number } | null;
   hasCamera: boolean;
   hasFace: boolean;
   project: string | null;
@@ -40,14 +42,15 @@ export interface MmdDetail {
   face: { mapped: string[]; unmapped: string[]; blinkFromDance: boolean } | null;
   /** Cut times in seconds of the clip, and the narrowest and widest vertical field of view in degrees. */
   camera: { cuts: number[]; fovDeg: [number, number] } | null;
-  bgm: { name: string; offsetS: number | null } | null;
-  /** `bins` equal slices of the dance; each value 0–1. mouth: the largest mouth control weight in the slice; loudness: the music's
-   *  RMS in the slice over the loudest slice. null without a face clip / without music. */
+  /** `bins` equal slices of the dance; each value 0–1. mouth: the largest mouth control weight in the slice; loudness: the RMS
+   *  of what is heard in the slice over the loudest slice. null without a face clip / without music. */
   lanes: { bins: number; mouth: number[] | null; loudness: number[] | null };
 }
 
 /** `unknown_action`: no such dance; else why it cannot be made for her. */
 type MmdDetailResult = { ok: true; detail: MmdDetail } | { ok: false; reason: string; detail?: string };
+
+type MmdPickMediaResult = { ok: true; file: string; name: string } | { ok: false; reason: string; detail?: string };
 
 type MmdMediaResult = { ok: true; action: ImportedMotion } | { ok: false; reason: string; detail?: string };
 
@@ -80,10 +83,11 @@ export interface MmdOps {
   dropScan(token: string): Promise<void>;
   /** Asks for music anywhere for the song `song` of the scan `token` and adds it to its `audio` once; `reason`: `cancelled` or `scan_gone`. */
   pickScanAudio(token: string, song: number): Promise<MmdPickAudioResult>;
-  /** The dance `id`, its id kept, given music picked in a panel (`pick`) or none (`none`), at the offset (null: none). */
-  setMedia(id: string, media: { bgm: 'pick' | 'none'; bgmStartS: number | null }): Promise<MmdMediaResult>;
-  /** Brings its music `offsetS` seconds earlier than the file has it, later when negative. What plays it goes on as it is. */
-  setOffset(id: string, offsetS: number): Promise<MmdChangeResult>;
+  /** Asks for music anywhere, for `setMedia`; `file` stands for it there. `reason`: `cancelled`. */
+  pickMedia(): Promise<MmdPickMediaResult>;
+  /** Changes the music and the vocal of the dance `id`, its id kept: other files, or how many seconds of each come before the dance. What
+   *  plays it goes on as it is. */
+  setMedia(id: string, media: MmdMedia): Promise<MmdMediaResult>;
   rename(id: string, title: string): Promise<{ ok: true; title: string } | { ok: false; reason: string; detail?: string }>;
   remove(id: string): Promise<MmdChangeResult>;
   /** Brings a dance removed in the last 7 days back. */

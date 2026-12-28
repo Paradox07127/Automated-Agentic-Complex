@@ -453,15 +453,31 @@ def check_music(source):
     with decoded_music(source): pass
 
 
-def prepare_music(source, output, start, duration):
-    """A negative start leads with -start seconds of silence."""
+def excerpt(source, start, frames):
+    """(the frames of source from start seconds on, how many of them are silence after its end); a negative start leads with -start seconds of silence."""
     need(math.isfinite(start), 'invalid_bgm_start')
-    source = Path(source)
     with decoded_music(source) as audio:
-        frames = max(1, math.ceil(duration*48000)); lead=min(frames, max(0, round(-start*48000)))
+        lead=min(frames, max(0, round(-start*48000)))
         audio.setpos(min(audio.getnframes(), max(0, round(start*48000))))
         raw=bytes(lead*4)+audio.readframes(frames-lead)
-    missing=frames-len(raw)//4; raw+=bytes(missing*4)
+    missing=frames-len(raw)//4
+    return raw+bytes(missing*4), missing
+
+
+def mixed(music, vocal, volume):
+    """The PCM music with vocal at volume (1 as it is) over it, all of it lowered as far as its peak needs not to clip."""
+    import numpy as np
+    total = np.frombuffer(music, '<i2').astype(np.float32); total += np.frombuffer(vocal, '<i2') * np.float32(volume)
+    peak = max(total.max() / 32767, total.min() / -32768)
+    if peak > 1: total /= peak
+    return np.rint(total).astype('<i2').tobytes()
+
+
+def prepare_music(source, output, start, duration, vocal=None):
+    """Writes duration seconds of source from start on to output, with vocal (its file, start and volume) mixed over it."""
+    source = Path(source); frames = max(1, math.ceil(duration*48000))
+    raw, missing = excerpt(source, start, frames)
+    if vocal: raw = mixed(raw, excerpt(Path(vocal[0]), vocal[1], frames)[0], vocal[2])
     output.parent.mkdir(parents=True,exist_ok=True)
     output.unlink(missing_ok=True)  # in a stage it may be a link to the live package's file
     with wave.open(str(output),'wb') as audio:

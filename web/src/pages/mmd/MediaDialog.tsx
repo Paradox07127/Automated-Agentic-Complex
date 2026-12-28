@@ -1,28 +1,58 @@
-import { useId, useState } from 'react';
+import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import type { MmdMedia } from '../../../../protocol/ui-bridge/motion.mts';
 import type { MmdEntry } from '../../bridge';
-import { Btn, Field } from '../../ui';
-import { GameSeg, Pop } from '../../ui/game';
-import { offsetOf } from './ImportDialog';
+import { Btn } from '../../ui';
+import { Pop } from '../../ui/game';
+import { hasVocal, NONE, offsetOf, soundFault, Tracks, type Sound } from './Tracks';
 import styles from './ImportDialog.module.css';
+
+/** `file` is `mmd.pickMedia`'s; none for what the dance has already. */
+interface Choice { name: string; file?: string }
 
 interface MediaDialogProps {
   entry: MmdEntry;
-  onSave: (media: { bgm: 'pick' | 'none'; bgmStartS: number | null }) => void;
+  onSave: (media: MmdMedia) => void;
   onCancel: () => void;
+  onPick: () => Promise<Required<Choice> | null>;
 }
 
-export function MediaDialog({ entry, onSave, onCancel }: MediaDialogProps) {
-  const { t } = useTranslation(['mmd', 'common', 'features']);
-  const [bgm, setBgm] = useState<'pick' | 'none'>('pick');
-  const [offset, setOffset] = useState('');
-  const offsetId = useId();
-  const n = offsetOf(offset);
-  const bad = bgm === 'pick' && n === undefined;
+const soundOf = ({ bgm, vocal }: MmdEntry): Sound => ({
+  audio: bgm ? '0' : NONE, offset: String(bgm?.offsetS ?? ''), apart: vocal !== null, voice: vocal ? '0' : NONE, voiceOffset: String(vocal?.offsetS ?? ''), volume: vocal?.volume ?? 1,
+});
+
+export function MediaDialog({ entry, onSave, onCancel, onPick }: MediaDialogProps) {
+  const { t } = useTranslation(['mmd', 'common']);
+  const [sound, setSound] = useState(() => soundOf(entry));
+  const [picked, setPicked] = useState<Choice[]>([]);
+  const of = (had: { name: string } | null): Choice[] => [...(had ? [{ name: had.name }] : []), ...picked];
+  const audio = of(entry.bgm), voices = of(entry.vocal);
+  const why = soundFault(sound);
+  const change = (to: Partial<Sound>) => setSound((s) => ({ ...s, ...to }));
+  const pick = async (track: 'audio' | 'voice') => {
+    const file = await onPick();
+    if (file === null) return;
+    setPicked((all) => [...all, file]);
+    change({ [track]: String((track === 'audio' ? audio : voices).length) });
+  };
+  const track = (files: Choice[], at: string, offset: string) => {
+    const { file } = files[Number(at)]!;
+    return { ...(file !== undefined && { file }), offsetS: offsetOf(offset) ?? 0 };
+  };
+  const save = () => {
+    if (sound.audio !== NONE) {
+      onSave({
+        bgm: track(audio, sound.audio, sound.offset),
+        vocal: hasVocal(sound) ? { ...track(voices, sound.voice, sound.voiceOffset), volume: sound.volume } : null,
+      });
+    } else if (entry.bgm) onSave({ bgm: null });
+    else onCancel();
+  };
   return (
     <Pop
       open
       title={t('inspector.changeAudio')}
+      width={540}
       onClose={onCancel}
       keepOnScrim
       actions={
@@ -30,26 +60,14 @@ export function MediaDialog({ entry, onSave, onCancel }: MediaDialogProps) {
           <Btn onClick={onCancel}>
             {t('common:actions.cancel')}
           </Btn>
-          <Btn variant="primary" disabled={bad} disabledReason={t('import.badOffset')} onClick={() => onSave({ bgm, bgmStartS: bgm === 'pick' ? n! : null })}>
-            {t(bgm === 'pick' ? 'media.pickAudio' : 'media.removeAudio')}
+          <Btn variant="primary" disabled={why != null} disabledReason={why ?? undefined} onClick={save}>
+            {t('common:actions.save')}
           </Btn>
         </>
       }
     >
-      <div className={styles.form} data-mmd-media={entry.id}>
-        <GameSeg
-          label={t('import.audio')}
-          value={bgm}
-          options={[
-            { value: 'pick', label: t('media.newAudio') },
-            { value: 'none', label: t('media.noAudio'), disabled: !entry.hasBgm, ...(!entry.hasBgm ? { title: t('media.noBgm') } : {}) },
-          ]}
-          onChange={(v) => setBgm(v as 'pick' | 'none')}
-        />
-        <div className={styles.offset}>
-          <label className={styles.cap} htmlFor={offsetId}>{t('import.offset')}</label>
-          <Field id={offsetId} label={t('import.offset')} size="sm" inputMode="decimal" mono value={offset} placeholder="0" disabled={bgm === 'none'} invalid={bad} suffix={t('import.seconds')} onChange={setOffset} />
-        </div>
+      <div className={styles.media} data-mmd-media={entry.id}>
+        <Tracks sound={sound} audio={audio} voices={voices} onChange={change} onPick={(track) => void pick(track)} />
       </div>
     </Pop>
   );

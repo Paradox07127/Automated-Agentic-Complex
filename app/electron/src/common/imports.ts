@@ -1,5 +1,5 @@
 // The motion, MMD and model imports' rules: which files the panels offer, and the tools' result lines in camelCase.
-import { type MmdImportPlan, type MmdScan, type MmdSong, MOTION_EXTENSIONS } from '../../../../protocol/ui-bridge/motion.mts';
+import { type MmdImportPlan, type MmdMedia, type MmdScan, type MmdSong, MOTION_EXTENSIONS, VOCAL_VOLUME_MAX } from '../../../../protocol/ui-bridge/motion.mts';
 import type { ImportedMotion } from '../../../../web/src/bridge/protocol.ts';
 import { baseName } from '../../../../protocol/ui-bridge/values.mts';
 import { BridgeFailure } from './bridge.ts';
@@ -39,6 +39,7 @@ export function importedDance(o: Json): ImportedMotion {
 export const MMD_SCAN_EXTENSIONS = ['vmd', 'zip', ...BGM_EXTENSIONS];
 
 const isIndex = (v: unknown): v is number => Number.isInteger(v) && (v as number) >= 0;
+const isVolume = (v: unknown) => finite(v) && v >= 0 && v <= VOCAL_VOLUME_MAX;
 const isString = (v: unknown): v is string => typeof v === 'string';
 
 /** dance_tool scan's result line. */
@@ -48,7 +49,7 @@ interface ScannedSong {
   faces: { path: string; name: string; duration_s: number; morphs: number }[];
   cameras: { path: string; name: string; duration_s: number; place_frame: number | null }[];
   audio: { path: string; name: string }[];
-  suggested: { body: number; media: { face: number | null; camera: number | null; audio: number | null; bgm_start_s: number | null }[] };
+  suggested: { body: number; media: { face: number | null; camera: number | null; audio: number | null; vocal: number | null; bgm_start_s: number | null }[] };
 }
 
 export function scannedMmd(line: Json): MmdScan {
@@ -68,7 +69,7 @@ function scannedSong(o: ScannedSong): MmdSong {
 }
 
 /** `mmd.importScan`'s plan against the pending `scan`: one or more distinct songs, of each one or more distinct bodies with
- *  1–64-character titles, distinct faces, a camera and music of the song or none, a finite offset or none; trimmed. Anything else is bad_args. */
+ *  1–64-character titles, distinct faces, a camera and music of the song or none, a finite offset or none, a vocal over the music or none; trimmed. Anything else is bad_args. */
 export function mmdPlanArg(value: unknown, scan: MmdScan): MmdImportPlan {
   const bad = new BridgeFailure('bad_args', 'mmd.importScan');
   if (!isObject(value) || !Array.isArray(value.songs) || value.songs.length === 0) throw bad;
@@ -86,11 +87,26 @@ function songPlan(value: unknown, { songs }: MmdScan, bad: BridgeFailure): MmdIm
     if (!isObject(i) || title === null || !isIndex(i.body) || i.body >= scan.bodies.length || !Array.isArray(i.faces) || new Set(i.faces).size !== i.faces.length
       || !i.faces.every((f) => isIndex(f) && f < scan.faces.length) || !inside(i.camera, scan.cameras) || !inside(i.audio, scan.audio)
       || !(i.bgmStartS === null || finite(i.bgmStartS))) throw bad;
-    return { body: i.body, title, faces: i.faces as number[], camera: i.camera as number | null, audio: i.audio as number | null, bgmStartS: i.bgmStartS as number | null };
+    const { vocal } = i;
+    if (vocal !== null && !(isObject(vocal) && i.audio !== null && isIndex(vocal.audio) && vocal.audio < scan.audio.length
+      && (vocal.offsetS === null || finite(vocal.offsetS)) && isVolume(vocal.volume))) throw bad;
+    return { body: i.body, title, faces: i.faces as number[], camera: i.camera as number | null, audio: i.audio as number | null, bgmStartS: i.bgmStartS as number | null,
+      vocal: vocal as MmdImportPlan['songs'][number]['items'][number]['vocal'] };
   });
   const project = motionTitle(value.project);
   if (new Set(items.map((i) => i.body)).size !== items.length || project === null) throw bad;
   return { song: value.song as number, items, project };
+}
+
+/** `mmd.setMedia`'s change: some of a music and a vocal, each null or some of a file `picked` has, a finite offset and, for the vocal, a volume. */
+export function mmdMediaArg(value: unknown, picked: ReadonlyMap<string, string>): MmdMedia {
+  const known = (v: unknown, keys: readonly string[]): v is Json => isObject(v) && Object.keys(v).length > 0 && Object.keys(v).every((k) => keys.includes(k));
+  const track = (v: unknown, keys: readonly string[]) => v === undefined || v === null || known(v, keys)
+    && (v.file === undefined || picked.has(v.file as string)) && (v.offsetS === undefined || finite(v.offsetS)) && (v.volume === undefined || isVolume(v.volume));
+  if (!known(value, ['bgm', 'vocal']) || !track(value.bgm, ['file', 'offsetS']) || !track(value.vocal, ['file', 'offsetS', 'volume'])) {
+    throw new BridgeFailure('bad_args', 'mmd.setMedia');
+  }
+  return value as MmdMedia;
 }
 
 /** The files that open `character.import` when dropped on her, and those the first-run guide's panel offers. What a file holds is model_tool inspect's to say. */

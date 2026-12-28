@@ -4,15 +4,14 @@ from difflib import SequenceMatcher
 import os
 from pathlib import Path
 import re
-import unicodedata
 
-from motion.zip_import import Failure, extract, fail, near, song, sort, walk
+from motion.zip_import import TRACK_WORDS, Failure, extract, fail, near, song, sort, spelled, track, walk
 
 TITLE = 64
 # Dancers of one song fill a folder up to here; more files that share no name are as many songs.
 DANCERS = 8
 # What a file's name says of its kind, not of its song.
-KIND_WORDS = re.compile(r"motion|dance|camera|cam|audio|music|inst|bgm|lipsync|lip|full|モーション|カメラワーク|カメラ|かめら|リップシンク|リップ|表情|配布用|配布|音源|动作|镜头|音乐|表情|口型|\W|_")
+KIND_WORDS = re.compile(r"motion|dance|camera|cam|audio|music|bgm|lipsync|lip|full|モーション|カメラワーク|カメラ|かめら|リップシンク|リップ|表情|配布用|配布|音源|动作|镜头|音乐|表情|口型|\W|_")
 
 
 @dataclass
@@ -36,7 +35,7 @@ class Song:
 
 def alike(a, b):
     """Whether two file names speak of one song: their longest common part is at least half of the shorter name."""
-    a, b = (KIND_WORDS.sub("", unicodedata.normalize("NFKC", name).casefold()) for name in (a, b))
+    a, b = (KIND_WORDS.sub("", TRACK_WORDS.sub("", spelled(name))) for name in (a, b))
     if not a or not b: return False
     size = SequenceMatcher(None, a, b, autojunk=False).find_longest_match().size
     return a == b or size >= (3 if a.isascii() or b.isascii() else 2) and size * 2 >= min(len(a), len(b))
@@ -62,7 +61,9 @@ def cluster(items, title):
     """The songs among the files of one folder; title None for files picked by hand."""
     bodies, media = [i for i in items if i["kind"] == "body"], [i for i in items if i["kind"] != "body"]
     groups = []
-    music = {b["path"]: {i["path"] for i in media if i["kind"] == "audio" and alike(stem(i), stem(b))} for b in bodies}
+    # A vocal is one dancer's, not music that tells songs apart.
+    tunes = {i["path"] for i in media if i["kind"] == "audio" and track(i) != "vocal"}
+    music = {b["path"]: {i["path"] for i in media if i["path"] in tunes and alike(stem(i), stem(b))} for b in bodies}
     def one_song(a, b):
         if alike(stem(a), stem(b)): return True
         own = music[a["path"]], music[b["path"]]
@@ -73,7 +74,7 @@ def cluster(items, title):
     songs = [Song(stem(min(g, key=lambda b: b["name"])), g) for g in groups]
     give(songs, media)
     # A folder is one song unless its files say otherwise: each with music of its own name, or too many for one.
-    scored = len({i["path"] for s in songs for i in media if i["kind"] == "audio" and i["path"] in s.preferred})
+    scored = len({i["path"] for s in songs for i in media if i["path"] in tunes and i["path"] in s.preferred})
     if len(songs) == 1 or title is not None and scored < 2 and len(songs) <= DANCERS:
         return [Song(title or songs[0].title, items)]
     return songs
