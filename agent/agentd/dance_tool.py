@@ -27,6 +27,7 @@ import time
 AGENTD = Path(__file__).resolve().parent
 sys.path.insert(0, str(AGENTD))  # -I leaves the script's folder off the path
 from character_library import DAMAGE, LAST, UNDO_S, Library, PackageError, need_space, read_json, write_json
+from fsutil import replace
 from infra.platform import lower_priority, plain_path
 from motion.mmd_songs import scan
 from motion.zip_import import AUDIO, Failure, fail, placed
@@ -288,7 +289,7 @@ def baked(library, package, action, limit, keeping=(), progress=lambda stage, fr
                 song.mkdir(exist_ok=True)
                 # Her package before this one, or why the last bake failed.
                 for old in song.glob(package.id + "@*"): drop(old)
-                if (Path(temporary) / "music.wav").is_file(): os.replace(Path(temporary) / "music.wav", music)
+                if (Path(temporary) / "music.wav").is_file(): replace(Path(temporary) / "music.wav", music)
                 os.rename(made, folder); os.utime(song)
     if not fresh: return baked(library, package, action, limit, keeping, progress)
     progress("music", 1)
@@ -378,7 +379,7 @@ def offset(args):
                 music = Path(temporary) / "music.wav"
                 try: content_module("import_vmd").prepare_music(unpacked(library, entry, "bgm", Path(temporary)), music, args.bgm_start, read_json(made)["length"])
                 except ValueError as error: source_failure(error, "music_unreadable")
-                os.replace(music, song / "music.wav")
+                replace(music, song / "music.wav")
         entry["bgm"]["offset_s"] = args.bgm_start; save(library, doc)
     return dict(ok=True, id=args.action)
 

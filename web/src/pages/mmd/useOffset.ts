@@ -28,11 +28,12 @@ export function useOffset(id: string | undefined, saved: number | null, shift: (
     pending.current = null;
     clearTimeout(p.timer);
     const failed = (reason: string) => toast(i18next.t('mmd:inspector.offsetFailed', { reason }), { severity: 'danger' });
-    return (saves.current = saves.current
+    const mine: Promise<unknown> = (saves.current = saves.current
       .then(() => getBridge().mmd.setOffset(p.id, p.at))
       .then((r) => r.ok || failed(motionImportReason(r.reason, r.detail)), (e: unknown) => failed(shellReason(e)))
       .then(onSaved)
-      .then(() => pending.current === null && setOwn(null)));
+      .then(() => pending.current === null && saves.current === mine && setOwn(null)));
+    return mine;
   };
   // Another dance, or leaving the page.
   useEffect(() => () => void save(), [id]);

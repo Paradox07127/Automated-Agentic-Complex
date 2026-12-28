@@ -103,6 +103,17 @@ describe('舞蹈 page', () => {
     await waitFor(() => expect(offset).toHaveBeenCalledWith('mmd_a', 0.1));
     expect(offset).toHaveBeenCalledTimes(1);
 
+    // A save that ends while a later one still waits must not bring back the place before both.
+    const saves: ((r: { ok: true }) => void)[] = [];
+    offset.mockImplementation(() => new Promise((done) => void saves.push(done)));
+    for (const calls of [2, 3]) {
+      await act(async () => void fireEvent.keyDown(field, { key: 'ArrowUp' }));
+      await new Promise((r) => setTimeout(r, 450));
+      if (calls === 2) expect(offset).toHaveBeenCalledTimes(2);
+    }
+    await act(async () => saves[0]!({ ok: true }));
+    expect(Number(field.getAttribute('aria-valuenow'))).toBeCloseTo(0.1);
+
     const speed = screen.getAllByRole('slider', { name: '播放速度' })[0]!;
     await act(async () => void fireEvent.keyDown(speed, { key: 'ArrowLeft' }));
     expect(control).toHaveBeenLastCalledWith({ op: 'rate', rate: 0.95 });
