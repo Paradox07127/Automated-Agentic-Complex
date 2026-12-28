@@ -3,6 +3,7 @@
 mmd-library/
   index.json                      the songs, and those deleted
   sources/                        each song's files once: the VMDs gzipped, the music as it came
+  fits/                           how each character's helper bones follow her body, learnt again when it is gone
   cache/<song>/music.wav          what the renderers read (hc_dance.h); any song's folder can go and is made again when it is played
   cache/<song>/<character>@<ms>.<BAKE>/  her bake, <ms> the time of her package file; failed.json there says why there is none
 
@@ -38,7 +39,7 @@ SCHEMA = "endfield-mmd-library/v2"
 INPUTS = ("source", "morph", "camera")
 FIELDS = {"id", "title", "duration_s", "created_at", "removed_at", *INPUTS, "bgm", "foot_lock", "has_face", "project"}
 BAKE_STAGES = (("read", .05), ("sample", .05), ("retarget", .6), ("write", .2), ("music", .1))
-BAKE = 5  # add 1 when a dance bakes to something else, and every song is made again when it is next played
+BAKE = 6  # add 1 here and in dances.ts when a dance bakes to something else, and every song is made again when it is next played
 READERS = 4  # files read, checked and packed at the same time
 STALE_S = 3600  # a folder a bake left that long ago is of one that was killed
 BINS = 600
@@ -268,7 +269,7 @@ def baked(library, package, action, limit, keeping=(), progress=lambda stage, fr
         try:
             files = {key: unpacked(library, entry, key, scratch) for key in (*INPUTS, "bgm")}
             progress("read", 1)
-            try: dance = vmd.bake_dance(package, made, action, files["source"], files["morph"], files["camera"], entry["foot_lock"], progress)
+            try: dance = vmd.bake_dance(package, made, action, files["source"], files["morph"], files["camera"], entry["foot_lock"], progress, fits=folder_of(library) / "fits")
             except KeyError as error: fail("missing_bones", "%s's rig cannot take MMD motion: %r" % (package.id, error))
             except ValueError as error: source_failure(error)
             music = song / "music.wav"

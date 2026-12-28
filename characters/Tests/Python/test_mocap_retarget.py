@@ -1,6 +1,7 @@
 """Unit tests for characters/agentic_complex_build/mocap_retarget.py."""
 import io
 import json
+import os
 from pathlib import Path
 import sys
 import tempfile
@@ -40,7 +41,7 @@ def seed_secondary(package, cache_dir):
     """An empty secondary_fit model in cache_dir: the fixture's clip has no keys to fit one from."""
     Path(cache_dir).mkdir(parents=True, exist_ok=True)
     secondary_fit.save(dict(groups=[], envelope={}, fingers=dict(default={})),
-                       Path(cache_dir) / (secondary_fit.cache_stem(package) + '.secondary-v2.npz'))
+                       Path(cache_dir) / (secondary_fit.cache_stem(package) + '.secondary-v3.npz'))
 
 
 def _synthetic_mhr70(frames=6):
@@ -126,13 +127,18 @@ class MocapRetargetTests(unittest.TestCase):
     def test_a_new_cache_replaces_every_older_kind_of_the_same_character_only(self):
         old = [self.cache / (self.pkg.id + '@0.9.0' + suffix) for suffix in ('.secondary.json', '.reference.json')]
         other = [self.cache / ('someone@0.9.0' + suffix) for suffix in ('.secondary.json', '.reference.json')]
+        other.append(self.cache / (self.pkg.id + '@0.9.0.secondary-v3.npz.x1.tmp'))  # another process is writing it
         for path in old + other: path.write_text('{}', encoding='utf-8')
         for path in self.cache.glob(secondary_fit.cache_stem(self.pkg) + '*'): path.unlink()
         with mock.patch.multiple(secondary_fit, dataset=lambda root: None, fit_data=lambda data: dict(groups=[])):
             secondary_fit.load(self.pkg, self.cache)
         self.assertFalse([path for path in old if path.exists()])
         self.assertTrue(all(path.exists() for path in other))
-        self.assertEqual(len(list(self.cache.iterdir())), 3)
+        self.assertEqual(len(list(self.cache.iterdir())), 4)
+        other[-1].unlink()
+        os.utime(self.pkg.path, ns=(1, 1))  # another build under the same name
+        with mock.patch.object(secondary_fit, 'dataset', side_effect=AssertionError('fitted again')), self.assertRaisesRegex(AssertionError, 'fitted again'):
+            secondary_fit.load(self.pkg, self.cache)
 
     def test_what_the_user_adds_to_her_package_fits_no_new_model(self):
         with mock.patch.object(secondary_fit, 'dataset', side_effect=AssertionError('fitted again')):

@@ -168,8 +168,28 @@ def _s3_pchip_quat_derivatives(q_track, sample_rate):
     return 0.5 * qmul(pure, q_track)
 
 
+# How far a pose between the kept keys may be from the baked one: radians, metres.
+KEY_TURN, KEY_MOVE = math.radians(.05), 5e-5
+
+
+def kept_keys(values, slopes, sample_rate, tolerance):
+    """The frames whose keys give values (F,C) back at every frame within tolerance (the length of the difference) on the Hermite
+    curve through them with slopes (F,C) per second: spans of 64 frames, halved where they stray."""
+    import numpy as np
+    last = len(values)-1; keep = np.unique(np.r_[0:last:64, last])
+    while True:
+        at = np.clip(np.searchsorted(keep, np.arange(last+1), 'right')-1, 0, len(keep)-2)
+        a, b = keep[at], keep[at+1]; h = (b-a)[:, None]/sample_rate; x = ((np.arange(last+1)-a)/(b-a))[:, None]
+        curve = ((2*x**3-3*x**2+1)*values[a]+(x**3-2*x**2+x)*h*slopes[a]+(3*x**2-2*x**3)*values[b]+(x**3-x**2)*h*slopes[b])
+        stray = np.maximum.reduceat(np.linalg.norm(curve-values, axis=1), keep[:-1]) > tolerance
+        middles = ((keep[:-1]+keep[1:])//2)[stray & (np.diff(keep) > 1)]
+        if not len(middles): return keep
+        keep = np.union1d(keep, middles)
+
+
 def encode_clip(rig_doc, name, q, t, sample_rate, provenance, tangent_mode='linear'):
-    """q is made sign-continuous and normalised in place; 'pchip' emits C1 monotone Hermite tangents, 'linear' secants."""
+    """q is made sign-continuous and normalised in place; 'pchip' emits C1 monotone Hermite tangents on the keys kept_keys picks,
+    'linear' secants on every frame."""
     import numpy as np
     frames, nodes = q.shape[:2]; need(frames >= 2 and nodes == len(rig_doc['nodes']), 'invalid_bake_shape')
     need(np.isfinite(q).all() and np.isfinite(t).all(), 'nonfinite_bake')
@@ -180,32 +200,30 @@ def encode_clip(rig_doc, name, q, t, sample_rate, provenance, tangent_mode='line
     from .keys_v2 import KEY
     from .mmd.morph import pchip_slopes
     times = np.arange(frames)/sample_rate
-    records = np.empty(frames, dtype=KEY)
-    records['t'] = times
-    records['wi'] = records['wo'] = 1/3
-    records['m'] = 0
     keys = bytearray(b'EFKEY001'); curves = []
     for i, node in enumerate(rig_doc['nodes']):
         for attribute, data in [('position', t[:, i]), ('rotation', q[:, i])]:
             if np.max(np.abs(data - np.asarray(node[attribute]))) < 1e-7: continue
-            dq_dt = (_s3_pchip_quat_derivatives(data, sample_rate)
-                     if tangent_mode == 'pchip' and attribute == 'rotation'
-                     else None)
+            at = slice(None)
+            if tangent_mode == 'pchip':
+                turns = attribute == 'rotation'
+                slopes = _s3_pchip_quat_derivatives(data, sample_rate) if turns else np.stack([pchip_slopes(times, v) for v in data.T], 1)
+                # A unit quaternion's difference is half the angle.
+                at = kept_keys(data, slopes, sample_rate, KEY_TURN/2 if turns else KEY_MOVE)
             for component in range(data.shape[1]):
                 values = data[:, component]
-                ts, vs = (times[:1], values[:1]) if np.max(np.abs(values-values[0])) < 1e-8 else (times, values)
+                ts, vs = (times[:1], values[:1]) if np.max(np.abs(values-values[0])) < 1e-8 else (times[at], values[at])
                 offset = len(keys)
-                batch = records[:len(ts)]
+                batch = np.zeros(len(ts), dtype=KEY)
+                batch['t'] = ts
+                batch['wi'] = batch['wo'] = 1/3
                 with np.errstate(over='raise'):
                     batch['v'] = vs
                     if tangent_mode == 'pchip':
-                        d = (dq_dt[:, component] if dq_dt is not None and len(ts) >= 2
-                             else pchip_slopes(ts, vs))
-                        batch['i'] = batch['o'] = d
+                        batch['i'] = batch['o'] = slopes[at, component] if len(ts) > 1 else 0
                     else:
                         batch['i'][0] = batch['o'][-1] = 0
-                        slopes = np.diff(vs)/np.diff(ts)
-                        batch['i'][1:] = batch['o'][:-1] = slopes
+                        batch['i'][1:] = batch['o'][:-1] = np.diff(vs)/np.diff(ts)
                 keys.extend(memoryview(batch).cast('B'))
                 curves.append(dict(node=i, attribute=attribute, component=component, offset=offset,
                                    count=len(ts), stride=28, pre_wrap=1, post_wrap=1))
@@ -457,16 +475,17 @@ def taken_names(package):
     return {name.casefold() for name in names}
 
 
-def bake_dance(package, folder, action, body, morph=None, camera=None, foot_ik=True, progress=None):
+def bake_dance(package, folder, action, body, morph=None, camera=None, foot_ik=True, progress=None, *, fits):
     """Writes into folder what the renderers play of the VMD dance action on package's rig, but its music (hc_dance.h): body.json,
     body.keys, face.json and camera.json. Returns its dance.json, `report` for the dance page beside what they read; progress(stage,
-    fraction) is told sample, retarget and write."""
+    fraction) is told sample, retarget and write. fits: the folder secondary_fit keeps its models in."""
     import numpy as np
     from .mmd.io import Vmd, last_frame
     from .mmd.skeleton import MmdSkeleton
     from .mmd.native_rig import NativeRig, package_humanoid
     from .mmd.rig_math import Retarget
     from .mmd.retarget import VmdToNative
+    from . import secondary_fit
     progress = progress or (lambda stage, fraction: None)
     progress('sample', 0)
     clip='imported_vmd_'+action.removeprefix('mmd_'); clip_name(clip)
@@ -481,6 +500,11 @@ def bake_dance(package, folder, action, body, morph=None, camera=None, foot_ik=T
     rig_doc,rig_package=package_rig(package); humanoid=package_humanoid(package); rig=NativeRig(rig_doc,humanoid)
     conv=VmdToNative(rig,Retarget,sk); bake=conv.bake(ev,foot_ik=foot_ik,progress=lambda fraction:progress('retarget',fraction))
     q,t=rig.unity_pose(bake['Q'],bake['T'])
+    own={rig.nodes[j]['name'] for j in conv.twist_nodes}
+    try: follows=secondary_fit.load(package,fits)
+    except ValueError as error:
+        if str(error)!='too_few_clips': raise  # she has too few clips to learn from, and dances with these bones at rest
+    else: q,t=secondary_fit.follow(follows,rig_doc,q,t,own)
     progress('write', 0)
     provenance=dict(source_model='authored-standard-control-reference-v1',source_start_seconds=0.0,foot_ik=foot_ik,
                     rig_package=rig_package,coordinate_boundary='MMD mirrorZ -> calibrated RH -> Unity mirrorX')
@@ -492,7 +516,7 @@ def bake_dance(package, folder, action, body, morph=None, camera=None, foot_ik=T
         from .mmd import camera as mmd_camera
         sampled=mmd_camera.sample(camera_vmd.cameras,frames)
         source_origin=conv.origin(conv.src.positions(ev['wp'][:1],ev['wq'][:1])[0,conv.ret.si['Hips']])
-        to_rig=dict(scale=float(conv.ret.scale),basis=conv.C.tolist(),source_origin=source_origin.tolist(),
+        to_rig=dict(scale=float(conv.ret.scale),basis=conv.level.tolist(),source_origin=source_origin.tolist(),
                     rig_origin=conv.rig.rest[conv.rig.hips,:3,3].tolist(),unity_mirror='x')
         document=mmd_camera.document(clip,sampled,to_rig); report['cuts']=document['cuts']
         write_json(folder/'camera.json',document)

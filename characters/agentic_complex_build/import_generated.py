@@ -4,11 +4,10 @@ from character_library import need
 from . import style_retarget
 from .mmd import rotation
 from .mmd.retarget import SIDES
-from .mmd.rig_math import Retarget, bone, spread_twists, swing, swings, twists, unit, units
+from .mmd.rig_math import Retarget, bone, contact_intervals, spread_twists, swing, swings, twists, unit, units
 
 KIND = 'generated-soma-retargeted-linear-samples'
 DEFAULT_MODEL = 'ARDY-SOMA-RP-30FPS-KimodoRep-Horizon60'
-LOCK_FRAMES = 3   # shortest contact run that locks an ankle
 BLEND_FRAMES = 3  # frames before and after a lock blended with the free trajectory
 FPS = 30
 HOVER_S = 1.2  # a jump keeps her off the ground for less
@@ -47,17 +46,6 @@ def read_motion(path, slot, joints):
     xyz, rot = xyz[slot].astype(float), rot[slot].astype(float)
     need(np.isfinite(xyz).all() and np.isfinite(rot).all(), 'nonfinite_motion')
     return xyz, rot, contacts[slot] > .5
-
-
-def contact_intervals(column):
-    """Inclusive (first, last) frames of each contact run at least LOCK_FRAMES long."""
-    runs, start = [], None
-    for f, down in enumerate(list(column)+[False]):
-        if down and start is None: start = f
-        if not down and start is not None:
-            if f-start >= LOCK_FRAMES: runs.append((start, f-1))
-            start = None
-    return runs
 
 
 def lock_schedule(intervals, frames):

@@ -87,6 +87,16 @@ def spread_twists(rig,twist,q):
         tau=twist_angle(rotation.compose(q[...,E,:],rotation.inv(rig.q0[E])),u)
         if tau.ndim and len(tau)>1:tau=np.unwrap(tau,axis=0)
         spread_roll(nodes,shares,tau,q)
+LOCK_FRAMES = 3   # shortest contact run that locks an ankle
+def contact_intervals(column):
+    """Inclusive (first, last) frames of each contact run at least LOCK_FRAMES long."""
+    runs, start = [], None
+    for f, down in enumerate(list(column)+[False]):
+        if down and start is None: start = f
+        if not down and start is not None:
+            if f-start >= LOCK_FRAMES: runs.append((start, f-1))
+            start = None
+    return runs
 class Rig:
     """Rig math over nodes, parent, order, t0, q0, s, uniform, rest, restR, ids, humanoid and hips, which a subclass sets."""
     def chain(self,j):

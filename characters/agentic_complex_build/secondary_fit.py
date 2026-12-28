@@ -4,6 +4,7 @@ Generated motion drives only the body bones. Corrective and twist bones take a n
 (Nadaraya-Watson) of their poses in the character's own clip samples, weighted by the distance of the local rotation vectors
 (relative to rest) of their driver body bones, so every output is a convex combination of poses the character took; fingers
 get the mean relaxed hand pose. Quaternions are Unity xyzw."""
+from concurrent.futures import ThreadPoolExecutor
 import json
 import os
 from pathlib import Path
@@ -26,6 +27,7 @@ BODY = ('spine', 'chest', 'upperChest', 'neck', 'head') + tuple(
     bone(side, part) for side in 'LR'
     for part in ('Shoulder', 'UpperArm', 'LowerArm', 'Hand', 'UpperLeg', 'LowerLeg', 'Foot', 'Toes'))
 CORRECTIVE = re.compile(r'^corrective_|_t[yz]_(plus|minus)$|_bend_jnt$')
+TWIST = re.compile(r'Twist|_SP_twist_\d+$')
 FINGERS = {side: tuple(bone(side, digit+segment) for digit, segments in DIGITS for segment in segments) for side in 'LR'}
 # Clips whose secondary bones are not the character's own animation.
 FOREIGN = ('shared-biped-retarget', 'immutable-source-time-window', *sorted(IMPORTED_KINDS), *sorted(GENERATED_KINDS))
@@ -35,6 +37,7 @@ BANDWIDTH = 0.2  # radians: the narrowest kernel; a query farther from every sam
 MAX_SAMPLES = 4000  # kept training rows per driver set
 MAX_HELD_OUT = 1000  # held-out rows that pick a bone's driver set
 FRAME_BLOCK = 256  # frames apply blends at once: the kernel holds (frames, samples, bones) arrays
+BLOCKS_AT_ONCE = 4
 MIN_VARIANCE = 1e-8
 LIVE_STRIDE = 4  # Live reads every fourth sample: the same poses within a few degrees, in a quarter of the time
 
@@ -65,7 +68,7 @@ def roles(rig_doc, humanoid=None, pelvis=None):
     for n in names:
         if CORRECTIVE.search(n):
             kinds[n] = 'corrective'
-        elif 'Twist' in n or n in twists:
+        elif TWIST.search(n) or n in twists:
             kinds[n] = 'twist'
         elif n in joints['L'] or n in joints['R']:
             kinds[n] = 'finger'
@@ -272,7 +275,7 @@ def apply(model, rig_doc, q, t):
             clamped = np.clip(query, low, high)
             near = np.maximum((clamped*clamped).sum(1)[:, None]+(x*x).sum(1)[None]-2*clamped@x.T, 0).min(1)
             return weights(x, query, low, high), near, penalty[frames][:, swap].sum(1)
-        for s in range(0, len(q), FRAME_BLOCK):
+        def fill(s):
             block = np.arange(s, min(s+FRAME_BLOCK, len(q)))
             w, near, _ = kernel(block, np.zeros(len(group['drivers']), bool))
             # A combination of candidates mixes in by exp(-its penalties - its nearest sample's extra squared distance on the
@@ -303,6 +306,8 @@ def apply(model, rig_doc, q, t):
                     share[rows] += m
                 w /= share[:, None]
             position[block], turn[block] = _blend(w, samples_t, samples_r)
+        with ThreadPoolExecutor(BLOCKS_AT_ONCE) as pool:
+            list(pool.map(fill, range(0, len(q), FRAME_BLOCK)))
         # Near half a turn of a limb the kernel's heaviest sample changes from one frame to the next: a mean with the neighbours spreads that jump.
         mid = turn[1:-1]
         near = lambda r: np.where((r*mid).sum(-1, keepdims=True) < 0, -r, r)
@@ -352,6 +357,19 @@ class Live:
             q[g['bones']] = qmul(self.q0[g['bones']], turn/np.linalg.norm(turn, axis=-1, keepdims=True))
 
 
+def follow(model, rig_doc, q, t, own):
+    """apply for a pose with fingers and the twist bones `own` of its own, which stay."""
+    groups = [g for g in model['groups'] if not own.issuperset(g['bones'])]
+    moved = [n for g in groups for n in g['bones'] if n not in own]
+    if not moved:
+        return q, t
+    got_q, got_t = apply(dict(model, groups=groups), rig_doc, q, t)
+    index = [node_names(rig_doc).index(n) for n in moved]
+    q, t = q.copy(), t.copy()
+    q[:, index], t[:, index] = got_q[:, index], got_t[:, index]
+    return q, t
+
+
 GROUP_ARRAYS = ('x', 'low', 'high', 't', 'r')
 
 
@@ -371,20 +389,20 @@ def save(model, path):
 
 
 def cache_stem(package):
-    """The name of package's cache files. The installed file's stem tells a replaced build of the same version apart; what the
-    user adds to her package holds no clip the fit reads."""
-    return f'{package.id}@{package.version}+{package.path.stem}'
+    """The name of package's cache files. The installed file's stem and time tell a replaced build of the same version apart; what
+    the user adds to her package holds no clip the fit reads."""
+    return f'{package.id}@{package.version}+{package.path.stem}+{package.path.stat().st_mtime_ns // 1_000_000}'
 
 
 def load(package, cache_dir):
     """package's model, cached in cache_dir; fitting a new one removes the character's other caches."""
     cache = Path(cache_dir)
-    path = cache/(cache_stem(package)+'.secondary-v2.npz')
+    path = cache/(cache_stem(package)+'.secondary-v3.npz')
     if not path.exists():
         cache.mkdir(parents=True, exist_ok=True)
         save(fit_data(dataset(package.root)), path)
         for old in cache.glob(package.id+'@*'):
-            if old != path:
+            if old != path and old.suffix != '.tmp':  # another process may be writing its own
                 old.unlink(missing_ok=True)
     with np.load(path, allow_pickle=False) as data:
         model = json.loads(str(data['structure']))

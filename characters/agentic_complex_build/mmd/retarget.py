@@ -14,7 +14,7 @@ hand and finger joints use a full frame (segment direction + index-to-little axi
 """
 import numpy as np
 from . import rotation
-from .rig_math import TWIST_SHARES, basis, bone, spread_roll, twist_angle, units
+from .rig_math import TWIST_SHARES, basis, bone, contact_intervals, spread_roll, twist_angle, units
 from .rotation import qconj, qmul
 from .skeleton import qpow, qrot
 
@@ -26,6 +26,11 @@ LEG = [('Leg', '足'), ('Shin', 'ひざ'), ('Foot', '足首'), ('ToeBase', 'つ�
 # Roll source (MMD twist bone, or None = the VoiceA segment child's roll relative to the segment, from bind) and the MMD bone
 # its roll axis points to, then the rig_math.TWIST_SHARES row.
 TWISTS = [('腕捩', 'ひじ') + TWIST_SHARES[0], (None, '手首') + TWIST_SHARES[1]]
+
+FPS = 30
+# A foot stands while its ankle moves slower than this (m/s) with the ankle or the toes nearer the floor than this (m) in her size.
+STANDS_SPEED, STANDS_HEIGHT = .25, .04
+LET_GO_FRAMES = 6  # frames a lifted foot takes back to the free pose
 
 
 class MmdSource:
@@ -98,13 +103,31 @@ def mmd_child_dir(sk, m):
     return sk.rest[kids[0]] - sk.rest[m] if kids else sk.rest[m] - sk.rest[sk.parent[m]]
 
 
+def held_offsets(drift, stands):
+    """(frames, offsets): how far each held frame's ankle goes from its place in the free pose. drift (F,3): from there to the
+    source's. In a stand it goes from where it is at the first frame as the source's does; lifted, it is back in the free pose after
+    LET_GO_FRAMES."""
+    off, held = np.zeros_like(drift), np.zeros(len(drift), bool)
+    for first, last in stands:
+        # A stand that begins before the last one let go starts from there.
+        off[first:last+1] = off[first] + drift[first:last+1] - drift[first]
+        after = slice(last+1, last+1+LET_GO_FRAMES)
+        u = np.arange(1, len(drift[after])+1)[:, None] / LET_GO_FRAMES
+        off[after] = off[last] * (1 - u*u*(3-2*u))
+        held[first:after.stop] = True
+    frames = np.flatnonzero(held)
+    return frames, off[frames]
+
+
 class VmdToNative:
     def __init__(self, rig, Retarget, sk):
         self.rig = rig
         self.src = MmdSource(sk, rig)
         self.ret = Retarget(rig, self.src.skeleton())
         r, C, b = rig, self.ret.C, sk.idx
-        self.C = C
+        # C takes the source's torso line to hers, which can lean; what moves over the floor takes only its heading.
+        ahead = units(C[:, 2] * [1, 0, 1]); up = np.array([0., 1., 0.])
+        self.level = np.stack([np.cross(up, ahead), up, ahead], 1)
         self.ret.cal[r.hips] = r.restR[r.hips]
         self.fingers = []  # (VoiceA node, MMD bone, cal)
         ids = r.humanoid
@@ -130,6 +153,7 @@ class VmdToNative:
                     self.fingers.append((p, m, G @ r.restR[p]))
         self.leg = {side: tuple(ids[bone(side, x)] for x in ['UpperLeg', 'LowerLeg', 'Foot', 'Toes']) for side in 'LR'}
         self.src_ankle = {'L': b['左足首'], 'R': b['右足首']}
+        self.src_toe = {'L': b['左つま先'], 'R': b['右つま先']}
         # (MMD twist bone or None, roll axis (MMD rest frame, or the VoiceA segment's frame for None), VoiceA segment
         # child, [(VoiceA node, roll axis in its parent's frame)], shares)
         self.twist = []
@@ -141,6 +165,20 @@ class VmdToNative:
                 js = [ids[bone(side, n)] for n in nodes if bone(side, n) in ids]
                 self.twist.append((None if mmd is None else b[s + mmd], u, E,
                                    [(j, r.restR[r.parent[j]].T @ axis) for j in js], shares))
+
+    def standing(self, wp, side):
+        """The source ankle's path in her size (F,3), and the frames (first, last) of each stand of the foot."""
+        joints = [self.src_ankle[side], self.src_toe[side]]
+        path = wp[:, joints[0]] @ (self.ret.scale * self.level).T
+        step = np.linalg.norm(np.diff(path, axis=0), axis=1) * FPS
+        slow = np.maximum(np.r_[0, step], np.r_[step, 0]) < STANDS_SPEED
+        height = ((wp[:, joints, 1] - self.src.sk.rest[joints, 1]) * self.ret.scale).min(1)
+        return path, contact_intervals(slow & (height < STANDS_HEIGHT))
+
+    @property
+    def twist_nodes(self):
+        """The nodes that take the VMD's own twist."""
+        return [j for _, _, _, nodes, _ in self.twist for j, _ in nodes]
 
     def spread_twists(self, q, lq):
         """Roll each twist node by its share of the segment roll, unwrapped over the whole dance."""
@@ -155,7 +193,7 @@ class VmdToNative:
 
     def bake(self, ev, foot_ik=False, progress=None):
         """{'Q': (F,N,4), 'T': (F,N,3)} of MmdSkeleton.evaluate_vmd's output. Progress advances by joint, ending at 1."""
-        r, ret, C = self.rig, self.ret, self.C
+        r, ret, C = self.rig, self.ret, self.ret.C
         wp, Rm = ev['wp'], ev['R']
         hips = (wp[:, self.src.legs[0]] + wp[:, self.src.legs[1]]) / 2
         srcR = self.src.rotations(ev)
@@ -175,17 +213,26 @@ class VmdToNative:
                     progress(i / total)
 
         world = {}
-        q, t = ret.pose(hips, self.origin(hips[0]), joints(), world)
+        origin = self.origin(hips[0])
+        q, t = ret.pose(origin + (hips - origin) @ self.level.T @ C, origin, joints(), world)
         if foot_ik:
             for i, side in enumerate('LR', 1):
                 th, ca, fo, to = self.leg[side]
-                a = self.src_ankle[side]
                 ankle = world[fo][:, :3, 3]
-                goal = ankle[0] + (wp[:, a] - wp[0, a]) @ (ret.scale * C).T
-                fwd = world[to][:, :3, 3] - ankle
+                path, stands = self.standing(wp, side)
+                frames, off = held_offsets(path - ankle, stands)
+                w = {j: world[j][frames] for j in (r.parent[th], th, ca, fo)}
+                hip = w[th][:, :3, 3]
+                line, knee = units(ankle[frames] - hip), w[ca][:, :3, 3] - hip
+                fwd = world[to][frames, :3, 3] - ankle[frames]
                 fwd[:, 1] = 0
-                hint = (world[ca][:, :3, 3] - world[th][:, :3, 3]) + .05 * units(fwd)
-                r.solve_limb(q, slice(None), (th, ca, fo), world, goal, r.rotations(world[fo]), hint)
+                # The free pose's bend off its own hip-ankle line: a goal beside the free ankle keeps the knee's side. Only a leg
+                # too straight to tell its side bends towards the toes, by as much as its ankle is moved.
+                bend = knee - np.sum(knee * line, 1, keepdims=True) * line
+                u = np.clip((np.linalg.norm(bend, axis=1, keepdims=True) - .01) / .09, 0, 1)
+                moved = np.minimum(np.linalg.norm(off, axis=1, keepdims=True) / .005, 1)
+                hint = bend + .05 * units(fwd) * (1 - u*u*(3-2*u)) * moved
+                r.solve_limb(q, frames, (th, ca, fo), w, ankle[frames] + off, r.rotations(w[fo]), hint)
                 if progress is not None:
                     progress((len(order) + i) / total)
         self.spread_twists(q, ev['lq'])

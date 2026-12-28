@@ -135,6 +135,16 @@ class GeneratedImportTests(unittest.TestCase):
         low,high=truth[:,:3].min(0),truth[:,:3].max(0)
         self.assertTrue(np.all((t[:,j]>=low-1e-6)&(t[:,j]<=high+1e-6)),t[:,j])
         self.assertLessEqual(rotation_angles(q[:,j],rest_q).max(),rotation_angles(truth[:,3:7],rest_q).max()+1e-4)
+    def testADanceKeepsItsOwnTwistAndFingers(self):
+        data=self.secondary_data();model=secondary_fit.fit_data(data);model['fingers']=dict(default={'Bip001_R_Finger1':[0,0,1,0]})
+        q,t=self.forearm_pose(np.array([[.6,.6,0]]*3));twist=self.rig.ids['Bip001_R_ForeTwist'];finger=self.rig.ids['Bip001_R_Finger1']
+        got,_=secondary_fit.follow(model,self.doc,q,t,own=set())
+        self.assertGreater(rotation_angles(got[:,twist],q[0,twist]).min(),.2);np.testing.assert_array_equal(got[:,finger],q[:,finger])
+        kept,_=secondary_fit.follow(model,self.doc,q,t,own={'Bip001_R_ForeTwist'});np.testing.assert_array_equal(kept[:,twist],q[:,twist])
+    def testTwistBonesAreKnownInEitherNaming(self):
+        doc=dict(nodes=[*self.doc['nodes'],*(dict(self.doc['nodes'][-1],path='Bip001/'+n) for n in ('Bip001_L_Calf_SP_twist_1','Magica Capsule Collider (Bip001_L_Thigh_SP_twist_1)'))])
+        kinds=secondary_fit.roles(doc,humanoid_map(self.doc))[1]
+        self.assertEqual(kinds['Bip001_L_Calf_SP_twist_1'],'twist');self.assertNotIn('Magica Capsule Collider (Bip001_L_Thigh_SP_twist_1)',kinds)
     def bent_forearm(self,degrees,flip=None):
         """30 frames of the right forearm bending by degrees(f) about x, its hand and fingertips following; flip (frames,
         degrees) rolls those frames about the forearm."""

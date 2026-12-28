@@ -135,6 +135,56 @@ class VmdImportTests(unittest.TestCase):
             folder,_=self.baked(package,path,camera=camera)
             origins.append(json.loads((folder/'camera.json').read_text(encoding='utf-8'))['to_rig']['source_origin'])
         np.testing.assert_allclose(origins[0],origins[1],atol=1e-6)
+    def testAFootIsHeldOnlyWhileItStands(self):
+        """Longer shins than the source's: the foot stands, steps 10 units to the side in the air and stands again."""
+        doc=authored_rig()
+        for n in doc['nodes']:
+            if n['path'].endswith('_Foot'):n['position']=[1.2*x for x in n['position']]
+        rig=NativeRig(doc,humanoid_map(doc));sk=MmdSkeleton();path=self.root/'step.vmd'
+        steps=((0,0,0),(20,0,0),(30,2,4),(40,4,0),(60,4,0))
+        write_vmd(Vmd(bones=[BoneKey('左足ＩＫ',f,(x,y,0),(0,0,0,1)) for f,x,y in steps]+[BoneKey('センター',f,(x,y,0),(0,0,0,1)) for f,x,y in ((0,0,-1),(20,1,-3),(40,2,-1),(60,4,-3))]),path)
+        conv=VmdToNative(rig,Retarget,sk);ev=sk.evaluate_vmd(checked_vmd(path),np.arange(61))
+        def ankle(foot_ik):
+            baked=conv.bake(ev,foot_ik=foot_ik);foot=rig.ids['Bip001_L_Foot'];return rig.fk(baked['Q'],baked['T'],(foot,))[:,foot,:3,3]
+        free,held=ankle(False),ankle(True)
+        self.assertGreater(np.ptp(free[:18,0]),.003)
+        for stand in (slice(0,18),slice(43,61)):np.testing.assert_allclose(held[stand],held[stand][:1].repeat(18,0),atol=1e-4)
+        np.testing.assert_allclose(held[28:36],free[28:36],atol=1e-6)
+        self.assertLess(np.linalg.norm(np.diff(held-free,axis=0),axis=1).max(),.01)
+    def testKeysAreDroppedWhereTheCurveComesBackWithoutThem(self):
+        from agentic_complex_build import import_vmd,secondary_fit
+        doc=authored_rig();rest=np.array([n['position']+n['rotation']+n['scale'] for n in doc['nodes']],float);f=np.arange(600)/30
+        q,t=np.repeat(rest[None,:,3:7],600,0),np.repeat(rest[None,:,:3],600,0);angle=.4*np.sin(2*f);angle[300]+=.1
+        q[:,3]=np.stack([np.sin(angle/2),0*f,0*f,np.cos(angle/2)],1);t[:,1,1]+=.1*np.sin(f)
+        meta,keys=import_vmd.encode_clip(doc,'kept',q,t,30,{},tangent_mode='pchip');(self.root/'kept.keys').write_bytes(keys)
+        got=secondary_fit.sample_clip(self.root,dict(meta,keys=dict(file='kept.keys')),rest,f,list(range(len(rest))))
+        self.assertLess(len(keys),7*600*28/4)
+        self.assertLess(2*np.linalg.norm(got[:,3,3:7]-q[:,3],axis=1).max(),import_vmd.KEY_TURN*1.1);self.assertLess(abs(got[:,1,1]-t[:,1,1]).max(),import_vmd.KEY_MOVE*1.1)
+    def testALegKeepsItsKneeWhereTheMotionHasItWhenItsFootStands(self):
+        doc=authored_rig();rig=NativeRig(doc,humanoid_map(doc));sk=MmdSkeleton();path=self.root/'turned.vmd'
+        for low in (-3,-.05):
+            write_vmd(Vmd(bones=[BoneKey('左足ＩＫ',f,(0,0,0),(0,np.sin(.6),0,np.cos(.6))) for f in (0,30)]+[BoneKey('センター',f,(0,low,0),(0,0,0,1)) for f in (0,30)]),path)
+            conv=VmdToNative(rig,Retarget,sk);ev=sk.evaluate_vmd(checked_vmd(path),np.arange(31));leg=[rig.ids['Bip001_L_'+n] for n in ('Thigh','Calf','Foot')]
+            free,held=(conv.bake(ev,foot_ik=ik)['Q'][:,leg] for ik in (False,True))
+            self.assertLess(np.degrees(2*np.arccos(np.clip(abs(np.sum(free*held,-1)),0,1))).max(),.1)
+    def testATripAcrossTheStageKeepsHerHeightOnARigThatLeans(self):
+        doc=authored_rig()
+        for n in doc['nodes']:
+            if n['path'].endswith('_Neck'):n['position']=[n['position'][0],n['position'][1],n['position'][2]+.03]
+        rig=NativeRig(doc,humanoid_map(doc));sk=MmdSkeleton();path=self.root/'trip.vmd'
+        write_vmd(Vmd(bones=[BoneKey(b,f,(0,0,z),(0,0,0,1)) for b in ('センター','左足ＩＫ','右足ＩＫ') for f,z in ((0,0),(30,30),(60,30))]),path)
+        conv=VmdToNative(rig,Retarget,sk);ev=sk.evaluate_vmd(checked_vmd(path),np.arange(61));self.assertGreater(abs(conv.ret.C[1,2]),.02)
+        np.testing.assert_allclose(conv.bake(ev)['T'][:,rig.hips,1],rig.t0[rig.hips,1],atol=1e-6)
+        self.assertEqual(conv.standing(ev['wp'],'L')[1][-1][1],60)
+    def testADancesHelperBonesFollowHerBodyInWhatIsWritten(self):
+        from unittest import mock
+        from agentic_complex_build import secondary_fit
+        package=self.package();path=self.root/'follow.vmd';write_vmd(Vmd(bones=self.bones()),path);seen=[]
+        def follow(model,doc,q,t,own):seen.extend(own);q=q.copy();q[:,4]=self.turned((1,0,0),40);return q,t
+        with mock.patch.multiple(secondary_fit,load=lambda *_:{},follow=follow),mock.patch.object(VmdToNative,'twist_nodes',[4]):folder,_=self.baked(package,path)
+        clip=json.loads((folder/'body.json').read_text(encoding='utf-8'));rest=np.zeros((5,10));rest[:,6]=1;clip_nodes=[n['path'] for n in authored_rig()['nodes']]
+        self.assertGreater(np.dot(secondary_fit.sample_clip(folder,clip,rest,np.zeros(1),[4])[0,0,3:7],self.turned((1,0,0),40)),.99999)
+        self.assertEqual(seen,[clip_nodes[4]])
     def testARigWithoutThumbTipsDances(self):
         doc=authored_rig();nodes=[n for n in doc['nodes'] if not n['path'].endswith('_Finger0Nub')];at={n['index']:i for i,n in enumerate(nodes)}
         doc['nodes']=[dict(n,index=i,gltf_node_index=i,parent=at.get(n['parent'],-1)) for i,n in enumerate(nodes)]
@@ -184,7 +234,7 @@ class VmdImportTests(unittest.TestCase):
     def baked(self,package,vmd,**options):
         from agentic_complex_build.import_vmd import bake_dance
         folder=self.root/('baked%d'%len(list(self.root.glob('baked*'))));folder.mkdir()
-        return folder,bake_dance(package,folder,'mmd_dance',vmd,**options)
+        return folder,bake_dance(package,folder,'mmd_dance',vmd,**dict(dict(fits=self.root/'fits'),**options))
     def turned(self,axis,degrees):
         half=math.radians(degrees)/2
         return (*(math.sin(half)*x for x in axis),math.cos(half))
