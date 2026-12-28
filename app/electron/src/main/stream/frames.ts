@@ -643,23 +643,18 @@ export class FrameHub {
     void this.sync().catch(() => {});
   }
 
-  /** The followed window's next picture, or only its `part`, and the seconds since the one before. */
-  async motionFrame(stream: string, part: Part) {
-    const { jpeg, at, time } = await this.motionPicture(stream, { motion: part, side: MOTION_SIDE });
+  /** The followed window's next picture, or only its `part`, and the seconds since the one before; with `whole`, all of it too. */
+  async motionFrame(stream: string, part: Part, whole = false) {
+    const { at, time, ...pictures } = await this.motionPicture(stream, { motion: part, side: MOTION_SIDE, whole });
     const ticket = this.motion!;
     // A still window gives the same frame again: the time since is then that between the two readings.
     const passed = !ticket.at ? 1000 / 30 : time > ticket.time ? time - ticket.time : at - ticket.at;
     ticket.time = ticket.at && time <= ticket.time ? ticket.time + passed : time;
     ticket.at = at;
-    return { jpeg, at, dt: passed / 1000 };
+    return { ...pictures, at, dt: passed / 1000 };
   }
 
-  /** The whole of the window's last picture, for the page. */
-  async motionPreview(stream: string) {
-    return (await this.motionPicture(stream, { motion: [0, 0, 1, 1], side: 512, again: true })).jpeg;
-  }
-
-  private async motionPicture(stream: string, request: Pick<MotionRequest, 'motion' | 'side' | 'again'>) {
+  private async motionPicture(stream: string, request: Pick<MotionRequest, 'motion' | 'side' | 'whole'>) {
     const ticket = this.motion;
     if (!ticket || ticket.stream !== stream) throw new Error('stream_ended');
     const sample = this.p.front();
@@ -684,7 +679,6 @@ export class FrameHub {
       const now = await shown();
       if (ticket !== this.motion || this.p.paused()) throw new Error('stream_ended');
       if (now.every(r => masks.reduce((rest, m) => rest.flatMap(x => minus(x, m)), [r]).length === 0)) return picture;
-      if (request.again) throw new Error('capture_failed');
       // None goes out this time; the caller may ask again.
       if (read === MOTION_READS) throw new Error('motion_unsettled');
       masks = read === 1 ? now : [...masks, ...now];

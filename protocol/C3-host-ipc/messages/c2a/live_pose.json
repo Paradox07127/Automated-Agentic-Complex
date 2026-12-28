@@ -27,7 +27,7 @@
     },
     "bones": {
       "type": "array",
-      "maxItems": 128,
+      "maxItems": 256,
       "items": {
         "type": "array",
         "prefixItems": [
@@ -58,6 +58,36 @@
         ],
         "minItems": 5,
         "maxItems": 5
+      }
+    },
+    "offsets": {
+      "type": "array",
+      "maxItems": 256,
+      "items": {
+        "type": "array",
+        "prefixItems": [
+          {
+            "type": "integer",
+            "minimum": 0
+          },
+          {
+            "type": "number",
+            "minimum": -20,
+            "maximum": 20
+          },
+          {
+            "type": "number",
+            "minimum": -20,
+            "maximum": 20
+          },
+          {
+            "type": "number",
+            "minimum": -20,
+            "maximum": 20
+          }
+        ],
+        "minItems": 4,
+        "maxItems": 4
       }
     },
     "face": {
@@ -112,6 +142,14 @@
           0,
           0,
           0.995
+        ]
+      ],
+      "offsets": [
+        [
+          5,
+          0.01,
+          0,
+          0
         ]
       ],
       "face": [

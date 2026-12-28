@@ -53,7 +53,11 @@ Only Live Follow needs a system permission: on a Mac, grant "Screen Recording" i
 3. Choose a window or screen under "Shared Screen". If the one you want isn't there, click "Refresh".
 4. Click "Start Live Follow". Each start takes a few seconds to load the model; the first time after installing, it may take about three minutes.
 
-When it says "Person found" and "Syncing to desktop", she is following. With [Developer Mode](app:settings/about/dev) on, it also shows the frames per second and the delay.
+Once it starts, the top of the page shows the picture being read with the skeleton found in it: solid yellow for what the picture shows, dashed white for what it does not and is guessed. When it says "Person found" and "Syncing to desktop", she is following. With [Developer Mode](app:settings/about/dev) on, it also shows the frames per second and the delay.
+
+She does not drift when the camera pans, tracks or zooms; she walks when the person really takes steps, and never goes far. While she follows, she does nothing of her own.
+
+When only the upper body is in the picture it says "Legs not in view", and she stands while her upper body follows. Legs hidden behind a table but within the picture are guessed, and may be wrong.
 
 When there are several people in the picture, she follows the one who moves the most. She switches to someone else only when that person leaves, the camera cuts away, or that person stops while someone else keeps dancing big.
 

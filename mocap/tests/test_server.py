@@ -152,6 +152,7 @@ class MocapServerTests(unittest.TestCase):
         self.assertEqual(self._req('POST', '/v1/analyze', body=b'video')[0], 200)
         with self._stream() as ws:
             ws.send(FRAME)
+            self.assertEqual(json.loads(ws.recv(timeout=5)), {'region': [0.0, 0.0, 1.0, 1.0]})
             self.assertTrue(json.loads(ws.recv(timeout=5))['ok'])
 
     def test_a_refused_request_closes_the_connection_so_its_body_is_never_read_as_a_request(self):
@@ -188,12 +189,30 @@ class MocapServerTests(unittest.TestCase):
         for _ in range(2):
             with self._stream() as ws:
                 ws.send(FRAME)
+                self.assertIn('region', json.loads(ws.recv(timeout=5)))
                 doc = json.loads(ws.recv(timeout=5))
                 self.assertEqual((doc['ok'], doc['new_person'], len(doc['joints3d'])), (True, True, 70))
                 self.assertIn('gaze_x', doc['face_semantic'])
                 ws.send('{"face": false}')
                 ws.send(FRAME)
+                self.assertIn('region', json.loads(ws.recv(timeout=5)))
                 self.assertEqual(json.loads(ws.recv(timeout=5))['face_semantic'], {})
+
+    def test_the_next_picture_is_asked_for_while_a_pose_is_worked_out_and_poses_keep_their_order(self):
+        going, pose = threading.Event(), MockBackend.pose
+
+        def slow(backend, stream, frame, *, include_face):
+            going.wait(5)
+            return pose(backend, stream, frame, include_face=include_face)
+        with mock.patch.object(MockBackend, 'pose', slow), self._stream() as ws:
+            ws.send(FRAME)
+            self.assertIn('region', json.loads(ws.recv(timeout=5)))  # no pose is ready
+            ws.send(FRAME)
+            with self.assertRaises(TimeoutError):  # one is being worked out: a third picture would only grow old
+                ws.recv(timeout=0.2)
+            going.set()
+            answers = [json.loads(ws.recv(timeout=5)) for _ in range(3)]
+        self.assertEqual([a['new_person'] for a in answers if 'joints3d' in a], [True, False])
 
 
 class FaceTests(unittest.TestCase):

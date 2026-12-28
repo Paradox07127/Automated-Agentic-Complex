@@ -29,7 +29,7 @@ def smooth(turns):
     for turn in turns:
         params = np.zeros(204, np.float32)
         params[smoothing.ROOT] = turn
-        out.append(smoother(params, np.zeros(45), np.zeros(2), DT)[0][smoothing.ROOT])
+        out.append(smoother(params, np.zeros(45), DT)[0][smoothing.ROOT])
     return out
 
 
@@ -58,9 +58,9 @@ class SmoothingTests(unittest.TestCase):
         self.assertGreater(moved[14], .15)
 
     def test_a_finished_clip_has_no_lag(self):
-        place = np.linspace(0, 6, 60)[:, None] * [1, 0]
-        steady = smoothing.steady_whole([(np.zeros(204), np.zeros(45), p) for p in place], DT)
-        self.assertLess(np.abs(np.array([pose[2] for pose in steady])[10:-10] - place[10:-10]).max(), .02)
+        bend = np.linspace(0, 1.5, 60)
+        steady = smoothing.steady_whole([(np.full(204, b), np.zeros(45)) for b in bend], DT)
+        self.assertLess(np.abs(np.array([pose[0][80] for pose in steady])[10:-10] - bend[10:-10]).max(), .02)
 
 
 if __name__ == '__main__':

@@ -36,6 +36,7 @@ MAX_SAMPLES = 4000  # kept training rows per driver set
 MAX_HELD_OUT = 1000  # held-out rows that pick a bone's driver set
 FRAME_BLOCK = 256  # frames apply blends at once: the kernel holds (frames, samples, bones) arrays
 MIN_VARIANCE = 1e-8
+LIVE_STRIDE = 4  # Live reads every fourth sample: the same poses within a few degrees, in a quarter of the time
 
 
 def node_names(rig_doc):
@@ -315,6 +316,40 @@ def apply(model, rig_doc, q, t):
     for name, value in model['fingers']['default'].items():
         q[:, index[name]] = value
     return q, t
+
+
+class Live:
+    """apply for one pose at a time, of the corrective and twist bones alone."""
+
+    def __init__(self, model, rig_doc):
+        index = {n: i for i, n in enumerate(node_names(rig_doc))}
+        self.q0 = np.array([n['rotation'] for n in rig_doc['nodes']], float)
+        self.groups = []
+        for g in model['groups']:
+            x, t, r = (np.asarray(g[k], np.float32)[::LIVE_STRIDE] for k in 'xtr')
+            self.groups.append(dict(drivers=[index[d] for d in g['drivers']], bones=[index[b] for b in g['bones']], x=x,
+                                    square=np.square(x).sum(1), low=np.asarray(g['low'], np.float32),
+                                    high=np.asarray(g['high'], np.float32), t=t.reshape(len(t), -1), r=r))
+        self.nodes = sorted({b for g in self.groups for b in g['bones']})
+
+    def __call__(self, q, t):
+        """Unity local q (N, 4) and t (N, 3) with the body bones set; the helper bones are set in place."""
+        for g in self.groups:
+            principal = qlog(qmul(qconj(self.q0[g['drivers']]), q[g['drivers']]))
+            angle = np.linalg.norm(principal, axis=-1, keepdims=True)
+            around = principal - 2*np.pi*principal/np.maximum(angle, 1e-12)
+            low, high = g['low'].reshape(-1, 3), g['high'].reshape(-1, 3)
+            off = lambda v: np.square(v - np.clip(v, low, high)).sum(-1, keepdims=True)
+            query = np.clip(np.where(off(around) < off(principal), around, principal), low, high).ravel().astype(np.float32)
+            d2 = np.maximum(g['square'] + query@query - 2*g['x']@query, 0)
+            near = d2.min()
+            w = np.exp(-(d2 - near)/(2*max(BANDWIDTH**2, near)))
+            used = np.flatnonzero(w > 1e-4*w.max())
+            w, r = w[used]/w[used].sum(), g['r'][used]
+            sign = np.where((r*r[w.argmax()]).sum(-1) < 0, -1, 1)
+            turn = ((w[:, None]*sign)[..., None]*r).sum(0)
+            t[g['bones']] = (w@g['t'][used]).reshape(-1, 3)
+            q[g['bones']] = qmul(self.q0[g['bones']], turn/np.linalg.norm(turn, axis=-1, keepdims=True))
 
 
 GROUP_ARRAYS = ('x', 'low', 'high', 't', 'r')

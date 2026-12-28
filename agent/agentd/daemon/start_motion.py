@@ -131,7 +131,8 @@ def start(server, args, motion_settings, mocap_settings):
                                 paths.rig_cache(state_dir),
                                 service_url=args.mocap_url,
                                 installed=InstalledMocap(state_dir / paths.MOCAP_RUN, lambda: server.component_store.payload(MOCAP))
-                                if args.mocap_app else None)
+                                if args.mocap_app else None,
+                                hold=lambda on: server.spatial.follow(on))
 
     def follow(on):
         if server.mocap.installed is not None:

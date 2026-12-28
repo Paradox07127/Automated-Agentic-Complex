@@ -290,16 +290,25 @@ export interface MocapScreenSource {
   thumbnailDataUrl: string;
 }
 
+/** A picture of the followed window and where the body model sees the person's joints in it. */
+export interface MocapPicture {
+  jpeg: string;
+  /** Left and top in fractions of the picture, and 1 where the picture shows the joint; empty without a person. */
+  joints: [number, number, number][];
+}
+
 type MocapLiveFrameResult =
   | {
       ok: true;
       streamId: string;
-      /** A picture of the followed window; absent between two of them. */
-      preview?: string;
+      /** Absent between two pictures for the page. */
+      picture?: MocapPicture;
       dt: number;
       /** From taking the picture until its pose went to the desktop host. */
       latencyMs: number;
       detected: boolean;
+      /** The picture shows the person's legs; she stands where it does not. */
+      legs: boolean;
       detectedFace: boolean;
       faceControls: number;
       delivered: boolean;

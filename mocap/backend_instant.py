@@ -1,5 +1,6 @@
 """InstantHMR-Medium ONNX (CoreML / CUDA / CPU) + Head-ROI MediaPipe facial tracker backend."""
 import sys
+import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import closing
@@ -7,7 +8,9 @@ from pathlib import Path
 
 import numpy as np
 
+from .backdrop import Backdrop
 from .face_mapper import HeadRoiFaceTracker
+from .ground import Ground, Steps
 from .sequence import pack_sequence
 from .smoothing import LegSmoother, PoseSmoother, steady_whole
 
@@ -23,8 +26,10 @@ REGION_MARGIN = 0.35  # of the person's longer side, left free around them in th
 VIDEO_GAP = 0.2  # seconds between the two whole pictures that show where the video is
 VIDEO_SIDE = 0.10  # of the window's; what changes in a smaller part is no video but a cursor or a counter
 SAME_VIDEO = 0.50
+FILLED = 0.85  # of its box: a video changes all over, someone moving in front of a still background does not
 VIDEO_CHECK = 2.0  # seconds until the video is looked for again
 MOTION_SIDE = 480  # longer side, in pixels, of the pictures kept to find the video and who moves; body and face use the full one
+SEEN_MARGIN = 0.015  # of the picture's sides
 WHOLE = (0.0, 0.0, 1.0, 1.0)  # left, top, right and bottom, as fractions of the whole picture
 
 
@@ -78,7 +83,7 @@ class InstantHmrBackend:
         self.yolox_path = self.weights_dir / 'yolox_tiny.onnx'
         self.face_task_path = self.weights_dir / 'face_landmarker.task'
         self.instanthmr_dir = instanthmr_dir
-        self._loaded = False
+        self._loaded, self._loading = False, threading.Lock()
         self._face_tracker = HeadRoiFaceTracker(self.face_task_path)
         self._face_pool = ThreadPoolExecutor(1, 'mocap-face')
 
@@ -91,8 +96,11 @@ class InstantHmrBackend:
         return self._face_tracker.ready
 
     def _ensure_loaded(self):
-        if self._loaded:
-            return
+        with self._loading:
+            if not self._loaded:
+                self._load()
+
+    def _load(self):
         if not self.weights_ready:
             raise RuntimeError('instanthmr_weights_missing')
         import cv2
@@ -203,20 +211,6 @@ class InstantHmrBackend:
         area = (a[2:] - a[:2]).prod() + (boxes[:, 2:] - boxes[:, :2]).prod(axis=1) - inter
         return inter / np.maximum(area, 1e-12)
 
-    @staticmethod
-    def _hysteresis_contacts(speeds, ys, floor_y):
-        """1 per frame while a foot stands: it starts below 0.26 m/s within 0.12 m of the floor and ends above 0.45 m/s or 0.18 m."""
-        F = len(speeds)
-        mask = np.zeros(F, dtype=bool)
-        active = False
-        for i in range(F):
-            if active:
-                active = speeds[i] <= 0.45 and ys[i] <= floor_y + 0.18
-            else:
-                active = speeds[i] < 0.26 and ys[i] <= floor_y + 0.12
-            mask[i] = active
-        return mask.astype(np.float32)
-
     def _fit_body(self, bgr, box, camera):
         """InstantHMR's _estimate_fit of the person in `box`, filmed by the camera of the picture whose box is `camera`; both are
         in pixels of `bgr`, which may show a part of that picture or more than it."""
@@ -299,34 +293,42 @@ class InstantHmrBackend:
         return size, np.array([region[0], region[1]] * 2) * size
 
     def _frame_pose(self, bgr, box, region=WHOLE, video=WHOLE):
-        """((MHR parameters, shape, camera xy in RH Y-up metres), which of the 70 joints are in `video`) of the person in `box`; `box`,
-        `region` and `video` are in fractions of the whole picture, `bgr` is its part `region` and `video` the part that the
-        camera filmed."""
+        """((MHR parameters, shape), where the 70 joints are, which of them are in the picture) of the person in `box`; `box`, `region`,
+        `video` and the joints' places are in fractions of the whole picture, `bgr` is its part `region` and `video` the part that
+        the camera filmed."""
         size, origin = self._scale(bgr, region)
         est = self._fit_body(bgr, box * size - origin, video * size - origin)
         flat = (est['joints_2d'][0] + origin[:2]) / size[:2]
-        seen = ((flat >= video[:2]) & (flat <= video[2:])).all(axis=1)
-        return (est['mhr_params'][0], est['shape_params'][0], est['cam_trans'][0][:2] * [1, -1]), seen
+        shown = np.r_[np.maximum(video[:2], region[:2]), np.minimum(video[2:], region[2:])]
+        # A joint guessed beyond the edge lies just within it at times.
+        inner = SEEN_MARGIN * (shown[2:] - shown[:2])
+        seen = ((flat >= shown[:2] + inner) & (flat <= shown[2:] - inner)).all(axis=1)
+        return (est['mhr_params'][0], est['shape_params'][0]), flat, seen
 
-    def _joints(self, params, shape, place):
-        """The MHR-70 joints in RH Y-up metres."""
+    def _joints(self, params, shape):
+        """The MHR-70 joints in RH Y-up metres, in the camera's axes."""
         xyz = self._hmr.body.run(['joints_3d'], {'mhr_params': params[None], 'shape_params': shape[None]}, self._joints_only)[0][0]
         # InstantHMR MHR-70 uses camera space (y down, z away)
-        return (xyz * [1, -1, -1] + [*place, 0]).astype(np.float32)
+        return xyz * [1.0, -1.0, -1.0]
 
-    def _find_video(self, before, luma):
+    def _find_video(self, before, luma, known):
         """The box, in fractions, of the largest part that differs between two pictures of one window, and how much each pixel
-        does; None without one. The page around a video is the same in both, to the last bit."""
+        does; None without one. The page around a video is the same in both, to the last bit, and at times so is the background
+        in it: then the video is still in `known`, its box so far, else anywhere in the window."""
         change = self._cv2.absdiff(before, luma)
         changed = (change > 1).astype(np.uint8)
         changed = self._cv2.morphologyEx(changed, self._cv2.MORPH_CLOSE, np.ones((9, 9), np.uint8))
         n, _, stats, _ = self._cv2.connectedComponentsWithStats(changed)
         height, width = luma.shape
-        parts = [s for s in stats[1:, :4].tolist() if s[2] >= VIDEO_SIDE * width and s[3] >= VIDEO_SIDE * height]
+        parts = [s for s in stats[1:].tolist() if s[2] >= VIDEO_SIDE * width and s[3] >= VIDEO_SIDE * height]
         if not parts:
             return None, None
-        x, y, w, h = max(parts, key=lambda s: s[2] * s[3])
-        return np.array([x / width, y / height, (x + w) / width, (y + h) / height]), change
+        x, y, w, h, area = max(parts, key=lambda s: s[2] * s[3])
+        box = np.array([x / width, y / height, (x + w) / width, (y + h) / height])
+        if area < FILLED * w * h:
+            held = known is not None and (box[:2] >= known[:2] - 0.01).all() and (box[2:] <= known[2:] + 0.01).all()
+            return known if held else np.array(WHOLE), change
+        return box, change
 
     @staticmethod
     def _around(box, aspect, region):
@@ -343,6 +345,7 @@ class InstantHmrBackend:
         self._ensure_loaded()
         parts, filled = [], []  # the poses, apart for each person followed, and for each frame whether somebody is followed
         st = {'person': {}, 'change': None}
+        backdrop = Backdrop()
         fps, dt = FPS, 1.0 / FPS
 
         with closing(_decode_video_frames(video_path, max_seconds)) as frames:
@@ -355,35 +358,39 @@ class InstantHmrBackend:
                 if 'known' not in person:
                     person['known'] = True
                     parts.append([])
-                pose, seen = self._frame_pose(bgr, person['bbox'])
-                parts[-1].append((pose, seen))
+                pose, flat, seen = self._frame_pose(bgr, person['bbox'])
+                parts[-1].append((pose, flat * [bgr.shape[1] / bgr.shape[0], 1], seen, backdrop(bgr, WHOLE, person['bbox'])))
         if not parts:
             raise ValueError('no_person')
 
-        joints3d = []
+        joints3d, contacts = [], []
         for part in parts:
             legs = LegSmoother()
-            joints3d += [legs(self._joints(*pose), seen, dt) for pose, (_, seen) in zip(steady_whole([pose for pose, _ in part], dt), part)]
+            steady = [(legs(self._joints(*pose), seen, dt), seen) for pose, (_, _, seen, _) in zip(steady_whole([frame[0] for frame in part], dt), part)]
+            first = Ground()
+            for frame in steady:
+                first(*frame, dt)
+            ground, steps = Ground(first.up), Steps()
+            for (joints, seen), (_, flat, _, camera) in zip(steady, part):
+                joints, down = ground(joints, seen, dt, steps(flat, joints, camera, dt))
+                joints3d.append(joints)
+                contacts.append([down[0], down[0], down[1], down[1]])
         # A frame without anybody repeats the pose before it, and those at the start the first one.
-        joints3d = np.stack(joints3d)[np.maximum(np.cumsum(filled) - 1, 0)]
-        min_foot_y = float(np.percentile(np.minimum(joints3d[:, 13, 1], joints3d[:, 14, 1]), 15))
-        vl = np.linalg.norm(np.diff(joints3d[:, 13], axis=0, prepend=joints3d[:1, 13]), axis=-1) * fps
-        vr = np.linalg.norm(np.diff(joints3d[:, 14], axis=0, prepend=joints3d[:1, 14]), axis=-1) * fps
-        hips_y = joints3d[:, [9, 10], 1].mean(axis=1)  # feet above them are upside down
-        cl = self._hysteresis_contacts(vl, joints3d[:, 13, 1], min_foot_y) * (joints3d[:, 13, 1] <= hips_y)
-        cr = self._hysteresis_contacts(vr, joints3d[:, 14, 1], min_foot_y) * (joints3d[:, 14, 1] <= hips_y)
-        return pack_sequence(joints3d, np.column_stack([cl, cl, cr, cr]).astype(np.float32), fps)
+        at = np.maximum(np.cumsum(filled) - 1, 0)
+        return pack_sequence(np.stack(joints3d)[at], np.array(contacts, np.float32)[at], fps)
 
     @staticmethod
     def new_stream():
-        """The tracking state of one live stream, for step_frame."""
+        """The tracking state of one live stream, for find and pose."""
         return {
             't_sim': 0.0,
             'person': {},
+            'body': None,  # of the person whose pose was last asked for
             'face': None,
             'video': None,
             'whole': None,
             'change': None,
+            'backdrop': Backdrop(),
             'doubt': None,  # where else a video was found at the last look
         }
 
@@ -396,7 +403,7 @@ class InstantHmrBackend:
         elif st['t_sim'] - t < VIDEO_GAP:
             return
         else:
-            found, change = self._find_video(before, luma)
+            found, change = self._find_video(before, luma, st['video'])
             # A page may repaint a still picture once; a video that has moved is found there again at the next look.
             known = [box for box in (st['video'], st['doubt']) if box is not None]
             sure = found is not None and bool(known) and self._bbox_iou(found, np.array(known)).max() >= SAME_VIDEO
@@ -419,8 +426,9 @@ class InstantHmrBackend:
                         person.clear()
         st['whole'] = st['t_sim'], luma
 
-    def step_frame(self, st, bgr, *, include_face, dt, region=WHOLE):
-        """`st` is the stream's new_stream(), `bgr` is the part `region` of the window's whole picture, and the answer's `region` the part to send next."""
+    def find(self, st, bgr, *, dt, region=WHOLE):
+        """Where the followed person is, for pose() to go on from; its `region` is the part to send next. `st` is the stream's
+        new_stream(), `bgr` the part `region` of the window's whole picture. The next picture may be looked at while pose() runs."""
         self._ensure_loaded()
         t0 = time.perf_counter()
         st['t_sim'] += dt
@@ -434,67 +442,46 @@ class InstantHmrBackend:
             wanted = WHOLE
         else:
             wanted = self._around(person['bbox'], aspect, region) if found else video
-        answer = {'ok': True, 'detected_person': found, 'detected_face': False,
-                  'region': [round(float(v), 5) for v in wanted]}
-        if not found:
-            return {**answer, 'analyze_ms': round((time.perf_counter() - t0) * 1000.0, 2)}
-        new_person = 'smoother' not in person
-        if new_person:
-            person.update(smoother=PoseSmoother(), legs=LegSmoother(), contact_l=False, contact_r=False, hold_l=0, hold_r=0)
+        new = found and 'known' not in person
+        if new:
+            person['known'] = True
+        camera = st['backdrop'](bgr, region, person['bbox']) if found else None
+        return dict(region=[round(float(v), 5) for v in wanted], bgr=bgr, part=region, video=video, t=t, dt=dt, new=new, camera=camera, aspect=aspect,
+                    box=person['bbox'] if found else None, ms=(time.perf_counter() - t0) * 1000.0)
+
+    def pose(self, st, frame, *, include_face):
+        """The answer to one picture, from its find(); called in the order of the pictures."""
+        t0 = time.perf_counter()
+        took = lambda: round(frame['ms'] + (time.perf_counter() - t0) * 1000.0, 2)
+        bgr, region, t, dt, box = (frame[k] for k in ('bgr', 'part', 't', 'dt', 'box'))
+        if box is None:
+            return {'ok': True, 'detected_person': False, 'detected_face': False, 'analyze_ms': took()}
+        if frame['new']:
+            st['body'] = dict(smoother=PoseSmoother(), legs=LegSmoother(), ground=Ground(), steps=Steps(), at=t - dt)
             if st['face'] is not None:
                 st['face'].reset()
-        face = None
+        face, body = None, st['body']
         if include_face:
             if st['face'] is None:
                 st['face'] = HeadRoiFaceTracker(self.face_task_path)
             size, origin = self._scale(bgr, region)
-            face = self._face_pool.submit(st['face'].step_bgr, bgr, person_bbox=person['bbox'] * size - origin, dt=dt)
+            face = self._face_pool.submit(st['face'].step_bgr, bgr, person_bbox=box * size - origin, dt=dt)
 
-        pose, seen = self._frame_pose(bgr, person['bbox'], region, video)
-        since = t - person.get('ankles_t', t - dt)
-        xyz_rh = person['legs'](self._joints(*person['smoother'](*pose, since)), seen, since)
-
-        # Causal hysteresis contact detector
-        ankles = xyz_rh[[13, 14]]
-        min_y = float(ankles[:, 1].min())
-        hips_y = xyz_rh[[9, 10], 1].mean()
-        if new_person:
-            person.update(floor_y=min_y, ankles=ankles, ankles_t=t - dt)
-        elif min_y < person['floor_y']:
-            person['floor_y'] = 0.35 * min_y + 0.65 * person['floor_y']
-        else:
-            person['floor_y'] = 0.03 * min_y + 0.97 * person['floor_y']
-        speeds = np.linalg.norm(ankles - person['ankles'], axis=1) / (t - person['ankles_t'])
-        person.update(ankles=ankles, ankles_t=t)
-
-        for key_c, key_h, v, y in (
-            ('contact_l', 'hold_l', speeds[0], ankles[0, 1]),
-            ('contact_r', 'hold_r', speeds[1], ankles[1, 1]),
-        ):
-            if y > hips_y:  # upside down
-                person.update({key_c: False, key_h: 0})
-                continue
-            active = person[key_c]
-            hold = person[key_h]
-            if hold > 0:
-                person[key_h] = hold - 1
-            else:
-                if active and (v > 0.45 or y > person['floor_y'] + 0.18):
-                    person[key_c] = False
-                    person[key_h] = 2
-                elif (not active) and v < 0.26 and y <= person['floor_y'] + 0.12:
-                    person[key_c] = True
-                    person[key_h] = 2
-        cl = 1.0 if person['contact_l'] else 0.0
-        cr = 1.0 if person['contact_r'] else 0.0
+        pose, flat, seen = self._frame_pose(bgr, box, region, frame['video'])
+        since, body['at'] = t - body['at'], t
+        joints = body['legs'](self._joints(*body['smoother'](*pose, since)), seen, since)
+        joints, down = body['ground'](joints, seen, since, body['steps'](flat * [frame['aspect'], 1], joints, frame['camera'], since))
 
         semantic = face.result() if face else None
         return {
-            **answer,
-            'new_person': new_person,
-            'joints3d': np.round(xyz_rh, 4).tolist(),
-            'foot_contacts': [cl, cl, cr, cr],
+            'ok': True,
+            'detected_person': True,
+            'new_person': frame['new'],
+            'joints3d': np.round(joints, 4).tolist(),
+            'foot_contacts': [float(down[k]) for k in (0, 0, 1, 1)],
+            'joints2d': [[round(float(x), 4), round(float(y), 4), int(s)] for (x, y), s in zip(flat, seen)],
+            'legs': round(body['ground'].legs, 2),
             'face_semantic': semantic or {},
             'detected_face': semantic is not None,
-            'analyze_ms': round((time.perf_counter() - t0) * 1000.0, 2),
+            'analyze_ms': took(),
         }

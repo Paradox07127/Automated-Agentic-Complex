@@ -7,6 +7,8 @@ import { asObject } from '../../../../../protocol/ui-bridge/values.mts';
 
 interface Picture {
   jpeg: Uint8Array;
+  /** All of the picture `jpeg` is a part of, for the page. */
+  whole?: Uint8Array;
   /** Seconds since the picture before. */
   dt: number;
   /** When it was taken, in ms since the epoch. */
@@ -92,8 +94,8 @@ export class LiveFollow {
     }
     if (this.ended) return;
     this.sent.push(picture);
-    // agentd's retargeting steps 1/60 to 0.25 s; the page reads its rate from the real interval.
-    const dt = Math.min(.25, Math.max(1 / 60, picture.dt));
+    // The mocap service steps 1/120 to 0.25 s; the page reads its rate from the real interval.
+    const dt = Math.min(.25, Math.max(1 / 120, picture.dt));
     this.p.socket.send(Buffer.concat([new Uint8Array(new Float64Array([dt, ...part]).buffer), picture.jpeg]));
   }
 

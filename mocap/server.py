@@ -5,12 +5,14 @@ Endpoints (all require Authorization: Bearer <token> when started with --token-f
 Origin, or one naming a Host other than loopback to a service listening on loopback, gets 403):
 - GET /v1/health
 - POST /v1/analyze (raw video bytes + query params max_seconds, ext)
-- GET /v1/stream (WebSocket): live frames, one at a time. The client sends a frame as a binary message,
-  HEAD then the JPEG, and the next once this one is answered; the text message {"face": bool} sets the option of the
-  frames after it. A frame is answered with its pose, or with {"status", "error"}, after which the service closes the
-  stream. Each stream tracks on its own.
+- GET /v1/stream (WebSocket): live frames. The client sends a frame as a binary message, HEAD then the
+  JPEG, and the next once it has this one's region; the text message {"face": bool} sets the option of the
+  frames after it. A frame is answered with {"region"}, the part of the picture to send next, as soon as the person in it is
+  found, and then with its pose, or with {"status", "error"}, after which the service closes the stream. Each stream tracks
+  on its own.
 """
 import argparse
+import contextlib
 from concurrent.futures import ThreadPoolExecutor, wait
 import hmac
 import ipaddress
@@ -121,37 +123,55 @@ def _decode(jpeg):
     return img
 
 
-def _answer_frames(ws, worker, backend):
+def _answer_frames(ws, finder, worker, backend):
+    """The person of a frame is looked for while the pose of the frame before is worked out."""
     stream, face = backend.new_stream(), True
-    timeout = ANALYZE_TIMEOUT_S  # of the first frame, which may find the models not loaded: over a minute once on a Mac
-    for message in ws:
-        try:
-            if isinstance(message, str):
-                face = json.loads(message)['face']
-                if not isinstance(face, bool):
-                    raise ValueError('face takes a boolean')
-                continue
-            if len(message) <= HEAD.size:
-                raise ValueError('no image')
-            dt, left, top, right, bottom = HEAD.unpack_from(message)
-            if not (math.isfinite(dt) and 0 <= left < right <= 1 and 0 <= top < bottom <= 1):
-                raise ValueError('dt or region')
-        except (ValueError, KeyError, TypeError, struct.error) as exc:
-            ws.close(1007, type(exc).__name__)
-            return
-        status, result = worker.run(lambda: backend.step_frame(
-            stream, _decode(message[HEAD.size:]), include_face=face, dt=min(max(dt, 1.0 / 60.0), 0.25),
-            region=(left, top, right, bottom)), timeout)
-        timeout = FRAME_TIMEOUT_S
-        ws.send(json.dumps(result if status == 200 else {'status': status, **result}))
-        if status != 200:
-            return
+
+    def answer(face, found, timeout):
+        """Sends the pose of the frame `found` is of, else the error; whether it was a pose."""
+        status, result = found
+        if status == 200:
+            status, result = worker.run(lambda: backend.pose(stream, found[1], include_face=face), timeout)
+        with contextlib.suppress(ConnectionClosed):
+            ws.send(json.dumps(result if status == 200 else {'status': status, **result}))
+        return status == 200
+
+    with ThreadPoolExecutor(1, 'mocap-answers') as answers:
+        before = None
+        timeout = ANALYZE_TIMEOUT_S  # of the first frame, which may find the models not loaded: over a minute once on a Mac
+        for message in ws:
+            try:
+                if isinstance(message, str):
+                    face = json.loads(message)['face']
+                    if not isinstance(face, bool):
+                        raise ValueError('face takes a boolean')
+                    continue
+                if len(message) <= HEAD.size:
+                    raise ValueError('no image')
+                dt, left, top, right, bottom = HEAD.unpack_from(message)
+                if not (math.isfinite(dt) and 0 <= left < right <= 1 and 0 <= top < bottom <= 1):
+                    raise ValueError('dt or region')
+            except (ValueError, KeyError, TypeError, struct.error) as exc:
+                ws.close(1007, type(exc).__name__)
+                return
+            found = finder.run(lambda: backend.find(
+                stream, _decode(message[HEAD.size:]), dt=min(max(dt, 1.0 / 120.0), 0.25), region=(left, top, right, bottom)), timeout)
+            # One pose is worked out and none waits: a frame that would is sent for only now.
+            if before is not None and not before.result():
+                return
+            if found[0] == 200:
+                ws.send(json.dumps({'region': found[1]['region']}))
+            before = answers.submit(answer, face, found, timeout)
+            timeout = FRAME_TIMEOUT_S
+            if found[0] != 200:
+                return
 
 
 def make_handler(backend, token, uploads=None):
     """uploads: the folder for upload copies, else the temporary directory."""
     expected = f'Bearer {token}'.encode('utf-8') if token else None
-    worker = Worker()
+    # Looking for people has a thread of its own; the other one alone runs the body model: a captured CUDA graph takes no second.
+    finder, worker = Worker(), Worker()
 
     class Handler(BaseHTTPRequestHandler):
         protocol_version = 'HTTP/1.1'
@@ -211,7 +231,7 @@ def make_handler(backend, token, uploads=None):
             self.close_connection = True
             try:
                 with _websocket(self) as ws:
-                    _answer_frames(ws, worker, backend)
+                    _answer_frames(ws, finder, worker, backend)
             except (InvalidHandshake, ConnectionClosed):
                 pass  # not a WebSocket request, which has its answer, or the client is gone
 

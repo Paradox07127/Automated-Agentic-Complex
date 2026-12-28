@@ -1,0 +1,107 @@
+"""Stands the pose of one person on a level floor, whatever the camera does: its tilt taken out, the feet that carry them, and
+legs for a body whose legs the picture lacks. Nothing here depends on where the person is in the picture."""
+import numpy as np
+
+HIPS, SHOULDERS, NECK = [9, 10], [5, 6], 69
+LEFT, RIGHT = (13, [15, 16, 17]), (14, [18, 19, 20])  # each ankle, then its big toe, small toe and heel
+HANDS = [41, 62]
+BODY = [5, 6, 9, 10, 11, 12, 13, 14, 69]
+LEGS = slice(9, 21)
+# The body model's hips, knees, ankles, toes and heels as it stands at rest, from between its hips, in metres, x to its left.
+STAND = np.array([[.082, 0, .005], [-.082, 0, .005], [.132, -.416, -.019], [-.132, -.416, -.019], [.181, -.830, -.061], [-.181, -.829, -.061],
+                  [.178, -.888, .123], [.241, -.894, .079], [.185, -.879, -.094], [-.179, -.888, .124], [-.242, -.894, .079], [-.185, -.879, -.093]])
+UP_SECONDS = 2.0  # over which the body's balance shows where up is
+UPRIGHT, STRAIGHT = 0.6, 0.9  # least cosine of a tilt taken for the camera's, and least stretch of a leg that somebody stands on
+UNSEEN_AFTER, SEEN_AFTER, LEGS_FADE = 0.15, 0.3, 0.35  # seconds
+STEP_SECONDS = 0.08  # over which a foot's speed in the picture is averaged
+DOWN, OFF = (0.04, 0.35), (0.08, 0.60)  # metres over the lowest point and m/s between the feet: a foot comes down within the first pair, lifts past the second
+
+
+def _turn_up(up):
+    """The smallest rotation that takes the unit vector `up` to +Y."""
+    x, y, z = up
+    k = 1 / (1 + y)
+    return np.array([[1 - x * x * k, -x, -x * z * k], [x, y, z], [-x * z * k, -z, 1 - z * z * k]])
+
+
+class Steps:
+    """How fast each foot moves over the background, in m/s across the picture."""
+
+    def __init__(self):
+        self._before = self._speed = None
+
+    def __call__(self, flat, joints, camera, dt):
+        """[left, right], or None while the background does not tell. `flat` is where the joints are in the picture and `camera` the
+        Backdrop's matrix since the frame before, both in heights of the whole picture; `joints` are theirs in metres."""
+        feet = np.array([flat[[ankle, *sole]].mean(0) for ankle, sole in (LEFT, RIGHT)])
+        before, self._before = self._before, feet
+        if before is None or camera is None:
+            self._speed = None
+            return None
+        size = flat[BODY].std(axis=0).sum() / joints[BODY, :2].std(axis=0).sum()
+        speed = (feet - before @ camera[:, :2].T - camera[:, 2]) / (size * dt)
+        self._speed = speed if self._speed is None else self._speed + min(1, dt / STEP_SECONDS) * (speed - self._speed)
+        return np.linalg.norm(self._speed, axis=1).tolist()
+
+
+class Ground:
+    def __init__(self, up=None):
+        self.up, self._known = np.array([0.0, 1.0, 0.0]) if up is None else up, 0.0 if up is None else UP_SECONDS
+        self.legs = None  # how much of the picture's own legs is used, 0 to 1
+        self._doubt = 0.0
+        self._down = [True, True]
+        self._apart = None
+
+    def __call__(self, joints, seen, dt, steps=None):
+        """(the 70 joints from between the hips with +Y up, whether the left and the right foot carry them) of `joints`, RH Y-up
+        metres in the camera's axes; `seen` says which of them are in the picture and
+        `steps` is that of Steps."""
+        joints = joints - joints[HIPS].mean(0)
+        there = bool(seen[13] or seen[14])
+        if self.legs is None:
+            self.legs, self._there = float(there), there
+        self._doubt = 0.0 if there == self._there else self._doubt + dt
+        if self._doubt > (SEEN_AFTER if there else UNSEEN_AFTER):
+            self._there, self._doubt = there, 0.0
+        self.legs = float(np.clip(self.legs + (dt if self._there else -dt) / LEGS_FADE, 0, 1))
+
+        if self._there:
+            self._balance(joints, dt)
+        joints = joints @ _turn_up(self.up).T
+        if self.legs < 1:
+            across = joints[SHOULDERS[0]] - joints[SHOULDERS[1]] + joints[HIPS[0]] - joints[HIPS[1]]
+            c, s = across[[0, 2]] / max(np.hypot(*across[[0, 2]]), 1e-6)
+            stand = STAND @ np.array([[c, 0, s], [0, 1, 0], [-s, 0, c]])
+            share = self.legs * self.legs * (3 - 2 * self.legs)
+            joints[LEGS] = share * joints[LEGS] + (1 - share) * stand
+        return joints, self._carrying(joints, dt, steps)
+
+    def _balance(self, joints, dt):
+        """Whoever stands has their weight over their feet, on average: that line is up."""
+        feet = np.array([joints[[ankle, *sole]].mean(0) for ankle, sole in (LEFT, RIGHT)])
+        for hip, knee, ankle in ((9, 11, 13), (10, 12, 14)):
+            length = np.linalg.norm(joints[knee] - joints[hip]) + np.linalg.norm(joints[ankle] - joints[knee])
+            if np.linalg.norm(joints[ankle] - joints[hip]) < STRAIGHT * length:
+                return
+        weight = 0.45 * joints[NECK] + 0.10 * joints[[11, 12]].mean(0)  # the hips are at 0
+        line = weight - feet.mean(0)
+        line /= np.linalg.norm(line)
+        if line[1] < UPRIGHT:
+            return
+        self._known = min(self._known + dt, UP_SECONDS)
+        self.up = self.up + dt / self._known * (line - self.up)
+        self.up /= np.linalg.norm(self.up)
+
+    def _carrying(self, joints, dt, steps):
+        soles = [joints[sole] for _, sole in (LEFT, RIGHT)]
+        height = np.array([sole[:, 1].min() for sole in soles])
+        apart = soles[0].mean(0) - soles[1].mean(0)
+        speed = 0.0 if self._apart is None else np.linalg.norm(apart - self._apart) / dt
+        self._apart = apart
+        over = height - min(height.min(), joints[HANDS, 1].min() + 0.05)
+        # A foot lifted a little looks like one further back on the floor: which of them moves tells better than which is lower.
+        still = height if steps is None else steps
+        for k in (0, 1):
+            most, fastest = OFF if self._down[k] else DOWN
+            self._down[k] = bool(over[k] < most and (speed < fastest or still[k] <= still[1 - k]))
+        return list(self._down)

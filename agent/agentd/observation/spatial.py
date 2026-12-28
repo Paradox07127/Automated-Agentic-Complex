@@ -176,6 +176,7 @@ class Spatial:
         self._user_play = False  # the shell asked for a play of the user's and no body_state has shown it yet
         self._user_clip = None  # the user's clip that reported started
         self._table = None
+        self._follows = False
         self._covered_at = -math.inf
         self.asked_acting = lambda: False
         self._deferred = []
@@ -575,6 +576,8 @@ class Spatial:
                 return False, "user_play"
             if self._table is not None and not self._table_own(spec):
                 return False, "table"
+            if self._table is None and self._follows:
+                return False, "follow"
             if (spec.get("chosen") or body and kind not in IN_PLACE and not renewal) and self._taken_from_chooser():
                 return False, "local"
             if body and kind not in IN_PLACE and self._blocked("body_locked:give_way") \
@@ -1034,6 +1037,16 @@ class Spatial:
                 self._came_free()
                 self._motion_wake.set()
 
+    def follow(self, on):
+        """Somebody in a video moves her body (mocap/service.py), over whatever she would do of her own."""
+        with self._lock:
+            held, self._follows = self._follows, on
+            if on and not held and self._table is None:
+                self._cancel_each(lambda r: True, "replaced", "follow")
+            elif held and not on:
+                self.director.forget()
+                self._came_free()
+
     def _table_own(self, spec):
         return spec["type"] == "perform" and (spec.get("action") or {}).get("id") in self._table
 
@@ -1331,7 +1344,7 @@ class Spatial:
         return self.window_scene.state(window_id)
 
     def body_taken(self):
-        return self._user_plays() or self._table is not None or self._taken_from_chooser()
+        return self._user_plays() or self._table is not None or self._follows or self._taken_from_chooser()
 
     def trace_level(self, previous, level, reason):
         self.lane.write("director.level", self.trace_id(), None, {"from": previous, "to": level, "reason": reason})

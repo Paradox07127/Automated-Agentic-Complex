@@ -135,6 +135,7 @@ export interface LivePosePayload {
   hips_node?: number;
   hips_pos?: [number, number, number];
   bones?: [number, number, number, number, number][];
+  offsets?: [number, number, number, number][];
   face?: [string, number][];
 }
 /** Queued output past this many bytes closes the connection. */

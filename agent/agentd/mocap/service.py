@@ -1,4 +1,5 @@
 from collections import deque
+from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
 import importlib
 import json
@@ -14,6 +15,7 @@ from infra.service_http import ServiceError, call
 HEALTH_TIMEOUT = 3.0
 ANALYZE_TIMEOUT = 120.0
 LIVE_TIMEOUT = 10.0
+GONE_SECONDS = 1.0  # without anybody in the picture until she goes back to what she does of her own
 MAX_CLIP_BYTES = 64 * 1024 * 1024
 MAX_HEALTH_BYTES = 64 * 1024
 MAX_FRAME_BYTES = 1024 * 1024
@@ -42,9 +44,12 @@ def _live_answer(raw):
     frame = _json_object(raw)
     if "error" in frame:
         return frame
-    region = frame.get("region")
-    if not (isinstance(region, list) and len(region) == 4 and all(map(_is_finite_number, region))) \
-            or type(frame.get("detected_person")) is not bool or type(frame.get("detected_face")) is not bool \
+    if "region" in frame:
+        region = frame["region"]
+        if not (isinstance(region, list) and len(region) == 4 and all(map(_is_finite_number, region))
+                and 0 <= region[0] < region[2] <= 1 and 0 <= region[1] < region[3] <= 1):
+            raise ServiceError("invalid_response")
+    elif type(frame.get("detected_person")) is not bool or type(frame.get("detected_face")) is not bool \
             or frame["detected_person"] and type(frame.get("new_person")) is not bool:
         raise ServiceError("invalid_response")
     return frame
@@ -100,8 +105,9 @@ def _is_finite_number(v):
 
 class MocapService:
     def __init__(self, settings, package, library, fit_dir, *, service_url=None, installed=None,
-                 retarget=default_retarget):
-        """library: the Performer, whose motions a captured one joins."""
+                 retarget=default_retarget, hold=lambda on: None):
+        """library: the Performer, whose motions a captured one joins. hold: told whether a live follow moves her body."""
+        self._hold = hold
         self.settings = settings
         self.package, self.library = package, library
         self.fit_dir = fit_dir
@@ -217,40 +223,56 @@ class MocapService:
         return reason[0] if reason else None
 
     def _send_poses(self, ws, upstream, sent, reason):
+        """The next picture is asked for while the pose of the one before is still fitted to her."""
         from websockets.exceptions import ConnectionClosed
         from websockets.protocol import State
         key = state = None
-        timeout = ANALYZE_TIMEOUT
+        held, seen = False, 0.0
+
+        def fit(frame, t0, live):
+            nonlocal key, state, held, seen
+            t_retarget0, pose = time.perf_counter(), None
+            try:
+                if frame["detected_person"]:
+                    package = self.package()
+                    rt = self._retarget_for(package)
+                    if package.key != key or frame["new_person"]:
+                        key, state = package.key, importlib.import_module(type(rt).__module__).LiveRetargetState()
+                    pose = rt.step_live(frame, state, **live)
+                    if self.package().key != key:
+                        pose = None
+            except Exception as err:
+                raise ServiceError("retarget_failed") from err
+            seen = time.monotonic() if pose is not None else seen
+            if held != (time.monotonic() - seen < GONE_SECONDS):
+                held = not held
+                self._hold(held)
+            ws.send(json.dumps({
+                "pose": pose,
+                "has_hands": pose is not None and state.has_hands,
+                "detected_person": frame["detected_person"],
+                "detected_face": frame["detected_face"],
+                **{field: frame[field] for field in ("joints2d", "legs") if field in frame},
+                "timing_ms": _timing_ms(t0, (t_retarget0 - t0) * 1000.0,
+                                        (time.perf_counter() - t_retarget0) * 1000.0),
+            }))
+
+        timeout, before = ANALYZE_TIMEOUT, None
         try:
-            while True:
-                frame = _live_answer(upstream.recv(timeout=timeout))
-                timeout = LIVE_TIMEOUT
-                if "error" in frame:
-                    raise ServiceError(f"http_{frame.get('status')}")
-                if not sent:
-                    raise ServiceError("invalid_response")
-                (t0, live), t_retarget0 = sent.popleft(), time.perf_counter()
-                ws.send(json.dumps({"next": frame["region"]}))
-                pose = None
-                try:
-                    if frame["detected_person"]:
-                        package = self.package()
-                        rt = self._retarget_for(package)
-                        if package.key != key or frame["new_person"]:
-                            key, state = package.key, importlib.import_module(type(rt).__module__).LiveRetargetState()
-                        pose = rt.step_live(frame, state, **live)
-                        if self.package().key != key:
-                            pose = None
-                except Exception as err:
-                    raise ServiceError("retarget_failed") from err
-                ws.send(json.dumps({
-                    "pose": pose,
-                    "has_hands": pose is not None and state.has_hands,
-                    "detected_person": frame["detected_person"],
-                    "detected_face": frame["detected_face"],
-                    "timing_ms": _timing_ms(t0, (t_retarget0 - t0) * 1000.0,
-                                            (time.perf_counter() - t_retarget0) * 1000.0),
-                }))
+            with ThreadPoolExecutor(1, "mocap-fit") as fits:
+                while True:
+                    frame = _live_answer(upstream.recv(timeout=timeout))
+                    timeout = LIVE_TIMEOUT
+                    if "error" in frame:
+                        raise ServiceError(f"http_{frame.get('status')}")
+                    if "region" in frame:
+                        ws.send(json.dumps({"next": frame["region"]}))
+                        continue
+                    if not sent:
+                        raise ServiceError("invalid_response")
+                    if before is not None:
+                        before.result()
+                    before = fits.submit(fit, frame, *sent.popleft())
         except ServiceError as err:
             reason.append(err.reason)
         except TimeoutError:
@@ -258,5 +280,8 @@ class MocapService:
         except ConnectionClosed:
             if ws.state is State.OPEN:
                 reason.append("unreachable")
+        finally:
+            if held:
+                self._hold(False)
         if reason:
             _end(ws, reason[0])

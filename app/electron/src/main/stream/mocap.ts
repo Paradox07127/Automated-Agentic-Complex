@@ -58,15 +58,9 @@ export class MocapLive {
     await this.frames.startMotion(stream, id);
   }
 
-  async frame(stream: string, part: Part): Promise<{ jpeg: Uint8Array; dt: number; at: number }> {
+  async frame(stream: string, part: Part, whole: boolean): Promise<{ jpeg: Uint8Array; whole?: Uint8Array; dt: number; at: number }> {
     if (!this.frames) throw new Error('stream_ended');
-    return this.frames.motionFrame(stream, part);
-  }
-
-  /** The whole of the picture taken last, a JPEG. */
-  async preview(stream: string): Promise<Uint8Array> {
-    if (!this.frames) throw new Error('stream_ended');
-    return this.frames.motionPreview(stream);
+    return this.frames.motionFrame(stream, part, whole);
   }
 
   stop(stream: string): void { this.o.frames?.stopMotion(stream); }

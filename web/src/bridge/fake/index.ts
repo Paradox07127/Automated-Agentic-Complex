@@ -500,10 +500,11 @@ export function createFakeBridge(opts: FakeBridgeOptions): AgenticComplexBridge 
       pushFrame: async (options) => ({
         ok: true,
         streamId: options.streamId,
-        preview: '',
+        picture: { jpeg: '', joints: [] },
         dt: .04,
         latencyMs: 42,
         detected: true,
+        legs: true,
         detectedFace: true,
         faceControls: 18,
         delivered: true,

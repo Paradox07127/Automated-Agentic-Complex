@@ -98,7 +98,7 @@ export interface OpsContext {
   /** The character page's live preview. */
   preview?: Pick<PreviewController, keyof PreviewController> | null;
   /** Real-time screen/window capture sources and C3 `live_pose` streaming for live mocap imitation. */
-  mocapLive: Pick<MocapLive, 'listSources' | 'start' | 'frame' | 'preview' | 'stop' | 'sendLivePose' | 'setActive'>;
+  mocapLive: Pick<MocapLive, 'listSources' | 'start' | 'frame' | 'stop' | 'sendLivePose' | 'setActive'>;
   /** The C12 platform helper (`HelperSupervisor.request`): `helper_exited` while none runs. */
   helper: HelperPort;
   /** The files dropped on her by their card handles (DropHandover.dropped). */

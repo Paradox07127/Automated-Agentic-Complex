@@ -30,6 +30,7 @@ import { NotSentError } from '../agentd/client.ts';
 import { forgetAppearance, forgetRemovedCharacter, pickFolder, type PickKind, readState, saveLastAppearance, savePickFolder } from '../placement/store.ts';
 import { fileFilter, filesOrFolderProperties } from '../platform/index.ts';
 import { lastAppearance } from '../renderer/looks.ts';
+import type { Part } from '../../common/capture.ts';
 import { LiveFollow } from '../stream/follow.ts';
 import { readCatalogDocument } from '../catalog.ts';
 import { drawn } from '../config.ts';
@@ -48,7 +49,7 @@ import { agentdError } from '../../../../../protocol/ui-bridge/shell.mts';
 type Json = Record<string, unknown>;
 
 /** Between two pictures of the followed window for the page. */
-const PREVIEW_MS = 100;
+const PREVIEW_MS = 30;
 const NOT_LINKED = () => i18n.t('appMain:shared.notLinked');
 const NO_LIBRARY = () => i18n.t('appMain:character.noLibrary');
 const NO_LIBRARY_DIR = () => i18n.t('appMain:shared.noLibraryDir');
@@ -508,7 +509,7 @@ interface Conversion { task: string; stop: AbortController; installing: boolean;
 
 export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPicker(ctx.config.supportDir)): PageOps {
   /** The live follow at hand; its stream opens with the page's first mocap.pushFrame. */
-  let following: { streamId: string; follow: LiveFollow | null; previewed: number } | null = null;
+  let following: { streamId: string; follow: LiveFollow | null; previewed: number; asked: boolean } | null = null;
 
   /** Gives up the screen and her pose. */
   function releaseLive(streamId: string): void {
@@ -1129,6 +1130,7 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
       const ended = (reason: string) => ({ ok: false as const, streamId, reason });
       const mine = following;
       if (mine === null || mine.streamId !== streamId) return ended('stream_ended');
+      mine.asked = true;
       if (!mine.follow) {
         let socket: WebSocket;
         try {
@@ -1137,24 +1139,25 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
           endFollowing();
           return ended('offline');
         }
-        mine.follow = new LiveFollow({ socket, frame: (part) => live.frame(mine.streamId, part), deliver: (pose) => live.sendLivePose(pose),
+        const frame = (part: Part) => {
+          const whole = mine.asked && Date.now() - mine.previewed >= PREVIEW_MS;
+          if (whole) Object.assign(mine, { asked: false, previewed: Date.now() });
+          return live.frame(mine.streamId, part, whole);
+        };
+        mine.follow = new LiveFollow({ socket, frame, deliver: (pose) => live.sendLivePose(pose),
           ended: () => releaseLive(mine.streamId) });
       }
       const result = await mine.follow.next();
       if (!result.ok) return ended(result.reason);
       const { picture, body, pose } = result;
-      let preview: Uint8Array | null = null;
-      if (following === mine && Date.now() - mine.previewed >= PREVIEW_MS) {
-        mine.previewed = Date.now();
-        preview = await live.preview(mine.streamId).catch(() => null);  // null: the follow ended meanwhile, which the next call says
-      }
       return {
         ok: true,
         streamId,
-        ...(preview && { preview: Buffer.from(preview).toString('base64') }),
+        ...(picture.whole && { picture: { jpeg: Buffer.from(picture.whole).toString('base64'), joints: (body.joints2d ?? []) as [number, number, number][] } }),
         dt: picture.dt,
         latencyMs: result.latencyMs,
         detected: body.detected_person === true,
+        legs: !(Number(body.legs) < .5),
         detectedFace: body.detected_face === true,
         faceControls: pose && Array.isArray(pose.face) ? pose.face.length : 0,
         delivered: result.delivered,
@@ -1166,7 +1169,7 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
       if (typeof streamId !== 'string' || typeof sourceId !== 'string') throw new BridgeFailure('invalid_args', '{streamId, sourceId}');
       const live = ctx.mocapLive;
       endFollowing();
-      const ticket: NonNullable<typeof following> = following = { streamId, follow: null, previewed: 0 };
+      const ticket: NonNullable<typeof following> = following = { streamId, follow: null, previewed: 0, asked: true };
       liveFollowEnds.add(captureLost);
       live.setActive(true);
       try {

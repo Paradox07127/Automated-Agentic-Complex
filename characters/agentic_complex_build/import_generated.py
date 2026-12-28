@@ -124,6 +124,16 @@ def hinge(rig, chain, forward, back):
     return local, float(np.arctan2(np.cross(u, w)@h, u@w-uh*wh)), (uh*wh, float(np.sqrt((1-uh*uh)*(1-wh*wh))))
 
 
+def limb_hinges(rig):
+    """hinge_limbs' (chain, hinge) of the left elbow and knee, then the right ones."""
+    ids = rig.humanoid
+    chain = lambda side, parts: tuple(ids[bone(side, x)] for x in parts)
+    forward = sum(rig.rest[ids.get(bone(side, 'Toes'), ids[bone(side, 'Foot')]), :3, 3]-rig.rest[ids[bone(side, 'Foot')], :3, 3] for side in 'LR')
+    forward = forward*[1, 0, 1] if np.linalg.norm(forward[[0, 2]]) > 1e-6 else np.array([0., 0, 1])
+    return [(nodes, hinge(rig, nodes, forward, back)) for side in 'LR' for nodes, back in
+            ((chain(side, ['UpperArm', 'LowerArm', 'Hand']), False), (chain(side, ['UpperLeg', 'LowerLeg', 'Foot']), True))]
+
+
 def swivel_back(bend, swivel):
     """The swivel back (F,) radians of a limb bent by bend (F,) degrees, its joint off its place before by swivel (F,) radians."""
     target = style_retarget.smoothstep((HINGE_BACK_DEG[1]-np.degrees(abs(swivel)))/(HINGE_BACK_DEG[1]-HINGE_BACK_DEG[0]))
@@ -216,9 +226,7 @@ class SomaToRig:
         self.twist_nodes = sum(len(nodes) for _, _, nodes, _ in self.twist)
         self.leg = {side: tuple(ids[bone(side, x)] for x in ['UpperLeg', 'LowerLeg', 'Foot', 'Toes']) for side in 'LR'}
         self.ankle_column = {side: sk['foot_indices'].index(si[word+'Foot']) for side, _, word in SIDES}
-        forward = sum(r.rest[to, :3, 3]-r.rest[fo, :3, 3] for _, _, fo, to in self.leg.values()); forward[1] = 0
-        self.hinges = [(chain, hinge(r, chain, forward, back)) for side in 'LR' for chain, back in
-                       ((tuple(ids[bone(side, x)] for x in ['UpperArm', 'LowerArm', 'Hand']), False), (self.leg[side][:3], True))]
+        self.hinges = limb_hinges(r)
         self.hips = si['Hips']; self.parents = sk['parents']
         self.stand_hips_y = ret.neutral[self.hips, 1]-ret.neutral[sk['foot_indices'], 1].min()
         self.feet = sk['foot_indices']; self.feet_y = ret.neutral[self.feet, 1]-ret.neutral[self.feet, 1].min()

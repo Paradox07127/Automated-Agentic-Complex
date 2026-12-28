@@ -34,12 +34,13 @@ export interface MotionRequest {
   masks: Rect[];
   bounds: Rect | null;
   side: number;
-  /** The frame given last again, instead of the next one. */
-  again?: boolean;
+  /** Give the whole of the same frame too. */
+  whole?: boolean;
 }
 
 export interface MotionPicture {
   jpeg: Uint8Array;
+  whole?: Uint8Array;
   /** When it was drawn, in ms since the epoch. */
   at: number;
   /** When its frame was captured, in ms of the system's steady clock. */

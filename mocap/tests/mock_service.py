@@ -17,10 +17,12 @@ def _pose(phase):
     j = np.zeros((70, 3), dtype=np.float32)
     j[0] = [sway, 1.60, 0.03]
     j[69] = [sway, 1.44, 0.0]
+    j[[1, 2]], j[[3, 4]] = [[sway + s * 0.03, 1.63, 0.0] for s in (1, -1)], [[sway + s * 0.075, 1.61, -0.10] for s in (1, -1)]
     for side, shoulder, elbow, hip, knee, ankle, toe, little_toe, first, wrist, lift in (
             (1, 5, 7, 9, 11, 13, 15, 16, 42, 62, wave), (-1, 6, 8, 10, 12, 14, 18, 19, 21, 41, 0.0)):
         j[shoulder], j[elbow], j[wrist] = [side * 0.18, 1.38, 0.0], [side * 0.28, 1.12 + lift / 2, 0.06], [side * 0.32, 0.90 + lift, 0.12]
         j[hip], j[knee], j[ankle] = [side * 0.09, 0.88, 0.0], [side * 0.09, 0.48, 0.02], [side * 0.09, 0.08, 0.0]
+        j[17 if side > 0 else 20] = [side * 0.09, 0.02, -0.06]
         j[toe], j[little_toe] = [side * 0.09, 0.02, 0.14], [side * 0.11, 0.02, 0.13]
         for digit in range(5):
             for k in range(4):  # from the tip in
@@ -50,11 +52,15 @@ class MockBackend:
     def __init__(self, **options):
         pass
 
-    def step_frame(self, stream, picture, *, include_face, dt, region):
-        step = stream['step'] = stream['step'] + 1
+    def find(self, stream, picture, *, dt, region):
+        stream['step'] += 1
+        return {'step': stream['step'], 'region': [0.0, 0.0, 1.0, 1.0]}
+
+    def pose(self, stream, frame, *, include_face):
+        step = frame['step']
         return {'ok': True, 'joints3d': _pose(0.25 * step).tolist(), 'foot_contacts': [1.0] * 4,
                 'face_semantic': _face(0.25 * step) if include_face else {}, 'detected_person': True, 'new_person': step == 0,
-                'region': [0.0, 0.0, 1.0, 1.0], 'detected_face': include_face, 'analyze_ms': 0.0}
+                'joints2d': [[0.5 + x / 4, 1 - y / 2, 1] for x, y, _ in _pose(0.25 * step).tolist()], 'legs': 1.0, 'detected_face': include_face, 'analyze_ms': 0.0}
 
 
 if __name__ == '__main__':

@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next';
 import {
   getBridge,
   type MocapCaptureResult,
+  type MocapPicture,
   type MocapScreenSource,
   type PickedHandle,
 } from '../../bridge';
@@ -14,6 +15,7 @@ import { useDevMode } from '../../shell/devMode';
 import { navigate } from '../../shell/nav';
 import { usePlugins } from '../../shell/plugins';
 import { keepHerMotion } from './api';
+import { MocapView } from './MocapView';
 import { readMocap, saveMocap, testMocap, type MocapSource } from '../settings/api';
 import { readServiceSetup } from '../settings/groups/Components';
 import { offReason, switchRoute } from '../../shell/switches';
@@ -31,6 +33,7 @@ interface LiveStats {
   fps: number;
   totalMs: number;
   detected: boolean;
+  legs: boolean;
   detectedFace: boolean;
   faceControls: number;
   delivered: boolean;
@@ -100,7 +103,7 @@ export function MocapTry(p: MocapTryProps) {
   const [liveError, setLiveError] = useState<string | null>(null);
   const [liveStats, setLiveStats] = useState<LiveStats | null>(null);
   const asked = useRef(0);
-  const [preview, setPreview] = useState('');
+  const [picture, setPicture] = useState<MocapPicture | null>(null);
   // The stream id of the follow the shell was told of and not yet of its end; the loop of an ended one stops when it is another.
   const stream = useRef<string | null>(null);
   const enabled = usePlugins().motion_capture;
@@ -109,7 +112,7 @@ export function MocapTry(p: MocapTryProps) {
   const stopLiveStream = (reportError = false) => {
     const streamId = stream.current;
     stream.current = null;
-    setPreview('');
+    setPicture(null);
     setLiveActive(false);
     setStarting(false);
     setLiveStats(null);
@@ -202,7 +205,7 @@ export function MocapTry(p: MocapTryProps) {
           setLiveError(mocapReason(result.reason));
           return stopLiveStream();
         }
-        if (result.preview) setPreview('data:image/jpeg;base64,' + result.preview);
+        if (result.picture) setPicture(result.picture);
         // A picture read again within the same frame comes with dt 0: it keeps the rate shown.
         // Whole milliseconds, as the status shows them: readings it would show the same leave the page undrawn.
         setLiveStats((prev) => {
@@ -210,6 +213,7 @@ export function MocapTry(p: MocapTryProps) {
             fps: result.dt > 0 ? Math.round(10 / result.dt) / 10 : (prev?.fps ?? 0),
             totalMs: Math.max(1, Math.round(result.latencyMs)),
             detected: result.detected,
+            legs: result.legs,
             detectedFace: result.detectedFace,
             faceControls: result.faceControls,
             delivered: result.delivered,
@@ -306,7 +310,6 @@ export function MocapTry(p: MocapTryProps) {
   const cut = !ready ? null : health.isError ? errorReason(health.error, 'unreachable')
     : health.data?.ok === false ? mocapReason(health.data.reason ?? '', 'unreachable') : null;
   const noFaceModel = health.data?.face_ready === false;
-  const body = t(liveStats?.detected ? 'mocap.bodyLocked' : 'mocap.bodySearching');
   const row = (id: string, title: string, desc: string | undefined, control: ReactNode, children?: ReactNode) => (
     <SRow tone="dark" id={id} title={title} desc={desc} className={`${rowStyles.row} ${styles.row}`} control={control}>
       {children}
@@ -314,6 +317,42 @@ export function MocapTry(p: MocapTryProps) {
   );
   const toggle = (id: string, title: string, desc: string, key: 'include_hands' | 'include_face') =>
     row(id, title, desc, <Switch checked={options?.[key] ?? true} label={title} disabled={options == null || pluginOff != null || (file && busy)} disabledReason={pluginOff ?? undefined} onChange={setOption(key)} />);
+  const live = (
+    <>
+      {liveActive && picture && <MocapView picture={picture} className={styles.preview} label={t('mocap.previewAria')} />}
+      <div className={styles.keys}>
+        {liveActive ? (
+          <Btn size="deck" icon="stop" onClick={() => stopLiveStream(true)}>
+            {t('mocap.stopLive')}
+          </Btn>
+        ) : (
+          <Btn variant={pluginOff ? 'secondary' : 'primary'} tail="bolt" loading={starting} disabled={pluginOff != null || cut != null || loadingSources || !sources?.length} disabledReason={pluginOff ?? cut ?? (loadingSources ? t('mocap.refreshing') : t('mocap.noSources'))} onClick={() => void startLive()}>
+            {t('mocap.startLive')}
+          </Btn>
+        )}
+      </div>
+      {liveActive && !liveStats && (
+        <div role="status" aria-label={t('mocap.liveReady')}>
+          <DarkRow mark="new" state="busy" title={t('mocap.liveReady')} sub={t('mocap.liveReadySub')} />
+        </div>
+      )}
+      {liveStats && (
+        <div role="status" aria-label={t('mocap.statsAria')}>
+          <DarkRow
+            mark={liveStats.detected ? 'ok' : 'new'}
+            title={t(liveStats.detected ? 'mocap.bodyLocked' : 'mocap.bodySearching')}
+            sub={[...(liveStats.detected && !liveStats.legs ? [t('mocap.noLegs')] : []), noFaceModel ? t('mocap.noFaceModel') : t(liveStats.detectedFace ? 'mocap.faceFound' : 'mocap.noFace'), t(liveStats.delivered ? 'mocap.deskSync' : 'mocap.analyzeOnly')].join(' │ ')}
+          />
+          {dev && <DarkRow mark="ok" title={t('mocap.statsTitle', { fps: liveStats.fps.toFixed(1), ms: liveStats.totalMs })} sub={t('mocap.faceControls', { n: liveStats.faceControls })} />}
+        </div>
+      )}
+      {liveError && (
+        <div role="alert">
+          <DarkRow mark="warn" title={t('mocap.liveStopped')} sub={liveError} />
+        </div>
+      )}
+    </>
+  );
   return (
     <div className={styles.pane} data-mocap="">
       {pluginOff && (
@@ -326,6 +365,7 @@ export function MocapTry(p: MocapTryProps) {
           {null}
         </PowerState>
       )}
+      {liveActive && live}
       <SecHead title={t('mocap.sourceHead')} />
       <div className={`${rowStyles.stack} ${styles.rows}`}>
         {row(
@@ -391,39 +431,7 @@ export function MocapTry(p: MocapTryProps) {
       </div>
 
       {!file ? (
-        <>
-          {liveActive && preview && <img src={preview} className={styles.preview} alt={t('mocap.previewAria')} />}
-          <div className={styles.keys}>
-            {liveActive ? (
-              <Btn size="deck" icon="stop" onClick={() => stopLiveStream(true)}>
-                {t('mocap.stopLive')}
-              </Btn>
-            ) : (
-              <Btn variant={pluginOff ? 'secondary' : 'primary'} tail="bolt" loading={starting} disabled={pluginOff != null || cut != null || loadingSources || !sources?.length} disabledReason={pluginOff ?? cut ?? (loadingSources ? t('mocap.refreshing') : t('mocap.noSources'))} onClick={() => void startLive()}>
-                {t('mocap.startLive')}
-              </Btn>
-            )}
-          </div>
-          {liveActive && !liveStats && (
-            <div role="status" aria-label={t('mocap.liveReady')}>
-              <DarkRow mark="new" state="busy" title={t('mocap.liveReady')} sub={t('mocap.liveReadySub')} />
-            </div>
-          )}
-          {liveStats && (
-            <div role="status" aria-label={t('mocap.statsAria')}>
-              <DarkRow
-                mark="ok"
-                title={dev ? t('mocap.statsTitle', { fps: liveStats.fps.toFixed(1), ms: liveStats.totalMs }) : body}
-                sub={[...(dev ? [body] : []), noFaceModel ? t('mocap.noFaceModel') : !liveStats.detectedFace ? t('mocap.noFace') : dev ? t('mocap.faceControls', { n: liveStats.faceControls }) : t('mocap.faceFound'), t(liveStats.delivered ? 'mocap.deskSync' : 'mocap.analyzeOnly')].join(' │ ')}
-              />
-            </div>
-          )}
-          {liveError && (
-            <div role="alert">
-              <DarkRow mark="warn" title={t('mocap.liveStopped')} sub={liveError} />
-            </div>
-          )}
-        </>
+        !liveActive && live
       ) : (
         <>
           {busy ? (

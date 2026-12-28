@@ -32,7 +32,7 @@ def _backend():
 
     def fit(bgr, box, camera):
         be.fitted.append(box)
-        return {'joints_2d': np.zeros((1, 70, 2)), 'mhr_params': np.zeros((1, 204)), 'shape_params': np.zeros((1, 4)), 'cam_trans': np.zeros((1, 3))}
+        return {'joints_2d': np.full((1, 70, 2), (box[:2] + box[2:]) / 2), 'mhr_params': np.zeros((1, 204)), 'shape_params': np.zeros((1, 4)), 'cam_trans': np.zeros((1, 3))}
     be._det = types.SimpleNamespace(get_inputs=lambda: [types.SimpleNamespace(name='images')], run=detect)
     be._det_size, be._grid, be._strides = SIZE, np.zeros((8, 2)), np.ones((8, 1))
     be._cv2 = types.SimpleNamespace(resize=lambda img, size, interpolation=None: np.zeros((size[1], size[0]) + img.shape[2:]),
@@ -48,14 +48,21 @@ def _backend():
 
 class FollowPersonTests(unittest.TestCase):
     def setUp(self):
+        backdrop = unittest.mock.patch('mocap.backend_instant.Backdrop', return_value=lambda bgr, region, box: None)
+        backdrop.start()
+        self.addCleanup(backdrop.stop)
         self.be = _backend()
         self.stream = self.be.new_stream()
+
+    def step(self, bgr, **picture):
+        found = self.be.find(self.stream, bgr, **picture)
+        return dict(self.be.pose(self.stream, found, include_face=False), region=found['region'])
 
     def show(self, *people, seconds=1 / 30):
         """Plays the scene for `seconds`; returns the last answer and the centre of the last fitted box."""
         self.be.scene = people
         for _ in range(round(seconds * 30)):
-            answer = self.be.step_frame(self.stream, np.zeros((SIZE, SIZE, 3), np.uint8), include_face=False, dt=1 / 30)
+            answer = self.step(np.zeros((SIZE, SIZE, 3), np.uint8), dt=1 / 30)
         x0, y0, x1, y1 = self.be.fitted[-1] if self.be.fitted else (0, 0, 0, 0)
         return answer, ((x0 + x1) / 2, (y0 + y1) / 2)
 
@@ -88,7 +95,7 @@ class FollowPersonTests(unittest.TestCase):
     def test_feet_above_the_hips_in_a_clip_touch_no_floor(self):
         for ankles_y, contact in ((0.8, 1.0), (-0.8, 0.0)):  # camera space: y down
             joints = np.zeros((1, 70, 3), np.float32)
-            joints[0, [13, 14], 1] = ankles_y
+            joints[0, 13:21, 1] = ankles_y
             npz = self.clip(*[((DANCER, 0.9),)] * 8, joints=joints)
             np.testing.assert_array_equal(npz['foot_contacts'], np.full((8, 4), contact))
 
@@ -120,7 +127,7 @@ class FollowPersonTests(unittest.TestCase):
         k = 2 * SIZE / max(bgr.shape)
         self.be.scene = [(((DANCER[0] - x0 * SIZE) * k, (DANCER[1] - y0 * SIZE) * k, DANCER[2] * k, DANCER[3] * k), 0.9)]
         self.be._det_size = SIZE
-        again = self.be.step_frame(self.stream, bgr, include_face=False, dt=1 / 30, region=region)
+        again = self.step(bgr, dt=1 / 30, region=region)
         np.testing.assert_allclose(again['region'], region, atol=0.01)
 
 

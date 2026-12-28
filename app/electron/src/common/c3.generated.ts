@@ -385,6 +385,7 @@ export interface C2a {
     hips_node?: number;
     hips_pos?: number[];
     bones?: Array<[number, number, number, number, number]>;
+    offsets?: Array<[number, number, number, number]>;
     face?: Array<[string, number]>;
   };
   pass_through: { v: 1; type: 'pass_through'; rects: Array<{ x: number; y: number; w: number; h: number }> };

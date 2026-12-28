@@ -13,8 +13,9 @@ CHARACTERS = Path(__file__).resolve().parents[2]
 sys.path[:0] = [str(CHARACTERS), str(Path(__file__).resolve().parent), str(CHARACTERS.parent / 'agent/agentd'),
                  str(CHARACTERS.parent / 'agent/agentd/tests')]
 
-from agentic_complex_build import secondary_fit  # noqa: E402
+from agentic_complex_build import mocap_retarget, secondary_fit  # noqa: E402
 from agentic_complex_build.mocap_retarget import BODY_DIGITS, LiveRetargetState, MocapRetarget  # noqa: E402
+from agentic_complex_build.mmd import rotation  # noqa: E402
 from test_import_generated import twisted_rig  # noqa: E402
 from test_motion_tool import motion_fixture  # noqa: E402
 from support import pack  # noqa: E402
@@ -45,6 +46,7 @@ def seed_secondary(package, cache_dir):
 def _synthetic_mhr70(frames=6):
     joints = np.zeros((frames, 70, 3), dtype=np.float32)
     joints[:, 0] = [0.0, 1.60, 0.03]
+    joints[:, 3], joints[:, 4], joints[:, 69] = [0.075, 1.61, -0.10], [-0.075, 1.61, -0.10], [0.0, 1.44, 0.0]
     joints[:, 5] = [0.18, 1.38, 0.0]
     joints[:, 6] = [-0.18, 1.38, 0.0]
     joints[:, 7] = [0.28, 1.12, 0.06]
@@ -85,7 +87,7 @@ def _stand_then_walk():
         s = np.clip((f - first) / 10, 0, 1)
         feet[cols] = (D * s, 0.06 * np.sin(np.pi * s))
         contacts[first + 1:first + 10, list(cols)] = 0
-    joints[:, [0, 5, 6, 7, 8, 9, 10, 41, 62], 2] += hips_z[:, None]
+    joints[:, [0, 3, 4, 5, 6, 7, 8, 9, 10, 41, 62, 69], 2] += hips_z[:, None]
     for (cols, (z, lift)), knee, foot in zip(feet.items(), (11, 12), ((13, 15, 16, 17), (14, 18, 19, 20))):
         joints[:, list(foot), 2] += z[:, None]
         joints[:, list(foot), 1] += lift[:, None]
@@ -197,6 +199,59 @@ class MocapRetargetTests(unittest.TestCase):
         self.assertEqual(self.rt.step_live(live_frame(joints, dict(vowel_a=0.0)), state)['face'], [])
         self.assertNotIn('face', self.rt.step_live(live_frame(joints), state))
         self.assertNotIn('face', self.rt.step_live(live_frame(joints, dict(vowel_a=1.0)), state, include_face=False))
+
+    def _stands(self, joints, contacts=(1, 1, 1, 1), state=None):
+        """(world (N, 4, 4) of the live pose of joints (70, 3), the pose)."""
+        frame = dict(live_frame(joints[None]), foot_contacts=list(contacts))
+        pose = self.rt.step_live(frame, state or LiveRetargetState())
+        rig = self.rt.rig
+        q, t = rig.unity_pose(rig.q0.copy(), rig.t0.copy())
+        t[pose['hips_node']] = pose['hips_pos']
+        for rows, into in ((pose['bones'], q), (pose['offsets'], t)):
+            for node, *row in rows:
+                into[node] = row
+        return rig.fk(*rig.unity_pose(q, t)), pose
+
+    def test_a_person_at_rest_gives_her_rest_head_and_soles_though_her_bones_run_otherwise(self):
+        at_rest = np.load(io.BytesIO(_synthetic_mhr70()))['joints3d'][0].astype(float)
+        for joint, place in mocap_retarget.REST.items():
+            at_rest[joint] = place
+        rig, (world, _) = self.rt.rig, self._stands(at_rest)
+        turned = lambda name: np.degrees(np.linalg.norm(rotation.as_rotvec(rotation.from_matrix(
+            (rig.rotations(world[None])[0] @ np.swapaxes(rig.restR, -1, -2))[rig.humanoid[name]]))))
+        for name in ('head', 'leftFoot', 'rightFoot'):
+            self.assertLess(turned(name), 1.0, name)
+        # Her head follows a nod and a tilt.
+        for axis in np.eye(3):
+            joints = at_rest.copy()
+            head = [0, 1, 2, 3, 4]
+            joints[head] = (joints[head] - joints[69]) @ rotation.as_matrix(rotation.from_rotvec(axis * 0.4)).T + joints[69]
+            world, _ = self._stands(joints)
+            self.assertAlmostEqual(turned('head'), np.degrees(0.4), delta=1.0)
+
+    def test_only_steps_carry_her_and_no_farther_than_her_room(self):
+        stand = np.load(io.BytesIO(_synthetic_mhr70()))['joints3d'][0].astype(float)
+        state, ankle = LiveRetargetState(), self.rt.rig.humanoid['leftFoot']
+        # Anywhere in the picture: her place and her feet stay.
+        still = [self._stands(stand + [x, 0, 0], state=state)[0] for x in np.linspace(0, 3, 40)]
+        self.assertLess(np.ptp([w[ankle, :3, 3] for w in still], axis=0).max(), 1e-3)
+        self.assertLess(np.ptp([w[self.rt.rig.hips, :3, 3] for w in still], axis=0).max(), 1e-3)
+        # A long walk to her left, the feet by turns.
+        sides = ([9, 11, 13, 15, 16, 17], [10, 12, 14, 18, 19, 20])
+        places, offset = [], np.zeros(2)
+        for step in range(40):
+            swing = step % 2
+            for s in np.linspace(0.1, 1, 10):
+                joints = stand.copy()
+                at = offset + np.array([s * 0.4 if swing == 0 else 0, s * 0.4 if swing == 1 else 0])
+                middle = at.mean()
+                for k in (0, 1):
+                    joints[sides[k][1:], 0] += (at[k] - middle)
+                down = [float(swing != 0)] * 2 + [float(swing != 1)] * 2
+                places.append(self._stands(joints, down, state)[0][self.rt.rig.hips, 0, 3])
+            offset = at
+        self.assertGreater(max(places), 0.15)
+        self.assertLess(np.abs(places).max(), 1.0)
 
     def test_walking_on_after_standing_keeps_the_standing_feet_and_hips_still_and_ends_in_place(self):
         npz, F = _stand_then_walk()

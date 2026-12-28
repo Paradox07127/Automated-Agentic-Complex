@@ -3,8 +3,8 @@ import numpy as np
 
 ROOT, BODY = slice(3, 6), slice(6, 68)  # of the MHR parameters: the turn of the whole body as Euler angles, then the joints'
 LEGS = (9, [11, 13, 15, 16, 17]), (10, [12, 14, 18, 19, 20])  # left and right: the hip, then knee, ankle and foot
-# (cutoff in Hz of somebody who stands still, how much it grows with speed): radians, except the last two.
-TURN, JOINTS, REST, PLACE, SHAPE = (2.0, 0.7), (3.0, 1.2), (2.4, 1.0), (2.0, 3.0), (0.2, 0.0)
+# (cutoff in Hz of somebody who stands still, how much it grows with speed): radians, except the last.
+TURN, JOINTS, REST, SHAPE = (2.0, 0.7), (3.0, 1.2), (2.4, 1.0), (0.2, 0.0)
 UNSEEN = 0.3  # cutoff in Hz of a leg outside the picture, which is a guess that changes with every picture
 SEEN = 1000.0  # and of one inside, which PoseSmoother has steadied already
 SPEED_CUTOFF = 1.0
@@ -108,15 +108,15 @@ def _to_euler(m):
 
 class PoseSmoother:
     def __init__(self):
-        self._place, self._shape = _OneEuro(PLACE), _OneEuro(SHAPE)
+        self._shape = _OneEuro(SHAPE)
         self._start()
 
     def _start(self):
         self._turn, self._joints, self._rest = _Turn(TURN), _Angles(JOINTS), _OneEuro(REST)
         self._waited = 0.0
 
-    def __call__(self, params, shape, place, dt):
-        """The MHR parameters, the shape and where the body is in metres, each steadied; dt is in seconds since the call before."""
+    def __call__(self, params, shape, dt):
+        """The MHR parameters and the shape, each steadied; dt is in seconds since the call before."""
         turn = _from_euler(np.asarray(params[ROOT], float))
         self._waited += dt
         if self._turn.x is not None and np.linalg.norm(self._turn.step(turn)) > SUDDEN[0] + SUDDEN[1] * dt:
@@ -129,7 +129,7 @@ class PoseSmoother:
             self._params[ROOT] = _to_euler(self._turn(turn, dt))
             self._params[BODY] = self._joints(params[BODY], dt)
             self._params[BODY.stop:] = self._rest(params[BODY.stop:], dt)
-        return self._params.astype(np.float32), self._shape(shape, dt).astype(np.float32), self._place(place, dt)
+        return self._params.astype(np.float32), self._shape(shape, dt).astype(np.float32)
 
 
 class LegSmoother:
@@ -149,7 +149,7 @@ class LegSmoother:
 
 
 def steady_whole(poses, dt):
-    """The poses [(params, shape, place)] of a finished video, steadied forwards and then backwards, which leaves no lag."""
+    """The poses [(params, shape)] of a finished video, steadied forwards and then backwards, which leaves no lag."""
     for _ in range(2):
         smoother = PoseSmoother()
         poses = [smoother(*pose, dt) for pose in poses][::-1]

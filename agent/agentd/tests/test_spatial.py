@@ -949,6 +949,7 @@ class BodyHolderTest(SpatialCase):
                                 ("her own reaction", lambda: self.body("local"), free), ("the user's play", played, free),
                                 ("a play asked for", lambda: self.spatial.user_play(True), lambda: self.spatial.user_play(False)),
                                 ("the card table", lambda: self.spatial.table({"deal"}), lambda: self.spatial.table(None)),
+                                ("a live follow", lambda: self.spatial.follow(True), lambda: self.spatial.follow(False)),
                                 ("a cover", lambda: self.body("give_way", ["body_locked:give_way"]), free)):
             with self.subTest(name):
                 self.setUp()
@@ -957,7 +958,7 @@ class BodyHolderTest(SpatialCase):
                 self.flush()
                 take()
                 self.flush()
-                if name not in ("the user's play", "a play asked for", "the card table"):  # the renderer ends it
+                if name not in ("the user's play", "a play asked for", "the card table", "a live follow"):  # the renderer ends it
                     self.receipt(*self.unity, "cancelled", "user_drag")
                 self.assertEqual(self.unity, {})
                 self.sent.clear()

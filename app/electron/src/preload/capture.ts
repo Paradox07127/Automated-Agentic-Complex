@@ -116,12 +116,10 @@ function follow(id: string, stream: MediaStream) {
     arrived.resolve();
   })();
   return { id, open: () => stream.active,
-    /** The frame after the one given last, which a still window gives again after STILL_MS; that one at once if `again`. */
-    async frame(again?: boolean): Promise<VideoFrame> {
-      if (!again) {
-        if (!fresh) await (last ? Promise.race([arrived.promise, new Promise(resolve => setTimeout(resolve, STILL_MS))]) : arrived.promise);
-        fresh = false;
-      }
+    /** The frame after the one given last, which a still window gives again after STILL_MS. */
+    async frame(): Promise<VideoFrame> {
+      if (!fresh) await (last ? Promise.race([arrived.promise, new Promise(resolve => setTimeout(resolve, STILL_MS))]) : arrived.promise);
+      fresh = false;
       if (!last || !stream.active || track.muted) throw new Error('no_frames');
       return last;
     },
@@ -260,23 +258,28 @@ function equal(a: Uint8Array, b: Uint8Array): boolean {
   return a.length === b.length && a.every((v, i) => v === b[i]);
 }
 
-async function drawMotion({ motion: [left, top, right, bottom], masks, bounds, side, again }: MotionRequest): Promise<MotionPicture> {
+async function drawMotion({ motion, masks, bounds, side, whole: shown }: MotionRequest): Promise<MotionPicture> {
   if (!followed) throw new Error('no_frames');
-  const frame = await followed.frame(again), at = Date.now(), time = frame.timestamp / 1000;
+  const frame = await followed.frame(), at = Date.now(), time = frame.timestamp / 1000;
   const whole = { x: 0, y: 0, width: frame.displayWidth, height: frame.displayHeight };
-  const part = { x: left * whole.width, y: top * whole.height, width: (right - left) * whole.width, height: (bottom - top) * whole.height };
-  const scale = Math.min(1, side / Math.max(part.width, part.height));
-  const surface = canvas(again ? 'preview' : 'motion', Math.max(1, Math.round(part.width * scale)), Math.max(1, Math.round(part.height * scale)));
-  const context = surface.getContext('2d', { alpha: false })!;
-  const view = project(whole, part, surface.width, surface.height);
-  context.drawImage(frame, view.x, view.y, view.width, view.height);
-  context.fillStyle = '#101214';
-  for (const r of bounds ? masks : []) {
-    const b = withinView(r, bounds!, view);
-    context.fillRect(b.x - 2, b.y - 2, b.width + 4, b.height + 4);
-  }
-  const blob = await surface.convertToBlob({ type: 'image/jpeg', quality: .85 });
-  return { jpeg: new Uint8Array(await blob.arrayBuffer()), at, time };
+  const paint = (name: string, [left, top, right, bottom]: MotionRequest['motion']) => {
+    const part = { x: left * whole.width, y: top * whole.height, width: (right - left) * whole.width, height: (bottom - top) * whole.height };
+    const scale = Math.min(1, side / Math.max(part.width, part.height));
+    const surface = canvas(name, Math.max(1, Math.round(part.width * scale)), Math.max(1, Math.round(part.height * scale)));
+    const context = surface.getContext('2d', { alpha: false })!;
+    const view = project(whole, part, surface.width, surface.height);
+    context.drawImage(frame, view.x, view.y, view.width, view.height);
+    context.fillStyle = '#101214';
+    for (const r of bounds ? masks : []) {
+      const b = withinView(r, bounds!, view);
+      context.fillRect(b.x - 2, b.y - 2, b.width + 4, b.height + 4);
+    }
+    return async () => new Uint8Array(await (await surface.convertToBlob({ type: 'image/jpeg', quality: .85 })).arrayBuffer());
+  };
+  // Both are painted before anything is awaited: the next frame to arrive closes this one.
+  const encode = [paint('motion', motion), ...(shown ? [paint('preview', [0, 0, 1, 1])] : [])];
+  const [jpeg, all] = await Promise.all(encode.map(f => f()));
+  return { jpeg, at, time, ...(all && { whole: all }) };
 }
 
 async function encodeImage(surface: OffscreenCanvas, purpose: RenderRequest['purpose']) {
@@ -293,7 +296,7 @@ export function installCapture() {
   ipcRenderer.on(MEDIA_REQUEST, async (_event, n: number, request: MediaMessage) => {
     try {
       const result = 'ids' in request ? await sources(request.ids, request.fps, request.sharing, request.motion)
-        : 'motion' in request ? await (request.again ? drawMotion(request) : nextMotion(request))
+        : 'motion' in request ? await nextMotion(request)
         : 'push' in request ? await pushTo(feeds.get(request.push), request.frame) : await draw(request);
       ipcRenderer.send(MEDIA_REPLY, n, result);
     } catch (error) {

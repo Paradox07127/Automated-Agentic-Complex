@@ -171,7 +171,7 @@ test('two displays, a track of its own for pose and a native-scale window crop f
     assert.deepEqual(requests[0].masks, [left]);
     await hub.startMotion('follow', 'two');
     await hub.motionFrame('follow', [.25, 0, .5, 1]);
-    assert.deepEqual(motions, [{ motion: [.25, 0, .5, 1], side: 640, masks: [], bounds: right }]);
+    assert.deepEqual(motions, [{ motion: [.25, 0, .5, 1], side: 640, whole: false, masks: [], bounds: right }]);
     const active = { frame: target, pid: 10, windowId: 42, bundleId: 'editor', launchedAt: 1 };
     assert.equal(await hub.control(active), 'control');
     assert.deepEqual(requests.at(-1)?.crop, target);
@@ -666,8 +666,6 @@ test('whole-screen motion drops a picture when her windows moved during the read
     };
     await hub.motionFrame('screen', WHOLE);
     assert.deepEqual(motions.slice(1).map(m => m.masks), [[ownWin.bounds], [moved]]);
-    h.onMotion = () => { h.windows = [{ ...ownWin, bounds: { ...moved, x: h.frame++ } }, foreground]; };
-    await assert.rejects(hub.motionPreview('screen'), { message: 'capture_failed' }, 'the page\'s preview waits for no next frame');
   } finally { hub.stopMotion(); }
 });
 

@@ -91,7 +91,9 @@ class MocapRoutesTests(unittest.TestCase):
             root / "fits",
             service_url=f"http://{listening[1]}",
             retarget=MocapRetarget,
+            hold=lambda on: self.held.append(on),
         )
+        self.held = []
 
     def stop_mocap(self):
         self.proc.terminate()
@@ -167,7 +169,10 @@ class MocapRoutesTests(unittest.TestCase):
             ws = self._live()
             ws.send(FRAME)
             self.assertEqual(self._take(ws), {"next": [0, 0, 1, 1]})
+            ws.send(FRAME)
+            self.assertEqual(self._take(ws), {"next": [0, 0, 1, 1]})
             fitting.set()
+            self._take(ws)
             doc = self._take(ws)
             self.assertEqual((doc["detected_person"], doc["detected_face"], doc["has_hands"]), (True, True, True))
             self.assertTrue(doc["pose"]["active"])
@@ -180,6 +185,9 @@ class MocapRoutesTests(unittest.TestCase):
             doc = self._take(ws)
             self.assertFalse(doc["has_hands"])
             self.assertNotIn("face", doc["pose"])
+            self.assertEqual(self.held, [True])
+            ws.close()
+            support.until(self, lambda: self.held == [True, False])
 
     def test_a_live_stream_says_why_it_ended(self):
         with patch.dict(plugins.resolved, motion_capture=True):

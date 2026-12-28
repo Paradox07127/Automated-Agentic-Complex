@@ -68,6 +68,14 @@ it.each([[false], [true]])('shows the figures of a follow only in developer mode
   for (const figure of ['FPS', 'ms', '18 控']) expect(live.includes(figure)).toBe(dev);
 });
 
+it('says that the legs are not in the picture', async () => {
+  const push = bridge.mocap.pushFrame.bind(bridge.mocap);
+  vi.spyOn(bridge.mocap, 'pushFrame').mockImplementation(async (a) => ({ ...(await push(a)), legs: false }) as never);
+  render(pane(), { wrapper: WithQuery });
+  await begin();
+  expect((await screen.findByRole('status', { name: '实时动捕状态' })).textContent).toContain('腿没拍到');
+});
+
 /** Every way a live follow of the screen ends must close its capture. */
 it.each(['停止跟跳', 'the section is left', 'another character'])('ends the screen capture: %s', async (how) => {
   const start = vi.spyOn(bridge.mocap, 'startLive');
