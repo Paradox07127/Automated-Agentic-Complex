@@ -752,6 +752,11 @@ export class ControlHost {
         // Only the helper's own refusal says nothing was done; after a timeout, an exit or an interruption the action may have run.
         if (e instanceof ControlError && ['native_error', 'stopped', 'user_paused'].includes(e.code)) this.dropObservations(mutated);
         if (e instanceof ControlError && PRESSES.includes(action) && BEFORE_PRESS.includes(e.helperCode ?? '')) this.actSent = false;
+        // The user clicked the bar while the act was on its way.
+        if (e instanceof ControlError && e.helperCode === 'foreground_required' && this.ports.panelFocused()) {
+          this.actSent = false;
+          throw new ControlError('user_typing', 'userTookInput');
+        }
         if (e instanceof ControlError && action === 'key' && ['action_refused', 'own_shortcut'].includes(e.helperCode ?? '')) {
           throw new ControlError(e.code, 'keyRefused', {}, e.helperCode, e.detail);
         }

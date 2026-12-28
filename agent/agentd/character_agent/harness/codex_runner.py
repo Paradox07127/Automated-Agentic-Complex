@@ -436,8 +436,11 @@ class CodexRunner(Runner):
                 if method == "item/completed":
                     self.file_change(run, item)
                 if method == "error" and params["willRetry"]:
-                    if classify_failure(codex_info=params["error"].get("codexErrorInfo"))["code"] == "network":
+                    code = classify_failure(codex_info=params["error"].get("codexErrorInfo"))["code"]
+                    if code == "network":
                         self.network(run, False)
+                    elif code == "rate_limited":  # Codex waits before it asks again
+                        self.emit({"type": "limited", "run_id": run["id"]})
                     continue
                 if method.startswith("item/"):
                     self.network(run, True)

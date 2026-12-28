@@ -16,6 +16,7 @@ from live.router import CHAT_JUDGE_SECONDS, Router
 
 LOG = logging.getLogger(__name__)
 ROUTER_BUDGET = 12  # seconds; each question starts a run of the engine, where a WebSocket stands open
+LIMITED = 3  # seconds before a run the rate limit holds is asked anew: at once it is refused again, and Codex itself waits 17-43 s
 CLAUDE = "claude/"  # before a Claude model in the setting; a ChatGPT one stands alone
 KEY = "key/"  # before a model that an OpenAI key serves
 SONNET = "sonnet"
@@ -159,7 +160,14 @@ class Connection:
             turn = [{"role": "user", "content": prompt}] if prompt else []
             generate = request.get("generate", True)
             if generate:
-                response, answer = self._run(lane, ident, request, history, prompt, picture, reply)
+                until = time.monotonic() + stream.RESPONSE_LIMIT
+                while True:
+                    response, answer = self._run(lane, ident, request, history, prompt, picture, reply, until)
+                    if response["status"] != "limited":
+                        break
+                    again = time.monotonic() + LIMITED
+                    while time.monotonic() < again and not (reply and reply.dropped is not None) and not self._closed.wait(.05):
+                        pass
                 turn.append({"role": "assistant", "content": answer})
             else:
                 response = {"status": "completed", "usage": {"input_tokens": 0, "output_tokens": 0}}
@@ -241,14 +249,15 @@ class Connection:
         session = self._session(checked)
         return checked[0], session
 
-    def _run(self, lane, ident, request, history, prompt, picture, reply):
+    def _run(self, lane, ident, request, history, prompt, picture, reply, until):
+        """until: when the whole answer is due. A run the rate limit holds before its first words ends as "limited" while there is time to ask anew."""
         started, config, session, result, code = time.monotonic(), None, None, {}, None
         system = request["instructions"]
         function = next(iter(request.get("tools", ())), None)
         if function:
             system += AS_JSON.format(name=function["name"], schema=json.dumps(function["parameters"], ensure_ascii=False))
         system += BARE
-        written, pending = [], ""
+        written, pending, limited = [], "", False
 
         def cancelled():
             return self._closed.is_set() or reply is not None and reply.dropped is not None
@@ -262,7 +271,7 @@ class Connection:
 
         try:
             config, session = self._take()
-            timeout = CHAT_JUDGE_SECONDS if function and function["name"] == "judge" else stream.RESPONSE_LIMIT
+            timeout = CHAT_JUDGE_SECONDS if function and function["name"] == "judge" else until - time.monotonic()
             for event in session.stream(prompt, system_prompt=system, history=history, cancelled=cancelled, run_id=ident,
                                         images=[{"mimeType": "image/jpeg", "data": picture}] if picture else (), timeout=timeout):
                 kind = event["type"]
@@ -273,9 +282,14 @@ class Connection:
                     if pending.endswith("\n"):
                         lines, pending = [*lines, pending], ""
                     write(lines)
+                elif kind == "limited" and not written and not pending and until - time.monotonic() > 2 * LIMITED:
+                    limited = True
+                    break
                 elif kind == "result":
                     result = event
-            if not result.get("success"):
+            if limited:
+                code = "rate_limited"
+            elif not result.get("success"):
                 code = failure_code(result, result.get("error") or "incomplete")
             else:
                 write([pending] if written or pending else (result.get("text") or "").splitlines(keepends=True))
@@ -296,6 +310,9 @@ class Connection:
                 self._engine.check_login()
             self._engine.meter("live_voice", config, result.get("model") or self._engine._model(config), status,
                                result.get("usage"), result.get("cost_usd"), round((time.monotonic() - started) * 1000))
+        if limited and status == "failed":
+            LOG.info("chat model held by its rate limit in collaboration, asking anew")
+            return {"status": "limited"}, ""
         if status == "failed":
             code = CODES.get(code, "response_failed")
             LOG.info("chat model reply failed in collaboration: %s", code)

@@ -980,6 +980,7 @@ class LiveSessions:
                     return accepted()
                 live.drop_draft()
                 if not stop_word(text):
+                    self._notice(live, "interrupted")
                     return accepted()
             elif phase != "end":
                 if live.drafting:

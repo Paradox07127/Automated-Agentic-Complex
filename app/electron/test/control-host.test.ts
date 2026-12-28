@@ -493,6 +493,16 @@ test('the user goes back to the bar while the target is read again: user_typing,
   } finally { await h.host.stop(); }
 });
 
+test('a click on the bar takes the front from a live act on its way: user_typing, nothing sent', async () => {
+  const { h } = await timed();
+  try {
+    const id = await h.observe({ ...TARGET, streaming: true });
+    h.helper['control.act'] = () => { h.state.panel = true; return err('foreground_required'); };
+    const r = await h.ask('desktop_act', { snapshot_id: id, ...PRESS });
+    assert.deepEqual([r.error?.code, r.error?.dispatched], ['user_typing', false], JSON.stringify(r));
+  } finally { await h.host.stop(); }
+});
+
 test('computer use turned off while a typed act waits for the user\'s typing: nothing is sent, the refusal is the one for act off', async () => {
   const { h } = await timed();
   try {

@@ -262,7 +262,7 @@ class RestrictedStartTests(unittest.IsolatedAsyncioTestCase):
 
 
 # An app server that answers turn/start late ("slow-start"), with the turn's failure on a lost response stream
-# ("stream-lost"), retries without a network and then answers ("offline"), or exits with code 3 right after ("exit"), or runs a long command that fails ("command"), and ends the turn once
+# ("stream-lost"), retries without a network and then answers ("offline"), or after the service refused for its rate ("limited"), or exits with code 3 right after ("exit"), or runs a long command that fails ("command"), and ends the turn once
 # turn/interrupt names it. As the real one, "slow-start" refuses that before it has said that the turn started.
 FAKE_APP_SERVER = r'''
 import json, sys, threading, time
@@ -289,6 +289,11 @@ for raw in sys.stdin:
                 "error": {"message": "Reconnecting...", "codexErrorInfo": info}}})
             ended = retry("serverOverloaded") + 2 * retry({"responseStreamDisconnected": {"httpStatusCode": None}}) + \
                 line({"method": "item/completed", "params": {**scope, "item": {"id": "a", "type": "agentMessage", "text": "Hello"}}}) + \
+                line({"method": "turn/completed", "params": {"threadId": "thread-1", "turn": {"id": "turn-1", "status": "completed"}}})
+        if sys.argv[1] == "limited":
+            scope = {"threadId": "thread-1", "turnId": "turn-1"}
+            ended = line({"method": "error", "params": {**scope, "willRetry": True, "error": {"message": "Reconnecting... 1/5",
+                "codexErrorInfo": {"responseStreamDisconnected": {"httpStatusCode": 429}}}}}) + \
                 line({"method": "turn/completed", "params": {"threadId": "thread-1", "turn": {"id": "turn-1", "status": "completed"}}})
         if sys.argv[1] == "files":
             scope = {"threadId": "thread-1", "turnId": "turn-1"}
@@ -384,6 +389,11 @@ class CodexTurnTests(unittest.IsolatedAsyncioTestCase):
         self.assertTrue((await asyncio.wait({subject.run_task}, timeout=30))[0])
         self.assertEqual([f["ok"] for f in frames if f["type"] == "network"], [False, True])
         self.assertEqual((frames[-1]["success"], frames[-1]["text"]), (True, "Hello"))
+
+    async def test_a_wait_for_the_rate_limit_is_told_and_is_no_lost_network(self):
+        subject, frames = await self.start("limited")
+        self.assertTrue((await asyncio.wait({subject.run_task}, timeout=30))[0])
+        self.assertEqual([f["type"] for f in frames if f["type"] in ("limited", "network")], ["limited"])
 
     async def test_a_command_that_fails_ends_as_failed(self):
         subject, frames = await self.start("command")

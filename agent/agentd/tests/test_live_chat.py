@@ -133,6 +133,28 @@ class LiveChatTest(unittest.TestCase):
         self.assertEqual(stream.response(connection, time.monotonic() + 1)["status"], "completed")
         self.assertFalse(engine.opened[1].calls)
 
+    def test_a_run_the_rate_limit_holds_is_asked_anew_until_it_passes_or_the_user_goes_on(self):
+        def answer(session, prompt, options):
+            if len(engine.metered) < held:
+                yield {"type": "limited"}
+                self.fail("it waited for the engine's own retry")
+            yield done("OK")
+
+        for held, pause, asked in ((3, .01, ["failed"] * 3 + ["completed"]), (9, 1, ["failed", "cancelled"])):
+            with self.subTest(held=held), patch("live.chat.LIMITED", pause):
+                engine, reply = Engine("", answer), Mock(dropped=None, transient=False)
+                connection = ChatModel(engine).connect(lambda lane: reply)
+                self.addCleanup(connection.close)
+                stream.create(connection, "chat-model", "", [stream.message("One")], 16)
+                if held == 9:
+                    self.assertTrue(support.wait_for(lambda: engine.metered))
+                    began, held, reply.dropped = time.monotonic(), 0, 1
+                    engine.answer = lambda *_: iter([{"type": "result", "success": False, "subtype": "cancelled"}])
+                self.assertEqual(stream.response(connection, time.monotonic() + 5)["status"], asked[-1])
+                self.assertEqual([row[3] for row in engine.metered], asked)
+                if asked[-1] == "cancelled":
+                    self.assertLess(time.monotonic() - began, .6)
+
     def start(self, route, answer, status=200, key=""):
         self.engine, self.events = Engine(route, answer), queue.Queue()
         emit = lambda name, event: self.events.put((name, event))  # noqa: E731
