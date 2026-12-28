@@ -58,7 +58,7 @@ export class TableGuests {
   }
 
   sync(game: Record<string, unknown>, actions?: unknown): void {
-    const ids = game.phase !== 'game_over' && Array.isArray(game.guests) ? game.guests : [];
+    const ids = Array.isArray(game.guests) ? game.guests : [];
     for (const index of [0, 1]) {
       const id: unknown = ids[index];
       let guest = this.seats.get(index);

@@ -11,9 +11,10 @@
           "properties": {
             "mode": {"const": "lobby"},
             "phase": {"const": "lobby"},
-            "revision": {"type": "integer"}
+            "revision": {"type": "integer"},
+            "seated": {"type": "boolean"}
           },
-          "required": ["mode", "phase", "revision"],
+          "required": ["mode", "phase", "revision", "seated"],
           "additionalProperties": false
         },
         {

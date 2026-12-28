@@ -138,7 +138,8 @@
   },
   "reason": {
     "busy": "Waiting for table response",
-    "notNow": "Action unavailable in the current phase"
+    "notNow": "Action unavailable in the current phase",
+    "sitting": "You can start once your Operator is seated"
   },
   "error": {
     "read": "Couldn’t load the table: {{reason}}. Try again or reopen the table.",

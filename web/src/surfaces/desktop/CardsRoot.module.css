@@ -12,10 +12,10 @@
 
 /* The table under the panels. Until her seat comes, where a 1920 × 1050 screen has it. */
 .hud {
-  --t: var(--u);
+  --t: calc(0.93 * var(--u));
   --mid: 50vw;
-  --hand: calc(50vh + 404 * var(--u));
-  --fan: calc(100vh - 150 * var(--u));
+  --hand: calc(50vh + 381 * var(--u));
+  --fan: calc(100vh - 129 * var(--u));
   --card-w: calc(118 * var(--t));
   /* The game's card: 206 x 288. */
   --card-h: calc(var(--card-w) * 288 / 206);

@@ -144,6 +144,10 @@ class Director:
         if game and game.get("mode") == "landlord":
             self._later(step, *_landlord_step(game), self._new_trace(), body)
             return
+        if game and game.get("mode") == "lobby":
+            self._later(step, {"type": "lobby"}, (None, None, None), {"cards": [], "busted": {"her": False, "user": False}},
+                        self._new_trace(), body)
+            return
         events = game["events"] if game else []
         planned, at = [], 0.0  # [(seconds from now, event, beat, cards)]
         if game and "sides" in game:

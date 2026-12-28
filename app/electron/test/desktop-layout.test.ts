@@ -185,6 +185,36 @@ test('while she walks the bubble comes along; the buttons wait until she has sto
   }
 });
 
+test('at the card table the face and the status icons go to her corner and stay through the results, come back as she leaves, and keep where the user put them', () => {
+  const mood = new Panel({ w: 100, h: 80 }), chip = new Panel({ w: 120, h: 60 }), offsets = memoryStore();
+  const f = new DesktopFollow({ mood, chip }, () => {}, () => {}, () => {}, offsets, () => 1);
+  let now = 0;
+  const at = (body: Rect) => {
+    for (const end = now + 2; now < end; now += 1 / 30) f.tick(sample(body, now), { x: 0, y: 0 });
+    const head = { x: body.x + body.w / 2, y: body.y + body.h };
+    return [mood, chip].map((p) => {
+      const { x, y } = p.moves.at(-1)!.frame;
+      return { x: Math.round(x - head.x), y: Math.round(y - head.y) };
+    });
+  };
+  const standing = r(600, 100, 200, 400), middle = r(640, 420, 220, 260), corner = r(1080, 400, 260, 280);
+  const [face, icons] = at(standing);
+  const { x, y, w, h } = chip.moves.at(-1)!.frame;
+  chip.isFrozen = true;
+  f.userMoved('chip', { x: x + 70, y: y + 50, w, h });
+  chip.isFrozen = false;
+  const kept = offsets.get('chip');
+  assert.ok(kept, 'the user put the icons beside her');
+  // The choice of games, a Dou Dizhu game, its results and the choice again.
+  for (const seat of [middle, corner, corner, middle]) {
+    const [overHead, beside] = at(seat);
+    assert.deepEqual(overHead, face, 'the face stays on her head');
+    assert.ok(Math.abs(beside!.x) < 300 && Math.abs(beside!.y) < 300, `the icons stay by her: ${JSON.stringify(beside)}`);
+  }
+  assert.deepEqual(at(standing), [face, { x: icons!.x + 70, y: icons!.y + 50 }]);
+  assert.deepEqual(offsets.get('chip'), kept);
+});
+
 test('hidden, the bubble is the subtitle bar under the menu bar; a bubble page with nothing to show learns of the dock', () => {
   const b = new Panel({ w: 380, h: 120 });
   const f = new DesktopFollow({ bubble: b }, () => {}, () => {}, () => {}, memoryStore(), () => 1);

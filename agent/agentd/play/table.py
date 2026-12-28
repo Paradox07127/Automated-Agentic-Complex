@@ -9,7 +9,7 @@ from play.landlord import Landlord, Lobby
 
 LONE_TURN_S = 3.0
 SETTLE_S = LAID_S + SETTLE_IN_S + SETTLE_COUNT_S
-AWAY_S = 600.0  # the user's turn or shop without a step of theirs
+AWAY_S = 600.0  # the user's turn, shop or results without a step of theirs
 STEPS = {"lone": Game.advance, "settle": Game.end_summary, "computers": Game.computer_step,
          "computer": Landlord.computer}
 
@@ -27,6 +27,7 @@ class Table:
         self._lock = threading.Lock()
         self._steps = threading.Lock()  # one step at a time; taken before _lock
         self.game = None
+        self._begun = False  # she sits: the game takes its steps
         self._guests = []
         self.stepped = lambda body, cause, rev: None
         self.bought = lambda relic: None
@@ -41,7 +42,7 @@ class Table:
 
     def start(self, kind=Game, guests=0, candidates=()):
         with self._lock:
-            self.game = None
+            self.game, self._begun = None, False
             self._arm()
             # Draw once per match, including a rematch. A vacant seat is explicitly a computer.
             self._guests = self._rng.sample(candidates, min(guests, len(candidates)))
@@ -56,6 +57,7 @@ class Table:
                 return None
             # start() already invalidated the old timers. Seating does not change the deal
             # or invalidate an action made with the revision returned by the start route.
+            self._begun = True
             self._arm(begin=True)
             return self._body(), self._armed
 
@@ -124,14 +126,15 @@ class Table:
         if isinstance(game, Lobby):
             waits["away"] = AWAY_S
         elif isinstance(game, Landlord):
-            if game.winner is None:
-                waits = {"away": AWAY_S} if game.turn == 0 else {"computer": 1.1}
+            waits = {"computer": 1.1} if game.winner is None and game.turn != 0 else {"away": AWAY_S}
         elif game is not None and game.summary:
             waits["settle"] = SETTLE_S
         elif game is not None and game.phase == "shop":
             waits["away"], step = AWAY_S, game.next_step_s()
             if step is not None:
                 waits["computers"] = step
+        elif game is not None and game.phase == "game_over":
+            waits["away"] = AWAY_S
         elif game is not None and (choosing := game.choosing()):
             waits = {"away": AWAY_S} if USER in choosing else {"lone": LONE_TURN_S}
         now = self._clock()
@@ -172,6 +175,8 @@ class Table:
         view = self.game.snapshot()
         if self._guests:
             view["guests"] = self._guests[:]
+        if isinstance(self.game, Lobby):
+            view["seated"] = self._begun
         if isinstance(self.game, (Lobby, Landlord)):
             return {"game": {**view, "revision": self._armed}}
         settle = self._deadlines.get("settle")

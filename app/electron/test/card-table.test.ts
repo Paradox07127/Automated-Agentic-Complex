@@ -76,18 +76,20 @@ async function ackRoom(a: FakeAvatar, seen: number, extra: Record<string, unknow
   return m;
 }
 
-test('start: C3 room open, the receipt once she sits, the overlay up with her seat in its page; leave closes both', async () => {
+test('start: the overlay up while she still sits down, her seat in its page and the receipt once she has; leave closes both', async () => {
   await withTable(async ({ a, table, overlay, posted, calls, notified, pushed, subscribe, seats }) => {
     table.feed(event(OPEN));
+    assert.equal(overlay.open, true, 'the choice of games shows at once');
+    subscribe();
+    assert.ok(await until(2, () => rooms(a) === 1));
+    assert.deepEqual([posted, pushed], [[], []], 'agentd and the page hear nothing before the ack');
     const open = await ackRoom(a, 0, SEAT);
-    assert.equal(posted.length, 0, 'no receipt before the ack');
     const { req: _req, ...line } = open;
     assert.deepEqual(line, { v: 1, type: 'room', open: true, landlord: false });
     assert.ok(await until(2, () => posted.length === 1));
     assert.deepEqual(posted, [['/play/blackjack/receipts', { request_id: RID, seq: 3, ok: true }]]);
     assert.equal(overlay.open, true);
     assert.ok(calls.includes('bounds 0,12.5 720x437.5'), calls.join(' | '));
-    subscribe();
     assert.deepEqual(pushed, [SEAT_PAGE]);
 
     // The renderer's camera moved: her seat again.
@@ -134,13 +136,13 @@ test('Dou Dizhu picked at the open table moves her to its seat once, twenty-one 
   });
 });
 
-test('an open the renderer refuses as busy: the overlay stays down and the user is told why', async () => {
+test('an open the renderer refuses as busy: the overlay goes and the user is told why', async () => {
   await withTable(async ({ a, table, overlay, posted, notified }) => {
     table.feed(event(OPEN));
     assert.ok(await until(2, () => a.got.some((m) => m.type === 'room')), a.types().join(','));
     a.send({ type: 'ack', req: a.last('room')!.req, ok: false, error: 'busy' });
     assert.ok(await until(2, () => posted.length === 1));
-    assert.equal(overlay.open, false);
+    assert.equal(overlay.open, false, 'nothing is left of a table that did not open');
     assert.deepEqual(notified, ['牌桌没能打开：角色画面正忙，请稍后再试']);
   });
 });
@@ -163,6 +165,9 @@ test('agentd back without a game at the open table: C3 room close and the overla
     await table.reload();
     assert.equal(overlay.open, true);
     assert.equal(a.got.filter((m) => m.type === 'room').length, 1);
+    setGame({ phase: 'game_over' });
+    await table.reload();
+    assert.deepEqual([overlay.open, rooms(a)], [true, 1], 'the results keep her at the table');
     setGame(null);
     await table.reload();
     assert.equal(overlay.open, false);
@@ -194,20 +199,26 @@ test('hiding her or losing the renderer takes the overlay down; the next open sh
 
 const rooms = (a: FakeAvatar) => a.got.filter((m) => m.type === 'room').length;
 
-test('a close the renderer refuses as busy is sent again, and agentd hears once it took effect', async () => {
+test('left while the table still fades in: the close the renderer refuses as busy is sent until it takes, and agentd hears then', async () => {
   await withTable(async ({ a, table, overlay, posted }) => {
     table.feed(event(OPEN));
-    await ackRoom(a, 0, SEAT);
-    assert.ok(await until(2, () => overlay.open));
+    assert.ok(await until(2, () => rooms(a) === 1));
+    table.feed(LEFT);
     table.feed(event(CLOSE));
-    assert.ok(await until(2, () => rooms(a) === 2));
-    a.send({ type: 'ack', req: a.last('room')!.req, ok: false, error: 'busy' });
-    assert.ok(await until(2, () => rooms(a) === 3), a.types().join(','));
-    assert.equal(posted.length, 1);
-    assert.equal(a.last('room')!.close, true);
+    assert.equal(overlay.open, false);
+    const began = Date.now();
+    // Both fades and the wait for her textures between them.
+    for (let sent = 2; Date.now() - began < 2200; sent += 1) {
+      assert.ok(await until(2, () => rooms(a) === sent), `refused ${sent - 2} times: ${a.types().join(',')}`);
+      assert.equal(a.last('room')!.close, true);
+      a.send({ type: 'ack', req: a.last('room')!.req, ok: false, error: 'busy' });
+    }
+    const refused = rooms(a);
+    assert.ok(await until(2, () => rooms(a) > refused));
+    assert.equal(posted.length, 0);
     a.send({ type: 'ack', req: a.last('room')!.req, ok: true });
-    assert.ok(await until(2, () => posted.length === 2));
-    assert.deepEqual(posted[1], ['/play/blackjack/receipts', { request_id: RID2, seq: 5, ok: true }]);
+    assert.ok(await until(2, () => posted.length === 1));
+    assert.deepEqual(posted[0], ['/play/blackjack/receipts', { request_id: RID2, seq: 5, ok: true }]);
   });
 });
 
@@ -226,7 +237,8 @@ test('离场 takes the overlay down at once, and a game asked for while she stil
     assert.equal(rooms(a), 2, 'the renderer refuses an open while she leaves');
     a.send({ type: 'ack', req: leaving.req, ok: true });
     assert.equal((await ackRoom(a, 2, SEAT)).open, true);
-    assert.ok(await until(2, () => overlay.open));
+    assert.ok(await until(2, () => posted.length === 3));
+    assert.equal(overlay.open, true);
     assert.deepEqual(posted.map(([, b]) => (b as { ok: boolean }).ok), [true, true, true]);
     assert.deepEqual(notified, []);
   });
@@ -265,17 +277,16 @@ test('a game that ended while the table was opening: the late answer does not br
   });
 });
 
-test('left again before she stood up from the last game: the next open waits for both closes', async () => {
-  await withTable(async ({ a, table }) => {
+test('left again before she stood up from the last game: agentd hears of the second close, and the next open goes, once she has', async () => {
+  await withTable(async ({ a, table, posted }) => {
     table.feed(event(CLOSE));
     table.feed(event({ ...CLOSE, seq: 6 }));
-    assert.ok(await until(2, () => rooms(a) === 2));
-    const [first, second] = a.got.filter((m) => m.type === 'room');
     table.feed(event({ ...OPEN, seq: 7 }));
-    a.send({ type: 'ack', req: second!.req, ok: true });
+    assert.ok(await until(2, () => rooms(a) === 1));
     await sleep(50);
-    assert.equal(rooms(a), 2);
-    a.send({ type: 'ack', req: first!.req, ok: true });
+    assert.deepEqual([rooms(a), posted], [1, []], 'the renderer refuses all while she leaves');
+    a.send({ type: 'ack', req: a.last('room')!.req, ok: true });
+    await ackRoom(a, 1);
     assert.ok(await until(2, () => rooms(a) === 3), a.types().join(','));
     assert.equal(a.last('room')!.open, true);
   });

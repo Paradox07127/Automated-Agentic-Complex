@@ -47,3 +47,26 @@ test('a guest who wears an imported model takes the seat in it',
       rmSync(dir, { recursive: true, force: true });
     }
   });
+
+test('a guest stays seated for the results and goes as the lobby opens',
+  { skip: process.platform === 'win32' && 'on Windows the renderer owns the pipe; the script connects to a Unix socket' }, async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'g-')), script = join(dir, 'avatar.mjs');
+    writeFileSync(script, renderer(join(dir, 'got')));
+    const config = { supportDir: dir, agentdStateDir: dir, avatarExecutable: process.execPath, characters: [{ id: 'birch', name: 'Birch', renderEnabled: true }],
+      worn: [] } as unknown as Config;
+    const guests = new TableGuests({ host: { transport: 'unix', pid: 1, build: { git: 't', version: 't' }, fps: () => ({ userFps: 60, batteryLow: true }), log: () => {} },
+      launch: () => ({ config, settings: () => ({}), state: () => ({}), platform: 'mac' as const, captureDir: dir, prefix: [script] }),
+      window: () => 7, changed: () => {}, failed: () => {} });
+    try {
+      guests.sync({ mode: 'landlord', phase: 'trick', guests: ['birch'] });
+      assert.ok(await until(10, () => guests.pids().length === 1));
+      const [pid] = guests.pids();
+      guests.sync({ mode: 'landlord', phase: 'game_over', guests: ['birch'] });
+      assert.deepEqual(guests.pids(), [pid]);
+      guests.sync({ mode: 'lobby', phase: 'lobby' });
+      assert.deepEqual(guests.pids(), []);
+    } finally {
+      await guests.stop();
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });

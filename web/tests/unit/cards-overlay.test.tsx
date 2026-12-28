@@ -68,7 +68,7 @@ const press = async (name: string) => {
 
 describe('CardsRoot', () => {
   it('asks for the players and the difficulty of twenty-one, and plays the next game with the same', async () => {
-    const { posted, answer, feed } = await mount({ mode: 'lobby', phase: 'lobby', revision: 1 });
+    const { posted, answer, feed } = await mount({ mode: 'lobby', phase: 'lobby', revision: 1, seated: true });
     await press('21 点');
     await press('2 人');
     expect(screen.getByRole('button', { name: '2 人' }).getAttribute('aria-pressed')).toBe('true');
@@ -84,8 +84,27 @@ describe('CardsRoot', () => {
     expect(posted()).toEqual([['start', { players: 4, level: 'hard' }], ['start', { players: 4, level: 'hard' }]]);
   });
 
+  it('lets the user choose a game, or leave, while she still sits down, and start it once she sits', async () => {
+    const { posted, answer, feed } = await mount({ mode: 'lobby', phase: 'lobby', revision: 1, seated: false });
+    await press('21 点');
+    await press('3 人');
+    const start = () => screen.getByRole('button', { name: '开始' });
+    expect([start().getAttribute('aria-disabled'), start().title]).toEqual(['true', '角色入座后即可开始']);
+    await press('开始');
+    expect(posted()).toEqual([]);
+    answer.table = { mode: 'lobby', phase: 'lobby', revision: 1, seated: true };
+    await feed();
+    expect(start().getAttribute('aria-disabled')).toBeNull();
+    await press('开始');
+    expect(posted()).toEqual([['start', { players: 3, level: 'easy' }]]);
+    cleanup();
+    const early = await mount({ mode: 'lobby', phase: 'lobby', revision: 1, seated: false });
+    await press('离场');
+    expect(early.posted()).toEqual([['leave', undefined]]);
+  });
+
   it('asks how hard a landlord game should be, and deals the next one as hard', async () => {
-    const { posted, answer, feed } = await mount({ mode: 'lobby', phase: 'lobby', revision: 1 });
+    const { posted, answer, feed } = await mount({ mode: 'lobby', phase: 'lobby', revision: 1, seated: true });
     await press('斗地主');
     answer.table = trick({ level: 'hard', phase: 'bid', landlord: null });
     await press('困难');
@@ -241,7 +260,7 @@ describe('CardsRoot', () => {
     await press('重试');
     expect(screen.queryByRole('button', { name: '重试' })).toBeNull();
     cleanup();
-    const lobby = await mount({ mode: 'lobby', phase: 'lobby' } as CardRoom);
+    const lobby = await mount({ mode: 'lobby', phase: 'lobby', revision: 1, seated: true });
     lobby.request.mockRejectedValueOnce(new Error('offline'));
     await lobby.feed();
     expect(screen.getByRole('button', { name: '21 点' }).getAttribute('aria-disabled')).toBe('true');

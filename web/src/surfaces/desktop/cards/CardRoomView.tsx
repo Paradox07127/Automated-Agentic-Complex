@@ -54,7 +54,7 @@ export function CardRoomView({ room, faces, missing, position, backdrops, busy, 
         <Cards cards={room.target} faces={faces} width={58} step={29} />
       </section>
     </FinalResult> : <section className={h.hud} style={position} aria-label={t('aria.table')} inert={modal !== null}>
-      {room.mode === 'lobby' ? <Lobby off={busy ? t('reason.busy') : null} leaveOff={leaving ? t('reason.busy') : null} onLeave={leave}
+      {room.mode === 'lobby' ? <Lobby off={busy ? t('reason.busy') : null} startOff={room.seated ? null : t('reason.sitting')} leaveOff={leaving ? t('reason.busy') : null} onLeave={leave}
         onTwenty={(players, level) => void run('start', () => startGame({ players, level }))} onLandlord={deal} />
         : <LandlordTable key={room.deal} game={room} busy={busy} leaving={leaving} run={run} faces={faces} names={names} heads={heads}
         onLeave={() => setModal('leave')} onTypes={() => setModal('types')} />}
@@ -71,8 +71,8 @@ export function CardRoomView({ room, faces, missing, position, backdrops, busy, 
 }
 
 /** What to play, on the table's own keys: the game first, then how many play and how hard the others are. */
-function Lobby({ off, leaveOff, onLeave, onTwenty, onLandlord }: {
-  off: string | null; leaveOff: string | null; onLeave: () => void; onTwenty: (players: 2 | 3 | 4, level: 'easy' | 'hard') => void; onLandlord: (level: 'easy' | 'hard') => void;
+function Lobby({ off, startOff, leaveOff, onLeave, onTwenty, onLandlord }: {
+  off: string | null; startOff: string | null; leaveOff: string | null; onLeave: () => void; onTwenty: (players: 2 | 3 | 4, level: 'easy' | 'hard') => void; onLandlord: (level: 'easy' | 'hard') => void;
 }) {
   const { t } = useTranslation('play');
   const [game, setGame] = useState<'twenty' | 'landlord' | null>(null);
@@ -83,7 +83,7 @@ function Lobby({ off, leaveOff, onLeave, onTwenty, onLandlord }: {
     <Leave off={leaveOff} onPress={onLeave} />
     <Group at={[-708, 662]}><p className={s.title}>{game ? t(game === 'twenty' ? 'ddz.twenty' : 'ddz.name') : t('ddz.title')}</p></Group>
     {game ? <>
-      <Bar side="right" label={t('key.start')} off={off} onPress={() => (game === 'twenty' ? onTwenty(players, level) : onLandlord(level))}
+      <Bar side="right" label={t('key.start')} off={off ?? startOff} onPress={() => (game === 'twenty' ? onTwenty(players, level) : onLandlord(level))}
         icon={<Part art="100" box={[0, 0, 144, 88]} tint="black" />} />
       <Bar side="left" tint="dark" label={t('ddz.back')} off={off} onPress={() => setGame(null)} icon={<Part art="icon_settlement_5" box={[0, 0, 64, 64]} />} />
       <Group at={[0, 118]} bottom><div className={s.setup}>

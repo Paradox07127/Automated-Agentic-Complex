@@ -125,8 +125,6 @@ def _stepped(server, body, cause, rev):
             event["guest_actions"] = actions
         server.feed.publish("blackjack", event)
     _direct(server, body["game"])
-    if body["game"]["phase"] == "game_over" and body["game"].get("settle_left_s") is None:
-        seat(server).close_table("game_end")
 
 
 def leave_table(server, reason, game=None):

@@ -300,6 +300,12 @@ class CardTableTest(FeedServerCase):
     def leave(self):
         self.assertEqual(self.request("POST", "/play/blackjack/leave")[0], 200)
 
+    def stands_up(self):
+        """The shell's receipt of the last close."""
+        close = [i["data"] for i in self.server.feed.since(0) if i["event"] == "room" and "close" in i["data"]][-1]
+        self.assertEqual(self.request("POST", "/play/blackjack/receipts",
+                                      {"request_id": close["request_id"], "seq": close["seq"], "ok": True}), (200, {"applied": True}))
+
     def result(self):
         self.server.announce({"ts": 1.0, "level": "P1", "kind": "session_failed", "headline": "任务完成了",
                               "project": "/repo", "session_id": None, "detail": None})
@@ -311,6 +317,7 @@ class CardTableTest(FeedServerCase):
         self.server._announce_due()
         self.assertEqual(self.spoken(), [])
         self.leave()
+        self.stands_up()
         self.server._announce_due()
         self.assertEqual((self.spoken(), self.server.gate.admit("comment")), (["任务完成了"], (True, None)))
 
@@ -353,6 +360,7 @@ class CardTableTest(FeedServerCase):
             status, answer = self.request("POST", "/context/text", text)
             self.assertEqual((status, answer, server.capture.text.called), (200, {"paused": True}, False) if dropped else (202, {"accepted": True}, True))
         self.leave()
+        self.stands_up()
         self.assertEqual(beat(), (True, True))
 
     def test_every_way_off_the_table_ends_it(self):
@@ -370,5 +378,6 @@ class CardTableTest(FeedServerCase):
                 self.assertTrue(self.server.gate.at_table())
                 self.assertIsNotNone(self.server.stack_view._held)
                 way()
+                self.stands_up()
                 self.assertFalse(self.server.gate.at_table())
                 self.assertIsNone(self.server.stack_view._held)

@@ -32,8 +32,8 @@ export class CardsOverlayWindow extends InteractiveOverlay<CardsOverlayOptions> 
     this.seats.send(seat);
   }
 
-  /** Shows the table over the display under her foot; still open with the last game's results, it moves there. `gone` runs
-   *  when the window closes or its page is lost or hung, not on stop(). */
+  /** Shows the table over the display under her foot; already open, it moves there. `gone` runs when the window closes or its
+   *  page is lost or hung, not on stop(). */
   start(gone: () => void): void {
     if (this.shown) {
       this.gone = gone;

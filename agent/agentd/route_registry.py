@@ -403,7 +403,8 @@ REGISTRY = (
           request="behavior-user-play.json"),
     Route("POST", "/shell/receipts", UI, (), plugins=(), action="_shell_receipt",
           request="shell-receipts-request.json", neutral=True),
-    Route("POST", "/play/blackjack/receipts", UI, (), plugins=("card_game",), owner=PLAY, action="receipt",
+    # She may still be leaving the table of a plug-in just switched off.
+    Route("POST", "/play/blackjack/receipts", UI, (), plugins=(), owner=PLAY, action="receipt",
           request="play-blackjack-receipts-request.json"),
     Route("POST", "/motions/generate", UI, (), plugins=("motion_generation",), owner=MOTION, action="generate",
           request="motions-generate-request.json", needs_character=True),

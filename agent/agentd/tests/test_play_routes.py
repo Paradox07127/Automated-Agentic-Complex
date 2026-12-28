@@ -9,6 +9,7 @@ from api import play as play_api
 from daemon.agentd_server import AgentdServer
 from infra import plugins
 from play import blackjack as bj
+from play.landlord import Landlord
 from play.table import Table
 from test_blackjack import Rigged
 from test_play_director import Timers, start
@@ -16,7 +17,7 @@ from support import fetch
 
 ROUTES = (("POST", "/play/table"), ("POST", "/play/landlord/start"), ("POST", "/play/landlord/act"),
           ("GET", "/play/blackjack"), ("POST", "/play/blackjack/start"), ("POST", "/play/blackjack/act"),
-          ("POST", "/play/blackjack/shop"), ("POST", "/play/blackjack/leave"), ("POST", "/play/blackjack/receipts"))
+          ("POST", "/play/blackjack/shop"), ("POST", "/play/blackjack/leave"))
 
 
 class PlayRoutesTest(unittest.TestCase):
@@ -89,6 +90,16 @@ class PlayRoutesTest(unittest.TestCase):
         away.fn(*away.args)
         self.assertIsNone(table.game)
         self.assertEqual(self.feed()[-1], ("leave", False))
+
+    def test_she_leaves_the_results_too_once_the_user_did_nothing_for_ten_minutes(self):
+        support.enable_plugins(self, "card_game")
+        table = self.server.card_table
+        for kind in (lambda rng: bj.Game(Rigged([2, 3, 4], [2, 3, 4])), lambda rng: Landlord(rng, "easy")):
+            _, game = table.start(kind)
+            game.phase, game.winner = "game_over", 1
+            table.begin(game)
+            [away] = [t for t in self.turns.made if t.started and not t.cancelled]
+            self.assertEqual((away.interval, away.args[1]), (600.0, "away"))
 
     def test_switching_the_plug_in_off_ends_the_game_and_closes_the_table(self):
         support.enable_plugins(self, "card_game")

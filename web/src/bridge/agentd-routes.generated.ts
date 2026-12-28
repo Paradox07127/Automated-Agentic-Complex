@@ -212,7 +212,7 @@ export interface PlayBlackjackResponse {
     }>;
     playable: boolean;
     hints: Array<number[]>;
-  } | { mode: 'lobby'; phase: 'lobby'; revision: number } | null | {
+  } | { mode: 'lobby'; phase: 'lobby'; revision: number; seated: boolean } | null | {
     level: 'easy' | 'hard';
     round: number;
     turn: number;

@@ -64,7 +64,8 @@ interface CardTableOptions {
   notify(text: string): void;
 }
 
-const CLOSE_SENDS = 4, CLOSE_RETRY_MS = 500;
+/** Longer than an open is refused a close: its two fades and up to a second between them. */
+const CLOSE_SENDS = 12, CLOSE_RETRY_MS = 500;
 
 type Why = 'noCharacter' | 'unsupported' | 'busy' | 'unknown';
 const notOpened = (why: Why) => i18n.t('appMain:desktop.tableNotOpened', { why: i18n.t(`appMain:desktop.tableWhy.${why}`) });
@@ -109,14 +110,12 @@ export class CardTable {
         ({ status }) => this.o.log(`FEED room request=${c.requestId} ok=${r.ok}${r.ok ? '' : ` reason=${r.reason}`} receipt=${status}`),
         (error: unknown) => this.o.log(`FEED room request=${c.requestId} failed: ${errorText(error)}`));
     };
-    this.waiting = false;
     if (!c.open) {
-      // The overlay stays up for the final results of a game played to its end.
-      this.table = false;
-      this.seat = null;
+      this.end();
       void this.close().then(answer);
       return;
     }
+    this.waiting = false;
     // A refused open ends the table here too: a close still on its way is stale and would leave the overlay up.
     const refuse = (reason: string, tell: () => void) => {
       this.end();
@@ -136,10 +135,11 @@ export class CardTable {
         return;
       }
       this.seat = roomSeat(ack) ?? this.seat;
-      this.o.overlay()?.start(() => this.quit());
       this.push();
     };
     this.waiting = true;
+    // The page keeps the start of a game off until agentd says she sits.
+    this.o.overlay()?.start(() => this.quit());
     void this.left.then(() => {
       if (turn !== this.turn) return answer({ ok: false, reason: 'the table was given up before it opened' });
       this.waiting = false;
@@ -149,10 +149,8 @@ export class CardTable {
     });
   };
 
-  /** Sent again while the renderer is busy; its answer comes once her leaving motion ended. */
+  /** Sent once she has left the last table, again while the renderer is busy; its answer comes once her leaving motion ended. */
   private close(): Promise<CommandResult> {
-    this.seating.close();
-    void this.o.guests.stop();
     const closing = new Promise<CommandResult>((resolve) => {
       let sends = 0;
       const send = () => {
@@ -163,32 +161,25 @@ export class CardTable {
         if (!r.ok && r.reason === 'busy' && sends < CLOSE_SENDS) setTimeout(send, CLOSE_RETRY_MS);
         else resolve(r);
       };
-      send();
+      void this.left.then(send);
     });
-    this.left = Promise.all([this.left, closing]);
+    this.left = closing;
     return closing;
   }
 
   async reload(): Promise<void> {
-    const final = !this.table;
-    if (final && !this.o.overlay()?.open) return;
+    if (!this.table && !this.waiting) return;
     const turn = this.turn;
     const game = await this.game();
     if (turn !== this.turn) return;
-    if (game !== null && (final || game.phase !== 'game_over')) {
-      if (!final) {
-        this.seating.game(game);
-        this.o.guests.sync(game);
-      }
-      return;
-    }
-    if (final) {
-      this.o.log('FEED room final results closed: agentd has no game');
-      this.leave();
+    if (game !== null) {
+      if (!this.table) return;
+      this.seating.game(game);
+      this.o.guests.sync(game);
       return;
     }
     this.o.log('FEED room closed: agentd has no game at the open table');
-    void this.close();
+    if (this.table) void this.close();
     this.leave();
   }
 
