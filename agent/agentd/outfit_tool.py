@@ -77,6 +77,12 @@ def documents(package):
     d.palette = read_json(pack_rows.resolve(root, d.palette_name))
     d.settings_name = "interaction/mod-settings.json"
     d.settings = read_json(root / d.settings_name) if pack_rows.listed(d.pack, "interaction", "mod-settings.json") else None
+    # What an outfit hangs its own swinging bones in. A folder keep_made wrote for one without any lacks them.
+    archive = d.entry["actor_archive"]["file"]
+    d.rig_name = read_json(root / archive).get("rig", {}).get("file") if (root / archive).is_file() else None
+    d.cloth_name = "interaction/actor-cloth.json"
+    d.rig, d.cloth = (read_json(root / name) if name and (root / name).is_file() else None for name in (d.rig_name, d.cloth_name))
+    d.hung = False
     return d
 
 
@@ -97,6 +103,8 @@ def extend_frame(d, package):
 def finish(d, package):
     for name, document in ((d.source_name, d.source), (d.graph_name, d.graph), (d.palette_name, d.palette), (d.pack_name, d.pack)):
         write_json(inside(package.overlay, name), document)
+    if d.hung:
+        for name, document in ((d.rig_name, d.rig), (d.cloth_name, d.cloth)): write_json(inside(package.overlay, name), document)
     if "vulkan_frame" in d.entry: extend_frame(d, package)
 
 
@@ -107,6 +115,7 @@ def unimport(package, appearances):
     settings = d.settings
     for appearance in appearances:
         emptied = compose.remove_appearance(d.source, d.graph, d.palette, d.pack, appearance, settings)
+        if d.rig and d.cloth: d.hung |= compose.remove_chains(d.rig, d.cloth, appearance)
         inside(stage, "provenance/outfit-" + appearance + ".json").unlink(missing_ok=True)
         if emptied: inside(stage, d.settings_name).unlink(missing_ok=True); settings = None
     if settings is not None: write_json(inside(stage, d.settings_name), settings)
@@ -138,6 +147,7 @@ def graft(package, donor, appearance):
     before = set(file_names([d.source, d.graph]))
     settings = compose.graft_appearance(d.source, d.graph, d.palette, d.pack, (old.source, old.graph, old.palette, old.pack), appearance,
                                         d.settings, old.settings)
+    if d.rig and old.rig and old.cloth: d.hung = compose.graft_chains(d.rig, d.cloth, old.rig, old.cloth, appearance)
     report = "provenance/outfit-" + appearance + ".json"
     # Without its report an outfit is whole but for the warnings of its import.
     if (donor.root / relative(report)).is_file():
@@ -179,6 +189,7 @@ def keep_made(library, package, appearance):
         own += [value for key, value in table.items() if key.startswith("draw:") and int(key.split(":")[1]) in draws]
     names, report = {d.source_name, d.graph_name, d.pack_name, d.palette_name} | set(file_names(own)), "provenance/outfit-" + appearance + ".json"
     if d.settings is not None: names.add(d.settings_name)
+    if d.rig and d.cloth: names |= {d.entry["actor_archive"]["file"], d.rig_name, d.cloth_name}
     if (package.root / relative(report)).is_file(): names.add(report)
     try:
         for name in names: carry_file(package.root / relative(name), inside(folder, name))

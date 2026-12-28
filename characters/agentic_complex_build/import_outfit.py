@@ -9,6 +9,7 @@ import json
 import math
 import re
 import struct
+from types import SimpleNamespace
 import zlib
 
 import numpy as np
@@ -17,7 +18,7 @@ from character import pack_rows
 from character_library import read_json, write_json
 import package_format
 import vulkan_frame
-from . import eff_mod, efmi_geometry, efmi_mod, mesh_codec, mod_settings, outfit_compose, texture_dhash, texture_mips
+from . import eff_mod, efmi_geometry, efmi_mod, mesh_codec, mod_settings, outfit_cloth, outfit_compose, texture_dhash, texture_mips
 from .model_import import images
 from .package_copy import Entries, slug, unique
 
@@ -620,6 +621,22 @@ def has_geometry(mod, component):
     return (component.ib or {}).get('file') in mod.files and vb0 is not None and (vb0.rw or vb0.file in mod.files)
 
 
+def hung(mod, copy, name, components, bones):
+    """`mod` with the bones its compute shader makes hung in the rig and the cloth document, when they are panels that can swing."""
+    made = efmi_geometry.made_bones(mod); file = Path(outfit_cloth.FILE).name
+    if not made or not components or not pack_rows.listed(copy.pack, 'interaction', file) or not (meshes := efmi_geometry.own_meshes(mod)):return mod
+    component = next(iter(components.values())); node = {n['source_id']: n['index'] for n in copy.rig['nodes'] if n.get('source_id') is not None}
+    bone = efmi_geometry.component_bones(SimpleNamespace(elements={}, mesh=None), mod, component, copy.palette, local_bones(mod, component.id, bones))
+    binds = {node[b['source_transform_id']]: np.array(b['bindpose_row_major'], float).reshape(4, 4) for m in copy.palette['meshes'] for b in m['bones'] if b['source_transform_id'] in node}
+    found = {g: dataclasses.replace(p, body=node[bone(p.body)['source_transform_id']]) for g, p in outfit_cloth.panels(meshes, made).items()}
+    at = {n['path']: n['index'] for n in copy.rig['nodes']}; slots = {s: at[p] for s, p in read_json(copy.root/'animation/humanoid.json')['bones'].items()}
+    document = read_json(copy.root/outfit_cloth.FILE); stand_ins = outfit_cloth.hang(found, name, copy.rig, slots, binds, document)
+    if not stand_ins:return mod
+    copy.rig_ids |= {b['source_transform_id'] for b in stand_ins.values()}
+    copy.write(copy.rig_name, copy.rig); copy.write(outfit_cloth.FILE, document)
+    return dataclasses.replace(mod, hung=stand_ins)
+
+
 def geometries(mod, rows, components, source, palette, read_blob, rig_ids, bones):
     """Component id -> GeometryResult, None for the template's own geometry, of each drawn component."""
     results = {}
@@ -730,7 +747,7 @@ class Copy:
         self.source, self.graph, self.pack = (read_json(self.root/n) for n in (self.source_name, self.graph_name, self.pack_name))
         self.palette_name = pack_rows.single(self.pack, 'animation', 'palette_contract')
         self.palette = read_json(pack_rows.resolve(self.root, self.palette_name))
-        self.rig = read_json(self.root/read_json(self.root/self.entry['actor_archive']['file'])['rig']['file'])
+        self.rig_name = read_json(self.root/self.entry['actor_archive']['file'])['rig']['file']; self.rig = read_json(self.root/self.rig_name)
         self.rig_ids = {n['source_id'] for n in self.rig['nodes'] if n.get('source_id') is not None}
         entries = Entries(package); self.put, self.read_blob = entries.put, lambda r: entries.read(r['file'])
 
@@ -989,6 +1006,8 @@ def import_outfit(package, mod_dir, name=None, progress=None):
         if row.get('reason') == 'switch_only' and row['component'] in added:
             components[row['component']] = dataclasses.replace(components[row['component']], segments=added.pop(row['component']))
             row['action'] = 'kept'; hidden.discard(row['mesh'])
+    appearance = new_appearance(pack, name or mod.name or mod.root.name, 'efmi', mod.name, mod.root.name)
+    mod = hung(mod, copy, appearance['id'], components, bones)
     results = geometries(mod, rows, components, source, palette, read_blob, rig_ids, bones)
     geometry_warnings = [r.warnings for r in results.values() if r is not None]
     own = {c: len(r.replacement.groups) for c, r in results.items() if r is not None}
@@ -1041,7 +1060,6 @@ def import_outfit(package, mod_dir, name=None, progress=None):
     warnings = [':'.join(['shader_patch_ignored', w[21:], *folded[w[21:]]]) if w.startswith('shader_patch_ignored:') and w[21:] in folded else w
                 for w in warnings if w not in gone]
     if own_shader:warnings.append(':'.join(['shader_textures_ignored', *own_shader]))
-    appearance = new_appearance(pack, name or mod.name or mod.root.name, 'efmi', mod.name, mod.root.name)
     row_of = {r['file']: r for r in texture_rows}
     def resource_of(filename, mesh):
         row = row_of.get(filename)

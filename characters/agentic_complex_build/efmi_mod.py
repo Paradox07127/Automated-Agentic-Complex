@@ -209,6 +209,8 @@ class EfmiMod:
     shader_states: dict = field(default_factory=dict)
     # CustomShader section of a `clip` state -> (register, channel, threshold) of the mask hlsl_cutout reads in its pixel shader.
     clip_masks: dict = field(default_factory=dict)
+    # Merged-skeleton id a compute shader of the mod makes -> the palette record of the bone that stands in for it (outfit_cloth).
+    hung: dict = field(default_factory=dict)
 
     @functools.cached_property
     def scene(self):return Scene(self)

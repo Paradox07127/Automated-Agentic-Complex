@@ -97,6 +97,31 @@ class CharacterUpdateTests(unittest.TestCase):
             self.assertEqual((self.update(version), self.worn(), self.records()), ([], ["mod_a"], [("mod_a", "雨衣", None)]))
         self.assertEqual([p for p in tree(self.library.root / "user/fixture") if "/" not in p], ["1.0.0", "imports"])
 
+    def test_an_outfit_s_swinging_bones_go_and_come_with_it(self):
+        def boned(version, bones=2):
+            root = self.package(version, bones=bones).with_suffix("")
+            write_json(root / "actor/manifest.json", dict(read_json(root / "actor/manifest.json"), rig=dict(file="actor/rig.json")))
+            write_json(root / "actor/rig.json", dict(nodes=[dict(index=0, parent=-1, path="Root", source_id="1", gltf_node_index=0)]))
+            write_json(root / "interaction/actor-cloth.json", dict(teams=[], colliders=[]))
+            return pack(root)
+        def swinging():
+            root = self.library.package("fixture").root
+            return [n["source_id"] for n in read_json(root / "actor/rig.json")["nodes"][1:]], [t["name"] for t in read_json(root / "interaction/actor-cloth.json")["teams"]]
+        skirt = (["outfit:mod_a/7"], ["mod_a_Skirt_0"])
+        self.library.install(boned("1.0.1"), replace=True)
+        with self.library.staging() as stages, outfit_tool.publishing(self.library, self.library.package("fixture"), stages) as (staged, _):
+            wear(staged)
+            write_json(staged.overlay / "actor/rig.json", dict(nodes=[*read_json(staged.root / "actor/rig.json")["nodes"],
+                       dict(index=1, parent=0, path="Root/mod_a_7", source_id="outfit:mod_a/7", gltf_node_index=1)]))
+            write_json(staged.overlay / "interaction/actor-cloth.json", dict(colliders=[dict(name="outfit:mod_a/leftUpperLeg_0")],
+                       teams=[dict(name="mod_a_Skirt_0", rootBones=["mod_a_7"], collider=dict(colliders=[0]))]))
+        write_json(self.index, dict(imports=[dict(appearance="mod_a", name="雨衣", folder="Rain", created_at="2026-12-01", removed_at=None)]))
+        for version, bones, left in (("1.0.2", 2, []), ("1.0.3", 3, ["雨衣"]), ("1.0.4", 2, [])):
+            with self.subTest(version):
+                self.assertEqual((self.library.install(boned(version, bones), replace=True)[1], swinging()), (left, ([], []) if left else skirt))
+        self.assertTrue(self.run_tool("remove", "--appearance", "mod_a")["ok"])
+        self.assertEqual(swinging(), ([], []))
+
     def looks(self): return [row["id"] for row in read_json(self.library.package("fixture").root / "presentation.json")["appearances"]]
 
     def test_a_package_of_the_same_version_is_taken_in_whole_under_the_outfit(self):

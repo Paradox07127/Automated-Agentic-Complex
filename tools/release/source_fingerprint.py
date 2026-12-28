@@ -22,7 +22,7 @@ CONTENT_SOURCES = ('characters/agentic_complex_build/import_vmd.py', 'characters
     'characters/agentic_complex_build/mocap_retarget.py',
     'characters/agentic_complex_build/style_retarget.py', 'characters/agentic_complex_build/stand_reference.json',
     'characters/agentic_complex_build/efmi_mod.py', 'characters/agentic_complex_build/eff_mod.py',
-    'characters/agentic_complex_build/outfit_compose.py', 'characters/agentic_complex_build/import_outfit.py',
+    'characters/agentic_complex_build/outfit_compose.py', 'characters/agentic_complex_build/outfit_cloth.py', 'characters/agentic_complex_build/import_outfit.py',
     'characters/agentic_complex_build/motion_graph.py', 'characters/agentic_complex_build/pose_family.py',
     'characters/agentic_complex_build/motion_families.py', 'characters/agentic_complex_build/mesh_codec.py',
     'characters/agentic_complex_build/efmi_geometry.py', 'characters/agentic_complex_build/mod_settings.py',

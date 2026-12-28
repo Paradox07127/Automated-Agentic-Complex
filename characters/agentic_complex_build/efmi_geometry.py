@@ -253,7 +253,10 @@ def read_component(mod, component, mesh, source, read_blob):
     writers = set((component.deform or {}).get('writers', ()))
     if component.deform and not component.deform['active'] and any(mod.custom_shaders.get(w) == 'geometry' for w in writers):
         warnings.append('morph_ignored')
+    swings = mod.hung and [*mod.custom_shaders.values()].count('compute') == 1
     for name, kind, ran in component.custom_shaders:
+        # The one that makes the hung bones is stood in for.
+        if swings and kind == 'compute':continue
         # A shader whose state a group is drawn under is the import's to approximate.
         if ran and kind != 'state' and name not in writers and name not in states:warnings.append('custom_shader_ignored:'+name)
     t_positions = np.frombuffer(read_blob(template[0]), np.float32)
@@ -301,15 +304,20 @@ def skinned_vertices(elements):
     return points[:n], ids.reshape(-1, 4)[:n], weights[:n]
 
 
-def followed_bones(mod, made):
-    """Each id of `made` -> {bone: share}: the two bones that hold most of the mod's own meshes nearest its vertices."""
+def own_meshes(mod):
+    """skinned_vertices of each of the mod's components."""
     rows = []
     for component in mod.components.values():
         try:found = skinned_vertices(read_streams(mod, component, [])[0])
         # One the import cannot read, such as a part the mod hides, lends no bones.
         except ValueError:continue
         if found:rows.append(found)
-    if not rows:return {}
+    return rows
+
+
+def followed_bones(mod, made):
+    """Each id of `made` -> {bone: share}: the two bones that hold most of the mod's own meshes nearest its vertices."""
+    if not (rows := own_meshes(mod)):return {}
     points, ids, weights = (np.concatenate(column) for column in zip(*rows))
     own = np.isin(ids, list(made)) & (weights > 0)
     body = ~own.any(1)
@@ -350,6 +358,7 @@ def component_bones(parts, mod, component, palette, mesh_of_component):
     merged = mod.merged_skeleton and id_format != 'R8G8B8A8_UINT'
     table = sorted((o, c, k) for k, (o, c) in mod.skeleton.items() if o is not None and c is not None)
     def bone(g):
+        if merged and g in mod.hung:return mod.hung[g]
         unresolved = f'unsupported_geometry:bone_unresolved:{component.id}:{g}'
         if merged:
             if mod.bones_count is not None and g >= mod.bones_count:raise ValueError(unresolved)
@@ -479,7 +488,7 @@ def build(parts, palette, read_blob, rig_ids, bone):
 def component_geometry(mod, component, mesh, source, palette, read_blob, rig_ids, mesh_of_component):
     """The GeometryResult replacing template `mesh` with `component`, or None when it is that mesh's own geometry."""
     parts = read_component(mod, component, mesh, source, read_blob)
-    if made := made_bones(mod):follow_body(parts, mod, made)
+    if (made := made_bones(mod)) and not mod.hung:follow_body(parts, mod, made)
     bone = component_bones(parts, mod, component, palette, mesh_of_component)
     if parts.unmodified and same_skin(parts, palette, rig_ids, bone, read_blob):return None
     return build(parts, palette, read_blob, rig_ids, bone)

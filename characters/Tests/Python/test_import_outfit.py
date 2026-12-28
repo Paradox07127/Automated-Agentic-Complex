@@ -1,5 +1,7 @@
 """Synthetic fixtures only: no byte of a user mod or of game data."""
 from array import array
+import copy
+import dataclasses
 from pathlib import Path
 import struct
 import sys
@@ -7,9 +9,11 @@ import tempfile
 import unittest
 from unittest import mock
 
+import numpy as np
+
 CHARACTERS = Path(__file__).resolve().parents[2]
 sys.path[:0] = [str(CHARACTERS)]
-from agentic_complex_build import efmi_geometry, efmi_mod, import_outfit, mod_settings, outfit_compose, texture_mips
+from agentic_complex_build import efmi_geometry, efmi_mod, import_outfit, mod_settings, outfit_cloth, outfit_compose, texture_mips
 
 # Component 0 drawing its list CommandList_Draw0.
 COMPONENT = '''
@@ -137,12 +141,54 @@ class ImportOutfitTests(unittest.TestCase):
             mod = efmi_mod.load_mod(folder)
             rows, _, _, meshes = import_outfit.match_components(mod, source, palette, lambda r: blobs[r['file']], {})
             bones = import_outfit.bone_sources(mod.components, meshes, {})
-            results = import_outfit.geometries(mod, rows, mod.components, source, palette, lambda r: blobs[r['file']], {10, 11, 12}, bones)
-        skirt = results[1].replacement
-        names = [12, *(b['source_transform_id'] for b in skirt.extra_bones)]
-        weights, ids = array('f', skirt.channels[12]), array('I', skirt.channels[13])
-        held = [{names[b]: round(w, 2) for b, w in zip(ids[i:i+4], weights[i:i+4]) if w} for i in range(0, 12, 4)]
-        self.assertEqual(held, [{12: 1.0}, {12: .5, 10: .5}, {12: .5, 11: .5}])
+            def held(mod):
+                skirt = import_outfit.geometries(mod, rows, mod.components, source, palette, lambda r: blobs[r['file']], {10, 11, 12, 20, 21}, bones)[1].replacement
+                names = [12, *(b['source_transform_id'] for b in skirt.extra_bones)]
+                weights, ids = array('f', skirt.channels[12]), array('I', skirt.channels[13])
+                return [{names[b]: round(w, 2) for b, w in zip(ids[i:i+4], weights[i:i+4]) if w} for i in range(0, 12, 4)]
+            self.assertEqual(held(mod), [{12: 1.0}, {12: .5, 10: .5}, {12: .5, 11: .5}])
+            # Bones hung in the cloth hold the skirt themselves.
+            hung = dataclasses.replace(mod, hung={3: dict(source_transform_id=20), 4: dict(source_transform_id=21)})
+            self.assertEqual(held(hung), [{12: 1.0}, {12: .5, 20: .5}, {12: .5, 21: .5}])
+
+    def skirted(self, *names, out=(0, 0, 0), extra=()):
+        """(rig, cloth document, hang()'s records of each) of hips with two legs and a panel of two made bones, 7 and 8, before the thighs for each name."""
+        nodes = [dict(index=i, parent=parent, path=path, source_id=str(i), gltf_node_index=i, position=place, rotation=[0, 0, 0, 1], scale=[1, 1, 1]) for i, (parent, path, place) in enumerate(
+            [(-1, 'Root', [0, 0, 0]), (0, 'Root/Hips', [0, 1, 0]), (1, 'Root/Hips/L', [.1, 0, 0]), (2, 'Root/Hips/L/Shin', [0, -.5, 0]), (1, 'Root/Hips/R', [-.1, 0, 0]), (4, 'Root/Hips/R/Shin', [0, -.5, 0]), *extra])]
+        rig, cloth = dict(nodes=nodes), dict(teams=[], colliders=[dict(name='own')])
+        points = np.array([[.1, 1, .1], [-.1, 1, .1], [0, .9, .1], [.1, .7, .1], [-.1, .7, .1]])+np.outer([0, 0, .3, 1, 1], out)
+        ids = np.array([[1, 7], [1, 8], [7, 8], [7, 8], [8, 7]]); weights = np.array([[.5, .5], [.5, .5], [.5, .5], [1, 0], [1, 0]])
+        slots = dict(leftUpperLeg=2, leftLowerLeg=3, rightUpperLeg=4, rightLowerLeg=5)
+        return rig, cloth, [outfit_cloth.hang(outfit_cloth.panels([(points, ids, weights)], {7, 8}), name, rig, slots, {1: np.linalg.inv(outfit_cloth.world(nodes)[1])}, cloth) for name in names]
+
+    def test_the_panels_a_mod_s_compute_shader_swings_hang_as_one_cloth_that_the_thighs_push(self):
+        rig, cloth, [made] = self.skirted('mod_a')
+        place = outfit_cloth.world(rig['nodes'])[:, :3, 3]; at = {n['path'].rsplit('/', 1)[-1]: place[n['index']] for n in rig['nodes']}
+        [team] = cloth['teams']
+        self.assertEqual((set(made), sorted(team['rootBones'])), ({7, 8}, ['mod_a_7', 'mod_a_8']))
+        for g, x in ((7, .1), (8, -.1)):
+            np.testing.assert_allclose([at[f'mod_a_{g}'], at[f'mod_a_{g}_tip']], [[x, 1, .1], [x, .7, .1]], atol=.03)
+        # The nearer tip touches each thigh, .1 behind it, as the mod was made.
+        thighs = [cloth['colliders'][i] for i in team['collider']['colliders']]
+        self.assertEqual([c['bone'] for c in thighs], ['L', 'R'])
+        for c in thighs:self.assertAlmostEqual(c['size'][0]+team['collider']['radius']['value'], .1, delta=.01)
+
+    def test_a_panel_that_stands_out_is_no_skirt(self):
+        rig, cloth, [made] = self.skirted('mod_a', out=(0, .3, .5))
+        self.assertEqual((made, len(rig['nodes']), cloth['teams']), ({}, 6, []))
+
+    def test_taking_off_one_of_two_skirts_leaves_the_other_and_another_package_takes_it_on(self):
+        def ordered(rig, cloth):
+            for d in cloth['ribbonDrivers']:d['drivenSetups'].sort(key=lambda r: r['driven'])
+            return rig, dict(cloth, attachmentRebinds=sorted(cloth['attachmentRebinds'], key=lambda r: r['chain'][0]['bone']))
+        rig, cloth, _ = self.skirted('mod_a', 'mod_b'); alone = self.skirted('mod_b')
+        worn = copy.deepcopy((rig, cloth))
+        self.assertTrue(outfit_compose.remove_chains(rig, cloth, 'mod_a'))
+        self.assertEqual(ordered(rig, cloth), ordered(*alone[:2]))
+        # The other package has a bone more before the skirt's.
+        tail = [(1, 'Root/Hips/Tail', [0, 0, -.1])]; rig, cloth, _ = self.skirted(extra=tail)
+        outfit_compose.graft_chains(rig, cloth, *worn, 'mod_b')
+        self.assertEqual(ordered(rig, cloth), ordered(*self.skirted('mod_b', extra=tail)[:2]))
 
     def matched(self, draws, ini, programs=None):
         """(place -> (material, resource) keys, warnings) of the mod `ini`, whose hat.dds is a 2x2 RGBA8 texture, on a template of

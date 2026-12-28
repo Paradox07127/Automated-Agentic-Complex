@@ -287,6 +287,50 @@ def remove_appearance(source, graph, palette, pack, appearance_id, mod_settings)
     return True
 
 
+def last(path):return path.rsplit('/', 1)[-1]
+
+
+def remove_chains(rig, cloth, appearance_id):
+    """Take the chains outfit_cloth hung for an appearance out of the rig and the cloth document; whether there were any."""
+    gone = [n['index'] for n in rig['nodes'] if (n.get('source_id') or '').startswith(f'outfit:{appearance_id}/')]
+    if not gone:return False
+    names = {last(rig['nodes'][i]['path']) for i in gone}
+    rig['nodes'] = renumbered([n for n in rig['nodes'] if n['index'] not in set(gone)], {})
+    cloth['teams'] = [t for t in cloth['teams'] if t['rootBones'][0] not in names]
+    kept = [i for i, c in enumerate(cloth['colliders']) if not c['name'].startswith(f'outfit:{appearance_id}/')]; at = {i: n for n, i in enumerate(kept)}
+    cloth['colliders'] = [cloth['colliders'][i] for i in kept]
+    for t in cloth['teams']:t['collider']['colliders'] = [at[i] for i in t['collider']['colliders']]
+    for key, rows, bone in (('ribbonDrivers', 'drivenSetups', 'driven'), ('attachmentRebinds', 'chain', 'bone')):
+        if key in cloth:cloth[key] = [r for r in cloth[key] if not r.get(rows) or r[rows][0][bone] not in names]
+    return True
+
+
+def renumbered(nodes, parents):
+    """The nodes with the index each has in the list; one's parent is by its old index, or by its new one in `parents`."""
+    at = {n['index']: i for i, n in enumerate(nodes)} | parents
+    return [dict(n, index=i, parent=at.get(n['parent'], -1), **({'gltf_node_index': i} if n['gltf_node_index'] == n['index'] else {})) for i, n in enumerate(nodes)]
+
+
+def graft_chains(rig, cloth, old_rig, old_cloth, appearance_id):
+    """Add the chains of an appearance of the old documents, the inverse of remove_chains; whether there were any."""
+    mine = [n for n in old_rig['nodes'] if (n.get('source_id') or '').startswith(f'outfit:{appearance_id}/')]
+    if not mine:return False
+    if cloth is None:raise ValueError('template_missing:cloth')
+    at = {n['path']: n['index'] for n in rig['nodes']}; index = {}
+    for n in mine:
+        parent = index.get(n['parent'], at.get(old_rig['nodes'][n['parent']]['path']))
+        if parent is None:raise ValueError('template_missing:'+old_rig['nodes'][n['parent']]['path'])
+        index[n['index']] = i = len(rig['nodes']); rig['nodes'].append(dict(n, index=i, parent=parent, gltf_node_index=i))
+    names, moved = {last(n['path']) for n in mine}, {}
+    for i, c in enumerate(old_cloth['colliders']):
+        if c['name'].startswith(f'outfit:{appearance_id}/'):moved[i] = len(cloth['colliders']); cloth['colliders'].append(copy.deepcopy(c))
+    for t in old_cloth['teams']:
+        if t['rootBones'][0] in names:cloth['teams'].append(dict(copy.deepcopy(t), collider=dict(t['collider'], colliders=[moved[i] for i in t['collider']['colliders']])))
+    for key, rows, bone in (('ribbonDrivers', 'drivenSetups', 'driven'), ('attachmentRebinds', 'chain', 'bone')):
+        cloth.setdefault(key, []).extend(copy.deepcopy(r) for r in old_cloth.get(key, []) if r.get(rows) and r[rows][0][bone] in names)
+    return True
+
+
 def graft_appearance(source, graph, palette, pack, old, appearance_id, mod_settings, old_settings):
     """Add imported `appearance_id` of the documents `old` (source, graph, palette, pack), the inverse of remove_appearance; returns
     the settings table to write, None without one. The caller copies the entries the added documents name."""
