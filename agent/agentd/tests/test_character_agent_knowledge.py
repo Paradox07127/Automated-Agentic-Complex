@@ -4,6 +4,9 @@ import json
 from pathlib import Path
 import tempfile
 import unittest
+from unittest.mock import patch
+
+import numpy
 
 from support import add_episode
 
@@ -11,6 +14,7 @@ from brain.egress import EgressPolicy
 from character_agent.runtime import _added_lines
 from character_agent.services.knowledge import KNOWN_CHARS, NOTED_NOTE, SAID_NOTE, KnowledgeService
 from character_agent.services.memory_service import MemoryTurn
+from personal import meaning
 from personal.timed import Timed
 from personal.episodes import Episodes
 from personal.history import History
@@ -254,6 +258,66 @@ class KnowledgeTests(unittest.TestCase):
             with self.subTest(asked):
                 found = self.service.recalled_episode(asked, max_chars=1000)
                 self.assertEqual(found and found["text"].partition("\n")[0], title)
+
+    def use_words(self, *topics):
+        """A model whose words of one topic mean the same; the ASCII ones are pieces."""
+        rows = [(word, topic) for topic, words in enumerate(topics) for word in words]
+        rows.sort(key=lambda row: row[0].isascii())
+        folder = self.root / "meaning"
+        folder.mkdir()
+        (folder / meaning.WORDS).write_text("\n\n".join("\n".join(word for word, _ in rows if word.isascii() is ascii) for ascii in (False, True)),
+                                            encoding="utf-8", newline="\n")
+        numpy.save(folder / meaning.VECTORS, numpy.eye(len(topics), dtype=numpy.int8)[[topic for _, topic in rows]] * 100)
+        self.use_model(folder)
+
+    def use_model(self, *folders):
+        self.enterContext(patch.object(meaning, "FOLDERS", folders))
+        for cached in (meaning.encoder, meaning._sentences):
+            cached.cache_clear()
+            self.addCleanup(cached.cache_clear)
+
+    def found(self, query, **args):
+        return [item["id"] for item in self.service.call("knowledge_search", {"query": query, **args})["items"]]
+
+    def test_other_words_find_a_memory_and_one_that_is_gone_or_not_permitted_never_comes(self):
+        self.use_words(("忌口", "香菜"), ("乐器", "吉他", "guitar"), ("场地", "茶室"), ("浇水", "植物"))
+        fact = self.fact("不吃香菜的人")
+        episode = add_episode(self.episodes, self.now - 600, self.now, "傍晚", "练吉他。")
+        turn = self.history_turn()
+        timed = self.timed.add("给阳台浇水", at=self.now + 600)["id"]
+        cases = {"memory": ("有哪些忌口", fact, self.memory.delete), "episodes": ("guitar", str(episode), lambda ident: self.episodes.clear()),
+                 "history": ("去过的茶室", turn, lambda ident: self.history.retract(ident, blank=True)), "timed": ("植物", timed, self.timed.delete)}
+        for source, (query, ident, forget) in cases.items():
+            with self.subTest(source):
+                self.assertEqual(self.found(query), [ident])
+                self.permissions[source] = False
+                self.assertEqual(self.found(query), [])
+                self.permissions[source] = True
+                forget(ident)
+                self.assertEqual(self.found(query), [])
+
+    def test_a_row_with_every_word_comes_first_then_the_closest_sentence_of_a_long_one(self):
+        self.use_words(("乐器", "吉他"), ("场地", "茶室"))
+        literal = self.fact("吉他放在茶室的场地，场地在茶室")
+        long = self.fact("场地在茶室。" * 9 + "爱好是乐器。")
+        self.fact("场地在茶室")
+        self.assertEqual(self.found("吉他", sources=["memory"]), [literal, long])
+
+    def test_a_question_about_an_earlier_time_brings_back_the_episode_closest_in_meaning(self):
+        self.use_words(("乐器", "吉他"), ("场地", "茶室"))
+        for title in ("练吉他", "比较茶室"):
+            add_episode(self.episodes, self.now - 600, self.now, title, "")
+        for asked, title in (("上次那个乐器后来怎么样了", "练吉他"), ("那个乐器后来怎么样了", None), ("还记得我养的猫吗", None)):
+            with self.subTest(asked):
+                found = self.service.recalled_episode(asked, max_chars=1000)
+                self.assertEqual(found and found["text"].strip(), title)
+
+    def test_without_the_model_file_memories_are_found_by_their_words(self):
+        self.use_model(self.root / "none")
+        fact = self.fact("不吃香菜的人")
+        with self.assertLogs(meaning.LOG, "WARNING") as logged:
+            self.assertEqual([self.found(query) for query in ("香菜", "有哪些忌口")], [[fact], []])
+        self.assertEqual(len(logged.records), 1)
 
     def test_a_fact_seen_again_and_expired_activity_cues_leave_a_running_turn_valid(self):
         cues = {"available": True, "observed_at": self.now, "expires_at": self.now + 120, "activity": "coding"}

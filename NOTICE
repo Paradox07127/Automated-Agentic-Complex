@@ -186,6 +186,10 @@ Helper speech runtime (app/helpers/windows/third_party.ps1 and app/helpers/mac/t
   Silero VAD (silero_vad.onnx from sherpa-onnx's asr-models release), which splits speech into segments. MIT.
   Their texts are in app/helpers/windows/licenses/, which the Windows app carries as licenses\ and the
   macOS app as Contents/Resources/speech/licenses/.
+Memory search model (tools/release/meaning_model.py, which pins its revision and sha256)
+  blink-multilingual-64M (https://huggingface.co/minishlab/blink-multilingual-64M) by Minish Lab. MIT, as its model card says.
+    A built app carries its word table, cut to Chinese, Japanese and English and converted to int8, in the agentd
+    component's meaning/.
 
 Build and test tools (TypeScript, esbuild, Vite, Vitest, Playwright and the other devDependencies) are not part of a
 built app. Each package's licence is in its own distribution.

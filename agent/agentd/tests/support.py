@@ -33,6 +33,7 @@ from brain.provider import Mouth  # noqa: E402
 from character_library import SUFFIX, container  # noqa: E402
 from fsutil import atomic_write_json  # noqa: E402
 from infra.store import open_store  # noqa: E402
+from personal import meaning  # noqa: E402
 from trace_checks import validate_event  # noqa: E402
 from traces.trace_store import EVENT, _event  # noqa: E402
 
@@ -43,6 +44,9 @@ NO_LOG = SimpleNamespace(recent=lambda count: [], last=lambda kind: 0)
 PICTURE = {"mimeType": "image/png",
            "data": "iVBORw0KGgoAAAANSUhEUgAAAAgAAAAICAIAAABLbSncAAAAEUlEQVR4nGNQSFiAFTEMLQkAAmxIAbLcbYIAAAAASUVORK5CYII="}
 NO_SEMANTIC = SimpleNamespace(reply=lambda: None)  # a SemanticService whose reply language is the harness's
+# A checkout may hold the model or not; a test that needs one makes its own.
+meaning.FOLDERS = ()
+
 # The development library: sources/<id>/ is each package's tree, packages/ the files built from them.
 DEV_LIBRARY = Path(__file__).resolve().parent / "fixtures" / "characters"
 

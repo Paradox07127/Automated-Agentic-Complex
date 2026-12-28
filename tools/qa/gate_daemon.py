@@ -78,7 +78,7 @@ WIN_DESKTOP_SOURCES = ('app/helpers/windows', 'protocol/C12-platform-helper')
 WIN_DESKTOP_S = 30 * 60
 # Caches a release build fills for every checkout; link makes them in the main checkout first.
 SHARED_CACHES = ['.local/cache/gsv-server', '.local/cache/gsv-frontend', '.local/cache/breeze-server',
-                 '.local/cache/voice-frontend-wheels', '.local/cache/helper-models']
+                 '.local/cache/voice-frontend-wheels', '.local/cache/helper-models', '.local/cache/meaning']
 # What a checkout takes from the main one; the release profile's directories join them.
 LINKS = ['.local/inputs', '.local/cache/character-system',
          '.local/cache/personal-agent-runtime', '.local/gate-receipts', *SHARED_CACHES]

@@ -13,7 +13,7 @@ from unittest.mock import patch
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import package_app
 from test_harness_runtime import prepared_fixture
-from test_build_components import fake_breeze, fake_gsv, fake_meshoptimizer_license
+from test_build_components import fake_breeze, fake_gsv, fake_meaning, fake_meshoptimizer_license
 from test_package_windows import card_table_inputs, check_card_table, check_downloads
 
 
@@ -54,6 +54,7 @@ class SingleAppStageTests(unittest.TestCase):
         self.enterContext(patch.object(package_app, 'slim_binaries'))
         fake_gsv(self, self.root)
         fake_breeze(self, self.root)
+        fake_meaning(self, self.root)
         fake_meshoptimizer_license(self, self.root)
         binaries = self.root / 'binaries'; binaries.mkdir()
         (binaries / 'metal-avatar-host').write_bytes(b'synthetic executable'); (binaries / 'metal-avatar-host').chmod(0o755)
@@ -122,6 +123,7 @@ class SingleAppStageTests(unittest.TestCase):
         for tool in ('rg', 'fd'):
             self.assertTrue(os.access(self.components / 'harness.pi/payload/pi-runtime/bin' / tool, os.X_OK), tool)
         for path in ('web-ui/payload/ui/stack.html', 'web-ui/payload/ui-bridge/routes.json',
+                     'agentd/payload/meaning/words.txt', 'agentd/payload/meaning/words.npy',
                      'harness.pi/payload/licenses/Node-LICENSE', 'harness.pi/payload/licenses/fd-LICENSE-MIT'):
             self.assertTrue((self.components / path).is_file(), path)
 

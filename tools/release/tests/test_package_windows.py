@@ -19,7 +19,7 @@ from components.index import meets, parse, provided
 from components.store import Store
 from harness_runtime import lock_hashes, pi_bundle, pi_version
 from test_harness_runtime import prepared_fixture
-from test_build_components import fake_breeze, fake_gsv
+from test_build_components import fake_breeze, fake_gsv, fake_meaning
 
 FUSES = {'file': '', 'version': '1', 'fuses': {'RunAsNode': 'disabled'}}
 BRANDING = {'version': {'ProductName': 'Agentic Complex'}, 'icons': 6, 'icon_groups': ['1'], 'icon_sizes': [256]}
@@ -120,6 +120,7 @@ class PackageWindowsTests(unittest.TestCase):
         self.output = self.root / 'pack out'
         fake_gsv(self, self.root)
         fake_breeze(self, self.root)
+        fake_meaning(self, self.root)
 
     def stage(self, **changes):
         args = dict(python=self.python, harness_runtime=self.prepared,
@@ -164,6 +165,7 @@ class PackageWindowsTests(unittest.TestCase):
         for name in ('Agentic Complex.exe', 'bin/ac-helper.exe', 'bin/efw.exe', 'resources/components/runtime.python/payload/python.exe',
                      'bin/sherpa-onnx-c-api.dll', 'bin/onnxruntime.dll', 'bin/silero_vad.onnx', 'resources/app/dist/native/preview.node',
                      'resources/app/node_modules/velopack/lib/native/velopack_nodeffi_win_x64_msvc.node',
+                     *('resources/components/agentd/payload/meaning/' + name for name in ('words.txt', 'words.npy')),
                      'resources/components/harness.pi/payload/licenses/fd-LICENSE-MIT',
                      *('resources/components/harness.pi/payload/pi-runtime/bin/' + tool for tool in ('rg.exe', 'fd.exe')),
                      *('resources/components/agentd/payload/tools/' + tool for tool in ('music-decode.exe', 'image-decode.dll', 'fbx-tool.exe'))):

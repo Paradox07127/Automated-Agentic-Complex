@@ -376,6 +376,8 @@ class Component:
             ([npm, 'run', 'build'], {'cwd': electron}, 'wait'),
             *helper, *builds,
             ([sys.executable, '-I', checkout / 'tools/dev/voice_engine.py', voice_engine()], {}, 'wait'),
+            # Without it, offline for example, she finds memories by their words only.
+            (lambda: subprocess.run([agentd_python(platform), '-I', agentd / 'tools/release/meaning_model.py']), {}, 'call'),
             (lambda: write_config(agentd, renderer, platform), {}, 'call'),
             (wait_for_web, {}, 'call'),
             (shell_command(checkout, self.args, platform), {'env': env}, 'run'),

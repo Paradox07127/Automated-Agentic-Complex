@@ -10,6 +10,7 @@ import threading
 import time
 
 from brain.egress import EgressPolicy
+from personal import meaning
 from personal.history import SOURCES as HISTORY_SOURCES, terms
 from personal.memory import _CJK_FUNCTION_CHARS, _CJK_STOP_BIGRAMS, _LATIN_STOP, TRUSTED
 from tool_gateway.registry import ToolSource, tool, tool_error
@@ -37,6 +38,8 @@ QUIET = "The user asked you not to bring this up yourself; use it only when they
 THREAD_FIELDS = ("subject", "goal", "constraints", "decisions", "outcome", "unresolved", "next_steps")
 MIN_WORD_CHARS = 3
 MAX_WORDS = 6  # of a query, each looked for in the captured texts
+CLOSE = 0.2  # meaning.closeness of a memory that shares no word with the query
+RECALLED_CLOSE = 0.3  # and of an episode the prompt gets unasked
 _HIRAGANA = re.compile(r"[぀-ゟ]+")
 RECALL = re.compile(r"上次|之前|那天|还记得|记不记得|前几天|昨天|last time|remember|the other day|yesterday|この前|前に|覚えて|昨日", re.I)
 
@@ -474,25 +477,43 @@ class KnowledgeService(ToolSource):
         ids = self.fact_ids()
         return self.memory.visible(self.character_id, ids) if ids else []
 
-    def _ranked(self, query, sources):
-        words, ranked = set(terms(query)), []
-        bm25 = dict(self.memory.search(query, character_id=self.character_id, k=MAX_SCAN)) if "memory" in sources and self.memory is not None else {}
+    def _scored(self, query, sources):
+        """(score, row) of each row found, the best first."""
+        words, scored, by_meaning = set(terms(query)), [], query.strip() and meaning.encoder() is not None
+        remembered = {}
+        bm25 = dict(self.memory.search(query, character_id=self.character_id, k=MAX_SCAN)) \
+            if "memory" in sources and self.memory is not None and not by_meaning else {}
         for source in sources:
+            if by_meaning and source in REMEMBERED:
+                # Facts and timed work give all their rows for any query.
+                for asked in (query, "") if source in ("history", "episodes") else (query,):
+                    remembered.update(((source, row["id"]), row) for row in self._raw_rows(source, asked))
+                continue
             for row in self._raw_rows(source, query):
                 score = _related(words, row)
                 if source == "memory" and row["id"] in bm25:
                     score += bm25[row["id"]] / (1.0 + bm25[row["id"]])
                 if query.strip() and score == 0 and source not in CURRENT:
                     continue
-                ranked.append((score, row))
-        ranked.sort(key=lambda item: (-item[0], -item[1]["at"], item[1]["source"], item[1]["id"]))
-        return [row for _, row in ranked]
+                scored.append((score, row))
+        content = {word for word in words if _content(word) or word.isdigit()}
+        rows = list(remembered.values())
+        for row, close in zip(rows, meaning.closeness(query, [row["text"] for row in rows])):
+            own = words & set(terms(row["text"]))
+            if own or close >= CLOSE:
+                scored.append((close + bool(content and content <= own), row))
+        scored.sort(key=lambda item: (-item[0], -item[1]["at"], item[1]["source"], item[1]["id"]))
+        return scored
+
+    def _ranked(self, query, sources):
+        return [row for _, row in self._scored(query, sources)]
 
     def recalled_episode(self, query, *, max_chars):
-        """The episode most related to a query that recalls an earlier time, with the local date it started; else None."""
+        """The episode closest to a query that recalls an earlier time, with the local date it started; else None."""
         if not RECALL.search(query):
             return None
         words = RECALL.sub(" ", query)
-        rows = [row for row in self._ranked(words, ["episodes"]) if _relevant(words, row["text"])] if words.strip() else []
+        scored = self._scored(words, ["episodes"]) if words.strip() else []
+        rows = [row for score, row in scored if (_relevant(words, row["text"]) if meaning.encoder() is None else score >= RECALLED_CLOSE)]
         items = self._page(rows[:1], {"limit": 1, "max_chars": max_chars}, "").get("items", [])
         return {**items[0], "date": items[0]["date"][:10]} if items else None

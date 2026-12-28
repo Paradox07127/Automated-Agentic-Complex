@@ -53,7 +53,7 @@ A memory you locked in an earlier version stays that way: she neither changes no
 
 All Operators know things about you. Things only between you and one Operator, such as nicknames and jokes, are known only to that Operator.
 
-When you chat, the app sends your name and the memories about you to the model you chose, newest first, up to about 6000 characters; she looks up older ones when she needs them. A phone number or email address you told her goes as it is, so she can use it; one she noted from the screen is masked. Labeled passwords and keys are always masked. With a local model, they do not leave your computer.
+When you chat, the app sends your name and the memories about you to the model you chose, newest first, up to about 6000 characters; she looks up older ones when she needs them, by meaning, so she finds them even when you word it differently. The lookup runs on your computer. A phone number or email address you told her goes as it is, so she can use it; one she noted from the screen is masked. Labeled passwords and keys are always masked. With a local model, they do not leave your computer.
 
 ## Projects and Recap
 

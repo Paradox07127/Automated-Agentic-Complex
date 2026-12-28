@@ -20,6 +20,7 @@ from component_manifest import write_component
 from engine_build import visual_studios
 from harness_runtime import LAYOUT, VOICE_LOCK, lock_hashes, pi_bundle, voice_wheels
 from infra.platform import lock_file
+from personal.meaning import FOLDERS as MEANING_FOLDERS
 from source_fingerprint import CONTENT_PACKAGES, CONTENT_SOURCES, digest
 
 UFBX_LICENSE = ROOT / 'characters/agentic_complex_build/motion_import/native/UFBX-LICENSE'
@@ -63,6 +64,12 @@ PI_BUNDLE = 'endfield-pi-runtime'
 OLDEST_VERSIONS = ROOT / 'protocol/ui-bridge/components.mts'
 # The built main process and the preview addon as app/electron/build.mjs writes them on either platform; source maps stay out.
 ELECTRON_APP_FILES = ('dist/main.mjs', 'dist/preload.cjs', 'dist/native/preview.node')
+
+
+def meaning_model(python):
+    """The directory of the word table agentd finds memories by meaning with, which python, one with numpy, makes once."""
+    subprocess.run([str(python), '-I', '-B', str(ROOT / 'tools/release/meaning_model.py')], check=True)
+    return MEANING_FOLDERS[1]
 
 
 def stage_ui(web_dist, ui_art, target, game_ui=None):
@@ -495,6 +502,7 @@ def stage_components(stage, *, python, harness_runtime, web_dist, ui_art,
     runtime_python = stage / 'runtime.python/payload' / component['entrypoints']['python']
     compile_tree(runtime_python, service / 'agentd')
     stage_content(service / 'content')
+    shutil.copytree(meaning_model(runtime_python), service / MEANING_FOLDERS[0].name)
     (service / 'tools').mkdir(); shutil.copy2(fbx_tool, service / 'tools' / fbx_name)
     (service / 'licenses').mkdir(); shutil.copy2(UFBX_LICENSE, service / 'licenses/ufbx')
     # Windows' music-decode uses only Media Foundation, so no license comes with it.
