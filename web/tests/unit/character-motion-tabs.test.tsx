@@ -103,6 +103,32 @@ describe('视频动捕 on the rail', () => {
   });
 });
 
+describe('a clip kept on 动捕', () => {
+  it('leads to its row on 生成, picked, and is still on 动捕 on the way back', async () => {
+    const { bridge } = install();
+    pluginsOn('motion_capture');
+    vi.spyOn(bridge.services, 'read').mockResolvedValue({ tts_api: record('off'), tts_openai: record('off'), tts_breeze: record('off'), motion: record('off'), mocap: record('url'), llm: record('off') });
+    vi.spyOn(bridge.files, 'pickFile').mockResolvedValue({ handle: 'h', displayName: 'dance.mp4' });
+    const id = 'gm-00000000000000a5';
+    vi.spyOn(bridge.mocap, 'captureVideo').mockResolvedValue({ ok: true, id, seconds: 6 });
+    const { router, container } = mountPage(CharacterPage, '/?still=1&pane=mocap');
+    setNavRouter(router);
+    const click = async (role: 'button' | 'radio', name: RegExp | string) => {
+      const el = await screen.findByRole(role, { name });
+      await act(async () => void fireEvent.click(el));
+    };
+    await click('radio', '本地视频');
+    await click('button', '选择视频…');
+    await click('button', /开始提取/);
+    await click('button', '收藏');
+    await click('button', /前往生成/);
+    await waitFor(() => expect(container.querySelector(`[data-her-motion="${id}"] [aria-pressed="true"]`)).not.toBeNull());
+    await act(async () => void fireEvent.click(within(screen.getByRole('navigation', { name: '角色分区' })).getByRole('button', { name: '动捕' })));
+    expect(await screen.findByRole('button', { name: '取消收藏' })).toBeTruthy();
+    expect(screen.getByText('dance.mp4')).toBeTruthy();
+  });
+});
+
 describe('生成 on the bar', () => {
   it('offers 停止 on 生成 while a loop from 动作表 still runs, which agentd would put before her motion', async () => {
     setDevMode(true);

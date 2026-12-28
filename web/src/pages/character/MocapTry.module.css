@@ -24,6 +24,10 @@
   text-wrap: pretty;
 }
 
+.whole {
+  composes: whole from './GenerateTry.module.css';
+}
+
 .keys {
   display: flex;
   flex-wrap: wrap;
@@ -32,25 +36,96 @@
   justify-content: flex-end;
 }
 
-.sources {
+/* In reach under any number of windows; clear of the fade at the panel's end. */
+.start {
+  position: sticky;
+  z-index: 1;
+  bottom: var(--ef-sp-24);
+}
+
+.sources,
+.group {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(128px, 1fr));
-  gap: var(--ef-sp-8);
+  gap: var(--ef-sp-10);
+}
+
+.sources {
   margin-top: var(--ef-sp-8);
 }
 
-.source {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: var(--ef-sp-4);
+/* At least two a row in the narrowest panel. */
+.group {
+  grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
 }
 
+.kind {
+  grid-column: 1 / -1;
+  color: var(--ef-k-w80);
+  font: var(--ef-fw-medium) var(--ef-fs-caption) / 1.4 var(--ef-font-sans);
+}
+
+/* A wardrobe cell (FitCell) with the whole picture and a name of two lines. */
+.source {
+  all: unset;
+  position: relative;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  background: var(--ef-k-bar);
+  color: var(--ef-g-btn-hover);
+  box-shadow: var(--ef-shadow-g-drop);
+}
+
+.source:focus-visible {
+  outline: 3px double var(--ef-focus);
+  outline-offset: 2px;
+}
+
+.source:hover:not([aria-disabled]) {
+  filter: brightness(1.08);
+}
+
+.source[aria-disabled]:not([aria-checked='true']) {
+  opacity: 0.5;
+}
+
+/* Over the picture, which would cover an inset shadow of the card's own. */
+.source[aria-checked='true']::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  box-shadow: inset 0 0 0 2px var(--ef-accent);
+}
+
+/* The shell's thumbnails fit 240 × 150. */
 .thumb {
+  position: relative;
+  flex: none;
+  aspect-ratio: 8 / 5;
+  background: linear-gradient(180deg, var(--ef-k-thumb-top), var(--ef-k-thumb-bottom));
+}
+
+.thumb > img {
+  position: absolute;
+  inset: 0;
   width: 100%;
-  height: 56px;
-  object-fit: cover;
-  background: var(--ef-canvas);
+  height: 100%;
+  object-fit: contain;
+}
+
+.name {
+  display: -webkit-box;
+  margin: var(--ef-sp-8) var(--ef-sp-10);
+  overflow: hidden;
+  font: var(--ef-fw-medium) var(--ef-fs-body) / 1.35 var(--ef-font-sans);
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+.tick {
+  composes: tick from '../../ui/game/FitCell.module.css';
 }
 
 .preview {

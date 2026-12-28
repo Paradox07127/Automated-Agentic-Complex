@@ -50,10 +50,10 @@ Only Live Follow needs a system permission: on a Mac, grant "Screen Recording" i
 
 1. First play the video, with the person's whole body in the picture.
 2. Open [Operator › Mocap](app:character/mocap), and choose "Live Follow" as the "Source".
-3. Choose a window or screen under "Shared Screen". If the one you want isn't there, click "Refresh".
+3. Click the picture of a window or screen under "Shared Screen". If the one you want isn't there, click "Refresh".
 4. Click "Start Live Follow". Each start takes a few seconds to load the model; the first time after installing, it may take about three minutes.
 
-Once it starts, the top of the page shows the picture being read with the skeleton found in it: solid yellow for what the picture shows, dashed white for what it does not and is guessed. When it says "Person found" and "Syncing to desktop", she is following. With [Developer Mode](app:settings/about/dev) on, it also shows the frames per second and the delay.
+Once it starts, the top of the page shows the picture being read with the skeleton found in it: solid yellow for what the picture shows, dashed white for what it does not and is guessed. When it says "Person found" and "The Operator on your desktop is following", she is following. With [Developer Mode](app:settings/about/dev) on, it also shows the frames per second and the delay.
 
 She does not drift when the camera pans, tracks or zooms; she walks when the person really takes steps, and never goes far. While she follows, she does nothing of her own.
 
@@ -78,7 +78,7 @@ The images are used only to read the motion, and aren't saved. The app's own win
 
 1. Choose "Local Video" as the "Source", and click "Choose Video…".
 2. Click "Start Extraction".
-3. When it's done, click "Play", and she does it once in the preview on the left. If you like it, click "Favorite"; if not, click "Extract Again".
+3. When it's done, click "Play", and she does it once in the preview on the left. If you like it, click "Favorite", then "Go to Generate" to find it; if not, click "Extract Again".
 
 Videos can be MP4, MOV, WebM, MKV or AVI, up to 256 MB. Only the first 15 seconds are used; for a later part, trim the video first.
 

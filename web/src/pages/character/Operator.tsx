@@ -212,7 +212,10 @@ export function Operator(p: OperatorProps) {
   const lt = lookTab === 'mod' && !modTab ? 'look' : lookTab;
   // A pick goes when the character or the section changes: the bar never plays another character's motion.
   const onGenerate = pane === 'generate';
-  if (herPick && (herPick.character !== p.current || !onGenerate)) setHerPick(null);
+  const [paneWas, setPaneWas] = useState(pane);
+  if (pane !== paneWas) setPaneWas(pane);
+  // 动捕 picks its clip before 生成 opens.
+  if (herPick && (herPick.character !== p.current || (pane !== paneWas && !onGenerate))) setHerPick(null);
   const her = onGenerate && herPick?.character === p.current ? herPick : null;
   const herWhy = p.offline ? t('shared.notRunning') : switching ? t('shared.switchLock') : her ? null : t('preview.noPick');
   const herBlocked = herWhy ?? (importing ? t('heads.importing') : null);
@@ -319,13 +322,13 @@ export function Operator(p: OperatorProps) {
   ) : pane === 'generate' ? (
     <Panel label={t('operator.generate')} pane={pane}>
       <section className={styles.motions}>
-        <GenerateTry character={p.current} toast={p.toast} stamp={herPlays} selected={her?.id ?? null} onSelect={(x) => setHerPick(x && { character: p.current, ...x })} onTable={(id) => (setSel(id), setMotionTab('motion'), go({ pane: 'motion', row: id }))} />
+        <GenerateTry character={p.current} toast={p.toast} stamp={herPlays} selected={her?.id ?? null} onSelect={(x) => paneNow.current === 'generate' && setHerPick(x && { character: p.current, ...x })} onTable={(id) => (setSel(id), setMotionTab('motion'), go({ pane: 'motion', row: id }))} />
       </section>
     </Panel>
   ) : pane === 'mocap' ? (
     <Panel label={t('common:nav.mocap')} pane={pane}>
       <section className={styles.motions}>
-        <MocapTry character={p.current} />
+        <MocapTry character={p.current} onShow={(m) => (setHerPick({ character: p.current, ...m }), go({ pane: 'generate' }))} />
       </section>
     </Panel>
   ) : (

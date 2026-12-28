@@ -3,10 +3,8 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import {
   getBridge,
-  type MocapCaptureResult,
   type MocapPicture,
   type MocapScreenSource,
-  type PickedHandle,
 } from '../../bridge';
 import { bridgeFailure, failureLine, shellReason } from '../../domain/errorText';
 import { toast } from '../../shell/toast';
@@ -14,12 +12,13 @@ import i18next from '../../i18n';
 import { useDevMode } from '../../shell/devMode';
 import { navigate } from '../../shell/nav';
 import { usePlugins } from '../../shell/plugins';
-import { keepHerMotion } from './api';
+import { herMotionReason, keepHerMotion, readHerMotions } from './api';
+import { useMocapVideo } from './mocapVideo';
 import { MocapView } from './MocapView';
 import { readMocap, saveMocap, testMocap, type MocapSource } from '../settings/api';
 import { readServiceSetup } from '../settings/groups/Components';
 import { offReason, switchRoute } from '../../shell/switches';
-import { Btn, ReadIssue, SecHead, Skel, SRow, Switch } from '../../ui';
+import { Btn, RadioDotGroup, ReadIssue, SecHead, Skel, SRow, Switch, useTip } from '../../ui';
 import { DarkRow, GameSeg, LoadBar, PowerState } from '../../ui/game';
 import rowStyles from '../../ui/PaneRow.module.css';
 import styles from './MocapTry.module.css';
@@ -27,6 +26,8 @@ import styles from './MocapTry.module.css';
 interface MocapTryProps {
   /** The character the page shows; a clip made for another one is dropped. */
   character: string;
+  /** Shows a kept clip among her motions. */
+  onShow: (m: { id: string; seconds: number; prompt: string }) => void;
 }
 
 interface LiveStats {
@@ -38,11 +39,6 @@ interface LiveStats {
   faceControls: number;
   delivered: boolean;
 }
-
-type Run =
-  | { phase: 'idle' | 'busy' }
-  | { phase: 'done'; clip: Extract<MocapCaptureResult, { ok: true }>; kept: boolean }
-  | { phase: 'failed'; reason: string };
 
 const REASONS = [
   'no_service',
@@ -81,19 +77,44 @@ const MAX_VIDEO_MB = 256;
 
 const errorReason = (e: unknown, other?: 'unreachable') => mocapReason(bridgeFailure(e).code ?? '', other);
 
-const failed = (key: 'pickFailed' | 'playFailed' | 'keepFailed' | 'saveFailed') => (e: unknown) => {
+const failed = (key: 'pickFailed' | 'playFailed' | 'saveFailed') => (e: unknown) => {
   toast(i18next.t(`mmd:mocap.${key}`, { reason: shellReason(e) }), { severity: 'danger' });
 };
 
 const SERVICES_KEY = ['mmd', 'services'];
 const OPTIONS_KEY = ['mmd', 'mocap-options'];
 
+/** One screen or window to follow; `locked`: why another cannot be picked now. */
+function SourceCard({ source: src, selected, locked, onPick }: { source: MocapScreenSource; selected: boolean; locked: string | undefined; onPick: () => void }) {
+  const card = useRef<HTMLButtonElement>(null);
+  const reason = useTip(card, locked);
+  return (
+    <>
+      <button
+        ref={card}
+        type="button"
+        role="radio"
+        className={styles.source}
+        aria-checked={selected}
+        aria-disabled={locked != null || undefined}
+        tabIndex={selected ? 0 : -1}
+        title={locked == null ? src.name : undefined}
+        {...reason.hover}
+        {...reason.focus}
+        onClick={() => locked == null && onPick()}
+      >
+        <span className={styles.thumb}>{src.thumbnailDataUrl && <img src={src.thumbnailDataUrl} alt="" />}</span>
+        <span className={styles.name}>{src.name}</span>
+        {selected && <i className={styles.tick} aria-hidden="true" />}
+      </button>
+      {reason.tip}
+    </>
+  );
+}
+
 export function MocapTry(p: MocapTryProps) {
-  const { t } = useTranslation(['mmd', 'common', 'features', 'plugins']);
-  const [sourceMode, setSourceMode] = useState<'live' | 'file'>('live');
-  const [video, setVideo] = useState<PickedHandle | null>(null);
-  // A clip belongs to the video and settings it was made from.
-  const [run, setRun] = useState<{ character: string; inputs: string; run: Run }>({ character: p.character, inputs: '', run: { phase: 'idle' } });
+  const { t } = useTranslation(['mmd', 'common', 'features', 'plugins', 'character']);
+  const { mode: sourceMode, video, made } = useMocapVideo();
   const [sources, setSources] = useState<MocapScreenSource[] | null>(null);
   const [refresh, setRefresh] = useState(0);
   const [selectedSourceId, setSelectedSourceId] = useState('');
@@ -102,7 +123,6 @@ export function MocapTry(p: MocapTryProps) {
   const [liveActive, setLiveActive] = useState(false);
   const [liveError, setLiveError] = useState<string | null>(null);
   const [liveStats, setLiveStats] = useState<LiveStats | null>(null);
-  const asked = useRef(0);
   const [picture, setPicture] = useState<MocapPicture | null>(null);
   // The stream id of the follow the shell was told of and not yet of its end; the loop of an ended one stops when it is another.
   const stream = useRef<string | null>(null);
@@ -149,6 +169,18 @@ export function MocapTry(p: MocapTryProps) {
 
   useEffect(() => () => stopLiveStream(), [p.character]);
 
+  useEffect(() => {
+    const held = useMocapVideo.getState().made;
+    if (held?.run.phase !== 'done') return;
+    const { clip } = held.run;
+    // 生成 may have renamed, unkept or deleted it meanwhile; a list that cannot be read leaves it as it was.
+    void readHerMotions().then(({ rows }) => {
+      if (useMocapVideo.getState().made !== held) return;
+      const row = rows.find((m) => m.id === clip.id);
+      useMocapVideo.setState({ made: row ? { ...held, run: { phase: 'done', clip: { ...clip, title: row.title }, kept: row.kept } } : null });
+    }, () => {});
+  }, []);
+
   const choosing = ready && sourceMode === 'live';
   useEffect(() => {
     if (!choosing) {
@@ -179,8 +211,8 @@ export function MocapTry(p: MocapTryProps) {
     return () => { current = false; };
   }, [choosing, refresh]);
 
-  const inputs = `${video?.handle ?? ''}|${options?.include_hands}`;
-  const now = run.character === p.character && run.inputs === inputs ? run.run : ({ phase: 'idle' } as const);
+  // Until the settings are read again, a clip made earlier shows.
+  const now = made?.character === p.character && made.handle === video?.handle && (!options || made.hands === options.include_hands) ? made.run : ({ phase: 'idle' } as const);
 
   const startLive = async () => {
     const streamId = crypto.randomUUID();
@@ -243,26 +275,26 @@ export function MocapTry(p: MocapTryProps) {
               ? t('mocap.videoEmpty')
               : (picked.size ?? 0) > MAX_VIDEO_MB * 1024 * 1024 && t('mocap.videoTooLarge', { limit: MAX_VIDEO_MB });
           if (bad) toast(t('mocap.pickFailed', { reason: bad }), { severity: 'danger' });
-          else setVideo(picked);
+          else useMocapVideo.setState({ video: picked });
         },
         failed('pickFailed'),
       );
   };
 
   const capture = () => {
-    const character = p.character;
-    const k = ++asked.current;
-    const mine = () => k === asked.current;
-    setRun({ character, inputs, run: { phase: 'busy' } });
+    const { handle, displayName } = video!;
+    const started = { character: p.character, handle, hands: options?.include_hands, run: { phase: 'busy' as const } };
+    const end = (run: NonNullable<typeof made>['run']) => useMocapVideo.setState((s) => (s.made === started ? { made: { ...started, run } } : s));
+    useMocapVideo.setState({ made: started });
     getBridge()
-      .mocap.captureVideo({ handle: video!.handle, maxSeconds: 15 })
+      .mocap.captureVideo({ handle, maxSeconds: 15 })
       .then(
         (r) => {
-          if (!mine()) return;
-          if (!r.ok && r.reason === 'no_service') noService();
-          setRun({ character, inputs, run: r.ok ? { phase: 'done', clip: r, kept: false } : { phase: 'failed', reason: mocapReason(r.reason) } });
+          if (!r.ok && r.reason === 'no_service' && useMocapVideo.getState().made === started) noService();
+          // The title agentd gives it: the file's name without its extension.
+          end(r.ok ? { phase: 'done', clip: { id: r.id, seconds: r.seconds, title: displayName.replace(/(?<=.)\.[^.]+$/, '') }, kept: false } : { phase: 'failed', reason: mocapReason(r.reason) });
         },
-        (e: unknown) => mine() && setRun({ character, inputs, run: { phase: 'failed', reason: errorReason(e) } }),
+        (e: unknown) => end({ phase: 'failed', reason: errorReason(e) }),
       );
   };
 
@@ -273,8 +305,8 @@ export function MocapTry(p: MocapTryProps) {
 
   const keep = (id: string, kept: boolean) =>
     void keepHerMotion(id, kept).then(
-      () => setRun((r) => (r.run.phase === 'done' && r.run.clip.id === id ? { ...r, run: { ...r.run, kept } } : r)),
-      failed('keepFailed'),
+      () => useMocapVideo.setState(({ made: m }) => (m?.run.phase === 'done' && m.run.clip.id === id ? { made: { ...m, run: { ...m.run, kept } } } : {})),
+      (e: unknown) => toast(t(kept ? 'mocap.keepFailed' : 'character:herMotions.failed.unkeep', { reason: herMotionReason(e) }), { severity: 'danger' }),
     );
 
   // Shown at once and saved; a run under way follows it from its next picture.
@@ -320,7 +352,7 @@ export function MocapTry(p: MocapTryProps) {
   const live = (
     <>
       {liveActive && picture && <MocapView picture={picture} className={styles.preview} label={t('mocap.previewAria')} />}
-      <div className={styles.keys}>
+      <div className={liveActive ? styles.keys : `${styles.keys} ${styles.start}`}>
         {liveActive ? (
           <Btn size="deck" icon="stop" onClick={() => stopLiveStream(true)}>
             {t('mocap.stopLive')}
@@ -340,8 +372,8 @@ export function MocapTry(p: MocapTryProps) {
         <div role="status" aria-label={t('mocap.statsAria')}>
           <DarkRow
             mark={liveStats.detected ? 'ok' : 'new'}
-            title={t(liveStats.detected ? 'mocap.bodyLocked' : 'mocap.bodySearching')}
-            sub={[...(liveStats.detected && !liveStats.legs ? [t('mocap.noLegs')] : []), noFaceModel ? t('mocap.noFaceModel') : t(liveStats.detectedFace ? 'mocap.faceFound' : 'mocap.noFace'), t(liveStats.delivered ? 'mocap.deskSync' : 'mocap.analyzeOnly')].join(' │ ')}
+            title={<span className={styles.whole}>{t(liveStats.detected ? 'mocap.bodyLocked' : 'mocap.bodySearching')}</span>}
+            sub={<span className={styles.whole}>{[...(liveStats.detected && !liveStats.legs ? [t('mocap.noLegs')] : []), noFaceModel ? t('mocap.noFaceModel') : t(liveStats.detectedFace ? 'mocap.faceFound' : 'mocap.noFace'), t(liveStats.delivered ? 'mocap.deskSync' : 'mocap.analyzeOnly')].join(' │ ')}</span>}
           />
           {dev && <DarkRow mark="ok" title={t('mocap.statsTitle', { fps: liveStats.fps.toFixed(1), ms: liveStats.totalMs })} sub={t('mocap.faceControls', { n: liveStats.faceControls })} />}
         </div>
@@ -380,7 +412,7 @@ export function MocapTry(p: MocapTryProps) {
               { value: 'file', label: t('mocap.file') },
             ]}
             disabled={pluginOff != null || busy || liveActive || starting}
-            onChange={(v) => setSourceMode(v as 'live' | 'file')}
+            onChange={(v) => useMocapVideo.setState({ mode: v as 'live' | 'file' })}
           />,
         )}
         {file
@@ -400,26 +432,19 @@ export function MocapTry(p: MocapTryProps) {
                 {t(loadingSources ? 'mocap.refreshing' : 'mocap.refresh')}
               </Btn>,
               !!sources?.length && (
-                <div className={styles.sources} role="listbox" aria-label={t('mocap.sourcesAria')}>
-                  {sources.map((src) => {
-                    const selected = selectedSourceId === src.id;
-                    return (
-                      <div key={src.id} className={styles.source} role="option" aria-selected={selected}>
-                        {src.thumbnailDataUrl && <img className={styles.thumb} src={src.thumbnailDataUrl} alt="" />}
-                        <Btn
-                          size="sm"
-                          variant={selected ? 'secondary' : 'ghost'}
-                          pressed={selected}
-                          disabled={liveActive || starting}
-                          disabledReason={t('mocap.lockedSource')}
-                          onClick={() => setSelectedSourceId(src.id)}
-                        >
-                          {src.name}
-                        </Btn>
-                      </div>
+                <RadioDotGroup label={t('mocap.sourcesAria')} className={styles.sources}>
+                  {([['screen', t('mocap.screens')], ['window', t('mocap.windows')]] as const).map(([kind, label]) => {
+                    const list = sources.filter((src) => src.kind === kind);
+                    return list.length > 0 && (
+                      <span key={kind} role="group" aria-label={label} className={styles.group}>
+                        <span className={styles.kind} aria-hidden="true">{label}</span>
+                        {list.map((src) => (
+                          <SourceCard key={src.id} source={src} selected={selectedSourceId === src.id} locked={liveActive || starting ? t('mocap.lockedSource') : undefined} onPick={() => setSelectedSourceId(src.id)} />
+                        ))}
+                      </span>
                     );
                   })}
-                </div>
+                </RadioDotGroup>
               ),
             )}
       </div>
@@ -440,16 +465,21 @@ export function MocapTry(p: MocapTryProps) {
             <div className={styles.done} role="group" aria-label={t('mocap.extracted')}>
               <DarkRow
                 mark="ok"
-                title={t('mocap.clipTitle', { seconds: now.clip.seconds.toFixed(1) })}
-                sub={t(now.kept ? 'mocap.kept' : 'mocap.keepSub')}
+                title={<span className={styles.whole}>{now.clip.title}</span>}
+                sub={<span className={styles.whole}>{`${t('mocap.clipTitle', { seconds: now.clip.seconds.toFixed(1) })} │ ${t(now.kept ? 'mocap.kept' : 'mocap.keepSub')}`}</span>}
               />
               <div className={styles.keys}>
                 <Btn size="deck" icon="play" disabled={pluginOff != null} disabledReason={pluginOff ?? undefined} onClick={() => play(now.clip.id)}>
                   {t('common:actions.play')}
                 </Btn>
                 <Btn size="deck" icon="star" pressed={now.kept} disabled={pluginOff != null} disabledReason={pluginOff ?? undefined} onClick={() => keep(now.clip.id, !now.kept)}>
-                  {t('mocap.keep')}
+                  {t(now.kept ? 'character:herMotions.unkeep' : 'mocap.keep')}
                 </Btn>
+                {now.kept && (
+                  <Btn size="deck" tail="chev" onClick={() => p.onShow({ id: now.clip.id, seconds: now.clip.seconds, prompt: now.clip.title })}>
+                    {t('mocap.toKept')}
+                  </Btn>
+                )}
                 <Btn size="deck" icon="refresh" disabled={pluginOff != null} disabledReason={pluginOff ?? undefined} onClick={capture}>
                   {t('mocap.again')}
                 </Btn>

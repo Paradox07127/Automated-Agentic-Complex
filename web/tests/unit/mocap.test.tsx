@@ -1,8 +1,9 @@
-import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { createFakeBridge } from '../../src/bridge/fake';
 import type { AgenticComplexBridge, MocapCaptureResult } from '../../src/bridge/protocol';
 import { MocapTry } from '../../src/pages/character/MocapTry';
+import { useMocapVideo } from '../../src/pages/character/mocapVideo';
 import type { ServiceRecord } from '../../../protocol/ui-bridge/shell.mts';
 import { setDevMode } from '../../src/shell/devMode';
 import { pluginsOn, pluginsReset } from './plugins';
@@ -10,15 +11,22 @@ import { WithQuery } from './withQuery';
 
 let bridge: AgenticComplexBridge;
 const click = (el: Element) => act(async () => void fireEvent.click(el));
-const pane = (character = 'voice_a') => <MocapTry character={character} />;
+const shown = vi.fn();
+const pane = (character = 'voice_a') => <MocapTry character={character} onShow={shown} />;
+/** agentd's row of the clip gm-1. */
+let row: { id: string; title: string; kept: boolean };
 async function begin() {
-  await screen.findByRole('button', { name: 'Bilibili Dance' });
+  await screen.findByRole('radio', { name: 'Bilibili Dance' });
   await click(screen.getByRole('button', { name: /开始实时跟跳/ }));
 }
 
 beforeEach(() => {
   pluginsOn('motion_capture');
-  bridge = createFakeBridge({ surface: 'main', still: true });
+  row = { id: 'gm-1', title: 'dance', kept: false };
+  bridge = createFakeBridge({ surface: 'main', still: true, routes: [
+    { method: 'GET', path: '/motions/library', handler: () => ({ status: 200, body: { motions: [{ ...row }], recent_limit: 10 } }) },
+    { method: 'PUT', path: '/motions/library/:id', handler: ({ body }) => ({ status: 200, body: Object.assign(row, body) }) },
+  ] });
   window.agenticComplex = bridge;
   const up: ServiceRecord = { mode: 'url', url: 'http://127.0.0.1:48840', command: [], cwd: '' };
   vi.spyOn(bridge.services, 'read').mockResolvedValue({ tts_api: up, tts_openai: up, tts_breeze: up, motion: up, mocap: up, llm: up });
@@ -26,27 +34,88 @@ beforeEach(() => {
 });
 afterEach(() => {
   cleanup();
+  useMocapVideo.setState(useMocapVideo.getInitialState(), true);
+  shown.mockReset();
   pluginsReset();
   setDevMode(true);
   delete window.agenticComplex;
   vi.restoreAllMocks();
 });
 
-it('makes a clip of the picked video, plays it on the stage and keeps it among her motions', async () => {
-  const clip: MocapCaptureResult = { ok: true, id: 'gm-1', seconds: 2 };
-  const request = vi.spyOn(bridge.agentd, 'request');
-  const capture = vi.spyOn(bridge.mocap, 'captureVideo').mockResolvedValue(clip);
-  const play = vi.spyOn(bridge.avatar.preview, 'playGenerated').mockResolvedValue(true);
+const extract = async () => {
   vi.spyOn(bridge.files, 'pickFile').mockResolvedValue({ handle: 'h-1', displayName: 'dance.mp4' });
-  render(pane(), { wrapper: WithQuery });
   await click(await screen.findByRole('radio', { name: '本地视频' }));
   await click(screen.getByRole('button', { name: '选择视频…' }));
   await click(screen.getByRole('button', { name: /开始提取/ }));
+};
+const result = () => screen.findByRole('group', { name: '提取的动作' });
+
+it('makes a clip of the picked video, plays it on the stage, and keeps it where its key leads', async () => {
+  const capture = vi.spyOn(bridge.mocap, 'captureVideo').mockResolvedValue({ ok: true, id: 'gm-1', seconds: 2 });
+  const play = vi.spyOn(bridge.avatar.preview, 'playGenerated').mockResolvedValue(true);
+  render(pane(), { wrapper: WithQuery });
+  await extract();
   expect(capture).toHaveBeenCalledWith(expect.objectContaining({ handle: 'h-1' }));
-  await click(await screen.findByRole('button', { name: '播放' }));
+  const made = await result();
+  expect(made.textContent).toMatch(/dance.*2\.0 秒/);
+  await click(screen.getByRole('button', { name: '播放' }));
   expect(play).toHaveBeenCalledWith('gm-1');
+  expect(screen.queryByRole('button', { name: /前往生成/ })).toBeNull();
   await click(screen.getByRole('button', { name: '收藏' }));
-  expect(request.mock.calls.map((c) => c.slice(0, 3))).toContainEqual(['PUT', '/motions/library/gm-1', { kept: true }]);
+  expect(row.kept).toBe(true);
+  expect(made.textContent).toContain('已收藏到「生成」页');
+  await click(screen.getByRole('button', { name: /前往生成/ }));
+  expect(shown).toHaveBeenCalledWith({ id: 'gm-1', seconds: 2, prompt: 'dance' });
+  await click(screen.getByRole('button', { name: '取消收藏' }));
+  expect(row.kept).toBe(false);
+  expect(screen.getByRole('button', { name: '收藏' })).toBeTruthy();
+});
+
+it('has the video and its clip again after the section was left, a clip made meanwhile too, and not for another character', async () => {
+  let finish!: (r: MocapCaptureResult) => void;
+  vi.spyOn(bridge.mocap, 'captureVideo').mockReturnValue(new Promise((r) => (finish = r)));
+  const again = () => (cleanup(), render(pane(), { wrapper: WithQuery }));
+  render(pane(), { wrapper: WithQuery });
+  await extract();
+  again();
+  expect(await screen.findByText('正在提取动作')).toBeTruthy();
+  cleanup();
+  await act(async () => finish({ ok: true, id: 'gm-1', seconds: 2 }));
+  const view = again();
+  expect((await result()).textContent).toContain('dance');
+  expect(screen.getByText('dance.mp4')).toBeTruthy();
+  view.rerender(pane('si'));
+  expect(screen.queryByRole('group', { name: '提取的动作' })).toBeNull();
+  // 生成 can rename, keep and delete it too.
+  Object.assign(row, { title: 'spin', kept: true });
+  again();
+  await screen.findByRole('button', { name: '取消收藏' });
+  expect((await result()).textContent).toContain('spin');
+  row.id = 'gm-2';
+  again();
+  await screen.findByRole('button', { name: /开始提取/ });
+});
+
+it('picks the screen or window whose picture is pressed, screens first, and none while following', async () => {
+  const of = (id: string, name: string, kind: 'screen' | 'window', thumbnailDataUrl = 'data:image/png;base64,AAAA') => ({ id, name, kind, thumbnailDataUrl });
+  vi.mocked(bridge.mocap.listSources).mockResolvedValue([of('window:1:0', 'Dance', 'window'), of('window:2:0', 'Notes', 'window', ''), of('screen:1:0', '主屏幕', 'screen')]);
+  const start = vi.spyOn(bridge.mocap, 'startLive');
+  const { container } = render(pane(), { wrapper: WithQuery });
+  const sources = within(await screen.findByRole('radiogroup', { name: '可共享的屏幕与窗口' }));
+  const picked = () => sources.getAllByRole('radio', { checked: true }).map((e) => e.textContent);
+  expect(sources.getAllByRole('radio').map((e) => e.textContent)).toEqual(['主屏幕', 'Dance', 'Notes']);
+  expect(picked()).toEqual(['Dance']);
+  await click(container.querySelector('img')!);
+  expect(picked()).toEqual(['主屏幕']);
+  fireEvent.keyDown(sources.getByRole('radio', { name: '主屏幕' }), { key: 'ArrowLeft' });
+  expect(picked()).toEqual(['Notes']);
+  await click(screen.getByRole('button', { name: /开始实时跟跳/ }));
+  expect(start).toHaveBeenCalledWith(expect.objectContaining({ sourceId: 'window:2:0' }));
+  await click(container.querySelector('[role=radio] img')!);
+  expect(picked()).toEqual(['Notes']);
+  const locked = sources.getByRole('radio', { name: 'Dance' });
+  fireEvent.mouseEnter(locked);
+  expect(document.getElementById(locked.getAttribute('aria-describedby')!)!.textContent).toBe('实时跟跳中不可切换画面');
 });
 
 it('saves the hands and the face at once, for a follow under way and for the next clip', async () => {
@@ -64,7 +133,7 @@ it.each([[false], [true]])('shows the figures of a follow only in developer mode
   render(pane(), { wrapper: WithQuery });
   await begin();
   const live = (await screen.findByRole('status', { name: '实时动捕状态' })).textContent!;
-  for (const found of ['已找到人物', '桌面同步中']) expect(live).toContain(found);
+  for (const found of ['已找到人物', '桌面上的角色正在跟着动']) expect(live).toContain(found);
   for (const figure of ['FPS', 'ms', '18 控']) expect(live.includes(figure)).toBe(dev);
 });
 
@@ -125,7 +194,7 @@ it('discards window previews even when a refresh finishes after the plug-in is o
   let finish!: (sources: typeof list) => void;
   vi.mocked(bridge.mocap.listSources).mockResolvedValueOnce(list).mockReturnValueOnce(new Promise((resolve) => (finish = resolve)));
   const view = render(pane(), { wrapper: WithQuery });
-  await screen.findByRole('button', { name: '私人窗口' });
+  await screen.findByRole('radio', { name: '私人窗口' });
   expect(view.container.querySelector('img')).not.toBeNull();
   await click(screen.getByRole('button', { name: '刷新画面' }));
   act(() => pluginsReset());
@@ -136,11 +205,11 @@ it('discards window previews even when a refresh finishes after the plug-in is o
 
 it('does not offer a former window for capture after a failed refresh', async () => {
   render(pane(), { wrapper: WithQuery });
-  await screen.findByRole('button', { name: 'Bilibili Dance' });
+  await screen.findByRole('radio', { name: 'Bilibili Dance' });
   vi.mocked(bridge.mocap.listSources).mockRejectedValueOnce(new Error('offline'));
   await click(screen.getByRole('button', { name: '刷新画面' }));
   await screen.findByRole('alert');
-  expect(screen.queryByRole('button', { name: 'Bilibili Dance' })).toBeNull();
+  expect(screen.queryByRole('radio', { name: 'Bilibili Dance' })).toBeNull();
   expect(screen.getByRole('button', { name: /开始实时跟跳/ }).matches(':disabled,[aria-disabled=true]')).toBe(true);
   await click(screen.getByRole('button', { name: '刷新画面' }));
   await begin();
