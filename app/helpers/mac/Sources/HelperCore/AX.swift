@@ -185,17 +185,20 @@ final class AXReader {
         var values: CFArray?
         guard note(AXUIElementCopyMultipleAttributeValues(element, names as CFArray, AXCopyMultipleAttributeOptions(rawValue: 0), &values)),
               let items = values as [AnyObject]? else { return missing }
-        return self.values(items, count: names.count)
+        return self.values(items, of: names)
     }
 
     /// The items of a batched read; one that is an AX error is nil and noted.
-    func values(_ items: [AnyObject], count: Int) -> [CFTypeRef?] {
-        (0..<count).map { k -> CFTypeRef? in
+    func values(_ items: [AnyObject], of names: [String]) -> [CFTypeRef?] {
+        names.enumerated().map { k, name -> CFTypeRef? in
             guard k < items.count else { return nil }
             let item = items[k]
             guard CFGetTypeID(item) == AXValueGetTypeID(), AXValueGetType(item as! AXValue) == .axError else { return item }
             var status = AXError.failure
             _ = AXValueGetValue(item as! AXValue, .axError, &status)
+            // AppKit's answer for a text area without a description. Counted as a failed read, it makes every plain text area
+            // a possible password control.
+            if status == .failure, name == kAXDescriptionAttribute, names[0] == kAXRoleAttribute, items[0] as? String == kAXTextAreaRole { return nil }
             note(status)
             return nil
         }

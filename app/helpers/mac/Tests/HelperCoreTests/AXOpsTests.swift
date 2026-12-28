@@ -29,10 +29,25 @@ final class AXOpsTests: XCTestCase {
     func testAnElementWhoseSubroleReadFailedOrTimedOutMayBeAPasswordControl() {
         func maybeSecure(_ subrole: AnyObject) -> Bool {
             let reader = AXReader(pid: 999_999, limit: AX.probe)
-            return reader.identity(reader.values(["AXTextField" as NSString, subrole, "Login" as NSString, "Name" as NSString], count: 4), since: 0).maybeSecure
+            return reader.identity(reader.values(["AXTextField" as NSString, subrole, "Login" as NSString, "Name" as NSString], of: Identity.attributes), since: 0).maybeSecure
         }
         XCTAssertFalse(maybeSecure(axError(.attributeUnsupported)))
         for hidden in ["AXSecureTextField" as NSString, axError(.failure), axError(.cannotComplete)] { XCTAssertTrue(maybeSecure(hidden)) }
+    }
+
+    /// AppKit answers `.failure` for the description of a text area nobody named, as in TextEdit.
+    func testATextAreaWithoutADescriptionIsNoPasswordControl() {
+        func maybeSecure(_ role: String, _ subrole: AnyObject, _ description: AnyObject) -> Bool {
+            let reader = AXReader(pid: 999_999, limit: AX.probe)
+            let items = [role as NSString, subrole, axError(.attributeUnsupported), description]
+            return reader.identity(reader.values(items, of: Identity.attributes), since: 0).maybeSecure
+        }
+        let none = axError(.attributeUnsupported)
+        XCTAssertFalse(maybeSecure("AXTextArea", none, axError(.failure)))
+        for (role, subrole, description) in [("AXTextArea", none, "Password" as NSString), ("AXTextArea", none, axError(.cannotComplete)),
+                                             ("AXTextArea", axError(.failure), axError(.failure)), ("AXTextField", none, axError(.failure))] {
+            XCTAssertTrue(maybeSecure(role, subrole, description), "\(role) \(subrole) \(description)")
+        }
     }
 
     /// An app that reports infinity must not cost the answer, nor crash.

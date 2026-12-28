@@ -48,7 +48,7 @@ private final class Probe: Hashable {
                 default: return axError(.noValue)
                 }
             }
-            return (reader.values(items, count: items.count), reader.failures > 0)
+            return (reader.values(items, of: asked), reader.failures > 0)
         }, values: .whole, value: { _ in self.value as CFString }, ranged: { _, _ in nil })
         return (read.got.map { ($0.node, children) }, read.uncertain)
     }
