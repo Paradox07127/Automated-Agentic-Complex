@@ -398,6 +398,13 @@ scripts/    i18n.mjs  i18n-types.mjs  route-contract.ts
 - 数据：桥 `desktop.action`、`desktop.notice`、`window.openMain`；钩子 `useDesktopState`、`usePresence`、`useRegions`。文件里不直接调 agentd。
 - 测试：单测 `dock`；e2e `desktop-panels`。
 
+#### `downloads`
+
+- 作用：屏幕右下角的下载小窗：应用更新、组件和语音模型的进度、速度、「取消」和结果。列哪些由外壳的 `common/downloads.ts` 定；有程序全屏或首次设置开着时窗口不出现。
+- 入口：`stack.html#/downloads`，`DownloadsRoot.tsx`。
+- 数据：桥 `downloads.*`、`app.action('install_update')`、`window.openMain`；钩子 `useRegions`。文件里不直接调 agentd。
+- 测试：单测 `downloads-root`；外壳 `downloads`。
+
 #### `collab`
 
 - 作用：协作栏：输入框、麦克风、等你点的卡片和她的回答。状态都在外壳的 `stream/bar.ts`，页面只画它给的整份状态，把高度和接收点击的区域报回去。她操作时页面缩成一小条。窗口是透明的，指针不在卡片上时点击穿过去；她要操作的控件在卡片下面时，`stream/panel.ts` 立即让点击穿过、把窗口移开，操作结束后移回。

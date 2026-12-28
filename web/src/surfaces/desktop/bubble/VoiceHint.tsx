@@ -1,24 +1,23 @@
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { getBridge } from '../../../bridge';
-import { cancelVoiceBase, importVoiceBase, retryVoiceBase } from '../../../bridge/agentd';
+import { importVoiceBase, retryVoiceBase } from '../../../bridge/agentd';
 import type { DesktopStackCard } from '../../../bridge/protocol';
 import type { Act } from '../../../domain/cardAction';
 import { explain } from '../../../domain/errorText';
 import { Btn } from '../../../ui';
-import { LoadBar } from '../../../ui/game/LoadBar';
 import bubble from './Bubble.module.css';
 import styles from './VoiceHint.module.css';
 
-/** Under a voice strip's words: the download's progress, its keys, and why a key did not work. */
+/** Under a voice strip's words: the download's keys, and why a key did not work. */
 export function VoiceHint({ card, act }: { card: Extract<DesktopStackCard, { variant: 'voice' }>; act: Act }) {
   const { t } = useTranslation(['surfaces', 'common', 'plugins']);
-  const [state, setState] = useState<'idle' | 'busy' | { what: 'download' | 'retry' | 'import' | 'cancel'; text: string }>('idle');
+  const [state, setState] = useState<'idle' | 'busy' | { what: 'download' | 'retry' | 'import'; text: string }>('idle');
   const busy = state === 'busy';
   const ask = card.phase === 'download_ask';
   // The base model's download is agentd's; the recognition model's (`voice-hint`) the shell's.
   const base = card.id === 'voice-base';
-  const run = (what: 'download' | 'retry' | 'import' | 'cancel', start: () => Promise<unknown>) => {
+  const run = (what: 'download' | 'retry' | 'import', start: () => Promise<unknown>) => {
     setState('busy');
     start().then(() => setState('idle'), (e: unknown) => setState({ what, text: explain(e).text }));
   };
@@ -32,7 +31,6 @@ export function VoiceHint({ card, act }: { card: Extract<DesktopStackCard, { var
     );
   return (
     <>
-      {card.phase === 'downloading' && <LoadBar fraction={card.fraction ?? 0} variant="port" label={t('stack.voice.progress')} tone="dark" />}
       <div className={styles.keys}>
         {ask && (card.engine === 'breeze' ? (
           <Btn variant="primary" size="sm" onClick={() => act({ type: 'open', to: { page: 'features', item: 'tts' }, message: t('stack.voice.openedVoice') })}>
@@ -56,11 +54,6 @@ export function VoiceHint({ card, act }: { card: Extract<DesktopStackCard, { var
         {ask && (
           <Btn variant="secondary" size="sm" onClick={() => act({ type: 'archive', id: card.id })}>
             {t('stack.voice.later')}
-          </Btn>
-        )}
-        {base && card.phase === 'downloading' && (
-          <Btn variant="secondary" size="sm" loading={busy} onClick={() => run('cancel', cancelVoiceBase)}>
-            {t('common:actions.cancel')}
           </Btn>
         )}
       </div>

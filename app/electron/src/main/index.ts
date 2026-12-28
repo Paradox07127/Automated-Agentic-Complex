@@ -34,6 +34,7 @@ import { DEV_WEB_FLAG, devWebServer } from '../common/dev-web.ts';
 import { type LookWindow, PushToTalk, replyLocale, voiceFrontWindow } from '../common/push-to-talk.ts';
 import { afterSeconds, sleep } from '../common/sleep.ts';
 import { startInstalls } from '../common/start-installs.ts';
+import { Downloads } from '../common/downloads.ts';
 import { wishFile } from './component-wishes.ts';
 import { parseJson } from '../common/json.ts';
 import { diagVoicePids, RuntimeState, ttsView, type ServiceView } from '../common/runtime.ts';
@@ -145,7 +146,7 @@ import { guardWebContents, type WebGuardPorts } from './web-guard.ts';
 import { currentCharacterOf, handleNudge, handleSettingsChanged, pagesRoot } from './wiring.ts';
 import { uiLanguage, type UiLanguage } from '../../../../protocol/i18n/language.mts';
 import { CARD_TABLE } from '../../../../protocol/ui-bridge/components.mts';
-import type { PressPhase } from '../../../../protocol/ui-bridge/desktop.mts';
+import { DOWNLOAD_ID, type PressPhase } from '../../../../protocol/ui-bridge/desktop.mts';
 import { asObject, errorText } from '../../../../protocol/ui-bridge/values.mts';
 import { SERVICE_IDS, type ServiceId, UPDATE_MESSAGE } from '../../../../protocol/ui-bridge/shell.mts';
 
@@ -541,6 +542,7 @@ const supervisor = new AgentdSupervisor({
     runtimeChanged();
     // After the state: a page that waits for the end reads there how it ended.
     agentdRestart.over(state.kind);
+    if (state.kind !== 'running') downloads.agentdGone();
     void roster.agentdIs(state.kind);
     // Before agentd first runs there is no ui-runtime.json; connecting earlier only grows the reconnect backoff.
     if (state.kind === 'running') {
@@ -613,10 +615,11 @@ const agentdRestart = coalescedRestart((full) => {
   // What the user is saying is lost with agentd too.
   return [...new Set(pushToTalk?.speaking ? [...found, 'reply' as const] : found)].filter((what) => what !== 'live' || pluginsNow().screen_live);
 }, (restarting, restartWaits) => runtime.set({ restarting, restartWaits }));
+const downloads = new Downloads((listed) => overlays.downloads?.list(listed));
 const installs = startInstalls({
   agentd: agentdClient, used: () => composition?.inUse ?? null, saved: () => settingValues(readObject()), wait: sleep, log: companionLog,
   save: (values) => { saveSettings(configPath, values); settingsChanges.changed(Object.keys(values)); }, wishes: wishFile(supportDir, companionLog),
-  changed: (list) => runtime.set({ installs: list }), restart: (what) => agentdRestart.restartSoon(what),
+  changed: (list) => { runtime.set({ installs: list }); downloads.installs(list); }, installed: (ids) => downloads.installed(ids), restart: (what) => agentdRestart.restartSoon(what),
   recompose: (keys) => {
     recompose(config);
     if (keys.length > 0) void tellAgentd(mainCtx!, keys).then(() => settingsKeysChanged(keys));
@@ -796,6 +799,7 @@ switcher.onChange = (view) => {
 const store = new AgentStore(runtimePath, undefined, companionLog, (connection) => runtime.set({ connection }));
 store.subscribe((e) => {
   if (e.event === 'speech_failed') return desktop?.source.speechFailed(e.data);
+  if (e.event === 'voice_download') return downloads.voice(e.data);
   if (e.event === 'voice_state') applyVoiceState(parseJson(e.data));
 });
 function applyVoiceState(wire: unknown): void {
@@ -934,6 +938,7 @@ const pushToTalk = !process.argv.includes('--no-push-to-talk') ? new PushToTalk(
   stopSpeech: (generation) => { hostLink.stopSpeech(generation); },
   onHint: (hint) => {
     desktop?.source.setVoiceHint(hint);
+    downloads.speech(hint);
     menus.refreshIcon();
   },
   onRecording: () => {
@@ -1593,8 +1598,7 @@ const updater = new Updater({
     const body = { id: UPDATE_MESSAGE, text: i18n.t('appMain:updater.found', { version }) };
     return (await agentdClient.request('POST', '/desktop/inbox/notice', body).catch(() => null))?.status === 200;
   },
-  offer: (update) => runtime.set({ update }),
-  showProgress: () => openMainAt(MENU_ROUTES.update),
+  offer: (update) => { runtime.set({ update }); downloads.update(update); },
   ask: async (message, detail, buttons) =>
     (await dialog.showMessageBox({ type: 'info', message, detail, buttons, defaultId: 0, cancelId: buttons.length - 1, noLink: true })).response,
   quit: () => app.quit(),
@@ -1853,6 +1857,12 @@ void app.whenReady().then(async () => {
         sendLiveRender(hostLink, readObject(), ['dance_volume'], () => { void renderer.restart(); }, companionLog);
         settingsKeysChanged(['dance_volume']);
       } },
+      downloads: { quiet: () => (attention?.frontFullscreen ?? false) || guide.window !== null, close: () => downloads.close(), openMain: openMainAt,
+        cancel: async (id) => {
+          const path = id === DOWNLOAD_ID.breeze ? '/voice/models/cancel' : id === DOWNLOAD_ID.base ? '/voice/base/cancel' : null;
+          if (path === null) await installs.cancel(id);
+          else await agentdClient.request('POST', path, {});
+        } },
       captureSaved: (file) => {
         const saved = new Notification({ title: i18n.t('appMain:capture.saved'), body: file });
         saved.on('click', () => shell.showItemInFolder(join(CAPTURE_DIR, file)));

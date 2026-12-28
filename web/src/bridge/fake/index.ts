@@ -20,7 +20,7 @@ import { componentsBody, componentsInUse } from '../../mock/components';
 import { offerOf } from '../../../../protocol/ui-bridge/components.mts';
 import { withQuality } from '../../../../protocol/settings/quality.mts';
 import { SETTINGS } from '../../../../protocol/settings/settings.generated.mts';
-import { fakeAnnotate, fakeCamera, fakeCards, fakeDance, fakeGrant, fakeResize, PHOTO_DEMO } from './overlays';
+import { fakeAnnotate, fakeCamera, fakeCards, fakeDance, fakeDownloads, fakeGrant, fakeResize, PHOTO_DEMO } from './overlays';
 import { mockRoutes } from '../../mock';
 import { MOTIONS } from '../../mock/character';
 import { CHARACTER_LOOKS, CHARACTERS, GENDERS, NO_VOICE, NOW, PACKAGE_FACTS, RENDER_STATS, SWITCH_REJECT } from '../../mock/fixtures';
@@ -533,6 +533,7 @@ export function createFakeBridge(opts: FakeBridgeOptions): AgenticComplexBridge 
     grant: fakeGrant,
     cards: fakeCards,
     dance: fakeDance,
+    downloads: fakeDownloads,
     photo: { onState: (cb) => (cb(PHOTO_DEMO), none), capture: async () => ({ file: `Agentic Complex-${character}-20261116-120000.png` }), copy: done, reveal: done, close: done },
     annotate: fakeAnnotate,
     window: {

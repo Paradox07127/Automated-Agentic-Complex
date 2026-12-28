@@ -39,6 +39,8 @@ export function startInstalls(o: {
   wishes: { read(): InstallWishes; write(wishes: InstallWishes): void };
   wait(ms: number): Promise<void>;
   changed(installs: StartInstalls): void;
+  /** These are in place, their settings saved. */
+  installed(ids: string[]): void;
   /** The components on disk are read again, without agentd's restart: it has no part in the card table and starts a service when it is
    *  used. `keys`: the config keys saved for them, which agentd and the shell then take. */
   recompose(keys: string[]): void;
@@ -97,6 +99,7 @@ export function startInstalls(o: {
       }
       ready = ids.filter((id) => !asked.includes(id));
     }
+    o.installed(ready);
     const service = ready.filter(isServiceComponent), keys = service.flatMap((id) => Object.keys(waited[id] ?? {}));
     if (keys.length > 0) o.recompose(keys);
     ready = ready.filter((id) => !service.includes(id));

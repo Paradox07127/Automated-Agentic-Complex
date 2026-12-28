@@ -71,6 +71,9 @@ class BreezeModels:
         self._changes = threading.Lock()
         self._worker = transfer.Worker("breeze-model", self.root / "downloading", opener, hf_source=source)
 
+    def follow(self, on_job):
+        self._worker.on_job = on_job
+
     def state(self):
         """The catalog's models, then the other installed ones; the running or failed job; the current model's id."""
         with self._lock:

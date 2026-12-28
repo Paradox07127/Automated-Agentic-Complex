@@ -6,7 +6,7 @@ import type { Cancel, EventSource, StreamEvent } from './page.ts';
 import type { VoiceHint } from './push-to-talk.ts';
 import { parseJson, utf8Bytes } from './json.ts';
 import type { AnnounceKind, SystemNote } from './notify.ts';
-import { dropItems, type HandedItem, mainRoute, sessionsRoute, VOICE_BASE_ID, VOICE_HINT_ID, voiceBaseCard, voiceCard } from './stack-cards.ts';
+import { type CardHint, dropItems, type HandedItem, mainRoute, sessionsRoute, VOICE_BASE_ID, VOICE_HINT_ID, voiceBaseCard, voiceCard } from './stack-cards.ts';
 
 type Json = Record<string, unknown>;
 
@@ -34,7 +34,7 @@ interface AgentdCard extends Json {
 }
 
 /** `wire`: agentd's voice state, which builds the card again in another display language. */
-type Record_ = { kind: 'notice'; wire?: unknown } | { kind: 'voiceHint'; hint: VoiceHint };
+type Record_ = { kind: 'notice'; wire?: unknown } | { kind: 'voiceHint'; hint: CardHint };
 interface Entry { record: Record_; card: Json; at: number; until: number | null }
 
 const LOOK_LIFE_MS = 2_000;
@@ -248,7 +248,11 @@ export class StackSource implements EventSource {
     const id = VOICE_HINT_ID, record = this.entries.get(id)?.record;
     const shown = record?.kind === 'voiceHint' ? record.hint : null;
     if (hint === null) {
-      if (shown && (shown.kind === 'listening' || shown.kind === 'downloading')) this.drop(id);
+      if (shown?.kind === 'listening') this.drop(id);
+      return;
+    }
+    if (hint.kind === 'downloading') {
+      if (shown) this.drop(id);
       return;
     }
     if (shown && JSON.stringify(shown) === JSON.stringify(hint)) return;

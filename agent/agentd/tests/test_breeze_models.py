@@ -118,6 +118,14 @@ class Case(unittest.TestCase):
 
 
 class BreezeModelsTest(Case):
+    def test_a_download_is_told_as_it_moves_on_and_ends(self):
+        models, told = self.models(), []
+        models.follow(lambda job: told.append(job and job.state))
+        with mock.patch.object(transfer, "TELL_S", 60):
+            models.download("q8_0")
+            self.finish(models)
+        self.assertEqual(told, ["downloading", "verifying", "done"])
+
     def test_an_unreadable_index_keeps_the_previous_import_and_selection(self):
         models = self.models()
         first = self.imported(models, self.gguf("first.gguf"))

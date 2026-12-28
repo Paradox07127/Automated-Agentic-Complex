@@ -1,16 +1,18 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { create } from 'zustand';
 import { useTranslation } from 'react-i18next';
-import i18next, { tKey } from '../../../i18n';
+import i18next from '../../../i18n';
 import { getBridge } from '../../../bridge';
 import { shellPlatform } from '../../../bridge/platformText';
 import { formatClock } from '../../../../../protocol/ui-bridge/time.mts';
 import { get, post } from '../../../bridge/agentd';
 import type { ComponentInUse } from '../../../bridge/components';
 import { useRuntimeSnapshot } from '../../../data/runtimeSnapshot';
-import { type AppService, CARD_TABLE, compareVersions, COMPONENT_PLATFORM, fits, isServiceComponent, MOTION_WEIGHTS, offerOf, refusal, RUNNING, SERVICE_COMPONENT, type StartInstalls, VOICE_ENGINE, type WireComponentEntry, type WireComponentJob, type WireComponents } from '../../../../../protocol/ui-bridge/components.mts';
+import { nameOf, reasonText, sizeText } from '../../../domain/components';
+import { type AppService, compareVersions, COMPONENT_PLATFORM, fits, isServiceComponent, offerOf, refusal, RUNNING, SERVICE_COMPONENT, type StartInstalls, type WireComponentEntry, type WireComponentJob, type WireComponents } from '../../../../../protocol/ui-bridge/components.mts';
 import { Btn } from '../../../ui';
 import { LoadBar } from '../../../ui/game';
+import { rateText, useRate } from '../../../ui/useRate';
 import { failure } from '../api';
 import { useSettings } from '../ctx';
 import type { ConfirmSpec } from '../../../shell/feedback';
@@ -22,20 +24,6 @@ import { MotionModelDialog, MotionModelRows } from './MotionModel';
 
 const NO_INSTALLS: StartInstalls = {};
 type Running = 'downloading' | 'verifying' | 'installing';
-const MB = 1024 ** 2;
-export const sizeText = (bytes: number) => (bytes < 1000 * MB ? `${Math.max(1, Math.round(bytes / MB))} MB` : `${(bytes / 1024 ** 3).toFixed(1)} GB`);
-
-/** A reason's words; `info`, for the row's ⓘ, keeps what the words leave out. */
-interface Reason { text: string; info?: string }
-export const reasonText = (of: 'jobReason' | 'brokenReason' | 'indexReason', reason: string): Reason => {
-  const own = `settingsGroups:components.${of}.${reason}`;
-  if (/^\w+$/.test(reason) && i18next.exists(own)) return { text: tKey(own) };
-  if (reason.startsWith('revoked:')) return { text: i18next.t('settingsGroups:components.revoked', { reason: reason.slice(8) }) };
-  if (reason.startsWith('manifest:')) return { text: i18next.t('settingsGroups:components.manifestMismatch', { detail: reason.slice(9) }) };
-  // store.py: `error:` and the class of an exception the install did not expect.
-  const text = reason.startsWith('error:') ? i18next.t('settingsGroups:components.jobReason.error') : i18next.t('settingsGroups:components.reasonUnknown');
-  return { text, info: i18next.t('settingsGroups:components.reasonInfo', { detail: reason.replace(/^error:/, '') }) };
-};
 
 type ComponentAction = 'install' | 'update' | 'remove';
 
@@ -52,10 +40,6 @@ export interface ComponentRow {
   /** agentd's store has a whole copy that this app does not run with. */
   unfit: boolean;
 }
-
-/** The components named in the page's language; the index's title names the rest. */
-const NAMES: Readonly<Record<string, 'harnessPi' | 'voiceGsv' | 'serviceMotion' | 'motionHymotion' | 'motionHymotionLite' | 'serviceMocap' | 'cardTable'>> = { 'harness.pi': 'harnessPi', [VOICE_ENGINE]: 'voiceGsv', [SERVICE_COMPONENT.motion]: 'serviceMotion', [MOTION_WEIGHTS.hymotion]: 'motionHymotion', [MOTION_WEIGHTS['hymotion-lite']]: 'motionHymotionLite', [SERVICE_COMPONENT.mocap]: 'serviceMocap', [CARD_TABLE]: 'cardTable' };
-export const nameOf = (id: string) => (Object.hasOwn(NAMES, id) ? i18next.t(`settingsGroups:components.names.${NAMES[id]!}`) : undefined);
 
 /** Pi's own version, without the number of the app's bundle of it (tools/release/harness_runtime.py `pi_bundle`). */
 const shownVersion = (id: string, version: string) => (id === 'harness.pi' ? version.split('.').slice(0, 3).join('.') : version);
@@ -186,30 +170,6 @@ export function useComponents({ enabled = true }: { enabled?: boolean } = {}) {
 }
 
 export type Components = ReturnType<typeof useComponents>;
-
-/** The changes of `done` a rate is taken over: the updater reports only every 5%. */
-const RATE_CHANGES = 5;
-
-/** Bytes a second over the last changes of `done`, falling while none comes; null before the second one. */
-function useRate(done: number | null): number | null {
-  const changes = useRef<{ at: number; done: number }[]>([]);
-  const [, tick] = useState(0);
-  const running = done !== null;
-  useEffect(() => {
-    if (!running) return;
-    const id = setInterval(() => tick((n) => n + 1), 1000);
-    return () => clearInterval(id);
-  }, [running]);
-  useEffect(() => {
-    if (done === null) return;
-    changes.current = [...changes.current, { at: Date.now(), done }].slice(-RATE_CHANGES);
-  }, [done]);
-  const first = changes.current[0], last = changes.current.at(-1);
-  if (!first || !last || last.done <= first.done) return null;
-  return (last.done - first.done) / ((Date.now() - first.at) / 1000);
-}
-
-const rateText = (rate: number) => (rate < MB ? `${Math.round(rate / 1024)} KB/s` : `${(rate / MB).toFixed(1)} MB/s`);
 
 /** `done`: the bytes that are here; without it no speed shows. */
 export function Progress({ pct, label, done = null }: { pct: number; label: string; done?: number | null }) {

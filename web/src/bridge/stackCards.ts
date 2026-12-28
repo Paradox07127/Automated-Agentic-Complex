@@ -26,17 +26,14 @@ export type DesktopStackCard =
     })
   | (DesktopCardBase & {
       variant: 'voice';
-      /** `download_ask`, `downloading` and `download_failed` are the push-to-talk recognition model's or, as `voice-base`, the
+      /** `download_ask` and `download_failed` are the push-to-talk recognition model's or, as `voice-base`, the
        *  TTS base model's; `downloaded` only the former's. */
-      phase: 'listening' | 'sent' | 'discarded' | 'downloading' | 'download_ask' | 'downloaded' | 'download_failed' | 'mic_denied';
+      phase: 'listening' | 'sent' | 'discarded' | 'download_ask' | 'downloaded' | 'download_failed' | 'mic_denied';
       /** `voice-base`'s ask under Breeze without a model, whose models are on 功能 › 语音. */
       engine?: 'breeze';
-      /** Sent text, why it was not sent, the 麦克风 notice, a model download's size and source, its line, that it
+      /** Sent text, why it was not sent, the 麦克风 notice, a model download's size and source, that it
        *  is done or why it failed. */
       text?: string;
-      fraction?: number;
-      received_mb?: number;
-      total_mb?: number;
     })
   | (DesktopCardBase & {
       variant: 'drop';

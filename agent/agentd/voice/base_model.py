@@ -117,6 +117,9 @@ class BaseModel:
                                        self._changed)
         self._verified = self._read_marker()
 
+    def follow(self, on_job):
+        self._worker.on_job = on_job
+
     def state(self, *, progress=False):
         """The engine keeps using an installed base while a replacement is prepared. Only the UI needs its progress."""
         job = self._worker.job

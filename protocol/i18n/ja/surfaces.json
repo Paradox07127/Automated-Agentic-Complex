@@ -389,8 +389,7 @@
       "failed": {
         "download": "ダウンロード失敗：{{reason}}",
         "retry": "再試行失敗：{{reason}}",
-        "import": "インポート失敗：{{reason}}",
-        "cancel": "ダウンロードの取り消しに失敗：{{reason}}"
+        "import": "インポート失敗：{{reason}}"
       },
       "importFolder": "フォルダからインポート",
       "openedPerms": "メインウィンドウで開きました：設定 › プライバシーとデータ › システム権限",
@@ -398,9 +397,7 @@
       "openedVoice": "メインウィンドウで開きました：機能 › ボイス",
       "goVoice": "ダウンロードへ",
       "download": "ダウンロード",
-      "later": "あとで",
-      "downloadingHint": "ダウンロードはバックグラウンドで続きます。キーを離しても大丈夫です",
-      "progress": "ダウンロードの進行状況"
+      "later": "あとで"
     },
     "toast": {
       "notSent": "送信できませんでした：{{reason}}",
@@ -429,5 +426,20 @@
   },
   "track": {
     "needOne": "あなたの回答を待つ質問が 1 件"
+  },
+  "downloads": {
+    "title": "ダウンロード",
+    "app": "アップデート {{version}}",
+    "voice": "音声モデル",
+    "speech": "音声認識モデル",
+    "preparing": "準備中",
+    "of": "{{done}} / {{total}}",
+    "progress": "{{title}} のダウンロード状況",
+    "cancel": "{{title}} のダウンロードをキャンセル",
+    "done": "完了",
+    "ready": "ダウンロード済み。再起動で更新",
+    "failed": "未完了：{{reason}}",
+    "actFailed": "操作できませんでした：{{reason}}",
+    "unknown": "原因不明です。「確認」からもう一度お試しください"
   }
 }

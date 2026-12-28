@@ -55,6 +55,9 @@ class Base:
     def state(self):
         return Job("v1", 1, self.name)
 
+    def follow(self, on_job):
+        pass
+
 
 class Case(unittest.TestCase):
     def setUp(self):

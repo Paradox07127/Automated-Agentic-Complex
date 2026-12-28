@@ -101,6 +101,9 @@ def start(server, args, secret_store):
     server.breeze_models = BreezeModels(paths.local_support_dir(state_dir), source,
                                         on_current=lambda path: follow_breeze_model(server, path))
     server.gsv_base = gsv_base(args)
+    for id, models in (("voice.breeze", server.breeze_models), ("voice.base", server.gsv_base)):
+        if models is not None:
+            models.follow(lambda job, id=id: server.feed.publish("voice_download", {"id": id, "job": job and job.wire()}))
     if not voice_on:
         server.voice = NoVoice(PLUGIN_OFF)
     else:

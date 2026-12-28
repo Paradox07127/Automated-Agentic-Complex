@@ -8,7 +8,8 @@ import { Btn, RadioDot, RadioDotGroup } from '../../../ui';
 import { useSettings } from '../ctx';
 import { labelOf } from '../registry';
 import { SetRow } from '../SetRow';
-import { ComponentLine, SERVICE_NOTES, sizeText, type ComponentRow, type Components } from './Components';
+import { sizeText } from '../../../domain/components';
+import { ComponentLine, SERVICE_NOTES, type ComponentRow, type Components } from './Components';
 import styles from './MotionModel.module.css';
 
 const MODELS = ['ardy', 'hymotion-lite', 'hymotion'] as const;

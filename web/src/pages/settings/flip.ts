@@ -1,6 +1,7 @@
 import { createElement, Fragment } from 'react';
 import { CARD_TABLE, SERVICE_COMPONENT } from '../../../../protocol/ui-bridge/components.mts';
 import { getBridge } from '../../bridge';
+import { nameOf } from '../../domain/components';
 import i18next from '../../i18n';
 import { pluginKey } from '../../shell/plugins';
 import { Btn } from '../../ui';
@@ -8,7 +9,6 @@ import { pluginSaveChanges } from '../../shell/switches';
 import { useSettings, type RuntimeView, type SettingsCtxValue } from './ctx';
 import type { Vals } from './fields';
 import { firstUse, type FirstUseId } from './firstUse';
-import { nameOf } from './groups/Components';
 import type { SettingsModel } from './model';
 import { ASKED, askReadings, readingsOf } from './readings';
 import { labelOf } from './registry';

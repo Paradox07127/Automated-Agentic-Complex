@@ -398,6 +398,13 @@ Native loads each desktop panel by its hash: `stack.html#/<name>`. The `ROOTS` t
 - Data: bridge `desktop.action`, `desktop.notice`, `window.openMain`; hooks `useDesktopState`, `usePresence`, `useRegions`. The file does not call agentd directly.
 - Tests: unit `dock`; e2e `desktop-panels`.
 
+#### `downloads`
+
+- Does: the downloads window at the bottom right of the screen: the progress, speed, “Cancel” and result of the app's update, the components and the speech models. The shell's `common/downloads.ts` decides what is listed; the window stays away while an app is full screen or the first-run setup is open.
+- Entry: `stack.html#/downloads`, `DownloadsRoot.tsx`.
+- Data: bridge `downloads.*`, `app.action('install_update')`, `window.openMain`; hook `useRegions`. The file does not call agentd directly.
+- Tests: unit `downloads-root`; shell `downloads`.
+
 #### `collab`
 
 - Does: the collaboration bar: the input, the microphone, the card that waits for the user and her answer. All state is in the shell's `stream/bar.ts`; the page draws the whole state it gets and reports its height and the areas that take clicks. While she acts it is a small pill. The window is clear and lets clicks through wherever the pointer is not on the card; when a control she acts on is under the card, `stream/panel.ts` lets clicks through at once, moves the window aside, and moves it back when the action is over.

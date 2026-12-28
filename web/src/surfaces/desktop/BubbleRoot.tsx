@@ -452,13 +452,12 @@ export function BubbleRoot() {
       return event(fault.id, text, code == null ? lingerMs(text) : undefined, { tone: 'error', icon: 'warn', word: t('common:status.error'), time: formatClock(fault.at) });
     }
     if (hint && pick === `card:${hint.id}`) {
-      const denied = hint.phase === 'mic_denied', loading = hint.phase === 'downloading';
+      const denied = hint.phase === 'mic_denied';
       return {
         text: hint.title,
         strip: {
           tone: 'warn', icon: denied ? 'mic' : 'voice', word: t('plugins:voice'),
-          sub: loading ? `${hint.text ?? t('stack.voice.downloadingHint')} │ ${Math.round((hint.fraction ?? 0) * 100)}%` : hint.text,
-          ...(loading && hint.total_mb && { time: `${Math.round(hint.received_mb ?? 0)} / ${Math.round(hint.total_mb)} MB` }),
+          sub: hint.text,
         },
         under: <VoiceHint key={hint.id} card={hint} act={act} />,
         one: denied && link(t('stack.voice.goPerms'), () => act({ type: 'open', to: { page: 'settings', group: 'privacy', item: 'perms' }, message: t('stack.voice.openedPerms') })),

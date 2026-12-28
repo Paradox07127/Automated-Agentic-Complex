@@ -64,8 +64,6 @@ export interface UpdaterOptions {
   tell(version: string): Promise<boolean>;
   /** What 关于 offers now. */
   offer(update: UpdateOffer | null): void;
-  /** Opens 关于, where a download asked for in a message box shows how far it is. */
-  showProgress(): void;
   /** A native message box; the index of the button pressed. */
   ask(message: string, detail: string, buttons: string[]): Promise<number>;
   quit(): void;
@@ -241,12 +239,13 @@ export class Updater {
         [i18n.t('appMain:updater.download'), i18n.t('appMain:updater.later')],
       ) !== 0 || this.stopped) return;
       if (this.moved(channel)) return this.run();
-      this.o.showProgress();
       try {
         await this.fetch(found);
       } catch (e) {
         return failed(i18n.t('appMain:updater.downloadFailed'), e);
       }
+      // The downloads window offers the restart.
+      if (!older) return;
     }
     if (this.stopped) return;
     if (await this.o.ask(

@@ -1,0 +1,103 @@
+/* The game's pickup toast plate, solid: it stands over any window. */
+.card {
+  position: absolute;
+  right: 16px;
+  bottom: 16px;
+  box-sizing: border-box;
+  width: 312px;
+  max-height: calc(100% - 32px);
+  border-radius: var(--ef-r-10);
+  background: var(--ef-hud-panel);
+  box-shadow: var(--ef-shadow-card);
+  color: var(--ef-text-1);
+  animation: downloads-in 220ms var(--ef-ease-g-fade) both;
+}
+
+@keyframes downloads-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+}
+
+@media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
+  .card {
+    background: var(--ef-hud-solid);
+  }
+}
+
+.list {
+  max-height: 356px;
+  margin: 0;
+  padding: 0 14px;
+  overflow-y: auto;
+  list-style: none;
+  scrollbar-width: thin;
+}
+
+.row {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 12px 0 10px;
+}
+
+.row + .row {
+  border-top: 1px solid var(--ef-line);
+}
+
+.head,
+.foot {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.name {
+  min-width: 0;
+  font: 600 13px / 1.4 var(--ef-font-sans);
+  overflow-wrap: anywhere;
+}
+
+.pct,
+.line {
+  color: var(--ef-text-2);
+  font: 400 12px / 1.4 var(--ef-font-sans);
+  font-variant-numeric: tabular-nums;
+}
+
+.pct {
+  flex: none;
+}
+
+.foot {
+  min-height: 26px;
+}
+
+.foot > button {
+  flex: none;
+}
+
+.line {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.row[data-state='failed'] .line {
+  color: var(--ef-danger-vivid);
+}
+
+.note {
+  margin: 0;
+  padding: 0 14px 10px;
+  color: var(--ef-danger-vivid);
+  font: 400 12px / 1.4 var(--ef-font-sans);
+}
+
+/* On the card's outer edge, as the bubble's. */
+.close {
+  position: absolute;
+  top: -11px;
+  right: -11px;
+}

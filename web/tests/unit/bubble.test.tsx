@@ -1051,7 +1051,6 @@ describe('the shell\'s own notices', () => {
   });
 
   it.each([
-    ['downloading', ['取消']],
     ['download_failed', ['关闭', '重试', '从文件夹导入']],
     ['mic_denied', ['关闭', '前往系统权限']],
   ] as const)('%s offers its way on', async (phase, keys) => {

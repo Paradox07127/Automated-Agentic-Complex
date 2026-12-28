@@ -419,7 +419,7 @@ test('the recognition model ask stays until 下载 or 以后再说; its result l
   assert.equal(phase(), 'download_ask');
   h.source.decide('voice-hint', { kind: 'download' });
   h.source.setVoiceHint({ kind: 'downloading', fraction: 0, receivedMB: 0, totalMB: 239 });
-  assert.throws(() => h.source.decide('voice-hint', { kind: 'download' }), /download does not fit/);
+  assert.equal(phase(), undefined, 'its progress is in the downloads window');
   assert.equal(downloads, 1);
   h.source.setVoiceHint({ kind: 'downloaded' });
   assert.equal(phase(), 'downloaded');
@@ -448,7 +448,7 @@ test('稍后再说 on the ask for a voice model holds while agentd restarts and 
     h.source.setVoiceState({ ...ask, muted: true });
     assert.equal(phase(), undefined);
     h.source.setVoiceState({ reason: 'base_downloading', muted: true, fraction: 0.25 });
-    assert.equal(phase(), 'downloading');
+    assert.equal(phase(), undefined);
     h.source.setVoiceState({ ...ask, muted: false });
     assert.equal(phase(), 'download_ask');
     h.source.collapse('voice-base');

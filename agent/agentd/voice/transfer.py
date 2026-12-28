@@ -11,6 +11,7 @@ import shutil
 import stat
 import tarfile
 import threading
+import time
 import urllib.error
 import urllib.request
 
@@ -24,6 +25,7 @@ SPACE_MARGIN = 256 << 20  # bytes a download leaves free on its disk
 RETRIES = 5  # failed attempts per file before the download fails
 BACKOFF_S = 1.0  # the wait after the first failed attempt, doubled after each further one
 TIMEOUT_S = 30
+TELL_S = 0.5  # between two on_job calls of one state
 CHUNK = 1 << 20
 
 
@@ -169,6 +171,7 @@ class Worker:
     """Runs one job at a time on a daemon thread; job: the last one, None once it was cancelled. left: the file that names
     the download that runs, still there when agentd stopped in the middle of it. hf_source(): the voice_model_source
     setting, which picks the host of files on Hugging Face; None keeps their urls. on_change(): job is another one."""
+    on_job = None  # callable(job): each new state of it at once, its progress every TELL_S
 
     def __init__(self, name, left=None, opener=None, free_space=None, hf_source=None, on_change=lambda: None):
         self.name, self._left, self._opener = name, left, opener
@@ -178,6 +181,7 @@ class Worker:
         self.job = None
         self.stop = threading.Event()
         self._thread = None
+        self._told = None, 0.0  # the state on_job was last called with, and when
 
     def running(self):
         return self._thread is not None and self._thread.is_alive()
@@ -220,7 +224,14 @@ class Worker:
 
     def update(self, **changes):
         self.job = replace(self.job, **changes)
+        self._changed()
+
+    def _changed(self):
         self._on_change()
+        state, now = self.job and self.job.state, time.monotonic()
+        if self.on_job is not None and (state != self._told[0] or now - self._told[1] >= TELL_S):
+            self._told = state, now
+            self.on_job(self.job)
 
     def _run(self, work, end):
         try:
@@ -237,7 +248,7 @@ class Worker:
             job = replace(self.job, state="failed", reason=reason)
         self._forget()
         self.job = job
-        self._on_change()
+        self._changed()
         end()
 
     def need_space(self, directory, needed):

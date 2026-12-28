@@ -1,5 +1,5 @@
 // The overlay pages' own state and input; each page is served only its ops.
-import type { CameraValue, DanceBarState } from '../../../protocol/ui-bridge/desktop.mts';
+import type { CameraValue, DanceBarState, DownloadItem } from '../../../protocol/ui-bridge/desktop.mts';
 import type { GrantGuideState } from '../../../protocol/ui-bridge/shell.mts';
 import type { Region } from './desktop';
 import type { Unsubscribe } from './protocol';
@@ -92,6 +92,17 @@ export interface DanceOps {
   onState(cb: (s: DanceBarState) => void): Unsubscribe;
   /** The setting 舞蹈音量, 0–1. */
   setVolume(volume: number): Promise<void>;
+}
+
+// `downloads.*`: the downloads window's page.
+export type { DownloadItem };
+
+export interface DownloadsOps {
+  /** What is listed first, then each change. */
+  onList(cb: (items: DownloadItem[]) => void): Unsubscribe;
+  cancel(id: string): Promise<void>;
+  /** Puts the window away; what still downloads goes on. */
+  close(): Promise<void>;
 }
 
 // `grant.*`: the 拖进系统设置 card's page (macOS), the app to drag into a System Settings privacy list or choose under its +.

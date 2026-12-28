@@ -399,8 +399,7 @@
       "failed": {
         "download": "Download failed: {{reason}}",
         "retry": "Retry failed: {{reason}}",
-        "import": "Import failed: {{reason}}",
-        "cancel": "Couldn't cancel the download: {{reason}}"
+        "import": "Import failed: {{reason}}"
       },
       "importFolder": "Import from Folder",
       "openedPerms": "Opened in the main window: Settings › Privacy & Data › System Permissions",
@@ -408,9 +407,7 @@
       "openedVoice": "Opened in the main window: Features › Voice",
       "goVoice": "Go to Download",
       "download": "Download",
-      "later": "Not Now",
-      "downloadingHint": "The download goes on in the background; you can release the key",
-      "progress": "Download progress"
+      "later": "Not Now"
     },
     "toast": {
       "notSent": "Couldn't deliver: {{reason}}",
@@ -440,5 +437,20 @@
   },
   "track": {
     "needOne": "A question waits for your answer"
+  },
+  "downloads": {
+    "title": "Downloads",
+    "app": "Update {{version}}",
+    "voice": "Voice model",
+    "speech": "Speech recognition model",
+    "preparing": "Preparing",
+    "of": "{{done}} of {{total}}",
+    "progress": "{{title}} download progress",
+    "cancel": "Cancel {{title}}",
+    "done": "Completed",
+    "ready": "Downloaded. Restart to update",
+    "failed": "Not completed: {{reason}}",
+    "actFailed": "Didn’t work: {{reason}}",
+    "unknown": "unknown reason. Click View to try again"
   }
 }

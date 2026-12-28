@@ -181,6 +181,26 @@ export function inboxFeed(load: () => Promise<unknown>, take: (value: InboxSnaps
   return { read, receive, cancel };
 }
 
+/** The downloads that are no component's; a component's has its own id. */
+export const DOWNLOAD_ID = { app: 'app-update', breeze: 'voice.breeze', base: 'voice.base', speech: 'voice.recognizer' } as const;
+
+/** `downloads.onList`: a download the window in the corner of the screen lists. */
+export interface DownloadItem {
+  id: string;
+  of: 'app' | 'component' | 'voice';
+  /** `ready`: an update that waits for the app's restart. */
+  state: 'downloading' | 'verifying' | 'installing' | 'done' | 'ready' | 'failed';
+  /** Null while its size is asked for. */
+  fraction: number | null;
+  /** What `fraction` is of; null for one whose share is not of bytes. */
+  bytes: number | null;
+  /** An update's. */
+  version: string | null;
+  /** Why it failed: the job's reason, or the component index's when that has nothing to download. */
+  reason: string | null;
+  why: 'job' | 'index' | null;
+}
+
 /** `dance.onState`: the dance she plays on the desktop, which of the setlist's are beside it, whether its strip may show, the music's level 0–1
  *  and whether the pointer rests over the strip. `lyrics` start `offsetS` seconds before the dance does. */
 export interface DanceBarState { id: string; title: string; previous: boolean; next: boolean; lyrics: (DanceLyrics & { offsetS: number }) | null; bar: boolean; volume: number; near: boolean }
