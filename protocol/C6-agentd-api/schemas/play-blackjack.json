@@ -415,6 +415,9 @@
                       "character", "guest1", "guest2"
                     ]
                   },
+                  "forced": {
+                    "type": "boolean"
+                  },
                   "delta": {
                     "type": "integer"
                   },
@@ -480,6 +483,9 @@
                 "number",
                 "null"
               ]
+            },
+            "decide_s": {
+              "type": "number"
             }
           },
           "required": [
@@ -500,7 +506,8 @@
             "winner",
             "events",
             "settle_left_s",
-            "reveal_left_s"
+            "reveal_left_s",
+            "decide_s"
           ],
           "additionalProperties": false
         }
@@ -976,7 +983,8 @@
           }
         ],
         "settle_left_s": null,
-        "reveal_left_s": null
+        "reveal_left_s": null,
+        "decide_s": 0
       }
     },
     {

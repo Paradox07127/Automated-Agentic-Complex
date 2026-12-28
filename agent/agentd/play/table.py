@@ -9,7 +9,7 @@ from play.landlord import Landlord, Lobby
 
 LONE_TURN_S = 3.0
 SETTLE_S = LAID_S + SETTLE_IN_S + SETTLE_COUNT_S
-REVEAL_S = 7.0  # the decks lie open as a game of twenty-one begins; the game's own wait is in its scene config
+REVEAL_S = 8.5  # the decks lie open as a game of twenty-one begins; the game's own wait is in its scene config
 AWAY_S = 600.0  # the user's turn, shop or results without a step of theirs
 STEPS = {"lone": Game.advance, "settle": Game.end_summary, "computers": Game.computer_step,
          "computer": Landlord.computer}
@@ -133,7 +133,7 @@ class Table:
         elif isinstance(game, Landlord):
             waits = {"computer": 1.1} if game.winner is None and game.turn != 0 else {"away": AWAY_S}
         elif game is not None and game.summary:
-            waits["settle"] = SETTLE_S
+            waits["settle"] = SETTLE_S + game.snapshot()["decide_s"]
         elif game is not None and game.phase == "shop":
             waits["away"], step = AWAY_S, game.next_step_s()
             if step is not None:

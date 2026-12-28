@@ -1,9 +1,12 @@
 import threading
+from collections import Counter
 
 from play.blackjack import CHARACTER, SUITS, USER
 
 BEAT = 1.0  # seconds between the beats of one step
-DEAL_S = 0.4  # a new round's decks lie this long before its first cards leave them
+CUT_S, JOIN_S = 0.3, 0.8  # a new round's decks are cut and put together again: its shuffle
+DEAL_S = 1.3  # its first cards leave them this long after it began
+INTRO_S = 2.0  # the opening names the seats this long before it deals
 GATHER_S = 1.0  # the opening's open decks start back this long before it ends
 HOLD_S, FADE_S = 2.0, 0.2
 GAZE_S = {"user": 2.0, "own_hand": 1.5, "room_point": 1.2}
@@ -64,6 +67,18 @@ def opening(game):
     shown = table({**game, "sides": open_decks})
     return shown, {**shown, "cards": [{**row, "face": "down", "place": row["place"].replace("hand_", "deck_")}
                                       for row in shown["cards"]]}
+
+
+def cut(piles):
+    """The upper half of every deck beside it, face down."""
+    counts = Counter(row["place"] for row in piles["cards"])
+    rows = []
+    for row in piles["cards"]:
+        half = counts[row["place"]] // 2
+        if row["place"].startswith("deck_") and row["order"] >= half:
+            row = {**row, "place": row["place"].replace("deck_", "cut_"), "order": row["order"] - half}
+        rows.append(row)
+    return {**piles, "cards": rows}
 
 
 def guest_actions(game):
@@ -163,15 +178,18 @@ class Director:
         if game and game.get("reveal_left_s") is not None:
             shown, gathered = opening(game)
             laid, quiet = {"type": "table"}, (None, None, None)
-            planned = [(0.0, laid, quiet, table(game, dealt=False)), (DEAL_S, laid, quiet, shown),
+            planned = [(0.0, laid, quiet, table(game, dealt=False)), (INTRO_S, laid, quiet, shown),
                        (game["reveal_left_s"] - GATHER_S, laid, quiet, gathered)]
             events = []  # the game's first step plays them once the decks are back
         elif game and "sides" in game:
             # The numbers on the page change at once, so the cards do too: no later step can cut one short.
             laid = {"type": "table"}
             if any(e["type"] == "round_start" for e in events):
-                planned.append((0.0, laid, (None, None, None), table(game, dealt=False)))
+                piles = table(game, dealt=False)
+                planned += [(start, laid, (None, None, None), rows)
+                            for start, rows in ((0.0, piles), (CUT_S, cut(piles)), (JOIN_S, piles))]
                 at = DEAL_S
+            at = max(at, game.get("decide_s", 0))
             acts = any(e.get("side") == CHARACTER and e["type"] in ("draw", "stand") for e in events)
             planned.append((at, laid, (None, None, RAISE_HAND if acts else None), table(game)))
         for event in events:

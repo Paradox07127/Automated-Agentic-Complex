@@ -548,6 +548,7 @@ export interface PlayBlackjackResponse {
     events: Array<{
       type: string;
       side?: 'user' | 'character' | 'guest1' | 'guest2';
+      forced?: boolean;
       delta?: number;
       reason?: string;
       relic?: string;
@@ -565,6 +566,7 @@ export interface PlayBlackjackResponse {
     }>;
     settle_left_s: number | null;
     reveal_left_s: number | null;
+    decide_s: number;
   };
 }
 

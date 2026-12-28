@@ -38,6 +38,10 @@
               "hand_right",
               "held_left",
               "held_right",
+              "cut_her",
+              "cut_user",
+              "cut_left",
+              "cut_right",
               "gone"
             ]
           },

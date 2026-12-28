@@ -90,21 +90,25 @@ class TableTest(unittest.TestCase):
         director, shown, _ = self._director(timers)
         director.step(played.snapshot(), lambda: True)
         self.assertEqual({r["place"] for r in shown[0]["cards"]}, {"deck_her", "deck_user"})  # the deal leaves full decks
+        self.assertEqual(len(shown), 1)
+        timers.run()  # the round's shuffle and first cards
         played.act(bj.HIT)
         director.step(played.snapshot(), lambda: True)
-        self.assertEqual(shown[-1]["cards"], table(played.snapshot())["cards"])
+        self.assertNotEqual(shown[-1]["cards"], table(played.snapshot())["cards"])  # the choices show before the cards move
         timers.run()
         self.assertEqual(shown[-1]["cards"], table(played.snapshot())["cards"])
 
     def test_the_hands_lie_open_until_the_summary_ends(self):
         played = bj.Game(Rigged([10], [2]), 2)
-        director, shown, _ = self._director(Timers())
+        timers = Timers()
+        director, shown, _ = self._director(timers)
         for _ in range(60):
             if played.phase != "play":
                 break
             played.act(bj.STAND) if "user" in played.choosing() else played.advance()
         self.assertEqual(played.phase, "round_over")
         director.step(played.snapshot(), lambda: True)
+        timers.run()
         hands = Counter(r["place"] for r in shown[-1]["cards"] if r["place"].startswith("hand_"))
         self.assertEqual(hands, {place: len(played.snapshot()["sides"][side]["hand"]) for side, place in
                                  (("user", "hand_user"), ("character", "hand_her"), ("guest1", "hand_left"), ("guest2", "hand_right"))})

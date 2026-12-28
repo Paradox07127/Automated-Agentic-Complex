@@ -1,0 +1,79 @@
+.banner,
+.intro {
+  position: absolute;
+  top: calc(var(--hand, 50%) - 150 * var(--t));
+  left: var(--mid, 50%);
+  translate: -50% -50%;
+  margin: 0;
+  pointer-events: none;
+}
+
+.banner {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  min-width: calc(520 * var(--t));
+  padding: calc(12 * var(--t)) calc(48 * var(--t));
+  border-bottom: calc(4 * var(--t)) solid var(--ef-g-card-yellow);
+  background: color-mix(in srgb, #222 90%, transparent);
+  font-size: max(14px, calc(34 * var(--t)));
+  white-space: nowrap;
+  animation: show 1.8s var(--ef-ease-g-enter) both;
+}
+
+.banner span {
+  font-size: max(12px, calc(22 * var(--t)));
+}
+
+.intro {
+  display: flex;
+  gap: calc(20 * var(--t));
+  padding: 0;
+  list-style: none;
+  animation: show 2s var(--ef-ease-g-enter) both;
+}
+
+.intro li {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: calc(8 * var(--t));
+  width: calc(230 * var(--t));
+  padding: calc(16 * var(--t));
+  border: calc(3 * var(--t)) solid transparent;
+  background: color-mix(in srgb, #222 90%, transparent);
+  font-size: max(12px, calc(24 * var(--t)));
+}
+
+.intro li[data-first] {
+  border-color: var(--ef-g-card-yellow);
+}
+
+.intro b {
+  overflow: hidden;
+  max-width: 100%;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.head {
+  --av: calc(120 * var(--t));
+}
+
+@keyframes show {
+  0% {
+    opacity: 0;
+    scale: 0.92;
+  }
+
+  12%,
+  85% {
+    opacity: 1;
+    scale: 1;
+  }
+
+  to {
+    opacity: 0;
+    visibility: hidden;
+  }
+}

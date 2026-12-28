@@ -526,6 +526,81 @@
   --br: var(--ef-g-card-teal);
 }
 
+.bubble[data-state='decided'] {
+  --br: var(--ef-g-card-teal);
+}
+
+.bubble[data-state='draw'] {
+  --br: var(--ef-g-card-yellow);
+}
+
+/* The draw's icon is a white card: inked, on the white plate. */
+.bubble[data-state='draw'] img {
+  filter: brightness(0);
+}
+
+.mark[data-passing] {
+  animation: pass 1.8s var(--ef-ease-g-fade) both;
+}
+
+@keyframes pass {
+  80% {
+    opacity: 1;
+  }
+
+  to {
+    opacity: 0;
+    visibility: hidden;
+  }
+}
+
+/* The points a draw added, over its plate for a moment. */
+.gain {
+  position: absolute;
+  top: 0;
+  left: 100%;
+  translate: -40% -40%;
+  padding: 0 calc(10 * var(--t));
+  border-radius: calc(6 * var(--t));
+  background: var(--ef-g-card-yellow);
+  color: var(--ef-g-state-ink);
+  font: var(--ef-fw-semibold) max(12px, calc(24 * var(--t))) / 1.2 var(--ef-font-num);
+  animation: pass 1.8s var(--ef-ease-g-fade) both;
+}
+
+/* On each deck, from the middle of her cards. */
+.deckCount {
+  position: absolute;
+  top: calc(var(--hand) + var(--dy) * var(--t));
+  left: calc(var(--mid) + var(--dx) * var(--t));
+  translate: -50% -50%;
+  padding: calc(2 * var(--t)) calc(14 * var(--t));
+  border-radius: calc(18 * var(--t));
+  background: color-mix(in srgb, #222 88%, transparent);
+  font: var(--ef-fw-semibold) max(12px, calc(26 * var(--t))) / 1.3 var(--ef-font-num);
+  pointer-events: none;
+}
+
+.deckCount[data-who='character'] {
+  --dx: -253;
+  --dy: -9;
+}
+
+.deckCount[data-who='user'] {
+  --dx: 150;
+  --dy: 106;
+}
+
+.deckCount[data-who='guest1'] {
+  --dx: -353;
+  --dy: -9;
+}
+
+.deckCount[data-who='guest2'] {
+  --dx: 347;
+  --dy: -9;
+}
+
 .bubble[data-state='wait'] {
   --br: var(--ef-g-card-mute);
 }

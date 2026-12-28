@@ -106,7 +106,9 @@
   "mark": {
     "bust": "Bust",
     "twentyOne": "Exactly {{n}}",
-    "stood": "Stood"
+    "stood": "Stood",
+    "decided": "Chosen",
+    "draw": "Draw"
   },
   "status": {
     "none": "Aim closer to the 21-point cap than the Operator, each drawing from a 10-card deck. Going over the cap is a bust; any side that busts or does not hold the highest score loses carrot points, and the first to run out is eliminated.",
@@ -300,5 +302,24 @@
     "temp": "Temporary {{n}}",
     "drawn": "Drawn this round",
     "thrown": "Discarded this round"
+  },
+  "banner": {
+    "decided": "Everyone has chosen. Dealing…",
+    "deal": "Opening deal",
+    "start": "The game begins",
+    "goal": "The side that plays out its hand first wins"
+  },
+  "help": {
+    "title": "How to play",
+    "goal": "Winning",
+    "goalText": "Each round, come closest to the cap. Everyone but the highest score loses HP; at none you are out, until one player is left.",
+    "cards": "Points",
+    "cardsText": "Each player has their own deck of 10. 2 to 10 count their number, J, Q and K count 10, an ace counts 11, or 1 where 11 would pass the cap. The cap starts at 21; going over it is a bust.",
+    "turn": "Each turn",
+    "turnText": "A round begins with one card each. Then all players choose at once to draw or stand; after standing you draw no more that round. It ends when everyone has stood or bust.",
+    "settle": "Settling",
+    "settleText": "Tied highest scores lose nothing. Everyone gets gold by their place.",
+    "shop": "Shop",
+    "shopText": "After each round, spend gold on blessings, card packs and card changes. You can hold 4 blessings, and cannot discard them."
   }
 }

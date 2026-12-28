@@ -8,6 +8,7 @@ import { JokerCard, TableCard } from './art';
 import { Avatar } from './Avatar';
 import { SUITS } from './gameUi';
 import { Bar, Group, Key, Leave, Part, px, TINTS, Tints, Words } from './parts';
+import { Banner, Intro } from './Stage';
 import h from '../CardsRoot.module.css';
 import s from './LandlordTable.module.css';
 
@@ -106,6 +107,8 @@ export function LandlordTable({ game: g, busy, leaving, run, faces, names, heads
     return !bidding && g.counts[i]! <= 2 ? t('ddz.remaining', { n: g.counts[i]! }) : null;
   };
   const target = follows ? g.history.findLast(row => row.action === 'play') : undefined;
+  // What the other two seats did last: the plays of the trick being taken.
+  const plays = target ? g.history.slice(-2).filter(row => row.action === 'play') : [];
   const turn = bidding ? 'bid' : follows ? 'follow' : 'lead';
   const role = g.landlord === null ? '' : `${t(g.landlord === g.turn ? 'ddz.landlord' : 'ddz.farmer')} · `;
   const stop = bidding ? 'decline' as const : 'pass' as const, go = bidding ? 'call' as const : 'play' as const;
@@ -134,8 +137,10 @@ export function LandlordTable({ game: g, busy, leaving, run, faces, names, heads
 
     {target?.kind ? <Toast key={`${target.seat}-${g.target.join()}`} kind={target.kind}>{t(`ddz.kinds.${target.kind}`)}</Toast>
       : bidding && g.deal > 1 && <Toast kind={null}>{t('ddz.redeal')}</Toast>}
-    {target?.kind && <Group at={[target.seat === 0 ? 0 : target.seat === 2 ? -150 : 150, 252]}>
-      <Cards cards={g.target} faces={faces} width={118} step={g.target.length > 10 ? 38 : 48} /></Group>}
+    {plays.map(row => <Group key={`${row.seat}-${row.cards.join()}`} at={[[0, 300, -300][row.seat]!, 252]}>
+      <Cards cards={row.cards} faces={faces} width={104} step={row.cards.length > 8 ? 26 : 40} /></Group>)}
+    {g.phase === 'trick' && g.history.filter(row => row.action === 'play').length <= 1 && <Banner title={t('banner.start')} sub={t('banner.goal')} />}
+    {bidding && g.deal === 1 && !g.history.length && <Intro seats={[2, 0, 1].map(i => ({ key: `${i}`, name: names[i]!, head: heads[i], first: g.turn === i }))} />}
 
     <Group at={[-782, 219]} bottom>
       {landlord(0) !== null && <Role landlord={landlord(0)!} x={-26} />}

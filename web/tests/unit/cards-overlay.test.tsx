@@ -14,7 +14,7 @@ const side: WireSide = {
 };
 const game = (o: Partial<WireGame> = {}): WireGame => ({
   level: 'easy', round: 2, turn: 3, phase: 'play', dealer: 'user', legal_actions: ['hit', 'stand'], max_hp: 10,
-  hp_at_stake: 2, sides: { user: side, character: side }, round_winner: null, winner: null, events: [], shop: null, pending: null, settle_left_s: null, reveal_left_s: null, settle_shown_s: 6.9, settle_count_s: 3.9, ...o,
+  hp_at_stake: 2, sides: { user: side, character: side }, round_winner: null, winner: null, events: [], shop: null, pending: null, settle_left_s: null, reveal_left_s: null, decide_s: 0, settle_shown_s: 6.9, settle_count_s: 3.9, ...o,
 });
 const shopGame = (o: Partial<WireGame> = {}) => game({
   phase: 'shop', legal_actions: [],
@@ -73,6 +73,19 @@ describe('CardsRoot', () => {
     expect(within(screen.getByRole('list', { name: '你的手牌' })).getAllByRole('listitem')).toHaveLength(5);
     expect(screen.queryByRole('button', { name: '抽牌' })).toBeNull();
     expect(screen.queryByRole('button', { name: '停牌' })).toBeNull();
+  });
+
+  it('keeps the table as it was while the choices of a step show, then moves the cards', async () => {
+    const { answer, feed } = await mount(game());
+    const fan = () => within(screen.getByRole('list', { name: '你的手牌' })).getAllByRole('listitem');
+    answer.table = game({ decide_s: 0.2, events: [{ type: 'draw', side: 'user', forced: false }],
+      sides: { user: { ...side, hand: [...side.hand, card(2)], points: 15 }, character: side } });
+    await feed();
+    expect(screen.getByText('全员决策完成，即将发牌')).toBeTruthy();
+    expect(fan()).toHaveLength(2);
+    await act(async () => new Promise((r) => setTimeout(r, 250)));
+    expect(fan()).toHaveLength(3);
+    expect(screen.getByText('+2')).toBeTruthy();
   });
 
   it('asks for the players and the difficulty of twenty-one, and plays the next game with the same', async () => {

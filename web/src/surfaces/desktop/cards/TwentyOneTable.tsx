@@ -9,23 +9,33 @@ import { cardLabel, Carrots, Coin } from './art';
 import { Avatar } from './Avatar';
 import { hud } from './gameUi';
 import type { Key, KeyView, Mark, SideView, TableView } from './model';
-import { Bar, Group, Leave, Part, px, Tints, Words } from './parts';
+import { Bar, Group, Key as GameButton, Leave, Part, px, Tints, Words } from './parts';
+import { Banner, Intro } from './Stage';
 import type { Seat } from './Settle';
 import h from '../CardsRoot.module.css';
 import s from './TwentyOneTable.module.css';
 
-export function TwentyOneTable({ view: v, game, seats, faces, missing, busy, read, failure, retry, onKey, onLeave, onInfo }: {
+export function TwentyOneTable({ view: v, game, seats, faces, missing, busy, deciding, read, failure, retry, onKey, onLeave, onInfo, onHelp }: {
   view: TableView; game: WireGame | null; seats: Record<Who, Seat>; faces: CardFaces | null; missing: boolean;
   busy: string | null; read: boolean; failure: string | null;
+  /** Every choice of the step is made and its cards are about to move. */
+  deciding: boolean;
   /** Set while the table on screen is out of date: null when a retry cannot help. */
   retry: (() => void) | null | undefined;
-  onKey: (key: Key) => void; onLeave: () => void; onInfo: (who: Who) => void;
+  onKey: (key: Key) => void; onLeave: () => void; onInfo: (who: Who) => void; onHelp: () => void;
 }) {
   const { t } = useTranslation(['play', 'common']);
   const user = v.sides?.user;
   const waits = busy != null || !read ? t('reason.busy') : null;
   const off = (k: KeyView) => waits ?? (k.enabled ? null : t('reason.notNow'));
   const main = v.main, stale = retry !== undefined;
+  const opening = game?.reveal_left_s != null;
+  const banner = !game || v.phase === 'none' || opening ? null
+    : deciding ? t('banner.decided')
+    : v.phase !== 'turn' && v.phase !== 'wait' ? null
+    : game.events.some((e) => e.type === 'round_start') ? t('banner.deal')
+    : game.events.some((e) => e.type === 'draw' || e.type === 'stand') ? t('turn', { n: game.turn }) : null;
+  const step = `${game?.round}-${game?.turn}`;
   return <>
     <Tints />
     {/* The main key first: it leads the tab order. */}
@@ -40,10 +50,18 @@ export function TwentyOneTable({ view: v, game, seats, faces, missing, busy, rea
     {v.leave && <Leave off={busy != null ? t('reason.busy') : null} onPress={onLeave} />}
     <Group at={[v.leave ? -708 : -937, 662]}><Status v={v} turn={game?.turn ?? 0} failure={v.pending ? null : failure} missing={missing} /></Group>
     {user && <Gold gold={user.gold} delta={user.goldDelta} />}
+    <Group at={[660, 662]}><GameButton box={[0, 0, 70, 70]} label={t('help.title')} onPress={onHelp}>
+      <Part art="bg_common_r8_shadown_p2" box={[0, -3, 72, 72]} tint="plate" />
+      <Words box={[0, 0, 60, 50]} size={40}>?</Words>
+    </GameButton></Group>
+    {banner && <Banner key={`${step}-${banner}`} title={banner} />}
+    {opening && <Intro firstLabel={t('dealer')} seats={(['guest1', 'character', 'guest2', 'user'] as const).filter((who) => v.sides?.[who])
+      .map((who) => ({ ...seats[who], key: who, first: game.dealer === who }))} />}
+    {(['guest1', 'character', 'guest2', 'user'] as const).map((who) => !opening && v.sides?.[who] && <DeckCount key={who} who={who} n={v.sides[who].deck_uids.length} />)}
 
     {([['guest1', -530], ['character', 0], ['guest2', 530]] as const).map(([who, x]) => {
       const side = v.sides?.[who];
-      return side && <Rival key={who} x={x} side={side} view={v} seat={seats[who]} first={game?.dealer === who} onInfo={() => onInfo(who)} />;
+      return side && <Rival key={who} x={x} side={side} view={v} step={step} deciding={deciding} seat={seats[who]} first={game?.dealer === who} onInfo={() => onInfo(who)} />;
     })}
 
     {user && <Group at={[0, 0]} bottom who="user" label={t('aria.side', { name: t('side.user'), points: user.points })}>
@@ -59,30 +77,46 @@ export function TwentyOneTable({ view: v, game, seats, faces, missing, busy, rea
       {game?.dealer === 'user' && <span className={s.first}><Dealer /></span>}
     </Group>}
     {user && <Fan side={user} round={v.round} faces={faces} missing={missing} />}
-    {user?.mark && <span className={s.mark} data-mine><Bubble state={user.mark} cap={user.cap} /></span>}
+    {user && !out(user) && <StateBubble key={`${step}-${deciding}`} side={user} deciding={deciding} mine />}
     {missing && <p className={h.artMissing}>{t('artMissing')}</p>}
   </>;
 }
 
 /** Another player's plate over their head: who it is, their HP and points; it opens their details. */
-function Rival({ x, side, view, seat, first, onInfo }: { x: number; side: SideView; view: TableView; seat: Seat; first: boolean; onInfo: () => void }) {
+function Rival({ x, side, view, step, deciding, seat, first, onInfo }: {
+  x: number; side: SideView; view: TableView; step: string; deciding: boolean; seat: Seat; first: boolean; onInfo: () => void;
+}) {
   const { t } = useTranslation('play');
-  const out = !side.hp && !side.lost;
-  const state = view.phase === 'shop' ? (side.ready ? 'ready' : 'wait') : side.mark;
-  const choosing = (view.phase === 'turn' || view.phase === 'wait') && !side.mark && !out;
+  const gone = out(side);
+  const choosing = (view.phase === 'turn' || view.phase === 'wait') && !side.mark && !gone;
   return <Group at={[x, 553]} who={side.who} label={t('aria.side', { name: seat.name, points: side.points })}>
-    <button type="button" className={s.rival} data-region data-out={out || undefined} title={seat.name} aria-label={t('aria.plate', { name: seat.name })} onClick={onInfo}>
+    <button type="button" className={s.rival} data-region data-out={gone || undefined} title={seat.name} aria-label={t('aria.plate', { name: seat.name })} onClick={onInfo}>
       <span className={s.centre}>
         <Part art="bg_common_r8_shadown_p2" box={[0, -9, 514, 128]} tint="plate" alpha={0.88} />
         {choosing && <Part box={[0, -50, 486, 4]} tint="yellow" />}
       </span>
       <Avatar src={seat.head} className={s.head} />
       <span className={s.who}><b>{seat.name}</b><img src={hud('deco_card_game_hud_30')} alt="" draggable={false} />{first && <Dealer />}</span>
-      {out ? <b className={s.out}>{t('settle.out')}</b> : <span className={s.hearts}><Hp side={side} view={view} /></span>}
-      {!out && <span className={s.tally}><Points side={side} /></span>}
+      {gone ? <b className={s.out}>{t('settle.out')}</b> : <span className={s.hearts}><Hp side={side} view={view} /></span>}
+      {!gone && <span className={s.tally}><Points side={side} /></span>}
     </button>
-    {state && !out && <span className={s.mark}><Bubble state={state} cap={side.cap} /></span>}
+    {!gone && (view.phase === 'shop' ? <span className={s.mark}><Bubble state={side.ready ? 'ready' : 'wait'} cap={side.cap} /></span>
+      : <StateBubble key={`${step}-${deciding}`} side={side} deciding={deciding} />)}
   </Group>;
+}
+
+/** Out of the game, with nothing more to lose. */
+const out = (side: SideView) => !side.hp && !side.lost;
+
+/** Over a side's cards: its choice as made, then what it came to; a draw's goes again after a moment. */
+function StateBubble({ side, deciding, mine }: { side: SideView; deciding: boolean; mine?: boolean }) {
+  const state = deciding && !side.mark ? 'decided' : side.mark ?? (side.drew ? 'draw' : null);
+  return state && <span className={s.mark} data-mine={mine || undefined} data-passing={state === 'draw' || undefined}><Bubble state={state} cap={side.cap} /></span>;
+}
+
+/** The cards left on a side's deck, on the deck. */
+function DeckCount({ who, n }: { who: Who; n: number }) {
+  return <span className={s.deckCount} data-who={who} aria-hidden="true">{n}</span>;
 }
 
 /** Over 抽牌: the chance the next card busts, relics not counted, or why there is none to draw. */
@@ -138,11 +172,12 @@ function Dealer() {
 }
 
 /** What a side's hand came to, or in the shop whether they are done choosing, as the game's state bubble. */
-const BUBBLE: Readonly<Record<Mark | 'ready' | 'wait', string>> = {
+const BUBBLE: Readonly<Record<Mark | 'ready' | 'wait' | 'decided' | 'draw', string>> = {
   bust: 'deco_card_game_hud_254', stood: 'deco_card_game_hud_255', twentyOne: 'deco_card_game_hud_257', ready: 'deco_card_game_hud_251', wait: 'deco_card_game_hud_252',
+  decided: 'deco_card_game_hud_251', draw: 'deco_card_game_hud_02_2',
 };
 
-function Bubble({ state, cap }: { state: Mark | 'ready' | 'wait'; cap: number }) {
+function Bubble({ state, cap }: { state: keyof typeof BUBBLE; cap: number }) {
   const { t } = useTranslation('play');
   return <span className={s.bubble} data-state={state}>
     <span className={s.bubbleShadow} aria-hidden="true" /><span className={s.bubblePlate} aria-hidden="true" /><span className={s.bubbleRim} aria-hidden="true" />
@@ -161,6 +196,7 @@ function Points({ side }: { side: SideView }) {
       {state === 'full' && <span className={s.burst} aria-hidden="true" />}
       <b aria-hidden="true">{side.points}</b>
       {side.extra > 0 && <span className={s.extra}>+{side.extra}</span>}
+      {side.gain > 0 && <span key={side.points} className={s.gain}>+{side.gain}</span>}
     </span>
     <span className={s.cap}>{t('cap', { n: side.cap })}</span>
   </span>;

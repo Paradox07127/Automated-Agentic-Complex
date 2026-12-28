@@ -200,7 +200,7 @@ class Game {
     return {
       level: 'easy', round: this.round, turn: this.turn, phase: this.phase, dealer: this.dealer,
       legal_actions: legal, max_hp: MAX_HP, hp_at_stake: hpLoss(this.round),
-      shop: null, pending: null, settle_left_s: this.settleLeft(), reveal_left_s: null, settle_shown_s: SETTLE_IN_S + SETTLE_COUNT_S, settle_count_s: SETTLE_COUNT_S,
+      shop: null, pending: null, settle_left_s: this.settleLeft(), reveal_left_s: null, decide_s: 0, settle_shown_s: SETTLE_IN_S + SETTLE_COUNT_S, settle_count_s: SETTLE_COUNT_S,
       round_winner: this.roundWinner, winner: this.winner,
       events: this.events.map((e) => ({ ...e })),
       ...this.patch,

@@ -29,6 +29,9 @@ export interface SideView extends WireSide {
   mark: Mark | null;
   /** What the settle of the last step brought. */
   goldDelta: number;
+  /** The last step was this side's draw, and the points it added. */
+  drew: boolean;
+  gain: number;
 }
 
 type Status =
@@ -56,11 +59,14 @@ const PHASE = { game_over: 'over', round_over: 'round', shop: 'shop' } as const;
 /** The key in 抽牌's place, by phase. */
 const MAIN: Partial<Record<Phase, Key>> = { none: 'start', turn: 'hit', wait: 'advance', over: 'again' };
 
-function side(game: WireGame, who: Who, phase: Phase): SideView {
+function side(game: WireGame, who: Who, phase: Phase, before: WireGame | null): SideView {
   const s = game.sides[who]!, shop = phase === 'shop';
+  const drew = game.events.some((e) => e.type === 'draw' && !e.forced && e.side === who);
   const view: SideView = {
     ...s,
     who,
+    drew,
+    gain: drew && before?.round === game.round ? Math.max(0, s.points - before.sides[who]!.points) : 0,
     fresh: Math.min(s.hand.length, game.events.filter((e) => e.type === 'draw' && e.side === who).length),
     cap: shop ? s.base_cap : s.score_cap,
     extra: shop ? s.base_extra : s.extra_points,
@@ -83,7 +89,8 @@ function statusOf({ sides: { user }, winner, round_winner }: WireGame, phase: Ph
   return user.hp_lost > 0 ? 'roundBothLost' : 'roundTie';
 }
 
-export function tableView(game: WireGame | null): TableView {
+/** `before`: the snapshot the table showed until this one. */
+export function tableView(game: WireGame | null, before: WireGame | null = null): TableView {
   const legal = game?.legal_actions ?? [];
   const revealing = game?.reveal_left_s != null;
   const phase: Phase = !game ? 'none' : game.phase !== 'play' ? PHASE[game.phase] : revealing || legal.includes('stand') ? 'turn' : 'wait';
@@ -99,9 +106,9 @@ export function tableView(game: WireGame | null): TableView {
     stand: phase === 'turn' && !revealing ? key('stand') : null,
     leave: phase !== 'none' && phase !== 'over',
     sides: game && {
-      user: side(game, 'user', phase), character: side(game, 'character', phase),
-      ...(game.sides.guest1 && { guest1: side(game, 'guest1', phase) }),
-      ...(game.sides.guest2 && { guest2: side(game, 'guest2', phase) }),
+      user: side(game, 'user', phase, before), character: side(game, 'character', phase, before),
+      ...(game.sides.guest1 && { guest1: side(game, 'guest1', phase, before) }),
+      ...(game.sides.guest2 && { guest2: side(game, 'guest2', phase, before) }),
     },
     pending: game?.pending ?? null,
   };

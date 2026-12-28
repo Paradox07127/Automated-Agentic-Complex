@@ -32,7 +32,7 @@ The difficulty sets how well the Operator and the third player play. On **Easy**
 
 Each of you has 10 Carrot points. Each round, whoever gets closest to the cap wins. The other players lose Carrot points. Players at zero are out. You can watch the rest of the game if you are out.
 
-- At the start, each of you gets 10 cards dealt from a 52-card deck. This is your deck. It is shuffled again every round. Once she sits, every player's 10 cards are shown for a few seconds and gathered again before the first draw.
+- At the start, each of you gets 10 cards dealt from a 52-card deck. This is your deck. It is shuffled again every round. Once she sits, every player's 10 cards are shown for a few seconds and gathered again before the first draw. The "?" at the top right explains the rules.
 - The point cap starts at 21. Going over it is a **Bust**, and you lose the round.
 
 | Card | Points |

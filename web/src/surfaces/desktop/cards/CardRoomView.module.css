@@ -22,7 +22,7 @@
   gap: calc(12 * var(--t));
   box-sizing: border-box;
   width: calc(1000 * var(--t));
-  padding: calc(18 * var(--t)) calc(28 * var(--t));
+  padding: calc(24 * var(--t));
   border-radius: calc(10 * var(--t));
   background: var(--plate);
 }

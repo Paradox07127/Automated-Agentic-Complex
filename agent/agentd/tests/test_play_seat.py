@@ -89,8 +89,10 @@ class SeatRouteTest(unittest.TestCase):
         self.timers.made.clear()
         game = self.call("GET", "/play/blackjack")[1]["game"]
         start = self.cards()[reveal:]
-        self.assertEqual(len(start), 2)  # the full decks, then the first cards
-        self.assertEqual({row["place"] for row in start[0]["cards"]}, {"deck_her", "deck_user"})
+        piles, cut, joined, _ = start  # the full decks, their shuffle, then the first cards
+        self.assertEqual({row["place"] for row in piles["cards"]}, {"deck_her", "deck_user"})
+        self.assertEqual({row["place"] for row in cut["cards"]}, {"deck_her", "deck_user", "cut_her", "cut_user"})
+        self.assertEqual(joined["cards"], piles["cards"])
         while game["phase"] != "game_over" or game["settle_left_s"] is not None:
             game = self.summary_ends() if game["settle_left_s"] is not None else self.step(*next_step(game))
             sent = self.cards()

@@ -1,5 +1,5 @@
 // What may be played in Dou Dizhu: the game's own list (prefab cardtypelistnode), slid in over the screen's right.
-import { useRef } from 'react';
+import { useRef, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { CardFaces } from '../../../bridge';
 import { useOverlayFocus } from '../../../ui/Dialog';
@@ -42,26 +42,43 @@ function Type({ type, faces }: { type: (typeof TYPES)[number]; faces: CardFaces 
   </div><h4>{t(`ddz.kinds.${type.kind}`)}</h4><p>{t(`ddz.how.${type.kind}`)}</p></li>;
 }
 
-export function LandlordTypes({ faces, onClose }: { faces: CardFaces | null; onClose: () => void }) {
+/** The game's sheet over the screen's right, with its title and a way to close it. */
+function Sheet({ title, onClose, children }: { title: string; onClose: () => void; children: ReactNode }) {
   const { t } = useTranslation('play');
   const ref = useRef<HTMLElement>(null);
   const trap = useOverlayFocus(ref, onClose);
-  return <section ref={ref} onKeyDown={trap} className={s.panel} role="dialog" aria-modal="true" aria-label={t('ddz.types')} data-region>
+  return <section ref={ref} onKeyDown={trap} className={s.panel} role="dialog" aria-modal="true" aria-label={title} data-region>
     <header className={s.head}>
       <Part art="137" box={[-135, -14, 696, 100]} tint="tab" /><Part box={[479, -52, 538, 20]} tint="tab" />
       <Part art="141" box={[278, 9, 138, 138]} tint="leaf" alpha={0.2} /><Part art="134" box={[134, -53, 1228, 22]} tint="green" tile={[348, 24]} />
-      <h2>{t('ddz.types')}</h2>
+      <h2>{title}</h2>
     </header>
     <button type="button" className={s.close} aria-label={t('ddz.close')} title={t('ddz.close')} onClick={onClose} />
-    <div className={s.list} tabIndex={0}>
-      <Heading>{t('ddz.rank')}</Heading>
-      <div className={s.rank}><Part art="bg_common_r8_2" box={[0, -49.5, 911, 78]} tint="grey" /><Part art="bg_common_r8_2" box={[0, -74.5, 911, 10]} alpha={0.2} />
-        <Part art="182" box={[2.6, -76.4, 732, 8]} /><Part art="183" box={[-412, -77.5, 68, 24]} /><Part art="184" box={[419, -79.5, 48, 20]} /><Part art="178" box={[0, 18.5, 908, 180]} /></div>
-      <Heading>{t('ddz.pattern')}</Heading>
-      <ul>{TYPES.map((type) => <Type key={type.kind} type={type} faces={faces} />)}</ul>
-      <Heading>{t('ddz.rules')}</Heading>
-      <div className={s.words}>{(['goal', 'follow', 'picking'] as const).map((key) => <p key={key}>{t(`ddz.${key}`)}</p>)}</div>
-    </div>
+    <div className={s.list} tabIndex={0}>{children}</div>
     <footer className={s.foot}><Part art="192" box={[0, 0, 960, 20]} alpha={0.2} tile={[776, 20]} /></footer>
   </section>;
+}
+
+/** 玩法说明 of twenty-one. */
+export function TwentyRules({ onClose }: { onClose: () => void }) {
+  const { t } = useTranslation('play');
+  return <Sheet title={t('help.title')} onClose={onClose}>
+    {(['goal', 'cards', 'turn', 'settle', 'shop'] as const).map((key) => <div key={key}>
+      <Heading>{t(`help.${key}`)}</Heading>
+      <div className={s.words}><p>{t(`help.${key}Text`)}</p></div>
+    </div>)}
+  </Sheet>;
+}
+
+export function LandlordTypes({ faces, onClose }: { faces: CardFaces | null; onClose: () => void }) {
+  const { t } = useTranslation('play');
+  return <Sheet title={t('ddz.types')} onClose={onClose}>
+    <Heading>{t('ddz.rank')}</Heading>
+    <div className={s.rank}><Part art="bg_common_r8_2" box={[0, -49.5, 911, 78]} tint="grey" /><Part art="bg_common_r8_2" box={[0, -74.5, 911, 10]} alpha={0.2} />
+      <Part art="182" box={[2.6, -76.4, 732, 8]} /><Part art="183" box={[-412, -77.5, 68, 24]} /><Part art="184" box={[419, -79.5, 48, 20]} /><Part art="178" box={[0, 18.5, 908, 180]} /></div>
+    <Heading>{t('ddz.pattern')}</Heading>
+    <ul>{TYPES.map((type) => <Type key={type.kind} type={type} faces={faces} />)}</ul>
+    <Heading>{t('ddz.rules')}</Heading>
+    <div className={s.words}>{(['goal', 'follow', 'picking'] as const).map((key) => <p key={key}>{t(`ddz.${key}`)}</p>)}</div>
+  </Sheet>;
 }

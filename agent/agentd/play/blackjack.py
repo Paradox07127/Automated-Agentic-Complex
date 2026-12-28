@@ -20,6 +20,8 @@ _HANDLERS = {trigger: {relic: on[trigger] for relic, on in relics.HANDLERS.items
 # CardGameBlackjackRoundSettleTable for two seats, as _settle_row names its columns
 SETTLE = ((1, 1, 6, 5, 3), (2, 2, 6, 5, 3), (4, 3, 6, 5, 3), (6, 3, 8, 7, 5), (7, 3, 9, 8, 6), (8, 3, 10, 9, 7))
 
+DECIDE_S = 1.2  # every choice shows as made this long before its cards move, as in the game
+
 
 class IllegalAction(ValueError):
     code = "illegal_action"
@@ -226,6 +228,7 @@ class Game:
             "pending": pending,
             "round_winner": self.round_winner,
             "winner": self.winner,
+            "decide_s": DECIDE_S if any(e["type"] == "stand" or e["type"] == "draw" and not e["forced"] for e in self._events) else 0,
             "events": [dict(e) for e in self._events],
         }
 

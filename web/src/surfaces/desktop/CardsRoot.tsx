@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, type CSSProperties } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from 'react';
 import { useTranslation } from 'react-i18next';
 import { getBridge, type CardsSeat } from '../../bridge';
 import { bridgeFailure, canReadAgain } from '../../domain/errorText';
@@ -18,6 +18,7 @@ import { useTableSeats } from './cards/useTableSeats';
 import { CardRoomView } from './cards/CardRoomView';
 import { GameKey } from './cards/art';
 import { TwentyOneTable } from './cards/TwentyOneTable';
+import { TwentyRules } from './cards/LandlordTypes';
 import { useRegions } from './hooks/useRegions';
 import { reasonText } from './reason';
 import styles from './CardsRoot.module.css';
@@ -144,16 +145,40 @@ function useLaying(game: WireGame | null): boolean {
   return wait > 0 && opened !== game;
 }
 
-function TwentyOne({ faces, missing, position, game, read, failure, helps, stale, busy, press, shop, retry, leave, run }:
+/** While `decide_s` of a new step runs, the table still shows what it showed: every choice is made, no card has moved yet. */
+function useDecided(game: WireGame | null): { shown: WireGame | null; before: WireGame | null; deciding: boolean } {
+  const [state, setState] = useState({ shown: game, before: null as WireGame | null, deciding: false });
+  const shown = useRef(game);
+  useLayoutEffect(() => {
+    const last = shown.current;
+    const show = () => {
+      // A second read of one step keeps what the table showed before the step.
+      const same = !!last && !!game && stepOf(last) === stepOf(game);
+      shown.current = game;
+      setState((s) => ({ shown: game, before: same ? s.before : last, deciding: false }));
+    };
+    if (!game?.decide_s || !last || stepOf(last) === stepOf(game)) return show();
+    setState((s) => ({ ...s, deciding: true }));
+    const timer = setTimeout(show, game.decide_s * 1000);
+    return () => clearTimeout(timer);
+  }, [game]);
+  return state;
+}
+
+const stepOf = (g: WireGame) => JSON.stringify([g.round, g.turn, g.phase, g.events]);
+
+function TwentyOne({ faces, missing, position, game: latest, read, failure, helps, stale, busy, press, shop, retry, leave, run }:
   Omit<ReturnType<typeof useTable>, 'game'> & ReturnType<typeof useCardArt> & { game: WireGame | null; position: CSSProperties | undefined }) {
   const { t } = useTranslation(['play', 'common']);
   const ref = useRef<HTMLDivElement>(null);
+  const { shown: game, before, deciding } = useDecided(latest);
+  const [helping, setHelping] = useState(false);
   const seats = useTableSeats(game?.guests);
   const settleLeft = useCountdown(game?.settle_left_s == null ? null : Math.ceil(game.settle_left_s));
   const [info, setInfo] = useState<{ who: Who; tab?: Tab | undefined } | null>(null);
   const [asking, setAsking] = useState(false);
   const laying = useLaying(game);
-  const v = tableView(game);
+  const v = tableView(game, before);
   // A game still being played is lost by leaving, so 离场 asks first.
   const leaving = asking && v.leave;
   useEffect(() => {
@@ -171,15 +196,16 @@ function TwentyOne({ faces, missing, position, game, read, failure, helps, stale
   const count = game?.settle_count_s ?? null;
   const infoSide = info && v.sides?.[info.who];
   // Under an open dialog the table and the shop take no focus and no clicks.
-  const covered = v.pending != null || infoSide != null || leaving;
+  const covered = v.pending != null || infoSide != null || leaving || helping;
   return (
     <div ref={ref} className={styles.root} style={BACKDROP_STYLE} data-surface-root="cards" data-theme="dark" data-phase={v.phase} data-status={v.status} data-art={missing ? 'missing' : undefined}>
       {!shelf && !final && !settling && (
         <section className={styles.hud} aria-label={t('aria.table')} style={position} inert={covered || undefined}>
-          <TwentyOneTable view={laying ? { ...v, main: null } : v} game={game} seats={seats} faces={faces} missing={missing} busy={busy} read={read} failure={failure}
-            retry={failure && stale ? (helps ? retry : null) : undefined} onKey={press} onLeave={() => setAsking(true)} onInfo={(who) => setInfo({ who })} />
+          <TwentyOneTable view={laying ? { ...v, main: null } : v} game={game} seats={seats} faces={faces} missing={missing} busy={busy ?? (deciding ? 'decide' : null)} deciding={deciding} read={read} failure={failure}
+            retry={failure && stale ? (helps ? retry : null) : undefined} onKey={press} onLeave={() => setAsking(true)} onInfo={(who) => setInfo({ who })} onHelp={() => setHelping(true)} />
         </section>
       )}
+      {helping && <TwentyRules onClose={() => setHelping(false)} />}
       {settling && (
         <Settle view={v} faces={faces} seats={seats} next={v.phase === 'over' ? 'over' : 'shop'} left={settleLeft} count={count} />
       )}
