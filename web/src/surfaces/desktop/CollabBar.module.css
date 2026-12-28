@@ -1,4 +1,4 @@
-/* The collaboration bar: its card at the foot of its own clear window, with room round it for the shadow and the ✕ (ROOM in the
+/* The collaboration bar: its card at the foot of its own clear window, with room round it for the ✕ (ROOM in the
    shell's panel.ts). The card is dragged by everything on it that is no control. */
 .bar {
   position: fixed;

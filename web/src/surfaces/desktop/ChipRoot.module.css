@@ -82,7 +82,7 @@
   padding: var(--ef-sp-6) 10px;
   border-radius: 10px;
   background: var(--chip-light), var(--chip-fill);
-  box-shadow: inset 0 0 0 1px var(--ef-hud-bubble-rim);
+  box-shadow: inset 0 0 0 1px var(--ef-hud-rim);
   color: var(--ef-hud-bubble-text);
   font-size: var(--ef-fs-caption);
   line-height: 18px;

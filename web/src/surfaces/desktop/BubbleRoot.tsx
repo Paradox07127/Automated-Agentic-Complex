@@ -413,7 +413,7 @@ export function BubbleRoot() {
 
   /** A result, failure or notice of the stack in the strip, until ✕ or its time puts it away. */
   const event = (id: string, text: string, ms: number | undefined, strip: Say['strip'], one?: ReactNode): Say => ({ text, ms, strip, one, onClose: () => putCard(id) });
-  const link = (label: string, onClick: () => void) => <Btn variant="link" size="sm" onClick={onClick}>{label}</Btn>;
+  const link = (label: string, onClick: () => void) => <Btn variant="secondary" size="sm" onClick={onClick}>{label}</Btn>;
   const say = ((): Say | null => {
     if (reopened)
       return { text: reopened.text, replyTo: { kind: reopened.kind, id: reopened.id }, onClose: () => setAgain(null), ms: lingerMs(reopened.text) };
@@ -422,7 +422,7 @@ export function BubbleRoot() {
       const reminders = Object.entries(due.timed_revisions ?? {});
       return {
         text: unmasked(due.title),
-        strip: { tone: 'remind', icon: 'ui_main_menu_notice_btn', word: t('bubble.kind.remind'), sub: due.body, time: formatAgo(Date.now() - due.at) },
+        strip: { tone: 'remind', icon: 'bell', word: t('bubble.kind.remind'), sub: due.body, time: formatAgo(Date.now() - due.at) },
         one: link(t('bubble.snooze15'), () => act({ type: 'snooze', reminders, minutes: 15 })),
         // It has no time of its own: it stays until 关闭. A failed complete keeps the card up, so 关闭 can be pressed again.
         onClose: () => void Promise.all(reminders.map(completeReminder)).then(
@@ -440,7 +440,7 @@ export function BubbleRoot() {
       return event(failed.id, failed.reason ? t('bubble.failed', { title: failed.title, reason: failed.reason }) : failed.title, ERROR_MS, { tone: 'error', icon: 'warn', word: t('common:status.error') },
         link(t('common:actions.viewDetails'), () => go({ page: 'tasks', sel: failed.task_id })));
     if (done && pick === `card:${done.id}`)
-      return event(done.id, done.title, DONE_MS, { tone: 'done', icon: 'narrate', word: t('common:status.completed'), sub: done.body, tag: t('bubble.new'), time: t('bubble.justNow') },
+      return event(done.id, done.title, DONE_MS, { tone: 'done', icon: 'check', word: t('common:status.completed'), sub: done.body, tag: t('bubble.new'), time: t('bubble.justNow') },
         link(t('common:actions.open'), () => go(done.task_id ? { page: 'tasks', sel: done.task_id } : { page: 'tasks' })));
     if (usage && pick === `card:${usage.id}`)
       return event(usage.id, usage.title, lingerMs(usage.title), { tone: 'warn', icon: 'info', word: t('bubble.kind.usage'), time: formatClock(usage.at) },

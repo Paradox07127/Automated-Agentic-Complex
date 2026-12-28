@@ -47,7 +47,7 @@ export function CommFace({ head, name }: { head?: string | null; name?: string }
   );
 }
 
-/** 底栏上的白线和它的小字划 */
+/** 底栏上的白线 */
 export function CommRule() {
   return <i className={styles.rule} data-stub="CommRule" aria-hidden="true" />;
 }

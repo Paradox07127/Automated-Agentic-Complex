@@ -1,5 +1,6 @@
-/* The strip in the middle of its window's foot, over the room of its shadow; hidden it is no region, so clicks pass. */
+/* The strip in the middle of its window's foot; hidden it is no region, so clicks pass. */
 .bar {
+  composes: frame from './DeskPanel.module.css';
   position: absolute;
   bottom: 10px;
   left: 50%;
@@ -10,9 +11,6 @@
   width: 460px;
   height: 58px;
   padding: 0 14px;
-  background: var(--ef-hud-panel);
-  color: var(--ef-text-1);
-  box-shadow: var(--ef-shadow-card);
   transform: translateX(-50%);
   opacity: 0;
   visibility: hidden;
@@ -37,7 +35,6 @@
 .name {
   overflow: hidden;
   font: 600 12px / 1.4 var(--ef-font-sans);
-  text-shadow: 0 1px 2px color-mix(in srgb, var(--ef-hud-band) 80%, transparent);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -49,4 +46,11 @@
   display: flex;
   align-items: center;
   gap: 8px;
+}
+
+/* The level's slider in the strip's own frame. */
+.keys [data-side] {
+  border-radius: var(--ef-r-10);
+  background: var(--glass);
+  box-shadow: var(--rim);
 }

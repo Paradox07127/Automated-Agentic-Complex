@@ -1,4 +1,4 @@
-/* The white input capsule (bg_common_r30): light face, dark ink, the kit key shadow straight down. */
+/* The white input capsule (bg_common_r30): light face, dark ink. */
 .cap {
   position: relative;
   display: flex;
@@ -16,9 +16,7 @@
   border-radius: 21px;
   background: var(--ef-paper);
   color: var(--ef-k-pp-text);
-  box-shadow:
-    0 6px 16px -6px rgb(0 0 0 / 42%),
-    0 0 0 1px color-mix(in srgb, var(--ef-k-pp-text) 22%, transparent);
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--ef-k-pp-text) 22%, transparent);
   font: var(--ef-fw-regular) var(--ef-fs-title-2) / var(--ef-lh-h2) var(--ef-font-sans);
 }
 

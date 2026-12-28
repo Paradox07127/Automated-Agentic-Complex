@@ -12,7 +12,7 @@
 .talk[data-talk='bubble'] {
   /* The fill's alpha is 气泡透明度 (BubbleRoot's --bubble-a). */
   --hb-fill: rgb(from var(--ef-hud-bubble) r g b / var(--bubble-a, 0.9));
-  --hb-rim: var(--ef-hud-bubble-rim);
+  --hb-rim: var(--ef-hud-rim);
   width: 320px;
   min-width: 120px;
   min-height: 52px;
@@ -219,7 +219,7 @@
   flex-direction: column;
   min-height: 0;
   margin: 10px 8px 0;
-  padding: 14px 5px 32px;
+  padding: 14px 5px 20px;
   overflow: hidden auto;
   overscroll-behavior: contain;
   scrollbar-width: thin;
@@ -338,7 +338,6 @@
 
 /* The game brings its end key in over 417 ms. */
 [data-talk='window'] .foot {
-  /* 36 px over the key, less on a low screen, where the words need the room. */
-  padding: clamp(12px, (var(--card-max) - 240px) * 0.2, 36px) 20px 20px;
+  padding: 12px 20px 18px;
   animation: hb-text 417ms cubic-bezier(0.333, 0, 0.667, 1) both;
 }

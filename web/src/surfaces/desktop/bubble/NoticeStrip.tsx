@@ -13,19 +13,19 @@ export type NoticeTone = 'remind' | 'done' | 'error' | 'warn';
 
 interface NoticeStripProps {
   tone: NoticeTone;
-  /** On the tile: a line icon in the kind's colour, or a game sprite in white. */
+  /** Before the word: a line icon in the kind's colour, or a game sprite in white. */
   icon: IconName | KitGlyphName;
-  /** The kind's word, under the plate. */
+  /** The kind's word, in the head. */
   word: string;
-  /** After the word: how long ago a reminder came, 刚刚 for a result. */
+  /** At the head's right: how long ago a reminder came, 刚刚 for a result. */
   time?: string | undefined;
   /** The first line, bold; three lines at most. */
   title: string;
   /** The second line, small and dimmer. */
   sub?: string | undefined;
-  /** 新 on the plate's top right. */
+  /** 新 after the word. */
   tag?: string | undefined;
-  /** Its one action (打开, 查看详情). */
+  /** Its one action (打开, 查看详情), beside the words or, where they leave no room, under them. */
   one: ReactNode;
   /** ✕, on the top right corner, on hover only; always on a due reminder, which has no time of its own. */
   close: ReactNode;
@@ -35,7 +35,7 @@ interface NoticeStripProps {
   children: ReactNode;
 }
 
-/** A system event beside her, as the game's pickup toast; dark in both themes, so it reads on any desktop. */
+/** A system event beside her, in the desktop cards' frame; dark in both themes, so it reads on any desktop. */
 export function NoticeStrip({ tone, icon: sprite, word, time, title, sub, tag, one, close, timer, children }: NoticeStripProps) {
   const ref = useRef<HTMLDivElement>(null);
   const entry = useGameClip(gameClips.toastIn, ref);
@@ -52,21 +52,23 @@ export function NoticeStrip({ tone, icon: sprite, word, time, title, sub, tag, o
   }, [entry]);
   return (
     <div ref={ref} className={styles.strip} data-strip="" data-tone={tone} data-peek="" data-open={tone === 'remind' ? '' : undefined} data-region="" data-theme="dark" role={tone === 'error' ? 'alert' : 'status'} data-g="toast">
-      <span className={styles.tile} aria-hidden="true" data-sprite={isKitGlyph(sprite) || undefined}>
-        {isKitGlyph(sprite) ? <KitGlyph name={sprite} size={31} /> : <Icon name={sprite} size={24} />}
-      </span>
-      <div className={styles.body}>
-        <p className={styles.text} data-g="text">{title}</p>
-        {sub && <p className={styles.sub}>{sub}</p>}
-        {children}
-      </div>
-      <div className={styles.foot}>
+      <div className={styles.head}>
+        <span className={styles.icon} aria-hidden="true">
+          {isKitGlyph(sprite) ? <KitGlyph name={sprite} size={20} /> : <Icon name={sprite} size={16} />}
+        </span>
         <b data-g="label">{word}</b>
+        {tag && <i className={styles.tag}>{tag}</i>}
         {time && <span className={styles.time}>{time}</span>}
+      </div>
+      <div className={styles.body}>
+        <div className={styles.words}>
+          <p className={styles.text} data-g="text">{title}</p>
+          {sub && <p className={styles.sub}>{sub}</p>}
+          {children}
+        </div>
         {one && <span className={styles.one}>{one}</span>}
       </div>
       {timer && <TimerLine timer={timer} className={styles.timer} />}
-      {tag && <i className={styles.tag}>{tag}</i>}
       {close && <div className={foot.corner}>{close}</div>}
     </div>
   );

@@ -6,5 +6,11 @@
 }
 
 .line {
+  composes: frame from './DeskPanel.module.css';
   width: 392px;
+}
+
+.root .line > * {
+  border: 0;
+  background: none;
 }

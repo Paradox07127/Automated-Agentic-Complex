@@ -272,7 +272,7 @@
   mask: url('/game-ui/kit/sns_icon_friend.png') center / 62% no-repeat;
 }
 
-/* The end line: 2 px of white, a short piece over its right end and the small print under its left. */
+/* The end line: 2 px of white and a short piece over its right end. */
 .rule {
   position: relative;
   flex: none;
@@ -289,17 +289,6 @@
   width: 11px;
   height: 2px;
   background: rgb(255 255 255 / 0.2);
-}
-
-:global(html[data-kit]) .rule::after {
-  content: '';
-  position: absolute;
-  top: 9px;
-  left: 12px;
-  width: 92px;
-  height: 8px;
-  background: url('/game-ui/kit/deco_sns_tweet_decorate_11.png') center / 100% 100% no-repeat;
-  opacity: 0.3;
 }
 
 /* The white capsule, words centred, the dark disc at its right end. */

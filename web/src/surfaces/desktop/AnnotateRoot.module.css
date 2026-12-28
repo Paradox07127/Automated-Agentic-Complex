@@ -162,7 +162,7 @@
 }
 
 .note {
-  composes: plate from '../../ui/game/HudBrief.module.css';
+  composes: frame from './DeskPanel.module.css';
   position: absolute;
   box-sizing: border-box;
   width: max-content;

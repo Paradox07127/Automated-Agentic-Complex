@@ -29,7 +29,7 @@ function Crashed({ onRetry }: { onRetry: () => void }) {
   }, []);
   return (
     <div className={styles.root}>
-      <div ref={ref} className={styles.line} data-region>
+      <div ref={ref} className={styles.line} data-region data-theme="dark">
         <ErrBar message={t('stack.crashed')} onRetry={onRetry} />
       </div>
     </div>

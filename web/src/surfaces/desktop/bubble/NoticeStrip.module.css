@@ -1,27 +1,15 @@
-/* The game's pickup toast; the root sets data-theme="dark". */
+/* A system event in the desktop cards' frame; the root sets data-theme="dark". */
 .strip {
+  composes: frame from '../DeskPanel.module.css';
   --c: var(--ef-text-2);
   position: relative;
-  display: grid;
-  grid-template-columns: 44px minmax(0, 1fr);
-  column-gap: var(--ef-sp-10);
-  align-items: center;
+  display: flex;
+  flex-direction: column;
   box-sizing: border-box;
   width: max-content;
-  min-width: 250px;
+  min-width: 264px;
   max-width: 320px;
   max-height: var(--card-max, none);
-  padding: var(--ef-sp-6) calc(var(--ef-sp-24) + var(--ef-sp-6)) var(--ef-sp-6) 0;
-  border-radius: var(--ef-r-10) 0 0 var(--ef-r-10);
-  --plate: linear-gradient(
-    90deg,
-    color-mix(in srgb, var(--ef-k-gd) 88%, transparent),
-    color-mix(in srgb, var(--ef-k-gd) 80%, transparent) calc(100% - var(--fade)),
-    transparent
-  );
-  --fade: calc(var(--ef-sp-24) + var(--ef-sp-6));
-  background: var(--plate);
-  color: var(--ef-bubble-her-text);
   font: var(--ef-fw-regular) var(--ef-fs-body) / var(--ef-lh-small) var(--ef-font-sans);
   --bubble-t1: var(--ef-hud-bubble-text);
   --bubble-t2: var(--ef-hud-bubble-text-2);
@@ -45,70 +33,65 @@
   --c: var(--ef-g-reddot);
 }
 
-@media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
-  .strip {
-    background: var(--ef-hud-solid);
-  }
+/* The kind and its time; the right end keeps clear of ✕ on the corner. */
+.head {
+  composes: head from '../DeskPanel.module.css';
+  display: flex;
+  flex: none;
+  gap: var(--ef-sp-6);
+  align-items: center;
+  min-height: 30px;
+  padding: 0 var(--ef-sp-20) 0 var(--ef-sp-12);
+  white-space: nowrap;
 }
 
-.tile {
+.head > b {
+  font-weight: var(--ef-fw-semibold);
+}
+
+.icon {
   display: grid;
+  flex: none;
   place-items: center;
-  align-self: start;
-  grid-row: span 2;
-  width: 44px;
-  height: 44px;
-  border-radius: var(--ef-r-10) 0 0 var(--ef-r-10);
-  background: var(--ef-k-bar);
+  width: 20px;
   color: var(--c);
 }
 
-/* A game sprite keeps its own white, at 70 % of the tile. */
-.tile[data-sprite] {
-  color: var(--ef-hud-ink);
+.time {
+  margin-left: auto;
+  padding-left: var(--ef-sp-12);
+  color: var(--ef-text-2);
+  font: var(--ef-fw-regular) var(--ef-fs-12h) / 1 var(--ef-font-num);
+}
+
+.tag {
+  padding: 0 var(--ef-sp-6);
+  border-radius: var(--ef-r-8);
+  background: var(--ef-accent);
+  color: var(--ef-on-accent);
+  font: var(--ef-fw-bold) var(--ef-fs-12h) / var(--ef-sp-14) var(--ef-font-sans);
+  font-style: normal;
 }
 
 .body {
   display: flex;
-  flex-direction: column;
-  min-width: 0;
-  min-height: 0;
-}
-
-/* The word, the time and the one action under the plate, from its left end, on a rule that runs past them. */
-.foot {
-  position: absolute;
-  top: 100%;
-  left: 0;
-  display: flex;
-  gap: var(--ef-sp-6);
+  flex-wrap: wrap;
+  gap: var(--ef-sp-8) var(--ef-sp-12);
   align-items: center;
-  margin: 0;
-  padding: 0 var(--ef-sp-42) 0 0;
-  --fade: var(--ef-sp-42);
-  background: var(--plate);
-  border-bottom: var(--ef-lw-hair) solid var(--ef-k-w50);
-  color: var(--ef-k-w80);
-  font: var(--ef-fw-regular) var(--ef-fs-12h) / var(--ef-lh-meta) var(--ef-font-sans);
-  white-space: nowrap;
+  min-height: 0;
+  padding: 10px 16px 12px;
+  overflow-y: auto;
+  scrollbar-width: thin;
 }
 
-.foot > b {
-  font-weight: var(--ef-fw-semibold);
-}
-
-.time {
-  font-family: var(--ef-font-num);
-}
-
-.time::before {
-  content: '·';
-  margin-right: var(--ef-sp-6);
+.words {
+  flex: 1 1 auto;
+  min-width: 0;
+  max-width: 100%;
 }
 
 /* Three lines, then it scrolls: words and paths break only where they may, never cut with an ellipsis. */
 .text {
-  flex: none;
   max-height: calc(3 * var(--ef-lh-small) * var(--ef-fs-body));
   margin: 0;
   overflow-y: auto;
@@ -120,44 +103,25 @@
   scrollbar-width: thin;
 }
 
-/* The small second line (the board's 11 px, rounded up for Chinese text). */
 .sub {
-  max-width: 220px;
   margin: 0;
   color: var(--ef-k-w70);
   font-size: var(--ef-fs-12h);
   line-height: 1.35;
 }
 
-/* 新: a small yellow capsule on the plate's top right. */
-.tag {
-  position: absolute;
-  top: var(--ef-sp-4);
-  right: calc(var(--ef-sp-24) + var(--ef-sp-4));
-  padding: 0 var(--ef-sp-6);
-  border-radius: var(--ef-r-8);
-  background: var(--ef-accent);
-  color: var(--ef-on-accent);
-  font: var(--ef-fw-bold) var(--ef-fs-12h) / var(--ef-sp-14) var(--ef-font-sans);
-  font-style: normal;
-}
-
 .one {
   display: flex;
   flex: none;
-  align-items: center;
+  margin-left: auto;
 }
 
-.one::before {
-  content: '·';
-  margin-right: var(--ef-sp-6);
-}
-
+/* On the bottom edge between the corners' arcs. */
 .timer {
   composes: timer from './TimerLine.module.css';
-  right: 0;
+  right: 10px;
   bottom: 0;
-  left: 0;
+  left: 10px;
   background: var(--c);
-  opacity: 0.5;
+  opacity: 0.7;
 }
