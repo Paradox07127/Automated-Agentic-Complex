@@ -129,6 +129,7 @@ When you change the main “Voice” switch, the background service restarts by 
 | Breeze doesn’t support this language yet | This voice style is Japanese. Switch to the GPT-SoVITS API |
 | Service unavailable, Connection lost, or Response timed out | The service you host is not running or too busy. Check the service, then click “Reconnect” |
 | Invalid token | Check the service address, enter the token again and click “Save” |
+| No voice style chosen for the GPT-SoVITS API yet | In “Voice Style” on [Operator › Voice](app:character/voice), fill in GPT Weights, SoVITS Weights and Reference Audio |
 | No voice chosen for the OpenAI-compatible API yet | Click “Choose a Voice” and enter the model and voice in “Voice Style” |
 
 **It keeps failing and gives no reason**: most likely there is not enough memory or graphics memory. Switch to the “Compact” model, or close other programs that use graphics memory.

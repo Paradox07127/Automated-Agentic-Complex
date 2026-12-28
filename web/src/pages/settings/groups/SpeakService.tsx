@@ -39,10 +39,12 @@ export function testFailureNote(reason: string | null | undefined, own: OwnFailu
 }
 
 const VOICE_FAIL = ['bad_stream', 'no_voice'] as const;
+const NO_API_VOICE = 'unsupported:no_api_voice';
 
 const voiceOwn: OwnFailure = (r) => {
   const known = VOICE_FAIL.find((x) => x === r);
   if (r === 'unsupported:no_openai_voice') return i18next.t('settingsGroups:voiceTest.noOpenaiVoice');
+  if (r === NO_API_VOICE) return i18next.t('settingsGroups:voiceTest.noApiVoice');
   if (r === 'invalid_token') return i18next.t('settingsGroups:shared.testFail.badToken');
   if (known) return i18next.t(`settingsGroups:voiceTest.${known}`);
   if (r === 'unreachable' || r === 'timeout' || r.startsWith('http_')) return null;
@@ -110,7 +112,7 @@ function VoiceTestRow({ token, pending, apiKey, saves }: { token: string; pendin
       const r = await testVoice(typed ? { token: typed } : {});
       if (r.ok) return { ok: true, text: t('voiceTest.passed', { ms: String(r.first_audio_ms) }) };
       const openai = apiKey ? openaiTestFailure(r.reason, typed !== '' || diag.voiceTokenSet, diag.voice?.reason === 'unsupported:no_openai_voice') : null;
-      return openai ? { ok: false, text: t(`voiceTest.${openai}`), note: t(`voiceTest.${openai}Note`) } : { ok: false, text: voiceTestFailure(r.reason), note: testFailureNote(r.reason, voiceOwn) };
+      return openai ? { ok: false, text: t(`voiceTest.${openai}`), note: t(`voiceTest.${openai}Note`) } : { ok: false, text: voiceTestFailure(r.reason), note: r.reason === NO_API_VOICE ? t('voiceTest.noApiVoiceNote') : testFailureNote(r.reason, voiceOwn) };
     } catch (e) {
       return { ok: false, text: e instanceof AgentdCallError && e.code === 'no_tts' ? t('voiceTest.ttsOff') : failure(e).text };
     }

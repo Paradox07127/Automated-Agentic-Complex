@@ -16,6 +16,7 @@ from api.speech import PREVIEW  # noqa: E402
 from character.binding import Bindings  # noqa: E402
 from daemon.agentd_server import AgentdServer  # noqa: E402
 from voice.providers.breeze_cpp import BreezeApiEngine, speech_fields  # noqa: E402
+from voice.providers.gsv_api import GsvApiEngine  # noqa: E402
 from voice.tuning import BREEZE_INSTRUCTIONS, EMPTY, EMPTY_BREEZE, VoiceTuning, request_fields, wav_reply  # noqa: E402
 import support  # noqa: E402
 from support import fetch, serve_in_thread, wait_for  # noqa: E402
@@ -120,6 +121,20 @@ class PreviewTest(RouteCase):
         self.assertEqual(fetch(self.server, "POST", "/voice/preview", {"character": "aster", "text": "早", "tuning": EMPTY}),
                          (200, {**dict.fromkeys(PREVIEW), "ok": False, "reason": "unsupported:no_reference"}))
         self.server.speech.engine.synthesize_clause.assert_not_called()
+
+    def test_a_preview_on_a_gpt_sovits_service_names_the_missing_voice_and_reads_each_text_in_its_own_language(self):
+        self.server.bindings = Bindings(self.state_dir, self.server.characters, lambda: "game", voice_provider="gsv_api")
+        self.server.speech = None
+        body = {"character": "aster", "tuning": EMPTY}
+        self.assertEqual(fetch(self.server, "POST", "/voice/preview", {**body, "text": "早"})[1].get("reason"), "unsupported:no_api_voice")
+        self.server.bindings.set("aster", gsv_api={"gpt_weights": "a.ckpt", "sovits_weights": "a.pth", "ref_audio_path": "a.wav",
+                                                   "prompt_text": "おはよう。", "prompt_lang": "ja"})
+        self.server.speech = support.speech_relay("http://127.0.0.1:9", 1, engine=lambda relay: GsvApiEngine(relay, None))
+        asked = []
+        with mock.patch("api.speech.engine_preview", lambda engine, request: asked.append(request.text_language) or {}):
+            for text in ("今天天气真不错。", "今日はいい天気ですね。", "Good morning to you.", "……"):
+                fetch(self.server, "POST", "/voice/preview", {**body, "text": text})
+        self.assertEqual(asked, ["zh", "ja", "en", None])
 
     def test_a_breeze_preview_follows_the_emotion_and_its_strength_and_reads_numbers_as_a_reply_does(self):
         with mock.patch("voice.voice_provider.References.has_any", return_value=True):

@@ -12,6 +12,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import support  # noqa: E402
 from support import fetch, serve_in_thread  # noqa: E402
 from daemon.agentd_server import AgentdServer  # noqa: E402
+from test_gsv_api_engine import FakeService as FakeGsv  # noqa: E402
 from test_openai_speech_engine import FakeService  # noqa: E402
 from test_speech import FakeTTS, ServiceEngine  # noqa: E402
 from voice.voice_provider import make_provider  # noqa: E402
@@ -81,3 +82,21 @@ class OpenAiRouteTest(Case):
                                                    "reason": "invalid_token"}))
                     self.assertNotIn(secret, json.dumps(reply, ensure_ascii=False) + stderr.getvalue())
         self.assertEqual(self.service.requests, [])
+
+
+class GsvApiRouteTest(Case):
+    """POST /voice/test under gsv_api before she has a voice there: no relay runs."""
+
+    def test_a_missing_voice_is_named_once_the_service_answers_and_an_address_nobody_answers_before_it(self):
+        service = self.serve(FakeGsv())
+        self.server.character, self.server.character_voice_enabled = "aster", True
+        self.server.tts_credentials = {"tts_api": Namespace(get=lambda: None)}
+        for own in (("voice_a", "zh"), None):  # her package's voice, which this service cannot use; none at all
+            for port, reason in ((service.server_port, "unsupported:no_api_voice"), (9, "unreachable")):
+                with self.subTest(own=own, port=port):
+                    bindings = Namespace(voice_provider="gsv_api", voice_url=f"http://127.0.0.1:{port}", voice=lambda c: own,
+                                         interface=lambda c, name: None)
+                    self.server.bindings, self.server.voice = bindings, make_provider(Namespace(), bindings, "aster", 1, None)
+                    self.server.speech = self.server.voice.relay()
+                    status, reply = self.request({})
+                    self.assertEqual((status, reply.get("ok"), reply.get("reason")), (200, False, reason))

@@ -4,22 +4,26 @@ import json
 import os
 import secrets
 
+from brain.language import detect, mismatch
 from character.binding import INTERFACE_FIELDS, interface_voice
 from daemon.constants import MAX_MESSAGE, say_text
 from daemon.line import Message
 from infra import plugins
 from infra.secrets import ModelError
+from voice.providers.gsv_api import GsvApiEngine
 from voice.providers.gsv_cpp import package_profile, voice_clip
 from voice.providers.openai_speech import OpenAiSpeechEngine, voices
-from voice.reasons_generated import UNSUPPORTED_NO_OPENAI_VOICE
+from voice.reasons_generated import UNSUPPORTED_NO_API_VOICE, UNSUPPORTED_NO_OPENAI_VOICE
 from voice.references import USER_ID, References
-from voice.speech import endpoint
+from voice.speech import TEXT_LANGUAGES, endpoint
 from api.views import _incomplete
 from voice.tuning import EMOTION_STRENGTH, request_fields, wav_reply
 from voice.voice_provider import ENGINE_INFO, SERVICES, EngineVoice, NoVoice, base_wire, unsupported
 from voice.voice_test import engine_preview, failed, header_token, hello, synthesized
 
 PREVIEW = ("ok", "reason", "first_audio_ms", "total_ms", "audio_ms", "rtf", "sample_rate", "pcm_base64")
+# Why a service runs no relay before she has a voice there -> the engine that checks its address all the same.
+VOICELESS = {UNSUPPORTED_NO_API_VOICE: GsvApiEngine, UNSUPPORTED_NO_OPENAI_VOICE: OpenAiSpeechEngine}
 
 
 def _release_base(server):
@@ -28,10 +32,11 @@ def _release_base(server):
         server.renew_voice()
 
 
-def clause(relay, *said, emotion=None):
-    """One clause as a reply's is asked for; said: the text, voice, language, tuning, character and package."""
+def clause(relay, *said, text_language=None, emotion=None):
+    """One clause as a reply's is asked for; said: the text, voice, language, tuning, character and package.
+    text_language: the one (zh, en, ja) the text is written in, None the voice's."""
     ids = {"session_epoch": relay.epoch, "turn_id": secrets.token_hex(6), "speech_id": secrets.token_hex(6)}
-    return relay.request_for(*said, ids=ids, emotion=emotion)
+    return relay.request_for(*said, text_language=text_language, ids=ids, emotion=emotion)
 
 
 class WithToken:
@@ -220,18 +225,19 @@ class SpeechMixin:
 
     def _voice_test(self, body):
         relay, voice = self.server.speech, self.server.voice
-        if relay is None and isinstance(voice, NoVoice) and voice.reason == UNSUPPORTED_NO_OPENAI_VOICE:
+        if relay is None and isinstance(voice, NoVoice) and voice.reason in VOICELESS:
+            bindings = self.server.bindings
             if "token" in body:
                 token = body["token"]
             else:
                 try:
-                    token = self.server.tts_credentials["tts_openai"].get()
+                    token = self.server.tts_credentials[SERVICES[bindings.voice_provider]].get()
                 except ModelError as error:
                     return self.json(200, failed(str(error)))
             if not header_token(token):
                 return self.json(200, failed("invalid_token"))
-            reached, reason = OpenAiSpeechEngine(endpoint(self.server.bindings.voice_url, token), None).health()
-            return self.json(200, failed(UNSUPPORTED_NO_OPENAI_VOICE if reached else reason))
+            reached, reason = VOICELESS[voice.reason](endpoint(bindings.voice_url, token), None).health()
+            return self.json(200, failed(voice.reason if reached else reason))
         if relay is None:
             return self.json(503, {"error": "no_tts"})
         if not self.server.character_voice_enabled:
@@ -245,7 +251,8 @@ class SpeechMixin:
         if engine.health()[1] == "base_not_ready":
             return self.json(200, failed("base_not_ready"))
         speaker, language, package = relay.voice()
-        request = clause(relay, hello(language), speaker, language, relay.tuning(), self.server.character, package)
+        request = clause(relay, hello(language), speaker, language, relay.tuning(), self.server.character, package,
+                         text_language=language)
         with self.server.voice_trial():
             result = synthesized(engine, request)
         self.json(200, result)
@@ -328,22 +335,21 @@ class SpeechMixin:
 
     def _voice_preview(self, body):
         text, bindings, cid, relay = body["text"], self.server.bindings, body["character"], self.server.speech
-        if relay is None:
-            return self.json(503, {"error": "no_tts"})
         try:
             voice, provider = bindings.voice(cid), bindings.voice_provider
         except ValueError:
             return self.json(404, {"error": "unknown_character"})
-        if voice is None:
-            return self.json(200, {**dict.fromkeys(PREVIEW), "ok": False, "reason": "no_voice"})
         reason = unsupported(bindings, cid)
+        if reason is None and relay is None:
+            return self.json(503, {"error": "no_tts"})
         if reason is None and ENGINE_INFO[provider].model == "gsv_base" \
                 and relay.engine.health()[1] == "base_not_ready":
             reason = "base_not_ready"
         if reason is not None:
             return self.json(200, {**dict.fromkeys(PREVIEW), "ok": False, "reason": reason})
+        written = TEXT_LANGUAGES[detect(text)] if mismatch(voice[1], text) else None
         request = clause(relay, text, *voice, request_fields(body["tuning"]), cid, bindings.package(cid),
-                         emotion=body.get("emotion"))
+                         text_language=written, emotion=body.get("emotion"))
         with self.server.voice_trial():
             result = engine_preview(relay.engine, request)
         self.json(200, result)

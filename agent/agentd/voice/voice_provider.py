@@ -201,10 +201,14 @@ SERVICES = {"gsv_api": "tts_api", "openai_speech": "tts_openai", "breeze_api": "
 
 def unsupported(bindings, character):
     """Why the provider cannot speak character, an UNSUPPORTED_* reason; None when it can."""
+    provider = bindings.voice_provider
+    if provider == "gsv_api" and not gsv_api.usable(bindings.interface(character, "gsv_api")):
+        return UNSUPPORTED_NO_API_VOICE
+    if provider == "openai_speech" and not openai_speech.usable(bindings.interface(character, "openai_speech")):
+        return UNSUPPORTED_NO_OPENAI_VOICE
     voice = bindings.voice(character)
     if voice is None:
         return UNSUPPORTED_NO_VOICE
-    provider = bindings.voice_provider
     info = ENGINE_INFO[provider]
     if info.model == "gsv_base" and not bindings.repository.package(character).voice_references.get(voice[1]):
         return UNSUPPORTED_NO_REFERENCE
@@ -214,10 +218,6 @@ def unsupported(bindings, character):
     if info.breeze and not References(bindings.repository, None).has_any(character, bindings.package(character),
                                                                          voice[1]):
         return UNSUPPORTED_NO_REFERENCE
-    if provider == "gsv_api" and not gsv_api.usable(bindings.interface(character, "gsv_api")):
-        return UNSUPPORTED_NO_API_VOICE
-    if provider == "openai_speech" and not openai_speech.usable(bindings.interface(character, "openai_speech")):
-        return UNSUPPORTED_NO_OPENAI_VOICE
     return None
 
 

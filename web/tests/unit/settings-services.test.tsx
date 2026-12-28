@@ -63,6 +63,7 @@ afterEach(() => {
 it.each([
   ['engine_failed:crash_loop: server_exited: 1', '语音引擎异常'], ['engine_broke', '语音引擎中断'], ['engine_not_ready', '语音引擎还没准备好，请稍后再试'],
   ['base_not_ready', '语音底模未就绪'], ['empty_stream', '未返回音频'], ['invalid_token', '令牌无效'], ['unreachable', '无法连接'], ['http_500', '服务返回状态码 500'],
+  ['unsupported:no_api_voice', '尚未填写声线'],
 ])('a voice test that fails with %s says %s', (reason, said) => expect(voiceTestFailure(reason)).toBe(said));
 
 describe('what a service record may hold', () => {

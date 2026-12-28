@@ -967,6 +967,8 @@
     "no_voice": "当前角色没有声线",
     "passed": "通过 │ 首包延迟 {{ms}} ms │ 只测了连接和合成，不会出声",
     "ttsOff": "语音合成未启用",
+    "noApiVoice": "尚未填写声线",
+    "noApiVoiceNote": "地址有回应，但当前角色还没有填写声线，所以没有试读。请在角色页「语音 › 声线」填写 GPT 权重、SoVITS 权重和参考音频，再测试",
     "noOpenaiVoice": "尚未选择音色",
     "noOpenaiVoiceNote": "这个地址的服务回应了模型列表；还没试读，所以 API Key 要等选好音色再测才算验证。点「选择音色」填写模型和音色",
     "noKey": "未保存 API Key",

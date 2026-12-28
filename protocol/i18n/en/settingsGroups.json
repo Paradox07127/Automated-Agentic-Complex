@@ -971,6 +971,8 @@
     "no_voice": "The current Operator has no voice style",
     "passed": "Passed │ First audio in {{ms}} ms │ No sound played",
     "ttsOff": "Voice synthesis isn’t enabled",
+    "noApiVoice": "No voice style set",
+    "noApiVoiceNote": "The address answered, but this Operator has no voice style there yet, so nothing was read aloud. Fill in GPT Weights, SoVITS Weights and Reference Audio under Voice › Voice Style on the Operator page, then test again",
     "noOpenaiVoice": "No voice chosen",
     "noOpenaiVoiceNote": "The service at this address answered with its model list. Nothing was read aloud, so the API Key is only checked once a voice is chosen. Click Choose a Voice to enter a model and a voice",
     "noKey": "No API Key saved",
