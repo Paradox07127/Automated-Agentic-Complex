@@ -1722,6 +1722,8 @@ class ReconnectTest(unittest.TestCase):
         fresh = opened[0]
         self.assertEqual(self.receipts(fresh), [("click", True, False)])
         self.click(fresh, s)
+        self.assertTrue(support.wait_for(lambda: fresh.resumes))
+        self.assertEqual(fresh.receipts[-1]["reason"], "no_effect_seen")
         fresh.emit(ReplyEnd(1, s.live._live.revision))
         self.assertTrue(support.wait_for(lambda: s.live._live.turn is None))
         self.assertEqual(s.dispatches, ["1"])
