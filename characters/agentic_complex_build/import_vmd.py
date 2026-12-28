@@ -10,7 +10,7 @@ import tempfile
 import wave
 
 from character import pack_rows
-from character_library import read_json, write_json, need
+from character_library import container, read_json, write_json, need
 from infra.platform import plain_path
 from . import native_library
 from .common import clip_name
@@ -173,15 +173,17 @@ KEY_TURN, KEY_MOVE = math.radians(.05), 5e-5
 
 
 def kept_keys(values, slopes, sample_rate, tolerance):
-    """The frames whose keys give values (F,C) back at every frame within tolerance (the length of the difference) on the Hermite
-    curve through them with slopes (F,C) per second: spans of 64 frames, halved where they stray."""
+    """The frames whose keys give the Hermite curve through values (F,C) with slopes (F,C) per second back within tolerance (the
+    length of the difference) at each quarter of a frame: spans of 64 frames, halved where they stray."""
     import numpy as np
-    last = len(values)-1; keep = np.unique(np.r_[0:last:64, last])
+    last = len(values)-1; keep = np.unique(np.r_[0:last:64, last]); when = np.arange(4*last+1)/4
+    def curve(keep):
+        at = np.clip(np.searchsorted(keep, when, 'right')-1, 0, len(keep)-2)
+        a, b = keep[at], keep[at+1]; h = (b-a)[:, None]/sample_rate; x = ((when-a)/(b-a))[:, None]
+        return (2*x**3-3*x**2+1)*values[a]+(x**3-2*x**2+x)*h*slopes[a]+(3*x**2-2*x**3)*values[b]+(x**3-x**2)*h*slopes[b]
+    whole = curve(np.arange(last+1))
     while True:
-        at = np.clip(np.searchsorted(keep, np.arange(last+1), 'right')-1, 0, len(keep)-2)
-        a, b = keep[at], keep[at+1]; h = (b-a)[:, None]/sample_rate; x = ((np.arange(last+1)-a)/(b-a))[:, None]
-        curve = ((2*x**3-3*x**2+1)*values[a]+(x**3-2*x**2+x)*h*slopes[a]+(3*x**2-2*x**3)*values[b]+(x**3-x**2)*h*slopes[b])
-        stray = np.maximum.reduceat(np.linalg.norm(curve-values, axis=1), keep[:-1]) > tolerance
+        stray = np.maximum.reduceat(np.linalg.norm(curve(keep)-whole, axis=1), 4*keep[:-1]) > tolerance
         middles = ((keep[:-1]+keep[1:])//2)[stray & (np.diff(keep) > 1)]
         if not len(middles): return keep
         keep = np.union1d(keep, middles)
@@ -189,7 +191,7 @@ def kept_keys(values, slopes, sample_rate, tolerance):
 
 def encode_clip(rig_doc, name, q, t, sample_rate, provenance, tangent_mode='linear'):
     """q is made sign-continuous and normalised in place; 'pchip' emits C1 monotone Hermite tangents on the keys kept_keys picks,
-    'linear' secants on every frame."""
+    in EFKEY002, 'linear' secants on every frame, in EFKEY001."""
     import numpy as np
     frames, nodes = q.shape[:2]; need(frames >= 2 and nodes == len(rig_doc['nodes']), 'invalid_bake_shape')
     need(np.isfinite(q).all() and np.isfinite(t).all(), 'nonfinite_bake')
@@ -197,7 +199,7 @@ def encode_clip(rig_doc, name, q, t, sample_rate, provenance, tangent_mode='line
     for f in range(1, frames):
         q[f] *= np.where(np.sum(q[f-1]*q[f], axis=1, keepdims=True) < 0, -1, 1)
     q /= np.linalg.norm(q, axis=-1, keepdims=True)
-    from .keys_v2 import KEY
+    from . import keys_v2
     from .mmd.morph import pchip_slopes
     times = np.arange(frames)/sample_rate
     keys = bytearray(b'EFKEY001'); curves = []
@@ -214,7 +216,7 @@ def encode_clip(rig_doc, name, q, t, sample_rate, provenance, tangent_mode='line
                 values = data[:, component]
                 ts, vs = (times[:1], values[:1]) if np.max(np.abs(values-values[0])) < 1e-8 else (times[at], values[at])
                 offset = len(keys)
-                batch = np.zeros(len(ts), dtype=KEY)
+                batch = np.zeros(len(ts), dtype=keys_v2.KEY)
                 batch['t'] = ts
                 batch['wi'] = batch['wo'] = 1/3
                 with np.errstate(over='raise'):
@@ -231,7 +233,7 @@ def encode_clip(rig_doc, name, q, t, sample_rate, provenance, tangent_mode='line
     metadata = dict(schema='metal-actor-clip-v1', name=name, length=float(times[-1]), frame_rate=sample_rate,
         loop=False, curves=curves,
         curve_provenance=dict(dict(kind='external-vmd-retargeted-linear-samples'), **provenance))
-    return metadata, bytes(keys)
+    return metadata, keys_v2.encode(bytes(keys), metadata) if tangent_mode == 'pchip' else bytes(keys)
 
 
 def append_clip(package, stage, archive_name, rig_doc, name, q, t, sample_rate, provenance, tangent_mode='linear'):
@@ -510,7 +512,7 @@ def bake_dance(package, folder, action, body, morph=None, camera=None, foot_ik=T
                     rig_package=rig_package,coordinate_boundary='MMD mirrorZ -> calibrated RH -> Unity mirrorX')
     metadata,keys=encode_clip(rig_doc,clip,q,t,FPS,provenance,tangent_mode='pchip')
     folder=Path(folder)
-    write_json(folder/'body.json',dict(metadata,keys=dict(file='body.keys'))); (folder/'body.keys').write_bytes(keys)
+    write_json(folder/'body.json',dict(metadata,keys=dict(file='body.keys'))); (folder/'body.keys').write_bytes(container.compressed_keys(keys))
     report=dict(face=None,cuts=None)
     if camera_vmd:
         from .mmd import camera as mmd_camera

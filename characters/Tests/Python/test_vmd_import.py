@@ -158,8 +158,17 @@ class VmdImportTests(unittest.TestCase):
         q[:,3]=np.stack([np.sin(angle/2),0*f,0*f,np.cos(angle/2)],1);t[:,1,1]+=.1*np.sin(f)
         meta,keys=import_vmd.encode_clip(doc,'kept',q,t,30,{},tangent_mode='pchip');(self.root/'kept.keys').write_bytes(keys)
         got=secondary_fit.sample_clip(self.root,dict(meta,keys=dict(file='kept.keys')),rest,f,list(range(len(rest))))
-        self.assertLess(len(keys),7*600*28/4)
+        self.assertLess(len(keys),7*600*10/4)
         self.assertLess(2*np.linalg.norm(got[:,3,3:7]-q[:,3],axis=1).max(),import_vmd.KEY_TURN*1.1);self.assertLess(abs(got[:,1,1]-t[:,1,1]).max(),import_vmd.KEY_MOVE*1.1)
+    def testAFrameStaysWhereTheMotionBetweenFramesNeedsIt(self):
+        from agentic_complex_build import import_vmd
+        from agentic_complex_build.mmd import morph
+        values=np.array([[0.],[.01],[.04]]);slopes=np.array([[0.],[.45],[0.]])
+        self.assertEqual(import_vmd.kept_keys(np.array([[0.],[.02],[.04]]),np.array([[0.],[0.],[0.]]),30,import_vmd.KEY_MOVE).tolist(),[0,1,2])
+        self.assertEqual(import_vmd.kept_keys(values,slopes,30,import_vmd.KEY_MOVE).tolist(),[0,1,2])
+        # Off by .046 mm halfway between frames and .064 mm a quarter past one, where a 120 Hz screen shows it.
+        values=np.array([[0.],[.25],[1.25],[3.25],[3.5]])/1000
+        self.assertIn(1,import_vmd.kept_keys(values,np.array(morph.pchip_slopes(np.arange(5)/30,values[:,0]))[:,None],30,import_vmd.KEY_MOVE))
     def testALegKeepsItsKneeWhereTheMotionHasItWhenItsFootStands(self):
         doc=authored_rig();rig=NativeRig(doc,humanoid_map(doc));sk=MmdSkeleton();path=self.root/'turned.vmd'
         for low in (-3,-.05):

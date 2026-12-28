@@ -54,6 +54,13 @@ class PackedKeysTests(unittest.TestCase):
             self.assertLess(len(package.read('a.keys')), len(written) // 2)
             self.assertEqual([keys_v2.decode(package.read(n)) for n in ('a.keys', 'b.keys')], [raw, odd])
 
+    def test_keys_of_one_slope_on_both_sides_take_ten_bytes_and_read_back_the_same(self):
+        raw, document = clip(3, 40); keys = np.frombuffer(raw, keys_v2.KEY, offset=8).copy(); keys['i'] = keys['o'] = np.arange(120, dtype='f4') % 7 - 3
+        keys[80:]['i'] = keys[80:]['o'] = 0; keys[80:]['v'] = 1
+        smooth = keys_v2.MAGIC1 + keys.tobytes(); written = keys_v2.encode(smooth, document)
+        self.assertEqual((keys_v2.decode(written), len(written)), (smooth, 40 + 3*16 + 80*10 + 40*4))
+        self.assertEqual(keys_v2.decode(written, {1}), keys_v2.MAGIC1 + keys[40:80].tobytes())
+
 
 if __name__ == '__main__':
     unittest.main()

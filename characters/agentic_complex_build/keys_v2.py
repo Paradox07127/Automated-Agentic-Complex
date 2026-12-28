@@ -7,7 +7,8 @@ EFKEY002, little endian:
     component u8, kind u8, 3 zero bytes, count u32, payload offset u32
   payload, curve-major: const -> 1 f32 (time 0); uniform -> frame_count f32 at float32(k / frame_rate);
     sparse -> u16 frame[count] + f32[count]; explicit -> f32 time[count] + f32[count]; kinds 4-6 are kinds 1-3 followed by
-    f32 tangent[count-1], the EFKEY001 tangents of each segment, which else are its slope
+    f32 tangent[count-1], the EFKEY001 tangents of each segment, which else are its slope; smooth -> sparse followed by
+    f32 tangent[count], the tangent of each key on both its sides
 
 The bytes of a codec 1 payload stand by their place in a 4-byte word, all first bytes before all second ones; container.write makes it.
 """
@@ -26,6 +27,7 @@ ENTRY_DTYPE = np.dtype([('node', '<u2'), ('attribute', 'u1'), ('component', 'u1'
 ATTRIBUTES = ('position', 'rotation', 'scale')
 CONST, UNIFORM, SPARSE, EXPLICIT = range(4)
 TANGENTS = 3
+SMOOTH = 7
 
 
 def _slopes(t, v):
@@ -65,6 +67,11 @@ def encode(efkey001, clip):
         t, v = k['t'], k['v']
         need(np.all(np.isfinite(t)) and np.all(np.isfinite(v)) and np.all(np.diff(t.astype(np.float64)) > 0)
               and not np.any(np.isnan(k['i'])) and not np.any(np.isnan(k['o'])), name+': malformed keys')
+        frames = np.rint(t.astype(np.float64)*fr).astype(np.int64)
+        on_grid = bool(frames[0] >= 0 and np.array_equal(_bits((frames/fr).astype(np.float32)), _bits(t)))
+        if count > 1 and on_grid and frames[-1] <= 0xffff and _bits(k['i']).any() and np.array_equal(_bits(k['i']), _bits(k['o'])):
+            rows.append((c, t, v, frames, on_grid, k['o'], True))
+            continue
         need(_bits(k['i'][:1])[0] == 0 and _bits(k['o'][-1:])[0] == 0, name+': end tangents are not zero')
         tangents = None
         if count > 1:
@@ -76,16 +83,16 @@ def encode(efkey001, clip):
                 # In and out tangents differ per segment: only the recomputed slope fits, so accept it within 1 ulp.
                 need(max(np.abs(_ordered(s)-_ordered(x)).max() for x in (k['i'][1:], k['o'][:-1])) <= 1,
                       name+': tangents are neither the linear slopes nor one per segment')
-        frames = np.rint(t.astype(np.float64)*fr).astype(np.int64)
-        on_grid = bool(frames[0] >= 0 and np.array_equal(_bits((frames/fr).astype(np.float32)), _bits(t)))
-        rows.append((c, t, v, frames, on_grid, tangents))
+        rows.append((c, t, v, frames, on_grid, tangents, False))
     need(offset == len(efkey001), 'key payload has bytes outside the curve table')
-    frame_count = max([int(f[-1])+1 for _, t, _, f, grid, _ in rows if grid and len(t) > 1], default=0)
+    frame_count = max([int(f[-1])+1 for _, t, _, f, grid, _, _ in rows if grid and len(t) > 1], default=0)
     table, payload = [], []
     size = 0
-    for c, t, v, frames, on_grid, tangents in rows:
+    for c, t, v, frames, on_grid, tangents, smooth in rows:
         count = len(t)
-        if count == 1 and _bits(t)[0] == 0:
+        if smooth:
+            kind, data = SPARSE, [frames.astype('<u2').tobytes(), v.tobytes()]
+        elif count == 1 and _bits(t)[0] == 0:
             kind, data = CONST, [v.tobytes()]
         elif count > 1 and on_grid and count == frame_count and np.array_equal(frames, np.arange(count)):
             kind, data = UNIFORM, [v.tobytes()]
@@ -94,7 +101,7 @@ def encode(efkey001, clip):
         else:
             kind, data = EXPLICIT, [t.tobytes(), v.tobytes()]
         if tangents is not None:
-            kind, data = kind+TANGENTS, data+[tangents.tobytes()]
+            kind, data = SMOOTH if smooth else kind+TANGENTS, data+[tangents.tobytes()]
         table.append(ENTRY.pack(c['node'], ATTRIBUTES.index(c['attribute']), c['component'], kind, count, size))
         payload += data
         size += sum(len(d) for d in data)
@@ -126,15 +133,20 @@ def parts(efkey002):
     return header, efkey002[HEADER.size:end], payload
 
 
+def layouts(kind):
+    """How each curve stores its times: CONST, UNIFORM, SPARSE or EXPLICIT."""
+    return np.where(kind == SMOOTH, SPARSE, np.where(kind > EXPLICIT, kind-TANGENTS, kind))
+
+
 def unpacked(raw):
     """Header, checked curve table, payload, and byte offsets of each curve's values and end."""
     header, table, payload = parts(raw); frame_count, count, raw_bytes = header[2], header[5], header[6]
     table = np.frombuffer(table, ENTRY_DTYPE)
     kind, n, offset = table['kind'].astype(np.int64), table['count'].astype(np.int64), table['offset'].astype(np.int64)
-    layout = np.where(kind > EXPLICIT, kind-TANGENTS, kind)
+    layout = layouts(kind)
     tangents = offset+n*(4+2*np.maximum(layout-1, 0))
-    size = tangents+np.where(kind > EXPLICIT, 4*(n-1), 0)
-    need(np.all((offset == np.concatenate([[0], size[:-1]])) & (kind <= EXPLICIT+TANGENTS) & (n > 0)
+    size = tangents+np.where(kind == SMOOTH, 4*n, np.where(kind > EXPLICIT, 4*(n-1), 0))
+    need(np.all((offset == np.concatenate([[0], size[:-1]])) & (kind <= SMOOTH) & (n > 0)
                  & ((kind != CONST) | (n == 1)) & ((layout != UNIFORM) | (n == frame_count)) & ((kind <= EXPLICIT) | (n > 1))),
           'invalid curve table entry')
     need((size[-1] if count else 0) == raw_bytes, 'payload has bytes outside the curve table')
@@ -152,7 +164,7 @@ def key_array(header, table, payload, values):
     first = np.cumsum(n)-n
     curve = np.repeat(np.arange(len(n)), n); k = np.arange(len(curve))-first[curve]
     words, data = np.frombuffer(payload, '<u2'), floats(payload)
-    layout = np.where(kind > EXPLICIT, kind-TANGENTS, kind)[curve]
+    layout = layouts(kind)[curve]
     t = (k/rate).astype(np.float32)
     sparse, explicit = layout == SPARSE, layout == EXPLICIT
     at = table['offset'].astype(np.intp)//2
@@ -168,6 +180,8 @@ def key_array(header, table, payload, values):
     j = seg[stored]; c = curve[j]
     slope[stored] = data[values[c]//2+2*(n[c]+k[j])]
     keys['o'][seg], keys['i'][seg+1] = slope, slope
+    j = np.flatnonzero(kind[curve] == SMOOTH); c = curve[j]
+    keys['i'][j] = keys['o'][j] = data[values[c]//2+2*(n[c]+k[j])]
     return keys
 
 

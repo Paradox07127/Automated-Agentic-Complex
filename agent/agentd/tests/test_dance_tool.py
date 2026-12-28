@@ -110,7 +110,7 @@ class DanceToolTests(unittest.TestCase):
         self.assertEqual({key: dance[key] for key in ("action", "clip", "length", "face", "camera", "music", "stance_start", "stance_end")},
                          dict(action="mmd_slow", clip="imported_vmd_slow", length=1, face=False, camera=False, music=True, stance_start="stand", stance_end="stand"))
         body = json.loads((folder / "body.json").read_text(encoding="utf-8"))
-        self.assertEqual((body["name"], body["length"], (folder / "body.keys").read_bytes()[:8]), ("imported_vmd_slow", 1, b"EFKEY001"))
+        self.assertEqual((body["name"], body["length"], (folder / "body.keys").read_bytes()[:8]), ("imported_vmd_slow", 1, b"EFKEY002"))
         self.assertTrue((folder.parent / "music.wav").is_file())
         made = (folder / "body.keys").stat().st_ino
         self.assertEqual((self.bake(song["id"]), (folder / "body.keys").stat().st_ino), (folder, made))
