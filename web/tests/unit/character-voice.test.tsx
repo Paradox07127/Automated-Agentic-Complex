@@ -106,6 +106,20 @@ describe('Breeze without its model', () => {
   });
 });
 
+describe('声音输出设备', () => {
+  const devices = [['default', 'Default - Speakers (Built-in)'], ['a1', 'Speakers (Built-in)'], ['b2', 'AirPods Pro (Bluetooth)']]
+    .map(([deviceId, label]) => ({ kind: 'audiooutput', deviceId, label }));
+
+  it.each([['the chosen one', 'AirPodsPro-output', 'b2'], ['the system default once the chosen one is unplugged', 'gone', '']])('a preview plays on %s', async (_, soundOutput, sink) => {
+    vi.stubGlobal('navigator', Object.assign(Object.create(navigator), { mediaDevices: { enumerateDevices: async () => devices } }));
+    await open({ saved: { soundOutput } });
+    await screen.findByRole('list', { name: '语音记录' });
+    await click(line('早安'));
+    await waitFor(() => expect(played).toHaveLength(1));
+    expect(played[0]!.sinkId).toBe(sink);
+  });
+});
+
 describe('声线 saves as it changes', () => {
   it('stores a loudness change at once when the pane closes, the slider still settling', async () => {
     await open({ tab: 'cfg' });

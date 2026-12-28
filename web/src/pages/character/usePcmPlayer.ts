@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { playOnSpeaker } from '../../data/speaker';
 import { toBuffer } from '../../domain/pcm';
 
 /** One clip at a time: `at` is the playing clip's id; its progress, 0 to 1, goes to `--p` on `bar`, so a frame draws nothing else. */
@@ -9,7 +10,10 @@ export function usePcmPlayer() {
   const closed = useRef(false);
   const [at, setAt] = useState<string | null>(null);
   const bar = useRef<HTMLElement>(null);
+  // Only the newest play starts once its speaker is set.
+  const asked = useRef(0);
   const halt = useCallback(() => {
+    asked.current++;
     const n = now.current;
     if (!n) return;
     now.current = null;
@@ -38,7 +42,7 @@ export function usePcmPlayer() {
       src.connect(amp);
       amp.connect(audio.destination);
       const mine = { src, frame: 0 };
-      const t0 = audio.currentTime;
+      let t0 = 0;
       const tick = () => {
         if (now.current !== mine) return;
         bar.current?.style.setProperty('--p', String(Math.min(1, (audio.currentTime - t0) / buf.duration)));
@@ -51,10 +55,15 @@ export function usePcmPlayer() {
         setAt(null);
         void audio.suspend();
       };
-      now.current = mine;
-      src.start();
-      setAt(id);
-      mine.frame = requestAnimationFrame(tick);
+      const n = asked.current;
+      void playOnSpeaker(audio).catch((e) => console.error('setting the speaker failed', e)).then(() => {
+        if (n !== asked.current) return;
+        now.current = mine;
+        t0 = audio.currentTime;
+        src.start();
+        setAt(id);
+        mine.frame = requestAnimationFrame(tick);
+      });
     },
     [halt],
   );

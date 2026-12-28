@@ -3,6 +3,7 @@ import { getBridge } from '../bridge';
 import { previewVoice, readBreezeVoice, readCharacterVoice, readVoiceBinding } from '../bridge/agentd';
 import type { DesktopPresenceResponse } from '../bridge/agentd-routes.generated';
 import { CAPABILITIES_QUERY } from '../data/capabilities';
+import { playOnSpeaker } from '../data/speaker';
 import { speechGain, toBuffer } from '../domain/pcm';
 import type { WireCharacterVoice } from '../domain/wire';
 import { language } from '../i18n';
@@ -81,6 +82,8 @@ export async function narrator(client: QueryClient, character: string, volume: n
           if (!clip || n !== asked) return;
           const audio = (ctx ??= new AudioContext());
           if (audio.state === 'suspended') void audio.resume();
+          await playOnSpeaker(audio).catch((e) => console.error('setting the speaker failed', e));
+          if (n !== asked) return;
           const s = audio.createBufferSource();
           s.buffer = toBuffer(audio, clip.pcm, clip.rate);
           const amp = audio.createGain();
