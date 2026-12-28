@@ -92,7 +92,6 @@
     "ended": "Resizing has ended"
   },
   "pose": {
-    "notSaved": "The pose changed, but the lock setting couldn’t be saved. Please try again.",
     "titles": {
       "stand": "Stand",
       "akimbo": "Hands on Hips",

@@ -13,6 +13,7 @@ from motion.performer import Performer
 from motion.settings import MotionSettings
 
 ROWS = [
+    {"id": "chair", "name": "坐着", "section": "idle", "pose": "sit", "command": "seat", "duration": 12},
     {"id": "wave", "name": "Wave", "section": "talk", "clips": ["a"], "gestures": ["wave"]},
     {"id": "wave_long", "name": "Wave", "section": "talk", "clips": ["b"]},
     {"id": "nod", "name": "Nod", "section": "react", "clips": ["b"], "gestures": ["nod"]},
@@ -52,6 +53,14 @@ class MotionNamesTest(integration.IntegrationFixture):
                 [[(name, length)]] = self.parsed(f"[intent:greet][motion:{text}|{seconds}]你好。")
                 self.server.motion.gesture([(name, length)], 0, "trace-1")
                 self.assertEqual(self.offered, [played] if played else [])
+
+    def test_a_plain_sit_marker_uses_the_seat_instead_of_a_seated_gesture(self):
+        sent = []
+        self.server.motion.offer = lambda spec: (sent.append(spec) or True, None)
+        for name in ("sits down", "坐着"):
+            [parts] = self.parsed(f"[motion:{name}|6]")
+            self.server.motion.gesture(parts, 0, "trace-1", asked=True)
+        self.assertEqual([spec["type"] for spec in sent], ["sit", "sit"])
 
     def parsed(self, reply):
         stream = MarkerStream()

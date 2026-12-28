@@ -1016,6 +1016,9 @@ class Director:
             if behavior["type"] not in RENEWED or behavior["expires_at_ms"] - now * 1000 > RENEW * 1000 \
                     or record.get("exiting"):
                 continue
+            # An agent's seat has a fixed end, even while she speaks or attends a session.
+            if behavior["type"] == "sit" and behavior["trigger"]["source"] == "agent":
+                continue
             if (_key(spec) in keys or seat and behavior["type"] == "sit") \
                     and not self.port.busy_on(behavior["type"], behavior["target"], _key(spec)):
                 admitted, _, renewal = self.port.submit(spec, s, now, renews=record)

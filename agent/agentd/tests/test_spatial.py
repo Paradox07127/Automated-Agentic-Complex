@@ -939,13 +939,33 @@ class BodyHolderTest(SpatialCase):
         self.run_clock(0)
         self.assertEqual([m["clip"] for m in self.performs()], [{"id": "base_loop"}])
 
+    def test_a_named_action_waits_for_a_pose_then_plays_its_entry_loop_and_exit(self):
+        root = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, root)
+        pack = think_pack(root)
+        act = perform(self.generation)
+        edit(pack, "animation/actions.json", lambda d: d["actions"].append(
+            {"id": act["action"]["id"], "clips": ["think1_start"]}))
+        self.wear(MotionChooser(pack))
+        self.body("pose", ["user_plays"])
+        self.spatial.motion_state({"behavior_id": None, "origin": "user", "clip": "wave",
+                                   "phase": "started", "resting": True, "busy": False})
+        self.assertEqual(self.spatial.offer(act), (True, None))
+        self.step(2)
+        self.assertEqual(self.performs(), [])
+        self.body(None)
+        self.run_clock(5)
+        self.assertEqual([c for _, c in self.figure.shown if c.startswith("think1")], list(HELD_THINK))
+        self.assertEqual(self.receipts(act["behavior_id"])[-1], ("completed", None))
+        self.assertValid()
+
     def test_while_something_else_has_her_body_nothing_of_hers_is_on_it_and_all_goes_on_once_that_ends(self):
         def played():
             self.spatial.user_play(True)
             self.body("user")
             self.spatial.motion_state({"behavior_id": None, "origin": "user", "clip": "wave", "phase": "started", "resting": False, "busy": True})
         free = lambda: self.body(None)  # noqa: E731
-        for name, take, end in (("drag", lambda: self.body("drag", ["dragging"]), free), ("pose", lambda: self.body("pose"), free),
+        for name, take, end in (("drag", lambda: self.body("drag", ["dragging"]), free),
                                 ("her own reaction", lambda: self.body("local"), free), ("the user's play", played, free),
                                 ("a play asked for", lambda: self.spatial.user_play(True), lambda: self.spatial.user_play(False)),
                                 ("the card table", lambda: self.spatial.table({"deal"}), lambda: self.spatial.table(None)),

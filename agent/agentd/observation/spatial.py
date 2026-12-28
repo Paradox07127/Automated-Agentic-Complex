@@ -74,7 +74,8 @@ def _own_side(screen_right, facing_yaw):
 
 
 def _holds_body(spec):
-    return spec["type"] not in IN_PLACE and bool(set(spec["channels"]) & set(BODY)) and "clip" not in spec
+    return spec["type"] not in IN_PLACE and bool(set(spec["channels"]) & set(BODY)) and (
+        "clip" not in spec or spec["trigger"]["source"] == "agent")
 
 
 def _unsupported_key(kind, target, asked=None):
@@ -295,10 +296,10 @@ class Spatial:
 
     def _defer(self, spec, now, seat=None):
         """Under the lock. A walk takes the place of all that waits, a perform that of the performs."""
-        walk = spec["type"] != "perform"
-        dropped = [d for d in self._deferred if walk or d[0]["type"] == "perform"]
+        walk = spec["type"] == "short_walk"
+        dropped = [d for d in self._deferred if walk or d[0]["type"] != "short_walk"]
         self._deferred = [d for d in self._deferred if d not in dropped]
-        longer = bool(self._deferred) or seat is not None and not seat.get("leaving") \
+        longer = self.body_state.holder == "pose" or bool(self._deferred) or seat is not None and not seat.get("leaving") \
             or any(_model_walk(r["spec"]) for r in self.active.values())
         self._deferred.append((spec, now, None if self._deferred else seat,
                                spec["expires_at_ms"] + ASKED_WAIT_MAX * 1000 * longer))
@@ -572,6 +573,8 @@ class Spatial:
                 return False, "unsupported"
             if self.forbidden(kind, target):
                 return False, "switch_off"
+            if self._waiting_for_pose(spec):
+                return False, "busy"
             if self._user_plays() and (_holds_body(spec) or self.dancing()):
                 return False, "user_play"
             if self._table is not None and not self._table_own(spec):
@@ -626,6 +629,8 @@ class Spatial:
             return record["phase"] == "running" or _model_walk(spec)
         if _waits(spec) and "running_at" not in record:
             return True
+        if spec["trigger"]["source"] == "agent" and self._steps(record):
+            return True
         if not spec.get("chosen") or spec.get("loop") or self.chooser is None:
             return False
         steps = self._steps(record)
@@ -636,6 +641,15 @@ class Spatial:
         s = self.observe()
         with self._lock:
             now = self.clock()
+            if self.chooser is not None and "action" in spec and spec["trigger"]["source"] == "agent" and self._table is None:
+                chain = self.chooser.action_chain(spec["action"]["id"])
+                if chain:
+                    clip, length = chain
+                    if len(clip["chain"]) > c1.CHAIN_MAX:
+                        return False, "unsupported"
+                    spec = {**spec, "clip": clip, "layer": "base",
+                            "expires_at_ms": int((now + length + ONE_SHOT_WAIT) * 1000)}
+                    del spec["action"]
             refused = self.admit(spec, s, now)[1]
             if spec.get("asked") and (refused in (None, "posture") or refused == "busy" and self._held_off(spec)):
                 seat = self._deferred[0][2] if self._rising() else self.director.leavable(later=True)
@@ -666,7 +680,12 @@ class Spatial:
             stage["within"] = STAY_WITHIN
         return stage
 
+    def _waiting_for_pose(self, spec):
+        return self.body_state.holder == "pose" and spec["trigger"]["source"] == "agent" and _holds_body(spec)
+
     def _held_off(self, spec):
+        if self._waiting_for_pose(spec):
+            return True
         return spec["priority"] <= 1 and any(self._committed(r) and c1.contends(r["behavior"], spec)
                                              and set(spec["channels"]) & set(r["behavior"]["channels"])
                                              for r in self.active.values())
@@ -1000,14 +1019,16 @@ class Spatial:
                 self._publish_reactions()
             if state["user_dances"] and not danced:
                 self._cancel_each(lambda r: True, "replaced", "user_play")
-            if state["holder"] == "user":
+            if state["holder"] in ("user", "pose"):
                 self._user_play = False
-            elif state["holder"] != "drag" and (before == "user" or self._user_clip is not None or danced and not state["user_dances"]):
+            elif state["holder"] != "drag" and (before in ("user", "pose") or self._user_clip is not None or danced and not state["user_dances"]):
                 self._user_play_over()
             if before == "drag" and state["holder"] != "drag":
                 self.director.dropped(self.clock())
             if taken and not self._taken_from_chooser():
                 self._came_free()
+                if before == "pose" and self._deferred and self._seen is not None:
+                    self._flush_deferred(self._seen, self.clock())
             if self._blocked("dragging") and self._rising():  # holder "drag" is also her fall off a window's top
                 self._drop_deferred("user_drag")
             self._motion_wake.set()

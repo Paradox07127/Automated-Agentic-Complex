@@ -161,6 +161,9 @@ def render_persona(card, motion=False, motion_phrases=None, language=None, embod
         listed = [act for act in ACTS if act not in (motion_phrases or ())]
         motion_rule = "\n" + MOTION_RULE.format(MOTION_WORDS[motion_english]) + (MOTION_PHRASES.format("; ".join(motion_phrases)) if motion_phrases else "") \
             + MOTION_ACTS.format("; ".join(listed)) + MOTION_OWN
+    if motion and "sits down" in (motion_phrases or ()):
+        motion_rule += (" When asked simply to sit down, use the exact motion phrase 'sits down' on its own. "
+                        "A motion is a request. Avoid claiming it has already happened.")
     body = {
         "identity": card["identity"], "personality": card["personality"], "relationship": card["relationship"],
         "knowledge": f"Knows: {card['knowledge']['knows']}\nDoes not know: {card['knowledge']['does_not_know']}",

@@ -17,8 +17,8 @@ Outfits marked "MOD" are appearance mods you imported, and those marked "Your ow
 
 ## Draw, put away or hide the weapon
 
-1. Right-click her to open the [Quick Wheel](../her/wheel.en.md), open "Motions › Poses" and choose "Draw Weapon". She keeps it in hand.
-2. To put it away, choose "Put Weapon Away" in the same place.
+1. Right-click her to open the [Quick Wheel](../her/wheel.en.md), open "Motions › Poses" and choose "Draw Weapon". She puts it away when the motion ends.
+2. To put it away sooner, choose "Put Weapon Away" in the same place.
 
 While you play a game or she is working, she sometimes draws it on her own and stands guard for a while.
 

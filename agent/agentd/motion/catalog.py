@@ -40,8 +40,14 @@ def playable(package_root):
     lengths = {clip["name"]: clip["length"] for clip in clips}
     found = []
     for action in actions:
+        # The plain seat is a posture command. Its enter, loop and exit belong to the seat executor.
+        if action.get("unavailable_reason"):
+            continue
+        if action.get("command") == "seat" and action.get("pose") == "sit" and action.get("duration"):
+            found.append(({**action, "gestures": ["sit"]}, action["duration"]))
+            continue
         names = action.get("clips") or []
-        if action.get("section") not in SECTIONS or action.get("command") or action.get("unavailable_reason") \
+        if action.get("section") not in SECTIONS or action.get("command") \
                 or not names or any(name not in lengths for name in names):
             continue
         length = action.get("duration") or sum(lengths[name] for name in names)
@@ -73,10 +79,11 @@ def named(prompt, seconds, found):
         if members:
             length, action_id = min(members, key=lambda member: abs(member[0] - seconds))
             return action_id, group["group"], length
-    called = [(length, action["id"]) for action, length in found if action.get("name") and prompt_key(action["name"]) == key]
+    called = [(length, action["id"], action.get("command")) for action, length in found
+              if action.get("name") and prompt_key(action["name"]) == key]
     if called:
-        length, action_id = min(called, key=lambda member: abs(member[0] - seconds))
-        return action_id, "named", length
+        length, action_id, command = min(called, key=lambda member: abs(member[0] - seconds))
+        return action_id, "sit" if command == "seat" else "named", length
     return None
 
 

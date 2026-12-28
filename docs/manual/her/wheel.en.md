@@ -28,6 +28,8 @@ Counting clockwise from the top:
 | 7 | Give Gift | Plays her gift-receiving motion, then she says a line. Grey when the Operator has no such motion |
 | 8 | Play › | Motion Generation, Video Motion Capture, Cards and Collaborate, each only when on, then **More Features**. While you collaborate this slot is **Stop collaborating** |
 
+She performs a pose from "Motions › Poses" once. For example, if you ask her to sit, she sits for a while and then gets up. A motion you request in chat can follow the pose.
+
 ## Choosing Do Not Disturb
 
 | Option | What she does |

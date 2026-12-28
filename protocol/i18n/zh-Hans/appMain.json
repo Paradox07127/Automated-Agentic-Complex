@@ -92,7 +92,6 @@
     "ended": "调整大小已结束"
   },
   "pose": {
-    "notSaved": "姿态已生效，但锁定设置未能保存，请重试",
     "titles": {
       "stand": "站",
       "akimbo": "叉腰",

@@ -170,13 +170,17 @@ class PerformerTest(MotionCase):
 
     def test_success_publishes_one_perform_and_serves_its_files(self):
         performer, offered = self.performer(), []
+        self.server.spatial.body_report(dict(BODY, rev=2, holder="pose", blocks=["user_plays"]))
         offer = performer.offer
         performer.offer = lambda spec: offered.append(spec) or offer(spec)
         performer.start([("waves her right hand happily", 3.0)], 4, "trace-1", True, True)
         self.assertTrue(wait_for(lambda: self.traced))
         self.assertEqual(self.traced[0][:2], ("motion.published", "trace-1"))
         self.assertEqual(self.client.calls, [(SERVICE_URL, "service-secret", [("A person waves her right hand happily.", 3.0)])])
-        [behavior] = self.behaviors()
+        self.assertEqual(self.behaviors(), [])
+        self.server.spatial.body_report(dict(BODY, rev=3))
+        self.server.spatial.poll()
+        [behavior] = [b for b in self.behaviors() if "motion" in b]
         self.assertEqual(c1_files.check_message(behavior), [])
         self.assertEqual((behavior["type"], behavior["trigger"]["source"], behavior["turn_generation"],
                           behavior["trace_id"]), ("perform", "agent", 4, "trace-1"))

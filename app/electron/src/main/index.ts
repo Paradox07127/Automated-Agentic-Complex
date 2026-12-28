@@ -1680,7 +1680,7 @@ function startDesktop(): void {
       adjustCamera: () => { camera.camera.begin(); },
       quit: () => app.quit(),
       stopPlay: () => play.stop((m) => hostLink.send(m) ?? false, hostLink.capabilities ?? []),
-      pose: (id: string | null) => camera.poses.set(id, id !== null && camera.poses.locked),
+      pose: (id: string | null) => camera.poses.set(id),
     },
     playSound: () => playAlert(() => shell.beep()),
     openMain: openMainAt,

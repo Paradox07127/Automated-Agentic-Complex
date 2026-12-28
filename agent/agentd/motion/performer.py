@@ -27,7 +27,7 @@ from infra.service_http import ServiceError
 from motion import catalog, stage as stages
 from motion.catalog import prompt_key
 from motion.provider import HttpMotionProvider
-from character.director import ONE_SHOT_WAIT
+from character.director import ONE_SHOT_WAIT, POSTURE, _spec
 from traces.trace_store import new_trace_id
 from voice.providers.local_proc import READY
 
@@ -246,8 +246,14 @@ class Performer:
                      if entry["action"] == action_id), None)
         row = self._row(made)[1] if made else None
         walks = row is not None and row.get("path") is not None
-        kind, payload = ("motion", _library_motion(package, row)) if walks else ("action", {"id": action_id, "length_s": length_s})
-        spec = _perform_spec("b-ga-" + secrets.token_hex(8), kind, payload, generation, trace_id, asked=asked)
+        behavior_id = "b-ga-" + secrets.token_hex(8)
+        if group == "sit":
+            spec = _spec("sit", None, "agent", None, PRIORITY, POSTURE, ("user_drag",), length_s)
+            spec.update(behavior_id=behavior_id, trace_id=trace_id, turn_generation=generation, asked=asked,
+                        expires_at_ms=int((time.time() + length_s) * 1000))
+        else:
+            kind, payload = ("motion", _library_motion(package, row)) if walks else ("action", {"id": action_id, "length_s": length_s})
+            spec = _perform_spec(behavior_id, kind, payload, generation, trace_id, asked=asked)
 
         def receipt(phase, reason):
             if phase == "rejected":

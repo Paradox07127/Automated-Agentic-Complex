@@ -1186,6 +1186,23 @@ class MotionChooser:
         return self._fitted([], steps, out, why=pool, kind=play.kind, clip=clip, pool=pool, hold=hold, lands=play.lands,
                             detour=detour, **fields)
 
+    def action_chain(self, action_id):
+        """One complete pass of a named action, including its exit. The renderer plays a bare action's first clip only."""
+        pack = self.pack
+        clips = next((row.get("clips") for row in pack.actions if row["id"] == action_id), None)
+        if not clips or clips[0] not in pack.lengths:
+            return None
+        steps, _, _ = self._steps(clips[0])
+        if len(steps) < 2:
+            return None
+        clip = {"id": steps[0], "chain": steps[1:]}
+        # Unbounded holds last one cycle here. Keep authored timings, including the user's chain edits.
+        times = {c: pack.goes_on_at(c) or pack.lengths[c] for c in steps}
+        loops = {c: times[c] for c in steps if pack.loop(c)}
+        if loops:
+            clip["hold_s"] = loops
+        return clip, sum(times.values())
+
     def _steps(self, clip):
         """(the clips a renderer can play as one chain from clip, the loop it holds or None, the base loop it ends at or None)"""
         p, steps = self.pack, []
