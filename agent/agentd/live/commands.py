@@ -7,8 +7,8 @@ from live.desktop import EFFECTS
 from tool_gateway.computer_use import KEYS, MODIFIERS, MAX_SCROLL, MAX_TEXT_BYTES
 
 # Newlines in a string are JSON escapes. Never interpret screen text, a partial line or speech as instructions.
-ACTIONS = frozenset(("click", "double", "right", "scroll", "drag", "fill", "insert", "key", "format"))
-LASTING = frozenset(("click", "double", "key", "drag"))  # end in one of EFFECTS
+ACTIONS = frozenset(("click", "double", "right", "scroll", "drag", "fill", "insert", "type", "key", "format"))
+LASTING = frozenset(("click", "double", "key", "type", "drag"))  # end in one of EFFECTS
 SHAPES = frozenset(("box", "ring", "arrow", "line", "arc", "path", "ink", "highlight", "label", "hand", "note", "sketch"))
 MAX_LINES = 64
 MAX_LINE = 8192
@@ -48,7 +48,7 @@ did not name when it is needed to get there, such as closing a popup that is in 
 Ask with ["say","question"] only when you cannot tell what the user wants.
 Do what the user said not to do in no case. The local client asks the user before a step that cannot be taken back
 (send, pay, delete, grant access) and that they did not ask for: do not ask about it yourself, and never avoid the card.
-Every click, double, key and drag line ends in what that step does in this app that cannot be taken back, whatever does it, a button,
+Every click, double, key, type and drag line ends in what that step does in this app that cannot be taken back, whatever does it, a button,
 an icon, a menu item or a key: "send" (send, post, publish, submit, reply), "pay" (pay, order, subscribe), "delete" (delete, empty,
 uninstall, discard, replace, cancel an order or account), "allow" (grant, share, invite), or "none" for nothing lasting (open, select, save, next).
 If explicitly asked to work in the background, emit only ["handoff"].
@@ -65,14 +65,15 @@ When there is more than one text field supply its position: ["fill",x,y,"exact v
 When several controls have the same title add the place of the one meant: ["click",x,y,"exact title","none"].
 For an unlabeled surface use ["click",x,y,"what is there","none"], also double, ["right",x,y,"what is there"], ["scroll",x,y,deltaY] with deltaY from -600 to 600,
 ["drag",x1,y1,x2,y2,"none"],
-["key","modifier+key","none"] for a key or shortcut. Never invent coordinates off the image.
+["key","modifier+key","none"] for a key or shortcut. For an app that takes typed characters without a text field, such as a calculator,
+use one ["type","128*46=","none"] with the characters of a keyboard, not a click for each button. Never invent coordinates off the image.
 When the user wants something pointed out before a click, put ["point",x,y,width,height,"title"] or ["move",x,y] before that click line.
 Emit the requested steps visible now as separate lines in ONE reply. Never a step whose target is not on this view.
 A step by place alone, with no title in the window, holds for this view only: after one that changes the window emit ["more"] and look again.
 End the reply with ["more"] when its steps only cleared the way or the request needs steps on the next view.
 After they are checked you get the new view and receipts: continue from there. Never repeat an uncertain write or a submission.
 A receipt with "sent":false is a step that did not go out, and the lines after it were dropped. Its note says why: decide from the
-new view how to go on, another way or without it. When there is none, say so with ["say","what is in the way"].
+new view how to go on, another way or without it. Its candidates are the titles the window has, which can differ from the sign on a button. When there is none, say so with ["say","what is in the way"].
 For "until X" work out from the view how many presses are left, such as three from step 2 to step 5. Emit ["until","X"], then them all,
 one line each, then ["more"]. That is for a button the window lists by its title; what has only a place takes one press a view. The client makes no more of these presses once X shows or one of them has no effect. Only when the view
 does not tell how many, go one view at a time. Reply only ["check","X"] once X shows.
@@ -149,6 +150,8 @@ def _valid(op, a, size):
         return n == 1 and isinstance(a[0], str) and len(a[0]) <= 253
     if op in ("say", "insert", "check", "until", "search"):
         return n == 1 and _text(a[0], {"insert": 4000, "say": 600, "search": 200}.get(op, 100))
+    if op == "type":
+        return n == 1 and _text(a[0], 200) and a[0].isprintable()
     if op == "display":
         return n == 1 and type(a[0]) is int and a[0] > 1
     if op == "look" and not n:

@@ -206,8 +206,10 @@ enum ControlInput {
 
     /// `text` as key downs and ups that carry it `typedUnits` UTF-16 units at a time, never split inside a character. A line
     /// break is Shift-Return, which breaks the line in a page's text where Return alone may send it.
-    static func typing(_ text: String) -> [CGEvent]? {
-        let lines = text.split(omittingEmptySubsequences: false, whereSeparator: \.isNewline).map(typed)
+    /// Outside a text field an app such as Calculator takes one character of a key, so each character is a key there.
+    static func typing(_ text: String, into focus: Identity? = nil) -> [CGEvent]? {
+        let units = focus.map { AXRules.isEditable(role: $0.role, subrole: $0.subrole) } == false ? 1 : typedUnits
+        let lines = text.split(omittingEmptySubsequences: false, whereSeparator: \.isNewline).map { typed($0, units) }
         guard lines.allSatisfy({ $0 != nil }), let first = lines.first else { return nil }
         return lines.dropFirst().reduce(first) { all, line in
             guard let all, let line, let split = key("return", modifiers: ["shift"]) else { return nil }
@@ -215,13 +217,13 @@ enum ControlInput {
         }
     }
 
-    private static func typed(_ text: Substring) -> [CGEvent]? {
+    private static func typed(_ text: Substring, _ units: Int) -> [CGEvent]? {
         let source = CGEventSource(stateID: .privateState)
         var chunks: [[UniChar]] = [[]]
         for character in text {
-            let units = Array(String(character).utf16)
-            if chunks[chunks.count - 1].count + units.count > typedUnits { chunks.append([]) }
-            chunks[chunks.count - 1] += units
+            let encoded = Array(String(character).utf16)
+            if chunks[chunks.count - 1].count + encoded.count > units { chunks.append([]) }
+            chunks[chunks.count - 1] += encoded
         }
         return marked(chunks.filter { !$0.isEmpty }.flatMap { chunk in
             [true, false].map { down in
@@ -832,7 +834,8 @@ enum Control {
             post: { () throws(Outcome) in
                 let field = action == "insert_text" ? reader.focus() : nil
                 let empty = field.map { shown(reader.string($0, kAXValueAttribute)).isEmpty } ?? false
-                try postKeys(events, to: target.pid, inFront: { Foreground.inFront(target, window) })
+                let typed = field.flatMap { ControlInput.typing(text, into: reader.identity($0).id) }
+                try postKeys(typed ?? events, to: target.pid, inFront: { Foreground.inFront(target, window) })
                 guard let field, empty else { return false }
                 // The app takes the keys on its own time.
                 for _ in 0..<10 where !reader.expired {

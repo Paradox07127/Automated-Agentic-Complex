@@ -18,10 +18,11 @@ from infra import plugins
 from infra.platform.launch import launch
 from infra.platform import SHORTCUT_MODIFIER
 from live import form, sites
-from live.commands import ACTIONS, PAGE_LAYOUTS, SHAPES, Command, MAX_LINES
+from live.commands import ACTIONS, LASTING, PAGE_LAYOUTS, SHAPES, Command, MAX_LINES
 from live.desktop import (DIALOGS, Desktop, Refused, described, edit_anchor, edit_changes, fields_at, fill_action, filled, focus_moved,
                           format_controls, held, insertion_verified, named, other_ways, page_changed, page_turned, places, reads, resolve,
-                          same_document_after_edit, same_review, settled, switch_verified, toggle_verified, visible, window_only)
+                          same_document_after_edit, same_review, settled, switch_verified, toggle_verified, typed_shown, visible,
+                          window_only)
 from live.geometry import unchanged
 from live.guidance import ANNOUNCE, DONE, line, localized, narrated, progress
 from live.intent import app_names, proposed_homepage, search_for
@@ -52,6 +53,7 @@ WHY = {
 }
 NO_FOCUS = {
     "insert": "No text field has the focus. Click the one meant first.",
+    "type": "Nothing in the window has the focus. Click it first.",
     "fill": "The text area already has text, and fill would replace it. Use insert at the caret for text to add; replace only what the user wants replaced.",
     "format": "No text is selected.",
 }
@@ -503,8 +505,11 @@ class Turn:
         self.journal.step("preflight", "blocked", changed=sorted(changed))
         raise Refused("target_changed")
 
-    def _settled(self, action, command, frame):
-        """(the action once the user need not or did say yes to it, whether a card was shown), on the window as it is then."""
+    def _settled(self, action, command, frame, changed=False):
+        """(the action once the user need not or did say yes to it, whether a card was shown), on the window as it is then. A step she
+        says leaves nothing goes as it is, unless the window changed since she said it."""
+        if command.op in LASTING and command.effect == "none" and not (changed or self.each_step or self.bans or self.form):
+            return action, False
         numbers, before, words, text, shown = {}, self.desktop.view, self.words, action.params.get("text"), False
 
         def judge(act, agreed):
@@ -651,7 +656,7 @@ class Turn:
         self._catch_up(op)
         old = self.desktop.view
         # A secret masked in what she read is a placeholder, never the user's literal.
-        if op in ("fill", "insert") and "[已遮蔽:" in command.args[-1]:
+        if op in ("fill", "insert", "type") and "[已遮蔽:" in command.args[-1]:
             raise Refused("blocked")
         if misplaced := self._misplaced(op):
             raise Refused(misplaced)
@@ -730,10 +735,10 @@ class Turn:
             self._final()
             action = self._same_step(action, command, frame, old, self.desktop.observe())
 
-        def cleared(action):
+        def cleared(action, changed=False):
             """(the action as it may go now, whether a card was shown, its write)"""
             while True:
-                action, reviewed = self._settled(action, command, frame)
+                action, reviewed = self._settled(action, command, frame, changed)
                 if action.already:
                     return action, reviewed, None
                 with self.held():
@@ -783,7 +788,7 @@ class Turn:
                 latest = self.desktop.observe()
                 again = self._same_step(action, command, frame, old, latest)
                 if changing:
-                    action, reviewed, write = cleared(again)
+                    action, reviewed, write = cleared(again, changed=True)
                     latest = self.desktop.view
                 else:
                     action = replace(again, act=action.act)
@@ -824,6 +829,8 @@ class Turn:
                 return True
             if op == "insert":
                 return insertion_verified(old, view, action.params["text"])
+            if op == "type":
+                return typed_shown(old, view, action.params["text"])
             if op == "fill":
                 return filled(view, action.rect, action.params["text"])
             return op != "scroll" and page_changed(old, view)
@@ -844,7 +851,7 @@ class Turn:
             self.result = self._reported_action(command)
             raise Refused("readback_pending")
         verified = matches(after)
-        if (required or presses) and not verified:
+        if (required or presses or op == "type") and not verified:
             verified = self._read_effect(matches, .45)
         if op == "fill" and not verified and (again := self._fill_again(receipt, action, old)):
             after, write = again, self._writes[id(receipt)]
@@ -1029,7 +1036,7 @@ class Turn:
         op, args = command.op, command.args
         frame = self.live.frames.get(command.seq)
         if frame is None and self.first_seq is not None and self.first_seq <= command.seq <= self.live.high_water and (
-                op in ("say", "format", "insert", "key", "check", "until", "handoff", "more") or
+                op in ("say", "format", "insert", "type", "key", "check", "until", "handoff", "more") or
                 op in ("click", "fill") and isinstance(args[0], str)):
             frame = self.frame
         if frame is None and not (command.seq == -1 and op == "say" and self.mode != "act"):
@@ -1260,6 +1267,8 @@ class Turn:
             fitting = fields_at(self.frame, view, args) if op == "fill" else format_controls(view, args[0]) if op == "format" else \
                 named(view, args[-1] if op == "point" else receipt["named"])
             more["candidates"] = places(self.frame, [c for c in fitting if c.rect])
+        elif code == "not_found" and command.op == "click":
+            more["candidates"] = places(self.frame, [c for c in self.desktop.view.controls if c.rect and c.label and c.pressable])[:60]
         self._record(receipt, sent=False, reason=code, note=WHY.get(code) or NO_FOCUS[command.op], **more)
         self.result, self.expected, self._unread = "sent" if any(r["sent"] for r in self.receipts) else None, "", 0
         self._cut_reply()

@@ -13,6 +13,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import support  # noqa: E402
 import test_live_commands as fixtures  # noqa: E402
 from live import provider, router, stream  # noqa: E402
+from live.commands import Command  # noqa: E402
 from test_live_session import FakeRouter  # noqa: E402
 
 
@@ -309,6 +310,10 @@ class SessionRoutingTest(unittest.TestCase):
         s.request("Click Next", "auto")
         return s
 
+    def press(self, s):
+        """A step that is judged: its model says that it sends."""
+        s.provider.emit(Command("click", ("Next",), 1, s.revision, "send"))
+
     def test_stop_revokes_the_turn_while_the_judge_write_is_stalled(self):
         s = self.keyed({"effect": "none", "stated": True})
         writing, release = threading.Event(), threading.Event()
@@ -320,7 +325,7 @@ class SessionRoutingTest(unittest.TestCase):
             return []
 
         self.socket.reply = stall
-        s.emit("click", "Next")
+        self.press(s)
         self.assertTrue(writing.wait(1))
         stopped = []
         worker = threading.Thread(target=lambda: stopped.append(s.live.stop()))
@@ -335,7 +340,7 @@ class SessionRoutingTest(unittest.TestCase):
         release = threading.Event()
         self.addCleanup(release.set)
         s.controller.semantic.run = Mock(side_effect=lambda *_, **kw: release.wait(5) and {"value": None})
-        s.emit("click", "Next")
+        self.press(s)
         self.assertTrue(support.wait_for(lambda: s.dispatches, timeout=1))
         s.done()
         s.controller.semantic.run.assert_not_called()
@@ -347,7 +352,8 @@ class SessionRoutingTest(unittest.TestCase):
 
     def test_no_usable_terra_answer_asks_the_background_engine_about_the_same_press(self):
         s = self.keyed({"effect": "none"})
-        s.emit("click", "Next")
+        s.asked_for = {"send"}
+        self.press(s)
         s.done()
         self.assertEqual(len(self.socket.sent), 2)
         self.assertEqual(s.judged, [json.loads(self.socket.sent[-1]["input"][0]["content"][0]["text"])])
@@ -355,7 +361,7 @@ class SessionRoutingTest(unittest.TestCase):
 
     def test_an_unrequested_payment_found_by_terra_still_needs_a_card(self):
         s = self.keyed({"effect": "pay", "stated": False})
-        s.emit("click", "Next")
+        self.press(s)
         self.assertTrue(support.wait_for(lambda: s.dispatches or s.live.state()["phase"] == "review"))
         self.assertEqual((s.dispatches, s.judged), ([], []))
         s.confirm()
@@ -366,12 +372,12 @@ class SessionRoutingTest(unittest.TestCase):
         s = self.keyed({"effect": "none", "stated": True})
         answer = self.socket.reply
         self.socket.reply = lambda request: []
-        s.emit("click", "Next")
+        self.press(s)
         self.assertTrue(support.wait_for(lambda: len(self.socket.sent) == 2, timeout=1))
         s.request("停")
         self.socket.reply = answer
         s.request("Click Next")
-        s.emit("click", "Next")
+        self.press(s)
         self.assertTrue(support.wait_for(lambda: s.dispatches, timeout=1))
         first, second = self.socket.sent[1:]
         self.assertNotEqual(first["stream_id"], second["stream_id"])
@@ -382,9 +388,10 @@ class SessionRoutingTest(unittest.TestCase):
 
     def test_terra_timeout_passes_the_press_to_the_background_engine(self):
         s = self.keyed(None)
+        s.asked_for = {"send"}
         self.socket.reply = lambda request: []
         start = time.monotonic()
-        s.emit("click", "Next")
+        self.press(s)
         self.assertTrue(support.wait_for(lambda: s.dispatches, timeout=4))
         self.assertGreaterEqual(time.monotonic() - start, 3)
         self.assertEqual(len(s.judged), 1)

@@ -848,7 +848,7 @@ class QueuedRequestTest(unittest.TestCase):
         old = s.provider.revision
         s.provider.emit(Command("click", ("下一页",), 1, old))
         self.assertTrue(support.wait_for(lambda: s.dispatches == ["1"]))
-        s.provider.emit(Command("click", ("发送",), 1, old))
+        s.provider.emit(Command("click", ("发送",), 1, old, "send"))
         self.draft(s, "draft_words", text="点下一页再审核")
         self.assertTrue(support.wait_for(lambda: len(s.provider.texts) == 2))
         self.draft(s, "draft_ready")
@@ -1013,7 +1013,7 @@ class QueuedRequestTest(unittest.TestCase):
         self.assertTrue(support.wait_for(lambda: len(s.provider.texts) == 2))
         self.assertTrue(all(t in s.provider.texts[-1] for t in ("点击保存草稿", "然后点审核")))
         self.assertTrue(s.provider.receipts[0]["verified"])
-        s.provider.emit(Command("click", ("发送",), 1, turn.revision, words=first))
+        s.provider.emit(Command("click", ("发送",), 1, turn.revision, "send", words=first))
         s.provider.emit(Command("click", ("审核",), 1, turn.revision))
         s.provider.emit(ReplyEnd(1, turn.revision))
         self.assertTrue(support.wait_for(lambda: s.live._live.turn is None))
@@ -1070,7 +1070,7 @@ class QueuedRequestTest(unittest.TestCase):
         self.addCleanup(s.router.go.set)
         self.type(s, "Ask me before every click?")
         s.provider.emit(Command("click", ("审核",), 1, turn.revision))
-        self.assertTrue(support.wait_for(lambda: s.judged))
+        self.assertFalse(support.wait_for(lambda: s.dispatches, timeout=.3))
         s.router.go.set()
         self.assertTrue(support.wait_for(lambda: s.dispatches or s.live.state()["phase"] == "review"))
         self.assertEqual((s.dispatches, s.live.state()["phase"]), ([], "review"))
@@ -1079,14 +1079,14 @@ class QueuedRequestTest(unittest.TestCase):
         s, release = self.stream(), threading.Event()
         self.addCleanup(release.set)
         turn = self.acting(s)
-        judge = s.controller.semantic.run
+        judge, s.asked_for = s.controller.semantic.run, {"send"}
 
         def delayed(*args, **kw):
             result = judge(*args, **kw)
             release.wait(5)
             return result
         s.controller.semantic.run = delayed
-        s.provider.emit(Command("click", ("审核",), 1, turn.revision))
+        s.provider.emit(Command("click", ("审核",), 1, turn.revision, "send"))
         self.assertTrue(support.wait_for(lambda: s.judged))
         s.router.always = dict(ASK, each_step=True)
         self.type(s, "Could you ask me before every step from now on?")
@@ -1121,7 +1121,7 @@ class QueuedRequestTest(unittest.TestCase):
         self.assertTrue(support.wait_for(lambda: len(s.provider.texts) > before))
         self.assertEqual(s.provider.texts[-1], "点击保存草稿\n不对，另一个")
         self.assertEqual([r["named"] for r in s.provider.receipts], ["保存草稿"])
-        s.provider.emit(Command("click", ("发送",), 1, s.provider.revision))
+        s.provider.emit(Command("click", ("发送",), 1, s.provider.revision, "send"))
         self.assertTrue(support.wait_for(lambda: s.live._live.turn is None))
         self.assertEqual(s.dispatches, ["1", "3"])
         self.assertEqual(s.judged[-1]["user_words"], ["点击保存草稿", "不对，另一个"])
@@ -1279,7 +1279,7 @@ class QueuedRequestTest(unittest.TestCase):
                 s.router.always, results = dict(ACT, **then), s.results()
                 self.assertEqual(self.type(s, "称呼改成王总")[0], 200)
                 self.assertTrue(support.wait_for(lambda: "称呼改成王总" in s.provider.texts[-1]))
-                s.provider.emit(Command("click", ("发送",), 1, s.live._live.revision))
+                s.provider.emit(Command("click", ("发送",), 1, s.live._live.revision, "send"))
                 if card:
                     s.notice("review")
                 else:
@@ -1293,12 +1293,12 @@ class QueuedRequestTest(unittest.TestCase):
         s.actions, s.after = {"1": "付款", "2": "保存"}, lambda _: dict(verified=True)
         s.router.always, s.asked_for, s.times = dict(ACT, steps="many"), {"pay"}, 1
         turn = self.acting(s)
-        s.provider.emit(Command("click", ("付款",), 1, s.live._live.revision))
+        s.provider.emit(Command("click", ("付款",), 1, s.live._live.revision, "pay"))
         self.assertTrue(support.wait_for(lambda: any(r.get("verified") for r in getattr(s.provider, "receipts", []))))
         s.router.always = ACT
         self.assertEqual(self.type(s, "字号改大一点")[0], 200)
         self.assertTrue(support.wait_for(lambda: len(s.provider.texts) == 2))
-        s.provider.emit(Command("click", ("付款",), 1, s.live._live.revision))
+        s.provider.emit(Command("click", ("付款",), 1, s.live._live.revision, "pay"))
         s.notice("review")
         self.assertEqual(s.dispatches, ["1"])
         self.assertEqual((len(s.judged[-1]["user_words"]), [one["became"] for one in s.judged[-1]["before"]]), (2, ["done"]))
@@ -1358,7 +1358,7 @@ class QueuedRequestTest(unittest.TestCase):
                 self.assertTrue(support.wait_for(lambda: s.dispatches == ["1", "3"]))
                 before = len(s.provider.texts)
                 s.live.invalidate(s.session)
-                s.provider.emit(Command("click", ("发送",), 9, turn.revision))
+                s.provider.emit(Command("click", ("发送",), 9, turn.revision, "send"))
                 s.frame(10)
                 self.assertTrue(support.wait_for(lambda: len(s.provider.texts) > before))
                 self.assertEqual([r["named"] for r in s.provider.receipts if r["sent"]], ["保存草稿", "审核"])
@@ -1677,7 +1677,7 @@ class ReconnectTest(unittest.TestCase):
                 self.assertEqual([e["source"] for e in trace if e["stage"] == "input"], ["voice" if picture else "text"] * 2)
                 self.assertEqual(s.live.input(request)[0], 200)
                 if picture:
-                    fresh.emit(Command("click", ("发送",), 2, fresh.revision))
+                    fresh.emit(Command("click", ("发送",), 2, fresh.revision, "send"))
                 else:
                     fresh.emit(ReplyEnd(1, fresh.revision))
                 self.assertTrue(support.wait_for(lambda: s.live._live.turn is None))

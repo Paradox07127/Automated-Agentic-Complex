@@ -671,6 +671,10 @@ def resolve(command, frame, view, *, bound=None):
         if projected_editor(view, args[0]):
             raise Refused("manual")
         return Action({"action": "insert_text", "text": args[0]}, focus.rect)
+    if op == "type":
+        if view.get("focused") is None:
+            raise Refused("focus")
+        return Action({"action": "insert_text", "text": args[0]}, None)
     wanted, args = (args[1], args[:1]) if op == "click" and len(args) == 2 else (None, args)
     text = args[-1]
     if op == "fill":
@@ -796,6 +800,14 @@ def insertion_verified(before, after, text):
     if old.value.count(selected) != 1 or old.value == new.value:
         return False
     return old.value.replace(selected, text.replace("\n", "\\n")) == new.value
+
+
+def typed_shown(before, after, text):
+    """Whether each number and word of text shows in what is new in the window. A calculator groups the digits and shows x as ×."""
+    old = {c.value for c in before.controls}
+    new = " ".join(c.value for c in after.controls if c.value not in old).replace(",", "")
+    words = re.findall(r"\d+|[^\W\d_]{2,}", text)
+    return bool(words) and all(word in new for word in words)
 
 
 def spot(x, y):

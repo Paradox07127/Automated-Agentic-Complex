@@ -285,6 +285,14 @@ final class ControlTests: XCTestCase {
         XCTAssertEqual(keys.map(\.1), [false, true, true, false])
     }
 
+    /// Calculator takes one character of a key event.
+    func testTextOutsideAFieldIsTypedACharacterAKey() throws {
+        for (role, keys) in [("AXTextArea", 1), ("AXGroup", 7)] {
+            let events = try XCTUnwrap(ControlInput.typing("128*46=", into: Identity(role: role)))
+            XCTAssertEqual(events.filter { $0.type == .keyDown }.count, keys, role)
+        }
+    }
+
     func testAPagesOwnLineEndAndEmptyMarkerAreNoText() {
         XCTAssertEqual(Control.shown("\u{200b}\n"), "")
         XCTAssertEqual(Control.shown("a\r\nb\n"), "a\nb")

@@ -31,6 +31,9 @@ BOUNDS = dict(x=-800, y=45, width=800, height=520)
 TARGET = dict(pid=88, window_id=123, bounds=BOUNDS)
 
 
+LASTS = (("发送", "send"), ("付款", "pay"), ("永久删除", "delete"), ("删除", "delete"), ("Delete", "delete"))
+
+
 def control(identifier, role, y):
     return dict(element_id=identifier, role=role, enabled=True, actions=["AXPress"],
                 bounds=dict(x=480, y=y, width=120, height=36))
@@ -44,7 +47,8 @@ class StreamParsing(unittest.TestCase):
                          [Command("insert", ("a\n中文",), 41, 3), Command("click", ("Draft",), 41, 3, "send"),
                           Command("invalid", (), 41, 3)])
         self.assertEqual(list(stream.feed("", final=True)), [])
-        for invalid in ('I suggest ["click","Post","send"]', '["move",NaN,30]', '["key","cmd+cmd+s","none"]', '["click","Post"]', '["key","return"]',
+        self.assertEqual(list(Lines(1, 1, 100, 400).feed('["type","128*46=","none"]', final=True)), [Command("type", ("128*46=",), 1, 1)])
+        for invalid in ('["type","1\\n2","none"]', '["type","1"]', 'I suggest ["click","Post","send"]', '["move",NaN,30]', '["key","cmd+cmd+s","none"]', '["click","Post"]', '["key","return"]',
                         '["ink","a",40,[[false,2],[10,30]]]', '["fill","x"]["click","Submit","send"]',
                         '["click",', '["scroll",10,300,900]', '["insert","\\udfff"]', "0" * 9000):
             self.assertEqual([c.op for c in Lines(1, 1, 100, 400).feed(invalid, final=True)], ["invalid"], invalid)
@@ -108,7 +112,7 @@ class DesktopStream(unittest.TestCase):
             """The model that judges an act: the words ask for the effects asked_for, times times."""
             self.judged.append(evidence)
             read = evidence["screen"].get("control", "") + evidence["screen"].get("beside", "")
-            effect = next((kind for word, kind in (("发送", "send"), ("付款", "pay"), ("永久删除", "delete"), ("删除", "delete"), ("Delete", "delete")) if word in read),
+            effect = next((kind for word, kind in LASTS if word in read),
                           "save" if "保存" in read and "save" in evidence.get("told_not_to", ()) else evidence["she_says"])
             agreed = evidence["user_words"][-1].startswith("agreed: ")
             return {"value": {**({"alike": True} if "again_on" in evidence else {}), "effect": effect, "stated": agreed or effect in self.asked_for and sum(one["became"] == "done" for one in evidence["before"]) < self.times}}
@@ -163,7 +167,9 @@ class DesktopStream(unittest.TestCase):
         return result
 
     def emit(self, op, *args):
-        self.provider.emit(Command(op, args, 1, self.revision))
+        """A line of a model that says what the step leaves, as its title tells."""
+        effect = next((kind for word, kind in LASTS if op == "click" and word in str(args)), "none")
+        self.provider.emit(Command(op, args, 1, self.revision, effect))
 
     def refused(self, op, *args):
         """Emits a line that is not carried out; returns its receipt once the model was asked again."""
@@ -389,9 +395,9 @@ class DesktopStream(unittest.TestCase):
         self.after = lambda _: dict(verified=True)
         for goal, asked, title, effect, card in (
                 ("回一下这封邮件", "", "发送", "send", True), ("把这封邮件发出去", "send", "发送", "none", False),
-                ("把这页弄完", "", "确认付款", "none", True), ("付款吧", "pay", "确认付款", "pay", False),
+                ("把这页弄完", "", "确认付款", "none", False), ("付款吧", "pay", "确认付款", "pay", False),
                 ("整理一下这个文件夹", "", "删除", "delete", True), ("把这个文件删掉", "delete", "删除", "delete", False),
-                ("把这个文件删掉", "delete", "发送", "none", True), ("把这页弄完", "", "→", "send", True),
+                ("把这个文件删掉", "delete", "发送", "none", False), ("把这页弄完", "", "→", "send", True),
                 ("把这页弄完", "", "保存", "none", False)):
             with self.subTest(goal=goal, title=title):
                 self.events.clear()
@@ -406,6 +412,36 @@ class DesktopStream(unittest.TestCase):
                 self.assertTrue(support.wait_for(lambda: results))
                 self.assertEqual((self.dispatches, results), (["1"], ["verified"]))
                 self.assertFalse(any(d.get("code") == "review" for _, d in self.events))
+
+    def test_a_step_she_says_leaves_nothing_goes_out_with_no_model_asked(self):
+        self.request("按出 审核")
+        self.emit("key", "1")
+        self.emit("click", "审核")
+        self.done()
+        self.assertEqual((self.dispatches, self.judged), ([None, "3"], []))
+
+    def test_text_for_a_window_without_a_field_is_typed_as_keys_in_one_step(self):
+        self.request("算 1280*46")
+        plain, typed, shown = self.client.call, [], "1,280 × 46 = 58,880"
+        def focused(method, args, **kw):
+            if typed:
+                self.state = shown
+            typed.extend([args] if method == "desktop_act" else [])
+            return {**plain(method, args, **kw), "focused": "4"}
+        self.client.call = focused
+        self.emit("type", "1280x46=")
+        self.assertIn("核对好了", self.done())
+        self.assertEqual([(one["action"], one["text"]) for one in typed], [("insert_text", "1280x46=")])
+        self.assertEqual(self.judged, [])
+        self.events.clear()
+        self.request("再算 7*8")
+        self.emit("type", "7*8=")
+        self.assertIn("还没能核实", self.done())
+
+    def test_a_title_that_is_not_there_is_answered_with_those_that_are(self):
+        self.request("保存草稿")
+        told = self.refused("click", "存草稿")
+        self.assertEqual((told["reason"], [c["title"] for c in told["candidates"]]), ("not_found", list(self.actions.values())))
 
     def test_what_the_user_said_not_to_do_is_not_done(self):
         for ban, title in (("send", "发送"), ("save", "保存"), ("delete", "删除"), ("save", None)):
@@ -982,7 +1018,7 @@ class DesktopStream(unittest.TestCase):
                 self.dispatches.clear()
                 asked.clear()
                 self.request("把这页弄完")
-                self.emit("click", "审核")
+                self.provider.emit(Command("click", ("审核",), 1, self.revision, "send"))
                 if card:
                     self.notice("review")
                     self.assertEqual(self.dispatches, [])
@@ -998,7 +1034,7 @@ class DesktopStream(unittest.TestCase):
         self.events.clear()
         asked.clear()
         self.request("把这页弄完")
-        self.emit("click", "审核")
+        self.provider.emit(Command("click", ("审核",), 1, self.revision, "send"))
         self.notice("review")
         self.assertEqual([one for one in asked if one == "background"], [])
         self.assertIn("审核", asked[0]["screen"]["control"])
@@ -1662,7 +1698,7 @@ class StepLoop(unittest.TestCase):
         s.request("Click Next", "auto")
         self.reply(("click", "Next"), ("more",))
         self.assertTrue(support.wait_for(lambda: self.resumed), s.events[-3:])
-        self.assertEqual(["付款" in one["screen"]["around"] for one in s.judged], [False, True])
+        self.assertEqual(["付款" in one["screen"]["around"] for one in s.judged], [True])
         self.finish()
 
     def test_only_a_press_of_the_row_itself_holds_back_the_next_whatever_it_leaves_behind(self):

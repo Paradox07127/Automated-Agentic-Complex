@@ -95,7 +95,7 @@ class ConsentAndEffects(unittest.TestCase):
     def test_approval_does_not_carry_input_authority_after_takeover(self):
         s = stream(self)
         s.request("回一下这封邮件", "auto")
-        s.provider.emit(Command("click", ("发送",), 1, s.revision), wait=False)
+        s.provider.emit(Command("click", ("发送",), 1, s.revision, "send"), wait=False)
         pending = s.notice("review")
         s.events.clear()
         watching = threading.Event()
