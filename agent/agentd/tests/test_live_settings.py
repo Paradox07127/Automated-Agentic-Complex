@@ -226,6 +226,18 @@ class LiveSettingsTest(unittest.TestCase):
                 self.put(**saved)
                 self.assertEqual(on(), expected | {"hold_free_walks"})
 
+    def test_the_mood_switch_takes_hold_at_once_and_her_mood_starts_from_usual(self):
+        self.server.character = "aster"
+        self.server.mood.felt("gift")
+        self.assertEqual(self.server.mood.word(), "pleased")
+        self.put(mood_changes=False)
+        self.server.mood.felt("gift")
+        self.assertEqual(self.server.mood.word(), "normal")
+        self.put(mood_changes=True)
+        self.assertEqual(self.server.mood.word(), "normal")
+        self.server.mood.felt("gift")
+        self.assertEqual(self.server.mood.word(), "pleased")
+
     def test_the_choice_and_numbers_of_motion_generation_reach_what_sends_them(self):
         settings = MotionSettings(self.tmp, None)
         prewarmed, renewed = [], []

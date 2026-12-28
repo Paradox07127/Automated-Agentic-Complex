@@ -255,6 +255,49 @@
     },
     "said": "Spoke"
   },
+  "mood": {
+    "title": "Mood",
+    "now": "Now",
+    "off": "Off",
+    "x": "Pleasure",
+    "y": "Activity",
+    "changes": "Recent Changes",
+    "at": "Time",
+    "by": "Cause",
+    "word": {
+      "low": "Low",
+      "down": "A little low",
+      "normal": "Calm",
+      "pleased": "In a good mood",
+      "happy": "Happy",
+      "delighted": "Very happy",
+      "lively": "Lively",
+      "lazy": "Laid-back"
+    },
+    "group": {
+      "touch": "Touch",
+      "talk": "Chat",
+      "task": "Task",
+      "play": "Card game",
+      "return": "Return",
+      "time": "Time passed"
+    },
+    "unseen": {
+      "title": "Not seen in the last 7 days",
+      "moods": "Moods",
+      "acts": "Activities",
+      "lines": "Proactive remarks"
+    },
+    "line": {
+      "comment": "Comment",
+      "back": "Welcome Back",
+      "break": "Break Reminder",
+      "stuck": "Offer to Help",
+      "thought": "Thought",
+      "session": "Agent Session",
+      "repeat": "Repeated Work"
+    }
+  },
   "proc": {
     "curve": "Curve",
     "legend_one": "{{metric}} │ last <num>{{count}}</num> minute",

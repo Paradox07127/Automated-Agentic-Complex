@@ -90,8 +90,8 @@ def _motion_rule(motion, phrases, english, _):
     return rule + (MOTION_SIT if "sits down" in phrases else "")
 
 
-# rule: render_persona's (motion, motion_phrases, motion_english, answers_user) -> the prompt's rule, "" while the feature is off;
-# read: the text after "name:" -> its value, None for a marker to drop; refusal: what the trace calls a dropped one.
+# rule: render_persona's (motion, motion_phrases, motion_english, whether her mood takes the message) -> the prompt's rule, "" while the
+# feature is off; read: the text after "name:" -> its value, None for a marker to drop; refusal: what the trace calls a dropped one.
 Kind = namedtuple("Kind", "rule read refusal limit", defaults=("invalid", MAX_MARKER))
 KINDS = {  # in the order of their rules in the prompt
     "intent": Kind(lambda *_: INTENT_RULE, lambda name: name if name in INTENTS else None, "unknown"),

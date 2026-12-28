@@ -88,6 +88,7 @@
       "lean": "Holds the edge of a window and leans out when stopping behind it",
       "mouse": "Eyes follow the pointer",
       "inertia": "The body sways as you drag",
+      "moods": "When off, the Operator stays at the usual mood; speech and touches still bring an expression on the spot",
       "importedPhysics": "In imported dances and motions, generated motions, and video mocap, prevents clothes and hair from clipping into the body so they drape naturally and sway with motion",
       "clothLightness": "Higher lets clothes and ribbons lift more easily with motion",
       "steps": "Plays the sounds of shoes, clothes and accessories when walking and turning",
@@ -746,6 +747,39 @@
     "more": "More for “{{label}}”",
     "blank": "Nothing yet; click to write",
     "inMemory": "Change “{{label}}” in Memory"
+  },
+  "temper": {
+    "title": "How Feelings Show",
+    "energy": "Usual Energy",
+    "slow": "Laid-back",
+    "lively": "Lively",
+    "joy": "Easily Pleased",
+    "hurt": "Easily Hurt",
+    "recover": "Recovery",
+    "outward": "Expressiveness",
+    "oftenLow": "Low moods more often",
+    "reactions": "First Reactions",
+    "reaction": {
+      "praise": "Praise",
+      "insult": "Criticism",
+      "pat": "Head Pat",
+      "pinch": "Cheek Pinch",
+      "failed": "Failed Task"
+    },
+    "hers": "Up to the Operator",
+    "likes": "Favorite Things to Do",
+    "like": {
+      "tea": "Drinking Tea",
+      "read": "Reading",
+      "quiet_sit": "Sitting Quietly",
+      "window_top": "Sitting on a Window",
+      "stretch": "Stretching",
+      "walk": "Walking",
+      "observe": "Watching the Screen",
+      "guard": "On Guard"
+    },
+    "back": "Reset “{{label}}” to default",
+    "off": "“{{name}}” is off"
   },
   "renderLoad": {
     "impact": {

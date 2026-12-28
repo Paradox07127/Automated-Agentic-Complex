@@ -53,6 +53,7 @@ All in [Settings › Operator](app:settings/behavior/beh.mouse). They apply to e
 | --- | --- | --- |
 | [Look at the Mouse Pointer](app:settings/behavior/beh.mouse) | She looks at the mouse while it moves, and looks elsewhere about 4 seconds after it stops | On |
 | [Greet on Wake or Unlock](app:settings/behavior/beh.greet) | When you come back after a few minutes away, she glances at you; after more than 10 minutes away, she says hello. In a seat she looks up at you and waves | On |
+| [Mood Changes](app:settings/behavior/beh.moods) | Her mood gets better or worse with what happens; see "Her mood" below | On |
 | [Expressions Synced with Voice](app:settings/behavior/beh.face) | While she talks, her face follows the mood of what she says | On |
 | [Hair and Clothing Physics](app:settings/behavior/beh.physics) | Hair and clothes swing with her movements | On |
 | [Enhanced Physics for Dances and Motion Capture](app:settings/behavior/beh.importedPhysics) | When she plays an imported dance, a generated motion or a video motion capture, her clothes and hair are less likely to pass through her body. Her own built-in motions are not affected | On |
@@ -71,6 +72,8 @@ A pat on the head, a gift, a finished card game, your return after a while away 
 What you say counts too. Praise, care, a joke or good news cheer her up a little; criticism or an insult brings her down a little, and an apology helps. Ordinary questions and tasks hardly change anything. You can hear her mood in the way she talks.
 
 What one event does wears off in about an hour, and she goes back to her usual self on her own. To cheer her up sooner, pat her head, say something kind or give her a gift. She is never sad because you do not answer or close a bubble, and she does not talk to you less when she is down.
+
+To make an Operator easier to please, quicker to recover, or show another expression on a head pat, open "How Feelings Show" in her [Persona](app:character/persona); see [Overview, Persona and Voice Panes](../character/profile.en.md). If you do not want these changes, turn off [Mood Changes](app:settings/behavior/beh.moods): she then stays at her usual mood, and speech and touches still bring an expression on the spot. When you turn it on again, she starts from calm.
 
 Each Operator has her own mood. It does not change while she is hidden. After you clear the chat or the memory, she is back to her usual self.
 

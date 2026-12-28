@@ -215,6 +215,14 @@ class TraceStore:
             self.db.truncate_wal()
         return changed
 
+    def attrs(self, kinds, since):
+        """[(kind, when, attrs)] of the events of kinds stored since that clock time, oldest first."""
+        self.flush()
+        with self.lock:
+            rows = self.db.execute("SELECT kind, t_wall, json_extract(event, '$.attrs') FROM trace_events"
+                                   f" WHERE kind IN ({', '.join('?' * len(kinds))}) AND stored_at >= ? ORDER BY id", (*kinds, since)).fetchall()
+        return [(kind, at, json.loads(attrs)) for kind, at, attrs in rows]
+
     def error_codes(self, turn_ids):
         """{turn id: the error code it settled failed with}."""
         ids = list(turn_ids)

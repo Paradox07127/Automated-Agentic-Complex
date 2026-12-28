@@ -317,6 +317,8 @@ curl -N -H "Authorization: Bearer $UI" http://127.0.0.1:48800/events
 - **`reactions`** 是脸上最先出现的情绪，`null` 表示由她自己决定。`praise`、`insult` 在回答用户的系统文本里各写一行，由模型写 `[emotion:]`。算数的 `pat`、`pinch`，以及任务失败后她做反应时，走 `first_face`：发一条没有台词的 `clause_intent`，脸上显示 3 秒（她正在说话时不换脸），头顶冒对应的气泡。失败后的反应动作有这种情绪的片段就用，没有就用难过的。
 - **`likes`** 和 `LEAN` 一起乘进例行活动的分数，合起来夹在 0.65–1.45。
 - **`mood.changed`**：词变化时记进 `trace_events`，只有前后两个词、两个数和大类（`touch`、`talk`、`task`、`play`、`return`，随时间变回来时为空），不记具体是哪件事。不留记录的临时对话改变心情时不记。`thought.dropped` 带当时的心情词，用来比较各种心情下她选择不说的比例。
+- **「心情变化」开关**（`mood_changes`，`Mood.switch`）关掉后什么都不收，词固定是 `normal`，不记 `mood.changed`；系统文本里没有 `[felt:]` 的规则和 `MOOD_RULE`，材料里没有心情那一句。`reactions` 和 `likes` 照常。关和开都从平时开始。
+- **`GET /diag/mood`** 给诊断页：现在的词和两个数、`trace_events` 里最近 20 次 `mood.changed`，以及近 7 天没出现过的心情词（只列她的 `outward` 能显示的）、例行活动和主动发言的种类。只在页面打开时读。
 - 她隐藏时什么都不收，也不更新；切换角色时各记各的。清除对话或记忆后回到平时。
 
 ## 身体动作的抢占

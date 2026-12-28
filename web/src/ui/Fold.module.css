@@ -135,7 +135,7 @@
   transition: transform var(--ef-dur-base) var(--ef-ease-g-enter);
 }
 
-.fold[data-open] .caret {
+.fold[data-open] > .line .caret {
   transform: rotate(180deg);
 }
 

@@ -86,6 +86,7 @@
       "lean": "走到窗口后面停下时，扶着窗沿探出身来",
       "mouse": "视线跟随光标",
       "inertia": "拖动时身体随之摆动",
+      "moods": "关掉后{{ta}}一直是平时的状态，说话和触碰时仍有当场的表情",
       "importedPhysics": "播放导入的舞蹈和动作、生成动作和视频动捕时，防止衣物和头发穿模，使其自然下垂并随动作摆动",
       "clothLightness": "数值越高，衣物与飘带越容易随动作扬起",
       "steps": "走路、转身时播放鞋子、衣物和挂件的声音",
@@ -727,6 +728,39 @@
     "more": "「{{label}}」的更多操作",
     "blank": "还没写，点这里写",
     "inMemory": "到记忆里改「{{label}}」"
+  },
+  "temper": {
+    "title": "情绪表现",
+    "energy": "平时的活力",
+    "slow": "慵懒",
+    "lively": "有精神",
+    "joy": "容易开心",
+    "hurt": "容易受挫",
+    "recover": "恢复快慢",
+    "outward": "外露程度",
+    "oftenLow": "{{ta}}会更常低落",
+    "reactions": "当场的反应",
+    "reaction": {
+      "praise": "被夸",
+      "insult": "被批评",
+      "pat": "摸头",
+      "pinch": "捏脸",
+      "failed": "任务失败"
+    },
+    "hers": "由{{ta}}自己决定",
+    "likes": "爱做的事",
+    "like": {
+      "tea": "喝茶",
+      "read": "看书",
+      "quiet_sit": "静坐",
+      "window_top": "倚坐窗顶",
+      "stretch": "伸懒腰",
+      "walk": "走动",
+      "observe": "观察屏幕",
+      "guard": "戒备"
+    },
+    "back": "「{{label}}」恢复默认",
+    "off": "「{{name}}」已关闭"
   },
   "renderLoad": {
     "impact": {

@@ -55,6 +55,10 @@ class Temper:
     reactions: dict = field(default_factory=dict)  # kind -> the emotion of her first face, None: hers to choose
     likes: dict = field(default_factory=dict)  # routine activity -> what it makes of its score
 
+    def shown(self, pleasure):
+        """The word that shows for that word of her pleasure."""
+        return (SHOWS_LESS if self.outward < MUTED else SHOWS_MORE if self.outward > OPEN else {}).get(pleasure, pleasure)
+
 
 @dataclass
 class _State:
@@ -107,9 +111,7 @@ class _State:
         x, activity, before = self.x, self.activity(), self.word
         self.pleasure = "happy" if x >= holds("happy", HAPPY) else "low" if x <= -holds("low", LOW) else \
             "pleased" if x >= holds("pleased", PLEASED) else "down" if x <= -holds("down", PLEASED) else "normal"
-        outward = self.temper.outward
-        shows = SHOWS_LESS if outward < MUTED else SHOWS_MORE if outward > OPEN else {}
-        self.word = shows.get(self.pleasure, self.pleasure) if self.pleasure != "normal" else \
+        self.word = self.temper.shown(self.pleasure) if self.pleasure != "normal" else \
             "lively" if activity >= AWAKE else "lazy" if activity <= -AWAKE else "normal"
         return None if self.word == before else \
             {"before": before, "after": self.word, "group": group, "x": round(x, 2), "y": round(activity, 2)}
@@ -123,11 +125,19 @@ class Mood:
         self._tempers = {}
         self._keys = deque(maxlen=KEYS)
         self._shown = "normal"  # the word last read
+        self.on = True
         self._lock = threading.Lock()
 
+    def switch(self, on):
+        """Off, she is as usual whatever happens; on again, she starts from there."""
+        with self._lock:
+            if on != self.on:
+                self.on, self._shown = on, "normal"
+                self._states.clear()
+
     def felt(self, kind, strength=1, key=None, told=True):
-        """Takes one of EVENTS; whether it counted. key: names what happened, which counts once however often it is told. told:
-        mood.changed may tell of it."""
+        """Takes one of EVENTS; whether it is a new one, which while switched off changes nothing. key: names what happened, which
+        counts once however often it is told. told: mood.changed may tell of it."""
         group = EVENTS[kind][2]
         with self._lock:
             state = self._now()
@@ -135,10 +145,13 @@ class Mood:
                 return False
             if key is not None:
                 self._keys.append((kind, key))
-            changes = [state.rename(None)]
             counts = kind not in TOUCHES or state.at - state.touched.get(kind, -math.inf) >= SAME_TOUCH
             if counts:
                 state.touched[kind] = state.at
+            if not self.on:
+                return counts
+            changes = [state.rename(None)]
+            if counts:
                 state.take(kind, strength)
                 change = state.rename(group)
                 if told:
@@ -164,7 +177,7 @@ class Mood:
     def word(self):
         """What the contracts name her mood: low, down, normal, pleased, happy, delighted, lively or lazy."""
         with self._lock:
-            state = self._now()
+            state = self._now() if self.on else None
             if state is None:
                 return self._shown
             change, self._shown = state.rename(None), state.word
@@ -182,6 +195,17 @@ class Mood:
             kind, at = state.cause
             why = WHY[kind] if kind and state.at - at <= FRESH and state.leads(kind) else None
         return word, FEELS[word] + "." + (" " + WHY_ASKED.format(why) if why else "")
+
+    def numbers(self):
+        """(pleasure, activity); None while switched off or not shown."""
+        with self._lock:
+            state = self._now() if self.on else None
+            return state and (round(state.x, 2), round(state.activity(), 2))
+
+    def words(self):
+        """Every word the one on stage can come to."""
+        temper = self.temper()
+        return [*dict.fromkeys(map(temper.shown, ("low", "down", "normal", "pleased", "happy"))), "lively", "lazy"]
 
     def reset(self, character=None):
         """Back to usual, for character or, without one, for each; her word follows when it is next read."""

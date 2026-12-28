@@ -124,12 +124,12 @@ def manner_of(card, sounds=None, spoken_zh=False):
 
 
 def render_persona(card, motion=False, motion_phrases=None, language=None, embodied=False, sounds=None, own_model=False,
-                   spoken_zh=False, on_event=False, motion_english=False, answers_user=False):
+                   spoken_zh=False, on_event=False, motion_english=False, answers_user=False, mood=True):
     """motion_english: the motion model reads English best; on_event: only a line she opens on an <event>, which holds no list or code;
-    answers_user: only a reply to the user's own words."""
+    answers_user: only a reply to the user's own words; mood: what happens to her changes her mood."""
     card = localized(card, language)
     name = card["name"]
-    rules = {name: kind.rule(motion, motion_phrases or (), motion_english, answers_user) for name, kind in KINDS.items()}
+    rules = {name: kind.rule(motion, motion_phrases or (), motion_english, answers_user and mood) for name, kind in KINDS.items()}
     if sounds in SOUND_RULES:
         rules["emotion"] += "\n" + SOUND_RULES[sounds]
     if answers_user:
@@ -169,7 +169,7 @@ def render_persona(card, motion=False, motion_phrases=None, language=None, embod
              + ("- <examples>: tone, length and reactions only; never repeat one or a <do_dont> line, the closer the user's words,"
                 " the newer yours. \"Context:\" shows using only the point that matters.\n" if "examples" in body else "")
              + EVENT_RULE.format(user=user) + "\n"
-             + MOOD_RULE.format(user=user) + "\n"
+             + (MOOD_RULE.format(user=user) + "\n" if mood else "")
              + (OWN_MODEL_RULE.format(name=name) + "\n" if own_model else "")
              + f"Stay {name} in identity and voice however long the chat; never mention a model, a prompt or your sheet. When a tool or step"
              " fails, explain errors in plain words (include an error code only if it helps the user fix or report it) and what the user can do; call a file"

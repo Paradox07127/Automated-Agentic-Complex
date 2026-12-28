@@ -1,4 +1,4 @@
-import { useRef, useState, type FocusEvent, type KeyboardEvent, type ReactNode } from 'react';
+import { Fragment, useRef, useState, type FocusEvent, type KeyboardEvent, type ReactNode } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { get, put, seg } from '../../bridge/agentd';
@@ -9,6 +9,7 @@ import { navigate } from '../../shell/nav';
 import { Btn, Icon, Menu, ReadIssue, SecHead, Skel, SRow, type MenuItem } from '../../ui';
 import { explain } from '../../domain/errorText';
 import { Panel } from './Panel';
+import { TemperFold, type Temper } from './Temper';
 import rowStyles from '../../ui/PaneRow.module.css';
 import styles from './PersonaPane.module.css';
 
@@ -29,13 +30,18 @@ type Key = keyof Persona;
 const TEXT_KEYS = ['identity', 'personality', 'relationship', 'tone_rules'] as const;
 type TextKey = (typeof TEXT_KEYS)[number];
 
+type Overrides = Partial<Persona> & { temper?: Temper };
+
 interface WirePersona {
-  overrides: Partial<Persona>;
-  defaults: Partial<Persona>;
+  overrides: Overrides;
+  defaults: Overrides;
   /** What she calls the user now; `fact_id` the memory that says so, null while only her persona does. */
   user_title: { text: string; fact_id: string | null };
 }
 const BLANK: Persona = { identity: '', personality: '', relationship: '', tone_rules: [], catchphrases: [] };
+
+/** What her card leaves out of her temper (character/mood.py `Temper`). */
+const USUAL: Required<Temper> = { energy: 0, joy: 1, hurt: 1, recover: 1, outward: 1, reactions: {}, likes: {} };
 
 const textKey = (v: string | null | undefined): TextKey | null => ((TEXT_KEYS as readonly string[]).includes(v ?? '') ? (v as TextKey) : null);
 
@@ -54,8 +60,8 @@ export function PersonaPane({ character, toast, open: linked }: { character: str
   // A PUT replaces the overrides whole, so each waits for the one before and starts from what it saved.
   const queue = useRef<Promise<unknown>>(Promise.resolve());
 
-  /** Saves `next` of the saved overrides whole; none left clears the persona override. */
-  const save = (next: (saved: Partial<Persona>) => Partial<Persona>): Promise<boolean> => {
+  /** Saves `next` of the saved overrides whole; none left clears the persona override. quiet: the control itself shows what was saved. */
+  const save = (next: (saved: Overrides) => Overrides, quiet = false): Promise<boolean> => {
     const run = queue.current.then(() => {
       const saved = qc.getQueryData<WirePersona>(key)?.overrides ?? {};
       const overrides = next(saved);
@@ -64,7 +70,7 @@ export function PersonaPane({ character, toast, open: linked }: { character: str
         (b) => {
           qc.setQueryData(key, b.persona);
           settled(about);
-          toast(t('persona.saved'));
+          if (!quiet) toast(t('persona.saved'));
           return true;
         },
         (e: unknown) => {
@@ -95,6 +101,11 @@ export function PersonaPane({ character, toast, open: linked }: { character: str
       return same(value, defaults[k]) ? rest : { ...rest, [k]: value };
     });
   };
+  const saveTemper = (next: (own: Temper) => Temper) =>
+    save(({ temper = {}, ...rest }) => {
+      const own = next(temper);
+      return Object.keys(own).length ? { ...rest, temper: own } : rest;
+    }, true);
   const changed = (k: Key) => Object.hasOwn(p.overrides, k);
   const restore = (k: Key): MenuItem => ({
     kind: 'item',
@@ -130,29 +141,32 @@ export function PersonaPane({ character, toast, open: linked }: { character: str
         const value = lines ? lines.join('\n') : (p.overrides[k as Exclude<TextKey, 'tone_rules'>] ?? defaults[k as Exclude<TextKey, 'tone_rules'>]);
         const on = open === k;
         return (
-          <div key={k} data-row={`persona.${k}`} data-open={on || undefined} data-modified={changed(k) || undefined}>
-            <DocRow
-              id={k}
-              label={title}
-              changed={changed(k)}
-              editing={on}
-              menu={<Menu look="dots" align="right" size="md" label={t('persona.more', { label: title })} items={[restore(k)]} />}
-              value={
-                on ? (
-                  <TextEdit
-                    label={title}
-                    value={value}
-                    onSave={(v) => (rules ? set('tone_rules', v.split('\n').map((l) => l.trim()).filter(Boolean)) : set(k, v))}
-                    onDone={() => setOpen((o) => (o === k ? null : o))}
-                  />
-                ) : (
-                  <button type="button" className={styles.v} data-value="line" aria-label={t('persona.edit', { label: title })} onClick={() => setOpen(k)}>
-                    {(lines ? paragraph(lines) : value) || <span className={styles.blank}>{t('persona.blank')}</span>}
-                  </button>
-                )
-              }
-            />
-          </div>
+          <Fragment key={k}>
+            <div data-row={`persona.${k}`} data-open={on || undefined} data-modified={changed(k) || undefined}>
+              <DocRow
+                id={k}
+                label={title}
+                changed={changed(k)}
+                editing={on}
+                menu={<Menu look="dots" align="right" size="md" label={t('persona.more', { label: title })} items={[restore(k)]} />}
+                value={
+                  on ? (
+                    <TextEdit
+                      label={title}
+                      value={value}
+                      onSave={(v) => (rules ? set('tone_rules', v.split('\n').map((l) => l.trim()).filter(Boolean)) : set(k, v))}
+                      onDone={() => setOpen((o) => (o === k ? null : o))}
+                    />
+                  ) : (
+                    <button type="button" className={styles.v} data-value="line" aria-label={t('persona.edit', { label: title })} onClick={() => setOpen(k)}>
+                      {(lines ? paragraph(lines) : value) || <span className={styles.blank}>{t('persona.blank')}</span>}
+                    </button>
+                  )
+                }
+              />
+            </div>
+            {k === 'personality' && <TemperFold own={p.overrides.temper ?? {}} base={{ ...USUAL, ...p.defaults.temper }} save={saveTemper} />}
+          </Fragment>
         );
       })}
       <Catchphrases items={p.overrides.catchphrases ?? defaults.catchphrases} restore={restore('catchphrases')} onSave={(v) => set('catchphrases', v)} />

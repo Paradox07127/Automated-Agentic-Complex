@@ -252,6 +252,49 @@
     },
     "said": "开口"
   },
+  "mood": {
+    "title": "心情",
+    "now": "现在",
+    "off": "已关闭",
+    "x": "愉悦",
+    "y": "活跃",
+    "changes": "最近的变化",
+    "at": "时间",
+    "by": "起因",
+    "word": {
+      "low": "低落",
+      "down": "有点低落",
+      "normal": "平静",
+      "pleased": "心情不错",
+      "happy": "开心",
+      "delighted": "很开心",
+      "lively": "来劲",
+      "lazy": "懒洋洋"
+    },
+    "group": {
+      "touch": "触碰",
+      "talk": "对话",
+      "task": "任务",
+      "play": "牌局",
+      "return": "回来",
+      "time": "时间过去"
+    },
+    "unseen": {
+      "title": "近 7 天没有出现",
+      "moods": "心情",
+      "acts": "动作",
+      "lines": "主动发言"
+    },
+    "line": {
+      "comment": "评论",
+      "back": "回来问候",
+      "break": "久坐提醒",
+      "stuck": "遇阻时询问",
+      "thought": "想法",
+      "session": "智能体会话",
+      "repeat": "重复事项"
+    }
+  },
   "proc": {
     "curve": "曲线",
     "legend_other": "{{metric}} │ 近 <num>{{count}}</num> 分钟",

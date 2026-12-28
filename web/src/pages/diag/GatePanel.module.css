@@ -21,6 +21,21 @@
   border-bottom: 1px solid var(--ef-line);
 }
 
+.caption {
+  padding-bottom: var(--ef-sp-6);
+  color: var(--ef-text-2);
+  text-align: left;
+}
+
+/* A table of rows with a name each. */
+.table th[scope='row'] {
+  width: 96px;
+  height: 34px;
+  background: none;
+  border-bottom: 1px solid var(--ef-line);
+  white-space: nowrap;
+}
+
 .rate {
   display: inline-block;
   width: 72px;

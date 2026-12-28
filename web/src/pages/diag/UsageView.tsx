@@ -7,11 +7,12 @@ import { Skel } from '../../ui';
 import { ReadTick } from '../../ui/game';
 import { DeviceRow, type DeviceRowProps } from './DeviceRow';
 import { GateRow, WeekPanel } from './GatePanel';
+import { MoodPanel } from './MoodPanel';
 import { UsageCard } from './UsageCard';
 import s from './UsageView.module.css';
 
 export interface UsageViewProps {
-  /** 开发者模式: the last hour's turns, what holds her speech back, and the calls by kind and channel. */
+  /** 开发者模式: the last hour's turns, what holds her speech back, her mood, and the calls by kind and channel. */
   dev: boolean;
   d: WireDiagState | null;
   /** `/diag/state` could not be read, and nothing has been. */
@@ -34,6 +35,7 @@ export function UsageView({ dev, d, unread, staleAt, flow }: UsageViewProps) {
       <div className={s.cols}>
         <WeekPanel />
         {calls}
+        <MoodPanel />
       </div>
     </div>
   );

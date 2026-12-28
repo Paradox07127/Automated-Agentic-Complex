@@ -31,6 +31,11 @@ class DiagMixin:
             turn["conversation_id"] = owners.get(turn["turn_id"])
         self.json(200, {"turns": turns})
 
+    def _diag_mood(self):
+        if self.server.trace is None:
+            return self.json(503, {"error": "no_trace"})
+        self.json(200, self.server.diag_mood())
+
     def _diag_stream(self):
         server, diag = self.server, self.server.diag
         raw, reset = self.headers.get("Last-Event-ID"), None

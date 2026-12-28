@@ -22,6 +22,7 @@
     "step_sounds": "Walking Sounds",
     "step_sounds_volume": "Walking Sound Volume",
     "step_sounds_ground": "Floor Material",
+    "mood_changes": "Mood Changes",
     "speech_expressions": "Expressions Synced with Voice",
     "touch_regions": "Touch Interaction",
     "cheek_pinch": "Cheek Pinch Interaction",

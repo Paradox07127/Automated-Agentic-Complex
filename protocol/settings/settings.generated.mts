@@ -766,6 +766,15 @@ const TABLE = [
     "restart": "none"
   },
   {
+    "key": "mood_changes",
+    "id": "beh.moods",
+    "page": "behavior/expression",
+    "kind": "toggle",
+    "default": true,
+    "restart": "none",
+    "live": "agentd"
+  },
+  {
     "key": "speech_expressions",
     "id": "beh.face",
     "page": "behavior/expression",

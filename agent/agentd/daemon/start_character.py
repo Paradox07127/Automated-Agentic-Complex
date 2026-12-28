@@ -21,6 +21,7 @@ def start(server, args, mouth):
     state_dir, repository = server.state_dir, args.repository
     server.bindings = Bindings(state_dir, repository, lambda: server.motion.settings.backend, args.voice_provider, args.voice_url)
     start_optional(server, "user_title", lambda: move_user_title(server))
+    server.mood.switch(args.mood_changes)
     if args.character is not None:
         server.mood.take_temper(args.character, temper(server, args.character))
     server.voice_tuning = VoiceTuning(state_dir)

@@ -221,6 +221,7 @@ SETTINGS = [{'key': 'mute', 'kind': 'toggle', 'default': False, 'restart': 'none
  {'key': 'cheek_pinch', 'kind': 'toggle', 'default': False, 'restart': 'none'},
  {'key': 'greet_on_resume', 'kind': 'toggle', 'default': True, 'restart': 'none'},
  {'key': 'drag_inertia', 'kind': 'toggle', 'default': True, 'restart': 'none'},
+ {'key': 'mood_changes', 'kind': 'toggle', 'default': True, 'restart': 'none', 'live': 'agentd'},
  {'key': 'speech_expressions', 'kind': 'toggle', 'default': True, 'restart': 'avatar'},
  {'key': 'render_facing_mode',
   'kind': 'dropdown',

@@ -1,0 +1,198 @@
+{
+  "type": "object",
+  "properties": {
+    "on": {
+      "type": "boolean"
+    },
+    "word": {
+      "enum": [
+        "low",
+        "down",
+        "normal",
+        "pleased",
+        "happy",
+        "delighted",
+        "lively",
+        "lazy"
+      ]
+    },
+    "numbers": {
+      "anyOf": [
+        {
+          "type": "object",
+          "properties": {
+            "x": {
+              "type": "number"
+            },
+            "y": {
+              "type": "number"
+            }
+          },
+          "required": [
+            "x",
+            "y"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "changes": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "at": {
+            "type": "string"
+          },
+          "before": {
+            "enum": [
+              "low",
+              "down",
+              "normal",
+              "pleased",
+              "happy",
+              "delighted",
+              "lively",
+              "lazy"
+            ]
+          },
+          "after": {
+            "enum": [
+              "low",
+              "down",
+              "normal",
+              "pleased",
+              "happy",
+              "delighted",
+              "lively",
+              "lazy"
+            ]
+          },
+          "group": {
+            "enum": [
+              "touch",
+              "talk",
+              "task",
+              "play",
+              "return",
+              null
+            ]
+          },
+          "x": {
+            "type": "number"
+          },
+          "y": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "at",
+          "before",
+          "after",
+          "group",
+          "x",
+          "y"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "unseen": {
+      "type": "object",
+      "properties": {
+        "moods": {
+          "type": "array",
+          "items": {
+            "enum": [
+              "low",
+              "down",
+              "normal",
+              "pleased",
+              "happy",
+              "delighted",
+              "lively",
+              "lazy"
+            ]
+          }
+        },
+        "acts": {
+          "type": "array",
+          "items": {
+            "enum": [
+              "tea",
+              "read",
+              "quiet_sit",
+              "window_top",
+              "stretch",
+              "walk",
+              "observe",
+              "guard"
+            ]
+          }
+        },
+        "lines": {
+          "type": "array",
+          "items": {
+            "enum": [
+              "comment",
+              "back",
+              "break",
+              "stuck",
+              "thought",
+              "session",
+              "repeat"
+            ]
+          }
+        }
+      },
+      "required": [
+        "moods",
+        "acts",
+        "lines"
+      ],
+      "additionalProperties": false
+    }
+  },
+  "required": [
+    "on",
+    "word",
+    "numbers",
+    "changes",
+    "unseen"
+  ],
+  "additionalProperties": false,
+  "examples": [
+    {
+      "on": true,
+      "word": "pleased",
+      "numbers": {
+        "x": 0.08,
+        "y": 0.03
+      },
+      "changes": [
+        {
+          "at": "2026-12-28T14:05:00.000+08:00",
+          "before": "normal",
+          "after": "pleased",
+          "group": "touch",
+          "x": 0.06,
+          "y": -0.02
+        }
+      ],
+      "unseen": {
+        "moods": [
+          "low",
+          "happy"
+        ],
+        "acts": [
+          "guard"
+        ],
+        "lines": [
+          "break"
+        ]
+      }
+    }
+  ]
+}

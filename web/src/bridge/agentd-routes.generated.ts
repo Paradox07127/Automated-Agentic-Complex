@@ -1100,6 +1100,26 @@ export interface DiagStateResponse {
   stages: { window_s: number; nodes: Record<string, { p50_ms: number; n: number }>; updated_at: string };
 }
 
+/** protocol/C6-agentd-api/schemas/diag-mood.json */
+export interface DiagMoodResponse {
+  on: boolean;
+  word: 'low' | 'down' | 'normal' | 'pleased' | 'happy' | 'delighted' | 'lively' | 'lazy';
+  numbers: { x: number; y: number } | null;
+  changes: Array<{
+    at: string;
+    before: 'low' | 'down' | 'normal' | 'pleased' | 'happy' | 'delighted' | 'lively' | 'lazy';
+    after: 'low' | 'down' | 'normal' | 'pleased' | 'happy' | 'delighted' | 'lively' | 'lazy';
+    group: 'touch' | 'talk' | 'task' | 'play' | 'return' | null;
+    x: number;
+    y: number;
+  }>;
+  unseen: {
+    moods: Array<'low' | 'down' | 'normal' | 'pleased' | 'happy' | 'delighted' | 'lively' | 'lazy'>;
+    acts: Array<'tea' | 'read' | 'quiet_sit' | 'window_top' | 'stretch' | 'walk' | 'observe' | 'guard'>;
+    lines: Array<'comment' | 'back' | 'break' | 'stuck' | 'thought' | 'session' | 'repeat'>;
+  };
+}
+
 /** protocol/C6-agentd-api/schemas/blacklist.json */
 export interface BlacklistResponse {
   bundle_ids: string[];
@@ -2413,6 +2433,7 @@ export interface AgentdResponses {
   'GET /memory/sessions': MemorySessionsResponse;
   'GET /memory/projects': MemoryProjectsResponse;
   'GET /diag/state': DiagStateResponse;
+  'GET /diag/mood': DiagMoodResponse;
   'GET /blacklist': BlacklistResponse;
   'GET /desktop/presence': DesktopPresenceResponse;
   'GET /desktop/inbox': DesktopInboxResponse;

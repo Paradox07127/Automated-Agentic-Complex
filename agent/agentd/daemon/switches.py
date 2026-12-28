@@ -219,6 +219,7 @@ class SwitchesMixin:
         self.gate.set_interaction(settings["proactive_speech"], interaction)
         self.interaction = interaction
         self.spatial.set_interaction(interaction)
+        self.mood.switch(settings["mood_changes"])
         if settings["mute"] != self.muted:
             self.set_mute(settings["mute"])
         self.voice_volume = settings["voice_volume"]

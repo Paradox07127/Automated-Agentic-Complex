@@ -316,7 +316,7 @@ def build_turn_prompts(controller, server, trace, text, wait, refused, turn_star
     if setting != "harness":
         system += "\n" + SYSTEM_RULE
     sheet = lambda card, **said: render_persona(card, motion, phrases, embodied=embodied, own_model=own_model,  # noqa: E731
-                                                on_event=mode == "embodied_only", answers_user=source in ("text", "voice"),
+                                                on_event=mode == "embodied_only", answers_user=source in ("text", "voice"), mood=server.mood.on,
                                                 motion_english=motion is True and server.motion.settings.model != "ardy", **said)
     used = catchphrases_in(card, [turn[1]["content"] for turn in history[-CATCHPHRASE_REPLIES:]])
     on_event = [turn[0]["content"].startswith("<event ") for turn in history]

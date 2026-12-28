@@ -14,6 +14,7 @@ const DEFAULTS = {
   relationship: '把你当作可靠的同事。',
   tone_rules: ['日常一到两句。', '不写动作旁白。'],
   catchphrases: [{ phrase: '嗯！', when: '同意的时候。' }],
+  temper: { energy: 0.05, joy: 1.2, hurt: 1.25, recover: 1, outward: 1, reactions: { pat: 'sulky' }, likes: { walk: 1.35 } },
 };
 
 /** agentd's binding for si: `overrides` as saved; a PUT replaces them whole and answers the effective binding. */
@@ -247,4 +248,74 @@ it.each([
   expect(screen.queryByRole('textbox')).toBeNull();
   const [path, search] = window.location.hash.split('?');
   expect([path, Object.fromEntries(new URLSearchParams(search))]).toEqual(['#/memory', expect.objectContaining(query)]);
+});
+
+describe('情绪表现', () => {
+  const slide = async (name: string, value: number) => {
+    const bar = screen.getByRole('slider', { name });
+    await act(async () => void fireEvent.change(bar, { target: { value: String(value) } }));
+  };
+  const pick = async (name: string, option: string) => {
+    await act(async () => void fireEvent.click(screen.getByRole('button', { name })));
+    await act(async () => void fireEvent.click(screen.getByRole('option', { name: option })));
+  };
+  const saved = () => (puts().at(-1) as { persona: { overrides: object } | null } | undefined)?.persona;
+  const show = () => act(async () => void fireEvent.click(screen.getByRole('button', { name: /^情绪表现/ })));
+  const back = (name: string) => act(async () => void fireEvent.click(screen.getByRole('button', { name: `「${name}」恢复默认` })));
+
+  it('is shut at first, and each control saves only what differs from her package beside what the user already changed', async () => {
+    await open({ identity: '自设的身份。' });
+    expect(screen.queryByRole('slider', { name: '容易开心' })).toBeNull();
+    await show();
+    expect(screen.getByRole('slider', { name: '容易开心' })).toHaveProperty('value', '120');
+    await slide('容易开心', 90);
+    await waitFor(() => expect(saved()).toEqual({ overrides: { identity: '自设的身份。', temper: { joy: 0.9 } } }));
+    await slide('平时的活力', -12);
+    await waitFor(() => expect(saved()).toMatchObject({ overrides: { temper: { joy: 0.9, energy: -0.12 } } }));
+    await pick('摸头', '由角色自己决定');
+    await waitFor(() => expect(saved()).toMatchObject({ overrides: { temper: { reactions: { pat: null } } } }));
+    await pick('被夸', '害羞');
+    await waitFor(() => expect(saved()).toMatchObject({ overrides: { temper: { reactions: { pat: null, praise: 'shy' } } } }));
+    await act(async () => void fireEvent.click(screen.getByRole('button', { name: '爱做的事' })));
+    await slide('走动', 80);
+    await waitFor(() => expect(saved()).toMatchObject({ overrides: { temper: { likes: { walk: 0.8 } } } }));
+    // Each ↺ takes back its own item, and 恢复默认 the rest.
+    await back('走动');
+    await back('摸头');
+    await back('平时的活力');
+    await waitFor(() => expect(saved()).toEqual({ overrides: { identity: '自设的身份。', temper: { joy: 0.9, reactions: { praise: 'shy' } } } }));
+    await act(async () => void fireEvent.click(screen.getByRole('button', { name: '恢复默认' })));
+    await waitFor(() => expect(saved()).toEqual({ overrides: { identity: '自设的身份。' } }));
+  });
+
+  it('says she will be low more often only while she is hurt easily and recovers slowly', async () => {
+    await open({ temper: { hurt: 1.3, recover: 0.75 } });
+    await show();
+    expect(screen.queryByText('角色会更常低落')).toBeNull();
+    await slide('恢复快慢', 70);
+    expect(await within(row('temper.hurt')).findByText('角色会更常低落')).toBeTruthy();
+  });
+
+  it('with 心情变化 off holds the five that then change nothing and leads to the switch', async () => {
+    window.location.hash = '';
+    const bridge = createFakeBridge({ surface: 'main', still: true, routes: binding({}) });
+    const read = bridge.settings.read;
+    vi.spyOn(bridge.settings, 'read').mockImplementation(async () => {
+      const s = await read();
+      return { ...s, saved: { ...s.saved, 'beh.moods': false } };
+    });
+    window.agenticComplex = bridge;
+    render(
+      <QueryClientProvider client={createQueryClient()}>
+        <PersonaPane character="si" toast={() => {}} />
+      </QueryClientProvider>,
+    );
+    await waitFor(() => expect(row('identity')).toBeTruthy());
+    await show();
+    expect(await screen.findByText('「心情变化」已关闭')).toBeTruthy();
+    for (const name of ['平时的活力', '容易开心', '容易受挫', '恢复快慢', '外露程度']) expect(screen.getByRole('slider', { name })).toHaveProperty('disabled', true);
+    expect(screen.getByRole('button', { name: '摸头' })).toHaveProperty('disabled', false);
+    await act(async () => void fireEvent.click(screen.getByRole('button', { name: '前往设置' })));
+    expect(window.location.hash).toContain('beh.moods');
+  });
 });

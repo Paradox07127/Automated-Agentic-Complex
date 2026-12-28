@@ -4,6 +4,8 @@ import json
 import os
 import time
 
+from character.gate import GROUPS, MUTABLE
+from character.routine import ACTS, WINDOW_TOP
 from observation.capture import WINDOW_TEXT_FRESH
 from daemon.constants import VIEW_FRESH
 from sessions import approval_hooks
@@ -21,6 +23,10 @@ PHASES = {"input.received": "received", "observation.requested": "waiting_observ
 FRESH = {"view": VIEW_FRESH, "window_text": WINDOW_TEXT_FRESH}
 REJECTED = ("declined", "unavailable", "expired", "failed")
 DIAG_VOLATILE = {"phases_ms", "waited_ms"}
+UNSEEN_DAYS = 7
+MOOD_CHANGES = 20
+# how behavior.dispatched tells of an activity of her routine; behavior.ticked names the others
+ROUTINE_BODY = {("sit" if act.kind == WINDOW_TOP else act.kind, act.seat): name for name, act in ACTS.items() if act.kind != "idle"}
 NO_PERMISSION = {"secure_input", "blacklisted", "incognito", "permission_denied"}
 
 
@@ -90,6 +96,25 @@ class DiagnosticsMixin:
                     seen = self._diag_seen[name] = (data, now)
                 shown[name] = {**shown[name], "updated_at": seen[1]}
         return shown
+
+    def diag_mood(self):
+        """Her mood now and how it changed of late, and what has not shown for UNSEEN_DAYS."""
+        numbers, word = self.mood.numbers(), self.mood.word()
+        changes, words, acts = [], {word}, set()
+        for kind, at, attrs in self.trace.attrs(("mood.changed", "behavior.ticked", "behavior.dispatched"),
+                                                self.clock() - UNSEEN_DAYS * 86400):
+            if kind == "mood.changed":
+                changes.append({"at": at, **attrs})
+                words |= {attrs["before"], attrs["after"]}
+            elif kind == "behavior.ticked":
+                acts |= {attrs["chosen"], attrs["cause"].removeprefix("routine:")}
+            else:
+                acts.add(ROUTINE_BODY.get((attrs["behavior_type"], attrs.get("act"))))
+        lines = {GROUPS.get(trigger, trigger) for trigger in self.proactive_log.stats(UNSEEN_DAYS, self.clock())} if self.proactive_log else set()
+        return {"on": self.mood.on, "word": word, "numbers": numbers and dict(zip(("x", "y"), numbers)), "changes": changes[:-MOOD_CHANGES - 1:-1],
+                "unseen": {"moods": [name for name in self.mood.words() if name not in words] if self.mood.on else [],
+                           "acts": [name for name in ACTS if name not in acts],
+                           "lines": [group for group in MUTABLE if group not in lines]}}
 
     def _diag_check(self):
         """Publishes the blocks that changed since the last check; a new client got the whole state."""

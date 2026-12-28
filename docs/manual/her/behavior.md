@@ -53,6 +53,7 @@ related: move, touch, sleep, window-play, focus
 | --- | --- | --- |
 | [鼠标视线跟随](app:settings/behavior/beh.mouse) | 鼠标动的时候看着它，停下约 4 秒后看别处 | 开 |
 | [唤醒或解锁时问候](app:settings/behavior/beh.greet) | 你离开几分钟回来，她看你一眼；离开超过 10 分钟，她会打招呼。她正坐着时，抬头看你、招招手 | 开 |
+| [心情变化](app:settings/behavior/beh.moods) | 她的心情随着发生的事变好变差，见下面的「她的心情」 | 开 |
 | [语音同步表情](app:settings/behavior/beh.face) | 说话时，表情跟着这句话的情绪变 | 开 |
 | [头发与衣物物理模拟](app:settings/behavior/beh.physics) | 头发和衣服跟着动作飘 | 开 |
 | [舞蹈与动作复刻的增强物理](app:settings/behavior/beh.importedPhysics) | 播放导入的舞蹈、生成的动作和视频动捕时，衣服和头发不容易穿进身体。不影响她自带的动作 | 开 |
@@ -71,6 +72,8 @@ related: move, touch, sleep, window-play, focus
 你说的话也算：夸她、关心她、和她开玩笑、告诉她好消息，她会高兴一点；批评她、骂她，她会低落一点；道歉能让她好起来。普通的提问和派活几乎不影响。她的心情会带进说话的语气里。
 
 一件事的影响大约一小时就过去，她会自己回到平时的样子。想让她快点好起来，摸摸她的头，说句关心的话，或送她一份礼物。你不理她、关掉气泡，她都不会难过；心情不好时，她也不会少和你说话。
+
+想让某个角色更容易开心、恢复得更快，或被摸头时换一种表情，在她的[设定](app:character/persona)里展开「情绪表现」，见[总览、设定和语音面板](../character/profile.md)。不想要这些变化，关掉[心情变化](app:settings/behavior/beh.moods)：她一直是平时的状态，说话和触碰时仍有当场的表情。再打开时，她从平静开始。
 
 每个角色的心情各算各的。她隐藏着的时候，心情不会变。清除对话或记忆后，她回到平时的样子。
 

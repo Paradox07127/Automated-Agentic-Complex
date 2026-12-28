@@ -150,6 +150,7 @@ class PersonaTest(unittest.TestCase):
         told = render_persona(card, answers_user=True)
         self.assertEqual([line for line in told.splitlines() if line not in plain.splitlines()],
                          ["When praised, your first face is sulky before anything else."])
+        self.assertIn("first face is sulky", render_persona(card, answers_user=True, mood=False))
         self.assertEqual(render_persona(card), render_persona({**card, "temper": {}}))
 
     def test_english_catchphrases_match_words_and_chinese_matches_inside_a_sentence(self):

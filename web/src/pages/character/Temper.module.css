@@ -1,0 +1,31 @@
+/* 情绪表现: the tracks and what they read stay in one column, whether a row has its ↺ or not. */
+.row {
+  --track-w: 170px;
+}
+
+.back {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  width: 36px;
+}
+
+/* What each end of the track means, under it. */
+.ends {
+  display: grid;
+}
+
+.ends > small {
+  display: flex;
+  justify-content: space-between;
+  width: var(--track-w);
+  margin-top: calc(-1 * var(--ef-sp-4));
+  color: var(--ef-k-w62);
+  font: var(--ef-fw-regular) var(--ef-fs-caption) / 1.2 var(--ef-font-sans);
+}
+
+@container op (max-width: 1100px) or (max-height: 560px) {
+  .row {
+    --track-w: 104px;
+  }
+}

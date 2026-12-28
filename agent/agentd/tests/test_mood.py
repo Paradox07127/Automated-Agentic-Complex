@@ -206,6 +206,23 @@ class MoodTest(unittest.TestCase):
                     self.assertEqual((self.mood._states["aster"].pleasure, rest), ("normal", "lively" if energy > 0 else "lazy"))
                 self.assertLessEqual({"down", "pleased"} if outward < 1 else {"low", "down", "pleased", "delighted"}, words)
 
+    def test_switched_off_nothing_moves_her_or_is_told_and_on_again_she_starts_from_usual(self):
+        self.mood.take_temper("aster", Temper(energy=.3))
+        self.feel((0, "gift"), (1, "praise"), (2, "pat"))
+        self.assertEqual(self.mood.word(), "happy")
+        told = len(self.changes)
+        self.mood.switch(False)
+        self.feel((3, "failed"), (4, "failed"), (5, "praise", 3))
+        self.assertEqual((self.mood.word(), self.mood.feeling()), ("normal", ("normal", "")))
+        self.assertTrue(self.mood.felt("pat"), "her face still answers a touch")
+        self.assertFalse(self.mood.felt("pat"), "told of twice")
+        self.assertEqual(len(self.changes), told)
+        self.mood.take_temper("aster", Temper())
+        self.mood.switch(True)
+        self.assertEqual(self.mood.word(), "normal")
+        self.feel((6, "praise", 2))
+        self.assertEqual([(c["before"], c["after"]) for c in self.changes[told:]], [("normal", "pleased")])
+
     def test_a_clock_set_back_does_not_make_it_grow(self):
         self.feel((600, "failed"), (0, "drag"))
         self.assertLess(abs(self.mood._states[self.shown].x), .11)
@@ -489,6 +506,15 @@ class MoodTalkTest(IntegrationFixture):
         own = self.sessions[-1].calls[-1]
         self.assertIn("You feel low right now", own["prompt"])
         self.assertNotIn("[felt:", own["prompt"] + own["system_prompt"])
+
+    def test_switched_off_no_prompt_tells_of_a_mood_or_asks_what_the_words_did(self):
+        rule = MOOD_RULE.format(user=self.server.user_title())
+        self.server.mood.felt("failed")
+        prompt, system = self.asked()
+        self.assertEqual(("You feel" in prompt, FELT_RULE in system, rule in system), (True, True, True))
+        self.server.mood.switch(False)
+        prompt, system = self.asked()
+        self.assertEqual(("You feel" in prompt, FELT_RULE in system, rule in system), (False, False, False))
 
 
 if __name__ == "__main__":

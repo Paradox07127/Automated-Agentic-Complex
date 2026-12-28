@@ -252,6 +252,49 @@
     },
     "said": "発言"
   },
+  "mood": {
+    "title": "気分",
+    "now": "現在",
+    "off": "オフ",
+    "x": "快さ",
+    "y": "活発さ",
+    "changes": "最近の変化",
+    "at": "時刻",
+    "by": "きっかけ",
+    "word": {
+      "low": "落ち込み",
+      "down": "少し落ち込み",
+      "normal": "穏やか",
+      "pleased": "上機嫌",
+      "happy": "うれしい",
+      "delighted": "とてもうれしい",
+      "lively": "元気いっぱい",
+      "lazy": "のんびり"
+    },
+    "group": {
+      "touch": "ふれあい",
+      "talk": "会話",
+      "task": "タスク",
+      "play": "カードゲーム",
+      "return": "おかえり",
+      "time": "時間の経過"
+    },
+    "unseen": {
+      "title": "直近7日に出ていないもの",
+      "moods": "気分",
+      "acts": "動作",
+      "lines": "自発的な発言"
+    },
+    "line": {
+      "comment": "コメント",
+      "back": "おかえりの挨拶",
+      "break": "休憩のリマインド",
+      "stuck": "行き詰まり時の声かけ",
+      "thought": "思いつき",
+      "session": "エージェントセッション",
+      "repeat": "繰り返しの作業"
+    }
+  },
   "proc": {
     "curve": "曲線",
     "legend_other": "{{metric}} │ 直近 <num>{{count}}</num> 分",

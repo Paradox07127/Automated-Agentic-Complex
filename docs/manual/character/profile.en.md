@@ -55,6 +55,24 @@ Changed items are marked "Changed". To undo one, click its "···" and choose "
 
 "Addresses you as" at the top only shows what she calls you now. Click it to go to [Memory](app:memory) and change it there; when no name is kept yet, click "Add" and write one.
 
+### Adjust her feelings
+
+Click "How Feelings Show" under "Traits" to open it. A change takes effect at once and leaves her mood of the moment as it is.
+
+| Item | What it affects |
+| --- | --- |
+| Usual Energy | Whether she is laid-back or lively when nothing is going on |
+| Easily Pleased | How much good things cheer her up |
+| Easily Hurt | How much bad things bring her down |
+| Recovery | How fast she gets back to her usual self; higher is faster |
+| Expressiveness | How much of a good or a low mood shows on her face |
+| First Reactions | The expression her face shows first on praise, criticism, a head pat, a cheek pinch or a failed task. "Up to the Operator" leaves it to her |
+| Favorite Things to Do | What she does more often when she is free. It changes how often, and never stops her from doing something |
+
+Drag a slider, or click its number and type. The mark on the track is this Operator's own value. A changed row has ↺ on its right, which resets that row; "Reset to Default" resets the whole block.
+
+With a high "Easily Hurt" and a low "Recovery", she is in a low mood more often. For where her mood comes from, see [What she does](../her/behavior.en.md).
+
 Changing the persona doesn't touch her [memories](../talk/memory.en.md) of you.
 
 ## Listen to her voice

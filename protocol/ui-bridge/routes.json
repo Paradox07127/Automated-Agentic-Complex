@@ -31,6 +31,7 @@
   {"method": "GET", "path": "/memory/projects", "surfaces": ["main"], "plugin": "daily_brief", "response": "memory-projects.json"},
   {"method": "GET", "path": "/memory/export", "surfaces": ["main"], "plugin": "light_ai"},
   {"method": "GET", "path": "/diag/state", "surfaces": ["main", "onboarding"], "response": "diag-state.json"},
+  {"method": "GET", "path": "/diag/mood", "surfaces": ["main"], "response": "diag-mood.json"},
   {"method": "GET", "path": "/diag/stream", "surfaces": []},
   {"method": "GET", "path": "/blacklist", "surfaces": ["main"], "response": "blacklist.json"},
   {"method": "GET", "path": "/desktop/presence", "surfaces": [], "response": "desktop-presence.json"},

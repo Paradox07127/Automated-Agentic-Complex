@@ -651,6 +651,7 @@
       "lean": "behavior window edge lean hold edge behind peek",
       "inertia": "drag sway",
       "watch": "facing turn sideways turn around face gaze",
+      "moods": "mood emotion feeling happy low temper change",
       "mouse": "gaze look cursor mouse follow",
       "touch": "touch body part region click reaction head pat stroke touch",
       "pinch": "cheek pinch hold cheek touch",

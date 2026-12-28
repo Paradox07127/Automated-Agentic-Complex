@@ -4,7 +4,7 @@ import { isoToMs, isoWithOffset } from '../domain/units';
 import type { WireDiagState } from '../domain/wire';
 import { C1, C2, C3, CHARACTER, S_5E10, S_9A41, S_D0C2 } from './fixtures/ids';
 import { C1_TURNS } from './fixtures/chatDemo';
-import type { CapabilitiesResponse, TraceTurnResponse } from '../bridge/agentd-routes.generated';
+import type { CapabilitiesResponse, DiagMoodResponse, TraceTurnResponse } from '../bridge/agentd-routes.generated';
 import { DEFAULT_PLUGINS } from '../shell/plugins';
 import {
   at,
@@ -284,6 +284,20 @@ function turnEvents(id: string, withText = false): TraceTurnResponse | null {
   return { trace_id: id, events, skew_ms: { 'agentd/1': 0 }, used: C1_TURNS.find((t) => t.turn_id === r?.turn_id)?.used ?? [] };
 }
 
+/** `GET /diag/mood`: a pat and a kind word after a failed task. */
+const MOOD: DiagMoodResponse = {
+  on: true,
+  word: 'pleased',
+  numbers: { x: 0.09, y: 0.04 },
+  changes: [
+    { at: isoAt(14, 21), before: 'normal', after: 'pleased', group: 'talk', x: 0.11, y: 0.06 },
+    { at: isoAt(14, 6), before: 'down', after: 'normal', group: 'touch', x: 0.01, y: -0.02 },
+    { at: isoAt(13, 48), before: 'normal', after: 'down', group: 'task', x: -0.1, y: 0.01 },
+    { at: isoAt(11, 30), before: 'lively', after: 'normal', group: null, x: 0.02, y: 0.11 },
+  ],
+  unseen: { moods: ['low', 'lazy'], acts: ['guard'], lines: ['break', 'repeat'] },
+};
+
 const OFFLINE = { status: 0, body: null, error: { code: 'offline' } };
 
 export const routes: MockRoute[] = [
@@ -292,6 +306,7 @@ export const routes: MockRoute[] = [
     path: '/diag/state',
     handler: () => (hashQuery().get('state') === 'error' ? OFFLINE : ok({ ...DIAG_STATE, body: { ...DIAG_STATE.body, mood: hashQuery().get('mood') ?? DIAG_STATE.body.mood } })),
   },
+  { method: 'GET', path: '/diag/mood', handler: () => ok(MOOD) },
   {
     method: 'GET',
     path: '/trace/turns',

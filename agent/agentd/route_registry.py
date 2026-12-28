@@ -137,6 +137,7 @@ REGISTRY = (
     Route("GET", "/memory/export", UI, ("main",), plugins=("light_ai",), action="_memory_export",
           user_data=True),
     Route("GET", "/diag/state", UI, ("main", "onboarding"), plugins=(), action="_diag_state", response="diag-state.json"),
+    Route("GET", "/diag/mood", UI, ("main",), plugins=(), action="_diag_mood", response="diag-mood.json"),
     Route("GET", "/diag/stream", UI, (), plugins=(), action="_diag_stream"),
     Route("GET", "/blacklist", UI, ("main",), plugins=(), action="_blacklist_get", response="blacklist.json"),
     Route("GET", "/desktop/presence", UI, (), plugins=(), action="_desktop_presence",
