@@ -1,3 +1,4 @@
+import contextlib
 import json
 from pathlib import Path
 import sys
@@ -443,10 +444,73 @@ class TimedServerTest(unittest.TestCase):
         self.assertEqual(states, {once["id"]: ("missed", due_at), daily["id"]: ("on", local(24, 10, 11)),
                                   soon["id"]: ("done", due_at + 400)})
 
-    def test_a_reminder_due_during_her_dance_or_her_answer_shows_its_card_unsaid_and_is_said_once_after_it(self):
+    def test_a_reminder_due_during_her_dance_stays_due_until_it_is_shown_and_is_not_said_after_it(self):
+        server, speaks = self.server, lambda: user(user_speaking=True)
+        for name, now, dnd, gate in (("alone", user, False, "dancing"), ("the user speaks", speaks, False, "dancing"),
+                                     ("do not disturb", user, True, "dnd")):
+            with self.subTest(name):
+                shown, item = len(self.feed("announce")), self.due("喝水")
+                server.gate.user, server.gate.dnd = now, dnd
+                with mock.patch.object(server.spatial, "dancing", return_value=True):
+                    server._timed_due()
+                    server._timed_due()
+                server.gate.user, server.gate.dnd = user, False
+                server._timed_due()
+                [due] = self.feed("announce")[shown:]
+                self.assertEqual((due["kind"], due["level"], due["origin"], due["speak"], due["gate"]),
+                                 ("reminder_due", "P0", item["id"], False, gate))
+                self.assertEqual((server.speech.calls, server.timed.get(item["id"])["state"]), ([], "due"))
+                server.timed = Timed(server.timed.db, clock=lambda: self.now)  # agentd ended before anything showed it
+                server._timed_due()
+                self.assertEqual(self.feed("announce")[-1]["origin"], item["id"])
+                self.assertEqual([c[2] for c in server.speech.calls], ["日程提醒：喝水"])
+                server.speech = support.FakeRelay()
+
+    def test_a_reminder_she_begins_to_say_as_a_dance_begins_is_cut(self):
+        server, done, say = self.server, [], self.server._voice_announcement
+        hush = threading.Thread(target=server.hush)
+        def voice(*args):
+            hush.start()
+            hush.join(.2)
+            done.append("said")
+            return say(*args)
+        self.due("喝水")
+        with mock.patch.object(server, "_voice_announcement", voice), \
+                mock.patch.object(server, "_cancel_speech", side_effect=lambda *a, **k: done.append("cut")):
+            server._timed_due()
+            hush.join()
+        self.assertEqual((done[0], done[-1]), ("said", "cut"))
+
+    def test_the_notification_of_a_reminder_due_during_her_dance_settles_it(self):
+        self.server.privacy_config = support.saved_config(self.tmp.name, system_notifications=True)[1]
+        item = self.due("喝水")
+        with mock.patch.object(self.server.spatial, "dancing", return_value=True):
+            self.server._timed_due()
+        self.server.stack_view.announce(self.feed("announce")[-1])
+        for posted, state in ((False, "due"), (True, "done")):
+            card = f"announce-{self.feed('announce')[-1]['seq']}"
+            self.server.stack_view._unposted.clear()
+            self.assertTrue(self.server.stack_view.presented(card, posted))
+            self.assertEqual(self.server.timed.get(item["id"])["state"], state)
+
+    def test_a_reminder_that_waits_to_be_said_as_a_dance_begins_is_not_said_after_it(self):
+        server, busy = self.server, mock.patch.object(support.FakeRelay, "busy", return_value=True)
+        for name, during, now in (("she answers", busy, user), ("the user speaks", contextlib.nullcontext(), lambda: user(user_speaking=True))):
+            with self.subTest(name):
+                server.speech, item = support.FakeRelay(), self.due("喝水")
+                server.gate.user = now
+                with during:
+                    server._timed_due()
+                    self.assertTrue(server._later)
+                    with mock.patch.object(server.spatial, "dancing", return_value=True):
+                        server._timed_due()
+                server.gate.user = user
+                server._timed_due()
+                self.assertEqual((server.speech.calls, server.timed.get(item["id"])["state"]), ([], "due"))
+
+    def test_a_reminder_due_during_her_answer_shows_its_card_unsaid_and_is_said_once_after_it(self):
         server = self.server
-        for doing, gate, during in (("her dance", "dancing", mock.patch.object(server.spatial, "dancing", return_value=True)),
-                                    ("a sentence", "busy", mock.patch.object(support.FakeRelay, "busy", return_value=True)),
+        for doing, gate, during in (("a sentence", "busy", mock.patch.object(support.FakeRelay, "busy", return_value=True)),
                                     ("between two sentences", "busy", mock.patch.object(server, "_live_lines", {Line(server)}))):
             with self.subTest(doing):
                 server.speech = support.FakeRelay()
@@ -471,22 +535,17 @@ class TimedServerTest(unittest.TestCase):
                 self.assertEqual(len(server.speech.calls), 1)
                 self.assertFalse(server._timed_waiting())
 
-    def test_a_reminder_of_a_dance_waits_for_the_user_who_speaks_as_it_falls_due_or_as_the_dance_ends(self):
-        for speaks_at_due in (True, False):
-            with self.subTest(speaks_at_due=speaks_at_due):
-                self.server.speech = support.FakeRelay()
-                speaks = lambda: user(user_speaking=True)  # noqa: E731
-                item = self.due("喝水")
-                self.server.gate.user = speaks if speaks_at_due else user
-                with mock.patch.object(self.server.spatial, "dancing", return_value=True):
-                    self.server._timed_due()
-                self.server.gate.user = speaks
-                self.server._timed_due()
-                self.assertEqual(self.server.speech.calls, [])
-                self.server.gate.user = user
-                self.server._timed_due()
-                self.assertEqual([c[2] for c in self.server.speech.calls], ["日程提醒：喝水"])
-                self.assertEqual([c["state"] for c in self.server.timed.list() if c["id"] == item["id"]], ["done"])
+    def test_a_reminder_waits_for_the_user_who_speaks_as_it_falls_due(self):
+        self.server.speech = support.FakeRelay()
+        item = self.due("喝水")
+        self.server.gate.user = lambda: user(user_speaking=True)
+        self.server._timed_due()
+        self.server._timed_due()
+        self.assertEqual(self.server.speech.calls, [])
+        self.server.gate.user = user
+        self.server._timed_due()
+        self.assertEqual([c[2] for c in self.server.speech.calls], ["日程提醒：喝水"])
+        self.assertEqual([c["state"] for c in self.server.timed.list() if c["id"] == item["id"]], ["done"])
 
     def test_a_cancelled_reminder_is_not_said_when_due(self):
         item = self.server.timed.add("喝水", at=self.now + 600)

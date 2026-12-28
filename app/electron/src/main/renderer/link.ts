@@ -18,6 +18,7 @@ import { type ErrorInput, LineLimiter } from '../../common/error-record.ts';
 import type { SurfaceUpdate, SurfaceWindow } from '../../common/surfaces.ts';
 import type { CharacterEvent } from '../../common/switch.ts';
 import type { WindowPose } from '../../common/window-scene.ts';
+import { isDance } from '../dances.ts';
 import { LineReader } from '../line-reader.ts';
 import { AvatarBody } from './body.ts';
 import { PACKAGE_CODES } from './unloadable.ts';
@@ -37,7 +38,9 @@ export type LinkEvent =
   | { kind: 'character'; event: CharacterEvent }
   | { kind: 'appearance'; event: AppearanceEvent }
   | { kind: 'layers'; event: LayersEvent }
-  | { kind: 'actionProgress'; progress: ActionProgress | null };
+  | { kind: 'actionProgress'; progress: ActionProgress | null }
+  /** `HostLink.performing` changed. */
+  | { kind: 'performing' };
 
 /** Where the play shown stands, `t` of `duration` seconds into the clip playing now. */
 export interface ActionProgress { playId: string; id: string; t: number; duration: number; paused: boolean }
@@ -159,6 +162,7 @@ export interface LinkOptions {
   /** Each receiver below gets its message without `v` and `type`. */
   onBehaviorReceipt?(receipt: Body<A2c['behavior_receipt']>): void;
   onMotionState?(state: Body<A2c['motion_state']>): void;
+  /** `user_dances` also while she follows a video or the next dance of a list is on its way: `HostLink.performing`. */
   onBodyState?(state: BodyState): void;
   onBodyAction?(action: BodyAction): void;
   onUnitState?(state: Body<A2c['unit_state']>): void;
@@ -209,7 +213,7 @@ class Connection {
   pipeline: A2c['pipeline'] | null = null;
   stats: (Stats & { at: number; target_fps: number | null }) | null = null;
   readonly body = new AvatarBody();
-  sittingOrWalking = false;
+  bodyState: BodyState | null = null;
   windowNumber: number | null = null;
   dragging = false;
   /** Between a `right_drag` `down` and its `up`. */
@@ -237,6 +241,7 @@ class Connection {
 }
 
 const now = () => performance.now() / 1000;
+const sittingOrWalking = ({ bodyState }: Connection) => ['seat', 'window_seat', 'walk'].includes(bodyState?.holder ?? '');
 const sameTable = (a: Record<string, boolean>, b: Record<string, boolean>) =>
   Object.keys(a).length === Object.keys(b).length && Object.entries(a).every(([k, v]) => b[k] === v);
 /** The largest rect protocol/C3-host-ipc/messages/rect.json takes, around the main screen's corner. */
@@ -301,6 +306,9 @@ export class HostLink {
   hidden = false;
   private allThrough = false;
   private acting = false;
+  private followed = false;
+  /** She dances for the user or follows a video: nothing disturbs her. */
+  performing = false;
   private systemPaused = false;
   currentCharacter: string | null = null;
   currentAppearance: string | null = null;
@@ -365,6 +373,23 @@ export class HostLink {
     if (on === this.acting) return;
     this.acting = on;
     this.sendPassThrough(this.conn?.passThrough ?? []);
+  }
+
+  /** She follows a video live. The pointer goes through her: a click would play a reaction over the pose. */
+  set following(on: boolean) {
+    if (on === this.followed) return;
+    this.followed = on;
+    this.sendPassThrough(this.conn?.passThrough ?? []);
+    this.settlePerforming();
+  }
+
+  private settlePerforming(told = false): void {
+    const { shown } = this, dance = shown !== null && isDance(shown.id) && this.sent.get(shown.playId)?.baking == null;
+    const state = this.conn?.bodyState;
+    const on = this.conn !== null && (this.followed || dance || state?.user_dances === true), changed = on !== this.performing;
+    this.performing = on;
+    if (state && (told || changed)) this.options.onBodyState?.(on ? { ...state, user_dances: true, holder: state.holder ?? 'user' } : state);
+    if (changed) this.emit({ kind: 'performing' });
   }
 
   /** The handshaken connection when she lists `capability`; null otherwise. */
@@ -532,10 +557,10 @@ export class HostLink {
         break;
       case 'motion_state': o.onMotionState?.(body(m)); break;
       case 'body_state': {
-        const held = c.sittingOrWalking;
-        c.sittingOrWalking = m.holder === 'seat' || m.holder === 'window_seat' || m.holder === 'walk';
-        o.onBodyState?.(body(m));
-        if (held && !c.sittingOrWalking) {
+        const held = sittingOrWalking(c);
+        c.bodyState = body(m);
+        this.settlePerforming(true);
+        if (held && !sittingOrWalking(c)) {
           const play = this.newest;
           if (play?.busy) this.retryPlay(play);
         }
@@ -627,7 +652,8 @@ export class HostLink {
     this.fpsSettingsChanged();
     this.touchSettingsChanged();
     this.soundOutputChanged();
-    if (this.allThrough || this.acting) this.sendPassThrough([]);
+    if (this.allThrough || this.acting || this.followed) this.sendPassThrough([]);
+    this.settlePerforming();
     this.options.log(`hello character=${character ?? ''} capabilities=${hello.capabilities.join(',')}`);
     if (fallback !== null) this.options.log(`hello fallback requested=${fallback.requested} code=${fallback.code} detail=${fallback.detail ?? ''}`);
     this.emit({ kind: 'hello', hello });
@@ -915,7 +941,7 @@ export class HostLink {
       play.busy = m;
       // Her body_state will tell us when she stands. Keep the same last attempt at the deadline.
       const retry = () => this.retryPlay(play);
-      play.retry = this.conn?.sittingOrWalking ? setTimeout(retry, play.until - Date.now()) : this.after(LINK_TIMING.playRetry, retry);
+      play.retry = this.conn && sittingOrWalking(this.conn) ? setTimeout(retry, play.until - Date.now()) : this.after(LINK_TIMING.playRetry, retry);
       return play.waiter !== null;
     }
     if (play !== undefined) {
@@ -1091,6 +1117,8 @@ export class HostLink {
     const shown = this.shown;
     if (this.actionProgress !== null && this.actionProgress.playId !== shown?.playId) this.setProgress(null);
     if (shown === null && this.told) this.tellPlay(false);
+    // A list sends its next dance on the answer that ends this one.
+    queueMicrotask(() => this.settlePerforming());
   }
 
   private after(seconds: number, fn: () => void): ReturnType<typeof setTimeout> {
@@ -1226,7 +1254,7 @@ export class HostLink {
   /** All current rects in global points, `[]` to clear; every screen while she takes no clicks. */
   sendPassThrough(rects: Box[]): boolean {
     if (this.conn) this.conn.passThrough = rects;
-    return this.send({ v: 1, type: 'pass_through', rects: this.allThrough || this.acting ? EVERYWHERE : rects });
+    return this.send({ v: 1, type: 'pass_through', rects: this.allThrough || this.acting || this.followed ? EVERYWHERE : rects });
   }
 
   /** `open` as a panel shows beside her, `close` with the same token as it goes. */

@@ -229,8 +229,7 @@ class StackView:
     def _mode(self, e):
         if e["part"] == "announce":
             return e["mode"]
-        level = e.get("level")  # None: a role's own approval or question, which does not sound
-        mode = self._notify()["modes"].get(level, "silent") if level else "card"
+        mode = self._notify()["modes"].get(e.get("level", "own"), "silent")
         return "card" if mode == "silent" and not self._noted(e) else mode
 
     def sweep(self):

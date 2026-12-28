@@ -1,15 +1,27 @@
 .volume {
+  position: relative;
   display: inline-flex;
   flex: none;
-  align-items: center;
-  gap: var(--ef-sp-4);
 }
 
-.volume [data-stub='Slider'] {
-  --track-w: 72px;
+.pop {
+  position: absolute;
+  z-index: 3;
+  left: 50%;
+  padding: var(--ef-sp-8) var(--ef-sp-6);
+  background: var(--ef-hud-panel);
+  box-shadow: var(--ef-shadow-card);
+  translate: -50% 0;
 }
 
-/* The slider alone: its number would only repeat what is heard. */
-.volume [data-stub='Slider'] > :last-child {
-  display: none;
+.pop[data-side='above'] {
+  bottom: calc(100% + var(--volume-gap, var(--ef-sp-8)));
+}
+
+.pop[data-side='below'] {
+  top: calc(100% + var(--ef-sp-8));
+}
+
+.pop [data-stub='Slider'] {
+  --track-w: 120px;
 }

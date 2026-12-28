@@ -22,8 +22,8 @@ const SETTLED = ['animationend', 'animationcancel', 'transitionend', 'transition
 const POINTED = ['pointerover', 'pointerout', 'focusin', 'focusout'];
 
 function collect(root: HTMLElement): Region[] {
-  // What is not visible takes no click: it is no region.
-  return [...root.querySelectorAll<HTMLElement>(SELECTOR)].filter((el) => getComputedStyle(el).visibility !== 'hidden').map((el) => {
+  // What is not visible, or on its way out (inert, and hidden from assistive tech too), takes no click: it is no region.
+  return [...root.querySelectorAll<HTMLElement>(SELECTOR)].filter((el) => !el.closest('[inert][aria-hidden]') && getComputedStyle(el).visibility !== 'hidden').map((el) => {
     const r = el.getBoundingClientRect();
     const region: Region = { x: r.left, y: r.top, width: r.width, height: r.height };
     if (el.hasAttribute('data-drag')) region.drag = true;

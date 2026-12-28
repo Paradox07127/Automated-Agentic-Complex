@@ -1,11 +1,12 @@
-/* The strip fills its window but for the room of its shadow; hidden it is no region, so clicks pass. */
+/* The strip at the foot of its window, over the room of its shadow; hidden it is no region, so clicks pass. */
 .bar {
   position: absolute;
-  inset: 4px 10px 10px;
+  inset: auto 10px 10px;
   display: flex;
   flex-direction: column;
   justify-content: center;
   gap: 2px;
+  height: 58px;
   padding: 0 14px;
   background: var(--ef-hud-panel);
   color: var(--ef-text-1);
@@ -32,6 +33,9 @@
 }
 
 .keys {
+  /* The level's slider stands on the strip's edge, over its name. */
+  --volume-gap: 31px;
+
   display: flex;
   align-items: center;
   gap: 8px;

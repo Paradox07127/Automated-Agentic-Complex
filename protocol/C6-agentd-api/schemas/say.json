@@ -39,6 +39,10 @@
         },
         "side": {
           "type": "boolean"
+        },
+        "quiet": {
+          "const": true,
+          "description": "Sent while she danced or followed a video: its answer is only written into the conversation."
         }
       },
       "required": [

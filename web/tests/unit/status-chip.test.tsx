@@ -190,3 +190,13 @@ describe('an error', () => {
     expect(screen.queryByRole('button', { name: '出错' })).toBeNull();
   });
 });
+
+it('shows no mark while she dances, and what still waits after it', async () => {
+  const h = mount();
+  await h.push.state(state({ waiting: 1 }));
+  await h.push.presence({ observation: { active: true } });
+  await h.push.state(state({ waiting: 1, performing: true }));
+  expect([screen.queryByRole('button'), screen.queryByRole('img')]).toEqual([null, null]);
+  await h.push.state(state({ waiting: 1 }));
+  screen.getByRole('button', { name: '待处理 1 项' });
+});

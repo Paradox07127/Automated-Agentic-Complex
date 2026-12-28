@@ -44,7 +44,7 @@ const placeOf = (a: DesktopAnchor | null) => ({ docked: a?.docked ?? null, tipSi
 const chipState = (s: DesktopState | null) =>
   s && {
     dockOpen: s.dock.open, hidden: s.hidden, gpuLoad: s.gpuLoad, live: s.live, unread: s.unread, bubbleOpacity: s.bubbleOpacity,
-    quiet: s.quiet, waiting: s.waiting,
+    quiet: s.quiet, waiting: s.waiting, performing: s.performing,
   };
 
 /** Her main line, as the bubble picks it; an error line counts once the bubble has put it away, and stays until it is seen or a later line of hers works. */
@@ -106,7 +106,7 @@ export function ChipRoot() {
   const asks = cards.filter(isAskCard);
   const asking = asks.filter((c) => !c.collapsed).length;
   const told = new Set(asking > 0 || newestNotice(cards, 'drop') ? [] : Object.keys(newestNotice(cards, 'reminder')?.timed_revisions ?? {}));
-  const shown = !anchor.docked;
+  const shown = !anchor.docked && !state?.performing;
   // Her hover buttons are open: only the marks stay.
   const near = state?.dockOpen === true;
   const gpuLoad = state?.gpuLoad ?? null;

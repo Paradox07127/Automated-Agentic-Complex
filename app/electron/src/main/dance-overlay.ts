@@ -1,5 +1,6 @@
-// The player's strip at the foot of the screen a dance plays on: `stack.html#/dance` in a window no larger than the strip, there while
-// she dances on the desktop. The page shows it for the first seconds, while the pointer rests there and while she is paused.
+// The player's strip at the foot of the screen a dance plays on: `stack.html#/dance` in a window with room above it for its
+// volume, there while she dances on the desktop. The page shows it for the first seconds, once the pointer rests on its place or on her,
+// and while she is paused.
 import type { DanceBarState } from '../../../../protocol/ui-bridge/desktop.mts';
 import { clamp } from '../../../../protocol/ui-bridge/values.mts';
 import { BridgeFailure } from '../common/bridge.ts';
@@ -10,11 +11,14 @@ import { InteractiveOverlay, type OverlayOptions, within } from './interactive-o
 import { watch } from './ops/events.ts';
 import type { PageOps } from './ops/context.ts';
 
-/** The window, and its distance from the bottom of the visible frame, in DIP. */
-const SIZE = { w: 620, h: 72 };
+/** The window, the strip's place at its foot, and its distance from the bottom of the visible frame, in DIP. */
+const SIZE = { w: 480, h: 232 };
+const STRIP_H = 72;
 const FOOT = 12;
-/** The pointer on its way across the strip does not bring it up. */
-const DWELL_MS = 250;
+/** The pointer on its way across does not bring it up. */
+const DWELL_MS = 300;
+/** It stays this long once the pointer has left. */
+const LINGER_MS = 2000;
 /** The next dance of a list starts within it. */
 const GAP_MS = 1500;
 
@@ -26,6 +30,8 @@ interface DanceOverlayOptions extends Omit<OverlayOptions, 'presses'> {
   figure(): Box | null;
   /** The switch 舞蹈播放条, and she is not hidden. */
   enabled(): boolean;
+  /** The pointer is on her. */
+  onHer(): boolean;
   volume(): number;
   setVolume(volume: number): void;
 }
@@ -33,12 +39,15 @@ interface DanceOverlayOptions extends Omit<OverlayOptions, 'presses'> {
 export class DanceOverlayWindow extends InteractiveOverlay<DanceOverlayOptions> {
   private readonly states = new PushSource('state');
   private state: DanceBarState | null = null;
-  private arrived: number | null = null;
+  /** Since when the pointer is on the strip or on her, or on neither. */
+  private there: { on: boolean; at: number } = { on: false, at: -Infinity };
   private closing: ReturnType<typeof setTimeout> | null = null;
 
   get open(): boolean { return this.state !== null; }
   /** The user's typing stays with the app in front. */
   protected override get keyed(): boolean { return false; }
+  /** The volume's thumb is let go over the bar's window even where the pointer has left it. */
+  protected override get dragging(): boolean { return this.pressing; }
 
   /** The dance that plays now and the ones beside it in the list; null once none does. */
   plays(dance: Pick<DanceBarState, 'id' | 'title' | 'previous' | 'next'> | null): void {
@@ -71,11 +80,11 @@ export class DanceOverlayWindow extends InteractiveOverlay<DanceOverlayOptions> 
     super.tick();
     const win = this.win;
     if (!this.state || !win || win.isDestroyed()) return;
-    const m = this.o.cursor();
-    if (!within(win.getBounds(), m.x, m.y)) this.arrived = null;
-    else this.arrived ??= performance.now();
-    const near = this.arrived !== null && performance.now() - this.arrived >= DWELL_MS;
-    if (near !== this.state.near) this.push({ near });
+    const m = this.o.cursor(), b = win.getBounds(), now = performance.now();
+    const on = within({ ...b, y: b.y + b.height - STRIP_H, height: STRIP_H }, m.x, m.y)
+      || this.regions.some((r) => within(r, m.x - b.x, m.y - b.y)) || this.o.onHer();
+    if (on !== this.there.on) this.there = { on, at: now };
+    if (on !== this.state.near && now - this.there.at >= (on ? DWELL_MS : LINGER_MS)) this.push({ near: on });
   }
 
   protected ops(): PageOps {
@@ -95,7 +104,7 @@ export class DanceOverlayWindow extends InteractiveOverlay<DanceOverlayOptions> 
     if (this.closing) clearTimeout(this.closing);
     this.closing = null;
     this.state = null;
-    this.arrived = null;
+    this.there = { on: false, at: -Infinity };
     this.release();
   }
 }

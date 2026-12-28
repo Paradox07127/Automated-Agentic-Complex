@@ -16,6 +16,8 @@ interface StackSourceOptions {
   frontFullscreen(): boolean;
   /** The user hid the whole app: its panels show no card. */
   appHidden(): boolean;
+  /** She dances or follows a video: her panels show no card. */
+  performing(): boolean;
   /** 使用系统通知. */
   systemNotes(): boolean;
   playSound(): void;
@@ -25,6 +27,8 @@ interface StackSourceOptions {
 interface AgentdCard extends Json {
   id: string;
   kind: string;
+  /** The firings a reminder's card tells, each reminder's id and revision; another card may take them over. */
+  timed_revisions?: Record<string, number>;
   presentation: { mode: 'sound' | 'card' | 'silent'; system_note: boolean;
     note?: { kind: AnnounceKind; text: string; session_id: string | null; task_id?: string } };
 }
@@ -41,6 +45,7 @@ const VOICE_NOTE_EVERY_MS = 10 * 60_000;
 /** The cards she hands over; with a failure, agentd's cards that the bubble draws beside its notices. */
 const PRESENTS = ['approval', 'question'];
 const DRAWN = [...PRESENTS, 'error'];
+const firingsOf = (c: AgentdCard): string[] => Object.entries(c.timed_revisions ?? {}).map(([id, revision]) => `${id}-${revision}`);
 
 /** Null for a value no route can name. /sessions matches `own:…` unescaped, so a session id cannot go here. */
 export function segment(value: string): string | null {
@@ -60,8 +65,11 @@ export class StackSource implements EventSource {
   private readonly options: StackSourceOptions;
   private entries = new Map<string, Entry>();
   private agentd: AgentdCard[] = [];
+  /** The ids of agentd's cards, and their firings. */
   private known = new Set<string>();
   private notified = new Set<string>();
+  /** The one notification of each firing: the card it was posted for, and whether the system took it. */
+  private readonly fired = new Map<string, { id: string; posted: Promise<boolean> }>();
   /** Reminder ids include the firing revision. Only the receipt is retried. */
   private readonly receipts = new Map<string, { timer: ReturnType<typeof setTimeout>; retry(): void }>();
   private notes: string[] = [];
@@ -130,19 +138,20 @@ export class StackSource implements EventSource {
     let sound = false;
     for (const card of view.cards) {
       if (this.known.has(card.id)) continue;
-      const { presentation: p } = card;
-      if (p.system_note && p.note && this.covered()) this.post(card.id, p);
-      else if (PRESENTS.includes(card.kind) && this.options.appHidden() && this.options.systemNotes()) this.postAsk(card);
-      else if (p.mode === 'sound') sound = true;
+      const { presentation: p } = card, firings = firingsOf(card);
+      if (p.system_note && p.note && this.covered()) this.post(card);
+      else if (PRESENTS.includes(card.kind) && (this.options.appHidden() || this.options.performing()) && this.options.systemNotes()) this.postAsk(card, p.mode === 'sound');
+      else if (p.mode === 'sound' && !(firings.length > 0 && firings.every((f) => this.known.has(f)))) sound = true;
     }
-    this.known = new Set(view.cards.map((c) => c.id));
+    this.known = new Set(view.cards.flatMap((c) => [c.id, ...firingsOf(c)]));
     for (const [id, receipt] of this.receipts) {
       clearTimeout(receipt.timer);
       if (this.known.has(id)) receipt.retry();
       else this.receipts.delete(id);
     }
-    const asks = this.agentd.filter((c) => PRESENTS.includes(c.kind) && !this.known.has(c.id)).map((c) => c.id);
-    const gone = [...asks, ...this.notes.filter((id) => !view.notes.includes(id))].filter((id) => this.notified.delete(id));
+    const open = this.agentd.filter((c) => (PRESENTS.includes(c.kind) || c.variant === 'reminder' && !view.notes.includes(c.id)) && ![c.id, ...firingsOf(c)].some((k) => this.known.has(k)))
+      .flatMap((c) => [c.id, ...firingsOf(c).map((f) => this.fired.get(f)?.id ?? c.id)]);
+    const gone = [...open, ...this.notes.filter((id) => !view.notes.includes(id))].filter((id) => this.notified.delete(id));
     if (gone.length > 0) this.options.notifier.withdraw(gone);
     this.notes = view.notes;
     this.agentd = view.cards;
@@ -150,19 +159,44 @@ export class StackSource implements EventSource {
     this.publish();
   }
 
-  /** Her panels draw no notice now. */
-  private covered(): boolean { return this.options.avatarHidden() || this.options.frontFullscreen(); }
+  /** As a dance or a live follow takes away the cards that were up: notifies of each that waits for the user, once. The card stays in the
+   *  stack and shows again afterwards. */
+  tellOpen(): void {
+    if (!this.options.performing() || !this.options.systemNotes()) return;
+    for (const card of this.agentd) {
+      if (card.collapsed === true || this.notified.has(card.id)) continue;
+      const { mode, system_note, note } = card.presentation;
+      if (PRESENTS.includes(card.kind)) this.postAsk(card, false);
+      else if (card.variant === 'reminder' && mode !== 'silent' && system_note && note) void this.tell(card, false);
+    }
+  }
 
-  private postAsk({ id, kind, presentation }: AgentdCard): void {
+  /** Her panels draw no notice now. */
+  private covered(): boolean { return this.options.avatarHidden() || this.options.frontFullscreen() || this.options.performing(); }
+
+  private postAsk({ id, kind }: AgentdCard, sound: boolean): void {
     this.notified.add(id);
     void this.options.notifier.post({ id, kind: 'waiting', text: i18n.t(kind === 'question' ? 'appCommon:notify.question' : 'appCommon:notify.approval'),
-      sound: presentation.mode === 'sound', sessionId: null }).catch(() => false).then((posted) => {
-      if (!posted && presentation.mode === 'sound') this.options.playSound();
+      sound, sessionId: null }).catch(() => false).then((posted) => {
+      if (!posted && sound) this.options.playSound();
     });
   }
 
-  private post(id: string, p: AgentdCard['presentation']): void {
-    const note = p.note!;
+  /** Posts the notification of `card`, once for the same firings; resolves with whether the system took it. */
+  private async tell(card: AgentdCard, sound: boolean): Promise<boolean> {
+    const { id } = card, note = card.presentation.note!, firings = firingsOf(card);
+    const told = firings.flatMap((f) => this.fired.get(f) ?? []);
+    if (told.length > 0 && told.length === firings.length) return (await Promise.all(told.map((t) => t.posted))).every(Boolean);
+    this.notified.add(id);
+    if (note.kind === 'reminder') this.awayPaths.set(id, '/tasks?tab=sched');
+    else if (note.task_id !== undefined) this.awayPaths.set(id, sessionsRoute(note.task_id));
+    const posted = this.options.notifier.post({ id, kind: note.kind, text: note.text, sound, sessionId: note.session_id }).catch(() => false);
+    for (const f of firings) this.fired.set(f, { id, posted });
+    return posted;
+  }
+
+  private post(card: AgentdCard): void {
+    const { id, presentation: p } = card;
     const s = segment(id);
     if (s === null) return;
     const epoch = this.epoch;
@@ -180,11 +214,7 @@ export class StackSource implements EventSource {
       this.receipts.set(id, { timer, retry });
     };
     if (p.mode === 'silent') return void report(true);
-    this.notified.add(id);
-    if (note.kind === 'reminder') this.awayPaths.set(id, '/tasks?tab=sched');
-    else if (note.task_id !== undefined) this.awayPaths.set(id, sessionsRoute(note.task_id));
-    void this.options.notifier.post({ id, kind: note.kind, text: note.text, sound: p.mode === 'sound', sessionId: note.session_id })
-      .catch(() => false).then(report);
+    void this.tell(card, p.mode === 'sound').then(report);
   }
 
   stop(): void {
@@ -197,6 +227,7 @@ export class StackSource implements EventSource {
     this.known.clear();
     this.options.notifier.withdraw([...this.notified]);
     this.notified.clear();
+    this.fired.clear();
     this.notes = [];
     this.offline = true;
     // The next agentd may run another engine.

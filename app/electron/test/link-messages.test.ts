@@ -4,6 +4,7 @@ import { mkdirSync, mkdtempSync, rmSync, statSync, symlinkSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
+import type { BodyState } from '../src/common/c3.ts';
 import { HostLink, type LinkOptions } from '../src/main/renderer/link.ts';
 import { playChain } from '../src/main/renderer/play-chain.ts';
 import { rendererReports } from '../src/main/renderer/reports.ts';
@@ -365,5 +366,58 @@ test('a chain she answers busy, getting up from a sit, is asked again with its i
     assert.deepEqual(await playChain(link, 'aster', 'gone', 1, () => true), { kind: 'refused', reason: 'invalid' });
     assert.deepEqual([a.got.filter((m) => m.type === 'play_chain').length, link.playingAction], [3, 'wave']);
     a.close();
+  });
+});
+
+test('she performs from a dance or a live follow until its end, through the gap between two dances of a list', async () => {
+  const told: BodyState[] = [], performing: boolean[] = [];
+  await withLink({ onBodyState: (s) => told.push(s), dance: () => '/baked' }, async (link) => {
+    link.on((e) => { if (e.kind === 'performing') performing.push(link.performing); });
+    const a = await attach(link, { capabilities: ['actions'] });
+    const state = (rev: number, dances: boolean, holder: string | null = null) => a.send({ type: 'body_state', rev, at_ms: rev, holder, user_dances: dances, blocks: [],
+      places: { floor_seat: true, window_tops: [], walk: { left_pt: 0, right_pt: 800, free_left: 200, free_right: 200 } } });
+    const last = () => { const s = told.at(-1); return s && [s.rev, s.holder, s.user_dances]; };
+    const reads = async (...want: unknown[]) => assert.ok(await until(2, () => JSON.stringify(last()) === JSON.stringify(want)), JSON.stringify(last()));
+    const play = (id: string) => {
+      const played = link.playListed('aster', id, 1, false)!;
+      return (phase: string) => a.send({ type: 'action_played', play_id: played, id, phase, reason: null });
+    };
+    state(1, false);
+    await reads(1, null, false);
+    const wave = play('wave');
+    wave('started');
+    state(2, false, 'user');
+    await reads(2, 'user', false);
+    wave('completed');
+    const first = play('mmd_a');
+    first('started');
+    state(3, true, 'user');
+    await reads(3, 'user', true);
+    // As the setlist: the next one goes out on the answer that ends the one before.
+    let second: ReturnType<typeof play> | null = null;
+    const off = link.on((e) => { if (e.kind === 'message' && e.message.type === 'action_played' && e.message.phase === 'completed' && second === null) second = play('mmd_b'); });
+    first('completed');
+    state(4, false);
+    await reads(4, 'user', true);
+    off();
+    second!('started');
+    second!('completed');
+    await reads(4, null, false);
+    link.following = true;
+    await reads(4, 'user', true);
+    assert.ok(await until(2, () => (a.last('pass_through')?.rects as unknown[] | undefined)?.length === 1), 'a click goes through her');
+    state(5, false, 'walk');
+    await reads(5, 'walk', true);
+    link.following = false;
+    await reads(5, 'walk', false);
+    assert.ok(await until(2, () => (a.last('pass_through')?.rects as unknown[]).length === 0));
+    assert.deepEqual(performing, [true, false, true, false]);
+    link.following = true;
+    a.close();
+    assert.ok(await until(2, () => !link.performing), 'no renderer');
+    const next = await attach(link, {});
+    assert.ok(link.performing);
+    assert.ok(await until(2, () => next.last('pass_through') !== undefined));
+    next.close();
   });
 });

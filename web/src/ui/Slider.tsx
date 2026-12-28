@@ -16,6 +16,8 @@ export interface SliderProps {
   digits?: number;
   disabled?: boolean;
   disabledReason?: string;
+  /** On end, the most at the top, without its reading. */
+  vertical?: boolean;
   onChange?: (value: number) => void;
 }
 
@@ -23,7 +25,7 @@ const frac = (v: number, min: number, max: number) => (max > min ? Math.min(1, M
 /** Keys that move the value, in steps; Shift multiplies them by ten. */
 const MOVE: Record<string, number> = { ArrowRight: 1, ArrowUp: 1, ArrowLeft: -1, ArrowDown: -1, PageUp: 10, PageDown: -10 };
 
-export function Slider({ value, min, max, label, step = 1, defaultValue, unit, digits, disabled, disabledReason, onChange }: SliderProps) {
+export function Slider({ value, min, max, label, step = 1, defaultValue, unit, digits, disabled, disabledReason, vertical, onChange }: SliderProps) {
   const { t } = useTranslation('ui');
   const compact = useCompact();
   // The track is 190 px wide, 120 in an SRowCompactScope.
@@ -58,13 +60,14 @@ export function Slider({ value, min, max, label, step = 1, defaultValue, unit, d
   const style = { '--fill-n': frac(value, min, max), '--tick-n': defaultValue != null ? frac(defaultValue, min, max) : undefined, '--track-w': width ? `${width}px` : undefined } as CSSProperties;
 
   return (
-    <div className={styles.slider} data-stub="Slider" data-default={defaultValue} data-disabled={disabled || undefined} title={disabled ? disabledReason : undefined} style={style}>
+    <div className={styles.slider} data-stub="Slider" data-default={defaultValue} data-disabled={disabled || undefined} data-vertical={vertical || undefined} title={disabled ? disabledReason : undefined} style={style}>
       <span className={styles.track}>
         <input
           ref={range}
           type="range"
           className={styles.range}
           aria-label={label}
+          aria-orientation={vertical ? 'vertical' : undefined}
           min={min}
           max={max}
           step={step}
@@ -81,7 +84,7 @@ export function Slider({ value, min, max, label, step = 1, defaultValue, unit, d
         <i className={styles.knob} aria-hidden="true" />
         {defaultValue != null && <i className={styles.tick} aria-hidden="true" />}
       </span>
-      <TypeIn
+      {!vertical && <TypeIn
         ref={typeIn}
         value={value}
         text={`${shown}${unit ?? ''}`}
@@ -95,7 +98,7 @@ export function Slider({ value, min, max, label, step = 1, defaultValue, unit, d
         onDone={() => range.current?.focus()}
       >
         {`${shown}${unit ?? ''}`}
-      </TypeIn>
+      </TypeIn>}
     </div>
   );
 }

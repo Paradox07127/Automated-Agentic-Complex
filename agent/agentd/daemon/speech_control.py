@@ -229,6 +229,8 @@ class SpeechControlMixin:
 
     def hush(self):
         """She goes on without her voice: what is left of her lines is only shown."""
+        with self._announce_lock:  # first: an announcement that began to speak in it is cut below
+            self._announce_slots.clear()
         with self._turn_lock:
             going = [line for line in tuple(self._live_lines) if not line.is_set()]
             for line in going:
@@ -240,8 +242,8 @@ class SpeechControlMixin:
                 if line is not None and (self.speech is not None and self.speech.busy() or line in going):
                     line.read_on()
                 self.cancel_run_speech(line_id)
-            with self._announce_lock:
-                self._announce_slots.clear()
+            if speech := self._cancel_speech('client_cancel', immediate=True):  # live collaboration's, which is no line here
+                self._speech_cancelled(speech, 'client_cancel')
 
     def cancel_run_speech(self, run_id):
         with self._turn_lock:

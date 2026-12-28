@@ -13,17 +13,17 @@ FAILURES = LoopFailures(logging.getLogger(__name__))
 
 class TimedMixin:
     """What her one list of later things does when its time comes, and how it is changed."""
-    _later = ()  # (seq, {id: revision}) of due reminders to say once the dance, or the user's words and her answer, end
+    _later = ()  # (seq, {id: revision}) of due reminders to say once the user's words and her answer end
     timed_held = False  # while agentd starts: a replayed job can make work due before anything can be said
     jobs_held = False  # until startup has finished deleting what a job could read
 
     def _timed_waiting(self):
         timed = self.timed
-        return timed is not None and not self.timed_held and not self.closing and (bool(self.broker.pending()) or timed.next_due() <= timed.clock()
-                                                           or bool(self._later) and not self.spatial.dancing())
+        return timed is not None and not self.timed_held and not self.closing and (bool(self.broker.pending() or self._later)
+                                                                                    or timed.next_due() <= timed.clock())
 
     def _timed_due(self):
-        if self._later and not self.spatial.dancing():
+        if self._later:
             self._say_later()
         waits = [time.time() - a["created_at"] for a in self.broker.pending()]
         if waits:
@@ -47,7 +47,7 @@ class TimedMixin:
                 self.focus.count("reminders", len(items))
             for item in items:
                 if delivered or repeats(item):
-                    self.timed.told(item, pending=not delivered and not self.avatar["visible"])
+                    self.timed.told(item, pending=not delivered and (not self.avatar["visible"] or self.spatial.dancing()))
         for item in work:
             with FAILURES("run_timed"), suppress(ValueError):  # its entry keeps why
                 self.run_timed(item)
@@ -59,6 +59,9 @@ class TimedMixin:
                               **({"silent": True} if self._reminders_off() else {})})
 
     def _say_later(self):
+        if self.spatial.dancing():
+            self._later = ()  # their cards tell them
+            return
         if self.gate.check("reminder_due", TIMED) == "user_speaking" or self._streaming_lines or self.talks():
             return
         later, self._later = self._later, ()

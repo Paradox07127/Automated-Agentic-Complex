@@ -145,12 +145,14 @@ export function BubbleRoot() {
   const anchor = useAnchor(placeOf);
   const state = useDesktopState((s) => s && {
     tts: s.tts, playback: s.playback, showBubble: s.showBubble, bubbleOpacity: s.bubbleOpacity, character: s.character, plugins: s.plugins,
-    pips: { voice: s.pips.voice }, away: s.away, blur: s.blur,
+    pips: { voice: s.pips.voice }, away: s.away, performing: s.performing, blur: s.blur,
   });
   // The glass is opaque under these.
   const opaque = useMedia('(prefers-reduced-transparency: reduce), (prefers-contrast: more)');
   const plugins = usePlugins();
   const input = useQuickInput();
+  // She dances or follows a video: only what the user opens or drops, and the shell's answer to it, shows here.
+  const performing = state?.performing === true;
   const { notice, unfold, again: openedUnread, setAgain } = useCommands();
   // Feedback stays attached to the originating line as the bubble content changes.
   const [voted, setVoted] = useState<{ id: string; value: Vote } | null>(null);
@@ -198,8 +200,8 @@ export function BubbleRoot() {
     }, read);
   }, []);
   const typing = input.open != null;
-  // 对话气泡 off: her lines and thoughts draw nothing here, and her own go unread once finished.
-  const quiet = state?.showBubble === false;
+  // 对话气泡 off, or so: her lines and thoughts draw nothing here, and her own go unread once finished.
+  const quiet = state?.showBubble === false || performing;
   // A decision that did not go out (busy, offline) shows on the approval card, else under the
   // card that asked, the drop card, the talk or the subtitle bar, whichever shows, for NOTICE_MS.
   const [decideNote, setDecideNote] = useBrief<{ text: string; danger: boolean }>(NOTICE_MS);
@@ -210,7 +212,7 @@ export function BubbleRoot() {
   useEffect(() => {
     if (unfold > 0) setUnfolded(true);
   }, [unfold]);
-  const asks = unfolded ? [...cards.asks, ...cards.folded] : cards.asks;
+  const asks = performing ? [] : unfolded ? [...cards.asks, ...cards.folded] : cards.asks;
   // The question the user is answering stays, whatever comes; its words outlive its card.
   const [heldId, setHeldId] = useState<string | null>(null);
   const drafts = useRef(new Map<string, Drafts>());
@@ -267,6 +269,11 @@ export function BubbleRoot() {
   const sent = (text: string, since: number, line?: SentLine) => {
     // The POST can finish after its topic was deleted while the panel was open.
     if (forgotten.current.slice(deleted.length).some((d) => deletedSend(line, d))) return;
+    // Her answer shows in the chat page alone.
+    if (performing || line?.quiet) {
+      input.close();
+      return talk.clear();
+    }
     talk.said(text, since, line);
   };
   // Failed lines whose 重试 is going or went: each is sent again once, and once more only if that did not go out.
@@ -344,7 +351,7 @@ export function BubbleRoot() {
   ];
   // Docked, only her line draws (in the subtitle bar), so nothing else may take its place and stop its time.
   const queue = ranked
-    .filter((e): e is [string, number] => typeof e[0] === 'string' && !putAway.has(e[0]) && (!docked || (e[0].startsWith('line:') && !thinks)))
+    .filter((e): e is [string, number] => !performing && typeof e[0] === 'string' && !putAway.has(e[0]) && (!docked || (e[0].startsWith('line:') && !thinks)))
     .sort((a, b) => a[1] - b[1]);
   const showing = useRef<Shown>({ pick: null, waited: new Map() });
   showing.current = pickShown(queue, showing.current.pick, showing.current.waited);
@@ -370,7 +377,7 @@ export function BubbleRoot() {
   const reopened = again && pick === `again:${again.kind}:${again.id}` ? again : null;
   const current = lineShown ? bar.id : reopened?.id ?? null;
   // With 对话气泡 off she is heard while the user writes to her, and a failed line always.
-  const hearing = !quiet || typing;
+  const hearing = !quiet || (typing && !performing);
   // A line of the talk keeps its record to its end, shown or not.
   const known = (b: Bar | null) => talk.rows().some((r) => r.kind === 'her' && r.bar.id === b?.id);
   const lines = [...fresh, bar, side].filter((b): b is Bar => b != null && b.phase !== 'fading' && (hearing || (b === bar && lineShown) || known(b)));
@@ -387,7 +394,7 @@ export function BubbleRoot() {
   const lately = herRows.filter((r) => r.at >= log.from || r.bar.id === current).length;
   // The input closed: the window stays REST_MS with nothing being said.
   const [rest, setRest] = useState(false);
-  const resting = rest && !typing && pick == null && !docked && !ask && !cards.drop;
+  const resting = rest && !typing && !performing && pick == null && !docked && !ask && !cards.drop;
   useEffect(() => {
     if (rest && !resting) setRest(false);
   }, [rest, resting]);
@@ -534,11 +541,11 @@ export function BubbleRoot() {
     if (awayKey.startsWith('card:')) putCard(awayKey.slice('card:'.length));
   }, [collapsed, awayKey]);
 
-  // With 对话气泡 off, a finished line of hers leaves at once; one of her own goes unread.
-  const quietLine = quiet && !typing && bar?.phase === 'linger' ? bar : null;
+  // With `quiet`, a finished line of hers leaves at once; one of her own goes unread.
+  const quietLine = quiet && !typing && (bar?.phase === 'linger' || (performing && bar?.phase === 'error')) ? bar : null;
   useEffect(() => {
     if (!quietLine) return;
-    if (asksFeedback(quietLine.reason)) void putUnread(itemOf(quietLine)).catch(logError);
+    if (quietLine.phase !== 'error' && asksFeedback(quietLine.reason)) void putUnread(itemOf(quietLine)).catch(logError);
     dispatch({ type: 'close', id: quietLine.id });
   }, [quietLine?.id, dispatch]);
 
@@ -559,7 +566,7 @@ export function BubbleRoot() {
   const stopNote = stopped && <p className={bubble.note} role="status">{t('common:status.stopped')}</p>;
   const decideLine = decideNote && (decideNote.danger ? alert(decideNote.text) : <p className={bubble.note} role="status">{decideNote.text}</p>);
   const voteFailed = (id: string) => feedbackError != null && feedbackError.id === id && <p className={bubble.err} role="status">{t('bubble.feedbackFailed', { reason: feedbackError.reason })}</p>;
-  const extra = notice || actionError || decideNote || stopped || (replyTo && voteFailed(replyTo.id));
+  const extra = notice || (!performing && (actionError || decideNote || stopped || (replyTo && voteFailed(replyTo.id))));
   const tail = docked ? null : anchor.tail;
   const answer = () => input.unfold({ quote: text, replyTo });
   // Her line keeps one key from thinking to its end, so the card stays as it grows.

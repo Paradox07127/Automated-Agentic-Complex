@@ -163,9 +163,11 @@ class TimedWorkTests(unittest.TestCase):
                          ['reminder_due', 'reminder_missed'])
 
     def test_an_unseen_daily_reminder_has_a_card_after_restart_without_delaying_tomorrow(self):
-        self.server.avatar['visible'] = False
         item = self.timed.add('喝水', clock='12:01')
-        for posted in (None, False, True):
+        self.addCleanup(patch.stopall)
+        for dances, posted in ((False, None), (False, False), (False, True), (True, None), (True, False), (True, True)):
+            self.server.avatar['visible'] = dances
+            patch.object(self.server.spatial, 'dancing', return_value=dances).start()
             self.server.gate.dnd = posted is None
             self.server.privacy_config = support.saved_config(self.tmp.name, system_notifications=posted is not None)[1]
             self.now = self.server.timed.next_due()

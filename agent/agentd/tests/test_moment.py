@@ -27,6 +27,7 @@ TABLE = {
     "do not disturb in a call": (({"mic_active": True}, True, False, False), CARD, CARD, NO, False, False),
     "she is hidden": (({}, False, False, True), CARD, CARD, NO, True, False),
     "the screen is locked": (({"locked": True}, False, False, False), CARD, WAITS, NO, True, False),
+    "she dances": (({}, False, False, False), CARD, WAITS, NO, True, False),
     "away from the keyboard": (({"idle_s": 600}, False, False, False), SAID, WAITS, NO, True, False),
 }
 
@@ -43,6 +44,7 @@ class MomentTest(unittest.TestCase):
             with self.subTest(name):
                 now, gate = UserNow(clock=lambda: 700.0), Gate(enabled=True)
                 gate.user, gate.dnd, gate.focus = now.snapshot, dnd, focus
+                gate.dancing = lambda: name == "she dances"
                 now.set_overrides(hidden=hidden, dnd_until=float("inf") if dnd else None)
                 for ts in range(701):
                     now.coarse({"ts": float(ts), "idle_s": 10.0, **beat})

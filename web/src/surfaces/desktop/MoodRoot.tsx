@@ -5,6 +5,7 @@ import { moodFrames } from '../../design/moodFrames.generated';
 import { animate, fxCalm } from '../../ui/fx/motion';
 import { useAnchor } from './hooks/useAnchor';
 import { useDeskPage } from './hooks/useDeskPage';
+import { useDesktopState } from './hooks/useDesktopState';
 import { useMountedLog } from './hooks/useMountedLog';
 import { useRegions } from './hooks/useRegions';
 import { MoodLines, type MoodKey } from './tags/MoodMark';
@@ -108,7 +109,8 @@ function MoodFace({ face, held, onEnd }: { face: Face; held: boolean; onEnd: () 
 export function MoodRoot() {
   const still = useDeskPage();
   const docked = useAnchor((a) => a?.docked ?? null) !== null;
-  const away = useRef(docked);
+  const gone = useDesktopState((s) => s?.performing === true) || docked;
+  const away = useRef(gone);
   const [shown, setShown] = useState<{ face: Face; held: boolean; id: number } | null>(null);
   const rootRef = useRef<HTMLDivElement>(null);
   useRegions(rootRef);
@@ -116,9 +118,9 @@ export function MoodRoot() {
   useEffect(() => getBridge().window.setContentSize(MOOD_PANEL), []);
 
   useEffect(() => {
-    away.current = docked;
-    if (docked) setShown(null);
-  }, [docked]);
+    away.current = gone;
+    if (gone) setShown(null);
+  }, [gone]);
 
   useEffect(() => {
     let id = 0;

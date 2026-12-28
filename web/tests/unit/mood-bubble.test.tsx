@@ -2,7 +2,7 @@ import { act, cleanup, render } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { MoodRoot } from '../../src/surfaces/desktop/MoodRoot';
 import type { DesktopAnchor } from '../../src/bridge/protocol';
-import { desktopHarness } from './desktopHarness';
+import { desktopHarness, state } from './desktopHarness';
 import { stubMatchMedia } from './mediaStub';
 
 // The bubble on her head shows the face a `mood` feed event names and puts it away by itself.
@@ -60,8 +60,14 @@ it('keeps a held face until it is let go', async () => {
   expect(hold.iterations).toBe(1);
 });
 
-it('puts the face away once she is docked and takes none until she is back', async () => {
+it('puts the face away once she is docked or dances and takes none until she is back', async () => {
   const m = mount();
+  await m.mood('happy');
+  await m.push.state(state({ performing: true }));
+  expect(face()).toBeNull();
+  await m.mood('sad');
+  await m.push.state(state());
+  expect(face()).toBeNull();
   await m.mood('happy');
   await m.push.anchor(anchorAt('noroom'));
   expect(face()).toBeNull();

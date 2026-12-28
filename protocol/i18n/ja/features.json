@@ -424,8 +424,7 @@
       "label": "プレーヤー",
       "progress": "再生位置",
       "volume": "ダンスの音量",
-      "mute": "ミュート",
-      "unmute": "ミュート解除",
+      "muted": "ダンスの音量：ミュート中",
       "failed": {
         "pause": "一時停止できません：{{reason}}",
         "resume": "再開できません：{{reason}}",

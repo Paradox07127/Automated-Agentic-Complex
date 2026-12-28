@@ -105,7 +105,7 @@ class Line(threading.Event):
         self.context_cut = self.user_cut = False  # who cut it
         self.word_at = time.monotonic()  # when it began, or its last words came
         self.look_deadline = self.word_at + LOOK_WAIT
-        self.held = self.quiet = self.voiced = False  # shown without her voice; only written; said or shown
+        self.held = self.quiet = self.voiced = False  # shown without her voice; only written, to its end; said or shown
         self.utterance_id = None  # the last one
         # A talk key ended that one and lets the line go on. From this time.monotonic(), 0.0 when the user does not talk, its next
         # clause opens another; those before it, which would talk over the user, are only written. None: no such cut.
@@ -302,12 +302,12 @@ class Line(threading.Event):
 
     def _aloud(self):
         """Whether her voice says what comes next."""
-        return self.daemon.speech is not None and not self.held and not self.daemon._text_only(self.source)
+        return self.daemon.speech is not None and not self.held and not self.quiet and not self.daemon._text_only(self.source)
 
     def deliver(self, prepared=None, scripted=None):
         """Shows, speaks and records its reply; without one, that it ended."""
         with self.daemon._mouth_turn(self) as mine:
-            self.held = self.held or not mine
+            self.held = self.held or not mine or self.daemon.spatial.dancing()
             self._deliver(prepared, scripted)
 
     def _deliver(self, prepared, scripted):
@@ -388,6 +388,9 @@ class Line(threading.Event):
                         with daemon._turn_lock:
                             if self.is_set() or line_id in daemon._erased:
                                 return
+                            if self.held:  # hushed since
+                                written(clause)
+                                continue
                             remember(daemon._voiced_lines, line_id, self, LINE_ENTRIES)
                             relay, self.utterance_id = daemon._begin_utterance(line_id, generation, trace["trace_id"], policy)
                         if relay is None:
@@ -424,13 +427,13 @@ class Line(threading.Event):
 
             def show(text):
                 nonlocal shown, shown_intent, shown_none, framed
-                if self.quiet or self.utterance_id is not None or self._aloud() \
+                if self.utterance_id is not None or self._aloud() \
                         or self.stale() or not delivered(text):
                     return
-                if shown is None and text.strip():
+                if shown is None and text.strip() and not self.quiet:
                     shown = 0
                     daemon._text_line(line_id, generation, trace["trace_id"])
-                if shown is not None and trace.get("snapshot_id"):
+                if (shown is not None or self.quiet) and trace.get("snapshot_id"):
                     if "look_window" in trace or not daemon.screen_paused():
                         for _, element in markers.elements[framed:]:
                             daemon.guide.show(trace["snapshot_id"], element)
@@ -447,9 +450,9 @@ class Line(threading.Event):
                 prepared.dispatch_allowed = lambda: not self.stale()
             if not self.side:
                 daemon._last_delivered = self
-            self.quiet = self.only_written()
+            self.quiet = self.quiet or self.only_written()
             if self._aloud():
-                if self.quiet or not daemon.voice.voiced():
+                if not daemon.voice.voiced():
                     self.held = True
                 elif self.side:
                     self._wait_while(lambda: self._aloud() and daemon.speech.busy(),

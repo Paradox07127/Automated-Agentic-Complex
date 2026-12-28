@@ -6,7 +6,7 @@ import type { FrameHub } from './frames.ts';
 
 interface Ports {
   frames: FrameHub | null;
-  link: Pick<HostLink, 'hidden' | 'avatarWindowNumber' | 'sendLivePose'>;
+  link: Pick<HostLink, 'hidden' | 'avatarWindowNumber' | 'sendLivePose' | 'following'>;
   /** agentd runs with the motion_capture plug-in. */
   enabled(): boolean;
   /** `active` was set. */
@@ -72,7 +72,7 @@ export class MocapLive {
 
   setActive(active: boolean): void {
     if (!active && this.active) this.endedAt = Date.now();
-    this.active = active;
+    this.active = this.o.link.following = active;
     this.o.changed();
   }
 }

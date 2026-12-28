@@ -15,13 +15,17 @@ import styles from './DanceRoot.module.css';
 const FRESH_MS = 3000;
 
 /** `stack.html#/dance`: the player of the dance on the desktop, in one bar at the foot of her screen. Native keeps the window while
- *  she dances; the bar comes up when a dance begins, under the pointer and while she is paused. */
+ *  she dances; the bar comes up when a dance begins, with the
+ *  pointer on its place or on her, and while she is paused or the user has hold of it. */
 export function DanceRoot() {
   const { t } = useTranslation('surfaces');
   const ref = useRef<HTMLDivElement>(null);
   const [state, setState] = useState<DanceBarState | null>(null);
   const [note, tell] = useBrief<string>(4000);
   const [fresh, setFresh] = useState(true);
+  // The pointer is down on the bar, and its slider is open.
+  const [held, setHeld] = useState(false);
+  const [level, setLevel] = useState(false);
   const { progress, seeking, control } = useActionTransport((text) => tell(typeof text === 'string' ? text : null));
   const { avatar, dance } = getBridge();
   useEffect(() => dance.onState(setState), []);
@@ -32,16 +36,23 @@ export function DanceRoot() {
     const timer = setTimeout(() => setFresh(false), FRESH_MS);
     return () => clearTimeout(timer);
   }, [id]);
+  useEffect(() => {
+    if (!held) return;
+    const drop = () => setHeld(false);
+    const ends = ['pointerup', 'pointercancel'] as const;
+    ends.forEach((type) => window.addEventListener(type, drop));
+    return () => ends.forEach((type) => window.removeEventListener(type, drop));
+  }, [held]);
   const run = (act: Promise<unknown>) => void act.catch((e: unknown) => tell(t('dance.failed', { reason: reasonText(e) })));
   // Between two dances of a list the last one's bar stays.
   const last = useRef<ActionProgress | null>(null);
   if (progress !== null) last.current = progress;
   const shown = progress ?? last.current;
-  const on = state !== null && shown !== null && (state.near || fresh || shown.paused || note !== null);
+  const on = state !== null && shown !== null && (state.near || fresh || held || level || shown.paused || note !== null);
   return (
     <div ref={ref} className={panel.cover} data-theme="dark">
       {state && shown && (
-        <section className={styles.bar} data-region data-on={on || undefined} aria-label={t('dance.title')}>
+        <section className={styles.bar} data-region={on || undefined} data-on={on || undefined} onPointerDown={() => setHeld(true)} aria-label={t('dance.title')}>
           <b className={styles.name} title={state.title}>
             {note ?? state.title}
           </b>
@@ -53,7 +64,7 @@ export function DanceRoot() {
               previous={(state.previous || state.next) && <IconBtn icon="prev" label={t('dance.previous')} disabled={!state.previous} onClick={() => run(avatar.skipPlaylist(-1))} />}
               next={(state.previous || state.next) && <IconBtn icon="next" label={t('dance.next')} disabled={!state.next} onClick={() => run(avatar.skipPlaylist(1))} />}
             />
-            <Volume value={state.volume} onChange={(v) => dance.setVolume(v).catch((e: unknown) => tell(t('dance.failed', { reason: reasonText(e) })))} />
+            <Volume value={state.volume} onOpen={setLevel} onChange={(v) => dance.setVolume(v).catch((e: unknown) => tell(t('dance.failed', { reason: reasonText(e) })))} />
             <IconBtn icon="stop" label={t('dance.stop')} onClick={() => run(avatar.stopAction())} />
           </div>
         </section>

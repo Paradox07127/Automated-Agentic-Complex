@@ -281,6 +281,7 @@ class AgentdServer(AnnounceMixin, TimedMixin, TurnsMixin, SpeechControlMixin, Co
         self.thoughts = None
         self.signals = None
         self.gate.user = self.user_now.snapshot
+        self.gate.dancing = lambda: self.spatial.dancing()
         self.user_now.subscribe(self.user_event)
         self._feedback_lock = threading.Lock()
         self._nudged = deque(maxlen=NUDGED)  # window ids of dialogs told of since the user last spoke

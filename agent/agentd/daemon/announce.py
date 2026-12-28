@@ -401,7 +401,7 @@ class AnnounceMixin:
         if level == TIMED and not announcement.get("silent") and self._announces_aloud():
             refused = self.gate.check(kind, level)
             if refused in (None, "user_speaking"):
-                later = "dancing" if self.spatial.dancing() else refused or ("busy" if self._streaming_lines or self.talks() else None)
+                later = refused or ("busy" if self._streaming_lines or self.talks() else None)
         if announcement.get("silent"):
             speak, reason = False, None
         elif later is not None:
@@ -425,7 +425,7 @@ class AnnounceMixin:
                 self._text_announcement(item["seq"], announcement["headline"], kind)
             if later is not None:
                 self._later = (*self._later, (item["seq"], announcement["timed_revisions"]))
-            return announcement.get("silent", False) or reason in CARD_TELLS and self.avatar["visible"]
+            return announcement.get("silent", False) or reason in CARD_TELLS and self.avatar["visible"] and not self.spatial.dancing()
         session_id = announcement.get("session_id")
         if session_id and self.sessions is not None:
             session_id = self.sessions.own_id(session_id)
@@ -438,7 +438,9 @@ class AnnounceMixin:
             if terminal:
                 self._ended[key] = now
             self._announce_slots.pop(key, None)
-            if waits or self.spatial.dancing() or self._switching or self._streaming_lines \
+            if self.spatial.dancing():  # it began since
+                return False
+            if waits or self._switching or self._streaming_lines \
                     or level != TIMED and (self.speech.busy() or self.live.active()):
                 self._announce_slots[key] = (now, item["seq"], announcement["headline"], kind, level)
             else:

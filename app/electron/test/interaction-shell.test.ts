@@ -8,7 +8,7 @@ function shellWith(t: TestContext, avatar_click: string) {
   t.mock.timers.enable({ apis: ['setTimeout'] });
   const calls: string[] = [], requests: unknown[] = [];
   const link = {
-    currentCharacter: 'a',
+    currentCharacter: 'a', performing: false,
     actions: async (character: string): Promise<Actions> => ({
       v: 1, type: 'actions', character, switches: {},
       actions: [{ id: GIFT_IDS[0]!, name: 'Gift', trigger: '', section: 'react', duration: 1, required_reason: null, missing: null }],
@@ -40,6 +40,23 @@ test('she answers a run of clicks once, as it ends; a double click opens the cha
   assert.deepEqual(after(2000), ['chat']);
   shell.click({ kind: 'right', at: { x: 300, y: 400 } });
   assert.deepEqual(after(0), ['menu 300,400 false']);
+});
+
+test('while she dances a click or a double click does nothing, a run it cut off is not answered later, and the wheel still opens', (t) => {
+  for (const avatar_click of ['interact', 'quick_input']) {
+    const { shell, link, click, after } = shellWith(t, avatar_click);
+    if (avatar_click === 'interact') click();
+    link.performing = true;
+    click();
+    shell.click({ kind: 'double' });
+    assert.deepEqual(after(2000), []);
+    shell.click({ kind: 'right', at: { x: 300, y: 400 } });
+    assert.deepEqual(after(0), ['menu 300,400 false']);
+    link.performing = false;
+    click();
+    assert.deepEqual(after(2000), [avatar_click === 'interact' ? '/interaction/tap' : 'quickInput']);
+    t.mock.timers.reset();
+  }
 });
 
 test('pending clicks and a gift that has just started stay with the chosen character', async (t) => {

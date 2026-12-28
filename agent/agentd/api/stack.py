@@ -37,6 +37,8 @@ def notify(server):
     moment = server.gate.moment()
     modes = {kind: saved[key] if saved[key] == "silent" else "card" if not moment.ring
              else "sound" if moment.chime and kind in SPOKEN else saved[key] for kind, key in NOTIFY_KEYS.items()}
+    # a role's own approval or question: she hands it over without a sound, which she cannot in a dance
+    modes["own"] = modes["waiting"] if server.gate.dancing() else "card"
     return {"modes": modes, "system": saved["system_notifications"], "hidden": not server.avatar["visible"]}
 
 

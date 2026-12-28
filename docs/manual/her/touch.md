@@ -27,7 +27,7 @@ related: move, quick-input, usage-cap
 早安和生日祝福不用点她，你当天第一次回到电脑前她就会说，见[她平时会做什么](behavior.md)。想知道今天做了什么，直接问她。
 
 > [!NOTE]
-> 接了模型时，每次点她说话都会请求一次模型，花一点额度。跳舞和实时协作时，或[AI 对话](app:features/plugins.light_ai)关着时，点她只有动作，不说话。
+> 接了模型时，每次点她说话都会请求一次模型，花一点额度。实时协作时，或[AI 对话](app:features/plugins.light_ai)关着时，点她只有动作，不说话。跳舞和实时跟跳时点她没有反应。
 
 ## 设置
 

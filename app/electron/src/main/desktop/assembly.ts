@@ -46,6 +46,8 @@ export interface DesktopOptions {
   clickThroughAll(): boolean;
   /** The user hid the whole app (macOS). */
   appHidden(): boolean;
+  /** `HostLink.performing`: nothing of hers but the dance shows. */
+  performing(): boolean;
   register(contents: WebContents, page: PageSession, ops: ReadonlyMap<string, Handler<PageSession>>): void;
   unregister(id: number): void;
   baseOps: ReadonlyMap<string, Handler<PageSession>>;
@@ -170,7 +172,7 @@ export class DesktopAssembly {
   constructor(options: DesktopOptions) {
     this.o = options;
     this.source = new StackSource({ request: options.request, avatarHidden: () => options.avatarHidden() || options.appHidden(),
-      frontFullscreen: options.frontFullscreen, appHidden: options.appHidden, systemNotes: options.systemNotes, playSound: options.playSound, notifier: options.notifier });
+      frontFullscreen: options.frontFullscreen, appHidden: options.appHidden, performing: options.performing, systemNotes: options.systemNotes, playSound: options.playSound, notifier: options.notifier });
     const panel = (kind: PanelKind) => {
       const url = options.url(`/${kind}`), shared = SHARED.has(kind);
       const p: DesktopPanel = new DesktopPanel({
@@ -316,9 +318,10 @@ export class DesktopAssembly {
       delete this.openingFeed.mood;
     }
     if (this.started) this.wakeForNotice();
+    this.source.tellOpen();
     const live = state.live as { on: boolean; pending: number } | undefined, waiting = this.asked + (live?.on && live.pending ? 1 : 0);
     if (waiting !== this.waiting) this.onWaiting(this.waiting = waiting);
-    this.state.send({ ...state, dock, waiting, unread: this.o.unread(), away: this.awaySent });
+    this.state.send({ ...state, dock, waiting, unread: this.o.unread(), away: this.awaySent, performing: this.o.performing() });
   }
 
   private userAway(): boolean { return this.o.systemPaused() || this.o.idleSeconds() >= AWAY_S; }
@@ -494,7 +497,7 @@ export class DesktopAssembly {
     this.openCards = new Set(open);
     this.wakeForNotice();
     const presenting = ids.some((id) => this.source.presents(id));
-    if (presenting && !this.panels.bubble.isShown) this.follow.present(randomUUID());
+    if (presenting && !this.panels.bubble.isShown && !this.o.performing()) this.follow.present(randomUUID());
     else if (!presenting) this.follow.dismissPresent();
   }
 
@@ -557,7 +560,7 @@ export class DesktopAssembly {
   private wantsHover(): boolean {
     if (!this.started || this.o.systemPaused()) return false;
     if (dockOpen(this.dock)) return true;
-    return !this.o.avatarHidden() && !this.o.clickThroughAll() && !this.follow.wheelOpen && this.hoverHints;
+    return !this.o.avatarHidden() && !this.o.clickThroughAll() && !this.o.performing() && !this.follow.wheelOpen && this.hoverHints;
   }
 
   private wantsFollow(): boolean {
@@ -594,7 +597,7 @@ export class DesktopAssembly {
     if (s.moving && this.dock.phase === 'idle') return;
     const h = this.o.hover(), placed = this.follow.placedCard('dock');
     const p = reads.mouse(), unit = this.unitAt(p);
-    const blocked = !h.present || !this.hoverHints || this.o.clickThroughAll() || s.dragging || s.moving || this.follow.wheelOpen;
+    const blocked = !h.present || !this.hoverHints || this.o.clickThroughAll() || this.o.performing() || s.dragging || s.moving || this.follow.wheelOpen;
     const was = dockOpen(this.dock);
     this.dock = dockStep(this.dock, { p, enter: h.within(ENTER_GROW * unit), keep: h.within(KEEP_GROW * unit), body: s.body,
       dock: placed?.card ?? null, blocked, held: this.talking, unit }, performance.now() / 1000);

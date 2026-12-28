@@ -10,7 +10,7 @@ from character.interactions import PRESETS
 from character.moment import OWN, moment
 
 # what a line she holds back for a better moment waits for; one refused for any other reason is not said later
-WAITS_FOR = {"dnd": "dnd_ends", "meeting": "meeting_ends", "offstage": "stage_normal", "quiet": "stage_normal", "focus": "focus_ends",
+WAITS_FOR = {"dnd": "dnd_ends", "dancing": "dance_ends", "meeting": "meeting_ends", "offstage": "stage_normal", "quiet": "stage_normal", "focus": "focus_ends",
              "user_speaking": "user_speech_ends", "fullscreen": "fullscreen_ends", "unreadable": "screen_readable", "busy": "speech_ends",
              "engine_away": "engine_back"}
 # The kinds grouped together for muting and daily counts; others are their own group.
@@ -28,6 +28,7 @@ class Gate:
     def __init__(self, enabled=False, interaction=PRESETS["balanced"], db=None, clock=time.time):
         """db None: in memory."""
         self.user = lambda: UNSEEN  # -> UserNow.snapshot()
+        self.dancing = lambda: False  # -> Spatial.dancing()
         self.said_today = lambda group: 0  # -> how many of her own lines of group were shown today
         self.enabled, self.dnd, self.focus = enabled, False, False
         self.interaction, self.clock = interaction, clock
@@ -63,7 +64,7 @@ class Gate:
         return datetime.date.fromtimestamp(self.clock()).isoformat()
 
     def moment(self, level=OWN):
-        return moment(level, self.user(), self.dnd, self.focus)
+        return moment(level, self.user(), self.dnd, self.focus, self.dancing())
 
     def set_quiet(self, on, ranges):
         with self._lock:

@@ -196,6 +196,7 @@
     "blocked": "Held",
     "hold": {
       "off": "Proactive remarks off",
+      "dancing": "Operator is dancing or following a video",
       "meeting": "In a meeting or sharing the screen",
       "offstage": "User away or Operator hidden",
       "quiet": "User busy",

@@ -102,7 +102,21 @@ class StackViewTest(unittest.TestCase):
             for gate.dnd, mode in ((True, "card"), (False, "sound")):
                 view.refresh()
                 self.assertEqual([c["presentation"]["mode"] for c in view.view()["cards"]], [mode])
-                self.assertEqual(notify(server), {"modes": dict.fromkeys(NOTIFY_KEYS, mode), "system": True, "hidden": False})
+                self.assertEqual(notify(server), {"modes": {**dict.fromkeys(NOTIFY_KEYS, mode), "own": "card"}, "system": True, "hidden": False})
+
+    def test_an_approval_of_her_own_sounds_as_the_users_setting_says_while_she_dances_and_cannot_hand_it_over(self):
+        gate = Gate()
+        server = types.SimpleNamespace(gate=gate, privacy_config=None, avatar={"visible": True})
+        view = StackView(Feed(), self.sources, lambda: notify(server), self.inbox, clock=lambda: self.now)
+        self.sources.rows["approvals"] = [approval(work={"run_id": "run-1"})]
+        self.sources.rows["questions"] = [asked("a")]
+        for dances, saved, gate.dnd, mode in ((False, "sound", False, "card"), (True, "sound", False, "sound"),
+                                              (True, "sound", True, "card"), (True, "card", False, "card"), (True, "silent", False, "card")):
+            with self.subTest(dances=dances, saved=saved, dnd=gate.dnd):
+                gate.dancing = lambda: dances
+                with patch("api.stack.saved_settings", return_value={**dict.fromkeys(NOTIFY_KEYS.values(), saved), "system_notifications": False}):
+                    view.refresh()
+                    self.assertEqual([c["presentation"]["mode"] for c in view.view()["cards"]], [mode, mode])
 
     def test_a_card_leaves_at_its_end_and_one_without_an_end_wakes_nothing(self):
         class CountedFeed(Feed):

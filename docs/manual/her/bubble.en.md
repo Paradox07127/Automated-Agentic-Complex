@@ -63,7 +63,7 @@ When her mood or what she is doing changes, a small bubble with a face pops up o
 - It pops up when she has a thought of her own, when something new waits for you, or when a reminder is due.
 - When you play cards with her, it follows the game.
 
-The Mood Bubble is only for you to see: it takes no clicks and never blocks the mouse. It does not appear while she is hidden or dancing, or when there is no room over her head.
+The Mood Bubble is only for you to see: it takes no clicks and never blocks the mouse. It does not appear while she is hidden, dancing or following a video live, or when there is no room over her head.
 
 ## The icons beside her
 

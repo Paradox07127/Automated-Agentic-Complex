@@ -58,6 +58,6 @@ Hold ⌘ (Alt on Windows) and drag on her to turn the camera; hold it and scroll
 
 **She went off the screen**: Right-click the app icon in the menu bar (on Windows, at the bottom right of the taskbar) and choose **Reset Operator Position**.
 
-**I cannot drag her**: You cannot drag her while she dances, or while [click-through](click-through.en.md) is on. With cheek pinching on, pressing on her cheek pinches it; drag from another spot.
+**I cannot drag her**: You cannot drag her while she dances or follows a video live, or while [click-through](click-through.en.md) is on. With cheek pinching on, pressing on her cheek pinches it; drag from another spot.
 
 **I turned off Drag Inertia, but she still drops when I let go**: [Drag Inertia](app:settings/behavior/beh.inertia) only controls how her body swings while you drag her.

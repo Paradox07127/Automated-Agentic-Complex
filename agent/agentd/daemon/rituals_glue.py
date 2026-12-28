@@ -200,7 +200,7 @@ class RitualsGlueMixin:
     def _text_only(self, source, language=True):
         """language False: whatever the language she speaks in."""
         return not self.character_voice_enabled or self.muted or not self.avatar["visible"] and source not in ("text", "voice", "gift") \
-            or source == "tap" and not self.gate.moment().touched \
+            or self.spatial.dancing() or source == "tap" and not self.gate.moment().touched \
             or language and self.speech is not None and not self._speaks(TEXT_LANGUAGES.get(self.reply_language_now()))
 
     def voice_awaited(self):

@@ -16,6 +16,19 @@
   height: 20px;
 }
 
+/* Turned about its corner, so the pointer and the fill go with it. */
+.slider[data-vertical] {
+  display: block;
+  width: 20px;
+  height: var(--track-w, 190px);
+}
+
+.slider[data-vertical] .track {
+  max-width: none;
+  transform: translateY(var(--track-w, 190px)) rotate(-90deg);
+  transform-origin: 0 0;
+}
+
 .range {
   position: relative;
   z-index: 1;

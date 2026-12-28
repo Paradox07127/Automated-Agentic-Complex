@@ -426,8 +426,7 @@
       "label": "Player",
       "progress": "Playback position",
       "volume": "Dance Volume",
-      "mute": "Mute",
-      "unmute": "Unmute",
+      "muted": "Dance Volume: muted",
       "failed": {
         "pause": "Can’t pause: {{reason}}",
         "resume": "Can’t resume: {{reason}}",

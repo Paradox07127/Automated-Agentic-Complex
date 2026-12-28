@@ -14,8 +14,8 @@ class Moment(NamedTuple):
     still: str | None  # why she makes no gesture another program asks for
 
 
-def moment(level, user, dnd=False, focus=False):
-    """user: UserNow.snapshot(). A line the user asks for is not asked about here: it is always said."""
+def moment(level, user, dnd=False, focus=False, dancing=False):
+    """user: UserNow.snapshot(). dancing: a dance of the user's or a live follow has her body. A line the user asks for is not asked about here: it is always said."""
     own, doing, stage, flags = level == OWN, user["doing"], user["stage"], user["flags"]
     call, full = doing in ("meeting", "sharing"), flags["fullscreen"]
     # a film or a game in an excluded app only shows as the stage it gives
@@ -24,6 +24,7 @@ def moment(level, user, dnd=False, focus=False):
     gone = user["overrides"]["hidden"] or user["presence"] in ("locked", "asleep")
     why = [name for name, holds in (
         ("dnd", dnd),
+        ("dancing", dancing),
         ("meeting", call),
         ("offstage", stage == "offstage" and (gone or level != TIMED)),
         ("quiet", own and stage == "quiet"),
@@ -31,6 +32,6 @@ def moment(level, user, dnd=False, focus=False):
         ("user_speaking", flags["user_speaking"]),
         ("fullscreen", shown or full and own)) if holds]
     return Moment(tuple(why), waits=bool(why) and not (dnd or call or user["overrides"]["hidden"]),
-                  touched=not (dnd or call), ring=not dnd, chime=not dnd and (call or shown),
-                  look=not (dnd or call or full) and stage == "normal",
+                  touched=not (dnd or call or dancing), ring=not dnd, chime=not dnd and (call or shown or dancing),
+                  look=not (dnd or call or full or dancing) and stage == "normal",
                   still=next((name for name in why if name != "dnd"), None))

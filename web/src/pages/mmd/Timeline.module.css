@@ -41,6 +41,9 @@
 
 /* What acts on the dance: by frame and shot, the part, the music's level. */
 .tools {
+  /* The level's slider stands on the plate's edge, over the clock. */
+  --volume-gap: 42px;
+
   display: flex;
   order: 1;
   align-items: center;

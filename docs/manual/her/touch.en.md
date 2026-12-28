@@ -27,7 +27,7 @@ She answers you with a casual line. Several clicks in a row count as one.
 You do not need to click her for good morning or a birthday wish: she says it the first time you are at the computer that day. See [What she does on her own](behavior.en.md). To hear what you did today, just ask her.
 
 > [!NOTE]
-> With a model connected, each time she speaks after a click sends one request to the model and uses a little of your quota. While she dances, during live collaboration, or while [AI Chat](app:features/plugins.light_ai) is off, clicking her only makes her move; she does not speak.
+> With a model connected, each time she speaks after a click sends one request to the model and uses a little of your quota. During live collaboration, or while [AI Chat](app:features/plugins.light_ai) is off, clicking her only makes her move; she does not speak. While she dances or follows a video live, clicking her does nothing.
 
 ## Settings
 

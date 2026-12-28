@@ -25,7 +25,7 @@ export interface CameraPorts {
   figure(): Box | null;
   /** Makes 调整镜头's window on the camera its values go to; null while there is none. */
   overlay: ((camera: AvatarCamera) => Pick<CameraOverlayWindow, 'open' | 'begin'>) | null;
-  notice(text: string): void;
+  notice(text: string, receipt?: boolean): void;
   log(line: string): void;
 }
 
@@ -55,7 +55,7 @@ export class AvatarCamera {
     if (!link.connected || this.overlay === null || visual === null) return false;
     // A dance has its own camera, which the pointer turns on her: this one would only show after it.
     if (link.lastPipeline?.render.camera?.stage) {
-      this.ports.notice(i18n.t('appMain:desktop.danceCamera', { key: shellPlatform() === 'mac' ? '⌘' : 'Alt' }));
+      this.ports.notice(i18n.t('appMain:desktop.danceCamera', { key: shellPlatform() === 'mac' ? '⌘' : 'Alt' }), true);
       return false;
     }
     const initial = this.initial();

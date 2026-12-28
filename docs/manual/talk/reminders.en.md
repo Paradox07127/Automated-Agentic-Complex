@@ -51,7 +51,7 @@ To put off a reminder that is due, click “Snooze 15 Min” in the bubble, or s
 | Another app is full screen | A system notification (“Use System Notifications” must be on); she says it as usual |
 | She is hidden | You get a system notification if “Use System Notifications” is on. If no notification goes out for a repeating reminder, its card appears when you show her again |
 | The screen is locked | She does not say it. The sound follows your “Notifications” settings. The bubble and “Messages” in the Mailbox show it as usual, and you see it after you unlock |
-| She is dancing | Bubble with a sound; she says it when the dance ends |
+| She is dancing or following a video live | System notification with a sound; she does not say it. Needs “Use System Notifications”; with it off there is only a sound, and the bubble shows after the dance |
 | You are talking to her by voice | Bubble with a sound; she says it when you have finished |
 | The computer is asleep | The reminder does not wake your computer. If the app stays open, she reminds you as soon as the computer wakes, even if more than 10 minutes have passed |
 

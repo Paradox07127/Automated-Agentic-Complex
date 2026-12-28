@@ -37,6 +37,7 @@ class Harness {
   fullscreen = false;
   systemNotes = true;
   appHidden = false;
+  performing = false;
   granted = true;
   sounds = 0;
   counts: number[] = [];
@@ -45,7 +46,7 @@ class Harness {
   pushes: Json[] = [];
   ids: string[][] = [];
   source = new StackSource({
-    request: this.transport.request, avatarHidden: () => this.hidden, frontFullscreen: () => this.fullscreen, appHidden: () => this.appHidden,
+    request: this.transport.request, avatarHidden: () => this.hidden, frontFullscreen: () => this.fullscreen, appHidden: () => this.appHidden, performing: () => this.performing,
     systemNotes: () => this.systemNotes,
     playSound: () => { this.sounds += 1; },
     notifier: { post: async (n) => { this.posted.push(n); return this.granted; }, withdraw: (ids) => { this.withdrawn.push(ids); } },
@@ -192,7 +193,7 @@ test('a stack read answered after a newer stack event or a newer read is dropped
     h.transport.calls.push({ method, path, json });
     return new Promise((resolve) => { answers.push((cards) => resolve({ status: 200, body: JSON.stringify(view(cards)) })); });
   };
-  h.source = new StackSource({ request: h.transport.request, avatarHidden: () => false, frontFullscreen: () => false, appHidden: () => false, systemNotes: () => true, playSound() {},
+  h.source = new StackSource({ request: h.transport.request, avatarHidden: () => false, frontFullscreen: () => false, appHidden: () => false, performing: () => false, systemNotes: () => true, playSound() {},
     notifier: { post: async () => true, withdraw() {} } });
   h.source.start(h.feed);
   h.feed.push(view([approval('a1')]));
@@ -237,6 +238,94 @@ test('while she is hidden a card agentd lets go to a notification is posted once
   await flush();
   assert.equal(h.posted.length, 2);
   assert.deepEqual(h.transport.calls.at(-1), { method: 'POST', path: '/stack/cards/rem-c4/presented', json: { posted: true } });
+});
+
+test('while she dances a due reminder and an ask reach the user as notifications, and the reminder is not told again after it', async () => {
+  const h = new Harness();
+  h.transport.set('GET', '/stack', view([]));
+  h.source.start(h.feed);
+  await flush();
+  h.performing = true;
+  h.feed.push(view([reminder('r1'), approval('a1')]));
+  await flush();
+  assert.deepEqual(h.posted.map((n) => [n.id, n.kind]), [['r1', 'reminder'], ['a1', 'waiting']]);
+  assert.deepEqual(h.transport.calls.filter((c) => c.path.endsWith('/presented')).map((c) => c.path), ['/stack/cards/r1/presented']);
+  h.source.addFailure('drop', '没有导入');
+  assert.equal(h.posted.at(-1)!.text, '没有导入');
+  h.performing = false;
+  h.feed.push(view([approval('a1')]));
+  assert.deepEqual([h.posted.length, h.sounds, h.cards.map((c) => c.id)], [3, 0, ['a1']]);
+});
+
+test('an approval and a due reminder that wait as a dance begins are notified once, without a second sound, and stay in the stack', async () => {
+  const h = new Harness();
+  h.source.start(h.feed);
+  const quiet = reminder('r2');
+  quiet.presentation.mode = 'silent';
+  const waiting = [approval('a1'), reminder('r1'), quiet, { ...approval('a2'), collapsed: true }];
+  h.feed.push(view(waiting));
+  assert.deepEqual([h.posted.length, h.sounds], [0, 1]);
+  h.source.tellOpen();
+  assert.equal(h.posted.length, 0, 'she does not dance');
+  h.performing = true;
+  h.source.tellOpen();
+  h.feed.push(view(waiting));
+  await flush();
+  assert.deepEqual(h.posted.map((n) => [n.id, n.kind, n.sound]), [['a1', 'waiting', false], ['r1', 'reminder', false]], 'a2 the user put away, r2 makes no sign');
+  assert.equal(h.sounds, 1);
+  // The next dance of the evening.
+  h.performing = false;
+  h.source.tellOpen();
+  h.performing = true;
+  h.source.tellOpen();
+  h.feed.push(view([]));
+  assert.deepEqual([h.posted.length, h.withdrawn], [2, [['a1', 'r1']]]);
+  assert.deepEqual(h.transport.calls.filter((c) => c.path.endsWith('/presented')), []);
+});
+
+test('one firing of a reminder is one notification, whichever card carries it, and settles the card that is there', async () => {
+  const h = new Harness();
+  const card = (id: string, ...ids: string[]) => ({ ...reminder(id), timed_revisions: Object.fromEntries(ids.map((x) => [x, 2])) });
+  const receipts = () => h.transport.calls.filter((c) => c.path.endsWith('/presented')).map((c) => [c.path.split('/')[3], c.json]);
+  h.source.start(h.feed);
+  h.performing = true;
+  h.feed.push(view([card('rem-a-2', 'a'), card('rem-b-2', 'b')]));
+  h.feed.push(view([card('announce-7', 'a', 'b')]));
+  await flush();
+  assert.deepEqual([h.posted.map((n) => n.id), h.withdrawn], [['rem-a-2', 'rem-b-2'], []]);
+  assert.deepEqual(receipts().at(-1), ['announce-7', { posted: true }]);
+  // agentd took the receipt of the first card before it heard of the second.
+  h.feed.push(view([card('rem-c-2', 'c')]));
+  await flush();
+  h.feed.push(view([], { notes: ['rem-c-2'] }));
+  h.feed.push(view([card('announce-8', 'c')], { notes: ['rem-c-2'] }));
+  await flush();
+  assert.deepEqual([h.posted.length, receipts().at(-1)], [3, ['announce-8', { posted: true }]]);
+  h.source.tellOpen();
+  assert.equal(h.posted.length, 3);
+  // Settled in the app: its notification goes, as those of a and b did, and the next firing is told again.
+  h.feed.push(view([card('announce-9', 'd')]));
+  h.feed.push(view([{ ...card('rem-d-3', 'd'), timed_revisions: { d: 3 } }]));
+  assert.deepEqual([h.posted.slice(3).map((n) => n.id), h.withdrawn], [['announce-9', 'rem-d-3'], [['rem-a-2', 'rem-b-2'], ['rem-c-2'], ['announce-9']]]);
+});
+
+test('a reminder that goes from one card to another sounds once', () => {
+  const h = new Harness();
+  const card = (id: string) => ({ ...reminder(id), timed_revisions: { a: 2 }, presentation: { mode: 'sound', system_note: false } });
+  h.source.start(h.feed);
+  h.feed.push(view([card('rem-a-2')]));
+  h.feed.push(view([card('announce-7')]));
+  assert.equal(h.sounds, 1);
+});
+
+test('no card that is open as a dance begins is notified once the user turned system notifications off', () => {
+  const h = new Harness();
+  h.source.start(h.feed);
+  h.feed.push(view([approval('a1'), reminder('r1')]));
+  h.systemNotes = false;
+  h.performing = true;
+  h.source.tellOpen();
+  assert.deepEqual(h.posted, []);
 });
 
 test('a lost presentation receipt is sent again for that firing without a second notification', async (t) => {

@@ -126,6 +126,8 @@ export interface DesktopState {
   unread?: { count: number; text: string } | null;
   /** The user gave no input for a minute, or the screen is locked or asleep. */
   away?: boolean;
+  /** She dances or follows a video: nothing of hers but the dance shows. */
+  performing?: boolean;
 }
 
 /** A slot's `id` is its pose row's, null when she has none; `reason` says why it cannot be chosen, null when it can. */
@@ -154,8 +156,9 @@ export interface SayReplyTo {
   id: string;
 }
 
-/** `line`: the id of her answer; a command has none. A refusal carries agentd's status and error code; `detail` is a sentence the page already has (a bridge refusal). */
-export type SayResult = { ok: true; line?: string; conversation?: string; cursor?: string } | { ok: false; reason: 'agentd' | 'kernel' | 'rejected'; status?: number; code?: string; detail?: string };
+/** `line`: the id of her answer; a command has none. A refusal carries agentd's status and error code; `detail` is a sentence the page already has (a bridge refusal).
+ *  `quiet`: she danced or followed a video as agentd took the line, so its answer shows in the chat page alone. */
+export type SayResult = { ok: true; line?: string; conversation?: string; cursor?: string; quiet?: boolean } | { ok: false; reason: 'agentd' | 'kernel' | 'rejected'; status?: number; code?: string; detail?: string };
 
 /** The desktop panels' `window` ops besides the stack's; they reject `unavailable` where the shell has no desktop host. */
 export interface DesktopWindowOps {

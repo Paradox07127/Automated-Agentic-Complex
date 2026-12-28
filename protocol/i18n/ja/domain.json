@@ -381,7 +381,8 @@
       "screen_readable": "パスワード欄や除外したウィンドウから離れる",
       "engine_back": "AIエンジンがまた使えるようになる",
       "focus_ends": "集中が終わる",
-      "dnd_ends": "サイレントが終わる"
+      "dnd_ends": "サイレントが終わる",
+      "dance_ends": "オペレーターが踊り終わる"
     }
   },
   "pending": {

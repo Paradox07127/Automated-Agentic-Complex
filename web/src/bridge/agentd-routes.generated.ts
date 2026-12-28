@@ -903,7 +903,7 @@ export interface DiagStateResponse {
   gate: {
     enabled: boolean;
     quiet_hours: Array<number[]>;
-    why: Array<'dnd' | 'meeting' | 'offstage' | 'quiet' | 'focus' | 'user_speaking' | 'fullscreen' | 'usage_cap' | 'thoughts_spent'>;
+    why: Array<'dnd' | 'dancing' | 'meeting' | 'offstage' | 'quiet' | 'focus' | 'user_speaking' | 'fullscreen' | 'usage_cap' | 'thoughts_spent'>;
     waiting: Record<string, string[]>;
     today: number;
     blocked_today: number;
@@ -2053,6 +2053,7 @@ export type SayResponse = {
   run_id: string;
   runtime: string | null;
   side: boolean;
+  quiet?: true;
 } | { command: 'stop' | 'hush' | 'mute' | 'unmute' | 'deny'; request_id?: string };
 
 /** protocol/C6-agentd-api/schemas/voice-reset.json */
@@ -2225,6 +2226,7 @@ export type ConversationMessageResponse = {
   run_id: string;
   runtime: string | null;
   side: boolean;
+  quiet?: true;
 } | { command: 'stop' | 'hush' | 'mute' | 'unmute' | 'deny'; request_id?: string } | { state: 'sent' | 'answered'; run_id?: string; job_id?: string };
 
 /** protocol/C6-agentd-api/schemas/agent-scope.json */

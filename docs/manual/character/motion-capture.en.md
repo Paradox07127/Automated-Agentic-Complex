@@ -64,6 +64,8 @@ When there are several people in the picture, she follows the one who moves the 
 > [!NOTE]
 > Don't minimize the window playing the video, and don't cover it completely with other windows: the browser stops drawing the video, she can't see the person, and she goes back to her own motions. A small visible part is enough.
 
+Nothing disturbs her while she follows, as [while she dances](mmd.en.md): she doesn't speak, no buttons, bubbles or status icons show beside her, and clicks go through her to the window behind. It all comes back when it ends.
+
 She goes on following while the main window is minimized or covered. Click "Stop Following" to end. It also stops by itself when:
 
 - You leave this page, or close the main window.

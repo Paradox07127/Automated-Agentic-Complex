@@ -64,7 +64,7 @@ export class Overlays {
   }
 
   start(p: { placer: AvatarPlacer; avatar: PhotoTarget; captureDir: string; captureSaved(file: string): void; live(): LiveStream | null; helper: HelperPort;
-    acting(targets: Rectangle[]): void; dance: { enabled(): boolean; volume(): number; setVolume(volume: number): void }; agentd: Pick<AgentdApi, 'request'>; log(line: string): void }): void {
+    acting(targets: Rectangle[]): void; dance: { enabled(): boolean; onHer(): boolean; volume(): number; setVolume(volume: number): void }; agentd: Pick<AgentdApi, 'request'>; log(line: string): void }): void {
     const presses = this.o.mouseDowns;
     this.resize = new ResizeOverlayWindow(this.ports('resize', 'resize', { presses, target: p.placer }));
     this.photo = new PhotoOverlayWindow(this.ports('photo', 'camera', {

@@ -468,12 +468,12 @@ const camera = shellCamera({ link: hostLink, configPath,
   restartAvatar: () => { void renderer.restart(); },
   figure: avatarFigure,
   overlay: (target) => overlays.makeCamera(target),
-  notice: (text) => desktop?.notice(text),
+  notice: (text, receipt) => desktop?.notice(text, receipt),
   log: companionLog });
 const play = new DesktopPlay();
 hostLink.on((e) => {
   const changed = e.kind === 'lost' ? play.lost() : e.kind === 'message' && e.message.type === 'action_played' && play.played(e.message as ActionPlayed);
-  if (changed || e.kind === 'hello' || e.kind === 'lost') desktop?.pushState();
+  if (changed || e.kind === 'hello' || e.kind === 'lost' || e.kind === 'performing') desktop?.pushState();
 });
 let cardTable: CardTable | null = null;
 const tableGuests = new TableGuests({
@@ -1612,6 +1612,11 @@ function tellAvatarFailed(reason: string): void {
   failureNote.show();
 }
 
+/** The pointer is within `grow` points of her. */
+const hovered = (grow: number): boolean => avatarHovered({ ...placer.hoverSample(pointer(), grow), hidden: hostLink.hidden,
+  clickThroughAll: hostLink.clickThroughAll, switching: hostLink.characterSwitching,
+  buttonsDown: watchers?.buttonsDown ?? false, pointerOnHer: hostLink.pointerOnHer });
+
 function startDesktop(): void {
   if (configError !== null || !serve) return;
   const panelWindows: GroupPorts = {
@@ -1631,7 +1636,7 @@ function startDesktop(): void {
     cursorDip: () => screen.getCursorScreenPoint(),
     mouse: pointer,
     clickThroughAll: () => hostLink.clickThroughAll,
-    appHidden,
+    appHidden, performing: () => hostLink.performing,
     register: (contents, page, panelOps) => pages.set(contents.id, { surface: 'stack', page, ops: panelOps }),
     unregister: (id) => pages.delete(id),
     baseOps: new Map([...stackOps(), ...dictationOps]),
@@ -1656,17 +1661,7 @@ function startDesktop(): void {
       const c = hostLink.lastPipeline?.render.camera;
       return c?.framing === 'bust' ? { face: (c.face as [number, number] | undefined) ?? null } : null;
     },
-    hover: () => {
-      const at = pointer(), hidden = hostLink.hidden;
-      const near = (grow: number) => avatarHovered({
-        ...placer.hoverSample(at, grow), hidden,
-        clickThroughAll: hostLink.clickThroughAll, switching: hostLink.characterSwitching,
-        buttonsDown: watchers?.buttonsDown ?? false, pointerOnHer: hostLink.pointerOnHer });
-      return {
-        present: !!hostLink.connected && !hidden && placer.anchorSample().body !== null,
-        within: near,
-      };
-    },
+    hover: () => ({ present: hostLink.connected && !hostLink.hidden && placer.anchorSample().body !== null, within: hovered }),
     state: desktopState,
     actions: {
       ...interaction.actions,
@@ -1847,7 +1842,7 @@ void app.whenReady().then(async () => {
     placer.start();
     overlays.start({ placer, avatar: hostLink, captureDir: CAPTURE_DIR, live: () => live, helper, agentd: agentdClient, log: companionLog,
       acting: targets => collaboration.makeWay(targets),
-      dance: { enabled: () => !stopping && !hostLink.hidden && readObject().desktop_dance_bar !== false, volume: danceVolume, setVolume: (volume) => {
+      dance: { enabled: () => !stopping && !hostLink.hidden && readObject().desktop_dance_bar !== false, onHer: () => hovered(0), volume: danceVolume, setVolume: (volume) => {
         saveSettings(configPath, { dance_volume: volume });
         sendLiveRender(hostLink, readObject(), ['dance_volume'], () => { void renderer.restart(); }, companionLog);
         settingsKeysChanged(['dance_volume']);

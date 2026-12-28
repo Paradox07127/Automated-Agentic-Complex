@@ -1002,7 +1002,7 @@ class Spatial:
                 self._cancel_each(lambda r: True, "replaced", "user_play")
             if state["holder"] == "user":
                 self._user_play = False
-            elif state["holder"] != "drag" and (before == "user" or self._user_clip is not None):
+            elif state["holder"] != "drag" and (before == "user" or self._user_clip is not None or danced and not state["user_dances"]):
                 self._user_play_over()
             if before == "drag" and state["holder"] != "drag":
                 self.director.dropped(self.clock())
@@ -1051,7 +1051,7 @@ class Spatial:
         return spec["type"] == "perform" and (spec.get("action") or {}).get("id") in self._table
 
     def _user_plays(self):
-        return self._user_play or self._user_clip is not None or self.body_state.holder == "user"
+        return self._user_play or self._user_clip is not None or self.body_state.holder == "user" or self.dancing()
 
     def _user_play_over(self):
         self._user_play, self._user_clip = False, None

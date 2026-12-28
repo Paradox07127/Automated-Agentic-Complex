@@ -707,7 +707,7 @@ test('only windows in the latest successful refresh can start a live follow', as
   const { MocapLive } = await import('../src/main/stream/mocap.ts');
   const { h, hub } = fixture();
   let enabled = true;
-  const live = new MocapLive({ frames: hub, link: { hidden: false, avatarWindowNumber: null, sendLivePose: () => true },
+  const live = new MocapLive({ frames: hub, link: { hidden: false, avatarWindowNumber: null, following: false, sendLivePose: () => true },
     enabled: () => enabled, changed() {} });
   const source = (id: string) => ({ id, name: id, thumbnail: { isEmpty: () => true } });
   const slow = Promise.withResolvers<ReturnType<typeof source>[]>();

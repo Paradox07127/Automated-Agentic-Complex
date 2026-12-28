@@ -25,7 +25,7 @@ interface LineEvent {
   reason?: LineReason | null;
   /** agentd voices the line (turns.py `speak`: a voice, the character's voice profile, not muted). */
   speak?: boolean;
-  /** Only written into its conversation: the moment is not for it (do not disturb, a meeting, she is hidden). */
+  /** Only written into its conversation: the moment is not for it (do not disturb, a meeting, she is hidden, a dance as the user sent it). */
   quiet?: boolean;
   /** The utterance her voice plays it in, from the event after the first clause was voiced. */
   utterance_id?: string | null;

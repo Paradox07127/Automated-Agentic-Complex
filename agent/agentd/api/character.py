@@ -158,8 +158,12 @@ class CharacterMixin:
         self.json(200, {"applied": applied, "why": why})
 
     def _body_state(self, body):
+        spatial = self.server.spatial
+        danced = spatial.dancing()
         with self.server._write_lock:
-            self.server.spatial.body_report(body)
+            spatial.body_report(body)
+        if spatial.dancing() and not danced:
+            self.server.hush()
         self._no_content()
 
     def _body_action(self, body):

@@ -129,6 +129,7 @@ class TurnsMixin:
                         words, shown, took_up = self._with_unread(said)
                     generation = self._cut("supersede")[1]
                 line = Line(self, secrets.token_hex(6), generation, said.source, said.text, side=side)
+                line.quiet = self.spatial.dancing()
                 if not side:
                     self._line = self._user_line = line
                 self._live_lines.add(line)  # from here a cut finds it
@@ -144,6 +145,8 @@ class TurnsMixin:
                         "trace_id": trace["trace_id"], "side": side}
             if said.plugin:
                 accepted["plugin"] = said.plugin
+            if line.quiet:
+                accepted["quiet"] = body["quiet"] = True
             event = self.feed.publish("turn_accepted", accepted)
             body["accepted_cursor"] = f"{self.feed.stream_epoch}-{event['seq']}"
             self.spatial.wake()

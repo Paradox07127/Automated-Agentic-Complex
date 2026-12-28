@@ -166,6 +166,11 @@ class GuideTurnTest(test_server.FeedServerCase):
         FakeTimer.made[-1].fn()  # six seconds after
         self.assertEqual(self.annotations()[-1], [])
 
+    def test_an_answer_that_is_only_written_as_she_dances_still_frames_what_the_user_asked_about(self):
+        with patch.object(self.server.spatial, "dancing", return_value=True):
+            self.look()
+        self.assertEqual((self.clause_ids(), [[a["kind"] for a in shown] for shown in self.annotations()]), ([], [["box", "pointer"]]))
+
     def test_a_cancelled_turn_frames_nothing_when_its_clauses_fail_or_start_after(self):
         self.look()
         self.server.cancel_turn("client_cancel")

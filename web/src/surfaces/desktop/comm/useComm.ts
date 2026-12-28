@@ -30,6 +30,7 @@ export function useComm(still: boolean) {
           return dispatch({ type: 'line', line: data() });
         case 'turn_accepted': {
           const d = data();
+          if (d.quiet) return;
           return dispatch({ type: 'accepted', id: d.line_id, side: d.side, plugin: d.plugin, conversation: d.conversation_id });
         }
         case 'agent_run': {

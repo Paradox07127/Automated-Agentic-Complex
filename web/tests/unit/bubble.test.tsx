@@ -1,5 +1,6 @@
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import type { SayResult } from '../../src/bridge';
 import type { AgentdResponse, DropItem, StackPayload } from '../../src/bridge/protocol';
 import i18n from '../../src/i18n';
 import { DEFAULT_PLUGINS, setRunningPlugins } from '../../src/shell/plugins';
@@ -926,6 +927,90 @@ describe('what she says', () => {
     expect(said('关台灯')).not.toBeNull();
     await h.push.cards(approval());
     expect(asking()).not.toBeNull();
+  });
+});
+
+describe('while she dances', () => {
+  const none = () => expect([talk('bubble', 'window', 'capsule'), document.querySelector('[data-strip]:not([inert] *)'), asking()]).toEqual([null, null, null]);
+
+  it('draws nothing of hers; after it only what still waits shows, and what she said does not come late', async () => {
+    const h = mount();
+    await h.push.cards(approval());
+    expect(asking()).not.toBeNull();
+    await h.push.state(state({ performing: true }));
+    none();
+    await h.push.line('t1', THOUGHT.text, THINKS);
+    await h.push.line('r1', '我先去看看日志。', { final: true });
+    await h.push.line('e1', '', { final: true, error: 'engine_failed' });
+    await h.push.cards(approval(), { id: 'rem-1', kind: 'notice', variant: 'reminder', at: 1, title: '关台灯', timed_revisions: { x: 1 } } as Card);
+    none();
+    expect(h.posted('/timed/x/seen')).toEqual([]);
+    expect(h.posted('/desktop/inbox/unread')).toEqual([{ kind: 'thought', id: 't1', text: THOUGHT.text }]);
+    await h.push.cards(approval());
+    await h.push.state(state());
+    expect(asking()).not.toBeNull();
+    await h.push.cards();
+    none();
+  });
+
+  it('answers what the user does at her', async () => {
+    const h = mount();
+    await h.push.state(state({ performing: true }));
+    await h.push.command({ kind: 'notice', text: '按住 ⌘ 拖动转角度' });
+    expect(screen.queryByText('按住 ⌘ 拖动转角度')).not.toBeNull();
+  });
+
+  it('takes a line of the user in the input, which closes as it goes; its answer shows in the chat page alone', async () => {
+    const h = mount();
+    vi.spyOn(h.bridge.desktop, 'say').mockResolvedValue({ ok: true, line: 'l1' });
+    await h.push.state(state({ performing: true }));
+    await h.push.command({ kind: 'open', mode: 'input' });
+    await h.push.line('d1', '要不要歇一下？', { final: true, reason: OWN });
+    expect(said('要不要歇一下？')).toBeNull();
+    await send('几点了');
+    none();
+    await h.push.accepted('l1');
+    await h.push.line('l1', '三点。', { final: true });
+    none();
+    await h.push.state(state());
+    none();
+  });
+
+  it.each(['before', 'after'])('keeps an answer agentd took as text only in the chat page to its end, accepted %s the send returns', async (order) => {
+    const h = mount();
+    let answered = (_: SayResult) => {};
+    vi.spyOn(h.bridge.desktop, 'say').mockReturnValue(new Promise((resolve) => { answered = resolve; }));
+    await h.push.state(state({ performing: true }));
+    await h.push.command({ kind: 'open', mode: 'input' });
+    await send('几点了');
+    const accepted = () => h.push.event('turn_accepted', { line_id: 'l1', conversation_id: null, side: false, quiet: true });
+    if (order === 'before') await accepted();
+    await h.push.state(state());
+    await act(async () => answered({ ok: true, line: 'l1', quiet: true }));
+    if (order === 'after') await accepted();
+    none();
+    await h.push.line('l1', '三点', { quiet: true });
+    none();
+    await h.push.line('l1', '了。', { final: true, quiet: true });
+    none();
+  });
+
+  it('takes no click where a card of hers was', async () => {
+    const h = mount();
+    const regions = vi.spyOn(h.bridge.window, 'setInteractiveRegions');
+    await h.push.cards(approval());
+    expect(regions.mock.calls.at(-1)?.[0]).not.toEqual([]);
+    await h.push.state(state({ performing: true }));
+    expect(regions.mock.calls.at(-1)?.[0]).toEqual([]);
+  });
+
+  it('puts none of her own lines that failed in the unread', async () => {
+    const h = mount();
+    await h.push.line('o1', '', { reason: OWN });
+    await h.push.line('o1', '要不要', { reason: OWN });
+    await h.push.state(state({ performing: true }));
+    await h.push.line('o1', '', { final: true, error: 'timeout', reason: OWN });
+    expect(h.posted('/desktop/inbox/unread')).toEqual([]);
   });
 });
 

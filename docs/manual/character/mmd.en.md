@@ -75,7 +75,7 @@ This works on a dance's own camera too, whose moves go on as usual. It lasts unt
 
 ### The player bar on the desktop
 
-While she dances on the desktop, a player bar sits at the bottom of the screen: pause, jump, change the volume or stop, and with several dances in a row, go to the previous or the next one. It shows for a few seconds at the start, then again when the pointer is there or the dance is paused. To do without it, turn off "Dance Player Bar" in [Settings › Desktop](app:settings/desktop/beh.danceBar).
+While she dances on the desktop, a player bar sits at the bottom of the screen: pause, jump, change the volume or stop, and with several dances in a row, go to the previous or the next one. It shows for a few seconds at the start and then fades. Rest the pointer on her or on the bar's place to bring it back; it fades 2 seconds after the pointer leaves, and stays while the dance is paused. Click the speaker for an upright volume slider, and click elsewhere to close it. To do without it, turn off "Dance Player Bar" in [Settings › Desktop](app:settings/desktop/beh.danceBar).
 
 **To stop**: click "Stop Dancing" at the right of the player bar, click "Stop on Desktop" on this page, or click "Stop Motion" in the [Quick Wheel](../her/wheel.en.md).
 
@@ -107,7 +107,7 @@ The timeline under the stage has three tracks: "Body", "Camera" and "Music". The
 - Drag it to jump elsewhere. After clicking the timeline, press ← or → to jump 5 seconds at a time (1 second with Shift), and Space to play or pause.
 - The four small buttons under the dance's name are the previous shot, one frame back, one frame forward and the next shot; on the keyboard, ↑ , . ↓.
 - To go over one part: at its start click "AB", at its end click it again, and she repeats what lies between. Drag the yellow A and B to change it. Click "AB" once more to stop repeating. On the keyboard, [ and ] set the start and the end.
-- The speaker and the slider at the right are the dance volume, for the desktop and the preview alike; click the speaker to mute, and again to bring the sound back.
+- The speaker at the right is the dance volume, for the desktop and the preview alike: click it for an upright slider, and drag that to the bottom to mute.
 - When she is dancing this dance on the desktop, the timeline follows the desktop, and dragging moves her on the desktop; otherwise it is the in-page preview.
 - After you select a dance, the in-page preview waits at the start. Click the timeline and press Space to make it move.
 
@@ -130,7 +130,14 @@ If another motion interrupts the show, or you click "Stop", it ends. Click "Cont
 
 ## While she dances
 
-Gaze following, head turning, click reactions and everyday motions pause first, and she doesn't start talking to you on her own. Reminders that come due wait until the dance ends. Everything resumes by itself when she finishes.
+She keeps to the dance, and nothing disturbs her:
+
+- Gaze following, head turning, click reactions and everyday motions pause. Right-clicking her still opens the Quick Wheel.
+- She doesn't speak, and no buttons, bubbles or status icons show beside her, only a line with the result of what you do yourself.
+- Reminders that come due and things that wait for your approval reach you as system notifications, with [Use System Notifications](app:settings/general/sysnotify) on. With it off there is only a sound, and what you have not dealt with shows beside her after the dance.
+- What you tell her with Quick Input she answers in text on the [Chat](app:chat) page.
+
+Everything resumes by itself when she finishes. The same goes for [following a video live](motion-capture.en.md).
 
 ## Limits
 

@@ -40,7 +40,7 @@ function fakeWindow(route: string, id: number, shown: (route: string) => void, m
 
 /** An assembly on fake windows, with no hot keys, until `done`, with config.json in a temporary support dir. */
 function setup(o: { request?: AgentdApi['text']; feed?: EventSource; makeWindow?: (kind: string) => void;
-  unread?: DesktopOptions['unread']; state?: () => Record<string, unknown>; hidden?: () => boolean; lookTarget?: DesktopOptions['lookTarget']; systemPaused?: () => boolean; idleSeconds?: () => number; hover?: DesktopOptions['hover']; config?: object; body?: () => Rect; moving?: () => boolean; appHidden?: () => boolean; blacklist?: object } = {}) {
+  unread?: DesktopOptions['unread']; state?: () => Record<string, unknown>; hidden?: () => boolean; lookTarget?: DesktopOptions['lookTarget']; systemPaused?: () => boolean; idleSeconds?: () => number; hover?: DesktopOptions['hover']; config?: object; body?: () => Rect; moving?: () => boolean; appHidden?: () => boolean; performing?: () => boolean; mouse?: DesktopOptions['mouse']; blacklist?: object } = {}) {
   const dir = mkdtempSync(join(tmpdir(), 'desktop-assembly-'));
   writeFileSync(join(dir, 'config.json'), JSON.stringify(o.config ?? {}));
   if (o.blacklist) writeFileSync(join(dir, 'blacklist.json'), JSON.stringify(o.blacklist));
@@ -70,12 +70,12 @@ function setup(o: { request?: AgentdApi['text']; feed?: EventSource; makeWindow?
     url: (route) => `app://x/stack.html#${route}`,
     toDip: (f) => ({ x: f.x, y: 1000 - f.y - f.h, width: f.w, height: f.h }),
     screens: () => [{ id: 1, frame: { x: 0, y: 0, w: 1512, h: 982 }, visibleFrame: { x: 0, y: 0, w: 1512, h: 957 } }],
-    cursorDip: () => ({ x: 0, y: 0 }), mouse: () => ({ x: 0, y: 0 }), clickThroughAll: () => false, systemPaused: o.systemPaused ?? (() => false),
+    cursorDip: () => ({ x: 0, y: 0 }), mouse: o.mouse ?? (() => ({ x: 0, y: 0 })), clickThroughAll: () => false, systemPaused: o.systemPaused ?? (() => false),
     idleSeconds: o.idleSeconds ?? (() => 0),
     mouseDowns: () => () => {},
     unread: o.unread ?? (() => null),
     dockChanged() {},
-    appHidden: o.appHidden ?? (() => false),
+    appHidden: o.appHidden ?? (() => false), performing: o.performing ?? (() => false),
     ringOpened() {},
     notifier: { post: async (note) => { calls.push(`note ${note.text}`); return true; }, withdraw: (ids) => { if (ids.length > 0) calls.push(`withdraw ${ids.join()}`); } }, systemNotes: () => true,
     covers: () => [], reserved: () => [], bust: () => null,
@@ -226,6 +226,42 @@ test('turning 悬停提示 off closes the open dock and stops the hover reads', 
   reads = 0;
   run();
   assert.equal(reads, 0);
+});
+
+test('while she dances her buttons close and stay away, and an ask is a notification without her gesture; both come back after it', async (t) => {
+  t.mock.timers.enable({ apis: ['setInterval'] });
+  let now = 0, performing = false, x = 0;
+  const pending: Record<string, unknown>[] = [], agentd = approvalsAgentd(pending);
+  const h = setup({ performing: () => performing, mouse: () => ({ x, y: 0 }), hover: () => ({ present: true, within: () => true }), request: agentd.request, feed: agentd.feed });
+  t.mock.method(performance, 'now', () => now);
+  const shown = () => {
+    for (let i = 0; i < 90; i++) {
+      now += 34;
+      t.mock.timers.tick(34);
+    }
+    return h.desktop.dockShown;
+  };
+  pending.push(pendingApproval('a0'));
+  h.desktop.start();
+  h.desktop.agentd(true);
+  await settle();
+  assert.equal(shown(), true);
+  h.calls.length = 0;
+  performing = true;
+  h.desktop.pushState();
+  assert.deepEqual(h.calls.filter((c) => c.startsWith('note')), ['note 有一项操作等你批准'], 'the ask whose card goes');
+  assert.equal(shown(), false);
+  const states = h.watch('/dock', 'desktop.onState') as { performing: boolean }[];
+  assert.equal(states.at(-1)!.performing, true);
+  h.calls.length = 0;
+  pending.push(pendingApproval('a1'));
+  await agentd.reread();
+  assert.deepEqual(h.calls.filter((c) => /^(note|present)/.test(c)), ['note 有一项操作等你批准']);
+  performing = false;
+  h.desktop.pushState();
+  x = 1;
+  assert.equal(shown(), true);
+  h.done();
 });
 
 test('her buttons close as she walks off and stay closed when she stops under a pointer that has not moved', (t) => {

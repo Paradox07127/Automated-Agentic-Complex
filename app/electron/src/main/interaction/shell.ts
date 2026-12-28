@@ -17,6 +17,8 @@ interface InteractionOptions {
   saveSettings(changes: Record<string, string>): Promise<{ error?: string }>;
   link: {
     readonly currentCharacter: string | null;
+    /** She dances or follows a video: her clicks do nothing but open the wheel. */
+    readonly performing: boolean;
     actions(character: string): Promise<Actions>;
     playAction(character: string, id: string, speed: number, loop: boolean): Promise<void>;
   } | null;
@@ -63,7 +65,7 @@ export function interactionShell(o: InteractionOptions): Interaction {
     run = setTimeout(() => {
       const count = Math.min(group.count, MAX_COUNT);
       group.count = 0;
-      if (!count || group.asking || o.link?.currentCharacter !== character) return;
+      if (!count || group.asking || o.link?.performing || o.link?.currentCharacter !== character) return;
       group.asking = true;
       void tap(character, count, count === 1 ? region : null).then((failure) => {
         group.asking = false;
@@ -82,13 +84,15 @@ export function interactionShell(o: InteractionOptions): Interaction {
 
   return {
     click: (e) => {
+      if (e.kind === 'right') return o.onContextMenu(e.at, false);
+      if (o.link?.performing) return;
       if (e.kind === 'left') leftClicked(e.region);
-      else if (e.kind === 'double') {
+      else {
         if (taps?.count) taps.count -= 1;
         if (opened) o.desktop()?.closeQuickInput();
         opened = false;
         o.openChat();
-      } else o.onContextMenu(e.at, false);
+      }
     },
     rightDrag: (e) => (e.phase === 'down' ? o.onContextMenu(e.at, true) : o.onRingPointer(e.phase, e.at)),
     actions: {
