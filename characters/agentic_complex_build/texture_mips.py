@@ -85,24 +85,32 @@ def values(fmt, level):
     return 255*(np.concatenate([srgb(level[..., :3]), level[..., 3:]], -1) if CODECS[fmt][4] else level).clip(0, 1)
 
 
+def strips(work, rows):
+    """[work(first row, row after the last)] of each 256 rows: a 4096 texture worked at once would take a gigabyte."""
+    return list(images.workers(4).map(lambda k: work(k, min(k+256, rows)), range(0, rows, 256)))
+
+
 def decode_level(fmt, data, width, height):
     """The (height, width, 4) texels of one level as pixels() gives them."""
     n, nb = CODECS[fmt][:2]; across, blocks = (width+n-1)//n, np.frombuffer(data, np.uint8).reshape(-1, nb); out = np.empty((-(-height//n)*n, across*n, 4), np.float32)
-    # In strips: a 4096 texture decoded at once would take a gigabyte.
-    for k in range(0, len(out), 256):
-        out[k:k+256] = pixels(fmt, blocks[k//n*across:(k+256)//n*across]).reshape(-1, across, n, n, 4).swapaxes(1, 2).reshape(-1, across*n, 4)
-    return out[:height, :width]
+    def decode(k, end):out[k:end] = pixels(fmt, blocks[k//n*across:end//n*across]).reshape(-1, across, n, n, 4).swapaxes(1, 2).reshape(-1, across*n, 4)
+    strips(decode, len(out)); return out[:height, :width]
 
 
 def encode_level(fmt, level):
     """One level's bytes; a block past the level's edge repeats its last texel."""
-    n, _, _, encode, _, _ = CODECS[fmt]; px = values(fmt, level); h, w = level.shape[:2]
-    if encode is None:px = np.rint(px).astype(np.uint8); return px.tobytes() if n == 1 else images.compressed([px])[0]
-    px = np.pad(px, ((0, -h % n), (0, -w % n), (0, 0)), 'edge'); return encode(px.reshape(-1, n, px.shape[1]//n, n, px.shape[2]).swapaxes(1, 2).reshape(-1, n*n, px.shape[2])).tobytes()
+    n, _, _, encode, _, _ = CODECS[fmt]
+    if encode is None:px = np.rint(values(fmt, level)).astype(np.uint8); return px.tobytes() if n == 1 else images.compressed([px])[0]
+    def encoded(k, end):
+        px = values(fmt, level[k:end]); h, w = px.shape[:2]; px = np.pad(px, ((0, -h % n), (0, -w % n), (0, 0)), 'edge')
+        return encode(px.reshape(-1, n, px.shape[1]//n, n, px.shape[2]).swapaxes(1, 2).reshape(-1, n*n, px.shape[2])).tobytes()
+    return b''.join(strips(encoded, len(level)))
 
 
 def halved(fmt, level):
     """The level below; a normal map's holds the x and y of its renormalized vectors alone."""
+    # An odd last row joins the one before it, which a strip of its own could not.
+    if len(level) > 256 and not len(level) % 2:return np.concatenate(strips(lambda k, end: halved(fmt, level[k:end]), len(level)))
     if not CODECS[fmt][5]:return images.halved(level)
     xy = 2*level[..., :2]-1; v = images.halved(np.concatenate([xy, np.sqrt(np.maximum(0, 1-(xy*xy).sum(-1, keepdims=True)))], -1))
     return (v[..., :2]/np.maximum(np.linalg.norm(v, axis=-1, keepdims=True), 1e-6)+1)/2

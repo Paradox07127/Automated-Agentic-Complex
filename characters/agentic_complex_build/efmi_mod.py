@@ -427,44 +427,54 @@ def apply(op, a, b):
     return float(OPERATORS[op](a, b))
 
 
-def calculate(text, lookup):
-    """(value, None where it needs what only the game knows; whether a slot's format was among those unknowns)."""
-    found = tokens(text)
-    if not found:return None, False
-    if len(found) == 1:
-        group, word = found[0]
-        if group == 1:return float(word), False
-        if group == 3 and '[' not in word:return lookup(word.lower()), False
-    state = dict(pos=0, unsure=False)
+@functools.lru_cache(maxsize=None)
+def compiled(text):
+    """tokens(text) as a function of (lookup, unsure): its value, `unsure` told of each slot whose format is unknown; None for no expression."""
+    found, at = tokens(text), 0
     def atom():
-        group, word = found[state['pos']]; state['pos'] += 1
+        nonlocal at
+        group, word = found[at]; at += 1
         if group == 4 and word == '(':
-            value = level(0)
-            if found[state['pos']] != (4, ')'):raise ValueError
-            state['pos'] += 1
-            return value
+            inner = level(0)
+            if found[at] != (4, ')'):raise ValueError
+            at += 1
+            return inner
         if group == 4 and word in '!-+':
-            value = atom()
-            return None if value is None else float(value == 0) if word == '!' else -value if word == '-' else value
+            inner = atom()
+            def signed(lookup, unsure):
+                value = inner(lookup, unsure)
+                return None if value is None else float(value == 0) if word == '!' else -value if word == '-' else value
+            return signed
         if group == 4:raise ValueError
-        if group == 1:return float(word)
+        if group == 1:
+            number = float(word); return lambda lookup, unsure: number
+        name = word.lower()
         if group == 2:
-            value = lookup(word.lower()+'->format')
-            if value is None:state['unsure'] = True
-            return value
-        return lookup(word.lower()) if (group == 3 and '[' not in word) or (group == 5 and CB_SIZE.fullmatch(word)) else None
+            def slot(lookup, unsure):
+                value = lookup(name+'->format')
+                if value is None:unsure.append(name)
+                return value
+            return slot
+        if (group == 3 and '[' not in word) or (group == 5 and CB_SIZE.fullmatch(word)):return lambda lookup, unsure: lookup(name)
+        return lambda lookup, unsure: None
+    def joined(op, left, right):return lambda lookup, unsure: apply(op, left(lookup, unsure), right(lookup, unsure))
     def level(n):
+        nonlocal at
         if n == len(BINARY):return atom()
         left = level(n+1)
-        while state['pos'] < len(found) and found[state['pos']][0] == 4 and found[state['pos']][1] in BINARY[n]:
-            op = found[state['pos']][1]; state['pos'] += 1
-            left = apply(op, left, level(n+1))
+        while at < len(found) and found[at][0] == 4 and found[at][1] in BINARY[n]:
+            op = found[at][1]; at += 1
+            left = joined(op, left, level(n+1))
         return left
-    try:
-        value = level(0)
-        if state['pos'] != len(found):return None, False
-    except (ValueError, IndexError):return None, False
-    return value, state['unsure']
+    try:whole = level(0) if found else None
+    except (ValueError, IndexError):return None
+    return whole if found and at == len(found) else None
+
+
+def calculate(text, lookup):
+    """(value, None where it needs what only the game knows; whether a slot's format was among those unknowns)."""
+    value, unsure = compiled(text), []
+    return (None, False) if value is None else (value(lookup, unsure), bool(unsure))
 
 
 class Overrun(Exception):
