@@ -41,12 +41,14 @@
   letter-spacing: 0.03em;
 }
 
+/* It scrolls, so it cuts what runs past it: the top 4 px, taken from the head, hold the focus ring of 打开主窗口. */
 .body {
   display: flex;
   flex-direction: column;
   gap: 10px;
   min-height: 0;
-  padding: 0 12px 12px;
+  margin-top: calc(-1 * var(--ef-sp-4));
+  padding: var(--ef-sp-4) 12px 12px;
   overflow: auto;
   scrollbar-width: thin;
 }
