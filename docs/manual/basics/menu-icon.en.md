@@ -13,7 +13,7 @@ Left-click and right-click open different things.
 ## Left-click: see status, bring her back
 
 - Her card has "Show" or "Hide".
-- "[Open App](../start/main-window.en.md)", plus three ways into Chat, Tasks and Memory.
+- "[Open App](../start/main-window.en.md)", plus four ways into Chat, Tasks, Memory and Features.
 - Things waiting for you, and unread messages, are listed here.
 - Whether the background service, the Operator and voice are running normally.
 

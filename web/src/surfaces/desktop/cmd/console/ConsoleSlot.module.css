@@ -57,7 +57,7 @@
   flex: none;
 }
 
-/* The home page's status row, spread across the card's width in equal thirds under the three keys: each tab as wide as its
+/* The home page's status row, spread across the card's width in equal thirds under the keys: each tab as wide as its
    name at least, those that do not fit on a line under it. */
 .status > * {
   flex-wrap: wrap;
@@ -179,13 +179,13 @@
   white-space: nowrap;
 }
 
-/* The three keys; the square's clear margin hangs past the left edge, so the first face starts on the cards' edge and the
+/* The four keys; the square's clear margin hangs past the left edge, so the first face starts on the cards' edge and the
    last plate ends on their right one. */
 .keys {
   display: flex;
   justify-content: space-between;
   margin-left: calc(-1 * var(--ef-sp-2));
-  padding: var(--ef-sp-2) 0 var(--ef-sp-8);
+  padding: var(--ef-sp-2) var(--ef-sp-2) var(--ef-sp-8) 0;
 }
 
 /* 退出 asked: the line and its two buttons across the head row. */

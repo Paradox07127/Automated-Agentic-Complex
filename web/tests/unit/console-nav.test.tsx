@@ -64,6 +64,14 @@ it.each([['隐藏', false, 'hide'], ['显示', true, 'show']])('%s on her card d
   expect(action.mock.calls).toEqual([[sent]]);
 });
 
+it('opens 功能 in the main window and closes the menu', () => {
+  const { bridge } = mount();
+  const open = vi.spyOn(bridge.window, 'openMain');
+  fireEvent.click(within(screen.getByRole('group', { name: '常用入口' })).getByRole('button', { name: '功能' }));
+  expect(open).toHaveBeenCalledExactlyOnceWith('/features?');
+  expect(menu()).toBeNull();
+});
+
 it('names a session that waits in its own app and goes to it, beside the approval that is counted apart', async () => {
   const { bridge, push } = mount();
   const waits = { id: 'claude:5e10c3a2-7b9d-4f1e-8a6c-2d4e6f8a0b1c', status: 'needs_you' as const, own_app: true, updated_at: 1 };
