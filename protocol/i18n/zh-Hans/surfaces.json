@@ -80,6 +80,7 @@
     "loadBackground": "其他程序显卡占用较高，画面可能卡顿",
     "loadSettings": "当前画质超出显卡的处理能力，可在「设置 › 画面」调低",
     "moodDoing": "{{mood}}：{{doing}}",
+    "sessionFailed": "一个智能体会话出错了，点击查看",
     "actionFailed": "操作失败：{{reason}}"
   },
   "dock": {

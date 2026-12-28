@@ -80,6 +80,7 @@
     "loadBackground": "ほかのアプリがGPUを多く使っていて、動きがカクつくことがあります",
     "loadSettings": "現在の画質はGPUの処理能力を超えています。「設定 › グラフィック」で下げられます",
     "moodDoing": "{{mood}}：{{doing}}",
+    "sessionFailed": "コーディングセッションでエラーが起きました。クリックで確認できます",
     "actionFailed": "操作に失敗しました：{{reason}}"
   },
   "dock": {

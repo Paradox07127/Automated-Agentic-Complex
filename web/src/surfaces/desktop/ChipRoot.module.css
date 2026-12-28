@@ -70,18 +70,16 @@
   translate: 0 -1px;
 }
 
-/* Up to two lines on the bubble's plate (radius 10, its fill and 1 px inner rim), on the side away from her; it fades in
+/* Two lines at most, all of an error's, on the bubble's plate (radius 10, its fill and 1 px inner rim), on the side away from her; it fades in
    over 120 ms, sliding 4 px out from her side. */
 .tip {
   --tip-from: -4px;
   position: absolute;
   top: 50%;
-  display: -webkit-box;
   box-sizing: border-box;
   width: max-content;
   max-width: 240px;
   padding: var(--ef-sp-6) 10px;
-  overflow: hidden;
   border-radius: 10px;
   background: var(--chip-light), var(--chip-fill);
   box-shadow: inset 0 0 0 1px var(--ef-hud-bubble-rim);
@@ -90,24 +88,25 @@
   line-height: 18px;
   translate: 0 -50%;
   pointer-events: none;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
   animation: chip-tip 120ms var(--ef-ease-g-fade) both;
 }
 
-/* Her face's: a line for each state, down from its top, where the panel has the room. */
-.tip[data-lines] {
+/* Her face's, a line for each state, and an error's: down from the mark's top, where the panel has the room. */
+.tip[data-down] {
   top: 2px;
-  display: block;
   translate: none;
 }
 
-.tip[data-lines] > div {
+.tip > div {
   display: -webkit-box;
   overflow: hidden;
   overflow-wrap: anywhere;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
+}
+
+.tip > div[data-whole] {
+  -webkit-line-clamp: none;
 }
 
 .root[data-tip='right'] .tip {

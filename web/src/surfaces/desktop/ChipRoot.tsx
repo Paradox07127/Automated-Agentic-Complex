@@ -166,7 +166,7 @@ export function ChipRoot() {
       case 'error': {
         const { why, to } = m.errors[0]!;
         return {
-          key: m.kind, shape: 'error', label: t('common:status.error'), tip: why ?? t('common:status.error'), cap: t('common:status.error'),
+          key: m.kind, shape: 'error', label: t('common:status.error'), tip: why, cap: t('common:status.error'),
           onClick: () => {
             setSeen((s) => new Set([...s, ...m.errors.map((e) => e.key)]));
             bridge.window.openMain(navRoute(to));
@@ -238,7 +238,7 @@ export function ChipRoot() {
               <span className={styles.face} data-region="" {...hover('mood')}>
                 <MoodMark mood={mood} label={moodTip.join('\n')} onClick={own || behind ? () => bridge.window.openMain(navRoute({ page: 'tasks' })) : undefined} />
               </span>
-              {hovered === 'mood' && <div className={styles.tip} data-lines="" role="tooltip">{moodTip.map((line, i) => <div key={i}>{line}</div>)}</div>}
+              {hovered === 'mood' && <div className={styles.tip} data-down="" role="tooltip">{moodTip.map((line, i) => <div key={i}>{line}</div>)}</div>}
             </div>
           )}
           {[...primaries, ...signs].map((it) => (
@@ -246,7 +246,11 @@ export function ChipRoot() {
               <span className={styles.hit} data-region="" {...hover(it.key)}>
                 <StatusMark shape={it.shape} label={it.label} cap={it.cap} count={it.count} flash={it.flash} mirror={mirror} onClick={it.onClick} />
               </span>
-              {hovered === it.key && <div className={styles.tip} role="tooltip">{it.tip}</div>}
+              {hovered === it.key && (
+                <div className={styles.tip} data-down={it.shape === 'error' ? '' : undefined} role="tooltip">
+                  <div data-whole={it.shape === 'error' ? '' : undefined}>{it.tip}</div>
+                </div>
+              )}
             </div>
           ))}
         </div>

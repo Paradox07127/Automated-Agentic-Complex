@@ -85,6 +85,7 @@
     "loadBackground": "Other apps are using the GPU heavily; motion may stutter",
     "loadSettings": "Picture quality exceeds GPU capacity; lower it in Settings › Graphics",
     "moodDoing": "{{mood}}: {{doing}}",
+    "sessionFailed": "An agent session failed. Click to view it.",
     "actionFailed": "Action failed: {{reason}}"
   },
   "dock": {

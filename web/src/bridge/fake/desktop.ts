@@ -110,7 +110,7 @@ export function createFakeDesktop(
     };
     return {
       sampled_at: NOW / 1000,
-      role: { ...PRESENCE_ROLE, since: PRESENCE_ROLE.since / 1000, background: running ? [{ run_id: 'demo-background', title: '整理本周提交，写成给老板看的周报，再附上各项目的进度' }] : [], body: { activity: 'think', mood: 'normal' } },
+      role: { ...PRESENCE_ROLE, since: PRESENCE_ROLE.since / 1000, background: running ? [{ run_id: 'demo-background', title: '整理本周提交，写成给老板看的周报，再附上各项目的进度' }] : [], failed: [], body: { activity: 'think', mood: 'normal' } },
       sessions: [],
       pending,
       agent: { state: 'working', since: null },

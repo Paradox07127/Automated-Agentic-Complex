@@ -1071,6 +1071,7 @@ export interface DesktopPresenceResponse {
     since: number | null;
     background: Array<{ run_id: string; title: string | null }>;
     body: { activity: string | null; mood: string | null };
+    failed: Array<{ run_id: string; job_id: string | null; at: number; code: string | null; error: string | null }>;
   };
   sessions: Array<{ id: string; status: 'needs_you' | 'error' | 'done'; own_app: boolean; updated_at: number }>;
   pending: {

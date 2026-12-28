@@ -68,7 +68,7 @@ it('shows while she records and while she watches the desktop', async () => {
 it('leaves what she does and her other states to her face, whose tip tells them all', async () => {
   const h = mount();
   const t = Date.now() / 1000;
-  await h.push.presence({ sampled_at: t, role: { state: 'running_tool', tool: 'read', run_id: 'r1', since: t, background: [{ run_id: 'b', title: null }], body: { activity: null, mood: null } },
+  await h.push.presence({ sampled_at: t, role: { state: 'running_tool', tool: 'read', run_id: 'r1', since: t, background: [{ run_id: 'b', title: null }], failed: [], body: { activity: null, mood: null } },
     sessions: [{ id: 's1', status: 'done', own_app: false, updated_at: t }], focus: { until: t + 90 }, voice: { muted: true } });
   await h.push.state(state({ quiet: true, gpuLoad: 'background' }));
   expect(screen.getAllByRole('img')).toHaveLength(1);
@@ -96,9 +96,9 @@ it('marks nothing while her bubble shows all that waits, else the whole count, a
   screen.getByRole('button', { name: '待处理 2 项' });
 });
 
-const doing = (state: string) => ({ state, tool: null, run_id: 'r1', since: 1, background: [], body: { activity: null, mood: null } });
+const doing = (state: string) => ({ state, tool: null, run_id: 'r1', since: 1, background: [], failed: [], body: { activity: null, mood: null } });
 it.each<[string, DesktopPresence, number, string]>([
-  ['an error', { role: doing('error') }, 0, '出错'],
+  ['an error', { role: { ...doing('error'), failed: [{ run_id: 'r1', job_id: null, at: 1, code: 'network', error: 'network' }] } }, 0, '出错'],
   ['an approval', { role: doing('awaiting_approval') }, 1, '待处理 1 项'],
 ])('%s is on its icon alone, not on her face too', async (_, presence, waiting, icon) => {
   const h = mount();
@@ -156,15 +156,19 @@ describe('an error', () => {
   const fade = () => act(async () => vi.advanceTimersByTime(10_000));
 
   it.each([
-    ['a session', { sessions: [{ id: 's1', status: 'error', own_app: false, updated_at: 1 }], agent: { state: 'failed', since: 1 } }, /^\/tasks\?.*sel=s1/],
-    ['her run', { role: { state: 'error', tool: null, run_id: 'r1', since: 1, background: [], body: { activity: null, mood: null } } }, /^\/chat\?turn=r1$/],
-    ['her state alone', { agent: { state: 'failed', since: 1 } }, /^\/tasks\?$/],
-  ] satisfies [string, DesktopPresence, RegExp][])('of %s opens where it can be read', async (_, presence, route) => {
+    ['a session', { sessions: [{ id: 's1', status: 'error', own_app: false, updated_at: 1 }], agent: { state: 'failed', since: 1 } }, /会话/, /^\/tasks\?.*sel=s1/],
+    ['a turn of hers', role([run]), /额度|用量/, /^\/diag\?.*turn=r1/],
+    ['a background job', role([{ ...run, job_id: 'j1' }]), /额度|用量/, /^\/tasks\?.*sel=j1/],
+    ['a turn whose cause no table knows', role([{ ...run, code: 'unknown', error: 'odd' }]), /没有回复完/, /^\/diag\?.*turn=r1/],
+  ] satisfies [string, DesktopPresence, RegExp, RegExp][])('of %s says why and opens where it can be read', async (_, presence, why, route) => {
     const h = mount();
     const { open, action } = error(h);
     await h.push.presence(presence);
     fireEvent.mouseEnter(screen.getByRole('button', { name: '出错' }).closest('[data-item]')!);
-    expect(screen.getByRole('tooltip').textContent).toBe('出错');
+    expect(screen.getByRole('tooltip').textContent).toMatch(why);
+  const role = (failed: NonNullable<DesktopPresence['role']>['failed']): DesktopPresence => ({ role: { state: 'idle', tool: null, run_id: null, since: null, background: [], failed, body: { activity: null, mood: null } } });
+  const run = { run_id: 'r1', job_id: null, at: 1, code: 'quota_exhausted', error: 'agent_run_failed' };
+
     expect(await open()).toMatch(route);
     expect(action).not.toHaveBeenCalled();
     expect(screen.queryByRole('button', { name: '出错' })).toBeNull();

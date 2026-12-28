@@ -4,6 +4,7 @@ import type { StackPayload } from '../../../bridge/protocol';
 import i18next from '../../../i18n';
 import type { MoodKey } from './MoodMark';
 import type { NavTarget } from '../../../shell/nav';
+import { failureReason } from '../../../domain/adapt/runs';
 import { failOf, type Bar } from '../comm/commReducer';
 
 /** Her run's states that count as in progress. */
@@ -80,10 +81,10 @@ const BODY_MOODS: ReadonlySet<string> = new Set(['normal', 'happy', 'sad', 'surp
 /** What waits on the user or is unseen, in the order the column takes them; offline stands alone. */
 type PrimaryKind = 'offline' | 'waiting' | 'error' | 'reminder' | 'unread';
 
-/** One unseen error: what tells it apart, why in one sentence (null: nothing more to say) and the page that shows it. */
+/** One unseen error: what tells it apart, why in one sentence and the page that shows it. */
 interface UnseenError {
   key: string;
-  why: string | null;
+  why: string;
   to: NavTarget;
 }
 
@@ -134,17 +135,20 @@ export function columnOf(p: DesktopPresence | null, bar: Bar | null, now: number
   if (p?.offline) return { mood: null, primary: [mark('offline')], signs: [] };
   const role = p?.role?.state ?? 'idle';
   const sessions = p?.sessions ?? [];
-  const runId = p?.role?.run_id;
+  const t = i18next.t;
+  // 错误记录 has every failed turn; the chat has only those that answer the user.
+  const recordOf = (turn: string): NavTarget => ({ page: 'diag', turn });
   const failures: (UnseenError | false)[] = [
-    bar?.phase === 'error' && { key: `line:${bar.id}`, why: failOf(bar).reason, to: { page: 'chat', turn: bar.id } },
+    // A line's id is its run's.
+    bar?.phase === 'error' && { key: `run:${bar.id}`, why: failOf(bar).reason, to: bar.reason ? recordOf(bar.id) : { page: 'chat', turn: bar.id } },
     // agentd sends them newest first. A session's next failure moves its updated_at: a new error to see.
     ...sessions.filter((s) => s.status === 'error').map((s) => ({
-      key: `session:${s.id}:${s.updated_at}`, why: null, to: { page: 'tasks' as const, sel: s.id },
+      key: `session:${s.id}:${s.updated_at}`, why: t('surfaces:chip.sessionFailed'), to: { page: 'tasks' as const, sel: s.id },
     })),
-    // Her run's id is its line's.
-    role === 'error' && { key: `role:${runId ?? p?.role?.since ?? ''}`, why: null, to: { page: 'chat', ...(runId && { turn: runId }) } },
-    // Her state sums up the sessions and the run above.
-    p?.agent?.state === 'failed' && { key: `agent:${p.agent.since ?? ''}`, why: null, to: { page: 'tasks' } },
+    ...(p?.role?.failed ?? []).map((r) => ({
+      key: `run:${r.run_id}`, why: failureReason({ code: r.code }, r.error, t('chat:turn.failedUnknown')).reason,
+      to: r.job_id !== null ? { page: 'tasks' as const, sel: r.job_id } : recordOf(r.run_id),
+    })),
   ];
   const errors = failures.filter((e): e is UnseenError => e !== false && !seen.has(e.key));
   // An armed one later today has not rung yet: the stack it opens lists only the ones due.

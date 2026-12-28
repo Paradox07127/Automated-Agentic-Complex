@@ -7,7 +7,7 @@ import time
 import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from character_agent.services.embodiment import project
+from character_agent.services.embodiment import failures, project
 from character_agent.services.store import RunStore
 from sessions.approvals import ApprovalBroker
 
@@ -21,6 +21,19 @@ class EmbodimentTests(unittest.TestCase):
     def tearDown(self):
         self.store.close()
         self.tmp.cleanup()
+
+    def test_a_failed_turn_tells_why_until_a_later_one_works(self):
+        def turn(run_id, state, result=None, purpose='conversation'):
+            self.store.begin(run_id, 'conversation', 'aster', 7, purpose=purpose)
+            self.store.finish(run_id, state, result=result)
+        told = lambda: [(row['run_id'], row['code'], row['error']) for row in failures(self.store, 'aster', self.now - 60)]  # noqa: E731
+        turn('job', 'failed', {'error': 'agent_run_failed', 'failure': {'code': 'network', 'detail': 'socket closed'}}, 'background_job')
+        turn('chat', 'failed', {'error': 'agent_run_failed', 'failure': {'code': 'quota_exhausted'}})
+        turn('stopped', 'cancelled')
+        self.assertEqual(told(), [('chat', 'quota_exhausted', 'agent_run_failed'), ('job', 'network', 'agent_run_failed')])
+        turn('next', 'completed')
+        self.assertEqual(told(), [('job', 'network', 'agent_run_failed')])
+        self.assertEqual(failures(self.store, 'aster', time.time() + 1), [])
 
     def test_an_approval_card_names_its_tool_but_not_its_command(self):
         self.store.begin('work', 'conversation', 'aster', 7)

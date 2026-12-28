@@ -50,6 +50,46 @@
             "additionalProperties": false
           }
         },
+        "failed": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "run_id": {
+                "type": "string"
+              },
+              "job_id": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "at": {
+                "type": "number"
+              },
+              "code": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "error": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            },
+            "required": [
+              "run_id",
+              "job_id",
+              "at",
+              "code",
+              "error"
+            ],
+            "additionalProperties": false
+          }
+        },
         "body": {
           "type": "object",
           "properties": {
@@ -79,6 +119,7 @@
         "run_id",
         "since",
         "background",
+        "failed",
         "body"
       ],
       "additionalProperties": false

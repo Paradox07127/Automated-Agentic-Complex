@@ -78,12 +78,15 @@ def snapshot(server, now=None):
     sessions = _session_rows(server)
     work = [{'effective_state': s['state'], 'since': s['updated_at']} for s in sessions]
     character_id = server.character
-    role = {'state': 'idle', 'tool': None, 'run_id': None, 'since': None, 'background': [],
+    role = {'state': 'idle', 'tool': None, 'run_id': None, 'since': None, 'background': [], 'failed': [],
             'body': {'activity': server.registry.activity, 'mood': server.registry.mood}}
     controller = server.character_agent
-    from character_agent.services.embodiment import project
+    from character_agent.services.embodiment import failures, project
     run = project(controller.store, character_id, server.broker.pending(), now) if controller else None
     jobs = getattr(controller, 'jobs', None)
+    for row in failures(controller.store, character_id, now - DESKTOP_DONE_SECONDS) if controller else []:
+        job = jobs.store.by_run(row['run_id']) if jobs else None
+        role['failed'].append({**row, 'job_id': job['job_id'] if job else None})
     if run:
         titles = {job['run_id']: job['title'] for job in jobs.store.list(states=('running',), limit=None)} if jobs else {}
         tool = run['tool_name'] if run['state'] == 'running_tool' else None
