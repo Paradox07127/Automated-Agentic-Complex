@@ -17,7 +17,9 @@ const IDS = ['mmd_a', 'mmd_b', 'mmd_c', 'mmd_d', 'mmd_e'];
 
 function show(list: Partial<MotionPlaylist>) {
   const dir = mkdtempSync(join(tmpdir(), 'playlist-'));
-  const save = (l: Partial<MotionPlaylist>) => writeFileSync(join(dir, 'config.json'), JSON.stringify({ motion_playlist: { items: IDS, loop: 'off', speed: 1, ...l } }));
+  let saves = 0;
+  // Each save has a size of its own: Windows can give two in a row one time, and the shell reads the file again only when either changes.
+  const save = (l: Partial<MotionPlaylist>) => writeFileSync(join(dir, 'config.json'), JSON.stringify({ motion_playlist: { items: IDS, loop: 'off', speed: 1, ...l } }) + ' '.repeat(saves += 1));
   save(list);
   const played: string[] = [], made: string[] = [];
   let hear: (e: unknown) => void = () => {};
