@@ -356,7 +356,7 @@ test('screen awareness off: no titles, no browser tab, no audio app ids, and no 
 test('a call in a browser counts as one after 5 minutes though our own microphone is open, and is known to record at once', async () => {
   const start = 1763539200;
   let at = 0, call = true;
-  const client = (pid: number, app_id: string, running_input: boolean) => ({ pid, app_id, name: app_id, running_input, running_output: null });
+  const client = (pid: number, app_id: string, running_input: boolean) => ({ pid, app_id, name: app_id, running_input, running_output: true });
   const t = setup({ helper: { 'attention.sample': () => ok(sampleResult({ ts: start + at, mic_active: null,
     audio_clients: [client(4000, 'helper', true), client(9, 'com.google.Chrome', call)] })) } });
   t.sampler.agentd(true);
@@ -371,6 +371,19 @@ test('a call in a browser counts as one after 5 minutes though our own microphon
   call = false;
   await t.second();
   assert.deepEqual([t.coarse.at(-1)!.mic_active, t.sampler.othersRecord], [null, false]);
+});
+
+test('voice input that plays no sound is no call however long it has the microphone', async () => {
+  const start = 1763539200;
+  let at = 0;
+  const t = setup({ helper: { 'attention.sample': () => ok(sampleResult({ ts: start + at, mic_active: true, audio_clients: [
+    { pid: 9, app_id: 'com.example.dictation', name: 'Dictation', running_input: true, running_output: false },
+    { pid: 10, app_id: 'com.apple.Music', name: 'Music', running_input: false, running_output: true }] })) } });
+  t.sampler.agentd(true);
+  await t.second();
+  at = 900;
+  await t.second();
+  assert.deepEqual([t.coarse.at(-1)!.mic_active, t.sampler.othersRecord], [false, true]);
 });
 
 test('a microphone read counts from when it was asked for, not from its answer', async () => {

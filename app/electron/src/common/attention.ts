@@ -202,7 +202,7 @@ export class CaptureTracker {
   }
 }
 
-/** Seconds others than a call app must keep the mic before it counts as a call: voice input holds it for minutes. */
+/** Seconds others than a call app must record and play before it counts as a call. */
 const CALL_MIC_AFTER = 300;
 /** macOS bundle ids and Windows app ids of call apps: their mic use is a call at once. avconferenced has it for FaceTime. */
 const CALL_APPS = new Set(['us.zoom.xos', 'com.microsoft.teams2', 'com.microsoft.teams', 'com.apple.FaceTime', 'com.apple.avconferenced', 'com.tencent.meeting',
@@ -218,20 +218,19 @@ function isCallApp(bundleId: string): boolean {
 const callAppRecords = (clients: readonly C12AudioClient[] | null): boolean | null =>
   clients && clients.some((a) => a.running_input && a.app_id !== null && isCallApp(a.app_id));
 
-/** Whether the mic is in a call: a call app records, from whichever microphone, or others than this shell have kept the mic
- *  for CALL_MIC_AFTER. `mic_active` is null while this shell records: the clients tell of the others then. Times in Unix
- *  seconds. */
+/** Whether the mic is in a call: a call app records, from whichever microphone, or another program has recorded and played
+ *  sound for CALL_MIC_AFTER, as a call in a browser does and voice input does not. `mic_active` is null while this shell
+ *  records: the clients tell of the others then. Times in Unix seconds. */
 export class CallMic {
   private since: number | null = null;
   /** Another program records. */
   others = false;
 
   update(ts: number, micActive: boolean | null, clients: readonly C12AudioClient[] | null, ownPids: readonly number[]): boolean | null {
-    const recording = clients?.filter((a) => a.running_input) ?? [];
-    const others = recording.filter((a) => !ownPids.includes(a.pid));
+    const others = clients?.filter((a) => a.running_input && !ownPids.includes(a.pid)) ?? [];
     this.others = others.length > 0;
     const call = callAppRecords(clients) === true;
-    if (!(micActive ?? this.others) || (recording.length > 0 && !this.others)) {
+    if (micActive === false || !others.some((a) => a.running_output)) {
       this.since = null;
       return call || (micActive === null ? null : false);
     }
