@@ -40,6 +40,12 @@ class Guard(unittest.TestCase):
         self.source('agent/loader.py', "data = Path(name).read_text(encoding='utf-8')\n")
         self.assertEqual([path for path, _ in xplat_guard.violations(self.root)], ['agent/runner.py'])
 
+    def test_a_browser_profile_does_not_try_the_account(self):
+        start = "subprocess.Popen([chrome, f'--user-data" + "-dir={folder}'])\n"
+        self.source('tools/dev/bad.py', start)
+        self.source('tools/dev/good.py', 'folder = windows.new_profile(folder)\n' + start)
+        self.assertEqual([path for path, _ in xplat_guard.violations(self.root)], ['tools/dev/bad.py'])
+
 
 if __name__ == '__main__':
     unittest.main()

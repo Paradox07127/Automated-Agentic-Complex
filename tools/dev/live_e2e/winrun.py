@@ -3,6 +3,7 @@
 Usage, on the Mac, after private/remote/winhost.py sync, build --target web and build --target electron for the same task:
   python3 -I tools/dev/live_e2e/winrun.py --scenario <name>|all [--repeats N] --out DIR [--task T] [--wait-for-key S]
       [--timeout S]
+  ... winrun.py --life <live_provider value> --scenario <name>|all ...    life_windows.py instead: everyday tasks on the whole display
 The shell's support directory, <root>\\shared\\live-e2e-support, is kept across runs with the model key saved in it.
 The last line is one JSON object; exit 0 when run.py exited 0, left no process or scheduled task and its report came
 back, 1 otherwise, 69 when the host is unreachable.
@@ -11,6 +12,7 @@ import argparse
 import json
 import ntpath
 from pathlib import Path
+import re
 import sys
 import tempfile
 
@@ -18,13 +20,14 @@ HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[2]
 sys.path.insert(0, str(HERE))
 sys.path.insert(0, str(ROOT / 'private/remote'))
+import life  # noqa: E402
 import run  # noqa: E402
 import windows  # noqa: E402
 import winhost  # noqa: E402
 
 TASK = 'live-e2e'
 SUPPORT = 'live-e2e-support'
-IMAGES = (*winhost.LEFT_IMAGES, windows.FIXTURE_EXE)
+IMAGES = (*winhost.LEFT_IMAGES, windows.FIXTURE_EXE, 'desk.exe', 'Editor.exe')
 
 
 def places(host, task):
@@ -34,8 +37,9 @@ def places(host, task):
                 tmp=join(at['task'], 'tmp'))
 
 
-def run_lines(host, task, locks, scenario, repeats, wait_for_key):
+def run_lines(host, task, locks, scenario, repeats, wait_for_key, model=None):
     at = places(host, task)
+    script = f'life_windows.py --model {model}' if model else 'run.py'
     web, dist = winhost.remote_path(host, ntpath.join(at['out'], 'web')), winhost.remote_path(host, ntpath.join(at['src'], 'web', 'dist'))
     wait = f' --wait-for-key {int(wait_for_key)}' if wait_for_key else ''
     return [*winhost.enter(host, at['task']),
@@ -49,7 +53,7 @@ def run_lines(host, task, locks, scenario, repeats, wait_for_key):
             f'if exist "{dist}\\" rmdir /s /q "{dist}"',
             f'if exist "{dist}\\" (echo winrun: cannot clear {dist} & exit /b 1)',
             f'xcopy /e /i /q /y "{web}" "{dist}" >nul || (echo winrun: web copy failed & exit /b 1)',
-            f'"{winhost.tool(host, "python")}" -I -X utf8 tools\\dev\\live_e2e\\run.py --scenario {scenario} --repeats {int(repeats)} '
+            f'"{winhost.tool(host, "python")}" -I -X utf8 tools\\dev\\live_e2e\\{script} --scenario {scenario} --repeats {int(repeats)} '
             f'--out "{at["report"]}" --work "{at["work"]}" --support "{at["support"]}"{wait}',
             'set "RC=%ERRORLEVEL%"',
             'echo exit=%RC%',
@@ -63,8 +67,14 @@ def session_lines(host, task, bat, timeout):
     return [*lines[:-1], winhost.left_line(winhost.places(host, task), IMAGES), lines[-1]]
 
 
+def model_name(text):
+    if not re.fullmatch(r'[\w./-]+', text):
+        raise argparse.ArgumentTypeError('letters, digits and . / - _ only')
+    return text
+
+
 def summary(report):
-    scenarios = {name: s.get('not_run') or [r.get('status') for r in s.get('repeats', [])]
+    scenarios = {name: [r['status'] for r in s] if isinstance(s, list) else s.get('not_run') or [r.get('status') for r in s.get('repeats', [])]
                  for name, s in report.get('scenarios', {}).items()}
     return dict(aborted=report.get('aborted'), scenarios=scenarios, requests=report.get('totals', {}).get('requests', 0))
 
@@ -74,12 +84,15 @@ def main(argv=None):
     parser.add_argument('--host-config', type=Path, default=winhost.HOST_CONFIG)
     parser.add_argument('--checkout', type=Path, default=ROOT)
     parser.add_argument('--task', default=TASK)
-    parser.add_argument('--scenario', required=True, choices=run.SCENARIOS + ['all'])
+    parser.add_argument('--scenario', required=True)
+    parser.add_argument('--life', metavar='MODEL', type=model_name)
     parser.add_argument('--repeats', type=int, default=1)
     parser.add_argument('--out', required=True, type=Path)
     parser.add_argument('--wait-for-key', type=int, default=0)
     parser.add_argument('--timeout', type=int, default=3600)
     args = parser.parse_args(argv)
+    if unknown := set(args.scenario.split(',')) - {*(life.WORDS if args.life else run.SCENARIOS), 'all'}:
+        parser.error(f'no scenario {", ".join(unknown)}')
     try:
         host = winhost.load_host(args.host_config)
         task = winhost.task_name(args.task)
@@ -89,7 +102,7 @@ def main(argv=None):
         print(f'winrun: {error}', file=sys.stderr)
         return winhost.finish(dict(ok=False, error=str(error)), 2)
     code, output, bat = winhost.upload(host, f'{task}-livee2e-run',
-                                       run_lines(host, task, locks, args.scenario, args.repeats, args.wait_for_key))
+                                       run_lines(host, task, locks, args.scenario, args.repeats, args.wait_for_key, args.life))
     if not code:
         code, output = winhost.remote(host, f'{task}-livee2e', session_lines(host, task, bat, args.timeout), args.timeout + 120)
     print(output.rstrip())

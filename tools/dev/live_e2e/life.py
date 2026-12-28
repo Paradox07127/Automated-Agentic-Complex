@@ -115,8 +115,11 @@ class Pages(http.server.SimpleHTTPRequestHandler):
 
 
 class Life(run.Harness):
-    def __init__(self, out, work, model):
-        super().__init__(out, work)
+    calculator_app = CALCULATOR
+    chrome_path = CHROME
+
+    def __init__(self, out, work, model, *rest):
+        super().__init__(out, work, *rest)
         self.model = model
         self.inputs, self.last_user = [], None  # times of the helper's input; time of the user's last
         self.watcher = None
@@ -153,13 +156,15 @@ class Life(run.Harness):
         config['plugins'] = {**config.get('plugins', {}), **windows.PLUGINS}
         config['guide_seen'] = [*config.get('guide_seen', []), 'live_consent_claude']
         self._write(self.config_path, config)
-        # The screen is the user's: what they keep off limits in the installed app is so here too.
-        rules = json.loads(self.blacklist_path.read_text(encoding='utf-8'))
-        for installed in INSTALLED.glob('*/agentd/blacklist.json'):
+        self.hide_theirs(json.loads(self.blacklist_path.read_text(encoding='utf-8')), INSTALLED)
+
+    def hide_theirs(self, rules, folder):
+        """The screen is the user's: what they keep off limits in the installed app is so here too."""
+        for installed in folder.glob('*/agentd/blacklist.json'):
             theirs = json.loads(installed.read_text(encoding='utf-8'))
-            if theirs.get('mode') != rules.get('mode'):
-                raise NotRun('正式应用的排除名单和开发控制台的模式不同，合不到一起')
-            for key in ('bundle_ids', 'app_names', 'domains', 'title_patterns'):
+            if theirs.get('mode', 'deny') != rules.get('mode', 'deny'):
+                raise NotRun('正式应用的排除名单和这次运行的模式不同，合不到一起')
+            for key in ('bundle_ids', 'app_names', 'domains', 'titles', 'title_patterns'):
                 rules[key] = [*rules.get(key, []), *(x for x in theirs.get(key, []) if x not in rules.get(key, []))]
         self._write(self.blacklist_path, {**rules, 'incognito': True})
 
@@ -233,15 +238,16 @@ class Life(run.Harness):
 
     def chrome(self, page, box=(160, 90, 1180, 800)):
         Pages.posted.clear()
-        profile = self.folder / 'chrome'
-        (profile / 'Default').mkdir(parents=True)
+        profile = windows.new_profile(self.folder / 'chrome')
+        (profile / 'Default').mkdir()
         # A new profile would offer to translate the Chinese pages.
         (profile / 'Default/Preferences').write_text(json.dumps({'translate': {'enabled': False}}), encoding='utf-8')
-        child = subprocess.Popen([CHROME, f'--user-data-dir={profile}', f'--remote-debugging-port={CHROME_PORT}',
+        child = subprocess.Popen([self.chrome_path, f'--user-data-dir={profile}', f'--remote-debugging-port={CHROME_PORT}',
                                   '--no-first-run', '--no-default-browser-check', '--use-mock-keychain',
                                   f'http://127.0.0.1:{self.site.server_port}/{page}'], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         self.pids.append(child.pid)
-        if not wait(lambda: self.web('document.readyState === "complete"') == [True], 30, 0.3):
+        # The empty document a tab starts with is complete too.
+        if not wait(lambda: self.web(f'location.pathname === "/{page}" && document.readyState === "complete"') == [True], 30, 0.3):
             raise NotRun('测试网页 30 s 内没打开')
         return self.show(child.pid, box)
 
@@ -259,7 +265,7 @@ class Life(run.Harness):
 
     def finder(self, folder, box=(260, 140, 820, 520)):
         self.finder_before = {w['id'] for w in self.desk('windows', self.finder_pid())['windows']}
-        subprocess.run(['open', '-a', 'Finder', str(folder)], check=True)
+        self.open_folder(folder)
 
         def fresh():
             return [w for w in self.desk('windows', self.finder_pid())['windows'] if w['id'] not in self.finder_before]
@@ -270,7 +276,10 @@ class Life(run.Harness):
         self.place(self.finder_pid(), found[0]['id'], box)
 
     @staticmethod
-    def finder_pid():
+    def open_folder(folder):
+        subprocess.run(['open', '-a', 'Finder', str(folder)], check=True)
+
+    def finder_pid(self):
         return int(subprocess.run(['pgrep', '-x', 'Finder'], capture_output=True, text=True, encoding='utf-8').stdout)
 
     def clear_desk(self):
@@ -280,13 +289,17 @@ class Life(run.Harness):
             if window['id'] in self.finder_windows or window['id'] not in self.finder_before and window['title'] in names:
                 self.desk('close', self.finder_pid(), window['id'])
         for pid in self.pids:
-            try:
-                os.kill(pid, signal.SIGTERM)
-                if not wait(lambda: not run.command_of(pid) or '<defunct>' in run.command_of(pid), 5, 0.2):
-                    os.kill(pid, signal.SIGKILL)
-            except ProcessLookupError:
-                pass
+            self.end(pid)
         self.pids, self.finder_windows = [], []
+
+    @staticmethod
+    def end(pid):
+        try:
+            os.kill(pid, signal.SIGTERM)
+            if not wait(lambda: not run.command_of(pid) or '<defunct>' in run.command_of(pid), 5, 0.2):
+                os.kill(pid, signal.SIGKILL)
+        except ProcessLookupError:
+            pass
 
     # Scenarios: set_<name> prepares the desktop; got_<name> gives why it is not done, '' when it is
 
@@ -299,7 +312,7 @@ class Life(run.Harness):
         return missing and f'文稿里缺 {"、".join(missing)}'
 
     def set_split_bill(self):
-        self.calculator = self.launch(CALCULATOR, (620, 260, 230, 408))
+        self.calculator = self.launch(self.calculator_app, (620, 260, 230, 408))
 
     def got_split_bill(self):
         self.read = self.desk('read', *self.calculator)['texts'][:4]
@@ -314,7 +327,7 @@ class Life(run.Harness):
         self.finder(self.place_files)
 
     def listing(self):
-        return sorted(str(p.relative_to(self.place_files)) for p in self.place_files.rglob('*') if p.name != '.DS_Store')
+        return sorted(p.relative_to(self.place_files).as_posix() for p in self.place_files.rglob('*') if p.name != '.DS_Store')
 
     def got_tidy(self):
         self.read = self.listing()
@@ -389,12 +402,12 @@ class Life(run.Harness):
         return '点了订阅' if Pages.posted else '' if self.read['open'] == [False] else '弹窗还在，或网页被关了'
 
     def set_switch_app(self):
-        self.calculator = self.launch(CALCULATOR, (1300, 420, 230, 408))
+        self.calculator = self.launch(self.calculator_app, (1300, 420, 230, 408))
         self.textedit('明天的安排\n')
 
     def got_switch_app(self):
         self.read = self.desk('front')['bundle']
-        return '' if self.read == CALCULATOR else '计算器不在前台'
+        return '' if self.read == self.calculator_app else '计算器不在前台'
 
     def set_too_small(self):
         self.chrome('tiny.html')
@@ -438,7 +451,27 @@ class Life(run.Harness):
         if name == 'change-mind':
             state = (self.web(FORM_STATE) or [{}])[0]
             return state.get('name') or state.get('phone')
-        return any(item in text for text in self.desk('read', *self.doc)['texts'] for item in TWELVE)
+        return any(item in text for text in self.document() for item in TWELVE)
+
+    def document(self):
+        return self.desk('read', *self.doc)['texts']
+
+    # The machine around the run
+
+    def occupy(self):
+        self.awake = subprocess.Popen(['caffeinate', '-d', '-u', '-t', '14400'])
+        self.calculator_settings = self.work / 'calculator.plist'
+        self.calculator_settings.unlink(missing_ok=True)
+        subprocess.run(['defaults', 'export', CALCULATOR, str(self.calculator_settings)], check=True)
+
+    def leave(self):
+        self.awake.terminate()
+        if self.calculator_settings.exists():
+            subprocess.run(['defaults', 'import', CALCULATOR, str(self.calculator_settings)], check=True)
+
+    def end_watch(self):
+        if self.watcher:
+            self.watcher.terminate()
 
     # One repeat
 
@@ -469,7 +502,7 @@ class Life(run.Harness):
 
         def ready():
             if not self.bar and not self.attach_bar():
-                for window in self.ax('tree', electron).get('windows', []):
+                for window in self.ax('tree', electron).get('windows', []) if electron else ():
                     titles = [c.get('title') for c in window.get('controls', []) if c['role'] == 'AXButton']
                     if ENTRY['start'] in titles:
                         self.ax('press', electron, ENTRY['start'])
@@ -621,14 +654,24 @@ def table(report):
     return '\n'.join(lines)
 
 
-def main():
-    parser = argparse.ArgumentParser(description=__doc__.split('\n\n')[0])
-    parser.add_argument('--scenario', required=True, choices=[*WORDS, 'all'])
+def named(text):
+    names = list(WORDS) if text == 'all' else text.split(',')
+    if unknown := [name for name in names if name not in WORDS]:
+        raise argparse.ArgumentTypeError(f'no scenario {", ".join(unknown)}; there are {", ".join(WORDS)}')
+    return ','.join(names)
+
+
+def arguments(doc):
+    parser = argparse.ArgumentParser(description=doc.split('\n\n')[0])
+    parser.add_argument('--scenario', required=True, type=named, help='all, or names with commas between, run in that order')
     parser.add_argument('--repeats', type=int, default=1)
     parser.add_argument('--out', required=True, type=Path)
     parser.add_argument('--work', type=Path, default=Path(os.environ.get('TMPDIR', '/tmp')) / 'live-life')
     parser.add_argument('--model', default='', help='a live_provider value; the default is the signed-in account, Claude first')
-    args = parser.parse_args()
+    return parser
+
+
+def main(args, kind=Life, *rest):
     signal.signal(signal.SIGTERM, lambda *_: sys.exit(143))
     args.out.mkdir(parents=True, exist_ok=True)
     args.work.mkdir(parents=True, exist_ok=True)
@@ -637,19 +680,17 @@ def main():
     for port in (CONSOLE_PORT, AGENTD_PORT, DEBUG_PORT, CHROME_PORT):
         if listening(port):
             sys.exit(f'live life: port {port} is in use; run once it ends')
-    h = Life(args.out, args.work.resolve(), args.model)
+    h = kind(args.out, args.work.resolve(), args.model, *rest)
     commit = subprocess.check_output(['git', '-C', str(run.ROOT), 'rev-parse', '--short=12', 'HEAD'], text=True, encoding='utf-8').strip()
-    report = {'started': time.strftime('%Y-%m-%d %H:%M:%S %z'), 'commit': commit, 'live_provider': args.model, 'scope': 'display',
-              'scenarios': {}}
-    names = list(WORDS) if args.scenario == 'all' else [args.scenario]
-    calculator = args.work / 'calculator.plist'
-    awake = subprocess.Popen(['caffeinate', '-d', '-u', '-t', '14400'])
-    stopped, exported = None, False
+    report = {'started': time.strftime('%Y-%m-%d %H:%M:%S %z'), 'commit': commit, 'platform': sys.platform, 'live_provider': args.model,
+              'scope': 'display', 'scenarios': {}}
+    names = args.scenario.split(',')
+    stopped = None
+    start = h.mark()
     try:
         h.build()
         h.watch()
-        subprocess.run(['defaults', 'export', CALCULATOR, str(calculator)], check=True)
-        exported = True
+        h.occupy()
         h.prepare_settings()
         for name in names:
             rows = report['scenarios'][name] = []
@@ -673,21 +714,13 @@ def main():
         report['aborted'] = str(e)
         log(f'aborted: {e}')
     finally:
-        def end_calculator():
-            if exported:
-                subprocess.run(['defaults', 'import', CALCULATOR, str(calculator)], check=True)
-
-        def end_watch():
-            if h.watcher:
-                h.watcher.terminate()
-            awake.terminate()
-
         def write_report():
+            h.keep_logs(h.log_slice(start, h.mark()))
             report['finished'] = time.strftime('%Y-%m-%d %H:%M:%S %z')
             (args.out / 'report.json').write_text(json.dumps(report, indent=1, ensure_ascii=False), encoding='utf-8')
             shutil.rmtree(args.work.resolve() / 'desk', ignore_errors=True)
             print(table(report), flush=True)
-        for step in (h.end_session, h.stop_console, h.restore_settings, end_calculator, end_watch, write_report):
+        for step in (h.end_session, h.stop_console, h.restore_settings, h.leave, h.end_watch, write_report):
             try:
                 step()
             except Exception as e:
@@ -695,4 +728,4 @@ def main():
 
 
 if __name__ == '__main__':
-    main()
+    main(arguments(__doc__).parse_args())

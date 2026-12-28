@@ -1,4 +1,5 @@
-"""Catch uncheckable Windows paths, operating-system tests outside agentd's platform package and ANSI text I/O on Windows."""
+"""Catch uncheckable Windows paths, operating-system tests outside agentd's platform package, ANSI text I/O on Windows and
+new browser profiles that lock the Windows account."""
 import ast
 import re
 import sys
@@ -20,6 +21,8 @@ PYTHON_DIRS = ('agent/', 'protocol/', 'tools/release/', 'tools/platform/', 'tool
 SUBPROCESS_TEXT = {'run', 'Popen', 'check_output', 'check_call', 'call'}
 NOT_TEXT_OPEN = {'Image', 'self', 'os', 'bz2', 'gzip', 'lzma', 'shelve', 'tarfile', 'urllib', 'wave', 'webbrowser', 'zipfile', 'sqlite3'}
 MODE = re.compile(r"[rwxa+t]{1,3}")
+BROWSER_PROFILE = re.compile(r'--user-data[-]dir|\blaunchPersistentContex[t]\b')
+PASSWORD_TESTED = re.compile(r'\bos_password_last_changed\b|\bnew_profile\(')
 
 
 def agentd_platform_violations(root):
@@ -92,6 +95,16 @@ def encoding_violations(root):
                 yield path, f'line {node.lineno}: specify a text encoding or use binary mode'
 
 
+def browser_profile_violations(root):
+    for path in ls_files(root):
+        if not path.endswith(('.py', '.ts', '.mjs', '.js', '.cjs', '.ps1')) or not (root / path).is_file():
+            continue
+        text = (root / path).read_text(encoding='utf-8', errors='replace')
+        if BROWSER_PROFILE.search(text) and not PASSWORD_TESTED.search(text):
+            yield path, ('starts a browser in a user directory of its own: Chrome and Edge log on with an empty password there, and ten '
+                         'lock the Windows account, ssh included; make it with new_profile of tools/dev/live_e2e/windows.py')
+
+
 def violations(root):
     root = Path(root)
     found = []
@@ -113,6 +126,7 @@ def violations(root):
                 found.append((path, 'differs only by case from ' + ', '.join(p for p in group if p != path)))
     found += agentd_platform_violations(root)
     found += encoding_violations(root)
+    found += browser_profile_violations(root)
     attrs = root / '.gitattributes'
     if not attrs.is_file():
         found.append(('.gitattributes', 'missing'))

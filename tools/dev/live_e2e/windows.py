@@ -1,4 +1,5 @@
 """The setup run.py's WindowsHarness uses on the build host."""
+import json
 import ntpath
 
 # The fixture's executable: its lower-case name is the window's app id (bundle_id) the helper reports on Windows.
@@ -53,10 +54,19 @@ def shell_command(root, config_path, debug_port, ring_after):
             '--no-push-to-talk', f'--remote-debugging-port={debug_port}', f'--open-desktop-command=ring@{ring_after}']
 
 
-def build_command(source, exe):
+def build_command(source, exe, references=('System.Windows.Forms', 'System.Drawing')):
     quote = lambda path: "'" + str(path).replace("'", "''") + "'"  # noqa: E731
     return (f'Add-Type -LiteralPath {quote(source)} -OutputAssembly {quote(exe)} -OutputType WindowsApplication '
-            '-ReferencedAssemblies System.Windows.Forms,System.Drawing')
+            f'-ReferencedAssemblies {",".join(map(quote, references))}')
+
+
+def new_profile(folder):
+    """A new user directory for Chrome. In one Chrome tests the Windows account for an empty password (LogonUser), a failed logon that
+    counts towards the account's lockout, unless its state says a password this new or newer was tested."""
+    folder.mkdir(parents=True)
+    (folder / 'Local State').write_text(json.dumps({'password_manager': {
+        'os_password_blank': False, 'os_password_last_changed': str(2 ** 62)}}), encoding='utf-8')
+    return folder
 
 
 def person_present(idle_seconds, now, own_input_until, window=60):
