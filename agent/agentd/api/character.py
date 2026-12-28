@@ -294,7 +294,7 @@ class CharacterMixin:
 
     def _record(self, body):
         self.server.desk.count(body["kind"])
-        self.server.mood.felt(body["kind"])
+        self.server.touched(body["kind"])
         self._no_content()
 
     def _greeting(self, body):

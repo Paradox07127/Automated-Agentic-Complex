@@ -13,7 +13,7 @@ from character import director  # noqa: E402
 from character.behavior import Behavior  # noqa: E402
 from character.guide import Guide  # noqa: E402
 from character.interactions import PRESETS  # noqa: E402
-from character.mood import Mood  # noqa: E402
+from character.mood import Mood, Temper  # noqa: E402
 from motion.chooser import MotionChooser  # noqa: E402
 from observation import spatial  # noqa: E402
 from test_guide import FakeClient, FakeTimer, observed  # noqa: E402
@@ -471,6 +471,36 @@ class MoodChangeTest(DirectedCase):
             self.assertEqual(self.registry.current_intent["mood"], "low" if events else "normal")
         self.assertIn("nod", [clip for _, clip, _ in shown["usual"]])
         self.assertEqual(shown["sad"], shown["usual"])
+
+    def test_a_failure_puts_the_face_her_nature_names_first_and_plays_its_motion_or_else_the_sad_one(self):
+        root = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, root)
+        pack = Path(root) / "reacts"
+        shutil.copytree(PACK, pack)
+        path = pack / "animation/intent-motion-map.json"
+        table = json.loads(path.read_text(encoding="utf-8"))
+        table["activities"]["react"] = {"*": ["tap"], "sad": ["nod"], "angry": ["wave"]}
+        path.write_text(json.dumps(table), encoding="utf-8")
+        for named, clip, mood in ((None, "nod", "sad"), ("serious", "nod", "down"), ("angry", "wave", "down")):
+            with self.subTest(named=named):
+                self.setUp()
+                self.wear(MotionChooser(pack))
+                self.spatial._enter = False  # no entrance
+                self.directed()
+                faces = []
+                self.spatial.director.first_face = lambda emotion, talking: faces.append((emotion, talking))
+                self.mood.take_temper("demo", Temper(reactions={"failed": named}))
+                self.run_clock(5)
+                self.step()
+                sent, shown = len(self.sent), set()
+                self.spatial.director.behavior.event("job_failed", "j")
+                for _ in range(4):
+                    self.step(0)
+                    shown.add((self.registry.activity, self.registry.mood))
+                    self.run_clock(1)
+                self.assertIn(("react", mood), shown)
+                self.assertIn(clip, [m["clip"]["id"] for m in self.sent[sent:] if "clip" in m])
+                self.assertEqual(faces, [(named, False)] if named else [])
 
     def test_a_fidget_keeps_the_mood_she_is_in_and_is_drawn_as_in_any(self):
         root = tempfile.mkdtemp()

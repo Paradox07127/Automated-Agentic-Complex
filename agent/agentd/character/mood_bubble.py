@@ -1,4 +1,5 @@
 """The face the bubble over her head shows: what she feels as she says it, what she starts and how it ends."""
+import math
 import threading
 import time
 
@@ -12,6 +13,7 @@ TABLE = {"happy": "happy", "think": "ponder", "puzzled": "what", "confident": "b
          "laugh": "dazzled", "smug": "grin"}  # by the tag of her face at the card table
 RUN = {"thinking": "think", "running_tool": "work", "done": "good", "error": "sulky"}
 MOODS = {"happy": "happy", "low": "sigh"}
+FIRST_FOR = 3.0  # seconds a change of her mood leaves the bubble to her first face
 
 
 class MoodBubble:
@@ -23,6 +25,7 @@ class MoodBubble:
         self._lock = threading.Lock()  # _held is of the face that went out last; speech and presence have their own threads
         self._held = False
         self._seen = None  # (run state, body mood, how much waits for the user, the reminders due) of the last presence
+        self._first_at = -math.inf
         self._told = (None, set())  # a run and the states of it shown
 
     def show(self, face, held=False):
@@ -34,6 +37,11 @@ class MoodBubble:
 
     def said(self, intent, emotion):
         self.show(DEEDS.get(intent) or FEELINGS.get(emotion) or MANNERS.get(intent))
+
+    def first(self, emotion):
+        """What a touch or a failure brings at once, before the mood it leaves her in."""
+        self._first_at = self._clock()
+        self.show(FEELINGS.get(emotion))
 
     def played(self, tag):
         self.show(TABLE.get(tag))
@@ -65,5 +73,5 @@ class MoodBubble:
             self.show("hurry")
         elif waiting > before[2]:
             self.show("look")
-        elif mood != before[1]:
+        elif mood != before[1] and self._clock() - self._first_at >= FIRST_FOR:
             self.show(MOODS.get(mood))

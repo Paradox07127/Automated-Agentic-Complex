@@ -155,16 +155,20 @@ class Behavior:
             self._mood.felt("done" if happy else "failed")
 
     def reaction(self, now):
-        """The mood of the react the oldest fresh result calls for, taken; None for none."""
+        """(the mood of the react the oldest fresh result calls for, the emotion her nature puts on her face first or None),
+        taken; None for none."""
         with self._lock:
             self._events = [e for e in self._events if now - e[1] <= EVENT_FRESH]
             if not self._events:
                 return None
             kind, _ = self._events.pop(0)
-            return "happy" if kind in HAPPY else "sad"
+            return ("happy", None) if kind in HAPPY else ("sad", self._mood.temper().reactions.get("failed"))
 
     def mood(self):
         return self._mood.word()
+
+    def likes(self):
+        return self._mood.temper().likes
 
     def show(self, activity, mood, reason, cause, previous):
         with self._lock:

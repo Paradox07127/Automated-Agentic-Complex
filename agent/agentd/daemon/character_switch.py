@@ -7,7 +7,7 @@ import threading
 
 from brain import persona
 from daemon.error_record import exception_detail
-from character.binding import effective, motion_service_available
+from character.binding import effective, motion_service_available, temper
 from character_library import ID, read_json
 from motion.chooser import MotionChooser, SEEDS
 from motion.edits import motion_graph
@@ -170,9 +170,10 @@ class CharacterSwitchMixin:
             try:
                 package = self.characters.body(cid)
                 key = package.key
+                if key == self._motion_key:
+                    return
+                self.mood.take_temper(cid, temper(self, cid))
             except (ValueError, OSError):
-                return
-            if key == self._motion_key:
                 return
             LOG.info("motion package of %s: %s -> %s", cid, self._motion_key, key)
             self.spatial.reload_motion(self.motion_chooser(cid, package))
@@ -187,6 +188,7 @@ class CharacterSwitchMixin:
         reactions = self.spatial.prepare_motion(chooser)
         bindings = getattr(self, "bindings", None)
         voice = self.characters.voice(cid) if bindings is None else bindings.voice(cid)
+        self.mood.take_temper(cid, temper(self, cid))
         with self._write_lock:
             if plugins.on("light_ai"):
                 with self.history.lock, self.history.db:

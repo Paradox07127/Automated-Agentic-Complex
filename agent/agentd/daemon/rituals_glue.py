@@ -10,8 +10,10 @@ from brain import persona
 from brain.persona import BASE_LANGUAGE, cue
 from character.moment import OWN
 from character.thoughts import THOUGHTS
+from daemon.line import TEXT_HOLD_MAX_MS
 from personal.rituals import TAP, TAPS, TEMPLATES, pick_line
 from infra import plugins
+from traces.trace_store import new_trace_id
 from voice.speech import TEXT_LANGUAGES
 
 LOG = logging.getLogger(__name__)
@@ -123,6 +125,21 @@ class RitualsGlueMixin:
         if not self.claim_line(line_id, cue(kinds[0], facts, aim), recheck, {"code": "ritual", "kind": kinds[0]},
                                scripted=scripted, on_voiced=lambda: self.rituals.said(kinds, line_id)):
             self._greeting_owed = True
+
+    def touched(self, kind):
+        if self.mood.felt(kind) and (emotion := self.mood.temper().reactions.get(kind)) is not None:
+            self.first_face(emotion, self.talks())
+
+    def first_face(self, emotion, talking):
+        """What a touch or a failure puts on her face, unless she talks or plays, and over her head."""
+        if self.spatial.dancing() or self.spatial.at_table():
+            return
+        if not talking:
+            line = {"line_id": "face-" + secrets.token_hex(6), "turn_generation": self.turn_generation, "trace_id": new_trace_id()}
+            self.registry.publish_event("clause_intent", {**line, "utterance_id": None, "clause_id": None, "spoken_text_revision": None,
+                                                          "intent": "none", "emotion": emotion})
+            self.registry.publish_event("text_line", {**line, "state": "ended", "hold_ms": TEXT_HOLD_MAX_MS})
+        self.mood_bubble.first(emotion)
 
     def gift(self, body):
         with self._switch_lock:

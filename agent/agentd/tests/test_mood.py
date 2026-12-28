@@ -1,5 +1,6 @@
 """Her mood: how far events move it, how it returns to usual, and what of the user's touches and of the ends of work reaches it."""
 from datetime import datetime, timezone
+import itertools
 import random
 import threading
 import time
@@ -12,7 +13,7 @@ import test_server
 from brain.markers import FELT_RULE  # noqa: E402
 from brain.persona import MOOD_RULE  # noqa: E402
 from character.behavior import Behavior  # noqa: E402
-from character.mood import DOWN, EVENTS, FEELS, FRESH, UP, WHY, Mood  # noqa: E402
+from character.mood import DOWN, EVENTS, FEELS, FRESH, HIGHEST, LOWEST, UP, WAVE, WHY, Mood, Temper  # noqa: E402
 from character.routine import Routine  # noqa: E402
 from character_agent.job_runner import JobRunner  # noqa: E402
 from sessions.claude_log import ClaudeLog  # noqa: E402
@@ -147,6 +148,64 @@ class MoodTest(unittest.TestCase):
                 self.mood.reset()
                 self.assertEqual(self.mood.feeling(), ("normal", ""))
 
+    def test_her_nature_scales_what_happens_and_says_how_much_of_it_shows(self):
+        failures, kindness = [(0, "failed"), (5, "failed")], [(0, "praise"), (3, "pat"), (5, "play")]
+        for temper, events, word in (({"hurt": .75}, failures, "down"), ({"joy": .75}, kindness, "pleased"),
+                                     ({"energy": .15}, [], "lively"), ({"energy": -.15}, [], "lazy"),
+                                     ({"outward": .8}, failures, "low"), ({"outward": .79}, failures, "down"),
+                                     ({"outward": .79}, failures[:1], "down"), ({"outward": .79}, kindness, "pleased"),
+                                     ({"outward": .79}, [(0, "gift")], "pleased"),
+                                     ({"outward": 1.2}, kindness, "happy"), ({"outward": 1.21}, kindness, "delighted")):
+            with self.subTest(temper=temper, word=word):
+                self.start()
+                self.mood.take_temper("aster", Temper(**temper))
+                self.feel(*events)
+                self.assertEqual(self.mood.word(), word)
+                self.assertEqual(self.changes[-1]["after"] if self.changes else "normal", word)
+        self.assertEqual(self.mood.feeling()[1], "You feel very happy right now; the user just patted your head.")
+        slow, fast = [], []
+        for recover, took in ((.5, slow), (1.5, fast)):
+            self.start()
+            self.mood.take_temper("aster", Temper(recover=recover))
+            self.feel(*failures)
+            took.append(self.sad_for())
+        self.assertAlmostEqual(slow[0], fast[0] * 3, delta=10)
+
+    def test_another_nature_takes_hold_at_once_and_leaves_her_mood_and_the_others_alone(self):
+        self.feel((0, "praise"), (3, "pat"), (5, "play"))
+        self.shown = "birch"
+        self.mood.felt("gift")
+        self.shown = "aster"
+        before, told = self.mood._states["aster"].x, len(self.changes)
+        self.mood.take_temper("aster", Temper(outward=1.3, joy=.5))
+        self.assertEqual((self.mood.word(), self.mood._states["aster"].x, len(self.changes)), ("delighted", before, told))
+        self.shown = "birch"
+        self.assertEqual(self.mood.word(), "pleased")
+        self.shown = "aster"
+        self.mood.take_temper("aster", Temper())
+        self.assertEqual(self.mood.word(), "happy")
+
+    def test_whatever_the_user_sets_she_stays_in_bounds_comes_back_and_has_every_word_that_shows(self):
+        rng = random.Random(3)
+        for energy, joy, hurt, recover, outward in itertools.product((-.3, .3), *[(.5, 1.5)] * 4):
+            with self.subTest(energy=energy, joy=joy, hurt=hurt, recover=recover, outward=outward):
+                self.start(rng)
+                temper, words, at = Temper(joy, hurt, recover, energy, outward), set(), 0.0
+                self.mood.take_temper("aster", temper)
+                for kinds in (list(EVENTS), ["praise", "play", "gift", "pat"], ["insult", "failed", "complaint"]) * 2:
+                    for _ in range(150):
+                        at += rng.expovariate(1)
+                        self.feel((at, rng.choice(kinds), rng.choice((1, 2, 3))))
+                        state = self.mood._states["aster"]
+                        self.assertTrue(-DOWN < state.x < UP)
+                        self.assertTrue(LOWEST - WAVE <= state.activity() - energy <= HIGHEST + WAVE)
+                        words.add(self.mood.word())
+                    self.now += 24 * 3600
+                    at = self.now / 60
+                    rest = self.mood.word()
+                    self.assertEqual((self.mood._states["aster"].pleasure, rest), ("normal", "lively" if energy > 0 else "lazy"))
+                self.assertLessEqual({"down", "pleased"} if outward < 1 else {"low", "down", "pleased", "delighted"}, words)
+
     def test_a_clock_set_back_does_not_make_it_grow(self):
         self.feel((600, "failed"), (0, "drag"))
         self.assertLess(abs(self.mood._states[self.shown].x), .11)
@@ -183,6 +242,32 @@ class MoodSourcesTest(test_server.FeedServerCase):
         self.record("drag")
         self.assertEqual(self.habits(), {"pat": 1, "pinch": 1, "chat": 1, "drag": 1})
 
+    def looks(self):
+        """What her face and the bubble over her head show at once, taken."""
+        faces = [item["data"]["face"] for item in self.server.feed.since(self.seen) if item["event"] == "mood"]
+        looks = [event["emotion"] for event in list(self.server.registry.intents) if event["event"] == "clause_intent"]
+        self.seen, self.server.registry.intents = self.server.feed.seq, type(self.server.registry.intents)()
+        return looks, faces
+
+    def test_a_touch_puts_what_her_nature_names_on_her_face_and_over_her_head(self):
+        self.seen = self.server.feed.seq
+        self.record("pat")
+        self.assertEqual(self.looks(), ([], []), "nothing is named")
+        self.server.mood.reset()
+        self.server.mood.take_temper("aster", Temper(reactions={"pat": "sulky", "pinch": None}))
+        self.server.clock = lambda: time.time() + 60
+        self.record("pat")
+        self.tap("head")
+        self.record("pinch")
+        self.assertEqual(self.looks(), (["sulky"], ["sulky"]))
+        self.server.clock = lambda: time.time() + 120
+        self.tap("hair")
+        self.assertEqual(self.looks(), (["sulky"], ["sulky"]))
+        self.server.clock = lambda: time.time() + 180
+        with unittest.mock.patch.object(self.server, "talks", lambda: True):
+            self.record("pat")
+        self.assertEqual(self.looks(), ([], ["sulky"]), "her words have her face")
+
     def test_a_gift_and_a_return_count_and_a_clear_of_the_chat_or_her_memory_takes_her_back_to_usual(self):
         for path in ("/memory?scope=history", "/memory?scope=facts", "/memory?scope=character_facts&character=aster"):
             with self.subTest(path=path):
@@ -200,7 +285,7 @@ class MoodSourcesTest(test_server.FeedServerCase):
     def ended(self):
         """The reactions due, taken."""
         now = self.server.behavior.clock()
-        return [mood for mood in iter(lambda: self.server.behavior.reaction(now), None)]
+        return [mood for mood, _ in iter(lambda: self.server.behavior.reaction(now), None)]
 
     def own(self):
         """A session of hers whose turn began, as its hooks tell."""

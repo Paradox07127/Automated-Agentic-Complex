@@ -2,7 +2,9 @@ import re
 
 from brain.language import SUPPORTED
 from brain.markers import KINDS
+from infra import schema
 from infra.platform import USER_MACHINE
+from infra.request_schemas_generated import REQUEST_SCHEMAS
 
 HAIKU_RULE = "The rules in this system prompt hold for the whole conversation."
 SECTIONS = ("identity", "personality", "relationship", "knowledge", "tone_rules", "catchphrases", "do_dont", "examples")
@@ -21,6 +23,10 @@ OWN_MODEL_RULE = ("The user made you from a 3D model of their own: chat as {name
                   "make up an origin, a past or relatives for yourself.")
 MOOD_RULE = ("Where the material says how you feel, the feeling will pass: it only tints how you put things. Whether you speak, how much you say and "
              "whether you help follow from the moment itself, as ever. Never blame {user} for a low mood, and never use your mood to keep {user} with you.")
+FIRST_FACE = {"praise": "When praised, your first face is {} before anything else.",
+              "insult": "When criticized or insulted, your first face is {} before anything else."}
+# what a card may hold is what the user may set
+TEMPER = REQUEST_SCHEMAS["character-binding-request.json"]["properties"]["persona"]["anyOf"][0]["properties"]["overrides"]["properties"]["temper"]
 EVENT_RULE = ("A message that starts with <event> is something that happened around you, not words from {user}: the tag holds "
               "the facts, the line after it says what this line is for. React to the event itself in your own voice; never "
               "describe what {user} just did back to them, and do not ask every time what they want. Earlier events in the "
@@ -63,6 +69,8 @@ def check_card(card):
     invalid = [key for key in ("user_title", "pronoun") if key in card and not (isinstance(card[key], str) and card[key])]
     if invalid:
         raise ValueError(f"persona card {', '.join(invalid)} must be a non-empty string")
+    for path, problem in schema.problems(TEMPER, card.get("temper", {}), "temper"):
+        raise ValueError(f"persona card {path}: {problem}")
     i18n = card.get("i18n", {})
     if not isinstance(i18n, dict) or any(code not in SUPPORTED or code == BASE_LANGUAGE or not isinstance(entry, dict)
                                          or set(entry) - set(LOCALIZED) for code, entry in i18n.items()):
@@ -124,6 +132,9 @@ def render_persona(card, motion=False, motion_phrases=None, language=None, embod
     rules = {name: kind.rule(motion, motion_phrases or (), motion_english, answers_user) for name, kind in KINDS.items()}
     if sounds in SOUND_RULES:
         rules["emotion"] += "\n" + SOUND_RULES[sounds]
+    if answers_user:
+        reactions = card.get("temper", {}).get("reactions", {})
+        rules["emotion"] += "".join("\n" + rule.format(reactions[kind]) for kind, rule in FIRST_FACE.items() if reactions.get(kind))
     body = {
         "identity": card["identity"], "personality": card["personality"], "relationship": card["relationship"],
         "knowledge": f"Knows: {card['knowledge']['knows']}\nDoes not know: {card['knowledge']['does_not_know']}",

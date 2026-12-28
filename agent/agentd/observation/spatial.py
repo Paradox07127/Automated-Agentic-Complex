@@ -1463,6 +1463,9 @@ class Spatial:
         with self._lock:
             return self.chooser is not None and self.chooser.fidget(mood)
 
+    def acts(self, name, mood):
+        return self.chooser is not None and self.chooser.pack.acts(name, mood)
+
     def acting(self, name):
         return self.chooser is not None and self.chooser.acting(name)
 

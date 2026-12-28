@@ -29,9 +29,12 @@ HALF_UP, HALF_DOWN, HALF_ACTIVITY, HALF_HABIT, HALF_CROWD = 40 * 60.0, 32 * 60.0
 WAVE, WAVE_PERIOD = .08, (150 * 60.0, 240 * 60.0)  # the slow swing of her activity, and its period in seconds
 SAME_TOUCH = 2.0  # seconds in which the renderer's word of a touch and the shell's click tell of one
 TOUCHES = {"pat", "pinch"}
+MUTED, OPEN = .8, 1.2  # outward below and above which another word shows
+SHOWS_LESS, SHOWS_MORE = {"happy": "pleased", "low": "down"}, {"happy": "delighted"}
 FRESH = 30 * 60.0  # seconds a model hears of what brought her mood about
 FEELS = {"low": "You feel low right now", "down": "You feel a little low right now", "pleased": "You are in a good mood right now",
-         "happy": "You feel happy right now", "lively": "You feel full of energy right now", "lazy": "You feel relaxed and laid-back right now"}
+         "happy": "You feel happy right now", "delighted": "You feel very happy right now",
+         "lively": "You feel full of energy right now", "lazy": "You feel relaxed and laid-back right now"}
 # what brought it about, for a model: nothing said in a talk, and nothing that would put a low mood down to the user
 WHY = {"pat": "the user just patted your head", "pinch": "the user just pinched your cheek", "drag": "the user just picked you up and moved you",
        "gift": "the user just gave you a gift", "back": "the user just came back", "done": "a task just finished well",
@@ -46,6 +49,9 @@ class Temper:
     hurt: float = 1.0  # the share of what is bad
     recover: float = 1.0  # how fast she returns to usual
     energy: float = 0.0  # her usual activity
+    outward: float = 1.0  # how much of it shows; it moves no number
+    reactions: dict = field(default_factory=dict)  # kind -> the emotion of her first face, None: hers to choose
+    likes: dict = field(default_factory=dict)  # routine activity -> what it makes of its score
 
 
 @dataclass
@@ -90,7 +96,7 @@ class _State:
         """Whether an event of that kind takes her towards the word she is at."""
         pleasure, activity, _ = EVENTS[kind]
         return {"low": pleasure < 0, "down": pleasure < 0, "pleased": pleasure > 0, "happy": pleasure > 0,
-                "lively": activity > 0, "lazy": activity < 0}.get(self.word, False)
+                "delighted": pleasure > 0, "lively": activity > 0, "lazy": activity < 0}.get(self.word, False)
 
     def rename(self, group):
         """The attrs of mood.changed when her word is another now, else None. group: of the event that changed it, None for the time."""
@@ -99,7 +105,9 @@ class _State:
         x, activity, before = self.x, self.activity(), self.word
         self.pleasure = "happy" if x >= holds("happy", HAPPY) else "low" if x <= -holds("low", LOW) else \
             "pleased" if x >= holds("pleased", PLEASED) else "down" if x <= -holds("down", PLEASED) else "normal"
-        self.word = self.pleasure if self.pleasure != "normal" else \
+        outward = self.temper.outward
+        shows = SHOWS_LESS if outward < MUTED else SHOWS_MORE if outward > OPEN else {}
+        self.word = shows.get(self.pleasure, self.pleasure) if self.pleasure != "normal" else \
             "lively" if activity >= AWAKE else "lazy" if activity <= -AWAKE else "normal"
         return None if self.word == before else \
             {"before": before, "after": self.word, "group": group, "x": round(x, 2), "y": round(activity, 2)}
@@ -110,21 +118,24 @@ class Mood:
         """on_stage() -> the character who is shown, None while none is: then nothing changes and nothing is told."""
         self._on_stage, self._on_decision, self._clock, self._rng = on_stage, on_decision, clock, rng
         self._states = {}  # by character
+        self._tempers = {}
         self._keys = deque(maxlen=KEYS)
         self._shown = "normal"  # the word last read
         self._lock = threading.Lock()
 
     def felt(self, kind, strength=1, key=None, told=True):
-        """Takes one of EVENTS. key: names what happened, which counts once however often it is told. told: mood.changed may tell of it."""
+        """Takes one of EVENTS; whether it counted. key: names what happened, which counts once however often it is told. told:
+        mood.changed may tell of it."""
         group = EVENTS[kind][2]
         with self._lock:
             state = self._now()
             if state is None or key is not None and (kind, key) in self._keys:
-                return
+                return False
             if key is not None:
                 self._keys.append((kind, key))
             changes = [state.rename(None)]
-            if kind not in TOUCHES or state.at - state.touched.get(kind, -math.inf) >= SAME_TOUCH:
+            counts = kind not in TOUCHES or state.at - state.touched.get(kind, -math.inf) >= SAME_TOUCH
+            if counts:
                 state.touched[kind] = state.at
                 state.take(kind, strength)
                 change = state.rename(group)
@@ -133,9 +144,23 @@ class Mood:
                 if kind in WHY and state.leads(kind):
                     state.cause = (kind, state.at)
         self._tell(changes)
+        return counts
+
+    def take_temper(self, character, temper):
+        """Another nature from now on. It leaves her mood as it is, and a word that only it changes is no mood.changed."""
+        with self._lock:
+            self._tempers[character] = temper
+            if (state := self._states.get(character)) is not None:
+                state.pass_to(self._clock())
+                state.temper = temper
+                state.rename(None)
+
+    def temper(self):
+        """Of the character on stage."""
+        return self._tempers.get(self._on_stage(), Temper())
 
     def word(self):
-        """What the contracts name her mood: low, down, normal, pleased, happy, lively or lazy."""
+        """What the contracts name her mood: low, down, normal, pleased, happy, delighted, lively or lazy."""
         with self._lock:
             state = self._now()
             if state is None:
@@ -171,7 +196,7 @@ class Mood:
             return None
         now = self._clock()
         if cid not in self._states:
-            self._states[cid] = _State(now, self._rng.uniform(0, math.tau), self._rng.uniform(*WAVE_PERIOD))
+            self._states[cid] = _State(now, self._rng.uniform(0, math.tau), self._rng.uniform(*WAVE_PERIOD), self._tempers.get(cid, Temper()))
         self._states[cid].pass_to(now)
         return self._states[cid]
 

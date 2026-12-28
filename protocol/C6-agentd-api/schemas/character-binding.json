@@ -144,7 +144,16 @@
               "phrase": "好的",
               "when": "接下任务时。"
             }
-          ]
+          ],
+          "temper": {
+            "joy": 1.0,
+            "hurt": 1.0,
+            "recover": 1.0,
+            "energy": 0.0,
+            "outward": 1.0,
+            "reactions": {},
+            "likes": {}
+          }
         },
         "user_title": {
           "text": "管理员",

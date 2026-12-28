@@ -196,6 +196,7 @@ class Director:
         # kept until one runs: a target drawn at each poll would never match the one refused
         self._step = None
         self.facts, self.behavior = None, None
+        self.first_face = lambda emotion, talking: None  # shows an emotion before the mood she is in
         self.favourite = lambda offer: False  # plays, through offer, a motion the user kept: whether it plays one
         self.activity = None
         self._given = self._shown = None
@@ -615,7 +616,7 @@ class Director:
         if shot is not None:
             name, mood, cause = shot["name"], shot["mood"] or mood, shot["cause"]
             if not shot["detour"]:
-                given = (name, shot["mood"] or "normal")
+                given = (name, shot["clip"])
         label = (name, mood)
         if given != self._given and self.level in MOVES:
             self._given = given
@@ -627,15 +628,20 @@ class Director:
         self.activity = name
 
     def _trigger(self, s, now, sustained, free):
-        """The one-shot whose trigger fires now, started, or None; its mood None: the one she is in, which does not choose its clip."""
+        """The one-shot whose trigger fires now, started, or None. clip: the mood that chooses its clip; mood: the one that shows, None for the one she is in."""
         shot = None
         owed, self._fidget_owed = self._fidget_owed, False
-        mood = sustained != "sleep" and self.behavior.reaction(now)
-        urge = None if mood or not free else "fidget" if owed else self.routine.urge(sustained == "relax")
-        if mood:
-            shot = {"name": "react", "mood": mood, "cause": "result", "detour": False}
+        due = sustained != "sleep" and self.behavior.reaction(now)
+        urge = None if due or not free else "fidget" if owed else self.routine.urge(sustained == "relax")
+        if due:
+            mood, first = due
+            clip = first if first is not None and self.port.acts("react", first) else mood
+            shot = {"name": "react", "clip": clip, "mood": mood if first is None else None, "cause": "result", "detour": False}
+            if first is not None:
+                self.first_face(first, _speech(s))
         elif urge is not None and not (urge == "fidget" and not owed and self._favourite(s, now)):
-            shot = {"name": urge, **({"mood": "sleepy", "cause": "tired"} if urge == "yawn" else {"mood": None, "cause": "restless"}),
+            shot = {"name": urge, **({"clip": "sleepy", "mood": "sleepy", "cause": "tired"} if urge == "yawn"
+                                     else {"clip": "normal", "mood": None, "cause": "restless"}),
                     "detour": urge == "fidget" and self.port.fidget("normal")}
         if shot is not None:
             self._one_shot = shot
@@ -1144,7 +1150,8 @@ class Director:
         picked = self.routine.choose(now, [kind for kind, found in choices.items() if found],
                                      {"activity": s.get("activity"), "working": working, "seated": seated,
                                       "present": present, "failed": s["failed"], "guard": self.port.offers("guard"), "music": s.get("music"),
-                                      "mood": self.behavior.mood() if self.behavior else "normal"})
+                                      "mood": self.behavior.mood() if self.behavior else "normal",
+                                      "likes": self.behavior.likes() if self.behavior else {}})
         if picked is None:
             self._waiting = moment, None
             return

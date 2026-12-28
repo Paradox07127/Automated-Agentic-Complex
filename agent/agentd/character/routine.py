@@ -303,7 +303,7 @@ class Routine:
         guard = context["guard"] and context["present"] and context["activity"] != "away" and not context["seated"]
         sit_factor = max(0.15, min(3.0, 1.0 + SHARE_GAIN * (SIT_TARGET - self.share)))
         follow = FOLLOW.get(self._recent[-1], {}) if self._recent else {}
-        lean = LEAN.get(context["mood"], {})
+        lean, likes = LEAN.get(context["mood"], {}), context["likes"]
         scores = {}
         for name, act in ACTS.items():
             if act.kind not in kinds or not self.wants(name) or name == "guard" and not guard:
@@ -320,6 +320,6 @@ class Routine:
                 score *= sit_factor
             score *= follow.get(name, 1.0)
             score -= REPEAT_PENALTY * self._recent.count(name)
-            if score > 0:  # her mood comes after what decides whether she can do it at all
-                scores[name] = score * max(LEAN_LEAST, min(LEAN_MOST, lean.get(name, 1.0)))
+            if score > 0:  # her mood and what she likes come after what decides whether she can do it at all
+                scores[name] = score * max(LEAN_LEAST, min(LEAN_MOST, lean.get(name, 1.0) * likes.get(name, 1.0)))
         return scores

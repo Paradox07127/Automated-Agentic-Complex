@@ -1,4 +1,4 @@
-from character.binding import Bindings
+from character.binding import Bindings, temper
 from components.index import Index as ComponentIndex, packaged_components, provided
 from daemon.optional import start_optional
 from infra import paths, plugins
@@ -21,6 +21,8 @@ def start(server, args, mouth):
     state_dir, repository = server.state_dir, args.repository
     server.bindings = Bindings(state_dir, repository, lambda: server.motion.settings.backend, args.voice_provider, args.voice_url)
     start_optional(server, "user_title", lambda: move_user_title(server))
+    if args.character is not None:
+        server.mood.take_temper(args.character, temper(server, args.character))
     server.voice_tuning = VoiceTuning(state_dir)
     server.component_index = ComponentIndex(args.component_index, COMPONENT_PLATFORM, provides=provided(packaged_components()),
                                             own=weights.entries(COMPONENT_PLATFORM))

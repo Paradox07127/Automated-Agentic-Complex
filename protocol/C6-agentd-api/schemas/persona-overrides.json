@@ -33,6 +33,189 @@
           "when"
         ]
       }
+    },
+    "temper": {
+      "type": "object",
+      "properties": {
+        "energy": {
+          "type": "number",
+          "minimum": -0.3,
+          "maximum": 0.3
+        },
+        "joy": {
+          "type": "number",
+          "minimum": 0.5,
+          "maximum": 1.5
+        },
+        "hurt": {
+          "type": "number",
+          "minimum": 0.5,
+          "maximum": 1.5
+        },
+        "recover": {
+          "type": "number",
+          "minimum": 0.5,
+          "maximum": 1.5
+        },
+        "outward": {
+          "type": "number",
+          "minimum": 0.5,
+          "maximum": 1.5
+        },
+        "reactions": {
+          "type": "object",
+          "properties": {
+            "praise": {
+              "enum": [
+                "afraid",
+                "angry",
+                "calm",
+                "confident",
+                "disdain",
+                "happy",
+                "hurt",
+                "puzzled",
+                "sad",
+                "serious",
+                "shy",
+                "sleepy",
+                "sulky",
+                "surprised",
+                "worried",
+                null
+              ]
+            },
+            "insult": {
+              "enum": [
+                "afraid",
+                "angry",
+                "calm",
+                "confident",
+                "disdain",
+                "happy",
+                "hurt",
+                "puzzled",
+                "sad",
+                "serious",
+                "shy",
+                "sleepy",
+                "sulky",
+                "surprised",
+                "worried",
+                null
+              ]
+            },
+            "pat": {
+              "enum": [
+                "afraid",
+                "angry",
+                "calm",
+                "confident",
+                "disdain",
+                "happy",
+                "hurt",
+                "puzzled",
+                "sad",
+                "serious",
+                "shy",
+                "sleepy",
+                "sulky",
+                "surprised",
+                "worried",
+                null
+              ]
+            },
+            "pinch": {
+              "enum": [
+                "afraid",
+                "angry",
+                "calm",
+                "confident",
+                "disdain",
+                "happy",
+                "hurt",
+                "puzzled",
+                "sad",
+                "serious",
+                "shy",
+                "sleepy",
+                "sulky",
+                "surprised",
+                "worried",
+                null
+              ]
+            },
+            "failed": {
+              "enum": [
+                "afraid",
+                "angry",
+                "calm",
+                "confident",
+                "disdain",
+                "happy",
+                "hurt",
+                "puzzled",
+                "sad",
+                "serious",
+                "shy",
+                "sleepy",
+                "sulky",
+                "surprised",
+                "worried",
+                null
+              ]
+            }
+          },
+          "additionalProperties": false
+        },
+        "likes": {
+          "type": "object",
+          "properties": {
+            "tea": {
+              "type": "number",
+              "minimum": 0.5,
+              "maximum": 1.5
+            },
+            "read": {
+              "type": "number",
+              "minimum": 0.5,
+              "maximum": 1.5
+            },
+            "quiet_sit": {
+              "type": "number",
+              "minimum": 0.5,
+              "maximum": 1.5
+            },
+            "window_top": {
+              "type": "number",
+              "minimum": 0.5,
+              "maximum": 1.5
+            },
+            "stretch": {
+              "type": "number",
+              "minimum": 0.5,
+              "maximum": 1.5
+            },
+            "walk": {
+              "type": "number",
+              "minimum": 0.5,
+              "maximum": 1.5
+            },
+            "observe": {
+              "type": "number",
+              "minimum": 0.5,
+              "maximum": 1.5
+            },
+            "guard": {
+              "type": "number",
+              "minimum": 0.5,
+              "maximum": 1.5
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false
     }
   },
   "additionalProperties": false

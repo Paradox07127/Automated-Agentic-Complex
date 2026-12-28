@@ -5,6 +5,7 @@ import threading
 
 from brain.language import SUPPORTED
 from brain.persona import BASE_LANGUAGE, LOCALIZED
+from character.mood import Temper
 from fsutil import atomic_write_json
 from infra import plugins
 from infra.set_aside import load_json
@@ -35,11 +36,18 @@ def bound(card, binding, *, service_available=True):
     if binding is None:
         return card, False
     overrides = binding["persona"]["overrides"]
-    card = {**card, **overrides}
+    own, changed = card.get("temper", {}), overrides.get("temper", {})
+    card = {**card, **overrides, "temper": {**own, **changed, **{part: {**own.get(part, {}), **changed.get(part, {})}
+                                                                 for part in ("reactions", "likes")}}}
     mine = {key: value for key, value in overrides.items() if key in LOCALIZED}
     if mine:  # localized() would put the package translation over the user's own fields
         card["i18n"] = {code: {**card.get("i18n", {}).get(code, {}), **mine} for code in SUPPORTED if code != BASE_LANGUAGE}
     return card, binding["motion"]["driver"] == "generated" and plugins.on("motion_generation") and service_available or "game"
+
+
+def temper(server, cid):
+    """Her package's with the user's changes."""
+    return Temper(**bound(server.characters.load_card(cid), effective(server, cid))[0]["temper"])
 
 
 def readable(record):

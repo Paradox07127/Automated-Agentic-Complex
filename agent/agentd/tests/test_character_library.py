@@ -353,7 +353,8 @@ class CharacterLibraryTests(unittest.TestCase):
             library.remove("aide")
 
     def test_a_package_whose_card_makes_no_prompt_does_not_open(self):
-        for change in ({"tone_rules": None}, {"user_title": ""}, {"knowledge": {}}, {"i18n": {"en": {"name": 1}}}):
+        for change in ({"tone_rules": None}, {"user_title": ""}, {"knowledge": {}}, {"i18n": {"en": {"name": 1}}},
+                       {"temper": {"energy": .31}}):
             with self.subTest(change):
                 root = self.root / next(iter(change))
                 text_fixture(root)

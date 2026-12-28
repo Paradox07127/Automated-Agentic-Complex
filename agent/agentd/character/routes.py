@@ -1,7 +1,10 @@
+from dataclasses import asdict
 from functools import wraps
 
 from brain.persona import localized
 from character import pack_rows
+from character.binding import temper
+from character.mood import Temper
 from character_library import PackageError, read_json
 from motion.chooser import Pack
 from motion.edits import motion_graph
@@ -40,7 +43,7 @@ def binding(h, cid):
     except ValueError:
         return h.json(404, {"error": "unknown_character"})
     card = localized(h.server.characters.load_card(cid), h.server.reply_language_now())
-    reply["persona"]["defaults"] = {key: card[key] for key in EDITABLE if key in card}
+    reply["persona"]["defaults"] = {**{key: card[key] for key in EDITABLE if key in card}, "temper": asdict(Temper(**card.get("temper", {})))}
     fact_id, title = h.server.memory and h.server.memory.name() or (None, card.get("user_title", ""))
     reply["persona"]["user_title"] = {"text": title, "fact_id": fact_id}
     h.json(200, reply)
@@ -50,7 +53,10 @@ def change_binding(h, cid):
     if not _overrides(h.body()):
         return h.json(400, {"error": "invalid_payload"})
     if h.server.bindings.repository.available(cid):
-        h.server.bindings.set(cid, **h.body())
+        with h.server._switch_lock:  # a switch reads her temper too, and the later of two changes stands
+            h.server.bindings.set(cid, **h.body())
+            h.server.mood.take_temper(cid, temper(h.server, cid))
+        h.server.spatial.wake()
     binding(h, cid)
 
 

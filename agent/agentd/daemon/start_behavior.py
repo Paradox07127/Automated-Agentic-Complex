@@ -75,6 +75,7 @@ def start(server, store_db):
     server.behavior = Behavior(server.registry.set_activity, server._decision, routine=server.spatial.director.routine,
                                mood=server.mood)
     server.spatial.director.behavior, server.spatial.director.facts = server.behavior, server.situation
+    server.spatial.director.first_face = server.first_face
     server.character_agent.semantic.on_usage = server._decision
     server.spatial_thread = threading.Thread(target=server.spatial.run, args=(server._stopped,),
                                              daemon=True)

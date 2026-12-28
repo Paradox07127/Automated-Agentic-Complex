@@ -26,6 +26,30 @@ export interface CharacterBindingResponse {
       relationship?: string;
       tone_rules?: string[];
       catchphrases?: Array<{ phrase: string; when: string }>;
+      temper?: {
+        energy?: number;
+        joy?: number;
+        hurt?: number;
+        recover?: number;
+        outward?: number;
+        reactions?: {
+          praise?: 'afraid' | 'angry' | 'calm' | 'confident' | 'disdain' | 'happy' | 'hurt' | 'puzzled' | 'sad' | 'serious' | 'shy' | 'sleepy' | 'sulky' | 'surprised' | 'worried' | null;
+          insult?: 'afraid' | 'angry' | 'calm' | 'confident' | 'disdain' | 'happy' | 'hurt' | 'puzzled' | 'sad' | 'serious' | 'shy' | 'sleepy' | 'sulky' | 'surprised' | 'worried' | null;
+          pat?: 'afraid' | 'angry' | 'calm' | 'confident' | 'disdain' | 'happy' | 'hurt' | 'puzzled' | 'sad' | 'serious' | 'shy' | 'sleepy' | 'sulky' | 'surprised' | 'worried' | null;
+          pinch?: 'afraid' | 'angry' | 'calm' | 'confident' | 'disdain' | 'happy' | 'hurt' | 'puzzled' | 'sad' | 'serious' | 'shy' | 'sleepy' | 'sulky' | 'surprised' | 'worried' | null;
+          failed?: 'afraid' | 'angry' | 'calm' | 'confident' | 'disdain' | 'happy' | 'hurt' | 'puzzled' | 'sad' | 'serious' | 'shy' | 'sleepy' | 'sulky' | 'surprised' | 'worried' | null;
+        };
+        likes?: {
+          tea?: number;
+          read?: number;
+          quiet_sit?: number;
+          window_top?: number;
+          stretch?: number;
+          walk?: number;
+          observe?: number;
+          guard?: number;
+        };
+      };
     };
     source: 'package' | 'user';
     defaults: {
@@ -34,6 +58,30 @@ export interface CharacterBindingResponse {
       relationship?: string;
       tone_rules?: string[];
       catchphrases?: Array<{ phrase: string; when: string }>;
+      temper?: {
+        energy?: number;
+        joy?: number;
+        hurt?: number;
+        recover?: number;
+        outward?: number;
+        reactions?: {
+          praise?: 'afraid' | 'angry' | 'calm' | 'confident' | 'disdain' | 'happy' | 'hurt' | 'puzzled' | 'sad' | 'serious' | 'shy' | 'sleepy' | 'sulky' | 'surprised' | 'worried' | null;
+          insult?: 'afraid' | 'angry' | 'calm' | 'confident' | 'disdain' | 'happy' | 'hurt' | 'puzzled' | 'sad' | 'serious' | 'shy' | 'sleepy' | 'sulky' | 'surprised' | 'worried' | null;
+          pat?: 'afraid' | 'angry' | 'calm' | 'confident' | 'disdain' | 'happy' | 'hurt' | 'puzzled' | 'sad' | 'serious' | 'shy' | 'sleepy' | 'sulky' | 'surprised' | 'worried' | null;
+          pinch?: 'afraid' | 'angry' | 'calm' | 'confident' | 'disdain' | 'happy' | 'hurt' | 'puzzled' | 'sad' | 'serious' | 'shy' | 'sleepy' | 'sulky' | 'surprised' | 'worried' | null;
+          failed?: 'afraid' | 'angry' | 'calm' | 'confident' | 'disdain' | 'happy' | 'hurt' | 'puzzled' | 'sad' | 'serious' | 'shy' | 'sleepy' | 'sulky' | 'surprised' | 'worried' | null;
+        };
+        likes?: {
+          tea?: number;
+          read?: number;
+          quiet_sit?: number;
+          window_top?: number;
+          stretch?: number;
+          walk?: number;
+          observe?: number;
+          guard?: number;
+        };
+      };
     };
     user_title: { text: string; fact_id: string | null };
   };
@@ -3186,6 +3234,30 @@ export interface CharacterBindingRequestRequest {
       relationship?: string;
       tone_rules?: string[];
       catchphrases?: Array<{ phrase: string; when: string }>;
+      temper?: {
+        energy?: number;
+        joy?: number;
+        hurt?: number;
+        recover?: number;
+        outward?: number;
+        reactions?: {
+          praise?: 'afraid' | 'angry' | 'calm' | 'confident' | 'disdain' | 'happy' | 'hurt' | 'puzzled' | 'sad' | 'serious' | 'shy' | 'sleepy' | 'sulky' | 'surprised' | 'worried' | null;
+          insult?: 'afraid' | 'angry' | 'calm' | 'confident' | 'disdain' | 'happy' | 'hurt' | 'puzzled' | 'sad' | 'serious' | 'shy' | 'sleepy' | 'sulky' | 'surprised' | 'worried' | null;
+          pat?: 'afraid' | 'angry' | 'calm' | 'confident' | 'disdain' | 'happy' | 'hurt' | 'puzzled' | 'sad' | 'serious' | 'shy' | 'sleepy' | 'sulky' | 'surprised' | 'worried' | null;
+          pinch?: 'afraid' | 'angry' | 'calm' | 'confident' | 'disdain' | 'happy' | 'hurt' | 'puzzled' | 'sad' | 'serious' | 'shy' | 'sleepy' | 'sulky' | 'surprised' | 'worried' | null;
+          failed?: 'afraid' | 'angry' | 'calm' | 'confident' | 'disdain' | 'happy' | 'hurt' | 'puzzled' | 'sad' | 'serious' | 'shy' | 'sleepy' | 'sulky' | 'surprised' | 'worried' | null;
+        };
+        likes?: {
+          tea?: number;
+          read?: number;
+          quiet_sit?: number;
+          window_top?: number;
+          stretch?: number;
+          walk?: number;
+          observe?: number;
+          guard?: number;
+        };
+      };
     };
   } | null;
 }

@@ -9,6 +9,7 @@ import support
 
 from brain import persona
 from character.binding import Bindings, bound, effective
+from character.mood import Temper
 from daemon.agentd_server import AgentdServer
 from daemon.start_character import move_user_title
 from infra.store import open_store
@@ -19,6 +20,11 @@ from support import fetch
 def bound_prompt(server):
     """The persona prompt a turn renders for the current character under its effective binding."""
     return persona.render_persona(*bound(server.characters.load_card(server.character), effective(server, server.character)))
+
+
+def persona_prompt(server):
+    """The same for a reply to the user."""
+    return persona.render_persona(bound(server.characters.load_card(server.character), effective(server))[0], answers_user=True)
 
 
 class BindingCase(unittest.TestCase):
@@ -144,6 +150,65 @@ class BindingRoutesTest(BindingCase):
         self.assertEqual((status, reply["persona"]["overrides"], reply["persona"]["source"], reply["motion"]["source"]),
                          (200, {}, "package", "user"))
         self.assertEqual(bound_prompt(self.server), persona.render_persona(self.server.characters.load_card("aster"), "game"))
+
+    PATH = "/characters/aster/binding"
+
+    def temper(self, card):
+        """Aster's package card names this temper."""
+        cards = {cid: {**self.server.characters.load_card(cid), **more} for cid, more in (("aster", {"temper": card}), ("birch", {}))}
+        patched = mock.patch.object(self.server.characters, "load_card", cards.__getitem__)
+        patched.start()
+        self.addCleanup(patched.stop)
+
+    def put(self, temper):
+        status, reply = fetch(self.server, "PUT", self.PATH, {"persona": {"overrides": {"temper": temper}}})
+        return status, reply.get("persona")
+
+    def now(self):
+        return self.server.mood.temper()
+
+    def test_the_users_changes_of_her_temper_join_her_packages_and_one_taken_back_leaves_the_packages(self):
+        self.temper({"energy": .1, "joy": 1.2, "reactions": {"praise": "shy", "pat": "happy"}, "likes": {"tea": 1.4}})
+        for _ in range(2):
+            self.server.mood.felt("failed")
+        felt = self.server.mood._states["aster"].x
+        for changed, energy, joy, hurt, reactions, likes in (
+                ({"hurt": 1.5, "reactions": {"pat": "sulky"}, "likes": {"walk": .5}}, .1, 1.2, 1.5,
+                 {"praise": "shy", "pat": "sulky"}, {"tea": 1.4, "walk": .5}),
+                ({"energy": 0, "reactions": {"pat": None}}, 0, 1.2, 1.0, {"praise": "shy", "pat": None}, {"tea": 1.4}),
+                ({}, .1, 1.2, 1.0, {"praise": "shy", "pat": "happy"}, {"tea": 1.4})):
+            with self.subTest(changed=changed):
+                status, persona = self.put(changed)
+                self.assertEqual((status, persona["overrides"]), (200, {"temper": changed}))
+                self.assertEqual(persona["defaults"]["temper"], {
+                    "energy": .1, "joy": 1.2, "hurt": 1.0, "recover": 1.0, "outward": 1.0,
+                    "reactions": {"praise": "shy", "pat": "happy"}, "likes": {"tea": 1.4}})
+                self.assertEqual(self.now(), Temper(energy=energy, joy=joy, hurt=hurt, reactions=reactions, likes=likes))
+        self.assertAlmostEqual(self.server.mood._states["aster"].x, felt, delta=.001)
+        self.assertIn("When praised, your first face is shy", persona_prompt(self.server))
+        self.put({"reactions": {"praise": None}})
+        self.assertNotIn("When praised", persona_prompt(self.server))
+
+    def test_a_switch_brings_each_her_own_temper(self):
+        self.temper({"outward": .6})
+        self.assertEqual(fetch(self.server, "PUT", "/characters/birch/binding", {"persona": {"overrides": {"temper": {"energy": .3}}}})[0], 200)
+        self.assertEqual(self.now(), Temper(), "another's is no change of hers")
+        self.assertTrue(self.server.set_character("birch"))
+        self.assertEqual(self.now(), Temper(energy=.3))
+        self.assertTrue(self.server.set_character("aster"))
+        self.assertEqual(self.now(), Temper(outward=.6))
+
+    def test_a_temper_out_of_range_or_with_a_name_unknown_is_refused_at_both_doors(self):
+        card = self.server.characters.load_card("aster")
+        for wrong in ({"energy": .31}, {"energy": -.31}, {"joy": .4}, {"outward": 1.6}, {"hurt": "1"}, {"recover": True}, {"recover": None},
+                      {"reactions": {"praise": "bored"}}, {"reactions": {"gift": "happy"}}, {"likes": {"tea": 1.6}}, {"likes": {"sing": 1}},
+                      {"mood": 1}, [], None):
+            with self.subTest(wrong=wrong):
+                self.assertEqual(self.put(wrong)[0], 400)
+                with self.assertRaisesRegex(ValueError, "persona card temper"):
+                    persona.check_card({**card, "temper": wrong})
+        self.assertEqual(effective(self.server)["persona"]["source"], "package")
+        persona.check_card({**card, "temper": {"energy": -.3, "joy": .5, "hurt": 1.5, "reactions": {"failed": "calm"}, "likes": {"tea": 1.5}}})
 
     def test_the_name_in_memory_wins_over_the_package_and_a_persona_takes_none(self):
         memory = self.server.memory = Memory(open_store(self.state_dir / "agentd.sqlite"))

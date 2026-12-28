@@ -273,6 +273,12 @@ class Pack:
         lists = self.activities.get(name, {})
         return lists.get(mood or "", lists.get("*", []))
 
+    def acts(self, name, mood):
+        """Whether a clip of what she does once for name is of that mood."""
+        rows = self.contexts.get("activity." + name)
+        return mood in self.activities.get(name, {}) if rows is None else \
+            any(mood in (self.library.get(c, {}).get("moods") or []) for c in rows)
+
     def held_pool(self, name, mood, ok):
         """(clips, weights, how many of the last it does not repeat) of those ok allows that lead to a loop she keeps name with:
         she draws from no others while there is one."""

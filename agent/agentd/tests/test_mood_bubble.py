@@ -47,6 +47,15 @@ class MoodBubbleTests(unittest.TestCase):
         self.assertEqual(self.faces(presence()), [], "an answered one is no news")
         self.assertEqual(self.faces(presence(mood="low"), presence(mood="normal")), [("sigh", False)])
 
+    def test_a_mood_that_a_touch_brings_does_not_take_the_place_of_her_first_face(self):
+        now = [0.0]
+        self.bubble._clock = lambda: now[0]
+        self.faces(presence())
+        self.bubble.first("sulky")
+        self.assertEqual(self.faces(presence(mood="happy")), [("sulky", False)])
+        now[0] = 60.0
+        self.assertEqual(self.faces(presence(), presence(mood="happy")), [("happy", False)])
+
     def test_a_reminder_shows_when_it_comes_due_not_when_it_is_set(self):
         self.faces(presence())
         self.assertEqual(self.faces(presence(reminders=[("t1", "on")])), [])

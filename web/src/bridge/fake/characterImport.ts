@@ -56,7 +56,8 @@ const own = (id: string, name: string, origin: ModelOrigin): CharacterEntry => (
 });
 const origin = (m: HeldModel): ModelOrigin => ({ kind: 'model', base: 'voice_a', author: m.info.author, version: m.info.version, license: m.info.license });
 /** The editable fields of model_tool.py's CARD. */
-const BLANK = { identity: '', personality: '', relationship: '', tone_rules: [], catchphrases: [] };
+const BLANK = { identity: '', personality: '', relationship: '', tone_rules: [], catchphrases: [],
+  temper: { energy: 0, joy: 1, hurt: 1, recover: 1, outward: 1, reactions: {}, likes: {} } };
 
 /** A dropped file by its name alone: a song beside one motion is its music, and what is no motion is a mod. */
 function dropped(files: File[]): HeldFile[] {

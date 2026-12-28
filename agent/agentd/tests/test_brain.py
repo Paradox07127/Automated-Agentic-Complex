@@ -5,7 +5,7 @@ import support  # noqa: F401  (builds the dev library's package files)
 from brain.characters import Repository
 from brain.markers import CHAT, FELT, MarkerStream, unfelt, unmarked
 from brain.parser import parse_command as parse
-from brain.persona import catchphrases_in
+from brain.persona import catchphrases_in, render_persona
 from character.mood import EVENTS
 from brain.request_bounds import about_screen, forbids_live
 
@@ -142,6 +142,16 @@ class RequestBoundsTest(unittest.TestCase):
 
 
 class PersonaTest(unittest.TestCase):
+    def test_a_reply_to_the_user_is_told_the_face_that_praise_and_insult_bring_only_where_her_card_names_one(self):
+        card = Repository().load_card("aster")
+        plain = render_persona(card, answers_user=True)
+        self.assertNotIn("your first face", plain)
+        card["temper"] = {"energy": .1, "reactions": {"praise": "sulky", "insult": None, "pat": "shy"}}
+        told = render_persona(card, answers_user=True)
+        self.assertEqual([line for line in told.splitlines() if line not in plain.splitlines()],
+                         ["When praised, your first face is sulky before anything else."])
+        self.assertEqual(render_persona(card), render_persona({**card, "temper": {}}))
+
     def test_english_catchphrases_match_words_and_chinese_matches_inside_a_sentence(self):
         card = Repository().load_card("aster")
         card["catchphrases"].extend({"phrase": phrase, "when": "greeting"} for phrase in ("But", "Hey.", "Mm!"))

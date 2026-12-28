@@ -8,7 +8,7 @@ const VOICES: Record<string, { provider: string; voice_id: string; language: str
   si: { provider: 'gsv_cpp', voice_id: 'si', language: 'zh', source: 'package' },
 };
 
-/** Her package's five editable persona fields (binding.py `defaults`), the same synthetic text for every character. */
+/** Her package's editable persona fields (binding.py `defaults`), the same synthetic text for every character. */
 const DEFAULTS = {
   identity: '宏山科学院的研究员，现在借调来做你的助手。',
   personality: '温和、认真，对没见过的东西很好奇',
@@ -19,6 +19,7 @@ const DEFAULTS = {
     { phrase: '交给我吧。', when: '接下任务时' },
     { phrase: '这么晚还没睡？', when: '深夜' },
   ],
+  temper: { energy: 0.05, joy: 1.2, hurt: 1.25, recover: 1.25, outward: 1.15, reactions: { praise: 'confident', insult: 'angry', pat: 'sulky', pinch: 'sulky', failed: 'confident' }, likes: { walk: 1.35, observe: 1.15, quiet_sit: 0.75 } },
 };
 /** `si` opens with a field the user changed (和你), as the mockup draws her 设定. */
 const OVERRIDES: Record<string, Record<string, unknown>> = {
