@@ -1229,6 +1229,8 @@ class CharacterAgentController:
                 runtime.close()
 
     def _line_runtime(self, config, actor_id, native):
+        if config['effort'] is None and self.jobs is None and config['backend'] != 'pi':
+            config = {**config, 'effort': 'low'}
         runtime = PersonalAgentRuntime(paths.character_agent(self.state_dir),
             lambda definitions, wanted: self.engine._session_factory(definitions, config, actor_id,
                 native_tools=wanted and own_tools(config)),

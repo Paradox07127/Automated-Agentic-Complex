@@ -972,6 +972,20 @@ class IntegrationTests(IntegrationFixture):
             self.line('今天天气怎么样')
         self.assertEqual(woken, [1])
 
+    def test_a_chat_without_a_picked_level_thinks_little_unless_it_can_take_work(self):
+        def level(**body):
+            self.assertEqual(self.request('PUT', '/character/runtime', body)[0], 200)
+            with patch.object(self.controller.engine, '_session_factory', wraps=self.controller.engine._session_factory) as opened:
+                self.controller.renew()
+                self.line('今天天气怎么样')
+            return opened.call_args_list[-1].args[1]['effort']
+        self.controller.take_jobs(False)
+        self.assertEqual(level(backend='claude', runtime_source='local'), 'low')
+        self.assertEqual(level(effort='high'), 'high')
+        self.assertIsNone(level(backend='pi', runtime_source='bundled', effort=None))
+        self.controller.take_jobs(True)
+        self.assertIsNone(level(backend='claude', runtime_source='local', effort=None))
+
     def test_a_model_stays_with_the_kernel_it_was_picked_for(self):
         put = lambda body: self.assertEqual(self.request('PUT', '/character/runtime', body)[0], 200)  # noqa: E731
         put({'model': 'pi-picked'})

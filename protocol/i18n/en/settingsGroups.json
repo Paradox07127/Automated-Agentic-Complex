@@ -542,7 +542,7 @@
     },
     "acpOwnLogin": "Uses the ACP agent’s own sign-in; after picking an agent, you can sign in here",
     "mainModelDesc": "Leave empty to use the AI engine’s default model",
-    "effortInfo": "Higher levels answer complex questions better, but are slower and use more quota; ultra uses the most of your plan. App Default: your chats use the AI engine’s own setting, and lines the Operator starts use Low, which is faster and cheaper.",
+    "effortInfo": "Higher levels answer complex questions better, but are slower and use more quota; ultra uses the most of your plan. App Default: chats and lines the Operator starts use Low, which is faster and cheaper; with $t(plugins:personal_agent) on, or on the built-in engine Pi, chats use the AI engine’s own setting.",
     "usedUsd": "Spent today",
     "usedTokens": "Tokens used today",
     "capBad": "Not saved: a limit must be more than 0. Enter a number above 0, or clear the box for no limit",
