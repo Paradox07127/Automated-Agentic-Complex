@@ -139,12 +139,12 @@ interface Snapshot {
   /** The browser windows that show, by id. */
   pages: ReadonlySet<number>;
 }
-type Listed = (ReturnType<typeof decodeWindows>[number] & { opaque: boolean })[];
+type Listed = (ReturnType<typeof decodeWindows>[number] & { opaque: boolean; app: boolean })[];
 
-/** `windows.list`'s windows, each `opaque` only when the helper gives its alpha as 1. */
+/** `windows.list`'s windows, each `opaque` only when the helper gives its alpha as 1, and `app` unless it is the system's or floats. */
 function listWindows(result: Parameters<typeof decodeWindows>[0]): Listed {
-  const alpha = new Map(result.windows.map(w => [w.window_id, w.alpha]));
-  return decodeWindows(result).map(w => ({ ...w, opaque: alpha.get(w.windowId) === 1 }));
+  const raw = new Map(result.windows.map(w => [w.window_id, w]));
+  return decodeWindows(result).map(w => ({ ...w, opaque: raw.get(w.windowId)?.alpha === 1, app: raw.get(w.windowId)?.layer === 0 }));
 }
 
 /** The listed windows but the canvas `drawing` and her surface, and her surface when the renderer confirms this exact window. */
@@ -230,7 +230,7 @@ interface Look {
   /** The browser windows a picture just taken shows: each is read anew, and no other one is read or shown. */
   shown?: ReadonlySet<number>;
   only?: boolean;
-  /** The display the target is on; without it the target is the front window. */
+  /** The display the target is on; without it the target is the front window, or the one behind while that is ours. */
   on?: Rect | null;
 }
 
@@ -256,11 +256,12 @@ async function snapshot(p: Ports, look: Look, retryCanvas = true): Promise<Snaps
   const { windows, avatar } = apart(p, listed, drawing);
   const front = sample.front;
   const at = windows.findIndex(w => w.pid === front?.pid && w.windowId === front.windowId);
-  const most = (w: Listed[number]) => !!on && 2 * area(w.bounds, on) >= area(w.bounds, w.bounds);
-  const top = windows.findIndex(w => most(w) && !own.includes(w.pid));
+  const behind = !on && front?.pid != null && own.includes(front.pid);
+  const most = (w: Listed[number]) => behind || !!on && 2 * area(w.bounds, on) >= area(w.bounds, w.bounds);
+  const top = windows.findIndex(w => w.app && most(w) && !own.includes(w.pid));
   // The windows that may be the target.
   const waited = windows.map((w, i) => i === at || i === top ||
-    w.windowId === retained?.windowId && w.pid === retained.pid && (!!on || barFocused));
+    w.windowId === retained?.windowId && w.pid === retained.pid && (!!on || behind || barFocused));
   const apps = windows.map((w, i) => ({ appId: w.appId ?? (i === at ? front!.bundleId : null), exe: w.exe }));
   const browsers = apps.map(a => browserOf(a) != null);
   /** Whether a browser window behind can show at all. */
@@ -299,8 +300,8 @@ async function snapshot(p: Ports, look: Look, retryCanvas = true): Promise<Snaps
       visible.push(w.bounds);
       if (browsers[i]) shows.add(w.windowId);
       const kept = retained?.pid === w.pid && retained.windowId === w.windowId;
-      // On the chosen display: the front window, else the one worked on, else the topmost.
-      if (on ? most(w) && (!target || focused || kept && target.windowId !== front?.windowId)
+      // On the chosen display, or behind a window of ours: the front window, else the one worked on, else the topmost.
+      if (on || behind ? (w.app || focused) && most(w) && (!target || focused || kept && target.windowId !== front?.windowId)
         : focused || kept && p.panelFocused()) {
         target = { pid: w.pid, windowId: w.windowId, bounds: w.bounds };
         page = mayBePrivate(w.appId, w.exe) ? JSON.stringify([tab.host, w.title]) : null;
@@ -592,10 +593,10 @@ export class FrameHub {
     return { stop, refresh: () => next?.(), beforeInput: () => { input = { at: Infinity }; }, afterInput: () => { input = { at: Date.now() }; } };
   }
 
-  /** `target` is the window on the display the model chose, and not in front yet. */
+  /** `target` is the window on the display the model chose or behind one of ours, and not in front yet. */
   behind(target: { pid: number; windowId: number }): boolean {
     const front = this.p.front()?.front;
-    return !!this.aside && this.focus?.windowId === target.windowId && this.focus.pid === target.pid &&
+    return (!!this.aside || front?.pid != null && this.p.ownPids().includes(front.pid)) && this.focus?.windowId === target.windowId && this.focus.pid === target.pid &&
       !(front?.pid === target.pid && front.windowId === target.windowId);
   }
 

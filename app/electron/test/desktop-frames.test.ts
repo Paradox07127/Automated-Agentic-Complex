@@ -10,7 +10,9 @@ import { type FakeAnswer, SECURE_READINGS, secureAnswers } from './fake-helper.t
 const left = { x: -1280, y: 100, width: 1280, height: 800 };
 const right = { x: 0, y: 0, width: 1920, height: 1080 };
 const target = { x: 10, y: 20, width: 960, height: 540 };
-const foreground = { pid: 10, window_id: 42, app_id: 'editor', app_name: 'Editor', bounds: target, alpha: 1 as number | undefined };
+const foreground = { pid: 10, window_id: 42, app_id: 'editor', app_name: 'Editor', bounds: target, layer: 0 as number | undefined, alpha: 1 as number | undefined };
+/** The menu bar's strip: listed before every app's windows. */
+const menuBar = { ...foreground, pid: 5, window_id: 2, app_id: 'menus', app_name: 'Menus', layer: 24 };
 const WHOLE: Part = [0, 0, 1, 1];
 const MOTION = new Uint8Array([1]);
 const privateWindow = { pid: 11, window_id: 43, app_id: 'secret', app_name: 'Secret', bounds: left };
@@ -363,7 +365,7 @@ test('a window that may not be shared is reported once and the share goes on wit
 test('the display the model chose becomes the large view at once with its topmost window as the target, until it is let go', async () => {
   const { hub, h, share } = fixture();
   const mail = { ...foreground, pid: 13, window_id: 52, app_id: 'mail', app_name: 'Mail', bounds: { x: -1200, y: 200, width: 600, height: 400 } };
-  h.windows = [foreground, mail];
+  h.windows = [{ ...menuBar, bounds: left }, foreground, mail];
   let chosen: typeof left | null = null;
   const events: unknown[] = [], done = Promise.withResolvers<void>();
   const stop = share(async frame => {
@@ -445,6 +447,34 @@ test('sharing that begins with the bar in front sends no picture before the wind
     await done.promise;
     assert.deepEqual(events, [42]);
   } finally { stop(); }
+});
+
+test('with a window of hers in front the target is the window worked on, else the topmost one behind, and may be brought forward', { timeout: 5000 }, async t => {
+  const main = { ...foreground, pid: process.pid, window_id: 8, app_id: 'local.agenticcomplex.companion', app_name: 'Agentic Complex' };
+  const other = { ...foreground, pid: 14, window_id: 60, app_id: 'notes', app_name: 'Notes' };
+  for (const only of [false, true]) {
+    const { hub, h, share } = fixture();
+    const editor = h.front, own = { front: { windowId: 8, pid: process.pid, bundleId: main.app_id } } as AttentionSample;
+    h.windows = [menuBar, main, foreground, other];
+    h.front = own;
+    const targets: unknown[] = [], done = Promise.withResolvers<void>();
+    const stop = share(async frame => {
+      targets.push(frame.target?.windowId);
+      if (targets.length === 1) {
+        assert.equal(hub.behind({ pid: 10, windowId: 42 }), true);
+        assert.equal(hub.behind({ pid: 14, windowId: 60 }), false);
+        h.front = editor;
+        assert.equal(hub.behind({ pid: 10, windowId: 42 }), false);
+        h.front = own;
+        h.windows = [menuBar, main, other, foreground];
+        h.frame++;
+      } else done.resolve();
+    }, () => {}, { only });
+    t.after(stop);
+    await done.promise;
+    stop();
+    assert.deepEqual(targets, [42, 42], only ? 'window' : 'display');
+  }
 });
 
 test('the window worked on closing while the bar is in front ends the view at once', async () => {
