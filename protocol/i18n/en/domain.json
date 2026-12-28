@@ -393,7 +393,8 @@
       "engine_back": "The AI engine works again",
       "focus_ends": "Focus ends",
       "dnd_ends": "Do Not Disturb ends",
-      "dance_ends": "The Operator finishes dancing"
+      "dance_ends": "The Operator finishes dancing",
+      "table_ends": "The Operator leaves the card table"
     }
   },
   "pending": {

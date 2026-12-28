@@ -48,8 +48,12 @@ def _start(h, kind, extras=0):
                   if package is not None and package.render_enabled and "worn_by" not in row and row["id"] != server.character] if extras else []
     view, game = table.start(kind, extras, candidates)
     h.json(200, view)
-    if not seat(server).open_table(lambda ok: _opened(server, game, ok)) \
-            and (begun := table.begin(game)) is not None:
+    sits = server.spatial.at_table()
+    waits = seat(server).open_table(lambda ok: _opened(server, game, ok))
+    if not sits and server.spatial.at_table():
+        server.end_own_lines()
+        server.live.stop("card_table")
+    if not waits and (begun := table.begin(game)) is not None:
         _stepped(server, begun[0], "start", begun[1])
 
 
@@ -99,8 +103,14 @@ def seat(server, timer=threading.Timer):
         server.card_seat = Seat(lambda data: server.feed.publish("room", data),
                                 lambda attrs: server._trace("cardtable.room", new_trace_id(), attrs=attrs),
                                 lambda: server.avatar["visible"],
-                                hold=lambda held: server.spatial.table(ACTIONS if held else None), timer=timer)
+                                hold=lambda held: _hold(server, held), timer=timer)
     return server.card_seat
+
+
+def _hold(server, held):
+    """At the table she only plays: every other source asks Spatial.at_table()."""
+    server.spatial.table(ACTIONS if held else None)
+    server.stack_view.hold(held)
 
 
 _published = threading.Lock()  # a step's check against server.card_rev and its feed event, one step at a time

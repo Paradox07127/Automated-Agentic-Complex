@@ -275,9 +275,11 @@ class Handler(BaseHTTPRequestHandler, HooksMixin, SessionsMixin, MemoryMixin, Ep
         except ValueError as e:
             return self.json(400, {"error": str(e)})
         failure = route.path == "/context/image" and not any(f in body for f in IMAGE_FIELDS)
-        if route.observes and self.server.screen_paused() and not failure and not (
-                route.path in ("/context/image", "/context/text") and self.server.capture.named(body)):
-            return self.json(200, {"paused": True})
+        paused = self.server.screen_paused()
+        if route.observes and (paused or self.server.spatial.at_table()) and not failure:
+            asked = self.server.capture.asked(body) if route.path in ("/context/image", "/context/text") else None
+            if asked is None or paused and asked != "look_window":
+                return self.json(200, {"paused": True})
         action(*self.path_values, body=body)
 
     def _health(self):

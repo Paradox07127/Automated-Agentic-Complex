@@ -605,6 +605,32 @@ class CaptureServerTest(unittest.TestCase):
         self.assertEqual(stored(), [("窗口里的字",)])
         self.assertEqual(self.server.capture.windows[9]["record"], 1)
 
+    def test_at_the_card_table_a_look_the_user_asks_for_is_read_and_nothing_of_the_screen_is_kept(self):
+        kept, capture = [], self.server.capture
+        capture.on_image = lambda *args, **options: kept.append(args)
+        timeline = open_timeline(self, Path(self.tmp.name) / "timeline.sqlite", capture.blacklist, self.server)
+        window = {"window_id": 9, "app": "Chrome", "bundle_id": "com.google.Chrome", "title": "Docs"}
+        beat = {"idle_s": 0.0, "window": {"front": {**CODE, "title": "secret.py"}, "mouse": None}}
+        with patch.object(self.server.spatial, "at_table", return_value=True):
+            status, answer = self.post("/user/coarse", {"ts": time.time(), **beat})
+            self.assertEqual((status, answer["presence"], answer["paused"]), (200, "present", True))
+            _, asked = self.server.look(window=window, image=False)
+            self.assertEqual(self.post("/context/text", {**window, "text": "窗口里的字", "source": "ax", "request_id": asked["request_id"]}),
+                             (202, {"accepted": True}))
+            self.assertEqual(capture.observation(asked["request_id"])["text"], "窗口里的字")
+            _, asked = self.server.look()
+            self.assertEqual(self.post("/context/image", {"window_id": 2, "png_base64": base64.b64encode(png()).decode(),
+                                                          "request_id": asked["request_id"]})[0], 202)
+            self.assertEqual(capture.picture(asked["request_id"]), (png(), None))
+            _, late = self.server.look(window=window, image=False)
+            _, late_picture = self.server.look()
+        self.assertEqual(self.post("/context/text", {**window, "text": "窗口里的字", "source": "ax", "request_id": late["request_id"]})[0], 202)
+        self.assertEqual(self.post("/context/image", {"window_id": 2, "png_base64": base64.b64encode(png()).decode(),
+                                                      "request_id": late_picture["request_id"]})[0], 202)
+        self.assertEqual((kept, timeline.db.execute("SELECT tree_text FROM timeline").fetchall(), capture.window_text()), ([], [], None))
+        self.assertNotIn("secret.py", json.dumps(self.server.attention.focus() or {}))
+        self.assertFalse(self.post("/user/coarse", {"ts": time.time(), **beat})[1]["paused"])
+
     def test_a_single_read_stays_single_when_text_is_empty_and_a_picture_answers_instead(self):
         self.server.set_avatar(False, "user")
         self.assertEqual(self.post("/say", {"text": "这个按钮做什么", "look_window": CODE})[0], 202)

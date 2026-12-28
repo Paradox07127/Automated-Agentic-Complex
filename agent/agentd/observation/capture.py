@@ -359,11 +359,11 @@ class CaptureManager:
             self._sync_policy()
             return self._blocked(window_id)
 
-    def named(self, body):
-        """Whether body answers the user's own open ask about a window they named, which a pause does not hold back."""
+    def asked(self, body):
+        """Which of LOOKS, the user's own open asks, body answers, or None. A pause does not hold back look_window, which names its window."""
         with self._lock:
             record = self.observations.get(body.get("request_id"))
-            return record is not None and record["_reason"] == "look_window" and record["status"] == "pending"
+            return record["_reason"] if record is not None and record["_reason"] in LOOKS and record["status"] == "pending" else None
 
     def image(self, request_id, window_id, image, url_host=None, keep=True):
         """keep False, during a pause: for the turn that asked, stored nowhere."""

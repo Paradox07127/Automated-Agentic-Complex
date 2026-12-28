@@ -98,6 +98,17 @@ class SignalsTest(unittest.TestCase):
         self.presence = 'away' if away else 'present'
         self.gate.user = lambda: user(presence=self.presence, stage='offstage' if away else 'normal')
 
+    def test_each_session_that_fails_while_she_plays_cards_is_told_after_the_game(self):
+        self.gate.at_table = lambda: True
+        self.failed('A')
+        self.failed('B')
+        self.thoughts.back(HOLD + 7)  # a short absence during the game
+        self.ticks(1000)
+        self.assertEqual(self.posts, [])
+        self.gate.at_table = lambda: False
+        self.ticks(30)
+        self.assertEqual(len(self.posts), 2, self.posts)
+
     def test_after_a_dozen_finished_turns_an_approval_that_waits_is_still_told(self):
         for n in range(12):
             self.hook('UserPromptSubmit', str(n))

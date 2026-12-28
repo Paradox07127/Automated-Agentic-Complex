@@ -73,6 +73,17 @@ class MoodBubbleTests(unittest.TestCase):
         self.bubble.show("ponder")
         self.assertEqual(self.faces(presence("thinking", "r1")), [])
 
+    def test_at_the_card_table_only_the_game_and_her_answers_give_her_a_face(self):
+        shown = []
+        bubble = MoodBubble(lambda event, data: shown.append(data["face"]), lambda: True, at_table=lambda: True)
+        bubble.presence(presence())
+        for state in ("thinking", "running_tool", "done"):
+            bubble.presence(presence(state, "r1"))
+        self.assertEqual(shown, [])
+        bubble.played("smug")
+        bubble.said("greet", None)
+        self.assertEqual(shown, ["grin", "hello"])
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -18,8 +18,8 @@ class MoodBubble:
     """Publishes {"face", "held", "at"} on the feed: a held face stays until the next event, the others go by themselves;
     face None ends a held one."""
 
-    def __init__(self, publish, may, clock=time.time):
-        self._publish, self._may, self._clock = publish, may, clock
+    def __init__(self, publish, may, clock=time.time, at_table=lambda: False):
+        self._publish, self._may, self._clock, self._at_table = publish, may, clock, at_table
         self._lock = threading.Lock()  # _held is of the face that went out last; speech and presence have their own threads
         self._held = False
         self._seen = None  # (run state, body mood, how much waits for the user, the reminders due) of the last presence
@@ -51,6 +51,9 @@ class MoodBubble:
                 if state != "thinking" and self._held:
                     self._held = False
                     self._publish("mood", {"face": None, "held": False, "at": self._clock()})
+        if self._at_table():  # there only the game and her answers move her face
+            return
+        if state != before[0]:
             if role["run_id"] is None or role["run_id"] != self._told[0]:
                 self._told = (role["run_id"], set())
             told = self._told[1]

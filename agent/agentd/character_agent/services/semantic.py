@@ -202,7 +202,7 @@ class SemanticService:
         if automatic and (code := self.away(purpose, item)): raise ValueError(code)
         meter = self.usage
         with self.lock: epoch = self.epoch
-        queued_current = lambda: valid() and epoch == self.epoch and not s.closing
+        queued_current = lambda: valid() and epoch == self.epoch and not s.closing and not (automatic and s.spatial.at_table())
         paused = lambda: purpose == 'memory_extract' and s.feed.publish('memory',{'action':'paused'})
         if meter and (cap := meter.refusal(purpose)):
             paused()
@@ -229,7 +229,7 @@ class SemanticService:
             selected_character=s.character
             if character_id is not None and purpose != 'memory_extract': raise ValueError('invalid_semantic_character')
             cid = character_id or selected_character
-            current = lambda: valid() and epoch == self.epoch and not s.closing \
+            current = lambda: queued_current() \
                 and s.character == selected_character and s.consent.snapshot()[1] == consent
             if not current(): raise ValueError('semantic_cancelled')
             knowledge = knowledge_service or c.knowledge(character_id=cid)

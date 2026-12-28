@@ -56,11 +56,11 @@ class Sources:
         self.rows = {"approvals": [], "questions": [], "work": [], "reminders": []}
 
     def __getattr__(self, name):
-        def read():
+        def read(since=None):
             value = self.rows[name]
             if isinstance(value, Exception):
                 raise value
-            return value
+            return value if since is None else [row for row in value if row["ended_at"] >= since]
         return read
 
     def seen(self, timed_id, revision):
@@ -104,7 +104,72 @@ class StackViewTest(unittest.TestCase):
                 self.assertEqual([c["presentation"]["mode"] for c in view.view()["cards"]], [mode])
                 self.assertEqual(notify(server), {"modes": {**dict.fromkeys(NOTIFY_KEYS, mode), "own": "card"}, "system": True, "hidden": False})
 
-    def test_an_approval_of_her_own_sounds_as_the_users_setting_says_while_she_dances_and_cannot_hand_it_over(self):
+    def test_at_the_card_table_only_what_asks_the_user_shows_and_the_rest_comes_after_it_for_its_time_left(self):
+        self.sources.rows.update(approvals=[approval()], reminders=[reminder()])
+        self.view.refresh()
+        self.view.announce(announce(1))
+        self.view.hold(True)
+        self.view.announce(announce(2, kind="session_failed", level="P1"))
+        self.now += 5
+        self.view.announce(announce(3))
+        self.now += 600
+        self.view.sweep()
+        self.assertEqual(list(self.cards()), ["a1"])
+        self.view.hold(False)
+        self.assertEqual(set(self.cards()), {"a1", "rem-c1-2", "announce-1", "announce-2", "announce-3"})
+        self.now += 31
+        self.view.sweep()
+        self.assertEqual(set(self.cards()), {"a1", "rem-c1-2", "announce-2"})
+
+    def test_work_that_ends_during_a_long_game_shows_after_it_for_its_time_left(self):
+        self.sources.rows["work"] = [ended("before")]
+        self.view.refresh()
+        self.view.hold(True)
+        self.now += 100
+        self.sources.rows["work"] = [ended("during", at=self.now), ended("before")]
+        self.view.refresh()
+        self.now += 100
+        self.view.refresh()
+        self.assertEqual(list(self.cards()), [])
+        self.view.hold(False)
+        self.now += 19
+        self.view.refresh()
+        self.assertEqual(set(self.cards()), {"d-before", "d-during"})
+        self.now += 2
+        self.view.refresh()
+        self.assertEqual(set(self.cards()), {"d-during"})
+        self.now += 10
+        self.view.refresh()
+        self.assertEqual(list(self.cards()), [])
+
+    def test_after_the_card_table_a_card_that_was_up_makes_no_second_sound_and_a_new_one_sounds_as_the_settings_now_say(self):
+        def modes():
+            return {c["id"]: c["presentation"]["mode"] for c in self.view.view()["cards"]}
+        self.settings["modes"]["reminder"] = "sound"
+        self.sources.rows["reminders"] = [reminder()]
+        self.view.refresh()
+        self.view.announce(announce(1, kind="session_failed", level="P1"))
+        self.assertEqual(modes(), {"rem-c1-2": "sound", "announce-1": "sound"})
+        self.view.hold(True)
+        self.now += 5
+        self.view.announce(announce(2, kind="session_failed", level="P1"))
+        self.view.hold(False)
+        self.assertEqual(modes(), {"rem-c1-2": "card", "announce-1": "card", "announce-2": "sound"})
+        self.now += 5
+        self.view.hold(True)
+        self.now += 5
+        self.view.announce(announce(3, kind="session_failed", level="P1"))
+        self.settings["modes"]["error"] = "card"
+        self.view.hold(False)
+        self.assertEqual(set(modes().values()), {"card"})
+        self.view.hold(True)
+        self.now += 5
+        self.view.announce(announce(4, kind="session_failed", level="P1"))
+        self.settings["modes"]["error"] = "silent"
+        self.view.hold(False)
+        self.assertNotIn("announce-4", modes())
+
+    def test_an_approval_of_her_own_sounds_as_the_users_setting_says_while_she_dances_or_plays_cards_and_cannot_hand_it_over(self):
         gate = Gate()
         server = types.SimpleNamespace(gate=gate, privacy_config=None, avatar={"visible": True})
         view = StackView(Feed(), self.sources, lambda: notify(server), self.inbox, clock=lambda: self.now)
@@ -113,10 +178,12 @@ class StackViewTest(unittest.TestCase):
         for dances, saved, gate.dnd, mode in ((False, "sound", False, "card"), (True, "sound", False, "sound"),
                                               (True, "sound", True, "card"), (True, "card", False, "card"), (True, "silent", False, "card")):
             with self.subTest(dances=dances, saved=saved, dnd=gate.dnd):
-                gate.dancing = lambda: dances
-                with patch("api.stack.saved_settings", return_value={**dict.fromkeys(NOTIFY_KEYS.values(), saved), "system_notifications": False}):
-                    view.refresh()
-                    self.assertEqual([c["presentation"]["mode"] for c in view.view()["cards"]], [mode, mode])
+                for name in ("dancing", "at_table"):
+                    setattr(gate, name, lambda: dances)
+                    with patch("api.stack.saved_settings", return_value={**dict.fromkeys(NOTIFY_KEYS.values(), saved), "system_notifications": False}):
+                        view.refresh()
+                        self.assertEqual([c["presentation"]["mode"] for c in view.view()["cards"]], [mode, mode])
+                    setattr(gate, name, lambda: False)
 
     def test_a_card_leaves_at_its_end_and_one_without_an_end_wakes_nothing(self):
         class CountedFeed(Feed):

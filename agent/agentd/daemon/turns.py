@@ -259,15 +259,16 @@ class TurnsMixin:
         Only an ask that names its window is answered while the screen intake is paused."""
         self.sync_privacy()
         paused = self.screen_paused(since=since)
+        once = paused or self.spatial.at_table()
         if window is None and paused:
             status, looked = 409, {"error": "paused", "reason": "paused", "status": "unavailable"}
         elif window is None:
-            status, looked = self.capture.look()
+            status, looked = self.capture.look(one_shot=once)
         else:
             status, looked = self.capture.look(window_id=window["window_id"], mode="image" if image else "text", named=window,
-                                               one_shot=paused)
+                                               one_shot=once)
             if image and looked.get("error") == "vision_off":
-                text_status, text = self.capture.look(window_id=window["window_id"], one_shot=paused)
+                text_status, text = self.capture.look(window_id=window["window_id"], one_shot=once)
                 if text_status == 202:
                     status, looked = text_status, text
         if status != 202:

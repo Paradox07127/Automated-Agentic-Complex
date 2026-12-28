@@ -28,6 +28,8 @@ TABLE = {
     "she is hidden": (({}, False, False, True), CARD, CARD, NO, True, False),
     "the screen is locked": (({"locked": True}, False, False, False), CARD, WAITS, NO, True, False),
     "she dances": (({}, False, False, False), CARD, WAITS, NO, True, False),
+    "she plays cards": (({}, False, False, False), WAITS, WAITS, NO, True, False),
+    "she plays cards in the quiet hours": (({}, True, False, False), CARD, WAITS, NO, False, False),
     "away from the keyboard": (({"idle_s": 600}, False, False, False), SAID, WAITS, NO, True, False),
 }
 
@@ -35,7 +37,7 @@ TABLE = {
 class MomentTest(unittest.TestCase):
     def answer(self, gate, kind, level):
         why = gate.check(kind, level)
-        if gate.moment(level).waits if level == "P1" else why == "user_speaking" and level == "P0":
+        if gate.moment(level).waits if level == "P1" else why in ("user_speaking", "card_table") and level == "P0":
             return WAITS
         return (NO if level == "P2" else CARD) if why else SAID
 
@@ -44,7 +46,7 @@ class MomentTest(unittest.TestCase):
             with self.subTest(name):
                 now, gate = UserNow(clock=lambda: 700.0), Gate(enabled=True)
                 gate.user, gate.dnd, gate.focus = now.snapshot, dnd, focus
-                gate.dancing = lambda: name == "she dances"
+                gate.dancing, gate.at_table = lambda: name == "she dances", lambda: name.startswith("she plays cards")
                 now.set_overrides(hidden=hidden, dnd_until=float("inf") if dnd else None)
                 for ts in range(701):
                     now.coarse({"ts": float(ts), "idle_s": 10.0, **beat})

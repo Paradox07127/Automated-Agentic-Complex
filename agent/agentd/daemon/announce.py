@@ -61,7 +61,8 @@ HEADLINES = {
 
 
 def _look_around(server):
-    if server.summarizer is not None and server.capture is not None and not server.screen_paused():
+    if server.summarizer is not None and server.capture is not None and not server.screen_paused() \
+            and not server.spatial.at_table():
         server.capture.tick(away=server.user_now.snapshot()["presence"] in ABSENT)
 
 
@@ -80,7 +81,7 @@ ROWS = (
     ("thoughts.tick", 1.0, lambda s: s.thoughts and s.thoughts.tick()),
     ("expire", EXPIRE_EVERY, lambda s: s._expire()),
     ("errors.flush", WINDOW_S, lambda s: s.errors.flush()),
-    ("summaries.tick", 1.0, lambda s: s.summarizer and s.summarizer.tick()),
+    ("summaries.tick", 1.0, lambda s: s.summarizer and not s.spatial.at_table() and s.summarizer.tick()),
     ("desk.tick", 1.0, lambda s: s.desk and s.desk.tick()),
     ("motion_package", 1.0, lambda s: s._motion_package_due()),
     ("focus", 1.0, lambda s: s._focus_due()),
@@ -335,7 +336,7 @@ class AnnounceMixin:
         self.feed.publish("conversation", {"action": "settled", "conversation_id": work["conversation_id"]})
 
     def _must_wait(self):
-        """Whether a result waits: she (not only her engine at work) or the user is talking, the user is away or watches a film, she dances, or another character comes."""
+        """Whether a result waits: she (not only her engine at work) or the user is talking, the user is away or watches a film, she dances or plays cards, or another character comes."""
         return self._talking() or self._switching or self.spatial.dancing() or self.gate.moment(RESULT).waits
 
     def _talking(self):
@@ -373,7 +374,7 @@ class AnnounceMixin:
                 self._announce_slots.clear()  # their cards tell them
                 return
             if not self._announce_slots or self._switching or self._streaming_lines or self.speech.busy() \
-                    or self.spatial.dancing() or self.live.active():
+                    or self.spatial.dancing() or self.spatial.at_table() or self.live.active():
                 return
             key, (_, seq, headline, kind, level) = next(iter(self._announce_slots.items()))
             refused = self.gate.check(kind, level)
@@ -400,7 +401,7 @@ class AnnounceMixin:
         later = None  # why a due reminder waits for _say_later
         if level == TIMED and not announcement.get("silent") and self._announces_aloud():
             refused = self.gate.check(kind, level)
-            if refused in (None, "user_speaking"):
+            if refused in (None, "user_speaking", "card_table"):
                 later = refused or ("busy" if self._streaming_lines or self.talks() else None)
         if announcement.get("silent"):
             speak, reason = False, None
@@ -419,13 +420,14 @@ class AnnounceMixin:
                         and self.start_line(f"announce-{item['seq']}", "The focus session ended; its recap was told.",
                                             source="announce", scripted=("focus_done", announcement["headline"])) is not False:
                     return True
-        waits = reason == "user_speaking" and level == RESULT
+        waits = reason in ("user_speaking", "card_table") and level == RESULT
         if not (speak or waits) or not self._announces_aloud():
             if speak and not self.closing:
                 self._text_announcement(item["seq"], announcement["headline"], kind)
             if later is not None:
                 self._later = (*self._later, (item["seq"], announcement["timed_revisions"]))
-            return announcement.get("silent", False) or reason in CARD_TELLS and self.avatar["visible"] and not self.spatial.dancing()
+            return announcement.get("silent", False) or reason in CARD_TELLS and self.avatar["visible"] \
+                and not self.spatial.dancing() and not self.spatial.at_table()
         session_id = announcement.get("session_id")
         if session_id and self.sessions is not None:
             session_id = self.sessions.own_id(session_id)
@@ -440,7 +442,7 @@ class AnnounceMixin:
             self._announce_slots.pop(key, None)
             if self.spatial.dancing():  # it began since
                 return False
-            if waits or self._switching or self._streaming_lines \
+            if waits or self._switching or self._streaming_lines or self.spatial.at_table() \
                     or level != TIMED and (self.speech.busy() or self.live.active()):
                 self._announce_slots[key] = (now, item["seq"], announcement["headline"], kind, level)
             else:
@@ -462,7 +464,7 @@ class AnnounceMixin:
     def _text_announcement(self, seq, headline, kind):
         self._tell_unspoken("announce")
         if kind != "reminder_due" or not self.avatar["visible"] or self.spatial.dancing() \
-                or self.spatial._table is not None or self.registry.front()["current"] != "idle":
+                or self.spatial.at_table() or self.registry.front()["current"] != "idle":
             return
         line_id, generation, trace_id = f"announce-{seq}", self.turn_generation, new_trace_id()
         self._text_line(line_id, generation, trace_id)

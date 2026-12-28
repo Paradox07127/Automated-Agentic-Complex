@@ -126,6 +126,18 @@ class SemanticTests(unittest.TestCase):
         self.during = lambda: self.c.configure({'model': 'another-model'})
         self.assertIsNotNone(self.pipeline.run_once()['episode_id'])
 
+    def test_background_work_waits_for_the_end_of_her_card_game_also_when_it_had_begun(self):
+        self.source(); self.reply=self.findings()
+        table=self.server.spatial.table
+        for sat_down_during in (False,True):
+            with self.subTest(sat_down_during):
+                if sat_down_during: self.during=lambda:table(())
+                else: table(())
+                with self.assertRaisesRegex(ValueError,'semantic_cancelled'): self.pipeline.run_once()
+                self.assertEqual(len(self.sessions),int(sat_down_during))
+                self.during=lambda:None; table(None)
+        self.assertEqual(self.pipeline.run_once()['state'],'committed')
+
     def test_deleted_memory_is_not_recreated_by_automatic_extraction(self):
         text='报告偏好：先给证据，再给结论。';ident=self.server.memory.add(text,'asserted_by_user',kind='preference')
         self.server.memory.delete(ident);self.source();self.pipeline.run_once()

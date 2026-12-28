@@ -301,7 +301,8 @@ class Thoughts:
         self._returns += 1
         returns, now = self._returns, self.clock()
         with self._lock:
-            self._held = {subject: replace(held, expires=min(held.expires, now + BACK_HOLD)) for subject, held in self._held.items()}
+            if not self.gate.at_table():  # else what she holds waits for the end of the game
+                self._held = {subject: replace(held, expires=min(held.expires, now + BACK_HOLD)) for subject, held in self._held.items()}
         if greeted or away_s < AWAY:
             return
         since = now - away_s

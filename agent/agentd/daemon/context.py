@@ -64,6 +64,8 @@ class ContextMixin:
 
     def nudge(self, beat):
         """Tells the shell of a dialog that came to the front, once."""
+        if self.spatial.at_table():
+            return
         window = beat.get("focus_window") or {}
         if window.get("role") != "AXSheet" and window.get("subrole") not in ("AXDialog", "AXSystemDialog"):
             return

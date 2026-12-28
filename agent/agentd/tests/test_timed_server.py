@@ -466,6 +466,19 @@ class TimedServerTest(unittest.TestCase):
                 self.assertEqual([c[2] for c in server.speech.calls], ["日程提醒：喝水"])
                 server.speech = support.FakeRelay()
 
+    def test_a_reminder_due_at_the_card_table_is_said_once_she_has_left(self):
+        server = self.server
+        once, daily = self.due("喝水"), self.server.timed.add("吃药", clock=time.strftime("%H:%M", time.localtime(self.now + 60)))
+        self.now = daily["at"]
+        with mock.patch.object(server.spatial, "at_table", return_value=True):
+            server._timed_due()
+            server._timed_due()
+        self.assertEqual((server.speech.calls, [a["gate"] for a in self.feed("announce")]), ([], ["card_table"]))
+        self.assertEqual({c["id"] for c in server.timed.reminders()} & {once["id"], daily["id"]}, {once["id"], daily["id"]})
+        server._timed_due()
+        self.assertEqual([c[2] for c in server.speech.calls], ["日程提醒：喝水；吃药"])
+        self.assertEqual(server.timed.get(once["id"])["state"], "done")
+
     def test_a_reminder_she_begins_to_say_as_a_dance_begins_is_cut(self):
         server, done, say = self.server, [], self.server._voice_announcement
         hush = threading.Thread(target=server.hush)

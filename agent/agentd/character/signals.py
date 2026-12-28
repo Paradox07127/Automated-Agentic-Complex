@@ -242,7 +242,7 @@ class Signals:
             return session and session.effective_state
 
     def _tell(self, kind, row, turn, *words, subject=None, still=None, published=None):
-        """Told until the session begins another turn; what ended while the user was away waits for the return."""
+        """Told until the session begins another turn; what ended while the user was away or played cards with her waits."""
         key = row['source'], row['session_id']
 
         def same():
@@ -251,7 +251,7 @@ class Signals:
         away = self.presence() in ABSENT
         return self.thoughts.tell(Trigger(kind, subject or (row['display_session'], row['since']), words=_words(*words), ready=True,
                                           session=row['display_session'], ended_away=away and still is None, still=same,
-                                          expires=math.inf if away else self.clock() + HOLD, published=published))
+                                          expires=math.inf if away or self.gate.at_table() else self.clock() + HOLD, published=published))
 
     def _session_name(self, row, now):
         return session_names(self.registry.snapshot(now)['sessions'])[row['display_session']]

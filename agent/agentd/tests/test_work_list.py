@@ -769,7 +769,7 @@ class WorkWordsTest(WorkListCase):
                 self.settled(); until(self, lambda: not self.controller._background_runtimes, HANG)
                 self.assertEqual((self.work(ident)['state'], self.stop(ident)), ('stopped', False))
                 self.assertEqual([event['state'] for event in self.events() if event['id'] == ident][-1], 'stopped')
-                self.assertNotIn(ident, [work['id'] for work in self.server.stack_view._sources.work()])
+                self.assertNotIn(ident, [work['id'] for work in self.server.stack_view._sources.work(0)])
 
     def test_work_is_created_once_for_one_key(self):
         with patch.object(self.controller.jobs, 'start'):

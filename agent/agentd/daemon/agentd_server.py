@@ -168,7 +168,8 @@ class AgentdServer(AnnounceMixin, TimedMixin, TurnsMixin, SpeechControlMixin, Co
         self.stack_view = StackView(self.feed, ServerSources(self), lambda: stack_notify(self), self.inbox)
         self.guide = Guide(self.feed.publish)
         self.presence_feed = PresenceFeed(self)
-        self.mood_bubble = MoodBubble(self.feed.publish, lambda: self.avatar["visible"] and not self.spatial.dancing())
+        self.mood_bubble = MoodBubble(self.feed.publish, lambda: self.avatar["visible"] and not self.spatial.dancing(),
+                                      at_table=lambda: self.spatial.at_table())
         self._announce_slots = {}
         self._ended = {}  # slot key -> clock time its terminal announcement was slotted or voiced
         self._announce_lock = threading.Lock()
@@ -280,6 +281,7 @@ class AgentdServer(AnnounceMixin, TimedMixin, TurnsMixin, SpeechControlMixin, Co
         self.signals = None
         self.gate.user = self.user_now.snapshot
         self.gate.dancing = lambda: self.spatial.dancing()
+        self.gate.at_table = lambda: self.spatial.at_table()
         self.user_now.subscribe(self.user_event)
         self._feedback_lock = threading.Lock()
         self._nudged = deque(maxlen=NUDGED)  # window ids of dialogs told of since the user last spoke

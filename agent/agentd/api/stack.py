@@ -3,7 +3,7 @@ from urllib.parse import unquote
 
 from character_agent.routes.http import snapshot_part
 from character_agent.services.work_list import ended_since
-from daemon.stack_view import DELIVERY_LIFE, Unavailable
+from daemon.stack_view import Unavailable
 from infra import plugins
 from observation.privacy import saved_settings, setting
 
@@ -37,8 +37,8 @@ def notify(server):
     moment = server.gate.moment()
     modes = {kind: saved[key] if saved[key] == "silent" else "card" if not moment.ring
              else "sound" if moment.chime and kind in SPOKEN else saved[key] for kind, key in NOTIFY_KEYS.items()}
-    # a role's own approval or question: she hands it over without a sound, which she cannot in a dance
-    modes["own"] = modes["waiting"] if server.gate.dancing() else "card"
+    # a role's own approval or question: she hands it over without a sound, which she cannot in a dance or at the card table
+    modes["own"] = modes["waiting"] if server.gate.dancing() or server.gate.at_table() else "card"
     return {"modes": modes, "system": saved["system_notifications"], "hidden": not server.avatar["visible"]}
 
 
@@ -63,14 +63,14 @@ class ServerSources:
             raise Unavailable(body.get("error"))
         return body["requests"]
 
-    def work(self):
-        """What ended so lately that it is still news."""
+    def work(self, since):
+        """What ended from then on."""
         if not plugins.on("personal_agent"):
             return None
         controller = self.server.character_agent
         if controller is None or self.server.closing:
             raise Unavailable("character_runtime_unavailable")
-        return ended_since(self.server, self.server.clock() - DELIVERY_LIFE)
+        return ended_since(self.server, since)
 
     def reminders(self):
         if self.server.timed is None or self.server._reminders_off():

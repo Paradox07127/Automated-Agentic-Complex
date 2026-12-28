@@ -107,7 +107,8 @@ class ContextInputMixin:
         window = beat.pop("window", None)
         user_now = self.server.user_now
         user_now.coarse(beat)
-        if window is not None and plugins.on("screen_awareness") and not self.server.screen_paused():
+        unread = self.server.screen_paused() or self.server.spatial.at_table()
+        if window is not None and plugins.on("screen_awareness") and not unread:
             try:
                 self._window_beat({**beat, **window})
             except sqlite3.Error as error:  # a full disk: the shell still hears who is there
@@ -120,7 +121,7 @@ class ContextInputMixin:
                      now["stage"], now["doing"])
         self.json(200, {"presence": now["presence"], "stage": now["stage"], "doing": now["doing"],
                          "absence": now["absence"] and dict(now["absence"]), "revision": now["revision"],
-                         "typing": now["typing"], "paused": self.server.screen_paused()})
+                         "typing": now["typing"], "paused": unread})
 
     def _window_beat(self, beat):
         """The beat's window part, after user_now took the rest."""
@@ -184,9 +185,9 @@ class ContextInputMixin:
         mask = _masks(server)(body.get("app"), body.get("bundle_id"), body.get("url_host"), title)
         if mask is not None:
             body = {**body, "text": mask(body["text"]), "title": title and mask(title)[:TITLE_MAX]}
-        paused, timeline = server.screen_paused(), server.timeline
+        unkept, timeline = server.screen_paused() or server.spatial.at_table(), server.timeline
         counts = server.consent.counts()  # before consent, so a revocation in between drops the text
-        result = server.capture.text(body, one_shot=paused or not plugins.on("screen_awareness"))
+        result = server.capture.text(body, one_shot=unkept or not plugins.on("screen_awareness"))
         if not result.pop("one_shot", False) and timeline is not None and result.get("accepted") and body["text"].strip() \
                 and server.consent.snapshot()[0]["window_text"]:
             server.keep_scope()
@@ -229,7 +230,7 @@ class ContextInputMixin:
         if max(size[1], size[2]) > MAX_IMAGE_EDGE or size[1]*size[2]>64_000_000:
             return self.json(413, {"error": "too_large"})
         self.json(*self.server.capture.image(body["request_id"], body["window_id"], image, body.get("url_host"),
-                                             keep=not self.server.screen_paused()))
+                                             keep=not (self.server.screen_paused() or self.server.spatial.at_table())))
 
     def _attention_summary(self):
         if self.server.attention is None:

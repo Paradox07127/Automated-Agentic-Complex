@@ -181,7 +181,7 @@ class WorkLogService:
             self.log.expire_days(summary_cutoff(now, self.controller.retention()))
             if self.held_generation != self.log.generation:
                 self.held, self.failed, self.refreshed, self.held_generation = {}, {}, (None, 0), self.log.generation
-            if self.server.screen_paused() or self.server.character is None:
+            if self.server.screen_paused() or self.server.spatial.at_table() or self.server.character is None:
                 return
             if not self.server.memory.paused():
                 self._sessions_tick(now)

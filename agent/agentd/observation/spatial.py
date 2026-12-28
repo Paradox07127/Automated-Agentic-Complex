@@ -1026,6 +1026,9 @@ class Spatial:
     def dancing(self):
         return self.body_state.user_dances
 
+    def at_table(self):
+        return self._table is not None
+
     def table(self, actions):
         """The card table's seat holds her body (play/seat.py). actions: its performs' action ids, None at its close."""
         with self._lock:

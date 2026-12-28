@@ -1,15 +1,18 @@
 """The user's own play holds her body until it ends or its renderer is gone; no line of hers starts and no announcement plays
-during a dance."""
+during a dance. At the card table she only plays and answers the user, whichever way it ends."""
 import threading
 import unittest
 import unittest.mock
 
 import support
 
+from api import play as play_api  # noqa: E402
 from character.interactions import PRESETS  # noqa: E402
 from daemon.line import Line  # noqa: E402
 from motion.chooser import MotionChooser  # noqa: E402
 from support import FakeMouth, FakeRelay  # noqa: E402
+from play.table import Table  # noqa: E402
+from test_play_director import Timers, start  # noqa: E402
 from test_server import FeedServerCase  # noqa: E402
 from test_spatial import BODY, PACK, SpatialCase  # noqa: E402
 
@@ -219,3 +222,97 @@ class DanceLineTest(FeedServerCase):
         rest.set()
         self.assertTrue(support.wait_for(lambda: not self.server._live_lines, timeout=support.HANG))
         self.assertEqual(self.spoken(), ["第一句说到这里。"])
+
+
+class CardTableTest(FeedServerCase):
+    request = support.request
+    say = DanceLineTest.say
+    spoken = DanceLineTest.spoken
+    answered = DanceLineTest.answered
+
+    def setUp(self):
+        super().setUp()
+        self.server.speech = FakeRelay()
+        self.server.mouth = FakeMouth(["嗯。"])
+        self.server.voice = unittest.mock.Mock(voiced=lambda: True)
+        self.server.gate.set_interaction(True, PRESETS["balanced"])
+        self.server.card_table = Table(timer=Timers())
+        self.beats, self.opens = Timers(), Timers()
+        play_api.director(self.server, timer=self.beats)
+        play_api.seat(self.server, timer=self.opens)
+
+    def leave(self):
+        self.assertEqual(self.request("POST", "/play/blackjack/leave")[0], 200)
+
+    def result(self):
+        self.server.announce({"ts": 1.0, "level": "P1", "kind": "session_failed", "headline": "任务完成了",
+                              "project": "/repo", "session_id": None, "detail": None})
+
+    def test_she_says_nothing_of_her_own_there_and_tells_the_results_once_she_has_left(self):
+        start(self.server)
+        self.assertEqual(self.server.gate.admit("comment"), (False, "card_table"))
+        self.result()
+        self.server._announce_due()
+        self.assertEqual(self.spoken(), [])
+        self.leave()
+        self.server._announce_due()
+        self.assertEqual((self.spoken(), self.server.gate.admit("comment")), (["任务完成了"], (True, None)))
+
+    def test_what_she_was_saying_of_her_own_and_the_collaboration_end_as_she_sits_down(self):
+        self.result()
+        self.server.live = unittest.mock.Mock(active=lambda: False)
+        words = threading.Event()
+        self.addCleanup(words.set)
+        self.server.mouth.stream = lambda *_, **__: iter([words.wait(support.HANG) and "想到一件事。"])
+        self.assertTrue(self.server.claim_line("p-1", "（主动搭话）"))
+        start(self.server)
+        self.assertIn(("cancel", "client_cancel", True), self.server.speech.calls)
+        self.server.live.stop.assert_called_once_with("card_table")
+        words.set()
+        self.assertTrue(support.wait_for(lambda: not self.server._live_lines, timeout=support.HANG))
+        self.assertEqual(self.spoken(), ["任务完成了"])
+
+    def test_the_user_is_answered_aloud_there_and_her_face_and_eyes_still_play(self):
+        start(self.server)
+        self.beats.run()
+        self.assertEqual((self.answered("你好"), self.spoken()), ("嗯。", ["嗯。"]))
+        shown = {i.get("event") for i in self.server.registry.intents_since(0)}
+        self.assertLessEqual({"expression", "gaze", "cards"}, shown)
+
+    def test_nothing_looks_at_the_screen_or_asks_a_model_by_itself_until_she_has_left(self):
+        server = self.server
+        server.summarizer, server.capture = unittest.mock.Mock(), unittest.mock.Mock(asked=lambda body: body["request_id"])
+        text = {"window_id": 2, "app": "Code", "bundle_id": "x", "title": "a", "text": "字", "source": "ax"}
+
+        def beat():
+            server.summarizer.reset_mock(), server.capture.reset_mock()
+            server._beat(0.0, {})
+            return server.summarizer.tick.called, server.capture.tick.called
+        start(server)
+        self.assertEqual(beat(), (False, False))
+        self.assertEqual(self.request("POST", "/context/timeline", {"records": [{}]}), (200, {"paused": True}))
+        for reason, dropped in ((None, True), ("look", False)):
+            server.capture.asked = lambda body: reason
+            server.capture.text.return_value = {"accepted": True}
+            status, answer = self.request("POST", "/context/text", text)
+            self.assertEqual((status, answer, server.capture.text.called), (200, {"paused": True}, False) if dropped else (202, {"accepted": True}, True))
+        self.leave()
+        self.assertEqual(beat(), (True, True))
+
+    def test_every_way_off_the_table_ends_it(self):
+        ways = {"left": self.leave, "plug-in off": lambda: self.server.on_switch["card_game"](False),
+                "hidden": lambda: self.server.set_avatar(False, "user"),
+                "the user is gone": lambda: self.server.card_table.away(self.server.card_table.game),
+                "never opened": self.opens.run}
+        for name, way in ways.items():
+            with self.subTest(name):
+                self.server.set_avatar(True, "user")
+                if name == "never opened":
+                    support.fetch(self.server, "POST", "/play/table")
+                else:
+                    start(self.server)
+                self.assertTrue(self.server.gate.at_table())
+                self.assertIsNotNone(self.server.stack_view._held)
+                way()
+                self.assertFalse(self.server.gate.at_table())
+                self.assertIsNone(self.server.stack_view._held)

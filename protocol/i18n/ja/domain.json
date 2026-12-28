@@ -390,7 +390,8 @@
       "engine_back": "AIエンジンがまた使えるようになる",
       "focus_ends": "集中が終わる",
       "dnd_ends": "サイレントが終わる",
-      "dance_ends": "オペレーターが踊り終わる"
+      "dance_ends": "オペレーターが踊り終わる",
+      "table_ends": "オペレーターがカードの席を離れる"
     }
   },
   "pending": {

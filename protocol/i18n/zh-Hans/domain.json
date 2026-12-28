@@ -390,7 +390,8 @@
       "engine_back": "AI 引擎恢复可用",
       "focus_ends": "专注结束",
       "dnd_ends": "免打扰结束",
-      "dance_ends": "{{ta}}跳完舞"
+      "dance_ends": "{{ta}}跳完舞",
+      "table_ends": "{{ta}}离开牌桌"
     }
   },
   "pending": {

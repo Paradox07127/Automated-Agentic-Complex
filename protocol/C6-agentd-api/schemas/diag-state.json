@@ -190,6 +190,7 @@
             "enum": [
               "dnd",
               "dancing",
+              "card_table",
               "meeting",
               "offstage",
               "quiet",

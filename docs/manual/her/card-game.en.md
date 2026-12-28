@@ -133,6 +133,10 @@ When she buys certain blessings that raise the point cap, she makes a passing re
 > [!NOTE]
 > The game is worked out on your computer and is not sent anywhere. Only that remark is written by the model you chose, which uses a little of your quota; the model only knows she bought that kind of thing. Without a model, or while she is muted, in Do Not Disturb, or you are in a meeting, she says nothing.
 
+## Other things wait while she plays
+
+From sitting down to leaving the table, she only plays: she does not speak up or look at the screen, and a live collaboration ends. Results, reminders and news of coding sessions are told once she has left. Approvals and her questions still show. She still answers when you talk to her, and still watches your mouse.
+
 ## Leave or play again
 
 - To leave in the middle, click **Leave** at the top left and confirm once more.

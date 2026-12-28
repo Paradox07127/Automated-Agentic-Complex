@@ -11,6 +11,7 @@ BRIEF_LIFE = 30.0
 DELIVERY_LIFE = 30.0  # from the end of the work: an older one is no news
 NOTES_KEEP = 512
 SAFETY_READ = 30.0  # seconds between full reads without an event
+ASKS = ("approvals", "questions")  # what waits for the user's word
 STACK_EVENTS = ("approval", "work", "agent_interaction", "timed")
 
 
@@ -42,6 +43,7 @@ class StackView:
         self._note_runs = {}
         self._away = set()
         self._unposted = set()
+        self._held = None  # clock time since when she plays cards
         self._last = self._view()
 
     def refresh(self):
@@ -50,7 +52,7 @@ class StackView:
             for read, sync in (("approvals", self._sync_approvals), ("questions", self._sync_questions),
                                ("work", self._sync_deliveries), ("reminders", self._sync_reminders)):
                 try:
-                    rows = getattr(self._sources, read)()
+                    rows = getattr(self._sources, read)(*([self._news_from(now)] if read == "work" else []))
                 except Unavailable:
                     continue
                 except Exception:
@@ -71,12 +73,16 @@ class StackView:
             {"card": {"id": q["request_id"], "kind": "question", "request": q}, "key": q["revision"],
              "at": ms(q["created_at"]), "run_id": q["run_id"]} for q in rows])
 
+    def _news_from(self, now):
+        """The end of the oldest work whose card may still show: what ended before the card table or during it has its time after it."""
+        return min([self._held or now, *(e["at"] / 1000 for e in self._entries.values() if e["part"] == "deliveries")]) - DELIVERY_LIFE
+
     def _sync_deliveries(self, rows, now):
         self._let_go("d-", {f"d-{row['run_id']}" for row in rows})
         fresh = []
         for row in rows:
             ident, until = f"d-{row['run_id']}", row["ended_at"] + DELIVERY_LIFE
-            if row["withdrawn"] or until <= now or ident in self._away:
+            if row["withdrawn"] or until <= (self._held or now) and ident not in self._entries or ident in self._away:
                 continue
             title, task = row["title"], f"{row['kind']}:{row['id']}"
             level = "error" if row["state"] == "failed" else "done"
@@ -175,7 +181,7 @@ class StackView:
             until = now + BRIEF_LIFE
         if kind != "error" and a.get("detail") is not None:
             card["body"] = a["detail"]
-        self._entries[ident] = {"card": card, "part": "announce", "at": ms(now), "until": until, "mode": mode, "collapsed": False}
+        self._entries[ident] = {"card": card, "part": "announce", "at": ms(now), "until": until, "level": kind, "mode": mode, "collapsed": False}
         if noted:
             self._entries[ident]["note"] = _note(kind, redact(a["headline"], contacts=False)[0], a.get("session_id"), **task)
 
@@ -227,15 +233,38 @@ class StackView:
             and (e["part"] == "announce" or self._notify()["system"])
 
     def _mode(self, e):
-        if e["part"] == "announce":
-            return e["mode"]
-        mode = self._notify()["modes"].get(e.get("level", "own"), "silent")
-        return "card" if mode == "silent" and not self._noted(e) else mode
+        mode = e["mode"] if e["part"] == "announce" else self._notify()["modes"].get(e.get("level", "own"), "silent")
+        return "card" if mode == "sound" and e.get("rung") or mode == "silent" and not self._noted(e) else mode
+
+    def hold(self, on):
+        """While she plays cards only what waits for the user's word shows; the rest comes after them for the time it had left."""
+        with self._lock:
+            now = self._clock()
+            if on:
+                self._held = now
+                for e in self._entries.values():
+                    if e["part"] not in ASKS:
+                        e["rung"] = True  # the shell takes a card that comes back for a new one
+            else:
+                modes = self._notify()["modes"]
+                for ident, e in list(self._entries.items()):
+                    if e["part"] == "announce" and not e.get("rung") and e["level"] != "external":
+                        e["mode"] = modes[e["level"]]
+                        if e["mode"] == "silent":
+                            del self._entries[ident]
+                    if e.get("until") is not None:
+                        e["until"] += now - max(self._held, e["at"] / 1000)
+                self._held = None
+            self._changed()
+
+    def _ends(self):
+        """{id: the time its card goes by itself}"""
+        return {} if self._held is not None else {i: e["until"] for i, e in self._entries.items() if e.get("until") is not None}
 
     def sweep(self):
         with self._lock:
             now = self._clock()
-            for ident in [i for i, e in self._entries.items() if e.get("until") is not None and e["until"] <= now]:
+            for ident in [i for i, until in self._ends().items() if until <= now]:
                 del self._entries[ident]
             self._changed()
 
@@ -244,7 +273,7 @@ class StackView:
             return {**self._view(), "now": ms(self._clock())}
 
     def _view(self):
-        return {"cards": [self._render(e) for e in self._entries.values()], "notes": list(self._notes)}
+        return {"cards": [self._render(e) for e in self._entries.values() if self._held is None or e["part"] in ASKS], "notes": list(self._notes)}
 
     def _render(self, e):
         noted = self._noted(e)
@@ -264,7 +293,7 @@ class StackView:
         self.refresh()
         while True:
             with self._lock:  # an end set after this comes with a stack event, which ends the wait
-                due = min([last + SAFETY_READ, *(e["until"] for e in self._entries.values() if e.get("until") is not None)])
+                due = min([last + SAFETY_READ, *self._ends().values()])
             self._feed.wait(seq, max(0, due - self._clock()))
             if stopped.is_set():
                 return

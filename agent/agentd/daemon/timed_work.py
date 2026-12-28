@@ -31,8 +31,9 @@ class TimedMixin:
         if self.timed.next_due() > self.timed.clock():
             return
         controller = self.character_agent
-        # With its plug-in on, work waits for the program that does it.
-        items, missed, work = self.timed.due(not plugins.on("personal_agent") or controller.jobs is not None and not self.jobs_held)
+        # With its plug-in on, work waits for the program that does it, and for the end of her card game.
+        items, missed, work = self.timed.due(not plugins.on("personal_agent") or controller.jobs is not None and not self.jobs_held
+                                              and not self.spatial.at_table())
         words = self._headlines()
         for item in missed:
             self._announce_reminders("reminder_missed", RESULT, words["missed_time"].format(
@@ -47,7 +48,8 @@ class TimedMixin:
                 self.focus.count("reminders", len(items))
             for item in items:
                 if delivered or repeats(item):
-                    self.timed.told(item, pending=not delivered and (not self.avatar["visible"] or self.spatial.dancing()))
+                    self.timed.told(item, pending=not delivered and (not self.avatar["visible"] or self.spatial.dancing()
+                                                                                or self.spatial.at_table()))
         for item in work:
             with FAILURES("run_timed"), suppress(ValueError):  # its entry keeps why
                 self.run_timed(item)
@@ -62,7 +64,7 @@ class TimedMixin:
         if self.spatial.dancing():
             self._later = ()  # their cards tell them
             return
-        if self.gate.check("reminder_due", TIMED) == "user_speaking" or self._streaming_lines or self.talks():
+        if self.gate.check("reminder_due", TIMED) in ("user_speaking", "card_table") or self._streaming_lines or self.talks():
             return
         later, self._later = self._later, ()
         revisions = {ident: revision for _, due in later for ident, revision in due.items()}

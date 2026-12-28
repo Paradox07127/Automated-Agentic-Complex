@@ -84,7 +84,7 @@ class TimedWorkTests(unittest.TestCase):
         kept = self.timed.get(item['id'])
         self.assertEqual((kept['state'], kept['at'], kept['last_error']), ('on', item['at'] + 86400, 'plugin_off'))
 
-    def test_work_waits_for_the_program_that_does_it_and_reminders_do_not(self):
+    def test_work_waits_for_the_program_that_does_it_or_the_end_of_her_card_game_and_reminders_do_not(self):
         self.timed.add(**{**WORK, 'clock': '12:01'})
         self.timed.add('喝水', at=self.now + 60)
         self.now += 60
@@ -93,6 +93,9 @@ class TimedWorkTests(unittest.TestCase):
         self.controller.submit_job.assert_not_called()
         self.assertEqual([i['data']['kind'] for i in self.server.feed.since(0) if i['event'] == 'announce'], ['reminder_due'])
         self.controller.jobs = jobs
+        with patch.object(self.server.spatial, 'at_table', return_value=True):
+            self.server._timed_due()
+        self.controller.submit_job.assert_not_called()
         self.server._timed_due()
         self.controller.submit_job.assert_called_once()
 

@@ -83,7 +83,7 @@ class WorkLogCase(unittest.TestCase):
                                           "background_screenshots"), True)
         self.server = NS(memory=memory, character="aster", usage=UsageMeter(self.db, clock=lambda: self.now),
                          models=None, attention=None, runs=self.runs, timeline=None, episodes=Episodes(self.db),
-                         spatial=NS(stage=lambda: "normal"), feed=NS(publish=lambda name, data: self.told.append((name, data))),
+                         spatial=NS(stage=lambda: "normal", at_table=lambda: False), feed=NS(publish=lambda name, data: self.told.append((name, data))),
                          coding=self.obs.log, closing=False, external_session_activity_allowed=lambda: self.permissions["agent_sessions"],
                          consent=NS(snapshot=lambda: (self.permissions, 0), revoked=set()),
                          kept_allowed=lambda requires: all(self.permissions.get(kind) for kind in requires),
