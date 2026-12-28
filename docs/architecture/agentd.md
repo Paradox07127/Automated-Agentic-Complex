@@ -308,7 +308,7 @@ curl -N -H "Authorization: Bearer $UI" http://127.0.0.1:48800/events
 
 - **来源**：摸头、捏脸、拖动（`POST /interaction/record`），点她（`POST /interaction/tap`，点头算摸头，点脸颊算捏脸，点别处算一句闲聊），送礼，会话和任务的结果，打完一局牌，用户离开后回来。`mood.EVENTS` 是每种事的分量，其中对话类的几种还没有来源。渲染器和点击在 2 秒内报的同一种触碰只算一次；同一次结束由 hook、`session_failed` 通知和任务事件各报一次时，`Behavior.event` 按那一轮只算一次。服务连不上、限流、额度用完、没登录（`transport.UNSERVED`）不改变心情，但她仍有当场的反应；取消和重启打断的任务不算结果。
 - **回到平时**：读取时按过去的时间衰减，没有定时器。愉悦的半衰期高于平时 40 分钟、低于平时 32 分钟，活跃 20 分钟。同一种事重复发生，每次的分量变小；单独一件事到不了 `happy` 或 `low`。活跃另有 150–240 分钟一轮的缓慢起伏。
-- **心情词**：愉悦的 `low`、`down`、`pleased`、`happy` 优先，都不是时看活跃的 `lively`、`lazy`，其余是 `normal`。词随行为 tick 发到 C1 的 `mood` 和桌面状态的 `body.mood`，只换表情，不打断正在播的动作。
+- **心情词**：愉悦的 `low`、`down`、`pleased`、`happy` 优先，都不是时看活跃的 `lively`、`lazy`，其余是 `normal`。词随行为 tick 发到 C1 的 `mood` 和桌面状态的 `body.mood`，它换她的表情，不打断正在播的动作；例行活动挑下一个时，`routine.LEAN` 按它给各活动的分数乘一个 0.65–1.45 的系数，能选的活动不变。
 - **`mood.changed`**：词变化时记进 `trace_events`，只有前后两个词、两个数和大类（`touch`、`talk`、`task`、`play`、`return`，随时间变回来时为空），不记具体是哪件事。
 - 她隐藏时什么都不收，也不更新；切换角色时各记各的。清除对话或记忆后回到平时。
 

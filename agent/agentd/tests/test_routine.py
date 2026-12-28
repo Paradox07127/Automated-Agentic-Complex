@@ -1,4 +1,4 @@
-"""Her own day: the no-interrupt zone."""
+"""Her own day: the no-interrupt zone, and what her mood does to it."""
 from pathlib import Path
 import random
 import sys
@@ -49,6 +49,29 @@ class ClockTest(unittest.TestCase):
                     urges.add(r.urge(False))
                 self.assertEqual("yawn" in urges, yawns)
                 self.assertEqual(routine.sleep_cause(start, routine.SLEEP_AFTER_TIRED), "absence" if asleep else None)
+
+
+MOODS = ("low", "down", "normal", "pleased", "happy", "delighted", "lively", "lazy")
+
+
+class MoodTest(unittest.TestCase):
+    def test_her_mood_leans_the_odds_and_never_takes_an_activity_away(self):
+        rng, r, leant = random.Random(5), Routine(), {mood: set() for mood in MOODS}
+        kinds = {act.kind for act in routine.ACTS.values()}
+        for _ in range(3000):
+            now = support.local(19, rng.randrange(24))
+            r.needs = {need: rng.random() for need in r.needs}
+            r.share = rng.random()
+            r._recent.clear()
+            r._recent.extend(rng.choices(list(routine.ACTS), k=rng.randrange(routine.RECENT + 1)))
+            context = {"activity": rng.choice((None, "other", *routine.MATCH)),
+                       **{name: rng.random() < .5 for name in ("working", "seated", "present", "failed", "guard", "music")}}
+            usual = r._scores(now, kinds, {**context, "mood": "normal"})
+            for mood in MOODS:
+                scores = r._scores(now, kinds, {**context, "mood": mood})
+                self.assertEqual(set(scores), set(usual), (mood, context))
+                leant[mood] |= {name for name in scores if scores[name] != usual[name]}
+        self.assertEqual({mood for mood, names in leant.items() if not names}, {"normal"})
 
 
 class DayTest(unittest.TestCase):

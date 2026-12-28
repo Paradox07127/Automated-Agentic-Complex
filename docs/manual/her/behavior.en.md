@@ -66,7 +66,7 @@ She is lively in the day and sleepy late at night: she yawns, sits more and walk
 
 ## Her mood
 
-A pat on the head, a gift, a finished card game, your return after a while away or a finished task all lift her mood a little. A failed task makes her a little down, and two in a short time make her sad.
+A pat on the head, a gift, a finished card game, your return after a while away or a finished task all lift her mood a little. A failed task makes her a little down, and two in a short time make her sad. Her mood also has a small say in what she does next: when she is lively she walks and stretches more, and when she is sad she sits and drinks tea more.
 
 What one event does wears off in about an hour, and she goes back to her usual self on her own. To cheer her up sooner, pat her head or give her a gift. She is never sad because you do not answer or close a bubble, and she does not talk to you less when she is down.
 

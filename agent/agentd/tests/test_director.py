@@ -500,6 +500,14 @@ class MoodChangeTest(DirectedCase):
         self.assertIn("wave", clips)
         self.assertNotIn("nod", clips)
 
+    def test_her_routine_is_told_the_mood_she_is_in(self):
+        self.directed()
+        for _ in range(2):
+            self.mood.felt("failed")
+        with unittest.mock.patch.object(self.routine, "choose", return_value=None) as choose:
+            self.step()
+        self.assertEqual(choose.call_args.args[2]["mood"], "low")
+
 
 class FullscreenTest(DirectedCase):
     def test_a_fullscreen_video_keeps_her_at_the_edge_but_not_frozen_in_one_pose(self):

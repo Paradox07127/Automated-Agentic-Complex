@@ -75,7 +75,8 @@ class MoodTest(unittest.TestCase):
                 self.start(rng)
                 for event in events:
                     self.feel(event)
-                    pleasure, activity = self.mood.levels()
+                    state = self.mood._states[self.shown]
+                    pleasure, activity = state.x, state.activity()
                     self.assertTrue(-DOWN < pleasure < UP and abs(activity) < .7, (pleasure, activity))
                 self.now += 6 * 3600
                 self.assertEqual(self.mood.word(), "normal")
@@ -121,7 +122,7 @@ class MoodTest(unittest.TestCase):
 
     def test_a_clock_set_back_does_not_make_it_grow(self):
         self.feel((600, "failed"), (0, "drag"))
-        self.assertLess(abs(self.mood.levels()[0]), .11)
+        self.assertLess(abs(self.mood._states[self.shown].x), .11)
 
 
 class MoodSourcesTest(test_server.FeedServerCase):

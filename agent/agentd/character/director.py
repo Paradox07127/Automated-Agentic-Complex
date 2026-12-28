@@ -1143,7 +1143,8 @@ class Director:
         choices = self._choices(s, now)
         picked = self.routine.choose(now, [kind for kind, found in choices.items() if found],
                                      {"activity": s.get("activity"), "working": working, "seated": seated,
-                                      "present": present, "failed": s["failed"], "guard": self.port.offers("guard"), "music": s.get("music")})
+                                      "present": present, "failed": s["failed"], "guard": self.port.offers("guard"), "music": s.get("music"),
+                                      "mood": self.behavior.mood() if self.behavior else "normal"})
         if picked is None:
             self._waiting = moment, None
             return

@@ -64,6 +64,15 @@ MATCH = {"reading": {"read": 2.0, "quiet_sit": 1.3, "observe": 1.2},
 FAILED = {"observe": 1.8, "guard": 1.5}  # a command failed in what the user looks at
 MUSIC = {"tea": 1.5, "stretch": 1.4, "quiet_sit": 1.3}
 WORKING = {"quiet_sit": 1.4, "read": 1.2, "observe": 1.2, "guard": 1.3}
+HAPPY = {"tea": 1.05, "quiet_sit": 0.9, "window_top": 1.1, "stretch": 1.15, "walk": 1.15, "observe": 1.15}
+LEAN = {"happy": HAPPY, "delighted": HAPPY,  # her mood -> what it makes of an activity's score
+        "pleased": {"quiet_sit": 0.95, "window_top": 1.05, "stretch": 1.05, "walk": 1.05, "observe": 1.05},
+        "lively": {"tea": 0.9, "read": 0.9, "quiet_sit": 0.75, "window_top": 1.2, "stretch": 1.4, "walk": 1.45, "observe": 1.3,
+                   "guard": 1.05},
+        "lazy": {"tea": 1.2, "read": 1.05, "quiet_sit": 1.4, "window_top": 0.9, "stretch": 0.9, "walk": 0.75, "observe": 0.9},
+        "down": {"tea": 1.15, "read": 1.05, "quiet_sit": 1.2, "walk": 0.9},
+        "low": {"tea": 1.35, "read": 1.15, "quiet_sit": 1.45, "stretch": 1.1, "walk": 0.75}}
+LEAN_LEAST, LEAN_MOST = 0.65, 1.45
 TREAT_FOR = 900.0  # seconds a celebration's tea break stays on offer
 BUSY = ACCOMPANY
 NO_INTERRUPT = ("meeting", "fullscreen", "typing")
@@ -294,6 +303,7 @@ class Routine:
         guard = context["guard"] and context["present"] and context["activity"] != "away" and not context["seated"]
         sit_factor = max(0.15, min(3.0, 1.0 + SHARE_GAIN * (SIT_TARGET - self.share)))
         follow = FOLLOW.get(self._recent[-1], {}) if self._recent else {}
+        lean = LEAN.get(context["mood"], {})
         scores = {}
         for name, act in ACTS.items():
             if act.kind not in kinds or not self.wants(name) or name == "guard" and not guard:
@@ -310,6 +320,6 @@ class Routine:
                 score *= sit_factor
             score *= follow.get(name, 1.0)
             score -= REPEAT_PENALTY * self._recent.count(name)
-            if score > 0:
-                scores[name] = score
+            if score > 0:  # her mood comes after what decides whether she can do it at all
+                scores[name] = score * max(LEAN_LEAST, min(LEAN_MOST, lean.get(name, 1.0)))
         return scores

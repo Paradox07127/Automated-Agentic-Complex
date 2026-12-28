@@ -127,12 +127,6 @@ class Mood:
         self._tell([change])
         return word
 
-    def levels(self):
-        """(pleasure, activity) as distances from the usual; (0, 0) while none is shown."""
-        with self._lock:
-            state = self._now()
-            return (0.0, 0.0) if state is None else (state.x, state.activity())
-
     def reset(self, character=None):
         """Back to usual, for character or, without one, for each; her word follows when it is next read."""
         with self._lock:
