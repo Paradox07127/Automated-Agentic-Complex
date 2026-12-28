@@ -233,11 +233,12 @@ class PmxImport(unittest.TestCase):
         self.assertEqual(painted('T_actor_box_face_01_D.png'), CLOTH); self.assertNotEqual(painted('face.png'), CLOTH)
 
     def test_cloth_of_the_base_is_lent_by_the_texture_it_is_painted_with(self):
-        """The lent material keeps what the model has no picture of; the colour stays the model's."""
+        """The lent material keeps what the model has no picture of; the colour stays the model's, its alpha is the base's, bottom row first: the
+        material reads it as a mask, which files for MMD fill."""
         P = (200, 30, 90); figure = Figure(); figure.textures = ['T_actor_box_cloth_02_D.png']
         for name, rgb in (('T_actor_box_cloth_02_D.png', CLOTH), ('T_actor_box_cloth_02_P.png', P)):(self.folder/name).write_bytes(png(rgb))
         def draw(number, painted, queue=2000, count=3, *maps):
-            resources = [dict(names=['_BaseMap'], texture=dict(name=painted)), *(dict(names=[m]) for m in maps)]
+            resources = [dict(names=['_BaseMap'], file=painted, texture=dict(name=painted, width=1, height=2, rd_format_name='R8G8B8A8_SRGB', mips=[dict(offset=0, size=8)])), *(dict(names=[m]) for m in maps)]
             return dict(mesh=f'S_actor_box_cloth_{number}', material=f'M_{number}', pass_name='ForwardLit', queue=queue, index_count=count, resources=resources, native_state=dict(fields=dict(culling=2*(number == '03'))))
         one, two = 'T_actor_box_cloth_01_D', 'T_actor_box_cloth_02_D'
         source = dict(draws=[draw('01', one, 2000, 9), draw('02', two), draw('03', two, 2000, 6), draw('04', two, 2450), draw('05', two, 3000)])
@@ -248,8 +249,9 @@ class PmxImport(unittest.TestCase):
         def cloth(*args):
             model = pmx.read(self.opened('box.pmx', figure.bytes()), 'box.pmx'); decisions = parts.decide(model)
             self.assertTrue(kit.lends(source, model, decisions)); self.assertFalse(kit.lends(dict(draws=source['draws'][:1]), model, decisions))
-            part = next(p for p in kit.parts(model, decisions, **dict(args)) if p.kind == 'cloth'); return part.lent, {slot: tuple(np.frombuffer(t.data, np.uint8)[:3]) for slot, t in part.textures.items()}
-        self.assertEqual(cloth(('source', source)), (('S_actor_box_cloth_03', False), {'_BaseMap': CLOTH, '_MetallicGlossMap': P}))
+            part = next(p for p in kit.parts(model, decisions, **dict(args)) if p.kind == 'cloth'); return part.lent, {slot: tuple(np.frombuffer(t.data, np.uint8)[[0, 1, 2, 3, -1]].tolist()) for slot, t in part.textures.items()}
+        def read(r):return bytes((9, 9, 9, 40, 9, 9, 9, 200))
+        self.assertEqual(cloth(('source', source), ('read', read)), (('S_actor_box_cloth_03', False), {'_BaseMap': (*CLOTH, 40, 120), '_MetallicGlossMap': (*P, 255, 255)}))
         mesh, slots = cloth(); self.assertIsNone(mesh); self.assertIn('_EmissionMap', slots)
 
     def test_a_zip_in_an_old_encoding_finds_its_textures(self):

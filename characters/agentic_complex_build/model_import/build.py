@@ -306,7 +306,7 @@ def write(base, model, character, name, card, out, version='1.0.0', lore=None, v
         index = {n['path']: n['index'] for n in work.rig['nodes']}
         need(not any('/model_' in p for p in index), 'unsupported_base:imported')
         ids = {n['source_id']: n['index'] for n in work.rig['nodes'] if n.get('source_id')}; face_nodes = [ids[b['source_transform_id']] for b in work.palette['face_base']]
-        fit = skeleton.Fit(work.rig['nodes'], {s: index[p] for s, p in slots.items()}, model, face_nodes); chosen = kit.parts(model, decisions, shade.Shade(model, fit, decisions), work.source if materials else None)
+        fit = skeleton.Fit(work.rig['nodes'], {s: index[p] for s, p in slots.items()}, model, face_nodes); chosen = kit.parts(model, decisions, shade.Shade(model, fit, decisions), work.source if materials else None, work.read_blob)
         own = fit.rest[len(fit.nodes):]; work.rig = dict(work.rig, nodes=fit.nodes+own); work.rig_ids.update(n['source_id'] for n in own)
         # The face pose the player starts every frame from; face.fit has the last word on it.
         by_id = {n['source_id']: n['index'] for n in fit.nodes if n.get('source_id')}

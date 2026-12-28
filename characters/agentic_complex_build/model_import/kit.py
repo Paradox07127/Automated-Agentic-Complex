@@ -11,6 +11,7 @@ import re
 import numpy as np
 
 from ..outfit_compose import TextureBlob
+from ..texture_mips import decode_level
 from . import cutout
 from .images import library, resized, stored
 from .parts import KINDS, LIGHT, areas, base_color, linear, paleness, sampled, settled, share, shone, skin_likeness, srgb
@@ -85,6 +86,13 @@ def painted(source, kind, name):
     found = [d for d in source['draws'] if d['pass_name'] == 'ForwardLit' and d['mesh'].startswith('S_actor_') and '_cloth_' in d['mesh'] and (d['queue'] >= SEE_THROUGH) == (kind == 'glass') and fits(d)]
     if not found:return None
     best = max(found, key=lambda d: (kind == 'cut' and d['queue'] == cutout.CLIPPED, d['index_count'])); return best['mesh'], best['native_state']['fields']['culling'] == 0
+
+
+def mask(source, name, read):
+    """The alpha, from 0 to 255, of the base's colour texture `name`, top row first. Its cloth's material reads it as a mask, not as how
+    clear the cloth is, and a file for MMD has it filled. read: a resource's bytes."""
+    r = next(r for d in source['draws'] for r in d['resources'] if '_BaseMap' in r['names'] and r.get('texture', {}).get('name', '').lower() == name.lower()); t = r['texture']; top = t['mips'][0]
+    return 255*decode_level(t['rd_format_name'], read(r)[top['offset']:top['offset']+top['size']], t['width'], t['height'])[::-1, :, 3]
 
 
 def lends(source, model, decisions):
@@ -176,15 +184,16 @@ def levels(model, materials, decisions):
     return skin, pale, max(190., float(np.percentile(cloth, 96))) if len(cloth) else 255.
 
 
-def textures(material, kind, skin, pale, white, shade=None, made=None, bake=texture, toned=False, lent=False):
+def textures(material, kind, skin, pale, white, shade=None, made=None, bake=texture, toned=False, lent=False, mask=None):
     """Slot name -> TextureBlob of one part; skin, pale, white: levels(); shade: the (height, width) picture of its occlusion.
-    toned: its colours are the game's already; lent: it takes a material of the base's, which keeps its own maps where the model has none."""
+    toned: its colours are the game's already; lent: it takes a material of the base's, which keeps its own maps where the model has none; mask: mask() for its
+    colour."""
     if made is None:made = {}
     shade = np.full((4, 4), 255, np.float32) if shade is None else np.ascontiguousarray(shade, np.float32)
     # Materials of this model share decoded maps. Only the skin's colour and the cloth's gloss carry the part's shade.
     source = id(material.color), tuple(material.factor), material.alpha, material.cutoff
     shadow = shade.shape, hashlib.sha256(shade).digest()
-    base = ('cloth' if kind == 'emit' else kind, source, shadow if kind == 'skin' else None)
+    base = ('cloth' if kind == 'emit' else kind, source, shadow if kind == 'skin' else None, mask is not None)
     out = {'_BumpMap': solid(FLAT_NORMAL), **{k: solid(*v) for k, v in {**PAINTED, **NEUTRAL.get(kind, {})}.items()}}
     def paint():
         # A material split across kinds only needs its holes filled once.
@@ -216,7 +225,8 @@ def textures(material, kind, skin, pale, white, shade=None, made=None, bake=text
             pixels = np.concatenate([a if toned or kind == 'glass' else a*.9, opacity*material.factor[3]], -1)
         else:
             cloth = a if toned else muted(a, (WHITE-BLACK)/white, BLACK)
-            pixels = np.dstack((cloth, alpha)) if kind == 'cut' else cloth
+            if mask is not None:alpha = resized(mask, *a.shape[:2])
+            pixels = np.dstack((cloth, alpha)) if kind == 'cut' or mask is not None else cloth
         made[base] = bake(pixels, True, 3 if kind == 'cut' else None)
     out['_BaseMap'] = made[base]
     if lent:out = {'_BaseMap': made[base]}
@@ -259,9 +269,9 @@ def painted_hair():
     return {'_LineMap': solid((36, 36, 36, 255)), '_MetallicGlossMap': solid((0, 53, 248, SECOND_HIGHLIGHT))}
 
 
-def parts(model, decisions, shade=lambda part: None, source=None):
+def parts(model, decisions, shade=lambda part: None, source=None, read=None):
     """The model's Parts in the order they are drawn; lifts the see-through layers off the face. source: the base's manifest, to take its cloth's
-    materials for what is painted with their textures."""
+    materials for what is painted with their textures; read: the bytes of a resource of it."""
     materials = settled(model); measured = levels(model, materials, decisions); out, made = {}, {}
     model.decisions = model.settled = None
     # A game character's face is on a model that wears the game's textures, renamed as those of its clothes may be.
@@ -281,7 +291,7 @@ def parts(model, decisions, shade=lambda part: None, source=None):
         for part in out.values():
             game = model.materials[part.material].game
             if source is not None and game:part.lent = painted(source, part.kind, game.name)
-            lent = part.lent is not None; part.textures = textures(materials[part.material], part.kind, *measured, shade(part), made, bake, toned or lent, lent)
+            lent = part.lent is not None; part.textures = textures(materials[part.material], part.kind, *measured, shade(part), made, bake, toned or lent, lent, mask(source, game.name, read) if lent and part.kind in ('cloth', 'emit') else None)
     for part in out.values():
         for slot, blob in part.textures.items():
             if isinstance(blob, Future):part.textures[slot] = blob.result()
