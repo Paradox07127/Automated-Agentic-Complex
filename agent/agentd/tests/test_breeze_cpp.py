@@ -12,6 +12,7 @@ import tempfile
 import threading
 import time
 import unittest
+from unittest import mock
 from unittest.mock import Mock
 import wave
 
@@ -227,6 +228,13 @@ class BreezeEngineTest(unittest.TestCase):
         reader.join(2)
         self.assertFalse(reader.is_alive(), "close() did not end the read")
         self.assertEqual(ended, ["end"])
+
+    def test_a_piece_of_the_engine_s_audio_comes_whole_however_many_reads_it_takes(self):
+        sizes = [3840, 100000, 60000]
+        server = BreezeServer(self, pcm=bytes(range(250)) * (sum(sizes) // 250 + 1), splits=sizes)
+        server.pcm = server.pcm[:sum(sizes)]
+        stream = self.engine(server, self.resolver).synthesize_clause(self.request())
+        self.assertEqual([len(item.pcm) for item in stream], sizes)
 
     def test_an_error_page_is_not_sound_and_a_short_response_is_not_a_complete_line(self):
         server = BreezeServer(self)

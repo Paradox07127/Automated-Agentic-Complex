@@ -16,6 +16,7 @@ ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from voice import speech as speech_module  # noqa: E402
+from voice.pacing import Cuts  # noqa: E402
 from voice.providers.base import AudioChunk, EngineError  # noqa: E402
 from voice.providers.gsv_api import HttpStream  # noqa: E402
 from voice.reasons_generated import BAD_STREAM  # noqa: E402
@@ -594,6 +595,40 @@ class BreezePacingTest(unittest.TestCase):
         self.assertLess(max(map(abs, middle[-960:])), 100)
         self.assertLess(max(map(abs, last[:960])), 100)
         self.assertAlmostEqual(len(middle) + len(last), round((2.86 + 1.76) * 48000), delta=4)  # no pause: the line is over
+
+    def test_each_clause_of_a_group_gets_its_own_words_though_its_commas_pause_as_long_as_its_ends(self):
+        texts = ["好的，我看看。", "把测试报错那段读出来，再告诉你没通过的原因。", "你先喝口水吧。", "好不好？"]
+        # Seconds of (sound, silence) as Breeze spoke the last three: faster than estimated, its comma a long pause.
+        said = [[(1.35, 0.5), (1.5, 0.7)], [(0.8, 0.3)], [(0.4, 0.05)]]
+        engine = FakeBreeze(texts)
+        first = engine.synthesize_clause
+        group = b"".join(tone(on) + bytes(2 * round(off * RATE)) for clause in said for on, off in clause)
+        engine.synthesize_clause = lambda request: first(request) if request.text == texts[0] else _BreezeStream(group, None)
+        relay, utterance, ids = self.spoken(engine, texts)
+        self.assertEqual(self.settled(relay, utterance), ["ready"] * 4)
+        streams = self.streams(relay)
+        for sid, clause in zip(ids[1:], said):
+            loud = sum(abs(sample) > 1000 for sample in self.audio(streams[sid])) / 48000
+            whole = sum(abs(sample) > 1000 for sample in array("h", b"".join(tone(on) for on, _ in clause))) / RATE
+            self.assertAlmostEqual(loud, whole, delta=0.05)
+
+    def test_a_clause_whose_audio_went_to_the_one_before_it_is_a_moment_of_silence_not_a_failure(self):
+        gap = bytes(2 * round(0.5 * RATE))
+        cuts = Cuts([3.0, 1.0, 3.0], RATE, 4.0)  # she speaks far faster than she was heard to
+        out = cuts.feed(tone(3.0) + gap + tone(1.0) + gap + tone(0.3), need=9.0)
+        self.assertEqual({index for index, _ in out}, {0})
+        out += cuts.feed(tone(2.7)) + cuts.end()
+        self.assertEqual({index for index, pcm in out if pcm}, {0, 1, 2})
+
+    def test_an_engine_that_is_slower_than_her_speech_is_never_waited_for_with_audio_at_hand(self):
+        cuts = Cuts([4.0, 1.4, 0.6], RATE, 0.8)
+        group = tone(1.35) + bytes(2 * round(0.5 * RATE)) + tone(1.5)  # a comma, and the first clause's end not yet
+        given = b""
+        for at in range(0, len(group), 3334):  # no whole number of 10 ms
+            given += b"".join(pcm for _, pcm in cuts.feed(group[at:at + 3334], need=1.0))
+        self.assertGreater(len(given), len(group) - 2 * 0.01 * RATE)
+        self.assertEqual(given, group[:len(given)])
+        self.assertEqual((cuts.index, len(cuts.pauses)), (0, 1))
 
     def test_a_clause_with_another_emotion_goes_alone_and_the_group_before_it_ends_with_a_sentence_pause(self):
         texts = ["好的，我看看。", "这个文件有问题，", "得改一下。", "真是的！"]

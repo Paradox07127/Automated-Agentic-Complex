@@ -1,6 +1,8 @@
 """How a Breeze line is grouped and paced: clauses after the first go to the engine as one request, which keeps the
 intonation across them, and Cuts gives each clause its share of that audio back."""
 from array import array
+from bisect import bisect_right
+import math
 
 PACE_S = 3.0  # seconds of audio still to play below which the next group is requested
 GROUP_S = 20.0  # estimated seconds of speech a group stays under (one clause alone may exceed it)
@@ -12,8 +14,11 @@ OTHER_PAUSE = 0.25  # ；：;: and a clause without a mark
 TRAILING = "」』”’）)\"' \n\t"
 FRAME_S = 0.01
 QUIET = 328  # frame RMS below -40 dBFS of full scale counts as silence
-GAP_FRAMES = 12  # a silent run this long is a pause a clause may end in
-EARLY, LATE = 0.85, 1.6  # a boundary is looked for from EARLY times its estimate; at LATE it falls in the quietest frame
+GAP_FRAMES = 4  # a silent run this long is a pause a clause may end in
+LONG_FRAMES = 80  # a longer pause is no likelier a clause's end
+EARLIEST = 0.5  # no clause sounds shorter than this times its estimate
+PACE = 0.8  # seconds a voice sounds for a second of sounding(), until it was heard
+SPARE_S = 0.4  # seconds of audio to have still to play when the engine's next audio comes
 
 
 def pause_s(text):
@@ -24,83 +29,115 @@ def pause_s(text):
     return SENTENCE_PAUSE if mark and mark in "。！？!?." else OTHER_PAUSE
 
 
+def sounding(text):
+    """About how many seconds text sounds, without the pauses at its marks; never 0."""
+    return max(0.07, sum(0.07 if char.isascii() and char.isalpha() else 0.2 for char in text if char.isalnum()))
+
+
 class Cuts:
-    """Splits one request's PCM (s16le mono) among its clauses: boundary k is expected ends[k] samples in, and falls 60
-    ms into the first pause after EARLY * ends[k], else in the quietest frame up to LATE * ends[k]. Audio from EARLY
-    * ends[k] on is held until that boundary is placed."""
+    """Splits one request's PCM (s16le mono) among its clauses, whose sounding() lengths are sizes. The engine pauses at
+    commas as long as at sentence ends, so the boundaries are the pauses that together suit every clause best, which
+    is known once the request's audio is over; until then only audio certain to be the current clause's is given out."""
 
-    def __init__(self, ends, rate):
-        self.ends, self.frame = ends, max(1, round(rate * FRAME_S))
-        self.held = array("h")  # samples from `base` on, not yet given out
-        self.base = 0
+    def __init__(self, sizes, rate, pace):
+        """pace: seconds the voice sounds for a second of sizes, until the request's own is known."""
+        self.sizes, self.frame, self.pace = sizes, max(1, round(rate * FRAME_S)), pace / FRAME_S
+        self.held = array("h")  # samples from `given` on, not yet given out
+        self.given = 0
         self.index = 0  # the clause now receiving audio
-        self.voiced = True  # a frame above QUIET came since the pause the last boundary fell in
-        self._reset()
+        self.begun = False  # it was given audio
+        self.start = 0  # the frame its audio begins at, past the pause before it
+        self.sounded = [0]  # frames above QUIET before each frame
+        self.pauses = []  # [first frame, frame past the last] of each silent run, the running one too
 
-    def _reset(self):
-        if self.voiced:
-            self.scanned = None  # absolute sample up to which frames have been looked at for the current boundary
-        self.run = 0
-        self.quietest = None  # (rms, absolute sample in the middle of that frame)
-
-    def feed(self, pcm):
-        """[(clause index, pcm)] this audio completes, in order."""
+    def feed(self, pcm, need=0.0):
+        """[(clause index, pcm)] this audio completes, in order. need: seconds of audio to give out now if at hand, with
+        boundaries placed by what was heard so far."""
         self.held.frombytes(pcm)
-        return self._split(False)
-
-    def end(self):
-        """The rest, once the request's audio is over; a clause the audio never reached gets none."""
-        return self._split(True)
-
-    def _split(self, last):
-        out = []
-        while self.index < len(self.ends):
-            expected = self.ends[self.index]
-            early = int(expected * EARLY)
-            if self.scanned is None:
-                self.scanned = max(early, self.base)
-            cut = self._scan(early, int(expected * LATE))
-            if cut is None and last:
-                cut = self.quietest[1] if self.quietest else self.base + len(self.held)
-            if cut is None:
-                self._give(out, min(early, self.scanned, self.base + len(self.held)))
-                return out
-            self._give(out, cut)
-            self.index += 1
-            self._reset()
-        self._give(out, self.base + len(self.held))
+        for at in range(len(self.sounded) - 1, (self.given + len(self.held)) // self.frame):
+            begin = at * self.frame - self.given
+            frame = self.held[begin:begin + self.frame]
+            loud = sum(s * s for s in frame) >= QUIET * QUIET * len(frame)
+            self.sounded.append(self.sounded[-1] + loud)
+            if not loud and self.pauses and self.pauses[-1][1] == at:
+                self.pauses[-1][1] += 1
+            elif not loud:
+                self.pauses.append([at, at + 1])
+        out, due = [], self.given + need * self.frame / FRAME_S
+        if self.index < len(self.sizes) - 1:
+            sure = self.sounded[self.start] + EARLIEST * self.pace * self.sizes[self.index]
+            self._give(out, bisect_right(self.sounded, sure) - 1)
+        while self.index < len(self.sizes) - 1 and self.given < due:
+            # A voice further from its usual pace is less likely, but may suit what was heard better.
+            pause = max((self._boundary(self.pace * drift, False, 2 * abs(math.log(drift)))
+                         for drift in (0.7, 0.8, 0.9, 1.0, 1.1, 1.25, 1.4)), key=lambda way: way[0])[1]
+            if pause is None:
+                self._give(out, len(self.sounded) - 1)
+                break
+            if pause[1] * self.frame > self.given:
+                self._give(out, pause[1])  # silence, so right whichever pause it ends in
+            else:
+                self._next(out, pause)
+        if self.index == len(self.sizes) - 1:
+            self._give(out, None)
         return out
 
-    def _scan(self, early, late):
-        """Where the current boundary falls; None: not yet. After a boundary placed in a pause, the frames before early
-        only show where that pause ends."""
-        end = self.base + len(self.held)
-        while self.scanned + self.frame <= end:
-            if self.voiced and self.scanned < early:
-                self.scanned = early
-                continue
-            at = self.scanned - self.base
-            frame = self.held[at:at + self.frame]
-            rms = (sum(s * s for s in frame) / len(frame)) ** 0.5
-            self.scanned += self.frame
-            self.voiced = self.voiced or rms >= QUIET
-            if not self.voiced or self.scanned - self.frame < early:
-                continue
-            self.run = self.run + 1 if rms < QUIET else 0
-            if self.quietest is None or rms < self.quietest[0]:
-                self.quietest = (rms, self.scanned - self.frame // 2)
-            if self.run >= GAP_FRAMES:
-                self.voiced = False
-                return self.scanned - GAP_FRAMES // 2 * self.frame
-            if self.scanned >= late:
-                return self.quietest[1]
-        return None
+    def end(self):
+        """The rest, once the request's audio is over; a clause no audio is left for gets a moment of silence."""
+        out = []
+        while self.index < len(self.sizes) - 1:
+            pace = (self.sounded[-1] - self.sounded[self.start]) / sum(self.sizes[self.index:])
+            pause = self._boundary(pace, True)[1]
+            if pause is None:
+                break
+            self._next(out, pause)
+        self._give(out, None)
+        return out + [(index, bytes(2 * self.frame)) for index in range(self.index + 1, len(self.sizes))]
 
-    def _give(self, out, upto):
-        """Gives the held samples before absolute sample upto to the current clause."""
-        count = upto - self.base
-        if count <= 0:
-            return
-        out.append((self.index, self.held[:count].tobytes()))
-        del self.held[:count]
-        self.base = upto
+    def heard_pace(self):
+        """The pace of the whole request."""
+        return self.sounded[-1] * FRAME_S / sum(self.sizes)
+
+    def _boundary(self, pace, over, against=0.0):
+        """(how well the audio suits the clauses, less against; the pause the current one ends in, None when it goes on to
+        the end of the audio). pace: frames a second of sizes sounds; over: the audio is all there."""
+        pauses = [p for p in self.pauses if p[1] - p[0] >= GAP_FRAMES and self.sounded[p[0]] > self.sounded[self.start]]
+        sizes, whole = self.sizes[self.index:], self.sounded[-1]
+
+        def off(size, begin, end):  # how far a clause of size is from sounding from frame count begin to end
+            return math.log(max(1, end - begin) / (size * pace))
+
+        ways = {None: (0.0, None)}  # the last pause used -> (score, the first one used) of the best way there
+        best = (-math.inf, None)
+        for clause, size in enumerate(sizes):
+            following = {}
+            for at, (score, first) in ways.items():
+                begin = self.sounded[self.start if at is None else pauses[at][0]]
+                if not over:
+                    best = max(best, (score - max(0.0, off(size, begin, whole)), first), key=lambda way: way[0])
+                elif clause == len(sizes) - 1:
+                    best = max(best, (score - abs(off(size, begin, whole)), first), key=lambda way: way[0])
+                for n in range(0 if at is None else at + 1, len(pauses)):
+                    length = min(pauses[n][1] - pauses[n][0], LONG_FRAMES)
+                    gone = off(size, begin, self.sounded[pauses[n][0]])
+                    way = score - abs(gone) * (1 if over else 2) + 0.5 * math.log(length / 12)
+                    if n not in following or way > following[n][0]:
+                        following[n] = way, n if first is None else first
+            ways = following
+        return best[0] - against, None if best[1] is None else pauses[best[1]]
+
+    def _next(self, out, pause):
+        """The current clause ends in pause, up to 60 ms into it."""
+        self._give(out, min(pause[0] + 6, (pause[0] + pause[1]) // 2 + 1))
+        if not self.begun:  # its audio was given to the clause before
+            out.append((self.index, bytes(2 * self.frame)))
+        self.index, self.start, self.begun = self.index + 1, pause[1], False
+
+    def _give(self, out, frame):
+        """Gives the held samples before frame to the current clause, all of them for None."""
+        count = len(self.held) if frame is None else frame * self.frame - self.given
+        if count > 0:
+            out.append((self.index, self.held[:count].tobytes()))
+            self.begun = True
+            del self.held[:count]
+            self.given += count

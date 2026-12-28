@@ -4,7 +4,6 @@ from collections import OrderedDict, deque, namedtuple
 from contextlib import contextmanager
 from dataclasses import replace
 import http.client
-from itertools import accumulate
 import re
 import secrets
 import threading
@@ -283,7 +282,7 @@ class SpeechRelay:
         self.text_language = lambda: None  # the language lines are written in (zh, en, ja), None the voice's
         self.on_screen = lambda: None  # the on-screen character's id, whose interface voice an engine reads
         self.gain = lambda: 1.0  # the speaker gain each speech.begin carries
-        self._paces = OrderedDict()  # a Breeze voice's samples per _estimated_samples sample by voicing and language
+        self._paces = OrderedDict()  # a Breeze voice's Cuts.heard_pace() by voicing and language
         self.engine = engine(self)
 
     language = property(lambda self: self.voice()[1])
@@ -895,7 +894,7 @@ class SpeechRelay:
                 return clause
 
         speech, index, out = first, 0, _Out(self, first, dispatched)
-        cuts, rate, samples, failure = None, None, 0, EMPTY_STREAM
+        cuts, rate, failure = None, None, EMPTY_STREAM
 
         def put(lines):
             """Publishes the current clause's lines; False once it was cut, which may happen while they were written."""
@@ -926,8 +925,8 @@ class SpeechRelay:
             voice = self._clause_request(first)
             voicing = self._voicing(voice)
             pace_key = repr((voicing, voice.text_language))
-            pace = self._paces.get(pace_key, 1.0)
-            while len(group) > 1 and pace * sum(self._estimated_samples(c.text) for c in group) \
+            pace = self._paces.get(pace_key, pacing.PACE)
+            while len(group) > 1 and pace / pacing.PACE * sum(self._estimated_samples(c.text) for c in group) \
                     > pacing.GROUP_S * SAMPLE_RATE:
                 group = group[:-1]  # the rest stays queued for the next request
             requests = [voice]
@@ -944,11 +943,15 @@ class SpeechRelay:
                     raise ValueError("not audio at one rate")
                 if cuts is None:
                     rate = item.sample_rate
-                    # Where each boundary between the clauses is expected, at the voice's pace.
-                    lengths = accumulate(self._estimated_samples(clause.text) for clause in group[:-1])
-                    cuts = pacing.Cuts([round(length * pace * rate / SAMPLE_RATE) for length in lengths], rate)
-                samples += len(item.pcm) // 2
-                going = deliver(cuts.feed(item.pcm))
+                    cuts = pacing.Cuts([pacing.sounding(r.text) for r in requests], rate, pace)
+                    before = first.after.playback_end if first.after is not None else None
+                    came = self.clock()
+                    begun = max(came, before or 0)
+                now, last = self.clock(), came
+                came = now
+                left = begun + sum(c.sent_samples for c in group) / SAMPLE_RATE - now
+                # The engine's audio comes in ever longer pieces, so the next takes longer to come than this one did.
+                going = deliver(cuts.feed(item.pcm, pacing.SPARE_S + 1.2 * (now - last) - left))
                 if not going:
                     break
             if going and cuts is not None and not self._superseded(speech) and deliver(cuts.end()):
@@ -957,12 +960,7 @@ class SpeechRelay:
                 pause = write.silence(round(pacing.pause_s(speech.text) * rate)) \
                     if not over and index == len(group) - 1 and write.rate is not None else []
                 if put(pause) and put(write.finish()):
-                    if index == len(group) - 1:
-                        expected = sum(self._estimated_samples(c.text) for c in group) * rate / SAMPLE_RATE
-                        _remember(self._paces, pace_key, min(2.0, max(0.5, 0.7 * pace + 0.3 * samples / expected)))
-                    for rest in range(index + 1, len(group)):  # the audio never reached them
-                        if take(rest) is not None:
-                            _Out(self, group[rest], self.clock()).finish(EMPTY_STREAM)
+                    _remember(self._paces, pace_key, min(2.0, max(0.5, 0.7 * pace + 0.3 * cuts.heard_pace())))
         except EngineError as e:
             failure = e.code
         except OSError:

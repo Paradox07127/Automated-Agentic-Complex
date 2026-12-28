@@ -9,7 +9,7 @@ import secrets
 import time
 
 from infra.platform import plain_path
-from voice.providers.base import EngineError, pcm_chunks
+from voice.providers.base import AudioChunk, EngineError, pcm_chunks
 from voice.providers.breeze_cpp_proc import _loaded
 from voice.providers.gsv_cpp_proc import GsvCppStatus
 from voice.providers.local_engine import HEALTH_S, REASON_CHARS, LocalEngine, LocalStream, refused
@@ -157,7 +157,12 @@ class _Stream(LocalStream):
         if self._chunks is None:
             self._chunks = pcm_chunks(self._response, SAMPLE_RATE)
         try:
-            return next(self._chunks)
+            pcm = next(self._chunks).pcm
+            # The server sends each piece it made as one HTTP chunk, more than one read when long: a reader that places
+            # clause boundaries by the audio at hand needs all of it.
+            while self._response.chunked and self._response.chunk_left:
+                pcm += next(self._chunks).pcm
+            return AudioChunk(pcm, SAMPLE_RATE)
         except StopIteration:
             self._keep(self._response)
             self._response = None
