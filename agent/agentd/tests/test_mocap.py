@@ -178,7 +178,7 @@ class MocapRoutesTests(unittest.TestCase):
             self.assertTrue(doc["pose"]["active"])
             self.assertGreater(len(doc["pose"]["bones"]), 15)
             self.assertIsInstance(doc["pose"]["face"], list)
-            self.assertEqual(set(doc["timing_ms"]), {"analyze", "retarget", "total"})
+            self.assertEqual(set(doc["timing_ms"]), {"decode", "find", "fit", "pose", "wait", "analyze", "retarget", "total"})
             self.settings.update({"include_hands": False, "include_face": False})  # a switch turned while she follows
             ws.send(FRAME)
             self.assertEqual(self._take(ws), {"next": [0, 0, 1, 1]})

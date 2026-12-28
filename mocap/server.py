@@ -8,8 +8,8 @@ Origin, or one naming a Host other than loopback to a service listening on loopb
 - GET /v1/stream (WebSocket): live frames. The client sends a frame as a binary message, HEAD then the
   JPEG, and the next once it has this one's region; the text message {"face": bool} sets the option of the
   frames after it. A frame is answered with {"region"}, the part of the picture to send next, as soon as the person in it is
-  found, and then with its pose, or with {"status", "error"}, after which the service closes the stream. Each stream tracks
-  on its own.
+  found, and then with its pose and the milliseconds each step took, or with {"status", "error"}, after which the service
+  closes the stream. Each stream tracks on its own.
 """
 import argparse
 import contextlib
@@ -123,23 +123,53 @@ def _decode(jpeg):
     return img
 
 
-def _answer_frames(ws, finder, worker, backend):
-    """The person of a frame is looked for while the pose of the frame before is worked out."""
+def _answer_frames(ws, workers, backend):
+    """Three pictures are worked on at once: the person of one is looked for while the body network fits the one before and the
+    pose of the one before that is worked out."""
     stream, face = backend.new_stream(), True
+    finder, fitter, poser = workers
 
-    def answer(face, found, timeout):
-        """Sends the pose of the frame `found` is of, else the error; whether it was a pose."""
+    def timed(spent, step, fn):
+        t0 = time.perf_counter()
+        try:
+            return fn()
+        finally:
+            spent[step] = (time.perf_counter() - t0) * 1000.0
+
+    def find(spent, message, dt, region):
+        picture = timed(spent, 'decode', lambda: _decode(message))
+        return timed(spent, 'find', lambda: backend.find(stream, picture, dt=dt, region=region))
+
+    def fit(face, found, spent, begun, timeout):
+        """Hands the frame on for its pose once the pose before is sent; whether that one was a pose."""
+        nonlocal answered
         status, result = found
         if status == 200:
-            status, result = worker.run(lambda: backend.pose(stream, found[1], include_face=face), timeout)
-        with contextlib.suppress(ConnectionClosed):
-            ws.send(json.dumps(result if status == 200 else {'status': status, **result}))
+            status, result = fitter.run(lambda: timed(spent, 'fit', lambda: backend.fit(stream, found[1], include_face=face)), timeout)
+        if answered is not None and not answered.result():
+            return False
+        answered = answers.submit(answer, status, result, spent, begun, timeout)
         return status == 200
 
-    with ThreadPoolExecutor(1, 'mocap-answers') as answers:
-        before = None
+    def answer(status, frame, spent, begun, timeout):
+        """Sends the pose of `frame`, else the error; whether it was a pose."""
+        result = frame
+        if status == 200:
+            status, result = poser.run(lambda: timed(spent, 'pose', lambda: backend.pose(stream, frame)), timeout)
+        if status == 200:
+            spent['wait'] = (time.perf_counter() - begun) * 1000.0 - sum(spent.values())
+            result['timing_ms'] = {step: round(ms, 2) for step, ms in spent.items()}
+        with contextlib.suppress(ConnectionClosed):
+            ws.send(json.dumps(result if status == 200 else {'status': status, **result}))
+            if status != 200:
+                ws.close()
+        return status == 200
+
+    with ThreadPoolExecutor(1, 'mocap-answers') as answers, ThreadPoolExecutor(1, 'mocap-fits') as fits:
+        fitted = answered = None
         timeout = ANALYZE_TIMEOUT_S  # of the first frame, which may find the models not loaded: over a minute once on a Mac
         for message in ws:
+            begun, spent = time.perf_counter(), {}
             try:
                 if isinstance(message, str):
                     face = json.loads(message)['face']
@@ -154,14 +184,13 @@ def _answer_frames(ws, finder, worker, backend):
             except (ValueError, KeyError, TypeError, struct.error) as exc:
                 ws.close(1007, type(exc).__name__)
                 return
-            found = finder.run(lambda: backend.find(
-                stream, _decode(message[HEAD.size:]), dt=min(max(dt, 1.0 / 120.0), 0.25), region=(left, top, right, bottom)), timeout)
-            # One pose is worked out and none waits: a frame that would is sent for only now.
-            if before is not None and not before.result():
+            found = finder.run(lambda: find(spent, message[HEAD.size:], min(max(dt, 1.0 / 120.0), 0.25), (left, top, right, bottom)), timeout)
+            # Each step has one frame and none waits: a frame that would is sent for only now.
+            if fitted is not None and not fitted.result():
                 return
             if found[0] == 200:
                 ws.send(json.dumps({'region': found[1]['region']}))
-            before = answers.submit(answer, face, found, timeout)
+            fitted = fits.submit(fit, face, found, spent, begun, timeout)
             timeout = FRAME_TIMEOUT_S
             if found[0] != 200:
                 return
@@ -170,8 +199,8 @@ def _answer_frames(ws, finder, worker, backend):
 def make_handler(backend, token, uploads=None):
     """uploads: the folder for upload copies, else the temporary directory."""
     expected = f'Bearer {token}'.encode('utf-8') if token else None
-    # Looking for people has a thread of its own; the other one alone runs the body model: a captured CUDA graph takes no second.
-    finder, worker = Worker(), Worker()
+    # A thread for each step of a live frame. `worker` alone runs the body network: a captured CUDA graph takes no second thread.
+    finder, worker, poser = Worker(), Worker(), Worker()
 
     class Handler(BaseHTTPRequestHandler):
         protocol_version = 'HTTP/1.1'
@@ -231,7 +260,7 @@ def make_handler(backend, token, uploads=None):
             self.close_connection = True
             try:
                 with _websocket(self) as ws:
-                    _answer_frames(ws, finder, worker, backend)
+                    _answer_frames(ws, (finder, worker, poser), backend)
             except (InvalidHandshake, ConnectionClosed):
                 pass  # not a WebSocket request, which has its answer, or the client is gone
 

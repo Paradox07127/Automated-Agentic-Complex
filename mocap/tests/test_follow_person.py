@@ -22,9 +22,11 @@ MIRROR = (300, 110, 50, 120)
 def _backend():
     """A backend whose detector sees `be.scene`, a list of (box, score), and which records the box each pose is fitted in."""
     be = InstantHmrBackend(weights_dir=ROOT / 'none')
-    be.scene, be.fitted, be.video = [], [], {}
+    be.scene, be.fitted, be.video, be.looks = [], [], {}, 0
+    be.joints = lambda box: box  # the box of the joints fitted in a box
 
     def detect(names, feeds):
+        be.looks += 1
         pred = np.zeros((1, 8, 85), np.float32)
         for row, ((x, y, w, h), score) in zip(pred[0], be.scene):
             row[:6] = [x, y, np.log(w), np.log(h), 1.0, score]
@@ -32,7 +34,8 @@ def _backend():
 
     def fit(bgr, box, camera):
         be.fitted.append(box)
-        return {'joints_2d': np.full((1, 70, 2), (box[:2] + box[2:]) / 2), 'mhr_params': np.zeros((1, 204)), 'shape_params': np.zeros((1, 4)), 'cam_trans': np.zeros((1, 3))}
+        flat = be.joints(box).reshape(2, 2)
+        return {'joints_2d': np.concatenate([np.repeat(flat[:1], 35, 0), np.repeat(flat[1:], 35, 0)])[None], 'mhr_params': np.zeros((1, 204)), 'shape_params': np.zeros((1, 4)), 'cam_trans': np.zeros((1, 3))}
     be._det = types.SimpleNamespace(get_inputs=lambda: [types.SimpleNamespace(name='images')], run=detect)
     be._det_size, be._grid, be._strides = SIZE, np.zeros((8, 2)), np.ones((8, 1))
     be._cv2 = types.SimpleNamespace(resize=lambda img, size, interpolation=None: np.zeros((size[1], size[0]) + img.shape[2:]),
@@ -56,7 +59,7 @@ class FollowPersonTests(unittest.TestCase):
 
     def step(self, bgr, **picture):
         found = self.be.find(self.stream, bgr, **picture)
-        return dict(self.be.pose(self.stream, found, include_face=False), region=found['region'])
+        return dict(self.be.pose(self.stream, self.be.fit(self.stream, found, include_face=False)), region=found['region'])
 
     def show(self, *people, seconds=1 / 30):
         """Plays the scene for `seconds`; returns the last answer and the centre of the last fitted box."""
@@ -68,7 +71,8 @@ class FollowPersonTests(unittest.TestCase):
 
     def test_stays_with_the_person_when_another_scores_higher(self):
         self.show((DANCER, 0.9), (MIRROR, 0.5))
-        _, centre = self.show((DANCER, 0.5), (MIRROR, 0.9))
+        _, centre = self.show((DANCER, 0.5), (MIRROR, 0.9), seconds=0.5)
+        self.assertGreater(self.be.looks, 3)
         np.testing.assert_allclose(centre, DANCER[:2], atol=1)
 
     def test_takes_another_person_only_after_the_followed_one_stays_away(self):
@@ -79,6 +83,44 @@ class FollowPersonTests(unittest.TestCase):
         answer, centre = self.show((MIRROR, 0.9), seconds=1)
         self.assertTrue(answer['detected_person'])
         np.testing.assert_allclose(centre, MIRROR[:2], atol=1)
+
+    def test_between_two_looks_the_box_goes_with_the_joints(self):
+        self.show((DANCER, 0.9))
+        self.be.joints = lambda box: box + [6, 0, 6, 0]
+        self.show((DANCER, 0.9), seconds=2 / 30)
+        self.assertEqual(self.be.looks, 1)
+        self.assertGreater(self.be.fitted[-1][0], self.be.fitted[0][0] + 2)
+        self.show((DANCER, 0.9), seconds=1)
+        self.assertLess(self.be.looks, 15)
+
+    def test_somebody_who_walks_off_is_not_taken_for_an_onlooker_where_they_stood(self):
+        at = [100 + 15 * max(0, n - 4) for n in range(22)]
+        found = []
+        for n, x in enumerate(at):
+            self.be.scene = [((x, 100, 60, 140), 0.9)] + [((100, 100, 60, 140), 0.9)] * (n >= 8)
+            found.append(self.be.find(self.stream, np.zeros((SIZE, SIZE, 3), np.uint8), dt=1 / 30))
+            if n:  # the body network is a picture behind
+                self.be.joints = lambda box: np.array([at[n - 1] - 30, 30, at[n - 1] + 30, 170])
+                self.be.fit(self.stream, found[-2], include_face=False)
+        self.assertTrue(all(f['box'] is not None for f in found))
+        self.assertGreater(found[-1]['box'][[0, 2]].mean() * SIZE, at[-1] - 60)
+
+    def test_a_person_the_detector_misses_is_followed_again_only_once_it_finds_them(self):
+        self.show((DANCER, 0.9))
+        self.be.scene = []
+        picture = np.zeros((SIZE, SIZE, 3), np.uint8)
+        self.assertFalse(self.step(picture, dt=1 / 60, region=(0.0, 0.0, 0.9, 0.9))['detected_person'])
+        self.assertFalse(self.step(picture, dt=1 / 60, region=(0.0, 0.0, 0.9, 0.9))['detected_person'])
+
+    def test_the_detector_looks_at_once_when_the_joints_have_left_the_box_or_the_picture_is_of_another_part(self):
+        self.show((DANCER, 0.9))
+        self.be.joints = lambda box: box + [40, 0, 40, 0]
+        self.show((DANCER, 0.9))
+        self.be.joints = lambda box: box
+        self.show((DANCER, 0.9))
+        self.assertEqual(self.be.looks, 2)
+        self.step(np.zeros((SIZE, SIZE, 3), np.uint8), dt=1 / 30, region=(0.0, 0.0, 0.9, 0.9))
+        self.assertEqual(self.be.looks, 3)
 
     def clip(self, *scenes, joints=None):
         """Analyses a clip whose frames show `scenes`; returns its npz."""

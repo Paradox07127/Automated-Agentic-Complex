@@ -314,6 +314,7 @@ type MocapLiveFrameResult =
       detectedFace: boolean;
       faceControls: number;
       delivered: boolean;
+      /** Milliseconds of each step of `latencyMs`, by name. */
       timingMs: Record<string, number>;
     }
   | { ok: false; streamId: string; reason: string };

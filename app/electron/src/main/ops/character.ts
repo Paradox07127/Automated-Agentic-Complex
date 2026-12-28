@@ -1164,7 +1164,7 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
         detectedFace: body.detected_face === true,
         faceControls: pose && Array.isArray(pose.face) ? pose.face.length : 0,
         delivered: result.delivered,
-        timingMs: (body.timing_ms ?? {}) as Record<string, number>,
+        timingMs: { ...asObject(body.timing_ms), capture: picture.captureMs },
       };
     },
     'mocap.startLive': async ([opts]) => {

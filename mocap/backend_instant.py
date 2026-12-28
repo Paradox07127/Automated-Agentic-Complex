@@ -1,7 +1,6 @@
 """InstantHMR-Medium ONNX (CoreML / CUDA / CPU) + Head-ROI MediaPipe facial tracker backend."""
 import sys
 import threading
-import time
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import closing
 from pathlib import Path
@@ -18,6 +17,7 @@ FPS = 30  # of every analyzed video
 PERSON_SCORE = 0.30  # detector score that starts following somebody
 FOLLOWED_SCORE = 0.05  # enough for the person already followed: upside down or blurred people score this low
 FOLLOWED_IOU = 0.20
+LOOK_EVERY = 0.08  # seconds between two runs of the detector while the joints show where the followed person is
 SAME_IOU = 0.70  # the detector gives several boxes of one person, which overlap this much
 OUTDONE = 4.0
 CUT = 30.0  # mean change of a pixel, of 255, from one camera to another; dancing in front of one stays below 13
@@ -111,28 +111,34 @@ class InstantHmrBackend:
         from instanthmr import InstantHMR
         from instanthmr.inference import DETECTOR_TO_GT_BOX
 
-        def options(threads):
+        def options(threads, **sizes):
             opts = ort.SessionOptions()
             opts.intra_op_num_threads = threads
             opts.inter_op_num_threads = 1
             opts.log_severity_level = 3
             opts.add_session_config_entry('session.intra_op.allow_spinning', '0')
+            for name, size in sizes.items():
+                opts.add_free_dimension_override_by_name(name, size)
             return opts
 
         avail = ort.get_available_providers()
         if self.device_pref in ('auto', 'coreml') and 'CoreMLExecutionProvider' in avail:
             cache_dir = self.weights_dir / 'coreml-cache'
             cache_dir.mkdir(parents=True, exist_ok=True)
-            providers = [
-                ('CoreMLExecutionProvider', {'ModelFormat': 'MLProgram', 'MLComputeUnits': 'ALL', 'ModelCacheDirectory': str(cache_dir)}),
-                'CPUExecutionProvider',
-            ]
+
+            def core_ml(units):
+                return [('CoreMLExecutionProvider', {'ModelFormat': 'MLProgram', 'MLComputeUnits': units, 'ModelCacheDirectory': str(cache_dir)}),
+                        'CPUExecutionProvider']
+
+            # The body network is cut into parts, and handing them to the Neural Engine and back costs more than it saves.
+            providers, network_providers = core_ml('ALL'), core_ml('CPUAndGPU')
             self.device = 'coreml'
         elif self.device_pref in ('auto', 'cuda') and 'CUDAExecutionProvider' in avail:
             providers = ['CUDAExecutionProvider', 'CPUExecutionProvider']
+            network_providers = [('CUDAExecutionProvider', {'enable_cuda_graph': '1'}), 'CPUExecutionProvider']
             self.device = 'cuda'
         else:
-            providers = ['CPUExecutionProvider']
+            providers = network_providers = ['CPUExecutionProvider']
             self.device = 'cpu'
 
         self._det = ort.InferenceSession(str(self.yolox_path), options(2), providers=providers)
@@ -146,9 +152,8 @@ class InstantHmrBackend:
         self._strides = np.concatenate(strides)
 
         hmr = object.__new__(InstantHMR)
-        # The worker thread alone runs the models: a captured CUDA graph may not be run from several threads.
-        hmr.network = ort.InferenceSession(str(self.onnx_path), options(2), providers=providers if self.device != 'cuda' else [
-            ('CUDAExecutionProvider', {'enable_cuda_graph': '1'}), 'CPUExecutionProvider'])
+        # The worker thread alone runs the network: a captured CUDA graph may not be run from several threads.
+        hmr.network = ort.InferenceSession(str(self.onnx_path), options(2), providers=network_providers)
         meta = hmr.network.get_modelmeta().custom_metadata_map
         hmr.input_size = int(meta['image_size'])
         hmr.cliff_focal = meta.get('cliff_focal', 'true') == 'true'
@@ -160,7 +165,7 @@ class InstantHmrBackend:
         if hmr.provider == 'CUDAExecutionProvider':
             hmr._bind_cuda_graph(ort)
 
-        hmr.body = ort.InferenceSession(str(self.mhr_body_path), options(4), providers=['CPUExecutionProvider'])
+        hmr.body = ort.InferenceSession(str(self.mhr_body_path), options(4, batch=1), providers=['CPUExecutionProvider'])
         self._joints_only = ort.RunOptions()
         self._joints_only.only_execute_path_to_fetches = True
         self._hmr = hmr
@@ -225,9 +230,10 @@ class InstantHmrBackend:
 
     def _find_person(self, bgr, st, t, region=WHOLE, video=WHOLE):
         """Whether the followed person is in `bgr`, the part `region` of the whole picture. st['person'] is {} at first and again
-        once they are gone: `raw` is their last detected box and `bbox` the smoothed one, in fractions of the whole picture,
-        `seen` the time of the last detection and `shown` the last picture with its region. Of several people the one who moves
-        most is taken, by st['change'], how much each pixel of the whole picture changed; without it the largest."""
+        once they are gone: `raw` is their last box and `bbox` the smoothed one, in fractions of the whole picture, `at` the time
+        of the picture `raw` is from, `seen` that of the last detection, `missed` whether the detector has failed since, and `shown`
+        the last picture with its region. Of several people the one who moves most is taken, by st['change'], how much each pixel
+        of the whole picture changed; without it the largest."""
         person = st['person']
         size, origin = self._scale(bgr, region)
         if person and (t - person['seen'] > LOST_SECONDS or not self._inside(person['raw'][None], video)[0]):
@@ -247,18 +253,33 @@ class InstantHmrBackend:
                 def weigh(box):
                     x0, y0, x1, y1 = (box * to_moved).astype(int)
                     return moved[y0:y1 + 1, x0:x1 + 1].mean()
-                raw = self._detect_person(bgr, person['raw'] * size - origin, video * size - origin, weigh)
+                near, at = self._near(st, video)
+                # Somebody quick has left their last box.
+                if same and not person['missed'] and t - person['seen'] < LOOK_EVERY and self._bbox_iou(person['raw'], near[None])[0] >= SAME_IOU:
+                    person.update(raw=near, bbox=self._smoothed(person['bbox'], near), at=at)
+                    return True
+                raw = self._detect_person(bgr, near * size - origin, video * size - origin, weigh)
         if not person:
             raw = self._detect_person(bgr, None, video * size - origin, lambda box: self._movement((box + origin) / size, st['change']))
         if raw is None:
+            if person:
+                person['missed'] = True
             return False
         raw = (raw + origin) / size
-        if not person or self._bbox_iou(person['bbox'], raw[None])[0] < 0.30:
-            bbox = raw
-        else:
-            bbox = 0.45 * raw + 0.55 * person['bbox']
-        person.update(raw=raw, bbox=bbox, seen=t, shown=shown)
+        person.update(raw=raw, bbox=self._smoothed(person.get('bbox', raw), raw), at=t, seen=t, missed=False, shown=shown)
         return True
+
+    def _smoothed(self, bbox, raw):
+        return raw if self._bbox_iou(bbox, raw[None])[0] < 0.30 else 0.45 * raw + 0.55 * bbox
+
+    @staticmethod
+    def _near(st, video):
+        """(the followed person's box, the time of the picture it is from) by the joints fitted since their last box, else that box."""
+        person, track = st['person'], st['track']
+        # Joints that led the detector to nobody may be wrong.
+        if track is None or track['t'] <= person['at'] or person['missed']:
+            return person['raw'], person['at']
+        return np.clip(track['joints'] + track['around'], np.tile(video[:2], 2), np.tile(video[2:], 2)), track['t']
 
     def _shrink(self, gray):
         """`gray` with its longer side at most MOTION_SIDE."""
@@ -344,7 +365,7 @@ class InstantHmrBackend:
     def analyze(self, video_path, *, max_seconds):
         self._ensure_loaded()
         parts, filled = [], []  # the poses, apart for each person followed, and for each frame whether somebody is followed
-        st = {'person': {}, 'change': None}
+        st = {'person': {}, 'change': None, 'track': None}
         backdrop = Backdrop()
         fps, dt = FPS, 1.0 / FPS
 
@@ -381,10 +402,11 @@ class InstantHmrBackend:
 
     @staticmethod
     def new_stream():
-        """The tracking state of one live stream, for find and pose."""
+        """The tracking state of one live stream, for find, fit and pose."""
         return {
             't_sim': 0.0,
             'person': {},
+            'track': None,  # the box of the joints last fitted, in fractions, their time and what the detector's box adds to it
             'body': None,  # of the person whose pose was last asked for
             'face': None,
             'video': None,
@@ -427,10 +449,10 @@ class InstantHmrBackend:
         st['whole'] = st['t_sim'], luma
 
     def find(self, st, bgr, *, dt, region=WHOLE):
-        """Where the followed person is, for pose() to go on from; its `region` is the part to send next. `st` is the stream's
-        new_stream(), `bgr` the part `region` of the window's whole picture. The next picture may be looked at while pose() runs."""
+        """Where the followed person is, for fit() to go on from; its `region` is the part to send next. `st` is the stream's
+        new_stream(), `bgr` the part `region` of the window's whole picture. find(), fit() and pose() may each work on a picture
+        of their own at the same time; each takes the pictures in their order."""
         self._ensure_loaded()
-        t0 = time.perf_counter()
         st['t_sim'] += dt
         t, person = st['t_sim'], st['person']
         if tuple(region) == WHOLE:
@@ -447,27 +469,37 @@ class InstantHmrBackend:
             person['known'] = True
         camera = st['backdrop'](bgr, region, person['bbox']) if found else None
         return dict(region=[round(float(v), 5) for v in wanted], bgr=bgr, part=region, video=video, t=t, dt=dt, new=new, camera=camera, aspect=aspect,
-                    box=person['bbox'] if found else None, ms=(time.perf_counter() - t0) * 1000.0)
+                    box=person['bbox'] if found else None, detected=person['raw'] if found and person['seen'] == t else None)
 
-    def pose(self, st, frame, *, include_face):
-        """The answer to one picture, from its find(); called in the order of the pictures."""
-        t0 = time.perf_counter()
-        took = lambda: round(frame['ms'] + (time.perf_counter() - t0) * 1000.0, 2)
-        bgr, region, t, dt, box = (frame[k] for k in ('bgr', 'part', 't', 'dt', 'box'))
+    def fit(self, st, frame, *, include_face):
+        """The body network's answer to one picture, from its find(), for pose() to go on from."""
+        bgr, region, video, dt, box = (frame[k] for k in ('bgr', 'part', 'video', 'dt', 'box'))
         if box is None:
-            return {'ok': True, 'detected_person': False, 'detected_face': False, 'analyze_ms': took()}
-        if frame['new']:
-            st['body'] = dict(smoother=PoseSmoother(), legs=LegSmoother(), ground=Ground(), steps=Steps(), at=t - dt)
-            if st['face'] is not None:
-                st['face'].reset()
-        face, body = None, st['body']
+            return frame
+        face = None
+        if frame['new'] and st['face'] is not None:
+            self._face_pool.submit(st['face'].reset)  # after the face of the picture before
         if include_face:
             if st['face'] is None:
                 st['face'] = HeadRoiFaceTracker(self.face_task_path)
             size, origin = self._scale(bgr, region)
             face = self._face_pool.submit(st['face'].step_bgr, bgr, person_bbox=box * size - origin, dt=dt)
 
-        pose, flat, seen = self._frame_pose(bgr, box, region, frame['video'])
+        pose, flat, seen = self._frame_pose(bgr, box, region, video)
+        inside = np.clip(flat, video[:2], video[2:])
+        joints = np.r_[inside.min(axis=0), inside.max(axis=0)]
+        around = st['track']['around'] if frame['detected'] is None else frame['detected'] - joints
+        st['track'] = dict(t=frame['t'], joints=joints, around=around)
+        return dict(frame, pose=pose, flat=flat, seen=seen, face=face)
+
+    def pose(self, st, frame):
+        """The answer to one picture, from its fit()."""
+        if frame['box'] is None:
+            return {'ok': True, 'detected_person': False, 'detected_face': False}
+        t, pose, flat, seen, face = (frame[k] for k in ('t', 'pose', 'flat', 'seen', 'face'))
+        if frame['new']:
+            st['body'] = dict(smoother=PoseSmoother(), legs=LegSmoother(), ground=Ground(), steps=Steps(), at=t - frame['dt'])
+        body = st['body']
         since, body['at'] = t - body['at'], t
         joints = body['legs'](self._joints(*body['smoother'](*pose, since)), seen, since)
         joints, down = body['ground'](joints, seen, since, body['steps'](flat * [frame['aspect'], 1], joints, frame['camera'], since))
@@ -483,5 +515,4 @@ class InstantHmrBackend:
             'legs': round(body['ground'].legs, 2),
             'face_semantic': semantic or {},
             'detected_face': semantic is not None,
-            'analyze_ms': took(),
         }

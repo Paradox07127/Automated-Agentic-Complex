@@ -20,7 +20,7 @@ import weakref
 from http.server import ThreadingHTTPServer
 
 import numpy as np
-from websockets.exceptions import InvalidStatus
+from websockets.exceptions import ConnectionClosed, InvalidStatus
 from websockets.sync.client import connect
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -198,21 +198,45 @@ class MocapServerTests(unittest.TestCase):
                 self.assertIn('region', json.loads(ws.recv(timeout=5)))
                 self.assertEqual(json.loads(ws.recv(timeout=5))['face_semantic'], {})
 
-    def test_the_next_picture_is_asked_for_while_a_pose_is_worked_out_and_poses_keep_their_order(self):
-        going, pose = threading.Event(), MockBackend.pose
+    def test_pictures_are_worked_on_together_and_poses_keep_their_order(self):
+        for step in ('fit', 'pose'):
+            going, work = threading.Event(), getattr(MockBackend, step)
 
-        def slow(backend, stream, frame, *, include_face):
-            going.wait(5)
-            return pose(backend, stream, frame, include_face=include_face)
-        with mock.patch.object(MockBackend, 'pose', slow), self._stream() as ws:
-            ws.send(FRAME)
-            self.assertIn('region', json.loads(ws.recv(timeout=5)))  # no pose is ready
-            ws.send(FRAME)
-            with self.assertRaises(TimeoutError):  # one is being worked out: a third picture would only grow old
-                ws.recv(timeout=0.2)
-            going.set()
-            answers = [json.loads(ws.recv(timeout=5)) for _ in range(3)]
-        self.assertEqual([a['new_person'] for a in answers if 'joints3d' in a], [True, False])
+            def slow(*args, **kwargs):
+                going.wait(5)
+                return work(*args, **kwargs)
+            ahead = 1 if step == 'fit' else 2  # pictures asked for while the first is held up there
+            with self.subTest(step=step), mock.patch.object(MockBackend, step, slow), self._stream() as ws:
+                for _ in range(ahead):
+                    ws.send(FRAME)
+                    self.assertIn('region', json.loads(ws.recv(timeout=5)))  # no pose is ready
+                ws.send(FRAME)
+                with self.assertRaises(TimeoutError):  # each step has one: another picture would only grow old
+                    ws.recv(timeout=0.2)
+                going.set()
+                answers = [json.loads(ws.recv(timeout=5)) for _ in range(ahead + 2)]
+            poses = [a for a in answers if 'joints3d' in a]
+            self.assertEqual([a['new_person'] for a in poses], [True] + [False] * ahead)
+            self.assertEqual(set(poses[0]['timing_ms']), {'decode', 'find', 'fit', 'pose', 'wait'})
+
+    def test_a_step_that_fails_ends_the_stream_after_the_poses_before_it(self):
+        for step in ('find', 'fit', 'pose'):
+            work, calls = getattr(MockBackend, step), []
+
+            def failing(*args, **kwargs):
+                calls.append(step)
+                if len(calls) == 2:
+                    raise ValueError('broken')
+                return work(*args, **kwargs)
+            with self.subTest(step=step), mock.patch.object(MockBackend, step, failing), self._stream() as ws:
+                ws.send(FRAME)
+                answers = [json.loads(ws.recv(timeout=5))]
+                ws.send(FRAME)
+                with contextlib.suppress(ConnectionClosed):
+                    while True:
+                        answers.append(json.loads(ws.recv(timeout=5)))
+            self.assertEqual(sum('joints3d' in a for a in answers), 1)
+            self.assertEqual(answers[-1], {'status': 400, 'error': 'broken'})
 
 
 class FaceTests(unittest.TestCase):

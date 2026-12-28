@@ -50,7 +50,8 @@ def _live_answer(raw):
                 and 0 <= region[0] < region[2] <= 1 and 0 <= region[1] < region[3] <= 1):
             raise ServiceError("invalid_response")
     elif type(frame.get("detected_person")) is not bool or type(frame.get("detected_face")) is not bool \
-            or frame["detected_person"] and type(frame.get("new_person")) is not bool:
+            or frame["detected_person"] and type(frame.get("new_person")) is not bool \
+            or not isinstance(frame.get("timing_ms", {}), dict):
         raise ServiceError("invalid_response")
     return frame
 
@@ -64,8 +65,9 @@ def _end(ws, reason):
     ws.close()
 
 
-def _timing_ms(t0, analyze_ms, retarget_ms):
-    return {"analyze": round(analyze_ms, 2), "retarget": round(retarget_ms, 2),
+def _timing_ms(steps, t0, analyze_ms, retarget_ms):
+    """`steps` are the mocap service's, parts of `analyze`."""
+    return {**steps, "analyze": round(analyze_ms, 2), "retarget": round(retarget_ms, 2),
             "total": round((time.perf_counter() - t0) * 1000.0, 2)}
 
 
@@ -253,7 +255,7 @@ class MocapService:
                 "detected_person": frame["detected_person"],
                 "detected_face": frame["detected_face"],
                 **{field: frame[field] for field in ("joints2d", "legs") if field in frame},
-                "timing_ms": _timing_ms(t0, (t_retarget0 - t0) * 1000.0,
+                "timing_ms": _timing_ms(frame.get("timing_ms", {}), t0, (t_retarget0 - t0) * 1000.0,
                                         (time.perf_counter() - t_retarget0) * 1000.0),
             }))
 

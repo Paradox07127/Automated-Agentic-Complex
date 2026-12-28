@@ -24,7 +24,9 @@ interface Ports {
   ended(): void;
 }
 
-type Followed = { ok: true; picture: Picture; body: Record<string, unknown>; pose: LivePosePayload | null; delivered: boolean; latencyMs: number }
+/** `captureMs`: from taking the picture until it went out. */
+type Sent = Picture & { captureMs: number };
+type Followed = { ok: true; picture: Sent; body: Record<string, unknown>; pose: LivePosePayload | null; delivered: boolean; latencyMs: number }
   | { ok: false; reason: string };
 
 /** How long agentd may send nothing after each message: the agentd client's idle timeout for a request. */
@@ -36,7 +38,7 @@ const FOLLOW_FIRST_MS = (60 + 120) * 1000 + 10_000;
 
 export class LiveFollow {
   private readonly p: Ports;
-  private readonly sent: Picture[] = [];
+  private readonly sent: Sent[] = [];
   /** The newest result no `next` has taken. */
   private result: Followed | null = null;
   private ended: Followed | null = null;
@@ -93,7 +95,7 @@ export class LiveFollow {
       }
     }
     if (this.ended) return;
-    this.sent.push(picture);
+    this.sent.push({ ...picture, captureMs: Date.now() - picture.at });
     // The mocap service steps 1/120 to 0.25 s; the page reads its rate from the real interval.
     const dt = Math.min(.25, Math.max(1 / 120, picture.dt));
     this.p.socket.send(Buffer.concat([new Uint8Array(new Float64Array([dt, ...part]).buffer), picture.jpeg]));
