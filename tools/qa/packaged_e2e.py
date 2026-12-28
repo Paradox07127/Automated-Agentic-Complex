@@ -93,7 +93,7 @@ def library_characters(library):
 def kernel_settings(state):
     source = INSTALLED_STATE / 'character-runtime.json'
     settings = json.loads(source.read_text(encoding='utf-8'))
-    settings.update(model='haiku', effort='low')
+    settings.update(backend='claude', provider='', model='haiku', effort='low')
     state.mkdir(parents=True, exist_ok=True)
     (state / 'character-runtime.json').write_text(json.dumps(settings) + '\n', encoding='utf-8')
     return {k: settings.get(k) for k in ('backend', 'runtime_source', 'auth_source', 'model', 'effort', 'max_budget_usd')}
