@@ -43,10 +43,10 @@ def swing(a,b):
     k=np.array([[0,-v[2],v[1]],[v[2],0,-v[0]],[-v[1],v[0],0]])
     return np.eye(3)+k+k@k/max(1+c,1e-12)
 def units(v):
-    return v/np.maximum(np.linalg.norm(v,axis=-1,keepdims=True),1e-12)
+    return v/np.maximum(np.sqrt(np.vecdot(v,v)),1e-12)[...,None]
 def swings(a,b):
     """swing over leading axes: a, b (...,3) -> (...,3,3)."""
-    a=units(a);b=units(b);v=np.cross(a,b);c=np.sum(a*b,-1);k=np.zeros(a.shape+(3,))
+    a=units(a);b=units(b);v=rotation.cross(a,b);c=np.vecdot(a,b);k=np.zeros(a.shape+(3,))
     k[...,0,1],k[...,0,2],k[...,1,2]=-v[...,2],v[...,1],-v[...,0];k[...,1,0],k[...,2,0],k[...,2,1]=v[...,2],-v[...,1],v[...,0]
     out=np.eye(3)+k+k@k/np.maximum(1+c,1e-12)[...,None,None];flip=c<-.999999
     if flip.any():
@@ -55,7 +55,17 @@ def swings(a,b):
     return out
 def basis(right,up):
     """(...,3,3) with columns right, up made square to it, and their cross product; right and up are (...,3)."""
-    x=units(right);y=units(up-x*np.sum(up*x,-1,keepdims=True));return np.stack([x,y,np.cross(x,y)],axis=-1)
+    x=units(right);y=units(up-x*np.vecdot(up,x)[...,None]);return np.stack([x,y,rotation.cross(x,y)],axis=-1)
+def limb_turns(p,e,h,targets,hints):
+    """Two-bone IK of limbs whose joints are at p, e and h (...,3): (the turns of the upper and of the lower bone (...,3,3), where the
+    middle joint and the end come to lie, the overshoot). hints: which way the middle joint points."""
+    l1=np.linalg.norm(e-p,axis=-1);l2=np.linalg.norm(h-e,axis=-1)
+    d=targets-p;rawdist=np.linalg.norm(d,axis=-1);d=units(d);dist=np.clip(rawdist,abs(l1-l2)+1e-6,l1+l2-1e-6)
+    along=(l1*l1-l2*l2+dist*dist)/(2*dist);height=np.sqrt(np.maximum(0,l1*l1-along*along))
+    pole=hints-d*np.sum(hints*d,-1,keepdims=True)
+    pole=np.where(np.linalg.norm(pole,axis=-1,keepdims=True)<1e-6,np.where(abs(d[...,2:])<.8,np.cross(d,[0,0,1]),np.cross(d,[1,0,0])),pole)
+    elbow=p+d*along[...,None]+units(pole)*height[...,None];end=p+d*dist[...,None]
+    return swings(e-p,elbow-p),swings(h-e,end-elbow),elbow,end,np.maximum(0,rawdist-l1-l2)
 # Segment, its child (humanoid bones), twist nodes (extras.twist names) and the cumulative share of the roll on each. Upper
 # arm: the centre of the half segment each node skins. Forearm: the split the game's clips use and its skin weights are painted for.
 TWIST_SHARES=(('UpperArm','LowerArm',('UpperArmTwist','UpperArmTwist1'),(.25,.75)),
@@ -63,7 +73,7 @@ TWIST_SHARES=(('UpperArm','LowerArm',('UpperArmTwist','UpperArmTwist1'),(.25,.75
 def twist_angle(q,u):
     """Signed roll of quaternions q (...,4) about the unit axis u."""
     q=q*np.where(q[...,3:]>=0,1,-1)
-    return 2*np.arctan2(q[...,:3]@u,q[...,3])
+    return 2*np.arctan2(np.vecdot(q[...,:3],u),q[...,3])
 def twists(rig):
     """[(roll axis in the segment's frame, segment child, [(twist node, roll axis in its parent's frame)], shares)] of
     TWIST_SHARES on each side, with the twist nodes the rig's humanoid map names."""
@@ -83,10 +93,13 @@ def spread_roll(nodes,shares,tau,q):
 def spread_twists(rig,twist,q):
     """q (...,N,4) in place: the twist nodes of each twists(rig) entry take their shares of the segment child's roll
     relative to rest; over frames (q's first axis) the roll is unwrapped, so a roll past 180 degrees does not flip the nodes."""
-    for u,E,nodes,shares in twist:
-        tau=twist_angle(rotation.compose(q[...,E,:],rotation.inv(rig.q0[E])),u)
-        if tau.ndim and len(tau)>1:tau=np.unwrap(tau,axis=0)
-        spread_roll(nodes,shares,tau,q)
+    ends=[E for _,E,_,_ in twist]
+    tau=twist_angle(rotation.compose(q[...,ends,:],rotation.inv(rig.q0[ends])),np.array([u for u,*_ in twist]))
+    if tau.ndim>1 and len(tau)>1:tau=np.unwrap(tau,axis=0)
+    turned=[(i,j,axis*(share-prev)) for i,(_,_,nodes,shares) in enumerate(twist) for (j,axis),share,prev in zip(nodes,shares,(0.0,*shares))]
+    if not turned:return
+    i,j,axes=map(list,zip(*turned))
+    q[...,j,:]=rotation.compose(rotation.from_rotvec(np.array(axes)*tau[...,i,None]),q[...,j,:])
 LOCK_FRAMES = 3   # shortest contact run that locks an ankle
 def contact_intervals(column):
     """Inclusive (first, last) frames of each contact run at least LOCK_FRAMES long."""
@@ -145,14 +158,8 @@ class Rig:
         """Solve from the free pose already evaluated for these frames. world[node] holds its (F,4,4) transforms."""
         a,b,c=chain;wa,wb=self.rotations(world[a]),self.rotations(world[b])
         p,e,h=(world[j][:,:3,3] for j in chain)
-        l1=np.linalg.norm(e-p,axis=-1);l2=np.linalg.norm(h-e,axis=-1)
-        d=targets-p;rawdist=np.linalg.norm(d,axis=-1);d=units(d);dist=np.clip(rawdist,abs(l1-l2)+1e-6,l1+l2-1e-6)
-        along=(l1*l1-l2*l2+dist*dist)/(2*dist);height=np.sqrt(np.maximum(0,l1*l1-along*along))
-        hints=(e-p) if hints is None else hints
-        pole=hints-d*np.sum(hints*d,-1,keepdims=True)
-        pole=np.where(np.linalg.norm(pole,axis=-1,keepdims=True)<1e-6,np.where(abs(d[:,2:])<.8,np.cross(d,[0,0,1]),np.cross(d,[1,0,0])),pole)
-        desired_elbow=p+d*along[:,None]+units(pole)*height[:,None];clamped=p+d*dist[:,None]
-        turns={a:swings(e-p,desired_elbow-p)@wa,b:swings(h-e,clamped-desired_elbow)@wb}
+        upper,lower,_,_,overshoot=limb_turns(p,e,h,targets,(e-p) if hints is None else hints)
+        turns={a:upper@wa,b:lower@wb}
         if endR is not None:turns[c]=endR
         # Propagate only the changed bases down the limb, including any intervening helper nodes.
         path=self.chain(c if endR is not None else b);par=self.parent[a]
@@ -163,7 +170,7 @@ class Rig:
                 Q[frames,j]=rotation.from_matrix(inv@turns[j])
             if j!=path[-1]:pw=pw@(rotation.as_matrix(Q[frames,j])*self.s[j])
             par=j
-        return np.maximum(0,rawdist-l1-l2)
+        return overshoot
     def finger(self,side,n):
         """Finger n's (0 thumb .. 4 little) joint nodes from the hand out and its tip node, None for each the rig lacks;
         without a named tip, the last joint's first child."""

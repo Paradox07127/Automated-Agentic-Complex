@@ -329,32 +329,49 @@ class Live:
     def __init__(self, model, rig_doc):
         index = {n: i for i, n in enumerate(node_names(rig_doc))}
         self.q0 = np.array([n['rotation'] for n in rig_doc['nodes']], float)
-        self.groups = []
-        for g in model['groups']:
-            x, t, r = (np.asarray(g[k], np.float32)[::LIVE_STRIDE] for k in 'xtr')
-            self.groups.append(dict(drivers=[index[d] for d in g['drivers']], bones=[index[b] for b in g['bones']], x=x,
-                                    square=np.square(x).sum(1), low=np.asarray(g['low'], np.float32),
-                                    high=np.asarray(g['high'], np.float32), t=t.reshape(len(t), -1), r=r))
-        self.nodes = sorted({b for g in self.groups for b in g['bones']})
+        groups = [dict(g, drivers=[index[d] for d in g['drivers']], bones=[index[b] for b in g['bones']]) for g in model['groups']]
+        self.nodes = sorted({b for g in groups for b in g['bones']})
+        if not groups:
+            return
+        # Groups side by side, filled up to the most samples and drivers of any: a driver too many is all zeros, a sample too many `none`.
+        samples = [len(g['x'][::LIVE_STRIDE]) for g in groups]
+        most, drivers = max(samples), max(len(g['drivers']) for g in groups)
+        self.drivers = np.zeros((len(groups), drivers), int)
+        self.low, self.high = np.zeros((2, len(groups), drivers, 3))
+        self.x = np.zeros((len(groups), most, 3*drivers), np.float32)
+        self.none = np.arange(most) >= np.array(samples)[:, None]
+        # Their bones in one row, each with its group.
+        self.bones = [b for g in groups for b in g['bones']]
+        self.group = [k for k, g in enumerate(groups) for _ in g['bones']]
+        self.t, self.r = np.zeros((len(self.bones), most, 3), np.float32), np.zeros((len(self.bones), most, 4), np.float32)
+        for k, (g, n) in enumerate(zip(groups, samples)):
+            d, rows = len(g['drivers']), [row for row, group in enumerate(self.group) if group == k]
+            self.drivers[k, :d] = g['drivers']
+            self.low[k, :d], self.high[k, :d] = g['low'].reshape(d, 3), g['high'].reshape(d, 3)
+            self.x[k, :n, :3*d] = g['x'][::LIVE_STRIDE]
+            self.t[rows, :n] = np.moveaxis(g['t'][::LIVE_STRIDE].reshape(n, -1, 3), 1, 0)
+            self.r[rows, :n] = np.moveaxis(g['r'][::LIVE_STRIDE], 1, 0)
+        self.square = np.vecdot(self.x, self.x)
 
     def __call__(self, q, t):
         """Unity local q (N, 4) and t (N, 3) with the body bones set; the helper bones are set in place."""
-        for g in self.groups:
-            principal = qlog(qmul(qconj(self.q0[g['drivers']]), q[g['drivers']]))
-            angle = np.linalg.norm(principal, axis=-1, keepdims=True)
-            around = principal - 2*np.pi*principal/np.maximum(angle, 1e-12)
-            low, high = g['low'].reshape(-1, 3), g['high'].reshape(-1, 3)
-            off = lambda v: np.square(v - np.clip(v, low, high)).sum(-1, keepdims=True)
-            query = np.clip(np.where(off(around) < off(principal), around, principal), low, high).ravel().astype(np.float32)
-            d2 = np.maximum(g['square'] + query@query - 2*g['x']@query, 0)
-            near = d2.min()
-            w = np.exp(-(d2 - near)/(2*max(BANDWIDTH**2, near)))
-            used = np.flatnonzero(w > 1e-4*w.max())
-            w, r = w[used]/w[used].sum(), g['r'][used]
-            sign = np.where((r*r[w.argmax()]).sum(-1) < 0, -1, 1)
-            turn = ((w[:, None]*sign)[..., None]*r).sum(0)
-            t[g['bones']] = (w@g['t'][used]).reshape(-1, 3)
-            q[g['bones']] = qmul(self.q0[g['bones']], turn/np.linalg.norm(turn, axis=-1, keepdims=True))
+        if not self.nodes:
+            return
+        principal = qlog(qmul(qconj(self.q0[self.drivers]), q[self.drivers]))
+        angle = np.linalg.norm(principal, axis=-1, keepdims=True)
+        around = principal - 2*np.pi*principal/np.maximum(angle, 1e-12)
+        off = lambda v: np.square(v - np.clip(v, self.low, self.high)).sum(-1, keepdims=True)
+        query = np.clip(np.where(off(around) < off(principal), around, principal), self.low, self.high).reshape(len(self.x), -1).astype(np.float32)
+        d2 = np.maximum(self.square + np.vecdot(query, query)[:, None] - 2*np.matvec(self.x, query), 0)
+        d2[self.none] = np.inf
+        near = d2.min(1, keepdims=True)
+        w = np.exp((near - d2)/(2*np.maximum(BANDWIDTH**2, near)))
+        w[w <= 1e-4] = 0  # of the nearest sample's, 1
+        w = (w/w.sum(1, keepdims=True))[self.group]
+        t[self.bones] = np.vecmat(w, self.t)
+        nearest = self.r[np.arange(len(self.bones)), d2.argmin(1)[self.group]]
+        turn = np.vecmat(np.copysign(w, np.matvec(self.r, nearest)), self.r)
+        q[self.bones] = qmul(self.q0[self.bones], turn/np.linalg.norm(turn, axis=-1, keepdims=True))
 
 
 def follow(model, rig_doc, q, t, own):

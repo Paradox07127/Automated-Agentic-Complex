@@ -53,6 +53,27 @@ class GroundTests(unittest.TestCase):
             _, down = stand(joints + [0.05 * k, 0, 0], SEEN, DT)
         self.assertEqual(down, [True, False])
 
+    def test_a_foot_that_trembles_carries_on_at_any_frame_rate(self):
+        for rate in (30, 60):
+            stand, down = ground.Ground(), []
+            for k in range(rate):
+                joints = _pose(0).astype(float)
+                joints[[13, 15, 16, 17]] += [0.006 * (-1) ** k, 0.02, 0]
+                down.append(stand(joints, SEEN, 1 / rate)[1])
+            self.assertTrue(np.all(down), rate)
+
+    def test_the_feet_carry_at_the_same_moments_at_any_frame_rate(self):
+        downs = []
+        for rate in (30, 60):
+            stand, down = ground.Ground(), []
+            for k in range(2 * rate):
+                joints = _pose(0).astype(float)
+                joints[[13, 15, 16, 17]] += [0.05 * np.sin(4 * np.pi * k / rate), 0.02, 0]
+                down.append(stand(joints, SEEN, 1 / rate)[1])
+            downs.append(down[::rate // 30])
+        self.assertIn([False, True], downs[0])
+        np.testing.assert_array_equal(*downs)
+
     def test_of_two_feet_as_low_the_one_that_stays_with_the_background_carries(self):
         """A foot lifted in front of a camera looks like one that goes back on the floor."""
         stand, steps = ground.Ground(), ground.Steps()

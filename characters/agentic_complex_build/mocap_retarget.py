@@ -10,17 +10,22 @@ from character import pack_rows
 from character_library import read_json
 from . import secondary_fit, style_retarget
 from .common import need
-from .import_generated import contact_intervals, hinge_limbs, limb_hinges, lock_ankles
+from .import_generated import contact_intervals, hinge_angle, hinge_turn, limb_hinges, lock_ankles
 from .import_vmd import encode_clip, package_rig
 from .mmd import rotation
 from .mmd.native_rig import NativeRig, package_humanoid
-from .mmd.rig_math import basis, bone, spread_twists, swings, twists, unit, units
+from .mmd.rig_math import basis, bone, limb_turns, spread_twists, swings, twists, unit, units
 
 CLIP_KIND = 'mocap-retargeted-v3'
 FPS = 30
 SPINE = ('spine', 'chest', 'upperChest')
+LIMBS = [[bone(side, x) for x in limb] for limb in (('UpperArm', 'LowerArm', 'Hand'), ('UpperLeg', 'LowerLeg', 'Foot')) for side in 'LR']
+LIMB_JOINTS = np.array([[5, 7, 62], [6, 8, 41], [9, 11, 13], [10, 12, 14]])  # of the source, for LIMBS
+ARMS, LEGS = [0, 1], [2, 3]  # of LIMBS
 LOWER = ('hips', 'leftUpperLeg', 'leftLowerLeg', 'leftFoot', 'leftToes', 'rightUpperLeg', 'rightLowerLeg', 'rightFoot', 'rightToes')
-HOLD_STEP = 0.25  # of a live foot's hold, per frame
+HOLD_SECONDS = 0.13  # in which a live foot goes from free to held
+SIZE_SECONDS = 0.5  # of a live person's leg lengths, whose median is their size
+SIZE_FIRST, SIZE_LATER = 0.12, 1.65  # seconds in which she covers all but 1/e of the way to it: for the first SIZE_SECONDS, then
 ROOM = 0.45  # metres from her place that steps carry her before they turn into steps on the spot
 CLAVICLE = 0.7  # share of the source's shoulder turn that her collar bone takes; the skin of the rest is her upper arm's
 TOUCH = (0.16, 0.34)  # metres from a wrist to the middle of the head: within the first the hand keeps its place on her head
@@ -33,6 +38,8 @@ MAX_NPZ_MEMBERS = 64
 MAX_NPZ_UNCOMPRESSED_BYTES = 128 * 1024**2
 # Each digit's four joints from the hand out, the thumb first; MHR-70 lists a digit from its tip in.
 BODY_DIGITS = {side: [list(range(first + 4 * k, first + 4 * k + 4))[::-1] for k in range(5)] for side, first in (('L', 42), ('R', 21))}
+
+FINGER_POINTS = np.array([BODY_DIGITS['L'], BODY_DIGITS['R']])
 
 
 def _check_npz_bytes(npz_bytes):
@@ -53,27 +60,25 @@ def _check_joints(joints, ndim):
 
 
 def _wrist_basis(index, little):
-    """rig_math.basis of each frame's directions (F, 3) to the index and the little finger, and whether they span a plane."""
+    """rig_math.basis of the directions (..., 3) to the index and the little finger, and whether they span a plane."""
     x, up = units(index), units(little)
-    across = np.linalg.norm(up - x * np.sum(up * x, -1, keepdims=True), axis=-1)
+    across = np.linalg.norm(up - x * np.vecdot(up, x)[..., None], axis=-1)
     return basis(x, up), (np.linalg.norm(index, axis=-1) >= 1e-6) & (np.linalg.norm(little, axis=-1) >= 1e-6) & (across >= 1e-4)
 
 
 def _frames(j):
-    """The frames (F, 3, 3) of the hips, chest, head and each foot of the joints j (F, J, 3), columns right, up and back."""
-    facing = lambda right, forward: basis(right, np.cross(right, forward))
-    up = j[:, 69] - 0.5 * (j[:, 9] + j[:, 10])
-    return dict(hips=basis(j[:, 10] - j[:, 9], up), chest=basis(j[:, 6] - j[:, 5], up),
-                head=facing(j[:, 4] - j[:, 3], j[:, 0] - 0.5 * (j[:, 3] + j[:, 4])),
-                L=facing(j[:, 15] - j[:, 16], 0.5 * (j[:, 15] + j[:, 16]) - j[:, 17]),
-                R=facing(j[:, 19] - j[:, 18], 0.5 * (j[:, 18] + j[:, 19]) - j[:, 20]))
+    """The frames (F, 5, 3, 3) of the hips, chest, head, left and right foot of the joints j (F, J, 3), columns right, up and back."""
+    trunk = j[:, 69] - 0.5 * (j[:, 9] + j[:, 10])
+    right = np.stack([j[:, 10] - j[:, 9], j[:, 6] - j[:, 5], j[:, 4] - j[:, 3], j[:, 15] - j[:, 16], j[:, 19] - j[:, 18]], 1)
+    forward = np.stack([j[:, 0] - 0.5 * (j[:, 3] + j[:, 4]), 0.5 * (j[:, 15] + j[:, 16]) - j[:, 17], 0.5 * (j[:, 18] + j[:, 19]) - j[:, 20]], 1)
+    return basis(right, np.concatenate([np.stack([trunk, trunk], 1), rotation.cross(right[:, 2:], forward)], 1))
 
 
 _AT_REST = np.zeros((1, 70, 3))
 for _k, _v in REST.items():
     _AT_REST[0, _k] = _v
-REST_FRAMES = {k: v[0] for k, v in _frames(_AT_REST).items()}
-REST_COLLAR = {'L': units(_AT_REST[0, 5] - _AT_REST[0, 69]), 'R': units(_AT_REST[0, 6] - _AT_REST[0, 69])}
+REST_FRAMES = _frames(_AT_REST)[0]
+REST_COLLAR = units(_AT_REST[0, [5, 6]] - _AT_REST[0, 69])
 
 
 def _body_points(j):
@@ -85,8 +90,6 @@ def _body_points(j):
         'rightUpperArm': j[6], 'rightLowerArm': j[8], 'rightHand': j[41],
         'leftUpperLeg': j[9], 'leftLowerLeg': j[11], 'leftFoot': j[13],
         'rightUpperLeg': j[10], 'rightLowerLeg': j[12], 'rightFoot': j[14],
-        'leftIndexMcp': j[49], 'leftLittleMcp': j[61],
-        'rightIndexMcp': j[28], 'rightLittleMcp': j[40],
     }
 
 
@@ -132,6 +135,54 @@ def _travel(path):
     return travel + np.outer(moved / moved[-1], path[-1] - path[0] - travel[-1])
 
 
+class _Body:
+    """The joints that carry a pose, by world rotation W (F, J, 3, 3) and place X (F, J, 3): what lies between two of them stays as at rest."""
+
+    def __init__(self, rig):
+        self.names = [name for name in ('hips', *SPINE, 'neck', 'head', 'leftShoulder', 'rightShoulder', *(name for limb in LIMBS for name in limb))
+                      if name in rig.humanoid]
+        self.at = {name: k for k, name in enumerate(self.names)}
+        self.nodes = [rig.humanoid[name] for name in self.names]
+        self.limbs = np.array([[self.at[name] for name in limb] for limb in LIMBS])  # the upper, middle and end joint of each
+        rest, order = rig.rest[:, :3, 3], {node: k for k, node in enumerate(self.nodes)}
+        self.over = [next((order[i] for i in rig.chain(node)[-2::-1] if i in order), 0) for node in self.nodes]
+        over = rig.restR[[self.nodes[k] for k in self.over]].swapaxes(-1, -2)
+        # From the joint over it, at rest: the way to it, its own turn and that of the node it hangs from.
+        self.way = np.matvec(over, rest[self.nodes] - rest[[self.nodes[k] for k in self.over]])
+        self.turn = over @ rig.restR[self.nodes]
+        self.frame = over @ rig.restR[[rig.parent[node] for node in self.nodes]]
+        self.root = rig.rest[rig.parent[rig.hips]] if rig.parent[rig.hips] >= 0 else np.eye(4)
+        self.root_turn = rig.rotations(self.root)
+        depth = [0] * len(self.nodes)
+        for k in range(1, len(depth)):
+            depth[k] = depth[self.over[k]] + 1
+        self.levels = [([k for k, d in enumerate(depth) if d == n], [self.over[k] for k, d in enumerate(depth) if d == n]) for n in range(1, max(depth) + 1)]
+
+    def unturned(self, W, joints):
+        """The rotations of joints that keep their rest under the joint over them."""
+        return W[:, [self.over[k] for k in joints]] @ self.turn[joints]
+
+    def places(self, W, hips):
+        X = np.empty(W.shape[:-1])
+        X[:, 0] = np.matvec(self.root[:3, :3], hips) + self.root[:3, 3]
+        for joints, over in self.levels:
+            X[:, joints] = X[:, over] + np.matvec(W[:, over], self.way[joints])
+        return X
+
+    def reach(self, W, X, frames, limbs, goals, hints=None):
+        """Bends limbs (indices of LIMBS, one for each of frames) in place so that their ends, which keep their turn, come to goals."""
+        a, b, c = self.limbs[limbs].T
+        p, e = X[frames, a], X[frames, b]
+        upper, lower, X[frames, b], X[frames, c], _ = limb_turns(p, e, X[frames, c], goals, e - p if hints is None else hints)
+        W[frames, a], W[frames, b] = upper @ W[frames, a], lower @ W[frames, b]
+
+    def local(self, W):
+        """The joints' rotations (F, J, 4) in the frames of the nodes they hang from."""
+        frame = W[:, self.over] @ self.frame
+        frame[:, 0] = self.root_turn
+        return rotation.from_matrix(frame.swapaxes(-1, -2) @ W)
+
+
 class MocapRetarget:
     def __init__(self, package, cache_dir):
         """package: the character_library Package of the target character."""
@@ -139,14 +190,23 @@ class MocapRetarget:
         self.rig = rig = NativeRig(self.rig_doc, package_humanoid(package))
         self.secondary = secondary_fit.load(package, cache_dir)
         self.helpers = secondary_fit.Live(self.secondary, self.rig_doc)
-        self.twist, self.hinges = twists(rig), limb_hinges(rig)
+        ids, rest = rig.humanoid, rig.rest[:, :3, 3]
+        self.body = _Body(rig)
+        self.twist = twists(rig)
+        hinges = {nodes[0]: hinge for nodes, hinge in limb_hinges(rig)}
+        self.hinges = [np.array(x) for x in zip(*((axis, bend, *cos) for axis, bend, cos in (hinges[ids[limb[0]]] for limb in LIMBS)))]
         self.shared = [j for _, _, nodes, _ in self.twist for j, _ in nodes]
         self.moved = sorted(set(self.helpers.nodes) - set(self.shared))
-        ids, rest = rig.humanoid, rig.rest[:, :3, 3]
         reference = style_retarget.rig_reference(package)
         # Her trunk stands as in her idle.
         idle = {rig.ids[n]: np.array(m, float) for n, m in reference['rotations'].items() if n in rig.ids} if reference else {}
         self.idle_R = {name: idle.get(ids[name], rig.restR[ids[name]]) for name in ('hips', *SPINE) if name in ids}
+        # Between the hips and the chest, then the chest and the head: (joint, from, to, share, its turn when they are at rest).
+        trunk = [(name, 0, 1, (k + 1) / len(SPINE), self.idle_R[name]) for k, name in enumerate(SPINE) if name in ids]
+        trunk += [('neck', 1, 2, 0.5, rig.restR[ids['neck']])] if 'neck' in ids else []
+        self.trunk = [[self.body.at[row[0]] for row in trunk], [row[1] for row in trunk], [row[2] for row in trunk],
+                      np.array([[row[3]] for row in trunk]), np.array([row[4] for row in trunk]).reshape(-1, 3, 3)]
+        self.collars = [k for k, side in enumerate('LR') if bone(side, 'Shoulder') in ids]
 
         pack = read_json(package.resolve(package.native_entry['presentation']))
         face = read_json(pack_rows.need(package.root, pack, 'animation', 'original-face-controls.json'))
@@ -155,9 +215,8 @@ class MocapRetarget:
         self.vowels = {g['label']: g['vowels'] for g in face['lipsync_groups']}['normal']
 
         # Finger segments run out from the palm. Each hinge and resting curl is in its joint's local frame.
-        self.finger_joints = {}
-        for side in 'LR':
-            chains = []
+        chains, slots = [], {ids[bone(side, 'Hand')]: k for k, side in enumerate('LR')}
+        for k_side, side in enumerate('LR'):
             hand_R = rig.restR[ids[bone(side, 'Hand')]]
             palm_forward, palm = rig.palm(side)
             for digit in range(5):
@@ -170,55 +229,69 @@ class MocapRetarget:
                         continue
                     along = unit(rest[end] - rest[start])
                     hinge = np.cross(along, hand_R @ unit(palm_forward)) if digit == 0 else np.cross(hand_R @ palm[:, 2], along)
-                    chain.append((digit, joint, start, end, unit(rig.restR[joint].T @ unit(hinge))))
+                    chain.append((k_side, digit, joint, along, unit(rig.restR[joint].T @ unit(hinge))))
                 chains.append(chain)
-            self.finger_joints[side] = []
-            for k in range(max(map(len, chains))):
-                digits, joints, start, end, hinge = map(np.array, zip(*(chain[k] for chain in chains if len(chain) > k)))
-                curl = rotation.compose(rig.q0[joints], rotation.from_rotvec(hinge * np.radians((6.0, 12.0, 8.0)[k])))
-                self.finger_joints[side].append((digits, joints, start, end, hinge, curl))
-        self.finger_nodes = sorted({int(joint) for rows in self.finger_joints.values() for _, joints, *_ in rows for joint in joints})
+        # The hands, then every finger joint, have a slot for their world rotation. By segment from the hand out, of both hands:
+        # (hand, digit, joint, slot, slot of the joint over it, and from that one at rest the way along the finger, the joint's
+        # turn and that of the node it hangs from, hinge, curl).
+        self.finger_joints = []
+        for k in range(max(map(len, chains))):
+            rows = []
+            for chain in chains:
+                if len(chain) > k:
+                    side, digit, joint, along, hinge = chain[k]
+                    over = next(i for i in rig.chain(joint)[-2::-1] if i in slots)
+                    back = rig.restR[over].T
+                    curl = rotation.compose(rig.q0[joint], rotation.from_rotvec(hinge * np.radians((6.0, 12.0, 8.0)[k])))
+                    rows.append((side, digit, joint, len(slots) + len(rows), slots[over], back @ along, back @ rig.restR[joint],
+                                 back @ rig.restR[rig.parent[joint]], hinge, curl))
+            slots.update({row[2]: row[3] for row in rows})
+            self.finger_joints.append([np.array(x) for x in zip(*rows)])
+        self.finger_nodes = sorted(node for node, slot in slots.items() if slot > 1)
 
         self.legs = {side: tuple(ids[bone(side, x)] for x in ('UpperLeg', 'LowerLeg', 'Foot')) for side in 'LR'}
         self.toes = {side: ids.get(bone(side, 'Toes')) for side in 'LR'}
         # What of each sole meets the floor, from the ankle at rest: under the toe joint and under the heel.
-        self.sole = {}
+        soles = []
         for side, (_, _, foot) in self.legs.items():
             ankle, toe = rest[foot], rest[foot] + [0, 0, 0.10] if self.toes[side] is None else rest[self.toes[side]]
             ahead = units((toe - ankle) * [1, 0, 1])
-            self.sole[side] = np.array([[toe[0] - ankle[0], -ankle[1], toe[2] - ankle[2]], [0, -ankle[1], 0] - 0.03 * ahead])
+            soles.append([[toe[0] - ankle[0], -ankle[1], toe[2] - ankle[2]], [0, -ankle[1], 0] - 0.03 * ahead])
+        self.sole = np.array(soles)
         self.rest_ankle_y = 0.5 * sum(float(rest[leg[2], 1]) for leg in self.legs.values())
-        self.rig_forward = unit(sum(sole[0] - sole[1] for sole in self.sole.values()) * [1, 0, 1])
+        self.rig_forward = unit((self.sole[:, 0] - self.sole[:, 1]).sum(0) * [1, 0, 1])
 
         self.rig_leg = _leg_length({name: rest[i] for name, i in ids.items()}, 'L')
-        self.neck = ids.get('neck', ids['head'])
-        # Per side the rest basis of the index's and the little finger's directions, None where the rig lacks either.
-        self.wrist_rest = {}
-        for side in 'LR':
+        self.neck = self.body.at.get('neck', self.body.at['head'])
+        self.ends = rig.restR[[ids[limb[2]] for limb in LIMBS]]
+        # Per side the hand's turn from the basis of the index's and the little finger's directions; those sides that lack either are left out.
+        self.wrists, wrist_turns = [], []
+        for k, side in enumerate('LR'):
             hand, index, little = (ids.get(bone(side, x)) for x in ('Hand', 'IndexProximal', 'LittleProximal'))
-            seen, flat = (None, [False]) if index is None or little is None else \
-                _wrist_basis((rest[index] - rest[hand])[None], (rest[little] - rest[hand])[None])
-            self.wrist_rest[side] = seen[0] if flat[0] else None
-        limbs = [bone(side, x) for side in 'LR' for x in ('UpperArm', 'LowerArm', 'Hand', 'UpperLeg', 'LowerLeg', 'Foot')]
-        self.limb_nodes = [rig.hips, self.neck, ids['head']] + [ids[k] for k in limbs]
+            if index is not None and little is not None:
+                seen, flat = _wrist_basis(rest[index] - rest[hand], rest[little] - rest[hand])
+                if flat:
+                    self.wrists.append(k)
+                    wrist_turns.append(seen.T @ rig.restR[hand])
+        self.wrist_turns = np.array(wrist_turns)
+        # The middle between her ears from her head joint, as far over her neck as the person's: her head is no larger to the hands than theirs.
+        over = _AT_REST[0, [3, 4]].mean(0) - _AT_REST[0, 69]
+        lift = rest[ids['head']] - rest[ids.get('neck', ids['head'])]
+        self.ears = over - lift * min(1.0, over[1] / max(lift[1], 1e-6))
         self.lower_nodes = [ids[k] for k in LOWER if k in ids]
         self.live_nodes = sorted({*ids.values(), *self.finger_nodes, *self.helpers.nodes})
 
-    def _feet(self, frames):
-        """{side: (the turn of the foot from rest (F, 3, 3), how high the ankle stands over the floor with it (F,))}."""
-        out = {}
-        for side, sole in self.sole.items():
-            turn = frames[side] @ REST_FRAMES[side].T
-            out[side] = turn, -np.min(np.einsum('fij,kj->fki', turn, sole)[..., 1], axis=1)
-        return out
+    def _feet(self, turns):
+        """How high each ankle stands over the floor (F, 2) with the feet turned from rest by turns (F, 2, 3, 3)."""
+        return -(turns @ self.sole.swapaxes(-1, -2))[:, :, 1].min(-1)
 
-    def _path(self, p, feet, contacts, scale, state):
-        """(where her hips are (F, 3), where each foot's ankle holds, x and z (F, 2, 2)). The feet that carry her stay where they came down and the hips move over them, so
-        neither the camera nor the person's place in the picture moves her; what touches lowest stands on the floor."""
+    def _path(self, p, over, contacts, scale, state):
+        """(where her hips are (F, 3), where each foot's ankle holds, x and z (F, 2, 2)); over is _feet's. The feet that carry her stay
+        where they came down and the hips move over them, so neither the camera nor the person's place in the picture moves her; what touches lowest stands on the floor."""
         out, held = np.empty_like(p['hips']), np.zeros((len(p['hips']), 2, 2))
-        lowest = [(p['hips'] - p[bone(side, 'Foot')])[:, 1] * scale + feet[side][1] for side in 'LR']
+        lowest = [(p['hips'] - p[bone(side, 'Foot')])[:, 1] * scale + over[:, k] for k, side in enumerate('LR')]
         # Hands and knees that somebody rests on, by how far their bones lie from the floor.
-        lowest += [(p['hips'] - p[bone(side, part)])[:, 1] * scale + over for side in 'LR' for part, over in (('Hand', 0.02), ('LowerLeg', 0.05))]
+        lowest += [(p['hips'] - p[bone(side, part)])[:, 1] * scale + high for side in 'LR' for part, high in (('Hand', 0.02), ('LowerLeg', 0.05))]
         out[:, 1] = np.maximum(np.max(lowest, axis=0), 0.12)
         level = [((p['hips'] - p[bone(side, 'Foot')]) * scale)[:, [0, 2]] for side in 'LR']
         for f in range(len(out)):
@@ -244,162 +317,136 @@ class MocapRetarget:
     def _solve_frames(self, joints, contacts, weights, scale, state, include_hands):
         """(local rotations (F, N, 4), local positions (F, N, 3), whether any finger followed the source (F,)) of the consecutive
         frames joints (F, 70, 3). contacts (F, 2): whether each foot carries the body; weights (F, 2): how firmly it holds its place."""
-        rig, ids, F = self.rig, self.rig.humanoid, len(joints)
+        rig, body, F = self.rig, self.body, len(joints)
         q, t = np.repeat(rig.q0[None], F, 0), np.repeat(rig.t0[None], F, 0)
-        pts, frames = _body_points(joints), _frames(joints)
-        turn = {name: frames[name] @ REST_FRAMES[name].T for name in ('hips', 'chest', 'head')}
-        feet = self._feet(frames)
+        pts = _body_points(joints)
+        turns = _frames(joints) @ REST_FRAMES.swapaxes(-1, -2)  # of the hips, chest, head and feet from rest
+        over = self._feet(turns[:, 3:])
+        chest, head_turn = turns[:, 1], turns[:, 2]
 
-        def put(name, r):
-            if name in ids:
-                rig.set_world_rotation(q, rig.fk(q, t, [ids[name]]), ids[name], r)
+        W = np.empty((F, len(body.nodes), 3, 3))
+        W[:, 0] = turns[:, 0] @ self.idle_R['hips']
+        W[:, body.at['head']] = head_turn @ rig.restR[rig.humanoid['head']]
+        joint, start, end, share, rest = self.trunk
+        if joint:
+            trunk = rotation.from_matrix(turns[:, :3])
+            W[:, joint] = rotation.as_matrix(rotation.slerp_quat(trunk[:, start], trunk[:, end], share)) @ rest
+        if self.collars:
+            collar = np.matvec(chest.swapaxes(-1, -2)[:, None], units(joints[:, [5, 6]] - joints[:, 69, None]))[:, self.collars]
+            lift = rotation.as_rotvec(rotation.from_matrix(swings(np.broadcast_to(REST_COLLAR[self.collars], collar.shape), collar)))
+            nodes = [body.at[bone('LR'[k], 'Shoulder')] for k in self.collars]
+            W[:, nodes] = chest[:, None] @ rotation.as_matrix(rotation.from_rotvec(CLAVICLE * lift)) @ rig.restR[[body.nodes[k] for k in nodes]]
+        limbs = joints[:, LIMB_JOINTS]
+        for k in (0, 1):
+            nodes, below = body.limbs[:, k], body.limbs[:, k + 1]
+            still = body.unturned(W, nodes)
+            W[:, nodes] = swings(np.matvec(still, body.way[below]), limbs[:, :, k + 1] - limbs[:, :, k]) @ still
+        hands, soles = body.limbs[ARMS, 2], body.limbs[LEGS, 2]
+        W[:, soles] = turns[:, 3:] @ self.ends[LEGS]
+        W[:, hands] = body.unturned(W, hands)
+        if self.wrists:
+            fingers = joints[:, [[49, 61], [28, 40]]] - limbs[:, ARMS, 2, None]
+            seen, flat = _wrist_basis(fingers[:, self.wrists, 0], fingers[:, self.wrists, 1])
+            nodes = hands[self.wrists]
+            W[:, nodes] = np.where(flat[..., None, None], seen @ self.wrist_turns, W[:, nodes])
 
-        def aim(node, child, wanted):
-            """Swings node so that child lies in the direction wanted from it."""
-            w = rig.fk(q, t, [node, child])
-            rig.set_world_rotation(q, w, node, swings(w[:, child, :3, 3] - w[:, node, :3, 3], wanted) @ rig.rotations(w[:, node]))
-
-        rig.set_world_rotation(q, rig.rest[None], rig.hips, turn['hips'] @ self.idle_R['hips'])
-        t[:, rig.hips], held = self._path(pts, feet, contacts, scale, state)
-        between = lambda a, b, share: rotation.as_matrix(rotation.slerp_quat(rotation.from_matrix(a), rotation.from_matrix(b), share))
-        for k, name in enumerate(SPINE, 1):
-            if name in ids:
-                put(name, between(turn['hips'], turn['chest'], k / len(SPINE)) @ self.idle_R[name])
-        if 'neck' in ids:
-            put('neck', between(turn['chest'], turn['head'], 0.5) @ rig.restR[ids['neck']])
-        put('head', turn['head'] @ rig.restR[ids['head']])
-        for side in 'LR':
-            name = bone(side, 'Shoulder')
-            if name in ids:
-                collar = np.einsum('fji,fj->fi', turn['chest'], units(pts[bone(side, 'UpperArm')] - pts['neck']))
-                lift = rotation.as_rotvec(rotation.from_matrix(swings(np.broadcast_to(REST_COLLAR[side], collar.shape), collar)))
-                put(name, turn['chest'] @ rotation.as_matrix(rotation.from_rotvec(CLAVICLE * lift)) @ rig.restR[ids[name]])
-        for limb in (('UpperArm', 'LowerArm', 'Hand'), ('UpperLeg', 'LowerLeg', 'Foot')):
-            for side in 'LR':
-                for name, child in zip(limb, limb[1:]):
-                    name, child = bone(side, name), bone(side, child)
-                    aim(ids[name], ids[child], pts[child] - pts[name])
-
-        for side in 'LR':
-            put(bone(side, 'Foot'), feet[side][0] @ rig.restR[self.legs[side][2]])
-            if self.wrist_rest[side] is None:
-                continue
-            node = ids[bone(side, 'Hand')]
-            seen, flat = _wrist_basis(*(pts[bone(side, x)] - pts[bone(side, 'Hand')] for x in ('IndexMcp', 'LittleMcp')))
-            if flat.any():
-                rig.set_world_rotation(q, rig.fk(q, t, [node]), node, seen @ self.wrist_rest[side].T @ rig.restR[node], on=flat)
-
-        self._plant_feet(q, t, feet, weights, held)
-        self._place_hands(q, t, pts, turn['head'], scale)
-        self._clear_hands(q, t)
-        # The same last steps as a generated motion's: elbows and knees turn about their hinges alone, the forearm shares the wrist's roll.
-        hinge_limbs(rig, q, t, self.hinges)
+        t[:, rig.hips], held = self._path(pts, over, contacts, scale, state)
+        X = body.places(W, t[:, rig.hips])
+        t[:, rig.hips, 1] -= self._plant_feet(W, X, over, weights, held)
+        self._place_hands(W, X, pts, head_turn, scale)
+        self._clear_hands(W, X)
+        self._bend_on_hinges(W, X)
+        q[:, body.nodes] = body.local(W)
+        # As a generated motion's: the forearm shares the wrist's roll.
         spread_twists(rig, self.twist, q)
+        return q, t, self._bend_fingers(q, W[:, hands], joints, include_hands)
 
-        tracked = np.zeros(F, bool)
-        for side in 'LR':
-            points = joints[:, BODY_DIGITS[side]]
-            # A distant body's fingers collapse to a point or scatter: then the light curl looks better.
-            index = np.linalg.norm(points[:, 1, -1] - points[:, 1, 0], axis=-1)
-            seen = include_hands & (0.02 < index) & (index < 0.25)
-            node = ids[bone(side, 'Hand')]
-            hand_world = rig.fk(q, t, [node]) if seen.any() else None
-            for k, (digits, joints_k, start, end, hinge, curl) in enumerate(self.finger_joints[side]):
-                q[:, joints_k] = np.where(seen[:, None, None], q[:, joints_k], curl)
-                if hand_world is None:
-                    continue
-                segment = points[:, digits, k + 1] - points[:, digits, k]
-                on = seen[:, None] & (np.linalg.norm(segment, axis=-1) >= 1e-6)
-                tracked |= on.any(1)
-                w = rig.fk(q, t, [*joints_k, *start, *end], on=(node, hand_world))
-                wanted = swings((w[:, end] - w[:, start])[..., :3, 3], segment) @ rig.rotations(w[:, joints_k])
-                local = rotation.from_matrix(np.swapaxes(rig.rotations(w[:, rig.parent[joints_k]]), -1, -2) @ wanted)
-                turn = rotation.as_rotvec(rotation.compose(rotation.inv(rig.q0[joints_k]), local))
-                flexion = np.sum(turn * hinge, -1, keepdims=True)
-                sideways = turn - flexion * hinge
-                sideways = sideways * np.minimum(1.0, np.radians(18.0) / np.maximum(np.linalg.norm(sideways, axis=-1, keepdims=True), 1e-12))
-                turn = np.where((digits > 0)[:, None] & (k > 0), hinge * np.clip(flexion, np.radians(-5.0), np.radians(105.0)),
-                                hinge * np.clip(flexion, np.radians(-15.0), np.radians(95.0)) + sideways)
-                q[:, joints_k] = np.where(on[..., None], rotation.compose(rig.q0[joints_k], rotation.from_rotvec(turn)), q[:, joints_k])
-        return q, t, tracked
+    def _bend_on_hinges(self, W, X):
+        """The same last step as a generated motion's (hinge_limbs): elbows and knees turn about their hinges alone, the ends stay."""
+        upper, lower, ends = self.body.limbs.T
+        axis, *hinge = self.hinges
+        S, E, end = X[:, upper], X[:, lower], X[:, ends]
+        angle, cos_bend = hinge_angle(S, E, end, *hinge)
+        bent = self.body.unturned(W, lower) @ rotation.as_matrix(rotation.from_rotvec(axis * angle[..., None]))
+        turn = hinge_turn(S, E, end, E + np.matvec(bent, self.body.way[ends]), cos_bend)
+        W[:, upper], W[:, lower] = turn @ W[:, upper], turn @ bent
 
-    def _plant_feet(self, q, t, feet, weights, held):
-        """Leg IK that holds each carrying foot where it came down, standing on its sole, heel or toes as its turn has it, and keeps the others over the floor."""
-        rig = self.rig
-        world = rig.fk(q, t, self.limb_nodes)
-        knee_forward = rig.rotations(world[:, rig.hips]) @ self.idle_R['hips'].T @ self.rig_forward
-        goals, overshoot = {}, np.zeros(len(q))
-        for k, side in enumerate('LR'):
-            hip, _, foot = self.legs[side]
-            goal = world[:, foot, :3, 3].copy()
-            over = feet[side][1]
-            goal[:, 1] = np.where(weights[:, k] > 0, (1 - weights[:, k]) * np.maximum(goal[:, 1], over) + weights[:, k] * over, np.maximum(goal[:, 1], over))
-            goal[:, [0, 2]] += weights[:, k, None] * (held[:, k] - goal[:, [0, 2]])
-            goals[side] = goal
-            # How far the hips have to come down for the leg to reach.
-            flat = np.linalg.norm((goal - world[:, hip, :3, 3])[:, [0, 2]], axis=-1)
-            reach = np.sqrt(np.maximum((0.999 * self.rig_leg) ** 2 - flat ** 2, 0.0))
-            overshoot = np.maximum(overshoot, np.where(weights[:, k] > 0, world[:, hip, 1, 3] - goal[:, 1] - reach, 0.0))
-        t[:, rig.hips, 1] -= overshoot
-        world[:, :, 1, 3] -= overshoot[:, None]
-        for side, goal in goals.items():
-            hip, knee, foot = self.legs[side]
-            line = units(world[:, foot, :3, 3] - world[:, hip, :3, 3])
-            bend = world[:, knee, :3, 3] - world[:, hip, :3, 3]
-            bend = bend - np.sum(bend * line, -1, keepdims=True) * line
-            # A straight knee has no side of its own.
-            rig.solve_limb_frames(q, t, (hip, knee, foot), goal, endR=rig.rotations(world[:, foot]), hints=bend + 0.02 * knee_forward)
-
-    def _place_hands(self, q, t, pts, head_turn, scale):
-        """A hand at the head keeps its place on it: her arms and head have other proportions than the person's."""
-        rig, ids = self.rig, self.rig.humanoid
-        world = rig.fk(q, t, self.limb_nodes)
-        ears = self._ears(world, head_turn)
-        for side in 'LR':
-            shoulder, elbow, hand = (ids[bone(side, x)] for x in ('UpperArm', 'LowerArm', 'Hand'))
-            off = pts[bone(side, 'Hand')] - pts['head']
-            share = np.clip((TOUCH[1] - np.linalg.norm(off, axis=-1)) / (TOUCH[1] - TOUCH[0]), 0.0, 1.0)
-            on = np.flatnonzero(share > 0)
-            if len(on):
-                now = world[on, hand, :3, 3]
-                rig.solve_limb_frames(q, t, (shoulder, elbow, hand), now + share[on, None] * (ears[on] + off[on] * scale - now),
-                                      endR=rig.rotations(world[on, hand]), hints=world[on, elbow, :3, 3] - world[on, shoulder, :3, 3], frames=on)
-
-    def _ears(self, world, head_turn):
-        """The middle between her ears (F, 3), as far over her neck as the person's: her head is no larger to the hands than theirs."""
-        over = _AT_REST[0, [3, 4]].mean(0) - _AT_REST[0, 69]
-        rest = self.rig.rest[:, :3, 3]
-        lift = rest[self.rig.humanoid['head']] - rest[self.neck]
-        return world[:, self.rig.humanoid['head'], :3, 3] + head_turn @ (over - lift * min(1.0, over[1] / max(lift[1], 1e-6)))
-
-    def _clear_hands(self, q, t):
-        """Arm IK that moves the hands out of the torso capsule, then apart."""
-        rig, ids = self.rig, self.rig.humanoid
-        arms = [[ids[bone(side, x)] for x in ('UpperArm', 'LowerArm', 'Hand')] for side in 'LR']
-        world = rig.fk(q, t, self.limb_nodes)
-        at = world[:, :, :3, 3]
-        clearance = 0.115 + 0.047
-        moved = False
-        for shoulder, elbow, hand in arms:
-            out = at[:, hand] - style_retarget.segment_closest(at[:, hand], at[:, rig.hips], at[:, self.neck])
-            distance = np.linalg.norm(out, axis=-1)
-            on = np.flatnonzero(distance < clearance)
-            if not len(on):
+    def _bend_fingers(self, q, hands, joints, include_hands):
+        """Sets the finger joints of q from the source's fingers, in a light curl where it has none; hands (F, 2, 3, 3) are the hands'
+        rotations. Whether any finger followed the source (F,)."""
+        q0, points = self.rig.q0, joints[:, FINGER_POINTS]
+        # A distant body's fingers collapse to a point or scatter: then the light curl looks better.
+        index = np.linalg.norm(points[:, :, 1, -1] - points[:, :, 1, 0], axis=-1)
+        seen = include_hands & (0.02 < index) & (index < 0.25)
+        tracked = np.zeros(len(q), bool)
+        world = np.empty((len(q), 2 + len(self.finger_nodes), 3, 3))
+        world[:, :2] = hands
+        for k, (side, digits, nodes, slot, over, along, turned, frame, hinge, curl) in enumerate(self.finger_joints):
+            if not seen.any():
+                q[:, nodes] = curl
                 continue
-            moved = True
-            rig.solve_limb_frames(q, t, (shoulder, elbow, hand), at[on, hand] + units(out[on]) * (clearance - distance[on])[:, None],
-                                  endR=rig.rotations(world[on, hand]), hints=at[on, elbow] - at[on, shoulder], frames=on)
-        if moved:
-            world = rig.fk(q, t, self.limb_nodes)
-            at = world[:, :, :3, 3]
-        between = at[:, arms[0][2]] - at[:, arms[1][2]]
+            segment = points[:, side, digits, k + 1] - points[:, side, digits, k]
+            on = seen[:, side] & (np.linalg.norm(segment, axis=-1) >= 1e-6)
+            tracked |= on.any(1)
+            over = world[:, over]
+            still = over @ turned
+            turn = rotation.as_rotvec(rotation.from_matrix(still.swapaxes(-1, -2) @ swings(np.matvec(over, along), segment) @ still))
+            flexion = np.vecdot(turn, hinge)[..., None]
+            sideways = turn - flexion * hinge
+            sideways = sideways * np.minimum(1.0, np.radians(18.0) / np.maximum(np.linalg.norm(sideways, axis=-1, keepdims=True), 1e-12))
+            turn = np.where((digits > 0)[:, None] & (k > 0), hinge * np.clip(flexion, np.radians(-5.0), np.radians(105.0)),
+                            hinge * np.clip(flexion, np.radians(-15.0), np.radians(95.0)) + sideways)
+            local = np.where(on[..., None], rotation.compose(q0[nodes], rotation.from_rotvec(turn)), np.where(seen[:, side, None], q0[nodes], curl))
+            q[:, nodes] = local
+            world[:, slot] = over @ frame @ rotation.as_matrix(local)
+        return tracked
+
+    def _plant_feet(self, W, X, over, weights, held):
+        """Leg IK that holds each carrying foot where it came down, standing on its sole, heel or toes as its turn has it, and keeps the others
+        over the floor. How far the hips came down for it (F,)."""
+        hip, knee, foot = self.body.limbs[LEGS].T
+        knee_forward = W[:, 0] @ self.idle_R['hips'].T @ self.rig_forward
+        goal, firm = X[:, foot].copy(), weights > 0
+        goal[..., 1] = np.where(firm, (1 - weights) * np.maximum(goal[..., 1], over) + weights * over, np.maximum(goal[..., 1], over))
+        goal[..., [0, 2]] += weights[..., None] * (held - goal[..., [0, 2]])
+        # How far the hips have to come down for the legs to reach.
+        flat = np.linalg.norm((goal - X[:, hip])[..., [0, 2]], axis=-1)
+        reach = np.sqrt(np.maximum((0.999 * self.rig_leg) ** 2 - flat ** 2, 0.0))
+        down = np.where(firm, X[:, hip, 1] - goal[..., 1] - reach, 0.0).max(1).clip(0)
+        X[..., 1] -= down[:, None]
+        line = units(X[:, foot] - X[:, hip])
+        bend = X[:, knee] - X[:, hip]
+        bend = bend - np.vecdot(bend, line)[..., None] * line
+        # A straight knee has no side of its own.
+        self.body.reach(W, X, np.arange(len(W))[:, None], LEGS, goal, bend + 0.02 * knee_forward[:, None])
+        return down
+
+    def _place_hands(self, W, X, pts, head_turn, scale):
+        """A hand at the head keeps its place on it: her arms and head have other proportions than the person's."""
+        off = np.stack([pts['leftHand'], pts['rightHand']], 1) - pts['head'][:, None]
+        share = np.clip((TOUCH[1] - np.linalg.norm(off, axis=-1)) / (TOUCH[1] - TOUCH[0]), 0.0, 1.0)
+        frames, arms = np.nonzero(share)
+        if len(frames):
+            ears = X[frames, self.body.at['head']] + np.matvec(head_turn[frames], self.ears)
+            now = X[frames, self.body.limbs[arms, 2]]
+            self.body.reach(W, X, frames, arms, now + share[frames, arms, None] * (ears + off[frames, arms] * scale - now))
+
+    def _clear_hands(self, W, X):
+        """Arm IK that moves the hands out of the torso capsule, then apart."""
+        hands = self.body.limbs[ARMS, 2]
+        clearance = 0.115 + 0.047
+        out = X[:, hands] - style_retarget.segment_closest(X[:, hands], X[:, None, 0], X[:, None, self.neck])
+        distance = np.linalg.norm(out, axis=-1)
+        frames, arms = np.nonzero(distance < clearance)
+        if len(frames):
+            out, distance = out[frames, arms], distance[frames, arms]
+            self.body.reach(W, X, frames, arms, X[frames, hands[arms]] + units(out) * (clearance - distance)[:, None])
+        between = X[:, hands[0]] - X[:, hands[1]]
         distance = np.linalg.norm(between, axis=-1)
-        on = np.flatnonzero(distance < 0.068)
-        if not len(on):
-            return
-        for sign, arm in zip((1, -1), arms):
-            rig.solve_limb_frames(q, t, arm, at[on, arm[2]] + sign * units(between[on]) * (0.068 - distance[on])[:, None] * 0.5,
-                                  endR=rig.rotations(world[on, arm[2]]), frames=on)
+        frames = np.flatnonzero(distance < 0.068)
+        if len(frames):
+            apart = units(between[frames]) * (0.068 - distance[frames])[:, None] * 0.5
+            self.body.reach(W, X, frames[:, None], ARMS, X[frames[:, None], hands] + np.stack([apart, -apart], 1))
 
     def retarget_npz(self, npz_bytes, motion_id, *, include_hands):
         """(clip document, keys bytes) of an endfield-mocap-sequence/v1 NPZ."""
@@ -480,16 +527,20 @@ class MocapRetarget:
         rig = self.rig
         joints = np.asarray(frame_doc.get('joints3d'), dtype=float)
         _check_joints(joints, 2)
-        state.legs.append(max(float(_source_leg(_body_points(joints[None]))[0]), 0.2))
-        scale = self.rig_leg / float(np.median(state.legs))
+        dt = frame_doc['dt']
+        state.at_s += dt
+        state.legs.append((state.at_s, max(float(_source_leg(_body_points(joints[None]))[0]), 0.2)))
+        while state.at_s - state.legs[0][0] >= SIZE_SECONDS:
+            state.legs.popleft()
+        scale = self.rig_leg / float(np.median([leg for _, leg in state.legs]))
         if state.scale is not None:
-            scale = state.scale + (0.25 if state.frames < 15 else 0.02) * (scale - state.scale)
+            settle = SIZE_FIRST if state.at_s < SIZE_SECONDS else SIZE_LATER
+            scale += np.exp(-dt / settle) * (state.scale - scale)
         state.scale = scale
-        state.frames += 1
 
         touching = frame_doc.get('foot_contacts') or [0.0] * 4
         down = np.array([[max(touching[:2]) > 0.5, max(touching[2:]) > 0.5]])
-        state.hold = down[0].astype(float) if state.hold is None else np.clip(down[0], state.hold - HOLD_STEP, state.hold + HOLD_STEP)
+        state.hold = down[0].astype(float) if state.hold is None else np.clip(down[0], state.hold - dt / HOLD_SECONDS, state.hold + dt / HOLD_SECONDS)
         q, t, hands = self._solve_frames(joints[None], down, state.hold[None], scale, state, include_hands)
         q, t, state.has_hands = q[0], t[0], bool(hands[0])
 
@@ -500,9 +551,9 @@ class MocapRetarget:
         pose = {
             'active': True,
             'hips_node': int(rig.hips),
-            'hips_pos': [round(float(x), 4) for x in t[rig.hips]],
-            'bones': [[int(j), *(round(float(x), 4) for x in q[j])] for j in self.live_nodes],
-            'offsets': [[int(j), *(round(float(x), 4) for x in t[j])] for j in self.moved],
+            'hips_pos': np.round(t[rig.hips], 4).tolist(),
+            'bones': [[j, *x] for j, x in zip(self.live_nodes, np.round(q[self.live_nodes], 4).tolist())],
+            'offsets': [[j, *x] for j, x in zip(self.moved, np.round(t[self.moved], 4).tolist())],
         }
         # Without a face in the picture she keeps her own.
         if include_face and frame_doc['detected_face']:
@@ -514,9 +565,9 @@ class LiveRetargetState:
     """One stream's state for MocapRetarget.step_live."""
 
     def __init__(self):
-        self.frames = 0
+        self.at_s = 0.0
         self.has_hands = False
-        self.legs = deque(maxlen=15)
+        self.legs = deque()  # (at_s, length)
         self.scale = None
         self.hold = None  # how firmly each foot holds its place, 0 to 1
         self.at = np.zeros(2)  # the hips' x and z

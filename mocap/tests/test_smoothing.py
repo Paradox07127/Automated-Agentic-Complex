@@ -57,6 +57,20 @@ class SmoothingTests(unittest.TestCase):
         self.assertLess(moved[13], .05)
         self.assertGreater(moved[14], .15)
 
+    def test_a_leg_back_in_the_picture_is_let_go_as_soon_at_any_frame_rate(self):
+        places = []
+        for rate in (30, 60):
+            legs, seen, joints = smoothing.LegSmoother(), np.ones(70, bool), np.zeros((70, 3))
+            seen[[11, 13]] = False
+            for _ in range(rate):
+                legs(joints, seen, 1 / rate)
+            joints[13] = [0, 1, 0]
+            seen[:] = True
+            places.append([legs(joints, seen, 1 / rate)[13, 1] for _ in range(rate // 2)][rate // 5 - 1])
+        self.assertGreater(min(places), .1)
+        self.assertLess(max(places), .9)
+        self.assertAlmostEqual(*places, delta=.08)
+
     def test_a_finished_clip_has_no_lag(self):
         bend = np.linspace(0, 1.5, 60)
         steady = smoothing.steady_whole([(np.full(204, b), np.zeros(45)) for b in bend], DT)

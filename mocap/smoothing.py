@@ -7,6 +7,7 @@ LEGS = (9, [11, 13, 15, 16, 17]), (10, [12, 14, 18, 19, 20])  # left and right: 
 TURN, JOINTS, REST, SHAPE = (2.0, 0.7), (3.0, 1.2), (2.4, 1.0), (0.2, 0.0)
 UNSEEN = 0.3  # cutoff in Hz of a leg outside the picture, which is a guess that changes with every picture
 SEEN = 1000.0  # and of one inside, which PoseSmoother has steadied already
+LET_GO = 12.0  # how fast the first grows to the second, as an exponent a second
 SPEED_CUTOFF = 1.0
 SUDDEN = 0.8, 12.0  # radians and radians a second: a turn beyond their sum is front taken for back, not a turn
 BELIEVED = 0.12  # seconds after which such a turn is taken for true
@@ -142,8 +143,8 @@ class LegSmoother:
         """The 70 joints in metres; `seen` says which of them are in the picture."""
         joints = joints.copy()
         for leg, (hip, below) in zip(self._legs, LEGS):
-            # Back in the picture it is let go over some pictures, not at once.
-            leg.cutoff = min(SEEN, leg.cutoff * 1.5) if seen[below[:2]].any() else UNSEEN
+            # Back in the picture it is let go over a moment, not at once.
+            leg.cutoff = min(SEEN, leg.cutoff * np.exp(LET_GO * dt)) if seen[below[:2]].any() else UNSEEN
             joints[below] = joints[hip] + leg(joints[below] - joints[hip], dt)
         return joints
 

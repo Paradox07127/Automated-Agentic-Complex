@@ -1,5 +1,7 @@
 """Stands the pose of one person on a level floor, whatever the camera does: its tilt taken out, the feet that carry them, and
 legs for a body whose legs the picture lacks. Nothing here depends on where the person is in the picture."""
+from collections import deque
+
 import numpy as np
 
 HIPS, SHOULDERS, NECK = [9, 10], [5, 6], 69
@@ -13,6 +15,7 @@ STAND = np.array([[.082, 0, .005], [-.082, 0, .005], [.132, -.416, -.019], [-.13
 UP_SECONDS = 2.0  # over which the body's balance shows where up is
 UPRIGHT, STRAIGHT = 0.6, 0.9  # least cosine of a tilt taken for the camera's, and least stretch of a leg that somebody stands on
 UNSEEN_AFTER, SEEN_AFTER, LEGS_FADE = 0.15, 0.3, 0.35  # seconds
+APART_SECONDS = 0.03  # over which, at least, the speed between the feet is taken
 STEP_SECONDS = 0.08  # over which a foot's speed in the picture is averaged
 DOWN, OFF = (0.04, 0.35), (0.08, 0.60)  # metres over the lowest point and m/s between the feet: a foot comes down within the first pair, lifts past the second
 
@@ -50,7 +53,7 @@ class Ground:
         self.legs = None  # how much of the picture's own legs is used, 0 to 1
         self._doubt = 0.0
         self._down = [True, True]
-        self._apart = None
+        self._apart = deque()  # (seconds ago, from the right foot to the left one), the oldest first
 
     def __call__(self, joints, seen, dt, steps=None):
         """(the 70 joints from between the hips with +Y up, whether the left and the right foot carry them) of `joints`, RH Y-up
@@ -96,8 +99,11 @@ class Ground:
         soles = [joints[sole] for _, sole in (LEFT, RIGHT)]
         height = np.array([sole[:, 1].min() for sole in soles])
         apart = soles[0].mean(0) - soles[1].mean(0)
-        speed = 0.0 if self._apart is None else np.linalg.norm(apart - self._apart) / dt
-        self._apart = apart
+        self._apart = deque((ago + dt, was) for ago, was in self._apart)
+        while len(self._apart) > 1 and self._apart[1][0] >= APART_SECONDS:
+            self._apart.popleft()
+        speed = np.linalg.norm(apart - self._apart[0][1]) / max(self._apart[0][0], APART_SECONDS) if self._apart else 0.0
+        self._apart.append((0.0, apart))
         over = height - min(height.min(), joints[HANDS, 1].min() + 0.05)
         # A foot lifted a little looks like one further back on the floor: which of them moves tells better than which is lower.
         still = height if steps is None else steps

@@ -12,7 +12,7 @@ ROOT = Path(__file__).resolve().parents[2]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-from mocap.backend_instant import InstantHmrBackend  # noqa: E402
+from mocap.backend_instant import WHOLE, Ground, InstantHmrBackend, LegSmoother, PoseSmoother  # noqa: E402
 
 SIZE = 416
 DANCER = (100, 100, 60, 140)  # centre x, centre y, width, height
@@ -93,6 +93,23 @@ class FollowPersonTests(unittest.TestCase):
         self.show((DANCER, 0.9), seconds=1)
         self.assertLess(self.be.looks, 15)
 
+    def test_the_box_catches_up_as_soon_at_any_frame_rate(self):
+        behind = []
+        for rate in (30, 60):
+            self.be, self.stream = _backend(), None
+            self.stream = self.be.new_stream()
+            self.be.scene = [(DANCER, 0.9)]
+            picture = np.zeros((SIZE, SIZE, 3), np.uint8)
+            self.step(picture, dt=1 / rate)
+            start = self.be.fitted[-1][0]
+            self.be.joints = lambda box: np.array([80, 30, 140, 170], float)
+            self.be.scene = [((110, 100, 60, 140), 0.9)]
+            for _ in range(rate // 15 + 1):  # the first of them is fitted in the box from before
+                self.step(picture, dt=1 / rate)
+            behind.append((80 - self.be.fitted[-1][0]) / (80 - start))
+        self.assertGreater(min(behind), .1)
+        self.assertAlmostEqual(*behind, delta=.05)
+
     def test_somebody_who_walks_off_is_not_taken_for_an_onlooker_where_they_stood(self):
         at = [100 + 15 * max(0, n - 4) for n in range(22)]
         found = []
@@ -152,6 +169,23 @@ class FollowPersonTests(unittest.TestCase):
         self.assertEqual(len(self.be.fitted), 15)
         for box in self.be.fitted:
             self.assertLess(abs((box[0] + box[2]) / 2 - DANCER[0]), 20)
+
+    def test_the_smoothing_and_the_answer_go_by_the_seconds_since_the_pose_before(self):
+        picture, seconds = np.zeros((SIZE, SIZE, 3), np.uint8), []
+        for spied in (PoseSmoother, LegSmoother, Ground):
+            def spy(*args, call=spied.__call__):
+                seconds.append(args[3])
+                return call(*args)
+            patched = unittest.mock.patch.object(spied, '__call__', spy)
+            patched.start()
+            self.addCleanup(patched.stop)
+        answers = []
+        for people, region in (((DANCER, 0.9),), WHOLE), (((DANCER, 0.9),), WHOLE), ((), (0.0, 0.0, 0.9, 0.9)), (((DANCER, 0.9),), WHOLE):
+            self.be.scene = people
+            answers.append(self.step(picture, dt=1 / 60, region=region).get('dt'))
+        self.assertIsNone(answers.pop(2))
+        np.testing.assert_allclose(answers, [1 / 60, 1 / 60, 2 / 60])
+        np.testing.assert_allclose(seconds, np.repeat(answers, 3))
 
     def test_nobody_in_the_picture_gives_no_joints(self):
         answer, _ = self.show()

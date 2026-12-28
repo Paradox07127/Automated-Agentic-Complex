@@ -3,11 +3,19 @@ Markley's matrix-to-quaternion branch and sign), so the importer runs on numpy a
 import numpy as np
 
 
+NEXT, AFTER = np.array([1, 2, 0]), np.array([2, 0, 1])
+
+
+def cross(a, b):
+    """np.cross of arrays of 3-vectors, in a seventh of its time for a single one."""
+    return a.take(NEXT, -1) * b.take(AFTER, -1) - a.take(AFTER, -1) * b.take(NEXT, -1)
+
+
 def normalize(quat):
     quat = np.asarray(quat, float)
     if quat.shape[-1:] != (4,): raise ValueError(f'Expected `quat` to have shape (..., 4), got {quat.shape}.')
-    norm =np.linalg.norm(quat, axis=-1, keepdims=True)
-    if np.any(norm == 0): raise ValueError('Found zero norm quaternions in `quat`.')
+    norm = np.sqrt(np.vecdot(quat, quat))[..., None]
+    if (norm == 0).any(): raise ValueError('Found zero norm quaternions in `quat`.')
     return quat / norm
 
 
@@ -32,11 +40,10 @@ def from_matrix(matrix):
     """Rotation.from_matrix(matrix).as_quat(); a matrix whose m @ m.T is off identity by more than ORTHOGONAL (1e-12 off
     the diagonal, about 1e-5 on it) is first projected to its orthogonal polar factor."""
     m = np.asarray(matrix, float)
-    det = np.einsum('...i,...i->...', m[..., 0, :], np.cross(m[..., 1, :], m[..., 2, :]))
-    if np.any(det <= 0): raise ValueError('Non-positive determinant in rotation matrix.')
+    if (np.vecdot(m[..., 0, :], cross(m[..., 1, :], m[..., 2, :])) <= 0).any(): raise ValueError('Non-positive determinant in rotation matrix.')
     error = m @ m.swapaxes(-1, -2) - EYE
-    skew = ~np.all(np.abs(error) <= ORTHOGONAL, axis=(-2, -1))
-    if np.any(skew):
+    if (np.abs(error) > ORTHOGONAL).any():
+        skew = (np.abs(error) > ORTHOGONAL).any(axis=(-2, -1))
         m = m.copy()
         if np.max(np.abs(error)) < 3e-5:
             # Two Newton-Schulz steps square the error twice, from norm < 1e-4 to roundoff.
@@ -48,10 +55,11 @@ def from_matrix(matrix):
     x, y, z = m[..., 0, 0], m[..., 1, 1], m[..., 2, 2]
     trace = x + y + z
     # Markley's trace branch covers small turns. Keep the first diagonal on ties.
-    q = np.stack([m[..., 2, 1] - m[..., 1, 2], m[..., 0, 2] - m[..., 2, 0],
-                  m[..., 1, 0] - m[..., 0, 1], 1 + trace], -1)
+    q = np.empty(trace.shape + (4,))
+    q[..., 0], q[..., 1], q[..., 2] = m[..., 2, 1] - m[..., 1, 2], m[..., 0, 2] - m[..., 2, 0], m[..., 1, 0] - m[..., 0, 1]
+    q[..., 3] = 1 + trace
     other = trace <= np.maximum(np.maximum(x, y), z)
-    if np.any(other):
+    if other.any():
         r = m[other]
         i = np.argmax(r.diagonal(axis1=-2, axis2=-1), -1)
         j, k = (i + 1) % 3, (i + 2) % 3
@@ -79,7 +87,7 @@ def as_rotvec(quat):
     """Rotation.from_quat(quat).as_rotvec()."""
     quat = normalize(quat)
     # Canonical sign: the first nonzero of w, x, y, z is positive.
-    x, y, z, w = np.moveaxis(quat, -1, 0)
+    x, y, z, w = (quat[..., k] for k in range(4))
     flip = (w < 0) | (w == 0) & ((x < 0) | (x == 0) & ((y < 0) | (y == 0) & (z < 0)))
     quat = np.where(flip[..., None], -quat, quat)
     angle = 2 * np.arctan2(np.linalg.norm(quat[..., :3], axis=-1, keepdims=True), quat[..., 3:])
@@ -90,8 +98,8 @@ def as_rotvec(quat):
 
 
 def qmul(a, b):
-    ax, ay, az, aw = np.moveaxis(a, -1, 0)
-    bx, by, bz, bw = np.moveaxis(b, -1, 0)
+    ax, ay, az, aw = (a[..., k] for k in range(4))
+    bx, by, bz, bw = (b[..., k] for k in range(4))
     return np.stack([aw * bx + ax * bw + ay * bz - az * by,
                      aw * by - ax * bz + ay * bw + az * bx,
                      aw * bz + ax * by - ay * bx + az * bw,

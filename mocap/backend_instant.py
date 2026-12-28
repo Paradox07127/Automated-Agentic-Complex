@@ -21,6 +21,7 @@ LOOK_EVERY = 0.08  # seconds between two runs of the detector while the joints s
 SAME_IOU = 0.70  # the detector gives several boxes of one person, which overlap this much
 OUTDONE = 4.0
 CUT = 30.0  # mean change of a pixel, of 255, from one camera to another; dancing in front of one stays below 13
+BOX_SECONDS = 0.056  # in which the followed person's box covers all but 1/e of the way to their last one
 LOST_SECONDS = 1.0  # how long the followed person may be missing before somebody else is taken
 REGION_MARGIN = 0.35  # of the person's longer side, left free around them in the next picture
 VIDEO_GAP = 0.2  # seconds between the two whole pictures that show where the video is
@@ -231,8 +232,8 @@ class InstantHmrBackend:
     def _find_person(self, bgr, st, t, region=WHOLE, video=WHOLE):
         """Whether the followed person is in `bgr`, the part `region` of the whole picture. st['person'] is {} at first and again
         once they are gone: `raw` is their last box and `bbox` the smoothed one, in fractions of the whole picture, `at` the time
-        of the picture `raw` is from, `seen` that of the last detection, `missed` whether the detector has failed since, and `shown`
-        the last picture with its region. Of several people the one who moves most is taken, by st['change'], how much each pixel
+        of the picture `raw` is from, `smoothed` that of `bbox`, `seen` that of the last detection, `missed` whether the detector has
+        failed since, and `shown` the last picture with its region. Of several people the one who moves most is taken, by st['change'], how much each pixel
         of the whole picture changed; without it the largest."""
         person = st['person']
         size, origin = self._scale(bgr, region)
@@ -256,7 +257,7 @@ class InstantHmrBackend:
                 near, at = self._near(st, video)
                 # Somebody quick has left their last box.
                 if same and not person['missed'] and t - person['seen'] < LOOK_EVERY and self._bbox_iou(person['raw'], near[None])[0] >= SAME_IOU:
-                    person.update(raw=near, bbox=self._smoothed(person['bbox'], near), at=at)
+                    person.update(raw=near, bbox=self._smoothed(person, near, t), smoothed=t, at=at)
                     return True
                 raw = self._detect_person(bgr, near * size - origin, video * size - origin, weigh)
         if not person:
@@ -266,11 +267,13 @@ class InstantHmrBackend:
                 person['missed'] = True
             return False
         raw = (raw + origin) / size
-        person.update(raw=raw, bbox=self._smoothed(person.get('bbox', raw), raw), at=t, seen=t, missed=False, shown=shown)
+        person.update(raw=raw, bbox=self._smoothed(person, raw, t) if person else raw, smoothed=t, at=t, seen=t, missed=False, shown=shown)
         return True
 
-    def _smoothed(self, bbox, raw):
-        return raw if self._bbox_iou(bbox, raw[None])[0] < 0.30 else 0.45 * raw + 0.55 * bbox
+    def _smoothed(self, person, raw, t):
+        if self._bbox_iou(person['bbox'], raw[None])[0] < 0.30:
+            return raw
+        return raw + np.exp((person['smoothed'] - t) / BOX_SECONDS) * (person['bbox'] - raw)
 
     @staticmethod
     def _near(st, video):
@@ -509,6 +512,7 @@ class InstantHmrBackend:
             'ok': True,
             'detected_person': True,
             'new_person': frame['new'],
+            'dt': since,
             'joints3d': np.round(joints, 4).tolist(),
             'foot_contacts': [float(down[k]) for k in (0, 0, 1, 1)],
             'joints2d': [[round(float(x), 4), round(float(y), 4), int(s)] for (x, y), s in zip(flat, seen)],

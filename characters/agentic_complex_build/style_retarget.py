@@ -291,9 +291,9 @@ def _arm_speed_limit(body, Q, fps):
 
 
 def segment_closest(p, a, b):
-    """The closest points to p (F, 3) on segments a->b (F, 3)."""
+    """The closest points to p (..., 3) on segments a->b (..., 3)."""
     ab = b-a; u = np.clip(np.sum((p-a)*ab, -1)/np.maximum(np.sum(ab*ab, -1), 1e-12), 0, 1)
-    return a+u[:, None]*ab
+    return a+u[..., None]*ab
 
 
 def _arm_push_out(body, Q, T, fps):

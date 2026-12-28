@@ -123,7 +123,7 @@ def limb_hinges(rig):
 
 
 def swivel_back(bend, swivel):
-    """The swivel back (F,) radians of a limb bent by bend (F,) degrees, its joint off its place before by swivel (F,) radians."""
+    """The swivel back (F, ...) radians of a limb bent by bend (F, ...) degrees, its joint off its place before by swivel (F, ...) radians."""
     target = style_retarget.smoothstep((HINGE_BACK_DEG[1]-np.degrees(abs(swivel)))/(HINGE_BACK_DEG[1]-HINGE_BACK_DEG[0]))
     step = np.radians(HINGE_SWIVEL_SPEED_DEG_S/FPS)/np.maximum(np.maximum(abs(swivel[1:]), abs(swivel[:-1])), 1e-9)
     forward, backward = target.copy(), target.copy()
@@ -132,7 +132,8 @@ def swivel_back(bend, swivel):
     share = style_retarget.smoothstep((bend-HINGE_BEND_DEG[0])/(HINGE_BEND_DEG[1]-HINGE_BEND_DEG[0]))*np.minimum(forward, backward)
     swivel = swivel.copy()
     for f in range(1, len(swivel)):
-        if share[f-1] > 0 and share[f] > 0: swivel[f] = swivel[f-1]+(swivel[f]-swivel[f-1]+np.pi) % (2*np.pi)-np.pi
+        near = swivel[f-1]+(swivel[f]-swivel[f-1]+np.pi) % (2*np.pi)-np.pi
+        swivel[f] = np.where((share[f-1] > 0) & (share[f] > 0), near, swivel[f])
     return share*swivel
 
 
@@ -146,20 +147,30 @@ def steady_turns(turn, step):
     return rotation.as_matrix(rotation.slerp_quat(runs[0], runs[1][::-1], .5))
 
 
+def hinge_angle(S, E, W, rest_bend, c0, c1):
+    """(the turn about its hinge that gives a joint at E, between S and W (F, ..., 3), the bend it has there, the cos of that bend)."""
+    l1, l2 = np.linalg.norm(E-S, axis=-1), np.linalg.norm(W-E, axis=-1)
+    cos_bend = np.clip((np.sum((W-S)**2, -1)-l1*l1-l2*l2)/(2*l1*l2), -1, 1)
+    return np.arccos(np.clip((cos_bend-c0)/c1, -1, 1))-rest_bend, cos_bend
+
+
+def hinge_turn(S, E, W, end, cos_bend):
+    """The turn (F, ..., 3, 3) about S that takes the limb's end from `end`, where its hinge has left it, back to W."""
+    turn = swings(end-S, W-S); v = units(W-S)
+    now, was = (p-np.sum(p*v, -1, keepdims=True)*v for p in (np.matvec(turn, E-S), E-S))
+    swivel = np.arctan2(np.sum(rotation.cross(now, was)*v, -1), np.sum(now*was, -1))
+    return rotation.as_matrix(rotation.from_rotvec(v*swivel_back(np.degrees(np.arccos(cos_bend)), swivel)[..., None]))@turn
+
+
 def hinge_limbs(rig, Q, T, hinges, steady=False):
     """Per (chain, hinge(...)), Q in place: the lower node turns from rest only about its axis by the angle that keeps the bend; the
     upper node turns so the end node keeps its world position; the end node keeps its world rotation. steady caps the upper turn's
     change, the end node leaving its place where it would change faster."""
     for (a, b, c), (axis, rest_bend, (c0, c1)) in hinges:
         w = rig.fk(Q, T, [c]); S, E, W = (w[:, j, :3, 3] for j in (a, b, c)); upper, end = rig.rotations(w[:, [a, c]]).swapaxes(0, 1)
-        l1, l2 = np.linalg.norm(E-S, axis=-1), np.linalg.norm(W-E, axis=-1)
-        cos_bend = np.clip((np.sum((W-S)**2, -1)-l1*l1-l2*l2)/(2*l1*l2), -1, 1)
-        angle = np.arccos(np.clip((cos_bend-c0)/c1, -1, 1))-rest_bend
+        angle, cos_bend = hinge_angle(S, E, W, rest_bend, c0, c1)
         Q[:, b] = rotation.compose(np.broadcast_to(rig.q0[b], Q[:, b].shape), rotation.from_rotvec(axis*angle[:, None]))
-        turn = swings(rig.fk(Q, T, [c])[:, c, :3, 3]-S, W-S); v = units(W-S)
-        now, was = (p-np.sum(p*v, -1, keepdims=True)*v for p in (np.einsum('fij,fj->fi', turn, E-S), E-S))
-        swivel = np.arctan2(np.sum(np.cross(now, was)*v, -1), np.sum(now*was, -1))
-        turn = rotation.as_matrix(rotation.from_rotvec(v*swivel_back(np.degrees(np.arccos(cos_bend)), swivel)[:, None]))@turn
+        turn = hinge_turn(S, E, W, rig.fk(Q, T, [c])[:, c, :3, 3], cos_bend)
         if steady: turn = steady_turns(turn, np.radians(HINGE_SWIVEL_SPEED_DEG_S/FPS))
         par = rig.parent[a]; Q[:, a] = rotation.from_matrix(np.linalg.inv(w[:, par, :3, :3])@turn@upper)
         par = rig.parent[c]; Q[:, c] = rotation.from_matrix(np.linalg.inv(rig.fk(Q, T, [par])[:, par, :3, :3])@end)

@@ -98,9 +98,9 @@ def _stand_then_walk():
     return buf.getvalue(), F
 
 
-def live_frame(joints, semantic=None):
+def live_frame(joints, semantic=None, dt=1 / 30):
     """The first of joints as the service answers it, `semantic` the face in the picture, None without one."""
-    return dict(joints3d=joints[0].tolist(), detected_face=semantic is not None, face_semantic=semantic or {})
+    return dict(joints3d=joints[0].tolist(), dt=dt, detected_face=semantic is not None, face_semantic=semantic or {})
 
 
 class MocapRetargetTests(unittest.TestCase):
@@ -206,9 +206,9 @@ class MocapRetargetTests(unittest.TestCase):
         self.assertNotIn('face', self.rt.step_live(live_frame(joints), state))
         self.assertNotIn('face', self.rt.step_live(live_frame(joints, dict(vowel_a=1.0)), state, include_face=False))
 
-    def _stands(self, joints, contacts=(1, 1, 1, 1), state=None):
+    def _stands(self, joints, contacts=(1, 1, 1, 1), state=None, dt=1 / 30):
         """(world (N, 4, 4) of the live pose of joints (70, 3), the pose)."""
-        frame = dict(live_frame(joints[None]), foot_contacts=list(contacts))
+        frame = dict(live_frame(joints[None], dt=dt), foot_contacts=list(contacts))
         pose = self.rt.step_live(frame, state or LiveRetargetState())
         rig = self.rt.rig
         q, t = rig.unity_pose(rig.q0.copy(), rig.t0.copy())
@@ -234,6 +234,25 @@ class MocapRetargetTests(unittest.TestCase):
             joints[head] = (joints[head] - joints[69]) @ rotation.as_matrix(rotation.from_rotvec(axis * 0.4)).T + joints[69]
             world, _ = self._stands(joints)
             self.assertAlmostEqual(turned('head'), np.degrees(0.4), delta=1.0)
+
+    def test_her_size_and_a_foot_that_comes_down_settle_as_soon_at_any_frame_rate(self):
+        stand = np.load(io.BytesIO(_synthetic_mhr70()))['joints3d'][0].astype(float)
+        lifted = stand.copy()
+        lifted[[13, 15, 16, 17], 1] += 0.2
+        lifted[11, 1:] += [0.1, 0.3]  # only a bent knee lifts the foot
+        ankle, hips = self.rt.rig.humanoid['leftFoot'], self.rt.rig.hips
+        for name, before, after, contacts, node in (('foot', lifted, lifted, (0, 0, 1, 1), ankle), ('size', stand, stand * 1.3, (0, 0, 0, 0), hips)):
+            for seconds, start in ((0.1, 1.0), (0.4, 0.2)):
+                heights = []
+                for rate in (30, 60):
+                    state = LiveRetargetState()
+                    for _ in range(round(start * rate)):
+                        first = self._stands(before, contacts, state, 1 / rate)[0][node, 1, 3]
+                    for _ in range(round(seconds * rate)):
+                        last = self._stands(after, (1, 1, 1, 1) if name == 'foot' else contacts, state, 1 / rate)[0][node, 1, 3]
+                    heights.append(last - first)
+                self.assertGreater(min(np.abs(heights)), 0.02, name)
+                self.assertAlmostEqual(*heights, delta=0.01, msg=f'{name} after {seconds} s')
 
     def test_only_steps_carry_her_and_no_farther_than_her_room(self):
         stand = np.load(io.BytesIO(_synthetic_mhr70()))['joints3d'][0].astype(float)

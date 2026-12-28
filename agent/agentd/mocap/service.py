@@ -50,7 +50,8 @@ def _live_answer(raw):
                 and 0 <= region[0] < region[2] <= 1 and 0 <= region[1] < region[3] <= 1):
             raise ServiceError("invalid_response")
     elif type(frame.get("detected_person")) is not bool or type(frame.get("detected_face")) is not bool \
-            or frame["detected_person"] and type(frame.get("new_person")) is not bool \
+            or frame["detected_person"] and (type(frame.get("new_person")) is not bool
+                                             or not _is_finite_number(frame.get("dt")) or frame["dt"] <= 0) \
             or not isinstance(frame.get("timing_ms", {}), dict):
         raise ServiceError("invalid_response")
     return frame

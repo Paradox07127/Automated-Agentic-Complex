@@ -54,7 +54,7 @@ class MockBackend:
 
     def find(self, stream, picture, *, dt, region):
         stream['step'] += 1
-        return {'step': stream['step'], 'region': [0.0, 0.0, 1.0, 1.0]}
+        return {'step': stream['step'], 'dt': dt, 'region': [0.0, 0.0, 1.0, 1.0]}
 
     def fit(self, stream, frame, *, include_face):
         return dict(frame, face=include_face)
@@ -62,7 +62,7 @@ class MockBackend:
     def pose(self, stream, frame):
         step, include_face = frame['step'], frame['face']
         return {'ok': True, 'joints3d': _pose(0.25 * step).tolist(), 'foot_contacts': [1.0] * 4,
-                'face_semantic': _face(0.25 * step) if include_face else {}, 'detected_person': True, 'new_person': step == 0,
+                'face_semantic': _face(0.25 * step) if include_face else {}, 'detected_person': True, 'new_person': step == 0, 'dt': frame['dt'],
                 'joints2d': [[0.5 + x / 4, 1 - y / 2, 1] for x, y, _ in _pose(0.25 * step).tolist()], 'legs': 1.0, 'detected_face': include_face}
 
 
