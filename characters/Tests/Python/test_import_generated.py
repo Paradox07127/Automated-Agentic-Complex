@@ -1,7 +1,9 @@
 """Authored fixtures only: a SOMA-30 skeleton laid on the authored rig, synthetic Kimodo outputs, no model or game assets."""
+import json
 import math
 from pathlib import Path
 import sys
+import tempfile
 import unittest
 
 import numpy as np
@@ -9,6 +11,7 @@ CHARACTERS=Path(__file__).resolve().parents[2]
 sys.path[:0]=[str(CHARACTERS),str(Path(__file__).resolve().parent)]
 from agentic_complex_build import secondary_fit
 from agentic_complex_build.import_generated import SomaToRig
+from agentic_complex_build.import_vmd import encode_clip
 from agentic_complex_build.style_retarget import free_arms,segment_closest
 from agentic_complex_build.mmd import rotation
 from agentic_complex_build.mmd.native_rig import NativeRig
@@ -119,7 +122,7 @@ class GeneratedImportTests(unittest.TestCase):
         pose[:,arm,3:7]=secondary_fit.qmul(rest[arm,3:7],rotation.from_rotvec(np.stack([theta,theta+e,0*e],1)))
         pose[:,twist,0]+=.05*theta+.5*e
         pose[:,twist,3:7]=secondary_fit.qmul(rest[twist,3:7],rotation.from_rotvec(np.stack([theta+2*e,0*e,0*e],1)))
-        return dict(rig=doc,body=body,kinds=kinds,fingers=fingers,names=sub,pose=pose,
+        return dict(rig=doc,body=body,kinds=kinds,fingers=fingers,cloth=[],names=sub,pose=pose,
                     groups=np.repeat(np.arange(clips),frames),rest=rest)
     def forearm_pose(self,rotvecs):
         """Unity local (q, t) of the rig at rest with the right forearm turned by rotvecs (F, 3) relative to rest."""
@@ -141,6 +144,61 @@ class GeneratedImportTests(unittest.TestCase):
         got,_=secondary_fit.follow(model,self.doc,q,t,own=set())
         self.assertGreater(rotation_angles(got[:,twist],q[0,twist]).min(),.2);np.testing.assert_array_equal(got[:,finger],q[:,finger])
         kept,_=secondary_fit.follow(model,self.doc,q,t,own={'Bip001_R_ForeTwist'});np.testing.assert_array_equal(kept[:,twist],q[:,twist])
+    def skirted(self,holder,places,clip):
+        """(model, rig document, pose, columns of the skirt's tops, how far each frame of a pose turns a node from rest, degrees)
+        of the authored rig with a chain of two bones at each of places under holder, the lower one moved by the cloth solver,
+        and six clips of its own that turn nodes as clip says; pose({node: rotation vectors, degrees}) is local q, t."""
+        doc=authored_rig();names=secondary_fit.node_names(doc);tops=[]
+        for place in places:
+            for move in (0,1):
+                i=len(doc['nodes']);tops+=[i]*(1-move)
+                doc['nodes'].append(dict(index=i,gltf_node_index=i,parent=i-1 if move else names.index(holder),path=f'skirt_{i}',position=[0,-.2,0] if move else place,rotation=[0,0,0,1],scale=[1,1,1]))
+        rest=np.array([n['rotation']for n in doc['nodes']],float);t0=np.array([n['position']for n in doc['nodes']],float)
+        def pose(turns):
+            frames=max(len(v)for v in turns.values());q=np.repeat(rest[None],frames,0)
+            for node,degrees in turns.items():q[:,names.index(node) if isinstance(node,str) else node]=rotation.from_rotvec(np.radians(np.asarray(degrees,float)))
+            return q,np.repeat(t0[None],frames,0)
+        place=tempfile.TemporaryDirectory();self.addCleanup(place.cleanup);root=Path(place.name);(root/'actor/clips').mkdir(parents=True);clips=[]
+        def write(name,value):(root/name).parent.mkdir(parents=True,exist_ok=True);(root/name).write_text(json.dumps(value),encoding='utf-8')
+        for c in range(6):
+            meta,keys=encode_clip(doc,f'own_{c}',*pose(clip(c,tops)),30,dict(kind='authored'));(root/f'actor/clips/own_{c}.keys').write_bytes(keys)
+            write(f'actor/clips/own_{c}.json',dict(meta,keys=dict(file=f'actor/clips/own_{c}.keys')));clips.append(dict(name=f'own_{c}',file=f'actor/clips/own_{c}.json'))
+        write('actor/rig.json',doc);write('actor/manifest.json',dict(rig=dict(file='actor/rig.json'),clips=clips));write('animation/humanoid.json',humanoid_map(authored_rig()))
+        write('interaction/actor-cloth.json',dict(teams=[dict(name='skirt',enabled=True,bones=[dict(bone=f'skirt_{i+move}',attribute=('Fixed','Move')[move])for i in tops for move in (0,1)])]))
+        write('presentation.json',dict(animation=dict(data=[dict(file='animation/humanoid.json')]),interaction=dict(data=[dict(file='interaction/actor-cloth.json')])))
+        return secondary_fit.fit_data(secondary_fit.dataset(root)),doc,pose,tops,lambda q:rotation_angles(q,np.array([0,0,0,1.]))
+    def testASkirtHeldByTheChestHangsAsInHerOwnClipsWhenADanceBends(self):
+        """Three chains on the chest. In her clips the chest leans up to 40 degrees and the skirt leans half as far."""
+        x=lambda degrees:np.asarray(degrees,float)[:,None]*[[1,0,0]];ramp=np.linspace(0,40,31);chest='Bip001_Spine2'
+        model,doc,pose,tops,turned=self.skirted(chest,([.1,-.2,.1],[-.1,-.2,.1],[0,-.2,-.1]),
+            lambda c,tops:{chest:x(ramp),**{i:x(-ramp/2)for i in tops},**{i+1:x(ramp)for i in tops}})
+        q,t=pose({chest:x([0,30,70,70])});got,_=secondary_fit.follow(model,doc,q,t,own=set());at=secondary_fit.node_names(doc).index(chest)
+        # The cloth solver moves the lower bones.
+        np.testing.assert_array_equal(got[:,[i+1 for i in tops]],q[:,[i+1 for i in tops]])
+        lean=lambda i:turned(rotation.compose(got[:,at],got[:,i]))[[0,1,3]]
+        for i in tops:np.testing.assert_allclose(lean(i)[:2],[0,15],atol=1.5)
+        # 70 degrees is past every clip of hers: the skirt still leans half as far as the chest, before her thighs less.
+        self.assertAlmostEqual(lean(tops[2])[2],35,delta=1.5);self.assertLess(lean(tops[0])[2],30)
+        # Live mocap sets one pose at a time.
+        live=q[3].copy();secondary_fit.Live(model,doc)(live,t[3].copy())
+        self.assertAlmostEqual(turned(rotation.compose(live[at],live[tops[2]])),35,delta=1.5)
+    def testASkirtGivesWayToALegWhereNoClipOfHersHoldsOne(self):
+        """A chain before and one beside each thigh. She stands or sits, both thighs at 80 degrees and the skirt before them at
+        60, and swings no leg out by more than 5."""
+        doc=authored_rig();names=secondary_fit.node_names(doc);thighs=['Bip001_L_Thigh','Bip001_R_Thigh'];left,right=(np.array(doc['nodes'][names.index(n)]['position'])for n in thighs)
+        out=np.sign(left[0]-right[0]);places=[(p+d).tolist() for p in (left,right)for d in ([0,.05,.1],[np.sign(p[0]-(left+right)[0]/2)*.1,.05,0])]
+        def clip(c,tops):
+            up=np.linspace(-3,3,31)+80*(c%2);side=np.linspace(-5,5,31)
+            both=np.stack([-up,0*up,side],1);front=np.stack([-60.*(up>40),0*up,0*up],1)
+            return {**{n:both for n in thighs},tops[0]:front,tops[2]:front,tops[1]:both*[0,0,1],tops[3]:both*[0,0,1]}
+        model,doc,pose,tops,turned=self.skirted('Bip001',places,clip)
+        q,t=pose({thighs[0]:[[0,0,0],[-20,0,0],[-40,0,0],[-60,0,0],[0,0,0],[0,0,0],[0,0,40*out],[0,0,40*out],[0,0,40*out],[-95,0,0],[-95,0,4*out]]})
+        got,_=secondary_fit.follow(model,doc,q,t,own=set());before,beside,other,_=(turned(got[:,i])for i in tops)
+        # Half way between standing and sitting the cloth over the raised leg is half way up, the cloth over the other leg down.
+        np.testing.assert_allclose(before[:4],[0,15,30,45],atol=6);self.assertLess(other[:4].max(),8)
+        self.assertLess(beside[0],2);self.assertGreater(beside[7],25)
+        # A leg raised ahead past level is not out to the side.
+        self.assertLess(beside[9:].max(),15)
     def testTwistBonesAreKnownInEitherNaming(self):
         doc=dict(nodes=[*self.doc['nodes'],*(dict(self.doc['nodes'][-1],path='Bip001/'+n) for n in ('Bip001_L_Calf_SP_twist_1','Magica Capsule Collider (Bip001_L_Thigh_SP_twist_1)'))])
         kinds=secondary_fit.roles(doc,humanoid_map(self.doc))[1]

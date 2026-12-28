@@ -279,7 +279,7 @@ class MocapRetarget:
         lift = rest[ids['head']] - rest[ids.get('neck', ids['head'])]
         self.ears = over - lift * min(1.0, over[1] / max(lift[1], 1e-6))
         self.lower_nodes = [ids[k] for k in LOWER if k in ids]
-        self.live_nodes = sorted({*ids.values(), *self.finger_nodes, *self.helpers.nodes})
+        self.live_nodes = sorted({*ids.values(), *self.finger_nodes, *self.helpers.nodes, *self.helpers.cloth})
 
     def _feet(self, turns):
         """How high each ankle stands over the floor (F, 2) with the feet turned from rest by turns (F, 2, 3, 3)."""

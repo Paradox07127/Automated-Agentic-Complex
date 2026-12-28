@@ -15,7 +15,7 @@ import { configStore } from './config-store.ts';
 import type { OpsContext, ToolResult } from './ops/context.ts';
 
 /** `BAKE` of dance_tool.py: a song of an earlier one is made again. */
-const BAKE = 7;
+const BAKE = 8;
 
 export const isDance = (id: string): boolean => id.startsWith('mmd_');
 

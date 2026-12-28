@@ -1,9 +1,11 @@
-"""Learn from a character's own clips how corrective, twist and finger bones follow the 22 body bones.
+"""Learn from a character's own clips how corrective, twist and finger bones and hanging cloth follow the 22 body bones.
 
 Generated motion drives only the body bones. Corrective and twist bones take a normalised Gaussian kernel average
 (Nadaraya-Watson) of their poses in the character's own clip samples, weighted by the distance of the local rotation vectors
 (relative to rest) of their driver body bones, so every output is a convex combination of poses the character took; fingers
-get the mean relaxed hand pose. Quaternions are Unity xyzw."""
+get the mean relaxed hand pose. A skirt or coat follows the lean of the trunk bone it hangs from and the turns of the thighs,
+interpolated between her samples, and comes no nearer to a thigh than in her clips; the cloth solver moves it on from there.
+Quaternions are Unity xyzw."""
 from concurrent.futures import ThreadPoolExecutor
 import json
 import os
@@ -18,7 +20,7 @@ from character import pack_rows
 from . import keys_v2
 from .common import need
 from .mmd.rig_math import DIGITS, bone, humanoid_ids, pack_humanoid
-from .mmd.rotation import qconj, qmul
+from .mmd.rotation import as_matrix, from_rotvec, qconj, qmul
 from .motion_graph import GENERATED_KINDS, IMPORTED_KINDS
 
 SCHEMA = 'endfield-secondary-fit-v2'
@@ -39,6 +41,11 @@ MAX_HELD_OUT = 1000  # held-out rows that pick a bone's driver set
 FRAME_BLOCK = 256  # frames apply blends at once: the kernel holds (frames, samples, bones) arrays
 BLOCKS_AT_ONCE = 4
 MIN_VARIANCE = 1e-8
+CLOTH = 'interaction', 'actor-cloth.json'
+KEYED = 1.0  # degrees off rest: a clip that turns no bone of a team farther leaves its cloth to the game's cloth layers
+KNOTS = 800  # samples the cloth of a team is interpolated between
+ROUGHNESS = 0.3  # radians: how far apart two of them may be and still differ by chance; 0 would meet each one
+NEAREST = 2  # percent of her samples in which cloth may lie nearer to a thigh than it is let: a few clips fold it into her
 LIVE_STRIDE = 4  # Live reads every fourth sample: the same poses within a few degrees, in a quarter of the time
 
 
@@ -52,6 +59,40 @@ def pack_pelvis(pack_path):
     path = pack_rows.find(pack_path.parent, json.loads(pack_path.read_text(encoding='utf-8')), 'interaction', 'rig-profile.json')
     bones = [] if path is None else json.loads(path.read_bytes())['bones']
     return next((b['path'] for b in bones if b['slot'] == PELVIS), None)
+
+
+def _line(rig_doc, trunk, node):
+    """The nodes from the child of `trunk` down to `node`; None when node is not under trunk."""
+    out = []
+    while node != trunk:
+        if node < 0:
+            return None
+        out.append(node)
+        node = rig_doc['nodes'][node]['parent']
+    return out[::-1]
+
+
+def hung_cloth(rig_doc, ids, trunk, teams):
+    """The cloth that hangs around her from one bone of her trunk, as node names: [dict(trunk, holder: that bone,
+    thighs, tops: the first bone of each chain, bones: the team's others that the cloth solver does not move)], a holder's
+    chains before those under them.
+    ids: humanoid_ids; trunk: the node of the pelvis or, without one, the hips; teams: actor-cloth.json's."""
+    names = node_names(rig_doc)
+    spine = {trunk, *(ids[b] for b in ('spine', 'chest', 'upperChest') if b in ids)}
+    thighs = [ids[bone(side, 'UpperLeg')] for side in 'LR']
+    out = []
+    for team in teams:
+        members = [names.index(b['bone']) for b in team['bones']] if team['enabled'] else []
+        tops = [i for i in members if rig_doc['nodes'][i]['parent'] not in members]
+        lines = [_line(rig_doc, trunk, i) for i in (*tops, *thighs)]
+        if not tops or None in lines:
+            continue
+        holders = {next((n for n in reversed(line) if n in ids.values()), trunk) for line in lines[:len(tops)]}
+        if len(holders) == 1 and holders <= spine:
+            out.append((min(tops), dict(trunk=names[trunk], holder=names[holders.pop()], thighs=[names[i] for i in thighs],
+                                        tops=[names[i] for i in tops],
+                                        bones=[names[i] for i, b in zip(members, team['bones']) if i not in tops and b['attribute'] != 'Move'])))
+    return [team for _, team in sorted(out, key=lambda row: row[0])]
 
 
 def roles(rig_doc, humanoid=None, pelvis=None):
@@ -131,15 +172,23 @@ def sample_clip(root, clip, rest, times, nodes):
 
 
 def dataset(root):
-    """Samples of the character's own clips at the body, corrective, twist and finger nodes; root: the package root, a
-    Traversable."""
+    """Samples of the character's own clips at the body, corrective, twist, finger and hung_cloth nodes; root: the package
+    root, a Traversable."""
     read = lambda path: json.loads((root/path).read_text(encoding='utf-8'))
     manifest = read('actor/manifest.json')
     rig_doc = read(manifest['rig']['file'])
-    body, kinds, fingers = roles(rig_doc, pack_humanoid(root/'presentation.json'), pack_pelvis(root/'presentation.json'))
+    humanoid, pelvis = pack_humanoid(root/'presentation.json'), pack_pelvis(root/'presentation.json')
+    body, kinds, fingers = roles(rig_doc, humanoid, pelvis)
     names = node_names(rig_doc)
+    ids = humanoid_ids(humanoid, [n['path'] for n in rig_doc['nodes']])
+    teams = pack_rows.find(root, read('presentation.json'), *CLOTH)
+    cloth = [] if teams is None else hung_cloth(rig_doc, ids, ids['hips'] if pelvis is None else names.index(body[0]),
+                                                json.loads(teams.read_text(encoding='utf-8'))['teams'])
+    # A team's bones and all between the trunk and its holder, its tops and the thighs.
+    on_cloth = {i for team in cloth for n in (team['holder'], *team['thighs'], *team['tops'], *team['bones'])
+                for i in _line(rig_doc, names.index(team['trunk']), names.index(n))}
     rest = np.array([n['position']+n['rotation']+n['scale'] for n in rig_doc['nodes']], float)
-    nodes = [i for i, n in enumerate(names) if n in body or n in kinds]
+    nodes = [i for i, n in enumerate(names) if n in body or n in kinds or i in on_cloth]
     poses = []
     for entry in manifest['clips']:
         clip = read(entry['file'])
@@ -152,7 +201,7 @@ def dataset(root):
         except ValueError:  # a clip of weighted tangents or without curves trains nothing
             continue
     need(len(poses) >= FOLDS, 'too_few_clips')
-    return dict(rig=rig_doc, body=body, kinds=kinds, fingers=fingers, names=[names[i] for i in nodes], rest=rest[nodes],
+    return dict(rig=rig_doc, body=body, kinds=kinds, fingers=fingers, cloth=cloth, names=[names[i] for i in nodes], rest=rest[nodes],
                 pose=np.concatenate(poses), groups=np.repeat(np.arange(len(poses)), [len(p) for p in poses]))
 
 
@@ -201,6 +250,139 @@ def _blend(w, t, r):
     return (w@t.reshape(len(t), -1)).reshape(len(w), -1, 3), out/np.linalg.norm(out, axis=-1, keepdims=True)
 
 
+def _against(rig_doc, trunk, q, node):
+    """The turn (F, 4) of node's frame against trunk's since rest, in trunk's; q: the local rotations (F, 4) of a node."""
+    now, rest = np.array([[0., 0, 0, 1]]), np.array([0., 0, 0, 1])
+    for i in _line(rig_doc, trunk, node):
+        now, rest = qmul(now, q(i)), qmul(rest, np.array(rig_doc['nodes'][i]['rotation'], float))
+    return qmul(now, qconj(rest)), rest
+
+
+def _hang(rig_doc, index, team, q):
+    """(what the team follows (F, 9): the rotation vectors of its thighs and its holder against the trunk; the turn (F, 4)
+    its tops are counted from, half its holder's: a skirt's waist lies between the two)."""
+    trunk = index[team['trunk']]
+    turns = [_against(rig_doc, trunk, q, index[n])[0] for n in (*team['thighs'], team['holder'])]
+    lean = np.where(turns[2][:, 3:] < 0, -turns[2], turns[2])
+    half = lean+[0, 0, 0, 1]
+    # The trunk itself holds a skirt that hangs from the pelvis: no lean, for any number of frames.
+    x = np.concatenate([qlog(np.broadcast_to(r, turns[0].shape)) for r in turns], -1)
+    return x, np.broadcast_to(half/np.linalg.norm(half, axis=-1, keepdims=True), turns[0].shape)
+
+
+def _around(rig_doc, index, team):
+    """dict(chains: [(columns of r, how much each of _hang's nine numbers counts for them)], a chain's bones together; out
+    (K, 3): the way out from between the thighs to each top at rest; down (3,)), in the trunk's frame. A chain follows its
+    holder and the thigh on its side in full, the other thigh the less the nearer its top lies to its own: a clip that
+    raises both legs so also tells how the cloth over one leg gives way when that one is raised alone."""
+    trunk = index[team['trunk']]
+
+    def place(name):
+        at, turn = np.zeros(3), np.array([0., 0, 0, 1])
+        for i in _line(rig_doc, trunk, index[name]):
+            node = rig_doc['nodes'][i]
+            at, turn = at+as_matrix(turn)@np.array(node['position'], float), qmul(turn, np.array(node['rotation'], float))
+        return at
+    stands = np.array([0., 0, 0, 1])
+    for i in _line(rig_doc, -1, trunk):
+        stands = qmul(stands, np.array(rig_doc['nodes'][i]['rotation'], float))
+    down = as_matrix(qconj(stands))@[0., -1, 0]
+    left, right = (place(n) for n in team['thighs'])
+    across, tops = (right-left)/((right-left)@(right-left)), np.array([place(n) for n in team['tops']])
+    chains = []
+    for k, (top, side) in enumerate(zip(team['tops'], 2*(tops-left)@across-1)):  # side: -1 at the left thigh, 1 at the right
+        bones = [k]+[len(tops)+b for b, n in enumerate(team['bones']) if _line(rig_doc, index[top], index[n]) is not None]
+        chains.append((bones, [float(max(1-max(side, 0), 0))]*3+[float(max(1+min(side, 0), 0))]*3+[1.]*3))
+    out = tops-(left+right)/2
+    out -= (out@down)[:, None]*down
+    return dict(chains=chains, out=(out/np.linalg.norm(out, axis=1, keepdims=True)).tolist(), down=down.tolist())
+
+
+def _swung(q, down, out):
+    """How far (F, K) the turns q (F, K or 1, 4) swing what hangs `down` to the side of each of `out` (K, 3), radians in
+    [-pi/2, pi/2]: none for a leg raised at right angles to it."""
+    return np.arcsin(np.clip((as_matrix(q)@np.array(down)*np.array(out)).sum(-1), -1, 1))
+
+
+def _apart(a, b):
+    return np.sqrt(np.maximum((a*a).sum(1)[:, None]+(b*b).sum(1)[None]-2*a@b.T, 0))
+
+
+def fit_cloth(data):
+    """hung_cloth's teams with _around's fields and, from the samples of the clips that key the team: x (S, 9), low and high,
+    what it follows; near (K, 2), at most 0: how much less than each thigh a top is let to swing its way out; pull (S+1, B, 4):
+    the turn of its tops against _hang's and of its bones from rest is, at a query, the sum of the samples' rows times minus
+    their distance and the last row (kriging with a linear variogram). Between two samples that turns the cloth evenly from one
+    to the other: her clips may stand and sit and hold nothing between. Without the teams that fewer than FOLDS clips key."""
+    pose, groups, names, rest, rig_doc = data['pose'], data['groups'], data['names'], data['rest'], data['rig']
+    index = {n: i for i, n in enumerate(node_names(rig_doc))}
+    column = {index[n]: k for k, n in enumerate(names)}
+    out = []
+    for team in data['cloth']:
+        k = [column[index[n]] for n in (*team['tops'], *team['bones'])]
+        off = np.degrees(np.linalg.norm(qlog(_turn(pose[:, k], rest[k])), axis=-1)).max(1)
+        keyed = [g for g in np.unique(groups) if off[groups == g].max() > KEYED]
+        if len(keyed) < FOLDS:
+            continue
+        rows = _spaced(np.flatnonzero(np.isin(groups, keyed)), KNOTS)
+        q = lambda i: pose[rows, column[i], 3:7]
+        x, half = _hang(rig_doc, index, team, q)
+        tops = [qmul(qconj(half), _against(rig_doc, index[team['trunk']], q, index[n])[0]) for n in team['tops']]
+        r = np.concatenate([np.stack(tops, 1), _turn(pose[rows][:, k[len(tops):]], rest[k[len(tops):]])], 1)
+        around = _around(rig_doc, index, team)
+        swung = lambda turn: _swung(turn, around['down'], around['out'])
+        least = [np.percentile(swung(qmul(half[:, None], r[:, :len(tops)]))-swung(from_rotvec(leg)[:, None]), NEAREST, axis=0)
+                 for leg in (x[:, :3], x[:, 3:6])]
+        r = np.where((r*qmean(r)).sum(-1, keepdims=True) < 0, -r, r)
+        pull = np.zeros((len(x)+1,)+r.shape[1:], np.float32)
+        for bones, counts in around['chains']:
+            system = np.ones((len(x)+1, len(x)+1))
+            system[:-1, :-1] = ROUGHNESS*np.eye(len(x))-_apart(x*counts, x*counts)
+            system[-1, -1] = 0
+            known = np.concatenate([r[:, bones].reshape(len(x), -1), np.zeros((1, 4*len(bones)))])
+            pull[:, bones] = np.linalg.solve(system, known).reshape(len(x)+1, len(bones), 4)
+        x = x.astype(np.float32)
+        out.append(dict(team, **around, x=x, low=x.min(0), high=x.max(0), near=np.minimum(np.stack(least, 1), 0).astype(np.float32), pull=pull))
+    return out
+
+
+def hang(model, rig_doc, q):
+    """Sets the hanging cloth in the Unity local q (F, N, 4), whose body bones are set, in place."""
+    index = {n: i for i, n in enumerate(node_names(rig_doc))}
+    for team in model['cloth']:
+        x, half = _hang(rig_doc, index, team, lambda i: q[:, i])
+        legs = [from_rotvec(leg)[:, None] for leg in (x[:, :3], x[:, 3:6])]
+        x, turn = np.clip(x, team['low'], team['high']), np.empty((len(q),)+team['pull'].shape[1:])
+        for bones, counts in team['chains']:
+            pull = team['pull'][:, bones].reshape(len(team['pull']), -1)
+            turn[:, bones] = (pull[-1]-_apart(x*counts, team['x']*counts)@pull[:-1]).reshape(len(q), len(bones), 4)
+        turn /= np.linalg.norm(turn, axis=-1, keepdims=True)
+        # A leg that swings out farther than in any clip of hers takes the cloth over it along.
+        down, out = np.array(team['down']), np.array(team['out'])
+        top = qmul(half[:, None], turn[:, :len(out)])
+        short = np.max([np.maximum(team['near'][:, s]-(_swung(top, down, out)-_swung(leg, down, out)), 0)
+                        * [counts[3*s] for _, counts in team['chains']] for s, leg in enumerate(legs)], 0)
+        top = qmul(from_rotvec(short[..., None]*np.cross(down, out)), top)
+        rest = lambda nodes: np.array([rig_doc['nodes'][i]['rotation'] for i in nodes], float).reshape(-1, 4)
+        tops, bones = [index[n] for n in team['tops']], [index[n] for n in team['bones']]
+        for up in {rig_doc['nodes'][i]['parent'] for i in tops}:
+            at = [k for k, i in enumerate(tops) if rig_doc['nodes'][i]['parent'] == up]
+            here = [tops[k] for k in at]
+            over, over_rest = _against(rig_doc, index[team['trunk']], lambda i: q[:, i], up)
+            q[:, here] = qmul(qconj(qmul(over, over_rest))[:, None],
+                              qmul(top[:, at], qmul(over_rest, rest(here))))
+        q[:, bones] = qmul(rest(bones), turn[:, len(tops):])
+
+
+def _soften(turn):
+    """Each inner frame of the unit turns (F, B, 4), in place, the mean with its neighbours: near half a turn of a limb the
+    kernel's heaviest sample changes from one frame to the next, and that spreads the jump."""
+    mid = turn[1:-1]
+    near = lambda r: np.where((r*mid).sum(-1, keepdims=True) < 0, -r, r)
+    turn[1:-1] = near(turn[:-2])+2*mid+near(turn[2:])
+    turn /= np.linalg.norm(turn, axis=-1, keepdims=True)
+
+
 def fit_data(data):
     """The model of dataset's samples: per driver set, its bones' poses in at most MAX_SAMPLES evenly spaced samples and the
     drivers' rotation vectors there. Each bone takes the driver set, with or without children, of the least error on
@@ -240,12 +422,13 @@ def fit_data(data):
     envelope = {n: float(np.linalg.norm(pose[:, column[n], :3]-rest[column[n], :3], axis=-1).max()) for n in bones}
     fingers = {n: qmean(pose[:, [k], 3:7])[0].tolist() for side in 'LR' for k, n in enumerate(names) if n in data['fingers'][side]}
     return dict(schema=SCHEMA, rate=RATE, clips=clips, samples=len(pose), bandwidth=BANDWIDTH,
-                kinds={n: data['kinds'][n] for n in bones}, envelope=envelope, groups=sets, fingers=dict(default=fingers))
+                kinds={n: data['kinds'][n] for n in bones}, envelope=envelope, groups=sets, cloth=fit_cloth(data),
+                fingers=dict(default=fingers))
 
 
 def apply(model, rig_doc, q, t):
-    """Unity local q (F, N, 4), t (F, N, 3) with body bones set: returns new q, t with corrective and twist bones
-    interpolated from the body and fingers in the default hand pose."""
+    """Unity local q (F, N, 4), t (F, N, 3) with body bones set: returns new q, t with corrective and twist bones and
+    hanging cloth interpolated from the body and fingers in the default hand pose."""
     q, t = np.array(q, float), np.array(t, float)
     names = node_names(rig_doc)
     index = {n: i for i, n in enumerate(names)}
@@ -308,11 +491,7 @@ def apply(model, rig_doc, q, t):
             position[block], turn[block] = _blend(w, samples_t, samples_r)
         with ThreadPoolExecutor(BLOCKS_AT_ONCE) as pool:
             list(pool.map(fill, range(0, len(q), FRAME_BLOCK)))
-        # Near half a turn of a limb the kernel's heaviest sample changes from one frame to the next: a mean with the neighbours spreads that jump.
-        mid = turn[1:-1]
-        near = lambda r: np.where((r*mid).sum(-1, keepdims=True) < 0, -r, r)
-        turn[1:-1] = near(turn[:-2])+2*mid+near(turn[2:])
-        turn /= np.linalg.norm(turn, axis=-1, keepdims=True)
+        _soften(turn)
         position[1:-1] = (position[:-2]+2*position[1:-1]+position[2:])/4
         for b, name in enumerate(group['bones']):
             j = index[name]
@@ -320,17 +499,21 @@ def apply(model, rig_doc, q, t):
             q[:, j] = qmul(np.broadcast_to(q0[j], (len(q), 4)), turn[:, b])
     for name, value in model['fingers']['default'].items():
         q[:, index[name]] = value
+    hang(model, rig_doc, q)
     return q, t
 
 
 class Live:
-    """apply for one pose at a time, of the corrective and twist bones alone."""
+    """apply for one pose at a time, without the fingers."""
 
     def __init__(self, model, rig_doc):
         index = {n: i for i, n in enumerate(node_names(rig_doc))}
         self.q0 = np.array([n['rotation'] for n in rig_doc['nodes']], float)
         groups = [dict(g, drivers=[index[d] for d in g['drivers']], bones=[index[b] for b in g['bones']]) for g in model['groups']]
         self.nodes = sorted({b for g in groups for b in g['bones']})
+        self.rig_doc = rig_doc
+        self.model = dict(cloth=model['cloth'])
+        self.cloth = [index[n] for team in model['cloth'] for n in (*team['tops'], *team['bones'])]
         if not groups:
             return
         # Groups side by side, filled up to the most samples and drivers of any: a driver too many is all zeros, a sample too many `none`.
@@ -354,9 +537,12 @@ class Live:
         self.square = np.vecdot(self.x, self.x)
 
     def __call__(self, q, t):
-        """Unity local q (N, 4) and t (N, 3) with the body bones set; the helper bones are set in place."""
-        if not self.nodes:
-            return
+        """Unity local q (N, 4) and t (N, 3) with the body bones set; the helper bones and the hanging cloth are set in place."""
+        if self.nodes:
+            self._help(q, t)
+        hang(self.model, self.rig_doc, q[None])
+
+    def _help(self, q, t):
         principal = qlog(qmul(qconj(self.q0[self.drivers]), q[self.drivers]))
         angle = np.linalg.norm(principal, axis=-1, keepdims=True)
         around = principal - 2*np.pi*principal/np.maximum(angle, 1e-12)
@@ -378,6 +564,7 @@ def follow(model, rig_doc, q, t, own):
     """apply for a pose with fingers and the twist bones `own` of its own, which stay."""
     groups = [g for g in model['groups'] if not own.issuperset(g['bones'])]
     moved = [n for g in groups for n in g['bones'] if n not in own]
+    moved += [n for team in model['cloth'] for n in (*team['tops'], *team['bones'])]
     if not moved:
         return q, t
     got_q, got_t = apply(dict(model, groups=groups), rig_doc, q, t)
@@ -387,15 +574,16 @@ def follow(model, rig_doc, q, t, own):
     return q, t
 
 
-GROUP_ARRAYS = ('x', 'low', 'high', 't', 'r')
+ARRAYS = dict(groups=('x', 'low', 'high', 't', 'r'), cloth=('x', 'low', 'high', 'near', 'pull'))
 
 
 def save(model, path):
     """Write the model to path through a temporary file; fixed entry times keep the bytes of the same model the same."""
-    arrays, structure = {}, dict(model, groups=[])
-    for k, group in enumerate(model['groups']):
-        structure['groups'].append(dict(drivers=group['drivers'], bones=group['bones']))
-        arrays.update({'g%d_%s' % (k, name): group[name] for name in GROUP_ARRAYS})
+    arrays, structure = {}, dict(model, **{part: [] for part in ARRAYS})
+    for part, kept in ARRAYS.items():
+        for k, group in enumerate(model[part]):
+            structure[part].append({name: value for name, value in group.items() if name not in kept})
+            arrays.update({'%s%d_%s' % (part, k, name): group[name] for name in kept})
     arrays['structure'] = np.array(json.dumps(structure, allow_nan=False))
     fd, temporary = tempfile.mkstemp(dir=path.parent, prefix=path.name+'.', suffix='.tmp')
     with os.fdopen(fd, 'wb') as stream, zipfile.ZipFile(stream, 'w') as archive:
@@ -414,7 +602,7 @@ def cache_stem(package):
 def load(package, cache_dir):
     """package's model, cached in cache_dir; fitting a new one removes the character's other caches."""
     cache = Path(cache_dir)
-    path = cache/(cache_stem(package)+'.secondary-v3.npz')
+    path = cache/(cache_stem(package)+'.secondary-v5.npz')
     if not path.exists():
         cache.mkdir(parents=True, exist_ok=True)
         save(fit_data(dataset(package.root)), path)
@@ -423,6 +611,7 @@ def load(package, cache_dir):
                 old.unlink(missing_ok=True)
     with np.load(path, allow_pickle=False) as data:
         model = json.loads(str(data['structure']))
-        model['groups'] = [dict(group, **{name: data['g%d_%s' % (k, name)] for name in GROUP_ARRAYS})
-                           for k, group in enumerate(model['groups'])]
+        for part, kept in ARRAYS.items():
+            model[part] = [dict(group, **{name: data['%s%d_%s' % (part, k, name)] for name in kept})
+                           for k, group in enumerate(model[part])]
     return model
