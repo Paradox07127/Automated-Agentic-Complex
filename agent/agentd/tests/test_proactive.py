@@ -312,11 +312,11 @@ class ProactiveServerTest(test_server.ObservedCase):
         self.server.memory.record_uses([(fact, 1)], "gone", "mentioned")
         retract = self.server.history.retract
 
-        def worded(turn_id, blank=False):  # its words come between the deletion of the memory and that of the turn
+        def worded(turn_id):  # its words come between the deletion of the memory and that of the turn
             self.model.run = answers
             self.server.thoughts.tell(Trigger("started", "s", "A session started working."))
             self.server.history.retract = retract
-            return retract(turn_id, blank)
+            return retract(turn_id)
 
         def answers(*args, **kwargs):
             value = run(*args, **kwargs)

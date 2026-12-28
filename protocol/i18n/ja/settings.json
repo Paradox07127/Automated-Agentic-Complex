@@ -925,7 +925,6 @@
     "needs": "前提",
     "or": "または",
     "orMark": "or",
-    "settings": "設定",
     "settingsOff": "オンにすると設定できます",
     "noSettings": "この機能に固有の設定はありません",
     "kernelRows": "エンジン・アカウント・モデル",
@@ -1030,7 +1029,6 @@
     "costNone": "無料",
     "stops": "オフにすると{{names}}も止まります。",
     "turnOn": "オンにする",
-    "turnOff": "オフにする",
     "mcp": {
       "json": "Claude Code、Gemini CLI、Cursor などの設定",
       "jsonFile": "そのツールの MCP 設定ファイル（~/.claude.json、~/.gemini/settings.json、~/.cursor/mcp.json など）に貼り付けます。すでに mcpServers がある場合は、agentic-complex の項目だけを加えてください",

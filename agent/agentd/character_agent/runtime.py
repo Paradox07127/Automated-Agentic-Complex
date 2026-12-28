@@ -12,7 +12,7 @@ from character_agent.services.approvals import ERRORS
 from character_agent.services.interactions import ASK_TOOL
 from character_agent.services.jobs import WORD
 from character_agent.services.semantic import MARKER
-from character_agent.services.workspace import WorkspaceError
+from character_agent.services.workspace import valid_scopes
 from character_agent.run_tools import NativeTools, TaskTools
 from brain.language import localized
 from tool_gateway.registry import BUILTIN, Offer
@@ -557,12 +557,7 @@ class _Run:
 
     def handed_over(self):
         """(the files and folders the user handed over to be read, those of the folders the engine may change), without what is gone or taken back"""
-        scopes = []
-        for scope_id in filter(None, (self.scope_id, *self.given)):
-            try:
-                scopes.append(self.runtime.workspace.validate_scope(scope_id))
-            except WorkspaceError:
-                pass
+        scopes = list(valid_scopes(self.runtime.workspace, (self.scope_id, *self.given)))
         return ([given["path"] for scope in scopes for part in ("files", "roots") for given in scope[part]],
                 [root["path"] for scope in scopes if scope.get("mode") == "workspace_write" for root in scope["roots"]])
 

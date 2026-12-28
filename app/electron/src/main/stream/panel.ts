@@ -1,6 +1,6 @@
 // The window of the collaboration bar: where it stands, whose the keyboard is, and what of it a picture must not show.
 import { clipboard, screen, systemPreferences, type BrowserWindow, type Rectangle, type WebContents } from 'electron';
-import { PANEL_ACTION, PANEL_ROLE, PANEL_STATE, type PanelRequest } from '../../common/capture.ts';
+import { contains, overlaps, PANEL_ACTION, PANEL_ROLE, PANEL_STATE, type PanelRequest } from '../../common/capture.ts';
 import type { AgentdApi } from '../../common/c6.ts';
 import { i18n } from '../../common/i18n.ts';
 import { afterSeconds } from '../../common/sleep.ts';
@@ -9,7 +9,7 @@ import { type Region, within } from '../interactive-overlay.ts';
 import { captureBounds, releaseKeyWindow } from '../platform/index.ts';
 import type { MacAddon } from '../preview/window.ts';
 import { Bar, type BarPorts } from './bar.ts';
-import { asideLocation, inside, meets, panelLocation } from './entry.ts';
+import { asideLocation, panelLocation } from './entry.ts';
 import { sourceWindowId } from './frames.ts';
 import { isolated } from './media.ts';
 import type { SharedVoicePress } from '../../common/push-to-talk.ts';
@@ -99,7 +99,7 @@ export class CollaborationPanel {
     });
     const win = this.open(), card = this.card();
     this.reach();
-    if (!win || !card || this.held || !this.targets.some(t => meets(card, t))) return;
+    if (!win || !card || this.held || !this.targets.some(t => overlaps(card, t))) return;
     const to = asideLocation(screen.getDisplayMatching(card).workArea, card, this.targets, this.o.avoid());
     if (!to) return;
     const now = win.getBounds();
@@ -152,7 +152,7 @@ export class CollaborationPanel {
     const win = this.open();
     if (!win) return;
     const b = win.getBounds(), at = screen.getCursorScreenPoint(), card = this.card();
-    const under = !!card && this.targets.some(t => meets(card, t));
+    const under = !!card && this.targets.some(t => overlaps(card, t));
     const through = !this.held && (under || !!this.slide || !this.solid.some(r => within(r, at.x - b.x, at.y - b.y)));
     if (through === this.through) return;
     this.through = through;
@@ -204,7 +204,6 @@ export class CollaborationPanel {
       width: Math.max(grown.x + grown.width, now.x + now.width) - x - 2 * ROOM.side,
       height: Math.max(grown.y + grown.height, now.y + now.height) - y - ROOM.top - ROOM.bottom });
   }
-  frame() { return this.open()?.getBounds() ?? null; }
   windowId() { return sourceWindowId(this.open()?.getMediaSourceId() ?? ''); }
   /** The panel at `height` with its bottom edge where it was left, kept inside the work area of its display. */
   private extent(win: BrowserWindow, height: number): Rectangle {
@@ -254,7 +253,7 @@ export class CollaborationPanel {
     const area = screen.getDisplayNearestPoint(screen.getCursorScreenPoint()).workArea;
     const width = WIDTH, height = this.height = REST;
     const kept = this.parked && { x: this.parked.x, y: this.parked.bottom - height };
-    const at = position ?? (kept && inside(area, { x: kept.x + width / 2, y: kept.y + height / 2, width: 0, height: 0 }) ? kept : null) ?? panelLocation(area, { width, height }, this.o.avoid());
+    const at = position ?? (kept && contains(area, { x: kept.x + width / 2, y: kept.y + height / 2, width: 0, height: 0 }) ? kept : null) ?? panelLocation(area, { width, height }, this.o.avoid());
     this.place(win, at.x, at.y);
     this.bottom = at.y + height;
     const current = () => this.open() === win;

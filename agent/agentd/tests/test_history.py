@@ -159,23 +159,16 @@ class HistoryTest(unittest.TestCase):
         self.assertEqual(topics.active, own)
 
     def test_a_running_turn_taken_back_stays_taken_back_when_it_ends(self):
-        for blank in (True, False):
-            with self.subTest(blank=blank):
-                self.history.clear()
-                kept, event_id = self.begin("t-kept", "天气怎么样"), self.begin("t-live", "我的门禁密码")
-                self.history.progress(event_id, "菠萝", "菠萝")
-                self.history.retract("t-live", blank=blank)
-                self.history.finish(event_id, persona_revision="abc", reply="菠萝 pineapple", state="completed",
-                                    raw_reply="菠萝 pineapple")
-                self.history.finish(kept, persona_revision="abc", reply="今天晴", state="completed")
-                words = ("", "", None) if blank else ("我的门禁密码", "菠萝 pineapple", "菠萝 pineapple")
-                self.assertEqual([(r["turn_id"], r["state"], r["user_text"], r["reply"], r["raw_reply"])
-                                  for r in history_rows(self.history)],
-                                 [("t-kept", "completed", "天气怎么样", "今天晴", None), ("t-live", "cancelled", *words)])
-                self.assertEqual(self.history.search("pineapple 菠萝 门禁", "aster", 5), [])
-                self.assertEqual([turn[1]["content"] for _, turn in self.history.window("aster", 8, NAMES)], ["今天晴"])
-                self.assertEqual([c["title"] for c in self.history.conversations.list()],
-                                 ["天气怎么样" if blank else "我的门禁密码"])
+        kept, event_id = self.begin("t-kept", "天气怎么样"), self.begin("t-live", "我的门禁密码")
+        self.history.progress(event_id, "菠萝", "菠萝")
+        self.history.retract("t-live")
+        self.history.finish(event_id, persona_revision="abc", reply="菠萝 pineapple", state="completed", raw_reply="菠萝 pineapple")
+        self.history.finish(kept, persona_revision="abc", reply="今天晴", state="completed")
+        self.assertEqual([(r["turn_id"], r["state"], r["user_text"], r["reply"], r["raw_reply"]) for r in history_rows(self.history)],
+                         [("t-kept", "completed", "天气怎么样", "今天晴", None), ("t-live", "cancelled", "", "", None)])
+        self.assertEqual(self.history.search("pineapple 菠萝 门禁", "aster", 5), [])
+        self.assertEqual([turn[1]["content"] for _, turn in self.history.window("aster", 8, NAMES)], ["今天晴"])
+        self.assertEqual([c["title"] for c in self.history.conversations.list()], ["天气怎么样"])
 
     def test_a_new_session_gets_the_last_eight_of_the_users_turns_whatever_their_length(self):
         window = lambda: [turn_id for turn_id, _ in self.history.window("aster", 8, NAMES)]  # noqa: E731
@@ -285,8 +278,8 @@ class HistoryTest(unittest.TestCase):
             args = dict(persona_revision="abc", reply=rng.choice(WORDS), state=rng.choice(STATES))
             return (kind, event_id, args), lambda: history.finish(event_id, **args)
         if kind == "retract":
-            args = (f"t-{rng.randrange(5)}", rng.random() < 0.5)
-            return (kind, args), lambda: history.retract(*args)
+            turn_id = f"t-{rng.randrange(5)}"
+            return (kind, turn_id), lambda: history.retract(turn_id)
         if kind == "interrupt":
             args = (f"t-{rng.randrange(5)}", rng.choice(WORDS), rng.random() < 0.5)
             return (kind, args), lambda: history.interrupt(*args)

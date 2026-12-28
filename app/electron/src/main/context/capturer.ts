@@ -512,14 +512,14 @@ export class ContextCapturer {
 
   /** AX reads whichever window the app has focused when the read runs, so the text is sent
    *  only if `window` is still the front window and still allowed at the next beat; returns the window as it is then. */
-  private async frontAfterRead(window: CaptureWindow, id: string): Promise<CaptureWindow | null> {
+  private async frontAfterRead(window: CaptureWindow): Promise<CaptureWindow | null> {
     const generation = this.generation;
     const s = await this.nextSample();
     // The wait is this shell's own: a stop or a consent change during it drops the text.
     if (!s || s.locked || s.asleep || generation !== this.generation) return null;
     const now = frontWindow(s);
     if (captureTargetChange(window, now, this.ports.blacklist(), this.ports.ownPids()) !== null) {
-      this.ports.log(`CAPTURE text_dropped id=${id} window=${window.window.windowId ?? 0} reason=window_changed`);
+      this.ports.log(`CAPTURE text_dropped id=- window=${window.window.windowId ?? 0} reason=window_changed`);
       return null;
     }
     return now;
@@ -572,7 +572,7 @@ export class ContextCapturer {
       triggers.readResult(unchanged);
       if (unchanged) return;
       this.serially(async () => {
-        const target = await this.frontAfterRead(window, '-');
+        const target = await this.frontAfterRead(window);
         // Another `triggers`: a pause came since the read, over or not.
         if (!target || triggers !== this.triggers) return;
         const result = await this.sendText(target, 'ax', null, text, generation, area);

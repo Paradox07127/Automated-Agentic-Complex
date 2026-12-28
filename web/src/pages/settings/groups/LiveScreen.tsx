@@ -19,6 +19,19 @@ const modelsQuery = ['settings', 'live-models'] as const;
 
 const phaseOf = (s: LiveState) => (s.phase === 'starting' ? 'starting' : s.on ? (s.receiving ? 'watching' : 'waiting') : 'idle');
 
+/** An error code → its liveScreen.* text; any other is `failed`. */
+export const LIVE_WHY: Readonly<Record<string, 'key' | 'limit' | 'denied' | 'capture' | 'needKey' | 'storageError'>> = {
+  invalid_key: 'key',
+  rate_limit: 'limit',
+  quota: 'limit',
+  model_denied: 'denied',
+  permission_denied: 'capture',
+  capture_failed: 'capture',
+  missing_api_key: 'needKey',
+  chat_unavailable: 'needKey',
+  secret_store_unavailable: 'storageError',
+};
+
 export function LiveScreen() {
   const { t } = useTranslation('settingsGroups');
   const { agentdOff, ro, native, model, runtime } = useSettings();
@@ -179,12 +192,7 @@ export function LiveScreen() {
     : error === 'idle' || error === 'expired' ? t('liveScreen.ended')
     : error === 'chat_unavailable' && account ? t('liveScreen.planFailed', { account })
     : error === 'missing_api_key' || error === 'chat_unavailable' ? missing
-    : error === 'invalid_key' ? t('liveScreen.key')
-    : error === 'rate_limit' || error === 'quota' ? t('liveScreen.limit')
-    : error === 'model_denied' ? t('liveScreen.denied')
-    : error === 'permission_denied' || error === 'capture_failed' ? t('liveScreen.capture')
-    : error === 'secret_store_unavailable' ? t('liveScreen.storageError')
-    : error ? t('liveScreen.failed') : phase === 'idle' ? t(scope === 'window' ? 'liveScreen.windowCost' : 'liveScreen.displayCost', { to: payer === 'claude' ? 'Anthropic' : payer === 'chat' ? t('liveScreen.chatModel') : 'OpenAI', cost: account ? t('liveScreen.inPlan', { account }) : t('liveScreen.billed') })
+    : error ? t(`liveScreen.${LIVE_WHY[error] ?? 'failed'}`) : phase === 'idle' ? t(scope === 'window' ? 'liveScreen.windowCost' : 'liveScreen.displayCost', { to: payer === 'claude' ? 'Anthropic' : payer === 'chat' ? t('liveScreen.chatModel') : 'OpenAI', cost: account ? t('liveScreen.inPlan', { account }) : t('liveScreen.billed') })
     : t(`liveScreen.${phase}`);
   return (
     <>

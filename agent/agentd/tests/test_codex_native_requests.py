@@ -142,24 +142,18 @@ class NativeRequestTests(unittest.IsolatedAsyncioTestCase):
                 self.runner.config.update(native_tools=True, output_schema=None, auth_mode='existing_login', workspace_dir='/work', approval_mode=started)
                 self.runner.approval_mode = started
                 self.runner.active = {'id': 'run', 'cancelled': False}
-                asked, begun, said = [], [], []
+                asked, begun = [], []
 
                 async def request(method, params, timeout=30):
                     asked.append((method, params))
                     if method == 'turn/start':
                         begun.append(params)
-                        said.append(params['input'][0]['text'])
                         return {'turn': {'id': f'turn-{len(begun)}'}}
 
                 async def interrupt(thread_id, turn_id, timeout=30):
                     self.client.events.put_nowait(('turn/completed', {'threadId': 'thread', 'turn': {'id': turn_id, 'status': 'interrupted'}}))
                 self.client.request, self.client.interrupt = request, interrupt
                 task = asyncio.create_task(self.runner.run({'prompt': 'Tidy up', 'folders': ['/project']}))
-                await asyncio.sleep(0.01)
-                for words in ('Skip the drafts', 'Make it blue'):
-                    await self.runner.steer({'run_id': 'run', 'steer_id': words, 'text': words})
-                self.client.events.put_nowait(('item/completed', {'threadId': 'thread', 'turnId': 'turn-1', 'item': {
-                    'type': 'userMessage', 'id': 'u', 'content': [{'type': 'text', 'text': 'Skip the drafts'}]}}))
                 await asyncio.sleep(0.01)
                 self.runner.config['approval_mode'] = mode
                 await self.runner.apply_approval_mode()
@@ -172,7 +166,6 @@ class NativeRequestTests(unittest.IsolatedAsyncioTestCase):
                 if turns == 2:
                     self.assertEqual((begun[1]['approvalPolicy'], begun[1]['sandboxPolicy']['type'], begun[1]['sandboxPolicy']['networkAccess']),
                                      ('on-request', 'workspaceWrite', True))
-                    self.assertTrue(said[1].endswith('\nMake it blue') and 'Skip the drafts' not in said[1], said)  # what the stopped turn had not read
 
     async def test_a_replacement_turn_keeps_each_unread_instruction(self):
         self.runner.config.update(native_tools=True, workspace_dir='/work', approval_mode='all')

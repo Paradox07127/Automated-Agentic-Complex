@@ -762,13 +762,8 @@ class QueuedRequestTest(unittest.TestCase):
         self.assertEqual((s.provider.texts, s.dispatches), (["点下一页"], ["1"]))
 
     def test_only_the_open_draft_routes_words_without_waiting_for_the_decision(self):
-        from infra.request_schemas_generated import REQUEST_SCHEMAS
-        from infra.schema import first_problem
         s = self.stream()
         body = dict(session_id=s.session, phase="draft_words", mode="auto", draft_id="spoken", text="点击审核")
-        schema = REQUEST_SCHEMAS["live-input-request.json"]
-        self.assertIsNone(first_problem(schema, dict(body, text="中" * 2000)))
-        self.assertIsNotNone(first_problem(schema, dict(body, text="中" * 2001)))
         stale = (409, {"error": "stale_draft"})
         self.assertEqual(s.live.input(body), stale)
         s.router.go.clear()

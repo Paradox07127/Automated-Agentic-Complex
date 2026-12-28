@@ -202,19 +202,18 @@ class History:
         rows = [dict(zip((*COLUMNS, "conversation_id"), row)) for row in rows]
         return rows[:limit], (rows[limit - 1]["id"] if len(rows) > limit else None)
 
-    def retract(self, turn_id, blank=False):
-        words = ", user_text = '', reply = '', raw_reply = NULL" if blank else ""
+    def retract(self, turn_id):
         with self.lock, self.db:
-            if blank:
-                forget_quotes(self.db, {turn_id})
-                self.db.executemany("DELETE FROM conversation_settings WHERE key IN"
-                                    " (SELECT ? || event_id FROM history_turns WHERE turn_id = ?)", [(key, turn_id) for key in (QUOTE, SHOWED, TOOK_UP)])
-                said = self.db.execute("SELECT t.conversation_id, h.user_text FROM history_turns h JOIN conversation_turns t"
-                                       " USING (event_id) WHERE h.turn_id = ? AND h.source IN ('text', 'voice')",
-                                       (turn_id,)).fetchall()
-                self.db.executemany("UPDATE conversations SET title='新对话',revision=revision+1 WHERE id=? AND title=?",
-                                    [(ident, _title_of(text)) for ident, text in said if text.strip()])
-            self.db.execute(f"UPDATE history_turns SET state = 'cancelled'{words} WHERE turn_id = ?", (turn_id,))
+            forget_quotes(self.db, {turn_id})
+            self.db.executemany("DELETE FROM conversation_settings WHERE key IN"
+                                " (SELECT ? || event_id FROM history_turns WHERE turn_id = ?)", [(key, turn_id) for key in (QUOTE, SHOWED, TOOK_UP)])
+            said = self.db.execute("SELECT t.conversation_id, h.user_text FROM history_turns h JOIN conversation_turns t"
+                                   " USING (event_id) WHERE h.turn_id = ? AND h.source IN ('text', 'voice')",
+                                   (turn_id,)).fetchall()
+            self.db.executemany("UPDATE conversations SET title='新对话',revision=revision+1 WHERE id=? AND title=?",
+                                [(ident, _title_of(text)) for ident, text in said if text.strip()])
+            self.db.execute("UPDATE history_turns SET state = 'cancelled', user_text = '', reply = '', raw_reply = NULL WHERE turn_id = ?",
+                            (turn_id,))
             self.db.execute("DELETE FROM history_fts WHERE rowid IN (SELECT id FROM history_turns WHERE turn_id = ?)",
                             (turn_id,))
 

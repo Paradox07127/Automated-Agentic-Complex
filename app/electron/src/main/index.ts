@@ -656,7 +656,7 @@ const preview = previewTransport ? new PreviewController({
   },
   library: (id) => loadMotionLibrary(roster, id, shellPlatform()),
   modSettings: (id) => looks.modSettings(id) ?? {},
-  look: () => previewLook(readObject(), shellPlatform()),
+  look: () => previewLook(renderSettings(readObject(), shellPlatform())),
   dance: (character, id, signal) => danceFolder(character, id, signal),
 }) : null;
 const danceVolume = () => renderSettings(readObject(), shellPlatform()).dance_volume as number;

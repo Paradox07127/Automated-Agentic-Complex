@@ -6,7 +6,7 @@ from pathlib import Path
 import numpy as np
 
 HISTORY = 60
-BATCH = 64  # plays valued at once, which bounds the working memory at about 25 MB
+BATCH = 64  # plays valued at once, which bounds the working memory
 
 
 @cache

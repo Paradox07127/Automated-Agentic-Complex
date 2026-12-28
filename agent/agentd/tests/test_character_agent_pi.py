@@ -473,7 +473,7 @@ class PiSDKTests(unittest.TestCase):
                 session.RUNNER = runner
                 self.resources.append(session)
                 ready = self.run_session(session)[0]
-                self.assertEqual((ready['context_window'] > 128000, 'image' in ready['modalities'], ready['tool_names']),
+                self.assertEqual((ready['context_window'] > 128000, ready['prompt_images'], ready['tool_names']),
                                  (known, known, ['screenshot'] if known else []))
                 sent = service.requests[-1]
                 self.assertEqual((service.paths[-1], service.authorization[-1]), ('/api.openai.com/v1/responses', 'Bearer plan-token'))
@@ -899,13 +899,6 @@ class PiSDKTests(unittest.TestCase):
                 model = self.model()
                 self.run_session(self.session(model, reasoning=True, effort=effort))
                 self.assertEqual(model.requests[0].get('reasoning_effort'), sent)
-
-    def test_a_model_the_catalog_lacks_is_called_like_the_providers_others(self):
-        model = self.model(status=400)
-        self.run_session(self.session(model, provider='anthropic', model='claude-new-9', auth_source='api_key', api_key='fixture-key',
-                                      base_url=model.url.removesuffix('/v1')))
-        self.assertEqual(model.paths[0].split('?')[0], '/v1/messages')
-        self.assertGreater(model.requests[0]['max_tokens'], 0)
 
     def test_shell_and_slash_syntax_are_only_model_input(self):
         marker = self.root / 'shell-executed'

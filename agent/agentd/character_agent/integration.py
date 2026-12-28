@@ -34,7 +34,7 @@ from character_agent import turn_context
 from character_agent.turn_context import STEER_NOTE, quoted_selection, selected_material
 from character_agent.harness.registry import HARNESSES, native_web
 from character_agent.harness.transport import HarnessError, remove_run_files
-from character_agent.services.workspace import WorkspaceError, WorkspaceService, _is_env_file
+from character_agent.services.workspace import WorkspaceError, WorkspaceService, _is_env_file, valid_scopes
 from character.looks import OUTFITS_LIST_TOOL, Looks
 from daemon.line import Message
 from infra import paths, plugins
@@ -408,14 +408,9 @@ class CharacterAgentController:
         # Without a command the call's text is what the agent shows for it.
         if call.kind == "execute" and "command" not in (request.get("raw_input") or {}) or not (paths := call.looks_at()):
             return False
-        active, files, folders = self.runtime and self.runtime.active, [], []
-        for scope_id in filter(None, (run["scope_id"], *(active.given if active and active.run_id == run["run_id"] else ()))):
-            try:
-                scope = self.workspace.validate_scope(scope_id)
-            except WorkspaceError:
-                continue
-            files += [Path(os.path.realpath(file["path"])) for file in scope["files"]]
-            folders += [Path(os.path.realpath(root["path"])) for root in scope["roots"]]
+        active = self.runtime and self.runtime.active
+        scopes = list(valid_scopes(self.workspace, (run["scope_id"], *(active.given if active and active.run_id == run["run_id"] else ()))))
+        files, folders = ([Path(os.path.realpath(given["path"])) for scope in scopes for given in scope[part]] for part in ("files", "roots"))
 
         def given(path):
             real = Path(os.path.realpath(path))

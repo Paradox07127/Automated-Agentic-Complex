@@ -6,7 +6,6 @@ import queue
 import sys
 import threading
 import time
-from types import SimpleNamespace
 import unittest
 from unittest.mock import Mock, patch
 
@@ -325,12 +324,17 @@ class LiveChatTest(unittest.TestCase):
                 self.assertEqual(serving(engine, key if saved else lambda: "", picked), expected)
                 self.assertEqual(bool(read), saved and not (expected and expected[0] in ("claude", "chatgpt")) and picked in ("", "key/" + provider.LUNA), "a key is read only when it would serve")
 
+    def check(self, chat):
+        session = provider.open_session(chat.name, provider.Config("", chat=chat))
+        self.addCleanup(session.close)
+        session.test()
+
     def test_a_session_stays_on_the_account_and_model_it_began_with(self):
         for payer, model, tier, side in (("claude", "sonnet", None, 1568), ("chatgpt", provider.TERRA, "priority", None)):
             engine = Engine("", lambda *_: iter([done("ok")]))
             engine.accounts = {"claude", "codex"}
             chat = ChatModel(engine, payer, model)
-            chat.test()
+            self.check(chat)
             backend = {"claude": "claude", "chatgpt": "codex"}[payer]
             self.assertEqual((chat.name, chat.frame_side, {(c["backend"], c["model"], c.get("service_tier")) for c in engine.configs}),
                              (model, side, {(backend, model, tier)}))
@@ -352,7 +356,7 @@ class LiveChatTest(unittest.TestCase):
         engine.discovery = None
         engine.public()
         self.assertTrue(usable(engine), engine.capability())
-        ChatModel(engine).test()
+        self.check(ChatModel(engine))
         [row] = usage.today()["by_call"].items()
         self.assertEqual((row[0], row[1]["calls"], row[1]["output_tokens"], row[1]["cost_usd"]), ("live_voice", 1, 7, .001))
 

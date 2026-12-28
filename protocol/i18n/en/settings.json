@@ -932,7 +932,6 @@
     "needs": "Needs",
     "or": "or",
     "orMark": "or",
-    "settings": "Settings",
     "settingsOff": "Turn it on to set these",
     "noSettings": "This feature has no settings of its own",
     "kernelRows": "Engine, account and model",
@@ -1037,7 +1036,6 @@
     "costNone": "Free",
     "stops": "Turning it off stops {{names}} too.",
     "turnOn": "Turn On",
-    "turnOff": "Turn Off",
     "mcp": {
       "json": "Config for Claude Code, Gemini CLI, Cursor and others",
       "jsonFile": "Paste it into that tool’s MCP config file, such as ~/.claude.json, ~/.gemini/settings.json or ~/.cursor/mcp.json; if the file already has mcpServers, add only the agentic-complex entry to it",

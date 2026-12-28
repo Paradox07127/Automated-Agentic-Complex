@@ -144,12 +144,11 @@ function Board({ services }: { services: Services }) {
 
   // A link to a plug-in or one of its rows picks its node.
   const linked = !item ? null : byId.has(item) ? item : item === TABLE_ROW ? 'card_game' : cardOf(item, on);
-  const from = item ?? null;
   // A pick, and a tab turned to, holds until the next link, to another row of the same card too.
   const [picked, setPicked] = useState<{ from: string | null; id: string | null } | null>(null);
   const [turned, setTurned] = useState<{ from: string | null; tab: DetailTab } | null>(null);
   const [open, setOpen] = useState(false);
-  const wanted = picked && picked.from === from ? picked.id : linked;
+  const wanted = picked && picked.from === item ? picked.id : linked;
   const sel = wanted != null && byId.has(wanted) ? wanted : null;
   const back = useRef<string | null>(null);
   const pick = (id: string | null) => {
@@ -157,10 +156,10 @@ function Board({ services }: { services: Services }) {
       back.current = sel;
       setOpen(false);
     }
-    setPicked({ from, id });
+    setPicked({ from: item, id });
   };
   const rowLinked = item != null && item !== TABLE_ROW && item !== sel && linked === sel && !PLUGINS.some((p) => pluginKey(p.id) === item);
-  const tab = turned && turned.from === from ? turned.tab : rowLinked ? 'set' : null;
+  const tab = turned && turned.from === item ? turned.tab : rowLinked ? 'set' : null;
   const [making, setMaking] = useState(false);
 
   const [page, box] = usePageSize();
@@ -230,7 +229,7 @@ function Board({ services }: { services: Services }) {
   const entry = sel === null ? undefined : byId.get(sel);
   const frame = {
     mode, brief, tab,
-    onTab: (next: DetailTab) => setTurned({ from, tab: next }),
+    onTab: (next: DetailTab) => setTurned({ from: item, tab: next }),
     onOpen: setOpen,
     onClose: () => pick(null),
   } as const;

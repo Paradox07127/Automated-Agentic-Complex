@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { liveRenderPayload, previewLook } from '../src/common/camera-model.ts';
+import { liveRenderPayload, previewLook, renderSettings } from '../src/common/camera-model.ts';
 import type { Config } from '../src/common/config.ts';
 import { planSave } from '../src/common/settings.ts';
 import { rendererArguments } from '../src/main/renderer/supervisor.ts';
@@ -24,7 +24,7 @@ test('presets reach both the desktop and preview, preserving independent frame a
     const scales = new Set<unknown>();
     for (const tier of ['light', 'high']) {
       saved = { ...saved, ...planSave(saved, null, { render_quality: tier }, platform).write };
-      const desktop = (JSON.parse(launched(saved, platform, 'look')) as Look).build!, preview = (previewLook(saved, platform) as Look).build!;
+      const desktop = (JSON.parse(launched(saved, platform, 'look')) as Look).build!, preview = (previewLook(renderSettings(saved, platform)) as Look).build!;
       assert.equal(launched(saved, platform, 'render-fps'), '120');
       assert.equal(desktop.texture_anisotropy, 8);
       assert.deepEqual(preview, desktop);
@@ -48,7 +48,7 @@ test('every setting of how she is drawn reaches her at a start with the value a 
   const DESKTOP_ONLY = /camera|^bust_|facing|^step_|weather|^dance_volume/;
   for (const platform of ['mac', 'windows'] as const) {
     for (const row of drawn) {
-      const view = { framing: row.key.startsWith('bust_') ? 'bust' : 'full' }, shown = previewLook(view, platform);
+      const view = { framing: row.key.startsWith('bust_') ? 'bust' : 'full' }, shown = previewLook(renderSettings(view, platform));
       const before = JSON.parse(launched(view, platform, 'look')) as Look;
       const values = row.kind === 'toggle' ? [!row.default] : row.kind === 'slider' ? [row.min, row.max] : row.kind === 'choice' || row.kind === 'dropdown' ? row.options : [];
       for (const value of values.filter((v) => v !== row.default)) {
@@ -60,7 +60,7 @@ test('every setting of how she is drawn reaches her at a start with the value a 
         const { build, ...live } = look;
         assert.deepEqual(liveRenderPayload(settings, platform), live, at);
         if (row.live !== 'renderer') assert.notDeepEqual(build, before.build, at);
-        assert.equal(JSON.stringify(previewLook(settings, platform)) === JSON.stringify(shown), DESKTOP_ONLY.test(row.key), at);
+        assert.equal(JSON.stringify(previewLook(renderSettings(settings, platform))) === JSON.stringify(shown), DESKTOP_ONLY.test(row.key), at);
       }
     }
   }

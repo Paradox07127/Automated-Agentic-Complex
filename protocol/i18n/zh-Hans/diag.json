@@ -27,9 +27,6 @@
       "switching": "切换角色"
     }
   },
-  "host": {
-    "fps": "帧率"
-  },
   "process": {
     "service": {
       "tts_api": {
@@ -44,10 +41,6 @@
       "llm": {
         "name": "模型服务"
       }
-    },
-    "voice": {
-      "voice": "GPT-SoVITS 引擎",
-      "voiceText": "语音文本前端"
     },
     "refused": "拒绝连接"
   },
@@ -145,8 +138,7 @@
       "name": "AI 引擎",
       "gone": "后台服务未运行，无法读取 AI 引擎状态",
       "ok": "AI 引擎检测通过",
-      "unreadable": "无法读取 AI 引擎状态",
-      "go": "设置 › AI 引擎"
+      "unreadable": "无法读取 AI 引擎状态"
     },
     "avatar": {
       "name": "角色画面",
@@ -155,7 +147,6 @@
       "hidden": "当前未显示{{ta}}"
     },
     "voice": {
-      "go": "功能 › 语音状态",
       "gone": "后台服务未运行，无法读取语音状态",
       "textOnly": "当前仅展示文字回复",
       "reconnect": "重新连接",
@@ -260,7 +251,6 @@
   "proc": {
     "curve": "曲线",
     "legend_other": "{{metric}} │ 近 <num>{{count}}</num> 分钟",
-    "restartingMark": "◌ 正在重启…",
     "restarting": "正在重启",
     "chartLabel_other": "{{name}} {{metric}}，近 {{count}} 分钟",
     "warnAt": "注意 {{value}}",

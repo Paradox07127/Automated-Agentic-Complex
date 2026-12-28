@@ -33,7 +33,7 @@ function later<T>() {
 }
 
 function setup(o: { chat?: boolean; sharedVoice?: () => SharedVoicePress | null; name?: string; helper?: Record<string, Answer>; agentd?: Record<string, AgentdAnswer>; ops?: string[];
-  platform?: 'mac' | 'windows'; senseVoice?: boolean; locale?: () => Promise<string>; frontWindow?: () => Promise<{ windowId: number; pid: number } | null>; savedHotkey?: () => unknown } = {}) {
+  senseVoice?: boolean; locale?: () => Promise<string>; frontWindow?: () => Promise<{ windowId: number; pid: number } | null>; savedHotkey?: () => unknown } = {}) {
   let clock = 1_800_000_000_000;
   const timers: { at: number; fn: () => void; live: boolean }[] = [];
   const requests: [string, Record<string, unknown>][] = [];
@@ -116,7 +116,7 @@ function setup(o: { chat?: boolean; sharedVoice?: () => SharedVoicePress | null;
         escape.pressed = null;
       },
     },
-    platform: o.platform ?? 'mac',
+    platform: 'mac',
     senseVoice: o.senseVoice ?? false,
     sharedVoice: o.sharedVoice ?? (() => null), frontWindow: o.frontWindow ?? (async () => null), micDevice: () => '',
     onDockEnd: () => {}, onRecording: () => {},

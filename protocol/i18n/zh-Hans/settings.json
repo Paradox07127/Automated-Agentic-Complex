@@ -925,7 +925,6 @@
     "needs": "需要",
     "or": "或",
     "orMark": "或",
-    "settings": "设置",
     "settingsOff": "开启后可设置",
     "noSettings": "此功能无独立设置项",
     "kernelRows": "AI 引擎、账号和模型",
@@ -1030,7 +1029,6 @@
     "costNone": "无额外费用",
     "stops": "关闭后，{{names}}也将同步停用。",
     "turnOn": "开启",
-    "turnOff": "关闭",
     "mcp": {
       "json": "Claude Code、Gemini CLI、Cursor 等的配置",
       "jsonFile": "粘贴到该工具的 MCP 配置文件，如 ~/.claude.json、~/.gemini/settings.json、~/.cursor/mcp.json；文件里已有 mcpServers 时，只把其中的 agentic-complex 一项加进去",

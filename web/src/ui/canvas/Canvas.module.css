@@ -128,14 +128,6 @@
   border-top-color: var(--ef-g-reddot);
 }
 
-.mark[data-mark='join'] {
-  width: 9px;
-  height: 9px;
-  margin: 0 var(--ef-sp-3);
-  border: 1.5px solid var(--ef-g-state-closed);
-  transform: rotate(45deg);
-}
-
 .mark[data-mark='tone'] {
   width: 8px;
   height: 8px;

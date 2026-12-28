@@ -28,9 +28,6 @@
       "switching": "Switching Operators"
     }
   },
-  "host": {
-    "fps": "Frame Rate"
-  },
   "process": {
     "service": {
       "tts_api": {
@@ -45,10 +42,6 @@
       "llm": {
         "name": "Model Service"
       }
-    },
-    "voice": {
-      "voice": "GPT-SoVITS Engine",
-      "voiceText": "Voice Text Frontend"
     },
     "refused": "Connection Refused"
   },
@@ -147,8 +140,7 @@
       "name": "AI Engine",
       "gone": "Background service not running; can’t read the AI engine’s state",
       "ok": "AI engine check passed",
-      "unreadable": "Can’t read the AI engine’s state",
-      "go": "Settings › AI Engine"
+      "unreadable": "Can’t read the AI engine’s state"
     },
     "avatar": {
       "name": "Operator view",
@@ -158,7 +150,6 @@
       "hidden": "Operator not shown right now"
     },
     "voice": {
-      "go": "Features › Voice status",
       "gone": "Background service not running; can’t read the voice state",
       "textOnly": "Showing text replies only for now",
       "reconnect": "Reconnect",
@@ -264,7 +255,6 @@
     "curve": "Curve",
     "legend_one": "{{metric}} │ last <num>{{count}}</num> minute",
     "legend_other": "{{metric}} │ last <num>{{count}}</num> minutes",
-    "restartingMark": "◌ Restarting…",
     "restarting": "Restarting",
     "chartLabel_one": "{{name}} {{metric}}, last {{count}} minute",
     "chartLabel_other": "{{name}} {{metric}}, last {{count}} minutes",

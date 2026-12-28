@@ -255,7 +255,7 @@ class NewerStoreError(Exception):
 
 
 def _digest_sources(db):
-    """A session's list of source ids, up to 900 KB, becomes the digest it is compared by; none is summarised again."""
+    """A session's list of source ids becomes the digest it is compared by; none is summarised again."""
     if not db.execute("SELECT 1 FROM pragma_table_info('session_summaries') WHERE name = 'sources'").fetchone():
         return
     db.execute("ALTER TABLE session_summaries RENAME COLUMN sources TO sources_sha256")

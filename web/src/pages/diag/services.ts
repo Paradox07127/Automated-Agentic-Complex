@@ -12,6 +12,8 @@ import i18next from '../../i18n';
 import type { NavTarget } from '../../shell/nav';
 import { type PluginState } from '../../shell/plugins';
 import { prerequisiteReason, switchRoute, unmetRequires } from '../../shell/switches';
+import { LIVE_WHY } from '../settings/groups/LiveScreen';
+import { mocapOwn } from '../settings/groups/ServiceSecrets';
 import { testFailure } from '../settings/groups/SpeakService';
 import { PLUGIN_ROW, ROW_IDS, SERVICE_ROW, type RowId } from './coverage';
 import { capReason, KERNEL_CAPS, lampOf, processesOf, type DiagIssue, type DiagProcess } from './status';
@@ -102,27 +104,9 @@ function permission(kinds: readonly PermissionKind[]): Reading {
   return needs(t('diag:overview.service.noPerm', { perms }), { page: 'settings', group: 'privacy', item: kinds[0]! });
 }
 
-const LIVE_WHY: Readonly<Record<string, 'key' | 'limit' | 'denied' | 'capture' | 'needKey' | 'storageError'>> = {
-  invalid_key: 'key',
-  rate_limit: 'limit',
-  quota: 'limit',
-  model_denied: 'denied',
-  permission_denied: 'capture',
-  capture_failed: 'capture',
-  missing_api_key: 'needKey',
-  chat_unavailable: 'needKey',
-  secret_store_unavailable: 'storageError',
-};
 const liveWhy = (code: string) => t(`settingsGroups:liveScreen.${LIVE_WHY[code] ?? 'failed'}`);
 /** Ends of a session that are no fault. */
 const LIVE_ENDS: ReadonlySet<string> = new Set(['stopped', 'idle', 'expired']);
-
-const MOCAP_FAIL = ['no_service', 'ensure_failed', 'weights_missing'] as const;
-const mocapWhy = (code: string | undefined) =>
-  testFailure(code, (c) => {
-    const known = MOCAP_FAIL.find((x) => x === c);
-    return known ? t(`settingsGroups:secrets.mocapFail.${known}`) : null;
-  });
 
 type Feature = Exclude<PluginId, 'light_ai' | 'voice'>;
 
@@ -154,7 +138,7 @@ const REPORT: Readonly<Record<Feature, ((r: Reads, d: DiagStateResponse) => Read
   motion_generation: (r) => service(r, 'motion') ?? (Object.keys(r.motion.data?.ranges ?? {}).length > 0 ? ok(t('common:status.ready')) : null),
   motion_capture: (r) => {
     const { data, error } = r.mocap;
-    if (data) return data.ok ? ok(t(data.busy ? 'common:status.inProgress' : 'common:status.ready')) : failed(t('common:status.unavailable'), mocapWhy(data.reason));
+    if (data) return data.ok ? ok(t(data.busy ? 'common:status.inProgress' : 'common:status.ready')) : failed(t('common:status.unavailable'), testFailure(data.reason, mocapOwn));
     return error ? unknown(explain(error).text) : service(r, 'mocap');
   },
 };

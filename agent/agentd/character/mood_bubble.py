@@ -38,9 +38,6 @@ class MoodBubble:
     def played(self, tag):
         self.show(TABLE.get(tag))
 
-    def thought(self):
-        self.show("ponder")
-
     def presence(self, value):
         """value: desktop_presence.snapshot's, each time it changed."""
         role = value["role"]

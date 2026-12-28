@@ -56,7 +56,7 @@ class AttentionTest(unittest.TestCase):
             t += step
 
     def items(self, by="app", since=T0 - 1, until=None):
-        return {i["key"]: i["seconds"] for i in self.store.summary(since, until or self.now + 1, by)["items"]}
+        return {i["key"]: i["seconds"] for i in self.store.summary_with_break(since, until or self.now + 1, by)[0]["items"]}
 
     def test_afk_time_is_not_active_and_is_backdated_to_last_input(self):
         self.feed(T0, 20, SAFARI)
@@ -66,7 +66,7 @@ class AttentionTest(unittest.TestCase):
             self.now = t
             self.store.ingest(beat(t, SAFARI, idle=t - (T0 + 20)), absent=t - (T0 + 20) >= AWAY_AFTER)
             t += 1
-        summary = self.store.summary(T0 - 1, self.now + 1, "app")
+        summary = self.store.summary_with_break(T0 - 1, self.now + 1, "app")[0]
         self.assertAlmostEqual(summary["active_s"], 20.0, delta=1.0)
         self.assertGreater(summary["afk_s"], AWAY_AFTER)
         # Once AFK is seen, the time since the last input counts as AFK too.

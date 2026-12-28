@@ -295,7 +295,6 @@ class LiveRoutesTest(unittest.TestCase):
                              ("hidden", lambda: self.server.set_avatar(False, "user")),
                              ("shutdown", self.server.shutdown_cleanly)):
             with self.subTest(name):
-                self.server.set_quiet_until(None)
                 self.server.set_avatar(True, "user")
                 status, body = self.request("POST", "/live/start")
                 self.assertEqual(status, 200, body)

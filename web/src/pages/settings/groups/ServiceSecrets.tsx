@@ -30,7 +30,7 @@ const motionOwn = (r: string): string | null => {
 
 const MOCAP_FAIL = ['no_service', 'ensure_failed', 'weights_missing'] as const;
 
-const mocapOwn = (r: string): string | null => {
+export const mocapOwn = (r: string): string | null => {
   const known = MOCAP_FAIL.find((x) => x === r);
   return known ? i18next.t(`settingsGroups:secrets.mocapFail.${known}`) : null;
 };

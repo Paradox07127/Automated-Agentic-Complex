@@ -27,9 +27,6 @@
       "switching": "オペレーター切り替え中"
     }
   },
-  "host": {
-    "fps": "フレームレート"
-  },
   "process": {
     "service": {
       "tts_api": {
@@ -44,10 +41,6 @@
       "llm": {
         "name": "モデルサービス"
       }
-    },
-    "voice": {
-      "voice": "GPT-SoVITS エンジン",
-      "voiceText": "音声テキスト処理"
     },
     "refused": "接続拒否"
   },
@@ -145,8 +138,7 @@
       "name": "AIエンジン",
       "gone": "バックグラウンドサービスが停止しているため、AIエンジンの状態を読み込めません",
       "ok": "AIエンジンのチェックに通過",
-      "unreadable": "AIエンジンの状態を読み込めません",
-      "go": "設定 › AIエンジン"
+      "unreadable": "AIエンジンの状態を読み込めません"
     },
     "avatar": {
       "name": "オペレーター表示",
@@ -155,7 +147,6 @@
       "hidden": "現在オペレーターは表示されていません"
     },
     "voice": {
-      "go": "機能 › 音声の状態",
       "gone": "バックグラウンドサービスが停止しているため、ボイスの状態を読み込めません",
       "textOnly": "現在はテキストの返答のみ表示しています",
       "reconnect": "再接続",
@@ -260,7 +251,6 @@
   "proc": {
     "curve": "曲線",
     "legend_other": "{{metric}} │ 直近 <num>{{count}}</num> 分",
-    "restartingMark": "◌ 再起動中…",
     "restarting": "再起動中",
     "chartLabel_other": "{{name}} {{metric}}、直近 {{count}} 分",
     "warnAt": "注意 {{value}}",

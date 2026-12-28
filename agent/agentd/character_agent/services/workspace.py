@@ -1,4 +1,5 @@
 """The UI creates scopes, model tools only take their ids."""
+from contextlib import suppress
 import hashlib
 import json
 import logging
@@ -182,6 +183,12 @@ def _scope(row):
     value = json.loads(row['data'])
     value['revoked'] = bool(row['revoked'])
     return value
+
+
+def valid_scopes(workspace, scope_ids):
+    for scope_id in filter(None, scope_ids):
+        with suppress(WorkspaceError):
+            yield workspace.validate_scope(scope_id)
 
 
 class WorkspaceService:

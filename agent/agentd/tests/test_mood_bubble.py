@@ -70,7 +70,7 @@ class MoodBubbleTests(unittest.TestCase):
         self.faces(presence())
         self.may = False
         self.bubble.said("greet", None)
-        self.bubble.thought()
+        self.bubble.show("ponder")
         self.assertEqual(self.faces(presence("thinking", "r1")), [])
 
 

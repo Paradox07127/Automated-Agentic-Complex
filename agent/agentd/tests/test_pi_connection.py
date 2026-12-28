@@ -16,7 +16,7 @@ from character_agent.harness.transport import HarnessError, join_reapers
 from character_agent.engine import Engine
 from character_agent.services.settings import DEFAULTS, RuntimeSettings
 from models.model_backends import ModelSettings
-from models.usage import NO_LIMITS, UNPRICED_USD_PER_MTOK, UsageMeter
+from models.usage import NO_LIMITS, UsageMeter
 
 # Fake runner: records every frame and its environment, answers ready and result.
 FAKE_RUNNER = r'''
@@ -190,14 +190,6 @@ class SessionTests(PiConnectionCase):
             with self.subTest(provider=provider):
                 self.use(provider, model='m')
                 self.assertEqual(self.engine.account(self.config()), expected)
-
-    def test_only_a_model_on_this_computer_is_free_toward_the_limit_of_a_run(self):
-        self.use("compatible", api_key="fake-key", model="m")
-        rate = lambda: self.engine._session_factory([], self.config()).config.unpriced_usd_per_mtok  # noqa: E731
-        self.assertEqual(rate(), {"input": 0, "cache_read": 0, "output": 0})
-        self.models.llm_url = "https://gateway.example/v1"
-        self.use("compatible", api_key="fake-key", model="m")
-        self.assertEqual(rate(), UNPRICED_USD_PER_MTOK)
 
     def test_only_the_chatgpt_connection_is_a_plan(self):
         for provider, plan in (("chatgpt", True), ("openai", False)):

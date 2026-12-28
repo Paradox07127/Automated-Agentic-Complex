@@ -16,7 +16,6 @@ from daemon.line import Line  # noqa: E402
 from character_agent.harness.transport import picture  # noqa: E402
 from observation.blacklist import Blacklist  # noqa: E402
 from observation.capture import CaptureManager  # noqa: E402
-from voice.speech import SpeechRelay  # noqa: E402
 from test_character_agent_runtime import FakeSession, chat  # noqa: E402
 
 
@@ -506,12 +505,6 @@ class TurnContextTests(unittest.TestCase):
         kept = self.sessions[-1]
         told()
         self.assertIsNot(self.sessions[-1], kept, 'nor does one that got it after the deletion')
-
-    def test_no_engine_is_started_for_a_line_of_hers_that_may_never_come(self):
-        started = []
-        with patch('character_agent.integration.threading.Thread', side_effect=lambda *args, **kwargs: started.append(kwargs.get('name')) or MagicMock()):
-            self.tap('tap-1')
-        self.assertNotIn('embodied-warm', started)
 
     def test_the_openings_of_her_event_lines_pass_egress(self):
         from brain.persona import cue

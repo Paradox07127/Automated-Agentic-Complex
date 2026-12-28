@@ -241,4 +241,4 @@ class ContextInputMixin:
             since = float(self.arg("since") or midnight())
         except ValueError:
             return self.json(400, {"error": "invalid_since"})
-        self.json(200, self.server.attention.summary(since, datetime.datetime.now().timestamp(), by))
+        self.json(200, self.server.attention.summary_with_break(since, datetime.datetime.now().timestamp(), by)[0])

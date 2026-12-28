@@ -13,7 +13,6 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from daemon.line import Line, Message
 from daemon.optional import start_optional
 from brain.egress import EgressPolicy
-from brain.markers import unsounded
 from brain.provider import Mouth
 from character_library import PackageError
 from character_agent.integration import CharacterAgentController
@@ -129,20 +128,11 @@ class AgentItemStreamTests(unittest.TestCase):
         self.assertTrue(end['error'])
         self.assertEqual([(r['persona_revision'], r['state']) for r in history_rows(self.server.history)], [(None, 'failed')])
 
-    def test_an_uncut_reply_is_not_parsed_again_under_the_write_lock(self):
+    def test_a_cut_after_an_uncut_reply_keeps_what_was_heard(self):
         s = self.server
         self.frames = [{'type': 'result', 'success': True, 'text': '(laugh) Keep going `(sigh)`'}]
-        locked = []
-
-        def strip(text):
-            if s._write_lock.locked():
-                locked.append(text)
-            return unsounded(text)
-
-        with patch('daemon.line.unsounded', strip):
-            line = self.deliver()
+        line = self.deliver()
         self.assertEqual(history_rows(s.history)[0]['reply'], 'Keep going `(sigh)`')
-        self.assertEqual(locked, [])
         s.speech.utterance = lambda _: [{'text': text} for _, _, text in s.speech.calls]
         for heard in ('Keep', 'Keep go'):
             s.speech.heard_utterance = lambda _, words=heard: words

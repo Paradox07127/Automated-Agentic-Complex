@@ -307,9 +307,6 @@ class AttentionStore:
             rows = self.db.execute(sql + " ORDER BY start", args).fetchall()
         return [{"start": s, "duration": d, "data": json.loads(data)} for s, d, data in rows]
 
-    def summary(self, since, until, by):
-        return self.summary_with_break(since, until, by)[0]
-
     def summary_with_break(self, since, until, by):
         with self.lock:
             afk = self._range("afk", since, until)

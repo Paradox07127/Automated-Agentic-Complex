@@ -677,7 +677,7 @@ class Line(threading.Event):
                     if begin:
                         self.history_event = event_id
                 if self.line_id in daemon._erased:
-                    daemon.history.retract(self.line_id, blank=True)
+                    daemon.history.retract(self.line_id)
                 if not begin:
                     self.recorded, self.kept = True, raw_reply if cut else None
                     self._keep()

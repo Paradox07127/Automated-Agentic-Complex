@@ -1,11 +1,11 @@
 import { randomUUID } from 'node:crypto';
 import type { ActionPlayed } from '../../common/c3.ts';
-import { type ActionSpeed, type HostLink, LINK_TIMING } from './link.ts';
+import { type HostLink, LINK_TIMING } from './link.ts';
 
 type ChainEnd = { kind: 'unsent' | 'timeout' | 'lost' } | { kind: 'refused'; reason: string } | { kind: 'played'; played: ActionPlayed };
 
 /** Plays the chain and waits for its first report that `ends` accepts, an ack error or a lost link, at most LINK_TIMING.playStart. */
-export function playChain(link: Pick<HostLink, 'on' | 'playChain'>, character: string, start: string, speed: ActionSpeed,
+export function playChain(link: Pick<HostLink, 'on' | 'playChain'>, character: string, start: string, speed: number,
   ends: (played: ActionPlayed) => boolean): Promise<ChainEnd> {
   const playId = randomUUID();
   return new Promise((resolve) => {

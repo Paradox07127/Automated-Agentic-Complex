@@ -208,7 +208,7 @@ class IntegrationTests(IntegrationFixture):
         self.line('再口语一点')
         self.assertIn('我叫陈默', str(self.sessions[-1].calls[-1]['history']))
         until(self, lambda: not self.server._live_lines)
-        self.server.history.retract(turns()[0]['turn_id'], blank=True)
+        self.server.history.retract(turns()[0]['turn_id'])
         self.assertNotIn('陈默', json.dumps(self.db.execute('SELECT * FROM conversation_settings').fetchall(), ensure_ascii=False))
 
     def test_a_password_the_user_typed_reaches_the_model_and_the_conversation_and_nothing_that_names_or_logs_the_work(self):
@@ -262,7 +262,7 @@ class IntegrationTests(IntegrationFixture):
                     version = {'expected_version': history.conversations.get(ident)['revision']}
                     self.assertEqual(self.request('DELETE', '/conversations/' + ident, version), (200, {'deleted': True}))
                 elif way == 'turn':
-                    history.retract(history_rows(history)[-1]['turn_id'], blank=True)
+                    history.retract(history_rows(history)[-1]['turn_id'])
                 else:
                     self.server.clear_history()
                 self.assertEqual((kept()['text'], len(kept()['evidence'][1])), (said[-1], len('quote:2026-12-24:')))
@@ -797,7 +797,7 @@ class IntegrationTests(IntegrationFixture):
         until(self, lambda: not self.server._live_lines)
         self.server.history = History(self.db, character_id=self.server.character)  # as after a restart
         self.assertEqual(self.counted(), [shown, label, '你好'])
-        for row in history_rows(self.server.history): self.server.history.retract(row['turn_id'], blank=True)
+        for row in history_rows(self.server.history): self.server.history.retract(row['turn_id'])
         self.assertNotIn(shown, str(self.db.execute('SELECT * FROM conversation_settings').fetchall()))
 
     def test_a_button_of_hers_teaches_her_no_name_it_did_not_show(self):

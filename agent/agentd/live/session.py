@@ -421,14 +421,11 @@ class LiveSessions:
             self._opening = ticket = object()
         try:
             _, name, key, chat = self._serves()
-            if chat:
-                chat.test()
-            else:
-                session = open_session(name, Config("", key))
-                try:
-                    session.test()
-                finally:
-                    session.close()
+            session = open_session(name, Config("", key, chat=chat))
+            try:
+                session.test()
+            finally:
+                session.close()
             with self._lock:
                 if self._opening is not ticket:
                     return 409, {"error": "stopped"}
@@ -1207,8 +1204,7 @@ class LiveSessions:
             if turn.serial and (live.view_epoch != turn.pending.epoch or not answer or answer["route"] != turn.mode or not answer["view"] or
                                 decided.target or answer.get("bans") or answer.get("each_step", live.each_step)):
                 turn.serial, turn.asked = 0, False
-                while not turn.queue.empty():
-                    turn.queue.get_nowait()
+                turn._drain()
                 live.session.finish(live.revision)
             try:
                 self._route(turn, decided)

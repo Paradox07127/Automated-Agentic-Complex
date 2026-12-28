@@ -113,7 +113,7 @@ class KnowledgeTests(unittest.TestCase):
         deps = self.service.dependencies()
         self.history.interrupt(ident, "比较了")
         self.assertTrue(self.service.valid(deps))
-        self.history.retract(ident, blank=True)
+        self.history.retract(ident)
         self.assertFalse(self.service.valid())
         self.assertEqual(self.service.call("knowledge_read", {"source": "history", "id": ident})["error"]["code"], "source_unavailable")
 
@@ -222,7 +222,7 @@ class KnowledgeTests(unittest.TestCase):
             return worklog.put_day("day", (today - datetime.timedelta(days=back)).isoformat(), {
                 "headline": "整理了资料", "body": {}, "inject": "", "partial": False, "sources": ["ses-1"], "requires": []})
         self.permissions["days"] = True
-        items = {"memory": (self.fact(), self.memory.delete), "history": (self.history_turn(), lambda ident: self.history.retract(ident, blank=True)),
+        items = {"memory": (self.fact(), self.memory.delete), "history": (self.history_turn(), lambda ident: self.history.retract(ident)),
                  "episodes": (str(self.episode()), lambda ident: self.episodes.clear()), "days": (report(3), lambda ident: worklog.forget_days(lambda source: True)),
                  "timed": (self.timed.add("喝水", at=self.now + 600)["id"], self.timed.delete)}
         hidden = {"memory": self.fact("别人的约定", owner="two"), "history": self.history_turn("turn-2", character="two"),
@@ -286,7 +286,7 @@ class KnowledgeTests(unittest.TestCase):
         turn = self.history_turn()
         timed = self.timed.add("给阳台浇水", at=self.now + 600)["id"]
         cases = {"memory": ("有哪些忌口", fact, self.memory.delete), "episodes": ("guitar", str(episode), lambda ident: self.episodes.clear()),
-                 "history": ("去过的茶室", turn, lambda ident: self.history.retract(ident, blank=True)), "timed": ("植物", timed, self.timed.delete)}
+                 "history": ("去过的茶室", turn, lambda ident: self.history.retract(ident)), "timed": ("植物", timed, self.timed.delete)}
         for source, (query, ident, forget) in cases.items():
             with self.subTest(source):
                 self.assertEqual(self.found(query), [ident])

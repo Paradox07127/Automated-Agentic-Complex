@@ -169,7 +169,7 @@ export function savedCamera(s: Record<string, unknown>, platform: ShellPlatform)
   return { value: cameraOf(v, framing), framing };
 }
 
-function sharedLook(v: Record<string, SettingValue>) {
+export function previewLook(v: Record<string, SettingValue>): Record<string, unknown> {
   return {
     build: { ssaa: v.render_aa === 'ssaa' ? 2 : 1, temporal_aa: v.render_aa === 'taa', shadow_resolution: Number(v.render_shadow),
       texture_anisotropy: Number(v.render_texture_filter), render_scale: Math.round(Number(v.render_scale) * 100),
@@ -183,15 +183,11 @@ function sharedLook(v: Record<string, SettingValue>) {
   };
 }
 
-export function previewLook(s: Record<string, unknown>, platform: ShellPlatform): Record<string, unknown> {
-  return sharedLook(renderSettings(s, platform));
-}
-
 /** Keep the bust's box even in full body for a later switch. */
 export function launchLook(v: Record<string, SettingValue>): Record<string, unknown> {
   const framing = framingIn(v);
   return {
-    ...sharedLook(v),
+    ...previewLook(v),
     camera: { ...cameraOf(v, framing), sway: v.render_camera_sway, track: v.render_camera_track, framing,
       head: v.bust_head, size: v.bust_size, rise: v.bust_rise, cover: v.bust_cover_taskbar, edge: v.bust_edge,
       window: v.bust_window, scene: v.bust_window_scene, depth: v.bust_window_depth, turn: v.bust_window_turn, body: v.bust_window_body, reach: v.bust_window_reach, hand: v.bust_window_hand },

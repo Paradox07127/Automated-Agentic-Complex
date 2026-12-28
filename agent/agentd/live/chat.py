@@ -100,19 +100,6 @@ class ChatModel:
     def router(self):
         return Router("", connect=lambda key: self.connect(), budget=ROUTER_BUDGET)
 
-    def test(self):
-        """One short request without a picture."""
-        connection = self.connect()
-        try:
-            stream.create(connection, self.name, "Answer with the word ok.", [stream.message("Are you there?")], 16)
-            result = stream.response(connection, time.monotonic() + stream.RESPONSE_LIMIT)
-            if result["status"] != "completed":
-                raise ProviderError(stream.error_code(result))
-        except TimeoutError:
-            raise ProviderError("connection_failed") from None
-        finally:
-            connection.close()
-
 
 class Connection:
     """One worker per busy lane. Only its latest completed response remains available to fork."""

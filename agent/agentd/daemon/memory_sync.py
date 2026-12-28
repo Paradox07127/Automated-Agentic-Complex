@@ -120,7 +120,7 @@ class MemorySyncMixin:
             self._forget_speech(line_ids)
         with self._mouth_lock:
             for line_id in line_ids:
-                self.history.retract(line_id, blank=True)
+                self.history.retract(line_id)
             try:
                 if self.trace is not None:
                     self.trace.forget(line_ids)

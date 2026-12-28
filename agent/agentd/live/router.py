@@ -11,7 +11,7 @@ ROUTES = ("ask", "guide", "act", "handoff", "stop")
 WHEN = ("now", "instead", "after")
 TARGETS = ("app", "website", "search")
 BANS = (*KINDS, "save")
-JUDGE_SECONDS = 3  # OpenAI, before the background engine (usually 2 to 3 s)
+JUDGE_SECONDS = 3  # OpenAI, before the background engine
 CHAT_JUDGE_SECONDS = 6
 BUDGET = 1.2  # seconds a request waits for the router before she only looks and answers
 

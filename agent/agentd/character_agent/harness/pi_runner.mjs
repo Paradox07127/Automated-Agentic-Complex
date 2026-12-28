@@ -571,7 +571,7 @@ async function init(message) {
     workspace_dir: config.native_tools ? cwd : null,
     provider: config.provider, model: config.model,
     ...(Number.isInteger(model.contextWindow) && model.contextWindow > 0 ? { context_window: model.contextWindow } : {}),
-    modalities: acceptsImages ? ["text", "image"] : ["text"], prompt_images: acceptsImages,
+    prompt_images: acceptsImages,
     auth_source: config.auth_source, authenticated: !!key || (await credentials.list()).some(x => x.providerId === config.provider) });
 }
 function assistantMessage(content, stopReason, timestamp) {

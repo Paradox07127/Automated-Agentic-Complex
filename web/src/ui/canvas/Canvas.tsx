@@ -97,7 +97,7 @@ export interface CanvasProps {
 const HOME: CanvasView = { x: 0, y: 0, zoom: 1 };
 /** One empty default for wires, joins and groups, so the layout memos keep their deps across renders. */
 const NONE: never[] = [];
-const SHAPE_MARKS = new Set(['lit', 'off', 'missing', 'hard', 'join', 'trigger']);
+const SHAPE_MARKS = new Set(['lit', 'missing', 'hard', 'trigger']);
 const STEP = 8;
 const KEYS: Record<string, [number, number]> = { ArrowLeft: [-STEP, 0], ArrowRight: [STEP, 0], ArrowUp: [0, -STEP], ArrowDown: [0, STEP] };
 /** A wheel or pinch burst ends after this many ms without an event. */

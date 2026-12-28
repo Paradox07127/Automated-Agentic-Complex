@@ -140,9 +140,6 @@ class Timed:
                         (*columns.values(), turn, ident))
         return self.get(ident)
 
-    def _slept_through(self, at):
-        return self.sleep[0] <= at <= self.sleep[1]
-
     def _after(self, item, now, pending=False):
         """Keep the last local date and any outstanding card while scheduling the next occurrence."""
         day = time.strftime("%Y-%m-%d", time.localtime(item["at"])) if item["clock"] and not item["snoozed"] else ""
@@ -284,7 +281,7 @@ class Timed:
         with self.lock:
             now = self.clock()
             for item in self._items("state = 'on' AND at <= ? AND (does = 'tell' OR ?)", now, ready):
-                late = now - item["at"] > LATE[item["does"]] and not self._slept_through(item["at"])
+                late = now - item["at"] > LATE[item["does"]] and not self.sleep[0] <= item["at"] <= self.sleep[1]
                 if item["does"] == "work" and not late:
                     work.append(item)
                     continue

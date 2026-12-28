@@ -330,7 +330,7 @@ class UnfinishedTurnTest(HistoryServerCase):
         both = "帮我订周五去上海的票\n要靠窗的"
         self.assertEqual(told(), ([(ids[2], both)], [both]))
         self.assertEqual([r["user_text"] for r in self.rows()], ["帮我订周五去上海的票", "要靠窗的", "要靠窗的"])
-        history.retract(ids[0], blank=True)
+        history.retract(ids[0])
         self.assertEqual(told(), ([(ids[2], "要靠窗的")], ["要靠窗的"]))
 
     def test_the_reply_written_up_to_its_last_clause_outlives_agentd_ending_mid_reply(self):

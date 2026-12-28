@@ -452,7 +452,7 @@ class KnowledgeService(ToolSource):
                 item["next_offset"] = offset + len(item["text"])
             return item
         query, sources = args.get("query", ""), list(dict.fromkeys(args.get("sources", REMEMBERED)))
-        return self._page(self._ranked(query, sources), args, _digest([query, sources]))
+        return self._page([row for _, row in self._scored(query, sources)], args, _digest([query, sources]))
 
     def known(self):
         """The part of the instructions that lists what she knows about the user, the newest first; "" for nothing."""
@@ -504,9 +504,6 @@ class KnowledgeService(ToolSource):
                 scored.append((close + bool(content and content <= own), row))
         scored.sort(key=lambda item: (-item[0], -item[1]["at"], item[1]["source"], item[1]["id"]))
         return scored
-
-    def _ranked(self, query, sources):
-        return [row for _, row in self._scored(query, sources)]
 
     def recalled_episode(self, query, *, max_chars):
         """The episode closest to a query that recalls an earlier time, with the local date it started; else None."""

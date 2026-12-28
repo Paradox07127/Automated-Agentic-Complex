@@ -3,8 +3,6 @@ from typing import Callable, Optional
 
 from infra import paths
 from infra.secrets import ModelError
-from infra.urls import is_loopback
-from models.usage import FREE_USD_PER_MTOK, UNPRICED_USD_PER_MTOK
 
 from . import acp_agents, deepseek, pi_config
 from .cli_transports import (AcpConfig, ClaudeConfig, CodexConfig, ManagedAcpSession, ManagedClaudeCodeSession,
@@ -55,10 +53,7 @@ def _pi_session(integration, config, common, definitions):
         common["api_key"] = integration._credential(config, refresh=False)
     if common["native_tools"]:
         common["user_agent_dir"] = str(pi_config.user_agent_dir())
-    # A model on this computer costs nothing.
-    free = is_loopback(connection.get("base_url") or "")
     options = pi_config.PiConfig(**common, **connection, max_budget_usd=config["max_budget_usd"],
-        unpriced_usd_per_mtok=FREE_USD_PER_MTOK if free else UNPRICED_USD_PER_MTOK,
         plan=(config["provider"] or saved.get("provider")) == "chatgpt",
         effort=config["effort"] or backend.get("reasoning_effort") or None, node=node, runtime_dir=runtime_dir)
     session = ManagedPiSession(options, definitions, _approvals(integration, "pi"))

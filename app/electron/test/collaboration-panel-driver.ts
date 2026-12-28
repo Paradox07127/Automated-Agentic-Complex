@@ -133,7 +133,7 @@ async function run(c: Command): Promise<unknown> {
       return page.sendCommand('Emulation.setFocusEmulationEnabled', { enabled: c.on });
     }
     case 'eval': return win().webContents.executeJavaScript(c.js);
-    case 'frame': return { frame: panel.frame(), mask: panel.bounds() };
+    case 'frame': return { frame: win()?.getBounds() ?? null, mask: panel.bounds() };
     case 'card': return panel.card();
     case 'way': panel.makeWay(c.targets); return null;
     case 'drag': {

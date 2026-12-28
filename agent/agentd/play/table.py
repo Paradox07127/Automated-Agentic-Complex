@@ -41,7 +41,7 @@ class Table:
             self.game = None
             self._arm()
             # Draw once per match, including a rematch. A vacant seat is explicitly a computer.
-            self._guests = self._rng.sample(candidates, min(guests, len(candidates))) if candidates else []
+            self._guests = self._rng.sample(candidates, min(guests, len(candidates)))
             self._guests += [None] * (guests - len(self._guests))
             self.game = kind(self._rng)
             return self._body(), self.game

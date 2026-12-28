@@ -109,8 +109,6 @@ export interface CameraGesture { phase: 'began' | 'changed' | 'ended'; dx: numbe
 interface TouchSettings { regions: boolean; pat: boolean; pinch: boolean; greet: boolean }
 /** The `ack` of a command, or `timeout` / `disconnected`. */
 export type CommandResult = { ok: true } | { ok: false; reason: string };
-/** `play_action` and `play_chain` speeds. */
-export type ActionSpeed = C2a['play_action']['speed'];
 const controlFields = (c: PlayControl) => {
   switch (c.op) {
     case 'seek': return { op: c.op, at_s: c.at };
@@ -988,7 +986,7 @@ export class HostLink {
 
   /** Resolves once the avatar reports `started`. The user's play comes first: agentd gives her body up before it, and a `busy`
    *  answer, a sit or walk still ending, is asked again until LINK_TIMING.playBusy is over or a newer play is sent. */
-  async playAction(character: string, id: string, speed: ActionSpeed, loop: boolean): Promise<void> {
+  async playAction(character: string, id: string, speed: number, loop: boolean): Promise<void> {
     await this.linked();
     let timer: ReturnType<typeof setTimeout> | undefined;
     return new Promise((resolve, reject) => {
@@ -1009,12 +1007,12 @@ export class HostLink {
 
   /** playAction for the setlist, which follows the `action_played` messages itself: sends at once and returns the play id,
    *  null when nothing was sent. Only the answer after the `busy` ones comes as a message. */
-  playListed(character: string, id: string, speed: ActionSpeed, loop: boolean): string | null {
+  playListed(character: string, id: string, speed: number, loop: boolean): string | null {
     return this.sendAction(character, id, speed, loop, null)?.playId ?? null;
   }
 
   /** A dance that is not made yet is made first: until then the play is open like a sent one, and what she does goes on. */
-  private sendAction(character: string, id: string, speed: ActionSpeed, loop: boolean, waiter: SentPlay['waiter']): SentPlay | null {
+  private sendAction(character: string, id: string, speed: number, loop: boolean, waiter: SentPlay['waiter']): SentPlay | null {
     if (!this.capabilities.includes('actions')) return null;
     const playId = `e-${process.pid}-${Date.now().toString(36)}-${++this.playCounter}`;
     const line = { v: 1 as const, type: 'play_action' as const, play_id: playId, character, id, speed, ...(loop && { loop }) };
@@ -1308,7 +1306,7 @@ export class HostLink {
   }
 
   /** The chain from `start` once, a user play as playListed's; `action_played` with `chain` follows an ok `ack`. */
-  playChain(playId: string, character: string, start: string, speed?: ActionSpeed, onResult?: (r: CommandResult) => void): boolean {
+  playChain(playId: string, character: string, start: string, speed?: number, onResult?: (r: CommandResult) => void): boolean {
     const c = this.listing('actions');
     if (c === null) return false;
     return this.sendPlay(playId, start, () => this.command(c, { v: 1, type: 'play_chain', play_id: playId, character, start, speed }, (r) => {
