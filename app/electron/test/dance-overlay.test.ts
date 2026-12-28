@@ -74,6 +74,21 @@ test('the strip stands over the Dock while she dances and leaves the keyboard to
   }
 });
 
+test('lyrics that are an effect file have all of her screen, the next dance in the list its own room', () => {
+  const s = strip();
+  const at = () => s.made[0]!.filter((line) => line.startsWith('bounds')).at(-1);
+  try {
+    s.overlay.plays({ ...DANCE, lyrics: { script: 'a.ass', fonts: [], offsetS: 0 } });
+    const whole = at();
+    s.overlay.plays(DANCE);
+    assert.equal(at(), 'bounds 120,298 1200x520');
+    s.overlay.plays({ ...DANCE, lyrics: { script: 'a.ass', fonts: [], offsetS: 0 } });
+    assert.deepEqual([at(), whole], [whole, 'bounds 0,25 1440x793']);
+  } finally {
+    s.overlay.stop();
+  }
+});
+
 test('a drag that leaves the bar keeps the pointer until it is let go', () => {
   const s = strip();
   try {

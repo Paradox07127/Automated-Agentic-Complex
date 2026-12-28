@@ -11,7 +11,7 @@ import { InteractiveOverlay, type OverlayOptions, within } from './interactive-o
 import { watch } from './ops/events.ts';
 import type { PageOps } from './ops/context.ts';
 
-/** The window, less wide on a narrow display, the strip's place in the middle of its foot, and its distance from the bottom of the visible
+/** The window, less wide on a narrow display and over all of the visible frame for lyrics that are an ASS file, which may stand anywhere, the strip's place in the middle of its foot, and its distance from the bottom of the visible
  *  frame, in DIP. */
 const SIZE = { w: 1200, h: 520 };
 const STRIP = { w: 480, h: 72 };
@@ -42,6 +42,8 @@ interface DanceOverlayOptions extends Omit<OverlayOptions, 'presses'> {
 export class DanceOverlayWindow extends InteractiveOverlay<DanceOverlayOptions> {
   private readonly states = new PushSource('state');
   private state: DanceBarState | null = null;
+  /** The visible frame of the display it is on. */
+  private frame: Rect | null = null;
   /** Since when the pointer is on the strip or on her, or on neither. */
   private there: { on: boolean; at: number } = { on: false, at: -Infinity };
   private closing: ReturnType<typeof setTimeout> | null = null;
@@ -61,13 +63,23 @@ export class DanceOverlayWindow extends InteractiveOverlay<DanceOverlayOptions> 
       return;
     }
     if (!this.o.enabled() || (!this.o.bar() && dance.lyrics === null)) return this.end();
-    if (this.state) return this.push(dance);
-    const screen = this.underFoot(this.o.figure(), this.o.screens());
-    if (!screen) return;
-    const win = this.window(), v = screen.visibleFrame, k = this.scale(v), w = Math.min(SIZE.w * k, v.w);
-    const place: Rect = this.visible = { x: v.x + (v.w - w) / 2, y: v.y + FOOT * k, w, h: SIZE.h * k };
+    if (this.state) {
+      this.place(dance);
+      return this.push(dance);
+    }
+    this.frame = this.underFoot(this.o.figure(), this.o.screens())?.visibleFrame ?? null;
+    if (!this.frame) return;
+    const win = this.window(), place = this.place(dance);
     this.push({ ...dance, near: false });
     this.show(win, place);
+  }
+
+  private place({ lyrics }: Pick<DanceBarState, 'lyrics'>): Rect {
+    const v = this.frame!, k = this.scale(v), whole = lyrics !== null && 'script' in lyrics;
+    const w = whole ? v.w : Math.min(SIZE.w * k, v.w), h = whole ? v.h - FOOT * k : SIZE.h * k;
+    this.visible = { x: v.x + (v.w - w) / 2, y: v.y + FOOT * k, w, h };
+    if (this.state) this.win?.setBounds(this.o.toDip(this.visible));
+    return this.visible;
   }
 
   /** 舞蹈播放条 or the volume, whoever changed it. */

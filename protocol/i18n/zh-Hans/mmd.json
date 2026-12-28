@@ -159,6 +159,7 @@
     "missed_other": "{{count}} 支没有导入",
     "stopped_other": "已停止，剩下 {{count}} 支没有导入",
     "join": "，",
+    "lyricsFonts": "。{{titles}}的歌词用到的字体找不到，改用应用自己的字体：{{fonts}}",
     "missedNames": "{{titles}}：{{reason}}"
   },
   "status": {

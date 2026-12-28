@@ -173,3 +173,34 @@ it('moves the level by the arrow keys and says when it is off; near the top of t
   await act(async () => void fireEvent.click(key()));
   expect(slider()!.closest('[data-side]')!.getAttribute('data-side')).toBe('below');
 });
+
+const drawn = vi.hoisted(() => ({ made: [] as { subContent: string; fonts: Uint8Array[] }[], at: [] as number[], gone: 0 }));
+vi.mock('jassub', () => ({ default: class {
+  ready = Promise.resolve();
+  constructor(options: { subContent: string; fonts: Uint8Array[] }) { drawn.made.push(options); }
+  manualRender({ mediaTime }: { mediaTime: number }) { drawn.at.push(mediaTime); return Promise.resolve(); }
+  destroy() { drawn.gone += 1; return Promise.resolve(); }
+} }));
+
+it('draws an effect file with its fonts at the second that is heard, each frame while she dances, and lets it go with the dance', async () => {
+  const asked: string[] = [];
+  vi.stubGlobal('fetch', async (address: string) => (asked.push(address), new Response(address.endsWith('.ass') ? 'PlayResX: 1920\nPlayResY: 1080' : 'font')));
+  const words = () => ({ script: 'a.ass', fonts: ['b.ttf'], offsetS: 1 });
+  await push({ lyrics: words() });
+  await plays(true, { tS: 4 });
+  // The chunk with the drawer loads in real time.
+  await vi.waitFor(async () => { await run(20); expect(drawn.at.length).toBeGreaterThan(0); });
+  expect(asked.slice(0, 2)).toEqual(['/dance-lyrics/a.ass', '/dance-lyrics/b.ttf']);
+  expect([drawn.made.length, drawn.made[0]!.subContent, drawn.made[0]!.fonts.length]).toEqual([1, 'PlayResX: 1920\nPlayResY: 1080', 2]);
+  expect([...new Set(drawn.at)], 'paused').toEqual([5]);
+  await push({ lyrics: words(), near: true });
+  await plays(false, { tS: 6 });
+  await run(500);
+  expect(drawn.at.at(-1)).toBeGreaterThan(7.4);
+  expect(drawn.at.at(-1)).toBeLessThan(7.6);
+  expect(drawn.at.filter((t) => t >= 7).length, 'no more than 60 a second').toBeLessThanOrEqual(32);
+  expect(drawn.made.length, 'a push of the bar makes nothing again').toBe(1);
+  await push({ lyrics: null });
+  expect(drawn.gone).toBe(1);
+  vi.unstubAllGlobals();
+});

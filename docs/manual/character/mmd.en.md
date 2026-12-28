@@ -64,7 +64,9 @@ After an import, the new dances get ready in the background for your current Ope
 
 A dance with a stage shows it behind her in the preview and on the full screen, not in place.
 
-A dance with lyrics shows them at the bottom of the preview and, on the desktop, at the bottom of the screen she dances on, where clicks pass through them. When the file has a time for each word, the words change colour as they are sung. To hide them, open the dance and turn off "Show Lyrics". The fonts, colours, positions and animations of an `.ass` or `.ssa` file with effects aren't shown, only its words and times are used.
+A dance with lyrics shows them at the bottom of the preview and, on the desktop, at the bottom of the screen she dances on, where clicks pass through them. When the file has a time for each word, the words change colour as they are sung. To hide them, open the dance and turn off "Show Lyrics".
+
+Effect lyrics in an `.ass` or `.ssa` file show the way the file says, with its fonts, colours, positions, movement and glow, anywhere on the picture. Put the fonts it uses in the same folder as the lyrics, or in a folder named `Fonts` next to it, and the import keeps them too; fonts installed on the computer also work. For a font that can't be found the app uses its own and names it after the import. Once you have the font, choose the lyrics again in "Change Files".
 
 She can dance without this page open too: right-click her, choose "Motions › Dances", and pick one; or choose "Play Setlist" ("Continue Setlist" when the last show stopped partway). Up to 7 dances are listed there, with the ones in the setlist first.
 
@@ -166,6 +168,7 @@ Everything resumes by itself when she finishes. The same goes for [following a v
 | The music can’t be opened | The music file is broken. Choose another, or set "Audio" to "None" to import the motion first and add music later |
 | The system component that decodes music is missing | Only on some Windows computers. Install the Media Feature Pack under Optional features, restart and try again |
 | Can’t read the stage | The stage's file is broken or did not finish downloading. Click "Change Files" to choose another, or set "Stage" to "None" |
+| Fonts used by the lyrics weren’t found | The font is neither in the folder nor on the computer. Put the font file in the same folder as the lyrics, then choose the lyrics again in "Change Files" |
 | Can’t read these lyrics, or they have no times | The file is broken, or it has the words without times. Choose an LRC, SRT or ASS file with times |
 | There is no stage model (PMX) here | The files hold no stage, or only a model of a person. Unpack RAR and 7z archives first |
 | The ZIP has a password | Unpack it first, then import the folder |

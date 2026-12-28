@@ -213,7 +213,7 @@ describe('舞蹈 page', () => {
   it('shows the lyrics over the preview with the music, whose place, theirs and the switch move or hide them at once', async () => {
     vi.mocked(bridge.mmd.list).mockResolvedValue({ ok: true, entries: [{ ...DANCE, bgm: { name: 'a.wav', offsetS: 2 }, vocal: { name: 'v.wav', offsetS: 2, volume: 1 }, lyrics: { name: 'a.lrc', offsetS: null, shown: true } }] });
     vi.spyOn(bridge.mmd, 'detail').mockResolvedValue({ ok: true, detail: { id: 'mmd_a', source: null, face: null, camera: null, lanes: { bins: 1, mouth: null, loudness: null },
-      lyrics: [{ from: 3, to: 5, rows: [{ text: 'あ' }] }, { from: 5, to: 6, rows: [{ text: 'い' }] }] } });
+      lyrics: { lines: [{ from: 3, to: 5, rows: [{ text: 'あ' }] }, { from: 5, to: 6, rows: [{ text: 'い' }] }] } } });
     vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue(new DOMRect(400, 80, 360, 640));
     const show = vi.spyOn(bridge.avatar.preview, 'show').mockResolvedValue(true);
     const placed = new Set<(p: PreviewPosition | null) => void>();

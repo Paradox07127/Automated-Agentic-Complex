@@ -1,0 +1,17 @@
+.box {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  container-type: size;
+  pointer-events: none;
+}
+
+.box[hidden] {
+  display: none;
+}
+
+.box > canvas {
+  width: 100%;
+  height: 100%;
+}

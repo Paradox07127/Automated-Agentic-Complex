@@ -15,6 +15,7 @@ import wave
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from test_character_library import tool_command
 import test_motion_tool
+from test_mmd_songs import font_file
 from test_motion_tool import needs_numpy
 import dance_tool
 
@@ -335,6 +336,20 @@ class DanceToolTests(unittest.TestCase):
                 [dance] = self.add((self.vmd("one", turn + 1), None), stage=(hall["path"], hall["model"]))
                 self.assertEqual((dance["stage_error"], len(self.shown(self.bake(dance["id"]))["textures"])), (None, 3))
 
+    def test_an_effect_file_is_kept_with_the_fonts_it_names_and_the_names_nobody_has_are_told(self):
+        self.installed(); folder = self.root / "words"; (folder / "fonts").mkdir(parents=True)
+        (folder / "fonts/one.ttf").write_bytes(font_file({1: "Mine Only"})); (folder / "fonts/two.ttf").write_bytes(font_file({1: "Not Asked"}))
+        script = "Format: Name, Fontname\nStyle: Default,Mine Only\nFormat: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text\nDialogue: 0,0:00:01.00,0:00:02.00,Default,,0,0,0,,a{\\fnNo Such Face}b"
+        path = folder / "fx.ass"; path.write_text(script, encoding="utf-16")
+        [song] = self.add((self.vmd("one"), None), lyrics=(path, None)); action = song["id"]; self.assertEqual(song["fonts_missing"], ["No Such Face"])
+        told = lambda: self.tool("detail", "--character", "fixture", "--action", action, "--limit", GB)["detail"]["lyrics"]
+        kept = told(); sources = self.songs / "sources"
+        self.assertEqual(((sources / kept["script"]).read_text(encoding="utf-8"), [(sources / name).read_bytes() for name in kept["fonts"]]), (script, [(folder / "fonts/one.ttf").read_bytes()]))
+        path.write_text(script + "\n[Fonts]\nfontname: face.ttf", encoding="utf-8")
+        self.assertEqual(self.tool("media", "--action", action, "--lyrics", path)["fonts_missing"], [], "it may carry them itself")
+        self.assertTrue(all((sources / name).exists() for name in told()["fonts"]), "a change keeps the fonts in use")
+        self.tool("media", "--action", action, "--no-lyrics"); self.assertFalse([name for name in self.sources() if name.endswith((".ass", ".ttf"))])
+
     def test_lyrics_are_kept_as_their_lines_and_changed_moved_hidden_and_taken_away_without_a_new_bake(self):
         self.installed()
         def text(name, *said):
@@ -346,7 +361,7 @@ class DanceToolTests(unittest.TestCase):
         def held():
             """The words the dance has, and how the list has them."""
             kept = self.listed()[action]["lyrics"]; file = json.loads((self.songs / "sources" / kept["file"]).read_text(encoding="utf-8"))
-            self.assertEqual((self.tool("detail", "--character", "fixture", "--action", action, "--limit", GB)["detail"]["lyrics"], made()), (file, before))
+            self.assertEqual((self.tool("detail", "--character", "fixture", "--action", action, "--limit", GB)["detail"]["lyrics"], made()), (dict(lines=file), before))
             return [line["rows"][0]["text"] for line in file], kept["name"], kept["offset_s"], kept["shown"]
         self.assertEqual(held(), (["あ", "い"], "song.lrc", -.5, True))
         media = lambda *change: self.tool("media", "--action", action, *change)

@@ -21,6 +21,7 @@ import json
 import math
 import os
 from pathlib import Path
+import re
 import shutil
 import sys
 import tempfile
@@ -31,7 +32,7 @@ AGENTD = Path(__file__).resolve().parent
 sys.path.insert(0, str(AGENTD))  # -I leaves the script's folder off the path
 from character_library import DAMAGE, LAST, UNDO_S, Library, PackageError, need_space, read_json, write_json
 from fsutil import replace
-from infra.platform import lower_priority, plain_path
+from infra.platform import font_folders, lower_priority, plain_path
 from motion import lyrics
 from motion.mmd_songs import scan
 from motion.zip_import import AUDIO, Failure, fail, placed
@@ -88,7 +89,7 @@ def reclaim(library, doc):
     sources = folder_of(library) / "sources"
     # Nobody knows which files an unread row keeps.
     if doc["unread"] or not sources.is_dir(): return
-    live = {entry[key]["file"] for entry in doc["entries"] if kept(entry) for key in KEPT if entry[key] is not None}
+    live = {file for entry in doc["entries"] if kept(entry) for key in KEPT if entry[key] is not None for file in (entry[key]["file"], *entry[key].get("fonts", ()))}
     for path in sources.iterdir():
         if path.name not in live and path.is_file():
             with contextlib.suppress(OSError): path.unlink()
@@ -110,10 +111,22 @@ def packed(path):
 
 
 def packed_lyrics(path):
-    """packed for the lyrics of the file path."""
-    try: data = json.dumps(lyrics.read(path), ensure_ascii=False).encode()
+    """packed for the lyrics of the file path, the files of the fonts they name, and the names nobody has: an ASS file stays as it is."""
+    try: read = lyrics.read(path)
     except ValueError as error: fail("bad_lyrics", error)
-    return hashlib.sha256(data).hexdigest()[:24] + ".json", data
+    script = isinstance(read, str); data = (read if script else json.dumps(read, ensure_ascii=False)).encode()
+    names = lyrics.script_fonts(read) if script else {}
+    fonts = lyrics.font_files(names, lyrics.beside(path))
+    if names: fonts += lyrics.font_files(names, (file for folder in font_folders() for file in folder.rglob("*")))
+    # Such a file may carry fonts itself.
+    missing = [] if script and re.search(r"^\[Fonts\]", read, re.I | re.M) else sorted(names.values())
+    return (hashlib.sha256(data).hexdigest()[:24] + (".ass" if script else ".json"), data), fonts, missing
+
+
+def keep_lyrics(library, path, words):
+    """Keeps what packed_lyrics gives for the file path; what its song has of it."""
+    file, fonts, _ = words
+    return dict(file=keep(library, path, file), name=path.name, fonts=[keep(library, font, packed(font)) for font in fonts])
 
 
 def keep(library, path, file):
@@ -165,7 +178,7 @@ def checked(dance, scratch):
         if info["seconds"] <= 0: fail("bad_vmd", "the motion has a single frame")
         for key in TRACKS:
             if dance[key]: checked_music(dance[key])
-        return dict(info, files=dict({key: dance[key] and packed(dance[key]) for key in (*INPUTS, *TRACKS)}, lyrics=dance["lyrics"] and packed_lyrics(dance["lyrics"])))
+        return dict(info, files={key: dance[key] and packed(dance[key]) for key in (*INPUTS, *TRACKS)}, lyrics=dance["lyrics"] and packed_lyrics(dance["lyrics"]))
     except Failure as error: return error.reason, str(error)
     except OSError as error: return unexpected(error)
 
@@ -181,7 +194,7 @@ def import_songs(args):
     vocal_volume, lyrics, lyrics_start, stage: {path, model} as `stages` names it, title, project, role}]; per dance its song, or why there is none. One whose stage
     does not read comes without it, and says why; one whose stage lacks pictures names them."""
     library = Library(args.library)
-    paths = (*INPUTS, *PLACED)
+    paths = (*INPUTS, *TRACKS)
     dances = [dict(row, **{key: Path(row[key]) if row[key] is not None else None for key in ("source", "camera", *PLACED)}, morph=[Path(p) for p in row["morph"]],
                    stage=row["stage"] and (row["stage"]["path"], row["stage"]["model"])) for row in json.loads(args.plan.read_text("utf-8"))]
     copy = content_module("package_copy")
@@ -202,9 +215,10 @@ def import_songs(args):
             if isinstance(info, tuple): results.append(dict(ok=False, reason=info[0], detail=info[1]))
             else:
                 files = {key: info["files"][key] and dict(file=info["files"][key][0], name=dance["face_name"] if key == "morph" else dance[key].name) for key in paths}
+                words = info["lyrics"]
+                files["lyrics"] = words and dict(PLACED["lyrics"], file=words[0][0], name=dance["lyrics"].name, offset_s=dance["lyrics_start"])
                 if files["bgm"]: files["bgm"]["offset_s"] = dance["bgm_start"]
                 if files["vocal"]: files["vocal"].update(offset_s=dance["vocal_start"], volume=dance["vocal_volume"])
-                if files["lyrics"]: files["lyrics"].update(PLACED["lyrics"], offset_s=dance["lyrics_start"])
                 pack, left_out = stages.get(dance["stage"], (None, []))
                 files["stage"] = pack and dict(file=pack.name, name=stage_name(dance["stage"][1]))
                 identity = song_key(files)
@@ -216,6 +230,7 @@ def import_songs(args):
                     try:
                         for key in paths:
                             if files[key]: keep(library, dance[key], info["files"][key])
+                        if words: files["lyrics"].update(keep_lyrics(library, dance["lyrics"], words))
                         if pack: keep(library, pack, (pack.name, None))
                     except (OSError, PackageError) as error:
                         reason, detail = unexpected(error)
@@ -228,7 +243,7 @@ def import_songs(args):
                     active[identity] = action
                     taken.add(action.casefold())
                     results.append(dict(ok=True, id=action, title=entry["title"], duration_s=entry["duration_s"], has_bgm=entry["bgm"] is not None,
-                                        warnings=[] if info["whole"] else ["vmd_tail"], stage_error=unread.get(dance["stage"]), stage_left_out=left_out))
+                                        warnings=[] if info["whole"] else ["vmd_tail"], stage_error=unread.get(dance["stage"]), stage_left_out=left_out, fonts_missing=words[2] if words else []))
             bar.counts["done"] += 1; bar.show("read", bar.counts["done"] / len(dances))
         if added:
             doc["entries"] = [e for e in doc["entries"] if e["id"] not in added] + list(added.values())
@@ -409,6 +424,12 @@ def loudness_lane(path, duration, bins):
     return (rms / rms.max() if rms.max() > 0 else rms).tolist()
 
 
+def told_lyrics(library, words):
+    """The lines of a song's lyrics, or the library's names of its ASS file and the fonts that go with it."""
+    if words["file"].endswith(".ass"): return dict(script=words["file"], fonts=words["fonts"])
+    return dict(lines=read_json(folder_of(library) / "sources" / words["file"]))
+
+
 def detail(args):
     library = Library(args.library)
     entry = live(load(library), args.action)
@@ -422,7 +443,7 @@ def detail(args):
         camera=dict(cuts=[round(frame / camera["frame_rate"], 3) for frame in report["cuts"]], fov_deg=[min(camera["fov_deg"]), max(camera["fov_deg"])]) if camera else None,
         lanes=dict(bins=BINS, mouth=mouth_lane(face, mids) if face else None,
                    loudness=loudness_lane(folder.parent / "music.wav", dance["length"], BINS) if dance["music"] else None),
-        lyrics=entry["lyrics"] and read_json(folder_of(library) / "sources" / entry["lyrics"]["file"])))
+        lyrics=entry["lyrics"] and told_lyrics(library, entry["lyrics"])))
 
 
 def media(args):
@@ -435,7 +456,7 @@ def media(args):
     for key in TRACKS:
         path = getattr(args, key)
         if path: checked_music(path); files[key] = path, packed(path)
-    if args.lyrics: files["lyrics"] = args.lyrics, packed_lyrics(args.lyrics)
+    words = packed_lyrics(args.lyrics) if args.lyrics else None
     with tempfile.TemporaryDirectory(prefix="agentic-complex-stage-") as folder, locked(library):
         pack, left_out = packed_stage(args.stage, args.stage_model, Path(folder)) if args.stage else (None, [])
         doc = load(library); entry = live(doc, args.action); had = entry["bgm"] is not None
@@ -443,6 +464,7 @@ def media(args):
         for key, placed_at in PLACED.items():
             values = {name: value for name, value in given[key].items() if value is not None}
             if getattr(args, "no_" + key) or key == "vocal" and args.no_bgm: entry[key] = None
+            elif key == "lyrics" and words: entry[key] = dict(PLACED[key], **keep_lyrics(library, args.lyrics, words), **values)
             elif key in files:
                 path, file = files[key]
                 entry[key] = dict(placed_at, file=keep(library, path, file), name=path.name, **values)
@@ -463,7 +485,7 @@ def media(args):
                 if staged: place_stage(song, scratch / "stage.acstage" if entry["stage"] else None, scratch)
         elif not drop(song): fail("file_in_use", "%s is playing" % args.action)
         save(library, doc)
-    return dict(ok=True, id=entry["id"], title=entry["title"], duration_s=entry["duration_s"], has_bgm=entry["bgm"] is not None, warnings=[], stage_left_out=left_out)
+    return dict(ok=True, id=entry["id"], title=entry["title"], duration_s=entry["duration_s"], has_bgm=entry["bgm"] is not None, warnings=[], stage_left_out=left_out, fonts_missing=words[2] if words else [])
 
 
 def rename(args):

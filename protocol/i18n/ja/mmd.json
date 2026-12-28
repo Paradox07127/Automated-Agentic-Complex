@@ -159,6 +159,7 @@
     "missed_other": "{{count}} 曲は取り込めませんでした",
     "stopped_other": "停止しました。残り {{count}} 曲は取り込んでいません",
     "join": "。",
+    "lyricsFonts": "。{{titles}}の歌詞が使うフォントが見つからないため、アプリのフォントで表示します：{{fonts}}",
     "missedNames": "{{titles}}：{{reason}}"
   },
   "status": {

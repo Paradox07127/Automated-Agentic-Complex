@@ -270,6 +270,10 @@ def own_memory():
     return usage.phys_footprint
 
 
+def font_folders():
+    return [Path("/System/Library/Fonts"), Path("/Library/Fonts"), Path.home() / "Library/Fonts", *Path("/System/Library/AssetsV2").glob("com_apple_MobileAsset_Font*")]
+
+
 def machine_memory():
     return os.sysconf("SC_PHYS_PAGES") * os.sysconf("SC_PAGE_SIZE")
 

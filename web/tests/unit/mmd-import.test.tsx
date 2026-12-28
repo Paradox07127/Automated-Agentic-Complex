@@ -210,6 +210,17 @@ it('the pictures a stage goes without are counted and named, at an import and at
   expect(hook.result.current.note).toEqual({ ok: true, text: '已保存「A」的配套文件。「A」的场景有 3 张贴图缺少或读不出来，用到的地方显示纯色', pictures });
 });
 
+it('names the fonts the lyrics go without, after an import and a change of the files', async () => {
+  const dance = (title: string, fontsMissing: string[]) => ({ id: `mmd_${title}`, title, durationS: 8, hasBgm: false, format: 'vmd', warnings: [], fontsMissing });
+  vi.spyOn(bridge.mmd, 'importScan').mockResolvedValue({ ok: true, actions: [dance('A', ['甲体', '乙体']), dance('B', [])], failed: [], left: 0 });
+  vi.spyOn(bridge.mmd, 'setMedia').mockResolvedValue({ ok: true, action: dance('A', ['甲体']) });
+  const hook = renderHook(() => useMmdImport(() => {}));
+  await act(async () => hook.result.current.confirm(PLAN));
+  expect(hook.result.current.note?.text).toBe('已导入「A」「B」。「A」的歌词用到的字体找不到，改用应用自己的字体：甲体 / 乙体');
+  await act(async () => void hook.result.current.setMedia('mmd_A', { lyrics: { file: 'lyrics_1' } }));
+  expect(hook.result.current.note?.text).toBe('已保存「A」的配套文件。「A」的歌词用到的字体找不到，改用应用自己的字体：甲体');
+});
+
 const PLAN = { token: 'scan_1', songs: [{ song: 0, items: [{ body: 0, title: '示例舞蹈', faces: [], camera: null, stage: null, audio: null, bgmStartS: null, vocal: null, lyrics: null }], project: '示例舞蹈' }] };
 
 it('a folder of songs imports every song ticked, each as it was edited, and one whose choices do not hold is named', async () => {

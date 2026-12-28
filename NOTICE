@@ -33,7 +33,10 @@ Google Material Symbols Sharp (https://github.com/google/material-design-icons).
 The web interface uses HarmonyOS Sans SC. Copyright 2021 Huawei Device Co., Ltd.
   The font at web/src/assets/fonts/harmonyos-sans/HarmonyOS_Sans_SC.ttf is bundled unmodified.
   The HarmonyOS Sans Fonts License Agreement is in web/public/licenses/HarmonyOS-Sans-LICENSE.txt.
-Desktop builds carry the icon and font licences in components/web-ui/payload/ui/licenses/
+JASSUB (https://github.com/ThaUnknown/jassub), which draws effect lyrics. MIT; its WebAssembly file holds libass (ISC),
+  FreeType (FreeType License), FriBidi (LGPL-2.1-or-later), HarfBuzz (Old MIT) and Brotli (MIT).
+  An npm dependency of web/; the licence texts are in web/public/licenses/JASSUB-LICENSE.txt.
+Desktop builds carry the icon, font and JASSUB licences in components/web-ui/payload/ui/licenses/
 relative to the app's resources directory.
 
 Third-party software in the native renderer
@@ -57,6 +60,9 @@ Web interface (web/package.json and the runtime dependencies web/package-lock.js
     @tanstack/react-router, @tanstack/router-core, @tanstack/history, @tanstack/react-store, @tanstack/store,
     cookie-es, seroval, seroval-plugins, i18next, react-i18next, html-parse-stringify. MIT.
   isbot. Unlicense.
+  jassub, with the parts named above; lfa-ponyfill, throughput. MIT.
+  abslink. Apache-2.0.
+  rvfc-polyfill (GPL-3.0) is a dependency of jassub that the build leaves out.
 Desktop shell (app/electron/package.json, app/packaging/electron-runtime.lock.json)
   Electron. MIT. It includes Chromium and other components under their own licences, listed in the
   LICENSES.chromium.html file of the Electron distribution.

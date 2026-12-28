@@ -64,6 +64,8 @@ export interface ImportedMotion {
   stageError?: string;
   /** The pictures the stage chosen for a dance goes without: `missing_texture:<name>`, `image_format:<name>`. */
   stageLeftOut?: string[];
+  /** A dance: the fonts its lyrics name that nobody has. */
+  fontsMissing?: string[];
 }
 
 /** A motion's import: on success the avatar loads again with the action.

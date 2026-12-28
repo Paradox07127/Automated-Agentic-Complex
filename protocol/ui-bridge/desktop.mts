@@ -1,6 +1,6 @@
 // The desktop panels' contract shared by their pages and the shell's layout: `desktop.action`'s names, the gift action's
 // pick, agentd's `/say` limit, and the chip's, console's and wheel's page geometry in CSS px.
-import type { LyricLine } from './motion.mts';
+import type { DanceLyrics } from './motion.mts';
 import { asObject, finiteNumber } from './values.mts';
 
 export const DESKTOP_ACTIONS = [
@@ -183,4 +183,4 @@ export function inboxFeed(load: () => Promise<unknown>, take: (value: InboxSnaps
 
 /** `dance.onState`: the dance she plays on the desktop, which of the setlist's are beside it, whether its strip may show, the music's level 0–1
  *  and whether the pointer rests over the strip. `lyrics` start `offsetS` seconds before the dance does. */
-export interface DanceBarState { id: string; title: string; previous: boolean; next: boolean; lyrics: { lines: LyricLine[]; offsetS: number } | null; bar: boolean; volume: number; near: boolean }
+export interface DanceBarState { id: string; title: string; previous: boolean; next: boolean; lyrics: (DanceLyrics & { offsetS: number }) | null; bar: boolean; volume: number; near: boolean }

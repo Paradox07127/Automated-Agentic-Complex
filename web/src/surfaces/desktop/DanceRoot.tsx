@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { getBridge, type ActionProgress } from '../../bridge';
 import type { DanceBarState } from '../../bridge/overlays';
-import { Lyrics } from '../../features/character/Lyrics';
+import { DanceLyrics } from '../../features/character/DanceLyrics';
 import { Transport, useActionTransport } from '../../features/character/Transport';
 import { Volume } from '../../features/character/Volume';
 import { useBrief } from '../../ui/useBrief';
@@ -53,11 +53,7 @@ export function DanceRoot() {
   const on = state !== null && shown !== null && (state.near || fresh || held || level || shown.paused || note !== null);
   return (
     <div ref={ref} className={panel.cover} data-theme="dark">
-      {state?.lyrics && (
-        <div className={styles.lyrics}>
-          <Lyrics {...state.lyrics} rate={progress?.rate ?? 1} at={at} />
-        </div>
-      )}
+      {state?.lyrics && <DanceLyrics className={styles.lyrics} words={state.lyrics} offsetS={state.lyrics.offsetS} rate={progress?.rate ?? 1} at={at} />}
       {state?.bar && shown && (
         <section className={styles.bar} data-region={on || undefined} data-on={on || undefined} onPointerDown={() => setHeld(true)} aria-label={t('dance.title')}>
           <b className={styles.name} title={state.title}>

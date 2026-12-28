@@ -1,6 +1,7 @@
 """motion.mmd_songs sorts what a user picked into songs; `read` tells what each file holds in place of a VMD reader."""
 from pathlib import Path
 import sys
+import struct
 import tempfile
 import unittest
 import zipfile
@@ -172,6 +173,11 @@ class MmdSongsTests(unittest.TestCase):
         self.assertEqual({song["title"]: song["stages"][song["suggested"]["media"][0]["stage"]] for song in self.scan()["songs"]},
                          {name: dict(path=str(self.root), model=model, name=model.split("/")[-1]) for name, model in (("orange", "Pack/Halls/orange stage.pmx"), ("gift", "Pack/gift stage.pmx"))})
 
+    def test_the_fonts_an_effect_file_names_are_no_unused_files(self):
+        self.put({"Song/a.vmd": "body 60", "Song/fx.ass": "Dialogue: 0,0:00:01.00,0:00:02.00,,,0,0,0,,{\\fnMine}a"})
+        for name in ("Mine", "Other"): (self.root / "Song" / (name + ".ttf")).write_bytes(font_file({1: name}))
+        self.assertEqual([item["name"] for item in self.scan()["ignored"]], ["Other.ttf"])
+
     def test_the_lyrics_beside_a_dance_are_suggested_when_they_are_the_only_ones_or_have_its_name(self):
         line = "[00:01.00]a"
         def suggested(*names):
@@ -197,6 +203,19 @@ class MmdSongsTests(unittest.TestCase):
         self.put({"cut.vmd": "vmd_incomplete"})
         with self.assertRaises(Failure) as caught: self.scan("cut.vmd")
         self.assertEqual((caught.exception.reason, str(caught.exception)), ("vmd_incomplete", "cut.vmd"))
+
+
+def font_file(*faces):
+    """A font file of nothing but the names of its faces: {name id, or (1, name id) for one only a Mac reads: name}; of several, a collection."""
+    data = b"ttcf\0\1\0\0" + struct.pack(">%dI" % (len(faces) + 1), len(faces), *([0] * len(faces))) if len(faces) > 1 else b""
+    starts = []
+    for face in faces:
+        starts.append(len(data)); keys = [key if isinstance(key, tuple) else (3, key) for key in face]
+        words = [name.encode("mac_roman" if system == 1 else "utf-16-be") for (system, _), name in zip(keys, face.values())]
+        rows = b"".join(struct.pack(">6H", system, 1, 0, what, len(word), sum(map(len, words[:i]))) for i, ((system, what), word) in enumerate(zip(keys, words)))
+        table = struct.pack(">3H", 0, len(face), 6 + len(rows)) + rows + b"".join(words)
+        data += b"\0\1\0\0" + struct.pack(">4H", 1, 0, 0, 0) + struct.pack(">4s3I", b"name", 0, len(data) + 28, len(table)) + table
+    return data[:12] + struct.pack(">%dI" % len(starts), *starts) + data[12 + 4 * len(starts):] if len(faces) > 1 else data
 
 
 class LyricsTests(unittest.TestCase):
@@ -225,21 +244,31 @@ class LyricsTests(unittest.TestCase):
         self.assertEqual(self.read(".srt", "1\n00:00:01,500 --> 00:00:02,000\n<i>one</i>\n{\\an8}uno\n\n2\n00:01:00,000 --> 00:01:01,000 X1:0\n1 < 2\n"),
                          [{"from": 1.5, "to": 2, "rows": [dict(text="one"), dict(text="uno")]}, {"from": 60, "to": 61, "rows": [dict(text="1 < 2")]}])
 
-    def test_styled_subtitles_give_their_text_and_karaoke_and_neither_drawings_nor_effect_pieces(self):
-        event = "%s: 0,0:00:%s,Default,,0,0,0,%s,%s"
-        found = self.read(".ass", "\n".join(["[V4+ Styles]", "Format: Name, Fontname", "Style: Default,Arial", "[Events]", "Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text",
-            event % ("Dialogue", "01.00,0:00:04.00", "", "{\\pos(1,2)}{\\k50\\1c&H00&}あ{note}{\\kf100}い, う\\Nえ"), event % ("Dialogue", "01.00,0:00:05.00", "", "sub{\\p1}m 0 0 l 9 9{\\p0}\\htitle"),
-            event % ("Dialogue", "01.00,0:00:05.00", "", "sub title"), event % ("Dialogue", "01.20,0:00:04.00", "fx", "{\\move(1,2,3,4)}あ"),
-            event % ("Comment", "06.00,0:00:07.00", "karaoke", "{\\K100}か"), event % ("Comment", "08.00,0:00:09.00", "", "said by nobody"), "Dialogue: 0,0:00:09"]))
-        self.assertEqual(found, [
-            {"from": 1, "to": 5, "rows": [dict(text="あい, う", words=[[1, 1.5, "あ"], [1.5, 2.5, "い, う"]]), dict(text="え", words=[[1.5, 2.5, "え"]]), dict(text="sub title")]},
-            {"from": 6, "to": 7, "rows": [dict(text="か", words=[[6, 7, "か"]])]}])
-
-    def test_lines_that_overlap_stay_apart_but_a_translation_a_moment_late_joins_its_original(self):
-        event = "Dialogue: 0,0:00:0%s,0:00:0%s,Default,,0,0,0,,%s"
-        found = self.read(".ass", "\n".join(event % line for line in (("1.00", "5.00", "one"), ("4.00", "8.05", "two"), ("4.02", "8.00", "zwei"), ("8.00", "9.00", "three"), ("9.00", "9.04", "four"), ("9.04", "9.90", "five"))))
+    def test_subtitles_that_overlap_stay_apart_but_a_translation_a_moment_late_joins_its_original(self):
+        found = self.read(".srt", "\n".join("1\n00:00:0%s --> 00:00:0%s\n%s\n" % line for line in (("1,00", "5,00", "one"), ("4,00", "8,05", "two"), ("4,02", "8,00", "zwei"), ("8,00", "9,00", "three"), ("9,00", "9,04", "four"), ("9,04", "9,90", "five"))))
         self.assertEqual([(line["from"], line["to"], [row["text"] for row in line["rows"]]) for line in found],
                          [(1, 5, ["one"]), (4, 8, ["two", "zwei"]), (8, 9, ["three"]), (9, 9.04, ["four"]), (9.04, 9.9, ["five"])])
+
+    def test_styled_subtitles_stay_as_they_are_and_name_the_fonts_their_words_are_in(self):
+        text = "\n".join(["[V4+ Styles]", "Format: Name, Fontname, Fontsize", "Style: Default,Plain Sans,20", "Style: Sung,@Song Mincho,40", "Style: Shape,Nobody Draws,9", "Style: Unused,Never,9", "Style: Turned,Turn Gothic,9",
+            "[Events]", "Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text", *("Dialogue: 0,0:00:01.00,0:00:02.00,%s,,0,0,0,fx,%s" % line for line in (
+                ("Sung", "{\\k50\\move(1,2,3,4)}あ, {\\rTurned\\t(\\fnInline Hand)}い"), ("Gone", "a"), ("Shape", "{\\p1}m 0 0 l 9 9{\\p0}")))])
+        self.assertEqual(self.read(".ass", text, "utf-16"), text)
+        self.assertEqual(lyrics.script_fonts(text), {"song mincho": "Song Mincho", "turn gothic": "Turn Gothic", "inline hand": "Inline Hand", "plain sans": "Plain Sans"})
+
+    def test_the_fonts_a_file_names_are_found_by_any_of_their_names_beside_it(self):
+        root = Path(self.temp.name)
+        for name, faces in {"pack/ass/a.TTF": [{1: "Song Mincho"}], "pack/Fonts/b.ttc": [{1: "Other"}, {4: "Turn Gothic Bold", 6: "TurnGothic-Bold"}], "pack/ass/faces/c.otf": [{1: "Unasked"}], "pack/video/d.ttf": [{1: "Far"}]}.items():
+            (root / name).parent.mkdir(parents=True, exist_ok=True); (root / name).write_bytes(font_file(*faces))
+        (root / "pack/ass/cut.ttf").write_bytes(font_file({1: "Song Mincho"})[:40])
+        names = {name.casefold(): name for name in ("Song Mincho", "TurnGothic-Bold", "Far")}
+        self.assertCountEqual([path.name for path in lyrics.font_files(names, lyrics.beside(root / "pack/ass/x.ass"))], ["b.ttc", "a.TTF"])
+        self.assertEqual(names, {"far": "Far"}, "nobody has it")
+
+    def test_a_font_goes_by_the_names_the_drawer_reads(self):
+        path = Path(self.temp.name) / "a.ttf"
+        for face, names in (({(1, 1): "Mac Family", 1: "Family W3", 4: "Full"}, {"family w3", "full"}), ({(1, 1): "Mac Family"}, {"mac family"})):
+            path.write_bytes(font_file(face)); self.assertEqual(lyrics.font_names(path), names)
 
     def test_a_file_reads_in_the_encoding_it_was_written_in(self):
         for text, encodings in (("夜に駆ける 沈むように", ("utf-8", "utf-8-sig", "utf-16", "utf-16-le", "utf-16-be", "shift_jis", "gb18030")),
@@ -250,5 +279,5 @@ class LyricsTests(unittest.TestCase):
 
     def test_a_file_without_a_timed_line_is_none(self):
         for suffix in lyrics.FILES:
-            for text in ("", "words without times", "[ti:x]\n[00:01.00]\n"):
+            for text in ("", "words without times", "[ti:x]\n[00:01.00]\n", "Dialogue: 0,soon,later,,,0,0,0,,a"):
                 with self.subTest(suffix=suffix), self.assertRaisesRegex(ValueError, "^bad_lyrics"): self.read(suffix, text)

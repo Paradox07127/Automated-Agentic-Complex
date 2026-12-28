@@ -23,6 +23,9 @@ export const VOCAL_VOLUME_MAX = 4;
  *  translation. `words` are the times a row is sung in: from, to and the text. */
 export interface LyricLine { from: number; to: number | null; rows: Array<{ text: string; words?: Array<[number, number, string]> }> }
 
+/** The lyrics of a dance: their lines, or an ASS file to draw as it says with the fonts it names, each the name of a file under `dance-lyrics/`. */
+export type DanceLyrics = { lines: LyricLine[] } | { script: string; fonts: string[] };
+
 /** One song of motion_tool mmd-scan: the VMDs with bone keys, with morph keys only, with camera keys, the music, the
  *  models a dance can have behind it (`model` in the PMX file, folder or ZIP `path`), and its choice of each. Files whose names speak of no song are in each song's lists. `placeFrame` is a `[fN]` stem's N (30 fps). */
 export interface MmdSong {

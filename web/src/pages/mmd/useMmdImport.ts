@@ -54,6 +54,12 @@ const lostPictures = (actions: ImportedMotion[]) => {
   };
 };
 
+/** The fonts the lyrics of `actions` go without: a sentence that names them. */
+const lostFonts = (actions: ImportedMotion[]) => {
+  const plain = actions.filter((a) => a.fontsMissing?.length), fonts = [...new Set(plain.flatMap((a) => a.fontsMissing!))];
+  return fonts.length === 0 ? '' : i18next.t('mmd:note.lyricsFonts', { titles: some(plain), fonts: fonts.slice(0, NAMED).join(' / ') + (fonts.length > NAMED ? '…' : '') });
+};
+
 const importedText = (actions: ImportedMotion[]) => {
   const n = actions.reduce((sum, a) => sum + a.warnings.length, 0);
   const faceless = actions.filter((a) => a.warnings.includes('face_budget'));
@@ -149,7 +155,7 @@ export function useMmdImport(onImported: (added: ImportedMotion[]) => unknown): 
           setNote({
             ok: r.failed.length === 0 && r.left === 0,
             text: [
-              r.actions.length > 0 && importedText(r.actions) + (lost ? lost.said : ''),
+              r.actions.length > 0 && importedText(r.actions) + (lost ? lost.said : '') + lostFonts(r.actions),
               r.failed.length > 0 && i18next.t('mmd:note.missed', { count: r.failed.length }),
               r.left > 0 && i18next.t('mmd:note.stopped', { count: r.left }),
             ].filter(Boolean).join(i18next.t('mmd:note.join')),
@@ -233,7 +239,7 @@ export function useMmdImport(onImported: (added: ImportedMotion[]) => unknown): 
           setRunning(false);
           if (r.ok) {
             const lost = lostPictures([r.action]);
-            setNote({ ok: true, text: i18next.t('mmd:note.mediaSaved', { title: r.action.title }) + (lost ? lost.said : ''), ...(lost && { pictures: lost.pictures }) });
+            setNote({ ok: true, text: i18next.t('mmd:note.mediaSaved', { title: r.action.title }) + (lost ? lost.said : '') + lostFonts([r.action]), ...(lost && { pictures: lost.pictures }) });
             return onImported([]);
           }
           if (r.reason !== 'cancelled') refused(r, 'mediaFailed');

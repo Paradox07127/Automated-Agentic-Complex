@@ -24,7 +24,7 @@ test('the pages get their own files whole, under a policy that lets no other scr
     assert.ok(Buffer.from(await r.arrayBuffer()).equals(Buffer.from(content)), path);
     assert.equal(r.headers.get('Content-Length'), String(Buffer.byteLength(content)), path);
     assert.match(r.headers.get('Cache-Control')!, path.startsWith('assets/') ? /immutable/ : /^no-cache$/, path);
-    for (const rule of ["default-src 'none'", 'script-src agentic-complex-ui:', 'connect-src agentic-complex-ui:', "form-action 'none'", "frame-src 'none'"]) {
+    for (const rule of ["default-src 'none'", "script-src agentic-complex-ui: 'wasm-unsafe-eval'", 'connect-src agentic-complex-ui:', "form-action 'none'", "frame-src 'none'"]) {
       assert.ok(policy.split('; ').includes(rule), rule);
     }
   }
@@ -53,6 +53,16 @@ test('no address reads a file outside the pages', async () => {
   }
   const looks = uiServer(root, null, null, null, () => Buffer.from('a look'));
   assert.equal((await looks('agentic-complex-ui://app/characters%2F..%2Flooks%2Fa.png')).status, 404);
+});
+
+test('the files of a dance\'s lyrics are its effect file and fonts, from the first dance on, and nothing else beside them', async () => {
+  const songs = join(tmp, 'songs/sources'), serve = uiServer(root, art, null, null, null, songs);
+  const ask = async (name: string) => { const r = await serve(`agentic-complex-ui://app/dance-lyrics/${name}`); return [r.status, r.headers.get('Content-Type')]; };
+  assert.equal((await ask('a.ass'))[0], 404);
+  mkdirSync(songs, { recursive: true });
+  for (const name of ['a.ass', 'b.ttc', 'c.wav', 'd.json', 'e.png']) writeFileSync(join(songs, name), 'x');
+  assert.deepEqual([await ask('a.ass'), await ask('b.ttc')], [[200, 'text/plain; charset=utf-8'], [200, 'font/collection']]);
+  for (const name of ['c.wav', 'd.json', 'e.png', '..%2Fsources%2Fa.ass', '']) assert.equal((await ask(name))[0], 404, name);
 });
 
 test('a picture of a character is served under its own type only', async () => {

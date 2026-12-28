@@ -174,6 +174,7 @@ flowchart LR
 
 - **[HarmonyOS Sans](https://developer.huawei.com/consumer/cn/design/resource/)** & **[Material Symbols](https://fonts.google.com/icons)**：控制面板字体（许可见 [`web/public/licenses/HarmonyOS-Sans-LICENSE.txt`](web/public/licenses/HarmonyOS-Sans-LICENSE.txt)）与图标集（[Apache 2.0](web/public/licenses/Material-Symbols-LICENSE.txt)）。
 - **[lobe-icons](https://github.com/lobehub/lobe-icons)**：AI 引擎和模型提供方的图标（MIT，许可见 [`web/public/licenses/lobe-icons-LICENSE.txt`](web/public/licenses/lobe-icons-LICENSE.txt)）。
+- **[JASSUB](https://github.com/ThaUnknown/jassub)**：显示特效歌词（MIT，内含 libass 等组件，许可见 [`web/public/licenses/JASSUB-LICENSE.txt`](web/public/licenses/JASSUB-LICENSE.txt)）。
 - **[React](https://react.dev/)**、**[TanStack Router & Query](https://tanstack.com/)**、**[Zustand](https://github.com/pmndrs/zustand)** & **[i18next](https://github.com/i18next/i18next)**：网页控制面板框架与三语文案。
 - **[Starlight](https://github.com/withastro/starlight)**：文档网站。
 

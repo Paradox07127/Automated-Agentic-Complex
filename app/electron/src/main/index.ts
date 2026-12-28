@@ -1458,7 +1458,7 @@ function makeServe(): UiServe | null {
     const catalog = config.characterCatalog;
     const gameUi = packagedPages === null ? GAME_UI : null;
     return uiServer(root, art, catalog === null ? null : (id, kind) => roster.art(id, kind), gameUi,
-      (id, look) => lookThumbs.bytes(id, look));
+      (id, look) => lookThumbs.bytes(id, look), dances?.sources ?? null);
   } catch (e) {
     log(`no web UI (${errorText(e)}); showing the error page`);
     return null;

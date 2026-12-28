@@ -36,7 +36,7 @@ export function importedMotion(o: Json): ImportedMotion {
 /** A song of dance_tool's import or media result, as `mmd.importScan` and `mmd.setMedia` send it. */
 export function importedDance(o: Json): ImportedMotion {
   return { id: o.id, title: o.title, durationS: o.duration_s, hasBgm: o.has_bgm, format: 'vmd', warnings: o.warnings,
-    ...(isString(o.stage_error) && { stageError: o.stage_error }), stageLeftOut: o.stage_left_out } as ImportedMotion;
+    ...(isString(o.stage_error) && { stageError: o.stage_error }), stageLeftOut: o.stage_left_out, fontsMissing: o.fonts_missing } as ImportedMotion;
 }
 
 /** MMD files the import panel offers: VMD, the model of a stage, a ZIP of them, and the music; on the dance page the lyrics too. */

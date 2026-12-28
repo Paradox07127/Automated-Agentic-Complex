@@ -49,6 +49,9 @@ export default defineConfig(({ mode }) => ({
       configureVitest: ({ defineCacheKeyGenerator }) => defineCacheKeyGenerator(({ sourceCode }) => (sourceCode.includes('import.meta.glob') ? false : undefined)),
     },
   ],
+  // It finds its worker and its WebAssembly beside itself.
+  optimizeDeps: { exclude: ['jassub'], include: ['jassub > throughput'] },
+  worker: { format: 'es' },
   server: {
     // The codex & help panel import docs/ entries `?raw`, which the dev server serves only from allowed directories.
     fs: { allow: [searchForWorkspaceRoot(process.cwd()), fileURLToPath(new URL('../docs', import.meta.url))] },
@@ -56,6 +59,8 @@ export default defineConfig(({ mode }) => ({
     // dials the server's address itself.
     ...(process.env.EF_DEV_HMR_PORT ? { ws: { protocol: 'ws', host: '127.0.0.1', clientPort: Number(process.env.EF_DEV_HMR_PORT) } } : {}),
   },
+  // GPL, which the app does not carry; Chromium has what it stands in for.
+  resolve: { alias: { 'rvfc-polyfill': fileURLToPath(new URL('./src/features/character/none.ts', import.meta.url)) } },
   css: {
     modules: { localsConvention: 'camelCaseOnly' },
   },

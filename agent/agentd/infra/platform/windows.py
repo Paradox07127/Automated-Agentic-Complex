@@ -527,6 +527,10 @@ def own_memory():
     return counters.PrivateUsage
 
 
+def font_folders():
+    return [Path(os.environ["SystemRoot"]) / "Fonts", Path(os.environ["LOCALAPPDATA"]) / "Microsoft/Windows/Fonts"]
+
+
 def machine_memory():
     status = _MemoryStatus(dwLength=ctypes.sizeof(_MemoryStatus))
     _check(_kernel32.GlobalMemoryStatusEx(ctypes.byref(status)))

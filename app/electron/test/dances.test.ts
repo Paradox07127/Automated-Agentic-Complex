@@ -84,9 +84,10 @@ over('the dance she plays is told with its lyrics while they are chosen to show,
   };
   assert.deepEqual(await told({}), { title: '甲', musicS: -2, lyrics: { lines, offsetS: 0.5 } });
   assert.deepEqual(await told({ bgm: null, lyrics: { ...lyrics, offset_s: null } }), { title: '甲', musicS: 0, lyrics: { lines, offsetS: 0 } });
+  assert.deepEqual(await told({ lyrics: { ...lyrics, file: 'b.ass', fonts: ['c.ttf'] } }), { title: '甲', musicS: -2, lyrics: { script: 'b.ass', fonts: ['c.ttf'], offsetS: 0.5 } });
   assert.deepEqual(await told({ lyrics: { ...lyrics, shown: false } }), { title: '甲', musicS: -2, lyrics: null });
   assert.deepEqual(await told({ lyrics: null, id: 'mmd_2' }), { title: 'mmd_1', musicS: 0, lyrics: null });
-  assert.equal(changes(), 4);
+  assert.equal(changes(), 5);
 });
 
 over('all who wait for a song share its one bake, which ends once each gave up; one made ahead goes on', async ({ dances, runs, waited }) => {

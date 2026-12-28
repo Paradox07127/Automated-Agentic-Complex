@@ -260,7 +260,7 @@ export function fakeImports(character: () => string) {
             mouth: e.hasFace ? Array.from({ length: bins }, (_, i) => (Math.floor(at(i)) % 2 === 0 ? 0.8 : 0)) : null,
             loudness: e.bgm ? Array.from({ length: bins }, (_, i) => 1 - Math.abs(i / bins - 0.5)) : null,
           },
-          lyrics: e.lyrics && SONG,
+          lyrics: e.lyrics && { lines: SONG },
         },
       };
     },

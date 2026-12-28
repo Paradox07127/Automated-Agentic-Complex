@@ -3,6 +3,7 @@ from dataclasses import dataclass, field
 import os
 from pathlib import Path
 
+from motion import lyrics
 from motion.zip_import import Failure, alike, extract, fail, near, song, sort, stem, track, walk
 
 TITLE = 64
@@ -102,7 +103,7 @@ def scan(paths, unpack, read, look):
     """The songs of paths; a ZIP, also one in a picked folder, is unpacked under unpack and read as a folder. look(source, model):
     whether the PMX file model of the picked folder or file source is a character, whether it has room to dance in, and the paths of its pictures."""
     if unpack.exists(): fail("bad_source", "--unpack-to already exists: " + str(unpack))
-    root, ignored, zips, pictures = Folder(""), [], [], set()
+    root, ignored, zips, used = Folder(""), [], [], set()
 
     def add(folder, path, source):
         if path.suffix.lower() == ".zip":
@@ -116,6 +117,7 @@ def scan(paths, unpack, read, look):
             fill(folder.folders.setdefault(path.name, Folder(path.stem)), inside, files)
             return
         item = stage(path, source) if path.suffix.lower() == ".pmx" else sort(path, read)
+        if item.get("kind") == "lyrics" and path.suffix.lower() in lyrics.SCRIPTS: used.update(lyrics.font_files(lyrics.script_fonts(lyrics.read(path)), lyrics.beside(path)))
         if "kind" in item: folder.files.append(item)
         else: ignored.append(dict(item, path=path))
 
@@ -124,7 +126,7 @@ def scan(paths, unpack, read, look):
         try: person, room, of = look(source, model)
         except ValueError: return dict(name=path.name, reason="bad_stage")
         if person: return dict(name=path.name, reason="not_motion")
-        pictures.update(of)
+        used.update(of)
         return dict(path=str(path), source=str(source), model=model, name=path.name, kind="stage", room=room)
 
     def fill(folder, base, files):
@@ -143,5 +145,5 @@ def scan(paths, unpack, read, look):
         fail("no_body", ", ".join(item["name"] for item in broken) or "no body motion")
     songs = [dict(title=s.title.strip()[:TITLE].strip(), **song(s.items, s.offered, s.preferred)) for s in split(root, None)]
     songs.sort(key=lambda s: s["title"])
-    unused = [dict(name=item["name"], reason=item["reason"]) for item in ignored if item.get("path") not in pictures]
+    unused = [dict(name=item["name"], reason=item["reason"]) for item in ignored if item.get("path") not in used]
     return dict(songs=songs, ignored=sorted(unused, key=lambda item: item["name"]))

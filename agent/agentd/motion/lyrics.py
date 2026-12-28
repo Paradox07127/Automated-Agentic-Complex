@@ -1,9 +1,13 @@
-"""An LRC, SRT, ASS or SSA file as the lyrics of a dance: when each line shows, its rows and, where the file has them, the times of their words."""
+"""The lyrics of a dance. An LRC or SRT file is when each line shows, its rows and, where it has them, the times of their words; an ASS or SSA file says how
+its lines look and move and stays as it is, with the fonts it names."""
 from itertools import zip_longest
 import math
 import re
+import struct
 
-FILES = {".lrc", ".srt", ".ass", ".ssa"}
+SCRIPTS = {".ass", ".ssa"}
+FILES = {".lrc", ".srt", *SCRIPTS}
+FONTS = {".ttf", ".otf", ".ttc", ".otc"}
 WORD_S = 1  # how long the last word of a line is sung where the file does not say
 TOGETHER_S = 0.1  # lines that start this close are one, and one that ends this much into the next ends as that starts
 STAMP = r"(\d+):(\d+)(?:[.:](\d+))?"
@@ -49,39 +53,72 @@ def srt(text):
         elif rows: yield start, to, re.sub(r"</?[a-zA-Z][^>]*>|\{\\[^}]*\}", "", line)
 
 
-def ass(text):
+def script_rows(text):
+    """(kind, its fields) of the styles and the lines of an ASS file."""
     order = EVENT
     for line in text.splitlines():
         kind, _, rest = line.partition(":")
         if kind == "Format": order = [name.strip().lower() for name in rest.split(",")]
-        if kind not in ("Dialogue", "Comment"): continue
-        event = dict(zip(order, rest.split(",", len(order) - 1)))
-        effect, span = event.get("effect", "").strip().lower(), SPAN.match("%s-->%s" % (event.get("start"), event.get("end")))
-        # An effect script keeps the sung line as a comment and writes its moving pieces as lines of their own.
-        if not span or "text" not in event or effect == "fx" or kind == "Comment" and effect != "karaoke": continue
-        start, to = clock(*span.groups()[:4]), clock(*span.groups()[4:])
-        rows, sung, at, drawn = [[]], None, start, False
-        for part in re.findall(r"\{[^}]*\}|[^{]+", event["text"]):
-            if part[0] == "{":
-                for tag, number in re.findall(r"\\([kK][fo]?|p)(\d+)", part):
-                    if tag == "p": drawn = number != "0"
-                    else: sung = [at, at + int(number) / 100]; at = sung[1]
-            elif not drawn:
-                for i, piece in enumerate(re.split(r"\\[Nn]", part.replace("\\h", " "))):
-                    if i: rows.append([])
-                    rows[-1].append([*(sung or [start, start]), piece])
-        for row in rows: yield start, to, row if sung else "".join(piece for *_, piece in row)
+        elif kind in ("Style", "Dialogue"): yield kind, {key: value.strip() for key, value in zip(order, rest.split(",", len(order) - 1))}
+
+
+def script_fonts(text):
+    """{lower-case name: the name} of the fonts the words of an ASS file are in."""
+    styles, named = {}, []
+    for kind, row in script_rows(text):
+        if kind == "Style": styles[row.get("name", "").lstrip("*")] = row.get("fontname", "")
+        elif not re.search(r"\\p[1-9]", row.get("text", "")):
+            said = row.get("text", "")
+            named += [styles.get(name, styles.get("Default", "")) for name in (row.get("style", "").lstrip("*"), *re.findall(r"\\r([^\\})]+)", said))]
+            named += re.findall(r"\\fn([^\\})]+)", said)
+    # @ turns the letters of a font for upright text.
+    return {name.casefold(): name for name in (name.strip().lstrip("@") for name in named) if name}
+
+
+def font_names(path):
+    """The lower-case names libass knows the faces in a font file by: the family, full and PostScript names for Windows, those for a Mac only of a face without;
+    none where the file does not read."""
+    names = set()
+    try:
+        with path.open("rb") as file:
+            def at(place, size): file.seek(place); return file.read(size)
+            faces = struct.unpack(">%dI" % (count := int.from_bytes(at(8, 4))), at(12, 4 * count)) if at(0, 4) == b"ttcf" else (0,)
+            for face in faces:
+                tables = {tag: place for tag, _, place, _ in struct.iter_unpack(">4s3I", at(face + 12, 16 * int.from_bytes(at(face + 4, 2))))}
+                count, words = struct.unpack(">2H", at(tables[b"name"] + 2, 4)); by = {}
+                for system, _, _, what, size, place in struct.iter_unpack(">6H", at(tables[b"name"] + 6, 12 * count)):
+                    if what in (1, 4, 6): by.setdefault(system, set()).add(at(tables[b"name"] + words + place, size).decode("mac_roman" if system == 1 else "utf-16-be", "replace").casefold())
+                names |= by.get(3) or by.get(1, set())
+    except (OSError, KeyError, struct.error, MemoryError): return set()
+    return names
+
+
+def font_files(names, paths):
+    """The files among paths that have a font of names, which loses the names they have."""
+    found = {path: names.keys() & font_names(path) for path in sorted(paths) if path.suffix.lower() in FONTS}
+    for had in found.values():
+        for name in had: names.pop(name, None)
+    return [path for path, had in found.items() if had]
+
+
+def beside(path):
+    """The files in the folder of path, the folders in that and a folder of fonts next to it."""
+    folder = path.parent
+    return {*folder.glob("*"), *folder.glob("*/*"), *(file for near in folder.parent.glob("*/") if re.search("font|字体|字體|フォント", near.name, re.I) for file in near.glob("*"))}
 
 
 def read(path):
-    """The lines of the file path: [{from, to, rows: [{text, words?: [[from, to, text]]}]}] in seconds of the music, `to` None for as long as it
+    """The text of an ASS or SSA file, else the lines of the file path: [{from, to, rows: [{text, words?: [[from, to, text]]}]}] in seconds of the music, `to` None for as long as it
     lasts. Lines that start together are the rows of one; others may overlap."""
     found = []
     text = decoded(path.read_bytes())
-    for start, to, row in sorted({".lrc": lrc, ".srt": srt}.get(path.suffix.lower(), ass)(text), key=lambda line: line[0]):
+    if path.suffix.lower() in SCRIPTS:
+        if any(kind == "Dialogue" and SPAN.match("%s-->%s" % (row.get("start"), row.get("end"))) for kind, row in script_rows(text)): return text
+        raise ValueError("bad_lyrics: no lines with times in " + path.name)
+    for start, to, row in sorted((lrc if path.suffix.lower() == ".lrc" else srt)(text), key=lambda line: line[0]):
         start, to = round(start, 3), to and round(to, 3)
         line = found[-1] if found else None
-        # The pieces of a moving line follow each other as fast, but do not overlap.
+        # Short lines may follow each other as fast, but do not overlap.
         if not line or start - line["from"] >= TOGETHER_S or line["to"] and line["to"] <= start: found.append(line := {"from": start, "to": to, "rows": []})
         if to: line["to"] = max(line["to"], to)
         words = [] if isinstance(row, str) else [word for word in row if word[2]]

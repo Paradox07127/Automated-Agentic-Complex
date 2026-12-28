@@ -35,7 +35,7 @@ import { currentOf, RUNTIME_DOWN, useHostCharacter, useMmdBakes } from '../../fe
 import { importStageLabel, useImportState } from '../../features/character/useImportState';
 import { useLivePreview } from '../../features/character/usePreview';
 import { ImportDialog } from './ImportDialog';
-import { Lyrics } from '../../features/character/Lyrics';
+import { DanceLyrics } from '../../features/character/DanceLyrics';
 import { Inspector } from './Inspector';
 import { found, Library, notPlayable } from './Library';
 import { MediaDialog } from './MediaDialog';
@@ -370,7 +370,7 @@ export function MmdPage({ shell }: { shell: MmdShell }) {
               why={ch ? (offline ? t('page.processDown') : switching ? t('page.switching') : null) : null}
               desk={desk}
               stageError={stageError}
-              lyrics={sung?.shown && detailQ.data?.lyrics ? { lines: detailQ.data.lyrics, offsetS: (sound.value?.bgm?.offsetS ?? 0) + sung.offsetS, rate: modes.speed } : null}
+              lyrics={sung?.shown && detailQ.data?.lyrics ? { words: detailQ.data.lyrics, offsetS: (sound.value?.bgm?.offsetS ?? 0) + sung.offsetS, rate: modes.speed } : null}
               failure={failedSwitch ? { text: t('page.switchFailed', { name: failedSwitch.target.name, reason: failedSwitch.reason }), onRetry: shell.onRetry, onDismiss: shell.onDismiss } : null}
             />
             {picked && (
@@ -503,10 +503,10 @@ function DeskTimeline(p: Omit<ComponentProps<typeof Timeline>, 'desk' | 'onContr
 }
 
 /** The lyrics where the stage's preview has the dance `action`. */
-function StageLyrics({ action, ...lyrics }: Omit<ComponentProps<typeof Lyrics>, 'at'> & { action: string }) {
-  const [at, setAt] = useState<ComponentProps<typeof Lyrics>['at']>(null);
+function StageLyrics({ action, ...lyrics }: NonNullable<StageProps['lyrics']> & { action: string }) {
+  const [at, setAt] = useState<ComponentProps<typeof DanceLyrics>['at']>(null);
   useEffect(() => getBridge().avatar.preview.onPosition((p) => setAt(p && p.action === action ? { t: p.t, paused: !p.playing } : null)), [action]);
-  return <Lyrics {...lyrics} at={at} />;
+  return <DanceLyrics {...lyrics} className={styles.lyrics} at={at} />;
 }
 
 interface StageProps {
@@ -525,7 +525,7 @@ interface StageProps {
   /** Why what stands behind her does not show, as the renderer says it. */
   stageError: string | undefined;
   /** Those of `action` to show over its preview. */
-  lyrics: Omit<ComponentProps<typeof Lyrics>, 'at'> | null;
+  lyrics: Omit<ComponentProps<typeof DanceLyrics>, 'at' | 'className'> | null;
   failure: { text: string; onRetry: () => void; onDismiss: () => void } | null;
 }
 
@@ -555,11 +555,7 @@ function Stage(p: StageProps) {
           <LoadBar fraction={p.making ?? preview.progress!} />
         </div>
       )}
-      {p.action && p.lyrics && !p.why && (
-        <div className={styles.lyrics} data-theme="dark">
-          <StageLyrics action={p.action} {...p.lyrics} />
-        </div>
-      )}
+      {p.action && p.lyrics && !p.why && <StageLyrics action={p.action} {...p.lyrics} />}
       {on && !p.desk && inspect.moved && (
         <span className={styles.reset}>
           <IconBtn icon="look" label={t('character:stage.resetView')} onClick={inspect.reset} />

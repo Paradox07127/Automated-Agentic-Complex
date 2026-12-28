@@ -11,7 +11,7 @@ import { CSP, HOST, MIME_TYPES, SCHEME } from '../common/ui.ts';
 
 /** For vite's `assets/`, whose names carry their content's hash, and fonts; the pages and other files are asked again. */
 const IMMUTABLE = 'public, max-age=31536000, immutable';
-const FONTS = new Set(['ttf', 'woff', 'woff2']);
+const FONTS = new Set(['ttf', 'otf', 'ttc', 'otc', 'woff', 'woff2']);
 
 /** A request's path parts, or null when the answer is 404. */
 function partsOf(url: string): string[] | null {
@@ -49,9 +49,9 @@ export interface UiServe {
 
 /** Answers requests from `root`'s files, `art/` from `art`'s, `game-ui/` from `gameUi`'s;
  *  `characters` and `looks` give a character's picture and the PNG of one of her looks, null for none. `root` must exist, a
- *  missing `art` or `gameUi` leaves its part to `root`. Every answer carries the CSP; a page is marked. */
+ *  missing `art` or `gameUi` leaves its part to `root`. `dance-lyrics/` has the ASS files and the fonts in `danceFiles`, a folder the first dance makes. Every answer carries the CSP; a page is marked. */
 export function uiServer(root: string, art: string | null = null, characters: ((id: string, kind: ArtKind) => Promise<Buffer | null>) | null = null,
-  gameUi: string | null = null, looks: ((id: string, look: string) => Buffer | null) | null = null): UiServe {
+  gameUi: string | null = null, looks: ((id: string, look: string) => Buffer | null) | null = null, danceFiles: string | null = null): UiServe {
   const realRoot = realpathSync(root), bases: Record<string, string | null> = { art: realDir(art), 'game-ui': realDir(gameUi) };
   const marks = bases['game-ui'] !== null || existsSync(join(realRoot, 'game-ui')) ? '<html data-kit=""' : '<html';
   const mark = (html: string) => html.replace('<html', marks);
@@ -70,7 +70,8 @@ export function uiServer(root: string, art: string | null = null, characters: ((
       const picture = await characterPicture(parts);
       return picture === null ? missing() : found(MIME_TYPES[extname(parts.at(-1)!).slice(1)]!, 'no-cache', picture.length, picture as Uint8Array<ArrayBuffer>);
     }
-    const own = Object.hasOwn(bases, parts[0]!) ? bases[parts[0]!]! : null;
+    const words = parts[0] === 'dance-lyrics';
+    const own = words ? realDir(danceFiles) : Object.hasOwn(bases, parts[0]!) ? bases[parts[0]!]! : null;
     let path: string, file: FileHandle;
     try {
       path = await realpath(own === null ? join(realRoot, ...parts) : join(own, ...parts.slice(1)));
@@ -79,7 +80,7 @@ export function uiServer(root: string, art: string | null = null, characters: ((
       return missing();
     }
     const ext = extname(path).slice(1).toLowerCase(), mime = MIME_TYPES[ext];
-    if (!mime) return missing();
+    if (!mime || (words && (own === null || !(ext === 'ass' || FONTS.has(ext))))) return missing();
     const cache = (own === null && parts[0] === 'assets') || FONTS.has(ext) ? IMMUTABLE : 'no-cache';
     try {
       // A window loads many small scripts and styles together. Read each once without a stream per file.

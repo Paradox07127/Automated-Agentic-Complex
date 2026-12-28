@@ -168,6 +168,7 @@
     "stopped_one": "Stopped; {{count}} left out",
     "stopped_other": "Stopped; {{count}} left out",
     "join": "; ",
+    "lyricsFonts": ". Fonts used by the lyrics of {{titles}} weren’t found, so the app’s own font is used instead: {{fonts}}",
     "missedNames": "{{titles}}: {{reason}}"
   },
   "status": {

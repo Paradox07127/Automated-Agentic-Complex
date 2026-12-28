@@ -2,7 +2,7 @@
 // cache of its own beside every package. dance_tool.py writes it; a song already there costs no process.
 import { existsSync, readdirSync, readFileSync, statSync, utimesSync } from 'node:fs';
 import { dirname, join } from 'node:path';
-import type { LyricLine, MmdBake } from '../../../../protocol/ui-bridge/motion.mts';
+import type { DanceLyrics, LyricLine, MmdBake } from '../../../../protocol/ui-bridge/motion.mts';
 import { asObject, errorText } from '../../../../protocol/ui-bridge/values.mts';
 import { BridgeFailure } from '../common/bridge.ts';
 import { resultLine, toolFailure } from '../common/character.ts';
@@ -61,6 +61,8 @@ export class Dances {
   }
 
   private get library(): string { return dirname(this.options.catalog); }
+  /** Each file the songs are made of, once. */
+  get sources(): string { return join(this.library, 'mmd-library', 'sources'); }
 
   private async tool(args: string[], signal: AbortSignal = new AbortController().signal, progress?: (p: ImportProgress) => void): Promise<Record<string, unknown>> {
     const { last, status, stderr } = await this.options.runTool('dance_tool.py', args, progress, signal);
@@ -86,11 +88,12 @@ export class Dances {
   }
 
   /** What the desktop shows of the song `id`: its title, the second its music starts from and its lyrics, null unless they are chosen to show. */
-  async told(id: string): Promise<{ title: string; musicS: number; lyrics: { lines: LyricLine[]; offsetS: number } | null }> {
-    const { entries } = await this.list() as { entries: { id: string; title: string; bgm: { offset_s: number | null } | null; lyrics: { file: string; offset_s: number | null; shown: boolean } | null }[] };
+  async told(id: string): Promise<{ title: string; musicS: number; lyrics: (DanceLyrics & { offsetS: number }) | null }> {
+    const { entries } = await this.list() as { entries: { id: string; title: string; bgm: { offset_s: number | null } | null; lyrics: { file: string; fonts: string[]; offset_s: number | null; shown: boolean } | null }[] };
     const song = entries.find((e) => e.id === id), sung = song?.lyrics?.shown ? song.lyrics : null;
     return { title: song?.title ?? id, musicS: song?.bgm?.offset_s ?? 0,
-      lyrics: sung && { lines: JSON.parse(readFileSync(join(this.library, 'mmd-library', 'sources', sung.file), 'utf8')) as LyricLine[], offsetS: sung.offset_s ?? 0 } };
+      lyrics: sung && { offsetS: sung.offset_s ?? 0, ...(sung.file.endsWith('.ass') ? { script: sung.file, fonts: sung.fonts }
+        : { lines: JSON.parse(readFileSync(join(this.sources, sung.file), 'utf8')) as LyricLine[] }) } };
   }
 
   /** dance_tool `command` that changes the song `id`. */

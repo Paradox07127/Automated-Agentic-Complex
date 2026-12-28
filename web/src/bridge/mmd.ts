@@ -1,5 +1,5 @@
 // `mmd.*` types: the MMD library every character shares, re-exported by protocol.ts.
-import type { ImportState, LyricLine, MmdBake, MmdImportPlan, MmdMedia, MmdScan } from '../../../protocol/ui-bridge/motion.mts';
+import type { DanceLyrics, ImportState, MmdBake, MmdImportPlan, MmdMedia, MmdScan } from '../../../protocol/ui-bridge/motion.mts';
 import type { ImportedMotion, Unsubscribe } from './protocol';
 
 /** A dance in the MMD library every character shares; `failed` has dance_tool's code of why it cannot be played, by the character it failed for.
@@ -52,7 +52,7 @@ export interface MmdDetail {
   /** `bins` equal slices of the dance; each value 0–1. mouth: the largest mouth control weight in the slice; loudness: the RMS
    *  of what is heard in the slice over the loudest slice. null without a face clip / without music. */
   lanes: { bins: number; mouth: number[] | null; loudness: number[] | null };
-  lyrics: LyricLine[] | null;
+  lyrics: DanceLyrics | null;
 }
 
 /** `unknown_action`: no such dance; else why it cannot be made for her. */
