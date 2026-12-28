@@ -13,7 +13,8 @@ type Who = typeof SEATS[number];
 const CAP = 21;
 const MAX_HP = 10;
 const HAND_CAP = 15;
-/** blackjack.py SETTLE_IN_S + SETTLE_COUNT_S. */
+/** blackjack.py LAID_S, SETTLE_IN_S and SETTLE_COUNT_S. */
+const LAID_S = 1.6;
 const SETTLE_IN_S = 3;
 const SETTLE_COUNT_S = 3.9;
 
@@ -157,7 +158,7 @@ class Game {
       this.endSummary();
       const game = this.snapshot();
       changed.forEach((cb) => cb(game));
-    }, (SETTLE_IN_S + SETTLE_COUNT_S) * 1000);
+    }, (LAID_S + SETTLE_IN_S + SETTLE_COUNT_S) * 1000);
     this.events.push({ type: 'round_end' });
     const left = SEATS.filter((w) => this.sides[w].hp > 0);
     if (left.length <= 1) {
@@ -169,7 +170,7 @@ class Game {
 
   /** Seconds left of the summary; null while none is up. */
   settleLeft(): number | null {
-    return this.settledAt == null ? null : Math.max(0, SETTLE_IN_S + SETTLE_COUNT_S - (performance.now() - this.settledAt) / 1000);
+    return this.settledAt == null ? null : Math.max(0, LAID_S + SETTLE_IN_S + SETTLE_COUNT_S - (performance.now() - this.settledAt) / 1000);
   }
 
   /** The summary has had its time: the next round, or the game's result. */
@@ -199,7 +200,7 @@ class Game {
     return {
       level: 'easy', round: this.round, turn: this.turn, phase: this.phase, dealer: this.dealer,
       legal_actions: legal, max_hp: MAX_HP, hp_at_stake: hpLoss(this.round),
-      shop: null, pending: null, settle_left_s: this.settleLeft(), settle_count_s: SETTLE_COUNT_S,
+      shop: null, pending: null, settle_left_s: this.settleLeft(), settle_shown_s: SETTLE_IN_S + SETTLE_COUNT_S, settle_count_s: SETTLE_COUNT_S,
       round_winner: this.roundWinner, winner: this.winner,
       events: this.events.map((e) => ({ ...e })),
       ...this.patch,

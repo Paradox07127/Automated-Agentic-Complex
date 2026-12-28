@@ -79,38 +79,19 @@ class SeatRouteTest(unittest.TestCase):
         self.timers.made.clear()
         game = self.call("GET", "/play/blackjack")[1]["game"]
         start = self.cards()
-        self.assertEqual(len(start), 3)  # the round's start and each side's forced card
+        self.assertEqual(len(start), 2)  # the full decks, then the first cards
         self.assertEqual({row["place"] for row in start[0]["cards"]}, {"deck_her", "deck_user"})
-        # A bust also sends the table so the seat's rail changes colour.
-        def changes(game):
-            return [(e["type"], e["side"], e.get("card")) for e in game["events"] if e["type"] in ("draw", "discard", "bust")]
-
-        drawn = changes(game)
-        while game["phase"] != "game_over":
-            game = self.summary_ends() if game["phase"] == "round_over" else self.step(*next_step(game))
-            drawn += changes(game)
-        sent = self.cards()
+        while game["phase"] != "game_over" or game["settle_left_s"] is not None:
+            game = self.summary_ends() if game["settle_left_s"] is not None else self.step(*next_step(game))
+            sent = self.cards()
+            shown = sorted((row for row in sent[-1]["cards"] if row["place"].startswith("hand_")), key=lambda row: row["order"])
+            for side, place in (("user", "hand_user"), ("character", "hand_her")):
+                hand = game["sides"][side]["hand"]
+                self.assertEqual([row["order"] for row in shown if row["place"] == place], list(range(len(hand))))
+            self.assertEqual(sent[-1]["busted"], {"her": game["sides"]["character"]["busted"], "user": game["sides"]["user"]["busted"]})
         for item in sent:
             self.assertEqual(c1_files.check_message(item), [], item)
             self.assertLessEqual(len(item["cards"]), 64)
-        self.assertEqual(len(sent), len(drawn) + 2 * game["round"])
-        tables = iter(item for item in sent if {r["place"] for r in item["cards"]} != {"deck_her", "deck_user"})
-        for kind, side, card in drawn:  # each draw's table has the card at its side's place
-            state = next(tables)
-            if kind == "bust":
-                self.assertTrue(state["busted"]["her" if side == "character" else "user"])
-                continue
-            places = {row["id"]: row["place"] for row in state["cards"]}
-            if kind == "discard":
-                continue
-            if side == "character":
-                self.assertEqual(places[card["suit"][0] + str(card["rank"])], "hand_her")
-            else:
-                self.assertIn("hand_user", places.values())
-        for item in sent:  # her cards on the table are her hand in order, face up
-            her = sorted((row for row in item["cards"] if row["place"] == "hand_her"), key=lambda row: row["order"])
-            self.assertEqual([row["order"] for row in her], list(range(len(her))))
-            self.assertTrue(all(row["face"] == "up" for row in her))
         rooms = self.rooms()
         self.assertEqual((len(rooms), {k: v for k, v in rooms[-1].items() if k not in ("seq", "request_id")}),
                          (2, {"close": True}))

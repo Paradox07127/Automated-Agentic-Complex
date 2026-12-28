@@ -32,6 +32,10 @@
               "deck_user",
               "hand_her",
               "hand_user",
+              "deck_left",
+              "hand_left",
+              "deck_right",
+              "hand_right",
               "held_left",
               "held_right",
               "gone"

@@ -220,6 +220,7 @@ export interface PlayBlackjackResponse {
     user_place?: number | null;
     dealer: 'user' | 'character' | 'guest1' | 'guest2';
     legal_actions: Array<'hit' | 'stand' | 'advance'>;
+    settle_shown_s: number;
     settle_count_s: number;
     max_hp: number;
     hp_at_stake: number;

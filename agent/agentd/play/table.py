@@ -4,11 +4,11 @@ import random
 import threading
 import time
 
-from play.blackjack import ADVANCE, SETTLE_COUNT_S, SETTLE_IN_S, USER, Game, IllegalAction
+from play.blackjack import ADVANCE, LAID_S, SETTLE_COUNT_S, SETTLE_IN_S, USER, Game, IllegalAction
 from play.landlord import Landlord, Lobby
 
 LONE_TURN_S = 3.0
-SETTLE_S = SETTLE_IN_S + SETTLE_COUNT_S
+SETTLE_S = LAID_S + SETTLE_IN_S + SETTLE_COUNT_S
 AWAY_S = 600.0  # the user's turn or shop without a step of theirs
 STEPS = {"lone": Game.advance, "settle": Game.end_summary, "computers": Game.computer_step,
          "computer": Landlord.computer}

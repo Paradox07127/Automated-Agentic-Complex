@@ -233,11 +233,6 @@ class Performer:
         package = self._current()
         return package and catalog.action(package.root, action_id)
 
-    def action_times(self, action_id):
-        """(the row's pick, its whole length) in seconds, None when her package has no such row."""
-        found = self._action(action_id)
-        return found and (found[0]["event_times"]["pick"], found[1])
-
     def play_action(self, action_id, *, generation, trace_id, group):
         found = self._action(action_id)
         if found is not None:

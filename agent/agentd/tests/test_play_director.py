@@ -4,8 +4,8 @@ from collections import Counter
 
 import support  # noqa: F401
 from play import blackjack as bj
-from play.blackjack import CHARACTER
-from play.director import RAISE_HAND, TAKE_CARD, Director, beats, guest_actions, table
+from play.blackjack import CHARACTER, SUITS
+from play.director import RAISE_HAND, Director, beats, guest_actions, table
 from test_blackjack import Rigged
 from support import fetch
 
@@ -69,20 +69,52 @@ class TableTest(unittest.TestCase):
         game["history"] = [{"seat": 2, "action": "play"}]
         self.assertEqual(guest_actions(game), [RAISE_HAND])
 
-    def test_the_table_ends_each_step_as_the_game_has_it(self):
+    def _director(self, timers):
+        shown, acts = [], []
+        director = Director(lambda name, data: shown.append(data) if name == "cards" else None, lambda *a, **k: None,
+                            lambda action, trace: acts.append(action), lambda: 1, lambda: "t", lambda: False, timers)
+        return director, shown, acts
+
+    def test_every_step_lays_its_cards_at_once_so_a_quick_next_step_loses_none(self):
         played = bj.Game(Rigged([10, 5], [2]))
         played._gain_relic("user", "R24")
         played._seats[CHARACTER].stood = True
-        timers, shown = Timers(), []
-        director = Director(lambda name, data: shown.append(data["cards"]) if name == "cards" else None, lambda *a, **k: None,
-                            lambda *a: None, lambda: 1, lambda: "t", lambda: False, timers)
+        timers = Timers()
+        director, shown, _ = self._director(timers)
         director.step(played.snapshot(), lambda: True)
-        played.act(bj.HIT)  # the card R24 gains comes after the last draw, and the first deal's beats still wait
+        self.assertEqual({r["place"] for r in shown[0]["cards"]}, {"deck_her", "deck_user"})  # the deal leaves full decks
+        played.act(bj.HIT)
         director.step(played.snapshot(), lambda: True)
+        self.assertEqual(shown[-1]["cards"], table(played.snapshot())["cards"])
         timers.run()
-        self.assertEqual(shown[-1], table(played.snapshot(), len(played.snapshot()["events"]))["cards"])
-        director.step(played.snapshot() | {"events": []}, lambda: True)
-        self.assertEqual(shown[-1], table(played.snapshot(), 99)["cards"])
+        self.assertEqual(shown[-1]["cards"], table(played.snapshot())["cards"])
+
+    def test_the_hands_lie_open_until_the_summary_ends(self):
+        played = bj.Game(Rigged([10], [2]), 2)
+        director, shown, _ = self._director(Timers())
+        for _ in range(60):
+            if played.phase != "play":
+                break
+            played.act(bj.STAND) if "user" in played.choosing() else played.advance()
+        self.assertEqual(played.phase, "round_over")
+        director.step(played.snapshot(), lambda: True)
+        hands = Counter(r["place"] for r in shown[-1]["cards"] if r["place"].startswith("hand_"))
+        self.assertEqual(hands, {place: len(played.snapshot()["sides"][side]["hand"]) for side, place in
+                                 (("user", "hand_user"), ("character", "hand_her"), ("guest1", "hand_left"), ("guest2", "hand_right"))})
+        played.end_summary()
+        director.step(played.snapshot(), lambda: True)
+        self.assertFalse([r for r in shown[-1]["cards"] if r["place"].startswith("hand_")])
+
+    def test_two_cards_of_one_face_both_lie_on_the_table(self):
+        game = bj.Game(Rigged([10], [2]), 2).snapshot()
+        hers, left = game["sides"]["character"]["hand"], game["sides"]["guest1"]["hand"]
+        left[0].update(suit=hers[0]["suit"], rank=hers[0]["rank"])
+        rows = table(game)["cards"]
+        self.assertEqual(len({r["id"] for r in rows}), len(rows))
+        [second] = [r for r in rows if r["place"] == "hand_left"]
+        self.assertEqual((second["id"], second["face"]), (f"u{SUITS.index(hers[0]['suit']) * 13 + hers[0]['rank'] - 1}", "up"))
+        self.assertEqual(sum(r["place"].startswith("deck_") for r in rows),
+                         sum(len(side["deck_uids"]) for side in game["sides"].values()))
 
     def test_a_guest_s_win_is_a_loss_for_her(self):
         game = bj.Game(Rigged([10], [2]), 1).snapshot()
@@ -101,18 +133,11 @@ class TableTest(unittest.TestCase):
         second = played.snapshot()
         self.assertIn("R24", [e.get("relic") for e in second["events"]])
         users = lambda data: {row["id"] for row in data["cards"] if row["place"] in ("deck_user", "hand_user")}
-        last = max(n for n, e in enumerate(first["events"]) if e["type"] == "draw")
-        self.assertEqual(users(table(first, last)), users(table(second, 0)))
+        self.assertEqual(users(table(first)), users(table(second)))
 
-    def test_a_character_with_her_own_clip_takes_her_card_and_the_next_beat_waits_for_her_hand(self):
+    def test_she_raises_her_hand_once_when_she_draws(self):
         draw = lambda side: {"type": "draw", "side": side, "forced": True, "card": {"uid": 1, "enh": None}}
         game = {**bj.Game(Rigged([10], [2])).snapshot(), "events": [draw(CHARACTER), draw("user")]}
-        for take, act, times in (((.75, 2.05), TAKE_CARD, [.75, 2.05]), (None, RAISE_HAND, [1.0])):
-            with self.subTest(action=act):
-                timers, said, acts = Timers(), [], []
-                Director(lambda name, data: said.append(name), lambda *a, **k: None, lambda action, trace: acts.append(action),
-                         lambda: 1, lambda: "t", lambda: False, timers, take=lambda: take).step(game, lambda: True)
-                self.assertEqual((acts, [t.interval for t in timers.made]), ([act], times))
-                self.assertEqual(said.count("cards"), 0 if take else 1, "the card leaves her deck under her hand")
-                timers.run()
-                self.assertEqual(said.count("cards"), 2)
+        director, _, acts = self._director(Timers())
+        director.step(game, lambda: True)
+        self.assertEqual(acts, [RAISE_HAND])

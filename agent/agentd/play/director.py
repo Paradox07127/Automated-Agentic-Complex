@@ -1,89 +1,59 @@
 import threading
 
-from play.blackjack import CHARACTER, USER
+from play.blackjack import CHARACTER, SUITS, USER
 
 BEAT = 1.0  # seconds between the beats of one step
+DEAL_S = 0.4  # a new round's decks lie this long before its first cards leave them
 HOLD_S, FADE_S = 2.0, 0.2
 GAZE_S = {"user": 2.0, "own_hand": 1.5, "room_point": 1.2}
 # Metres from her root along her right, up and ahead: the tops of the decks in the room package's cards.json.
-DECK = [0.69, 0.97, 1.2]
+DECK = [0.27, 0.97, 0.76]
 USER_CARD = [-0.702, 0.97, 2.85]
 ASIDE = [0.8, 1.2, 0.6]
 # From her corner at Dou Dizhu: the middle of the table, the other player's face.
 MIDDLE, PARTNER = [0.11, 0.95, 1.13], [1.24, 1.15, 1.24]
 USER_LOOK, OWN_HAND = {"kind": "user"}, {"kind": "own_hand"}
 RAISE_HAND = "playcard_raise_hand"
-TAKE_CARD = "playcard_deal_self"  # only in the package of a character who has it
-ACTIONS = (RAISE_HAND, TAKE_CARD)
-BACKS = 64
-CARD_EVENTS = ("round_start", "draw", "discard", "bust", "round_end")
+ACTIONS = (RAISE_HAND,)
+ROWS = 64  # the cards one message holds, and the back cards there are
+# Each side's deck and hand on the table. The opponents' cards lie face up; the user's are with the user.
+PLACES = {CHARACTER: ("deck_her", "hand_her"), "guest1": ("deck_left", "hand_left"),
+          "guest2": ("deck_right", "hand_right"), USER: ("deck_user", "hand_user")}
 
 
 def _at(point):
     return {"kind": "room_point", "point": list(point)}
 
 
-def _busted(game, n, side):
-    events = game["events"]
-    busted = game["sides"][side]["busted"] and not any(
-        e["type"] == "round_start" or e["type"] == "bust" and e.get("side") == side for e in events)
-    for e in events[:n + 1]:
-        if e["type"] == "bust" and e.get("side") == side:
-            busted = True
-        elif e["type"] in ("round_start", "round_end"):
-            busted = False
-    return busted
-
-
-def table(game, n):
-    events, later = game["events"][:n + 1], game["events"][n + 1:]
-    back = any(e["type"] == "round_end" for e in events)
-    seats = []
-    for side in (CHARACTER, USER):
-        state = game["sides"][side]
-        hand, gone = list(state["hand"]), list(state["discards"])
-        pile = [{"uid": uid, "enh": enh} for uid, enh in zip(state["deck_uids"], state["deck_backs"])]
-        for e in reversed(later):
-            if e.get("side") != side:
-                continue
-            if e["type"] == "draw" and hand:
-                hand.pop()
-                pile.append(e["card"])
-            elif e["type"] == "discard":
-                hand.insert(e["at"], e["card"])
-                gone = [c for c in gone if c["uid"] != e["card"]["uid"]]
-            elif e["type"] == "relic":
-                gained = {fx["value"]["uid"] for fx in e["effects"] if fx["type"] == "gain"}
-                pile = [c for c in pile if c["uid"] not in gained]
-        seats.append((side, hand, pile, gone))
-    uids = sorted(c["uid"] for _, hand, pile, gone in seats for c in hand + pile + gone)
-    ids = {uid: f"u{k}" for k, uid in enumerate(uids)}
-    rows = []
-    places = (("deck_her", "hand_her"), ("deck_user", "hand_user"))
-    for (side, hand, pile, gone), (deck_place, hand_place) in zip(seats, places):
-        deck = [(ids[c["uid"]], c["enh"]) for c in pile]
-        gone_ids = [(ids[c["uid"]], c["enh"]) for c in gone]
-        if side == CHARACTER:
-            faces, held = [], []
-            for c in hand:
+def table(game, dealt=True):
+    """The cards on the table as game has them; dealt False: with every hand still on its deck."""
+    sides = [(*places, game["sides"][side]) for side, places in PLACES.items() if side in game["sides"]]
+    backs = {uid: k for k, uid in enumerate(sorted(c["uid"] for *_, side in sides for c in side["deck"]))}
+    rows, piles, mine, faces = [], [], [], set()
+    for deck, place, side in sides:
+        pile = list(zip(side["deck_uids"], side["deck_backs"]))
+        for k, c in enumerate(side["hand"]):
+            if not dealt:
+                pile.append((c["uid"], c["enh"]))
+            elif place == "hand_user":
+                mine.append((c["uid"], c["enh"], place, k))
+            else:
                 ident = c["suit"][0] + str(c["rank"])
-                (held if ident in {f for f, _ in faces} else faces).append((ident, c))
-            gone_ids += [(ids[c["uid"]], c["enh"]) for _, c in held]
-            shown = [(ident, c["enh"]) for ident, c in faces]
-        else:
-            shown = [(ids[c["uid"]], c["enh"]) for c in hand]
-        if back:
-            deck += (shown if side == CHARACTER else shown[::-1]) + gone_ids
-        else:
-            rows += [{"id": ident, "face": "up" if side == CHARACTER else "down", "place": hand_place, "order": k,
-                      "enh": enh} for k, (ident, enh) in enumerate(shown)]
-            rows += [{"id": ident, "face": "down", "place": "gone", "order": k, "enh": enh}
-                     for k, (ident, enh) in enumerate(gone_ids)]
-        rows += [{"id": ident, "face": "down", "place": deck_place, "order": k, "enh": enh}
-                 for k, (ident, enh) in enumerate(deck)]
-    rows = [row for row in rows if not row["id"].startswith("u") or int(row["id"][1:]) < BACKS]
-    return {"cards": rows[:BACKS],
-            "busted": {"her": _busted(game, n, CHARACTER), "user": _busted(game, n, USER)}}
+                if ident in faces:  # the second card of a face is the back card with its number
+                    number = SUITS.index(c["suit"]) * 13 + c["rank"] - 1
+                    ident = f"u{number}"
+                    for uid in [uid for uid, back in backs.items() if back == number]:
+                        backs[uid] = backs[c["uid"]]
+                    backs[c["uid"]] = number
+                if ident not in faces:
+                    faces.add(ident)
+                    rows.append({"id": ident, "face": "up", "place": place, "order": k, "enh": c["enh"]})
+        piles += [(uid, enh, deck, k) for k, (uid, enh) in enumerate(pile)]
+        piles += [(c["uid"], c["enh"], "gone", k) for k, c in enumerate(side["discards"])]
+    rows += [{"id": f"u{backs[uid]}", "face": "down", "place": place, "order": k, "enh": enh}
+             for uid, enh, place, k in mine + piles if backs[uid] < ROWS]
+    return {"cards": rows[:ROWS],
+            "busted": {name: dealt and game["sides"][side]["busted"] for name, side in (("her", CHARACTER), ("user", USER))}}
 
 
 def guest_actions(game):
@@ -124,48 +94,45 @@ def _landlord_step(game):
     return {"type": "landlord_" + (last["action"] if last else "deal")}, beat, cards
 
 
-def beats(event, game, takes=False):
-    """(expression, gaze, action) of each beat of event; takes: she takes the card she draws from her deck herself."""
+def beats(event, game):
+    """(expression, gaze) of each beat of event."""
     kind, side = event["type"], event.get("side")
     mine = side == CHARACTER
     if kind == "game_start":
-        return [("happy", USER_LOOK, None)]
+        return [("happy", USER_LOOK)]
     if kind == "round_start":
-        return [("relaxed", USER_LOOK, None), (None, _at(DECK), None)]
+        return [("relaxed", USER_LOOK), (None, _at(DECK))]
     if kind == "draw":
         if mine:
-            return [(None if event["forced"] else "think", OWN_HAND, TAKE_CARD if takes else RAISE_HAND)]
-        return [(None if event["forced"] else "puzzled", _at(USER_CARD), None)]
+            return [(None if event["forced"] else "think", OWN_HAND)]
+        return [(None if event["forced"] else "puzzled", _at(USER_CARD))]
     if kind == "stand":
-        return [("confident", USER_LOOK, RAISE_HAND)] if mine else []
+        return [("confident", USER_LOOK)] if mine else []
     if kind == "bust":
-        return [("surprised", None, None), ("sad", OWN_HAND, None)] if mine else [("laugh", USER_LOOK, None)]
+        return [("surprised", None), ("sad", OWN_HAND)] if mine else [("laugh", USER_LOOK)]
     if kind == "discard":
-        return [(None, None, None)]
+        return [(None, None)]
     if kind == "twenty_one":
-        return [("confident", USER_LOOK, None)]
+        return [("confident", USER_LOOK)]
     if kind == "round_end":
         if event["winner"] == CHARACTER:
-            return [("happy", USER_LOOK, None)]
+            return [("happy", USER_LOOK)]
         if event["winner"]:
-            return [("sad" if game["sides"][CHARACTER]["busted"] else "smug", _at(ASIDE), None)]
-        return [("puzzled", None, None)]
+            return [("sad" if game["sides"][CHARACTER]["busted"] else "smug", _at(ASIDE))]
+        return [("puzzled", None)]
     if kind == "game_end":
         return [("happy" if event["winner"] == CHARACTER else "sad" if event["winner"] else "puzzled",
-                 USER_LOOK, None)]
+                 USER_LOOK)]
     return []
 
 
 class Director:
-    def __init__(self, publish, trace, perform, generation, new_trace, dancing, timer=threading.Timer, take=lambda: None):
-        """take(): (seconds until her hand is on the card, seconds in all) of her TAKE_CARD, None without one."""
-        self._take = take
+    def __init__(self, publish, trace, perform, generation, new_trace, dancing, timer=threading.Timer):
         self._publish, self._trace, self._perform = publish, trace, perform
         self._generation, self._new_trace, self._dancing, self._timer = generation, new_trace, dancing, timer
         self._lock = threading.Lock()
         self._step = 0
         self._timers = []
-        self._shown = None  # the last cards published
 
     def step(self, game, body):
         with self._lock:
@@ -177,24 +144,22 @@ class Director:
         if game and game.get("mode") == "landlord":
             self._later(step, *_landlord_step(game), self._new_trace(), body)
             return
-        take = self._take() if game and body() else None
+        events = game["events"] if game else []
         planned, at = [], 0.0  # [(seconds from now, event, beat, cards)]
-        for n, event in enumerate((game or {}).get("events", [])):
+        if game and "sides" in game:
+            # The numbers on the page change at once, so the cards do too: no later step can cut one short.
+            laid = {"type": "table"}
+            if any(e["type"] == "round_start" for e in events):
+                planned.append((0.0, laid, (None, None, None), table(game, dealt=False)))
+                at = DEAL_S
+            acts = any(e.get("side") == CHARACTER and e["type"] in ("draw", "stand") for e in events)
+            planned.append((at, laid, (None, None, RAISE_HAND if acts else None), table(game)))
+        for event in events:
             if event.get("side") not in (None, USER, CHARACTER):
                 continue  # Extra seats have their own HUD. Their hand never moves the seated character.
-            for k, beat in enumerate(beats(event, game, take is not None)):
-                cards = table(game, n) if k == 0 and event["type"] in CARD_EVENTS else None
-                if beat[2] == TAKE_CARD:
-                    planned += [(at, event, beat, None), (at + take[0], event, (None, None, None), cards)]
-                    at += take[1]
-                else:
-                    planned.append((at, event, beat, cards))
-                    at += BEAT
-        if game and game["phase"] == "play":
-            # A beat this step cut short, or a blessing after the last card event, leaves the table behind the game.
-            cards = table(game, len(game["events"]))
-            if cards != next((c for *_, c in reversed(planned) if c is not None), self._shown):
-                planned.append((at, {"type": "table"}, (None, None, None), cards))
+            for tag, gaze in beats(event, game):
+                planned.append((at, event, (tag, gaze, None), None))
+                at += BEAT
         trace_id = self._new_trace()
         for at, event, beat, cards in planned:
             if at == 0:
@@ -231,10 +196,10 @@ class Director:
         if action is not None and body():
             self._perform(action, trace_id)
         if cards is not None:
-            self._shown = cards
             self._publish("cards", {**cards, "turn_generation": generation, "trace_id": trace_id})
             places = [row["place"] for row in cards["cards"]]
             self._trace("table.cards", trace_id, attrs={
                 "event": label, "her": [row["id"] for row in cards["cards"] if row["place"] == "hand_her"],
-                "user": places.count("hand_user"), "deck": places.count("deck_her") + places.count("deck_user"),
+                "guests": places.count("hand_left") + places.count("hand_right"), "user": places.count("hand_user"),
+                "deck": sum(place.startswith("deck_") for place in places),
                 "gone": places.count("gone")})

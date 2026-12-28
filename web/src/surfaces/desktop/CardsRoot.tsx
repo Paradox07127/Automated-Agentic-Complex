@@ -132,6 +132,18 @@ export function CardsRoot() {
   return <TwentyOne {...display} {...table} game={game} />;
 }
 
+/** Whether the settled cards still lie open on the table: until `settle_shown_s` before the summary ends. */
+function useLaying(game: WireGame | null): boolean {
+  const wait = game?.settle_left_s == null ? 0 : Math.max(0, game.settle_left_s - game.settle_shown_s);
+  const [opened, setOpened] = useState<WireGame | null>(null);
+  useEffect(() => {
+    if (!wait) return;
+    const timer = setTimeout(() => setOpened(game), wait * 1000);
+    return () => clearTimeout(timer);
+  }, [game, wait]);
+  return wait > 0 && opened !== game;
+}
+
 function TwentyOne({ faces, missing, position, game, read, failure, helps, stale, busy, press, shop, retry, leave, run }:
   Omit<ReturnType<typeof useTable>, 'game'> & ReturnType<typeof useCardArt> & { game: WireGame | null; position: CSSProperties | undefined }) {
   const { t } = useTranslation(['play', 'common']);
@@ -140,6 +152,7 @@ function TwentyOne({ faces, missing, position, game, read, failure, helps, stale
   const settleLeft = useCountdown(game?.settle_left_s == null ? null : Math.ceil(game.settle_left_s));
   const [info, setInfo] = useState<{ who: Who; tab?: Tab | undefined } | null>(null);
   const [asking, setAsking] = useState(false);
+  const laying = useLaying(game);
   const v = tableView(game);
   // A game still being played is lost by leaving, so 离场 asks first.
   const leaving = asking && v.leave;
@@ -151,8 +164,8 @@ function TwentyOne({ faces, missing, position, game, read, failure, helps, stale
   const shelf = user?.ready ? null : game?.shop;
   // agentd ends the last round's summary; then the game's result shows.
   const final = v.phase === 'over' && game?.settle_left_s == null;
-  // The summary has the table to itself, as in the game.
-  const settling = v.phase === 'round' || (v.phase === 'over' && !final);
+  // The summary has the table to itself, as in the game, once the round's last cards have lain open.
+  const settling = !laying && (v.phase === 'round' || (v.phase === 'over' && !final));
   // The details must not cover a new phase or choice.
   useEffect(() => setInfo(null), [v.phase, v.pending != null, final]);
   const count = game?.settle_count_s ?? null;
@@ -163,7 +176,7 @@ function TwentyOne({ faces, missing, position, game, read, failure, helps, stale
     <div ref={ref} className={styles.root} style={BACKDROP_STYLE} data-surface-root="cards" data-theme="dark" data-phase={v.phase} data-status={v.status} data-art={missing ? 'missing' : undefined}>
       {!shelf && !final && !settling && (
         <section className={styles.hud} aria-label={t('aria.table')} style={position} inert={covered || undefined}>
-          <TwentyOneTable view={v} game={game} seats={seats} faces={faces} missing={missing} busy={busy} read={read} failure={failure}
+          <TwentyOneTable view={laying ? { ...v, main: null } : v} game={game} seats={seats} faces={faces} missing={missing} busy={busy} read={read} failure={failure}
             retry={failure && stale ? (helps ? retry : null) : undefined} onKey={press} onLeave={() => setAsking(true)} onInfo={(who) => setInfo({ who })} />
         </section>
       )}

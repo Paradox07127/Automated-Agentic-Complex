@@ -59,6 +59,9 @@
                 ]
               }
             },
+            "settle_shown_s": {
+              "type": "number"
+            },
             "settle_count_s": {
               "type": "number"
             },
@@ -479,6 +482,7 @@
             "phase",
             "dealer",
             "legal_actions",
+            "settle_shown_s",
             "settle_count_s",
             "max_hp",
             "hp_at_stake",
@@ -510,6 +514,7 @@
         "legal_actions": [
           "advance"
         ],
+        "settle_shown_s": 6.9,
         "settle_count_s": 3.9,
         "max_hp": 10,
         "hp_at_stake": 1,

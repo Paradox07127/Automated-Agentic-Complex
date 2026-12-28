@@ -18,7 +18,8 @@ UNIT_HOLD_S = (0.3, 10)
 UNIT_TTL_S = (0.5, 30)
 TTL_S = (0.5, 120)
 BACK_ID = re.compile(r"u(?:[0-9]|[1-5][0-9]|6[0-3])")
-BACK_PLACES = ("deck_user", "hand_user")  # places only back cards take; hand_her takes only faces
+BACK_PLACES = ("deck_user", "hand_user")  # places only back cards take
+OPEN_HANDS = ("hand_her", "hand_left", "hand_right")  # every card in them lies face up
 
 
 def _clip(m):
@@ -103,8 +104,9 @@ def _cards(m):
     problems, listed = [], set()
     for n, card in enumerate(m["cards"]):
         back = BACK_ID.fullmatch(card["id"]) is not None
-        if card["place"] in BACK_PLACES and not back or card["place"] == "hand_her" and back:
-            problems.append(f"cards[{n}]: only faces go to hand_her, only back cards to {' and '.join(BACK_PLACES)}")
+        if card["place"] in BACK_PLACES and not back or card["place"] in OPEN_HANDS and card["face"] != "up":
+            problems.append(f"cards[{n}]: only face-up cards go to {' and '.join(OPEN_HANDS)}, only back cards to "
+                            f"{' and '.join(BACK_PLACES)}")
         if card["id"] in listed:
             problems.append(f"cards[{n}]: {card['id']} is listed twice")
         listed.add(card["id"])

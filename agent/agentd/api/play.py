@@ -6,7 +6,7 @@ from brain.persona import cue
 from play import relics, shop
 from play.blackjack import Game, IllegalAction
 from play.landlord import Landlord, Lobby
-from play.director import ACTIONS, TAKE_CARD, Director, guest_actions
+from play.director import ACTIONS, Director, guest_actions
 from play.seat import Seat
 from play.table import NoGame, Table
 from traces.trace_store import new_trace_id
@@ -93,8 +93,7 @@ def director(server, timer=threading.Timer):
 
     if getattr(server, "card_director", None) is None:
         server.card_director = Director(publish, server._trace, lambda action, trace_id: _perform(server, action, trace_id),
-                                        lambda: server.turn_generation, new_trace_id, server.spatial.dancing, timer,
-                                        take=lambda: server.motion and server.motion.action_times(TAKE_CARD))
+                                        lambda: server.turn_generation, new_trace_id, server.spatial.dancing, timer)
     return server.card_director
 
 
@@ -126,7 +125,7 @@ def _stepped(server, body, cause, rev):
             event["guest_actions"] = actions
         server.feed.publish("blackjack", event)
     _direct(server, body["game"])
-    if body["game"]["phase"] == "game_over":
+    if body["game"]["phase"] == "game_over" and body["game"].get("settle_left_s") is None:
         seat(server).close_table("game_end")
 
 

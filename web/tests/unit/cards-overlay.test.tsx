@@ -14,7 +14,7 @@ const side: WireSide = {
 };
 const game = (o: Partial<WireGame> = {}): WireGame => ({
   level: 'easy', round: 2, turn: 3, phase: 'play', dealer: 'user', legal_actions: ['hit', 'stand'], max_hp: 10,
-  hp_at_stake: 2, sides: { user: side, character: side }, round_winner: null, winner: null, events: [], shop: null, pending: null, settle_left_s: null, settle_count_s: 3.9, ...o,
+  hp_at_stake: 2, sides: { user: side, character: side }, round_winner: null, winner: null, events: [], shop: null, pending: null, settle_left_s: null, settle_shown_s: 6.9, settle_count_s: 3.9, ...o,
 });
 const shopGame = (o: Partial<WireGame> = {}) => game({
   phase: 'shop', legal_actions: [],
@@ -162,6 +162,16 @@ describe('CardsRoot', () => {
     await press('停牌');
     expect(posted()).toEqual([['act', { action: 'stand' }]]);
     expect(screen.getByRole('status').textContent).toContain('本轮你获胜，角色扣除 2 萝卜点。');
+  });
+
+  it('leaves the settled cards open on the table before the summary covers them', async () => {
+    const over: Partial<WireGame> = { phase: 'game_over', legal_actions: [], round_winner: 'user', winner: 'user' };
+    const { answer, feed } = await mount(game({ ...over, settle_left_s: 7.4 }));
+    expect(screen.queryByRole('region', { name: '2轮点数小结' })).toBeNull();
+    expect(screen.queryByRole('button', { name: '再来一局' })).toBeNull();
+    answer.table = game({ ...over, settle_left_s: 6.9 });
+    await feed();
+    expect(screen.getByRole('region', { name: '2轮点数小结' })).toBeTruthy();
   });
 
   it('says why a refused step failed and shows the table as agentd has it now', async () => {

@@ -13,6 +13,7 @@ FORCED_DRAWS = 1  # the game's count is the server's; one is ours
 TURN_LIMIT = 15  # turns in a round before it settles as it stands; the game's count is the server's
 # The game's settle panel: START_SETTLE_ANI_TIME, rows, HP, SETTLE_ANI_WAIT_TIME; FINISH_RANK_PHASE_WAIT_TIME.
 SETTLE_IN_S, SETTLE_COUNT_S = 3.0, 3.9
+LAID_S = 1.6  # the settled cards lie open this long before the panel covers the table
 GOLD_CARD = 5
 _HANDLERS = {trigger: {relic: on[trigger] for relic, on in relics.HANDLERS.items() if trigger in on}
              for trigger in {trigger for on in relics.HANDLERS.values() for trigger in on}}
@@ -215,6 +216,7 @@ class Game:
             "phase": self.phase,
             "dealer": self.dealer,
             "legal_actions": legal,
+            "settle_shown_s": SETTLE_IN_S + SETTLE_COUNT_S,
             "settle_count_s": SETTLE_COUNT_S,
             "max_hp": MAX_HP,
             "hp_at_stake": _settle_row(self.round)[1],
