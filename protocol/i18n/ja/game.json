@@ -31,7 +31,12 @@
     "sad": "悲しい",
     "surprised": "驚き",
     "sleepy": "眠い",
-    "low": "落ち込み"
+    "low": "落ち込み",
+    "down": "沈みぎみ",
+    "pleased": "ごきげん",
+    "delighted": "大喜び",
+    "lively": "ノリノリ",
+    "lazy": "のんびり"
   },
   "news": {
     "unreadOf": "{{index}}\u00a0/\u00a0{{total}} 未読",

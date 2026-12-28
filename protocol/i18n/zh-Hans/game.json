@@ -31,7 +31,12 @@
     "sad": "难过",
     "surprised": "惊讶",
     "sleepy": "困倦",
-    "low": "低落"
+    "low": "低落",
+    "down": "有点低落",
+    "pleased": "心情不错",
+    "delighted": "很开心",
+    "lively": "来劲",
+    "lazy": "懒洋洋"
   },
   "news": {
     "unreadOf": "{{index}}\u00a0/\u00a0{{total}} 未读",

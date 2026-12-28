@@ -85,12 +85,26 @@
   font: var(--ef-fw-medium) var(--ef-fs-body) / 1.4 var(--ef-font-ui);
 }
 
-/* Her state: what she does and her mood. */
+/* Her state: what she does and her mood, on two lines when one is too narrow. The rule before a line's first part is cut off. */
 .nowS {
+  --rule: 28px;
+  display: flex;
+  flex-wrap: wrap;
+  column-gap: var(--rule);
   max-width: 272px;
   overflow: hidden;
   color: var(--ef-g-watch-ink);
   font: var(--ef-fw-semibold) var(--ef-fs-title-1) / 1.4 var(--ef-font-ui);
-  text-overflow: ellipsis;
-  white-space: nowrap;
+}
+
+.nowS > span {
+  position: relative;
+}
+
+.nowS > span::before {
+  position: absolute;
+  right: 100%;
+  width: var(--rule);
+  content: '│';
+  text-align: center;
 }

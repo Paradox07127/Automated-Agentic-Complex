@@ -290,7 +290,7 @@ export const routes: MockRoute[] = [
   {
     method: 'GET',
     path: '/diag/state',
-    handler: () => (hashQuery().get('state') === 'error' ? OFFLINE : ok(DIAG_STATE)),
+    handler: () => (hashQuery().get('state') === 'error' ? OFFLINE : ok({ ...DIAG_STATE, body: { ...DIAG_STATE.body, mood: hashQuery().get('mood') ?? DIAG_STATE.body.mood } })),
   },
   {
     method: 'GET',

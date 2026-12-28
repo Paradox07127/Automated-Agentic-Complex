@@ -282,7 +282,7 @@ export function HomePage() {
   const { app, acting: body, mood } = nowQ.data ?? {};
   const acting = !canRender ? null : hidden ? t('status.process.hidden') : body;
   const doing = [app ? t('page.currentApp', { app: unhidden(app) }) : null, acting].filter(Boolean).join(' │ ');
-  const herNow = [acting, mood ? t('page.mood', { mood: moodWord(mood as MoodKey) }) : null].filter(Boolean).join(' │ ') || null;
+  const herNow = [acting, mood ? (mood === 'pleased' ? t('page.moodPleased') : t('page.mood', { mood: moodWord(mood as MoodKey) })) : null].filter((x) => x != null);
   const card = useMemo(
     () =>
       character && (

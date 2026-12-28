@@ -4,7 +4,7 @@ import styles from './MoodMark.module.css';
 import mark from '../../../ui/game/StatusMark.module.css';
 
 /** Her face at the top of the status column (MoodMark): her state first, else her body's activity and mood. */
-export type MoodKey = 'thinking' | 'busy' | 'asleep' | 'normal' | 'happy' | 'sad' | 'surprised' | 'sleepy' | 'low';
+export type MoodKey = 'thinking' | 'busy' | 'asleep' | 'low' | 'down' | 'normal' | 'pleased' | 'happy' | 'delighted' | 'lively' | 'lazy' | 'sad' | 'surprised' | 'sleepy';
 
 /** 每种表情的一个词 */
 const MOOD_KEY = {
@@ -17,6 +17,11 @@ const MOOD_KEY = {
   surprised: 'game:mood.surprised',
   sleepy: 'game:mood.sleepy',
   low: 'game:mood.low',
+  down: 'game:mood.down',
+  pleased: 'game:mood.pleased',
+  delighted: 'game:mood.delighted',
+  lively: 'game:mood.lively',
+  lazy: 'game:mood.lazy',
 } as const satisfies Record<MoodKey, string>;
 /** The mood's word in the current display language. */
 export const moodWord = (mood: MoodKey) => i18next.t(MOOD_KEY[mood]);
@@ -94,6 +99,37 @@ const FACE: Record<MoodKey, ReactNode> = {
       <path d="M8.5 11l4 1M23.5 11l-4 1" />
       <path d="M9.5 16q1.5 1 3 0M19.5 16q1.5 1 3 0" />
       <path d="M12.5 22.5q1.75-1 3.5 0t3.5 0" />
+    </>
+  ),
+  down: (
+    <>
+      {dots}
+      <path d="M12.5 22.5q3.5-2 7 0" />
+    </>
+  ),
+  pleased: (
+    <>
+      <path d="M8.5 14q2.5 2.4 5 0M18.5 14q2.5 2.4 5 0" />
+      <path d="M12 20.5q4 2.8 8 0" />
+      <path data-tint="" d="M7 18.5h2.5M22.5 18.5h2.5" strokeWidth="1.5" />
+    </>
+  ),
+  delighted: (
+    <>
+      <path d="M8.5 14.5q2.5-3.6 5 0M18.5 14.5q2.5-3.6 5 0" />
+      <path d="M10.5 18.5h11q-1 6-5.5 6t-5.5-6z" />
+    </>
+  ),
+  lively: (
+    <>
+      <path data-tint="" d="M11 11v6M8 14h6M21 11v6M18 14h6" strokeWidth="1.5" />
+      <path d="M10.5 20q5.5 5 11 0" />
+    </>
+  ),
+  lazy: (
+    <>
+      <path d="M8.5 14h5M18.5 14h5" />
+      <path d="M13.5 21.5l5 -1" />
     </>
   ),
 };

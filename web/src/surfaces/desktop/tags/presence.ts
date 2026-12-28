@@ -76,7 +76,9 @@ export const nextPresence = (last: DesktopPresence | null, pushed: DesktopPresen
   pushed.offline ? { ...last, offline: true } : pushed;
 
 /** `role.body.mood` values that have a face of their own. */
-const BODY_MOODS: ReadonlySet<string> = new Set(['normal', 'happy', 'sad', 'surprised', 'sleepy', 'low']);
+const BODY_MOODS: ReadonlySet<string> = new Set([
+  'low', 'down', 'normal', 'pleased', 'happy', 'delighted', 'lively', 'lazy', 'sad', 'surprised', 'sleepy',
+]);
 
 /** What waits on the user or is unseen, in the order the column takes them; offline stands alone. */
 type PrimaryKind = 'offline' | 'waiting' | 'error' | 'reminder' | 'unread';

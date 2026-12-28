@@ -12,8 +12,9 @@ MANNERS = {"think": "ponder", "uncertain": "ponder", "acknowledge": "ok", "offer
 TABLE = {"happy": "happy", "think": "ponder", "puzzled": "what", "confident": "bet", "surprised": "surprised", "sad": "sad",
          "laugh": "dazzled", "smug": "grin"}  # by the tag of her face at the card table
 RUN = {"thinking": "think", "running_tool": "work", "done": "good", "error": "sulky"}
-MOODS = {"happy": "happy", "low": "sigh"}
 FIRST_FOR = 3.0  # seconds a change of her mood leaves the bubble to her first face
+MOODS = {"low": "sad", "down": "sigh", "pleased": "proud", "happy": "happy", "delighted": "cheer"}
+SHOTS = ("react", "yawn", "fidget")  # they carry a mood of their own for a moment, not hers
 
 
 class MoodBubble:
@@ -50,6 +51,8 @@ class MoodBubble:
         """value: desktop_presence.snapshot's, each time it changed."""
         role = value["role"]
         state, mood, waiting = role["state"], role["body"]["mood"], value["pending"]["waiting"]
+        if self._seen is not None and role["body"]["activity"] in SHOTS:
+            mood = self._seen[1]
         due = {row["id"] for row in value["pending"]["reminders"] if row["state"] == "due"}
         before, self._seen = self._seen, (state, mood, waiting, due)
         if before is None:
@@ -74,4 +77,4 @@ class MoodBubble:
         elif waiting > before[2]:
             self.show("look")
         elif mood != before[1] and self._clock() - self._first_at >= FIRST_FOR:
-            self.show(MOODS.get(mood))
+            self.show(MOODS.get(mood, "grin" if before[1] in ("low", "down") else None))

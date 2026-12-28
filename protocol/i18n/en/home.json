@@ -13,6 +13,7 @@
     },
     "currentApp": "App: {{app}}",
     "mood": "Mood: {{mood}}",
+    "moodPleased": "Mood: Pleased",
     "show": "Show",
     "quit": {
       "confirm": "Quit",

@@ -8,8 +8,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from character.mood_bubble import MoodBubble  # noqa: E402
 
 
-def presence(state="idle", run_id=None, mood="normal", waiting=0, reminders=()):
-    return {"role": {"state": state, "run_id": run_id, "body": {"mood": mood}}, "pending": {
+def presence(state="idle", run_id=None, mood="normal", waiting=0, reminders=(), activity="relax"):
+    return {"role": {"state": state, "run_id": run_id, "body": {"activity": activity, "mood": mood}}, "pending": {
         "waiting": waiting, "reminders": [{"id": name, "state": at} for name, at in reminders]}}
 
 
@@ -41,11 +41,25 @@ class MoodBubbleTests(unittest.TestCase):
         self.assertEqual(self.faces(presence("thinking", "r2")), [("think", True)])
         self.assertEqual(self.faces(presence("done", "r2")), [(None, False)], "an answer without work is no feat")
 
-    def test_a_new_question_and_a_changed_mood_show(self):
+    def test_a_new_question_shows(self):
         self.faces(presence())
         self.assertEqual(self.faces(presence(waiting=1)), [("look", False)])
         self.assertEqual(self.faces(presence()), [], "an answered one is no news")
-        self.assertEqual(self.faces(presence(mood="low"), presence(mood="normal")), [("sigh", False)])
+
+    def test_her_mood_shows_once_as_it_gets_better_or_worse_and_not_as_only_her_vigour_changes(self):
+        self.faces(presence())
+        steps = [("lively", None), ("normal", None), ("lazy", None), ("down", "sigh"), ("low", "sad"), ("low", None), ("down", "sigh"),
+                 ("normal", "grin"), ("pleased", "proud"), ("happy", "happy"), ("delighted", "cheer"), ("happy", "happy"),
+                 ("normal", None), ("low", "sad"), ("lazy", "grin"), ("down", "sigh"), ("lively", "grin")]
+        for mood, face in steps:
+            with self.subTest(mood=mood):
+                self.assertEqual(self.faces(presence(mood=mood)), [(face, False)] if face else [])
+
+    def test_a_yawn_or_a_fidget_does_not_show_her_mood_again(self):
+        self.faces(presence(), presence(mood="low"))
+        for activity, mood in (("fidget", "normal"), ("yawn", "sleepy"), ("react", "sad")):
+            self.assertEqual(self.faces(presence(activity=activity, mood=mood), presence(mood="low")), [], activity)
+        self.assertEqual(self.faces(presence(activity="react", mood="happy"), presence(mood="pleased")), [("proud", False)])
 
     def test_a_mood_that_a_touch_brings_does_not_take_the_place_of_her_first_face(self):
         now = [0.0]

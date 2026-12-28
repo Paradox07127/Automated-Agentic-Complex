@@ -61,6 +61,7 @@ When her mood or what she is doing changes, a small bubble with a face pops up o
 - As she speaks, it shows the mood of what she says, together with the look on her face.
 - It pops up once when she starts thinking, starts working, finishes, or fails. The thinking bubble stays until she is done thinking.
 - It pops up when she has a thought of her own, when something new waits for you, or when a reminder is due.
+- It pops up once when her mood gets better or worse, and when she gets over a low mood. It does not when she only goes between calm, lively and lazy.
 - When you play cards with her, it follows the game.
 
 The Mood Bubble is only for you to see: it takes no clicks and never blocks the mouse. It does not appear while she is hidden, dancing or following a video live, or when there is no room over her head.
@@ -68,6 +69,8 @@ The Mood Bubble is only for you to see: it takes no clicks and never blocks the 
 ## The icons beside her
 
 At the top is her face: her mood, or what she is doing. Hold the mouse over it to read what she is doing, whether Do Not Disturb or mute is on, the minutes left in a focus session, the step her task has reached, the background tasks and the GPU load. When there is a task, click her face to open Tasks. The icons below it are of two kinds: what waits for you, and what she is listening to or watching.
+
+She has eight moods: low, a bit low, calm, pleased, happy, delighted, lively and lazy. Each has a face of its own; hold the mouse over it to read which one it is. The disc on Home says it too.
 
 ### Waiting for you
 

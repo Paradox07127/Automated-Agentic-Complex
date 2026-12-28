@@ -32,7 +32,12 @@
     "sad": "Sad",
     "surprised": "Surprised",
     "sleepy": "Sleepy",
-    "low": "Low"
+    "low": "Low",
+    "down": "A bit low",
+    "pleased": "Pleased",
+    "delighted": "Delighted",
+    "lively": "Lively",
+    "lazy": "Lazy"
   },
   "news": {
     "unreadOf": "{{index}}\u00a0/\u00a0{{total}} unread",

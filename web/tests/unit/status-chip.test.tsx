@@ -106,6 +106,17 @@ it('marks nothing while her bubble shows all that waits, else the whole count, a
   screen.getByRole('button', { name: '待处理 2 项' });
 });
 
+it('names each of her moods by its own word and face', async () => {
+  const h = mount();
+  const faces = new Set<string>();
+  for (const [mood, says] of [['low', '低落'], ['down', '有点低落'], ['normal', '平静'], ['pleased', '心情不错'], ['happy', '开心'],
+    ['delighted', '很开心'], ['lively', '来劲'], ['lazy', '懒洋洋']] as const) {
+    await h.push.presence({ role: { state: 'idle', tool: null, run_id: null, since: null, background: [], failed: [], body: { activity: 'relax', mood } } });
+    faces.add(screen.getByRole('img', { name: says }).querySelector('svg')!.innerHTML);
+  }
+  expect(faces.size).toBe(8);
+});
+
 const doing = (state: string) => ({ state, tool: null, run_id: 'r1', since: 1, background: [], failed: [], body: { activity: null, mood: null } });
 it.each<[string, DesktopPresence, number, string]>([
   ['an error', { role: { ...doing('error'), failed: [{ run_id: 'r1', job_id: null, at: 1, code: 'network', error: 'network' }] } }, 0, '出错'],

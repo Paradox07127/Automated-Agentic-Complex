@@ -11,6 +11,7 @@
     },
     "currentApp": "アプリ：{{app}}",
     "mood": "気分：{{mood}}",
+    "moodPleased": "気分：ごきげん",
     "show": "表示",
     "quit": {
       "confirm": "終了",

@@ -13,7 +13,8 @@ type Approval = PendingItem & { kind: 'approval' };
 
 interface DiscProps {
   title: string;
-  her: string | null;
+  /** What she does and her mood, those there are. */
+  her: readonly string[];
   /** What waits on the user now, most urgent first; null when the first read failed. */
   urgent: readonly PendingItem[] | null;
   /** Each settles once agentd has answered, so the item's buttons stay off until then. */
@@ -96,11 +97,7 @@ export function Disc({ title, her, urgent, act, go, onRetry }: DiscProps) {
   const first = urgent?.[0];
   return (
     <section className={styles.disc} aria-label={title} data-g="map">
-      {her && (
-        <span className={styles.nowS} title={her}>
-          {her}
-        </span>
-      )}
+      {her.length > 0 && <div className={styles.nowS}>{her.map((part) => <span key={part}>{part}</span>)}</div>}
       {first && <Focus key={requestKey(first)} item={first} act={act} go={go} />}
       {urgent === null ? (
         <>
