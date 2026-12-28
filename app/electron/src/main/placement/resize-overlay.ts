@@ -27,8 +27,7 @@ export class ResizeOverlayWindow extends InteractiveOverlay<ResizeOverlayOptions
     if (!start) return false;
     const win = this.window();
     this.visible = start.visible;
-    // The line is in points, as the page and the renderer take it.
-    this.mode = new ResizeMode(start.frame, start.scale, start.ground, start.visible.h / this.scale(), {
+    this.mode = new ResizeMode(start.frame, start.scale, start.ground, start.height, {
       onScaleChange: (scale) => this.o.target.resizePreview(scale),
       onGroundChange: (ground) => this.o.target.resizeGround(ground),
       onCommit: (scale, _frame, ground) => this.o.target.resizeCommit(scale, ground),

@@ -830,7 +830,7 @@
     "webSearchUrl": "The address of your own SearXNG; saved when you press Enter or click elsewhere",
     "webSearchKey": "The API Key for the search service you picked; saved when you press Enter or click elsewhere",
     "voiceMode": "Where this voice service runs",
-    "lookScale": "How large the Operator appears on your desktop",
+    "lookScale": "How large the Operator appears on your desktop. You can also hold {{key}} and scroll on the Operator",
     "lookGround": "How high above the bottom of the screen the Operator stands",
     "quietRange": "Do Not Disturb turns on by itself during this time"
   },

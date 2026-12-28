@@ -126,9 +126,10 @@ export class AvatarPlacer {
     });
   }
 
-  resizeStart(): (ResizeStart & { ground: number }) | null {
+  /** `height`: the visible frame's, in points. */
+  resizeStart(): (ResizeStart & { ground: number; height: number }) | null {
     const start = resizeStart(this.placement, this.frame, this.o.space.screens(), (p) => this.o.unitAt(p));
-    return start && { ...start, ground: this.ground ?? 0 };
+    return start && { ...start, ground: this.ground ?? 0, height: start.visible.h / this.o.unitAt(middle(start.visible)) };
   }
 
   resizeGround(ground: number, done?: (result: GroundResult) => void): void {
@@ -149,7 +150,7 @@ export class AvatarPlacer {
   private groundLine(): GroundLine | null {
     const start = this.resizeStart();
     if (!start) return null;
-    const { min, max } = groundLimits(start.visible.h / this.o.unitAt(middle(start.visible)), start.scale);
+    const { min, max } = groundLimits(start.height, start.scale);
     return { at: Math.min(Math.max(start.ground, min), max), min, max };
   }
 

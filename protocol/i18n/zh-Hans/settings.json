@@ -823,7 +823,7 @@
     "webSearchUrl": "自建 SearXNG 服务的访问地址；填好后按回车或点别处即保存",
     "webSearchKey": "所选搜索服务的 API Key；填好后按回车或点别处即保存",
     "voiceMode": "选择该语音合成服务的运行方式",
-    "lookScale": "调节{{ta}}在屏幕上的显示大小",
+    "lookScale": "调节{{ta}}在屏幕上的显示大小；也可按住 {{key}}，在{{ta}}身上滚动滚轮",
     "lookGround": "{{ta}}站立水平线距屏幕底边的高度",
     "quietRange": "这段时间自动免打扰"
   },

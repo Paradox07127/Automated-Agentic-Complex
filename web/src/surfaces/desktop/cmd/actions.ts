@@ -4,6 +4,7 @@ import type { AvatarAction, DesktopState, MmdEntry } from '../../../bridge';
 import { formatElapsed, nextMorning } from '../../../domain';
 import { formatClock } from '../../../../../protocol/ui-bridge/time.mts';
 import type { PluginId } from '../../../../../protocol/plugins/plugins.generated.mts';
+import { figureKey } from '../../../bridge/platformText';
 import i18next from '../../../i18n';
 import type { NavTarget } from '../../../shell/nav';
 import type { GameWheelItem } from '../../../ui/game/GameWheel';
@@ -115,7 +116,7 @@ export function viewItems(s: DesktopState | null): CmdItem[] {
   return [
     { id: 'framing', label: t('surfaces:ring.framing'), icon: 'user', on: s?.framing === 'bust' },
     s?.framing === 'bust' ? { id: 'adjustCamera', label: t('surfaces:ring.adjustBust'), icon: 'grid', desc: t('surfaces:ring.adjustBustDesc') }
-      : { id: 'adjustCamera', label: t('surfaces:ring.adjustCamera'), icon: 'grid' },
+      : { id: 'adjustCamera', label: t('surfaces:ring.adjustCamera'), icon: 'grid', desc: t('surfaces:ring.adjustCameraDesc') },
     { id: 'photo', label: t('surfaces:photo.title'), icon: 'eye', desc: t('surfaces:ring.photoDesc'), ...(s?.capture === false && { off: t('surfaces:shared.noCapture') }) },
   ];
 }
@@ -124,7 +125,7 @@ export function viewItems(s: DesktopState | null): CmdItem[] {
 export function placeItems(s: DesktopState | null): CmdItem[] {
   const t = i18next.t;
   return [
-    { id: 'resize', label: t('surfaces:ring.resize'), icon: 'tune', desc: t('surfaces:ring.resizeDesc') },
+    { id: 'resize', label: t('surfaces:ring.resize'), icon: 'tune', desc: t('surfaces:ring.resizeDesc', { key: figureKey() }) },
     { id: 'home', label: t('surfaces:ring.home'), icon: 'loc', desc: t('surfaces:ring.homeDesc') },
     { id: 'roam', label: t('surfaces:ring.roam'), icon: 'sync', desc: t(s?.freeRoam ? 'surfaces:ring.roamOn' : 'surfaces:ring.roamOff'), on: s?.freeRoam === true },
   ];

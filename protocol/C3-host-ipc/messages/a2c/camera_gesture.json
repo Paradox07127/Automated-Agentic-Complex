@@ -27,6 +27,15 @@
     "zoom": {
       "type": "number",
       "exclusiveMinimum": 0
+    },
+    "size": {
+      "type": "number",
+      "exclusiveMinimum": 0
+    },
+    "rise": {
+      "type": "number",
+      "minimum": -100000,
+      "maximum": 100000
     }
   },
   "required": [
@@ -35,7 +44,9 @@
     "phase",
     "dx",
     "dy",
-    "zoom"
+    "zoom",
+    "size",
+    "rise"
   ],
   "examples": [
     {
@@ -44,7 +55,9 @@
       "phase": "began",
       "dx": 0,
       "dy": 0,
-      "zoom": 1
+      "zoom": 1,
+      "size": 1,
+      "rise": 0
     }
   ]
 }

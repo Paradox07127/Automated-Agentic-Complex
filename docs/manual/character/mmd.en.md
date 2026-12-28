@@ -76,7 +76,7 @@ While she dances full screen on the desktop, hold ⌘ (Alt on Windows) and use t
 
 | To | On the desktop | In the preview |
 | --- | --- | --- |
-| Turn | Hold ⌘ and drag | Drag |
+| Turn | Hold ⌘ and drag, or drag with the middle mouse button | Drag |
 | Pan | Hold ⌘ and Shift and drag | Right-drag, or hold Shift and drag |
 | Zoom | Hold ⌘ and scroll, or pinch | Scroll, or pinch |
 | Reset | Hold ⌘ and double-click her | Click "Reset Camera" at the bottom right |

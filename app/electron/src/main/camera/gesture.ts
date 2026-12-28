@@ -1,5 +1,5 @@
-// Her camera as the user moves it: ⌘ drag, ⌘ wheel or pinch on her (`camera_gesture`) and 调整镜头's camera mode go out as live
-// values and are saved to config.json at the end.
+// What the user does to her with the pointer alone (`camera_gesture`), and 调整镜头's camera mode: her camera, saved to config.json at
+// the end, and in 全身 her size and her standing line, which the placer keeps.
 import { failureReason } from '../../common/agentd.ts';
 import { i18n } from '../../common/i18n.ts';
 import { BridgeFailure } from '../../common/bridge.ts';
@@ -10,6 +10,8 @@ import { configStore } from '../config-store.ts';
 import type { CameraGesture, HostLink } from '../renderer/link.ts';
 import { shellPlatform } from '../platform/index.ts';
 import { sendLiveRender } from '../renderer/saved.ts';
+import { ResizeMode } from '../../common/avatar-resize.ts';
+import type { AvatarPlacer } from '../placement/controller.ts';
 import type { CameraOverlayWindow } from './overlay.ts';
 import { errorText } from '../../../../../protocol/ui-bridge/values.mts';
 
@@ -23,6 +25,7 @@ export interface CameraPorts {
   restartAvatar(): void;
   /** Her figure's box in C3 global points; null without one. */
   figure(): Box | null;
+  standing(): Pick<AvatarPlacer, 'resizeStart' | 'resizePreview' | 'resizeGround' | 'resizeCommit'>;
   /** Makes 调整镜头's window on the camera its values go to; null while there is none. */
   overlay: ((camera: AvatarCamera) => Pick<CameraOverlayWindow, 'open' | 'begin'>) | null;
   notice(text: string, receipt?: boolean): void;
@@ -34,6 +37,8 @@ export class AvatarCamera {
   private readonly settings: () => Record<string, unknown> | null;
   private readonly overlay: Pick<CameraOverlayWindow, 'open' | 'begin'> | null;
   private active: CameraMode | null = null;
+  /** Her size and line in the open gesture; null until it changes one of them. */
+  private resize: ResizeMode | null = null;
   /** A reconnect to the same renderer can still show the last live sample. */
   private restoreOnConnect = false;
 
@@ -68,6 +73,7 @@ export class AvatarCamera {
 
   interrupt(): void {
     this.active?.cancel();
+    this.resize = null;
     if (this.restoreOnConnect && this.ports.link.connected) this.cancelled();
   }
 
@@ -87,7 +93,13 @@ export class AvatarCamera {
     const edit = this.active;
     if (!edit) return;
     edit.gesture(g.dx, g.dy, g.zoom);
+    if (g.size !== 1 || g.rise !== 0) this.stand(edit, g.size, g.rise);
     if (g.phase !== 'ended') return;
+    if (this.resize) {
+      this.resize.set(Math.round(this.resize.scale * 100) / 100);
+      this.resize.setGround(Math.round(this.resize.ground));
+      this.resize.done();
+    }
     try {
       edit.commit();
     } catch (e) {
@@ -95,6 +107,24 @@ export class AvatarCamera {
       edit.cancel();
       this.ports.notice(failureReason(e.code));
     }
+  }
+
+  /** 半身 has its own size and height among its camera's values. */
+  private stand(edit: CameraMode, size: number, rise: number): void {
+    const standing = this.ports.standing(), start = standing.resizeStart();
+    if (!start) return;
+    if (edit.framing === 'bust') {
+      edit.set({ size: edit.value.size! * size, rise: edit.value.rise! + rise / start.height });
+      return;
+    }
+    this.resize ??= new ResizeMode(start.frame, start.scale, start.ground, start.height, {
+      onScaleChange: (scale) => standing.resizePreview(scale),
+      onGroundChange: (ground) => standing.resizeGround(ground),
+      onCommit: (scale, _frame, ground) => standing.resizeCommit(scale, ground),
+      onFinish: () => { this.resize = null; },
+    });
+    this.resize.set(this.resize.scale * size);
+    this.resize.setGround(this.resize.ground + rise);
   }
 
   /** Camera mode's live value. */

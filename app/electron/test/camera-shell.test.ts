@@ -12,6 +12,15 @@ import { HostLink } from '../src/main/renderer/link.ts';
 import { rendererReports } from '../src/main/renderer/reports.ts';
 import { FakeAvatar, linkEnd } from './fake-avatar.ts';
 import { sleep, until } from './wait.ts';
+
+/** Her at half her size and 40 points up on a visible frame 900 points high; what she is told goes to `placed`. */
+const standingAt = (placed: string[]) => () => ({
+  resizeStart: () => ({ frame: { x: 700, y: 40, w: 60, h: 100 }, scale: 0.5, visible: { x: 0, y: 0, w: 1440, h: 900 }, ground: 40, height: 900 }),
+  resizePreview: (scale: number) => { placed.push(`size ${scale.toFixed(3)}`); },
+  resizeGround: (ground: number) => { placed.push(`ground ${ground}`); },
+  resizeCommit: (scale: number, ground: number) => { placed.push(`commit ${scale} ${ground}`); },
+});
+
 test('shellCamera over HostLink: gesture saved and sent, pose lock sent again on her list, pose_state kept', async () => {
     const dir = mkdtempSync(join(tmpdir(), 'cam-')), configPath = join(dir, 'config.json'), logs: string[] = [], restarts: string[] = [];
     writeFileSync(configPath, JSON.stringify({ render_camera_yaw: 0, render_camera_pitch: 0, pose_lock: { aster: 'pose_sit' } }));
@@ -26,7 +35,7 @@ test('shellCamera over HostLink: gesture saved and sent, pose lock sent again on
         if (!writable) throw Object.assign(new Error('denied'), { code: 'EACCES' });
         saveSettings(configPath, values);
       }, notice: (text) => notices.push(text),
-      restartAvatar: () => restarts.push('restart'), figure: () => link.avatarFrame, overlay: null, log: (l) => logs.push(l) });
+      restartAvatar: () => restarts.push('restart'), figure: () => link.avatarFrame, standing: standingAt([]), overlay: null, log: (l) => logs.push(l) });
     await link.start();
     link.rendererStarted();
     const a = new FakeAvatar(link, { replies: true });
@@ -39,10 +48,10 @@ test('shellCamera over HostLink: gesture saved and sent, pose lock sent again on
       const turns = () => a.got.filter((m) => m.type === 'set_render');
       const drag = async () => {
         const start = turns().length;
-        a.send({ type: 'camera_gesture', phase: 'began', dx: 0, dy: 0, zoom: 1 });
-        a.send({ type: 'camera_gesture', phase: 'changed', dx: 10, dy: 0, zoom: 1.5 });
+        a.send({ type: 'camera_gesture', phase: 'began', dx: 0, dy: 0, zoom: 1, size: 1, rise: 0 });
+        a.send({ type: 'camera_gesture', phase: 'changed', dx: 10, dy: 0, zoom: 1.5, size: 1, rise: 0 });
         assert.ok(await until(2, () => turns().length > start), `${a.types()}`);
-        a.send({ type: 'camera_gesture', phase: 'ended', dx: 0, dy: 0, zoom: 1 });
+        a.send({ type: 'camera_gesture', phase: 'ended', dx: 0, dy: 0, zoom: 1, size: 1, rise: 0 });
         assert.ok(await until(2, () => turns().length >= start + 2), `${a.types()}`);
         return turns().slice(start);
       };
@@ -78,6 +87,7 @@ async function closeupRig(saved: Record<string, unknown>, own: string[] = []) {
   const dir = mkdtempSync(join(tmpdir(), 'closeup-')), configPath = join(dir, 'config.json');
   const save = (values: Record<string, unknown>) => writeFileSync(configPath, JSON.stringify(values));
   save(saved);
+  const placed: string[] = [];
   let camera: ShellCamera | null = null;
   const reports = rendererReports({
     agentd: { request: async (_method, _path, json) => {
@@ -90,7 +100,7 @@ async function closeupRig(saved: Record<string, unknown>, own: string[] = []) {
     onCameraGesture: (g) => camera!.camera.gesture(g), log: () => {}, ...reports.options });
   link.on(reports.linkEvent);
   camera = shellCamera({ link, configPath, save: (v) => saveSettings(configPath, v), notice: () => {},
-    restartAvatar: () => {}, figure: () => link.avatarFrame, overlay: null, log: () => {} });
+    restartAvatar: () => {}, figure: () => link.avatarFrame, standing: standingAt(placed), overlay: null, log: () => {} });
   await link.start();
   link.rendererStarted();
   const avatars: FakeAvatar[] = [];
@@ -102,7 +112,7 @@ async function closeupRig(saved: Record<string, unknown>, own: string[] = []) {
     return a;
   };
   return {
-    camera, link, save, connect, configPath,
+    camera, link, save, connect, configPath, placed,
     /** Each `closeup` this avatar was sent. */
     asked: (a: FakeAvatar) => a.got.flatMap((m) => (m.type === 'set_render' && (m.camera as { closeup?: boolean }).closeup !== undefined ? [(m.camera as { closeup: boolean }).closeup] : [])),
     touch: (a: FakeAvatar, trigger: 'pat' | 'pinch', phase: 'began' | 'ended') => a.send({ type: 'reaction', trigger, phase }),
@@ -120,7 +130,7 @@ test('a lost gesture restores the latest saved camera on reconnect and its stray
   const rig = await closeupRig({ render_camera_yaw: 18 });
   try {
     const first = await rig.connect();
-    const gesture = (a: FakeAvatar, phase: string, dx = 0) => a.send({ type: 'camera_gesture', phase, dx, dy: 0, zoom: 1 });
+    const gesture = (a: FakeAvatar, phase: string, dx = 0) => a.send({ type: 'camera_gesture', phase, dx, dy: 0, zoom: 1, size: 1, rise: 0 });
     const view = (a: FakeAvatar) => a.last('set_render')?.camera as { yaw: number; live?: boolean } | undefined;
     gesture(first, 'began');
     gesture(first, 'changed', 5);
@@ -139,6 +149,36 @@ test('a lost gesture restores the latest saved camera on reconnect and its stray
     assert.ok(await until(2, () => view(next)?.yaw === 11 && !view(next)?.live));
     const saved = JSON.parse(readFileSync(rig.configPath, 'utf8'));
     assert.deepEqual([saved.render_camera_yaw, saved.render_camera_pitch, saved.bust_camera_yaw], [13, 7, 11]);
+  } finally {
+    rig.close();
+  }
+});
+
+test('the wheel changes her size and a Shift drag her height, saved at the end; her upper body changes its own', async () => {
+  const rig = await closeupRig({ bust_size: 0.8 });
+  try {
+    const a = await rig.connect();
+    const gesture = (phase: string, more = {}) => a.send({ type: 'camera_gesture', phase, dx: 0, dy: 0, zoom: 1, size: 1, rise: 0, ...more });
+    const both = () => {
+      gesture('began');
+      gesture('changed', { size: 1.5 });
+      gesture('changed', { rise: 90.4 });
+      gesture('ended');
+    };
+    both();
+    assert.ok(await until(2, () => rig.placed.some((l) => l.startsWith('commit'))), `${rig.placed}`);
+    assert.deepEqual(rig.placed, ['size 0.750', 'ground 130.4', 'ground 130', 'commit 0.75 130']);
+    // Turning the camera leaves both alone.
+    gesture('began');
+    gesture('changed', { dx: 5 });
+    gesture('ended');
+    const saved = () => JSON.parse(readFileSync(rig.configPath, 'utf8'));
+    assert.ok(await until(2, () => saved().render_camera_yaw === 2));
+    assert.equal(rig.placed.length, 4);
+    rig.save({ framing: 'bust', bust_size: 0.8 });
+    both();
+    assert.ok(await until(2, () => saved().bust_rise > 0), JSON.stringify(saved()));
+    assert.deepEqual([saved().bust_size.toFixed(3), saved().bust_rise.toFixed(3), rig.placed.length], ['1.200', '0.100', 4]);
   } finally {
     rig.close();
   }
@@ -229,7 +269,7 @@ test('after a link loss only a new line can bring her back into close-up', async
     const again = await rig.connect();
     assert.ok(await until(1, () => rig.asked(again).length === 1));
     rig.camera.ownLine(true);
-    await new Promise<void>((resolve) => rig.link.sendSetRender({ camera: { zoom: 1 } }, () => resolve()));
+    await new Promise<void>((resolve) => rig.link.sendSetRender({ camera: { zoom: 1, size: 1, rise: 0 } }, () => resolve()));
     assert.deepEqual(rig.asked(again), [false]);
     rig.clause(again, 'next', 'started');
     assert.ok(await until(1, () => rig.asked(again).length === 2));

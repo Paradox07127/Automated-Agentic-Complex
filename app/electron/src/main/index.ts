@@ -466,7 +466,7 @@ const lookThumbs = new LookThumbs({ dir: join(supportDir, 'look-thumbs'), link: 
 const camera = shellCamera({ link: hostLink, configPath,
   save: (values) => saveSettings(configPath, values), settingsChanged: (keys) => settingsChanges.changed(keys),
   restartAvatar: () => { void renderer.restart(); },
-  figure: avatarFigure,
+  figure: avatarFigure, standing: () => placer,
   overlay: (target) => overlays.makeCamera(target),
   notice: (text, receipt) => desktop?.notice(text, receipt),
   log: companionLog });

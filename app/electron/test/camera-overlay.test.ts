@@ -55,7 +55,7 @@ function cameraRig(t: TestContext) {
       saveSettings(configPath, v);
     },
     settingsChanged: (keys) => changed.push(...keys), restartAvatar: () => {},
-    figure: () => ({ x: 100, y: 100, w: 200, h: 400 }), log: () => {}, notice: () => {},
+    figure: () => ({ x: 100, y: 100, w: 200, h: 400 }), standing: () => { throw new Error('no size or height gesture here'); }, log: () => {}, notice: () => {},
     overlay: (camera) => (o = overlayWith(camera)).overlay,
   });
   t.after(() => { o.overlay.stop(); shell.stop(); rmSync(dir, { recursive: true, force: true }); });
@@ -69,7 +69,7 @@ test('during a dance 调整镜头 says how to move its camera, and leaves hers',
   const shell = shellCamera({
     link: { connected: true, lastPipeline: { render: { camera: { stage: true } } } as never,
       sendCameraLive: () => true, sendSetRender: () => true, sendCloseup: () => true, sendSetPose: () => true, hidden: false, hiddenLayers: [], speaking: false, on: () => () => {} },
-    configPath: '/nonexistent', save: () => {}, restartAvatar: () => {}, figure: () => ({ x: 100, y: 100, w: 200, h: 400 }), log: () => {},
+    configPath: '/nonexistent', save: () => {}, restartAvatar: () => {}, figure: () => ({ x: 100, y: 100, w: 200, h: 400 }), standing: () => { throw new Error('no size or height gesture here'); }, log: () => {},
     notice: (_text, receipt) => told.push(receipt), overlay: () => ({ open: false, begin: (...a) => opened.push(a) }),
   });
   assert.equal(shell.camera.begin(), false);

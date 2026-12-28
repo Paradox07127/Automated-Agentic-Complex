@@ -109,7 +109,8 @@ export type SurfaceTrackEvent = { kind: 'track'; trackId: string; windowId: numb
 /** The items as she sent them, `x` and `y` in global points. */
 export interface DropEvent { items: Record<string, string>[]; x: number; y: number; truncated: boolean }
 export interface PoseState { character: string; id: string | null; locked: boolean }
-export interface CameraGesture { phase: 'began' | 'changed' | 'ended'; dx: number; dy: number; zoom: number }
+/** `dx`, `dy`: points, right and down; `zoom`, `size`: factors on the camera's zoom and on her size; `rise`: points her standing line goes up. */
+export interface CameraGesture { phase: 'began' | 'changed' | 'ended'; dx: number; dy: number; zoom: number; size: number; rise: number }
 interface TouchSettings { regions: boolean; pat: boolean; pinch: boolean; greet: boolean }
 /** The `ack` of a command, or `timeout` / `disconnected`. */
 export type CommandResult = { ok: true } | { ok: false; reason: string };
@@ -622,7 +623,7 @@ export class HostLink {
         o.log(`pose_state character=${m.character} id=${m.id} locked=${m.locked}`);
         o.onPoseState?.({ character: m.character, id: m.id, locked: m.locked });
         break;
-      case 'camera_gesture': o.onCameraGesture?.({ phase: m.phase, dx: m.dx, dy: m.dy, zoom: m.zoom }); break;
+      case 'camera_gesture': o.onCameraGesture?.({ phase: m.phase, dx: m.dx, dy: m.dy, zoom: m.zoom, size: m.size, rise: m.rise }); break;
       case 'right_drag':
         // A press the renderer before this one began has no `down` here.
         if (m.phase !== 'down' && !c.rightHeld) break;

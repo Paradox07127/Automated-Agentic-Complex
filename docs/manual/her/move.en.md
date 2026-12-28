@@ -37,6 +37,10 @@ When she walks and turns, her shoes, clothes and accessories make sounds. In [Se
 
 ## Make her bigger or smaller
 
+The quick way: hold ⌘ (Alt on Windows) and scroll on her. Her size is saved when you stop.
+
+To set an exact value:
+
 1. Right-click her, choose **Spot & Size**, then **Resize**.
 2. Drag **Operator Size**, from 50% to 200%. Here you can also set **Ground Height**: raise it and she stands a bit further above the bottom edge of the screen; lower it and her legs go below the edge. Even at the lowest setting her upper body stays visible.
 3. Click **Finish**, or press Return.
@@ -50,9 +54,20 @@ Right-click her and turn on **Upper Body** under **Display**, or choose it in [F
 - You can only drag her left and right. She does not walk and does not sit on windows.
 - Set her size, height and angle in **Display › Adjust Upper Body**. Turn on **Cover the Dock** (on Windows, **Cover the Taskbar**) so she can reach the very bottom edge of the screen. For what each slider does, see [Full body, upper body and photos](../look/camera.en.md).
 
-## Look at her from another angle
+## Adjust her without a panel
 
-Hold ⌘ (Alt on Windows) and drag on her to turn the camera; hold it and scroll to zoom in and out. To go back to how it was, right-click her and choose **Reset Camera** in **Display › Adjust Camera**.
+Put the pointer on her. Each change is saved when you let go:
+
+| To | Do this |
+| --- | --- |
+| Turn the camera to see her from another angle | Drag with the middle mouse button. Without one, hold ⌘ (Alt on Windows) and drag |
+| Make her bigger or smaller | Hold ⌘ (Alt on Windows) and scroll |
+| Stand her higher or lower | Hold Shift too while you turn the camera, and drag up or down |
+| Move the camera closer or further away | Pinch on the trackpad |
+
+With only her upper body on screen, size and height change its own **Scale** and **Bottom Gap**. While she dances full screen, these move [the dance's camera](../character/mmd.en.md) instead.
+
+To put the camera back, right-click her and choose **Reset Camera** in **Display › Adjust Camera**.
 
 ## Common questions
 

@@ -45,6 +45,11 @@ export function commandKey(platform: ShellPlatform = shellPlatform()): { key: 'C
   return platform === 'windows' ? { key: 'Control', down: (e) => e.ctrlKey } : { key: 'Meta', down: (e) => e.metaKey };
 }
 
+/** The key held to turn and resize her with the pointer. */
+export function figureKey(platform: ShellPlatform = shellPlatform()): string {
+  return platform === 'windows' ? 'Alt' : '⌘';
+}
+
 /** 约 X GB 显存 on Windows, 约 X GB 内存 on macOS: a component's or model's memory on this machine. */
 export function memoryGibText(gib: number): string {
   return i18next.t('settingsGroups:breeze.memory', { gb: gib.toFixed(1) });

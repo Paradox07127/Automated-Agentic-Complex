@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import { getBridge, type SettingValue } from '../../../bridge';
+import { figureKey } from '../../../bridge/platformText';
 import { useRuntimeSnapshot } from '../../../data/runtimeSnapshot';
 import { bridgeFailure, shellReason } from '../../../domain/errorText';
 import { RUNTIME_DOWN, useHostCharacter } from '../../../features/character/useHostCharacter';
@@ -39,7 +40,7 @@ function SizeRow({ offline }: { offline: boolean }) {
     <SRow
       id="look-scale"
       title={t('character.size')}
-      desc={i18next.t('settings:rowDesc.lookScale')}
+      desc={i18next.t('settings:rowDesc.lookScale', { key: figureKey() })}
       data-size-row=""
       control={<SettleSlider label={t('character.size')} min={50} max={200} step={5} value={look.scale} defaultValue={100} unit="%" disabled={offline} onSettle={setSize} />}
     />

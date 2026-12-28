@@ -25,7 +25,7 @@ function overlayOn(k = 1, ground = 0) {
     },
     register: (_c, _p, m) => { ops = m; }, unregister: () => {}, baseOps: new Map(),
     target: {
-      resizeStart: () => ({ frame: START, scale: 1, visible: { x: 0, y: 0, w: 1440, h: 875 }, ground }),
+      resizeStart: () => ({ frame: START, scale: 1, visible: { x: 0, y: 0, w: 1440, h: 875 }, ground, height: 875 / k }),
       resizePreview: (s) => placed.push(`preview ${s}`),
       resizeGround: (g) => placed.push(`ground ${g}`),
       resizeCommit: (s, g) => placed.push(`commit ${s} ${g}`),
