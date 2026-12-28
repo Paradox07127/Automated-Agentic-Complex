@@ -23,14 +23,20 @@ class ModelCutout(unittest.TestCase):
     def test_a_materials_name_comes_before_how_it_is_seen_through(self):
         clear = picture(np.tile((0, 255), (4, 2)))
         for name, alpha, kind in (('FaceEyelash', 'blend', 'overlay'), ('FaceEyelash', 'mask', 'brow'), ('Face_Blush', 'blend', 'overlay'), ('EyeHighlight', 'blend', 'overlay'), ('EyeIris', 'blend', 'eyes'),
-                                  ('EyeWhite', 'mask', 'face'), ('HairBack', 'blend', 'hair'), ('Glasses', 'blend', 'glass'), ('Glasses', 'mask', 'cloth'), ('Glasses', 'opaque', 'cloth'), ('Veil', 'blend', 'glass')):
+                                  ('EyeWhite', 'mask', 'face'), ('HairBack', 'blend', 'hair'), ('Glasses', 'blend', 'glass'), ('Glasses', 'mask', 'cloth'), ('Glasses', 'opaque', 'cloth'), ('Veil', 'blend', 'glass'),
+                                  ('目影', 'blend', 'overlay'), ('发影', 'blend', 'overlay'), ('EyeWhiteShadow', 'blend', 'overlay'), ('尾', 'blend', 'hair')):
             self.assertEqual(self.named(self.model(), name, alpha, clear), {kind}, (name, alpha))
 
     def test_names_in_japanese_and_chinese(self):
         """The body's boxes, blue, under the names of MikuMikuDance models."""
         solid = picture(np.full((4, 4), 255))
-        for name, kind in (('髪', 'hair'), ('目', 'eyes'), ('白目', 'face'), ('眉毛', 'brow'), ('手足', 'skin'), ('皮肤', 'skin'), ('口内', 'face'), ('トップス', 'cloth'), ('裙子', 'cloth')):
+        for name, kind in (('髪', 'hair'), ('目', 'eyes'), ('白目', 'face'), ('眉毛', 'brow'), ('手足', 'skin'), ('皮肤', 'skin'), ('口内', 'face'), ('トップス', 'cloth'), ('裙子', 'cloth'),
+                           ('发', 'hair'), ('鬓', 'hair'), ('双马尾', 'hair'), ('发饰', 'cloth'), ('目白', 'face')):
             self.assertEqual(self.named(self.model(), name, 'opaque', solid), {kind}, name)
+        # Clothes in the colour of skin.
+        for name in ('左袖', '腿环', '高领', 'Cloth1'):self.assertEqual(self.named(self.model(), name, 'opaque', picture(np.full((4, 4), 255), vrm_box.SKIN)), {'cloth'}, name)
+        # A body as pale as her face.
+        model = self.model(); model.materials[0].color = picture(np.full((4, 4), 255), (243, 221, 219)); self.assertEqual(self.named(model, 'Body', 'opaque', picture(np.full((4, 4), 255), (245, 229, 226))), {'skin'})
 
     def test_a_see_through_part_keeps_its_own_colours(self):
         """A blue veil, of which a corner is solid red."""

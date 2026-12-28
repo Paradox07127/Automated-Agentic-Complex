@@ -156,8 +156,9 @@ def levels(model, materials, decisions):
     return skin, pale, max(190., float(np.percentile(cloth, 96))) if len(cloth) else 255.
 
 
-def textures(material, kind, skin, pale, white, shade=None, made=None, bake=texture):
-    """Slot name -> TextureBlob of one part; skin, pale, white: levels(); shade: the (height, width) picture of its occlusion."""
+def textures(material, kind, skin, pale, white, shade=None, made=None, bake=texture, toned=False):
+    """Slot name -> TextureBlob of one part; skin, pale, white: levels(); shade: the (height, width) picture of its occlusion.
+    toned: its colours are the game's already."""
     if made is None:made = {}
     shade = np.full((4, 4), 255, np.float32) if shade is None else np.ascontiguousarray(shade, np.float32)
     # Materials of this model share decoded maps. Only the skin's colour and the cloth's gloss carry the part's shade.
@@ -176,7 +177,7 @@ def textures(material, kind, skin, pale, white, shade=None, made=None, bake=text
     if base not in made:
         a, alpha = paint()
         if kind in ('face', 'skin'):
-            if skin is not None:
+            if skin is not None and not toned:
                 k = skin_likeness(a, pale); ratio = np.clip((BODY if kind == 'skin' else SKIN)/skin, .6, 1.35)
                 tinted = np.empty_like(a)
                 for i in range(3):
@@ -187,14 +188,14 @@ def textures(material, kind, skin, pale, white, shade=None, made=None, bake=text
                 h, w = np.maximum(a.shape[:2], shade.shape)
                 pixels = np.dstack((resized(a, h, w), resized(shade, h, w)))
         # The alpha of an iris texture is how much it glows.
-        elif kind == 'eyes':pixels = np.concatenate([a*.82, np.full((*a.shape[:2], 1), 10, np.float32)], -1)
-        elif kind == 'brow':pixels = a*.9
-        elif kind == 'hair':pixels = muted(a, .86, 12)
+        elif kind == 'eyes':pixels = np.concatenate([a if toned else a*.82, np.full((*a.shape[:2], 1), 10, np.float32)], -1)
+        elif kind == 'brow':pixels = a if toned else a*.9
+        elif kind == 'hair':pixels = a if toned else muted(a, .86, 12)
         elif kind in ('glass', 'overlay'):
             opacity = np.full((*a.shape[:2], 1), 255, np.float32) if material.color is None else material.color[..., 3:].astype(np.float32)
-            pixels = np.concatenate([a if kind == 'glass' else a*.9, opacity*material.factor[3]], -1)
+            pixels = np.concatenate([a if toned or kind == 'glass' else a*.9, opacity*material.factor[3]], -1)
         else:
-            cloth = muted(a, (WHITE-BLACK)/white, BLACK)
+            cloth = a if toned else muted(a, (WHITE-BLACK)/white, BLACK)
             pixels = np.dstack((cloth, alpha)) if kind == 'cut' else cloth
         made[base] = bake(pixels, True, 3 if kind == 'cut' else None)
     out['_BaseMap'] = made[base]
@@ -224,6 +225,11 @@ def textures(material, kind, skin, pale, white, shade=None, made=None, bake=text
         key = 'normal', id(material.normal)
         if key not in made:made[key] = bake(material.normal, False)
         out['_BumpMap'] = made[key]
+    if material.game and kind not in ('eyes', 'brow', 'overlay'):
+        for slot, pixels in material.game.maps.items():
+            key = slot, id(pixels)
+            if key not in made:made[key] = bake(pixels, False)
+            out[slot] = made[key]
     return out
 
 
@@ -236,6 +242,8 @@ def parts(model, decisions, shade=lambda part: None):
     """The model's Parts in the order they are drawn; lifts the see-through layers off the face."""
     materials = settled(model); measured = levels(model, materials, decisions); out, made = {}, {}
     model.decisions = model.settled = None
+    # A game character's face is on a model that wears the game's textures, renamed as those of its clothes may be.
+    toned = any(m.game and m.game.part == 'face' for m in model.materials)
     for d in decisions:
         material = model.meshes[d.mesh].material
         for k in np.unique(d.kinds):
@@ -248,7 +256,7 @@ def parts(model, decisions, shade=lambda part: None):
         if pending is not None:pending.result()
         pending = encoder.submit(texture, pixels, color, holes); return pending
     with ThreadPoolExecutor(1) as encoder:
-        for part in out.values():part.textures = textures(materials[part.material], part.kind, *measured, shade(part), made, bake)
+        for part in out.values():part.textures = textures(materials[part.material], part.kind, *measured, shade(part), made, bake, toned)
     for part in out.values():
         for slot, blob in part.textures.items():
             if isinstance(blob, Future):part.textures[slot] = blob.result()

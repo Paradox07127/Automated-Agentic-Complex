@@ -22,16 +22,20 @@ def words(names):
 
 # What a material's name says it is, in English, Japanese and Chinese; the first that matches.
 LINES = words('(eye)?(brow|lash)(e?s)?')+'|eye.?(line|lid|wing|crease)|眉|まつ|マツ|睫|アイライン|二重'
-WHITES = 'eye.?white|sclera|白目|眼白'
-ON_TOP = 'eye.?(high|light|extra|trans|shadow)|highlight|blush|cheek|makeup|freckle|ハイライト|高光|頬|ほほ|照れ|チーク|腮红'
+WHITES = 'eye.?white|sclera|白目|目白|眼白'
+ON_TOP = 'eye.?(high|light|extra|trans|shadow)|highlight|blush|cheek|makeup|freckle|ハイライト|高光|頬|ほほ|照れ|チーク|腮红|shadow|影'
 EYES = words('(left|right|[lr])?eyes?(balls?)?|iris(es)?')+'|目|瞳|眼(?![鏡镜帯罩])|虹彩'
-HAIR = words('(front|back|side)?hairs?(front|back|side)?')+'|髪|髮|发丝|头发|ヘア|前发|后发|刘海'
+HAIR = words('(front|back|side)?hairs?(front|back|side)?')+'|髪|髮|发(?![光饰夹带箍卡簪绳圈])|ヘア|刘海|鬓|鬢|辫|辮|马尾|馬尾'
+# Fur, which a see-through material leaves soft at its edge.
+TAIL = words('tails?')+'|尾|しっぽ|シッポ'
 MOUTH = 'mouth|(?<![a-z])tongue(?!.*inset)|(?<![a-z])lips?(?![a-z])|(?<!袖)口(?!袋)|舌|唇'
 FACE = '^(顔|頭|脸|臉|面部|颜)|'+words('face(skin)?')
 SKIN = '肌|皮肤|皮膚|素体|手足|裸足'
 # Of a toon material so named, what no skin colour lies on is a painted stocking or glove.
 ENGLISH_SKIN = words('(body|face)?skins?')
-WORN = '_cloth|cardigan|jacket|blazer|coat|skirt|shirt|dress|pants|trousers|shoe|boot|glove|sock|clothes|button|ribbon|clip|トップス|ボトムス|スカート|シャツ|ズボン|パンツ|服|衣|裙|裤|靴|鞋|袜|帽|リボン'
+# Of a material so named, what is as pale as her face is skin.
+HERS = 'skin|^(body|身体)$'
+WORN = '(?<![a-z])cloth|cardigan|jacket|blazer|coat|skirt|shirt|dress|pants|trousers|shoe|boot|glove|sock|button|ribbon|clip|トップス|ボトムス|スカート|シャツ|ズボン|パンツ|服|衣|裙|裤|靴|鞋|袜|帽|リボン|袖|领|領|环|環|饰|飾'
 # The largest share of the model's surface that a lamp takes.
 LAMP = .02
 
@@ -200,7 +204,7 @@ def decide(model):
         faces = [(sampled(materials[m.material], m)[on], areas(m)[on]) for d in out if (on := d.kinds == KINDS.index('face')).any() for m in [model.meshes[d.mesh]]]
         return paleness(*map(np.concatenate, zip(*faces))) if faces else 1.
     # What is split by her face's paleness comes after her face.
-    def split(at):name = lowered(materials[model.meshes[at].material]); return 'skin' in name and not (re.search(FACE, name) and carried(model.meshes[at]))
+    def split(at):name = lowered(materials[model.meshes[at].material]); return bool(re.search(HERS, name)) and not (re.search(FACE, name) and carried(model.meshes[at]))
     for i in sorted(range(len(model.meshes)), key=split):
         mesh = model.meshes[i]
         # An expression's prop that waits shrunk to a point.
@@ -211,28 +215,28 @@ def decide(model):
         area, layer = areas(mesh), material.alpha == 'blend'
         piece, open_edge = components(mesh); total = np.maximum(np.bincount(piece, area), 1e-12)
         def portion(flag):return (np.bincount(piece, area*flag)/total)[piece]
-        on_head = carried(mesh)
+        on_head = carried(mesh); painted = material.game and material.game.part
         def skin(pale=1.):return portion(skin_likeness(sampled(material, mesh), pale) > .5)
         # The body's skin material with stockings painted on it is one piece.
         some = .1 if 'skin' in name else .55
         if 'glass' in name:kinds, reason = 'glass' if layer else 'cloth', 'material name'
         elif re.search(LINES, name):kinds, reason = 'overlay' if layer else 'brow', 'material name'
-        elif re.search(WHITES, name):kinds, reason = 'face', 'material name'
         elif layer and re.search(ON_TOP, name):kinds, reason = 'overlay', 'material name'
-        elif re.search(EYES, name):kinds, reason = 'eyes', 'material name'
-        elif re.search(HAIR, name):kinds, reason = 'hair', 'material name'
+        elif re.search(WHITES, name):kinds, reason = 'face', 'material name'
+        elif re.search(EYES, name) or painted == 'iris':kinds, reason = 'eyes', 'material name'
+        elif re.search(HAIR, name) or painted == 'hair' or layer and re.search(TAIL, name):kinds, reason = 'hair', 'material name'
         elif re.search('teeth|歯|牙', name):kinds, reason = 'cloth', 'material name'
         elif re.search(MOUTH, name):kinds, reason = 'overlay' if layer else 'face', 'material name'
         elif layer and on_head and on_face(model, mesh, under_head):kinds, reason = 'overlay', 'see-through layer on the face'
         elif layer:kinds, reason = 'glass', 'see-through material'
         elif material.emission_factor.any() or 'emit' in name:kinds, reason = np.where(skin() > .55, 'face' if expressive(mesh) and on_head else 'skin', 'emit'), 'it glows'
-        elif re.search(WORN, name) and 'skin' not in name:kinds, reason = 'cloth', 'material name'
-        elif re.search(FACE, name) and on_head:kinds, reason = 'face', 'material name'
-        elif re.search(SKIN, name):kinds, reason = 'skin', 'material name'
+        elif re.search(WORN, name) and 'skin' not in name or painted == 'cloth':kinds, reason = 'cloth', 'material name'
+        elif (re.search(FACE, name) or painted == 'face') and on_head:kinds, reason = 'face', 'material name'
+        elif re.search(SKIN, name) or painted == 'body':kinds, reason = 'skin', 'material name'
         elif expressive(mesh) and on_head:kinds, reason = np.where(skin() > .35, 'face', 'cloth'), 'expression mesh, split by skin colour'
         elif not material.toon and re.search(ENGLISH_SKIN, name):kinds, reason = 'skin', 'material name'
         elif not material.toon:kinds, reason = 'cloth', 'realistic material'
-        else:kinds, reason = np.where(skin(pale() if 'skin' in name else 1.) > some, 'skin', 'cloth'), 'split by skin colour'
+        else:kinds, reason = np.where(skin(pale() if re.search(HERS, name) else 1.) > some, 'skin', 'cloth'), 'split by skin colour'
         kinds = np.broadcast_to(kinds, n).copy()
         moves = mesh.gaze[mesh.triangles].min(1) > GAZE_MOVES
         if moves.any():

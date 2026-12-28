@@ -12,7 +12,7 @@ import zipfile
 import numpy as np
 
 from test_model_import import BODY, CLOTH, base_rig, png
-from agentic_complex_build.model_import import pmx, skeleton, source
+from agentic_complex_build.model_import import kit, parts, pmx, skeleton, source
 
 NAMES = dict(hips='下半身', spine='上半身', head='頭', leftEye='左目', rightEye='右目',
              **{side+part: mark+name for side, mark in (('left', '左'), ('right', '右')) for part, name in dict(UpperArm='腕', LowerArm='ひじ', Hand='手首', UpperLeg='足', LowerLeg='ひざ', Foot='足首').items()})
@@ -162,6 +162,29 @@ class PmxImport(unittest.TestCase):
             with self.subTest(named[0]+named[8]):self.assertEqual(pmx.expressions(dict.fromkeys(named)), dict(zip(named, order)))
         # Between the two smiles the plain one is the mood.
         self.assertEqual(pmx.expressions(dict.fromkeys(('微笑', '笑'))), {'微笑': 'relaxed', '笑': 'happy'})
+
+    def test_a_game_characters_maps_beside_its_colour_are_taken_as_they_are(self):
+        """The file names the colour alone; its maps lie with it or in the next folder."""
+        N, P, HN = (140, 120, 0), (200, 30, 90), (120, 130, 60); figure = Figure(); figure.box('頭'); figure.more = [('尾', 12, 1)]; figure.textures = ['tex\\T_actor_box_cloth_01_D.png', 'tex\\T_actor_box_hair_01_D.png']; data = figure.bytes()
+        # The second material's colour is the hair's.
+        at = data.index(text('尾')); data = data[:at]+data[at:].replace(b'\0\xff\0\1\0', b'\1\xff\0\1\0', 1)
+        files = {'tex/T_actor_box_cloth_01_D.png': CLOTH, 'tex/T_actor_box_cloth_01_P.png': P, 'other/T_actor_box_cloth_01_N.png': N, 'tex/T_actor_box_hair_01_D.png': CLOTH, 'other/T_actor_box_hair_01_HN.png': HN}
+        for name, rgb in files.items():(self.folder/name).parent.mkdir(exist_ok=True); (self.folder/name).write_bytes(png(rgb))
+        alone = self.opened('box.pmx', data); blob = io.BytesIO()
+        with zipfile.ZipFile(blob, 'w') as z:
+            z.writestr('her/box.pmx', data)
+            for name, rgb in files.items():z.writestr('her/'+name, png(rgb))
+        for found in (alone, self.opened('box.zip', blob.getvalue())):
+            model = pmx.read(found, found.models[0]); self.assertEqual((model.left_out, len(found.used)), ([], 6)); decisions = parts.decide(model); self.assertEqual([{parts.KINDS[k] for k in d.kinds} for d in decisions], [{'cloth', 'eyes'}, {'hair'}])
+            first = {(p.kind, slot): tuple(np.frombuffer(t.data, np.uint8)[:3]) for p in kit.parts(model, decisions) for slot, t in p.textures.items()}
+            self.assertEqual([first[k] for k in (('cloth', '_MetallicGlossMap'), ('cloth', '_BumpMap'), ('hair', '_SplitNormalMap'))], [P, N, HN])
+
+    def test_a_game_characters_colours_are_not_toned_again(self):
+        """Her face tells that the whole model wears the game's textures."""
+        def painted(face):
+            figure = Figure(); figure.textures = [face]; (self.folder/face).write_bytes(png(CLOTH)); model = pmx.read(self.opened('box.pmx', figure.bytes()), 'box.pmx')
+            part = next(p for p in kit.parts(model, parts.decide(model)) if p.kind == 'cloth'); return tuple(np.frombuffer(part.textures['_BaseMap'].data, np.uint8)[:3])
+        self.assertEqual(painted('T_actor_box_face_01_D.png'), CLOTH); self.assertNotEqual(painted('face.png'), CLOTH)
 
     def test_a_zip_in_an_old_encoding_finds_its_textures(self):
         for encoding, folder, picture in (('cp932', 'モデル', 'ソ表.png'), ('gbk', '模型', '衣服颜色.png')):

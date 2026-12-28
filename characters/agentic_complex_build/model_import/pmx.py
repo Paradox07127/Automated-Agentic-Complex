@@ -12,7 +12,7 @@ import numpy as np
 from ..mmd.rotation import as_matrix
 from . import images
 from .bone_names import ancestors
-from .model import REQUIRED, Bone, Collider, Constraint, Expression, Info, Material, Mesh, Model, Spring, Switch, bad_model, check
+from .model import REQUIRED, Bone, Collider, Constraint, Expression, Info, Material, Mesh, Model, Painted, Spring, Switch, bad_model, check
 from .parts import linear
 
 # Metres in the file's unit, and the height in metres of a model that comes out no person's size with it.
@@ -29,6 +29,9 @@ LIGHT = 154/255
 # The fall of its physics, 98 units/s², as the speed a spring gains in 1/60 s.
 FALL = 98*UNIT/60
 CUTOFF = .5
+# How the game names a character's colour, and by the shader's name the letters that its other maps have in place of D.
+GAME = re.compile(r'(T_actor_\w+_(face|body|hair|iris|cloth)_\d+_)D(\.\w+)$', re.I)
+MAPS = {'_BumpMap': 'N', '_MetallicGlossMap': 'P', '_SplitNormalMap': 'HN', '_OutlineMask': 'ST'}
 # The least share of a surface half clear that makes it a layer over another.
 SOFT = .25
 INSIDE = np.array([(a, b, 7-a-b) for a in range(1, 6) for b in range(1, 7-a)])/7
@@ -492,16 +495,20 @@ def physics(file, skeleton, place, unit):
 
 def pictures(file, source, member):
     """Decode independent pictures together, keeping the file reads and pixel budget on the caller's thread."""
-    needed = dict.fromkeys(t for _, diffuse, _, _, t, corners, *_ in file.materials if t >= 0 and corners and diffuse[3] > 0)
+    needed = {t: beside(member, file.textures[t]) for _, diffuse, _, _, t, corners, *_ in file.materials if t >= 0 and corners and diffuse[3] > 0}
+    for t, path in list(needed.items()):
+        if (found := GAME.search(path)) and source.holds(path):
+            for slot, letters in MAPS.items():
+                if (near := source.near(path[:found.start()]+found[1]+letters+found[3])) is not None:needed[t, slot] = near
     decoded, errors, pending = {}, {}, []
     def finish():
         for t, job in pending:
             try:decoded[t] = job.result()
-            except ValueError:errors[t] = 'image_format:'+file.textures[t]
+            except ValueError:errors[t] = 'image_format:'+needed[t]
         pending.clear()
     size = largest = 0
-    for t in needed:
-        name = file.textures[t]; path = beside(member, name)
+    for t, path in needed.items():
+        name = file.textures[t] if isinstance(t, int) else path
         if not source.holds(path):errors[t] = 'missing_texture:'+name; continue
         data = source.file(path)
         try:cost, read = images.decoder(data, name)
@@ -515,12 +522,12 @@ def pictures(file, source, member):
 
 
 def material(file, i, decoded, errors, left_out):
-    name, diffuse, ambient, both, texture, corners, outlined, shine = file.materials[i]; pixels = None
+    name, diffuse, ambient, both, texture, corners, outlined, shine = file.materials[i]; pixels = game = None
     if texture >= 0 and corners and diffuse[3] > 0:
-        if texture in errors:left_out.append(errors.pop(texture))
-        pixels = decoded.get(texture)
+        left_out += [errors.pop(k) for k in (texture, *((texture, slot) for slot in MAPS)) if k in errors]; pixels = decoded.get(texture)
+        if found := GAME.search(file.textures[texture]):game = Painted(found[2].lower(), {slot: decoded[texture, slot] for slot in MAPS if (texture, slot) in decoded})
     shown = np.clip(diffuse[:3]*LIGHT+ambient, 0, 1); alpha = float(np.clip(diffuse[3], 0, 1))
-    return Material(name, pixels, np.append(linear(shown), alpha), True, 0., 1., None, None, None, np.zeros(3), 'blend' if alpha < 1 else 'opaque', CUTOFF, i, both, outlined, shine)
+    return Material(name, pixels, np.append(linear(shown), alpha), True, 0., 1., None, None, None, np.zeros(3), 'blend' if alpha < 1 else 'opaque', CUTOFF, i, both, outlined, shine, game)
 
 
 def seen_through(material, uvs, triangles):

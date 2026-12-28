@@ -100,7 +100,8 @@ def part_mesh(part, model, fit, bound, two_sided, smooth):
             count = add(count, (position[behind], -normal[behind], uv[behind], joints[behind], weights[behind], -outward[behind]), t.reshape(-1, 3)[:, ::-1], backs)
     position, normal, uv, joints, weights, outward = map(np.concatenate, rows); triangles = np.concatenate(fronts+backs); extra = {}
     tangent = tangents(position, normal, uv, triangles)
-    if part.kind == 'hair':
+    # The game's own strand normals lie along the texture coordinates.
+    if part.kind == 'hair' and not ((game := model.materials[part.material].game) and '_SplitNormalMap' in game.maps):
         tangent, along = strands(position, normal, tangent, MESH@fit.at['head'])
         if along < kit.ALONG_STRANDS:extra = kit.painted_hair()
     frame = np.stack([tangent[:, :3], np.cross(normal, tangent[:, :3])*tangent[:, 3:]], 1); outline = np.zeros((len(position), 4)); outline[:, :2] = np.einsum('nki,ni->nk', frame, outward)

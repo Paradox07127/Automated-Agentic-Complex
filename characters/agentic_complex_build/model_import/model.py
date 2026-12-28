@@ -18,6 +18,15 @@ class Bone:
 
 
 @dataclass
+class Painted:
+    """What the game's own artists painted."""
+    # face, body, hair, iris or cloth.
+    part: str
+    # The shader's name of a map -> its pixels as the shader reads them.
+    maps: dict[str, np.ndarray]
+
+
+@dataclass
 class Material:
     name: str
     # Pixels (height, width, 4) uint8 sRGB, None for a plain colour.
@@ -42,6 +51,8 @@ class Material:
     outlined: bool = True
     # How strongly the file makes it shine, 0 to 1; None where it does not say.
     shine: float | None = None
+    # Set where its colour is a texture of a game character.
+    game: Painted | None = None
 
 
 @dataclass

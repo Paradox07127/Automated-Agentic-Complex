@@ -94,6 +94,14 @@ class Source:
         except ValueError:return False
         return self.find(name) is not None
 
+    def near(self, name):
+        """name, or else the file so called in a folder next to its own; None without one."""
+        if self.holds(name):return name
+        folder, own = posixpath.split(posixpath.normpath(name)); up = posixpath.dirname(folder); top = plain(up)+'/' if up else ''
+        if self.beside is None:beside = {k[len(top):].split('/')[0] for k in self.files if k.startswith(top)}
+        else:beside = {p.name for p in (self.beside/up).iterdir() if p.is_dir()}
+        return next((path for b in sorted(beside) if self.holds(path := posixpath.join(up, b, own))), None)
+
     def file(self, name):
         if (found := self.find(name)) is None:raise bad_model('missing_file', name)
         own, opened = found
