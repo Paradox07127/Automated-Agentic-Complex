@@ -9,9 +9,23 @@ function Crashed({ onRetry }: { onRetry: () => void }) {
   const { t } = useTranslation(['surfaces', 'common', 'plugins']);
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
-    const r = ref.current?.getBoundingClientRect();
-    if (!r) return;
-    getBridge().window.setInteractiveRegions([{ x: r.left, y: r.top, width: r.width, height: r.height }]);
+    const line = ref.current, root = line?.parentElement;
+    const panel = window.location.hash.slice(1).split('?')[0];
+    // The title and collaboration windows do not have the stack bridge.
+    if (!line || !root || panel === '/title' || panel === '/collab') return;
+    const host = getBridge().window;
+    const report = () => {
+      const r = line.getBoundingClientRect();
+      if (['/cmd', '/console', '/bubble', '/chip', '/dock', '/mood'].includes(panel ?? '')) {
+        const { width, height } = root.getBoundingClientRect();
+        if (width > 0 && height > 0) host.setContentSize({ width: Math.ceil(width), height: Math.ceil(height), failed: true });
+      }
+      host.setInteractiveRegions([{ x: r.left, y: r.top, width: r.width, height: r.height }]);
+    };
+    report();
+    const observer = new ResizeObserver(report);
+    observer.observe(root);
+    return () => observer.disconnect();
   }, []);
   return (
     <div className={styles.root}>

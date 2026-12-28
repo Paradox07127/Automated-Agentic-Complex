@@ -28,7 +28,7 @@ function mount(patch: { hidden?: boolean; agentd?: Partial<RuntimeProcess> } = {
   let push: (s: DesktopState) => void = () => {};
   vi.spyOn(bridge.desktop, 'onState').mockImplementation((cb) => ((push = cb), () => {}));
   render(<ConsoleRoot />);
-  flush(() => send({ kind: 'openConsole' }));
+  flush(() => send({ kind: 'openConsole', id: 1 }));
   return { bridge, visible, push: (s: DesktopState) => flush(() => push(s)) };
 }
 const menu = () => screen.queryByRole('dialog', { name: 'Agentic Complex 菜单' });

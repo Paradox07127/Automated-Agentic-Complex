@@ -1650,6 +1650,10 @@ function startDesktop(): void {
     toDip, screens: displayCache(space, screen),
     cursorDip: () => screen.getCursorScreenPoint(),
     mouse: pointer,
+    trayBounds: () => {
+      const b = tray?.getBounds();
+      return b && b.width > 0 && b.height > 0 ? space.fromDip(b) : null;
+    },
     clickThroughAll: () => hostLink.clickThroughAll,
     appHidden, performing: () => hostLink.performing,
     register: (contents, page, panelOps) => pages.set(contents.id, { surface: 'stack', page, ops: panelOps }),

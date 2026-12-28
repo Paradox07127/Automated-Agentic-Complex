@@ -76,6 +76,10 @@ export class DesktopPanel implements FollowPanel {
   private glass: Rect[] = [];
   private blur: Blur | null = null;
   private awaitingFrame = false;
+  private pageFailed = false;
+
+  get failed(): boolean { return this.pageFailed; }
+  get presented(): boolean { return this.isShown && !this.awaitingFrame; }
   private frozen = false;
   private thawFrom: number | null = null;
   private pointerOutside = false;
@@ -154,7 +158,17 @@ export class DesktopPanel implements FollowPanel {
       this.clipPath = '';
       this.clipCss = null;
     });
+    const failed = (reason: string) => {
+      if (this.win !== win || win.isDestroyed()) return;
+      this.pageFailed = true;
+      this.desk(reason);
+    };
+    contents.on('did-fail-load', (_event, code, _message, _url, mainFrame) => {
+      if (mainFrame && code !== -3) failed(`load failed (${code})`);
+    });
+    contents.on('preload-error', () => failed('preload failed'));
     contents.on('render-process-gone', () => {
+      failed('page gone');
       this.clearRegions();
       this.drag = this.press = null;
       this.keyOnShow = false;
@@ -166,7 +180,7 @@ export class DesktopPanel implements FollowPanel {
       if (group) win.destroy();
       if (crashes.length > CRASH_RELOADS) return this.desk(`page gone ${crashes.length} times in ${CRASH_WINDOW_MS / 1000} s, not loaded again`);
       if (group) this.start();
-      else if (!win.isDestroyed()) void win.loadURL(this.o.url);
+      else if (!win.isDestroyed()) void win.loadURL(this.o.url).catch(() => failed('reload failed'));
     });
     // A left press in a drag region drags past DRAG_SLOP; released before, it reaches the page as a click.
     contents.on('before-mouse-event', (e, mouse) => {
@@ -206,15 +220,17 @@ export class DesktopPanel implements FollowPanel {
     // Unfocusable but while it takes key: a key panel that hides would hand the keyboard to another panel.
     win.setFocusable(false);
     win.on('blur', () => {
-      if (!win.isDestroyed()) win.setFocusable(false);
+      if (this.win !== win || win.isDestroyed()) return;
+      win.setFocusable(false);
       this.onBlur();
     });
     win.on('closed', () => {
       this.o.unregister(id);
+      if (this.win !== win) return;
       this.win = null;
       this.resetWindow();
     });
-    if (!loading) void win.loadURL(this.o.url);
+    if (!loading) void win.loadURL(this.o.url).catch(() => failed('load failed'));
   }
 
   stop(): void {
@@ -233,6 +249,7 @@ export class DesktopPanel implements FollowPanel {
     this.hideTimer = this.idleTimer = null;
     this.isShown = this.isHeld = this.awaitingFrame = this.keyOnShow = this.commandRequested = false;
     this.ignoring = true;
+    this.pageFailed = false;
     this.frame = this.preferredSize = null;
     this.clearRegions();
   }
@@ -263,7 +280,9 @@ export class DesktopPanel implements FollowPanel {
     if (win && !win.isDestroyed() && (blur || drawn)) this.o.blur?.(win, blur, blur ? this.holes(win.getBounds()) : []);
   }
 
-  setContentSize(size: { w: number; h: number }): void {
+  setContentSize(size: { w: number; h: number }, failed = false): void {
+    if (this.pageFailed !== failed) this.desk(failed ? 'error panel' : 'page recovered');
+    this.pageFailed = failed;
     const old = this.preferredSize;
     if (old && Math.abs(old.w - size.w) < SIZE_STEP && Math.abs(old.h - size.h) < SIZE_STEP) return;
     const text = (s: { w: number; h: number }) => `${Math.round(s.w)}x${Math.round(s.h)}`;
@@ -333,6 +352,7 @@ export class DesktopPanel implements FollowPanel {
       win.setBounds(bounds, false);
       this.poll();
       win.showInactive();
+      this.desk(`shown (regions ${this.regions.length})`);
       if (this.keyOnShow) {
         this.keyOnShow = false;
         this.makeKey();
@@ -497,7 +517,7 @@ export class DesktopPanel implements FollowPanel {
       if (this.isShown) return;
       this.awaitingFrame = true;
       this.isShown = true;
-      this.desk(`shown (regions ${this.regions.length})`);
+      this.desk(`regions ready (${this.regions.length})`);
       this.visibility.send(true);
       this.onVisibility();
     } else if (this.isShown && !this.hideTimer) {

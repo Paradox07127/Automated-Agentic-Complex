@@ -63,7 +63,15 @@ it('an unknown page', async () => {
 });
 
 it('the desktop stack', async () => {
+  window.location.hash = '#/console';
+  const size = vi.spyOn(window.agenticComplex!.window, 'setContentSize');
+  const regions = vi.spyOn(window.agenticComplex!.window, 'setInteractiveRegions');
+  vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
+    return this.hasAttribute('data-region') ? new DOMRect(24, 12, 392, 40) : new DOMRect(0, 0, 440, 64);
+  });
   const { container } = render(<StackErrorBoundary><Broken /></StackErrorBoundary>);
+  expect(size).toHaveBeenCalledWith({ width: 440, height: 64, failed: true });
+  expect(regions).toHaveBeenCalledWith([{ x: 24, y: 12, width: 392, height: 40 }]);
   expect(container.textContent).toContain('浮窗出错');
   expect(container.textContent).not.toContain('kaboom');
   await recovers();

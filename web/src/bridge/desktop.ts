@@ -62,7 +62,7 @@ export type DesktopCommand =
   | { kind: 'open'; mode: 'input'; inputId: string; prefill?: string }
   | { kind: 'closeInput'; inputId: string }
   /** The console page's own channel (`#/console`) opens with it; the other pages never get it. */
-  | { kind: 'openConsole' }
+  | { kind: 'openConsole'; id: number }
   | { kind: 'close' }
   | { kind: 'expandStack' }
   /** The selection hot key's one read, sent just before the `open` of 快速输入 it belongs to. */
@@ -166,7 +166,7 @@ export type SayResult = { ok: true; line?: string; conversation?: string; cursor
 /** The desktop panels' `window` ops besides the stack's; they reject `unavailable` where the shell has no desktop host. */
 export interface DesktopWindowOps {
   /** The content size in CSS px, which the native panel takes as its own. */
-  setContentSize(s: { width: number; height: number }): void;
+  setContentSize(s: { width: number; height: number; failed?: boolean }): void;
   /** Blurs the desktop under the page there; null, as at first, blurs nothing. */
   setBlur(b: Blur | null): void;
   /** A reply already unfolded by the bubble names its input. Cards borrow the keyboard without one. */

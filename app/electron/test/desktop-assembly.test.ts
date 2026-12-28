@@ -52,13 +52,14 @@ function setup(o: { mouseDowns?: DesktopOptions['mouseDowns']; request?: AgentdA
   let id = 0;
   const routes = new Map<number, string>();
   const pages = new Map<string, { page: PageSession; ops: ReadonlyMap<string, Handler<PageSession>> }>();
-  const contents = new Map<string, EventEmitter>();
+  const contents = new Map<string, EventEmitter>(), windows = new Map<string, EventEmitter>();
   const makeWindow = (kind: string) => {
     o.makeWindow?.(kind);
     const next = ++id;
     routes.set(next, `/${kind}`);
     const win = fakeWindow(`/${kind}`, next, (line) => calls.push(line), (route, b) => bounds.set(route, b));
     contents.set(`/${kind}`, win.webContents);
+    windows.set(`/${kind}`, win);
     return win as unknown as BrowserWindow;
   };
   const desktop = new DesktopAssembly({
@@ -74,6 +75,7 @@ function setup(o: { mouseDowns?: DesktopOptions['mouseDowns']; request?: AgentdA
     screens: () => [{ id: 1, frame: { x: 0, y: 0, w: 1512, h: 982 }, visibleFrame: { x: 0, y: 0, w: 1512, h: 957 } }],
     cursorDip: () => ({ x: 0, y: 0 }), mouse: o.mouse ?? (() => ({ x: 0, y: 0 })), clickThroughAll: () => false, systemPaused: o.systemPaused ?? (() => false),
     idleSeconds: o.idleSeconds ?? (() => 0),
+    trayBounds: () => null,
     mouseDowns: o.mouseDowns ?? (() => () => {}),
     unread: o.unread ?? (() => null),
     dockChanged() {},
@@ -126,7 +128,7 @@ function setup(o: { mouseDowns?: DesktopOptions['mouseDowns']; request?: AgentdA
     rmSync(dir, { recursive: true, force: true });
   };
   open.add(done);
-  return { desktop, configPath: join(dir, 'config.json'), calls, bounds, page, watch, call, done, contents, own: (route: string) => pages.get(route)!.page };
+  return { desktop, configPath: join(dir, 'config.json'), calls, bounds, page, watch, call, done, contents, windows, own: (route: string) => pages.get(route)!.page };
 }
 
 /** The assemblies a failed test left running: their timers would keep the test process alive. */
@@ -586,6 +588,59 @@ test('a cold bubble page that subscribes late still hears the command that woke 
   assert.deepEqual(h.watch('/bubble', 'desktop.onCommand', page), [{ kind: 'notice', text: '角色在忙，等这一轮做完' }],
     'each of its subscriptions hears it');
   assert.deepEqual(h.watch('/bubble', 'desktop.onCommand'), []);
+  h.done();
+});
+
+test('tray clicks leave a loading console open and a blur at the icon cannot invert the click', () => {
+  const icon = { x: 100, y: 950, w: 30, h: 30 };
+  let cursor = { x: 110, y: 960 };
+  const h = setup({ mouse: () => cursor });
+  h.desktop.start();
+  const click = () => h.desktop.toggleConsole(icon);
+  click();
+  const win = h.windows.get('/console')!;
+  const first = (h.watch('/console', 'desktop.onCommand')[0] as { id: number }).id;
+  const regions = () => h.call('/console', 'window.setInteractiveRegions', [[{ x: 0, y: 0, width: 310, height: 240 }]]);
+  regions();
+  click();
+  assert.ok(h.desktop.consoleOpen);
+  assert.ok(!h.calls.includes('show /console'));
+  h.call('/console', 'window.setContentSize', [{ width: 310, height: 240 }]);
+  assert.ok(h.calls.includes('show /console'));
+  win.emit('blur');
+  click();
+  assert.ok(!h.desktop.consoleOpen);
+  click();
+  regions();
+  h.call('/console', 'window.close', [first]);
+  assert.ok(h.desktop.consoleOpen);
+  cursor = { x: 10, y: 10 };
+  win.emit('blur');
+  assert.ok(!h.desktop.consoleOpen);
+  h.done();
+});
+
+test('an error card reaches the screen and the next tray click retries a failed console', () => {
+  const h = setup();
+  h.desktop.start();
+  const click = () => h.desktop.toggleConsole({ x: 100, y: 950, w: 30, h: 30 });
+  click();
+  const failed = h.windows.get('/console');
+  h.call('/console', 'window.setContentSize', [{ width: 420, height: 60, failed: true }]);
+  h.call('/console', 'window.setInteractiveRegions', [[{ x: 8, y: 8, width: 400, height: 40 }]]);
+  assert.ok(h.calls.includes('show /console'));
+  click();
+  const retry = h.windows.get('/console');
+  assert.notEqual(retry, failed);
+  assert.ok(h.desktop.consoleOpen);
+  h.contents.get('/console')!.emit('did-fail-load', {}, -6, 'load failed', '', true);
+  click();
+  assert.notEqual(h.windows.get('/console'), retry);
+  assert.ok(h.desktop.consoleOpen);
+  h.call('/console', 'window.setContentSize', [{ width: 340, height: 300 }]);
+  h.call('/console', 'window.setInteractiveRegions', [[{ x: 0, y: 0, width: 340, height: 300 }]]);
+  click();
+  assert.ok(!h.desktop.consoleOpen);
   h.done();
 });
 

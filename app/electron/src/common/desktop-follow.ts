@@ -34,7 +34,7 @@ export interface OffsetStore {
 /** `at`, `x` and `y` are CSS px from the page's top-left; `ms` counts from the press. */
 export type InputOpen = { kind: 'open'; mode: 'input'; inputId: string };
 export type DesktopCommand = { kind: 'open'; mode: 'ring'; at?: Point } | InputOpen | { kind: 'closeInput'; inputId: string }
-  | { kind: 'close' } | { kind: 'openConsole' }
+  | { kind: 'close' } | { kind: 'openConsole'; id: number }
   | { kind: 'scope'; scopeId: string; files: number } | SelectionCommand | { kind: 'expandStack' } | { kind: 'notice'; text: string }
   | { kind: 'reopen'; item: UnreadItem }
   | { kind: 'ringPointer'; phase: 'move'; x: number; y: number } | { kind: 'ringPointer'; phase: 'up'; x: number; y: number; ms: number }
@@ -93,7 +93,9 @@ export class DesktopFollow {
   /** The open the wheel went out with, while it is open. */
   openCommand: Extract<DesktopCommand, { mode: 'ring' }> | null = null;
   input: InputOpen | null = null;
-  consoleOpen = false;
+  private nextConsole = 0;
+  consoleId: number | null = null;
+  get consoleOpen(): boolean { return this.consoleId !== null; }
   private cmdShown = false;
   private consoleShown = false;
   private consolePlaced = false;
@@ -194,21 +196,21 @@ export class DesktopFollow {
 
   openConsole(statusItem: Rect | null): void {
     const console = this.panels.console, size = console?.contentSize;
-    this.log('desk: open console');
-    this.consoleOpen = true;
+    this.consoleId = ++this.nextConsole;
+    this.log(`desk: open console #${this.consoleId}`);
     this.statusItem = statusItem;
     this.consoleShown = false;
     delete this.applied.console;
     this.consoleOldSize = this.consolePlaced ? null : size ?? null;
     this.consoleWaitFrom = null;
-    this.consoleCommand({ kind: 'openConsole' });
+    this.consoleCommand({ kind: 'openConsole', id: this.consoleId });
     console?.takeKey();
   }
 
-  closeConsole(): void {
+  closeConsole(reason = 'command'): void {
     if (!this.consoleOpen) return;
-    this.log('desk: close console');
-    this.consoleOpen = false;
+    this.log(`desk: close console #${this.consoleId} (${reason})`);
+    this.consoleId = null;
     this.consoleShown = false;
     this.consoleCommand({ kind: 'close' });
     this.panels.console?.releaseKey();
@@ -220,7 +222,7 @@ export class DesktopFollow {
     this.log('desk: open quick input');
     if (this.wheelOpen) this.close('quick input');
     else this.command({ kind: 'close' });
-    this.closeConsole();
+    this.closeConsole('quick input');
     if (first) this.command(first);
     this.input = input;
     // A reply unfolded by the bubble already has its text and focus. Do not mount it twice.
@@ -254,7 +256,7 @@ export class DesktopFollow {
       if (console.isShown) this.consoleShown = true;
       else if (this.consoleShown) {
         this.log('desk: console closed by the page');
-        this.consoleOpen = false;
+        this.consoleId = null;
         this.consoleShown = false;
       }
     }

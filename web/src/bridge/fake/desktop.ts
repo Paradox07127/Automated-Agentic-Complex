@@ -134,7 +134,7 @@ export function createFakeDesktop(
         const panel = hashPanel();
         const mode = (query().get('mode') ?? 'ring') as CmdMode;
         // The console page has its own channel and gets only its own opening command.
-        if (panel === 'console') return once(() => ({ kind: 'openConsole' }) as const, cb);
+        if (panel === 'console') return once(() => ({ kind: 'openConsole', id: 1 }) as const, cb);
         // The bubble page takes only 快速输入's opening command.
         if (panel !== 'cmd' && !(panel === 'bubble' && mode === 'input')) return () => {};
         commands.add(cb);

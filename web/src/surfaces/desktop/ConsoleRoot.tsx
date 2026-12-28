@@ -24,19 +24,20 @@ export function ConsoleRoot() {
   const room = useAnchor((a) => Math.floor(a?.room.height ?? 0));
   const state = useDesktopState(unvoiced);
   const presence = usePresence();
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState<number | null>(null);
   const [queryClient] = useState(createQueryClient);
-  const hide = useCallback(() => setOpen(false), []);
+  const hide = useCallback(() => setOpen(null), []);
   const command = useCommand(hide);
   useEffect(() => {
-    if (command?.kind === 'openConsole') setOpen(true);
+    if (command?.kind === 'openConsole') setOpen(command.id);
   }, [command]);
   const close = useCallback(() => {
-    hide();
-    getBridge().window.close();
-  }, [hide]);
+    if (open === null) return;
+    setOpen(current => current === open ? null : current);
+    getBridge().window.close(open);
+  }, [open]);
   useLayoutEffect(() => {
-    if (!open) return;
+    if (open === null) return;
     const escape = (event: KeyboardEvent) => {
       if (event.key !== 'Escape' || event.defaultPrevented) return;
       event.preventDefault();
@@ -53,9 +54,9 @@ export function ConsoleRoot() {
 
   return (
     <div ref={rootRef} className={styles.root} data-surface-root="console">
-      {open && (
+      {open !== null && (
         <QueryClientProvider client={queryClient}>
-          <ConsoleSlot state={state} presence={presence} close={close} maxHeight={room > CLEAR ? room - CLEAR : undefined} />
+          <ConsoleSlot key={open} state={state} presence={presence} close={close} maxHeight={room > CLEAR ? room - CLEAR : undefined} />
         </QueryClientProvider>
       )}
     </div>

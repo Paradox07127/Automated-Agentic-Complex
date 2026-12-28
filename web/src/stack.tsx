@@ -1,4 +1,4 @@
-import { StrictMode, type ComponentType } from 'react';
+import { lazy, StrictMode, Suspense, useState, type ComponentType } from 'react';
 import { createRoot } from 'react-dom/client';
 import './design/tokens.css';
 import './design/base.css';
@@ -43,12 +43,16 @@ const ROOTS: Record<string, () => RootModule> = {
   '/collab': () => import('./surfaces/desktop/CollabBar').then((m) => ({ default: m.CollabBar })),
 };
 const loader = ROOTS[path ?? ''];
-const Root = loader ? (await loader()).default : null;
+// A chunk can fail before the panel mounts. A retry remounts this loader inside the boundary.
+function Panel() {
+  const [Root] = useState(() => loader ? lazy(loader) : null);
+  return Root && <Suspense fallback={null}><Root /></Suspense>;
+}
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <StackErrorBoundary>
-      <LanguageRoot>{Root && <Root />}</LanguageRoot>
+      <LanguageRoot><Panel /></LanguageRoot>
     </StackErrorBoundary>
   </StrictMode>,
 );

@@ -8,7 +8,7 @@ import { iconFile } from '../src/main/menus/icon.ts';
 
 test('tray: a left click opens the console at the icon; a right click closes it and pops the menu up', () => {
   const calls: unknown[] = [], bounds = { x: 1700, y: 1040, width: 24, height: 24 };
-  const ports = { desktop: { consoleOpen: false, openConsole: (r: unknown) => calls.push(r), closeConsole: () => calls.push('close') },
+  const ports = { desktop: { toggleConsole: (r: unknown) => calls.push(r), closeConsole: () => calls.push('close') },
     toPlacement: () => ({ x: 1700, y: 16, w: 24, h: 24 }), popUpMenu: () => calls.push('menu'), log() {} };
   trayClick(false, bounds, ports);
   trayClick(true, bounds, ports);

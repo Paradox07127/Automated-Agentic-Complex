@@ -42,7 +42,8 @@ export interface DesktopOptions {
   toDip(r: Rect): Rectangle;
   screens(): ScreenInfo[];
   cursorDip(): { x: number; y: number };
-  mouse(): { x: number; y: number };
+  mouse(): Point;
+  trayBounds(): Rect | null;
   clickThroughAll(): boolean;
   /** The user hid the whole app (macOS). */
   appHidden(): boolean;
@@ -130,7 +131,7 @@ export class DesktopAssembly {
   }
   private opening(kind: PanelKind, page: PageSession): DesktopCommand[] {
     if (kind === 'cmd') return this.follow.openCommand ? [this.follow.openCommand] : [];
-    if (kind === 'console') return this.follow.consoleOpen ? [{ kind: 'openConsole' }] : [];
+    if (kind === 'console') return this.follow.consoleId === null ? [] : [{ kind: 'openConsole', id: this.follow.consoleId }];
     if (kind !== 'bubble') return [];
     const taker = this.bubbleStartupPage ??= { page, generation: page.generation };
     if (taker.page !== page || taker.generation !== page.generation) this.bubbleStartup = [];
@@ -201,12 +202,13 @@ export class DesktopAssembly {
       (screen) => this.scaleOf(screen));
     // Without the helper's mouse presses the wheel and the console still close when their panel loses the keyboard.
     this.panels.cmd.onBlur = () => {
-      this.follow.close('blur');
-      if (!this.panels.console.isKey) this.follow.closeConsole();
+      if (this.panels.cmd.presented) this.follow.close('blur');
       this.kick();
     };
     this.panels.console.onBlur = () => {
-      if (!this.follow.wheelOpen) this.closeConsole();
+      // The OS can take focus at mouse-down, before the tray click is delivered.
+      if (!this.panels.console.presented || this.follow.wheelOpen || this.overTray(this.o.mouse())) return;
+      this.closeConsole('blur');
     };
     this.follow.onPresent = (token, side, open) => options.present(token, side, open ? 'open' : 'close');
     this.source.onPush = (ids) => this.pushed(ids);
@@ -402,7 +404,6 @@ export class DesktopAssembly {
   }
 
   openWheel(at: Point, held = false): void {
-    this.closeConsole();
     this.openAt(at, true);
     this.ringPress = held ? performance.now() : null;
   }
@@ -417,6 +418,11 @@ export class DesktopAssembly {
   }
 
   private openAt(centre: Point, at: boolean): void {
+    this.follow.closeConsole('wheel');
+    if (this.panels.cmd.failed) {
+      this.follow.close();
+      this.panels.cmd.stop();
+    }
     this.panels.cmd.start();
     if (!this.follow.wheelOpen) this.command.send({ kind: 'close' });
     this.ringPress = null;
@@ -434,7 +440,22 @@ export class DesktopAssembly {
     this.kick();
   }
 
+  /** A second click while the page is still loading keeps the first request alive. */
+  toggleConsole(statusItem: Rect): void {
+    const panel = this.panels.console;
+    if (panel.failed) {
+      this.closeConsole('retry');
+      panel.stop();
+    } else if (this.consoleOpen) {
+      if (panel.presented) this.closeConsole('tray');
+      else this.o.log('desk: console still opening');
+      return;
+    }
+    this.openConsole(statusItem);
+  }
+
   openConsole(statusItem: Rect | null): void {
+    this.follow.close();
     this.panels.console.start();
     if (!this.follow.consoleOpen) this.consoleCommand.send({ kind: 'close' });
     this.statusItem = statusItem;
@@ -443,8 +464,8 @@ export class DesktopAssembly {
     this.kick();
   }
 
-  closeConsole(): void {
-    this.follow.closeConsole();
+  closeConsole(reason = 'command'): void {
+    this.follow.closeConsole(reason);
     this.kick();
   }
 
@@ -483,12 +504,16 @@ export class DesktopAssembly {
     this.o.dockChanged();
   }
 
+  private overTray(at: Point): boolean {
+    const bounds = this.o.trayBounds() ?? this.statusItem;
+    return bounds !== null && boxContains(bounds, at);
+  }
+
   /** A press on the menu bar button is left to its click, which closes the console. */
   private mouseDown(at: Point): void {
     if (!this.follow.closesOnOutsideClick) return;
-    const s = this.statusItem;
-    if (this.follow.consoleOpen && s && boxContains(s, at)) return;
-    if (!this.panels.console.contains(at)) this.follow.closeConsole();
+    if (this.follow.consoleOpen && this.overTray(at)) return;
+    if (!this.panels.console.contains(at)) this.follow.closeConsole('outside');
     if (!this.panels.cmd.contains(at)) this.follow.close('outside');
     this.kick();
   }
@@ -786,14 +811,15 @@ export class DesktopAssembly {
         if (width === null || height === null || width <= 0 || height <= 0) {
           throw new BridgeFailure('invalid_args', '{width, height}, finite and positive');
         }
-        p.setContentSize({ w: width, h: height });
+        p.setContentSize({ w: width, h: height }, o?.failed === true);
         this.kick();
         return null;
       }],
-      ['window.close', () => {
+      ['window.close', ([id]) => {
         if (kind === 'cmd') this.close();
-        else if (kind === 'console') this.closeConsole();
-        else p.close();
+        else if (kind === 'console') {
+          if (id === this.follow.consoleId) this.closeConsole('page');
+        } else p.close();
         return null;
       }],
       ['window.takeKey', ([inputId]) => {
