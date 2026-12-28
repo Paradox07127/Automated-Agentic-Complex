@@ -44,7 +44,7 @@ def modern(source, vrm):
     info = Info(text(meta.get('name')), ', '.join(meta.get('authors') or []) or None, text(meta.get('version')), None, license(meta), None if change is None else change != 'prohibited',
                 s.image(source, meta['thumbnailImage']) if 'thumbnailImage' in meta else None)
     return Model(info, s.bones, {slot: s.bone(b['node']) for slot, b in vrm['humanoid']['humanBones'].items()}, materials(source), s.meshes, expressions,
-                 Look(look.get('type') != 'expression', **limits) if look else None, springs, colliders, constraints, list(dict.fromkeys(left_out+s.left_out)))
+                 Look(look.get('type') != 'expression', **limits) if look else None, springs, colliders, constraints, left_out=list(dict.fromkeys(left_out+s.left_out)))
 
 
 def legacy(source, vrm):

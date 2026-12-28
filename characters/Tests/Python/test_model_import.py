@@ -123,6 +123,10 @@ class ModelImport(unittest.TestCase):
             np.testing.assert_allclose(collider.start, head+(0, .1, .02), atol=1e-5); self.assertEqual((collider.bone, spring.colliders), (model.humanoid['head'], [0]))
             np.testing.assert_allclose(np.c_[spring.stiffness, spring.gravity, spring.drag, spring.radius], np.tile((2, 0, -.5, 0, .3, .01), (3, 1)), atol=1e-6)
 
+    def test_what_a_vrm_file_asks_for_and_does_not_get_is_told(self):
+        def aims(doc):doc['nodes'][0].setdefault('extensions', {})['VRMC_node_constraint'] = dict(constraint=dict(aim=dict(source=1)))
+        model = self.model(edit=aims); self.assertEqual(([l.split(':')[0] for l in model.left_out], model.switches), (['aim_constraint'], []))
+
     def test_pieces_split_by_colour_and_gaze(self):
         model = self.model(); face, body = parts.decide(model); kinds = [parts.KINDS[k] for k in face.kinds]
         self.assertEqual(kinds, ['face']*12+['eyes']*24); self.assertEqual({parts.KINDS[k] for k in body.kinds}, {'cloth'})
