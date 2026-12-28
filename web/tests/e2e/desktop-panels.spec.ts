@@ -80,3 +80,13 @@ for (const [path, params] of [['/bubble', {}], ['/dock', { dock: 'closed' }]] as
     await open(page, path, params);
     await expect.poll(async () => (await sent('window.setInteractiveRegions')).at(-1)).toEqual([]);
   });
+
+for (const lang of ['zh-Hans', 'en', 'ja']) {
+  test(`console: the unread count ends before 全部已读 in ${lang}`, async ({ page }) => {
+    await open(page, '/console', { lang });
+    const banner = page.locator('[data-stub="NewsBanner"]');
+    const count = (await banner.getByText(/^1\s\/\s2/).boundingBox())!;
+    const readAll = (await banner.locator('button:has(svg)').first().boundingBox())!;
+    expect(count.x + count.width).toBeLessThan(readAll.x);
+  });
+}

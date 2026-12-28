@@ -34,7 +34,7 @@
     "low": "落ち込み"
   },
   "news": {
-    "unreadOf": "{{index}} / {{total}} 未読",
+    "unreadOf": "{{index}}\u00a0/\u00a0{{total}} 未読",
     "item": "{{kind}}：{{title}} {{at}}",
     "itemUnread": "{{kind}}：{{title}} {{at}} {{unread}}",
     "empty": "新着メッセージはありません",

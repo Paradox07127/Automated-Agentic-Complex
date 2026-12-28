@@ -66,9 +66,35 @@
   font-weight: var(--ef-fw-semibold);
 }
 
-.count {
+.news > * {
+  flex: none;
+}
+
+/* Its one line shows whole words only: beside a long 全部已读 the word after the numbers wraps out of sight, and the numbers
+   too where they do not fit (::before is the break before them). */
+.news .count {
+  flex: 0 1 auto;
+  height: 1.2em;
+  overflow: hidden;
   font-weight: var(--ef-fw-medium);
+  line-height: 1.2;
   opacity: 0.7;
+}
+
+.count::before {
+  content: '\200B';
+}
+
+/* As wide as 全部已读 (its icon, gap and words), which lies over the row's end 6 px nearer the edge. */
+.room {
+  margin: 0 calc(-1 * var(--ef-sp-6)) 0 auto;
+  padding-left: calc(14px + var(--ef-sp-4));
+  white-space: nowrap;
+  visibility: hidden;
+}
+
+.room::after {
+  content: attr(data-text);
 }
 
 .newsTitle {

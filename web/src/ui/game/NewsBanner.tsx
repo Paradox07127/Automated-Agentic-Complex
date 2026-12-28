@@ -93,6 +93,7 @@ export function NewsBanner({ box, items, count, onReadAll, onAll }: NewsBannerPr
                 <b>{item.kind}</b>
                 <span className="num">{item.at}</span>
                 {unread && <span className={styles.count}>{unread}</span>}
+                {onReadAll && <span className={styles.room} data-text={t('news.readAll')} />}
               </span>
               <span className={styles.newsTitle}>{item.title}</span>
             </span>

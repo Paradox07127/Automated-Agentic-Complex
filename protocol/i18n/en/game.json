@@ -35,7 +35,7 @@
     "low": "Low"
   },
   "news": {
-    "unreadOf": "{{index}} / {{total}} unread",
+    "unreadOf": "{{index}}\u00a0/\u00a0{{total}} unread",
     "item": "{{kind}}: {{title}} {{at}}",
     "itemUnread": "{{kind}}: {{title}} {{at}} {{unread}}",
     "empty": "No new messages",
