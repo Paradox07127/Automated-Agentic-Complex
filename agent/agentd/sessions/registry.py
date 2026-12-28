@@ -77,11 +77,17 @@ class Session:
         self.pending_tool = None
         self.tool_window_until = 0.0
         self.origin = None
+        self.unserved = False  # its last turn failed because a service did not take the work; not in to_dict
         self.title = None  # its /rename name or first prompt; not in to_dict: not in /state
 
     @property
     def display_id(self):
         return f"{self.source}:{self.session_id}"
+
+    @property
+    def turn(self):
+        """Names the turn it is in or last ended."""
+        return self.source, self.session_id, self.started_at
 
     @property
     def effective_state(self):

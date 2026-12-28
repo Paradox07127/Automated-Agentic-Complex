@@ -137,12 +137,12 @@ FAILURE_TEXT = (
     ('quota_exhausted', ('insufficient balance', 'insufficient_balance', 'balance is insufficient', 'insufficient credits',
                          'insufficient_quota', 'exceeded_current_quota', 'credit_balance', 'credit balance',
                          'billing hard limit', 'billing_hard_limit', 'check your billing', 'billing details',
-                         'billing_not_active', 'payment required', 'quota_exhausted', 'quota exceeded', 'spend limit',
+                         'billing_not_active', 'billing_error', 'payment required', 'quota_exhausted', 'quota exceeded', 'spend limit',
                          'spend_limit', 'usage limit', 'max_budget', 'budget_limit', 'budget exceeded', 'budget_exceeded',
                          'budget has been exceeded', 'exceeded your budget', 'arrearage', '欠费', '余额不足', '使用上限', '套餐已到期')),
     ('auth_expired', ('auth_expired', 'auth_required', 'authentication', 'unauthorized', 'token expired',
                       'token has expired', 'invalid api key', 'invalid_api_key', 'invalidapikey', 'incorrect api key',
-                      'login required', 'login expired', '已过期')),
+                      'login required', 'login expired', 'not logged in', '已过期')),
     ('refusal', ('refusal', 'content_filter', 'datainspectionfailed', 'inappropriate content', 'moderation', 'guardrail',
                  '敏感内容')),
     ('context_too_long', ('prompt is too long', 'context_length_exceeded', 'context length',
@@ -162,7 +162,7 @@ FAILURE_TEXT = (
                              'temporarily unavailable', '访问量过大')),
     ('timeout', ('timeout', 'timed out', 'timedout')),
     ('rate_limited', ('rate_limit', 'rate limit', 'ratelimit', 'too many requests', 'throttling', 'slow_down',
-                      'resource_exhausted', '速率限制')),
+                      'resource_exhausted', "you've hit your", '速率限制')),
     ('provider_error', ('internal server error', 'internal_server_error', 'internalerror', 'server_error',
                         'server error', 'model is down', 'bad gateway')),
     ('runner_disconnected', ('runner_disconnected', 'codex_exited', 'claude_cli_exited', 'acp_agent_exited')),
@@ -190,6 +190,9 @@ FAILURE_STATUS = {400: 'request_rejected', 403: 'access_denied', 404: 'model_una
                   429: 'rate_limited'}
 # A provider that refused the request's content was reached and answered.
 ANSWERED = {'network', 'timeout', 'runner_disconnected'}
+# A service was not reached or did not take the work, which is no failure of the work itself.
+UNSERVED = frozenset({'network', 'timeout', 'provider_overloaded', 'provider_error', 'local_model_offline', 'rate_limited', 'quota_exhausted',
+                      'auth_expired', 'credentials_rejected', 'native_login_required', 'missing_api_key', 'sign_in_required', 'llm_service_off'})
 LOCAL_REFUSED = re.compile(r"(?:econnrefused|connection refused)\W+(?:127\.\d{1,3}\.\d{1,3}\.\d{1,3}|\[?::1\]?|localhost):(\d{1,5})(?!\d)")
 # Node fetch's whole message for a body the connection cut; "terminated" inside other text is no network word.
 STREAM_TERMINATED = re.compile(r"(?:\w*error: )?terminated")
@@ -240,6 +243,11 @@ def classify_failure(reason=None, errors=None, status=None, codex_info=None, aut
         code = 'credentials_rejected'
     detail = failure_detail(' '.join(str(value) for value in errors or [] if value))
     return {'code': code, **({'detail': detail} if detail else {})}
+
+
+def unserved(reason, detail=None):
+    """Whether a turn failed with this reason and text because a service did not take the work."""
+    return classify_failure(reason, [detail])['code'] in UNSERVED
 
 
 class HarnessError(RuntimeError):

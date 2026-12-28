@@ -22,7 +22,7 @@ agentd 是角色一侧的后台服务，Python 3.12 实现，只监听 127.0.0.1
 | `sessions/` | 会话日志（`logs`、`claude_log`、`codex_log`）、事件归一化（`events`）、会话登记（`registry`）、审批与危险判定（`approvals`、`danger`）和自有会话（`own`）。派活入口在 `character_agent/job_runner.py` |
 | `observation/` | 注意力时间线与黑名单、截图与看图（`capture`）、隐私与授权（`privacy`）、用户此刻在做什么的唯一判断，连同用户是否在场和角色舞台（`user_now`），它所在的窗口与会话（`activity`）、桌面时间线（`timeline`）、桌面呈现、空间行为与朝向 |
 | `personal/` | 事实记忆、个人时段、聊天记录与对话、提醒和定时任务（`timed.py`）、早安与生日问候、工作记忆、按意思比较两段文字（`meaning.py`） |
-| `character/` | 行为 tick 和她的心情（`behavior`）、此刻能不能说、响、看屏幕（`moment`，各处都问它）、某一类话现在能不能说（`gate`）、她主动说的一切（`thoughts`，编程会话和重复的事由 `signals` 告诉它）、互动档位（`interactions`）、给外壳的编号事件（`feed`）、角色绑定和动作图、mod 设置路由 |
+| `character/` | 行为 tick（`behavior`）、她的心情（`mood`）、此刻能不能说、响、看屏幕（`moment`，各处都问它）、某一类话现在能不能说（`gate`）、她主动说的一切（`thoughts`，编程会话和重复的事由 `signals` 告诉它）、互动档位（`interactions`）、给外壳的编号事件（`feed`）、角色绑定和动作图、mod 设置路由 |
 | `voice/` | C2 语音转发（`speech`）、按分句切回复（`clauses`）、声音来源、语音测试 |
 | `components/` | 可下载组件：目录（`index`）、已装组件的存放处与安装任务（`store`）；路由在 `api/components.py` |
 | `plugins/` | 用户自己的声明式插件：`plugin.json` 检查与 agentd 由它推出的字段（`manifest`）、已装的插件包及其开关、设置和导入暂存（`store`）、把一个动作当作她的一句来跑（`actions`）；路由在 `api/plugins.py`。内置插件的开关在 `infra/plugins.py` |
@@ -301,6 +301,16 @@ curl -N -H "Authorization: Bearer $UI" http://127.0.0.1:48800/events
 - 她用气泡和声音说出想法，`proactive_log` 记一行。删掉对话或全部历史时，她在对话里汇报的话只留时间和种类。忽略或关掉气泡只写进下一次的材料，不会让她少说。点「减少此类提示」后，当天每个同种想法有一半机会被选中，同组其他想法不受影响。
 - 她主动说的话和对话互相知道：写一句时，材料里有当前对话最近两轮（`History.exchanges`）；用户发来一句时，材料里有上一句以后她主动说过的话（`ProactiveLog.thoughts`，最多 5 句）。两边都经 `EgressPolicy` 遮蔽。删掉对话、历史或记忆后，正在写和还没说的一句重写，说过的不再给模型。
 - 「屏幕感知」关着时没有 `comment`、`stuck`、`result`、`activity`，其余照常，材料里没有窗口、标题和应用名，除非最近两轮对话里提到。
+
+## 她的心情
+
+`character/mood.py` 的 `Mood` 为每个角色各记两个数：愉悦和活跃，都是离她平时多远。只放在内存里，重启后从平时开始。它不参与她说不说话：`gate`、`signals` 和 `thoughts` 都不读它。
+
+- **来源**：摸头、捏脸、拖动（`POST /interaction/record`），点她（`POST /interaction/tap`，点头算摸头，点脸颊算捏脸，点别处算一句闲聊），送礼，会话和任务的结果，打完一局牌，用户离开后回来。`mood.EVENTS` 是每种事的分量，其中对话类的几种还没有来源。渲染器和点击在 2 秒内报的同一种触碰只算一次；同一次结束由 hook、`session_failed` 通知和任务事件各报一次时，`Behavior.event` 按那一轮只算一次。服务连不上、限流、额度用完、没登录（`transport.UNSERVED`）不改变心情，但她仍有当场的反应；取消和重启打断的任务不算结果。
+- **回到平时**：读取时按过去的时间衰减，没有定时器。愉悦的半衰期高于平时 40 分钟、低于平时 32 分钟，活跃 20 分钟。同一种事重复发生，每次的分量变小；单独一件事到不了 `happy` 或 `low`。活跃另有 150–240 分钟一轮的缓慢起伏。
+- **心情词**：愉悦的 `low`、`down`、`pleased`、`happy` 优先，都不是时看活跃的 `lively`、`lazy`，其余是 `normal`。词随行为 tick 发到 C1 的 `mood` 和桌面状态的 `body.mood`，只换表情，不打断正在播的动作。
+- **`mood.changed`**：词变化时记进 `trace_events`，只有前后两个词、两个数和大类（`touch`、`talk`、`task`、`play`、`return`，随时间变回来时为空），不记具体是哪件事。
+- 她隐藏时什么都不收，也不更新；切换角色时各记各的。清除对话或记忆后回到平时。
 
 ## 身体动作的抢占
 

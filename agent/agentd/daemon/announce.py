@@ -13,6 +13,7 @@ from brain.markers import unmarked
 from brain.persona import cue
 from character import work_report
 from character.moment import OWN, RESULT, TIMED
+from character_agent.harness.transport import unserved
 from character_agent.services import work_list
 from character_agent.services.work import coding_session
 from daemon.error_record import WINDOW_S
@@ -413,7 +414,9 @@ class AnnounceMixin:
         terminal = announcement["kind"] in TERMINAL
         item = self.feed.publish("announce", {**announcement, "speak": speak, "gate": reason, "state": "terminal" if terminal else "progress"})
         if self.behavior is not None and announcement["kind"] == "session_failed":
-            self.behavior.event(announcement["kind"])
+            session_id = announcement["session_id"]
+            turn = self.turn_of(self.sessions and self.sessions.sessions.get(session_id))
+            self.behavior.event(announcement["kind"], turn or (session_id, announcement["ts"]), not unserved(None, announcement["detail"]))
         if speak and announcement["kind"] == "focus_done":
             with self._switch_lock:
                 if not self._occupied() \

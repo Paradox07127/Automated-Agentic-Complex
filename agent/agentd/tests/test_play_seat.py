@@ -74,6 +74,7 @@ class SeatRouteTest(unittest.TestCase):
 
     def test_a_scripted_game_opens_the_table_sends_each_step_s_cards_and_keeps_it_for_the_results(self):
         support.enable_plugins(self, "card_game")
+        felt = self.enterContext(patch.object(self.server.mood, "felt"))
         self.step("/play/blackjack/start", {"players": 2, "level": "easy"})
         self.assertEqual(len(self.rooms()), 1)
         self.assertEqual({k: v for k, v in self.rooms()[0].items() if k not in ("seq", "request_id")}, OPEN)
@@ -97,6 +98,7 @@ class SeatRouteTest(unittest.TestCase):
             self.assertEqual(c1_files.check_message(item), [], item)
             self.assertLessEqual(len(item["cards"]), 64)
         self.assertIn(0, [game["sides"][s]["hp"] for s in ("user", "character")])
+        felt.assert_called_once_with("game")
         self.step("/play/table")
         self.assertEqual(self.cards()[-1]["cards"], [], "the choice of games clears the last game's cards")
         self.step("/play/landlord/start", {"level": "easy"})

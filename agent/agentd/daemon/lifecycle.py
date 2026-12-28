@@ -231,6 +231,7 @@ class LifecycleMixin:
                 if runtime is not None:
                     runtime.invalidate("history_cleared")
             self.forget_said()  # her own lines are worded with the chat
+            self.mood.reset()
             self.memory.forget_prompts("context_changed")
             if self.trace is not None:
                 self.trace.clear()

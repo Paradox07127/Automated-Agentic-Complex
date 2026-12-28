@@ -1,3 +1,4 @@
+from collections import deque
 import secrets
 import threading
 import time
@@ -5,7 +6,7 @@ import time
 POINTS = ("_state_pointfront_start", "_state_point3_start", "_state_pointsword_start")
 RECORD_AGAIN = 1800.0  # seconds after which an unchanged behavior.ticked is recorded again
 EVENT_FRESH = 60.0  # seconds a result may still cause a react
-MOOD_FOR = 20 * 60.0  # seconds the last result holds her mood
+ENDS_KEPT = 256  # ends of late, for one told twice
 HAPPY = {"session_done", "job_done"}
 # (category, macOS bundle ids and the ids under them, Windows exe or AUMID package names); only it reaches the model
 APPS = (
@@ -131,20 +132,27 @@ def overlay(window):
 
 
 class Behavior:
-    def __init__(self, emit, on_decision, *, routine, clock=time.time):
-        self.emit, self.on_decision, self.clock, self.routine = emit, on_decision, clock, routine
+    def __init__(self, emit, on_decision, *, routine, mood, clock=time.time):
+        self.emit, self.on_decision, self.clock, self.routine, self._mood = emit, on_decision, clock, routine, mood
         self._events = []
-        self._last = None  # the last result's (kind, clock time)
+        self._ends = deque(maxlen=ENDS_KEPT)
         self._recorded, self._recorded_at = None, None
         self._lock = threading.Lock()
 
-    def event(self, kind):
+    def event(self, kind, key, served=True):
+        """key: names the end, as a hook, an announcement and a job may each tell of one. served: False when a service did not take the
+        work, which leaves her mood as it is."""
+        happy = kind in HAPPY
         with self._lock:
+            if (happy, key) in self._ends:
+                return
+            self._ends.append((happy, key))
             now = self.clock()
-            self._last = (kind, now)
-            self._events.append(self._last)
+            self._events.append((kind, now))
             if kind == "session_done":
                 self.routine.after_celebration(now)
+        if happy or served:
+            self._mood.felt("done" if happy else "failed")
 
     def reaction(self, now):
         """The mood of the react the oldest fresh result calls for, taken; None for none."""
@@ -156,9 +164,7 @@ class Behavior:
             return "happy" if kind in HAPPY else "sad"
 
     def mood(self):
-        if self._last is None or self.clock() - self._last[1] > MOOD_FOR:
-            return "normal"
-        return "happy" if self._last[0] in HAPPY else "low"
+        return self._mood.word()
 
     def show(self, activity, mood, reason, cause, previous):
         with self._lock:

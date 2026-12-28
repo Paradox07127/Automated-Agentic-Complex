@@ -31,6 +31,9 @@ CASES = [
     (('success', ["There's an issue with the selected model (x). It may not exist or you may not have access to it."], None, None), 'model_unavailable'),
     (('success', ['API Error: Unable to connect to API (ConnectionRefused)'], None, None), 'network'),
     (('error_max_budget_usd', [], None, None), 'quota_exhausted'),
+    (('billing_error', [], None, None), 'quota_exhausted'),
+    (('success', ['Not logged in · Please run /login'], None, None), 'auth_expired'),
+    (('success', ["You've hit your weekly limit · resets 4am (America/New_York)"], None, None), 'rate_limited'),
     # Node's fetch (undici) words for a connection that closed under a streaming reply.
     (('error', ['TypeError: terminated'], None, None), 'network'),
     # A run stopped or killed on this machine: a stopped turn is never retried by itself.

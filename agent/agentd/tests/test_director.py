@@ -1,6 +1,7 @@
 """The Director: what an asked perform waits for while she is seated, how she gets to the place of an act, and when she glances at computer use."""
 import json
 from pathlib import Path
+import random
 import shutil
 import tempfile
 import unittest
@@ -12,6 +13,7 @@ from character import director  # noqa: E402
 from character.behavior import Behavior  # noqa: E402
 from character.guide import Guide  # noqa: E402
 from character.interactions import PRESETS  # noqa: E402
+from character.mood import Mood  # noqa: E402
 from motion.chooser import MotionChooser  # noqa: E402
 from observation import spatial  # noqa: E402
 from test_guide import FakeClient, FakeTimer, observed  # noqa: E402
@@ -30,8 +32,9 @@ class DirectedCase(SpatialCase):
                  "presence": "active", "presence_s": 30.0, "focus": False, "own_job": False, "doing": "other",
                  "meeting": False, "fullscreen": False, "typing": False}
         self.spatial.director.facts = lambda: dict(facts)
+        self.mood = Mood(lambda: "demo", lambda *_: None, clock=lambda: self.now, rng=random.Random(1))
         self.spatial.director.behavior = Behavior(
-            self.registry.set_activity, lambda *_: None, clock=lambda: self.now, routine=self.routine)
+            self.registry.set_activity, lambda *_: None, clock=lambda: self.now, routine=self.routine, mood=self.mood)
 
     def scene(self, scene, seq=1):
         """The shell's window scene, her body its visual too."""
@@ -439,6 +442,35 @@ class LeavingSeatTest(DirectedCase):
         self.spatial.body_action({"kind": "give_way_stand", "phase": "started", "window_id": None, "reason": None})
         self.run_clock(30)
         self.assertEqual([m["behavior_id"] for m in self.sent if m.get("within") == second], gestures)
+
+
+class MoodChangeTest(DirectedCase):
+    def test_a_change_of_her_mood_reaches_her_face_and_leaves_her_motions_as_they_were(self):
+        root = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, root)
+        pack, shown = Path(root) / "nods", {}
+        shutil.copytree(PACK, pack)
+        path = pack / "animation/intent-motion-map.json"
+        table = json.loads(path.read_text(encoding="utf-8"))
+        table["activities"]["relax"] = {"*": ["nod"]}
+        path.write_text(json.dumps(table), encoding="utf-8")
+        for case, events in (("usual", ()), ("sad", ("failed", "failed"))):
+            self.setUp()
+            self.registry.consumed, self.registry.on_intent = self.spatial.consumed, self.spatial.motion_intent
+            self.wear(MotionChooser(pack))
+            self.directed()
+            self.run_clock(3)
+            self.step(0)
+            self.run_clock(4)
+            for event in events:
+                self.mood.felt(event)
+            for _ in range(20):
+                self.step(0)
+                self.run_clock(1)
+            shown[case] = [(m["type"], m["clip"]["id"], m["expires_at_ms"]) for m in self.sent if "clip" in m]
+            self.assertEqual(self.registry.current_intent["mood"], "low" if events else "normal")
+        self.assertIn("nod", [clip for _, clip, _ in shown["usual"]])
+        self.assertEqual(shown["sad"], shown["usual"])
 
 
 class FullscreenTest(DirectedCase):

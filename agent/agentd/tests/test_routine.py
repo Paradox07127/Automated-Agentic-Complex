@@ -7,7 +7,6 @@ import unittest
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from character import routine  # noqa: E402
-from character.behavior import Behavior  # noqa: E402
 from character.routine import Routine  # noqa: E402
 from observation import spatial  # noqa: E402
 from observation.spatial import Spatial  # noqa: E402
@@ -38,7 +37,7 @@ class GuardTest(unittest.TestCase):
 
 
 class ClockTest(unittest.TestCase):
-    """How tired she is follows the hour, her mood the last result alone."""
+    """How tired she is follows the hour."""
 
     def test_at_one_at_night_she_yawns_and_sleeps_after_half_the_absence(self):
         for hour, yawns, asleep in ((1, True, True), (14, False, False)):
@@ -50,21 +49,6 @@ class ClockTest(unittest.TestCase):
                     urges.add(r.urge(False))
                 self.assertEqual("yawn" in urges, yawns)
                 self.assertEqual(routine.sleep_cause(start, routine.SLEEP_AFTER_TIRED), "absence" if asleep else None)
-
-    def test_the_last_result_holds_her_mood_for_twenty_minutes(self):
-        for hour in (14, 1):
-            with self.subTest(hour=hour):
-                now = support.local(19, hour)
-                b = Behavior(lambda *_: None, lambda *_: None, routine=Routine(), clock=lambda: now)
-                self.assertEqual(b.mood(), "normal")
-                for kind, mood in (("session_failed", "low"), ("session_done", "happy")):
-                    b.event(kind)
-                    self.assertEqual(b.mood(), mood)
-                self.assertEqual([b.reaction(now), b.reaction(now), b.reaction(now)], ["sad", "happy", None])
-                now += 19 * 60
-                self.assertEqual(b.mood(), "happy")
-                now += 2 * 60
-                self.assertEqual(b.mood(), "normal")
 
 
 class DayTest(unittest.TestCase):

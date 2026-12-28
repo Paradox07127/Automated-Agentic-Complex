@@ -31,6 +31,7 @@ from character.focus import Focus
 from character.gate import Gate
 from character.guide import Guide
 from character.interactions import PRESETS
+from character.mood import Mood
 from character.mood_bubble import MoodBubble
 from character.returning import Return
 from character.routine import Routine
@@ -256,6 +257,7 @@ class AgentdServer(AnnounceMixin, TimedMixin, TurnsMixin, SpeechControlMixin, Co
         self._tts_last = None
         self._speaking = None
         self._audible = deque(maxlen=SPEECH_TRACES)
+        self.mood = Mood(lambda: None if self.hidden() else self.character, self._decision, clock=lambda: self.clock())
         self.behavior = None
         # +1 per turn: a line, look or speech of an older generation is dropped
         self.turn_generation = 0

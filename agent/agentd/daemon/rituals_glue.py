@@ -34,6 +34,8 @@ TAP_REGION_TEXT = {
     "skirt": "your skirt hem",
     "body": "your body",
 }
+# region -> what a click there is to her mood; one elsewhere is a word to her
+TAP_FELT = {"head": "pat", "head_top": "pat", "hair": "pat", "cheek_l": "pinch", "cheek_r": "pinch"}
 GIFT_TEXT = {"zh-Hans": ("（送了你一份礼物）", "（送了你 {count} 份礼物）"), "en": ("(gave you a gift)", "(gave you {count} gifts)"),
              "ja": ("（プレゼントを贈った）", "（プレゼントを {count} 個贈った）")}
 
@@ -130,6 +132,7 @@ class RitualsGlueMixin:
                 self._gift_pending = {"gift_id": secrets.token_hex(6), "count": 0, "action_ids": []}
             gift = self._gift_pending
             gift["count"] += 1
+            self.mood.felt("gift")
             if "action_id" in body:
                 gift["action_ids"].append(body["action_id"])
             gift_id = gift["gift_id"]

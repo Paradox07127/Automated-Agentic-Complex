@@ -120,6 +120,10 @@ def _stepped(server, body, cause, rev):
         if rev <= getattr(server, "card_rev", 0):
             return
         server.card_rev = rev
+        over = body["game"]["phase"] == "game_over"
+        if over and not getattr(server, "card_over", False):
+            server.mood.felt("game")
+        server.card_over = over
         event = {"cause": cause, "game": body["game"]}
         if actions := guest_actions(body["game"]):
             event["guest_actions"] = actions

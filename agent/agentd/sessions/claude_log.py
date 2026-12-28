@@ -115,7 +115,7 @@ class ClaudeLog:
                             "tool_name": block["name"], "tool_input": block.get("input")})
         # Claude Code writes a failed API call as an assistant record of its own; no end_turn follows it.
         if record.get("isApiErrorMessage") is True and self._first((*turn, "api_error")):
-            out.append({"hook_event_name": "StopFailure", **base})
+            out.append({"hook_event_name": "StopFailure", **base, "error": _text(record, "error")})
         if message.get("stop_reason") == "end_turn" and self._first((*turn, "end_turn")):
             # Claude Code sends SubagentStop, not Stop, when a sub-agent's turn ends.
             payload = {"hook_event_name": "SubagentStop" if "agent_id" in base else "Stop", **base}

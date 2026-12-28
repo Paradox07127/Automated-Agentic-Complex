@@ -84,7 +84,7 @@ class MemoryMixin:
 
     def _memory_delete(self):
         query, memory = self.query, self.server.memory
-        scope, owner = query.get("scope", [None])[0], query.get("owner", [None])[0]
+        scope, owner, whose = query.get("scope", [None])[0], query.get("owner", [None])[0], None
         if scope in ("character", "character_facts"):
             characters = query.get("character", [])
             if (set(query) != {"scope", "character"} or query["scope"] != [scope]
@@ -92,7 +92,7 @@ class MemoryMixin:
                 return self.json(400, {"error": "invalid_scope"})
             if scope == "character":
                 return self.json(*self.server.forget_character(characters[0]))
-            scope, owner = "facts", CHARACTER_OWNER_PREFIX + characters[0]
+            scope, owner, whose = "facts", CHARACTER_OWNER_PREFIX + characters[0], characters[0]
         elif (scope not in ("facts", "history", "all") or "character" in query
               or len(query.get("scope", [])) != 1 or len(query.get("owner", [])) > 1
               or (owner is not None and (scope != "facts" or not owner or owner.startswith(CHARACTER_OWNER_PREFIX)))):
@@ -102,6 +102,7 @@ class MemoryMixin:
             cleared = memory.ids(scope, owner)
             facts = len(cleared)
             self.server.delete_facts(cleared, lambda: memory.clear(scope, owner))
+            self.server.mood.reset(whose)
         if scope != "facts":
             self.server.clear_history()
         checkpoint(memory)

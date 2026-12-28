@@ -3,6 +3,7 @@ import json
 import threading
 
 from character.thoughts import project
+from character_agent.harness.transport import unserved
 from infra import plugins
 from daemon.constants import RECEIPTS_KEPT, RAW_PAST
 from sessions.titles import clean as clean_title
@@ -13,7 +14,8 @@ FOCUS_ENDS = {"done": "session_done", "error": "session_error"}
 
 
 class IngestMixin:
-    def ingest(self, event, retire=None, hidden=False):
+    def ingest(self, event, retire=None, hidden=False, down=False):
+        """down: a stop_failure came of a service that did not take the work."""
         registry = self.registry
         with registry.cv:
             if registry.superseded(event):
@@ -27,23 +29,30 @@ class IngestMixin:
             registry.ingest(event)
             after = registry.sessions.get(event.key)
             row = after.to_dict() if after else None
+            if after and event.kind == "stop_failure":
+                after.unserved = down
             done = [o for o in itertools.takewhile(lambda o: o is not last, reversed(registry.outcomes))
                     if o["kind"] == "done"]
             if event.kind == "stop" and not event.agent_id:
                 self.focus.session_done(":".join(event.key))
             now_front = registry.session_focus.view
-            ended = now_front["current"] in FOCUS_ENDS and any(now_front[k] != front[k] for k in ("session", "current"))
+            ended = now_front["current"] in FOCUS_ENDS and any(now_front[k] != front[k] for k in ("session", "current")) \
+                and next((s for s in registry.sessions.values() if s.display_id == now_front["session"]), None)
             if after and after.state in FOCUS_ENDS and after.state != was:
                 registry.withheld(registry.occurrence_of(after))  # counts it for her welcome when the user is back
         if self.timed is not None:
             for outcome in done:
                 self.timed.happened("session_done", agent=outcome["source"], session_id=outcome["session_id"],
                                     project=row and row["cwd"], dispatched=False)
-        if self.behavior is not None:
-            if ended:
-                self.behavior.event(FOCUS_ENDS[now_front["current"]])
+        if self.behavior is not None and ended:
+            self.behavior.event(FOCUS_ENDS[now_front["current"]], ended.turn, not ended.unserved)
         if self.signals is not None and not hidden and self._signals_allowed(event.to_dict()):
             self.signals.on_transition(row, event, was)
+
+    def turn_of(self, own):
+        """Names the last turn of one of her own sessions as its hooks do; None when there is none or no hook told of it."""
+        session = own and self.registry.sessions.get((own.target, own.native_id))
+        return session and session.turn
 
     def _signals_allowed(self, row):
         return self._signals_open() and not self._session_hidden(row)
@@ -90,7 +99,8 @@ class IngestMixin:
         hidden = logged and self._log_hidden(event, prompt)
         if not hidden:
             self.record_agent_event(event, body)
-        self.ingest(event, retire=self.retire_cards, hidden=hidden)
+        self.ingest(event, retire=self.retire_cards, hidden=hidden,
+                    down=event.kind == "stop_failure" and unserved(body.get("error_type") or body.get("error"), body.get("error_details")))
         if logged and not hidden:
             self._log_title(event, named, prompt, titled)
         return True

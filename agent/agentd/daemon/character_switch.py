@@ -48,6 +48,7 @@ class CharacterSwitchMixin:
             hers = "all", CHARACTER_OWNER_PREFIX + cid
             facts = self.memory.ids(*hers)
             self.delete_facts(facts, lambda: self.memory.clear(*hers))
+            self.mood.reset(cid)
         return 200, {"facts_deleted": len(facts)}
 
     def finish_removals(self):

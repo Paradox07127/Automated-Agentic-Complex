@@ -62,7 +62,15 @@ The last two rows need the row above them turned on first. When you change **Exp
 
 ## She gets tired too
 
-She is lively in the day and sleepy late at night: she yawns, sits more and walks less. A finished task makes her happy for a while, and a failed one makes her sad for a while, for about 20 minutes.
+She is lively in the day and sleepy late at night: she yawns, sits more and walks less.
+
+## Her mood
+
+A pat on the head, a gift, a finished card game, your return after a while away or a finished task all lift her mood a little. A failed task makes her a little down, and two in a short time make her sad.
+
+What one event does wears off in about an hour, and she goes back to her usual self on her own. To cheer her up sooner, pat her head or give her a gift. She is never sad because you do not answer or close a bubble, and she does not talk to you less when she is down.
+
+Each Operator has her own mood. It does not change while she is hidden. After you clear the chat or the memory, she is back to her usual self.
 
 ## Where the other settings are
 

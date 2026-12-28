@@ -29,7 +29,7 @@ from api.voice_refs import VoiceRefsMixin
 from models import capabilities
 from personal.memory import VersionConflict
 from daemon.constants import RECEIPTS_KEPT, SEEN
-from daemon.rituals_glue import TAP_REGION_TEXT
+from daemon.rituals_glue import TAP_FELT, TAP_REGION_TEXT
 from sessions.events import normalize_claude
 from route_registry import REGISTRY, SERVER
 from infra import plugins
@@ -402,6 +402,8 @@ class Handler(BaseHTTPRequestHandler, HooksMixin, SessionsMixin, MemoryMixin, Ep
         if region is not None and not (isinstance(region, str) and region in TAP_REGION_TEXT):
             print(f"agentd: /interaction/tap region ignored: {type(region).__name__}", file=sys.stderr)
             region = None
+        if body["character_id"] == self.server.character:
+            self.server.mood.felt(TAP_FELT.get(region, "chat"))
         if not plugins.on("light_ai"):
             return self.json(200, {"kind": None})
         return self.json(*self.server.tap(body["character_id"], body.get("count", 1), region=region))
