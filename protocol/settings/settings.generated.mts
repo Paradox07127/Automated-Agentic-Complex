@@ -792,8 +792,13 @@ const TABLE = [
     "key": "desktop_presence",
     "id": "beh.rail",
     "page": "desktop/overlays",
-    "kind": "toggle",
-    "default": true,
+    "kind": "choice",
+    "options": [
+      "always",
+      "auto",
+      "off"
+    ],
+    "default": "always",
     "restart": "none"
   },
   {

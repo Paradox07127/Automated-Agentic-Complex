@@ -44,7 +44,7 @@ const placeOf = (a: DesktopAnchor | null) => ({ docked: a?.docked ?? null, tipSi
 const chipState = (s: DesktopState | null) =>
   s && {
     dockOpen: s.dock.open, hidden: s.hidden, gpuLoad: s.gpuLoad, live: s.live, unread: s.unread, bubbleOpacity: s.bubbleOpacity,
-    quiet: s.quiet, waiting: s.waiting, performing: s.performing,
+    quiet: s.quiet, waiting: s.waiting, performing: s.performing, showPresence: s.showPresence,
   };
 
 /** Her main line, as the bubble picks it; an error line counts once the bubble has put it away, and stays until it is seen or a later line of hers works. */
@@ -199,8 +199,10 @@ export function ChipRoot() {
   const tipSide = anchor.tipSide;
   const mirror = tipSide === 'left';
   const primaries = column.primary.map(primary);
-  const signs = column.signs.map(sign);
-  const { mood } = column;
+  // 有事才显示 leaves out what stands there with nothing to tell: her face, and the eye between two screen reads.
+  const auto = state?.showPresence === 'auto';
+  const signs = column.signs.filter((kind) => !auto || kind !== 'watching' || looked != null).map(sign);
+  const mood = auto ? null : column.mood;
   // A mark clicked away under the mouse gets no mouseleave: a key no longer drawn is no hover.
   const drawn = [...(mood && !near ? ['mood'] : []), ...primaries.map((i) => i.key), ...signs.map((i) => i.key)];
   const hovered = (mouse != null && drawn.includes(mouse) ? mouse : null) ?? pointer;

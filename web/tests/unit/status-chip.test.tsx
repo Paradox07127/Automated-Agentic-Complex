@@ -77,6 +77,16 @@ it('leaves what she does and her other states to her face, whose tip tells them 
     ['在处理任务：读取文件中', '免打扰中', '已静音', '专注 剩余 2 分钟', '后台任务 1 个', '其他程序显卡占用较高，画面可能卡顿']);
 });
 
+it('with 有事才显示 draws nothing until something needs the user, then only its mark', async () => {
+  const h = mount();
+  await h.push.state(state({ showPresence: 'auto' }));
+  await h.push.presence({ observation: { active: true } });
+  expect([screen.queryByRole('button'), screen.queryByRole('img')]).toEqual([null, null]);
+  await h.push.state(state({ showPresence: 'auto', waiting: 1 }));
+  screen.getByRole('button', { name: '待处理 1 项' });
+  expect(screen.queryByRole('img')).toBeNull();
+});
+
 it('keeps the marks, and only them, while her hover buttons are open', async () => {
   const h = mount();
   await h.push.presence({ observation: { active: true } });
@@ -155,6 +165,9 @@ describe('an error', () => {
   /** Past the bubble's own time for an error line. */
   const fade = () => act(async () => vi.advanceTimersByTime(10_000));
 
+  const role = (failed: NonNullable<DesktopPresence['role']>['failed']): DesktopPresence => ({ role: { state: 'idle', tool: null, run_id: null, since: null, background: [], failed, body: { activity: null, mood: null } } });
+  const run = { run_id: 'r1', job_id: null, at: 1, code: 'quota_exhausted', error: 'agent_run_failed' };
+
   it.each([
     ['a session', { sessions: [{ id: 's1', status: 'error', own_app: false, updated_at: 1 }], agent: { state: 'failed', since: 1 } }, /会话/, /^\/tasks\?.*sel=s1/],
     ['a turn of hers', role([run]), /额度|用量/, /^\/diag\?.*turn=r1/],
@@ -166,9 +179,6 @@ describe('an error', () => {
     await h.push.presence(presence);
     fireEvent.mouseEnter(screen.getByRole('button', { name: '出错' }).closest('[data-item]')!);
     expect(screen.getByRole('tooltip').textContent).toMatch(why);
-  const role = (failed: NonNullable<DesktopPresence['role']>['failed']): DesktopPresence => ({ role: { state: 'idle', tool: null, run_id: null, since: null, background: [], failed, body: { activity: null, mood: null } } });
-  const run = { run_id: 'r1', job_id: null, at: 1, code: 'quota_exhausted', error: 'agent_run_failed' };
-
     expect(await open()).toMatch(route);
     expect(action).not.toHaveBeenCalled();
     expect(screen.queryByRole('button', { name: '出错' })).toBeNull();

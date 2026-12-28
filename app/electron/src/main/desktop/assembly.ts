@@ -303,7 +303,7 @@ export class DesktopAssembly {
   pushState(dock = this.dockView(this.o.sample().body)): void {
     this.dockSent = JSON.stringify(dock);
     this.awaySent = this.userAway();
-    const state = this.o.state(), presenceShown = state.showPresence !== false;
+    const state = this.o.state(), presenceShown = state.showPresence !== 'off';
     this.hoverHints = state.showHoverHints !== false;
     this.syncClock();
     this.syncPresenceDemand();

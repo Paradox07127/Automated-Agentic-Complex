@@ -114,7 +114,7 @@ In **Desktop Overlays** in [Settings › Desktop](app:settings/desktop/beh.rail)
 
 | Setting | Default | What happens when you turn it off or change it |
 | --- | --- | --- |
-| Status Icon | On | Off hides the whole column of icons |
+| Status Icon | Always | **When Needed** shows icons only when something waits for you, failed, is due or unread, or while she records, reads the screen or works with you. **Off** hides the whole column |
 | Mood Bubble | On | Off: no faces pop up over her head |
 | Speech Bubble | On | Off hides what she says and her thoughts. Reminders, approvals, errors and results still appear |
 | Bubble Opacity | 90% | 60% to 100%. The icons change with it |

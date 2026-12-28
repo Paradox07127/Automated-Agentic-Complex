@@ -145,6 +145,11 @@
       "display": "整个屏幕",
       "window": "当前窗口"
     },
+    "desktop_presence": {
+      "always": "常显",
+      "auto": "有事才显示",
+      "off": "关闭"
+    },
     "stay_mode": {
       "stay": "原地停驻",
       "roam": "自由活动"

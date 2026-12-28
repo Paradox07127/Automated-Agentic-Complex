@@ -145,6 +145,11 @@
       "display": "画面全体",
       "window": "現在のウィンドウ"
     },
+    "desktop_presence": {
+      "always": "常に表示",
+      "auto": "必要なときだけ",
+      "off": "オフ"
+    },
     "stay_mode": {
       "stay": "その場に留まる",
       "roam": "自由行動"

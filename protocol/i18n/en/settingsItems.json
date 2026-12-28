@@ -145,6 +145,11 @@
       "display": "Whole Screen",
       "window": "Current Window"
     },
+    "desktop_presence": {
+      "always": "Always",
+      "auto": "When Needed",
+      "off": "Off"
+    },
     "stay_mode": {
       "stay": "Stay in Place",
       "roam": "Free Roam"

@@ -176,7 +176,7 @@ test('a mood event loads the mood bubble and reaches its page; with 头顶气泡
 
 test('with 状态图标 off neither a presence, an unread nor a line starts the chip; turned on it starts, turned off it closes', async () => {
   const kinds: string[] = [];
-  let showPresence = false, line = () => {};
+  let showPresence = 'off', line = () => {};
   const idle = JSON.stringify({ role: { state: 'idle', body: { activity: 'idle', mood: 'happy' } }, pending: {}, sessions: [] });
   const h = setup({ makeWindow: (kind) => kinds.push(kind), request: async () => ({ status: 200, body: idle }),
     state: () => ({ showPresence }), unread: () => ({ count: 1, text: '第一句。' }),
@@ -190,12 +190,12 @@ test('with 状态图标 off neither a presence, an unread nor a line starts the 
   h.desktop.notice('开始');
   h.desktop.inboxChanged();
   assert.deepEqual(kinds.filter((k) => k === 'chip'), []);
-  showPresence = true;
+  showPresence = 'auto';
   h.desktop.pushState();
   assert.deepEqual(kinds.filter((k) => k === 'chip'), ['chip']);
-  showPresence = false;
+  showPresence = 'off';
   h.desktop.pushState();
-  showPresence = true;
+  showPresence = 'auto';
   h.desktop.pushState();
   assert.deepEqual(kinds.filter((k) => k === 'chip'), ['chip', 'chip'], 'the chip closed while off, so on loads it again');
   h.done();

@@ -98,7 +98,8 @@ export interface DesktopState {
   quietUntil: number | null;
   /** Her hover buttons: open after a rest on her, on the side native placed them; compact while she is under 200 px tall. */
   dock: DesktopDock;
-  showPresence?: boolean;
+  /** 状态图标: `auto` shows the column only while it has something to tell. */
+  showPresence?: 'always' | 'auto' | 'off';
   showHoverHints?: boolean;
   /** 开发者模式. */
   devMode?: boolean;
