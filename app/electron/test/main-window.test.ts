@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { EventEmitter } from 'node:events';
 import { test, type TestContext } from 'node:test';
 import type { BrowserWindow } from 'electron';
-import { closesOnceGone, hideOnClose, keptBounds, mainWindowOpener, mainWindowSize, reloadOnceGone } from '../src/main/main-window.ts';
+import { closesOnceGone, hideOnClose, mainWindowOpener, mainWindowSize, openBounds, reloadOnceGone } from '../src/main/main-window.ts';
 import { settle } from './wait.ts';
 
 /** `calls` has what a user would see of it: shown, hidden, gone, its page loaded again or sent to a route. */
@@ -132,8 +132,11 @@ test('the main window keeps its size on a roomy screen and fits a small one, its
   assert.deepEqual(mainWindowSize({ width: 800, height: 450 }), { width: 800, height: 450, minWidth: 800, minHeight: 450 });
 });
 
-test('a window made again takes the place and size it was closed at, but not a place on a display that went', () => {
-  const left = { x: 2000, y: 80, width: 1000, height: 700 }, main = { x: 0, y: 25, width: 1728, height: 1000 };
-  assert.deepEqual(keptBounds(left, [main, { x: 1728, y: 0, width: 1920, height: 1080 }]), left);
-  assert.deepEqual(keptBounds(left, [main]), { width: 1000, height: 700 });
+test('the main window opens on the display it is asked for on: at its last place there, else in the middle', () => {
+  const area = { x: -1920, y: 25, width: 1920, height: 1055 }, size = { width: 1385, height: 770 };
+  assert.deepEqual(openBounds(null, size, area), { x: -1652, y: 168, width: 1385, height: 770 });
+  const there = { x: -1800, y: 80, width: 1000, height: 700 };
+  assert.deepEqual(openBounds(there, size, area), there);
+  assert.deepEqual(openBounds({ x: 200, y: 80, width: 1000, height: 700 }, size, area), { x: -1460, y: 203, width: 1000, height: 700 });
+  assert.deepEqual(openBounds({ x: 200, y: 80, width: 2400, height: 1300 }, size, area), area);
 });

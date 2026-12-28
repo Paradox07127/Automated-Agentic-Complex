@@ -2,7 +2,7 @@
 import { app, BrowserWindow, type Rectangle, screen, type WebContents } from 'electron';
 import type { PageSession } from '../common/page.ts';
 import { ORIGIN } from '../common/ui.ts';
-import { closesOnceGone, hideOnClose, keptBounds, mainWindowOpener, mainWindowSize, reloadOnceGone } from './main-window.ts';
+import { closesOnceGone, hideOnClose, mainWindowOpener, mainWindowSize, openBounds, reloadOnceGone } from './main-window.ts';
 import { closeShortcut, pageShortcut } from './menus/app.ts';
 import type { OnboardingWindowOptions } from './onboarding/window.ts';
 import { windowPage } from './page-session.ts';
@@ -27,6 +27,9 @@ interface MainWindow {
   open(route?: string, activate?: boolean): void;
 }
 
+/** The work area of the display the pointer is on. */
+const pointerArea = (): Rectangle => screen.getDisplayNearestPoint(screen.getCursorScreenPoint()).workArea;
+
 export function shellMainWindow(o: MainWindowOptions): MainWindow {
   let current: { win: BrowserWindow; page: PageSession } | null = null;
   /** Where the user left it at its last close; null before one. */
@@ -37,8 +40,9 @@ export function shellMainWindow(o: MainWindowOptions): MainWindow {
   app.on('before-quit', () => { quitting = true; });
   const make = (route: string): BrowserWindow => {
     const platform = shellPlatform(), missing = o.missingPage();
+    const area = pointerArea(), size = mainWindowSize(area);
     const win = new BrowserWindow({
-      ...mainWindowSize(screen.getPrimaryDisplay().workAreaSize), ...(place && keptBounds(place.bounds, screen.getAllDisplays().map((d) => d.workArea))),
+      ...size, ...openBounds(place?.bounds ?? null, size, area),
       show: false, title: 'Agentic Complex', ...traits().pageWindow, ...o.ground(), webPreferences: { ...o.pagePreferences(), backgroundThrottling: true },
     });
     const contents = win.webContents, id = contents.id;
@@ -84,6 +88,9 @@ export function shellMainWindow(o: MainWindowOptions): MainWindow {
   const opener = mainWindowOpener({ current: () => current?.win ?? null, make, go: (_win, route) => current?.page.pushRoute(route), firstActivates: o.activate });
   function open(route?: string, activate = true): void {
     if (!activate && current?.win.isFocused()) return;
+    const win = current?.win;
+    // A closed one is only hidden for a while. setBounds() would end a maximized window's state on Windows.
+    if (win && !win.isVisible() && !win.isMinimized() && !win.isMaximized()) win.setBounds(openBounds(win.getBounds(), win.getBounds(), pointerArea()));
     opener.open(activate, route?.replace(/^#/, ''));
   }
   return { get window() { return current?.win ?? null; }, open };
