@@ -68,13 +68,13 @@ _WORDS = r"再|先|去|给我|让你|你|对|把|它|自动|主动|直接|任何
 _LOOK = r"查看|读取|获取|读|看|访问|识别|使用|用|截取|截|分享|共享|采集|捕获|录制|录|上传|发送"
 _NO_VIEW = re.compile(
     r"(?<![识分区辨级类特])(?!(?<=要)(?<!只要)不要|(?<=看)不看)"
-    r"(?:别|不要|不许|不准|不允许|不用|无需|不必|不想|禁止|避免|不需要|(?P<bare>不))(?:"
+    r"(?:别|勿|不要|不许|不准|不允许|不用|无需|不必|不想|禁止|避免|不需要|(?P<bare>不))(?:"
     r"(?:" + _WORDS + r"){0,6}(?:" + _LOOK + r")(?:" + _WORDS + "|" + _LOOK + r"|或者|或|以及|和|、){0,8}"
     r"(?:屏|画面|截图|(?:窗口|桌面|页面|界面|这页)(?(bare)(?!了)))|(?:" + _WORDS + r"){0,6}(?:屏幕|画面|截图|截屏|录屏))|"
     r"(?:只|仅)(?:用|看|根据)?(?:文字|文本)|"
     r"\b(?:(?:(?:do not|don['’]?t)\s+(?:want|need)\s+you(?:\s+to)?|(?<!\bi )(?:do not|don['’]?t)(?:\s+(?:need|have)\s+to)?|no\s+need\s+to|never|without|avoid|no)\s+(?:" + _SEES + r"\s+" + _SHOWN + _OF + _PICTURES +
-    r"(?:screen|display|desktop|window|page|screenshots?)|" + _OF + _PICTURES + r"(?:screen|display|screenshots?))|"
-    r"ignore\s+" + _SHOWN + _OF + _PICTURES + r"(?:screen|display|desktop|window|page|screenshots?))\b|\btext[ -]only\b|"
+    r"(?:screens?|displays?|desktops?|window|page|screenshots?)|" + _OF + _PICTURES + r"(?:screens?|displays?|screenshots?))|"
+    r"ignore\s+" + _SHOWN + _OF + _PICTURES + r"(?:screens?|displays?|desktops?|window|page|screenshots?))\b|\btext[ -]only\b|"
     r"(?:画面|画面共有|ウィンドウ|スクリーン(?:ショット)?)" + _SHOWN_JA + r"(?:を|は)?"
     r"(?:見ない|見ず|使わず|使わない|読まず|読まない|読み取らず|読み取らない|共有しない|撮らず|撮らない|とらない|キャプチャしない|"
     r"(?:(?:見|使っ|読ん|読み取っ|共有し|撮っ|とっ|キャプチャし)たり、?)+(?:は|も)?(?:しない|せず))|テキスト(?:のみ|だけ)", re.I)
