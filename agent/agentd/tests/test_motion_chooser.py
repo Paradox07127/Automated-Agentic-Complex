@@ -286,6 +286,20 @@ class WhenTest(unittest.TestCase):
             self.show.run(4)
         self.assertEqual({c for _, c in self.show.body.shown}, {"base_loop", "wave"})
 
+    def test_an_idle_motion_leaves_the_loop_an_activity_holds(self):
+        root = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, root)
+        pack = acting_pack(root)
+        edit(pack, "animation/intent-motion-map.json", lambda m: m["motion_library"].update(
+            doze_start={"reviewed": True, "contexts": ["idle.t1"]}))
+        show = Show(MotionChooser(pack))
+        show.send(kind="activity", activity="idle")
+        show.run(600)
+        shown = show.body.shown
+        ends = [(b - a, clip) for (a, loop), (b, clip) in zip(shown, shown[1:]) if loop == "doze_loop"]
+        self.assertGreater(len(ends), 1)
+        self.assertEqual(set(ends), {(8, "doze_end")})
+
     def test_a_gesture_in_speech_shows_the_loop_in_its_middle_once(self):
         self.show.chooser.pack.contexts["intent.think"] = ["doze_start"]
         self.show.send(kind="voice", on=True)

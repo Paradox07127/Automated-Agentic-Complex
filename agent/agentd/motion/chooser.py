@@ -1174,7 +1174,7 @@ class MotionChooser:
 
     def _play(self, clip, pool, kind, **fields):
         """The way from what she shows into clip, clip's own chain with the loop it holds and the way out of it, and the way to
-        the base loop after it. None without a way in. A gesture holds no loop: each goes round once."""
+        the base loop after it. None without a way in. A gesture or an idle motion holds no loop, for nothing asks for its end."""
         p = self.pack
         into = self._legs_to(self.clip, clip)
         if into is None:
@@ -1182,7 +1182,7 @@ class MotionChooser:
         if clip in self.walks:
             return Play([clip], pool, kind, clip, pool, **fields)
         steps, hold, lands = self._steps(clip)
-        if kind[0] == "gesture":
+        if kind[0] in ("gesture", "tier"):
             hold = None
         if hold is not None:  # its end is asked for: only then the next motion is drawn, from the renderer's own base loop
             lands = p.normal
