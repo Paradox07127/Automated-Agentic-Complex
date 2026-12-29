@@ -12,6 +12,7 @@ import threading
 from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
+import urllib.error
 import urllib.request
 
 from websockets.exceptions import ConnectionClosed
@@ -144,13 +145,18 @@ class MocapRoutesTests(unittest.TestCase):
             code, raw = support.fetch(self.server, "POST", "/mocap/capture", {"video_path": str(video)})
         self.assertEqual((code, raw), (400, {"error": "no_person"}))
 
-    def _live(self):
-        """A socket of the live route, agentd serving on a real port."""
+    def _serving(self):
+        """agentd on a real port."""
         server = AgentdServer(("127.0.0.1", 0), "hook", support.UI)
         server.mocap = self.server.mocap
         threading.Thread(target=server.serve_forever, kwargs={"poll_interval": 0.02}, daemon=True).start()
         self.addCleanup(server.server_close)
         self.addCleanup(server.shutdown)
+        return server
+
+    def _live(self):
+        """A socket of the live route."""
+        server = self._serving()
         ws = connect(f"ws://127.0.0.1:{server.server_port}/mocap/live/stream", compression=None, proxy=None, close_timeout=2,
                      additional_headers={"Authorization": f"Bearer {server.ui_token}"})
         self.addCleanup(ws.close)
@@ -158,6 +164,20 @@ class MocapRoutesTests(unittest.TestCase):
 
     def _take(self, ws):
         return json.loads(ws.recv(timeout=10))
+
+    def test_a_request_that_opens_no_socket_does_not_reach_the_service(self):
+        server = self._serving()
+        server.daemon_threads = False  # server_close waits for the request
+        request = urllib.request.Request(f"http://127.0.0.1:{server.server_port}/mocap/live/stream",
+                                         headers={"Authorization": f"Bearer {server.ui_token}"})
+        with patch.dict(plugins.resolved, motion_capture=True), patch.object(server.mocap, "live_stream") as follow:
+            with self.assertRaises(urllib.error.HTTPError) as refused:
+                urllib.request.urlopen(request, timeout=10)
+            refused.exception.close()
+            server.shutdown()
+            server.server_close()
+        self.assertEqual(refused.exception.code, 426)
+        follow.assert_not_called()
 
     def test_a_live_picture_asks_for_the_next_before_its_pose_is_fitted(self):
         fitting = threading.Event()

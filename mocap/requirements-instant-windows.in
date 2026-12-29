@@ -6,4 +6,4 @@ numpy==2.5.5
 onnxruntime-gpu==1.32.0
 # The OpenCV mediapipe requires; a second OpenCV distribution would overwrite its cv2.
 opencv-contrib-python==5.1.0.95
-websockets==15.0.1
+websockets==17.4

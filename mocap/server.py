@@ -27,6 +27,7 @@ import tempfile
 import threading
 import time
 import traceback
+import types
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from socketserver import TCPServer
@@ -106,11 +107,14 @@ def _websocket(handler):
     if protocol.handshake_exc is not None:  # else handshake() would wait for a request that never comes
         handler._json(400, {'error': 'invalid_handshake'})
         raise protocol.handshake_exc
-    ws = ServerConnection(sock, protocol, close_timeout=2)
+    server = types.SimpleNamespace(socket_closed=threading.Event())  # handshake() refuses the request once this is set
+    ws = ServerConnection(sock, protocol, server, close_timeout=2)
     with ws.protocol_mutex:
         for event in protocol.events_received():
             ws.process_event(event)
     ws.handshake()
+    if protocol.handshake_exc is not None:
+        raise protocol.handshake_exc
     ws.start_keepalive()
     return ws
 
