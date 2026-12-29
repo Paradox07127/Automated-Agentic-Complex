@@ -43,7 +43,7 @@ function fakeWindow(route: string, id: number, shown: (route: string) => void, m
 
 /** An assembly on fake windows, with no hot keys, until `done`, with config.json in a temporary support dir. */
 function setup(o: { mouseDowns?: DesktopOptions['mouseDowns']; request?: AgentdApi['text']; feed?: EventSource; makeWindow?: (kind: string) => void;
-  unread?: DesktopOptions['unread']; state?: () => Record<string, unknown>; hidden?: () => boolean; lookTarget?: DesktopOptions['lookTarget']; systemPaused?: () => boolean; idleSeconds?: () => number; hover?: DesktopOptions['hover']; config?: object; body?: () => Rect; moving?: () => boolean; appHidden?: () => boolean; performing?: () => boolean; mouse?: DesktopOptions['mouse']; blacklist?: object;
+  unread?: DesktopOptions['unread']; state?: () => Record<string, unknown>; hidden?: () => boolean; lookTarget?: DesktopOptions['lookTarget']; systemPaused?: () => boolean; idleSeconds?: () => number; hover?: DesktopOptions['hover']; config?: object; body?: () => Rect; moving?: () => boolean; appHidden?: () => boolean; performing?: () => boolean; tableOpen?: () => boolean; mouse?: DesktopOptions['mouse']; blacklist?: object;
   group?: (make: (kind: string) => BrowserWindow) => DesktopOptions['group'] } = {}) {
   const dir = mkdtempSync(join(tmpdir(), 'desktop-assembly-'));
   writeFileSync(join(dir, 'config.json'), JSON.stringify(o.config ?? {}));
@@ -83,7 +83,7 @@ function setup(o: { mouseDowns?: DesktopOptions['mouseDowns']; request?: AgentdA
     mouseDowns: o.mouseDowns ?? (() => () => {}),
     unread: o.unread ?? (() => null),
     dockChanged() {},
-    appHidden: o.appHidden ?? (() => false), performing: o.performing ?? (() => false),
+    appHidden: o.appHidden ?? (() => false), performing: o.performing ?? (() => false), tableOpen: o.tableOpen ?? (() => false),
     ringOpened() {},
     notifier: { post: async (note) => { calls.push(`note ${note.text}`); return true; }, withdraw: (ids) => { if (ids.length > 0) calls.push(`withdraw ${ids.join()}`); } }, systemNotes: () => true,
     covers: () => [], reserved: () => [], bust: () => null,
@@ -330,6 +330,30 @@ test('while she dances her buttons close and stay away, and an ask is a notifica
   performing = false;
   h.desktop.pushState();
   x = 1;
+  assert.equal(shown(), true);
+  h.done();
+});
+
+test('her buttons close as the card table opens, stay away while it is up and open again after it', (t) => {
+  t.mock.timers.enable({ apis: ['setInterval'] });
+  let now = 0, tableOpen = false, x = 0;
+  const h = setup({ tableOpen: () => tableOpen, mouse: () => ({ x, y: 0 }), hover: () => ({ present: true, within: () => true }) });
+  t.mock.method(performance, 'now', () => now);
+  const shown = () => {
+    x += 1;
+    for (let i = 0; i < 90; i++) {
+      now += 34;
+      t.mock.timers.tick(34);
+    }
+    return h.desktop.dockShown;
+  };
+  h.desktop.start();
+  assert.equal(shown(), true);
+  tableOpen = true;
+  assert.equal(shown(), false, 'open as the table came');
+  assert.equal(shown(), false, 'the pointer rests on her again');
+  tableOpen = false;
+  h.desktop.syncClock();
   assert.equal(shown(), true);
   h.done();
 });

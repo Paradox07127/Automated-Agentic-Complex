@@ -62,6 +62,8 @@ interface CardTableOptions {
   get(path: string): Promise<{ status: number; body: Record<string, unknown> | null }>;
   log(line: string): void;
   notify(text: string): void;
+  /** The overlay is down. */
+  ended(): void;
 }
 
 /** Longer than an open is refused a close: its two fades and up to a second between them. */
@@ -91,6 +93,9 @@ export class CardTable {
     });
     o.link.on((e) => this.linkEvent(e));
   }
+
+  /** The overlay with the user's hand is up. */
+  get open(): boolean { return this.o.overlay()?.open ?? false; }
 
   readonly feed = (e: StreamEvent): void => {
     if (e.event === 'blackjack') {
@@ -241,5 +246,6 @@ export class CardTable {
     this.table = false;
     this.seat = null;
     this.o.overlay()?.stop();
+    this.o.ended();
   }
 }

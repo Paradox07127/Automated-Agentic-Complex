@@ -393,7 +393,7 @@ Native loads each desktop panel by its hash: `stack.html#/<name>`. The `ROOTS` t
 
 #### `dock`
 
-- Does: the hover buttons beside her chest: “Say something to the Operator”, “Hold to Talk” (hold or tap to record) and “Let the Operator see the screen”. While live collaboration is on, the third button becomes “Collaboration Bar” (`desktop.action('collaborate', 'focus')`). When `dock.side` is `split`, the buttons form two columns, one on each side of her.
+- Does: the hover buttons beside her chest: “Say something to the Operator”, “Hold to Talk” (hold or tap to record) and “Let the Operator see the screen”. While live collaboration is on, the third button becomes “Collaboration Bar” (`desktop.action('collaborate', 'focus')`). When `dock.side` is `split`, the buttons form two columns, one on each side of her. They stay away while she dances and while the card table is open.
 - Entry: `stack.html#/dock`, `DockRoot.tsx`.
 - Data: bridge `desktop.action`, `desktop.notice`, `window.openMain`; hooks `useDesktopState`, `usePresence`, `useRegions`. The file does not call agentd directly.
 - Tests: unit `dock`; e2e `desktop-panels`.

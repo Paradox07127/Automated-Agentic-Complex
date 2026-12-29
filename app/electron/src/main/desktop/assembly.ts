@@ -48,6 +48,8 @@ export interface DesktopOptions {
   appHidden(): boolean;
   /** `HostLink.performing`: nothing of hers but the dance shows. */
   performing(): boolean;
+  /** `CardTable.open`: her buttons would cover the user's hand. */
+  tableOpen(): boolean;
   register(contents: WebContents, page: PageSession, ops: ReadonlyMap<string, Handler<PageSession>>): void;
   unregister(id: number): void;
   baseOps: ReadonlyMap<string, Handler<PageSession>>;
@@ -602,7 +604,7 @@ export class DesktopAssembly {
   private wantsHover(): boolean {
     if (!this.started || this.o.systemPaused()) return false;
     if (dockOpen(this.dock)) return true;
-    return !this.o.avatarHidden() && !this.o.clickThroughAll() && !this.o.performing() && !this.follow.wheelOpen && this.hoverHints;
+    return !this.o.avatarHidden() && !this.o.clickThroughAll() && !this.o.performing() && !this.o.tableOpen() && !this.follow.wheelOpen && this.hoverHints;
   }
 
   private wantsFollow(): boolean {
@@ -639,7 +641,7 @@ export class DesktopAssembly {
     if (s.moving && this.dock.phase === 'idle') return;
     const h = this.o.hover(), placed = this.follow.placedCard('dock');
     const p = reads.mouse(), unit = this.unitAt(p);
-    const blocked = !h.present || !this.hoverHints || this.o.clickThroughAll() || this.o.performing() || s.dragging || s.moving || this.follow.wheelOpen;
+    const blocked = !h.present || !this.hoverHints || this.o.clickThroughAll() || this.o.performing() || this.o.tableOpen() || s.dragging || s.moving || this.follow.wheelOpen;
     const was = dockOpen(this.dock);
     this.dock = dockStep(this.dock, { p, enter: h.within(ENTER_GROW * unit), keep: h.within(KEEP_GROW * unit), body: s.body,
       dock: placed?.card ?? null, blocked, held: this.talking, unit }, performance.now() / 1000);

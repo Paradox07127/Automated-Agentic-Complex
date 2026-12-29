@@ -1694,7 +1694,7 @@ function startDesktop(): void {
       return b && b.width > 0 && b.height > 0 ? space.fromDip(b) : null;
     },
     clickThroughAll: () => hostLink.clickThroughAll,
-    appHidden, performing: () => hostLink.performing,
+    appHidden, performing: () => hostLink.performing, tableOpen: () => cardTable?.open ?? false,
     register: (contents, page, panelOps) => pages.set(contents.id, { surface: 'stack', page, ops: panelOps }),
     unregister: (id) => pages.delete(id),
     baseOps: new Map([...stackOps().shared, ...dictationOps]), switchTo: stackOps().switchTo,
@@ -1967,7 +1967,7 @@ void app.whenReady().then(async () => {
     needProps: () => openMainAt(`#/features?item=use_${CARD_TABLE}`),
     fromC3: (b) => space.rectFromC3(b),
     post: (path, body) => agentdClient.request('POST', path, body), get: (path) => agentdClient.json('GET', path),
-    log: companionLog, notify: (text) => desktop?.notice(text) });
+    log: companionLog, notify: (text) => desktop?.notice(text), ended: () => desktop?.syncClock() });
   store.subscribe(table.feed);
   store.onReload(() => void table.reload());
   store.subscribe((e) => inbox.receive(e));
