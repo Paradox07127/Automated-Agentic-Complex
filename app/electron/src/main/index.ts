@@ -764,7 +764,7 @@ hostLink.on((e) => {
   dancing = now && { playId: now.playId, id: now.id };
   return tellDance();
 });
-// Only a setlist's dance is answered so: the one who asked for a single one hears why.
+// Only a queue's dance is answered so: the one who asked for a single one hears why.
 hostLink.on((e) => {
   if (e.kind === 'message' && e.message.type === 'action_played' && e.message.reason === 'dance_not_made') void danceNotice('danceNotMade', e.message.id);
 });

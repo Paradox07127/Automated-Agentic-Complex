@@ -177,7 +177,7 @@ export function actionItems(s: DesktopState | null, queue: readonly string[] | '
   return [
     dances,
     left < 0
-      ? { ...playlist, ...(listed.length === 0 && { off: t('surfaces:ring.emptySetlist') }) }
+      ? { ...playlist, ...(listed.length === 0 && { off: t('surfaces:ring.emptyQueue') }) }
       : { id: 'playlist', label: t('surfaces:ring.playlistGoOn'), icon: 'radio', desc: t('surfaces:ring.playlistGoOnDesc', { n: left + 1 }), resume: true },
     poses,
     gift,

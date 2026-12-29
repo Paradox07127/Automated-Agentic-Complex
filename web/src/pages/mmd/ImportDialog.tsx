@@ -180,7 +180,7 @@ export function ImportDialog({ token, scan, folder, onImport, onCancel, onPickFi
                       <button type="button" className={styles.open} aria-pressed={shown === i} onClick={() => setShown(i)}>
                         <span className={styles.songName} title={d.title}>{d.title}</span>
                         <span className={styles.has}>{off ? t('import.tooLong', { max: MAX_SECONDS }) : has.join(' · ')}</span>
-                        <span className={styles.dur}>{minSec(Math.round(body.durationS))}</span>
+                        <span className={styles.dur}>{minSec(body.durationS)}</span>
                       </button>
                     </li>
                   );

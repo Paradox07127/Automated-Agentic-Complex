@@ -515,7 +515,7 @@ describe('舞蹈 page', () => {
     vi.mocked(bridge.mmd.list).mockResolvedValue({ ok: true, entries: TWO });
     await mount('&sel=mmd_b');
     await click(await screen.findByRole('button', { name: '舞蹈乙' }));
-    expect(seen).toEqual(['mmd_b']);
+    expect(shelf.find).toHaveBeenCalledOnce();
   });
 
   it('with 舞蹈 off reads no dance and scans no dropped file', async () => {

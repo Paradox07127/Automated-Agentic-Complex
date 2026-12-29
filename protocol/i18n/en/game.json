@@ -5,8 +5,7 @@
   },
   "darkRow": {
     "missing": "Missing asset",
-    "markSuffix": ", {{word}}",
-    "queued": ", #{{n}} in the Setlist"
+    "markSuffix": ", {{word}}"
   },
   "gameTabs": {
     "more_one": "{{count}} more tab",
@@ -40,7 +39,7 @@
     "lazy": "Lazy"
   },
   "news": {
-    "unreadOf": "{{index}}\u00a0/\u00a0{{total}} unread",
+    "unreadOf": "{{index}} / {{total}} unread",
     "item": "{{kind}}: {{title}} {{at}}",
     "itemUnread": "{{kind}}: {{title}} {{at}} {{unread}}",
     "empty": "No new messages",

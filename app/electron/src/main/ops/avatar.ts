@@ -190,7 +190,7 @@ export async function danceLibraryChanged(ctx: OpsContext): Promise<void> {
   host.player.edit(host.state(), undefined, songs);
 }
 
-/** Which dances of the setlist are beside the one it plays; none for a dance played alone. */
+/** Which dances of the queue are beside the one it plays; none for a dance played alone. */
 export const playlistSides = (ctx: OpsContext): { previous: boolean; next: boolean } => playlistOf(ctx).player.sides;
 
 /** A stop while the queue's next dance is still being made ends the queue and the dance on stage: true then. */

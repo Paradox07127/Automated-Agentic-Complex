@@ -1050,8 +1050,8 @@
         "palette": "$t(surfaces:ring.goMocap)"
       },
       "dance": {
-        "rail": "$t(common:nav.dance) cell on the right rail (import & setlist)",
-        "ring": "$t(common:nav.motions) › $t(surfaces:ring.dances) for quick setlist playback",
+        "rail": "$t(common:nav.dance) cell on the right rail (import & playlists)",
+        "ring": "$t(common:nav.motions) › $t(surfaces:ring.dances) to play the queue",
         "drop": "Drop .vmd and other MMD files onto the desktop Operator",
         "palette": "$t(common:nav.dance)",
         "home": "The $t(common:nav.dance) button"

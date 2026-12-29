@@ -5,8 +5,7 @@
   },
   "darkRow": {
     "missing": "缺少资源",
-    "markSuffix": "，{{word}}",
-    "queued": "，演出列表第 {{n}} 首"
+    "markSuffix": "，{{word}}"
   },
   "gameTabs": {
     "more_other": "另外 {{count}} 个页签"
@@ -39,7 +38,7 @@
     "lazy": "懒洋洋"
   },
   "news": {
-    "unreadOf": "{{index}}\u00a0/\u00a0{{total}} 未读",
+    "unreadOf": "{{index}} / {{total}} 未读",
     "item": "{{kind}}：{{title}} {{at}}",
     "itemUnread": "{{kind}}：{{title}} {{at}} {{unread}}",
     "empty": "没有新消息",

@@ -303,7 +303,7 @@
       "roamOn": "Free Roam on",
       "stopped": "Motion stopped",
       "danceFailed": "Couldn't play {{name}}: {{reason}}",
-      "notInSetlist": "This dance isn't in the queue",
+      "notInQueue": "This dance isn't in the queue",
       "noResponse": "The Operator didn't respond to the play request",
       "failed": "{{name}} failed: {{reason}}",
       "framing": {
@@ -317,7 +317,7 @@
     "playlistDesc": "Plays the queue from the start",
     "playlistGoOn": "Continue Queue",
     "playlistGoOnDesc": "Continues from No. {{n}}",
-    "emptySetlist": "Queue is empty. Add dances first",
+    "emptyQueue": "Queue is empty. Add dances first",
     "goGenerate": "Generate",
     "goGenerateDesc": "Make a motion from a sentence",
     "goMocap": "Mocap",

@@ -1,6 +1,6 @@
 // The bridge's `avatar` ops: her stats, the desktop play and its transport, and the character page's live preview.
 import type { RenderSample } from '../domain/system';
-import type { AvatarAction, AvatarDetails, AvatarSwitchReply, PlaylistPlayResult, PlaylistState } from './avatarDetails';
+import type { AvatarAction, AvatarDetails, AvatarSwitchReply } from './avatarDetails';
 import type { PlayControl } from '../../../protocol/ui-bridge/motion.mts';
 import type { MotionAvatarOps, PreviewPosition, PreviewView } from './motionOverrides';
 import type { Unsubscribe } from './protocol';
@@ -63,7 +63,7 @@ export type AvatarOps = MotionAvatarOps & {
   stopAction(): Promise<void>;
   /**
    * Acts on that play; `not_implemented` when her renderer does not list `action_transport`, `not_playing` when none plays. A `rate`
-   * also holds for the dances after it in the setlist.
+   * also holds for the dances after it in the queue.
    */
   controlAction(c: PlayControl): Promise<void>;
   /** That play as it stands, then each report; null once it ends. Nothing while her renderer reports none. */
@@ -73,13 +73,6 @@ export type AvatarOps = MotionAvatarOps & {
   setAppearance(id: string): Promise<void>;
   /** Shows or hides the weapon some motions put in her hands; main surface only. */
   setWeapon(character: string, shown: boolean): Promise<void>;
-  /** Plays the MMD list from the item `start`, or with `resume` from the one the last show stopped at; without either from the first, or any when shuffled.
-   *  Skips the items the current character cannot play; not on onboarding. */
-  playPlaylist(o?: { start?: number } | { resume: true }): Promise<PlaylistPlayResult>;
-  stopPlaylist(): Promise<{ ok: true }>;
-  playlistState(): Promise<PlaylistState>;
-  /** The dance before (-1) or after (1) the one the setlist plays; false for none. The dance player's strip only. */
-  skipPlaylist(by: -1 | 1): Promise<boolean>;
   preview: PreviewOps;
   /** The last sample, then each new reading. A lost renderer clears the readings. */
   onStats(cb: (s: RenderSample | null) => void): Unsubscribe;

@@ -36,18 +36,11 @@
     "restoreFailed": "撤销失败：{{reason}}"
   },
   "library": {
-    "emptyTitle": "舞蹈库尚无内容",
-    "emptyDesc": "可导入 MMD 工程文件夹、ZIP 或 VMD 文件",
-    "shared": "所有角色共用",
-    "dances": "舞蹈",
     "camera": "镜头",
     "stage": "场景",
     "lyrics": "歌词",
     "music": "音乐",
-    "noMusic": "缺少音乐",
-    "lipSync": "口型",
-    "add": "加入演出列表",
-    "addAll": "全部加入演出列表"
+    "lipSync": "口型"
   },
   "shelf": {
     "aria": "舞蹈列表",

@@ -1043,8 +1043,8 @@
         "palette": "「$t(surfaces:ring.goMocap)」"
       },
       "dance": {
-        "rail": "右側の「$t(common:nav.dance)」セル（取り込み・セットリスト）",
-        "ring": "「$t(common:nav.motions) › $t(surfaces:ring.dances)」からセットリストを再生",
+        "rail": "右側の「$t(common:nav.dance)」セル（取り込み・プレイリスト）",
+        "ring": "「$t(common:nav.motions) › $t(surfaces:ring.dances)」から再生キューを再生",
         "drop": "デスクトップのオペレーターに .vmd 等の MMD ファイルをドロップ",
         "palette": "「$t(common:nav.dance)」",
         "home": "「$t(common:nav.dance)」ボタン"

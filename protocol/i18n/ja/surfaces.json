@@ -297,7 +297,7 @@
       "roamOn": "自由行動をONにしました",
       "stopped": "モーションを停止しました",
       "danceFailed": "{{name}} を再生できません：{{reason}}",
-      "notInSetlist": "このダンスは再生キューにありません",
+      "notInQueue": "このダンスは再生キューにありません",
       "noResponse": "オペレーターが再生リクエストに応答しません",
       "failed": "{{name}} の操作に失敗：{{reason}}",
       "framing": {
@@ -311,7 +311,7 @@
     "playlistDesc": "キューを最初から再生",
     "playlistGoOn": "再生キューを再開",
     "playlistGoOnDesc": "{{n}} 曲目から再開",
-    "emptySetlist": "キューが空です。先にダンスを追加",
+    "emptyQueue": "キューが空です。先にダンスを追加",
     "goGenerate": "モーション生成",
     "goGenerateDesc": "一文からモーションを生成",
     "goMocap": "キャプチャ",

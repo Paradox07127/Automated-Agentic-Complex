@@ -36,18 +36,11 @@
     "restoreFailed": "元に戻せませんでした：{{reason}}"
   },
   "library": {
-    "emptyTitle": "ダンスライブラリはまだ空です",
-    "emptyDesc": "MMDプロジェクトのフォルダ、ZIP、VMDファイルをインポートできます",
-    "shared": "全オペレーター共通",
-    "dances": "ダンス",
     "camera": "カメラ",
     "stage": "ステージ",
     "lyrics": "歌詞",
     "music": "音楽",
-    "noMusic": "音楽なし",
-    "lipSync": "リップシンク",
-    "add": "セットリストに追加",
-    "addAll": "すべてセットリストに追加"
+    "lipSync": "リップシンク"
   },
   "shelf": {
     "aria": "ダンスリスト",

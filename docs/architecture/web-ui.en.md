@@ -383,7 +383,7 @@ Native loads each desktop panel by its hash: `stack.html#/<name>`. The `ROOTS` t
 
 - Does: her Quick Wheel. Native commands open and close it. Subdirectories are `cmd/ring` (`RingSlot`, `QuietCustom`) and `cmd/input` (`QuickInput`, attachments, selection), plus `cmd/actions.ts`. The Agentic Complex Menu is a different panel.
 - Entry: `stack.html#/cmd`, `CmdRoot.tsx`.
-- Data: agentd `/character/runtime`, `POST /plugins/:id/actions/:action` (`cmd/input/QuickInput.tsx`, which sends typed text through bridge `desktop.say`), `PUT /observation/quiet` (`cmd/ring/run.ts`); native pushes `/desktop/presence` through bridge `desktop.onPresence` (`hooks/usePresence`, called in `CmdRoot.tsx` and `cmd/input/QuickInput.tsx`); bridge `desktop.onCommand`, `desktop.action`, `desktop.say`, `desktop.dictate`, `desktop.notice`, `avatar.actions`, `avatar.playAction`, `avatar.playPlaylist`, `character.getPlaylist`, `window.close`, `window.onVisibility`, `window.openMain`.
+- Data: agentd `/character/runtime`, `POST /plugins/:id/actions/:action` (`cmd/input/QuickInput.tsx`, which sends typed text through bridge `desktop.say`), `PUT /observation/quiet` (`cmd/ring/run.ts`); native pushes `/desktop/presence` through bridge `desktop.onPresence` (`hooks/usePresence`, called in `CmdRoot.tsx` and `cmd/input/QuickInput.tsx`); bridge `desktop.onCommand`, `desktop.action`, `desktop.say`, `desktop.dictate`, `desktop.notice`, `avatar.actions`, `avatar.playAction`, `dances.get`, `dances.play`, `window.close`, `window.onVisibility`, `window.openMain`.
 - Tests: unit `command-ring`, `quick-input-plugins`, `window-attachment`; e2e `command-ring`.
 
 #### `console`

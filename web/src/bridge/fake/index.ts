@@ -3,7 +3,6 @@ import type {
   ComputerUseState,
   AgenticComplexBridge,
   GlassRect,
-  MotionPlaylist,
   PermissionState,
   RuntimeSnapshot,
   SettingId,
@@ -245,11 +244,6 @@ export function createFakeBridge(opts: FakeBridgeOptions): AgenticComplexBridge 
     motion_overrides: { pools: {}, blend_in: {} }, clips: Object.fromEntries(MOTIONS.map((a) => [a.id, a.clips ?? []])), titles: {} } }) };
   const importing = fakeCharacterImport(imports, outfit, still, hashQuery);
   const request = createDispatcher([...mockRoutes, ...chat, ...releaseMailRoutes(), ...voiceRoutes(), capabilities, ...pluginRoutes, ...liveRoutes, ...inboxRoutes((inbox) => listeners.forEach((l) => l({ event: 'inbox', id: null, data: JSON.stringify(inbox) }))), switchRoute, ...importing.routes, ...(opts.routes ?? [])], () => character);
-  // One list for every character, as native's `motion_playlist`.
-  let playlist: MotionPlaylist = { items: [], loop: 'off', speed: 1 };
-  let playing: number | null = null;
-  // Where the last show stopped; the preview has no clock, so none ends by itself.
-  let stoppedAt: string | null = null;
   // The characters whose weapon `avatar.setWeapon` hid.
   const weaponHidden = new Set<string>();
   let tries = 0;
@@ -411,20 +405,6 @@ export function createFakeBridge(opts: FakeBridgeOptions): AgenticComplexBridge 
         mine(c);
         weaponHidden[shown ? 'delete' : 'add'](c);
       },
-      playPlaylist: async (o) => {
-        const any = playlist.loop === 'shuffle' ? Math.floor(Math.random() * playlist.items.length) : 0;
-        const start = o && 'resume' in o ? playlist.items.indexOf(stoppedAt ?? '') : o?.start ?? any;
-        if (playlist.items[start] === undefined) return { ok: false, reason: 'empty' };
-        playing = start;
-        return { ok: true };
-      },
-      stopPlaylist: async () => {
-        if (playing !== null) stoppedAt = playlist.items[playing] ?? null;
-        playing = null;
-        return { ok: true };
-      },
-      skipPlaylist: async () => true,
-      playlistState: async () => ({ playing: playing !== null, index: playing, id: playing === null ? null : playlist.items[playing] ?? null, resume: playing === null && stoppedAt !== null && playlist.items.includes(stoppedAt) ? stoppedAt : null }),
       // A browser has no live preview: the stage keeps its art.
       preview: { show: async () => false, hide: done, sequence: async () => false, onProgress: () => none, view: done,
         onPosition: () => none, facial: async () => false, playGenerated: async () => false, control: done },
@@ -474,8 +454,6 @@ export function createFakeBridge(opts: FakeBridgeOptions): AgenticComplexBridge 
       exportPackage: async (id) => ({ ok: true, file: `/Users/demo/Downloads/${id}-${FAKE_VERSIONS[id] ?? ''}.acchar` }),
       ...imports.motions,
       ...outfit.ops,
-      getPlaylist: async (c) => (mine(c), { ...playlist, items: [...playlist.items] }),
-      setPlaylist: async (c, p) => (mine(c), (playlist = { ...p, items: [...p.items] }), { ok: true }),
       expressions: async () => fakeExpressions(),
     },
     motion: {

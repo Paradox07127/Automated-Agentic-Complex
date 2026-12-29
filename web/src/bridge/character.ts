@@ -1,5 +1,5 @@
 // The bridge's `character` ops: the roster, switching, and the packages, motions, outfits and MMD list a character holds.
-import type { ImportedMotionsResult, MotionFileResult, MotionImportResult, MotionPlaylist, MotionRemoveResult, MotionRenameResult,
+import type { ImportedMotionsResult, MotionFileResult, MotionImportResult, MotionRemoveResult, MotionRenameResult,
   OutfitImportResult, OutfitRemoveResult } from './avatarDetails';
 import type { ImportStateOps } from './mmd';
 import type { Unsubscribe } from './protocol';
@@ -255,9 +255,6 @@ export type CharacterOps = ImportStateOps & {
   renameMotion(character: string, id: string, title: string): Promise<MotionRenameResult>;
   /** `more`: undo takes it back with the last change. */
   removeMotion(character: string, id: string, more?: boolean): Promise<MotionRemoveResult>;
-  /** `character_changed` when another character is current. */
-  getPlaylist(character: string): Promise<MotionPlaylist>;
-  setPlaylist(character: string, p: MotionPlaylist): Promise<{ ok: true }>;
   /** The emotion poses the current character's face can show, in her package's order; none for a package without them. */
   expressions(): Promise<CharacterExpression[]>;
 };

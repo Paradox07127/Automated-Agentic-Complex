@@ -5,8 +5,7 @@
   },
   "darkRow": {
     "missing": "リソースなし",
-    "markSuffix": "、{{word}}",
-    "queued": "、セットリストの{{n}}曲目"
+    "markSuffix": "、{{word}}"
   },
   "gameTabs": {
     "more_other": "ほか {{count}} 個のタブ"
@@ -39,7 +38,7 @@
     "lazy": "のんびり"
   },
   "news": {
-    "unreadOf": "{{index}}\u00a0/\u00a0{{total}} 未読",
+    "unreadOf": "{{index}} / {{total}} 未読",
     "item": "{{kind}}：{{title}} {{at}}",
     "itemUnread": "{{kind}}：{{title}} {{at}} {{unread}}",
     "empty": "新着メッセージはありません",

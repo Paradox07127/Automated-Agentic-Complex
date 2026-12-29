@@ -1,11 +1,10 @@
 import { useTranslation } from 'react-i18next';
 import { SPEED_MAX, SPEED_MIN } from '../../../../protocol/ui-bridge/motion.mts';
-import type { MotionPlaylist } from '../../bridge';
 import { Btn, Slider } from '../../ui';
 import { GameSeg } from '../../ui/game';
 import styles from './PlayBar.module.css';
 
-export type PlayModes = Pick<MotionPlaylist, 'speed' | 'loop'>;
+export interface PlayModes { speed: number; loop: 'off' | 'one' }
 export const ONCE: PlayModes = { speed: 1, loop: 'off' };
 
 interface PlayBarProps {

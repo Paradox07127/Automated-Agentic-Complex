@@ -39,7 +39,7 @@ import { Deck, type DeckHandle } from './Deck';
 import { ImportDialog } from './ImportDialog';
 import { MediaDialog } from './MediaDialog';
 import { Offsets } from './Offsets';
-import { Shelf } from './Shelf';
+import { Shelf, type ShelfHandle } from './Shelf';
 import { Status, type StatusLine } from './Status';
 import { useMmdImport } from './useMmdImport';
 import { useSound } from './useSound';
@@ -167,6 +167,7 @@ export function MmdPage({ shell }: { shell: MmdShell }) {
   const opRef = useRef<HTMLDivElement>(null);
   useSceneReport(opRef, false, shell.onScene);
   const deck = useRef<DeckHandle>(null);
+  const shelf = useRef<ShelfHandle>(null);
   // The import result shown last; picking another dance folds it away until the next import.
   const [seen, setSeen] = useState<typeof mmdImport.note>(null);
   const [request, setRequest] = useState(0);
@@ -417,6 +418,7 @@ export function MmdPage({ shell }: { shell: MmdShell }) {
               <p className={styles.why}>{noCharacter}</p>
             ) : (
               <Shelf
+                ref={shelf}
                 entries={ch ? list.data : undefined}
                 current={current}
                 dances={dances}

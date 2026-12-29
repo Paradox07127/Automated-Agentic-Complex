@@ -297,7 +297,7 @@
       "roamOn": "已开启自由活动",
       "stopped": "动作已停止",
       "danceFailed": "{{name}} 未能播放：{{reason}}",
-      "notInSetlist": "播放队列中不含该舞蹈",
+      "notInQueue": "播放队列中不含该舞蹈",
       "noResponse": "{{ta}}未响应播放请求",
       "failed": "{{name}} 操作失败：{{reason}}",
       "framing": {
@@ -311,7 +311,7 @@
     "playlistDesc": "从头播放队列里的舞蹈",
     "playlistGoOn": "继续播放队列",
     "playlistGoOnDesc": "从第 {{n}} 支继续",
-    "emptySetlist": "队列是空的，先在舞蹈页添加",
+    "emptyQueue": "队列是空的，先在舞蹈页添加",
     "goGenerate": "动作生成",
     "goGenerateDesc": "在角色页通过一句话生成新动作",
     "goMocap": "视频动捕",

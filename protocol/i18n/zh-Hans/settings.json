@@ -1043,8 +1043,8 @@
         "palette": "「$t(surfaces:ring.goMocap)」"
       },
       "dance": {
-        "rail": "右侧的「$t(common:nav.dance)」格（导入与排演出列表）",
-        "ring": "「$t(common:nav.motions) › $t(surfaces:ring.dances)」快速播放演出列表",
+        "rail": "右侧的「$t(common:nav.dance)」格（导入和管理播放列表）",
+        "ring": "「$t(common:nav.motions) › $t(surfaces:ring.dances)」播放队列",
         "drop": "把 .vmd 等 MMD 文件直接拖到{{ta}}身上",
         "palette": "「$t(common:nav.dance)」",
         "home": "「$t(common:nav.dance)」键"

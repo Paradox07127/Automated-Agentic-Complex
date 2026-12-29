@@ -279,7 +279,7 @@ interface SentPlay {
   busy: A2c['action_played'] | null;
   /** Ends the wait for the dance it plays to be made; null once it is on the line. */
   baking: AbortController | null;
-  /** playAction's, `sent` told once it is on the line; null for a setlist play or a chain, whose answers come as messages. */
+  /** playAction's, `sent` told once it is on the line; null for a queue play or a chain, whose answers come as messages. */
   waiter: { sent(): void; resolve(): void; reject(e: Error): void } | null;
 }
 
@@ -955,7 +955,7 @@ export class HostLink {
     }
   }
 
-  /** False while a setlist play's or a chain's `busy` answer is held back: it comes once the play is given up. */
+  /** False while a queue play's or a chain's `busy` answer is held back: it comes once the play is given up. */
   private handlePlayed(m: A2c['action_played']): boolean {
     if (this.abandoned.has(m.play_id)) {
       if (m.phase === 'started') this.send({ v: 1, type: 'stop_action', play_id: m.play_id });
@@ -1067,7 +1067,7 @@ export class HostLink {
     });
   }
 
-  /** playAction for the setlist, which follows the `action_played` messages itself: sends at once and returns the play id,
+  /** playAction for the queue, which follows the `action_played` messages itself: sends at once and returns the play id,
    *  null when nothing was sent. Only the answer after the `busy` ones comes as a message. */
   playListed(character: string, id: string, speed: number, loop: boolean): string | null {
     return this.sendAction(character, id, speed, loop, null)?.playId ?? null;
@@ -1096,7 +1096,7 @@ export class HostLink {
     return play;
   }
 
-  /** `play` never got to her: its playAction fails with `failure`, a setlist play is answered as rejected. */
+  /** `play` never got to her: its playAction fails with `failure`, a queue play is answered as rejected. */
   private refusePlay(play: SentPlay, reason: string, failure: Error): void {
     this.sent.delete(play.playId);
     this.settlePlay();
@@ -1130,7 +1130,7 @@ export class HostLink {
   }
 
   /** `play` will not start, its playAction failing with `failure`: one on the line is stopped if it starts, and the held
-   *  `busy` answer of a setlist play or a chain comes as a message. */
+   *  `busy` answer of a queue play or a chain comes as a message. */
   private giveUp(play: SentPlay, failure: Error): void {
     this.sent.delete(play.playId);
     clearTimeout(play.retry ?? undefined);

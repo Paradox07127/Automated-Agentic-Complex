@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent, type ReactNode } from 'react';
+import { useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent, type ReactNode, type Ref } from 'react';
 import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
 import { EMPTY_SHELF, type DanceList, type DancesChange, type DancesPlay, type DancesState } from '../../../../protocol/ui-bridge/dances.mts';
@@ -30,6 +30,7 @@ export interface ShelfHandle {
 }
 
 export interface ShelfProps {
+  ref?: Ref<ShelfHandle>;
   /** The library; undefined while it is read. */
   entries: MmdEntry[] | undefined;
   /** The current character, for `MmdEntry.failed`. */
@@ -193,6 +194,9 @@ export function Shelf(p: ShelfProps) {
   const playFrom = (start: string): DancesPlay => (place === 'queue' ? { start } : { ids: playable(rows), from: place, start });
   const playable = (of: MmdEntry[]) => of.filter((e) => notPlayable(e, current) === null).map((e) => e.id);
 
+  useLayoutEffect(() => {
+    if (scroller.current) scroller.current.scrollTop = 0;
+  }, [place]);
   // A key moves the focus to the row it goes to, once that row is drawn there.
   const follow = useRef(false);
   const rowOf = (id: string) => list.current?.querySelector<HTMLElement>(`[data-dance="${id}"]`);
@@ -333,9 +337,6 @@ export function Shelf(p: ShelfProps) {
     },
   }).current;
 
-  useEffect(() => {
-    if (scroller.current) scroller.current.scrollTop = 0;
-  }, [place]);
   // An import or a link shows a dance that may be out of sight; the desktop's next one leaves the list where the user has it.
   useEffect(() => {
     if (shown !== undefined && !p.desk) rowOf(shown)?.scrollIntoView({ block: 'nearest' });
@@ -354,7 +355,7 @@ export function Shelf(p: ShelfProps) {
     const out = place === 'all' ? [] : [{ kind: 'item' as const, label: t('shelf.takeOutOf', { list: name(place) }), icon: 'close' as const, hint: 'Delete', onSelect: () => void takeOut(ids) }];
     const own: MenuItem[] = ids.length > 1 ? [] : [
       { kind: 'sep' },
-      ...(first.hasCamera ? [{ kind: 'item' as const, label: t('shelf.camera'), checked: first.useCamera, ...edit, onSelect: () => p.onOption(first.id, { useCamera: !first.useCamera }) }] : []),
+      ...(first.hasCamera ? [{ kind: 'item' as const, label: t(first.useCamera ? 'shelf.noCamera' : 'shelf.camera'), ...edit, onSelect: () => p.onOption(first.id, { useCamera: !first.useCamera }) }] : []),
       { kind: 'item', label: t('shelf.adjust'), icon: 'tune', onSelect: () => setAdjusted(adjusted === first.id ? null : first.id) },
       { kind: 'item', label: t('shelf.files'), icon: 'file', ...edit, onSelect: () => p.onMedia(first) },
       { kind: 'item', label: t('shelf.rename'), hint: 'F2', ...edit, onSelect: () => p.onRename(first) },

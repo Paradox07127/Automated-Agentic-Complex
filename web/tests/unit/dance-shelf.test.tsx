@@ -4,7 +4,7 @@ import type { DancesChange, DancesState } from '../../../protocol/ui-bridge/danc
 import { createFakeBridge } from '../../src/bridge/fake';
 import type { AgenticComplexBridge, MmdEntry } from '../../src/bridge/protocol';
 import { useDances } from '../../src/features/character/useDances';
-import { Shelf, type ShelfProps } from '../../src/pages/mmd/Shelf';
+import { Shelf, type ShelfHandle, type ShelfProps } from '../../src/pages/mmd/Shelf';
 import { dropBefore } from '../../src/pages/mmd/shelfRows';
 import { ToastHost } from '../../src/shell/toast';
 

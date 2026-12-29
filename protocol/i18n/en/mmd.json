@@ -38,18 +38,11 @@
     "restoreFailed": "Couldn’t undo: {{reason}}"
   },
   "library": {
-    "emptyTitle": "The dance library is empty",
-    "emptyDesc": "Takes an MMD project folder, ZIP or VMD file",
-    "shared": "Shared by All Operators",
-    "dances": "Dances",
     "camera": "Camera",
     "stage": "Stage",
     "lyrics": "Lyrics",
     "music": "Music",
-    "noMusic": "No Music",
-    "lipSync": "Lip Sync",
-    "add": "Add to Setlist",
-    "addAll": "Add All to Setlist"
+    "lipSync": "Lip Sync"
   },
   "shelf": {
     "aria": "Dances",
