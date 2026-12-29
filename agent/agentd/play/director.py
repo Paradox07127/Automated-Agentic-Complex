@@ -6,7 +6,7 @@ from play.blackjack import CHARACTER, SUITS, USER
 BEAT = 1.0  # seconds between the beats of one step
 CUT_S, JOIN_S = 0.3, 0.8  # a new round's decks are cut and put together again: its shuffle
 DEAL_S = 1.3  # its first cards leave them this long after it began
-INTRO_S = 2.0  # the opening names the seats this long before it deals
+INTRO_S = 5.0  # the opening draws the first seat this long before it deals, the game's spin taking 4.95 s
 GATHER_S = 1.0  # the opening's open decks start back this long before it ends
 HOLD_S, FADE_S = 2.0, 0.2
 GAZE_S = {"user": 2.0, "own_hand": 1.5, "room_point": 1.2}

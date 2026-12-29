@@ -9,7 +9,7 @@ from play.landlord import Landlord, Lobby
 
 LONE_TURN_S = 3.0
 SETTLE_S = LAID_S + SETTLE_IN_S + SETTLE_COUNT_S
-REVEAL_S = 8.5  # the decks lie open as a game of twenty-one begins; the game's own wait is in its scene config
+REVEAL_S = 11.5  # the decks lie open as a game of twenty-one begins; the game's own wait is in its scene config
 AWAY_S = 600.0  # the user's turn, shop or results without a step of theirs
 STEPS = {"lone": Game.advance, "settle": Game.end_summary, "computers": Game.computer_step,
          "computer": Landlord.computer}

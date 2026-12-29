@@ -81,3 +81,137 @@
 .banner[data-late] {
   animation-delay: 2s;
 }
+
+/* The draw of the first seat: the screen goes dark, the rabbit in the middle and a plate to each side. */
+.spin {
+  position: absolute;
+  inset: 0;
+  z-index: 4;
+  background: color-mix(in srgb, var(--ef-hud-shade) 82%, transparent);
+  color: var(--ef-hud-ink);
+  font-family: var(--ef-font-sans);
+  pointer-events: none;
+  animation: spin-show 4.95s both;
+}
+
+@keyframes spin-show {
+  0% { opacity: 0; }
+  9%, 96% { opacity: 1; }
+  100% { opacity: 0; visibility: hidden; }
+}
+
+.rabbit {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: calc(600 * var(--t));
+  height: calc(600 * var(--t));
+  translate: -50% -50%;
+}
+
+.rabbit img {
+  position: absolute;
+  left: 50%;
+  translate: -50% 0;
+}
+
+.desk {
+  top: 58%;
+  width: 59%;
+}
+
+.figure {
+  top: 34%;
+  width: 26%;
+}
+
+.hand {
+  top: 61%;
+  width: 7%;
+}
+
+/* From the rabbit's middle out towards the lit seat. */
+.pointer {
+  bottom: 50%;
+  width: 5%;
+  height: 38%;
+  transform-origin: 50% 100%;
+  rotate: var(--angle);
+}
+
+.spin ul {
+  position: absolute;
+  inset: 0;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.spin li {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  display: grid;
+  grid-template-columns: auto 1fr;
+  align-items: center;
+  column-gap: calc(16 * var(--t));
+  width: calc(420 * var(--t));
+  min-height: calc(120 * var(--t));
+  padding: calc(12 * var(--t));
+  border: calc(3 * var(--t)) solid transparent;
+  background: color-mix(in srgb, #222 92%, transparent);
+  font-size: max(12px, calc(28 * var(--t)));
+  translate: -50% -50%;
+}
+
+.spin li[data-side='above'] {
+  translate: -50% calc(-50% - 402 * var(--t));
+}
+
+.spin li[data-side='below'] {
+  translate: -50% calc(-50% + 402 * var(--t));
+}
+
+.spin li[data-side='left'] {
+  translate: calc(-50% - 560 * var(--t)) -50%;
+}
+
+.spin li[data-side='right'] {
+  translate: calc(-50% + 560 * var(--t)) -50%;
+}
+
+.spin li[data-lit] {
+  border-color: var(--ef-g-card-yellow);
+  box-shadow: 0 0 calc(40 * var(--t)) color-mix(in srgb, var(--ef-g-card-yellow) 60%, transparent);
+}
+
+.spin li b {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.spin li span {
+  grid-column: 1 / -1;
+  margin-top: calc(8 * var(--t));
+  background: var(--ef-g-card-yellow);
+  color: var(--ef-paper-text);
+  text-align: center;
+  animation: spin-first 0.23s both;
+}
+
+.spin li[data-first] {
+  animation: spin-pulse 0.7s 3;
+}
+
+@keyframes spin-first {
+  from { clip-path: inset(0 50%); }
+}
+
+@keyframes spin-pulse {
+  50% { box-shadow: 0 0 calc(70 * var(--t)) var(--ef-g-card-yellow); }
+}
+
+.spinHead {
+  --av: calc(90 * var(--t));
+}

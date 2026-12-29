@@ -60,7 +60,7 @@ class PlayRoutesTest(unittest.TestCase):
         support.enable_plugins(self, "card_game")
         self.call("POST", "/play/blackjack/start", {"players": 2, "level": "easy"})
         game = self.call("GET", "/play/blackjack")[1]["game"]
-        self.assertEqual((game["legal_actions"], game["reveal_left_s"]), ([], 8.5))
+        self.assertEqual((game["legal_actions"], game["reveal_left_s"]), ([], 11.5))
         self.assertEqual(self.turns.made, [], "it waits for her to sit")
         [room] = [i["data"] for i in self.server.feed.since(0) if i["event"] == "room"]
         self.call("POST", "/play/blackjack/receipts", {"request_id": room["request_id"], "seq": room["seq"], "ok": True})

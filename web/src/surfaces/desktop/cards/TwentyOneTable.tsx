@@ -11,7 +11,7 @@ import { hud } from './gameUi';
 import type { Key, KeyView, Mark, SideView, TableView } from './model';
 import type { Tab } from './InfoPanel';
 import { Bar, Group, Key as GameButton, Leave, Part, px, Tints, Words } from './parts';
-import { Banner, Intro } from './Stage';
+import { Banner, Spin } from './Stage';
 import type { Seat } from './Settle';
 import h from '../CardsRoot.module.css';
 import s from './TwentyOneTable.module.css';
@@ -57,8 +57,8 @@ export function TwentyOneTable({ view: v, game, seats, faces, missing, busy, dec
       <Part art="btn_common_settlement_icon_new" box={[0, 0, 56, 56]} />
     </GameButton></Group>
     {banner && <Banner key={`${step}-${banner}`} title={round && v.phase === 'turn' && !deciding ? t('banner.round', { n: game!.round }) : banner} sub={round && v.phase === 'turn' && !deciding ? banner : undefined} />}
-    {opening && <Intro firstLabel={t('dealer')} seats={(['guest1', 'character', 'guest2', 'user'] as const).filter((who) => v.sides?.[who])
-      .map((who) => ({ ...seats[who], key: who, first: game.dealer === who }))} />}
+    {opening && <Spin firstLabel={t('dealer')} seats={([['user', 'below'], ['guest1', 'left'], ['character', 'above'], ['guest2', 'right']] as const).filter(([who]) => v.sides?.[who])
+      .map(([who, side]) => ({ ...seats[who], key: who, first: game.dealer === who, side }))} />}
     {(['guest1', 'character', 'guest2', 'user'] as const).map((who) => !opening && v.sides?.[who] && <DeckCount key={who} who={who} n={v.sides[who].deck_uids.length} name={seats[who].name} onOpen={() => onInfo(who, 'deck')} />)}
 
     {([['guest1', -530], ['character', 0], ['guest2', 530]] as const).map(([who, x]) => {
