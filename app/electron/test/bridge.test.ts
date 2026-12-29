@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { BridgeFailure, handle, type Handler, type Surface } from '../src/common/bridge.ts';
+import { i18n, setCharacterGender } from '../src/common/i18n.ts';
 import { ORIGIN } from '../src/common/ui.ts';
 import { opFailureRecord } from '../src/main/preview/controller.ts';
 
@@ -31,4 +32,23 @@ test('a failed op leaves one record, without its arguments or the detail, which 
   }
   assert.deepEqual(recorded, [{ component: 'bridge', code: 'op_failed', message: 'app.info op_failed', req: 'app.info' },
     { component: 'host', code: 'preview_failed', message: 'birch preview_render_failed', detail: 'no view', req: 'avatar.preview.facial' }]);
+});
+
+test('the record of a failed op names the shell\'s own fixed sentence, in any language, and no sentence with something filled in', async () => {
+  const record = (detail: string) => opFailureRecord('avatar.playAction', { code: 'failed', detail }, null);
+  const bare = { component: 'bridge', code: 'op_failed', message: 'avatar.playAction failed', req: 'avatar.playAction' };
+  try {
+    for (const language of ['zh-Hans', 'en', 'ja']) {
+      await i18n.changeLanguage(language);
+      for (const gender of ['female', undefined] as const) {
+        setCharacterGender(gender);
+        assert.deepEqual(record(i18n.t('appMain:shared.notConnected')), { ...bare, detail: 'appMain:shared.notConnected' });
+        assert.deepEqual(record(i18n.t('appCommon:desktopAction.cannotStop')), { ...bare, detail: 'appCommon:desktopAction.cannotStop' });
+      }
+      assert.deepEqual(record(i18n.t('appMain:open.terminalError', { error: '/Users/someone/secret' })), bare);
+      assert.deepEqual(record(''), bare);
+    }
+  } finally {
+    await i18n.changeLanguage('zh-Hans');
+  }
 });

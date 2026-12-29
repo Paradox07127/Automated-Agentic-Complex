@@ -210,7 +210,7 @@ TTS（`tts_api` GPT-SoVITS 接口、`tts_openai` OpenAI 兼容接口、`tts_bree
 
 | code | 谁写 | message |
 |---|---|---|
-| `op_failed` | bridge：页面调用的 op 失败 | `<op> <bridge 错误码>`，`req` 是 op |
+| `op_failed` | bridge：页面调用的 op 失败 | `<op> <bridge 错误码>`，`req` 是 op；原因是外壳自己的一句固定文案时，`detail` 是它的文案键（如 `appMain:shared.disconnected`），其余原因可能含隐私，不写 |
 | `host_exit` | host：渲染器自己退出（非 0 或被信号结束） | `status=<n>` 或 `signal=<n>`，`detail` 是这次运行输出里最后一行 `error:` |
 | `host_message_rejected` | renderer-link：渲染器发来不合 C3 的消息 | `type=<类型> why=<字段或原因>` |
 | `permission_denied` | helper：缺系统权限 | `<权限> <op>`，权限是 `accessibility`、`screenRecording`、`inputMonitoring`、`microphone`，`req` 是 op |

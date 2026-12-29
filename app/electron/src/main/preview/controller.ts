@@ -1,7 +1,7 @@
 // `avatar.preview.*` over the main window's preview.
 import { existsSync } from 'node:fs';
 import type { PlayControl } from '../../../../../protocol/ui-bridge/motion.mts';
-import { i18n } from '../../common/i18n.ts';
+import { i18n, sentenceKey } from '../../common/i18n.ts';
 import { BridgeFailure } from '../../common/bridge.ts';
 import { knownFailure } from '../../common/agentd.ts';
 import type { ErrorInput } from '../../common/error-record.ts';
@@ -32,10 +32,12 @@ interface PreviewControllerOptions {
 }
 
 /** The one record of a failed bridge op: `preview_failed` for an `avatar.preview.*` op whose code is one of
- *  protocol/errors/errors.json's, else `op_failed` without the detail, which may hold private text. */
+ *  protocol/errors/errors.json's, else `op_failed`, whose `detail` is the key of the shell's own fixed sentence; any other
+ *  detail may hold private text and is left out. */
 export function opFailureRecord(op: string, { code, detail }: { code: string; detail?: string }, character: string | null): ErrorInput {
   if (!op.startsWith('avatar.preview.') || code === 'superseded' || !knownFailure(code)) {
-    return { component: 'bridge', code: 'op_failed', message: `${op} ${code}`, req: op };
+    const why = detail === undefined ? undefined : sentenceKey(detail);
+    return { component: 'bridge', code: 'op_failed', message: `${op} ${code}`, ...(why !== undefined && { detail: why }), req: op };
   }
   return { component: 'host', code: 'preview_failed', message: `${character ?? ''} ${code}`,
     ...(detail !== undefined && detail !== '' && { detail }), req: op };

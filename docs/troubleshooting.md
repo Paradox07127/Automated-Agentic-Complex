@@ -109,7 +109,7 @@ python3 -I -c "import sqlite3, sys; db = sqlite3.connect(f'file:{sys.argv[1]}?mo
 ### 页面与外壳
 
 - `page_exception`：页面抛了异常，`message` 带路由，`detail` 带出错的组件或源码位置。切到别的页面再回来；反复出现时复制诊断信息提 issue。
-- `op_failed`：页面调用的一个 op 失败了，`message` 是 `<op> <码>`。
+- `op_failed`：页面调用的一个 op 失败了，`message` 是 `<op> <码>`；有 `detail` 时它是原因的文案键，例如 `appMain:shared.disconnected` 是与角色的连接已断开，全文在 `protocol/i18n/zh-Hans/appMain.json`。
 - `host_message_rejected`：角色画面发来一条不合协议的消息，被外壳丢掉；偶尔一次可以不管。
 - `crash_loop`：某个子进程 300 秒内崩溃了 5 次，外壳改为每分钟重启它一次；一直不好时看对应的日志，再重新打开 app。
 

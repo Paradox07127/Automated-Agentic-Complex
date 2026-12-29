@@ -46,6 +46,13 @@ export function wordForWindows(): void {
   for (const language of UI_LANGUAGES) for (const ns of i18n.options.ns as string[]) i18n.addResourceBundle(language, ns, forWindows(i18n.getResourceBundle(language, ns)), false, true);
 }
 
+/** The first key of the shell's own fixed sentence that `text` is, as `appMain:shared.timeout`; undefined for any other text, also a
+ *  sentence with something filled in. */
+export function sentenceKey(text: string): string | undefined {
+  const keys = (table: object, at: string): string[] => Object.entries(table).flatMap(([name, v]) => (typeof v === 'string' ? [at + name] : keys(v as object, `${at}${name}.`)));
+  return text === '' ? undefined : ['appMain', 'appCommon'].flatMap((ns) => keys(i18n.getResourceBundle(i18n.language, ns) as object, `${ns}:`)).find((key) => tKey(key) === text);
+}
+
 /** `i18n.t` for a key built at run time (a config key, an option value), which the types cannot check; tests resolve every
  *  such key in each language. */
 export const tKey = i18n.t as unknown as (key: string, options?: Record<string, unknown>) => string;

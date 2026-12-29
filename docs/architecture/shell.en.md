@@ -210,7 +210,7 @@ TTS (`tts_api` the GPT-SoVITS interface, `tts_openai` the OpenAI-compatible inte
 
 | code | Written by | message |
 |---|---|---|
-| `op_failed` | bridge: an op the page called failed | `<op> <bridge error code>`, `req` the op |
+| `op_failed` | bridge: an op the page called failed | `<op> <bridge error code>`, `req` the op; `detail` the text key of the reason when it is one of the shell's own fixed sentences (`appMain:shared.disconnected`); any other reason may hold private text and is left out |
 | `host_exit` | host: the renderer exited on its own (non-zero or by a signal) | `status=<n>` or `signal=<n>`, `detail` the last `error:` line of that run's output |
 | `host_message_rejected` | renderer-link: the renderer sent a message against C3 | `type=<type> why=<field or reason>` |
 | `permission_denied` | helper: a system grant is missing | `<grant> <op>`, the grant `accessibility`, `screenRecording`, `inputMonitoring` or `microphone`, `req` the op |

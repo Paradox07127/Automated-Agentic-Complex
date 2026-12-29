@@ -109,7 +109,7 @@ Each row is one event of a turn: `kind` such as `input.received`, `tool.started`
 ### Pages and the shell
 
 - `page_exception`: a page threw; the `message` carries the route and `detail` the failing component or source position. Switch to another page and back; if it repeats, copy diagnostics and open an issue.
-- `op_failed`: an op a page called failed; the `message` is `<op> <code>`.
+- `op_failed`: an op a page called failed; the `message` is `<op> <code>`. A `detail` is the text key of the reason: `appMain:shared.disconnected` means that the connection to the Operator is lost, and the sentence is in `protocol/i18n/en/appMain.json`.
 - `host_message_rejected`: the Operator view sent a message against the protocol and the shell dropped it; once in a while is harmless.
 - `crash_loop`: a child process crashed 5 times within 300 seconds, and the shell now restarts it once a minute; if it stays down, read its log, then reopen the app.
 

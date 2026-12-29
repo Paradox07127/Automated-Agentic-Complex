@@ -6,7 +6,7 @@ type ErrorComponent = 'shell' | 'renderer-link' | 'bridge' | 'page' | 'agentd' |
 
 /** Every `code` a record may carry, and what its `message` is; a writer uses only these. */
 export const ERROR_CODES = {
-  op_failed: 'a bridge op answered the page with an error: `<op> <bridge code>`, `req` the op',
+  op_failed: 'a bridge op answered the page with an error: `<op> <bridge code>`, `detail` the i18n key of the reason when it is a fixed sentence of the shell, `req` the op',
   host_exit: 'the renderer exited on its own: `status=<n>` or `signal=<name>`, `detail` its last `error:` line',
   host_message_rejected: 'the host link dropped a C3 message against the contract: `type=<type> why=<field or reason>`',
   permission_denied: 'the helper lacks a system grant: `<grant> <op>`, `req` the op',
