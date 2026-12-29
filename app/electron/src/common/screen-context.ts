@@ -141,7 +141,7 @@ export function captureTargetChange(pinned: CaptureWindow, now: CaptureWindow | 
 }
 
 /** A `capture.window` error code as agentd's failure. */
-export function captureFailure(code: string): CaptureFailure {
+export function captureFailure(code: string): 'permission_denied' | 'window_gone' | 'capture_failed' {
   return code === 'permission_denied' || code === 'window_gone' ? code : 'capture_failed';
 }
 

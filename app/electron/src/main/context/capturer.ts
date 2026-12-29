@@ -1,8 +1,7 @@
 // Screen awareness reads the front window on its own; feed requests are answered with a window's text, OCR text or picture. Logs hold no content.
 import { createHash } from 'node:crypto';
 import {
-  type AttentionSample, type BlacklistRules, browserAsks, browserState, mayBePrivate, type RawWindow, type Rect,
-  sampleKnown,
+  type AttentionSample, type BlacklistRules, mayBePrivate, type Rect,
 } from '../../common/attention.ts';
 import { type CaptureWindow, captureBlockReason, readGate } from '../../common/capture-rules.ts';
 import { i18n } from '../../common/i18n.ts';
@@ -10,11 +9,12 @@ import type { HelperAnswer, HelperPort } from '../../common/push-to-talk.ts';
 import {
   type AgentdReply, allowsRequest, type CaptureFailure, captureFailure, captureTargetChange, CaptureTriggers,
   type ContextPolicy, type ContextResult, contextImageBody, contextTextBody, decideSelection, decodeWindows, type FeedRequest as RequestData, feedRequest,
-  frontWindow, imageResult, lookRefusal, type LookResult, lookResult, type LookTarget, OwnCapture, resultText, userAsked,
-  scalarCount, selectionBlockReason, type SelectionDecision, textResult, windowNow,
+  frontWindow, imageResult, lookRefusal, type LookResult, lookResult, type LookTarget, resultText, userAsked,
+  scalarCount, selectionBlockReason, type SelectionDecision, textResult, type windowNow,
 } from '../../common/screen-context.ts';
 import type { AxWatchMux } from '../attention/ax-watch.ts';
 import type { UserAnswer } from '../attention/sampler.ts';
+import { WindowReader } from './window-read.ts';
 
 export interface ContextPorts {
   helper: HelperPort;
@@ -90,13 +90,13 @@ function textArea(rects: readonly Rect[] | undefined, window: Rect | null): Reco
 
 export class ContextCapturer {
   private readonly ports: ContextPorts;
+  readonly windows: WindowReader;
   private policy: ContextPolicy;
   /** Bumped by each stop, start and consent change: what was read under an older one is dropped even if consent came back. */
   private generation = 0;
   private manual = 0;
   private background = 0;
   private stops = 0;
-  private readonly own = new OwnCapture();
   private triggers = new CaptureTriggers();
   /** The last accepted signature per window, for automatic reads. */
   private lastSent = new Map<number, string>();
@@ -124,6 +124,7 @@ export class ContextCapturer {
   constructor(ports: ContextPorts) {
     this.ports = ports;
     this.policy = ports.policy();
+    this.windows = new WindowReader({ ...ports, sample: () => this.sample, screenOff: () => this.screenOff() });
   }
 
   update(sample: AttentionSample, freshWorkspace = true): void {
@@ -258,7 +259,7 @@ export class ContextCapturer {
 
   /** For the attention sampler's `ownCaptureRecent`: a screenshot or OCR of ours is running or just ended. */
   ownCaptureRecent(): boolean {
-    return this.own.recent(this.ports.now());
+    return this.windows.captureRecent();
   }
 
   /** 屏幕识读: asks her about the window in front, or, with a window of ours in front, the nearest one behind it. `page`: the
@@ -287,7 +288,7 @@ export class ContextCapturer {
   async lookTarget(): Promise<LookTarget> {
     const current = this.manualRead();
     if (!current()) return { why: 'paused' };
-    const r = await this.guardedSample(current);
+    const r = await this.windows.guardedSample(current);
     if (!current() || (r.ok && r.result.locked)) return { why: 'paused' };
     if (!r.ok || r.result.secure_input !== false) return { why: 'secure_input' };
     const front = r.result.front;
@@ -300,10 +301,10 @@ export class ContextCapturer {
       : front?.window?.window_id;
     const listed = windows.find((w) => w.windowId === windowId);
     if (windowId === undefined || listed === undefined) return { why: 'no_focus' };
-    const w = (await this.windowNow(windowId, current))?.window;
+    const w = (await this.windows.windowNow(windowId, current))?.window;
     if (!current()) return { why: 'paused' };
     if (w?.secureInput) return { why: 'secure_input' };
-    const axTrusted = await this.axTrusted();
+    const axTrusted = await this.windows.axTrusted();
     // Everything below is read after the last wait: a stop, the plug-in or the screen turned off, or rules saved during it hold.
     if (!current()) return { why: 'paused' };
     if (w === undefined || w.window.pid !== listed.pid) return { why: 'no_focus' };
@@ -418,9 +419,9 @@ export class ContextCapturer {
    *  the same window (the last one, else the next; for a window that may be private the next); null when no beat does. A helper that does not answer counts as
    *  secure input. */
   private async frontNow(current: () => boolean): Promise<{ secureInput: boolean; front: CaptureWindow | null } | null> {
-    const r = await this.guardedSample(current);
+    const r = await this.windows.guardedSample(current);
     if (!current() || (r.ok && r.result.locked)) return null;
-    if (!r.ok || await this.focusSecure(r)) return { secureInput: true, front: null };
+    if (!r.ok || await this.windows.focusSecure(r)) return { secureInput: true, front: null };
     if (!current()) return null;
     const front = r.result.front, pid = front?.pid ?? null, windowId = front?.window?.window_id ?? null;
     const shows = (s: AttentionSample | null) => s !== null && (s.front?.pid ?? null) === pid && (s.front?.windowId ?? null) === windowId;
@@ -430,70 +431,10 @@ export class ContextCapturer {
     return { secureInput: false, front: s !== null && shows(s) ? frontWindow({ ...s, secureInput: false }) : null };
   }
 
-  /** Not signals_only: focus_role tells a focus the helper read from none at all. */
-  private guardedSample(current: () => boolean): Promise<HelperAnswer<'attention.sample'>> {
-    return sampleKnown(() => this.ports.helper.request('attention.sample', { include_media: false, guard_focus: true }),
-      first => !first.locked && current());
-  }
-
-  /** A guarded `attention.sample` answer in secure input: `secure_input` not known false, or, with Accessibility granted, a
-   *  focus the helper does not vouch for as no password field (`focus_clear`). Without Accessibility the macOS helper vouches
-   *  for none. */
-  private async focusSecure(r: HelperAnswer<'attention.sample'> & { ok: true }): Promise<boolean> {
-    if (r.result.secure_input !== false) return true;
-    if (r.result.focus_clear === true || r.result.focus_role === null) return false;
-    return await this.axTrusted();
-  }
-
   /** A system pause or a last beat locked or asleep. */
   private screenOff(): boolean {
     const s = this.sample;
     return this.suspended || (s !== null && (s.locked || s.asleep));
-  }
-
-  /** AXIsProcessTrusted: `permissions.status`'s accessibility (Windows has none to grant). */
-  private async axTrusted(): Promise<boolean> {
-    const r = await this.ports.helper.request('permissions.status', { kinds: ['accessibility'] });
-    return r.ok && (r.result.accessibility === 'granted' || r.result.accessibility === 'notApplicable');
-  }
-
-  /** screen-context's windowNow over `windows.list`, judged now by one guarded `attention.sample`, or for a browser window by
-   *  one before and one after its browser is asked for its front tab, as a tab switch keeps the window id. The tab's answer
-   *  stands only when it names `windowId` (browserState) and the same app was in front at both. */
-  private async windowNow(windowId: number, current: () => boolean): Promise<ReturnType<typeof windowNow>> {
-    if (!current()) return null;
-    const list = await this.ports.helper.request('windows.list', { include_titles: true });
-    if (!list.ok || !current()) return null;
-    const windows = decodeWindows(list.result), w = windows.find((x) => x.windowId === windowId);
-    if (!w) return null;
-    let r = await this.guardedSample(current), browser: ReturnType<typeof browserState> | null = null;
-    if (!current()) return null;
-    const app = r.ok && !r.result.locked && r.result.secure_input === false ? this.askable(r, w) : null;
-    if (app !== null && mayBePrivate(app.id, app.exe)) {
-      let tab: HelperAnswer<'browser.front_tab'> | null = null;
-      if (browserAsks(app.id)) {
-        tab = await this.ports.helper.request('browser.front_tab', { app_id: app.id });
-        if (!current()) return null;
-        r = await this.guardedSample(current);
-        if (!current()) return null;
-        const now = this.askable(r, w);
-        if (now?.id !== app.id || now.frontPid !== app.frontPid) tab = null;
-      }
-      browser = browserState({ appId: app.id, exe: app.exe }, tab, windowId);
-    }
-    // A helper that does not answer, a locked screen, and a last beat locked, asleep or in secure input count as secure input.
-    const secure = !r.ok || r.result.locked || this.sample?.secureInput === true || await this.focusSecure(r);
-    return windowNow(windows, windowId, browser, secure);
-  }
-
-  /** The app id of `w` and the front process, while `w` is the front app's focused window or a window of ours is in front;
-   *  null otherwise. A window listed without its app id is judged by the app id of the front app that has it focused. */
-  private askable(r: HelperAnswer<'attention.sample'>, w: RawWindow): { id: string; exe: string | null | undefined; frontPid: number } | null {
-    const front = r.ok ? r.result.front : null;
-    if (front === null) return null;
-    const focused = front.pid === w.pid && (w.appId === null || front.app_id === w.appId) && front.window?.window_id === w.windowId;
-    const id = focused ? front.app_id : this.ports.ownPids().includes(front.pid) ? w.appId : null;
-    return id === null ? null : { id, exe: w.exe ?? (focused ? front.exe : null), frontPid: front.pid };
   }
 
   /** The next attention beat; null when none comes in time (locked, asleep or the sampler stopped). */
@@ -597,7 +538,7 @@ export class ContextCapturer {
   }
 
   private requestedWindow(request: FeedRequest, generation: number): Promise<ReturnType<typeof windowNow>> {
-    return this.windowNow(request.windowId, () => generation === this.generation && !this.screenOff() && !this.paused(request));
+    return this.windows.windowNow(request.windowId, () => generation === this.generation && !this.screenOff() && !this.paused(request));
   }
 
   /** capture-rules' readGate for perception, with the settings and the screen as they are now. */
@@ -615,16 +556,6 @@ export class ContextCapturer {
     const r = await this.ports.helper.request('ax.window_text', { pid: target.window.pid, level: 'window', ...(windowBounds && { window_bounds: windowBounds }) });
     if (!r.ok || !r.result.matched) return null;
     return { text: r.result.text, area: textArea(r.result.text_rects, window) };
-  }
-
-  /** A capture of ours (screenshot or OCR) lights the capture indicator, which the attention sampler must not count. */
-  private async capture<K extends 'capture.window' | 'ocr.recognize'>(op: K, params: Record<string, unknown>): Promise<HelperAnswer<K>> {
-    this.own.note(1, this.ports.now());
-    try {
-      return await this.ports.helper.request(op, params);
-    } finally {
-      this.own.note(-1, this.ports.now());
-    }
   }
 
   /** A feed request paused or cut off since `generation` is dropped before its next read or send. agentd waits for the
@@ -685,7 +616,7 @@ export class ContextCapturer {
 
   private async answerWithImage(request: FeedRequest, window: CaptureWindow): Promise<void> {
     const generation = this.generation;
-    const shot = await this.capture('capture.window', { window_id: request.windowId, format: 'jpeg', max_long_side: 1280 });
+    const shot = await this.windows.shoot(request.windowId);
     if (this.dropped(request, generation)) return;
     if (!shot.ok) return this.refuse(request, 'request_failed', `image ${shot.error.code}`, captureFailure(shot.error.code));
     this.sendChecked(request, window, generation, (why) => this.refuse(request, 'image_dropped', why, why), async () => {
@@ -697,7 +628,7 @@ export class ContextCapturer {
   private async answerWithOCR(request: FeedRequest, window: CaptureWindow): Promise<void> {
     if (this.ports.now() < this.ocrOffUntil) return this.reportFailure(request, 'capture_failed');
     const generation = this.generation;
-    const r = await this.capture('ocr.recognize', { window_id: request.windowId });
+    const r = await this.windows.capture('ocr.recognize', { window_id: request.windowId });
     if (this.dropped(request, generation)) return;
     if (!r.ok) {
       if (r.error.code === 'ocr_unavailable') this.ocrOffUntil = this.ports.now() + OCR_OFF_MS;
@@ -721,7 +652,7 @@ export class ContextCapturer {
     if (!found) return refuse('window_gone');
     const { window, bounds } = found;
     if (this.readGate(window, request) !== null) return refuse('blocked');
-    const trusted = await this.axTrusted();
+    const trusted = await this.windows.axTrusted();
     this.refreshPolicy();
     if (this.dropped(request, generation)) return;
     if (!trusted) return refuse('ax_unavailable');

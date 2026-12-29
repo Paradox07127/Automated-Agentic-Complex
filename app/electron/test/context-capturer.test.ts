@@ -3,7 +3,7 @@
 // system's windows, screen or clipboard.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { type AttentionSample, type AttentionWindow, type BlacklistRules, parseBlacklist } from '../src/common/attention.ts';
+import { type AttentionSample, type AttentionWindow, type BlacklistRules, HIDE_ALL, parseBlacklist } from '../src/common/attention.ts';
 import { attentionSample, err, type FakeAnswer, ok, SECURE_READINGS, secureAnswers } from './fake-helper.ts';
 import { type AgentdReply, type ContextPolicy, contextPolicy } from '../src/common/screen-context.ts';
 import { AxWatchMux } from '../src/main/attention/ax-watch.ts';
@@ -881,4 +881,62 @@ test('look: the blacklist is read once the Accessibility check returned, and a w
   let lists = 0;
   const t = setup({ policy: ALL_ON, helper: { 'windows.list': () => (lists++ === 0 ? list(TEXTEDIT, NOTES) : list({ ...TEXTEDIT, pid: 703 }, NOTES)) } });
   assert.deepEqual(await t.c.lookTarget(), { why: 'no_focus' });
+});
+
+// ---- a picked window
+
+const PICKED = TEXTEDIT_TARGET.window;
+
+test('a picked window: a change before, during or after its capture gives its reason and no picture; another window in front changes nothing', async () => {
+  type S = ReturnType<typeof setup>;
+  const listed = (...windows: Record<string, unknown>[]) => (s: S) => { s.helper['windows.list'] = list(...windows); };
+  const changes: [string, (s: S) => void, string | null][] = [
+    ['another window in front', (s) => { s.helper['attention.sample'] = ok({ ts: 0, locked: false, secure_input: false, focus_clear: true,
+      front: { pid: 800, name: 'Notes', app_id: 'com.apple.Notes', window: NOTES } }); }, null],
+    ['closed', listed(NOTES), 'window_gone'],
+    ['closed and one of the same name opened', listed({ ...TEXTEDIT, window_id: 641 }), 'window_gone'],
+    ['of another process', listed({ ...TEXTEDIT, pid: 703 }), 'window_gone'],
+    ['of another program', listed({ ...TEXTEDIT, app_id: 'com.example.other' }), 'window_gone'],
+    ['of no known program', listed({ ...TEXTEDIT, app_id: null }), 'unidentified'],
+    ['window list not read', (s) => { s.helper['windows.list'] = err('helper_exited'); }, 'unidentified'],
+    ['excluded', (s) => { s.state.blacklist = parseBlacklist({ app_names: ['TextEdit'] }); }, 'blacklisted'],
+    ['blacklist not read', (s) => { s.state.blacklist = HIDE_ALL; }, 'blacklist_unreadable'],
+    ['secure input', (s) => { s.helper['attention.sample'] = ok({ ts: 0, locked: false, secure_input: true, front: TEXTEDIT_FRONT }); }, 'secure_input'],
+    ['screen off', (s) => s.c.systemPaused(true), 'paused'],
+  ];
+  for (const [name, change, why] of changes) {
+    for (const moment of ['before', 'during', 'send'] as const) {
+      const s = setup(), shot = s.helper['capture.window'] as FakeAnswer, where = `${name} ${moment}`;
+      if (moment === 'before') change(s);
+      s.helper['capture.window'] = () => { if (moment === 'during') change(s); return shot; };
+      const picture = await s.c.windows.picture(PICKED, () => true);
+      assert.deepEqual(picture, why === null || moment === 'send' ? { image: 'SlBFRw==' } : { why }, where);
+      const captures = s.requests.filter(([op]) => op === 'capture.window').map(([, p]) => p.window_id);
+      assert.deepEqual(captures, why !== null && moment === 'before' ? [] : [640], where);
+      if (moment !== 'send') continue;
+      change(s);
+      assert.equal(await s.c.windows.refusal(PICKED, () => true), why, where);
+    }
+  }
+});
+
+test('a picked window: no Screen Recording grant is told from a failed capture, and a caller that stops gets no picture', async () => {
+  for (const code of ['permission_denied', 'capture_failed']) {
+    const s = setup({ helper: { 'capture.window': err(code) } });
+    assert.deepEqual(await s.c.windows.picture(PICKED, () => true), { why: code });
+  }
+  const s = setup(), shot = s.helper['capture.window'] as FakeAnswer;
+  let on = true;
+  s.helper['capture.window'] = () => { on = false; return shot; };
+  assert.deepEqual(await s.c.windows.picture(PICKED, () => on), { why: 'paused' });
+});
+
+test('a picked window: a browser is refused without asking for its page, a packaged app of unknown program too', async () => {
+  for (const [window, why] of [[CHROME, 'browser'], [{ ...TEXTEDIT, app_id: 'org.mozilla.firefox' }, 'browser'],
+    [{ ...NOTEPAD, app_id: 'Example.Browser_abc!App', exe: 'Firefox.exe' }, 'browser'], [{ ...NOTEPAD, exe: null }, 'browser_unknown']] as const) {
+    const s = setup({ helper: { ...CHROME_FRONT, 'windows.list': list(window), 'browser.front_tab': tab('docs.com') } });
+    const picked = { window_id: window.window_id, pid: window.pid, bundle_id: window.app_id };
+    assert.deepEqual(await s.c.windows.picture(picked, () => true), { why });
+    assert.ok(!s.ops().includes('browser.front_tab') && nothingCaptured(s.ops()), window.app_id);
+  }
 });
