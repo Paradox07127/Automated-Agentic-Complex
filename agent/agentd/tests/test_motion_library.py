@@ -113,6 +113,11 @@ class NamedTest(unittest.TestCase):
         for prompt in ("A person waves her hand.", "She waves her hand", "waves her hand"):
             self.assertEqual(catalog.named(prompt, 2.0, found), ("hello", "wave", 2.0), prompt)
 
+    def test_an_id_names_its_own_action_and_none_whose_title_or_phrase_reads_the_same(self):
+        found = [({"id": "a", "name": "nod"}, 2.0), ({"id": "nod"}, 5.0), ({"id": "b", "gestures": ["wave"]}, 2.0), ({"id": "waves her hand"}, 5.0)]
+        for prompt in ("nod", "waves her hand"):
+            self.assertEqual(catalog.named(prompt, 2.0, found), (prompt, "named", 5.0))
+
 
 class ReuseTest(base.MotionCase):
     def setUp(self):
