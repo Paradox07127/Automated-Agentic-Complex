@@ -8,6 +8,7 @@ class Outside:
     def __init__(self):
         self.feed = Feed()  # carries no word of a chat, no window and no mood
         self._streams, self._holder = set(), None  # under feed.cv
+        self.dance = None  # the id of the dance a program asked for, until it is over
 
     def held(self):
         return self._holder is not None
@@ -49,6 +50,11 @@ class Outside:
                 self._holder = None
         if freed:
             self.publish("held", on=False)
+
+    def dance_told(self, dance_id, phase, reason=None):
+        if phase != "running" and self.dance == dance_id:
+            self.dance = None
+        self.publish("danced", dance_id=dance_id, phase=phase, reason=reason)
 
     def publish(self, event, **data):
         self.feed.publish(event, data)

@@ -167,7 +167,7 @@ Replies are spoken by the provider chosen under **Features › Voice**, shared a
 ### Computer Control & External Agent Access
 
 - **Computer Control** (off by default): turning it on is your consent for the Operator to observe controls, read text and act in native app windows, with no prompt per window or per action; screenshots have their own switch, Attach Screenshots; apps on the exclusion list stay off limits. Your own keyboard or mouse input stops the current action, and Stop on the banner ends the whole operation. See [Tool gateway & computer use](architecture/tool-gateway.en.md).
-- **External Agent Access** (off by default): lets other local agents talk to the Operator via MCP or CLI. The model is used when the Operator passes on a notice in their own words, billed against the currently configured model's quota.
+- **External Agent Access** (off by default): lets other local agents and scripts have the Operator speak, move, change outfits and dance via MCP or CLI, or control their motions for a while. The model is used when the Operator passes on a notice in their own words, billed against the currently configured model's quota.
 
 ### System Permissions
 

@@ -83,7 +83,7 @@ agentd 是角色一侧的后台服务，Python 3.12 实现，只监听 127.0.0.1
 - hook token 给 hook，拿不到提交审批决定的权限。
 - ui token 给外壳，可以调 UI 路由。
 - events token 给角色进程，只能读 `GET /events`、`GET /speech`，以及生成动作的 `GET /motions/<id>/meta`、`/keys` 和 `/tracks`。
-- 外部智能体使用的 MCP 服务和命令行工具用 integration token 调用 `/integration/*`。agentd 就绪后，如果「外部智能体接入」未运行（包括「AI 对话」关闭的情况），`integration-runtime.json` 中的 `integration_token` 为 `null`，工具直接返回 `external_access_off`。程序要她做的动作走 `Spatial.offer_outside`：她会为它从自己选的座位起身，但不挤掉已经在等的动作；`POST /integration/stop` 只结束程序要她说的和做的。`GET /integration/events` 是给程序的事件流（`character/outside.py`），不带对话文字；带 `?hold=1` 的那条连接开着时她不做自己的动作、不主动说话，连接一断就恢复。agentd 正常退出时删除三个运行时 JSON 文件。
+- 外部智能体使用的 MCP 服务和命令行工具用 integration token 调用 `/integration/*`。agentd 就绪后，如果「外部智能体接入」未运行（包括「AI 对话」关闭的情况），`integration-runtime.json` 中的 `integration_token` 为 `null`，工具直接返回 `external_access_off`。程序要她做的动作走 `Spatial.offer_outside`：她会为它从自己选的座位起身，但不挤掉已经在等的动作；`POST /integration/stop` 只结束程序要她说的、做的和跳的。程序要她跳的舞由外壳播放：agentd 先请外壳把舞准备好（`/feed` 的 `dance` 事件），准备好后再查一次她有没有空，才请外壳播放；这支舞不算用户让她跳的。`GET /integration/events` 是给程序的事件流（`character/outside.py`），不带对话文字；带 `?hold=1` 的那条连接开着时她不做自己的动作、不主动说话，连接一断就恢复。agentd 正常退出时删除三个运行时 JSON 文件。
 
 同一用户的任意进程都能读这些文件，这不是沙箱。
 

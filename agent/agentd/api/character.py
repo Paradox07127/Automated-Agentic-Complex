@@ -18,6 +18,7 @@ def _segments_ok(scene):
 
 # The infix of an emotion pose's name (data_facialmorph_emotion_happym); the other poses are mouth shapes and gaze.
 EMOTION = "_emotion_"
+DANCED = {"started": "running", "interrupted": "cancelled"}  # the phases programs hear, as those of a behavior
 UNREAD = (*DAMAGE, OSError)
 LOG = logging.getLogger(__name__)
 
@@ -207,7 +208,9 @@ class CharacterMixin:
 
     def _action_played(self, body):
         action, cid = body["id"], self.server.character
-        if action.startswith("mmd_") and cid is not None:
+        if (dance_id := body.get("program")) is not None:  # nothing she did with the user
+            self.server.outside.dance_told(dance_id, DANCED.get(body["phase"], body["phase"]), body.get("reason"))
+        elif action.startswith("mmd_") and cid is not None:
             if body["phase"] == "completed":
                 self.server.together.dance_completed(action)
             elif body["phase"] == "started" and (title := self.server.characters.motion_titles(cid).get(action)) is not None:

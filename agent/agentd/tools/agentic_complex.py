@@ -66,6 +66,13 @@ TOOLS = {
     "character_outfit": (
         "Change what the character wears, with ids and values from character_outfits. It is kept as if the user had picked it.",
         schema(REQUEST_SCHEMAS["integration-outfit-request.json"]["properties"]), False),
+    "character_dances": (
+        "The dances the user has imported, which character_dance can play.",
+        schema({}), True),
+    "character_dance": (
+        "Have the character dance one of character_dances. The first time takes a while to prepare. It is refused where "
+        "character_motion is and while the user has the character dance; the character says nothing while it dances.",
+        schema({"dance": {"type": "string", "description": "An id from character_dances"}}, ["dance"]), False),
     "character_stop": (
         "Stop what programs had the character say and do. The character's answers to the user and its own motions go on.",
         schema({}), False),
@@ -99,6 +106,7 @@ PLAIN = {"character_notify": ("POST", "/integration/notify", True), "character_s
          "character_motions": ("GET", "/integration/motions", False), "character_motion": ("POST", "/integration/motion", False),
          "character_move": ("POST", "/integration/move", False), "character_face": ("POST", "/integration/face", False),
          "character_outfits": ("GET", "/integration/outfits", False), "character_outfit": ("POST", "/integration/outfit", False),
+         "character_dances": ("GET", "/integration/dances", False), "character_dance": ("POST", "/integration/dance", False),
          "character_stop": ("POST", "/integration/stop", False), "memory_propose": ("POST", "/integration/memory", True)}
 
 

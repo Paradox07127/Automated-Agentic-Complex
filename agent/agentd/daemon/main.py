@@ -28,7 +28,7 @@ from traces.trace_store import TURN_TRACE
 from character.gate import Gate
 from character.interactions import preset
 from personal.memory import Memory
-from api.integration import SESSION as INTEGRATION
+from api.integration import SESSION as INTEGRATION, stop_all
 from models import plugin_state
 from plugins.store import UserPlugins
 from infra import paths, plugins
@@ -244,7 +244,12 @@ def run(args, secret_store, stages):
                     server.broker.cancel_session(card["source"], INTEGRATION)
             if turned_off and args.privacy_config is not None:  # the shell's config.json, beside the bin folder of its launcher
                 client_entries.remove(Path(args.privacy_config).parent / "bin")
-    server.on_switch["external_access"] = let_agents_in
+
+    def switch_agents(on):
+        let_agents_in(on)
+        if not on:
+            threading.Thread(target=stop_all, args=(server,), daemon=True).start()  # it waits for the shell
+    server.on_switch["external_access"] = switch_agents
     enter("publishing")
     # once every route answers: tools wait for these files before their first request
     publish(runtime, "ui_token", ui_token)

@@ -108,6 +108,8 @@
   {"method": "POST", "path": "/integration/face", "surfaces": [], "plugin": "external_access"},
   {"method": "GET", "path": "/integration/outfits", "surfaces": [], "plugin": "external_access"},
   {"method": "POST", "path": "/integration/outfit", "surfaces": [], "plugin": "external_access"},
+  {"method": "GET", "path": "/integration/dances", "surfaces": [], "plugin": "external_access"},
+  {"method": "POST", "path": "/integration/dance", "surfaces": [], "plugin": "external_access"},
   {"method": "POST", "path": "/integration/stop", "surfaces": [], "plugin": "external_access"},
   {"method": "GET", "path": "/integration/events", "surfaces": [], "plugin": "external_access"},
   {"method": "GET", "path": "/integration/motions", "surfaces": [], "plugin": "external_access"},

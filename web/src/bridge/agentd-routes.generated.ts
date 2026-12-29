@@ -2697,6 +2697,9 @@ export type IntegrationFaceRequestRequest = {
 /** protocol/C6-agentd-api/schemas/integration-outfit-request.json */
 export type IntegrationOutfitRequestRequest = { appearance?: string; mods?: { appearance: string; values: Record<string, number> } };
 
+/** protocol/C6-agentd-api/schemas/integration-dance-request.json */
+export interface IntegrationDanceRequestRequest { dance: string }
+
 /** protocol/C6-agentd-api/schemas/integration-reminders-request.json */
 export interface IntegrationRemindersRequestRequest { text: string; due_at: number; source?: string }
 
@@ -3055,7 +3058,7 @@ export interface BehaviorWindowSceneRequestRequest {
 export interface BehaviorUserPlayRequest { playing: boolean }
 
 /** protocol/C6-agentd-api/schemas/behavior-action-played-request.json */
-export interface BehaviorActionPlayedRequestRequest { id: string; phase: 'started' | 'completed' | 'interrupted' | 'rejected' }
+export interface BehaviorActionPlayedRequestRequest { id: string; phase: 'started' | 'completed' | 'interrupted' | 'rejected'; program?: string; reason?: string }
 
 /** protocol/C6-agentd-api/schemas/shell-receipts-request.json */
 export interface ShellReceiptsRequestRequest {
@@ -3375,6 +3378,7 @@ export interface AgentdRequests {
   'POST /integration/move': IntegrationMoveRequestRequest;
   'POST /integration/face': IntegrationFaceRequestRequest;
   'POST /integration/outfit': IntegrationOutfitRequestRequest;
+  'POST /integration/dance': IntegrationDanceRequestRequest;
   'POST /integration/reminders': IntegrationRemindersRequestRequest;
   'POST /integration/memory': IntegrationMemoryRequestRequest;
   'POST /integrations/hooks/disconnect': HooksDisconnectRequestRequest;

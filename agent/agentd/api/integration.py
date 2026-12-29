@@ -23,6 +23,7 @@ LINE = f"{OUTSIDE}-"  # the line_id of what another program has her say begins w
 GESTURE_SECONDS = 3
 FACE_SECONDS, FACE_FADE = 3, .3
 LINE_POLL = .1
+DANCE_MADE, DANCE_ANSWER = 600, 10  # seconds the shell has to make a dance for her, and to answer
 REMINDER_AHEAD = 366 * 86400
 CARD_WINDOW = 600  # seconds a card waits for the user; agentd's hook cards wait about a minute
 CARD_TITLES = {"zh-Hans": {"memory": "添加一条记忆", "reminder": "添加一条提醒"}, "en": {"memory": "Add a memory", "reminder": "Add a reminder"},
@@ -199,14 +200,66 @@ def outfit(h, body):
     _worn(h, Looks(h.server).change(body) if h.server.avatar["visible"] else {"ok": False, "reason": "hidden"})
 
 
+def _dances(server):
+    return {action: title for action, title in server.characters.motion_titles(server.character).items() if action.startswith("mmd_")}
+
+
+def dances(h):
+    h.json(200, {"dances": [{"id": action, "name": title} for action, title in _dances(h.server).items()]})
+
+
+def dance(h, body):
+    server, action = h.server, body["dance"]
+    if not plugins.on("dance"):
+        return h.json(409, {"error": "plugin_off", "plugin": "dance"})
+    if action not in _dances(server):
+        return h.json(404, {"error": "unknown_dance"})
+    refused = _not_free(server) or ("busy" if server.outside.dance is not None else None)
+    if refused is not None:
+        return h.json(200, {"accepted": False, "reason": refused})
+    dance_id = server.outside.dance = "d-" + secrets.token_hex(6)
+    threading.Thread(target=_dance, args=(server, dance_id, action, server.character), daemon=True).start()
+    h.json(200, {"accepted": True, "dance_id": dance_id})
+
+
+def _not_free(server):
+    """Why a dance of a program's does not begin: it silences her and ends all she does, so it waits for no answer to the user."""
+    spatial = server.spatial
+    return _still(server) or ("busy" if spatial.body_taken() or spatial.user_asked() or server._talking() else None)
+
+
+def _dance(server, dance_id, action, character):
+    """The first time she dances it the shell makes it, which takes a while: whether she is free for it is asked again after that."""
+    def ask(op, wait_s):
+        return _ask_dance(server, op, dance_id, action, character, wait_s)
+    refused = ask("make", DANCE_MADE)
+    if refused is None:
+        refused = "stopped" if server.outside.dance != dance_id else _not_free(server) or ask("play", DANCE_ANSWER)
+    if refused is not None:
+        server.outside.dance_told(dance_id, "rejected", refused)
+
+
+def _ask_dance(server, op, dance_id, action, character, wait_s):
+    """Why the shell did not do it, or None."""
+    receipt = server.shell.ask("dance", {"op": op, "dance_id": dance_id, "id": action, "character": character}, wait_s)
+    return "no_answer" if receipt is None else None if receipt["ok"] else receipt.get("reason", "failed")
+
+
 def _worn(h, answer):
     h.json(200, answer) if "error" not in answer else h.json(409, {"error": answer["error"]["code"]})
 
 
 def stop(h, body):
-    server = h.server
+    h.json(200, {"stopped": stop_all(h.server)})
+
+
+def stop_all(server):
+    """Ends what programs had her say and do; whether there was any."""
     said, moved = server.end_lines_from(LINE), server.spatial.stop_outside()
-    h.json(200, {"stopped": said or moved})
+    dance_id, server.outside.dance = server.outside.dance, None
+    # The shell knows of a dance that an agentd before this one began. Dance turned off ends every dance by itself.
+    danced = plugins.on("dance") and _ask_dance(server, "stop", dance_id or "", "", server.character, DANCE_ANSWER) is None
+    return said or moved or danced
 
 
 def motions(h):

@@ -392,6 +392,17 @@ class AskedRiseTest(DirectedCase):
         self.step(0.2)
         self.assertEqual(self.told, [])
 
+    def test_only_what_the_user_asked_counts_as_asked_by_the_user(self):
+        self.assertFalse(self.spatial.user_asked())
+        self.assertEqual(self.outside("b-out"), (True, None))
+        self.assertFalse(self.spatial.user_asked())
+        self.setUp()
+        self.rising()
+        self.assertTrue(self.spatial.user_asked(), "she still gets up for it")
+        self.setUp()
+        self.assertEqual(self.spatial.offer(self.asked()), (True, None))
+        self.assertTrue(self.spatial.user_asked(), "she does it")
+
     def test_what_the_user_asks_as_a_program_does_keeps_its_place(self):
         observe = self.spatial.observe
 

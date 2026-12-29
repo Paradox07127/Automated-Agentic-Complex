@@ -1,0 +1,19 @@
+{
+  "type": "object",
+  "properties": {
+    "dance": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64
+    }
+  },
+  "required": [
+    "dance"
+  ],
+  "additionalProperties": false,
+  "examples": [
+    {
+      "dance": "mmd_dance"
+    }
+  ]
+}

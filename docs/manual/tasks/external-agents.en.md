@@ -24,7 +24,8 @@ For example, when Claude Code finishes a long task, it can have her come over an
 | Change what she wears | Her appearance and the switches of its mods; it stays that way | No |
 | Hear what happens to her | Whether she finished speaking or moving, that you touched her, that she is shown or hidden, that the Operator changed; no words of your chats | No |
 | Control her for a while | While the program stays connected, she does no motions of her own, does not walk around and does not speak up | No |
-| Stop | Only what programs had her say and do; her answers to you go on | No |
+| Have her dance | Only the dances you imported, with [Dance](app:features/plugins.dance) on | No |
+| Stop | Only what programs had her say, do and dance; her answers to you go on | No |
 | Suggest a reminder | A card appears, and the reminder is saved only if you allow it. If nobody answers within 10 minutes, it is dropped | Yes |
 | Check whether a reminder was accepted | Only for reminders it suggested itself | No |
 | Search what she remembers about you | At most 10 results at a time | No |
@@ -33,7 +34,7 @@ For example, when Claude Code finishes a long task, it can have her come over an
 
 They cannot read your chats with her, control your computer, or change settings.
 
-What you do yourself always comes first: while you drag her, play a dance or play cards with her, a motion from a program stops or is refused, and it cannot take the place of a motion you asked for that still waits.
+What you do yourself always comes first: while you drag her, play a dance or play cards with her, a motion from a program stops or is refused, and it cannot take the place of a motion you asked for that still waits. A program cannot have her dance while she talks to you or does what you asked. She does not speak while she dances; what a program has her say then shows as a card.
 
 When she is in DND, muted, hidden by you or keeping you company in a focus session, while you are in a meeting or use an app in full screen, and when Proactive Interaction is set to “Only When Asked” or no voice is available, messages passed on are not spoken. They become a card instead.
 
@@ -139,7 +140,9 @@ make && "$AC" --source build character-notify "Build finished with no errors"
 | `character-face` | Changes her expression or where she looks; give at least one | `--expression` can be `happy`, `laugh`, `sad`, `surprised`, `think`, `puzzled`, `confident`, `smug` or `relaxed`; `--look-at` can be `user` or `own_hand`; `--seconds` 0.2–10, default 3 |
 | `character-outfits` | Lists the appearances, the mod switches and what she wears now | None |
 | `character-outfit` | Changes what she wears; give at least one | `--appearance` with an appearance id; `--mods` with JSON such as `{"appearance":"id","values":{"switch id":1}}` |
-| `character-stop` | Stops what programs had her say and do | None |
+| `character-dances` | Lists the dances you imported | None |
+| `character-dance` | Plays a dance; the first time takes a while to prepare | The dance id |
+| `character-stop` | Stops what programs had her say, do and dance | None |
 | `events` | Keeps running and prints a line of JSON when something happens to her | `--hold` controls her while it runs |
 | `reminder-propose` | Suggests a reminder | The content, at most 200 characters; the time, written as `2026-12-24T09:00` in this computer’s time, within 366 days |
 | `reminder-status` | Checks what happened to a reminder | The number returned when it was suggested |
@@ -156,6 +159,7 @@ Each line `events` prints is a JSON object; `event` is its kind:
 | `state` | Once connected | `visible`, whether she is shown; `character`, the current Operator; `held`, whether a program controls her |
 | `said` | A line a program had her say begins or ends | `line_id`, the one `character-say` returned; `phase` is `running`, `completed` or `cancelled` |
 | `moved` | A motion a program asked for goes on | `behavior_id`, the one `character-motion` or `character-move` returned; `phase` ends as `completed`, `cancelled` or `rejected`, the last two with a `reason` |
+| `danced` | A dance a program asked for begins or ends | `dance_id`, the one `character-dance` returned; `phase` is `running`, `completed`, `cancelled` or `rejected`, with a `reason` when it did not go through |
 | `touched` | You pat, pinch or drag her | `kind` is `pat`, `pinch` or `drag` |
 | `visible` | She is shown or hidden | `on` |
 | `character` | The Operator changed | `id` |
@@ -163,6 +167,6 @@ Each line `events` prints is a JSON object; `event` is its kind:
 | `alive` | Nothing else happened for 10 seconds | Nothing |
 | `over` | Disconnected; nothing more comes | Nothing |
 
-With `--hold`, until the command ends, she does no motions of her own, does not walk around and does not speak to you unasked; she still answers when you talk to her or touch her, and still tells you your reminders and when a coding session waits for you or is done. Only one program can control her at a time; a second one gets `held_by_other`. When the command ends or its program is killed, she goes back to her own life within 20 seconds. On Windows, end a killed command together with the processes it started, for example `taskkill /T /F /PID <pid>`; otherwise the control goes on. Hiding her, changing the Operator and turning this feature off end the control at once.
+With `--hold`, until the command ends, she does no motions of her own, does not walk around and does not speak to you unasked; she still answers when you talk to her or touch her, and still tells you your reminders and when a coding session waits for you or is done. Only one program can control her at a time; a second one gets `held_by_other`. When the command ends or its program is killed, she goes back to her own life within 20 seconds. On Windows, end a killed command together with the processes it started, for example `taskkill /T /F /PID <pid>`; otherwise the control goes on. Hiding her, changing the Operator and turning this feature off end the control at once. Turning it off also stops what programs had her say, do and dance.
 
 `timeline-query` gives the time spent in each app per 10-minute block. In each block, an app carries at most 3 window titles and 3 domains.

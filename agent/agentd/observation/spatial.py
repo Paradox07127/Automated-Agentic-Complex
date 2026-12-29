@@ -700,6 +700,12 @@ class Spatial:
         spec = {key: value for key, value in spec.items() if key != "turn_generation"}
         return self.offer({**spec, "asked": True, "receipt": receipt, "trigger": {"source": "agent", "event": OUTSIDE}})
 
+    def user_asked(self):
+        """Whether she does, or gets ready for, what the user asked her to do."""
+        with self._lock:
+            return self.asked_acting() or any(spec.get("asked") and spec["trigger"]["event"] != OUTSIDE
+                       for spec in (*(d[0] for d in self._deferred), *(r["spec"] for r in self.active.values())))
+
     def stop_outside(self):
         """Ends what other programs had her do; whether there was any."""
         with self._lock:

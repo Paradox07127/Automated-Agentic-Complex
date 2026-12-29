@@ -165,6 +165,7 @@ class CliTest(unittest.TestCase):
         self.server.avatar["visible"] = False
         self.assertEqual(self.run_cli("character-face", "--expression", "happy"), (0, {"accepted": False, "reason": "hidden"}))
         self.assertEqual(self.run_cli("character-move", "left"), (0, {"accepted": False, "reason": "hidden"}))
+        self.server.shell.ask = lambda *_: {"ok": False, "reason": "not_dancing"}
         self.assertEqual(self.run_cli("character-stop"), (0, {"stopped": False}))
         self.assertEqual(self.run_cli("character-outfit", "--appearance", "a"), (0, {"ok": False, "reason": "hidden"}))
         self.connect(None)  # 外部智能体接入 is off

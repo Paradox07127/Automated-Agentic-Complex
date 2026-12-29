@@ -25,6 +25,7 @@ from personal.timed import Timed  # noqa: E402
 from personal.memory import Memory  # noqa: E402
 from tools import agentic_complex  # noqa: E402
 import support  # noqa: E402
+from api import integration  # noqa: E402
 from voice.speech import SpeechRelay  # noqa: E402
 
 HOOK, UI, INTEGRATION = "hook-token", support.UI, "integration-token"
@@ -113,6 +114,7 @@ class IntegrationRoutesTest(unittest.TestCase):
                 relay.add_clause(utterance, "我看到你在写的这一段了。")
             return utterance
         self.addCleanup(setattr, self.server, "speech", None)
+        self.server.shell.ask = lambda *_: {"ok": False, "reason": "not_dancing"}
         for earlier, said, stopped in ((None, "integration-1", True), (None, "the-user-s", False), ("integration-1", None, False)):
             with self.subTest(said):
                 self.server.speech = SpeechRelay(None, 1, engine=lambda _: SimpleNamespace(provider="gsv_api", wire_provider="gsv-api"))
@@ -135,6 +137,53 @@ class IntegrationRoutesTest(unittest.TestCase):
             self.assertEqual(self.call("POST", "/integration/move", {"where": "left"})[1]["accepted"], visible)
         self.assertEqual((sent, [s["target"]["across"] for s in offered]), ([("expression", "happy"), ("gaze", "user")], [-0.6]))
         self.assertEqual(self.call("POST", "/integration/face", {"seconds": 2})[0], 400)
+
+    def test_a_program_s_dance_waits_until_it_is_made_and_gives_way_to_what_the_user_began_meanwhile(self):
+        support.enable_plugins(self, "external_access", "dance")
+        server, asked, meanwhile = self.server, [], lambda: None
+        server.avatar["visible"] = True
+        server.spatial.body_taken = lambda: False
+        self.enterContext(unittest.mock.patch.object(server.characters, "motion_titles", lambda cid: {"mmd_waltz": "蜜月", "wave": "Wave"}))
+
+        def ask(event, body, wait_s):
+            asked.append(body["op"])
+            if body["op"] == "make":
+                meanwhile()
+            return {"ok": True}
+        server.shell.ask = ask
+
+        def danced():
+            return [(i["data"]["phase"], i["data"]["reason"]) for i in server.outside.feed.items if i["event"] == "danced"]
+        self.assertEqual(self.call("GET", "/integration/dances"), (200, {"dances": [{"id": "mmd_waltz", "name": "蜜月"}]}))
+        self.assertEqual(self.call("POST", "/integration/dance", {"dance": "wave"})[0], 404)
+        meanwhile = lambda: setattr(server.gate, "at_table", lambda: True)  # noqa: E731
+        self.assertTrue(self.call("POST", "/integration/dance", {"dance": "mmd_waltz"})[1]["accepted"])
+        support.until(self, danced)
+        self.assertEqual((asked, danced()), (["make"], [("rejected", "card_table")]))
+        server.gate.at_table, meanwhile = lambda: False, lambda: None
+        for owner, name in ((server, "_talking"), (server.spatial, "user_asked")):  # she answers the user, or does what they asked
+            with unittest.mock.patch.object(owner, name, lambda: True):
+                self.assertEqual(self.call("POST", "/integration/dance", {"dance": "mmd_waltz"})[1], {"accepted": False, "reason": "busy"})
+        for ends in (lambda: self.call("POST", "/integration/stop"), lambda: integration.stop_all(server)):  # the switch turned off
+            asked.clear()
+            server.outside.feed.items.clear()
+            meanwhile = ends
+            self.call("POST", "/integration/dance", {"dance": "mmd_waltz"})
+            support.until(self, danced)
+            self.assertEqual((asked, danced()), (["make", "stop"], [("rejected", "stopped")]))
+        meanwhile = lambda: None  # noqa: E731
+        asked.clear()
+        server.outside.feed.items.clear()
+        dance_id = self.call("POST", "/integration/dance", {"dance": "mmd_waltz"})[1]["dance_id"]
+        support.until(self, lambda: asked == ["make", "play"])
+        self.assertEqual(self.call("POST", "/integration/dance", {"dance": "mmd_waltz"})[1], {"accepted": False, "reason": "busy"})
+        support.fetch(server, "POST", "/behavior/action_played", {"id": "mmd_waltz", "phase": "started", "program": dance_id})
+        self.assertEqual(server.together.told()[0], "", "the user did not have her dance")
+        self.assertEqual(self.call("POST", "/integration/stop"), (200, {"stopped": True}))
+        self.assertEqual((asked[-1], danced()), ("stop", [("running", None)]))
+        asked.clear()
+        self.assertEqual(self.call("POST", "/integration/stop"), (200, {"stopped": True}))  # agentd started again meanwhile and knows of no dance
+        self.assertEqual(asked, ["stop"])
 
     def test_without_a_character_there_is_no_motion_to_name(self):
         self.server.motion = Performer(MotionSettings(self.dir, MemorySecrets()), self.server.registry.publish_event,

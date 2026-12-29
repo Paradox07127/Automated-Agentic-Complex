@@ -24,7 +24,8 @@ related: other-kernels, screen-awareness, memory, reminders
 | 给她换装 | 换外观、改模组的开关，换了会留着 | 不用 |
 | 听到她的动静 | 她说完了没有、动作做完了没有、你摸了她、她显示或隐藏、换了角色；没有对话内容 | 不用 |
 | 暂时控制她 | 程序连着的时候，她不自己做动作、不走动、不主动说话 | 不用 |
-| 停下 | 只停程序让她说的和做的，不打断她回答你 | 不用 |
+| 让她跳舞 | 只能从你导入的舞蹈里选，要先打开[功能 › 舞蹈](app:features/plugins.dance) | 不用 |
+| 停下 | 只停程序让她说的、做的和跳的，不打断她回答你 | 不用 |
 | 提议一条提醒 | 出一张卡片，你允许才会保存。10 分钟没人理就作废 | 要 |
 | 查提醒有没有被接受 | 只能查它自己提的 | 不用 |
 | 搜索她对你的记忆 | 一次最多 10 条 | 不用 |
@@ -33,7 +34,7 @@ related: other-kernels, screen-awareness, memory, reminders
 
 它们不能读你和她的对话，不能操作你的电脑，也不能改设置。
 
-你自己做的事总是优先：你拖她、放舞、开牌局时，程序让她做的动作会停下或被拒绝；你让她做的动作还在等时，程序的动作也排不进来。
+你自己做的事总是优先：你拖她、放舞、开牌局时，程序让她做的动作会停下或被拒绝；你让她做的动作还在等时，程序的动作也排不进来。她正在跟你说话、或正在做你让她做的动作时，程序不能让她跳舞。她跳舞时不说话，程序要她说的改成一张卡片。
 
 她在免打扰、静音、专注计时，或被你隐藏时，你在开会或看全屏时，以及「主动交互」选了「仅响应对话」或没有可用的语音时，转告的话不念出来，改成一张卡片。
 
@@ -139,7 +140,9 @@ make && "$AC" --source build character-notify "编译完成，没有报错"
 | `character-face` | 做表情、看向哪里，至少给一项 | `--expression` 可选 `happy`、`laugh`、`sad`、`surprised`、`think`、`puzzled`、`confident`、`smug`、`relaxed`；`--look-at` 可选 `user`、`own_hand`；`--seconds` 0.2–10，默认 3 |
 | `character-outfits` | 列出能换的外观、模组开关和她现在穿的 | 无 |
 | `character-outfit` | 换装，至少给一项 | `--appearance` 外观编号；`--mods` 一段 JSON，比如 `{"appearance":"编号","values":{"开关编号":1}}` |
-| `character-stop` | 停下程序让她说的和做的 | 无 |
+| `character-dances` | 列出你导入的舞蹈 | 无 |
+| `character-dance` | 跳一支舞；第一次要先准备一会儿 | 舞蹈编号 |
+| `character-stop` | 停下程序让她说的、做的和跳的 | 无 |
 | `events` | 一直运行，她有动静就打印一行 JSON | `--hold` 在运行期间控制她 |
 | `reminder-propose` | 提议提醒 | 内容，最多 200 字；时间，写成 `2026-12-24T09:00`，按这台电脑的时间算，366 天以内 |
 | `reminder-status` | 查提醒的处理结果 | 提议时返回的编号 |
@@ -156,6 +159,7 @@ make && "$AC" --source build character-notify "编译完成，没有报错"
 | `state` | 刚接上 | `visible` 她是否显示，`character` 当前角色，`held` 有没有程序在控制她 |
 | `said` | 程序让她说的话开始、结束 | `line_id`，和 `character-say` 返回的一样；`phase` 是 `running`、`completed` 或 `cancelled` |
 | `moved` | 程序让她做的动作有进展 | `behavior_id`，和 `character-motion`、`character-move` 返回的一样；`phase` 最后是 `completed`、`cancelled` 或 `rejected`，后两种的原因在 `reason` |
+| `danced` | 程序让她跳的舞开始、结束 | `dance_id`，和 `character-dance` 返回的一样；`phase` 是 `running`、`completed`、`cancelled` 或 `rejected`，没跳成的原因在 `reason` |
 | `touched` | 你摸了、捏了、拖了她 | `kind` 是 `pat`、`pinch` 或 `drag` |
 | `visible` | 她显示或隐藏 | `on` |
 | `character` | 换了角色 | `id` |
@@ -163,6 +167,6 @@ make && "$AC" --source build character-notify "编译完成，没有报错"
 | `alive` | 10 秒没有别的动静 | 无 |
 | `over` | 断开了，不会再有 | 无 |
 
-加上 `--hold`，在这个命令结束以前，她不自己做动作、不走动，也不主动跟你说话；你叫她、摸她，她照常回应，提醒、编程会话等你批准或做完了，也照常说。同一时间只有一个程序能控制她，第二个会得到 `held_by_other`。命令结束，或者程序被强行关掉，最多 20 秒后她就恢复自己活动。Windows 上强行关掉时要连它启动的子进程一起结束，比如 `taskkill /T /F /PID 进程号`，否则控制会继续。你隐藏她、换角色、关掉这个功能时，控制马上结束。
+加上 `--hold`，在这个命令结束以前，她不自己做动作、不走动，也不主动跟你说话；你叫她、摸她，她照常回应，提醒、编程会话等你批准或做完了，也照常说。同一时间只有一个程序能控制她，第二个会得到 `held_by_other`。命令结束，或者程序被强行关掉，最多 20 秒后她就恢复自己活动。Windows 上强行关掉时要连它启动的子进程一起结束，比如 `taskkill /T /F /PID 进程号`，否则控制会继续。你隐藏她、换角色、关掉这个功能时，控制马上结束。关掉这个功能时，程序让她说的、做的和跳的也一起停下。
 
 `timeline-query` 按 10 分钟一段给出每个应用的用时，每段里一个应用最多带 3 个窗口标题和 3 个域名。

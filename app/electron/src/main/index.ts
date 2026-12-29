@@ -52,6 +52,7 @@ import { shellAttention } from './attention/shell.ts';
 import { shellRecorders, shellWatchers } from './attention/watchers.ts';
 import { desktopPoses } from './camera/pose.ts';
 import { shellCamera } from './camera/shell.ts';
+import { type DanceCommands, danceCommands } from './commands/dance.ts';
 import { looksCommands } from './commands/looks.ts';
 import { settingsCommands } from './commands/settings.ts';
 import { CardTable, propsPackage } from './commands/table.ts';
@@ -430,7 +431,8 @@ const hostLink = new HostLink({
     raiseOverlays();
   },
   onBehaviorReceipt: forwarding.onBehaviorReceipt, onMotionState: forwarding.onMotionState, onUnitState: forwarding.onUnitState,
-  onBodyState: forwarding.onBodyState, onBodyAction: forwarding.onBodyAction, onActionPlayed: forwarding.onActionPlayed,
+  onBodyState: forwarding.onBodyState, onBodyAction: forwarding.onBodyAction,
+  onActionPlayed: (m) => { if (!programDances?.owns(m.play_id)) forwarding.onActionPlayed(m); },
   onUserPlay: forwarding.onUserPlay, onMotionRequest: forwarding.onMotionRequest, onReaction: forwarding.onReaction, onDragBegin: forwarding.onDragBegin,
   ...reports.options,
   onClick: (e) => interaction.click(e),
@@ -476,6 +478,7 @@ hostLink.on((e) => {
   const changed = e.kind === 'lost' ? play.lost() : e.kind === 'message' && e.message.type === 'action_played' && play.played(e.message as ActionPlayed);
   if (changed || e.kind === 'hello' || e.kind === 'lost' || e.kind === 'performing') desktop?.pushState();
 });
+let programDances: DanceCommands | null = null;
 let cardTable: CardTable | null = null;
 const tableGuests = new TableGuests({
   host: hostSettings, window: () => hostLink.avatarWindowNumber,
@@ -1921,6 +1924,8 @@ void app.whenReady().then(async () => {
   mainCtx = opsContext('main');
   ops = configError !== null ? unloadedRegistry(mainCtx) : new Map([...registry(mainCtx), ['desktop.onState', watchDesktopState], ...dictationOps,
     ['desktop.action', mainDesktopAction((op) => collaborate(op))]]);
+  programDances = danceCommands({ link: hostLink, folder: danceFolder, post: (path, body) => agentdClient.request('POST', path, body), log: companionLog });
+  store.subscribe(programDances.received);
   store.subscribe(looksCommands({ looks, link: hostLink, post: (path, body) => agentdClient.request('POST', path, body), log: companionLog }));
   store.subscribe(settingsCommands(mainCtx, { speaking: () => hostLink.speaking, post: (path, body) => agentdClient.request('POST', path, body), log: companionLog }));
   const table = cardTable = new CardTable({ link: hostLink, guests: tableGuests, overlay: () => overlays.cards,
