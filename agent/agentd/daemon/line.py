@@ -190,8 +190,6 @@ class Line(threading.Event):
         finally:
             if worker is not None:
                 worker.join()
-        if (not self.side or self.plain is not None) and not self.stale():
-            daemon.character_agent.delivered(self.line_id)
 
     def gather(self, wait, refused, controls, image_later, looked):
         """What it reads off the screen first -> (wait, refused) for its context."""
@@ -554,6 +552,7 @@ class Line(threading.Event):
             daemon._step(trace, "line.parsed", new_span_id(), texts={"text": words},
                          attrs={"line_id": line_id, "intents": intents, **clause_timing})
             if state == "completed":
+                trace.pop("unread", None)  # a whole reply may have had no token or tool callback
                 show(words)
                 reply_language = daemon.character_agent.settings.snapshot()["reply_language"]
                 if reply_language in SUPPORTED:
@@ -562,6 +561,9 @@ class Line(threading.Event):
             if utterance is None and (intents or felt) and state == "completed" \
                     and (not shown_intent or shown_none and intents) and not self.stale():
                 intend(*shown_cue(True))
+            # The next question can arrive as soon as the page sees final, before this line winds down.
+            if self.scripted is None and (not self.side or self.plain is not None) and not self.stale():
+                daemon.character_agent.delivered(line_id)
             self._tell(shown_text.feed(tail[0]) + shown_text.close(), tail[1], final=True, error=error)
             if trace.get("snapshot_id"):
                 if state == "completed":

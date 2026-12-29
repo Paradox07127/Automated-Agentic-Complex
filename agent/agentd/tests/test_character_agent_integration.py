@@ -131,6 +131,25 @@ class IntegrationTests(IntegrationFixture):
         self.assertIsNone(cut['error_code'], 'stopping a working model must not report a provider failure')
         self.assertEqual([e['status'] for e in trace.turn(cut['trace_id'])['events'] if e['kind'] == 'model.finished'], ['cancelled'])
 
+    def test_a_followup_just_after_final_does_not_repeat_the_answered_request(self):
+        # A provider can give the whole reply at once. Hold the old line open after the page sees it.
+        self.script = lambda *_: iter([{'type': 'result', 'success': True, 'text': '写好了'}])
+        deliver, release = Line.deliver, threading.Event()
+        def wind_down(line, *args, **kwargs):
+            deliver(line, *args, **kwargs)
+            release.wait(HANG)
+        try:
+            with patch.object(Line, 'deliver', wind_down):
+                self.line('写一封邀请信')
+            self.line('几点开会')
+        finally:
+            release.set()
+        until(self, lambda: not self.server._live_lines, HANG)
+        [[first, followup]] = self.held()
+        self.assertIn('写一封邀请信', first)
+        self.assertIn('几点开会', followup)
+        self.assertNotIn('写一封邀请信', followup)
+
     def test_what_is_said_after_a_reply_cut_while_it_was_spoken_goes_on_in_the_session_that_wrote_it(self):
         tts, speech = relay_for(self, segments=2)
         speech.on_event = self.server.on_speech_event
