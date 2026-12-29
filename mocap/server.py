@@ -223,6 +223,8 @@ def make_handler(backend, token, uploads=None):
     expected = f'Bearer {token}'.encode('utf-8') if token else None
     # A thread for each step of a live frame. `worker` alone runs the body network: a captured CUDA graph takes no second thread.
     finder, worker, poser = Worker(), Worker(), Worker()
+    # Not through run, where it would take a request's place. A picture that comes meanwhile waits for it, and says why it failed.
+    worker.pool.submit(backend.load)
 
     class Handler(BaseHTTPRequestHandler):
         protocol_version = 'HTTP/1.1'

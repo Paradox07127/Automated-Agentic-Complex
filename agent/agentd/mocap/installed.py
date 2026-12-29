@@ -7,7 +7,7 @@ COMPONENT = "service.mocap"
 
 
 class Server(InstalledService):
-    """Its models load at the first picture."""
+    """It listens at once and loads its models meanwhile."""
     NAME, PLUGIN = "mocap", "motion_capture"
 
     def _options(self, payload, env):

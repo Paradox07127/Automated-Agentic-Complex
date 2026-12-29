@@ -30,7 +30,7 @@ if str(ROOT) not in sys.path:
 sys.path.insert(0, str(ROOT / 'mocap/tests'))
 
 from mocap import server  # noqa: E402
-from mocap.face_mapper import HeadRoiFaceTracker  # noqa: E402
+from mocap.face_mapper import FaceModel, HeadRoiFaceTracker  # noqa: E402
 from mock_service import MockBackend  # noqa: E402
 
 FRAME = struct.pack('<5d', 0.04, 0, 0, 1, 1) + b'\xff\xd8\xff\xe0fake-jpeg'
@@ -41,7 +41,8 @@ class MocapServerTests(unittest.TestCase):
         self.token = 'test-mocap-token'
         self.enterContext(mock.patch.object(server, 'InstantHmrBackend', MockBackend))
         self.enterContext(mock.patch.object(server, '_decode', bytes))
-        self.srv = server.Server(('127.0.0.1', 0), server.make_handler(MockBackend(), self.token))
+        self.backend = MockBackend()
+        self.srv = server.Server(('127.0.0.1', 0), server.make_handler(self.backend, self.token))
         self.port = self.srv.server_address[1]
         self.thread = threading.Thread(target=self.srv.serve_forever, kwargs={'poll_interval': 0.02}, daemon=True)
         self.thread.start()
@@ -80,6 +81,9 @@ class MocapServerTests(unittest.TestCase):
             serve_forever = serve
         with mock.patch.object(server, 'Server', Started), mock.patch('builtins.print'):
             self.assertEqual(server.main(['--port', '0', *argv]), 0)
+
+    def test_its_models_load_before_anything_is_asked_of_it(self):
+        self.assertTrue(self.backend.loaded.wait(5))
 
     def test_it_starts_without_asking_the_dns_for_its_own_name(self):
         with mock.patch('socket.getfqdn', side_effect=AssertionError('asked the DNS')):
@@ -365,14 +369,28 @@ class MocapServerTests(unittest.TestCase):
 
 class FaceTests(unittest.TestCase):
     def test_a_picture_without_a_face_gives_no_face_and_the_next_one_starts_from_none(self):
-        tracker = HeadRoiFaceTracker(Path('no-such-file'))
-        tracker.landmarker = object()
+        model = mock.Mock(ready=True)
+        tracker, picture = HeadRoiFaceTracker(model), np.zeros((300, 300, 3), np.uint8)
         blink = types.SimpleNamespace(category_name='eyeBlinkLeft', score=1.0)
-        seen = types.SimpleNamespace(face_blendshapes=[[blink]])
-        with mock.patch.object(tracker, '_detect', side_effect=[seen, types.SimpleNamespace(face_blendshapes=[]), None, seen]):
-            first, *lost, again = [tracker.step_bgr(None) for _ in range(4)]
+        seen, nobody = types.SimpleNamespace(face_blendshapes=[[blink]]), types.SimpleNamespace(face_blendshapes=[])
+        model.detect.side_effect = [seen, nobody, seen]
+        first, lost, again = [tracker.step_bgr(picture) for _ in range(3)]
         self.assertGreater(first['blink_l'], 0.5)
-        self.assertEqual((lost, again), ([None, None], first))
+        self.assertEqual((lost, again), (None, first))
+
+    def test_a_face_model_is_told_as_there_while_it_loads_and_no_longer_once_it_cannot(self):
+        told = []
+
+        class Vision(types.ModuleType):
+            def __getattr__(self, name):
+                told.append(model.ready)
+                raise RuntimeError('broken')
+        with tempfile.NamedTemporaryFile() as task, mock.patch('builtins.print'), \
+                mock.patch.dict(sys.modules, {'mediapipe': types.ModuleType('mediapipe'), 'mediapipe.tasks': Vision('mediapipe.tasks')}):
+            model = FaceModel(Path(task.name))
+            model.load()
+            self.assertIsNone(HeadRoiFaceTracker(model).step_bgr(np.zeros((300, 300, 3), np.uint8)))
+        self.assertEqual((told[0], model.ready), (True, False))
 
 
 class WorkerTests(unittest.TestCase):

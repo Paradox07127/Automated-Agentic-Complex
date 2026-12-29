@@ -3,6 +3,7 @@ import math
 import os
 from pathlib import Path
 import sys
+import threading
 
 import numpy as np
 
@@ -50,7 +51,10 @@ class MockBackend:
         return {'step': -1}
 
     def __init__(self, **options):
-        pass
+        self.loaded = threading.Event()
+
+    def load(self):
+        self.loaded.set()
 
     def find(self, stream, picture, *, dt, region):
         stream['step'] += 1

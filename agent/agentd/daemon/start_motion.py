@@ -117,9 +117,15 @@ def start(server, args, motion_settings, mocap_settings):
         if installed is not None:
             installed.recheck()
     server.on_switch["motion_generation"] = generate
+
+    def component_ended(id, changed):
+        server.feed.publish("components_changed", {"id": id, "changed": changed})
+        engine = server.mocap.installed
+        if id == MOCAP and changed and engine is not None and engine.payload() is not None:
+            engine.start()  # the system compiles a new copy's models once, for half a minute on a Mac: not while the user waits
     server.component_store = ComponentStore(
         args.component_store or paths.local_support_dir(state_dir) / "components",
-        on_end=lambda id, changed: server.feed.publish("components_changed", {"id": id, "changed": changed}),
+        on_end=component_ended,
         hf_source=lambda: saved_value(args.privacy_config, "voice_model_source"))
     for old in paths.OLD_MOTION_CACHES:  # an earlier version's, the second with clips of the user's videos
         shutil.rmtree(state_dir / old, ignore_errors=True)

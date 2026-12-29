@@ -1,13 +1,22 @@
 """The installed mocap service's process, with a small HTTP server in place of mocap/server.py."""
+import json
 from pathlib import Path
 import tempfile
 import threading
+from types import SimpleNamespace
 import unittest
+from unittest import mock
 import urllib.request
 
 import support
+from daemon import start_motion
+from daemon.agentd_server import AgentdServer
 from infra import plugins
-from mocap.installed import Server
+from infra.secrets import MemorySecrets
+from mocap.installed import COMPONENT, Server
+from mocap.settings import MocapSettings
+from motion.settings import CHOICES, MotionSettings
+from observation.privacy import saved_settings
 
 # The live routes test reads the real startup line with the installed service's parser.
 SCRIPT = """import argparse, http.server
@@ -36,6 +45,28 @@ class ServerTest(unittest.TestCase):
         (root / "server.py").write_text(SCRIPT, encoding="utf-8")
         self.server = Server(root / "run", lambda: self.payload, root / "server.py")
         self.addCleanup(self.server.close)
+
+    def test_a_new_copy_loads_once_as_soon_as_it_is_installed(self):
+        root = self.payload.parent
+        server = AgentdServer(("127.0.0.1", 0), support.HOOK, support.UI)
+        self.addCleanup(server.server_close)
+        server.state_dir = root
+        args = SimpleNamespace(**saved_settings(None, CHOICES), motion_app=False, motion_url=None, mocap_app=True, mocap_url=None, breeze_server=None,
+                               component_store=root / "components", privacy_config=None)
+        started = []
+        with mock.patch.object(Server, "start", lambda engine: started.append(engine.payload())):
+            start_motion.start(server, args, MotionSettings(root, MemorySecrets()), MocapSettings(root, MemorySecrets()))
+            ended = server.component_store._on_end
+            ended(COMPONENT, True)
+            self.assertEqual(started, [], "it was removed")
+            payload = root / "components" / COMPONENT / "1.0/payload"
+            payload.mkdir(parents=True)
+            (root / "components/installed.json").write_text(json.dumps({COMPONENT: "1.0"}), encoding="utf-8")
+            ended(COMPONENT, False)
+            ended("service.motion", True)
+            self.assertEqual(started, [], "nothing of it is new")
+            ended(COMPONENT, True)
+        self.assertEqual(started, [payload])
 
     def test_it_runs_while_used_and_stops_once_idle(self):
         self.server.IDLE_S, self.server.POLL_S = 0.05, 0.01

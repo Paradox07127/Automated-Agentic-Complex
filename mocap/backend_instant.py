@@ -8,7 +8,7 @@ from pathlib import Path
 import numpy as np
 
 from .backdrop import Backdrop
-from .face_mapper import HeadRoiFaceTracker
+from .face_mapper import FaceModel, HeadRoiFaceTracker
 from .ground import Ground, Steps
 from .sequence import pack_sequence
 from .smoothing import LimbSmoother, PoseSmoother, steady_whole
@@ -85,10 +85,9 @@ class InstantHmrBackend:
         self.onnx_path = self.weights_dir / 'instanthmr-medium-fit1.onnx'
         self.mhr_body_path = self.weights_dir / 'mhr-body.onnx'
         self.yolox_path = self.weights_dir / 'yolox_tiny.onnx'
-        self.face_task_path = self.weights_dir / 'face_landmarker.task'
         self.instanthmr_dir = instanthmr_dir
         self._loaded, self._loading = False, threading.Lock()
-        self._face_tracker = HeadRoiFaceTracker(self.face_task_path)
+        self._face_model = FaceModel(self.weights_dir / 'face_landmarker.task')
         self._face_pool = ThreadPoolExecutor(1, 'mocap-face')
 
     @property
@@ -97,7 +96,16 @@ class InstantHmrBackend:
 
     @property
     def face_ready(self):
-        return self._face_tracker.ready
+        return self._face_model.ready
+
+    def load(self):
+        """Loads the models ahead of the first picture and runs the slow ones once, on the thread that calls fit()."""
+        self._face_pool.submit(self._face_model.load)
+        self._ensure_loaded()
+        blank = np.zeros((MOTION_SIDE, MOTION_SIDE, 3), np.uint8)
+        whole = np.array(WHOLE) * MOTION_SIDE
+        self._detect_person(blank, None, whole, lambda box: 1.0)
+        self._fit_body(blank, whole, whole)
 
     def _ensure_loaded(self):
         with self._loading:
@@ -523,7 +531,7 @@ class InstantHmrBackend:
             self._face_pool.submit(st['face'].reset)  # after the face of the picture before
         if include_face:
             if st['face'] is None:
-                st['face'] = HeadRoiFaceTracker(self.face_task_path)
+                st['face'] = HeadRoiFaceTracker(self._face_model)
             size, origin = self._scale(bgr, region)
             face = self._face_pool.submit(st['face'].step_bgr, bgr, person_bbox=box * size - origin, dt=dt)
 

@@ -81,40 +81,46 @@ class RealToAnimeFacialMapper:
         return smoothed
 
 
-class HeadRoiFaceTracker:
-    """Crop head ROI from person bbox and run MediaPipe FaceLandmarker if available."""
+class FaceModel:
+    """MediaPipe's FaceLandmarker, which every HeadRoiFaceTracker shares: it keeps nothing from one picture to the next."""
 
     def __init__(self, face_task_path):
-        self.landmarker = None
-        self.mp = None
-        self.cv2 = None
-        self.mapper = RealToAnimeFacialMapper()
-        self.last_box = None
+        self._landmarker = None
         self._task = face_task_path if face_task_path.is_file() else None
 
-    def _load(self):
-        task, self._task = self._task, None
+    def load(self):
+        """Does nothing once it has loaded or failed to."""
+        if self._landmarker is not None or self._task is None:
+            return
         try:
-            import cv2
             import mediapipe as mp
             from mediapipe.tasks import python as mp_python
             from mediapipe.tasks.python import vision as mp_vision
             opts = mp_vision.FaceLandmarkerOptions(
-                base_options=mp_python.BaseOptions(model_asset_path=str(task)),
+                base_options=mp_python.BaseOptions(model_asset_path=str(self._task)),
                 output_face_blendshapes=True,
                 output_facial_transformation_matrixes=False,
                 num_faces=1,
             )
-            self.landmarker = mp_vision.FaceLandmarker.create_from_options(opts)
+            self._mp, self._landmarker = mp, mp_vision.FaceLandmarker.create_from_options(opts)
         except Exception as exc:
             print(f'mocap: no face tracking: {exc}', file=sys.stderr, flush=True)
-            return
-        self.mp = mp
-        self.cv2 = cv2
+            self._task = None
 
     @property
     def ready(self):
-        return self.landmarker is not None or self._task is not None
+        return self._task is not None
+
+    def detect(self, rgb):
+        return self._landmarker.detect(self._mp.Image(image_format=self._mp.ImageFormat.SRGB, data=rgb))
+
+
+class HeadRoiFaceTracker:
+    """Crop head ROI from person bbox and run the FaceModel if available."""
+
+    def __init__(self, model):
+        self.model = model
+        self.reset()
 
     def reset(self):
         self.last_box = None
@@ -122,9 +128,8 @@ class HeadRoiFaceTracker:
 
     def step_bgr(self, bgr, person_bbox=None, dt=1.0 / 30.0):
         """The semantic dict of one BGR frame, None without a face in it."""
-        if self._task is not None:
-            self._load()
-        res = self._detect(bgr, person_bbox) if self.landmarker is not None else None
+        self.model.load()
+        res = self._detect(bgr, person_bbox) if self.model.ready else None
         if res is None or not res.face_blendshapes:
             self.mapper = RealToAnimeFacialMapper()
             return None
@@ -155,9 +160,10 @@ class HeadRoiFaceTracker:
 
         rh, rw = roi.shape[:2]
         if max(rh, rw) < 256:
+            import cv2
             s = 256.0 / max(1, max(rh, rw))
             roi = np.ascontiguousarray(
-                self.cv2.resize(roi, (max(1, round(rw * s)), max(1, round(rh * s))), interpolation=self.cv2.INTER_CUBIC)
+                cv2.resize(roi, (max(1, round(rw * s)), max(1, round(rh * s))), interpolation=cv2.INTER_CUBIC)
             )
 
-        return self.landmarker.detect(self.mp.Image(image_format=self.mp.ImageFormat.SRGB, data=roi))
+        return self.model.detect(roi)

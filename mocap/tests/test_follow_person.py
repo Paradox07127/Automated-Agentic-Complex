@@ -70,6 +70,16 @@ class FollowPersonTests(unittest.TestCase):
         x0, y0, x1, y1 = self.be.fitted[-1] if self.be.fitted else (0, 0, 0, 0)
         return answer, ((x0 + x1) / 2, (y0 + y1) / 2)
 
+    def test_every_follow_reads_faces_with_the_one_model_and_a_memory_of_its_own(self):
+        self.be._face_model = types.SimpleNamespace(load=lambda: None, ready=False)
+        self.be.scene, trackers = [(DANCER, 0.9)], []
+        for stream in (self.be.new_stream(), self.be.new_stream()):
+            found = self.be.find(stream, np.zeros((SIZE, SIZE, 3), np.uint8), dt=1 / 30)
+            self.be.fit(stream, found, include_face=True)
+            trackers.append(stream['face'])
+        self.assertIsNot(trackers[0], trackers[1])
+        self.assertEqual({id(tracker.model) for tracker in trackers}, {id(self.be._face_model)})
+
     def test_stays_with_the_person_when_another_scores_higher(self):
         self.show((DANCER, 0.9), (MIRROR, 0.5))
         _, centre = self.show((DANCER, 0.5), (MIRROR, 0.9), seconds=0.5)
