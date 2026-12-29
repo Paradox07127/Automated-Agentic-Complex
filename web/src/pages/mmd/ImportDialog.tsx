@@ -85,7 +85,10 @@ const faultOf = (d: Draft): string | null =>
 interface ImportDialogProps {
   token: string;
   scan: MmdScan;
-  onImport: (plan: MmdImportPlan) => void;
+  /** The name of the folder scanned; null for files. */
+  folder: string | null;
+  /** `list`: the name of the list the dances go into; null for none. */
+  onImport: (plan: MmdImportPlan, list: string | null) => void;
   onCancel: () => void;
   /** Adds a file from anywhere to the `audio` or `lyrics` of song `song`; the index of it there, null when none was added. */
   onPickFile: (song: number, kind: 'audio' | 'lyrics') => Promise<number | null>;
@@ -93,11 +96,12 @@ interface ImportDialogProps {
   onPickStage: (song: number, folder: boolean) => Promise<number | null>;
 }
 
-export function ImportDialog({ token, scan, onImport, onCancel, onPickFile, onPickStage }: ImportDialogProps) {
+export function ImportDialog({ token, scan, folder, onImport, onCancel, onPickFile, onPickStage }: ImportDialogProps) {
   const { t } = useTranslation(['mmd', 'common', 'features']);
   const [drafts, setDrafts] = useState(() => scan.songs.map(draftOf));
   const [shown, setShown] = useState(0);
   const several = scan.songs.length > 1;
+  const [listed, setListed] = useState(true);
   const change = (at: number, to: Partial<Draft>) => setDrafts((all) => all.map((d, i) => (i === at ? { ...d, ...to } : d)));
 
   const changeMedia = (at: number, dancer: number, to: Partial<Media>) =>
@@ -107,13 +111,14 @@ export function ImportDialog({ token, scan, onImport, onCancel, onPickFile, onPi
   const bad = chosen.map((c) => ({ ...c, why: faultOf(c.draft) })).find((c) => c.why !== null);
   const why = chosen.length === 0 ? t('import.needSong') : bad ? (several ? t('import.fix', { title: bad.draft.title.trim() || bad.song.title, why: bad.why! }) : bad.why) : null;
   const count = chosen.reduce((n, c) => n + c.draft.bodies.length, 0);
+  const inList = folder !== null && (several || count > 1);
   const submit = () =>
     onImport({
       token,
       songs: chosen.map(({ song, at, draft: d }) => ({
         song: at, items: itemsOf(song, d), project: d.title.trim(),
       })),
-    });
+    }, inList && listed ? folder : null);
   const form = (at: number) => (
     <SongForm
       key={at}
@@ -175,7 +180,7 @@ export function ImportDialog({ token, scan, onImport, onCancel, onPickFile, onPi
                       <button type="button" className={styles.open} aria-pressed={shown === i} onClick={() => setShown(i)}>
                         <span className={styles.songName} title={d.title}>{d.title}</span>
                         <span className={styles.has}>{off ? t('import.tooLong', { max: MAX_SECONDS }) : has.join(' · ')}</span>
-                        <span className={styles.dur}>{length(body.durationS)}</span>
+                        <span className={styles.dur}>{minSec(body.durationS)}</span>
                       </button>
                     </li>
                   );
@@ -186,6 +191,12 @@ export function ImportDialog({ token, scan, onImport, onCancel, onPickFile, onPi
           </div>
         ) : (
           form(0)
+        )}
+        {inList && (
+          <label className={styles.pick}>
+            <input type="checkbox" className={styles.box} checked={listed} onChange={(e) => setListed(e.currentTarget.checked)} />
+            <span className={styles.label}>{t('import.toList', { name: folder })}</span>
+          </label>
         )}
         {scan.ignored.length > 0 && (
           <Fold label={t('import.unused')} count={scan.ignored.length}>

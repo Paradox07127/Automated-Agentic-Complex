@@ -267,10 +267,12 @@ interface ContextMenuProps {
   items: MenuItem[];
   /** 指针坐标（视口像素）；null 时不显示 */
   at: { x: number; y: number } | null;
+  /** What it is opened on keeps to one theme. */
+  theme?: 'dark';
   onClose: () => void;
 }
 
-export function ContextMenu({ label, items, at, onClose }: ContextMenuProps) {
+export function ContextMenu({ label, items, at, theme, onClose }: ContextMenuProps) {
   const pop = useRef<HTMLDivElement>(null);
   const actionable = actionableOf(items);
   const [focusOn, setFocusOn] = useState<number | null>(null);
@@ -332,6 +334,7 @@ export function ContextMenu({ label, items, at, onClose }: ContextMenuProps) {
       ready={place != null}
       onPicked={() => onClose()}
       onKey={onKey}
+      data-theme={theme}
       style={place ?? { left: at.x, top: at.y, visibility: 'hidden' }}
     />,
     document.body,

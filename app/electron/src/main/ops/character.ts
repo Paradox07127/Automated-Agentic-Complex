@@ -1,10 +1,10 @@
 // `character.*` and `mmd.*`: the roster with its art, switching, packages, motions, dances and outfits; `motion.tryGenerate`
 // and `mocap.*`.
 import { randomUUID } from 'node:crypto';
-import { existsSync, readFileSync, renameSync, rmSync } from 'node:fs';
+import { existsSync, readFileSync, renameSync, rmSync, statSync } from 'node:fs';
 import { mkdir, mkdtemp, readFile, rm, stat, writeFile } from 'node:fs/promises';
 import { basename, dirname, extname, join } from 'node:path';
-import type { MmdScan, MmdSong } from '../../../../../protocol/ui-bridge/motion.mts';
+import { letters, type MmdScan, type MmdSong, NAME_MAX } from '../../../../../protocol/ui-bridge/motion.mts';
 import { i18n } from '../../common/i18n.ts';
 import { BridgeFailure } from '../../common/bridge.ts';
 import { detailOf, MAX_DETAIL } from '../../common/c3.ts';
@@ -1320,7 +1320,8 @@ export function mmdOps(ctx: OpsContext, picker: ImportPicker = electronPicker(ct
             '--unpack-to', dir], undefined, quitting.signal));
           if (serial !== scans) throw fail('cancelled');
           pending = { token, dir, scan };
-          return { ok: true as const, token, scan };
+          const folder = paths.length === 1 && statSync(paths[0]!, { throwIfNoEntry: false })?.isDirectory() ? letters(basename(paths[0]!)).slice(0, NAME_MAX).join('') : null;
+          return { ok: true as const, token, scan, folder };
         } catch (e) {
           await discardScratch(ctx, dir);
           throw e;

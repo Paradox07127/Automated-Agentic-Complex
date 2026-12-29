@@ -152,6 +152,7 @@
     "unused": "未使用的文件",
     "songs": "舞蹈",
     "all": "全选",
+    "toList": "加入列表「{{name}}」",
     "count_other": "导入 {{count}} 支",
     "needSong": "请至少勾选一支舞蹈",
     "fix": "「{{title}}」：{{why}}"

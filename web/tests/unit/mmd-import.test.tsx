@@ -185,7 +185,7 @@ it('a dance imported with a warning counts it', async () => {
   const dance = { id: 'mmd_dance_1', title: '示例舞蹈', durationS: 8, hasBgm: false, format: 'vmd', warnings: ['vmd_tail'] };
   vi.spyOn(bridge.mmd, 'importScan').mockResolvedValue({ ok: true, actions: [dance], failed: [], left: 0 });
   const hook = renderHook(() => useMmdImport(() => {}));
-  await act(async () => hook.result.current.confirm(PLAN));
+  await act(async () => hook.result.current.confirm(PLAN, null));
   expect(hook.result.current.note).toEqual({ ok: true, text: '已导入「示例舞蹈」，有 1 条提示', missed: [] });
 });
 
@@ -193,7 +193,7 @@ it('dances whose stage does not read come without it, by name and with the tool\
   const dances = ['A', 'B', 'C', 'D', 'E'].map((title) => ({ id: `mmd_${title}`, title, durationS: 8, hasBgm: false, format: 'vmd', warnings: [], ...(title !== 'E' && { stageError: 'unsupported_model:pmx_version:1.0' }) }));
   vi.spyOn(bridge.mmd, 'importScan').mockResolvedValue({ ok: true, actions: dances, failed: [], left: 0 });
   const hook = renderHook(() => useMmdImport(() => {}));
-  await act(async () => hook.result.current.confirm(PLAN));
+  await act(async () => hook.result.current.confirm(PLAN, null));
   expect(hook.result.current.note).toEqual({ ok: true, text: '已导入 5 支舞蹈。「A」「B」「C」…的场景读不出来，没有导入场景', missed: [{ text: '', raw: 'unsupported_model:pmx_version:1.0' }] });
 });
 
@@ -204,7 +204,7 @@ it('the pictures a stage goes without are counted and named, at an import and at
   vi.spyOn(bridge.mmd, 'setMedia').mockResolvedValue({ ok: true, action: dance('A') });
   const pictures = '缺少的贴图：tex\\floor.png、tex\\wall.png\n读不出的贴图：sky.dds';
   const hook = renderHook(() => useMmdImport(() => {}));
-  await act(async () => hook.result.current.confirm(PLAN));
+  await act(async () => hook.result.current.confirm(PLAN, null));
   expect(hook.result.current.note).toEqual({ ok: true, text: '已导入「A」「B」。「A」「B」的场景有 3 张贴图缺少或读不出来，用到的地方显示纯色', missed: [], pictures });
   await act(async () => void hook.result.current.setMedia('mmd_A', { stage: { file: 'stage_1' } }));
   expect(hook.result.current.note).toEqual({ ok: true, text: '已保存「A」的配套文件。「A」的场景有 3 张贴图缺少或读不出来，用到的地方显示纯色', pictures });
@@ -215,7 +215,7 @@ it('names the fonts the lyrics go without, after an import and a change of the f
   vi.spyOn(bridge.mmd, 'importScan').mockResolvedValue({ ok: true, actions: [dance('A', ['甲体', '乙体']), dance('B', [])], failed: [], left: 0 });
   vi.spyOn(bridge.mmd, 'setMedia').mockResolvedValue({ ok: true, action: dance('A', ['甲体']) });
   const hook = renderHook(() => useMmdImport(() => {}));
-  await act(async () => hook.result.current.confirm(PLAN));
+  await act(async () => hook.result.current.confirm(PLAN, null));
   expect(hook.result.current.note?.text).toBe('已导入「A」「B」。「A」的歌词用到的字体找不到，改用应用自己的字体：甲体 / 乙体');
   await act(async () => void hook.result.current.setMedia('mmd_A', { lyrics: { file: 'lyrics_1' } }));
   expect(hook.result.current.note?.text).toBe('已保存「A」的配套文件。「A」的歌词用到的字体找不到，改用应用自己的字体：甲体');
@@ -244,6 +244,52 @@ it('a folder of songs imports every song ticked, each as it was edited, and one 
   await click(key);
   expect(imp.mock.calls[0]![0].songs.map((s) => [s.song, s.items.map((i) => [i.body, i.title, i.audio])])).toEqual([
     [2, [[0, 'サンプルソング 3', 0]]], [4, [[0, 'five', 0]]]]);
+  await waitFor(async () => expect((await bridge.dances.get()).lists.some((l) => l.name === 'サンプル曲集')).toBe(true));
+});
+
+it('the dances of a folder go into a list of its name, the one there is when it was imported before, and into none when unticked', async () => {
+  const real = bridge.mmd.scan.bind(bridge.mmd);
+  vi.spyOn(bridge.mmd, 'scan').mockImplementation(() => real({ folder: true }));
+  const { lists: before } = await bridge.dances.get();
+  const made = async () => (await bridge.dances.get()).lists.filter((l) => !before.some((b) => b.id === l.id)).map((l) => [l.name, l.items]);
+  const sheet = await open();
+  const pick = async (from: typeof sheet, song: string) => {
+    await click(from.getByRole('checkbox', { name: '全选' }));
+    await click(from.getByRole('checkbox', { name: song }));
+  };
+  const again = async () => {
+    await waitFor(() => expect(screen.getByRole('button', { name: '导入 MMD…' }).getAttribute('aria-disabled')).toBeNull());
+    await click(screen.getByRole('button', { name: '导入 MMD…' }));
+    return within(await screen.findByRole('dialog', { name: '导入 MMD' }));
+  };
+  await pick(sheet, 'サンプルソング 3');
+  await click(sheet.getByRole('button', { name: '导入 1 支' }));
+  await waitFor(async () => expect(await made()).toEqual([['サンプル曲集', ['mmd_dance_1']]]));
+  const second = await again();
+  await pick(second, 'サンプルソング 5');
+  await click(second.getByRole('button', { name: '导入 1 支' }));
+  await waitFor(async () => expect(await made()).toEqual([['サンプル曲集', ['mmd_dance_1', 'mmd_dance_2']]]));
+  const third = await again();
+  await pick(third, 'サンプルソング 4');
+  await click(third.getByRole('checkbox', { name: '加入列表「サンプル曲集」' }));
+  await click(third.getByRole('button', { name: '导入 1 支' }));
+  await waitFor(async () => expect((await bridge.mmd.list() as { entries: { id: string }[] }).entries.some((e) => e.id === 'mmd_dance_3')).toBe(true));
+  expect(await made()).toEqual([['サンプル曲集', ['mmd_dance_1', 'mmd_dance_2']]]);
+});
+
+it('a folder with one song offers its list once two of its dancers are ticked', async () => {
+  const real = bridge.mmd.scan.bind(bridge.mmd);
+  vi.spyOn(bridge.mmd, 'scan').mockImplementation(async () => {
+    const scan = await real({ folder: false });
+    return scan.ok ? { ...scan, folder: '双人舞' } : scan;
+  });
+  const sheet = await open();
+  const box = () => sheet.queryByRole('checkbox', { name: '加入列表「双人舞」' });
+  const dancers = sheet.getAllByRole<HTMLInputElement>('checkbox').filter((c) => c !== box());
+  for (const d of dancers.slice(0, 2)) if (!d.checked) await click(d);
+  expect(box()).not.toBeNull();
+  await click(dancers[1]!);
+  expect(box()).toBeNull();
 });
 
 it('each dancer keeps the faces and the start of her own, and a camera chosen for one goes to all who had the same', async () => {
@@ -314,7 +360,7 @@ it('says of an import which dances did not come, once for each reason, with the 
   vi.spyOn(bridge.mmd, 'importScan').mockResolvedValue({ ok: true, left: 4, actions: ['a', 'b', 'c', 'd'].map((title) => ({ id: title, title, durationS: 8, hasBgm: false, format: 'vmd', warnings: [] })),
     failed: [{ title: 'x', reason: 'music_unreadable', detail: 'music_unreadable: x.mp3: ExtAudioFileOpenURL failed' }, { title: 'y', reason: 'too_long', detail: '' }, { title: 'z', reason: 'too_long', detail: '' }] });
   const hook = renderHook(() => useMmdImport(() => {}));
-  await act(async () => hook.result.current.confirm(PLAN));
+  await act(async () => hook.result.current.confirm(PLAN, null));
   expect(hook.result.current.note).toEqual({ ok: false, text: '已导入 4 支舞蹈，3 支没有导入，已停止，剩下 4 支没有导入', missed: [
     { text: '「x」：音乐打不开，文件可能已损坏，请换一个文件，或选「无」先导入动作', raw: 'x.mp3: ExtAudioFileOpenURL failed' },
     { text: '「y」「z」：动作时长超过 360 秒上限，请换一个更短的动作', raw: undefined }] });

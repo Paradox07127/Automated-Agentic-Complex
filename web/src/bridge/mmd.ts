@@ -33,8 +33,8 @@ export interface MmdEntry {
 type MmdListResult = { ok: true; entries: MmdEntry[] } | { ok: false; reason: string; detail: string };
 
 
-/** `token` names the one scan the shell keeps until it is imported, dropped or scanned again. */
-type MmdScanResult = { ok: true; token: string; scan: MmdScan } | { ok: false; reason: string; detail?: string };
+/** `token` names the one scan the shell keeps until it is imported, dropped or scanned again; `folder` is the name of the one folder picked, null for files. */
+type MmdScanResult = { ok: true; token: string; scan: MmdScan; folder: string | null } | { ok: false; reason: string; detail?: string };
 
 
 /** The dances imported, those that did not come and why, and how many a stop left out. `scan_gone`: the scan was dropped. */

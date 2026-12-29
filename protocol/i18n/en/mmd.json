@@ -155,6 +155,7 @@
     "unused": "Unused Files",
     "songs": "Dances",
     "all": "Select all",
+    "toList": "Add to the list “{{name}}”",
     "count_one": "Import {{count}}",
     "count_other": "Import {{count}}",
     "needSong": "Select at least one dance",

@@ -175,7 +175,7 @@ export function fakeImports(character: () => string) {
     scan: async (from) => {
       const folder = 'folder' in from && from.folder;
       pending = { token: `scan_${++scans}`, scan: sampleScan(folder) };
-      return { ok: true, token: pending.token, scan: sampleScan(folder) };
+      return { ok: true, token: pending.token, scan: sampleScan(folder), folder: folder ? 'サンプル曲集' : null };
     },
     stopImport: async () => void (stopped = true),
     importScan: async (plan) => {

@@ -152,6 +152,7 @@
     "unused": "未使用のファイル",
     "songs": "ダンス",
     "all": "すべて選択",
+    "toList": "リスト「{{name}}」に追加",
     "count_other": "{{count}} 曲を取り込む",
     "needSong": "ダンスを 1 曲以上選んでください",
     "fix": "「{{title}}」：{{why}}"

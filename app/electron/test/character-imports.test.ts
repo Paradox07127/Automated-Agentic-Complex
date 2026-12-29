@@ -436,6 +436,20 @@ over('mmd.scan of a drop reads only the files the shell handed over, once', asyn
   assert.deepEqual(f.asked, [], 'no panel opens');
 });
 
+over('mmd.scan names the folder picked, and no folder for files or for several at once', async (f) => {
+  f.tool = danceTool();
+  const folder = join(f.dir, '舞蹈 合集.v2');
+  mkdirSync(folder);
+  const file = join(folder, 'a.vmd');
+  writeFileSync(file, '');
+  const named: unknown[] = [];
+  for (const picked of [[folder], [file], [folder, file]]) {
+    f.picks = [picked];
+    named.push((await f.call('mmd.scan', { folder: true }) as { folder: string | null }).folder);
+  }
+  assert.deepEqual(named, ['舞蹈 合集.v2', null, null]);
+});
+
 over('character.removeOutfit moves a remembered look on it to her first appearance, drops its switches and keeps all others', async (f) => {
   catalog(f, ['si', 'cedar']);
   writeFileSync(join(f.dir, 'state.json'), JSON.stringify({ last_appearance: { si: 'mod_1', cedar: 'mod_1' } }));

@@ -17,10 +17,11 @@ interface MmdImport {
   running: boolean;
   /** The last result, gone once the next scan starts; null before the first and after a cancel. */
   note: ImportNote | null;
-  pending: { token: string; scan: MmdScan } | null;
+  pending: { token: string; scan: MmdScan; folder: string | null } | null;
   /** A panel's files or folder, or the files of the drop `{ drop }` names. */
   scan: (from: { folder: boolean } | { drop: string }) => void;
-  confirm: (plan: MmdImportPlan) => void;
+  /** The dances imported go into the list named `list` as well, a new one unless there is one. */
+  confirm: (plan: MmdImportPlan, list: string | null) => void;
   cancel: () => void;
   /** Ends the import running now; the dances it has made stay. */
   stop: () => void;
@@ -124,7 +125,7 @@ export function useMmdImport(onImported: (added: ImportedMotion[]) => unknown): 
           }
           scanning.current = false;
           setRunning(false);
-          if (r.ok) setPending({ token: r.token, scan: r.scan });
+          if (r.ok) setPending({ token: r.token, scan: r.scan, folder: r.folder });
           else if (r.reason !== 'cancelled') refused(r, 'parseFailed');
         },
         (e: unknown) => {
@@ -136,7 +137,12 @@ export function useMmdImport(onImported: (added: ImportedMotion[]) => unknown): 
       );
   };
 
-  const confirm = (plan: MmdImportPlan) => {
+  const collect = async (name: string, ids: string[]) => {
+    const { dances } = getBridge(), list = (await dances.get()).lists.find((l) => l.name === name);
+    await dances.change(list ? { op: 'add', to: list.id, ids } : { op: 'create', id: crypto.randomUUID(), name, ids });
+  };
+
+  const confirm = (plan: MmdImportPlan, list: string | null) => {
     setPending(null);
     setRunning(true);
     setStopping(false);
@@ -147,6 +153,8 @@ export function useMmdImport(onImported: (added: ImportedMotion[]) => unknown): 
           setRunning(false);
           if (!r.ok) return refused(r, 'importFailed');
           if (r.actions.length > 0) onImported(r.actions);
+          if (list !== null && r.actions.length > 0)
+            collect(list, r.actions.map((a) => a.id)).catch((e: unknown) => toast(i18next.t('mmd:shelf.saveFailed', { reason: shellReason(e) }), { severity: 'danger' }));
           const [only] = r.failed;
           if (only && r.failed.length === 1 && r.actions.length === 0 && r.left === 0) return refused(only, 'importFailed');
           const lost = lostPictures(r.actions);
@@ -189,7 +197,7 @@ export function useMmdImport(onImported: (added: ImportedMotion[]) => unknown): 
     try {
       const r = await getBridge().mmd.pickScanFile(token, song, kind);
       if (r.ok) {
-        setPending((p) => (p?.token === token ? { token, scan: r.scan } : p));
+        setPending((p) => (p?.token === token ? { ...p, scan: r.scan } : p));
         return r.at;
       }
       if (r.reason !== 'cancelled') refused(r, 'audioFailed');
@@ -221,7 +229,7 @@ export function useMmdImport(onImported: (added: ImportedMotion[]) => unknown): 
   const pickScanStage = async (song: number, folder: boolean): Promise<number | null> => {
     const { token } = pending!;
     const r = await stageOf(getBridge().mmd.pickScanStage(token, song, folder));
-    if (r) setPending((p) => (p?.token === token ? { token, scan: r.scan } : p));
+    if (r) setPending((p) => (p?.token === token ? { ...p, scan: r.scan } : p));
     return r && r.stage;
   };
 

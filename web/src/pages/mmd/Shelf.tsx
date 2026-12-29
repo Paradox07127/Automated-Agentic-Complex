@@ -354,7 +354,7 @@ export function Shelf(p: ShelfProps) {
     const out = place === 'all' ? [] : [{ kind: 'item' as const, label: t('shelf.takeOutOf', { list: name(place) }), icon: 'close' as const, hint: 'Delete', onSelect: () => void takeOut(ids) }];
     const own: MenuItem[] = ids.length > 1 ? [] : [
       { kind: 'sep' },
-      ...(first.hasCamera ? [{ kind: 'item' as const, label: t(first.useCamera ? 'shelf.noCamera' : 'shelf.camera'), ...edit, onSelect: () => p.onOption(first.id, { useCamera: !first.useCamera }) }] : []),
+      ...(first.hasCamera ? [{ kind: 'item' as const, label: t('shelf.camera'), checked: first.useCamera, ...edit, onSelect: () => p.onOption(first.id, { useCamera: !first.useCamera }) }] : []),
       { kind: 'item', label: t('shelf.adjust'), icon: 'tune', onSelect: () => setAdjusted(adjusted === first.id ? null : first.id) },
       { kind: 'item', label: t('shelf.files'), icon: 'file', ...edit, onSelect: () => p.onMedia(first) },
       { kind: 'item', label: t('shelf.rename'), hint: 'F2', ...edit, onSelect: () => p.onRename(first) },
@@ -575,8 +575,8 @@ export function Shelf(p: ShelfProps) {
         </div>,
         document.body,
       )}
-      <ContextMenu label={menuOn?.of === 'tab' ? name(menuOn.tab) : t('shelf.more')} at={menuOn} items={!menuOn ? [] : menuOn.of === 'tab' ? tabItems(menuOn.tab) : danceItems(menuOn, menuOn.ids)} onClose={() => setMenu(null)} />
-      <ContextMenu label={t('shelf.toList')} at={listMenu} items={listMenu && listMenu.of !== 'tab' ? listItems(listMenu.ids) : []} onClose={() => setListMenu(null)} />
+      <ContextMenu theme="dark" label={menuOn?.of === 'tab' ? name(menuOn.tab) : t('shelf.more')} at={menuOn} items={!menuOn ? [] : menuOn.of === 'tab' ? tabItems(menuOn.tab) : danceItems(menuOn, menuOn.ids)} onClose={() => setMenu(null)} />
+      <ContextMenu theme="dark" label={t('shelf.toList')} at={listMenu} items={listMenu && listMenu.of !== 'tab' ? listItems(listMenu.ids) : []} onClose={() => setListMenu(null)} />
     </div>
   );
 }

@@ -488,7 +488,7 @@ export function MmdPage({ shell }: { shell: MmdShell }) {
       )}
       <Rail value="mmd" onGo={goTo} onCurrent={() => setDrawer((d) => !d)} />
       {edit && <MotionEditDialog edit={edit} removeNote={t('page.removeNote')} onEdit={setEdit} library={edits} />}
-      {mmdImport.pending && <ImportDialog key={mmdImport.pending.token} token={mmdImport.pending.token} scan={mmdImport.pending.scan} onImport={mmdImport.confirm} onCancel={mmdImport.cancel} onPickFile={mmdImport.pickFile} onPickStage={mmdImport.pickScanStage} />}
+      {mmdImport.pending && <ImportDialog key={mmdImport.pending.token} token={mmdImport.pending.token} scan={mmdImport.pending.scan} folder={mmdImport.pending.folder} onImport={mmdImport.confirm} onCancel={mmdImport.cancel} onPickFile={mmdImport.pickFile} onPickStage={mmdImport.pickScanStage} />}
       {media && (
         <MediaDialog
           entry={media}
