@@ -27,8 +27,10 @@ class Stopped(Exception):
 
 
 def _drop(names):
+    """What cannot go now stays for the next time."""
     for name in names:
-        name.unlink(missing_ok=True)
+        with suppress(OSError):
+            name.unlink(missing_ok=True)
 
 
 class StoreCopy:
@@ -43,6 +45,8 @@ class StoreCopy:
             return
         if self.db.copies_owed:
             self.db.forget_copies()
+            if self.db.copies_owed:  # a new copy would go with the next try
+                return
         try:
             age = time.time() - self.copy.stat().st_mtime
         except FileNotFoundError:

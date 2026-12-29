@@ -211,12 +211,13 @@ FORGETS = (
 # What the user edits or sets, which a restore would undo and not name: the same.
 WISHES = (
     ("UPDATE", "conversations", f"old.title != '新对话' AND {_changed('title')}"),
-    ("UPDATE", "facts", "new.state = 'corrected' AND length(new.evidence) < length(old.evidence)"),
+    ("UPDATE", "facts", "new.state = 'corrected' AND old.state != 'corrected'"),
     ("UPDATE", "timed", f"new.handled_at IS NOT old.handled_at OR {_changed('text', 'instruction')}"),  # paused, retimed, put off or done
     ("INSERT", "fact_marks", "new.quiet != COALESCE((SELECT quiet FROM fact_marks WHERE fact_id = new.fact_id), 0)"),
-    ("INSERT", "memory_settings", "new.key IN ('paused', 'lines_withheld_until', 'observations_forgotten_at', 'quiet_until', 'observation_brief_settings')"
+    ("INSERT", "memory_settings", "new.key IN ('paused', 'lines_withheld_until', 'observations_forgotten_at', 'quiet_until', 'observation_brief_settings',"
+                                  " 'observation_permission_signature', 'observation_held_signatures', 'character_came')"
                                   " AND new.value IS NOT (SELECT value FROM memory_settings WHERE key = new.key)"),
-    ("DELETE", "memory_settings", "old.key = 'quiet_until'"),
+    ("DELETE", "memory_settings", "old.key IN ('quiet_until', 'observation_held_signatures')"),
     ("INSERT", "proactive_settings", "new.value IS NOT (SELECT value FROM proactive_settings WHERE key = new.key)"),
     ("DELETE", "proactive_settings", "1"),
     ("INSERT", "gate_mute", "1"),

@@ -231,6 +231,9 @@ class DeletionTest(StoreCopyCase):
         for name, wish in (("pause", lambda w: w.memory.set_paused(True)), ("withhold", lambda w: w.log.withhold()),
                            ("forgotten", lambda w: w.memory.set_setting("observations_forgotten_at", "5")),
                            ("do not disturb", lambda w: w.memory.set_setting("quiet_until", "5.0")),
+                           ("a memory corrected", lambda w: w.memory.correct(w.memory.ids("facts", None)[0], "喜欢咖啡")),
+                           ("what may be seen", lambda w: w.memory.set_setting("observation_permission_signature", '{"granted":[]}')),
+                           ("a change of character", lambda w: w.memory.character_came("birch")),
                            ("a memory not to bring up", lambda w: w.memory.set_quiet(w.memory.ids("facts", None)[0], True)),
                            ("a reminder paused", lambda w: w.timed.update(w.item, {"state": "off"})),
                            ("a reminder at another time", lambda w: w.timed.update(w.item, {"clock": "10:00"})),
@@ -242,13 +245,14 @@ class DeletionTest(StoreCopyCase):
                 w = self.world()
                 w.log.shown("line-1", "thought", "stuck", None, "话", None, None, w.now)
                 w.memory.add("喜欢茶", "asserted_by_user")
+                w.memory.character_came("aster")
                 w.item = w.timed.add("喝水", clock="09:00")["id"]
                 self.tick(w.copies)
                 wish(w)
                 self.assertFalse(self.copy.exists())
                 self.tick(w.copies)
                 before = self.copy.stat().st_ino
-                if name not in ("a kind muted", "a reminder paused"):  # written anew each time
+                if name not in ("a kind muted", "a reminder paused", "a memory corrected"):  # written anew each time
                     wish(w)
                     self.assertEqual(self.copy.stat().st_ino, before)
 
@@ -385,6 +389,40 @@ class CopyTest(StoreCopyCase):
                 self.assertLogs("infra.store_copy", "WARNING"):
             self.tick(copies)
         self.assertEqual((self.copy.stat().st_mtime, self.recorded), (before.st_mtime, ["store_copy_failed"]))
+
+
+    def test_no_copy_is_made_while_one_with_deleted_words_cannot_go(self):
+        db, copies = self.open()
+        memory = Memory(db)
+        aside, kept = self.state / "agentd.sqlite.unreadable", self.unlinkable("agentd.sqlite.unreadable")
+        aside.write_text(WORD, encoding="utf-8")
+        with kept, self.assertLogs("infra.store", "WARNING"):
+            memory.delete(memory.add("别的", "asserted_by_user"))
+            for _ in range(2):
+                self.tick(copies)
+                self.assertFalse(self.copy.exists())
+        self.tick(copies)
+        self.assertEqual((aside.exists(), self.copy.exists()), (False, True))
+
+    def unlinkable(self, *names):
+        """These files are open in another program, as Windows has it."""
+        real = Path.unlink
+
+        def unlink(path, missing_ok=False):
+            if path.name in names and path.exists():
+                raise PermissionError(13, "in use", str(path))
+            real(path, missing_ok=missing_ok)
+        return mock.patch.object(Path, "unlink", unlink)
+
+    def test_what_is_left_of_an_unfinished_copy_and_cannot_go_ends_neither_a_start_nor_the_copy(self):
+        db, copies = self.open()
+        left = self.state / f"{self.copy.name}.new-shm"
+        left.write_bytes(b"")
+        ended = []
+        with self.unlinkable(left.name), mock.patch("threading.excepthook", lambda args: ended.append(args.exc_type)):
+            self.assertIsNone(restore(self.state, settle_copy))
+            self.tick(copies)
+        self.assertEqual((ended, sound(self.copy)), ([], True))
 
 
 class RestoreTest(StoreCopyCase):
