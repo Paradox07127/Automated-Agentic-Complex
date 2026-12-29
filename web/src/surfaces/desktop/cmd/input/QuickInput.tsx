@@ -158,19 +158,23 @@ export function QuickInput({ role, kind, prefill, voice, autoFocus, look, attach
   useEffect(() => forgetRequest, [attachment, attach, look]);
 
   /** Sends the box by `go`; it stays with its reason when that fails. `said`: the line for the log. */
-  const deliver = async (said: string, go: () => Promise<SayResult>, request?: SayRequest) => {
+  const deliver = async (said: string, go: () => Promise<SayResult>, request?: SayRequest, apart?: boolean) => {
     if (useSend.getState().sending) return;
     if (mic.live.current) return mic.end();
-    if (pristine) setText(text);
+    if (pristine) {
+      apart = false; // the prefill is this box's, not a draft to keep
+      setText(text);
+    }
     const since = Date.now();
-    const out = await send(go, request);
+    const out = await send(go, request, apart);
     if (!out) return;
     if (out.open) onDrop?.();
     onSent(said, since, sentLine(out, request));
   };
-  const say = (sent: SayRequest) => {
+  /** `apart`: a line of its own, which leaves what is in the box. */
+  const say = (sent: SayRequest, apart = false) => {
     const r = { ...sent, surface, ...(replyTo && { reply_to: replyTo }) };
-    void deliver(r.text, () => bridge.desktop.say(r).catch((e: unknown) => ({ ok: false, reason: 'rejected', detail: reasonText(e) })), r);
+    void deliver(r.text, () => bridge.desktop.say(r).catch((e: unknown) => ({ ok: false, reason: 'rejected', detail: reasonText(e) })), r, apart);
   };
 
   /** A picked 「/」 action: POST /plugins/<id>/actions/<action> with what it reads, or what it lacks under the box. */
@@ -251,7 +255,7 @@ export function QuickInput({ role, kind, prefill, voice, autoFocus, look, attach
   const wasLinked = useRef(linked);
   useEffect(() => {
     if (linked && !wasLinked.current && error?.reason === 'agentd') {
-      if (waiting) say(waiting);
+      if (waiting) say(waiting, failure!.apart);
       else clearError();
     }
     wasLinked.current = linked;
@@ -288,7 +292,7 @@ export function QuickInput({ role, kind, prefill, voice, autoFocus, look, attach
       notice={missing}
       prefix={prefill}
       voice={voice ? { state: mic.state, keys: mic.keys } : undefined}
-      attachment={attachment && <Attached attachment={attachment} typed={text} sending={sending != null} onDrop={onDrop} onSend={say} />}
+      attachment={attachment && <Attached attachment={attachment} typed={text} sending={sending != null} onDrop={onDrop} onSend={(r) => say(r, true)} />}
       blank={blank}
       attach={attachOn}
       onAttach={look && attachment?.kind !== 'window' ? setAttach : undefined}
@@ -309,7 +313,7 @@ export function QuickInput({ role, kind, prefill, voice, autoFocus, look, attach
         void recheckRuntime().then(() => {
           // An edit, a send, closing or a changed attachment since makes this one stale.
           if (useSend.getState().failure !== failure) return;
-          if (failure?.request) say(failure.request);
+          if (failure?.request) say(failure.request, failure.apart);
           else if (said) say(dropSay({ text: said, attachWindow: attachOn }, attachment));
         });
       }}
