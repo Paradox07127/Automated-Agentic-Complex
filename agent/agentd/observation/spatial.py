@@ -22,6 +22,7 @@ from observation.window_scene import WindowScene
 
 LOG = logging.getLogger(__name__)
 POLL = 1.0  # seconds
+PLAY_START = 35.0  # seconds the shell waits for a user's play to start (LINK_TIMING.playStart)
 EXIT_WAIT = 10.0  # seconds an expired floor sit holds her body without the renderer's terminal receipt
 RETURN_LOOK = 5.0  # seconds she looks up at the user on a return she does not stand for
 GAVE_WAY_REST = 9.0  # seconds after a cover in which she starts no walk or window seat of her own
@@ -184,7 +185,7 @@ class Spatial:
         self._retry = 0.0  # seconds the last refused choice waits, 0 once one went out
         self._retry_at = -math.inf
         self._told = None  # (gate, attending) at the last poll
-        self._user_play = False  # the shell asked for a play of the user's and no body_state has shown it yet
+        self._user_play_until = -math.inf
         self._user_clip = None  # the user's clip that reported started
         self._table = None
         self._follows = False
@@ -849,7 +850,8 @@ class Spatial:
             for record in self.records.values():
                 if "play" in record:
                     record["play"] = None  # of the chooser before: its late reports mean nothing to this one
-            self._seated = self._voice = self._user_play = False
+            self._seated = self._voice = False
+            self._user_play_until = -math.inf
             self._enter, self._act, self._user_clip = chooser is not None, None, None
             self.director.reset()
             self.window_scene.reset()
@@ -1114,7 +1116,7 @@ class Spatial:
             elif state["holder"] in ("user", "drag", "pose") and before != state["holder"]:
                 self.director.user_took_body()
             if state["holder"] in ("user", "pose"):
-                self._user_play = False
+                self._user_play_until = -math.inf
             elif state["holder"] != "drag" and (before in ("user", "pose") or self._user_clip is not None or danced and not state["user_dances"]):
                 self._user_play_over()
             if before == "drag" and state["holder"] != "drag":
@@ -1134,7 +1136,7 @@ class Spatial:
                 if self._user_plays():
                     self._user_play_over()
                 return
-            self._user_play = True
+            self._user_play_until = self.clock() + PLAY_START
             self.director.user_took_body()
             for record in list(self.active.values()):
                 if _holds_body(record["behavior"]):
@@ -1176,10 +1178,10 @@ class Spatial:
         return spec["type"] == "perform" and (spec.get("action") or {}).get("id") in self._table
 
     def _user_plays(self):
-        return self._user_play or self._user_clip is not None or self.body_state.holder == "user" or self.dancing()
+        return self.clock() < self._user_play_until or self._user_clip is not None or self.body_state.holder == "user" or self.dancing()
 
     def _user_play_over(self):
-        self._user_play, self._user_clip = False, None
+        self._user_play_until, self._user_clip = -math.inf, None
         self._came_free()
         self.director.forget()
         self._motion_wake.set()

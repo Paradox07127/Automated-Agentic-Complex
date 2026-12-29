@@ -142,6 +142,18 @@ class UserPlayTest(SpatialCase):
         self.spatial.body_report(user_state(True))
         self.assertTrue(self.spatial.dancing())
 
+    def test_only_an_unconfirmed_play_releases_her_body_without_an_end_message(self):
+        start_play(self.spatial, "wave", dance=False)
+        self.step(600)
+        self.assertTrue(self.spatial.body_taken())
+        self.assertEqual(self.performs(), [])
+        end_play(self.spatial, "wave")
+
+        self.spatial.user_play(True)
+        self.step(600)
+        self.assertFalse(self.spatial.body_taken())
+        self.assertTrue(self.performs())
+
     def test_her_body_is_the_user_s_from_the_asking_until_the_play_ends_or_fails(self):
         self.spatial.user_play(True)
         for holder in ("walk", None):  # the walk the play waits for still ends

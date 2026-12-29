@@ -1,3 +1,4 @@
+from collections import OrderedDict
 import contextlib
 import http.client
 import io
@@ -16,6 +17,7 @@ import unittest.mock
 
 import support
 
+from api.handler import Handler  # noqa: E402
 from sessions.approvals import ApprovalBroker  # noqa: E402
 from sessions.events import normalize_claude  # noqa: E402
 from observation.attention import AttentionStore  # noqa: E402
@@ -573,6 +575,23 @@ class ReceiptStoreTest(unittest.TestCase):
     def rows(self):
         with contextlib.closing(sqlite3.connect(self.db)) as db:
             return db.execute("SELECT key, * FROM idempotency_receipts").fetchall()
+
+    @unittest.mock.patch("api.handler.RECEIPTS_KEPT", 1)
+    def test_a_request_still_running_keeps_its_key_when_the_cache_fills(self):
+        server = SimpleNamespace(_receipts=OrderedDict(), _receipts_lock=threading.Lock(), receipts_db=None)
+
+        def create(key, run):
+            handler = SimpleNamespace(server=server, path="/sessions", route=SimpleNamespace(path="/sessions"),
+                                      headers={"Idempotency-Key": key}, json=unittest.mock.Mock())
+            Handler._idempotent(handler, run, {})
+            return handler.json.call_args.args
+
+        def first():
+            create("second", lambda: (201, {"session_id": "two"}))
+            return 201, {"session_id": "one"}
+
+        answer = create("first", first)
+        self.assertEqual(create("first", lambda: (201, {"session_id": "duplicate"})), answer)
 
     def test_a_finished_receipt_outlives_a_restart_without_the_request_text(self):
         first_server = self.start()

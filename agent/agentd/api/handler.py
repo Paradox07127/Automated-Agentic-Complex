@@ -452,8 +452,6 @@ class Handler(BaseHTTPRequestHandler, HooksMixin, SessionsMixin, MemoryMixin, Ep
             first = receipt is None
             if first:
                 receipt = server._receipts[key] = {"request": request, "done": threading.Event(), "answer": None}
-                while len(server._receipts) > RECEIPTS_KEPT:
-                    server._receipts.popitem(last=False)
         if receipt["request"] != request:
             return self.json(409, {"error": "idempotency_conflict"})
 
@@ -484,11 +482,16 @@ class Handler(BaseHTTPRequestHandler, HooksMixin, SessionsMixin, MemoryMixin, Ep
                         with server._receipts_lock, server.receipts_db as db:
                             save(db, answer)
             finally:
-                if not answer or answer[0] >= 500:
-                    with server._receipts_lock:
+                with server._receipts_lock:
+                    receipt["done"].set()
+                    if not answer or answer[0] >= 500:
                         if server._receipts.get(key) is receipt:
                             del server._receipts[key]
-                receipt["done"].set()
+                    elif len(server._receipts) > RECEIPTS_KEPT:
+                        for old, entry in server._receipts.items():
+                            if entry["done"].is_set():
+                                del server._receipts[old]
+                                break
             return self.json(*answer)
         receipt["done"].wait()
         status, answer = receipt["answer"] or (500, {"error": "internal"})

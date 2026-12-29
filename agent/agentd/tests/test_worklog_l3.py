@@ -251,6 +251,23 @@ class WorkLogL3Test(worklog_case.WorkLogCase):
         self.lists.remove("app_names", "secret")
         self.assertEqual(len(self.reports()), 5)
 
+    def test_dismissing_a_partial_report_as_its_final_write_begins_keeps_it_dismissed(self):
+        for n in range(3):
+            self.seen(T0 + n * 10 * MIN, f"写周报{n}")
+        self.now = T0 + HOUR
+        self.write(reply())
+        self.assertTrue(self.log.day(DAY)["partial"])
+        self.now = T0 + 24 * HOUR
+        write = self.service._write
+
+        def dismiss_then_write(*args, **kwargs):
+            self.service.dismiss(DAY, "day")
+            return write(*args, **kwargs)
+
+        with patch.object(self.service, "_write", dismiss_then_write):
+            self.write(reply())
+        self.assertEqual(self.log.day_state(DAY), "dismissed")
+
     def test_a_dismissed_report_stays_away_and_all_go_after_thirty_days(self):
         self.seen(T0, "写周报")
         self.now = T0 + 24 * HOUR
@@ -281,9 +298,9 @@ class WorkLogL3Test(worklog_case.WorkLogCase):
                 self.log.complete_segment(hidden, summary("排班"))
                 self.now = T0 + 24 * HOUR
                 self.service.deep = Client([reply("一天"), reply("一周")])
-                self.assertEqual(self.service._write("day", DAY), "completed")
+                self.assertEqual(self.service._write("day", DAY, self.log.generation), "completed")
                 self.now += 6 * 24 * HOUR
-                self.assertEqual(self.service._write("week", "2026-11-02"), "completed")
+                self.assertEqual(self.service._write("week", "2026-11-02", self.log.generation), "completed")
                 gone()
                 self.assertIsNone(self.log.day(DAY))
                 self.assertEqual(self.reports(), [("weekly", "2026-11-02", "一周")])
@@ -313,7 +330,7 @@ class WorkLogL3Test(worklog_case.WorkLogCase):
         self.now += 30 * MIN
         self.service.tick(self.now)
         self.service.deep = Client([reply("一天")])
-        self.assertEqual(self.service._write("day", DAY), "completed")
+        self.assertEqual(self.service._write("day", DAY, self.log.generation), "completed")
         shown = lambda: ([row["title"] for row in self.log.sessions()], [headline for *_, headline in self.reports()])  # noqa: E731
         self.assertEqual(shown(), (["整理表格", "收尾"], ["一天"]))
         self.assertNotIn("Budget", str(self.service.deep.calls))
@@ -338,7 +355,8 @@ class WorkLogL3Test(worklog_case.WorkLogCase):
         self.permissions["window_text"] = False
         self.l1("a", T0, "修 HostLink")
         self.service.deep = Client([reply("今天"), reply("一周")])
-        self.assertEqual((self.service._write("day", DAY, partial=True), self.service._write("week", "2026-10-26")), ("completed", "completed"))
+        self.assertEqual(self.service._write("day", DAY, self.log.generation, partial=True), "completed")
+        self.assertEqual(self.service._write("week", "2026-10-26", self.log.generation), "completed")
         for call in self.service.deep.calls:
             self.assertNotIn("看过的", call["messages"][0]["content"])
         self.assertIn("聊过的事", self.service.deep.calls[1]["messages"][0]["content"])
@@ -497,7 +515,7 @@ class ReportSwitchTest(ServerFixture):
                     return answer
 
                 self.c.semantic.run = run
-                service._write("day", DAY)
+                service._write("day", DAY, self.work.generation)
                 if when == "queued":
                     self.assertEqual(client.calls, [])
                 self.assertIsNone(self.work.day(DAY))

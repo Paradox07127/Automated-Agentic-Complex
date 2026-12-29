@@ -157,8 +157,8 @@ class WorkLogL1Test(worklog_case.WorkLogCase):
         day("week", "2026-10-26", ["agent_sessions", "background_screenshots"])
         self.service.deep = Client([{"headline": "修好 HostLink 断线重连", "projects": [], "open_loops": []},
                                     {"headline": "本周修好 HostLink", "projects": [], "open_loops": []}])
-        self.assertEqual(self.service._write("day", "2026-11-04"), "completed")
-        self.assertEqual(self.service._write("week", "2026-11-02"), "completed")
+        self.assertEqual(self.service._write("day", "2026-11-04", log.generation), "completed")
+        self.assertEqual(self.service._write("week", "2026-11-02", log.generation), "completed")
         self.assertIn("screenshots", log.day("2026-11-04")["requires"])
         self.assertIn("screenshots", log.day("2026-11-02", "week")["requires"])
         self.assertIn("background_screenshots", log.day("2026-11-02", "week")["requires"])

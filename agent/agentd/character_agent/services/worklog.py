@@ -337,7 +337,7 @@ class WorkLogService:
             with self.write_lock:
                 if self.stopped.is_set() or generation != self.log.generation:
                     return
-                code = self._write(period, date, partial)
+                code = self._write(period, date, generation, partial)
             if code in DEFERRED:
                 return
 
@@ -446,16 +446,14 @@ class WorkLogService:
     def _report(row):
         return {"headline": row["headline"], **{key: row["body"].get(key, []) for key in ("projects", "open_loops", "suggestions")}}
 
-    def _write(self, period, date, partial=False, *, requested=None):
+    def _write(self, period, date, generation, partial=False, *, built=None):
         """Under write_lock: "completed", "empty" without material, or an error code."""
-        automatic = requested is None
+        automatic = built is None
         if automatic:
-            generation, day = self.log.generation, datetime.date.fromisoformat(date)
+            day = datetime.date.fromisoformat(date)
             built = self._day_material(day, self.log.day(date) if partial else None) if period == "day" else self._week_material(day)
             if built is None:
                 return "empty"
-        else:
-            generation, built = requested
         if not partial:
             self.writing = period, date
             self._tell(period, date, "running")
@@ -553,7 +551,7 @@ class WorkLogService:
 
         def work():
             try:
-                self._write(period, date, requested=(generation, built))
+                self._write(period, date, generation, built=built)
             finally:
                 self.writing = None
                 self.write_lock.release()

@@ -369,7 +369,7 @@ class C6SchemaTest(unittest.TestCase):
         day = datetime.date.today() - datetime.timedelta(days=1)
         noon = datetime.datetime.combine(day, datetime.time(12)).timestamp()
         add_episode(server.episodes, noon, noon + 120, "预算报告.md", "预算报告 检查", run_id="c6-episode-run")
-        self.assertEqual(controller.worklog._write("day", day.isoformat()), "completed")
+        self.assertEqual(controller.worklog._write("day", day.isoformat(), server.worklog.generation), "completed")
         controller.worklog.failed["day", (day - datetime.timedelta(days=1)).isoformat(), False] = {
             "code": "invalid_brief_shape", "attempts": 1, "at": now, "retry_at": now + 600}
         controller.engine.session_factory_override = None
