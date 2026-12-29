@@ -72,7 +72,7 @@ if backend._hmr.provider == 'CPUExecutionProvider':
     sys.exit(1)
 frame = np.zeros((480, 640, 3), np.uint8)
 backend._detect_person(frame, None, np.array([0, 0, 640, 480]), lambda box: 1.0)
-pose, _ = backend._frame_pose(frame, np.array([0.3, 0.1, 0.7, 0.9]))
+pose, *_ = backend._frame_pose(frame, np.array([0.3, 0.1, 0.7, 0.9]))
 backend._joints(*pose)
 backend._face_tracker._load()
 sys.exit(backend._face_tracker.landmarker is None)"""
