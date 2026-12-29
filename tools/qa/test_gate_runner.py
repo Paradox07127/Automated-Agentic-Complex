@@ -128,26 +128,6 @@ class StubTree(unittest.TestCase):
         self.assertIn('no suite that runs on macos', result.stderr)
         self.assertNotIn('GATE PASS', result.stdout)
 
-    def test_changed_runs_a_private_suite_whose_ignored_files_are_newer_than_the_base(self):
-        write(self.root / '.git/info/exclude', '/private/\n')
-        write(self.root / 'private/gate-suites.json', json.dumps({'suites': {'private-p': {
-            'tiers': ['p'], 'paths': ['private/renderer/p/'], 'run': [sys.executable, '-I', '-c', 'pass'], 'parse': 'exit',
-            'line': {'pass': 'PRIVATE-P ok', 'fail': 'PRIVATE-P fail'}}}}))
-        write(self.root / 'docs/n.md', 'note\n')
-        source = self.root / 'private/renderer/p/x.py'
-        write(source, 'x = 1\n')
-        base = int(subprocess.run(['git', '-C', str(self.root), 'show', '-s', '--format=%ct', 'main'],
-                                  capture_output=True, text=True, check=True).stdout)
-        os.utime(source, (base - 10, base - 10))
-        result = self.gate('--profile', 'p', '--changed', 'main')
-        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
-        self.assertEqual(result.stdout.splitlines()[0], 'SELECT: 0 of 2 suites for 1 changed files since main')
-        os.utime(source, (base + 10, base + 10))
-        result = self.gate('--profile', 'p', '--changed', 'main')
-        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
-        self.assertEqual(result.stdout.splitlines()[:2], ['SELECT: 1 of 2 suites for 2 changed files since main',
-                                                          'PRIVATE-P ok'])
-
     def test_a_swift_suite_builds_afresh_after_a_c_header_its_modules_name_changes(self):
         # SwiftPM does not recompile Swift against a changed header of a system library module: stale struct layouts.
         bin_dir = Path(self.tmp.name, 'bin')

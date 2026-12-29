@@ -58,8 +58,6 @@ NZ = 'FAIL: suite above exited non-zero'
 VERDICT = re.compile(r'FAIL|[1-9][0-9]* (failure|failed)')
 COPIED = ('paths', 'run', 'modules', 'exclude', 'env', 'parse')
 PRIVATE_BUILD = 'private-build'
-# In a checkout's own clone of the private repository: its main when the clone was made.
-PRIVATE_BASE = 'refs/endfield/base'
 PRIVATE_CWD = PRIVATE_SUITES_FILE.parent.name + '/'
 SYSTEM = 'windows' if os.name == 'nt' else 'macos'
 # Companion's own agentd port; no gate suite may use it.
@@ -316,36 +314,6 @@ def with_requires(suites, picked):
                 picked.add(need)
                 todo.append(need)
     return picked
-
-
-def private_changes(repo, doc, base):
-    """The git-ignored files under the suite paths modified after base's commit time. In a checkout's own clone of the private
-    repository, what differs from the main it was cloned at."""
-    since = int(git(repo, 'show', '-s', '--format=%ct', base))
-    paths = {path for suite in doc['suites'].values() for path in suite.get('paths', [])}
-    # check-ignore refuses a path beyond a symbolic link, and a worktree's ignored top directory is one.
-    tops = sorted({path.split('/', 1)[0] for path in paths})
-    ignored = set(subprocess.run(['git', '-C', str(repo), 'check-ignore', '--no-index', '--stdin'], input='\n'.join(tops),
-                                 capture_output=True, text=True, encoding='utf-8', errors='replace').stdout.split())
-    entries = sorted(path for path in paths if path.split('/', 1)[0] in ignored)
-    found = set()
-    own = Path(repo, 'private')
-    if (own / '.git').exists() and not own.is_symlink() and git(own, 'rev-parse', '--verify', '-q', PRIVATE_BASE):
-        # A landing gives the files of the live copy, and so of a clone, a later time than main's commit has.
-        entries = [entry for entry in entries if entry.split('/', 1)[0] != own.name]
-        for listed in (['diff', '--name-only', '--no-renames', PRIVATE_BASE], ['ls-files', '--others', '--exclude-standard']):
-            found.update(f'{own.name}/{path}' for path in git(own, *listed).splitlines() if path)
-    for entry in entries:
-        root = Path(repo, entry)
-        if root.is_file() and root.stat().st_mtime > since:
-            found.add(entry)
-        for directory, dirnames, filenames in os.walk(root):
-            dirnames[:] = [name for name in dirnames if name not in UNHASHED_DIRS]
-            for name in filenames:
-                path = Path(directory, name)
-                if name != '.DS_Store' and path.is_file() and path.stat().st_mtime > since:
-                    found.add(path.relative_to(repo).as_posix())
-    return found
 
 
 def fill(text, ctx):
@@ -822,21 +790,11 @@ def clean_index(repo):
 
 
 def read_inputs(repo, suite, digest):
-    """[[path, digest or None]] of the suite's inputs, in repo and where its private directory is really, which some tests start from."""
-    paths = [root / path for path in suite.get('inputs', {}) for root in dict.fromkeys([repo, (repo / 'private').resolve().parent])]
+    """[digest or None] of the suite's inputs in repo and of those its environment names."""
+    paths = [repo / path for path in suite.get('inputs', {})]
     paths += [repo / suite.get('cwd', '.') / os.environ[name] for names in suite.get('inputs', {}).values()
               for name in names if os.environ.get(name)]
     return [digest(path) if path.is_file() else None for path in paths]
-
-
-def private_test_files(repo):
-    root = repo / 'private'
-    for directory, dirs, names in os.walk(root):
-        dirs[:] = [name for name in dirs if name != '.git' and name not in UNHASHED_DIRS]
-        for name in fnmatch.filter(names, 'test_*.py'):
-            path = Path(directory, name)
-            if path.is_file():
-                yield path.relative_to(repo).as_posix()
 
 
 def cache_keys(doc, suites, repo, ctx, tools, *, inputs=None, index=None, digests=None, host=False):
@@ -851,17 +809,12 @@ def cache_keys(doc, suites, repo, ctx, tools, *, inputs=None, index=None, digest
         if suite['id'] not in needed:
             needed[suite['id']] = suite
             todo += [resolved.get(sid, doc['suites'][sid]) for sid in suite.get('requires', [])]
-    # git lists no private file: those key by name only, and the suites that run them cover their contents.
     known, tracked = dict(index or {}), {}
     if any('.' in suite.get('paths', []) for suite in needed.values()):
         listing = subprocess.check_output(['git', '-C', str(repo), 'ls-files', '-z', '-c', '-o', '--exclude-standard'])
         names = [name for name in listing.decode().split('\0') if name]
         known.update(blob_ids(repo, [name for name in names if Path(repo, name).is_file()], known))
         tracked = {name: known.get(name) for name in names}
-        if (repo / 'private').is_dir():
-            tracked.update(dict.fromkeys(private_test_files(repo), True))
-            tracked.update({path: (repo / path).exists() for suite in doc['suites'].values()
-                            for path in suite.get('paths', []) if Path(path).parts[:1] == ('private',)})
     files = blobs(repo, sorted({path for suite in needed.values() for path in suite.get('paths', []) if path != '.'}),
                   known, digests)
     # The interpreter, not its path: each checkout's agent/.venv path differs, and a path would keep checkouts apart.
@@ -969,8 +922,7 @@ def main(argv=None):
             changed_files = sorted({path for output in (listing('diff', '--name-only', '--no-renames', f'{args.changed}...HEAD'),
                                                         listing('diff', '--name-only', '--no-renames', 'HEAD'),
                                                         listing('ls-files', '--others', '--exclude-standard'))
-                                    for path in output.splitlines() if path}
-                                   | private_changes(repo, doc, args.changed))
+                                    for path in output.splitlines() if path})
             only, full = select(doc, changed_files, args.profile, reworded(repo, args.changed, changed_files)) \
                 if changed_files else (set(), None)
             selection = dict(base=args.changed, changed=changed_files[:200], full=full)

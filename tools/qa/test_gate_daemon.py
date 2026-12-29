@@ -65,8 +65,7 @@ class GateDaemonTest(unittest.TestCase):
         self.git('config', 'user.name', 'Test')
         self.git('config', 'user.email', 'test@example.invalid')
         self.git('config', 'commit.gpgsign', 'false')
-        # /private without a slash, as in the main checkout: it ignores a worktree's private symlink too.
-        self.write('.gitignore', '.claude/\n.local/\nagent/.venv\n/private\n')
+        self.write('.gitignore', '.claude/\n.local/\nagent/.venv\n')
         self.write('tools/qa/gate.py', STUB)
         self.write('tools/qa/gate_daemon.py', DAEMON.read_text(encoding='utf-8'))
         self.write('tools/platform/fifo_lock.py', FIFO.read_text(encoding='utf-8'))
@@ -521,16 +520,6 @@ class GateDaemonTest(unittest.TestCase):
         self.write(name, text)
         return self.commit(subject)
 
-    def test_link_keeps_a_worktree_s_own_private_copy_and_links_the_rest(self):
-        wt = self.tmp / 'own-private-wt'
-        self.git('worktree', 'add', '-q', '--detach', str(wt), 'main')
-        shutil.copytree(self.repo / 'private', wt / 'private')
-        (wt / 'private/renderer').mkdir(parents=True)
-        (wt / 'private/renderer/x.swift').write_text('edited', encoding='utf-8')
-        self.daemon.link(wt)
-        self.assertFalse((wt / 'private').is_symlink())
-        self.assertEqual((wt / 'private/renderer/x.swift').read_text(encoding='utf-8'), 'edited')
-        self.assertTrue((wt / '.local/gate-receipts').is_symlink())
 
 if __name__ == '__main__':
     unittest.main()

@@ -16,11 +16,11 @@ TEST = re.compile(r'(^|/)(tests?|Tests|__tests__|e2e|fixtures|[^/]*-tests)/|(^|/
                   r'|\.(test|spec)\.[jt]sx?$|Tests?\.swift$')
 
 
-def cell(repo, path):
+def cell(path):
     if SKIP.search(path) or not (CODE.search(path) or STYLE.search(path)):
         return None
     top = path.split('/')
-    area = repo or '/'.join(top[:3 if top[1:2] == ['helpers'] else 2 if top[0] in ('app', 'agent') else 1])
+    area = '/'.join(top[:3 if top[1:2] == ['helpers'] else 2 if top[0] in ('app', 'agent') else 1])
     return area, 'style' if STYLE.search(path) else 'test' if TEST.search(path) else 'product'
 
 
@@ -31,21 +31,16 @@ def git(root, *args):
 def main(argv):
     base = argv[1] if len(argv) > 1 else git(ROOT, 'describe', '--tags', '--abbrev=0').strip()
     now, change = collections.Counter(), collections.Counter()
-    for root, name in (ROOT, ''), (ROOT / 'private', 'private'):
-        if not (root / '.git').exists():
-            continue
-        for path in git(root, 'ls-files').splitlines():
-            key, file = cell(name, path), root / path
-            if key and file.is_file():
-                now[key] += file.read_bytes().count(b'\n')
-        if name:  # its history has no release tags
-            continue
-        for line in git(root, 'diff', '--numstat', '--no-renames', base).splitlines():
-            added, removed, path = line.split('\t')
-            if added != '-' and (key := cell(name, path)):
-                change[key] += int(added) - int(removed)
+    for path in git(ROOT, 'ls-files').splitlines():
+        key, file = cell(path), ROOT / path
+        if key and file.is_file():
+            now[key] += file.read_bytes().count(b'\n')
+    for line in git(ROOT, 'diff', '--numstat', '--no-renames', base).splitlines():
+        added, removed, path = line.split('\t')
+        if added != '-' and (key := cell(path)):
+            change[key] += int(added) - int(removed)
     for area, kind in sorted(now):
-        print(f'{area:24} {kind:8} {now[area, kind]:8,}' + ('' if area == 'private' else f' {change[area, kind]:+8,}'))
+        print(f'{area:24} {kind:8} {now[area, kind]:8,} {change[area, kind]:+8,}')
     print(f'{"all":33} {sum(now.values()):8,} {sum(change.values()):+8,}  since {base}')
 
 

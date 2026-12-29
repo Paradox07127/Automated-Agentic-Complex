@@ -81,6 +81,10 @@ class GitHub:
 
 
 class PublishGithubTests(unittest.TestCase):
+    def setUp(self):
+        # d…: a commit that has another id in the public repository.
+        self.enterContext(mock.patch.object(publish_github, 'public_commit', lambda commit: 'c' * 40 if commit == 'd' * 40 else commit))
+
     def releases(self, root, channel, commit='c' * 40, publish=True, accepts=None, **receipt):
         """<root>/<channel>/releases, a release.py or package_windows.py output's, beside its receipt."""
         path = Path(root) / channel / 'releases'; path.mkdir(parents=True)
@@ -145,6 +149,15 @@ class PublishGithubTests(unittest.TestCase):
             github.tags[DRAFT] = 'c' * 40
             self.publish(github, [mac], notes=notes, publish=True)
             self.assertEqual((github.public, github.tags[DRAFT], github.beta), ([DRAFT], 'c' * 40, True))
+
+    def test_the_tag_names_the_public_commit_of_the_one_the_app_was_built_from(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            github, mac = GitHub(), self.releases(tmp, 'osx-arm64-beta', commit='d' * 40)
+            self.offered(mac, 'macos-arm64')
+            notes = Path(tmp) / 'notes.md'
+            notes.write_text(NOTES, encoding='utf-8')
+            self.publish(github, [mac], notes=notes, publish=True)
+            self.assertEqual((github.public, github.tags[DRAFT]), ([DRAFT], 'c' * 40))
 
     def test_publishing_refuses_a_wrong_tag_missing_source_or_mixed_draft_before_upload(self):
         with tempfile.TemporaryDirectory() as tmp:

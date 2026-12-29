@@ -45,6 +45,7 @@ QUEUED = [
 GIT_MOVE = re.compile(r'(?:^|[;&|(\n]|\b(?:then|do|else)\s|' + SHELL_ARGUMENT + r'["\'])\s*(?:\w+=\S*\s+)*(?:\S*/)?git'
                       r'((?:\s+-[Cc]\s+\S+|\s+-\S+)*)\s+(merge|pull|cherry-pick|rebase|update-ref|push)(?=[\s;&|)]|$)([^;&|)\n]*)')
 CD = re.compile(r'(?:^|[;&|(\n])\s*(?:(?:cd|pushd)\s+([^\s;&|)]+)|popd\b)')
+PUSH_MESSAGE = 'GitHub 两个仓库都由 land.py 合入后自动推送（private/qa-tools/repo_sync.py push）：主仓库里有私有文件，手动推到公开仓库会全部泄露'
 MOVE_MESSAGE = 'main 只由 land.py 移动：在工作树里提交后，后台跑 `python3 -I /Users/taijial/Endfield/tools/qa/land.py --checkout <工作树>`'
 
 
@@ -107,6 +108,11 @@ def moves_main(commands, cwd):
     return False
 
 
+def pushes_past_the_sync(commands):
+    """Whether a git push names a GitHub address, or skips the pre-push hook, which refuses the public repository."""
+    return any(verb == 'push' and ('github.com' in rest or '--no-verify' in rest.split()) for _, verb, rest in GIT_MOVE.findall(commands))
+
+
 def main():
     hook = json.load(sys.stdin)
     tool_input = hook.get('tool_input') or {}
@@ -123,6 +129,9 @@ def main():
         return 2
     if SERIAL.search(commands) and ('agentd/tests' in commands or str(hook.get('cwd')).endswith('agentd/tests')):
         print(f'整套 agentd 测试不要一个进程串行跑（要十几分钟，并行只要半分钟）。{FAST}；只跑几个文件就用 -p 写文件名', file=sys.stderr)
+        return 2
+    if pushes_past_the_sync(commands):
+        print(PUSH_MESSAGE, file=sys.stderr)
         return 2
     if moves_main(commands, hook.get('cwd') or '.'):
         print(MOVE_MESSAGE, file=sys.stderr)

@@ -2,7 +2,6 @@
 import json
 import os
 from pathlib import Path
-import shutil
 import subprocess
 import sys
 import tempfile
@@ -21,8 +20,7 @@ checkout, ctl = Path(opt('--checkout')), Path(os.environ['LAND_STUB_CTL'])
 git = lambda where, *args: subprocess.run(['git', '-C', str(where), *args], capture_output=True, text=True).stdout.strip()
 head = git(checkout, 'rev-parse', 'HEAD')
 with open(ctl / 'calls.jsonl', 'a') as f:
-    mine = checkout / 'private' / 'mine.txt'
-    f.write(json.dumps(dict(argv=a, head=head, private=mine.read_text() if mine.exists() else None)) + '\\n')
+    f.write(json.dumps(dict(argv=a, head=head)) + '\\n')
 if (ctl / 'hold').exists():
     (ctl / 'held').write_text(str(os.getpid()))
     while (ctl / 'hold').exists():
@@ -189,25 +187,3 @@ Path('agent/agentd/infra/plugins_generated.py').write_text(' '.join(names) + '\\
             (self.main / 'agent/.venv/bin').mkdir(parents=True)
             (self.main / 'agent/.venv/bin/python3').symlink_to(sys.executable)
         self.commit(self.main, 'generator')
-
-    def private(self):
-        """Gives main a private repository and wt a clone of it with a commit; returns the clone and both commits."""
-        live, own = self.main / 'private', self.wt / 'private'
-        self.write(self.main, '.git/info/exclude', '/private\n')
-        live.mkdir()
-        self.git(live, 'init', '-q', '-b', 'main')
-        for key, value in (('user.name', 'Test'), ('user.email', 'test@example.invalid'), ('commit.gpgsign', 'false')):
-            self.git(live, 'config', key, value)
-        self.write(live, 'mine.txt', 'old\n')
-        self.write(live, 'other.txt', 'old\n')
-        self.write(live, 'gate-suites.json', '{"suites": {}}')
-        base = self.commit(live, 'private base')
-        shutil.copytree(live, own)
-        self.write(own, 'mine.txt', 'new\n')
-        return live, own, base, self.commit(own, 'private change')
-
-    def between(self, live, script):
-        """Runs script in the moment after the private repository's main moved and before main does."""
-        hook = live / '.git/hooks/post-merge'
-        hook.write_text(f'#!/bin/sh\nrm "{hook.as_posix()}"\n{script}\n', encoding='utf-8', newline='\n')
-        hook.chmod(0o755)

@@ -92,7 +92,13 @@ class MainMovesOnlyByLandTest(unittest.TestCase):
             with self.subTest(command=command, cwd='worktree'):
                 self.assertEqual(self.code(command, self.wt), 2)
 
-    def test_other_branches_and_the_public_remote_pass(self):
+    def test_a_push_to_github_by_address_or_past_the_hook_is_blocked(self):
+        for command in ('git push https://github.com/o/app.git main', 'git push https://github.com/o/app-full.git main', f'git -C {self.repo} push git@github.com:o/app main',
+                        'git push --no-verify origin work', 'git push -f https://github.com/o/app HEAD:x'):
+            with self.subTest(command=command):
+                self.assertEqual(self.code(command, self.wt), 2)
+
+    def test_other_branches_and_the_origin_remote_pass(self):
         for command, cwd in (('git merge main', self.wt), ('git rebase main', self.wt), ('cd wt && git merge main', self.repo),
                              ('pushd wt && git merge main', self.repo),
                              ('git merge --abort', self.repo), ('git merge-base main work', self.repo),

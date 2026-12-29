@@ -35,11 +35,6 @@ class SuiteCoverageTest(unittest.TestCase):
     def test_every_tracked_test_file_has_a_suite(self):
         self.assertEqual(unplaced(checkout_files(REPO), gate.load_suites()['suites'], REPO), [])
 
-    @unittest.skipUnless((REPO / 'private').is_dir(), 'a public checkout lacks the private suites')
-    def test_every_tracked_private_test_file_has_a_suite(self):
-        # That repository is committed once a day: the gate runs the files on disk, deleted ones out and new ones in.
-        self.assertEqual(unplaced(gate.private_test_files(REPO), gate.load_suites()['suites'], REPO), [])
-
     def test_every_path_a_suite_names_exists(self):
         # A path that went away keeps the suite from rerunning when what replaced it changes.
         private = (REPO / 'private').is_dir()

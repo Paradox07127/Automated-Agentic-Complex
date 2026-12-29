@@ -16,8 +16,7 @@ serve   polls every POLL_S; a FAIL reruns once:
         After a night whose main has another gate_daemon.py, serve goes on as that one.
 night   runs the three on main now, with stored results; mac and win only when their ref lacks the commit.
 link    gives a worktree the main checkout's ignored inputs and, on macOS, a cloned agent/.venv synced to the Python locks.
-        With --clone-private it gets its own clone of the private repository too. On Windows only link runs locally and
-        uses directory junctions. Run the other commands on the Mac that coordinates the two build hosts.
+        On Windows only link runs locally and uses directory junctions. Run the other commands on the Mac that coordinates the two build hosts.
 pack    builds main in .claude/worktrees/pk, for publishing only when night finds nothing red, and then the Windows package on
         its host at the same time, with the same build version. --local signs without notarizing, checks nothing and builds only
         the app for this Mac; --beta packs on the beta update channel; --profile builds only the Mac app, with that release profile.
@@ -190,20 +189,6 @@ def read_jsonl(path):
     return [json.loads(line) for line in path.read_text(encoding='utf-8').split('\n')[:-1] if line] if path.is_file() else []
 
 
-def clone_private(live, own):
-    """Puts at own a clone of the private repository live, builds included, exactly at its main; returns that commit."""
-    # Its times are kept: gate.py --changed takes a private file changed since main's commit for a change.
-    if os.name == 'nt':
-        shutil.copytree(live, own, symlinks=True)
-    else:
-        subprocess.run(['cp', '-c', '-R', '-p', str(live), str(own)], check=True)
-    # Without the refresh the reset writes every file again, with a new time.
-    git(own, 'update-index', '-q', '--refresh')
-    for command in (['reset', '-q', '--hard', 'refs/heads/main'], ['clean', '-fdq'], ['update-ref', gate.PRIVATE_BASE, 'HEAD']):
-        subprocess.run(['git', '-C', str(own), *command], check=True, capture_output=True)
-    return rev(own, 'HEAD')
-
-
 def notify(title, text):
     if os.name == 'nt':
         print(f'{title}: {text}', file=sys.stderr)
@@ -345,11 +330,9 @@ class Daemon:
     def link(self, checkout):
         checkout = Path(checkout)
         names = list(LINKS)
-        private = checkout / 'private'
-        # A worktree's own copy of that directory has no history anywhere else; it is kept, never replaced.
-        if (self.root / 'private').is_dir() and not os.path.lexists(private):
-            link_directory(self.root / 'private', private)
-        # Read after the link: the local profile is private/release/release.json.
+        # The Python environments of the private tools, which a public checkout lacks.
+        if (own := checkout / 'private/gate-suites.json').is_file() and os.name != 'nt':
+            names += json.loads(own.read_text(encoding='utf-8')).get('links', [])
         profile = json.loads(default_profile(checkout).read_text(encoding='utf-8'))
         for path in [profile['character_catalog'], profile.get('ui_art'), profile.get('props')]:
             # A build output's whole .local/output/<name>, else its top directory (.local/library, .local/props).
@@ -914,9 +897,7 @@ def main(argv=None):
     sub.add_parser('serve')
     sub.add_parser('night')
     sub.add_parser('win').add_argument('sha')
-    linked = sub.add_parser('link')
-    linked.add_argument('checkout', type=Path)
-    linked.add_argument('--clone-private', action='store_true')
+    sub.add_parser('link').add_argument('checkout', type=Path)
     sub.add_parser('status').add_argument('--json', action='store_true')
     packed = sub.add_parser('pack')
     packed.add_argument('--profile', type=Path)
@@ -935,13 +916,6 @@ def main(argv=None):
             return 1
         daemon.prepare(checkout)
         daemon.sync_venv(checkout)
-        own = checkout / 'private'
-        if args.clone_private and (own.is_symlink() or not own.exists() or os.name == 'nt' and own.is_junction()):
-            if os.name == 'nt' and own.is_junction():
-                own.rmdir()
-            else:
-                own.unlink(missing_ok=True)
-            clone_private(daemon.root / 'private', own)
         daemon.link(checkout)
         print(f'gate-daemon: linked inputs into {args.checkout}')
         return 0

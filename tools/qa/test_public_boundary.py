@@ -24,6 +24,7 @@ ALLOWED_REFERENCES = (
     'private/windows/host.json',
     'private/renderer',  # the renderer's sources; a public checkout builds without them
     'private/remote',  # the Windows build-host runner
+    'private/qa-tools/repo_sync.py',  # pushes main to the two GitHub repositories
 )
 ALLOWED_FILES = (
     'tools/qa/test_public_boundary.py',
@@ -38,7 +39,7 @@ RESOLVED_SUFFIXES = ('', '.ts', '.tsx', '.mts', '.js', '.mjs', '/index.ts', '/in
 
 def public_files():
     listed = subprocess.run(['git', '-C', str(REPO), 'ls-files', '-z'], check=True, capture_output=True, text=True).stdout
-    return [rel for rel in listed.split('\0') if rel and not rel.startswith('private/')]
+    return [rel for rel in listed.split('\0') if rel and not rel.startswith(('private/', '.claude/')) and rel != 'AGENTS.md']
 
 
 def text_of(path):

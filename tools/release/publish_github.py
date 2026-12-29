@@ -5,7 +5,8 @@ A release goes public in three runs:
   1. macOS:   --version V --releases <release.py output>/releases --dmg <the DMG>          (creates the draft)
   2. Windows: --version V --releases <package_windows.py output>/releases --vpk <vpk>     (joins the same draft)
   3. --version V --notes <notes.md> --title <title> --publish                             (makes it public)
-Push the build commit before --publish. The tag names that commit even if the default branch has moved.
+The build commit must be on GitHub before --publish; land.py pushes it. The tag names its public commit (see public_commit) even if
+the default branch has moved.
 The notes are the mail of this version in the app: README.md has their template, and --publish refuses notes without its marks.
 Updaters do not see a draft. A beta channel's release is a prerelease, which only beta builds read; a stable release also
 carries its feed as the beta channel's. The token is VPK_TOKEN, so it is not on the command line. The release-receipt.json beside
@@ -73,6 +74,14 @@ def build_commit(apps):
     if not commits or not all(commits): raise ValueError('missing build commit in the release receipts')
     if len(commits) > 1: raise ValueError('packages of different commits in one publish: ' + ', '.join(sorted(commits)))
     return commits.pop()
+
+
+def public_commit(commit):
+    """The commit of the public repository for commit; a checkout with the private sources has ids of its own."""
+    sync = ROOT / 'private/qa-tools/repo_sync.py'
+    if not sync.is_file(): return commit
+    return subprocess.run([sys.executable, '-I', str(sync), 'public-of', commit], cwd=ROOT, check=True, capture_output=True, text=True,
+                          encoding='utf-8').stdout.strip()
 
 
 def built_from(releases):
@@ -243,6 +252,7 @@ def publish(version, releases, repo=DEFAULT_REPO, vpk=None, run=subprocess.run, 
         if publish or (apps and uploaded):
             commit = build_commit([*uploaded.values(), *apps.values()])
         if publish:
+            commit = public_commit(commit)
             # GitHub ignores --target for an existing tag. Resolve annotated and lightweight tags to commits.
             refs = remote(f'git/matching-refs/tags/{tag}', '.[].ref').splitlines()
             ref = f'tags/{tag}' if f'refs/tags/{tag}' in refs else commit
