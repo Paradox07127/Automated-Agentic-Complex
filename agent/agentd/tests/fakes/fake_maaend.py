@@ -15,6 +15,9 @@ import threading
 import time
 from urllib.parse import parse_qs, urlsplit
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+from fsutil import atomic_write_json  # noqa: E402
+
 data = Path(sys.argv[1])
 setup = json.loads((data / "fake.json").read_text(encoding="utf-8"))
 parser = argparse.ArgumentParser()
@@ -125,7 +128,7 @@ class Handler(BaseHTTPRequestHandler):
                 os._exit(1)
             else:
                 calls.append([url.path, json.loads(body) if body else None])
-                (data / "calls.json").write_text(json.dumps(calls), encoding="utf-8")
+                atomic_write_json(data / "calls.json", calls)
                 if url.path == f"/api/maa/instances/{chosen['id']}/tasks/stop":
                     if setup.get("stop") == "crash":
                         os._exit(1)

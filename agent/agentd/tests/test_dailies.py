@@ -151,7 +151,8 @@ class DailiesTests(unittest.TestCase):
         self.begin()
         self.do("finish?status=succeeded")
         self.dailies.stop()
-        support.until(self, self.calls)
+        # The fake records the call before the watcher receives the reply and clears the pending stop.
+        support.until(self, lambda: not self.dailies._unsent and self.calls())
         self.assertEqual((self.dailies.run.state, self.ended), ("running", []))
         self.assertTrue(self.dailies.run.public()["stop_asked"])
         self.dailies.stop()  # the user asks once more
