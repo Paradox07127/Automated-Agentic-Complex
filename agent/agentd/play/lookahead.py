@@ -38,6 +38,8 @@ def _best(rule, choices, value, games):
     """rule, what the rules do, unless another choice leads it by more than the error of that lead, by the mean of
     value(choice, k) over the games k. After each quarter those behind by as much leave, and the worse half of the rest."""
     base, values, leads = [], {at: [] for at, choice in enumerate(choices) if choice != rule}, {}
+    if not values:
+        return rule
     for k in range(games):
         base.append(value(rule, k))
         for at in values:

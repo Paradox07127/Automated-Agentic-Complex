@@ -316,8 +316,8 @@ class Game:
         seat.drawn.append(c)
         self._emit({"type": "draw", "side": name, "card": shown(c), "forced": forced})
         if c["enh"] == "gold":
-            self._enhanced(name, c, "gold", GOLD_CARD)
-            self._gold(name, GOLD_CARD, "gold_card")
+            at = len(self._events)
+            self._enhanced(name, c, "gold", self._gold(name, GOLD_CARD, "gold_card"), at)
         elif c["enh"] == "kingdom":
             self._enhanced(name, c, "cap", KINGDOM_CAP)
             seat.round_cap += KINGDOM_CAP
@@ -327,9 +327,10 @@ class Game:
             return
         self._check(name)
 
-    def _enhanced(self, name, c, effect, value):
+    def _enhanced(self, name, c, effect, value, at=None):
         """A drawn card's enhance takes effect once: told with the card as it came, which is plain from here on."""
-        self._emit({"type": "enhanced", "side": name, "card": shown(c), "effects": [{"type": effect, "value": value}]})
+        if value:
+            self._emit({"type": "enhanced", "side": name, "card": shown(c), "effects": [{"type": effect, "value": value}]}, at)
         c["enh"] = None
 
     def _check(self, name):

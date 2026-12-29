@@ -130,6 +130,10 @@ def face(card):
     return card["rank"] in FACES
 
 
+def royal(hand):
+    return sorted(card["rank"] for card in hand) == list(FACES)
+
+
 def suited(card, suit):
     return card["suit"] == suit or card["enh"] == "colorful"
 
@@ -157,7 +161,7 @@ PAYS = {
     "R23": lambda seat: len(seat.hand) // 5 * 2,
     "R26": lambda seat: 10 * (len(seat.hand) >= shop.HAND_CAP),
     "R41": lambda seat: 3 * (sum(map(face, seat.hand)) >= 2),
-    "R46": lambda seat: 66 - seat.points if sorted(card["rank"] for card in seat.hand) == list(FACES) else 0,
+    "R46": lambda seat: 66 - seat.points if royal(seat.hand) else 0,
     "R54": lambda seat: 21 * (seat.points == 21),
     "R66": lambda seat: len(seat.deck) // 3,
     "R73": lambda seat: 6 * (bool(seat.hand) and one_suit(seat.hand)),
@@ -274,7 +278,7 @@ def _r45_draw(fx, card):
 
 
 def _r46_settle(fx):
-    if PAYS["R46"](fx.seat):
+    if royal(fx.hand):
         fx.set_points(66)
         fx.hp(2)
 

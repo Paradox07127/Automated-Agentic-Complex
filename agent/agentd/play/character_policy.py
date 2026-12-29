@@ -1,5 +1,5 @@
 from play.relics import number_card
-from play.shop import HIT, KINGDOM_CAP, RELIC_SLOTS, STAND, SUITS, card_points, full, slots_used
+from play.shop import FIRST_RELIC_PRICE, HIT, KINGDOM_CAP, RELIC_PRICE, RELIC_SLOTS, STAND, SUITS, card_points, full, slots_used
 
 STAND_BUST_P = 0.5
 SAVERS = ("R96", "R55")
@@ -10,7 +10,6 @@ READY_S = (2.0, 6.0)  # seconds from the shop's opening to her being ready
 WANTED = ("R99", "R31", "R96", "R36", "R25", "R91", "R65", "R37", "R76", "R23", "R81", "R82")
 POOR = ("R22", "R34", "R95", "R99")  # an easy computer buys any other
 R99_FROM = 2  # relic slots used before she takes R99, which ends her income
-REFRESH_KEEP = 3  # gold a paid refresh must leave her
 CHANGE_GOLD = 4
 CHANGE_PICKS = ("kingdom", "rewind")
 PACK_GAP = 7  # the gap to the cap at which she judges a pack card: the gap the game's AI players stood at
@@ -96,8 +95,8 @@ def shop_plan(view):
         owned.append(slots[k]["id"])
         left.remove(k)
     wanted = any(slots[k]["kind"] == "relic" and wants(slots[k]["id"], owned) for k in left)
-    cost = shop["refresh_cost"]
-    if not wanted and slots_used(owned) < RELIC_SLOTS and (cost == 0 or gold - cost >= REFRESH_KEEP):
+    cost, next_price = shop["refresh_cost"], FIRST_RELIC_PRICE if discount else RELIC_PRICE
+    if not wanted and slots_used(owned) < RELIC_SLOTS and (cost == 0 or gold - cost >= next_price):
         steps.append({"action": "refresh"})
         return steps
     for k in left:

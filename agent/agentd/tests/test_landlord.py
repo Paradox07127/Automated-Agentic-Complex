@@ -135,6 +135,12 @@ class LandlordTest(unittest.TestCase):
         g.step("pass")
         g.computer()  # one card cannot beat a pair, and the 3 goes out next
         self.assertEqual(g.history[-1]["cards"], cards("QQ"))
+        g = Landlord(random.Random(7), "easy")
+        g.phase, g.turn, g.landlord = "trick", 0, 0
+        g.hands = [cards("9992"), cards("TTT5"), cards("46")]
+        g.history = [{"seat": 1, "action": "play", "cards": sorted(set(range(54)).difference(*g.hands))}]
+        g.computer()  # the 2 is sure to win too, but only a trick later
+        self.assertEqual(g.winner, 0)
         g = Landlord(random.Random(7), "hard")
         g.phase, g.turn, g.landlord = "trick", 0, 0
         g.hands = [cards("66222"), cards("45"), cards("78")]
@@ -243,3 +249,32 @@ class ThinkingTest(unittest.TestCase):
             time.sleep(.05)
             self.done()
         self.assertEqual(gone, [])
+
+    def test_a_move_made_as_the_wait_for_the_user_ends_is_refused_not_lost(self):
+        class Mine(Landlord):
+            def __init__(self, rng):
+                super().__init__(rng, "easy")
+                self.turn = 0
+        for kind, move in ((None, lambda rev: self.table.act("hit")), (Mine, lambda rev: self.table.landlord("call", rev, []))):
+            if kind is None:
+                game = self.dealt()
+            else:
+                game = self.table.start(kind)[1]
+                self.table.begin(game)
+            taken, rev = [], self.table._armed
+
+            def late():
+                try:
+                    taken.append(move(rev))
+                except (NoGame, IllegalAction):
+                    pass
+
+            def away(gone):
+                self.run_aside(late)
+                time.sleep(.05)
+                self.table.leave(gone)
+            self.table.away = away
+            [timer] = [t for t in self.timers.made if t.args[1] == "away" and not t.cancelled]
+            timer.fn(*timer.args)
+            self.done()
+            self.assertEqual((taken, self.table.game), ([], None), kind)

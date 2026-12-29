@@ -55,6 +55,15 @@ class EventTest(unittest.TestCase):
             game._take(USER, card(4, 'spades', enh), False)
             said = next(e for e in game._events if e['type'] == 'enhanced')
             self.assertEqual((said['card']['enh'], said['effects']), (enh, [{'type': effect[0], 'value': effect[1]}]))
+            self.assertEqual([e['type'] for e in game._events][:2], ['draw', 'enhanced'])
+
+    def test_a_gold_card_that_pays_nothing_tells_nothing(self):
+        game = bj.Game(Rigged([2, 3], [2, 3]))
+        game._gain_relic(USER, 'R99')
+        game._events.clear()
+        drawn = card(4, 'spades', 'gold')
+        game._take(USER, drawn, False)
+        self.assertEqual(([e['type'] for e in game._events], drawn['enh']), (['draw'], None))
 
     def test_a_look_before_the_draw_names_its_blessing(self):
         game = bj.Game(Rigged([2, 3], [2, 3]))
@@ -140,6 +149,14 @@ class CarryOverTest(unittest.TestCase):
         game, _ = self.settled([(7, 'spades'), (7, 'hearts'), (7, 'clubs')], ['R54'])
         game.end_summary()
         self.assertEqual(game.snapshot()['sides'][USER]['points'], 0)
+
+    def test_a_jack_queen_king_heals_when_it_counts_66_already(self):
+        game = bj.Game(Rigged([2, 3], [10, 7]))
+        game._gain_relic(USER, 'R46')
+        seat = game._seats[USER]
+        seat.hand, seat.bonus, seat.hp = h((11, 'spades'), (12, 'hearts'), (13, 'clubs')), 36, 5
+        game._settle()
+        self.assertEqual((seat.points, seat.hp), (66, 7))
 
     def test_the_gold_a_blessing_pays_at_the_settle_counts_as_the_settle_s(self):
         game, _ = self.settled([(10, 'spades')], ['R93'])
@@ -246,6 +263,28 @@ class HardTest(unittest.TestCase):
             self.assertEqual(bj.lookahead.shop_step(game, CHARACTER), {"action": "finish"})
         self.assertGreater(len(rounds), bj.lookahead.SHOP_GAMES // 4)
         self.assertEqual({played[-1] for played in rounds.values()}, {4 + bj.lookahead.PLAY_ROUNDS})
+
+    def test_she_pays_to_refresh_only_when_she_can_then_buy(self):
+        game = bj.Game(Rigged(), level="hard")
+        game._settle()
+        game.end_summary()
+        her = game._seats[CHARACTER]
+        her.visit.refreshes = 1
+        for slot in her.visit.slots:
+            slot["id"] = "R22"  # one she does not want
+        for bought, gold, refreshes in ((False, 3, False), (False, 4, True), (True, 6, False), (True, 7, True)):
+            her.visit.relic_bought, her.gold = bought, gold
+            plan = bj.character_policy.shop_plan(game._view(CHARACTER))
+            self.assertEqual({"action": "refresh"} in plan, refreshes, (bought, gold))
+
+    def test_a_lone_choice_is_taken_without_playing_on(self):
+        game = bj.Game(Rigged(), level="hard")
+        game._settle()
+        game.end_summary()
+        her = game._seats[CHARACTER]
+        her.gold, her.visit.refreshes = 0, 1
+        with patch.object(bj.lookahead, "_won", side_effect=AssertionError("played on")):
+            self.assertEqual(bj.lookahead.shop_step(game, CHARACTER), {"action": "finish"})
 
     def test_she_shops_while_a_choice_of_the_user_waits(self):
         game = bj.Game(Rigged([10, 10], [10, 5]), level="hard")

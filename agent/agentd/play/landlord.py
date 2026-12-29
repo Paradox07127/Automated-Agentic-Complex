@@ -134,12 +134,13 @@ def _beatable(move, unseen, size):
 
 
 def certain(hand, legal, *, enemies, played):
-    """The plays of legal that no enemy can beat and that leave a hand which empties with one beatable play at most."""
+    """The plays of legal that empty the hand, or that no enemy can beat and that leave one which empties with one
+    beatable play at most."""
     unseen, size = Counter(map(rank, set(range(54)).difference(hand, played))), max(enemies)
     patterns = list(moves(hand))
     safe = {m for m in patterns if not _beatable(m, unseen, size)}
     beatable, state = _partitions(patterns, safe), _mask(hand)
-    return [m for m in legal if m in safe and beatable(state - _mask(m.cards)) <= 1]
+    return [m for m in legal if len(m.cards) == len(hand) or m in safe and beatable(state - _mask(m.cards)) <= 1]
 
 
 def ordered(hand, target, *, enemies=(), partner=None, played=()):
