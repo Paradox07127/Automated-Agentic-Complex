@@ -57,6 +57,20 @@ class ServerTest(unittest.TestCase):
         with self.server.running() as (url, _):  # and again after an idle stop
             self.assertEqual(urllib.request.urlopen(url + "/v1/health", timeout=5).status, 200)
 
+    def test_a_use_right_after_it_was_told_to_rest_keeps_it_or_waits_for_the_next_start(self):
+        with self.server.running() as (url, _):
+            pass
+        with self.server._cond:  # the watcher has not looked yet
+            self.server.rest()
+            with self.server.running(10) as (again, _):
+                self.assertEqual(again, url)
+        self.server.rest()
+        with self.server.running() as (url, _):
+            self.assertEqual(urllib.request.urlopen(url + "/v1/health", timeout=5).status, 200)
+        self.server.rest()
+        support.until(self, lambda: self.server.status().server_pid is None)
+        self.assertEqual(self.server.status().state, "stopped")
+
     def test_switched_off_while_it_starts_it_stays_stopped(self):
         self.server.script.write_text("import time; time.sleep(60)", encoding="utf-8")
         got = []

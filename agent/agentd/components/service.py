@@ -10,7 +10,7 @@ import time
 from infra import plugins
 from infra.platform import COMPONENT_PLATFORM, child_environment, make_private_dir, plain_path
 from voice.providers.local_proc import (FAILED, HOST, READY, STOPPED, Supervisor, _cause, _Ended, _output,
-                                        health)
+                                        _Stopped, health)
 
 AGENTD = Path(__file__).resolve().parents[1]
 # What a service prints once it listens, with the port the system gave it.
@@ -44,11 +44,19 @@ class InstalledService(Supervisor):
             self.stream(-1)
 
     def rest(self):
-        """Stops it, unless it is in use, until it is next used."""
+        """Stops it, unless it is in use, until it is next used; a use before the stop has begun takes it back."""
         with self._cond:
             if self._thread is not None and not self._streams:
                 self._wanted = False
+                self._cond.notify_all()
+
+    def _wait(self, seconds):
+        with self._cond:
+            try:
+                super()._wait(seconds)
+            except _Stopped:  # under the lock, so that no use takes the address of what now ends
                 self._set(state=STOPPED, reason=None, url=None, token=None)
+                raise
 
     def held(self):
         return not plugins.on(self.PLUGIN)
