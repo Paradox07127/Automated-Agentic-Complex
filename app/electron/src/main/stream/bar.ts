@@ -466,7 +466,10 @@ export class Bar {
   private toggle(): void {
     this.touch();
     // Resting, the microphone is closed already: a click wakes the session.
-    if (this.session.rest === 'awake') this.muted = !this.muted;
+    if (this.session.rest !== 'awake') return;
+    this.muted = !this.muted;
+    // A take the user pressed for would record on behind a button that says muted.
+    if (this.muted && this.take?.phase !== 'finishing') this.drop();
   }
 
   /** A press of the talk key, 说话 or the bar's own button, whose words go into the field. */

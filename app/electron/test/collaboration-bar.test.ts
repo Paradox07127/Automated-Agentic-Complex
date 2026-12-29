@@ -571,6 +571,21 @@ test('a mute, a rest, a pause, a call or lock, the setting, a card, the end and 
   }
 });
 
+test('a mute ends the take the user pressed for, and nothing said after it goes out', async () => {
+  const s = setup({ always: true });
+  const press = s.bar.press();
+  press('start');
+  await settle(5);
+  assert.equal(s.open(), 1);
+  s.bar.act('mic', {});
+  await settle(5);
+  assert.deepEqual([s.open(), s.view!.mic, s.view!.take], [0, 'muted', null]);
+  s.hears = '静音以后';
+  press('stop');
+  await s.advance(3000);
+  assert.deepEqual([s.phases().includes('text'), s.view!.text], [false, '']);
+});
+
 test('when listening stops, automatic dictation stays editable until the user sends it', async () => {
   const interruptions = ['mute', 'meeting', 'setting', 'dormant', 'reconnecting'] as const;
   for (const when of ['recognising', 'unchecked', 'queued']) for (const why of interruptions) {
