@@ -61,10 +61,9 @@ def pasted(state_dir):
     return support / "pasted"
 
 
-def recognizer_models_dir():
-    """Where the helper looks for SenseVoice's model (ops_voice.cpp's model_dir, SenseVoice.swift's Model.folder)."""
-    return user_app_dir("~/Library/Application Support/AgenticComplex/voice-models", Path("Agentic Complex", "voice-models"),
-                        local=True)
+def recognizer_models_dir(state_dir):
+    """Where the helper looks for SenseVoice's model: the shell names the same folder to it (supervisor.ts startChild)."""
+    return local_support_dir(state_dir) / "voice-models"
 
 
 def program_models_dir():

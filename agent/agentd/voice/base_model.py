@@ -11,7 +11,6 @@ import tempfile
 import threading
 
 from fsutil import atomic_write_json, replace
-from infra import paths
 from infra.platform import lock_file, open_private_file
 from voice import transfer
 from voice.transfer import File, Job, real_dir, remove_tree
@@ -55,11 +54,11 @@ def root_for(support_dir, manifest):
 RECOGNIZER_MANIFEST = Path(__file__).with_name("recognizer_manifest.json")
 
 
-def recognizer_model(source, root=None):
-    """SenseVoice, the helper's speech recognition model on Windows and on macOS before 26, under root or where the helper
-    looks. source(): the voice_model_source setting."""
+def recognizer_model(source, root):
+    """SenseVoice, the helper's speech recognition model on Windows and on macOS before 26, under root. source(): the
+    voice_model_source setting."""
     manifest = load_manifest(json.loads(RECOGNIZER_MANIFEST.read_bytes()))
-    return BaseModel((root or paths.recognizer_models_dir()) / manifest.version, manifest, hf_source=source)
+    return BaseModel(root / manifest.version, manifest, hf_source=source)
 
 
 def move_recognizer(old, new):

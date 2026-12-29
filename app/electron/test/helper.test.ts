@@ -34,7 +34,8 @@ process.stdin.on('data', (chunk) => {
     if (op === 'hello') {
       if (mode === 'mismatch') { send({ id, ok: false, error: { code: 'protocol_mismatch', message: 'no' } }); process.exit(3); }
       send({ id, ok: true, result: { protocol: 1, platform: 'macos', os_version: 'x', arch: 'arm64',
-        pid: process.pid, ops: mode === 'short' ? ['hello', 'shutdown'] : ${JSON.stringify(opsOf('macos'))}, events: [] } });
+        pid: process.pid, ops: mode === 'short' ? ['hello', 'shutdown'] : ${JSON.stringify(opsOf('macos'))}, events: [],
+        models: process.env.AC_HELPER_MODELS_DIR } });
     } else if (op === 'screens.list') send({ id, ok: true, result: { screens: [] } });
     else if (op === 'windows.list') running.add(id);
     else if (op === 'apps.running') process.exit(1);
@@ -63,10 +64,10 @@ function setup(mode = '', timeScale = 0.1, requestTimeScale = 1, ownPids?: () =>
   const states: string[] = [];
   // The helper is this Node running the script, on every platform.
   const helper = new HelperSupervisor({ executable: process.execPath, prefix: [script, launches, received, mode], supportDir: support,
-    clientVersion: 'test', timeScale, requestTimeScale, ownPids, onStatus: (s: ChildState) => states.push(stateText(s)) });
+    agentdStateDir: join(dir, 'agentd'), clientVersion: 'test', timeScale, requestTimeScale, ownPids, onStatus: (s: ChildState) => states.push(stateText(s)) });
   const lines = (path: string) => (existsSync(path) ? readFileSync(path, 'utf8').split('\n').filter(Boolean) : []);
   return {
-    helper, states, launches: () => lines(launches).length,
+    dir, helper, states, launches: () => lines(launches).length,
     received: () => lines(received).map((l) => JSON.parse(l) as { id: number; op: string; params: Record<string, unknown> }),
     done: async () => {
       await helper.stop();
@@ -206,6 +207,17 @@ test('a Mac before macOS 26 recognises with SenseVoice as Windows does, and star
   assert.deepEqual([usesSenseVoice('15.7.2', 'mac'), usesSenseVoice('26.0', 'mac'), usesSenseVoice('10.0.19045', 'windows')], [true, false, true]);
 });
 
+test('the helper looks for the speech model where the agentd of this support directory downloads it', async () => {
+  const s = setup();
+  try {
+    s.helper.start();
+    assert.ok(await until(10, () => s.helper.state.kind === 'running'));
+    assert.equal(s.helper.hello!.models, join(s.dir, 'voice-models'));
+  } finally {
+    await s.done();
+  }
+});
+
 for (const mode of ['mismatch', 'short']) test(`a helper of another version (${mode}) is a failure without a restart`, async () => {
   const s = setup(mode);
   try {
@@ -239,7 +251,7 @@ const REAL_MAC_HELPER = process.platform !== 'darwin' ? 'the macOS helper runs o
 test('the real macOS helper: hello, screens.list, shutdown', { skip: REAL_MAC_HELPER }, async () => {
   const dir = mkdtempSync(join(tmpdir(), 'h-')), support = join(dir, 's');
   const helper = new HelperSupervisor({ executable: helperExecutable(resolve(import.meta.dirname, '../..'), 'mac'), supportDir: support,
-    clientVersion: 'test' });
+    agentdStateDir: join(dir, 'agentd'), clientVersion: 'test' });
   try {
     helper.start();
     assert.ok(await until(10, () => helper.state.kind === 'running'), stateText(helper.state));

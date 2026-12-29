@@ -80,7 +80,7 @@ test('ptt.down → hold, mic.start, speech.started → barge-in, ptt.up → mic.
   const client = new AgentdClient(runtime), stops: (number | undefined)[] = [], logs: string[] = [];
   const hints: (VoiceHint | null)[] = [];
   let ptt: PushToTalk | null = null;
-  const helper = new HelperSupervisor({ executable: process.execPath, prefix: [script], supportDir: join(dir, 's'),
+  const helper = new HelperSupervisor({ executable: process.execPath, prefix: [script], supportDir: join(dir, 's'), agentdStateDir: join(dir, 'agentd'),
     clientVersion: 'test', onStatus: (s) => ptt?.helper(s.kind === 'running'), onEvent: (e) => ptt?.event(e.event, e.data) });
   ptt = new PushToTalk('control+option+space', {
     chatOn: () => true,

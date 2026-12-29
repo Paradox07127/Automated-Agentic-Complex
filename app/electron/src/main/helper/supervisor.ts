@@ -2,6 +2,7 @@
 // restarts after a crash with the 1, 2, 4 … 30 s backoff (every 60 s past Backoff's crash limit) and asks the new helper
 // for the watches in effect, gives up on a helper of another version (exit 3, or ops missing from its hello), and on quit sends shutdown, then ends the process.
 import type { ChildProcess } from 'node:child_process';
+import { dirname, join } from 'node:path';
 import { type ChildState, crashState, failedState } from '../../common/agentd.ts';
 import { ChildSupervisor } from '../agentd/supervisor.ts';
 import { running, stopChild } from '../child.ts';
@@ -38,6 +39,8 @@ export interface HelperOptions {
   /** The helper's arguments, none in the product: the tests run a Node script with `process.execPath` as the executable. */
   prefix?: string[];
   supportDir: string;
+  /** agentd's `--state-dir`: agentd downloads the speech recognition model beside it (paths.py `recognizer_models_dir`). */
+  agentdStateDir: string;
   /** `hello.params.client_version`. */
   clientVersion: string;
   onStatus?: (state: ChildState) => void;
@@ -123,7 +126,7 @@ export class HelperSupervisor extends ChildSupervisor<HelperOptions & { config: 
 
   protected startChild(): void {
     // Without it macOS's allocator keeps some 300 MB of a released speech recogniser.
-    const env = { ...process.env, MallocSpaceEfficient: '1' };
+    const env = { ...process.env, MallocSpaceEfficient: '1', AC_HELPER_MODELS_DIR: join(dirname(this.options.agentdStateDir), 'voice-models') };
     const child = this.launch(this.options.executable, this.options.prefix ?? [], { env }, 'pipe', 'pipe');
     if (child === null) return;
     this.missing = [];

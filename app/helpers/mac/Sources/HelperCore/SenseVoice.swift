@@ -133,7 +133,7 @@ private final class Model {
         ("model.int8.onnx", 239233841, "c71f0ce00bec95b07744e116345e33d8cbbe08cef896382cf907bf4b51a2cd51"),
         ("tokens.txt", 315894, "f449eb28dc567533d7fa59be34e2abca8784f771850c78a47fb731a31429a1dc"),
     ]
-    /// Where agentd downloads it. AC_HELPER_MODELS_DIR is the replay's switch.
+    /// Where agentd downloads it. The shell and the replay name it in AC_HELPER_MODELS_DIR; without that, the installed app's.
     private static let folder = URL(fileURLWithPath: ProcessInfo.processInfo.environment["AC_HELPER_MODELS_DIR"]
         ?? NSHomeDirectory() + "/Library/Application Support/AgenticComplex/voice-models")
         .appendingPathComponent("sensevoice-" + files[0].sha256.prefix(8))

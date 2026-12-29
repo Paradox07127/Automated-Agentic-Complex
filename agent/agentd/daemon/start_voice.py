@@ -96,8 +96,10 @@ def start(server, args, secret_store):
                               for service in SERVICES.values()}
     server.voice_speed = voice_speed(args, args.voice_provider, state_dir)
     source = lambda: saved_value(args.privacy_config, "voice_model_source")
-    move_recognizer(paths.program_models_dir(), paths.recognizer_models_dir())
-    server.recognizer_model = recognizer_model(source)
+    recognizer_models = paths.recognizer_models_dir(state_dir)
+    if state_dir == paths.app_state_dir():
+        move_recognizer(paths.program_models_dir(), recognizer_models)
+    server.recognizer_model = recognizer_model(source, recognizer_models)
     server.breeze_models = BreezeModels(paths.local_support_dir(state_dir), source,
                                         on_current=lambda path: follow_breeze_model(server, path))
     server.gsv_base = gsv_base(args)

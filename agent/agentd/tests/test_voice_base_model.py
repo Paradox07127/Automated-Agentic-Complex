@@ -1,3 +1,4 @@
+from argparse import Namespace
 import errno
 import hashlib
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -19,8 +20,9 @@ import urllib.response
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
+from daemon import start_voice  # noqa: E402
 from infra import paths  # noqa: E402
-from voice import base_model, transfer  # noqa: E402
+from voice import base_model, transfer, voice_provider  # noqa: E402
 from voice.base_model import BaseModel, load_manifest  # noqa: E402
 from voice.voice_provider import BASE_MANIFEST, EngineVoice  # noqa: E402
 from support import FakeRelay, link_dir, link_file, serve_in_thread, until  # noqa: E402
@@ -316,19 +318,37 @@ class BaseModelTest(unittest.TestCase):
         self.assert_files(model)
 
     def test_the_helpers_look_for_the_recognizers_files(self):
-        manifest = base_model.recognizer_model(None).manifest
+        manifest = base_model.recognizer_model(None, self.support).manifest
         source = (Path(__file__).parents[3] / "app/helpers/windows/src/ops_voice.cpp").read_text(encoding="utf-8")
         mac = (Path(__file__).parents[3] / "app/helpers/mac/Sources/HelperCore/SenseVoice.swift").read_text(encoding="utf-8")
         files = [(f.name, str(f.bytes), f.sha256) for f in manifest.files]
         self.assertEqual(re.findall(r'\{L"([^"]+)", (\d+), "([0-9a-f]{64})"\}', source), files)
         self.assertEqual(re.findall(r'\("([^"]+)", (\d+), "([0-9a-f]{64})"\)', mac), files)
         self.assertEqual(manifest.version, "sensevoice-" + manifest.files[0].sha256[:8])
-        self.assertEqual(base_model.recognizer_model(None, self.support).root, self.support / manifest.version)
-        with mock.patch.object(paths, "user_app_dir", lambda mac_dir, windows_name, local: windows_name):
-            folder = paths.recognizer_models_dir()
-        self.assertIn('base += L"\\\\' + "\\\\".join(folder.parts) + '";', source)
-        with mock.patch.object(paths, "user_app_dir", lambda mac_dir, windows_name, local: mac_dir):
-            self.assertIn('NSHomeDirectory() + "' + paths.recognizer_models_dir().removeprefix("~") + '"', mac)
+
+        def folder(app_dir):
+            with mock.patch.object(paths, "user_app_dir", app_dir):
+                return paths.recognizer_models_dir(paths.app_state_dir()).relative_to(self.support)
+        windows = folder(lambda mac_dir, windows_name, local: self.support / windows_name)
+        self.assertIn('base += L"\\\\' + "\\\\".join(windows.parts) + '";', source)
+        macos = folder(lambda mac_dir, windows_name, local: self.support / mac_dir.removeprefix("~/"))
+        self.assertIn(f'NSHomeDirectory() + "/{macos.as_posix()}"', mac)
+
+    def test_the_recognizer_lies_beside_the_state_directory_and_only_the_apps_own_agentd_moves_the_old_one(self):
+        version = base_model.recognizer_model(None, self.support).manifest.version
+        homes = dict.fromkeys(("HOME", "USERPROFILE", "APPDATA", "LOCALAPPDATA"), str(self.support))
+        self.enterContext(mock.patch.dict(os.environ, homes))
+        self.enterContext(mock.patch.object(start_voice.plugins, "on", return_value=False))
+        old = paths.program_models_dir() / version
+        old.mkdir(parents=True)
+        for state_dir, moves in ((self.support / "other/state", False), (paths.app_state_dir(), True)):
+            with self.subTest(state_dir=state_dir):
+                server = Namespace(state_dir=state_dir)
+                start_voice.start(server, Namespace(
+                    state_dir=str(state_dir), voice_provider="gsv_cpp", gsv_server=None, breeze_server=None, privacy_config=None,
+                    **{f"{service}_token_file": None for service in voice_provider.SERVICES.values()}), None)
+                root = state_dir.parent / "voice-models" / version
+                self.assertEqual((server.recognizer_model.root, old.exists(), root.exists()), (root, not moves, moves))
 
     def test_a_recognizer_in_the_program_folder_moves_out_and_other_files_there_stay(self):
         version = base_model.recognizer_model(None, self.support).manifest.version

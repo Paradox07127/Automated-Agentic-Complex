@@ -93,7 +93,7 @@ macOS 上主窗口的角色页的预览由桌面渲染器进程（`MacOS/Agentic
 `ac-helper` 是外壳和系统之间的一层：macOS 版是 Swift 写的 `app/helpers/mac`，Windows 版是 C++ 写的 `app/helpers/windows`（`ac-helper.exe`）。主进程启动它，经 stdin 和 stdout 用 C12 的 NDJSON 协议对话；stderr 是它的日志。helper 只调系统 API、回原始读数，策略都在主进程。
 
 - macOS：AppKit 的 op 和各种 watch 在主线程上跑，helper 一直跑着主线程的 run loop；其余 op 在并发队列上跑。
-- macOS 的语音识别器在 `Voice.swift` 的 `Mic.recognizer` 一处选定：macOS 26 起是系统的（`AppleSpeech.swift`），之前是 SenseVoice（`SenseVoice.swift`），规则和 Windows 的 `ops_voice.cpp` 相同。SenseVoice 经 sherpa-onnx 在 CPU 上跑，第一次用到时才加载动态库；模型由 agentd 的 `/recognizer/model` 下载。外壳用 `platform/index.ts` 的 `usesSenseVoice` 判断同一件事，改动时两处一起改。
+- macOS 的语音识别器在 `Voice.swift` 的 `Mic.recognizer` 一处选定：macOS 26 起是系统的（`AppleSpeech.swift`），之前是 SenseVoice（`SenseVoice.swift`），规则和 Windows 的 `ops_voice.cpp` 相同。SenseVoice 经 sherpa-onnx 在 CPU 上跑，第一次用到时才加载动态库；模型由 agentd 的 `/recognizer/model` 下载到它状态目录旁的 `voice-models/`，外壳启动 helper 时用 `AC_HELPER_MODELS_DIR` 告诉它这个目录。外壳用 `platform/index.ts` 的 `usesSenseVoice` 判断同一件事，改动时两处一起改。
 - Windows：除 `hello`、`cancel`、`shutdown` 外，每个请求在自己的线程上跑。一把锁管 stdout 和在途请求的集合，所以每个请求恰好有一个回答：来自处理函数、`cancel`（`cancelled`）或 `shutdown`（先对所有在途请求回 `cancelled`，再回自己）。
 - Windows 版用自己写的约 400 行 JSON 解析器，不引第三方单头文件：C12 要分清 `1` 和 `1.0`、拒绝 NaN 和过深嵌套、原样传 UTF-8，也省去第三方代码的许可和更新管理。
 

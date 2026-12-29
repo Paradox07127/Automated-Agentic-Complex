@@ -884,7 +884,7 @@ const sharedBlacklist = readsUser || process.argv.includes('--control')
 let axWatch: AxWatchMux | null = null;
 let workspaceWatch: WorkspaceWatch | null = null;
 const helper = new HelperSupervisor({
-  executable: helperExecutable(APP_DIR, undefined, CONTENTS), supportDir, clientVersion: app.getVersion(),
+  executable: helperExecutable(APP_DIR, undefined, CONTENTS), supportDir, agentdStateDir: config.agentdStateDir, clientVersion: app.getVersion(),
   ownPids: () => ownPids(),
   onStatus: (state) => {
     helperState = state;

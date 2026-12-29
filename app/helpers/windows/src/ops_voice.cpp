@@ -130,7 +130,7 @@ const Sherpa* sherpa() {
 
 // MARK: the model
 
-// AC_HELPER_MODELS_DIR is the replay's switch.
+// Where agentd downloads it. The shell and the replay name it in AC_HELPER_MODELS_DIR; without that, the installed app's.
 std::wstring model_dir() {
     std::wstring base(32768, L'\0');
     DWORD length = GetEnvironmentVariableW(L"AC_HELPER_MODELS_DIR", base.data(), static_cast<DWORD>(base.size()));

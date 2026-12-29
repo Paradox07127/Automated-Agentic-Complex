@@ -382,7 +382,7 @@ if (process.platform === 'win32') test('[shutdown] Windows: agentd, the real efw
       fps: () => ({ userFps: 60, batteryLow: true }), log: stack.log });
     const renderer = stack.avatar = new RendererSupervisor({ config, settings: () => ({}), state: () => ({}), character: () => launchCharacter(config, lastCharacter(support)), link,
       captureDir: join(stack.dir, 'captures'), platform: 'windows', prefix: ['--offscreen'], onStatus: (s) => states.push(stateText(s)) });
-    const helper = new HelperSupervisor({ executable: HELPER, supportDir: support, clientVersion: 'e2e', onStatus: (s) => states.push(`helper ${stateText(s)}`) });
+    const helper = new HelperSupervisor({ executable: HELPER, supportDir: support, agentdStateDir: config.agentdStateDir, clientVersion: 'e2e', onStatus: (s) => states.push(`helper ${stateText(s)}`) });
     const switcher = stack.wireSwitch(link, renderer);
     try {
       await link.start();
