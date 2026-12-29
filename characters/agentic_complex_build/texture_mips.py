@@ -92,6 +92,8 @@ def strips(work, rows):
 
 def decode_level(fmt, data, width, height):
     """The (height, width, 4) texels of one level as pixels() gives them."""
+    # The library fills its tables once, not in several strips at a time.
+    if fmt.startswith('BC7_'):images.library()
     n, nb = CODECS[fmt][:2]; across, blocks = (width+n-1)//n, np.frombuffer(data, np.uint8).reshape(-1, nb); out = np.empty((-(-height//n)*n, across*n, 4), np.float32)
     def decode(k, end):out[k:end] = pixels(fmt, blocks[k//n*across:end//n*across]).reshape(-1, across, n, n, 4).swapaxes(1, 2).reshape(-1, across*n, 4)
     strips(decode, len(out)); return out[:height, :width]

@@ -47,6 +47,7 @@ class Look:
     without: frozenset = frozenset()
     # Shader property -> its value; None leaves the template's constants and state.
     values: dict | None = None
+    # Whether it blends by its own factors, not the template's.
     blended: bool = False
     # The alpha under which a pixel is dropped, for a program without the test; None drops none.
     clip: float | None = None
@@ -83,7 +84,7 @@ def fitting(source, graph, mesh):
 
 def record(source, name):
     """A package's own record of the game texture `name`, or None."""
-    return next((r for d in source['draws'] for r in d['resources'] if r['category'] == 'separate_images' and r.get('file')
+    return next((r for d in source['draws'] if not d['mesh'].startswith('outfit:') for r in d['resources'] if r['category'] == 'separate_images' and r.get('file')
                  and r.get('texture', {}).get('name') == name and r['texture'].get('mips')), None)
 
 
@@ -92,10 +93,10 @@ def look(source, graph, mesh, material, read_blob):
     known, name = table()['materials'], material.source_asset
     fits = fitting(source, graph, mesh)
     forward = [d for d in drawn(source, graph) if (d['mesh'], d['material']) in fits]
-    homes = sorted({d['mesh'] for d in forward if d['material'] == name}, key=lambda m: m != mesh)
+    homes = sorted(dict.fromkeys(d['mesh'] for d in forward if d['material'] == name), key=lambda m: m != mesh)
     changed = bool(material.floats or material.keywords)
     if homes and (not changed or name not in known):
-        return Look(homes[0], beside(source, homes[0], name), partial=changed or bool(material.unread))
+        return Look(homes[0], frozenset(m for m in beside(source, homes[0], name) if (homes[0], m) in fits), partial=changed or bool(material.unread))
     if name not in known:return None
     wanted = known[name]; shader = table()['shaders'][wanted['shader']]
     keywords = {k for k in wanted['keywords'] if material.keywords.get(k) is not False} | {k for k, on in material.keywords.items() if on}
@@ -116,13 +117,13 @@ def look(source, graph, mesh, material, read_blob):
     if best['material'] != name:
         for slot in template['textures']:
             if slot in material.textures or slot in textures:continue
-            found = record(source, wanted['textures'].get(slot))
+            found = record(source, own) if (own := wanted['textures'].get(slot)) else None
             if found is not None:
                 t = found['texture']
                 textures[slot] = outfit_compose.TextureBlob(read_blob(found), t['width'], t['height'], t['rd_format_name'], copy.deepcopy(t['mips']))
             elif slot in {r['names'][0] for r in best['resources'] if r['names']}:partial = True
     return Look(best['mesh'], beside(source, mesh, name) if (best['mesh'], best['material']) == (mesh, name) else frozenset({best['material']}),
-                frozenset(wanted['without']), values, blended,
+                frozenset(wanted['without']), values, blended and (values['_DstBlend'][0] != 0 or '_DstBlend' in material.floats),
                 values.get('_AlphaClipThreshold', [None])[0] if CLIP in keywords and CLIP not in held else None, textures, partial)
 
 
@@ -139,7 +140,7 @@ def constants(material, pass_name, values, size):
 def stated(state, look, pass_name):
     state = copy.deepcopy(state)
     if pass_name in CULLED:state['fields']['culling'] = look.values['_Cull'][0]
-    if look.blended and pass_name == 'ForwardLit' and look.values['_DstBlend'][0]:
+    if look.blended and pass_name == 'ForwardLit':
         state['blend']['rtBlend0'].update({k: look.values[p][0] for k, p in BLEND_FACTORS.items()})
     return state
 
@@ -152,11 +153,26 @@ def mask(blob, name, channel, threshold, put):
                 texture=dict(width=level['width'], height=level['height'], rd_format_name=blob.rd_format_name, mip_count=1, mips=[dict(level, offset=0)]))
 
 
+def cut(source, graph, mine, record):
+    """Drop the pixels the cutout record() masks from the draws `mine` accepts; False, with nothing changed, for none or where the
+    stencil test of one leaves the mask no bit."""
+    overrides, draws = graph['frame_inputs']['state_overrides'], {n: d for n, d in enumerate(source['draws']) if mine(d)}
+    rows = [*draws.values(), *(o for o in overrides if o['draw_index'] in draws)]
+    try:states = [testable(row['native_state']) for row in rows]
+    except ValueError:return False
+    if not draws:return False
+    holes = record()
+    for row, state in zip(rows, states):row['native_state'] = state
+    for d in draws.values():d['cutout'] = holes
+    return True
+
+
 def apply(source, graph, name, block, look, put, read_blob):
-    """Give the draws and shadow casters of mesh `name` that draw the indices `block` the constants, state and holes of `look`."""
-    if look.values is None:return
+    """Give the draws and shadow casters of mesh `name` that draw the indices `block` the constants, state and holes of `look`; whether
+    it got all of them."""
+    if look.values is None:return True
     def mine(d):return d['mesh'] == name and d['indices']['file'] == block
-    inputs, holes = graph['frame_inputs'], None
+    inputs, color = graph['frame_inputs'], None
     def fill(d, resources):
         for r in resources:
             if BLOCK not in r['names'] or not r.get('file'):continue
@@ -167,14 +183,10 @@ def apply(source, graph, name, block, look, put, read_blob):
         states = [o for o in inputs['state_overrides'] if o['draw_index'] == n]
         fill(d, d['resources']+[o['resource'] for o in inputs['overrides'] if o['draw_index'] == n])
         for row in [d, *states]:row['native_state'] = stated(row['native_state'], look, d['pass_name'])
-        if look.clip is None:continue
-        color = next((r for r in d['resources'] if '_BaseMap' in r['names'] and r.get('texture', {}).get('mips')), None)
-        if color is None:continue
-        if holes is None:
-            t = color['texture']
-            holes = mask(outfit_compose.TextureBlob(read_blob(color), t['width'], t['height'], t['rd_format_name'], t['mips']), name, 3, look.clip, put)
-        d['cutout'] = holes
-        for row in [d, *states]:row['native_state'] = testable(row['native_state'])
+        color = color or next((r for r in d['resources'] if '_BaseMap' in r['names'] and r.get('texture', {}).get('mips')), None)
     for p in graph['passes']:
         for e in p.get('geometry', []):
             if mine(e):fill(e, e['resources'])
+    if look.clip is None or color is None:return True
+    t = color['texture']
+    return cut(source, graph, mine, lambda: mask(outfit_compose.TextureBlob(read_blob(color), t['width'], t['height'], t['rd_format_name'], t['mips']), name, 3, look.clip, put))

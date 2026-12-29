@@ -6,6 +6,7 @@ A failure is ValueError('<reason code>:<detail>').
 from array import array
 import configparser
 from dataclasses import dataclass, field
+import math
 from pathlib import Path
 import re
 import struct
@@ -208,17 +209,21 @@ def visible(part, values):
 
 
 def read_material(path):
-    """(floats, keywords, unread) of a material .effres: `key=value` lines over the values of the game's material."""
-    kind, _, payload = read_effres(path)
-    if kind != KIND_MATERIAL:raise ValueError('unsupported_mod:eff_file:'+path.name)
+    """(floats, keywords, unread) of a material .effres: `key=value` lines over the values of the game's material. One that does not
+    read changes nothing of it."""
+    try:kind, _, payload = read_effres(path)
+    except ValueError:kind = None
+    if kind != KIND_MATERIAL:return {}, {}, [path.name]
     floats, keywords, unread = {}, {}, []
     for line in payload.decode('utf-8', 'replace').splitlines():
-        name, _, value = line.partition('=')
+        name, _, value = (text.strip() for text in line.partition('='))
         group, _, own = name.partition('.')
-        if group == 'keyword':keywords[own] = truth(value)
+        if group == 'keyword' and value:keywords[own] = truth(value)
         elif group == 'float':
-            try:floats[own] = float(value)
-            except ValueError:unread.append(name)
+            try:struct.pack('<f', number := float(value))
+            except (ValueError, OverflowError):number = math.nan
+            if math.isfinite(number):floats[own] = number
+            else:unread.append(name)
         elif name and group not in MATERIAL_READ:unread.append(name)
     return floats, keywords, unread
 

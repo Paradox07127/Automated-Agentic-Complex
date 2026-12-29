@@ -1,4 +1,5 @@
 """Import an EFMI mod, or an EFF format 3 one, into the package's overlay stage; none of the mod's shaders or scripts runs."""
+from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
 from copy import deepcopy
 from pathlib import Path
@@ -21,7 +22,6 @@ import package_format
 import vulkan_frame
 from . import eff_mod, efmi_geometry, efmi_mod, material_look, mesh_codec, mod_settings, outfit_cloth, outfit_compose, texture_dhash, texture_mips
 from .model_import import images
-from .model_import.cutout import testable
 from .package_copy import Entries, slug, unique
 
 # EFMI-Tools texture file names: `Components-<ids> t=<original texture hash> <format tag>.dds`.
@@ -119,10 +119,11 @@ def match_components(mod, source, palette, read_blob, values, components=None, s
     """(rows, mesh -> its drawn override, hidden meshes, component id -> mesh) of the mod's level-0 overrides."""
     components = mod.components if components is None else components
     meshes = [m['mesh'] for m in palette['meshes'] if not m['mesh'].startswith(('outfit:', 'stage:'))]
-    regions, crcs, counts = {}, {}, {}
+    regions, crcs, counts, blocks = {}, {}, {}, {}
     for d in source['draws']:
-        if d['mesh'] not in meshes or d['index_component_bytes'] != 2:continue
-        key = d['indices']['file']
+        if d['mesh'] not in meshes:continue
+        key = d['indices']['file']; blocks.setdefault(d['mesh'], {})[key] = d['index_count']
+        if d['index_component_bytes'] != 2:continue
         if key not in crcs:crcs[key] = '%08x' % efmi_geometry.crc32c(read_blob(d['indices']))
         if d['mesh'] not in regions.setdefault(crcs[key], []):regions[crcs[key]].append(d['mesh'])
         counts.setdefault(d['index_count'], set()).add(d['mesh'])
@@ -144,13 +145,20 @@ def match_components(mod, source, palette, read_blob, values, components=None, s
     for o in mod.overrides:
         if o.component is not None and o.index_count is not None:top[o.component] = max(top.get(o.component, 0), o.index_count)
     rows, drawn, hidden, by_component = [], {}, set(), {}
-    def skips(o):return any(e.key == 'handling' and e.value.strip().lower() == 'skip' and efmi_mod.active(e, values) for e in o.lines)
+    shared = Counter(o.hash for o in mod.overrides)
+    def meant(o, mesh):
+        """The index blocks of `mesh` the section is for: those of its hash or, without one, its index count; else all."""
+        own = blocks[mesh]
+        return {b for b in own if crcs.get(b) == o.hash} or {b for b, n in own.items() if n == o.index_count} or set(own)
     for o in mod.overrides:
         row = dict(section=o.section, component=o.component, hash=o.hash); rows.append(row)
-        # The game draws two submeshes of one index buffer apart: a section that hides one has a hash of neither, but its index count.
-        if o.hash not in regions and skips(o) and len(alone := counts.get(o.index_count, ())) == 1 and \
+        skips, reaches = efmi_mod.handled(mod, o, values)
+        # The game draws two submeshes of one index buffer apart: a section that hides one has the hash of the buffer, as the other's
+        # section, and its own index count. A lower level has a hash of its own and fewer indices.
+        if o.hash not in regions and skips and len(alone := counts.get(o.index_count, ())) == 1 and \
+                (shared[o.hash] > 1 or o.index_count >= top.get(o.component, 0)) and \
                 not any(e.key == 'run' or efmi_mod.is_draw(e.key, e.value) for e in o.lines):
-            row.update(mesh=min(alone), action='hidden'); hidden.add(row['mesh']); continue
+            row.update(mesh=min(alone), action='hidden', blocks=meant(o, min(alone))); hidden.add(row['mesh']); continue
         # A stale hash is level 0 only with a template region's index count, the largest of its component's sections.
         if o.hash not in regions and o.index_count is not None and (o.index_count not in counts or o.index_count < top.get(o.component, 0)):
             row['action'] = 'skipped_lod'; continue
@@ -175,20 +183,30 @@ def match_components(mod, source, palette, read_blob, values, components=None, s
         switch_only = streams_only and o.component in switched() and has_geometry(mod, component)
         if streams_only and not switch_only:raise ValueError('unsupported_geometry:stream_only:'+o.section)
         if component is not None and component.segments and not real:row['action'] = 'skipped_cpu_posed'; continue
-        reaches = any(e.key == 'run' or e.value.lower().startswith('ref commandlist') for e in o.lines)
-        if not real and not switch_only and not skips(o) and not reaches:row['action'] = 'ignored'; continue
+        if not real and not switch_only and not skips and not reaches:row['action'] = 'ignored'; continue
         found = mod_positions(mod, component) if real or switch_only else None
         equal = {m: sum(a == b for a, b in zip(found, points(m))) for m in candidates} if found and len(candidates) > 1 else {}
         mesh = choose(candidates, equal)
         if mesh is None:raise ValueError('unmapped_component:'+o.section)
-        row['mesh'] = mesh
+        row.update(mesh=mesh, blocks=meant(o, mesh))
         if o.component is not None:by_component.setdefault(o.component, mesh)
         if real:
             row.update(action='kept', geometry=geometry(found, points(mesh))); drawn.setdefault(mesh, o)
         else:
             row['action'] = 'hidden'; hidden.add(mesh)
             if switch_only:row['reason'] = 'switch_only'
-    return rows, drawn, hidden-set(drawn), by_component
+    cut = hidden_blocks(rows)
+    return rows, drawn, {m for m in hidden-set(drawn) if cut[m] == set(blocks[m])}, by_component
+
+
+def hidden_blocks(rows):
+    """Mesh -> its index blocks that a section hides and none draws."""
+    out = {}
+    for row in rows:
+        if row['action'] == 'hidden':out.setdefault(row['mesh'], set()).update(row['blocks'])
+    for row in rows:
+        if row['action'] == 'kept' and row['mesh'] in out:out[row['mesh']] -= row['blocks']
+    return out
 
 
 def program(source, mesh, family=False):
@@ -238,17 +256,17 @@ def pass_facts(source, mesh, table):
 
 
 def pass_segments(component, passes, plain):
-    """`component` whose segments also hold, as `<program>|ps-tN`, what each program's evaluation binds at the same draw call."""
+    """`component` whose segments also hold, as `<program>|<slot>`, what each program's evaluation binds at the same draw call."""
     calls = {p: {} for p in passes}
     for p, c in passes.items():
         for s in c.segments:calls[p].setdefault((s.first, s.count), []).append(s)
     seen, segments = {}, []
     for s in component.segments:
         n = seen[s.first, s.count] = seen.get((s.first, s.count), -1)+1
-        textures = {slot: c for slot, c in s.textures.items() if plain or not slot.startswith('ps-t')}
+        textures = {slot: c for slot, c in s.textures.items() if plain or not slot.startswith(('ps-t', 'rabbitfx:'))}
         for p, found in calls.items():
             if n < len(found.get((s.first, s.count), ())):
-                textures.update({p+'|'+slot: c for slot, c in found[s.first, s.count][n].textures.items() if slot.startswith('ps-t')})
+                textures.update({p+'|'+slot: c for slot, c in found[s.first, s.count][n].textures.items() if slot.startswith(('ps-t', 'rabbitfx:'))})
         segments.append(dataclasses.replace(s, textures=textures))
     return dataclasses.replace(component, segments=segments)
 
@@ -303,7 +321,7 @@ def evaluate(mod, source, by_component, hints, base, values=LOD0, table=None):
 
 
 def texture_targets(mod, drawn, hidden, by_component, components=None, groups=None):
-    """(file -> places, (file, mesh) -> slots, file -> original texture hash, warnings); a place is
+    """(file -> places, (file, mesh) and (file, place) -> slots, file -> original texture hash, warnings); a place is
     (mesh, None or (component, group)[, program])."""
     components = mod.components if components is None else components
     groups = groups or {}
@@ -315,8 +333,8 @@ def texture_targets(mod, drawn, hidden, by_component, components=None, groups=No
         # A cutout patch's or clipping custom shader's mask or an effect's map is its own resource, no texture of the template.
         if own in masks or own.startswith('rabbitfx:'):return
         place = (*place, program) if program else place
-        targets.setdefault(filename, set()).add(place); slots.setdefault((filename, place[0]), set()).add(slot)
-        if slot in RABBITFX_SLOTS:slots[filename, place[0]].add(RABBITFX_SLOTS[slot])
+        targets.setdefault(filename, set()).add(place)
+        for at in (place[0], place):slots.setdefault((filename, at), set()).update({slot, RABBITFX_SLOTS.get(slot, slot)})
     for c, mesh in shown.items():
         if c in groups:
             for g, bound in enumerate(groups[c]):
@@ -330,15 +348,16 @@ def texture_targets(mod, drawn, hidden, by_component, components=None, groups=No
     for h, filename in mod.textures:
         hashes.setdefault(filename, h)
         if semantic := SEMANTIC_NAME.search(resources.get(filename, '')) or SEMANTIC_NAME.search(Path(filename).stem):
-            for p in targets.get(filename, ()):slots.setdefault((filename, p[0]), set()).add(semantic.group(1).lower()+'map')
+            for at in {a for p in targets.get(filename, ()) for a in (p[0], p)}:slots.setdefault((filename, at), set()).add(semantic.group(1).lower()+'map')
     by_hash = {}
     for o in mod.overrides:
         if o.component in shown:by_hash.setdefault(o.hash, shown[o.component])
-    for _, filename in mod.external_textures:
+    for key, filename in mod.external_textures:
         name = EXTERNAL_NAME.fullmatch(Path(filename).name)
-        if filename in targets or not name or name.group(1).lower() not in by_hash:continue
+        # What RabbitFX is handed and does not use is bound nowhere.
+        if key.startswith('resource\\rabbitfx\\') or filename in targets or not name or name.group(1).lower() not in by_hash:continue
         mesh = by_hash[name.group(1).lower()]
-        targets[filename] = {(mesh, None)}; slots[filename, mesh] = {name.group(2).lower()+'map'}
+        targets[filename] = {(mesh, None)}; slots[filename, mesh] = slots[filename, (mesh, None)] = {name.group(2).lower()+'map'}
     warnings += ['external_namespace:'+f for key, f in mod.external_textures if f not in targets and key not in efmi_mod.RABBITFX_MAPS]
     warnings += ['texture_unbound:'+f for f in dict.fromkeys(f for _, f in mod.textures) if f not in targets]
     for filename in targets:
@@ -393,7 +412,7 @@ def filtered(dhashes, key):
 
 def learn_textures(mod, source, read_blob, targets, slots, hashes):
     """(changed file -> TextureBlob, unchanged file -> {mesh: resource}, hash or slot_key -> resources,
-    mesh -> {(material, resource): hash})."""
+    mesh -> {(material, resource): hash}, the files that do not read)."""
     refs = {(d['mesh'], d['material'], r['names'][0]): r for d in source['draws'] for r in d['resources']
             if r['category'] == 'separate_images' and r.get('file') and r.get('texture', {}).get('rd_format_name')}
     level0 = {}
@@ -401,10 +420,12 @@ def learn_textures(mod, source, read_blob, targets, slots, hashes):
         if r['file'] not in level0:
             m = r['texture']['mips'][0]; level0[r['file']] = read_blob(r)[m['offset']:m['offset']+m['size']]
         return level0[r['file']]
-    blobs, unchanged, known, claimed = {}, {}, {}, {}
+    blobs, unchanged, known, claimed, unread = {}, {}, {}, {}, []
     for filename in sorted(targets):
         if not targets[filename]:continue
-        blob = efmi_mod.read_dds(mod.files[filename], mod.color_spaces.get(filename)); m0 = blob.mips[0]; data = blob.data[m0['offset']:m0['offset']+m0['size']]
+        try:blob = efmi_mod.read_dds(mod.files[filename], mod.color_spaces.get(filename))
+        except ValueError:unread.append(filename); continue
+        m0 = blob.mips[0]; data = blob.data[m0['offset']:m0['offset']+m0['size']]
         meshes = sorted({p[0] for p in targets[filename]})
         for mesh in meshes:
             same = [(m, n) for n, materials in material_variants(source, mesh).items() for m, t in materials.items()
@@ -415,14 +436,14 @@ def learn_textures(mod, source, read_blob, targets, slots, hashes):
             for k in [hashes.get(filename), *(slot_key(source, mesh, s) for s in slots.get((filename, mesh), ()))]:
                 if k is not None:known.setdefault(k, set()).update(n for _, n in same)
         if set(unchanged.get(filename, {})) != set(meshes):blobs[filename] = blob
-    return blobs, unchanged, known, claimed
+    return blobs, unchanged, known, claimed, unread
 
 
 def match_textures(mod, source, read_blob, drawn, hidden, by_component, hints, filled, components=None, groups=None, programs=None):
     """(rows, place -> {(material, resource name): TextureBlob}, warnings) for every texture file the mod binds."""
     targets, slots, hashes, warnings = texture_targets(mod, drawn, hidden, by_component, components, groups)
-    unsupported = {f: targets.pop(f) for f in sorted(targets) if (efmi_mod.dds_header(mod.files[f]) or (None,))[0] is None}
-    blobs, unchanged, known, claimed = learn_textures(mod, source, read_blob, targets, slots, hashes)
+    blobs, unchanged, known, claimed, broken = learn_textures(mod, source, read_blob, targets, slots, hashes)
+    unsupported = {f: targets.pop(f) for f in broken}
     variants = {}
     def kinds(mesh, program=None):
         if (mesh, program) not in variants:
@@ -431,14 +452,14 @@ def match_textures(mod, source, read_blob, drawn, hidden, by_component, hints, f
         return variants[mesh, program]
     def own_of(place, blob):
         return {n: materials[fitting(materials, blob)[0]] for n, materials in kinds(*place[::2]).items()}
-    def programmed(filename, place):
-        return {n for s in slots.get((filename, place[0]), ()) for program, _, own in [s.rpartition('|')] if program == place[2]
+    def programmed(bound, place):
+        return {n for s in bound for program, _, own in [s.rpartition('|')] if program == place[2]
                 for n in (programs[program]['ps_t'].get(own[4:]), *ROLE_RESOURCES.get(RABBITFX_SLOTS.get(own), ()))} & set(kinds(*place[::2]))
     roles = {}
-    for (filename, mesh), bound in slots.items():
-        for p in targets.get(filename, ()):
-            for n in {n for s in bound for program, _, own in [s.rpartition('|')] if p[0] == mesh and (program,) == (p[2:] or ('',))
-                      for n in ROLE_RESOURCES.get(RABBITFX_SLOTS.get(own), ())}:roles.setdefault(p, {}).setdefault(n, set()).add(filename)
+    for filename, places in targets.items():
+        for p in places:
+            for s in slots[filename, p]:
+                for n in ROLE_RESOURCES.get(RABBITFX_SLOTS.get(s.rpartition('|')[2]), ()):roles.setdefault(p, {}).setdefault(n, set()).add(filename)
     def shadowed(filename, place):
         """The resources a shader of RabbitFX reads from another file of this place, whatever else binds them."""
         return {n for n, files in roles.get(place, {}).items() if filename not in files}
@@ -456,10 +477,11 @@ def match_textures(mod, source, read_blob, drawn, hidden, by_component, hints, f
             elif match := TEXTURE_HASH.search(Path(filename).name):found.add(match.group(1).lower())
         if found and mesh not in template_hashes:template_hashes[mesh] = texture_hashes(source, mesh, read_blob)
         return named | {n for h in found for n in template_hashes[mesh].get(h, ())}
-    def candidates(filename, mesh, own, blob):
+    def candidates(filename, place, own, blob):
         """(resources, whether this mod's tables or the hints name them rather than the shape rule)."""
+        mesh = place[0]
         if named := hashed(filename, mesh) & set(own):return named, True
-        h = hashes.get(filename); keys = [slot_key(source, mesh, s) for s in slots.get((filename, mesh), ())]
+        h = hashes.get(filename); keys = [slot_key(source, mesh, s) for s in slots[filename, place]]
         seen = set().union(*(known.get(k, set()) for k in [h, *keys] if k is not None)) & set(own)
         if seen:return seen, True
         family = hint_name(program(source, mesh, family=True))
@@ -469,6 +491,8 @@ def match_textures(mod, source, read_blob, drawn, hidden, by_component, hints, f
                  for s in bound if s.startswith('ps-t')}
         held = {hint(p, s) for p, s in keys if not s.startswith('ps-t') or not any(r == hint(p, s) and n < int(s[4:]) for n, r in lower)}
         if hinted := (held | {n for _, s in keys for n in ROLE_RESOURCES.get(s, ())}) & set(own):return hinted, True
+        # Next the role the file has elsewhere on the mesh.
+        if told := {n for s in slots[filename, mesh] for n in ROLE_RESOURCES.get(s, ())} & set(own):return told, True
         fits = {n for n, t in own.items() if t['rd_format_name'] == blob.rd_format_name and shaped(blob, t)}
         if keys and program_hints(source, mesh, hints):
             guessed.add(filename)
@@ -488,7 +512,7 @@ def match_textures(mod, source, read_blob, drawn, hidden, by_component, hints, f
         if bound and all(s.startswith('filter:') for s in bound):return not hashed(filename, mesh)
         def dead(s):
             program, _, own = s.rpartition('|')
-            if program:return not programmed(filename, (mesh, None, program))
+            if program:return not programmed(bound, (mesh, None, program))
             if s.startswith(('hash:', 'filter:')):return True
             if s.startswith('ps-t'):return s not in table and slot_key(source, mesh, s) not in known and int(s[4:]) >= efmi_mod.TEMPLATE_REGISTERS
             return s in ROLE_RESOURCES and not set(ROLE_RESOURCES[s]) & set(kinds(mesh)) and s not in named and slot_key(source, mesh, s) not in known
@@ -503,7 +527,7 @@ def match_textures(mod, source, read_blob, drawn, hidden, by_component, hints, f
             places = [p for p in places if hashed(filename, p[0]) or
                       any('ps-t' in s for s in slots.get((filename, p[0]), ()))]
         places = [p for p in places if p[0] not in unchanged.get(filename, {})]
-        dead = [p for p in places if len(p) > 2 and not programmed(filename, p)]
+        dead = [p for p in places if len(p) > 2 and not programmed(slots[filename, p], p)]
         places = [p for p in places if p not in dead]
         meshes = sorted({p[0] for p in places})
         row = dict(file=filename, meshes=meshes, resource=None); rows.append(row)
@@ -514,10 +538,10 @@ def match_textures(mod, source, read_blob, drawn, hidden, by_component, hints, f
         blob = blobs[filename]
         own = {p: own_of(p, blob) for p in places}
         if all(unread(filename, m) for m in meshes):warnings.append('texture_unbound:'+filename); continue
-        found = [(programmed(filename, p), True) if len(p) > 2 else candidates(filename, p[0], own[p], blob) for p in places]
+        found = [(programmed(slots[filename, p], p), True) if len(p) > 2 else candidates(filename, p, own[p], blob) for p in places]
         found = [(p, c-shadowed(filename, p), named) for p, (c, named) in zip(places, found) if not c or c-shadowed(filename, p)]
         if not found:warnings.append('texture_unbound:'+filename); continue
-        places, fits = [p for p, _, _ in found], [c for _, c, _ in found]
+        places, fits = [p for p, _, _ in found], [c for _, c, _ in found]; row['meshes'] = sorted({p[0] for p in places})
         rank = 1 if all(named for _, _, named in found) else 2 if all(any(sized(blob, own[p][n]) for n in c) for p, c in zip(places, fits)) else 3
         first = min((int(s[4:]) for m in meshes for s in slots.get((filename, m), ()) if s.startswith('ps-t')), default=0) if rank == 1 else 0
         placing.append((rank, first, i, row, places, blob, own, fits))
@@ -530,9 +554,11 @@ def match_textures(mod, source, read_blob, drawn, hidden, by_component, hints, f
         apart = {}
         left = [{n for n in c if free(p, n, blob)} for p, c in zip(places, fits)]
         names = set.intersection(*left)
-        if not names and any(len(p) > 2 for p in places) and all(len(r) == 1 for p, r in zip(places, left) if len(p) > 2):
-            apart = {p: next(iter(r)) for p, r in zip(places, left) if len(p) > 2}
-            shared = [r for p, r in zip(places, left) if len(p) == 2]
+        # A place read by its program or by a role of RabbitFX takes its own resource, whatever the file is elsewhere.
+        told = [len(p) > 2 or not slots[filename, p].isdisjoint(RABBITFX_SLOTS) for p in places]
+        if not names and any(told) and all(len(r) == 1 for r, t in zip(left, told) if t):
+            apart = {p: next(iter(r)) for p, r, t in zip(places, left, told) if t}
+            shared = [r for r, t in zip(left, told) if not t]
             names = set.intersection(*shared) if shared else {max(sorted(set(apart.values())), key=list(apart.values()).count)}
         lost = any(c and not rest for c, rest in zip(fits, left))
         if not names and rank == 1 and all(c and not rest for c, rest in zip(fits, left)):
@@ -629,13 +655,19 @@ def has_geometry(mod, component):
 
 
 def hung(mod, copy, name, components, bones):
-    """`mod` with the bones its compute shader makes hung in the rig and the cloth document, when they are panels that can swing."""
-    made = efmi_geometry.made_bones(mod); file = Path(outfit_cloth.FILE).name
-    if not made or not components or not pack_rows.listed(copy.pack, 'interaction', file) or not (meshes := efmi_geometry.own_meshes(mod)):return mod
-    component = next(iter(components.values())); node = {n['source_id']: n['index'] for n in copy.rig['nodes'] if n.get('source_id') is not None}
-    bone = efmi_geometry.component_bones(SimpleNamespace(elements={}, mesh=None), mod, component, copy.palette, local_bones(mod, component.id, bones))
+    """`mod` with those bones its compute shader makes that are panels that can swing hung in the rig and the cloth document."""
+    used = {cid: set(np.unique(ids[weights > 0]).tolist()) for cid, (_, ids, weights) in mod.worn.items()}
+    made = efmi_geometry.made_bones(mod, [*set().union(*used.values())])
+    if not made or not pack_rows.listed(copy.pack, 'interaction', Path(outfit_cloth.FILE).name):return mod
+    node = {n['source_id']: n['index'] for n in copy.rig['nodes'] if n.get('source_id') is not None}
+    def body(g, bone):
+        cid = next(c for c, ids in used.items() if g in ids and bone in ids)
+        return efmi_geometry.component_bones(SimpleNamespace(elements={}, mesh=None), mod, components[cid], copy.palette, local_bones(mod, cid, bones))(bone)['source_transform_id']
+    found = outfit_cloth.panels([*mod.worn.values()], made)
+    bodies = {g: body(g, p.body) for g, p in found.items() if p.body is not None}
+    if not bodies or not node.keys() >= set(bodies.values()):return mod
     binds = {node[b['source_transform_id']]: np.array(b['bindpose_row_major'], float).reshape(4, 4) for m in copy.palette['meshes'] for b in m['bones'] if b['source_transform_id'] in node}
-    found = {g: dataclasses.replace(p, body=node[bone(p.body)['source_transform_id']]) for g, p in outfit_cloth.panels(meshes, made).items()}
+    found = {g: dataclasses.replace(p, body=node[bodies[g]]) if g in bodies else p for g, p in found.items()}
     at = {n['path']: n['index'] for n in copy.rig['nodes']}; slots = {s: at[p] for s, p in read_json(copy.root/'animation/humanoid.json')['bones'].items()}
     document = read_json(copy.root/outfit_cloth.FILE); stand_ins = outfit_cloth.hang(found, name, copy.rig, slots, binds, document)
     if not stand_ins:return mod
@@ -733,37 +765,33 @@ def bind_programs(source, graph, clone, textures, put):
             for schedule in graph['passes']:schedule.get('texture_bindings', {}).pop(f"draw:{n}:separate_images:{r['set']}:{r['binding']}", None)
 
 
-def cut_draws(source, graph, mesh, block, blob, channel, threshold, put):
-    """Drop the pixels of the draws of `block` whose `channel` of the texture is under the threshold."""
-    record = material_look.mask(blob, mesh, channel, threshold, put)
-    for n, d in enumerate(source['draws']):
-        if d['mesh'] != mesh or d['indices']['file'] != block:continue
-        d['cutout'] = record
-        for row in [d, *(o for o in graph['frame_inputs']['state_overrides'] if o['draw_index'] == n)]:row['native_state'] = testable(row['native_state'])
-
-
-def glow_draws(source, graph, mesh, block, blob, scale, put):
-    """Light the draws of `block` with the texture's colour times its alpha and `scale`: in place of the colour of an opaque draw, over that of a
-    blended one, whose own part of what it left there is not known."""
+def glow_draws(source, graph, mesh, mine, blob, scale, put):
+    """Light the draws of `mesh` that `mine` accepts with the texture's colour times its alpha and `scale`: in place of the colour of an opaque draw, over that of a
+    blended one, whose own part of what it left there is not known. False for no such draw."""
+    draws = [(n, d) for n, d in enumerate(source['draws']) if d['pass_name'] == 'ForwardLit' and mine(d)]
+    if not draws:return False
     record = dict(**put(blob.data, outfit_compose.entries(mesh)+'.glow.tex'), scale=scale,
                   texture=dict(width=blob.width, height=blob.height, rd_format_name=blob.rd_format_name, mip_count=len(blob.mips), mips=deepcopy(blob.mips)))
-    for n, d in enumerate(source['draws']):
-        if d['mesh'] != mesh or d['indices']['file'] != block or d['pass_name'] != 'ForwardLit':continue
+    for n, d in draws:
         state = next((o['native_state'] for o in graph['frame_inputs']['state_overrides'] if o['draw_index'] == n), d['native_state'])
         d['glow'] = dict(record, replaces=state['blend']['rtBlend0']['destBlend'] == 0)
+    return True
 
 
-def draw_effects(source, graph, parts, texture, put):
-    """Cut out and light the (mesh, block, slot -> file) `parts` as RabbitFX does; the files drawn: not one in a format without a reader."""
+def draw_effects(source, graph, parts, texture, put, program_of=lambda d: ''):
+    """Cut out and light the (mesh, block, slot -> file) `parts` as RabbitFX does; the files drawn: not one in a format without a reader.
+    program_of(draw): the program whose `<program>|<slot>` files the draw takes, '' for the plain slots."""
     drawn = set()
     for mesh, block, files in parts:
         for slot, f in files.items():
-            if not slot.startswith('rabbitfx:'):continue
+            program, _, own = slot.rpartition('|')
+            if not own.startswith('rabbitfx:'):continue
+            def mine(d):return d['mesh'] == mesh and d['indices']['file'] == block and program_of(d) == program
             try:blob = texture(f)
             except ValueError:continue
-            if slot == efmi_mod.CUTOUT_SLOT:cut_draws(source, graph, mesh, block, blob, 3, 1., put)
-            else:glow_draws(source, graph, mesh, block, blob, float(slot[len(efmi_mod.GLOW_SLOT):]), put)
-            drawn.add(f)
+            if own == efmi_mod.CUTOUT_SLOT:done = material_look.cut(source, graph, mine, lambda: material_look.mask(blob, mesh, 3, 1., put))
+            else:done = glow_draws(source, graph, mesh, mine, blob, float(own[len(efmi_mod.GLOW_SLOT):]), put)
+            if done:drawn.add(f)
     return drawn
 
 
@@ -781,23 +809,28 @@ def mark_discarding(source, code):
     code(program): its SPIR-V, None for one not known."""
     for d in source['draws']:
         if 'cutout' not in d:continue
-        spirv = code(next(s['program'] for s in d['stages'] if s['stage'] == 1))
+        spirv = code(next((s.get('program') for s in d['stages'] if s['stage'] == 1), None))
         if spirv is None or discards(spirv):d['cutout'] = dict(d['cutout'], marked=True)
 
 
-def variant_blocks(source, graph, mesh, new, resource, block):
-    """The index blocks of clone `new` of `mesh` where a variant takes the place of the mod's own texture, None for every one: a pass of theirs that kept the
-    template's takes the mod's too, for a variant has to fit every slot it covers."""
+def variant_blocks(source, graph, mesh, new, resource, block, read_blob, default, variant):
+    """The index blocks of clone `new` of `mesh` where the texture `variant` takes the place of the mod's `default`, None for every one: a pass of theirs that
+    kept the template's takes the mod's too, for a variant has to fit every slot it covers."""
+    level = default.mips[0]; pixels = default.data[level['offset']:level['offset']+level['size']]
     template = {(d['material'], r.get('file')) for d in source['draws'] if d['mesh'] == mesh for r in d['resources'] if resource in r['names']}
     rows = [(n, d, r) for n, d in enumerate(source['draws']) if d['mesh'] == new and block in (None, d['indices']['file'])
             for r in d['resources'] if resource in r['names'] and r.get('file')]
     own = {}
     for _, d, r in rows:
         if (d['material'], r['file']) not in template:own.setdefault(d['indices']['file'], r)
+    # Another block may hold another texture of the mod.
+    same = {f for f in {r['file'] for _, _, r in rows} if read_blob(dict(file=f))[:len(pixels)] == pixels}
+    own = {d['indices']['file']: r for _, d, r in reversed(rows) if r['file'] in same} or own
     def size(r):return [r['texture'].get(k) for k in ('rd_format_name', 'width', 'height', 'mip_count')]
     for n, d, r in rows:
         given = own.get(d['indices']['file'])
-        if given is None or (d['material'], r['file']) not in template or size(r) == size(given):continue
+        if given is None or r['file'] in same or (d['material'], r['file']) not in template or size(r) == size(given) or \
+                size(given)[:3] != [variant.rd_format_name, variant.width, variant.height]:continue
         r.update(file=given['file'], texture=deepcopy(given['texture']))
         for schedule in graph['passes']:schedule.get('texture_bindings', {}).pop(f"draw:{n}:separate_images:{r['set']}:{r['binding']}", None)
     return [block] if block is not None or len(own) in (0, len({d['indices']['file'] for _, d, _ in rows})) else sorted(own)
@@ -948,7 +981,7 @@ def eff_geometry(mesh, meshes, source, palette, read_blob, rig_ids, bones):
     def bone(g):
         k, b = divmod(g, EFF_BONE_STRIDE)
         name, m = meshes[k]
-        if b >= len(m.bone_hashes):raise ValueError(f'unsupported_geometry:bone_unresolved:{name}:{b}')
+        if b >= min(len(m.bone_hashes), len(m.bindposes)):raise ValueError(f'unsupported_geometry:bone_unresolved:{name}:{b}')
         h = m.bone_hashes[b]
         if h not in bones:raise ValueError(f'unsupported_geometry:unknown_bone:{h}')
         sid, path = bones[h]
@@ -978,13 +1011,13 @@ def compose_eff(mod, copy, name):
         found = [(p, eff_mod.read_mesh(p.mesh)) for p in parts]
         if any(m.shape_count for _, m in found):warnings.append('shapekey_ignored')
         result = eff_geometry(r.target_asset, [(p.name, m) for p, m in found], source, palette, read_blob, copy.rig_ids, bones)
-        groups = []
+        groups, looks[r.target_asset] = [], []
         for (p, _), g in zip(found, result.replacement.groups):
             look = material_look.look(source, copy.graph, r.target_asset, p.material, read_blob) if p.material else None
             partial = p.material and (look is None or look.partial)
             if partial:warnings.append('eff_material_other:'+p.name)
             look = look or material_look.Look(r.target_asset, material_look.in_slot(source, r.target_asset, p.slot))
-            looks.setdefault(r.target_asset, []).append(look)
+            looks[r.target_asset].append((p.name, look))
             bound = {(m, slot): blob for m in look.materials for slot, blob in (look.textures or {}).items()}
             variants = material_variants(source, look.mesh)
             for slot, t in (p.material.textures if p.material else {}).items():
@@ -994,9 +1027,13 @@ def compose_eff(mod, copy, name):
                     if not partial:warnings.append('texture_unbound:'+file)
                     continue
                 placed.add(file)
+                # The part's material has the map's feature off, and the borrowed program has it.
+                if slot in (look.textures or {}):continue
+                try:blob = texture(t)
+                except ValueError:warnings.append('texture_unsupported:'+file); continue
                 for m in held:
-                    bound[m, slot] = texture(t)
-                    if len(texture(t).mips) == 1 and held[m]['mip_count'] > 1:short[t.linear].setdefault((file, held[m]['mip_count']), []).append((bound, (m, slot)))
+                    bound[m, slot] = blob
+                    if len(blob.mips) == 1 and held[m]['mip_count'] > 1:short[t.linear].setdefault((file, held[m]['mip_count']), []).append((bound, (m, slot)))
             groups.append(dataclasses.replace(g, textures=bound, condition=conditions[p.name], materials=look.materials, without=look.without,
                                               draws=None if look.mesh == r.target_asset else look.mesh, casts='ShadowCaster' not in look.without))
         results[r.target_asset] = dataclasses.replace(result.replacement, groups=groups)
@@ -1009,8 +1046,8 @@ def compose_eff(mod, copy, name):
     clones = [outfit_compose.clone_mesh(source, copy.graph, palette, pack, copy.put, read_blob, mesh, [results[mesh]], appearance['id'])
               for mesh in meshes if mesh in results]
     for c in clones:
-        for look, block in zip(looks[c['mesh']], c['blocks'][0]):
-            material_look.apply(source, copy.graph, c['new_mesh'], block, look, copy.put, read_blob)
+        for (part, look), block in zip(looks[c['mesh']], c['blocks'][0]):
+            if not material_look.apply(source, copy.graph, c['new_mesh'], block, look, copy.put, read_blob):warnings.append('eff_material_other:'+part)
     table = mod_settings.entry(plan, [s for c in clones for s in c['segments']], [])
     if table['settings']:write_settings(copy, appearance, table)
     warnings += [w for w in plan.warnings if w.split(':', 1)[0] in mod_settings.REPORTED]
@@ -1034,11 +1071,11 @@ def write_package(package, copy, appearance, cloned, hidden, warnings, progress)
             if m.get('appearances') is None:m['appearances'] = others
         elif others[0] in (m.get('appearances') or ()):m['appearances'] = m['appearances']+[appearance['id']]
     progress('compose', 1); progress('write', 0)
-    frame_ref = copy.entry.get(package_format.VULKAN[0])
+    frame_ref, programs = copy.entry.get(package_format.VULKAN[0]), {}
     if frame_ref:
         _, t = package_format.read_table((copy.root/frame_ref['file']).read_bytes())
         programs = {n.rsplit('/', 1)[1][:-4]: n for b in t['blobs'] if (n := package_format.text(t['strings'], b['file'])).endswith('.spv')}
-        mark_discarding(copy.source, lambda program: (copy.root/programs[program]).read_bytes() if program in programs else None)
+    mark_discarding(copy.source, lambda program: (copy.root/programs[program]).read_bytes() if program in programs else None)
     for name, document in ((copy.source_name, copy.source), (copy.graph_name, copy.graph), (copy.palette_name, palette), (copy.pack_name, pack)):
         copy.write(name, document)
     if frame_ref:
@@ -1089,7 +1126,9 @@ def import_outfit(package, mod_dir, name=None, progress=None):
         if row.get('reason') == 'switch_only' and row['component'] in added:
             components[row['component']] = dataclasses.replace(components[row['component']], segments=added.pop(row['component']))
             row['action'] = 'kept'; hidden.discard(row['mesh'])
+    cut_blocks = {m: b for m, b in hidden_blocks(rows).items() if b and m not in hidden}
     appearance = new_appearance(pack, name or mod.name or mod.root.name, 'efmi', mod.name, mod.root.name)
+    if 'compute' in mod.custom_shaders.values():mod.worn = efmi_geometry.own_meshes(mod, {cid: components[cid] for cid in shown if cid in components})
     mod = hung(mod, copy, appearance['id'], components, bones)
     results = geometries(mod, rows, components, source, palette, read_blob, rig_ids, bones)
     geometry_warnings = [r.warnings for r in results.values() if r is not None]
@@ -1158,7 +1197,7 @@ def import_outfit(package, mod_dir, name=None, progress=None):
         out, files = {}, {}
         def placed(filename):return filename in row_of and mesh in row_of[filename]['meshes']
         for slot, filename in results[c].group_textures[k].items():
-            if slot.startswith('rabbitfx:'):continue
+            if 'rabbitfx:' in slot:continue
             if resource := resource_of(filename, mesh):
                 if placed(filename):out[resource] = texture(filename); files[resource] = filename
                 continue
@@ -1202,9 +1241,10 @@ def import_outfit(package, mod_dir, name=None, progress=None):
         found = mod_settings.block_runs(mod, components[cid], int(first_index) if first_index.isdigit() else 0,
                                         [d for d in source['draws'] if d['mesh'] == mesh], read_blob, spans, plan.warn)
         if found is not None:template_runs[cid] = found; cloned.add(mesh)
-    if not cloned and not hidden:raise ValueError('unsupported_mod:nothing_to_import')
+    if not cloned and not hidden and not cut_blocks:raise ValueError('unsupported_mod:nothing_to_import')
     if not cloned and not any(r.get('geometry') in ('subset_of_original', 'modified') for r in rows):
-        raise ValueError('nothing_to_import:只隐藏了组件 '+', '.join(sorted(hidden))+'，贴图都没套上')
+        raise ValueError('nothing_to_import:只隐藏了组件 '+', '.join(sorted(hidden | cut_blocks.keys()))+'，贴图都没套上')
+    cloned |= cut_blocks.keys()
     clones, group_blocks, approximated = [], {}, []
     for mesh in [m['mesh'] for m in palette['meshes'] if m['mesh'] in cloned]:
         textures = assigned.get((mesh, None), {})
@@ -1227,7 +1267,8 @@ def import_outfit(package, mod_dir, name=None, progress=None):
                 groups.append(dataclasses.replace(g, textures=bound, condition=layouts[c][k][0], runs=layouts[c][k][1],
                                                   draws=other if state == 'blend' else None))
             replacements.append(dataclasses.replace(r.replacement, groups=groups))
-        clones.append(outfit_compose.clone_mesh(source, graph, palette, pack, put, read_blob, mesh, replacements, appearance['id'], textures))
+        clones.append(outfit_compose.clone_mesh(source, graph, palette, pack, put, read_blob, mesh, replacements, appearance['id'], textures,
+                                                cut_blocks.get(mesh, frozenset())))
         group_of = {block: (c, k) for c, blocks in zip(owners, clones[-1]['blocks']) for k, block in enumerate(blocks)}
         group_blocks.update({(c, k): block for c, blocks in zip(owners, clones[-1]['blocks']) for k, block in enumerate(blocks)})
         def by_program(d):
@@ -1239,13 +1280,23 @@ def import_outfit(package, mod_dir, name=None, progress=None):
     def clone_of(c):return 'outfit:'+appearance['id']+'/'+results[c].replacement.mesh
     def cut_out(c, k, block, slot, channel, threshold):
         if not (mask := next((f for s, f in results[c].group_textures[k].items() if s.rpartition('|')[2] == slot), None)):return False
-        cut_draws(source, graph, clone_of(c), block, texture(mask), channel, threshold, put)
-        return True
+        try:blob = texture(mask)
+        except ValueError:return False
+        return material_look.cut(source, graph, lambda d: d['mesh'] == clone_of(c) and d['indices']['file'] == block, lambda: material_look.mask(blob, clone_of(c), channel, threshold, put))
     cut = set()
     for patch, (register, *mask) in mod.cutouts.items():
         for (c, k), block in group_blocks.items():
             if cut_out(c, k, block, f'ps-t{register}', *mask):cut.add(patch)
-    effects = draw_effects(source, graph, [(clone_of(c), block, results[c].group_textures[k]) for (c, k), block in group_blocks.items()], texture, put)
+    @functools.cache
+    def own_programs(mesh):
+        """(the programs of the template mesh's draws, that of its lit one)."""
+        found = [(d['pass_name'], pass_program(programs, d)) for d in source['draws'] if d['mesh'] == mesh]
+        return {p for _, p in found}, next((p for name, p in found if name == 'ForwardLit'), None)
+    def program_of(d):
+        found, lit = own_programs(d['mesh'].split('/', 1)[1]); program = pass_program(programs, d)
+        # A draw lent by another mesh stands for the lit one.
+        return (program if program in found else lit) or ''
+    effects = draw_effects(source, graph, [(clone_of(c), block, results[c].group_textures[k]) for (c, k), block in group_blocks.items()], texture, put, program_of)
     for (c, k), block in group_blocks.items():
         if mod.shader_states.get(name := results[c].group_states[k]) == 'clip':
             register, *mask = mod.clip_masks.get(name, (None,))
@@ -1280,7 +1331,9 @@ def import_outfit(package, mod_dir, name=None, progress=None):
         found = [None] if part is None else [group_blocks[part[0], k] for k, layout in enumerate(layouts[part[0]])
                                              if layout[0] is None and part[1] & set(layout[2])]
         if mesh in program_meshes and any(mixed_files(source, mesh, new, resource, b) for b in found):plan.warn('variant_unplaced:'+filename); continue
-        items += [(sid, value, new, resource, filename, b) for f in found for b in variant_blocks(source, graph, mesh, new, resource, f)]
+        try:blob = texture(filename)
+        except ValueError:plan.warn('variant_unplaced:'+filename); continue
+        items += [(sid, value, new, resource, filename, b) for f in found for b in variant_blocks(source, graph, mesh, new, resource, f, read_blob, texture(default_file), blob)]
     order = {s.id: i for i, s in enumerate(plan.settings)}
     variants, variant_textures = mod_settings.place_variants(appearance['id'], source, sorted(items, key=lambda i: order[i[0]]),
                                                              texture, put, plan.warn)

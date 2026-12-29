@@ -273,7 +273,7 @@ def match(parts, template_words):
     """The template vertex with the same POSITION and UV0 of each mod vertex, or -1; of several, such as the two sides of a
     double-sided shell, the one with the mod's packed normal bits."""
     uvs = parts.elements.get('TEXCOORD0', (None,))[0]
-    if uvs is None or parts.template_uvs is None:return [-1]*parts.vertex_count
+    if uvs is None or parts.template_uvs is None:return [*range(parts.vertex_count)] if parts.unmodified else [-1]*parts.vertex_count
     uvs, p, tu = uvs.tolist(), parts.template_positions.tolist(), parts.template_uvs.tolist()
     table = {}
     for i, key in enumerate(zip(p[0::3], p[1::3], p[2::3])):table.setdefault(key, []).append(i)
@@ -289,57 +289,66 @@ def match(parts, template_words):
     return out
 
 
-def made_bones(mod):
-    """The merged-skeleton ids no component has, which a compute shader of the mod makes."""
+def made_bones(mod, ids):
+    """Those of the merged-skeleton `ids` that no component has, which a compute shader of the mod makes."""
     if not mod.merged_skeleton or mod.bones_count is None or 'compute' not in mod.custom_shaders.values():return set()
-    return set(range(mod.bones_count)).difference(*(range(o, o+c) for o, c in mod.skeleton.values() if o is not None and c is not None))
+    own = [(o, o+c) for o, c in mod.skeleton.values() if o is not None and c is not None]
+    return {g for g in np.unique(ids).tolist() if g < mod.bones_count and not any(a <= g < b for a, b in own)}
 
 
 def skinned_vertices(elements):
     """(positions, bone ids, weights summing to 1), a row a vertex; None for ids of a mesh's own bones."""
     ids, fmt = elements.get('BLENDINDICES0', (None, None))
-    if ids is None or fmt == 'R8G8B8A8_UINT' or 'BLENDWEIGHTS0' not in elements:return None
-    points = elements['POSITION0'][0].reshape(-1, 3); n = min(len(points), len(ids)//4, len(elements['BLENDWEIGHTS0'][0])//4)
-    weights = mesh_codec.normalize_weights(elements['BLENDWEIGHTS0'][0])[0].reshape(-1, 4)
-    return points[:n], ids.reshape(-1, 4)[:n], weights[:n]
+    if ids is None or fmt == 'R8G8B8A8_UINT':return None
+    # Without weights the first bone holds a vertex alone, as in skin.
+    weights = mesh_codec.normalize_weights(elements['BLENDWEIGHTS0'][0])[0] if 'BLENDWEIGHTS0' in elements else np.tile(np.float32([1, 0, 0, 0]), len(ids)//4)
+    points, ids, weights = elements['POSITION0'][0].reshape(-1, 3), ids.reshape(-1, 4), weights.reshape(-1, 4); n = min(map(len, (points, ids, weights)))
+    # An exporter may leave any number in a place without weight.
+    return points[:n], np.where(weights[:n] > 0, ids[:n], 0), weights[:n]
 
 
-def own_meshes(mod):
-    """skinned_vertices of each of the mod's components."""
-    rows = []
-    for component in mod.components.values():
+def own_meshes(mod, components):
+    """Component id -> skinned_vertices of it."""
+    out = {}
+    for cid, component in components.items():
         try:found = skinned_vertices(read_streams(mod, component, [])[0])
-        # One the import cannot read, such as a part the mod hides, lends no bones.
+        # One the import cannot read lends no bones.
         except ValueError:continue
-        if found:rows.append(found)
-    return rows
+        if found:out[cid] = found
+    return out
 
 
-def followed_bones(mod, made):
-    """Each id of `made` -> {bone: share}: the two bones that hold most of the mod's own meshes nearest its vertices."""
-    if not (rows := own_meshes(mod)):return {}
+def followed_bones(mod, rows, wanted):
+    """Each id of `wanted` -> {bone: share}: the two bones that hold most of the meshes `rows` nearest its vertices."""
     points, ids, weights = (np.concatenate(column) for column in zip(*rows))
-    own = np.isin(ids, list(made)) & (weights > 0)
-    body = ~own.any(1)
+    own = np.isin(ids, list(made_bones(mod, ids[weights > 0]))) & (weights > 0)
+    body, held = ~own.any(1), np.where(own, 0, weights)
+    # A mod of the skirt alone has the body's bones only where the skirt joins it.
+    if not body.any():body = held.any(1)
     if not body.any():return {}
-    points = points.astype(np.float64); body_points, body_ids, body_weights = points[body], ids[body], weights[body]
+    points = points.astype(np.float64); body_points, body_ids, body_weights = points[body], ids[body], held[body]
     squares, out = (body_points**2).sum(1), {}
-    for g in np.unique(ids[own]).tolist():
+    for g in sorted(wanted):
         share = np.where(ids == g, weights, 0).sum(1); at = np.flatnonzero(share)
-        near = np.concatenate([(squares-2*points[part]@body_points.T).argmin(1) for part in np.array_split(at, len(at)//512+1)])
+        near = np.concatenate([(squares-2*points[part]@body_points.T).argmin(1) for part in np.array_split(at, len(at)*len(squares)//2**24+1)])
         held = np.bincount(body_ids[near].ravel(), (body_weights[near]*share[at, None]).ravel())
         top = held.argsort()[::-1][:2]; top = top[held[top] > 0]
         out[g] = dict(zip(top.tolist(), (held[top]/held[top].sum()).tolist()))
     return out
 
 
-def follow_body(parts, mod, made):
-    """Give each vertex of `parts` the bones that stand in for its `made` ones: no shader of a mod runs here."""
+def follow_body(parts, mod):
+    """Give each vertex of `parts` the bones that stand in for those a shader makes and none is hung for: no shader of a mod runs here."""
     found = skinned_vertices(parts.elements)
     if found is None:return
     _, ids, weights = found
+    made = made_bones(mod, ids[weights > 0])-set(mod.hung)
+    if not made:return
+    worn = [*mod.worn.values()]
+    # Another value of a switch can draw a mesh with bones that none of the shown ones has.
+    if not made <= {g for _, i, w in worn for g in np.unique(i[w > 0]).tolist()}:worn.append(found)
+    bones = followed_bones(mod, worn, made)
     rows = np.flatnonzero((np.isin(ids, list(made)) & (weights > 0)).any(1))
-    if not len(rows) or not (bones := followed_bones(mod, made)):return
     ids, weights = ids.copy(), weights.copy()
     for i in rows:
         held = {}
@@ -363,7 +372,7 @@ def component_bones(parts, mod, component, palette, mesh_of_component):
         if merged:
             if mod.bones_count is not None and g >= mod.bones_count:raise ValueError(unresolved)
             hits = [(k, g-o) for o, c, k in table if o <= g < o+c]
-            if g in made_bones(mod):
+            if made_bones(mod, [g]):
                 raise ValueError(f'unsupported_geometry:virtual_bones:{component.id}:{g}')
             if len(hits) != 1:raise ValueError(unresolved)
             [(k, l)] = hits
@@ -442,7 +451,8 @@ def build(parts, palette, read_blob, rig_ids, bone):
     words = None
     if 1 in t or parts.outline:
         encoded = parts.elements.get('ENCODEDDATA0', (None,))[0]
-        if encoded is not None and mesh_codec.is_packed_tbn(encoded):words = encoded
+        if encoded is None and parts.unmodified and template_words is not None:words = template_words
+        elif encoded is not None and mesh_codec.is_packed_tbn(encoded):words = encoded
         else:
             indices = np.concatenate([g for g, _ in parts.groups])
             # Not welded: that would merge the two sides of a double-sided shell.
@@ -488,7 +498,9 @@ def build(parts, palette, read_blob, rig_ids, bone):
 def component_geometry(mod, component, mesh, source, palette, read_blob, rig_ids, mesh_of_component):
     """The GeometryResult replacing template `mesh` with `component`, or None when it is that mesh's own geometry."""
     parts = read_component(mod, component, mesh, source, read_blob)
-    if (made := made_bones(mod)) and not mod.hung:follow_body(parts, mod, made)
+    follow_body(parts, mod)
     bone = component_bones(parts, mod, component, palette, mesh_of_component)
-    if parts.unmodified and same_skin(parts, palette, rig_ids, bone, read_blob):return None
+    # A part only another shader of RabbitFX changes is the mod's too.
+    effects = any('rabbitfx:' in slot for _, files in parts.groups for slot in files)
+    if parts.unmodified and not effects and same_skin(parts, palette, rig_ids, bone, read_blob):return None
     return build(parts, palette, read_blob, rig_ids, bone)

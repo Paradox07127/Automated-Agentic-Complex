@@ -3,7 +3,6 @@ from dataclasses import dataclass, field
 import functools
 import itertools
 import json
-import math
 import operator
 import os
 from pathlib import Path
@@ -216,6 +215,8 @@ class EfmiMod:
     clip_masks: dict = field(default_factory=dict)
     # Merged-skeleton id a compute shader of the mod makes -> the palette record of the bone that stands in for it (outfit_cloth).
     hung: dict = field(default_factory=dict)
+    # Component id -> efmi_geometry.skinned_vertices of each part the mod shows.
+    worn: dict = field(default_factory=dict)
 
     @functools.cached_property
     def scene(self):return Scene(self)
@@ -464,15 +465,18 @@ def compiled(text):
             return slot
         if (group == 3 and '[' not in word) or (group == 5 and CB_SIZE.fullmatch(word)):return lambda lookup, unsure: lookup(name)
         return lambda lookup, unsure: None
-    def joined(op, left, right):return lambda lookup, unsure: apply(op, left(lookup, unsure), right(lookup, unsure))
     def level(n):
         nonlocal at
         if n == len(BINARY):return atom()
-        left = level(n+1)
+        first, rest = level(n+1), []
         while at < len(found) and found[at][0] == 4 and found[at][1] in BINARY[n]:
             op = found[at][1]; at += 1
-            left = joined(op, left, level(n+1))
-        return left
+            rest.append((op, level(n+1)))
+        def chained(lookup, unsure):
+            value = first(lookup, unsure)
+            for op, right in rest:value = apply(op, value, right(lookup, unsure))
+            return value
+        return chained if rest else first
     try:whole = level(0) if found else None
     except (ValueError, IndexError):return None
     return whole if found and at == len(found) else None
@@ -643,6 +647,8 @@ class Run:
         self.copies = {}
         self.segments, self.ran, self.shader, self.drawn, self.steps, self.shaded, self.mixed = [], [], [], None, 0, False, False
         self.states = []; self.pass_dependent = False
+        # Whether a line hid the game's own draw, and whether one ran a command list.
+        self.skipped = self.reached = False
         self.shape_keys = {}
         # Variable -> its value before the innermost called list declared it local (MISSING for none), one dict a call.
         self.frames = []
@@ -695,7 +701,9 @@ class Run:
     def line(self, key, value, conditions, fork, depth):
         self.steps += 1
         if self.steps > MAX_STEPS:raise Overrun
+        if key == 'run' or value.lower().startswith('ref commandlist'):self.reached = True
         if key == 'run':self.call(target(value), conditions, fork, depth)
+        elif key == 'handling':self.skipped |= value.strip().lower() == 'skip'
         elif is_draw(key, value):self.draw(key, value, conditions)
         elif STREAM.fullmatch(key):self.bound[key] = self.buffer(value)
         elif slot := slot_key(key, self.scene.filters):self.bind(slot, value, fork, self.slots)
@@ -709,7 +717,7 @@ class Run:
             number = calculate(value, self.lookup)[0] if value else 0.0
             if number is None or words[-1] in self.scene.routed:
                 # An effect told a value that is not known is another than one told none.
-                if words[-1].startswith('$\\rabbitfx\\'):self.values[words[-1]] = math.nan
+                if words[-1].startswith('$\\rabbitfx\\'):self.values[words[-1]] = None
                 else:self.values.pop(words[-1], None)
             else:self.values[words[-1]] = number
         elif key.startswith('commandlist'):self.lists[key] = None if value.strip().lower() == 'null' else target(value)
@@ -734,7 +742,7 @@ class Run:
             for slot in [s for s in self.slots if s.startswith('rabbitfx:')]:del self.slots[slot]
             slots = {'resource\\rabbitfx\\fxmap': CUTOUT_SLOT}
             brightness = self.values.get('$\\rabbitfx\\brightness', 1.)
-            if not math.isnan(brightness) and not any(self.values.get('$\\rabbitfx\\'+k) for k in 'hsv'):
+            if brightness is not None and not any(self.values.get('$\\rabbitfx\\'+k, 0.) != 0 for k in 'hsv'):
                 slots['resource\\rabbitfx\\glowmap'] = GLOW_SLOT+'%g' % brightness
             for resource, slot in slots.items():
                 if resource in self.saved:self.bind(slot, resource, fork, self.slots)
@@ -872,6 +880,14 @@ def components(mod, values=None, slot_formats=None, cb_sizes=None, cids=None):
         except Overrun:pass
         out[cid] = scene.component(o, run, {**first.shape_keys.get(o.source_id, {}), **run.shape_keys.get(o.source_id, {})})
     return out
+
+
+def handled(mod, override, values):
+    """(whether the override hides the game's own draw, whether it runs a command list) where the variables have `values`."""
+    run = Run(mod.scene, values, override=override)
+    try:run.section(mod.scene.by_name[override.section.lower()], (), (), 0)
+    except Overrun:pass
+    return run.skipped, run.reached
 
 
 def load_mod(root):

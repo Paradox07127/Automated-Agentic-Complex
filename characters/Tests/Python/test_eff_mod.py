@@ -248,12 +248,16 @@ class EffModTest(unittest.TestCase):
         self.assertTrue(eff_mod.visible(mod.parts['PartBody'], mod.defaults))
 
     def test_a_material_file_s_changes_are_read_and_one_it_cannot_apply_is_kept_to_report(self):
-        text = b'format=EFFMAT\nsource=assets/m.mat\nfloat._Glow=0.5\nkeyword._ALPHABLEND_ON=1\nkeyword._ALPHATEST_ON=0\nrender_queue=3000\ncolor._Tint=1,0,0,1\n'
+        text = b'format=EFFMAT\nsource=assets/m.mat\nfloat._Glow=0.5\nkeyword._ALPHABLEND_ON=1\nkeyword._ALPHATEST_ON=0\nrender_queue=3000\ncolor._Tint=1,0,0,1\nfloat._Rough = 0.3\nfloat._Cull=nan\nfloat._Big=1e42\nkeyword._EMISSION\n'
         (self.root/'materials/body.effres').write_bytes(effres(2, b'm', text))
         mod = eff_mod.load_eff(self.root); material = mod.materials['MaterialBody']
         self.assertEqual((material.floats, material.keywords, material.unread),
-                         ({'_Glow': 0.5}, {'_ALPHABLEND_ON': True, '_ALPHATEST_ON': False}, ['color._Tint']))
+                         ({'_Glow': 0.5, '_Rough': 0.3}, {'_ALPHABLEND_ON': True, '_ALPHATEST_ON': False}, ['color._Tint', 'float._Cull', 'float._Big', 'keyword._EMISSION']))
         self.assertEqual((mod.parts['PartExtra'].material, mod.parts['PartExtra'].slot), (None, 1))
+        # A file that does not read changes nothing of the game's material, and the outfit loads.
+        (self.root/'materials/body.effres').write_bytes(b'EFF_AUTH')
+        material = eff_mod.load_eff(self.root).materials['MaterialBody']
+        self.assertEqual((material.floats, material.keywords, material.unread), ({}, {}, ['body.effres']))
 
     def test_read_mesh(self):
         mesh = eff_mod.read_mesh(self.root/'meshes/body.effres')

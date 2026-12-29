@@ -60,12 +60,13 @@ def entries(name):
 
 
 def texture_entry(name, resource):
-    return '%s/%s.tex' % (entries(name).rsplit('/', 1)[0], resource['texture'].get('name') or resource['names'][0])
+    return '%s/%s.tex' % (entries(name).rsplit('/', 1)[0], resource.get('texture', {}).get('name') or resource['names'][0])
 
 
 def set_texture(name, resource, blob, put):
-    resource.update(put(blob.data, texture_entry(name, resource), resource))
-    resource['texture'].update(width=blob.width, height=blob.height, mip_count=len(blob.mips), rd_format_name=blob.rd_format_name, mips=copy.deepcopy(blob.mips))
+    # A slot the game leaves to a plain colour has no texture of its own.
+    resource.update(put(blob.data, texture_entry(name, resource), resource if 'file' in resource else None))
+    resource.setdefault('texture', {}).update(width=blob.width, height=blob.height, mip_count=len(blob.mips), rd_format_name=blob.rd_format_name, mips=copy.deepcopy(blob.mips))
 
 
 def clone_draw(template, name, vertex_count, channels, indices, index_bytes, textures, put):
@@ -138,8 +139,9 @@ def remap_bones(raw, remap):
     return array.array('I', [remap.get(i, i) for i in ids]).tobytes()
 
 
-def clone_mesh(source, graph, palette, pack, put, read_blob, mesh, replacements, appearance_id, textures={}):
-    """Add `mesh`'s clone `outfit:<appearance_id>/<mesh>`; the caller lists the appearance in `pack` after its last clone.
+def clone_mesh(source, graph, palette, pack, put, read_blob, mesh, replacements, appearance_id, textures={}, hidden=frozenset()):
+    """Add `mesh`'s clone `outfit:<appearance_id>/<mesh>`, without the template's index blocks `hidden`; the caller lists the
+    appearance in `pack` after its last clone.
 
     The clone holds the vertices of `replacements` (one a submesh) one after another, then the template's when a draw is left that
     none of them replaces. The result's `blocks` holds, per replacement, the indices entry of each group's draws."""
@@ -174,12 +176,16 @@ def clone_mesh(source, graph, palette, pack, put, read_blob, mesh, replacements,
         if key not in shifted:shifted[key] = shift_indices(raw, width, offset, total)
         return shifted[key]
     def draws_with(g, d):return (g.materials is None or d['material'] in g.materials) and d['pass_name'] not in g.without
-    def parts(d, caster=False):
+    def parts(d, first=False):
+        """What the clone draws in place of draw `d`; first: `d` is the first shadow caster of its replacement, which also casts for the
+        groups that another mesh draws."""
         k = owner(d)
         if k is not None:
-            return [(*shift((k, i), g.indices, g.index_bytes, offsets[k]), g.textures, g.condition, g.runs, (k, i))
-                    for i, g in enumerate(replacements[k].groups) if (draws_with(g, d) if g.draws is None else caster and g.casts)]
+            # A borrowed group's textures are those of the borrowed material.
+            return [(*shift((k, i), g.indices, g.index_bytes, offsets[k]), g.textures if g.draws is None else {n[-1] if isinstance(n, tuple) else n: b for n, b in g.textures.items()},
+                     g.condition, g.runs, (k, i)) for i, g in enumerate(replacements[k].groups) if (draws_with(g, d) if g.draws is None else first and g.casts)]
         key = d['indices']['file']
+        if key in hidden:return []
         if key not in shifted:
             raw = read_blob(d['indices'])
             shifted[key] = shift_indices(raw, d['index_component_bytes'], mod_vertices, total) if mod_vertices else (raw, d['index_component_bytes'])
@@ -196,8 +202,10 @@ def clone_mesh(source, graph, palette, pack, put, read_blob, mesh, replacements,
                 clones.append((t, new, replaced+slots, g.condition, g.runs, (k, i), lender))
     casters = []
     for p in graph['passes']:
+        seen = {None}
         for e in [e for e in p.get('geometry', []) if e['mesh'] == mesh]:
-            for indices, width, bound, *_ in parts(e, True):
+            first = owner(e) not in seen; seen.add(owner(e))
+            for indices, width, bound, *_ in parts(e, first):
                 new, _ = clone_draw(e, name, total, channels, indices, width, bound, put)
                 grow_skin(new['resources'], bones, len(extra), put, read_blob, name); casters.append((p, new))
     added, segments, blocks = [], [], {}
@@ -302,7 +310,7 @@ def remove_chains(rig, cloth, appearance_id):
     if not gone:return False
     names = {last(rig['nodes'][i]['path']) for i in gone}
     rig['nodes'] = renumbered([n for n in rig['nodes'] if n['index'] not in set(gone)], {})
-    cloth['teams'] = [t for t in cloth['teams'] if t['rootBones'][0] not in names]
+    cloth['teams'] = [t for t in cloth['teams'] if names.isdisjoint(t['rootBones'])]
     kept = [i for i, c in enumerate(cloth['colliders']) if not c['name'].startswith(f'outfit:{appearance_id}/')]; at = {i: n for n, i in enumerate(kept)}
     cloth['colliders'] = [cloth['colliders'][i] for i in kept]
     for t in cloth['teams']:t['collider']['colliders'] = [at[i] for i in t['collider']['colliders']]
@@ -331,7 +339,7 @@ def graft_chains(rig, cloth, old_rig, old_cloth, appearance_id):
     for i, c in enumerate(old_cloth['colliders']):
         if c['name'].startswith(f'outfit:{appearance_id}/'):moved[i] = len(cloth['colliders']); cloth['colliders'].append(copy.deepcopy(c))
     for t in old_cloth['teams']:
-        if t['rootBones'][0] in names:cloth['teams'].append(dict(copy.deepcopy(t), collider=dict(t['collider'], colliders=[moved[i] for i in t['collider']['colliders']])))
+        if not names.isdisjoint(t['rootBones']):cloth['teams'].append(dict(copy.deepcopy(t), collider=dict(t['collider'], colliders=[moved[i] for i in t['collider']['colliders']])))
     for key, rows, bone in (('ribbonDrivers', 'drivenSetups', 'driven'), ('attachmentRebinds', 'chain', 'bone')):
         cloth.setdefault(key, []).extend(copy.deepcopy(r) for r in old_cloth.get(key, []) if r.get(rows) and r[rows][0][bone] in names)
     return True

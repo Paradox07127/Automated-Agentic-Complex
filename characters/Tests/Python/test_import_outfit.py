@@ -6,6 +6,7 @@ from pathlib import Path
 import struct
 import sys
 import tempfile
+from types import SimpleNamespace
 import unittest
 from unittest import mock
 
@@ -138,7 +139,7 @@ class ImportOutfitTests(unittest.TestCase):
                                               dict(source_channel=13, stride=16, format='R32G32B32A32_UINT')]) for mesh in ('Leg', 'Skirt')])
         with tempfile.TemporaryDirectory() as folder:
             for name, data in {'mod.ini': ini.encode(), **files}.items():(Path(folder)/name).write_bytes(data)
-            mod = efmi_mod.load_mod(folder)
+            mod = efmi_mod.load_mod(folder); mod.worn = efmi_geometry.own_meshes(mod, mod.components)
             rows, _, _, meshes = import_outfit.match_components(mod, source, palette, lambda r: blobs[r['file']], {})
             bones = import_outfit.bone_sources(mod.components, meshes, {})
             def held(mod):
@@ -150,6 +151,19 @@ class ImportOutfitTests(unittest.TestCase):
             # Bones hung in the cloth hold the skirt themselves.
             hung = dataclasses.replace(mod, hung={3: dict(source_transform_id=20), 4: dict(source_transform_id=21)})
             self.assertEqual(held(hung), [{12: 1.0}, {12: .5, 20: .5}, {12: .5, 21: .5}])
+            # One that hangs leaves the other to the body, also where only the skirt is known.
+            self.assertEqual(held(dataclasses.replace(hung, hung={3: dict(source_transform_id=20)})), [{12: 1.0}, {12: .5, 20: .5}, {12: .5, 11: .5}])
+            self.assertEqual(held(dataclasses.replace(mod, worn={})), [{12: 1.0}]*3)
+
+    def test_a_skirt_alone_follows_the_body_bones_of_its_seam_and_a_place_without_weight_names_no_bone(self):
+        mod = SimpleNamespace(merged_skeleton=True, bones_count=3, custom_shaders={'CustomShaderSkirt': 'compute'}, skeleton={0: (0, 2)})
+        elements = dict(POSITION0=(np.float32([0, 1, 0, 0, 0, 0]), ''), BLENDWEIGHTS0=(np.uint16([32768, 32767, 0, 0, 65535, 0, 0, 0]), ''),
+                        BLENDINDICES0=(np.uint32([1, 2, 0xffffffff, 0, 2, 0xffffffff, 0, 0]), 'R32G32B32A32_UINT'))
+        points, ids, weights = efmi_geometry.skinned_vertices(elements)
+        self.assertEqual(ids.tolist(), [[1, 2, 0, 0], [2, 0, 0, 0]])
+        self.assertEqual(efmi_geometry.followed_bones(mod, [(points, ids, weights)], {2}), {2: {1: 1.0}})
+        del elements['BLENDWEIGHTS0']
+        self.assertEqual(efmi_geometry.skinned_vertices(elements)[2].tolist(), [[1, 0, 0, 0]]*2)
 
     def skirted(self, *names, out=(0, 0, 0), extra=()):
         """(rig, cloth document, hang()'s records of each) of hips with two legs and a panel of two made bones, 7 and 8, before the thighs for each name."""
@@ -173,15 +187,41 @@ class ImportOutfitTests(unittest.TestCase):
         self.assertEqual([c['bone'] for c in thighs], ['L', 'R'])
         for c in thighs:self.assertAlmostEqual(c['size'][0]+team['collider']['radius']['value'], .1, delta=.01)
 
-    def test_a_panel_that_stands_out_is_no_skirt(self):
-        rig, cloth, [made] = self.skirted('mod_a', out=(0, .3, .5))
-        self.assertEqual((made, len(rig['nodes']), cloth['teams']), ({}, 6, []))
+    def test_a_panel_that_stands_out_or_has_no_length_is_no_skirt(self):
+        for out in ((0, .3, .5), (0, .3, 0)):
+            rig, cloth, [made] = self.skirted('mod_a', out=out)
+            self.assertEqual((made, len(rig['nodes']), cloth['teams']), ({}, 6, []))
+
+    def test_a_skirt_all_round_is_joined_round_the_body_and_an_ornament_that_does_not_hang_leaves_it_swinging(self):
+        rig, cloth, _ = self.skirted(); nodes = rig['nodes']; n = 8; angle = np.arange(n)*2*np.pi/n
+        ring = np.stack([.2*np.sin(angle), 0*angle, .2*np.cos(angle)], 1)
+        # A panel's hinge half on the hips, its tip, and the seam it shares with the next; then an ornament on no body bone.
+        points = np.concatenate([ring+[0, 1, 0], ring+[0, .6, 0], (ring+np.roll(ring, -1, 0))/2+[0, .7, 0], [[0, 2, 0]]])
+        own = 10+np.arange(n); half, full = np.full((n, 2), .5), np.tile([1., 0], (n, 1))
+        ids = np.concatenate([np.stack([own*0+1, own], 1), np.stack([own, own], 1), np.stack([own, np.roll(own, -1)], 1), [[30, 0]]])
+        found = outfit_cloth.panels([(points, ids, np.concatenate([half, full, half, [[1., 0]]]))], {*own.tolist(), 30})
+        slots = dict(leftUpperLeg=2, leftLowerLeg=3, rightUpperLeg=4, rightLowerLeg=5)
+        made = outfit_cloth.hang(found, 'mod_ribbon', rig, slots, {1: np.linalg.inv(outfit_cloth.world(nodes)[1])}, cloth)
+        [team] = cloth['teams']; order = [int(b.rsplit('_', 1)[1])-10 for b in team['rootBones']]
+        self.assertEqual((set(made), team['overrides']['connectionMode']), (set(own.tolist()), 'SequentialLoopMesh'))
+        self.assertEqual({(b-a) % n for a, b in zip(order, order[1:]+order[:1])}, {1})
+        # The solver tells what a cloth is by its name.
+        self.assertNotIn('ribbon', team['name'])
+
+    def test_a_flap_on_one_side_is_pushed_by_that_thigh_alone(self):
+        rig, cloth, _ = self.skirted(); nodes = rig['nodes']
+        found = {7: outfit_cloth.Panel(1, np.array([.15, 1, 0]), np.array([.25, .6, 0]), set())}
+        outfit_cloth.hang(found, 'mod_a', rig, dict(leftUpperLeg=2, leftLowerLeg=3, rightUpperLeg=4, rightLowerLeg=5), {1: np.linalg.inv(outfit_cloth.world(nodes)[1])}, cloth)
+        [thigh] = [cloth['colliders'][i] for i in cloth['teams'][0]['collider']['colliders']]
+        # It clears the whole flap, whose upper end is the nearer.
+        self.assertEqual((thigh['bone'], thigh['size'][0]), ('L', .045))
 
     def test_taking_off_one_of_two_skirts_leaves_the_other_and_another_package_takes_it_on(self):
         def ordered(rig, cloth):
             for d in cloth['ribbonDrivers']:d['drivenSetups'].sort(key=lambda r: r['driven'])
             return rig, dict(cloth, attachmentRebinds=sorted(cloth['attachmentRebinds'], key=lambda r: r['chain'][0]['bone']))
         rig, cloth, _ = self.skirted('mod_a', 'mod_b'); alone = self.skirted('mod_b')
+        for c in (cloth, alone[1]):c['teams'].insert(0, dict(name='unused', enabled=False, rootBones=[], collider=dict(colliders=[])))
         worn = copy.deepcopy((rig, cloth))
         self.assertTrue(outfit_compose.remove_chains(rig, cloth, 'mod_a'))
         self.assertEqual(ordered(rig, cloth), ordered(*alone[:2]))
@@ -190,7 +230,7 @@ class ImportOutfitTests(unittest.TestCase):
         outfit_compose.graft_chains(rig, cloth, *worn, 'mod_b')
         self.assertEqual(ordered(rig, cloth), ordered(*self.skirted('mod_b', extra=tail)[:2]))
 
-    def matched(self, draws, ini, programs=None):
+    def matched(self, draws, ini, programs=None, groups=None):
         """(place -> (material, resource) keys, warnings) of the mod `ini`, whose hat.dds is a 2x2 RGBA8 texture, on a template of
         `draws`, mesh -> its same-shaped 2x2 textures: resource name -> fill byte; components 0, 1... replace the meshes in order. Each
         draw runs the program P of the pass table `programs`."""
@@ -209,11 +249,12 @@ class ImportOutfitTests(unittest.TestCase):
             ini += f'[TextureOverride_Component{c}]\nhash = {c}111aaaa\n$\\EFMIv1\\component_id = {c}\nrun = CommandListDraw\n'
         with tempfile.TemporaryDirectory() as folder:
             (Path(folder)/'mod.ini').write_text(ini.format(**hashes), encoding='utf-8')
-            for name, fill in (('hat.dds', 9), ('first.dds', 8)):
+            for name, fill in (('hat.dds', 9), ('first.dds', 8), ('0111aaaa-3-0-DiffuseMap.dds', 7)):
                 (Path(folder)/name).write_bytes(b'DDS '+bytes(header)+struct.pack('<5I', 28, 3, 0, 1, 0)+bytes([fill])*16)
+            (Path(folder)/'cut.dds').write_bytes((Path(folder)/'hat.dds').read_bytes()[:-1])
             mod, meshes = efmi_mod.load_mod(folder), dict(enumerate(draws))
             components = import_outfit.evaluate(mod, source, meshes, {}, mod.components, table=programs)
-            rows, assigned, warnings = import_outfit.match_textures(mod, source, read_blob, {}, set(), meshes, {}, {}, components, None, programs or {})
+            rows, assigned, warnings = import_outfit.match_textures(mod, source, read_blob, {}, set(), meshes, {}, {}, components, groups, programs or {})
         self.bound = {r['file'] for r in rows if r['resource']}
         return {p: list(m) for p, m in assigned.items()}, warnings
 
@@ -248,6 +289,23 @@ class ImportOutfitTests(unittest.TestCase):
         ini = ('[CommandListDraw]\nResource\\RabbitFX\\GlowMap = ref ResourceHat\nrun = CommandList\\RabbitFX\\Run\ndrawindexed = 3, 0, 0\n[ResourceHat]\nfilename = hat.dds\n')
         self.assertEqual(self.matched({'Hat': {'_BaseMap': 1}}, ini), ({}, ['external_namespace:hat.dds']))
 
+    def test_a_map_handed_to_an_effect_is_none_by_its_file_s_name_either(self):
+        ini = ('[CommandListDraw]\nResource\\RabbitFX\\GlowMap = ref ResourceHat\nrun = CommandList\\RabbitFX\\Run\ndrawindexed = 3, 0, 0\n[ResourceHat]\nfilename = 0111aaaa-3-0-DiffuseMap.dds\n')
+        self.assertEqual(self.matched({'Hat': {'_BaseMap': 1}}, ini)[0], {})
+
+    def test_a_texture_cut_short_leaves_the_template_s_and_the_rest_of_the_mod(self):
+        ini = ('[CommandListDraw]\nResource\\RabbitFX\\Diffuse = ref ResourceCut\nResource\\RabbitFX\\LightMap = ref ResourceHat\nrun = CommandList\\RabbitFX\\SetTextures\n'
+               'drawindexed = 3, 0, 0\n[ResourceHat]\nfilename = hat.dds\n[ResourceCut]\nfilename = cut.dds\n')
+        self.assertEqual(self.matched({'Hat': {'_BaseMap': 1, '_MetallicGlossMap': 2}}, ini), ({('Hat', None): [('Hat', '_MetallicGlossMap')]}, ['texture_unsupported:cut.dds']))
+
+    def test_a_role_a_map_has_in_one_part_is_not_its_role_in_another(self):
+        ini = '[CommandListDraw]\ndrawindexed = 3, 0, 0\n[ResourceHat]\nfilename = hat.dds\n[ResourceFirst]\nfilename = first.dds\n'
+        own = {'_BaseMap': 1, '_MetallicGlossMap': 2}
+        first, second = ('Hat', (0, 0)), ('Hat', (0, 1))
+        for groups, expected in (([{'ps-t70': 'hat.dds'}, {'ps-t0': 'hat.dds', 'ps-t70': 'first.dds'}], {first: [('Hat', '_BaseMap')], second: [('Hat', '_BaseMap')]}),
+                                 ([{'ps-t70': 'hat.dds'}, {'ps-t71': 'hat.dds'}], {first: [('Hat', '_BaseMap')], second: [('Hat', '_MetallicGlossMap')]})):
+            with self.subTest(groups):self.assertEqual(self.matched({'Hat': own}, ini, groups={0: groups}), (expected, []))
+
     def test_an_effect_draws_the_mod_s_part_cut_out_and_glowing_and_no_other(self):
         def state(comp, under=0.):return dict(fields=dict(stencilRef=16., stencilReadMask=16.), blend=dict(rtBlend0=dict(destBlend=under)), stencil=dict(stencilOp=dict(comp=comp, **{'pass': 0., 'fail': 0., 'zFail': 0.})))
         draws = [dict(mesh='outfit:mod/New', pass_name=p, indices=dict(file=b), native_state=state(6.)) for p, b in (('PreGBuffer', 'lace'), ('ForwardLit', 'lace'), ('ForwardLit', 'coat'))]
@@ -272,6 +330,15 @@ class ImportOutfitTests(unittest.TestCase):
         import_outfit.draw_effects(source, graph, parts, texture, put)
         self.assertFalse(draws[1]['glow']['replaces'])
         for row in (draws[0], draws[1], graph['frame_inputs']['state_overrides'][0]):self.assertEqual(row['native_state']['stencil']['stencilOp']['comp'], 3.)
+        # A program is given what the mod binds for it alone.
+        for d in draws:d.pop('cutout', None); d.pop('glow', None)
+        self.assertEqual(import_outfit.draw_effects(source, graph, [('outfit:mod/New', 'lace', {'lit|rabbitfx:cutout': 'fx.dds'})], texture, put, lambda d: 'lit' if d['pass_name'] == 'ForwardLit' else 'depth'), {'fx.dds'})
+        self.assertEqual(['cutout' in d for d in draws], [False, True, False])
+        # A draw whose stencil test leaves the mask no bit stays whole, with all of the part.
+        draws[0]['native_state'] = state(6.); draws[0]['native_state']['fields']['stencilReadMask'] = 24.
+        before = copy.deepcopy(draws)
+        self.assertEqual(import_outfit.draw_effects(source, graph, parts[:1], texture, put), {'glow.dds'})
+        self.assertEqual([(d['native_state'], d.get('cutout')) for d in draws], [(d['native_state'], d.get('cutout')) for d in before])
 
     def test_a_cutout_of_a_shader_that_drops_pixels_itself_is_marked(self):
         def code(op):return struct.pack('<9I', 0x07230203, 0x10000, 0, 9, 0, 3 << 16 | 71, 252, 252, 1 << 16 | op)
@@ -295,6 +362,16 @@ class ImportOutfitTests(unittest.TestCase):
                '[TextureOverride_Component1]\nhash = 1111aaaa\nmatch_index_count = 9\nhandling = skip\ndrawindexed = 9, 0, 0\n'
                '[TextureOverride_{lace}\nmatch_index_count = 6\n{skip}\n')
         switched = 'if $bare == 1\nhandling = skip\nendif'
+        # A line before the test decides it too.
+        assigned = ini.replace('{lace}', 'Component1_HideLace]\nhash = 1111aaaa').replace('{skip}', '$bare = 0\n'+switched)
+        # A lower level of another part has a hash of its own.
+        lower = ini.replace('{lace}', 'Component1_LOD1]\nhash = 2222bbbb').replace('{skip}', 'handling = skip')
+        def hides(ini, bare):
+            with tempfile.TemporaryDirectory() as folder:
+                (Path(folder)/'mod.ini').write_text(ini, encoding='utf-8')
+                rows, _, hidden, _ = import_outfit.match_components(efmi_mod.load_mod(folder), source, dict(meshes=[dict(mesh=d['mesh']) for d in source['draws']]), lambda r: blobs[r['file']], {'$bare': bare})
+            return hidden, {m: b for m, b in import_outfit.hidden_blocks(rows).items() if m not in hidden}
+        for text in (assigned, lower):self.assertEqual(hides(text, 1.), ({'Body'}, {}))
         for lace in ('Component1_HideLace]\nhash = 1111aaaa', 'Component2]\nhash = %08x' % efmi_geometry.crc32c(blobs['Lace'])):
             for skip, bare, expected in (('handling = skip', 0, {'Body', 'Lace'}), (switched, 0, {'Body'}), (switched, 1, {'Body', 'Lace'})):
                 with self.subTest(lace=lace, skip=skip, bare=bare), tempfile.TemporaryDirectory() as folder:
@@ -303,7 +380,10 @@ class ImportOutfitTests(unittest.TestCase):
                     _, _, hidden, _ = import_outfit.match_components(mod, source, dict(meshes=[dict(mesh='Body'), dict(mesh='Lace')]), lambda r: blobs[r['file']],
                                                                      {'$bare': float(bare)})
                     self.assertEqual(hidden, expected)
-
+        # Of a mesh of two submeshes only the one it counts goes.
+        blobs['Ring'] = bytes(24)
+        source['draws'].append(dict(source['draws'][1], index_count=12, indices=dict(file='Ring')))
+        self.assertEqual(hides(ini.replace('{lace}', 'Component2]\nhash = 2222bbbb').replace('{skip}', 'handling = skip').replace('_Component1]', '_Component3]'), 0.), ({'Body'}, {'Lace': {'Lace'}}))
 
     def test_a_switched_texture_fits_the_pass_that_kept_the_template_s_and_leaves_the_part_the_mod_did_not_paint(self):
         def draw(mesh, block, pass_name, file, size):
@@ -312,9 +392,31 @@ class ImportOutfitTests(unittest.TestCase):
         own = [draw('Body', 'own', p, 'skin', 4) for p in ('PreGBuffer', 'ForwardLit')]
         clone = [draw('New', 'neck', 'ForwardLit', 'skin', 4), draw('New', 'arms', 'PreGBuffer', 'skin', 4), draw('New', 'arms', 'ForwardLit', 'painted', 8)]
         source = dict(draws=own+clone); graph = dict(passes=[dict(texture_bindings={'draw:3:separate_images:1:2': 'shared'})])
-        self.assertEqual(import_outfit.variant_blocks(source, graph, 'Body', 'New', '_BaseMap', None), ['arms'])
+        blobs = {'skin': bytes(16), 'painted': bytes([1])*64, 'other': bytes([2])*64}
+        def blob(name, size):return outfit_compose.TextureBlob(blobs[name], size, size, 'F', [dict(offset=0, size=len(blobs[name]))])
+        def switched(default, variant):return import_outfit.variant_blocks(source, graph, 'Body', 'New', '_BaseMap', None, lambda r: blobs[r['file']], default, variant)
+        # One of another size takes no place, so the depth pass keeps its own.
+        self.assertEqual(switched(blob('painted', 8), blob('skin', 4)), ['arms'])
+        self.assertEqual(source['draws'][3]['resources'][0]['file'], 'skin')
+        self.assertEqual(switched(blob('painted', 8), blob('other', 8)), ['arms'])
         self.assertEqual([d['resources'][0]['file'] for d in source['draws']], ['skin', 'skin', 'skin', 'painted', 'painted'])
         self.assertEqual(graph['passes'][0]['texture_bindings'], {})
+        # A switch of one part's texture leaves another's, and the template's.
+        source['draws'].append(draw('New', 'torso', 'ForwardLit', 'other', 8))
+        self.assertEqual([switched(blob(name, size), blob(name, size)) for name, size in (('painted', 8), ('other', 8), ('skin', 4))], [['arms'], ['torso'], ['neck']])
+
+    def test_a_part_only_an_effect_changes_is_drawn_as_the_mod_s(self):
+        blobs = {'indices': struct.pack('<3H', 0, 1, 2), 'positions': struct.pack('<9f', *range(9)), 'uvs': struct.pack('<6f', *range(6))}
+        source = dict(draws=[dict(mesh='Body', material='M', pass_name='ForwardLit', index_component_bytes=2, index_count=3, vertex_count=3, indices=dict(file='indices'), resources=[],
+                                  attributes=[dict(source_channel=0, file='positions', stride=12, format='R32G32B32_SFLOAT'), dict(source_channel=4, file='uvs', stride=8, format='R32G32_SFLOAT')])])
+        ini = (f'[TextureOverrideBody]\nhash = {efmi_geometry.crc32c(blobs["indices"]):08x}\nhandling = skip\nib = ResourceIB\nvb0 = ResourceVB\n{{glow}}drawindexed = 3, 0, 0\n'
+               '[ResourceIB]\nformat = R16_UINT\nfilename = body.ib\n[ResourceVB]\nstride = 12\nfilename = body.vb\n[ResourceGlow]\nfilename = glow.dds\n')
+        for glow in ('', 'Resource\\RabbitFX\\GlowMap = ref ResourceGlow\nrun = CommandList\\RabbitFX\\Run\n'):
+            with self.subTest(glow=glow), tempfile.TemporaryDirectory() as folder:
+                for name, data in (('mod.ini', ini.format(glow=glow).encode()), ('body.ib', blobs['indices']), ('body.vb', blobs['positions']), ('glow.dds', b'')):(Path(folder)/name).write_bytes(data)
+                mod = efmi_mod.load_mod(folder); [component] = mod.components.values()
+                result = efmi_geometry.component_geometry(mod, component, 'Body', source, dict(meshes=[dict(mesh='Body', bones=[])]), lambda r: blobs[r['file']], set(), {})
+                self.assertEqual(result and (result.group_textures, result.replacement.channels[4]), ([{'rabbitfx:glow:1': 'glow.dds'}], blobs['uvs']) if glow else None)
 
 
 FEATURES = {'Plain': [], 'Coat': ['_ANISOTROPY_SPECULAR_ON'], 'Veil': ['_ALPHABLEND_ON', '_CLEARCOAT'], 'Gem': ['_EMISSION'], 'Glass': ['_ALPHABLEND_ON']}
@@ -350,6 +452,7 @@ class MaterialLookTests(unittest.TestCase):
         self.palette = dict(meshes=[dict(mesh=d['mesh'], bones=[]) for d in draws])
 
     def put(self, raw, name, like=None):
+        if like is not None and self.blobs.get(like['file']) == raw:return dict(file=like['file'])
         self.blobs[name] = raw
         return dict(file=name)
 
@@ -380,10 +483,40 @@ class MaterialLookTests(unittest.TestCase):
         self.assertEqual({k: state['blend']['rtBlend0'][k] for k in ('srcBlend', 'destBlend')}, dict(srcBlend=5., destBlend=10.))
         coat = next(r for r in draw['resources'] if r['names'] == ['_ClearCoatMask'])
         self.assertEqual((self.blobs[coat['file']], len(casters)), (bytes(64), 1))
+        # A factor of zero is one too.
+        self.setUp(); self.assertEqual(self.dressed('Glass', {'_DstBlend': 0.})[2][0]['blend']['rtBlend0']['destBlend'], 0.)
+
+    def test_a_feature_is_off_too_where_the_game_leaves_its_map_to_a_plain_colour(self):
+        coat = self.source['draws'][2]['resources'][2]; del coat['file'], coat['texture']
+        self.graph['passes'][0]['texture_bindings'] = {'draw:2:separate_images:1:2': 'white-texture2D'}
+        [draw], _, _, _, _ = self.dressed('Glass')
+        coat = next(r for r in draw['resources'] if r['names'] == ['_ClearCoatMask'])
+        self.assertEqual((self.blobs[coat['file']], coat['texture']['rd_format_name'], [k for k in self.graph['passes'][0]['texture_bindings'] if k.startswith('draw:3:')]), (bytes(64), 'R8G8B8A8_UNORM', []))
+
+    def test_a_part_in_a_borrowed_material_casts_one_shadow_in_that_material_s_textures(self):
+        casters = self.graph['passes'][1]['geometry']; casters.append(dict(copy.deepcopy(casters[0]), material='Lace'))
+        look = material_look.Look('Hem', frozenset({'Plain'}))
+        new = outfit_compose.TextureBlob(bytes([5])*64, 4, 4, 'R8G8B8A8_UNORM', [dict(level=0, width=4, height=4, offset=0, size=64)])
+        group = outfit_compose.SegmentGroup(self.blobs['part.idx'], 2, {('Plain', '_BaseMap'): new}, materials=look.materials, draws='Hem', casts=True)
+        outfit_compose.clone_mesh(self.source, self.graph, self.palette, dict(appearances=[]), self.put, lambda r: self.blobs[r['file']], 'Dress',
+                                  [outfit_compose.GeometryReplacement('Dress', None, 3, {0: bytes(36)}, [group])], 'mod')
+        [caster] = [e for e in casters if e['mesh'] == 'outfit:mod/Dress']
+        self.assertEqual(self.blobs[next(r['file'] for r in caster['resources'] if r['names'] == ['_BaseMap'])], new.data)
+
+    def test_a_layer_over_the_material_that_the_part_has_no_channels_for_is_left_out(self):
+        draws = self.source['draws']; draws.append(dict(copy.deepcopy(draws[1]), material='Lace')); self.graph['passes'][0]['draws'].append(3)
+        draws[3]['attributes'].append(dict(source_channel=3, file='positions', stride=4, format='B4'))
+        look = material_look.look(self.source, self.graph, 'Dress', eff_mod.Material('M', None, 'Plain', {}), lambda r: self.blobs[r['file']])
+        self.assertEqual((look.mesh, look.materials), ('Hem', frozenset({'Plain'})))
 
     def test_a_material_the_mod_makes_cut_out_drops_the_pixels_under_its_threshold(self):
         [draw], _, _, _, look = self.dressed('Coat', {'_AlphaClipThreshold': .25}, {'_ALPHATEST_ON': True})
         self.assertEqual((draw['material'], draw['cutout']['channel'], draw['cutout']['threshold'], look.partial), ('Coat', 3, .25, False))
+
+    def test_a_pass_without_the_color_is_cut_out_as_the_one_that_has_it(self):
+        draws = self.source['draws']; draws.append(dict(copy.deepcopy(draws[0]), pass_name='PreGBuffer', resources=draws[0]['resources'][:1])); self.graph['passes'][0]['draws'].insert(0, 3)
+        lit, depth = self.dressed('Coat', {}, {'_ALPHATEST_ON': True})[0]
+        self.assertEqual((lit['pass_name'], depth['pass_name'], depth['cutout']), ('ForwardLit', 'PreGBuffer', lit['cutout']))
 
     def test_a_cut_out_draw_that_tests_the_stencil_for_unequal_tests_for_the_other_value_instead(self):
         for row in (self.source['draws'][0], self.graph['frame_inputs']['state_overrides'][0]):row['native_state']['stencil']['stencilOp']['comp'] = 6.
@@ -459,6 +592,14 @@ class ModSettingsTests(unittest.TestCase):
                'drawindexed = 3, 0, 0\n\n[ResourceCoat]\nfilename = coat.dds\n')
         plan = self.plan(self.mod(ini, {'coat.dds': b''}))
         self.assertEqual((plan.slots, plan.partial, plan.warnings), ({}, {}, ['variant_unplaced:coat.dds']))
+
+    def test_a_switch_that_moves_the_mod_s_textures_among_its_parts_changes_those_parts(self):
+        ini = ('[Constants]\nglobal persist $c = 0\n\n[KeyC]\nkey = c\ntype = cycle\n$c = 0,1,2\n'+COMPONENT+'\n[CommandList_Draw0]\n'
+               'if $c == 2\n    ps-t0 = ResourceB\nelse\n    ps-t0 = ResourceA\nendif\ndrawindexed = 3, 0, 0\nif $c == 0\n    ps-t0 = ResourceB\nelse\n    ps-t0 = ResourceA\nendif\ndrawindexed = 3, 3, 0\n'
+               '\n[ResourceA]\nfilename = a.dds\n\n[ResourceB]\nfilename = b.dds\n')
+        plan = self.plan(self.mod(ini, {'a.dds': b'', 'b.dds': b''}))
+        self.assertEqual(plan.partial, {(0, 'ps-t0'): [('c', 1, 'b.dds', 'a.dds', [(3, 3)]), ('c', 2, 'a.dds', 'b.dds', [(0, 3)]), ('c', 2, 'b.dds', 'a.dds', [(3, 3)])]})
+        self.assertEqual((plan.used(), plan.warnings), (['c'], []))
 
     def test_a_variable_computed_from_two_switches_draws_under_both_of_their_values(self):
         ini = ('[Constants]\nglobal persist $a = 0\nglobal persist $b = 0\nglobal $both = 0\nglobal $differ = 0\n'+key('A', '$a')+key('B', '$b')+

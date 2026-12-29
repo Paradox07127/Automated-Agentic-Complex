@@ -474,12 +474,14 @@ class Switches:
             for key, fs in bound(now).items():alone.setdefault(key, set()).update(fs)
             for key in {*bound(now), *files}:
                 fs = bound(now).get(key, set())
-                if not any(k[0] == key[0] for k in start) or (fs and not fs - files.get(key, set())):continue
+                if not any(k[0] == key[0] for k in start):continue
                 parts = {}
                 for k, seg in now.items():
                     if k[0] != key[0] or k not in start:continue
                     d, f = (efmi_geometry.slot_files(x.textures).get(key[1]) for x in (start[k], seg))
                     if f != d:parts[k[1]] = (d, f)
+                # The defaults' files can change places among the segments.
+                if fs and not fs - files.get(key, set()) and (not parts or any(None in p for p in parts.values())):continue
                 # A value binding no file where the defaults bind one leaves the slot to the template's texture, file None.
                 if not fs:
                     if parts and all(key[1] not in now[key[0], span].textures for span in parts):slots.setdefault(key, []).append((sid, v, {None}, parts))
@@ -519,13 +521,13 @@ class Switches:
         for key, changes in slots.items():
             before = files.get(key, set())
             for sid, v, fs, parts in changes:
-                pairs = set(parts.values())
+                pairs = set(parts.values()); changed = {f for p in pairs for f in p if f} or {f for f in fs ^ before if f}
                 # An effect's map is drawn as the defaults have it.
-                if key[1].startswith('rabbitfx:'):plan.warn('variant_unplaced:'+', '.join(sorted(f for f in fs ^ before if f)))
+                if 'rabbitfx:' in key[1]:plan.warn('variant_unplaced:'+', '.join(sorted(changed)))
                 elif len(before) == 1 and len(fs) == 1:plan.slots.setdefault(key, (next(iter(before)), []))[1].append((sid, v, next(iter(fs))))
-                elif len(pairs) == 1 and next(iter(pairs))[0] is not None and (next(iter(pairs))[1] is not None or fs == {None}):
-                    [(d, f)] = pairs; plan.partial.setdefault(key, []).append((sid, v, d, f, sorted(parts)))
-                else:plan.warn('variant_unplaced:'+', '.join(sorted(f or 'template' for f in fs - before)))
+                elif pairs and all(d is not None and (f is not None or fs == {None}) for d, f in pairs) and (len(pairs) == 1 or not fs - before):
+                    for d, f in sorted(pairs, key=str):plan.partial.setdefault(key, []).append((sid, v, d, f, sorted(k for k, p in parts.items() if p == (d, f))))
+                else:plan.warn('variant_unplaced:'+', '.join(sorted(changed if not fs - before else {f or 'template' for f in fs - before})))
         for section, changes in this.items():
             first, now = overrides[section]
             if first is None or now != first:plan.warn('condition_unsupported:'+section); continue

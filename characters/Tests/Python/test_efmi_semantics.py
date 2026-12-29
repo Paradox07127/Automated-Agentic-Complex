@@ -215,6 +215,12 @@ endif
         for moving in ('H = (time * 50) % 360', 'Brightness = 3 + time % 2'):
             with self.subTest(moving):
                 self.assertEqual(self.textures(self.mod(component('$\\RabbitFX\\'+moving+'\nResource\\RabbitFX\\GlowMap = ref ResourceB\n'+run+draw.format(0))+text, files)), [{}])
+        # Such a value is unknown wherever it is read.
+        self.assertEqual(self.spans(self.mod(component('$\\RabbitFX\\Brightness = 3 + time % 2\ndrawindexed = $\\RabbitFX\\Brightness, 0, 0')).components), [(0, None)])
+
+    def test_a_condition_of_a_thousand_terms_is_read(self):
+        mod = self.mod(component('if '+' + '.join(['$x']*1500)+' == 3000\ndrawindexed = 30, 0, 0\nendif')+'\n[Constants]\nglobal $x = 2\n')
+        self.assertEqual(self.spans(mod.components), [(0, 30)])
 
     def test_command_lists_that_double_at_each_step_are_refused_and_one_that_runs_itself_ends(self):
         twice = ''.join(f'\n[CommandList{n}]\nrun = CommandList{n+1}\nrun = CommandList{n+1}\n' for n in range(40))
