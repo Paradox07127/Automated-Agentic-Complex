@@ -70,18 +70,19 @@ def renewed(engine):
     return engine
 
 
-def stored(state_dir):
-    """The file as it is, {} without one that can be read."""
+def forget_scope(state_dir):
+    """Takes the default folder out of the file and changes nothing else in it, engines of an older version included. False
+    when the file cannot be read now and may name one."""
+    path = character_runtime(state_dir)
     try:
-        data = read_json(character_runtime(state_dir), {})
-    except (OSError, ModelError, ValueError):
-        return {}
-    return data if isinstance(data, dict) else {}
-
-
-def change_stored(state_dir, changes):
-    """Changes these keys of the file and nothing else in it, engines of an older version included."""
-    atomic_write_json(character_runtime(state_dir), {**stored(state_dir), **changes}, ensure_ascii=False)
+        data = read_json(path, {})
+    except ModelError:
+        return False
+    except ValueError:  # damaged: no start takes a folder from it
+        return True
+    if isinstance(data, dict) and data.get("scope_id"):
+        atomic_write_json(path, {**data, "scope_id": None}, ensure_ascii=False)
+    return True
 
 
 def _agent_problem(config):

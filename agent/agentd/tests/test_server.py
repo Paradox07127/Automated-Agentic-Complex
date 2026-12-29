@@ -346,6 +346,16 @@ class ArgsTest(unittest.TestCase):
                 self.assertEqual((args.llm_url, args.motion_app, args.mocap_app), (None, True, True))
             args = read("--plugin-off", "voice", plugins={"voice": True, "dance": True, "light_ai": False})
             self.assertEqual((args.plugin_on, args.plugin_off), ({"dance"}, {"voice", "light_ai"}))
+            path, opened, busy = Path(directory) / "config.json", Path.open, [True] * 6
+
+            def held(file, *a, **k):  # another program has it for a moment
+                if file == path and busy and busy.pop():
+                    raise PermissionError
+                return opened(file, *a, **k)
+            path.write_text(json.dumps({"plugins": {"voice": False, "light_ai": False}}), encoding="utf-8")
+            with unittest.mock.patch.object(Path, "open", held):
+                args = parse_args(["--privacy-config", str(path)])
+            self.assertEqual((args.plugin_off, args.settings_unread), ({"voice", "light_ai"}, False))
 
 
 class FeedServerCase(unittest.TestCase):

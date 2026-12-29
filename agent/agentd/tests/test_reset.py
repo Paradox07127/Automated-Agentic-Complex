@@ -31,6 +31,7 @@ from sessions.own import OwnSession, SessionManager  # noqa: E402
 from character_agent.services.settings import RuntimeSettings  # noqa: E402
 from character_agent.services.workspace import WorkspaceService  # noqa: E402
 from infra import paths  # noqa: E402
+from infra.secrets import ModelError  # noqa: E402
 from infra.store import open_activity, open_store  # noqa: E402
 from test_sessions import fake_argv  # noqa: E402
 from motion.performer import TRIED_DIR  # noqa: E402
@@ -182,6 +183,15 @@ class ResetLocalDataTest(unittest.TestCase):
         with patch("character_agent.services.settings.atomic_write_json", side_effect=OSError), self.assertRaises(OSError):
             lifecycle.reset_local_data(self.state)
         self.assertEqual(self.count("agentd.sqlite", "timed"), 0)
+
+    def test_settings_that_cannot_be_read_for_a_moment_are_told_and_left_as_they_are(self):
+        settings = RuntimeSettings(self.state, lambda *_: None)
+        settings.save({**settings.kept(), "scope_id": "s", "daily_token_cap": 50000})
+        with patch("character_agent.services.settings.read_json", side_effect=ModelError("credential_permissions")):
+            self.assertEqual(lifecycle.reset_local_data(self.state)[0], 500)
+        self.assertEqual(lifecycle.reset_local_data(self.state)[0], 200)
+        saved = RuntimeSettings(self.state, lambda *_: None).snapshot()
+        self.assertEqual((saved["scope_id"], saved["daily_token_cap"]), (None, 50000))
 
     def test_the_names_for_the_user_that_an_older_build_kept_by_character_go_and_the_rest_of_her_choices_stay(self):
         path = self.state / "character-bindings.json"

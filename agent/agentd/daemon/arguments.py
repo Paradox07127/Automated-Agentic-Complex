@@ -4,6 +4,7 @@ import json
 import logging
 from pathlib import Path
 import sys
+import time
 
 from api.handler import C6_CONTRACT
 from brain import characters
@@ -18,6 +19,8 @@ from voice.voice_provider import SERVICES
 
 DESCRIBE = {"component": "agentd", "c1_contract": "v2.6", "c6_contract": C6_CONTRACT, "c8_protocol": C8_PROTOCOL,
             "c9_contract": "v1"}
+
+SETTINGS_WAIT = 3.0  # seconds a start waits for a config.json another program holds: without it, what the user switched off would run
 
 LOG = logging.getLogger(__name__)
 
@@ -118,12 +121,17 @@ def parse_args(argv=None):
     if args.component_index is not None and (problem := api_url_problem(args.component_index)):
         parser.error(f"--component-index: {problem}: expected an https:// URL, or http:// to a local address, without user information")
     args.settings_unread, config = args.settings_defaulted, args.privacy_config
-    try:
-        saved = saved_settings(config, SAVED_LIVE)
-    except (OSError, ValueError):
-        # no switch is known: this run shares nothing and startup_privacy deletes nothing
-        args.settings_unread, config = True, None
-        saved = {**saved_settings(None, SAVED_LIVE), "web_access": "off"}
+    saved, until = None, time.monotonic() + SETTINGS_WAIT
+    while saved is None:
+        try:
+            saved = saved_settings(config, SAVED_LIVE)
+        except (OSError, ValueError) as error:
+            if isinstance(error, PermissionError) and time.monotonic() < until:
+                time.sleep(0.1)
+                continue
+            # no switch is known: this run shares nothing and startup_privacy deletes nothing
+            args.settings_unread, config = True, None
+            saved = {**saved_settings(None, SAVED_LIVE), "web_access": "off"}
     switches = {**saved_table(config, "plugins"), **dict.fromkeys(args.plugin_on, True), **dict.fromkeys(args.plugin_off, False)}
     args.plugin_on, args.plugin_off = ({key for key, on in switches.items() if on is way} for way in (True, False))
     services = saved_table(config, "services")

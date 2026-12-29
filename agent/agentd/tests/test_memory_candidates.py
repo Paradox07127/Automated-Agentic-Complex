@@ -5,7 +5,7 @@ import sys
 import tempfile
 from types import SimpleNamespace
 import unittest
-from unittest.mock import Mock
+from unittest.mock import Mock, patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import support
@@ -136,6 +136,24 @@ class DailyPassTests(unittest.TestCase):
         self.run_previous_day()
         self.assertEqual(self.calls, [])  # what they were read from is not read again
         self.assertEqual([(f['text'], f['evidence']) for f in self.memory.active()], left)
+
+    def test_a_conversation_deleted_while_its_day_is_written_down_leaves_no_words(self):
+        history = self.server.history
+        topic = history.conversations.create()['id']
+        history.record(turn_id='gone', source='text', character_id='c1', persona_revision=1, user_text='我喜欢去松湖徒步', reply='好的',
+                       state='completed', started_at=self.day, conversation_id=topic)
+        self.caught_up()
+        self.reply = {'no_new_knowledge': False, 'memories': [
+            {'scope': 'shared', 'kind': 'preference', 'text': '喜欢徒步', 'confidence': .9,
+             'evidence': [{'source_id': 'history:gone', 'quote': '我喜欢去松湖徒步'}]}]}
+        commit = self.pipeline.commit
+
+        def deleted_first(*args, **kwargs):
+            history.conversations.delete(topic, {'expected_version': history.conversations.get(topic)['revision']})
+            return commit(*args, **kwargs)
+        with patch.object(self.pipeline, 'commit', deleted_first):
+            result = self.run_previous_day()
+        self.assertEqual((self.memory.active(), result.get('reason')), ([], 'memory_sources_changed'))
 
     def test_a_memory_loses_the_words_of_a_turn_whose_conversation_is_deleted_and_no_others(self):
         history = self.server.history

@@ -62,7 +62,7 @@ def reset_local_data(state_dir):
 
 def _reset(state_dir):
     from character.binding import FILE as BINDINGS, forget_user_titles
-    from character_agent.services.settings import change_stored, stored
+    from character_agent.services.settings import forget_scope
     from character_agent.services.store import RunStore
     from daemon.split_store import drop_moved
     user_store, runs, workspace = paths.agentd_db(state_dir), paths.runs_db(state_dir), paths.character_files(state_dir) / paths.WORKSPACE_DB
@@ -110,8 +110,8 @@ def _reset(state_dir):
     if not forget_user_titles(state_dir):
         kept.append(state_dir / BINDINGS)
     kept += forget_set_aside(state_dir / BINDINGS)
-    if stored(state_dir).get("scope_id"):  # its folder went with the workspace
-        change_stored(state_dir, {"scope_id": None})
+    if not forget_scope(state_dir):  # its folder went with the workspace
+        kept.append(paths.character_runtime(state_dir))
     rows = lifecycle.counts()
     removed = [path.relative_to(state_dir).as_posix() for path in corrupt]
     if any(rows.values()) or kept:
