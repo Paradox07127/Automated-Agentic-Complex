@@ -13,7 +13,7 @@ from live.guidance import localized
 from live.intent import no_view, stop_word, stops
 from live.journal import Journal
 from live.metrics import Timings
-from live.provider import Config, Ended, FATAL, ProviderError, open_session
+from live.provider import Config, Ended, FATAL, ProviderError, ReplyEnd, open_session
 from live.reactor import Reactor
 from live.turn import Turn, message
 
@@ -51,6 +51,8 @@ class _Live:
         self.voice_cut = False
         self.unsaid = False  # her last reply was to words the user had not finished, and she was not told
         self.heard = None  # what the user took in of an answer they cut, until the model is told
+        self.stopped = None  # the turn the user stopped, until the model is told how far it got
+        self.drafts = 0  # counts the words of all drafts as they change
         self.started = self.active = now
         self.dormant = self.reopening = False
         self.retried = None
@@ -67,6 +69,7 @@ class _Live:
         self.draft_id = None
         self.draft_words = ""
         self.draft_at = 0  # monotonic seconds of the latest words, zero when only final text arrived
+        self.draft_stopped = False  # the user stopped its request before its final text arrived
 
     def provisional(self):
         return self.turn and self.turn.journal.provisional
@@ -256,6 +259,7 @@ class LiveSessions:
         if live.display:
             self._show_display(live, None)
         if live.capture_id and live.capture_error != "capture_failed":  # the shell starts no failed one again
+            live.capture_error = None  # why the last request got no picture says nothing of the next
             return
         live.capture_error = None
         live.capture_id = secrets.token_hex(12)
@@ -345,9 +349,10 @@ class LiveSessions:
                 if not eligible(now) or (now.session_id, now.view_epoch, now.revision) != bound:
                     return {"error": {"code": "live_view_changed"}}
                 now.view_epoch += 1
-                title = localized(self._language(), "将以下请求交给实时桌面协作？使用 API 单独计费。",
-                                  "Send this request to Live Desktop Collaboration? API usage is billed separately.",
-                                  "この依頼をリアルタイムデスクトップ共同作業に送りますか？ API の利用料が別途かかります。")
+                title = localized(self._language(), "将以下请求交给实时桌面协作？", "Send this request to Live Desktop Collaboration?",
+                                  "この依頼をリアルタイムデスクトップ共同作業に送りますか？")
+                if not now.config.chat:
+                    title += localized(self._language(), "使用 API 单独计费。", " API usage is billed separately.", " API の利用料が別途かかります。")
                 self._notice(now, "review", token=secrets.token_hex(12), label=title + "\n" + text, transfer=text)
                 return {"status": "awaiting_user_confirmation", "effect": "not_executed"}
         return propose
@@ -371,11 +376,11 @@ class LiveSessions:
                 self._interrupt(live)
                 self._notice(live, "ready")
 
-    def _preview(self, live, text, heard, recent):
+    def _preview(self, live, text, heard, recent, count):
         """Asks for words still being spoken once they rest; nothing of the reply is carried out before they are the user's last."""
         with self._frames:
             def stale():
-                return self._live is not live or heard != live.draft_at or not live.draft_id or live.dormant or self._paused()
+                return self._live is not live or count != live.drafts or not live.draft_id or live.dormant or self._paused()
             if self._frames.wait_for(stale, STABLE) or live.turn and not live.provisional():
                 return
             if live.turn:
@@ -430,8 +435,10 @@ class LiveSessions:
             if phase == "interrupt":
                 if not turn or data["token"] != turn.input_id:
                     return 409, {"error": "stale_turn"}
+                live.draft_stopped = turn.journal.provisional
                 self._interrupt(live, reason="user_takeover")
                 self._notice(live, "interrupted")
+                self._report_jobs(live)
                 return 200, {"ok": True}
             if phase in ("text", "draft_begin") and self._voice() is not None:
                 self._wake_voice()
@@ -453,6 +460,7 @@ class LiveSessions:
                     live.requests[request] = None
                 return 200, {"ok": True}
 
+            working = bool(turn) and not turn.journal.provisional
             draft = data.get("draft_id")
             if draft and phase != "draft_begin" and draft != live.draft_id:
                 return 409, {"error": "stale_draft"}
@@ -460,16 +468,17 @@ class LiveSessions:
                 text = data["text"].strip()
                 if text == live.draft_words:
                     return accepted()
-                live.draft_words, live.draft_at = text, time.monotonic()
+                live.draft_words, live.draft_at, live.draft_stopped = text, time.monotonic(), False
+                live.drafts += 1
                 self._frames.notify_all()
                 if stops(text):
-                    live.voice_cut |= bool(turn)
+                    live.voice_cut |= working
                     self._interrupt(live, keep_notes=False, reason="stopped")
                     self._notice(live, "interrupted")
                 elif live.provisional():
                     self._interrupt(live, reason="words")
                 if text and not stops(text) and not live.turn:
-                    threading.Thread(target=self._preview, args=(live, text, live.draft_at, data.get("activity")), name="live-draft", daemon=True).start()
+                    threading.Thread(target=self._preview, args=(live, text, live.draft_at, data.get("activity"), live.drafts), name="live-draft", daemon=True).start()
                 return accepted()
             if phase in ("draft_ready", "draft_discard"):
                 if live.drafting:
@@ -479,6 +488,8 @@ class LiveSessions:
                     if live.provisional():
                         self._interrupt(live, reason="discarded")
                         self._notice(live, "ready")
+                    if live.turn:
+                        live.heard = None  # she says more before the next request
                     live.reactor.rest()
                     live.drop_draft()
                     self._frames.notify_all()
@@ -488,12 +499,17 @@ class LiveSessions:
                 if live.drafting:
                     return 409, {"error": "recording"}
                 text = data["text"].strip()
+                if draft and live.draft_stopped:
+                    live.drop_draft()
+                    self._report_jobs(live)
+                    return accepted()
                 if not stops(text):
                     spoken = live.draft_at if draft else None
                     if live.provisional():
                         # Her steps are for the window she saw.
                         if draft and text.rstrip(ENDING) == live.draft_words.rstrip(ENDING) and turn.epoch in (None, live.view_epoch):
                             turn.journal.provisional = False
+                            live.stopped = None
                             live.request_id = request
                             live.drop_draft()
                             if live.notice:
@@ -516,13 +532,15 @@ class LiveSessions:
                     if live.reactor.acknowledge(cue):
                         live.turn.journal.elapsed("submit_to_acknowledgement")
                     return accepted()
-                if turn or self._speaking() or draft and live.voice_cut:
+                if working or self._speaking() or draft and live.voice_cut:
                     live.voice_cut = False
                     self._interrupt(live, keep_notes=False, reason="stopped")
                     live.drop_draft()
                     self._notice(live, "interrupted")
                     self._report_jobs(live)
                     return accepted()
+                if turn:
+                    self._interrupt(live, keep_notes=False, reason="stopped")
                 live.drop_draft()
                 if not stop_word(text):
                     self._notice(live, "interrupted")
@@ -530,13 +548,12 @@ class LiveSessions:
             elif phase == "draft_begin":
                 if live.drafting:
                     return 409, {"error": "recording"}
-                live.voice_cut = bool(turn) or self._speaking()
+                live.voice_cut = working or self._speaking()
                 if live.provisional():
                     self._interrupt(live, reason="discarded")
                 self._cut_answer(live)
                 live.drop_draft()
                 live.draft_id, live.drafting = draft, True
-                working = live.turn is not None
                 live.reactor.listen(live.view if live.view and live.view["pid"] and not working else None,
                                     lambda: not working and not live.done.is_set() and not self._paused())
                 return accepted()
@@ -573,7 +590,11 @@ class LiveSessions:
         live.notice = None
         turn, live.turn = live.turn, None
         if turn:
-            live.unsaid |= bool(turn.journal.provisional and turn.epoch is not None)
+            if turn.epoch is not None:
+                if turn.journal.provisional:
+                    live.unsaid = True
+                else:
+                    live.stopped = turn
             turn.cancel(reason)
         self._cut_answer(live)
         live.reactor.close(keep_notes=keep_notes)
@@ -588,6 +609,7 @@ class LiveSessions:
         self._interrupt(live, reason="user_takeover")
         live.reactor.say(localized(self._language(), "接下来交给你。", "I'll leave the rest to you.", "続きはお任せします。"))
         self._notice(live, "ready")
+        self._report_jobs(live)
 
     def _request(self, live, text, *, spoken=None, recent=None, provisional=False):
         """Under _lock, with no request at work."""
@@ -600,6 +622,12 @@ class LiveSessions:
         if live.unsaid:
             live.unsaid = False
             told = "; ".join(filter(None, (told, "had not finished speaking when you last replied: nothing of that reply was carried out")))
+        if live.stopped:
+            done = ", ".join(step for step, why in live.stopped._steps if not why)
+            told = "; ".join(filter(None, (told, "stopped you at your reply to the last message: " +
+                                           ("of its steps only these were carried out: " + done if done else "none of its steps was carried out"))))
+            if not provisional:
+                live.stopped = None
         if heard is not None:
             live.heard = None
             told = "; ".join(filter(None, (told, "cut your last answer off after hearing " + json.dumps(heard[-200:], ensure_ascii=False)
@@ -664,7 +692,7 @@ class LiveSessions:
             session.remember(said)
             live.session = live.retried = session
             live.reopening = False
-            if live.turn:
+            if live.turn and live.turn.epoch is not None:
                 live.turn.reconnected()
             self._frames.notify_all()
             self._announce()
@@ -684,6 +712,9 @@ class LiveSessions:
         if state != self._announced:
             self._announced = state.copy()
             self._publish("live", state)
+            live = self._live
+            if live and live.reopening and live.turn and live.notice:
+                self._notice(live, **live.notice)  # to the shell "reconnecting" ends the request: this gives its stop back
         return state
 
     def _state(self):
@@ -697,28 +728,27 @@ class LiveSessions:
         reason = "paused" if self._paused() else None
         receiving = not reason and live.view is not None
         notice = live.notice and live.notice["code"]
-        phase = reason or notice or ("reconnecting" if live.reopening
-                                     else "dormant" if live.dormant
-                                     else "listening" if live.drafting else "responding" if live.turn else "sharing" if receiving else "waiting")
+        phase = reason or ("reconnecting" if live.reopening and notice != "review" else notice) or (
+            "dormant" if live.dormant else "listening" if live.drafting else "responding" if live.turn else "sharing" if receiving else "waiting")
         return {"on": True, "wanted": reason is None, "reason": reason, "ended": None,
                 "receiving": receiving, "phase": phase, "pending": int(phase == "review"),
                 **({"dormant": True} if live.dormant else {}),
                 **({"capture_id": live.capture_id} if live.capture_id and not reason else {}),
                 **({"display": live.display} if live.display and not reason else {}),
-                **({"capture_error": live.capture_error} if live.capture_error else {}),
+                **({"capture_error": live.capture_error} if live.capture_error == "capture_failed" else {}),
                 "frame_side": live.config.chat and live.config.chat.frame_side or FRAME_SIDE, "scope": live.scope,
                 "session_id": live.session_id,
                 **({"watch_input": True} if plugins.on("computer_use") else {}),
                 **({"page_text": True} if live.reactor.page_text else {})}
 
     def _read(self, live):
-        session, reason, heard = live.session, "protocol_error", False
+        session, reason, recovered = live.session, "protocol_error", False
         try:
             for event in session.events():
                 if isinstance(event, Ended):
                     reason = event.reason
                     break
-                heard = True
+                recovered |= isinstance(event, ReplyEnd) and event.reason == "completed"
                 with self._lock:
                     if self._live is not live or live.session is not session:
                         return
@@ -729,7 +759,7 @@ class LiveSessions:
             reason = "provider_error"
         with self._lock:
             # response_failed ends a session whose replies fail one after another.
-            again = self._live is live and reason not in (*FATAL, "response_failed") and not self._paused() and (live.retried is not session or heard)
+            again = self._live is live and reason not in (*FATAL, "response_failed") and not self._paused() and (live.retried is not session or recovered)
             if again:
                 live.reopening = True
                 self._announce()

@@ -81,6 +81,20 @@ class VoiceAndMarksTest(Companion):
         c.over()
         self.assertIn('cut your last answer off after hearing "第一列是日期。"', c.talk.asked[1])
 
+    def test_an_answer_cut_by_a_discarded_draft_during_her_work_is_not_told_after_it(self):
+        c = self.c
+        self.relay.heard = "我来"
+        c.desktop.gate = threading.Event()
+        c.say("点保存", '["say","我来点保存。"]\n["click",10,10]\n', '["done"]\n')
+        until(lambda: c.turn.acts)
+        self.draft(c, "draft_begin")
+        self.draft(c, "draft_discard")
+        c.desktop.gate.set()
+        c.over()
+        c.say("这是什么", '["say","一张表。"]\n')
+        c.over()
+        self.assertNotIn("cut your last answer off", c.talk.asked[2])
+
     def test_an_answer_cut_long_ago_is_not_told_as_the_last_one(self):
         c = self.c
         self.relay.heard = "我来"
@@ -290,11 +304,22 @@ class PicturesTest(Companion):
         self.assertEqual(c.frame()[1], {"taken": False, "reason": "paused"})
         self.assertFalse(c.live.state()["receiving"])
         c.hidden = False
+        c.say("这是什么", '["say","一张表。"]\n')
+        until(lambda: "readingView" in c.notices())
+        c.frame("after the pause")
+        until(lambda: c.talk.asked)
+        c.over()
+        self.assertEqual(c.talk.pictures, ["after the pause"])
+
+    def test_a_window_that_may_not_be_shown_is_told_at_once_and_is_no_failure_of_the_capture(self):
+        c = Collaboration(self)
+        c.live.invalidate(c.session_id)
         c.say("这是什么", '["say","看不到。"]\n')
-        until(lambda: not c.turn)
-        self.assertEqual(c.talk.pictures, [None])
-        self.assertIn("paused", c.talk.asked[0])
-        self.assertTrue(c.frame()[1]["taken"])
+        until(lambda: "readingView" in c.notices())
+        c.live.invalidate(c.session_id, error="blocked")
+        self.assertNotIn("capture_error", c.live.state())
+        until(lambda: not c.turn, 1)
+        self.assertIn("no picture of the screen now: blocked", c.talk.asked[0])
 
     def test_not_wanting_to_be_looked_at_holds_for_the_work_under_way_too(self):
         c = Collaboration(self)
@@ -389,6 +414,7 @@ class RequestsTest(Companion):
             self.assertEqual(c.live.review_offer(text)()["effect"], "not_executed")
             self.assertIsNone(c.live.review_offer(text))
             self.assertIn(text, c.panel()["label"])
+            self.assertNotIn("API", c.panel()["label"])  # a signed-in account serves it
             self.assertNotIn(text, str(c.events))
             return c.panel()["token"]
         second = c.live.review_offer(text)
@@ -467,14 +493,26 @@ class ConnectionTest(Companion):
         self.assertIn(self.GOAL, c.talk.asked[0].split("Now:")[-1])
 
     def test_a_stop_while_it_reconnects_drops_the_request(self):
+        for when in ("before", "after"):
+            with self.subTest(when):
+                c = self.lost()
+                c.input("text", text="停下")
+                if when == "after":
+                    self.go.set()
+                    until(lambda: not c.live._live.reopening)
+                self.assertEqual((c.turn, c.notices()[-1], c.live.state()["on"]), (None, "interrupted", True))
+                c.say("这是什么", '["say","一张表。"]\n')
+                self.go.set()
+                c.over()
+                now = c.talk.asked[0].split("Now:")[-1]
+                self.assertNotIn(self.GOAL, now)
+                self.assertNotIn("connection was lost", now)
+
+    def test_a_lost_connection_is_shown_and_can_be_stopped(self):
         c = self.lost()
-        c.input("text", text="停下")
-        self.go.set()
-        until(lambda: not c.live._live.reopening)
-        self.assertEqual((c.turn, c.notices()[-1], c.live.state()["on"]), (None, "interrupted", True))
-        c.say("这是什么", '["say","一张表。"]\n')
-        c.over()
-        self.assertNotIn(self.GOAL, c.talk.asked[0].split("Now:")[-1])
+        self.assertEqual(c.live.state()["phase"], "reconnecting")
+        shown = [(event, data.get("phase") or data.get("token")) for event, data in c.events if event in ("live", "live.notice")]
+        self.assertEqual(shown[-2:], [("live", "reconnecting"), ("live.notice", c.turn.input_id)])
 
     def test_a_cut_request_is_told_again_where_the_conversation_does_not_keep_it(self):
         for cut in ("words", "hands"):

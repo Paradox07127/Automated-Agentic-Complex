@@ -8,7 +8,7 @@ import time
 
 from character.guide import MARKS
 from infra.platform import SHORTCUT_MODIFIER
-from live.commands import GAME_TEXT, INSTRUCTIONS, PAGE_TEXT, Lines
+from live.commands import GAME_TEXT, INSTRUCTIONS, MARKED, PAGE_TEXT, Lines
 from live.provider import Ended, FATAL, ProviderError, ReplyEnd
 
 URL = "wss://api.openai.com/v1/responses"
@@ -21,6 +21,8 @@ RESPONSE_LIMIT = 35  # seconds one reply may take
 OUTPUT_LIMIT = 2048  # tokens
 POLL = .05  # seconds between two looks whether the reply is still wanted
 FAILURES = 3  # failed replies in a row that end the session
+RESTART = object()  # among the text of a reply: it begins anew, in other words
+REPEATABLE = MARKED | {"erase", "search", "display"}  # commands that may come twice
 
 
 def connect(key):
@@ -58,7 +60,7 @@ class KeyTalk:
     def __init__(self, key, model, rules):
         self._model, self._rules = model, rules
         self._head = None
-        self._draining = set()  # lanes of replies nobody waits for any more
+        self._draining = {}  # lanes of replies nobody waits for any more, in the order they were asked
         self._lanes = {}  # response id: its lane, for the events that name only the response
         self._ws = connect(key)
 
@@ -69,7 +71,8 @@ class KeyTalk:
         self._ws.close()
 
     def reply(self, text, jpeg, cancelled, billed):
-        """The text of the answer as it comes. billed(usage, status) for this reply, and for a cancelled one once its bill is here."""
+        """The text of the answer as it comes, in ChatTalk RESTART where it begins anew. billed(usage, status) for this reply, and for a
+        cancelled one once its bill is here."""
         from websockets.exceptions import ConnectionClosed
         lane = next((name for name in LANES if name not in self._draining), None)
         if lane is None:
@@ -84,7 +87,7 @@ class KeyTalk:
             self._ws.send(json.dumps(request, ensure_ascii=False, separators=(",", ":")))
             while True:
                 if cancelled() or time.monotonic() > until:
-                    self._draining.add(lane)
+                    self._draining[lane] = None
                     if not cancelled():
                         raise ProviderError("response_timeout")
                     return
@@ -94,7 +97,9 @@ class KeyTalk:
                     continue
                 kind, result = event["type"], event.get("response") or {}
                 ident = event.get("response_id") or result.get("id")
-                of = event.get("stream_id") or result.get("stream_id") or self._lanes.get(ident, lane)
+                of = event.get("stream_id") or result.get("stream_id") or self._lanes.get(ident)
+                if not of:  # a reply not heard of before is the oldest asked for
+                    of = next((name for name in self._draining if ident and name not in self._lanes.values()), lane)
                 if ident:
                     self._lanes[ident] = of
                 ended = kind in TERMINAL or kind == "error"
@@ -103,7 +108,7 @@ class KeyTalk:
                     billed(result.get("usage") or {}, "failed" if kind == "error" else kind.split(".")[1])
                 if of != lane:
                     if ended:
-                        self._draining.discard(of)
+                        self._draining.pop(of, None)
                 elif kind == "response.output_text.delta":
                     yield event["delta"]
                 elif ended:
@@ -199,7 +204,7 @@ class Stream:
                         if serial == self._wanted:
                             self._next = serial, text, picture, revision, goal
                     continue
-                failures += error.code != "response_incomplete"
+                failures += serial == self._wanted and error.code != "response_incomplete"
                 if failures == FAILURES:
                     yield Ended("response_failed")
                     return
@@ -219,35 +224,45 @@ class Stream:
         image = picture and picture.jpeg != self._sent and picture.jpeg or None
         if picture and not image:
             prompt = "(The picture is the same as the last one.) " + prompt
-        started, first, lines, answer, spent = time.monotonic(), True, Lines(serial, *((picture.width, picture.height) if picture else (0, 0))), [], {}
+        size = (picture.width, picture.height) if picture else (0, 0)
+        started, first, lines, answer, spent = time.monotonic(), True, Lines(serial, *size), [], {}
 
         def billed(usage, status):
             self._timings.charge(usage, turn=revision, status=status)
             spent["tokens"] = usage.get("input_tokens", 0)
         self._timings.count(turn=revision, requests=1, images_sent=int(bool(image)), image_pixels=picture.width * picture.height if image else 0)
-        whole = False
+        whole = carried = over = False
         try:
-            for delta in self._talk.reply(prompt, image, lambda: serial != self._wanted, billed):
+            for delta in self._talk.reply(prompt, image, lambda: over or serial != self._wanted, billed):
+                if delta is RESTART:
+                    over = carried  # the new words would do it a second time
+                    lines, answer = (lines, answer) if over else (Lines(serial, *size), [])
+                    continue
+                if over:
+                    continue
                 if first:
                     first = False
                     self._recap, self._sent = False, picture.jpeg if picture else self._sent
                     self._timings.elapsed("send_to_first_token", started, turn=revision)
                 answer.append(delta)
                 for command in lines.feed(delta):
+                    carried |= command.op not in REPEATABLE
                     yield command
                     if serial != self._wanted:
                         break
-            whole = serial == self._wanted
+            whole = serial == self._wanted and not over
         finally:
             self._timings.add("model", started, turn=revision)
             if first or not whole and not self._talk.keeps_cut:
                 self._sent = None  # the conversation may not have this picture
-            if answer and not whole and not self._talk.keeps_cut:
+            if answer and not whole and (over or not self._talk.keeps_cut):
                 self._recap = True  # nor this exchange, of which steps may have been carried out
             if answer:
                 self.note(text[:1500])
                 self.note("You: " + "".join(answer)[:1500] + ("" if whole else " (cut off)"))
         if whole:
             yield from lines.feed("", final=True)
+        elif over and serial == self._wanted:
+            raise ProviderError("response_incomplete")
         if spent.get("tokens", 0) > CONTEXT_LIMIT:
             self._restart()

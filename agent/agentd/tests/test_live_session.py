@@ -1,6 +1,7 @@
 """A collaboration from the user's words to the mouse and keyboard (live/session.py, live/turn.py), with a scripted model and desktop."""
 import threading
 import time
+from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
 
@@ -172,10 +173,12 @@ class WorkTest(unittest.TestCase):
         c.desktop.refuse["click"] = "user_paused"
         watch = c.desktop.call
         c.desktop.call = lambda run, name, args, **o: {"error": {"code": "user_paused"}} if args == {"aside": True} else watch(run, name, args, **o)
+        c.live._live.jobs["task"] = "succeeded"
         c.say("点", '["click",10,10]\n')
         c.over()
         self.assertEqual(c.desktop.inputs, [])
         self.assertIn("交给你", "".join(c.lines))
+        self.assertIn("有结果了", "".join(c.lines))
 
     def held(self):
         """The countdown on the screen, if there is one."""
@@ -244,6 +247,18 @@ class WorkTest(unittest.TestCase):
         c.over()
         self.assertEqual(c.lines[-1], "停好了")
 
+    def test_after_a_stop_the_next_request_tells_which_steps_of_the_stopped_reply_ran(self):
+        c = self.c
+        c.say("写给小明", '["click",10,10,"正文"]\n["wait",10]\n["click",20,20,"发送"]\n')
+        until(lambda: c.turn._steps)
+        c.live._live.jobs["task"] = "succeeded"
+        self.assertEqual(c.input("interrupt", token=c.turn.input_id)[0], 200)
+        self.assertIn("有结果了", "".join(c.lines))
+        for told in (True, False):
+            c.say("发出去了吗", '["say","没有。"]\n')
+            c.over()
+            self.assertEqual('only these were carried out: click "正文"' in c.talk.asked[-1], told)
+
     def test_a_question_is_answered_without_touching_the_computer(self):
         c = self.c
         c.say("这是什么", '["say","一张报名表。"]\n', request_id="q1")
@@ -271,6 +286,16 @@ class WorkTest(unittest.TestCase):
         c.over()
         self.assertEqual(len(c.desktop.inputs), 2)
         self.assertIn("两步", c.talk.asked[2])
+
+    def test_connections_that_each_fail_before_a_whole_reply_are_not_opened_for_ever(self):
+        c = self.c
+
+        def fails(text, cancelled):
+            yield '["click",10,10]\n'
+            raise ProviderError("connection_lost")
+        c.say("点", *[fails] * 4)
+        until(lambda: not c.live.state()["on"])
+        self.assertEqual((len(c.talk.asked), c.live.state()["ended"]), (2, "connection_lost"))
 
     def test_every_step_is_traced_without_the_users_words_or_what_was_typed(self):
         c = self.c
@@ -340,6 +365,38 @@ class VoiceTest(unittest.TestCase):
         c.input("draft_words", draft_id="e", text="停")
         self.assertIsNone(c.turn)
         c.desktop.gate.set()
+
+    def test_a_stop_while_the_final_words_are_on_their_way_holds_for_them_too(self):
+        c = self.c
+        c.talk.replies.append('["click",10,10]\n')
+        self.words("点一下保存")
+        c.asks(1)
+        c.input("draft_ready", draft_id="d")
+        self.assertEqual(c.input("interrupt", token=c.turn.input_id)[0], 200)
+        c.say("点一下保存。", draft_id="d")
+        self.assertIsNone(c.turn)
+        c.say("这是什么", '["say","一张表。"]\n')
+        c.over()
+        self.assertEqual((len(c.talk.asked), c.desktop.inputs), (2, []))
+
+    def test_a_spoken_stop_with_nothing_at_work_ends_the_collaboration_though_its_first_sound_was_asked_about(self):
+        c = self.c
+        self.words("听")
+        c.asks(1)
+        self.words("停")
+        c.input("draft_ready", draft_id="d")
+        c.input("text", draft_id="d", text="停")
+        self.assertFalse(c.live.state()["on"])
+
+    def test_of_two_drafts_in_one_step_of_the_clock_only_the_newer_is_asked(self):
+        c = self.c
+        with patch("live.session.time", SimpleNamespace(monotonic=lambda: 1.0)), patch("live.session.STABLE", .05):
+            self.words("点一下保存")
+            self.words("点一下保存旁边的取消")
+            until(lambda: c.talk.asked)
+            time.sleep(.1)
+        self.assertEqual(c.live._live.task, 1)
+        self.assertIn("取消", c.talk.asked[0])
 
 
 if __name__ == "__main__":

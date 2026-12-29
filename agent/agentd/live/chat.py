@@ -180,7 +180,7 @@ class ChatTalk:
 
     def _run(self, text, jpeg, cancelled, billed, until):
         """None once the rate limit holds the reply back before its first words, while there is time to ask anew."""
-        started, result, code, config, said, ran = time.monotonic(), {}, None, None, False, False
+        started, result, code, config, said, ran, item = time.monotonic(), {}, None, None, False, False, None
         try:
             config = self._config()
             while self._warming.is_alive() and not cancelled() and time.monotonic() < until:  # one at a time may use the session
@@ -188,6 +188,9 @@ class ChatTalk:
             if cancelled():
                 return
             session = self._session or self._open()
+            if self._warming.is_alive():
+                raise HarnessError("run_timeout")
+            began = session.session_id
             if self._used and not session.running:  # it closed while nobody spoke
                 self.reset()
                 raise ProviderError("forgotten")
@@ -197,9 +200,16 @@ class ChatTalk:
                 kind = event["type"]
                 if kind == "ready" and jpeg and not event.get("prompt_images", True):
                     raise ValueError("model_images_unavailable")
+                if kind == "ready" and used and event["session_id"] != began:  # a new engine, not yet asked
+                    ran = False
+                    raise ProviderError("forgotten")
                 if kind == "text_delta" and event["text"]:
-                    said = True
+                    if said and event["item_id"] != item:  # a comment and the answer after it
+                        yield "\n"
+                    said, item = True, event["item_id"]
                     yield event["text"]
+                elif kind == "item" and said and event["item_id"] == item and event["status"] == "started":  # Pi asked again after a failure
+                    yield stream.RESTART
                 elif kind == "limited" and not said and until - time.monotonic() > 2 * LIMITED:
                     self._used, ran = used, False
                     yield None
@@ -223,7 +233,7 @@ class ChatTalk:
                                    result.get("usage"), result.get("cost_usd"), round((time.monotonic() - started) * 1000))
             if ran:
                 billed(_usage(result.get("usage")), status)
-        if code and not self._closed:
+        if code and not self._closed and not cancelled():
             if code == "auth_expired":
                 self._engine.check_login()
             LOG.info("collaboration's reply failed: %s", code)
