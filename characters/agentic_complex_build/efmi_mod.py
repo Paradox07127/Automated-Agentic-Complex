@@ -20,13 +20,11 @@ DXGI_CODES = {name: code for code, name in DXGI_FORMATS.items()}
 RGBA_MASKS = (32, 0xff, 0xff00, 0xff0000, 0xff000000)
 BEM_MAGIC = b'BEM\0PKG\0'
 CONTROL = {'if', 'elif', 'else', 'endif'}
-# The exporter's `; [mesh:<part>] [vertex_count:N]` comment above a draw call.
-PART = re.compile(r'\[mesh:([^\]]*)\]')
 SKELETON = re.compile(r'\$(\S+)\[(.+)\]')
 # EFMI's pool inputs by their binding (`Pool\EFMIv1\Input_… = ref <pool>`) and by the template's own pool names.
 POOL_INPUT = 'pool\\efmiv1\\input_mergedskeleton_component_vertexgroup'
 TEMPLATE_POOL = 'pool_mergedskeleton_component_vertexgroup'
-# (slot family, stride) -> (semantic, format, offset) per element: the birch/VoiceA stride families of the samples.
+# (slot family, stride) -> (semantic, format, offset) per element.
 STRIDE_LAYOUTS = {
     ('vb0', 12): [('POSITION0', 'R32G32B32_FLOAT', 0)],
     ('vb0', 16): [('POSITION0', 'R32G32B32_FLOAT', 0), ('ENCODEDDATA0', 'R32_UINT', 12)],
@@ -90,7 +88,6 @@ class Entry:
     value: str
     # Each enclosing if block, outermost first: (the tests of its earlier branches, its own test or None for else).
     conditions: tuple = ()
-    part: str | None = None
     # (its if's entry index, depth, place in the if/elif/else chain) per enclosing block branch, outermost first.
     blocks: tuple = ()
 
@@ -112,13 +109,6 @@ class Section:
             key = phase_key(e.key)
             (post if e.key.startswith('post ') and key != e.key else pre).append((key, e))
         return pre+post, chain_tests(self.entries)
-
-
-@dataclass
-class Buffer:
-    format: str
-    stride: int
-    filename: str
 
 
 @dataclass
@@ -187,7 +177,6 @@ class EfmiMod:
     root: Path
     sections: list[Section]
     name: str | None
-    buffers: dict[str, Buffer]
     textures: list[tuple[str, str]]
     files: dict[str, Path]
     merged_skeleton: bool
@@ -196,7 +185,6 @@ class EfmiMod:
     local_ids: dict[int, dict[int, int]] = field(default_factory=dict)
     slot_textures: list[tuple[str, str]] = field(default_factory=list)
     external_textures: list[tuple[str, str]] = field(default_factory=list)
-    constants: dict[str, str] = field(default_factory=dict)
     # Merged-skeleton component id -> (vertex group offset, count).
     skeleton: dict[int, tuple[int, int]] = field(default_factory=dict)
     bones_count: int | None = None
@@ -226,19 +214,18 @@ class EfmiMod:
 
 
 def parse_ini(text):
-    sections, current, stack, part, blocks, note = [], None, [], None, [], None
+    sections, current, stack, blocks, note = [], None, [], [], None
     for raw in text.splitlines():
         # 3DMigoto reads a `;` as a comment only at the start of a line; elsewhere it is part of the value.
         line, comment = raw.strip(), ''
         if line.startswith(';'):line, comment = '', line[1:]
-        if match := PART.search(comment):part = match.group(1).strip()
         if not line:
             note = comment.strip(' \t-=#*') or None if raw.strip() else None
             if note and current is not None and not current.entries and current.comment is None:current.comment = note
             continue
         if line.startswith('['):
             # The section name runs up to the first `]`, or to the end of the line without one.
-            current = Section(line[1:].partition(']')[0].strip(), comment=note); sections.append(current); stack, part, blocks, note = [], None, [], None
+            current = Section(line[1:].partition(']')[0].strip(), comment=note); sections.append(current); stack, blocks, note = [], [], None
             continue
         note = None
         word = line.split(None, 1)[0].lower()
@@ -253,8 +240,7 @@ def parse_ini(text):
         if current is None:continue
         key, _, value = line.partition('=')
         key = key.strip().lower()
-        current.entries.append(Entry(key, value.strip(), tuple(stack), part if key.startswith('drawindexed') else None, tuple(blocks)))
-        if key.startswith('drawindexed'):part = None
+        current.entries.append(Entry(key, value.strip(), tuple(stack), tuple(blocks)))
     return sections
 
 
@@ -316,7 +302,7 @@ def spliced(entries, by_name, seen, looped, outer, count):
                 stopped = True; continue
             lines, cut = spliced(by_name[name].entries, by_name, seen | {name}, looped, key[1], count)
             if cut:looped.add(key); stopped = True
-            out += [Entry(c.key, c.value, e.conditions+c.conditions, c.part, e.blocks+c.blocks) for c in lines]
+            out += [Entry(c.key, c.value, e.conditions+c.conditions, e.blocks+c.blocks) for c in lines]
     return out, stopped
 
 
@@ -969,20 +955,17 @@ def load_mod(root):
     resources = {s.name.lower(): s.get('filename') for s in sections if s.get('filename') and s.get('filename') not in missing}
     filters = filter_keys(sections)
     bound = {resource_name(e.value) for s in sections for e in s.entries}
-    buffers, textures, name = {}, [], None
+    textures, name = [], None
     constants, skeleton, overrides, slots, external = {}, {}, [], [], []
     pools = {TEMPLATE_POOL+'offsets': 'offsets', TEMPLATE_POOL+'counts': 'counts'}
     pools.update({target(e.value): e.key[len(POOL_INPUT):] for s in sections for e in s.entries if e.key in (POOL_INPUT+'offsets', POOL_INPUT+'counts')})
     for s in sections:
         lower = s.name.lower()
         if lower == 'resourcemodname':name = (s.get('data') or '').strip('"')
-        elif lower.startswith('resource') and ((s.get('type') or '').lower() == 'buffer' or
-                                               (s.get('filename') or '').lower().endswith(('.buf', '.ib', '.vb'))):
-            if s.get('filename') not in missing:
-                buffers[s.name[len('resource_' if lower.startswith('resource_') else 'resource'):]] = Buffer(
-                    s.get('format') or '', int(s.get('stride') or 0), s.get('filename') or '')
-            # One no line binds stays unloaded, as a texture does.
-            elif lower in bound:raise ValueError('unsupported_mod:missing_file:'+s.get('filename'))
+        # A buffer no line binds stays unloaded, as a texture does.
+        elif lower.startswith('resource') and lower in bound and s.get('filename') in missing and (
+                (s.get('type') or '').lower() == 'buffer' or s.get('filename').lower().endswith(('.buf', '.ib', '.vb'))):
+            raise ValueError('unsupported_mod:missing_file:'+s.get('filename'))
         if lower == 'constants':
             for e in s.entries:
                 words = e.key.split()
@@ -1059,9 +1042,8 @@ def load_mod(root):
                    for s in sections for e in s.entries if target(e.value) in owners)
     warnings = ['shader_patch_ignored:'+name for name in patches] + ['file_missing:'+name for name in missing if drawn(name)]
     if not isinstance(layouts, dict):layouts = None; warnings.append('layout_invalid:Components.buf')
-    mod = EfmiMod(root=root, sections=sections, name=name, buffers=buffers,
-                  textures=textures, files=files, merged_skeleton=merged, overrides=overrides, local_ids=local_ids, slot_textures=slots,
-                  external_textures=external, constants=constants, skeleton=skeleton,
+    mod = EfmiMod(root=root, sections=sections, name=name, textures=textures, files=files, merged_skeleton=merged, overrides=overrides,
+                  local_ids=local_ids, slot_textures=slots, external_textures=external, skeleton=skeleton,
                   bones_count=int(bones) if bones and bones.isdigit() else None, layouts=layouts,
                   warnings=warnings, color_spaces=color_spaces, shader_patches=patches, cutouts=cutouts, shader_states=states, clip_masks=masks)
     mod.custom_shaders = {by_name[n].name: kind for n, kind in mod.scene.kinds.items()}

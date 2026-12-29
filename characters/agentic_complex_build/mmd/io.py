@@ -60,7 +60,6 @@ class Vmd:
     morphs: list = field(default_factory=list)
     cameras: list = field(default_factory=list)   # (frame, distance, pos3, rot3, interp24 bytes, fov, perspective)
     iks: list = field(default_factory=list)       # (frame, visible, [(ik bone name, enabled)])
-    whole: bool = True                            # False: its end did not read and was left out
 
 
 # A key's 64-byte interpolation block for a straight segment.

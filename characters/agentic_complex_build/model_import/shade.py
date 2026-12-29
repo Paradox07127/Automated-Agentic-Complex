@@ -22,10 +22,8 @@ STEPS = np.array([1, 2, 3, 4, 6, 8, 12, 16, 24, 32, 48, 64, 96, 128, 192, 256, 3
 
 
 def coarse(corners, step):
-    """Step and grids for spread() within POINTS; None for triangles whose sides cannot be measured."""
-    with np.errstate(over='ignore', invalid='ignore'):
-        edges = corners[:, [2, 0, 1]]-corners[:, [1, 2, 0]]; squares = (edges**2).sum(-1)
-        if not np.isfinite(squares).all():return None
+    """Step and grids for spread() within POINTS."""
+    edges = corners[:, [2, 0, 1]]-corners[:, [1, 2, 0]]; squares = (edges**2).sum(-1)
     apex = squares.argmax(1); rows = np.arange(len(corners)); long = squares[rows, apex]
     beside = edges[rows, (apex+1) % 3]; high = np.sqrt(np.maximum((beside**2).sum(-1)-(edges[rows, apex]*beside).sum(-1)**2/np.maximum(long, 1e-20), 0))
     length = np.sqrt(long)
@@ -47,8 +45,7 @@ def spread(apex, along, across):
 def sky(points, normals, walls, step, stands):
     """How much of the sky over each point the (n, 3, 3) triangles leave open, 0 to 1. stands: (triangles, weights of their corners) ->
     which of these points are no hole."""
-    if (grid := coarse(walls, step)) is None:return np.ones(len(points), np.float32)
-    step, groups = grid
+    step, groups = coarse(walls, step)
     cover = np.concatenate([np.einsum('mc,ncd->nmd', w, walls[at])[stands(at, w)].astype(np.float32) for at, w, _ in groups])
     if not len(cover):return np.ones(len(points), np.float32)
     k = np.arange(RAYS)+.5; up = 1-2*k/RAYS; turn = k*np.pi*(3-5**.5); span = float(np.linalg.norm(np.ptp(cover, axis=0))); pixel = max(1.5*step, span/CELLS**.5)
@@ -76,10 +73,8 @@ def sky(points, normals, walls, step, stands):
 
 
 def texels(uvs, area, side):
-    """(the texel, the triangle, the weights of its corners, the surface) of points covering the (n, 3, 2) triangles; None for
-    triangles too large to cover."""
-    if (grid := coarse(uvs*side, 1.)) is None:return None
-    rows = [(np.repeat(at, len(w)), np.tile(w, (len(at), 1)), (area[at, None]*share).ravel()) for at, w, share in grid[1]]
+    """(the texel, the triangle, the weights of its corners, the surface) of points covering the (n, 3, 2) triangles."""
+    rows = [(np.repeat(at, len(w)), np.tile(w, (len(at), 1)), (area[at, None]*share).ravel()) for at, w, share in coarse(uvs*side, 1.)[1]]
     triangle, weights, surface = (np.concatenate(c) for c in zip(*rows)); at = np.floor(np.einsum('mc,mcd->md', weights, uvs[triangle])*side).astype(int) % side
     return at[:, 1]*side+at[:, 0], triangle, weights, surface
 
@@ -132,5 +127,4 @@ class Shade:
         side = np.sqrt(area.sum()/max(abs(a[:, 0]*b[:, 1]-a[:, 1]*b[:, 0]).sum(), 1e-9))/(TEXEL*self.unit)
         if side > CRAMPED*SIDES[1]:return None
         side = int(np.clip(2**np.ceil(np.log2(max(side, 1))), *SIDES))
-        if (covered := texels(uv, area, side)) is None:return None
-        texel, at, w, surface = covered; return picture(texel, (value[t][at]*w).sum(1), surface, side)
+        texel, at, w, surface = texels(uv, area, side); return picture(texel, (value[t][at]*w).sum(1), surface, side)

@@ -3,7 +3,7 @@ import re
 
 import numpy as np
 
-from ..mmd.rig_math import unit
+from ..mmd.rig_math import units
 from ..mmd.rotation import from_matrix
 from .skeleton import RIG, SIDES, swing
 from character_library import read_json
@@ -128,7 +128,7 @@ def numbers(group, kind, model, fit, moves):
     rows, most = np.array(rows), np.array(most); d = rows[:, 0]/rows[:, 0].max()
     def ends(v):
         slope, start = np.polyfit(d, v, 1) if np.ptp(d) > .05 else (0., v.mean()); return np.clip((start, start+slope), v.min(), v.max())
-    way = rows[:, 5:].sum(0)@RIG; way = unit(way) if np.linalg.norm(way) > 1e-6 else np.array([0., -1, 0])
+    way = rows[:, 5:].sum(0)@RIG; way = units(way) if np.linalg.norm(way) > 1e-6 else np.array([0., -1, 0])
     return dict(restore=tuple(np.round(ends(rows[:, 1]), 2)), radius=tuple(np.round(ends(rows[:, 4]), 3)), damping=round(float(rows[:, 3].mean()), 2), way=tuple(np.round(way, 2)),
                 gravity=round(float(np.clip(rows[:, 2].mean(), GRAVITY.get(kind, 2.), 10)), 1), limit=tuple(5*np.maximum(np.round(ends(most)/5), 1)) if most.max() < WIDE else None)
 
@@ -299,7 +299,7 @@ def seats(work, fit):
 
 
 def lifted(fit, group):
-    """[(top, its rows for driven())] of a skirt's chains: a leg that rises takes those before it along."""
+    """[(top, its rows for drivers())] of a skirt's chains: a leg that rises takes those before it along."""
     out = []; half = (fit.at['leftUpperLeg'][0]-fit.at['rightUpperLeg'][0])/2
     for top in {t.top for t in group}-set(fit.slots.values()):
         x, _, z = fit.bind[top][:3, 3]-fit.at['hips']; share = LIFT*np.interp(z/max(np.hypot(x, z), 1e-6), *AHEAD); left = np.clip(.5+.5*x/half, 0, 1) if abs(half) > 1e-6 else .5

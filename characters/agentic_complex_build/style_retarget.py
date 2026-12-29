@@ -181,9 +181,7 @@ def narrow_stance(rig, Q, T, contacts, ankle_column, target, max_shift):
 def upright_neck_guard(rig, Q, T):
     """Q with the neck of an upright torso turned back where it slouches forward past NECK_PITCH_MAX_DEG."""
     ids = rig.humanoid
-    if 'neck' not in ids or not {'upperChest', 'chest'} & set(ids):
-        return Q
-    chest, neck, head = ids.get('upperChest', ids.get('chest')), ids['neck'], ids['head']
+    chest, neck, head = ids['upperChest'], ids['neck'], ids['head']
     world = rig.fk(Q, T)
     lat, _, _ = hip_frame(rig, world)
     fwd = np.cross([0.0, 1.0, 0.0], lat)
@@ -223,16 +221,11 @@ def _gaussian(x, sigma):
     return sum(w*part for w, part in zip(k, _windows(x, r)))
 
 
-def _running_max(x, radius):
-    """x (F, ...) maximised over radius frames either side."""
-    return np.max(_windows(x, radius), 0)
-
-
 class _Body:
     """The rig's upper body ids and the capsules of its trunk, thighs, head and arms."""
     def __init__(self, rig):
         ids = rig.humanoid; self.rig = rig
-        self.hips, self.chest, self.neck, self.head = (ids[n] for n in ('hips', 'chest', 'neck', 'head')); self.top = ids.get('upperChest', self.chest)
+        self.hips, self.chest, self.top, self.neck, self.head = (ids[n] for n in ('hips', 'chest', 'upperChest', 'neck', 'head'))
         self.arms = {side: [ids[bone(side, n)] for n in ('Shoulder', 'UpperArm', 'LowerArm', 'Hand', 'MiddleProximal')]
                      for side in 'LR'}
         self.thighs = [[ids[bone(side, n)] for n in ('UpperLeg', 'LowerLeg')] for side in 'LR']
@@ -283,7 +276,7 @@ def _arm_speed_limit(body, Q, fps):
         if (kept >= ARM_EXCURSION_KEEP).all(): break
         caps = np.where(kept < ARM_EXCURSION_KEEP, caps*ARM_CAP_RAISE, caps)
     over = np.concatenate([speed, speed[-1:]]) > ARM_FAST_FRACTION*caps
-    mask = np.clip(_gaussian(_running_max(over.astype(float), int(round(ARM_SPEED_REACH_S*fps))), ARM_SPEED_REACH_S*fps/3), 0, 1)
+    mask = np.clip(_gaussian(np.max(_windows(over.astype(float), int(round(ARM_SPEED_REACH_S*fps))), 0), ARM_SPEED_REACH_S*fps/3), 0, 1)
     y = x+mask[..., None]*(y-x); Q = Q.copy()
     for k, (j, r) in enumerate(zip(joints, ref[fast])):
         rows = mask[:, k] > 0; Q[rows, j] = rotation.compose(r, rotation.from_rotvec(y[rows, k]))

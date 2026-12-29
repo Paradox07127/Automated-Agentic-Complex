@@ -38,7 +38,7 @@ class PackedKeysTests(unittest.TestCase):
         turns = [(slots[s+b], 'rotation', 0, [0., .1, 0.]) for s in skeleton.SIDES for b in clips.LEG]
         raw = model.clip([*turns, (slots['hips'], 'position', 1, [1.6, 1.5, 1.6])])
         with mock.patch.object(keys_v2, 'parts', wraps=keys_v2.parts) as parts:
-            moved, count = clips.moved(container.compressed_keys(raw), fit, fit.kept(), soles, soles)
+            moved, count = box.moved(container.compressed_keys(raw), fit, soles, soles)
         self.assertEqual(parts.call_count, 1)
         self.assertEqual(count, 25)
         self.assertEqual(len(keys_v2.decode(moved)), 8+25*3*28)

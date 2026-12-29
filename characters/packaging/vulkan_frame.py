@@ -144,7 +144,7 @@ def carrier_sampler(carrier):
 # ---- textures (TextureLayout.swift:15-61) ------------------------------------------------------------------------
 
 def encoding(spec):
-    """rd_format_name, or the original v1 loader's TextureFormat values (Manifest.swift:90-101)."""
+    """rd_format_name, or the original v1 loader's TextureFormat values."""
     if spec.get('rd_format_name'):return spec['rd_format_name']
     space = spec.get('storage_color_space_raw'); need(space in (0, 1), 'texture color-space interpretation missing')
     names = {4: 'R8G8B8A8_SRGB' if space == 1 else 'R8G8B8A8_UNORM', 24: 'BC6H_UFLOAT_BLOCK', 25: 'BC7_SRGB_BLOCK' if space == 1 else 'BC7_UNORM_BLOCK', 27: 'BC5_UNORM_BLOCK'}
@@ -276,7 +276,6 @@ SEMANTICS = {'_TransformVariables': 'Transform', 'ShaderVariablesGlobal': 'Globa
 
 
 def post_role(names, byte_count, phase):
-    """MetalRenderer.swift:463-466."""
     if byte_count == 3328 and ({'ShaderVariablesGlobal', 'HGShaderVariablesGlobal'} & set(names) or phase in ('uber-post', 'bloom', BLACK_PHASE)):return 'cameraGlobal'
     if byte_count == 464 and phase == 'uber-post':return 'apply'
     if byte_count == 464 and phase == BLACK_PHASE:return 'apply_black'
@@ -452,7 +451,7 @@ class VulkanBuilder:
             self.pkg.add('bindings', dict(record, source=E['BindingSource']['texture'], index=texture))
 
     def sampler(self, p, kind, index, s, key, binding, carriers):
-        """MetalRenderer.swift:577-587: draw override, pass override, graph override, then the source carrier."""
+        """Draw override, pass override, graph override, then the source carrier."""
         _, set_index, number = key.split(':'); program_key = '%d:%s:%s:%s' % (s['stage'], s['program'], set_index, number)
         overrides = p.get('sampler_overrides') or {}
         spec = (overrides.get('draw:%d:%s' % (index, program_key)) if kind == 'source' else None) or overrides.get(program_key) or self.graph['sampler_overrides'].get(program_key)

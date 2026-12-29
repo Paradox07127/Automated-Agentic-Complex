@@ -83,7 +83,7 @@ class ImportOutfitTests(unittest.TestCase):
             for name, data in (('mod.ini', ini.encode()), ('body.ib', struct.pack('<3I', 2, 1, 0)), ('position.buf', moved)):
                 (Path(folder)/name).write_bytes(data)
             mod = efmi_mod.load_mod(folder)
-            rows, _, _, _ = import_outfit.match_components(mod, source, palette, read_blob, {})
+            rows, _, _ = import_outfit.match_components(mod, source, palette, read_blob, {})
             results = import_outfit.geometries(mod, rows, mod.components, source, palette, read_blob, set(), {})
         [replacement] = [r.replacement for r in results.values()]
         self.assertEqual((replacement.mesh, replacement.channels, [list(array('H', g.indices)) for g in replacement.groups]),
@@ -110,7 +110,7 @@ class ImportOutfitTests(unittest.TestCase):
                        '$pool_mergedskeleton_component_vertexgroupoffsets[0] = 0\n$pool_mergedskeleton_component_vertexgroupcounts[0] = 1\n')
                 (root/(mesh+'.ini')).write_text(ini, encoding='utf-8')
             mod = efmi_mod.load_mod(root)
-            rows, _, _, meshes = import_outfit.match_components(mod, source, palette, read_blob, {})
+            rows, _, meshes = import_outfit.match_components(mod, source, palette, read_blob, {})
             bones = import_outfit.bone_sources(mod.components, meshes, rows, {})
             results = import_outfit.geometries(mod, rows, mod.components, source, palette, read_blob, {1, 4}, bones)
         self.assertEqual({r.replacement.mesh: (r.replacement.groups[0].indices, r.replacement.extra_bones) for r in results.values()},
@@ -133,7 +133,7 @@ class ImportOutfitTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as folder:
             for name, data in files.items():(Path(folder)/name).write_bytes(data)
             mod = efmi_mod.load_mod(folder); read_blob = lambda r: blobs[r['file']]
-            rows, _, hidden, meshes = import_outfit.match_components(mod, source, palette, read_blob, mod.defaults)
+            rows, hidden, meshes = import_outfit.match_components(mod, source, palette, read_blob, mod.defaults)
             bones = import_outfit.bone_sources(mod.components, meshes, rows, {})
             coat = import_outfit.geometries(mod, rows, mod.components, source, palette, read_blob, {10, 11}, bones)[1].replacement
         self.assertEqual((hidden, meshes, [b['source_transform_id'] for b in coat.extra_bones]), (set(), {1: 'Coat'}, [10]))
@@ -162,7 +162,7 @@ class ImportOutfitTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as folder:
             for name, data in {'mod.ini': ini.encode(), **files}.items():(Path(folder)/name).write_bytes(data)
             mod = efmi_mod.load_mod(folder); mod.worn = efmi_geometry.own_meshes(mod, mod.components)
-            rows, _, _, meshes = import_outfit.match_components(mod, source, palette, lambda r: blobs[r['file']], {})
+            rows, _, meshes = import_outfit.match_components(mod, source, palette, lambda r: blobs[r['file']], {})
             bones = import_outfit.bone_sources(mod.components, meshes, rows, {})
             def held(mod):
                 skirt = import_outfit.geometries(mod, rows, mod.components, source, palette, lambda r: blobs[r['file']], {10, 11, 12, 20, 21}, bones)[1].replacement
@@ -276,7 +276,7 @@ class ImportOutfitTests(unittest.TestCase):
             (Path(folder)/'cut.dds').write_bytes((Path(folder)/'hat.dds').read_bytes()[:-1])
             mod, meshes = efmi_mod.load_mod(folder), dict(enumerate(draws))
             components = import_outfit.evaluate(mod, source, meshes, {}, mod.components, table=programs)
-            rows, assigned, warnings = import_outfit.match_textures(mod, source, read_blob, {}, set(), meshes, {}, {}, components, groups, programs or {})
+            rows, assigned, warnings = import_outfit.match_textures(mod, source, read_blob, set(), meshes, {}, {}, components, groups, programs or {})
         self.bound = {r['file'] for r in rows if r['resource']}
         return {p: list(m) for p, m in assigned.items()}, warnings
 
@@ -391,7 +391,7 @@ class ImportOutfitTests(unittest.TestCase):
         def hides(ini, bare):
             with tempfile.TemporaryDirectory() as folder:
                 (Path(folder)/'mod.ini').write_text(ini, encoding='utf-8')
-                rows, _, hidden, _ = import_outfit.match_components(efmi_mod.load_mod(folder), source, dict(meshes=[dict(mesh=d['mesh']) for d in source['draws']]), lambda r: blobs[r['file']], {'$bare': bare})
+                rows, hidden, _ = import_outfit.match_components(efmi_mod.load_mod(folder), source, dict(meshes=[dict(mesh=d['mesh']) for d in source['draws']]), lambda r: blobs[r['file']], {'$bare': bare})
             return hidden, {m: b for m, b in import_outfit.hidden_blocks(rows).items() if m not in hidden}
         for text in (assigned, lower):self.assertEqual(hides(text, 1.), ({'Body'}, {}))
         for lace in ('Component1_HideLace]\nhash = 1111aaaa', 'Component2]\nhash = %08x' % efmi_geometry.crc32c(blobs['Lace'])):
@@ -399,7 +399,7 @@ class ImportOutfitTests(unittest.TestCase):
                 with self.subTest(lace=lace, skip=skip, bare=bare), tempfile.TemporaryDirectory() as folder:
                     (Path(folder)/'mod.ini').write_text(ini.replace('{lace}', lace).replace('{skip}', skip), encoding='utf-8')
                     mod = efmi_mod.load_mod(folder)
-                    _, _, hidden, _ = import_outfit.match_components(mod, source, dict(meshes=[dict(mesh='Body'), dict(mesh='Lace')]), lambda r: blobs[r['file']],
+                    _, hidden, _ = import_outfit.match_components(mod, source, dict(meshes=[dict(mesh='Body'), dict(mesh='Lace')]), lambda r: blobs[r['file']],
                                                                      {'$bare': float(bare)})
                     self.assertEqual(hidden, expected)
         # Of a mesh of two submeshes only the one it counts goes.
@@ -497,7 +497,7 @@ class MaterialLookTests(unittest.TestCase):
     def dressed(self, asset, floats={}, keywords={}):
         """(the draws of a part of Dress in the game material `asset`, their constants and states in force, the clone's shadow casters, its Look)."""
         read = lambda r: self.blobs[r['file']]
-        look = material_look.look(self.source, self.graph, 'Dress', eff_mod.Material('M', None, asset, {}, floats, keywords), read)
+        look = material_look.look(self.source, self.graph, 'Dress', eff_mod.Material(asset, {}, floats, keywords), read)
         group = outfit_compose.SegmentGroup(self.blobs['part.idx'], 2, {(m, n): b for m in look.materials for n, b in (look.textures or {}).items()}, materials=look.materials,
                                             without=look.without, draws=None if look.mesh == 'Dress' else look.mesh, casts=True)
         clone = outfit_compose.clone_mesh(self.source, self.graph, self.palette, dict(appearances=[]), self.put, read, 'Dress',
@@ -544,7 +544,7 @@ class MaterialLookTests(unittest.TestCase):
     def test_a_layer_over_the_material_that_the_part_has_no_channels_for_is_left_out(self):
         draws = self.source['draws']; draws.append(dict(copy.deepcopy(draws[1]), material='Lace')); self.graph['passes'][0]['draws'].append(3)
         draws[3]['attributes'].append(dict(source_channel=3, file='positions', stride=4, format='B4'))
-        look = material_look.look(self.source, self.graph, 'Dress', eff_mod.Material('M', None, 'Plain', {}), lambda r: self.blobs[r['file']])
+        look = material_look.look(self.source, self.graph, 'Dress', eff_mod.Material('Plain', {}), lambda r: self.blobs[r['file']])
         self.assertEqual((look.mesh, look.materials), ('Hem', frozenset({'Plain'})))
 
     def test_a_material_the_mod_makes_cut_out_drops_the_pixels_under_its_threshold(self):

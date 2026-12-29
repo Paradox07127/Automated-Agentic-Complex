@@ -21,9 +21,6 @@ class LazyTextEncoder:
         self._timer = None
         self._lock = threading.Lock()  # held while the encoder loads, encodes or closes
 
-    def status(self):
-        return {'kind': 'multilingual' if self.load is None else 'own', 'loaded': self._encoder is not None, 'cache_size': len(self._kept)}
-
     def encode(self, prompt):
         """What the motion model reads: of the multilingual one, the float32 [4096] vector."""
         return self.encode_all([prompt])[0]

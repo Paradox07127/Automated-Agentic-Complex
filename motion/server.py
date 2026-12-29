@@ -189,7 +189,7 @@ def serve(backend, token, host, port, default_steps):
                 return
             path, b = urlsplit(self.path).path, backend
             if path == '/v1/health':
-                health = {'ok': True, 'model': b.model_name, 'device': b.device, 'busy': worker.busy, 'lora': b.lora, 'text_encoder': b.text.status(),
+                health = {'ok': True, 'model': b.model_name, 'device': b.device, 'busy': worker.busy, 'lora': b.lora,
                           'format': 'endfield-soma30-npz/v1',
                           'capabilities': {'effectors': list(EFFECTOR_JOINTS) if b.constraints else [], 'root': b.constraints, 'max_seconds': SECONDS[1], 'fps': FPS, 'segments': b.max_segments},
                           'parameters': {'steps': {'min': b.min_steps, 'max': b.max_steps, 'default': default_steps},
@@ -197,7 +197,7 @@ def serve(backend, token, host, port, default_steps):
                                             for k, d in zip(('text_weight', 'path_weight'), b.default_weights) if d is not None}}}
                 self._json(200, health)
             elif path == '/v1/skeleton':
-                self._json(200, {**b.skeleton, 'lora': b.lora})
+                self._json(200, b.skeleton)
             else:
                 self._json(404, {'error': 'not found'})
 

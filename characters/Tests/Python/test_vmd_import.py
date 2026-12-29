@@ -315,12 +315,13 @@ class VmdImportTests(unittest.TestCase):
         write_vmd(Vmd(bones=self.bones()),path)
         with self.assertRaisesRegex(ValueError,'^bad_vmd'):dance_info(path,camera=camera)
     def testFaceFilesAreLaidOverEachOther(self):
-        from agentic_complex_build.import_vmd import checked_morph_vmd,merged_vmd
+        from agentic_complex_build.import_vmd import checked_morph_vmd,dance_info,merged_vmd
         faces=[]
         for name,keys in (('lips',[('お',0,0.),('お',30,1.)]),('eyes',[('笑い',0,1.),('お',30,.5)])):
             path=self.root/(name+'.vmd');write_vmd(Vmd(morphs=[MorphKey(*k) for k in keys]),path);faces.append(path)
-        both=checked_morph_vmd(merged_vmd(faces,self.root/'both.vmd'))
-        self.assertTrue(both.whole);self.assertEqual({(k.name,k.frame):k.weight for k in both.morphs},{('お',0):0,('お',30):.5,('笑い',0):1})
+        merged=merged_vmd(faces,self.root/'both.vmd');both=checked_morph_vmd(merged)
+        body=self.root/'body.vmd';write_vmd(Vmd(bones=self.bones()),body);self.assertTrue(dance_info(body,merged)['whole'])
+        self.assertEqual({(k.name,k.frame):k.weight for k in both.morphs},{('お',0):0,('お',30):.5,('笑い',0):1})
     def testMorphsHerFaceLacksTakeNoMemory(self):
         import tracemalloc
         from agentic_complex_build.mmd import morph

@@ -14,7 +14,7 @@ from .import_generated import contact_intervals, hinge_angle, hinge_turn, limb_h
 from .import_vmd import encode_clip, package_rig
 from .mmd import rotation
 from .mmd.native_rig import NativeRig, package_humanoid
-from .mmd.rig_math import basis, bone, limb_turns, spread_twists, swings, twists, unit, units
+from .mmd.rig_math import basis, bone, limb_turns, spread_twists, swings, twists, units
 
 CLIP_KIND = 'mocap-retargeted-v3'
 FPS = 30
@@ -22,7 +22,6 @@ SPINE = ('spine', 'chest', 'upperChest')
 LIMBS = [[bone(side, x) for x in limb] for limb in (('UpperArm', 'LowerArm', 'Hand'), ('UpperLeg', 'LowerLeg', 'Foot')) for side in 'LR']
 LIMB_JOINTS = np.array([[5, 7, 62], [6, 8, 41], [9, 11, 13], [10, 12, 14]])  # of the source, for LIMBS
 ARMS, LEGS = [0, 1], [2, 3]  # of LIMBS
-LOWER = ('hips', 'leftUpperLeg', 'leftLowerLeg', 'leftFoot', 'leftToes', 'rightUpperLeg', 'rightLowerLeg', 'rightFoot', 'rightToes')
 HOLD_SECONDS = 0.13  # in which a live foot goes from free to held, and a hand from its place on her head to free
 SIZE_SECONDS = 0.5  # of a live person's leg lengths, whose median is their size
 SIZE_FIRST, SIZE_LATER = 0.12, 1.65  # seconds in which she covers all but 1/e of the way to it: for the first SIZE_SECONDS, then
@@ -104,12 +103,10 @@ def _source_leg(p):
     return 0.5 * (_leg_length(p, 'L') + _leg_length(p, 'R'))
 
 
-def _smooth(arr, passes=1):
+def _smooth(arr):
     """Zero-phase edge-padded 5-tap Gaussian filter along axis 0."""
-    for _ in range(passes):
-        p = np.pad(arr, ((2, 2),) + ((0, 0),) * (arr.ndim - 1), mode='edge')
-        arr = sum(w * p[k:k + len(arr)] for k, w in enumerate((0.10, 0.22, 0.36, 0.22, 0.10)))
-    return arr
+    p = np.pad(arr, ((2, 2),) + ((0, 0),) * (arr.ndim - 1), mode='edge')
+    return sum(w * p[k:k + len(arr)] for k, w in enumerate((0.10, 0.22, 0.36, 0.22, 0.10)))
 
 
 def _average(x, frames):
@@ -229,9 +226,9 @@ class MocapRetarget:
                     start, end = (joint, nodes[k + 1]) if nodes[k + 1] is not None else (nodes[k - 1] if k else None, joint)
                     if start is None or end is None:
                         continue
-                    along = unit(rest[end] - rest[start])
-                    hinge = np.cross(along, hand_R @ unit(palm_forward)) if digit == 0 else np.cross(hand_R @ palm[:, 2], along)
-                    chain.append((k_side, digit, joint, along, unit(rig.restR[joint].T @ unit(hinge))))
+                    along = units(rest[end] - rest[start])
+                    hinge = np.cross(along, hand_R @ units(palm_forward)) if digit == 0 else np.cross(hand_R @ palm[:, 2], along)
+                    chain.append((k_side, digit, joint, along, units(rig.restR[joint].T @ units(hinge))))
                 chains.append(chain)
         # The hands, then every finger joint, have a slot for their world rotation. By segment from the hand out, of both hands:
         # (hand, digit, joint, slot, slot of the joint over it, and from that one at rest the way along the finger, the joint's
@@ -260,8 +257,7 @@ class MocapRetarget:
             ahead = units((toe - ankle) * [1, 0, 1])
             soles.append([[toe[0] - ankle[0], -ankle[1], toe[2] - ankle[2]], [0, -ankle[1], 0] - 0.03 * ahead])
         self.sole = np.array(soles)
-        self.rest_ankle_y = 0.5 * sum(float(rest[leg[2], 1]) for leg in self.legs.values())
-        self.rig_forward = unit((self.sole[:, 0] - self.sole[:, 1]).sum(0) * [1, 0, 1])
+        self.rig_forward = units((self.sole[:, 0] - self.sole[:, 1]).sum(0) * [1, 0, 1])
 
         self.rig_legs = np.array([_leg_length({name: rest[i] for name, i in ids.items()}, side) for side in 'LR'])
         self.rig_leg = self.rig_legs[0]
@@ -281,7 +277,6 @@ class MocapRetarget:
         over = _AT_REST[0, [3, 4]].mean(0) - _AT_REST[0, 69]
         lift = rest[ids['head']] - rest[ids.get('neck', ids['head'])]
         self.ears = over - lift * min(1.0, over[1] / max(lift[1], 1e-6))
-        self.lower_nodes = [ids[k] for k in LOWER if k in ids]
         self.live_nodes = sorted({*ids.values(), *self.finger_nodes, *self.helpers.nodes, *self.helpers.cloth})
 
     def _feet(self, turns):

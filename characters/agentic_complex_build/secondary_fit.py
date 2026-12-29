@@ -20,10 +20,9 @@ from character import pack_rows
 from . import keys_v2
 from .common import need
 from .mmd.rig_math import DIGITS, bone, humanoid_ids, pack_humanoid
-from .mmd.rotation import as_matrix, from_rotvec, qconj, qmul
+from .mmd.rotation import as_matrix, as_rotvec, from_rotvec, qconj, qmul
 from .motion_graph import GENERATED_KINDS, IMPORTED_KINDS
 
-SCHEMA = 'endfield-secondary-fit-v2'
 PELVIS = 'Pelvis'  # rig-profile.json's slot of the anatomical pelvis, which no humanoid bone is
 BODY = ('spine', 'chest', 'upperChest', 'neck', 'head') + tuple(
     bone(side, part) for side in 'LR'
@@ -114,14 +113,6 @@ def roles(rig_doc, humanoid=None, pelvis=None):
         elif n in joints['L'] or n in joints['R']:
             kinds[n] = 'finger'
     return body, kinds, {side: {n for n in joints[side] if kinds[n] == 'finger'} for side in 'LR'}
-
-
-def qlog(q):
-    """Rotation vector, angle in [0, pi]."""
-    q = np.where(q[..., 3:] < 0, -q, q)
-    s = np.linalg.norm(q[..., :3], axis=-1, keepdims=True)
-    angle = 2*np.arctan2(s, q[..., 3:])
-    return q[..., :3]*np.where(s > 1e-12, angle/np.maximum(s, 1e-12), 2.)
 
 
 def unwrap(v):
@@ -266,7 +257,7 @@ def _hang(rig_doc, index, team, q):
     lean = np.where(turns[2][:, 3:] < 0, -turns[2], turns[2])
     half = lean+[0, 0, 0, 1]
     # The trunk itself holds a skirt that hangs from the pelvis: no lean, for any number of frames.
-    x = np.concatenate([qlog(np.broadcast_to(r, turns[0].shape)) for r in turns], -1)
+    x = np.concatenate([as_rotvec(np.broadcast_to(r, turns[0].shape)) for r in turns], -1)
     return x, np.broadcast_to(half/np.linalg.norm(half, axis=-1, keepdims=True), turns[0].shape)
 
 
@@ -320,7 +311,7 @@ def fit_cloth(data):
     out = []
     for team in data['cloth']:
         k = [column[index[n]] for n in (*team['tops'], *team['bones'])]
-        off = np.degrees(np.linalg.norm(qlog(_turn(pose[:, k], rest[k])), axis=-1)).max(1)
+        off = np.degrees(np.linalg.norm(as_rotvec(_turn(pose[:, k], rest[k])), axis=-1)).max(1)
         keyed = [g for g in np.unique(groups) if off[groups == g].max() > KEYED]
         if len(keyed) < FOLDS:
             continue
@@ -392,7 +383,7 @@ def fit_data(data):
     bones = [n for n in names if data['kinds'].get(n) in ('corrective', 'twist')]
 
     def inputs(driver, rows):
-        return np.concatenate([qlog(_turn(pose[rows, column[d]], rest[column[d]])) for d in driver], 1)
+        return np.concatenate([as_rotvec(_turn(pose[rows, column[d]], rest[column[d]])) for d in driver], 1)
     choices = {n: list(dict.fromkeys(tuple(drivers(data['rig'], n, data['body'], c)) for c in (True, False))) for n in bones}
     clips = len(np.unique(groups))
     # Whole clips go to one fold.
@@ -405,8 +396,8 @@ def fit_data(data):
         x = inputs(driver, train)
         t, r = _blend(weights(x, inputs(driver, test), x.min(0), x.max(0)), pose[train][:, k, :3],
                       _turn(pose[train][:, k], rest[k]))
-        outputs = lambda p: np.concatenate([p[..., :3], qlog(_turn(p, rest[k]))], -1)
-        got, spread = np.concatenate([t, qlog(r)], -1), outputs(pose[:, k]).var(0)
+        outputs = lambda p: np.concatenate([p[..., :3], as_rotvec(_turn(p, rest[k]))], -1)
+        got, spread = np.concatenate([t, as_rotvec(r)], -1), outputs(pose[:, k]).var(0)
         for n, e in zip(users, (((got-outputs(pose[test][:, k]))**2).mean(0)/np.maximum(spread, MIN_VARIANCE)).sum(-1)):
             score[n, driver] = e
     chosen = {n: min(c, key=lambda d: score.get((n, d), 0.)) for n, c in choices.items()}
@@ -421,9 +412,7 @@ def fit_data(data):
     # How far each bone's position strays from rest in the character's own clips, metres.
     envelope = {n: float(np.linalg.norm(pose[:, column[n], :3]-rest[column[n], :3], axis=-1).max()) for n in bones}
     fingers = {n: qmean(pose[:, [k], 3:7])[0].tolist() for side in 'LR' for k, n in enumerate(names) if n in data['fingers'][side]}
-    return dict(schema=SCHEMA, rate=RATE, clips=clips, samples=len(pose), bandwidth=BANDWIDTH,
-                kinds={n: data['kinds'][n] for n in bones}, envelope=envelope, groups=sets, cloth=fit_cloth(data),
-                fingers=dict(default=fingers))
+    return dict(envelope=envelope, groups=sets, cloth=fit_cloth(data), fingers=dict(default=fingers))
 
 
 def apply(model, rig_doc, q, t):
@@ -436,7 +425,7 @@ def apply(model, rig_doc, q, t):
     for group in model['groups']:
         low, high = np.asarray(group['low'], float), np.asarray(group['high'], float)
         # Each driver's rotation has two rotation vectors near the samples: the principal one and the one a whole turn away.
-        principal = np.stack([qlog(qmul(qconj(q0[index[d]]), q[:, index[d]])) for d in group['drivers']], 1)
+        principal = np.stack([as_rotvec(qmul(qconj(q0[index[d]]), q[:, index[d]])) for d in group['drivers']], 1)
         angle = np.linalg.norm(principal, axis=-1, keepdims=True)
         axis = np.where(angle > 1e-12, principal/np.maximum(angle, 1e-12), [1., 0, 0])
         candidate = np.stack([principal, principal-2*np.pi*axis], 2)
@@ -543,7 +532,7 @@ class Live:
         hang(self.model, self.rig_doc, q[None])
 
     def _help(self, q, t):
-        principal = qlog(qmul(qconj(self.q0[self.drivers]), q[self.drivers]))
+        principal = as_rotvec(qmul(qconj(self.q0[self.drivers]), q[self.drivers]))
         angle = np.linalg.norm(principal, axis=-1, keepdims=True)
         around = principal - 2*np.pi*principal/np.maximum(angle, 1e-12)
         off = lambda v: np.square(v - np.clip(v, self.low, self.high)).sum(-1, keepdims=True)

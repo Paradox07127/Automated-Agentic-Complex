@@ -5,7 +5,7 @@ import re
 import numpy as np
 
 from ..common import need
-from ..mmd.rig_math import unit
+from ..mmd.rig_math import units
 from ..mmd.rotation import as_matrix, from_matrix
 from .model import REQUIRED, bad_model
 
@@ -27,13 +27,12 @@ HELPERS = re.compile(r'Bip001(?:[ _].*)?|.*_ty_(?:plus|minus)|(?:.*_)?Root')
 # The bones that spread a limb's twist, the game's and a file's.
 TWIST = re.compile('twist|捩|捻|扭', re.I)
 # How far along the forearm its skin turns with the forearm and with the game's two twist bones, which hold a third and two thirds of the
-# wrist's twist: measured on the game's bare arms.
+# wrist's twist.
 TWISTS = np.array([0., .5, 1.])
-# Bones of the base's names are its own where the middle one leads on within this many degrees of the base's: 0 on a game character's own model,
-# 7 and more between two characters that share names.
+# Bones of the base's names are its own where the middle one leads on within this many degrees of the base's.
 ALIKE = 3.
 # A chain of other names is one of the base's cut finer where it starts this near it, in metres of the base, and its middle bone lies this share
-# of its way from the start off it: 2 mm and .07 on the game's own, an arm held otherwise at rest included; 3 mm and .24 on a skirt made anew.
+# of its way from the start off it.
 ALONG = .005, .12
 # The source id of the model's bone 0; the game's own are random 64-bit numbers.
 OWN_IDS = 1000
@@ -41,8 +40,8 @@ OWN_IDS = 1000
 
 def swing(a, b):
     """The smallest rotation that turns direction a to b. Not rig_math's: near half a turn the two take different axes."""
-    a, b = unit(a), unit(b); v, c = np.cross(a, b), a@b
-    if c < -.9999:axis = unit(np.cross(a, np.eye(3)[np.argmin(abs(a))])); return 2*np.outer(axis, axis)-np.eye(3)
+    a, b = units(a), units(b); v, c = np.cross(a, b), a@b
+    if c < -.9999:axis = units(np.cross(a, np.eye(3)[np.argmin(abs(a))])); return 2*np.outer(axis, axis)-np.eye(3)
     k = np.array([[0, -v[2], v[1]], [v[2], 0, -v[0]], [-v[1], v[0], 0]]); return np.eye(3)+k+k@k/(1+c)
 
 

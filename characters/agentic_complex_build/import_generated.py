@@ -4,7 +4,7 @@ from character_library import need
 from . import style_retarget
 from .mmd import rotation
 from .mmd.retarget import SIDES
-from .mmd.rig_math import Retarget, bone, contact_intervals, spread_twists, swing, swings, twists, unit, units
+from .mmd.rig_math import Retarget, bone, contact_intervals, spread_twists, swings, twists, units
 
 KIND = 'generated-soma-retargeted-linear-samples'
 DEFAULT_MODEL = 'ARDY-SOMA-RP-30FPS-KimodoRep-Horizon60'
@@ -105,8 +105,8 @@ def hinge(rig, chain, forward, back):
     """(axis, rest bend, (c0, c1)) of the middle joint of chain (upper, lower, end nodes): the axis in the lower node's rest frame
     about which a positive turn swings the lower bone toward forward (back: away from it); the cos of the angle between the bones
     after a turn by x is c0 + c1 cos(rest bend + x)."""
-    a, b, c = chain; u = unit(rig.rest[b, :3, 3]-rig.rest[a, :3, 3]); w = unit(rig.rest[c, :3, 3]-rig.rest[b, :3, 3])
-    local = rig.restR[b].T@unit(np.cross(forward, u) if back else np.cross(u, forward)); k = int(np.argmax(abs(local)))
+    a, b, c = chain; u = units(rig.rest[b, :3, 3]-rig.rest[a, :3, 3]); w = units(rig.rest[c, :3, 3]-rig.rest[b, :3, 3])
+    local = rig.restR[b].T@units(np.cross(forward, u) if back else np.cross(u, forward)); k = int(np.argmax(abs(local)))
     if abs(local[k]) >= np.cos(np.radians(HINGE_SNAP_DEG)): local = np.sign(local[k])*np.eye(3)[k]
     h = rig.restR[b]@local; uh, wh = u@h, w@h
     return local, float(np.arctan2(np.cross(u, w)@h, u@w-uh*wh)), (uh*wh, float(np.sqrt((1-uh*uh)*(1-wh*wh))))
@@ -219,7 +219,7 @@ class SomaToRig:
         for side, _, word in SIDES:
             # SOMA's first hand child is the thumb tip; aim the hand at the middle fingertip, as the rig's hand aims at its middle finger.
             h = ids[bone(side, 'Hand')]
-            ret.cal[h] = swing(r.rest[ids[bone(side, 'MiddleProximal')], :3, 3]-r.rest[h, :3, 3],
+            ret.cal[h] = swings(r.rest[ids[bone(side, 'MiddleProximal')], :3, 3]-r.rest[h, :3, 3],
                                ret.C@(ret.neutral[si[word+'HandMiddleEnd']]-ret.neutral[si[word+'Hand']]))@r.restR[h]
         self.twist = twists(r)
         self.twist_nodes = sum(len(nodes) for _, _, nodes, _ in self.twist)

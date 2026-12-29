@@ -3,9 +3,9 @@ from dataclasses import dataclass, field
 
 import numpy as np
 
-# The humanoid slots (VRM 1.0 names) a model needs: the renderer's own required ones (private/renderer/core/src/character.cpp).
 # The largest number in a file that is meant: a place in metres, a weight or a strength.
 MOST = 1e6
+# The humanoid slots (VRM 1.0 names) a model needs: the renderer's own required ones (private/renderer/core/src/character.cpp).
 REQUIRED = ('hips', 'spine', 'head', *(side+part for side in ('left', 'right') for part in
                                        ('UpperLeg', 'LowerLeg', 'Foot', 'UpperArm', 'LowerArm', 'Hand')))
 

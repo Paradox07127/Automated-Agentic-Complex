@@ -10,7 +10,7 @@ import unicodedata
 
 import numpy as np
 
-from ..mmd.rotation import as_matrix
+from ..mmd.rotation import as_matrix, qmul
 from . import images
 from .bone_names import ancestors
 from .model import REQUIRED, Bone, Collider, Constraint, Expression, Info, Material, Mesh, Model, Painted, Rigid, Spring, Switch, bad_model, check, known, normals
@@ -352,23 +352,18 @@ def powers(q, share):
     return np.append(q[:3]/max(size, 1e-9)*np.sin(half), np.cos(half))
 
 
-def after(p, q):
-    """The quaternion of the turn q, then p."""
-    return np.append(p[3]*q[:3]+q[3]*p[:3]+np.cross(p[:3], q[:3]), p[3]*q[3]-p[:3]@q[:3])
-
-
 def posed(file, moves):
     """How far each vertex goes when bones move: [(bone, move, turn, share)], in the file's axes."""
     bones = file.bones; still = np.zeros(3), np.array([0., 0, 0, 1]); own, whole = {}, {}
     for b, move, turn, share in moves:
-        before = own.get(b, still); own[b] = before[0]+np.asarray(move, float)*share, after(before[1], powers(turn, share))
+        before = own.get(b, still); own[b] = before[0]+np.asarray(move, float)*share, qmul(before[1], powers(turn, share))
     for b in range(len(bones)):
         line = {}
         while b >= 0 and b not in whole and b not in line:line[b] = None; b = bones[b].append[0] if bones[b].append else -1
         for b in reversed(line):
             # What a bone adds of another's holds what that one adds.
             move, turn = own.get(b, still); source = whole.get(bones[b].append[0], still) if bones[b].append else still
-            if source is not still and bones[b].flags & APPEND_TURN:turn = after(turn, powers(source[1], bones[b].append[1]))
+            if source is not still and bones[b].flags & APPEND_TURN:turn = qmul(turn, powers(source[1], bones[b].append[1]))
             if source is not still and bones[b].flags & APPEND_MOVE:move = move+source[0]*bones[b].append[1]
             whole[b] = still if move is still[0] and turn is still[1] else (move, turn)
     out = [None]*len(bones); parent = [b.parent for b in bones]; level = np.eye(3)

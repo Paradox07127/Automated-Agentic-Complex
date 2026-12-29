@@ -119,8 +119,7 @@ def merged_vmd(paths, output):
 
 def _read_checked_vmd_raw(path):
     from .mmd.io import parse_vmd
-    data, _, whole = _vmd_sections(path)
-    vmd = parse_vmd(data); vmd.whole = whole
+    vmd = parse_vmd(_vmd_sections(path)[0])
     for key in vmd.morphs:
         need(math.isfinite(key.weight), 'invalid_vmd_morph')
     for key in vmd.bones:
@@ -598,15 +597,6 @@ def load_media(root,pack):
         dict(schema='endfield-motion-media/v1',tracks=[])
 
 
-def set_audio(track,file):
-    track.update(audio=dict(file=file),sample_rate=48000,channels=2)
-
-
-def finish_media(media):
-    """v1 readers do not know a track's face or camera."""
-    if any('face' in x or 'camera' in x for x in media['tracks']):media['schema']='endfield-motion-media/v2'
-
-
 def install_clips(package,stage,clips,report_name,report):
     """Add each clip to package's archive, palette and action menu in stage; returns the document report([(metadata, music info)])
     gives, also written to provenance/<report_name>.json.
@@ -649,9 +639,9 @@ def install_clips(package,stage,clips,report_name,report):
             track=dict(action=action,clip=name,length=metadata['length'])
             if bgm:
                 music='animation/music/'+bgm['file'];music_info=prepare_music(bgm['source'],stage/music,bgm['start'],metadata['length'])
-                set_audio(track,music)
+                track.update(audio=dict(file=music),sample_rate=48000,channels=2)
             if face:track['face']=dict(facial_animation=action)
-            media['tracks'].append(track);finish_media(media)
+            media['tracks'].append(track)
             write_json(stage/'animation/motion-media.json',media);listed('motion-media.json')
         installed.append((metadata,music_info))
     write_json(stage/palette_name,palette)

@@ -8,7 +8,7 @@ from ..import_vmd import face_clip, install_clips, package_rig, taken_names
 from ..mmd import morph, rotation
 from ..mmd.native_rig import NativeRig, package_humanoid
 from ..mmd.retarget import SIDES
-from ..mmd.rig_math import Retarget, bone, spread_twists, swing, twists
+from ..mmd.rig_math import Retarget, bone, spread_twists, swings, twists
 from ..package_copy import slug, unique
 from .take import CANONICAL, CANONICAL_PARENTS, FPS, audio_track, report_document, resample
 
@@ -49,7 +49,7 @@ class HumanoidToRig:
                     child = names[k+1] if k < 2 else None
                     # A distal joint has no source child: it keeps the turn of the joint before it.
                     if child in fingers:
-                        turn = swing(r.rest[nodes[k+1], :3, 3]-r.rest[nodes[k], :3, 3], C@(fingers[child][0]-fingers[name][0]))
+                        turn = swings(r.rest[nodes[k+1], :3, 3]-r.rest[nodes[k], :3, 3], C@(fingers[child][0]-fingers[name][0]))
                     chain.append((nodes[k], name, turn@r.restR[nodes[k]]))
                 self.fingers.append((ids[bone(side, 'Hand')], chain))
         self.finger_nodes = sum(name is not None for _, chain in self.fingers for _, name, _ in chain)

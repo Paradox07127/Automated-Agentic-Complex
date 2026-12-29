@@ -7,7 +7,7 @@ import re
 import numpy as np
 
 from character_library import read_json
-from ..mmd.rotation import as_matrix
+from ..mmd.rotation import as_matrix, from_rotvec
 from .model import GAZE, shares as taken, turned, turning
 from .skeleton import RIG, matrix
 
@@ -347,7 +347,7 @@ class Face:
             most, turn = getattr(look, dict(lookUp='up', lookDown='down').get(name, sideways)) if told else TURN[self.turned]; most, turn = (most, turn) if most > 0 else TURN[self.turned]; amount = min(reach/most, 1)*turn
             if self.turned:
                 axis = dict(lookLeft=(0, -1, 0), lookRight=(0, 1, 0), lookUp=(-1, 0, 0), lookDown=(1, 0, 0))[name]
-                def part(share):return self.frame.T@swing(axis, np.radians(amount*share))@self.frame
+                def part(share):return self.frame.T@as_matrix(from_rotvec(np.multiply(axis, np.radians(amount*share))))@self.frame
                 way, whole = np.zeros(3), 0.
                 for held, line in lines:
                     at = eye
@@ -367,10 +367,6 @@ class Face:
             mine = core[at[core] == i]; places[i] = centre = self.p[mine].mean(0); a = share[mine]; y = self.p[mine]-centre
             if len(d):own[i] = tuple(v[:, 0] for v in solve(y, y+d[:, mine]/a[:, None], np.tile(a*a, (len(d), 1)), np.array([len(y)]))); on = np.flatnonzero((at == i)&(share > .02)); left[:, on] -= share[on, None]*moved(self.p[on], centre, own[i])
         return own, at, left
-
-
-def swing(axis, angle):
-    x, y, z = axis; k = np.array([[0, -z, y], [z, 0, -x], [-y, x, 0.]]); return np.eye(3)+np.sin(angle)*k+(1-np.cos(angle))*k@k
 
 
 def regions(face, at, names, moves, weights):

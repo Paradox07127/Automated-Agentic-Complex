@@ -141,7 +141,7 @@ def stream_file(mod, component, stream, warnings):
         if any(v != 0 for v in component.shape_keys.values()):raise ValueError(f'unsupported_geometry:shapekey_default:{component.id}')
         warnings.append('shapekey_ignored')
     if writers:
-        strides = {b.stride for b in mod.buffers.values() if b.filename == base}
+        strides = {int(s.get('stride') or 0) for s in mod.sections if s.get('filename') == base}
         if strides != {stream.stride} or any(mod.custom_shaders.get(w) != 'geometry' for w in writers):raise ValueError(output)
         warnings.append('morph_ignored')
     elif not component.shape_keys:raise ValueError(output)
@@ -233,14 +233,21 @@ def template_submesh(component, draws, read_blob):
     return next(iter(hits.items()))
 
 
-def read_component(mod, component, mesh, source, read_blob):
-    warnings = []
-    draws = [d for d in source['draws'] if d['mesh'] == mesh]
-    submesh, hit = template_submesh(component, draws, read_blob)
+def template_of(mesh, draws, read_blob):
+    """(source channel -> attribute, positions, UV0 or None, whether the outline pass draws it) of the template `mesh` of `draws`."""
     template = {}
     for d in draws:
         for a in d['attributes']:template.setdefault(a['source_channel'], a)
     if not written(template, 0):raise ValueError(f'channel_unresolved:{mesh}:0')
+    return (template, np.frombuffer(read_blob(template[0]), np.float32), np.frombuffer(read_blob(template[4]), np.float32) if written(template, 4) else None,
+            any(d['pass_name'] == 'CharacterOutline' for d in draws))
+
+
+def read_component(mod, component, mesh, source, read_blob):
+    warnings = []
+    draws = [d for d in source['draws'] if d['mesh'] == mesh]
+    submesh, hit = template_submesh(component, draws, read_blob)
+    template, t_positions, t_uvs, outline = template_of(mesh, draws, read_blob)
     found, counts, color = read_streams(mod, component, warnings)
     # Streams may differ in length when the draws index only the vertices the shortest one holds; the rest is never fetched.
     n = min(counts)
@@ -259,14 +266,11 @@ def read_component(mod, component, mesh, source, read_blob):
         if swings and kind == 'compute':continue
         # A shader whose state a group is drawn under is the import's to approximate.
         if ran and kind != 'state' and name not in writers and name not in states:warnings.append('custom_shader_ignored:'+name)
-    t_positions = np.frombuffer(read_blob(template[0]), np.float32)
-    t_uvs = np.frombuffer(read_blob(template[4]), np.float32) if written(template, 4) else None
     uvs = found.get('TEXCOORD0', (None,))[0]
     same_uvs = uvs is None or t_uvs is None or (len(uvs) == len(t_uvs) and bool(np.all(np.abs(uvs-t_uvs) <= UV_TOLERANCE)))
     unmodified = (np.array_equal(found['POSITION0'][0], t_positions) and same_uvs and
                   np.array_equal(drawn, mesh_codec.widen_indices(read_blob(hit['indices']), hit['index_component_bytes'])))
-    return Parts(mesh, submesh, n, found, color, groups, template, t_positions, t_uvs,
-                 any(d['pass_name'] == 'CharacterOutline' for d in draws), unmodified, warnings, states)
+    return Parts(mesh, submesh, n, found, color, groups, template, t_positions, t_uvs, outline, unmodified, warnings, states)
 
 
 def match(parts, template_words):

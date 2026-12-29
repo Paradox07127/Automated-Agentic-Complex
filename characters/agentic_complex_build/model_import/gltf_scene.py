@@ -90,11 +90,6 @@ def placed(t):
     return move.get('texCoord', t.get('texCoord', 0)), np.array([[c*x, s*y], [-s*x, c*y]]), np.array(move.get('offset', (0, 0)), float)
 
 
-def coordinates(material):
-    """placed() of a material's first map, for a Mesh has one set of texture coordinates."""
-    return placed(next((t for t in maps(material) if t), {}))
-
-
 def left_out(source):
     return source.setdefault('left_out', [])
 
@@ -152,7 +147,9 @@ def primitive(read, doc, node, q, world, order, turn, lost):
     """The Mesh of primitive q of the mesh at node, in its rest pose; its shape keys are named by their index and move from what the
     file shows of them at rest."""
     a = q['attributes']; mesh = doc['meshes'][doc['nodes'][node]['mesh']]; name = title(mesh, f'mesh{node}')
-    p = read(a['POSITION'], 3).astype(float); n = len(p); material = q.get('material', len(doc.get('materials', []))); number, place, offset = coordinates(doc['materials'][material] if 'material' in q else {})
+    p = read(a['POSITION'], 3).astype(float); n = len(p); material = q.get('material', len(doc.get('materials', [])))
+    # A Mesh has one set of texture coordinates: its first map's.
+    number, place, offset = placed(next((t for t in maps(doc['materials'][material] if 'material' in q else {}) if t), {}))
     triangles = (read(q['indices'], 1, whole=True)[:, 0].astype(int) if 'indices' in q else np.arange(n))
     # A strip's triangles take turns in their order.
     if q.get('mode') == 5:

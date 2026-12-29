@@ -45,16 +45,12 @@ BOOLEAN = re.compile(r'(?<![\w$\\.])(true|false)(?![\w.])', re.IGNORECASE)
 
 @dataclass
 class Texture:
-    name: str
-    effres: Path
     dds: Path
     linear: bool
 
 
 @dataclass
 class Material:
-    name: str
-    effres: Path
     source_asset: str
     # Material slot name (`_BaseMap`) -> Texture.
     textures: dict
@@ -89,7 +85,6 @@ class Switch:
 
 @dataclass
 class Replace:
-    name: str
     target_asset: str
     parts: list
     skip: bool
@@ -120,7 +115,6 @@ class Channel:
 
 @dataclass
 class EffMesh:
-    name: str
     vertex_count: int
     # Unity vertex channel number -> Channel, for each channel with components.
     channels: dict
@@ -173,13 +167,15 @@ def load_eff(root):
     meshes = {n: file(key(ini[n], 'path')) for n in names if n.startswith('Mesh_')}
     for n in names:
         s = ini[n]
-        if n.startswith('Texture'):out.textures[n] = Texture(n, file(key(s, 'path')), file(key(s, 'dds')), truth(s.get('linear', '')))
+        if n.startswith('Texture'):
+            file(key(s, 'path'))
+            out.textures[n] = Texture(file(key(s, 'dds')), truth(s.get('linear', '')))
     for n in names:
         s = ini[n]
         if n.startswith('Material'):
             textures = {k[len('texture.'):]: section(out.textures, v) for k, v in s.items() if k.startswith('texture.')}
             path = file(key(s, 'path'))
-            out.materials[n] = Material(n, path, key(s, 'source.asset'), textures, *read_material(path))
+            out.materials[n] = Material(key(s, 'source.asset'), textures, *read_material(path))
     for n in names:
         s = ini[n]
         if n.startswith('Part'):
@@ -190,8 +186,7 @@ def load_eff(root):
         s = ini[n]
         if n.startswith('Replace'):
             parts = [section(out.parts, p) for p in s.get('parts', '').split(',') if p.strip()]
-            out.replaces.append(Replace(n, key(s, 'target.asset'),
-                                        parts, s.get('handling', '').strip().lower() == 'skip'))
+            out.replaces.append(Replace(key(s, 'target.asset'), parts, s.get('handling', '').strip().lower() == 'skip'))
     if ini.has_section('ResourceControls'):
         # Without its controls every variable is 0.
         if (controls := read_controls(file(key(ini['ResourceControls'], 'path')))) is None:out.warnings.append('eff_controls_unread')
@@ -449,7 +444,7 @@ def read_mesh(path):
             raise ValueError('geometry_too_large:'+path.name)
         channels = vertex_channels(vertex_data)
         submeshes = submesh_indices(mesh, vertex_data['m_VertexCount'])
-        return EffMesh(mesh['m_Name'], vertex_data['m_VertexCount'], channels, submeshes, list(mesh['m_BoneNameHashes']),
+        return EffMesh(vertex_data['m_VertexCount'], channels, submeshes, list(mesh['m_BoneNameHashes']),
                        [list(m.values()) for m in mesh['m_BindPose']], len(mesh['m_Shapes']['shapes']))
     except Malformed as e:raise ValueError(f'unsupported_mod:eff_mesh:{path.name}:{e}') from None
     except (KeyError, TypeError) as e:raise ValueError(f'unsupported_mod:eff_mesh:{path.name}:field:{e}') from None

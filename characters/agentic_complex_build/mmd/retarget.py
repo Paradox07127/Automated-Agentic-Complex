@@ -23,7 +23,7 @@ MMD_FINGERS = {0: ['親指０', '親指１', '親指２'], 1: ['人指１', '人
                3: ['薬指１', '薬指２', '薬指３'], 4: ['小指１', '小指２', '小指３']}
 ARM = [('Shoulder', '肩'), ('Arm', '腕'), ('ForeArm', 'ひじ'), ('Hand', '手首')]
 LEG = [('Leg', '足'), ('Shin', 'ひざ'), ('Foot', '足首'), ('ToeBase', 'つま先')]
-# Roll source (MMD twist bone, or None = the VoiceA segment child's roll relative to the segment, from bind) and the MMD bone
+# Roll source (MMD twist bone, or None = the rig segment child's roll relative to the segment, from bind) and the MMD bone
 # its roll axis points to, then the rig_math.TWIST_SHARES row.
 TWISTS = [('腕捩', 'ひじ') + TWIST_SHARES[0], (None, '手首') + TWIST_SHARES[1]]
 
@@ -129,7 +129,7 @@ class VmdToNative:
         ahead = units(C[:, 2] * [1, 0, 1]); up = np.array([0., 1., 0.])
         self.level = np.stack([np.cross(up, ahead), up, ahead], 1)
         self.ret.cal[r.hips] = r.restR[r.hips]
-        self.fingers = []  # (VoiceA node, MMD bone, cal)
+        self.fingers = []  # (rig node, MMD bone, cal)
         ids = r.humanoid
         for side, s, _ in SIDES:
             foot = ids[bone(side, 'Foot')]
@@ -154,8 +154,8 @@ class VmdToNative:
         self.leg = {side: tuple(ids[bone(side, x)] for x in ['UpperLeg', 'LowerLeg', 'Foot', 'Toes']) for side in 'LR'}
         self.src_ankle = {'L': b['左足首'], 'R': b['右足首']}
         self.src_toe = {'L': b['左つま先'], 'R': b['右つま先']}
-        # (MMD twist bone or None, roll axis (MMD rest frame, or the VoiceA segment's frame for None), VoiceA segment
-        # child, [(VoiceA node, roll axis in its parent's frame)], shares)
+        # (MMD twist bone or None, roll axis (MMD rest frame, or the rig segment's frame for None), rig segment
+        # child, [(rig node, roll axis in its parent's frame)], shares)
         self.twist = []
         for side, s, _ in SIDES:
             for mmd, nxt, seg, end, nodes, shares in TWISTS:

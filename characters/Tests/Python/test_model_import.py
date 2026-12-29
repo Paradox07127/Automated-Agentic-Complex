@@ -94,6 +94,18 @@ def base_rig():
     return nodes, slots
 
 
+def moved(raw, fit, base_soles, soles):
+    """The keys of one clip in fit's proportions, and the number of curves."""
+    return next(clips.moved_batch([(None, raw, (0, 0))], fit, fit.kept(), base_soles, soles))[1:]
+
+
+def sampled(raw, times, nodes):
+    """node -> its local (n, 4, 4) matrices at times, of every node but the first."""
+    header, table, data, values, _ = keys_v2.unpacked(raw); index = np.arange(-1, len(nodes)-1); use = table['node'] > 0
+    rest = np.array([n['position']+n['rotation']+n['scale'] for n in nodes[1:]], float)
+    return clips.matrices(clips.poses_at(header, table[use], data, values[use], times, (0, 0), rest, index, use.sum()), range(1, len(nodes)))
+
+
 class ModelImport(unittest.TestCase):
     def model(self, legacy=False, **options):
         with tempfile.TemporaryDirectory() as folder:return formats.read(write_vrm(Path(folder)/'box.vrm', legacy, **options))
@@ -254,7 +266,7 @@ class ModelImport(unittest.TestCase):
         # Curves that turn the skin the other way round than the hand are left out, or a sleeve winds up.
         def kept(turn, skin):
             wave = np.sin(np.linspace(0, np.pi, 31)); curves = [(n, 'rotation', c, f(np.radians(a)*wave/2)) for n, a in ((hand, turn), *((t, skin) for t in twists)) for c, f in ((1, np.sin), (3, np.cos))]
-            raw, _ = clips.moved(self.clip(curves), fit, fit.kept(), [], []); return set(keys_v2.unpacked(raw)[1]['node'].tolist())
+            raw, _ = moved(self.clip(curves), fit, [], []); return set(keys_v2.unpacked(raw)[1]['node'].tolist())
         self.assertEqual((kept(120, 40), kept(120, -65)), ({hand, *twists}, {hand}))
 
     def clip(self, curves):
@@ -269,9 +281,9 @@ class ModelImport(unittest.TestCase):
     def test_a_clip_keeps_its_turns_and_moves_by_the_legs(self):
         nodes, slots = base_rig(); fit = skeleton.Fit(nodes, slots, self.model()); hips, hand, hair = slots['hips'], slots['leftHand'], len(nodes)-1; old = nodes[hips]['position'][1]
         raw = self.clip([(hips, 'position', 1, [old, old-.2, old]), (hand, 'position', 1, [nodes[hand]['position'][1]]), (hand, 'rotation', 2, [0., .5, 0]), (hair, 'rotation', 0, [0., .3, 0])])
-        soles = [(slots[s+'Foot'], (0, 0, 0)) for s in skeleton.SIDES for _ in range(2)]; moved, count = clips.moved(raw, fit, fit.kept(), soles, soles)
+        soles = [(slots[s+'Foot'], (0, 0, 0)) for s in skeleton.SIDES for _ in range(2)]; keys, count = moved(raw, fit, soles, soles)
         self.assertEqual(count, 3)
-        keys = np.frombuffer(keys_v2.decode(moved), keys_v2.KEY, offset=8); new = fit.rest[hips]['position'][1]
+        keys = np.frombuffer(keys_v2.decode(keys), keys_v2.KEY, offset=8); new = fit.rest[hips]['position'][1]
         np.testing.assert_allclose(keys['v'][:3], [new, new-.2*fit.scale, new], atol=1e-6); np.testing.assert_allclose(keys['v'][3], fit.rest[hand]['position'][1], atol=1e-6)
         np.testing.assert_array_equal(keys['v'][4:7], np.float32([0, .5, 0]))
 
@@ -283,14 +295,14 @@ class ModelImport(unittest.TestCase):
         before, after = soles(.12, .1), soles(.06-fit.origin[1], .1)
         turn = [(slots[s+b], 'rotation', c, [v]*3) for s in skeleton.SIDES for b in clips.LEG for c, v in enumerate((0., 0, 0, 1.)) if (s, b) != ('left', 'Foot')]
         raw = self.clip([*turn, (foot, 'rotation', 0, [0., np.sin(half), 0]), (foot, 'rotation', 3, [1., np.cos(half), 1])])
-        moved, _ = clips.moved(raw, fit, fit.kept(), before, after); chain = range(1, len(nodes)); times = np.arange(3)/30
+        new, _ = moved(raw, fit, before, after); times = np.arange(3)/30
         def low(keys, rig, points):
-            pose = clips.posed(clips.sampled(keys, times, rig, chain)[0], rig); return np.min([(pose[i]@[*p, 1])[:, 1] for i, p in points[:2]], 0), pose
-        base, _ = low(raw, nodes, before); height, pose = low(moved, fit.rest, after); alone, _ = low(raw, fit.rest, after)
+            pose = clips.posed(sampled(keys, times, rig), rig); return np.min([(pose[i]@[*p, 1])[:, 1] for i, p in points[:2]], 0), pose
+        base, _ = low(raw, nodes, before); height, pose = low(new, fit.rest, after); alone, _ = low(raw, fit.rest, after)
         self.assertLess(alone[1]-fit.scale*base[1], -.02)
         np.testing.assert_allclose(height, fit.scale*base, atol=2e-3)
         # The foot keeps its turn, and the toes on the ground move over it as the base's do.
-        still, old = (clips.posed(clips.sampled(raw, times, rig, chain)[0], rig) for rig in (fit.rest, nodes))
+        still, old = (clips.posed(sampled(raw, times, rig), rig) for rig in (fit.rest, nodes))
         np.testing.assert_allclose(pose[foot][:, :3, :3], still[foot][:, :3, :3], atol=1e-5)
         path, wanted = ((p[foot]@[*points[1][1], 1])[:, [0, 2]] for p, points in ((pose, after), (old, before))); self.assertGreater(np.abs(pose[foot][1, 2, 3]-still[foot][1, 2, 3]), .005)
         np.testing.assert_allclose(path-path[0], fit.scale*(wanted-wanted[0]), atol=1e-3)

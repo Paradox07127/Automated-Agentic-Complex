@@ -2,7 +2,7 @@
 from functools import cache
 import numpy as np
 from .io import wide_key
-from .rig_math import unit
+from .rig_math import units
 FINGER_LAYOUT = {  # base offset (along forearm f, along index-side a, along palmar n) and joint spacings
     '人指': ((0.95, 0.32, 0.0), (0.42, 0.30)), '中指': ((1.0, 0.08, 0.0), (0.46, 0.32)),
     '薬指': ((0.95, -0.15, 0.0), (0.42, 0.30)), '小指': ((0.85, -0.36, 0.0), (0.32, 0.24))}
@@ -25,7 +25,7 @@ def bones():
     add('首', '上半身2', neck)
     add('頭', '首', (0, 16.4, 0.0))
     add('下半身', '腰', (0, 11.3, 0.1))
-    f = unit((2.1, -1.64, 0))
+    f = units((2.1, -1.64, 0))
     a = np.array([0, 0, 1.0])
     n = np.cross(f, a)  # palmar normal of the palm-down left hand
     for s, sx in [('左', 1), ('右', -1)]:
@@ -39,7 +39,7 @@ def bones():
         wrist = np.array((5.7, 11.56, -0.1))
         add(s + '手首', s + '手捩', P(wrist))
         t1 = wrist + 0.3 * f + 0.32 * a + 0.12 * n
-        dt = unit(0.55 * f + 0.75 * a + 0.35 * n)
+        dt = units(0.55 * f + 0.75 * a + 0.35 * n)
         add(s + '親指０', s + '手首', P((wrist + t1) / 2))
         add(s + '親指１', s + '親指０', P(t1))
         add(s + '親指２', s + '親指１', P(t1 + 0.45 * dt))

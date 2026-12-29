@@ -40,16 +40,6 @@ def poses_at(header, rows, payload, values, times, wrap, rest, index, original):
     return pose
 
 
-def sampled(raw, times, nodes, wanted, wrap=(0, 0)):
-    """node -> its local (n, 4, 4) matrices at times; and the nodes with a rotation curve."""
-    header, table, data, values, _ = keys_v2.unpacked(raw)
-    chain = list(wanted); index = np.full(len(nodes), -1); index[chain] = np.arange(len(chain))
-    use = index[table['node']] >= 0; rows = table[use]
-    rest = np.array([nodes[i]['position']+nodes[i]['rotation']+nodes[i]['scale'] for i in chain], float)
-    pose = poses_at(header, rows, data, values[use], times, wrap, rest, index, len(rows))
-    return matrices(pose, chain), set(rows['node'][rows['attribute'] == 1].tolist())
-
-
 def matrices(pose, chain):
     m = np.empty((*pose.shape[:2], 4, 4))
     m[..., :3, :3] = as_matrix(pose[..., 3:7])*pose[..., None, 7:10]
@@ -235,8 +225,3 @@ def moved_batch(entries, fit, keep, base_soles, soles):
                 poses, pending, total, previous = [], [], 0, current
         yield from finish(previous)
         if poses:yield from finish((pending, pool.submit(grounded, poses, chain, fit, base_soles, soles, legs)))
-
-
-def moved(raw, fit, keep, base_soles, soles, wrap=(0, 0)):
-    """The EFKEY002 keys of the kept nodes in fit's proportions, and the number of curves."""
-    return next(moved_batch([(None, raw, wrap)], fit, keep, base_soles, soles))[1:]

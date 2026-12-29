@@ -6,7 +6,7 @@ import numpy as np
 
 from . import cutout
 from .images import library, resized
-from .model import bad_model
+from .model import bad_model, below
 
 KINDS = ('face', 'skin', 'eyes', 'brow', 'hair', 'cloth', 'emit', 'glass', 'overlay')
 # A gaze expression moves an iris by more than this (metres).
@@ -172,12 +172,6 @@ def settled(model):
     return out
 
 
-def head_bones(model):
-    under = np.zeros(len(model.bones), bool)
-    for i, bone in enumerate(model.bones):under[i] = i == model.humanoid['head'] or bone.parent >= 0 and under[bone.parent]
-    return under
-
-
 def expressive(mesh):
     return any(len(at) for at, _ in mesh.morphs.values())
 
@@ -197,7 +191,7 @@ def lowered(material):
 def decide(model):
     """A Decision per drawn mesh: by the material's name, place and type first, then by the skin colour of each connected piece."""
     if (decisions := getattr(model, 'decisions', None)) is not None:return decisions
-    under_head, materials, out = head_bones(model), settled(model), []
+    under_head, materials, out = below(model.bones, model.humanoid['head']), settled(model), []
     def carried(mesh):return (mesh.weights*under_head[mesh.joints]).sum(1).mean() > .9
     def pale():
         """The paleness of the faces decided so far."""

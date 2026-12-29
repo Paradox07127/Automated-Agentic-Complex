@@ -116,7 +116,7 @@ def fitting(materials, blob):
 
 
 def match_components(mod, source, palette, read_blob, values, components=None, switched=lambda: ()):
-    """(rows, mesh -> its drawn override, hidden meshes, component id -> mesh) of the mod's level-0 overrides."""
+    """(rows, hidden meshes, component id -> mesh) of the mod's level-0 overrides."""
     components = mod.components if components is None else components
     meshes = [m['mesh'] for m in palette['meshes'] if not m['mesh'].startswith(('outfit:', 'stage:'))]
     regions, crcs, counts, blocks = {}, {}, {}, {}
@@ -144,7 +144,7 @@ def match_components(mod, source, palette, read_blob, values, components=None, s
     top = {}
     for o in mod.overrides:
         if o.component is not None and o.index_count is not None:top[o.component] = max(top.get(o.component, 0), o.index_count)
-    rows, drawn, hidden, by_component = [], {}, set(), {}
+    rows, drawn, hidden, by_component = [], set(), set(), {}
     shared = Counter(o.hash for o in mod.overrides)
     def meant(o, mesh):
         """The index blocks of `mesh` the section is for: those of its hash or, without one, its index count; else all."""
@@ -195,12 +195,12 @@ def match_components(mod, source, palette, read_blob, values, components=None, s
         row.update(mesh=mesh, blocks=meant(o, mesh))
         if o.component is not None:by_component.setdefault(o.component, mesh)
         if real:
-            row.update(action='kept', geometry=geometry(found, points(mesh))); drawn.setdefault(mesh, o)
+            row.update(action='kept', geometry=geometry(found, points(mesh))); drawn.add(mesh)
         else:
             row['action'] = 'hidden'; hidden.add(mesh)
             if switch_only:row['reason'] = 'switch_only'
     cut = hidden_blocks(rows)
-    return rows, drawn, {m for m in hidden-set(drawn) if cut[m] == set(blocks[m])}, by_component
+    return rows, {m for m in hidden-drawn if cut[m] == set(blocks[m])}, by_component
 
 
 def hidden_blocks(rows):
@@ -324,7 +324,7 @@ def evaluate(mod, source, by_component, hints, base, values=LOD0, table=None):
     return out
 
 
-def texture_targets(mod, drawn, hidden, by_component, components=None, groups=None):
+def texture_targets(mod, hidden, by_component, components=None, groups=None):
     """(file -> places, (file, mesh) and (file, place) -> slots, file -> original texture hash, warnings); a place is
     (mesh, None or (component, group)[, program])."""
     components = mod.components if components is None else components
@@ -443,9 +443,9 @@ def learn_textures(mod, source, read_blob, targets, slots, hashes):
     return blobs, unchanged, known, claimed, unread
 
 
-def match_textures(mod, source, read_blob, drawn, hidden, by_component, hints, filled, components=None, groups=None, programs=None):
+def match_textures(mod, source, read_blob, hidden, by_component, hints, filled, components=None, groups=None, programs=None):
     """(rows, place -> {(material, resource name): TextureBlob}, warnings) for every texture file the mod binds."""
-    targets, slots, hashes, warnings = texture_targets(mod, drawn, hidden, by_component, components, groups)
+    targets, slots, hashes, warnings = texture_targets(mod, hidden, by_component, components, groups)
     blobs, unchanged, known, claimed, broken = learn_textures(mod, source, read_blob, targets, slots, hashes)
     unsupported = {f: targets.pop(f) for f in broken}
     variants = {}
@@ -975,13 +975,9 @@ def eff_geometry(mesh, meshes, source, palette, read_blob, rig_ids, bones):
     if 6 in arrays:arrays[6] = arrays[6].reshape(-1, 4)[:, :2].ravel()
     draws = [d for d in source['draws'] if d['mesh'] == mesh]
     if not draws:raise ValueError('absent_template_mesh')
-    template = {}
-    for d in draws:
-        for a in d['attributes']:template.setdefault(a['source_channel'], a)
-    if not efmi_geometry.written(template, 0):raise ValueError(f'channel_unresolved:{mesh}:0')
-    uvs = np.frombuffer(read_blob(template[4]), np.float32) if efmi_geometry.written(template, 4) else None
+    template, positions, uvs, outline = efmi_geometry.template_of(mesh, draws, read_blob)
     parts = efmi_geometry.Parts(mesh, None, n, {EFF_ELEMENTS[c][0]: (arrays[c], EFF_ELEMENTS[c][4]) for c in used}, False, groups, template,
-                                np.frombuffer(read_blob(template[0]), np.float32), uvs, any(d['pass_name'] == 'CharacterOutline' for d in draws), False, [])
+                                positions, uvs, outline, False, [])
     def bone(g):
         k, b = divmod(g, EFF_BONE_STRIDE)
         name, m = meshes[k]
@@ -1109,10 +1105,10 @@ def import_outfit(package, mod_dir, name=None, progress=None):
     base, programs = efmi_mod.components(mod, LOD0), config_table(PASS_FILE, *tables).get('programs', {})
     # Only a stream override with no draw needs to look for a switch that draws it.
     switched = functools.cache(lambda: switches.drawing(LOD0))
-    rows, drawn, hidden, by_component = match_components(mod, source, palette, read_blob, values, base, switched)
+    rows, hidden, by_component = match_components(mod, source, palette, read_blob, values, base, switched)
     components = evaluate(mod, source, by_component, hints, base, LOD0, programs)
     if any(base[c].pass_dependent for c in by_component):
-        rows, drawn, hidden, by_component = match_components(mod, source, palette, read_blob, values, components, switched)
+        rows, hidden, by_component = match_components(mod, source, palette, read_blob, values, components, switched)
     bones = bone_sources(components, by_component, rows, config_table(LOD1_FILE, *tables)['characters'].get(package.id, {}))
     shown = {r['component']: r['mesh'] for r in rows if (r['action'] == 'kept' or r.get('reason') == 'switch_only') and r.get('component') is not None}
     templates = {cid: by_component[cid] for cid in shown}
@@ -1161,7 +1157,7 @@ def import_outfit(package, mod_dir, name=None, progress=None):
         moved_layouts[cid] = [g for p in parts for g in mod_settings.groups(mod, p, {}, plan.warn)]
     geometric = {c: r for c, r in results.items() if r is not None}
     filled = {}
-    texture_rows, assigned, warnings = match_textures(mod, source, read_blob, drawn, hidden, by_component, hints, filled,
+    texture_rows, assigned, warnings = match_textures(mod, source, read_blob, hidden, by_component, hints, filled,
                                                       components, {c: r.group_textures[:own[c]] for c, r in geometric.items()}, programs)
     warnings = mod.warnings+warnings
     cloned = {p[0] for p in assigned} | {r.replacement.mesh for r in geometric.values()}
