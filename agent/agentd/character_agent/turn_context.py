@@ -266,7 +266,7 @@ def assemble_turn_context(controller, server, trace, text, wait, refused, turn_s
     cancel.kinds = {kind for kind, _ in used}
     # Stable material (lore) precedes dynamic per-turn context and Local time to maximize prompt prefix reuse.
     parts = [part for part in (lore_block, dynamic_context) if part]
-    episode = knowledge.recalled_episode(text, max_chars=RECALLED_EPISODE_CHARS)
+    episode = knowledge.recalled_episode(text, max_chars=RECALLED_EPISODE_CHARS) if source in ("text", "voice") else None
     if episode:
         parts.append("An earlier episode this message may recall (a summary of what was seen then, not the user's words): " +
                      f"({episode['date']}) {episode['text']}")

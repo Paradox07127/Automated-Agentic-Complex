@@ -39,8 +39,10 @@ THREAD_FIELDS = ("subject", "goal", "constraints", "decisions", "outcome", "unre
 MIN_WORD_CHARS = 3
 MAX_WORDS = 6  # of a query, each looked for in the captured texts
 CLOSE = 0.2  # meaning.closeness of a memory that shares no word with the query
-RECALLED_CLOSE = 0.3  # and of an episode the prompt gets unasked
+RECALLED_CLOSE = 0.4  # and of an episode the prompt gets unasked
+ASKED_SCORE = 0.3  # _scored's, enough when the message has a word of RECALL
 _HIRAGANA = re.compile(r"[぀-ゟ]+")
+# Without the meaning model, only a message with one of these gets an episode.
 RECALL = re.compile(r"上次|之前|那天|还记得|记不记得|前几天|昨天|last time|remember|the other day|yesterday|この前|前に|覚えて|昨日", re.I)
 
 
@@ -506,11 +508,13 @@ class KnowledgeService(ToolSource):
         return scored
 
     def recalled_episode(self, query, *, max_chars):
-        """The episode closest to a query that recalls an earlier time, with the local date it started; else None."""
-        if not RECALL.search(query):
-            return None
+        """The episode a message is about, with the local date it started; else None."""
         words = RECALL.sub(" ", query)
-        scored = self._scored(words, ["episodes"]) if words.strip() else []
-        rows = [row for score, row in scored if (_relevant(words, row["text"]) if meaning.encoder() is None else score >= RECALLED_CLOSE)]
+        asked = words != query
+        if meaning.encoder() is None:
+            rows = [row for _, row in self._scored(words, ["episodes"]) if _relevant(words, row["text"])] if asked else []
+        else:
+            rows = [row for score, row in self._scored(words, ["episodes"])[:1]
+                    if (score >= ASKED_SCORE if asked else meaning.closeness(words, [row["text"]])[0] >= RECALLED_CLOSE)]
         items = self._page(rows[:1], {"limit": 1, "max_chars": max_chars}, "").get("items", [])
         return {**items[0], "date": items[0]["date"][:10]} if items else None

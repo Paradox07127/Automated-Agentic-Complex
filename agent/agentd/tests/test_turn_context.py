@@ -397,6 +397,14 @@ class TurnContextTests(unittest.TestCase):
             self.assertIn(NOTED_NOTE + '\n- 平时用 Blender', call['system_prompt'])
             self.assertNotIn('不想聊工作', call['system_prompt'])
 
+    def test_a_message_brings_an_earlier_episode_and_an_event_does_not(self):
+        support.add_episode(self.server.episodes, 1000, 2000, '练吉他', '扫弦还不稳。')
+        self.enterContext(patch.object(self.server, 'screen_text_allowed', lambda: True))
+        for source, given in (('text', True), ('voice', True), ('proactive', False)):
+            with self.subTest(source):
+                self.prepare('上次的吉他', source=source)
+                self.assertEqual('扫弦还不稳。' in self.sessions[-1].calls[-1]['prompt'], given)
+
     def test_a_plug_in_action_line_is_offered_no_tool_and_names_its_action(self):
         offered, factory = [], self.c.engine.session_factory_override
         self.c.engine.session_factory_override = lambda definitions: offered.append(definitions) or factory(definitions)
