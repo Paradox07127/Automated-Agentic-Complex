@@ -1,11 +1,13 @@
 """One short entry for each step of the user's coding sessions, from their hooks and logs."""
 import json
+import math
 import re
 import time
 
 from observation.blacklist import judges
 from sessions.check_result import COUNT, TEST_CMD
 from sessions.events import command_output, command_text, tool_category
+from sessions.titles import clean
 
 TEXT_KEEP_S = 24 * 3600
 KEEP_S = 50 * 3600  # the work record cuts yesterday's sessions from their first entry on, as it cut them then
@@ -14,6 +16,7 @@ FIELDS = ("prompt", "tool_input", *OUTPUTS, "last_assistant_message")
 OUTPUT_EDGE = 2048  # characters kept of each end of a tool's output before it is read
 PROMPT_HEAD, PROMPT_TAIL = 1500, 500
 AGENT_TEXT = 1500
+SESSION_TITLE = 256  # characters kept of a name
 COMMAND_TEXT = 160
 LINE_TEXT = 300
 COUNT_TEXT = 200
@@ -32,17 +35,52 @@ class CodingLog:
         self.db, self.lock, self.blacklist, self.clock, self.titles = db, db.lock, blacklist, clock, titles
         self.floor = float("-inf")  # clock time of the last delete; nothing from before it is stored
         self.revision = 0  # +1 at each change
+        self._span = None  # only this process's open row can reach past its last heartbeat
+        self.on_forget = self.on_hide = None
+
+    def follow(self, running):
+        with self.lock:
+            now = self.clock()
+            if running and self._span is None:
+                with self.db:
+                    self._start_span(now)
+            elif self._span is not None and (not running or now - self._through >= 60):
+                with self.db:
+                    self.db.execute("UPDATE coding_spans SET through = ? WHERE rowid = ?", (now, self._span))
+                self._through = now
+                if not running:
+                    self._span = None
+
+    def _start_span(self, now):
+        self._span = self.db.execute("INSERT INTO coding_spans VALUES (?, ?)", (now, now)).lastrowid
+        self._through = now
+
+    def spans(self, since):
+        """Half-open spans in epoch seconds. Include now, but exclude the instant of a pause or deletion."""
+        with self.lock:
+            now = self.clock()
+            return self.db.execute("SELECT max(started, ?1), CASE WHEN rowid = ?2 THEN ?3 ELSE through END"
+                                   " FROM coding_spans WHERE through >= ?1 OR rowid = ?2 ORDER BY started",
+                                   (max(since, now - KEEP_S), self._span, math.nextafter(now, math.inf))).fetchall()
+
+    def has_prompt(self, key):
+        with self.lock:
+            return self.db.execute("SELECT 1 FROM coding_entries WHERE agent = ? AND session = ? AND role = 'prompt_submit'",
+                                   key).fetchone() is not None
 
     def add(self, character, event, body, *, title, bundle_id, mask, current):
         """The id of the entry, or None for a step that says nothing. current(): False once it must not be stored."""
-        content = {key: clip(body[key]) if key in OUTPUTS else body[key] for key in FIELDS if body.get(key) is not None}
+        content = {key: body[key] for key in FIELDS if body.get(key) is not None}
         if not content:
             return None
         # Whole, as a field's name can say that it holds a secret, and before anything is cut, so no half of one stays.
         content = json.loads(mask(json.dumps(content, ensure_ascii=False)))
+        for key in OUTPUTS:
+            if key in content:
+                content[key] = clip(content[key])
         tag, text = line(event.kind, event.tool_name, content) or (None, _short(event.tool_name, content))
         row = (character, event.ts, event.source, event.session_id, event.kind, event.tool_name,
-               *(value and mask(value) for value in (event.cwd, title)), bundle_id, tag, text)
+               event.cwd and mask(event.cwd), title and mask(title)[:SESSION_TITLE], bundle_id, tag, text)
         with self.lock:
             if event.ts <= self.floor or not current() \
                     or _hidden(self._hides(), {"agent": event.source, "bundle_id": bundle_id, "cwd": event.cwd}, (title,)):
@@ -62,6 +100,26 @@ class CodingLog:
 
     def get(self, character, ident):
         return next(iter(self._read("character_id = ? AND id = ?", (character, ident))), None)
+
+    def sessions(self, character):
+        """Kept sessions and the ids excluded even if still live. since, at: first and last kept entry."""
+        with self.lock:
+            rows = self.db.execute(f"SELECT {', '.join(COLUMNS)} FROM coding_entries WHERE character_id = ? ORDER BY at, id", (character,)).fetchall()
+        hides = self._hides()
+        hidden, shown = self._judged(hides, rows)
+        excluded = {f"{entry['agent']}:{entry['session']}" for entry in hidden}
+        found = {}
+        for entry in shown:
+            ident = f"{entry['agent']}:{entry['session']}"
+            row = found.setdefault(ident, {"since": entry["at"], "title": None})
+            row.update(at=entry["at"], cwd=entry["cwd"] or row.get("cwd"), title=entry["title"] or row["title"])
+            if entry["role"] == "prompt_submit" and "asked" not in row:
+                row["asked"] = clean(entry["text"])
+                if _hidden(hides, entry, (row["asked"],)):
+                    excluded.add(ident)
+        for row in found.values():
+            row["title"] = clean(row["title"]) or row.get("asked")
+        return found, excluded
 
     def search(self, character, query, since, before, limit):
         """[(id, at)] of the entries whose text holds query, older than before (at, "hook-<id>"), newest first."""
@@ -104,7 +162,15 @@ class CodingLog:
     def expire(self, now):
         with self.lock, self.db:
             self.db.execute("UPDATE coding_entries SET text = '', tag = NULL WHERE text != '' AND at < ?", (now - TEXT_KEEP_S,))
-            self.db.execute("DELETE FROM coding_entries WHERE at < ?", (now - KEEP_S,))
+            gone = self.db.execute("DELETE FROM coding_entries WHERE at < ? RETURNING agent, session", (now - KEEP_S,)).fetchall()
+            self.db.execute("DELETE FROM coding_spans WHERE through < ? AND rowid IS NOT ?", (now - KEEP_S, self._span))
+        self._forgotten(gone)
+
+    def _forgotten(self, rows, hidden=False):
+        notify = self.on_hide if hidden else self.on_forget
+        if notify:
+            for key in set(rows):
+                notify(key)
 
     def clear(self, since=None, dry=False):
         if dry:
@@ -121,12 +187,17 @@ class CodingLog:
     def _forget(self, where, args, floor=True):
         with self.lock:
             self.revision += 1
-            if floor:
-                self.floor = self.clock()
             with self.db:
-                gone = self.db.execute(f"DELETE FROM coding_entries WHERE {where}", args).rowcount
+                if floor:
+                    self.floor = self.clock()
+                    self.db.execute("DELETE FROM coding_spans WHERE started >= ?", args)
+                    self.db.execute("UPDATE coding_spans SET through = ?1 WHERE through > ?1 OR rowid = ?2", (*args, self._span))
+                    if self._span is not None:
+                        self._start_span(self.floor)
+                gone = self.db.execute(f"DELETE FROM coding_entries WHERE {where} RETURNING agent, session", args).fetchall()
             self.db.truncate_wal()
-        return gone
+        self._forgotten(gone, hidden=not floor)
+        return len(gone)
 
 
 def _hidden(hides, entry, titles):

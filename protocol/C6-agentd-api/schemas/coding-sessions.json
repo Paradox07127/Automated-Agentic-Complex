@@ -1,0 +1,113 @@
+{
+  "type": "object",
+  "properties": {
+    "reading": {
+      "enum": [
+        "on",
+        "paused",
+        "not_allowed"
+      ]
+    },
+    "sessions": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "agent": {
+            "type": "string"
+          },
+          "title": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "folder": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "state": {
+            "enum": [
+              "awaiting_approval",
+              "awaiting_input",
+              "error",
+              "running_tool",
+              "thinking",
+              "compacting",
+              "subagent",
+              "done",
+              "background",
+              "stale",
+              "idle",
+              "gone"
+            ]
+          },
+          "waiting_in": {
+            "enum": [
+              "desktop",
+              "app",
+              null
+            ]
+          },
+          "state_since": {
+            "type": "number"
+          },
+          "last_activity_at": {
+            "type": "number"
+          },
+          "can_jump": {
+            "type": "boolean"
+          },
+          "work_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "agent",
+          "title",
+          "folder",
+          "state",
+          "waiting_in",
+          "state_since",
+          "last_activity_at",
+          "can_jump",
+          "work_id"
+        ],
+        "additionalProperties": false
+      }
+    }
+  },
+  "required": [
+    "reading",
+    "sessions"
+  ],
+  "additionalProperties": false,
+  "examples": [
+    {
+      "reading": "on",
+      "sessions": [
+        {
+          "id": "claude:5f0c",
+          "agent": "claude",
+          "title": "修上传重试",
+          "folder": "orbit",
+          "state": "done",
+          "waiting_in": null,
+          "state_since": 1797803965.7,
+          "last_activity_at": 1797803965.7,
+          "can_jump": true,
+          "work_id": null
+        }
+      ]
+    }
+  ]
+}

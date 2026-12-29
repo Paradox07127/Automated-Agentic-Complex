@@ -1,0 +1,128 @@
+import json
+import subprocess
+import threading
+from types import SimpleNamespace
+import unittest
+from unittest.mock import Mock, patch
+
+from support import until
+from daemon.start_sessions import follow_clients
+from sessions.events import normalize_claude, normalize_codex
+from sessions.logs import SessionLogs
+from sessions.registry import Registry
+
+
+class ClaudeStatusTest(unittest.TestCase):
+    def setUp(self):
+        self.registry = Registry(clock=lambda: 10)
+        self.poked = threading.Event()
+        self.program = Mock(return_value="chosen-claude")
+        self.run = self.enterContext(patch("infra.platform.run_tree"))
+        self.enterContext(patch.object(SessionLogs, "poll_once"))
+        server = SimpleNamespace(registry=self.registry, closing=False, sync_session_logs=lambda: None,
+                                 character_agent=SimpleNamespace(engine=SimpleNamespace(program=self.program)),
+                                 sessions=SimpleNamespace(native_ids=lambda: {"mine": None}),
+                                 presence_feed=SimpleNamespace(poke=self.poked.set))
+        with patch("daemon.start_sessions.plugins.on", return_value=True):
+            follow_clients(server)
+        self.logs = server.session_logs
+        self.addCleanup(self.logs.join, 2)
+        self.addCleanup(self.logs.stop)
+
+    def prompt(self, ident, **extra):
+        self.registry.ingest(normalize_claude({"hook_event_name": "UserPromptSubmit", "session_id": ident, **extra}, now=1))
+
+    def test_only_the_users_known_sessions_show_prompts_and_gain_jump_targets(self):
+        self.prompt("mine")
+        self.prompt("a")
+        self.prompt("b", agentd_origin={"kind": "terminal", "pid": 42})
+        self.prompt("c", agentd_origin={"kind": "unknown"})
+        self.prompt("d", agentd_origin={"kind": "terminal", "bundle_id": "org.terminal"})
+        self.prompt("e")
+        self.run.return_value = subprocess.CompletedProcess([], 0, json.dumps([
+            {"sessionId": "a", "status": "waiting", "waitingFor": "permission prompt", "kind": "interactive", "pid": 11},
+            {"sessionId": "b", "status": "waiting", "waitingFor": "dialog open", "kind": "desktop", "pid": 12},
+            {"sessionId": "c", "status": "waiting", "waitingFor": "sandbox request", "program": "claude-desktop", "pid": 13},
+            {"sessionId": "d", "status": "waiting", "kind": "terminal", "pid": 14},
+            {"sessionId": "mine", "status": "waiting"}, {"sessionId": "e", "state": "blocked", "kind": "background"},
+            {"sessionId": "other", "status": "busy"}, {"status": "idle"}]))
+        self.logs.start(lambda key: None, lambda: None)
+        self.assertTrue(self.poked.wait(2))
+        self.program.assert_called_once_with("claude")
+        self.assertEqual(self.run.call_args.args[0], ["chosen-claude", "agents", "--json"])
+        rows = {s["session_id"]: s for s in self.registry.snapshot()["sessions"]}
+        self.assertEqual({key: s["effective_state"] for key, s in rows.items()},
+                         {"mine": "thinking", "a": "awaiting_approval", "b": "awaiting_input",
+                          "c": "awaiting_approval", "d": "awaiting_input", "e": "thinking"})
+        self.assertEqual([(r["origin"]["kind"], r["origin"]["pid"]) for r in rows.values() if r["origin"]],
+                         [("unknown", 11), ("terminal", 42), ("desktop", 13), ("terminal", 14)])
+        self.assertEqual(rows["d"]["origin"]["bundle_id"], "org.terminal")
+        self.poked.clear()
+        self.logs.stop()
+        self.assertTrue(self.poked.is_set())
+        self.assertEqual(self.registry.sessions["claude", "a"].effective_state, "thinking")
+
+    def test_no_program_is_looked_up_for_codex_or_her_own_claude_session(self):
+        self.enterContext(patch("sessions.claude_status.POLL_S", 0.02))
+        self.prompt("mine")
+        self.registry.ingest(normalize_codex({"hook_event_name": "UserPromptSubmit", "session_id": "c"}, now=1))
+        self.run.return_value = subprocess.CompletedProcess([], 0, '[{"sessionId":"a","status":"waiting"}]')
+        self.logs.start(lambda key: None, lambda: None)
+        self.assertFalse(self.poked.wait(0.1))
+        self.program.assert_not_called()
+        self.prompt("a")
+        self.assertTrue(self.poked.wait(1))
+
+    def test_stopping_during_program_discovery_prevents_the_query(self):
+        self.prompt("a")
+        self.run.return_value = subprocess.CompletedProcess([], 0, "[]")
+
+        def discovered(target):
+            self.logs.stop()
+            return "claude"
+
+        self.program.side_effect = discovered
+        self.logs.start(lambda key: None, lambda: None)
+        self.logs.join(2)
+        self.assertEqual(self.run.call_count, 0)
+
+    def test_a_reply_after_stop_cannot_restore_a_wait(self):
+        self.prompt("a")
+        asked, release = threading.Event(), threading.Event()
+
+        def answer(*args, **kwargs):
+            asked.set()
+            release.wait(2)
+            return subprocess.CompletedProcess([], 0, '[{"sessionId":"a","status":"waiting"}]')
+
+        self.run.side_effect = answer
+        self.logs.start(lambda key: None, lambda: None)
+        self.assertTrue(asked.wait(2))
+        self.logs.stop()
+        release.set()
+        self.logs.join(2)
+        self.assertFalse(self.poked.is_set())
+        self.assertEqual(self.registry.sessions["claude", "a"].effective_state, "thinking")
+
+    def test_a_failed_query_is_tried_again_only_after_restarting_the_logs(self):
+        self.enterContext(patch("sessions.claude_status.POLL_S", 0.02))
+        self.prompt("a")
+        with self.assertLogs("sessions.claude_status", level="INFO") as logged:
+            for n, (program, rc, text) in enumerate(((None, 0, "[]"), ("claude", 1, "[]"),
+                                                      ("claude", 0, "unknown option"), ("claude", 0, "{}")), 1):
+                self.program.return_value = program
+                self.run.return_value = subprocess.CompletedProcess([], rc, text)
+                self.logs.start(lambda key: None, lambda: None)
+                until(self, lambda: len(logged.output) == n, 1)
+                self.assertFalse(self.poked.wait(0.05))
+                self.logs.stop()
+        self.assertEqual(self.run.call_count, 3)
+        self.run.side_effect = [subprocess.CompletedProcess([], 0, '[{"sessionId":"a","status":"waiting"}]'),
+                                subprocess.TimeoutExpired("claude", 10)]
+        changes = []
+        self.registry.on_session = lambda event: changes.append(event["state"])
+        with self.assertLogs("sessions.claude_status", level="INFO") as logged:
+            self.logs.start(lambda key: None, lambda: None)
+            until(self, lambda: len(changes) == 2, 1)
+        self.assertEqual(changes, ["awaiting_input", "thinking"])
+        self.assertEqual(len(logged.output), 1)

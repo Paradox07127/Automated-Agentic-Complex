@@ -58,6 +58,11 @@ class Session:
         self.cwd = None
         self.state = "idle"
         self.since = now
+        self.shown = "idle"
+        self.effective_since = now
+        self.claude_status = None
+        self.revision = 0
+        self.turn_ended = False
         self.started_at = None
         self.completed_at = None
         self.failed_at = None
@@ -90,9 +95,21 @@ class Session:
 
     @property
     def effective_state(self):
+        if self.approvals:
+            return "awaiting_approval"
+        if self.state in WAITING:
+            return "idle" if self.claude_status == "idle" else self.state
+        if self.claude_status in WAITING:
+            return self.claude_status
         if self.state in ("idle", "done", "stale") and self.subagents:
             return "subagent"
+        if self.claude_status == "busy" and (self.state == "stale" or self.state == "idle" and not self.turn_ended):
+            return "thinking"
         return self.state
+
+    def forget_status(self):
+        self.revision += 1
+        self.claude_status = None
 
     def to_dict(self):
         return {"display_session": self.display_id, "source": self.source,
@@ -100,7 +117,7 @@ class Session:
                 "effective_state": self.effective_state, "started_at": self.started_at,
                 "completed_at": self.completed_at,
                 "failed_at": self.failed_at,
-                "since": self.since, "tool_name": self.tool_name,
+                "since": self.effective_since, "tool_name": self.tool_name,
                 "tool_category": self.tool_category, "tool_target": self.tool_target,
                 "last_tool_target": self.last_tool_target,
                 "pending_approvals": sorted(self.approvals), "origin": self.origin, "observed_at": self.last_event}
@@ -173,6 +190,32 @@ class Registry:
             self._tick(now)
             self._refocus(now)
 
+    def claude_sessions(self, own):
+        with self.cv:
+            return {s.session_id: (s, s.revision) for s in self.sessions.values()
+                    if s.source == "claude" and s.session_id not in own}
+
+    def observe_claude(self, asked, answers):
+        """An event or card decision during the query wins, even if its log time is earlier."""
+        with self.cv:
+            changed = False
+            for session in self.sessions.values():
+                if session.source != "claude":
+                    continue
+                current = asked.get(session.session_id) == (session, session.revision)
+                answer = answers.get(session.session_id) if current else None
+                status, origin = answer or (None, None)
+                known = session.origin
+                if origin and not (known and known["pid"]):
+                    kind = known["kind"] if known and known["kind"] != "unknown" else origin["kind"]
+                    session.origin = {**(known or origin), "kind": kind, "pid": origin["pid"]}
+                session.claude_status = status
+                if session.effective_state != session.shown:
+                    changed = True
+            if changed:
+                self._refocus(self.clock())
+            return changed
+
     def set_title(self, key, title, named=False, generation=None):
         with self.cv:
             session = self.sessions.get(key)
@@ -198,6 +241,7 @@ class Registry:
             self._tick(now)
             session = self.sessions.get(key)
             if session is not None and request_id in session.approvals:
+                session.forget_status()
                 agent_id, since, tool = session.approvals.pop(request_id)
                 if decision is None:
                     session.asked[agent_id] = since, tool
@@ -303,6 +347,7 @@ class Registry:
         if session is None:
             self.desktop_retired.pop(key, None)
             session = self.sessions[key] = Session(event.source, event.session_id, now)
+        session.forget_status()
         session.event_times[event.agent_id] = now
         session.last_event = max(session.last_event, now)
         session.cwd = event.cwd or session.cwd
@@ -332,9 +377,12 @@ class Registry:
             return
         session.pending_tool = None
         kind = event.kind
-        if kind in TURN_END_KINDS and not event.agent_id and event.turn_id:
-            remember(self._ended_turns, (event.source, event.session_id, event.turn_id), True, HISTORY)
+        if kind in TURN_END_KINDS and not event.agent_id:
+            session.turn_ended = True
+            if event.turn_id:
+                remember(self._ended_turns, (event.source, event.session_id, event.turn_id), True, HISTORY)
         if kind == "prompt_submit":
+            session.turn_ended = False
             session.started_at = now
             if not self._show_wait(session):
                 self._set(session, "thinking", now)
@@ -402,11 +450,10 @@ class Registry:
             session.failed_at = now
         elif state != 'idle' or session.state != 'error':
             session.failed_at = None
-        changed = session.state != state
         session.state = state
         session.since = now
-        if changed and self.on_session is not None:
-            self.on_session({"session_id": session.session_id, "kind": "state", "state": state})
+        if session.claude_status is None:
+            session.effective_since = session.since
         ttl = TTL[state]
         session.expires_at = None if ttl is None else now + ttl
         session.tool_name = tool_name
@@ -433,7 +480,8 @@ class Registry:
         for key, session in list(self.sessions.items()):
             if session.pending_tool is not None and now >= session.tool_window_until:
                 self._apply_tool(session, session.pending_tool, now)
-            if session.expires_at is not None and now >= session.expires_at:
+            if session.expires_at is not None and now >= session.expires_at and not (
+                    session.state == "running_tool" and session.claude_status == "busy"):
                 if session.state == "awaiting_input":
                     session.inputs.clear()
                 if not self._show_wait(session):
@@ -443,7 +491,7 @@ class Registry:
                     del session.subagents[agent_id]
             # Its own app may be closed with the question still in it; a card here stands until it is answered.
             asked = session.state == "awaiting_approval" and not session.approvals
-            if ((asked or session.state in ("idle", "stale")) and not session.subagents
+            if ((asked or session.state in ("idle", "stale")) and not session.subagents and session.claude_status is None
                     and now - session.last_event >= SESSION_TTL):
                 self._record(session, "expired", now)
                 del self.sessions[key]
@@ -452,8 +500,15 @@ class Registry:
         role = self.role_focus
         if role is not None and role["expires_at"] is not None and role["expires_at"] <= self.clock():
             role = None
-        self.session_focus.update({s.display_id: (s.effective_state, PRIORITY[s.effective_state], s.since)
-                                   for s in self.sessions.values()}, role, now)
+        rows = {}
+        for session in self.sessions.values():
+            state = session.effective_state
+            if session.shown != state:
+                session.shown, session.effective_since = state, now
+                if self.on_session is not None:
+                    self.on_session({"session_id": session.session_id, "kind": "state", "state": state})
+            rows[session.display_id] = state, PRIORITY[state], session.effective_since
+        self.session_focus.update(rows, role, now)
         intent, last = self._intent(), self.current_intent
         if last is not None and intent == {k: v for k, v in last.items() if k != "seq"}:
             return

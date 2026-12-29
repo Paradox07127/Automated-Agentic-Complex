@@ -942,7 +942,7 @@ class AttentionServerTest(FeedServerCase):
         hidden = set()
         self.server.session_logs = SimpleNamespace(
             running=True, title=lambda source, session_id: None, hidden=lambda *key: key in hidden,
-            hide=lambda *key: hidden.add(key), start=lambda: None, stop=hidden.clear,
+            hide=lambda *key: hidden.add(key), start=lambda *_: None, stop=lambda: None, forget_hidden=hidden.clear,
             join=lambda timeout: None)
         self.server.attention.blacklist.add("titles", "bank")
         asks = {"hook_event_name": "PreToolUse", "tool_name": "AskUserQuestion"}

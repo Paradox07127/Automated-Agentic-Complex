@@ -1,0 +1,259 @@
+{
+  "type": "object",
+  "properties": {
+    "session": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "agent": {
+          "type": "string"
+        },
+        "title": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "folder": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "state": {
+          "enum": [
+            "awaiting_approval",
+            "awaiting_input",
+            "error",
+            "running_tool",
+            "thinking",
+            "compacting",
+            "subagent",
+            "done",
+            "background",
+            "stale",
+            "idle",
+            "gone"
+          ]
+        },
+        "waiting_in": {
+          "enum": [
+            "desktop",
+            "app",
+            null
+          ]
+        },
+        "state_since": {
+          "type": "number"
+        },
+        "last_activity_at": {
+          "type": "number"
+        },
+        "can_jump": {
+          "type": "boolean"
+        },
+        "work_id": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "id",
+        "agent",
+        "title",
+        "folder",
+        "state",
+        "waiting_in",
+        "state_since",
+        "last_activity_at",
+        "can_jump",
+        "work_id"
+      ],
+      "additionalProperties": false
+    },
+    "turn": {
+      "anyOf": [
+        {
+          "type": "object",
+          "properties": {
+            "asked": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "said": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "files": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "checks": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "command": {
+                    "type": "string"
+                  },
+                  "result": {
+                    "enum": [
+                      "passed",
+                      "failed",
+                      "unknown"
+                    ]
+                  }
+                },
+                "required": [
+                  "command",
+                  "result"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "left": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "started_at": {
+              "type": "number"
+            },
+            "ended_at": {
+              "type": [
+                "number",
+                "null"
+              ]
+            },
+            "end": {
+              "enum": [
+                "done",
+                "failed",
+                "interrupted",
+                null
+              ]
+            }
+          },
+          "required": [
+            "asked",
+            "said",
+            "files",
+            "checks",
+            "left",
+            "started_at",
+            "ended_at",
+            "end"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "steps": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "at": {
+            "type": "number"
+          },
+          "role": {
+            "enum": [
+              "user",
+              "agent",
+              "tool",
+              "result"
+            ]
+          },
+          "text": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "at",
+          "role",
+          "text"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "earlier": {
+      "type": [
+        "integer",
+        "null"
+      ]
+    },
+    "unread": {
+      "enum": [
+        "no_log",
+        "nothing_shared",
+        null
+      ]
+    }
+  },
+  "required": [
+    "session",
+    "turn",
+    "steps",
+    "earlier",
+    "unread"
+  ],
+  "additionalProperties": false,
+  "examples": [
+    {
+      "session": {
+        "id": "claude:5f0c",
+        "agent": "claude",
+        "title": "修上传重试",
+        "folder": "orbit",
+        "state": "done",
+        "waiting_in": null,
+        "state_since": 1797803965.7,
+        "last_activity_at": 1797803965.7,
+        "can_jump": true,
+        "work_id": null
+      },
+      "turn": {
+        "asked": "上传失败时重试三次",
+        "said": "加好了，测试通过。",
+        "files": [
+          "src/upload.ts"
+        ],
+        "checks": [
+          {
+            "command": "npm test",
+            "result": "passed"
+          }
+        ],
+        "left": [
+          "更新文档"
+        ],
+        "started_at": 1797803065.7,
+        "ended_at": 1797803965.7,
+        "end": "done"
+      },
+      "steps": [
+        {
+          "at": 1797803065.7,
+          "role": "user",
+          "text": "上传失败时重试三次"
+        }
+      ],
+      "earlier": 48213,
+      "unread": null
+    }
+  ]
+}

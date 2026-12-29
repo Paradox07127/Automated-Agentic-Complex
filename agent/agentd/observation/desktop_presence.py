@@ -2,6 +2,7 @@
 import logging
 import time
 
+from daemon.named_sessions import masked_names, session_state
 from sessions.events import tool_category
 from sessions.registry import BUSY, DESKTOP_DONE_SECONDS, agent_state, own_app_wait
 from infra.loop_failures import LoopFailures
@@ -10,7 +11,7 @@ LOG = logging.getLogger(__name__)
 # What a tool does, for the user to read; tool_category names the rest.
 _KINDS = {
     'web': ('web_search', 'web_fetch', 'websearch', 'webfetch', 'fetch'),
-    'recall': ('knowledge_search', 'knowledge_read', 'observation_changes', 'lore_read'),
+    'recall': ('knowledge_search', 'knowledge_read', 'observation_changes', 'lore_read', 'coding_sessions'),
     'look': ('observation_image', 'desktop_status', 'desktop_observe'),
     'control': ('desktop_act', 'desktop_live'),
     'guide': ('desktop_show', 'desktop_wait_user'),
@@ -59,6 +60,7 @@ def _session_rows(server):
     with server.registry.cv:
         registry = server.registry.snapshot()
         retired = list(server.registry.desktop_retired.values())
+    names = masked_names(server)
     manager = server.sessions
     native = manager.native_ids() if manager else {}
     hooks, sessions = {}, []
@@ -68,15 +70,9 @@ def _session_rows(server):
             continue
         if server._session_hidden(row):
             continue
-        state, updated = row['effective_state'], row['since']
-        if state == 'idle' and row.get('completed_at') is not None:
-            state, updated = 'done', row['completed_at']
-        elif state == 'idle' and row.get('failed_at') is not None:
-            state, updated = 'error', row['failed_at']
-        elif state == 'stale':
-            updated = row['observed_at']
+        state, updated = session_state(row)
         sessions.append({'id': row['display_session'], 'state': state, 'updated_at': updated,
-                         'own_app': own_app_wait(row) is not None, 'agent': row['source'], 'title': None})
+                         'own_app': own_app_wait(row) is not None, 'agent': row['source'], 'title': names.get(row['display_session'])})
     if manager:
         for session in list(manager.sessions.values()):
             row = session.to_dict()
@@ -109,9 +105,10 @@ def _agents(sessions):
     found = {}
     for row in sorted(sessions, key=lambda row: -row['updated_at']):
         if row['state'] in BUSY or row['state'] == 'running':
-            found.setdefault(row['agent'], []).append(row['title'])
-    return [{'agent': agent, 'sessions': len(titles), 'titles': sorted(' '.join(t.split())[:80] for t in titles if t)[:3]}
-            for agent, titles in sorted(found.items())]
+            found.setdefault(row['agent'], []).append(row)
+    return [{'agent': agent, 'sessions': len(rows), 'session_id': rows[0]['id'] if len(rows) == 1 else None,
+             'titles': sorted(' '.join(row['title'].split())[:80] for row in rows if row['title'])[:3]}
+            for agent, rows in sorted(found.items())]
 
 
 def _tasks(server):

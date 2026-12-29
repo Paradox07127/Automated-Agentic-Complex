@@ -1,5 +1,10 @@
 import os
 
+from character_agent.services.coding_sessions import coding_sessions, read_session
+from character_agent.services.jobs import session_jobs
+from character_agent.services.work import ENDED_FOR
+from daemon.named_sessions import masked_names
+
 UNKNOWN_ORIGIN = {"kind": "unknown", "term_program": None, "pid": None, "entrypoint": None, "bundle_id": None}
 NO_TIMED = {"error": "no_timed"}
 
@@ -13,12 +18,42 @@ def _answer(change, success=200):
         return {"unknown_timed": 404, "timed_changed": 409, "plugin_off": 409}.get(error, 400), {"error": error}
 
 
+def _coding_row(ident, row, work):
+    origin = row["live"] and row["live"]["origin"]
+    return {"id": ident, "agent": row["agent"], "title": row["title"], "folder": row["folder"], "state": row["state"],
+            "waiting_in": row["waiting_in"], "state_since": row["state_since"], "last_activity_at": row["at"],
+            "can_jump": bool(origin and (origin["entrypoint"] == "claude-desktop" or origin["kind"] == "desktop"
+                                        or origin["bundle_id"] or origin["pid"])), "work_id": work.get(ident)}
+
+
 class SessionsMixin:
+    def _coding_sessions(self):
+        if not self.server.consent.snapshot()[0]["agent_sessions"]:
+            return self.json(200, {"reading": "not_allowed", "sessions": []})
+        if self.server.observation_paused():
+            return self.json(200, {"reading": "paused", "sessions": []})
+        work = session_jobs(self.server.memory, self.server.clock() - ENDED_FOR)
+        rows = [_coding_row(ident, row, work) for ident, row in coding_sessions(self.server).items()]
+        return self.json(200, {"reading": "on", "sessions": rows})
+
+    def _coding_session(self, session_id):
+        row = coding_sessions(self.server).get(session_id)
+        if row is None:
+            return self.json(404, {"error": "unknown_session"})
+        before = self.arg("before")
+        try:
+            before = max(0, int(before)) if before is not None else None
+        except ValueError:
+            return self.json(400, {"error": "invalid_cursor"})
+        work = session_jobs(self.server.memory, self.server.clock() - ENDED_FOR)
+        return self.json(200, {"session": _coding_row(session_id, row, work), **read_session(self.server, row, before=before)})
+
     def _sessions_list(self):
         manager = self.server.sessions
         if manager is None:
             return self.json(503, {"error": "no_sessions"})
         own = manager.native_ids()
+        names = masked_names(self.server)
         external, states = [], {}
         for s in self.server.registry.snapshot()["sessions"]:
             if s["source"] == "claude" and s["session_id"] in own:
@@ -27,7 +62,7 @@ class SessionsMixin:
             if self.server._session_hidden(s):
                 continue
             external.append({"session_id": s["display_session"], "own": False, "target": s["source"],
-                             "cwd": s["cwd"], "title": None, "state": s["effective_state"], "last_line": None,
+                             "cwd": s["cwd"], "title": names.get(s["display_session"]), "state": s["effective_state"], "last_line": None,
                              "started_at": None, "updated_at": s["since"], "observed_at": s["observed_at"],
                              "origin": s["origin"] or UNKNOWN_ORIGIN})
         mine = []

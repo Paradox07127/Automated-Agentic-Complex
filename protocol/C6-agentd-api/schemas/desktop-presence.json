@@ -209,12 +209,19 @@
             "items": {
               "type": "string"
             }
+          },
+          "session_id": {
+            "type": [
+              "string",
+              "null"
+            ]
           }
         },
         "required": [
           "agent",
           "sessions",
-          "titles"
+          "titles",
+          "session_id"
         ],
         "additionalProperties": false
       }

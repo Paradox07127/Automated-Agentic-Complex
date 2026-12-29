@@ -1,3 +1,4 @@
+from concurrent.futures import ThreadPoolExecutor
 import datetime
 from pathlib import Path
 import sys
@@ -28,7 +29,7 @@ class SignalsTest(unittest.TestCase):
                                  sessions=lambda: self.registry.snapshot(self.now), clock=lambda: self.now, spawn=lambda fn: fn())
         self.signals = Signals(self.gate, self.thoughts, self.registry,
                                semantic=NO_SEMANTIC, language=lambda: 'zh-Hans', egress=EgressPolicy(), sessions=NS(own_id=lambda sid: sid),
-                               presence=lambda: self.presence,
+                               presence=lambda: self.presence, read_turn=lambda ident, until: None,
                                allowed=lambda row: True, pending=lambda: [],
                                clock=lambda: self.now)
 
@@ -220,12 +221,12 @@ class SignalsTest(unittest.TestCase):
 
     def test_a_pass_only_clears_its_own_failure_in_the_turn(self):
         self.hook('UserPromptSubmit')
+        self.registry.set_title(('claude', 'A'), '修上传断线', named=True)
         for command, code in (('swift test', 1), ('pytest', 1), ('pytest', 0)):
             self.hook('PostToolUse', tool_name='Bash', tool_input={'command': command}, exit_code=code)
         self.hook('Stop')
         self.assertEqual(self.reasons(), ['check_failed'])
-        self.assertIn('swift test', self.posts[0]['text'])
-        self.assertNotIn('pytest', self.posts[0]['text'])
+        self.assertEqual(self.posts[0]['text'], 'Claude Code 在 修上传断线 的 swift test 测试没通过')
 
     def test_tests_that_keep_failing_are_told_once_until_they_pass(self):
         self.failed()
@@ -264,6 +265,44 @@ class SignalsTest(unittest.TestCase):
         self.hook('Stop', last_assistant_message='sk-test-1234567890abcdefghij 已经配好。')
         self.assertEqual(self.posts[0]['text'], 'Claude Code 在 Endfield 已完成：[已遮蔽:密钥] 已经配好。')
 
+    def test_a_done_line_adds_only_what_the_turn_at_the_stop_tells(self):
+        for language, files, checks, left, expected in (
+                ('zh-Hans', 5, ['passed', 'passed'], 2, '改了 5 个文件，测试通过，还剩 2 项'),
+                ('en', 1, ['passed', 'unknown'], 1, '1 file changed, 1 item left'),
+                ('en', 2, ['failed', 'passed'], 3, '2 files changed, tests did not pass, 3 items left'),
+                ('ja', 0, [], 2, '残り 2 件'),
+                ('zh-Hans', 0, ['unknown'], 0, '')):
+            with self.subTest(language=language, checks=checks):
+                self.setUp()
+                self.signals.language = lambda: language
+                self.signals.read_turn = lambda ident, until: {
+                    'files': list(range(files)), 'checks': [{'result': result} for result in checks], 'left': list(range(left))}
+                self.hook('UserPromptSubmit')
+                self.now += 600
+                self.hook('Stop', last_assistant_message='OK. Next.')
+                self.assertEqual(self.posts[0]['text'].split('OK.')[1].strip(' 。.'), expected)
+
+    def test_an_unreadable_turn_keeps_the_original_done_line(self):
+        reads = []
+        self.signals.read_turn = lambda ident, until: reads.append((ident, until))
+        self.hook('UserPromptSubmit')
+        self.now += 600
+        self.hook('Stop', last_assistant_message='修好了。')
+        self.assertEqual(self.posts[0]['text'], 'Claude Code 在 Endfield 已完成：修好了。')
+        self.assertEqual(reads, [('claude:A', self.now)])
+
+    def test_a_new_prompt_can_arrive_while_the_log_is_read_and_cancels_the_done_line(self):
+        def read(ident, until):
+            self.now += 1
+            pool.submit(self.hook, 'UserPromptSubmit').result(timeout=3)
+            return {'files': ['main.py'], 'checks': [], 'left': []}
+        self.signals.read_turn = read
+        self.hook('UserPromptSubmit')
+        self.now += 600
+        with ThreadPoolExecutor(1) as pool:
+            self.hook('Stop', last_assistant_message='修好了。')
+        self.assertEqual(self.posts, [])
+
     def test_a_done_line_keeps_periods_inside_the_first_sentence(self):
         for sentence, rest in (('Updated main.py to v1.2 in 0.5 seconds.', ' Tests passed.'),
                                ('修好了。', '测试通过。'), ('直した！', '次に進む。')):
@@ -284,7 +323,7 @@ class WorkSignalsTest(unittest.TestCase):
         self.client.replies = ['{"found": false}'] * 9
         self.signals = Signals(self.gate, NS(tell=self.posts.append, log=NO_LOG), NS(snapshot=lambda now: {'sessions': []}),
                                worklog=self.worklog, semantic=self.client, language=lambda: 'zh-Hans', egress=EgressPolicy(), presence=lambda: 'present',
-                               allowed=lambda row: self.allowed, clock=lambda: self.now, spawn=lambda fn: fn())
+                               allowed=lambda row: self.allowed, clock=lambda: self.now, read_turn=None, spawn=lambda fn: fn())
 
     def tick(self, seconds=0):
         self.now += seconds

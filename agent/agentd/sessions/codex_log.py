@@ -43,6 +43,11 @@ def thread_name(record):
     return None
 
 
+def _prompt(blocks):
+    texts = [c["text"] for c in blocks if c.get("type") == "input_text" and isinstance(c.get("text"), str)]
+    return "\n".join(texts) if texts and not texts[0].startswith(_CONTEXT_PREFIXES) else None
+
+
 class CodexLog:
 
     def __init__(self):
@@ -101,11 +106,11 @@ class CodexLog:
             base["agent_id"] = self.agent_id
         if kind == "response_item" and item == "message" and payload.get("role") == "user" and self.awaiting_prompt:
             blocks = _blocks(payload.get("content"))
-            texts = [c["text"] for c in blocks if c.get("type") == "input_text" and isinstance(c.get("text"), str)]
-            if not texts or texts[0].startswith(_CONTEXT_PREFIXES):
+            prompt = _prompt(blocks)
+            if prompt is None:
                 return self._start(base) if any(c.get("type") == "input_image" for c in blocks) else []
             self.awaiting_prompt = False
-            return [{**base, "hook_event_name": "UserPromptSubmit", "turn_id": self.turn_id, "prompt": "\n".join(texts)}]
+            return [{**base, "hook_event_name": "UserPromptSubmit", "turn_id": self.turn_id, "prompt": prompt}]
         if kind == "response_item" and item in ("function_call", "custom_tool_call"):
             tool_input = payload.get("input") if item == "custom_tool_call" else payload.get("arguments")
             if item == "function_call":

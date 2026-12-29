@@ -23,10 +23,12 @@ from brain.provider import Mouth
 from character_agent.integration import CharacterAgentController
 from daemon.agentd_server import AgentdServer
 from models.plugin_state import collect
+from sessions.events import normalize_claude
 from sessions.own import SessionManager
 from support import FakeProcess, enable_plugins, fetch, give_stores, HANG, dev_character, link_dir, model_services, until
 from test_character_agent_runtime import FakeSession
 from test_character_agent_runtime import chat
+from test_session_titles import claude, lines, result, stop, tool
 
 
 class WorkToolTests(unittest.TestCase):
@@ -84,6 +86,119 @@ class WorkToolTests(unittest.TestCase):
             session = self.server.sessions.of_job(ident)
             return session and session.backend and session.backend.sent and session
         return until(self, begun, HANG)
+
+    def source(self):
+        enable_plugins(self, 'coding_sessions')
+        self.server.share_agent_sessions = True
+        self.server.coding.follow(True)
+        self.enterContext(patch.dict(os.environ, CLAUDE_CONFIG_DIR=str(self.root)))
+        path = self.root / 'projects' / 'demo' / 'a.jsonl'
+        path.parent.mkdir(parents=True)
+        body = {'hook_event_name': 'UserPromptSubmit', 'cwd': str(self.project), 'session_id': 'a', 'prompt': 'Find the leak'}
+        self.server.observe_agent_event(normalize_claude(body), body)
+        self.server.registry.set_title(('claude', 'a'), 'Upload review', named=True)
+        end = stop('a')
+        end['message']['content'][0]['text'] = 'Found it for a@example.com'
+        many = 'pytest ' + ' '.join(f'test_case_{i}.py' for i in range(900))
+        path.write_bytes(lines(claude('a', body['prompt']), claude('a', [
+            tool('1', 'Edit', file_path='upload.py'), tool('2', 'Bash', command='pytest -q'),
+            tool('more', 'Bash', command=many), tool('3', 'TaskCreate', subject='Fix the retry')], type='assistant'),
+            claude('a', [result('1', 'Done'), result('2', '1 failed', True)]),
+            claude('a', [result('3', 'Created')], toolUseResult={'task': {'id': '3'}}), end))
+        self.server.registry.ingest(normalize_claude({**body, 'hook_event_name': 'Stop'}))
+        return path
+
+    def test_only_the_engine_gets_the_source_turn_and_only_on_its_first_turn(self):
+        self.source()
+        self.server.registry.ingest(normalize_claude({'hook_event_name': 'UserPromptSubmit', 'session_id': 'b', 'cwd': str(self.root)}))
+        before = self.server.feed.seq
+        work = self.start(from_session='claude:a', instruction='Continue the fix')
+        self.assertEqual(work['state'], WAITING)
+        ident = work['work_id']
+        rows = fetch(self.server, 'GET', '/coding-sessions')[1]['sessions']
+        self.assertEqual({row['id']: row['work_id'] for row in rows}, {'claude:a': ident, 'claude:b': None})
+        [card] = self.server.broker.pending()
+        self.assertEqual(card['dispatch']['prompt'], 'Continue the fix')
+        def notified(since):
+            return ('external', 'claude:a') in [(e['data']['kind'], e['data']['session_id'])
+                                                for e in self.server.feed.since(since) if e['event'] == 'session']
+        self.assertTrue(notified(before))
+        self.allow(mode='workspace_write')
+        session = self.worker(ident)
+        self.assertEqual((session.target, session.cwd), ('claude', str(self.project)))
+        [prompt] = session.backend.sent
+        self.assertLessEqual(len(prompt.removesuffix('Continue the fix')), 12000)
+        parts = ['Claude Code', 'Upload review', 'Find the leak', 'Found it', 'upload.py', 'pytest -q', 'Fix the retry', 'Continue the fix']
+        self.assertEqual(sorted(parts, key=prompt.index), parts)
+        for words in ('git status', 'git diff', 'log', 'failed', 'unknown'):
+            self.assertIn(words, prompt)
+        self.assertNotIn('a@example.com', prompt)
+        manager = self.server.sessions
+        self.assertEqual([line['text'] for line in manager.lines(session.session_id, 0)[0]], ['Continue the fix'])
+        payload = self.controller.jobs.store.get(ident, private=True)['payload']
+        self.assertEqual(payload['from_session'], 'claude:a')
+        hook = {'hook_event_name': 'UserPromptSubmit', 'session_id': session.native_id, 'prompt': prompt}
+        self.server.observe_agent_event(normalize_claude(hook), hook)
+        self.assertFalse(self.server.coding.has_prompt(('claude', session.native_id)))
+        before_end = self.server.feed.seq
+        manager.turn_ended(session, 'completed', 'done')
+        self.assertTrue(notified(before_end))
+        for words in ('Find the leak', 'Upload review', 'Fix the retry'):
+            self.assertNotIn(words, str(payload))
+            self.assertNotIn(words, str(self.server.feed.since(before)))
+        self.server.share_agent_sessions = False
+        self.manage('send', said='Run again', work_id=ident)
+        until(self, lambda: len(session.backend.sent) == 2)
+        self.assertEqual(session.backend.sent[1], 'Run again')
+
+    def test_an_unknown_or_busy_session_starts_nothing_even_with_another_engine(self):
+        self.source()
+        with self.subTest('unknown'):
+            self.assertEqual(self.start(from_session='claude:other'), {'error': {'code': 'unknown_session'}})
+        for name in ('UserPromptSubmit', 'PermissionRequest'):
+            with self.subTest(name):
+                self.server.registry.ingest(normalize_claude({'hook_event_name': name, 'session_id': 'a'}))
+                self.assertEqual(self.start(from_session='claude:a', engine='codex'), {'error': {'code': 'session_busy'}})
+        self.assertEqual((len(self.controller.jobs.store.list()), len(self.server.broker.pending())), (0, 0))
+
+    def test_approval_cannot_start_work_if_the_source_is_no_longer_available(self):
+        path = self.source()
+        for change in ('busy', 'excluded', 'unshared', 'missing'):
+            with self.subTest(change=change):
+                work = self.start(from_session='claude:a', engine='codex', folder=str(self.project))
+                [card] = self.server.broker.pending()
+                if change == 'busy':
+                    self.server.registry.ingest(normalize_claude({'hook_event_name': 'UserPromptSubmit', 'session_id': 'a'}))
+                elif change == 'excluded':
+                    self.server.stored_blacklist().add('titles', 'Upload review')
+                elif change == 'unshared':
+                    self.server.share_agent_sessions = False
+                else:
+                    path.unlink()
+                self.server.broker.decide(card['request_id'], card['generation'], 'allow')
+                store = self.controller.jobs.store
+                ident = work['work_id']
+                until(self, lambda: store.get(ident)['state'] == 'failed' or self.server.sessions.of_job(ident))
+                self.server.registry.ingest(normalize_claude({'hook_event_name': 'Stop', 'session_id': 'a'}))
+                self.server.stored_blacklist().remove('titles', 'Upload review')
+                self.server.share_agent_sessions = True
+                self.assertIsNone(self.server.sessions.of_job(ident))
+                self.assertEqual(store.get(ident)['result'], {'reason': 'source_unavailable', 'reply': '读不到那个会话了，没有开始'})
+
+    def test_a_retry_before_the_engine_read_anything_reads_the_log_afresh(self):
+        path = self.source()
+        self.controller.workspace.allow_folder(str(self.project), 'workspace_write')
+        with patch.object(FakeProcess, 'send', lambda backend, text: backend.sent.append(text)):
+            work = self.start(from_session='claude:a', engine='codex')
+            self.assertEqual(work['state'], 'running')
+            session = self.worker(work['work_id'])
+        self.assertIn('Find the leak', session.backend.sent[0])
+        self.server.sessions.turn_ended(session, 'failed', 'offline')
+        path.write_bytes(lines(claude('a', 'Review the patch'), stop('a')))
+        self.controller.job_runner.resume_job(work['work_id'])
+        until(self, lambda: len(session.backend.sent) == 2)
+        self.assertIn('Review the patch', session.backend.sent[1])
+        self.assertNotIn('Find the leak', session.backend.sent[1])
 
     def test_concurrent_requests_for_the_same_work_share_one_submission(self):
         turn = OrchestrationTurn(self.controller, '整理', self.controller.settings.snapshot(), self.server.character, None, 'chat-run')

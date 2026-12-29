@@ -23,6 +23,88 @@ def codex(name, ts, session="B", **extra):
     return normalize_codex({"hook_event_name": name, "session_id": session, "cwd": "/b", **extra}, now=ts)
 
 
+class ClaudeStatusTest(unittest.TestCase):
+    def setUp(self):
+        self.now = 1.0
+        self.reg = Registry(clock=lambda: self.now)
+        self.reg.ingest(claude("PreToolUse", self.now, tool_name="Bash"))
+        self.changes = []
+        self.reg.on_session = self.changes.append
+
+    def observe(self, now, state):
+        self.now = now
+        self.reg.observe_claude(self.reg.claude_sessions({}), {"A": (state, None)} if state else {})
+        return self.reg.sessions[A].to_dict()
+
+    def test_a_long_command_stays_at_work_while_claude_names_it(self):
+        self.observe(5, "busy")
+        row, = self.reg.snapshot(SESSION_TTL + 2)["sessions"]
+        self.assertEqual((row["effective_state"], row["tool_name"], row["since"], row["observed_at"]),
+                         ("running_tool", "Bash", 1, 1))
+        self.assertEqual(self.changes, [])
+
+    def test_a_terminal_prompt_changes_focus_once_and_a_missing_row_restores_the_tool(self):
+        self.observe(5, "awaiting_approval")
+        row = self.observe(10, "awaiting_approval")
+        self.assertEqual((row["effective_state"], row["since"], row["state"], row["observed_at"]),
+                         ("awaiting_approval", 5, "running_tool", 1))
+        self.assertEqual(self.reg.session_focus.view["current"], "awaiting_approval")
+        self.assertEqual(self.reg.sessions[A].asked, {})
+        row = self.observe(15, None)
+        self.assertEqual((row["effective_state"], row["since"]), ("running_tool", 15))
+        self.assertEqual([change["state"] for change in self.changes], ["awaiting_approval", "running_tool"])
+        self.assertFalse(self.reg.outcomes)
+
+    def test_a_newer_event_invalidates_only_its_sessions_answer(self):
+        self.reg.ingest(claude("UserPromptSubmit", 2, session="B"))
+        asked = self.reg.claude_sessions({})
+        self.reg.ingest(claude("PostToolUse", 3, tool_name="Bash"))
+        self.now = 4
+        self.reg.observe_claude(asked, dict.fromkeys(("A", "B"), ("awaiting_input", None)))
+        self.assertEqual([s.effective_state for s in self.reg.sessions.values()], ["thinking", "awaiting_input"])
+
+    def test_a_delayed_tool_result_still_belongs_to_the_log(self):
+        self.observe(5, "awaiting_input")
+        self.reg.ingest(claude("PostToolUse", 1.1, tool_name="Bash"))
+        row, = self.reg.snapshot(6)["sessions"]
+        self.assertEqual((row["state"], row["effective_state"], row["observed_at"]), ("thinking", "thinking", 1.1))
+        self.assertEqual(self.reg.sessions[A].inputs, {})
+
+    def test_a_card_wins_and_its_answer_cannot_be_undone_by_a_poll(self):
+        request = claude("PermissionRequest", 2, tool_name="Bash")
+        request.request_id = "card"
+        self.reg.ingest(request)
+        for status in ("awaiting_input", "idle"):
+            row = self.observe(5, status)
+            self.assertEqual((row["effective_state"], row["pending_approvals"], row["since"]), ("awaiting_approval", ["card"], 2))
+        asked = self.reg.claude_sessions({})
+        self.reg.approval_resolved(A, "card", "allow", now=6)
+        self.reg.observe_claude(asked, {"A": ("awaiting_approval", None)})
+        self.assertEqual(self.reg.sessions[A].effective_state, "running_tool")
+
+    def test_idle_ends_only_the_display_of_a_question_in_claude(self):
+        self.reg.ingest(claude("PreToolUse", 2, tool_name="AskUserQuestion"))
+        self.assertEqual(self.observe(5, "awaiting_approval")["effective_state"], "awaiting_input")
+        row = self.observe(10, "idle")
+        self.assertEqual((row["effective_state"], row["state"], row["since"]), ("idle", "awaiting_input", 10))
+        self.assertEqual(self.observe(15, None)["effective_state"], "awaiting_input")
+        self.assertFalse(self.reg.outcomes)
+        self.assertNotIn("celebrate", [i["intent"] for i in self.reg.intents])
+
+    def test_busy_can_revive_a_stale_turn_but_not_one_that_ended(self):
+        self.reg.tick(182)
+        row = self.observe(185, "busy")
+        self.assertEqual((row["state"], row["effective_state"], row["since"]), ("stale", "thinking", 185))
+        self.now += SESSION_TTL
+        self.assertEqual(self.reg.snapshot()["sessions"][0]["since"], 185)
+        for end in ("Stop", "StopFailure", "Interrupt"):
+            with self.subTest(end=end):
+                self.reg.ingest(claude("UserPromptSubmit", self.now + 1))
+                self.reg.ingest(claude(end, self.now + 2))
+                self.reg.tick(self.now + 40)
+                self.assertEqual(self.observe(self.now + 45, "busy")["effective_state"], "idle")
+
+
 class MultiSessionTest(unittest.TestCase):
     def test_interleaved_sessions_keep_separate_identity(self):
         reg = Registry()

@@ -146,6 +146,7 @@ Pi 会在有待载入工具时提供 `tool_search`。关闭任务功能后，它
 | 族 | 工具 | 方法 | 模式 |
 |---|---|---|---|
 | `knowledge` | `knowledge_search`, `knowledge_read`, `lore_read`, `observation_changes`, `observation_image` | `none` | `actions`, `read_only`, `side`, `background` |
+| `knowledge` | `coding_sessions` | `none` | `actions`, `read_only`, `side` |
 | `desktop` | `desktop_status`, `desktop_observe`, `desktop_act` | `none`, `native_panel`, `card` | `actions` |
 | `desktop` | `desktop_show`, `desktop_wait_user` | `none`, `native_panel` | `actions`, `read_only`, `side` |
 | `embodied` | `avatar_face`, `avatar_move`, `avatar_outfits_list` | `none` | `actions`, `embodied_only` |

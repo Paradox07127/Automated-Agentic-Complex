@@ -867,7 +867,7 @@ export interface SessionsResponse {
     own: false;
     target: string;
     cwd: string | null;
-    title: null;
+    title: string | null;
     state: string;
     last_line: null;
     started_at: null;
@@ -890,6 +890,23 @@ export interface SessionsResponse {
     pinned: boolean;
     archived: boolean;
     revision: number;
+  }>;
+}
+
+/** protocol/C6-agentd-api/schemas/coding-sessions.json */
+export interface CodingSessionsResponse {
+  reading: 'on' | 'paused' | 'not_allowed';
+  sessions: Array<{
+    id: string;
+    agent: string;
+    title: string | null;
+    folder: string | null;
+    state: 'awaiting_approval' | 'awaiting_input' | 'error' | 'running_tool' | 'thinking' | 'compacting' | 'subagent' | 'done' | 'background' | 'stale' | 'idle' | 'gone';
+    waiting_in: 'desktop' | 'app' | null;
+    state_since: number;
+    last_activity_at: number;
+    can_jump: boolean;
+    work_id: string | null;
   }>;
 }
 
@@ -1153,7 +1170,7 @@ export interface DesktopPresenceResponse {
       mood_why: 'pat' | 'pinch' | 'drag' | 'gift' | 'back' | 'done' | 'failed' | 'game' | null;
     };
   };
-  agents: Array<{ agent: string; sessions: number; titles: string[] }>;
+  agents: Array<{ agent: string; sessions: number; titles: string[]; session_id: string | null }>;
   tasks: Array<'brief' | 'capture' | 'check' | 'habits' | 'look' | 'memory' | 'motion' | 'screen_log' | 'thought'>;
   sessions: Array<{ id: string; status: 'needs_you' | 'error' | 'done'; own_app: boolean; updated_at: number }>;
   pending: {
@@ -1746,6 +1763,35 @@ export interface TraceTurnsResponse {
 
 /** protocol/C6-agentd-api/schemas/session-lines.json */
 export interface SessionLinesResponse { lines: Array<{ seq: number; role: string; text: string; ts: number }>; next: number }
+
+/** protocol/C6-agentd-api/schemas/coding-session.json */
+export interface CodingSessionResponse {
+  session: {
+    id: string;
+    agent: string;
+    title: string | null;
+    folder: string | null;
+    state: 'awaiting_approval' | 'awaiting_input' | 'error' | 'running_tool' | 'thinking' | 'compacting' | 'subagent' | 'done' | 'background' | 'stale' | 'idle' | 'gone';
+    waiting_in: 'desktop' | 'app' | null;
+    state_since: number;
+    last_activity_at: number;
+    can_jump: boolean;
+    work_id: string | null;
+  };
+  turn: {
+    asked: string | null;
+    said: string | null;
+    files: string[];
+    checks: Array<{ command: string; result: 'passed' | 'failed' | 'unknown' }>;
+    left: string[];
+    started_at: number;
+    ended_at: number | null;
+    end: 'done' | 'failed' | 'interrupted' | null;
+  } | null;
+  steps: Array<{ at: number; role: 'user' | 'agent' | 'tool' | 'result'; text: string }>;
+  earlier: number | null;
+  unread: 'no_log' | 'nothing_shared' | null;
+}
 
 /** protocol/C6-agentd-api/schemas/trace-turn.json */
 export interface TraceTurnResponse {
@@ -2499,6 +2545,7 @@ export interface AgentdResponses {
   'GET /agent/snapshot': AgentSnapshotResponse;
   'GET /attention/summary': AttentionSummaryResponse;
   'GET /sessions': SessionsResponse;
+  'GET /coding-sessions': CodingSessionsResponse;
   'GET /history': HistoryResponse;
   'GET /memory': MemoryResponse;
   'GET /memory/sessions': MemorySessionsResponse;
@@ -2532,6 +2579,7 @@ export interface AgentdResponses {
   'GET /proactive/stats': ProactiveStatsResponse;
   'GET /trace/turns': TraceTurnsResponse;
   'GET /sessions/:session_id/lines': SessionLinesResponse;
+  'GET /coding-sessions/:session_id': CodingSessionResponse;
   'GET /trace/turns/:trace_id': TraceTurnResponse;
   'GET /episodes/:episode_id/evidence': EpisodeEvidenceResponse;
   'GET /conversations': ConversationsResponse;

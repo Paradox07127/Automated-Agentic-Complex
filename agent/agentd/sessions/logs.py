@@ -51,8 +51,11 @@ class SessionLogs:
         self._claude, self._codex = OrderedDict(), OrderedDict()
         self._new_codex = set()
         self._titles = {}
-        self._own_names = {}  # Claude session id -> the name Claude Code gave it; one the user gave goes before it
+        self._custom = set()  # a user-given Claude name takes precedence over an automatic one
+        self._previous = {}
+        self._renamed = set()
         self._hidden = set()
+        self.on_hide = None
         self._found = []
         self._threaded = False
         self._thread = None
@@ -64,20 +67,31 @@ class SessionLogs:
 
     def title(self, source, session_id):
         with self._lock:
-            return self._titles.get((source, session_id)) or (self._own_names.get(session_id) if source == "claude" else None)
+            return self._titles.get((source, session_id))
+
+    def previous_titles(self):
+        with self._lock:
+            return {key: tuple(values) for key, values in self._previous.items()}
 
     def hide(self, source, session_id):
         with self._lock:
             self._hidden.add((source, session_id))
+        if self.on_hide:
+            self.on_hide((source, session_id))
 
     def hidden(self, source, session_id):
         with self._lock:
             return (source, session_id) in self._hidden
 
-    def start(self):
+    def forget_hidden(self):
+        with self._lock:
+            self._hidden.clear()
+
+    def start(self, on_title, on_stop):
         with self._lock:
             if self._tailers:
                 return
+            self._on_title, self._on_stop = on_title, on_stop
             codex = os.path.join(codex_home(), "sessions")
             self._tailers = [Tailer([claude_projects()], "*.jsonl", ACTIVE_S, self._claude_line, self._clock, self._stat),
                              Tailer([codex], "rollout-*.jsonl", ACTIVE_S, self._codex_line, self._clock, self._stat),
@@ -88,11 +102,16 @@ class SessionLogs:
                 self._thread = self._spawn(self._run)
 
     def stop(self):
+        if not self.running:
+            return
+        self._on_stop()
         with self._lock:
             for tailer in self._tailers:
                 tailer.stop()
-            self._tailers, self._claude, self._codex, self._titles, self._hidden = [], OrderedDict(), OrderedDict(), {}, set()
-            self._own_names.clear()
+            self._tailers, self._claude, self._codex, self._titles = [], OrderedDict(), OrderedDict(), {}
+            self._custom.clear()
+            self._previous.clear()
+            self._renamed.clear()
             self._new_codex.clear()
             self._found.clear()
             self._stopped.set()
@@ -127,8 +146,9 @@ class SessionLogs:
                         index = os.path.join(os.path.expanduser(codex_home()), INDEX)
                         for ident, title in _names(index, (b'"thread_name"',), thread_name):
                             if ident in opened:
-                                self._titles["codex", ident] = title
+                                self._name(ident, "thread_name", title)
             found, self._found = self._found, []
+            renamed, self._renamed = self._renamed, set()
         # The registry drops an event older than its session's last: a sub-agent's file may be read after its parent's.
         found.sort(key=lambda item: item[0].ts)
         for event, payload in found:
@@ -136,6 +156,10 @@ class SessionLogs:
                 if tailers is not self._tailers:
                     return
             self._on_event(event, payload)
+        for key in renamed:
+            if tailers is not self._tailers:
+                return
+            self._on_title(key)
 
     def _claude_line(self, path, line):
         record = _parse(line)
@@ -154,10 +178,18 @@ class SessionLogs:
         self._found += [(normalize_claude(payload), payload) for payload in mapper.payloads(record)]
 
     def _name(self, ident, kind, name):
-        if kind == "ai-title":
-            self._own_names[ident] = name
-        else:
-            self._titles["claude", ident] = name
+        key = ("codex" if kind == "thread_name" else "claude", ident)
+        if kind == "custom-title":
+            self._custom.add(ident)
+        if kind == "ai-title" and ident in self._custom:
+            return
+        old = self._titles.get(key)
+        if old == name:
+            return
+        if old:
+            self._previous.setdefault(key, set()).add(old)
+        self._titles[key] = name
+        self._renamed.add(key)
 
     def _codex_line(self, path, line):
         record = _parse(line)
@@ -179,7 +211,7 @@ class SessionLogs:
     def _index_line(self, path, line):
         named = thread_name(_parse(line))
         if named is not None:
-            self._titles["codex", named[0]] = named[1]
+            self._name(named[0], "thread_name", named[1])
 
 
 def _latest(mappers, path):

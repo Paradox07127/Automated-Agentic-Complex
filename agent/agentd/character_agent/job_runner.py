@@ -13,6 +13,7 @@ from character_agent.engine import DEFAULT_MODEL, finished_attrs
 from character_agent.harness.registry import native_web
 from character_agent.harness.transport import unserved
 from character_agent.runtime import PersonalAgentRuntime, undone
+from character_agent.services.coding_sessions import session_brief
 from character_agent.services.interactions import QuestionTurn, asked_text, native_questions, said_before
 from character_agent.services.jobs import JobStore, named_files, revisions
 from character_agent.services.work_list import changed
@@ -59,6 +60,8 @@ class JobRunner:
     def _job_event(self, event):
         job = self.controller.jobs.store.get(event['job_id'], private=True)
         payload = (job or {}).get('payload') or {}
+        if 'from_session' in payload and event['state'] in ('succeeded', 'failed', 'cancelled', 'interrupted'):
+            self.server.external_changed(payload['from_session'].split(':', 1))
         if job and event['state'] == job['state'] == 'succeeded' and any(word['unread'] for word in payload.get('added', ())):
             if self.controller.jobs.stopped.is_set(): raise RuntimeError('scheduler_closed')  # the event comes again at the next start
             try: return self.resume_job(job['job_id'])
@@ -118,15 +121,18 @@ class JobRunner:
         payload = job['payload'] or {}
         return not payload.get('engine') or payload['mode'] is not None
 
-    def hand_over(self, title, *, engine, folder, instruction, user_request, mode, changes_files, cwd_from, source_run_id, character_id, shown):
+    def hand_over(self, title, *, engine, folder, instruction, user_request, mode, changes_files, cwd_from, source_run_id, character_id, shown,
+                  from_session=None):
         """A job for the user's own Claude Code or Codex. mode: what the user lets it do in this folder, None to ask them on a card, which
         offers writing first for work that changes_files."""
         jobs, source = self.controller.require_jobs(), self.store.get(source_run_id)
         payload = {'engine': engine, 'folder': folder, 'instruction': instruction, 'user_request': user_request, 'mode': mode,
                    'changes_files': changes_files, 'cwd_from': cwd_from, 'source_run_id': source_run_id, 'character_id': character_id}
         if shown is not None: payload['shown'] = shown
+        if from_session is not None: payload['from_session'] = from_session
         job = jobs.store.submit(title[:200], payload, conversation_id=source and source['conversation_id'], source_turn_id=source_run_id,
                                 state='waiting_user' if mode is None else 'queued')
+        if from_session is not None: self.server.external_changed(from_session.split(':', 1))
         if mode is None: self._ask(jobs.store.get(job['job_id'], private=True))
         else: jobs.start()
         return job
@@ -175,6 +181,11 @@ class JobRunner:
         run = SessionRun(job['run_id'], cancel, first=first, sends=lambda: store.sends(ident, job['run_id']),
                          heard=lambda: store.heard(ident, job['run_id'], {word['id'] for word in added}),
                          asks=lambda questions: self._coding_asks(job, cancel, questions))
+        if first and 'from_session' in p:
+            try:
+                run.brief = session_brief(self.server, p['from_session'])
+            except (ValueError, OSError):
+                return {'job_state': 'failed', 'reason': 'source_unavailable', 'reply': sessions.text('source_unavailable')}
         if session is None:
             sessions.create(p['engine'], p['folder'], words, title=job['title'], origin=ident, mode=p['mode'], run=run)
         elif (refused := sessions.message(session.session_id, words, run)) in ('unknown', 'archived'):

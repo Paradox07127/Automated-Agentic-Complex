@@ -72,6 +72,14 @@ def adopter(run_id):
     return hashlib.sha256(('goes on with ' + run_id).encode()).hexdigest()[:32]
 
 
+def session_jobs(memory, since):
+    """The newest job from each session, among open jobs and those that ended since."""
+    with memory.lock:
+        return dict(memory.db.execute("SELECT json_extract(payload,'$.from_session') AS source,job_id FROM personal_jobs "
+                                      "WHERE (state IN ('queued','running','waiting_user') OR updated_at>=?) AND source IS NOT NULL "
+                                      "ORDER BY created_at,rowid", (since,)))
+
+
 def revisions(added):
     """The user's additions, each with the main session's explanation or the question it answers."""
     return ''.join(WORD + word['said'] + ('\n' + word['meant'] if word['meant'] and word['meant'] != word['said'] else '')

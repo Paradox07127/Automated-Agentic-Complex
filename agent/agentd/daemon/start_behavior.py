@@ -5,6 +5,7 @@ from character.behavior import Behavior
 from character.gate import GROUPS
 from character.signals import Signals
 from character.thoughts import Thoughts
+from character_agent.services.coding_sessions import turn_at
 from character_agent.services.worklog_digest import project
 from daemon.named_sessions import named_sessions
 from infra import plugins
@@ -58,6 +59,7 @@ def start_thoughts(server):
     server.signals = Signals(server.gate, server.thoughts, server.registry, sessions=server.sessions,
                              presence=lambda: server.user_now.snapshot()["presence"],
                              allowed=server._signals_allowed,
+                             read_turn=lambda ident, until: turn_at(server, ident, until),
                              pending=server.broker.pending, clock=server.clock,
                              worklog=server.worklog if plugins.on("daily_brief") else None,
                              semantic=server.character_agent.semantic, language=server.word_language,

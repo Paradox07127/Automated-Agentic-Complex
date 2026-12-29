@@ -6,15 +6,20 @@ import sys
 import tempfile
 import threading
 import time
+from types import SimpleNamespace
 import unittest
 import unittest.mock
 
 import support
 from support import enable_plugins, exists, kill, serve_in_thread, until
 
+from api.sessions import SessionsMixin
+from character.signals import Signals
 from character_agent.harness.transport import without_own_env
 from character_agent.services.store import RunStore
 from sessions.approvals import ApprovalBroker
+from sessions.events import normalize_claude
+from sessions.registry import Registry
 from daemon.agentd_server import AgentdServer
 from personal.memory import Memory
 from sessions.own import IDLE_AFTER, OwnSession, SessionManager
@@ -95,6 +100,48 @@ def fake_argv(target, settings=None, resume=None, approval=None):
         return [sys.executable, str(FAKES / "fake_codex.py")]
     return [sys.executable, str(FAKES / "fake_claude.py"), "--settings", settings] + (
         ["--resume", resume] if resume else [])
+
+
+class ExternalSessionTest(unittest.TestCase):
+    def test_session_list_and_character_follow_the_same_wait(self):
+        now = 5
+        registry = Registry(clock=lambda: now)
+        registry.ingest(normalize_claude({"hook_event_name": "PermissionRequest", "session_id": "a"}, now=1))
+        server = SimpleNamespace(registry=registry, sessions=SimpleNamespace(native_ids=dict, sessions={}),
+                                 _session_hidden=lambda row: False)
+        rows = []
+        handler = SimpleNamespace(server=server, json=lambda code, data: rows.extend(data["sessions"]))
+        signals = Signals(None, None, registry, semantic=None, language=None, egress=None, read_turn=None)
+        idle = {"a": ("idle", None)}
+        registry.observe_claude(registry.claude_sessions({}), idle)
+        now = 10
+        registry.observe_claude(registry.claude_sessions({}), {})
+        SessionsMixin._sessions_list(handler)
+        row, = rows
+        self.assertEqual((row["state"], row["updated_at"], row["observed_at"]), ("awaiting_approval", 10, 1))
+        session, = registry.snapshot()["sessions"]
+        self.assertEqual(signals._state(session, since=row["updated_at"]), "awaiting_approval")
+        now = 15
+        registry.observe_claude(registry.claude_sessions({}), idle)
+        now = 20
+        registry.observe_claude(registry.claude_sessions({}), {})
+        self.assertIsNone(signals._state(session, since=row["updated_at"]))
+
+    def test_a_prompt_seen_only_in_claude_is_told_once_it_has_waited(self):
+        registry = Registry(clock=lambda: 5)
+        triggers = []
+        signals = Signals(SimpleNamespace(at_table=lambda: False), SimpleNamespace(tell=triggers.append),
+                          registry, semantic=None, language=lambda: "en", egress=None, read_turn=None)
+        prompt = normalize_claude({"hook_event_name": "UserPromptSubmit", "session_id": "a"}, now=1)
+        signals.on_hook(prompt, {})
+        registry.ingest(prompt)
+        registry.observe_claude(registry.claude_sessions({}), {"a": ("awaiting_approval", None)})
+        signals.tick(50)
+        self.assertEqual(triggers, [])
+        signals.tick(100)
+        self.assertEqual([item.kind for item in triggers if item.still()], ["approval_wait"])
+        registry.observe_claude(registry.claude_sessions({}), {"a": ("busy", None)})
+        self.assertFalse(triggers[0].still())
 
 
 class StartupCancellationTest(unittest.TestCase):

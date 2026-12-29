@@ -324,7 +324,7 @@ class C6SchemaTest(unittest.TestCase):
         """Today's rows for the memory, episode, day and summary run routes, which read today without a date."""
         server = self.server
         nine = datetime.datetime.combine(datetime.date.today(), datetime.time(9)).timestamp()
-        server.share_screen_text = True
+        server.share_screen_text = server.share_agent_sessions = True
         self.params["fact_id"] = server.memory.add("回答先给结论", "asserted_by_user")
         server.memory.record_uses([(self.params["fact_id"], 1)], "line-1", "injected")
         server.memory.add("周报按项目分组", "inferred_hypothesis")
@@ -508,6 +508,7 @@ class C6SchemaTest(unittest.TestCase):
         self.paths = {"/integration/reminders/:request_id": f"/integration/reminders/{proposal['request_id']}",
                       "/integration/memory": "/integration/memory?q=" + quote("回答先给结论"),
                       "/characters/:character_id/voice/references": f"/characters/{server.character}/voice/references?language=zh",
+                      "/coding-sessions/:session_id": "/coding-sessions/claude:s1",
                       "/history": "/history?q=" + quote("你好")}
 
     def test_user_coarse_fixtures(self):

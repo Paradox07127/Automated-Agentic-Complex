@@ -5,6 +5,7 @@ from brain.language import SYSTEM_RULE, localized
 from brain.markers import MARKER, unsounded
 from brain.persona import catchphrases_in, manner_of, render_guide_examples, render_persona
 from character.thoughts import RECENT
+from character_agent.services.coding_sessions import coding_sessions
 from character_agent.services.interactions import question_text, said_before
 from character_agent.services.work import ENDED_FOR, OPEN, latest_step, works
 from infra import plugins
@@ -220,6 +221,7 @@ def assemble_turn_context(controller, server, trace, text, wait, refused, turn_s
         directives.append('Sent by voice: the text is speech recognition, so a word that makes no sense may be misheard; go by the likely meaning.')
     if trace.get('quote'):
         quoted.append(quoted_selection(trace['quote']))
+    session_of = server.proactive_log.session if "coding_sessions" in offered else lambda ident: None
     if trace.get('reply_to', {}).get('kind') == 'turn':
         context += '\nEarlier conversation (quoted reply): ' + json.dumps(
             {key: trace['reply_to'][key] for key in ('speaker', 'text')}, ensure_ascii=False)
@@ -237,10 +239,15 @@ def assemble_turn_context(controller, server, trace, text, wait, refused, turn_s
             quoted.append('\nYour line the user is replying to: "' + replied + '"')
         directives.append('This message replies to your line quoted in the material; carry on from it.' if replied
                           else 'Replying to an earlier line of yours whose text is gone: follow this message and don\'t invent what you said.')
+        about = session_of(trace['reply_to']['id'])
+        if about and (session := coding_sessions(server).get(about)):
+            directives.append(f'Your line was about the user\'s coding session {about}' + (f' ("{session["title"]}")' if session["title"] else '')
+                              + ': read it with coding_sessions, by that id, and answer from what it holds.')
     if source in ("text", "voice"):
         last = server.history.exchanges(server.character, 1)
         said = server.proactive_log.thoughts(max(server.character_since, last[0][0] if last else 0), RECENT)
         lines = [f'\n- {local(at):%Y-%m-%d %H:%M} "{words}"' + (f' (a button offers: "{offer}")' if offer else "")
+                 + (f' (about coding session {about})' if (about := session_of(ident)) else "")
                  for ident, at, words, offer in said if ident != trace.get("reply_to", {}).get("id")]
         if lines:
             controller.told_thoughts.add(line_id)

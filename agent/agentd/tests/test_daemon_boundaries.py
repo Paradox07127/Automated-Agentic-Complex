@@ -1,6 +1,7 @@
 """Consent, deletion and event ordering at the daemon's handler boundaries."""
 import json
 import time
+from types import SimpleNamespace
 import unittest
 from unittest.mock import Mock, patch
 
@@ -31,6 +32,61 @@ class DaemonBoundariesTest(unittest.TestCase):
         self.server.attention = AttentionStore(':memory:', blacklist)
         self.addCleanup(self.server.attention.close)
         return blacklist
+
+    def test_coding_routes_share_nothing_without_permission_or_during_quiet(self):
+        self.attention()
+        s = self.server
+        s.registry.ingest(claude('UserPromptSubmit', time.time()))
+        for allowed, reading in ((False, 'not_allowed'), (True, 'paused')):
+            with self.subTest(reading=reading):
+                s.share_agent_sessions = allowed
+                if allowed:
+                    s.set_quiet_until(s.clock() + 60)
+                h = self.handler()
+                h._coding_sessions()
+                h.json.assert_called_once_with(200, {'reading': reading, 'sessions': []})
+                h = self.handler()
+                h._coding_session('claude:A')
+                h.json.assert_called_once_with(404, {'error': 'unknown_session'})
+
+    def test_coding_list_keeps_outcomes_and_tells_where_to_answer_without_opening_logs(self):
+        lists = self.attention()
+        s, now = self.server, time.time()
+        s.share_agent_sessions = True
+        s.registry.clock = lambda: now + 40
+        for i, name in enumerate(('Stop', 'StopFailure', 'PermissionRequest', 'PreToolUse')):
+            s.registry.ingest(claude(name, now + i, session=str(i), tool_name='AskUserQuestion' if i == 3 else 'Bash',
+                                     agentd_origin={'pid': 123} if i == 2 else None))
+        s.broker.open('claude', '2', 'Bash')
+        self.addCleanup(s.broker.cancel_all)
+        h = self.handler()
+        with patch('sessions.transcript.find', side_effect=AssertionError):
+            h._coding_sessions()
+        status, body = h.json.call_args.args
+        self.assertEqual((status, body['reading']), (200, 'on'))
+        self.assertEqual([(v['id'], v['state'], v['waiting_in'], v['can_jump'], v['state_since']) for v in body['sessions']],
+                         [('claude:3', 'awaiting_input', 'app', False, now + 3),
+                          ('claude:2', 'awaiting_approval', 'desktop', True, now + 2),
+                          ('claude:1', 'error', None, False, now + 1), ('claude:0', 'done', None, False, now)])
+        h = self.handler(before='bad')
+        h._coding_session('claude:2')
+        h.json.assert_called_once_with(400, {'error': 'invalid_cursor'})
+        lists.add('titles', '/a')
+        h = self.handler()
+        h._coding_session('claude:2')
+        h.json.assert_called_once_with(404, {'error': 'unknown_session'})
+
+    def test_sessions_list_gives_only_masked_names(self):
+        self.attention()
+        s = self.server
+        s.share_agent_sessions = True
+        for key in ('named', 'prompt'):
+            s.registry.ingest(claude('UserPromptSubmit', time.time(), session=key))
+            s.registry.set_title(('claude', key), 'a@example.org' if key == 'named' else 'private', named=key == 'named')
+        h = self.handler()
+        with patch.object(s, 'sessions', SimpleNamespace(native_ids=dict, sessions={})):
+            h._sessions_list()
+        self.assertEqual([r['title'] for r in h.json.call_args.args[1]['sessions']], [s.egress.observed('a@example.org'), None])
 
     def test_session_sharing_gates_prompt_storage_and_chat(self):
         self.attention()

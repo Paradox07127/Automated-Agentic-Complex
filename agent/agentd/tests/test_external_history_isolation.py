@@ -18,6 +18,7 @@ from observation.attention import AttentionStore
 from observation.blacklist import Blacklist
 from sessions import tail
 from sessions.approvals import ApprovalBroker
+from sessions.coding_log import CodingLog, KEEP_S
 from sessions.logs import SessionLogs
 
 HOOK, UI = "hook-token", "ui-token"
@@ -71,6 +72,25 @@ class SessionPollingTest(unittest.TestCase):
         with mock.patch.object(self.logs, "join", side_effect=lambda timeout: self.server.sync_privacy()):
             self.server.shutdown_cleanly()
         self.assertFalse(self.logs.running)
+
+    def test_after_a_crash_only_the_last_confirmed_minute_can_be_read(self):
+        server = self.server
+        now = 100
+        server.clock = lambda: now
+        server.sync_session_logs()
+        now += 60
+        server.sync_session_logs()
+        now += 30
+        restarted = CodingLog(server.activity_db, server.stored_blacklist, server.clock)
+        self.assertEqual(restarted.spans(110), [(110, 160)])
+        server.coding.clear(130)
+        self.assertEqual(restarted.spans(0), [(100, 130), (190, 190)])
+        now += KEEP_S
+        restarted.expire(now)
+        self.assertEqual(restarted.spans(0), [(190, 190)])
+        server.share_agent_sessions = False
+        server.sync_privacy()
+        self.assertEqual(restarted.spans(0), [])
 
 
 class SessionLogIsolationTest(unittest.TestCase):

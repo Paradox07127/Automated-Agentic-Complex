@@ -24,7 +24,10 @@
                 ]
               },
               "title": {
-                "type": "null"
+                "type": [
+                  "string",
+                  "null"
+                ]
               },
               "state": {
                 "type": "string"
@@ -162,7 +165,7 @@
           "own": false,
           "target": "claude",
           "cwd": "/Users/demo/work/orbit",
-          "title": null,
+          "title": "修上传重试",
           "state": "thinking",
           "last_line": null,
           "started_at": null,

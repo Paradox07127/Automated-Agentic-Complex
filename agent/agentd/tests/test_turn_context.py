@@ -9,6 +9,7 @@ from unittest.mock import MagicMock, patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import support  # noqa: E402,F401
+from sessions.events import normalize_claude  # noqa: E402
 from character_agent.runtime import PersonalAgentRuntime  # noqa: E402
 from character_agent.services.knowledge import NOTED_NOTE  # noqa: E402
 from character_agent.turn_context import rules  # noqa: E402
@@ -38,9 +39,10 @@ class TurnContextTests(unittest.TestCase):
         self.server, self.c, self.db = self.fixture.server, self.fixture.c, self.fixture.db
         self.sessions = self.fixture.sessions
         self.fixture.script = chat
+        self.definitions = []
         def factory(definitions):
             session = FakeSession(self.fixture.script)
-            self.sessions.append(session)
+            self.sessions.append(session); self.definitions.append(definitions)
             return session
         self.c.engine.session_factory_override = factory
         self.index = 0
@@ -516,6 +518,20 @@ class TurnContextTests(unittest.TestCase):
         kept = self.sessions[-1]
         told()
         self.assertIsNot(self.sessions[-1], kept, 'nor does one that got it after the deletion')
+
+    def test_a_reply_to_her_line_about_a_coding_session_says_which_one_and_how_to_read_it(self):
+        support.enable_plugins(self, 'coding_sessions')
+        self.server.share_agent_sessions = True
+        session = 'claude:44bb16b4-7c16-4807-902c-d56d693bcae7'
+        body = {'hook_event_name': 'UserPromptSubmit', 'session_id': session[7:], 'cwd': '/work/Endfield', 'prompt': '修上传'}
+        self.server.observe_agent_event(normalize_claude(body), body)
+        self.server.proactive_log.shown('t1', 'thought', 'run_quiet', session, '已无活动 15 分钟', '检查会话状态', '检查会话是否已阻塞', time.time())
+        self.prepare('检查会话是否已阻塞', reply_to={'kind': 'thought', 'id': 't1'})
+        self.assertIn(f"coding session {session}", self.sessions[-1].calls[-1]['prompt'])
+        self.assertIn('coding_sessions', {definition['name'] for definition in self.definitions[-1]})
+        self.server.proactive_log.shown('t2', 'thought', 'run_quiet', session, '又停了', None, None, time.time() + 1)
+        self.prepare('帮我看看')
+        self.assertIn(f'"又停了" (about coding session {session})', self.sessions[-1].calls[-1]['prompt'])
 
     def test_the_openings_of_her_event_lines_pass_egress(self):
         from brain.persona import cue

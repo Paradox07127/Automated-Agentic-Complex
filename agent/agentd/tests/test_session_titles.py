@@ -1,28 +1,38 @@
-"""What a coding session's log may give: its title, and nothing once sharing is off, hidden or being reset."""
+"""What a coding session's log may give: its title, what was said in it, and nothing once sharing is off, hidden or being reset."""
 from datetime import datetime, timezone
 import itertools
+import json
 import os
 from pathlib import Path
 import sys
 import tempfile
+from types import SimpleNamespace
 import unittest
 from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from api.handler import Handler  # noqa: E402
+from character_agent.services.coding_sessions import CodingSessionsTurn, turn_at  # noqa: E402
+from character_agent.services.jobs import JobStore  # noqa: E402
+from brain.egress import EgressPolicy  # noqa: E402
 from daemon.agentd_server import AgentdServer  # noqa: E402
+from infra import schema  # noqa: E402
+from observation import desktop_presence  # noqa: E402
 from observation.attention import AttentionStore  # noqa: E402
 from observation.blacklist import Blacklist  # noqa: E402
-from sessions import tail  # noqa: E402
+from sessions import tail, transcript  # noqa: E402
 from sessions.approvals import ApprovalBroker  # noqa: E402
 from sessions.logs import SessionLogs  # noqa: E402
-from support import enable_plugins, give_stores, serve_in_thread  # noqa: E402
+from support import clock_tick, enable_plugins, fetch, give_stores  # noqa: E402
 from test_external_history_isolation import lines  # noqa: E402
 
 
 TURNS = itertools.count()
+SCHEMAS = Path(__file__).resolve().parents[3] / "protocol/C6-agentd-api/schemas"
 
 
 def stamp():
+    clock_tick()  # a time of one tick, cut to microseconds, can come before the start of reading in that tick
     return datetime.now(timezone.utc).isoformat()
 
 
@@ -33,6 +43,14 @@ def claude(session, content, **extra):
 
 def renamed(session, name):
     return {"type": "custom-title", "customTitle": name, "sessionId": session}
+
+
+def tool(ident, name, **given):
+    return {"type": "tool_use", "name": name, "id": ident, "input": given}
+
+
+def result(ident, text, failed=False):
+    return {"type": "tool_result", "tool_use_id": ident, "content": text, "is_error": failed}
 
 
 def stop(session):
@@ -55,6 +73,23 @@ def codex_prompt(turn, *texts):
                          "content": [{"type": "input_text", "text": t} for t in texts]}}]
 
 
+def item(kind, **fields):
+    return {"type": "response_item", "timestamp": stamp(), "payload": {"type": kind, **fields}}
+
+
+def ran(command, output, code):
+    return completed("CommandExecution", id=command, command=["/bin/zsh", "-lc", command], aggregated_output=output, exit_code=code,
+                     status="failed" if code else "completed")
+
+
+def changed(*paths, status="completed"):
+    return completed("FileChange", id=paths[0], changes={path: {"type": "update"} for path in paths}, status=status)
+
+
+def completed(kind, **fields):
+    return {"type": "event_msg", "timestamp": stamp(), "payload": {"type": "item_completed", "item": {"type": kind, **fields}}}
+
+
 class SessionLogTitleTest(unittest.TestCase):
     def setUp(self):
         enable_plugins(self, "coding_sessions")
@@ -72,13 +107,15 @@ class SessionLogTitleTest(unittest.TestCase):
         self.addCleanup(environ.stop)
         self.attention = AttentionStore(self.base / "attention.sqlite",
                                         Blacklist(self.base / "blacklist.json"))
-        self.server = AgentdServer(("127.0.0.1", 0), "hook-token", "ui-token",
-                                   broker=ApprovalBroker(hook_timeout=5.0, margin=0.5), attention=self.attention,
-                                   tick_interval=1000)
+        self.addCleanup(self.attention.close)
+        with mock.patch("daemon.agentd_server.LocalServer.__init__", return_value=None):
+            self.server = AgentdServer(("127.0.0.1", 0), "hook-token", "ui-token",
+                                       broker=ApprovalBroker(hook_timeout=5.0, margin=0.5), attention=self.attention,
+                                       tick_interval=1000)
         give_stores(self, self.server, self.base)
         self.server.character = "aster"
-        self.worker = serve_in_thread(self.server)
-        self.addCleanup(self.close)
+        self.server.egress = EgressPolicy()
+        self.addCleanup(self.server.shutdown_cleanly)
         self.server.share_agent_sessions = True
         self.now = 0.0
         self.server.session_logs = self.logs = SessionLogs(
@@ -87,12 +124,6 @@ class SessionLogTitleTest(unittest.TestCase):
         self.addCleanup(self.logs.stop)
         self.server.sync_session_logs()
         self.logs.poll_once()
-
-    def close(self):
-        self.server.shutdown()
-        self.server.server_close()
-        self.worker.join(2)
-        self.attention.close()
 
     def write(self, path, *records):
         with open(path, "ab") as stream:
@@ -137,6 +168,338 @@ class SessionLogTitleTest(unittest.TestCase):
         self.assertEqual(self.titles(), {"claude:n": "Upload test failure"})
         self.write(path, renamed("n", "Upload work"), given("Upload retries"), claude("n", "go on"))
         self.assertEqual(self.titles(), {"claude:n": "Upload work"})
+
+    def reader(self):
+        turn = CodingSessionsTurn(self.server, SimpleNamespace(saw=False))
+        turn.open(lambda: True)
+        return turn
+
+    def read(self, **args):
+        return self.reader().call("coding_sessions", args)
+
+    def detail(self, ident, **query):
+        handler = object.__new__(Handler)
+        handler.server, handler.query = self.server, {k: [str(v)] for k, v in query.items()}
+        handler.json = lambda status, body: (status, body)
+        status, body = handler._coding_session(ident)
+        self.assertEqual(status, 200, body)
+        self.assertEqual(list(schema.problems(schema.load(SCHEMAS / "coding-session.json"), body)), [])
+        return body
+
+    def test_a_pause_leaves_a_gap_in_the_steps_and_the_turn_after_reading_resumes(self):
+        path = self.claude_dir / "a.jsonl"
+        self.write(path, claude("a", "before"))
+        clock_tick()
+        self.server.set_quiet_until(self.server.clock() + 60)
+        clock_tick()
+        self.write(path, claude("a", "while quiet"), stop("a"))
+        clock_tick()
+        self.server.set_quiet_until(None)
+        self.logs.poll_once()
+        self.write(path, stop("a"))
+        answer = self.read(id="claude:a")
+        self.assertEqual([step["text"] for step in answer["steps"]], ["before", "done"])
+        self.assertEqual(answer["turn"]["asked"], "before")
+        self.assertEqual(self.read(id="claude:a", query="quiet")["steps"], [])
+        detail = self.detail("claude:a")
+        self.assertEqual([step["text"] for step in detail["steps"]], ["before", "done"])
+        self.assertEqual(detail["turn"], answer["turn"])
+        self.server.coding.clear()
+        self.assertEqual(self.detail("claude:a")["unread"], "nothing_shared")
+        self.write(path, claude("a", "new"))
+        path.unlink()
+        self.assertEqual(self.detail("claude:a")["unread"], "no_log")
+
+    def test_a_rename_cannot_restore_an_excluded_session_from_the_registry(self):
+        for key, title, prompt in (("old", "Payroll", "Run"), ("computed", None, "Payroll")):
+            path = self.claude_dir / (key + ".jsonl")
+            self.write(path, *([renamed(key, title)] if title else []), claude(key, prompt))
+            self.write(path, renamed(key, "Report"), stop(key))
+        self.attention.blacklist.add("titles", "Payroll")
+        self.assertEqual(self.read()["sessions"], [])
+        self.assertEqual(self.read(id="claude:old")["error"]["code"], "unknown_session")
+
+    def test_names_between_steps_are_judged_too(self):
+        path = self.claude_dir / "x.jsonl"
+        self.write(path, claude("x", "Start"))
+        self.write(path, renamed("x", "Payroll"))
+        self.write(path, renamed("x", "Report"))
+        self.attention.blacklist.add("titles", "Payroll")
+        self.assertEqual(self.read()["sessions"], [])
+
+    def test_a_resumed_session_has_already_had_its_first_prompt(self):
+        path = self.claude_dir / "x.jsonl"
+        self.write(path, renamed("x", "Work"), claude("x", "Start"))
+        self.server.registry.forget_session("claude", "x")
+        self.attention.blacklist.add("titles", "Payroll")
+        self.write(path, claude("x", "Check the Payroll label"))
+        self.assertEqual([s["id"] for s in self.read()["sessions"]], ["claude:x"])
+
+    def test_clearing_recent_history_also_hides_the_step_at_the_cutoff(self):
+        path = self.claude_dir / "x.jsonl"
+        self.write(path, claude("x", "Keep"))
+        clock_tick()
+        deleted = claude("x", "Forget")
+        self.write(path, deleted)
+        clock_tick()
+        self.server.coding.clear(datetime.fromisoformat(deleted["timestamp"]).timestamp())
+        self.assertEqual([s["text"] for s in self.read(id="claude:x")["steps"]], ["Keep"])
+
+    def test_a_read_started_before_a_pause_cannot_pick_up_later_lines(self):
+        path = self.claude_dir / "x.jsonl"
+        self.write(path, claude("x", "Start"))
+        shared = self.server.coding.spans(0)
+        self.server.set_quiet_until(self.server.clock() + 60)
+        clock_tick()
+        self.write(path, claude("x", "Private"))
+        self.assertNotIn("Private", str(list(transcript.records(path, "claude", shared))))
+
+    def test_only_the_first_prompt_can_hide_a_session_already_named(self):
+        self.attention.blacklist.add("titles", "Payroll")
+        for key, first, later in (("private", "Payroll", "Next"), ("public", "Report", "Payroll")):
+            path = self.claude_dir / (key + ".jsonl")
+            self.write(path, renamed(key, "Report"), claude(key, first))
+            self.write(path, claude(key, later))
+        self.assertEqual([s["id"] for s in self.read()["sessions"]], ["claude:public"])
+        self.assertEqual(self.rows("private"), [])
+        self.server.set_quiet_until(self.server.clock() + 60)
+        self.server.set_quiet_until(None)
+        self.assertEqual([s["id"] for s in self.read()["sessions"]], ["claude:public"])
+
+    def test_a_rename_alone_and_forgetting_it_reach_the_page(self):
+        path = self.claude_dir / "a.jsonl"
+        self.write(path, claude("a", "start"))
+        for change in (lambda: self.write(path, renamed("a", "Review")),
+                       lambda: self.server.coding.clear()):
+            before = self.server.feed.seq
+            change()
+            events = [e["data"] for e in self.server.feed.since(before) if e["event"] == "session"]
+            self.assertIn(("external", "claude:a"), [(event["kind"], event["session_id"]) for event in events])
+        self.assertEqual(self.titles(), {"claude:a": "Review"})
+
+    def test_the_session_list_links_only_the_newest_open_or_recent_handoff(self):
+        for key in "ab":
+            self.write(self.claude_dir / f"{key}.jsonl", claude(key, "Run"), stop(key))
+        def links():
+            status, body = fetch(self.server, "GET", "/coding-sessions")
+            self.assertEqual(status, 200)
+            return {row["id"]: row["work_id"] for row in body["sessions"]}
+        now = self.server.clock() - 90000
+        jobs = JobStore(self.server.memory, clock=lambda: now)
+        payload = {"from_session": "claude:a", "user_request": "Continue"}
+        old = jobs.submit("First", payload, state="waiting_user")["job_id"]
+        self.assertEqual(links(), {"claude:a": old, "claude:b": None})
+        jobs.settle(old, "cancelled", from_states=("waiting_user",))
+        self.assertIsNone(links()["claude:a"])
+        now = self.server.clock()
+        jobs.submit("Second", payload)
+        recent = jobs.submit("Third", payload)["job_id"]
+        jobs.settle(recent, "succeeded", from_states=("queued",))
+        self.assertEqual(links(), {"claude:a": recent, "claude:b": None})
+
+    def test_the_page_hears_when_a_session_is_hidden_or_its_last_entry_expires(self):
+        self.write(self.claude_dir / "a.jsonl", claude("a", "Start"))
+        self.write(self.claude_dir / "b.jsonl", claude("b", "Fix"))
+        self.server.registry.forget_session("claude", "b")
+        self.assertEqual(self.detail("claude:b")["session"]["state"], "gone")
+        for ident, change in (("claude:a", lambda: self.logs.hide("claude", "a")),
+                              ("claude:b", lambda: self.server.coding.expire(self.server.clock() + 51 * 3600))):
+            with self.subTest(ident):
+                before = self.server.feed.seq
+                change()
+                events = [e["data"] for e in self.server.feed.since(before) if e["event"] == "session"]
+                self.assertIn(ident, {e["session_id"] for e in events if e["kind"] == "external"})
+        self.assertEqual(self.read()["sessions"], [])
+
+    def test_the_desktop_can_jump_to_one_worker_and_never_uses_prompt_titles(self):
+        self.write(self.claude_dir / "a.jsonl", claude("a", "Private"))
+        self.assertEqual(desktop_presence.snapshot(self.server)["agents"],
+                         [{"agent": "claude", "sessions": 1, "titles": [], "session_id": "claude:a"}])
+        self.write(self.claude_dir / "b.jsonl", renamed("b", "Fix a@example.com"), claude("b", "Private"))
+        self.assertEqual(desktop_presence.snapshot(self.server)["agents"],
+                         [{"agent": "claude", "sessions": 2, "titles": [self.server.egress.observed("Fix a@example.com")],
+                           "session_id": None}])
+
+    def test_one_result_per_full_command_even_when_the_results_come_back_out_of_order(self):
+        path = self.claude_dir / "c.jsonl"
+        self.write(path, claude("c", "Check"),
+                   claude("c", [tool("a", "Bash", command="pytest a"), tool("b", "Bash", command="pytest b"),
+                                tool("c", "Bash", command="pytest c")], type="assistant"),
+                   claude("c", [result("b", "1 passed"), result("a", "1 failed", True)]))
+        checks = self.read(id="claude:c")["turn"]["checks"]
+        self.assertEqual({c["command"]: c["result"] for c in checks},
+                         {"pytest a": "failed", "pytest b": "passed", "pytest c": "unknown"})
+        self.write(path, claude("c", [tool("d", "Bash", command="pytest a")], type="assistant"),
+                   claude("c", [result("d", "Exit code: 0")]))
+        self.assertCountEqual(self.read(id="claude:c")["turn"]["checks"], [
+            {"command": "pytest a", "result": "passed"}, {"command": "pytest b", "result": "passed"},
+            {"command": "pytest c", "result": "unknown"}])
+
+    def test_only_successful_edits_and_open_tasks_survive_an_interrupted_turn(self):
+        path = self.claude_dir / "c.jsonl"
+        self.write(path, claude("c", "Previous"), stop("c"), claude("c", "Fix"),
+                   claude("c", [tool("1", "Edit", file_path="/work/demo/bad"),
+                                tool("2", "Write", file_path="/work/demo/src/a"),
+                                tool("3", "Edit", file_path="src/a"), tool("4", "TaskCreate", subject="Check")], type="assistant"),
+                   claude("c", [result("2", "Done"), result("1", "Error", True), result("3", "Done")]),
+                   claude("c", [result("4", "Created")], toolUseResult={"task": {"id": "7"}}),
+                   claude("c", [tool("5", "TaskUpdate", taskId="7", subject="Run tests")], type="assistant"),
+                   claude("c", [result("5", "Updated")]), claude("c", "ignore", isMeta=True),
+                   claude("c", "other", isSidechain=True, agentId="sub"), claude("c", "[Request interrupted by user]"))
+        turn = self.read(id="claude:c")["turn"]
+        self.assertEqual((turn["asked"], turn["said"], turn["files"], turn["left"], turn["end"]),
+                         ("Fix", None, [os.path.join("src", "a")], ["Run tests"], "interrupted"))
+        self.assertGreaterEqual(turn["ended_at"], turn["started_at"])
+
+    def test_a_fork_has_only_its_own_turn_and_its_actual_end(self):
+        path = self.codex_dir / "rollout-f.jsonl"
+        first = codex_meta("f")
+        first["payload"]["timestamp"] = first["timestamp"]
+        start, prompt = codex_prompt("new", "Fix it")
+        start["payload"]["started_at"] = int(datetime.fromisoformat(start["timestamp"]).timestamp())
+        self.write(path, first, codex_meta("parent"), *codex_prompt("old", "Copied"), start, prompt,
+                   item("function_call", name="update_plan", call_id="plan", arguments=json.dumps({"plan": [
+                       {"step": "Read", "status": "completed"}, {"step": "Write", "status": "pending"}]})),
+                   item("function_call_output", call_id="plan", output="Plan updated"),
+                   changed("a"),
+                   item("message", role="assistant", content=[{"type": "output_text", "text": "Working"}]))
+        answer = self.read(id="codex:f")
+        self.assertNotIn("Copied", str(answer))
+        turn = answer["turn"]
+        self.assertEqual((turn["asked"], turn["said"], turn["left"], turn["files"], turn["end"], turn["ended_at"]),
+                         ("Fix it", "Working", ["Write"], ["a"], None, None))
+        self.write(path, {"type": "event_msg", "timestamp": stamp(),
+                          "payload": {"type": "task_complete", "turn_id": "new", "last_agent_message": "Done"}})
+        turn = self.detail("codex:f")["turn"]
+        self.assertEqual((turn["end"], turn["said"]), ("done", "Done"))
+
+    def test_the_turn_at_an_earlier_failure_does_not_take_the_retry(self):
+        path = self.claude_dir / "a.jsonl"
+        todos = [{"content": "Read", "status": "completed"}, {"content": "Fix", "status": "in_progress"}]
+        self.write(path, claude("a", "Run"), claude("a", [tool("1", "TodoWrite", todos=todos)], type="assistant"),
+                   claude("a", [result("1", "Done")]))
+        end = claude("a", "Not available", type="assistant", isApiErrorMessage=True)
+        self.write(path, end)
+        clock_tick()
+        self.write(path, claude("a", "Retry"), stop("a"))
+        until = datetime.fromisoformat(end["timestamp"]).timestamp()
+        turn = turn_at(self.server, "claude:a", until)
+        self.assertEqual((turn["asked"], turn["end"], turn["left"]), ("Run", "failed", ["Fix"]))
+        self.server.coding.clear()
+        self.assertIsNone(turn_at(self.server, "claude:a", until))
+
+    def test_codex_reports_patch_and_command_exit_codes_before_an_abort(self):
+        self.write(self.codex_dir / "rollout-y.jsonl", codex_meta("y"), *codex_prompt("t", "Fix this"),
+                   item("custom_tool_call", name="exec", call_id="p", input='await tools.apply_patch(patch)'),
+                   changed("lib.py", "src/b.py"), changed("no.py", status="failed"),
+                   ran("cd /work && pytest -q 2>&1 | tail -3; git status", "could not load configuration", 2),
+                   {"type": "event_msg", "timestamp": stamp(), "payload": {"type": "turn_aborted", "turn_id": "t"}})
+        turn = self.read(id="codex:y")["turn"]
+        self.assertEqual((turn["files"], turn["checks"], turn["end"]),
+                         (["lib.py", os.path.join("src", "b.py")], [{"command": "pytest -q", "result": "failed"}], "interrupted"))
+
+    def test_what_the_app_or_a_plugin_says_begins_no_turn_and_work_after_an_end_goes_on(self):
+        path = self.claude_dir / "n.jsonl"
+        self.write(path, claude("n", "Fix the upload", origin={"kind": "human"}), stop("n"),
+                   claude("n", "<task-notification><task-id>1</task-id></task-notification> Read it", origin={"kind": "task-notification"}),
+                   claude("n", "<local-command-stdout>Compacted </local-command-stdout>"),
+                   claude("n", [tool("1", "Edit", file_path="src/a")], type="assistant"), claude("n", [result("1", "Done")]))
+        turn = self.read(id="claude:n")["turn"]
+        self.assertEqual((turn["asked"], turn["files"], turn["end"], turn["ended_at"]), ("Fix the upload", [os.path.join("src", "a")], None, None))
+        self.write(path, stop("n"))
+        self.assertEqual(self.read(id="claude:n")["turn"]["end"], "done")
+
+    def test_a_line_stamped_just_before_the_prompt_it_follows_does_not_hide_the_turn(self):
+        note = {"type": "attachment", "sessionId": "w", "timestamp": stamp(), "attachment": {"type": "date"}}
+        clock_tick()
+        self.write(self.claude_dir / "w.jsonl", claude("w", "Fix it"), note, stop("w"))
+        answer = self.read(id="claude:w")
+        self.assertEqual(answer["turn"]["asked"], "Fix it")
+        self.assertIn('from_session "claude:w"', answer["to_go_on"])
+
+    def test_what_the_user_adds_while_it_works_belongs_to_the_turn(self):
+        def added(text, kind):
+            return {"type": "attachment", "sessionId": "q", "timestamp": stamp(), "attachment": {
+                "type": "queued_command", "prompt": text, "origin": {"kind": kind}}}
+        path = self.claude_dir / "q.jsonl"
+        self.write(path, claude("q", "Fix it"),
+                   claude("q", [tool("1", "Edit", file_path="src/a")], type="assistant"),
+                   claude("q", [result("1", "Done")]), added("<system-reminder>Linked</system-reminder>\nand the docs", "human"), added("Job done", "task-notification"))
+        answer = self.read(id="claude:q")
+        self.assertEqual((answer["turn"]["asked"], answer["turn"]["files"]), ("Fix it\nand the docs", [os.path.join("src", "a")]))
+        self.assertEqual([s["text"] for s in answer["steps"] if s["role"] == "user"], ["Fix it", "and the docs"])
+
+    def test_a_task_list_that_began_in_an_earlier_turn_is_not_counted(self):
+        path = self.claude_dir / "k.jsonl"
+        self.write(path, claude("k", "Go on"), claude("k", [tool("1", "TaskCreate", subject="New"), tool("2", "TaskUpdate", taskId="3", status="completed")],
+                                                      type="assistant"),
+                   claude("k", [result("1", "Created")], toolUseResult={"task": {"id": "9"}}), claude("k", [result("2", "Updated")]))
+        self.assertEqual(self.read(id="claude:k")["turn"]["left"], [])
+
+    def test_masking_precedes_the_title_and_turn_limits(self):
+        path = self.claude_dir / "m.jsonl"
+        address = "sensitive@example.com"
+        prompt = "x" * 989 + " " + address + " end"
+        answer = "z" * 3989 + " " + address + " end"
+        end = stop("m")
+        end["message"]["content"][0]["text"] = answer
+        self.write(path, renamed("m", "t" * 49 + " " + address), claude("m", prompt), end)
+        row = self.read(id="claude:m")
+        self.assertNotIn("sensitive", str(row))
+        mask = self.server.egress.observed
+        self.assertEqual((row["turn"]["asked"], row["turn"]["said"]), (mask(prompt)[:1000], mask(answer)[:4000]))
+
+    def test_she_reads_the_steps_of_both_apps_sessions_from_when_she_began_to_follow_them(self):
+        asked = claude("c", "Fix the flaky upload test")
+        call = {"type": "assistant", "sessionId": "c", "timestamp": stamp(), "message": {"id": "m", "content": [
+            {"type": "text", "text": "Running the tests"}, {"type": "tool_use", "id": "t", "name": "Bash", "input": {"command": "pytest"}}]}}
+        result = claude("c", [{"type": "tool_result", "tool_use_id": "t", "content": "x" * 5000 + "\nFAILED test_upload: timed out"}])
+        early = {"type": "assistant", "sessionId": "c", "timestamp": "2020-01-01T00:00:00+00:00",
+                 "message": {"id": "e", "content": [{"type": "text", "text": "from before"}]}}
+        self.write(self.claude_dir / "c.jsonl", early, renamed("c", "Upload work"), asked, call, result)
+        self.write(self.codex_home / "session_index.jsonl", {"id": "y", "thread_name": "Review", "updated_at": stamp()})
+        self.write(self.codex_dir / "rollout-y.jsonl", codex_meta("y"), *codex_prompt("u1", "Look at the diff"),
+                   ran("git diff", "+1 line", 0),
+                   {"type": "response_item", "timestamp": stamp(), "payload": {"type": "message", "role": "assistant",
+                                                                              "content": [{"type": "output_text", "text": "One line changed"}]}})
+        self.assertEqual({(s["id"], s["title"], s["app"], s["folder"]) for s in self.read()["sessions"]},
+                         {("claude:c", "Upload work", "Claude Code", "demo"), ("codex:y", "Review", "Codex", "codex")})
+        steps = self.read(id="claude:c")["steps"]
+        self.assertEqual([(s["role"], s["text"]) for s in steps[:3]],
+                         [("user", "Fix the flaky upload test"), ("agent", "Running the tests"), ("tool", "Bash: pytest")])
+        self.assertTrue(steps[3]["text"].endswith("FAILED test_upload: timed out"))
+        self.assertEqual(len(steps), 4)
+        self.assertEqual([(s["role"], s["text"]) for s in self.read(id="codex:y")["steps"]],
+                         [("user", "Look at the diff"), ("tool", "exec_command: git diff"), ("result", "+1 line"), ("agent", "One line changed")])
+        self.assertEqual([s["role"] for s in self.read(id="claude:c", query="failed TEST")["steps"]], ["result"])
+
+    def test_reading_back_gives_every_step_once(self):
+        said = [f"prompt {n} " + "字" * 300 for n in range(9)]
+        self.write(self.claude_dir / "b.jsonl", *(claude("b", text) for text in said))
+        seen, before = [], None
+        with mock.patch.object(transcript, "CHUNK", 700), mock.patch("character_agent.services.coding_sessions.ROOM", 700):
+            while True:
+                page = self.read(id="claude:b", **({} if before is None else {"before": before}))
+                self.assertEqual(self.detail("claude:b", **({} if before is None else {"before": before}))["steps"][0]["text"],
+                                 page["steps"][0]["text"])
+                seen = [step["text"] for step in page["steps"]] + seen
+                before = page.get("earlier")
+                if before is None:
+                    break
+        self.assertEqual(seen, said)
+
+    def test_a_hidden_session_or_sharing_turned_off_gives_nothing_to_read(self):
+        self.write(self.claude_dir / "h.jsonl", renamed("h", "Payroll export"), claude("h", "Run it"), stop("h"))
+        self.assertEqual(len(self.read(id="claude:h")["steps"]), 2)
+        self.attention.blacklist.add("titles", "Payroll")
+        self.assertEqual((self.read()["sessions"], self.read(id="claude:h")["error"]["code"]), ([], "unknown_session"))
+        self.write(self.claude_dir / "m.jsonl", claude("m", "Run it"), stop("m"))
+        self.assertEqual([s["id"] for s in self.read()["sessions"]], ["claude:m"])
+        self.logs.hide("claude", "m")
+        self.assertEqual(self.read()["sessions"], [])
+        self.assertTrue(self.reader().tool_definitions())
+        self.server.share_agent_sessions = False
+        self.assertEqual((self.reader().tool_definitions(), self.read()["error"]["code"]), ([], "source_unavailable"))
 
     def test_turning_coding_sessions_off_forgets_the_names_and_typed_text_off_does_not(self):
         path = self.claude_dir / "f.jsonl"

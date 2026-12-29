@@ -36,6 +36,12 @@ class ProactiveLog:
             row = self.db.execute(f"SELECT text FROM proactive_log WHERE channel = ? AND id = ? AND {TOLD}", (kind, id)).fetchone()
         return row and row[0]
 
+    def session(self, id):
+        """The session a thought told of, or None."""
+        with self._lock:
+            row = self.db.execute(f"SELECT subject FROM proactive_log WHERE channel = 'thought' AND id = ? AND {TOLD}", (id,)).fetchone()
+        return row and row[0]
+
     def entry(self, id):
         """(trigger, outcome), or None."""
         with self._lock:

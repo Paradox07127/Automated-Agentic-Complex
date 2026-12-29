@@ -47,14 +47,17 @@ LOOK_ONLY = ("\n\nThe user lets you only look here: read, and run what only read
 LIVE_STATES = ("thinking", "running_tool", "subagent", "awaiting_approval")
 TEXT = {
     "zh-Hans": {"turn_failed": "Codex 没能开始处理（{error}）", "start_failed": "{target} 启动失败（{error}）",
+                "source_unavailable": "读不到那个会话了，没有开始",
                 "config_failed": "无法读取 Codex 设置，请重试（{error}）",
                 "missing": "这台电脑上没有找到 {target}，装好它的命令行程序后再试",
                 "session_failed": "{target} 的会话出错了", "exited": "{target} 意外退出了（代码 {code}）"},
     "en": {"turn_failed": "Codex could not start working on it ({error})", "start_failed": "{target} failed to start ({error})",
+           "source_unavailable": "I couldn’t read that session anymore, so I didn’t start.",
            "config_failed": "Could not read Codex settings. Please try again ({error})",
            "missing": "{target} was not found on this computer. Install its command line program, then try again",
            "session_failed": "{target}'s session hit an error", "exited": "{target} exited unexpectedly (code {code})"},
     "ja": {"turn_failed": "Codex が処理を開始できませんでした（{error}）", "start_failed": "{target} を起動できませんでした（{error}）",
+           "source_unavailable": "そのセッションを読み取れなくなったため、作業を開始しませんでした",
            "config_failed": "Codex の設定を読み込めませんでした。もう一度お試しください（{error}）",
            "missing": "このコンピューターに {target} が見つかりません。コマンドラインプログラムをインストールしてから、もう一度お試しください",
            "session_failed": "{target} のセッションでエラーが起きました",
@@ -88,6 +91,7 @@ class SessionRun:
 
     def __init__(self, job=None, cancelled=None, *, first=False, sends=lambda: True, heard=lambda: None, asks=lambda questions: False):
         self.job, self.first, self.sends, self.heard, self.asks = job, first, sends, heard, asks
+        self.brief = ""
         self.replayed = None  # number of unread additions in the first message, None when no echo is due
         self.phase = "starting"
         self.cancelled = cancelled or threading.Event()
@@ -884,7 +888,9 @@ class SessionManager:
 
     def _turn(self, session, text):
         run, backend, created = session.run, session.backend, False
-        told = text + LOOK_ONLY if session.mode == "read_only" and (run.first or session.native_id is None) else text
+        told, run.brief = run.brief + text, ""
+        if session.mode == "read_only" and (run.first or session.native_id is None):
+            told += LOOK_ONLY
         try:
             policy = None
             if backend is not None and backend.approval != (mode := self.approval(session)):

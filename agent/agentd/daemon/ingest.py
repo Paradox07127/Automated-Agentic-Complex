@@ -8,7 +8,6 @@ from infra import plugins
 from daemon.constants import RECEIPTS_KEPT, RAW_PAST
 from sessions.titles import clean as clean_title
 
-SESSION_TITLE = 256  # characters of a session's title kept and judged
 RECORDED = ("prompt_submit", "tool_end", "stop", "subagent_stop", "awaiting_input")
 FOCUS_ENDS = {"done": "session_done", "error": "session_error"}
 
@@ -39,6 +38,8 @@ class IngestMixin:
                 and next(((s.turn, not s.unserved) for s in registry.sessions.values() if s.display_id == now_front["session"]), None)
             if after and after.state in FOCUS_ENDS and after.state != was:
                 registry.withheld(registry.occurrence_of(after))  # counts it for her welcome when the user is back
+        if before and not after and not self.own_session(event):
+            self.external_changed(event.key)
         if self.timed is not None:
             for outcome in done:
                 self.timed.happened("session_done", agent=outcome["source"], session_id=outcome["session_id"],
@@ -84,7 +85,11 @@ class IngestMixin:
             session = self.registry.sessions.get((source, session_id))
             kept = session and session.title
         logs = self.session_logs
-        return {kept, clean_title(logs.title(source, session_id)) if logs is not None else None}
+        name = logs.title(source, session_id) if logs is not None else None
+        return {kept, name, clean_title(name)}
+
+    def external_changed(self, key):
+        self.feed.publish("session", {"kind": "external", "session_id": ":".join(key)})
 
     def observe_agent_event(self, event, body, logged=False):
         if logged and (self.closing or self.own_session(event)):
@@ -93,35 +98,66 @@ class IngestMixin:
         logs = self.session_logs
         if logged and logs is not None and not logs.running:
             return False
-        named = clean_title(logs.title(event.source, event.session_id)) if logs is not None else None
-        prompt = clean_title(body.get("prompt")) if event.kind == "prompt_submit" and not event.agent_id else None
-        hidden = logged and self._log_hidden(event, prompt)
+        named = logs.title(*event.key) if logs is not None else None
+        prompt = body.get("prompt") if event.kind == "prompt_submit" and not event.agent_id else None
+        hidden = logged and self._log_hidden(event, clean_title(prompt))
         if not hidden:
             self.record_agent_event(event, body)
         self.ingest(event, hidden=hidden,
                     down=event.kind == "stop_failure" and unserved(body.get("error_type") or body.get("error"), body.get("error_details")))
         if logged and not hidden:
-            self._log_title(event, named, prompt, titled)
+            self._log_title(event.key, named, prompt, titled)
         return True
 
     def _log_hidden(self, event, prompt):
         logs, hides = self.session_logs, self._session_rules()
-        titled = any(self.session_titles(event.source, event.session_id))
-        row = {**event.to_dict(), "title": None if titled else prompt}
+        if prompt:
+            with self.registry.cv:
+                session = self.registry.sessions.get(event.key)
+                asked = session and (session.started_at is not None or session.title and not session.named)
+            if asked or self.coding.has_prompt(event.key):
+                prompt = None
+        row = {**event.to_dict(), "title": prompt}
         if not hides(row):
             return False
         # Its first words are kept nowhere, so the session is marked; its folder and host app can be judged again.
-        if logs is not None and not titled and hides({**row, "cwd": None, "origin": None}):
-            logs.hide(event.source, event.session_id)
+        if logs is not None and not logs.hidden(*event.key):
+            if prompt and hides({**row, "cwd": None, "origin": None}):
+                logs.hide(*event.key)
+            else:
+                self.external_changed(event.key)
         return True
 
-    def _log_title(self, event, named, prompt, generation):
+    def _log_renamed(self, key):
+        generation = self.registry.title_generation
+        with self.registry.cv:
+            session = self.registry.sessions.get(key)
+            if session is None:
+                return
+            row = session.to_dict()
+        if self.own_session(session):
+            return
+        if self._session_hidden(row):
+            self.external_changed(key)
+        else:
+            self._log_title(key, self.session_logs.title(*key), None, generation)
+
+    def _log_title(self, key, named, prompt, generation):
         if (named or prompt) is None or self.observation_paused():
             return
         attention = self.attention
         if attention is not None and attention.secure_input():
             return
-        self.registry.set_title(event.key, named or prompt, named=named is not None, generation=generation)
+        mask = self.egress.observed if self.egress is not None else str
+        name = named and clean_title(mask(named))
+        title = name or (prompt and clean_title(mask(prompt)))
+        if title:
+            with self.registry.cv:
+                session = self.registry.sessions.get(key)
+                before = session and (session.title, session.named)
+                self.registry.set_title(key, title, named=bool(name), generation=generation)
+                if session and (session.title, session.named) != before:
+                    self.external_changed(key)
 
     def own_session(self, event):
         manager = self.sessions
@@ -159,10 +195,9 @@ class IngestMixin:
         if self.character is None or event.kind not in RECORDED or event.kind == "prompt_submit" and not _own_prompt(event, body) \
                 or self._session_hidden(session):
             return
-        window = _session_window(session)
         self.keep_scope()
         self.coding.add(
-            self.character, event, body, title=window["title"], bundle_id=window["bundle_id"],
+            self.character, event, body, title=session["title"], bundle_id=(event.origin or {}).get("bundle_id"),
             mask=self.egress.observed if self.egress is not None else str,
             current=lambda: not (self.observation_paused() or attention is not None and attention.secure_input()
                                  or "agent_sessions" in consent.revoked_since(counts)))
@@ -196,6 +231,5 @@ def _own_prompt(event, body):
 
 
 def _session_window(row):
-    title = row.get("title")
     return {"app": row["source"], "bundle_id": (row.get("origin") or {}).get("bundle_id"), "url_host": None,
-            "title": title and title[:SESSION_TITLE]}
+            "title": row.get("title")}

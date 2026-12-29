@@ -9,6 +9,7 @@ from unittest.mock import patch
 
 import support
 import test_server
+from brain.egress import EgressPolicy
 from infra.schema import load
 from observation.desktop_presence import TASKS, tool_kind
 from sessions.events import normalize_codex
@@ -119,7 +120,11 @@ class DesktopPresenceTests(unittest.TestCase):
             self.log('UserPromptSubmit', session=session, prompt='private prompt')
         self.log('PreToolUse', session='c', tool_name='AskUserQuestion', tool_input={})
         self.codex_log('UserPromptSubmit', 'd', prompt='private prompt')
-        self.assertEqual(agents(), [{'agent': 'claude', 'sessions': 2, 'titles': []}, {'agent': 'codex', 'sessions': 1, 'titles': []}])
+        self.server.egress = EgressPolicy()
+        self.server.registry.set_title(('claude', 'a'), 'Test a@example.org', named=True)
+        self.assertEqual(agents(), [
+            {'agent': 'claude', 'sessions': 2, 'titles': [self.server.egress.observed('Test a@example.org')], 'session_id': None},
+            {'agent': 'codex', 'sessions': 1, 'titles': [], 'session_id': 'codex:d'}])
 
     def test_the_features_at_work_are_told_while_they_run(self):
         tasks = lambda: self.request('GET', '/desktop/presence')[1]['tasks']  # noqa: E731

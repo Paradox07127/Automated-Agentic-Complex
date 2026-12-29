@@ -29,7 +29,7 @@ class ToolSpec:
 
 # A mode that is not named here has few tools, and its runs hold them all.
 STARTS = {
-    "actions": ("knowledge_search", "knowledge_read", "web_search", "web_fetch", "memory_propose", "timed",
+    "actions": ("knowledge_search", "knowledge_read", "coding_sessions", "web_search", "web_fetch", "memory_propose", "timed",
                 "game_dailies", "app_docs_search", "app_config_change", "avatar_move", "ask_user", "work_start", "work_manage", "artifact_write"),
     "background": ("knowledge_search", "knowledge_read", "web_search", "web_fetch", "document_read", "artifact_write",
                    "artifact_read", "ask_user"),
@@ -44,6 +44,7 @@ BUILTIN = {
     # Her own lines (embodied_only) carry no knowledge tool: the turn's material is all they draw on.
     **_family("knowledge", ("actions", "read_only", "side", "background"), (
         "knowledge_search", "knowledge_read", "observation_changes", "observation_image", "lore_read")),
+    **_family("knowledge", ("actions", "read_only", "side"), ("coding_sessions",)),
     **_family("desktop", ("actions",), (
         "desktop_status", "desktop_observe", "desktop_act")),
     **_family("desktop", ("actions", "read_only", "side"), ("desktop_show", "desktop_wait_user")),

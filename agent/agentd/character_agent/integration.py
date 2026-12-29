@@ -16,6 +16,7 @@ from character.binding import bound, effective, given_names, motion_service_avai
 from character_library import own_model
 from character_agent.services.knowledge import DERIVED, KnowledgeService
 from character_agent.services.approvals import QUESTION, Call, WorkApprovals, harness_call, refusal
+from character_agent.services.coding_sessions import CodingSessionsTurn
 from character_agent.services.interactions import InteractionService, QuestionTurn, answer_text, asked_text, question_text
 from character_agent.services.memory_service import MemoryTurn
 from character_agent.services.product_guide import ProductGuideTurn
@@ -1307,7 +1308,8 @@ class CharacterAgentController:
                                  trace.get("conversation_id") or server.history.conversations.active, current, server.egress,
                                  engine=config['backend'] if native and own_tools(config) else None, read_url=read_url,
                                  said=trace.get("shown", text) if source in ("text", "voice") else "")
-        return knowledge, memory, runtime.offer(mode, knowledge, memory, orchestration, question, product_guide, web)
+        sessions = CodingSessionsTurn(server, knowledge) if trace.get("remember", True) else None
+        return knowledge, memory, runtime.offer(mode, knowledge, memory, orchestration, question, product_guide, web, sessions)
 
     def _prepare(self, line_id, text, cancel, generation, source, trace, *, scope_id=None,
                  wait=None, refused=None, resume_run_id=None, runtime=None, side=False, look_wait_ms=0, read_url=None):

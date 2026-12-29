@@ -41,30 +41,36 @@ ERRORS = {'zh-Hans': {'rate_limit': '请求被限流', 'rate_limit_error': '请�
                  'api_error': 'API でエラーが出た', 'api': 'API でエラーが出た', 'server_error': 'サービスでエラーが出た',
                  'billing_error': '利用枠が足りない', 'overloaded_error': 'サービスが混んでいる',
                  'network_error': 'ネットワークでエラーが出た', 'timeout': 'リクエストがタイムアウトした'}}
-LINES = {'zh-Hans': {'check': '{agent} 的 {label} 测试没通过', 'check_offer': '打开会话查看',
+LINES = {'zh-Hans': {'check': '{agent} 在 {project} 的 {label} 测试没通过', 'check_offer': '打开会话查看',
                      'check_reply': '打开会话查看 {project} 的 {label} 没通过的原因',
                      'error_default': '会话执行出错',
                      'error': '{agent} 在 {project} 中止：{detail}', 'error_offer': '查看错误详情',
                      'error_reply': '检查 {project} 中止会话的错误原因', 'done': '{agent} 在 {project} 已完成：{sentence}',
+                     'files': '改了 {n} 个文件', 'passed': '测试通过', 'failed': '测试没通过', 'left': '还剩 {n} 项',
+                     'join': '，', 'period': '。', 'space': '',
                      'task': '任务', 'approval': '{agent} 等待批准 {target}（已等待 {minutes} 分钟）',
                      'quiet': '{agent} 的 {target} 已无活动 {minutes} 分钟', 'quiet_offer': '检查会话状态',
                      'quiet_reply': '检查 {project} 会话是否已阻塞'},
-         'en': {'check': "{agent}'s tests ({label}) did not pass", 'check_offer': 'Open a session to look?',
+         'en': {'check': "{agent}'s tests ({label}) did not pass in {project}", 'check_offer': 'Open a session to look?',
                 'check_reply': "Open a session to look at why {project}'s {label} did not pass",
                 'error_default': 'the session hit an error',
                 'error': '{agent} stopped in {project}: {detail}', 'error_offer': 'Want me to look at the error?',
                 'error_reply': 'Look at why that session in {project} stopped',
                 'done': '{agent} finished in {project}: {sentence}', 'task': 'the task',
+                'files': '{n} file{s} changed', 'passed': 'tests passed', 'failed': 'tests did not pass', 'left': '{n} item{s} left',
+                'join': ', ', 'period': '.', 'space': ' ',
                 'approval': '{agent} has been waiting {minutes} min for you to approve {target}',
                 'quiet': "{agent}'s {target} has been quiet for {minutes} min",
                 'quiet_offer': 'Want me to check whether it is stuck?',
                 'quiet_reply': 'Check whether that session in {project} is stuck'},
-         'ja': {'check': '{agent} のテスト（{label}）が通らなかった', 'check_offer': 'セッションを開いて見てみる？',
+         'ja': {'check': '{agent} の「{project}」でテスト（{label}）が通らなかった', 'check_offer': 'セッションを開いて見てみる？',
                 'check_reply': 'セッションを開いて、{project} の {label} がなぜ通らなかったか見て',
                 'error_default': 'セッションでエラーが出た',
                 'error': '{agent} が {project} で止まった：{detail}', 'error_offer': 'エラーを見てみようか？',
                 'error_reply': '{project} のあのセッションがなぜ止まったか見て',
                 'done': '{agent} が {project} で終わった：{sentence}', 'task': 'タスク',
+                'files': 'ファイルを {n} 件変更', 'passed': 'テストに合格', 'failed': 'テストに失敗', 'left': '残り {n} 件',
+                'join': '、', 'period': '。', 'space': '',
                 'approval': '{agent} が {target} の承認を {minutes} 分待っている',
                 'quiet': '{agent} の {target} が {minutes} 分動いていない', 'quiet_offer': '止まっていないか見てみようか？',
                 'quiet_reply': '{project} のあのセッションが止まっていないか見て'}}
@@ -77,6 +83,26 @@ STRUCTURED = re.compile(r'\{|\[\s*[\[{"\]\d-]')
 
 def _words(text, offer=None, reply=None):
     return {'text': text, 'offer': offer, 'reply': reply}
+
+
+def _with_facts(done, turn, lines):
+    if turn is None:
+        return done
+    facts = []
+    if files := len(turn['files']):
+        facts.append(lines['files'].format(n=files, s='s' if files > 1 else ''))
+    results = {check['result'] for check in turn['checks']}
+    if 'failed' in results:
+        facts.append(lines['failed'])
+    elif results == {'passed'}:
+        facts.append(lines['passed'])
+    if left := len(turn['left']):
+        facts.append(lines['left'].format(n=left, s='s' if left > 1 else ''))
+    if not facts:
+        return done
+    if not done.endswith(tuple('。！？.!?')):
+        done += lines['period']
+    return done + lines['space'] + lines['join'].join(facts).capitalize() + lines['period']
 
 
 def transition(was, state):
@@ -93,12 +119,12 @@ class Signals:
 
     def __init__(self, gate, thoughts, registry, *, sessions=None, presence=lambda: "unknown",
                  allowed=lambda row: True, pending=lambda: [], clock=time.time, worklog=None,
-                 semantic, language, egress, spawn=_thread,
+                 semantic, language, egress, read_turn, spawn=_thread,
                  work_allowed=lambda row: True, look=lambda app: None):
         """language() -> the code of the ready-made lines' language."""
         self.gate, self.thoughts, self.registry = gate, thoughts, registry
         self.sessions, self.presence, self.allowed, self.pending, self.clock = sessions, presence, allowed, pending, clock
-        self.look = look
+        self.look, self.read_turn = look, read_turn
         self._lock = threading.RLock()
         self._turns = {}
         self._failing = collections.OrderedDict()  # (display_session, label) -> publication event, until the check passes
@@ -175,7 +201,7 @@ class Signals:
             if failures:
                 label = ', '.join(failures)
                 published = threading.Event()
-                if self._tell('check_failed', row, turn, lines['check'].format(agent=agent, label=label), lines['check_offer'],
+                if self._tell('check_failed', row, turn, lines['check'].format(agent=agent, project=project, label=label), lines['check_offer'],
                               lines['check_reply'].format(project=project, label=label), published=published):
                     for failed in failures:
                         remember(self._failing, (row['display_session'], failed), published, HISTORY)
@@ -185,14 +211,15 @@ class Signals:
                 self._tell('session_error', row, turn, lines['error'].format(agent=agent, project=project, detail=detail),
                            lines['error_offer'], lines['error_reply'].format(project=project))
                 return True
-            if event.kind == 'stop' and event.ts - turn['start'] >= 600 and turn['message']:
-                message = turn['message'].strip()
-                sentence = '' if STRUCTURED.match(message) else \
-                    re.split(r'(?<=[。！？])|(?<=[.!?])\s+|\n', MARKDOWN.sub('', HEADING.sub('', message)).strip(), maxsplit=1)[0]
-                done = lines['done'].format(agent=agent, project=project, sentence=sentence)
-                self._tell('turn_done', row, turn, done if sentence else done.rstrip(':： '))
-                return True
-            return False
+            if event.ts - turn['start'] < 600 or not turn['message']:
+                return False
+        message = turn['message'].strip()
+        sentence = '' if STRUCTURED.match(message) else \
+            re.split(r'(?<=[。！？])|(?<=[.!?])\s+|\n', MARKDOWN.sub('', HEADING.sub('', message)).strip(), maxsplit=1)[0]
+        done = lines['done'].format(agent=agent, project=project, sentence=sentence)
+        result = self.read_turn(row['display_session'], event.ts)
+        self._tell('turn_done', row, turn, _with_facts(done if sentence else done.rstrip(':： '), result, lines))
+        return True
 
     def _turned(self, row, kind):
         now, session, since = self.clock(), row['display_session'], row['since']
@@ -240,7 +267,7 @@ class Signals:
         """The state of the session of row now."""
         with self.registry.cv:
             session = self.registry.sessions.get((row['source'], row['session_id']))
-            if session and since is not None and session.since != since:
+            if session and since is not None and session.effective_since != since:
                 return None
             return session and session.effective_state
 

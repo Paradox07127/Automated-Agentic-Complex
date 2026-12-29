@@ -47,13 +47,15 @@ class SwitchesMixin:
             return
         with self.consent.applying:
             wanted = self.external_session_activity_allowed()
-            if wanted == logs.running:
-                return
             if wanted:
                 with self._closing_lock:
                     if not self.closing:
-                        logs.start()
-            else:
+                        self.coding.follow(True)
+                        if not logs.running:
+                            logs.on_hide = self.coding.on_forget = self.external_changed
+                            self.coding.on_hide = lambda key: logs.hide(*key)
+                            logs.start(self._log_renamed, lambda: self.coding.follow(False))
+            elif logs.running:
                 logs.stop()
 
     def forget_rescoped_observations(self):
@@ -174,7 +176,13 @@ class SwitchesMixin:
                 if self.capture is not None:
                     self.capture.clear()
                 if "agent_sessions" in revoked:
-                    self.registry.forget_titles()
+                    if self.session_logs is not None:
+                        self.session_logs.forget_hidden()
+                    with self.registry.cv:
+                        forgotten = [key for key, session in self.registry.sessions.items() if session.title]
+                        self.registry.forget_titles()
+                    for key in forgotten:
+                        self.external_changed(key)
                 self.forget_user_state()
                 if self.thoughts is not None:
                     self.thoughts.forget()
@@ -305,6 +313,7 @@ class SwitchesMixin:
     def _set_quiet(self, until, by_hours=False):
         self.quiet_until, self._quiet_by_hours = until, by_hours
         self._quiets = self._spans(self._quiets, until)
+        self.sync_session_logs()
         self._trace("quiet.changed", new_trace_id(), attrs={
             "on": until is not None, "until": None if until in (None, math.inf) else wall(until)})
         # before the gate, whose end of it wakes the lines held for it
@@ -315,7 +324,6 @@ class SwitchesMixin:
         if self.memory is not None:
             # a restart finds what the quiet hours turned on in the hours themselves
             self.memory.set_setting("quiet_until", None if until is None or by_hours else repr(until))
-        self.sync_session_logs()
         self.feed.publish("observation_state", self.observation_state())
 
     def _withdraw_screen(self, reason):

@@ -5,7 +5,7 @@ from character.guide import SESSION as GUIDE_SESSION
 from character_agent.services.work_list import SESSION_STATES, session_changed
 from infra import paths, plugins
 from sessions import approval_hooks
-from sessions.logs import SessionLogs
+from sessions.claude_status import ClientLogs
 from sessions.own import SessionManager, installed_argv
 from tool_gateway.computer_use import ComputerControlClient, ComputerControlConfig, endpoint_path
 from tools import install_hooks
@@ -88,7 +88,7 @@ def follow_clients(server):
     def logged(event, body):
         if server.observe_agent_event(event, body, logged=True):
             server.presence_feed.poke()
-    server.session_logs = SessionLogs(logged)
+    server.session_logs = ClientLogs(server, logged)
     server.sync_session_logs()
     if not plugins.on("coding_sessions"):
         remove_approval_hook(server)

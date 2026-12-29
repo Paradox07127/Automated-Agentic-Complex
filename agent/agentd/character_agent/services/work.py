@@ -3,6 +3,7 @@ from pathlib import Path
 
 from brain.language import localized
 from character_agent.services.approvals import refusal
+from character_agent.services.coding_sessions import work_source
 from character_agent.services.interactions import question_text
 from character_agent.services import work_list
 from character_agent.services.workspace import home_folder
@@ -67,17 +68,22 @@ class WorkTurn:
             tool('work_start', 'Hand work over to the background and keep talking with the user. Use it for what takes several steps or more '
                  'than about 20 seconds: writing files, going through material, changing code. What you can say or do quickly, do yourself now. '
                  'You are told when it ends or needs the user, so do not promise a result yet. Not for a change to work already under way: '
-                 'that is work_manage send. Returns its work_id and state; "waiting for the user" means a card asks them first and nothing has begun.',
+                 'that is work_manage send. Returns its work_id and state; "waiting for the user" means a card asks them first and nothing has begun. '
+                 'To continue the user\'s session in a new one, pass its coding_sessions id as from_session. Engine and folder default to its own. '
+                 'Nothing starts on unknown_session (unavailable) or session_busy (any state except done, error, idle or gone) to avoid conflicting edits.',
                  {'title': {'type': 'string', 'minLength': 1, 'maxLength': 200, 'description': 'Short name the user sees in the task list.'},
-                  'instruction': {'type': 'string', 'minLength': 1, 'maxLength': 8000, 'description': 'The whole assignment: goal, material, '
-                                  'constraints and what to hand in, readable without this conversation.'},
+                  'instruction': {'type': 'string', 'minLength': 1, 'maxLength': 8000, 'description': 'With from_session, give only what to do next. '
+                                  'The engine gets a summary of the last turn. Otherwise give the goal, material, constraints and what to hand in, '
+                                  'readable without this conversation.'},
                   'folder': {'type': 'string', 'minLength': 1, 'maxLength': 1024, 'description': 'The user\'s folder it is about: a project folder\'s '
                              'name, or the absolute path when the user gave one. The first time in a folder a card asks the user, and each time for their whole home folder.'},
-                  'changes_files': {'type': 'boolean', 'description': 'With engine: true when the work must change files in the folder, such as '
+                  'changes_files': {'type': 'boolean', 'description': 'With engine or from_session, true when the work must change files in the folder, such as '
                                     'fixing a bug. Where the user lets the engine only read, a card then asks them again.'},
                   'engine': {'type': 'string', 'enum': ['claude', 'codex'], 'description': 'Runs it in the user\'s own Claude Code (claude) or '
-                             'Codex (codex): when the user names one, or their own project must change. Omit it to do the work yourself.'},
-                  'files': {'type': 'array', 'items': {'type': 'string', 'minLength': 1}, 'description': 'Without engine: only files the user '
+                             'Codex (codex) when the user names one or their own project must change. Omit both engine and from_session to do it yourself.'},
+                  'from_session': {'type': 'string', 'minLength': 1, 'maxLength': 200, 'description': 'Always given when the user asks to go on with or '
+                                   'take over one of their own Claude Code or Codex sessions, in either engine: its id from coding_sessions.'},
+                  'files': {'type': 'array', 'items': {'type': 'string', 'minLength': 1}, 'description': 'Without engine or from_session, only files the user '
                             'asked for by name, such as "report.md". The result says when one was not found.'}},
                  ('title', 'instruction')),
             tool('work_manage', 'Read, change or stop work you handed over. read: summaries of all work, older work too; with work_id, '
@@ -110,7 +116,13 @@ class WorkTurn:
 
     def _start(self, args):
         c, server, engine = self.controller, self.controller.server, args.get('engine')
-        found = self._folder(args.get('folder')) if engine or 'folder' in args else None
+        source = work_source(server, args['from_session']) if 'from_session' in args else None
+        if source:
+            engine = engine or source['agent']
+        if source and 'folder' not in args:
+            found = {'cwd': self._directory(source['cwd'] or ''), 'matched': 'cwd'}
+        else:
+            found = self._folder(args.get('folder')) if engine or 'folder' in args else None
         if found and 'error' in found:
             return found
         if engine:
@@ -122,7 +134,7 @@ class WorkTurn:
             job = c.job_runner.hand_over(
                 mask(args['title']), engine=engine, folder=found['cwd'], instruction=mask(args['instruction']), user_request=self.text,
                 mode=mode, changes_files=writes, cwd_from={'source': 'agent', 'project': args.get('folder'), 'matched': found['matched']},
-                source_run_id=self.run_id, character_id=self.character_id, shown=self.shown)
+                source_run_id=self.run_id, character_id=self.character_id, shown=self.shown, from_session=args.get('from_session'))
             return {'work_id': job['job_id'], 'state': 'running' if mode else WAITING, 'folder': found['cwd'],
                     **({'mode': mode} if mode else {})}
         scope_id = self.scope_id
