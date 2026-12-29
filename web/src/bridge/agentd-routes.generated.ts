@@ -2234,7 +2234,11 @@ export interface LiveKeyResponse {
 
 /** protocol/C6-agentd-api/schemas/live-models.json */
 export interface LiveModelsResponse {
-  accounts: Array<{ account: 'claude' | 'chatgpt' | 'key'; models: Array<{ id: string; name: string }>; error: string | null }>;
+  accounts: Array<{
+    account: 'claude' | 'chatgpt' | 'key';
+    models: Array<{ id: string; name: string }>;
+    error: 'runtime_unavailable' | 'runtime_protocol_unavailable' | 'status_unavailable' | 'auth_required' | 'plan_required' | 'models_unavailable' | null;
+  }>;
 }
 
 /** protocol/C6-agentd-api/schemas/live-test.json */

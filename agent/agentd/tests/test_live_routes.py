@@ -181,15 +181,16 @@ class LiveRoutesTest(unittest.TestCase):
         self.assertEqual(self.request("GET", "/live/key"), (200, none))
         self.assertFalse(self.secrets._values)
 
-    def test_the_models_to_pick_are_those_of_each_account_and_a_key_adds_its_own_only_without_chatgpt(self):
+    def test_the_models_to_pick_are_those_of_each_account_and_one_without_any_says_why(self):
         self.server.live_key.save("sk")
         engine, signed = self.server.character_agent.engine, set()
         engine.plan_config = lambda backend, wait=False: {"backend": backend} if backend in signed else None
+        engine.no_plan = {"claude": "runtime_unavailable", "codex": "plan_required"}.get
         lists = {"claude": [{"id": "sonnet", "name": "Sonnet"}], "codex": [{"id": "gpt-6-sol", "name": "GPT-6-Sol"}]}
         engine.plan_models = lambda config: lists[config["backend"]]
         offered = lambda: {row["account"]: ([m["id"] for m in row["models"]], row["error"]) for row in self.request("GET", "/live/models")[1]["accounts"]}
         by_key = {"key": (["key/" + provider.TERRA, "key/" + provider.LUNA], None)}
-        self.assertEqual(offered(), by_key)
+        self.assertEqual(offered(), {"claude": ([], "runtime_unavailable"), "chatgpt": ([], "plan_required"), **by_key})
         signed.update(("claude", "codex"))
         self.assertEqual(offered(), {"claude": (["claude/sonnet"], None), "chatgpt": (["gpt-6-sol"], None), **by_key})
         self.provide("claude/sonnet")

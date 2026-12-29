@@ -10,6 +10,14 @@
     "modelByKey": "{{name}} (API Key)",
     "modelSignedOut": "The account that offers this model is not signed in. Sign in under AI Engine, or pick another model.",
     "modelsUnread": "The models of an account could not be read. You can use Automatic for now.",
+    "accountOut": {
+      "auth_required": "{{account}} ({{program}} not signed in)",
+      "runtime_unavailable": "{{account}} ({{program}} not installed)",
+      "plan_required": "{{account}} ({{program}} not signed in with a subscription)",
+      "runtime_protocol_unavailable": "{{account}} ({{program}} can’t be used; update it)",
+      "status_unavailable": "{{account}} ({{program}} sign-in can’t be read)"
+    },
+    "accountsOut": "Can’t be used yet: {{list}}.",
     "modelTip": "Shared images and submitted text use separate API billing. Dictation runs on your device.",
     "modelTipPlan": "Shared images and submitted text count toward your {{account}} plan. Dictation runs on your device.",
     "connection": "Connection",

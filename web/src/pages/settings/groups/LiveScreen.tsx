@@ -33,8 +33,8 @@ export const LIVE_WHY: Readonly<Record<string, 'key' | 'limit' | 'denied' | 'cap
 };
 
 export function LiveScreen() {
-  const { t } = useTranslation('settingsGroups');
-  const { agentdOff, ro, native, model, runtime } = useSettings();
+  const { t } = useTranslation(['settingsGroups', 'settings']);
+  const { agentdOff, ro, native, model, runtime, goRow } = useSettings();
   const c = useControls();
   const appearance = String(model.value('liveAppearance') ?? native?.rows.liveAppearance?.default ?? '');
   const selected = String(model.value('liveModel') ?? '');
@@ -51,10 +51,16 @@ export function LiveScreen() {
   const accounts = offered.data?.accounts ?? [];
   const names = new Map(accounts.flatMap((a) => a.models.map((m) => [m.id, m.name])));
   const listed = [...names].map(([value, name]) => ({ value, label: value.startsWith('key/') ? t('liveScreen.modelByKey', { name }) : name }));
-  const unread = offered.isError || accounts.some((a) => a.error);
+  const unread = offered.isError || accounts.some((a) => a.error === 'models_unavailable');
+  /** The accounts that serve nothing until the user sees to their program or its sign-in. */
+  const out = accounts.flatMap(({ account: id, error: why }) => {
+    if (!why || why === 'models_unavailable') return [];
+    return { id, why, label: t(`liveScreen.accountOut.${why}`, id === 'claude' ? { account: 'Claude', program: 'Claude Code' } : { account: 'ChatGPT', program: 'Codex' }) };
+  });
   const nameOf = (id: string) => names.get(id) ?? id.replace(/^claude\//, 'Claude ').replace(/^key\//, '');
   const auto = !selected && credential.data?.model ? nameOf((payer === 'claude' ? 'claude/' : payer === 'key' ? 'key/' : '') + credential.data.model) : null;
   const modelRows = [{ value: '', label: auto ? t('liveScreen.modelAutoNamed', { name: auto }) : t('liveScreen.modelAuto') }, ...listed,
+    ...out.map(({ id, label }) => ({ value: `out:${id}`, label, off: label })),
     ...(selected && !listed.some((o) => o.value === selected) ? [{ value: selected, label: nameOf(selected) }] : [])];
   /** Whether an OpenAI key serves it or has to: the key's row shows only then. */
   const byKey = payer === 'key' || selected.startsWith('key/');
@@ -183,6 +189,11 @@ export function LiveScreen() {
     } finally { setWriting(false); }
   };
 
+  const pickedOut = out.find((a) => a.id === (selected.startsWith('claude/') ? 'claude' : 'chatgpt'));
+  const unserved = enabled && credential.data && !payer && !byKey;
+  const signedOut = unserved && selected && (!pickedOut || pickedOut.why === 'auth_required');
+  const named = unserved && out.length > 0;
+  const modelWhy = signedOut ? t('liveScreen.modelSignedOut') : named ? t('liveScreen.accountsOut', { list: out.map((a) => a.label).join(t('settings:listSep')) }) : unread ? t('liveScreen.modelsUnread') : null;
   const needsKey = !payer || editing;
   const missing = t(byKey ? 'liveScreen.keyMissing' : 'liveScreen.needKey');
   const offReason = agentdOff ? t('shared.agentdOff') : !enabled ? t('liveScreen.off') : needsKey ? missing : t('shared.cantOperate');
@@ -196,7 +207,7 @@ export function LiveScreen() {
     : t(`liveScreen.${phase}`);
   return (
     <>
-      <SRow data-keep-description id="liveModel" indent title={labelOf('liveModel')} marks={<SavedMark id="liveModel" />} desc={t(credential.data && !payer && selected && !byKey ? 'liveScreen.modelSignedOut' : unread ? 'liveScreen.modelsUnread' : 'liveScreen.modelDesc')} tip={account ? t('liveScreen.modelTipPlan', { account }) : t('liveScreen.modelTip')}
+      <SRow data-keep-description id="liveModel" indent title={labelOf('liveModel')} marks={<SavedMark id="liveModel" />} desc={modelWhy ? <>{modelWhy}{(signedOut || named) && <> <Btn variant="link" size="sm" onClick={() => goRow('kcur')}>{t('settings:feature.action.account')}</Btn></>}</> : t('liveScreen.modelDesc')} tip={account ? t('liveScreen.modelTipPlan', { account }) : t('liveScreen.modelTip')}
         control={c.select('liveModel', modelRows, !enabled || active || testing || writing, undefined, (id) => void pick(id))} />
       {byKey && <SRow data-keep-description id="live-key" indent wrap title="OpenAI API Key" desc={t(payer !== 'key' ? 'liveScreen.keyDesc' : saved ? 'liveScreen.keyOwn' : 'liveScreen.keyShared')} tip={t('liveScreen.keyTip')}
         control={<KeyEditor key={String(enabled)} label="OpenAI API Key" onEdit={setEditing} name={t('liveScreen.keyName')} saved={saved}

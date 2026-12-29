@@ -104,7 +104,7 @@ related: screen-reading, computer-use
 | 设置 | 选项 |
 | --- | --- |
 | [协作范围](app:features/liveScope) | 「整个屏幕」（默认）；「当前窗口」只看最前面的窗口。下次开始时生效 |
-| [协作模型](app:features/liveModel) | 「自动」（默认）：登录了 Claude 用 Claude Sonnet，否则用 GPT-6.1 Terra。也可以从登录的账号里挑一个模型；名字后面带「API Key」的 GPT-6.1 Terra 和 GPT-6 Luna 用 OpenAI 密钥，按用量收费。选了某个账号的模型又退出登录，协作不会改用密钥，要重新登录或改选 |
+| [协作模型](app:features/liveModel) | 「自动」（默认）：登录了 Claude 用 Claude Sonnet，否则用 GPT-6.1 Terra。也可以从登录的账号里挑一个模型，灰掉的账号还用不了，后面写着原因，比如没有登录、没有用订阅登录或没有安装；一个能用的都没有时，这一行会写出原因，点「前往 AI 引擎」去处理；名字后面带「API Key」的 GPT-6.1 Terra 和 GPT-6 Luna 用 OpenAI 密钥，按用量收费。选了某个账号的模型又退出登录，协作不会改用密钥，要重新登录或改选 |
 | [协作时一直听我说](app:features/liveOpenMic) | 关（默认）；打开后不用按键，她说完就接着听 |
 | [桌面说明风格](app:features/liveAppearance) | 「融入页面」（默认）让字体和颜色接近旁边的内容；「游戏风格」用游戏的样子。开始前选好 |
 | [操作时的指示](app:features/actMarks) | 「笔触」（默认）在正在操作的地方下面画一笔；「鼠标指针」换成一个黄色指针，移到要点的地方再点下去。她在对话里操作电脑时也一样 |

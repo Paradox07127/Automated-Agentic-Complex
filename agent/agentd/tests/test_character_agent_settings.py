@@ -144,12 +144,14 @@ class OldFileTests(PiConnectionCase):
                 self.assertEqual(reset_local_data(self.settings.directory)[0], 200)
                 self.assertEqual(json.loads(self.settings.path.read_text(encoding='utf-8')), {**raw, 'scope_id': None})
 
-    def test_a_plan_is_found_whichever_engine_the_chat_is_on_and_a_key_is_none(self):
+    def test_a_plan_is_found_whichever_engine_the_chat_is_on_and_without_one_the_reason_is_the_true_one(self):
         self.write({**CODEX, 'executable': os.path.abspath('/own/codex')}); self.load()
         self.engine.logins.signed_in = lambda *_: False
         found = lambda: {backend: (config := self.engine.plan_config(backend)) and (config['backend'], config['auth_source'], config['executable'])
                          for backend in ('claude', 'codex')}
+        why = lambda: [self.engine.no_plan(backend) for backend in ('claude', 'codex')]
         self.assertEqual(found(), {'claude': None, 'codex': None}, 'each is signed in with an API key')
+        self.assertEqual(why(), ['plan_required'] * 2)
         for row in self.rows:
             row['auth_method'] = {'claude': 'claude.ai', 'codex': 'chatgpt'}.get(row['backend'])
         self.assertEqual(found(), {'claude': ('claude', 'existing_login', None), 'codex': ('codex', 'existing_login', os.path.abspath('/own/codex'))})
@@ -157,6 +159,18 @@ class OldFileTests(PiConnectionCase):
             row['authenticated'] = False
         self.engine.logins.signed_in = lambda backend, *_: backend == 'claude'
         self.assertEqual(found(), {'claude': ('claude', 'product_login', None), 'codex': None})
+        self.assertEqual(self.engine.no_plan('codex'), 'auth_required')
+        self.engine.logins.signed_in = lambda *_: None
+        self.assertEqual(why(), ['status_unavailable'] * 2, "the app's own sign-in gave no answer")
+        self.engine.logins.signed_in = lambda *_: False
+        for row in self.rows:
+            row['auth_error'] = 'status_unavailable'
+        self.assertEqual(why(), ['status_unavailable'] * 2)
+        for row in self.rows:
+            row['entry_supported'] = False
+        self.assertEqual(why(), ['runtime_protocol_unavailable'] * 2)
+        self.rows.clear()
+        self.assertEqual(why(), ['runtime_unavailable'] * 2)
 
     def test_whether_pi_runs_on_this_computer_is_not_saved_before_it_is_known(self):
         models = self.pi / 'models.json'

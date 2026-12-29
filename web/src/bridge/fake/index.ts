@@ -189,7 +189,7 @@ export function createFakeBridge(opts: FakeBridgeOptions): AgenticComplexBridge 
   const liveState = () => ({ on: liveOn, wanted: liveOn, reason: liveOn ? null : 'no_session', ended: null, frame_side: 1280, receiving: false, phase: liveOn ? 'waiting' : 'idle', pending: 0 });
   const liveRoutes: MockRoute[] = [
     { method: 'GET', path: '/live/key', handler: () => ({ status: 200, body: { has_key: liveKey, shared: false, payer: liveKey ? 'key' : null, model: liveKey ? 'gpt-6.1-terra' : null } }) },
-    { method: 'GET', path: '/live/models', handler: () => ({ status: 200, body: { accounts: [{ account: 'key', models: [{ id: 'key/gpt-6.1-terra', name: 'GPT-6.1 Terra' }, { id: 'key/gpt-6-luna', name: 'GPT-6 Luna' }], error: null }] } }) },
+    { method: 'GET', path: '/live/models', handler: () => ({ status: 200, body: { accounts: [{ account: 'claude', models: [], error: 'auth_required' }, { account: 'chatgpt', models: [], error: 'runtime_unavailable' }, { account: 'key', models: [{ id: 'key/gpt-6.1-terra', name: 'GPT-6.1 Terra' }, { id: 'key/gpt-6-luna', name: 'GPT-6 Luna' }], error: null }] } }) },
     { method: 'POST', path: '/live/key', handler: ({ body }) => {
       liveKey = typeof (body as { api_key?: string })?.api_key === 'string';
       return { status: 200, body: { has_key: liveKey, shared: false, payer: liveKey ? 'key' : null, model: liveKey ? 'gpt-6.1-terra' : null } };

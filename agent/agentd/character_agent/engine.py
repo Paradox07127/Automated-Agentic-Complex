@@ -265,6 +265,17 @@ class Engine:
         ways = ({**own, "auth_source": auth} for auth in ("existing_login", "product_login"))
         return next((config for config in ways if self._signed_in(config, wait, moved=True) is True), None)
 
+    def no_plan(self, backend):
+        """Why `plan_config` finds none."""
+        found = self._selected_runtime(engine_on(self._engines(), backend, None))
+        if found is None:
+            return "runtime_unavailable"
+        if not found["entry_supported"]:
+            return "runtime_protocol_unavailable"
+        if "auth_error" in found or self.logins.signed_in(backend, found["path"], True) is None:
+            return "status_unavailable"
+        return "plan_required" if found["authenticated"] else "auth_required"
+
     def program(self, backend):
         found = self._selected_runtime(next((engine for engine in self._engines() if engine["backend"] == backend),
                                             {"backend": backend, "executable": None}))

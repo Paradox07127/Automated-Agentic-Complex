@@ -10,6 +10,14 @@
     "modelByKey": "{{name}}（API Key）",
     "modelSignedOut": "没有登录提供这个模型的账号。请在「AI 引擎」里登录，或改选别的模型。",
     "modelsUnread": "有账号的模型列表读不到，可以先用「自动」。",
+    "accountOut": {
+      "auth_required": "{{account}}（{{program}} 未登录）",
+      "runtime_unavailable": "{{account}}（没有安装 {{program}}）",
+      "plan_required": "{{account}}（{{program}} 没有用订阅登录）",
+      "runtime_protocol_unavailable": "{{account}}（{{program}} 用不了，请更新）",
+      "status_unavailable": "{{account}}（读不到 {{program}} 的登录状态）"
+    },
+    "accountsOut": "现在用不了的账号：{{list}}。",
     "modelTip": "画面和发送的文字按实际用量单独计费。语音在本机转写。",
     "modelTipPlan": "画面和发送的文字的用量算在 {{account}} 订阅里。语音在本机转写。",
     "connection": "协作连接",

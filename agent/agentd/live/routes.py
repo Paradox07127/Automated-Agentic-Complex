@@ -35,11 +35,12 @@ def key(h):
 
 @_secrets
 def models(h):
-    """What the user can pick: the models of each signed-in account, then those that run on an OpenAI key, saved or not."""
+    """What the user can pick: the models of each account, none and why while it cannot serve, then those that run on an OpenAI key, saved or not."""
     engine, found = h.server.character_agent.engine, []
     for account, backend in ACCOUNTS.items():
         config, before = engine.plan_config(backend, wait=True), CLAUDE if account == "claude" else ""
         if config is None:
+            found.append({"account": account, "models": [], "error": engine.no_plan(backend)})
             continue
         try:
             rows, error = [{"id": before + row["id"], "name": ("Claude " if before else "") + row["name"]} for row in engine.plan_models(config)], None

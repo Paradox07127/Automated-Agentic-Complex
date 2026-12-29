@@ -2,6 +2,7 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi, type MockInstance } from 'vitest';
 import { createFakeBridge } from '../../src/bridge/fake';
+import type { LiveModelsResponse } from '../../src/bridge/agentd-routes.generated';
 import type { AgenticComplexBridge } from '../../src/bridge/protocol';
 import { LiveScreen } from '../../src/pages/settings/groups/LiveScreen';
 import { isDisabled } from './dom';
@@ -60,7 +61,7 @@ it('starts on the AI engine\'s OpenAI key, says so, and still takes a key of its
   expect(isDisabled(screen.getByLabelText('OpenAI API Key', { selector: 'input' }))).toBe(false);
 });
 
-const ACCOUNTS = [{ account: 'claude', models: [{ id: 'claude/sonnet', name: 'Claude Sonnet' }, { id: 'claude/opus', name: 'Claude Opus' }], error: null },
+const ACCOUNTS: LiveModelsResponse['accounts'] = [{ account: 'claude', models: [{ id: 'claude/sonnet', name: 'Claude Sonnet' }, { id: 'claude/opus', name: 'Claude Opus' }], error: null },
   { account: 'chatgpt', models: [{ id: 'gpt-6.1-terra', name: 'GPT-6.1 Terra' }], error: null },
   { account: 'key', models: [{ id: 'key/gpt-6.1-terra', name: 'GPT-6.1 Terra' }], error: null }];
 /** agentd with a key saved and `serves` in place of it. */
@@ -76,6 +77,31 @@ it('offers the models of every signed-in account, and says which one serves and 
   expect(isDisabled(button('开始协作'))).toBe(false);
   await click(await screen.findByRole('button', { name: '协作模型' }));
   expect(screen.getAllByRole('option').map((o) => o.textContent)).toEqual(['自动（Claude Sonnet）', 'Claude Sonnet', 'Claude Opus', 'GPT-6.1 Terra', 'GPT-6.1 Terra（API Key）']);
+});
+
+it('greys out an account that cannot serve with the reason, and says it in the row, with the way to sign in, only while nothing serves', async () => {
+  const out: LiveModelsResponse['accounts'] = [{ account: 'claude', models: [], error: 'auth_required' }, { account: 'chatgpt', models: [], error: 'runtime_unavailable' }, ACCOUNTS[2]!];
+  signedIn({ payer: 'key', model: 'gpt-6.1-terra' }, out);
+  await drawPicked('');
+  await screen.findByText('自动（GPT-6.1 Terra）');
+  await click(button('协作模型'));
+  expect(screen.getAllByRole('option').map((o) => [o.textContent, o.getAttribute('aria-disabled')])).toEqual([
+    ['自动（GPT-6.1 Terra）', null], ['GPT-6.1 Terra（API Key）', null], ['Claude（Claude Code 未登录）', 'true'], ['ChatGPT（没有安装 Codex）', 'true']]);
+  expect(screen.queryByText(/现在用不了的账号/)).toBeNull();
+  cleanup();
+  signedIn({ has_key: false, shared: false, payer: null, model: null }, out);
+  const goRow = vi.fn();
+  render(<SettingsHost native={await demoNative()} goRow={goRow}><LiveScreen /></SettingsHost>);
+  await screen.findByText(/现在用不了的账号：Claude（Claude Code 未登录）、ChatGPT（没有安装 Codex）。/);
+  await click(button('前往 AI 引擎'));
+  expect(goRow).toHaveBeenCalledWith('kcur');
+});
+
+it('does not call an account signed out that is signed in without a subscription', async () => {
+  signedIn({ payer: null, model: null }, [{ account: 'claude', models: [], error: 'plan_required' }, ACCOUNTS[1]!, ACCOUNTS[2]!]);
+  await drawPicked('claude/sonnet');
+  await screen.findByText(/现在用不了的账号：Claude（Claude Code 没有用订阅登录）。/);
+  expect(screen.queryByText(/没有登录提供这个模型的账号/)).toBeNull();
 });
 
 it('asks for a key only once a model that runs on one is picked', async () => {
@@ -130,4 +156,13 @@ it('names the background service, not its own switch, while the service is off',
   render(<SettingsHost agentdOff><LiveScreen /></SettingsHost>);
   expect(screen.getAllByText('后台服务未运行').length).toBeGreaterThan(0);
   expect(screen.queryByText('请先开启实时桌面协作。')).toBeNull();
+});
+
+it('blames no account while the service that read them is off', async () => {
+  signedIn({ payer: 'claude', model: 'sonnet' }, [ACCOUNTS[0]!, { account: 'chatgpt', models: [], error: 'runtime_unavailable' }, ACCOUNTS[2]!]);
+  const { rerender } = render(<SettingsHost><LiveScreen /></SettingsHost>);
+  await screen.findByText('自动（Claude Sonnet）');
+  rerender(<SettingsHost agentdOff><LiveScreen /></SettingsHost>);
+  expect(screen.getAllByText('后台服务未运行').length).toBeGreaterThan(0);
+  expect(screen.queryByText(/现在用不了的账号/)).toBeNull();
 });

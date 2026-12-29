@@ -10,6 +10,14 @@
     "modelByKey": "{{name}}（API Key）",
     "modelSignedOut": "このモデルを提供するアカウントにログインしていません。「AIエンジン」でログインするか、別のモデルを選んでください。",
     "modelsUnread": "モデル一覧を読み込めないアカウントがあります。ひとまず「自動」を使えます。",
+    "accountOut": {
+      "auth_required": "{{account}}（{{program}} 未ログイン）",
+      "runtime_unavailable": "{{account}}（{{program}} 未インストール）",
+      "plan_required": "{{account}}（{{program}} サブスクリプション未ログイン）",
+      "runtime_protocol_unavailable": "{{account}}（{{program}} 使用不可、要更新）",
+      "status_unavailable": "{{account}}（{{program}} のログイン状態を確認できません）"
+    },
+    "accountsOut": "まだ使えないアカウント：{{list}}。",
     "modelTip": "画面と送信した文章は別途従量課金されます。音声は端末上で文字にします。",
     "modelTipPlan": "画面と送信した文章の利用量は {{account}} のプランに含まれます。音声は端末上で文字にします。",
     "connection": "接続",
