@@ -210,7 +210,7 @@ function TwentyOne({ faces, missing, position, game: latest, read, failure, help
         <Settle view={v} faces={faces} seats={seats} next={v.phase === 'over' ? 'over' : 'shop'} left={settleLeft} count={count} />
       )}
       {final && user && (
-        <FinalSettle sides={v.sides!} faces={faces} seats={seats} winner={game?.winner ?? null} rank={game?.user_place ?? null}
+        <FinalSettle sides={v.sides!} faces={faces} seats={seats} winner={game?.winner ?? null} rank={game?.user_place ?? null} places={game?.places ?? {}}
           busy={busy != null || stale} onLobby={() => void run('lobby', openTable)} onAgain={() => press('again')} />
       )}
       {shelf && v.sides && (

@@ -44,9 +44,9 @@ export function Spin({ seats, firstLabel }: { seats: { key: string; name: string
     <div className={s.spin} data-done={done || undefined}>
       <span className={s.rabbit} aria-hidden="true">
         <img className={s.desk} src={hud('deco_hud_desk')} alt="" draggable={false} />
+        <img className={s.pointer} src={hud('deco_hua_rabbit_point')} style={{ '--angle': `${angle}deg` } as CSSProperties} alt="" draggable={false} />
         <img className={s.figure} src={hud('deco_hud_rabbit')} alt="" draggable={false} />
         <img className={s.hand} src={hud('deco_hud_rabbit_hand')} alt="" draggable={false} />
-        <img className={s.pointer} src={hud('deco_hua_rabbit_point')} style={{ '--angle': `${angle}deg` } as CSSProperties} alt="" draggable={false} />
       </span>
       <ul>
         {seats.map((seat) => (

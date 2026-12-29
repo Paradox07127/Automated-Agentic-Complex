@@ -44,6 +44,7 @@
               "maxItems": 2
             },
             "user_place": { "type": ["integer", "null"] },
+            "places": { "type": "object", "additionalProperties": { "type": "integer" }, "description": "Where each side that is out, or has won, came; by side." },
             "dealer": {
               "enum": [
                 "user",

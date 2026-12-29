@@ -47,7 +47,7 @@ export function CardRoomView({ room, faces, missing, position, backdrops, busy, 
   const landlordWon = room.mode === 'landlord' && room.winner === room.landlord;
   const won = room.mode === 'landlord' && landlordWon === (room.landlord === 0);
   return <div ref={ref} className={h.root} style={backdrops} data-surface-root="cards" data-theme="dark" data-phase={room.phase}>
-    {over ? <FinalResult title={t('ddz.name')} sub={t('ddz.settle')} place={won ? 'first' : 'second'} label={t(landlordWon ? 'ddz.landlordWins' : 'ddz.farmersWin')}
+    {over ? <FinalResult over={<Figures landlordWon={landlordWon} />} title={t('ddz.name')} sub={t('ddz.settle')} place={won ? 'first' : 'second'} label={t(landlordWon ? 'ddz.landlordWins' : 'ddz.farmersWin')}
       result={t(won ? 'final.won' : 'final.lost')} busy={busy} onLobby={() => void run('lobby', openTable)} onAgain={() => room.mode === 'landlord' && deal(room.level)}
       players={names.map((name, i) => ({ key: `${i}`, name, head: heads[i], won: (room.landlord === i) === landlordWon,
         note: <><img className={s.badge} src={hud(`deco_card_game_hud_${room.landlord === i ? '128' : '131'}`)} alt="" draggable={false} />
@@ -115,4 +115,21 @@ function Pick<T extends string | number>({ label, value, options, name, onPick }
     <span id={id}>{label}</span>
     {options.map((o) => <button key={o} type="button" data-region aria-pressed={o === value} onClick={() => onPick(o)}>{name(o)}</button>)}
   </div>;
+}
+
+/** The game's figures beside the result: the winning side cheers, the other slumps. */
+function Figures({ landlordWon }: { landlordWon: boolean }) {
+  const art = (n: string, className: string) => <img className={className} src={hud(`deco_card_game_hud_${n}`)} alt="" draggable={false} />;
+  return (
+    <div className={s.figures} data-winner={landlordWon ? 'landlord' : 'farmers'} aria-hidden="true">
+      {art('194', s.emblem!)}
+      {landlordWon ? <>
+        <span className={s.cheer}>{art('199_2', s.body!)}{art('199_1', s.face!)}{art('199_3', s.star!)}</span>
+        {[0, 1].map((i) => <span key={i} className={s.slump}>{art('201_1', s.body!)}{art('201_2', s.face!)}</span>)}
+      </> : <>
+        {art('197', s.dance!)}
+        {art('214', s.slumped!)}
+      </>}
+    </div>
+  );
 }

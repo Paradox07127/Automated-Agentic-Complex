@@ -90,3 +90,79 @@
   vertical-align: middle;
   filter: brightness(0.35) invert(0.4);
 }
+
+.figures {
+  position: absolute;
+  top: 45%;
+  left: 62%;
+  display: flex;
+  align-items: flex-end;
+  gap: calc(var(--u) * 40);
+  translate: -50% -50%;
+  pointer-events: none;
+}
+
+.figures .emblem {
+  position: absolute;
+  bottom: calc(100% + var(--u) * 40);
+  left: 50%;
+  width: calc(var(--u) * 128);
+  translate: -50% 0;
+}
+
+.cheer,
+.slump {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+
+.cheer {
+  position: relative;
+  animation: cheer 0.6s ease-in-out infinite alternate;
+}
+
+.cheer .body {
+  width: calc(var(--u) * 122);
+}
+
+.cheer .face {
+  position: absolute;
+  top: calc(var(--u) * -10);
+  width: calc(var(--u) * 64);
+}
+
+.cheer .star {
+  position: absolute;
+  top: calc(var(--u) * -30);
+  right: calc(var(--u) * -30);
+  width: calc(var(--u) * 48);
+  animation: twinkle 0.6s ease-in-out infinite alternate;
+}
+
+.slump .body {
+  width: calc(var(--u) * 86);
+}
+
+.slump .face {
+  width: calc(var(--u) * 72);
+  margin-bottom: calc(var(--u) * -18);
+  order: -1;
+}
+
+.dance {
+  width: calc(var(--u) * 320);
+  animation: cheer 0.6s ease-in-out infinite alternate;
+}
+
+.slumped {
+  width: calc(var(--u) * 150);
+}
+
+@keyframes cheer {
+  to { translate: 0 calc(var(--u) * -16); }
+}
+
+@keyframes twinkle {
+  to { scale: 0.6; }
+}

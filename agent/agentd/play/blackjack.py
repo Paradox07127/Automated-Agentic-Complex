@@ -106,7 +106,7 @@ class Game:
         # Round the table from the user's left; the guests sit at her sides.
         self.names = (USER, "guest1", CHARACTER, "guest2")[:2 + extras] if extras else SEATS
         self._seats = {name: _Seat() for name in self.names}
-        self.user_place = None
+        self.places = {}  # where each side that is out, or won, came
         self.dealer = rng.choice(self.names)
         shared = [card(rank, suit) for suit in SUITS for rank in range(1, 14)]
         rng.shuffle(shared)
@@ -223,7 +223,8 @@ class Game:
             "max_hp": MAX_HP,
             "hp_at_stake": _settle_row(self.round)[1],
             "sides": {name: self._side(name) for name in self.names},
-            "user_place": self.user_place,
+            "user_place": self.places.get(USER),
+            "places": dict(self.places),
             "shop": user.visit.view(user.relics) if self.phase == "shop" else None,
             "pending": pending,
             "round_winner": self.round_winner,
@@ -367,8 +368,9 @@ class Game:
         self.summary = True
         self._emit({"type": "round_end", "round": self.round, "winner": self.round_winner, "hp_loss": lost})
         left = [name for name in playing if self._seats[name].hp > 0]
-        if USER in playing and (USER not in left or len(left) == 1):
-            self.user_place = 1 if USER in left else len(left) + 1
+        self.places.update({name: len(left) + 1 for name in playing if name not in left})
+        if len(left) == 1:
+            self.places[left[0]] = 1
         if len(left) <= 1:
             self.phase = "game_over"
             self.winner = left[0] if left else None

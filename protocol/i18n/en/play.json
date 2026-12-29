@@ -273,6 +273,8 @@
     "watch": "You will watch from here…"
   },
   "final": {
+    "ranking": "Ranking",
+    "place": "No. {{n}}",
     "title": "Final results",
     "game": "Witch Numbers Brawl",
     "won": "Won",

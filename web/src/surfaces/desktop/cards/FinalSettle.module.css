@@ -283,3 +283,140 @@
   outline: calc(var(--u) * 3) solid var(--ef-hud-ink);
   outline-offset: calc(var(--u) * 3);
 }
+
+.keys button.ranking {
+  justify-content: center;
+}
+
+.rankingScrim {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  gap: calc(var(--u) * 16);
+  padding: 0 calc(var(--u) * 36) calc(var(--u) * 28);
+  background: color-mix(in srgb, var(--ef-hud-shade) 82%, transparent);
+  backdrop-filter: blur(8px);
+}
+
+.rankingScrim header {
+  display: flex;
+  align-items: center;
+  gap: calc(var(--u) * 16);
+  padding-top: calc(var(--u) * 20);
+  animation: fall 0.5s cubic-bezier(0.33, 0, 0, 1);
+}
+
+.rankingScrim header > img {
+  width: calc(var(--u) * 80);
+}
+
+.rankingScrim h2 {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  font-size: max(var(--ef-fs-title-2), calc(var(--u) * 26));
+}
+
+.rankingScrim h2 small {
+  font-size: max(var(--ef-fs-caption), calc(var(--u) * 14));
+}
+
+.rankingScrim header button {
+  width: max(32px, calc(var(--u) * 48));
+  aspect-ratio: 1;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: none;
+}
+
+.rankingScrim header button img {
+  width: 100%;
+}
+
+.rankingScrim ol {
+  display: flex;
+  flex: 1;
+  justify-content: center;
+  gap: calc(var(--u) * 20);
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.rankingScrim ol > li {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: calc(var(--u) * 10);
+  width: calc(var(--u) * 270);
+  min-height: 0;
+  background: color-mix(in srgb, var(--ef-g-state-ink) 92%, transparent);
+  animation: rise 0.417s cubic-bezier(0.33, 0, 0, 1) both;
+}
+
+.rankingScrim .place {
+  padding: calc(var(--u) * 14);
+  background: var(--ef-g-card-cyan);
+  color: var(--ef-paper-text);
+  font: var(--ef-fw-semibold) max(var(--ef-fs-title-2), calc(var(--u) * 34)) / 1 var(--ef-font-num);
+  text-align: center;
+}
+
+.corner {
+  position: absolute;
+  top: 0;
+  right: 0;
+  width: calc(var(--u) * 40);
+}
+
+.rankingScrim h3 {
+  margin: 0;
+  padding: 0 calc(var(--u) * 12);
+  font-size: max(var(--ef-fs-caption), calc(var(--u) * 15));
+}
+
+.rankingScrim .relics {
+  padding: 0 calc(var(--u) * 12);
+}
+
+.rankingCards {
+  display: flex;
+  flex: 1;
+  flex-wrap: wrap;
+  align-content: flex-start;
+  gap: calc(var(--u) * 4);
+  min-height: 0;
+  overflow-y: auto;
+  padding: 0 calc(var(--u) * 12);
+}
+
+.rankingCards > span {
+  width: calc(var(--u) * 44);
+}
+
+.rankingScrim footer {
+  display: flex;
+  align-items: center;
+  gap: calc(var(--u) * 12);
+  padding: calc(var(--u) * 12);
+  background: color-mix(in srgb, var(--ef-hud-ink) 8%, transparent);
+}
+
+.rankingScrim footer b {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+@keyframes fall {
+  from { translate: 0 -100px; opacity: 0; }
+}
+
+@keyframes rise {
+  from { translate: 0 150px; opacity: 0; }
+}

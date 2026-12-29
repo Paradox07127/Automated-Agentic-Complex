@@ -317,6 +317,14 @@ describe('CardsRoot', () => {
     expect(screen.queryByRole('button', { name: '购买' })).toBeNull();
   });
 
+  it("ranks every side on a sheet over the game's end", async () => {
+    await mount(game({ phase: 'game_over', legal_actions: [], winner: 'user', user_place: 1, places: { user: 1, character: 2 } }));
+    await press('排名详情');
+    const sheet = screen.getByRole('dialog', { name: '排名详情' });
+    expect(sheet.textContent).toContain('第 1 名');
+    expect(sheet.textContent).toContain('第 2 名');
+  });
+
   it('offers 重试 over the last summary, and 离场 in the lobby, while a read has failed', async () => {
     const summary = await mount(game({ phase: 'game_over', legal_actions: [], round_winner: 'user', winner: 'user', settle_left_s: 6.9 }));
     summary.request.mockRejectedValueOnce(new Error('offline'));

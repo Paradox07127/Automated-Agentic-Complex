@@ -79,6 +79,15 @@ class EventTest(unittest.TestCase):
         self.assertIn(('card_gain', 9), [(e['type'], e.get('card', {}).get('rank')) for e in game._events])
 
 
+class PlaceTest(unittest.TestCase):
+    def test_every_side_is_placed_when_the_game_ends(self):
+        game = bj.Game(random.Random(4), 2)
+        snap = play_out(game)
+        self.assertEqual(sorted(snap["places"]), sorted(game.names))
+        self.assertEqual(snap["places"].get(snap["winner"], 1), 1)
+        self.assertEqual(snap["places"][USER], snap["user_place"])
+
+
 class PointsTest(unittest.TestCase):
     def test_a_soft_hand_can_take_a_ten_without_busting(self):
         game = bj.Game(Rigged())

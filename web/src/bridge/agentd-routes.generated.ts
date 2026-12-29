@@ -269,6 +269,7 @@ export interface PlayBlackjackResponse {
     phase: 'play' | 'round_over' | 'shop' | 'game_over';
     guests?: Array<string | null>;
     user_place?: number | null;
+    places?: Record<string, number>;
     dealer: 'user' | 'character' | 'guest1' | 'guest2';
     legal_actions: Array<'hit' | 'stand' | 'advance'>;
     settle_shown_s: number;
