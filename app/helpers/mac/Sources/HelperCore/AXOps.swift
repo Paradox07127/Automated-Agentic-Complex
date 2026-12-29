@@ -9,43 +9,28 @@ enum AXOps {
     private static var inputMethod: [Int32: Bool] = [:]
     private static let focusAncestors = AncestorCache<AXUIElement>()
 
-    /// `ax.focused`: the focused element of `pid`, else of the app that has the system focus; without its selection and
-    /// caret when it may be in a password control.
-    static func focused(_ params: [String: Any]) throws(Outcome) -> Outcome {
+    /// `ax.focused`: the focused element of the app that has the system focus; without its caret when it may be in a
+    /// password control.
+    static func focused(_: [String: Any]) throws(Outcome) -> Outcome {
         guard AX.trusted else { throw AX.denied }
-        let reader: AXReader
-        var element: AXUIElement?
-        var answer: [String: Any] = ["focus": NSNull()]
-        if let asked = JSON.int(params["pid"]) {
-            guard let pid = AX.livePid(asked) else { return .success(answer) }
-            reader = try AXReader(asking: pid, limit: AX.probe)
-            element = reader.focus()
-        } else {
-            // The system-wide element answers which app has the focus; its element then belongs to that app.
-            let system = AXReader(pid: 0, limit: AX.probe)
-            answer["app_pid"] = JSON.optional(system.element(AX.systemWide, kAXFocusedApplicationAttribute).flatMap(AX.pid).map { Int($0) })
-            element = system.element(AX.systemWide, kAXFocusedUIElementAttribute)
-            guard let owner = element.flatMap(AX.pid) else { return system.answer(answer) }
-            reader = try AXReader(asking: owner, limit: AX.probe)
-        }
-        guard let element else { return reader.answer(answer) }
+        // The system-wide element answers which app has the focus; its element then belongs to that app.
+        let system = AXReader(pid: 0, limit: AX.probe)
+        let app = system.element(AX.systemWide, kAXFocusedApplicationAttribute).flatMap(AX.pid).map { Int($0) }
+        var answer: [String: Any] = ["focus": NSNull(), "app_pid": JSON.optional(app)]
+        guard let element = system.element(AX.systemWide, kAXFocusedUIElementAttribute), let owner = AX.pid(element) else { return system.answer(answer) }
+        let reader = try AXReader(asking: owner, limit: AX.probe)
         let (id, more) = reader.identity(element, [kAXPositionAttribute, kAXSizeAttribute])
         guard let frame = AXReader.rect(more[0], more[1]) else { return reader.answer(answer) }
-        let editable = AXRules.isEditable(role: id.role, subrole: id.subrole), check = flag(params, "check_selection")
+        let editable = AXRules.isEditable(role: id.role, subrole: id.subrole)
         // Range metadata only, never the selected text.
-        let range = (editable || check) && !secureOrUnder(element, id, reader, known: focusAncestors)
+        let range = editable && !secureOrUnder(element, id, reader, known: focusAncestors)
             ? reader.range(element, kAXSelectedTextRangeAttribute).flatMap { $0.location >= 0 && $0.location != NSNotFound && $0.length >= 0 ? $0 : nil } : nil
-        let caret = editable ? range.flatMap { caretBounds(element, field: frame, at: $0.location, reader: reader) } : nil
-        var focus: [String: Any] = [
+        let caret = range.flatMap { caretBounds(element, field: frame, at: $0.location, reader: reader) }
+        answer["focus"] = [
             "pid": Int(reader.pid), "role": JSON.optional(id.role), "subrole": JSON.optional(id.subrole),
             "frame": rectJSON(frame), "caret": caret.map(rectJSON) ?? NSNull(), "editable": editable,
             "element_key": String(CFHash(element)),
-        ]
-        if check, let range {
-            focus["selection_empty"] = range.length == 0
-            if range.length == 0 { focus["caret_offset"] = range.location }
-        }
-        answer["focus"] = focus
+        ] as [String: Any]
         return reader.answer(answer)
     }
 

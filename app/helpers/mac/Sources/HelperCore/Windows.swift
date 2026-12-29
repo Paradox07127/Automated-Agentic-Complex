@@ -159,13 +159,12 @@ enum Windows {
         return .success(["moved": after.map { abs($0.minX - destination) <= 1 } ?? false])
     }
 
-    /// The front-most visible window under `point` (CG global points); fully transparent windows are not under it.
+    /// The front-most visible ordinary window under `point` (CG global points); fully transparent windows are not under it.
     static func atPoint(_ params: [String: Any]) -> Outcome {
         let p = pointParam(params["point"]), excluded = pidsParam(params["exclude_pids"])
-        let layer0 = flag(params, "layer0_only"), titles = flag(params, "include_titles")
-        let found = onScreen(titles: titles).first { w in
-            !excluded.contains(w.pid) && w.alpha > 0 && (!layer0 || w.layer == 0) && w.bounds.contains(p)
+        let found = onScreen(titles: true).first { w in
+            !excluded.contains(w.pid) && w.alpha > 0 && w.layer == 0 && w.bounds.contains(p)
         }
-        return .success(["window": JSON.optional(found.map { json($0, titles: titles, ids: BundleIds()) })])
+        return .success(["window": JSON.optional(found.map { json($0, titles: true, ids: BundleIds()) })])
     }
 }

@@ -149,24 +149,22 @@ def render_cpp(spec):
            '// ops.json "protocol", and its "max_line_bytes", the newline included.',
            f"constexpr int64_t protocol_version = {spec['protocol']};",
            f"constexpr size_t max_line_bytes = {spec['max_line_bytes']};", "",
-           "enum class Platforms { both, mac, windows };", "",
            "struct Op {",
-           "    Op(const char* op_name, Platforms where, const char* shape, std::vector<const char*> exactly_one = {})",
-           "        : name(op_name), platforms(where), one_of(std::move(exactly_one)) { json::parse(shape, params); }",
-           "    const char* name;", "    Platforms platforms;", "    json::Value params;",
+           "    Op(const char* op_name, const char* shape, std::vector<const char*> exactly_one = {})",
+           "        : name(op_name), one_of(std::move(exactly_one)) { json::parse(shape, params); }",
+           "    const char* name;", "    json::Value params;",
            "    std::vector<const char*> one_of;", "};", "",
-           "struct Event {", "    const char* name;", "    Platforms platforms;", "    const char* op;", "};", "",
-           '// ops.json "ops" in its order: name, the platforms whose hello.ops list it, its "params" with the types in their places,',
-           '// and its "params_one_of".',
+           "struct Event {", "    const char* name;", "    const char* op;", "};", "",
+           '// ops.json "ops" in its order: name, its "params" with the types in their places, and its "params_one_of".',
            "inline const std::vector<Op>& ops() {", "    static const std::vector<Op> table = {"]
-    for name, platforms, params, one_of, _ in spec["ops"]:
-        out.append(f'        {{"{name}", Platforms::{platforms}, R"({params_text(params, spec["types"])})"'
+    for name, _, params, one_of, _ in spec["ops"]:
+        out.append(f'        {{"{name}", R"({params_text(params, spec["types"])})"'
                    f'{", {" + quoted(one_of) + "}" if one_of else ""}}},')
     out += ["    };", "    return table;", "}", "",
-            '// ops.json "events" in its order: name, the platforms that send it, the op whose success or run turns it on.',
+            '// ops.json "events" in its order: name, the op whose success or run turns it on.',
             "inline const std::vector<Event>& events() {", "    static const std::vector<Event> table = {"]
-    for name, platforms, op in spec["events"]:
-        out.append(f'        {{"{name}", Platforms::{platforms}, "{op}"}},')
+    for name, _, op in spec["events"]:
+        out.append(f'        {{"{name}", "{op}"}},')
     out += ["    };", "    return table;", "}", "",
             '// ops.json "secure_keywords" substrings: a control whose class name, or a typed-in one whose Name or HelpText,',
             "// holds one anywhere is a password control.",

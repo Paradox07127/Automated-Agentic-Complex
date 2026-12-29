@@ -567,7 +567,7 @@ json::Value caret(IUIAutomationElement* element, const Info& info, Reads& reads)
 }
 
 struct Asked {
-    bool length = false, selected = false, value = false;
+    bool selected = false, value = false;
 };
 
 // A password control, or what is under one, gives its roles, window title and key only.
@@ -584,7 +584,7 @@ json::Value element_json(IUIAutomation* automation, IUIAutomationElement* elemen
     v.set("label", i.secure || label.empty() ? json::null() : json::str(label));
     bool cut = false;
     json::Value read = json::null();
-    if (asked.length && (i.type != UIA_DocumentControlTypeId || page_clear(automation, element, i, reads))) {
+    if (i.type != UIA_DocumentControlTypeId || page_clear(automation, element, i, reads)) {
         read = value_text(element, i, kMaxTextUnits, reads, &cut);
     }
     bool counted = read.type == json::Type::Str && !cut;
@@ -709,7 +709,7 @@ void click_action(POINT p, bool context_menu) {
             if (i.pid) pid = i.pid;
             json::Value key = element_key(hit.Get());
             control = std::to_string(pid) + ":" + (key.type == json::Type::Str ? key.s : std::string());
-            target = element_json(automation, hit.Get(), window, {true}, reads);
+            target = element_json(automation, hit.Get(), window, {}, reads);
         }
         if (!context_menu) {
             if (control == g_last_click && at - g_last_click_at < kClickRepeatMs) return;
@@ -728,7 +728,7 @@ void key_action(DWORD pid, const char* kind, std::string keys) {
         if (!skipped(pid)) {
             Reads reads{pid};
             ComPtr<IUIAutomationElement> element = focused(automation, pid, reads);
-            if (element) target = element_json(automation, element.Get(), front_window(pid), {true}, reads);
+            if (element) target = element_json(automation, element.Get(), front_window(pid), {}, reads);
         }
         send_action(kind, pid, std::move(target), &keys, era);
     });
@@ -757,7 +757,7 @@ json::Value watch_element(IUIAutomation* automation, const Watch& watch) {
     Reads reads{watch.pid};
     ComPtr<IUIAutomationElement> element = focused(automation, watch.pid, reads);
     if (!element) return json::null();
-    return element_json(automation, element.Get(), front_window(watch.pid), {true, watch.selected, watch.value}, reads);
+    return element_json(automation, element.Get(), front_window(watch.pid), {watch.selected, watch.value}, reads);
 }
 
 // Windows has no document path.
@@ -924,29 +924,15 @@ namespace {
 
 // ---- ax.focused, ax.selected_text
 
-// caret_offset is in UTF-16 units; the text before it is read and dropped.
-void check_selection(IUIAutomationElement* element, Reads& reads, json::Value& focus) {
-    ComPtr<IUIAutomationTextPattern> pattern = text_pattern(element, reads);
-    int count = 0, order = 0;
-    ComPtr<IUIAutomationTextRange> first = first_selection(pattern.Get(), reads, count);
-    if (first && count == 1 &&
-        reads.ok(first->CompareEndpoints(TextPatternRangeEndpoint_Start, first.Get(), TextPatternRangeEndpoint_End,
-                                         &order))) {
-        focus.set("selection_empty", json::boolean(order == 0));
-        int offset = order == 0 ? prefix_units(pattern.Get(), first.Get(), reads) : -1;
-        if (offset >= 0) focus.set("caret_offset", json::integer(offset));
-    }
-}
-
-Outcome focused_read(IUIAutomation* automation, DWORD pid, bool check) {
-    Reads reads{pid};
-    ComPtr<IUIAutomationElement> element = focused(automation, pid, reads);
+Outcome focused_read(IUIAutomation* automation) {
+    Reads reads;
+    ComPtr<IUIAutomationElement> element = focused(automation, 0, reads);
     Info i = info(element.Get());
-    if (element && !pid && skipped(i.pid)) return timeout();
+    if (element && skipped(i.pid)) return timeout();
     reads.pid = i.pid;
     json::Value focus = json::null();
     if (element && i.has_bounds && i.pid) {
-        // No caret or selection of a password control's inner text field.
+        // No caret of a password control's inner text field.
         i.secure = secure_or_under(automation, element.Get(), i, reads);
         bool can_edit = editable(i);
         focus = json::object({
@@ -958,9 +944,6 @@ Outcome focused_read(IUIAutomation* automation, DWORD pid, bool check) {
             {"editable", json::boolean(can_edit)},
             {"element_key", element_key(element.Get())},
         });
-        if (check && !reads.timed_out && page_clear(automation, element.Get(), i, reads)) {
-            check_selection(element.Get(), reads, focus);
-        }
     }
     if (reads.timed_out) return timeout();
     return success(json::object({{"focus", std::move(focus)}}));
@@ -981,18 +964,11 @@ Outcome selected_read(IUIAutomation* automation, DWORD pid) {
 }  // namespace
 }  // namespace uia
 
-Outcome ax_focused(const json::Value& params) {
-    const json::Value* asked = params.get("pid");
-    DWORD pid = asked ? uia::live_pid(*asked) : 0;
-    if (asked && !pid) return success(json::object({{"focus", json::null()}}));
-    if (pid && uia::skipped(pid)) return uia::timeout();
+Outcome ax_focused(const json::Value&) {
     // UIA asks the foreground window's thread for the focus.
     HWND front = GetForegroundWindow();
     if (front && !uia::answers(front)) return uia::timeout();
-    const bool check = win32::flag(params, "check_selection");
-    return uia::on_uia(uia::kProbeMs, pid, [pid, check](IUIAutomation* automation) {
-        return uia::focused_read(automation, pid, check);
-    }, uia::On::focus);
+    return uia::on_uia(uia::kProbeMs, 0, uia::focused_read, uia::On::focus);
 }
 
 Outcome ax_selected_text(const json::Value& params) {

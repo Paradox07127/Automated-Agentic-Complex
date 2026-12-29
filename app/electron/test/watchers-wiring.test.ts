@@ -71,7 +71,7 @@ test('the front window is read for the timeline only with screen text on; what i
       mock.timers.enable({ apis: ['Date'], now: Date.now() });
       const helper = { request: async (op: string): Promise<FakeAnswer> => {
         if (op === 'ax.window_tree') trees += 1;
-        return op === 'ax.window_tree' ? ok({ matched: true, tree_id: `t${trees}`, mode: 'full', text: 'window', lines: 1, truncated: false, secure: false })
+        return op === 'ax.window_tree' ? ok({ matched: true, text: 'window', truncated: false, secure: false })
           : ok({ watching: true, front: null });
       } };
       const recorders = shellRecorders({

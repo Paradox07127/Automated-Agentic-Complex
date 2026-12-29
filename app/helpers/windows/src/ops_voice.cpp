@@ -147,13 +147,12 @@ std::wstring model_dir() {
 }
 
 // agentd checks size and sha256 before a file gets its name.
-bool file_exists(const std::wstring& path) { return GetFileAttributesW(path.c_str()) != INVALID_FILE_ATTRIBUTES; }
-
-bool model_present(const std::wstring& dir) {
+uint64_t missing_bytes(const std::wstring& dir) {
+    uint64_t missing = 0;
     for (const ModelFile& file : kModel) {
-        if (!file_exists(dir + L"\\" + file.name)) return false;
+        if (GetFileAttributesW((dir + L"\\" + file.name).c_str()) == INVALID_FILE_ATTRIBUTES) missing += file.size;
     }
-    return true;
+    return missing;
 }
 
 class Sha256 {
@@ -464,7 +463,6 @@ struct Session {
     std::vector<float> audio;  // with transcribe: the samples recorded since the VAD was last given them
     double squares = 0;        // since the last mic.level
     size_t squared = 0;
-    bool answered = false;  // guarded by g_mic_lock
 };
 
 std::mutex g_mic_lock;
@@ -1007,10 +1005,7 @@ void ptt_answered() {
 Outcome speech_model(const json::Value& params) {
     std::wstring dir = model_dir();
     if (dir.empty()) return failure("internal", "there is no local application data directory for the model");
-    uint64_t missing = 0;
-    for (const ModelFile& file : kModel) {
-        if (!file_exists(dir + L"\\" + file.name)) missing += file.size;
-    }
+    const uint64_t missing = missing_bytes(dir);
     bool covered = !match_locale(params.get("locale")->s).empty();
     return success(json::object({
         {"state", json::str(!covered ? "unsupported" : missing ? "missing" : "ready")},
@@ -1039,7 +1034,7 @@ Outcome mic_start(const json::Value& params) {
         if (!api) return failure("asr_unavailable", "the sherpa-onnx DLLs beside ac-helper.exe are missing or do not load");
         dir = model_dir();
         if (dir.empty()) return failure("asr_unavailable", "there is no local application data directory for the model");
-        if (!model_present(dir)) return failure("model_missing", "the model is not downloaded");
+        if (missing_bytes(dir)) return failure("model_missing", "the model is not downloaded");
     }
     s->request = this_request();
     {
@@ -1089,10 +1084,7 @@ Outcome mic_start(const json::Value& params) {
     // Under the session lock, right after the answer.
     out.answered = [s] {
         std::lock_guard<std::mutex> hold(g_mic_lock);
-        if (g_current == s) {
-            s->answered = true;
-            s->live = true;
-        }
+        if (g_current == s) s->live = true;
     };
     return out;
 }
@@ -1156,7 +1148,7 @@ Outcome mic_stop(const json::Value& params) {
     std::shared_ptr<Session> s;
     {
         std::lock_guard<std::mutex> hold(g_mic_lock);
-        if (!g_current || g_current->id != id || !g_current->answered) {
+        if (!g_current || g_current->id != id || !g_current->live) {
             return failure("not_recording", "no session with that id is recording");
         }
         s = std::move(g_current);

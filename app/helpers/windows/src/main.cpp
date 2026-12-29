@@ -80,7 +80,7 @@ void hello(int64_t id, const json::Value& params) {
     }
     json::Value ops = json::array();
     for (const OpSpec& op : c12_generated::ops()) {
-        if (is_session_op(op.name) || (on_windows(op) && find_handler(op.name))) ops.push(json::str(op.name));
+        if (is_session_op(op.name) || find_handler(op.name)) ops.push(json::str(op.name));
     }
     json::Value result = json::object({
         {"protocol", json::integer(c12_generated::protocol_version)},
@@ -90,7 +90,7 @@ void hello(int64_t id, const json::Value& params) {
     });
     json::Value events = json::array();
     for (const c12_generated::Event& event : c12_generated::events()) {
-        if (on_windows(event) && find_handler(event.op)) events.push(json::str(event.name));
+        if (find_handler(event.op)) events.push(json::str(event.name));
     }
     result.set("events", std::move(events));
     g_ready = true;
@@ -191,9 +191,8 @@ void dispatch(int64_t id, const std::string& name, const json::Value* params) {
     if (name == "hello") return hello(id, *params);
     if (name == "cancel") return cancel(id, params->get("target")->i);
     if (name == "shutdown") shutdown(id);
-    if (!on_windows(*op)) return answer(id, failure("unsupported", name + " is macOS only"));
     Handler handler = find_handler(name);
-    if (!handler) return answer(id, failure("unsupported", name + " is not implemented in the Windows helper yet"));
+    if (!handler) return answer(id, failure("unsupported", name + " is not implemented in the Windows helper"));
     g_running[id] = std::make_shared<Request>();
     try {
         std::thread(run, id, op->name, handler, *params, commits_itself(name)).detach();

@@ -56,7 +56,8 @@ constexpr ULONGLONG kAncestorKeepMs = 2000;
 // The most UTF-16 units one value or selection read takes.
 constexpr int kMaxTextUnits = 1 << 18;
 
-// Work that starts after limit_ms still runs, so it may only touch what it owns; pid (not 0) gets the back-off.
+// Work still running after limit_ms finishes on its thread (work not yet started is dropped), so it may only touch what it
+// owns; pid (not 0) gets the back-off.
 enum class On { windows, focus };  // which of the two threads
 bool call(DWORD limit_ms, DWORD pid, std::function<void(IUIAutomation*)> work, On on = On::windows);
 bool available();
@@ -187,12 +188,6 @@ inline std::string first_scalars(const std::string& text, size_t n) {
 // A read-only Document of one of these FrameworkIds is a web page (or a PDF in one).
 inline const wchar_t* const kPageFrameworks[] = {L"Chrome", L"Gecko"};
 
-// A control one types in, as AXRules.isEditable on macOS.
-inline bool typed_in(CONTROLTYPEID type, bool page) {
-    return type == UIA_EditControlTypeId || type == UIA_ComboBoxControlTypeId ||
-           (type == UIA_DocumentControlTypeId && !page);
-}
-
 // No ASCII letter or digit right before or after it, as AXRules.holds on macOS.
 inline bool holds_word(const std::wstring& text, const wchar_t* word) {
     auto wordy = [&](size_t at) {
@@ -206,7 +201,7 @@ inline bool holds_word(const std::wstring& text, const wchar_t* word) {
     return false;
 }
 
-// As AXRules.isSecure on macOS; field: typed_in.
+// As AXRules.isSecure on macOS; field: a control one types in.
 inline bool secure(bool password, bool field, const std::wstring& class_name, const std::wstring& name,
                    const std::wstring& help) {
     if (password) return true;
@@ -313,8 +308,11 @@ inline Info info(IUIAutomationElement* element) {
     i.editable_value = cached_bool(element, UIA_IsValuePatternAvailablePropertyId) == true && !fixed;
     i.modal = cached_bool(element, UIA_WindowIsModalPropertyId) == true;
     const bool page = fixed && (framework == kPageFrameworks[0] || framework == kPageFrameworks[1]);
+    // As AXRules.isEditable on macOS.
+    const bool field = i.type == UIA_EditControlTypeId || i.type == UIA_ComboBoxControlTypeId ||
+                       (i.type == UIA_DocumentControlTypeId && !page);
     // A property secure() reads that did not come back counts as sensitive.
-    const bool named = secure(i.password, typed_in(i.type, page), i.class_name, i.name, i.help);
+    const bool named = secure(i.password, field, i.class_name, i.name, i.help);
     i.secure = !all_read || named;
     i.unread = !all_read && !named;
     // A contenteditable without a role is a Chromium Group whose text, not a value, takes the typing.
@@ -354,10 +352,6 @@ inline json::Value subrole(const Info& info) {
 }
 
 inline json::Value frame(const Info& info) { return info.has_bounds ? win32::rect(info.bounds) : json::null(); }
-
-inline bool intersects(const RECT& a, const RECT& b) {
-    return a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
-}
 
 // The opaque element_key: the RuntimeId's parts in hex. Takes id.
 inline std::string runtime_key(SAFEARRAY* id) {

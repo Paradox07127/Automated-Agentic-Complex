@@ -20,6 +20,7 @@
 #include <map>
 #include <memory>
 #include <optional>
+#include <set>
 #include <string>
 #include <vector>
 
@@ -363,6 +364,21 @@ inline std::vector<Window> screen_windows() {
         return TRUE;
     }, reinterpret_cast<LPARAM>(&found));
     return found;
+}
+
+// The front-most window under params' point that shows and is of none of its exclude_pids.
+inline std::optional<Window> window_at(const json::Value& params, bool layer0) {
+    const json::Value& point = *params.get("point");
+    const double x = point.get("x")->n, y = point.get("y")->n;
+    std::set<int64_t> excluded;
+    if (const json::Value* pids = params.get("exclude_pids")) {
+        for (const json::Value& pid : pids->values) excluded.insert(pid.i);
+    }
+    for (const Window& w : screen_windows()) {
+        if (excluded.count(w.pid) || (layer0 && w.layer != 0) || w.alpha <= 0) continue;
+        if (x >= w.bounds.left && x < w.bounds.right && y >= w.bounds.top && y < w.bounds.bottom) return w;
+    }
+    return std::nullopt;
 }
 
 struct Process {

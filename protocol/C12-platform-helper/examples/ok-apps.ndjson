@@ -1,8 +1,8 @@
 {"v":1,"id":1,"op":"hello","params":{"protocol":1,"client":"electron","client_version":"0.1.0"}}
 {"v":1,"id":1,"ok":true,"result":{"protocol":1,"platform":"macos","pid":4242,"ops":["hello","cancel","shutdown","screens.list","windows.list","windows.at_point","workspace.watch","attention.sample","presence.watch","browser.front_tab","input.modifiers","input.watch","ax.focused","ax.dialog_buttons","ax.overlays","ax.hit_chain","ax.window_text","ax.selected_text","ax.video_rect","ax.watch","capture.window","ocr.recognize","mic.start","mic.stop","ptt.register","ptt.unregister","control.observe","control.act","control.listen","control.respond","permissions.status","permissions.request","clipboard.read","apps.running","apps.activate","system.usage"],"events":["workspace.changed","presence.edge","input.activity","ax.notification","mic.level","speech.partial","ptt.down","ptt.up","control.request"]}}
 {"v":1,"id":2,"op":"clipboard.read","params":{}}
-{"v":1,"id":2,"ok":true,"result":{"items":[{"types":["public.file-url","public.utf8-plain-text"],"file":"/Users/me/Desktop/plan.pdf"},{"types":["public.utf8-plain-text"],"text":"hello"}]}}
-{"v":1,"id":3,"op":"clipboard.read","params":{"first_only":true}}
+{"v":1,"id":2,"ok":true,"result":{"items":[{"types":["public.utf8-plain-text"],"text":"hello"}]}}
+{"v":1,"id":3,"op":"clipboard.read","params":{}}
 {"v":1,"id":3,"ok":true,"result":{"items":[]}}
 {"v":1,"id":4,"op":"apps.running","params":{"regular_only":true}}
 {"v":1,"id":4,"ok":true,"result":{"apps":[{"pid":611,"name":"Safari","app_id":"com.apple.Safari","path":"/Applications/Safari.app","launched_at":1763520000.0,"regular":true},{"pid":702,"name":"TextEdit","app_id":"com.apple.TextEdit","path":"/System/Applications/TextEdit.app","launched_at":null,"regular":true}]}}

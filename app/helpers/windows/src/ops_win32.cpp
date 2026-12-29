@@ -221,23 +221,9 @@ Outcome windows_nudge(const json::Value& params) {
 }
 
 Outcome windows_at_point(const json::Value& params) {
-    const json::Value& point = *params.get("point");
-    double x = point.get("x")->n, y = point.get("y")->n;
-    std::set<int64_t> excluded;
-    if (const json::Value* pids = params.get("exclude_pids")) {
-        for (const json::Value& pid : pids->values) excluded.insert(pid.i);
-    }
-    bool layer0 = flag(params, "layer0_only");
     Apps apps;
-    json::Value window = json::null();
-    for (const Window& w : screen_windows()) {
-        if (excluded.count(w.pid) || (layer0 && w.layer != 0) || w.alpha <= 0) continue;
-        if (x >= w.bounds.left && x < w.bounds.right && y >= w.bounds.top && y < w.bounds.bottom) {
-            window = window_json(w, flag(params, "include_titles"), apps);
-            break;
-        }
-    }
-    return success(json::object({{"window", std::move(window)}}));
+    const std::optional<Window> found = window_at(params, true);
+    return success(json::object({{"window", found ? window_json(*found, true, apps) : json::null()}}));
 }
 
 std::string format_name(UINT format) {
@@ -278,8 +264,8 @@ std::string clipboard_wide(UINT format) {
     return text;
 }
 
-// As on macOS an item is its file, else its URL, else its text.
-Outcome clipboard_read(const json::Value& params) {
+// As on macOS the text of a file or a URL is left out.
+Outcome clipboard_read(const json::Value&) {
     bool open = false;
     for (int attempt = 0; attempt < 10 && !(open = OpenClipboard(nullptr) != 0); ++attempt) Sleep(20);
     if (!open) return failure("internal", "another program holds the clipboard open", true);
@@ -289,24 +275,14 @@ Outcome clipboard_read(const json::Value& params) {
         for (UINT format = EnumClipboardFormats(0); format; format = EnumClipboardFormats(format)) {
             types.push(json::str(format_name(format)));
         }
-        HDROP drop = IsClipboardFormatAvailable(CF_HDROP) ? static_cast<HDROP>(GetClipboardData(CF_HDROP)) : nullptr;
-        UINT files = drop ? DragQueryFileW(drop, 0xFFFFFFFF, nullptr, 0) : 0;
-        if (files > 1 && flag(params, "first_only")) files = 1;
-        for (UINT index = 0; index < files; ++index) {
-            UINT length = DragQueryFileW(drop, index, nullptr, 0);
-            std::wstring path(length + 1, L'\0');
-            json::Value item = json::object({{"types", types}});
-            if (length && DragQueryFileW(drop, index, path.data(), length + 1) == length) {
-                item.set("file", json::str(utf8(path.data(), length)));
-            }
-            items.push(std::move(item));
-        }
-        if (!files && !types.values.empty()) {
+        if (!types.values.empty()) {
             json::Value item = json::object({{"types", std::move(types)}});
-            std::string url = clipboard_wide(RegisterClipboardFormatW(L"UniformResourceLocatorW"));
-            std::string text = url.empty() ? clipboard_wide(CF_UNICODETEXT) : std::string();
-            if (!url.empty()) item.set("url", json::str(std::move(url)));
-            else if (!text.empty()) item.set("text", json::str(std::move(text)));
+            HDROP drop = IsClipboardFormatAvailable(CF_HDROP) ? static_cast<HDROP>(GetClipboardData(CF_HDROP)) : nullptr;
+            if (!(drop && DragQueryFileW(drop, 0xFFFFFFFF, nullptr, 0)) &&
+                clipboard_wide(RegisterClipboardFormatW(L"UniformResourceLocatorW")).empty()) {
+                std::string text = clipboard_wide(CF_UNICODETEXT);
+                if (!text.empty()) item.set("text", json::str(std::move(text)));
+            }
             items.push(std::move(item));
         }
     }

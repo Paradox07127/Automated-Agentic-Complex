@@ -329,71 +329,33 @@ Outcome text_read(IUIAutomation* automation, const TextParams& p, const Request&
 
 // ---- ax.window_tree
 
-constexpr size_t kTreeLines = limits::ax_window_tree_max_lines, kTreeScalars = limits::ax_window_tree_max_scalars,
-                 kKeptTrees = 8;
+constexpr size_t kTreeLines = limits::ax_window_tree_max_lines, kTreeScalars = limits::ax_window_tree_max_scalars;
 
-struct TreeVersion {
-    std::string id, window;
-    std::vector<tree::Line> lines;
-};
-
-// UIA thread only, oldest first.
-std::deque<TreeVersion> g_trees;
-int g_tree_ids = 0;
-
-json::Value tree_result(bool matched, std::string id, const char* mode, std::string text, size_t lines,
-                        bool truncated, bool secure) {
+json::Value tree_result(bool matched, std::string text, bool truncated, bool secure) {
     return json::object({
         {"matched", json::boolean(matched)},
-        {"tree_id", json::str(std::move(id))},
-        {"mode", json::str(mode)},
         {"text", json::str(std::move(text))},
-        {"lines", json::integer(static_cast<int64_t>(lines))},
         {"truncated", json::boolean(truncated)},
         {"secure", json::boolean(secure)},
     });
 }
 
-// No diff of a truncated walk: its unread lines would show as removed.
-Outcome tree_answer(tree::Walked walked, bool secure, const std::string& window,
-                    const std::optional<std::string>& previous) {
-    std::string id = "t-" + std::to_string(++g_tree_ids);
-    std::optional<std::vector<tree::Line>> old;
-    for (const TreeVersion& version : g_trees) {
-        if (previous && version.id == *previous && version.window == window) old = version.lines;
-    }
-    std::vector<std::string> text;
-    const char* mode = "full";
-    if (old && !walked.truncated) {
-        text = tree::diff(*old, walked.lines);
-        mode = text.empty() ? "no_change" : "diff";
-    } else {
-        for (const tree::Line& line : walked.lines) text.push_back(line.text());
-    }
-    std::string joined;
-    for (const std::string& line : text) joined += (joined.empty() ? "" : "\n") + line;
-    size_t count = walked.lines.size();
-    g_trees.push_back({id, window, std::move(walked.lines)});
-    if (g_trees.size() > kKeptTrees) g_trees.pop_front();
-    return success(tree_result(true, std::move(id), mode, std::move(joined), count, walked.truncated, secure));
-}
-
 struct TreeParams {
     DWORD pid = 0;
     std::optional<RECT> bounds;
-    std::optional<std::string> previous;
 };
 
 Outcome tree_read(IUIAutomation* automation, const TreeParams& p, const Request& request) {
     HWND hwnd = p.bounds ? matching_window(p.pid, *p.bounds) : uia::front_window(p.pid);
-    if (!hwnd) return success(tree_result(false, "t-" + std::to_string(++g_tree_ids), "full", "", 0, false, false));
+    if (!hwnd) return success(tree_result(false, "", false, false));
     tree::Read read;
     Outcome walked = tree::walk(automation, hwnd, p.pid, win32::frame_rect(hwnd), true, false, request, read);
     if (!walked.ok) return walked.code == "window_gone" ? unavailable() : walked;
     tree::Walked lines = tree::outline(read.items, tree::Text(), kTreeLines, kTreeScalars, {read.focused});
     lines.truncated = lines.truncated || read.skipped || shows_unread(read.items, lines, read.unread);
-    std::string window = std::to_string(p.pid) + ":" + std::to_string(reinterpret_cast<uintptr_t>(hwnd));
-    return tree_answer(std::move(lines), read.items.secure, window, p.previous);
+    std::string text;
+    for (const tree::Line& line : lines.lines) text += (text.empty() ? "" : "\n") + line.text();
+    return success(tree_result(true, std::move(text), lines.truncated, read.items.secure));
 }
 
 // ---- browser.front_tab
@@ -561,26 +523,13 @@ Outcome ax_overlays(const json::Value&) {
 }
 
 Outcome ax_hit_chain(const json::Value& params) {
+    const std::optional<win32::Window> w = win32::window_at(params, false);
+    if (!w) return success(json::object({{"pid", json::null()}, {"chain", json::array()}}));
+    if (uia::skipped(w->pid)) return uia::timeout();
     const json::Value& point = *params.get("point");
-    double x = point.get("x")->n, y = point.get("y")->n;
-    std::set<int64_t> excluded;
-    if (const json::Value* pids = params.get("exclude_pids")) {
-        for (const json::Value& pid : pids->values) excluded.insert(pid.i);
-    }
-    for (const win32::Window& w : win32::screen_windows()) {
-        if (excluded.count(w.pid) || w.alpha <= 0 || x < w.bounds.left || x >= w.bounds.right || y < w.bounds.top ||
-            y >= w.bounds.bottom) {
-            continue;
-        }
-        if (uia::skipped(w.pid)) return uia::timeout();
-        HWND hwnd = w.hwnd;
-        DWORD pid = w.pid;
-        POINT p{std::lround(x), std::lround(y)};
-        return uia::on_uia(uia::kProbeMs, pid, [hwnd, pid, p](IUIAutomation* automation) {
-            return hit_read(automation, hwnd, pid, p);
-        });
-    }
-    return success(json::object({{"pid", json::null()}, {"chain", json::array()}}));
+    return uia::on_uia(uia::kProbeMs, w->pid,
+                       [hwnd = w->hwnd, pid = w->pid, p = POINT{std::lround(point.get("x")->n), std::lround(point.get("y")->n)}](
+                           IUIAutomation* automation) { return hit_read(automation, hwnd, pid, p); });
 }
 
 Outcome ax_window_text(const json::Value& params) {
@@ -601,7 +550,6 @@ Outcome ax_window_tree(const json::Value& params) {
     if (!p.pid) return uia::gone();
     if (uia::skipped(p.pid)) return uia::timeout();
     if (const json::Value* bounds = params.get("window_bounds")) p.bounds = rect_param(*bounds);
-    if (const json::Value* previous = params.get("previous")) p.previous = previous->s;
     std::shared_ptr<Request> request = this_request();
     return uia::on_uia(uia::kTreeMs, p.pid,
                        [p, request](IUIAutomation* automation) { return tree_read(automation, p, *request); });

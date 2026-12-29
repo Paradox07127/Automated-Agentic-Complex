@@ -126,9 +126,7 @@
         "frame": {"$ref": "#/types/rect"},
         "caret": {"$ref": "#/types/rect", "type": ["object", "null"]},
         "editable": {"type": "boolean"},
-        "element_key": {"type": ["string", "null"]},
-        "selection_empty": {"type": "boolean"},
-        "caret_offset": {"type": "integer", "minimum": 0}
+        "element_key": {"type": ["string", "null"]}
       },
       "required": ["pid", "role", "subrole", "frame", "caret", "editable"]
     },
@@ -298,8 +296,6 @@
       "type": "object",
       "properties": {
         "types": {"type": "array", "items": {"type": "string"}},
-        "file": {"type": "string"},
-        "url": {"type": "string"},
         "text": {"type": "string"}
       },
       "required": ["types"]
@@ -430,9 +426,7 @@
         "type": "object",
         "properties": {
           "point": {"$ref": "#/types/point"},
-          "exclude_pids": {"type": "array", "items": {"type": "integer", "minimum": 1}},
-          "layer0_only": {"type": "boolean"},
-          "include_titles": {"type": "boolean"}
+          "exclude_pids": {"type": "array", "items": {"type": "integer", "minimum": 1}}
         },
         "required": ["point"]
       },
@@ -581,7 +575,7 @@
     "ax.focused": {
       "platforms": ["macos", "windows"],
       "timeout_ms": 1000,
-      "params": {"type": "object", "properties": {"pid": {"type": "integer", "minimum": 1}, "check_selection": {"type": "boolean"}}},
+      "params": {"type": "object"},
       "result": {
         "type": "object",
         "properties": {
@@ -1170,7 +1164,7 @@
     "clipboard.read": {
       "platforms": ["macos", "windows"],
       "timeout_ms": 2000,
-      "params": {"type": "object", "properties": {"first_only": {"type": "boolean"}}},
+      "params": {"type": "object"},
       "result": {
         "type": "object",
         "properties": {

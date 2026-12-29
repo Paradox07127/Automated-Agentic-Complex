@@ -57,8 +57,6 @@ export type C12Focus = {
   caret: C12Rect | null;
   editable: boolean;
   element_key?: string | null;
-  selection_empty?: boolean;
-  caret_offset?: number;
 };
 export type C12AxHit = { role: string | null; subrole: string | null; frame: C12Rect | null };
 export type C12AxElement = {
@@ -92,7 +90,7 @@ export type C12ControlStep = {
 };
 export type C12ControlTarget = { pid: number; app_id: string; window_id: number; bounds: C12Rect; launched_at: number };
 export type C12ControlElement = { element_id: string; role: string; enabled: boolean; actions: string[]; bounds?: C12Rect };
-export type C12ClipItem = { types: string[]; file?: string; url?: string; text?: string };
+export type C12ClipItem = { types: string[]; text?: string };
 export type C12ProcessUsage = { pid: number; cpu_time_ns: number };
 export type C12SystemGpu = {
   app_percent: number | null;

@@ -49,8 +49,8 @@ win = load_windows_replay()
 SESSION, C12, PROTOCOL = win.SESSION, win.C12, win.PROTOCOL
 IMPLEMENTED = {name for name, op in win.SPEC['ops'].items() if 'macos' in op['platforms']
                and not (name == 'speech.fetch' and os.environ.get('AC_HELPER_SPEECH') == 'sensevoice')} - SESSION
-# It may show a system prompt.
-NOT_SENT = {'permissions.request'}
+# The first may show a system prompt; the second reads the app the user works in.
+NOT_SENT = {'permissions.request', 'ax.focused'}
 OFF_SCREEN = {'x': -100000, 'y': -100000}
 ABSENT_WINDOW = 2147483000
 # A combo nobody uses, held for well under a second; command+space and the fixtures' others belong to the user.
@@ -69,9 +69,7 @@ def code(got):
 
 
 class Helper(win.Helper):
-    """win.Helper whose request() skips the events before the answer; they stay in the transcript."""
-
-    last_id = 1  # hello's
+    """win.Helper whose ask() gives the whole answer."""
 
     def ask(self, op, params):
         self.last_id += 1
@@ -85,21 +83,6 @@ class Helper(win.Helper):
             if got and json.loads(got).get('event') == name:
                 seen.append(json.loads(got)['data'])
         return seen
-
-    def request(self, message, timeout=None):
-        self.send_request(message)
-        return self.answer(timeout or win.SPEC['ops'].get(message.get('op'), {}).get('timeout_ms', 5000) / 1000 + 2)
-
-    def answer(self, timeout):
-        """The next line that is not an event, as a dict, or None when nothing came in time."""
-        deadline = time.monotonic() + timeout
-        while True:
-            got = self.next_line(max(0.01, deadline - time.monotonic()))
-            if not got:
-                return None
-            message = json.loads(got)
-            if 'event' not in message:
-                return message
 
 
 @contextlib.contextmanager
@@ -159,7 +142,7 @@ def aim(request, helper):
             params['app_id'] = ABSENT_APP
     elif op == 'windows.nudge':
         params.update(pid=helper.proc.pid, window_id=2147483647)
-    elif op == 'ax.hit_chain' or op == 'windows.at_point' and params.get('include_titles'):
+    elif op in ('ax.hit_chain', 'windows.at_point'):
         params['point'] = OFF_SCREEN
     elif op.startswith('ax.') and op != 'ax.overlays' and (op != 'ax.watch' or params.get('pid') is not None):
         params['pid'] = os.getpid()
@@ -388,7 +371,7 @@ def denied_checks(exe, checks):
     with session(exe, checks, 'no-grant session', dict.fromkeys(DENIED, '1')) as helper:
         os.environ['AC_HELPER_MIC_SYNTHETIC'] = synthetic
         for op, params in [
-                ('ax.focused', {}), ('ax.focused', {'pid': me}), ('ax.dialog_buttons', {'pid': me}), ('ax.overlays', {}),
+                ('ax.focused', {}), ('ax.dialog_buttons', {'pid': me}), ('ax.overlays', {}),
                 ('ax.hit_chain', {'point': OFF_SCREEN}), ('ax.window_text', {'pid': me, 'level': 'focused'}),
                 ('ax.window_tree', {'pid': me}), ('ax.selected_text', {'pid': me}), ('ax.video_rect', {'pid': me}),
                 ('ax.watch', {'pid': me, 'notifications': ['focus']}), ('input.watch', {'enabled': True}), ('input.actions', {'enabled': True}),
@@ -529,7 +512,7 @@ def window_checks(exe, checks, trusted):
             target = result.get('target', {})
             if target.get('bounds', {}).get('width') == 220:
                 break
-            # On a busy machine the panel is 218 wide as it appears; a snapshot taken then is stale once it settles.
+            # The panel may still be settling as it appears; a snapshot taken then goes stale.
             helper.events_named('control.request', 0.1)
         field, button = find(result, 'AXTextField'), find(result, 'AXButton')
         if not checks.expect(target.get('pid') == pid and target.get('window_id') == wid and target.get('bounds', {}).get('width') == 220
@@ -638,7 +621,8 @@ def window_checks(exe, checks, trusted):
                 for m in (set_value(result, 'cancelled', target), {'v': PROTOCOL, 'id': cancel, 'op': 'cancel', 'params': {'target': target}})]
         helper.transcript.extend(sent)
         helper.send(''.join(sent).encode('utf-8'))
-        answers = {a['id']: a for a in (helper.answer(10), helper.answer(10)) if a}
+        answers = helper.answered
+        helper.pump(lambda: target in answers and cancel in answers, 10)
         helper.events_named('control.request', 0.5)  # a cancelled act that went on would have written by then
         result, got = observe()
         checks.expect(answers.get(cancel, {}).get('result') == {'cancelled': True} and line(result, 'AXTextField').endswith('Value: before cancel'),
@@ -654,8 +638,8 @@ def window_checks(exe, checks, trusted):
 def ax_watch_checks(exe, checks, trusted):
     """ax.watch on the replay's own window (ac-helper-testwindow, whose app reports its text field as the focus without
     taking the keyboard): the focus and the window read as it subscribes, element_key, read_value,
-    no text of a focus inside the password field and the text of the same one inside the field (and ax.focused's selection
-    of each), a start that takes the running watch's place, source_key of the focused element and of another one, the window of a
+    no text of a focus inside the password field and the text of the same one inside the field, a start that takes
+    the running watch's place, source_key of the focused element and of another one, the window of a
     title notification, and the stop. Skipped without the Accessibility grant."""
     if not trusted:
         return checks.skip('no Accessibility grant; ax.watch on the replay window is not checked')
@@ -674,12 +658,11 @@ def ax_watch_checks(exe, checks, trusted):
                       and (result.get('window') or {}).get('title') == 'c12 replay',
                       'ax.watch reads the focused field, its text and the window of the replay window as it subscribes',
                       f'answer {shape(got)!r:.300}')
-        inner, focused = {}, {}
+        inner = {}
         for parent in ('secret', 'field'):
             tell(f'focus inner {parent}')
             got = ask('ax.watch', {'pid': pid, 'notifications': ['focus'], 'read_value': True})
             inner[parent] = got.get('result', {}).get('element') or {}
-            focused[parent] = ask('ax.focused', {'pid': pid, 'check_selection': True}).get('result', {}).get('focus') or {}
         tell('focus field')
         hidden, shown = inner['secret'], inner['field']
         checks.expect(hidden.get('role') == 'AXTextField' and 'value' in hidden and hidden.get('value') is None
@@ -687,11 +670,6 @@ def ax_watch_checks(exe, checks, trusted):
                       and shown.get('role') == 'AXTextField' and shown.get('value') == 'c12-replay-inner'
                       and shown.get('value_length') == 16,
                       'ax.watch reads no text of a focus inside a password field, and reads it inside a plain field',
-                      f'inside the password field {shape(hidden)!r:.200}, inside the field {shape(shown)!r:.200}')
-        hidden, shown = focused['secret'], focused['field']
-        checks.expect(hidden.get('role') == 'AXTextField' and 'selection_empty' not in hidden and 'caret_offset' not in hidden
-                      and shown.get('role') == 'AXTextField' and shown.get('selection_empty') is False,
-                      'ax.focused reads no selection of a focus inside a password field, and reads it inside a plain field',
                       f'inside the password field {shape(hidden)!r:.200}, inside the field {shape(shown)!r:.200}')
         got = ask('ax.watch', {'pid': pid, 'notifications': ['value']})
         element = got.get('result', {}).get('element') or {}
@@ -722,18 +700,15 @@ def ax_watch_checks(exe, checks, trusted):
         os.kill(window.pid, signal.SIGSTOP)
         try:
             for params in ({'pid': pid, 'notifications': ['title']}, {'pid': None, 'notifications': []}):
-                helper.last_id += 1
-                line = json.dumps({'v': PROTOCOL, 'id': helper.last_id, 'op': 'ax.watch', 'params': params}, separators=(',', ':'))
-                helper.transcript.append(line + '\n')
-                helper.send(line.encode('utf-8') + b'\n')
+                helper.start('ax.watch', **params)
                 time.sleep(0.05)
-            answers = [helper.answer(4)]
+            helper.pump(lambda: helper.answered, 4)
         finally:
             os.kill(window.pid, signal.SIGCONT)
-        answers.append(helper.answer(4))
+        helper.pump(lambda: len(helper.answered) == 2, 4)
         tell('title raced')
         events = notified('title', 0.5)
-        checks.expect(all(answers) and events == [], 'a stop sent while a start subscribes leaves it stopped',
+        checks.expect(len(helper.answered) == 2 and events == [], 'a stop sent while a start subscribes leaves it stopped',
                       f'{len(events)} events of the stopped watch')
 
 

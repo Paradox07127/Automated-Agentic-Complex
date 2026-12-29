@@ -44,8 +44,6 @@ const char* crash_op();
 
 using OpSpec = c12_generated::Op;
 
-inline bool on_windows(const OpSpec& op) { return op.platforms != c12_generated::Platforms::mac; }
-inline bool on_windows(const c12_generated::Event& event) { return event.platforms != c12_generated::Platforms::mac; }
 const OpSpec* find_op(const std::string& name);
 // The first problem of params against the op's params and params_one_of; empty when they fit.
 std::string params_problem(const OpSpec& op, const json::Value& params);

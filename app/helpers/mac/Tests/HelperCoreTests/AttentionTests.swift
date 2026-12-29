@@ -166,11 +166,14 @@ final class AttentionTests: XCTestCase {
                 for (type, value) in strings { item.setString(value, forType: NSPasteboard.PasteboardType(type)) }
                 return item
             })
-            return Clipboard.read(pasteboard, [:])
+            return Clipboard.read(pasteboard)
         }
-        let shown = read([["public.file-url": "file:///tmp/a%20b.txt", "public.utf8-plain-text": "/tmp/a b.txt"],
-                          ["public.url": "https://example.com/x"], ["public.utf8-plain-text": "plain"]])["items"] as? [[String: Any]]
-        XCTAssertEqual(shown?.map { ($0["file"] ?? $0["url"] ?? $0["text"]) as? String }, ["/tmp/a b.txt", "https://example.com/x", "plain"])
+        for (item, text) in [(["public.file-url": "file:///tmp/a%20b.txt", "public.utf8-plain-text": "/tmp/a b.txt"], nil),
+                             (["public.url": "https://example.com/x", "public.utf8-plain-text": "x"], nil),
+                             (["public.utf8-plain-text": "plain"], "plain")] as [([String: String], String?)] {
+            let shown = read([item, ["public.utf8-plain-text": "second"]])["items"] as? [[String: Any]]
+            XCTAssertEqual(shown?.map { $0["text"] as? String }, [text])
+        }
         let hidden = read([["public.utf8-plain-text": "visible"], ["public.utf8-plain-text": "secret", "org.nspasteboard.ConcealedType": ""]])
         XCTAssertEqual((hidden["items"] as? [Any])?.count, 0)
     }

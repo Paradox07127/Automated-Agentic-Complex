@@ -122,9 +122,9 @@ class Helper:
     def request(self, message, timeout=None):
         """The helper's answer to message, or None when it sent nothing in time."""
         self.send_request(message)
-        op = SPEC['ops'].get(message.get('op'), {})
+        deadline = time.monotonic() + (timeout or SPEC['ops'].get(message.get('op'), {}).get('timeout_ms', 5000) / 1000 + 2)
         while True:
-            got = self.next_line(timeout or op.get('timeout_ms', 5000) / 1000 + 2)
+            got = self.next_line(max(0.01, deadline - time.monotonic()))
             answer = json.loads(got) if got else None
             if not answer or 'event' not in answer:
                 return answer
@@ -669,7 +669,7 @@ def secrets(checks, scratch, desktop):
             """Every read of the window with the focus on the control name: ax.selected_text, attention.sample, observe."""
             window.focus(name)
             area = bounds(helper, window)
-            helper.ask('ax.focused', pid=me, check_selection=True)
+            helper.ask('ax.focused')
             helper.ask('ax.hit_chain', point=centre(window.controls[name]))
             for level in ('window', 'focused'):
                 helper.ask('ax.window_text', pid=me, level=level, window_bounds=area)

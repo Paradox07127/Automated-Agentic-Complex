@@ -15,102 +15,97 @@ namespace c12_generated {
 constexpr int64_t protocol_version = 1;
 constexpr size_t max_line_bytes = 16777216;
 
-enum class Platforms { both, mac, windows };
-
 struct Op {
-    Op(const char* op_name, Platforms where, const char* shape, std::vector<const char*> exactly_one = {})
-        : name(op_name), platforms(where), one_of(std::move(exactly_one)) { json::parse(shape, params); }
+    Op(const char* op_name, const char* shape, std::vector<const char*> exactly_one = {})
+        : name(op_name), one_of(std::move(exactly_one)) { json::parse(shape, params); }
     const char* name;
-    Platforms platforms;
     json::Value params;
     std::vector<const char*> one_of;
 };
 
 struct Event {
     const char* name;
-    Platforms platforms;
     const char* op;
 };
 
-// ops.json "ops" in its order: name, the platforms whose hello.ops list it, its "params" with the types in their places,
-// and its "params_one_of".
+// ops.json "ops" in its order: name, its "params" with the types in their places, and its "params_one_of".
 inline const std::vector<Op>& ops() {
     static const std::vector<Op> table = {
-        {"hello", Platforms::both, R"({"type":["object"],"properties":{"protocol":{"type":["integer"],"minimum":1},"client":{"type":["string"],"minLength":1},"client_version":{"type":["string"]}},"required":["protocol","client"]})"},
-        {"cancel", Platforms::both, R"({"type":["object"],"properties":{"target":{"type":["integer"],"minimum":1}},"required":["target"]})"},
-        {"shutdown", Platforms::both, R"({"type":["object"]})"},
-        {"screens.list", Platforms::both, R"({"type":["object"]})"},
-        {"windows.list", Platforms::both, R"({"type":["object"],"properties":{"pid":{"type":["integer"],"minimum":1},"layer0_only":{"type":["boolean"]},"include_titles":{"type":["boolean"]}}})"},
-        {"windows.nudge", Platforms::both, R"({"type":["object"],"properties":{"pid":{"type":["integer"],"minimum":1},"window_id":{"type":["integer"],"minimum":1},"expected":{"type":["object"],"properties":{"x":{"type":["number"]},"y":{"type":["number"]},"width":{"type":["number"]},"height":{"type":["number"]}},"required":["x","y","width","height"]},"direction":{"type":["integer"]},"contact_y":{"type":["number"]}},"required":["pid","window_id","expected","direction","contact_y"]})"},
-        {"windows.at_point", Platforms::both, R"({"type":["object"],"properties":{"point":{"type":["object"],"properties":{"x":{"type":["number"]},"y":{"type":["number"]}},"required":["x","y"]},"exclude_pids":{"type":["array"],"items":{"type":["integer"],"minimum":1}},"layer0_only":{"type":["boolean"]},"include_titles":{"type":["boolean"]}},"required":["point"]})"},
-        {"workspace.watch", Platforms::both, R"({"type":["object"],"properties":{"enabled":{"type":["boolean"]}},"required":["enabled"]})"},
-        {"attention.sample", Platforms::both, R"({"type":["object"],"properties":{"include_titles":{"type":["boolean"]},"include_input":{"type":["boolean"]},"include_audio":{"type":["boolean"]},"signals_only":{"type":["boolean"]},"include_media":{"type":["boolean"]},"guard_focus":{"type":["boolean"]}}})"},
-        {"presence.watch", Platforms::both, R"({"type":["object"],"properties":{"enabled":{"type":["boolean"]}},"required":["enabled"]})"},
-        {"browser.front_tab", Platforms::both, R"({"type":["object"],"properties":{"app_id":{"type":["string"],"minLength":1},"window_id":{"type":["integer"],"minimum":1}},"required":["app_id"]})"},
-        {"input.modifiers", Platforms::both, R"({"type":["object"]})"},
-        {"input.watch", Platforms::both, R"({"type":["object"],"properties":{"enabled":{"type":["boolean"]},"own_pids":{"type":["array"],"items":{"type":["integer"],"minimum":1}},"escape":{"type":["boolean"]},"presses_only":{"type":["boolean"]}},"required":["enabled"]})"},
-        {"input.actions", Platforms::both, R"({"type":["object"],"properties":{"enabled":{"type":["boolean"]}},"required":["enabled"]})"},
-        {"ax.focused", Platforms::both, R"({"type":["object"],"properties":{"pid":{"type":["integer"],"minimum":1},"check_selection":{"type":["boolean"]}}})"},
-        {"ax.dialog_buttons", Platforms::both, R"({"type":["object"],"properties":{"pid":{"type":["integer"],"minimum":1}},"required":["pid"]})"},
-        {"ax.overlays", Platforms::both, R"({"type":["object"]})"},
-        {"ax.hit_chain", Platforms::both, R"({"type":["object"],"properties":{"point":{"type":["object"],"properties":{"x":{"type":["number"]},"y":{"type":["number"]}},"required":["x","y"]},"exclude_pids":{"type":["array"],"items":{"type":["integer"],"minimum":1}}},"required":["point"]})"},
-        {"ax.window_text", Platforms::both, R"({"type":["object"],"properties":{"pid":{"type":["integer"],"minimum":1},"level":{"type":["string"],"enum":["focused","window"]},"window_bounds":{"type":["object"],"properties":{"x":{"type":["number"]},"y":{"type":["number"]},"width":{"type":["number"]},"height":{"type":["number"]}},"required":["x","y","width","height"]}},"required":["pid","level"]})"},
-        {"ax.window_tree", Platforms::both, R"({"type":["object"],"properties":{"pid":{"type":["integer"],"minimum":1},"window_bounds":{"type":["object"],"properties":{"x":{"type":["number"]},"y":{"type":["number"]},"width":{"type":["number"]},"height":{"type":["number"]}},"required":["x","y","width","height"]}},"required":["pid"]})"},
-        {"ax.selected_text", Platforms::both, R"({"type":["object"],"properties":{"pid":{"type":["integer"],"minimum":1}},"required":["pid"]})"},
-        {"ax.video_rect", Platforms::mac, R"({"type":["object"],"properties":{"pid":{"type":["integer"],"minimum":1}},"required":["pid"]})"},
-        {"ax.watch", Platforms::both, R"({"type":["object"],"properties":{"pid":{"type":["integer","null"],"minimum":1},"notifications":{"type":["array"],"items":{"type":["string"],"enum":["focus","window","title","value","selection","geometry"]}},"read_selected_text":{"type":["boolean"]},"read_value":{"type":["boolean"]}},"required":["pid","notifications"]})"},
-        {"capture.window", Platforms::both, R"({"type":["object"],"properties":{"window_id":{"type":["integer"],"minimum":1},"format":{"type":["string"],"enum":["png","jpeg"]},"max_long_side":{"type":["integer"],"minimum":1}},"required":["window_id"]})"},
-        {"ocr.recognize", Platforms::both, R"({"type":["object"],"properties":{"window_id":{"type":["integer"],"minimum":1},"image":{"type":["object"],"properties":{"format":{"type":["string"],"enum":["png","jpeg"]},"width":{"type":["integer"],"minimum":1},"height":{"type":["integer"],"minimum":1},"data":{"type":["string"],"contentEncoding":"base64"}},"required":["format","width","height","data"]}}})", {"window_id", "image"}},
-        {"desktop.start", Platforms::mac, R"({"type":["object"],"properties":{"displays":{"type":["array"],"items":{"type":["integer"],"minimum":1}},"exclude":{"type":["array"],"items":{"type":["integer"],"minimum":1}},"max_fps":{"type":["number"]},"max_side":{"type":["integer"],"minimum":1},"quality":{"type":["number"]}},"required":["displays"]})"},
-        {"desktop.stop", Platforms::mac, R"({"type":["object"]})"},
-        {"mic.devices", Platforms::both, R"({"type":["object"]})"},
-        {"audio.outputs", Platforms::both, R"({"type":["object"]})"},
-        {"mic.start", Platforms::both, R"({"type":["object"],"properties":{"session":{"type":["string"],"minLength":1},"locale":{"type":["string"],"minLength":1},"transcribe":{"type":["boolean"]},"live_preview":{"type":["boolean"]},"level_events":{"type":["boolean"]},"echo_cancel":{"type":["boolean"]},"device":{"type":["string"],"minLength":1},"end_silence_ms":{"type":["integer"],"minimum":1},"no_speech_ms":{"type":["integer"],"minimum":1}},"required":["session","locale"]})"},
-        {"mic.pause", Platforms::both, R"({"type":["object"],"properties":{"session":{"type":["string"],"minLength":1},"on":{"type":["boolean"]}},"required":["session","on"]})"},
-        {"mic.stop", Platforms::both, R"({"type":["object"],"properties":{"session":{"type":["string"],"minLength":1},"discard":{"type":["boolean"]}},"required":["session"]})"},
-        {"speech.model", Platforms::both, R"({"type":["object"],"properties":{"locale":{"type":["string"],"minLength":1}},"required":["locale"]})"},
-        {"speech.fetch", Platforms::mac, R"({"type":["object"],"properties":{"session":{"type":["string"],"minLength":1},"locale":{"type":["string"],"minLength":1}},"required":["session","locale"]})"},
-        {"ptt.register", Platforms::both, R"({"type":["object"],"properties":{"combo":{"type":["string"],"minLength":1}},"required":["combo"]})"},
-        {"ptt.unregister", Platforms::both, R"({"type":["object"]})"},
-        {"control.observe", Platforms::both, R"({"type":["object"],"properties":{"pid":{"type":["integer"],"minimum":1},"window_id":{"type":["integer"],"minimum":1},"lifetime_ms":{"type":["integer"],"minimum":1},"include_text":{"type":["boolean"]},"include_image":{"type":["boolean"]},"previous":{"type":["string"],"minLength":1}},"required":["pid","window_id","lifetime_ms"]})"},
-        {"control.act", Platforms::both, R"({"type":["object"],"properties":{"snapshot_id":{"type":["string"],"minLength":1},"action":{"type":["string"],"enum":["press","set_value","click","scroll","key","right_click","double_click","drag","select","insert_text"]},"element_id":{"type":["string"],"minLength":1},"text":{"type":["string"]},"x":{"type":["number"]},"y":{"type":["number"]},"delta_y":{"type":["integer"]},"to_x":{"type":["number"]},"to_y":{"type":["number"]},"key":{"type":["string"],"enum":["a","b","c","d","e","f","g","h","i","j","k","l","m","n","o","p","q","r","s","t","u","v","w","x","y","z","0","1","2","3","4","5","6","7","8","9","return","escape","tab","space","delete","backspace","up","down","left","right","home","end","pageup","pagedown","=","-",",",".","/",";","'","[","]","\\","`","f1","f2","f3","f4","f5","f6","f7","f8","f9","f10","f11","f12"]},"modifiers":{"type":["array"],"items":{"type":["string"],"enum":["cmd","ctrl","alt","shift"]}},"start":{"type":["integer"],"minimum":0},"length":{"type":["integer"],"minimum":0}},"required":["snapshot_id","action"]})"},
-        {"control.input", Platforms::both, R"({"type":["object"],"properties":{"step":{"type":["object"],"properties":{"kind":{"type":["string"],"enum":["click","move","drag","scroll","key","text"]},"x":{"type":["number"]},"y":{"type":["number"]},"button":{"type":["string"],"enum":["left","right","middle"]},"count":{"type":["integer"],"minimum":1},"modifiers":{"type":["array"],"items":{"type":["string"],"enum":["cmd","ctrl","alt","shift"]}},"points":{"type":["array"],"items":{"type":["array"],"items":{"type":["number"]}}},"dx":{"type":["number"]},"dy":{"type":["number"]},"key":{"type":["string"],"enum":["a","b","c","d","e","f","g","h","i","j","k","l","m","n","o","p","q","r","s","t","u","v","w","x","y","z","0","1","2","3","4","5","6","7","8","9","return","escape","tab","space","delete","backspace","up","down","left","right","home","end","pageup","pagedown","=","-",",",".","/",";","'","[","]","\\","`","f1","f2","f3","f4","f5","f6","f7","f8","f9","f10","f11","f12"]},"text":{"type":["string"],"minLength":1}},"required":["kind"]},"own_pids":{"type":["array"],"items":{"type":["integer"],"minimum":1}}},"required":["step"]})"},
-        {"control.listen", Platforms::both, R"({"type":["object"],"properties":{"endpoint":{"type":["string"],"minLength":1}},"required":["endpoint"]})"},
-        {"control.respond", Platforms::both, R"({"type":["object"],"properties":{"conn":{"type":["integer"],"minimum":1},"response":{"type":["object"]}},"required":["conn","response"]})"},
-        {"permissions.status", Platforms::both, R"({"type":["object"],"properties":{"kinds":{"type":["array"],"items":{"type":["string"],"enum":["accessibility","screenRecording","microphone","automation","browserAutomation","inputMonitoring","notifications"]}}}})"},
-        {"permissions.request", Platforms::both, R"({"type":["object"],"properties":{"kind":{"type":["string"],"enum":["accessibility","screenRecording","microphone","automation","browserAutomation","inputMonitoring","notifications"]}},"required":["kind"]})"},
-        {"permissions.owner", Platforms::mac, R"({"type":["object"]})"},
-        {"clipboard.read", Platforms::both, R"({"type":["object"],"properties":{"first_only":{"type":["boolean"]}}})"},
-        {"apps.running", Platforms::both, R"({"type":["object"],"properties":{"regular_only":{"type":["boolean"]},"pid":{"type":["integer"],"minimum":1}}})"},
-        {"apps.activate", Platforms::both, R"({"type":["object"],"properties":{"pid":{"type":["integer"],"minimum":1},"app_id":{"type":["string"],"minLength":1},"ancestors":{"type":["boolean"]}}})", {"pid", "app_id"}},
-        {"console.focus", Platforms::windows, R"({"type":["object"],"properties":{"pid":{"type":["integer"],"minimum":1}},"required":["pid"]})"},
-        {"process.usage", Platforms::windows, R"({"type":["object"],"properties":{"pids":{"type":["array"],"items":{"type":["integer"],"minimum":1}}},"required":["pids"]})"},
-        {"system.usage", Platforms::both, R"({"type":["object"],"properties":{"pids":{"type":["array"],"items":{"type":["integer"],"minimum":1}}},"required":["pids"]})"},
+        {"hello", R"({"type":["object"],"properties":{"protocol":{"type":["integer"],"minimum":1},"client":{"type":["string"],"minLength":1},"client_version":{"type":["string"]}},"required":["protocol","client"]})"},
+        {"cancel", R"({"type":["object"],"properties":{"target":{"type":["integer"],"minimum":1}},"required":["target"]})"},
+        {"shutdown", R"({"type":["object"]})"},
+        {"screens.list", R"({"type":["object"]})"},
+        {"windows.list", R"({"type":["object"],"properties":{"pid":{"type":["integer"],"minimum":1},"layer0_only":{"type":["boolean"]},"include_titles":{"type":["boolean"]}}})"},
+        {"windows.nudge", R"({"type":["object"],"properties":{"pid":{"type":["integer"],"minimum":1},"window_id":{"type":["integer"],"minimum":1},"expected":{"type":["object"],"properties":{"x":{"type":["number"]},"y":{"type":["number"]},"width":{"type":["number"]},"height":{"type":["number"]}},"required":["x","y","width","height"]},"direction":{"type":["integer"]},"contact_y":{"type":["number"]}},"required":["pid","window_id","expected","direction","contact_y"]})"},
+        {"windows.at_point", R"({"type":["object"],"properties":{"point":{"type":["object"],"properties":{"x":{"type":["number"]},"y":{"type":["number"]}},"required":["x","y"]},"exclude_pids":{"type":["array"],"items":{"type":["integer"],"minimum":1}}},"required":["point"]})"},
+        {"workspace.watch", R"({"type":["object"],"properties":{"enabled":{"type":["boolean"]}},"required":["enabled"]})"},
+        {"attention.sample", R"({"type":["object"],"properties":{"include_titles":{"type":["boolean"]},"include_input":{"type":["boolean"]},"include_audio":{"type":["boolean"]},"signals_only":{"type":["boolean"]},"include_media":{"type":["boolean"]},"guard_focus":{"type":["boolean"]}}})"},
+        {"presence.watch", R"({"type":["object"],"properties":{"enabled":{"type":["boolean"]}},"required":["enabled"]})"},
+        {"browser.front_tab", R"({"type":["object"],"properties":{"app_id":{"type":["string"],"minLength":1},"window_id":{"type":["integer"],"minimum":1}},"required":["app_id"]})"},
+        {"input.modifiers", R"({"type":["object"]})"},
+        {"input.watch", R"({"type":["object"],"properties":{"enabled":{"type":["boolean"]},"own_pids":{"type":["array"],"items":{"type":["integer"],"minimum":1}},"escape":{"type":["boolean"]},"presses_only":{"type":["boolean"]}},"required":["enabled"]})"},
+        {"input.actions", R"({"type":["object"],"properties":{"enabled":{"type":["boolean"]}},"required":["enabled"]})"},
+        {"ax.focused", R"({"type":["object"]})"},
+        {"ax.dialog_buttons", R"({"type":["object"],"properties":{"pid":{"type":["integer"],"minimum":1}},"required":["pid"]})"},
+        {"ax.overlays", R"({"type":["object"]})"},
+        {"ax.hit_chain", R"({"type":["object"],"properties":{"point":{"type":["object"],"properties":{"x":{"type":["number"]},"y":{"type":["number"]}},"required":["x","y"]},"exclude_pids":{"type":["array"],"items":{"type":["integer"],"minimum":1}}},"required":["point"]})"},
+        {"ax.window_text", R"({"type":["object"],"properties":{"pid":{"type":["integer"],"minimum":1},"level":{"type":["string"],"enum":["focused","window"]},"window_bounds":{"type":["object"],"properties":{"x":{"type":["number"]},"y":{"type":["number"]},"width":{"type":["number"]},"height":{"type":["number"]}},"required":["x","y","width","height"]}},"required":["pid","level"]})"},
+        {"ax.window_tree", R"({"type":["object"],"properties":{"pid":{"type":["integer"],"minimum":1},"window_bounds":{"type":["object"],"properties":{"x":{"type":["number"]},"y":{"type":["number"]},"width":{"type":["number"]},"height":{"type":["number"]}},"required":["x","y","width","height"]}},"required":["pid"]})"},
+        {"ax.selected_text", R"({"type":["object"],"properties":{"pid":{"type":["integer"],"minimum":1}},"required":["pid"]})"},
+        {"ax.video_rect", R"({"type":["object"],"properties":{"pid":{"type":["integer"],"minimum":1}},"required":["pid"]})"},
+        {"ax.watch", R"({"type":["object"],"properties":{"pid":{"type":["integer","null"],"minimum":1},"notifications":{"type":["array"],"items":{"type":["string"],"enum":["focus","window","title","value","selection","geometry"]}},"read_selected_text":{"type":["boolean"]},"read_value":{"type":["boolean"]}},"required":["pid","notifications"]})"},
+        {"capture.window", R"({"type":["object"],"properties":{"window_id":{"type":["integer"],"minimum":1},"format":{"type":["string"],"enum":["png","jpeg"]},"max_long_side":{"type":["integer"],"minimum":1}},"required":["window_id"]})"},
+        {"ocr.recognize", R"({"type":["object"],"properties":{"window_id":{"type":["integer"],"minimum":1},"image":{"type":["object"],"properties":{"format":{"type":["string"],"enum":["png","jpeg"]},"width":{"type":["integer"],"minimum":1},"height":{"type":["integer"],"minimum":1},"data":{"type":["string"],"contentEncoding":"base64"}},"required":["format","width","height","data"]}}})", {"window_id", "image"}},
+        {"desktop.start", R"({"type":["object"],"properties":{"displays":{"type":["array"],"items":{"type":["integer"],"minimum":1}},"exclude":{"type":["array"],"items":{"type":["integer"],"minimum":1}},"max_fps":{"type":["number"]},"max_side":{"type":["integer"],"minimum":1},"quality":{"type":["number"]}},"required":["displays"]})"},
+        {"desktop.stop", R"({"type":["object"]})"},
+        {"mic.devices", R"({"type":["object"]})"},
+        {"audio.outputs", R"({"type":["object"]})"},
+        {"mic.start", R"({"type":["object"],"properties":{"session":{"type":["string"],"minLength":1},"locale":{"type":["string"],"minLength":1},"transcribe":{"type":["boolean"]},"live_preview":{"type":["boolean"]},"level_events":{"type":["boolean"]},"echo_cancel":{"type":["boolean"]},"device":{"type":["string"],"minLength":1},"end_silence_ms":{"type":["integer"],"minimum":1},"no_speech_ms":{"type":["integer"],"minimum":1}},"required":["session","locale"]})"},
+        {"mic.pause", R"({"type":["object"],"properties":{"session":{"type":["string"],"minLength":1},"on":{"type":["boolean"]}},"required":["session","on"]})"},
+        {"mic.stop", R"({"type":["object"],"properties":{"session":{"type":["string"],"minLength":1},"discard":{"type":["boolean"]}},"required":["session"]})"},
+        {"speech.model", R"({"type":["object"],"properties":{"locale":{"type":["string"],"minLength":1}},"required":["locale"]})"},
+        {"speech.fetch", R"({"type":["object"],"properties":{"session":{"type":["string"],"minLength":1},"locale":{"type":["string"],"minLength":1}},"required":["session","locale"]})"},
+        {"ptt.register", R"({"type":["object"],"properties":{"combo":{"type":["string"],"minLength":1}},"required":["combo"]})"},
+        {"ptt.unregister", R"({"type":["object"]})"},
+        {"control.observe", R"({"type":["object"],"properties":{"pid":{"type":["integer"],"minimum":1},"window_id":{"type":["integer"],"minimum":1},"lifetime_ms":{"type":["integer"],"minimum":1},"include_text":{"type":["boolean"]},"include_image":{"type":["boolean"]},"previous":{"type":["string"],"minLength":1}},"required":["pid","window_id","lifetime_ms"]})"},
+        {"control.act", R"({"type":["object"],"properties":{"snapshot_id":{"type":["string"],"minLength":1},"action":{"type":["string"],"enum":["press","set_value","click","scroll","key","right_click","double_click","drag","select","insert_text"]},"element_id":{"type":["string"],"minLength":1},"text":{"type":["string"]},"x":{"type":["number"]},"y":{"type":["number"]},"delta_y":{"type":["integer"]},"to_x":{"type":["number"]},"to_y":{"type":["number"]},"key":{"type":["string"],"enum":["a","b","c","d","e","f","g","h","i","j","k","l","m","n","o","p","q","r","s","t","u","v","w","x","y","z","0","1","2","3","4","5","6","7","8","9","return","escape","tab","space","delete","backspace","up","down","left","right","home","end","pageup","pagedown","=","-",",",".","/",";","'","[","]","\\","`","f1","f2","f3","f4","f5","f6","f7","f8","f9","f10","f11","f12"]},"modifiers":{"type":["array"],"items":{"type":["string"],"enum":["cmd","ctrl","alt","shift"]}},"start":{"type":["integer"],"minimum":0},"length":{"type":["integer"],"minimum":0}},"required":["snapshot_id","action"]})"},
+        {"control.input", R"({"type":["object"],"properties":{"step":{"type":["object"],"properties":{"kind":{"type":["string"],"enum":["click","move","drag","scroll","key","text"]},"x":{"type":["number"]},"y":{"type":["number"]},"button":{"type":["string"],"enum":["left","right","middle"]},"count":{"type":["integer"],"minimum":1},"modifiers":{"type":["array"],"items":{"type":["string"],"enum":["cmd","ctrl","alt","shift"]}},"points":{"type":["array"],"items":{"type":["array"],"items":{"type":["number"]}}},"dx":{"type":["number"]},"dy":{"type":["number"]},"key":{"type":["string"],"enum":["a","b","c","d","e","f","g","h","i","j","k","l","m","n","o","p","q","r","s","t","u","v","w","x","y","z","0","1","2","3","4","5","6","7","8","9","return","escape","tab","space","delete","backspace","up","down","left","right","home","end","pageup","pagedown","=","-",",",".","/",";","'","[","]","\\","`","f1","f2","f3","f4","f5","f6","f7","f8","f9","f10","f11","f12"]},"text":{"type":["string"],"minLength":1}},"required":["kind"]},"own_pids":{"type":["array"],"items":{"type":["integer"],"minimum":1}}},"required":["step"]})"},
+        {"control.listen", R"({"type":["object"],"properties":{"endpoint":{"type":["string"],"minLength":1}},"required":["endpoint"]})"},
+        {"control.respond", R"({"type":["object"],"properties":{"conn":{"type":["integer"],"minimum":1},"response":{"type":["object"]}},"required":["conn","response"]})"},
+        {"permissions.status", R"({"type":["object"],"properties":{"kinds":{"type":["array"],"items":{"type":["string"],"enum":["accessibility","screenRecording","microphone","automation","browserAutomation","inputMonitoring","notifications"]}}}})"},
+        {"permissions.request", R"({"type":["object"],"properties":{"kind":{"type":["string"],"enum":["accessibility","screenRecording","microphone","automation","browserAutomation","inputMonitoring","notifications"]}},"required":["kind"]})"},
+        {"permissions.owner", R"({"type":["object"]})"},
+        {"clipboard.read", R"({"type":["object"]})"},
+        {"apps.running", R"({"type":["object"],"properties":{"regular_only":{"type":["boolean"]},"pid":{"type":["integer"],"minimum":1}}})"},
+        {"apps.activate", R"({"type":["object"],"properties":{"pid":{"type":["integer"],"minimum":1},"app_id":{"type":["string"],"minLength":1},"ancestors":{"type":["boolean"]}}})", {"pid", "app_id"}},
+        {"console.focus", R"({"type":["object"],"properties":{"pid":{"type":["integer"],"minimum":1}},"required":["pid"]})"},
+        {"process.usage", R"({"type":["object"],"properties":{"pids":{"type":["array"],"items":{"type":["integer"],"minimum":1}}},"required":["pids"]})"},
+        {"system.usage", R"({"type":["object"],"properties":{"pids":{"type":["array"],"items":{"type":["integer"],"minimum":1}}},"required":["pids"]})"},
     };
     return table;
 }
 
-// ops.json "events" in its order: name, the platforms that send it, the op whose success or run turns it on.
+// ops.json "events" in its order: name, the op whose success or run turns it on.
 inline const std::vector<Event>& events() {
     static const std::vector<Event> table = {
-        {"workspace.changed", Platforms::both, "workspace.watch"},
-        {"presence.edge", Platforms::both, "presence.watch"},
-        {"input.activity", Platforms::both, "input.watch"},
-        {"input.action", Platforms::both, "input.actions"},
-        {"ax.notification", Platforms::both, "ax.watch"},
-        {"mic.level", Platforms::both, "mic.start"},
-        {"speech.started", Platforms::both, "mic.start"},
-        {"speech.partial", Platforms::both, "mic.start"},
-        {"mic.silence", Platforms::both, "mic.start"},
-        {"mic.echo", Platforms::both, "mic.start"},
-        {"mic.lost", Platforms::both, "mic.start"},
-        {"ptt.down", Platforms::both, "ptt.register"},
-        {"ptt.up", Platforms::both, "ptt.register"},
-        {"ptt.typed", Platforms::both, "ptt.register"},
-        {"speech.download", Platforms::mac, "speech.fetch"},
-        {"control.request", Platforms::both, "control.listen"},
-        {"desktop.video", Platforms::mac, "desktop.start"},
-        {"desktop.ended", Platforms::mac, "desktop.start"},
+        {"workspace.changed", "workspace.watch"},
+        {"presence.edge", "presence.watch"},
+        {"input.activity", "input.watch"},
+        {"input.action", "input.actions"},
+        {"ax.notification", "ax.watch"},
+        {"mic.level", "mic.start"},
+        {"speech.started", "mic.start"},
+        {"speech.partial", "mic.start"},
+        {"mic.silence", "mic.start"},
+        {"mic.echo", "mic.start"},
+        {"mic.lost", "mic.start"},
+        {"ptt.down", "ptt.register"},
+        {"ptt.up", "ptt.register"},
+        {"ptt.typed", "ptt.register"},
+        {"speech.download", "speech.fetch"},
+        {"control.request", "control.listen"},
+        {"desktop.video", "desktop.start"},
+        {"desktop.ended", "desktop.start"},
     };
     return table;
 }

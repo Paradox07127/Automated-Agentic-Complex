@@ -433,7 +433,8 @@ Items gather(IUIAutomationElement* root, const std::map<std::string, std::string
             out.secure = true;
             continue;
         }
-        if (info.offscreen || (info.has_bounds && !uia::intersects(rules.window, info.bounds))) continue;
+        RECT shown;
+        if (info.offscreen || (info.has_bounds && !IntersectRect(&shown, &rules.window, &info.bounds))) continue;
         std::vector<ComPtr<IUIAutomationElement>> kids;
         Item item;
         item.type = info.type;

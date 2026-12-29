@@ -343,7 +343,7 @@ export class ContextCapturer {
       },
       async () => {
         if (!current()) return null;
-        const r = await this.ports.helper.request('clipboard.read', { first_only: true });
+        const r = await this.ports.helper.request('clipboard.read', {});
         return r.ok ? r.result.items[0] ?? null : null;
       });
     if (locked || !current()) return stopped;

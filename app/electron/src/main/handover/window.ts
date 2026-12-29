@@ -31,7 +31,7 @@ export async function dragRelease(o: WindowPorts, at: Point, excludedPids: reado
   };
   if (!allowed()) return;
   const found = await o.helper.request('windows.at_point', { point: { x: at.x, y: o.helperY(at.y, 0, o.mainHeight()) },
-    exclude_pids: [...excludedPids], layer0_only: true, include_titles: true });
+    exclude_pids: [...excludedPids] });
   if (!allowed()) return;
   const window = found.ok ? found.result.window : null;
   if (window) o.desktop()?.openQuickInput({ kind: 'window', windowId: window.window_id, pid: window.pid, title: window.title ?? null,
