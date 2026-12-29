@@ -19,7 +19,7 @@ from daemon import (client_entries, start_agent, start_behavior, start_character
                     start_storage, start_voice)
 from daemon.agentd_server import AgentdServer
 from daemon.arguments import carried_silence, carry_over_silence, parse_args
-from daemon.error_record import FILE as ERROR_FILE, ErrorLog, appender
+from daemon.error_record import FILE as ERROR_FILE, ErrorLog, appender, record_unhandled
 from daemon.lifecycle import hold_state_dir
 from daemon.optional import start_optional
 from daemon.remote_services import earlier_addresses
@@ -157,6 +157,7 @@ def run(args, secret_store, stages):
     # the shell passes <support>/tts_api-token, so its logs folder is beside it
     logs = Path(args.tts_api_token_file).parent / "logs" if args.tts_api_token_file else state_dir / "logs"
     errors = ErrorLog(appender(logs / ERROR_FILE))
+    record_unhandled(errors)
     attention = AttentionStore(paths.attention_db(state_dir), Blacklist(paths.blacklist(state_dir), errors)) \
         if awareness else None
     server = AgentdServer(("127.0.0.1", args.port), hook_token, ui_token,

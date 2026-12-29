@@ -1,12 +1,14 @@
 """agentd-error.jsonl: the envelope and its folding, route errors, failed turns, speech failures and missing grants."""
 import json
+import logging
+import threading
 import time
 import unittest
 from unittest.mock import patch
 
 import support
 from daemon.agentd_server import AgentdServer
-from daemon.error_record import WINDOW_S, ErrorLog, exception_detail, failure
+from daemon.error_record import WINDOW_S, ErrorLog, exception_detail, failure, record_unhandled
 import test_trace_server
 
 HOOK, UI = "hook-token", support.UI
@@ -25,6 +27,49 @@ class ExceptionDetailTest(unittest.TestCase):
         self.assertNotIn("sk-ant-secret", detail)
         self.assertNotIn("user@example.com", detail)
         self.assertIn("[已遮蔽:密钥]", detail)
+
+
+class UnhandledTest(unittest.TestCase):
+    def setUp(self):
+        self.lines = []
+        self.errors = ErrorLog(self.lines.append)
+        root = logging.getLogger()
+        self.addCleanup(setattr, threading, "excepthook", threading.excepthook)
+        self.addCleanup(setattr, root, "handlers", root.handlers[:])
+        root.handlers = []
+        record_unhandled(self.errors)
+
+    def run_thread(self, target):
+        thread = threading.Thread(target=target)
+        thread.start()
+        thread.join()
+
+    def test_what_ends_a_thread_is_recorded_once_with_its_count(self):
+        def look():
+            raise ValueError("unknown character None")
+        for _ in range(3):
+            self.run_thread(look)
+        self.errors.flush(everything=True)
+        found = records(self.lines)
+        self.assertEqual([(r["code"], r["count"]) for r in found], [("internal_error", 1), ("internal_error", 2)])
+        self.assertIn("ValueError", found[0]["message"])
+        self.assertIn("unknown character None", found[0]["detail"])
+
+    def test_a_thread_that_leaves_with_system_exit_is_no_error(self):
+        def leave():
+            raise SystemExit(1)
+        self.run_thread(leave)
+        self.assertEqual(self.lines, [])
+
+    def test_an_exception_a_loop_logs_and_survives_is_recorded_and_a_warning_is_not(self):
+        log = logging.getLogger("fixture")
+        try:
+            raise KeyError("events")
+        except KeyError:
+            log.warning("tried again", exc_info=True)
+            log.exception("step failed")
+        found = records(self.lines)
+        self.assertEqual([r["message"] for r in found], ["step failed: KeyError in test_error_record.py " + self._testMethodName])
 
 
 class FailureCodeTest(unittest.TestCase):

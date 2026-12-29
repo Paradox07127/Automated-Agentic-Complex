@@ -1,6 +1,7 @@
 """A file apart from the shell's: two processes appending to one file is unsafe on Windows. May carry user content."""
 from datetime import datetime, timezone
 import json
+import logging
 import os
 from pathlib import Path
 import re
@@ -13,6 +14,7 @@ MESSAGE_MAX, DETAIL_MAX = 300, 500
 FILE = "agentd-error.jsonl"
 SLUG = re.compile(r"[a-z][a-z0-9_]{0,99}")
 RESTARTED = "restarted_mid_reply"
+LOG = logging.getLogger(__name__)
 
 
 def failure(error):
@@ -116,3 +118,29 @@ class ErrorLog:
     def _line(self, record, at, count):
         t = datetime.fromtimestamp(at, timezone.utc).isoformat(timespec="milliseconds").replace("+00:00", "Z")
         self.write(json.dumps({"t": t, **record, "count": count}, ensure_ascii=False) + "\n")
+
+
+class _Raised(logging.Handler):
+    """Records what is logged as an error with its exception."""
+
+    def __init__(self, errors):
+        super().__init__(logging.ERROR)
+        self.errors = errors
+
+    def emit(self, record):
+        error = record.exc_info and record.exc_info[1]
+        if not error:
+            return
+        frames = traceback.extract_tb(error.__traceback__)
+        where = f" in {Path(frames[-1].filename).name} {frames[-1].name}" if frames else ""
+        self.errors.record("internal_error", f"{record.getMessage()}: {type(error).__name__}{where}", detail=exception_detail(error))
+
+
+def record_unhandled(errors):
+    """From here on an exception that ends a thread, or that a loop logs and survives, is in the error record too."""
+    logging.getLogger().addHandler(_Raised(errors))
+
+    def ended(args):
+        if args.exc_type is not SystemExit:
+            LOG.error("background thread ended", exc_info=(args.exc_type, args.exc_value, args.exc_traceback))
+    threading.excepthook = ended
