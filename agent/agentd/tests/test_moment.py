@@ -5,6 +5,7 @@ import unittest
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from character.gate import Gate  # noqa: E402
+from character.moment import OWN, RESULT, TIMED  # noqa: E402
 from observation.user_now import UserNow  # noqa: E402
 
 SAID, WAITS, CARD, NO = "said", "waits", "card", "no"
@@ -40,6 +41,14 @@ class MomentTest(unittest.TestCase):
         if gate.moment(level).waits if level == "P1" else why in ("user_speaking", "card_table") and level == "P0":
             return WAITS
         return (NO if level == "P2" else CARD) if why else SAID
+
+    def test_while_a_program_holds_her_only_her_own_lines_wait(self):
+        gate = Gate(enabled=True)
+        gate.held = lambda: True
+        self.assertEqual([gate.check(*asked) for asked in (
+            ("thought", OWN), ("integration_say", OWN), ("reminder_due", TIMED), ("result", RESULT), ("approval_wait", OWN), ("turn_done", OWN))],
+                         ["held", None, None, None, None, None])
+        self.assertEqual((gate.moment().look, gate.moment().still), (False, None))
 
     def test_what_she_says_shows_and_looks_at_in_each_moment(self):
         for name, ((beat, dnd, focus, hidden), *expected) in TABLE.items():

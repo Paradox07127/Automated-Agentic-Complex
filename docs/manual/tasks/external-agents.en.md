@@ -22,6 +22,8 @@ For example, when Claude Code finishes a long task, it can have her come over an
 | Have her walk somewhere else | Left, right, center, closer, farther or all the way back | No |
 | Have her change her expression or look at you | At most 10 seconds | No |
 | Change what she wears | Her appearance and the switches of its mods; it stays that way | No |
+| Hear what happens to her | Whether she finished speaking or moving, that you touched her, that she is shown or hidden, that the Operator changed; no words of your chats | No |
+| Control her for a while | While the program stays connected, she does no motions of her own, does not walk around and does not speak up | No |
 | Stop | Only what programs had her say and do; her answers to you go on | No |
 | Suggest a reminder | A card appears, and the reminder is saved only if you allow it. If nobody answers within 10 minutes, it is dropped | Yes |
 | Check whether a reminder was accepted | Only for reminders it suggested itself | No |
@@ -138,10 +140,29 @@ make && "$AC" --source build character-notify "Build finished with no errors"
 | `character-outfits` | Lists the appearances, the mod switches and what she wears now | None |
 | `character-outfit` | Changes what she wears; give at least one | `--appearance` with an appearance id; `--mods` with JSON such as `{"appearance":"id","values":{"switch id":1}}` |
 | `character-stop` | Stops what programs had her say and do | None |
+| `events` | Keeps running and prints a line of JSON when something happens to her | `--hold` controls her while it runs |
 | `reminder-propose` | Suggests a reminder | The content, at most 200 characters; the time, written as `2026-12-24T09:00` in this computer’s time, within 366 days |
 | `reminder-status` | Checks what happened to a reminder | The number returned when it was suggested |
 | `memory-search` | Searches memories | Keywords; `--limit` at most 10, default 5 |
 | `memory-propose` | Suggests something to remember | The content, at most 500 characters; `--kind` can be `fact`, `preference` or `experience` |
 | `timeline-query` | Looks up app usage | `--since`, `--until`, written as `2026-12-24T09:00`; default is the last hour, at most 24 hours at a time |
+
+### Hear what happens to her, and control her
+
+Each line `events` prints is a JSON object; `event` is its kind:
+
+| `event` | When | What it carries |
+| --- | --- | --- |
+| `state` | Once connected | `visible`, whether she is shown; `character`, the current Operator; `held`, whether a program controls her |
+| `said` | A line a program had her say begins or ends | `line_id`, the one `character-say` returned; `phase` is `running`, `completed` or `cancelled` |
+| `moved` | A motion a program asked for goes on | `behavior_id`, the one `character-motion` or `character-move` returned; `phase` ends as `completed`, `cancelled` or `rejected`, the last two with a `reason` |
+| `touched` | You pat, pinch or drag her | `kind` is `pat`, `pinch` or `drag` |
+| `visible` | She is shown or hidden | `on` |
+| `character` | The Operator changed | `id` |
+| `held` | A program begins or stops controlling her | `on` |
+| `alive` | Nothing else happened for 10 seconds | Nothing |
+| `over` | Disconnected; nothing more comes | Nothing |
+
+With `--hold`, until the command ends, she does no motions of her own, does not walk around and does not speak to you unasked; she still answers when you talk to her or touch her, and still tells you your reminders and when a coding session waits for you or is done. Only one program can control her at a time; a second one gets `held_by_other`. When the command ends or its program is killed, she goes back to her own life within 20 seconds. On Windows, end a killed command together with the processes it started, for example `taskkill /T /F /PID <pid>`; otherwise the control goes on. Hiding her, changing the Operator and turning this feature off end the control at once.
 
 `timeline-query` gives the time spent in each app per 10-minute block. In each block, an app carries at most 3 window titles and 3 domains.

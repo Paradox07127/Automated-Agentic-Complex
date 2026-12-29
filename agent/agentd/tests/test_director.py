@@ -351,7 +351,8 @@ class AskedRiseTest(DirectedCase):
         self.assertValid()
 
     def outside(self, behavior_id):
-        return self.spatial.offer_outside({**perform(self.generation), "behavior_id": behavior_id})
+        self.told = []
+        return self.spatial.offer_outside({**perform(self.generation), "behavior_id": behavior_id}, lambda *phase: self.told.append(phase))
 
     def test_what_a_program_asks_never_takes_the_place_of_what_the_user_asked(self):
         self.rising()
@@ -366,6 +367,115 @@ class AskedRiseTest(DirectedCase):
         self.flush()
         self.assertIn(("b-out", "expired"), [c[:2] for c in self.cancels()])
         self.assertFalse(self.spatial.stop_outside())
+        self.receipt("b-out", "cancelled")
+        self.assertEqual(self.told[-1], ("b-out", "cancelled", None))
+
+    def test_a_program_s_motion_ends_and_the_user_s_behind_it_still_waits_until_she_stands(self):
+        sit = self.seat()
+        del self.unity[sit]
+        self.connect("demo", {"short_walk@stage": True, "perform": True})
+        self.spatial.body_report(body("seat", rev=2))
+        walk = {**{k: v for k, v in perform(self.generation).items() if k != "action"}, "type": "short_walk",
+                "target": {"kind": "stage", "across": -0.6}, "exit": ["user_drag"], "behavior_id": "b-mv-0123456789abcdef"}
+        self.assertEqual(self.spatial.offer_outside(walk, lambda *phase: None), (True, None))
+        self.assertEqual(self.spatial.offer(self.asked()), (True, None))
+        self.assertTrue(self.spatial.stop_outside())
+        self.step(0.2)
+        self.assertEqual(self.heard, [])
+
+    def test_a_program_s_motion_still_waits_after_it_has_her_say_something(self):
+        sit = self.seat()
+        del self.unity[sit]
+        self.spatial.body_report(body("seat", rev=2))
+        self.assertEqual(self.outside("b-out"), (True, None))
+        self.generation += 1  # a line begins
+        self.step(0.2)
+        self.assertEqual(self.told, [])
+
+    def test_what_the_user_asks_as_a_program_does_keeps_its_place(self):
+        observe = self.spatial.observe
+
+        def meanwhile():
+            self.spatial.observe = observe
+            self.rising()
+            return observe()
+        self.spatial.observe = meanwhile
+        self.assertEqual(self.outside("b-out"), (False, "busy"))
+        self.assertEqual(self.heard, [])
+
+    def held(self, begin):
+        """What she sends by begin while a program holds her, and while none does."""
+        def sent(held):
+            self.setUp()
+            self.spatial.held = lambda: held
+            begin()
+            self.flush()
+            return [m["trigger"]["event"] for m in self.sent if m["trigger"]["event"] not in ("base loop", "rest loop")]
+        return sent(True), sent(False)
+
+    def test_while_a_program_holds_her_she_neither_sits_nor_welcomes_nor_plays_a_favourite(self):
+        def rim():
+            self.connect("demo", {"sit@window": True, "sit": True})
+            self.use(Prefer())
+            for _ in range(12):
+                self.spatial.window_rim({"window_id": 101, "generation": 1})
+                self.step(1)
+
+        def sleep():
+            self.directed()
+            facts = self.spatial.director.facts()
+            self.spatial.director.facts = lambda: {**facts, "presence": "afk", "presence_s": 7200.0}
+            for _ in range(10):
+                self.step(1)
+
+        def welcome():
+            self.standing()
+            self.spatial.perform_return({"row": "welcome", "away_s": 4000, "ended": [], "why": None})
+            self.run_clock(5)
+
+        def favourite():
+            self.standing()
+            self.directed()
+            self.spatial.director.favourite = lambda offer: offer({**perform(self.generation), "trigger": {"source": "tick", "event": "motion"},
+                                                                   "expires_at_ms": int((self.now + 8) * 1000)})[0]
+            for _ in range(5):
+                self.routine.needs["comfort"] = 0.0
+                self.step(1)
+        for name, begin, event in (("rim", rim, "window_rim"), ("sleep", sleep, "rest"), ("welcome", welcome, "user.greet"),
+                                   ("favourite", favourite, "motion")):
+            with self.subTest(name):
+                held, free = self.held(begin)
+                self.assertEqual((event in held, event in free), (False, True))
+
+    def standing(self):
+        self.connect("demo", {"perform": True, "face": True})
+        self.wear(MotionChooser(PACK))
+        self.spatial._enter = False
+        self.run_clock(3)
+
+    def test_what_she_says_while_a_program_holds_her_still_has_its_gestures(self):
+        def speak():
+            chooser = MotionChooser(PACK)
+            chooser.pack.contexts["speech.gesture"], chooser.pack.gesture_interval_s = ["wave", "cheer"], [5, 5]
+            self.connect("demo", {"perform": True})
+            self.wear(chooser)
+            self.spatial._enter = False
+            self.run_clock(3)
+            self.s.update(voicing=True)
+            self.spatial.motion({"kind": "voice", "on": True})
+            self.step(0.5)
+            self.run_clock(20)
+        held, _ = self.held(speak)
+        self.assertIn("speech.gesture", held)
+
+    def test_while_a_program_holds_her_she_starts_nothing_of_her_routine(self):
+        self.use(Prefer())
+        self.spatial.held = lambda: True
+        self.do("quiet_sit")
+        self.assertEqual([m for m in self.sent if m["type"] == "sit"], [])
+        self.spatial.held = lambda: False
+        self.do("quiet_sit")
+        self.assertEqual(len([m for m in self.sent if m["type"] == "sit"]), 1)
 
 
 class AskedLeaveTest(DirectedCase):

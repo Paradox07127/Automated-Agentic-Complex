@@ -22,6 +22,8 @@ related: other-kernels, screen-awareness, memory, reminders
 | 让她走到别处 | 左、右、中间、近一点、远一点、最后面 | 不用 |
 | 让她做表情、看向你 | 最长 10 秒 | 不用 |
 | 给她换装 | 换外观、改模组的开关，换了会留着 | 不用 |
+| 听到她的动静 | 她说完了没有、动作做完了没有、你摸了她、她显示或隐藏、换了角色；没有对话内容 | 不用 |
+| 暂时控制她 | 程序连着的时候，她不自己做动作、不走动、不主动说话 | 不用 |
 | 停下 | 只停程序让她说的和做的，不打断她回答你 | 不用 |
 | 提议一条提醒 | 出一张卡片，你允许才会保存。10 分钟没人理就作废 | 要 |
 | 查提醒有没有被接受 | 只能查它自己提的 | 不用 |
@@ -138,10 +140,29 @@ make && "$AC" --source build character-notify "编译完成，没有报错"
 | `character-outfits` | 列出能换的外观、模组开关和她现在穿的 | 无 |
 | `character-outfit` | 换装，至少给一项 | `--appearance` 外观编号；`--mods` 一段 JSON，比如 `{"appearance":"编号","values":{"开关编号":1}}` |
 | `character-stop` | 停下程序让她说的和做的 | 无 |
+| `events` | 一直运行，她有动静就打印一行 JSON | `--hold` 在运行期间控制她 |
 | `reminder-propose` | 提议提醒 | 内容，最多 200 字；时间，写成 `2026-12-24T09:00`，按这台电脑的时间算，366 天以内 |
 | `reminder-status` | 查提醒的处理结果 | 提议时返回的编号 |
 | `memory-search` | 搜索记忆 | 关键词；`--limit` 最多 10，默认 5 |
 | `memory-propose` | 提议记住一件事 | 内容，最多 500 字；`--kind` 可选 `fact`、`preference`、`experience` |
 | `timeline-query` | 查应用使用情况 | `--since`、`--until`，写成 `2026-12-24T09:00`；默认最近 1 小时，一次最多 24 小时 |
+
+### 听她的动静、控制她
+
+`events` 打印的每一行都是一个 JSON 对象，`event` 是种类：
+
+| `event` | 什么时候 | 带着什么 |
+| --- | --- | --- |
+| `state` | 刚接上 | `visible` 她是否显示，`character` 当前角色，`held` 有没有程序在控制她 |
+| `said` | 程序让她说的话开始、结束 | `line_id`，和 `character-say` 返回的一样；`phase` 是 `running`、`completed` 或 `cancelled` |
+| `moved` | 程序让她做的动作有进展 | `behavior_id`，和 `character-motion`、`character-move` 返回的一样；`phase` 最后是 `completed`、`cancelled` 或 `rejected`，后两种的原因在 `reason` |
+| `touched` | 你摸了、捏了、拖了她 | `kind` 是 `pat`、`pinch` 或 `drag` |
+| `visible` | 她显示或隐藏 | `on` |
+| `character` | 换了角色 | `id` |
+| `held` | 有程序开始或不再控制她 | `on` |
+| `alive` | 10 秒没有别的动静 | 无 |
+| `over` | 断开了，不会再有 | 无 |
+
+加上 `--hold`，在这个命令结束以前，她不自己做动作、不走动，也不主动跟你说话；你叫她、摸她，她照常回应，提醒、编程会话等你批准或做完了，也照常说。同一时间只有一个程序能控制她，第二个会得到 `held_by_other`。命令结束，或者程序被强行关掉，最多 20 秒后她就恢复自己活动。Windows 上强行关掉时要连它启动的子进程一起结束，比如 `taskkill /T /F /PID 进程号`，否则控制会继续。你隐藏她、换角色、关掉这个功能时，控制马上结束。
 
 `timeline-query` 按 10 分钟一段给出每个应用的用时，每段里一个应用最多带 3 个窗口标题和 3 个域名。

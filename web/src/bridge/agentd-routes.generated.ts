@@ -977,7 +977,7 @@ export interface DiagStateResponse {
   gate: {
     enabled: boolean;
     quiet_hours: Array<number[]>;
-    why: Array<'dnd' | 'dancing' | 'card_table' | 'meeting' | 'offstage' | 'quiet' | 'focus' | 'user_speaking' | 'fullscreen' | 'usage_cap' | 'thoughts_spent'>;
+    why: Array<'dnd' | 'dancing' | 'card_table' | 'held' | 'meeting' | 'offstage' | 'quiet' | 'focus' | 'user_speaking' | 'fullscreen' | 'usage_cap' | 'thoughts_spent'>;
     waiting: Record<string, string[]>;
     today: number;
     blocked_today: number;

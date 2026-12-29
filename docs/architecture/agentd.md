@@ -22,7 +22,7 @@ agentd 是角色一侧的后台服务，Python 3.12 实现，只监听 127.0.0.1
 | `sessions/` | 会话日志（`logs`、`claude_log`、`codex_log`）、事件归一化（`events`）、会话登记（`registry`）、审批与危险判定（`approvals`、`danger`）和自有会话（`own`）。派活入口在 `character_agent/job_runner.py` |
 | `observation/` | 注意力时间线与黑名单、截图与看图（`capture`）、隐私与授权（`privacy`）、用户此刻在做什么的唯一判断，连同用户是否在场和角色舞台（`user_now`），它所在的窗口与会话（`activity`）、桌面时间线（`timeline`）、桌面呈现、空间行为与朝向 |
 | `personal/` | 事实记忆、个人时段、聊天记录与对话、提醒和定时任务（`timed.py`）、早安与生日问候、工作记忆、按意思比较两段文字（`meaning.py`） |
-| `character/` | 行为 tick（`behavior`）、她的心情（`mood`）、她和用户最近一起做了什么（`together`）、此刻能不能说、响、看屏幕（`moment`，各处都问它）、某一类话现在能不能说（`gate`）、她主动说的一切（`thoughts`，编程会话和重复的事由 `signals` 告诉它）、互动档位（`interactions`）、给外壳的编号事件（`feed`）、角色绑定和动作图、mod 设置路由 |
+| `character/` | 行为 tick（`behavior`）、她的心情（`mood`）、她和用户最近一起做了什么（`together`）、此刻能不能说、响、看屏幕（`moment`，各处都问它）、某一类话现在能不能说（`gate`）、她主动说的一切（`thoughts`，编程会话和重复的事由 `signals` 告诉它）、互动档位（`interactions`）、给外壳的编号事件（`feed`）、给外部程序的事件和控制（`outside`）、角色绑定和动作图、mod 设置路由 |
 | `voice/` | C2 语音转发（`speech`）、按分句切回复（`clauses`）、声音来源、语音测试 |
 | `components/` | 可下载组件：目录（`index`）、已装组件的存放处与安装任务（`store`）；路由在 `api/components.py` |
 | `plugins/` | 用户自己的声明式插件：`plugin.json` 检查与 agentd 由它推出的字段（`manifest`）、已装的插件包及其开关、设置和导入暂存（`store`）、把一个动作当作她的一句来跑（`actions`）；路由在 `api/plugins.py`。内置插件的开关在 `infra/plugins.py` |
@@ -83,7 +83,7 @@ agentd 是角色一侧的后台服务，Python 3.12 实现，只监听 127.0.0.1
 - hook token 给 hook，拿不到提交审批决定的权限。
 - ui token 给外壳，可以调 UI 路由。
 - events token 给角色进程，只能读 `GET /events`、`GET /speech`，以及生成动作的 `GET /motions/<id>/meta`、`/keys` 和 `/tracks`。
-- 外部智能体使用的 MCP 服务和命令行工具用 integration token 调用 `/integration/*`。agentd 就绪后，如果「外部智能体接入」未运行（包括「AI 对话」关闭的情况），`integration-runtime.json` 中的 `integration_token` 为 `null`，工具直接返回 `external_access_off`。程序要她做的动作走 `Spatial.offer_outside`：她会为它从自己选的座位起身，但不挤掉已经在等的动作；`POST /integration/stop` 只结束程序要她说的和做的。agentd 正常退出时删除三个运行时 JSON 文件。
+- 外部智能体使用的 MCP 服务和命令行工具用 integration token 调用 `/integration/*`。agentd 就绪后，如果「外部智能体接入」未运行（包括「AI 对话」关闭的情况），`integration-runtime.json` 中的 `integration_token` 为 `null`，工具直接返回 `external_access_off`。程序要她做的动作走 `Spatial.offer_outside`：她会为它从自己选的座位起身，但不挤掉已经在等的动作；`POST /integration/stop` 只结束程序要她说的和做的。`GET /integration/events` 是给程序的事件流（`character/outside.py`），不带对话文字；带 `?hold=1` 的那条连接开着时她不做自己的动作、不主动说话，连接一断就恢复。agentd 正常退出时删除三个运行时 JSON 文件。
 
 同一用户的任意进程都能读这些文件，这不是沙箱。
 

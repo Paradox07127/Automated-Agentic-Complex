@@ -179,6 +179,7 @@ class Spatial:
         self._user_clip = None  # the user's clip that reported started
         self._table = None
         self._follows = False
+        self.held = lambda: False  # -> Outside.held()
         self._covered_at = -math.inf
         self.asked_acting = lambda: False
         self._deferred = []
@@ -226,7 +227,7 @@ class Spatial:
             return {"typing": bool(seen.get("typing")), "stay": switches["stay_in_place"],
                     "bust": switches.get("bust_framing", False), "seated": self._sit() is not None,
                     "push": switches.get("window_push", False), "walking": self.body_state.holder == "walk",
-                    "free": self.body_state.holder is None, "lean": switches["lean_on_edges"]}
+                    "free": self.body_state.holder is None, "lean": switches["lean_on_edges"] and not self.held()}
 
     def trace_window(self, attrs):
         with self._lock:
@@ -661,6 +662,8 @@ class Spatial:
         s = self.observe()
         with self._lock:
             now = self.clock()
+            if self._deferred and spec["trigger"]["event"] == OUTSIDE:  # it takes the place of nothing that waits
+                return False, "busy"
             if self.chooser is not None and "action" in spec and spec["trigger"]["source"] == "agent" and self._table is None:
                 chain = self.chooser.action_chain(spec["action"]["id"])
                 if chain:
@@ -686,19 +689,26 @@ class Spatial:
                 return True, None
             return self._send(spec, s, now)[:2]
 
-    def offer_outside(self, spec):
-        """offer() of what another program asks: she gets up for it as she does for the user, but nothing that already waits gives
-        way to it."""
-        with self._lock:
-            if self._deferred:
-                return False, "busy"
-        return self.offer({**spec, "asked": True, "trigger": {"source": "agent", "event": OUTSIDE}})
+    def offer_outside(self, spec, tell):
+        """offer() of what another program asks, each phase of it told by tell(behavior_id, phase, reason): she gets up for it as she
+        does for the user, and a line that begins meanwhile does not end it."""
+        counts = spec.get("receipt", lambda phase, reason: None)
+
+        def receipt(phase, reason):
+            counts(phase, reason)
+            tell(spec["behavior_id"], phase, reason)
+        spec = {key: value for key, value in spec.items() if key != "turn_generation"}
+        return self.offer({**spec, "asked": True, "receipt": receipt, "trigger": {"source": "agent", "event": OUTSIDE}})
 
     def stop_outside(self):
         """Ends what other programs had her do; whether there was any."""
         with self._lock:
             mine = [d for d in self._deferred if d[0]["trigger"]["event"] == OUTSIDE]
+            seat = self._deferred[0][2] if self._deferred else None  # only the first keeps the seat she gets up from
             self._deferred = [d for d in self._deferred if d not in mine]
+            if self._deferred and self._deferred[0][2] is None:
+                deferred, since, _, until = self._deferred[0]
+                self._deferred[0] = deferred, since, seat, until
             for spec, *_ in mine:
                 self._reject_deferred(spec, "expired")
             runs = [r for r in self.active.values() if r["spec"]["trigger"]["event"] == OUTSIDE and not r.get("exiting")]
@@ -963,7 +973,7 @@ class Spatial:
         with self._lock:
             record = self.last_return = {**decision, "played": []}
             s, now, chooser = self._seen, self.clock(), self.chooser
-            record["why"] = decision["why"] or ("user_play" if self.dancing() else "guide" if self.director.pointing() else
+            record["why"] = decision["why"] or ("user_play" if self.dancing() else "guide" if self.director.pointing() else "held" if self.held() else
                                                 "no_motion" if s is None or chooser is None else None)
             if record["why"] is None:
                 def ran(part):
@@ -1188,7 +1198,8 @@ class Spatial:
         if self.stage() == "offstage" or self.body_taken() or self._yields() \
                 or (self._open_sit() is None if self._seated else self._held()):
             return "stage"
-        return "speech" if self.speaking(s) and not self.chooser.speaking or self.window_scene.leaning() else None
+        return "speech" if self.speaking(s) and not self.chooser.speaking or self.window_scene.leaning() \
+            or self.held() and not self.chooser.speaking else None
 
     def _held(self):
         """Under the lock: whether something else than a clip of the chooser's has her body."""

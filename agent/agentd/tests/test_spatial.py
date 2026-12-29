@@ -521,16 +521,22 @@ class ChooserTest(SpatialCase):
         self.assertTrue(self.unity)
         self.assertValid()
 
-    def test_while_she_leans_out_from_a_window_she_starts_no_idle_motion_and_still_reacts(self):
+    def test_while_she_leans_out_from_a_window_or_a_program_holds_her_she_starts_no_idle_motion_and_still_reacts(self):
+        for name in ("leaning", "held"):
+            with self.subTest(name):
+                self.setUp()
+                self.keeps_still(self.spatial if name == "held" else self.spatial.window_scene, name)
+
+    def keeps_still(self, owner, name):
         self.run_clock(1)
-        self.spatial.window_scene.leaning = lambda: True
+        setattr(owner, name, lambda: True)
         self.run_clock(120)
         self.assertEqual({m["clip"]["id"] for m in self.performs()}, {"base_loop"})
         self.spatial.motion({"kind": "event", "key": "session.done"})
         self.run_clock(5)
         self.assertNotEqual({m["clip"]["id"] for m in self.performs()}, {"base_loop"})
         played = len(self.performs())
-        self.spatial.window_scene.leaning = lambda: False
+        setattr(owner, name, lambda: False)
         self.run_clock(120)
         self.assertGreater(len(self.performs()), played + 1)
 

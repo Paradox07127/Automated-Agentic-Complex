@@ -109,6 +109,7 @@
   {"method": "GET", "path": "/integration/outfits", "surfaces": [], "plugin": "external_access"},
   {"method": "POST", "path": "/integration/outfit", "surfaces": [], "plugin": "external_access"},
   {"method": "POST", "path": "/integration/stop", "surfaces": [], "plugin": "external_access"},
+  {"method": "GET", "path": "/integration/events", "surfaces": [], "plugin": "external_access"},
   {"method": "GET", "path": "/integration/motions", "surfaces": [], "plugin": "external_access"},
   {"method": "POST", "path": "/integration/reminders", "surfaces": [], "plugin": "external_access"},
   {"method": "GET", "path": "^/integration/reminders/([0-9a-f]{1,64})$", "surfaces": [], "plugin": "external_access", "templates": ["/integration/reminders/:request_id"]},

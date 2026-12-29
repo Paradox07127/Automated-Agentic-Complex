@@ -30,6 +30,7 @@ class Gate:
         self.user = lambda: UNSEEN  # -> UserNow.snapshot()
         self.dancing = lambda: False  # -> Spatial.dancing()
         self.at_table = lambda: False  # -> Spatial.at_table()
+        self.held = lambda: False  # -> Outside.held()
         self.said_today = lambda group: 0  # -> how many of her own lines of group were shown today
         self.enabled, self.dnd, self.focus = enabled, False, False
         self.interaction, self.clock = interaction, clock
@@ -65,7 +66,7 @@ class Gate:
         return datetime.date.fromtimestamp(self.clock()).isoformat()
 
     def moment(self, level=OWN):
-        return moment(level, self.user(), self.dnd, self.focus, self.dancing(), self.at_table())
+        return moment(level, self.user(), self.dnd, self.focus, self.dancing(), self.at_table(), self.held())
 
     def set_quiet(self, on, ranges):
         with self._lock:
@@ -99,6 +100,9 @@ class Gate:
             return "disabled"
         if level == OWN and group in self.muted:
             return "muted"
+        # What a program has her say and how a coding session stands are no words of her own.
+        if level == OWN and self.held() and group != "session" and not kind.startswith("integration_"):
+            return "held"
         why = self.moment(level).why
         if why:
             return why[0]
@@ -144,5 +148,5 @@ class Gate:
     def diag(self):
         on, ranges = self.quiet_settings
         day, blocked = self._blocked
-        return {"enabled": self.enabled, "quiet_hours": ranges if on else [], "why": list(self.moment().why),
+        return {"enabled": self.enabled, "quiet_hours": ranges if on else [], "why": [*self.moment().why, *["held"] * self.held()],
                 "blocked_today": blocked if day == self._day() else 0}

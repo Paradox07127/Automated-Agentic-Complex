@@ -238,6 +238,7 @@ def run(args, secret_store, stages):
         # A null integration_token tells the program outside agents run that 外部智能体接入 is off.
         publish(paths.integration_runtime(state_dir), "integration_token", integration_token if on else None)
         if not on:
+            server.outside.end()
             for card in server.broker.pending():
                 if card["session_id"] == INTEGRATION:
                     server.broker.cancel_session(card["source"], INTEGRATION)

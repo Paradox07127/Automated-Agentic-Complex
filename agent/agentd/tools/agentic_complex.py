@@ -3,9 +3,11 @@
 JSON-RPC only); every other subcommand calls one of agentd's /integration routes and prints its JSON answer.
 Both read <state-dir>/integration-runtime.json on each call, so they follow agentd across restarts."""
 import argparse
+import contextlib
 import datetime
 import http.client
 import json
+import os
 from pathlib import Path
 import re
 import sys
@@ -109,16 +111,50 @@ class Client:
         self.runtime = paths.integration_runtime(state_dir)
 
     def call(self, method, path, body=None, query=None):
+        with self._answer(method, path, body, query) as (status, response):
+            answer = response if status is None else response.read()
+        if status is None:
+            return 403, answer
+        try:
+            return status, json.loads(answer or b"null")
+        except ValueError:
+            raise AgentdError("Agentic Complex answered without JSON") from None
+
+    def events(self, hold):
+        """Each event until the stream ends, or the one refusal."""
+        with self._answer("GET", "/integration/events", query={"hold": "1"} if hold else None) as (status, response):
+            if status is None:
+                yield response
+            elif status != 200:
+                yield json.loads(response.read())
+            event = None
+            for raw in response if status == 200 else ():
+                name, _, value = raw.decode().rstrip("\n").partition(": ")
+                if name == "event":
+                    event = value
+                elif name == "data":
+                    try:
+                        told = json.loads(value)
+                    except ValueError:
+                        raise AgentdError("the stream broke off") from None
+                    yield {"event": event, **told}
+                elif value == "heartbeat":
+                    yield {"event": "alive"}
+
+    @contextlib.contextmanager
+    def _answer(self, method, path, body=None, query=None):
+        """(status, the open response), or (None, the answer) while the feature is off."""
         try:
             runtime = json.loads(self.runtime.read_text(encoding="utf-8"))
             url, token = urlparse(runtime["base_url"]), runtime["integration_token"]
         except FileNotFoundError:
             raise AgentdError(f"Agentic Complex has not started: {self.runtime} is missing") from None
-        except (ValueError, KeyError):
+        except (OSError, ValueError, KeyError):
             raise AgentdError(f"Agentic Complex's {self.runtime} cannot be read") from None
         if token is None:
-            return 403, {"error": "external_access_off", "detail": "External Agent Access is off in Agentic Complex; "
+            yield None, {"error": "external_access_off", "detail": "External Agent Access is off in Agentic Complex; "
                          "the user can turn it on under Features. Nothing was read or done."}
+            return
         target = path + ("?" + urlencode(query) if query else "")
         headers = {"Authorization": f"Bearer {token}"}
         raw = None if body is None else json.dumps(body, ensure_ascii=False).encode()
@@ -129,15 +165,11 @@ class Client:
         try:
             connection.request(method, target, body=raw, headers=headers)
             response = connection.getresponse()
-            status, answer = response.status, response.read()
+            yield response.status, response
         except (ConnectionError, TimeoutError) as error:
             raise AgentdError(f"Agentic Complex is not answering at {runtime['base_url']}: {error}") from None
         finally:
             connection.close()
-        try:
-            return status, json.loads(answer or b"null")
-        except ValueError:
-            raise AgentdError(f"Agentic Complex at {runtime['base_url']} answered without JSON") from None
 
 
 def _timestamp(value):
@@ -217,12 +249,31 @@ def serve(client, stream=sys.stdin.buffer, output=sys.stdout):
     serve_stdio(stream, output, "agentic-complex", tools, call, MAX_REQUEST, initialized)
 
 
+def follow(client, hold):
+    """Prints one JSON object a line, one at each heartbeat too: only writing shows that the reader is gone, and hold ends with it."""
+    failed = False
+    try:
+        for event in client.events(hold):
+            failed = "error" in event
+            print(json.dumps(event, ensure_ascii=False), flush=True)
+        if not failed:
+            print(json.dumps({"event": "over"}), flush=True)
+    except AgentdError as error:
+        failed = True
+        print(json.dumps({"error": "agentd_unavailable", "detail": str(error)}, ensure_ascii=False))
+    except (OSError, KeyboardInterrupt):
+        os._exit(0)  # leaving in the usual way would write to the reader once more
+    return int(failed)
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(prog="agentic-complex", description=__doc__.split("\n")[0])
     parser.add_argument("--state-dir", type=Path, default=paths.app_state_dir(), help="agentd's state directory")
     parser.add_argument("--source", default="cli", help="the caller's name on cards")
     commands = parser.add_subparsers(dest="command", required=True)
     commands.add_parser("mcp", help="serve the tools over MCP stdio")
+    events = commands.add_parser("events", help="print what happens to the character, one JSON object a line")
+    events.add_argument("--hold", action="store_true", help="until this command ends, the character does nothing of its own")
     for name, (description, schema, _) in TOOLS.items():
         sub = commands.add_parser(name.replace("_", "-"), help=description.split(". ")[0])
         for field, spec in schema["properties"].items():
@@ -235,6 +286,8 @@ def main(argv=None):
     client = Client(args.state_dir)
     if args.command == "mcp":
         return serve(client)
+    if args.command == "events":
+        return follow(client, args.hold)
     name = args.command.replace("-", "_")
     status, body = run_tool(client, name, {k: v for k in TOOLS[name][1]["properties"] if (v := getattr(args, k)) is not None},
                             _source(args.source))

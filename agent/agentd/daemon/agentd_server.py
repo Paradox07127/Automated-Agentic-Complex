@@ -34,6 +34,7 @@ from character.guide import Guide
 from character.interactions import PRESETS
 from character.mood import Mood
 from character.mood_bubble import MoodBubble
+from character.outside import Outside
 from character.together import Together
 from character.returning import Return
 from character.routine import Routine
@@ -283,6 +284,8 @@ class AgentdServer(AnnounceMixin, TimedMixin, TurnsMixin, SpeechControlMixin, Co
         self.gate.user = self.user_now.snapshot
         self.gate.dancing = lambda: self.spatial.dancing()
         self.gate.at_table = lambda: self.spatial.at_table()
+        self.outside = Outside()
+        self.gate.held = self.spatial.held = self.outside.held
         self.user_now.subscribe(self.user_event)
         self._feedback_lock = threading.Lock()
         self._nudged = deque(maxlen=NUDGED)  # window ids of dialogs told of since the user last spoke

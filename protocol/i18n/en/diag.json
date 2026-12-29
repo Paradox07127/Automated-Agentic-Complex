@@ -198,6 +198,7 @@
       "off": "Proactive remarks off",
       "dancing": "Operator is dancing or following a video",
       "card_table": "Operator is playing cards",
+      "held": "Another program is controlling the Operator",
       "meeting": "In a meeting or sharing the screen",
       "offstage": "User away or Operator hidden",
       "quiet": "User busy",

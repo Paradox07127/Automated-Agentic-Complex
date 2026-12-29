@@ -25,6 +25,7 @@ from personal.timed import Timed  # noqa: E402
 from personal.memory import Memory  # noqa: E402
 from tools import agentic_complex  # noqa: E402
 import support  # noqa: E402
+from voice.speech import SpeechRelay  # noqa: E402
 
 HOOK, UI, INTEGRATION = "hook-token", support.UI, "integration-token"
 
@@ -94,18 +95,33 @@ class IntegrationRoutesTest(unittest.TestCase):
         self.server.proactive_log = ProactiveLog(self.server.memory.db)
         self.server.history, self.server.character_agent = History(self.server.memory.db, character_id=self.server.character), support.KernelLines(self.server)
         text = "今天的部署全部完成了，没有一个报错。" * 20
-        self.assertEqual(self.call("POST", "/integration/say", {"text": text, "emotion": "happy"}), (200, {"delivered": "spoken"}))
+        status, answer = self.call("POST", "/integration/say", {"text": text, "emotion": "happy"})
+        self.assertEqual((status, answer["delivered"]), (200, "spoken"))
         said = support.until(self, lambda: (c := [c[2] for c in relay.calls if c[0] == "speak"]) and "".join(c) == text and c)
         self.assertEqual(relay.emotions, ["happy"] * len(said))
+        told = support.until(self, lambda: [i["data"] for i in self.server.outside.feed.items if i["event"] == "said"])
+        self.assertEqual([(t["line_id"], t["phase"]) for t in told], [(answer["line_id"], "cancelled")], "no player played it")
 
-    def test_stop_ends_what_programs_had_her_say_and_not_her_answer_to_the_user(self):
-        cancelled = []
-        self.voiced()
-        self.server.cancel_run_speech = cancelled.append
-        for line_id, stopped in (("the-user-s", False), ("integration-1", True)):
-            self.server._voiced = (line_id, None)
-            self.assertEqual(self.call("POST", "/integration/stop"), (200, {"stopped": stopped}))
-        self.assertEqual(cancelled, ["integration-1"])
+    def test_stop_ends_a_program_s_line_and_neither_her_answer_nor_what_she_says_after_it(self):
+        def says(line_id, end=False):
+            relay = self.server.speech
+            utterance = self.server._begin_utterance(line_id, 1, None, "immediate")[1] if line_id is not None \
+                else relay.begin_utterance("live-1", None, None, "clause_end")  # live collaboration, which is no line
+            if end:
+                relay.end_utterance(utterance)
+            else:
+                relay.add_clause(utterance, "我看到你在写的这一段了。")
+            return utterance
+        self.addCleanup(setattr, self.server, "speech", None)
+        for earlier, said, stopped in ((None, "integration-1", True), (None, "the-user-s", False), ("integration-1", None, False)):
+            with self.subTest(said):
+                self.server.speech = SpeechRelay(None, 1, engine=lambda _: SimpleNamespace(provider="gsv_api", wire_provider="gsv-api"))
+                self.server.speech.hold(100)  # nothing is synthesized: what is said waits
+                if earlier is not None:
+                    says(earlier, end=True)
+                utterance = says(said)
+                self.assertEqual(self.call("POST", "/integration/stop"), (200, {"stopped": stopped}))
+                self.assertEqual([clause["state"] for clause in self.server.speech.utterance(utterance)], ["cancelled" if stopped else None])
 
     def test_she_walks_and_looks_as_told_only_while_she_is_shown(self):
         sent, offered = [], []

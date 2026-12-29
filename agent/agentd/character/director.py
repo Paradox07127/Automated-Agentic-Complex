@@ -432,7 +432,7 @@ class Director:
             if level == "quiet":
                 self._edge_walk(s, now)
             edge = self._edge
-            if rest is not None and not self.port.performing() \
+            if rest is not None and not self.port.held() and not self.port.performing() \
                     and (level != "quiet" or edge is None
                          or not edge["pending"] and edge["walk"] not in self.port.active):
                 self._offer(rest, s, now, "rest")
@@ -631,7 +631,7 @@ class Director:
         shot = None
         owed, self._fidget_owed = self._fidget_owed, False
         due = sustained != "sleep" and self.behavior.reaction(now)
-        urge = None if due or not free else "fidget" if owed else self.routine.urge(sustained == "relax")
+        urge = None if due or not free or self.port.held() else "fidget" if owed else self.routine.urge(sustained == "relax")
         if due:
             mood, first = due
             clip = first if first is not None and self.port.acts("react", first) else mood
@@ -653,7 +653,7 @@ class Director:
         """From behind a window she sits on its top."""
         rim, capabilities = self._rim, self.port.capabilities
         if (rim is None or capabilities is None or now - rim[1] < RIM_SETTLE or now - rim[2] > RIM_LEASE
-                or self.port.stage() != "normal" or self.port.body_taken() or self.port.performing() or _speech(s)
+                or self.port.stage() != "normal" or self.port.held() or self.port.body_taken() or self.port.performing() or _speech(s)
                 or self._meeting or s.get("activity") == "gaming"
                 or self.routine.plan is not None and self.routine.plan["name"] != "idle"
                 or any(set(r["behavior"]["channels"]) & {"full_body", "contact"}
@@ -995,7 +995,7 @@ class Director:
             glance["turn"] = self.port.glance_turn(s, glance["yaw"])
 
     def _typing_nod(self):
-        if not self._meeting and self._one_shot is None and not self.port.performing() and self.routine.urge_nod():
+        if not self._meeting and not self.port.held() and self._one_shot is None and not self.port.performing() and self.routine.urge_nod():
             self.port.gesture("acknowledge")
 
     def _event(self, s, seated):
@@ -1134,7 +1134,7 @@ class Director:
                     return
                 self.port.cancel(record, "expired", "_follow_routine")
             self.routine.end(now)
-        if paused or self._meeting or self.port.performing():
+        if paused or self._meeting or self.port.held() or self.port.performing():
             return
         working = s["session"] is not None and s["state"] in ACCOMPANY
         moment = self._moment(s, working, seated, present)
@@ -1202,7 +1202,7 @@ class Director:
             run["moved"] = self._settled is not None and window_id != self._settled
             self._settled = window_id
         target = _window(window_id)
-        if not run["moved"] or s["fullscreen"] or self._meeting or s.get("activity") in STILL \
+        if not run["moved"] or s["fullscreen"] or self._meeting or self.port.held() or s.get("activity") in STILL \
                 or not self._free(s, now, "short_walk", target) or self.port.performing():
             return
         run["moved"] = False

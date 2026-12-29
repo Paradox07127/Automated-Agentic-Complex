@@ -246,20 +246,32 @@ class SpeechControlMixin:
             if speech := self._cancel_speech('client_cancel', immediate=True):  # live collaboration's, which is no line here
                 self._speech_cancelled(speech, 'client_cancel')
 
-    def end_own_lines(self, which=None):
-        """She sits down to cards: what she says unasked stops, and a result among it is told after them. which(line_id): only those;
-        whether there was any."""
-        which = which or self.of_her_own
+    def end_own_lines(self):
+        """She sits down to cards: what she says unasked stops, and a result among it is told after them."""
         with self._turn_lock:
-            going = [line for line in tuple(self._live_lines) if which(line.line_id) and not line.is_set()]
-            self._end_sides([line for line in going if line.side], "client_cancel")
-            if self._line in going:
-                self._line.set()
-                self.character_agent.cancel("turn_cancelled", line_id=self._line.line_id)
-            voiced = self._voiced is not None and which(self._voiced[0])
-            if voiced:
+            self._end_lines(self.of_her_own)
+            if self._voiced is not None and self.of_her_own(self._voiced[0]):
                 self.cancel_run_speech(self._voiced[0])
-            return bool(going or voiced)
+
+    def end_lines_from(self, prefix):
+        """Ends the lines whose id begins with prefix and nothing said after them; whether there was any."""
+        with self._turn_lock:
+            going, voiced = self._end_lines(lambda line_id: line_id.startswith(prefix)), self._voiced
+            speech = voiced is not None and voiced[0].startswith(prefix) and self.speech is not None \
+                and self.speech.cancel_utterance(voiced[1], immediate=True)
+            if speech:
+                self._dropped(voiced)
+                self._speech_cancelled(speech, "client_cancel")
+            return bool(going or speech)
+
+    def _end_lines(self, which):
+        """Holding _turn_lock."""
+        going = [line for line in tuple(self._live_lines) if which(line.line_id) and not line.is_set()]
+        self._end_sides([line for line in going if line.side], "client_cancel")
+        if self._line in going:
+            self._line.set()
+            self.character_agent.cancel("turn_cancelled", line_id=self._line.line_id)
+        return going
 
     def cancel_run_speech(self, run_id):
         with self._turn_lock:

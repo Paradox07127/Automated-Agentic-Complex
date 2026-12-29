@@ -205,7 +205,9 @@ class CharacterSwitchMixin:
                  ("retiring foreground", self.retire_foreground),
                  ("character agent switch", lambda: self.character_agent.restart_lines()),
                  ("motion chooser", lambda: self._use_motion(key, chooser, reactions)),
-                 ("feed replay", self.registry.feed_again))
+                 ("feed replay", self.registry.feed_again),
+                 ("ending a program's hold", self.outside.release),
+                 ("telling programs", lambda: self.outside.publish("character", id=cid)))
         for name, step in steps:
             try:
                 step()
@@ -255,10 +257,13 @@ class CharacterSwitchMixin:
         self.user_now.set_overrides(hidden=not visible)
         self.spatial.wake()
         self.desk.visible(visible)
+        if hiding or showing:
+            self.outside.publish("visible", on=visible)
         voiced = self._voiced
         if hiding and voiced is not None and self.of_her_own(voiced[0]):
             self._cut("hide")
         if hiding:
+            self.outside.release()
             self._withdraw_screen("hidden")
             self._leave_table("hidden")
         return dict(self.avatar)
