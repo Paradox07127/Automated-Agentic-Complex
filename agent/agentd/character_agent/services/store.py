@@ -186,13 +186,14 @@ class RunStore:
             self.db.commit()
         return tasks
 
-    def readers(self, sources, ids=None, since=0):
-        """The runs that read one of these sources, with ids one of these items of them. since: only those under way or ended later."""
+    def readers(self, sources, ids=None, since=0, told=True):
+        """The runs that read one of these sources, with ids one of these items of them. since: only those under way or ended later.
+        told: also the jobs that wait for an answer and had it only in their instructions."""
         with self.lock:
             rows = self.db.execute("SELECT run_id FROM character_runs WHERE (ended_at IS NULL OR ended_at>=?) AND EXISTS("
                 "SELECT 1 FROM json_each(dependencies) d WHERE json_extract(d.value,'$.source') IN (SELECT value FROM json_each(?))"
-                " AND (? IS NULL OR json_extract(d.value,'$.id') IN (SELECT value FROM json_each(?))))",
-                (since, json.dumps(list(sources)), *[None if ids is None else json.dumps(list(ids))] * 2)).fetchall()
+                " AND (? IS NULL OR json_extract(d.value,'$.id') IN (SELECT value FROM json_each(?))) AND (? OR json_extract(d.value,'$.told') IS NULL))",
+                (since, json.dumps(list(sources)), *[None if ids is None else json.dumps(list(ids))] * 2, told)).fetchall()
         return {run_id for run_id, in rows}
 
     def drop_facts(self, run_ids, fact_ids):

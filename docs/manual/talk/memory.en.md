@@ -40,7 +40,7 @@ Open a memory and click “Edit”, or choose one of the other two under “More
 | --- | --- |
 | Edit | She goes by the new text from her next reply. Chats, tasks and reports that used the old one stay as they are |
 | Don’t Mention | She does not bring it up herself, but it can still be found when you ask. Click “Mention Again” to undo |
-| Delete | Only this one goes, and it cannot be restored. She also will not keep the same thing again by herself. Past chats, tasks and reports stay as they are; an unfinished task that read it stops, and goes on without it when you tell her to continue |
+| Delete | Only this one goes, and it cannot be restored. She also will not keep the same thing again by herself. Past chats, tasks and reports stay as they are; an unfinished task stops, and goes on without it when you tell her to continue |
 
 When it is open, you can also see its **Source**: which line or which screen record she learned it from. That line is kept with the memory, up to 200 characters, with passwords and keys written in it masked. Once you edit the memory or delete that chat, only the date is left; the memory itself stays.
 
@@ -53,7 +53,7 @@ A memory you locked in an earlier version stays that way: she neither changes no
 
 All Operators know things about you. Things only between you and one Operator, such as nicknames and jokes, are known only to that Operator.
 
-When you chat, the app sends your name and the memories about you to the model you chose, newest first, up to about 6000 characters; she looks up older ones when she needs them, by meaning, so she finds them even when you word it differently. When what you say is close in meaning to a moment in Recap, the closest one goes to the model with your message, so she can recall it without you saying "last time". The lookup runs on your computer. A phone number or email address you told her goes as it is, so she can use it; one she noted from the screen is masked. Labeled passwords and keys are always masked. With a local model, they do not leave your computer.
+When you chat or she does a task, the app sends your name and the memories about you to the model you chose, newest first, up to about 6000 characters; she looks up older ones when she needs them, by meaning, so she finds them even when you word it differently. When what you say is close in meaning to a moment in Recap, the closest one goes to the model with your message, so she can recall it without you saying "last time". The lookup runs on your computer. A phone number or email address you told her goes as it is, so she can use it; one she noted from the screen is masked. Labeled passwords and keys are always masked. With a local model, they do not leave your computer.
 
 ## Projects and Recap
 

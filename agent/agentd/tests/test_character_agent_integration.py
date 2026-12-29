@@ -560,23 +560,32 @@ class IntegrationTests(IntegrationFixture):
         self.assertEqual(self.request('DELETE', f'/memory/facts/{fact}?expected_version=2')[0], 200)
         self.assertEqual(read(), before)
 
-    def test_deleting_a_fact_stops_the_background_work_that_read_it_and_no_other(self):
+    def test_background_work_is_told_the_memories_and_deleting_one_stops_it_until_it_goes_on_without(self):
         fact, _ = self.read_fact()
+        unused = self.server.memory.add('不要提的事', 'asserted_by_user')
+        self.server.memory.set_quiet(unused, True)
+        told = []
         def script(session, prompt, options):
             if options['run_id'].startswith('bg-'):
-                if '先读记忆' in prompt: yield from session.use(options, 'knowledge_read', {'source': 'memory', 'id': fact})
+                told.append(options['system_prompt'])
                 yield from session.use(options, 'ask_user', {'questions': [{'id': 'use', 'question': '用在哪里'}]})
-            else:
-                yield from session.use(options, 'work_start', {'title': '核查', 'instruction': '先读记忆' if '第一件' in prompt else '直接问'})
             yield from chat(session, prompt, options)
         self.script = script
         store = self.controller.jobs.store
-        for n, text in enumerate(('做第一件事', '做第二件事'), 1):
-            self.line(text)
-            until(self, lambda: len(store.list(states=('waiting_user',))) == n, 3)
+        ident = self.controller.submit_job('核查', '核查一下', '核查一下', self.controller.settings.snapshot().get('scope_id'),
+                                           conversation_id=None, own_words=True)['job_id']
+        waits = lambda: store.get(ident)['state'] == 'waiting_user'  # noqa: E731
+        until(self, waits, 3)
+        self.assertIn('旧资料', told[-1])
+        self.assertNotIn('不要提的事', told[-1])
+        self.assertEqual(self.request('DELETE', f'/memory/facts/{unused}?expected_version=1')[0], 200)
+        self.assertTrue(waits())
         self.assertEqual(self.request('DELETE', f'/memory/facts/{fact}?expected_version=1')[0], 200)
-        states = lambda: {job['payload']['instruction']: job['state'] for job in store.list(private=True)}  # noqa: E731
-        self.assertEqual(states(), {'先读记忆': 'interrupted', '直接问': 'waiting_user'})
+        self.assertEqual(store.get(ident)['state'], 'interrupted')
+        self.controller.job_runner.resume_job(ident)
+        until(self, waits, 3)
+        self.assertEqual(len(told), 2)
+        self.assertNotIn('旧资料', told[-1])
 
     def test_taken_back_words_leave_no_task_or_job_title_in_any_reader(self):
         fact, used = self.read_fact()
@@ -3401,10 +3410,10 @@ class ScopedCancelTests(unittest.TestCase):
         self.assertEqual({scope['scope_id']: scope['revoked'] for scope in self.c.workspace.list_scopes()}, {given: False, awaited: False})
         self.assertEqual(sorted(path.name for path in pasted.iterdir()), ['awaited.png', 'given.png'])
 
-    def test_a_run_under_way_stops_once_what_it_read_is_deleted_and_no_other(self):
+    def test_a_run_under_way_stops_once_what_it_was_told_is_deleted_and_no_other(self):
+        other = self.job(self.a)  # began before the memory was there
         fact = self.server.memory.add('张三的工资', 'asserted_by_user')
-        read, other = self.job(self.a), self.job(self.a)
-        self.c._background_runtimes[read['run_id']][1].active.knowledge.call('knowledge_read', {'source': 'memory', 'id': fact})
+        read = self.job(self.a)
         self.server.delete_facts({fact}, lambda: self.server.memory.delete(fact))
         states = lambda: [self.c.jobs.store.get(job['job_id'])['state'] for job in (read, other)]  # noqa: E731
         self.assertEqual(states(), ['interrupted', 'running'])

@@ -533,8 +533,9 @@ class _Run:
 
     def wait_for_user(self):
         read = self.knowledge.dependencies()
-        # The question may repeat a memory that only the instructions gave.
-        read += [{'source': 'memory', 'id': fact['fact_id'], 'version': fact['version']} for fact in self.knowledge.facts()
+        # The question may repeat a memory that only the instructions gave. told: a job's, all of which have most memories.
+        told = {'told': True} if self.offer.mode == 'background' else {}
+        read += [{'source': 'memory', 'id': fact['fact_id'], 'version': fact['version'], **told} for fact in self.knowledge.facts()
                  if not any(d['source'] == 'memory' and d['id'] == fact['fact_id'] for d in read)]
         self.store.finish(self.run_id, 'waiting_user', task_id=self.task_id, dependencies=read)
 

@@ -1059,14 +1059,18 @@ class CharacterAgentController:
 
     def _forget_seen(self, reason, fact_ids, kind, since):
         """What was seen is gone: the work that read it stops, and the words made from it go. fact_ids: the facts that went with it; a
-        reply under way that read one ends as it would. Without them: what the turns were given of kind, and what any run read since
+        reply under way that read one ends as it would, and a job that had one only in its instructions stops and can go on without it. Without them: what the turns were given of kind, and what any run read since
         then. Returns the runs of those replies."""
         if fact_ids is None:
             affected = seen_runs(self.server, (kind,), since)
             read = lambda run: since is not None and any(d['source'] in DERIVED for d in run.knowledge.dependencies())  # noqa: E731
         else:
-            affected = self.store.readers(('memory',), fact_ids).union(*map(self.server.memory.lines, fact_ids))
-            read = lambda run: fact_ids & run.knowledge.fact_ids()  # noqa: E731
+            self.forget_facts(fact_ids)
+            affected = self.store.readers(('memory',), fact_ids, told=False).union(*map(self.server.memory.lines, fact_ids))
+
+            def read(run):
+                if run.offer.mode != 'background': return fact_ids & run.knowledge.fact_ids()
+                return any(d['source'] == 'memory' and d['id'] in fact_ids for d in run.knowledge.dependencies())
         lines = self._line_runtimes()
         with self._lock: working = [runtime for _, runtime in self._background_runtimes.values()]
         affected |= {run.run_id for runtime in (*lines, *working) if (run := runtime.active) and read(run)}

@@ -302,6 +302,8 @@ class JobRunner:
         if previous not in p.get('unsaid', ()) and (last := self.store.answer(previous)):
             context['what_you_handed_in_last'] = s.egress.observed(last)
         knowledge = self.controller.knowledge(character_id=cid, words_only=words_only)
+        if known := knowledge.known():
+            system += '\n' + known
         config['_awaits_agents'] = True
         runtime = PersonalAgentRuntime(paths.character_agent(self.state_dir),
             lambda definitions, own_tools: self.engine._session_factory(definitions, config, job['run_id'], folder=folder),
