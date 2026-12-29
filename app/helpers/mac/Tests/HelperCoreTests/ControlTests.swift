@@ -377,6 +377,15 @@ final class ControlTests: XCTestCase {
         XCTAssertEqual(recorded.count, 2, "a key went out after the window left the front")
     }
 
+    func testTypingStopsAtACancel() throws {
+        let events = try XCTUnwrap(ControlInput.typing(String(repeating: "a", count: 3 * 20)))
+        var checks = 0
+        let recorded = recordedInput {
+            XCTAssertEqual(code { try Control.postKeys(events, to: getpid(), inFront: { true }, cancelled: { checks += 1; return checks >= 2 }) }, "cancelled")
+        }
+        XCTAssertEqual(recorded.count, 2, "a key went out after the cancel")
+    }
+
     func testTypingStopsOnceAPasswordFieldTakesTheFocus() throws {
         let events = try XCTUnwrap(ControlInput.typing(String(repeating: "a", count: 3 * 20)))
         var checks = 0

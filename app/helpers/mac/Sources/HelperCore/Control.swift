@@ -759,7 +759,7 @@ enum Control {
                 let field = action == "insert_text" ? reader.focus() : nil
                 let empty = field.map { shown(reader.string($0, kAXValueAttribute)).isEmpty } ?? false
                 let typed = field.flatMap { ControlInput.typing(text, into: reader.identity($0).id) }
-                try postKeys(typed ?? events, to: target.pid, inFront: { Foreground.inFront(target, window) })
+                try postKeys(typed ?? events, to: target.pid, inFront: { Foreground.inFront(target, window) }, cancelled: request.cancelled)
                 guard let field, empty else { return false }
                 // The app takes the keys on its own time.
                 for _ in 0..<10 where !reader.expired {
@@ -777,21 +777,23 @@ enum Control {
         return text
     }
 
-    /// `events`, key downs and ups in pairs, posted to `pid` while before each key `inFront` holds and no password field has
-    /// taken the focus.
-    static func postKeys(_ events: [CGEvent], to pid: pid_t, inFront: () -> Bool) throws(Outcome) {
-        var posted = 0, secure = false
+    /// `events`, key downs and ups in pairs, posted to `pid` while before each key `inFront` holds, no password field has
+    /// taken the focus and the request is not `cancelled`.
+    static func postKeys(_ events: [CGEvent], to pid: pid_t, inFront: () -> Bool, cancelled: () -> Bool = { false }) throws(Outcome) {
+        var posted = 0, secure = false, stopped = false
         func may() -> Bool {
             // Last, as inFront waits for the app, which may have moved the focus to a password field for the key before.
             let front = inFront()
             secure = secureInputOn()
-            return front && !secure
+            stopped = cancelled()
+            return front && !secure && !stopped
         }
         let all = may() && ControlInput.post(events, to: pid, stop: {
             posted += 1
             return posted % 2 == 0 && !may()
         })
         if secure { throw .failure(code: "secure_input", message: "secure event input went on while typing; \(posted / 2) of \(events.count / 2) keys went out") }
+        if stopped { throw .failure(code: "cancelled", message: "typing stopped at a cancel; \(posted / 2) of \(events.count / 2) keys went out") }
         if !all { throw .failure(code: "target_changed", message: "the window left the front while typing; \(posted / 2) of \(events.count / 2) keys went out") }
     }
 
