@@ -37,7 +37,7 @@ The console that opens from the menu bar icon has a cell for each subprocess: **
 | `runtime.python` | Background Service: Failed to Start. The Diagnostics page says only Not Responding; the reason is in the `STATUS agentd=failed(…)` line of `companion.log`. | Character display |
 | `web-ui` | The main window opens the fallback page Startup Preparation Failed: the interface component can't be used, download the full installer again; the tray menu shows “Config error: Configuration file has errors; open Settings or Diagnostics to troubleshoot”. | Only the tray menu; neither the character nor the background service starts. |
 
-The host restarts crashed subprocesses with backoff. After five crashes in 300 seconds it marks them Failed to Start and tries them again every 60 seconds. A renderer that exits with code 78 (character package and program version mismatch), 69 or 71 (GPU unavailable; 71 means Vulkan cannot run) goes directly to Failed to Start and is not restarted.
+The host restarts crashed subprocesses with backoff. After five crashes in 300 seconds it marks them Failed to Start and tries them again every 60 seconds. While agentd runs the host asks its `/health` every 10 seconds; when agentd has not answered for 60 seconds, sleep not counted, the host ends it and restarts it with the same backoff. A renderer that exits with code 78 (character package and program version mismatch), 69 or 71 (GPU unavailable; 71 means Vulkan cannot run) goes directly to Failed to Start and is not restarted.
 
 ## 4. Run components independently
 

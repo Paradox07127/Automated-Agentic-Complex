@@ -11,7 +11,7 @@
 - 渲染器启动：第一帧提交后才发 C3 `hello`，外壳等不到这个进程的 `hello` 就按 `startup_timeout` 结束它；载入失败由退出前的错误行和退出码说明。
 - 渲染器退出：非 0 退出前向 stderr（进 avatar.log）打一行 `error: <code>: <detail>`；外壳的 `exitCause`（`app/electron/src/main/child.ts`）只认以 `error:` 开头的行，把它记进 error.jsonl `host_exit` 的 `detail`。退出码只表示大类（78 包与程序不符、69/71 GPU、1 其他），具体原因看这一行的 code。
 - agentd HTTP 错误体：`{"error": <code>, "detail"?: <原文>}`，状态码不变；`detail` 同样不超过 `detail_max` 个字符，不放提示词、工具输入或密钥。C6 合同正文不在仓库里，以这里为准。
-- `<support>/logs/error.jsonl`（`app/electron/src/common/error-record.ts`）：记录类型 `switch_failed`、`preview_failed`、`import_failed` 的 `message` 里带本表的 code；`agentd_exit`、`helper_exit` 的 `message` 是 `status=<n>` 或 `signal=<name>`；`detail` 带原文。
+- `<support>/logs/error.jsonl`（`app/electron/src/common/error-record.ts`）：记录类型 `switch_failed`、`preview_failed`、`import_failed` 的 `message` 里带本表的 code；`agentd_exit`、`helper_exit` 的 `message` 是 `status=<n>` 或 `signal=<name>`，`agentd_unresponsive` 的在它前面加 `no /health answer for <秒> s: `；`detail` 带原文。
 
 ## 各层怎么引用
 

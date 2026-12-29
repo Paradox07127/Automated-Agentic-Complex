@@ -6,6 +6,7 @@ import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { mock, test } from 'node:test';
+import { type ChildState, TIMING } from '../src/common/agentd.ts';
 import { cliScript, hookScript } from '../src/common/onboarding.ts';
 import { AgentdClient } from '../src/main/agentd/client.ts';
 import { AgentdSupervisor, type SupervisorOptions } from '../src/main/agentd/supervisor.ts';
@@ -260,6 +261,98 @@ test('an agentd that hangs while it starts is killed and started again', async (
   } finally {
     fast.mock.restore();
   }
+});
+
+/** Its first launch answers its n-th /health when the n-th letter of `replies` is `a` and never when it is `s`, the last letter
+ *  standing for the rest, and stops when asked only while it answers; the next launches always do. */
+const silentAgentd = (replies: string) => String.raw`
+const { appendFileSync, existsSync } = require('node:fs'), at = (name) => require('node:path').join(__dirname, name);
+const replies = existsSync(at('launches')) ? 'a' : ${JSON.stringify(replies)};
+appendFileSync(at('launches'), process.argv.slice(2).join(' ') + '\n');
+let n = 0, last = 'a';
+const stop = () => { if (last === 'a') process.exit(0); };
+process.on('SIGTERM', stop);
+if (process.platform === 'win32') process.stdin.on('end', stop).resume();
+const port = Number(process.argv[process.argv.indexOf('--port') + 1]);
+require('node:http').createServer((req, res) => {
+  last = replies[Math.min(n++, replies.length - 1)];
+  appendFileSync(at('probes'), last);
+  if (last === 'a') res.end('{"status":"ok"}');
+}).listen(port, '127.0.0.1');`;
+
+/** silentAgentd running, probed at 50 times the speed under a wall clock that stands still. `silence` waits for the next /health
+ *  left unanswered and moves the clock by `seconds`, by default those a probe and the wait before it take; `ended` does so until
+ *  the shell ends agentd. */
+async function withSilentAgentd(replies: string, run: (a: Agentd & { states: ChildState[]; probes(): string; silence(seconds?: number): Promise<void>;
+  ended(): Promise<void> }) => Promise<void>) {
+  let now = Date.now(), seen = 0;
+  const states: ChildState[] = [], clock = mock.method(Date, 'now', () => now);
+  try {
+    await withAgentd(async (a) => {
+      Object.assign(a.supervisor, { scale: 0.02 });
+      const probes = () => (existsSync(join(a.dir, 'probes')) ? readFileSync(join(a.dir, 'probes'), 'utf8') : '');
+      a.supervisor.start();
+      await a.running(1);
+      const killed = () => readFileSync(logPath(join(a.dir, 's'), 'companion'), 'utf8').includes('KILL agentd reason=no_health_answer');
+      const silence = async (seconds = 2 * TIMING.watchInterval) => {
+        if (await until(3, () => killed() || probes().split('s').length - 1 > seen)) seen += 1;
+        now += seconds * 1000;
+      };
+      await run({ ...a, states, probes, silence, ended: async () => {
+        for (let i = 0; i < 10 && !killed(); i += 1) await silence();
+        assert.ok(killed(), probes());
+      } });
+    }, { body: silentAgentd(replies), options: { onStatus: (s) => { states.push(s); } } });
+  } finally {
+    clock.mock.restore();
+  }
+}
+
+test('an agentd that ran and then answers nothing for a minute while its process lives is ended and started again as after a crash', async () => {
+  await withSilentAgentd('as', async ({ dir, supervisor, states, launches, running, ended }) => {
+    const pid = supervisor.pid!;
+    await ended();
+    await running(2);
+    assert.ok(gone(pid));
+    assert.deepEqual(states.map((s) => s.kind), ['starting', 'running', 'backoff', 'starting', 'running']);
+    assert.equal((states[2] as { code?: string }).code, 'agentd_unresponsive');
+    assert.equal(launches()[1], launches()[0]);
+    await flushLogs();
+    const [record, ...more] = readFileSync(join(dir, 's/logs/error.jsonl'), 'utf8').trim().split('\n').map((l) => JSON.parse(l));
+    assert.deepEqual([record.component, record.code, more], ['agentd', 'agentd_unresponsive', []]);
+    assert.match(record.message, /^no \/health answer for 60 s: s/);
+  });
+});
+
+test('a busy agentd that misses two probes in a row again and again but answers between them is never ended', async () => {
+  await withSilentAgentd('assassassa', async ({ supervisor, launches, probes, silence }) => {
+    const { pid } = supervisor;
+    for (let i = 0; i < 6; i += 1) await silence();
+    assert.ok(await until(5, () => probes().length >= 11), probes());
+    assert.deepEqual([supervisor.state.kind, supervisor.pid, launches().length], ['running', pid, 1]);
+  });
+});
+
+test('a system sleep while agentd is silent gives it the whole minute again after the wake', async () => {
+  await withSilentAgentd('assssa', async ({ supervisor, launches, probes, silence }) => {
+    const { pid } = supervisor;
+    for (const seconds of [undefined, 3600, undefined, undefined]) await silence(seconds);
+    assert.ok(await until(5, () => probes().length >= 7), probes());
+    assert.deepEqual([supervisor.state.kind, supervisor.pid, launches().length], ['running', pid, 1]);
+  });
+});
+
+test('a stop while a silent agentd is being ended leaves it stopped', async () => {
+  await withSilentAgentd('as', async ({ supervisor, states, launches, ended }) => {
+    const pid = supervisor.pid!;
+    Object.assign(supervisor, { grace: 50 });
+    await ended();
+    assert.deepEqual([supervisor.state.kind, gone(pid)], ['running', false]);
+    await supervisor.stop();
+    assert.ok(gone(pid));
+    await sleep(300);
+    assert.deepEqual([states.map((s) => s.kind), launches().length], [['starting', 'running', 'stopped'], 1]);
+  });
 });
 
 test('nothing starts agentd while its local data is being deleted', async () => {

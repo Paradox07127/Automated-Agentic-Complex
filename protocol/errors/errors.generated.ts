@@ -96,6 +96,7 @@ export type FailureCode =
   | 'commit_failed'
   | 'internal_error'
   | 'agentd_exit'
+  | 'agentd_unresponsive'
   | 'local_data_newer_version'
   | 'store_damaged'
   | 'no_disk_space'

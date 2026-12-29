@@ -82,7 +82,7 @@ python3 -I -c "import sqlite3, sys; db = sqlite3.connect(f'file:{sys.argv[1]}?mo
 - 一轮对话失败时，`agentd-error.jsonl` 里有一行 `<来源> turn failed: …`，码是模型服务报错的类别（`quota_exhausted` 余额或额度不足、`rate_limited` 限流、`provider_overloaded` 服务过载、`provider_error` 服务内部出错、`auth_expired`、`access_denied`、`context_too_long`、`model_unavailable`、`request_rejected`、`refusal`），或 `timeout`、`network`、`cli_exit_<n>`、`unknown` 等。各家服务把同一类错误放在不同的 HTTP 状态码下（例如余额不足：DeepSeek 是 402，OpenAI、Kimi、智谱是 429），所以按报错原文分类，原文认不出时才看状态码。
 - 先到 **设置 › AI 引擎** 点「重新检测」，看停在哪一步；登录过期或没选模型都在这里改。Pi 引擎在「模型」区有「测试连接」。
 - `network`：检查网络和系统的代理设置（app 自动使用系统的代理设置）。`rate_limited`、`provider_overloaded`、`provider_error`：等一会儿再试；`quota_exhausted`：到模型服务充值或检查账号额度；app 自己的每日上限在 **设置 › AI 引擎 › 用量上限**。
-- 后台服务没有响应（界面显示「后台服务没有恢复」）：看 `agentd.log` 的最后几行和 `error.jsonl` 里的 `agentd_exit`。诊断页右下的「重启」里有「重启后台服务」。
+- 后台服务没有响应（界面显示「后台服务没有恢复」）：看 `agentd.log` 的最后几行和 `error.jsonl` 里的 `agentd_exit`（它自己退出）或 `agentd_unresponsive`（它卡住一分钟，被应用重启）。诊断页右下的「重启」里有「重启后台服务」。
 - 想知道这一轮里角色看到了什么、调了哪些工具，按上面的方法查 `trace_events`。
 
 ### 声音
@@ -197,6 +197,7 @@ python3 -I -c "import sqlite3, sys; db = sqlite3.connect(f'file:{sys.argv[1]}?mo
 | `commit_failed` | agentd | 后台服务没能完成角色切换 | 查看日志后重试 | 打开日志目录 |
 | `internal_error` | agentd | 后台服务处理这项请求时出错 | 查看日志 | 打开诊断、打开日志目录、复制诊断信息 |
 | `agentd_exit` | agentd | 后台服务意外退出 | 查看日志；应用通常会自动重启它，一直起不来时复制诊断信息 | 打开日志目录、复制诊断信息 |
+| `agentd_unresponsive` | agentd | 后台服务卡住了，没有响应 | 应用会自动重启它；反复出现时复制诊断信息 | 打开日志目录、复制诊断信息 |
 | `local_data_newer_version` | agentd | 本地数据来自更新版本的应用，当前版本无法读取 | 在「设置 › 隐私与数据」里「删除所有本地数据」，或装回更新版本的应用 | 打开数据设置 |
 | `store_damaged` | agentd | 存放对话、记忆和提醒的文件损坏了，后台服务启动不了 | 有备份时先退出应用，用备份换掉它；没有备份时，在「设置 › 隐私与数据」里「删除所有本地数据」，重新开始 | 打开数据设置 |
 | `no_disk_space` | agentd | 磁盘满了，后台服务启动不了 | 腾出一些空间，再重启后台服务 | 打开诊断 |

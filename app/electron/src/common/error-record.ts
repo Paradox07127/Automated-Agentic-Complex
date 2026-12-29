@@ -14,6 +14,7 @@ export const ERROR_CODES = {
   shell_exception: 'the main process threw: `<error>`, `detail` its first stack frame',
   shell_process_gone: 'a Chromium process of the shell ended on its own: `<type> <reason> status=<n>`',
   agentd_exit: 'agentd exited on its own, not on an `error: <code>` line of its own (that code is its state): `status=<n>` or `signal=<name>`, `detail` its last traceback or other `error:` line',
+  agentd_unresponsive: 'agentd ran but stopped answering, and the shell ended it to start it again: `no /health answer for <n> s: ` and how it ended, as in agentd_exit',
   helper_exit: 'the platform helper exited on its own: `status=<n>` or `signal=<name>`, `detail` the tail of its stderr',
   switch_failed: 'a character switch failed: `<from> -> <to> <code>`, `<code>` from protocol/errors/errors.json, `detail` its detail',
   preview_failed: 'the live preview failed: `<character> <code>`, `<code>` from protocol/errors/errors.json, `detail` its detail',

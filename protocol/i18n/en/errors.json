@@ -307,6 +307,10 @@
     "reason": "The background service quit unexpectedly",
     "next": "Check the log; the app usually restarts it by itself, and if it never comes back, copy the diagnostics"
   },
+  "agentd_unresponsive": {
+    "reason": "The background service froze and stopped responding",
+    "next": "The app restarts it by itself; if it keeps happening, copy the diagnostics"
+  },
   "local_data_newer_version": {
     "reason": "Local data comes from a newer version of the app, which this version can’t read",
     "next": "Use Delete All Local Data in Settings › Privacy & Data, or reinstall the newer version of the app"

@@ -51,7 +51,7 @@ export function sameState(a: ChildState, b: ChildState): boolean {
 
 /** Seconds. */
 export const TIMING = {
-  /** agentd is killed after this long without any /health answer while it starts; ready ends the probes. */
+  /** agentd is killed after this long without any /health answer while it starts. */
   healthTimeout: 15,
   /** agentd is killed when it is not ready this long after launch, even while it answers starting. */
   readyTimeout: 90,
@@ -59,6 +59,11 @@ export const TIMING = {
   portRecheck: 30,
   /** Between /health probes while agentd starts: `running` follows ready by half of it on average. */
   probeInterval: 0.05,
+  /** Between /health probes once agentd was ready, and how long each of them waits for its answer. */
+  watchInterval: 10,
+  /** agentd is ended after this long awake without a /health answer once it was ready. The answer takes no lock and reads no
+   *  file, so store work, an import or a model load does not hold it up; a machine short of memory can, for many seconds. */
+  watchTimeout: 60,
   /** Between looks at the system's proxy while agentd runs; no event tells of a change. */
   proxyCheck: 30,
   /** agentd's SIGTERM cleanup stops its session process groups in up to 5 s; SIGKILL before that orphans them. */
@@ -154,14 +159,25 @@ type HealthStep =
   | { action: 'wait'; stage?: string }
   | { action: 'kill'; reason: 'no_health_answer' | 'not_ready' };
 
-/** One launch's /health probes: ready ends them; 15 s without an answer or 90 s without ready kills agentd. */
+/** One launch's /health probes: 15 s without an answer or 90 s without ready kills agentd while it starts, and once it was
+ *  ready 60 s without an answer. */
 export class HealthWatch {
   private answered = 0;
   private stage: string | undefined;
+  ready = false;
 
-  /** `now` in seconds since the launch. `stage` is set when a starting reply names a stage other than the last one. */
-  observe(health: Health, now: number): HealthStep {
-    if (health.kind === 'ready') return { action: 'ready' };
+  /** `now` in seconds awake since the launch; `slept`: the machine or the shell stood still since the last probe. `ready` comes
+   *  once; `stage` is set when a starting reply names a stage other than the last one. */
+  observe(health: Health, now: number, slept = false): HealthStep {
+    if (this.ready) {
+      if (health.kind === 'ready' || slept) this.answered = now;
+      return now - this.answered >= TIMING.watchTimeout ? { action: 'kill', reason: 'no_health_answer' } : { action: 'wait' };
+    }
+    if (health.kind === 'ready') {
+      this.ready = true;
+      this.answered = now;
+      return { action: 'ready' };
+    }
     let stage: string | undefined;
     if (health.kind === 'starting') {
       this.answered = now;

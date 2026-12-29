@@ -218,6 +218,7 @@ TTS（`tts_api` GPT-SoVITS 接口、`tts_openai` OpenAI 兼容接口、`tts_bree
 | `shell_exception` | shell：主进程里没接住的异常或 Promise 拒绝 | `<消息>`，`detail` 是第一个栈帧 |
 | `shell_process_gone` | shell：外壳的 GPU 或 utility 进程自己结束（正常退出和 app 退出时的不记） | `<类型> <原因> status=<n>` |
 | `agentd_exit` | agentd：agentd 自己退出 | `status=<n>` 或 `signal=<名字>`，`detail` 是它最后一段 traceback 或 `error:` 行 |
+| `agentd_unresponsive` | agentd：agentd 就绪后 60 秒没有回答，被外壳结束后重启 | `no /health answer for 60 s: ` 后接 `status=<n>` 或 `signal=<n>` |
 | `helper_exit` | helper：平台 helper 自己退出 | `status=<n>` 或 `signal=<名字>`，`detail` 是它 stderr 的末尾 |
 | `switch_failed` | shell：角色切换失败 | `<原角色> -> <目标角色> <code>`，`code` 取自 `protocol/errors/errors.json`，`detail` 是它的细节 |
 | `preview_failed` | shell：角色页实时预览失败 | `<角色> <code>`，`code` 同上 |

@@ -218,6 +218,7 @@ TTS (`tts_api` the GPT-SoVITS interface, `tts_openai` the OpenAI-compatible inte
 | `shell_exception` | shell: an uncaught exception or promise rejection of the main process | `<message>`, `detail` the first stack frame |
 | `shell_process_gone` | shell: a GPU or utility process of the shell ended on its own (a clean exit, or one while the app quits, is not recorded) | `<type> <reason> status=<n>` |
 | `agentd_exit` | agentd: agentd exited on its own | `status=<n>` or `signal=<name>`, `detail` its last traceback or `error:` line |
+| `agentd_unresponsive` | agentd: agentd ran, then did not answer for 60 seconds, and the shell ended it to restart it | `no /health answer for 60 s: ` followed by `status=<n>` or `signal=<n>` |
 | `helper_exit` | helper: the platform helper exited on its own | `status=<n>` or `signal=<name>`, `detail` the tail of its stderr |
 | `switch_failed` | shell: a character switch failed | `<from> -> <to> <code>`, the `code` from `protocol/errors/errors.json`, `detail` its detail |
 | `preview_failed` | shell: the Operator page's live preview failed | `<character> <code>`, the `code` as above |

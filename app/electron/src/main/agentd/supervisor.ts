@@ -1,4 +1,4 @@
-// What the supervisors of the child processes share, and agentd's: started as C9 describes, /health probed until ready.
+// What the supervisors of the child processes share, and agentd's: started as C9 describes, /health probed while it runs.
 import { type ChildProcess, spawn, type SpawnOptions } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, unlinkSync } from 'node:fs';
 import { createServer } from 'node:net';
@@ -24,6 +24,8 @@ import { errorText } from '../../../../../protocol/ui-bridge/values.mts';
 const seconds = () => Date.now() / 1000;
 /** Seconds between two /health probes beyond which the gap was a sleep: a probe waits TIMING.probeInterval and its reply up to 2 s. */
 const PROBE_GAP = 5;
+/** The same once agentd was ready: a probe and its reply each wait up to TIMING.watchInterval. */
+const WATCH_GAP = 2 * TIMING.watchInterval + 5;
 
 /** A finished command: its exit status (-1 when a signal ended it), its last stdout line and, when the status is not 0, the
  *  end of its stderr. */
@@ -269,6 +271,8 @@ export class AgentdSupervisor extends ChildSupervisor<SupervisorOptions> {
   private lastPid: number | undefined;
   /** Set while `whileStopped` runs its work; a start waits for it. */
   private held: Promise<unknown> | undefined;
+  /** The shell is ending the current process because it stopped answering. */
+  private unresponsive = false;
   /** The proxy variables the running agentd has, as JSON. */
   private proxies = '';
 
@@ -393,32 +397,40 @@ export class AgentdSupervisor extends ChildSupervisor<SupervisorOptions> {
     const child = this.launch(this.config.python, this.arguments(), { env }, traits().agentdStopsByStdin ? 'pipe' : 'ignore');
     if (child === null) return;
     this.lastPid = child.pid;
+    this.unresponsive = false;
     // Ending the pipe of an agentd that has just exited fails with EPIPE, which unhandled would end the shell.
     child.stdin?.on('error', () => {});
     // The watch runs on seconds this launch was probed: a gap between two probes longer than one ever takes is a system
-    // sleep, in which neither agentd nor the shell ran.
+    // sleep or a stopped shell, in which no answer could be read.
     const launchGen = this.generation, watch = new HealthWatch();
     let awake = 0, read = seconds();
     const probe = async () => {
-      const reply = await health(port);
+      const patience = TIMING.watchInterval * this.scale, longest = watch.ready ? WATCH_GAP : PROBE_GAP;
+      const reply = watch.ready ? await health(port, patience, patience) : await health(port);
       if (launchGen !== this.generation) return;
-      const now = seconds();
-      awake += Math.min(now - read, PROBE_GAP);
+      const now = seconds(), gap = now - read;
+      awake += Math.min(gap, longest);
       read = now;
-      const step = watch.observe(reply, awake);
+      const step = watch.observe(reply, awake, gap > longest);
       if (step.action === 'ready') {
         this.setState({ kind: 'running' });
         this.checkProxy(launchGen);
+      } else if (step.action === 'kill') {
+        if (watch.ready) this.endUnresponsive(child, step.reason);
+        else this.kill(step.reason);
         return;
-      }
-      if (step.action === 'kill') {
-        this.kill(step.reason);
-        return;
-      }
-      if (step.stage !== undefined) this.log(`agentd stage=${step.stage}`);
-      this.after(TIMING.probeInterval, () => void probe());
+      } else if (step.stage !== undefined) this.log(`agentd stage=${step.stage}`);
+      this.after(watch.ready ? TIMING.watchInterval : TIMING.probeInterval, () => void probe());
     };
     void probe();
+  }
+
+  /** Asks before the SIGKILL as a stop does, for an agentd that can still end its sessions; the exit goes through the backoff as
+   *  a crash, unless a stop or restart comes first. */
+  private endUnresponsive(child: ChildProcess, reason: string): void {
+    this.unresponsive = true;
+    this.log(`KILL ${this.name} reason=${reason}`);
+    void stopChild(child, () => this.ask(child), this.grace * 1000 * this.scale);
   }
 
   /** onboarding.ts `hookScript` and `cliScript` in `<support>/bin`, the fixed paths users' hook and MCP settings run, for this
@@ -457,6 +469,11 @@ export class AgentdSupervisor extends ChildSupervisor<SupervisorOptions> {
   }
 
   protected exited(_code: number | null, _signal: NodeJS.Signals | null, message: string, cause: string | null): ChildState {
+    if (this.unresponsive) {
+      const code = 'agentd_unresponsive';
+      recordError(this.config.supportDir, { component: 'agentd', code, message: `no /health answer for ${TIMING.watchTimeout} s: ${message}` });
+      return crashState(this.backoff.recordCrash(), { code });
+    }
     // agentd ends with its own `error: <code>: <detail>` only when a restart cannot help; its state carries that code.
     const refused = cause !== null ? errorLineFailure(cause) : null;
     if (refused !== null) return failedState(refused);

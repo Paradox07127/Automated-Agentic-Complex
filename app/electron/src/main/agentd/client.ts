@@ -9,11 +9,12 @@ import { sleep } from '../../common/sleep.ts';
 import { LineReader } from '../line-reader.ts';
 import { asObject, errorText } from '../../../../../protocol/ui-bridge/values.mts';
 
-/** One `GET /health` probe: 1 s without a byte or 2 s in all is unreachable. */
-export function health(port: number): Promise<Health> {
+/** One `GET /health` probe on a connection of its own, as one kept alive would not show that agentd takes no new ones: `idle`
+ *  seconds without a byte or `total` in all is unreachable. */
+export function health(port: number, idle = 1, total = 2): Promise<Health> {
   return new Promise((resolve) => {
     const dead = () => resolve({ kind: 'unreachable' });
-    const req = httpRequest({ host: '127.0.0.1', port, path: '/health', timeout: 1000, signal: AbortSignal.timeout(2000) },
+    const req = httpRequest({ host: '127.0.0.1', port, path: '/health', agent: false, timeout: idle * 1000, signal: AbortSignal.timeout(total * 1000) },
       (res) => void jsonBody(res).then((body) => resolve(parseHealth(body)), dead));
     req.on('timeout', () => req.destroy());
     req.on('error', dead);
