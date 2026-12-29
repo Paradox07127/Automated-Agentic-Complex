@@ -122,6 +122,7 @@ class MocapService:
         self._retarget_factory = retarget
         self._retargets = {}
         self._fit_lock = threading.Lock()
+        self._holding, self._hold_lock = 0, threading.Lock()  # live streams that move her body
 
     def available(self):
         return self.service_url is not None if self.installed is None else self.installed.payload() is not None
@@ -137,6 +138,13 @@ class MocapService:
             with self._fit_lock:
                 self._analyzing -= 1
             self._changed()
+
+    def _count_hold(self, on):
+        """A live stream begins or ends to move her body."""
+        with self._hold_lock:
+            self._holding += 1 if on else -1
+            if self._holding == on:  # the first began or the last ended
+                self._hold(on)
 
     def analyzing(self):
         return self._analyzing > 0
@@ -267,7 +275,7 @@ class MocapService:
             seen = time.monotonic() if pose is not None else seen
             if held != (time.monotonic() - seen < GONE_SECONDS):
                 held = not held
-                self._hold(held)
+                self._count_hold(held)
             ws.send(json.dumps({
                 "pose": pose,
                 "has_hands": pose is not None and state.has_hands,
@@ -281,19 +289,23 @@ class MocapService:
         timeout, before = ANALYZE_TIMEOUT, None
         try:
             with ThreadPoolExecutor(1, "mocap-fit") as fits:
-                while True:
-                    frame = _live_answer(upstream.recv(timeout=timeout))
-                    timeout = LIVE_TIMEOUT
-                    if "error" in frame:
-                        raise ServiceError(f"http_{frame.get('status')}")
-                    if "region" in frame:
-                        ws.send(json.dumps({"next": frame["region"]}))
-                        continue
-                    if not sent:
-                        raise ServiceError("invalid_response")
+                try:
+                    while True:
+                        frame = _live_answer(upstream.recv(timeout=timeout))
+                        if "error" in frame:
+                            raise ServiceError(f"http_{frame.get('status')}")
+                        if "region" in frame:
+                            ws.send(json.dumps({"next": frame["region"]}))
+                            continue
+                        timeout = LIVE_TIMEOUT
+                        if not sent:
+                            raise ServiceError("invalid_response")
+                        if before is not None:
+                            before.result()
+                        before = fits.submit(fit, frame, *sent.popleft())
+                finally:
                     if before is not None:
-                        before.result()
-                    before = fits.submit(fit, frame, *sent.popleft())
+                        before.result()  # a fit that failed is why the stream ended
         except ServiceError as err:
             reason.append(err.reason)
         except TimeoutError:
@@ -303,6 +315,6 @@ class MocapService:
                 reason.append("unreachable")
         finally:
             if held:
-                self._hold(False)
+                self._count_hold(False)
         if reason:
             _end(ws, reason[0])

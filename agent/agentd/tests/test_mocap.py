@@ -1,4 +1,5 @@
 """Tests for the agentd mocap domain package and live HTTP roundtrip against mocap/server.py with a mock backend."""
+from collections import deque
 import contextlib
 import json
 from pathlib import Path
@@ -25,7 +26,7 @@ from daemon.agentd_server import AgentdServer  # noqa: E402
 from infra import plugins  # noqa: E402
 from infra.secrets import MemorySecrets  # noqa: E402
 from infra.service_http import _Redirect, call  # noqa: E402
-from mocap.service import MocapClient, MocapService, ServiceError  # noqa: E402
+from mocap.service import ANALYZE_TIMEOUT, LIVE_TIMEOUT, MocapClient, MocapService, ServiceError  # noqa: E402
 from mocap.settings import MocapSettings  # noqa: E402
 from motion.performer import Performer  # noqa: E402
 from motion.settings import MotionSettings  # noqa: E402
@@ -188,6 +189,39 @@ class MocapRoutesTests(unittest.TestCase):
             self.assertEqual(self.held, [True])
             ws.close()
             support.until(self, lambda: self.held == [True, False])
+
+    def _poses(self, *answers):
+        """(reason, the timeout of each wait) of a live stream whose service answers so and then nothing."""
+        answers, waits, reason = iter(answers), [], []
+
+        def recv(timeout):
+            waits.append(timeout)
+            answer = next(answers, None)
+            if answer is None:
+                raise TimeoutError
+            return json.dumps(answer() if callable(answer) else answer)
+        ws = SimpleNamespace(send=lambda message: None, close=lambda: None)
+        live = {"include_hands": False, "include_face": False}
+        self.server.mocap._send_poses(ws, SimpleNamespace(recv=recv), deque([(0.0, live)] * 9), reason)
+        return reason, waits
+
+    def test_the_first_pose_may_take_as_long_as_the_model_loads_and_a_failed_last_fit_is_told(self):
+        pose = {"detected_person": True, "detected_face": False, "new_person": True, "dt": 0.04}
+        with patch.object(MocapRetarget, "step_live", side_effect=ValueError):
+            self.assertEqual(self._poses({"region": [0, 0, 1, 1]}, pose),
+                             (["retarget_failed"], [ANALYZE_TIMEOUT, ANALYZE_TIMEOUT, LIVE_TIMEOUT]))
+
+    def test_an_old_stream_that_ends_late_leaves_her_to_the_new_one(self):
+        pose = {"detected_person": True, "detected_face": False, "new_person": True, "dt": 0.04}
+        gone = {"detected_person": False, "detected_face": False}
+
+        def another():
+            self._poses(pose)
+            self.assertEqual(self.held, [True])
+            return gone
+        with patch.object(MocapRetarget, "step_live", return_value={"active": True}):
+            self._poses(pose, gone, another)
+        self.assertEqual(self.held, [True, False])
 
     def test_a_live_stream_says_why_it_ended(self):
         with patch.dict(plugins.resolved, motion_capture=True):
