@@ -377,7 +377,7 @@ test('a main-loop stall or a system sleep, a gap between two ticks, never makes 
   const dir = mkdtempSync(join(tmpdir(), 'l-'));
   const lines: string[] = [], events: LinkEvent[] = [];
   const link = new HostLink({ ...linkEnd(dir), pid: 4242, build: { git: 't', version: 't' },
-    fps: () => ({ userFps: 60, batteryLow: true }), log: (l) => lines.push(l) });
+    fps: () => ({ userFps: 60, batteryLow: true }), log: (l) => lines.push(l), doing: () => 'avatar.preview.load 5 ms before' });
   link.on((e) => events.push(e));
   await link.start();
   link.rendererStarted();
@@ -398,6 +398,7 @@ test('a main-loop stall or a system sleep, a gap between two ticks, never makes 
     await sleep(50);
     skew += 17_000;
     assert.ok(await until(2, () => lines.some((l) => l.includes('main-loop stall'))), lines.join('\n'));
+    assert.ok(lines.some((l) => /^main loop held 1[67]\d{3} ms, CPU \d+ ms, last call avatar\.preview\.load 5 ms before$/.test(l)), lines.join('\n'));
     assert.ok(!events.some((e) => e.kind === 'watchdog'), lines.join('\n'));
     heartbeats = setInterval(beat, 100);
     assert.ok(!(await until(1, () => events.some((e) => e.kind === 'watchdog'))), lines.join('\n'));

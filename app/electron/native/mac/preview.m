@@ -1,8 +1,9 @@
-// macOS Node-API addon for the character preview’s Mach connection and non-activating windows.
+// macOS Node-API addon for the character preview’s Mach connection, non-activating windows and message boxes that do not hold the
+// main loop.
 // This process checks in
 // `<bundle id>.preview.<pid>`; the renderer gets the name as `--agentic-complex-preview-rendezvous`, looks it up and says `hello`
 // with its own receive port. rendezvous(), start(onMessage), send(json), stop(),
-// setPreventsActivation(nativeWindowHandle), setBlur(nativeWindowHandle, json).
+// setPreventsActivation(nativeWindowHandle), setBlur(nativeWindowHandle, json), showAlert(json, onAnswer).
 #import <AppKit/AppKit.h>
 #import <IOSurface/IOSurface.h>
 #import <QuartzCore/QuartzCore.h>
@@ -488,6 +489,78 @@ static napi_value SetBlur(napi_env env, napi_callback_info info) {
   return NULL;
 }
 
+/** A message box on the screen: its buttons answer it and take it away. */
+@interface EWAlert : NSObject
+@property NSAlert *alert;
+@property napi_threadsafe_function answered;
+@end
+
+/** Main thread only: the boxes on screen, which nothing else keeps. */
+static NSMutableSet<EWAlert *> *alerts;
+
+@implementation EWAlert
+- (void)pressed:(NSButton *)button {
+  [self.alert.window orderOut:nil];
+  napi_call_threadsafe_function(self.answered, (void *)button.tag, napi_tsfn_nonblocking);
+  napi_release_threadsafe_function(self.answered, napi_tsfn_release);
+  [alerts removeObject:self];
+}
+@end
+
+static void AnswerJS(napi_env env, napi_value onAnswer, void *context, void *data) {
+  if (env == NULL) return;
+  napi_value global, button;
+  napi_get_global(env, &global);
+  napi_create_int64(env, (int64_t)data, &button);
+  napi_call_function(env, global, onAnswer, 1, &button, NULL);
+}
+
+// showAlert(json: string, onAnswer: (button: number) => void): void. `json` is {type, message, detail, buttons, defaultId, cancelId}
+// as Electron's message box has them. -[NSAlert runModal] would run the main thread's loop inside itself, and no JS, until the
+// answer. Main thread only.
+static napi_value ShowAlert(napi_env env, napi_callback_info info) {
+  size_t argc = 2, length = 0;
+  napi_value argv[2], resource;
+  napi_get_cb_info(env, info, &argc, argv, NULL, NULL);
+  if (argc < 2 || napi_get_value_string_utf8(env, argv[0], NULL, 0, &length) != napi_ok) {
+    Throw(env, "showAlert(json, onAnswer)");
+    return NULL;
+  }
+  NSMutableData *json = [NSMutableData dataWithLength:length + 1];
+  napi_get_value_string_utf8(env, argv[0], json.mutableBytes, length + 1, &length);
+  json.length = length;
+  NSDictionary *box = [NSJSONSerialization JSONObjectWithData:json options:0 error:NULL];
+  EWAlert *shown = [EWAlert new];
+  napi_threadsafe_function answered;
+  napi_create_string_utf8(env, "alert", NAPI_AUTO_LENGTH, &resource);
+  if (napi_create_threadsafe_function(env, argv[1], NULL, resource, 0, 1, NULL, NULL, NULL, AnswerJS, &answered) != napi_ok) {
+    Throw(env, "showAlert(json, onAnswer)");
+    return NULL;
+  }
+  shown.answered = answered;
+  NSAlert *alert = shown.alert = [NSAlert new];
+  alert.messageText = box[@"message"];
+  alert.informativeText = box[@"detail"] ?: @"";
+  alert.alertStyle = [box[@"type"] isEqual:@"warning"] ? NSAlertStyleCritical : NSAlertStyleInformational;
+  NSArray<NSString *> *titles = box[@"buttons"];
+  for (NSUInteger i = 0; i < titles.count; i++) {
+    NSButton *button = [alert addButtonWithTitle:titles[i]];
+    button.tag = i;
+    button.target = shown;
+    button.action = @selector(pressed:);
+    button.keyEquivalent = i == [box[@"defaultId"] unsignedIntegerValue] ? @"\r" : i == [box[@"cancelId"] unsignedIntegerValue] ? @"\e" : @"";
+  }
+  if (!alerts) alerts = [NSMutableSet set];
+  [alerts addObject:shown];
+  [alert layout];
+  alert.window.level = NSModalPanelWindowLevel;
+  [alert.window center];
+  // As runModal does: this app is seldom the active one, and Return and Esc go to the one that is.
+  [NSApp activate];
+  [alert.window makeKeyAndOrderFront:nil];
+  return NULL;
+}
+
 // CGEvent.timestamp uses uptime nanoseconds.
 static napi_value InputTime(napi_env env, napi_callback_info info) {
   napi_value seconds;
@@ -504,6 +577,7 @@ NAPI_MODULE_INIT() {
     { "stop", NULL, Stop, NULL, NULL, NULL, napi_default, NULL },
     { "setPreventsActivation", NULL, SetPreventsActivation, NULL, NULL, NULL, napi_default, NULL },
     { "setBlur", NULL, SetBlur, NULL, NULL, NULL, napi_default, NULL },
+    { "showAlert", NULL, ShowAlert, NULL, NULL, NULL, napi_default, NULL },
   };
   napi_define_properties(env, exports, sizeof(functions) / sizeof(functions[0]), functions);
   return exports;

@@ -83,6 +83,7 @@ import { interactionShell } from './interaction/shell.ts';
 import { appendLog, flushErrors, flushLogs, logPath, recordError } from './log.ts';
 import { reloadOnceGone, startupWindow } from './main-window.ts';
 import { shellMainWindow } from './main-window-shell.ts';
+import { messageBoxes } from './message-box.ts';
 import { appMenu } from './menus/app.ts';
 import { SettingsChanges } from './menus/items.ts';
 import { iconFile } from './menus/icon.ts';
@@ -273,6 +274,12 @@ function preparingWindow(): PreparingView {
 await app.whenReady();
 const uiLanguageNow = (): UiLanguage => uiLanguage(readObject().ui_language, app.getPreferredSystemLanguages());
 await i18n.changeLanguage(uiLanguageNow());
+/** The platform addon: on macOS the preview's Mach rendezvous with the renderer, the desktop panels' `setPreventsActivation` and
+ *  the message boxes, on Windows the preview's shared textures and the foreground our windows give back; on both the blurred
+ *  desktop under a page. */
+const nativeAddon = previewAddon(join(import.meta.dirname, 'native/preview.node'));
+const macAddon = nativeAddon && 'mac' in nativeAddon ? nativeAddon.mac : null;
+const messageBox = messageBoxes(macAddon, (options) => dialog.showMessageBox(options));
 let packaged: PackagedLaunch | null = null;
 if (!explicitConfig && bootstrapError === null) {
   try {
@@ -283,9 +290,9 @@ if (!explicitConfig && bootstrapError === null) {
   }
   const setAside = packaged?.configSetAside ?? null;
   if (setAside !== null) {
-    void dialog.showMessageBox({ type: 'warning', message: i18n.t('appMain:configReset.title'), detail: i18n.t('appMain:configReset.detail'),
-      buttons: [i18n.t('appMain:dialog.ok'), i18n.t('appMain:configReset.show')], defaultId: 0, cancelId: 0, noLink: true })
-      .then(({ response }) => { if (response === 1) shell.showItemInFolder(setAside); });
+    void messageBox({ type: 'warning', message: i18n.t('appMain:configReset.title'), detail: i18n.t('appMain:configReset.detail'),
+      buttons: [i18n.t('appMain:dialog.ok'), i18n.t('appMain:configReset.show')], defaultId: 0, cancelId: 0 })
+      .then((button) => { if (button === 1) shell.showItemInFolder(setAside); });
   }
 }
 let composition: Composition | null = packaged?.composition ?? null;
@@ -414,8 +421,11 @@ const hostSettings = {
   },
   log: hostlinkLog,
 };
+/** The last call a page made, for the line of a main-loop stall. */
+let pageCall = { op: 'no page call', at: 0 };
 const hostLink = new HostLink({
   ...hostSettings,
+  doing: () => `${pageCall.op} ${Math.round(performance.now() - pageCall.at)} ms before`,
   dance: (character, id, signal) => {
     if (!isDance(id)) return null;
     const folder = danceFolder(character, id, signal);
@@ -648,10 +658,6 @@ function downloadNeeded(): void {
 }
 const pluginsNow = (saved = peekObject()) => pluginsInUse(supervisor.plugins, asObject(saved.plugins));
 const plan = (): ReadonlySet<Subsystem> => shellPlan(pluginsNow());
-/** The platform addon: on macOS the preview's Mach rendezvous with the renderer and the desktop panels' `setPreventsActivation`,
- *  on Windows the preview's shared textures and the foreground our windows give back; on both the blurred desktop under a page. */
-const nativeAddon = previewAddon(join(import.meta.dirname, 'native/preview.node'));
-const macAddon = nativeAddon && 'mac' in nativeAddon ? nativeAddon.mac : null;
 watchForeground(nativeAddon);
 const blurAddon = nativeAddon && ('mac' in nativeAddon ? nativeAddon.mac : nativeAddon.win);
 /** `blurAddon` can blur now: always on macOS, on Windows once its addon said so. */
@@ -1106,15 +1112,15 @@ const collaborate = collaborationEntry({
   consented: payer => seenIn(configPath).includes(LIVE_CONSENT[payer]),
   notice: async (scope, payer) => {
     const copy = i18n.t('appMain:liveEntry', { returnObjects: true });
-    const { response } = await dialog.showMessageBox({ type: 'info', message: copy[scope], detail: payer === 'key' ? copy.cost : payer === 'chat' ? copy.costChat
+    const button = await messageBox({ type: 'info', message: copy[scope], detail: payer === 'key' ? copy.cost : payer === 'chat' ? copy.costChat
       : i18n.t('appMain:liveEntry.costPlan', payer === 'claude' ? { company: 'Anthropic', account: 'Claude' } : { company: 'OpenAI', account: 'ChatGPT' }),
-      buttons: [copy.start, i18n.t('appMain:dialog.cancel')], defaultId: 0, cancelId: 1, noLink: true });
-    return response === 0;
+      buttons: [copy.start, i18n.t('appMain:dialog.cancel')], defaultId: 0, cancelId: 1 });
+    return button === 0;
   },
   consent: payer => { markSeen(configPath, LIVE_CONSENT[payer]); },
   inform: issue => {
     const copy = i18n.t('appMain:liveEntry', { returnObjects: true });
-    void dialog.showMessageBox({ type: 'info', message: copy[issue], buttons: [i18n.t('appMain:dialog.ok')] });
+    void messageBox({ type: 'info', message: copy[issue], buttons: [i18n.t('appMain:dialog.ok')], defaultId: 0, cancelId: 0 });
   },
 });
 const media = new ScreenReader(PRELOAD);
@@ -1333,9 +1339,9 @@ function trayIcon(file: string): NativeImage {
 }
 
 async function confirm(text: string): Promise<boolean> {
-  const options = { type: 'question' as const, message: text, buttons: [i18n.t('appMain:dialog.cancel'), i18n.t('appMain:dialog.ok')], defaultId: 1, cancelId: 0 };
-  const { response } = mainWindow.window?.isVisible() ? await dialog.showMessageBox(mainWindow.window, options) : await dialog.showMessageBox(options);
-  return response === 1;
+  const box = { type: 'question' as const, message: text, buttons: [i18n.t('appMain:dialog.cancel'), i18n.t('appMain:dialog.ok')], defaultId: 1, cancelId: 0 };
+  const button = mainWindow.window?.isVisible() ? (await dialog.showMessageBox(mainWindow.window, box)).response : await messageBox(box);
+  return button === 1;
 }
 
 async function pick(kind: PickKind, properties: ('openFile' | 'openDirectory')[], message: string, filters?: { name: string; extensions: string[] }[]) {
@@ -1639,8 +1645,7 @@ const updater = new Updater({
     return (await agentdClient.request('POST', '/desktop/inbox/notice', body).catch(() => null))?.status === 200;
   },
   offer: (update) => { runtime.set({ update }); downloads.update(update); },
-  ask: async (message, detail, buttons) =>
-    (await dialog.showMessageBox({ type: 'info', message, detail, buttons, defaultId: 0, cancelId: buttons.length - 1, noLink: true })).response,
+  ask: (message, detail, buttons) => messageBox({ type: 'info', message, detail, buttons, defaultId: 0, cancelId: buttons.length - 1 }),
   quit: () => app.quit(),
   log: companionLog,
 });
@@ -1773,6 +1778,7 @@ ipcMain.handle(BRIDGE_INVOKE, (e, message: unknown): Reply | Promise<Reply> => {
   if (!entry || !frame) return { ok: false, error: { code: 'forbidden_frame', detail: 'no bridge surface' } };
   const win = BrowserWindow.fromWebContents(e.sender);
   if (win) pageContents.set(entry.page, win.webContents);
+  pageCall = { op: String((message as { op?: unknown } | null)?.op), at: performance.now() };
   return handle(entry.surface, { mainFrame: frame === e.sender.mainFrame, origin: frame.origin }, message, entry.ops ?? ops, entry.page,
     (op, error) => recordError(supportDir, opFailureRecord(op, error, shownCharacter())));
 });

@@ -21,7 +21,7 @@
 | `src/main/desktop/` | The desktop panel windows and their assembly |
 | `src/main/preview/` | The Operator page preview: session, clip choice and the window side |
 | `src/main/platform/` | Platform differences: default directories, overlay window options, coordinate maps, helper paths |
-| `native/mac/` | The macOS Node-API addon `preview.m`: the Operator page preview client and `setPreventsActivation` |
+| `native/mac/` | The macOS Node-API addon `preview.m`: the Operator page preview client, `setPreventsActivation`, and the message boxes of no window (`showAlert`: Electron's own holds the main process until it is answered) |
 | `src/preload/` | Installs the bridge in the page world; in the main window it also receives preview frames |
 | `test/` | `node --test` unit tests; `e2e-headless.test.ts` runs only with `AAC_ELECTRON_E2E=1` |
 

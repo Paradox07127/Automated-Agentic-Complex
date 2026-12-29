@@ -6,6 +6,7 @@ import { BridgeFailure } from '../../common/bridge.ts';
 import { PREVIEW_CLEAR, PREVIEW_HIDE, PREVIEW_PLACE } from '../../common/channels.ts';
 import { isObject, parseJson } from '../../common/json.ts';
 import { PushSource } from '../../common/push.ts';
+import type { AlertAddon } from '../message-box.ts';
 import type { PreviewRect } from '../ops/preview.ts';
 import { shellPlatform } from '../platform/index.ts';
 import { type CameraView, previewOutput, PreviewSession, type PreviewSelection, type PreviewSurface, type PreviewTransport } from './session.ts';
@@ -13,8 +14,8 @@ import { errorText } from '../../../../../protocol/ui-bridge/values.mts';
 
 /** The macOS addon (native/mac/preview.m): the Mach bootstrap name the renderer gets as
  *  `--agentic-complex-preview-rendezvous`, the same on every call, each line as its text, windows that must not activate
- *  the app, and the blurred desktop under a page (`json`: a DesktopPanel blur, the holes in it and its shape). */
-export interface MacAddon {
+ *  the app, the blurred desktop under a page (`json`: a DesktopPanel blur, the holes in it and its shape), and message boxes. */
+export interface MacAddon extends AlertAddon {
   rendezvous(): string;
   start(onMessage: (json: string, surface: PreviewSurface | null, sequence: number) => void): void;
   send(json: string): boolean;

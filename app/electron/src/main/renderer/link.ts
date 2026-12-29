@@ -95,6 +95,8 @@ export const LINK_TIMING = { tick: 0.1, ack: 2, reply: 2, playStart: 35, relink:
   appearance: 10, capture: 10, looks: 60, cameraLive: 1 / 30, playBusy: 10, playRetry: 0.25, room: 15 } as const;
 /** A gap between ticks over this, in seconds, is the main process stalled, not the renderer; well above timer jitter under load. */
 const TICK_STALL = 1;
+/** A tick this late, in seconds, goes to the log. */
+const TICK_LATE = 0.05;
 
 /** `at` in global points. */
 export type ClickEvent = { kind: 'left'; at: { x: number; y: number }; region: string | null } | { kind: 'double' }
@@ -154,6 +156,8 @@ export interface LinkOptions {
   build: CompanionBuild;
   fps(): { userFps: UserFps; batteryLow: boolean };
   log(line: string): void;
+  /** What the main process was last asked: with it, a tick that came late goes to the log. */
+  doing?(): string;
   /** Her window came to the front: a renderer that is not hidden said hello, or acked a `set_visible` true. */
   onAvatarShown?(): void;
   /** Gets each message the contract rejects. */
@@ -299,6 +303,8 @@ export class HostLink {
   private tickTimer: ReturnType<typeof setInterval> | null = null;
   /** `now()` at the last tick; null until the first tick of the running timer. */
   private lastTickAt: number | null = null;
+  /** This process's CPU time at the last tick, all its threads: a hold that used little of it waited for something else. */
+  private lastTickCpu = process.cpuUsage();
   private reconnectTimer: ReturnType<typeof setTimeout> | null = null;
   private rendererRunning = false;
   /** `now()` at the last rendererStarted, for the watchdog's startup grace. */
@@ -746,6 +752,11 @@ export class HostLink {
   private tick(): void {
     const at = now(), gap = this.lastTickAt === null ? 0 : at - this.lastTickAt, c = this.conn;
     this.lastTickAt = at;
+    const late = gap - LINK_TIMING.tick, { user, system } = process.cpuUsage(this.lastTickCpu);
+    this.lastTickCpu = process.cpuUsage();
+    if (late > TICK_LATE && this.options.doing) {
+      this.options.log(`main loop held ${Math.round(late * 1000)} ms, CPU ${Math.round((user + system) / 1000)} ms, last call ${this.options.doing()}`);
+    }
     if (!c?.watchdog) return;
     if (gap > TICK_STALL) {
       c.watchdog.reset(at);

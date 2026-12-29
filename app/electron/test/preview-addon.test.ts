@@ -1,6 +1,6 @@
 // The macOS preview addon (native/mac/preview.m) in plain Node, built fresh into a temporary directory, against
 // test/native/preview-fake-host.c: a child that looks up the addon's rendezvous name as the renderer does, says hello, answers
-// `connected` with a JSON event and a 64x32 frame, and echoes every JSON it receives.
+// `connected` with a JSON event and a 64x32 frame, and echoes every JSON it receives. Its message box is on test/native/alert-watch.m.
 import assert from 'node:assert/strict';
 import { type ChildProcess, execFileSync, spawn } from 'node:child_process';
 import { mkdtempSync, rmSync } from 'node:fs';
@@ -127,4 +127,22 @@ test('a host that dies while started gives exactly one disconnected; a host spaw
   addon.stop();
   await until(3, () => second.exit !== null);
   assert.equal(second.exit, 0);
+});
+
+test('a message box asks for the keyboard as it comes, and Return and Esc answer it', { skip: !mac && 'the macOS preview addon runs on macOS only' }, async () => {
+  const require = createRequire(import.meta.url), out = join(dir, 'alert-watch.node');
+  execFileSync('xcrun', ['clang', '-bundle', '-undefined', 'dynamic_lookup', '-fobjc-arc', '-Wall', '-Werror', '-DNAPI_VERSION=8',
+    `-I${(require('node-api-headers') as { include_dir: string }).include_dir}`, '-framework', 'AppKit',
+    join(import.meta.dirname, 'native/alert-watch.m'), '-o', out], { timeout: 120_000 });
+  const alert = require(out) as { watch(): void; taken(): string; press(key: string): void };
+  alert.watch();
+  const box = JSON.stringify({ type: 'info', message: 'Download it now?', buttons: ['Download', 'Later'], defaultId: 0, cancelId: 1 });
+  const answers: number[] = [];
+  for (const key of ['\r', '\x1b']) {
+    addon.showAlert(box, (button) => { answers.push(button); });
+    alert.press(key);
+  }
+  await until(3, () => answers.length === 2);
+  assert.deepEqual(answers, [0, 1]);
+  assert.equal(alert.taken(), 'activate front activate front ');
 });
