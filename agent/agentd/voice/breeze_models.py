@@ -98,6 +98,7 @@ class BreezeModels:
             if self._worker.running():
                 raise Busy
             if model_id in _read_index(self.root / INDEX)["models"]:
+                self._worker.forget()  # an agentd that stopped as it came
                 return
             have = transfer.on_disk(self.root / model_id, self._file(entry))
             self._worker.start(Job(model_id, entry["bytes"], done=have), lambda: self._download(entry), resume=model_id)

@@ -72,14 +72,15 @@ def _have_her_say(server, text, kind, source, **line):
     line_id = LINE + secrets.token_hex(6)
     if not server.claim_line(line_id, text, _recheck(server, kind), reason={"code": kind, "source": source}, **line):
         return None
-    line = next((line for line in tuple(server._live_lines) if line.line_id == line_id), None)
+    line = next((line for line in tuple(server._live_lines) if line.line_id == line_id), None) \
+        or server._voiced_lines.get(line_id)  # over already
     threading.Thread(target=_follow_line, args=(server, line_id, line), daemon=True).start()
     return line_id
 
 
 def _follow_line(server, line_id, line):
     """Tells programs when the line is heard and when it is over. It looks at the line itself: one that is cut, or loses its voice,
-    ends without a receipt. line: None for one that is over already."""
+    ends without a receipt. line: None for one that is over and had no voice."""
     played, began, goes_on = [], False, line is not None
     while goes_on and not server.closing:
         time.sleep(LINE_POLL)
@@ -275,6 +276,8 @@ def _dance(server, dance_id, action, character):
     if refused is None:
         refused = ask("play", DANCE_ANSWER)
         if refused == "no_answer":  # it may play all the same
+            if server.outside.dance != dance_id:  # it did, and is over: another may play now
+                return
             ask("stop", DANCE_ANSWER)
     if refused is not None:
         server.outside.dance_told(dance_id, "rejected", refused)

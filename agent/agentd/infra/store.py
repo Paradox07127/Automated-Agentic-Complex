@@ -212,7 +212,9 @@ FORGETS = (
 WISHES = (
     ("UPDATE", "conversations", f"old.title != '新对话' AND {_changed('title')} OR new.pinned != old.pinned OR new.archived != old.archived"),
     ("INSERT", "own_sessions", "new.title != (SELECT title FROM own_sessions WHERE session_id = new.session_id)"),
-    ("INSERT", "session_management", "1"),
+    ("INSERT", "session_management", " OR ".join(  # written with each line of a session, mostly as it was
+        f"new.{column} != COALESCE((SELECT {column} FROM session_management WHERE session_id = new.session_id), 0)"
+        for column in ("pinned", "archived"))),
     ("UPDATE", "facts", "new.state = 'corrected' AND old.state != 'corrected'"),
     ("UPDATE", "timed", f"new.handled_at IS NOT old.handled_at OR {_changed('text', 'instruction')}"  # paused, retimed, put off or done
                         " OR old.state = 'on' AND new.state = 'done' AND old.event IS NOT NULL"),  # its one event came: it would wait for another

@@ -279,6 +279,33 @@ class IntegrationRoutesTest(unittest.TestCase):
         self.assertEqual(self.followed(("integration-1", "started"), ("none", "ended")), ["running", "completed"])
         self.assertEqual(self.followed(("integration-1", "ended"), state="cancelled"), ["running", "cancelled"], "cut before its next clause")
 
+    def test_a_line_over_before_it_is_looked_for_is_told_as_heard(self):
+        def claim(line_id, *_, **__):
+            self.server._voiced_lines[line_id] = unittest.mock.Mock(line_id=line_id, state="completed", parts=[Part(1, speech, "u1")])
+            return True
+        speech = SimpleNamespace(utterance=lambda utterance: [{"speech_id": "s", "played": "ended"}], goes_on=lambda speech_id: False, busy=lambda: False)
+        said = lambda: [i["data"]["phase"] for i in self.server.outside.feed.items if i["event"] == "said"]  # noqa: E731
+        with unittest.mock.patch.object(self.server, "claim_line", claim):
+            integration._have_her_say(self.server, "喝水", "say", "a program")
+        support.until(self, lambda: said() == ["running", "completed"])
+
+    def test_a_dance_that_ended_while_its_answer_was_lost_leaves_the_next_one_alone(self):
+        outside, asked = self.server.outside, []
+        first = outside.begin_dance(self.server.spatial.body_state)
+
+        def ask(event, body, wait_s):
+            asked.append(body["op"])
+            if body["op"] == "play":
+                outside.dance_told(first, "completed")
+                outside.begin_dance(self.server.spatial.body_state)
+                return None
+            return {"ok": True}
+        self.server.shell.ask = ask
+        support.enable_plugins(self, "external_access", "dance")
+        with unittest.mock.patch.object(integration, "_not_free", lambda server: None):
+            integration._dance(self.server, first, "mmd_waltz", "aster")
+        self.assertEqual((asked, [i["data"]["phase"] for i in outside.feed.items if i["event"] == "danced"]), (["make", "play"], ["completed"]))
+
     def test_stop_ends_her_face_and_waits_for_no_shell_where_no_dance_is_known(self):
         self.dancing()
         sent, answered, stopped = [], threading.Event(), []
@@ -291,6 +318,15 @@ class IntegrationRoutesTest(unittest.TestCase):
         self.assertEqual(sent, [("expression", "happy", 10), ("gaze", None, 10), ("expression", "happy", .2), ("gaze", None, .2)])
         answered.set()
         support.until(self, lambda: stopped == ["stop"])
+
+    def test_her_sessions_news_come_again_once_a_hold_is_over(self):
+        server, held = self.server, []
+        server.avatar["visible"] = True
+        server.registry.feed_again = lambda: held.append(server.outside.held())
+        stream = SimpleNamespace(server=server, arg=lambda name: "1", wfile=unittest.mock.Mock(), _stream_head=lambda kind: None,
+                                 _pump_events=lambda *_, **__: held.append("on"))
+        integration.events(stream)
+        self.assertEqual(held[-2:], ["on", False])
 
     def test_a_hold_ends_as_she_is_hidden_and_the_next_one_is_told_after_it(self):
         outside, threads = Outside(), []

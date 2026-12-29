@@ -142,12 +142,17 @@ def _answer_frames(ws, workers, backend):
         picture = timed(spent, 'decode', lambda: _decode(message))
         return timed(spent, 'find', lambda: backend.find(stream, picture, dt=dt, region=region))
 
-    def fit(face, found, spent, begun, timeout):
+    def limit():
+        """Until the first pose the models may still load: over a minute once on a Mac."""
+        return FRAME_TIMEOUT_S if posed else ANALYZE_TIMEOUT_S
+
+    def fit(face, found, spent, begun):
         """Hands the frame on for its pose once the pose before is sent; whether that one was a pose."""
         nonlocal answered
         if ws.state is not State.OPEN:
             return False
         status, result = found
+        timeout = limit()
         until = time.perf_counter() + timeout  # for both steps: agentd waits for the pose since the region
         if status == 200:
             status, result = fitter.run(lambda: timed(spent, 'fit', lambda: backend.fit(stream, found[1], include_face=face)), timeout)
@@ -161,7 +166,7 @@ def _answer_frames(ws, workers, backend):
         nonlocal posed
         if ws.state is not State.OPEN:
             return False
-        result = frame
+        result, until = frame, min(until, time.perf_counter() + limit())
         if status == 200:
             status, result = poser.run(lambda: timed(spent, 'pose', lambda: backend.pose(stream, frame)), until - time.perf_counter())
         if status == 200:
@@ -179,8 +184,6 @@ def _answer_frames(ws, workers, backend):
         for message in ws:
             if ws.state is not State.OPEN:
                 return
-            # Until the first pose the models may still load: over a minute once on a Mac.
-            timeout = FRAME_TIMEOUT_S if posed else ANALYZE_TIMEOUT_S
             begun, spent = time.perf_counter(), {}
             try:
                 if isinstance(message, str):
@@ -198,14 +201,14 @@ def _answer_frames(ws, workers, backend):
                     answered.result()
                 ws.close(1007, type(exc).__name__)
                 return
-            found = finder.run(lambda: find(spent, message[HEAD.size:], min(max(dt, 1.0 / 120.0), 0.25), (left, top, right, bottom)), timeout)
+            found = finder.run(lambda: find(spent, message[HEAD.size:], min(max(dt, 1.0 / 120.0), 0.25), (left, top, right, bottom)), limit())
             # Each step has one frame and none waits: a frame that would is sent for only now.
             if fitted is not None and not fitted.result():
                 return
             if found[0] == 200:
                 with sending:
                     ws.send(json.dumps({'region': found[1]['region']}))
-            fitted = fits.submit(fit, face, found, spent, begun, timeout)
+            fitted = fits.submit(fit, face, found, spent, begun)
             if found[0] != 200:
                 return
             del found  # it holds the picture, and the next may be long in coming

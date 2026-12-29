@@ -1,5 +1,5 @@
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createFakeBridge } from '../../src/bridge/fake';
 import type { StreamEvent } from '../../src/bridge';
 import type { CardRoom, WireCard, WireGame, WireSide } from '../../src/surfaces/desktop/cards/api';
@@ -25,8 +25,10 @@ const shopGame = (o: Partial<WireGame> = {}) => game({
   ...o,
 });
 
+beforeEach(() => void vi.useFakeTimers());
 afterEach(() => {
   cleanup();
+  vi.useRealTimers();
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
   delete window.agenticComplex;
@@ -60,7 +62,8 @@ async function mount(table: WireGame | CardRoom, reply?: Answer) {
   };
 }
 
-const settle = () => act(async () => new Promise((r) => setTimeout(r, 30)));
+const later = (ms: number) => act(async () => void await vi.advanceTimersByTimeAsync(ms));
+const settle = () => later(30);
 const press = async (name: string) => {
   fireEvent.click(screen.getByRole('button', { name }));
   await settle();
@@ -89,12 +92,10 @@ describe('CardsRoot', () => {
     await feed();
     expect(screen.getByText('全员决策完成，即将发牌')).toBeTruthy();
     expect(fan()).toHaveLength(2);
-    await act(async () => new Promise((r) => setTimeout(r, 250)));
+    await later(250);
     expect(fan()).toHaveLength(3);
     expect(screen.getByText('+2')).toBeTruthy();
   });
-
-  const later = (ms: number) => act(async () => new Promise((r) => setTimeout(r, ms)));
 
   it('waits for the choices of a step once, whatever is read meanwhile, takes nothing until then, and keeps its time out of the summary', async () => {
     const { answer, feed, posted } = await mount(game({ pending: { kind: 'peek', offer: [card(2), card(3), card(4)] } }));
@@ -354,7 +355,7 @@ describe('CardsRoot', () => {
       events: [{ type: 'stand', side: 'user' }] });
     await feed();
     expect(screen.queryByRole('region', { name: '2轮点数小结' })).toBeNull();
-    await act(async () => new Promise((r) => setTimeout(r, 400)));
+    await later(400);
     expect(screen.getByRole('region', { name: '2轮点数小结' })).toBeTruthy();
   });
 

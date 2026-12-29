@@ -156,7 +156,7 @@ public final class Session: @unchecked Sendable {
         let cancelled = { [self] in lock.withLock { running[id] == nil || stopped.contains(id) } }
         let commit = { [self] in
             lock.withLock { () -> Bool in
-                guard running[id] != nil else { return false }
+                guard running[id] != nil, committed.contains(id) || !stopped.contains(id) else { return false }
                 committed.insert(id)
                 return true
             }

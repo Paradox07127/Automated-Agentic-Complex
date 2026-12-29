@@ -172,8 +172,7 @@ test('agentd back without a game at the open table: C3 room close and the overla
     await table.reload();
     assert.deepEqual([overlay.open, rooms(a)], [true, 1], 'an answer that failed says nothing of the game');
     setGame(null);
-    await table.reload();
-    assert.equal(overlay.open, false);
+    assert.ok(await until(4, () => !overlay.open), 'and it is asked again');
     assert.ok(await until(2, () => a.got.filter((m) => m.type === 'room').length === 2));
     assert.equal(a.last('room')!.close, true);
     // That close answers no event of agentd's.

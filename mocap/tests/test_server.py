@@ -327,6 +327,11 @@ class MocapServerTests(unittest.TestCase):
             ws.recv(timeout=5), ws.recv(timeout=5)
             ws.send(FRAME)
             self.assertEqual(self._answers(ws)[-1], {'status': 504, 'error': 'timeout'})
+        with mock.patch.object(server, 'FRAME_TIMEOUT_S', 0.3), mock.patch.object(MockBackend, 'pose', slow(MockBackend.pose)), \
+                self._stream() as ws:
+            ws.send(FRAME)
+            ws.send(FRAME)  # it came before the first pose was out
+            self.assertEqual(self._answers(ws)[-1], {'status': 504, 'error': 'timeout'})
 
     def test_a_stopped_stream_works_on_no_more_pictures_and_every_step_counts_as_busy(self):
         for held in ('find', 'fit', 'pose'):

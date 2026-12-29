@@ -749,7 +749,7 @@ const char* own_shortcut(const std::string& key, const std::vector<std::string>&
     auto has = [&](const char* name) { return among(stroke.modifiers, name); };
     if (ptt_is(vk, has("ctrl"), has("alt"), has("shift"))) return "the push-to-talk combo";
     // Alone only F1 to F11: the check takes the key for a moment, and F12 is Windows' own for debuggers.
-    if (modifiers.empty() && !(vk >= VK_F1 && vk <= VK_F11)) return nullptr;
+    if (stroke.modifiers.empty() && !(vk >= VK_F1 && vk <= VK_F11)) return nullptr;
     // Registered and at once given back: a combo another program holds is refused.
     UINT mods = MOD_NOREPEAT | (has("ctrl") ? MOD_CONTROL : 0) | (has("alt") ? MOD_ALT : 0) |
                 (has("shift") ? MOD_SHIFT : 0) | (has("cmd") ? MOD_WIN : 0);

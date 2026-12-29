@@ -910,6 +910,20 @@ describe('what she says', () => {
     expect(said('最后一件。')).toBeNull();
   });
 
+  it('seen before the user left does not go unread as it comes back beside a later one', async () => {
+    vi.useFakeTimers();
+    const h = mount();
+    await h.push.state(state());
+    await h.push.line('d1', '要不要我整理一下？', { final: true, reason: OWN });
+    for (let i = 0; i < 15; i += 1) await run(1000);
+    expect(said('要不要我整理一下？')).toBeNull();
+    await h.push.state(state({ away: true }));
+    await h.push.line('d2', '这句很长。'.repeat(80), { final: true, reason: OWN });
+    expect(talk('window')).not.toBeNull();
+    for (let i = 0; i < 90; i += 1) await run(1000);
+    expect(h.posted(UNREAD).map((item) => (item as { id: string }).id)).toEqual(['d2']);
+  });
+
   it('on her own goes unread when something else showed in its place', async () => {
     vi.useFakeTimers();
     const h = mount();

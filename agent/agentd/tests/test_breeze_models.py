@@ -214,6 +214,15 @@ class BreezeModelsTest(Case):
         later.resume()
         self.assertIsNone(later.state()["job"])
 
+    def test_a_model_that_came_as_agentd_stopped_is_not_downloaded_again_once_deleted(self):
+        models = self.models()
+        models.download("q8_0")
+        support.until(self, lambda: not models._worker.running())
+        left = models.root / "downloading"
+        left.write_text("q8_0", encoding="utf-8")  # agentd stopped before it was removed
+        self.models().resume()
+        self.assertFalse(left.exists())
+
     def test_a_wrong_sha256_deletes_the_file_and_fails(self):
         models = self.models(sha="0" * 64)
 

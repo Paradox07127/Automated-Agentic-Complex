@@ -66,6 +66,7 @@ interface CardTableOptions {
 
 /** Longer than an open is refused a close: its two fades and up to a second between them. */
 const CLOSE_SENDS = 12, CLOSE_RETRY_MS = 500;
+const RELOAD_RETRY_MS = 2000;
 
 type Why = 'noCharacter' | 'unsupported' | 'busy' | 'unknown';
 const notOpened = (why: Why) => i18n.t('appMain:desktop.tableNotOpened', { why: i18n.t(`appMain:desktop.tableWhy.${why}`) });
@@ -171,8 +172,11 @@ export class CardTable {
     if (!this.table && !this.waiting) return;
     const turn = this.turn;
     const { status, body } = await this.o.get('/play/blackjack').catch(() => ({ status: 0, body: null }));
-    // A request that failed says nothing of the game; the next reload asks again.
-    if (turn !== this.turn || status === 0 || status >= 500) return;
+    if (turn !== this.turn) return;
+    if (status === 0 || status >= 500) {  // it says nothing of the game
+      setTimeout(() => { if (turn === this.turn) void this.reload(); }, RELOAD_RETRY_MS);
+      return;
+    }
     const game = body?.game;
     if (isObject(game)) {
       if (!this.table) return;

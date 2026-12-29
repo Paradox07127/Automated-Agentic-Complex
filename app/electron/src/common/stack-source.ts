@@ -187,16 +187,22 @@ export class StackSource implements EventSource {
   /** Posts the notification of `card`, once for the same firings; resolves with whether the system took it. */
   private async tell(card: AgentdCard, sound: boolean): Promise<boolean> {
     const { id } = card, note = card.presentation.note!, firings = firingsOf(card);
-    const told = firings.flatMap((f) => this.fired.get(f) ?? []);
+    const before = new Map(firings.flatMap((f) => { const t = this.fired.get(f); return t ? [[f, t] as const] : []; })), told = [...before.values()];
     if (told.length > 0 && told.length === firings.length) return (await Promise.all(told.map((t) => t.posted))).every(Boolean);
     this.notified.add(id);
     if (note.kind === 'reminder') this.awayPaths.set(id, '/tasks?tab=sched');
     else if (note.task_id !== undefined) this.awayPaths.set(id, sessionsRoute(note.task_id));
     const posted = this.options.notifier.post({ id, kind: note.kind, text: note.text, sound, sessionId: note.session_id }).catch(() => false);
     for (const f of firings) this.fired.set(f, { id, posted });
-    // The new one tells the firings of these too.
-    const old = told.map((t) => t.id).filter((x) => x !== id && this.notified.delete(x));
-    if (old.length > 0) this.options.notifier.withdraw(old);
+    void posted.then((ok) => {
+      if (!ok) {
+        for (const [f, t] of before) if (this.fired.get(f)?.posted === posted) this.fired.set(f, t);
+        return;
+      }
+      // The new one tells the firings of these too.
+      const old = told.map((t) => t.id).filter((x) => x !== id && this.notified.delete(x));
+      if (old.length > 0) this.options.notifier.withdraw(old);
+    });
     return posted;
   }
 

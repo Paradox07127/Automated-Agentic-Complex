@@ -326,6 +326,9 @@ class BreezeEngineTest(unittest.TestCase):
         self.speak(engine)
         added = references.add("voiced", bytes(3 * 48000), "mine", "我自己的参考。", "zh", base=True, emotions=[])
         self.speak(engine)
+        with mock.patch("os.rename", side_effect=PermissionError), self.assertRaises(PermissionError):  # another program holds it
+            references.remove("voiced", added["id"])
+        self.assertEqual(self.tuning.breeze("voiced")["reference_id"], added["id"])
         references.remove("voiced", added["id"])
         self.speak(engine)
         self.assertEqual([text for text, _ in server.voices],

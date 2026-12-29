@@ -217,7 +217,8 @@ class Worker:
         except OSError:
             return None
 
-    def _forget(self):
+    def forget(self):
+        """Nothing is left to download."""
         try:
             if self._left is not None:
                 self._left.unlink(missing_ok=True)
@@ -228,7 +229,7 @@ class Worker:
         """Partials stay for the next download."""
         if self.running():
             self.stop.set()
-            self._forget()
+            self.forget()
 
     def update(self, **changes):
         self.job = replace(self.job, **changes)
@@ -257,7 +258,7 @@ class Worker:
             reason = error.args[0] if isinstance(error, Failed) else "disk_space" if full else "io" if known \
                 else f"error:{type(error).__name__}"
             job = replace(self.job, state="failed", reason=reason)
-        self._forget()
+        self.forget()
         self.job = job
         self._changed()
         end()

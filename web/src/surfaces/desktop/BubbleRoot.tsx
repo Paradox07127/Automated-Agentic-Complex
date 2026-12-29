@@ -35,7 +35,7 @@ import { useHover } from './bubble/useHover';
 import { useQuickInput, type SentLine } from './bubble/useQuickInput';
 import { useHold, useSpeech } from './bubble/useSpeech';
 import { useStackActions } from './bubble/useStackActions';
-import { deletedSend, saidBar, useTalkLog, type Heard, type HerRow } from './bubble/useTalkLog';
+import { deletedSend, rowId, saidBar, useTalkLog, type Heard, type HerRow } from './bubble/useTalkLog';
 import { VoiceHint } from './bubble/VoiceHint';
 import { asksFeedback, ERROR_MS, failedThere, isLive, isThought, lingerMs, type Bar } from './comm/commReducer';
 import { Subtitle } from './comm/Subtitle';
@@ -427,8 +427,9 @@ export function BubbleRoot() {
   useEffect(() => {
     if (talking) return;
     talk.hide();
-    // No line is left that these are about.
-    for (const ids of [seen, reported, voiceOf, stops]) ids.current.clear();
+    // The talk may come back with its lines; of the others none is left that these are about.
+    const kept = new Set(talk.rows().map(rowId));
+    for (const ids of [seen, reported, voiceOf, stops]) for (const id of ids.current.keys()) if (!kept.has(id)) ids.current.delete(id);
   }, [talking, talk]);
 
   /** A result, failure or notice of the stack in the strip, until ✕ or its time puts it away. */

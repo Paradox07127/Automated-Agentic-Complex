@@ -176,10 +176,16 @@ class References:
         folder = self._folder(cid) / ref_id
         if not USER_ID.fullmatch(ref_id) or not folder.is_dir():
             raise KeyError(ref_id)
+        gone = folder.with_name(f".{ref_id}.tmp")
         with self._choosing:
             tuning = self.tuning.breeze(cid)
             chosen = {"reference_id": None} if tuning["reference_id"] == ref_id else {}
             if tuning["emotion_references"]:
                 chosen["emotion_references"] = {e: given for e, given in tuning["emotion_references"].items() if given != ref_id}
-            self.tuning.put_breeze(cid, chosen)
-        shutil.rmtree(folder)
+            os.rename(folder, gone)  # refused while another program holds a file of it on Windows: nothing has changed then
+            try:
+                self.tuning.put_breeze(cid, chosen)
+            except BaseException:
+                os.rename(gone, folder)
+                raise
+        shutil.rmtree(gone)

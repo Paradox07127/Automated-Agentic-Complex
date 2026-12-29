@@ -226,6 +226,15 @@ class DeletionTest(StoreCopyCase):
         w.jobs.resume(ident, text="接着查", config={"model": "x"})
         self.assertTrue(self.copy.exists())
 
+    def test_a_session_that_goes_its_way_leaves_the_copy(self):
+        w = self.world()
+        save = lambda pinned, revision: (w.db.execute("INSERT OR REPLACE INTO session_management VALUES ('s', ?, 0, ?)", (pinned, revision)), w.db.commit())  # noqa: E731
+        for pinned in (0, 1):
+            save(pinned, 1)
+            self.tick(w.copies)
+            save(pinned, 1)
+            self.assertTrue(self.copy.exists(), pinned)
+
     def test_what_the_user_set_after_the_copy_is_in_the_next_one(self):
         gate = lambda w: Gate(db=w.db)  # noqa: E731
         for name, wish in (("pause", lambda w: w.memory.set_paused(True)), ("withhold", lambda w: w.log.withhold()),

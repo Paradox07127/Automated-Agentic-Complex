@@ -486,9 +486,10 @@ def fixtures(checks, scratch, desktop):
                             params[name] = value
                     if 'step' in params:  # its points in the window too
                         step, at = params['step'], centre(window.hwnd)
-                        step.update({name: at[name] for name in ('x', 'y') if name in step})
-                        if 'points' in step:
-                            step['points'] = [[at['x'] + 9 * n, at['y']] for n in range(len(step['points']))]
+                        step.update({name: at[name] + step[name] % 1 for name in ('x', 'y') if name in step})
+                        if points := step.get('points'):
+                            (left, top), (right, bottom) = map(min, zip(*points)), map(max, zip(*points))
+                            step['points'] = [[at['x'] + x - (left + right) // 2, at['y'] + y - (top + bottom) // 2] for x, y in points]
                     if params.get('combo') == 'control+option+space':
                         params['combo'] = 'control+option+shift+f10'  # which no program here holds
                     got = helper.request(request) or {}

@@ -322,6 +322,12 @@ test('a card that tells a reminder already told and a new one takes the place of
   h.feed.push(view([card('rem-a-2', 'a')]));
   await flush();
   assert.deepEqual([h.posted.map((n) => n.id), h.withdrawn.at(-1)], [['rem-a-2', 'announce-7', 'rem-a-2'], ['announce-7']]);
+  h.granted = false;
+  h.feed.push(view([card('announce-8', 'a', 'b')]));
+  await flush();
+  assert.deepEqual(h.withdrawn.length, 2, 'the system took no new one: the old one stays');
+  h.feed.push(view([]));
+  assert.deepEqual(h.withdrawn.at(-1)!.includes('rem-a-2'), true, 'until its reminder is settled');
 });
 
 test('a reminder that goes from one card to another sounds once', () => {
