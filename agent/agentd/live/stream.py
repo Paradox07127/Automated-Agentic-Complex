@@ -39,12 +39,6 @@ def connect(key):
         raise ProviderError("connection_failed") from None
 
 
-def error_code(event):
-    code = (event.get("error") or event).get("code")
-    return {"invalid_api_key": "invalid_key", "model_not_found": "model_denied", "rate_limit_exceeded": "rate_limit",
-            "insufficient_quota": "quota", "previous_response_not_found": "forgotten"}.get(code, "response_failed")
-
-
 @dataclass(frozen=True)
 class Picture:
     jpeg: str = field(repr=False)
@@ -113,8 +107,13 @@ class KeyTalk:
                 if kind == "response.output_text.delta":
                     yield event["delta"]
                 elif ended:
+                    if kind == "response.incomplete":
+                        raise ProviderError("response_incomplete")
                     if kind != "response.completed":
-                        raise ProviderError("response_incomplete" if kind == "response.incomplete" else error_code(event if kind == "error" else result))
+                        failed = event if kind == "error" else result
+                        raise ProviderError({"invalid_api_key": "invalid_key", "model_not_found": "model_denied", "rate_limit_exceeded": "rate_limit",
+                                             "insufficient_quota": "quota", "previous_response_not_found": "forgotten"}.get(
+                                                 (failed.get("error") or failed).get("code"), "response_failed"))
                     if not cancelled():
                         self._head = result["id"]
                     return

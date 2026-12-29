@@ -205,14 +205,13 @@ class Director:
             return
         events = game["events"] if game else []
         planned, at = [], 0.0  # [(seconds from now, event, beat, cards)]
+        laid, quiet = {"type": "table"}, (None, None, None)
         if game and game.get("reveal_left_s") is not None:
             shown, gathered = opening(game)
-            laid, quiet = {"type": "table"}, (None, None, None)
             planned = [(0.0, laid, quiet, table(game, dealt=False)), (INTRO_S, laid, quiet, shown),
                        (game["reveal_left_s"] - GATHER_S, laid, quiet, gathered)]
         elif game and "sides" in game:
             # The numbers on the page change at once, so the cards do too: no later step can cut one short.
-            laid, quiet = {"type": "table"}, (None, None, None)
             if waiting:  # a hand dealt from a cut deck would jump: the last step's cards are laid first
                 now = self._clock()
                 planned = [(max(0.0, when - now), laid, quiet, rows) for when, rows in waiting]

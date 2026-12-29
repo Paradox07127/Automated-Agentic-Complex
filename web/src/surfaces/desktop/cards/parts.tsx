@@ -12,7 +12,7 @@ export const px = (n: number) => `calc(${n} * var(--t))`;
 const place = ([x, y, w, height]: Box): CSSProperties => ({ left: px(x - w / 2), top: px(-y - height / 2), width: px(w), height: px(height) });
 
 /** The game multiplies its white sprites by a colour, their black shadows stay. */
-export const TINTS = { yellow: '#FFF100', green: '#98DE65', blue: '#1A87F1', teal: '#00EFBB', pink: '#F21779', red: '#FF4145', dark: '#2F2F2F', plate: '#222222',
+export const TINTS = { yellow: '#FFF100', green: '#98DE65', blue: '#1A87F1', teal: '#00EFBB', pink: '#F21779', dark: '#2F2F2F', plate: '#222222',
   black: '#000000', soft: '#94D861', tab: '#FFEB55', leaf: '#06841E', grey: '#444444' } as const;
 export type Tint = keyof typeof TINTS;
 export const Tints = () => (

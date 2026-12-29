@@ -11,12 +11,11 @@ export function Banner({ title, sub, late, tone }: { title: string; sub?: string
   return <p className={s.banner} data-tone={tone} data-late={late || undefined} aria-live="polite"><b>{title}</b>{sub && <span>{sub}</span>}</p>;
 }
 
-export function Intro({ seats, firstLabel }: { seats: { key: string; name: string; head?: string | undefined; first: boolean }[]; firstLabel?: string }) {
+export function Intro({ seats }: { seats: { key: string; name: string; head?: string | undefined; first: boolean }[] }) {
   return <ul className={s.intro}>
     {seats.map((seat) => <li key={seat.key} data-first={seat.first || undefined}>
       <Avatar src={seat.head} className={s.head} />
       <b>{seat.name}</b>
-      {seat.first && firstLabel && <span>{firstLabel}</span>}
     </li>)}
   </ul>;
 }

@@ -110,7 +110,7 @@ export type SurfaceTrackEvent = { kind: 'track'; trackId: string; windowId: numb
   | { kind: 'attach'; trackId: string | null; windowId: number | null };
 /** The items as she sent them, `x` and `y` in global points. */
 export interface DropEvent { items: Record<string, string>[]; x: number; y: number; truncated: boolean }
-export interface PoseState { character: string; id: string | null; locked: boolean }
+export interface PoseState { character: string; id: string | null }
 /** `dx`, `dy`: points, right and down; `zoom`, `size`: factors on the camera's zoom and on her size; `rise`: points her standing line goes up. */
 export interface CameraGesture { phase: 'began' | 'changed' | 'ended'; dx: number; dy: number; zoom: number; size: number; rise: number }
 interface TouchSettings { regions: boolean; pat: boolean; pinch: boolean; greet: boolean }
@@ -631,7 +631,7 @@ export class HostLink {
       case 'reaction': if (m.phase === 'began') o.onReaction?.(m.trigger); break;
       case 'pose_state':
         o.log(`pose_state character=${m.character} id=${m.id} locked=${m.locked}`);
-        o.onPoseState?.({ character: m.character, id: m.id, locked: m.locked });
+        o.onPoseState?.({ character: m.character, id: m.id });
         break;
       case 'camera_gesture': o.onCameraGesture?.({ phase: m.phase, dx: m.dx, dy: m.dy, zoom: m.zoom, size: m.size, rise: m.rise }); break;
       case 'right_drag':
@@ -1350,10 +1350,10 @@ export class HostLink {
   }
 
   /** `id` null goes back to automatic. */
-  sendSetPose(id: string | null, lock: boolean, onResult?: (r: CommandResult) => void): boolean {
+  sendSetPose(id: string | null, onResult?: (r: CommandResult) => void): boolean {
     const c = this.listing('poses');
     return c !== null && this.currentCharacter !== null
-      && this.command(c, { v: 1, type: 'set_pose', character: this.currentCharacter, id, lock }, onResult);
+      && this.command(c, { v: 1, type: 'set_pose', character: this.currentCharacter, id, lock: false }, onResult);
   }
 
   /** Opens her card table, or closes it; the `ack` of an open carries her seat. */

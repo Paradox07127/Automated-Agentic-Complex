@@ -428,18 +428,13 @@ def loudness_lane(path, duration, bins):
     return (rms / rms.max() if rms.max() > 0 else rms).tolist()
 
 
-def told_lyrics(library, words):
-    """The lines of a song's lyrics, or the library's names of its ASS file and the fonts that go with it."""
-    if words["file"].endswith(".ass"): return dict(script=words["file"], fonts=words["fonts"])
-    return dict(lines=read_json(folder_of(library) / "sources" / words["file"]))
-
-
 def detail(args):
     library = Library(args.library)
     folder = baked(library, find(library, args.character), args.action, args.limit, args.keep, Progress().span(BAKE_STAGES))
     entry = live(load(library), args.action)
     dance = read_json(folder / "dance.json"); report = dance["report"]
     face, camera = (read_json(folder / (name + ".json")) if dance[name] else None for name in ("face", "camera"))
+    words = entry["lyrics"]
     mids = [(i + .5) * dance["length"] / BINS for i in range(BINS)]
     return dict(ok=True, detail=dict(
         id=entry["id"], source=entry["source"]["name"],
@@ -447,7 +442,9 @@ def detail(args):
         camera=dict(cuts=[round(frame / camera["frame_rate"], 3) for frame in report["cuts"]], fov_deg=[min(camera["fov_deg"]), max(camera["fov_deg"])]) if camera else None,
         lanes=dict(bins=BINS, mouth=mouth_lane(face, mids) if face else None,
                    loudness=loudness_lane(folder.parent / "music.wav", dance["length"], BINS) if dance["music"] else None),
-        lyrics=entry["lyrics"] and told_lyrics(library, entry["lyrics"])))
+        # An ASS file and its fonts by the library's names, other lyrics by their lines.
+        lyrics=words and (dict(script=words["file"], fonts=words["fonts"]) if words["file"].endswith(".ass")
+                          else dict(lines=read_json(folder_of(library) / "sources" / words["file"])))))
 
 
 def media(args):

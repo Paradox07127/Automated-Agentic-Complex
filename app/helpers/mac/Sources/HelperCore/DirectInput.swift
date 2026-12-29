@@ -179,10 +179,8 @@ enum DirectInput {
     /// has no part in a control that is no text field, such as Calculator's, whose digits and signs must be keys.
     static func typable(_ text: String, layout: Bool, editable: () -> Bool) -> Bool {
         guard text.count <= typedMost, text.unicodeScalars.allSatisfy({ (0x20...0x7E).contains($0.value) }) else { return false }
-        return layout || (keypad(text) && !editable())
+        return layout || (text.allSatisfy { "0123456789+-*/=.,()%^ ".contains($0) } && !editable())
     }
-
-    private static func keypad(_ text: String) -> Bool { text.allSatisfy { "0123456789+-*/=.,()%^ ".contains($0) } }
 
     /// The input source is a keyboard layout, not an input method.
     private static var plainLayout: Bool {

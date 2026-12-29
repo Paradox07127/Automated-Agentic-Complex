@@ -64,7 +64,7 @@ export function Inspector({ entry, detail, sound, editOff, onMedia, onRename, on
               </label>
               <label className={styles.offset}>
                 {t('import.vocalVolume')}
-                <VocalVolume size="sm" value={placed.vocal.volume} {...off} onChange={(volume) => sound.set({ ...placed, vocal: { ...placed.vocal!, volume } })} />
+                <VocalVolume value={placed.vocal.volume} {...off} onChange={(volume) => sound.set({ ...placed, vocal: { ...placed.vocal!, volume } })} />
               </label>
             </>
           )}

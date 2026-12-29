@@ -66,12 +66,6 @@ def _end(ws, reason):
     ws.close()
 
 
-def _timing_ms(steps, t0, analyze_ms, retarget_ms):
-    """`steps` are the mocap service's, parts of `analyze`."""
-    return {**steps, "analyze": round(analyze_ms, 2), "retarget": round(retarget_ms, 2),
-            "total": round((time.perf_counter() - t0) * 1000.0, 2)}
-
-
 class MocapClient:
     def health(self, url, token):
         return _json_object(call(url.rstrip("/") + "/v1/health", token, HEALTH_TIMEOUT, limit=MAX_HEALTH_BYTES,
@@ -289,8 +283,10 @@ class MocapService:
                 "detected_person": frame["detected_person"],
                 "detected_face": frame["detected_face"],
                 **{field: frame[field] for field in ("joints2d", "legs") if field in frame},
-                "timing_ms": _timing_ms(frame.get("timing_ms", {}), t0, (came - t0) * 1000.0,
-                                        (time.perf_counter() - t_retarget0) * 1000.0),
+                # The service's own steps are parts of `analyze`.
+                "timing_ms": {**frame.get("timing_ms", {}), "analyze": round((came - t0) * 1000.0, 2),
+                              "retarget": round((time.perf_counter() - t_retarget0) * 1000.0, 2),
+                              "total": round((time.perf_counter() - t0) * 1000.0, 2)},
             }))
 
         def answer():

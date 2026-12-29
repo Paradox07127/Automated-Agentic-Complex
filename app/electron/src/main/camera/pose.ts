@@ -75,7 +75,7 @@ export class AvatarPoses {
     const reply = await new Promise<CommandResult>((resolve) => {
       const cancel = afterSeconds(REPLY_TIMEOUT, () => resolve({ ok: false, reason: 'timeout' }));
       const answer = (r: CommandResult) => { cancel(); resolve(r); };
-      if (character === null || !this.o.link.sendSetPose(id, false, answer)) answer({ ok: false, reason: 'unsupported' });
+      if (character === null || !this.o.link.sendSetPose(id, answer)) answer({ ok: false, reason: 'unsupported' });
     });
     if (!reply.ok) throw new Error(failureText(reply.reason));
   }

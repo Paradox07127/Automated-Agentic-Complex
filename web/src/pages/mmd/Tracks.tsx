@@ -76,7 +76,7 @@ export function Tracks({ sound, audio, voices, lyrics, onChange, onPick }: Track
           <OffsetField label={t('import.vocalOffset')} value={sound.voiceOffset} onChange={(voiceOffset) => onChange({ voiceOffset })} />
           <div className={styles.volume}>
             <span className={styles.cap}>{t('import.vocalVolume')}</span>
-            <VocalVolume size="sm" value={sound.volume} onChange={(volume) => onChange({ volume })} />
+            <VocalVolume value={sound.volume} onChange={(volume) => onChange({ volume })} />
           </div>
         </>
       )}
@@ -123,7 +123,7 @@ function OffsetField({ label, value, off = false, onChange }: { label: string; v
   );
 }
 
-export function VocalVolume({ value, onChange, ...field }: { value: number; onChange: (volume: number) => void; size: 'sm'; disabled?: boolean; disabledReason?: string }) {
+export function VocalVolume({ value, onChange, ...field }: { value: number; onChange: (volume: number) => void; disabled?: boolean; disabledReason?: string }) {
   const { t } = useTranslation('mmd');
-  return <NumberField {...field} label={t('import.vocalVolume')} unit="%" int min={0} max={VOCAL_VOLUME_MAX * 100} step={5} value={Math.round(value * 100)} onChange={(v) => onChange((v ?? 100) / 100)} />;
+  return <NumberField {...field} label={t('import.vocalVolume')} size="sm" unit="%" int min={0} max={VOCAL_VOLUME_MAX * 100} step={5} value={Math.round(value * 100)} onChange={(v) => onChange((v ?? 100) / 100)} />;
 }

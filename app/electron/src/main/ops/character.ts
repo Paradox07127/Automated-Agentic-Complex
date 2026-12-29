@@ -1249,6 +1249,10 @@ export function mmdOps(ctx: OpsContext, picker: ImportPicker = electronPicker(ct
     pending = null;
     if (old) await discardScratch(ctx, old.dir);
   };
+  const allowed = async () => {
+    if (!danceOn(ctx)) await drop();
+    needDance(ctx);
+  };
   /** The files of `mmd.pickMedia`, by the name the page has for each. */
   const picked = new Map<string, string>();
   /** The same of `mmd.pickStage`. */
@@ -1286,10 +1290,6 @@ export function mmdOps(ctx: OpsContext, picker: ImportPicker = electronPicker(ct
     if (typeof folder !== 'boolean') throw new BridgeFailure('bad_args', 'folder');
     const [source] = await picker.filesOrFolder({ kind: 'stage', title: i18n.t('appMain:character.chooseStage'), message: i18n.t('appMain:character.chooseStageMessage'),
       extensions: ['pmx', 'zip'], folder });
-    const allowed = async () => {
-      if (!danceOn(ctx)) await drop();
-      needDance(ctx);
-    };
     await allowed();
     if (source === undefined) return [];
     const { stages } = await run(ctx, 'dance_tool', ['stages', '--source', source], undefined, quitting.signal);
@@ -1350,8 +1350,7 @@ export function mmdOps(ctx: OpsContext, picker: ImportPicker = electronPicker(ct
       needDance(ctx);
       songOf(token, song);
       const path = await pickFile(kind);
-      if (!danceOn(ctx)) await drop();
-      needDance(ctx);
+      await allowed();
       if (path === null) return CANCELLED;
       // The scan may have been replaced or dropped while the panel was open.
       const { scan, of } = songOf(token, song), files = of[kind];
