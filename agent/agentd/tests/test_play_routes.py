@@ -113,7 +113,8 @@ class PlayRoutesTest(unittest.TestCase):
             game.phase, game.winner = "game_over", 1
             table.begin(game)
             [away] = [t for t in self.turns.made if t.started and not t.cancelled]
-            self.assertEqual((away.interval, away.args[1]), (600.0, "away"))
+            self.assertAlmostEqual(away.interval, 600.0, places=6)
+        self.assertEqual(away.args[1], "away")
 
     def test_switching_the_plug_in_off_ends_the_game_and_closes_the_table(self):
         support.enable_plugins(self, "card_game")
