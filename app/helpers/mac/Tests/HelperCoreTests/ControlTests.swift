@@ -391,13 +391,13 @@ final class ControlTests: XCTestCase {
     }
 
     /// `step` run as the helper does, off the main thread and recorded: its error's code and the events' types, places and keys.
-    private func direct(_ step: [String: Any], stop: Int = .max) -> (code: String?, events: [(type: UInt32, x: Double, key: Int, line: String)]) {
+    private func direct(_ step: [String: Any], own: Set<Int32> = [], stop: Int = .max) -> (code: String?, events: [(type: UInt32, x: Double, key: Int, line: String)]) {
         var checks = 0, failed: String?
         let request = Request(cancelled: { checks += 1; return checks >= stop }, commit: { true })
         let lines = recordedInput {
             let done = expectation(description: "the step ends")
             DispatchQueue.global().async {
-                failed = code { () throws(Outcome) in try DirectInput.run(try DirectInput.step(step), own: [], request) }
+                failed = code { () throws(Outcome) in try DirectInput.run(try DirectInput.step(step), own: own, request) }
                 done.fulfill()
             }
             wait(for: [done], timeout: 5)
@@ -415,6 +415,15 @@ final class ControlTests: XCTestCase {
         XCTAssertTrue(went.events.allSatisfy { $0.x == -9000 && $0.line.contains("marker=\(InputWatch.marker) pid=0") }, "\(went.events)")
         for lacking in [["kind": "click", "x": 1], ["kind": "click", "x": 1, "y": 1, "count": 4], ["kind": "drag", "points": [[1, 2], [3]]], ["kind": "key"]] as [[String: Any]] {
             XCTAssertEqual(direct(lacking).code, "bad_request", "\(lacking)")
+        }
+    }
+
+    /// Sent to the whole session it would press this app's own window.
+    func testAStepWithNothingUnderTheAppsOwnWindowIsRefused() {
+        for step in [["kind": "click", "x": 2, "y": 2], ["kind": "scroll", "x": 2, "y": 2, "dy": 9], ["kind": "drag", "points": [[2, 2], [9, 9]]]] as [[String: Any]] {
+            let went = direct(step, own: Set(1...99_999))
+            XCTAssertEqual(went.code, "action_refused", "\(step)")
+            XCTAssertEqual(went.events.count, 0, "\(went.events)")
         }
     }
 
@@ -441,6 +450,17 @@ final class ControlTests: XCTestCase {
                 XCTAssertFalse(went.events.contains { $0.key == 55 }, "\(went.events)")
             }
         }
+        let unread = focus(clear: nil) { direct(["kind": "text", "text": "a\r\n买"]) }
+        XCTAssertEqual(unread.events.map(\.key), [0, 0, 56, 36, 36, 56, 0, 0], "\(unread.events)")
+    }
+
+    /// Typed before the name field a "rename" opens has the keyboard, a name of digits goes to the list of files.
+    func testTextWaitsForTheFieldTheLastStepOpensThoughItIsDigits() {
+        XCTAssertNil(direct(["kind": "key", "key": "return"]).code)
+        var asked = 0
+        let went = focus(takesText: { asked += 1; return asked > 3 }, clear: nil) { direct(["kind": "text", "text": "2024"]) }
+        XCTAssertGreaterThan(asked, 3, "it was typed into what had the focus before")
+        XCTAssertEqual(went.events.count, 8)
     }
 
     /// An input method composes typed letters into other words, and a typed Return may send the message.
@@ -452,12 +472,32 @@ final class ControlTests: XCTestCase {
         }
     }
 
+    private func focus<T>(takesText: @escaping () -> Bool? = { nil }, clear: Bool?, _ body: () -> T) -> T {
+        let was = (DirectInput.focusTakesText, DirectInput.focusClear)
+        (DirectInput.focusTakesText, DirectInput.focusClear) = (takesText, { clear })
+        defer { (DirectInput.focusTakesText, DirectInput.focusClear) = was }
+        return body()
+    }
+
+    /// Promises data that never comes.
+    private final class Unkept: NSObject, NSPasteboardItemDataProvider {
+        func pasteboard(_ pasteboard: NSPasteboard?, item: NSPasteboardItem, provideDataForType type: NSPasteboard.PasteboardType) {}
+    }
+
     func testAPasteGivesTheAppItsTextAndTheUserTheirClipboardBack() {
         let was = Clipboard.pasteboardName, name = "ac-helper-test-\(getpid())"
         Clipboard.pasteboardName = name
         defer { Clipboard.pasteboardName = was }
         let board = NSPasteboard(name: NSPasteboard.Name(name))
         defer { board.releaseGlobally() }
+        let item = NSPasteboardItem(), unkept = Unkept()
+        item.setString("half of it", forType: .string)
+        item.setDataProvider(unkept, forTypes: [.tiff])
+        board.clearContents()
+        board.writeObjects([item])
+        let typed = focus(clear: true) { direct(["kind": "text", "text": "买牛奶"]) }
+        XCTAssertEqual(typed.events.map(\.key), [0, 0, 0, 0, 0, 0], "a clipboard that cannot be given back whole was taken")
+        XCTAssertEqual(board.string(forType: .string), "half of it")
         board.clearContents()
         board.setString("the user's", forType: .string)
         var seen: String?
@@ -466,7 +506,7 @@ final class ControlTests: XCTestCase {
             while DispatchQueue.main.sync(execute: { board.changeCount }) == before { usleep(10_000) }
             seen = DispatchQueue.main.sync { board.string(forType: .string) }
         }
-        XCTAssertNil(direct(["kind": "text", "text": "买牛奶\nmilk"]).code)
+        XCTAssertNil(focus(clear: true) { direct(["kind": "text", "text": "买牛奶\nmilk"]) }.code)
         XCTAssertEqual(seen, "买牛奶\nmilk")
         XCTAssertEqual(board.string(forType: .string), "the user's")
     }

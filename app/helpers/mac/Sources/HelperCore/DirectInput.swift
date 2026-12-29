@@ -20,8 +20,9 @@ enum DirectInput {
     }
 
     private static let cancelled = Outcome.failure(code: "cancelled", message: "the step was cancelled; what it held down was let go")
-    /// Between two events: some apps lose or swap events posted back to back.
-    private static let gap: TimeInterval = 0.004
+    private static let unmade = Outcome.failure(code: "action_refused", message: "the system did not make all of the input")
+    /// Between two events: some apps lose or swap events posted back to back. A typed character's need less than Shift and Return.
+    private static let gap: TimeInterval = 0.004, typedGap: TimeInterval = 0.002
     /// For an app to see the pointer arrive before the press.
     private static let hover: TimeInterval = 0.012
     /// From a click's down to its up: Dock items and menus ignore a press of no length.
@@ -86,34 +87,31 @@ enum DirectInput {
         defer { if case .text = step {} else { opened = Date() } }
         switch step {
         case let .click(point, button, count, modifiers):
-            let (window, covered) = taker(point, own: own)
+            let (window, past) = try target(point, own: own)
             snapped = window.flatMap { aim(point, pid: $0.pid) }
             // The middle may lie under another window than the one checked.
-            if let middle = snapped, case let there = taker(middle.point, own: own), there.window?.id != window?.id || there.covered != covered { snapped = nil }
-            hand = try Hand(request, past: covered ? window : nil)
+            if let middle = snapped, case let there = taker(middle.point, own: own), there.window?.id != window?.id || there.covered != (past != nil) { snapped = nil }
+            hand = try Hand(request, past: past)
             try hand.click(snapped?.point ?? point, button, count, flags(modifiers))
         case let .move(point):
             hand = try Hand(request)
             try hand.move(point)
         case let .drag(points, modifiers):
-            let (window, covered) = taker(points[0], own: own)
-            hand = try Hand(request, past: covered ? window : nil)
+            hand = try Hand(request, past: try target(points[0], own: own).past)
             try hand.drag(points, flags(modifiers))
         case let .scroll(point, dx, dy):
-            let (window, covered) = taker(point, own: own)
-            hand = try Hand(request, past: covered ? window : nil)
+            hand = try Hand(request, past: try target(point, own: own).past)
             try hand.scroll(point, dx, dy)
         case let .key(key, modifiers, count):
             hand = try Hand(request)
             try hand.key(key, modifiers, count)
         case let .text(text):
-            let typed = typable(text, layout: plainLayout, editable: { focusTakesText() == true })
-            if !typed || !keypad(text) {
-                while focusTakesText() == false, Date().timeIntervalSince(opened) < fieldWait, !request.cancelled() { Thread.sleep(forTimeInterval: 0.02) }
-            }
+            while Date().timeIntervalSince(opened) < fieldWait, focusTakesText() == false, !request.cancelled() { Thread.sleep(forTimeInterval: 0.02) }
+            let typed = typable(text, layout: plainLayout, editable: { focusTakesText() == true }) || Control.secureInputOn() || focusClear() != true
             hand = try Hand(request)
-            if typed || focusIsSecret() { try hand.type(text) } else { try hand.paste(text) }
+            if typed { try hand.type(text) } else { try hand.paste(text) }
         }
+        if hand.refused { throw unmade }
         return .success(["at": hand.at, "snapped": snapped.map {
             ["x": Double($0.point.x), "y": Double($0.point.y), "role": $0.role, "label": JSON.optional($0.label)] as [String: Any]
         } ?? NSNull()])
@@ -145,6 +143,13 @@ enum DirectInput {
             if !own.contains(window.pid) { return (window, covered) }
             covered = true
         }
+    }
+
+    /// The window that takes a press at `point`, and the same as `past` when one of `own` lies over it.
+    private static func target(_ point: CGPoint, own: Set<Int32>) throws(Outcome) -> (window: Windows.Window?, past: Windows.Window?) {
+        let (window, covered) = taker(point, own: own)
+        if covered, window == nil { throw .failure(code: "action_refused", message: "only this app's own window is at that point") }
+        return (window, covered ? window : nil)
     }
 
     /// No links: one that breaks over two lines has its middle off its text.
@@ -188,19 +193,16 @@ enum DirectInput {
         }
     }
 
-    private static func focused() -> Identity? {
-        let reader = AXReader(pid: 0, limit: AX.probe)
-        return reader.element(AX.systemWide, kAXFocusedUIElementAttribute).map { reader.identity($0).id }
-    }
+    private static func focused() -> AXUIElement? { AXReader(pid: 0, limit: AX.probe).element(AX.systemWide, kAXFocusedUIElementAttribute) }
 
-    /// Nil when what has the focus cannot be read.
-    private static func focusTakesText() -> Bool? {
-        guard let id = focused(), id.role != nil else { return nil }
+    /// Nil when what has the focus cannot be read. This and `focusClear` are the tests' switches.
+    static var focusTakesText: () -> Bool? = {
+        guard let id = focused().map({ AXReader(pid: 0, limit: AX.probe).identity($0).id }), id.role != nil else { return nil }
         return AXRules.isEditable(role: id.role, subrole: id.subrole)
     }
 
-    /// A password field has the keyboard: its text never passes the pasteboard.
-    private static func focusIsSecret() -> Bool { Control.secureInputOn() || focused()?.secure == true }
+    /// Whether the focus is in no password field; nil when it cannot be read. Text passes the pasteboard only when it is true.
+    static var focusClear: () -> Bool? = { Attention.clearFocus(focused()) }
 
     /// Text on the pasteboard that tells when an app reads it.
     private final class Pasted: NSObject, NSPasteboardItemDataProvider {
@@ -224,6 +226,8 @@ enum DirectInput {
         private let past: Windows.Window?
         private let source = CGEventSource(stateID: .privateState)
         private(set) var at = Date().timeIntervalSince1970
+        /// An event could not be made.
+        private(set) var refused = false
 
         init(_ request: Request, past: Windows.Window? = nil) throws(Outcome) {
             guard request.commit(), !request.cancelled() else { throw .cancelled }
@@ -234,8 +238,11 @@ enum DirectInput {
 
         /// Without the cancel check: for what lets go.
         private func send(_ event: CGEvent?, rest: TimeInterval = gap) {
-            let made = past.map { ControlInput.aimed([event], at: $0.id, origin: $0.bounds.origin) } ?? ControlInput.marked([event])
-            for event in made ?? [] { ControlInput.send(event, to: past?.pid) }
+            guard let made = past.map({ ControlInput.aimed([event], at: $0.id, origin: $0.bounds.origin) }) ?? ControlInput.marked([event]) else {
+                refused = true
+                return
+            }
+            for event in made { ControlInput.send(event, to: past?.pid) }
             at = Date().timeIntervalSince1970
             Thread.sleep(forTimeInterval: rest)
         }
@@ -243,6 +250,7 @@ enum DirectInput {
         private func post(_ event: CGEvent?, rest: TimeInterval = gap) throws(Outcome) {
             if request.cancelled() { throw cancelled }
             send(event, rest: rest)
+            if refused { throw unmade }
         }
 
         private func mouse(_ type: CGEventType, _ point: CGPoint, _ button: CGMouseButton = .left, click: Int = 0, _ flags: CGEventFlags = []) -> CGEvent? {
@@ -274,7 +282,10 @@ enum DirectInput {
         private func follow(_ window: Windows.Window) {
             guard !ControlInput.record, NSWorkspace.shared.frontmostApplication?.processIdentifier != window.pid else { return }
             let reader = AXReader(pid: window.pid, limit: AX.probe)
-            if let pressed = reader.window(matching: window.bounds) { AXUIElementPerformAction(pressed, kAXRaiseAction as CFString) }
+            let pressed = reader.window(matching: window.bounds)
+            // The user may have gone on elsewhere meanwhile.
+            if request.cancelled() { return }
+            if let pressed { AXUIElementPerformAction(pressed, kAXRaiseAction as CFString) }
             AXUIElementSetAttributeValue(reader.app(), kAXFrontmostAttribute as CFString, kCFBooleanTrue)
         }
 
@@ -322,10 +333,11 @@ enum DirectInput {
 
         /// A line break as Shift and Return, which sends no message.
         func type(_ text: String) throws(Outcome) {
-            for (n, line) in text.split(separator: "\n", omittingEmptySubsequences: false).enumerated() {
+            for (n, line) in text.split(omittingEmptySubsequences: false, whereSeparator: \.isNewline).enumerated() {
                 if n > 0 { try key("return", ["shift"], 1) }
-                for (k, event) in (ControlInput.typed(line, 1) ?? []).enumerated() {
-                    if k % 2 == 0 { try post(event) } else { send(event) }
+                guard let events = ControlInput.typed(line, 1) else { throw unmade }
+                for (k, event) in events.enumerated() {
+                    if k % 2 == 0 { try post(event, rest: typedGap) } else { send(event, rest: typedGap) }
                 }
             }
         }
@@ -341,7 +353,9 @@ enum DirectInput {
                 var kept: [NSPasteboardItem] = []
                 for item in items {
                     let copy = NSPasteboardItem()
-                    for type in item.types { if let data = item.data(forType: type) { copy.setData(data, forType: type) } }
+                    for type in item.types {
+                        guard let data = item.data(forType: type), copy.setData(data, forType: type) else { return nil }
+                    }
                     guard !copy.types.isEmpty else { return nil }
                     kept.append(copy)
                 }
