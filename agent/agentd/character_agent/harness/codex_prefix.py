@@ -26,15 +26,15 @@ def key(*parts):
     return hashlib.sha256(json.dumps(parts, sort_keys=True).encode()).hexdigest()
 
 
-def find(ident):
+def tried(ident):
     now = time.monotonic()
     for old in [k for k, (_, until) in _threads.items() if until < now]:
         del _threads[old]
-    return _threads[ident][0] if ident in _threads else None
-
-
-def tried(ident):
     return ident in _threads
+
+
+def find(ident):
+    return _threads[ident][0] if tried(ident) else None
 
 
 def note(ident, thread):

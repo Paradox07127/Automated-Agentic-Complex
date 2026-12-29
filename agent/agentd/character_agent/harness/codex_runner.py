@@ -6,6 +6,7 @@ from pathlib import Path
 import re
 import shutil
 import sqlite3
+import tempfile
 
 from fsutil import atomic_write_json, read_json
 from infra.platform import lock_file
@@ -13,11 +14,12 @@ from infra.platform import lock_file
 from . import codex_prefix
 from .codex_client import DECLINED, POLICIES, AppServer, app_server_argv, granted, handshake, matches_turn, read_count, refused, turn_policy
 from .runner import ASKED_NOW, PERMISSION_OPTIONS, Runner, form_declined
-from .stdio import RpcError, RunnerFailure, refuse
-from .transport import STARTUP_TIMEOUT, classify_failure
+from .stdio import RpcError, RunnerFailure, on_loop, refuse
+from .transport import STARTUP_TIMEOUT, classify_failure, runner_environment
 
 LOG = logging.getLogger(__name__)
-KEEP_TIMEOUT = 20  # seconds; at a shutdown agentd waits for it
+KEEP_TIMEOUT = 20  # seconds
+_keeping = set()  # the tasks that have instructions kept, on the engines' loop
 DISABLED_FEATURES = ("shell_tool", "view_image", "apps", "plugins", "memories", "multi_agent",
                      "multi_agent_v2", "browser_use", "browser_use_external", "computer_use",
                      "request_permissions_tool", "code_mode", "code_mode_host", "shell_snapshot",
@@ -116,7 +118,7 @@ def file_identity(path):
 async def preseed_backfill(cli, env, settings, home):
     """Fills the state database from an empty home: the user's own CODEX_HOME would copy all of its sessions into it."""
     shutil.rmtree(home, ignore_errors=True)
-    home.mkdir(mode=0o700)
+    home.mkdir(mode=0o700, exist_ok=True)
     settings = {key: settings[key]
                 for key in ("sqlite_home", "log_dir", "check_for_update_on_startup", "analytics.enabled")}
     server = AppServer(app_server_argv(cli, settings), {**env, "CODEX_HOME": str(home)}, str(home), refuse)
@@ -129,6 +131,16 @@ async def preseed_backfill(cli, env, settings, home):
     finally:
         await server.disconnect()
         shutil.rmtree(home, ignore_errors=True)
+
+
+def stop_keeping():
+    """agentd ends: returns once no program that keeps instructions runs."""
+    async def stop():
+        for task in _keeping:
+            task.cancel()
+        if _keeping:
+            await asyncio.wait(_keeping)
+    on_loop(stop()).result()
 
 
 class CodexRunner(Runner):
@@ -240,9 +252,8 @@ class CodexRunner(Runner):
 
         if config.get("warms"):
             # Codex writes what a thread it goes on with holds to its databases: they go with this session's folder.
-            seed = await self.seed(cli, env, shared)
+            await self.seed(cli, env, shared, root / "sqlite")
             self.settings["sqlite_home"] = str(root / "sqlite")
-            shutil.copytree(seed, root / "sqlite", dirs_exist_ok=True)
 
         self.cli = cli
         self.client = AppServer(app_server_argv(cli, self.settings), env, str(root / "workspace"), self.server_request,
@@ -266,8 +277,8 @@ class CodexRunner(Runner):
         if known is not None and self.model not in known:
             raise RunnerFailure("model_catalog_not_verified")
 
-    async def seed(self, cli, env, shared):
-        """The databases of this version of Codex from an empty home, which no app-server writes to."""
+    async def seed(self, cli, env, shared, target):
+        """Copies the databases of this version of Codex from an empty home, which no app-server writes to, into target."""
         seed = shared / "isolated-state-v1" / f"seed-{self.cli_version}"
         with open(shared / "codex-seed.lock", "a", encoding="utf-8") as held:
             await asyncio.to_thread(lock_file, held)
@@ -277,8 +288,10 @@ class CodexRunner(Runner):
                 made = seed.with_name("seed-new")
                 made.mkdir(mode=0o700, parents=True)
                 await preseed_backfill(cli, env, {**self.settings, "sqlite_home": str(made)}, shared / "codex-seed-home")
+                if not backfill_complete(made):
+                    return  # this session's app-server makes its own, and the next session tries again
                 made.rename(seed)
-        return seed
+            shutil.copytree(seed, target, dirs_exist_ok=True)
 
     def dynamic_tools(self, definitions, listed):
         """Codex loads a deferred tool of a namespace through its tool search, which only the models it lists have."""
@@ -309,13 +322,14 @@ class CodexRunner(Runner):
                          baseInstructions=message["system_prompt"],
                          developerInstructions="", sandbox="read-only", approvalPolicy="on-request",
                          approvalsReviewer="user", environments=[], runtimeWorkspaceRoots=[])
-        # A provider the user's own configuration names is unknown in the home keep_prefix() begins the thread in.
+        # A provider the user's own configuration names is unknown in the home keep() begins the thread in.
         provider = start["modelProvider"] or self.effective.get("model_provider")
         if config.get("warms") and len(message["system_prompt"]) >= codex_prefix.SHORTEST \
                 and (config["auth_mode"] == "api_key" or provider in (None, "openai")):
             self.opening = start
             self.prefix = codex_prefix.key(message["system_prompt"], start["dynamicTools"], self.model, config.get("effort"),
-                                           config.get("service_tier"), config.get("output_schema"), config["auth_mode"], self.cli_version)
+                                           config.get("service_tier"), config.get("output_schema"), config["auth_mode"], self.cli_version,
+                                           config["base_url"] if config["auth_mode"] == "api_key" else None)
             self.kept = codex_prefix.find(self.prefix)
         thread = await self.go_on(self.client, self.kept) if self.kept else None
         if thread is None:
@@ -348,56 +362,66 @@ class CodexRunner(Runner):
             codex_prefix.note(self.prefix, None)
             return None
 
-    async def keep_prefix(self):
+    async def keep(self):
         """Has the provider keep the instructions of this session, which has ended, for those after it."""
-        codex_prefix.note(self.prefix, None)  # a failure is not paid for again with each session
-        root = Path(self.config["state_dir"]).resolve()
-        home = root / "opening"
+        try:
+            async with asyncio.timeout(KEEP_TIMEOUT):
+                # The next session may work in this one's folder by now.
+                with tempfile.TemporaryDirectory(prefix="keep-", dir=Path(self.config["state_dir"]).resolve().parent,
+                                                 ignore_cleanup_errors=True) as folder:
+                    await self.keep_in(Path(folder))
+        except (RunnerFailure, OSError) as error:  # the next session asks as this one did
+            LOG.warning("the instructions were not kept: %s", getattr(error, "detail", None) or error or "timeout")
+
+    async def keep_in(self, folder):
+        workspace, home = str(folder / "workspace"), folder / "opening"
         home.mkdir(mode=0o700)
-
-        async def server(settings, env):
-            made = AppServer(app_server_argv(self.cli, settings), env, str(root / "workspace"), refuse)
-            await made.start()
-            await handshake(made, timeout=STARTUP_TIMEOUT)
-            return made
-
-        # A home without a sign-in or sessions: this one asks no model. Codex does not start on settings for servers that home does not have.
-        settings = {name: value for name, value in self.settings.items() if name != "mcp_servers"}
-        client = await server({**settings, "sqlite_home": str(home)}, {**self.env, "CODEX_HOME": str(home)})
+        asker = CodexRunner({**self.config, "state_dir": str(folder)},
+                            {**self.env, **runner_environment(folder, auth_mode=self.config["auth_mode"])})
+        asker.opening, asker.prefix = {**self.opening, "cwd": workspace}, self.prefix
         try:
-            thread = (await client.request("thread/start", {**self.opening, "ephemeral": False, "historyMode": "legacy"}))["thread"]
-            await client.request("thread/inject_items", {"threadId": thread["id"], "items": [
-                {"type": "message", "role": "user", "content": [{"type": "input_text", "text": codex_prefix.OPENING}]}]})
-        finally:
-            await client.disconnect()
-        file = Path(thread["path"])
-        kept = codex_prefix.Thread(thread["id"], file.name, file.read_bytes())
-        client = await server(self.settings, self.env)
-        try:
-            if await self.go_on(client, kept) is None:
+            await asker.start_client()
+            # A home without a sign-in or sessions: this one asks no model. Codex does not start on settings for servers that home does not have.
+            settings = {name: value for name, value in asker.settings.items() if name != "mcp_servers"}
+            opener = AppServer(app_server_argv(asker.cli, {**settings, "sqlite_home": str(home)}), {**asker.env, "CODEX_HOME": str(home)},
+                               workspace, refuse)
+            try:
+                await opener.start()
+                await handshake(opener, timeout=STARTUP_TIMEOUT)
+                thread = (await opener.request("thread/start", {**asker.opening, "ephemeral": False, "historyMode": "legacy"}))["thread"]
+                await opener.request("thread/inject_items", {"threadId": thread["id"], "items": [
+                    {"type": "message", "role": "user", "content": [{"type": "input_text", "text": codex_prefix.OPENING}]}]})
+            finally:
+                await opener.disconnect()
+            file = Path(thread["path"])
+            kept = codex_prefix.Thread(thread["id"], file.name, file.read_bytes())
+            if await asker.go_on(asker.client, kept) is None or not self.emit({"type": "may_ask"}):
                 return
             usage, status = {}, None
-            await client.begin_turn({"threadId": kept.ident, "input": [], "environments": [], **self.answer_form()})
-            while status is None:
-                method, params = await client.next_event()
-                if method == "thread/tokenUsage/updated":
-                    usage = turn_usage(params["tokenUsage"]["total"])
-                elif method == "turn/completed":
-                    status = params["turn"]["status"]
+            try:
+                await asker.client.begin_turn({"threadId": kept.ident, "input": [], "environments": [], **self.answer_form()})
+                while status is None:
+                    method, params = await asker.client.next_event()
+                    if method == "thread/tokenUsage/updated":
+                        usage = turn_usage(params["tokenUsage"]["total"])
+                    elif method == "turn/completed":
+                        status = params["turn"]["status"]
+            finally:
+                if usage:
+                    self.emit({"type": "own_turn", "run_id": None, "text": "", "model": self.model, "usage": usage, "cost_usd": None})
+            if status == "completed":
+                codex_prefix.note(self.prefix, kept)
         finally:
-            await client.disconnect()
-        self.emit({"type": "own_turn", "run_id": None, "text": "", "model": self.model, "usage": usage, "cost_usd": None})
-        if status == "completed":
-            codex_prefix.note(self.prefix, kept)
+            if asker.client:
+                await asker.client.disconnect()
 
     async def clean_up(self):
-        if self.keeps and not codex_prefix.tried(self.prefix):
-            try:
-                async with asyncio.timeout(KEEP_TIMEOUT):
-                    await self.keep_prefix()
-            except (RunnerFailure, TimeoutError) as error:  # the next session asks as this one did
-                LOG.warning("the instructions were not kept: %s", getattr(error, "detail", None) or error or "timeout")
         discard_log_db(Path(self.config["state_dir"]).resolve())
+        if self.keeps and not codex_prefix.tried(self.prefix):
+            codex_prefix.note(self.prefix, None)  # a failure is not paid for again with each session
+            task = asyncio.create_task(self.keep())
+            _keeping.add(task)
+            task.add_done_callback(_keeping.discard)
 
     @property
     def at_work(self):

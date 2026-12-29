@@ -1164,8 +1164,10 @@ class CharacterAgentController:
             self.runtime = None
         self._drop_embodied()
         self._close_side_spare()
+        from character_agent.harness.codex_runner import stop_keeping
         from character_agent.harness.transport import join_reapers
         join_reapers()
+        stop_keeping()  # a session that ends may have begun one
 
     def prepare(self, line_id, text, cancel, generation, source, trace, *, side=False, **options):
         one_off = source not in ('text', 'voice') and not side
@@ -1214,9 +1216,12 @@ class CharacterAgentController:
     def _line_runtime(self, config, actor_id, native):
         if config['effort'] is None and self.jobs is None and config['backend'] != 'pi':
             config = {**config, 'effort': 'low'}
-        runtime = PersonalAgentRuntime(paths.character_agent(self.state_dir),
-            lambda definitions, wanted: self.engine._session_factory(definitions, config, actor_id,
-                native_tools=wanted and own_tools(config)),
+
+        def session(definitions, wanted):
+            made = self.engine._session_factory(definitions, config, actor_id, native_tools=wanted and own_tools(config))
+            made.may_ask = lambda: not self.server.usage.today()['over_daily_cap']
+            return made
+        runtime = PersonalAgentRuntime(paths.character_agent(self.state_dir), session,
             self.workspace, tasks=self.jobs is not None, backend=config['backend'], model=self.engine._model(config),
             event_sink=self._event, run_store=self.store, tools=self.tools, egress=self.server.egress,
             fresh_turns=actor_id is not None and config['backend'] != 'pi',

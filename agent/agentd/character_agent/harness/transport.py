@@ -192,7 +192,8 @@ FAILURE_STATUS = {400: 'request_rejected', 403: 'access_denied', 404: 'model_una
 ANSWERED = {'network', 'timeout', 'runner_disconnected'}
 # A service was not reached or did not take the work, which is no failure of the work itself.
 UNSERVED = frozenset({'network', 'timeout', 'provider_overloaded', 'provider_error', 'local_model_offline', 'rate_limited', 'quota_exhausted',
-                      'auth_expired', 'credentials_rejected', 'native_login_required', 'missing_api_key', 'sign_in_required', 'llm_service_off'})
+                      'auth_expired', 'credentials_rejected', 'native_login_required', 'product_login_required', 'product_login_checking',
+                      'missing_api_key', 'missing_provider_api_key', 'sign_in_required', 'llm_service_off'})
 LOCAL_REFUSED = re.compile(r"(?:econnrefused|connection refused)\W+(?:127\.\d{1,3}\.\d{1,3}\.\d{1,3}|\[?::1\]?|localhost):(\d{1,5})(?!\d)")
 # Node fetch's whole message for a body the connection cut; "terminated" inside other text is no network word.
 STREAM_TERMINATED = re.compile(r"(?:\w*error: )?terminated")
@@ -238,7 +239,7 @@ def classify_failure(reason=None, errors=None, status=None, codex_info=None, aut
     code = code or ('local_model_offline' if refused else None) or PLAIN_STATUS.get(status) or \
         next((name for name, parts in FAILURE_TEXT if name not in skipped and any(part in text for part in parts)), None) or \
         ('network' if any(STREAM_TERMINATED.fullmatch(str(value).strip().lower()) for value in errors or []) else None) or \
-        FAILURE_STATUS.get(status) or ('provider_error' if status is not None and status >= 500 else 'unknown')
+        FAILURE_STATUS.get(status) or ('provider_error' if status is not None and status >= 500 else reason if reason in UNSERVED else 'unknown')
     if code == 'auth_expired' and auth_source in ('api_key', 'none'):
         code = 'credentials_rejected'
     detail = failure_detail(' '.join(str(value) for value in errors or [] if value))
@@ -308,6 +309,8 @@ class ManagedRunnerSession:
     on_approval_mode = None
     # (own_turn event) -> None: what the engine said in a turn that no run began, and what the turn used.
     on_own_turn = None
+    # () -> whether the engine may ask the model once more for itself, after the runs.
+    may_ask = staticmethod(lambda: True)
 
     def __init__(self, config, tool_definitions=(), permission_handler=None):
         self.config = config
@@ -378,6 +381,8 @@ class ManagedRunnerSession:
         elif kind == "own_turn":
             if self.on_own_turn:
                 self.on_own_turn(message)
+        elif kind == "may_ask":
+            return self.may_ask()
         elif kind == "steer_result":
             with self._state_lock:
                 if self._active and (waiter := self._active["steers"].pop(message["steer_id"], None)):

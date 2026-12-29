@@ -266,6 +266,7 @@ class SemanticService:
                 made = c.engine._session_factory(tools, session_config, actor_id=actor, native_tools=False)
                 made.on_own_turn = lambda turn: meter and c.engine.meter(purpose, session_config, turn['model'], 'completed', turn['usage'],
                                                                          turn['cost_usd'], 0, counted=False)
+                made.may_ask = lambda: not meter or meter.refusal(purpose) is None
                 with self.lock: self.sessions[ident] = made
                 return made
             session = opened(ident)

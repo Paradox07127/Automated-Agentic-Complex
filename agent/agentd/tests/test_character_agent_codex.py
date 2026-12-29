@@ -52,6 +52,15 @@ def tool_names(payload):
     return names
 
 
+def kept_by_now():
+    """Waits until the sessions are closed and no call that keeps their instructions is under way."""
+    async def ended():
+        if codex_runner._keeping:
+            await asyncio.wait(codex_runner._keeping)
+    join_reapers()
+    on_loop(ended()).result(HANG)
+
+
 class ResponsesFixture:
     """Answers with the actions in turn, then with a text."""
     def __init__(self, *actions):
@@ -179,11 +188,13 @@ def backfilled(state_dir):
 
 # A Codex that logs each start. Its app-server ends the backfill of its sqlite_home before it answers initialize, and
 # keeps the user's MCP server "late" on unless its settings turn it off. FAKE_CODEX_CONFIG: the user's own model settings.
+# FAKE_CODEX_BACKFILL: how the backfill ends. FAKE_CODEX_KEPT: what becomes of the call that keeps the instructions.
 FAKE_CODEX = r'''
 import json, os, sqlite3, sys, uuid
 argv = sys.argv[1:]
-# A file each: two processes that append to one overwrite each other on Windows.
-open(os.path.join(os.environ["FAKE_CODEX_LOG"], uuid.uuid4().hex), "x").close()
+def log(name):  # a file each: two processes that append to one overwrite each other on Windows
+    with open(os.path.join(os.environ["FAKE_CODEX_LOG"], name), "x") as file: file.write(str(os.getpid()))
+log(uuid.uuid4().hex)
 servers = json.loads(open(os.environ["FAKE_CODEX_SERVERS"], encoding="utf-8").read())
 if "--version" in argv: print("codex-cli 0.171.0")
 elif "debug" in argv: print(json.dumps({"models": [{"slug": "gpt-6.1-sol"}]}))
@@ -194,15 +205,31 @@ else:
     db = sqlite3.connect(os.path.join(home, "state_5.sqlite"), timeout=10)
     with db:
         db.execute("CREATE TABLE IF NOT EXISTS backfill_state (id INTEGER PRIMARY KEY, status TEXT NOT NULL)")
-        db.execute("INSERT OR REPLACE INTO backfill_state VALUES (1, 'complete')")
-    off = settings.get("mcp_servers", "")
+        db.execute("INSERT OR REPLACE INTO backfill_state VALUES (1, ?)", (os.environ.get("FAKE_CODEX_BACKFILL", "complete"),))
+    off, home, fate = settings.get("mcp_servers", ""), os.environ.get("CODEX_HOME", ""), os.environ.get("FAKE_CODEX_KEPT")
+    def say(message): print(json.dumps(message), flush=True)
     for line in sys.stdin:
         m = json.loads(line)
         if "id" not in m: continue
+        method, params = m["method"], m["params"]
+        if method == "initialize" and fate == "no handshake" and os.path.basename(home) == "opening":
+            say({"id": m["id"], "error": {"message": "not now"}}); continue
+        if method == "turn/start":
+            say({"id": m["id"], "result": {"turn": {"id": "turn"}}})
+            fate = None if params["input"] else fate
+            told = {"threadId": params["threadId"], "turnId": "turn"}
+            if fate == "hangs": log("hangs"); continue
+            if fate != "fails": say({"method": "thread/tokenUsage/updated", "params": {**told, "tokenUsage": {"total": {"inputTokens": 9, "outputTokens": 3}}}})
+            say({"method": "turn/completed", "params": {**told, "turn": {"id": "turn", "status": "failed" if fate else "completed"}}}); continue
+        if method == "thread/start":
+            path = os.path.join(home, "rollout.jsonl")
+            if not params["ephemeral"]: open(path, "w").close()
+            say({"id": m["id"], "result": {"thread": {"id": uuid.uuid4().hex, "path": path}}}); continue
+        if method == "thread/resume": say({"id": m["id"], "result": {"thread": {"id": params["threadId"]}}}); continue
         result = {"config/read": {"config": {**json.loads(os.environ["FAKE_CODEX_CONFIG"]), "mcp_servers": {
                       name: {"enabled": json.dumps(name) not in off} for name in servers}}},
-                  "model/list": {"data": [{"model": "gpt-6.1-sol", "isDefault": True}]}}.get(m["method"], {})
-        print(json.dumps({"id": m["id"], "result": result}), flush=True)
+                  "model/list": {"data": [{"model": "gpt-6.1-sol", "isDefault": True}]}}.get(method, {})
+        say({"id": m["id"], "result": result})
 '''
 
 
@@ -216,7 +243,9 @@ class RestrictedStartTests(unittest.IsolatedAsyncioTestCase):
         script.write_text(FAKE_CODEX, encoding='utf-8')
         self.servers.write_text('["user.tools"]', encoding='utf-8')
         (self.root / 'bin').mkdir()
-        self.enterContext(patch.dict(os.environ, {'FAKE_CODEX_CONFIG': '{}'}))
+        self.enterContext(patch.dict(os.environ, {'FAKE_CODEX_CONFIG': '{}', 'CODEX_HOME': str(self.root / 'home')}))
+        self.enterContext(patch.dict(codex_prefix._threads, clear=True))
+        self.jobs, self.own_turns = self.root.resolve() / paths.CHARACTER_AGENT / paths.RUNNER / 'codex' / 'jobs', []
         self.cli = program(self.root / 'bin', 'codex', script, FAKE_CODEX_LOG=str(self.log), FAKE_CODEX_SERVERS=str(self.servers))
 
     async def start(self, job, **config):
@@ -232,6 +261,61 @@ class RestrictedStartTests(unittest.IsolatedAsyncioTestCase):
         files = list(self.log.iterdir())
         for file in files: file.unlink()
         return len(files)
+
+    def answer(self, may_ask=True):
+        """A session whose instructions come again answers once and closes."""
+        config = CodexConfig(self.jobs / 'embodied', 'gpt-6.1-sol', cli_path=self.cli, auth_mode='existing_login',
+                             shared_dir=str(self.jobs.parent), warms=True, **WORK)
+        with closing(ManagedCodexSession(config, [])) as session:
+            session.on_own_turn, session.may_ask = self.own_turns.append, lambda: may_ask
+            self.assertTrue(list(session.stream('Hello.', system_prompt='Synthetic rule. ' * 400))[-1]['success'])
+
+    def left(self):
+        """What the sessions that ended left running or on the disk."""
+        return [pid for file in self.log.iterdir() if exists(pid := int(file.read_text(encoding='utf-8')))] + list(self.jobs.iterdir())
+
+    def test_keeping_the_instructions_holds_up_neither_the_next_session_nor_a_quit(self):
+        self.addCleanup(join_reapers)
+        with patch.dict(os.environ, {'FAKE_CODEX_KEPT': 'hangs'}):
+            self.answer()
+            until(self, (self.log / 'hangs').exists, HANG)
+            self.answer()
+            self.assertTrue(exists(int((self.log / 'hangs').read_text(encoding='utf-8'))))
+            join_reapers()
+            codex_runner.stop_keeping()
+        self.assertEqual(self.left(), [])
+
+    def test_the_call_that_keeps_the_instructions_tells_what_it_used_and_leaves_nothing_behind(self):
+        for fate, may_ask, used, kept in ((None, True, [3], True), (None, False, [], False), ('fails', True, [], False),
+                                          ('fails late', True, [3], False), ('no handshake', True, [], False)):
+            with self.subTest(fate=fate, may_ask=may_ask), patch.dict(os.environ, {'FAKE_CODEX_KEPT': fate} if fate else {}):
+                codex_prefix._threads.clear(); self.own_turns.clear()
+                self.answer(may_ask)
+                kept_by_now()
+                self.assertEqual([turn['usage']['output_tokens'] for turn in self.own_turns], used)
+                self.assertEqual([thread is not None for thread, _ in codex_prefix._threads.values()], [kept])
+                self.assertEqual(self.left(), [])
+
+    async def test_an_unfinished_scan_is_not_kept_for_the_sessions_after_it(self):
+        seed = self.root / 'codex' / 'isolated-state-v1' / 'seed-0.171.0'
+        with patch.dict(os.environ, {'FAKE_CODEX_BACKFILL': 'running'}):
+            await self.start('one', warms=True)
+        await self.start('two', warms=True)
+        self.assertTrue(codex_runner.backfill_complete(seed))
+
+    async def test_instructions_are_kept_for_one_endpoint_and_for_half_an_hour(self):
+        prefixes = set()
+        for job, url in (('one', 'https://one.example/v1'), ('two', 'https://two.example/v1')):
+            subject = await self.start(job, warms=True, auth_mode='api_key', api_key='key', base_url=url)
+            subject.emit = lambda event: None
+            await subject.initialize({'tools': [], 'system_prompt': 'Synthetic rule. ' * 400})
+            prefixes.add(subject.prefix)
+        self.assertEqual(len(prefixes), 2)
+        codex_prefix.note(subject.prefix, None)
+        self.assertTrue(codex_prefix.tried(subject.prefix))
+        with patch.object(codex_prefix, 'KEPT_SECONDS', -1):
+            codex_prefix.note(subject.prefix, None)
+        self.assertFalse(codex_prefix.tried(subject.prefix))
 
     async def test_native_start_launches_only_app_server(self):
         await self.start('native', native_tools=True, web_access='off', auth_mode='product_login')
@@ -523,7 +607,7 @@ class CodexLocalProtocolTests(unittest.TestCase):
                                                                          'auth_method': 'own_provider'})
                         config = CodexConfig(Path(tmp) / 'state', 'default', cli_path=binary, auth_mode='existing_login', warms=not native,
                                              **{**WORK, 'workspace_dir': tmp, 'native_tools': native})
-                        with patch.object(codex_runner.CodexRunner, 'keep_prefix', AsyncMock()) as keep:
+                        with patch.object(codex_runner.CodexRunner, 'keep', AsyncMock()) as keep:
                             with closing(ManagedCodexSession(config, [])) as session:
                                 events = list(session.stream('Hello.', system_prompt='Synthetic. ' * 500))
                             join_reapers()
@@ -618,7 +702,7 @@ class CodexLocalProtocolTests(unittest.TestCase):
                             auth_mode="existing_login", output_schema=schema, shared_dir=str(codex), warms=True, **WORK), [])) as session:
                         session.on_own_turn = turns.append
                         self.assertTrue(list(session.stream(words, system_prompt=instructions, **options))[-1]["success"])
-                    join_reapers()
+                    kept_by_now()
                 ask("MATERIAL-ONE")
                 first, kept = fixture.requests
                 self.assertNotIn("MATERIAL", json.dumps(kept))

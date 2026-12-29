@@ -112,6 +112,9 @@ class SemanticTests(unittest.TestCase):
         self.sessions[-1].on_own_turn({'run_id': None, 'text': '', 'model': 'sdk-model', 'cost_usd': None,
                                        'usage': {'input_tokens': 9000, 'output_tokens': 20}})
         self.assertEqual([after - was for after, was in zip(day(), before)], [9000, 20, 0])
+        self.assertTrue(self.sessions[-1].may_ask())
+        with patch.object(self.c.semantic.usage, 'limits', lambda: {'daily_budget_usd': None, 'daily_token_cap': 9000}):
+            self.assertFalse(self.sessions[-1].may_ask())
 
     def test_a_batch_gives_an_episode_and_no_memory_and_the_daily_pass_keeps_what_was_said_once(self):
         self.source('早上总是要喝咖啡。我叫小明'); self.reply=self.findings()
