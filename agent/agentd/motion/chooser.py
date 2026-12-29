@@ -277,9 +277,9 @@ class Pack:
 
     def acts(self, name, mood):
         """Whether a clip of what she does once for name is of that mood."""
-        rows = self.contexts.get("activity." + name)
-        return mood in self.activities.get(name, {}) if rows is None else \
-            any(mood in (self.library.get(c, {}).get("moods") or []) for c in rows)
+        rows, lists = self.contexts.get("activity." + name), self.activities.get(name, {})
+        return bool(lists.get(mood)) if rows is None else \
+            bool(lists) and any(mood in (self.library.get(c, {}).get("moods") or []) for c in rows if c not in self.excluded)
 
     def held_pool(self, name, mood, ok):
         """(clips, weights, how many of the last it does not repeat) of those ok allows that lead to a loop she keeps name with:
@@ -540,6 +540,7 @@ class MotionChooser:
         self.last_attention = self.rested = -math.inf  # clock times she last responded, and came back to rest
         self.rand = dict(seeds)
         self.drawn, self.drawn_at, self.reacted, self.sits = [], {}, {}, 0
+        self.mood_drawn = None  # the idle clip drawn last, when it is one of her mood's
         self.mood_due = -math.inf  # clock time from which an idle clip may be one of her mood's
         self.tier_at = None  # clock time each idle tier is due, None while she is not idle
         self.shown_tier, self.tier_last = None, {}  # (the tier whose clip runs, seconds to its next), {tier: its last clip}
@@ -785,6 +786,8 @@ class MotionChooser:
             self.drawn_at[play.clip] = self.now
         if play.tier is not None:
             self.shown_tier, self.tier_last[play.tier[0]] = play.tier, play.clip
+            if play.clip == self.mood_drawn:
+                self.mood_due = self.now + MOOD_GAP_S
         if play.ask is not None:
             self._done(play.ask)
             if play.ask.ran is not None:
@@ -1292,12 +1295,12 @@ class MotionChooser:
     def _draw_tier(self, i, allowed=None):
         """(a clip of tier i, seconds to the tier's next one), or None and that wait begins now."""
         p, t = self.pack, self.pack.tiers[i]
-        interval = self._range(t.interval_s, "tier")
+        interval, self.mood_drawn = self._range(t.interval_s, "tier"), None
         mood = MOOD_POOLS.get(self.directed_mood)
         if mood in p.contexts and t.posture == "stand" and self.now >= self.mood_due and self._range((0, 1), "tier") < MOOD_CHANCE:
             clip = self._draw(*self._pool(mood, allowed), 1, "tier")
             if clip is not None:
-                self.mood_due = self.now + MOOD_GAP_S
+                self.mood_drawn = clip
                 return clip, interval
 
         def ok(c):

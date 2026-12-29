@@ -1,5 +1,6 @@
 """The lyrics of a dance. An LRC or SRT file is when each line shows, its rows and, where it has them, the times of their words; an ASS or SSA file says how
 its lines look and move and stays as it is, with the fonts it names."""
+from functools import cache
 from itertools import zip_longest
 import math
 import re
@@ -71,8 +72,8 @@ def script_fonts(text):
     styles, named = {}, []
     for kind, row in script_rows(text):
         if kind == "Style": styles[row.get("name", "").lstrip("*")] = row.get("fontname", "")
-        elif not re.search(r"\\p[1-9]", row.get("text", "")):
-            said = row.get("text", "")
+        # From \p1 to \p0 a line draws a shape.
+        elif re.sub(r"\{[^}]*\}", "", said := re.sub(r"\{[^}]*\\p[1-9].*?(\{[^}]*\\p0|$)", r"\1", row.get("text", ""))).strip():
             named += [styles.get(name, styles.get("Default", "")) for name in (row.get("style", "").lstrip("*"), *re.findall(r"\\r([^\\})]+)", said))]
             named += re.findall(r"\\fn([^\\})]+)", said)
     # @ turns the letters of a font for upright text.
@@ -97,9 +98,12 @@ def font_names(path):
     return names
 
 
+known_names = cache(font_names)  # a scan and an import look through one folder for each of its scripts
+
+
 def font_files(names, paths):
     """The files among paths that have a font of names, which loses the names they have."""
-    found = {path: names.keys() & font_names(path) for path in sorted(paths) if path.suffix.lower() in FONTS}
+    found = {path: names.keys() & known_names(path) for path in sorted(paths) if path.suffix.lower() in FONTS}
     for had in found.values():
         for name in had: names.pop(name, None)
     return [path for path, had in found.items() if had]
@@ -123,7 +127,7 @@ def read(path):
         start, to = round(start, 3), to and round(to, 3)
         line = found[-1] if found else None
         # Short lines may follow each other as fast, but do not overlap.
-        if not line or start - line["from"] >= TOGETHER_S or line["to"] is not None and line["to"] <= start: found.append(line := {"from": start, "to": to, "rows": []})
+        if not line or round(start - line["from"], 3) >= TOGETHER_S or line["to"] is not None and line["to"] <= start: found.append(line := {"from": start, "to": to, "rows": []})
         if to is not None: line["to"] = max(line["to"], to)
         words = [] if isinstance(row, str) else [word for word in row if word[2]]
         said = {"text": (row if isinstance(row, str) else "".join(word for *_, word in words)).strip()}
@@ -131,7 +135,7 @@ def read(path):
         if said["text"] and said not in line["rows"]: line["rows"].append(said)
     for line, after in zip_longest(found, found[1:]):
         # A line of an LRC file lasts until the next, which may be empty to end it.
-        if after and (line["to"] is None or 0 < line["to"] - after["from"] < TOGETHER_S): line["to"] = after["from"]
+        if after and (line["to"] is None or 0 < round(line["to"] - after["from"], 3) < TOGETHER_S): line["to"] = after["from"]
         for row in line["rows"]:
             for word in row.get("words", []):
                 word[:2] = [round(s, 3) for s in (word[0], min(word[0] + WORD_S, math.inf if line["to"] is None else line["to"]) if word[1] is None else word[1])]

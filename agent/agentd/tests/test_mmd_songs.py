@@ -141,6 +141,16 @@ class MmdSongsTests(unittest.TestCase):
         self.put({"instant.vmd": "body 200", "merchant.vmd": "body 90", "instant.wav": ""})
         self.assertEqual({title: song[3] for title, song in self.songs("instant.vmd", "merchant.vmd", "instant.wav").items()}, {"instant": "instant.wav", "merchant": None})
 
+    def test_a_song_named_like_a_kind_of_track_has_the_music_of_its_name(self):
+        self.put({"Karaoke.vmd": "body 100", "Karaoke.wav": "", "Rain.vmd": "body 90", "Rain.wav": ""})
+        picked = [self.root / name for name in ("Karaoke.vmd", "Karaoke.wav", "Rain.vmd", "Rain.wav")]
+        self.assertEqual(self.songs(*picked), {"Karaoke": ("Karaoke.vmd", None, None, "Karaoke.wav"), "Rain": ("Rain.vmd", None, None, "Rain.wav")})
+
+    def test_a_camera_of_another_song_is_not_suggested(self):
+        self.put({"North.vmd": "body 100", "North camera.vmd": "camera 100", "South.vmd": "body 100.5"})
+        picked = [self.root / name for name in ("North.vmd", "North camera.vmd", "South.vmd")]
+        self.assertEqual(self.songs(*picked), {"North": ("North.vmd", "North camera.vmd", None, None), "South": ("South.vmd", None, None, None)})
+
     def test_two_songs_of_one_length_keep_apart_when_each_has_its_own_music(self):
         self.put({"Pack/orange.vmd": "body 200", "Pack/orange.wav": "", "Pack/gift.vmd": "body 200", "Pack/gift.wav": ""})
         self.assertEqual(self.songs(), {"orange": ("orange.vmd", None, None, "orange.wav"), "gift": ("gift.vmd", None, None, "gift.wav")})
@@ -250,11 +260,11 @@ class LyricsTests(unittest.TestCase):
                          [(1, 5, ["one"]), (4, 8, ["two", "zwei"]), (8, 9, ["three"]), (9, 9.04, ["four"]), (9.04, 9.9, ["five"])])
 
     def test_styled_subtitles_stay_as_they_are_and_name_the_fonts_their_words_are_in(self):
-        text = "\n".join(["[V4+ Styles]", "Format: Name, Fontname, Fontsize", "Style: Default,Plain Sans,20", "Style: Sung,@Song Mincho,40", "Style: Shape,Nobody Draws,9", "Style: Unused,Never,9", "Style: Turned,Turn Gothic,9",
+        text = "\n".join(["[V4+ Styles]", "Format: Name, Fontname, Fontsize", "Style: Default,Plain Sans,20", "Style: Sung,@Song Mincho,40", "Style: Shape,Nobody Draws,9", "Style: Unused,Never,9", "Style: Mixed,Mixed Sans,9", "Style: Turned,Turn Gothic,9",
             "[Events]", "Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text", *("Dialogue: 0,0:00:01.00,0:00:02.00,%s,,0,0,0,fx,%s" % line for line in (
-                ("Sung", "{\\k50\\move(1,2,3,4)}あ, {\\rTurned\\t(\\fnInline Hand)}い"), ("Gone", "a"), ("Shape", "{\\p1}m 0 0 l 9 9{\\p0}")))])
+                ("Sung", "{\\k50\\move(1,2,3,4)}あ, {\\rTurned\\t(\\fnInline Hand)}い"), ("Gone", "a"), ("Shape", "{\\p1}m 0 0 l 9 9{\\p0}"), ("Mixed", "{\\fnA Shape\\p1}m 0 0{\\p0\\fnAfter It}う")))])
         self.assertEqual(self.read(".ass", text, "utf-16"), text)
-        self.assertEqual(lyrics.script_fonts(text), {"song mincho": "Song Mincho", "turn gothic": "Turn Gothic", "inline hand": "Inline Hand", "plain sans": "Plain Sans"})
+        self.assertEqual(lyrics.script_fonts(text), {"song mincho": "Song Mincho", "turn gothic": "Turn Gothic", "inline hand": "Inline Hand", "plain sans": "Plain Sans", "mixed sans": "Mixed Sans", "after it": "After It"})
 
     def test_the_fonts_a_file_names_are_found_by_any_of_their_names_beside_it(self):
         root = Path(self.temp.name)
@@ -288,6 +298,11 @@ class LyricsTests(unittest.TestCase):
         self.assertEqual((first["to"], first["rows"][0]["words"]), (0, [[-.5, 0, "a"], [0, 0, "b"]]))
         found = self.read(".srt", "1\n00:00:00,000 --> 00:00:00,000\none\n\n2\n00:00:00,050 --> 00:00:01,000\ntwo\n")
         self.assertEqual([(line["from"], line["to"]) for line in found], [(0, 0), (.05, 1)])
+
+    def test_lines_a_tenth_apart_stay_apart_wherever_they_are(self):
+        for start in (1.1, 3.1, 60.1):
+            text = "".join("[00:%05.2f]%s\n" % (at, said) for at, said in ((start, "one"), (start + .1, "two")))
+            self.assertEqual([line["rows"][0]["text"] for line in self.read(".lrc", text)], ["one", "two"], start)
 
     def test_a_file_without_a_timed_line_is_none(self):
         for suffix in lyrics.FILES:

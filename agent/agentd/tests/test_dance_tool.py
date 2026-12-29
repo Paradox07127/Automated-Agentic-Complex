@@ -1,5 +1,6 @@
 """The songs of the MMD library through dance_tool, beside a character whose package they leave as it is."""
 import contextlib
+import io
 import json
 import math
 import mmap
@@ -401,6 +402,24 @@ class DanceToolTests(unittest.TestCase):
                 if after:
                     made = music.read_bytes(); self.tool("trim", "--limit", 0); self.bake(song["id"])
                     self.assertEqual(made, music.read_bytes())
+
+    def test_a_bake_that_lost_its_music_to_a_change_is_made_of_the_new_music(self):
+        library = self.installed()
+        [song] = self.add((self.vmd("one"), self.wav("old.wav"))); changes = [1]; real = dance_tool.unpacked
+        with (self.root / "new.wav").open("wb") as file: file.write((self.root / "old.wav").read_bytes()[:-400])
+
+        def late(*args):
+            if changes: changes.clear(); self.tool("media", "--action", song["id"], "--bgm", self.root / "new.wav")
+            return real(*args)
+        with mock.patch.object(dance_tool, "unpacked", late): folder = dance_tool.baked(library, library.package("fixture"), song["id"], GB)
+        self.assertTrue((folder.parent / "music.wav").is_file()); self.assertEqual(self.listed()[song["id"]]["failed"], {})
+
+    def test_a_change_that_is_not_saved_leaves_no_half_of_it(self):
+        self.installed()
+        [song] = self.add((self.vmd("one"), self.wav("old.wav"))); folder = self.bake(song["id"])
+        args = ["dance_tool.py", "media", "--library", str(self.library.root), "--action", song["id"], "--bgm-start", "0.5"]
+        with mock.patch.object(dance_tool, "save", side_effect=OSError(28, "full")), mock.patch.object(sys, "argv", args), contextlib.redirect_stderr(io.StringIO()): self.assertEqual(dance_tool.main(), 2)
+        self.assertFalse(folder.exists(), "made again from the song as it stays")
 
     def test_a_song_whose_entry_is_broken_hides_no_other_and_is_kept(self):
         self.installed()

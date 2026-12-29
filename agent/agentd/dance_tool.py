@@ -116,7 +116,7 @@ def packed_lyrics(path):
     except ValueError as error: fail("bad_lyrics", error)
     script = isinstance(read, str); data = (read if script else json.dumps(read, ensure_ascii=False)).encode()
     names = lyrics.script_fonts(read) if script else {}
-    fonts = lyrics.font_files(names, lyrics.beside(path))
+    fonts = lyrics.font_files(names, lyrics.beside(path)) if names else []
     if names: fonts += lyrics.font_files(names, (file for folder in font_folders() for file in folder.rglob("*")))
     # Such a file may carry fonts itself.
     missing = [] if script and re.search(r"^\[Fonts\]", read, re.I | re.M) else sorted(names.values())
@@ -363,8 +363,12 @@ def baked(library, package, action, limit, keeping=(), progress=lambda stage, fr
                 progress("stage", 0)
                 make_stage(library, entry, made_stage, scratch)
         except Failure as error:
-            write_json(folder / "failed.json", dict(reason=error.reason, detail=str(error)))
-            raise
+            with locked(library):
+                now = live(load(library), action)
+                if all(now[key] == entry[key] for key in TRACKS):
+                    write_json(folder / "failed.json", dict(reason=error.reason, detail=str(error)))
+                    raise
+            return baked(library, package, action, limit, keeping, progress)  # of the music it got meanwhile
         write_json(made / "dance.json", dict(dance, music=files["bgm"] is not None))
         size = sum(path.stat().st_size for path in (*made.iterdir(), Path(temporary) / "music.wav", made_stage) if path.is_file())
         trim(cache, limit - size, {action, *keeping})
@@ -432,8 +436,8 @@ def told_lyrics(library, words):
 
 def detail(args):
     library = Library(args.library)
-    entry = live(load(library), args.action)
     folder = baked(library, find(library, args.character), args.action, args.limit, args.keep, Progress().span(BAKE_STAGES))
+    entry = live(load(library), args.action)
     dance = read_json(folder / "dance.json"); report = dance["report"]
     face, camera = (read_json(folder / (name + ".json")) if dance[name] else None for name in ("face", "camera"))
     mids = [(i + .5) * dance["length"] / BINS for i in range(BINS)]
@@ -457,37 +461,41 @@ def media(args):
         path = getattr(args, key)
         if path: checked_music(path); files[key] = path, packed(path)
     words = packed_lyrics(args.lyrics) if args.lyrics else None
-    with tempfile.TemporaryDirectory(prefix="agentic-complex-stage-") as folder, locked(library):
+    with tempfile.TemporaryDirectory(prefix="agentic-complex-stage-") as folder:
         pack, left_out = packed_stage(args.stage, args.stage_model, Path(folder)) if args.stage else (None, [])
-        doc = load(library); entry = live(doc, args.action); had = entry["bgm"] is not None
-        heard = lambda: [entry[key] and dict(entry[key], offset_s=entry[key]["offset_s"] or 0) for key in TRACKS]; before = heard(); staged = args.no_stage or args.stage is not None
-        for key, placed_at in PLACED.items():
-            values = {name: value for name, value in given[key].items() if value is not None}
-            if getattr(args, "no_" + key) or key == "vocal" and args.no_bgm: entry[key] = None
-            elif key == "lyrics" and words: entry[key] = dict(PLACED[key], **keep_lyrics(library, args.lyrics, words), **values)
-            elif key in files:
-                path, file = files[key]
-                entry[key] = dict(placed_at, file=keep(library, path, file), name=path.name, **values)
-            elif values and entry[key] is None: fail("no_source", "%s has no %s" % (args.action, key))
-            elif values: entry[key].update(values)
-        if entry["vocal"] and not entry["bgm"]: fail("no_source", "a vocal needs music under it")
-        if staged:
-            if pack: keep(library, pack, (pack.name, None))
-            entry["stage"] = dict(file=pack.name, name=stage_name(args.stage_model)) if pack else None
-        song = folder_of(library) / "cache" / args.action
-        made = next(song.glob("*/dance.json"), None)
-        if made is not None and had == (entry["bgm"] is not None):
-            with tempfile.TemporaryDirectory(prefix=".baking-", dir=song.parent, ignore_cleanup_errors=True) as temporary:
-                scratch = Path(temporary); mixed = entry["bgm"] and before != heard()
-                if mixed: make_music(entry, {key: unpacked(library, entry, key, scratch) for key in TRACKS}, scratch / "music.wav", read_json(made)["length"])
-                if entry["stage"] and staged: make_stage(library, entry, scratch / "stage.acstage", scratch)
-                if mixed:
-                    replace(scratch / "music.wav", song / "music.wav")
-                    # The music may be why the others have no bake.
-                    for failed in song.glob("*/failed.json"): failed.unlink(missing_ok=True)
-                if staged: place_stage(song, scratch / "stage.acstage" if entry["stage"] else None, scratch)
-        elif not drop(song): fail("file_in_use", "%s is playing" % args.action)
-        save(library, doc)
+        with locked(library):
+            doc = load(library); entry = live(doc, args.action); had = entry["bgm"] is not None
+            heard = lambda: [entry[key] and dict(entry[key], offset_s=entry[key]["offset_s"] or 0) for key in TRACKS]; before = heard(); staged = args.no_stage or args.stage is not None
+            for key, placed_at in PLACED.items():
+                values = {name: value for name, value in given[key].items() if value is not None}
+                if getattr(args, "no_" + key) or key == "vocal" and args.no_bgm: entry[key] = None
+                elif key == "lyrics" and words: entry[key] = dict(PLACED[key], **keep_lyrics(library, args.lyrics, words), **values)
+                elif key in files:
+                    path, file = files[key]
+                    entry[key] = dict(placed_at, file=keep(library, path, file), name=path.name, **values)
+                elif values and entry[key] is None: fail("no_source", "%s has no %s" % (args.action, key))
+                elif values: entry[key].update(values)
+            if entry["vocal"] and not entry["bgm"]: fail("no_source", "a vocal needs music under it")
+            if staged:
+                if pack: keep(library, pack, (pack.name, None))
+                entry["stage"] = dict(file=pack.name, name=stage_name(args.stage_model)) if pack else None
+            song = folder_of(library) / "cache" / args.action
+            made = next(song.glob("*/dance.json"), None)
+            if made is not None and had == (entry["bgm"] is not None):
+                with tempfile.TemporaryDirectory(prefix=".baking-", dir=song.parent, ignore_cleanup_errors=True) as temporary:
+                    scratch = Path(temporary); mixed = entry["bgm"] and before != heard()
+                    if mixed: make_music(entry, {key: unpacked(library, entry, key, scratch) for key in TRACKS}, scratch / "music.wav", read_json(made)["length"])
+                    if entry["stage"] and staged: make_stage(library, entry, scratch / "stage.acstage", scratch)
+                    try:
+                        if mixed:
+                            replace(scratch / "music.wav", song / "music.wav")
+                            # The music may be why the others have no bake.
+                            for failed in song.glob("*/failed.json"): failed.unlink(missing_ok=True)
+                        if staged: place_stage(song, scratch / "stage.acstage" if entry["stage"] else None, scratch)
+                        save(library, doc)
+                    except OSError: drop(song); raise  # half of it is new: made again from the song as it stays
+            elif not drop(song): fail("file_in_use", "%s is playing" % args.action)
+            else: save(library, doc)
     return dict(ok=True, id=entry["id"], title=entry["title"], duration_s=entry["duration_s"], has_bgm=entry["bgm"] is not None, warnings=[], stage_left_out=left_out, fonts_missing=words[2] if words else [])
 
 

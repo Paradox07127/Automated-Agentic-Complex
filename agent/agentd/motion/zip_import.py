@@ -104,6 +104,7 @@ def spelled(name):
 
 def alike(a, b):
     """Whether two file names speak of one song: their longest common part is at least half of the shorter name."""
+    if spelled(a) == spelled(b): return True
     a, b = (KIND_WORDS.sub("", TRACK_WORDS.sub("", spelled(name))) for name in (a, b))
     if not a or not b: return False
     size = SequenceMatcher(None, a, b, autojunk=False).find_longest_match().size
@@ -126,7 +127,7 @@ def sort(path, read):
     if suffix in AUDIO: return dict(item, kind="audio")
     if suffix in lyrics.FILES:
         try: lyrics.read(path)
-        except ValueError: return dict(name=path.name, reason="bad_lyrics")
+        except (OSError, ValueError): return dict(name=path.name, reason="bad_lyrics")
         return dict(item, kind="lyrics")
     if suffix in OTHER_ARCHIVES: return dict(name=path.name, reason="other_archive")
     if suffix != ".vmd": return dict(name=path.name, reason="not_motion")
@@ -206,12 +207,12 @@ def song(items, offered=(), preferred=()):
     # The same of two stages.
     halls = [i for i, item in enumerate(stages) if mine(item) and item["room"]]
     def media(of):
-        camera = best(of, cameras, lambda item: near(item, of))
+        camera = best(of, cameras, lambda item: mine(item) and near(item, of))
         if camera is None and any(map(mine, cameras)):
             nearest = min((i for i, item in enumerate(cameras) if mine(item)), key=lambda i: abs(cameras[i]["duration_s"] - of["duration_s"]))
             # One of an excerpt leaves most of the dance without a camera.
             if cameras[nearest]["duration_s"] >= of["duration_s"] / 2: camera = nearest
-        face = 0 if len(faces) == 1 and mine(faces[0]) else next((i for i, f in enumerate(faces) if part_of(f, of, bodies)), None)
+        face = 0 if len(faces) == 1 and mine(faces[0]) else next((i for i, f in enumerate(faces) if mine(f) and part_of(f, of, bodies)), None)
         frame, sound = of["place_frame"], music(of)
         return dict(face=face, camera=camera, stage=halls[0] if len(halls) == 1 else None, **sound,
                     lyrics=words([stem(of), *(stem(audio[i]) for i in sound.values() if i is not None)]), bgm_start_s=round(frame / FPS, 3) if frame is not None else None)

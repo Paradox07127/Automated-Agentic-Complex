@@ -262,6 +262,8 @@ class Performer:
         else:
             kind, payload = ("motion", _library_motion(package, row)) if walks else ("action", {"id": action_id, "length_s": length_s})
             spec = _perform_spec(behavior_id, kind, payload, generation, trace_id, asked=asked)
+            if walks:
+                spec["fits"] = lambda: self.fits(row["path"])
 
         def receipt(phase, reason):
             if phase == "rejected":
@@ -429,6 +431,7 @@ class Performer:
         with self._service:
             self._service.wait_for(lambda: not self._active(ended) or not self._background, left())
             self._sending += 1
+        self._changed()
         try:
             if draft is not None:
                 self.tried.check(draft)
@@ -437,6 +440,7 @@ class Performer:
             with self._service:
                 self._sending -= 1
                 self._service.notify_all()
+            self._changed()
 
     def _send(self, token, parts, timeout, ended, **options):
         result = self.client.generate(self._url(ended), token, parts, timeout=timeout, **options, **self.settings.parameters)
@@ -455,7 +459,7 @@ class Performer:
 
     def generating(self):
         with self._lock:
-            return self._busy or self._varying or self._requesting
+            return self._busy or self._varying or self._requesting or self._sending > 0
 
     def _current(self):
         """The current character's Package, or None without one or when hers does not load."""
