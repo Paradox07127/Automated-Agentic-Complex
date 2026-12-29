@@ -68,8 +68,7 @@ class TimedMixin:
             return
         later, self._later = self._later, ()
         revisions = {ident: revision for _, due in later for ident, revision in due.items()}
-        items = [item for item in self.timed.list(("due", "done", "on"))
-                 if item["id"] in revisions and reminder_revision(item) == revisions[item["id"]]]
+        items = self._unhandled(revisions)
         if not items:
             return
         if not self._reminders_off():
@@ -82,6 +81,11 @@ class TimedMixin:
         for item in items:
             if item["state"] == "due":
                 self.timed.told(item)
+
+    def _unhandled(self, revisions):
+        """The reminders of these revisions that the user has not dealt with."""
+        return [item for item in self.timed.list(("due", "missed", "done", "on"))
+                if item["id"] in revisions and reminder_revision(item) == revisions[item["id"]]]
 
     def _work_place(self, conversation_id, scope_id):
         """The character of conversation_id, None without one; ValueError when timed work cannot run there."""

@@ -386,9 +386,8 @@ class Line(threading.Event):
                         if self.recheck is not None and not asked and not self.recheck():
                             self.set()
                             return
-                        self._heard_of(unsounded("".join(spoken)).strip())
                     if self.utterance_id is None or self.reopens is not None:
-                        self.reopens = None
+                        first, self.reopens = self.utterance_id is None, None
                         with daemon._turn_lock:
                             if self.is_set() or line_id in daemon._erased:
                                 return
@@ -400,6 +399,8 @@ class Line(threading.Event):
                         if relay is None:
                             return
                         self.parts.append(Part(self.parts[-1].end if self.parts else 0, relay, self.utterance_id))
+                        if first:
+                            self._heard_of(unsounded("".join(spoken)).strip())
                     intent, emotion = cue(start, end)
                     speech_id = relay.add_clause(self.utterance_id, clause, emotion=emotion)
                     if speech_id is None:
@@ -580,9 +581,9 @@ class Line(threading.Event):
         if self.felt:
             return
         self.felt = True
-        if trace["character_id"] == daemon.character and daemon._traced(trace):
+        if daemon._traced(trace):
             own = self.shown is None and not trace.get("plugin") and not trace.get("question")
-            daemon.mood.felt(*(felt if own else CHAT), told=trace["remember"])
+            daemon.mood.felt(*(felt if own else CHAT), told=trace["remember"], character=trace["character_id"])
 
     def _heard_of(self, words):
         """The user begins to hear or to read it."""

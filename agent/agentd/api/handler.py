@@ -403,7 +403,7 @@ class Handler(BaseHTTPRequestHandler, HooksMixin, SessionsMixin, MemoryMixin, Ep
             print(f"agentd: /interaction/tap region ignored: {type(region).__name__}", file=sys.stderr)
             region = None
         if body["character_id"] == self.server.character:
-            self.server.touched(TAP_FELT.get(region, "chat"))
+            self.server.touched(TAP_FELT.get(region, "chat"), body["character_id"])
         if not plugins.on("light_ai"):
             return self.json(200, {"kind": None})
         return self.json(*self.server.tap(body["character_id"], body.get("count", 1), region=region))

@@ -369,8 +369,8 @@ class Spatial:
             if kind in specs:
                 return kind
         seat = specs.get("sit")
-        if seat is None:
-            return None
+        if seat is None:  # the user seated her
+            return {"seat": "sit", "window_seat": "window_top"}.get(self.body_state.holder)
         if seat.get("seat_act") in ("tea", "read"):
             return seat["seat_act"]
         return "window_top" if seat["target"] is not None else "sit"
@@ -961,7 +961,7 @@ class Spatial:
             return
         item = {"kind": "intent", "intent": intent["intent"], "state": intent["state"],
                 "display_session": intent["display_session"]}
-        if withheld:
+        if withheld or self.held():
             item.update(intent="idle", state=None)
         self._intents.append(item)  # without the lock: only the drain removes
         if self.avatar_visible():
@@ -1259,7 +1259,8 @@ class Spatial:
         chooser, gate = self.chooser, self._gate(s)
         if self._enter and not self._seated and self.stage() not in BLOCKING:
             self._enter = False
-            chooser.send({"kind": "event", "key": "character.enter"}, now)
+            if not self.held():
+                chooser.send({"kind": "event", "key": "character.enter"}, now)
         if now < self._retry_at or self._seated and self.director.loop_end is not None:  # she is about to stand up
             return
         play = chooser.choose(now, gate, self._attending(s))

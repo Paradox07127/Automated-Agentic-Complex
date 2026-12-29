@@ -41,8 +41,7 @@ class Outside:
 
     def end(self):
         with self.feed.cv:
-            streams = set(self._streams)
-        self._drop(streams)
+            self._drop(set(self._streams))
         self.publish("over")  # a stream looks whether it is over only once something comes; none is left to tell this
 
     def release(self):

@@ -83,7 +83,9 @@ def looks_settings_of(server, package):
     """mod_settings_of the package, with the settings of each model she wears as a look, whose package has one look, under the model's id."""
     pack, table = mod_settings_of(package)
     for model in server.characters.worn(package.id):
-        table["appearances"].update((model.id, entry) for entry in mod_settings_of(model)[1]["appearances"].values())
+        try: worn = mod_settings_of(model)[1]["appearances"]
+        except PackageError: continue  # a damaged model has no switches; hers stay
+        table["appearances"].update((model.id, entry) for entry in worn.values())
     return pack, table
 
 

@@ -236,19 +236,19 @@ def run(args, secret_store, stages):
 
     def let_agents_in(on, turned_off=True):
         # A null integration_token tells the program outside agents run that 外部智能体接入 is off.
-        publish(paths.integration_runtime(state_dir), "integration_token", integration_token if on else None)
-        if not on:
+        if not on:  # before the file, which a full disk refuses
             server.outside.end()
             for card in server.broker.pending():
                 if card["session_id"] == INTEGRATION:
                     server.broker.cancel_session(card["source"], INTEGRATION)
-            if turned_off and args.privacy_config is not None:  # the shell's config.json, beside the bin folder of its launcher
-                client_entries.remove(Path(args.privacy_config).parent / "bin")
+        publish(paths.integration_runtime(state_dir), "integration_token", integration_token if on else None)
+        if not on and turned_off and args.privacy_config is not None:  # the shell's config.json, beside the bin folder of its launcher
+            client_entries.remove(Path(args.privacy_config).parent / "bin")
 
     def switch_agents(on):
-        let_agents_in(on)
         if not on:
             threading.Thread(target=stop_all, args=(server,), daemon=True).start()  # it waits for the shell
+        let_agents_in(on)
     server.on_switch["external_access"] = switch_agents
     enter("publishing")
     # once every route answers: tools wait for these files before their first request

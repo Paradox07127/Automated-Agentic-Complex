@@ -248,8 +248,11 @@ class StackView:
                     if e["part"] not in ASKS:
                         e["rung"] = True  # the shell takes a card that comes back for a new one
             else:
-                modes = self._notify()["modes"]
+                settings = self._notify()
+                modes = settings["modes"]
                 for ident, e in list(self._entries.items()):
+                    if e["part"] == "announce" and not settings["system"]:
+                        e.pop("note", None)
                     if e["part"] == "announce" and not e.get("rung") and e["level"] != "external":
                         e["mode"] = modes[e["level"]]
                         if e["mode"] == "silent":

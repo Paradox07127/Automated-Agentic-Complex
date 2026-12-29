@@ -1,4 +1,5 @@
 import contextlib
+import http.client
 import io
 import json
 from pathlib import Path
@@ -134,6 +135,14 @@ class CliTest(unittest.TestCase):
         cut = contextlib.nullcontext((200, io.BytesIO(b'event: state\ndata: {"visi')))
         with unittest.mock.patch.object(agentic_complex.Client, "_answer", return_value=cut):
             self.assertEqual(self.run_cli("events")[1]["error"], "agentd_unavailable")
+        for status, body in ((200, b'event: state\ndata: {"character": "\xe5'), (503, b"")):
+            broken = io.BytesIO(body)
+            if status != 200:
+                broken.read = unittest.mock.Mock(return_value=b"<html>")
+            with self.subTest(status), unittest.mock.patch.object(agentic_complex.Client, "_answer", return_value=contextlib.nullcontext((status, broken))):
+                self.assertEqual(self.run_cli("events")[1]["error"], "agentd_unavailable")
+        with unittest.mock.patch.object(agentic_complex.http.client.HTTPConnection, "getresponse", side_effect=http.client.BadStatusLine("")):
+            self.assertEqual(self.run_cli("timeline-query")[1]["error"], "agentd_unavailable")
 
     def test_hiding_her_ends_the_hold_and_the_switch_every_stream(self):
         self.server.avatar["visible"] = True

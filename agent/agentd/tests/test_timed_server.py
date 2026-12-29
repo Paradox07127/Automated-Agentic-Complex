@@ -158,6 +158,18 @@ class TimedServerTest(unittest.TestCase):
         self.server._announce_due()
         self.assertEqual([c[2] for c in self.server.speech.calls if c[0] == "speak"], ["出错了"])
 
+    def test_a_missed_reminder_that_the_user_settles_before_it_can_be_said_is_not_said(self):
+        self.server.gate.user = lambda: user(user_speaking=True)
+        settled, open_ = self.due("吃药", late=7200), self.due("喝水", late=7200)
+        self.server._timed_due()
+        self.assertEqual([a["kind"] for a in self.feed("announce")], ["reminder_missed"] * 2)
+        self.server.timed.complete(settled["id"])
+        self.server.gate.user = user
+        for _ in range(3):
+            self.server._announce_due()
+        [said] = [c[2] for c in self.server.speech.calls if c[0] == "speak"]
+        self.assertIn(open_["text"], said)
+
     def test_a_result_that_waits_when_she_is_muted_is_not_said_once_she_is_unmuted(self):
         self.server.character_agent = None
         self.server.gate.user = lambda: user(user_speaking=True)

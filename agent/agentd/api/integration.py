@@ -72,29 +72,26 @@ def _have_her_say(server, text, kind, source, **line):
     line_id = LINE + secrets.token_hex(6)
     if not server.claim_line(line_id, text, _recheck(server, kind), reason={"code": kind, "source": source}, **line):
         return None
-    threading.Thread(target=_follow_line, args=(server, line_id), daemon=True).start()
+    line = next((line for line in tuple(server._live_lines) if line.line_id == line_id), None)
+    threading.Thread(target=_follow_line, args=(server, line_id, line), daemon=True).start()
     return line_id
 
 
-def _follow_line(server, line_id):
+def _follow_line(server, line_id, line):
     """Tells programs when the line is heard and when it is over. It looks at the line itself: one that is cut, or loses its voice,
-    ends without a receipt."""
-    relay, utterance, played = None, None, []
-    began, goes_on = False, True
+    ends without a receipt. line: None for one that is over already."""
+    played, began, goes_on = [], False, line is not None
     while goes_on and not server.closing:
         time.sleep(LINE_POLL)
-        speech, voiced = server.speech, server._voiced
-        goes_on = any(line.line_id == line_id for line in tuple(server._live_lines))
-        if speech is not None and voiced is not None and voiced[0] == line_id:
-            relay, utterance = speech, voiced[1]
-        if relay is not None:
-            clauses = relay.utterance(utterance)
-            goes_on = goes_on or bool(clauses) and relay.goes_on(clauses[-1]["speech_id"])
-            played = [clause["played"] for clause in relay.utterance(utterance)]
+        goes_on, played = line in server._live_lines, []
+        for part in [part for part in tuple(line.parts) if part.relay is not None]:
+            clauses = part.relay.utterance(part.utterance_id)
+            goes_on = goes_on or bool(clauses) and part.relay.goes_on(clauses[-1]["speech_id"])
+            played += [clause["played"] for clause in part.relay.utterance(part.utterance_id)]
         if not began and any(state in HEARD for state in played):
             began = True
             server.outside.publish("said", line_id=line_id, phase="running")
-    whole = bool(played) and all(state == "ended" for state in played)
+    whole = bool(played) and line.state == "completed" and all(state == "ended" for state in played)
     server.outside.publish("said", line_id=line_id, phase="completed" if whole else "cancelled")
 
 
@@ -174,7 +171,7 @@ def move(h, body):
 
 def face(h, body):
     server, seconds = h.server, body.get("seconds", FACE_SECONDS)
-    if (refused := _still(server)) is not None:
+    if (refused := _still(server) or ("busy" if _with_user(server) else None)) is not None:
         return h.json(200, {"accepted": False, "reason": refused})
     shown = {}
     if "expression" in body:
@@ -208,7 +205,7 @@ def events(h):
     with outside.listening(hold, lambda: server.avatar["visible"]) as (refused, seq, over):
         if refused is not None:
             return h.json(409, {"error": refused})
-        server.spatial.wake()
+        _held_or_not(server, hold)
         state = {"visible": server.avatar["visible"], "character": server.character, "held": outside.held()}
         try:
             h._stream_head("text/event-stream; charset=utf-8")
@@ -216,6 +213,13 @@ def events(h):
             h._pump_events(outside.feed.since, outside.feed.wait, seq, until=lambda: over() or not plugins.on("external_access"))
         except OSError:
             pass
+    _held_or_not(server, hold)
+
+
+def _held_or_not(server, hold):
+    """hold: whether a program begins or ends to hold her, which takes her sessions' news from her or gives it back."""
+    if hold:
+        server.registry.feed_again()
     server.spatial.wake()
 
 
@@ -224,7 +228,9 @@ def outfits(h):
 
 
 def outfit(h, body):
-    _worn(h, Looks(h.server).change(body) if h.server.avatar["visible"] else {"ok": False, "reason": "hidden"})
+    server = h.server
+    refused = "hidden" if not server.avatar["visible"] else "busy" if server.spatial.dancing() or server.spatial.at_table() else None
+    _worn(h, Looks(server).change(body) if refused is None else {"ok": False, "reason": refused})
 
 
 def _dances(server):
@@ -268,6 +274,8 @@ def _dance(server, dance_id, action, character):
         refused = _not_free(server) if on and server.outside.send_dance(dance_id, server.spatial.body_state) else "stopped"
     if refused is None:
         refused = ask("play", DANCE_ANSWER)
+        if refused == "no_answer":  # it may play all the same
+            ask("stop", DANCE_ANSWER)
     if refused is not None:
         server.outside.dance_told(dance_id, "rejected", refused)
 
@@ -297,7 +305,7 @@ def stop_all(server):
     if dance_id is None and any(ended):
         threading.Thread(target=ask, daemon=True).start()
         return True
-    return ask() or any(ended)
+    return ask() or dance_id is not None or any(ended)
 
 
 def motions(h):

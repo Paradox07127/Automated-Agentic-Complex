@@ -291,7 +291,7 @@ class CodexRunner(Runner):
                 if not backfill_complete(made):
                     return  # this session's app-server makes its own, and the next session tries again
                 made.rename(seed)
-            shutil.copytree(seed, target, dirs_exist_ok=True)
+            await asyncio.to_thread(shutil.copytree, seed, target, dirs_exist_ok=True)
 
     def dynamic_tools(self, definitions, listed):
         """Codex loads a deferred tool of a namespace through its tool search, which only the models it lists have."""

@@ -141,6 +141,19 @@ class MoodTest(unittest.TestCase):
         self.shown = "birch"
         self.assertEqual(self.mood.word(), "pleased")
 
+    def test_a_reset_or_another_character_leaves_nothing_of_the_mood_before(self):
+        self.feel((0, "gift"), (0, "gift"), (0, "pat"))
+        self.assertIn(self.mood.word(), ("pleased", "happy"))
+        self.assertFalse(self.mood.felt("pat"))
+        self.mood.reset("aster")
+        self.assertTrue(self.mood.felt("pat"), "the pat before it is forgotten")
+        self.assertFalse(self.mood.felt("gift", character="birch"), "she left the stage meanwhile")
+        self.feel((0, "gift"), (0, "gift"))
+        self.shown = None
+        self.assertNotEqual(self.mood.word(), "normal")
+        self.mood.take_temper("birch", Temper())
+        self.assertEqual(self.mood.word(), "normal")
+
     def test_a_model_hears_how_she_feels_and_for_half_an_hour_what_brought_it_about(self):
         self.assertEqual(self.mood.feeling(), ("normal", ""))
         self.feel((0, "failed"))
@@ -156,6 +169,12 @@ class MoodTest(unittest.TestCase):
         self.assertEqual((word in ("pleased", "happy"), told, self.mood.why()), (True, FEELS[word] + ".", None))
         self.shown = None
         self.assertEqual(self.mood.feeling()[1], "")
+        self.start()
+        self.feel((0, "gift"), *[(1, "insult")] * 3)
+        self.assertEqual((self.mood.word(), self.mood.why()), ("down", None))
+        self.feel(*[(2, "praise")] * 6)
+        self.assertIn(self.mood.word(), ("pleased", "happy"))
+        self.assertIsNone(self.mood.why(), "the words brought it back, not the gift")
         for kind in EVENTS:
             with self.subTest(kind=kind):
                 self.start()
@@ -313,6 +332,9 @@ class MoodSourcesTest(test_server.FeedServerCase):
                 self.assertEqual(self.habits(), {"gift": 1, "back": 1})
                 self.assertEqual(self.request("DELETE", path)[0], 200)
                 self.assertEqual((self.server.mood.word(), self.habits()), ("normal", {}))
+        self.assertEqual(self.request("POST", "/interaction/gift", {"character_id": "aster"})[0], 202)
+        self.assertEqual(self.request("DELETE", "/memory?scope=facts&owner=shared")[0], 200)
+        self.assertEqual(self.habits(), {"gift": 1}, "what they share is no memory of hers")
 
     def hook(self, name, session="native-1", **body):
         self.assertEqual(self.request("POST", "/hook/claude", {"hook_event_name": name, "session_id": session, "cwd": "/repo", **body},

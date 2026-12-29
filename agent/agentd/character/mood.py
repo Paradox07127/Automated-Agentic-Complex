@@ -120,6 +120,8 @@ class _State:
             "pleased" if x >= holds("pleased", PLEASED) else "down" if x <= -holds("down", PLEASED) else "normal"
         self.word = self.temper.shown(self.pleasure) if self.pleasure != "normal" else \
             "lively" if activity >= AWAKE else "lazy" if activity <= -AWAKE else "normal"
+        if self.cause[0] and not self.leads(self.cause[0]):
+            self.cause = (None, 0.0)  # a mood that comes later has a cause of its own
         return None if self.word == before else \
             {"before": before, "after": self.word, "group": group, "x": round(x, 2), "y": round(activity, 2)}
 
@@ -131,7 +133,7 @@ class Mood:
         self._states = {}  # by character
         self._tempers = {}
         self._keys = deque(maxlen=KEYS)
-        self._shown = "normal"  # the word last read
+        self._shown, self._shown_of = "normal", None  # the word last read, and whose
         self.on = True
         self._lock = threading.Lock()
 
@@ -142,12 +144,12 @@ class Mood:
                 self.on, self._shown = on, "normal"
                 self._states.clear()
 
-    def felt(self, kind, strength=1, key=None, told=True):
+    def felt(self, kind, strength=1, key=None, told=True, character=None):
         """Takes one of EVENTS; whether it is a new one, which while switched off changes nothing. key: names what happened, which
-        counts once however often it is told. told: mood.changed may tell of it."""
+        counts once however often it is told. told: mood.changed may tell of it. character: whom it happened to, None for the one shown."""
         group = EVENTS[kind][2]
         with self._lock:
-            state = self._now()
+            state = self._now(character)
             if state is None or key is not None and (kind, key) in self._keys:
                 return False
             if key is not None:
@@ -165,6 +167,7 @@ class Mood:
                     changes.append(change)
                 if kind in WHY and state.leads(kind):
                     state.cause = (kind, state.at)
+            self._shown = state.word
         self._tell(changes)
         return counts
 
@@ -172,6 +175,8 @@ class Mood:
         """Another nature from now on. It leaves her mood as it is, and a word that only it changes is no mood.changed."""
         with self._lock:
             self._tempers[character] = temper
+            if character != self._shown_of:
+                self._shown = "normal"  # another character while none is shown
             if (state := self._states.get(character)) is not None:
                 state.pass_to(self._clock())
                 state.temper = temper
@@ -183,35 +188,42 @@ class Mood:
 
     def word(self):
         """What the contracts name her mood: low, down, normal, pleased, happy, delighted, lively or lazy."""
+        return self._read()[0]
+
+    def _read(self):
+        """(her word, her state or None while switched off or not shown)"""
         with self._lock:
             state = self._now() if self.on else None
             if state is None:
-                return self._shown
+                return self._shown, None
             change, self._shown = state.rename(None), state.word
             word = self._shown
         self._tell([change])
-        return word
+        return word, state
 
     def face(self):
         """The word her face shows: hers, but normal once a low one is SAD_FACE old."""
-        word = self.word()
-        with self._lock:
-            state = self._now()
-            return "normal" if state is not None and word in ("low", "down") and state.at - state.hurt_at >= SAD_FACE else word
+        word, state = self._read()
+        return "normal" if state is not None and word in ("low", "down") and state.at - state.hurt_at >= SAD_FACE else word
 
     def feeling(self, above=()):
         """(her word, what a model is told of it): "" while she is as usual or not shown. above: the kinds told beside it."""
-        word, why = self.word(), self.why()
-        if word not in FEELS or self.numbers() is None:
+        word, state = self._read()
+        if word not in FEELS or state is None:
             return word, ""
+        why = self._why(state)
         return word, FEELS[word] + "." + (" " + (WHY_ABOVE.format(ABOVE[why]) if why in above else WHY_ASKED.format(WHY[why])) if why else "")
 
     def why(self):
         """The kind of WHY that brought about the mood she is in, None for none, an old one or something said in a talk."""
         with self._lock:
             state = self._now() if self.on else None
-            kind, at = state.cause if state is not None else (None, 0.0)
-            return kind if kind and state.at - at <= FRESH and state.leads(kind) else None
+            return state and self._why(state)
+
+    @staticmethod
+    def _why(state):
+        kind, at = state.cause
+        return kind if kind and state.at - at <= FRESH and state.leads(kind) else None
 
     def numbers(self):
         """(pleasure, activity); None while switched off or not shown."""
@@ -227,16 +239,20 @@ class Mood:
     def reset(self, character=None):
         """Back to usual, for character or, without one, for each; her word follows when it is next read."""
         with self._lock:
+            if character in (None, self._shown_of):
+                self._shown = "normal"
             for cid, state in self._states.items():
                 if character in (None, cid):
                     state.x = state.y = 0.0
                     state.habits, state.crowd, state.cause = {}, [0.0, 0.0], (None, 0.0)
+                    state.touched, state.hurt_at = {}, -math.inf
 
-    def _now(self):
-        """The state of the character on stage, brought to this moment; None without one. Under the lock."""
+    def _now(self, character=None):
+        """The state of the character on stage, brought to this moment; None without one, or when it is not character. Under the lock."""
         cid = self._on_stage()
-        if cid is None:
+        if cid is None or character not in (None, cid):
             return None
+        self._shown_of = cid
         now = self._clock()
         if cid not in self._states:
             self._states[cid] = _State(now, self._rng.uniform(0, math.tau), self._rng.uniform(*WAVE_PERIOD), self._tempers.get(cid, Temper()))

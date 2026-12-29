@@ -186,6 +186,12 @@ class StackViewTest(unittest.TestCase):
         self.settings["modes"]["error"] = "silent"
         self.view.hold(False)
         self.assertNotIn("announce-4", modes())
+        self.settings.update(modes={**self.settings["modes"], "error": "card"}, system=True)
+        self.view.hold(True)
+        self.view.announce(announce(5, kind="session_failed", level="P1"))
+        self.settings["system"] = False
+        self.view.hold(False)
+        self.assertFalse(next(c for c in self.view.view()["cards"] if c["id"] == "announce-5")["presentation"]["system_note"])
 
     def test_an_approval_of_her_own_sounds_as_the_users_setting_says_while_she_dances_or_plays_cards_and_cannot_hand_it_over(self):
         gate = Gate()

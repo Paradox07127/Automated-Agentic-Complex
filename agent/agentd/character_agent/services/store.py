@@ -16,6 +16,7 @@ RUN_STORE_SCHEMA = """
       delivery_revoked INTEGER NOT NULL DEFAULT 0, purpose TEXT, backend TEXT, model TEXT, usage TEXT,
       detail TEXT, redacted_reason TEXT);
     CREATE INDEX IF NOT EXISTS character_runs_by_task ON character_runs(task_id,started_at) WHERE task_id IS NOT NULL;
+    CREATE INDEX IF NOT EXISTS character_runs_by_end ON character_runs(character_id,ended_at);
     CREATE TABLE IF NOT EXISTS character_run_events (
       run_id TEXT NOT NULL, seq INTEGER NOT NULL, kind TEXT NOT NULL, metadata TEXT NOT NULL,
       at REAL NOT NULL, PRIMARY KEY(run_id,seq));

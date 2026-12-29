@@ -126,8 +126,9 @@ class RitualsGlueMixin:
                                scripted=scripted, on_voiced=lambda: self.rituals.said(kinds, line_id)):
             self._greeting_owed = True
 
-    def touched(self, kind):
-        if not self.mood.felt(kind):
+    def touched(self, kind, character=None):
+        """character: whom the user touched, None for the one shown."""
+        if not self.mood.felt(kind, character=character):
             return
         self.together.did(kind)
         if (emotion := self.mood.temper().reactions.get(kind)) is not None:

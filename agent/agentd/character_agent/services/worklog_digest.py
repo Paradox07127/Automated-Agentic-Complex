@@ -13,7 +13,9 @@ LIMIT = 24000  # most characters of a digest as JSON
 PREVIOUS_TEXT = 200
 TOOLS_KEPT = 20
 CMD_CHARS = 3000  # of the plain commands together; checks, failures and edits have lines of their own
-LOOK = re.compile(r"(?:cat|sed -n|r?grep|rg|git (?:grep|show|log|diff|status|blame)|ls|head|tail|nl|find|wc|pwd|sleep|wait-for)\b(?!.*[^&\d]>)")  # a command that only reads
+LOOK = re.compile(r"\s*(?:cat|sed -n|r?grep|rg|git (?:grep|show|log|diff|status|blame)|ls|head|tail|nl|find|wc|pwd|echo|sleep|wait-for)\b"
+                  r"(?!.*(?:[^&\d]>| -delete\b))")  # a command that only reads
+JOINED = re.compile(r"&&|;|\n")
 DROP_ORDER = ("cmd", "edit", "fail", "check", "agent", "orchestrator", "user")
 PROMPT_TAGS = ("user", "orchestrator")
 
@@ -89,22 +91,24 @@ def segments(entries, attention_runs, now, offstage=lambda at: False):
     sessions = {}
     for entry in sorted(entries, key=lambda e: (e["at"], e["id"])):
         sessions.setdefault((entry["agent"], entry["session"]), []).append(entry)
-    result, batches = [], {}
+    result, batches, going = [], {}, set()  # going: the batches a session at work may still join
     for (agent, key), rows in sessions.items():
         pieces = _pieces(rows, now, offstage)
         cwd = next((e["cwd"] for e in reversed(rows) if e["cwd"]), None)
         finished = rows[-1]["role"] == "session_end" or now - rows[-1]["at"] >= IDLE
-        if finished and rows[-1]["at"] - rows[0]["at"] < WORKER_SPAN \
-                and sum(e["role"] == "prompt_submit" for e in rows) == 1:
+        if rows[-1]["at"] - rows[0]["at"] < WORKER_SPAN and sum(e["role"] == "prompt_submit" for e in rows) == 1:
             hour = datetime.datetime.fromtimestamp(rows[0]["at"]).replace(minute=0, second=0, microsecond=0)
-            batches.setdefault((_repo(cwd) if cwd else "", hour), []).append((agent, cwd, rows))
-            continue
+            batch = _repo(cwd) if cwd else "", hour
+            if finished:
+                batches.setdefault(batch, []).append((agent, cwd, rows))
+                continue
+            going.add(batch)
         result += [_segment("agent_session", agent, key, cwd, p["entries"], p["closed"], p["cut"], attention_runs)
                    for p in pieces]
     for (repo, hour), members in batches.items():
         rows = sorted((e for _, _, entries in members for e in entries), key=lambda e: (e["at"], e["id"]))
         agents = {agent for agent, *_ in members}
-        closed = now >= (hour + datetime.timedelta(hours=1)).timestamp()
+        closed = now >= (hour + datetime.timedelta(hours=1)).timestamp() and (repo, hour) not in going
         if closed and len(members) == 1:
             # As its own session: going on later, it keeps this segment and is not told twice.
             [(agent, cwd, entries)] = members
@@ -133,7 +137,7 @@ def _commands(lines):
     """lines with at most CMD_CHARS of plain commands: those that only read go first, then the oldest."""
     commands = [line for line in lines if line["tag"] == "cmd"]
     size, dropped = sum(len(line["text"]) for line in commands), set()
-    for line in sorted(commands, key=lambda line: LOOK.match(line["text"]) is None):
+    for line in sorted(commands, key=lambda line: not all(LOOK.match(part) for part in JOINED.split(line["text"]) if part.strip())):
         if size <= CMD_CHARS:
             break
         size -= len(line["text"])

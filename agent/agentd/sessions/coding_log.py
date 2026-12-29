@@ -20,6 +20,7 @@ COUNT_TEXT = 200
 VERDICT = '{"risk_level":'  # what Codex's own reviewer answers on a command: no step of the work
 EXIT = re.compile(r"(?:Error: )?Exit code:? (\d+)")
 CD = re.compile(r"(?:cd (?:'[^']*'|\"[^\"]*\"|[^\s;&|]+)\s*(?:&&|;|\n)\s*)+")  # the folder a command goes to says less than the command
+CD_FAILED = re.compile(r"^(?:\S+: )?(?:line \d+: )?\S*\bcd:(?:\d+:)? ", re.M)
 PATCH_FILE = re.compile(r"^\*\*\* (?:Add|Update|Delete) File: (.+)$", re.M)
 COLUMNS = ("id", "at", "agent", "session", "role", "tool", "cwd", "title", "bundle_id", "tag", "text")
 
@@ -177,9 +178,9 @@ def line(role, tool, content):
         return None
     inputs = content.get("tool_input")
     command = command_text(inputs)
-    if command and (cd := CD.match(command)):
-        command = command[cd.end():]
     output = _output(content.get("tool_response", content.get("tool_output")))
+    if command and (cd := CD.match(command)) and not CD_FAILED.search(output):
+        command = command[cd.end():]
     code = EXIT.match(output.lstrip())
     failed = code is not None and code[1] != "0" or (
         isinstance(content.get("tool_response"), dict) and content["tool_response"].get("is_error") is True)

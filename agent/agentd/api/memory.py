@@ -102,8 +102,9 @@ class MemoryMixin:
             cleared = memory.ids(scope, owner)
             facts = len(cleared)
             self.server.delete_facts(cleared, lambda: memory.clear(scope, owner))
-            self.server.mood.reset(whose)
-            self.server.together.reset(whose)
+            if owner is None or whose is not None:  # the facts all characters share say nothing of how one feels
+                self.server.mood.reset(whose)
+                self.server.together.reset(whose)
         if scope != "facts":
             self.server.clear_history()
         checkpoint(memory)

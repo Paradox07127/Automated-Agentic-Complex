@@ -30,7 +30,7 @@ _SPARING = ("Motions give a line weight: give one to a line that carries a clear
 # INTENTS and EMOTIONS are sorted so the prompt stays byte-stable
 INTENT_RULE = ("Start every reply with one intent marker [intent:name], the name one of: " + ", ".join(sorted(INTENTS))
                + ". The text follows it directly; write no other bracket marker unless a rule below gives one.")
-EMOTION_RULE = ("A reply may put one emotion marker [emotion:name] right after the intent marker, and another right "
+EMOTION_RULE = ("A reply may put one emotion marker [emotion:name] before its first words, and another right "
                 "before a clause where the feeling changes, the name one of: " + ", ".join(sorted(EMOTIONS))
                 + "; a neutral line has none.")
 POINT_RULE = ("When this turn's material holds the user's window as its controls, one per numbered line, you can show the "
@@ -109,7 +109,7 @@ _MARKED = re.compile("(?:" + "|".join(rf"\[{name}:(?=[^\[\]\n]{{0,{kind.limit - 
                                       for name, kind in KINDS.items()) + r")[^\[\]\n]*(?:\]|\Z)")
 _HALF = re.compile(r"\[(?:" + "|".join(name[:n] for name in KINDS for n in range(1, len(name) + 1)) + r")\Z")
 # [felt:] is never the user's to read, in code neither, so of a broken one what can be told from her words goes.
-_FELT_HEAD = re.compile(r"\[felt: ?[a-z_]*(?: ?\| ?\d*)?")
+_FELT_HEAD = re.compile(r"\[felt: ?[A-Za-z_]*(?: ?\| ?\d*)?")
 _FELT = re.compile(rf"\[felt:[^\[\]\n]{{0,{MAX_MARKER - 6}}}\]|{_FELT_HEAD.pattern}|\[f(?:e(?:lt?)?)?\Z")
 _FELT_AT = re.compile(r"\[(?:felt:|(?:f(?:e(?:lt?)?)?)?\Z)")
 _FENCE = re.compile(r"(`{3,})")

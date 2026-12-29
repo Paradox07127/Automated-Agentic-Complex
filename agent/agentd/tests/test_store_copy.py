@@ -237,6 +237,12 @@ class DeletionTest(StoreCopyCase):
                            ("a memory not to bring up", lambda w: w.memory.set_quiet(w.memory.ids("facts", None)[0], True)),
                            ("a reminder paused", lambda w: w.timed.update(w.item, {"state": "off"})),
                            ("a reminder at another time", lambda w: w.timed.update(w.item, {"clock": "10:00"})),
+                           ("a chat archived", lambda w: w.history.conversations.update(w.chat, {
+                               "archived": True, "expected_version": w.history.conversations.get(w.chat)["revision"]})),
+                           ("a session pinned", lambda w: (w.db.execute("INSERT OR REPLACE INTO session_management VALUES ('s', 1, 0, 2)"), w.db.commit())),
+                           ("a session renamed", lambda w: (w.db.execute("REPLACE INTO own_sessions (session_id, target, cwd, title, state, started_at,"
+                                                                         " updated_at) VALUES ('s', 'claude', '/', '新名', 'done', 1, 1)"), w.db.commit())),
+                           ("quiet hours ended early", lambda w: w.memory.set_setting("quiet_hours_skipped", "5.0")),
                            ("quiet hours", lambda w: gate(w).set_quiet(True, [[60, 120]])),
                            ("a kind muted", lambda w: gate(w).set_muted(["break"])),
                            ("less of a kind", lambda w: gate(w).feedback("thought", "less"))):
@@ -247,14 +253,28 @@ class DeletionTest(StoreCopyCase):
                 w.memory.add("喜欢茶", "asserted_by_user")
                 w.memory.character_came("aster")
                 w.item = w.timed.add("喝水", clock="09:00")["id"]
+                w.chat = w.history.conversations.active
+                w.db.execute("INSERT INTO own_sessions (session_id, target, cwd, title, state, started_at, updated_at)"
+                             " VALUES ('s', 'claude', '/', '旧名', 'done', 1, 1)")
+                w.db.commit()
                 self.tick(w.copies)
                 wish(w)
                 self.assertFalse(self.copy.exists())
                 self.tick(w.copies)
                 before = self.copy.stat().st_ino
-                if name not in ("a kind muted", "a reminder paused", "a memory corrected"):  # written anew each time
+                if name not in ("a kind muted", "a reminder paused", "a memory corrected", "a session pinned", "a chat archived"):  # written anew each time
                     wish(w)
                     self.assertEqual(self.copy.stat().st_ino, before)
+
+    def test_work_that_ran_on_its_one_event_takes_the_copy_in_which_it_waits(self):
+        w = self.world()
+        once = w.timed.add("写总结", event={"kind": "approval_waiting", "minutes": 1}, does="work", instruction="写")
+        self.tick(w.copies)
+        w.timed.happened("approval_waiting", minutes=2)
+        self.assertTrue(self.copy.exists())
+        with w.db:
+            w.timed.ran(w.timed.get(once["id"]), "job", False)
+        self.assertFalse(self.copy.exists())
 
     def test_only_a_deletion_by_the_user_takes_the_copy_of_a_store_that_was_damaged_since(self):
         def lines(w):
@@ -485,7 +505,10 @@ class RestoreTest(StoreCopyCase):
     def test_work_that_may_have_been_done_since_the_copy_does_not_start_again(self):
         db, copies = self.open()
         memory = Memory(db)
-        JobStore(memory).submit("发邮件", {"instruction": "发"})
+        jobs = JobStore(memory)
+        ident = jobs.submit("发邮件", {"instruction": "发", "user_request": "发"})["job_id"]
+        jobs.add(ident, jobs.claim()["run_id"], "也抄送我", "也抄送我", said_in="t1")
+        jobs.submit("发邮件", {"instruction": "发"})
         now = time.time()
         timed = Timed(db, clock=lambda: now - 100)
         timed.add("写周报", at=now - 50, does="work", instruction="写")
@@ -496,7 +519,8 @@ class RestoreTest(StoreCopyCase):
         damage(self.path)
         restore(self.state, settle_copy)
         db, _ = self.open()
-        self.assertEqual([job["state"] for job in JobStore(Memory(db)).list()], ["running"])  # recover() ends it by the run records
+        self.assertEqual([job["state"] for job in JobStore(Memory(db)).list()], ["running"] * 2)  # recover() ends it by the run records
+        self.assertFalse(JobStore(Memory(db)).get(ident, private=True)["payload"]["added"][0]["unread"])
         tell, missed, work = Timed(db).due()
         self.assertEqual(([item["text"] for item in tell + missed], work), (["喝水"], []))
         self.assertEqual(Timed(db).get(later["id"])["state"], "on")

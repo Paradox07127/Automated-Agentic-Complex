@@ -16,6 +16,7 @@ from character.gate import Gate  # noqa: E402
 from character.outside import Outside  # noqa: E402
 from character.proactive_log import ProactiveLog  # noqa: E402
 from daemon.agentd_server import AgentdServer  # noqa: E402
+from daemon.line import Part  # noqa: E402
 from brain.egress import EgressPolicy  # noqa: E402
 from infra import plugins  # noqa: E402
 from infra.secrets import MemorySecrets  # noqa: E402
@@ -238,38 +239,45 @@ class IntegrationRoutesTest(unittest.TestCase):
         self.performer()
         self.server.spatial.motion_stage = lambda: {"x": 0, "depth": 1, "near": 0, "far": 4, "width": 4, "z0": 2, "least": .2}
         answers = lambda: [self.call("POST", f"/integration/{path}", body)[1].get("reason") for path, body in (  # noqa: E731
-            ("dance", {"dance": "mmd_waltz"}), ("move", {"where": "left"}), ("motion", {"phrase": "nods her head"}))]
+            ("dance", {"dance": "mmd_waltz"}), ("move", {"where": "left"}), ("motion", {"phrase": "nods her head"}),
+            ("face", {"look_at": "user"}))]
         line = unittest.mock.Mock(line_id="a-user-s")
         with unittest.mock.patch.object(self.server, "_at_work", lambda line: True), \
                 unittest.mock.patch.object(self.server, "_live_lines", {line}):  # only her engine works
-            self.assertEqual(answers(), ["busy"] * 3)
+            self.assertEqual(answers(), ["busy"] * 4)
         self.server._proactive_lines.append("integration-1")
         with unittest.mock.patch.object(self.server, "speech", SimpleNamespace(busy=lambda: True)):
-            for spoken, refused in (("a-user-s", ["busy"] * 3), ("integration-1", ["busy", None, None])):
+            for spoken, refused in (("a-user-s", ["busy"] * 4), ("integration-1", ["busy", None, None, None])):
                 self.server.spatial.cancel_all("expired")
                 with unittest.mock.patch.object(self.server, "_voiced", (spoken, "u1", "immediate")):
                     self.assertEqual(answers(), refused)
 
-    def followed(self, *polls):
-        """What programs hear of a line of theirs. polls: (who speaks, how its one clause plays) at each look."""
+    def followed(self, *polls, state="completed"):
+        """What programs hear of a line of theirs that ends in that state. polls: (who speaks, how its one clause plays) at each look."""
         server, polls, played = self.server, list(polls), [None]
         server.outside.feed.items.clear()
 
         def look(_):
             speaker, played[0] = polls.pop(0)
             server._voiced = speaker, "u" + speaker, "clause_end"
+            if speaker == "none":
+                server.speech = None  # her voice was changed
         playing = lambda *_: played[0] in (None, "started")  # noqa: E731
         server.speech = SimpleNamespace(busy=lambda: server._voiced[0] == "another" or playing(), goes_on=playing,
                                         utterance=lambda utterance: [{"speech_id": "s", "played": played[0]}])
+        line = unittest.mock.Mock(state=state, parts=[Part(1, server.speech, "uintegration-1")])
         self.addCleanup(setattr, server, "speech", None)
         with unittest.mock.patch.object(integration, "time", SimpleNamespace(sleep=look)):
-            integration._follow_line(server, "integration-1")
+            integration._follow_line(server, "integration-1", line)
         return [item["data"]["phase"] for item in server.outside.feed.items if item["event"] == "said"]
 
     def test_a_line_is_told_as_heard_only_when_it_was_and_followed_to_its_own_end(self):
         for never in ("failed", "interrupted", "unknown"):
             self.assertEqual(self.followed(("integration-1", None), ("integration-1", never)), ["cancelled"], never)
         self.assertEqual(self.followed(("integration-1", "started"), ("another", "started"), ("another", "ended")), ["running", "completed"])
+        self.assertEqual(self.followed(("another", "ended")), ["running", "completed"], "it was over at the first look")
+        self.assertEqual(self.followed(("integration-1", "started"), ("none", "ended")), ["running", "completed"])
+        self.assertEqual(self.followed(("integration-1", "ended"), state="cancelled"), ["running", "cancelled"], "cut before its next clause")
 
     def test_stop_ends_her_face_and_waits_for_no_shell_where_no_dance_is_known(self):
         self.dancing()

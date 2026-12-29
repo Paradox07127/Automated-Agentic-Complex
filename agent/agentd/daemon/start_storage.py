@@ -5,6 +5,7 @@ import uuid
 from character.desk_log import DeskLog
 from character.focus import Focus
 from character.proactive_log import ProactiveLog
+from character_agent.services.jobs import encode
 from character_agent.services.store import RunStore
 from daemon.announce import told_id
 from daemon.error_record import RESTARTED
@@ -29,6 +30,11 @@ def settle_copy(db):
     """Work that waited in line or was due when the copy was made may have been done since: none of it starts by itself."""
     with db:
         db.execute("UPDATE personal_jobs SET state='running' WHERE state='queued'")  # the start asks the run records how it ended
+        for ident, raw in db.execute("SELECT job_id, payload FROM personal_jobs WHERE json_array_length(payload, '$.added') > 0").fetchall():
+            payload = json.loads(raw)
+            for word in payload["added"]:  # an unread one would have the job go on
+                word["unread"] = False
+            db.execute("UPDATE personal_jobs SET payload = ? WHERE job_id = ?", (encode(payload), ident))
     Timed(db).skip_due()
 
 

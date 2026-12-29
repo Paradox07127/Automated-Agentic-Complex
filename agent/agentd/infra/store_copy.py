@@ -44,7 +44,8 @@ class StoreCopy:
         if self.thread is not None and self.thread.is_alive():
             return
         if self.db.copies_owed:
-            self.db.forget_copies()
+            with self.db.lock:
+                self.db.forget_copies()
             if self.db.copies_owed:  # a new copy would go with the next try
                 return
         try:

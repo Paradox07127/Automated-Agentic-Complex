@@ -120,11 +120,12 @@ class Client:
 
     def call(self, method, path, body=None, query=None):
         with self._answer(method, path, body, query) as (status, response):
-            answer = response if status is None else response.read()
-        if status is None:
-            return 403, answer
+            return (403, response) if status is None else (status, self._read(response))
+
+    @staticmethod
+    def _read(response):
         try:
-            return status, json.loads(answer or b"null")
+            return json.loads(response.read() or b"null")
         except ValueError:
             raise AgentdError("Agentic Complex answered without JSON") from None
 
@@ -134,10 +135,10 @@ class Client:
             if status is None:
                 yield response
             elif status != 200:
-                yield json.loads(response.read())
+                yield self._read(response)
             event = None
             for raw in response if status == 200 else ():
-                name, _, value = raw.decode().rstrip("\n").partition(": ")
+                name, _, value = raw.decode(errors="replace").rstrip("\n").partition(": ")
                 if name == "event":
                     event = value
                 elif name == "data":
@@ -174,7 +175,7 @@ class Client:
             connection.request(method, target, body=raw, headers=headers)
             response = connection.getresponse()
             yield response.status, response
-        except (ConnectionError, TimeoutError) as error:
+        except (OSError, http.client.HTTPException) as error:
             raise AgentdError(f"Agentic Complex is not answering at {runtime['base_url']}: {error}") from None
         finally:
             connection.close()

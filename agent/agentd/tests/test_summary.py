@@ -61,6 +61,8 @@ class SummaryTest(unittest.TestCase):
 
     def test_a_page_of_named_controls_leaves_room_for_what_it_says(self):
         controls = "\n".join(f"\t{i} button Tool {i} (collapsed)\n\t{i} static text, Value: Tool {i} (collapsed)" for i in range(1, 400))
+        self.assertEqual(summary.tree_lines("0 window Chat\n\t1 text area, Value: 早\n\t2 text field 收件人\n\t3 text 晚"),
+                         ["window Chat", "text area, Value: 早", "text field 收件人", "晚"])
         tree = f"0 window Chat (collapsed)\n{controls}\n\t400 group (collapsed)\n\t\t401 static text, Value: ship it on Friday (collapsed)"
         self.summarize(T0, "chat", tree={"mode": "full", "text": tree})
         record = self.asked[-1]["record"]

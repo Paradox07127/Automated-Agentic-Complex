@@ -37,7 +37,7 @@ class IngestMixin:
                 self.focus.session_done(":".join(event.key))
             now_front = registry.session_focus.view
             ended = now_front["current"] in FOCUS_ENDS and any(now_front[k] != front[k] for k in ("session", "current")) \
-                and next((s for s in registry.sessions.values() if s.display_id == now_front["session"]), None)
+                and next(((s.turn, not s.unserved) for s in registry.sessions.values() if s.display_id == now_front["session"]), None)
             if after and after.state in FOCUS_ENDS and after.state != was:
                 registry.withheld(registry.occurrence_of(after))  # counts it for her welcome when the user is back
         if self.timed is not None:
@@ -45,7 +45,7 @@ class IngestMixin:
                 self.timed.happened("session_done", agent=outcome["source"], session_id=outcome["session_id"],
                                     project=row and row["cwd"], dispatched=False)
         if self.behavior is not None and ended:
-            self.behavior.event(FOCUS_ENDS[now_front["current"]], ended.turn, not ended.unserved)
+            self.behavior.event(FOCUS_ENDS[now_front["current"]], *ended)
         if self.signals is not None and not hidden and self._signals_allowed(event.to_dict()):
             self.signals.on_transition(row, event, was)
 

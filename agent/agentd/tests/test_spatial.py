@@ -781,7 +781,7 @@ class HandoverTest(SpatialCase):
         self.run_clock(1)
         self.registry.set_role_focus(role("thinking"), generation=self.generation)
         self.run_clock(0)
-        return self.performs()[-1]
+        return self.performs()[-1] if self.performs() else None
 
     def after(self, message):
         return self.performs()[self.performs().index(message) + 1:]
@@ -798,6 +798,16 @@ class HandoverTest(SpatialCase):
         self.spatial.motion_state({**play, "phase": "ended", "resting": True, "busy": False})
         self.run_clock(5)
         self.assertIn("think1_start", [m["clip"]["id"] for m in self.after(start)])
+
+    def test_while_a_program_holds_her_no_session_moves_her_and_its_motion_comes_after(self):
+        self.spatial.held = lambda: True
+        self.think()
+        self.run_clock(5)
+        self.assertNotIn("think1_start", [clip for _, clip in self.figure.shown])
+        self.spatial.held = lambda: False
+        self.registry.feed_again()
+        self.run_clock(5)
+        self.assertIn("think1_start", [clip for _, clip in self.figure.shown])
 
     def test_a_held_think_chain_is_renewed_released_with_request_end_and_ends_through_its_end_clip(self):
         start = self.think()
@@ -844,6 +854,10 @@ class HandoverTest(SpatialCase):
         self.assertEqual(self.spatial.doing(), "observe", "a look at the window shows over her tea")
         self.step(activity="other")
         self.assertEqual(self.spatial.doing(), "tea")
+        self.spatial.cancel_all("expired")
+        for rev, holder, doing in ((2, "seat", "sit"), (3, "window_seat", "window_top"), (4, None, None)):  # where the user put her
+            self.spatial.body_report({**BODY, "rev": rev, "holder": holder})
+            self.assertEqual(self.spatial.doing(), doing)
 
     def test_what_happens_while_she_sits_down_plays_once_she_sits(self):
         root = tempfile.mkdtemp()

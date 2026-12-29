@@ -236,8 +236,14 @@ class DanceLineTest(FeedServerCase):
 
         def dance_begins(*_):
             self.assertEqual(self.request("POST", "/behavior/body_state", user_state(True))[0], 204)
-        with unittest.mock.patch.object(Line, "_heard_of", dance_begins):
+        with unittest.mock.patch.object(Line, "_user_has_the_word", dance_begins):
             self.assertEqual((self.answered("你好"), self.spoken()), ("嗯。", []))
+            end_play(self.server.spatial, DANCE)
+            self.assertEqual(self.request("POST", "/behavior/body_state", user_state(False))[0], 204)
+            told = []
+            self.assertTrue(self.server.claim_line("own-1", "想说一句", on_voiced=lambda: told.append(self.spoken())))
+            self.assertTrue(support.wait_for(lambda: not self.server._live_lines, timeout=support.HANG))
+        self.assertEqual(told, [[]], "told once, as it was only written")
 
     def test_a_result_about_to_be_said_as_a_dance_begins_is_not_said_after_it(self):
         self.server.gate.set_interaction(True, PRESETS["balanced"])

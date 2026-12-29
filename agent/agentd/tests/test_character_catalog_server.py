@@ -2,11 +2,13 @@
 from pathlib import Path
 import shutil
 import tempfile
+import unittest.mock
 
 import support
 from test_character_library import fixture
 from character.looks import Looks
-from character_library import Library, read_json, write_json
+from character.routes import mod_settings_of
+from character_library import Library, PackageError, read_json, write_json
 from infra.schema import load, problems
 from brain.characters import Repository
 import test_server as helpers
@@ -67,6 +69,11 @@ class CatalogSwitchTest(helpers.FeedServerCase):
         characters = self.server.characters
         self.assertEqual((characters.ids(), "robe" in characters.names()), (["aster", "birch", "third"], False))
         self.assertEqual([a["id"] for a in Looks(self.server).outfits()["appearances"]], ["default", "robe"])
+        def settings(package):
+            if package.id == "robe": raise PackageError("damaged")
+            return mod_settings_of(package)
+        with unittest.mock.patch("character.routes.mod_settings_of", settings):
+            self.assertEqual([a["id"] for a in Looks(self.server).outfits()["appearances"]], ["default", "robe"], "a damaged model leaves hers")
         def shows(body_id):
             self.assertEqual(self.request("PUT", "/behavior/capabilities", dict(character_id="aster", body_id=body_id, capabilities={}, body_state=None))[0], 200)
             return characters.body("aster").id

@@ -386,12 +386,13 @@ class AnnounceMixin:
             if not self._announce_slots or self._switching or self._streaming_lines or self.speech.busy() \
                     or self.spatial.dancing() or self.spatial.at_table() or self.live.active():
                 return
-            key, (_, seq, headline, kind, level) = next(iter(self._announce_slots.items()))
+            key, (_, seq, headline, kind, revisions, level) = next(iter(self._announce_slots.items()))
             refused = self.gate.check(kind, level)
             if refused == "user_speaking":
                 return
             del self._announce_slots[key]
-            if refused is None and not (kind.startswith("reminder_") and self._reminders_off()):
+            if refused is None and not (kind.startswith("reminder_") and self._reminders_off()) \
+                    and not (revisions and not self._unhandled(revisions)):
                 self._voice_announcement(seq, headline, kind)
 
     def approval_missed(self, request, line):
@@ -456,7 +457,7 @@ class AnnounceMixin:
                 return False
             if waits or self._switching or self._streaming_lines or self.spatial.at_table() \
                     or level != TIMED and (self.speech.busy() or self.live.active()):
-                self._announce_slots[key] = (now, item["seq"], announcement["headline"], kind, level)
+                self._announce_slots[key] = (now, item["seq"], announcement["headline"], kind, announcement.get("timed_revisions"), level)
             else:
                 self._voice_announcement(item["seq"], announcement["headline"], kind)
         return True

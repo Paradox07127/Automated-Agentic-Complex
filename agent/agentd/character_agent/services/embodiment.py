@@ -34,10 +34,10 @@ def failures(store, character_id, since):
         if store._closed:
             return []
         rows = [store.db.execute("""SELECT run_id,state,ended_at,json_extract(result,'$.error') AS error,json_extract(result,'$.failure.code') AS code
-            FROM character_runs WHERE character_id=? AND purpose=? AND state IN ('completed','failed') AND delivery_revoked=0
-            ORDER BY ended_at DESC,rowid DESC LIMIT 1""", (character_id, purpose)).fetchone() for purpose in ('conversation', 'background_job')]
+            FROM character_runs WHERE character_id=? AND purpose=? AND ended_at>? AND state IN ('completed','failed') AND delivery_revoked=0
+            ORDER BY ended_at DESC,rowid DESC LIMIT 1""", (character_id, purpose, since)).fetchone() for purpose in ('conversation', 'background_job')]
     return [{'run_id': row['run_id'], 'at': row['ended_at'], 'code': row['code'], 'error': row['error']}
-            for row in rows if row and row['state'] == 'failed' and row['ended_at'] > since]
+            for row in rows if row and row['state'] == 'failed']
 
 
 def _read_projection(store, character_id, cards, now):

@@ -63,15 +63,22 @@ class WorkLogDigestTest(unittest.TestCase):
         told = lambda s: (s["kind"], s["session_key"], s["start"], s["sources"])  # noqa: E731
         self.assertEqual((told(first), later["sources"]), (told(before), [3, 4]))
 
+    def test_a_short_session_waits_for_the_others_of_its_hour_that_still_work(self):
+        rows = self.short("s1") + [self.entry(T0 + 55 * MIN, "prompt_submit", {"prompt": "查日志"}, session="s2")]
+        told = lambda now: [(s["kind"], s["sessions"]) for s in segments(rows, [], T0 + now * MIN) if s["closed"]]  # noqa: E731
+        self.assertEqual(told(62), [])
+        rows.append(self.entry(T0 + 63 * MIN, "session_end", {}, session="s2"))
+        self.assertEqual(told(64), [("worker_batch", 2)])
+
     def test_plain_commands_take_a_bounded_part_and_those_that_only_read_go_first(self):
         rows = [self.entry(T0, "prompt_submit", {"prompt": "修重连"})]
         for i in range(60):
             rows += [self.entry(T0 + i, "tool_end", bash(f"cd /w && {command} f{i}" + "x" * 90, "ok"), tool="Bash")
-                     for command in ("sed -n 1,9p", "cat > ")]
+                     for command in ("sed -n 1,9p", "git status && git commit -m")]
         [cut] = segments(rows, [], T0 + 120 * MIN)
         told = [each["text"] for each in digest(cut, None)["lines"] if each["tag"] == "cmd"]
         self.assertLessEqual(sum(map(len, told)), 3000)
-        self.assertTrue(told and all(text.startswith("cat > ") for text in told), told)
+        self.assertTrue(told and all(text.startswith("git status && git commit") for text in told), told)
         self.assertIn("f59", told[-1])
 
     def test_every_prompt_is_told_and_what_does_not_fit_goes_the_least_useful_first(self):
@@ -95,6 +102,8 @@ class WorkLogDigestTest(unittest.TestCase):
                  ("tool_end", "Bash", bash("ls " + long, long), ("cmd", ("ls " + long)[:160])),
                  ("tool_end", "Read", {"tool_input": {"file_path": "/w/a.py"}, "tool_response": long}, None),
                  ("tool_end", "Bash", bash("cd '/w/a b' && cd x; make all", "ok"), ("cmd", "make all")),
+                 ("tool_end", "Bash", bash("cd /none && pytest", "Exit code 1\n(eval):cd:1: no such file or directory: /none"), ("check", "cd /none && pytest → exit 1")),
+                 ("tool_end", "Bash", bash("cd /none && pytest", "Exit code 1\nbash: line 1: cd: /none: No such file"), ("check", "cd /none && pytest → exit 1")),
                  ("subagent_stop", None, {"last_assistant_message": '{"risk_level":"low","outcome":"allow"}'}, None),
                  ("subagent_stop", None, {}, None))
         for role, tool, content, told in steps:

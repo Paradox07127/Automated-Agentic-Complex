@@ -348,7 +348,7 @@ BARE = frozenset(("container", "group", "unknown", "layout area", "layout item",
                   "row", "column", "image", "splitter", "toolbar", "list", "outline", "table", "content", "text",
                   "static text", "menu bar", "tab group", "generic", "section", "standard window", "web area",
                   "content list", "html content", "browser", "landmark", "region"))
-PLAIN = ("static text, Value: ", "container ", "group ", "static text ", "text ")
+PLAIN = re.compile(r"(?:static text, Value: |container |group |static text |text (?!area\b|field\b))")
 CONTROLS = ("button ", "pop up button ", "menu button ", "menu item ", "radio button ", "check box ")
 COLLAPSED = " (collapsed)"  # Chromium says it of every element
 SELECTED = "selected text: "  # begins the last line of ax.window_text
@@ -368,7 +368,8 @@ def tree_lines(text, diff=False):
             continue
         op, body = node.groups()
         body = SHOWING.sub("", body).replace(COLLAPSED, "").strip()
-        line = next((body[len(p):] for p in PLAIN if body.startswith(p)), body)
+        plain = PLAIN.match(body)
+        line = body[plain.end():] if plain else body
         kept = (op in ("+", "~") if diff else True) and STATES.sub("", body).strip().lower() not in BARE \
             and any(c.isalnum() for c in line) and not (out and line in out[-1])
         if kept:
