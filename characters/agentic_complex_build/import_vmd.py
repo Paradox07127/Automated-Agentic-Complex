@@ -80,8 +80,21 @@ def vmd_info(path):
                 model=decode_name(data[30:50]), frames=last(bones, morphs) if len(bones) or len(morphs) else last(cameras), camera_frames=last(cameras))
 
 
+def foot_ik_off(body):
+    """Whether the IK of both feet is off all through the VMD body, or its foot IK bones never move, as motion capture has it."""
+    import numpy as np
+    from .mmd.io import decode_name, ik_enabled, parse_vmd, wide_key
+    data, spans, _ = _vmd_sections(body); feet = {wide_key(side + '足ＩＫ') for side in '左右'}
+    (at, count), last = spans[0], vmd_info(body)['frames']
+    if len(spans) > 5:
+        on = ik_enabled(parse_vmd(data[:50] + bytes(20) + data[spans[5][0]:]), np.arange(last + 1))
+        if all(foot in on and not on[foot].any() for foot in feet): return True
+    names, places = (np.ndarray((count, *shape), kind, data, at + 4 + first, (111, *step)) for shape, kind, first, step in (((), 'S15', 0, ()), ((3,), '<f4', 19, (4,))))
+    return not any(np.ptp(places[names == name], axis=0).any() for name in np.unique(names) if wide_key(decode_name(name)) in feet)
+
+
 def dance_info(body, morph=None, camera=None):
-    """{seconds, has_face, whole} of a dance's VMDs, read without a bake: whole is False when the end of one was left out."""
+    """{seconds, has_face, whole, ik_off} of a dance's VMDs, read without a bake: whole is False when the end of one was left out."""
     import numpy as np
     from .mmd.io import decode_name
     from .mmd.morph import load_slots, morph_key
@@ -101,7 +114,7 @@ def dance_info(body, morph=None, camera=None):
         if section < 2 and len(spans) > 1 and spans[1][1]:
             names |= set(np.unique(np.ndarray((spans[1][1],), 'S15', data, spans[1][0] + 4, (23,))).tolist())
         if section == 0: seconds = info['frames'] / FPS
-    return dict(seconds=seconds, has_face=any(morph_key(decode_name(name)) in slots for name in names), whole=whole)
+    return dict(seconds=seconds, has_face=any(morph_key(decode_name(name)) in slots for name in names), whole=whole, ik_off=foot_ik_off(body))
 
 
 def merged_vmd(paths, output):
@@ -495,7 +508,8 @@ def taken_names(package):
 def bake_dance(package, folder, action, body, morph=None, camera=None, foot_ik=True, progress=None, *, fits):
     """Writes into folder what the renderers play of the VMD dance action on package's rig, but its music (hc_dance.h): body.json,
     body.keys, face.json and camera.json. Returns its dance.json, `report` for the dance page beside what they read; progress(stage,
-    fraction) is told sample, retarget and write. fits: the folder secondary_fit keeps its models in."""
+    fraction) is told sample, retarget and write. foot_ik: False leaves the legs as their own bones have them, True goes by the file's IK
+    switches and holds a foot where it stands. fits: the folder secondary_fit keeps its models in."""
     import numpy as np
     from .mmd.io import Vmd, last_frame
     from .mmd.skeleton import MmdSkeleton
@@ -512,6 +526,7 @@ def bake_dance(package, folder, action, body, morph=None, camera=None, foot_ik=T
     last=last_frame(vmd); need(0 < last <= MAX_SECONDS*FPS, 'motion_range_limit_360_seconds')
     frames=np.arange(last+1, dtype=float)
     sk=MmdSkeleton()
+    if not foot_ik: vmd.iks=[(0,True,[(ik['name'],False) for ik in sk.iks])]
     ev=sk.evaluate_vmd(vmd, frames)
     progress('sample', 1); progress('retarget', 0)
     rig_doc,rig_package=package_rig(package); humanoid=package_humanoid(package); rig=NativeRig(rig_doc,humanoid)

@@ -1470,6 +1470,8 @@ export function mmdOps(ctx: OpsContext, picker: ImportPicker = electronPicker(ct
         const { path, model } = pickedStages.get(change.stage.file)!;
         args.push(`--stage=${path}`, `--stage-model=${model}`);
       }
+      if (change.useCamera !== undefined) args.push(change.useCamera ? '--use-camera' : '--no-use-camera');
+      if (change.footIk !== undefined) args.push(`--foot-ik=${change.footIk}`);
       return replying(async () => {
         needDance(ctx);
         return { ok: true as const, action: importedDance(await dances().change('media', id, args)) };

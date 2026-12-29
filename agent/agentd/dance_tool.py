@@ -68,7 +68,7 @@ def load(library):
     doc["entries"], doc["unread"] = [], []
     for row in rows:
         readable = isinstance(row, dict) and FIELDS <= row.keys()
-        if readable: row.update({key: row.get(key) for key in ("vocal", "stage", "lyrics")})
+        if readable: row.update({key: row.get(key) for key in ("vocal", "stage", "lyrics")}, use_camera=row.get("use_camera", True))
         doc["entries" if readable else "unread"].append(row)
     if doc["unread"]: print("mmd-library: %d entries cannot be read" % len(doc["unread"]), file=sys.stderr)
     return doc
@@ -236,8 +236,8 @@ def import_songs(args):
                         results.append(dict(ok=False, reason=reason, detail=detail))
                         continue
                     project = dict(title=dance["project"], role=dance["role"], place_frame=placed(dance["source"])[1]) if dance["project"] is not None else None
-                    entry = dict(files, id=action, title=dance["title"], duration_s=info["seconds"], created_at=now(), removed_at=None, foot_lock=True,
-                                 has_face=info["has_face"], project=project)
+                    entry = dict(files, id=action, title=dance["title"], duration_s=info["seconds"], created_at=now(), removed_at=None, foot_lock=True, use_camera=True,
+                                 ik_off=info["ik_off"], has_face=info["has_face"], project=project)
                     added[action] = entry
                     active[identity] = action
                     taken.add(action.casefold())
@@ -253,8 +253,21 @@ def import_songs(args):
 def bake_name(package): return "%s@%d.%d" % (package.id, package.path.stat().st_mtime_ns // 1_000_000, BAKE)
 
 
+def learn_ik_off(library):
+    """Gives each song of a library from before ik_off its own; one whose file is lost has False."""
+    with locked(library), tempfile.TemporaryDirectory(prefix="agentic-complex-dances-") as scratch:
+        doc = load(library)
+        for entry in doc["entries"]:
+            if "ik_off" in entry: continue
+            try: entry["ik_off"] = content_module("import_vmd").foot_ik_off(unpacked(library, entry, "source", Path(scratch)))
+            except Failure: entry["ik_off"] = False
+        save(library, doc)
+    return doc
+
+
 def list_songs(args):
-    library = Library(args.library)
+    library = Library(args.library); doc = load(library)
+    if any("ik_off" not in entry for entry in doc["entries"]): doc = learn_ik_off(library)
     names = {}
     for entry in library.snapshot()["characters"]:
         try: package = library.load_entry(entry)
@@ -264,12 +277,13 @@ def list_songs(args):
     for path in folder_of(library).glob("cache/*/*/failed.json"):
         if path.parent.name in names: failed.setdefault(path.parents[1].name, {})[names[path.parent.name]] = read_json(path)["reason"]
     entries = []
-    for entry in sorted(load(library)["entries"], key=lambda e: e["created_at"]):
+    for entry in sorted(doc["entries"], key=lambda e: e["created_at"]):
         if entry["removed_at"] is not None: continue
         project = entry["project"] or dict(title=None, role=None)
         track = lambda key: entry[key] and {k: v for k, v in entry[key].items() if k != "file"}
         entries.append(dict(id=entry["id"], title=entry["title"], duration_s=entry["duration_s"], bgm=track("bgm"), vocal=track("vocal"), stage=track("stage"), lyrics=entry["lyrics"],
-                            has_camera=entry["camera"] is not None, has_face=entry["has_face"], project=project["title"], role=project["role"],
+                            has_camera=entry["camera"] is not None, use_camera=entry["use_camera"], ik_off=entry["ik_off"],
+                            foot_ik="file" if entry["foot_lock"] else "off", has_face=entry["has_face"], project=project["title"], role=project["role"],
                             created_at=entry["created_at"], failed=failed.get(entry["id"], {})))
     return dict(ok=True, entries=entries)
 
@@ -365,15 +379,15 @@ def baked(library, package, action, limit, keeping=(), progress=lambda stage, fr
                     write_json(folder / "failed.json", dict(reason=error.reason, detail=str(error)))
                     raise
             return baked(library, package, action, limit, keeping, progress)  # of the music it got meanwhile
-        write_json(made / "dance.json", dict(dance, music=files["bgm"] is not None))
         size = sum(path.stat().st_size for path in (*made.iterdir(), made_music, made_stage) if path.is_file())
         trim(cache, limit - size, {action, *keeping})
         with locked(library):
             # Meanwhile the song may have got other music or another stage, or the cache may have let them go.
             now = live(load(library), action)
-            fresh = (all(now[key] == entry[key] for key in (*TRACKS, "stage")) and (not files["bgm"] or music.is_file() or made_music.is_file())
+            fresh = (all(now[key] == entry[key] for key in (*TRACKS, "stage", "foot_lock")) and (not files["bgm"] or music.is_file() or made_music.is_file())
                      and (not entry["stage"] or stage.is_file() or made_stage.is_file()))
             if fresh:
+                write_json(made / "dance.json", dict(dance, camera=dance["camera"] and now["use_camera"], music=files["bgm"] is not None))
                 song.mkdir(exist_ok=True)
                 # Her package before this one, or why the last bake failed.
                 for old in song.glob(package.id + "@*"): drop(old)
@@ -429,7 +443,8 @@ def detail(args):
     folder = baked(library, find(library, args.character), args.action, args.limit, args.keep, Progress().span(BAKE_STAGES))
     entry = live(load(library), args.action)
     dance = read_json(folder / "dance.json"); report = dance["report"]
-    face, camera = (read_json(folder / (name + ".json")) if dance[name] else None for name in ("face", "camera"))
+    # A camera the user turned off is still there.
+    face, camera = (read_json(folder / name) if (folder / name).is_file() else None for name in ("face.json", "camera.json"))
     words = entry["lyrics"]
     mids = [(i + .5) * dance["length"] / BINS for i in range(BINS)]
     return dict(ok=True, detail=dict(
@@ -445,7 +460,8 @@ def detail(args):
 
 def media(args):
     """Gives a song other music, another vocal over it, another stage or other lyrics, takes one away (the music its vocal too), moves the sound or
-    the lyrics, makes the vocal louder, or shows the lyrics or not; what is not named stays. Her bakes stay unless the song gets its first music or loses it, and a renderer that plays it keeps what it has read."""
+    the lyrics, makes the vocal louder, shows the lyrics or not, uses its own camera or not, or sets its feet by the file's IK or without; what is not named
+    stays. Her bakes stay unless the song gets its first music or loses it, or its feet are set another way, and a renderer that plays it keeps what it has read."""
     given = dict(bgm=dict(offset_s=args.bgm_start), vocal=dict(offset_s=args.vocal_start, volume=args.vocal_volume),
                  lyrics=dict(offset_s=args.lyrics_start, shown=args.lyrics_shown))
     if not all(value is None or math.isfinite(value) for values in given.values() for value in values.values()): fail("bad_source", "a start or a volume is no finite number")
@@ -468,13 +484,18 @@ def media(args):
                     entry[key] = dict(placed_at, file=keep(library, path, file), name=path.name, **values)
                 elif values and entry[key] is None: fail("no_source", "%s has no %s" % (args.action, key))
                 elif values: entry[key].update(values)
+            if args.use_camera is not None:
+                if entry["camera"] is None: fail("no_source", "%s has no camera" % args.action)
+                entry["use_camera"] = args.use_camera
+            feet = entry["foot_lock"]
+            if args.foot_ik: entry["foot_lock"] = args.foot_ik == "file"
             if entry["vocal"] and not entry["bgm"]: fail("no_source", "a vocal needs music under it")
             if staged:
                 if pack: keep(library, pack, (pack.name, None))
                 entry["stage"] = dict(file=pack.name, name=stage_name(args.stage_model)) if pack else None
             song = folder_of(library) / "cache" / args.action
             made = next(song.glob("*/dance.json"), None)
-            if made is not None and had == (entry["bgm"] is not None):
+            if made is not None and had == (entry["bgm"] is not None) and feet == entry["foot_lock"]:
                 with tempfile.TemporaryDirectory(prefix=".baking-", dir=song.parent, ignore_cleanup_errors=True) as temporary:
                     scratch = Path(temporary); mixed = entry["bgm"] and before != heard()
                     if mixed: make_music(entry, {key: unpacked(library, entry, key, scratch) for key in TRACKS}, scratch / "music.wav", read_json(made)["length"])
@@ -485,6 +506,8 @@ def media(args):
                             # The music may be why the others have no bake.
                             for failed in song.glob("*/failed.json"): failed.unlink(missing_ok=True)
                         if staged: place_stage(song, scratch / "stage.acstage" if entry["stage"] else None, scratch)
+                        if args.use_camera is not None:
+                            for path in song.glob("*/dance.json"): write_json(path, dict(read_json(path), camera=args.use_camera))
                         save(library, doc)
                     except OSError: drop(song); raise  # half of it is new: made again from the song as it stays
             elif not drop(song): fail("file_in_use", "%s is playing" % args.action)
@@ -568,6 +591,8 @@ def main():
         sub.add_argument("--%s-start" % key, type=float)
     sub.add_argument("--vocal-volume", type=float, help="1 as the file has it")
     sub.add_argument("--lyrics-shown", action=argparse.BooleanOptionalAction)
+    sub.add_argument("--use-camera", action=argparse.BooleanOptionalAction, help="whether she is seen through the dance's own camera")
+    sub.add_argument("--foot-ik", choices=("file", "off"), help="set the feet by the IK switches of the file, or by the leg bones alone")
     behind = sub.add_mutually_exclusive_group()
     behind.add_argument("--stage", type=Path, help="the PMX file, folder or ZIP of a stage"); behind.add_argument("--no-stage", action="store_true")
     sub.add_argument("--stage-model", help="which model of --stage, as stages names it")

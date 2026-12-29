@@ -108,6 +108,22 @@ class VmdImportTests(unittest.TestCase):
         for off in (False,True):
             np.testing.assert_allclose(knee('左足IK','上半身２',off),knee('左足ＩＫ','上半身2',off),atol=1e-9)
         self.assertGreater(abs(knee('左足IK','上半身２')[0,0]),.1);self.assertEqual(abs(knee('左足IK','上半身２',True)[0,0]),0)
+    def testADanceWithItsFootIkOffIsKnownFromItsFile(self):
+        from agentic_complex_build.import_vmd import dance_info
+        feet=('左足IK','右足ＩＫ')
+        def off(iks=(),keys=((0,0),(30,4))):
+            path=self.root/'feet.vmd';write_vmd(Vmd(bones=self.bones()+[BoneKey(n,f,(0,y,0),(0,0,0,1)) for n in feet for f,y in keys],iks=[(f,1,[(n,on) for n in names]) for f,on,names in iks]),path)
+            return dance_info(path)['ik_off']
+        self.assertEqual([off([(0,False,feet)]),off([(0,False,feet),(10,True,feet)]),off(),off([(0,False,feet[:1])])],[True,False,False,False])
+        self.assertEqual([off(keys=keys) for keys in ((),((0,3),),((0,3),(30,3)))],[True]*3)
+    def testWithTheFootIkOffTheLegsGoAsTheirBonesSay(self):
+        path=self.root/'legs.vmd';package=self.package()
+        write_vmd(Vmd(bones=self.bones(**{'左ひざ':((1,0,0),20)})+[BoneKey('左足ＩＫ',f,(0,y,0),(0,0,0,1)) for f,y in ((0,0),(30,4))]),path)
+        def legs(foot_ik):
+            folder,_=self.baked(package,path,foot_ik=foot_ik);return (folder/'body.keys').read_bytes()
+        held,free=legs(True),legs(False)
+        write_vmd(Vmd(bones=self.bones(**{'左ひざ':((1,0,0),20)}),iks=[(0,1,[(s+n,False) for s in '左右' for n in ('足ＩＫ','つま先ＩＫ')])]),path)
+        self.assertNotEqual(held,free);self.assertEqual(free,legs(False))
     def testAMorphRunsStraightBetweenItsKeys(self):
         path=self.root/'lips.vmd';write_vmd(Vmd(bones=self.bones(),morphs=[MorphKey('お',f,w) for f,w in ((0,0.),(15,1.),(30,0.))]),path)
         folder,_=self.baked(self.package(face=True),path)

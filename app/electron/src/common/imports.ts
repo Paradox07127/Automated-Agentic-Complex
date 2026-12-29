@@ -108,15 +108,17 @@ function songPlan(value: unknown, { songs }: MmdScan, bad: BridgeFailure): MmdIm
 }
 
 /** `mmd.setMedia`'s change: some of a music and a vocal, each null or some of a file `picked` has, a finite offset and, for the vocal, a volume, of
- *  a stage, null or a file `stages` has, and of lyrics, null or some of a file `picked` has, a finite offset and whether they show. */
+ *  a stage, null or a file `stages` has, of lyrics, null or some of a file `picked` has, a finite offset and whether they show, and of whether the
+ *  dance's own camera is used and how its feet are set. */
 export function mmdMediaArg(value: unknown, picked: ReadonlyMap<string, unknown>, stages: ReadonlyMap<string, unknown>): MmdMedia {
   const known = (v: unknown, keys: readonly string[]): v is Json => isObject(v) && Object.keys(v).length > 0 && Object.keys(v).every((k) => keys.includes(k));
   const track = (v: unknown, keys: readonly string[]) => v === undefined || v === null || known(v, keys)
     && (v.file === undefined || picked.has(v.file as string)) && (v.offsetS === undefined || finite(v.offsetS)) && (v.volume === undefined || isVolume(v.volume))
     && (v.shown === undefined || typeof v.shown === 'boolean');
   const stage = (v: unknown) => v === undefined || v === null || (known(v, ['file']) && stages.has(v.file as string));
-  if (!known(value, ['bgm', 'vocal', 'stage', 'lyrics']) || !stage(value.stage) || !track(value.bgm, ['file', 'offsetS']) || !track(value.vocal, ['file', 'offsetS', 'volume'])
-    || !track(value.lyrics, ['file', 'offsetS', 'shown'])) {
+  if (!known(value, ['bgm', 'vocal', 'stage', 'lyrics', 'useCamera', 'footIk']) || !stage(value.stage) || !track(value.bgm, ['file', 'offsetS']) || !track(value.vocal, ['file', 'offsetS', 'volume'])
+    || !track(value.lyrics, ['file', 'offsetS', 'shown']) || !(value.useCamera === undefined || typeof value.useCamera === 'boolean')
+    || !(value.footIk === undefined || value.footIk === 'file' || value.footIk === 'off')) {
     throw new BridgeFailure('bad_args', 'mmd.setMedia');
   }
   return value as MmdMedia;

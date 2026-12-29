@@ -48,12 +48,12 @@ class DanceToolTests(unittest.TestCase):
         self.songs, self.cache = self.library.root / "mmd-library", self.library.root / "mmd-library/cache"
         return self.library
 
-    def vmd(self, name, seconds=1, turn=.2):
+    def vmd(self, name, seconds=1, turn=.2, **more):
         from agentic_complex_build.mmd.io import Vmd, BoneKey
         from mmd_fixtures import write_vmd
         path = self.root / (name + ".vmd")
         write_vmd(Vmd(bones=[BoneKey("上半身", 0, (0, 0, 0), (0, 0, 0, 1)),
-                             BoneKey("上半身", 30 * seconds, (0, 0, 0), (0, math.sin(turn), 0, math.cos(turn)))]), path)
+                             BoneKey("上半身", 30 * seconds, (0, 0, 0), (0, math.sin(turn), 0, math.cos(turn)))], **more), path)
         return path
 
     def run_tool(self, command, *args): return tool_command("dance_tool.py", command, "--library", self.library.root, *args)
@@ -65,10 +65,10 @@ class DanceToolTests(unittest.TestCase):
         self.assertEqual(result.returncode, 2, result.stdout)
         return json.loads(result.stderr.splitlines()[-1])["reason"]
 
-    def add(self, *dances, stage=None, lyrics=(None, None)):
-        """import's results for dances, each (VMD, music or None) and maybe (its vocal, start, volume); stage: (the file, folder or ZIP, the model in it) and lyrics: (the file, its start) of them all."""
+    def add(self, *dances, stage=None, lyrics=(None, None), camera=None):
+        """import's results for dances, each (VMD, music or None) and maybe (its vocal, start, volume); stage: (the file, folder or ZIP, the model in it), lyrics: (the file, its start) and camera: a VMD of them all."""
         plan = self.root / "plan.json"
-        plan.write_text(json.dumps([dict(source=str(vmd), morph=[], camera=None, bgm=bgm and str(bgm), bgm_start=None, vocal=vocal and str(vocal), vocal_start=start,
+        plan.write_text(json.dumps([dict(source=str(vmd), morph=[], camera=camera and str(camera), bgm=bgm and str(bgm), bgm_start=None, vocal=vocal and str(vocal), vocal_start=start,
                                          vocal_volume=volume, stage=stage and dict(path=str(stage[0]), model=stage[1]), lyrics=lyrics[0] and str(lyrics[0]), lyrics_start=lyrics[1], title=vmd.stem, project="p", role="r")
                                     for vmd, bgm, *more in dances for vocal, start, volume in more or [(None, None, None)]]), encoding="utf-8")
         return self.tool("import", "--plan", plan)["results"]
@@ -384,6 +384,63 @@ class DanceToolTests(unittest.TestCase):
         index = self.songs / "index.json"; doc = json.loads(index.read_bytes())
         for entry in doc["entries"]: del entry["lyrics"]
         index.write_text(json.dumps(doc), encoding="utf-8"); self.assertIsNone(self.listed()[action]["lyrics"], "a library of before there were lyrics")
+
+    def camera(self):
+        from agentic_complex_build.mmd.io import Vmd
+        from mmd_fixtures import write_vmd
+        path = self.root / "camera.vmd"; curves = bytes([20, 107, 20, 107] * 6)
+        write_vmd(Vmd(cameras=[(frame, distance, (0, 10, 0), (0, 0, 0), curves, 30, 0) for frame, distance in ((0, -40.), (10, -40.), (11, -10.), (30, -10.))]), path)
+        return path
+
+    def test_a_dances_own_camera_is_left_out_and_taken_back_without_a_new_bake(self):
+        self.installed(others=["second"])
+        [song] = self.add((self.vmd("one"), self.wav("song.wav")), camera=self.camera()); [plain] = self.add((self.vmd("two", 2), None)); action = song["id"]
+        folders = [self.bake(action), self.bake(action, "second")]
+        made = lambda: [path.stat().st_mtime_ns for path in (folders[0].parent / "music.wav", *(folder / name for folder in folders for name in ("body.keys", "camera.json")))]
+        before = made()
+        def seen():
+            """Whether each bake and the list use the camera; the dance page has its cuts either way."""
+            self.assertEqual((self.tool("detail", "--character", "fixture", "--action", action, "--limit", GB)["detail"]["camera"]["cuts"], made()), ([round(11 / 30, 3)], before))
+            return [json.loads((folder / "dance.json").read_text(encoding="utf-8"))["camera"] for folder in folders] + [self.listed()[action]["use_camera"]]
+        self.assertEqual(seen(), [True] * 3)
+        self.tool("media", "--action", action, "--no-use-camera"); self.assertEqual(seen(), [False] * 3)
+        self.tool("trim", "--limit", 0); folders = [self.bake(action), self.bake(action, "second")]; before = made()
+        self.assertEqual(seen(), [False] * 3, "made again as chosen")
+        self.tool("media", "--action", action, "--use-camera"); self.assertEqual(seen(), [True] * 3)
+        self.assertEqual(self.refused("media", "--action", plain["id"], "--no-use-camera"), "no_source")
+
+    def test_a_dance_whose_foot_ik_is_changed_is_made_again(self):
+        self.installed(); [song] = self.add((self.vmd("one"), None)); action = song["id"]; folder = self.bake(action)
+        baked = lambda: json.loads((self.bake(action) / "body.json").read_text(encoding="utf-8"))["curve_provenance"]["foot_ik"]
+        self.assertEqual((self.listed()[action]["foot_ik"], baked()), ("file", True))
+        self.tool("media", "--action", action, "--foot-ik", "file"); self.assertTrue(folder.exists(), "as it was")
+        self.tool("media", "--action", action, "--foot-ik", "off"); self.assertFalse(folder.exists())
+        self.assertEqual((self.listed()[action]["foot_ik"], baked()), ("off", False))
+
+    def test_options_changed_while_a_song_is_being_made_are_in_the_song(self):
+        library = self.installed(); [song] = self.add((self.vmd("one"), None), camera=self.camera()); changes = [1]
+        def change(stage, fraction):
+            if changes: changes.clear(); self.tool("media", "--action", song["id"], "--no-use-camera", "--foot-ik", "off")
+        folder = dance_tool.baked(library, library.package("fixture"), song["id"], GB, progress=change)
+        read = lambda name: json.loads((folder / name).read_text(encoding="utf-8"))
+        self.assertEqual((read("dance.json")["camera"], read("body.json")["curve_provenance"]["foot_ik"]), (False, False))
+
+    def test_the_list_learns_once_which_dances_of_an_older_library_have_the_foot_ik_off(self):
+        self.installed(); feet = ("左足ＩＫ", "右足ＩＫ")
+        from agentic_complex_build.mmd.io import BoneKey, Vmd
+        from mmd_fixtures import write_vmd
+        walk = self.root / "walk.vmd"
+        write_vmd(Vmd(bones=[BoneKey(name, frame, (0, 0, frame / 30), (0, 0, 0, 1)) for name in ("上半身", *feet) for frame in (0, 30)]), walk)
+        songs = [r["id"] for r in self.add((self.vmd("mocap", iks=[(0, 1, [(name, False) for name in feet])]), None), (walk, None), (self.vmd("lost", 2), None))]
+        told = lambda: [(e["ik_off"], e["use_camera"], e["foot_ik"]) for e in map(self.listed().get, songs)]
+        self.assertEqual(told(), [(True, True, "file"), (False, True, "file"), (True, True, "file")])
+        index = self.songs / "index.json"; doc = json.loads(index.read_bytes())
+        for entry in doc["entries"]: del entry["ik_off"], entry["use_camera"]
+        index.write_text(json.dumps(doc), encoding="utf-8")
+        (self.songs / "sources" / next(e for e in doc["entries"] if e["id"] == songs[2])["source"]["file"]).unlink()
+        after = [(True, True, "file"), (False, True, "file"), (False, True, "file")]
+        self.assertEqual(told(), after)
+        self.assertEqual([e["ik_off"] for e in json.loads(index.read_bytes())["entries"]], [True, False, False])
 
     def test_music_changed_while_a_song_is_being_made_is_in_the_song(self):
         library = self.installed()

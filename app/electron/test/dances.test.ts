@@ -5,6 +5,7 @@ import { mkdirSync, mkdtempSync, rmSync, statSync, utimesSync, writeFileSync } f
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
+import { mmdEntries } from '../src/common/character.ts';
 import type { ImportProgress } from '../src/common/import-state.ts';
 import { PageSession } from '../src/common/page.ts';
 import { Dances } from '../src/main/dances.ts';
@@ -90,6 +91,13 @@ over('the dance she plays is told with its lyrics while they are chosen to show,
   assert.deepEqual(await told({ lyrics: { ...lyrics, file: 'gone.json' } }), { title: '甲', musicS: -2, lyrics: null });
   assert.equal(logs.length, 1);
   assert.equal(changes(), 6);
+});
+
+test('the page is told of each dance whether its own camera is used, how its feet are set and when it was imported', () => {
+  const entry = { id: 'mmd_1', title: '甲', duration_s: 1, bgm: null, vocal: null, stage: null, lyrics: null, has_camera: true, use_camera: false, ik_off: true, foot_ik: 'off',
+    created_at: '2026-12-29T00:00:00+00:00', has_face: false, project: null, role: null, failed: {} };
+  assert.deepEqual(mmdEntries({ entries: [entry] }), [{ id: 'mmd_1', title: '甲', durationS: 1, bgm: null, vocal: null, stage: null, lyrics: null, hasCamera: true, useCamera: false, ikOff: true,
+    footIk: 'off', importedAt: Date.UTC(2026, 11, 29), hasFace: false, project: null, role: null, failed: {} }]);
 });
 
 over('all who wait for a song share its one bake, which ends once each gave up; one made ahead goes on', async ({ dances, runs, waited }) => {

@@ -234,6 +234,17 @@ over('mmd.setMedia changes what it names of the music and the vocal, with files 
   }
 });
 
+over('mmd.setMedia turns a dance\'s own camera and its foot IK on and off', async (f) => {
+  f.tool = () => done({ ok: true, id: 'mmd_a', title: 'a', duration_s: 1, has_bgm: true, warnings: [], stage_left_out: [] });
+  const ran: string[][] = [];
+  for (const media of [{ useCamera: false }, { useCamera: true, footIk: 'off' }, { footIk: 'file' }]) {
+    assert.equal((await f.call('mmd.setMedia', 'mmd_a', media) as Imported).ok, true);
+    ran.push(f.ran('media').at(-1)!.slice(5));
+  }
+  assert.deepEqual(ran, [['--no-use-camera'], ['--use-camera', '--foot-ik=off'], ['--foot-ik=file']]);
+  for (const media of [{ useCamera: 1 }, { useCamera: null }, { footIk: 'on' }, { footIk: null }]) assert.deepEqual(await f.call('mmd.setMedia', 'mmd_a', media), { error: 'bad_args' });
+});
+
 over('a stage picked anywhere is one of the song\'s to import with, and one of its own panel changes a dance\'s', async (f) => {
   const tool = danceTool(), found = (model: string) => ({ path: '/my stages', model, name: model.split('/').at(-1) });
   let dances: (Dance & { stage: object })[] = [];
