@@ -337,6 +337,10 @@ class MoodSourcesTest(test_server.FeedServerCase):
         self.assertEqual(self.habits(), {"gift": 1}, "what they share is no memory of hers")
 
     def hook(self, name, session="native-1", **body):
+        # Windows' clock stands for 15 ms: no two turns may begin at one time.
+        before = time.time()
+        while time.time() == before:
+            time.sleep(0.001)
         self.assertEqual(self.request("POST", "/hook/claude", {"hook_event_name": name, "session_id": session, "cwd": "/repo", **body},
                                       support.HOOK)[0], 200)
 

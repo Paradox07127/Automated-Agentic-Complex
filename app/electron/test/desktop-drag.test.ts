@@ -97,9 +97,10 @@ test('the panel window: a new place during a glide is where the glide ends, with
   p.setInteractiveRegions([{ x: 0, y: 0, width: 100, height: 100, drag: false }], []);
   p.move(r(1000, 0, 100, 100), false);
   p.move(r(800, 0, 100, 100), true);
-  await new Promise((done) => setTimeout(done, 40));
+  while (setBounds.at(-1)!.x === 1000) await new Promise((done) => setTimeout(done, 1));
+  const from = setBounds.at(-1)!.x;
   p.move(r(790, 0, 100, 100), false);
-  assert.ok(setBounds.at(-1)!.x > 900, `it jumped to ${setBounds.at(-1)!.x}`);
+  assert.ok(setBounds.at(-1)!.x > from - 60, `it jumped from ${from} to ${setBounds.at(-1)!.x}`);
   await new Promise((done) => setTimeout(done, 300));
   p.stop();
   assert.equal(setBounds.at(-1)!.x, 790);

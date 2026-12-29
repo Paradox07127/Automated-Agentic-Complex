@@ -47,10 +47,10 @@ it('offers a found version for download, shows how far it is, then installs on a
   await offer('found');
   fireEvent.click(screen.getByRole('button', { name: '下载 0.3.0' }));
   expect(action).toHaveBeenLastCalledWith('download_update');
+  const clock = vi.spyOn(performance, 'now').mockReturnValue(1000);
   await offer('downloading', 0.4);
   expect(screen.getByRole('meter', { name: '正在下载 0.3.0' }).getAttribute('aria-valuenow')).toBe('40');
-  const clock = vi.spyOn(performance, 'now');
-  clock.mockReturnValue(performance.now() + 10_000);
+  clock.mockReturnValue(11_000);
   await offer('downloading', 0.6);
   screen.getByText('4.0 MB/s');
   clock.mockRestore();
