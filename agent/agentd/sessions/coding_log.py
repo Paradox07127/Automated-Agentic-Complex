@@ -82,13 +82,19 @@ class CodingLog:
 
     def _judged(self, hides, rows):
         """(the hidden ones, the others) of the entries in rows: each goes by every title its session has had, its "titles"."""
+        if not rows:
+            return [], []
+        entries = [dict(zip(COLUMNS, row)) for row in rows]
+        keys = {(entry["agent"], entry["session"]) for entry in entries}
+        # A search checks a candidate at a time. Read all titles of its session, including those
+        # outside the search window, without re-reading unrelated sessions for each hit.
+        where, args = (" WHERE agent=? AND session=?", next(iter(keys))) if len(keys) == 1 else ("", ())
         with self.lock:
-            stored = self.db.execute("SELECT DISTINCT agent, session, title FROM coding_entries").fetchall()
+            stored = self.db.execute("SELECT DISTINCT agent, session, title FROM coding_entries" + where, args).fetchall()
         titles, parts = {}, ([], [])
         for agent, session, title in stored:
             titles.setdefault((agent, session), {None}).add(title)
-        entries = [dict(zip(COLUMNS, row)) for row in rows]
-        for key in {(entry["agent"], entry["session"]) for entry in entries}:
+        for key in keys:
             titles.setdefault(key, {None}).update(self.titles(*key))
         for entry in entries:
             entry["titles"] = titles[entry["agent"], entry["session"]]

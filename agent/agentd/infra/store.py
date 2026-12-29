@@ -171,6 +171,7 @@ ACTIVITY = (
     " at REAL NOT NULL, agent TEXT NOT NULL, session TEXT NOT NULL, role TEXT NOT NULL, tool TEXT, cwd TEXT, title TEXT,"
     " bundle_id TEXT, tag TEXT, text TEXT NOT NULL)",
     "CREATE INDEX IF NOT EXISTS coding_entries_at ON coding_entries (at)",
+    "CREATE INDEX IF NOT EXISTS coding_entries_session ON coding_entries (agent, session)",
 )
 
 
