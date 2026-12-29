@@ -152,7 +152,7 @@ class GateDaemonTest(unittest.TestCase):
     def status(self):
         out = io.StringIO()
         with contextlib.redirect_stdout(out):
-            gate_daemon.status(self.daemon, False)
+            gate_daemon.status(self.daemon)
         return out.getvalue()
 
     def test_a_suite_that_passes_on_the_rerun_keeps_main_green_and_shows_as_flaky(self):

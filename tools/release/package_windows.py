@@ -252,8 +252,6 @@ if __name__ == '__main__':
     parser.add_argument('--props', type=Path, help="The card table's props package file, as release.py's props")
     parser.add_argument('--game-materials', type=Path, help="The game material table, as release.py's game_materials")
     parser.add_argument('--build-version', required=True, help='Dot-separated numbers, greater for each later build: the prerelease of the version vpk packs')
-    parser.add_argument('--product-name')
-    parser.add_argument('--app-version')
     parser.add_argument('--channel', choices=['stable', 'beta'], default='stable', help='The update channel: a beta build updates from beta and regular releases')
     args = parser.parse_args()
     sys.stdout.reconfigure(encoding='utf-8')

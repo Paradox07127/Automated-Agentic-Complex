@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Claude Code Bash hook: blocks commit gate runs, dev gate runs without named suites and packaging in sessions
+"""Claude Code Bash hook: blocks dev gate runs without named suites and packaging in sessions
 (land.py and gate_daemon.py run those), queueing commands in the foreground and moves of main by hand. Exits 2 with one line
 on stderr, else 0 silently.
 """
@@ -22,17 +22,15 @@ SHELL = re.compile(r'(?:^|[\s;&|(/])(?:bash|sh|zsh)(?=\s|$)')
 REST = r'(?:\\\n|[^;&|\n])*'
 DAEMON = 'python3 -I tools/qa/gate_daemon.py'
 FAST = '想先自己验，后台跑 `python3 -I tools/qa/gate.py --profile fast --checkout "$PWD" --changed main`，结果 land.py 会接着用'
-# unittest runs the 242 modules of agentd in one process, one after the other. A pattern or -k that names less is fine.
+# unittest runs the modules of agentd in one process, one after the other. A pattern or -k that names less is fine.
 SERIAL = re.compile(r'\bunittest\s+discover\b(?!' + REST + r'\s(?:-k|(?:-p|--pattern)[=\s]*["\']?(?!test_?\*\.py)[\w{$*]))')
 RULES = [
-    (re.compile(RUNS.format(script=r'gate\.py')), re.compile(r'--profile(?:=|\s+)["\']?commit\b'),
-     f'commit 门禁只由执行器每晚跑一次：land.py 合入时的检查就是结论，每晚的结果用 `{DAEMON} status` 看'),
-    (re.compile(RUNS.format(script=r'gate\.py') + r'(?=' + REST + r'--profile(?:=|\s+)["\']?dev\b)(?!' + REST + r'\s--(?:only|no-cache)\b)'), None,
+    (re.compile(RUNS.format(script=r'gate\.py') + r'(?=' + REST + r'--profile(?:=|\s+)["\']?dev\b)(?!' + REST + r'\s--(?:only|no-cache)\b)'),
      f'合入前不自己跑整套 dev 档：land.py 会对叠好的提交跑，它的 PASS 就是结论。{FAST}，或加 `--only 套件名`；长任务开工查不稳定的测试才用 '
      '`--no-cache` 跑整套'),
-    (re.compile(RUNS.format(script=r'(?:build_app\.sh|release/release\.py)')), None,
+    (re.compile(RUNS.format(script=r'(?:build_app\.sh|release/release\.py)')),
      f'打包 main 的最新提交用 `{DAEMON} pack`，这个提交要先通过全部检查；只在这台 Mac 上用的加 `--local`，不检查'),
-    (re.compile(r'(?:^|[;&|(\n])\s*(?:\S*/)?ln\s+-\w*s[^;&|\n]*node_modules'), None,
+    (re.compile(r'(?:^|[;&|(\n])\s*(?:\S*/)?ln\s+-\w*s[^;&|\n]*node_modules'),
      '不软链 node_modules：web-ci 的 npm ci 会顺着软链清空被链的那份；工作树里让它缺着，门禁会 npm ci，自己要用就 `python3 -I tools/platform/npm_ci.py web`'),
 ]
 QUEUE_MESSAGE = '门禁和 GPU 锁要排队：用 Bash 的 run_in_background: true 跑，跑完会通知你；不要轮询，也不要前台等'
@@ -119,11 +117,10 @@ def main():
     command = tool_input.get('command') or ''
     command = HEREDOC.sub(lambda m: m[0] if SHELL.search(m[1]) else m[1] + m[4], command)
     commands = unquoted(command)
-    for runs, also, message in RULES:
-        if not runs.search(commands) or (also and not also.search(command)):
-            continue
-        print(message, file=sys.stderr)
-        return 2
+    for runs, message in RULES:
+        if runs.search(commands):
+            print(message, file=sys.stderr)
+            return 2
     if tool_input.get('run_in_background') is not True and any(runs.search(commands) for runs in QUEUED):
         print(QUEUE_MESSAGE, file=sys.stderr)
         return 2

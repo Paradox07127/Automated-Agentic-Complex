@@ -1,4 +1,4 @@
-// The desktop side of life.py: starts apps of its own, places their windows and reads them back. It posts no input.
+// The desktop side of life.py: starts apps of its own, places their windows and reads them back. The only input it posts is the mouse move of nudge.
 //   desk watch                              one line {"t", "ours"} per keyboard or mouse event, ours when the helper made it; the first line has "idle"
 //   desk launch <bundle> <file|-> [args]    a new instance of the app; {"pid"}
 //   desk windows <pid>                      {"windows": [{id, title, frame}]}

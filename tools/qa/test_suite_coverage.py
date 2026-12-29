@@ -10,19 +10,13 @@ import unittest
 REPO = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(REPO / 'tools/qa'))
 import gate
+from test_public_boundary import braces
 
 
 def checkout_files(root):
     listed = subprocess.check_output(['git', 'ls-files', '-z', '--cached', '--others', '--exclude-standard'],
                                      cwd=root, text=True, encoding='utf-8')
     return {name for name in listed.split('\0') if name and (root / name).is_file()}
-
-
-def braces(pattern):
-    match = re.search(r'\{([^{}]*)\}', pattern)
-    if not match:
-        return [pattern]
-    return [each for choice in match.group(1).split(',') for each in braces(pattern[:match.start()] + choice + pattern[match.end():])]
 
 
 def unplaced(tracked, suites, repo):

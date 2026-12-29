@@ -18,7 +18,6 @@ what a run adds there can be downloaded at once. An archive there is never repla
 version. --publish refuses an app that would find no version it can run there of a component of OFFERED, on any platform in the draft.
 """
 import argparse
-import hashlib
 import json
 import os
 from pathlib import Path
@@ -32,6 +31,7 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import build_components
 import component_index
+from source_fingerprint import digest
 # The update repository a packaged app checks (protocol/ids.json urls.update_repo).
 DEFAULT_REPO = 'https://github.com/Paradox07127/Automated-Agentic-Complex'
 # The release each app downloads its components from, below the repository; its tag is the last part (protocol/ids.json urls.downloads_path).
@@ -153,10 +153,6 @@ def archive_of(entry):
     return Path(entry).parent / component_index.archive_name(json.loads(Path(entry).read_bytes()))
 
 
-def sha256(path):
-    with open(path, 'rb') as file: return hashlib.file_digest(file, 'sha256').hexdigest()
-
-
 def not_listed(components, listed, there, held):
     """The entry files of components that listed, the downloads release's index, lacks or whose archive is not among there, its
     assets. An archive there that is not listed is a stopped run's; held(name) is the sha256 of the one there."""
@@ -174,7 +170,7 @@ def not_listed(components, listed, there, held):
     return new
 
 
-# What the app's pages offer to install: a pack's own downloads and the motion capture service, which build_mocap_component.py builds.
+# What the app's pages offer to install.
 OFFERED = (*build_components.DOWNLOADS, 'service.mocap', 'service.motion')
 
 
@@ -208,7 +204,7 @@ def publish(version, releases, repo=DEFAULT_REPO, vpk=None, run=subprocess.run, 
         if not Path(asset).is_file(): raise FileNotFoundError(f'{asset} is missing; nothing was uploaded')
     for entry in components:
         archive, doc = archive_of(entry), json.loads(Path(entry).read_bytes())
-        if (archive.stat().st_size, sha256(archive)) != (doc.get('archive_bytes', doc['bytes']), doc['sha256']):
+        if (archive.stat().st_size, digest(archive)) != (doc.get('archive_bytes', doc['bytes']), doc['sha256']):
             raise ValueError(f'{archive} is not the file {entry} describes; nothing was uploaded')
 
     def gh_run(command):
@@ -264,7 +260,7 @@ def publish(version, releases, repo=DEFAULT_REPO, vpk=None, run=subprocess.run, 
             before = listed = read_list(there, out, new_list)
             # A stopped run left only the backup.
             restore = bool(before) and there.get(component_index.INDEX, UNFINISHED[0]) in UNFINISHED
-            components = not_listed(components, listed, there, lambda name: sha256(download(DOWNLOADS_TAG, name, out)))
+            components = not_listed(components, listed, there, lambda name: digest(download(DOWNLOADS_TAG, name, out)))
             if components: listed = component_index.index(components, base_url, out, listed)
         if publish:
             published = uploaded | apps

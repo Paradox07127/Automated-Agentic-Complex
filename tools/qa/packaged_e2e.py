@@ -51,7 +51,7 @@ LINES = {
     'second_1': '你好，你是谁？一句话回答。',
     'hidden_1': '我把你先藏起来一会儿，你还在吗？一句话回答。',
 }
-# {what: (limit, unit)}, the user's performance budget: decision D01 of 2026-12-03.
+# {what: (limit, unit)}, the user's performance budget.
 BUDGET = {'cold_start': (3, 's'), 'first_text': (1.5, 's'), 'first_sound': (2, 's'), 'character_switch': (8, 's'),
           'idle_cpu': (30, '% of a core'), 'private_memory': (1, 'GB')}
 STARTS = 3

@@ -101,7 +101,7 @@ class Cache(unittest.TestCase):
         @contextlib.contextmanager
         def lock(repo, profile):
             edit()
-            yield 0.0
+            yield
 
         out = io.StringIO()
         with mock.patch.object(stub, 'checkout_lock', lock), mock.patch.dict(os.environ, AGENTD_PYTHON=sys.executable), \

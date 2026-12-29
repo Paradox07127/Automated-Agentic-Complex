@@ -437,7 +437,7 @@ class Harness:
     def keep_logs(self, texts):
         """The run's slices of the logs, where they would not otherwise come back; the dev console keeps its own."""
 
-    def journal(self, since, until=None):
+    def journal(self, since):
         path = self.state / 'activity.sqlite'
         with closing(sqlite3.connect(f'file:{path}?mode=ro', uri=True, timeout=5)) as db:
             rows = db.execute("SELECT t_wall, status, trace_id, event FROM trace_events WHERE kind = 'live.step' AND stored_at >= ? "
@@ -446,7 +446,7 @@ class Harness:
                                 'AND stored_at >= ? ORDER BY id', (since,)).fetchall()
         steps = [{'t': evidence.epoch(t), 'status': status, 'trace': trace, 'attrs': json.loads(event).get('attrs', {})}
                  for t, status, trace, event in rows]
-        steps = [s for s in steps if s['t'] is not None and (until is None or s['t'] <= until)]
+        steps = [s for s in steps if s['t'] is not None]
         audio = [evidence.epoch(t) for t, kind in speech if kind == 'playback.started']
         return evidence.turns(steps), [a for a in audio if a is not None]
 
@@ -525,7 +525,7 @@ class Harness:
         return enter
 
     def answer_card(self, approve):
-        """Presses the card's button that the user who typed the request would ."""
+        """Presses the card's confirm button when `approve`, else its cancel button."""
         card = wait(lambda: (lambda c: c if c['review'] else None)(self.bar.evaluate(self.CARD)), 3, 0.1)
         if not card:
             self.events.append(f'agentd 说有卡（{(self.live_state() or {}).get("phase")}），栏里 3 s 内没出现')

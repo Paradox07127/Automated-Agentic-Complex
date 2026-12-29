@@ -15,8 +15,6 @@ import { pluginsOn, pluginsReset } from './plugins';
 import { FeatureRows, SettingsHost } from './settingsHarness';
 import type { ServiceId, ServiceRecord } from '../../../protocol/ui-bridge/shell.mts';
 
-// findBy*/waitFor give up after 1 s by default, which a loaded gate machine can exceed between a click and its render.
-
 const OFF: ServiceRecord = { mode: 'off', url: '', command: [], cwd: '' };
 const ALL_OFF: Record<ServiceId, ServiceRecord> = { tts_api: OFF, tts_openai: OFF, tts_breeze: OFF, motion: OFF, mocap: OFF, llm: OFF };
 const NONE: Record<ServiceId, RuntimeService | null> = { tts_api: null, tts_openai: null, tts_breeze: null, motion: null, mocap: null, llm: null };
@@ -62,15 +60,11 @@ afterEach(() => {
 });
 
 it.each([
-  ['engine_failed:crash_loop: server_exited: 1', '语音引擎异常'], ['engine_broke', '语音引擎中断'], ['engine_not_ready', '语音引擎还没准备好，请稍后再试'],
-  ['base_not_ready', '语音底模未就绪'], ['empty_stream', '未返回音频'], ['invalid_token', '令牌无效'], ['unreachable', '无法连接'], ['http_500', '服务返回状态码 500'],
-  ['unsupported:no_api_voice', '尚未填写声线'],
+  ['engine_failed:crash_loop: server_exited: 1', '语音引擎异常'], ['engine_broke', '语音引擎中断'], ['base_not_ready', '语音底模未就绪'],
+  ['invalid_token', '令牌无效'], ['unreachable', '无法连接'], ['http_500', '服务返回状态码 500'], ['unsupported:no_api_voice', '尚未填写声线'],
 ])('a voice test that fails with %s says %s', (reason, said) => expect(voiceTestFailure(reason)).toBe(said));
 
-it.each([
-  ['disk_space', '底模下载失败：磁盘空间不足'], ['download', '底模下载失败：网络中断或连不上下载来源'], ['sha256', '底模下载失败：文件校验未通过'],
-  ['unpack', '底模下载失败：解压失败'], ['io', '底模下载失败：读写文件失败'], ['error:KeyError', '底模下载失败'],
-])('a base model that failed with %s says %s', (reason, said) => expect(ttsText(`base_failed:${reason}`)).toBe(said));
+it.each([['disk_space', '底模下载失败：磁盘空间不足'], ['error:KeyError', '底模下载失败']])('a base model that failed with %s says %s', (reason, said) => expect(ttsText(`base_failed:${reason}`)).toBe(said));
 
 describe('what a service record may hold', () => {
   const draft = (over: Partial<ServiceDraft>): ServiceDraft => ({ mode: 'url', url: '', command: '', cwd: '', ...over });

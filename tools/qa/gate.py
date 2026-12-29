@@ -88,7 +88,6 @@ class SuiteResult:
     seconds: float = 0.0
     log: object = None
     cached: object = None
-    build_wait_s: float = 0.0
     # {module: its unittest summary} of the modules that passed, on a whole run of a suite with modules.
     modules: object = None
 
@@ -462,22 +461,20 @@ def alone(suite):
 @contextlib.contextmanager
 def private_build(suite, ctx):
     if os.name == 'nt' or not (suite.get('cwd', '').startswith(PRIVATE_CWD) or suite.get('build_inputs')):
-        yield 0.0
+        yield
         return
     repo = Path(ctx['repo'])
-    with fifo_lock.held(PRIVATE_BUILD, f'gate {suite["id"]} {repo}', cache_dir(repo).parent) as waited:
-        yield round(waited, 1)
+    with fifo_lock.held(PRIVATE_BUILD, f'gate {suite["id"]} {repo}', cache_dir(repo).parent):
+        yield
 
 
 def run_suite(suite, ctx, passed=None):
     # The probe runs on a copy of the build, so that other worktrees can rebuild meanwhile.
     if not (inputs := suite.get('build_inputs')):
-        with private_build(suite, ctx) as waited:
-            result = run_one(suite, ctx, passed or {})
-            result.build_wait_s = waited
-            return result
+        with private_build(suite, ctx):
+            return run_one(suite, ctx, passed or {})
     with tempfile.TemporaryDirectory(dir=ctx['logs']) as root:
-        with private_build(suite, ctx) as waited:
+        with private_build(suite, ctx):
             try:
                 for name in inputs:
                     target = Path(root, name)
@@ -487,9 +484,9 @@ def run_suite(suite, ctx, passed=None):
                 log = f'{suite["id"]}.log'
                 message = f'{suite["id"]}: failed to stage build inputs: {error}'
                 Path(ctx['logs'], log).write_text(message + '\n', encoding='utf-8')
-                return SuiteResult(suite['id'], [message], 'FAIL', 1, log=log, build_wait_s=waited)
+                return SuiteResult(suite['id'], [message], 'FAIL', 1, log=log)
         probe = dict(suite, run=[*suite['run'], root])
-        return dataclasses.replace(run_one(probe, ctx, {}), build_wait_s=waited)
+        return run_one(probe, ctx, {})
 
 
 def c_headers(package):
@@ -723,7 +720,7 @@ def module_seconds(repo, sid):
 
 @contextlib.contextmanager
 def checkout_lock(repo, profile):
-    """Holds repo's own lock, then a gate slot, or for a win- profile the Windows host; yields the seconds it queued."""
+    """Holds repo's own lock, then a gate slot, or for a win- profile the Windows host."""
     root = main_checkout(repo)
     directory = root / '.local/cache'
     label = f'gate {profile} {repo.relative_to(root) if repo.is_relative_to(root) else repo}'
@@ -739,12 +736,12 @@ def checkout_lock(repo, profile):
                       flush=True)
         return told_once
     slots = 'runner-win' if profile.startswith('win-') else 'gate'
-    with fifo_lock.held(own, label, directory, tell(own)) as mine, \
-            fifo_lock.held(slots, label, directory, tell(slots)) as queued:
+    with fifo_lock.held(own, label, directory, tell(own)), \
+            fifo_lock.held(slots, label, directory, tell(slots)):
         if slots == 'runner-win':
             # HOST_RUNNER, run by the suites, takes that lock unless its caller holds it.
             os.environ[fifo_lock.variable(slots)] = '1'
-        yield mine + queued
+        yield
 
 
 def blobs(repo, entries, known=None, digests=None):
@@ -890,7 +887,6 @@ def store_results(results, keys, folder, origin, store):
 
 
 def main(argv=None):
-    clock = time.monotonic()
     on_stop(stopped)
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument('--profile')
@@ -904,7 +900,7 @@ def main(argv=None):
         parser.error('--only and --changed exclude each other')
     repo = args.checkout.resolve()
     # The plan and the cache keys read the sources the run tests, so they wait for the lock with it.
-    with checkout_lock(repo, args.profile) as queued:
+    with checkout_lock(repo, args.profile):
         doc = load_suites()
         if args.profile not in profiles(doc):
             parser.error(f'--profile must be one of {", ".join(profiles(doc))}')
@@ -945,7 +941,7 @@ def main(argv=None):
         agentd_python = os.environ.get('AGENTD_PYTHON') or (sys.executable if os.name == 'nt' else subprocess.run(
             ['bash', str(RUNNER_ROOT / 'tools/platform/agentd-python.sh')], capture_output=True, text=True,
             encoding='utf-8', errors='replace', check=True).stdout.strip())
-        ctx = dict(repo=str(repo), logs=str(logs), agentd_python=agentd_python, name=repo.name, fresh='1' if args.no_cache else '')
+        ctx = dict(repo=str(repo), logs=str(logs), agentd_python=agentd_python, fresh='1' if args.no_cache else '')
         tools = toolchain()
         initial_inputs, digests = {}, {}
         keys = cache_keys(doc, suites, repo, ctx, tools, inputs=initial_inputs, index=clean_index(repo), digests=digests)
@@ -955,15 +951,11 @@ def main(argv=None):
         if hits:
             head.append(f'CACHE: {len(hits)} of {len(suites)} suites reused')
         head += [f'CACHE: {len(names)} modules of {sid} passed before on the same inputs' for sid, names in kept.items()]
-        # This machine's load, one minute's average; Windows has none.
-        load = lambda: round(os.getloadavg()[0], 1) if hasattr(os, 'getloadavg') else None
-        load_start = load()
         started = datetime.datetime.now(datetime.timezone.utc)
         files, f0 = source_fingerprint.compute(repo, digests=digests)
         guard = release.source_state(repo)
         changed = set(git(repo, 'diff', '--name-only', 'HEAD').splitlines()) | set(
             git(repo, 'ls-files', '--others', '--exclude-standard').splitlines())
-        setup_s = round(time.monotonic() - clock - queued, 1)
         origin = dict(checkout=str(repo), started_at=utc(started), head=guard['head'], profile=args.profile)
         ended = []
 
@@ -977,7 +969,6 @@ def main(argv=None):
         on_stop(stopped_keeping)
         found, unmet = run_suites(suites, ctx, hits, ended.append, kept)
         on_stop(stopped)
-        ended = time.monotonic()
         results = [found[suite['id']] for suite in suites if suite['id'] in found]
         skipped += [dict(id=sid, reason=f'after failed {need}') for sid, need in unmet.items()]
         passed = all(result.status == 'PASS' for result in results)
@@ -1020,9 +1011,7 @@ def main(argv=None):
             host=dict(tools, macos=platform.mac_ver()[0]),
             logs_kept=keep or not passed, suites=[dataclasses.asdict(dataclasses.replace(r, modules=None)) for r in results],
             skipped_suites=skipped, selection=selection,
-            cache=dict(enabled=not args.no_cache, reused=[r.id for r in results if r.cached]),
-            timing=dict(queue_s=round(queued, 1), setup_s=setup_s, teardown_s=round(time.monotonic() - ended, 1),
-                        load_start=load_start, load_end=load()))
+            cache=dict(enabled=not args.no_cache, reused=[r.id for r in results if r.cached]))
         stored = gate_receipt.write(receipt, logs if keep else None, gate_receipt.store_dir(repo))
         if not keep and passed:
             shutil.rmtree(logs)

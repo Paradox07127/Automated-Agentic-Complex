@@ -121,7 +121,7 @@ for (const lang of ['zh-Hans', 'en', 'ja'])
       await open(page, hash, lang);
       const { tab, plate, title } = await page.evaluate(() => {
         const box = (s: string) => document.querySelector(`nav ${s}`)!.getBoundingClientRect().toJSON() as DOMRect;
-        return { tab: box('[data-slot="tabs"] :is([role="tab"][aria-selected="true"], [data-tab][data-on])'), plate: box('[data-slot="tabs"]'), title: box('[data-stub="Menu"]') };
+        return { tab: box('[data-slot="tabs"] [role="tab"][aria-selected="true"]'), plate: box('[data-slot="tabs"]'), title: box('[data-stub="Menu"]') };
       });
       expect(tab.left, hash).toBeGreaterThanOrEqual(plate.left);
       expect(tab.right, hash).toBeLessThanOrEqual(plate.right);

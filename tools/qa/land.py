@@ -493,15 +493,6 @@ def main(argv=None):
               f'commit them with `git add -f` or delete them:\n' + ''.join(f'{name}\n' for name in missed),
               end='', file=sys.stderr)
         return 4
-    own = worktree / 'private'
-    # A worktree from before main held the private sources has a link or a clone there, which the rebase would stop at.
-    if own.is_symlink():
-        own.unlink()
-    elif (own / '.git').exists():
-        print(f'LAND REFUSED: {own} is a repository of its own, but main holds its files now. Take its commits over: move it out of '
-              f'the worktree, `git -C {worktree} rebase main`, then `git -C <where it is now> format-patch --stdout <its old main>.. | '
-              f'git -C {worktree} am --3way --directory=private`', file=sys.stderr)
-        return 4
     # A rebase would replay the solved conflicts of a branch that merged main; its merges are refused below instead.
     holds = git(worktree, 'merge-base', '--is-ancestor', 'main', 'HEAD').returncode == 0
     rebase = None if holds else through(worktree, main_checkout, 'rebase', 'main')

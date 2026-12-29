@@ -95,9 +95,8 @@ def report(repo, show_all=False):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--all", action="store_true", help="also count the main checkout's dirty files")
-    ap.add_argument("--repo", default=None, help="a checkout of the repo (default: cwd)")
     a = ap.parse_args()
-    start = a.repo or os.getcwd()
+    start = os.getcwd()
     common = git(start, "rev-parse", "--path-format=absolute", "--git-common-dir")
     repo = os.path.dirname(common) if common else start
     print(report(repo, a.all))

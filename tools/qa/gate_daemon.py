@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """The one gate runner: the nightly full check, the GPU and Windows checks, and packaging, each in a checkout of its own.
 
-Usage: gate_daemon.py ensure | serve | night | status [--json] | link <worktree> | pack [--commit SHA] [--profile FILE] [--local] [--beta]
+Usage: gate_daemon.py ensure | serve | night | status | link <worktree> | pack [--commit SHA] [--profile FILE] [--local] [--beta]
 ensure  starts serve in the background, from the runner checkout, and prints the tiers that are red; land.py runs it after
         each landing.
 serve   polls every POLL_S; a FAIL reruns once:
@@ -777,24 +777,17 @@ def ensure(daemon):
     return 0
 
 
-def status(daemon, as_json):
+def status(daemon):
     st = daemon.load()
     pid = daemon.running_pid()
-    running = pid is not None
     main, green = rev(daemon.root, MAIN), rev(daemon.root, GREEN)
     ahead = int(git(daemon.root, 'rev-list', '--count', f'{green}..{main}')) if green and main else None
     flaky = read_jsonl(daemon.state / 'flaky.jsonl')
     # A run whose process was stopped is over.
     lives = lambda run: bool(run) and fifo_lock.alive(run.get('pid', os.getpid()))
-    doc = dict(running=running, pid=pid, **{k: st[k] if lives(st.get(k)) else None for k in ('current', 'current_win')},
-               main=main, green=green, ahead=ahead, **{tier: st.get(tier) for tier in TIERS}, flaky=flaky[-5:],
-               green_mac=rev(daemon.root, GREEN_MAC), green_win=rev(daemon.root, GREEN_WIN), locks={name: fifo_lock.queue(name, daemon.locks) for name in LOCKS})
-    if as_json:
-        print(json.dumps(doc, indent=1))
-        return 0
-    print(f'daemon: {"running, pid " + str(pid) if running else "not running (start: gate_daemon.py ensure)"}')
-    for current in (doc['current'], doc['current_win']):
-        if current:
+    print(f'daemon: {"running, pid " + str(pid) if pid is not None else "not running (start: gate_daemon.py ensure)"}')
+    for current in (st.get('current'), st.get('current_win')):
+        if lives(current):
             print(f'checking: {current["sha"][:12]} ({current["kind"]}) since {current["started_at"]}')
     print(f'main:  {main}')
     print(f'green: {green or "none"}' + (f' (main is {ahead} ahead)' if ahead is not None else ''))
@@ -811,11 +804,12 @@ def status(daemon, as_json):
             counts[record['suite'], test] = count + 1, max(last, record['at'])
     for (suite, test), (count, last) in sorted(counts.items(), key=lambda item: item[1], reverse=True)[:5]:
         print(f'flaky: {suite}{"" if test == suite else " " + test} ×{count} (last {last[:10]})')
-    if doc['green_mac']:
-        print(f'green-mac: {doc["green_mac"]}')
-    if doc['green_win']:
-        print(f'green-win: {doc["green_win"]}')
-    for name, tickets in doc['locks'].items():
+    if green_mac := rev(daemon.root, GREEN_MAC):
+        print(f'green-mac: {green_mac}')
+    if green_win := rev(daemon.root, GREEN_WIN):
+        print(f'green-win: {green_win}')
+    for name in LOCKS:
+        tickets = fifo_lock.queue(name, daemon.locks)
         named = lambda t: f'{t["label"]} since {t["since"]} (pid {t["pid"]}{", first" if t.get("first") else ""})'
         holds = ', '.join(named(t) for t in tickets if t['holding'])
         waits = ', '.join(named(t) for t in tickets if not t['holding'])
@@ -902,7 +896,7 @@ def main(argv=None):
     sub.add_parser('night')
     sub.add_parser('win').add_argument('sha')
     sub.add_parser('link').add_argument('checkout', type=Path)
-    sub.add_parser('status').add_argument('--json', action='store_true')
+    sub.add_parser('status')
     packed = sub.add_parser('pack')
     packed.add_argument('--commit', default=MAIN, help='a commit of main; without it, main as it is now')
     packed.add_argument('--profile', type=Path)
@@ -936,7 +930,7 @@ def main(argv=None):
     if args.command == 'win':
         return 0 if daemon.win_check(args.sha) else 1
     if args.command == 'status':
-        return status(daemon, args.json)
+        return status(daemon)
     return pack(daemon, args.profile, args.local, args.beta, args.commit)
 
 

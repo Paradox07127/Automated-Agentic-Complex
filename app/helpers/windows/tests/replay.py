@@ -41,7 +41,7 @@ BAD_CODES = {'bad-before-hello.ndjson': 'not_ready', 'bad-unknown-op.ndjson': 'u
              'bad-missing-param.ndjson': 'bad_request', 'bad-one-of.ndjson': 'bad_request'}
 # The ok-* fixtures' requests that Windows refuses, by file and id; their snapshot ids are of no live snapshot.
 REFUSED = {('ok-capture-ocr', 3): 'window_gone', ('ok-control', 4): 'conn_gone', ('ok-control', 5): 'stale_snapshot',
-           ('ok-control', 6): 'stale_snapshot', ('ok-control', 8): 'stale_snapshot', ('ok-control', 9): 'stale_snapshot',
+           ('ok-control', 6): 'stale_snapshot', ('ok-control', 9): 'stale_snapshot',
            ('ok-control', 10): 'element_required', ('ok-control', 11): 'conn_gone', ('ok-control', 12): 'action_refused',
            ('ok-control', 13): 'stale_snapshot', ('ok-voice', 5): 'bad_hotkey', ('ok-voice', 11): 'not_recording', ('ok-windows-helper', 7): 'stale_snapshot',
            ('ok-windows-helper', 9): 'bad_hotkey', ('ok-windows', 7): 'window_gone'}

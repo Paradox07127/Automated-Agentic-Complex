@@ -21,10 +21,8 @@ const MINE: Clip = { id: 'user-0000aaaa', name: 'take', text: '夜深了，慢�
 let clips: Clip[];
 let tuning: WireBreezeTuning;
 let calls: Array<[string, string, unknown]>;
-/** What POST …/voice/references answers next. */
-let addReply: MockResponse | Promise<MockResponse>;
 /** The clip reads, held until the test lets each go. */
-let held: Array<{ id: string; go: () => void; fail: () => void }>;
+let held: Array<{ id: string; go: () => void }>;
 /** AudioContexts made. */
 let made: number;
 
@@ -46,7 +44,6 @@ function routes(): MockRoute[] {
           held.push({
             id: query.get('id') ?? '',
             go: () => r({ status: 200, body: { sample_rate: 24000, pcm_base64: 'AAAAAA==' } }),
-            fail: () => r({ status: 404, body: { error: 'no_reference' } }),
           }),
         ),
     },
@@ -61,8 +58,7 @@ function routes(): MockRoute[] {
     {
       method: 'GET',
       path: '/characters/:character_id/voice/references',
-      handler: ({ path }) => {
-        log('GET', path, null);
+      handler: () => {
         const current = clips.find((c) => c.id === tuning.reference_id) ?? clips[0];
         return { status: 200, body: { references: clips.map((c) => ({ ...c, default: c === clips[0], current: c === current })) } };
       },
@@ -70,7 +66,7 @@ function routes(): MockRoute[] {
     {
       method: 'POST',
       path: '/characters/:character_id/voice/references',
-      handler: ({ path, body }) => (log('POST', path, body), addReply),
+      handler: ({ path, body }) => (log('POST', path, body), { status: 201, body: {} }),
     },
     {
       method: 'DELETE',
@@ -82,7 +78,7 @@ function routes(): MockRoute[] {
         return { status: 200, body: { tuning } };
       },
     },
-    { method: 'GET', path: '/characters/:character_id/voice/breeze', handler: ({ path }) => (log('GET', path, null), { status: 200, body: { tuning, defaults: BREEZE_DEFAULTS } }) },
+    { method: 'GET', path: '/characters/:character_id/voice/breeze', handler: () => ({ status: 200, body: { tuning, defaults: BREEZE_DEFAULTS } }) },
     {
       method: 'PUT',
       path: '/characters/:character_id/voice/breeze',
@@ -95,11 +91,11 @@ function routes(): MockRoute[] {
   ];
 }
 
-function draw(language: string | null = 'zh') {
+function draw() {
   window.agenticComplex = createFakeBridge({ surface: 'main', still: true, routes: routes() });
   render(
     <QueryClientProvider client={createQueryClient()}>
-      <BreezeVoice characterId="si" language={language} toast={() => {}} />
+      <BreezeVoice characterId="si" language="zh" toast={() => {}} />
     </QueryClientProvider>,
   );
 }
@@ -119,7 +115,6 @@ beforeEach(() => {
   clips = [...PACKAGE];
   tuning = EMPTY;
   calls = [];
-  addReply = { status: 201, body: {} };
   held = [];
   made = 0;
   vi.stubGlobal('AudioContext', CountedAudio);
@@ -293,11 +288,11 @@ describe('BreezeVoice parameters', () => {
 
 describe('VoicePane mounting BreezeVoice', () => {
   const UNSET: WireVoiceTuning = { reference_id: null, temperature: null, top_k: null, sample_steps: null, cfg_rate: null, loudness_db: null };
-  const open = (provider: string, language: string | null = 'zh', client = createQueryClient()) => {
+  const open = (provider: string) => {
     const voice: MockRoute = {
       method: 'GET',
       path: '/characters/:character_id/voice',
-      handler: () => ({ status: 200, body: { tuning: UNSET, language, service: { profiles: [], reason: null }, gsv_api: null, openai_speech: null } }),
+      handler: () => ({ status: 200, body: { tuning: UNSET, language: 'zh', service: { profiles: [], reason: null }, gsv_api: null, openai_speech: null } }),
     };
     window.agenticComplex = createFakeBridge({ surface: 'main', still: true, routes: [...routes(), voice] });
     const settings = window.agenticComplex.settings;
@@ -307,7 +302,7 @@ describe('VoicePane mounting BreezeVoice', () => {
       return { ...r, saved: { ...r.saved, voiceProvider: provider } };
     });
     return render(
-      <QueryClientProvider client={client}>
+      <QueryClientProvider client={createQueryClient()}>
         <VoicePane character="si" toast={() => {}} tab="cfg" />
       </QueryClientProvider>,
     );

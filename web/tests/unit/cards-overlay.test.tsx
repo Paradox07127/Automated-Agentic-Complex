@@ -145,19 +145,10 @@ describe('CardsRoot', () => {
   });
 
   it('tells every report before the summary that ends the round goes', async () => {
-    vi.useFakeTimers();
-    try {
-      const bridge = createFakeBridge({ surface: 'stack', still: true });
-      vi.stubGlobal('fetch', async () => new Response(null, { status: 404 }));
-      const events = [1, 2, 3, 4, 5].map((n) => ({ type: 'relic' as const, side: 'user' as const, relic: `R${n}`, effects: [{ type: 'gold', value: n }] }));
-      vi.spyOn(bridge.agentd, 'request').mockResolvedValue({ status: 200, body: { game: game({ phase: 'round_over', legal_actions: [], settle_left_s: 8.5, events: events as WireGame['events'] }) } } as never);
-      window.agenticComplex = bridge;
-      render(<CardsRoot />);
-      for (let ms = 0; ms < 8000; ms += 100) await act(() => vi.advanceTimersByTimeAsync(100));
-      expect(screen.getByRole('status', { name: '巫术祝福效果触发' }).textContent).toContain('+5');
-    } finally {
-      vi.useRealTimers();
-    }
+    const events = [1, 2, 3, 4, 5].map((n) => ({ type: 'relic', side: 'user', relic: `R${n}`, effects: [{ type: 'gold', value: n }] })) as WireGame['events'];
+    await mount(game({ phase: 'round_over', legal_actions: [], settle_left_s: 8.5, events }));
+    for (let ms = 0; ms < 8000; ms += 100) await later(100);
+    expect(screen.getByRole('status', { name: '巫术祝福效果触发' }).textContent).toContain('+5');
   });
 
   it("opens a side's deck from the count on it, and drags a selection across the hand", async () => {

@@ -1,9 +1,10 @@
-// desk.swift on Windows: places the run's windows and reads them back. It posts no input. Boxes are in 96-DPI pixels.
+// desk.swift on Windows: places the run's windows and reads them back. The only input it posts is the mouse move of nudge. Boxes are in 96-DPI pixels.
 //   desk watch                              one line {"t", "ours"} per keyboard or mouse event, ours when the helper made it; the first line has "idle"
 //   desk windows <pid>                      {"windows": [{id, title, frame}]}
 //   desk place <pid> <window> <x> <y> <w> <h>   moves, sizes and brings the window to the front
 //   desk close <pid> <window>               asks it to close
 //   desk read <pid> <window>                {"title", "texts"}: every control's name, and its value after it
+//   desk nudge                              moves the mouse as slightly as a hand may
 //   desk front                              {"pid", "bundle", "window", "title"} of the front window; window 0 for the desktop and the taskbar
 //   desk apps                               {"apps": {pid: executable}} of the processes with a window
 // C# 5, as Windows PowerShell's Add-Type compiles it.
