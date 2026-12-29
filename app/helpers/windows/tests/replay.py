@@ -480,9 +480,15 @@ def fixtures(checks, scratch, desktop):
                         params['pid'] = os.getpid()
                     for name, value in (('pids', [helper.proc.pid]), ('app_id', 'c12-replay-absent.exe'),
                                         ('point', centre(window.hwnd)), ('window_bounds', rect(window.hwnd)),
+                                        ('own_pids', [helper.proc.pid]),
                                         ('endpoint', rf'\\.\pipe\c12-replay-{helper.proc.pid}')):
                         if name in params:
                             params[name] = value
+                    if 'step' in params:  # its points in the window too
+                        step, at = params['step'], centre(window.hwnd)
+                        step.update({name: at[name] for name in ('x', 'y') if name in step})
+                        if 'points' in step:
+                            step['points'] = [[at['x'] + 9 * n, at['y']] for n in range(len(step['points']))]
                     if params.get('combo') == 'control+option+space':
                         params['combo'] = 'control+option+shift+f10'  # which no program here holds
                     got = helper.request(request) or {}
@@ -937,7 +943,11 @@ def direct(checks, scratch, desktop):
             window.focus('edit')
             middle, edge = centre(window.controls['button']), rect(window.controls['button'])
 
-            def step(own=(), **step):
+            def step(own=(), cover=None, **step):
+                there = user.GetAncestor(wintypes.HWND(user.WindowFromPoint(wintypes.POINT(step['x'], step['y']))), 2) if 'x' in step \
+                    else user.GetForegroundWindow()
+                if there not in (window.hwnd, cover):
+                    raise RuntimeError(f'another window would take the {step["kind"]}')  # the input is real
                 started = time.time()
                 got = helper.ask('control.input', step=step, own_pids=list(own))
                 print(f'note: control.input {step["kind"]} {(got.get("at", started) - started) * 1000:.0f} ms to the last event, '
@@ -948,6 +958,7 @@ def direct(checks, scratch, desktop):
             checks.expect(got.get('snapped') == {**middle, 'role': 'AXButton', 'label': 'Press'} and soon(lambda: window.clicks) == 1,
                           'a click near a button\'s edge presses its middle', f'{got}, {window.clicks}')
             window.focus('edit')
+            user.SendMessageW(window.controls['edit'], 0x00B1, 0, 0)  # EM_SETSEL: only the key selects the text
             step(kind='key', key='a', modifiers=['ctrl'])
             step(kind='text', text='\u4e70\u725b\u5976 milk')
             checks.expect(soon(lambda: window.text('edit') == '\u4e70\u725b\u5976 milk'), 'text arrives as written', ascii(window.text('edit')))
@@ -958,9 +969,9 @@ def direct(checks, scratch, desktop):
             with other_app() as cover:
                 style, own = user.GetWindowLongW(wintypes.HWND(cover), -20), [pid_of(cover)]
                 there = user.GetAncestor(wintypes.HWND(user.WindowFromPoint(wintypes.POINT(middle['x'], middle['y']))), 2)
-                step(kind='click', **middle)
+                step(cover=cover, kind='click', **middle)
                 over = window.clicks
-                got = step(own, kind='click', **middle)
+                got = step(own, cover, kind='click', **middle)
                 checks.expect(over == 1 and soon(lambda: window.clicks == 2) and user.GetWindowLongW(wintypes.HWND(cover), -20) == style,
                               'a click goes past a window of own_pids to the one beneath, and only past those', f'{got}, {pressed} before, {over}, {window.clicks}, the window there is the other app\'s: {there == cover}')
     finally:

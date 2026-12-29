@@ -238,6 +238,7 @@ struct Info {
     bool has_bounds = false;  // a non-empty bounding rectangle
     bool password = false;    // IsPassword
     bool secure = false;      // by secure(), or one of its reads failed: no read of a value, label or selection
+    bool unread = false;      // secure only by the failed read
     bool offscreen = false, modal = false, editable_value = false;
     DWORD pid = 0;
     std::wstring name, help, class_name;
@@ -313,7 +314,9 @@ inline Info info(IUIAutomationElement* element) {
     i.modal = cached_bool(element, UIA_WindowIsModalPropertyId) == true;
     const bool page = fixed && (framework == kPageFrameworks[0] || framework == kPageFrameworks[1]);
     // A property secure() reads that did not come back counts as sensitive.
-    i.secure = !all_read || secure(i.password, typed_in(i.type, page), i.class_name, i.name, i.help);
+    const bool named = secure(i.password, typed_in(i.type, page), i.class_name, i.name, i.help);
+    i.secure = !all_read || named;
+    i.unread = !all_read && !named;
     // A contenteditable without a role is a Chromium Group whose text, not a value, takes the typing.
     if (!i.secure && secure(false, true, L"", i.name, i.help)) {
         BOOL focusable = TRUE;

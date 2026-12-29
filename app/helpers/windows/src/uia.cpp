@@ -400,7 +400,10 @@ bool inside_password(IUIAutomation* automation, IUIAutomationElement* element) {
 static bool under_secure(IUIAutomation* automation, IUIAutomationElement* element) {
     Patience brief(automation, kAncestorMs);
     Reads own;
-    return walk_up(automation, element, [](const Node& node) { return info(node.Get()).secure; }, own, false);
+    return walk_up(automation, element, [](const Node& node) {
+        const Info i = info(node.Get());
+        return i.secure && !i.unread;
+    }, own, false);
 }
 
 bool page_clear(IUIAutomation* automation, IUIAutomationElement* element, const Info& info, Reads& reads) {
@@ -623,7 +626,7 @@ Focus read_focus(DWORD front, bool guard, bool roles) {
             // A picture shows what an inner text field of a password control holds.
             const bool blocked = i.password || guard && inside_password(automation, element.Get());
             if (!reads.timed_out) found->blocked = blocked;
-            if (blocked || i.secure) found->clear = false;
+            if (blocked || (i.secure && !i.unread)) found->clear = false;
             else if (guard && !secure_or_under(automation, element.Get(), i, reads)) found->clear = reads.timed_out ? std::nullopt : std::optional(true);
             else if (guard && under_secure(automation, element.Get())) found->clear = false;
         }

@@ -10,6 +10,7 @@
 #include <algorithm>
 #include <atomic>
 #include <charconv>
+#include <cctype>
 #include <chrono>
 #include <cmath>
 #include <cstdint>
@@ -559,10 +560,10 @@ INPUT mouse_input(DWORD flags, LONG dx = 0, LONG dy = 0, DWORD data = 0) {
     return in;
 }
 
-// WHEEL_DELTA a notch; page scrolling or none counts as Windows' default of 3 lines.
-LONG wheel_turn(int64_t pixels) {
+// WHEEL_DELTA a notch; page scrolling or none counts as Windows' default of 3 lines, or characters with SPI_GETWHEELSCROLLCHARS.
+LONG wheel_turn(int64_t pixels, UINT setting = SPI_GETWHEELSCROLLLINES) {
     UINT lines = 0;
-    if (!SystemParametersInfoW(SPI_GETWHEELSCROLLLINES, 0, &lines, 0) || lines == 0 || lines == WHEEL_PAGESCROLL) lines = 3;
+    if (!SystemParametersInfoW(setting, 0, &lines, 0) || lines == 0 || lines == WHEEL_PAGESCROLL) lines = 3;
     return static_cast<LONG>(std::lround(static_cast<double>(pixels) * WHEEL_DELTA / (lines * kLinePixels)));
 }
 
@@ -681,17 +682,44 @@ INPUT key_input(WORD vk, WORD scan, DWORD flags) {
     return in;
 }
 
+HKL front_layout() { return GetKeyboardLayout(GetWindowThreadProcessId(GetForegroundWindow(), nullptr)); }
+
+INPUT key_event(KeyCode code, bool up) {
+    return key_input(code.vk, static_cast<WORD>(MapVirtualKeyExW(code.vk, MAPVK_VK_TO_VSC, front_layout())),
+                     (code.extended ? KEYEVENTF_EXTENDEDKEY : 0) | (up ? KEYEVENTF_KEYUP : 0));
+}
+
+struct Stroke {
+    KeyCode code;
+    std::vector<std::string> modifiers;
+};
+
+// A sign's key, and the modifiers it takes, are those of the layout in front. A shortcut whose sign takes a modifier there keeps
+// the American key, which is how programs name it.
+Stroke stroke_of(const std::string& key, const std::vector<std::string>& modifiers) {
+    Stroke stroke{key_codes().at(key), modifiers};
+    if (key.size() != 1 || std::isalnum(static_cast<unsigned char>(key[0]))) return stroke;
+    const SHORT typed = VkKeyScanExW(static_cast<wchar_t>(key[0]), front_layout());
+    const int level = HIBYTE(typed);  // 1 Shift, 2 Ctrl, 4 Alt; 255 when the layout lacks the sign
+    const bool shortcut = among(modifiers, "ctrl") || among(modifiers, "alt") || among(modifiers, "cmd");
+    if (level > 7 || (level && shortcut)) return stroke;
+    stroke.code = {LOBYTE(typed), false};
+    static const std::pair<int, const char*> kLevels[] = {{1, "shift"}, {2, "ctrl"}, {4, "alt"}};
+    for (const auto& [bit, name] : kLevels) {
+        if ((level & bit) && !among(modifiers, name)) stroke.modifiers.push_back(name);
+    }
+    return stroke;
+}
+
 std::vector<INPUT> key_records(const std::string& key, const std::vector<std::string>& modifiers) {
+    const Stroke stroke = stroke_of(key, modifiers);
     std::vector<INPUT> records;
-    auto record = [&](const std::string& name, bool up) {
-        KeyCode code = key_codes().at(name);
-        records.push_back(key_input(code.vk, static_cast<WORD>(MapVirtualKeyW(code.vk, MAPVK_VK_TO_VSC)),
-                                    (code.extended ? KEYEVENTF_EXTENDEDKEY : 0) | (up ? KEYEVENTF_KEYUP : 0)));
-    };
-    for (const std::string& name : modifiers) record(name, false);
-    record(key, false);
-    record(key, true);
-    for (auto name = modifiers.rbegin(); name != modifiers.rend(); ++name) record(*name, true);
+    for (const std::string& name : stroke.modifiers) records.push_back(key_event(key_codes().at(name), false));
+    records.push_back(key_event(stroke.code, false));
+    records.push_back(key_event(stroke.code, true));
+    for (auto name = stroke.modifiers.rbegin(); name != stroke.modifiers.rend(); ++name) {
+        records.push_back(key_event(key_codes().at(*name), true));
+    }
     return records;
 }
 
@@ -711,15 +739,14 @@ std::vector<std::vector<INPUT>> text_units(const std::wstring& text) {
     return units;
 }
 
-HKL front_layout() { return GetKeyboardLayout(GetWindowThreadProcessId(GetForegroundWindow(), nullptr)); }
-
 // The replay's switch: send_input writes each record to stderr instead.
 bool recording() { return GetEnvironmentVariableW(L"AC_HELPER_INPUT_RECORD", nullptr, 0) != 0; }
 
 // Whose hot key's owner would get the combo instead of the window in front; nullptr when nobody holds it.
 const char* own_shortcut(const std::string& key, const std::vector<std::string>& modifiers) {
-    const WORD vk = key_codes().at(key).vk;
-    auto has = [&](const char* name) { return among(modifiers, name); };
+    const Stroke stroke = stroke_of(key, modifiers);
+    const WORD vk = stroke.code.vk;
+    auto has = [&](const char* name) { return among(stroke.modifiers, name); };
     if (ptt_is(vk, has("ctrl"), has("alt"), has("shift"))) return "the push-to-talk combo";
     // Alone only F1 to F11: the check takes the key for a moment, and F12 is Windows' own for debuggers.
     if (modifiers.empty() && !(vk >= VK_F1 && vk <= VK_F11)) return nullptr;
@@ -1247,8 +1274,9 @@ public:
         }
         std::vector<std::string> held;
         if (!step.points.empty()) post(move_to(step.points[0], desk_), kHoverMs);
-        for (const std::string& name : step.modifiers) {
-            if (!post(key(name, false))) break;
+        const Stroke stroke = step.kind == "key" ? stroke_of(step.key, step.modifiers) : Stroke{{}, step.modifiers};
+        for (const std::string& name : stroke.modifiers) {
+            if (!post(key_event(key_codes().at(name), false))) break;
             held.push_back(name);
         }
         if (step.kind == "click") click(step);
@@ -1256,20 +1284,14 @@ public:
         else if (step.kind == "scroll") scroll(step);
         else if (step.kind == "key") {
             for (int64_t k = 0; k < step.count; ++k) {
-                std::vector<INPUT> stroke = {key(step.key, false), key(step.key, true)};
-                if (!post(stroke)) break;
+                std::vector<INPUT> press = {key_event(stroke.code, false), key_event(stroke.code, true)};
+                if (!post(press)) break;
             }
         }
-        for (; !held.empty(); held.pop_back()) send(key(held.back(), true));
+        for (; !held.empty(); held.pop_back()) send(key_event(key_codes().at(held.back()), true));
     }
 
 private:
-    static INPUT key(const std::string& name, bool up) {
-        const KeyCode code = key_codes().at(name);
-        return key_input(code.vk, static_cast<WORD>(MapVirtualKeyW(code.vk, MAPVK_VK_TO_VSC)),
-                         (code.extended ? KEYEVENTF_EXTENDEDKEY : 0) | (up ? KEYEVENTF_KEYUP : 0));
-    }
-
     // Without the cancel check: for what lets go.
     void send(std::vector<INPUT>& records, DWORD rest = 0) {
         if (send_input(records, 0) != records.size()) refused_ = true;
@@ -1317,7 +1339,7 @@ private:
     void scroll(const win32::InputStep& step) {
         if (step.dy) post(mouse_input(MOUSEEVENTF_WHEEL, 0, 0, static_cast<DWORD>(wheel_turn(step.dy))));
         // Windows' horizontal wheel turns to the right above 0.
-        if (step.dx) post(mouse_input(MOUSEEVENTF_HWHEEL, 0, 0, static_cast<DWORD>(-wheel_turn(step.dx))));
+        if (step.dx) post(mouse_input(MOUSEEVENTF_HWHEEL, 0, 0, static_cast<DWORD>(-wheel_turn(step.dx, SPI_GETWHEELSCROLLCHARS))));
     }
 
     const Request& request_;
@@ -1369,8 +1391,7 @@ private:
 
 struct Snapped {
     POINT at;
-    std::string role;
-    std::wstring label;
+    std::string role, label;
 };
 
 // The middle of the small control at p a click presses; nullopt when there is none or the app does not say in kAimMs.
@@ -1393,7 +1414,8 @@ std::optional<Snapped> aim(POINT p) {
         const LONG width = i.bounds.right - i.bounds.left, height = i.bounds.bottom - i.bounds.top;
         if (i.secure || !i.has_bounds || !PtInRect(&i.bounds, p) || !kPressable.count(i.type) || width > MulDiv(400, dpi, 96) ||
             height > MulDiv(120, dpi, 96)) return;
-        *found = Snapped{{i.bounds.left + width / 2, i.bounds.top + height / 2}, uia::role(i.type), i.name.substr(0, kTitleScalars)};
+        *found = Snapped{{i.bounds.left + width / 2, i.bounds.top + height / 2}, uia::role(i.type),
+                          uia::first_scalars(win32::utf8(i.name), kTitleScalars)};
     });
     return answered ? *found : std::nullopt;
 }
@@ -1661,6 +1683,7 @@ Outcome control_act(const json::Value& params) {
 }
 
 constexpr ULONGLONG kFieldMs = 700;
+constexpr ULONGLONG kRestMs = 800;  // within the second the shell gives a shutdown
 ULONGLONG g_opened = 0;  // under g_acting: the tick of the last control.input but typing
 
 Outcome control_input(const json::Value& params) {
@@ -1672,8 +1695,18 @@ Outcome control_input(const json::Value& params) {
         for (const json::Value& pid : pids->values) own.push_back(pid.i);
     }
     std::lock_guard<std::mutex> hold(g_acting);
-    if (!input_desktop()) return no_desktop();
     std::shared_ptr<Request> request = this_request();
+    if (!request->open) return answered_before();
+    // After a press or a key the field it opens takes the keyboard a little later.
+    while (step.kind == "text" && GetTickCount64() - g_opened < kFieldMs && request->open) {
+        static const std::set<std::string> kFields = {"AXTextField", "AXTextArea", "AXComboBox", "AXWebArea"};
+        if (const HWND front = GetForegroundWindow()) {
+            const uia::Focus focus = uia::read_focus(win32::owner_pid(front), false, true);
+            if (focus.roles[0].type != json::Type::Str || kFields.count(focus.roles[0].s)) break;
+        }
+        Sleep(20);
+    }
+    if (!input_desktop()) return no_desktop();
     std::optional<Snapped> snapped;
     const bool typed = step.points.empty();
     Hand hand(*request);
@@ -1681,13 +1714,6 @@ Outcome control_input(const json::Value& params) {
         Beneath beneath(step.kind == "move" ? std::vector<POINT>() : step.points, own, hand);
         const HWND taker = typed ? GetForegroundWindow() : win32::root_at(step.points[0]);
         if (taker && elevated(win32::owner_pid(taker))) return elevated_target();
-        // After a press or a key the field it opens takes the keyboard a little later.
-        while (step.kind == "text" && taker && GetTickCount64() - g_opened < kFieldMs && request->open) {
-            const uia::Focus focus = uia::read_focus(win32::owner_pid(taker), false, true);
-            static const std::set<std::string> kFields = {"AXTextField", "AXTextArea", "AXComboBox", "AXWebArea"};
-            if (focus.roles[0].type != json::Type::Str || kFields.count(focus.roles[0].s)) break;
-            Sleep(20);
-        }
         if (step.kind == "click") snapped = aim(step.points[0]);
         // The middle may lie under another window than the one checked.
         if (snapped && win32::root_at(snapped->at) != taker) snapped.reset();
@@ -1703,7 +1729,11 @@ Outcome control_input(const json::Value& params) {
         {"at", json::number(hand.at())},
         {"snapped", snapped ? json::object({{"x", json::integer(snapped->at.x)}, {"y", json::integer(snapped->at.y)},
                                             {"role", json::str(snapped->role)},
-                                            {"label", snapped->label.empty() ? json::null() : json::str(win32::utf8(snapped->label))}})
+                                            {"label", snapped->label.empty() ? json::null() : json::str(snapped->label)}})
                             : json::null()},
     }));
+}
+
+void control_rest() {
+    for (const ULONGLONG until = GetTickCount64() + kRestMs; !g_acting.try_lock() && GetTickCount64() < until;) Sleep(10);
 }

@@ -122,8 +122,20 @@ void cancel(int64_t id, int64_t target) {
     answer(id, success(std::move(result)));
 }
 
+// Callers hold g_lock, which is free meanwhile: the act at hand lets go what it holds and puts windows back as they were.
+void rest() {
+    for (const auto& running : g_running) {
+        running.second->stop = true;
+        if (!running.second->committed) running.second->open = false;
+    }
+    g_lock.unlock();
+    control_rest();
+    g_lock.lock();
+}
+
 // Callers hold g_lock. Every request in flight gets its one answer before the shutdown answer.
 [[noreturn]] void shutdown(int64_t id) {
+    rest();
     for (const auto& running : g_running) {
         running.second->open = false;
         answer(running.first, failure("cancelled", "the helper is shutting down"));
@@ -271,6 +283,7 @@ int wmain(int argc, wchar_t** argv) {
     if (pending.find_first_not_of(" \t\r") != std::string::npos) protocol_error("the last line has no newline");
     // stdin closed: a shutdown without an answer.
     std::lock_guard<std::mutex> hold(g_lock);
+    rest();
     control_stop();
     ExitProcess(0);
 }

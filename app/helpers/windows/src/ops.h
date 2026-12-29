@@ -99,6 +99,10 @@ Outcome control_listen(const json::Value& params);
 Outcome control_respond(const json::Value& params);
 void control_stop();
 
+// ops_control_ui.cpp
+// Waits a little for the act at hand, which its request's stop ends, and lets none begin after it.
+void control_rest();
+
 // ops_voice.cpp
 Outcome speech_model(const json::Value& params);
 Outcome mic_devices(const json::Value& params);
