@@ -102,6 +102,10 @@ class ManagedAcpSession(EngineSession):
                 self.close()
             raise
 
+    def prewarm(self, *args):
+        with self._sign_in_seen():
+            super().prewarm(*args)
+
     def takes_pictures(self, *args, **kwargs):
         with self._sign_in_seen():
             return super().takes_pictures(*args, **kwargs)

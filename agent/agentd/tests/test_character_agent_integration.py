@@ -1492,11 +1492,43 @@ class IntegrationTests(IntegrationFixture):
                 until(self, lambda: not self.server._live_lines and not self.controller.busy(), timeout=HANG)
                 self.assertEqual([self.state(body['line_id']) for body in (task, first, second)], ['completed'] * 3)
 
+    def test_the_engine_opened_ahead_has_the_instructions_and_tools_of_what_the_user_types_next(self):
+        self.server.memory.add('用户养了一只猫', 'asserted_by_user')
+        with patch.dict(plugins.resolved, light_ai=False):
+            self.assertRaisesRegex(ValueError, 'plugin_off', self.controller.prewarm)
+        self.assertEqual(self.sessions, [])
+        self.controller.prewarm()
+        session, tools = self.sessions[0], self.definitions[0]
+        opened = session.prewarmed[-1]
+        self.assertIn('用户养了一只猫', opened)
+        self.line()
+        self.assertEqual((session.calls[0]['system_prompt'], session.tool_definitions), (opened, tools))
+        self.assertIn('timed', [tool['name'] for tool in tools])
+        self.assertEqual(len(self.sessions), 1)
+
+    def test_a_line_sent_while_the_engine_opens_waits_for_it_and_is_answered(self):
+        opening, opened = threading.Event(), threading.Event()
+        self.addCleanup(opened.set)
+        def prewarm(session, system_prompt=None):
+            opening.set()
+            self.assertTrue(opened.wait(HANG))
+        with patch.object(FakeSession, 'prewarm', prewarm):
+            warming = threading.Thread(target=self.controller.prewarm)
+            warming.start()
+            self.assertTrue(opening.wait(HANG))
+            _, said = self.request('POST', '/say', {'text': '你好'})
+            until(self, lambda: self.controller._preparing, timeout=HANG)
+            self.assertEqual(self.sessions[0].calls, [])
+            opened.set()
+            warming.join(HANG)
+            until(self, lambda: self.said(said['line_id']) == 'Hello', timeout=HANG)
+        self.assertEqual([len(session.calls) for session in self.sessions], [1])
+
     def test_a_second_engine_runs_only_while_she_works(self):
         self.controller.prewarm()
         self.line()
         until(self, lambda: not self.server._live_lines)
-        self.assertEqual([s.prewarmed for s in self.sessions], [1], 'one engine for a chat')
+        self.assertEqual([len(s.prewarmed) for s in self.sessions], [1], 'one engine for a chat')
         step = {'type': 'item', 'item_id': 'one', 'kind': 'tool_call', 'name': 'shell'}
         def script(session, prompt, options):
             if prompt.endswith('TASK'):

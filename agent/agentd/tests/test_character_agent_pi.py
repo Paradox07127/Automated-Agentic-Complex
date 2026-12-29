@@ -82,7 +82,7 @@ class PiTransportFailureTests(unittest.TestCase):
         session.credential = Mock(return_value='refreshed-opaque-credential')
         link = session._link = Mock()
         session._ready = {'type': 'ready'}
-        session._system_prompt = 'Mira'
+        session._begun = 'Mira', []
         self.addCleanup(session.close)
         def send(frame):
             session._receive(link, session._events, {'type': 'result', 'run_id': frame['run_id'], 'success': False,

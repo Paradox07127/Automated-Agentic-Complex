@@ -789,7 +789,18 @@ class CharacterAgentController:
         return {'accepted': True, 'behavior_id': spec['behavior_id']}
 
     def prewarm(self):
-        self._ensure_runtime(warming=True).prewarm()
+        """Opens the engine with the instructions and tools that a message typed now would give it."""
+        if not plugins.on('light_ai'):
+            raise ValueError('plugin_off')
+        runtime, server, snapshot, trace = self._ensure_runtime(warming=True), self.server, self.settings.snapshot(), {}
+        setting = snapshot['reply_language']
+        server.sync_privacy()  # may end what the runtime holds, so before the facts are read
+        card, own_card, motion, package = self._sheet(setting)
+        knowledge, _, offer = self._turn_tools(runtime, 'prewarm', '', 'text', trace, snapshot, lambda: False, native=True)
+        system, _, _ = turn_context.instructions(
+            self, server, trace, 'text', False, setting, card, own_card, motion, package.render_enabled, own_model(package.document),
+            server.mouth, offer, knowledge, self._rules(runtime, snapshot))
+        runtime.prewarm(offer.definitions, system)
 
     def _open_side_spare(self, line_id):
         """An engine for what the user says while the turn line_id works; it closes with that turn."""
@@ -1254,6 +1265,44 @@ class CharacterAgentController:
         if runtime is not None and not held:
             runtime.close()
 
+    def _sheet(self, setting):
+        """(her card in the reply language, the same before that changed parts of it, what moves her, her package)"""
+        server = self.server
+        card, motion = bound(server.characters.load_card(server.character), effective(server),
+                             service_available=motion_service_available(server))
+        title = server.memory.title()
+        return (called(localized(card, self.reply_language.current(setting)), title), called(card, title), motion,
+                server.characters.package(server.character))
+
+    def _rules(self, runtime, snapshot):
+        backend = runtime.config['backend']
+        return turn_context.rules(backend, self.engine.approval_in_force(backend, snapshot['approval_mode']))
+
+    def _turn_tools(self, runtime, line_id, text, source, trace, snapshot, current, *, native, side=False, scope_id=None,
+                    resume_run_id=None, read_url=None):
+        """(what a turn may know, its MemoryTurn, its Offer)"""
+        server, config = self.server, runtime.config
+        # A live proposal is a user-initiated, fresh request. Never transfer private context or a checkpoint.
+        live_offer = None
+        if native and not resume_run_id and not scope_id and plugins.on("screen_live") and server.live.active():
+            live_offer = server.live.review_offer(text)
+        orchestration = OrchestrationTurn(self, text, snapshot, server.character, scope_id, line_id,
+            live_offer=live_offer, shown=trace.get('shown')) if trace.get('remember', True) else None
+        question = QuestionTurn(self.interactions, snapshot['interactive_tools'], line_id, server.character,
+            text, scope_id) if not side and trace.get("remember", True) else None
+        product_guide = trace["product_guide"] = ProductGuideTurn(self, line_id) if not trace.get("plugin") else None
+        mode = turn_mode(trace, source, not side, native)
+        knowledge = trace["knowledge"] = self.knowledge(temporary=not trace.get("remember", True))
+        memory = MemoryTurn(server.memory, line_id, trace.get("shown", text), server.character, knowledge=knowledge,
+            allowed=source in ("text", "voice") and trace.get("remember", True))
+        web = None
+        if trace.get("remember", True) and mode in BUILTIN["web_search"].modes:
+            web = self._web_turn(snapshot['web_access'], native_web(config) if native else frozenset(), line_id,
+                                 trace.get("conversation_id") or server.history.conversations.active, current, server.egress,
+                                 engine=config['backend'] if native and own_tools(config) else None, read_url=read_url,
+                                 said=trace.get("shown", text) if source in ("text", "voice") else "")
+        return knowledge, memory, runtime.offer(mode, knowledge, memory, orchestration, question, product_guide, web)
+
     def _prepare(self, line_id, text, cancel, generation, source, trace, *, scope_id=None,
                  wait=None, refused=None, resume_run_id=None, runtime=None, side=False, look_wait_ms=0, read_url=None):
         turn_started = datetime.now().astimezone()
@@ -1286,9 +1335,7 @@ class CharacterAgentController:
             # The heard turns of a line's session that outlives it; None: a session of its own.
             heard = self._main_heard if main else self._embodied_heard if resident else None
             unheard = heard.start(line_id, turn_ids) if heard else set()
-            card, motion = bound(server.characters.load_card(server.character), effective(server),
-                                 service_available=motion_service_available(server))
-            package = server.characters.package(server.character)
+            card, own_card, motion, package = self._sheet(setting)
             lore = mouth.pick_lore(text)
         if self.reply_language.current(setting) != before:
             server.wake_voice(source)  # the turn began in a language her voice may not speak
@@ -1298,36 +1345,14 @@ class CharacterAgentController:
         egress = server.egress
         if source not in ("text", "voice"):
             text = egress.without_keys(text)  # an event, which may quote a window
-        title = server.memory.title()
-        own_card, card = called(card, title), called(localized(card, self.reply_language.current(setting)), title)
-        main_session = not side
-        native = main_session and source in ("text", "voice") and trace.get("remember", True)
-        # A live proposal is a user-initiated, fresh request. Never transfer private context or a checkpoint.
-        live_offer = None
-        if native and not resume_run_id and not scope_id and plugins.on("screen_live") and server.live.active():
-            live_offer = server.live.review_offer(text)
-        orchestration = OrchestrationTurn(self, text, snapshot, server.character, scope_id, line_id,
-            live_offer=live_offer, shown=trace.get('shown')) if trace.get('remember', True) else None
-        question = QuestionTurn(self.interactions, snapshot['interactive_tools'], line_id, server.character,
-            text, scope_id) if main_session and trace.get("remember", True) else None
-        product_guide = trace["product_guide"] = ProductGuideTurn(self, line_id) if not trace.get("plugin") else None
-        mode = turn_mode(trace, source, main_session, native)
-        knowledge = trace["knowledge"] = self.knowledge(temporary=not trace.get("remember", True))
-        memory = MemoryTurn(server.memory, line_id, trace.get("shown", text), server.character, knowledge=knowledge,
-            allowed=source in ("text", "voice") and trace.get("remember", True))
+        native = not side and source in ("text", "voice") and trace.get("remember", True)
         config = runtime.config
-        web = None
-        if trace.get("remember", True) and mode in BUILTIN["web_search"].modes:
-            web = self._web_turn(snapshot['web_access'], native_web(config) if native else frozenset(), line_id,
-                                 trace.get("conversation_id") or server.history.conversations.active, current, egress,
-                                 engine=config['backend'] if native and own_tools(config) else None, read_url=read_url,
-                                 said=trace.get("shown", text) if source in ("text", "voice") else "")
-        offer = runtime.offer(mode, knowledge, memory, orchestration, question, product_guide, web)
+        knowledge, memory, offer = self._turn_tools(runtime, line_id, text, source, trace, snapshot, current, native=native, side=side,
+                                                    scope_id=scope_id, resume_run_id=resume_run_id, read_url=read_url)
         system, fixed, manner, before_input, history, unheard, context, quoted, directives = turn_context.build_turn_prompts(
             self, server, trace, text, wait, refused, turn_started, cancel, line_id,
             source, side, resume_run_id, scope_id, setting, card, own_card, motion, package.render_enabled, own_model(package.document), mouth,
-            history, lore, unheard, egress, offer, knowledge,
-            turn_context.rules(config['backend'], self.engine.approval_in_force(config['backend'], snapshot['approval_mode'])))
+            history, lore, unheard, egress, offer, knowledge, self._rules(runtime, snapshot))
         span, started = new_span_id(), time.monotonic()
         server._step(trace, "model.started", span, attrs={"model": runtime.model or DEFAULT_MODEL, "call": "character_agent", "kernel": runtime.backend})
 
@@ -1352,7 +1377,7 @@ class CharacterAgentController:
                 cancel.kinds.add("view")
                 knowledge.pictured(ident)
             return pictures, egress.observed(words)
-        use_look = wait or source == "proactive" and mode == "embodied_only"
+        use_look = wait or source == "proactive" and offer.mode == "embodied_only"
         try:
             with self.tools.session(line_id, trace.get("began")):
                 answer = runtime.run(run_id=line_id, look=look if use_look else None, text=text, system_prompt=system, fixed=fixed, manner=manner, history=history, turn_ids=turn_ids,

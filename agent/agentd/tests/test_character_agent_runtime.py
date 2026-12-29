@@ -38,7 +38,7 @@ class FakeSession:
         self.closed = 0
         self.interrupt_hook = None
         self.steers = []
-        self.prewarmed = 0
+        self.prewarmed = []  # the instructions of each time
         self.approval_modes = []
         self.pictures = True  # whether its engine takes them
         self.at_work = False
@@ -56,8 +56,8 @@ class FakeSession:
     def takes_pictures(self, system_prompt, cancelled=None):
         return self.pictures
 
-    def prewarm(self):
-        self.prewarmed += 1
+    def prewarm(self, system_prompt=None):
+        self.prewarmed.append(system_prompt)
 
     def stream(self, prompt, **options):
         self.calls.append({'prompt': prompt, **options})

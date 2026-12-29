@@ -199,6 +199,25 @@ class ManagedTransportTests(unittest.TestCase):
             left_alone()
             self.assertEqual(told(), history)
 
+    def test_an_engine_opened_ahead_begins_the_first_run_at_once_unless_its_tools_changed(self):
+        history = [[{"role": "user", "content": "My cat is Momo."}]]
+        for changed in (False, True):
+            with self.subTest(changed=changed):
+                session, sent = self.session(), []
+                send = session._send
+                def record(message, link):
+                    sent.append((message["type"], link.proc.pid))
+                    send(message, link)
+                session._send = record
+                session.prewarm("persona")
+                self.assertEqual([kind for kind, _ in sent], ["init"])
+                if changed:
+                    session.tool_definitions = [{**session.tool_definitions[0], "description": "Another"}]
+                events = list(session.stream("history", system_prompt="persona", history=history))
+                self.assertEqual(json.loads(next(e["text"] for e in events if e["type"] == "text_delta")), history)
+                self.assertEqual([kind for kind, _ in sent], ["init"] * (1 + changed) + ["query"])
+                self.assertEqual(len({pid for _, pid in sent}), 1 + changed)
+
     def test_a_finished_jobs_folder_goes_and_nothing_else_does(self):
         outside = self.root / "outside"
         outside.mkdir()

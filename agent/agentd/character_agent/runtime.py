@@ -909,8 +909,9 @@ class PersonalAgentRuntime:
             with word["lock"]:
                 word["settled"](False, "steer_dropped")
 
-    def prewarm(self, harness_tools=True):
-        """Starts the engine the next run uses, unless a run holds the runtime. harness_tools: what that run passes to run()."""
+    def prewarm(self, definitions=(), system_prompt=None, *, harness_tools=True):
+        """Starts the engine the next run uses, unless a run holds the runtime. definitions, system_prompt, harness_tools: what that run
+        gives it; without system_prompt only its process starts."""
         if not self._serial.acquire(blocking=False):
             return
         kept = self._kept
@@ -923,10 +924,14 @@ class PersonalAgentRuntime:
             if old is not None:
                 old.close()
             if session is None:
-                session = kept.factory([], harness_tools)
+                session = kept.factory(definitions, harness_tools)
                 with self._lock:
                     kept.session, kept.warm = session, harness_tools
-            session.prewarm()
+            if kept.warm is None:  # it goes on with the conversation it holds
+                session.prewarm()
+            else:
+                session.tool_definitions = list(definitions)
+                session.prewarm(system_prompt)
             with self._lock:
                 dropped = self._closed or kept.session is not session
             if dropped:  # closed before its process started

@@ -293,13 +293,14 @@ def assemble_turn_context(controller, server, trace, text, wait, refused, turn_s
     return context, egress.observed("".join(quoted)), directives_text
 
 
-def build_turn_prompts(controller, server, trace, text, wait, refused, turn_started, cancel, line_id,
-                       source, side, resume_run_id, scope_id, setting, card, own_card, motion, embodied, own_model, mouth,
-                       history, lore, unheard, egress, offer, knowledge, rules):
-    """own_card: card before the reply language changed parts of it; rules: of rules()."""
-    phrases = server.motion.phrases() if motion and server.motion is not None else []
-    server.sync_privacy()  # a consent revoked in the saved config holds for the facts and observation context too
-    mode, offered = offer.mode, {definition['name'] for definition in offer.definitions}
+def _phrases(server, motion):
+    return server.motion.phrases() if motion and server.motion is not None else []
+
+
+def instructions(controller, server, trace, source, side, setting, card, own_card, motion, embodied, own_model, mouth, offer, knowledge, rules):
+    """(the system prompt, the part of it that keeps to a session, the parts a session may be told again), as PersonalAgentRuntime.run
+    takes them. own_card: card before the reply language changed parts of it; rules: of rules()."""
+    phrases, mode, offered = _phrases(server, motion), offer.mode, {definition['name'] for definition in offer.definitions}
     knowledge.lore = mouth.lore
     voice = None if server.speech is None else ENGINE_INFO[server.speech.engine.provider]
     sounds = voice is not None and voice.breeze and saved_switch(server.privacy_config, "voice_inline_sounds")
@@ -321,13 +322,23 @@ def build_turn_prompts(controller, server, trace, text, wait, refused, turn_star
     sheet = lambda card, **said: render_persona(card, motion, phrases, embodied=embodied, own_model=own_model,  # noqa: E731
                                                 on_event=mode == "embodied_only", answers_user=source in ("text", "voice"), mood=server.mood.on,
                                                 motion_english=motion is True and server.motion.settings.model != "ardy", **said)
+    return sheet(card, **said) + system, sheet(own_card) + system, manner_of(card, **said)
+
+
+def build_turn_prompts(controller, server, trace, text, wait, refused, turn_started, cancel, line_id,
+                       source, side, resume_run_id, scope_id, setting, card, own_card, motion, embodied, own_model, mouth,
+                       history, lore, unheard, egress, offer, knowledge, rules):
+    server.sync_privacy()  # a consent revoked in the saved config holds for the facts and observation context too
+    system, fixed, manner = instructions(controller, server, trace, source, side, setting, card, own_card, motion, embodied, own_model,
+                                         mouth, offer, knowledge, rules)
+    offered = {definition['name'] for definition in offer.definitions}
     used = catchphrases_in(card, [turn[1]["content"] for turn in history[-CATCHPHRASE_REPLIES:]])
     on_event = [turn[0]["content"].startswith("<event ") for turn in history]
     history = _egressed(history, egress)
     events = [turn[1]["content"] for turn, event in zip(history, on_event) if event]
     starts = [_OPENING.match(unsounded(MARKER.sub("", reply)).strip()) for reply in events[-OPENING_REPLIES:]]
     openings = list(dict.fromkeys(hit.group() for hit in starts if hit)) if source == "proactive" else []
-    reminded = motion and (motion != "game" or phrases)
+    reminded = motion and (motion != "game" or _phrases(server, motion))
     asked = source in ("text", "voice")
     held = reminded and server.spatial.holds_posture()
     rises = held and asked and server.spatial.can_rise()
@@ -349,4 +360,4 @@ def build_turn_prompts(controller, server, trace, text, wait, refused, turn_star
         source, side, resume_run_id, lore, egress, card, offered, knowledge)
     if scope_id:
         context += selected_material(controller, scope_id, egress, side)
-    return sheet(card, **said) + system, sheet(own_card) + system, manner_of(card, **said), before_input, history, unheard_text, context, quoted, directives
+    return system, fixed, manner, before_input, history, unheard_text, context, quoted, directives

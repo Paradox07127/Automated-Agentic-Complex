@@ -322,7 +322,7 @@ class ManagedRunnerSession:
         self._state_lock = threading.RLock()
         self._events = queue.Queue()
         self._active = None
-        self._system_prompt = None
+        self._begun = None  # (instructions, tools) the engine was given; None: only its process runs
         self._first_query = True
         self._ready = None
         self._idle_timer = None
@@ -488,7 +488,7 @@ class ManagedRunnerSession:
             env[NATIVE_HOME_VAR[self.config.backend]] = self.config.native_home
         return env
 
-    def _spawn(self, system_prompt):
+    def _spawn(self):
         # A previous engine still closing here owns its log database. Windows locks it until the process exits.
         join_reapers(self._folder)
         with self._state_lock:
@@ -500,22 +500,22 @@ class ManagedRunnerSession:
             except OSError as error:
                 raise HarnessError(self.UNAVAILABLE) from error
             self._link = link
-            self._system_prompt = system_prompt
+            self._begun = None
             self._first_query = True
             link.start(functools.partial(self._receive, link, events))
             return link
 
     def _ensure(self, system_prompt, cancelled=None):
+        begun = system_prompt, self.tool_definitions
         with self._state_lock:
             running = self._link is not None and self._link.running
-            if running and self._system_prompt == system_prompt and self._ready is not None:
+            if running and self._begun == begun and self._ready is not None:
                 return self._ready
-            link = self._link if running and self._ready is None and self._system_prompt is None else None
-            if link is not None:
-                self._system_prompt = system_prompt
+            link = self._link if running and self._begun is None else None
         if link is None:
             self.close()
-            link = self._spawn(system_prompt)
+            link = self._spawn()
+        self._begun = begun
         try:
             self._send({"type": "init", "system_prompt": system_prompt, "tools": self.tool_definitions}, link)
             deadline = time.monotonic() + self.config.startup_timeout
@@ -547,17 +547,21 @@ class ManagedRunnerSession:
         with self._state_lock:
             return self._ready is not None and self._link is not None and self._link.running
 
-    def prewarm(self):
+    def prewarm(self, system_prompt=None):
+        """system_prompt: what the next run begins with; None: not known yet, so only the process starts."""
         if not self._stream_lock.acquire(blocking=False):
             return
+        self._cancel_idle()
         try:
             with self._state_lock:
                 running = self._link is not None and self._link.running
-            if not running:
+            if system_prompt is not None:
+                self._ensure(system_prompt)
+            elif not running:
                 self.close()
-                self._spawn(None)
-            self._schedule_idle()
+                self._spawn()
         finally:
+            self._schedule_idle()
             self._stream_lock.release()
 
     def takes_pictures(self, system_prompt, cancelled=None):
