@@ -497,7 +497,7 @@ class Conversations:
                     traces.forget(run_ids)
                 if runs is not None:
                     runs.forget_runs(run_ids, conversation_id=ident)
-                forget_quotes(self.db, run_ids)
+                forget_quotes(self.db, run_ids, [row[0] for row in self.db.execute('SELECT job_id FROM personal_jobs WHERE conversation_id=?', (ident,))])
                 self._delete_jobs('conversation_id=?', (ident,))
                 self.db.execute('DELETE FROM history_fts WHERE rowid IN (SELECT h.id FROM history_turns h JOIN conversation_turns t ON h.event_id=t.event_id WHERE t.conversation_id=?)', (ident,))
                 self.db.executemany('DELETE FROM conversation_settings WHERE key IN (SELECT ? || event_id FROM conversation_turns WHERE conversation_id=?)',

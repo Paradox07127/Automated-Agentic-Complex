@@ -24,7 +24,7 @@ To have her call you by another name, tell her “Call me Kobayashi”. She uses
 | When | What she looks at | What is kept |
 | --- | --- | --- |
 | While chatting | What you say | Takes effect at once; what she inferred is marked as her own inference |
-| Each day after 4 am | The previous day’s chats | The same |
+| Each day after 4 am | The previous day’s chats, and what you wrote to her on the [Tasks](app:tasks) page | The same |
 
 With [Screen Awareness](app:features/plugins.screen_awareness) on, the early-morning pass also looks at what you did on screen. If the app is not running in the early morning, it catches up the next time you open it. While she is hidden, she does not do it.
 

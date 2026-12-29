@@ -5,6 +5,7 @@ import threading
 import time
 import uuid
 
+from character_agent.services.jobs import typed_words
 from personal.episodes import _body
 from personal.memory import TRUSTED, WINDOWS, normalized_text
 from personal.quotes import QUOTE, quoted
@@ -48,7 +49,7 @@ DAY_EPISODES = 2
 DAY_CATCH_UP = 7  # days back a daily pass still reads a day the app was off for
 
 DAY_INSTRUCTIONS = '''Read one whole day of the user's activity and conversation with the character, and write down what the character should remember about the user from now on. The reader is the character in later conversations: memories tell the character who the user is, what they are working on, what they like and dislike, how they want things done, and what they agreed on with the character.
-sources are that day's ten-minute summaries (what the user did on screen, often with the user's own typed words) and conversation turns; existing are the memories the character already has.
+sources are that day's ten-minute summaries (what the user did on screen, often with the user's own typed words), conversation turns, and what the user wrote at a task of the character's, whose title is in task; existing are the memories the character already has.
 episodes are the one or two matters of the day worth telling months from now: a thing finished, decided, begun or gone wrong, not routine work. Take them from the summaries only and none when the day has nothing of the kind; title names the concrete matter, summary says in one to three sentences what it was about, what came of it and what stayed open, and sources lists the ids of the summaries it is drawn from.
 Keep what a good assistant would note after a day beside the user, even when it was said or seen only once:
 - who the user is and what they work on: role, projects and their purpose, tools and languages they use, people they mention;
@@ -277,9 +278,14 @@ class MemoryPipeline:
             if row['started_at'] < since or not row['user_text']: continue
             result.append({'source_id':'history:'+str(row['turn_id'] or row['id']), 'kind':'conversation', 'at':row['started_at'],
                            'user':row['user_text'], 'assistant':row['reply']})
+        for job in c.jobs.store.list(limit=None, private=True) if c.jobs else ():
+            words = [(at,text) for at,text in typed_words(job) if max(lo,since) <= at < hi and job['payload'].get('character_id') == s.character]
+            if words:
+                result.append({'source_id':'job:'+job['job_id'], 'kind':'conversation', 'at':words[0][0], 'task':job['title'],
+                               'user':'\n'.join(text for _,text in words), 'assistant':''})
         with s.memory.lock:
             forgotten = {r[0] for r in s.memory.db.execute("SELECT source_id FROM agent_memory_processed WHERE version='forgotten'"
-                                                           " AND (source_id LIKE 'history:%' OR source_id LIKE 'tl-%')")}
+                                                           " AND (source_id LIKE 'history:%' OR source_id LIKE 'job:%' OR source_id LIKE 'tl-%')")}
         knowledge, selected, size = c.knowledge(), [], 0
         # What the user said comes first when the day is too long for one call.
         for item in sorted(result, key=lambda item: (item['kind'] == 'summary', item['at'])):

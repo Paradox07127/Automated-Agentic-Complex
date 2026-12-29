@@ -14,15 +14,15 @@ def unquoted(evidence):
     return [ref[:len(QUOTE) + 11] if ref.startswith(QUOTE) else ref for ref in evidence]
 
 
-def forget_quotes(db, turns=None):
-    """The words taken from these turns go, with None those from any, and what the log of her own lines keeps of them; the facts stay.
+def forget_quotes(db, turns=None, jobs=()):
+    """The words taken from these turns and written at these jobs go, with None those from any, and what the log of her own lines keeps of them; the facts stay.
     Runs in the caller's transaction."""
     blank = "UPDATE proactive_log SET text = '' WHERE channel = 'line'"
     if turns is None:
         db.execute(blank)
     else:
         db.execute(blank + " AND id IN (SELECT value FROM json_each(?))", (json.dumps(list(turns)),))
-    sources = None if turns is None else {f"history:{turn}" for turn in turns}
+    sources = None if turns is None else {*(f"history:{turn}" for turn in turns), *(f"job:{job}" for job in jobs)}
     for row_id, fact_id, raw in db.execute("SELECT id, fact_id, evidence FROM facts WHERE instr(evidence, ?) > 0", (f'"{QUOTE}',)).fetchall():
         evidence = json.loads(raw)
         if sources is None or any(ref.startswith("role_run:") and ref[len("role_run:"):] in turns for ref in evidence):

@@ -54,6 +54,14 @@ def users_words(payload):
     return [words for words in (*asked, *(word.get('shown', word['said']) for word in payload.get('added', ()))) if words]
 
 
+def typed_words(job):
+    """[(when, words)] of what the user wrote at a job itself, not in a chat, whose history has those. A word of an earlier version has no time."""
+    payload = job['payload'] or {}
+    asked = [(job['created_at'], payload.get('shown', payload.get('original_request', payload['user_request'])))] if payload.get('own_words') else []
+    return [(at, words) for at, words in (*asked, *((word['at'], word.get('shown', word['said'])) for word in payload.get('added', ())
+                                                    if word['run_id'] is None and 'at' in word)) if words]
+
+
 def named_files(payload):
     """The files the user asked for by name, by their last word about them."""
     return next((word['files'] for word in reversed(payload.get('added', ())) if 'files' in word), payload.get('named_files', ()))
@@ -70,9 +78,9 @@ def revisions(added):
                    for word in added)
 
 
-def _add(payload, said, meant, run_id, shown, files):
+def _add(payload, said, meant, run_id, shown, files, at):
     """run_id: the turn that said it. Its id; unread until a run takes the job up or reads it under way."""
-    word = {'id': uuid.uuid4().hex, 'run_id': run_id, 'said': said, 'meant': meant, 'unread': True}
+    word = {'id': uuid.uuid4().hex, 'run_id': run_id, 'said': said, 'meant': meant, 'unread': True, 'at': at}
     if shown is not None: word['shown'] = shown
     if files is not None: word['files'] = files
     payload['added'] = [*payload.get('added', ()), word]
@@ -232,7 +240,7 @@ class JobStore:
                                   (ident, run_id)).fetchone()
             if row is None: return None, None
             payload = json.loads(row[1])
-            word_id = _add(payload, said, meant, said_in, shown, files)
+            word_id = _add(payload, said, meant, said_in, shown, files, self.clock())
             self.db.execute('UPDATE personal_jobs SET payload=? WHERE job_id=?', (encode(payload), ident))
         return row[0], word_id
 
@@ -326,7 +334,7 @@ class JobStore:
             payload = json.loads(row[2])
             # A taken-back turn's words were blanked from what it dispatched: only the user's new words can go on.
             if not payload.get('user_request') and not text.strip(): raise ValueError('job_not_resumable')
-            if text.strip(): _add(payload, text, meant, said_in, shown, files)
+            if text.strip(): _add(payload, text, meant, said_in, shown, files, self.clock())
             if config is not None: payload['config'] = config
             if consent_epoch is not None: payload['consent_epoch'] = consent_epoch
             payload['start_fresh'] = start_fresh

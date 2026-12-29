@@ -9,6 +9,7 @@ from unittest.mock import Mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import support
+from character_agent.services.jobs import JobStore
 from character_agent.services.memory_pipeline import MemoryPipeline
 from daemon.start_storage import remember_candidates
 from infra.store import open_store
@@ -161,6 +162,53 @@ class DailyPassTests(unittest.TestCase):
         self.assertEqual(quotes(), {'住在杭州': ['quote:2026-12-15:我住在杭州'], '养猫': ['quote:2026-12-16:']})
         delete(topics['first'])
         self.assertEqual(quotes(), {'住在杭州': ['quote:2026-12-15:'], '养猫': ['quote:2026-12-16:']})
+
+    def job(self, request, at, *words, conversation_id=None, **payload):
+        """The id of a task of hers: what the user asked for at `at` and (when, their words, the chat turn that heard them) added to it."""
+        store = self.pipeline.controller.jobs.store
+        self.now = at
+        ident = store.submit('周报', {'character_id': 'c1', 'user_request': request, 'instruction': '写周报', **payload},
+                             conversation_id=conversation_id)['job_id']
+        for self.now, said, heard in words:
+            store.add(ident, store.get(ident)['run_id'], said, '', heard)
+        return ident
+
+    def test_what_the_user_wrote_at_a_task_is_read_on_the_day_they_wrote_it_and_what_the_chat_has_is_not_read_twice(self):
+        self.pipeline.controller.jobs = SimpleNamespace(store=JobStore(self.memory, lambda: self.now))
+        typed = self.job('写本周周报', self.day - 86400, (self.day, '别用列表，写成一段', None), (self.day + 60, '再短一点', None),
+                         (self.day + 90, '聊天里说的', 'turn-1'), own_words=True)
+        asked = self.job('整理下载文件夹', self.day, own_words=True)
+        self.job('聊天里派的', self.day, source_run_id='turn-2')
+        self.job('提醒里写的', self.day)
+        self.job('跟别人说的', self.day, own_words=True, character_id='c2')
+        self.reply = {'no_new_knowledge': False, 'memories': [
+            {'scope': 'shared', 'kind': 'preference', 'text': '写周报时写成一段话，不用列表', 'evidence': [{'source_id': 'job:' + typed, 'quote': '别用列表，写成一段'}]}]}
+        self.run_previous_day()
+        self.run_previous_day()
+        self.assertEqual([[(s['source_id'], s['task'], s['user']) for s in call['sources']] for call in self.calls],
+                         [[('job:' + typed, '周报', '写本周周报')], [('job:' + asked, '周报', '整理下载文件夹'), ('job:' + typed, '周报', '别用列表，写成一段\n再短一点')]])
+        [fact] = self.memory.active()
+        self.assertEqual([ref for ref in fact['evidence'] if ref.startswith('quote:')], ['quote:2026-12-16:别用列表，写成一段'])
+        self.memory.delete(fact['fact_id'])
+        self.db.execute("DELETE FROM agent_memory_processed WHERE source_id LIKE 'day:%'")
+        self.db.commit()
+        self.memory.set_setting('agent_memory_day_cursor', None)
+        self.run_previous_day()
+        self.assertNotIn('job:' + typed, self.sent())  # the user deleted what was read from it
+
+    def test_a_memory_loses_the_words_of_a_task_that_goes_with_its_conversation(self):
+        self.pipeline.controller.jobs = SimpleNamespace(store=JobStore(self.memory, lambda: self.now))
+        conversations = self.server.history.conversations
+        topic = conversations.create()['id']
+        ident = self.job('写本周周报', self.day - 86400, (self.day, '别用列表', None), conversation_id=topic, source_run_id='turn-1')
+        self.db.execute("UPDATE personal_jobs SET state='succeeded'")
+        self.db.commit()
+        self.reply = {'no_new_knowledge': False, 'memories': [
+            {'scope': 'shared', 'kind': 'preference', 'text': '周报不用列表', 'evidence': [{'source_id': 'job:' + ident, 'quote': '别用列表'}]}]}
+        self.run_previous_day()
+        conversations.delete(topic, {'expected_version': conversations.get(topic)['revision']})
+        [fact] = self.memory.active()
+        self.assertEqual([ref for ref in fact['evidence'] if ref.startswith('quote:')], ['quote:2026-12-16:'])
 
     def test_an_edit_while_the_day_is_read_does_not_stop_it(self):
         other = self.memory.add('喜欢绿茶', 'asserted_by_user', manual=True)
