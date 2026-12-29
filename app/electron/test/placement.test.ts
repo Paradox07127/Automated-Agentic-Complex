@@ -367,7 +367,8 @@ const NOT_SAVED = { read: () => [], write: () => {} };
 async function boot(dir: string, ids: [number, number], platform: 'mac' | 'windows' = 'windows', answered = true) {
   const primary = display(ids[0], { x: 0, y: 0, width: 1920, height: 1080 }, { x: 0, y: 0, width: 1920, height: 1040 });
   const second = display(ids[1], { x: 1920, y: 0, width: 2560, height: 1440 }, { x: 1920, y: 0, width: 2560, height: 1400 });
-  const keys = new DisplayKeys(screensList(), () => {}, NOT_SAVED);
+  const names = [MONITOR_A, MONITOR_B];
+  const keys = new DisplayKeys(screensList(names), () => {}, NOT_SAVED);
   if (answered) await keys.read();
   const space = placementSpace({ getAllDisplays: () => [primary, second], getPrimaryDisplay: () => primary, dipToScreenRect: (_w, r) => r },
     platform, keys);
@@ -381,7 +382,7 @@ async function boot(dir: string, ids: [number, number], platform: 'mac' | 'windo
     link.message({ type: 'window_frame', frame: { x: 1920, y: 0, w: 2560, h: 1400 }, scale: 1, window_number: 7, display_id: 2 });
     link.message({ type: 'placement', x: 2500, y: 1400, scale: 1.25, display_id: 2, reason: 'drag' });
   };
-  return { p, link, play };
+  return { p, link, play, swap: () => { names.reverse(); return keys.read(); } };
 }
 
 test('macOS: places state.json keeps by display number move to the displays\' own keys, and stay when the numbers change', async () => {
@@ -423,6 +424,11 @@ test('Windows: across a restart, when Electron numbers the same displays anew, h
     const second = await boot(t.dir, [1182370851, 4019843157]);
     boots.push(second.p);
     assert.equal(second.p.launchPlacement('aster'), '2500.0,1400.0,1.250', 'her place on the second display');
+    await second.swap();
+    assert.equal(second.p.launchPlacement('aster'), '580.0,1040.0,1.250', 'the same place above the bottom of B, now primary');
+    second.link.hello();
+    second.p.placeAgain();
+    assert.deepEqual(second.link.take(), [{ v: 1, type: 'set_placement', x: 580, y: 1040, scale: 1.25 }]);
 
     const early = await boot(t.dir, [1182370851, 4019843157], 'windows', false);
     boots.push(early.p);

@@ -1,5 +1,5 @@
 import { type GroundLine, groundLimits, type ResizeStart, resizeStart } from '../../common/avatar-resize.ts';
-import { type Capsule, capsuleHit, capsulesBox, capsulesOf, MAX_COORDINATE } from '../../common/c3.ts';
+import { boxContains, type Capsule, capsuleHit, capsulesBox, capsulesOf, MAX_COORDINATE } from '../../common/c3.ts';
 import type { A2cMessage } from '../../common/c3.generated.ts';
 import type { AnchorSample } from '../../common/desktop-anchor.ts';
 import { KeepClearState, type KeepClearRect } from '../../common/keepclear.ts';
@@ -112,8 +112,11 @@ export class AvatarPlacer {
     const place = this.place(character);
     if (screens.length === 0 || !place) return null;
     const display = screens.find((s) => place.display !== null && this.key(s.id) === place.display) ?? screens[0]!, name = this.key(display.id);
-    const p = name === null ? undefined : place.at[name];
-    return { ...this.o.space.pointToC3(p ?? defaultAnchor(display.visibleFrame, this.unitOn(display))), scale: place.scale };
+    const p = (name === null ? undefined : place.at[name]) ?? defaultAnchor(display.visibleFrame, this.unitOn(display));
+    // After a swap the old global point is on the other display. Keep its offset from the bottom left.
+    const from = screens.find((s) => boxContains(s.frame, p));
+    const anchor = from && from !== display ? { x: p.x - from.frame.x + display.frame.x, y: p.y - from.frame.y + display.frame.y } : p;
+    return { ...this.o.space.pointToC3(anchor), scale: place.scale };
   }
 
   launchPlacement(character: string): string | null {

@@ -583,12 +583,17 @@ export class HostLink {
       case 'motion_request': o.onMotionRequest?.(body(m)); break;
       case 'placement': c.placement = m; break;
       case 'ack': this.handleAck(m); break;
-      case 'captured': case 'captured_looks': case 'mod_settings': case 'character_change_failed': case 'appearance_changed':
+      case 'captured': case 'captured_looks': case 'mod_settings': case 'character_change_failed':
       case 'appearance_change_failed': case 'layers_change_failed': case 'action_switches':
         this.handleReply(m);
         break;
       // What she shows counts after the timeout too.
       case 'character_changed': if (!this.handleReply(m)) this.showsCharacter(m, true); break;
+      case 'appearance_changed':
+        this.handleReply(m);
+        this.currentAppearance = m.id;
+        this.emit({ kind: 'appearance', event: { kind: 'changed', id: m.id } });
+        break;
       case 'layers_changed': if (!this.handleReply(m)) this.showsLayers(m.hidden); break;
       case 'actions': this.handleActions(m); break;
       case 'action_played':
@@ -1198,8 +1203,7 @@ export class HostLink {
   /** Asks her to wear `id`; null once she does, else why not. The answer comes as an `appearance` event too. */
   sendSetAppearance(id: string): Promise<string | null> {
     return this.look({ v: 1, type: 'set_appearance', id }, ['appearance_changed', 'appearance_change_failed'], (reason) => {
-      if (reason === null) this.currentAppearance = id;
-      this.emit({ kind: 'appearance', event: reason === null ? { kind: 'changed', id } : { kind: 'failed', id, reason } });
+      if (reason !== null) this.emit({ kind: 'appearance', event: { kind: 'failed', id, reason } });
     });
   }
 

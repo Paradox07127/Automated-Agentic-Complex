@@ -1,6 +1,7 @@
 // Switching the character and changing her looks against an in-test avatar on the host link, and what they remember.
 import assert from 'node:assert/strict';
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { Socket } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -17,7 +18,7 @@ import { avatarOps } from '../src/main/ops/avatar.ts';
 import { characterOps } from '../src/main/ops/character.ts';
 import { type OpsContext, registry } from '../src/main/ops/index.ts';
 import { forgetAppearance, readState } from '../src/main/placement/store.ts';
-import { HostLink } from '../src/main/renderer/link.ts';
+import { HostLink, LINK_TIMING } from '../src/main/renderer/link.ts';
 import { AvatarLooks, linkSwitchPorts, type LooksOptions, rememberedLooks } from '../src/main/renderer/looks.ts';
 import { FakeAvatar, linkEnd, WAIT_OUT_SCALE } from './fake-avatar.ts';
 import { opsContext } from './ops-context.ts';
@@ -166,6 +167,28 @@ test('an appearance or weapon change the renderer does not answer fails, and wha
   } finally {
     s.done();
   }
+});
+
+test('a late appearance change updates the wardrobe and the remembered look after timeout', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const supportDir = mkdtempSync(join(tmpdir(), 'looks-'));
+  const link = new HostLink({ ...linkEnd(supportDir), pid: 1, build: { git: 't', version: 't' },
+    fps: () => ({ userFps: 60, batteryLow: true }), log() {} });
+  const looks = new AvatarLooks({ link, supportDir, configPath: join(supportDir, 'config.json'), log() {}, worn: () => [], own: () => [],
+    reload: async () => {}, held: () => false });
+  t.after(() => { looks.stop(); link.stop(); rmSync(supportDir, { recursive: true }); });
+  const socket = new Socket(), sent: C3Message[] = [];
+  socket.write = (line) => { sent.push(JSON.parse(String(line))); return true; };
+  const reply = (m: Record<string, unknown>) => socket.emit('data', Buffer.from(JSON.stringify({ v: 1, ...m }) + '\n'));
+  looks.start();
+  link['accept'](socket);
+  reply({ type: 'hello', role: 'avatar', pid: 2, protocol: 3, character: 'aster', capabilities: [], appearance: 'default', appearances: APPEARANCES });
+  const change = link.sendSetAppearance('summer');
+  const { req, id } = sent.at(-1)!;
+  t.mock.timers.tick(LINK_TIMING.appearance * 1000);
+  assert.equal(await change, 'timeout');
+  reply({ type: 'appearance_changed', req, id });
+  assert.deepEqual([link.currentAppearance, readState(supportDir).last_appearance], ['summer', { aster: 'summer' }]);
 });
 
 test('weapon switches clicked faster than the renderer answers are all applied', async () => {
