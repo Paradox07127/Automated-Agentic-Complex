@@ -28,10 +28,16 @@ class MotionMarkerTest(unittest.TestCase):
         self.assertEqual(run(["[motion:waves her hand|2 > walks to the right|3>bows|2]好"]),
                          ("好", [], [[("waves her hand", 2.0), ("walks to the right", 3.0), ("bows", 2.0)]]))
 
+    def test_she_makes_what_fits_of_a_motion_marker_that_asks_for_too_much(self):
+        for marker, made in (("dances happily|8", [("dances happily", 6.0)]),
+                             ("waves her hand|5 > bows|6", [("waves her hand", 5.0), ("bows", 5.0)]),
+                             ("jumps up|2 > turns around|1 > bows|2 > waves her hand|2", [("jumps up", 2.0), ("turns around", 1.0), ("bows", 2.0)]),
+                             ("dances happily|6 > turns around|4 > bows|2", [("dances happily", 6.0), ("turns around", 4.0)])):
+            with self.subTest(marker=marker):
+                self.assertEqual(run([f"[motion:{marker}]好"]), ("好", [], [made]))
+
     def test_a_bad_motion_marker_is_dropped_and_still_stripped(self):
-        for marker in ("[motion:" + "a" * 161 + "|3]", "[motion:waves her right hand|7]",
-                       "[motion:waves her hand|5 > bows|6]",  # over 10 s together
-                       "[motion:waves her right hand|x]", "[motion:waves her right hand]",
+        for marker in ("[motion:" + "a" * 161 + "|3]", "[motion:waves her right hand|x]", "[motion:waves her right hand]",
                        "[motion:|3]"):
             with self.subTest(marker=marker):
                 self.assertEqual(run([f"[intent:acknowledge]{marker}好的。"]), ("好的。", ["acknowledge"], []))

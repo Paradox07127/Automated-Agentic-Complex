@@ -66,11 +66,18 @@ MOTION_SIT = (" When asked simply to sit down, use the exact motion phrase 'sits
 
 
 def _motions(value):
+    """What fits of the acts value asks for, or None when one of them cannot be read."""
     parts = [_MOTION.match(part.strip()) for part in value.split(">")]
-    found = [(part.group(1).strip(), float(part.group(2))) for part in parts if part]
-    if len(found) == len(parts) <= MOTION_PARTS and sum(s for _, s in found) <= MOTION_TOTAL \
-            and all(MOTION_SECONDS[0] <= s <= MOTION_SECONDS[1] for _, s in found):
-        return found
+    if not all(parts):
+        return None
+    found, left = [], MOTION_TOTAL
+    for part in parts[:MOTION_PARTS]:
+        seconds = min(max(float(part.group(2)), MOTION_SECONDS[0]), MOTION_SECONDS[1], left)
+        if seconds < MOTION_SECONDS[0]:
+            break
+        found.append((part.group(1).strip(), seconds))
+        left -= seconds
+    return found
 
 
 def _felt(value):
