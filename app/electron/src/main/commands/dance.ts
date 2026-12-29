@@ -24,11 +24,13 @@ export interface DanceCommands {
 }
 
 export function danceCommands(o: DanceCommandOptions): DanceCommands {
-  const making = new Map<string, AbortController>(), stopped = new Set<string>(), plays = new Map<string, { danceId: string; id: string }>();
+  const making = new Map<string, AbortController>(), plays = new Map<string, { danceId: string; id: string }>();
+  let stopped = '', told: Promise<unknown> = Promise.resolve();
   const tell = (playId: string, phase: ActionPlayed['phase'], reason: string | null): void => {
     const { danceId, id } = plays.get(playId)!;
     if (phase !== 'started') plays.delete(playId);
-    o.post('/behavior/action_played', { id, phase, program: danceId, ...(reason !== null && { reason }) })
+    // agentd takes requests side by side: its end must not come before its start.
+    told = told.then(() => o.post('/behavior/action_played', { id, phase, program: danceId, ...(reason !== null && { reason }) }))
       .catch((e: unknown) => o.log(`dance ${danceId} ${phase} not told: ${errorText(e)}`));
   };
   o.link.on((e) => {
@@ -39,23 +41,24 @@ export function danceCommands(o: DanceCommandOptions): DanceCommands {
   });
   const run = async (c: FeedDance): Promise<string | null> => {
     if (c.op === 'stop') {
-      if (c.dance_id !== '') stopped.add(c.dance_id);
+      if (c.dance_id !== '') stopped = c.dance_id;
       const begun = making.size + plays.size;
       for (const stop of making.values()) stop.abort();
       for (const playId of plays.keys()) o.link.stopAction(playId);
       return begun > 0 ? null : 'not_dancing';
     }
-    if (stopped.has(c.dance_id)) return 'stopped';
+    if (stopped === c.dance_id) return 'stopped';
     if (c.character !== o.link.currentCharacter) return 'character_changed';
     if (c.op === 'make') {
       const stop = new AbortController();
       making.set(c.dance_id, stop);
       try {
-        await o.folder(c.character, c.id, stop.signal);
+        // The making goes on when someone else waits for it too.
+        const ended = new Promise<string>((resolve) => stop.signal.addEventListener('abort', () => resolve('stopped'), { once: true }));
+        return await Promise.race([Promise.resolve(o.folder(c.character, c.id, stop.signal)).then(() => null), ended]);
       } finally {
         making.delete(c.dance_id);
       }
-      return null;
     }
     // A play of the user's that waits, or whose dance is being made, comes first too.
     if (o.link.livePlays.length > 0) return 'user_play';

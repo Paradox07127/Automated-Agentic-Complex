@@ -917,7 +917,7 @@ test('desktop_input sends its step at once: no app, window or control is read be
     const from = h.requests.length;
     const r = await h.ask('desktop_input', { step: CLICK });
     assert.deepEqual(r.result, { input_at: 12.5, menu: false, snapped: { x: 90, y: 95, role: 'AXButton', label: 'Save' } });
-    assert.deepEqual(h.requests.slice(from).map(([op]) => op), ['windows.list', 'attention.sample', 'control.input', 'control.respond']);
+    assert.deepEqual(h.requests.slice(from).map(([op]) => op), ['windows.list', 'attention.sample', 'input.modifiers', 'control.input', 'control.respond']);
     assert.deepEqual(h.sent('control.input')[0][1], { step: CLICK, own_pids: [OWN] });
     assert.deepEqual(h.inputs, ['sending', 'sent']);
     await h.ask('desktop_input', { step: CLICK });
@@ -980,6 +980,22 @@ test('desktop_input clicks beside a bar that has the keyboard, and types once th
     h.helper['control.input'] = () => { assert.equal(h.state.panel, false); return INPUT; };
     assert.ok((await h.ask('desktop_input', { step: { kind: 'text', text: 'hi' } })).result);
     assert.deepEqual(h.inputs, ['sending', 'sent', 'typing', 'sent', 'typing', 'sent']);
+  } finally { await h.host.stop(); }
+});
+
+test('desktop_input waits until the user lets go of a modifier; what another task saw before it is stale', async () => {
+  const h = await setup({ helper: { 'control.input': INPUT, 'input.modifiers': ok({ shift: true, control: false, meta: false, alt: false }) } });
+  try {
+    const seen = await h.observe(TARGET, { session_id: 's2' });
+    await h.ask('desktop_watch');
+    assert.deepEqual((({ code, dispatched }) => [code, dispatched])((await h.ask('desktop_input', { step: CLICK })).error!), ['user_typing', false]);
+    await h.ask('desktop_watch');
+    h.hooks.onSleep = () => { h.helper['input.modifiers'] = ok({ shift: false, control: false, meta: false, alt: false }); };
+    assert.ok((await h.ask('desktop_input', { step: CLICK })).result);
+    const act = (session_id: string) => h.ask('desktop_act', { snapshot_id: seen, ...PRESS }, { session_id });
+    assert.equal((await act('s2')).error?.code, 'desktop_busy');
+    await h.ask('desktop_release');
+    assert.equal((await act('s2')).error?.code, 'stale_snapshot');
   } finally { await h.host.stop(); }
 });
 

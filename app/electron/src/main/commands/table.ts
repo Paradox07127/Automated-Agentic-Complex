@@ -170,9 +170,11 @@ export class CardTable {
   async reload(): Promise<void> {
     if (!this.table && !this.waiting) return;
     const turn = this.turn;
-    const game = await this.game();
-    if (turn !== this.turn) return;
-    if (game !== null) {
+    const { status, body } = await this.o.get('/play/blackjack').catch(() => ({ status: 0, body: null }));
+    // A request that failed says nothing of the game; the next reload asks again.
+    if (turn !== this.turn || status === 0 || status >= 500) return;
+    const game = body?.game;
+    if (isObject(game)) {
       if (!this.table) return;
       this.seating.game(game);
       this.o.guests.sync(game);
@@ -181,15 +183,6 @@ export class CardTable {
     this.o.log('FEED room closed: agentd has no game at the open table');
     if (this.table) void this.close();
     this.leave();
-  }
-
-  private async game(): Promise<Record<string, unknown> | null> {
-    try {
-      const r = await this.o.get('/play/blackjack'), game = r.status === 200 ? r.body?.game : null;
-      return isObject(game) ? game : null;
-    } catch {
-      return null;
-    }
   }
 
   hidden(): void {

@@ -271,7 +271,7 @@ async function snapshot(p: Ports, look: Look, retryCanvas = true): Promise<Snaps
   for (const [i, w] of windows.entries()) {
     const focused = i === at, tab = tabs[i], settled = !browsers[i] || waited[i];
     const denied = tab === null ? 'browser_unknown' : readGate({ window: { windowId: w.windowId, pid: w.pid, app: w.appName, title: windows[owners[i]].title,
-      bundleId: w.appId, exe: w.exe, urlHost: tab.host }, secureInput: false, incognito: tab.incognito },
+      bundleId: apps[i].appId, exe: w.exe, urlHost: tab.host }, secureInput: false, incognito: tab.incognito },
     { purpose: 'live', rules, ownPids: own, screenOff: false, paused: false });
     if (denied || tab === null) {
       refused.push(i);

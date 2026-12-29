@@ -48,7 +48,7 @@ async function withTable(body: (t: {
   const table = new CardTable({ link, overlay: () => overlay, character: () => link.currentCharacter,
     guests: { sync: (g, actions) => seats.push([g.guests, actions]), stop: async () => { seats.length = 0; } },
     props: () => props, needProps: () => { notified.push('needProps'); }, fromC3: (b) => b, post: async (path, b) => { posted.push([path, b]); return { status: 200 }; },
-    get: async () => ({ status: 200, body: { game } }), log: (l) => log.push(l), notify: (t) => notified.push(t) });
+    get: async () => ({ status: game === undefined ? 500 : 200, body: { game } }), log: (l) => log.push(l), notify: (t) => notified.push(t) });
   await link.start();
   link.rendererStarted();
   const a = new FakeAvatar(link);
@@ -168,6 +168,9 @@ test('agentd back without a game at the open table: C3 room close and the overla
     setGame({ phase: 'game_over' });
     await table.reload();
     assert.deepEqual([overlay.open, rooms(a)], [true, 1], 'the results keep her at the table');
+    setGame(undefined);
+    await table.reload();
+    assert.deepEqual([overlay.open, rooms(a)], [true, 1], 'an answer that failed says nothing of the game');
     setGame(null);
     await table.reload();
     assert.equal(overlay.open, false);

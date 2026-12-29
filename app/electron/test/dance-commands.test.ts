@@ -6,11 +6,11 @@ import { until } from './wait.ts';
 type Options = Parameters<typeof danceCommands>[0];
 type LinkEvent = Parameters<Parameters<Options['link']['on']>[0]>[0];
 
-function commands(folder: Options['folder'] = () => 'made') {
+function commands(folder: Options['folder'] = () => 'made', told: (body: Record<string, unknown>) => Promise<void> = async () => {}) {
   const posted: [string, Record<string, unknown>][] = [], stopped: (string | undefined)[] = [], heard: ((e: LinkEvent) => void)[] = [];
   const link = { currentCharacter: 'aster', livePlays: [] as { playId: string; id: string }[], plays: 0,
     playListed: () => `play-${++link.plays}`, stopAction: (id?: string) => { stopped.push(id); }, on: (h: (e: LinkEvent) => void) => { heard.push(h); return () => {}; } };
-  const dance = danceCommands({ link, folder, log: () => {}, post: async (path, body) => { posted.push([path, body as Record<string, unknown>]); return { status: 200 }; } });
+  const dance = danceCommands({ link, folder, log: () => {}, post: async (path, body) => { await told(body as Record<string, unknown>); posted.push([path, body as Record<string, unknown>]); return { status: 200 }; } });
   const ask = async (op: string, character = 'aster', dance_id = 'd'): Promise<unknown> => {
     const before = posted.length;
     dance.received({ event: 'dance', id: '1', data: JSON.stringify({ request_id: 'r', op, dance_id, id: 'mmd_waltz', character }) });
@@ -39,9 +39,29 @@ test('its phases are told as the program\'s, a lost link ends it, and a play of 
   c.played('started', 'the-user-s');
   c.lost();
   c.lost();
+  assert.ok(await until(2, () => c.posted.length === 3));
   assert.deepEqual(c.posted.slice(1), [
     ['/behavior/action_played', { id: 'mmd_waltz', phase: 'started', program: 'd' }],
     ['/behavior/action_played', { id: 'mmd_waltz', phase: 'interrupted', program: 'd', reason: 'connection_lost' }]]);
+});
+
+test('its end is told after its start, however long that takes', async () => {
+  const slow = Promise.withResolvers<void>();
+  const c = commands(undefined, (body) => (body.phase === 'started' ? slow.promise : Promise.resolve()));
+  await c.ask('play');
+  c.played('started');
+  c.lost();
+  await new Promise((resolve) => setImmediate(resolve));
+  slow.resolve();
+  assert.ok(await until(2, () => c.posted.length === 3));
+  assert.deepEqual(c.posted.slice(1).map(([, b]) => b.phase), ['started', 'interrupted']);
+});
+
+test('a stop ends the wait for a dance that someone else has made too', async () => {
+  const c = commands(() => new Promise(() => {}));
+  c.dance.received({ event: 'dance', id: '1', data: JSON.stringify({ request_id: 'make', op: 'make', dance_id: 'd', id: 'mmd_waltz', character: 'aster' }) });
+  await c.ask('stop');
+  assert.ok(await until(2, () => c.posted.some(([, b]) => b.request_id === 'make' && b.reason === 'stopped')));
 });
 
 test('a stop ends the dance while it is made, before it plays and while it plays', async () => {

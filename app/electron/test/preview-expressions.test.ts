@@ -181,6 +181,15 @@ test('a live follow sends a picture each time agentd asks and every pose to her,
   socket.say({ detected_person: true, pose: pose(3) });
   assert.deepEqual(poses, [pose(1), pose(2), pose(3)]);
   assert.equal((await push()).value.dt, .04);
+  // The preview the page did not take in time stays, with the joints of its own picture.
+  await new Promise((resolve) => setTimeout(resolve, 40));
+  for (const _ of [1, 2]) {
+    socket.say({ next: [0, 0, 1, 1] });
+    await turn();
+  }
+  socket.say({ detected_person: true, joints2d: [[.1, .1, 1]], pose: pose(4) });
+  socket.say({ detected_person: true, joints2d: [[.9, .9, 1]], pose: pose(5) });
+  assert.deepEqual((await push()).value.picture, { jpeg: 'DA==', joints: [[.1, .1, 1]] });
   assert.equal(sockets.length, 1);
   assert.deepEqual((await run('mocap.stopLive', [{ streamId: 'live-1' }])).value, { ok: true, streamId: 'live-1' });
   assert.equal(socket.readyState, WebSocket.CLOSED);

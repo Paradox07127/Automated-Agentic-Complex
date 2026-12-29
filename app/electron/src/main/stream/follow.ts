@@ -80,7 +80,12 @@ export class LiveFollow {
   }
 
   private give(result: Followed): void {
-    if (this.waiting.length === 0) this.result = result;
+    const kept = this.result;
+    if (this.waiting.length === 0) {
+      // The page's preview stays until it is taken, with the joints of its own picture.
+      this.result = kept?.ok && kept.picture.whole && result.ok && !result.picture.whole
+        ? { ...result, picture: { ...result.picture, whole: kept.picture.whole }, body: { ...result.body, joints2d: kept.body.joints2d } } : result;
+    }
     for (const resolve of this.waiting.splice(0)) resolve(result);
   }
 

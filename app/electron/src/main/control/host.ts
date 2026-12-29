@@ -61,7 +61,7 @@ const EXECUTIONS = 4;
 const SNAPSHOT_MS = 60_000;
 /** Below agentd's 5 s wait for an act. */
 const USER_TYPING_WAIT_MS = 2500;
-/** How long a direct key or text waits for the collaboration bar to give the keyboard back. */
+/** How long a direct step waits for the user to let go of a modifier, and a key or text for the collaboration bar to give the keyboard back. */
 const BAR_WAIT_MS = 1500, BAR_STEP_MS = 50;
 /** In `Run.windows`: its direct input, which chooses no window. */
 const NO_WINDOW = 0;
@@ -818,17 +818,18 @@ export class ControlHost {
     if (!this.inputMonitorAvailable) await this.watchInput(true);
     if (!this.inputMonitorAvailable) throw new ControlError('input_monitor_unavailable', 'inputMonitor');
     const typed = step.kind === 'key' || step.kind === 'text', deadline = this.ports.now() + BAR_WAIT_MS;
-    let windows: HelperResults['windows.list']['windows'], locked: boolean;
+    let windows: HelperResults['windows.list']['windows'], locked: boolean, held = false;
     do {
-      while (typed && this.ports.panelFocused()) {
+      while (held || typed && this.ports.panelFocused()) {
         if (this.ports.now() >= deadline) throw new ControlError('user_typing', 'userTookInput');
         await this.ports.sleep(BAR_STEP_MS, signal);
         throwIfAborted(signal);
+        held = false;
       }
-      [{ windows }, { locked }] = await Promise.all([this.call('windows.list', {}, signal),
-        this.call('attention.sample', { signals_only: true, include_media: false }, signal)]);
+      [{ windows }, { locked }, held] = await Promise.all([this.call('windows.list', {}, signal),
+        this.call('attention.sample', { signals_only: true, include_media: false }, signal), this.modifiersHeld(signal)]);
       // The user can click into the bar during the reads.
-    } while (typed && this.ports.panelFocused());
+    } while (held || typed && this.ports.panelFocused());
     if (locked) throw new ControlError('screen_locked', 'screenLocked');
     const own = this.ports.ownPids(), menu = windows.some((w) => w.layer === MENU_LAYER && w.alpha !== 0 && !own.includes(w.pid));
     // The waits and reads above end here.
@@ -841,6 +842,9 @@ export class ControlHost {
     this.actSent = true;
     run.typingSince = null;
     run.windows.add(NO_WINDOW);
+    this.writer = run;
+    // It may change any window: no other run acts on what it saw before.
+    this.dropObservations();
     this.ports.input?.(typed ? 'typing' : 'sending');
     try {
       const r = await this.ports.helper.request('control.input', { step, own_pids: [...own] }, AbortSignal.any([signal, acting.abort.signal]))
