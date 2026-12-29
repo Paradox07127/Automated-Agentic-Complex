@@ -69,7 +69,7 @@ Whoever did not bust adds their **Extra points** before comparing. Players tied 
 | 7 | 3 | 9 | 8 | 6 |
 | 8 and later | 3 | 10 | 9 | 7 |
 
-All players tied for first get the gold for a win. The summary shows for about 7 seconds, then you go to the shop. When all remaining players run out of Carrot points in the same round, the game is a draw.
+All players tied for first get the gold for a win. The summary shows for about 7 seconds, then you go to the shop. When all remaining players run out of Carrot points in the same round, the game is a draw. When the game is over, click **Ranking** to see everyone's place.
 
 ## The shop
 
@@ -133,6 +133,14 @@ When she buys certain blessings that raise the point cap, she makes a passing re
 
 > [!NOTE]
 > The game is worked out on your computer and is not sent anywhere. Only that remark is written by the model you chose, which uses a little of your quota; the model only knows she bought that kind of thing. Without a model, or while she is muted, in Do Not Disturb, or you are in a meeting, she says nothing.
+
+## Sound
+
+Shuffling and playing cards make a sound, and she says a recorded line as a game begins and when she wins. Change these under **Sound** in [Settings › Operator](app:settings/behavior/cardSounds):
+
+- **Card Game Sounds**: these sounds and her lines. On by default.
+- **Card Game Music**: the game's own card table music. Off by default.
+- **Card Game Volume**: for the sounds and the music together.
 
 ## Other things wait while she plays
 

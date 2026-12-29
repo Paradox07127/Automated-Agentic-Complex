@@ -99,7 +99,7 @@ When you ask her to look at the screen, the eye comes first and flashes. During 
 | Plug | Offline: the connection to the background service is lost | Wait for it to come back by itself. If it doesn't, click to open Diagnostics |
 | Diamond with an exclamation mark | Some items wait for you; the menu bar shows the same number | Open the cards |
 | Diamond with an exclamation mark (collaboration) | A collaboration step waits for you to confirm | Open the collaboration bar |
-| Triangle with an exclamation mark | A task or action failed | See it and mark it as seen |
+| Triangle with an exclamation mark | A task or action failed; rest the pointer on it to see why | Open the page that shows it and mark it as seen |
 | Bell | A reminder is due and the bubble is not showing it | Open the reminders |
 | Speech box | There are lines she said that you did not see | Show them again |
 

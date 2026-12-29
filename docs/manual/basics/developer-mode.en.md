@@ -27,7 +27,7 @@ With it on you also get "Chat Turns", "Logs" and the internal numbers. Press Q, 
 | Tab | What you can see | When to use it |
 | --- | --- | --- |
 | Overview | Whether each service and feature works. What doesn't work shows the reason and a button to fix it; services also show processor and memory curves. Features that are off are at the end | Something doesn't work, or your computer gets slow |
-| Remarks & Usage | Why she isn't starting conversations, the chat turns of the last hour, and today's model usage | She has been silent for a long time, or you want to know what was spent |
+| Remarks & Usage | Why she isn't starting conversations, the chat turns of the last hour, today's model usage, and her mood with its last changes | She has been silent for a long time, or you want to know what was spent |
 | Errors | Errors grouped by service, with when each happened and what to do. The tab has a mark when there were errors in the last 24 hours | Something went wrong and you want to know why |
 | Chat Turns | The full course of every answer | An answer was slow or failed |
 | Logs | Run logs of each part, which you can filter by source and level and search | Someone asks you for logs |

@@ -1,6 +1,6 @@
 # Features
 
-The app has 14 features, each with its own switch on the Features page. Only AI Chat, Voice, and Dance are on by default. A feature that is off does not run in the background and costs nothing.
+The app has 14 features, each with its own switch on the Features page. Only AI Chat, Voice, Dance and Cards are on by default. A feature that is off does not run in the background and costs nothing.
 
 "Model account" means the one you connect in Settings › AI Engine: an API Key from a provider, a ChatGPT subscription, or Ollama on your own computer. See [local models and external AI engines](guides/local-models.en.md).
 
@@ -11,9 +11,9 @@ The Accessibility and Screen Recording permissions in the table are needed on ma
 | [AI Chat](manual/talk/ai-chat.en.md) | Chat with her; she remembers your preferences and plans, and sometimes speaks up first | A model account | On |
 | [Voice](manual/talk/voice.en.md) | She speaks her replies with matching lip movement, and you can hold a shortcut to talk to her | A voice model to download (the default one is about 3.6 GB) that runs on your computer; microphone permission to talk to her | On (on slower computers the first launch turns her sound off) |
 | [Dance](manual/character/mmd.en.md) | Import an MMD dance and she performs it on your desktop with music | An Operator Pack with a 3D model, and the dance files | On |
-| [Cards with the Operator](manual/her/card-game.en.md) | Sets up a card table on your desktop for a game of twenty-one with her | No account | Off |
+| [Cards with the Operator](manual/her/card-game.en.md) | Sets up a card table on your desktop for a game of twenty-one or Dou Dizhu with her | No account; the card table art downloads the first time | On |
 | [Read My Screen](manual/sense/screen-reading.en.md) | When you press a shortcut, she reads the frontmost window and answers; she can also read the text you select, and draw boxes on the screen to show you where things are | AI Chat turned on; a model account; Accessibility permission, plus Screen Recording to see screenshots | Off |
-| [Live Desktop Collaboration](manual/sense/screen-live.en.md) | Start a session and she explains, guides, or acts while looking at your screen, until you end it | An OpenAI API Key, billed separately, with heavy usage; Screen Recording and Accessibility permissions; Computer Control turned on if she is to act | Off |
+| [Live Desktop Collaboration](manual/sense/screen-live.en.md) | Start a session and she explains, guides, or acts while looking at your screen, until you end it | A Claude or ChatGPT account, an OpenAI API key, or a chat model that can view images, with heavy usage; Screen Recording and Accessibility permissions; Computer Control turned on if she is to act | Off |
 | [Screen Awareness](manual/sense/screen-awareness.en.md) | She knows which window you are using and what you are busy with, and picks a good moment to talk | Accessibility and Screen Recording permissions | Off |
 | [Daily Report](manual/sense/daily-brief.en.md) | Writes a report every day and every week: what you did and what you could do next | A model account; Screen Awareness adds computer and app time | Off |
 | [Tasks & Schedules](manual/tasks/dispatch-tasks.en.md) | Give her longer work such as sorting files or writing a report, to do in the background or on a schedule | AI Chat turned on; a model account; to let her read your files, give them to her first | Off |

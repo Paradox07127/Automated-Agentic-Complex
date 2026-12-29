@@ -69,11 +69,11 @@ Closing the main window does not quit the app; she stays on your desktop. The ap
 
 ## What is on by default
 
-Only AI Chat, Voice and Dance are on by default. Looking at your screen, doing tasks and the like are on the [Features](app:features) page and run only after you turn them on.
+Only AI Chat, Voice, Dance and Cards are on by default. Looking at your screen, doing tasks and the like are on the [Features](app:features) page and run only after you turn them on.
 
 - A feature that is off does not run in the background and costs no model fees.
 - Chats and memories are stored on your computer. What you say is sent to the model you chose, so that she can answer.
-- She does not read what is in password fields.
+- She does not read what is in password fields. Live Desktop Collaboration is the exception: everything visible on the screen goes to the model.
 - When you ask her to turn a feature on or off, or to change whether she speaks up on her own, Do Not Disturb, its hours, or the reply language, she changes it at once and tells you, with an **Undo** button under her reply. She can neither see nor change keys and passwords: enter those in Settings yourself.
 
 ## Common questions

@@ -8,7 +8,7 @@ target: {"page":"features","item":"plugins.screen_live"}
 related: screen-reading, computer-use
 ---
 
-When you start a collaboration, the Operator can watch your screen while she answers questions, show you the way on the screen, and click and fill in fields for you, until you end it. It is off by default. It needs a model that can view images and is charged by usage.
+When you start a collaboration, the Operator can watch your screen while she answers questions, show you the way on the screen, and click and fill in fields for you, until you end it. It is off by default. It needs a Claude or ChatGPT account, or a model that can view images.
 
 ## Before you start
 

@@ -8,7 +8,7 @@ target: {"page":"features","item":"plugins.screen_live"}
 related: screen-reading, computer-use
 ---
 
-你发起一次协作，她就能看着你的屏幕回答问题、在屏幕上指路，也能替你点击和填写，直到你结束。默认关着，需要一个能看图片的模型，按用量收费。
+你发起一次协作，她就能看着你的屏幕回答问题、在屏幕上指路，也能替你点击和填写，直到你结束。默认关着，需要一个 Claude 或 ChatGPT 账号，或者能看图片的模型。
 
 ## 开始之前
 
