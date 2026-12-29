@@ -38,7 +38,7 @@ export async function launchPanel(): Promise<PanelDriver> {
     const shared: BuildOptions = { bundle: true, platform: 'node', target: 'node24', external: ['electron'], logLevel: 'warning' };
     await build({ ...shared, entryPoints: [join(ROOT, 'test/collaboration-panel-driver.ts')], format: 'esm', outfile: join(dir, 'main.mjs') });
     await build({ ...shared, entryPoints: [join(ROOT, 'src/preload/index.ts')], format: 'cjs', outfile: join(dir, 'preload.cjs') });
-    await promisify(execFile)(process.execPath, [VITE, 'build', '--outDir', join(dir, 'web'), '--logLevel', 'error'], { cwd: WEB });
+    await promisify(execFile)(process.execPath, [VITE, 'build', '--outDir', join(dir, 'web'), '--logLevel', 'error', '--bypass-lock'], { cwd: WEB });
     const binary = join(ROOT, 'node_modules/electron/dist', readFileSync(PATH_FILE, 'utf8').trim());
     child = spawn(binary, [join(dir, 'main.mjs'), join(dir, 'preload.cjs'), join(dir, 'web'), join(dir, 'data'), address], { stdio: ['ignore', 'ignore', 'inherit'] });
     socket = await new Promise<Socket>((resolveStart, rejectStart) => {
