@@ -38,7 +38,9 @@ test('with no renderer linked a choice is saved and started, and agentd follows 
   assert.deepEqual([now, sw.current], [{ agentd: null, renderer: 'b', saved: 'b' }, null]);
   sw.avatar({ kind: 'current', id: 'b' });
   await settle(20);
-  assert.deepEqual([now.agentd, sw.current], ['b', 'b']);
+  assert.deepEqual([now.agentd, sw.current, sw.view.shown], ['b', 'b', 'b']);
+  sw.avatarLost();
+  assert.deepEqual([sw.current, sw.view.shown], ['b', null], 'nothing shows her until the next hello');
   const text = setup({ renderable: () => false });
   await text.sw.switchOutcome('t');
   assert.equal(text.sw.current, 't');

@@ -748,12 +748,15 @@ test('the wheel switches her only while it shows', () => {
   const h = setup();
   h.desktop.start();
   h.desktop.openWheel({ x: 700, y: 500 });
+  h.desktop.openWheel({ x: 700, y: 500 });
   assert.throws(() => h.call('/cmd', 'character.switchTo', ['birch']), /unavailable/);
   h.call('/cmd', 'window.setInteractiveRegions', [[{ x: 0, y: 0, width: 300, height: 300 }]]);
   h.call('/cmd', 'window.setContentSize', [{ width: 300, height: 300 }]);
   h.call('/cmd', 'character.switchTo', ['birch']);
   assert.equal(h.calls.at(-1), 'switch birch');
-  h.call('/cmd', 'window.close', []);
+  h.call('/cmd', 'window.close', [1]);
+  assert.ok(h.desktop.wheelOpen, 'the close of the wheel before it');
+  h.call('/cmd', 'window.close', [2]);
   assert.ok(!h.desktop.wheelOpen);
   assert.throws(() => h.call('/cmd', 'character.switchTo', ['birch']), /unavailable/);
   h.done();

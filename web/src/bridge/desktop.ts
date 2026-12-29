@@ -58,7 +58,7 @@ export type CmdMode = 'ring' | 'input';
 
 export type DesktopCommand =
   /** `at`: the wheel's centre in its page, CSS px from the top-left, where she was right-clicked; the hot key's open has none. */
-  | { kind: 'open'; mode: 'ring'; at?: { x: number; y: number } }
+  | { kind: 'open'; mode: 'ring'; id: number; at?: { x: number; y: number } }
   | { kind: 'open'; mode: 'input'; inputId: string; prefill?: string }
   | { kind: 'closeInput'; inputId: string }
   /** The console page's own channel (`#/console`) opens with it; the other pages never get it. */

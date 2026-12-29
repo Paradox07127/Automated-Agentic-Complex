@@ -34,11 +34,16 @@ it('marks a step in ink with one stroke that stays below the control', () => {
   expect(drawn.map((g) => (g as HTMLElement).dataset.kind)).toEqual(['box']);
   const outline = ys([...drawn[0]!.querySelectorAll('path')].map((p) => p.getAttribute('d')).join(' '));
   expect(Math.min(...outline)).toBeGreaterThan(rect.y + rect.height);
+  // A click she makes without a box before it.
+  show([{ id: 'press', kind: 'ring', rect, drawMs: 120, act: true }]);
+  expect([...container.querySelectorAll<HTMLElement>('g[data-kind]')].map((g) => g.dataset.kind)).toEqual(['ring']);
 });
 
 it('keeps the mouse pointer between two steps and draws nothing else for them', () => {
   const { container, show } = open({ stroke: 'cursor' });
   const cursor = () => container.querySelector<HTMLElement>('[data-cursor]');
+  show([{ id: 'press', kind: 'ring', rect, drawMs: 120, act: true }]);
+  expect(cursor()?.dataset.shown).toBe('true');
   show(step('a'));
   expect(container.querySelectorAll('g[data-kind]')).toHaveLength(0);
   expect(cursor()?.dataset.shown).toBe('true');

@@ -96,7 +96,6 @@ import { dropImportFiles, endLiveFollows, importMotion, stopTools as stopCharact
 import { Dances, isDance } from './dances.ts';
 import { reloadAvatar } from './ops/holding.ts';
 import { watch } from './ops/events.ts';
-import { silentSource } from '../common/push.ts';
 import { markSeen, seenIn } from './ops/guide.ts';
 import { type OpsContext, registry, unloadedRegistry } from './ops/index.ts';
 import { ObservationControl } from './ops/observation.ts';
@@ -717,7 +716,10 @@ const switcher = (() => {
     known: (id) => config.characters.some((c) => c.id === id),
     log: companionLog,
   }));
-  hostLink.on((e) => { if (e.kind === 'character') sw.avatar(e.event); });
+  hostLink.on((e) => {
+    if (e.kind === 'character') sw.avatar(e.event);
+    else if (e.kind === 'lost') sw.avatarLost();
+  });
   return sw;
 })();
 const dances = config.characterCatalog ? new Dances({
@@ -1897,7 +1899,7 @@ void app.whenReady().then(async () => {
     helper.start();
     placer.start();
     overlays.start({ avatar: hostLink, captureDir: CAPTURE_DIR, live: () => live, helper, agentd: agentdClient, log: companionLog,
-      acting: targets => collaboration.makeWay(targets), desktopState: () => desktop?.stateSource ?? silentSource,
+      acting: targets => collaboration.makeWay(targets),
       dance: { enabled: () => !stopping && !hostLink.hidden, bar: () => readObject().desktop_dance_bar !== false, onHer: () => hovered(0), volume: danceVolume, setVolume: (volume) => {
         saveSettings(configPath, { dance_volume: volume });
         sendLiveRender(hostLink, readObject(), ['dance_volume'], () => { void renderer.restart(); }, companionLog);

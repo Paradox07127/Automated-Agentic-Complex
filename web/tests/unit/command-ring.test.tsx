@@ -45,7 +45,8 @@ function mount(page: 'cmd' | 'bubble', state = STATE) {
 describe('her wheel', () => {
   async function wheelOn(state: Partial<DesktopState> = {}) {
     const page = mount('cmd', { ...STATE, ...state });
-    const open = () => page.command({ kind: 'open', mode: 'ring', at: { x: 200, y: 200 } });
+    let id = 0;
+    const open = () => page.command({ kind: 'open', mode: 'ring', id: ++id, at: { x: 200, y: 200 } });
     await open();
     const wheel = () => screen.getByRole('menu', { name: '角色的轮盘' });
     const press = async (...keys: string[]) => {
@@ -66,7 +67,7 @@ describe('her wheel', () => {
     expect(action).not.toHaveBeenCalled();
     await press('Escape', '4');
     expect(action.mock.calls).toEqual([['hide']]);
-    await waitFor(() => expect(close).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(close.mock.calls).toEqual([[1]]));
   });
 
   it('展示方式 lists 全身, 半身 and 立体窗口, marks the one she has, and takes her straight to any of them', async () => {
@@ -279,7 +280,7 @@ describe('her wheel', () => {
   it.each([['near a screen corner', 330, 320], ['near the screen bottom', 200, 340], ['with room around it', 200, 200]])('a right click whose hand shakes keeps the wheel and picks nothing, %s', async (_, x, y) => {
     const { action, command, close, wheel } = await wheelOn();
     await command({ kind: 'close' });
-    await command({ kind: 'open', mode: 'ring', at: { x, y } });
+    await command({ kind: 'open', mode: 'ring', id: 1, at: { x, y } });
     // The wheel's box is not laid out here: its centre is the page's 0, 0, and the pointer rests where the wheel opened.
     const from = { x: x - Math.min(x, WHEEL_BOX - 188), y: y - Math.min(y, WHEEL_BOX - 188 - 8) };
     await flush(async () => void fireEvent.pointerMove(window, { clientX: from.x + 6, clientY: from.y + 6 }));

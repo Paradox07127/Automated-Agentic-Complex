@@ -2,7 +2,6 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { Handler } from '../src/common/bridge.ts';
 import { PageSession } from '../src/common/page.ts';
-import { silentSource } from '../src/common/push.ts';
 import { CardsOverlayWindow } from '../src/main/cards-overlay.ts';
 import { type ScreenInfo, screenUnderFoot } from '../src/common/placement.ts';
 import { fakeWindow } from './fake-window.ts';
@@ -16,7 +15,6 @@ test('桌面打牌 covers the screen but takes clicks only over its keys, and a 
     url: '', makeWindow: () => win, toDip: (r) => ({ x: r.x, y: 900 - (r.y + r.h), width: r.w, height: r.h }), fromC3: (b) => b, cursor: () => cursor,
     register: (_c, _p, m) => { ops = m; }, unregister: () => {}, baseOps: new Map(),
     screens: () => [{ id: 1, frame, visibleFrame: frame }], figure: () => null,
-    desktopState: () => ({ subscribe: (onEvent) => { onEvent({ event: 'state', id: null, data: '{"hidden":true}' }); return () => {}; } }),
   });
   overlay.start(() => {});
   calls.length = 0;
@@ -27,9 +25,6 @@ test('桌面打牌 covers the screen but takes clicks only over its keys, and a 
   // The helper may have changed the window for a step of hers.
   overlay.setClicksAgain();
   assert.deepEqual(calls.slice(2), ['ignore true']);
-  const told: unknown[] = [];
-  ops.get('desktop.onState')!([1], new PageSession((_sub, _stream, _kind, payload) => { if (payload) told.push(JSON.parse(payload.data)); }));
-  assert.deepEqual(told, [{ hidden: true }], 'the table hears that she is hidden');
   emit('render-process-gone');
   assert.equal(calls.at(-1), 'destroy');
 });
@@ -39,7 +34,7 @@ function overlayOn(makeWindow: () => ReturnType<typeof fakeWindow>['win']) {
   const at = { x: 800 };
   const overlay = new CardsOverlayWindow({
     url: '', makeWindow, toDip: (r) => ({ x: r.x, y: 1080 - (r.y + r.h), width: r.w, height: r.h }), fromC3: (b) => b, cursor: () => ({ x: 0, y: 0 }),
-    register: () => {}, unregister: () => {}, baseOps: new Map(), screens: () => [left, right], figure: () => ({ x: at.x, y: 0, w: 300, h: 800 }), desktopState: () => silentSource,
+    register: () => {}, unregister: () => {}, baseOps: new Map(), screens: () => [left, right], figure: () => ({ x: at.x, y: 0, w: 300, h: 800 }),
   });
   return { overlay, at };
 }

@@ -154,7 +154,7 @@ export function createFakeDesktop(
         // Native does not replay commands (DesktopPushSource replay: false): one opening command, to the pages there are.
         if (!opened) {
           opened = true;
-          const cmd: DesktopCommand = mode === 'input' ? { kind: 'open', mode, inputId: crypto.randomUUID() } : { kind: 'open', mode };
+          const cmd: DesktopCommand = mode === 'input' ? { kind: 'open', mode, inputId: crypto.randomUUID() } : { kind: 'open', mode, id: 1 };
           queueMicrotask(() => commands.forEach((c) => c(cmd)));
         }
         return () => void commands.delete(cb);

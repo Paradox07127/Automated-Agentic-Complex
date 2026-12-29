@@ -271,6 +271,9 @@ export class CharacterSwitch {
     }
   }
 
+  /** The renderer went: it shows no one until the next hello. */
+  avatarLost(): void { this.change({ shown: null }); }
+
   /** Starts the kept choice, or puts the picture back on `current` when the avatar shows another character. */
   private next(): void {
     const { current, pending, shown, agentd } = this.values;

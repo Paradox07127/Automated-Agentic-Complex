@@ -830,8 +830,10 @@ export class DesktopAssembly {
         return null;
       }],
       ['window.close', ([id]) => {
-        if (kind === 'cmd') this.close();
-        else if (kind === 'console') {
+        // Of the one it shows: the next may have opened since.
+        if (kind === 'cmd') {
+          if (id === this.follow.openCommand?.id) this.close();
+        } else if (kind === 'console') {
           if (id === this.follow.consoleId) this.closeConsole('page');
         } else p.close();
         return null;

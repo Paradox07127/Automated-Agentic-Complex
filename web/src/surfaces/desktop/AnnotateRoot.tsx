@@ -222,10 +222,10 @@ function inkUnder(r: Rect, rand: Rand, w: number): BrushLine[] {
   return [{ line, w: nib(line, line.map((_, i) => w * (0.55 + 0.45 * smooth(0, 0.08, i / 40)))), dry: 0.82, at: 0, span: 1 }];
 }
 
-/** What shows of her steps in ink: an arrow where she drags or scrolls, else the one stroke of the step's box. */
+/** What shows of her steps in ink: an arrow where she drags or scrolls, else the one stroke of the step's box, or the ring of a press without one. */
 function inkSteps(list: PageAnnotation[]): PageAnnotation[] {
-  const moves = list.some((a) => a.act && a.kind === 'arrow');
-  return list.filter((a) => (a.act ? a.kind === (moves ? 'arrow' : 'box') : a.kind !== 'pointer' || !framed(a, list)));
+  const step = (['arrow', 'box', 'ring'] as const).find((kind) => list.some((a) => a.act && a.kind === kind));
+  return list.filter((a) => (a.act ? a.kind === step : a.kind !== 'pointer' || !framed(a, list)));
 }
 
 /** The ink strokes of an annotation of kind box, ring, arrow or pointer. */

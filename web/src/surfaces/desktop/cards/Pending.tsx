@@ -14,8 +14,6 @@ interface PendingProps {
   pending: WirePending;
   /** The user's deck: a card change names its cards by index into it. */
   deck: WireCard[];
-  /** The pack the user bought; null when this page did not see it. */
-  pack: string | null;
   faces: CardFaces | null;
   busy: boolean;
   onPick: (choice: Choice) => void;
@@ -111,11 +109,11 @@ function Panel({ kind, title, line, busy, children, keys, onFold }: FrameProps &
 }
 
 /** A card pack's 3 cards (one goes into the deck, or none) or a look at 3 cards (one is this draw). */
-function PickCard({ offer, kind, pack, faces, busy, onPick }: PendingProps & { offer: WireCard[]; kind: 'pack' | 'peek' }) {
+function PickCard({ offer, kind, pending, faces, busy, onPick }: PendingProps & { offer: WireCard[]; kind: 'pack' | 'peek' }) {
   const { t } = useTranslation('play');
   const [at, setAt] = useState<number | null>(null);
   const [opened, setOpened] = useState(kind !== 'pack');
-  const icon = opened ? null : entryOf(faces?.shop, 'pack', pack ?? 'EnhancedCardPack')?.icon;
+  const icon = opened || pending.kind !== 'pack' ? null : entryOf(faces?.shop, 'pack', pending.pack)?.icon;
   const confirm: KeySpec = { tone: 'go', label: t('pick.confirm'), need: at == null ? t('pick.chooseCard') : null, onPress: () => onPick(at) };
   const skip: KeySpec = { tone: 'skip', label: t('pick.skip'), onPress: () => onPick(null) };
   return (

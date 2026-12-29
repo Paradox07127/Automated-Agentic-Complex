@@ -33,7 +33,7 @@ export interface OffsetStore {
 
 /** `at`, `x` and `y` are CSS px from the page's top-left; `ms` counts from the press. */
 export type InputOpen = { kind: 'open'; mode: 'input'; inputId: string };
-export type DesktopCommand = { kind: 'open'; mode: 'ring'; at?: Point } | InputOpen | { kind: 'closeInput'; inputId: string }
+export type DesktopCommand = { kind: 'open'; mode: 'ring'; id: number; at?: Point } | InputOpen | { kind: 'closeInput'; inputId: string }
   | { kind: 'close' } | { kind: 'openConsole'; id: number }
   | { kind: 'scope'; scopeId: string; files: number } | SelectionCommand | { kind: 'expandStack' } | { kind: 'notice'; text: string }
   | { kind: 'reopen'; item: UnreadItem }
@@ -93,7 +93,7 @@ export class DesktopFollow {
   /** The open the wheel went out with, while it is open. */
   openCommand: Extract<DesktopCommand, { mode: 'ring' }> | null = null;
   input: InputOpen | null = null;
-  private nextConsole = 0;
+  private nextOpen = 0;
   consoleId: number | null = null;
   get consoleOpen(): boolean { return this.consoleId !== null; }
   private cmdShown = false;
@@ -180,7 +180,7 @@ export class DesktopFollow {
     const screen = screens.find((x) => contains(x.frame, centre.x, centre.y)) ?? screens[0];
     const ratio = screen ? this.pixelsPerDip(screen) : 1;
     const f = this.wheel = wheelFrame(centre, WHEEL_BOX * ratio, screens, ratio);
-    this.openCommand = { kind: 'open', mode: 'ring',
+    this.openCommand = { kind: 'open', mode: 'ring', id: ++this.nextOpen,
       ...(at && { at: { x: Math.round((centre.x - f.x) / ratio), y: Math.round((maxY(f) - centre.y) / ratio) } }) };
     this.command(this.openCommand);
     this.panels.cmd?.takeKey();
@@ -196,7 +196,7 @@ export class DesktopFollow {
 
   openConsole(statusItem: Rect | null): void {
     const console = this.panels.console, size = console?.contentSize;
-    this.consoleId = ++this.nextConsole;
+    this.consoleId = ++this.nextOpen;
     this.log(`desk: open console #${this.consoleId}`);
     this.statusItem = statusItem;
     this.consoleShown = false;

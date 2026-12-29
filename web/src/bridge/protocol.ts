@@ -286,7 +286,8 @@ export interface AgenticComplexBridge {
   window: DesktopWindowOps & {
     /** `glass`: the page's card rects for native glass; a report without it removes the glass. */
     setInteractiveRegions(r: Region[], glass?: GlassRect[]): void;
-    close(consoleId?: number): void;
+    /** `id`: the console or wheel, as its command named it. */
+    close(id?: number): void;
     openMain(route: string): void;
     onRoute(cb: (route: string) => void): Unsubscribe;
     onVisibility(cb: (visible: boolean) => void): Unsubscribe;
