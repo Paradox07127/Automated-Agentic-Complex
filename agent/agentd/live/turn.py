@@ -305,7 +305,7 @@ class Turn:
             prompt = "".join(f"The user stopped you before this: {json.dumps(act, ensure_ascii=False)}. Do not do it unless they ask for it again. "
                              for act in self._stopped) + prompt
             self._asked, self.epoch = time.monotonic(), live.view_epoch
-            self.serial = live.session.ask(prompt, picture, self.live.revision, self.goal)
+            self.serial = live.session.ask(prompt, picture, self.live.revision, self.goal, unseen=self.unseen)
             return True
 
     def _notice(self):

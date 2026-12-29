@@ -394,6 +394,26 @@ class PicturesTest(Companion):
         until(lambda: not c.turn, 1)
         self.assertIn("no picture of the screen now: blocked", c.talk.asked[0])
 
+    def test_forbidding_a_view_starts_a_new_conversation_with_only_the_words(self):
+        for joined in (False, True):
+            with self.subTest(joined=joined):
+                c = Collaboration(self)
+                c.say("我叫小雨", held() if joined else '["say","记下了"]\n')
+                until(lambda: c.talk.pictures if joined else not c.turn)
+                c.say("别看屏幕，我叫什么", DONE)
+                until(lambda: not c.turn)
+                self.assertEqual(c.talk.pictures, ["picture-1", None])
+                self.assertEqual(c.talk.resets, 1)
+                self.assertIn("我叫小雨", c.talk.asked[1])
+                if not joined:
+                    self.assertIn("记下了", c.talk.asked[1])
+                c.say("只用文字回答", DONE)
+                until(lambda: not c.turn)
+                c.say("再看看屏幕", DONE)
+                until(lambda: not c.turn)
+                self.assertEqual(c.talk.pictures[2:], [None, "picture-1"])
+                self.assertEqual(c.talk.resets, 1)
+
     def test_not_wanting_to_be_looked_at_holds_for_the_work_under_way_too(self):
         c = Collaboration(self)
         c.say("点保存", held('["click",10,10]\n'))
@@ -434,9 +454,9 @@ class PicturesTest(Companion):
         self.assertIn("1.2 s ago click", c.talk.asked[0])
         self.assertIn("pointer at (200, 150)", c.talk.asked[0])
         self.assertNotIn("alice", c.talk.asked[0])
-        c.say("别看屏幕，二加二等于几", '["say","四。"]\n', activity=dict(events=[dict(kind="click", label="客户发票", ago=1.2)], pointer=dict(x=400, y=300)))
+        c.say("别看屏幕，二加二等于几", '["say","四。"]\n', activity=dict(events=[dict(kind="click", label="客户发票", ago=1.2)], pointer=dict(x=600, y=400)))
         c.over()
-        self.assertNotRegex(c.talk.asked[1], "客户发票|pointer")
+        self.assertNotRegex(c.talk.asked[1], r"客户发票|pointer at \(300, 200\)")
 
 
 class DraftTest(Companion):

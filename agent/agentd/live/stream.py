@@ -132,19 +132,19 @@ class Stream:
         self._timings = config.timings
         self._ready = threading.Condition()
         self._closed = False
-        self._next = None  # (serial, text, Picture or None, revision, goal) not yet sent
+        self._next = None  # (serial, text, Picture or None, revision, goal, unseen) not yet sent
         self._serial = self._wanted = 0
-        self._sent = None  # the last JPEG in the conversation
+        self._sent = None  # the last JPEG in the conversation; None for no pictures, "" when unsure which was last
         self._said = deque()  # what was asked and answered, for a conversation that starts anew
         self._recap = False
         self._talk = config.chat.talk(rules) if config.chat else KeyTalk(config.api_key, model, rules)
 
-    def ask(self, text, picture=None, revision=0, goal=""):
+    def ask(self, text, picture=None, revision=0, goal="", *, unseen=False):
         """The number its commands carry. goal: all the user asked for so far, told again where the conversation starts anew."""
         with self._ready:
             self._serial += 1
             self._wanted = self._serial
-            self._next = self._serial, text, picture, revision, goal
+            self._next = self._serial, text, picture, revision, goal, unseen
             self._ready.notify_all()
             return self._serial
 
@@ -184,7 +184,10 @@ class Stream:
                 self._ready.wait_for(lambda: self._next or self._closed)
                 if self._closed:
                     return
-                (serial, text, picture, revision, goal), self._next = self._next, None
+                request, self._next = self._next, None
+            serial, text, picture, revision, goal, unseen = request
+            if unseen and self._sent is not None:
+                self._restart()
             reason = "completed"
             try:
                 yield from self._reply(serial, text, picture, revision, goal)
@@ -199,7 +202,7 @@ class Stream:
                     self._restart()
                     with self._ready:
                         if serial == self._wanted:
-                            self._next = serial, text, picture, revision, goal
+                            self._next = request
                     continue
                 failures += serial == self._wanted and error.code != "response_incomplete"
                 if failures == FAILURES:
@@ -251,7 +254,7 @@ class Stream:
         finally:
             self._timings.add("model", started, turn=revision)
             if first or not whole and not self._talk.keeps_cut:
-                self._sent = None  # the conversation may not have this picture
+                self._sent = "" if picture or self._sent is not None else None  # the conversation may not have this picture
             if answer and not whole and (over or not self._talk.keeps_cut):
                 self._recap = True  # nor this exchange, of which steps may have been carried out
             if answer:
