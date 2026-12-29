@@ -8,7 +8,7 @@ import type { Point, Rect } from '../../common/placement.ts';
 import { PushSource } from '../../common/push.ts';
 import { within } from '../interactive-overlay.ts';
 import { guardWebContents, type WebGuardPorts } from '../web-guard.ts';
-import type { PanelGroup, TakeWindow } from './group.ts';
+import type { PanelGroup } from './group.ts';
 import { errorText } from '../../../../../protocol/ui-bridge/values.mts';
 
 export interface Region { x: number; y: number; width: number; height: number; drag: boolean }
@@ -21,8 +21,7 @@ export interface PanelOptions {
   /** It takes no pointer, and one near it holds nothing still. */
   inert?: boolean;
   url: string;
-  makeWindow(take: TakeWindow): Cancel;
-  group?: Pick<PanelGroup, 'opens'>;
+  group: Pick<PanelGroup, 'request' | 'opens'>;
   keep?(): boolean;
   toDip(r: Rect): Rectangle;
   cursor(): Point;
@@ -41,7 +40,7 @@ export interface PanelOptions {
 const FREEZE_SLOP = 12;
 const HIDE_DELAY_MS = 1000;
 const IDLE_WINDOW_MS = 12_000;
-/** The wheel and the console open often and load slowly cold. */
+/** The wheel and the console open often. */
 const COMMAND_IDLE_WINDOW_MS = 10 * 60_000;
 const THAW_DELAY_MS = 400;
 const CRASH_RELOADS = 3;
@@ -139,7 +138,7 @@ export class DesktopPanel implements FollowPanel {
     if (this.crashes.filter((t) => now - t < CRASH_WINDOW_MS).length > CRASH_RELOADS) return;
     this.reapWhenIdle();
     let taken = false;
-    const cancel = this.o.makeWindow((win, loading) => {
+    const cancel = this.o.group.request(this.o.kind, this.o.url, (win, loading) => {
       taken = true;
       this.waiting = null;
       this.attach(win, loading);
@@ -153,7 +152,7 @@ export class DesktopPanel implements FollowPanel {
     const contents = win.webContents, id = contents.id, group = this.o.group;
     const page = windowPage(win);
     this.o.register(contents, page);
-    guardWebContents(contents, 'stack', this.o.guard, group && ((url) => group.opens(contents, url)));
+    guardWebContents(contents, 'stack', this.o.guard, (url) => group.opens(contents, url));
     // A new document has none of the old one's inserted CSS.
     contents.on('dom-ready', () => {
       this.clipPath = '';
@@ -167,8 +166,6 @@ export class DesktopPanel implements FollowPanel {
     contents.on('did-fail-load', (_event, code, _message, _url, mainFrame) => {
       if (mainFrame && code !== -3) failed(`load failed (${code})`);
     });
-    // Its load given up for another one, as after a crash, is no failure of the page.
-    const load = (reason: string) => void win.loadURL(this.o.url).catch((e: { code?: string }) => { if (e.code !== 'ERR_ABORTED') failed(reason); });
     contents.on('preload-error', () => failed('preload failed'));
     contents.on('render-process-gone', () => {
       failed('page gone');
@@ -179,11 +176,10 @@ export class DesktopPanel implements FollowPanel {
       this.hide('page gone');
       const now = Date.now();
       const crashes = this.crashes = [...this.crashes.filter((t) => now - t < CRASH_WINDOW_MS), now];
-      // Loaded again in place, a group's page would get a process of its own.
-      if (group) win.destroy();
+      // Loaded again in place, the page would get a process of its own.
+      win.destroy();
       if (crashes.length > CRASH_RELOADS) return this.desk(`page gone ${crashes.length} times in ${CRASH_WINDOW_MS / 1000} s, not loaded again`);
-      if (group) this.start();
-      else if (!win.isDestroyed()) load('reload failed');
+      this.start();
     });
     // A left press in a drag region drags past DRAG_SLOP; released before, it reaches the page as a click.
     contents.on('before-mouse-event', (e, mouse) => {
@@ -233,7 +229,7 @@ export class DesktopPanel implements FollowPanel {
       this.win = null;
       this.resetWindow();
     });
-    if (!loading) load('load failed');
+    if (!loading) win.loadURL(this.o.url).catch(() => failed('load failed'));
   }
 
   stop(): void {

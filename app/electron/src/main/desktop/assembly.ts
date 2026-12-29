@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { join } from 'node:path';
-import type { BrowserWindow, Rectangle, WebContents } from 'electron';
+import type { Rectangle, WebContents } from 'electron';
 import { i18n } from '../../common/i18n.ts';
 import { BridgeFailure, type Handler } from '../../common/bridge.ts';
 import type { AgentdApi } from '../../common/c6.ts';
@@ -29,15 +29,14 @@ import type { WebGuardPorts } from '../web-guard.ts';
 import { OffsetFile } from './offsets.ts';
 import { finite, MAX_REGIONS, parseRegions } from '../interactive-overlay.ts';
 import { placementScale } from '../platform/screens.ts';
-import type { PanelGroup } from './group.ts';
+import { HANG_MS, type PanelGroup } from './group.ts';
 import { DesktopPanel, type PanelOptions, type Region } from './panel.ts';
 
 export interface DesktopOptions {
   configPath: string;
   blacklistPath: string;
   argv: readonly string[];
-  makeWindow(kind: PanelKind): BrowserWindow;
-  group: Pick<PanelGroup, 'request' | 'opens'>;
+  group: Pick<PanelGroup, 'request' | 'opens' | 'check'>;
   url(route: string): string;
   toDip(r: Rect): Rectangle;
   screens(): ScreenInfo[];
@@ -103,11 +102,8 @@ const OLD_TITLES_ID = 'old-titles';
 const TOLD_IDS: unknown[] = [VOICE_HINT_ID, VOICE_CHANGED_ID, VOICE_UNSPOKEN_ID, ONLY_LISTED_ID, OLD_TITLES_ID];
 /** Points. */
 const COMPACT_HEIGHT = 200;
-/** Longer than a cold load: a console page that shows nothing by then crashed or hangs. */
-const CONSOLE_LOAD_MS = 10_000;
 /** Longer than a click takes. */
 const TRAY_CLICK_MS = 500;
-const SHARED = new Set<PanelKind>(['bubble', 'chip', 'dock', 'mood']);
 /** The panels whose pages read the feed. */
 const FED = ['bubble', 'chip', 'mood'] as const;
 type Fed = typeof FED[number];
@@ -183,14 +179,9 @@ export class DesktopAssembly {
     this.source = new StackSource({ request: options.request, avatarHidden: () => options.avatarHidden() || options.appHidden(),
       frontFullscreen: options.frontFullscreen, appHidden: options.appHidden, performing: options.performing, systemNotes: options.systemNotes, playSound: options.playSound, notifier: options.notifier });
     const panel = (kind: PanelKind) => {
-      const url = options.url(`/${kind}`), shared = SHARED.has(kind);
       const p: DesktopPanel = new DesktopPanel({
-        kind, url, toDip: options.toDip,
-        makeWindow: shared ? (take) => options.group.request(kind, url, take) : (take) => {
-          take(options.makeWindow(kind), false);
-          return () => {};
-        },
-        ...(shared && { group: options.group, keep: () => !options.avatarHidden() }),
+        kind, url: options.url(`/${kind}`), toDip: options.toDip, group: options.group,
+        ...(kind !== 'cmd' && kind !== 'console' && { keep: () => !options.avatarHidden() }),
         cursor: options.cursorDip, mouse: options.mouse, register: (contents, page) => {
           options.register(contents, page, this.ops(p));
         },
@@ -433,7 +424,9 @@ export class DesktopAssembly {
 
   private openAt(centre: Point, at: boolean): void {
     this.follow.closeConsole('wheel');
-    if (this.panels.cmd.failed) {
+    this.o.group.check();
+    // `stop` forgets the crashes, after which `start` would load nothing.
+    if (this.panels.cmd.failed || !this.panels.cmd.loaded) {
       this.follow.close();
       this.panels.cmd.stop();
     }
@@ -454,10 +447,10 @@ export class DesktopAssembly {
     this.kick();
   }
 
-  /** A second click while the page is still loading keeps the first request alive; one that did not show in CONSOLE_LOAD_MS is loaded again. */
+  /** A second click while the page is still loading keeps the first request alive; one that did not show in HANG_MS is loaded again. */
   toggleConsole(statusItem: Rect): void {
     const panel = this.panels.console;
-    if (panel.failed || (this.consoleOpen && !panel.presented && performance.now() - this.consoleAskedAt > CONSOLE_LOAD_MS)) {
+    if (panel.failed || (this.consoleOpen && !panel.presented && performance.now() - this.consoleAskedAt > HANG_MS)) {
       this.closeConsole('retry');
       panel.stop();
     } else if (this.consoleOpen) {
@@ -470,6 +463,8 @@ export class DesktopAssembly {
 
   openConsole(statusItem: Rect | null): void {
     this.follow.close();
+    this.o.group.check();
+    if (!this.panels.console.loaded) this.panels.console.stop();
     this.panels.console.start();
     if (!this.follow.consoleOpen) this.consoleCommand.send({ kind: 'close' });
     this.statusItem = statusItem;

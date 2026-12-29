@@ -1684,7 +1684,6 @@ function startDesktop(): void {
   };
   desktop = new DesktopAssembly({
     configPath, blacklistPath, argv: process.argv,
-    makeWindow: (kind) => panelWindows.make(kind, panelWindows.options()),
     group: new PanelGroup(panelWindows),
     url: (route) => `${ORIGIN}/stack.html#${route}`,
     toDip, screens: displayCache(space, screen),

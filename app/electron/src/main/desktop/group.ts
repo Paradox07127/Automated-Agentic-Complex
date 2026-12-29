@@ -3,6 +3,9 @@ import type { BrowserWindow, BrowserWindowConstructorOptions, WebContents, Windo
 import type { PanelKind } from '../../common/desktop-layout.ts';
 import type { Cancel } from '../../common/page.ts';
 
+/** Longer than a cold load: a page that did nothing by then hangs. */
+export const HANG_MS = 10_000;
+
 export type TakeWindow = (win: BrowserWindow, loading: boolean) => void;
 
 export interface GroupPorts {
@@ -33,6 +36,12 @@ export class PanelGroup {
       const i = this.waiting.indexOf(request);
       if (i >= 0) this.waiting.splice(i, 1);
     };
+  }
+
+  /** Ends the page process if it hangs; its windows are then made again as after a crash. */
+  check(): void {
+    const [win] = this.ready.size > 0 ? this.ready : this.windows;
+    if (win) this.run(win, '0');
   }
 
   opens(contents: WebContents, url: string): WindowOpenHandlerResponse | null {
@@ -72,10 +81,21 @@ export class PanelGroup {
     const [opener] = this.ready;
     if (!opener) return;
     this.waiting.shift();
-    const by = opener.webContents;
-    this.opening = { request, by, url: request.url };
+    this.opening = { request, by: opener.webContents, url: request.url };
+    this.run(opener, `void window.open(${JSON.stringify(request.url)})`);
+  }
+
+  /** A script waits for its page to load. */
+  private run(win: BrowserWindow, script: string): void {
+    const contents = win.webContents;
+    const hung = setTimeout(() => contents.forcefullyCrashRenderer(), HANG_MS);
+    const done = () => {
+      clearTimeout(hung);
+      win.off('closed', done);
+    };
+    win.on('closed', done);
     // A page gone before it ran this fails it; its window's close puts the request back.
-    by.executeJavaScript(`void window.open(${JSON.stringify(request.url)})`).catch(() => {});
+    contents.executeJavaScript(script).then(done, done);
   }
 
   private join(win: BrowserWindow): void {

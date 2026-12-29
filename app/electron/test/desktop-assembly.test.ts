@@ -5,13 +5,14 @@ import { registerHooks } from 'node:module';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { afterEach, test } from 'node:test';
-import type { BrowserWindow, Rectangle } from 'electron';
+import type { BrowserWindow, BrowserWindowConstructorOptions, Rectangle, WindowOpenHandlerResponse } from 'electron';
 import type { Handler } from '../src/common/bridge.ts';
 import type { AgentdApi } from '../src/common/c6.ts';
 import { PageSession } from '../src/common/page.ts';
 import type { EventSource, StreamEvent } from '../src/common/page.ts';
 import type { Rect } from '../src/common/placement.ts';
 import { MouseDowns } from '../src/main/attention/mouse-downs.ts';
+import { PanelGroup } from '../src/main/desktop/group.ts';
 import { ok } from './fake-helper.ts';
 import { settle } from './wait.ts';
 
@@ -42,11 +43,14 @@ function fakeWindow(route: string, id: number, shown: (route: string) => void, m
 
 /** An assembly on fake windows, with no hot keys, until `done`, with config.json in a temporary support dir. */
 function setup(o: { mouseDowns?: DesktopOptions['mouseDowns']; request?: AgentdApi['text']; feed?: EventSource; makeWindow?: (kind: string) => void;
-  unread?: DesktopOptions['unread']; state?: () => Record<string, unknown>; hidden?: () => boolean; lookTarget?: DesktopOptions['lookTarget']; systemPaused?: () => boolean; idleSeconds?: () => number; hover?: DesktopOptions['hover']; config?: object; body?: () => Rect; moving?: () => boolean; appHidden?: () => boolean; performing?: () => boolean; mouse?: DesktopOptions['mouse']; blacklist?: object } = {}) {
+  unread?: DesktopOptions['unread']; state?: () => Record<string, unknown>; hidden?: () => boolean; lookTarget?: DesktopOptions['lookTarget']; systemPaused?: () => boolean; idleSeconds?: () => number; hover?: DesktopOptions['hover']; config?: object; body?: () => Rect; moving?: () => boolean; appHidden?: () => boolean; performing?: () => boolean; mouse?: DesktopOptions['mouse']; blacklist?: object;
+  group?: (make: (kind: string) => BrowserWindow) => DesktopOptions['group'] } = {}) {
   const dir = mkdtempSync(join(tmpdir(), 'desktop-assembly-'));
   writeFileSync(join(dir, 'config.json'), JSON.stringify(o.config ?? {}));
   if (o.blacklist) writeFileSync(join(dir, 'blacklist.json'), JSON.stringify(o.blacklist));
   const calls: string[] = [];
+  /** The kind of each window the group was asked for. */
+  const grouped: string[] = [];
   /** Each panel's last bounds, in the fake DIP space. */
   const bounds = new Map<string, Rectangle>();
   let id = 0;
@@ -64,12 +68,12 @@ function setup(o: { mouseDowns?: DesktopOptions['mouseDowns']; request?: AgentdA
   };
   const desktop = new DesktopAssembly({
     configPath: join(dir, 'config.json'), blacklistPath: join(dir, 'blacklist.json'), argv: ['--no-attention'],
-    makeWindow,
     // Each window made at once, as by a group with no window yet.
-    group: { request: (kind, _url, take) => {
+    group: o.group?.(makeWindow) ?? { request: (kind, _url, take) => {
+      grouped.push(kind);
       take(makeWindow(kind), false);
       return () => {};
-    }, opens: () => null },
+    }, opens: () => null, check() {} },
     url: (route) => `app://x/stack.html#${route}`,
     toDip: (f) => ({ x: f.x, y: 1000 - f.y - f.h, width: f.w, height: f.h }),
     screens: () => [{ id: 1, frame: { x: 0, y: 0, w: 1512, h: 982 }, visibleFrame: { x: 0, y: 0, w: 1512, h: 957 } }],
@@ -132,8 +136,66 @@ function setup(o: { mouseDowns?: DesktopOptions['mouseDowns']; request?: AgentdA
     rmSync(dir, { recursive: true, force: true });
   };
   open.add(done);
-  return { desktop, configPath: join(dir, 'config.json'), calls, bounds, page, watch, call, done, contents, windows, own: (route: string) => pages.get(route)!.page };
+  return { desktop, configPath: join(dir, 'config.json'), calls, grouped, bounds, page, watch, call, done, contents, windows, own: (route: string) => pages.get(route)!.page };
 }
+
+/** `setup` on a real PanelGroup: a window made directly has a page process of its own, one a page opens lives in its opener's.
+ *  `run` lets every page that is not hung load and run its scripts; `draw` has `route`'s page show its content. */
+function sharedSetup() {
+  interface Page { route: string; win: BrowserWindow; process: { hung: boolean }; ready: boolean; scripts: { code: string; done(): void }[];
+    opens(d: { url: string }): WindowOpenHandlerResponse }
+  const live = new Set<Page>();
+  const at = (route: string) => [...live].find((p) => p.route === route);
+  const crash = (process: Page['process']) => {
+    for (const p of [...live]) if (p.process === process) p.win.webContents.emit('render-process-gone', {}, { reason: 'crashed' });
+  };
+  const h = setup({ group: (make) => new PanelGroup({ options: () => ({}), make: (kind, options) => {
+    const win = make(kind), by = (options as { webContents?: unknown }).webContents, opener = [...live].find((p) => p.win.webContents === by);
+    const page: Page = { route: `/${kind}`, win, process: opener?.process ?? { hung: false }, ready: false, scripts: [], opens: () => ({ action: 'deny' }) };
+    Object.assign(win.webContents, {
+      setWindowOpenHandler: (opens: Page['opens']) => { page.opens = opens; },
+      executeJavaScript: (code: string) => new Promise<void>((done) => page.scripts.push({ code, done })),
+      forcefullyCrashRenderer: () => setImmediate(() => crash(page.process)),
+    });
+    live.add(page);
+    win.on('closed', () => live.delete(page));
+    return win;
+  } }) });
+  const run = async () => {
+    for (let busy = true; busy;) {
+      busy = false;
+      await settle(2);
+      for (const p of [...live].filter((x) => !x.process.hung)) {
+        busy ||= !p.ready || p.scripts.length > 0;
+        if (!p.ready) p.win.webContents.emit('dom-ready');
+        p.ready = true;
+        for (const { code, done } of p.scripts.splice(0)) {
+          const url = /window\.open\((.*)\)/.exec(code)?.[1];
+          const r = url && p.opens({ url: JSON.parse(url) as string });
+          if (r && r.action === 'allow') r.createWindow!({ webContents: p.win.webContents } as BrowserWindowConstructorOptions);
+          done();
+        }
+      }
+    }
+  };
+  const draw = (route: string) => {
+    if (!at(route) || at(route)!.process.hung) return;
+    h.call(route, 'window.setContentSize', [{ width: 340, height: 300 }]);
+    h.call(route, 'window.setInteractiveRegions', [[{ x: 0, y: 0, width: 340, height: 300 }]]);
+  };
+  return { ...h, run, window: (route: string) => at(route)?.win,
+    crash: (route: string) => { const p = at(route); if (p) crash(p.process); },
+    hang: (route: string, hung = true) => { at(route)!.process.hung = hung; },
+    /** Whether `open` puts `route`'s panel on the screen. */
+    shows: async (route: string, open: () => void) => {
+      const from = h.calls.length;
+      open();
+      await run();
+      draw(route);
+      return h.calls.slice(from).includes(`show ${route}`);
+    } };
+}
+const TRAY = { x: 100, y: 950, w: 30, h: 30 };
 
 /** The assemblies a failed test left running: their timers would keep the test process alive. */
 const open = new Set<() => void>();
@@ -997,4 +1059,111 @@ test('a wheel opened on a page loaded anew is not told of the hide before it, wh
   const page = h.page();
   assert.deepEqual((h.watch('/cmd', 'desktop.onCommand', page) as { kind: string }[]).map((c) => c.kind), ['open']);
   assert.deepEqual(h.watch('/cmd', 'window.onVisibility', page), []);
+});
+
+test('the wheel and the console open in the page process of the panels beside her, and still go after 10 minutes unused', (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout', 'setInterval', 'Date'] });
+  const h = setup();
+  h.desktop.start();
+  h.desktop.open();
+  h.desktop.openConsole(null);
+  h.desktop.closeConsole();
+  assert.deepEqual(h.grouped, ['cmd', 'console']);
+  const again = () => {
+    h.desktop.open();
+    h.desktop.openConsole(null);
+    h.desktop.closeConsole();
+    return h.grouped.filter((kind) => kind !== 'chip');
+  };
+  t.mock.timers.tick(10 * 60_000 - 1);
+  assert.deepEqual(again(), ['cmd', 'console'], 'kept until then');
+  t.mock.timers.tick(10 * 60_000);
+  assert.deepEqual(again(), ['cmd', 'console', 'cmd', 'console']);
+});
+
+for (const [whose, route] of [["the bubble's", '/bubble'], ["the wheel's own", '/cmd']] as const) {
+  test(`after ${whose} page crashed 4 times in a minute the wheel and the console open at the first press`, async () => {
+    const h = sharedSetup();
+    h.desktop.start();
+    h.desktop.bringToFront();
+    await h.run();
+    assert.ok(await h.shows('/console', () => h.desktop.toggleConsole(TRAY)));
+    assert.ok(await h.shows('/cmd', () => h.desktop.open()));
+    for (let i = 0; i < 4; i += 1) {
+      h.crash(route);
+      await h.run();
+    }
+    assert.equal(h.window(route), undefined, 'not loaded again by itself');
+    assert.ok(await h.shows('/cmd', () => h.desktop.open()), 'wheel');
+    assert.ok(await h.shows('/console', () => h.desktop.toggleConsole(TRAY)), 'console');
+  });
+}
+
+for (const [name, route] of [['wheel', '/cmd'], ['console', '/console']] as const) {
+  test(`while the shared page process hangs, a ${name} not loaded yet shows once that process is ended after 10 s`, async (t) => {
+    t.mock.timers.enable({ apis: ['setTimeout'] });
+    const h = sharedSetup();
+    h.desktop.start();
+    h.desktop.bringToFront();
+    await h.run();
+    h.hang('/bubble');
+    assert.ok(!await h.shows(route, () => { if (route === '/cmd') h.desktop.open(); else h.desktop.toggleConsole(TRAY); }));
+    assert.ok(await h.shows(route, () => t.mock.timers.tick(10_000)));
+    assert.ok(h.window('/bubble'), 'the bubble is loaded again too');
+  });
+}
+
+for (const [name, route] of [['wheel', '/cmd'], ['console', '/console']] as const) {
+  test(`a ${name} kept from an earlier use whose page hangs opens again 10 s after a press`, async (t) => {
+    t.mock.timers.enable({ apis: ['setTimeout'] });
+    const h = sharedSetup(), wheel = route === '/cmd';
+    const press = () => { if (wheel) h.desktop.open(); else h.desktop.toggleConsole(TRAY); };
+    const close = () => { if (wheel) h.desktop.close(); else h.desktop.closeConsole(); };
+    h.desktop.start();
+    h.desktop.bringToFront();
+    await h.run();
+    assert.ok(await h.shows(route, press));
+    close();
+    h.hang('/bubble');
+    assert.ok(!await h.shows(route, press));
+    close();
+    t.mock.timers.tick(10_000);
+    await h.run();
+    assert.ok(await h.shows(route, press));
+  });
+}
+
+test('a crash while the console opens: a click after 10 s shows it and keeps the panels loaded since', async (t) => {
+  let now = 0;
+  t.mock.method(performance, 'now', () => now);
+  const h = sharedSetup();
+  h.desktop.start();
+  h.desktop.bringToFront();
+  await h.run();
+  h.desktop.toggleConsole(TRAY);
+  await h.run();
+  h.crash('/bubble');
+  await h.run();
+  const bubble = h.window('/bubble');
+  now = 10_001;
+  assert.ok(await h.shows('/console', () => h.desktop.toggleConsole(TRAY)));
+  assert.equal(h.window('/bubble'), bubble);
+});
+
+test('a slow first load is not ended: with no press however long it takes, after a press for 10 s', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const h = sharedSetup();
+  h.desktop.start();
+  h.desktop.bringToFront();
+  const bubble = h.window('/bubble');
+  h.hang('/bubble');
+  t.mock.timers.tick(60_000);
+  h.desktop.open();
+  t.mock.timers.tick(9_999);
+  await h.run();
+  h.hang('/bubble', false);
+  assert.ok(await h.shows('/cmd', () => {}));
+  t.mock.timers.tick(60_000);
+  await h.run();
+  assert.equal(h.window('/bubble'), bubble);
 });
