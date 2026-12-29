@@ -65,7 +65,7 @@ agentd 的组件商店把从目录下载的组件装在本地支持目录的 `co
 
 `motion.hymotion` 和 `motion.hymotion-lite` 是 `service.motion` 可以改用的腾讯 HY-Motion 1.0 和 1.0 Lite，用户在安装或更换动作模型时选。它们不在目录里，也没有压缩包：`agent/agentd/motion/weights.py` 写着每个文件的地址、大小和 sha256，app 从腾讯、Qwen、OpenAI 等发布者的地址下载。换模型文件就改这里，并把 `VERSION` 加大。
 
-`service.mocap` 是视频动捕服务的 Python、依赖包、InstantHMR 代码和模型（Windows 上还有 onnxruntime 要的 CUDA 库，来自 NVIDIA 在 PyPI 上的软件包），依赖包和模型同样是单独的下载；用户在「动捕服务」里选「应用内置」后安装，由 agentd 运行。`python3 -I tools/release/build_mocap_component.py --version <版本> --out <目录>` 在对应的系统上（Apple 芯片的 Mac，或带 NVIDIA 显卡的 Windows）打出压缩包和它的目录条目，按 app 的方式装一遍，并确认模型跑在显卡上；依赖锁是 `mocap/requirements-instant-*.lock` 和 `mocap/requirements-cuda-windows.lock`，要用 Python 3.12 运行。
+`service.mocap` 是视频动捕服务的 Python、依赖包、InstantHMR 代码和模型（Windows 上还有 onnxruntime 要的 CUDA 库，来自 NVIDIA 在 PyPI 上的软件包），依赖包和模型同样是单独的下载，只有人体模型裁到关节用得到的部分、放在压缩包里；用户在「动捕服务」里选「应用内置」后安装，由 agentd 运行。`python3 -I tools/release/build_mocap_component.py --version <版本> --out <目录>` 在对应的系统上（Apple 芯片的 Mac，或带 NVIDIA 显卡的 Windows）打出压缩包和它的目录条目，按 app 的方式装一遍，并确认模型跑在显卡上；依赖锁是 `mocap/requirements-instant-*.lock` 和 `mocap/requirements-cuda-windows.lock`，要用 Python 3.12 运行。
 
 目录是 `--component-index <url>` 处的 `components-index.json`，经 HTTPS 下载；每个组件压缩包靠目录里的 `sha256` 校验。条目可以另有 `files`（压缩包以外要下载的文件，每个有 `name`、`url`、`sha256`、`bytes`）和 `archive_bytes`（压缩包大小）；这时 `bytes` 是全部下载量。压缩包里有 `payload/setup/setup.py` 的组件自己完成安装：全部下载好后，agentd 用组件自带的 Python（`entrypoints.python`）离线运行这个脚本，再删掉 `payload/setup/`；只有脚本用得到的文件，`files` 也放在那里。这样的条目要 `component-setup`，不会运行脚本的 app 就不会提供它。打包的 app 不论哪个版本都读同一份：仓库里 tag 为 `downloads` 的固定 release 上的那一份（更早发布的 app 读它自己那次发布里的）。
 

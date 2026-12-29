@@ -1,0 +1,4 @@
+# What build_mocap_component.py runs trim_body_model.py with; nothing of it ships.
+# lock: uv pip compile --universal --generate-hashes --python-version 3.12 requirements-onnx.in -o requirements-onnx.lock
+
+onnx==1.24.0

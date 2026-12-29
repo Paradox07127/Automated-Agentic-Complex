@@ -28,13 +28,17 @@ class Build:
     def fetch_instant(self, root):
         self.instant.append(root)
         for name in ('InstantHMR/instanthmr/__init__.py', 'InstantHMR/LICENSE', 'InstantHMR/LICENSE-SAM', 'weights/extra.onnx',
-                     'weights/coreml-cache/model.mlmodelc', *(f'weights/{name}' for name in build.WEIGHTS)):
+                     'weights/coreml-cache/model.mlmodelc', *(f'weights/{name}' for name in (*build.WEIGHTS, build.BODY_MODEL))):
             (root / name).parent.mkdir(parents=True, exist_ok=True)
             (root / name).write_text(name, encoding='utf-8')
+
+    def trim_body(self, source, dest, work):
+        dest.write_text(f'trimmed {source.name}', encoding='utf-8')
 
     def trial(self, argv, env):
         self.payload = argv[0].parents[2]
         self.placed = {path.relative_to(self.payload).as_posix() for path in self.payload.rglob('*') if path.is_file()}
+        self.body = (self.payload / 'weights' / build.BODY_MODEL).read_text(encoding='utf-8')
         return subprocess.CompletedProcess(argv, self.returncode)
 
     def __call__(self):
@@ -42,7 +46,8 @@ class Build:
         with patch.object(sys, 'argv', ['build', '--version', '1.0', '--out', str(self.out)]), \
              patch.object(sys, 'platform', 'darwin'), patch.object(build, 'machine', return_value='arm64'), \
              patch.object(build, 'fetch', self.fetch), patch.object(build, 'run', fakes.pip(packages, self.pip)), \
-             patch.object(build, 'fetch_instant', self.fetch_instant), patch.object(build.subprocess, 'run', self.trial):
+             patch.object(build, 'fetch_instant', self.fetch_instant), patch.object(build, 'trim_body', self.trim_body), \
+             patch.object(build.subprocess, 'run', self.trial):
             build.main()
         return self
 
@@ -63,14 +68,16 @@ class BuildMocapComponentTest(unittest.TestCase):
         Build(self.out)()
         self.assertTrue(all(path.exists() for path in mine))
 
-    def test_the_weights_and_wheels_are_downloads_the_installed_component_has_whole(self):
+    def test_weights_and_wheels_are_downloads_and_the_trimmed_body_model_is_packed(self):
         made = Build(self.out)()
         entry = json.loads((self.out / 'service.mocap-macos-arm64.json').read_text(encoding='utf-8'))
         self.assertEqual({file['name'] for file in entry['files']},
                          {'setup/wheels/numpy-2.5.5-cp312-cp312-macosx_14_0_arm64.whl', *(f'weights/{name}' for name in build.WEIGHTS)})
+        self.assertEqual(made.body, 'trimmed mhr-body.onnx')
         with tarfile.open(self.out / 'service.mocap-1.0-macos-arm64.tar.gz') as tar:
             packed = {name.removeprefix('component/payload/') for name in tar.getnames()}
-        self.assertFalse([name for name in packed if name.startswith('weights') or 'numpy' in name or '/test/' in name or 'pip' in name])
+        self.assertEqual({name for name in packed if name.startswith('weights/')}, {'weights/mhr-body.onnx'})
+        self.assertFalse([name for name in packed if 'numpy' in name or '/test/' in name or 'pip' in name])
         self.assertLessEqual({'python/lib/python3.12/site-packages/numpy/__init__.py', 'InstantHMR/instanthmr/__init__.py',
                               *(f'weights/{name}' for name in build.WEIGHTS)}, made.placed)
         self.assertFalse([name for name in made.placed if name.startswith('setup')])

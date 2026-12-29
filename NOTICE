@@ -134,6 +134,7 @@ Motion capture component (tools/release/build_mocap_component.py; service.mocap,
   instanthmr-medium-fit1.onnx (https://huggingface.co/momolesang/InstantHMR). SAM License.
     For non-commercial use only, as its publisher marks this model.
   mhr-body.onnx (https://huggingface.co/momolesang/InstantHMR). SAM License.
+    Changed (tools/release/trim_body_model.py): without the mesh, only what the joints need.
   yolox_tiny.onnx (YOLOX, https://github.com/Megvii-BaseDetection/YOLOX). Apache-2.0.
   face_landmarker.task (MediaPipe, https://storage.googleapis.com/mediapipe-models/face_landmarker/). Apache-2.0.
   Its Python packages (mocap/requirements-instant-mac.lock, mocap/requirements-instant-windows.lock):

@@ -4,9 +4,9 @@ or a Windows PC with an NVIDIA GPU. It uploads nothing.
 
 usage: python3 -I build_mocap_component.py --version 1.0 --out DIR
 Writes DIR/service.mocap-<version>-<platform>.tar.gz and its index entry, DIR/service.mocap-<platform>.json.
-The archive holds Python, the wheels that have to be built and component_setup.py; the entry lists the other wheels and the models,
-which the app downloads from their publishers. The build installs its own entry as the app does and runs the models once on a blank
-picture; one that does not run on the GPU fails. Downloads stay in DIR/work.
+The archive holds Python, the wheels that have to be built, the body model as trim_body_model.py leaves it and component_setup.py;
+the entry lists the other wheels and models, which the app downloads from their publishers. The build installs its own entry as the
+app does and runs the models once on a blank picture; one that does not run on the GPU fails. Downloads stay in DIR/work.
 """
 import argparse
 import hashlib
@@ -30,14 +30,15 @@ from component_index import archive_name, write_archive  # noqa: E402
 from component_manifest import write_component  # noqa: E402
 from mocap.setup_windows import (INSTANTHMR_CODE, INSTANTHMR_MODEL, OTHER_MODELS, check_driver, fail, fetch,  # noqa: E402
                                  fetch_instant, run)
-from motion.setup_windows import hf_url  # noqa: E402
+from motion.setup_windows import hf_url, make_venv  # noqa: E402
 # Last on the path: agentd has packages of its own named mocap and motion.
 sys.path.append(str(ROOT / 'agent/agentd'))
 from components.store import Store  # noqa: E402
 from infra.platform import child_environment  # noqa: E402
 
 ID = 'service.mocap'
-WEIGHTS = {**{name: hf_url(*INSTANTHMR_MODEL, name) for name in ('instanthmr-medium-fit1.onnx', 'mhr-body.onnx')}, **OTHER_MODELS}
+WEIGHTS = {'instanthmr-medium-fit1.onnx': hf_url(*INSTANTHMR_MODEL, 'instanthmr-medium-fit1.onnx'), **OTHER_MODELS}
+BODY_MODEL = 'mhr-body.onnx'
 # python-build-standalone's CPython 3.12.16, which the locks are for; the sha256 are the release's.
 BUILDS = 'https://github.com/astral-sh/python-build-standalone/releases/download/20261215/cpython-3.12.16%2B20261215-'
 PYTHON = {
@@ -55,7 +56,7 @@ NOTICE = """The motion capture component of Agentic Complex.
 
 InstantHMR/ (code)                          Apache License 2.0, InstantHMR/LICENSE
 weights/instanthmr-medium-fit1.onnx         SAM License, InstantHMR/LICENSE-SAM; for non-commercial use only
-weights/mhr-body.onnx                       SAM License, InstantHMR/LICENSE-SAM
+weights/mhr-body.onnx                       SAM License, InstantHMR/LICENSE-SAM; changed: without the mesh, only what the joints need
 weights/yolox_tiny.onnx                     YOLOX, Apache License 2.0
 weights/face_landmarker.task                MediaPipe, Apache License 2.0
 python/                                     Python Software Foundation License; each package's license is in its *.dist-info
@@ -193,6 +194,13 @@ def build(id, doc, title, description, stage, trial, requires={}):
           f'{entry["installed_bytes"] / 1e6:.0f} MB installed', flush=True)
 
 
+def trim_body(source, dest, work):
+    lock = ROOT / 'tools/release/requirements-onnx.lock'
+    python = make_venv(pinned(work, 'onnx', lock.read_text(encoding='utf-8')))
+    run('onnx', [python, '-I', '-m', 'pip', 'install', '--disable-pip-version-check', '--require-hashes', '-r', lock])
+    run('trim', [python, '-I', ROOT / 'tools/release/trim_body_model.py', source, dest])
+
+
 def stage(payload, work, platform):
     names = ('instant-windows', 'cuda-windows') if platform == 'windows-x64' else ('instant-mac',)
     locks = [part for name in names for part in ('-r', ROOT / f'mocap/requirements-{name}.lock')]
@@ -205,6 +213,8 @@ def stage(payload, work, platform):
         (shutil.copytree if source.is_dir() else shutil.copy2)(source, payload / 'InstantHMR' / name)
     (payload / 'licenses').mkdir()
     (payload / 'licenses/NOTICE.txt').write_text(NOTICE, encoding='utf-8')
+    (payload / 'weights').mkdir()
+    trim_body(instant / 'weights' / BODY_MODEL, payload / 'weights' / BODY_MODEL, work)
     return files + [listed(f'weights/{name}', url, instant / 'weights' / name) for name, url in WEIGHTS.items()]
 
 
