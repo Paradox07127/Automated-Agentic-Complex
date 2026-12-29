@@ -47,6 +47,38 @@ def h(*pairs):
     return [card(rank, suit) for rank, suit in pairs]
 
 
+class EventTest(unittest.TestCase):
+    def test_a_drawn_enhance_says_what_it_did_before_the_card_turns_plain(self):
+        for enh, effect in (('gold', ('gold', bj.GOLD_CARD)), ('kingdom', ('cap', bj.KINGDOM_CAP))):
+            game = bj.Game(Rigged([2, 3], [2, 3]))
+            game._events.clear()
+            game._take(USER, card(4, 'spades', enh), False)
+            said = next(e for e in game._events if e['type'] == 'enhanced')
+            self.assertEqual((said['card']['enh'], said['effects']), (enh, [{'type': effect[0], 'value': effect[1]}]))
+
+    def test_a_look_before_the_draw_names_its_blessing(self):
+        game = bj.Game(Rigged([2, 3], [2, 3]))
+        game._gain_relic(USER, bj.relics.PEEK)
+        game._seats[USER].deck = h(*[(2, 'hearts')] * bj.relics.PEEK_DECK)
+        game._events.clear()
+        game._draw(USER, False)
+        self.assertEqual([(e['relic'], e['effects'][0]['type']) for e in game._events if e['type'] == 'relic'],
+                         [(bj.relics.PEEK, 'choose_draw')])
+
+    def test_a_blessing_is_told_before_what_it_sets_off(self):
+        game = bj.Game(Rigged([2, 3], [2, 3]))
+        game._events.clear()
+        game._gain_relic(USER, 'R61')
+        self.assertEqual([e['effects'][0]['type'] for e in game._events if e['type'] == 'relic'], ['gain', 'copy'])
+
+    def test_a_card_taken_from_a_pack_is_told(self):
+        game = bj.Game(Rigged([2, 3], [2, 3]))
+        game._events.clear()
+        game._ask(USER, {'kind': 'pack', 'offer': h((9, 'clubs'))})
+        game._resolve(USER, 0)
+        self.assertIn(('card_gain', 9), [(e['type'], e.get('card', {}).get('rank')) for e in game._events])
+
+
 class PointsTest(unittest.TestCase):
     def test_a_soft_hand_can_take_a_ten_without_busting(self):
         game = bj.Game(Rigged())

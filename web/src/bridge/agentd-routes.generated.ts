@@ -551,11 +551,27 @@ export interface PlayBlackjackResponse {
       type: string;
       side?: 'user' | 'character' | 'guest1' | 'guest2';
       forced?: boolean;
+      card?: {
+        rank: number;
+        suit: 'spades' | 'hearts' | 'diamonds' | 'clubs';
+        face_up: boolean;
+        enh: 'colorful' | 'gold' | 'rewind' | 'kingdom' | null;
+        temp: boolean;
+        uid: number;
+      };
+      to?: {
+        rank: number;
+        suit: 'spades' | 'hearts' | 'diamonds' | 'clubs';
+        face_up: boolean;
+        enh: 'colorful' | 'gold' | 'rewind' | 'kingdom' | null;
+        temp: boolean;
+        uid: number;
+      } | null;
       delta?: number;
       reason?: string;
       relic?: string;
       effects?: Array<{
-        type: 'cap' | 'points' | 'extra' | 'gold' | 'hp' | 'rank' | 'suit' | 'enh' | 'delete' | 'discard' | 'gain' | 'copy';
+        type: 'cap' | 'points' | 'extra' | 'gold' | 'hp' | 'rank' | 'suit' | 'enh' | 'delete' | 'discard' | 'gain' | 'copy' | 'choose_draw';
         value: number | {
           rank: number;
           suit: 'spades' | 'hearts' | 'diamonds' | 'clubs';

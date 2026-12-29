@@ -73,7 +73,7 @@ function side(game: WireGame, who: Who, phase: Phase, before: WireGame | null): 
     atStake: phase === 'turn' || phase === 'wait' ? Math.min(game.hp_at_stake, s.hp) : 0,
     lost: phase === 'round' || phase === 'over' ? s.hp_lost : 0,
     mark: shop ? null : s.busted ? 'bust' : s.points === s.score_cap ? 'twentyOne' : s.stood ? 'stood' : null,
-    goldDelta: game.events.reduce((sum, e) => (e.type === 'gold' && e.side === who && e.reason === 'settle' ? sum + (e.delta ?? 0) : sum), 0),
+    goldDelta: game.events.reduce((sum, e) => (e.type === 'gold' && e.side === who && e.reason !== 'buy' && e.reason !== 'refresh' ? sum + (e.delta ?? 0) : sum), 0),
   };
   // The opening shows every deck before the first card: the user's in their fan, no points yet.
   return game.reveal_left_s == null ? view : { ...view, hand: s.deck, fresh: s.deck.length, points: 0, mark: null };

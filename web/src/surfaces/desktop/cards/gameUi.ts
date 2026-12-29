@@ -60,6 +60,7 @@ interface Entry {
 
 /** shop/catalogue.json: the game's words and icons for agentd's ids. */
 interface CatalogueFile {
+  card_changes: (Entry & { kind: 'rank' | 'suit' | 'enhance' | 'delete'; enh: string | null; suit: string | null; rank: number | null })[];
   relics: Entry[];
   goods: Entry[];
   enhances: Entry[];
@@ -102,6 +103,7 @@ function shopOf(c: CatalogueFile): ShopArt {
     relics: byId(c.relics),
     goods: byId(c.goods),
     enhances: byId(c.enhances),
+    changes: byId(c.card_changes.map((e) => ({ ...e, id: e.kind === 'enhance' ? `enh:${e.enh}` : `${e.kind}:${e.suit ?? e.rank ?? e.kind}` }))),
     effects: Object.fromEntries(Object.values(c.effect_types).flatMap((v) => (v.type ? [[v.type, gameUi(v.icon)]] : []))),
   };
 }

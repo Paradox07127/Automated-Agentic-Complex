@@ -235,10 +235,10 @@ class Game:
     def _step(self):
         self._events, self.bought = [], []
 
-    def _emit(self, event):
+    def _emit(self, event, at=None):
         if self.phase == "shop" and event.get("side") in self.names[1:] and event["type"] != "ready":
             return
-        self._events.append(event)
+        self._events.insert(len(self._events) if at is None else at, event)
 
     def _order(self):
         k = self.names.index(self.dealer)
@@ -304,6 +304,7 @@ class Game:
             self._emit({"type": "stand", "side": name})
             return
         if relics.PEEK in seat.relics and len(seat.deck) >= relics.PEEK_DECK:
+            self._emit({"type": "relic", "side": name, "relic": relics.PEEK, "effects": [{"type": "choose_draw", "value": 0}]})
             self._ask(name, {"kind": "peek", "offer": seat.deck[:relics.PEEK_CARDS], "forced": forced})
             return
         self._take(name, seat.deck.pop(0), forced)
@@ -314,16 +315,21 @@ class Game:
         seat.drawn.append(c)
         self._emit({"type": "draw", "side": name, "card": shown(c), "forced": forced})
         if c["enh"] == "gold":
-            c["enh"] = None
+            self._enhanced(name, c, "gold", GOLD_CARD)
             self._gold(name, GOLD_CARD, "gold_card")
         elif c["enh"] == "kingdom":
-            c["enh"] = None
+            self._enhanced(name, c, "cap", KINGDOM_CAP)
             seat.round_cap += KINGDOM_CAP
         self._fire(name, "draw", card=c)
         if c["enh"] == "rewind" and c in seat.hand:
             self._ask(name, {"kind": "rewind", "card": c})
             return
         self._check(name)
+
+    def _enhanced(self, name, c, effect, value):
+        """A drawn card's enhance takes effect once: told with the card as it came, which is plain from here on."""
+        self._emit({"type": "enhanced", "side": name, "card": shown(c), "effects": [{"type": effect, "value": value}]})
+        c["enh"] = None
 
     def _check(self, name):
         seat = self._seats[name]
@@ -421,10 +427,12 @@ class Game:
             if only is not None and relic != only:
                 continue
             fx = relics.Effects(self, name, relic, "settle" if trigger == "settle" else "relic")
+            at = len(self._events)
             handlers[relic](fx, **kw)
             saved = saved or fx.saved
             if fx.effects:
-                self._emit({"type": "relic", "side": name, "relic": relic, "effects": fx.effects})
+                # Told before what it sets off, which its handler has already told.
+                self._emit({"type": "relic", "side": name, "relic": relic, "effects": fx.effects}, at)
         return saved
 
     def _ask(self, name, pending):
@@ -467,7 +475,9 @@ class Game:
             self._check(name)
         elif kind == "pack":
             if choice is not None:
-                self._gain_card(name, dict(pending["offer"][choice]))
+                taken = dict(pending["offer"][choice])
+                self._emit({"type": "card_gain", "side": name, "card": shown(taken)})
+                self._gain_card(name, taken)
         elif kind == "suit":
             seat.state[pending["relic"]]["suit"] = choice
             self._fire(name, "gain", only=pending["relic"])

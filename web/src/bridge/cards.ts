@@ -73,6 +73,8 @@ export interface ShopArt {
   /** Card packs and card changes by their shop id. */
   goods: Record<string, ShopEntry>;
   enhances: Partial<Record<CardEnh, ShopEntry>>;
+  /** What a card change does, by its option: `suit:hearts`, `rank:1`, `enh:gold`, `delete:delete`. */
+  changes: Record<string, ShopEntry>;
   /** Icon URL by the type of a relic's effect. */
   effects: Record<string, string>;
 }

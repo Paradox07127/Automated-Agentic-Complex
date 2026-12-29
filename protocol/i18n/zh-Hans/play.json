@@ -251,11 +251,13 @@
     "rank": "卡牌点数已变更",
     "suit": "卡牌花色已变更",
     "enh": "卡牌已附加附术",
+    "change": "卡牌已变化",
     "enhNamed": "卡牌已附加「{{name}}」",
     "delete": "已移除卡牌",
     "discard": "弃掉了牌",
     "gain": "已获得卡牌",
-    "copy": "已复制卡牌"
+    "copy": "已复制卡牌",
+    "choose_draw": "选择抽取"
   },
   "settle": {
     "title": "{{round}}轮点数小结",

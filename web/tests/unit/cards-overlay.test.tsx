@@ -121,6 +121,17 @@ describe('CardsRoot', () => {
     expect(screen.getByRole('status', { name: '巫术祝福效果触发' }).textContent).toContain('祀');
   });
 
+  it("tells what a drawn enhance did with the card as it came, and counts its gold", async () => {
+    const enhanced = { ...card(4), enh: 'gold' as const };
+    await mount(game({ events: [
+      { type: 'enhanced', side: 'character', card: enhanced, effects: [{ type: 'gold', value: 5 }] },
+      { type: 'gold', side: 'user', delta: 5, reason: 'gold_card' },
+    ] }));
+    const report = screen.getByRole('status', { name: '巫术祝福效果触发' });
+    expect(report.textContent).toContain('巫术金块 +5');
+    expect(report.textContent).toContain('黑桃 4');
+  });
+
   it('asks for the players and the difficulty of twenty-one, and plays the next game with the same', async () => {
     const { posted, answer, feed } = await mount({ mode: 'lobby', phase: 'lobby', revision: 1, seated: true });
     await press('21 点');

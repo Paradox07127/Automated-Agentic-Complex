@@ -59,6 +59,11 @@
   gap: calc(var(--u) * 8);
 }
 
+.effectCard {
+  flex: none;
+  width: calc(var(--u) * 30);
+}
+
 .effectIcon {
   flex: none;
   width: calc(var(--u) * 20);

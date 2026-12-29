@@ -216,7 +216,7 @@ function TwentyOne({ faces, missing, position, game: latest, read, failure, help
       {shelf && v.sides && (
         <ShopPanel shop={shelf} round={v.round} maxHp={v.maxHp} sides={v.sides} faces={faces} seats={seats} busy={busy ?? (stale ? 'stale' : null)} onShop={shop} onLeave={() => setAsking(true)} onInfo={(who, tab) => setInfo({ who, tab })} onHelp={() => setHelping(true)} inert={covered} />
       )}
-      {!final && <EffectReport game={game} art={faces?.shop ?? null} held={v.pending != null} names={seats} />}
+      {!final && <EffectReport game={game} faces={faces} held={v.pending != null} names={seats} />}
       {v.pending && user && (
         <Pending
           pending={v.pending}

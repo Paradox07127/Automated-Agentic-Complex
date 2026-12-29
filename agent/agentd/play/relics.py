@@ -48,6 +48,8 @@ class Effects:
         return self.rng.sample(cards, min(n, len(cards)))
 
     def _log(self, kind, value):
+        if value == 0:
+            return
         self.effects.append({"type": kind, "value": value})
 
     def cap(self, n, this_round=False):

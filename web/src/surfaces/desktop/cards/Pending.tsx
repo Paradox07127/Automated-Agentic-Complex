@@ -129,7 +129,7 @@ function Change({ pending, deck, faces, busy, onPick }: PendingProps & { pending
   const chosen = card != null ? deck[card] : undefined;
   const usable = (o: ChangeOption) => !chosen || changes(o, chosen);
   const picked = option != null ? pending.options[option] : undefined;
-  const desc = picked?.type === 'enh' && art?.enhances[picked.value]?.desc;
+  const desc = picked && (changeOf(picked, art)?.desc || (picked.type === 'enh' && art?.enhances[picked.value]?.desc));
   const keys: KeySpec[] = [
     { tone: 'skip', label: t('pick.skip'), onPress: () => onPick(null) },
     { tone: 'go', label: t('pick.confirm'), need: card == null || option == null ? t('pick.change.need') : null, onPress: () => onPick({ card: card!, option: option! }) },
@@ -196,11 +196,17 @@ function optionText(o: ChangeOption, art: CardFaces['shop'] | null, t: T): strin
   return name ? t('pick.option.enh', { name }) : t('pick.option.enhPlain');
 }
 
+/** The package's words and icon for an option. */
+const changeOf = (o: ChangeOption, art: CardFaces['shop'] | null) => art?.changes[`${o.type}:${o.type === 'delete' ? 'delete' : o.value}`] ?? null;
+
 /** An option's figure on the game's white diamond: the suit, the rank, the bin or the enhance's icon. */
 function OptionMark({ o, art }: { o: ChangeOption; art: CardFaces['shop'] | null }) {
+  const own = changeOf(o, art);
   return (
     <span className={styles.mark} aria-hidden="true">
-      {o.type === 'suit' ? (
+      {own?.icon ? (
+        <ItemIcon entry={own} kind="effect" />
+      ) : o.type === 'suit' ? (
         <SuitFigure suit={o.value} />
       ) : o.type === 'rank' ? (
         <b>{rankText(o.value)}</b>

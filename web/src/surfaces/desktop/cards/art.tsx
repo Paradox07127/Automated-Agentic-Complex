@@ -70,7 +70,7 @@ export function cardTip(card: WireCard, faces: CardFaces | null): string {
 /** A card face up: the game's 2D card, or without the app's card art its name in words on a blank card. */
 export function TableCard({ card, faces }: { card: WireCard; faces: CardFaces | null }) {
   const label = cardLabel(card, faces);
-  return faces ? <GameCardFace card={card} faces={faces} label={label} /> : <span className={styles.named}>{label}</span>;
+  return faces ? <span className={styles.tipped} title={cardTip(card, faces)}><GameCardFace card={card} faces={faces} label={label} /></span> : <span className={styles.named}>{label}</span>;
 }
 
 export function JokerCard({ big, faces }: { big: boolean; faces: CardFaces | null }) {

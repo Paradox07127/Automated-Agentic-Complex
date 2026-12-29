@@ -418,6 +418,19 @@
                   "forced": {
                     "type": "boolean"
                   },
+                  "card": {
+                    "$ref": "blackjack-card.json"
+                  },
+                  "to": {
+                    "anyOf": [
+                      {
+                        "$ref": "blackjack-card.json"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
                   "delta": {
                     "type": "integer"
                   },
@@ -445,7 +458,8 @@
                             "delete",
                             "discard",
                             "gain",
-                            "copy"
+                            "copy",
+                            "choose_draw"
                           ]
                         },
                         "value": {

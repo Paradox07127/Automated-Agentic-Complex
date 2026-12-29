@@ -134,3 +134,7 @@
   font-size: max(12px, 1em);
   text-align: center;
 }
+
+.tipped {
+  display: contents;
+}
