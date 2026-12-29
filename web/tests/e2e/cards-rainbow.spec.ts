@@ -36,7 +36,7 @@ test('the enhanced card animates while the plain and gold cards stay static', as
   };
   await page.route('**/game-ui/**', (route) => {
     const name = new URL(route.request().url()).pathname.split('/').pop()!;
-    if (name.endsWith('.json')) return route.fulfill({ json: name === 'face2d.json' ? faces : { relics: [], goods: [], enhances: [], effect_types: {} } });
+    if (name.endsWith('.json')) return route.fulfill({ json: name === 'face2d.json' ? faces : { relics: [], goods: [], enhances: [], card_changes: [], effect_types: {} } });
     const image = name === 'base.png' ? textures.base : name === 'lut.png' ? textures.lut : textures.clear;
     return route.fulfill({ contentType: 'image/png', body: Buffer.from(image, 'base64') });
   });
