@@ -42,6 +42,9 @@ WHY = {"pat": "the user just patted your head", "pinch": "the user just pinched 
        "failed": "a task just failed", "game": "a card game with the user just ended"}
 # said this way, or she brings the cause up in line after line
 WHY_ASKED = "If asked why: {}. Otherwise say nothing of either; it is only heard in your tone."
+# of a cause that Together.told tells of beside it
+ABOVE = {"pat": "the pat on your head", "pinch": "the pinch of your cheek", "drag": "being picked up", "gift": "the gift", "game": "the card game"}
+WHY_ABOVE = "If asked why: {} told above. Otherwise it is only heard in your tone."
 KEYS = 256  # how many of the latest are kept
 
 
@@ -196,12 +199,12 @@ class Mood:
             state = self._now()
             return "normal" if state is not None and word in ("low", "down") and state.at - state.hurt_at >= SAD_FACE else word
 
-    def feeling(self):
-        """(her word, what a model is told of it): "" while she is as usual or not shown."""
+    def feeling(self, above=()):
+        """(her word, what a model is told of it): "" while she is as usual or not shown. above: the kinds told beside it."""
         word, why = self.word(), self.why()
         if word not in FEELS or self.numbers() is None:
             return word, ""
-        return word, FEELS[word] + "." + (" " + WHY_ASKED.format(WHY[why]) if why else "")
+        return word, FEELS[word] + "." + (" " + (WHY_ABOVE.format(ABOVE[why]) if why in above else WHY_ASKED.format(WHY[why])) if why else "")
 
     def why(self):
         """The kind of WHY that brought about the mood she is in, None for none, an old one or something said in a talk."""

@@ -510,7 +510,7 @@ class MoodTalkTest(IntegrationFixture):
         return call["prompt"], call["system_prompt"]
 
     def test_she_is_told_of_a_mood_that_is_not_her_usual_one_and_only_a_reply_to_the_user_asks_what_their_words_did(self):
-        with unittest.mock.patch.object(self.server.mood, "feeling", lambda: ("normal", "")):
+        with unittest.mock.patch.object(self.server.mood, "feeling", lambda above=(): ("normal", "")):
             calm, system = self.asked()
         self.assertNotIn("You feel", calm)
         self.assertEqual((system.count(FELT_RULE), system.count(MOOD_RULE.format(user=self.server.user_title()))), (1, 1))

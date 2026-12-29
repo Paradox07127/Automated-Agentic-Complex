@@ -281,7 +281,10 @@ def assemble_turn_context(controller, server, trace, text, wait, refused, turn_s
             parts.append(egress.observed(seen))
         used += [('observation_task', t['id']) for t in tasks]
     knowledge.saw = knowledge.saw or bool(used)
-    if feeling := server.mood.feeling()[1]:
+    together, kinds = server.together.told() if source in ("text", "voice") else ("", ())
+    if together:
+        parts.append(egress.observed(together))
+    if feeling := server.mood.feeling(above=kinds)[1]:
         parts.append(feeling)
     if local_time_line:
         parts.append(local_time_line)

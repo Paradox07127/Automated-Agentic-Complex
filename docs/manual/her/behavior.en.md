@@ -77,6 +77,12 @@ To make an Operator easier to please, quicker to recover, or show another expres
 
 Each Operator has her own mood. It does not change while she is hidden. After you clear the chat or the memory, she is back to her usual self.
 
+## What she remembers of just now
+
+For an hour she remembers that you patted her head, pinched her cheek, dragged her, gave her a gift, had her dance or played cards with her. You can ask "Why did you smile just now?" or "Who won the last game?". She usually brings it up only when you ask or talk about it.
+
+None of this goes into her long-term memory. What you did not talk about, she forgets after an hour, when you clear the chat or the memory, and when you quit the app.
+
 ## Where the other settings are
 
 - What happens when you pat her head, pinch her cheek or click her: [Clicking, head pats and other touches](touch.en.md).

@@ -124,6 +124,34 @@ class PlayRoutesTest(unittest.TestCase):
         [room] = [i["data"] for i in self.server.feed.since(0) if i["event"] == "room" and i["data"].get("close")]
         self.assertTrue(room["close"])
 
+    def test_a_game_is_remembered_once_when_it_ends_or_as_unfinished_when_it_is_left(self):
+        support.enable_plugins(self, "card_game")
+        told = lambda: self.server.together.told()[0]  # noqa: E731
+        self.call("POST", "/play/table")
+        self.call("POST", "/play/blackjack/leave")
+        self.assertEqual(told(), "", "no game began")
+        for leave in ("/play/blackjack/leave", "/play/table"):
+            with self.subTest(leave=leave):
+                self.server.together.reset()
+                start(self.server)
+                self.call("POST", leave)
+                self.call("POST", "/play/blackjack/leave")
+                self.assertEqual((told().count("twenty-one"), "left it unfinished in round 1" in told()), (1, True))
+        self.server.together.reset()
+        start(self.server)
+        self.server.desk = SimpleNamespace(visible=lambda on: None)
+        for visible in (False, True):
+            self.server.set_avatar(visible, "user")
+        self.assertIn("left it unfinished in round 1", told(), "hidden in the middle of it")
+        self.server.together.reset()
+        start(self.server)
+        game = self.server.card_table.game
+        game.phase, game.winner = "game_over", "user"
+        for _ in range(2):
+            play_api._stepped(self.server, self.server.card_table.view(), "act", self.server.card_rev + 1)
+        self.call("POST", "/play/blackjack/leave")
+        self.assertEqual((told().count("twenty-one"), "the user won in round 1 with 10 of 10 health left" in told()), (1, True))
+
     def test_landlord_at_the_same_table_keeps_the_other_hands_private_and_rejects_stale_moves(self):
         support.enable_plugins(self, "card_game")
         self.assertEqual(self.call("POST", "/play/table")[1]["game"]["phase"], "lobby")

@@ -430,7 +430,7 @@ const hostLink = new HostLink({
     raiseOverlays();
   },
   onBehaviorReceipt: forwarding.onBehaviorReceipt, onMotionState: forwarding.onMotionState, onUnitState: forwarding.onUnitState,
-  onBodyState: forwarding.onBodyState, onBodyAction: forwarding.onBodyAction,
+  onBodyState: forwarding.onBodyState, onBodyAction: forwarding.onBodyAction, onActionPlayed: forwarding.onActionPlayed,
   onUserPlay: forwarding.onUserPlay, onMotionRequest: forwarding.onMotionRequest, onReaction: forwarding.onReaction, onDragBegin: forwarding.onDragBegin,
   ...reports.options,
   onClick: (e) => interaction.click(e),

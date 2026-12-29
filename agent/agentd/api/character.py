@@ -205,6 +205,15 @@ class CharacterMixin:
                 tally.clip(now, body["clip"], seconds)
         self._no_content()
 
+    def _action_played(self, body):
+        action, cid = body["id"], self.server.character
+        if action.startswith("mmd_") and cid is not None:
+            if body["phase"] == "completed":
+                self.server.together.dance_completed(action)
+            elif body["phase"] == "started" and (title := self.server.characters.motion_titles(cid).get(action)) is not None:
+                self.server.together.dance_began(action, title)
+        self._no_content()
+
     def _motion_traced(self, kind, behavior_id, clip, duration_ms=None):
         from traces.trace_store import new_trace_id
         with self.server._write_lock:

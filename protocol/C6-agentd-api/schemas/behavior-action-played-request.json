@@ -1,0 +1,29 @@
+{
+  "type": "object",
+  "properties": {
+    "id": {
+      "type": "string",
+      "minLength": 1,
+      "maxBytes": 64
+    },
+    "phase": {
+      "enum": [
+        "started",
+        "completed",
+        "interrupted",
+        "rejected"
+      ]
+    }
+  },
+  "required": [
+    "id",
+    "phase"
+  ],
+  "additionalProperties": false,
+  "examples": [
+    {
+      "id": "mmd_dance",
+      "phase": "completed"
+    }
+  ]
+}

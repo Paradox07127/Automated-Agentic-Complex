@@ -127,7 +127,10 @@ class RitualsGlueMixin:
             self._greeting_owed = True
 
     def touched(self, kind):
-        if self.mood.felt(kind) and (emotion := self.mood.temper().reactions.get(kind)) is not None:
+        if not self.mood.felt(kind):
+            return
+        self.together.did(kind)
+        if (emotion := self.mood.temper().reactions.get(kind)) is not None:
             self.first_face(emotion)
 
     def show_body(self, activity, mood, face):
@@ -158,6 +161,7 @@ class RitualsGlueMixin:
             gift = self._gift_pending
             gift["count"] += 1
             self.mood.felt("gift")
+            self.together.did("gift")
             if "action_id" in body:
                 gift["action_ids"].append(body["action_id"])
             gift_id = gift["gift_id"]

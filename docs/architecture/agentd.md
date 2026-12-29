@@ -22,7 +22,7 @@ agentd 是角色一侧的后台服务，Python 3.12 实现，只监听 127.0.0.1
 | `sessions/` | 会话日志（`logs`、`claude_log`、`codex_log`）、事件归一化（`events`）、会话登记（`registry`）、审批与危险判定（`approvals`、`danger`）和自有会话（`own`）。派活入口在 `character_agent/job_runner.py` |
 | `observation/` | 注意力时间线与黑名单、截图与看图（`capture`）、隐私与授权（`privacy`）、用户此刻在做什么的唯一判断，连同用户是否在场和角色舞台（`user_now`），它所在的窗口与会话（`activity`）、桌面时间线（`timeline`）、桌面呈现、空间行为与朝向 |
 | `personal/` | 事实记忆、个人时段、聊天记录与对话、提醒和定时任务（`timed.py`）、早安与生日问候、工作记忆、按意思比较两段文字（`meaning.py`） |
-| `character/` | 行为 tick（`behavior`）、她的心情（`mood`）、此刻能不能说、响、看屏幕（`moment`，各处都问它）、某一类话现在能不能说（`gate`）、她主动说的一切（`thoughts`，编程会话和重复的事由 `signals` 告诉它）、互动档位（`interactions`）、给外壳的编号事件（`feed`）、角色绑定和动作图、mod 设置路由 |
+| `character/` | 行为 tick（`behavior`）、她的心情（`mood`）、她和用户最近一起做了什么（`together`）、此刻能不能说、响、看屏幕（`moment`，各处都问它）、某一类话现在能不能说（`gate`）、她主动说的一切（`thoughts`，编程会话和重复的事由 `signals` 告诉它）、互动档位（`interactions`）、给外壳的编号事件（`feed`）、角色绑定和动作图、mod 设置路由 |
 | `voice/` | C2 语音转发（`speech`）、按分句切回复（`clauses`）、声音来源、语音测试 |
 | `components/` | 可下载组件：目录（`index`）、已装组件的存放处与安装任务（`store`）；路由在 `api/components.py` |
 | `plugins/` | 用户自己的声明式插件：`plugin.json` 检查与 agentd 由它推出的字段（`manifest`）、已装的插件包及其开关、设置和导入暂存（`store`）、把一个动作当作她的一句来跑（`actions`）；路由在 `api/plugins.py`。内置插件的开关在 `infra/plugins.py` |
@@ -309,7 +309,7 @@ curl -N -H "Authorization: Bearer $UI" http://127.0.0.1:48800/events
 
 - **来源**：摸头、捏脸、拖动（`POST /interaction/record`），点她（`POST /interaction/tap`，点头算摸头，点脸颊算捏脸，点别处算一句闲聊），送礼，会话和任务的结果，打完一局牌，用户离开后回来。`mood.EVENTS` 是每种事的分量。用户说的话见下一条。渲染器和点击在 2 秒内报的同一种触碰只算一次；同一次结束由 hook、`session_failed` 通知和任务事件各报一次时，`Behavior.event` 按那一轮只算一次。服务连不上、限流、额度用完、没登录（`transport.UNSERVED`）不改变心情，但她仍有当场的反应；取消和重启打断的任务不算结果。
 - **用户说的话**：回答用户打字或说的话时，模型在意图标记后可以写一个 `[felt:种类|强度]`（`brain/markers.py` 的 `FELT`），说这句话对她做了什么。没写、写错、写在代码里或被截断都算一句闲聊（`chat`），写了几个只认第一个。每句话在 `Line._feel` 里算一次；模型还没开始答就被打断的不算。她替用户写的话（按钮、问题的选项、插件的提示词）只算闲聊；她主动说的话和事件台词不要求这个标记，写了也不算。前台在干活时，用户再说的一句由旁路回答计入；这以后，前台那一轮只有第一步（用工具或另起一段之前）写的标记还算，算的是它自己那句话，再往后写的可能是在说新的一句，不算。标记不显示、不读出来，写进历史、运行记录之前去掉；引擎自己的会话里还留着。协作（`live/`）里说的话不计入。
-- **给模型的一句话**：不是 `normal` 时，每轮材料和 `thoughts` 的 `evidence.mood` 里有一句她现在的感受（`Mood.feeling`），30 分钟内还带起因，并写明用户问起才说。起因只有触碰、送礼、任务、牌局和用户回来这几类，对话里的事不写；`normal` 时一个字都不加。角色卡里固定的 `MOOD_RULE` 说明感受只影响怎么说，不影响说不说、说多少、帮不帮忙。
+- **给模型的一句话**：不是 `normal` 时，每轮材料和 `thoughts` 的 `evidence.mood` 里有一句她现在的感受（`Mood.feeling`），30 分钟内还带起因，并写明用户问起才说。起因只有触碰、送礼、任务、牌局和用户回来这几类，对话里的事不写；材料里本来就写了那件事时（见下面「一起做过的事」），这一句只指向它。`normal` 时一个字都不加。角色卡里固定的 `MOOD_RULE` 说明感受只影响怎么说，不影响说不说、说多少、帮不帮忙。
 - **回到平时**：读取时按过去的时间衰减，没有定时器。愉悦的半衰期高于平时 40 分钟、低于平时 15 分钟，活跃 20 分钟。同一种事重复发生，每次的分量变小；单独一件事到不了 `happy` 或 `low`。活跃另有 150–240 分钟一轮的缓慢起伏。
 - **心情词**：愉悦的 `low`、`down`、`pleased`、`happy` 优先，都不是时看活跃的 `lively`、`lazy`，其余是 `normal`；`delighted` 是外露多的角色的 `happy`（见下面的 `outward`）。词随行为 tick 发到桌面状态的 `body.mood`，起因放在 `body.mood_why`（`Mood.why`：只有 `WHY` 里的几类，30 分钟内有效），图标的悬停文字用它；C1 的 `mood` 只管她的脸，不打断正在播的动作，取的是 `Mood.face`：`low`、`down` 只在坏事发生后 60 秒内（`SAD_FACE`）上脸，之后脸是 `normal`，图标、语气和选活动仍按原来的词；例行活动挑下一个时，`routine.LEAN` 按它给各活动的分数乘一个 0.65–1.45 的系数，能选的活动不变。她站着待机时，`chooser.MOOD_POOLS` 按它把动作库里 `mood.low`（`low`、`down`）或 `mood.lively` 那组动作混进待机动作，两次至少隔 5 分钟；没有这一组的角色照常。
 - **性格参数**：角色包的卡里可以有 `temper`：`energy`（平时的活跃）、`joy` 和 `hurt`（好事、坏事的分量）、`recover`（愉悦回到平时的快慢）、`outward`（外露多少）、`reactions`、`likes`。没写的按平常值（`mood.Temper`），用户自己的模型做的角色没有这一项。用户的改动存在 `PUT /characters/<id>/binding` 的 `persona.overrides.temper`，和包里的按子项合并（`binding.bound`），去掉一项就回到包里的值。范围和名字写在 `persona-overrides.json`，接口和 `check_card` 都按它校验。改完立刻生效，不动当前的心情（`Mood.take_temper`）；换角色、她的包换新版本时也一样。
@@ -320,6 +320,15 @@ curl -N -H "Authorization: Bearer $UI" http://127.0.0.1:48800/events
 - **「心情变化」开关**（`mood_changes`，`Mood.switch`）关掉后什么都不收，词固定是 `normal`，不记 `mood.changed`；系统文本里没有 `[felt:]` 的规则和 `MOOD_RULE`，材料里没有心情那一句。`reactions` 和 `likes` 照常。关和开都从平时开始。
 - **`GET /diag/mood`** 给诊断页：现在的词和两个数、`trace_events` 里最近 20 次 `mood.changed`，以及近 7 天没出现过的心情词（只列她的 `outward` 能显示的）、例行活动和主动发言的种类。只在页面打开时读。
 - 她隐藏时什么都不收，也不更新；切换角色时各记各的。清除对话或记忆后回到平时。
+
+## 一起做过的事
+
+`character/together.py` 的 `Together` 记下对话历史里没有的事，用户问「你刚才笑什么」「上一局谁赢了」时她答得上来。每个角色各记各的，只放在内存里，重启后没有。它不受「心情变化」开关影响。
+
+- **记什么**：摸头、捏脸、拖动和送礼，和心情在同一处收；用户让她跳的舞（`POST /behavior/action_played`，由外壳转来渲染器的 `action_played`；歌名取自 MMD 舞蹈库，只有同一支舞报 `completed` 才写跳到了最后，其余不写怎么结束）；打完的牌局，带谁赢了、剩多少血或几张牌；没打完就离开的牌局，隐藏她也算离开。
+- **留多少**：最近一小时里最新的 6 件。同一种事在 10 分钟内再发生，和前一次合成一件并计次数；牌局每局单独算一件。
+- **给模型的一行**：回答用户的那一轮（`text`、`voice`）的材料里有一行，写每件事和多久以前，经 `EgressPolicy` 遮蔽。她主动说的话没有这一行；没有事时一个字都不加。不为它调用模型，也不写进长期记忆和 `trace_events`。
+- 她隐藏时什么都不收。清除对话或记忆时一起清掉。
 
 ## 身体动作的抢占
 

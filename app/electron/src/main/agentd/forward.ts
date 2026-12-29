@@ -58,6 +58,9 @@ export function agentdForwarding(o: ForwardPorts) {
     onBodyAction: (m: BodyAction) => ofLink('/behavior/body_action', m, `body_action forward kind=${m.kind} phase=${m.phase}`),
     /** In the same order: agentd's stand-down starts before her user `started` and ends after it. */
     onUserPlay: (playing: boolean) => queued('/behavior/user_play', { playing }, 204, `user_play forward playing=${playing}`),
+    /** Only this says whether a play went to its end: motion_state's `ended` is the same for one that was stopped. */
+    onActionPlayed: ({ id, phase }: Body<A2c['action_played']>) =>
+      queued('/behavior/action_played', { id, phase }, 204, `action_played forward phase=${phase}`),
     onMotionRequest: (m: Body<A2c['motion_request']>) => {
       void post('/motions/generate', m, 202, `motion request forward request_id=${m.request_id}`);
     },

@@ -175,6 +175,7 @@
   {"method": "POST", "path": "/behavior/body_action", "surfaces": []},
   {"method": "POST", "path": "/behavior/window_scene", "surfaces": []},
   {"method": "POST", "path": "/behavior/user_play", "surfaces": []},
+  {"method": "POST", "path": "/behavior/action_played", "surfaces": []},
   {"method": "POST", "path": "/shell/receipts", "surfaces": []},
   {"method": "POST", "path": "/play/blackjack/receipts", "surfaces": []},
   {"method": "POST", "path": "/motions/generate", "surfaces": [], "plugin": "motion_generation"},

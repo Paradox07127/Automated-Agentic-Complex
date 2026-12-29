@@ -3037,6 +3037,9 @@ export interface BehaviorWindowSceneRequestRequest {
 /** protocol/C6-agentd-api/schemas/behavior-user-play.json */
 export interface BehaviorUserPlayRequest { playing: boolean }
 
+/** protocol/C6-agentd-api/schemas/behavior-action-played-request.json */
+export interface BehaviorActionPlayedRequestRequest { id: string; phase: 'started' | 'completed' | 'interrupted' | 'rejected' }
+
 /** protocol/C6-agentd-api/schemas/shell-receipts-request.json */
 export interface ShellReceiptsRequestRequest {
   request_id: string;
@@ -3403,6 +3406,7 @@ export interface AgentdRequests {
   'POST /behavior/body_action': BehaviorBodyActionRequestRequest;
   'POST /behavior/window_scene': BehaviorWindowSceneRequestRequest;
   'POST /behavior/user_play': BehaviorUserPlayRequest;
+  'POST /behavior/action_played': BehaviorActionPlayedRequestRequest;
   'POST /shell/receipts': ShellReceiptsRequestRequest;
   'POST /play/blackjack/receipts': PlayBlackjackReceiptsRequestRequest;
   'POST /motions/generate': MotionsGenerateRequestRequest;

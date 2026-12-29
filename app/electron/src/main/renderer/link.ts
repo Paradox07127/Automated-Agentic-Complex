@@ -170,6 +170,7 @@ export interface LinkOptions {
   onUnitState?(state: Body<A2c['unit_state']>): void;
   /** True before the user's `play_action`: agentd gives her body up; false once no user play is asked for or plays. */
   onUserPlay?(playing: boolean): void;
+  onActionPlayed?(played: Body<A2c['action_played']>): void;
   /** The baked folder of the dance `id`, at once or after its bake, which `signal` gives up; null for an action of her package. */
   dance?(character: string, id: string, signal: AbortSignal): string | Promise<string> | null;
   onMotionRequest?(request: Body<A2c['motion_request']>): void;
@@ -584,7 +585,10 @@ export class HostLink {
       case 'character_changed': if (!this.handleReply(m)) this.showsCharacter(m, true); break;
       case 'layers_changed': if (!this.handleReply(m)) this.showsLayers(m.hidden); break;
       case 'actions': this.handleActions(m); break;
-      case 'action_played': if (!this.handlePlayed(m)) return; break;
+      case 'action_played':
+        if (!this.handlePlayed(m)) return;
+        o.onActionPlayed?.(body(m));
+        break;
       case 'action_progress': {
         const shown = this.shown;
         if (m.play_id === shown?.playId) {

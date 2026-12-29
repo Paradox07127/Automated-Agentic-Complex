@@ -46,6 +46,7 @@ def _start(h, kind, extras=0):
     table.away = lambda game: leave_table(server, "leave", game)
     candidates = [row["id"] for row, package, _ in server.characters.entries()
                   if package is not None and package.render_enabled and "worn_by" not in row and row["id"] != server.character] if extras else []
+    _given_up(server, table.view()["game"])
     view, game = table.start(kind, extras, candidates)
     h.json(200, view)
     sits = server.spatial.at_table()
@@ -123,6 +124,7 @@ def _stepped(server, body, cause, rev):
         over = body["game"]["phase"] == "game_over"
         if over and not getattr(server, "card_over", False):
             server.mood.felt("game")
+            server.together.game(server.character, body["game"])
         server.card_over = over
         event = {"cause": cause, "game": body["game"]}
         if actions := guest_actions(body["game"]):
@@ -131,10 +133,19 @@ def _stepped(server, body, cause, rev):
     _direct(server, body["game"])
 
 
+def _given_up(server, game):
+    """game: the snapshot of the one that goes from the table. She remembers it when it had begun and was not over."""
+    if game is not None and game["phase"] not in ("lobby", "game_over") and not getattr(server, "card_over", True):
+        server.together.game(server.character, game)
+    server.card_over = True
+
+
 def leave_table(server, reason, game=None):
+    left = server.card_table.view()["game"]
     body, rev = server.card_table.leave(game)
     if body["game"] is not None:
         return body
+    _given_up(server, left)
     with _published:
         if rev > getattr(server, "card_rev", 0):
             server.card_rev = rev

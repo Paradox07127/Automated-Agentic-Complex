@@ -14,13 +14,13 @@ type Message = Record<string, unknown>;
 
 async function linked(run: (a: FakeAvatar, posted: [string, unknown][]) => Promise<void>): Promise<void> {
   const posted: [string, unknown][] = [];
-  const { stop, onBehaviorReceipt, onBodyState, onBodyAction } = agentdForwarding({ agentdRunning: () => true, log: () => {}, post: async (path, body) => {
+  const { stop, onBehaviorReceipt, onBodyState, onBodyAction, onActionPlayed } = agentdForwarding({ agentdRunning: () => true, log: () => {}, post: async (path, body) => {
     posted.push([path, body]);
     return { status: path === '/behavior/receipts' ? 200 : 204, body: null };
   } });
   const dir = mkdtempSync(join(tmpdir(), 'c1-r-'));
   const link = new HostLink({ ...linkEnd(dir), pid: 4242, build: { git: 't', version: 't' },
-    fps: () => ({ userFps: 60, batteryLow: true }), log: () => {}, onBehaviorReceipt, onBodyState, onBodyAction });
+    fps: () => ({ userFps: 60, batteryLow: true }), log: () => {}, onBehaviorReceipt, onBodyState, onBodyAction, onActionPlayed });
   await link.start();
   link.rendererStarted();
   const a = new FakeAvatar(link);
@@ -65,6 +65,15 @@ test('body_state and body_action lines reach their routes unchanged and in order
     for (const m of sent) a.send(m);
     assert.ok(await until(2, () => posted.length === sent.length));
     assert.deepEqual(posted, sent.map(({ v: _v, type, ...body }) => [route[type as string], body]));
+  });
+});
+
+test('how a play of the user went on reaches agentd by its action and phase', async () => {
+  await linked(async (a, posted) => {
+    const phases = [['started', null], ['interrupted', 'stopped'], ['started', null], ['completed', null]];
+    for (const [phase, reason] of phases) a.send({ type: 'action_played', play_id: 'e-1', id: 'mmd_dance', phase, reason });
+    assert.ok(await until(2, () => posted.length === phases.length));
+    assert.deepEqual(posted, phases.map(([phase]) => ['/behavior/action_played', { id: 'mmd_dance', phase }]));
   });
 });
 

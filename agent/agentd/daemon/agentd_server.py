@@ -34,6 +34,7 @@ from character.guide import Guide
 from character.interactions import PRESETS
 from character.mood import Mood
 from character.mood_bubble import MoodBubble
+from character.together import Together
 from character.returning import Return
 from character.routine import Routine
 from observation.desktop_presence import PresenceFeed
@@ -259,6 +260,7 @@ class AgentdServer(AnnounceMixin, TimedMixin, TurnsMixin, SpeechControlMixin, Co
         self._speaking = None
         self._audible = deque(maxlen=SPEECH_TRACES)
         self.mood = Mood(lambda: None if self.hidden() else self.character, self._decision, clock=lambda: self.clock())
+        self.together = Together(lambda: None if self.hidden() else self.character, clock=lambda: self.clock())
         self.behavior = None
         # +1 per turn: a line, look or speech of an older generation is dropped
         self.turn_generation = 0

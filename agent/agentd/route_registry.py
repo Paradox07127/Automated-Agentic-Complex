@@ -402,6 +402,8 @@ REGISTRY = (
           request="behavior-window-scene-request.json", neutral=True),
     Route("POST", "/behavior/user_play", UI, (), plugins=(), action="_behavior_user_play",
           request="behavior-user-play.json"),
+    Route("POST", "/behavior/action_played", UI, (), plugins=(), action="_action_played",
+          request="behavior-action-played-request.json", neutral=True),
     Route("POST", "/shell/receipts", UI, (), plugins=(), action="_shell_receipt",
           request="shell-receipts-request.json", neutral=True),
     # She may still be leaving the table of a plug-in just switched off.

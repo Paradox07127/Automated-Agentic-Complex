@@ -103,6 +103,7 @@ class MemoryMixin:
             facts = len(cleared)
             self.server.delete_facts(cleared, lambda: memory.clear(scope, owner))
             self.server.mood.reset(whose)
+            self.server.together.reset(whose)
         if scope != "facts":
             self.server.clear_history()
         checkpoint(memory)
