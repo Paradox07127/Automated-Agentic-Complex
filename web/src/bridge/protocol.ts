@@ -10,7 +10,7 @@ import type { CharacterOps, MocapOps, MotionOps } from './character';
 import type { ComponentsOps } from './components';
 import type { AnnotateOps, DesktopOps, DesktopWindowOps, GlassRect, Region } from './desktop';
 import type { LogsOps } from './logs';
-import type { MmdOps } from './mmd';
+import type { DancesOps, MmdOps } from './mmd';
 import type { ServicesOps } from './services';
 import type { SettingsOps } from './settings';
 import type { StackPayload } from './stackCards';
@@ -239,6 +239,7 @@ export interface AgenticComplexBridge {
   /** 视频动捕: external mocap service connected through agentd. */
   mocap: MocapOps;
   mmd: MmdOps;
+  dances: DancesOps;
   files: FileAdopt & {
     /** voice_model: a Breeze .gguf for POST /voice/models/import;
      *  plugin_package: an .acplugin or .zip for POST /plugins/install, or a folder too with `capabilities.filesOrFolderPicker`. */

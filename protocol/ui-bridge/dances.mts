@@ -1,0 +1,109 @@
+// What the user keeps of the dances: the queue that plays, 收藏 and lists of their own, and the one rule for each change of them, which the
+// shell applies and the browser's stand-in shares.
+
+/** What follows a dance of the queue: `single` ends with it, `off` ends with the queue, `one` repeats it, `shuffle` plays each once a round in a
+ *  random order, round after round. */
+export const DANCE_LOOPS = ['single', 'off', 'all', 'one', 'shuffle'] as const;
+export type DanceLoop = typeof DANCE_LOOPS[number];
+
+/** A list of the user's own; `items` are dance ids, each once. */
+export interface DanceList { id: string; name: string; items: string[] }
+
+/** Ids of dances no longer in the library stay in place, for `mmd.restore`; the pages leave them out. */
+export interface DanceShelf {
+  /** Each once. */
+  queue: string[];
+  /** Where the queue was played from: `all`, `favorites` or a list's id; null for none, or once that list is deleted. */
+  from: string | null;
+  loop: DanceLoop;
+  speed: number;
+  favorites: string[];
+  lists: DanceList[];
+}
+
+/** `dances.get` and `dances.onChange`. */
+export interface DancesState extends DanceShelf {
+  /** When each was last played on the desktop, in epoch milliseconds; those never played are left out. */
+  played: Record<string, number>;
+  /** The dance of the queue on the desktop; null while the queue does not play. */
+  now: string | null;
+  /** The dance the queue stopped at before its end, while it is still in it; null while it plays. */
+  resume: string | null;
+}
+
+/** One change. `in`, `to` and `from` name `queue`, `favorites` or a list's id; `before` null is the end. */
+export type DancesChange =
+  /** At the end, without those already there. */
+  | { op: 'add'; to: string; ids: string[] }
+  | { op: 'remove'; from: string; ids: string[] }
+  /** In the order they have there. */
+  | { op: 'move'; in: string; ids: string[]; before: string | null }
+  /** Into the queue after the dance playing, or first while none plays; the one playing stays. */
+  | { op: 'next'; ids: string[] }
+  /** `id` is the page's own, new. */
+  | { op: 'create'; id: string; name: string; ids: string[]; before?: string | null }
+  | { op: 'rename'; list: string; name: string }
+  | { op: 'delete'; list: string }
+  /** The list's own place among the lists. */
+  | { op: 'order'; list: string; before: string | null }
+  | { op: 'loop'; loop: DanceLoop }
+  /** Of the dances after the one playing. */
+  | { op: 'speed'; speed: number }
+  /** Undo: puts these back as they were. */
+  | { op: 'restore'; shelf: Partial<Pick<DanceShelf, 'queue' | 'from' | 'favorites' | 'lists'>> };
+
+/** `dances.play`: `ids` become the queue, `from` its source, and it starts at `start`, or without one at the first, any when shuffled; without `ids`
+ *  the queue as it is starts there. `resume` goes on from the dance it stopped at. */
+export type DancesPlay = { ids?: string[]; from?: string | null; start?: string } | { resume: true };
+
+/** `empty`: nothing in the queue that she can play. `not_started`: the avatar took nothing. */
+export type DancesPlayResult = { ok: true } | { ok: false; reason: 'empty' | 'not_started' };
+
+export const EMPTY_SHELF: DanceShelf = { queue: [], from: null, loop: 'all', speed: 1, favorites: [], lists: [] };
+
+const placed = <T,>(all: readonly T[], moved: readonly T[], at: number): T[] => [...all.slice(0, at), ...moved, ...all.slice(at)];
+
+/** The shelf after `change`; the same object when it changes nothing. `now` is the dance of the queue that plays. */
+export function changedShelf(shelf: DanceShelf, change: DancesChange, now: string | null): DanceShelf {
+  const itemsOf = (place: string) => place === 'queue' ? shelf.queue : place === 'favorites' ? shelf.favorites : shelf.lists.find((l) => l.id === place)?.items;
+  const put = (place: string, items: string[]): DanceShelf => place === 'queue' ? { ...shelf, queue: items } : place === 'favorites' ? { ...shelf, favorites: items }
+    : { ...shelf, lists: shelf.lists.map((l) => (l.id === place ? { ...l, items } : l)) };
+  /** `moved` before `before`, which is not one of them, or at the end. */
+  const before = <T,>(rest: readonly T[], moved: readonly T[], at: number) => placed(rest, moved, at < 0 ? rest.length : at);
+  switch (change.op) {
+    case 'add': {
+      const items = itemsOf(change.to), fresh = items && [...new Set(change.ids)].filter((id) => !items.includes(id));
+      return fresh?.length ? put(change.to, [...items!, ...fresh]) : shelf;
+    }
+    case 'remove': {
+      const items = itemsOf(change.from);
+      return items?.some((id) => change.ids.includes(id)) ? put(change.from, items.filter((id) => !change.ids.includes(id))) : shelf;
+    }
+    case 'move': {
+      const items = itemsOf(change.in);
+      if (!items || (change.before !== null && change.ids.includes(change.before))) return shelf;
+      const rest = items.filter((id) => !change.ids.includes(id));
+      return put(change.in, before(rest, items.filter((id) => change.ids.includes(id)), change.before === null ? -1 : rest.indexOf(change.before)));
+    }
+    case 'next': {
+      const ids = [...new Set(change.ids)].filter((id) => id !== now), rest = shelf.queue.filter((id) => !ids.includes(id));
+      return ids.length ? { ...shelf, queue: placed(rest, ids, now === null ? 0 : rest.indexOf(now) + 1) } : shelf;
+    }
+    case 'create': {
+      if (shelf.lists.some((l) => l.id === change.id)) return shelf;
+      const at = change.before == null ? -1 : shelf.lists.findIndex((l) => l.id === change.before);
+      return { ...shelf, lists: before(shelf.lists, [{ id: change.id, name: change.name, items: [...new Set(change.ids)] }], at) };
+    }
+    case 'rename': return { ...shelf, lists: shelf.lists.map((l) => (l.id === change.list ? { ...l, name: change.name } : l)) };
+    case 'delete': return { ...shelf, lists: shelf.lists.filter((l) => l.id !== change.list), from: shelf.from === change.list ? null : shelf.from };
+    case 'order': {
+      const list = shelf.lists.find((l) => l.id === change.list);
+      if (!list || change.before === change.list) return shelf;
+      const rest = shelf.lists.filter((l) => l !== list);
+      return { ...shelf, lists: before(rest, [list], change.before === null ? -1 : rest.findIndex((l) => l.id === change.before)) };
+    }
+    case 'loop': return { ...shelf, loop: change.loop };
+    case 'speed': return { ...shelf, speed: change.speed };
+    case 'restore': return { ...shelf, ...change.shelf };
+  }
+}

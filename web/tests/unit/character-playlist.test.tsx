@@ -35,7 +35,7 @@ const row = (id: string) => document.querySelector(`[data-playlist-row="${id}"]`
 const list = () => screen.findByRole('region', { name: '演出列表' });
 const add = (id: string) => click(within(document.querySelector(`[data-mmd="${id}"]`) as HTMLElement).getByRole('button', { name: '加入演出列表' }));
 // The library entries of her two dances, baked for her.
-const LIBRARY = MMD.map((a) => ({ id: a.id, title: a.label, durationS: a.durationS ?? 0, bgm: null, vocal: null, stage: null, lyrics: null, hasCamera: false, hasFace: false, project: null, role: null, failed: {} }));
+const LIBRARY = MMD.map((a) => ({ id: a.id, title: a.label, durationS: a.durationS ?? 0, bgm: null, vocal: null, stage: null, lyrics: null, hasCamera: false, useCamera: true, ikOff: false, footIk: 'file' as const, importedAt: 0, hasFace: false, project: null, role: null, failed: {} }));
 
 beforeEach(() => {
   install(MMD);

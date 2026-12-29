@@ -58,7 +58,7 @@ describe('her wheel', () => {
   const labels = () => screen.getAllByRole('menuitem').map((s) => s.getAttribute('aria-label'));
   const marked = () => screen.getAllByRole('menuitem').filter((s) => s.dataset.on).map((s) => s.getAttribute('aria-label'));
   const writes = (request: { mock: { calls: unknown[][] } }) => request.mock.calls.filter(([method]) => method !== 'GET').map(([, path, body]) => [path, body]);
-  const dance = (id: string, title = id): MmdEntry => ({ id, title, durationS: 252, bgm: { name: 'a.wav', offsetS: null }, vocal: null, stage: null, lyrics: null, hasCamera: true, hasFace: true, project: null, role: null, failed: {} });
+  const dance = (id: string, title = id): MmdEntry => ({ id, title, durationS: 252, bgm: { name: 'a.wav', offsetS: null }, vocal: null, stage: null, lyrics: null, hasCamera: true, useCamera: true, ikOff: false, footIk: 'file' as const, importedAt: 0, hasFace: true, project: null, role: null, failed: {} });
 
   it('a greyed slot says why and runs nothing; a number runs its slot and closes the wheel', async () => {
     const { action, close, press, wheel } = await wheelOn({ capture: false });

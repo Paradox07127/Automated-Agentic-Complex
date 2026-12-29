@@ -14,7 +14,7 @@ import { pluginsReset, setPlugins } from './plugins';
 let bridge: AgenticComplexBridge;
 const SHELL: MmdShell = { pending: null, onPick: vi.fn(), onImport: vi.fn(), sw: { phase: 'idle' }, onRetry: vi.fn(), onDismiss: vi.fn() };
 const DANCE: MmdEntry = {
-  id: 'mmd_a', title: '舞蹈甲', durationS: 12.5, bgm: { name: 'a.wav', offsetS: null }, vocal: null, stage: null, lyrics: null, hasCamera: true, hasFace: false, project: null, role: null,
+  id: 'mmd_a', title: '舞蹈甲', durationS: 12.5, bgm: { name: 'a.wav', offsetS: null }, vocal: null, stage: null, lyrics: null, hasCamera: true, useCamera: true, ikOff: false, footIk: 'file' as const, importedAt: 0, hasFace: false, project: null, role: null,
   failed: {},
 };
 const SAVED = { ok: true as const, action: { id: 'mmd_a', title: '舞蹈甲', format: 'vmd', durationS: 12.5, hasBgm: true, warnings: [] } };

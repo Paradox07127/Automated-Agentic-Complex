@@ -1,5 +1,6 @@
 // `mmd.*` types: the MMD library every character shares, re-exported by protocol.ts.
-import type { DanceLyrics, ImportState, MmdBake, MmdImportPlan, MmdMedia, MmdScan } from '../../../protocol/ui-bridge/motion.mts';
+import type { DanceLyrics, FootIk, ImportState, MmdBake, MmdImportPlan, MmdMedia, MmdScan } from '../../../protocol/ui-bridge/motion.mts';
+import type { DancesChange, DancesPlay, DancesPlayResult, DancesState } from '../../../protocol/ui-bridge/dances.mts';
 import type { ImportedMotion, Unsubscribe } from './protocol';
 
 /** A dance in the MMD library every character shares; `failed` has dance_tool's code of why it cannot be played, by the character it failed for.
@@ -16,6 +17,13 @@ export interface MmdEntry {
   /** What is sung, `offsetS` seconds earlier than its file has it; `shown` is the user's choice. */
   lyrics: { name: string; offsetS: number | null; shown: boolean } | null;
   hasCamera: boolean;
+  /** The user's choice for a dance with a camera of its own; true until changed. */
+  useCamera: boolean;
+  /** Its file has the foot IK off all the way through, as motion capture mostly does. */
+  ikOff: boolean;
+  footIk: FootIk;
+  /** Epoch milliseconds. */
+  importedAt: number;
   hasFace: boolean;
   project: string | null;
   role: string | null;
@@ -73,6 +81,20 @@ export interface ImportStateOps {
 }
 
 type MmdChangeResult = { ok: true } | { ok: false; reason: string; detail?: string };
+
+/** The queue on the desktop, 收藏 and the user's lists, the same for every character and every window. */
+export interface DancesOps {
+  get(): Promise<DancesState>;
+  /** Each change from any window, and each start and end of a dance. */
+  onChange(cb: (s: DancesState) => void): Unsubscribe;
+  /** Applies one change to what is saved now, whatever the page showed; a dance that plays goes on. */
+  change(change: DancesChange): Promise<DancesState>;
+  /** Skips the dances the current character cannot play. */
+  play(o?: DancesPlay): Promise<DancesPlayResult>;
+  /** The dance before (-1) or after (1) the one playing, whatever `loop` says of the end of one; false for none. */
+  skip(by: -1 | 1): Promise<boolean>;
+  stop(): Promise<void>;
+}
 
 /** Every change is for every character, and none makes her load again. Main surface only, but for `list`. */
 export interface MmdOps {

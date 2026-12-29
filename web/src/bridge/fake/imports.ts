@@ -76,7 +76,7 @@ export function fakeImports(character: () => string) {
   let motionsMade = 0;
   // `songs=<n>`: a library of that many dances, for a check at scale.
   let mmd: MmdEntry[] = Array.from({ length: Number(hashQuery().get('songs')) || 0 }, (_, i) => ({
-    id: `mmd_song_${i}`, title: `${i % 3 === 0 ? '极乐净土' : i % 3 === 1 ? 'ゴーストダンス' : 'Bad Apple!!'} ${i + 1}`, durationS: 120 + (i % 150), bgm: i % 7 !== 0 ? { name: 'song.wav', offsetS: null } : null, vocal: null, stage: null, lyrics: null, hasCamera: i % 2 === 0,
+    id: `mmd_song_${i}`, title: `${i % 3 === 0 ? '极乐净土' : i % 3 === 1 ? 'ゴーストダンス' : 'Bad Apple!!'} ${i + 1}`, durationS: 120 + (i % 150), bgm: i % 7 !== 0 ? { name: 'song.wav', offsetS: null } : null, vocal: null, stage: null, lyrics: null, hasCamera: i % 2 === 0, useCamera: true, ikOff: i % 5 === 4, footIk: 'file' as const, importedAt: 1_767_000_000_000 + i * 60_000,
     hasFace: i % 4 !== 0, project: null, role: null, failed: {},
   }));
   let deleted: MmdEntry[] = [];
@@ -194,7 +194,7 @@ export function fakeImports(character: () => string) {
               title: item.title, durationS: body.durationS, bgm: item.audio === null ? null : { name: song.audio[item.audio]!.name, offsetS: item.bgmStartS },
               vocal: item.vocal && { name: song.audio[item.vocal.audio]!.name, offsetS: item.vocal.offsetS, volume: item.vocal.volume },
               stage: item.stage === null ? null : { name: song.stages[item.stage]!.name },
-              lyrics: item.lyrics && { name: song.lyrics[item.lyrics.file]!.name, offsetS: item.lyrics.offsetS, shown: true }, hasCamera: item.camera !== null,
+              lyrics: item.lyrics && { name: song.lyrics[item.lyrics.file]!.name, offsetS: item.lyrics.offsetS, shown: true }, hasCamera: item.camera !== null, useCamera: true, ikOff: false, footIk: 'file', importedAt: Date.now(),
               hasFace: item.faces.length > 0 || body.hasMorph, project: of.project, role: body.label,
             }), undefined, total > 1 ? { done: actions.length, total } : {}));
           }
@@ -235,7 +235,7 @@ export function fakeImports(character: () => string) {
       picked.set(file, name);
       return { ok: true, file, name };
     },
-    setMedia: async (id, { bgm, vocal, stage, lyrics }) => {
+    setMedia: async (id, { bgm, vocal, stage, lyrics, useCamera, footIk }) => {
       const e = mmd.find((m) => m.id === id);
       if (e === undefined) return { ok: false, reason: 'unknown_action', detail: id };
       const named = ({ file, ...to }: { file?: string }) => ({ ...to, ...(file !== undefined && { name: picked.get(file)! }) });
@@ -245,6 +245,7 @@ export function fakeImports(character: () => string) {
       if (vocal === null || bgm === null) e.vocal = null;
       if (lyrics) e.lyrics = { name: '', offsetS: null, shown: true, ...e.lyrics, ...(lyrics.file !== undefined && { shown: true }), ...named(lyrics) };
       if (lyrics === null) e.lyrics = null;
+      Object.assign(e, useCamera !== undefined && { useCamera }, footIk && { footIk });
       if (stage !== undefined) e.stage = stage && { name: picked.get(stage.file)! };
       return { ok: true, action: { id, title: e.title, durationS: e.durationS, hasBgm: e.bgm !== null, format: 'vmd', warnings: [] } };
     },

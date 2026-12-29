@@ -78,7 +78,13 @@ export interface MmdMedia {
   vocal?: { file?: string; offsetS?: number; volume?: number } | null;
   stage?: { file: string } | null;
   lyrics?: { file?: string; offsetS?: number; shown?: boolean } | null;
+  /** Whether she is seen through the dance's own camera from its next play on. */
+  useCamera?: boolean;
+  footIk?: FootIk;
 }
+
+/** How a dance's feet are set: as the IK switches of its file say, or by the leg bones alone. */
+export type FootIk = 'file' | 'off';
 
 /** A song being made for the character that the user waits for, as `mmd.onBake` lists them. */
 export interface MmdBake {

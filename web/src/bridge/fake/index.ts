@@ -39,6 +39,7 @@ import { fakeCharacterImport } from './characterImport';
 import { createFakeDesktop, demoThought, inboxRoutes } from './desktop';
 import { playOnce, replyScript } from './feed';
 import { createFakeGuide } from './guide';
+import { fakeDances } from './dances';
 import { fakeImports } from './imports';
 import { fakeLogs } from './logs';
 import { fakeHistory, fakeUsage } from './processHistory';
@@ -516,6 +517,7 @@ export function createFakeBridge(opts: FakeBridgeOptions): AgenticComplexBridge 
       stopLive: async (options) => ({ ok: true, streamId: options.streamId }),
     },
     mmd: imports.mmd,
+    dances: fakeDances(),
     files: {
       pickFile: async (o) => (o.purpose === 'plugin_package' ? { handle: 'demo-plugin', displayName: 'polite-rewrite.acplugin', size: 24_576 }
         : o.purpose === 'voice_model' ? { handle: 'demo-model', displayName: 'breeze-Q4_K_M.gguf', size: 1_073_741_824 } : null),
