@@ -2,7 +2,7 @@
 import unittest
 
 import support  # noqa: F401
-from character_agent.harness.transport import classify_failure, failure_detail
+from character_agent.harness.transport import UNSERVED, classify_failure, failure_detail, unserved
 
 # (reason, error texts, HTTP status, codex_info) -> code. Texts follow each provider's error-code page.
 CASES = [
@@ -47,6 +47,12 @@ class FailureClassTests(unittest.TestCase):
         for case, code in CASES:
             with self.subTest(case=case):
                 self.assertEqual(classify_failure(*case)['code'], code)
+
+    def test_a_service_that_did_not_take_the_work_is_known_by_every_code_for_it(self):
+        self.assertEqual({code: classify_failure(code)['code'] for code in UNSERVED}, {code: code for code in UNSERVED})
+        for code in ('run_timeout', 'sdk_startup_timeout', 'missing_provider_api_key', 'product_login_required'):
+            self.assertTrue(unserved(code), code)
+        self.assertFalse(unserved('interaction_pending'))
 
     def test_the_detail_is_the_provider_text_without_credentials(self):
         for text, shown in (('401: {"error":"Incorrect API key provided: sk-abcdefgh12345678"}', '401: {"error":"Incorrect API key provided: [redacted]"}'),

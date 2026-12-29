@@ -31,8 +31,11 @@ class EmbodimentTests(unittest.TestCase):
         turn('chat', 'failed', {'error': 'agent_run_failed', 'failure': {'code': 'quota_exhausted'}})
         turn('stopped', 'cancelled')
         self.assertEqual(told(), [('chat', 'quota_exhausted', 'agent_run_failed'), ('job', 'network', 'agent_run_failed')])
+        self.store.begin('long', 'conversation', 'aster', 7, purpose='conversation')
         turn('next', 'completed')
         self.assertEqual(told(), [('job', 'network', 'agent_run_failed')])
+        self.store.finish('long', 'failed', result={'error': 'run_timeout'})  # it began before the one that worked
+        self.assertEqual(told(), [('long', None, 'run_timeout'), ('job', 'network', 'agent_run_failed')])
         self.assertEqual(failures(self.store, 'aster', time.time() + 1), [])
 
     def test_a_background_run_tells_the_tool_it_uses(self):

@@ -11,7 +11,7 @@ from character.binding import bound, effective, motion_service_available
 from character_agent import turn_context
 from character_agent.engine import DEFAULT_MODEL, finished_attrs
 from character_agent.harness.registry import native_web
-from character_agent.harness.transport import UNSERVED, unserved
+from character_agent.harness.transport import unserved
 from character_agent.runtime import PersonalAgentRuntime, undone
 from character_agent.services.interactions import QuestionTurn, asked_text, native_questions, said_before
 from character_agent.services.jobs import JobStore, named_files, revisions
@@ -67,7 +67,7 @@ class JobRunner:
         if kind and self.server.behavior is not None:
             turn = self.server.turn_of(self.server.sessions and self.server.sessions.of_job(event['job_id']))
             result = (job or {}).get('result') or {}
-            down = unserved(None, result.get('reply')) if payload.get('engine') else result.get('error') in UNSERVED
+            down = unserved(None, result.get('reply')) if payload.get('engine') else unserved(result.get('error'))
             self.server.behavior.event(kind, turn or event['event_id'], not down)
         if job and job['state'] in ('succeeded', 'failed', 'cancelled'):
             self.interactions.retire_questions(job['job_id'])

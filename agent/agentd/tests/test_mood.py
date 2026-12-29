@@ -334,8 +334,8 @@ class MoodSourcesTest(test_server.FeedServerCase):
         self.server.announce({"ts": 1.0, "level": "P1", "kind": "session_failed", "headline": "出错了", "project": "/repo",
                               "session_id": "own:1", "detail": detail, "origin": None})
 
-    def job(self, state, **result):
-        store = SimpleNamespace(get=lambda *_, **__: {"job_id": "j", "state": state, "payload": {"engine": "claude", "folder": "/repo"},
+    def job(self, state, engine="claude", **result):
+        store = SimpleNamespace(get=lambda *_, **__: {"job_id": "j", "state": state, "payload": {"engine": engine, "folder": "/repo"},
                                                       "result": result})
         runner = JobRunner.__new__(JobRunner)
         runner.server, runner.controller = self.server, SimpleNamespace(jobs=SimpleNamespace(store=store))
@@ -362,6 +362,9 @@ class MoodSourcesTest(test_server.FeedServerCase):
         self.failed("API Error: Unable to connect to API (ConnectionRefused)")
         self.job("cancelled", reason="user_cancelled")
         self.job("interrupted", reason="process_restarted")
+        self.assertEqual((self.ended(), self.habits()), (["sad"], {}))
+        self.hook("UserPromptSubmit", prompt="再来")
+        self.job("failed", engine=None, error="run_timeout")
         self.assertEqual((self.ended(), self.habits()), (["sad"], {}))
 
     def logged(self, ago, error):
