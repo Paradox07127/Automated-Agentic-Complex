@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { getBridge, type SayReplyTo, type SayRequest, type SayResult, type SaySurface } from '../../../../bridge';
 import { get, post, seg } from '../../../../bridge/agentd';
@@ -81,6 +81,8 @@ export interface QuickInputProps {
   onDrop?: () => void;
   /** Esc or ⌘J: native hides the panel. */
   onClose: () => void;
+  /** 停止 while she says something. */
+  stop?: ReactNode;
   /** 结束 in the talk window's input row. */
   onEnd?: () => void;
   /** A sent line goes here at once, with when it went out. */
@@ -89,7 +91,7 @@ export interface QuickInputProps {
 
 /** 快速输入 through `desktop.say`: a sent line goes to `onSent`; a failed one stays with its reason and a fix. Without
  *  agentd or a model it opens as 未接入, before anything is sent. */
-export function QuickInput({ role, kind, prefill, voice, autoFocus, look, attachment, surface, replyTo, onDrop, onClose, onEnd, onSent }: QuickInputProps) {
+export function QuickInput({ role, kind, prefill, voice, autoFocus, look, attachment, surface, replyTo, onDrop, onClose, stop, onEnd, onSent }: QuickInputProps) {
   const { t } = useTranslation(['surfaces', 'common', 'plugins', 'userPlugins', 'appCommon', 'chat', 'features']);
   const bridge = getBridge();
   const { draft, sending, failure } = useSend();
@@ -296,6 +298,7 @@ export function QuickInput({ role, kind, prefill, voice, autoFocus, look, attach
       autoFocus={autoFocus}
       onSend={(r) => say(dropSay(r, attachment))}
       onClose={onClose}
+      stop={stop}
       onEnd={onEnd && (() => {
         endRound();
         onEnd();

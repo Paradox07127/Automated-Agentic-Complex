@@ -681,6 +681,14 @@ describe('停止', () => {
     box();
   });
 
+  it('leaves 结束 where it was when it goes', async () => {
+    const h = mount();
+    await h.push.command({ kind: 'open', mode: 'input', inputId: crypto.randomUUID() });
+    await h.push.line('u1', '我先想想，');
+    const [stop, end] = ['停止', '结束'].map((name) => screen.getByRole('button', { name }));
+    expect(stop!.compareDocumentPosition(end!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
   it('is part of 结束', async () => {
     const h = mount({ [CANCEL]: cancelled(true) });
     await h.push.command({ kind: 'open', mode: 'input', inputId: crypto.randomUUID() });

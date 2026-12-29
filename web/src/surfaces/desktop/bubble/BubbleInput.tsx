@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { post } from '../../../bridge/agentd';
 import type { DesktopState } from '../../../bridge/protocol';
@@ -17,6 +17,8 @@ interface BubbleInputProps {
   onDrop: () => void;
   /** Esc or the box's own ✕. */
   onClose: () => void;
+  /** 停止 while she says something. */
+  stop?: ReactNode;
   /** 结束 beside the talk window's input. */
   onEnd: () => void;
   /** A line went out at `since`: the box starts afresh for the next one. */
@@ -25,7 +27,7 @@ interface BubbleInputProps {
 
 /** 快速输入, alone or in the talk window's input row; each open starts from its prefill or the draft esc kept, and only its first line
  *  answers what 回复 quoted. */
-export function BubbleInput({ open, inWindow, state, attachment, onDrop, onClose, onEnd, onSent }: BubbleInputProps) {
+export function BubbleInput({ open, inWindow, state, attachment, onDrop, onClose, stop, onEnd, onSent }: BubbleInputProps) {
   const { t } = useTranslation(['surfaces', 'common', 'plugins']);
   const [still] = useState(() => pageQuery().get('still') === '1');
   const [sent, setSent] = useState({ id: '', count: 0 });
@@ -51,6 +53,7 @@ export function BubbleInput({ open, inWindow, state, attachment, onDrop, onClose
         replyTo={first ? open.replyTo : undefined}
         onDrop={onDrop}
         onClose={onClose}
+        stop={stop}
         onEnd={onEnd}
         onSent={(text, since, line) => {
           onSent(text, since, line);

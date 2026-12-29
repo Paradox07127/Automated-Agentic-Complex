@@ -20,7 +20,7 @@ import { type Drafts } from '../../features/approval';
 import { Btn } from '../../ui/Btn';
 import type { IconName } from '../../ui/Icon';
 import type { KitGlyphName } from '../../ui/game/KitGlyph';
-import { Acts, type ActsProps, CloseAct, type Vote } from './bubble/Acts';
+import { Acts, type ActsProps, CloseAct, StopAct, type Vote } from './bubble/Acts';
 import { bubbleAlpha } from './bubble/alpha';
 import { BubbleInput } from './bubble/BubbleInput';
 import { ConfirmCard } from './bubble/ConfirmCard';
@@ -699,7 +699,7 @@ export function BubbleRoot() {
         onClose={windowed || typing || (said && say.onClose) ? closeTalk : null}
         onFiles={takeFiles}
         input={input.open && (
-          <BubbleInput open={input.open} inWindow={windowed} state={state} attachment={input.attachment} onDrop={input.drop} onClose={closeInput} onEnd={() => {
+          <BubbleInput open={input.open} inWindow={windowed} state={state} attachment={input.attachment} onDrop={input.drop} onClose={closeInput} stop={saysNow && stop && <StopAct onStop={stop} />} onEnd={() => {
             stop?.();
             input.close();
             putRows(herRows);

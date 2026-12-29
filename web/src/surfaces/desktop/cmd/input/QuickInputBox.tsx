@@ -43,6 +43,8 @@ interface QuickInputBoxProps {
   autoFocus?: boolean;
   onSend: (r: SayRequest) => void;
   onClose: () => void;
+  /** 停止, before 结束: its going moves the field's edge, and 结束 stays under the pointer. */
+  stop?: ReactNode;
   /** 结束 in the talk window's input row: the talk ends, and the next open is the capsule. */
   onEnd?: () => void;
   onRecheck: () => void;
@@ -138,6 +140,7 @@ export function QuickInputBox(p: QuickInputBoxProps) {
             send={inRow || !said ? undefined : { label: t('quickInput.sendMessage'), disabled: p.sending, onSend: press }}
           />
         </PowerState>
+        {p.stop}
         {inRow && (
           <Btn size="sm" tail="close" onClick={p.onEnd}>
             {t('quickInput.end')}

@@ -275,12 +275,7 @@ export function Talk(p: TalkProps) {
         {win && <CommRule />}
         {size !== 'bubble' && (
           <div key={input ? 'input' : 'keys'} className={styles.foot}>
-            {input ? (
-              <>
-                {input}
-                {onStop && <StopAct onStop={onStop} />}
-              </>
-            ) : (
+            {input || (
               <>
                 {wide && now?.of === 'line' && (
                   <Btn size="sm" icon="g-chat" onClick={() => p.onRead(now.bar.id)}>
