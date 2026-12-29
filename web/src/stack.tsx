@@ -42,9 +42,11 @@ const ROOTS: Record<string, () => RootModule> = {
   '/collab': () => import('./surfaces/desktop/CollabBar').then((m) => ({ default: m.CollabBar })),
 };
 const loader = ROOTS[path ?? ''];
+// Loaded before the first render: React may hold back what replaces a Suspense fallback for 300 ms.
+const loaded = await loader?.().catch(() => null);
 // A chunk can fail before the panel mounts. A retry remounts this loader inside the boundary.
 function Panel() {
-  const [Root] = useState(() => loader ? lazy(loader) : null);
+  const [Root] = useState(() => loaded?.default ?? (loader ? lazy(loader) : null));
   return Root && <Suspense fallback={null}><Root /></Suspense>;
 }
 
