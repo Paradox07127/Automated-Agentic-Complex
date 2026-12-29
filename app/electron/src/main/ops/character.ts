@@ -564,6 +564,7 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
     if (current === null) {
       ctx.log('first character imported: restarting children');
       supervisor.restart();
+      void ctx.library.roster.agentdIs('stopped');
       supervisor.restartAvatar();
       return;
     }
@@ -861,6 +862,7 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
     ctx.log(`${why}: restarting children`);
     sw.emptied?.();
     supervisor.restart();
+    void ctx.library.roster.agentdIs('stopped');
     supervisor.restartAvatar();
     return true;
   }

@@ -628,6 +628,21 @@ over('a package imported into an empty library starts agentd and the renderer on
   assert.deepEqual([f.rosters, f.restarts], [1, ['agentd held=true', 'avatar held=true']]);
 });
 
+over('a preview asked for while the first import restarts agentd waits for it', async (f) => {
+  const { inspect } = packages(f), { roster } = f.ctx.library;
+  await roster.agentdIs('running');
+  f.switcher.current = null;
+  await f.import({ step: 'start', task: await inspect(), items: [{ index: 0, replace: false }] });
+  // agentd is asked to stop, and its process has not ended yet.
+  f.down = true;
+  const preview = roster.preview('aster');
+  preview.catch(() => {});
+  await sleep(5);
+  f.down = false;
+  await roster.agentdIs('running');
+  assert.notEqual(await preview, null);
+});
+
 for (const stopped of [false, true]) {
   over(`a damaged package is replaced as any other, and ${stopped ? 'what she had stopped starts' : 'the character on the screen is left alone'}`, async (f) => {
     const { inspect, rows } = packages(f);

@@ -48,7 +48,7 @@ export class Roster {
     this.changed = changed;
   }
 
-  /** The state of agentd's process. */
+  /** The state of agentd's process; `stopped` also once it was asked to restart, before it ends. */
   async agentdIs(kind: ChildState['kind']): Promise<void> {
     if (kind === 'starting' || kind === 'stopped') {
       this.coming ??= Promise.withResolvers();
