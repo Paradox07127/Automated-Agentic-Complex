@@ -1,6 +1,7 @@
 """A character's Breeze reference clips: her package's and the user's uploads, the current one, and their routes."""
 import base64
 import io
+import os
 from pathlib import Path
 import sys
 import tempfile
@@ -110,6 +111,35 @@ class LibraryTest(Case):
         with mock.patch.object(self.tuning, "put_breeze", side_effect=OSError(28, "full")), self.assertRaises(OSError):
             self.refs.remove("fixture", kept)
         self.assertEqual([clip["id"] for clip in self.refs.list("fixture", "zh") if clip["current"]], [kept])
+
+    def test_a_stopped_delete_restores_the_clip_still_chosen_for_an_emotion(self):
+        self.install()
+        ref_id = self.refs.add("fixture", bytes(3 * 48000), "angry", "气话", "zh", False, ["angry"])["id"]
+        rename = os.rename
+
+        def stop(source, target):
+            rename(source, target)
+            raise SystemExit
+
+        with mock.patch("os.rename", stop), self.assertRaises(SystemExit):
+            self.refs.remove("fixture", ref_id)
+        refs = References(self.repository, VoiceTuning(self.root))
+        self.assertIn(ref_id, [clip["id"] for clip in refs.list("fixture", "zh") if "angry" in clip["emotions"]])
+        self.assertEqual(refs.current("fixture", "fixture", "zh", "angry")[0].read_bytes(), silence(3))
+
+    def test_a_stopped_delete_leaves_no_audio_after_the_choice_is_cleared(self):
+        self.install()
+        ref_id = self.refs.add("fixture", bytes(3 * 48000), "mine", "我的", "zh", True, [])["id"]
+
+        def stop(folder):
+            (folder / "ref.json").unlink()
+            raise SystemExit
+
+        with mock.patch("shutil.rmtree", stop), self.assertRaises(SystemExit):
+            self.refs.remove("fixture", ref_id)
+        refs = References(self.repository, VoiceTuning(self.root))
+        self.assertNotIn(ref_id, [clip["id"] for clip in refs.list("fixture", "zh")])
+        self.assertFalse(list((self.library.imports_dir("fixture") / "voice-refs").rglob("audio.wav")))
 
     def test_user_clips_survive_the_prune_of_an_old_version(self):
         self.install()

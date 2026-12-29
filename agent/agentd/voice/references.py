@@ -17,6 +17,7 @@ PROVIDER = "breeze_cpp"
 RATE = 24000
 SHORTEST_S, LONGEST_S = 2, 30
 USER_ID = re.compile(r"user-[0-9a-f]{8}")
+DELETING = re.compile(rf"\.({USER_ID.pattern})\.deleting")
 
 
 class Refused(ValueError):
@@ -39,13 +40,29 @@ class References:
     def _folder(self, cid):
         return self.library.imports_dir(cid) / "voice-refs"
 
+    def _upload_folders(self, cid):
+        folder = self._folder(cid)
+        if not folder.is_dir():
+            return []
+        found = []
+        with self._choosing:
+            for path in list(folder.iterdir()):
+                if USER_ID.fullmatch(path.name):
+                    found.append(path)
+                elif self.tuning is not None and (match := DELETING.fullmatch(path.name)):
+                    # Deletion only starts unlinking files once the saved choices no longer name the clip.
+                    ref_id = match[1]
+                    tuning = self.tuning.breeze(cid)
+                    if ref_id == tuning["reference_id"] or ref_id in (tuning["emotion_references"] or {}).values():
+                        found.append(path.rename(folder / ref_id))
+                    else:
+                        shutil.rmtree(path)
+        return found
+
     def _uploads(self, cid):
         """The user's clips of cid in any language, oldest first; a folder without a readable ref.json is left out."""
         found = []
-        folder = self._folder(cid)
-        for path in folder.iterdir() if folder.is_dir() else ():
-            if not USER_ID.fullmatch(path.name):
-                continue
+        for path in self._upload_folders(cid):
             try:
                 ref = json.loads((path / "ref.json").read_text(encoding="utf-8"))
             except (OSError, ValueError):
@@ -176,7 +193,7 @@ class References:
         folder = self._folder(cid) / ref_id
         if not USER_ID.fullmatch(ref_id) or not folder.is_dir():
             raise KeyError(ref_id)
-        gone = folder.with_name(f".{ref_id}.tmp")
+        gone = folder.with_name(f".{ref_id}.deleting")
         with self._choosing:
             tuning = self.tuning.breeze(cid)
             chosen = {"reference_id": None} if tuning["reference_id"] == ref_id else {}
@@ -188,4 +205,4 @@ class References:
             except BaseException:
                 os.rename(gone, folder)
                 raise
-        shutil.rmtree(gone)
+            shutil.rmtree(gone)
