@@ -38,7 +38,7 @@ export interface GraphSeg {
 /** A pool her motions are drawn from. */
 export interface GraphPool {
   key: string;
-  kind: 'event' | 'tier' | 'activity' | 'intent' | 'speech';
+  kind: 'event' | 'tier' | 'mood' | 'activity' | 'intent' | 'speech';
   group: string;
   posture: string;
   clips: MotionPoolEntry[];

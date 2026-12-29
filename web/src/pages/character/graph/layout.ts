@@ -111,6 +111,7 @@ const EVENT: Record<string, string> = labelTable(
 const ACTIVITY: Record<string, string> = labelTable(['relax', 'sleep', 'yawn', 'fidget', 'fidget_held', 'think', 'wait', 'react', 'welcome_back', 'seat'] as const, (id) =>
   i18next.t(`motions:pool.activity.${id}`),
 );
+const MOOD: Record<string, string> = labelTable(['mood.low', 'mood.lively'] as const, (id) => i18next.t(`motions:pool.${id}`));
 const KIND: Record<string, string> = labelTable(['intent', 'speech'] as const, (id) => i18next.t(`motions:pool.kind.${id}`));
 
 export function triggerName(p: Pool): string {
@@ -121,7 +122,7 @@ export function triggerName(p: Pool): string {
   }
   const base = p.key.split('@')[0]!;
   const name =
-    (p.kind === 'event' ? EVENT[base] : p.kind === 'activity' ? ACTIVITY[base] : undefined) ??
+    (p.kind === 'event' ? EVENT[base] : p.kind === 'activity' ? ACTIVITY[base] : p.kind === 'mood' ? MOOD[base] : undefined) ??
     (base === p.group ? groupName(p.group) : KIND[p.kind] ? `${KIND[p.kind]} ${base}` : base);
   return p.key.includes('@') ? `${name} │ ${stanceWord(p.posture)}` : name;
 }

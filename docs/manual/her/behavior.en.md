@@ -67,7 +67,7 @@ She is lively in the day and sleepy late at night: she yawns, sits more and walk
 
 ## Her mood
 
-A pat on the head, a gift, a finished card game, your return after a while away or a finished task all lift her mood a little. A failed task makes her a little down, and two in a short time make her sad. Her mood also has a small say in what she does next: when she is lively she walks and stretches more, and when she is sad she sits and drinks tea more.
+A pat on the head, a gift, a finished card game, your return after a while away or a finished task all lift her mood a little. A failed task makes her a little down, and two in a short time make her sad. Her mood also has a small say in what she does next: when she is lively she walks and stretches more, and when she is sad she sits and drinks tea more. Some Operators also make a motion that fits now and then as they stand, such as a sigh when low or a wave when lively.
 
 What you say counts too. Praise, care, a joke or good news cheer her up a little; criticism or an insult brings her down a little, and an apology helps. Ordinary questions and tasks hardly change anything. You can hear her mood in the way she talks.
 

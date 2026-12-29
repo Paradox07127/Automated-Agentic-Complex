@@ -28,6 +28,28 @@ class ChooserTest(unittest.TestCase):
                 pool=[{"clip": c, "weight": .25} for c in clips]))
             self.assertEqual(set(clips) - set(Show(MotionChooser(pack)).run(9000)), set())
 
+    def test_a_mood_adds_its_own_idle_motions_now_and_then_and_takes_none_away(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            pack = Path(tmp) / "pack"
+            shutil.copytree(PACK, pack)
+            add_clips(pack, {c: (1.0, False, "stand", "stand", {"interruptible": True}) for c in ("sigh", "jump")})
+            edit(pack, "animation/pose-families.json", lambda d: d["clips"].update({c: d["clips"]["nod"] for c in ("sigh", "jump")}))
+            edit(pack, "animation/intent-motion-map.json", lambda m: m["motion_library"].update(
+                {c: {"reviewed": True, "contexts": [key]} for c, key in (("sigh", "mood.low"), ("jump", "mood.lively"))}))
+            idle = {c for c, _ in MotionChooser(pack).pack.base_pool("idle.t1")}
+            for mood, own in (("normal", None), ("down", "sigh"), ("low", "sigh"), ("lively", "jump"), ("happy", None)):
+                with self.subTest(mood=mood):
+                    show = Show(MotionChooser(pack))
+                    show.send(kind="activity", activity="idle", mood=mood)
+                    show.run(3600)
+                    at = [t for t, clip in show.body.shown if clip == own]
+                    shown = {clip for _, clip in show.body.shown}
+                    self.assertEqual(shown & {"sigh", "jump"}, {own} - {None})
+                    self.assertLessEqual(idle, shown | {"ghost"})
+                    if own:
+                        self.assertTrue(4 <= len(at) <= 12, at)
+                        self.assertGreaterEqual(min(b - a for a, b in zip(at, at[1:])), 295)
+
     def test_an_optional_file_that_does_not_read_costs_only_its_own_feature(self):
         for name in ("composites", "locomotion", "directional-locomotion", "affordance-uses"):
             for text in ("{", "[]", None):

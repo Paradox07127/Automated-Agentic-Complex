@@ -74,6 +74,10 @@
       "intent": "对话意图",
       "speech": "对话手势"
     },
+    "mood": {
+      "low": "空闲 · 低落时",
+      "lively": "空闲 · 来劲时"
+    },
     "activity": {
       "relax": "放松",
       "sleep": "睡觉",

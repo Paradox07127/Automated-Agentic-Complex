@@ -51,6 +51,8 @@ SEAT_FADE = 0.8  # seconds a loop of hers in a seat fades back into the seat's o
 ACT_HOLD_S = (20.0, 60.0)  # seconds she keeps the clip of what she sat down to do
 ACT_AGAIN = 0.5  # chance at each end of the seat's loop that it is that clip again
 ASK_LASTS = 60.0  # seconds an event waits for her to be free
+MOOD_POOLS = {"low": "mood.low", "down": "mood.low", "lively": "mood.lively"}  # her mood -> what she also does then as she stands idle
+MOOD_CHANCE, MOOD_GAP_S = 0.5, 300.0  # that an idle clip is one of these, and the least seconds from one to the next
 AUTHORED = frozenset(["auto_return", "exit", "next"])
 OTHER_FAMILY = "other"
 
@@ -363,6 +365,7 @@ class Pack:
                  else drawn("event", key, ()) for key in EVENT_RULES]
         pools += [drawn("tier", "idle.t%d" % i, self.base_pool("idle.t%d" % i), after_s=t.after_s, interval_s=t.interval_s, no_repeat=t.no_repeat)
                   for i, t in enumerate(self.tiers, 1)]
+        pools += [drawn("mood", key, self.base_pool(key)) for key in dict.fromkeys(MOOD_POOLS.values()) if key in self.contexts]
         activities, loops, fit = {}, set(), lambda c: c not in self.excluded
         for name, moods in self.activities.items():
             rows = activities[name] = {}
@@ -429,9 +432,11 @@ class Pack:
         return chain[1:], loop, timed
 
     def pool_posture(self, key):
-        """The posture of the event pool `key` agentd knows or of the idle tier pool `key`; None for neither."""
+        """The posture of the event pool `key` agentd knows, or of the idle tier or mood pool `key`; None for none of them."""
         if key in EVENT_RULES:
             return key.split("@", 1)[1] if "@" in key else "stand"
+        if key in MOOD_POOLS.values():
+            return "stand"
         return next((t.posture for i, t in enumerate(self.tiers) if "idle.t%d" % (i + 1) == key), None)
 
     def pool_rejection(self, clip, posture):
@@ -535,6 +540,7 @@ class MotionChooser:
         self.last_attention = self.rested = -math.inf  # clock times she last responded, and came back to rest
         self.rand = dict(seeds)
         self.drawn, self.drawn_at, self.reacted, self.sits = [], {}, {}, 0
+        self.mood_due = -math.inf  # clock time from which an idle clip may be one of her mood's
         self.tier_at = None  # clock time each idle tier is due, None while she is not idle
         self.shown_tier, self.tier_last = None, {}  # (the tier whose clip runs, seconds to its next), {tier: its last clip}
         self.variant_at = self.gesture_at = None
@@ -544,7 +550,7 @@ class MotionChooser:
         """Goes on from old, the chooser of the same body before her motions changed."""
         for name in ("now", "wound", "gate", "attending", "last_input", "directed", "directed_mood", "asks", "shot", "intent",
                      "known", "hold_due", "speech", "playback_speech", "last_attention", "rested", "rand",
-                     "drawn", "drawn_at", "reacted", "sits", "walks"):
+                     "drawn", "drawn_at", "mood_due", "reacted", "sits", "walks"):
             setattr(self, name, getattr(old, name))
         known = lambda play: play is None or play.seated or self.pack.rules.keys() >= {*play.steps}  # noqa: E731
         self.play, self.next = (play if known(play) else None for play in (old.play, old.next))
@@ -1287,6 +1293,12 @@ class MotionChooser:
         """(a clip of tier i, seconds to the tier's next one), or None and that wait begins now."""
         p, t = self.pack, self.pack.tiers[i]
         interval = self._range(t.interval_s, "tier")
+        mood = MOOD_POOLS.get(self.directed_mood)
+        if mood in p.contexts and t.posture == "stand" and self.now >= self.mood_due and self._range((0, 1), "tier") < MOOD_CHANCE:
+            clip = self._draw(*self._pool(mood, allowed), 1, "tier")
+            if clip is not None:
+                self.mood_due = self.now + MOOD_GAP_S
+                return clip, interval
 
         def ok(c):
             at = self.drawn_at.get(c)

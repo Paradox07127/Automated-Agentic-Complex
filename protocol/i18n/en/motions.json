@@ -76,6 +76,10 @@
       "intent": "Chat intent",
       "speech": "Chat gesture"
     },
+    "mood": {
+      "low": "Idle when low",
+      "lively": "Idle when lively"
+    },
     "activity": {
       "relax": "Relaxing",
       "sleep": "Sleeping",

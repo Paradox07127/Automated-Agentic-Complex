@@ -12,7 +12,7 @@ def _group(kind, key):
     key = key.partition("@")[0]
     if kind == "event":
         return key if key in GROUPS else EVENTS.get(key.partition(".")[0], "idle")
-    return {"tier": "idle", "activity": ACTIVITIES.get(key, "idle")}.get(kind, "speech")
+    return {"tier": "idle", "mood": "idle", "activity": ACTIVITIES.get(key, "idle")}.get(kind, "speech")
 
 
 def _context_group(context):
