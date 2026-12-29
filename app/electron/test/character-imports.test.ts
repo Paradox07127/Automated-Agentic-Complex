@@ -4,7 +4,6 @@ import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, 
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { setTimeout as delay } from 'node:timers/promises';
 import { BridgeFailure, handle, type Handler } from '../src/common/bridge.ts';
 import type { AvatarHello } from '../src/common/c3.ts';
 import { type ImportProgress, ImportTracker } from '../src/common/import-state.ts';
@@ -386,18 +385,16 @@ over('舞蹈 turned off while a dance panel is open runs no tool on what was pic
 
 over('her character can be switched while a file panel is open; what is picked then is not put on the one she became', async (f) => {
   const held: boolean[] = [];
-  for (const [op, ...args] of [['character.outfitFolder', 'si', 'mod_1']]) {
-    f.link.currentCharacter = 'si';
-    f.whilePicking = () => {
-      held.push(f.switcher.held);
-      f.link.currentCharacter = 'birch';
-    };
-    f.picks = ['/a.fbx'];
-    const reply = await f.call(op as string, ...args) as Imported & { error?: string };
-    assert.equal(reply.reason ?? reply.error, 'character_changed', op as string);
-    [f.picks, f.link.currentCharacter] = [[null], 'si'];
-    assert.equal((await f.call(op as string, ...args) as Imported).reason, 'cancelled', op as string);
-  }
+  const pick = () => f.call('character.outfitFolder', 'si', 'mod_1') as Promise<Imported & { error?: string }>;
+  f.link.currentCharacter = 'si';
+  f.whilePicking = () => {
+    held.push(f.switcher.held);
+    f.link.currentCharacter = 'birch';
+  };
+  f.picks = ['/a.fbx'];
+  assert.equal((await pick()).error, 'character_changed');
+  [f.picks, f.link.currentCharacter] = [[null], 'si'];
+  assert.equal((await pick()).reason, 'cancelled');
   assert.deepEqual([held.includes(true), f.tools], [false, []]);
 });
 
@@ -945,7 +942,7 @@ over('cancelling a model\'s conversion ends every process and deletes every file
   assert.deepEqual(await f.import({ step: 'cancel', task }), { ok: true });
   assert.deepEqual([readdirSync(MODELS(f)), activeToolCount(), (await state()).running, (await start).reason], [[], 0, false, 'cancelled']);
   const written = () => readFileSync(lives).length;
-  assert.ok(await until(5, async () => { const before = written(); await delay(200); return written() === before; }), 'the process the tool started is gone');
+  assert.ok(await until(5, async () => { const before = written(); await sleep(200); return written() === before; }), 'the process the tool started is gone');
   assert.deepEqual(f.ran('install'), []);
 });
 

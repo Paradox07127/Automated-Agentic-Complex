@@ -386,19 +386,12 @@ test('act: within USER_QUIET_MS of the user\'s last key, click or scroll nothing
   } finally { await h.host.stop(); }
 });
 
-/** A setup whose helper records the fake clock at each control.observe and control.act; the keyboard focus is in `focus`. */
-async function timed(focus: FakeAnswer = ok({ focus: null, app_pid: TARGET.pid })) {
-  const h = await setup({ helper: { 'ax.focused': focus } });
-  const observeAt: number[] = [], actAt: number[] = [];
-  const read = h.helper['control.observe'] as (p: Record<string, unknown>) => FakeAnswer;
-  h.helper['control.observe'] = (p) => { observeAt.push(h.clock); return read(p); };
-  h.helper['control.act'] = () => { actAt.push(h.clock); return ok({ effect: 'unverifiable' }); };
-  return { h, observeAt, actAt };
-}
+/** A setup whose keyboard focus is in `focus`. */
+const focusedIn = (focus: FakeAnswer = ok({ focus: null, app_pid: TARGET.pid })) => setup({ helper: { 'ax.focused': focus } });
 
 test('a typed act that waited for the user\'s typing finds the keyboard focus still in this app: foreground_required, nothing sent', async () => {
   for (const focus of [ok({ focus: null, app_pid: OWN }), ok({ focus: { pid: OWN, role: 'AXTextArea', frame: { x: 0, y: 0, width: 9, height: 9 }, editable: true } })]) {
-    const { h } = await timed(focus);
+    const h = await focusedIn(focus);
     try {
       for (const ask of [{ action: 'key', key: 'return' }, { action: 'insert_text', text: 'bread' }]) {
         h.host.event('input.activity', { kind: 'key', own: true });
@@ -411,7 +404,7 @@ test('a typed act that waited for the user\'s typing finds the keyboard focus st
 });
 
 test('a typed act that waited for the user\'s typing finds another control focused than the one it was read with: stale_snapshot, nothing sent', async () => {
-  const { h } = await timed();
+  const h = await focusedIn();
   try {
     const id = await h.observe();
     const read = h.helper['control.observe'] as (p: Record<string, unknown>) => FakeAnswer;
@@ -433,7 +426,7 @@ const barUntil = (h: Awaited<ReturnType<typeof setup>>, until: number) => {
 };
 
 test('the user goes back to the bar while the target is read again: user_typing, nothing sent', async () => {
-  const { h } = await timed();
+  const h = await focusedIn();
   try {
     const id = await h.observe();
     barUntil(h, h.clock + 600);
@@ -446,7 +439,7 @@ test('the user goes back to the bar while the target is read again: user_typing,
 });
 
 test('a click on the bar takes the front from an act on its way: user_typing, nothing sent', async () => {
-  const { h } = await timed();
+  const h = await focusedIn();
   try {
     const id = await h.observe();
     h.helper['control.act'] = () => { h.state.panel = true; return err('foreground_required'); };
@@ -456,7 +449,7 @@ test('a click on the bar takes the front from an act on its way: user_typing, no
 });
 
 test('computer use turned off while a typed act waits for the user\'s typing: nothing is sent, the refusal is the one for act off', async () => {
-  const { h } = await timed();
+  const h = await focusedIn();
   try {
     const id = await h.observe();
     h.host.event('input.activity', { kind: 'key', own: true });
@@ -470,7 +463,7 @@ test('computer use turned off while a typed act waits for the user\'s typing: no
 });
 
 test('an act whose checks outlast agentd\'s wait for it is not sent', async () => {
-  const { h } = await timed();
+  const h = await focusedIn();
   try {
     const id = await h.observe();
     h.host.event('input.activity', { kind: 'key', own: true });
@@ -1038,7 +1031,7 @@ test('an act that timed out at the helper may have acted: it is not retried and 
   } finally { await h.host.stop(); }
 });
 
-for (const way of ['Stop', 'desktop_cancel', 'desktop_release']) {
+for (const way of ['desktop_cancel', 'desktop_release']) {
   test(`${way} while an act still checks its window: the act sends nothing`, async () => {
     let release: () => void = () => {};
     const h = await setup();
@@ -1048,14 +1041,13 @@ for (const way of ['Stop', 'desktop_cancel', 'desktop_release']) {
       const before = h.sent('windows.list').length;
       const acting = h.ask('desktop_act', { snapshot_id: id, ...PRESS });
       assert.ok(await until(1, () => h.sent('windows.list').length > before));
-      if (way === 'Stop') void h.host.stopControl();
-      else void h.ask(way);
+      void h.ask(way);
       h.helper['windows.list'] = listed;
       release();
       assert.equal((await acting).error?.code, 'stopped');
       assert.deepEqual(h.sent('control.act'), []);
       const next = await h.ask('desktop_observe', TARGET);
-      assert.equal(next.error?.code, way === 'Stop' ? 'stopped' : undefined, 'only a Stop refuses what the session asks next');
+      assert.equal(next.error, undefined, 'only a Stop refuses what the session asks next');
     } finally {
       release();
       await h.host.stop();

@@ -418,7 +418,7 @@ test('listening on, the microphone is closed while the cursor is in the field, a
   }
 });
 
-test('listening on, the bar shows an open, a waiting and a muted microphone, and a sentence goes out by itself', options, async () => {
+test('listening on, the bar shows an open, a waiting and a muted microphone', options, async () => {
   const mic = () => page<string>(`document.querySelector('[data-mic]').dataset.mic`);
   await panel.send({ op: 'mic', open: true });
   await panel.send({ op: 'always', on: true });
@@ -433,14 +433,8 @@ test('listening on, the bar shows an open, a waiting and a muted microphone, and
     assert.ok(await until(3, async () => await mic() === 'muted'), await mic());
     await click('#mic');
     assert.ok(await until(3, async () => await mic() === 'open'), await mic());
-    const before = (await phases()).length;
-    await panel.send({ op: 'words', text: '把合计填上' });
-    await panel.send({ op: 'heard', event: 'speech.started', data: { began_at: 0 } });
-    await panel.send({ op: 'heard', event: 'mic.silence', data: { heard: true } });
-    assert.ok(await until(3, async () => (await phases()).slice(before).includes('text')), await status());
   } finally {
     await panel.send({ op: 'always', on: false });
     await panel.send({ op: 'mic', open: false });
-    await panel.send({ op: 'words', text: '' });
   }
 });

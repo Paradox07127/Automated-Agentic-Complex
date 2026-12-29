@@ -24,9 +24,9 @@ const places = (masks: Mask[]) => masks.map(({ windowId: _, ...place }) => place
 
 function fixture(panelBounds: () => typeof target | null = () => null) {
   const requests: RenderRequest[] = [], motions: MotionRequest[] = [], tracks: string[][] = [];
-  const h = { cursor: right, panel: false, locked: false, paused: false, hidden: false, probe: true, frame: 1, stopped: 0, windows: [foreground, privateWindow], drawing: 0,
+  const h = { cursor: right, panel: false, locked: false, paused: false, hidden: false, probe: true, stopped: 0, windows: [foreground, privateWindow], drawing: 0,
     avatar: null as DesktopFrame['target'], leftOut: [] as number[], maskedWindows: [] as (number | undefined)[][], asked: [] as number[][], onDraw: () => {}, captured: () => Date.now(), steady: 0, still: false, data: '', onList: () => {}, onMotion: () => {},
-    rules: parseBlacklist({ bundle_ids: ['secret'] }), screenReads: 0,
+    rules: parseBlacklist({ bundle_ids: ['secret'] }),
     displays: [{ id: 'one', bounds: left }, { id: 'two', bounds: right }], ops: [] as string[], avatarExcluded: false, shares: [] as boolean[],
     screens: [{ id: 'one', bounds: left }, { id: 'two', bounds: right }],
     front: { front: { windowId: 42, pid: 10, bundleId: 'editor' } } as AttentionSample, bar: null as number | null,
@@ -43,14 +43,14 @@ function fixture(panelBounds: () => typeof target | null = () => null) {
       if (h.still && !req.force) return null;
       return { data: h.data || req.purpose, width: 2560, height: 864, at: h.captured() };
     },
-    async motion(req) { motions.push({ ...req, masks: places(req.masks) }); h.onMotion(); return { jpeg: MOTION, at: Date.now(), time: h.frame }; },
+    async motion(req) { motions.push({ ...req, masks: places(req.masks) }); h.onMotion(); return { jpeg: MOTION, at: Date.now(), time: 1 }; },
     dispose: () => h.stopped++,
   };
   const hub = new FrameHub({
     reader,
     cursorScreen: () => h.cursor,
     displays: async () => h.displays,
-    screens: async () => { h.screenReads++; return h.screens; },
+    screens: async () => h.screens,
     helper: { request: async (op: string, params: Record<string, unknown> = {}): Promise<FakeAnswer> => {
       h.ops.push(op);
       if (op === 'windows.list') {
@@ -299,7 +299,6 @@ test('the large view follows the pointer while no request runs, and stays with t
       events.push(frame.screens);
       if (events.length > 1) done.resolve();
       h.cursor = left;
-      h.frame++;
     }, reason => events.push(reason), { busy: () => busy });
     try {
       await done.promise;
@@ -355,7 +354,6 @@ test('the display the model chose becomes the large view at once with its topmos
     if (events.length === 1) chosen = left;
     else if (events.length === 2) {
       h.front = { front: { windowId: 52, pid: 13, bundleId: 'mail' } } as AttentionSample;
-      h.frame++;
     } else if (events.length === 3) chosen = null;
     else done.resolve();
   }, reason => events.push(reason), { chosen: () => chosen });
@@ -440,7 +438,6 @@ test('with a window of hers in front the target is the window worked on, else th
       targets.push(frame.target?.windowId);
       if (targets.length === 1) {
         h.windows = [menuBar, main, other, foreground];
-        h.frame++;
       } else done.resolve();
     }, () => {}, { only });
     t.after(stop);

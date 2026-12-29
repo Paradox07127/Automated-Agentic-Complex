@@ -14,7 +14,7 @@ import { sleep, until } from './wait.ts';
 
 /**
  * A helper that speaks C12 enough for the supervisor: screens.list answers, windows.list never does, apps.running
- * exits 1, handles cancellation and shutdown. FAKE_MODE: mismatch (exit 3 on hello), short (lists two ops), stubborn (ignores shutdown and SIGTERM).
+ * exits 1, handles cancellation and shutdown. `mode`: mismatch (exit 3 on hello), short (lists two ops), stubborn (ignores shutdown and SIGTERM).
  */
 const FAKE = String.raw`
 const fs = require('node:fs');

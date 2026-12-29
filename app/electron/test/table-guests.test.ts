@@ -8,12 +8,13 @@ import type { Config } from '../src/common/config.ts';
 import { TableGuests } from '../src/main/renderer/table-guests.ts';
 import { until } from './wait.ts';
 
-/** Names the package it was started with in its hello, acks every request and appends each line it gets to `got`. */
+/** Names the package it was started with in its hello and in `got`, acks every request and appends each line it gets to `got`. */
 const renderer = (got: string) => `import { appendFileSync } from 'node:fs';
 import { connect } from 'node:net';
 const arg = (name) => process.argv[process.argv.indexOf('--agentic-complex-' + name) + 1];
 const socket = connect(arg('host-socket')), send = (m) => socket.write(JSON.stringify({ v: 1, ...m }) + '\\n');
 send({ type: 'hello', role: 'avatar', pid: process.pid, protocol: 3, character: arg('character'), capabilities: ['room'] });
+appendFileSync(${JSON.stringify(got)}, 'wears ' + arg('character') + '\\n');
 let rest = '';
 socket.on('data', (d) => {
   const lines = (rest + d).split('\\n');
@@ -44,6 +45,7 @@ test('a guest who wears an imported model takes the seat in it',
       const seated = () => existsSync(got) && readFileSync(got, 'utf8').includes('"type":"room"');
       await until(10, () => failed > 0 || seated());
       assert.deepEqual([failed, seated()], [0, true], log.join('\n'));
+      assert.match(readFileSync(got, 'utf8'), /^wears robe$/m);
       const tiers = readFileSync(got, 'utf8').split('\n').flatMap((l) => (l.includes('"fps_tier"') ? [JSON.parse(l)] : []));
       assert.ok(tiers.length > 0 && tiers.every((m) => m.tier === 'paused'), JSON.stringify(tiers));
     } finally {

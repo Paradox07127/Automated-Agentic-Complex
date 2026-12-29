@@ -1,7 +1,6 @@
 import assert from 'node:assert/strict';
 import { EventEmitter } from 'node:events';
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { registerHooks } from 'node:module';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, test } from 'node:test';
@@ -12,21 +11,10 @@ import { PageSession } from '../src/common/page.ts';
 import type { EventSource, StreamEvent } from '../src/common/page.ts';
 import type { Rect } from '../src/common/placement.ts';
 import { MouseDowns } from '../src/main/attention/mouse-downs.ts';
+import { DesktopAssembly, type DesktopOptions } from '../src/main/desktop/assembly.ts';
 import { PanelGroup } from '../src/main/desktop/group.ts';
 import { ok } from './fake-helper.ts';
 import { settle } from './wait.ts';
-
-(globalThis as Record<string, unknown>).__desktopAssemblyElectron = {
-  globalShortcut: { register: () => true, unregister() {} },
-  Notification: class { show() {} },
-};
-const STUB = 'const e = globalThis.__desktopAssemblyElectron; export const globalShortcut = e.globalShortcut; export const Notification = e.Notification;';
-registerHooks({
-  resolve: (specifier, context, next) => (specifier === 'electron'
-    ? { url: `data:text/javascript,${encodeURIComponent(STUB)}`, shortCircuit: true } : next(specifier, context)),
-});
-const { DesktopAssembly } = await import('../src/main/desktop/assembly.ts');
-type DesktopOptions = import('../src/main/desktop/assembly.ts').DesktopOptions;
 
 /** `shown` gets `show <route>` at each showInactive, `hide <route>` at each hide and `focus <route>` at each focus, `moved` each setBounds. */
 function fakeWindow(route: string, id: number, shown: (route: string) => void, moved: (route: string, b: Rectangle) => void) {
@@ -41,7 +29,7 @@ function fakeWindow(route: string, id: number, shown: (route: string) => void, m
   });
 }
 
-/** An assembly on fake windows, with no hot keys, until `done`, with config.json in a temporary support dir. */
+/** An assembly on fake windows until `done`, with config.json in a temporary support dir. */
 function setup(o: { mouseDowns?: DesktopOptions['mouseDowns']; request?: AgentdApi['text']; feed?: EventSource; makeWindow?: (kind: string) => void;
   unread?: DesktopOptions['unread']; state?: () => Record<string, unknown>; hidden?: () => boolean; lookTarget?: DesktopOptions['lookTarget']; systemPaused?: () => boolean; idleSeconds?: () => number; hover?: DesktopOptions['hover']; config?: object; body?: () => Rect; moving?: () => boolean; appHidden?: () => boolean; performing?: () => boolean; tableOpen?: () => boolean; mouse?: DesktopOptions['mouse']; blacklist?: object;
   group?: (make: (kind: string) => BrowserWindow) => DesktopOptions['group'] } = {}) {
@@ -67,7 +55,7 @@ function setup(o: { mouseDowns?: DesktopOptions['mouseDowns']; request?: AgentdA
     return win as unknown as BrowserWindow;
   };
   const desktop = new DesktopAssembly({
-    configPath: join(dir, 'config.json'), blacklistPath: join(dir, 'blacklist.json'), argv: ['--no-attention'],
+    configPath: join(dir, 'config.json'), blacklistPath: join(dir, 'blacklist.json'), argv: [],
     // Each window made at once, as by a group with no window yet.
     group: o.group?.(makeWindow) ?? { request: (kind, _url, take) => {
       grouped.push(kind);
@@ -136,7 +124,7 @@ function setup(o: { mouseDowns?: DesktopOptions['mouseDowns']; request?: AgentdA
     rmSync(dir, { recursive: true, force: true });
   };
   open.add(done);
-  return { desktop, configPath: join(dir, 'config.json'), calls, grouped, bounds, page, watch, call, done, contents, windows, own: (route: string) => pages.get(route)!.page };
+  return { desktop, configPath: join(dir, 'config.json'), calls, grouped, bounds, page, watch, call, done, contents, windows };
 }
 
 /** `setup` on a real PanelGroup: a window made directly has a page process of its own, one a page opens lives in its opener's.

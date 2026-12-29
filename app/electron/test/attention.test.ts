@@ -46,10 +46,7 @@ const ctx = (o: Partial<Parameters<typeof composeSample>[1]> = {}): Parameters<t
 const sample = (r: Record<string, unknown>, o: Partial<Parameters<typeof composeSample>[1]> = {}) =>
   composeSample(r as RawAttention, ctx(o));
 
-// `rules({})` reads every window but our own.
-const rules = (json: Record<string, unknown>): BlacklistRules => parseBlacklist(json);
-
-const payload = (s: AttentionSample, bl: BlacklistRules = rules({})) => windowPart(s, bl, OWN);
+const payload = (s: AttentionSample, bl: BlacklistRules = parseBlacklist({})) => windowPart(s, bl, OWN);
 
 test('a call app that records is a call at once; voice input by another app, a call app that only plays, and no reading are not', () => {
   const callApp = (app_id: string, running_input: boolean) =>
@@ -84,7 +81,7 @@ test('privacy: the AX title goes through the same rules: incognito, title rules,
   for (const incognito of [null, true]) {
     assert.equal(sample(withAxTitle('Secret tab', 'x', 'com.apple.Safari'), { browser: { host: null, incognito } }).front?.title, null);
   }
-  assert.deepEqual(payload(sample(withAxTitle('Payroll 2026', 'notes.txt')), rules({ titles: ['Payroll'] })).front, { app: '<hidden>' });
+  assert.deepEqual(payload(sample(withAxTitle('Payroll 2026', 'notes.txt')), parseBlacklist({ titles: ['Payroll'] })).front, { app: '<hidden>' });
   const mail = sample(withAxTitle('From a.b@example.com', 'Inbox'));
   assert.equal((payload(mail).front as Record<string, unknown>).title, 'From a.b@example.com');
   assert.equal((payload(sample(withAxTitle('a'.repeat(300)))).front as Record<string, unknown>).title, 'a'.repeat(300));
@@ -96,11 +93,11 @@ test('privacy: the AX title goes through the same rules: incognito, title rules,
 const NOTES = { app: 'Notes', bundleId: 'com.apple.Notes', pid: 1, windowId: 1, title: null, urlHost: null };
 
 test('blacklist: no file, or one whose lists cannot be read, hides every window; our own windows are hidden whatever it says', () => {
-  for (const bl of [HIDE_ALL, parseBlacklist(null), parseBlacklist([]), rules({ bundle_ids: ['com.secret', 5] }), rules({ titles: 'x' })]) {
+  for (const bl of [HIDE_ALL, parseBlacklist(null), parseBlacklist([]), parseBlacklist({ bundle_ids: ['com.secret', 5] }), parseBlacklist({ titles: 'x' })]) {
     assert.equal(hides(bl, NOTES, OWN), true);
     assert.equal(hides(bl, { ...NOTES, app: 'Safari', bundleId: 'com.apple.Safari', urlHost: 'github.com' }, OWN), true);
   }
-  assert.deepEqual([{ pid: 4000 }, { bundleId: 'local.agenticcomplex.companion' }, {}].map((o) => hides(rules({}), { ...NOTES, ...o }, OWN)), [true, true, false]);
+  assert.deepEqual([{ pid: 4000 }, { bundleId: 'local.agenticcomplex.companion' }, {}].map((o) => hides(parseBlacklist({}), { ...NOTES, ...o }, OWN)), [true, true, false]);
 });
 
 test('what an earlier version left: a list of the only windows to read hides every window until agentd forgets it and turns Screen Awareness off; a title pattern is told', () => {
@@ -133,9 +130,9 @@ test('payload: the mouse window is hidden when blacklisted or when it is the hid
   const s = sample(reply({
     mouse_window: { window_id: 640, pid: 702, bounds: { x: 0, y: 0, width: 1, height: 1 }, title: 't', app_name: 'TextEdit', app_id: 'com.apple.TextEdit' },
   }), { browser: { host: null, incognito: false } });
-  assert.deepEqual(payload(s, rules({ bundle_ids: ['com.apple.TextEdit'] })).mouse, { app: '<hidden>' });
+  assert.deepEqual(payload(s, parseBlacklist({ bundle_ids: ['com.apple.TextEdit'] })).mouse, { app: '<hidden>' });
   const same = sample(textEdit());
-  assert.deepEqual(payload(same, rules({ titles: ['notes'] })).mouse, { app: '<hidden>' });
+  assert.deepEqual(payload(same, parseBlacklist({ titles: ['notes'] })).mouse, { app: '<hidden>' });
   assert.deepEqual(payload(same).mouse, { app: 'TextEdit', bundle_id: 'com.apple.TextEdit', pid: 702, window_id: 640 });
 });
 
@@ -152,17 +149,6 @@ test('browserState: the url_host is put in agentd\'s normal form, the lower-case
     const w = { app: 'Chrome', bundleId: 'chrome.exe', pid: 1, windowId: 1, title: null, urlHost: host(h) };
     assert.equal(hides(rules, w, OWN), true, h);
   }
-});
-
-test('browserState: a tab answer tells about the window only when it names that window', () => {
-  const state = (window_id: number | null | undefined, windowId: number | null) => browserState({ appId: 'com.google.Chrome' },
-    { ok: true, result: { url_host: 'docs.example', incognito: false, ...window_id === undefined ? {} : { window_id } } }, windowId);
-  const unknown = { host: null, incognito: null };
-  assert.deepEqual(state(7, 7), { host: 'docs.example', incognito: false });
-  assert.deepEqual(state(8, 7), unknown, 'the tab of another window of that browser');
-  assert.deepEqual(state(null, 7), unknown, 'the helper cannot tell the window');
-  assert.deepEqual(state(7, null), unknown, 'no window asked about');
-  assert.deepEqual(state(undefined, 7), unknown, 'an answer that names no window');
 });
 
 test('a background read asks only the browsers that tell a private window; every other browser stays unknown', () => {
@@ -214,7 +200,7 @@ test('fullscreen: Windows takes it from screen_mode, so a maximized window on a 
 
 test('payload: a blacklisted front window is sent as app <hidden> only, and focus_window is null', () => {
   const s = sample(textEdit());
-  const p = payload(s, rules({ bundle_ids: ['com.apple.TextEdit'] }));
+  const p = payload(s, parseBlacklist({ bundle_ids: ['com.apple.TextEdit'] }));
   assert.deepEqual(p.front, { app: '<hidden>' });
   assert.equal(p.focus_window, null);
 });

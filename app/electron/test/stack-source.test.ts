@@ -40,7 +40,6 @@ class Harness {
   performing = false;
   granted = true;
   sounds = 0;
-  counts: number[] = [];
   posted: SystemNote[] = [];
   withdrawn: string[][] = [];
   pushes: Json[] = [];

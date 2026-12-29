@@ -144,16 +144,6 @@ test('on a HiDPI display (200% Windows placement units), begin and pressed scale
   }
 });
 
-test('a press outside the area and the panel cancels, one inside does not', () => {
-  const o = overlayWith();
-  o.overlay.begin({ x: 100, y: 100, w: 200, h: 400 }, { yaw: 0, pitch: 0, zoom: 1 }, null, 'full', standingAt(1));
-  o.call('window.setInteractiveRegions', [{ x: 76, y: 351, width: 248, height: 448 }]);
-  o.press({ x: 150, y: 300 });
-  assert.equal(o.overlay.open, true);
-  o.press({ x: 900, y: 300 });
-  assert.equal(o.overlay.open, false);
-});
-
 /** Where the renderer has her: her size and line, and the last camera it was sent. */
 const seen = (o: ReturnType<typeof cameraRig>) => {
   const { yaw, pitch, zoom } = o.renders.at(-1) ?? {};

@@ -19,7 +19,7 @@ function setup(o: { helper?: Record<string, () => FakeAnswer | Promise<FakeAnswe
   const timers: { at: number; fn: () => void; live: boolean }[] = [];
   const posts: Record<string, unknown>[] = [], requests: { op: string; data: Record<string, unknown> }[] = [], offered: string[] = [];
   const s = {
-    posts, requests, offered, view: null as BarView | null, always: o.always ?? false, may: true, handsBack: true, checked: Infinity, checks: 0, onCheck: () => {}, keyboard: false, yields: 0, ends: 0, hears: '最终文字',
+    posts, requests, offered, view: null as BarView | null, always: o.always ?? false, may: true, handsBack: true, checked: Infinity, onCheck: () => {}, keyboard: false, yields: 0, ends: 0, hears: '最终文字',
     reply: (_phase: string): AgentdReply | Promise<AgentdReply> => ({ status: 200, body: {} }),
     phases: () => posts.map((p) => p.phase),
     now: () => clock,
@@ -68,7 +68,7 @@ function setup(o: { helper?: Record<string, () => FakeAnswer | Promise<FakeAnswe
       return s.handsBack;
     },
     hasKeyboard: () => s.keyboard, dictation: { recorder, locale: async () => 'zh-CN' },
-    listensOn: () => s.always, mayListen: (since = 0) => s.may && s.checked >= since, check: () => { s.checks += 1; s.onCheck(); }, end: () => { s.ends += 1; }, restart: async () => {},
+    listensOn: () => s.always, mayListen: (since = 0) => s.may && s.checked >= since, check: () => s.onCheck(), end: () => { s.ends += 1; }, restart: async () => {},
     after: (ms, fn) => {
       const t = { at: clock + ms, fn, live: true };
       timers.push(t);
@@ -102,6 +102,7 @@ test('a held press writes what the user says into the bar, with only its own tak
   press('stop');
   await settle(5);
   assert.deepEqual([s.view!.take, s.mics(), s.phases(), s.posts.at(-1)!.text], [null, ['mic.start', 'mic.stop'], ['draft_begin', 'draft_words', 'draft_ready', 'text'], '最终文字']);
+  assert.deepEqual([s.posts.at(-1)!.draft_id, s.view!.text], [s.posts[0]!.draft_id, '']);
 });
 
 test('closing during setup or recognition drops late results and releases only the old microphone', async () => {
@@ -170,19 +171,10 @@ test('each way a take fails says why and leaves no microphone open', async () =>
   assert.deepEqual([loading.view!.status, loading.requests.some((r) => r.op === 'speech.model')], [said('modelDownloading'), false]);
 });
 
-test('words the user spoke go out at once, as Enter would send them', async () => {
-  const s = setup();
-  await hold(s);
-  await s.advance(0);
-  const text = s.posts.find((p) => p.phase === 'text')!;
-  assert.deepEqual([text.text, text.draft_id, s.view!.text], ['最终文字', s.posts[0]!.draft_id, '']);
-});
-
 test('a sentence finished while the one before it is still on its way goes out next, by itself', async () => {
   const s = setup({ always: true });
   const first = Promise.withResolvers<AgentdReply>();
   s.reply = (phase) => (phase === 'text' ? first.promise : { status: 200, body: {} });
-  s.checked = Infinity;
   await settle(5);
   await s.say('第一句');
   await s.advance(0);
@@ -199,7 +191,6 @@ test('a sentence finished while the one before it is still on its way goes out n
 test('a second sentence waits for the user once the microphone was off while the first was on its way', async () => {
   const s = setup({ always: true }), first = Promise.withResolvers<AgentdReply>();
   s.reply = (phase) => phase === 'text' ? first.promise : { status: 200, body: {} };
-  s.checked = Infinity;
   await settle(5);
   for (const words of ['第一句', '第二句']) {
     await s.say(words);

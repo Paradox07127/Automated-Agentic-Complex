@@ -17,10 +17,6 @@ export type Command =
   | { op: 'show'; language?: UiLanguage; standby?: boolean }
   /** 协作时一直听我说. */
   | { op: 'always'; on: boolean }
-  /** A helper event of the microphone open now. */
-  | { op: 'heard'; event: string; data: Record<string, unknown> }
-  /** What the stub recogniser answers from now on. */
-  | { op: 'words'; text: string }
   /** Her voice plays or stopped. */
   | { op: 'speaks'; on: boolean }
   /** Whether a press of the talk key now goes to the bar. */
@@ -78,13 +74,12 @@ const release = async (phase: string) => {
   await new Promise(resolve => setImmediate(resolve));
 };
 const helper: string[] = [];
-let micOpens = false, always = false, words = '', session: unknown;
+let micOpens = false, always = false;
 const MIC: Record<string, unknown> = { 'permissions.status': { microphone: 'granted' }, 'speech.model': { state: 'ready' }, 'mic.start': {} };
 const recorder = new Recorder({ helper: {
-  request: (async (method: string, params?: Record<string, unknown>) => {
+  request: (async (method: string) => {
     helper.push(method);
-    if (method === 'mic.start') session = params!.session;
-    return micOpens ? { ok: true, result: MIC[method] ?? { text: words } } : { ok: false, error: { code: 'unsupported', message: '' } };
+    return micOpens ? { ok: true, result: MIC[method] ?? {} } : { ok: false, error: { code: 'unsupported', message: '' } };
   }) as HelperPort['request'] },
   locale: null, device: () => '', downloading: () => false, offer: () => {}, changed: () => panel.refresh(), log: () => {} });
 // The bar's button was tapped: silence ends the take.
@@ -122,8 +117,6 @@ async function run(c: Command): Promise<unknown> {
       always = c.on;
       panel.refresh();
       return null;
-    case 'heard': recorder.event(c.event, { session, ...c.data }); return null;
-    case 'words': words = c.text; return null;
     case 'speaks': panel.speaks(c.on); return null;
     case 'routes': return panel.press() !== null;
     case 'answer': statuses.set(c.phase, c.status); return null;

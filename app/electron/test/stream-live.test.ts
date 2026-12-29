@@ -43,8 +43,7 @@ function harness(o: { panel?: LiveStreamPorts['panel']; enabled?: boolean; state
     feed: null as ((e: { event: string; data: string }) => void) | null,
     reload: null as (() => void) | null,
     pointer: { x: 230, y: 182 }, forced: 0, held: 0, now: 1_000_000,
-    stateStatus: 200, taken: true, interruptStatus: 200,
-    panel: false, paused: false,
+    interruptStatus: 200, paused: false,
     /** Each share opened: what it was asked for, its receivers, whether it was stopped, and how often a picture was asked for at once. */
     shares: [] as { options: ShareOptions; send(f: DesktopFrame): Promise<boolean>; failed(reason: string): void; stopped: boolean; refreshed: number }[],
     push: (f: DesktopFrame) => h.shares.at(-1)!.send(f),
@@ -61,7 +60,7 @@ function harness(o: { panel?: LiveStreamPorts['panel']; enabled?: boolean; state
   const ports: LiveStreamPorts = {
     pointer: () => h.pointer,
     measurePage: () => undefined, frames: frameHub, panel: o.panel ?? (() => {}), changed: () => {},
-    panelFocused: () => h.panel, notice: o.notice ?? (() => {}),
+    panelFocused: () => false, notice: o.notice ?? (() => {}),
     helper: { request: async (op, params = {}, signal) => {
       calls.push([op, params]);
       const answer = h.answers[op];
@@ -72,12 +71,12 @@ function harness(o: { panel?: LiveStreamPorts['panel']; enabled?: boolean; state
     agentd: { json: async (method, path, body) => {
       if (method === 'GET' && path === '/live/state') {
         h.gets += 1;
-        return { status: h.stateStatus, body: h.state };
+        return { status: 200, body: h.state };
       }
       if (method === 'POST' && path === '/live/frame') {
         frames.push(body as Record<string, unknown>);
         await h.pending;
-        return { status: 200, body: { taken: h.taken } };
+        return { status: 200, body: { taken: true } };
       }
       if (method === 'POST' && path === '/live/input') {
         h.inputs.push(body);

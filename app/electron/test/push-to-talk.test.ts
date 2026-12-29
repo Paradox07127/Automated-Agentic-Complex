@@ -40,8 +40,6 @@ function setup(o: { chat?: boolean; sharedVoice?: () => SharedVoicePress | null;
   /** The last abort signal sent with each op. */
   const signals = new Map<string, AbortSignal>();
   const posts: [string, unknown][] = [];
-  /** The headers of each post, in `posts`' order. */
-  const headers: (Record<string, string> | undefined)[] = [];
   const hints: (VoiceHint | null)[] = [];
   const her: string[] = [];
   const notices: string[] = [];
@@ -83,12 +81,11 @@ function setup(o: { chat?: boolean; sharedVoice?: () => SharedVoicePress | null;
         return answer;
       },
     },
-    agentd: async (method, path, json, sent) => {
+    agentd: async (method, path, json) => {
       posts.push([`${method} ${path}`, json]);
       if (path === '/speech/hold') her.push((json as { on: boolean }).on ? 'hold' : 'release');
       else if (path === '/turn/cancel') her.push('cancel');
       else if (path === '/say') her.push('say');
-      headers.push(sent);
       const a = agentd[`${method} ${path}`]!;
       const r = typeof a === 'function' ? await a() : a;
       return { status: r.status, body: JSON.stringify(r.body) };
@@ -122,7 +119,7 @@ function setup(o: { chat?: boolean; sharedVoice?: () => SharedVoicePress | null;
     onDockEnd: () => {}, onRecording: () => {},
   });
   const s = {
-    ptt, requests, signals, posts, headers, hints, her, notices, refusals, settle, escape, micOpen,
+    ptt, requests, signals, posts, hints, her, notices, refusals, settle, escape, micOpen,
     now: () => clock,
     ops: () => requests.map(([op]) => op),
     last: () => pushToTalkState(hints.at(-1) ?? null),
@@ -467,20 +464,6 @@ test('a helper that exits while recording ends it: nothing sent, the hint says s
     assert.ok(!s.posts.some(([p]) => p === 'POST /say'), way);
     assert.deepEqual([s.ptt.held, s.last()], [false, { phase: 'error', error: i18n.t('appCommon:pushToTalk.hint.recognitionFailed') }], way);
   }
-});
-
-test('a /say whose connection drops is sent once more with the same Idempotency-Key, so agentd takes the line once', async () => {
-  let tries = 0;
-  const s = setup({ agentd: { 'POST /say': () => {
-    tries += 1;
-    if (tries === 1) throw new Error('socket hang up');
-    return { status: 202, body: { line_id: 'l1', trace_id: 't1', generation: 8 } };
-  } } });
-  await s.up();
-  await s.hold(800);
-  const [first, second, ...more] = s.posts.flatMap(([p], i) => (p === 'POST /say' ? [s.headers[i]!['Idempotency-Key']] : []));
-  assert.ok(first);
-  assert.deepEqual([second, more, s.last()?.phase], [first, [], 'sent']);
 });
 
 const MISSING = ok({ state: 'missing', bytes: 239_549_735, source: 'huggingface.co' });

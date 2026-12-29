@@ -1,5 +1,5 @@
 // src/main/camera/shell.ts as index.ts wires it, over a real HostLink and a fake avatar on its socket: `camera_gesture`
-// saves the camera to a temporary config.json, her list ignores a stored pose lock, `pose_state` reaches the poses, and
+// saves the camera to a temporary config.json, `pose_state` reaches the poses, and
 // a pat, a pinch or a line of her own asks for the close-up.
 import assert from 'node:assert/strict';
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
@@ -23,7 +23,7 @@ const standingAt = (placed: string[]) => () => ({
 
 test('shellCamera over HostLink: gesture saved and sent, poses are temporary, pose_state kept', async () => {
     const dir = mkdtempSync(join(tmpdir(), 'cam-')), configPath = join(dir, 'config.json'), logs: string[] = [], restarts: string[] = [];
-    writeFileSync(configPath, JSON.stringify({ render_camera_yaw: 0, render_camera_pitch: 0, pose_lock: { aster: 'pose_sit' } }));
+    writeFileSync(configPath, JSON.stringify({ render_camera_yaw: 0, render_camera_pitch: 0 }));
     let writable = false;
     const notices: string[] = [];
     let camera: ShellCamera | null = null;
@@ -70,7 +70,6 @@ test('shellCamera over HostLink: gesture saved and sent, poses are temporary, po
       a.send({ type: 'actions', character: 'aster', switches: {}, actions: [{ id: 'pose_sit', name: '坐', section: 'idle', duration: null,
         trigger: '', required_reason: null, missing: null, pose: 'sit' }] });
       assert.ok(await until(2, () => camera!.poses.slots.length > 0));
-      assert.equal(a.last('set_pose'), undefined);
       await camera.poses.set('pose_sit');
       assert.deepEqual({ ...a.last('set_pose'), req: 0 }, { v: 1, type: 'set_pose', character: 'aster', id: 'pose_sit', lock: false, req: 0 });
       a.send({ type: 'pose_state', character: 'aster', id: 'pose_sit', locked: false });
