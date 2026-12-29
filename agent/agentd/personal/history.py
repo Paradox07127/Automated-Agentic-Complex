@@ -150,23 +150,37 @@ class History:
 
     def _asked(self, event_id, user_text):
         """The row's message after the ones it took up, as her engine was given them. Holding the lock."""
-        row = self.db.execute("SELECT h.event_id, h.user_text FROM conversation_settings s JOIN history_turns h ON h.turn_id = s.value"
-                              " WHERE s.key = ?", (TOOK_UP + event_id,)).fetchone()
-        before = row and self._asked(*row)
-        return joined(before, user_text) if before else user_text
+        messages = [user_text]
+        seen = {event_id}
+        while True:
+            # A turn id can occur in more than one topic. Follow only an unambiguous link in this one.
+            rows = self.db.execute(
+                "SELECT h.event_id, h.user_text FROM conversation_settings s JOIN history_turns h ON h.turn_id=s.value"
+                " JOIN conversation_turns t USING(event_id) WHERE s.key=?"
+                " AND t.conversation_id=(SELECT conversation_id FROM conversation_turns WHERE event_id=?) LIMIT 2",
+                (TOOK_UP + event_id, event_id)).fetchall()
+            if len(rows) != 1 or rows[0][0] in seen:
+                break
+            event_id, text = rows[0]
+            seen.add(event_id)
+            messages.append(text)
+        before = messages.pop()
+        for text in reversed(messages):
+            before = joined(before, text) if before else text
+        return before
 
     def window(self, character_id, max_turns, names):
         """The user's last max_turns turns with the newest WINDOW_EVENT_CHARS of events among them, oldest first; quote is what the user had
         selected for a message."""
         turns, chars, asked = [], 0, 0
         with self.lock:
+            topic = self.conversations._selected(character_id)
             # The API refuses an empty assistant turn before the last message.
             for event_id, turn_id, source, cid, user_text, reply, quote in self.db.execute(
                     f"SELECT event_id, turn_id, source, character_id, user_text, COALESCE(raw_reply, reply), {QUOTED}"
-                    f" FROM history_turns h WHERE ({HEARD} OR state = 'failed' AND {FINISHED}) AND {EXCHANGE}"
+                    f" {self.conversations._from_topic(topic)} AND ({HEARD} OR state = 'failed' AND {FINISHED}) AND {EXCHANGE}"
                     " AND TRIM(COALESCE(raw_reply, reply), char(32, 9, 10, 13, 12288)) != ''"
-                    " AND event_id IN (SELECT event_id FROM conversation_turns WHERE conversation_id=?)"
-                    " ORDER BY id DESC", (self._running(), self.conversations._selected(character_id))):
+                    " ORDER BY h.id DESC", (topic, self._running())):
                 said = source in ("text", "voice")
                 if not said:
                     chars += len(user_text) + len(reply)
@@ -185,11 +199,11 @@ class History:
         """[(started_at, what the user said or "" where the app wrote it, her reply)] of the last count turns of the user's in the
         conversation, oldest first."""
         with self.lock:
+            topic = self.conversations._selected(character_id)
             rows = self.db.execute(
-                f"SELECT started_at, event_id, CASE WHEN resume_run_id IS NULL THEN user_text ELSE '' END, {MODEL_REPLY} FROM history_turns"
-                f" WHERE {HEARD} AND source IN ('text', 'voice')"
-                " AND event_id IN (SELECT event_id FROM conversation_turns WHERE conversation_id = ?) ORDER BY id DESC LIMIT ?",
-                (self.conversations._selected(character_id), count)).fetchall()
+                f"SELECT started_at, event_id, CASE WHEN resume_run_id IS NULL THEN user_text ELSE '' END, {MODEL_REPLY}"
+                f" {self.conversations._from_topic(topic)} AND {HEARD} AND source IN ('text', 'voice')"
+                " ORDER BY h.id DESC LIMIT ?", (topic, count)).fetchall()
             return [(at, text and self._asked(event_id, text), reply) for at, event_id, text, reply in reversed(rows)]
 
     def page(self, before=None, limit=50):
@@ -263,15 +277,20 @@ class History:
         match = match_query(query, " AND ")
         if match is None:
             return []
-        columns, words, found = ("turn_id", "conversation_id", "user_text", "reply", "started_at"), set(terms(query)), []
+        columns, found = ("turn_id", "conversation_id", "user_text", "reply", "started_at"), []
+        words = set(TOKEN.findall(query.lower()))
+        ascii_words = {word for word in words if word.isascii()}
+        phrases = words - ascii_words
         with self.lock:
             for row in self.db.execute(
                 "SELECT h.turn_id, t.conversation_id, CASE WHEN h.source IN ('text', 'voice') AND h.resume_run_id IS NULL"
                 " THEN h.user_text ELSE '' END, h.reply, h.started_at FROM history_fts"
                 " JOIN history_turns h ON h.id = history_fts.rowid JOIN conversation_turns t ON t.event_id = h.event_id"
-                f" WHERE history_fts MATCH ? AND h.{FINISHED} AND h.character_id = ? ORDER BY h.id DESC",
+                f" WHERE history_fts MATCH ? AND h.{FINISHED} AND h.character_id = ? ORDER BY history_fts.rowid DESC",
                 (match, self._running(), character_id)):
-                if words <= set(terms(f"{row[2]} {row[3]}")):
+                # FTS pairs can occur far apart, even on opposite sides of the exchange.
+                shown = f"{row[2]} {row[3]}".lower()
+                if all(phrase in shown for phrase in phrases) and (not ascii_words or ascii_words.issubset(TOKEN.findall(shown))):
                     found.append(dict(zip(columns, row)))
                     if len(found) == limit:
                         break
@@ -358,11 +377,12 @@ class Conversations:
             return not is_conversation_id(ident) or self.has_live_job(ident) or self.exists(ident)
 
     def owners_of_turns(self, turn_ids):
+        """A diagnostic can link to a topic only when the turn id identifies just one."""
         turn_ids = list(turn_ids)
         with self.lock:
             rows = self.db.execute("SELECT h.turn_id, c.id FROM history_turns h JOIN conversation_turns t ON t.event_id=h.event_id "
                 "JOIN conversations c ON c.id=t.conversation_id WHERE h.turn_id IN (" + ",".join("?" * len(turn_ids)) + ") "
-                "ORDER BY h.id", turn_ids).fetchall()
+                "GROUP BY h.turn_id HAVING MIN(c.id)=MAX(c.id)", turn_ids).fetchall()
         return dict(rows)
 
     def unread_owners(self, copies):
@@ -379,13 +399,24 @@ class Conversations:
         owners = {(ident, reply): topic for ident, topic, reply in rows if reply}
         return {(ident, text): owner for ident, text in copies if (owner := owners.get((ident, text.strip())))}
 
+    def _from_topic(self, ident):
+        """Caller holds the lock. Read a small topic through its index. For longer ones, walk history
+        newest first so page and context reads can stop without sorting the entire topic."""
+        large = self.db.execute("SELECT 1 FROM conversation_turns WHERE conversation_id=? LIMIT 1 OFFSET ?",
+                                (ident, PAGE_MAX)).fetchone()
+        join = "CROSS JOIN" if large else "JOIN"
+        return f"FROM history_turns h {join} conversation_turns t USING(event_id) WHERE t.conversation_id=?"
+
     def turns(self, ident, before=None, limit=100, model=False):
-        if not 1 <= limit <= 200 or before is not None and before < 1: raise ValueError('invalid_cursor')
+        if not 1 <= limit <= PAGE_MAX or before is not None and before < 1: raise ValueError('invalid_cursor')
         columns = SHOWN.replace("h.reply", MODEL_REPLY) if model else SHOWN
         with self.lock:
             if not self.exists(ident):
                 raise ValueError('unknown_conversation')
-            cursor = self.db.execute("SELECT " + columns + ", " + QUOTED + " FROM history_turns h CROSS JOIN conversation_turns t ON t.event_id=h.event_id WHERE t.conversation_id=? AND h." + FINISHED + " AND (? IS NULL OR h.id<?) ORDER BY h.id DESC LIMIT ?", (ident, self.history._running(), before, before, limit + 1))
+            bound, args = ("", ()) if before is None else (" AND h.id<?", (before,))
+            cursor = self.db.execute(
+                f"SELECT {columns}, {QUOTED} {self._from_topic(ident)} AND h.{FINISHED}{bound} ORDER BY h.id DESC LIMIT ?",
+                (ident, self.history._running(), *args, limit + 1))
             rows = [{**dict(zip(COLUMNS, row)), 'quote': row[-1] and json.loads(row[-1])} for row in cursor.fetchall()]
         return {'turns': list(reversed(rows[:limit])), 'before': rows[limit - 1]['id'] if len(rows) > limit else None}
 
@@ -394,7 +425,7 @@ class Conversations:
         with self.lock:
             rows = self.db.execute(
                 "SELECT COALESCE((SELECT value FROM conversation_settings WHERE key = ? || h.event_id), h.user_text) AS words, h.started_at"
-                " FROM history_turns h JOIN conversation_turns t USING (event_id) WHERE t.conversation_id = ? AND h.source IN ('text', 'voice')"
+                f" {self._from_topic(ident)} AND h.source IN ('text', 'voice')"
                 " AND h.resume_run_id IS NULL AND words != '' ORDER BY h.id DESC LIMIT 6", (SHOWED, ident)).fetchall()
         return rows[::-1]
 

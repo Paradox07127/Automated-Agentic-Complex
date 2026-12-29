@@ -79,6 +79,18 @@ class HistoryTest(unittest.TestCase):
         self.assertEqual([(t["turn_id"], t["conversation_id"]) for t in self.history.find("部署 服务", "aster")],
                          [("t-late", second), ("t-帮我部署一下服务", first)])
         self.assertEqual(self.history.find("!?", "aster"), [])
+        self.add("记录数据库", "已保存")
+        self.add("记录数据", "据库房说还没到")
+        self.assertEqual([t["user_text"] for t in self.history.find("数据库", "aster")], ["记录数据库"])
+
+    def test_a_reused_turn_id_does_not_target_another_topic_or_mix_its_words_into_a_reply(self):
+        self.add("其他话题", "收到")
+        self.history.conversations.create()
+        for ident, text, before in [("t-其他话题", "这边的问题", None), ("answer", "补充", "t-其他话题")]:
+            self.history.record(turn_id=ident, source="text", character_id="aster", persona_revision="abc", user_text=text,
+                                reply="好", state="completed", started_at=self.now, took_up=before)
+        self.assertEqual(self.history.window("aster", 1, NAMES)[0][1][0]["content"], "这边的问题\n补充")
+        self.assertEqual(self.history.conversations.owners_of_turns(["t-其他话题"]), {})
 
     def test_a_page_holds_the_last_finished_turns_of_its_own_conversation(self):
         first = self.history.conversations.active
