@@ -329,6 +329,7 @@ class Line(threading.Event):
                     daemon._cancel_acked(trace)
                     return
             markers, spoken, raw, intents = MarkerStream(), self.spoken, [], []
+            clause_timing = {}
             said, relay = [], None
             marks = []
             felt = []
@@ -362,6 +363,8 @@ class Line(threading.Event):
 
             def voice(clauses, last=False):
                 nonlocal relay, last_clause
+                if source == "voice" and clauses and not said:
+                    clause_timing["first_clause_ms"] = time.time_ns() // 1_000_000
                 end = said[-1].end if said else 0
                 said.extend(clauses)
                 if last and not clauses and last_clause is not None and not last_clause[1] and not self.stale():
@@ -545,7 +548,7 @@ class Line(threading.Event):
             for dropped in markers.dropped:
                 daemon._step(trace, "marker.dropped", new_span_id(), attrs=dropped)
             daemon._step(trace, "line.parsed", new_span_id(), texts={"text": words},
-                         attrs={"line_id": line_id, "intents": intents})
+                         attrs={"line_id": line_id, "intents": intents, **clause_timing})
             if state == "completed":
                 show(words)
                 reply_language = daemon.character_agent.settings.snapshot()["reply_language"]
