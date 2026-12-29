@@ -33,6 +33,9 @@ const ISO = /^(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2}
 const NSLOG = /^(\d{4})-(\d{2})-(\d{2}) (\d{2}):(\d{2}):(\d{2})\.(\d{3}) \S+\[\d+:[0-9a-fx]+\] (.*)$/;
 const EXCEPTION = /^[A-Za-z_][\w.]*(Error|Exception|Interrupt|Exit)\b/;
 const TURN = /\b(?:turn_id|trace_id)=([\w-]+)/;
+// Successful operations can report an explicit empty failure field. Ignore only that field
+// for classification: a different operation on the same line may still have failed.
+const NO_ERROR = /\b(?:error|failed)=none(?=\s|$)/gi;
 
 /** agentd.log is agentd's stdout and stderr: Python tracebacks and their exception lines, each perhaps prefixed with
  *  `<ISO time> pid=<n> `. */
@@ -50,6 +53,7 @@ function childLevel(text: string): LogLevel {
 
 /** companion.log has no level field: an error line says so in words (`=failed(`, `… failed:`, `KILL`), or carries a non-2xx `status=`. */
 function companionLevel(text: string): LogLevel {
+  text = text.replace(NO_ERROR, '');
   if (/\bretry/i.test(text)) return 'warn';
   if (text.includes('closed(quit) child=')) return 'info';
   const exit = /exit child=\w+ (status|signal)=(\d+)/.exec(text);
@@ -61,6 +65,7 @@ function companionLevel(text: string): LogLevel {
 }
 
 function avatarLevel(text: string): LogLevel {
+  text = text.replace(NO_ERROR, '');
   if (/\berror\b|\bfailed\b/i.test(text)) return 'err';
   if (/exceeded|dropped|\bwarn/i.test(text)) return 'warn';
   // The renderer's frame-rate samples come every few seconds.

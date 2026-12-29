@@ -57,14 +57,16 @@ test('the final newline of the error log does not count as a record', () => {
 });
 
 test('a renderer line that starts with a bracket after its time is an entry of its own', () => {
-  writeFileSync(join(dir, 'logs', 'avatar.log'), '2026-11-22T00:00:00.000Z first\n2026-11-22T00:00:01.000Z [gpu] device failed\n  its detail\n');
-  assert.deepEqual(read({ sources: ['avatar'] }).lines.map((l) => [l.text, l.more]), [['first', []], ['[gpu] device failed', ['  its detail']]]);
+  writeFileSync(join(dir, 'logs', 'avatar.log'), '2026-11-22T00:00:00.000Z done error=none\n2026-11-22T00:00:01.000Z [gpu] device failed\n  its detail\n');
+  assert.deepEqual(read({ sources: ['avatar'] }).lines.map((l) => [l.text, l.more, l.level]),
+    [['done error=none', [], 'info'], ['[gpu] device failed', ['  its detail'], 'err']]);
 });
 
 test('a normal refusal in the shell\'s log is a warning; a process that ended with an error or a failure is an error', () => {
   writeFileSync(join(dir, 'logs', 'companion.log'), ['QUICKINPUT web say attach refused(paused)', 'exit child=agentd status=1', 'exit child=agentd status=0',
-    'host link: denied, failed'].map((l) => `2026-11-22T00:00:00.000Z ${l}\n`).join(''));
-  assert.deepEqual(read({ sources: ['companion'] }).lines.map((l) => l.level), ['warn', 'err', 'info', 'err']);
+    'host link: denied, failed', 'settings_save error=none', 'ended failed=none seconds=4', 'failed=none error=timeout',
+    'failed=none_left'].map((l) => `2026-11-22T00:00:00.000Z ${l}\n`).join(''));
+  assert.deepEqual(read({ sources: ['companion'] }).lines.map((l) => l.level), ['warn', 'err', 'info', 'err', 'info', 'info', 'err', 'err']);
 });
 
 test('the default voice engine\'s failure shows as an error in its own source', () => {
