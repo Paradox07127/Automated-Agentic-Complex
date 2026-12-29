@@ -3,7 +3,6 @@ imports of a local .gguf, the current model, and its /voice/models routes."""
 import hashlib
 import io
 from pathlib import Path
-import shutil
 import sys
 import tempfile
 import threading

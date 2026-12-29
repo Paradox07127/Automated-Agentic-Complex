@@ -300,7 +300,7 @@ class MoodSourcesTest(test_server.FeedServerCase):
     def looks(self):
         """What her face and the bubble over her head show at once, taken."""
         faces = [item["data"]["face"] for item in self.server.feed.since(self.seen) if item["event"] == "mood"]
-        looks = [event["emotion"] for event in list(self.server.registry.intents) if event["event"] == "clause_intent"]
+        looks = [event["emotion"] for event in list(self.server.registry.intents) if event.get("event") == "clause_intent"]
         self.seen, self.server.registry.intents = self.server.feed.seq, type(self.server.registry.intents)()
         return looks, faces
 

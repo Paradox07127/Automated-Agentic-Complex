@@ -40,7 +40,7 @@ TOKEN = "fake-token"
 
 class BreezeServer:
     """A breeze-server double on a loopback port, its routes under prefix. With a token every route answers 401 without
-    it; GET /health answers health; POST /v1/voices registers its clip as voice v<n>; POST /v1/audio/speech answers 404
+    it; POST /v1/voices registers its clip as voice v<n>; POST /v1/audio/speech answers 404
     for a voice_id it does not know, else streams pcm in HTTP chunks of the sizes in splits,
     then its last chunk. While hold is set the stream waits after each chunk until go; a registration is answered once
     register is set. forget() drops every voice, as a
@@ -50,7 +50,6 @@ class BreezeServer:
     def __init__(self, test, token=None, prefix="", pcm=b"\x01\x02" * 64, splits=None):
         self.prefix, self.pcm, self.splits = prefix, pcm, splits or [len(pcm)]
         self.direct = None  # (type, declared length, body) instead of chunks
-        self.health = {"status": "ok", "sample_rate": 24000, "loaded": True}
         self.requests, self.voices, self.speeches, self.known = [], [], [], set()
         self.hold, self.go, self.register = threading.Event(), threading.Event(), threading.Event()
         self.register.set()
@@ -79,13 +78,6 @@ class BreezeServer:
                 if not self.path.startswith(owner.prefix):
                     return self.answer(404, {"error": "not found"})
                 return self.path[len(owner.prefix):]
-
-            def do_GET(self):
-                route = self.route("GET")
-                if route == "/health":
-                    self.answer(200, owner.health)
-                elif route is not None:
-                    self.answer(404, {"error": "not found"})
 
             def do_POST(self):
                 body = self.rfile.read(int(self.headers["Content-Length"]))
@@ -179,15 +171,6 @@ class Starting(Supervisor):
         self.load.wait(10)
         self._set(server_pid=next(self.pids))
         self._watch(procs, ready_at, self.url, TOKEN)
-
-
-def wav(path):
-    with wave.open(str(path), "wb") as clip:
-        clip.setnchannels(1)
-        clip.setsampwidth(2)
-        clip.setframerate(24000)
-        clip.writeframes(bytes(2 * 24000 * 3))
-    return path
 
 
 class BreezeEngineTest(unittest.TestCase):

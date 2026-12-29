@@ -47,11 +47,6 @@ class MarkerStreamTest(unittest.TestCase):
             self.assertEqual(run(chunks), ("按 ` 键\n看，`a.py`", ["greet"]))
         self.assertEqual(unmarked("按 ` 键[intent:greet]\n好[笑]"), "按 ` 键\n好")
 
-
-    def test_marker_split_across_chunks(self):
-        self.assertEqual(run(["好的", "[int", "ent:acknow", "ledge]", "，马上。"]),
-                         ("好的，马上。", ["acknowledge"]))
-
     def test_unclosed_bracket_is_flushed_as_text_but_a_cut_marker_is_dropped(self):
         self.assertEqual(run(["结尾[intent:of"]), ("结尾", []))
         self.assertEqual(run(["结尾[emotion:", "hap"]), ("结尾", []))

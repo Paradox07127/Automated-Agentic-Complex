@@ -2,28 +2,23 @@
 import json
 from pathlib import Path
 import sys
-import threading
 import time
 from types import SimpleNamespace
 from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-import support  # noqa: E402,F401
+import support  # noqa: E402
 from character.guide import Guide  # noqa: E402
 from infra import plugins  # noqa: E402
 from infra.schema import problems  # noqa: E402
-from live.provider import ProviderError  # noqa: E402
+from live.provider import ProviderError  # noqa: E402,F401
 from live.session import LiveSessions  # noqa: E402
 
 SCREEN = {"x": 0, "y": 0, "width": 1600, "height": 900}  # points; a picture is 800 by 450, 2 points a pixel
 
 
 def until(true, seconds=3):
-    end = time.monotonic() + seconds
-    while not (found := true()):
-        if time.monotonic() > end:
-            raise AssertionError("it did not come to that")
-        time.sleep(.003)
+    assert (found := support.wait_for(true, seconds, .003)), "it did not come to that"
     return found
 
 
@@ -205,6 +200,3 @@ class Collaboration:
 
     def panel(self):
         return self.input("panel")[1]
-
-
-__all__ = ["Collaboration", "Desktop", "ProviderError", "SCREEN", "Talk", "Voice", "threading", "until"]

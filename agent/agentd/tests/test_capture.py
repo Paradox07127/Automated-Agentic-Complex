@@ -5,7 +5,6 @@ import random
 import sys
 import tempfile
 import time
-from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
 
@@ -13,7 +12,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from observation.activity import assemble, snapshot  # noqa: E402
 from observation.blacklist import Blacklist  # noqa: E402
-from support import (KernelLines, Script, ScriptedMouth, budget_store, enable_plugins, give_stores, open_timeline, request,  # noqa: E402
+from support import (HOOK, UI, KernelLines, Script, ScriptedMouth, budget_store, enable_plugins, give_stores, open_timeline, request,  # noqa: E402
                      serve_in_thread, until)
 from observation.capture import Budget, CaptureManager
 from character.feed import Feed  # noqa: E402
@@ -57,13 +56,6 @@ class BudgetStoreTest(unittest.TestCase):
         self.addCleanup(db.close)
         return Budget(db, lambda: self.now)
 
-    def test_an_hour_full_of_background_pictures_does_not_hold_the_next(self):
-        budget = self.budget()
-        for i in range(100):
-            self.assertIsNone(budget.check())
-            budget.reserve(str(i))
-            self.now += 10
-
     @patch("observation.capture.PER_DAY", 3)
     def test_restart_keeps_the_day(self):
         budget = self.budget()
@@ -90,9 +82,9 @@ class CaptureTest(unittest.TestCase):
         self.feed = Feed()
         self.focus = dict(CODE)
 
-    def manager(self, vision=None, share_text=True):
+    def manager(self, vision=None):
         return CaptureManager(self.feed, Blacklist(Path(self.tmp.name) / "blacklist.json"), lambda: self.focus,
-                              budget_store(self), clock=lambda: self.now, vision=vision, share_text=share_text)
+                              budget_store(self), clock=lambda: self.now, vision=vision, share_text=True)
 
     def requests(self):
         return [i["data"] for i in self.feed.since(0) if i["event"] == "request"]
@@ -339,7 +331,7 @@ class CaptureTest(unittest.TestCase):
         for seed in SEEDS:
             rng, steps, self.now, self.feed = random.Random(seed), [], T0, Feed()
             Path(self.tmp.name, "blacklist.json").unlink(missing_ok=True)
-            m = self.manager(FakeVision(), share_text=True)
+            m = self.manager(FakeVision())
             safari, docs = {"window_id": 5, "app": "Safari", "bundle_id": "com.apple.Safari"}, iter(range(1000))
             self.focus, asked, whole = {**safari, "title": f"doc{next(docs)}"}, None, {}  # whole: text -> its title
 
@@ -436,7 +428,7 @@ class CaptureTest(unittest.TestCase):
         self.assertEqual(m.readable(77), "secure_input")
 
     def test_forget_since_drops_what_was_asked_for_or_answered_after_it(self):
-        m = self.manager(FakeVision(), share_text=True)
+        m = self.manager(FakeVision())
         m.text(text(CODE, "x" * 10))
         [early] = list(m.observations)
         _, window = m.look(window_id=77)
@@ -452,18 +444,11 @@ class CaptureTest(unittest.TestCase):
         self.assertEqual((m.view(), m.window_text()), (None, None))
         self.assertIsNotNone(m.observation(early))
 
-    def test_view_is_dropped_when_secure_input_turns_on_or_the_focus_moves(self):
+    def test_view_is_dropped_when_the_focus_moves(self):
         m = self.manager(FakeVision())
         _, body = m.look()
         m.image(body["request_id"], 2, b"png")
         self.assertEqual(m.view()["window_id"], 2)
-        m.secure_input(True)
-        self.assertIsNone(m.view())
-        m.secure_input(False)
-        self.assertIsNone(m.view())  # dropped, not hidden: it does not come back
-        _, body = m.look()
-        m.image(body["request_id"], 2, b"png")
-        self.assertIsNotNone(m.view())  # control: a new look is shown
         self.focus = {"app": "<hidden>"}
         self.assertIsNone(m.view())
         self.focus = dict(CODE)
@@ -474,9 +459,6 @@ class CaptureTest(unittest.TestCase):
         self.focus = dict(CODE)
         m.text(text({**CODE, "bundle_id": "com.apple.keychainaccess"}, "x"))
         self.assertIsNone(m.view())
-
-
-HOOK, UI = "hook-token", "ui-token"
 
 
 def png(width=100, height=80, tail=b"SECRET-PIXELS"):

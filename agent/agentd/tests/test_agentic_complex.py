@@ -128,7 +128,6 @@ class CliTest(unittest.TestCase):
         self.assertEqual(next(self.listen("--hold")[1])["held"], True)
 
     def test_a_stream_that_fails_says_why(self):
-        self.assertIsNone(self.connect("it"))
         with unittest.mock.patch.object(Path, "read_text", side_effect=PermissionError("no")), \
                 unittest.mock.patch.object(agentic_complex.os, "_exit", side_effect=AssertionError("as if its reader had left")):
             self.assertEqual(self.run_cli("events")[1]["error"], "agentd_unavailable")

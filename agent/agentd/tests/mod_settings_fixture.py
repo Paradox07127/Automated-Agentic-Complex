@@ -38,9 +38,9 @@ TABLE = {"schema": "endfield-mod-settings/v1", "appearances": {"mod_a": {
                       {"variant": "mod_a/cloth_01/_BaseMap/2", "when": {"color": [2], "coat": [0, 1]}}]}]}}}
 
 
-def modded(root, table=TABLE, variants=VARIANTS, draws=DRAWS, store=None, cid="fixture"):
-    """The weapon fixture's package source with a real source manifest, a mod_a appearance and, unless table is None,
-    interaction/mod-settings.json. store, when given, turns each variant's raw bytes into the bytes its file stores."""
+def modded(root, table=TABLE, cid="fixture"):
+    """The weapon fixture's package source with a real source manifest, a mod_a appearance and
+    interaction/mod-settings.json."""
     fixture(root, cid, weapon=True)
     def rewrite(path, value):
         data = value if isinstance(value, bytes) else (json.dumps(value, ensure_ascii=False, sort_keys=True) + "\n").encode()
@@ -48,15 +48,11 @@ def modded(root, table=TABLE, variants=VARIANTS, draws=DRAWS, store=None, cid="f
         return dict(file=path)
     pack = json.loads((root / "presentation.json").read_text(encoding="utf-8"))
     rows = []
-    for i, variant in enumerate(variants or []):
-        raw = b"variant %d" % i if store is None else b"variant %d " % i * 2000
-        blob = rewrite("source/textures/variant%d.tex" % i, raw if store is None else store(raw))
+    for i, variant in enumerate(VARIANTS):
+        blob = rewrite("source/textures/variant%d.tex" % i, b"variant %d" % i)
         rows.append(dict(blob, **variant))
-    manifest = {"schema": "endfield-native-character-manifest-v1", "draws": draws}
-    if variants is not None: manifest["texture_variants"] = rows
-    rewrite("source/manifest.json", manifest)
+    rewrite("source/manifest.json", {"schema": "endfield-native-character-manifest-v1", "draws": DRAWS, "texture_variants": rows})
     pack["appearances"] = pack["appearances"] + [{"id": "mod_a", "name": "mod"}]
-    if table is not None:
-        rewrite("interaction/mod-settings.json", table)
-        pack["interaction"] = {"data": [dict(file="interaction/mod-settings.json")]}
+    rewrite("interaction/mod-settings.json", table)
+    pack["interaction"] = {"data": [dict(file="interaction/mod-settings.json")]}
     rewrite("presentation.json", pack)
