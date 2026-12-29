@@ -133,11 +133,11 @@ describe('useLivePreview', () => {
 
 describe('the stage', () => {
   const noop = () => {};
-  const mount = (mode: 'overview' | 'detail') =>
+  const mount = (mode: 'overview' | 'detail', characterId = 'si') =>
     render(
       <>
         <div data-preview-layer="" />
-        <Stage mode={mode} name="示例乙" activity={null} offline={false} backoff={null} onRestart={noop} sw={{ phase: 'idle' }} currentName="示例乙" onRetry={noop} onDismiss={noop} characterId="si" />
+        <Stage mode={mode} name="示例乙" activity={null} offline={false} backoff={null} onRestart={noop} sw={{ phase: 'idle' }} currentName="示例乙" onRetry={noop} onDismiss={noop} characterId={characterId} />
       </>,
       { wrapper: WithQuery },
     );
@@ -155,6 +155,59 @@ describe('the stage', () => {
     act(() => push(at('si')));
     await waitFor(() => expect(show).toHaveBeenCalledTimes(2));
     await waitFor(() => expect(container.querySelector('[data-stub="ErrorNotice"]')).toBeNull());
+  });
+
+  /** A runtime the case pushes: agentd's process state and whether the shell is connected to it. */
+  const withAgentd = async () => {
+    const bridge = window.agenticComplex!;
+    const first = await bridge.app.runtime();
+    const heard = new Set<(s: RuntimeSnapshot) => void>();
+    let last = first;
+    window.agenticComplex = { ...bridge, app: { ...bridge.app, onRuntime: (cb) => (heard.add(cb), cb(last), () => heard.delete(cb)) } };
+    return (state: RuntimeSnapshot['processes']['agentd']['state'], agentd_connection: RuntimeSnapshot['agentd_connection']) => {
+      last = { ...first, agentd_connection, processes: { ...first.processes, agentd: { ...first.processes.agentd, state } } };
+      act(() => heard.forEach((cb) => cb(last)));
+    };
+  };
+  const unreachable = () => Object.assign(new Error('agentd is unreachable'), { code: 'offline' });
+
+  it('does not ask on its own for a character not shown yet while agentd is down, asks on 重试预览, and shows her once agentd is back', async () => {
+    const agentd = await withAgentd();
+    agentd('backoff', 'offline');
+    fakeFrames();
+    const first = mount('detail', 'cedar');
+    await frames(3);
+    expect(show).not.toHaveBeenCalled();
+    show.mockRejectedValueOnce(unreachable());
+    fireEvent.click(screen.getByRole('button', { name: '重试预览' }));
+    await frames(3);
+    expect(show).toHaveBeenCalledTimes(1);
+    agentd('running', 'connected');
+    await frames(3);
+    expect(show).toHaveBeenCalledTimes(2);
+    expect(first.container.querySelector('[data-live]')).not.toBeNull();
+    // The shell has her motion library now and shows her without agentd.
+    first.unmount();
+    agentd('backoff', 'offline');
+    const second = mount('detail', 'cedar');
+    await frames(3);
+    expect(show).toHaveBeenCalledTimes(3);
+    expect(second.container.querySelector('[data-live]')).not.toBeNull();
+  });
+
+  it('asks again by itself once agentd answers, after a show it was away for', async () => {
+    const agentd = await withAgentd();
+    agentd('running', 'offline');
+    show.mockRejectedValueOnce(unreachable());
+    fakeFrames();
+    const { container } = mount('detail', 'birch');
+    await frames(3);
+    expect(show).toHaveBeenCalledTimes(1);
+    expect(screen.getByRole('button', { name: '重试预览' })).toBeTruthy();
+    agentd('running', 'connected');
+    await frames(3);
+    expect(show).toHaveBeenCalledTimes(2);
+    expect(container.querySelector('[data-live]')).not.toBeNull();
   });
 
   it('says under it why the preview failed, whose 重试预览 shows again', async () => {

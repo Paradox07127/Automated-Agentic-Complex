@@ -2,6 +2,7 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { useEffect, useRef, useState } from 'react';
 import { getBridge, type PreviewPlacement, type SettingsSnapshot } from '../../bridge';
+import { useRuntimeSnapshot } from '../../data/runtimeSnapshot';
 import { SAVED_QUERY } from '../../data/settings';
 import { bridgeFailure, failureLine, type Failure } from '../../domain/errorText';
 
@@ -11,6 +12,10 @@ let lookRevision = 0;
 const lookListeners = new Set<() => void>();
 /** The stage whose show the shell's one preview answers now: a stage that leaves after another showed hides nothing. */
 let owner: object | null = null;
+/** The character shown last: the shell keeps her motion library and shows her again without agentd. */
+let known = '';
+/** The states of agentd's process in which the shell answers `offline` at once; in the others it waits for agentd. */
+const AGENTD_DOWN: ReadonlySet<string> = new Set(['backoff', 'port_in_use', 'failed']);
 
 export function previewLookChanged(): void {
   lookRevision += 1;
@@ -51,7 +56,9 @@ export function useLivePreview(stage: HTMLElement | null, want: LivePreviewWant)
   const [status, setStatus] = useState<PreviewPhase>({ phase: 'idle' });
   const [report, setReport] = useState<{ fraction: number | null; seen: boolean }>({ fraction: null, seen: false });
   const [drawn, setDrawn] = useState(false);
-  const next = { ...want, loop, stage: asStage };
+  const runtime = useRuntimeSnapshot();
+  const linked = runtime?.agentd_connection === 'connected';
+  const next = { ...want, loop, stage: asStage, agentdDown: runtime !== null && AGENTD_DOWN.has(runtime.processes.agentd.state) };
   const latest = useRef(next);
   latest.current = next;
   const schedule = useRef<() => void>(() => {});
@@ -79,6 +86,7 @@ export function useLivePreview(stage: HTMLElement | null, want: LivePreviewWant)
     let frame = 0;
     let sent = '';
     let failed = '';
+    let pressed = false;
     let active = '';
     let seq = 0;
     const self = {};
@@ -94,7 +102,7 @@ export function useLivePreview(stage: HTMLElement | null, want: LivePreviewWant)
     };
     const report = () => {
       frame = 0;
-      const { character, action, appearance, request, loop, stage: asStage, blocked } = latest.current;
+      const { character, action, appearance, request, loop, stage: asStage, blocked, agentdDown } = latest.current;
       const what = `${character}|${action ?? ''}|${loop ? 'loop' : ''}|${asStage ? 'stage' : ''}|${appearance ?? ''}|${request ?? ''}`;
       const s = stage.getBoundingClientRect();
       const layer = document.querySelector(PREVIEW_LAYER);
@@ -106,6 +114,13 @@ export function useLivePreview(stage: HTMLElement | null, want: LivePreviewWant)
         if (sent) hide();
         return;
       }
+      // Her stance is the page's own ask, an action one the user picked.
+      if (agentdDown && !sent && !action && !pressed && character !== known) {
+        failed = drawing;
+        hide({ code: 'offline' });
+        return;
+      }
+      pressed = false;
       const at: PreviewPlacement = {
         x: Math.round(r.left),
         y: Math.round(r.top),
@@ -137,6 +152,7 @@ export function useLivePreview(stage: HTMLElement | null, want: LivePreviewWant)
         (on) => {
           if (n !== seq) return;
           if (!on) return reject();
+          known = character;
           setStatus({ phase: 'live' });
           setDrawn(true);
         },
@@ -148,6 +164,7 @@ export function useLivePreview(stage: HTMLElement | null, want: LivePreviewWant)
     };
     retry.current = () => {
       failed = '';
+      pressed = true;
       schedule.current();
     };
     const later = () => schedule.current();
@@ -182,6 +199,10 @@ export function useLivePreview(stage: HTMLElement | null, want: LivePreviewWant)
   }, [stage]);
 
   useEffect(() => schedule.current(), [want.blocked, want.character, want.action, loop, asStage, want.appearance, want.request]);
+  // A show agentd was away for is asked again once it is back.
+  useEffect(() => {
+    if (linked && status.phase === 'failed' && status.failure.code === 'offline') retry.current();
+  }, [linked]);
   const placed = status.phase === 'loading' || status.phase === 'live';
   // A service that reports no progress: the first show on this stage counts 0 until her first frame.
   const progress = !placed ? null : (report.fraction ?? (status.phase === 'loading' && !drawn && !report.seen ? 0 : null));
