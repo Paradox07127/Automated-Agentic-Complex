@@ -61,6 +61,7 @@ class PlayRoutesTest(unittest.TestCase):
         self.call("POST", "/play/blackjack/start", {"players": 2, "level": "easy"})
         game = self.call("GET", "/play/blackjack")[1]["game"]
         self.assertEqual((game["legal_actions"], game["reveal_left_s"]), ([], 11.5))
+        self.assertEqual([e["type"] for e in game["events"]], ["game_start"])
         self.assertEqual(self.turns.made, [], "it waits for her to sit")
         [room] = [i["data"] for i in self.server.feed.since(0) if i["event"] == "room"]
         self.call("POST", "/play/blackjack/receipts", {"request_id": room["request_id"], "seq": room["seq"], "ok": True})
@@ -68,6 +69,7 @@ class PlayRoutesTest(unittest.TestCase):
         end_reveal(self.server)
         game = self.call("GET", "/play/blackjack")[1]["game"]
         self.assertIsNone(game["reveal_left_s"])
+        self.assertEqual([e["type"] for e in game["events"]][:3], ["round_start", "draw", "draw"])
         self.assertEqual(self.call("POST", "/play/blackjack/act", {"action": "stand"})[0], 200)
 
     def test_no_table_opens_while_she_is_hidden(self):

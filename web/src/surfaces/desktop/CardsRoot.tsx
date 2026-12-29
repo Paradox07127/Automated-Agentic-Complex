@@ -154,15 +154,16 @@ function useDecided(game: WireGame | null): { shown: WireGame | null; before: Wi
   const shown = useRef(game);
   useLayoutEffect(() => {
     const last = shown.current;
-    const show = () => {
+    const show = (game: WireGame | null) => {
       // A second read of one step keeps what the table showed before the step.
       const same = !!last && !!game && stepOf(last) === stepOf(game);
       shown.current = game;
       setState((s) => ({ shown: game, before: same ? s.before : last, deciding: false }));
     };
-    if (!game?.decide_s || !last || stepOf(last) === stepOf(game)) return show();
+    if (!game?.decide_s || !last || stepOf(last) === stepOf(game)) return show(game);
     setState((s) => ({ ...s, deciding: true }));
-    const timer = setTimeout(show, game.decide_s * 1000);
+    const left = game.settle_left_s == null ? null : Math.max(0, game.settle_left_s - game.decide_s);
+    const timer = setTimeout(() => show({ ...game, settle_left_s: left }), game.decide_s * 1000);
     return () => clearTimeout(timer);
   }, [game]);
   return state;

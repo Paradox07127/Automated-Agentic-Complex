@@ -33,7 +33,7 @@ class Table:
         self._guests = []
         self.stepped = lambda body, cause, rev: None
         self.bought = lambda relic: None
-        self.away = lambda game: None  # called without the lock
+        self.away = lambda game: None  # called with _steps held, so no step comes between the check and the leave
         self._timers = []
         self._deadlines = {}
         self._armed = 0
@@ -65,7 +65,7 @@ class Table:
             return self._body(), self._armed
 
     def landlord(self, action, revision, cards):
-        with self._lock:
+        with self._steps, self._lock:
             game = self.game
             if not isinstance(game, Landlord) or game.turn != 0 or revision != self._armed:
                 raise IllegalAction()
@@ -167,18 +167,17 @@ class Table:
             if kind == "reveal":
                 self.stepped(body, "turn", rev)
                 return
-            if kind != "away":
-                played = self._played(game, STEPS[kind])
-                with self._lock:
-                    if armed != self._armed:
-                        return
-                    vars(game).update(played)
-                    self._deadlines.pop(kind)
-                    self._arm(theirs=kind == "computers")
-                    body, rev, bought = self._body(), self._armed, getattr(game, "bought", ())
-        if kind == "away":
-            self.away(game)
-            return
+            if kind == "away":
+                self.away(game)
+                return
+            played = self._played(game, STEPS[kind])
+            with self._lock:
+                if armed != self._armed:
+                    return
+                vars(game).update(played)
+                self._deadlines.pop(kind)
+                self._arm(theirs=kind == "computers")
+                body, rev, bought = self._body(), self._armed, getattr(game, "bought", ())
         for relic in bought:
             self.bought(relic)
         self.stepped(body, "turn", rev)
@@ -197,6 +196,8 @@ class Table:
             deadline = self._deadlines.get(kind)
             return None if deadline is None else round(max(0.0, deadline - self._clock()), 3)
         reveal = None
+        # The opening tells the game's start, the step after it the deal.
+        view["events"] = [e for e in view["events"] if (e["type"] == "game_start") == self._reveal]
         if self._reveal:
             view["legal_actions"] = []
             reveal = REVEAL_S if left("reveal") is None else left("reveal")

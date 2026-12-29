@@ -5,7 +5,7 @@ from collections import Counter
 import support  # noqa: F401
 from play import blackjack as bj
 from play.blackjack import CHARACTER, SUITS
-from play.director import RAISE_HAND, Director, beats, guest_actions, table
+from play.director import RAISE_HAND, Director, beats, cut, guest_actions, table
 from test_blackjack import Rigged
 from support import fetch
 
@@ -76,10 +76,10 @@ class TableTest(unittest.TestCase):
         game["history"] = [{"seat": 2, "action": "play"}]
         self.assertEqual(guest_actions(game), [RAISE_HAND])
 
-    def _director(self, timers):
+    def _director(self, timers, clock=lambda: 0.0):
         shown, acts = [], []
         director = Director(lambda name, data: shown.append(data) if name == "cards" else None, lambda *a, **k: None,
-                            lambda action, trace: acts.append(action), lambda: 1, lambda: "t", lambda: False, timers)
+                            lambda action, trace: acts.append(action), lambda: 1, lambda: "t", lambda: False, timers, clock)
         return director, shown, acts
 
     def test_every_step_lays_its_cards_at_once_so_a_quick_next_step_loses_none(self):
@@ -97,6 +97,22 @@ class TableTest(unittest.TestCase):
         self.assertNotEqual(shown[-1]["cards"], table(played.snapshot())["cards"])  # the choices show before the cards move
         timers.run()
         self.assertEqual(shown[-1]["cards"], table(played.snapshot())["cards"])
+
+    def test_a_step_during_the_shuffle_lets_it_end_before_its_own_cards(self):
+        for pressed in (0.1, 0.5, 1.0):
+            played, now, timers = bj.Game(Rigged([2, 3], [2, 3])), [0.0], Timers()
+            director, shown, _ = self._director(timers, lambda: now[0])
+            first = played.snapshot()
+            director.step(first, lambda: True)
+            for timer in [t for t in timers.made if t.interval < pressed]:
+                timer.fn(*timer.args)
+            now[0] = pressed
+            played.act(bj.HIT)
+            director.step(played.snapshot(), lambda: True)
+            timers.run()
+            piles = table(first, dealt=False)
+            self.assertEqual([s["cards"] for s in shown], [s["cards"] for s in (
+                piles, cut(piles), piles, table(first), table(played.snapshot()))], pressed)
 
     def test_the_hands_lie_open_until_the_summary_ends(self):
         played = bj.Game(Rigged([10], [2]), 2)

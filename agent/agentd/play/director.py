@@ -1,4 +1,5 @@
 import threading
+import time
 from collections import Counter
 
 from play.blackjack import CHARACTER, SUITS, USER
@@ -166,12 +167,14 @@ def beats(event, game):
 
 
 class Director:
-    def __init__(self, publish, trace, perform, generation, new_trace, dancing, timer=threading.Timer):
+    def __init__(self, publish, trace, perform, generation, new_trace, dancing, timer=threading.Timer, clock=time.monotonic):
         self._publish, self._trace, self._perform = publish, trace, perform
         self._generation, self._new_trace, self._dancing, self._timer = generation, new_trace, dancing, timer
         self._lock = threading.Lock()
         self._step = 0
         self._timers = []
+        self._clock = clock
+        self._waiting = []  # [(when, cards)] of this step, still to be laid
 
     def step(self, game, body):
         with self._lock:
@@ -180,6 +183,7 @@ class Director:
             self._timers = []
             self._step += 1
             step = self._step
+            waiting, self._waiting = self._waiting, []
         if game and game.get("mode") == "landlord":
             self._later(step, *_landlord_step(game), self._new_trace(), body)
             return
@@ -194,15 +198,18 @@ class Director:
             laid, quiet = {"type": "table"}, (None, None, None)
             planned = [(0.0, laid, quiet, table(game, dealt=False)), (INTRO_S, laid, quiet, shown),
                        (game["reveal_left_s"] - GATHER_S, laid, quiet, gathered)]
-            events = []  # the game's first step plays them once the decks are back
         elif game and "sides" in game:
             # The numbers on the page change at once, so the cards do too: no later step can cut one short.
-            laid = {"type": "table"}
+            laid, quiet = {"type": "table"}, (None, None, None)
+            if waiting:  # a hand dealt from a cut deck would jump: the last step's cards are laid first
+                now = self._clock()
+                planned = [(max(0.0, when - now), laid, quiet, rows) for when, rows in waiting]
+                at = planned[-1][0] + CUT_S
             if any(e["type"] == "round_start" for e in events):
                 piles = table(game, dealt=False)
-                planned += [(start, laid, (None, None, None), rows)
+                planned += [(at + start, laid, quiet, rows)
                             for start, rows in ((0.0, piles), (CUT_S, cut(piles)), (JOIN_S, piles))]
-                at = DEAL_S
+                at += DEAL_S
             at = max(at, game.get("decide_s", 0))
             acts = any(e.get("side") == CHARACTER and e["type"] in ("draw", "stand") for e in events)
             planned.append((at, laid, (None, None, RAISE_HAND if acts else None), table(game)))
@@ -223,11 +230,14 @@ class Director:
                 if step != self._step:
                     return
                 self._timers.append(timer)
+                if cards is not None:
+                    self._waiting.append((self._clock() + at, cards))
             timer.start()
 
     def _later(self, step, event, beat, cards, trace_id, body):
         with self._lock:  # held while it publishes, so a newer step's beats come after it
             if step == self._step:
+                self._waiting = [row for row in self._waiting if row[1] is not cards]
                 self._play(event, beat, cards, trace_id, body)
 
     def _play(self, event, beat, cards, trace_id, body):

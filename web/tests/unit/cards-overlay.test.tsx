@@ -259,6 +259,16 @@ describe('CardsRoot', () => {
     expect(screen.getByRole('region', { name: '2轮点数小结' })).toBeTruthy();
   });
 
+  it('counts the time the choices showed as part of the wait for the summary', async () => {
+    const { answer, feed } = await mount(game());
+    answer.table = game({ phase: 'round_over', legal_actions: [], round_winner: 'user', decide_s: 0.3, settle_left_s: 7.2,
+      events: [{ type: 'stand', side: 'user' }] });
+    await feed();
+    expect(screen.queryByRole('region', { name: '2轮点数小结' })).toBeNull();
+    await act(async () => new Promise((r) => setTimeout(r, 400)));
+    expect(screen.getByRole('region', { name: '2轮点数小结' })).toBeTruthy();
+  });
+
   it('says why a refused step failed and shows the table as agentd has it now', async () => {
     const { answer } = await mount(game(), { status: 409, body: {}, error: { code: 'illegal_action' } });
     answer.table = game({ legal_actions: ['advance'] });
