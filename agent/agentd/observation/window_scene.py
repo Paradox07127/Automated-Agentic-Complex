@@ -20,6 +20,7 @@ FULL_DWELL = 0.3  # seconds a full cover lasts before she acts: a window passing
 FULL_LIMIT = 1.0  # seconds of full cover by which she is visible again unless the renderer started a give-way
 GIVE_WAY_WAIT = 3.0  # seconds for a give-way asked for to start
 FULL_RECHECK = 0.1  # seconds between observations while a full cover is pending
+WALK_RECHECK = 0.3  # seconds between observations while a window waits for her walk to end
 FAR_WALK = 2.0  # her widths' walk to the nearest spot clear of a full cover past which she comes in front instead
 GAP = 16  # points; the renderer's give-way kGap
 # share of her behind a window past which she turns back; walking out stays under the shortest walk, 1.37 m
@@ -299,6 +300,9 @@ class WindowScene:
         if scene["her"] == "attached":
             return self._seated(scene, now)
         self._seat_since, self._seat_ended = None, False
+        # A walk out from under a window goes on by that window's rules; on any other she is judged where it ends.
+        if ctx["gives_way"] and (self._giving is None or self._giving != self._sent):
+            ctx = {**ctx, "walking": True}
         previous, front = self.last and self.last["front"], scene["front"]
         if (previous and _key(previous)) != (front and _key(front)):
             self._partial, self._partial_since, self._partial_sent = False, None, None
@@ -312,7 +316,7 @@ class WindowScene:
         if self._full(scene, ctx, now, mask, reply, recheck):
             return self._done(reply, recheck), None, False
         reply["mask"] = [w["window_id"] for w in mask]
-        self._turn_back(scene, ctx, anchor)
+        self._turn_back(scene, ctx, anchor, recheck)
         self._keep_giving(scene, ctx, now, reply, recheck)
         if self._anchor is None:
             anchor = None
@@ -409,8 +413,11 @@ class WindowScene:
                 best = (side["distance"], w)
         return best and best[1]
 
-    def _turn_back(self, scene, ctx, anchor):
-        if anchor is None or not self._behind or self._giving is not None or ctx["stay"] or ctx["bust"] or ctx["walking"]:
+    def _turn_back(self, scene, ctx, anchor, recheck):
+        if anchor is None or not self._behind or self._giving is not None or ctx["stay"] or ctx["bust"]:
+            return
+        if ctx["walking"]:
+            recheck.append(WALK_RECHECK)
             return
         body = scene["body"]
         overlap = _intersection(anchor["frame"], body)
@@ -520,6 +527,9 @@ class WindowScene:
         key = _key(front)
         window = next((w for w in scene["windows"] if _key(w) == key), None)
         if window is None or ctx["typing"] and self._partial_sent != key or reply["covered"] is not None:
+            return
+        if ctx["walking"] and self._partial_sent != key:
+            recheck.append(WALK_RECHECK)
             return
         wid = window["window_id"]
         if self._partial_sent == key and self._left(window, ctx, now) <= 0:

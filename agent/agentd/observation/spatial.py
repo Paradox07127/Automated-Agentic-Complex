@@ -236,7 +236,8 @@ class Spatial:
             return {"typing": bool(seen.get("typing")), "stay": switches["stay_in_place"],
                     "bust": switches.get("bust_framing", False), "seated": self._sit() is not None,
                     "push": switches.get("window_push", False), "walking": self.body_state.holder == "walk",
-                    "free": self.body_state.holder is None, "lean": switches["lean_on_edges"] and not self.held()}
+                    "gives_way": self.body_state.holder == "give_way", "free": self.body_state.holder is None,
+                    "lean": switches["lean_on_edges"] and not self.held()}
 
     def trace_window(self, attrs):
         with self._lock:

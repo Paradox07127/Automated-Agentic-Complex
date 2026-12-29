@@ -44,7 +44,7 @@ When [Movement Mode](app:settings/desktop/beh.stay) is **Free Roam**, she gets o
 
 | She covers | What she does |
 | --- | --- |
-| The window you are using | Walks to the side of the window. If the window is too wide and there is no room, she walks to the edge of the screen. While she sits, she gets up only when most of her is behind it |
+| The window you are using | Walks to a free spot beside it, clear of your other windows. If there is no such spot, she walks to the nearest edge of the screen and stays there until a window moves or you use another one. While she sits, she gets up only when most of her is behind it |
 | Buttons in a dialog, system notifications | Moves away after a second or two, even while you type |
 | Input fields, the cursor, input method candidates | Waits until you stop typing for a moment, then moves away |
 | Videos, game screens | Moves away; if there is no room, she stands at the edge of the screen |

@@ -345,6 +345,36 @@ class WalkTest(WindowSceneCase):
         self.assertTrue({"deep_give_way", "full_cover_give_way"} & set(whys), whys)
         self.assertEqual([m for m in self.registry.intents_since(0) if m.get("event") == "behavior_cancel"], [])
 
+    def test_a_window_she_passes_as_she_gives_way_is_judged_where_her_walk_ends(self):
+        """Two windows that fill two displays side by side, the front one on the right; she stands at the seam."""
+        front, other = window(241, 0, 0, 1920, 1000), window(83, -1920, 0, 1861, 1000, order=1)
+        width, middle, goal = 269, -40.0, -40.0
+        asked, last = [], None  # (the window asked for, whether she walks then)
+        self.body_state(None, at_ms=1)
+        for n in range(300):
+            at_s = n / 10
+            if middle != goal:
+                middle = max(goal, middle - 40)
+                if middle == goal:
+                    self.answer("ended", at=at_s, window_id=241)
+                    self.body_state(None, at_ms=int(1000 * at_s))
+            left = middle - width / 2
+            s = scene([front, other], {"x": left, "y": 350, "w": width, "h": 600})
+            share = min(max(left + width, 0), width) / width
+            s["front"] = {"window_id": 241, "generation": 1, "frame": front["frame"], "fraction": share}
+            covered = self.post(at_s, s)["covered"]
+            wid = covered and covered["window_id"]
+            if wid not in (None, last):
+                asked.append((wid, middle != goal))
+                if wid == 241:  # nowhere clear of both: to the screen's edge
+                    goal = -1784.0
+                    self.answer("started", at=at_s, window_id=241)
+                    self.body_state("give_way", at_ms=int(1000 * at_s))
+                else:
+                    self.answer("refused", at=at_s, window_id=wid)
+            last = wid
+        self.assertEqual(asked, [(241, False), (83, False)])
+
     def stays(self, middle, start=0.4, seconds=60, holder=lambda t: None):
         """Whether she leans at each 0.1 s of a stay at `middle` beside or behind REAR."""
         leans, had = [], "unset"
