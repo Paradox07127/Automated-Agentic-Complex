@@ -561,7 +561,7 @@ class ClaudeIsolationAndProcessGroupTest(unittest.IsolatedAsyncioTestCase):
             state = Path(directory) / "state"
             workspace = Path(directory) / "work"
             workspace.mkdir()
-            for native, more in ((True, {}), (False, {}), (False, {"caches": False})):
+            for native, more in ((True, {}), (False, {}), (False, {"cache": "instructions"}), (False, {"cache": "off"})):
                 with self.subTest(native=native, **more):
                     captured = []
 
@@ -583,4 +583,5 @@ class ClaudeIsolationAndProcessGroupTest(unittest.IsolatedAsyncioTestCase):
                         self.assertNotIn("ENABLE_TOOL_SEARCH", env)
                     else:
                         self.assertEqual(env.get("ENABLE_TOOL_SEARCH"), "false")
-                    self.assertEqual(env.get("DISABLE_PROMPT_CACHING"), "1" if more else None)
+                    self.assertEqual({key: env[key] for key in env if "PROMPT_CACH" in key}, {
+                        "instructions": {"CLAUDE_CODE_MESSAGES_PROMPT_CACHE_TTL": "5m"}, "off": {"DISABLE_PROMPT_CACHING": "1"}}.get(more.get("cache"), {}))

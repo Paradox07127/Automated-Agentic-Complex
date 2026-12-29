@@ -125,7 +125,7 @@ def _codex_session(integration, config, common, definitions):
 def _claude_session(integration, config, common, definitions):
     _cli_common(integration, config, common)
     return _cli_session(integration, ManagedClaudeCodeSession(ClaudeConfig(
-        **common, caches=config.get("_caches", True)), definitions, _approvals(integration, "claude")), config)
+        **common, cache=config.get("_cache", "all")), definitions, _approvals(integration, "claude")), config)
 
 
 def acp_agent(config):

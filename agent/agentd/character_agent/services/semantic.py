@@ -260,7 +260,7 @@ class SemanticService:
             c.store.begin(ident, c.store.conversation_id, cid, 0, purpose=purpose, backend=config['backend'],
                           model=c.engine._model(config))
             c._event({'run_id':ident, 'phase':'semantic_started','purpose':purpose,'queue_ms':timing['queue_ms']})
-            session_config = {**config, 'effort':row.effort, **({'_output_schema':schema} if enforced else {}), '_caches':row.caches, '_warms':row.warms}
+            session_config = {**config, 'effort':row.effort, **({'_output_schema':schema} if enforced else {}), '_cache':'instructions' if row.caches else 'off', '_warms':row.warms}
 
             def opened(actor):
                 made = c.engine._session_factory(tools, session_config, actor_id=actor, native_tools=False)
