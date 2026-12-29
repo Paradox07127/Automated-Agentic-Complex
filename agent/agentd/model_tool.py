@@ -139,12 +139,12 @@ def pieces(model):
 
 def lent(package, model=None, decisions=()):
     """(why package cannot be a base, else None; the kinds of piece it has shaders for; its number of motions; whether it has
-    materials for model's cloth)."""
+    materials for model's pieces)."""
     if own_model(package.document): return "imported", set(), 0, False
     if not package.render_enabled: return "no_body", set(), 0, False
     source, manifest = (read_json(package.resolve(package.native_entry[key])) for key in ("source", "actor_archive"))
     kit = content_module("model_import.kit")
-    return None, set(kit.borrowed(source)), len(manifest["clips"]), model is not None and kit.lends(source, model, decisions)
+    return None, set(kit.borrowed(source)), len(manifest["clips"]), model is not None and kit.lends(source, model, decisions, lambda r: package.resolve(r).read_bytes())
 
 
 def bases(library, wanted, current, model=None, decisions=()):
@@ -347,7 +347,7 @@ def main(argv=None):
             sub.add_argument("--name", required=True)
             sub.add_argument("--worn", action="store_true", help="a look of the base, not a character of its own")
             sub.add_argument("--copy", action="append", default=[], choices=COPIES, help="take the base's persona and lore, or its voice, too")
-            sub.add_argument("--materials", action="store_true", help="draw cloth painted with the base's textures with the base's materials")
+            sub.add_argument("--materials", action="store_true", help="draw what is painted with the base's textures with the base's materials")
     args = parser.parse_args(argv)
     done, failed = threading.Event(), None
     threading.Thread(target=watch, args=(SECONDS[args.command], done), daemon=True).start()

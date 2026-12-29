@@ -102,7 +102,7 @@ def part_mesh(part, model, fit, bound, two_sided, smooth):
     position, normal, uv, joints, weights, outward = map(np.concatenate, rows); triangles = np.concatenate(fronts+backs); extra = {}
     tangent = tangents(position, normal, uv, triangles)
     # The game's own strand normals lie along the texture coordinates.
-    if part.kind == 'hair' and not ((game := model.materials[part.material].game) and '_SplitNormalMap' in game.maps):
+    if part.kind == 'hair' and not part.lent and not ((game := model.materials[part.material].game) and '_SplitNormalMap' in game.maps):
         tangent, along = strands(position, normal, tangent, MESH@fit.at['head'])
         if along < kit.ALONG_STRANDS:extra = kit.painted_hair()
     frame = np.stack([tangent[:, :3], np.cross(normal, tangent[:, :3])*tangent[:, 3:]], 1); outline = np.zeros((len(position), 4)); outline[:, :2] = np.einsum('nki,ni->nk', frame, outward)
@@ -305,7 +305,7 @@ def move_clips(work, fit, before, contacts):
 def write(base, model, character, name, card, out, version='1.0.0', lore=None, voice=None, worn=False, materials=False, tell=lambda stage: None):
     """Write the package of `model` from the Package `base` to the file `out`; returns the report: what each piece was taken for, and why.
     lore: its lore file's content, None for none; voice: the voice component of `base` it speaks with; worn: it is a look of `base`, not a character of its own;
-    materials: its cloth takes the materials of `base`'s that is painted with the same textures."""
+    materials: its pieces take the materials of `base`'s that are painted with the same textures."""
     tell('textures'); chains.grow(model); decisions = parts.decide(model)
     with tempfile.TemporaryDirectory(prefix='model-import-') as folder:
         work = Copy(package_copy.overlay_stage(base, Path(folder)/'stage')); entry = work.entry

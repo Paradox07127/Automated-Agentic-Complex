@@ -6,6 +6,7 @@ import stat
 import struct
 import tempfile
 import tracemalloc
+from types import SimpleNamespace
 import unittest
 from unittest import mock
 import warnings
@@ -16,7 +17,7 @@ import numpy as np
 from test_model_import import BODY, CLOTH, base_rig, painted, png
 from test_model_import_cloth import Work
 from agentic_complex_build.mmd.rotation import as_matrix
-from agentic_complex_build.model_import import cloth, kit, parts, pmx, rigid, skeleton, source
+from agentic_complex_build.model_import import cloth, cutout, kit, parts, pmx, rigid, skeleton, source
 
 NAMES = dict(hips='下半身', spine='上半身', head='頭', leftEye='左目', rightEye='右目',
              **{side+part: mark+name for side, mark in (('left', '左'), ('right', '右')) for part, name in dict(UpperArm='腕', LowerArm='ひじ', Hand='手首', UpperLeg='足', LowerLeg='ひざ', Foot='足首').items()})
@@ -291,11 +292,29 @@ class PmxImport(unittest.TestCase):
         source['draws'].append(draw('06', two, 2000, 1, '_EmissionMap')); self.assertEqual(lent('emit'), ('S_actor_box_cloth_06', True))
         def cloth(*args):
             model = pmx.read(self.opened('box.pmx', figure.bytes()), 'box.pmx'); decisions = parts.decide(model)
-            self.assertTrue(kit.lends(source, model, decisions)); self.assertFalse(kit.lends(dict(draws=source['draws'][:1]), model, decisions))
+            self.assertTrue(kit.lends(source, model, decisions, read)); self.assertFalse(kit.lends(dict(draws=source['draws'][:1]), model, decisions, read))
             part = next(p for p in painted(model, decisions, **dict(args)) if p.kind == 'cloth'); return part.lent, {slot: tuple(np.frombuffer(t.data, np.uint8)[[0, 1, 2, 3, -1]].tolist()) for slot, t in part.textures.items()}
         def read(r):return bytes((9, 9, 9, 40, 9, 9, 9, 200))
         self.assertEqual(cloth(('source', source), ('read', read)), (('S_actor_box_cloth_03', False), {'_BaseMap': (*CLOTH, 40, 120), '_MetallicGlossMap': (*P, 255, 255)}))
         mesh, slots = cloth(); self.assertIsNone(mesh); self.assertIn('_EmissionMap', slots)
+        # A picture that is the base's own takes nothing of the file's.
+        self.assertEqual(cloth(('source', source), ('read', lambda r: bytes((*CLOTH, 40, *CLOTH, 200)))), (('S_actor_box_cloth_03', False), {}))
+        # One its material colours, or that cutout.write cuts by plain pixels, is painted.
+        same = bytes((*CLOTH, 40, *CLOTH, 200)); model = pmx.read(self.opened('box.pmx', figure.bytes()), 'box.pmx'); decisions = parts.decide(model); material = next(m for m in model.materials if m.game); material.factor = np.array([1., .2, 1, 1])
+        self.assertIn('_BaseMap', next(p for p in painted(model, decisions, source=source, read=lambda r: same) if p.kind == 'cloth').textures); material.factor = np.ones(4)
+        with mock.patch.object(cutout, 'alpha', lambda m: np.full(m.color.shape[:2], 255, np.float32) if m.game else None):self.assertIn('_BaseMap', next(p for p in painted(model, decisions, source=source, read=lambda r: same) if p.kind == 'cut').textures)
+
+    def test_a_renamed_texture_is_known_by_where_the_model_lies_on_it(self):
+        rng = np.random.default_rng(1); at = rng.random((400, 2)).astype(np.float32); triangles = rng.integers(0, 400, (300, 3))
+        name = 'T_actor_box_hair_01_D'; draw = dict(mesh='S_actor_box_hair_01', pass_name='ForwardLit', queue=2000, index_count=3, native_state=dict(fields=dict(culling=0)),
+                                                    attributes=[dict(source_channel=4, format='R32G32_SFLOAT', file='uv')], resources=[dict(names=['_BaseMap'], texture=dict(name=name))])
+        def worn(uvs, game=None, others=()):
+            mesh = SimpleNamespace(material=0, uvs=uvs*[1, -1]+[0, 1], triangles=triangles); first = SimpleNamespace(game=game, color=np.zeros((2, 2, 4)))
+            model = SimpleNamespace(meshes=[mesh], materials=[first, *(SimpleNamespace(game=None, color=first.color if same else np.ones((2, 2, 4))) for same in others)])
+            return kit.worn(dict(draws=[draw]), model, lambda r: at.tobytes())
+        self.assertEqual(worn(at+1e-4), {0: name}); self.assertEqual(kit.painted(dict(draws=[draw]), 'hair', name), ('S_actor_box_hair_01', True))
+        moved = at.copy(); moved[:100] = rng.random((100, 2)); self.assertEqual((worn(moved), worn(at*0)), ({}, {}))
+        self.assertEqual(worn(moved, SimpleNamespace(name='told')), {0: 'told'}); self.assertEqual(worn(at, None, (True, False)), {0: name, 1: name})
 
     def test_a_zip_in_an_old_encoding_finds_its_textures(self):
         for encoding, folder, picture in (('cp932', 'モデル', 'ソ表.png'), ('gbk', '模型', '衣服颜色.png')):

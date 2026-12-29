@@ -197,10 +197,10 @@ class ModelToolTests(unittest.TestCase):
             self.built("rebuild", "box", out="again.acchar"); self.assertIs(self.rigid, rigid)
             self.built("rebuild", "box", "--no-physics", out="off.acchar"); self.assertIsNone(self.rigid)
 
-    def test_an_inspection_tells_whose_materials_fit_the_models_cloth(self):
+    def test_an_inspection_tells_whose_materials_fit_the_model(self):
         self.base(); self.base("other")
         kit = model_tool.content_module("model_import.kit")
-        with mock.patch.object(kit, "lends", lambda source, model, decisions: source["draws"][0]["mesh"].startswith("S_actor_other")):
+        with mock.patch.object(kit, "lends", lambda source, model, decisions, read: source["draws"][0]["mesh"].startswith("S_actor_other")):
             code, result = self.run_tool("inspect", self.vrm(), "--library", self.library.root, "--scratch", self.scratch)
         self.assertEqual((code, {row["id"]: row["materials"] for row in result["bases"]}), (0, dict(base=False, other=True)))
 

@@ -13,11 +13,19 @@ import numpy as np
 from ..outfit_compose import TextureBlob
 from ..texture_mips import decode_level
 from . import cutout
-from .images import library, resized, stored
+from .images import halved, library, resized, stored
 from .parts import KINDS, LIGHT, areas, base_color, linear, paleness, sampled, settled, share, shone, skin_likeness, srgb
 
 BORROWED = {'face': '_face_', 'skin': '_body_', 'eyes': '_iris_', 'brow': 'brow_', 'hair': '_hair_', 'cloth': '_cloth_', 'emit': '_cloth_',
             'glass': '_cloth_', 'overlay': '_cloth_'}
+# The kinds that take the material of the base's piece with the same colour texture. A file draws its brows on coordinates of its own.
+LENT = {k: BORROWED[k] for k in ('face', 'skin', 'eyes', 'hair', 'cloth', 'emit', 'glass')} | {'cut': '_cloth_'}
+CLOTHS = 'cloth', 'cut', 'emit', 'glass'
+# A material wears a texture of the base's under another name where so much of it lies on that one's coordinates, met within a cell of a grid
+# this fine; one of fewer places than FEWEST may lie there by chance. About LOOKS of its triangles tell.
+WORN, GRID, FEWEST, LOOKS = .9, 2048, 100, 2000
+# The size two pictures are compared at, and how far apart, of 255, one may be that its author only touched up.
+SMALL, COPY = 64, 20.
 # The game's lit skin on the face texture, sRGB: the median of the characters' own.
 SKIN = np.array([208., 185, 173])
 # On the body it is painted lighter than on the face, which its shader keeps out of the shade.
@@ -51,7 +59,7 @@ class Part:
     # [(mesh index, triangle mask, sheet mask)]
     pieces: list = field(default_factory=list)
     textures: dict = field(default_factory=dict)
-    # painted()'s, of the base's cloth whose material it takes.
+    # painted()'s, of the base's piece whose material it takes.
     lent: tuple | None = None
 
 
@@ -78,29 +86,68 @@ def borrowed(source):
     return out
 
 
+def colored(d, name=None):
+    """The resource of a draw's colour texture, None without one or where it is not `name`."""
+    r = next((r for r in d['resources'] if '_BaseMap' in r['names'] and r.get('texture', {}).get('name')), None)
+    return r if r is None or name is None or r['texture']['name'].lower() == name.lower() else None
+
+
+def lit(source):return [d for d in source['draws'] if d['pass_name'] == 'ForwardLit' and d['mesh'].startswith('S_actor_')]
+
+
 def painted(source, kind, name):
-    """(mesh, whether its draws show both sides) of the base's largest cloth that is painted with the texture `name` and drawn as a part of
+    """(mesh, whether its draws show both sides) of the base's largest piece that is painted with the texture `name` and drawn as a part of
     `kind` is; None without one."""
-    if kind not in ('cloth', 'cut', 'emit', 'glass'):return None
-    def fits(d):
-        used = {n: r for r in d['resources'] for n in r['names']}
-        return '_BaseMap' in used and used['_BaseMap'].get('texture', {}).get('name', '').lower() == name.lower() and (kind != 'emit' or '_EmissionMap' in used)
-    found = [d for d in source['draws'] if d['pass_name'] == 'ForwardLit' and d['mesh'].startswith('S_actor_') and '_cloth_' in d['mesh'] and (d['queue'] >= cutout.SEE_THROUGH) == (kind == 'glass') and fits(d)]
+    if kind not in LENT:return None
+    def fits(d):return LENT[kind] in d['mesh'] and colored(d, name) and (kind != 'emit' or any('_EmissionMap' in r['names'] for r in d['resources'])) and (kind not in CLOTHS or (d['queue'] >= cutout.SEE_THROUGH) == (kind == 'glass'))
+    found = [d for d in lit(source) if fits(d)]
     if not found:return None
     best = max(found, key=lambda d: (kind == 'cut' and d['queue'] == cutout.CLIPPED, d['index_count'])); return best['mesh'], best['native_state']['fields']['culling'] == 0
 
 
-def mask(source, name, read):
-    """The alpha, from 0 to 255, of the base's colour texture `name`, top row first. Its cloth's material reads it as a mask, not as how
-    clear the cloth is, and a file for MMD has it filled. read: a resource's bytes."""
-    r = next(r for d in source['draws'] for r in d['resources'] if '_BaseMap' in r['names'] and r.get('texture', {}).get('name', '').lower() == name.lower()); t = r['texture']; top = t['mips'][0]
-    return 255*decode_level(t['rd_format_name'], read(r)[top['offset']:top['offset']+top['size']], t['width'], t['height'])[::-1, :, 3]
+def worn(source, model, read):
+    """Material -> the name of the base's colour texture it is painted with: by its file's name, or by where its triangles lie on it. read: a resource's bytes."""
+    out = {i: m.game.name for i, m in enumerate(model.materials) if m.game}; looks = {}
+    def cells(uv, x=0, y=0):at = np.rint(uv*GRID).astype(np.int64); return (at[..., 1]+y)%GRID*GRID+(at[..., 0]+x)%GRID
+    for i, m in enumerate(model.materials):
+        mine = [mesh for mesh in model.meshes if mesh.material == i]
+        if i in out or m.color is None or not mine:continue
+        step = max(1, sum(len(mesh.triangles) for mesh in mine)//LOOKS); at = np.concatenate([cells(mesh.uvs[mesh.triangles[::step]]*[1, -1]+[0, 1]) for mesh in mine])
+        if len(np.unique(at)) >= FEWEST:looks[i] = at
+    taken, best = {}, {}
+    for d in lit(source) if looks else ():
+        a = next((a for a in d['attributes'] if a['source_channel'] == 4 and a['format'] == 'R32G32_SFLOAT'), None)
+        if (r := colored(d)) and a:taken.setdefault(r['texture']['name'], {})[a['file']] = a
+    for name, streams in taken.items():
+        uv = np.concatenate([np.frombuffer(read(a), '<f4').reshape(-1, 2) for a in streams.values()]); on = np.zeros(GRID*GRID, bool)
+        for x in (-1, 0, 1):
+            for y in (-1, 0, 1):on[cells(uv, x, y)] = True
+        for i, at in looks.items():best[i] = max(best.get(i, (0., '')), (float(on[at].all(1).mean()), name))
+    out.update({i: name for i, (share, name) in best.items() if share >= WORN})
+    # So do the small pieces that are painted with the same picture.
+    pictures = {id(model.materials[i].color): name for i, name in out.items()}
+    return {**{i: pictures[id(m.color)] for i, m in enumerate(model.materials) if m.color is not None and id(m.color) in pictures}, **out}
 
 
-def lends(source, model, decisions):
-    """Whether the base has a material for a piece of the model's cloth."""
-    worn = {(KINDS[k], game.name) for d in decisions if (game := model.materials[model.meshes[d.mesh].material].game) for k in np.unique(d.kinds)}
-    return any(painted(source, *piece) for piece in worn)
+def sheet(source, name, read, small=False):
+    """The pixels, from 0 to 255, of the base's colour texture `name`, top row first; small: of the level that is about SMALL wide."""
+    r = next(r for d in source['draws'] if (r := colored(d, name))); t = r['texture']; level = max(0, int(np.log2(max(t['width'], t['height'])/SMALL))) if small else 0; level = min(level, len(t['mips'])-1); mip = t['mips'][level]
+    out = decode_level(t['rd_format_name'], read(r)[mip['offset']:mip['offset']+mip['size']], max(1, t['width'] >> level), max(1, t['height'] >> level))[::-1]
+    return 255*np.concatenate([srgb(out[..., :3]), out[..., 3:]], -1)
+
+
+def copied(material, pixels):
+    """Whether a material shows the picture of the base whose small level is `pixels`, and shows it as it is."""
+    if material.color is None or (material.factor != 1).any():return False
+    h, w = pixels.shape[:2]; mine = material.color[..., :3]
+    while min(mine.shape[0]//h, mine.shape[1]//w) > 1:mine = halved(mine)
+    return float(abs(resized(mine, h, w)-pixels[..., :3]).mean()) < COPY
+
+
+def lends(source, model, decisions, read):
+    """Whether the base has a material for a piece of the model."""
+    names = worn(source, model, read)
+    return any(painted(source, KINDS[k], names[i]) for d in decisions if (i := model.meshes[d.mesh].material) in names for k in np.unique(d.kinds))
 
 
 def texture(pixels, color, holes=None):
@@ -188,8 +235,8 @@ def levels(model, materials, decisions):
 
 def textures(material, kind, skin, pale, white, shade=None, made=None, bake=texture, toned=False, lent=False, mask=None):
     """Slot name -> TextureBlob of one part; skin, pale, white: levels(); shade: the (height, width) picture of its occlusion.
-    toned: its colours are the game's already; lent: it takes a material of the base's, which keeps its own maps where the model has none; mask: mask() for its
-    colour."""
+    toned: its colours are the game's already; lent: it takes a material of the base's, which keeps its own maps where the model has none; mask: the alpha of that
+    one's colour, 0 to 255, which it reads as a mask, not as how clear the piece is, and which a file for MMD has filled."""
     if made is None:made = {}
     shade = np.full((4, 4), 255, np.float32) if shade is None else np.ascontiguousarray(shade, np.float32)
     # Materials of this model share decoded maps. Only the skin's colour and the cloth's gloss carry the part's shade.
@@ -207,7 +254,8 @@ def textures(material, kind, skin, pale, white, shade=None, made=None, bake=text
         return made['pixels']
     if base not in made:
         a, alpha = paint()
-        if kind in ('face', 'skin'):
+        if mask is not None and kind not in CLOTHS:pixels = np.dstack((a, resized(mask, *a.shape[:2])))
+        elif kind in ('face', 'skin'):
             if skin is not None and not toned:
                 k = skin_likeness(a, pale); ratio = np.clip((BODY if kind == 'skin' else SKIN)/skin, .6, 1.35)
                 tinted = np.empty_like(a)
@@ -289,22 +337,23 @@ def parts(model, decisions):
 
 
 def paint(model, told, shade=lambda part: None, source=None, read=None):
-    """Give the Parts of parts() their textures. source: the base's manifest, to take its cloth's materials for what is painted with
+    """Give the Parts of parts() their textures. source: the base's manifest, to take its materials for what is painted with
     their textures; read: the bytes of a resource of it."""
-    materials, measured, out = told; made = {}
+    materials, measured, out = told; made = {}; names = worn(source, model, read) if source is not None else {}
     # A game character's face is on a model that wears the game's textures, renamed as those of its clothes may be.
-    toned = any(m.game and m.game.part == 'face' for m in model.materials)
+    toned = any(m.game and m.game.part == 'face' for m in model.materials) or any('_face_' in n.lower() for n in names.values())
     # Prepare the next picture while the previous one is being mipmapped and compressed. Keep only one in flight.
-    pending = None; masks = functools.cache(lambda name: mask(source, name, read))
+    pending = None; masks = functools.cache(lambda name: sheet(source, name, read)[..., 3].copy()); small = functools.cache(lambda name: sheet(source, name, read, True))
     def bake(pixels, color, holes=None):
         nonlocal pending
         if pending is not None:pending.result()
         pending = encoder.submit(texture, pixels, color, holes); return pending
     with ThreadPoolExecutor(1) as encoder:
         for part in out:
-            game = model.materials[part.material].game
-            if source is not None and game:part.lent = painted(source, part.kind, game.name)
-            lent = part.lent is not None; part.textures = textures(materials[part.material], part.kind, *measured, None if lent else shade(part), made, bake, toned or lent, lent, masks(game.name) if lent and part.kind in ('cloth', 'emit') else None)
+            name = names.get(part.material); part.lent = painted(source, part.kind, name) if name else None; lent = part.lent is not None
+            # cutout.write cuts by plain pixels, which the base's are not.
+            if lent and part.kind != 'cut' and copied(model.materials[part.material], small(name)):continue
+            part.textures = textures(materials[part.material], part.kind, *measured, None if lent else shade(part), made, bake, toned or lent, lent, masks(name) if lent and part.kind not in ('cut', 'glass') else None)
     for part in out:
         for slot, blob in part.textures.items():
             if isinstance(blob, Future):part.textures[slot] = blob.result()
