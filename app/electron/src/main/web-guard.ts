@@ -1,10 +1,11 @@
 // What each page's WebContents gets: navigation stays on the UI scheme, with http(s) links handed to the system browser
 // and no new windows; an edit menu only in text fields; the page's errors in `ui.log`.
-import { appendFileSync, mkdirSync, renameSync, rmSync, statSync } from 'node:fs';
+import { appendFileSync, chmodSync, lstatSync, mkdirSync, renameSync, rmSync } from 'node:fs';
 import { dirname } from 'node:path';
 import type { WebContents, WindowOpenHandlerResponse } from 'electron';
 import type { ErrorInput } from '../common/error-record.ts';
 import { editMenu, type EditItem, externalUrl, navigationAllowed, WEB_LOG, WebErrorLog } from '../common/web-guard.ts';
+import { DEFAULT_WEB_LOGS_DIR } from './config.ts';
 
 export interface WebGuardPorts {
   /** The pages' origin (ui.ts `ORIGIN`). */
@@ -31,15 +32,30 @@ function pageException(message: string, source: string): ErrorInput | null {
   return null;
 }
 
+/** The installed page log lives outside the shell log directory that prepareLogs maintains. */
+function prepareUiLog(path: string): void {
+  if (!path) return;
+  const dir = dirname(path);
+  try {
+    if (!lstatSync(dir, { throwIfNoEntry: false })?.isDirectory()) return;
+    if (dir === DEFAULT_WEB_LOGS_DIR) chmodSync(dir, 0o700);
+    for (const file of [path, `${path}.1`]) {
+      if (lstatSync(file, { throwIfNoEntry: false })?.isFile()) chmodSync(file, 0o600);
+    }
+  } catch { /* a missing or inaccessible log must not prevent a page opening */ }
+}
+
 /** Appends to `path`, first moving it to `<path>.1` once it has reached `maxFileBytes`. */
 function appendUiLog(path: string, line: string): void {
   try {
-    mkdirSync(dirname(path), { recursive: true });
-    if ((statSync(path, { throwIfNoEntry: false })?.size ?? 0) >= WEB_LOG.maxFileBytes) {
+    mkdirSync(dirname(path), { recursive: true, mode: 0o700 });
+    const file = lstatSync(path, { throwIfNoEntry: false });
+    if (file && !file.isFile()) return;
+    if (file && file.size >= WEB_LOG.maxFileBytes) {
       rmSync(`${path}.1`, { force: true });
       renameSync(path, `${path}.1`);
     }
-    appendFileSync(path, line);
+    appendFileSync(path, line, { mode: 0o600 });
   } catch { /* a page's error line is not worth failing for */ }
 }
 
@@ -62,6 +78,7 @@ export function guardWebContents(contents: WebContents, surface: string, ports: 
     const items = editMenu(params);
     if (items.length > 0) ports.popUpMenu(contents, items);
   });
+  prepareUiLog(ports.uiLog);
   const log = new WebErrorLog(surface, (line) => appendUiLog(ports.uiLog, line));
   contents.on('console-message', (e) => {
     if (ports.devLog && e.message.startsWith('[vite]')) ports.devLog(`DEV_WEB ${surface} ${e.message}`);

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { EventEmitter } from 'node:events';
-import { mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { chmodSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -31,9 +31,13 @@ test('a page that keeps failing does not fill the disk: a full ui.log moves to u
   const dir = mkdtempSync(join(tmpdir(), 'ui-log-')), uiLog = join(dir, 'ui.log'), full = 2 << 20;
   t.after(() => rmSync(dir, { recursive: true, force: true }));
   const contents = Object.assign(new EventEmitter(), { setWindowOpenHandler() {}, getURL: () => `${ORIGIN}/main.html` });
-  guardWebContents(contents as unknown as WebContents, 'main', { origin: ORIGIN, openExternal() {}, popUpMenu() {}, uiLog, recordError() {} });
   writeFileSync(uiLog, 'x'.repeat(full));
+  if (process.platform !== 'win32') chmodSync(uiLog, 0o644);
+  guardWebContents(contents as unknown as WebContents, 'main', { origin: ORIGIN, openExternal() {}, popUpMenu() {}, uiLog, recordError() {} });
   contents.emit('console-message', { level: 'error', message: 'boom', lineNumber: 1, sourceId: 's' });
   assert.match(readFileSync(uiLog, 'utf8'), /^[^x]*boom.*\n$/);
   assert.equal(statSync(`${uiLog}.1`).size, full);
+  if (process.platform !== 'win32') {
+    for (const log of [uiLog, `${uiLog}.1`]) assert.equal(statSync(log).mode & 0o777, 0o600);
+  }
 });
