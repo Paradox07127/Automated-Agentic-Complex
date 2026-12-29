@@ -481,7 +481,10 @@ def media(args):
                 scratch = Path(temporary); mixed = entry["bgm"] and before != heard()
                 if mixed: make_music(entry, {key: unpacked(library, entry, key, scratch) for key in TRACKS}, scratch / "music.wav", read_json(made)["length"])
                 if entry["stage"] and staged: make_stage(library, entry, scratch / "stage.acstage", scratch)
-                if mixed: replace(scratch / "music.wav", song / "music.wav")
+                if mixed:
+                    replace(scratch / "music.wav", song / "music.wav")
+                    # The music may be why the others have no bake.
+                    for failed in song.glob("*/failed.json"): failed.unlink(missing_ok=True)
                 if staged: place_stage(song, scratch / "stage.acstage" if entry["stage"] else None, scratch)
         elif not drop(song): fail("file_in_use", "%s is playing" % args.action)
         save(library, doc)

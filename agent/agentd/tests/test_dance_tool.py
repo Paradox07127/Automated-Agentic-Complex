@@ -167,6 +167,16 @@ class DanceToolTests(unittest.TestCase):
         self.assertEqual(self.refused("bake", "--character", "fixture", "--action", "mmd_none", "--limit", GB), "unknown_action")
         self.assertIsNotNone(library)
 
+    def test_other_music_clears_why_the_song_could_not_be_baked_for_the_others(self):
+        self.installed(others=["second"])
+        [song] = self.add((self.vmd("one"), self.wav("first.wav"))); action = song["id"]; self.bake(action)
+        [music] = [name for name in self.sources() if name.endswith(".wav")]; path = self.songs / "sources" / music
+        path.rename(self.root / music); self.assertEqual(self.refused("bake", "--character", "second", "--action", action, "--limit", GB), "no_source")
+        (self.root / music).rename(path)
+        self.tool("media", "--action", action, "--bgm-start", 0); self.assertEqual(self.listed()[action]["failed"], {"second": "no_source"}, "the same music")
+        with (self.root / "second.wav").open("wb") as file: file.write((self.root / "first.wav").read_bytes()[:-400])
+        self.tool("media", "--action", action, "--bgm", self.root / "second.wav"); self.assertEqual(self.listed()[action]["failed"], {})
+
     def test_other_music_a_new_name_and_a_deleted_song_that_comes_back(self):
         self.installed()
         [song] = self.add((self.vmd("one"), self.wav("first.wav"))); action = song["id"]

@@ -1,4 +1,5 @@
 """motion.zip_import unpacks a dropped motion ZIP safely and reads nothing outside a dropped folder."""
+import ntpath
 import os
 from pathlib import Path
 import sys
@@ -47,6 +48,11 @@ class ZipImportTests(unittest.TestCase):
     def refused_folder(self):
         with self.assertRaises(zip_import.Failure) as caught: zip_import.walk(self.root / "song")
         self.assertEqual(caught.exception.reason, "bad_source")
+
+    def test_files_on_two_windows_drives_share_no_folder(self):
+        with mock.patch.object(zip_import.os, "path", ntpath):
+            shared = [zip_import.shared_folders(dict(path="C:\\Song\\a.vmd"), dict(path=path)) for path in ("D:\\Song\\a.wav", "C:\\Song\\a.wav")]
+        self.assertEqual(shared, [0, len("C:\\Song")])
 
     def test_a_link_to_a_file_outside_the_folder_is_a_bad_source(self):
         self.put("song/a.vmd", "outside/secret.txt")

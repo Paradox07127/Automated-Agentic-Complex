@@ -18,12 +18,16 @@ EVENT = "layer,start,end,style,name,marginl,marginr,marginv,effect,text".split("
 def decoded(data):
     if data.startswith((b"\xff\xfe", b"\xfe\xff")): return data.decode("utf-16")
     if b"\0" in data: return data.decode("utf-16-be" if data.startswith(b"\0") else "utf-16-le")
-    try: return data.decode("utf-8-sig")
-    except UnicodeDecodeError: pass
+    # A few short words of Chinese in GB18030, as 谢谢, are UTF-8 too: letters past the Latin ones, each of two high bytes.
+    if data.isascii() or not re.fullmatch(rb"(?:[\0-\x7f]|[\xc9-\xdf][\xa1-\xbf])*", data):
+        try: return data.decode("utf-8-sig")
+        except UnicodeDecodeError: pass
     try: text = data.decode("cp932")
     except UnicodeDecodeError: return data.decode("gb18030")
     # Chinese in GB18030 reads as Japanese too, full of half-width signs.
-    return text if len(re.findall("[ぁ-ヶ]", text)) >= len(re.findall("[｡-ﾟ]", text)) else data.decode("gb18030")
+    if len(re.findall("[ぁ-ヶ]", text)) >= len(re.findall("[｡-ﾟ]", text)): return text
+    try: return data.decode("gb18030")
+    except UnicodeDecodeError: return text
 
 
 def clock(hours, minutes, seconds, fraction): return int(hours) * 3600 + int(minutes) * 60 + int(seconds) + float("0." + (fraction or "0"))
@@ -41,7 +45,7 @@ def lrc(text):
         for start in starts:
             # A line sung again has the times of its words from the first time.
             by = start - starts[0] - earlier
-            yield start - earlier, None, [[at + by, to and to + by, word] for at, to, word in zip_longest(times, times[1:], words)] if rest else first
+            yield start - earlier, None, [[at + by, None if to is None else to + by, word] for at, to, word in zip_longest(times, times[1:], words)] if rest else first
 
 
 def srt(text):
@@ -119,8 +123,8 @@ def read(path):
         start, to = round(start, 3), to and round(to, 3)
         line = found[-1] if found else None
         # Short lines may follow each other as fast, but do not overlap.
-        if not line or start - line["from"] >= TOGETHER_S or line["to"] and line["to"] <= start: found.append(line := {"from": start, "to": to, "rows": []})
-        if to: line["to"] = max(line["to"], to)
+        if not line or start - line["from"] >= TOGETHER_S or line["to"] is not None and line["to"] <= start: found.append(line := {"from": start, "to": to, "rows": []})
+        if to is not None: line["to"] = max(line["to"], to)
         words = [] if isinstance(row, str) else [word for word in row if word[2]]
         said = {"text": (row if isinstance(row, str) else "".join(word for *_, word in words)).strip()}
         if words: said["words"] = words
@@ -130,7 +134,7 @@ def read(path):
         if after and (line["to"] is None or 0 < line["to"] - after["from"] < TOGETHER_S): line["to"] = after["from"]
         for row in line["rows"]:
             for word in row.get("words", []):
-                word[:2] = [round(s, 3) for s in (word[0], word[1] or min(word[0] + WORD_S, line["to"] or math.inf))]
+                word[:2] = [round(s, 3) for s in (word[0], min(word[0] + WORD_S, math.inf if line["to"] is None else line["to"]) if word[1] is None else word[1])]
     found = [line for line in found if line["rows"]]
     if not found: raise ValueError("bad_lyrics: no lines with times in " + path.name)
     return found

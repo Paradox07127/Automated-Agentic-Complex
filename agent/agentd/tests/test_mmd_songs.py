@@ -277,6 +277,18 @@ class LyricsTests(unittest.TestCase):
                 with self.subTest(text=text, encoding=encoding):
                     self.assertEqual(self.read(".lrc", "[00:01.00]%s\n[00:02.00]%s" % (text, text), encoding)[0]["rows"], [dict(text=text)])
 
+    def test_a_short_file_reads_in_the_encoding_it_was_written_in(self):
+        for encoding, texts in (("gb18030", ("谢谢", "我爱你", "你好", "谢谢 baby")), ("shift_jis", ("ﾃｽﾄ", "さ ﾗﾗﾗ", "はい", "愛")), ("utf-8", ("谢谢", "ﾃｽﾄ", "corazón", "спасибо", "ok"))):
+            for text in texts:
+                with self.subTest(text=text, encoding=encoding):
+                    self.assertEqual(self.read(".lrc", "[00:01.00]%s\n[00:02.00]%s" % (text, text), encoding)[0]["rows"], [dict(text=text)])
+
+    def test_a_time_of_zero_is_a_time(self):
+        first, _ = self.read(".lrc", "[offset:+1000]\n[00:00.50]<00:00.50>a<00:01.00>b\n[00:01.00]c")
+        self.assertEqual((first["to"], first["rows"][0]["words"]), (0, [[-.5, 0, "a"], [0, 0, "b"]]))
+        found = self.read(".srt", "1\n00:00:00,000 --> 00:00:00,000\none\n\n2\n00:00:00,050 --> 00:00:01,000\ntwo\n")
+        self.assertEqual([(line["from"], line["to"]) for line in found], [(0, 0), (.05, 1)])
+
     def test_a_file_without_a_timed_line_is_none(self):
         for suffix in lyrics.FILES:
             for text in ("", "words without times", "[ti:x]\n[00:01.00]\n", "Dialogue: 0,soon,later,,,0,0,0,,a"):

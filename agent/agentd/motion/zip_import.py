@@ -147,7 +147,9 @@ def sort(path, read):
 def near(a, b): return abs(a["duration_s"] - b["duration_s"]) <= 1
 
 
-def shared_folders(a, b): return len(os.path.commonpath([os.path.dirname(a["path"]), os.path.dirname(b["path"])]))
+def shared_folders(a, b):
+    try: return len(os.path.commonpath([os.path.dirname(a["path"]), os.path.dirname(b["path"])]))
+    except ValueError: return 0  # on two Windows drives
 
 
 def part_of(face, body, bodies):
