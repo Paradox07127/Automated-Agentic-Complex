@@ -186,6 +186,10 @@
                     "kind": {
                       "const": "pack"
                     },
+                    "pack": {
+                      "type": "string",
+                      "description": "The id of the pack that was opened, as its shop slot named it."
+                    },
                     "offer": {
                       "type": "array",
                       "items": {
@@ -195,6 +199,7 @@
                   },
                   "required": [
                     "kind",
+                    "pack",
                     "offer"
                   ],
                   "additionalProperties": false

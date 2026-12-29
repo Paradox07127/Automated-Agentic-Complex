@@ -472,7 +472,7 @@ describe('CardsRoot', () => {
   });
 
   it('answers a card pack with the picked card, or none', async () => {
-    const { posted } = await mount(shopGame({ pending: { kind: 'pack', offer: [card(2), card(7, 'hearts'), card(12, 'clubs')] } }));
+    const { posted } = await mount(shopGame({ pending: { kind: 'pack', pack: 'EnhancedCardPack', offer: [card(2), card(7, 'hearts'), card(12, 'clubs')] } }));
     for (const name of ['红桃 7', '确认选择', '放弃']) await press(name);
     expect(posted().map(([, body]) => body)).toEqual([{ action: 'pick', choice: 1 }, { action: 'pick', choice: null }]);
   });

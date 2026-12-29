@@ -25,8 +25,9 @@ class Seat:
         with self._lock:
             if self._opened is None and plugins.on(PLUGIN) and self.visible():
                 self._opened = self._send({"open": True}, "start")
-                self._confirmed, self._closing = False, None
-                self.hold(True)
+                self._confirmed = False
+                if self._closing is None:  # else she still leaves the table and is held for it
+                    self.hold(True)
                 self._wait(self._expire, self._opened)
             waiting = self._opened is not None and not self._confirmed
             if waiting:
@@ -57,8 +58,9 @@ class Seat:
 
     def _let_go(self):
         self._closing = None
-        self._deadline.cancel()
-        self.hold(False)
+        if self._opened is None:
+            self._deadline.cancel()
+            self.hold(False)
 
     def _wait(self, expired, request_id):
         if self._deadline is not None:
@@ -84,7 +86,10 @@ class Seat:
                     self._confirmed = True
                 else:
                     self._opened = None
-                    self.hold(False)
+                    if self._closing is None:
+                        self.hold(False)
+                    else:
+                        self._wait(self._unanswered, self._closing)
         if heard is not None:
             heard(body["ok"])
         return True

@@ -509,6 +509,7 @@ export interface PlayBlackjackResponse {
     };
     pending: null | {
       kind: 'pack';
+      pack: string;
       offer: Array<{
         rank: number;
         suit: 'spades' | 'hearts' | 'diamonds' | 'clubs';

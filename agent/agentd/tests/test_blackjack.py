@@ -65,6 +65,23 @@ class EventTest(unittest.TestCase):
         game._take(USER, drawn, False)
         self.assertEqual(([e['type'] for e in game._events], drawn['enh']), (['draw'], None))
 
+    def test_a_seat_without_cards_stands_at_the_deal_without_a_choice(self):
+        game = bj.Game(Rigged([2, 3], [2, 3]))
+        game._events.clear()
+        game._seats[USER].deck = []
+        game._draw(USER, True)
+        self.assertEqual(([e['type'] for e in game._events], game.snapshot()['decide_s']), (['stand'], 0))
+
+    def test_an_opened_pack_is_named(self):
+        game = bj.Game(Rigged([2, 3], [2, 3]))
+        game.phase, seat = 'shop', game._seats[USER]
+        for each in game._seats.values():
+            each.visit = bj.Visit(game._rng, False, [], bj.relics.POOL)
+        at = next(k for k, slot in enumerate(seat.visit.slots) if slot['kind'] == 'pack')
+        seat.gold = 5
+        game.shop('buy', slot=at)
+        self.assertEqual(game.snapshot()['pending']['pack'], seat.visit.slots[at]['id'])
+
     def test_a_look_before_the_draw_names_its_blessing(self):
         game = bj.Game(Rigged([2, 3], [2, 3]))
         game._gain_relic(USER, bj.relics.PEEK)
@@ -285,6 +302,34 @@ class HardTest(unittest.TestCase):
         her.gold, her.visit.refreshes = 0, 1
         with patch.object(bj.lookahead, "_won", side_effect=AssertionError("played on")):
             self.assertEqual(bj.lookahead.shop_step(game, CHARACTER), {"action": "finish"})
+
+    def test_a_computer_draws_when_only_its_relic_can_save_it(self):
+        game = bj.Game(Rigged([2], [3]))
+        her, user = game._seats[CHARACTER], game._seats[USER]
+        her.hand, her.deck, her.relics = h((10, "spades"), (9, "hearts")), h((3, "clubs"), (10, "clubs")), ["R37"]
+        her.state = {"R37": {"used": None, "times": 0, "suit": None}}
+        user.hand, user.stood = h((10, "hearts"), (10, "diamonds")), True
+        self.assertEqual(bj.character_policy.draw_or_stand(game._view(CHARACTER)), HIT)
+        her.state["R37"]["used"] = game.round
+        self.assertEqual(bj.character_policy.draw_or_stand(game._view(CHARACTER)), STAND)
+
+    def test_an_ace_a_blessing_replaced_adds_nothing_to_a_look(self):
+        game = bj.Game(Rigged([2], [3]))
+        her = game._seats[CHARACTER]
+        her.hand = h((1, "spades"), (10, "spades"), (11, "spades"), (12, "spades"))
+        her.bonus, her.counted, her.base_cap = 7, list(her.hand), 24
+        offer = h((6, "clubs"), (9, "clubs"), (4, "clubs"))
+        self.assertEqual(bj.character_policy.answer(game._view(CHARACTER), {"kind": "peek", "offer": offer}), 1)
+
+    def test_a_computer_buys_no_pack_whose_cards_it_never_takes(self):
+        game = bj.Game(Rigged([2], [3]), level="hard")
+        her = game._seats[CHARACTER]
+        game.phase, her.gold, her.relics = "shop", 1, ["R25", "R31", "R36", "R37"]
+        her.visit = bj.Visit(game._rng, False, her.relics, bj.relics.POOL)
+        for slot in her.visit.slots:
+            if slot["kind"] == "pack":
+                slot.update(id="FaceCardPack")
+        self.assertEqual(bj.character_policy.shop_plan(game._view(CHARACTER)), [{"action": "finish"}])
 
     def test_she_shops_while_a_choice_of_the_user_waits(self):
         game = bj.Game(Rigged([10, 10], [10, 5]), level="hard")

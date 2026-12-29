@@ -46,11 +46,12 @@ def _start(h, kind, extras=0):
     table.away = lambda game: leave_table(server, "leave", game)
     candidates = [row["id"] for row, package, _ in server.characters.entries()
                   if package is not None and package.render_enabled and "worn_by" not in row and row["id"] != server.character] if extras else []
-    _given_up(server, table.view()["game"])
-    view, game = table.start(kind, extras, candidates)
-    h.json(200, view)
-    sits = server.spatial.at_table()
-    waits = seat(server).open_table(lambda ok: _opened(server, game, ok))
+    with _changing:
+        _given_up(server, table.view()["game"])
+        view, game = table.start(kind, extras, candidates)
+        h.json(200, view)
+        sits = server.spatial.at_table()
+        waits = seat(server).open_table(lambda ok: _opened(server, game, ok))
     if not sits and server.spatial.at_table():
         server.end_own_lines()
         server.live.stop("card_table")
@@ -113,6 +114,7 @@ def _hold(server, held):
     server.stack_view.hold(held)
 
 
+_changing = threading.RLock()  # which game is on the table, and her seat at it
 _published = threading.Lock()  # a step's check against server.card_rev and its feed event, one step at a time
 
 
@@ -130,31 +132,33 @@ def _stepped(server, body, cause, rev):
         if actions := guest_actions(body["game"]):
             event["guest_actions"] = actions
         server.feed.publish("blackjack", event)
-    _direct(server, body["game"])
+        _direct(server, body["game"])
 
 
 def _given_up(server, game):
     """game: the snapshot of the one that goes from the table. She remembers it when it had begun and was not over."""
-    if game is not None and game["phase"] not in ("lobby", "game_over") and not getattr(server, "card_over", True):
-        server.together.game(server.character, game)
-    server.card_over = True
+    with _published:
+        if game is not None and game["phase"] not in ("lobby", "game_over") and not getattr(server, "card_over", True):
+            server.together.game(server.character, game)
+        server.card_over = True
 
 
 def leave_table(server, reason, game=None):
-    left = server.card_table.view()["game"]
-    body, rev = server.card_table.leave(game)
-    if body["game"] is not None:
+    with _changing:
+        left = server.card_table.view()["game"]
+        body, rev = server.card_table.leave(game)
+        if body["game"] is not None:
+            return body
+        _given_up(server, left)
+        with _published:
+            if rev > getattr(server, "card_rev", 0):
+                server.card_rev = rev
+                server.feed.publish("blackjack", {"cause": "leave", "game": None})
+            if getattr(server, "card_director", None) is not None:
+                server.card_director.step(None, lambda: False)
+        if getattr(server, "card_seat", None) is not None:
+            server.card_seat.close_table(reason)
         return body
-    _given_up(server, left)
-    with _published:
-        if rev > getattr(server, "card_rev", 0):
-            server.card_rev = rev
-            server.feed.publish("blackjack", {"cause": "leave", "game": None})
-    if getattr(server, "card_director", None) is not None:
-        server.card_director.step(None, lambda: False)
-    if getattr(server, "card_seat", None) is not None:
-        server.card_seat.close_table(reason)
-    return body
 
 
 def _opened(server, game, ok):

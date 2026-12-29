@@ -75,24 +75,29 @@ def shop_step(game, name):
     def won(step, k):
         new = make(k)
         seed = new._rng.getrandbits(32)
+        new._rng.seed(_shopping(new, name, seed))  # a finish may deal the next round at once
         new._purchase(name, step)
         return _won(new, name, seed, last)
     return _best(character_policy.shop_plan(game._view(name))[0], game.shop_choices(name), won, SHOP_GAMES)
+
+
+def _shopping(game, name, seed):
+    """The seed of name's shopping in this round."""
+    return seed + 8 * game.round + 1 + game.names[::-1].index(name)
 
 
 def _won(game, name, seed, last):
     """last: the round that is not played any more. Each round and each seat's shopping draws from a seed of its own: one
     seat's choices leave the others their luck, and fewer games tell two choices apart."""
     while game.phase != "game_over" and game._seats[name].hp > 0 and game.round < last:
-        seeds = seed + 8 * game.round
         if game.summary:
-            game._rng.seed(seeds)
+            game._rng.seed(seed + 8 * game.round)
             game.end_summary()
         elif game.phase == "play":
             game._play_turn({})
         else:
             # the user last: their finish runs her plan, which a copy lacks
-            for at, other in enumerate(reversed(game.names), 1):
-                game._rng.seed(seeds + at)
+            for other in reversed(game.names):
+                game._rng.seed(_shopping(game, other, seed))
                 game._shop_out(other)
     return game.winner == name or 0.5 * (game.winner is None and (game.phase == "game_over" or game.round == last))

@@ -1,3 +1,4 @@
+from itertools import chain, count
 import threading
 import time
 from collections import Counter
@@ -47,8 +48,15 @@ def _light(game, side):
 def table(game, dealt=True):
     """The cards on the table as game has them; dealt False: with every hand still on its deck."""
     sides = [(*places, game["sides"][side]) for side, places in PLACES.items() if side in game["sides"]]
-    backs = {uid: k for k, uid in enumerate(sorted(c["uid"] for *_, side in sides for c in side["deck"]))}
-    rows, piles, mine, faces = [], [], [], set()
+    # A back card shows its own number when it lies open, so the first card of each face takes that one.
+    number = lambda c: SUITS.index(c["suit"]) * 13 + c["rank"] - 1  # noqa: E731
+    owned = sorted((c for *_, side in sides for c in side["deck"]), key=lambda c: c["uid"])
+    first = {number(c): c["uid"] for c in reversed(owned)}
+    copies = Counter(map(number, owned))
+    backs = {uid: k for k, uid in first.items()}
+    free = chain((k for k in (*range(52, ROWS), *range(52)) if k not in first), count(ROWS))
+    backs.update((c["uid"], next(free)) for c in owned if c["uid"] not in backs)
+    rows, piles, gone, mine, faces = [], [], [], [], set()
     for deck, place, side in sides:
         pile = list(zip(side["deck_uids"], side["deck_backs"]))
         for k, c in enumerate(side["hand"]):
@@ -57,21 +65,25 @@ def table(game, dealt=True):
             elif place == "hand_user":
                 mine.append((c["uid"], c["enh"], place, k))
             else:
-                ident = c["suit"][0] + str(c["rank"])
-                if ident in faces:  # the second card of a face is the back card with its number
-                    number = SUITS.index(c["suit"]) * 13 + c["rank"] - 1
-                    ident = f"u{number}"
-                    for uid in [uid for uid, back in backs.items() if back == number]:
-                        backs[uid] = backs[c["uid"]]
-                    backs[c["uid"]] = number
+                ident, face = c["suit"][0] + str(c["rank"]), number(c)
+                if ident in faces or first[face] == c["uid"] and copies[face] > 1:
+                    ident = f"u{face}"
+                    if ident not in faces:
+                        backs[first[face]], backs[c["uid"]], first[face] = backs[c["uid"]], face, c["uid"]
                 if ident not in faces:
                     faces.add(ident)
                     rows.append({"id": ident, "face": "up", "place": place, "order": k, "enh": c["enh"]})
         piles += [(uid, enh, deck, k) for k, (uid, enh) in enumerate(pile)]
-        piles += [(c["uid"], c["enh"], "gone", k) for k, c in enumerate(side["discards"])]
-    rows += [{"id": f"u{backs[uid]}", "face": "down", "place": place, "order": k, "enh": enh}
-             for uid, enh, place, k in mine + piles if backs[uid] < ROWS]
-    return {"cards": rows[:ROWS],
+        gone += [(c["uid"], c["enh"], "gone", k) for k, c in enumerate(side["discards"])]
+    # Of more cards than there are, the hands and the tops of the decks show.
+    height = Counter(place for *_, place, _ in piles)
+    piles.sort(key=lambda card: height[card[2]] - card[3])
+    down = (mine + piles + gone)[:ROWS - len(rows)]
+    used = {backs[uid] for uid, *_ in down} | {int(row["id"][1:]) for row in rows if row["id"][0] == "u"}
+    spare = (k for k in range(ROWS) if k not in used)
+    rows += [{"id": f"u{backs[uid] if backs[uid] < ROWS else next(spare)}", "face": "down", "place": place, "order": k, "enh": enh}
+             for uid, enh, place, k in down]
+    return {"cards": rows,
             "lights": {name: _light(game, side) if dealt else "normal" for name, side in LIGHTS}}
 
 

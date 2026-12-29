@@ -5,6 +5,7 @@ from collections import Counter
 import support  # noqa: F401
 from play import blackjack as bj
 from play.blackjack import CHARACTER, SUITS
+from play.shop import card
 from play.director import RAISE_HAND, Director, beats, cut, guest_actions, table
 from test_blackjack import Rigged
 from support import fetch
@@ -142,6 +143,32 @@ class TableTest(unittest.TestCase):
         self.assertEqual((second["id"], second["face"]), (f"u{SUITS.index(hers[0]['suit']) * 13 + hers[0]['rank'] - 1}", "up"))
         self.assertEqual(sum(r["place"].startswith("deck_") for r in rows),
                          sum(len(side["deck_uids"]) for side in game["sides"].values()))
+
+    def test_a_second_card_of_a_face_takes_no_card_from_the_user_s_hand(self):
+        game = bj.Game(Rigged([10], [2]), 2).snapshot()
+        sides = game["sides"].values()
+        users, hers, left = (game["sides"][side]["hand"] for side in ("user", "character", "guest1"))
+        suit, rank = divmod(sorted(c["uid"] for side in sides for c in side["deck"]).index(users[0]["uid"]), 13)
+        same = dict(suit=SUITS[suit], rank=rank + 1)
+        for uid in (hers[0]["uid"], left[0]["uid"]):  # both have the face that the user's card has the number of
+            for row in [c for side in sides for c in side["deck"] + side["hand"]]:
+                if row["uid"] == uid:
+                    row.update(same)
+        mine = lambda: [r["id"] for r in table(game)["cards"] if r["place"] == "hand_user"]  # noqa: E731
+        both = mine()
+        left.clear()
+        self.assertEqual(mine(), both)
+
+    def test_more_cards_than_the_table_has_leave_every_hand_and_deck_on_it(self):
+        played = bj.Game(Rigged([10], [2]), 2)
+        for seat in reversed(played._seats.values()):
+            seat.deck[:0] = [card(5, "clubs") for _ in range(8)]
+        played.act(bj.HIT)
+        game = played.snapshot()
+        rows = table(game)["cards"]
+        self.assertEqual((len(rows), len({r["id"] for r in rows})), (64, 64))
+        self.assertEqual(sum(r["place"] == "hand_user" for r in rows), len(game["sides"]["user"]["hand"]))
+        self.assertEqual({r["place"] for r in rows if r["place"].startswith("deck_")}, {"deck_her", "deck_user", "deck_left", "deck_right"})
 
     def test_the_opening_shows_every_seat_s_deck_and_gathers_it_again(self):
         game = bj.Game(Rigged([2, 3, 4, 5, 6, 7, 8, 9, 10, 11], [2, 3, 4, 5, 6, 7, 8, 9, 10, 11]))

@@ -50,7 +50,9 @@ def draw_or_stand(view):
     # R55 saves only a bust at 24 or less
     if "R96" in unused or "R55" in unused and any(view["minimum"] + drawn(c, side)[0] <= 24 for c in view["pile"]):
         return HIT
-    risk = bust_p(view["minimum"], next_cap(side["score_cap"], side["relics"]), view["pile"], side)
+    # Below top a bust costs no more than to stand, so R37's 2 more on the cap count: it raises that after the bust.
+    raised = 2 * (score < top and "R37" in side["relics"] and "R37" not in view["used"])
+    risk = bust_p(view["minimum"], next_cap(side["score_cap"], side["relics"]) + raised, view["pile"], side)
     return STAND if risk >= (1 if score < top else STAND_BUST_P) else HIT  # to stand below top loses the round
 
 
@@ -100,7 +102,8 @@ def shop_plan(view):
         steps.append({"action": "refresh"})
         return steps
     for k in left:
-        if slots[k]["kind"] == "pack" and gold >= slots[k]["price"]:
+        # _pack_pick takes no plain face card.
+        if slots[k]["kind"] == "pack" and slots[k]["id"] != "FaceCardPack" and gold >= slots[k]["price"]:
             steps.append({"action": "buy", "slot": k})
             gold -= slots[k]["price"]
             break
@@ -130,7 +133,7 @@ def answer(view, pending):
             def score(k):
                 gain, raised = brought[k]
                 low = view["minimum"] + gain
-                aces = sum(c["rank"] == 1 for c in side["hand"]) + (pending["offer"][k]["rank"] == 1)
+                aces = sum(c["rank"] == 1 for c in side["open"]) + (pending["offer"][k]["rank"] == 1)
                 return low + 10 * min(aces, (cap + raised - low) // 10)
             return max(fit, key=score)
         return min(range(len(brought)), key=lambda k: (pending["offer"][k]["enh"] != "rewind", brought[k][0]))

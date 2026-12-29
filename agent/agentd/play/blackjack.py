@@ -229,7 +229,7 @@ class Game:
             "pending": pending,
             "round_winner": self.round_winner,
             "winner": self.winner,
-            "decide_s": DECIDE_S if any(e["type"] == "stand" or e["type"] == "draw" and not e["forced"] for e in self._events) else 0,
+            "decide_s": DECIDE_S if any(e["type"] in ("draw", "stand") and not e.get("forced") for e in self._events) else 0,
             "events": [dict(e) for e in self._events],
         }
 
@@ -302,7 +302,7 @@ class Game:
         seat = self._seats[name]
         if not seat.deck:
             seat.stood = True
-            self._emit({"type": "stand", "side": name})
+            self._emit({"type": "stand", "side": name, "forced": forced})
             return
         if relics.PEEK in seat.relics and len(seat.deck) >= relics.PEEK_DECK:
             self._emit({"type": "relic", "side": name, "relic": relics.PEEK, "effects": [{"type": "choose_draw", "value": 0}]})
@@ -569,7 +569,7 @@ class Game:
                     self.bought.append(goods["id"])
                 self._gain_relic(name, goods["id"])
             elif goods["kind"] == "pack":
-                self._ask(name, {"kind": "pack", "offer": pack_offer(self._rng, goods["id"])})
+                self._ask(name, {"kind": "pack", "pack": goods["id"], "offer": pack_offer(self._rng, goods["id"])})
             else:
                 self._tidy()
                 cards, options = change_offer(self._rng, goods["id"], len(seat.deck))
@@ -645,7 +645,7 @@ class Game:
         """What character_policy reads, which must not change the cards in it. top: the best score of another who stands,
         or who leads and more likely busts than not with one more card; playing: whether another may still draw."""
         seat = self._seats[name]
-        side = {"hand": seat.hand, "points": seat.points, "score_cap": seat.cap, "base_cap": seat.base_cap,
+        side = {"hand": seat.hand, "open": seat._open(), "points": seat.points, "score_cap": seat.cap, "base_cap": seat.base_cap,
                 "gold": seat.gold, "relics": seat.relics, "deck": seat.deck + seat.hand + seat.discards}
         score, top, playing = self._settled(name), -1, False
         for other in self._order() if self.phase == "play" else ():
@@ -666,7 +666,7 @@ class Game:
         if pending is None:
             return None
         if pending["kind"] in ("peek", "pack"):
-            return {"kind": pending["kind"], "offer": [shown(c) for c in pending["offer"]]}
+            return {**{key: pending[key] for key in ("kind", "pack") if key in pending}, "offer": [shown(c) for c in pending["offer"]]}
         if pending["kind"] == "rewind":
             return {"kind": "rewind", "card": shown(pending["card"])}
         if pending["kind"] == "change":

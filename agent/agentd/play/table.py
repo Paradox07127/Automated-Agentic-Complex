@@ -26,7 +26,7 @@ class Table:
         self._rng = rng if rng is not None else random.Random()
         self._timer, self._clock = timer, clock
         self._lock = threading.Lock()
-        self._steps = threading.Lock()  # one step at a time; taken before _lock
+        self._steps = threading.Lock()  # one step of a game at a time, each game its own; taken before _lock
         self.game = None
         self._begun = False  # she sits: the game takes its steps
         self._reveal = False  # the opening shows the decks: nothing is drawn
@@ -49,7 +49,7 @@ class Table:
             # Draw once per match, including a rematch. A vacant seat is explicitly a computer.
             self._guests = self._rng.sample(candidates, min(guests, len(candidates)))
             self._guests += [None] * (guests - len(self._guests))
-            self.game = kind(self._rng)
+            self.game, self._steps = kind(self._rng), threading.Lock()
             self._reveal = isinstance(self.game, Game)
             return self._body(), self.game
 

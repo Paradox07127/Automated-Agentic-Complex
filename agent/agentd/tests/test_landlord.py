@@ -232,7 +232,10 @@ class ThinkingTest(unittest.TestCase):
             self.assertTrue(self.thinks.wait(10))
             time.sleep(.05)  # the second waits for the first
             self.table.leave()
-            _, new = self.table.start(Game)
+            began = []
+            self.run_aside(lambda: began.append(self.dealt()))
+            self.threads[-1].join(5)
+            [new] = began  # the step still under way holds up no other game
             before = new.snapshot()
         self.done()
         self.assertEqual((refused, new.snapshot()), ([True, True], before))

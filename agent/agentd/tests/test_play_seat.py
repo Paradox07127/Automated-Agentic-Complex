@@ -152,6 +152,18 @@ class SeatRouteTest(unittest.TestCase):
         self.receipt(reopened)
         self.assertTrue(play_api.seat(self.server).seated())
 
+    def test_a_refused_open_leaves_her_body_to_the_close_still_under_way(self):
+        support.enable_plugins(self, "card_game")
+        self.step("/play/table")
+        self.receipt(self.rooms()[0])
+        self.step("/play/blackjack/leave")
+        self.step("/play/table")
+        close, refused = self.rooms()[1:3]
+        self.receipt(refused, ok=False)
+        self.assertTrue(self.server.spatial.at_table())
+        self.receipt(close)
+        self.assertFalse(self.server.spatial.at_table())
+
     def test_an_open_the_shell_never_answers_leaves_the_game_at_its_deadline(self):
         support.enable_plugins(self, "card_game")
         self.step("/play/blackjack/start", {"players": 2, "level": "easy"})
