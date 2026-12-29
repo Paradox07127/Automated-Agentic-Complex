@@ -257,39 +257,24 @@ class PluginStartupTest(unittest.TestCase):
         self.assertNotRegex(result.stderr, "stack: .* not read")
         return json.loads(next(line[9:] for line in result.stdout.splitlines() if line.startswith("snapshot ")))
 
-    def test_queued_work_waits_for_character_and_observation_deletions(self):
+    def test_queued_work_waits_for_observation_deletions(self):
         from character_agent.services.jobs import JobStore
         from personal.memory import Memory
 
         with tempfile.TemporaryDirectory() as directory:
             state = Path(directory) / "state"
             state.mkdir()
-            catalog = Path(directory) / "current.json"
-            catalog.write_text("{", encoding="utf-8")
-            record = catalog.parent / ".uninstall-cleanup/character-aster.json"
-            record.parent.mkdir()
-            record.write_text(json.dumps({"stage": "facts", "state_dir": os.path.normcase(str(state.resolve()))}), encoding="utf-8")
-            flags = "--plugin-on", "light_ai", "--plugin-on", "personal_agent", "--character-catalog", str(catalog)
             with contextlib.closing(open_store(state / "agentd.sqlite")) as db:
                 memory = Memory(db)
-                hers = memory.add("private", "asserted_by_user", owner="aster")
                 fact = memory.add("trip", "observed_context", evidence=["episode:7"])
                 memory.record_uses([(fact, 1)], "trip-plan", "mentioned")
                 memory.delete_derived([7])
                 job = JobStore(memory).submit("trip", {"user_request": "plan"}, source_turn_id="trip-plan")
-            self.snapshot(*flags, directory=directory)
+            self.snapshot("--plugin-on", "light_ai", "--plugin-on", "personal_agent", directory=directory)
             with contextlib.closing(open_store(state / "agentd.sqlite")) as db:
                 jobs = JobStore(Memory(db))
                 self.assertEqual(jobs.get(job["job_id"])["state"], "interrupted")
-                self.assertEqual([j["state"] for j in jobs.list() if j["title"] == "fixture"], ["queued"])
-                self.assertIsNone(db.execute("SELECT 1 FROM personal_job_events WHERE state='running'").fetchone())
-            self.assertTrue(record.exists())
-            catalog.write_text(json.dumps({"revision": 1, "characters": []}), encoding="utf-8")
-            self.snapshot(*flags, directory=directory)
-            with contextlib.closing(open_store(state / "agentd.sqlite")) as db:
-                memory = Memory(db)
-                self.assertIsNone(db.execute("SELECT 1 FROM facts WHERE fact_id = ?", (hers,)).fetchone())
-                self.assertFalse(JobStore(memory).list(states=("queued",)))
+                self.assertFalse(jobs.list(states=("queued",)))
 
     def test_a_busy_trace_store_does_not_hold_queued_work(self):
         from character_agent.services.jobs import JobStore
@@ -309,30 +294,24 @@ class PluginStartupTest(unittest.TestCase):
                 self.assertEqual(memory.pending_erasures(), [fact])
                 self.assertFalse(JobStore(memory).list(states=("queued",)))
 
-    def test_an_unreadable_character_or_removal_record_does_not_hold_other_work(self):
+    def test_an_unreadable_character_does_not_hold_other_work(self):
         from character_agent.services.jobs import JobStore
         from personal.memory import Memory
 
-        for damaged in ("entry", "record"):
-            with self.subTest(damaged=damaged), tempfile.TemporaryDirectory() as directory:
-                state = Path(directory) / "state"
-                state.mkdir()
-                catalog = Path(directory) / "current.json"
-                entries = [{"id": "aster"}] if damaged == "entry" else []
-                catalog.write_text(json.dumps({"revision": 1, "characters": entries}), encoding="utf-8")
-                record = catalog.parent / ".uninstall-cleanup/character-aster.json"
-                record.parent.mkdir()
-                intent = {"stage": "facts", "state_dir": os.path.normcase(str(state.resolve()))}
-                record.write_text(json.dumps(intent) if damaged == "entry" else "{", encoding="utf-8")
-                with contextlib.closing(open_store(state / "agentd.sqlite")) as db:
-                    fact = Memory(db).add("private", "asserted_by_user", owner="aster")
-                self.snapshot("--plugin-on", "light_ai", "--plugin-on", "personal_agent",
-                              "--character-catalog", str(catalog), directory=directory)
-                with contextlib.closing(open_store(state / "agentd.sqlite")) as db:
-                    memory = Memory(db)
-                    self.assertEqual([(f["fact_id"], f["text"]) for f in memory.active()], [(fact, "private")])
-                    self.assertTrue(record.exists())
-                    self.assertFalse(JobStore(memory).list(states=("queued",)))
+        with tempfile.TemporaryDirectory() as directory:
+            state, catalog = Path(directory) / "state", Path(directory) / "current.json"
+            state.mkdir()
+            (state / "mocap-cache").mkdir()
+            catalog.write_text(json.dumps({"revision": 1, "characters": [{"id": "aster"}]}), encoding="utf-8")
+            with contextlib.closing(open_store(state / "agentd.sqlite")) as db:
+                fact = Memory(db).add("private", "asserted_by_user", owner="aster")
+            self.snapshot("--plugin-on", "light_ai", "--plugin-on", "personal_agent",
+                          "--character-catalog", str(catalog), directory=directory)
+            self.assertFalse((state / "mocap-cache").exists())
+            with contextlib.closing(open_store(state / "agentd.sqlite")) as db:
+                memory = Memory(db)
+                self.assertEqual([(f["fact_id"], f["text"]) for f in memory.active()], [(fact, "private")])
+                self.assertFalse(JobStore(memory).list(states=("queued",)))
 
     def test_a_coding_success_replayed_at_start_makes_the_projects_scheduled_work_due(self):
         from character_agent.services.jobs import JobStore
@@ -411,17 +390,14 @@ class PluginStartupTest(unittest.TestCase):
                 self.assertEqual(db.execute("SELECT date, headline FROM day_summaries").fetchall(), [("2026-11-04", "wrote the report")])
                 self.assertIsNone(db.execute("SELECT 1 FROM sqlite_master WHERE name = 'observation_briefs'").fetchone())
 
-    def test_a_start_with_chat_off_begins_no_topic_and_drops_an_earlier_version_s_trace_archive(self):
+    def test_a_start_with_chat_off_begins_no_topic(self):
         with tempfile.TemporaryDirectory() as directory:
             state = Path(directory) / "state"
-            (state / "trace-archive").mkdir(parents=True)
-            (state / "trace-archive" / "2026-10-01.jsonl.gz").write_bytes(b"archived trace text")
             for chat, topics in (("--plugin-off", 0), ("--plugin-on", 1)):
                 self.snapshot(chat, "light_ai", directory=directory,
                               AGENTD_DEV_CATALOG=str(AGENTD / "tests/fixtures/characters/current.json"))
                 with contextlib.closing(sqlite3.connect(state / "agentd.sqlite")) as db:
                     self.assertEqual(db.execute("SELECT COUNT(*) FROM conversations").fetchone()[0], topics)
-            self.assertFalse((state / "trace-archive").exists())
 
     def test_a_switch_that_needs_no_restart_gives_what_a_start_with_it_gives(self):
         live = [entry["id"] for entry in PLUGINS if entry["restart"] == "none"]

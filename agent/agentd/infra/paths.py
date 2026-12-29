@@ -10,7 +10,7 @@ COMPANION_WINDOWS_APP_ID = "agentic complex.exe"
 AGENTD_PORT = 48800  # codex_hook_forward.py, which runs on its own, repeats it
 COMPANION_SUPPORT_DIR = Path.home() / "Library/Application Support/local.agenticcomplex.companion"
 
-# Files earlier versions wrote window titles into; nothing reads them.
+# Earlier versions' files, which only a reset deletes. The logs hold window titles.
 OLD_LOGS = ("capture.jsonl", "capture-judge.jsonl", "proactive-judge.jsonl")
 # Local service logs and temporary uploads belong to the state directory, outside the installed components.
 MOTION_RUN = "motion-run"

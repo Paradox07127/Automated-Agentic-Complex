@@ -9,8 +9,6 @@ import unittest
 from unittest.mock import Mock, patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from daemon.remote_services import earlier_addresses
-from infra.urls import same_origin
 from voice.credential import TtsCredential
 from infra.secrets import MemorySecrets
 from api.speech import SpeechMixin
@@ -98,33 +96,22 @@ class CredentialStorageTest(unittest.TestCase):
         a, b = "http://127.0.0.1:9100", "http://127.0.0.1:9200"
         for name, settings in (("motion", MotionSettings), ("mocap", MocapSettings)):
             with self.subTest(service=name):
-                token = lambda url, *earlier: settings(self.state, self.store, url, *earlier).token()  # noqa: E731
+                token = lambda url: settings(self.state, self.store, url).token()  # noqa: E731
                 self.assertEqual(settings(self.state, self.store, a).update({"token": "dummy-private"})[0], 200)
                 self.assertEqual([token(url) for url in (a, a + "/v2", b, None, a)], ["dummy-private", "dummy-private", None, None, "dummy-private"])
                 said = lambda public: (public["token_set"], public["token_elsewhere"])  # noqa: E731
                 self.assertEqual([said(settings(self.state, self.store, url).public()) for url in (a, b)], [(True, False), (False, True)])
                 with patch.object(Path, "read_bytes", side_effect=PermissionError(13, "in use")):
                     self.assertIsNone(token(b))
-                # A token from before they named their address: the one the earlier version last sent it to.
                 path = self.state / f"{name}-settings.json"
                 stored = json.loads(path.read_text(encoding="utf-8"))
                 del stored["token_url"]
                 path.write_text(json.dumps(stored), encoding="utf-8")
-                self.assertEqual((token(b, a), token(a), token(b)), (None, "dummy-private", None))
+                self.assertEqual((token(a), token(b), said(settings(self.state, self.store, a).public())), (None, None, (False, True)))
                 # Removed while the service is at another address.
                 self.assertEqual(said(settings(self.state, self.store, b).update({"token": ""})[1]), (False, False))
                 self.assertIsNone(token(a))
                 self.assertFalse(self.store._values)
-
-    def test_the_addresses_an_earlier_version_kept_are_those_of_its_credentials(self):
-        path, now = self.state / "service-endpoints.json", {"motion": "http://127.0.0.1:9100", "llm": None}
-        self.assertEqual(earlier_addresses(path, now), now)
-        path.write_text(json.dumps({"llm": {"url": "https://llm.example/v1", "ssh_host": ""}}), encoding="utf-8")
-        self.assertEqual(earlier_addresses(path, now), {**now, "llm": "https://llm.example/v1"})
-        for damaged in ("{", "[]", "null", '{"motion": {}}', '{"motion": "x"}'):  # no credential goes to any address, nor to none
-            with self.subTest(damaged=damaged):
-                path.write_text(damaged, encoding="utf-8")
-                self.assertFalse([kept for kept in earlier_addresses(path, now).values() for at in now.values() if same_origin(kept, at)])
 
     def test_tts_address_change_discards_the_stored_token(self):
         path = self.state / "tts-token"

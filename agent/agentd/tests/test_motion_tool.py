@@ -326,28 +326,3 @@ class MotionToolTests(unittest.TestCase):
             self.assertEqual(library.install(pack(self.root / "fixture"), replace=True)[1], ["wave"])
             self.assertEqual(library.install(self.newer(rig=authored_rig()), replace=True)[1], [])
         self.assertIn(wave["id"], {row["id"] for row in motion_tool.animation_rows(library.package("fixture"))})
-
-    @needs_numpy
-    def test_chains_an_older_app_wrote_into_a_package_of_another_format_become_the_user_s_links_and_survive_a_new_version(self):
-        from character_library import MOTION_MAP, container, read_json, write_json
-        from motion.edits import MotionEdits
-        from test_vmd_import import authored_rig
-        library, motion = self.installed()
-        walk = motion("import", "--source", self.bvh("walk"))["action"]["clip"]
-        package = library.package("fixture")
-        mapping = read_json(package.root / MOTION_MAP); mapping["clips"]["idle"].update(hold_seconds=2.5, next="gone")
-        mapping["clips"][walk]["next"] = "idle"
-        write_json(package.overlay / MOTION_MAP, mapping)
-        archive = container.Package(package.path); files = {name: bytes(archive.read(name)) for name in archive.names()}
-        package.path.unlink(); container.write(package.path, dict(files, **{"bundle.json": json.dumps(dict(package.native_entry, format=1)).encode()}))
-        index, waiting = library.import_index("fixture", "motion"), library.read_imports("fixture", "motion")
-        write_json(index, dict(waiting, chain_edits=[["idle", "hold_seconds", 2.5], ["left", "next", "idle"],
-                                                     ["idle", "exit", "idle"]]))  # refused by a new version: not in the map
-        links = {"idle": {"next": "gone", "hold_seconds": 2.5}, "left": {"next": "idle"}, walk: {"next": "idle"}}
-        edits = MotionEdits(self.root / "edits")
-        for _ in range(2):
-            edits.take_links(library, library.snapshot()["characters"])
-            self.assertEqual((edits.links("fixture"), read_json(index)), (links, waiting))
-        library.install(self.newer(rig=authored_rig()), replace=True)
-        edits.take_links(library, library.snapshot()["characters"])
-        self.assertEqual(edits.links("fixture"), links)

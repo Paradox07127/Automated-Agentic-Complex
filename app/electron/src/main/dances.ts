@@ -1,6 +1,6 @@
 // The songs every character shares (`<library>/mmd-library`): one is baked for a character when it is first played, into a
 // cache of its own beside every package. dance_tool.py writes it; a song already there costs no process.
-import { existsSync, readdirSync, readFileSync, statSync, utimesSync } from 'node:fs';
+import { existsSync, readFileSync, statSync, utimesSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import type { DanceLyrics, LyricLine, MmdBake } from '../../../../protocol/ui-bridge/motion.mts';
 import { asObject, errorText } from '../../../../protocol/ui-bridge/values.mts';
@@ -204,17 +204,6 @@ export class Dances {
   /** Deletes the songs played longest ago until the cache is under its limit. */
   async trim(): Promise<void> {
     if (existsSync(join(this.library, 'mmd-library', 'cache'))) await this.tool(['trim', '--library', this.library, ...this.cacheArgs()]);
-  }
-
-  /** Takes the dances an earlier version baked into the packages out of them, within `hold` when there are any: its `run` answers the
-   *  characters whose package changed. */
-  async clean(hold: (run: () => Promise<string[]>) => Promise<void>): Promise<void> {
-    const { root, entries } = readCatalogDocument(this.options.catalog);
-    const baked = entries.some((e) => {
-      const reports = join(root, 'user', e.id, e.version, 'provenance');
-      return existsSync(reports) && readdirSync(reports).some((f) => f.startsWith('vmd-'));
-    });
-    if (baked) await hold(async () => (await this.tool(['clean', '--library', this.library])).characters as string[]);
   }
 
   /** When Dance is switched off or the app quits. */

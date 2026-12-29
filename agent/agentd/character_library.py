@@ -603,7 +603,6 @@ class Library:
         if not _plain_entry(self.root / self.catalog_name, stat.S_ISREG):
             return "skipped"
         current = self.snapshot()
-        self._fill_rows(current)
         installed = {entry["id"]: entry for entry in current["characters"]}
         named = {entry["package"].casefold() for entry in installed.values()}
         named |= {str(PurePosixPath(package).with_suffix(".unpacked")) for package in named}
@@ -630,7 +629,6 @@ class Library:
             for path in self.undo_dir.iterdir():
                 if path.name.startswith(".new-"): continue
                 if path.name != str(current["revision"]) or (state := self._undo_state()) is not None and self._expired(state): remove(path)
-        for old in (".outfit-stage", ".vmd-stage"): remove(self.root / old)  # where earlier releases staged
         with suppress(BlockingIOError), self._locked(blocking=False, name=STAGE_LOCK):
             import motion_tool
             for left in (self.root / STAGE, *self.undo_dir.glob(".new-*")): remove(left)
@@ -648,7 +646,6 @@ class Library:
                 if not _plain_entry(role, stat.S_ISDIR): remove(role); continue
                 entry = installed.get(role.name)
                 if keep_imports and (_plain_entry(role / "imports", stat.S_ISDIR) or not os.path.lexists(role / "imports")):
-                    self._revive(role.name, report)
                     forgotten = self._forgotten(role.name)
                     if entry is not None: remove(forgotten); waiting += self._settle_model(role, entry["package"], remove)
                     else:
@@ -661,38 +658,6 @@ class Library:
                 if not keep_imports or not any(role.iterdir()):
                     with suppress(OSError): role.rmdir()
         return "pruned"
-
-    def _fill_rows(self, current):
-        """Give the rows an earlier release wrote the fields of Package.row; those of a damaged package stay as they are."""
-        rows = []
-        for entry in current["characters"]:
-            row = entry
-            if "render" not in entry:
-                with suppress(*DAMAGE, OSError): row = self.load_entry(entry).row(self.root)
-            rows.append(row)
-        if rows == current["characters"]: return
-        doc = {key: value for key, value in current.items() if key != "unread"}
-        fsutil.atomic_write_text(self.root / CURRENT_CATALOG, json_bytes(dict(doc, characters=rows + current["unread"])).decode())
-
-    def _revive(self, character, report):
-        """Releases up to 2026-12 marked an import a new version could not take as removed: an outfit with its
-        migration_failure, a motion with nothing but its kept file, which goes when the user deletes the motion."""
-        for kind in ("outfit", "motion"):
-            path = self.import_index(character, kind)
-            if not _plain_entry(path, stat.S_ISREG): continue
-            made = lambda e: e["appearance"] if kind == "outfit" else e["source"]["file"]  # noqa: E731
-            try:
-                doc = read_json(path)
-                gone = [e for e in doc["imports"] if e["removed_at"] is not None]
-                if not gone: continue
-                live = [e for e in doc["imports"] if e["removed_at"] is None]
-                for entry in reversed(gone):
-                    lost = "migration_failure" in entry if kind == "outfit" else (path.parent / made(entry)).is_file()
-                    if lost and made(entry) not in {made(e) for e in live}:
-                        entry.pop("migration_failure", None); live.append(dict(entry, removed_at=None))
-                write_json(path, dict(doc, imports=sorted(live, key=lambda e: e["created_at"])))
-            except (OSError, ValueError, LookupError, TypeError) as error:
-                report(f"library prune left {plain_path(path)}: {plain_text(str(error))}")
 
     @property
     def undo_dir(self): return self.root / ".undo"
@@ -983,10 +948,6 @@ class Library:
                 with suppress(ValueError, OSError, LookupError, TypeError, AttributeError): previous = self._under_overlay(destination, target)
             left, settle = carry(self, Package(destination, built), previous,
                                  lambda fraction: progress("write", 0.6 + 0.35 * fraction), unread=damaged is not None and previous is None)
-            base = Package(destination, built)
-            if base.render_enabled and any(base.root.glob("provenance/vmd-*.json")):
-                import dance_tool
-                dance_tool.strip(base)
             progress("publish", 0.95)
             self._trim(built, destination, overlay)
             if same_overlay: self._set_aside(overlay, target["package"])

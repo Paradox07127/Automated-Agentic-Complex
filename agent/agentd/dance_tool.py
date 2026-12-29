@@ -30,13 +30,13 @@ import zipfile
 
 AGENTD = Path(__file__).resolve().parent
 sys.path.insert(0, str(AGENTD))  # -I leaves the script's folder off the path
-from character_library import DAMAGE, LAST, UNDO_S, Library, PackageError, need_space, read_json, write_json
+from character_library import DAMAGE, UNDO_S, Library, PackageError, need_space, read_json, write_json
 from fsutil import replace
 from infra.platform import font_folders, lower_priority, plain_path
 from motion import lyrics
 from motion.mmd_songs import scan
 from motion.zip_import import AUDIO, Failure, fail, placed
-from motion_tool import MAX_TITLE, Progress, animation_rows, content_module, find, motion_import, now, on_stage, source_failure, tool_main, unexpected
+from motion_tool import MAX_TITLE, Progress, content_module, find, motion_import, now, source_failure, tool_main, unexpected
 from resource_store import clone_or_copy, digest
 
 SCHEMA = "endfield-mmd-library/v2"
@@ -524,28 +524,6 @@ def restore(args):
     return dict(ok=True, id=args.action)
 
 
-def strip(package):
-    """Takes the dances earlier versions baked into a character out of the overlay package reads; whether there were any."""
-    if not package.render_enabled: return False
-    edit, rows = motion_import(".edit"), {row["id"] for row in animation_rows(package) if row["id"].startswith("mmd_")}
-    for action in sorted(rows): edit.edit_package(package, package.overlay, action=action)
-    return bool(rows)
-
-
-def clean(args):
-    """Takes the dances earlier versions baked into the characters out of them all; those it changed."""
-    library, changed = Library(args.library), []
-    for package in packages(library):
-        if not package.render_enabled or not any(row["id"].startswith("mmd_") for row in animation_rows(package)): continue
-        with library.staging() as stages:
-            staged = on_stage(package, stages / "overlay")
-            try: strip(staged)
-            except PackageError as error: print("%s: its dances stay: %s" % (package.id, error), file=sys.stderr); continue
-            library.publish_overlay(package.id, staged.overlay, built_from=package.key_text, undo=LAST)
-        changed.append(package.id)
-    return dict(ok=True, characters=changed)
-
-
 def scan_files(args):
     stage = content_module("import_stage")
     def look(source, model):
@@ -600,7 +578,6 @@ def main():
     command("rename", rename, "action", "title")
     command("remove", remove, "action")
     command("restore", restore, "action")
-    command("clean", clean)
     args = parser.parse_args()
     return tool_main(lambda: args.run(args))
 

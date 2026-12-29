@@ -11,7 +11,6 @@ from brain import persona
 from character.binding import Bindings, bound, effective
 from character.mood import Temper
 from daemon.agentd_server import AgentdServer
-from daemon.start_character import move_user_title
 from infra.store import open_store
 from personal.memory import Memory
 from support import fetch
@@ -102,31 +101,6 @@ class BindingsTest(BindingCase):
         loaded.set("birch", voice=None)
         self.assertEqual(json.loads(self.path.read_text(encoding="utf-8"))["characters"]["birch"],
                          {"motion": {"driver": 5}, "persona": self.PERSONA})
-
-
-    def test_a_name_an_older_build_kept_in_her_persona_moves_to_memory_once(self):
-        saved = {"aster": {"persona": {"overrides": {"user_title": "队长"}}},
-                 "birch": {"motion": {"driver": "generated"}, "persona": {"overrides": {"user_title": "老师", "identity": "测试员"}}}}
-        for known, name in ((None, "队长"), ("小林", "小林")):
-            with self.subTest(known=known):
-                self.path.write_text(json.dumps({"revision": 3, "characters": saved}), encoding="utf-8")
-                store = open_store(self.state_dir / f"{known}.sqlite")
-                self.addCleanup(store.close)
-                memory = Memory(store)
-                if known:
-                    memory.add(known, "confirmed_by_user", kind="name")
-                self.server.bindings, self.server.memory = self.load(), memory
-                self.assertEqual(effective(self.server)["persona"], {"overrides": {}, "source": "package"})
-                move_user_title(self.server)
-                self.assertEqual((memory.title(), self.server.user_title()), (name, name))
-                self.assertEqual(json.loads(self.path.read_text(encoding="utf-8"))["characters"],
-                                 {"aster": {"user_title": "队长"},
-                                  "birch": {"motion": {"driver": "generated"}, "user_title": "老师",
-                                            "persona": {"overrides": {"identity": "测试员"}}}})
-                memory.delete(memory.visible(None)[0]["fact_id"])
-                self.server.bindings = self.load()
-                move_user_title(self.server)
-                self.assertIsNone(memory.title())
 
 
 class BindingRoutesTest(BindingCase):

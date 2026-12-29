@@ -15,8 +15,8 @@ _UNREAD = object()
 class TokenSettings:
     """A service's settings with its token, which goes only to the origin it was saved for."""
 
-    def _open(self, state_dir, secrets, name, url, earlier_url):
-        """url: the service's address, None without one. earlier_url: of a token whose address an earlier version kept elsewhere."""
+    def _open(self, state_dir, secrets, name, url):
+        """url: the service's address, None without one."""
         self.secrets, self.name, self.url = secrets, name, url
         self.path = Path(state_dir) / f"{name}-settings.json"
         self._lock = threading.RLock()
@@ -25,14 +25,8 @@ class TokenSettings:
         saved = saved or {}
         # a bad field keeps the token reference: the next save must still be able to delete that secret
         self.token_ref = saved.get("token_ref") if isinstance(saved.get("token_ref"), str) else None
-        self.token_url = saved.get("token_url") if isinstance(saved.get("token_url"), str) else earlier_url or ""
-        if self.token_ref and "token_url" not in saved:
-            atomic_write_json(self.path, {**saved, "token_url": self.token_url})
+        self.token_url = saved.get("token_url") if isinstance(saved.get("token_url"), str) else "unknown:"  # fits no address
         return saved
-
-    @property
-    def readable(self):
-        return not self._refused
 
     @staticmethod
     def _bad_token(body):

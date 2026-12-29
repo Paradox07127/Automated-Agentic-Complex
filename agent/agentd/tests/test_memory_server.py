@@ -2,7 +2,6 @@
 is cut or taken back."""
 import datetime
 import json
-import os
 from pathlib import Path
 import sys
 import tempfile
@@ -248,31 +247,6 @@ class ForgetCharacterTest(MemoryServerCase):
                 self.assertEqual(self.left()[0], before)
                 self.assertEqual(self.request("DELETE", route)[0], 200)
                 self.assertEqual((self.left()[0], stop.call_args.args[0]), (before - facts, facts))
-
-    def record(self, stage="facts", state_dir=None):
-        folder = self.library.root / ".uninstall-cleanup"
-        folder.mkdir(exist_ok=True)
-        path = folder / "character-shared.json"
-        path.write_text(json.dumps({"intent": "0", "stage": stage, "imports": True, "state_dir":
-                                    os.path.normcase(str(state_dir or self.server.state_dir.resolve()))}), encoding="utf-8")
-        return path
-
-    def test_a_removal_an_earlier_version_left_half_done_is_finished_at_the_next_start(self):
-        record = self.record()
-        self.server.finish_removals()  # she is in the library again: her memories are hers
-        self.assertEqual((self.left(), record.exists()), (self.ALL, False))
-        self.library.remove("shared")
-        record = self.record(state_dir=self.server.state_dir / "another")
-        self.server.finish_removals()
-        self.assertEqual((self.left(), record.exists()), (self.ALL, True))
-        catalog = self.library.root / "current.json"
-        kept, record = catalog.read_bytes(), self.record()
-        catalog.write_text("{", encoding="utf-8")
-        self.server.finish_removals()  # a damaged catalog does not say that she is gone
-        self.assertEqual((self.left(), record.exists()), (self.ALL, True))
-        catalog.write_bytes(kept)
-        self.server.finish_removals()
-        self.assertEqual((self.left(), record.parent.exists()), (self.HERS_GONE, False))
 
     def test_private_archive_and_shared_archive_name_different_rows_for_installed_role(self):
         for endpoint in ('/memory', '/memory/export'):

@@ -111,8 +111,7 @@ interface AvatarCharacter {
   avatarApp: string;
   avatarArgs: string[];
   gender?: CharacterGender | undefined;
-  /** false for a character without a picture; absent for a `characters` entry, which always has a player, and until agentd says it
-   *  of a library an earlier release wrote. */
+  /** false for a character without a picture; absent for a `characters` entry, which always has a player, and until agentd says it. */
   renderEnabled?: boolean | undefined;
 }
 
@@ -122,7 +121,6 @@ export interface CatalogEntry {
   version: string;
   /** The package file, relative to the library: `packages/<id>/<version>[-N].acchar`. */
   package: string;
-  /** Her id in a row an earlier release wrote, which has none of the fields below either. */
   name: string;
   gender: CharacterGender | undefined;
   render: boolean | undefined;

@@ -1,14 +1,12 @@
-from contextlib import contextmanager, suppress
+from contextlib import contextmanager
 import logging
 import math
-import os
 import secrets
 import threading
 
 from brain import persona
 from daemon.error_record import exception_detail
 from character.binding import temper
-from character_library import ID, read_json
 from motion.chooser import MotionChooser, SEEDS
 from motion.edits import motion_graph
 from motion.performer import TRIED_DIR, TriedStore
@@ -51,42 +49,6 @@ class CharacterSwitchMixin:
             self.mood.reset(cid)
             self.together.reset(cid)
         return 200, {"facts_deleted": len(facts)}
-
-    def finish_removals(self):
-        """Characters an earlier version took out of the library before it had deleted their memories as asked."""
-        library = self.characters.catalog and self.characters.library()
-        if library is None or not (folder := library.root / ".uninstall-cleanup").exists():
-            return
-        state_dir = os.path.normcase(str(self.state_dir.resolve()))
-        installed = None
-        for path in folder.glob("character-*.json"):
-            try:
-                record = read_json(path)
-            except ValueError as error:
-                LOG.warning("Cannot read removal record %s: %s", path, error)
-                continue
-            cid = path.stem.removeprefix("character-")
-            if not isinstance(record, dict) or record.get("state_dir") != state_dir \
-                    or record.get("stage") not in ("facts", "state") or not ID.fullmatch(cid):
-                continue
-            if installed is None:
-                try:
-                    current = library.snapshot()
-                except (OSError, ValueError) as error:
-                    LOG.warning("Cannot check removed characters: %s", error)
-                    current = None
-                if current is None or current["revision"] < 1:
-                    if self.memory.ids("all", CHARACTER_OWNER_PREFIX + cid):
-                        return False
-                    continue
-                if current["unread"]:  # she may still be installed, but her unreadable entry cannot run a job
-                    return
-                installed = {entry["id"] for entry in current["characters"]}
-            if cid not in installed and self.forget_character(cid)[0] != 200:
-                return False
-            path.unlink()
-        with suppress(OSError):
-            folder.rmdir()
 
     def set_character(self, cid):
         """ValueError or FileNotFoundError for a character that does not load, before anything is cancelled; whether she changed."""

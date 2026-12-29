@@ -209,21 +209,14 @@ class ModelsTest(unittest.TestCase):
     def test_a_compatible_key_goes_only_to_the_origin_it_was_saved_for(self):
         old, new = "http://127.0.0.1:11434/v1", "http://127.0.0.1:8000/v1"
         self.reload(llm_url=old).save({"provider": "compatible", "model": "m", "api_key": "old-address-key"})
-        at = lambda url, **earlier: self.reload(llm_url=url, **earlier)  # noqa: E731
-        key = lambda url, **earlier: at(url, **earlier).connection()[2]  # noqa: E731
+        at = lambda url: self.reload(llm_url=url)  # noqa: E731
+        key = lambda url: at(url).connection()[2]  # noqa: E731
         self.assertEqual((key(new), at(new).public()["key_elsewhere"], key("http://127.0.0.1:11434/v2")),
                          ("", ["compatible"], "old-address-key"))
-
-        def unnamed():
-            """A key saved before keys named their address."""
-            stored = json.loads(self.settings.path.read_text(encoding="utf-8"))
-            del stored["backends"]["compatible"]["key_url"]
-            atomic_write_json(self.settings.path, stored)
-        unnamed()
-        self.assertEqual(key(new, earlier_url=old), "")
-        self.assertEqual((key(old), key(new)), ("old-address-key", ""))
-        unnamed()
-        self.assertEqual(key(new, earlier_url=new), "old-address-key")
+        stored = json.loads(self.settings.path.read_text(encoding="utf-8"))
+        del stored["backends"]["compatible"]["key_url"]
+        atomic_write_json(self.settings.path, stored)
+        self.assertEqual((key(old), key(new), at(old).public()["key_elsewhere"]), ("", "", ["compatible"]))
         at(new).save({"provider": "compatible", "api_key": "new-address-key"})
         self.assertEqual((key(new), key(old)), ("new-address-key", ""))
         self.assertNotIn("key_url", json.dumps([at(new).public(), at(new).connection()[1]]))

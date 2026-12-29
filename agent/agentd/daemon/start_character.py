@@ -7,20 +7,9 @@ from motion import weights
 from voice.tuning import VoiceTuning
 
 
-def move_user_title(server):
-    """The name she calls the user by is a memory; one that an older build kept in a persona becomes it when there is none."""
-    titles = server.bindings.user_titles()
-    if not titles:
-        return
-    if server.memory.title() is None:
-        server.memory.add(titles.get(server.character) or next(iter(titles.values())), "confirmed_by_user", kind="name")
-    server.bindings.drop_user_titles()
-
-
 def start(server, args, mouth):
     state_dir, repository = server.state_dir, args.repository
     server.bindings = Bindings(state_dir, repository, lambda: server.motion.settings.backend, args.voice_provider, args.voice_url)
-    start_optional(server, "user_title", lambda: move_user_title(server))
     server.mood.switch(args.mood_changes)
     if args.character is not None:
         server.mood.take_temper(args.character, temper(server, args.character))

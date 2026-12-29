@@ -770,14 +770,6 @@ hostLink.on((e) => {
 hostLink.on((e) => {
   if (e.kind === 'message' && e.message.type === 'action_played' && e.message.reason === 'dance_not_made') void danceNotice('danceNotMade', e.message.id);
 });
-// Once per launch: an earlier version kept the dances in her package.
-const cleaning = hostLink.on((e) => {
-  if (e.kind !== 'hello') return;
-  cleaning();
-  void dances?.clean((run) => switcher.hold(async () => {
-    if ((await run()).includes(switcher.current ?? '')) await reloadAvatar({ switcher, preview });
-  }, new AbortController().signal)).catch((e: unknown) => companionLog(`AVATAR old dances stay in the packages: ${errorText(e)}`));
-});
 const characterName = (id: string) => (config.characters.find((c) => c.id === id) ?? roster.of(id))?.name ?? id;
 const titleOverlay = new TitleOverlay({
   url: `${ORIGIN}/stack.html#/title`,

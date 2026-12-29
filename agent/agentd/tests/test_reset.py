@@ -2,7 +2,6 @@
 from contextlib import closing
 from functools import partial
 import json
-import os
 from pathlib import Path
 import sqlite3
 import subprocess
@@ -162,24 +161,6 @@ class ResetLocalDataTest(unittest.TestCase):
         self.state = Path(self.enterContext(tempfile.TemporaryDirectory(ignore_cleanup_errors=sys.platform == "win32")))
 
     count = ResetTest.count
-
-    def test_after_reset_an_old_removal_cannot_hold_new_work_without_a_catalog(self):
-        from character_agent.services.jobs import JobStore
-        from personal.memory import Memory
-        from test_plugins_startup import PluginStartupTest
-
-        state = self.state / "state"
-        state.mkdir()
-        with closing(open_store(paths.agentd_db(state))) as db:
-            Memory(db).add("private", "asserted_by_user", owner="aster")
-        record = self.state / ".uninstall-cleanup/character-aster.json"
-        record.parent.mkdir()
-        record.write_text(json.dumps({"stage": "facts", "state_dir": os.path.normcase(str(state.resolve()))}), encoding="utf-8")
-        self.assertEqual(lifecycle.reset_local_data(state)[0], 200)
-        PluginStartupTest().snapshot("--plugin-on", "light_ai", "--plugin-on", "personal_agent",
-                                     "--character-catalog", str(self.state / "current.json"), directory=self.state)
-        with closing(open_store(paths.agentd_db(state))) as db:
-            self.assertFalse(JobStore(Memory(db)).list(states=("queued",)))
 
     def test_a_locked_user_store_survives_reset(self):
         path = paths.agentd_db(self.state)

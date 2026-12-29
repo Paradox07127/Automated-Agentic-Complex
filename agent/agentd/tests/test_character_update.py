@@ -162,18 +162,6 @@ class CharacterUpdateTests(unittest.TestCase):
                 self.library.install(self.package(version, looks=[dict(id="new")]), replace=True)
                 self.assertEqual((self.looks(), self.worn(), self.records()), (["default", "armed", "new", "mod_a"], ["mod_a"], [("mod_a", "雨衣", None)]))
 
-    def test_what_earlier_releases_marked_not_carried_over_comes_back(self):
-        lost = dict(appearance="mod_a", name="雨衣", folder="Rain", created_at="2026-12-01", removed_at="2026-12-02", migration_failure="template_changed:body")
-        deleted = {key: value for key, value in lost.items() if key != "migration_failure"}
-        write_json(self.index, dict(imports=[lost, dict(deleted, appearance="mod_b")]))
-        motions = self.library.import_index("fixture", "motion")
-        take = dict(format="bvh", action="walk", clip="walk", title="walk", bgm=None, zip=None, created_at="2026-12-01", removed_at="2026-12-02")
-        write_json(motions, dict(imports=[dict(take, source=dict(file="kept.bvh")), dict(take, source=dict(file="deleted.bvh"))]))
-        (motions.parent / "kept.bvh").write_bytes(b"")
-        self.assertEqual(Library.prune(self.library.root / "current.json", self.fail), "pruned")
-        self.assertEqual(self.records(), [("mod_a", "雨衣", None)])
-        self.assertEqual([(e["source"]["file"], e["removed_at"]) for e in read_json(motions)["imports"]], [("kept.bvh", None)])
-
     def interrupted(self, n, start=None, source=""):
         """Stop an update or undo just before its nth rename. False when the change finished first."""
         if start is not None:

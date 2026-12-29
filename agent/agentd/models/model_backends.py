@@ -125,10 +125,10 @@ def _forget_abilities(config):
 
 
 class ModelSettings:
-    def __init__(self, directory, secrets, llm_url=None, earlier_url=None):
-        """llm_url: the compatible API's address, None when off. earlier_url: of its key where an earlier version kept that elsewhere."""
+    def __init__(self, directory, secrets, llm_url=None):
+        """llm_url: the compatible API's address, None when off."""
         self.secrets = secrets
-        self.llm_url, self.earlier_url = llm_url, earlier_url
+        self.llm_url = llm_url
         self.directory = Path(directory)
         self.path = model_settings(self.directory)
         self.lock = threading.RLock()
@@ -165,10 +165,8 @@ class ModelSettings:
                     if "key_refs" in config:
                         config["key_refs"] = {slot: ref for slot, ref in config["key_refs"].items()
                                               if isinstance(ref, str) and ref.startswith("provider-")}
-                        if provider == "compatible" and config["key_refs"] and "key_url" not in config:
-                            config["key_url"] = self.earlier_url or ""
-                            atomic_write_json(self.path, {**stored, "backends": {**backends, provider: {**saved, "key_url": config["key_url"]}}},
-                                              ensure_ascii=False)
+                        if provider == "compatible" and config["key_refs"]:
+                            config.setdefault("key_url", "")  # a key that names no address goes to none
             if not isinstance(data["provider"], str) or data["provider"] not in DEFAULTS:
                 data["provider"], error = defaults["provider"], error or "settings_unreadable"
         # A key for these services only ever goes to the service's own address.

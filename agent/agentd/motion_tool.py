@@ -317,16 +317,6 @@ def remove(args):
     return result
 
 
-def drop_chains(library, character):
-    """Drops the chain edits an earlier version kept in character's import records."""
-    with library.staging():
-        # Undoing a change of hers would bring them back.
-        if any(c["character"] == character for c in (library.last_change() or dict(changes=[]))["changes"]):
-            shutil.rmtree(library.undo_dir / str(library.snapshot()["revision"]), ignore_errors=True)
-        records = library.read_imports(character, "motion")
-        del records["chain_edits"]; write_json(library.import_index(character, "motion"), records)
-
-
 def list_motions(args):
     library = Library(args.library)
     package = find(library, args.character)

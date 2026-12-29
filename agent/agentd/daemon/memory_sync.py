@@ -20,8 +20,6 @@ class MemorySyncMixin:
             with self._switch_lock:
                 if not self.jobs_held or self.closing:
                     return
-                if self.finish_removals() is False:
-                    return False
                 self.jobs_held = False
                 try:
                     self.character_agent.job_runner.start()

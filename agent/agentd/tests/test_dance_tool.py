@@ -430,44 +430,11 @@ class DanceToolTests(unittest.TestCase):
         self.tool("remove", "--action", other)
         self.assertEqual(json.loads(index.read_bytes())["unread"], [entry]); self.assertIn(entry["source"]["file"], self.sources())
 
-    def old_dance(self, package, stage, name="old"):
-        """A dance in the overlay stage of package, as earlier versions baked it there."""
-        import numpy as np
-        from agentic_complex_build import import_vmd
-        from agentic_complex_build.motion_import.take import report_document
-        rig, _ = import_vmd.package_rig(package)
-        q, t = (np.tile(np.array([n[key] for n in rig["nodes"]], float), (31, 1, 1)) for key in ("rotation", "position"))
-        q[-1, 1] = (0, math.sin(.2), 0, math.cos(.2))
-        clip = dict(name="imported_vmd_" + name, action="mmd_" + name, title=name, trigger="", q=q, t=t, provenance={}, bgm=dict(source=self.wav("old.wav"), start=0, file=name + ".wav"))
-        import_vmd.install_clips(package, stage, [clip], "vmd-" + name, lambda installed: report_document(character=package.id, format="vmd",
-            action=dict(id=clip["action"], clip=clip["name"], title=name, duration_s=1, frames=31, has_bgm=True), source={}, tracks=dict(audio=None, face=None, camera=None), warnings=[]))
-
-    def test_the_dances_an_earlier_version_baked_into_a_character_leave_her_once_and_come_with_no_package(self):
-        import motion_tool
-        from character_library import export_package
-        library = self.installed(others=["second"])
-        package = library.package("fixture"); stage = self.root / "stage"
-        self.old_dance(motion_tool.on_stage(package, stage), stage)
-        library.publish_overlay("fixture", stage, built_from=package.key_text)
-        rows = lambda: {row["id"] for row in motion_tool.animation_rows(library.package("fixture"))}
-        self.assertIn("mmd_old", rows())
-        exported = self.root / "old.acchar"; export_package(library.package("fixture"), exported, {})
-        self.assertEqual(self.tool("clean")["characters"], ["fixture"])
-        self.assertEqual((rows(), [n for n in library.package("fixture").files() if "old" in n]), ({"fixture_0"}, []))
-        revision = library.snapshot()["revision"]
-        self.assertEqual((self.tool("clean")["characters"], library.snapshot()["revision"]), ([], revision))
-        library.install(exported, replace=True); self.assertEqual(rows(), {"fixture_0"})
-
     def test_a_character_whose_package_is_outdated_takes_no_song_from_the_others(self):
-        import motion_tool
         from character_library import container
         library = self.installed(others=["second"])
-        package = library.package("fixture"); stage = self.root / "stage"
-        self.old_dance(motion_tool.on_stage(package, stage), stage)
-        library.publish_overlay("fixture", stage, built_from=package.key_text)
         [song] = self.add((self.vmd("one"), None))
         outdated = library.package("second"); archive = container.Package(outdated.path)
         files = {name: bytes(archive.read(name)) for name in archive.names()}
         outdated.path.unlink(); container.write(outdated.path, dict(files, **{"bundle.json": json.dumps(dict(outdated.native_entry, format=1)).encode()}))
         self.assertEqual(set(self.listed()), {song["id"]})
-        self.assertEqual(self.tool("clean")["characters"], ["fixture"])

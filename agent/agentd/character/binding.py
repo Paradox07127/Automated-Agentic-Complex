@@ -65,28 +65,13 @@ def readable(record):
 
 
 def _held(record):
-    """What effective() reads of a saved record: without interface voices that miss a field, and without the name for the
-    user that an older build kept in her persona."""
+    """What effective() reads of a saved record: without interface voices that miss a field."""
     held = {key: value for key, value in record.items() if key not in INTERFACE_FIELDS}
     for interface in INTERFACE_FIELDS:
         voice = interface_voice(interface, record.get(interface))
         if voice is not None:
             held[interface] = voice
-    return _untitled(held)
-
-
-def _titled(record):
-    return readable(record) and record.get("persona") is not None and "user_title" in record["persona"]["overrides"]
-
-
-def _untitled(record):
-    """record with that name beside the persona, where it is kept and nothing reads it."""
-    if not _titled(record):
-        return record
-    overrides = {key: value for key, value in record["persona"]["overrides"].items() if key != "user_title"}
-    rest = {**{key: value for key, value in record.items() if key != "persona"},
-            "user_title": record["persona"]["overrides"]["user_title"]}
-    return {**rest, "persona": {"overrides": overrides}} if overrides else rest
+    return held
 
 
 def interface_voice(interface, value):
@@ -108,13 +93,16 @@ def _saved_file(path):
 
 
 def forget_user_titles(state_dir):
-    """Deletes the names for the user that drop_user_titles() keeps. False if the file remains unread."""
+    """Deletes the names for the user that an earlier version kept in her persona or beside it. False if the file remains unread."""
     path = Path(state_dir) / FILE
     saved, unreadable = _saved_file(path)
     if saved:
-        characters = {cid: {key: value for key, value in _untitled(record).items() if key != "user_title"} if isinstance(record, dict) else record
-                      for cid, record in saved["characters"].items()}
-        atomic_write_json(path, {**saved, "characters": characters})
+        for record in saved["characters"].values():
+            if isinstance(record, dict):
+                record.pop("user_title", None)
+                if readable(record) and record.get("persona") is not None:
+                    record["persona"]["overrides"].pop("user_title", None)
+        atomic_write_json(path, saved)
     return not unreadable
 
 
@@ -135,15 +123,6 @@ class Bindings:
         self._saved = saved["characters"]
         self._characters = {cid: _held(record) for cid, record in self._saved.items()
                             if readable(record)}
-
-    def user_titles(self):
-        """{character: the name for the user} that an older build kept in personas, for memory to take over."""
-        with self._lock:
-            return {cid: record["persona"]["overrides"]["user_title"] for cid, record in self._saved.items() if _titled(record)}
-
-    def drop_user_titles(self):
-        with self._lock:
-            self._write({cid: _untitled(record) for cid, record in self._saved.items()})
 
     def _write(self, saved):
         atomic_write_json(self.path, {"revision": self.revision + 1, "characters": saved})

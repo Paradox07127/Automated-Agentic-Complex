@@ -1,5 +1,4 @@
 import json
-import shutil
 import uuid
 
 from character.desk_log import DeskLog
@@ -179,7 +178,6 @@ def open_stores(server, store_db, memory, lists):
 
 def start(server, args, store_db, memory, models, mouth_factory, secret_store):
     state_dir, errors, attention = server.state_dir, server.errors, server.attention
-    shutil.rmtree(state_dir / "trace-archive", ignore_errors=True)  # an earlier version's copies of expired run records
     lists = server.stored_blacklist()
     open_stores(server, store_db, memory, lists)
     server.store_copy = StoreCopy(store_db, errors.record)

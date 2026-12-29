@@ -6,8 +6,8 @@ CHOICES = ("motion_realtime", "motion_model", *(f"motion_{name}" for name in PAR
 
 
 class MotionSettings(TokenSettings):
-    def __init__(self, state_dir, secrets, url=None, earlier_url=None):
-        self._open(state_dir, secrets, "motion", url, earlier_url)
+    def __init__(self, state_dir, secrets, url=None):
+        self._open(state_dir, secrets, "motion", url)
         self.follow(saved_settings(None, CHOICES))
 
     def follow(self, saved):
