@@ -109,6 +109,18 @@
   pointer-events: none;
 }
 
+/* Windows contrast themes paint every fill as the page's ground, except a system color. */
+@media (forced-colors: active) {
+  .bar,
+  .tick {
+    background: CanvasText;
+  }
+
+  .knob {
+    background: Highlight;
+  }
+}
+
 /* 10 px room each side; the margin takes back the 6 px more, so the number stays where it was. */
 .readout,
 .edit {

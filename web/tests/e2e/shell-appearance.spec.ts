@@ -43,3 +43,16 @@ test('less motion brings a card table key in at once', async ({ page }) => {
   // Polled: the page may draw the card anew between finding the key and reading its style.
   await expect.poll(() => key.evaluate((el) => getComputedStyle(el).animationDuration)).toBe('0.001s');
 });
+
+test('a high-contrast theme leaves a slider its line and its handle over the opaque panel', async ({ page }) => {
+  await page.emulateMedia({ forcedColors: 'active', contrast: 'more' });
+  await page.goto('stack.html#/camera?still=1');
+  const slider = page.locator('[data-stub="Slider"]').first();
+  const colors = await slider.evaluate((el) => {
+    const fill = (e: Element) => getComputedStyle(e).backgroundColor;
+    let panel: Element = el;
+    while (fill(panel) === 'rgba(0, 0, 0, 0)') panel = panel.parentElement!;
+    return [panel, ...el.querySelectorAll('i')].slice(0, 3).map(fill);
+  });
+  expect(new Set(colors).size, colors.join(' ')).toBe(3);
+});
