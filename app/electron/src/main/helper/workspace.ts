@@ -3,21 +3,24 @@ import type { HelperAnswer, HelperPort } from '../../common/push-to-talk.ts';
 
 type WorkspaceListener = (data: Record<string, unknown>) => void;
 
+const asked = new WeakMap<HelperPort, Promise<HelperAnswer<'workspace.watch'>>>();
+
+export function trackWorkspace(helper: HelperPort, pending: Promise<HelperAnswer<'workspace.watch'>>) {
+  asked.set(helper, pending);
+  void pending.then((r) => { if (!r.ok) asked.delete(helper); });
+  return pending;
+}
+
 export class WorkspaceWatch {
   private readonly helper: HelperPort;
   private readonly listeners = new Set<WorkspaceListener>();
-  /** The watch asked for; null before the first ask and after a refused one, which the next `ensure` repeats. */
-  private asked: Promise<HelperAnswer<'workspace.watch'>> | null = null;
 
   constructor(helper: HelperPort) {
     this.helper = helper;
   }
 
   ensure(): Promise<HelperAnswer<'workspace.watch'>> {
-    return this.asked ??= this.helper.request('workspace.watch', { enabled: true }).then((r) => {
-      if (!r.ok) this.asked = null;
-      return r;
-    });
+    return asked.get(this.helper) ?? trackWorkspace(this.helper, this.helper.request('workspace.watch', { enabled: true }));
   }
 
   /** Subscribes to `workspace.changed` payloads; returns the unsubscribe. */

@@ -195,14 +195,13 @@ export class ControlHost {
     // The supervisor would ask the next helper for the watch with no run left to give it up; a read there asks again.
     if (this.needsWatch()) void this.watchInput(false);
     this.writer = null;
-    const working = this.working();
     for (const run of this.runs.values()) {
       run.watched = run.acted = false;
       run.windows.clear();
     }
     void this.enqueue(() => {
       this.dropObservations();
-      if (working) this.publishRest();
+      if (this.active) this.publishRest();
     });
   }
 
@@ -644,7 +643,6 @@ export class ControlHost {
     const { id, target, elements, text, input, freshTarget, focused } = await this.valid(run, params, signal);
     const action = params.action as string, atPoint = POINT_ACTIONS.includes(action);
     if (atPoint && !sameFrame(freshTarget, target)) throw new ControlError('target_changed', 'targetMoved');
-    this.publish('executing', i18n.t('appMain:control.executing', { action }));
     const helperParams = actParams(id, action, params, target.frame, elements.has(params.element_id as string));
     // Input while nobody watched was never counted: such a look cannot show that the user did nothing since.
     if (input === null) throw new ControlError('stale_snapshot', 'observationInvalid');
@@ -686,6 +684,7 @@ export class ControlHost {
       dropOwnRead();
       throw e;
     }
+    this.publish('executing', i18n.t('appMain:control.executing', { action }));
     const actionId = this.ports.newId();
     const acting = this.acting = { run, abort: new AbortController() };
     const stop = AbortSignal.any([signal, acting.abort.signal]);

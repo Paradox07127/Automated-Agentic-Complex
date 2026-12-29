@@ -7,8 +7,10 @@ import { type ChildState, crashState, failedState } from '../../common/agentd.ts
 import { ChildSupervisor } from '../agentd/supervisor.ts';
 import { running, stopChild } from '../child.ts';
 import { recordError } from '../log.ts';
+import { trackActions } from '../stream/activity.ts';
 import type { HelperAnswer } from '../../common/push-to-talk.ts';
 import { HelperConnection, type HelperEvent, localError, opsOf, PROTOCOL } from './client.ts';
+import { trackWorkspace } from './workspace.ts';
 import type { HelperOp } from '../../common/ops.generated.ts';
 
 /** Seconds. */
@@ -200,7 +202,10 @@ export class HelperSupervisor extends ChildSupervisor<HelperOptions & { config: 
   private replayWatches(connection: HelperConnection): void {
     for (const [op, last] of this.watches) {
       const seq = this.watchSeq.get(op);
-      void connection.request(op, op === 'input.watch' ? this.inputParams(last) : last).then((r) => {
+      const replay = op === 'input.actions' ? trackActions(this, true, connection.request(op, last))
+        : op === 'workspace.watch' ? trackWorkspace(this, connection.request(op, last))
+        : connection.request(op, op === 'input.watch' ? this.inputParams(last) : last);
+      void replay.then((r) => {
         if (r.ok) return;
         this.log(`helper replay ${op} failed code=${r.error.code}`);
         if (r.error.code !== 'helper_exited' && this.watchSeq.get(op) === seq) this.watches.delete(op);

@@ -298,6 +298,7 @@ export class DesktopAssembly {
     this.tellRemovedVoice();
     this.tellOldRules();
     this.pushState();
+    let first = true;
     this.unlisten = this.o.feed?.subscribe((e) => {
       if (e.event === 'line' || e.event === 'turn_accepted') {
         this.wakeForLine();
@@ -306,6 +307,9 @@ export class DesktopAssembly {
       else if (e.event === 'mood') {
         if (!this.panels.mood.loaded && this.moodShown && !this.o.avatarHidden()) this.startPanel('mood');
         this.keepForOpening(e);
+      } else if (first && e.event === 'stream') {
+        first = false;
+        void this.pollPresence();
       } else if (e.event === 'presence') this.presenceEvent(e.data);
       else if (e.event === 'voice_unspoken') this.tellUnspoken();
       else if (e.event === 'reset' || e.event === 'gap') this.forgetOpening();

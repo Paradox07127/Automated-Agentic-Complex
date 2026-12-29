@@ -8,8 +8,10 @@ import { test } from 'node:test';
 import { type ChildState, stateText } from '../src/common/agentd.ts';
 import { opsOf } from '../src/main/helper/client.ts';
 import { HelperSupervisor } from '../src/main/helper/supervisor.ts';
+import { WorkspaceWatch } from '../src/main/helper/workspace.ts';
 import { flushLogs } from '../src/main/log.ts';
 import { helperExecutable, usesSenseVoice } from '../src/main/platform/index.ts';
+import { actionsOn, watchActions } from '../src/main/stream/activity.ts';
 import { sleep, until } from './wait.ts';
 
 /**
@@ -19,6 +21,7 @@ import { sleep, until } from './wait.ts';
 const FAKE = String.raw`
 const fs = require('node:fs');
 const [launches, received, mode] = process.argv.slice(2);
+const refuse = new Set(mode === 'refuseReplay' && fs.existsSync(launches) ? ['workspace.watch', 'input.actions'] : []);
 fs.appendFileSync(launches, process.pid + '\n');
 if (mode === 'stubborn') process.on('SIGTERM', () => {});
 const send = (m) => process.stdout.write(JSON.stringify({ v: 1, ...m }) + '\n');
@@ -42,7 +45,8 @@ process.stdin.on('data', (chunk) => {
     else if (op === 'ax.watch' && params.pid === 999) send({ id, ok: false, error: { code: 'process_gone', message: 'gone' } });
     else if (op === 'ptt.register') send({ id, ok: true, result: { registered: true } });
     else if (op === 'ax.watch') send({ id, ok: true, result: { watching: params.pid != null, pid: params.pid ?? null } });
-    else if (op.endsWith('.watch')) send({ id, ok: true, result: { watching: params.enabled === true } });
+    else if (refuse.delete(op)) send({ id, ok: false, error: { code: 'permission_denied', message: 'unavailable' } });
+    else if (op.endsWith('.watch') || op === 'input.actions') send({ id, ok: true, result: { watching: params.enabled === true } });
     else if (op === 'cancel') {
       const was = running.delete(params.target);
       if (was) send({ id: params.target, ok: false, error: { code: 'cancelled', message: 'cancelled' } });
@@ -130,14 +134,17 @@ test('a crash fails the requests in flight with helper_exited and restarts after
   }
 });
 
-test('after a restart the watches in effect are asked for again before the helper counts as running', async () => {
+test('a restart replays watches before running and the next subscriber retries a refused replay', async () => {
   // The real timeouts: at 0.1 a replayed ax.watch has 200 ms, and a loaded machine answers later, which adds a cancel.
-  const s = setup('', 1);
+  const s = setup('refuseReplay', 1), workspace = new WorkspaceWatch(s.helper);
   try {
     s.helper.start();
     assert.ok(await until(10, () => s.helper.state.kind === 'running'));
+    await workspace.ensure();
+    await watchActions(s.helper, 'timeline', true);
+    assert.ok(actionsOn(s.helper));
     const watches = [
-      ['workspace.watch', { enabled: true }], ['presence.watch', { enabled: true }], ['presence.watch', { enabled: false }],
+      ['presence.watch', { enabled: true }], ['presence.watch', { enabled: false }],
       ['ax.watch', { pid: 702, notifications: ['focus'] }],
       ['ax.watch', { pid: 703, notifications: ['focus', 'value'] }],
       ['ax.watch', { pid: 999, notifications: ['focus'] }],
@@ -147,13 +154,20 @@ test('after a restart the watches in effect are asked for again before the helpe
     const before = s.received().length;
     await s.helper.request('apps.running');
     assert.ok(await until(10, () => s.launches() === 2 && s.helper.state.kind === 'running'), s.states.join(' '));
-    // The fake helper logs what it reads a little after the supervisor has written it.
-    await until(2, () => s.received().length >= before + 4);
+    await s.helper.request('screens.list');
     assert.deepEqual(s.received().slice(before + 1).map((r) => [r.op, r.params]), [
       ['hello', { protocol: 1, client: 'electron', client_version: 'test' }],
       ['workspace.watch', { enabled: true }],
+      ['input.actions', { enabled: true }],
       ['ax.watch', { pid: 703, notifications: ['focus', 'value'] }],
+      ['screens.list', {}],
     ]);
+    const afterReplay = actionsOn(s.helper);
+    const retry = s.received().length;
+    await watchActions(s.helper, 'live', true);
+    await workspace.ensure();
+    assert.deepEqual([afterReplay, s.received().slice(retry).map((r) => r.op), actionsOn(s.helper)],
+      [false, ['input.actions', 'workspace.watch'], true], 'both refused watches must reach the replacement helper again');
   } finally {
     await s.done();
   }

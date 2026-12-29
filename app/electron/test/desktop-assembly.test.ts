@@ -1041,22 +1041,33 @@ test('a push of cards the bubble already had does not load a reaped bubble again
   }
 });
 
-test('the menu bar and the column get one count of what waits, with a collaboration step in it, also while she is hidden', () => {
-  let live = { on: true, pending: 0 };
+test('the menu counts requests from before the first feed connection and collaboration steps even while hidden', async () => {
+  let live = { on: true, pending: 0 }, hidden = false, running = false;
   const got = new Set<(e: { event: string; id: null; data: string }) => void>(), counts: number[] = [];
-  const h = setup({ hidden: () => true, state: () => ({ live }), feed: { subscribe: (cb) => { got.add(cb); return () => got.delete(cb); } } });
+  const h = setup({ hidden: () => hidden, state: () => ({ live, showPresence: 'off' }),
+    request: async (_, path) => {
+      if (!running) throw new Error('agentd not ready');
+      return { status: 200, body: path === '/stack' ? '{"cards":[],"notes":[]}' : '{"role":{},"pending":{"waiting":1}}' };
+    },
+    feed: { subscribe: (cb) => { got.add(cb); return () => got.delete(cb); } } });
   h.desktop.onWaiting = (n) => counts.push(n);
   h.desktop.start();
+  await settle();
+  running = true;
   h.desktop.agentd(true);
+  for (const cb of got) cb({ event: 'stream', id: null, data: '{"latest_seq":1}' });
+  await settle();
+  assert.deepEqual(counts, [1], 'the first connection skipped the pending request');
+  hidden = true;
   h.desktop.open();
   h.desktop.close();
   const states = h.watch('/cmd', 'desktop.onState') as { waiting: number }[];
   for (const cb of got) cb({ event: 'presence', id: null, data: JSON.stringify({ role: {}, pending: { waiting: 2 } }) });
   live = { on: true, pending: 1 };
   h.desktop.pushState();
-  assert.deepEqual([counts, states.at(-1)!.waiting], [[2, 3], 3]);
+  assert.deepEqual([counts, states.at(-1)!.waiting], [[1, 2, 3], 3]);
   h.desktop.agentd(false);
-  assert.deepEqual(counts, [2, 3, 1]);
+  assert.deepEqual(counts, [1, 2, 3, 1]);
   h.done();
 });
 

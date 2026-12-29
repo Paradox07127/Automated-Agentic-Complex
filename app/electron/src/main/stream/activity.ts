@@ -25,8 +25,14 @@ export async function watchActions(helper: HelperPort, owner: 'live' | 'timeline
   while (watch.pending) await watch.pending;
   const enabled = watch.live || watch.timeline;
   if (enabled === watch.enabled) return { ok: true, result: { watching: enabled } };
-  watch.pending = helper.request('input.actions', { enabled });
-  const reply = await watch.pending;
+  return trackActions(helper, enabled, helper.request('input.actions', { enabled }));
+}
+
+export async function trackActions(helper: HelperPort, enabled: boolean, pending: Promise<HelperAnswer<'input.actions'>>) {
+  const watch = watches.get(helper);
+  if (!watch) return pending;
+  watch.pending = pending;
+  const reply = await pending;
   watch.enabled = reply.ok ? enabled : null;
   watch.pending = undefined;
   return reply;

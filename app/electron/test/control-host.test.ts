@@ -1146,6 +1146,15 @@ test('an act ends every look of its session and every session\'s look at that wi
 test('agentd gone: its writer and sessions end, the input watch stops, and the next agentd\'s session acts', async () => {
   const h = await setup({ helper: { 'control.input': INPUT } }), other = { session_id: 'second' };
   try {
+    const snapshot_id = await h.observe();
+    h.state.panel = true;
+    const refused = await h.ask('desktop_act', { snapshot_id, action: 'click', x: 10, y: 10 });
+    assert.deepEqual([refused.error?.code, refused.error?.dispatched], ['user_typing', false]);
+    h.host.agentd(false);
+    await settle();
+    h.host.agentd(true);
+    assert.equal(h.host.computerUse.active, false, 'a refused click left computer use active after restart');
+    h.state.panel = false;
     assert.ok((await h.ask('desktop_input', { step: CLICK })).result);
     h.host.agentd(false);
     await settle(40);
