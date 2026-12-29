@@ -12,6 +12,7 @@ from tool_gateway.registry import tool
 WAITING, OPEN = 'waiting for the user', ('waiting for the user', 'running', 'queued')
 ENDED_FOR = 86400  # seconds after its end a piece of work is still at hand
 STEP_CHARS = 120
+RESULT_CHARS, RESULT_FILES = 4000, 12
 FOLDER_CARD = {'zh-Hans': '读取这个文件夹，以后不再问：{}', 'en': 'Read this folder and don’t ask again: {}',
                'ja': 'このフォルダーの読み取りを許可し、今後は確認しない：{}'}
 HOME_CARD = {'zh-Hans': '读取你的整个个人文件夹，只用于这一次的工作：{}', 'en': 'Read your whole home folder, for this work only: {}',
@@ -79,10 +80,11 @@ class WorkTurn:
                   'files': {'type': 'array', 'items': {'type': 'string', 'minLength': 1}, 'description': 'Without engine: only files the user '
                             'asked for by name, such as "report.md". The result says when one was not found.'}},
                  ('title', 'instruction')),
-            tool('work_manage', 'Read, change or stop work you handed over. read: its state, latest step, result and files; without work_id, all of it, '
-                 'older work too. send: pass on what the user just said about it, whether it is running, waits for their answer or has ended: '
+            tool('work_manage', 'Read, change or stop work you handed over. read: summaries of all work, older work too; with work_id, '
+                 'one with its result and files. result_truncated and files_omitted tell you when you only see part of them. '
+                 'send: pass on what the user just said about it, whether it is running, waits for their answer or has ended: '
                  'it takes that in and goes on ("make the title blue", "carry on"). stop: end it, only when the user asks for that. '
-                 'Without work_id it takes the only piece it can mean, else it changes nothing and returns the candidates: ask the user which one. '
+                 'For send or stop without work_id it takes the only piece it can mean, else it changes nothing and returns the candidates: ask the user which one. '
                  'Work that waits for the user to approve something goes on only when they press its card: told "approve it", say where the card is. '
                  'already_answered: they answered on its card, and it goes on by itself after your reply, with that and what they say here. '
                  'scope_revoked: the user took its folder back, so it goes on only as new work, for which work_start asks them.',
@@ -238,5 +240,9 @@ class WorkTurn:
             detail.update(folder=None if hidden else work['cwd'], mode=job['payload']['mode'])
             reply = None if session is None else server.sessions.last_text(session.session_id) if work['state'] in OPEN else reply
         if job and job['run_id'] in (job['payload'] or {}).get('unsaid', ()): reply = None  # it may repeat words since taken back
+        if reply:
+            detail['result'] = reply[:RESULT_CHARS]
+            if len(reply) > RESULT_CHARS: detail['result_truncated'] = True
+        if len(files) > RESULT_FILES: detail['files_omitted'] = len(files) - RESULT_FILES
         return {**self._public(work), **{key: value for key, value in detail.items() if value},
-                **({'result': reply[:4000]} if reply else {}), 'files': [file['absolute_path'] for file in files[:12]]}
+                'files': [file['absolute_path'] for file in files[:RESULT_FILES]]}

@@ -299,6 +299,20 @@ class WorkToolTests(unittest.TestCase):
         result = self.ended(ident)['result']
         self.assertLess(result.index('标题改成蓝色'), result.index('再短一点'))
 
+    def test_read_marks_only_the_parts_of_a_work_result_it_left_out(self):
+        files = [{'absolute_path': f'report-{i}.txt'} for i in range(15)]
+        for size, count in ((4000, 12), (4001, 12), (4000, 13), (4001, 15)):
+            with self.subTest(size=size, count=count):
+                self.script = lambda *_: iter([{'type': 'result', 'success': True, 'text': 'a' * size}])
+                ident = self.start()['work_id']
+                self.ended(ident)
+                with patch.object(self.controller.workspace, 'written', return_value={'run': files[:count]}):
+                    result = self.manage('read', work_id=ident)
+                self.assertEqual(result['result'], 'a' * 4000)
+                self.assertEqual(result['files'], [file['absolute_path'] for file in files[:12]])
+                self.assertIs(result.get('result_truncated'), True if size > 4000 else None)
+                self.assertEqual(result.get('files_omitted'), count - 12 if count > 12 else None)
+
     def test_work_is_done_and_says_which_file_the_user_asked_for_by_name_was_not_found(self):
         written = []
         def script(session, prompt, options):
