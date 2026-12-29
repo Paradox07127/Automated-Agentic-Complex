@@ -174,6 +174,18 @@ python -I app\helpers\windows\tests\replay.py
 
 手动运行外壳时，config.json 必须有 `agentd_dir`、`python` 和 `agentd_port`；要显示角色画面，还要写 `avatar_app`（渲染器所在目录）和 `avatar_executable`（`efw.exe`）；不写 `support_dir`、`agentd_state_dir` 时用 config.json 所在的目录和其中的 `agentd/`；要接着用已装 app 的数据，把这两个字段写成它的目录。Windows 外壳和 macOS 的其他差异见 [Electron 外壳 · Windows 差异](architecture/shell.md#windows-差异)。
 
+## 示例：接收设备通知
+
+在桌面端用 Python 3.12 运行 [device_events.py](examples/device_events.py)，默认只预览。标准输入每行一个 JSON 对象，例如：
+
+```json
+{"id":1,"event":"attention"}
+```
+
+要实际通知，打开[外部智能体接入](manual/tasks/external-agents.md)，用 `--launcher` 指定它提供的本机命令的绝对路径。只有 `attention`、`done`、`failed` 对应的三条固定消息会交给 `character-notify`。每条输入流只接一个可信来源，传输和身份验证由来源端处理，不要共享应用凭据。
+
+每个事件使用不同的正整数 ID（小于 2³¹）。进程退出前，对最近 128 次预览、已接收和结果不明的事件去重。同一 ID 换了事件类型会报冲突。`disabled` 和 `unavailable` 可以重试，`unknown` 要先核实再重发。`accepted` 只说明应用选了卡片或语音，不足以确认已显示、已播放、用户已读或任务成功。其他渠道照常投递。
+
 ## 门禁
 
 用 `python3 -I tools/qa/gate.py --profile public` 运行公开 CI 的检查，无需私有素材和 GPU。改动 agentd、Electron 或网页交互时，再按上文验证相应功能。
