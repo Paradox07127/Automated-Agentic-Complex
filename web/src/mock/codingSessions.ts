@@ -58,7 +58,8 @@ const DETAILS: Record<string, Partial<Omit<CodingSessionResponse, 'session'>>> =
       left: ['启动测试服务器后重跑 upload.e2e.ts', '更新上传说明里的截图'],
       ended_at: atS(14, 25), end: 'done',
     }),
-    steps: [step(atS(14, 18), 'tool', 'npm test -- upload'), step(atS(14, 19), 'result', '24 passed'), step(atS(14, 25), 'agent', '重试加好了。')],
+    steps: [step(atS(14, 18), 'tool', 'npm test -- upload'), step(atS(14, 19), 'result', '** 24 passed **\n\n  tests/upload.test.ts  1.2s'),
+      step(atS(14, 25), 'agent', '**重试加好了**，间隔 1、2、4 秒：\n\n| 情况 | 处理 |\n|---|---|\n| 网络恢复 | 立即重试 |\n| 三次都失败 | 提示，文件留在列表里 |\n\n`upload.e2e.ts` 里有一条用例没过，是测试服务器没有启动。')],
     earlier: 48213,
   },
   [S_BROKE]: {

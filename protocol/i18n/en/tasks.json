@@ -387,11 +387,11 @@
     "left_other": "{{count}} Items Left",
     "steps": "What Happened",
     "earlier": "Earlier",
-    "step": {
-      "user": "You: {{text}}",
-      "agent": "{{agent}}: {{text}}",
-      "tool": "Tool: {{text}}",
-      "result": "Result: {{text}}"
+    "asked": "You: {{text}}",
+    "who": {
+      "user": "You",
+      "tool": "Tool",
+      "result": "Result"
     },
     "jump": "Go to Terminal",
     "remind": "Tell Me When Done",

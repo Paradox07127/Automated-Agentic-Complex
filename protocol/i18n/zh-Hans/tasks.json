@@ -382,11 +382,11 @@
     "left_other": "还剩 {{count}} 项",
     "steps": "经过",
     "earlier": "更早",
-    "step": {
-      "user": "你：{{text}}",
-      "agent": "{{agent}}：{{text}}",
-      "tool": "工具：{{text}}",
-      "result": "结果：{{text}}"
+    "asked": "你：{{text}}",
+    "who": {
+      "user": "你",
+      "tool": "工具",
+      "result": "结果"
     },
     "jump": "前往终端",
     "remind": "做完叫我",

@@ -21,3 +21,34 @@
   min-width: 0;
   overflow-wrap: anywhere;
 }
+
+/* Each step under its time and who it comes from. */
+.steps {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: var(--ef-sp-12);
+  font: var(--ef-t-text);
+}
+
+.step {
+  display: grid;
+  grid-column: 1 / -1;
+  grid-template-columns: subgrid;
+  row-gap: var(--ef-sp-4);
+}
+
+.at,
+.who {
+  color: var(--ef-text-2);
+}
+
+.step > :last-child {
+  grid-column: 2;
+  min-width: 0;
+}
+
+.words {
+  margin: 0;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}

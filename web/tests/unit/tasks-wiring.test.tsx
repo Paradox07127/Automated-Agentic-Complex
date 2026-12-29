@@ -632,12 +632,18 @@ describe('the user’s own coding sessions, with only 智能体会话 on', () =>
     ]);
   });
 
-  it('更早 puts what came before above, read from where the last part began', async () => {
+  it('the log formats only what the agent said, and 更早 puts what came before above, read from where the last part began', async () => {
     const { calls } = installBridge();
     mountTasksPage(`&tab=sessions&sel=${S_D0C2}`);
     fireEvent.click(await screen.findByRole('button', { name: /^经过/ }));
+    const steps = within(await screen.findByRole('list', { name: '经过' }));
+    expect(steps.getByText('重试加好了', { selector: 'strong' })).toBeTruthy();
+    expect(steps.getAllByRole('columnheader').map((c) => c.textContent)).toEqual(['情况', '处理']);
+    expect(steps.getByText(/\*\* 24 passed \*\*/, { selector: 'pre' })).toBeTruthy();
     fireEvent.click(await screen.findByRole('button', { name: '更早' }));
-    expect(await screen.findByText(/src\/upload\/queue\.ts.*npm test -- upload/, { selector: 'pre' })).toBeTruthy();
+    await waitFor(() => expect(steps.getAllByRole('listitem').map((s) => s.textContent)).toEqual(expect.arrayContaining([
+      expect.stringMatching(/工具src\/upload\/queue\.ts$/), expect.stringMatching(/工具npm test -- upload$/),
+    ])));
     expect(calls.map((c) => c.path)).toContain(`/coding-sessions/${S_D0C2}?before=48213`);
     expect(screen.queryByRole('button', { name: '更早' })).toBeNull();
   });

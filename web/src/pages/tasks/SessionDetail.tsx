@@ -1,5 +1,5 @@
 // One of the user's own coding sessions: what waits for the user, what this turn did, then its log; and its keys in the foot.
-import { useState } from 'react';
+import { memo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { CodingSessionResponse } from '../../bridge/agentd-routes.generated';
 import { MessageText } from '../../features/message';
@@ -57,7 +57,7 @@ function Turn({ turn }: { turn: NonNullable<CodingSessionResponse['turn']> }) {
           <SecHead title={t('coding.turn')} />
           {asked && (
             <blockquote className={own.asked} title={asked}>
-              {t('coding.step.user', { text: asked })}
+              {t('coding.asked', { text: asked })}
             </blockquote>
           )}
           {said && (
@@ -82,6 +82,24 @@ function Turn({ turn }: { turn: NonNullable<CodingSessionResponse['turn']> }) {
     </>
   );
 }
+
+/** What the agent said is Markdown; the user's words, commands and output keep every character. */
+const Steps = memo(function Steps({ steps, agent }: { steps: CodingSessionResponse['steps']; agent: string }) {
+  const { t } = useTranslation('tasks');
+  return (
+    <div className={own.steps} role="list" aria-label={t('coding.steps')}>
+      {steps.map(({ at, role, text }, i) => (
+        <div key={i} className={own.step} role="listitem">
+          <span className={`num ${own.at}`}>{formatClock(at * 1000)}</span>
+          <span className={own.who}>{role === 'agent' ? agent : t(`coding.who.${role}`)}</span>
+          {role === 'agent' && <MessageText text={text} />}
+          {role === 'user' && <p className={own.words}>{text}</p>}
+          {(role === 'tool' || role === 'result') && <pre className={styles.logs} data-whole="">{text}</pre>}
+        </div>
+      ))}
+    </div>
+  );
+});
 
 export function SessionDetail({ s, desk, onJump, onOpenTurn }: { s: CodingSession; desk: TaskDesk; onJump: () => void; onOpenTurn?: ((trace: string) => void) | undefined }) {
   const { t } = useTranslation(['tasks', 'common']);
@@ -140,9 +158,7 @@ export function SessionDetail({ s, desk, onJump, onOpenTurn }: { s: CodingSessio
                         {t('coding.earlier')}
                       </Btn>
                     )}
-                    <pre className={styles.logs} data-whole="">
-                      {steps.map((x) => `${formatClock(x.at * 1000)}  ${t(`coding.step.${x.role}`, { agent: look.agent, text: x.text })}`).join('\n')}
-                    </pre>
+                    <Steps steps={steps} agent={look.agent} />
                   </Fold>
                 )}
               </div>

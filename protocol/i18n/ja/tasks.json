@@ -382,11 +382,11 @@
     "left_other": "残り {{count}} 件",
     "steps": "経過",
     "earlier": "以前の内容",
-    "step": {
-      "user": "あなた：{{text}}",
-      "agent": "{{agent}}：{{text}}",
-      "tool": "ツール：{{text}}",
-      "result": "結果：{{text}}"
+    "asked": "あなた：{{text}}",
+    "who": {
+      "user": "あなた",
+      "tool": "ツール",
+      "result": "結果"
     },
     "jump": "ターミナルへ移動",
     "remind": "終わったら知らせる",
