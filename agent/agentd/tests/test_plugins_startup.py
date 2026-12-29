@@ -36,7 +36,6 @@ def probe():
     from daemon.main import AgentdServer, main
     from daemon.split_store import move_out
     from infra import paths, plugins
-    from motion.performer import Performer
     from observation import summary
     from personal.memory import Memory
     from personal.timed import merge
@@ -233,7 +232,6 @@ def probe():
     with patch.object(AgentdServer, "server_bind", bind), patch.object(AgentdServer, "server_activate"), \
             patch.object(AgentdServer, "serve_forever", serve), patch.object(AgentdServer, "shutdown"), \
             patch.object(DiscoveryService, "_local_candidates", candidates), \
-            patch.object(Performer, "prewarm"), \
             patch.object(BreezeModels, "resume", lambda models: resumed.append("voice model")), \
             patch.object(SemanticService, "run", run):
         main()

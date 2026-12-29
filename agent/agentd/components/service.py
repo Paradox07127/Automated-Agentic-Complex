@@ -43,6 +43,13 @@ class InstalledService(Supervisor):
         finally:
             self.stream(-1)
 
+    def rest(self):
+        """Stops it, unless it is in use, until it is next used."""
+        with self._cond:
+            if self._thread is not None and not self._streams:
+                self._wanted = False
+                self._set(state=STOPPED, reason=None, url=None, token=None)
+
     def held(self):
         return not plugins.on(self.PLUGIN)
 

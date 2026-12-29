@@ -79,7 +79,7 @@ This works as soon as the motion generation component is installed, or your own 
 | --- | --- | --- |
 | [Live Motion Generation in Chat](app:features/motionBackend) | While chatting, when none of her existing motions fits, she makes one on the spot | On |
 
-A motion in chat must be ready within 4 seconds. If it isn't, she uses one of her existing motions, so you never wait. If the same description was made before, the finished one is used.
+A motion in chat must be ready within 4 seconds. If it isn't, she uses one of her existing motions, so you never wait. The model loads when you talk with her, and after 5 minutes without use its memory is given back; the first motion after that is more likely to come too late. If the same description was made before, the finished one is used.
 
 While she is idle, she sometimes does one of the motions in your favorites.
 

@@ -3,7 +3,6 @@ import logging
 import math
 import threading
 
-from character.binding import effective
 from character.interactions import preset
 from character_agent.services.settings import CHOICES
 from daemon.error_record import exception_detail
@@ -229,10 +228,11 @@ class SwitchesMixin:
         if self.motion is not None:
             before = self.motion.settings.backend, self.motion.settings.model
             self.motion.settings.follow(settings)
-            if self.motion.settings.model != before[1] and self.motion.installed is not None:
-                self.motion.renew()
-            if (self.motion.settings.backend, self.motion.settings.model) != before and self.character is not None:
-                self.motion.prewarm(effective(self)["motion"]["driver"])
+            if self.motion.installed is not None:
+                if self.motion.settings.model != before[1]:
+                    self.motion.renew()
+                elif self.motion.settings.backend != before[0] == "generated":
+                    self.motion.installed.rest()
         self.ui_language = settings["ui_language"]
         if self.egress is not None:
             self.egress.set_redact(settings["redact_sensitive"])

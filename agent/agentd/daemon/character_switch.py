@@ -7,7 +7,7 @@ import threading
 
 from brain import persona
 from daemon.error_record import exception_detail
-from character.binding import effective, motion_service_available, temper
+from character.binding import temper
 from character_library import ID, read_json
 from motion.chooser import MotionChooser, SEEDS
 from motion.edits import motion_graph
@@ -179,8 +179,6 @@ class CharacterSwitchMixin:
             self.spatial.reload_motion(self.motion_chooser(cid, package))
             self._motion_key = key
             self.registry.feed_again()
-        if motion_service_available(self):
-            self.motion.prewarm(effective(self, cid)["motion"]["driver"])
 
     def _swap_held(self, cid, mouth):
         package = self.characters.body(cid)
@@ -206,9 +204,7 @@ class CharacterSwitchMixin:
                  ("retiring foreground", self.retire_foreground),
                  ("character agent switch", lambda: self.character_agent.restart_lines()),
                  ("motion chooser", lambda: self._use_motion(key, chooser, reactions)),
-                 ("feed replay", self.registry.feed_again),
-                 ("motion prewarm", lambda: motion_service_available(self)
-                  and self.motion.prewarm(effective(self, cid)["motion"]["driver"])))
+                 ("feed replay", self.registry.feed_again))
         for name, step in steps:
             try:
                 step()
@@ -252,8 +248,8 @@ class CharacterSwitchMixin:
         if hiding or showing:
             self._hides = self._spans(self._hides, math.inf if hiding else None)
         self.avatar = {"visible": visible, "reason": reason, "since": since}
-        if self.motion is not None and self.motion.show(visible and self.character is not None) and motion_service_available(self):
-            self.motion.prewarm(effective(self)["motion"]["driver"])
+        if self.motion is not None:
+            self.motion.show(visible and self.character is not None)
         self.avatar_reported.set()
         self.user_now.set_overrides(hidden=not visible)
         self.spatial.wake()

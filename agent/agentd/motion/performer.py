@@ -146,15 +146,16 @@ class Performer:
             self.client.forget(self._service_url)
 
     def show(self, visible):
-        """True the first time she is shown and when she returns."""
         with self._lock:
             if self._shown == visible:
-                return False
+                return
             self._shown = visible
-            if not visible:
-                self._ended = Ended(self._ended.off, self._ended.hidden + 1)
-                self._stop_automatic()
-            return visible
+            if visible:
+                return
+            self._ended = Ended(self._ended.off, self._ended.hidden + 1)
+            self._stop_automatic()
+        if self.installed is not None:
+            self.installed.rest()
 
     def _stop_automatic(self):
         self._pending = None
@@ -572,9 +573,10 @@ class Performer:
 
     def request(self, body):
         """Runs a checked POST /motions/generate body on the geometry thread; a newer request for the same
-        behavior_id replaces one still waiting, which is answered busy."""
+        behavior_id replaces one still waiting, which is answered busy. An installed service that does not run is not started
+        for it: it would take longer than REQUEST_BUDGET, and her walks would keep the model in memory."""
         began, ended = self.clock(), self._ended
-        if not self._active(ended):
+        if not self._active(ended) or self.installed is not None and self.installed.status().state != READY:
             return self.refuse(body, "no_service")
         try:
             draft = self.tried.begin(self.package)

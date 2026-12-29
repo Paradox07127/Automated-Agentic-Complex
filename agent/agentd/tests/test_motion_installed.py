@@ -2,14 +2,13 @@
 import json
 import os
 from pathlib import Path
-import tempfile
-import threading
-import unittest
+from types import SimpleNamespace
 from unittest import mock
 
 import support
 import component_index_fixture as catalog
 import test_components_store as packages
+import test_motion_generate as walk
 import test_motion_performer as base
 from components.index import Index
 from components.store import Store
@@ -51,19 +50,6 @@ srv.serve_forever()
 """
 
 
-class ResidencyTest(unittest.TestCase):
-    def test_twenty_minutes_without_a_prompt_releases_neither_service_nor_encoder(self):
-        root = Path(self.enterContext(tempfile.TemporaryDirectory()))
-        for model in ("ardy", *WEIGHTS):
-            with self.subTest(model=model):
-                server = Server(root, lambda: root, model=lambda: model, weights=lambda _: root)
-                command, _, _ = server._command(root)
-                with mock.patch("time.monotonic", return_value=1200):
-                    self.assertFalse(server._idle())
-                self.assertIn("--text-idle-s", command)
-                self.assertEqual(float(command[command.index("--text-idle-s") + 1]), 0)
-
-
 class InstalledMotionTest(base.MotionCase):
     def setUp(self):
         super().setUp()
@@ -100,6 +86,29 @@ class InstalledMotionTest(base.MotionCase):
         self.assertEqual(self.provider.parameters(COMPONENT)["steps"]["max"], 10)
         self.assertTrue(ask(10))  # two parts, which only the health read before the stop allows
         self.assertNotIn(self.installed.status().token, (None, first.token))
+
+    def test_its_model_is_in_memory_only_from_a_chat_turn_until_five_idle_minutes_or_until_she_hides(self):
+        self.install()
+        motion = self.server.motion = Performer(self.settings, self.server.registry.publish_event, lambda: base.fixture_package(self.state / "pkg"),
+                                                self.state / "cache", offer=lambda spec: (True, None), client=self.provider,
+                                                retarget=base.FakeRetarget, installed=self.installed, service_url=COMPONENT)
+        running = lambda: self.installed.status().server_pid is not None  # noqa: E731
+        ready = lambda: self.installed.status().state == "ready" and not self.installed._streams  # noqa: E731
+        self.server.desk, self.server.character = SimpleNamespace(visible=lambda on: None), "birch"
+        self.server.set_avatar(True, "user")
+        motion.request(walk.request())  # a walk of her own plays the game's clip instead
+        support.until(self, lambda: any(e.get("event") == "motion" and e["reason"] == "no_service" for e in self.server.registry.intents))
+        self.assertFalse(running())
+        motion.prewarm("generated")
+        support.until(self, ready)
+        self.assertEqual(self.installed.idle_s(), 300)
+        self.installed.IDLE_S = 0.1
+        support.until(self, lambda: not running())
+        del self.installed.IDLE_S
+        motion.prewarm("generated")
+        support.until(self, ready)
+        self.server.set_avatar(False, "user")
+        support.until(self, lambda: not running())
 
     def test_an_update_ends_the_service_that_runs_from_the_old_files_and_the_next_request_runs_the_new_ones(self):
         self.install()

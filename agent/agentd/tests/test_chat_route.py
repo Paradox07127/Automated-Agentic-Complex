@@ -1,10 +1,12 @@
 """Topic quotes."""
 import threading
+from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
 
 from support import HANG, until
 from daemon.line import Line, Message
+from infra import plugins
 import test_character_agent_semantic as fixture
 from test_character_agent_runtime import FakeSession, chat
 from support import fetch
@@ -49,6 +51,15 @@ class ChatRouteTests(unittest.TestCase):
         self.assertEqual((status, s.muted), (202, False))
         self.wait_settled()
         self.assertTrue(self.sessions[-1].calls[-1]['prompt'].endswith('mute'))
+
+    def test_a_turn_has_the_motion_model_load_while_she_thinks(self):
+        s, loading = self.server, []
+        s.motion = SimpleNamespace(settings=SimpleNamespace(backend='generated'), service_url='http://127.0.0.1:1', installed=None,
+                                   prewarm=lambda driver: loading.append((driver, len(self.sessions))))
+        with patch.dict(plugins.resolved, motion_generation=True):
+            self.assertEqual(s.say(Message('hello'))[0], 202)
+            self.wait_settled()
+        self.assertEqual(loading, [('generated', 0)])
 
     def test_a_side_reply_can_be_shown_immediately_during_a_pause(self):
         s = self.server

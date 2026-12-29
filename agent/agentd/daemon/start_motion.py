@@ -2,7 +2,6 @@ import shutil
 import threading
 from urllib.parse import urlsplit
 
-from character.binding import effective
 from components.store import Store as ComponentStore
 from infra import paths, plugins
 from infra.platform import MODEL_MEMORY, port_program
@@ -117,8 +116,6 @@ def start(server, args, motion_settings, mocap_settings):
         server.motion.serve(None if not on else args.motion_url if installed is None else MOTION)
         if installed is not None:
             installed.recheck()
-        if on and server.character is not None:
-            server.motion.prewarm(effective(server)["motion"]["driver"])
     server.on_switch["motion_generation"] = generate
     server.component_store = ComponentStore(
         args.component_store or paths.local_support_dir(state_dir) / "components",
