@@ -1,4 +1,4 @@
-import { DESKTOP_ACTIONS, PRESS_PHASES, type DesktopActionName, type PressPhase } from '../../../../protocol/ui-bridge/desktop.mts';
+import { DESKTOP_ACTIONS, FRAMINGS, PRESS_PHASES, type DesktopActionName, type DesktopFraming, type PressPhase } from '../../../../protocol/ui-bridge/desktop.mts';
 import { BridgeFailure, type Handler } from './bridge.ts';
 import type { ActionPlayed } from './c3.ts';
 import type { C2a } from './c3.generated.ts';
@@ -18,7 +18,7 @@ export interface DesktopActionPorts {
   resetBoxes(): void;
   gift?(): Promise<void>;
   freeRoam?(): Promise<void>;
-  framing?(): Promise<void>;
+  framing?(to: DesktopFraming): Promise<void>;
   adjustCamera?(): void;
   openStack(): void;
   openUnread(): void;
@@ -76,7 +76,10 @@ export function desktopAction<P>(ports: DesktopActionPorts): Handler<P> {
       case 'show': ports.setHidden(false); break;
       case 'gift': await given(ports.gift)(); break;
       case 'freeRoam': await given(ports.freeRoam)(); break;
-      case 'framing': await given(ports.framing)(); break;
+      case 'framing':
+        if (!oneOf(FRAMINGS, id)) throw new BridgeFailure('invalid_args', FRAMINGS.join(' | '));
+        await given(ports.framing)(id);
+        break;
       case 'adjustCamera': given(ports.adjustCamera)(); break;
       case 'openStack': ports.openStack(); break;
       case 'openUnread': ports.openUnread(); break;

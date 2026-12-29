@@ -29,7 +29,7 @@ Open [Settings › Desktop › Movement Mode](app:settings/desktop/beh.stay):
 | Free Roam (default) | Walks around by herself, keeping away from where you are typing and from pop-ups |
 | Stay in Place | Stays only where you put her, and does not move out of the way |
 
-When you right-click her, **Free Roam** under **Display** is the same switch. While you type, she does not walk across the window you type in.
+When you right-click her, **Free Roam** under **Camera & Spot** is the same switch. While you type, she does not walk across the window you type in.
 
 ## Walking sounds
 
@@ -41,7 +41,7 @@ The quick way: hold ⌘ (Alt on Windows) and scroll on her. Her size is saved wh
 
 To set an exact value:
 
-1. Right-click her, choose **Display**, then **Adjust Full Body**.
+1. Right-click her, choose **Camera & Spot**, then **Adjust Full Body**.
 2. Drag **Operator Size**, from 50% to 200%. Here you can also set **Ground Height**: raise it and she stands a bit further above the bottom edge of the screen; lower it and her legs go below the edge. Even at the lowest setting her upper body stays visible.
 3. Click **Finish**, or press Return. Press Esc or click **Cancel** and her size, height and camera go back to how they were before you opened the panel.
 
@@ -49,10 +49,10 @@ You can also change both in [Settings › Graphics](app:settings/render/look-sca
 
 ## Show only her upper body
 
-Right-click her and choose **To Upper Body**, or choose it in [Framing](app:settings/desktop/beh.framing). She is fixed to the bottom edge of the screen, as if on a video call with you:
+Right-click her and choose **Framing › Upper Body**, or choose it in [Framing](app:settings/desktop/beh.framing). She is fixed to the bottom edge of the screen, as if on a video call with you:
 
 - You can only drag her left and right. She does not walk and does not sit on windows.
-- Set her size, height and angle in **Display › Adjust Upper Body**. Turn on **Cover the Dock** (on Windows, **Cover the Taskbar**) so she can reach the very bottom edge of the screen. For what each slider does, see [Full body, upper body and photos](../look/camera.en.md).
+- Set her size, height and angle in **Camera & Spot › Adjust Upper Body**. Turn on **Cover the Dock** (on Windows, **Cover the Taskbar**) so she can reach the very bottom edge of the screen. For what each slider does, see [Full body, upper body and photos](../look/camera.en.md).
 
 ## Adjust her without a panel
 
@@ -67,7 +67,7 @@ Put the pointer on her. Each change is saved when you let go:
 
 With only her upper body on screen, size and height change its own **Scale** and **Bottom Gap**. While she dances full screen, these move [the dance's camera](../character/mmd.en.md) instead.
 
-To put the camera back, right-click her and choose **Reset Camera** in **Display › Adjust Full Body**, or **Adjust Upper Body** in upper-body view.
+To put the camera back, right-click her and choose **Reset Camera** in **Camera & Spot › Adjust Full Body**, or **Adjust Upper Body** in upper-body view.
 
 ## Common questions
 

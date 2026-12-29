@@ -4,6 +4,7 @@ import { WHEEL_BOX } from '../../../../protocol/ui-bridge/desktop.mts';
 import { clamp } from '../../../../protocol/ui-bridge/values.mts';
 import { gameClips } from '../../design/gameClips.generated';
 import { useGameClip } from '../fx/useGameClip';
+import { CharacterArt } from '../CharacterArt';
 import { Icon, type IconName } from '../Icon';
 import styles from './GameWheel.module.css';
 
@@ -12,6 +13,8 @@ export interface GameWheelItem {
   id: string;
   label: string;
   icon: IconName;
+  /** A character's slot: her head picture in the icon's place, her initial while null. */
+  head?: string | null;
   desc?: string;
   count?: number;
   off?: string;
@@ -19,9 +22,9 @@ export interface GameWheelItem {
   deeper?: boolean;
 }
 
-/** 中心空闲时的三行 */
+/** 中心空闲时的几行；`en` 是上面的小字 */
 interface GameWheelCenter {
-  en: string;
+  en?: string;
   name: string;
   desc: string;
 }
@@ -43,16 +46,16 @@ export interface GameWheelProps {
   onClose: () => void;
 }
 
-/** Radii of the desktop ring: the shade fades out at 261, the slots' centres, the cancel circle and its red ring. */
-const R = { shade: 261, icon: 178, cancel: 30, cancelRing: 60 } as const;
+/** Radii of the desktop ring: the shade fades out at 200, the slots' centres, the cancel circle and its red ring. */
+const R = { shade: 200, icon: 142, cancel: 30, cancelRing: 46 } as const;
 /** Shade alpha by radius share: 0.7 out past the names so white names read over a light desktop, gone at the edge. */
-const SHADE: ReadonlyArray<readonly [number, number]> = [[0, 0.7], [0.8, 0.7], [0.92, 0.35], [1, 0]];
+const SHADE: ReadonlyArray<readonly [number, number]> = [[0, 0.7], [0.88, 0.7], [0.95, 0.35], [1, 0]];
 /** How far the wheel reaches from its centre: half a slot past the slots' circle. */
-const EXTENT = R.icon + 48;
+const EXTENT = R.icon + 46;
 /** The outgoing level's slots stay this long while they turn out (GameWheel.module.css `gw-out`). */
 const SWAP_MS = 200;
 /** Room under the wheel for the key help line. */
-const HELP = 32;
+const HELP = 8;
 /** A press held longer than this, then released, picks; a shorter one leaves the wheel open. */
 const TAP_MS = 250;
 /** After the centre was moved off the pointer, the pointer must move this far before it selects. */
@@ -306,9 +309,11 @@ export function GameWheel({ items, center, origin, press, label, level, onRun, o
           {items.slice(0, n).map((it, i) => (it ? <WheelSlot key={i} item={it} index={i} sel={sel === i} /> : null))}
         </div>
         <div className={styles.center} aria-live="polite" data-g="center">
-          <div className={styles.en} aria-hidden="true">
-            {sel === 'cancel' ? (onBack ? 'BACK' : 'CANCEL') : cur ? `0${(sel as number) + 1}` : center.en}
-          </div>
+          {(sel !== null || center.en) && (
+            <div className={styles.en} aria-hidden="true">
+              {sel === 'cancel' ? (onBack ? 'BACK' : 'CANCEL') : cur ? `0${(sel as number) + 1}` : center.en}
+            </div>
+          )}
           <div className={styles.title}>{sel === 'cancel' ? (onBack ? t('common:actions.back') : t('common:actions.cancel')) : cur ? cur.label : center.name}</div>
           <div className={styles.rule} aria-hidden="true" />
           <div className={styles.desc} data-bad={cur?.off ? '' : undefined}>
@@ -360,7 +365,7 @@ function WheelSlot({ item: it, index: i, sel, gone }: { item: GameWheelItem; ind
       } as CSSProperties}
     >
       <span className={styles.icon} aria-hidden="true">
-        <Icon name={it.icon} size={32} />
+        {it.head === undefined ? <Icon name={it.icon} size={28} /> : <CharacterArt src={it.head ?? undefined} name={it.label} kind="head" shape="round" w={28} h={28} />}
       </span>
       <span className={styles.name} aria-hidden="true">
         {it.label}

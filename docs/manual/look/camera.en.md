@@ -11,12 +11,13 @@ Choose whether she shows her full body or only her upper body, turn the camera t
 
 ## Full body or upper body
 
-Right-click her and choose **To Upper Body** or **To Full Body** on the right of the wheel, or press **3** while the wheel is open. You can also choose a view in [Framing](app:settings/desktop/beh.framing).
+Right-click her and choose **Framing** on the right of the wheel, then Full Body, Upper Body or 3D Window. You can also choose full or upper body in [Framing](app:settings/desktop/beh.framing).
 
 | Option | What she does |
 | --- | --- |
 | Full Body (default) | Stands on the desktop, walks around and sits on windows |
 | Upper Body | Fixed to the bottom edge of the screen, as if on a video call with you. She does not walk around or get out of the way, and can only be dragged left and right |
+| 3D Window | Her upper body stands in a framed window that turns with the pointer and when dragged, with a background that has depth |
 
 Full body and upper body each keep their own camera, so switching back and forth loses nothing.
 
@@ -24,7 +25,7 @@ Full body and upper body each keep their own camera, so switching back and forth
 
 The most direct way, where you see the result as you go:
 
-1. Right-click her, choose **Display**, then **Adjust Full Body**. With upper body, it is called **Adjust Upper Body**.
+1. Right-click her, choose **Camera & Spot**, then **Adjust Full Body**. With upper body, it is called **Adjust Upper Body**.
 2. Drag on her to turn, and scroll to zoom in and out. You can also drag the small square and the sliders in the panel, or type numbers.
 3. Click **Finish**, or press Return. Press Esc or click **Cancel** to go back to how things were before you opened the panel.
 
@@ -92,7 +93,7 @@ Both Settings and the **Adjust Upper Body** panel have a **Camera Distance** sli
 
 ## Take a photo
 
-1. Right-click her, choose **Display**, then **Take Photo**.
+1. Right-click her, choose **Camera & Spot**, then **Take Photo**.
 2. When she is posed, click **Take Photo** at her feet.
 3. When **Saved** appears, you are done. You can click **Copy** and paste it straight into the chat, or open the folder it is in.
 

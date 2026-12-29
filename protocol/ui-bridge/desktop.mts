@@ -15,7 +15,7 @@ export const DESKTOP_ACTIONS = [
   'stopPlay',
   /** Her wheel's 姿态: holds the pose row `arg`; none is 自动. */
   'pose',
-  /** 半身 / 全身: flips config.json `framing`. */
+  /** 展示方式: shows her as the FRAMINGS member `arg`. */
   'framing',
   /** 调整全身 / 调整半身: her camera, and her size and height. */
   'adjustCamera',
@@ -26,6 +26,10 @@ export const DESKTOP_ACTIONS = [
   'collaborate',
 ] as const;
 export type DesktopActionName = typeof DESKTOP_ACTIONS[number];
+
+/** How she is shown: `window` is the upper body in 立体窗口. */
+export const FRAMINGS = ['full', 'bust', 'window'] as const;
+export type DesktopFraming = typeof FRAMINGS[number];
 
 /** What a microphone button tells the shell, which decides when the take ends: `down` its press, `up` its release, `end` a
  *  press cut off, or its page going on without it. */
@@ -69,7 +73,7 @@ export const MOOD_PANEL = { width: 100, height: 80 };
 export const CONSOLE_LIFT = 12;
 
 /** The wheel's page is a square of this many CSS px. */
-export const WHEEL_BOX = 520;
+export const WHEEL_BOX = 400;
 
 export type DockReason = 'hidden' | 'fullscreen' | 'offscreen' | 'stale' | 'noroom';
 /** Where a panel stands to her; `split`, the dock's only: its frame spans her, a column of buttons at each end. */

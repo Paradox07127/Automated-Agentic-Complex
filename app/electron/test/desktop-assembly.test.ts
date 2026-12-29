@@ -699,6 +699,18 @@ test('The wheel a held right press opened gets its moves and release in its page
   h.done();
 });
 
+test('the wheel switches her only while it is open', () => {
+  const h = setup();
+  h.desktop.start();
+  h.desktop.openWheel({ x: 700, y: 500 });
+  h.call('/cmd', 'character.switchTo', ['birch']);
+  assert.equal(h.calls.at(-1), 'switch birch');
+  h.call('/cmd', 'window.close', []);
+  assert.ok(!h.desktop.wheelOpen);
+  assert.throws(() => h.call('/cmd', 'character.switchTo', ['birch']), /unavailable/);
+  h.done();
+});
+
 test('the first line that opens a cold bubble arrives when its page subscribes', () => {
   const listeners = new Set<(e: StreamEvent) => void>();
   const h = setup({ feed: { subscribe: (listener) => {

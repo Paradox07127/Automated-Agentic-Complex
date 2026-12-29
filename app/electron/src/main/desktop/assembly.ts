@@ -879,8 +879,8 @@ export class DesktopAssembly {
         return null;
       }],
     ];
-    if (kind === 'console') own.push(['character.switchTo', (args, page) => {
-      if (!this.consoleOpen || !p.presented) throw new BridgeFailure('unavailable', 'console');
+    if (kind === 'console' || kind === 'cmd') own.push(['character.switchTo', (args, page) => {
+      if (kind === 'console' ? !this.consoleOpen || !p.presented : !this.wheelOpen) throw new BridgeFailure('unavailable', kind);
       return this.o.switchTo(args, page);
     }]);
     return new Map([...this.o.baseOps, ...own]);

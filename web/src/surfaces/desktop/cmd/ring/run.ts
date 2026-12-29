@@ -4,15 +4,16 @@ import { setQuiet } from '../../../../bridge/agentd';
 import { nextMorning } from '../../../../domain';
 import { formatClock } from '../../../../../../protocol/ui-bridge/time.mts';
 import i18next from '../../../../i18n';
+import { switchCharacter } from '../../../../features/character/switchCharacter';
 import { navRoute } from '../../../../shell/nav';
 import { dealCards } from '../../cards/deal';
 import { reasonOrOff } from '../../reason';
 import type { CmdActionId, CmdItem, CmdLevel } from '../actions';
 
 /** A wheel item that runs; the others open a level or 自定义时长's card. */
-export type RunItem = Pick<CmdItem, 'label' | 'to' | 'start' | 'resume' | 'play' | 'pose' | 'minutes'> & { id: Exclude<CmdActionId, CmdLevel | 'quietCustom'> };
+export type RunItem = Pick<CmdItem, 'label' | 'to' | 'start' | 'resume' | 'play' | 'pose' | 'minutes' | 'frame' | 'who'> & { id: Exclude<CmdActionId, CmdLevel | 'quietCustom'> };
 
-type RunState = Pick<DesktopState, 'live' | 'freeRoam' | 'framing'> | null;
+type RunState = Pick<DesktopState, 'live' | 'freeRoam' | 'character'> | null;
 
 const MINUTE = 60_000;
 
@@ -35,6 +36,8 @@ export async function runCmdAction(item: RunItem, state: RunState): Promise<void
       case 'goGenerate':
       case 'goMocap':
       case 'goFeatures':
+      case 'goCharacter':
+      case 'goWindow':
         window.openMain(navRoute(item.to!));
         return;
       case 'playCards':
@@ -62,9 +65,15 @@ export async function runCmdAction(item: RunItem, state: RunState): Promise<void
       case 'roam':
         await desktop.action('freeRoam');
         return desktop.notice(t(state?.freeRoam ? 'surfaces:ring.receipt.roamOff' : 'surfaces:ring.receipt.roamOn'), true);
-      case 'framing':
-        await desktop.action('framing');
-        return desktop.notice(t(state?.framing === 'bust' ? 'surfaces:ring.receipt.fullBody' : 'surfaces:ring.receipt.bust'), true);
+      case 'frame':
+        await desktop.action('framing', item.frame);
+        return desktop.notice(t(`surfaces:ring.receipt.framing.${item.frame!}`), true);
+      case 'who': {
+        if (item.who === state?.character?.id) return;
+        const failure = await switchCharacter(item.who!);
+        if (failure) desktop.notice([t('character:name.switchFailed', { name: item.label }), failure.reason].join(' │ '));
+        return;
+      }
       case 'stop':
         await desktop.action('stopPlay');
         return desktop.notice(t('surfaces:ring.receipt.stopped'), true);

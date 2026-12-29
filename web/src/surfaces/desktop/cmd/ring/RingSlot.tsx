@@ -3,7 +3,8 @@ import { useTranslation } from 'react-i18next';
 import { getBridge, type AvatarAction, type DesktopState, type MmdEntry } from '../../../../bridge';
 import { commandKey } from '../../../../bridge/platformText';
 import { GameWheel, type WheelPress } from '../../../../ui/game/GameWheel';
-import { actionItems, currentFraming, danceItems, giftOff, liveLabel, playItems, poseItems, quietItems, viewItems, wheelItems, type CmdItem, type CmdLevel } from '../actions';
+import { useCharacterList } from '../../hooks/useActiveCharacter';
+import { actionItems, currentFraming, danceItems, framingItems, giftOff, liveLabel, playItems, poseItems, quietItems, switchItems, viewItems, wheelItems, type CmdItem, type CmdLevel } from '../actions';
 import { QuietCustom } from './QuietCustom';
 import { runCmdAction, type RunItem } from './run';
 import { WHEEL_BOX } from '../../../../../../protocol/ui-bridge/desktop.mts';
@@ -14,7 +15,8 @@ let out: Promise<void> | null = null;
 
 /** The number and name of the slot that opened each level, for the level's centre; 姿态's number depends on what stands before it. */
 const OPENED_BY = {
-  play: ['08', 'surfaces:ring.play'], quiet: ['02', 'surfaces:ring.quiet'], view: ['05', 'surfaces:ring.view'],
+  play: ['08', 'common:nav.features'], quiet: ['02', 'surfaces:ring.quiet'], view: ['05', 'surfaces:ring.view'],
+  framing: ['03', 'settingsItems:items.framing'], switch: ['07', 'surfaces:ring.switch'],
   actions: ['01', 'common:nav.motions'], dances: ['01', 'surfaces:ring.dances'], poses: [null, 'surfaces:ring.poses'],
 } as const satisfies Record<CmdLevel, unknown>;
 
@@ -41,13 +43,14 @@ function useCommandHeld(): boolean {
 /** Her wheel, centred where she was right-clicked. A `deeper` item opens its level in place, 自定义时长 its card in the wheel's
  *  place; any other closes the panel, and its receipt goes to her bubble. Mounted anew for each open. */
 export function RingSlot({ state, at, close }: { state: DesktopState | null; at: { x: number; y: number } | undefined; close: () => void }) {
-  const { t } = useTranslation(['surfaces', 'common', 'plugins']);
+  const { t } = useTranslation(['surfaces', 'common', 'plugins', 'settingsItems', 'character']);
   const bridge = getBridge();
   const [press, setPress] = useState<WheelPress | undefined>(undefined);
   const [level, setLevel] = useState<CmdLevel | null>(null);
   const [custom, setCustom] = useState(false);
   const [busy, setBusy] = useState(out !== null);
   const keys = useCommandHeld();
+  const people = useCharacterList();
   /** A pick's answer closes only the open that sent it. */
   const open = useRef(true);
   useEffect(() => {
@@ -95,10 +98,16 @@ export function RingSlot({ state, at, close }: { state: DesktopState | null; at:
     return () => { live = false; };
   }, [bridge, who, dance]);
 
-  // 结束协作 does not wait on the pick out: the shell stops a share while its start still awaits consent.
+  // 结束协作 does not wait on the pick out: the shell stops a share while its start still awaits consent. A switch takes seconds,
+  // so the wheel closes at once and the next one takes picks meanwhile.
   const go = (item: RunItem) => {
     const stop = item.id === 'stopShare';
     if (out && !stop) return;
+    if (item.id === 'who') {
+      void runCmdAction(item, state);
+      close();
+      return;
+    }
     const done = runCmdAction(item, state).then(() => {
       if (!stop) out = null;
       if (open.current) close();
@@ -132,17 +141,18 @@ export function RingSlot({ state, at, close }: { state: DesktopState | null; at:
     const names = Array.isArray(actions) ? actions : [];
     if (level === null)
       return {
-        items: wheelItems(state, names, songs ?? [], actions === 'unread' ? t('ring.actionsUnread') : actions && giftOff(actions)),
-        center: { en: 'AGENTIC COMPLEX', name: state?.character?.name ?? t('common:nav.operator'), desc: sharing ? liveLabel(sharing) : currentFraming(state) },
+        items: wheelItems(state, names, songs ?? []),
+        center: { name: state?.character?.name ?? t('common:nav.operator'), desc: sharing ? liveLabel(sharing) : currentFraming(state) },
       };
     const levels = {
-      play: playItems, quiet: quietItems, view: viewItems, poses: poseItems,
+      play: playItems, quiet: quietItems, view: viewItems, poses: poseItems, framing: framingItems,
+      switch: () => switchItems(state, people),
       dances: () => danceItems(state, setlist ?? [], songs ?? []),
-      actions: () => actionItems(state, setlist ?? [], resume, songs ?? []),
+      actions: () => actionItems(state, setlist ?? [], resume, songs ?? [], actions === 'unread' ? t('ring.actionsUnread') : actions && giftOff(actions)),
     };
     const [en, name] = OPENED_BY[level];
-    return { items: levels[level](state), center: { en: en ?? `0${actionItems(state, [], null, []).length}`, name: t(name), desc: '' } };
-  }, [level, state, setlist, resume, songs, actions, sharing, t]);
+    return { items: levels[level](state), center: { en: en ?? `0${actionItems(state, [], null, [], null).findIndex((i) => i.id === 'poses') + 1}`, name: t(name), desc: '' } };
+  }, [level, state, setlist, resume, songs, actions, sharing, people, t]);
   return (
     <div data-theme="dark" data-keys={keys || undefined} data-region={custom ? undefined : ''} className={styles.box} style={{ width: WHEEL_BOX, height: WHEEL_BOX }}>
       {custom ? (

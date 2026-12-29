@@ -88,3 +88,13 @@ test('set to 打开快速输入, a click opens it at once and she says nothing; 
   shell.click({ kind: 'double' });
   assert.deepEqual(after(2000), ['quickInput', 'close', 'chat']);
 });
+
+test('展示方式 writes the view and 立体窗口 in one save; 全身 leaves 立体窗口 as the user set it', async () => {
+  const saves: unknown[] = [];
+  const { actions } = interactionShell({
+    request: async () => ({ status: 202, body: '{}' }), settings: () => ({}), saveSettings: async (rows) => { saves.push(rows); return {}; },
+    link: null, desktop: () => null, openChat() {}, onContextMenu() {}, onRingPointer() {}, log() {},
+  });
+  for (const framing of ['window', 'bust', 'full'] as const) await actions.framing(framing);
+  assert.deepEqual(saves, [{ 'beh.framing': 'bust', 'rnd.bustWindow': true }, { 'beh.framing': 'bust', 'rnd.bustWindow': false }, { 'beh.framing': 'full' }]);
+});

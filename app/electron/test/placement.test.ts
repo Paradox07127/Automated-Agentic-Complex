@@ -47,6 +47,16 @@ test('one malformed place drops only itself; a file that is no JSON is set aside
   }
 });
 
+test('state.json keeps who was out, newest first and each once', () => {
+  const t = tempDir();
+  try {
+    for (const id of ['aster', 'birch', 'cedar', 'aster']) saveLastCharacter(t.dir, id);
+    assert.deepEqual(readState(t.dir).recent_characters, ['aster', 'cedar', 'birch']);
+  } finally {
+    t.done();
+  }
+});
+
 /** A HostLink stand-in: records what the placement sends. */
 class FakeLink implements PlacementLink {
   capabilities = ['keep_clear'];

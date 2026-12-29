@@ -60,7 +60,7 @@ When her answer appears in the bubble next to her, chat is connected. After sett
 | What you want | How |
 | --- | --- |
 | Interact with her | Left-click her; drag her to move her |
-| Dance, card games, Do Not Disturb, photos | Right-click her to open the [Quick Wheel](../her/wheel.en.md) |
+| Dance, card games, switching Operators, Do Not Disturb, photos | Right-click her to open the [Quick Wheel](../her/wheel.en.md) |
 | Open the main window | Left-click the app's icon in the menu bar (on Windows, at the bottom right of the taskbar), then click **Open App**. For what is inside, see [The main window](main-window.en.md) |
 | Find any feature or setting | Press {key:hk_cmdk} in the main window |
 | Hide her and call her back | Press {key:hk_hide} |

@@ -1,7 +1,7 @@
 // Desktop panel types and the `desktop` ops of the bridge, re-exported by protocol.ts.
 import type { PluginId } from '../../../protocol/plugins/plugins.generated.mts';
 import type { AnnotationStyle, PageAnnotation } from '../../../protocol/ui-bridge/annotations.mts';
-import type { CollaborationState, DesktopActionName, DockReason, PanelSide, PressPhase, UnreadItem } from '../../../protocol/ui-bridge/desktop.mts';
+import type { CollaborationState, DesktopActionName, DesktopFraming, DockReason, PanelSide, PressPhase, UnreadItem } from '../../../protocol/ui-bridge/desktop.mts';
 import type { SayRequestRequest } from './agentd-routes.generated';
 import type { RuntimeSnapshot } from './runtimeSnapshot';
 import type { AnchorState, Rect, Unsubscribe } from './protocol';
@@ -90,8 +90,8 @@ export interface DesktopState {
   character: { id: string; name: string } | null;
   /** Always false in bust. */
   freeRoam: boolean;
-  /** config.json `framing`; 自由活动 is for full only. */
-  framing?: 'full' | 'bust';
+  /** 自由活动 is for full only. */
+  framing?: DesktopFraming;
   /** How many things are stuck until the user answers: the column's mark, the menu bar and its popover show this one. */
   waiting?: number;
   /** 免打扰, by hand or by 免打扰时段: she neither speaks up nor looks at the screen. */
@@ -110,6 +110,8 @@ export interface DesktopState {
   /** 气泡透明度: the bubble's and the status column's fill opacity, 0.6–1. */
   bubbleOpacity?: number;
   characters: { id: string; name: string }[];
+  /** Who was out, by id, newest first. */
+  recent?: string[];
   hotkeys: Record<string, string>;
   pips: { voice: 'on' | 'off' | 'denied' };
   /** The plug-ins agentd runs with, in the registry's order. */

@@ -8,6 +8,7 @@ import type { MockRoute } from '../../mock/types';
 import { pluginState } from '../../shell/plugins';
 import { pageAsks } from '../../ui/pageQuery';
 import { PLUGINS } from '../../../../protocol/plugins/plugins.generated.mts';
+import { FRAMINGS } from '../../../../protocol/ui-bridge/desktop.mts';
 
 const HASH_PANELS: Record<string, DesktopPanel> = { '/cmd': 'cmd', '/console': 'console', '/bubble': 'bubble', '/chip': 'chip', '/dock': 'dock', '/mood': 'mood' };
 
@@ -67,7 +68,7 @@ function fakeAnchor(panel: DesktopPanel): DesktopAnchor {
 
 /**
  * `window.onAnchor` and `desktop.*` over demo data; `mode=` picks what the cmd page opens, and the console page opens itself.
- * `plugins=` sets its plug-ins as for settings; `dock=closed` closes her hover buttons, open on the right by default.
+ * `plugins=` sets its plug-ins as for settings; `framing=` how she is shown; `dock=closed` closes her hover buttons, open on the right by default.
  */
 export function createFakeDesktop(
   query: () => URLSearchParams,
@@ -79,6 +80,7 @@ export function createFakeDesktop(
       hidden: r.visibility.hidden, gpuLoad: r.avatar.gpu_load, tts: r.tts.state,
       character: CHARACTERS.find((c) => c.id === id) ?? null,
       freeRoam: false,
+      framing: FRAMINGS.find((f) => f === query().get('framing')) ?? 'full',
       quiet: false,
       quietUntil: null,
       dock: { open: query().get('dock') !== 'closed', side: 'right', compact: false },

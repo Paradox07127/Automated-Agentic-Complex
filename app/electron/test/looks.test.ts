@@ -223,9 +223,9 @@ test('a switch sends her remembered looks and keeps the other state.json and con
     const a = await s.avatar();
     assert.deepEqual(await s.call('character.switchTo', 'birch'), { ok: true, value: { ok: true } });
     assert.deepEqual(a.sent('set_character')[0], { v: 1, type: 'set_character', req: a.sent('set_character')[0]!.req, id: 'birch', appearance: 'mod_1', hidden_layers: ['weapon'], mod_settings: { mod_1: { coat: 1 } } });
-    const { last_character: last, last_appearance: _, ...kept } = readState(s.support);
+    const { last_character: last, recent_characters: recent, last_appearance: _, ...kept } = readState(s.support);
     const { last_character: _a, last_appearance: _b, ...others } = before;
-    assert.deepEqual([last, kept, s.config().onboarding_done], ['birch', others, true]);
+    assert.deepEqual([last, recent, kept, s.config().onboarding_done], ['birch', ['birch', 'aster'], others, true]);
   } finally {
     s.done();
   }

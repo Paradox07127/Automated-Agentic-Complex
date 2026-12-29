@@ -571,7 +571,7 @@ class Harness:
 
 
     def open_session(self, first):
-        """Picks 玩法 and 协作 in the wheel the shell opens, and waits for the bar and agentd's session."""
+        """Picks 功能 and 协作 in the wheel the shell opens, and waits for the bar and agentd's session."""
         if not self.bring_fixture_front():
             raise NotRun('目标窗口没能留在前台（用户正在用别的窗口）；需要在没人用这台机器时再跑')
         if first:
@@ -591,9 +591,9 @@ class Harness:
 
         def press(number):
             page.key(number, f'Digit{number}', 48 + int(number), number)
-        play = item('玩法')
+        play = item('功能')
         if play is None:
-            raise NotRun(f'轮盘第一层没有「玩法」：{self.wheel_items(page)}')
+            raise NotRun(f'轮盘第一层没有「功能」：{self.wheel_items(page)}')
         press(play[0])
         found = wait(lambda: item('协作'), 2, 0.05)
         metrics['wheel_keys'] = found is not None
@@ -604,7 +604,7 @@ class Harness:
             found = wait(lambda: item('协作'), 2, 0.05)
             notes.append('轮盘页面没有键盘焦点，按键前用脚本 focus() 了轮盘根节点')
             if found is None:
-                raise NotRun(f'「玩法」下没有「协作」（功能没开？）：{self.wheel_items(page)}')
+                raise NotRun(f'「功能」下没有「协作」（功能没开？）：{self.wheel_items(page)}')
         number, off = found
         if off:
             raise NotRun(f'「协作」是灰的：{page.evaluate("document.querySelector(\'[data-stub=GameWheel] [data-bad]\')?.textContent")}')

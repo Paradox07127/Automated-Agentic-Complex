@@ -1,7 +1,7 @@
 import { QueryClientProvider } from '@tanstack/react-query';
 import { act as flush, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import type { MmdEntry } from '../../src/bridge';
+import type { CharacterSwitchResult, MmdEntry } from '../../src/bridge';
 import { createFakeBridge } from '../../src/bridge/fake';
 import type { DesktopCommand, DesktopState } from '../../src/bridge/protocol';
 import { createQueryClient } from '../../src/data/queryClient';
@@ -44,7 +44,7 @@ function mount(page: 'cmd' | 'bubble', state = STATE) {
 describe('her wheel', () => {
   async function wheelOn(state: Partial<DesktopState> = {}) {
     const page = mount('cmd', { ...STATE, ...state });
-    const open = () => page.command({ kind: 'open', mode: 'ring', at: { x: 260, y: 260 } });
+    const open = () => page.command({ kind: 'open', mode: 'ring', at: { x: 200, y: 200 } });
     await open();
     const wheel = () => screen.getByRole('menu', { name: '角色的轮盘' });
     const press = async (...keys: string[]) => {
@@ -53,6 +53,8 @@ describe('her wheel', () => {
     return { ...page, open, wheel, press, action: vi.spyOn(page.bridge.desktop, 'action'), request: vi.spyOn(page.bridge.agentd, 'request'), notice: vi.spyOn(page.bridge.desktop, 'notice'),
       close: vi.spyOn(page.bridge.window, 'close') };
   }
+  const labels = () => screen.getAllByRole('menuitem').map((s) => s.getAttribute('aria-label'));
+  const marked = () => screen.getAllByRole('menuitem').filter((s) => s.dataset.on).map((s) => s.getAttribute('aria-label'));
   const writes = (request: { mock: { calls: unknown[][] } }) => request.mock.calls.filter(([method]) => method !== 'GET').map(([, path, body]) => [path, body]);
   const dance = (id: string, title = id): MmdEntry => ({ id, title, durationS: 252, bgm: { name: 'a.wav', offsetS: null }, vocal: null, stage: null, lyrics: null, hasCamera: true, hasFace: true, project: null, role: null, createdAt: '', failed: {} });
 
@@ -66,22 +68,51 @@ describe('her wheel', () => {
     await waitFor(() => expect(close).toHaveBeenCalledTimes(1));
   });
 
-  it('shows the current framing and switches directly to the other one in the same slot', async () => {
+  it('展示方式 lists 全身, 半身 and 立体窗口, marks the one she has, and takes her straight to any of them', async () => {
     const { action, notice, open, press, push, wheel } = await wheelOn({ framing: 'full' });
     expect(wheel().textContent).toContain('当前为全身');
-    screen.getByRole('menuitem', { name: '3 切换到半身' });
-    await flush(async () => void fireEvent.pointerDown(window, { button: 0, clientX: 100, clientY: 0 }));
-    expect(action.mock.calls).toEqual([['framing']]);
-    expect(notice).toHaveBeenLastCalledWith('已切换为半身', true);
+    await press('3');
+    expect(labels()).toEqual(['1 全身', '2 半身', '3 立体窗口']);
+    expect(marked()).toEqual(['1 全身']);
+    await press('3');
+    expect(notice).toHaveBeenLastCalledWith('已切换为立体窗口', true);
 
     await open();
-    await push({ ...STATE, framing: 'bust' });
-    screen.getByRole('menuitem', { name: '3 切换到全身' });
-    await press('ArrowRight', 'ArrowRight', 'ArrowRight');
-    expect(wheel().textContent).toContain('当前为半身');
+    await push({ ...STATE, framing: 'window' });
+    expect(wheel().textContent).toContain('当前为立体窗口');
     await press('3');
-    expect(action.mock.calls).toEqual([['framing'], ['framing']]);
-    expect(notice).toHaveBeenLastCalledWith('已切换为全身', true);
+    expect(marked()).toEqual(['3 立体窗口']);
+    await press('2');
+    expect(notice).toHaveBeenLastCalledWith('已切换为半身', true);
+    expect(action.mock.calls).toEqual([['framing', 'window'], ['framing', 'bust']]);
+  });
+
+  it('切换角色 lists the 7 she was last, the current one first, and closes the wheel before the new one is there', async () => {
+    const characters = Array.from({ length: 9 }, (_, i) => ({ id: `c${i}`, name: `角色${i}` }));
+    const { bridge, close, notice, open, press } = await wheelOn({ characters, character: characters[4]!, recent: ['c4', 'c8', 'c2'] });
+    let answer!: (r: CharacterSwitchResult) => void;
+    const to = vi.spyOn(bridge.character, 'switchTo').mockImplementation(() => new Promise((r) => { answer = r; }));
+    await press('7');
+    expect(labels()).toEqual(['1 角色4', '2 角色8', '3 角色2', '4 角色0', '5 角色1', '6 角色3', '7 角色5', '8 打开角色页']);
+    expect(marked()).toEqual(['1 角色4']);
+    await press('2');
+    expect(to.mock.calls).toEqual([['c8']]);
+    expect(close).toHaveBeenCalledTimes(1);
+    await open();
+    screen.getByRole('menuitem', { name: '4 隐藏' });
+    await flush(async () => answer({ ok: false, stage: 'avatar', reason: 'load_failed' }));
+    expect(notice).toHaveBeenLastCalledWith(expect.stringMatching(/^未能切换至 角色8/));
+    await press('7', '1');
+    expect(to).toHaveBeenCalledTimes(1);
+  });
+
+  it('送礼物 is in 动作, with why she cannot take one', async () => {
+    const { action, press, wheel } = await wheelOn({ plugins: ['light_ai'] });
+    await press('1');
+    expect(labels()).toEqual(['1 姿态', '2 送礼物']);
+    await press('2');
+    expect(wheel().textContent).toContain('没有收礼动作');
+    expect(action).not.toHaveBeenCalled();
   });
 
   it('opens her size, height and camera from one slot in full body', async () => {
@@ -98,6 +129,15 @@ describe('her wheel', () => {
     expect(screen.getAllByRole('menuitem').map((item) => item.getAttribute('aria-label'))).toEqual(['1 调整半身', '2 重置位置', '3 拍照']);
     await press('2');
     expect(action.mock.calls).toEqual([['resetPosition'], ['resetBoxes']]);
+  });
+
+  it('镜头与位置 leads to the settings of 立体窗口 while she stands in it', async () => {
+    const { bridge, press } = await wheelOn({ framing: 'window' });
+    const opened = vi.spyOn(bridge.window, 'openMain').mockImplementation(() => {});
+    await press('5');
+    expect(labels()).toEqual(['1 调整半身', '2 重置位置', '3 拍照', '4 立体窗口设置']);
+    await press('4');
+    expect(opened).toHaveBeenCalledExactlyOnceWith(expect.stringMatching(/^\/settings\?group=render&item=rnd\.bustWindow/));
   });
 
   it('shows her again from the same slot while she is hidden', async () => {
@@ -176,12 +216,12 @@ describe('her wheel', () => {
     screen.getByRole('menuitem', { name: '1 舞蹈' });
   });
 
-  it.each([['near a screen corner', 400, 380], ['near the screen bottom', 260, 420], ['with room around it', 260, 260]])('a right click whose hand shakes keeps the wheel and picks nothing, %s', async (_, x, y) => {
+  it.each([['near a screen corner', 330, 320], ['near the screen bottom', 200, 340], ['with room around it', 200, 200]])('a right click whose hand shakes keeps the wheel and picks nothing, %s', async (_, x, y) => {
     const { action, command, close, wheel } = await wheelOn();
     await command({ kind: 'close' });
     await command({ kind: 'open', mode: 'ring', at: { x, y } });
     // The wheel's box is not laid out here: its centre is the page's 0, 0, and the pointer rests where the wheel opened.
-    const from = { x: x - Math.min(x, WHEEL_BOX - 226), y: y - Math.min(y, WHEEL_BOX - 226 - 32) };
+    const from = { x: x - Math.min(x, WHEEL_BOX - 188), y: y - Math.min(y, WHEEL_BOX - 188 - 8) };
     await flush(async () => void fireEvent.pointerMove(window, { clientX: from.x + 6, clientY: from.y + 6 }));
     await command({ kind: 'ringPointer', phase: 'move', x: from.x + 6, y: from.y + 6 });
     await command({ kind: 'ringPointer', phase: 'up', x: from.x + 6, y: from.y + 6, ms: 150 });
@@ -236,7 +276,7 @@ describe('her wheel', () => {
   it.each<[DesktopState['plugins'], string[]]>([
     [['light_ai', 'dance'], ['1 更多功能']],
     [['dance', 'motion_generation', 'motion_capture', 'card_game', 'screen_live'], ['1 动作生成', '2 视频动捕', '3 打牌', '4 协作', '5 更多功能']],
-  ])('玩法 with %j on lists only that and 更多功能', async (plugins, slots) => {
+  ])('功能 with %j on lists only that and 更多功能', async (plugins, slots) => {
     const { press } = await wheelOn({ plugins });
     await press('8');
     expect(screen.getAllByRole('menuitem').map((s) => s.getAttribute('aria-label'))).toEqual(slots);

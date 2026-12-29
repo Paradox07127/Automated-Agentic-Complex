@@ -311,18 +311,18 @@ test('the wheel takes the keyboard and hands it back once', () => {
 
 test('a right click opens the wheel centred on the click, kept on screen, and tells the page where its centre is', () => {
   const { f, cmd: c, commands } = commandFollower();
-  c.contentSize = { w: 520, h: 520 };
+  c.contentSize = { w: 400, h: 400 };
   f.openWheel({ x: 700, y: 500 }, [main], true);
-  assert.deepEqual(commands, [{ kind: 'open', mode: 'ring', at: { x: 260, y: 260 } }]);
+  assert.deepEqual(commands, [{ kind: 'open', mode: 'ring', at: { x: 200, y: 200 } }]);
   c.isShown = true;
   f.tick(sample(r(600, 100, 160, 400), 0), { x: 700, y: 500 });
-  assert.deepEqual(c.moves.at(-1)?.frame, r(440, 240, 520, 520));
+  assert.deepEqual(c.moves.at(-1)?.frame, r(500, 300, 400, 400));
   f.close();
   // Near her screen's corner the panel stays on screen and the centre moves within it.
   f.openWheel({ x: 100, y: 900 }, [main], true);
   assert.deepEqual(commands.at(-1), { kind: 'open', mode: 'ring', at: { x: 92, y: 49 } });
   f.tick(sample(r(600, 100, 160, 400), 0.1), { x: 100, y: 900 });
-  assert.deepEqual(c.moves.at(-1)?.frame, r(8, 429, 520, 520));
+  assert.deepEqual(c.moves.at(-1)?.frame, r(8, 549, 400, 400));
   f.close();
   // The hot key's wheel sends no centre: the page centres it in its box.
   f.openWheel({ x: 700, y: 500 }, [main], false);

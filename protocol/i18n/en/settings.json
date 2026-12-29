@@ -778,7 +778,7 @@
       "tip": "Lets other agents on this computer connect through MCP or the command line: have the Operator speak or gesture, propose reminders and memories (you confirm them), and look up saved memories. With Read Text on Screen on, they can also look up the past day’s apps, window titles and sites. No extra system permission needed; model quota is used only when the Operator passes on a notice in their own words. Turning it off removes the entry you pasted into the settings of Claude Code, Codex, Gemini CLI and Cursor."
     },
     "motion_generation": {
-      "desc": "Type a one-line prompt in Operator › Generate to create and preview new motions; Play › Motion Generation on the Quick Wheel opens it.",
+      "desc": "Type a one-line prompt in Operator › Generate to create and preview new motions; Features › Generate on the Quick Wheel opens it.",
       "tip": "Makes Operator animations from a text description. Install the motion generation component in Features › Motion Generation, and motions are made on this computer with nothing sent out. You can also connect a motion generation service you host, which then receives the descriptions."
     },
     "dance": {
@@ -786,15 +786,15 @@
       "tip": "Reads only the dance, music and camera files you import, on this computer: no model calls, nothing is sent out, and no system permission is needed. Turning it off stops a dance that is playing; your dance library stays."
     },
     "card_game": {
-      "desc": "Once on, pick Play › Cards on the Quick Wheel to open the table and play twenty-one or Dou Dizhu with the Operator.",
+      "desc": "Once on, pick Features › Cards on the Quick Wheel to open the table and play twenty-one or Dou Dizhu with the Operator.",
       "tip": "Game rules run locally with no model account needed, and board state is never sent out; if a model is set up, it is used for a short remark when the Operator buys certain shop blessings (billed by model usage). Turning it off ends the current game."
     },
     "screen_live": {
-      "desc": "Start sharing from Play › Collaborate on the Quick Wheel, then ask the Operator by voice or text to explain, guide or act live.",
+      "desc": "Start sharing from Features › Collaborate on the Quick Wheel, then ask the Operator by voice or text to explain, guide or act live.",
       "tip": "Shared views and text go to the model in use: your signed-in Claude or ChatGPT account, counted toward its plan; without one, an OpenAI key, billed by usage; without either, the chat model. Speech is transcribed locally. Text usually sends when you finish, and what is recognized so far may go while you speak. To review it first, click the text box before you speak. Images are unmasked and may include undetected private windows. Actions also need Computer Control."
     },
     "motion_capture": {
-      "desc": "Import a video in Operator › Mocap to apply its body, hand, and face motion; Play › Video Motion Capture on the Quick Wheel opens it.",
+      "desc": "Import a video in Operator › Mocap to apply its body, hand, and face motion; Features › Mocap on the Quick Wheel opens it.",
       "tip": "Reads body pose, 3D fingers and facial gaze from a video and, after anime-style retargeting, drives the current Operator directly. The motion capture service is called only when you extract a video or start a live follow. A live follow reads the window or screen you pick, excluded apps and private windows included; with a remote service, those pictures go to that computer. In Features › Video Motion Capture, connect a fast local or a remote high-precision GPU motion capture service.",
       "tipWindows": "Reads body pose, 3D fingers and facial gaze from a video and, after anime-style retargeting, drives the current Operator directly. The motion capture service is called only when you extract a video or start a live follow. A live follow reads the window or screen you pick, excluded apps and private windows included; with a remote service, those pictures go to that computer. In Features › Video Motion Capture, connect a fast local (needs an NVIDIA graphics card) or a remote high-precision GPU motion capture service."
     }

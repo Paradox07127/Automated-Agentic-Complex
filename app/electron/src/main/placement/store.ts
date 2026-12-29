@@ -61,7 +61,9 @@ export function lastCharacter(supportDir: string): string | undefined {
 }
 
 export function saveLastCharacter(supportDir: string, character: string): void {
-  writeState(supportDir, { ...readState(supportDir), last_character: character });
+  const state = readState(supportDir), before = (state.recent_characters as string[] | undefined) ?? [];
+  const recent = new Set([character, lastCharacter(supportDir) ?? character, ...before]);
+  writeState(supportDir, { ...state, last_character: character, recent_characters: [...recent] });
 }
 
 /** An uninstalled package must not take over when imported again. Leave a damaged but installed choice alone. */

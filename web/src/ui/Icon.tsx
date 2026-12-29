@@ -5,7 +5,7 @@ export type IconName = keyof typeof ICON_PATHS;
 
 export interface IconProps {
   name: IconName;
-  size?: 12 | 14 | 15 | 16 | 20 | 24 | 32;
+  size?: 12 | 14 | 15 | 16 | 20 | 24 | 28 | 32;
 }
 
 export function Icon({ name, size = 16 }: IconProps) {

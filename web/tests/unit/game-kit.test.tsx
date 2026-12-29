@@ -125,7 +125,7 @@ it('GameWheel: resting opens nothing on a slot that is off or that changed meanw
 
 it('GameWheel: opened at the screen’s edge, a press let go where it began runs nothing', () => {
   const { onRun, send } = wheel({ origin: { x: 10, y: 10 } });
-  send({ phase: 'up', x: -216, y: -216, ms: 100 });
+  send({ phase: 'up', x: -178, y: -178, ms: 100 });
   expect(onRun).not.toHaveBeenCalled();
 });
 

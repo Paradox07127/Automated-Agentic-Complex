@@ -1,8 +1,8 @@
 /* The desktop ring. Dark in both themes: it must read over any desktop. */
 .wheel {
   position: relative;
-  width: 520px;
-  height: 520px;
+  width: 400px;
+  height: 400px;
   /* The ring is dark in both themes, so its words stay light. */
   color: var(--ef-kit-wr-ink);
   outline: none;
@@ -27,16 +27,16 @@
   animation: var(--fade-in) var(--ef-dur-g-btn-hover) var(--ef-ease-g-fade) both;
 }
 
-/* The arrow, 16 x 14, its centre 122 px out towards the pointed slot. */
+/* The arrow, 12 x 10, its centre 84 px out towards the pointed slot. */
 .arrow {
   position: absolute;
   top: 50%;
   left: 50%;
-  width: 16px;
-  height: 14px;
-  margin: calc(-1 * var(--ef-sp-7)) 0 0 calc(-1 * var(--ef-sp-8));
+  width: 12px;
+  height: 10px;
+  margin: calc(-1 * var(--ef-sp-5)) 0 0 calc(-1 * var(--ef-sp-6));
   background: var(--ef-accent);
-  transform: rotate(var(--a)) translateY(-122px);
+  transform: rotate(var(--a)) translateY(-84px);
 }
 
 :global(html[data-kit]) .arrow {
@@ -87,7 +87,7 @@
   }
 }
 
-/* The game's two quick-menu rings, 216 and 184 across. They light together (mainCycle on .rings, so their own opacities stay). */
+/* The game's two quick-menu rings, 152 and 132 across. They light together (mainCycle on .rings, so their own opacities stay). */
 .rings {
   position: absolute;
   inset: 0;
@@ -102,18 +102,18 @@
 }
 
 .ringOut {
-  top: calc(50% - 108px);
-  right: calc(50% - 108px);
-  bottom: calc(50% - 108px);
-  left: calc(50% - 108px);
+  top: calc(50% - 76px);
+  right: calc(50% - 76px);
+  bottom: calc(50% - 76px);
+  left: calc(50% - 76px);
   opacity: 0.95;
 }
 
 .ringIn {
-  top: calc(50% - 92px);
-  right: calc(50% - 92px);
-  bottom: calc(50% - 92px);
-  left: calc(50% - 92px);
+  top: calc(50% - 66px);
+  right: calc(50% - 66px);
+  bottom: calc(50% - 66px);
+  left: calc(50% - 66px);
   opacity: 0.6;
 }
 
@@ -131,7 +131,7 @@
   display: grid;
   justify-items: center;
   align-content: center;
-  gap: var(--ef-sp-5);
+  gap: var(--ef-sp-3);
   width: 96px;
   height: 72px;
   margin: calc(-1 * var(--ef-sp-34)) 0 0 calc(-1 * var(--ef-sp-48));
@@ -156,15 +156,15 @@
 .icon {
   display: grid;
   place-items: center;
-  width: 32px;
-  height: 32px;
+  width: 28px;
+  height: 28px;
   filter: drop-shadow(0 2px 3px var(--ef-kit-wr-icon-shade));
 }
 
 /* A switch that is on keeps a yellow line under its name. The name may run past its 96 px slot, short of the next slot's. */
 .name {
   position: relative;
-  max-width: 124px;
+  max-width: 120px;
   overflow: hidden;
   text-overflow: ellipsis;
   padding-bottom: var(--ef-sp-4);
@@ -208,7 +208,7 @@
 
 /* The pointed slot grows, a yellow line grows under its name from the middle and its number turns yellow. */
 .slot[data-sel] {
-  scale: 1.14;
+  scale: 1.08;
 }
 
 .slot:is([data-sel], [data-on]) .name::after {
@@ -224,7 +224,7 @@
   color: var(--ef-danger-kit-wr);
 }
 
-/* The centre: a 170 px black disc with the English or number, the name, a rule and one line of what it does. */
+/* The centre: a 126 px black disc with the English or number, the name, a rule and one line of what it does. */
 .center {
   position: absolute;
   top: 50%;
@@ -233,8 +233,8 @@
   place-items: center;
   align-content: center;
   gap: var(--ef-sp-3);
-  width: 170px;
-  height: 170px;
+  width: 126px;
+  height: 126px;
   border-radius: 50%;
   background: var(--ef-kit-wr-mid);
   text-align: center;
@@ -248,15 +248,15 @@
 }
 
 .title {
-  max-width: 150px;
+  max-width: 108px;
   overflow: hidden;
-  font: var(--ef-fw-semibold) var(--ef-fs-23) / 1.2 var(--ef-font-sans);
+  font: var(--ef-fw-semibold) var(--ef-fs-17) / 1.2 var(--ef-font-sans);
   white-space: nowrap;
   text-overflow: ellipsis;
 }
 
-/* English action names can span two lines inside the disc. */
-.title:lang(en) {
+/* English and Japanese names can span two lines inside the disc. */
+.title:is(:lang(en), :lang(ja)) {
   display: -webkit-box;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
@@ -265,16 +265,16 @@
 }
 
 .rule {
-  width: 120px;
+  width: 84px;
   height: 1px;
-  margin-block: var(--ef-sp-3);
+  margin-block: var(--ef-sp-2);
   background: var(--ef-kit-wr-rule);
 }
 
 .desc {
-  max-width: 150px;
+  max-width: 108px;
   color: var(--ef-kit-wr-desc);
-  font: var(--ef-fw-regular) var(--ef-fs-12h) / 1.4 var(--ef-font-sans);
+  font: var(--ef-fw-regular) var(--ef-fs-caption) / 1.4 var(--ef-font-sans);
 }
 
 .desc[data-bad] {
@@ -283,7 +283,7 @@
 
 .help {
   position: absolute;
-  top: calc(50% + 230px);
+  top: calc(50% + 172px);
   left: 50%;
   display: flex;
   gap: var(--ef-sp-8);

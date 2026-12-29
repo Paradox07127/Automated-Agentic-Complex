@@ -14,7 +14,7 @@ const MAX_COUNT = 20;
 interface InteractionOptions {
   request: AgentdApi['text'];
   settings(): Record<string, unknown>;
-  saveSettings(changes: Record<string, string>): Promise<{ error?: string }>;
+  saveSettings(changes: Record<string, string | boolean>): Promise<{ error?: string }>;
   link: {
     readonly currentCharacter: string | null;
     /** She dances or follows a video: her clicks do nothing but open the wheel. */
@@ -75,8 +75,8 @@ export function interactionShell(o: InteractionOptions): Interaction {
 
   const changed = () => new BridgeFailure('failed', i18n.t('appMain:interaction.changed'));
 
-  const toggle = async (key: string, row: string, on: string, off: string) => {
-    const r = await o.saveSettings({ [row]: o.settings()[key] !== on ? on : off });
+  const save = async (rows: Record<string, string | boolean>) => {
+    const r = await o.saveSettings(rows);
     if (r.error !== undefined) throw new BridgeFailure(r.error, 'settings.save');
     o.desktop()?.pushState();
   };
@@ -113,8 +113,8 @@ export function interactionShell(o: InteractionOptions): Interaction {
           o.desktop()?.notice(i18n.t(status === 409 ? 'appMain:interaction.changed' : 'appMain:interaction.giftReplyUnknown'));
         });
       },
-      freeRoam: () => toggle('stay_mode', 'beh.stay', 'stay', 'roam'),
-      framing: () => toggle('framing', 'beh.framing', 'bust', 'full'),
+      freeRoam: () => save({ 'beh.stay': o.settings().stay_mode !== 'stay' ? 'stay' : 'roam' }),
+      framing: (to) => save(to === 'full' ? { 'beh.framing': 'full' } : { 'beh.framing': 'bust', 'rnd.bustWindow': to === 'window' }),
     },
   };
 }

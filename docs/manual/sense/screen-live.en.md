@@ -25,7 +25,7 @@ When you start a collaboration, the Operator can watch your screen while she ans
 5. The first time, it explains what she sees and how you are charged. Click “Start Collaborating” again.
 6. A collaboration bar appears at the bottom of the screen. Type “Sum up the current screen in one sentence” in it and press Return. When she answers, you are set.
 
-From then on, right-click her and choose “Play › Collaborate” to start; while it runs, the same slot is “Stop Collaborating”.
+From then on, right-click her and choose “Features › Collaborate” to start; while it runs, the same slot is “Stop Collaborating”.
 
 ## How to ask, and how to have her act
 

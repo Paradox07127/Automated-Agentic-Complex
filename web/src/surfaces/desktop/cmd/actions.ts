@@ -1,10 +1,9 @@
 // Her wheel's action table: 8 slots a level.
-import { giftAction } from '../../../../../protocol/ui-bridge/desktop.mts';
-import type { AvatarAction, DesktopState, MmdEntry } from '../../../bridge';
+import { giftAction, type DesktopFraming } from '../../../../../protocol/ui-bridge/desktop.mts';
+import type { AvatarAction, CharacterEntry, DesktopState, MmdEntry } from '../../../bridge';
 import { formatElapsed, nextMorning } from '../../../domain';
 import { formatClock } from '../../../../../protocol/ui-bridge/time.mts';
 import type { PluginId } from '../../../../../protocol/plugins/plugins.generated.mts';
-import { figureKey } from '../../../bridge/platformText';
 import i18next from '../../../i18n';
 import type { NavTarget } from '../../../shell/nav';
 import type { GameWheelItem } from '../../../ui/game/GameWheel';
@@ -12,11 +11,11 @@ import type { GameWheelItem } from '../../../ui/game/GameWheel';
 export type CmdActionId =
   | 'goChat' | 'quiet' | 'quietEnd' | 'hide' | 'show' | 'photo' | 'home' | 'view' | 'roam' | 'actions' | 'stop'
   | 'dances' | 'dance' | 'playlist' | 'goMmd' | 'goGenerate' | 'goMocap' | 'playCards' | 'goFeatures' | 'play' | 'poses' | 'gift' | 'pose'
-  | 'framing' | 'adjustCamera' | 'quietFor' | 'quietCustom'
+  | 'framing' | 'frame' | 'switch' | 'who' | 'goCharacter' | 'goWindow' | 'adjustCamera' | 'quietFor' | 'quietCustom'
   | 'collaborate' | 'stopShare';
 
 /** The levels under the first, named as the slot that opens each. */
-export type CmdLevel = Extract<CmdActionId, 'quiet' | 'view' | 'actions' | 'dances' | 'poses' | 'play'>;
+export type CmdLevel = Extract<CmdActionId, 'quiet' | 'view' | 'actions' | 'dances' | 'poses' | 'play' | 'framing' | 'switch'>;
 
 export interface CmdItem extends GameWheelItem {
   id: CmdActionId;
@@ -30,12 +29,18 @@ export interface CmdItem extends GameWheelItem {
   play?: string;
   /** A pose: its row's action id, null for 自动. */
   pose?: string | null;
+  /** 展示方式's pick. */
+  frame?: DesktopFraming;
+  /** 切换角色's pick: her id. */
+  who?: string;
   /** 免打扰's length in minutes; null is 到明早 7 点, Infinity until it is ended. */
   minutes?: number | null;
 }
 
 /** How many dances 舞蹈's level holds; 打开 MMD 页 takes its last slot. */
 const DANCES = 7;
+/** How many characters 切换角色's level holds; 打开角色页 takes its last slot. */
+const PEOPLE = 7;
 
 /** Why 送礼物 cannot play with her action list, as the shell would refuse it; null when it can. */
 export function giftOff(actions: readonly AvatarAction[]): string | null {
@@ -48,12 +53,12 @@ type Song = Pick<MmdEntry, 'id' | 'title' | 'durationS'>;
 
 export function currentFraming(s: DesktopState | null): string {
   if (!s) return '';
-  return i18next.t(s.framing === 'bust' ? 'surfaces:ring.currentBust' : 'surfaces:ring.currentFull');
+  return i18next.t(`surfaces:ring.current.${s.framing ?? 'full'}`);
 }
 
 /** The wheel's 8 fixed slots clockwise from the top, the four on the axes the ones used most. `actions` and `songs` name what she plays;
- *  `gift` is why 送礼物 cannot play; 打开对话 leaves its slot empty while no chat kernel runs. */
-export function wheelItems(s: DesktopState | null, actions: readonly AvatarAction[], songs: readonly Song[], gift: string | null): (CmdItem | null)[] {
+ *  打开对话 leaves its slot empty while no chat kernel runs. */
+export function wheelItems(s: DesktopState | null, actions: readonly AvatarAction[], songs: readonly Song[]): (CmdItem | null)[] {
   const t = i18next.t;
   return [
     s?.playing != null
@@ -62,21 +67,45 @@ export function wheelItems(s: DesktopState | null, actions: readonly AvatarActio
     s?.quiet
       ? { id: 'quietEnd', label: t('surfaces:ring.quietEnd'), icon: 'moon', desc: t('surfaces:ring.quietEndDesc'), on: true }
       : { id: 'quiet', label: t('surfaces:ring.quiet'), icon: 'moon', deeper: true },
-    s && { id: 'framing', label: t(s.framing === 'bust' ? 'surfaces:ring.toFull' : 'surfaces:ring.toBust'), icon: 'user', desc: currentFraming(s) },
+    s && { id: 'framing', label: t('settingsItems:items.framing'), icon: 'figure', desc: currentFraming(s), deeper: true },
     s?.hidden ? { id: 'show', label: t('surfaces:console.show'), icon: 'eye' }
       : { id: 'hide', label: t('surfaces:ring.hide'), icon: 'privacy', desc: t('surfaces:ring.hideDesc') },
     { id: 'view', label: t('surfaces:ring.view'), icon: 'tune', desc: t('surfaces:ring.viewDesc'), deeper: true },
     s?.plugins.includes('light_ai')
       ? { id: 'goChat', label: t('surfaces:ring.goChat'), icon: 'send', desc: t('surfaces:ring.goChatDesc'), to: { page: 'chat' } }
       : null,
-    { id: 'gift', label: t('surfaces:ring.gift'), icon: 'redeem', desc: t('surfaces:ring.giftDesc'), ...(gift != null && { off: gift }) },
+    { id: 'switch', label: t('surfaces:ring.switch'), icon: 'swap', desc: t('surfaces:ring.switchDesc'), deeper: true },
     s?.live?.on || s?.live?.phase === 'starting'
       ? { id: 'stopShare', label: t('surfaces:ring.stopShare'), icon: 'stop', desc: liveLabel(s.live), on: true }
-      : { id: 'play', label: t('surfaces:ring.play'), icon: 'star', deeper: true },
+      : { id: 'play', label: t('common:nav.features'), icon: 'grid', deeper: true },
   ];
 }
 
-/** 玩法's level: what is on, then 更多功能. */
+/** 展示方式's level, the one she has marked. */
+export function framingItems(s: DesktopState | null): CmdItem[] {
+  const t = i18next.t;
+  const now = s?.framing ?? 'full';
+  return [
+    { id: 'frame', frame: 'full', label: t('settingsItems:options.framing.full'), icon: 'figure', desc: t('surfaces:ring.fullDesc'), on: now === 'full' },
+    { id: 'frame', frame: 'bust', label: t('settingsItems:options.framing.bust'), icon: 'user', desc: t('surfaces:ring.bustDesc'), on: now === 'bust' },
+    { id: 'frame', frame: 'window', label: t('settingsItems:items.bust_window'), icon: 'bustWindow', desc: t('surfaces:ring.windowDesc'), on: now === 'window' },
+  ];
+}
+
+/** 切换角色's level: the current character, those who were out last, then the list's order. */
+export function switchItems(s: DesktopState | null, list: readonly CharacterEntry[]): CmdItem[] {
+  const t = i18next.t;
+  const current = s?.character?.id;
+  const order = [current, ...(s?.recent ?? [])];
+  const rank = (id: string) => (order.includes(id) ? order.indexOf(id) : order.length);
+  return [
+    ...(s?.characters ?? []).toSorted((a, b) => rank(a.id) - rank(b.id)).slice(0, PEOPLE)
+      .map(({ id, name }): CmdItem => ({ id: 'who', who: id, label: name, icon: 'user', head: list.find((c) => c.id === id)?.head ?? null, on: id === current })),
+    { id: 'goCharacter', label: t('surfaces:ring.goCharacter'), icon: 'ext', desc: t('surfaces:ring.goCharacterDesc'), to: { page: 'character' } },
+  ];
+}
+
+/** 功能's level: what is on, then 更多功能. */
 export function playItems(s: DesktopState | null): CmdItem[] {
   const on = (id: PluginId) => s?.plugins.includes(id) ?? false;
   const t = i18next.t;
@@ -118,23 +147,26 @@ export function viewItems(s: DesktopState | null): CmdItem[] {
   const t = i18next.t;
   const home: CmdItem = { id: 'home', label: t('surfaces:ring.home'), icon: 'loc', desc: t('surfaces:ring.homeDesc') };
   const photo: CmdItem = { id: 'photo', label: t('surfaces:photo.title'), icon: 'eye', desc: t('surfaces:ring.photoDesc'), ...(s?.capture === false && { off: t('surfaces:shared.noCapture') }) };
-  if (s?.framing === 'bust') return [
-    { id: 'adjustCamera', label: t('surfaces:ring.adjustBust'), icon: 'grid', desc: t('surfaces:ring.adjustBustDesc') },
+  if (s?.framing === 'bust' || s?.framing === 'window') return [
+    { id: 'adjustCamera', label: t('surfaces:ring.adjustBust'), icon: 'tune', desc: t('surfaces:ring.adjustBustDesc') },
     home,
     photo,
+    ...(s.framing === 'window' ? [{ id: 'goWindow', label: t('surfaces:ring.goWindow'), icon: 'settings', desc: t('surfaces:ring.goWindowDesc'), to: { page: 'settings', group: 'render', item: 'rnd.bustWindow' } } satisfies CmdItem] : []),
   ];
   return [
-    { id: 'adjustCamera', label: t('surfaces:ring.adjustFull'), icon: 'tune', desc: t('surfaces:ring.adjustFullDesc', { key: figureKey() }) },
+    { id: 'adjustCamera', label: t('surfaces:ring.adjustFull'), icon: 'tune', desc: t('surfaces:ring.adjustFullDesc') },
     home,
     { id: 'roam', label: t('surfaces:ring.roam'), icon: 'sync', desc: t(s?.freeRoam ? 'surfaces:ring.roamOn' : 'surfaces:ring.roamOff'), on: s?.freeRoam === true },
     photo,
   ];
 }
 
-export function actionItems(s: DesktopState | null, setlist: readonly string[], resume: string | null, songs: readonly Song[]): CmdItem[] {
+/** `giftWhy` is why 送礼物 cannot play. */
+export function actionItems(s: DesktopState | null, setlist: readonly string[], resume: string | null, songs: readonly Song[], giftWhy: string | null): CmdItem[] {
   const t = i18next.t;
+  const gift: CmdItem = { id: 'gift', label: t('surfaces:ring.gift'), icon: 'redeem', desc: t('surfaces:ring.giftDesc'), ...(giftWhy != null && { off: giftWhy }) };
   const poses: CmdItem = { id: 'poses', label: t('surfaces:ring.poses'), icon: 'pin', ...(s?.poses ? { deeper: true } : { off: t('surfaces:ring.noPoses') }) };
-  if (s && !s.plugins.includes('dance')) return [poses];
+  if (s && !s.plugins.includes('dance')) return [poses, gift];
   const available = new Set(songs.map((e) => e.id));
   const listed = setlist.filter((id) => available.has(id));
   const left = resume === null ? -1 : listed.indexOf(resume);
@@ -144,6 +176,7 @@ export function actionItems(s: DesktopState | null, setlist: readonly string[], 
       ? { id: 'playlist', label: t('surfaces:ring.playlist'), icon: 'radio', desc: t('surfaces:ring.playlistDesc'), ...(listed.length === 0 && { off: t('surfaces:ring.emptySetlist') }) }
       : { id: 'playlist', label: t('surfaces:ring.playlistGoOn'), icon: 'radio', desc: t('surfaces:ring.playlistGoOnDesc', { n: left + 1 }), resume: true },
     poses,
+    gift,
   ];
 }
 

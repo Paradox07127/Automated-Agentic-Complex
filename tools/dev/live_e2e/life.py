@@ -496,7 +496,7 @@ class Life(run.Harness):
                 raise NotRun(f'轮盘里的「{name}」{"是灰的" if found else "没出现"}')
             page.key(found[0], f'Digit{found[0]}', 48 + int(found[0]), found[0])
         page.evaluate("document.querySelector('[data-stub=GameWheel]').focus()")
-        pick('玩法')
+        pick('功能')
         pick('协作')
         electron, self.shown = self.electron_main(), []
 

@@ -12,7 +12,7 @@ Set up a card table on the desktop and play twenty-one or Dou Dizhu with the Ope
 
 ## Start a game
 
-1. Right-click her and choose **Play › Cards**.
+1. Right-click her and choose **Features › Cards**.
 2. The first time, you are asked to download the card table art. Once it is installed, choose **Cards** again.
 3. The choices show while she sits down. Choose **Twenty-one** or **Dou Dizhu**. Choose 2, 3 or 4 players for twenty-one; Dou Dizhu always has 3. Then choose **Easy** or **Hard**. **Start** works once she is seated. Choosing **Cards** again keeps a game in progress.
 
