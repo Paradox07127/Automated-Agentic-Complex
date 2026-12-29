@@ -82,7 +82,7 @@ class TraceStoreTest(unittest.TestCase):
         held("再见")  # agentd still ends its turns after the store's close
         self.assertEqual(self.rows(), 3)
 
-    def test_another_reader_sees_turn_boundaries_without_a_tick_and_a_busy_store_retries(self):
+    def test_another_reader_sees_turn_boundaries_without_a_tick(self):
         ident = new_trace_id()
         with closing(sqlite3.connect(self.path)) as other:
             def kinds():
@@ -91,14 +91,6 @@ class TraceStoreTest(unittest.TestCase):
             self.assertEqual(kinds(), ["input.received"])
             self.trace.emit("turn.settled", ident, turn_id="t1", attrs={"state": "completed"})
             self.assertEqual(kinds(), ["input.received", "turn.settled"])
-            self.now += DAY  # the next write also has cleanup due
-            other.execute("BEGIN IMMEDIATE")
-            self.assertIsNotNone(self.trace.emit("input.received", new_trace_id(), turn_id="t2", attrs={"source": "voice"},
-                                                 texts={"text": "再见"}))
-            self.assertFalse(self.db.in_transaction)
-            other.rollback()
-            self.trace.flush()
-            self.assertEqual(kinds(), ["input.received", "turn.settled", "input.received"])
 
     def test_a_same_millisecond_reply_follows_its_cause_and_forgetting_drops_the_error_text(self):
         ident = new_trace_id()

@@ -3,7 +3,6 @@ from contextlib import contextmanager
 from datetime import datetime, timedelta
 import json
 import secrets
-import sqlite3
 import time
 import uuid
 
@@ -125,23 +124,8 @@ class TraceStore:
                 self.flush()
             elif kind in ("input.received", "turn.settled") and fields.get("turn_id") is not None:
                 # A process exit before the next tick should not take the input or outcome with it.
-                with self._defer_if_busy():
-                    self.flush()
+                self.flush()
             return event_id
-
-    @contextmanager
-    def _defer_if_busy(self):
-        """The caller holds the shared connection lock. If another writer already holds SQLite,
-        leave the purge due and the batch queued for the next attempt."""
-        timeout = self.db.execute("PRAGMA busy_timeout").fetchone()[0]
-        try:
-            self.db.execute("PRAGMA busy_timeout=0")
-            yield
-        except sqlite3.OperationalError as error:
-            if getattr(error, "sqlite_errorcode", None) != sqlite3.SQLITE_BUSY:
-                raise
-        finally:
-            self.db.execute(f"PRAGMA busy_timeout={timeout}")
 
     def _emit(self, kind, trace_id, *, turn_id=None, turn_generation=None, span_id=None, parent_span_id=None,
               causation_id=None, status="ok", attrs=None, texts=None, duration_ms=None, producer="agentd"):
@@ -169,16 +153,15 @@ class TraceStore:
         day = local(now).date().isoformat()
         if self.purged_at is None or now - self.purged_at >= PURGE_EVERY:
             old = now - (self.retention() or HOT)
-            with self._defer_if_busy():
-                with self.db:
-                    rows = [self.db.execute("DELETE FROM trace_events WHERE id IN (SELECT id FROM trace_events INDEXED BY"
-                                            f" {index} WHERE {where} LIMIT {PURGE_ROWS})", args).rowcount
-                            for index, where, args in (("trace_events_stored", "stored_at < ?", (old,)),
-                                                       ("trace_events_kind", f"kind IN ({', '.join('?' * len(DIAG_KINDS))}) AND stored_at < ?",
-                                                        (*DIAG_KINDS, now - DIAG_HOT)))]
-                if max(rows) < PURGE_ROWS:
-                    self.db.execute("PRAGMA incremental_vacuum(2000)").fetchall()
-                    self.purged_at = now
+            with self.db:
+                rows = [self.db.execute("DELETE FROM trace_events WHERE id IN (SELECT id FROM trace_events INDEXED BY"
+                                        f" {index} WHERE {where} LIMIT {PURGE_ROWS})", args).rowcount
+                        for index, where, args in (("trace_events_stored", "stored_at < ?", (old,)),
+                                                   ("trace_events_kind", f"kind IN ({', '.join('?' * len(DIAG_KINDS))}) AND stored_at < ?",
+                                                    (*DIAG_KINDS, now - DIAG_HOT)))]
+            if max(rows) < PURGE_ROWS:
+                self.db.execute("PRAGMA incremental_vacuum(2000)").fetchall()
+                self.purged_at = now
         capped = not _kept(event)
         if capped:
             key = (day, event["kind"].startswith("motion."))
