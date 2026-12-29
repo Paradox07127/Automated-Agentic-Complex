@@ -13,7 +13,7 @@ import numpy as np
 
 CHARACTERS = Path(__file__).resolve().parents[2]
 sys.path[:0] = [str(CHARACTERS)]
-from agentic_complex_build import efmi_geometry, efmi_mod, import_outfit, mod_settings, outfit_cloth, outfit_compose, texture_mips
+from agentic_complex_build import eff_mod, efmi_geometry, efmi_mod, import_outfit, material_look, mod_settings, outfit_cloth, outfit_compose, texture_mips
 
 # Component 0 drawing its list CommandList_Draw0.
 COMPONENT = '''
@@ -249,6 +249,133 @@ class ImportOutfitTests(unittest.TestCase):
             return dict(mesh=mesh, pass_name='ForwardLit', stages=[stage], attributes=[], resources=[], native_state=dict(blend=dict(rtBlend0=dict(destBlend=blend))))
         source = dict(draws=[draw('Hair', dict(source_spirv='hair/e1.spv'), 0), draw('effect:Sparks', dict(program='a')), draw('HairTip', dict(source_spirv='hair/e2.spv'))])
         self.assertEqual(import_outfit.blend_template(source, dict(passes=[dict(draws=[0, 1, 2])]), 'Hair'), 'HairTip')
+
+
+    def test_a_section_that_hides_one_submesh_by_its_index_count_hides_that_mesh(self):
+        blobs = {'Body': struct.pack('<3H', 0, 1, 2), 'Lace': struct.pack('<6H', 0, 1, 2, 2, 1, 0), 'positions': bytes(36)}
+        source = dict(draws=[dict(mesh=m, material='M', pass_name='ForwardLit', index_component_bytes=2, index_count=len(blobs[m])//2, vertex_count=3,
+                                  indices=dict(file=m), resources=[], attributes=[dict(source_channel=0, file='positions', stride=12)]) for m in ('Body', 'Lace')])
+        body = '%08x' % efmi_geometry.crc32c(blobs['Body'])
+        ini = (f'[TextureOverride_Component0]\nhash = {body}\nmatch_index_count = 3\nhandling = skip\n'
+               '[TextureOverride_Component1]\nhash = 1111aaaa\nmatch_index_count = 9\nhandling = skip\ndrawindexed = 9, 0, 0\n'
+               '[TextureOverride_{lace}\nmatch_index_count = 6\n{skip}\n')
+        switched = 'if $bare == 1\nhandling = skip\nendif'
+        for lace in ('Component1_HideLace]\nhash = 1111aaaa', 'Component2]\nhash = %08x' % efmi_geometry.crc32c(blobs['Lace'])):
+            for skip, bare, expected in (('handling = skip', 0, {'Body', 'Lace'}), (switched, 0, {'Body'}), (switched, 1, {'Body', 'Lace'})):
+                with self.subTest(lace=lace, skip=skip, bare=bare), tempfile.TemporaryDirectory() as folder:
+                    (Path(folder)/'mod.ini').write_text(ini.replace('{lace}', lace).replace('{skip}', skip), encoding='utf-8')
+                    mod = efmi_mod.load_mod(folder)
+                    _, _, hidden, _ = import_outfit.match_components(mod, source, dict(meshes=[dict(mesh='Body'), dict(mesh='Lace')]), lambda r: blobs[r['file']],
+                                                                     {'$bare': float(bare)})
+                    self.assertEqual(hidden, expected)
+
+
+    def test_a_switched_texture_fits_the_pass_that_kept_the_template_s_and_leaves_the_part_the_mod_did_not_paint(self):
+        def draw(mesh, block, pass_name, file, size):
+            return dict(mesh=mesh, material='M', pass_name=pass_name, indices=dict(file=block),
+                        resources=[dict(set=1, binding=2, names=['_BaseMap'], file=file, texture=dict(rd_format_name='F', width=size, height=size, mip_count=1))])
+        own = [draw('Body', 'own', p, 'skin', 4) for p in ('PreGBuffer', 'ForwardLit')]
+        clone = [draw('New', 'neck', 'ForwardLit', 'skin', 4), draw('New', 'arms', 'PreGBuffer', 'skin', 4), draw('New', 'arms', 'ForwardLit', 'painted', 8)]
+        source = dict(draws=own+clone); graph = dict(passes=[dict(texture_bindings={'draw:3:separate_images:1:2': 'shared'})])
+        self.assertEqual(import_outfit.variant_blocks(source, graph, 'Body', 'New', '_BaseMap', None), ['arms'])
+        self.assertEqual([d['resources'][0]['file'] for d in source['draws']], ['skin', 'skin', 'skin', 'painted', 'painted'])
+        self.assertEqual(graph['passes'][0]['texture_bindings'], {})
+
+
+FEATURES = {'Plain': [], 'Coat': ['_ANISOTROPY_SPECULAR_ON'], 'Veil': ['_ALPHABLEND_ON', '_CLEARCOAT'], 'Gem': ['_EMISSION'], 'Glass': ['_ALPHABLEND_ON']}
+GAME = dict(shaders=dict(Cloth=dict(srgb=[], defaults={'_Cull': [2.], '_SrcBlend': [1.], '_DstBlend': [0.], '_AlphaSrcBlend': [1.], '_AlphaDstBlend': [0.],
+                                                        '_SurfaceType': [0.], '_AlphaClipThreshold': [.5], '_Metallic': [0.], '_AnisotropyColorAdditional': [.25, .25, .25, 1.]})),
+            layouts=[[32, [['_Metallic', 0, 1], ['_SurfaceType', 4, 1], ['_AnisotropyColorAdditional', 16, 4]]]],
+            materials={name: dict(shader='Cloth', keywords=keywords, without=[], layouts=dict(ForwardLit=0),
+                                  textures={'_BaseMap': name+'_D', **({'_ClearCoatMask': name+'_M'} if '_CLEARCOAT' in keywords else {})},
+                                  values={'Coat': {'_AnisotropyColorAdditional': [0., .5, 1., 1.]}, 'Gem': {'_Metallic': [.75], '_Cull': [0.]},
+                                          'Glass': {'_SrcBlend': [5.], '_DstBlend': [10.]}, 'Veil': {'_DstBlend': [10.]}}.get(name, {}))
+                       for name, keywords in FEATURES.items()})
+
+
+class MaterialLookTests(unittest.TestCase):
+    """A package with the meshes Dress (Coat), Hem (Plain) and Scarf (Veil), and a mod's part on Dress."""
+
+    def setUp(self):
+        patch = mock.patch.object(material_look, 'table', lambda: GAME); patch.start(); self.addCleanup(patch.stop)
+        self.blobs = {'cb': bytes(32), 'part.idx': struct.pack('<3H', 2, 1, 0), 'color': bytes([9])*64, 'positions': bytes(36)}
+        def image(name, binding):
+            return dict(set=1, binding=binding, category='separate_images', names=[name], file='color',
+                        texture=dict(name=name, width=4, height=4, mip_count=1, rd_format_name='R8G8B8A8_UNORM', mips=[dict(level=0, width=4, height=4, offset=0, size=64)]))
+        def block():return dict(set=1, binding=0, category='ubos', names=['UnityPerMaterial'], file='cb')
+        def state(blend):return dict(fields=dict(culling=2., stencilRef=16., stencilReadMask=16.), stencil=dict(stencilOp=dict(comp=8., **{'pass': 0., 'fail': 0., 'zFail': 0.})), blend=dict(rtBlend0=dict(srcBlend=1., destBlend=10.*blend, srcBlendAlpha=1., destBlendAlpha=10.*blend)))
+        draws = [dict(mesh=mesh, material=material, pass_name='ForwardLit', queue=3000 if material == 'Veil' else 2000, index_component_bytes=2, index_count=3, vertex_count=3,
+                      indices=dict(file=mesh+'.idx'), attributes=[dict(source_channel=0, file='positions', stride=12, format='F3')], native_state=state(material == 'Veil'),
+                      resources=[block(), image('_BaseMap', 1), *([image('_ClearCoatMask', 2)] if material == 'Veil' else [])])
+                 for mesh, material in (('Dress', 'Coat'), ('Hem', 'Plain'), ('Scarf', 'Veil'))]
+        self.source = dict(draws=draws)
+        caster = dict(copy.deepcopy(draws[0]), pass_name='ShadowCaster')
+        self.graph = dict(passes=[dict(id='main', draws=[0, 1, 2]), dict(id='shadow', geometry=[caster])], sampler_overrides={}, frame_inputs=dict(
+            visible_draws=[0, 1, 2], overrides=[dict(draw_index=i, resource=block()) for i in range(3)], state_overrides=[dict(draw_index=i, native_state=copy.deepcopy(d['native_state'])) for i, d in enumerate(draws)]))
+        self.palette = dict(meshes=[dict(mesh=d['mesh'], bones=[]) for d in draws])
+
+    def put(self, raw, name, like=None):
+        self.blobs[name] = raw
+        return dict(file=name)
+
+    def dressed(self, asset, floats={}, keywords={}):
+        """(the draws of a part of Dress in the game material `asset`, their constants and states in force, the clone's shadow casters, its Look)."""
+        read = lambda r: self.blobs[r['file']]
+        look = material_look.look(self.source, self.graph, 'Dress', eff_mod.Material('M', None, asset, {}, floats, keywords), read)
+        group = outfit_compose.SegmentGroup(self.blobs['part.idx'], 2, {(m, n): b for m in look.materials for n, b in (look.textures or {}).items()}, materials=look.materials,
+                                            without=look.without, draws=None if look.mesh == 'Dress' else look.mesh, casts=True)
+        clone = outfit_compose.clone_mesh(self.source, self.graph, self.palette, dict(appearances=[]), self.put, read, 'Dress',
+                                          [outfit_compose.GeometryReplacement('Dress', None, 3, {0: bytes(36)}, [group])], 'mod')
+        material_look.apply(self.source, self.graph, clone['new_mesh'], clone['blocks'][0][0], look, self.put, read)
+        inputs = self.graph['frame_inputs']; draws = [(n, d) for n, d in enumerate(self.source['draws']) if d['mesh'] == clone['new_mesh']]
+        held = [struct.unpack('<8f', read(o['resource'])) for n, _ in draws for o in inputs['overrides'] if o['draw_index'] == n]
+        states = [o['native_state'] for n, _ in draws for o in inputs['state_overrides'] if o['draw_index'] == n]
+        return [d for _, d in draws], held, states, [e for e in self.graph['passes'][1]['geometry'] if e['mesh'] == clone['new_mesh']], look
+
+    def test_a_part_in_another_character_s_material_has_that_material_s_values_and_none_of_the_program_s_own_effect(self):
+        self.source['draws'][1]['attributes'][0]['format'] = 'other'  # Only the glossy program fits the part.
+        [draw], [held], [state], casters, look = self.dressed('Gem')
+        self.assertEqual((draw['material'], held[0], held[4:]), ('Coat', .75, (0., 0., 0., 0.)))
+        self.assertEqual((state['fields']['culling'], len(casters)), (0., 1))
+        self.assertTrue(look.partial)  # No program of the package glows.
+
+    def test_a_see_through_material_borrows_a_blending_draw_with_its_own_factors_and_no_coat(self):
+        [draw], [held], [state], casters, look = self.dressed('Glass')
+        self.assertEqual((draw['material'], draw['queue'], held[1]), ('Veil', 3000, 1.))
+        self.assertEqual({k: state['blend']['rtBlend0'][k] for k in ('srcBlend', 'destBlend')}, dict(srcBlend=5., destBlend=10.))
+        coat = next(r for r in draw['resources'] if r['names'] == ['_ClearCoatMask'])
+        self.assertEqual((self.blobs[coat['file']], len(casters)), (bytes(64), 1))
+
+    def test_a_material_the_mod_makes_cut_out_drops_the_pixels_under_its_threshold(self):
+        [draw], _, _, _, look = self.dressed('Coat', {'_AlphaClipThreshold': .25}, {'_ALPHATEST_ON': True})
+        self.assertEqual((draw['material'], draw['cutout']['channel'], draw['cutout']['threshold'], look.partial), ('Coat', 3, .25, False))
+
+    def test_a_cut_out_draw_that_tests_the_stencil_for_unequal_tests_for_the_other_value_instead(self):
+        for row in (self.source['draws'][0], self.graph['frame_inputs']['state_overrides'][0]):row['native_state']['stencil']['stencilOp']['comp'] = 6.
+        [draw], _, [state], _, _ = self.dressed('Coat', {}, {'_ALPHATEST_ON': True})
+        self.assertIn('cutout', draw)
+        for held in (draw['native_state'], state):self.assertEqual((held['stencil']['stencilOp']['comp'], held['fields']['stencilRef']), (3., 0.))
+
+    def test_a_material_whose_shader_has_no_threshold_is_not_cut_out(self):
+        defaults = {k: v for k, v in GAME['shaders']['Cloth']['defaults'].items() if k != '_AlphaClipThreshold'}
+        with mock.patch.dict(GAME['shaders']['Cloth'], defaults=defaults):[draw], _, _, _, _ = self.dressed('Coat', {}, {'_ALPHATEST_ON': True})
+        self.assertNotIn('cutout', draw)
+
+    def test_a_material_of_another_mesh_with_vertices_the_part_lacks_is_drawn_by_a_program_that_fits(self):
+        color = dict(source_channel=3, file='positions', stride=4, format='B4')
+        def lit(draws):draws[1]['attributes'].append(color)
+        def outline(draws):
+            draws.append(dict(copy.deepcopy(draws[1]), pass_name='CharacterOutline')); draws[3]['attributes'].append(color); self.graph['passes'][0]['draws'].append(3)
+        def stride(draws):draws[1]['attributes'][0]['stride'] = 16
+        for change in (lit, outline, stride):
+            with self.subTest(change.__name__):
+                self.setUp(); change(self.source['draws'])
+                [draw], [held], _, _, _ = self.dressed('Plain')
+                self.assertEqual((draw['material'], held[4:]), ('Coat', (0., 0., 0., 0.)))
+
+    def test_the_character_s_own_material_untouched_keeps_what_the_package_holds(self):
+        [draw], [held], [state], _, _ = self.dressed('Coat')
+        self.assertEqual((draw['material'], held, state['fields']['culling'], 'cutout' in draw), ('Coat', (0.,)*8, 2., False))
 
 
 class ModSettingsTests(unittest.TestCase):

@@ -1,5 +1,6 @@
 """Import an EFMI mod, or an EFF format 3 one, into the package's overlay stage; none of the mod's shaders or scripts runs."""
 from concurrent.futures import ThreadPoolExecutor
+from copy import deepcopy
 from pathlib import Path
 import dataclasses
 from datetime import datetime, timezone
@@ -18,7 +19,7 @@ from character import pack_rows
 from character_library import read_json, write_json
 import package_format
 import vulkan_frame
-from . import eff_mod, efmi_geometry, efmi_mod, mesh_codec, mod_settings, outfit_cloth, outfit_compose, texture_dhash, texture_mips
+from . import eff_mod, efmi_geometry, efmi_mod, material_look, mesh_codec, mod_settings, outfit_cloth, outfit_compose, texture_dhash, texture_mips
 from .model_import import images
 from .package_copy import Entries, slug, unique
 
@@ -142,8 +143,13 @@ def match_components(mod, source, palette, read_blob, values, components=None, s
     for o in mod.overrides:
         if o.component is not None and o.index_count is not None:top[o.component] = max(top.get(o.component, 0), o.index_count)
     rows, drawn, hidden, by_component = [], {}, set(), {}
+    def skips(o):return any(e.key == 'handling' and e.value.strip().lower() == 'skip' and efmi_mod.active(e, values) for e in o.lines)
     for o in mod.overrides:
         row = dict(section=o.section, component=o.component, hash=o.hash); rows.append(row)
+        # The game draws two submeshes of one index buffer apart: a section that hides one has a hash of neither, but its index count.
+        if o.hash not in regions and skips(o) and len(alone := counts.get(o.index_count, ())) == 1 and \
+                not any(e.key == 'run' or efmi_mod.is_draw(e.key, e.value) for e in o.lines):
+            row.update(mesh=min(alone), action='hidden'); hidden.add(row['mesh']); continue
         # A stale hash is level 0 only with a template region's index count, the largest of its component's sections.
         if o.hash not in regions and o.index_count is not None and (o.index_count not in counts or o.index_count < top.get(o.component, 0)):
             row['action'] = 'skipped_lod'; continue
@@ -169,7 +175,7 @@ def match_components(mod, source, palette, read_blob, values, components=None, s
         if streams_only and not switch_only:raise ValueError('unsupported_geometry:stream_only:'+o.section)
         if component is not None and component.segments and not real:row['action'] = 'skipped_cpu_posed'; continue
         reaches = any(e.key == 'run' or e.value.lower().startswith('ref commandlist') for e in o.lines)
-        if not real and not switch_only and (o.keys.get('handling') or '').lower() != 'skip' and not reaches:row['action'] = 'ignored'; continue
+        if not real and not switch_only and not skips(o) and not reaches:row['action'] = 'ignored'; continue
         found = mod_positions(mod, component) if real or switch_only else None
         equal = {m: sum(a == b for a, b in zip(found, points(m))) for m in candidates} if found and len(candidates) > 1 else {}
         mesh = choose(candidates, equal)
@@ -726,6 +732,24 @@ def bind_programs(source, graph, clone, textures, put):
             for schedule in graph['passes']:schedule.get('texture_bindings', {}).pop(f"draw:{n}:separate_images:{r['set']}:{r['binding']}", None)
 
 
+def variant_blocks(source, graph, mesh, new, resource, block):
+    """The index blocks of clone `new` of `mesh` where a variant takes the place of the mod's own texture, None for every one: a pass of theirs that kept the
+    template's takes the mod's too, for a variant has to fit every slot it covers."""
+    template = {(d['material'], r.get('file')) for d in source['draws'] if d['mesh'] == mesh for r in d['resources'] if resource in r['names']}
+    rows = [(n, d, r) for n, d in enumerate(source['draws']) if d['mesh'] == new and block in (None, d['indices']['file'])
+            for r in d['resources'] if resource in r['names'] and r.get('file')]
+    own = {}
+    for _, d, r in rows:
+        if (d['material'], r['file']) not in template:own.setdefault(d['indices']['file'], r)
+    def size(r):return [r['texture'].get(k) for k in ('rd_format_name', 'width', 'height', 'mip_count')]
+    for n, d, r in rows:
+        given = own.get(d['indices']['file'])
+        if given is None or (d['material'], r['file']) not in template or size(r) == size(given):continue
+        r.update(file=given['file'], texture=deepcopy(given['texture']))
+        for schedule in graph['passes']:schedule.get('texture_bindings', {}).pop(f"draw:{n}:separate_images:{r['set']}:{r['binding']}", None)
+    return [block] if block is not None or len(own) in (0, len({d['indices']['file'] for _, d, _ in rows})) else sorted(own)
+
+
 def mixed_files(source, mesh, clone, resource, block=None):
     template = {(d['material'], r.get('file')) for d in source['draws'] if d['mesh'] == mesh for r in d['resources'] if resource in r['names']}
     held = {}
@@ -885,7 +909,7 @@ def compose_eff(mod, copy, name):
     meshes = [m['mesh'] for m in palette['meshes'] if not m['mesh'].startswith('outfit:')]
     bones = rig_bones(copy.rig)
     warnings = list(mod.warnings)
-    results, hidden, placed, blobs, short = {}, set(), set(), {}, {False: {}, True: {}}
+    results, looks, hidden, placed, blobs, short = {}, {}, set(), set(), {}, {False: {}, True: {}}
     def texture(t):
         if (t.dds, t.linear) not in blobs:
             blobs[t.dds, t.linear] = efmi_mod.read_dds(t.dds, 'linear' if t.linear else 'srgb')
@@ -901,28 +925,27 @@ def compose_eff(mod, copy, name):
         found = [(p, eff_mod.read_mesh(p.mesh)) for p in parts]
         if any(m.shape_count for _, m in found):warnings.append('shapekey_ignored')
         result = eff_geometry(r.target_asset, [(p.name, m) for p, m in found], source, palette, read_blob, copy.rig_ids, bones)
-        materials = {d['material'] for d in source['draws'] if d['mesh'] == r.target_asset}
-        variants = material_variants(source, r.target_asset)
         groups = []
         for (p, _), g in zip(found, result.replacement.groups):
-            bound = {}
-            if p.material is not None:
-                other = p.material.source_asset not in materials
-                unbound = other and not p.material.textures
-                for slot, t in p.material.textures.items():
-                    file = t.dds.relative_to(mod.root).as_posix()
-                    held = variants.get(slot, {})
-                    fits = [m for m in (held if other else [p.material.source_asset]) if m in held and texture(t).rd_format_name == held[m]['rd_format_name']]
-                    if not fits:
-                        if other:unbound = True
-                        else:warnings.append('texture_unbound:'+file)
-                        continue
-                    placed.add(file)
-                    for m in fits:
-                        bound[(m, slot)] = texture(t)
-                        if len(texture(t).mips) == 1 and held[m]['mip_count'] > 1:short[t.linear].setdefault((file, held[m]['mip_count']), []).append((bound, (m, slot)))
-                if unbound:warnings.append('eff_material_other:'+p.name)
-            groups.append(dataclasses.replace(g, textures=bound, condition=conditions[p.name]))
+            look = material_look.look(source, copy.graph, r.target_asset, p.material, read_blob) if p.material else None
+            partial = p.material and (look is None or look.partial)
+            if partial:warnings.append('eff_material_other:'+p.name)
+            look = look or material_look.Look(r.target_asset, material_look.in_slot(source, r.target_asset, p.slot))
+            looks.setdefault(r.target_asset, []).append(look)
+            bound = {(m, slot): blob for m in look.materials for slot, blob in (look.textures or {}).items()}
+            variants = material_variants(source, look.mesh)
+            for slot, t in (p.material.textures if p.material else {}).items():
+                file = t.dds.relative_to(mod.root).as_posix()
+                held = {m: v for m, v in variants.get(slot, {}).items() if m in look.materials}
+                if not held:
+                    if not partial:warnings.append('texture_unbound:'+file)
+                    continue
+                placed.add(file)
+                for m in held:
+                    bound[m, slot] = texture(t)
+                    if len(texture(t).mips) == 1 and held[m]['mip_count'] > 1:short[t.linear].setdefault((file, held[m]['mip_count']), []).append((bound, (m, slot)))
+            groups.append(dataclasses.replace(g, textures=bound, condition=conditions[p.name], materials=look.materials, without=look.without,
+                                              draws=None if look.mesh == r.target_asset else look.mesh, casts='ShadowCaster' not in look.without))
         results[r.target_asset] = dataclasses.replace(result.replacement, groups=groups)
         warnings += [w for w in result.warnings if w not in warnings]
     if not results and not hidden:raise ValueError('unsupported_mod:nothing_to_import')
@@ -932,6 +955,9 @@ def compose_eff(mod, copy, name):
     appearance = new_appearance(pack, name or mod.id or mod.root.name, 'eff', mod.id, mod.root.name)
     clones = [outfit_compose.clone_mesh(source, copy.graph, palette, pack, copy.put, read_blob, mesh, [results[mesh]], appearance['id'])
               for mesh in meshes if mesh in results]
+    for c in clones:
+        for look, block in zip(looks[c['mesh']], c['blocks'][0]):
+            material_look.apply(source, copy.graph, c['new_mesh'], block, look, copy.put, read_blob)
     table = mod_settings.entry(plan, [s for c in clones for s in c['segments']], [])
     if table['settings']:write_settings(copy, appearance, table)
     warnings += [w for w in plan.warnings if w.split(':', 1)[0] in mod_settings.REPORTED]
@@ -1200,7 +1226,7 @@ def import_outfit(package, mod_dir, name=None, progress=None):
         found = [None] if part is None else [group_blocks[part[0], k] for k, layout in enumerate(layouts[part[0]])
                                              if layout[0] is None and part[1] & set(layout[2])]
         if mesh in program_meshes and any(mixed_files(source, mesh, new, resource, b) for b in found):plan.warn('variant_unplaced:'+filename); continue
-        items += [(sid, value, new, resource, filename, b) for b in found]
+        items += [(sid, value, new, resource, filename, b) for f in found for b in variant_blocks(source, graph, mesh, new, resource, f)]
     order = {s.id: i for i, s in enumerate(plan.settings)}
     variants, variant_textures = mod_settings.place_variants(appearance['id'], source, sorted(items, key=lambda i: order[i[0]]),
                                                              texture, put, plan.warn)

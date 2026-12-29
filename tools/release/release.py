@@ -235,6 +235,7 @@ def build(args,root=ROOT):
     if art is not None and not (art/'brand/AppIcon.icns').is_file():raise ValueError('App icon missing: '+str(art/'brand/AppIcon.icns')+'. Render it with tools/release/render_ui_art.py.')
     game_ui=None if profile.get('game_ui') is None else root/profile['game_ui']
     props=None if profile.get('props') is None else root/profile['props']
+    game_materials=None if profile.get('game_materials') is None else root/profile['game_materials']
     identity=signing_identity(root)
     if notary and not developer_id(identity):
         raise ValueError('Notarization requires a Developer ID Application: identity. Set AAC_SIGN_IDENTITY to the full certificate name.')
@@ -291,7 +292,8 @@ def build(args,root=ROOT):
         host=binary_path(renderer)/'metal-avatar-host' if renderer.is_dir() else None,
         electron_app=electron_app,electron_dir=root/'app/electron',helper=binary_path(helper)/'ac-helper',
         fbx_tool=fbx_tool,image_lib=image_lib,build_version=build_version,commit=state['head'],fingerprint=fingerprint,
-        sign_identity=identity,product_name=profile.get('product_name'),app_version=profile.get('app_version'),ui_art=art,game_ui=game_ui,props=props)
+        sign_identity=identity,product_name=profile.get('product_name'),app_version=profile.get('app_version'),ui_art=art,game_ui=game_ui,props=props,
+        game_materials=game_materials)
     app=output/staged['app'];done('staging')
     package_app.sign(identity,app);done('signing')
     vpk,vpk_env=prepare_vpk(root/'.local/cache/velopack',root)

@@ -95,7 +95,8 @@ def electron_info(info, identity, product_name, app_version, common, icon):
 
 
 def stage(output, *, python, harness_runtime, web_dist, host, electron_app, electron_dir, helper, fbx_tool, image_lib,
-          build_version, commit, fingerprint, sign_identity, product_name=None, app_version=None, ui_art=None, game_ui=None, props=None):
+          build_version, commit, fingerprint, sign_identity, product_name=None, app_version=None, ui_art=None, game_ui=None, props=None,
+          game_materials=None):
     """Write output/Agentic Complex.app, its components signed as sign_identity and itself not, and output/components/. host is
     the built metal-avatar-host: without it (a public checkout has no renderer) the app has no renderer component and runs
     text-only characters. Returns what the release receipt says of them."""
@@ -107,7 +108,7 @@ def stage(output, *, python, harness_runtime, web_dist, host, electron_app, elec
         component_stage = Path(temporary)
         components, downloads = build_components.stage_components(component_stage, python=python,
             harness_runtime=harness_runtime, web_dist=web_dist, ui_art=ui_art, build_version=build_version,
-            fbx_tool=fbx_tool, image_lib=image_lib, game_ui=game_ui, props=props)
+            fbx_tool=fbx_tool, image_lib=image_lib, game_ui=game_ui, props=props, game_materials=game_materials)
         slim_binaries(component_stage)
         stage_electron_host(contents, electron_app, electron_dir, helper, build_components.DEFAULT_ID, product_name, app_version)
         # The release entry refuses UI art without its icon.

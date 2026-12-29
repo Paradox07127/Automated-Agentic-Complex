@@ -14,7 +14,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import package_app
 from test_harness_runtime import prepared_fixture
 from test_build_components import fake_breeze, fake_gsv, fake_meaning, fake_meshoptimizer_license
-from test_package_windows import card_table_inputs, check_card_table, check_downloads
+from test_package_windows import card_table_inputs, check_card_table, check_downloads, check_material_table, material_table
 
 
 def synthetic_fbx_tool(directory):
@@ -75,7 +75,7 @@ class SingleAppStageTests(unittest.TestCase):
             python=python, harness_runtime=prepared_fixture(self.root / 'harness'),
             host=binaries / 'metal-avatar-host', build_version='20261106.5', web_dist=web, ui_art=art,
             fbx_tool=synthetic_fbx_tool(binaries), image_lib=synthetic_library(binaries, 'libimage-decode.dylib'),
-            game_ui=None, props=None,
+            game_ui=None, props=None, game_materials=None,
             **electron_fields(self, binaries))
         self.contents = self.output / 'Agentic Complex.app/Contents'
         self.resources = self.contents / 'Resources'
@@ -84,9 +84,11 @@ class SingleAppStageTests(unittest.TestCase):
     def test_the_staged_app_has_its_runtime_and_can_start_without_characters(self):
         self.sign.side_effect = lambda identity, option, payload: (payload / 'signed').write_bytes(b'synthetic signature')
         self.args['props'], self.args['game_ui'] = card_table_inputs(self.root)
+        self.args['game_materials'] = material_table(self.root)
         package_app.stage(self.output, **self.args)
         store = check_downloads(self, self.output, self.resources)
         check_card_table(self, self.components, store)
+        check_material_table(self, self.components)
         self.assertTrue((store.payload('voice.gsv') / 'signed').is_file())
         info = plistlib.loads((self.contents / 'Info.plist').read_bytes())
         self.assertEqual(info['CFBundleIdentifier'], 'local.agenticcomplex.companion')

@@ -34,8 +34,13 @@ class SegmentGroup:
     condition: dict[str, list[int]] | None = None
     # (first, count, condition) of each run of the group's indices drawn only under its condition.
     runs: list = field(default_factory=list)
-    # Another template mesh whose scheduled draws draw the group in place of this mesh's, which casts no shadow (lend).
+    # Another template mesh whose scheduled draws draw the group in place of this mesh's (lend).
     draws: str | None = None
+    # The template materials whose draws draw the group, None for all; and the passes that do not.
+    materials: frozenset | None = None
+    without: frozenset = frozenset()
+    # Whether a group another mesh draws casts this mesh's shadow.
+    casts: bool = False
 
 
 @dataclass
@@ -84,12 +89,12 @@ def lent(record, own):
     return {**copy.deepcopy(own), **{k: record[k] for k in ('set', 'binding', 'reflected_type') if k in record}}
 
 
-def lend(template, own):
+def lend(template, own, images=True):
     new = copy.deepcopy(template); theirs = {r['names'][0]: r for r in own['resources'] if r.get('file') and r['names']}
     slots = []
     for k, r in enumerate(new['resources']):
         mine = theirs.get(r['names'][0]) if r['names'] else None
-        if mine is None or (r['names'][0] not in MESH_RESOURCES and not (r['category'] == mine['category'] == 'separate_images')):continue
+        if mine is None or (r['names'][0] not in MESH_RESOURCES and not (images and r['category'] == mine['category'] == 'separate_images')):continue
         new['resources'][k] = lent(r, mine)
         if r['category'] == 'separate_images':slots.append(f"separate_images:{r['set']}:{r['binding']}")
     return new, slots
@@ -168,11 +173,12 @@ def clone_mesh(source, graph, palette, pack, put, read_blob, mesh, replacements,
         if offset == 0:return raw, width
         if key not in shifted:shifted[key] = shift_indices(raw, width, offset, total)
         return shifted[key]
-    def parts(d):
+    def draws_with(g, d):return (g.materials is None or d['material'] in g.materials) and d['pass_name'] not in g.without
+    def parts(d, caster=False):
         k = owner(d)
         if k is not None:
             return [(*shift((k, i), g.indices, g.index_bytes, offsets[k]), g.textures, g.condition, g.runs, (k, i))
-                    for i, g in enumerate(replacements[k].groups) if g.draws is None]
+                    for i, g in enumerate(replacements[k].groups) if (draws_with(g, d) if g.draws is None else caster and g.casts)]
         key = d['indices']['file']
         if key not in shifted:
             raw = read_blob(d['indices'])
@@ -183,15 +189,15 @@ def clone_mesh(source, graph, palette, pack, put, read_blob, mesh, replacements,
     for k, r in enumerate(replacements):
         own = [t for t in templates if owner(draws[t]) == k]
         for i, g in enumerate(r.groups):
-            for t in [t for t, d in enumerate(draws) if g.draws is not None and d['mesh'] == g.draws and t in scheduled]:
+            for t in [t for t, d in enumerate(draws) if g.draws is not None and d['mesh'] == g.draws and t in scheduled and draws_with(g, d)]:
                 lender = next((o for o in own if draws[o]['pass_name'] == draws[t]['pass_name']), own[0])
-                template, slots = lend(draws[t], draws[lender])
+                template, slots = lend(draws[t], draws[lender], g.materials is None)
                 new, replaced = clone_draw(template, name, total, channels, *shift((k, i), g.indices, g.index_bytes, offsets[k]), g.textures, put)
                 clones.append((t, new, replaced+slots, g.condition, g.runs, (k, i), lender))
     casters = []
     for p in graph['passes']:
         for e in [e for e in p.get('geometry', []) if e['mesh'] == mesh]:
-            for indices, width, bound, *_ in parts(e):
+            for indices, width, bound, *_ in parts(e, True):
                 new, _ = clone_draw(e, name, total, channels, indices, width, bound, put)
                 grow_skin(new['resources'], bones, len(extra), put, read_blob, name); casters.append((p, new))
     added, segments, blocks = [], [], {}

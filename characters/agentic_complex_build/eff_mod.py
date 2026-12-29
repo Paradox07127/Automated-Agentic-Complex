@@ -15,11 +15,14 @@ from .efmi_geometry import MAX_INDICES, MAX_VERTICES
 from .efmi_mod import MAX_FILE_BYTES, MAX_TOTAL_BYTES, calculate, checked_path
 
 MAX_STREAMS = 32
+# The keys of a material file that name it or its textures, or that its keywords imply.
+MATERIAL_READ = ('format', 'version', 'overrides', 'source', 'name', 'texture', 'render_queue', 'tag')
 
 MAGIC = b'EFF_AUTHOR_FILE3'
 # Magic, u32 version, u32 kind, u64 meta length, u64 payload length, sha256 of the meta.
 HEADER = struct.Struct('<16s2I2Q32s')
 KIND_MESH = 1
+KIND_MATERIAL = 2
 KIND_CONTROLS = 6
 # A mesh payload: 128 bytes this reader does not interpret, then a Unity SerializedFile, then EFF's own `EFFMESH\0` data.
 MESH_PREFIX = 128
@@ -54,6 +57,11 @@ class Material:
     source_asset: str
     # Material slot name (`_BaseMap`) -> Texture.
     textures: dict
+    # What its file changes of the game's material: shader property -> number, shader keyword -> whether it is on.
+    floats: dict = field(default_factory=dict)
+    keywords: dict = field(default_factory=dict)
+    # The keys of its file that change something else.
+    unread: list = field(default_factory=list)
 
 
 @dataclass
@@ -61,6 +69,8 @@ class Part:
     name: str
     mesh: Path
     material: Material | None
+    # The submesh of the target whose material it takes without one of its own.
+    slot: int
     # The expression of its `visible` key, as written.
     visible: str
 
@@ -167,12 +177,14 @@ def load_eff(root):
         s = ini[n]
         if n.startswith('Material'):
             textures = {k[len('texture.'):]: section(out.textures, v) for k, v in s.items() if k.startswith('texture.')}
-            out.materials[n] = Material(n, file(key(s, 'path')), key(s, 'source.asset'), textures)
+            path = file(key(s, 'path'))
+            out.materials[n] = Material(n, path, key(s, 'source.asset'), textures, *read_material(path))
     for n in names:
         s = ini[n]
         if n.startswith('Part'):
             material = section(out.materials, s['material']) if s.get('material', '').strip() else None
-            out.parts[n] = Part(n, section(meshes, key(s, 'mesh')), material, s.get('visible', 'true').strip())
+            out.parts[n] = Part(n, section(meshes, key(s, 'mesh')), material, int(slot) if (slot := s.get('material_slot', '').strip()).isdecimal() else 0,
+                                s.get('visible', 'true').strip())
     for n in names:
         s = ini[n]
         if n.startswith('Replace'):
@@ -193,6 +205,22 @@ def visible(part, values):
     value, _ = calculate(text, lambda name: values.get(name, 0.0) if name.startswith('$') else None)
     if value is None:raise ValueError('unsupported_mod:eff_visible:'+part.name)
     return value != 0
+
+
+def read_material(path):
+    """(floats, keywords, unread) of a material .effres: `key=value` lines over the values of the game's material."""
+    kind, _, payload = read_effres(path)
+    if kind != KIND_MATERIAL:raise ValueError('unsupported_mod:eff_file:'+path.name)
+    floats, keywords, unread = {}, {}, []
+    for line in payload.decode('utf-8', 'replace').splitlines():
+        name, _, value = line.partition('=')
+        group, _, own = name.partition('.')
+        if group == 'keyword':keywords[own] = truth(value)
+        elif group == 'float':
+            try:floats[own] = float(value)
+            except ValueError:unread.append(name)
+        elif name and group not in MATERIAL_READ:unread.append(name)
+    return floats, keywords, unread
 
 
 def read_controls(path):

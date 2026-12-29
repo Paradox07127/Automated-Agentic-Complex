@@ -247,6 +247,14 @@ class EffModTest(unittest.TestCase):
         self.assertTrue(eff_mod.visible(part, {'$switch_a': 0.0, '$switch_b': 1.0}))
         self.assertTrue(eff_mod.visible(mod.parts['PartBody'], mod.defaults))
 
+    def test_a_material_file_s_changes_are_read_and_one_it_cannot_apply_is_kept_to_report(self):
+        text = b'format=EFFMAT\nsource=assets/m.mat\nfloat._Glow=0.5\nkeyword._ALPHABLEND_ON=1\nkeyword._ALPHATEST_ON=0\nrender_queue=3000\ncolor._Tint=1,0,0,1\n'
+        (self.root/'materials/body.effres').write_bytes(effres(2, b'm', text))
+        mod = eff_mod.load_eff(self.root); material = mod.materials['MaterialBody']
+        self.assertEqual((material.floats, material.keywords, material.unread),
+                         ({'_Glow': 0.5}, {'_ALPHABLEND_ON': True, '_ALPHATEST_ON': False}, ['color._Tint']))
+        self.assertEqual((mod.parts['PartExtra'].material, mod.parts['PartExtra'].slot), (None, 1))
+
     def test_read_mesh(self):
         mesh = eff_mod.read_mesh(self.root/'meshes/body.effres')
         self.assertEqual(mesh.channels[0].data, b''.join(struct.pack('<3f', *p) for p in POSITIONS))

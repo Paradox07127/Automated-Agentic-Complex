@@ -175,7 +175,7 @@ def check_runtime_python(python, imports, *sites):
 
 def stage(*, python, harness_runtime, web_dist, electron_runtime, electron_dir, helper, renderer,
           fbx_tool, music_tool, image_lib, output, build_version, vpk, product_name=None, app_version=None,
-          ui_art=None, channel='stable', game_ui=None, props=None, commit, publish=False, trial=False):
+          ui_art=None, channel='stable', game_ui=None, props=None, game_materials=None, commit, publish=False, trial=False):
     """Write output/Agentic Complex/ and output/symbols/, vpk pack the first into output/releases/ and
     return the receipt: its path, file count, bytes, the fuses and the exe's resources read back per exe, the UI art shipped,
     the entries of output/components, the release version and files, the commit it is built from, whether it may
@@ -192,7 +192,7 @@ def stage(*, python, harness_runtime, web_dist, electron_runtime, electron_dir, 
         components, downloads = build_components.stage_components(component_stage, python=python,
             harness_runtime=harness_runtime, web_dist=web_dist, ui_art=ui_art, build_version=build_version,
             fbx_tool=fbx_tool, music_tool=music_tool, image_lib=image_lib,
-            platform=PLATFORM, game_ui=game_ui, props=props)
+            platform=PLATFORM, game_ui=game_ui, props=props, game_materials=game_materials)
         staged_python = component_stage / 'runtime.python/payload/python.exe'
         check_runtime_python(staged_python, RUNTIME_IMPORTS)
         check_runtime_python(staged_python, VOICE_IMPORTS, component_stage / 'voice.gsv/payload/text-frontend/site')
@@ -250,6 +250,7 @@ if __name__ == '__main__':
     parser.add_argument('--ui-art', type=Path, help='The UI art directory, with ' + ICON)
     parser.add_argument('--game-ui', type=Path, help="The game UI art directory, as release.py's game_ui")
     parser.add_argument('--props', type=Path, help="The card table's props package file, as release.py's props")
+    parser.add_argument('--game-materials', type=Path, help="The game material table, as release.py's game_materials")
     parser.add_argument('--build-version', required=True, help='Dot-separated numbers, greater for each later build: the prerelease of the version vpk packs')
     parser.add_argument('--product-name')
     parser.add_argument('--app-version')

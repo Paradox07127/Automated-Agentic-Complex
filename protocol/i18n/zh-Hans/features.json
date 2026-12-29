@@ -320,7 +320,7 @@
       "segment_unmappable": "部分部件无法匹配当前角色模型，未导入",
       "setting_ignored": "模组设置「{{name}}」未导入：{{reason}}",
       "eff_target_absent": "当前角色不存在模组需替换的目标「{{name}}」，未应用",
-      "eff_material_other": "模组中的「{{name}}」引用了其他部件的材质，已保留原贴图",
+      "eff_material_other": "模组中的「{{name}}」用了当前角色没有的材质效果，已近似还原，显示可能与原模组略有差异",
       "eff_controls_unread": "未能读取模组的开关配置，当前按全部关闭状态显示且无可用选项"
     },
     "settingIgnored": {

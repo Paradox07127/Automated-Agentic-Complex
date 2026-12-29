@@ -35,6 +35,15 @@ def card_table_inputs(root):
     return props, game_ui
 
 
+def material_table(root):
+    path = root / 'materials.json'; path.write_text('{"materials":{"sample":{}}}', encoding='utf-8')
+    return path
+
+
+def check_material_table(test, components):
+    test.assertEqual(json.loads((components / 'agentd/payload/content/game-materials.json').read_bytes())['materials'], {'sample': {}})
+
+
 class Archives:
     """A urllib opener that answers each URL with the file of that name in directory."""
 
@@ -145,11 +154,12 @@ class PackageWindowsTests(unittest.TestCase):
     def test_the_portable_directory_has_the_shell_helper_renderer_and_components_in_place(self):
         props, game_ui = card_table_inputs(self.root)
         (self.renderer / 'efw.pdb').write_bytes(b'pdb')
-        receipt = self.stage(props=props, game_ui=game_ui, trial=True)
+        receipt = self.stage(props=props, game_ui=game_ui, game_materials=material_table(self.root), trial=True)
         self.assertEqual(json.loads((self.output / 'release-receipt.json').read_text(encoding='utf-8')), receipt)
         self.assertEqual((receipt['commit'], receipt['publish'], receipt['trial']), ('c' * 40, False, True))
         package = self.output / 'Agentic Complex'
         check_card_table(self, package / 'resources/components', check_downloads(self, self.output, package / 'resources'))
+        check_material_table(self, package / 'resources/components')
         self.assertEqual(receipt['fuses'], FUSES)
         # The shell's build number on Windows (platform/index.ts buildRecord).
         host = json.loads((package / 'resources/components/host/component.json').read_text(encoding='utf-8'))

@@ -180,8 +180,8 @@ def stage_docs(docs_target):
     return docs_target
 
 
-def stage_content(content):
-    """Copy the importers into content; its caller supplies the import roots."""
+def stage_content(content, game_materials=None):
+    """Copy the importers and the game material table `game_materials` into content; its caller supplies the import roots."""
     content.mkdir(parents=True)
     (content / '__init__.py').write_text('"""VMD importer shipped in the app; the caller provides its import roots."""\n', encoding='utf-8')
     for relative in CONTENT_SOURCES:
@@ -190,6 +190,7 @@ def stage_content(content):
         target = content / Path(package).name; target.mkdir(parents=True)
         for path in sorted((ROOT / package).iterdir()):
             if path.is_file() and path.suffix in ('.py', '.json'): shutil.copy2(path, target / path.name)
+    if game_materials: shutil.copy2(game_materials, content / 'game-materials.json')
     return content
 
 
@@ -471,7 +472,7 @@ PLATFORMS = {'macos-arm64': ('darwin-arm64', stage_runtime_python, 'fbx-tool', N
 
 def stage_components(stage, *, python, harness_runtime, web_dist, ui_art,
                      build_version, fbx_tool, image_lib, music_tool=None, platform='macos-arm64', game_ui=None,
-                     props=None):
+                     props=None, game_materials=None):
     """Fill a new empty stage with payloads and return the arguments for write_component of the app's components
     and of the DOWNLOADS; fbx_tool, image_lib and Windows' music_tool
     are what motion_import/native's build script builds, props the card table's props package file."""
@@ -501,7 +502,7 @@ def stage_components(stage, *, python, harness_runtime, web_dist, ui_art,
     stage_motion(service / 'services/motion')
     runtime_python = stage / 'runtime.python/payload' / component['entrypoints']['python']
     compile_tree(runtime_python, service / 'agentd')
-    stage_content(service / 'content')
+    stage_content(service / 'content', game_materials)
     shutil.copytree(meaning_model(runtime_python), service / MEANING_FOLDERS[0].name)
     (service / 'tools').mkdir(); shutil.copy2(fbx_tool, service / 'tools' / fbx_name)
     (service / 'licenses').mkdir(); shutil.copy2(UFBX_LICENSE, service / 'licenses/ufbx')
