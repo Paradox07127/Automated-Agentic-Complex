@@ -624,6 +624,17 @@ class BreezePacingTest(unittest.TestCase):
         out += cuts.feed(tone(2.7)) + cuts.end()
         self.assertEqual({index for index, pcm in out if pcm}, {0, 1, 2})
 
+    def test_the_last_clause_is_a_moment_of_silence_when_the_audio_ended_in_the_pause_before_it(self):
+        cuts = Cuts([1.0, 1.0], RATE, 0.8)
+        out = cuts.feed(tone(1.0) + bytes(2 * round(0.5 * RATE)), need=9.0)
+        self.assertEqual({index for index, _ in out + cuts.end()}, {0, 1})
+
+    def test_silence_in_the_last_clause_is_not_heard_as_speech_however_its_audio_is_split(self):
+        cuts, audio = Cuts([1.0], RATE, 0.8), tone(1.0) + bytes(2 * RATE)
+        out = [piece for at in range(0, len(audio), 3334) for piece in cuts.feed(audio[at:at + 3334])] + cuts.end()
+        self.assertEqual(b"".join(pcm for _, pcm in out), audio)
+        self.assertAlmostEqual(cuts.heard_pace(), 1.0, delta=0.02)
+
     def test_an_engine_that_is_slower_than_her_speech_is_never_waited_for_with_audio_at_hand(self):
         cuts = Cuts([4.0, 1.4, 0.6], RATE, 0.8)
         group = tone(1.35) + bytes(2 * round(0.5 * RATE)) + tone(1.5)  # a comma, and the first clause's end not yet

@@ -86,6 +86,21 @@ class LibraryTest(Case):
         self.assertEqual(self.tuning.breeze("fixture"), {**EMPTY_BREEZE, "emotion_references": {}})
         self.assertEqual(said(None, "happy", "angry"), ["第一段", "第二段", "第一段"])
 
+    def test_an_upload_for_an_emotion_is_not_her_plain_voice_once_it_loses_the_emotion(self):
+        self.install()
+        said = lambda: self.refs.current("fixture", "fixture", "zh")[1]  # noqa: E731
+        first = self.refs.add("fixture", bytes(3 * 48000), "angry", "气话", "zh", base=False, emotions=["angry"])
+        self.refs.add("fixture", bytes(3 * 48000), "angrier", "更气的话", "zh", base=False, emotions=["angry"])
+        self.assertEqual(said(), "第一段")
+        self.tuning.put_breeze("fixture", {**EMPTY_BREEZE, "emotion_references": {"angry": None}})
+        self.assertEqual(said(), "第一段")
+        # An upload of a version that asked for no use was her voice at once.
+        path = self.library.imports_dir("fixture") / "voice-refs" / first["id"] / "ref.json"
+        ref = read_json(path)
+        del ref["base"]
+        write_json(path, ref)
+        self.assertEqual(said(), "气话")
+
     def test_user_clips_survive_the_prune_of_an_old_version(self):
         self.install()
         entry = self.refs.add("fixture", bytes(3 * 48000), "mine", "用户的一段", "zh", base=True, emotions=[])

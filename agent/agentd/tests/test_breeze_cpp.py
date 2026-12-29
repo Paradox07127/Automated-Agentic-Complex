@@ -26,7 +26,7 @@ from character_library import Library  # noqa: E402
 from voice.references import References  # noqa: E402
 from voice.providers.base import AudioChunk, ClauseRequest, EngineError  # noqa: E402
 from api.speech import WithToken  # noqa: E402
-from voice.providers.breeze_cpp import BreezeApiEngine, BreezeCppEngine  # noqa: E402
+from voice.providers.breeze_cpp import BreezeApiEngine, BreezeCppEngine, as_loud  # noqa: E402
 from voice.providers.gsv_cpp_proc import GsvCppStatus  # noqa: E402
 from voice.providers.local_engine import STREAM_S  # noqa: E402
 from voice.providers.local_proc import READY  # noqa: E402
@@ -296,6 +296,16 @@ class BreezeEngineTest(unittest.TestCase):
         with wave.open(io.BytesIO(server.voices[0][1])) as sent:
             samples = memoryview(sent.readframes(sent.getnframes())).cast("h")
         self.assertAlmostEqual(max(samples), 8000, delta=2)
+
+    def test_a_silent_clip_changes_no_loudness(self):
+        def clip(peak):
+            out = io.BytesIO()
+            with wave.open(out, "wb") as wav:
+                wav.setparams((1, 2, 24000, 0, "NONE", ""))
+                wav.writeframes(peak.to_bytes(2, "little") * 24000)
+            return out.getvalue()
+        silent, spoken = clip(0), clip(2000)
+        self.assertEqual((as_loud(silent, spoken) == silent, as_loud(spoken, silent) == spoken), (True, True))
 
     def test_the_text_ends_in_a_line_break_that_lets_the_last_sound_finish(self):
         server = BreezeServer(self, TOKEN)

@@ -67,9 +67,11 @@ def _samples(clip):
 
 def as_loud(clip, like):
     """The 16-bit WAV bytes clip with its speech as loud as that of like, short of clipping: the model speaks as loud as
-    its reference."""
-    params, pcm, level = _samples(clip)
-    gain = min(_samples(like)[2] / level, 32767 / abs(pcm).max())
+    its reference. Without speech in either, clip as it is."""
+    (params, pcm, level), wanted = _samples(clip), _samples(like)[2]
+    if not level or not wanted:
+        return clip
+    gain = min(wanted / level, 32767 / abs(pcm).max())
     out = io.BytesIO()
     with wave.open(out, "wb") as wav:
         wav.setparams(params)

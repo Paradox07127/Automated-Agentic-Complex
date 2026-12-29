@@ -79,7 +79,7 @@ class Cuts:
             else:
                 self._next(out, pause)
         if self.index == len(self.sizes) - 1:
-            self._give(out, None)
+            self._give(out, len(self.sounded) - 1)  # whole frames, as the next feed counts on from them
         return out
 
     def end(self):
@@ -92,7 +92,7 @@ class Cuts:
                 break
             self._next(out, pause)
         self._give(out, None)
-        return out + [(index, bytes(2 * self.frame)) for index in range(self.index + 1, len(self.sizes))]
+        return out + [(index, bytes(2 * self.frame)) for index in range(self.index + self.begun, len(self.sizes))]
 
     def heard_pace(self):
         """The pace of the whole request."""

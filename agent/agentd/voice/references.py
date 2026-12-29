@@ -50,7 +50,7 @@ class References:
             if isinstance(ref, dict):
                 found.append({"id": path.name, "name": ref.get("name"), "text": ref.get("text"), "source": "user",
                               "language": ref.get("language"), "created_at": ref.get("created_at"),
-                              "duration_s": ref.get("duration_s"), "path": path / "audio.wav"})
+                              "duration_s": ref.get("duration_s"), "base": ref.get("base", True), "path": path / "audio.wav"})
         return sorted(found, key=lambda entry: (str(entry["created_at"]), entry["id"]))
 
     def _package_clips(self, package, language):
@@ -70,12 +70,12 @@ class References:
 
     def _current(self, cid, clips):
         """(default, current) of clips: current is the plain one, for a line without an emotion. Without a choice, use
-        the first upload given no emotion before the package default."""
+        the first upload that was not only for emotions before the package default."""
         default = next((clip for clip in clips if PROVIDER in clip.get("default_for", ())), clips[0] if clips else None)
         tuning = self.tuning.breeze(cid)
         chosen, given = tuning["reference_id"], (tuning["emotion_references"] or {}).values()
         if chosen is None:
-            return default, next((clip for clip in clips if clip["source"] == "user" and clip["id"] not in given), default)
+            return default, next((clip for clip in clips if clip["source"] == "user" and clip["base"] and clip["id"] not in given), default)
         return default, next((clip for clip in clips if clip["id"] == chosen), default)
 
     def _of_emotions(self, cid, clips, current):
@@ -98,7 +98,7 @@ class References:
         clips = self._clips(cid, package, language)
         default, current = self._current(cid, clips)
         of = self._of_emotions(cid, clips, current) if clips else {}
-        hidden = ("default_for", "package", "reference", "path")
+        hidden = ("default_for", "package", "reference", "base", "path")
         return [{**{k: v for k, v in clip.items() if k not in hidden}, "default": clip is default, "current": clip is current,
                  "emotions": [emotion for emotion, spoken in of.items() if spoken is clip]} for clip in clips]
 
@@ -152,7 +152,7 @@ class References:
                 clip.writeframes(pcm)
             ref = {"text": text, "language": language, "name": name,
                    "created_at": datetime.datetime.now(datetime.timezone.utc).isoformat(timespec="microseconds"),
-                   "duration_s": round(seconds, 3)}
+                   "duration_s": round(seconds, 3), "base": base}
             (stage / "ref.json").write_text(json.dumps(ref, ensure_ascii=False), encoding="utf-8")
             os.rename(stage, folder / ref_id)
         except BaseException:
