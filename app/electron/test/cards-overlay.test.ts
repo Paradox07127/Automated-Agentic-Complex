@@ -29,6 +29,25 @@ test('桌面打牌 covers the screen but takes clicks only over its keys, and a 
   assert.equal(calls.at(-1), 'destroy');
 });
 
+test('桌面打牌 takes a click on a key as soon as the pointer moved onto it, before any poll', (t) => {
+  t.mock.timers.enable({ apis: ['setInterval'] });
+  const { win, calls, emit } = fakeWindow(55);
+  let ops: ReadonlyMap<string, Handler<PageSession>> = new Map(), cursor = { x: 600, y: 400 };
+  const frame = { x: 0, y: 0, w: 1440, h: 875 };
+  const overlay = new CardsOverlayWindow({
+    url: '', makeWindow: () => win, toDip: (r) => ({ x: r.x, y: 900 - (r.y + r.h), width: r.w, height: r.h }), fromC3: (b) => b, cursor: () => cursor,
+    register: (_c, _p, m) => { ops = m; }, unregister: () => {}, baseOps: new Map(),
+    screens: () => [{ id: 1, frame, visibleFrame: frame }], figure: () => null,
+  });
+  overlay.start(() => {});
+  ops.get('window.setInteractiveRegions')!([[{ x: 1200, y: 800, width: 100, height: 36 }]], undefined as never);
+  calls.length = 0;
+  cursor = { x: 1250, y: 840 };
+  emit('before-mouse-event', {}, { type: 'mouseMove', x: 1250, y: 815, modifiers: [] });
+  assert.deepEqual(calls, ['ignore false']);
+  overlay.stop();
+});
+
 function overlayOn(makeWindow: () => ReturnType<typeof fakeWindow>['win']) {
   const [left, right] = [0, 1920].map((x, i) => ({ id: i + 1, frame: { x, y: 0, w: 1920, h: 1080 }, visibleFrame: { x, y: 0, w: 1920, h: 1080 } })) as [ScreenInfo, ScreenInfo];
   const at = { x: 800 };

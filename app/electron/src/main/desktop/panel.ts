@@ -202,6 +202,8 @@ export class DesktopPanel implements FollowPanel {
           e.preventDefault();
           this.dragMoved();
         }
+        // Moves come while clicks pass through too: at the next poll, a quick click would already have gone to the window behind.
+        if (this.isShown && this.regions.some((r) => within(r, mouse.x, mouse.y)) === this.ignoring) this.poll();
       }
       if (mouse.type === 'mouseUp' && mouse.button === 'left') {
         this.pressedInRegion = false;

@@ -140,6 +140,8 @@ export abstract class InteractiveOverlay<O extends OverlayOptions> {
       // One let go elsewhere sends the page no release.
       const down = mouse.type === 'mouseMove' ? mouse.modifiers : undefined;
       if (down) for (const button of this.held) if (button && !down.includes(`${button}buttondown`)) this.held.delete(button);
+      // Moves come while clicks pass through too: at the next poll, a quick click would already have gone to the window behind.
+      if (mouse.type === 'mouseMove') this.tick();
       if (mouse.type !== 'mouseDown' || !this.regions.some((r) => within(r, mouse.x, mouse.y))) return;
       this.held.add(mouse.button);
       if (!this.keyed) return;

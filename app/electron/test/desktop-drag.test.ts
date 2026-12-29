@@ -106,6 +106,28 @@ test('the panel window: a new place during a glide is where the glide ends, with
   assert.equal(setBounds.at(-1)!.x, 790);
 });
 
+test('the panel window: a pointer that moves onto a region takes the next click at once, and one that moves off gives it back, before any tick', () => {
+  const { win, contents } = fakeWindow();
+  const ignored: boolean[] = [];
+  win.setIgnoreMouseEvents = (ignore: boolean) => { ignored.push(ignore); };
+  let cursor = { x: 0, y: 0 };
+  const p = panelOn(win, { cursor: () => cursor });
+  p.start();
+  p.setInteractiveRegions([{ x: 10, y: 10, width: 200, height: 100, drag: false }], []);
+  p.move(r(100, 100, 300, 200), false);
+  const moveTo = (x: number, y: number) => {
+    cursor = { x: 100 + x, y: 100 + y };
+    contents.emit('before-mouse-event', { preventDefault() {} }, { type: 'mouseMove', x, y });
+  };
+  moveTo(5, 5);
+  assert.deepEqual(ignored, []);
+  moveTo(20, 20);
+  assert.deepEqual(ignored, [false]);
+  moveTo(250, 20);
+  assert.deepEqual(ignored, [false, true]);
+  p.stop();
+});
+
 test('the panel window: while click-through-all is on the pointer over a region clicks through too', () => {
   const { win } = fakeWindow();
   const ignored: boolean[] = [];
