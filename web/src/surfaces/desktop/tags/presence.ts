@@ -116,6 +116,7 @@ export const toolWord = (tool: Tool): string => runOf('running_tool', tool).labe
 
 /** What she does now, for 控制台's card and her face's tip. */
 export const doingOf = (p: DesktopPresence | null): Doing => {
+  if (p?.offline) return { key: 'run', label: i18next.t('common:status.notConnected'), shape: null, work: false };
   const role = p?.role;
   return role && (role.state !== 'idle' || role.body.activity === null) ? runOf(role.state, role.tool) : role?.body.activity ? bodyOf(role.body.activity) : runOf('idle', null);
 };

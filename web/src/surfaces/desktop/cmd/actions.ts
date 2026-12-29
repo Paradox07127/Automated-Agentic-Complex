@@ -100,7 +100,7 @@ export function switchItems(s: DesktopState | null, list: readonly CharacterEntr
   const rank = (id: string) => (order.includes(id) ? order.indexOf(id) : order.length);
   return [
     ...(s?.characters ?? []).toSorted((a, b) => rank(a.id) - rank(b.id)).slice(0, PEOPLE)
-      .map(({ id, name }): CmdItem => ({ id: 'who', who: id, label: name, icon: 'user', head: list.find((c) => c.id === id)?.head ?? null, on: id === current })),
+      .map(({ id, name }): CmdItem => ({ id: 'who', who: id, target: id, label: name, icon: 'user', head: list.find((c) => c.id === id)?.head ?? null, on: id === current })),
     { id: 'goCharacter', label: t('surfaces:ring.goCharacter'), icon: 'ext', desc: t('surfaces:ring.goCharacterDesc'), to: { page: 'character' } },
   ];
 }
@@ -201,7 +201,7 @@ export function danceItems(s: DesktopState | null, setlist: readonly string[], s
       const pick = picks[i];
       if (!pick) return null;
       const { song, start } = pick;
-      return { id: 'dance', label: song.title, icon: 'play', desc: formatElapsed(song.durationS * 1000), on: s?.playing === song.id, ...(start === undefined ? { play: song.id } : { start }) };
+      return { id: 'dance', target: song.id, label: song.title, icon: 'play', desc: formatElapsed(song.durationS * 1000), on: s?.playing === song.id, ...(start === undefined ? { play: song.id } : { start }) };
     }),
     { id: 'goMmd', label: t('surfaces:ring.goMmd'), icon: 'ext', desc: t('surfaces:ring.goMmdDesc'), to: { page: 'character', pane: 'mmd' } },
   ];
@@ -219,6 +219,7 @@ export function poseItems(s: DesktopState | null): CmdItem[] {
       label: p.title,
       icon: 'pin',
       pose: p.id,
+      target: p.id,
       on: p.id !== null && p.id === poses.current,
       ...(p.reason !== null && { off: p.reason }),
     })),

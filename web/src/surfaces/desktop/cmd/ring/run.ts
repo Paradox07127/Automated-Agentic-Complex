@@ -17,8 +17,8 @@ type RunState = Pick<DesktopState, 'live' | 'freeRoam' | 'character'> | null;
 
 const MINUTE = 60_000;
 
-/** Runs `item` and tells her bubble what came of it, where there is something to tell. */
-export async function runCmdAction(item: RunItem, state: RunState): Promise<void> {
+/** Runs `item` and tells her bubble what came of it, where there is something to tell. `switching`: another character is on her way. */
+export async function runCmdAction(item: RunItem, state: RunState, switching: boolean): Promise<void> {
   const t = i18next.t;
   const { desktop, avatar, window } = getBridge();
   try {
@@ -69,9 +69,10 @@ export async function runCmdAction(item: RunItem, state: RunState): Promise<void
         await desktop.action('framing', item.frame);
         return desktop.notice(t(`surfaces:ring.receipt.framing.${item.frame!}`), true);
       case 'who': {
-        if (item.who === state?.character?.id) return;
+        if (item.who === state?.character?.id && !switching) return;
         const failure = await switchCharacter(item.who!);
-        if (failure) desktop.notice([t('character:name.switchFailed', { name: item.label }), failure.reason].join(' │ '));
+        // A newer choice took its place.
+        if (failure && failure.failure.code !== 'superseded') desktop.notice([t('character:name.switchFailed', { name: item.label }), failure.reason].join(' │ '));
         return;
       }
       case 'stop':

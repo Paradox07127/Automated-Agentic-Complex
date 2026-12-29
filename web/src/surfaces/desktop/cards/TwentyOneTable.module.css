@@ -783,12 +783,13 @@
   100% { translate: 30% 60%; scale: 0.4; opacity: 0; }
 }
 
-.tip {
+/* What a card in the hand counts, while the pointer is on it. */
+.cardTip {
   position: absolute;
   bottom: calc(100% + 8 * var(--t));
   left: 50%;
   z-index: 3;
-  display: flex;
+  display: none;
   flex-direction: column;
   gap: calc(4 * var(--t));
   width: max-content;
@@ -801,16 +802,21 @@
   translate: -50% 0;
   white-space: pre-line;
   pointer-events: none;
+  animation: rise var(--ef-dur-g-cell-in) var(--ef-ease-g-enter) both;
 }
 
-.tip b {
+.fan > li:hover > .cardTip {
+  display: flex;
+}
+
+.cardTip b {
   display: flex;
   align-items: center;
   gap: calc(6 * var(--t));
   font-size: max(14px, calc(26 * var(--t)));
 }
 
-.tip b i {
+.cardTip b i {
   width: 1em;
   height: 1em;
 }

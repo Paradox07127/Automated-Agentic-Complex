@@ -107,6 +107,38 @@ describe('her wheel', () => {
     expect(to).toHaveBeenCalledTimes(1);
   });
 
+  it('切换角色 takes the current character back while another is on her way, and tells no failure of the one given up', async () => {
+    const characters = [{ id: 'a', name: '甲' }, { id: 'b', name: '乙' }];
+    const { bridge, notice, open, press } = await wheelOn({ characters, character: characters[0]! });
+    const running = await bridge.app.runtime();
+    const heard = new Set<(s: RuntimeSnapshot) => void>();
+    vi.spyOn(bridge.app, 'onRuntime').mockImplementation((cb) => (heard.add(cb), () => heard.delete(cb)));
+    const answers: ((r: CharacterSwitchResult) => void)[] = [];
+    const to = vi.spyOn(bridge.character, 'switchTo').mockImplementation(() => new Promise((r) => answers.push(r)));
+    await press('7', '2');
+    await open();
+    await flush(async () => heard.forEach((cb) => cb({ ...running, character: { ...running.character, switching: true } })));
+    await press('7', '1');
+    expect(to.mock.calls).toEqual([['b'], ['a']]);
+    await flush(async () => answers.forEach((answer, i) => answer(i ? { ok: true } : { ok: false, stage: null, reason: 'superseded' })));
+    expect(notice).not.toHaveBeenCalled();
+  });
+
+  it("asks for a new character's motions before it uses any", async () => {
+    const { bridge, open, press, wheel } = await wheelOn({ plugins: ['light_ai'] });
+    const running = await bridge.app.runtime();
+    const heard = new Set<(s: RuntimeSnapshot) => void>();
+    vi.spyOn(bridge.app, 'onRuntime').mockImplementation((cb) => (heard.add(cb), () => heard.delete(cb)));
+    const shows = (shown: string) => flush(async () => heard.forEach((cb) => cb({ ...running, character: { ...running.character, shown } })));
+    vi.spyOn(bridge.avatar, 'actions').mockResolvedValueOnce([]).mockReturnValue(new Promise(() => {}));
+    await press('Escape');
+    await open();
+    await press('1', '2');
+    expect(wheel().textContent).toContain('没有收礼动作');
+    await shows('b');
+    expect(wheel().textContent).not.toContain('没有收礼动作');
+  });
+
   it('送礼物 is in 动作, with why she cannot take one', async () => {
     const { action, press, wheel } = await wheelOn({ plugins: ['light_ai'] });
     await press('1');

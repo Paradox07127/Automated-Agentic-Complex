@@ -49,9 +49,8 @@ it('offers a found version for download, shows how far it is, then installs on a
   expect(action).toHaveBeenLastCalledWith('download_update');
   await offer('downloading', 0.4);
   expect(screen.getByRole('meter', { name: '正在下载 0.3.0' }).getAttribute('aria-valuenow')).toBe('40');
-  const clock = vi.spyOn(Date, 'now');
-  clock.mockReturnValue(Date.now() + 10_000);
-  await offer('downloading', 0.6);
+  const clock = vi.spyOn(performance, 'now');
+  clock.mockReturnValue(performance.now() + 10_000);
   await offer('downloading', 0.6);
   screen.getByText('4.0 MB/s');
   clock.mockRestore();

@@ -1,6 +1,6 @@
 // The table of twenty-one while a round is played: the game's own HUD, laid out for a camera that looks across the table. The
 // others' plates stand in one row over their heads, the user's points, cards and HP between the two keys.
-import { useState, type CSSProperties } from 'react';
+import type { CSSProperties } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { CardFaces } from '../../../bridge';
 import { GameCardBack, GameCardFace } from '../GameCard';
@@ -39,6 +39,7 @@ export function TwentyOneTable({ view: v, game, seats, faces, missing, busy, dec
     : game.events.some((e) => e.type === 'round_start') ? t('banner.deal')
     : game.events.some((e) => e.type === 'draw' || e.type === 'stand') ? t('turn', { n: game.turn }) : null;
   const step = `${game?.round}-${game?.turn}`;
+  const deckCount = (who: Who) => !opening && v.sides?.[who] && <DeckCount key={who} who={who} n={v.sides[who].deck_uids.length} name={seats[who].name} onOpen={() => onInfo(who, 'deck')} />;
   return <>
     <Tints />
     {/* The main key first: it leads the tab order. */}
@@ -59,7 +60,7 @@ export function TwentyOneTable({ view: v, game, seats, faces, missing, busy, dec
     {banner && <Banner key={`${step}-${banner}`} tone={round && v.phase === 'turn' && !deciding ? 'round' : undefined} title={round && v.phase === 'turn' && !deciding ? t('banner.round', { n: game!.round }) : banner} sub={round && v.phase === 'turn' && !deciding ? banner : undefined} />}
     {opening && <Spin firstLabel={t('dealer')} seats={([['user', 'below'], ['guest1', 'left'], ['character', 'above'], ['guest2', 'right']] as const).filter(([who]) => v.sides?.[who])
       .map(([who, side]) => ({ ...seats[who], key: who, first: game.dealer === who, side }))} />}
-    {(['guest1', 'character', 'guest2', 'user'] as const).map((who) => !opening && v.sides?.[who] && <DeckCount key={who} who={who} n={v.sides[who].deck_uids.length} name={seats[who].name} onOpen={() => onInfo(who, 'deck')} />)}
+    {(['guest1', 'character', 'guest2'] as const).map(deckCount)}
 
     {([['guest1', -530], ['character', 0], ['guest2', 530]] as const).map(([who, x]) => {
       const side = v.sides?.[who];
@@ -78,7 +79,10 @@ export function TwentyOneTable({ view: v, game, seats, faces, missing, busy, dec
       </span>
       {game?.dealer === 'user' && <span className={s.first}><Dealer /></span>}
     </Group>}
-    {user && <Fan side={user} round={v.round} faces={faces} missing={missing} />}
+    {/* The opening shows the user their whole deck in the fan. */}
+    {user && <Fan side={opening ? { ...user, hand: user.deck, fresh: user.deck.length } : user} round={v.round} faces={faces} missing={missing} />}
+    {/* Over the fan, whose last card reaches it. */}
+    {deckCount('user')}
     {user && !out(user) && <StateBubble key={`${step}-${deciding}`} side={user} deciding={deciding} mine />}
     {missing && <p className={h.artMissing}>{t('artMissing')}</p>}
   </>;
@@ -219,7 +223,6 @@ function Gold({ gold, delta }: { gold: number; delta: number }) {
  *  Nothing in the slots until the art reads, and each card's name in words when the app has no card art. */
 function Fan({ side, round, faces, missing }: { side: SideView; round: number; faces: CardFaces | null; missing: boolean }) {
   const { t } = useTranslation('play');
-  const [over, setOver] = useState<number | null>(null);
   const n = side.hand.length;
   const first = n - side.fresh;
   // Spread narrows as the hand grows, so six cards stay as wide as four would.
@@ -227,16 +230,16 @@ function Fan({ side, round, faces, missing }: { side: SideView; round: number; f
   return <ol className={s.fan} aria-label={t('aria.handUser')}>
     {side.hand.map((c, i) => {
       const label = cardLabel(c, faces);
-      return <li key={`${round}-${i}-${c.suit}${c.rank}${c.enh ?? ''}`} className={h.slot} data-fresh={(faces && i >= first) || undefined} data-region onPointerEnter={() => setOver(i)} onPointerLeave={() => setOver(null)}
+      return <li key={`${round}-${i}-${c.suit}${c.rank}${c.enh ?? ''}`} className={h.slot} data-fresh={(faces && i >= first) || undefined} data-region
         style={{ '--a': `${(i - (n - 1) / 2) * step}deg`, '--n': i - first } as CSSProperties}>
         {faces ? <span className={h.flip}>
           <span className={h.front}><GameCardFace card={c} faces={faces} label={label} /></span>
           <span className={h.rear} aria-hidden="true"><GameCardBack faces={faces} enh={c.enh} /></span>
         </span> : missing && <span className={h.named}>{label}</span>}
-        {over === i && <span className={s.tip} role="tooltip">
+        <span className={s.cardTip} role="tooltip">
             <b><SuitFigure suit={c.suit} />{rankText(c.rank)}</b>
             {cardTip(c, faces).split(' · ').slice(1).map((line) => <span key={line}>{line}</span>)}
-        </span>}
+        </span>
       </li>;
     })}
   </ol>;

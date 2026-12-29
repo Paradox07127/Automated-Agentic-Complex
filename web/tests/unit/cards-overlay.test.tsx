@@ -73,6 +73,12 @@ describe('CardsRoot', () => {
     expect(within(screen.getByRole('list', { name: '你的手牌' })).getAllByRole('listitem')).toHaveLength(5);
     expect(screen.queryByRole('button', { name: '抽牌' })).toBeNull();
     expect(screen.queryByRole('button', { name: '停牌' })).toBeNull();
+    // Nobody has drawn yet.
+    fireEvent.click(screen.getByRole('button', { name: '祀的玩家信息' }));
+    fireEvent.click(screen.getByRole('tab', { name: '手牌' }));
+    expect(within(screen.getByRole('tabpanel')).queryByText(/黑桃/)).toBeNull();
+    fireEvent.click(screen.getByRole('tab', { name: '牌库' }));
+    expect(within(screen.getByRole('tabpanel')).queryAllByAltText(/^本轮/)).toEqual([]);
   });
 
   it('keeps the table as it was while the choices of a step show, then moves the cards', async () => {
@@ -243,7 +249,7 @@ describe('CardsRoot', () => {
     const round = game({ phase: 'round_over', legal_actions: [], round_winner: 'user', settle_left_s: 6.9, settle_count_s: 3.9,
       sides: { user: { ...side, stood: true, points: 20 }, character: { ...side, busted: true, points: 24, hp: 8, hp_lost: 2 } } });
     const { posted } = await mount(game(), { status: 200, body: { game: round } });
-    expect(within(screen.getByRole('list', { name: '你的手牌' })).getAllByRole('listitem').map((li) => li.textContent)).toEqual(['黑桃 9', '红桃 4']);
+    expect(within(screen.getByRole('list', { name: '你的手牌' })).getAllByRole('listitem').map((li) => li.firstElementChild!.textContent)).toEqual(['黑桃 9', '红桃 4']);
     await press('停牌');
     expect(posted()).toEqual([['act', { action: 'stand' }]]);
     expect(screen.getByRole('status').textContent).toContain('本轮你获胜，角色扣除 2 萝卜点。');

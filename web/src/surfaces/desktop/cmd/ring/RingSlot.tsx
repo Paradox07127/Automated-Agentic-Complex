@@ -76,6 +76,7 @@ export function RingSlot({ state, at, close }: { state: DesktopState | null; at:
   const rendered = renderedCharacter(runtime);
   const away = runtime !== null && rendered === null;
   useEffect(() => {
+    setActions(null);
     if (!bridge.capabilities.avatar || rendered === null) return;
     let live = true;
     bridge.avatar.actions().then((list) => live && setActions(list), () => live && setActions('unread'));
@@ -104,15 +105,16 @@ export function RingSlot({ state, at, close }: { state: DesktopState | null; at:
 
   // 结束协作 does not wait on the pick out: the shell stops a share while its start still awaits consent. A switch takes seconds,
   // so the wheel closes at once and the next one takes picks meanwhile.
+  const switching = runtime?.character.switching === true;
   const go = (item: RunItem) => {
     const stop = item.id === 'stopShare';
     if (out && !stop) return;
     if (item.id === 'who') {
-      void runCmdAction(item, state);
+      void runCmdAction(item, state, switching);
       close();
       return;
     }
-    const done = runCmdAction(item, state).then(() => {
+    const done = runCmdAction(item, state, switching).then(() => {
       if (!stop) out = null;
       if (open.current) close();
     });

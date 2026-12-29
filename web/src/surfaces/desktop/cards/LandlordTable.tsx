@@ -16,7 +16,7 @@ import s from './LandlordTable.module.css';
 export type Match = Extract<CardRoom, { mode: 'landlord' }>;
 function Face({ id, faces }: { id: number; faces: CardFaces | null }) {
   if (id >= 52) return <JokerCard big={id === 53} faces={faces} />;
-  return <TableCard faces={faces} card={{ rank: (Math.floor(id / 4) + 2) % 13 + 1, suit: SUITS[id % 4]!,
+  return <TableCard tip={false} faces={faces} card={{ rank: (Math.floor(id / 4) + 2) % 13 + 1, suit: SUITS[id % 4]!,
     uid: id, face_up: true, temp: false, enh: null }} />;
 }
 

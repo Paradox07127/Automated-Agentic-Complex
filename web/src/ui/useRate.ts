@@ -15,13 +15,13 @@ export function useRate(done: number | null): number | null {
     const id = setInterval(() => tick((n) => n + 1), 1000);
     return () => clearInterval(id);
   }, [running]);
-  useEffect(() => {
-    if (done === null) return;
-    changes.current = [...changes.current, { at: Date.now(), done }].slice(-RATE_CHANGES);
-  }, [done]);
-  const first = changes.current[0], last = changes.current.at(-1);
-  if (!first || !last || last.done <= first.done) return null;
-  return (last.done - first.done) / ((Date.now() - first.at) / 1000);
+  const at = performance.now(), last = changes.current.at(-1);
+  // Another attempt: what is on disk already is no speed.
+  if (done === null || (last && done < last.done)) changes.current = [];
+  if (done !== null && changes.current.at(-1)?.done !== done) changes.current = [...changes.current, { at, done }].slice(-RATE_CHANGES);
+  const first = changes.current[0];
+  if (done === null || !first || done <= first.done || at <= first.at) return null;
+  return (done - first.done) / ((at - first.at) / 1000);
 }
 
 export const rateText = (rate: number) => (rate < MB ? `${Math.round(rate / 1024)} KB/s` : `${(rate / MB).toFixed(1)} MB/s`);

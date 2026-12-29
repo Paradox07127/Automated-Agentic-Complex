@@ -104,12 +104,15 @@ export function ConsoleSlot({ state, presence, close, maxHeight }: ConsoleSlotPr
   const choose = async ({ id, name }: DesktopState['characters'][number]) => {
     if (locked || id === character?.id) return;
     setNote(null);
+    // The choices are disabled while the switch runs, which would drop the focus.
+    trigger.current?.focus();
     setTarget(id);
     const failure = await switchCharacter(id);
     setTarget(null);
     if (failure) setNote({ message: t('character:name.switchFailed', { name }), detail: failure.reason });
     else dismiss();
   };
+  const said = note && <ErrBar message={note.message} detail={note.detail} />;
   const newsHeight = tight ? 62 : 70;
   // The shared card and banner slabs, reshaped by the stylesheet; the banner keeps its sprite's margins.
   const shapes = {
@@ -218,6 +221,7 @@ export function ConsoleSlot({ state, presence, close, maxHeight }: ConsoleSlotPr
       </header>
       <div className={styles.body}>
         {configError != null ? (
+          <>
           <div data-fix="config" role="group" aria-label={t('console.configError')}>
           <ErrBar message={t('console.configReadFailed')} detail={configError}
             actions={
@@ -227,6 +231,8 @@ export function ConsoleSlot({ state, presence, close, maxHeight }: ConsoleSlotPr
               </>
             } />
           </div>
+          {said}
+          </>
         ) : (
           <>
             {offline && (
@@ -254,7 +260,7 @@ export function ConsoleSlot({ state, presence, close, maxHeight }: ConsoleSlotPr
                 })}
               </div>
             )}
-            {note && <ErrBar message={note.message} detail={note.detail} />}
+            {said}
             {waits}
             <NewsBanner box={{ width: INNER, height: newsHeight }}
               items={unread.map((r) => ({ id: r.id, kind: t('console.news'), title: r.text, at: formatClock(r.at * 1000), go: () => openAnnouncement(r.id) }))}

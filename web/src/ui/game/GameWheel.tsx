@@ -12,6 +12,8 @@ import styles from './GameWheel.module.css';
 export interface GameWheelItem {
   id: string;
   label: string;
+  /** Whom or what it acts on: two of one level can have one name. */
+  target?: string | null;
   icon: IconName;
   /** A character's slot: her head picture in the icon's place, her initial while null. */
   head?: string | null;
@@ -79,7 +81,7 @@ function wheelPick(dx: number, dy: number, count: number): Sel {
 }
 
 /** What tells two items apart: the dance and pose levels give all their items one id. */
-const itemKey = (it: GameWheelItem | null | undefined) => (it ? `${it.id}\n${it.label}` : null);
+const itemKey = (it: GameWheelItem | null | undefined) => (it ? `${it.id}\n${it.label}\n${it.target}` : null);
 
 export function GameWheel({ items, center, origin, press, label, level, onRun, onBack, onClose }: GameWheelProps) {
   const { t } = useTranslation(['game', 'common']);

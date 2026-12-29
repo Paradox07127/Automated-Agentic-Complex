@@ -3,9 +3,9 @@ import type { WireVoiceTuning } from '../../src/domain/wire';
 /** A voice tuning with every field left to the profile. */
 export const UNSET_TUNING: WireVoiceTuning = { reference_id: null, temperature: null, top_k: null, sample_steps: null, cfg_rate: null, loudness_db: null };
 
-export type AudioNode = { gain?: { value: number }; to: unknown[]; connect: (to: unknown) => void };
+export type AudioNode = { gain?: { value: number }; to: unknown[]; connect: (to: unknown) => unknown };
 const node = (more: object = {}): AudioNode => {
-  const n: AudioNode = { ...more, to: [], connect: (to) => void n.to.push(to) };
+  const n: AudioNode = { ...more, to: [], connect: (to) => (n.to.push(to), to) };
   return n;
 };
 

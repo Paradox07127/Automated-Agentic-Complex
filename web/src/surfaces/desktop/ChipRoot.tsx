@@ -183,11 +183,11 @@ export function ChipRoot() {
         if (collaboration === 'review') return { key: m.kind, shape: 'waiting', label: liveTip, tip: [liveTip], cap: t('live.review'), count: m.count, onClick: openPanel };
         return { key: m.kind, shape: 'waiting', label: t('chip.waiting', { count: m.count }), tip: [t('chip.waiting', { count: m.count })], count: m.count, onClick: openWaiting };
       case 'error': {
-        const { why, to } = m.errors[0]!;
+        const { key, why, to } = m.errors[0]!;
         return {
           key: m.kind, shape: 'error', label: t('common:status.error'), tip: [why], cap: t('common:status.error'),
           onClick: () => {
-            setSeen((s) => new Set([...s, ...m.errors.map((e) => e.key)]));
+            setSeen((s) => new Set([...s, key]));
             bridge.window.openMain(navRoute(to));
           },
         };
@@ -229,9 +229,11 @@ export function ChipRoot() {
     const lines = d.key === 'run' && own ? taskLines(null, own)
       : d.key === 'jobs' && agent ? background.map((b) => [...taskLines(b.title, plans[b.run_id]), b.tool && toolWord(b.tool)].filter(isLine).join(' │ ')).filter((line) => line !== '')
       : d.more ?? [];
+    // A vision task that runs has the same key and no receipt.
+    const receipt = d.key === 'look' ? looked : null;
     return {
-      key: d.key, shape: d.shape!, label: d.label, tip: [d.key === 'look' ? looked!.title : d.label, ...lines.filter(isLine)], work: d.work,
-      flash: d.key === 'look', onClick: d.key === 'run' && own || d.key === 'jobs' && agent ? openTasks : undefined,
+      key: d.key, shape: d.shape!, label: d.label, tip: [receipt?.title ?? d.label, ...lines.filter(isLine)], work: d.work,
+      flash: receipt !== null, onClick: d.key === 'run' && own || d.key === 'jobs' && agent ? openTasks : undefined,
     };
   };
   const doing = column.doing.map(going), last = doing.at(-1);

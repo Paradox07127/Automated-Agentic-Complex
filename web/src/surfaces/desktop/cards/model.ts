@@ -75,8 +75,8 @@ function side(game: WireGame, who: Who, phase: Phase, before: WireGame | null): 
     mark: shop ? null : s.busted ? 'bust' : s.points === s.score_cap ? 'twentyOne' : s.stood ? 'stood' : null,
     goldDelta: game.events.reduce((sum, e) => (e.type === 'gold' && e.side === who && e.reason !== 'buy' && e.reason !== 'refresh' ? sum + (e.delta ?? 0) : sum), 0),
   };
-  // The opening shows every deck before the first card: the user's in their fan, no points yet.
-  return game.reveal_left_s == null ? view : { ...view, hand: s.deck, fresh: s.deck.length, points: 0, mark: null };
+  // The opening comes before the first card: every deck is whole, no points yet.
+  return game.reveal_left_s == null ? view : { ...view, hand: [], remaining: s.deck, fresh: 0, points: 0, mark: null };
 }
 
 function statusOf({ sides: { user }, winner, round_winner }: WireGame, phase: Phase): Status {

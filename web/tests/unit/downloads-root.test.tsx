@@ -36,6 +36,20 @@ it('shows how far a download is and how fast, and cancels it', async () => {
   screen.getByText('动捕组件');
   screen.getByText('10%');
   screen.getByText('5.0 MB/s │ 20 MB / 200 MB');
+  // A report counts at once.
+  await push({ fraction: 0.2 });
+  screen.getByText('10.0 MB/s │ 40 MB / 200 MB');
+  // Another attempt starts over, from what is on disk already.
+  await push({ state: 'verifying' });
+  await push({ fraction: 0.5 });
+  await act(async () => vi.advanceTimersByTime(2000));
+  screen.getByText('100 MB / 200 MB');
+  await push({ fraction: 0.6 });
+  screen.getByText('10.0 MB/s │ 120 MB / 200 MB');
+  await push({ fraction: 0.1 });
+  screen.getByText('20 MB / 200 MB');
+  await push({ fraction: 0.2 });
+  screen.getByText('40 MB / 200 MB');
   await press('取消下载 动捕组件');
   expect(cancel).toHaveBeenCalledWith('service.mocap');
 });

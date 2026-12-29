@@ -254,6 +254,13 @@ it('lights the eye for a moment when she reads the screen once', async () => {
   await h.push.presence({});
   await h.push.cards({ id: 'look-1', kind: 'notice', variant: 'look', at: 1, title: '看了一眼屏幕' } as never);
   screen.getByRole('img', { name: '观察屏幕' });
+  expect(tipOf('look')).toEqual(['看了一眼屏幕']);
+});
+
+it('marks a picture she reads by what it is, with no receipt to tell', async () => {
+  const h = mount();
+  await h.push.presence({ role: role(), tasks: ['look'] });
+  expect([marks(), tipOf('look')]).toEqual([['识读屏幕中'], ['识读屏幕中']]);
 });
 
 it('shows while the screen is shared with her, and when that waits for the user', async () => {
@@ -290,6 +297,15 @@ describe('an error', () => {
     expect(screen.getByRole('tooltip').textContent).toMatch(why);
     expect(await open()).toMatch(route);
     expect(action).not.toHaveBeenCalled();
+    expect(screen.queryByRole('button', { name: '出错' })).toBeNull();
+  });
+
+  it('opened leaves the others marked, each until it is opened itself', async () => {
+    const h = mount();
+    const { open } = error(h);
+    await h.push.presence(role([run, { ...run, run_id: 'r2' }]));
+    expect(await open()).toMatch(/turn=r1/);
+    expect(await open()).toMatch(/turn=r2/);
     expect(screen.queryByRole('button', { name: '出错' })).toBeNull();
   });
 

@@ -14,10 +14,10 @@ afterEach(() => {
   delete window.agenticComplex;
 });
 
-function mount(patch: { hidden?: boolean; agentd?: Partial<RuntimeProcess> } = {}) {
+function mount(patch: { hidden?: boolean; agentd?: Partial<RuntimeProcess>; configError?: string } = {}) {
   const bridge = createFakeBridge({ surface: 'stack', still: true });
   const { onRuntime } = bridge.app;
-  vi.spyOn(bridge.app, 'onRuntime').mockImplementation((cb) => onRuntime((s) => cb({ ...s, visibility: { hidden: patch.hidden === true },
+  vi.spyOn(bridge.app, 'onRuntime').mockImplementation((cb) => onRuntime((s) => cb({ ...s, config_error: patch.configError ?? null, visibility: { hidden: patch.hidden === true },
     processes: { ...s.processes, agentd: { ...s.processes.agentd, ...patch.agentd } } })));
   window.agenticComplex = bridge;
   let send: (c: DesktopCommand) => void = () => {};
@@ -55,6 +55,15 @@ it('asks once before 退出, and Escape takes the question back without closing 
   expect(action).toHaveBeenCalledExactlyOnceWith('quit');
 });
 
+it('says that 退出 failed while the configuration cannot be read', async () => {
+  const { bridge } = mount({ configError: 'line 3' });
+  vi.spyOn(console, 'error').mockImplementation(() => {});
+  vi.spyOn(bridge.desktop, 'action').mockRejectedValue(new Error('no'));
+  fireEvent.click(screen.getByRole('button', { name: '退出 Agentic Complex' }));
+  await flush(async () => void fireEvent.click(screen.getByRole('button', { name: '退出' })));
+  screen.getByText('未能退出应用，请重试');
+});
+
 it.each([['隐藏', false, 'hide'], ['显示', true, 'show']])('%s on her card does what it says', async (name, hidden, sent) => {
   const { bridge, push } = mount();
   const action = vi.spyOn(bridge.desktop, 'action').mockResolvedValue(undefined);
@@ -82,8 +91,10 @@ it('switches once from the hidden character card without showing her or opening 
   expect(picker()?.getAttribute('aria-expanded')).toBe('false');
   fireEvent.click(picker()!);
   const pick = () => fireEvent.click(screen.getByRole('button', { name: '切换到 乙' }));
+  screen.getByRole('button', { name: '切换到 乙' }).focus();
   pick();
   pick();
+  expect(document.activeElement).toBe(picker());
   expect(change).toHaveBeenCalledExactlyOnceWith('b');
   await flush(async () => resolve({ ok: false, stage: 'avatar', reason: 'switch_timeout' }));
   expect(screen.getByText(/未能切换至 乙/)).toBeTruthy();

@@ -67,10 +67,10 @@ export function cardTip(card: WireCard, faces: CardFaces | null): string {
   return [cardLabel(card, faces), points, card.enh && faces?.shop.enhances[card.enh]?.desc].filter(Boolean).join(' · ');
 }
 
-/** A card face up: the game's 2D card, or without the app's card art its name in words on a blank card. */
-export function TableCard({ card, faces }: { card: WireCard; faces: CardFaces | null }) {
+/** A card face up: the game's 2D card, or without the app's card art its name in words on a blank card. `tip`: pointing at it says what it counts in twenty-one. */
+export function TableCard({ card, faces, tip = true }: { card: WireCard; faces: CardFaces | null; tip?: boolean }) {
   const label = cardLabel(card, faces);
-  return faces ? <span className={styles.tipped} title={cardTip(card, faces)}><GameCardFace card={card} faces={faces} label={label} /></span> : <span className={styles.named}>{label}</span>;
+  return faces ? <span className={styles.tipped} title={tip ? cardTip(card, faces) : undefined}><GameCardFace card={card} faces={faces} label={label} /></span> : <span className={styles.named}>{label}</span>;
 }
 
 export function JokerCard({ big, faces }: { big: boolean; faces: CardFaces | null }) {

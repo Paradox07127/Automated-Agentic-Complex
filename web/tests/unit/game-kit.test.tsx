@@ -77,6 +77,12 @@ it('GameWheel: a held press released in the centre, on an empty slot, or on a sl
   turned.send({ phase: 'move', x: 0, y: -80 });
   turned.send({ phase: 'up', x: 0, y: -80, ms: 400 }, [{ ...ITEMS[0]!, label: '结束对话' }, ...ITEMS.slice(1)]);
   expect(turned.onRun).not.toHaveBeenCalled();
+  cleanup();
+  const namesake = wheel();
+  const who = (target: string) => [{ ...ITEMS[0]!, target }, ...ITEMS.slice(1)];
+  namesake.send({ phase: 'move', x: 0, y: -80 }, who('a'));
+  namesake.send({ phase: 'up', x: 0, y: -80, ms: 400 }, who('b'));
+  expect(namesake.onRun).not.toHaveBeenCalled();
 });
 
 /** On slot 2, right of the centre. */

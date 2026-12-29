@@ -30,15 +30,31 @@ let sounds: Promise<Sounds | null> | null = null;
 let ctx: AudioContext | null = null;
 const buffers = new Map<string, Promise<AudioBuffer>>();
 let prefs = { effects: false, music: false, muted: false, volume: 1 };
+/** Resolves once the settings are read: a sound asked for before that waits. */
+let ready: Promise<void>, settle: () => void;
+const unread = () => void (ready = new Promise((resolve) => (settle = resolve)));
+unread();
+/** The cues and lines that play, each with whether the settings still allow it. */
+const sounding = new Map<AudioBufferSourceNode, () => boolean>();
+let routed = Promise.resolve();
 let wanted: Track | null = null;
 let playing: { track: Track; source: AudioBufferSourceNode; gain: GainNode } | null = null;
 
-const file = () => (sounds ??= fetch(gameUi('audio.json')).then((r) => (r.ok ? (r.json() as Promise<Sounds>) : null), () => null));
+const file = () => (sounds ??= fetch(gameUi('audio.json')).then((r) => (r.ok ? (r.json() as Promise<Sounds>) : null)).catch(() => (sounds = null)));
+
+/** Brings what plays to 声音输出设备. */
+function route() {
+  const audio = ctx;
+  if (audio) routed = routed.then(() => playOnSpeaker(audio)).catch((e) => console.error('setting the speaker failed', e));
+}
 
 async function output(): Promise<AudioContext> {
-  const audio = (ctx ??= new AudioContext());
-  await playOnSpeaker(audio).catch((e) => console.error('setting the speaker failed', e));
-  return audio;
+  if (!ctx) {
+    ctx = new AudioContext();
+    route();
+  }
+  await routed;
+  return ctx;
 }
 
 function buffer(audio: AudioContext, path: string): Promise<AudioBuffer> {
@@ -46,14 +62,17 @@ function buffer(audio: AudioContext, path: string): Promise<AudioBuffer> {
   if (!hit) {
     hit = fetch(gameUi(path)).then((r) => r.arrayBuffer()).then((data) => audio.decodeAudioData(data));
     buffers.set(path, hit);
+    hit.catch(() => buffers.delete(path));
   }
   return hit;
 }
 
-async function start(path: string, volume: number, loop = false) {
+/** Null when `allowed` no longer holds once the sound is read. */
+async function start(path: string, volume: number, allowed: () => boolean, loop = false) {
   const audio = await output();
   const source = audio.createBufferSource();
   source.buffer = await buffer(audio, path);
+  if (!allowed()) return null;
   source.loop = loop;
   const gain = audio.createGain();
   gain.gain.value = volume;
@@ -62,23 +81,32 @@ async function start(path: string, volume: number, loop = false) {
   return { source, gain };
 }
 
+async function sound(path: string, allowed: () => boolean) {
+  const source = (await start(path, prefs.volume, allowed))?.source;
+  if (!source) return;
+  sounding.set(source, allowed);
+  source.onended = () => sounding.delete(source);
+}
+
+const audible = () => prefs.effects;
+const speaks = () => prefs.effects && !prefs.muted;
 const failed = (e: unknown) => console.warn('card sound failed', e);
 
 export function cue(name: Cue) {
-  void file().then((all) => {
-    if (!all || !prefs.effects) return;
-    for (const takes of all.cues[name]) void start(takes[Math.floor(Math.random() * takes.length)]!, prefs.volume).catch(failed);
+  void Promise.all([file(), ready]).then(([all]) => {
+    if (!all || !audible()) return;
+    for (const takes of all.cues[name]) void sound(takes[Math.floor(Math.random() * takes.length)]!, audible).catch(failed);
   });
 }
 
 /** Her recorded line in her voice's language; 静音 keeps her quiet. */
 function say(character: string | undefined, line: Line) {
-  void file().then(async (all) => {
+  void Promise.all([file(), ready]).then(async ([all]) => {
     const lines = character ? all?.voices[character] : undefined;
-    if (!lines || !prefs.effects || prefs.muted) return;
+    if (!lines || !speaks()) return;
     const voice = await readCharacterVoice(character!).catch(() => null);
     const path = (lines[voice?.language?.startsWith('ja') ? 'ja' : 'zh'] ?? lines.zh)?.[line];
-    if (path) await start(path, prefs.volume);
+    if (path) await sound(path, speaks);
   }).catch(failed);
 }
 
@@ -97,9 +125,8 @@ async function tune() {
   playing?.source.stop();
   playing = null;
   if (!track) return;
-  const next = await start(all!.music[track], prefs.volume * MUSIC_GAIN, true);
-  if (mine !== turning) next.source.stop();
-  else playing = { track, ...next };
+  const next = await start(all!.music[track], prefs.volume * MUSIC_GAIN, () => mine === turning, true);
+  if (next) playing = { track, ...next };
 }
 
 function music(track: Track | null) {
@@ -116,14 +143,23 @@ export function useSoundSettings() {
     let saved = prefs;
     const apply = () => {
       prefs = hidden || !live ? { ...saved, effects: false, music: false } : saved;
+      sounding.forEach((allowed, source) => allowed() || source.stop());
       void tune().catch(failed);
     };
     const read = () => void settings.read().then(({ saved: v }) => {
+      if (!live) return;
       saved = { effects: v.cardSounds !== false, music: v.cardMusic === true, muted: v.mute === true, volume: typeof v.cardVolume === 'number' ? v.cardVolume : 1 };
       apply();
+      settle();
     }, failed);
     read();
-    const offSettings = settings.onChange(read);
+    route();
+    const offSettings = settings.onChange(({ ids }) => {
+      read();
+      if (ids.includes('soundOutput')) route();
+    });
+    // Absent outside a secure page.
+    navigator.mediaDevices?.addEventListener('devicechange', route);
     const offDesktop = desktop.onState((s) => {
       hidden = s.hidden;
       apply();
@@ -132,7 +168,9 @@ export function useSoundSettings() {
       live = false;
       offSettings();
       offDesktop();
+      navigator.mediaDevices?.removeEventListener('devicechange', route);
       apply();
+      unread();
     };
   }, []);
 }
@@ -147,12 +185,15 @@ export function useTwentyOneSound(game: WireGame | null, character: string | und
   }, [game]);
   useEffect(() => {
     if (!game) return;
+    const opening = game.reveal_left_s != null;
+    // Her line waits until it is known who she is.
+    if (opening && !character) return;
     // A read of the same step brings the same events: they sounded already, and so did those of the step the table opens on.
-    const stamp = JSON.stringify([game.round, game.turn, game.phase, game.events]);
+    const stamp = JSON.stringify([game.round, game.turn, game.phase, opening, game.events]);
     const before = last.current;
     last.current = stamp;
-    const opening = game.events.some((e) => e.type === 'game_start');
     if (stamp === before || (before === null && !opening)) return;
+    if (opening) return say(character, 'start');
     const cues = new Set<Cue>();
     for (const e of game.events) {
       if (e.type === 'round_start') cues.add('shuffle21').add('round');
@@ -168,7 +209,6 @@ export function useTwentyOneSound(game: WireGame | null, character: string | und
     if (game.pending?.kind === 'pack') cues.add('open');
     if (game.phase === 'play' && game.legal_actions.includes('stand')) cues.add('turn');
     cues.forEach(cue);
-    if (opening) say(character, 'start');
     if (game.events.some((e) => e.type === 'game_end') && game.winner === 'character') say(character, 'victory');
   }, [game, character]);
 }
@@ -185,8 +225,11 @@ export function useLandlordSound(room: CardRoom, character: string | undefined) 
     music(room.phase === 'game_over' ? 'landlord_score' : room.landlord !== null && Math.min(...room.counts) <= FINAL_CARDS ? 'landlord_final' : 'landlord_normal');
     const before = last.current;
     const now = { deal: room.deal, history: JSON.stringify(room.history), phase: room.phase };
+    // 再来一局 starts at deal 1 again.
+    const dealt = room.phase === 'bid' && (!before || before.deal !== room.deal || before.phase === 'game_over') && !room.history.length;
+    if (dealt && room.deal === 1 && !character) return;
     last.current = now;
-    if (room.phase === 'bid' && (!before || before.deal !== room.deal) && !room.history.length) {
+    if (dealt) {
       cue('shuffle3');
       cue('deal3');
       if (room.deal === 1) say(character, 'start');

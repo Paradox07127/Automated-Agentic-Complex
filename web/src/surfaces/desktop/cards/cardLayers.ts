@@ -1,4 +1,4 @@
-import { useEffect, type RefObject } from 'react';
+import { useEffect, useSyncExternalStore, type RefObject } from 'react';
 import type { CardFaces, CardParallax, CardRainbow, CardStyle } from '../../../bridge';
 import { glProgram, srgbLinear } from '../gl';
 import type { WireCard } from './api';
@@ -173,12 +173,23 @@ class Layers {
 
 /** The shared renderer; null where there is no WebGL2. */
 let shared: Layers | null | undefined;
+/** The contexts lost so far, and the shown cards, which move to a new one after each. */
+let losses = 0;
+const shown = new Set<() => void>();
+const watchLosses = (changed: () => void) => {
+  shown.add(changed);
+  return () => void shown.delete(changed);
+};
 function renderer(): Layers | null {
   if (shared === undefined) {
     try {
       const canvas = new OffscreenCanvas(1, 1);
-      // Its textures and program die with it: the next card makes a new context.
-      canvas.addEventListener('webglcontextlost', () => (shared = undefined), { once: true });
+      // Its textures and program die with it.
+      canvas.addEventListener('webglcontextlost', () => {
+        shared = undefined;
+        losses++;
+        shown.forEach((changed) => changed());
+      }, { once: true });
       shared = new Layers(canvas.getContext('webgl2', { antialias: false })!);
     } catch (e) {
       shared = null;
@@ -203,6 +214,7 @@ export function useCardLayers(ref: RefObject<HTMLCanvasElement | null>, faces: C
   const rank = card ? faces.rank[String(card.rank)]! : null;
   const rankColor = card ? faces.rankColor[card.suit] : faces.rankColor.spades;
   const face = card !== undefined;
+  const lost = useSyncExternalStore(watchLosses, () => losses);
   useEffect(() => {
     const { rainbow } = look, parallax = look.parallax?.[face ? 'front' : 'back'];
     if (!rainbow && !parallax) return;
@@ -234,5 +246,5 @@ export function useCardLayers(ref: RefObject<HTMLCanvasElement | null>, faces: C
         frame = 0;
       }
     };
-  }, [ref, look, face, suit, rank, rankColor]);
+  }, [ref, look, face, suit, rank, rankColor, lost]);
 }
