@@ -173,6 +173,8 @@ class MaaCliTests(unittest.TestCase):
         other.dailies.stop()
         self.assertEqual(other.end()[0], "stopped")
         self.assertEqual((self.game.run.state, self.ended), ("running", []))
+        # The stop record is visible before the fake quits and releases its port.
+        self.assertEqual(other.processes[-1].wait(5), 0)
         other.begin()
         self.game.stop()
         self.assertEqual(self.end()[0], "stopped")
