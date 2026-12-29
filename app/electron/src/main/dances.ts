@@ -105,6 +105,8 @@ export class Dances {
   async change(command: 'rename' | 'remove' | 'restore' | 'media', id: string, args: string[] = []): Promise<Record<string, unknown>> {
     const line = await this.tool([command, '--library', this.library, `--action=${id}`, ...args]);
     this.changed();
+    // A larger stage or longer music takes more of the cache.
+    if (command === 'media') await this.trim().catch((e: unknown) => this.options.log(`dance cache not trimmed: ${errorText(e)}`));
     return line;
   }
 

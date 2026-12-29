@@ -1375,7 +1375,9 @@ class Spatial:
         else:
             before = self.chooser.overlay.step if play.layer == "overlay" and self.chooser.overlay is not None else self.chooser.clip
             waits = 0.0 if start == "now" else pack.lengths[before or clip]
-            spec["lifetime"] = waits + sum(max(pack.lengths[c], pack.goes_on_at(c) or 0.0) for c in [clip, *after]) + ONE_SHOT_WAIT
+            # A loop held for a time ends with a whole cycle.
+            held = lambda c: math.ceil(play.timed.get(c, 0.0) / pack.lengths[c]) * pack.lengths[c]  # noqa: E731
+            spec["lifetime"] = waits + sum(max(pack.lengths[c], pack.goes_on_at(c) or 0.0, held(c)) for c in [clip, *after]) + ONE_SHOT_WAIT
         return spec
 
     def _steps(self, record):
