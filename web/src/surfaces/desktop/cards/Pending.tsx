@@ -50,7 +50,7 @@ function Key({ k, busy }: { k: KeySpec; busy: boolean }) {
     <span className={`${styles.key} ${{ skip: panel.quit, go: shop.buy, alt: `${shop.buy} ${panel.dark}` }[k.tone]}`} data-tone={k.tone} data-ready={(k.tone === 'go' && !off) || undefined}>
       <GameKey label={k.label} busy={busy} off={off} onPress={k.onPress}>
         {k.tone === 'skip' && <i className={styles.arrow} aria-hidden="true" />}
-        {(k.icon || k.tone === 'go') && <img src={hud(k.icon ?? 'hud_checkmark')} alt="" draggable={false} />}
+        {(k.icon || k.tone === 'go') && <img src={hud(k.icon ?? 'deco_card_game_hud_checkmark')} alt="" draggable={false} />}
       </GameKey>
     </span>
   );
