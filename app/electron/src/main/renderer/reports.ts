@@ -64,9 +64,11 @@ export function rendererReports(o: ReportPorts) {
     const table = () => o.agentdRunning() ? read() : null;
     const key = (value = table()) => JSON.stringify([run, link, value]);
     return (again = false) => {
+      // Hiding ends collaboration even if she is shown again before the preceding PUT returns.
+      const queued = path === '/avatar/visibility' ? table() : null, service = run;
       tail = tail.then(async () => {
         if (again) delivered = '';
-        const sent = table(), sentKey = key(sent);
+        const sent = queued && service === run && o.agentdRunning() ? queued : table(), sentKey = key(sent);
         if (sent === null || sentKey === delivered) return;
         for (let pause = 250; ; pause = Math.min(pause * 2, 5000)) {
           const answer = await put(sent);

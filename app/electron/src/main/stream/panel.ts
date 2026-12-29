@@ -293,7 +293,8 @@ export class CollaborationPanel {
         // An end agentd did not take leaves sharing on with no bar: ask once more, then stop it here.
         for (let attempt = 0; attempt < 2; attempt++) {
           const r = await input({ phase: 'end' }).catch(() => null);
-          if (r?.status === 200 || this.win) return;
+          if (this.win) return;
+          if (r?.status === 200) return this.o.withdraw('stopped', id);
           this.o.log('end ' + (r ? 'status=' + r.status : 'connection failed'));
         }
         this.o.withdraw('panel_end_failed', id);

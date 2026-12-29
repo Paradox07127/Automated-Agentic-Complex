@@ -351,7 +351,7 @@ test('a text and an approval queued before a pause never reach agentd, not even 
   }
 });
 
-test('an end agentd does not take is sent once more and then stops sharing here; a taken end stops nothing here', options, async () => {
+test('ending stops the local share after acknowledgement or one retry, leaving a newer bar alone', options, async () => {
   const ends = async (from: number) => (await phases()).slice(from).filter(p => p === 'end' || p.startsWith('withdraw'));
   // End destroys the page: click after this script has answered.
   const end = () => page(`setTimeout(() => document.querySelector('#end button').click(), 0)`);
@@ -374,9 +374,8 @@ test('an end agentd does not take is sent once more and then stops sharing here;
   await open();
   before = (await phases()).length;
   await end();
-  await posted('end');
-  await sleep(200);
-  assert.deepEqual(await ends(before), ['end']);
+  await posted('withdraw:stopped');
+  assert.deepEqual(await ends(before), ['end', 'withdraw:stopped']);
 });
 
 test('the bar\'s page reaches the shell by its two calls and nothing else, and no network', options, async () => {

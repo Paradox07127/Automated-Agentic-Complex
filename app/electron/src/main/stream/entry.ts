@@ -54,11 +54,12 @@ export function collaborationEntry(p: Ports) {
     if (op === 'stop') {
       enter.cancelStart();
       if (stopping) return;
-      p.starting(null);
+      const finish = p.starting(null);
       stopping = p.client.json('POST', '/live/stop').catch(() => null);
       const stopped = await stopping;
       stopping = null;
       if (stopped?.status !== 200) p.inform('connection');
+      else if (stopped.body?.stopped === true) finish?.(stopped);
       return;
     }
     if (request) return;

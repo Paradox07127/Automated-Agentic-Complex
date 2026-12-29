@@ -100,11 +100,12 @@ export class LiveStream {
 
   /** The session can arrive over the feed before or after the start request returns. */
   starting(scope: CollaborationState['scope'] | null, panel?: AbortSignal) {
-    if (!scope && this.ports.paused()) this.stopShare();
+    if (!scope && this.ports.paused()) this.withdraw('stopped');
     const opening = this.opening = { scope, panel, id: scope ? undefined : null };
     return (result: AgentdReply | null) => {
       const current = this.opening;
       if (current !== opening) return;
+      if (!scope) return this.withdraw('stopped');
       current.id = result?.status === 200 && typeof result.body?.session_id === 'string' ? result.body.session_id : null;
       const waiting = current.waiting;
       current.waiting = undefined;
@@ -160,9 +161,14 @@ export class LiveStream {
     void this.input('aside', { token: run });
   }
 
-  /** Stops sharing here and asks agentd to end. */
+  /** Stops sharing here and asks agentd to end if needed. */
   withdraw(cause: string, id = this.sessionId) {
     if (!id || id !== this.sessionId || this.failed) return;
+    if (cause === 'stopped') {
+      // Ignore the old grant on replay until the user starts another session.
+      this.opening ??= { scope: null, id: null };
+      return this.state({ ended: 'stopped' });
+    }
     const error = cause === 'permission_denied' || cause === 'capture_failed' ? cause : undefined;
     this.failed = error ?? (cause === 'start_cancelled' ? 'stopped' : 'connection_failed');
     this.withdrawn = cause;
@@ -393,7 +399,12 @@ export class LiveStream {
     const pending = this.panelPhase;
     const version = this.noticeVersion;
     const r = await this.call('GET', '/live/state');
-    if (!this.active || states !== this.states) return;
+    if (!this.active) return;
+    if (states !== this.states) {
+      // A public snapshot can repeat the phase of a different turn without its token.
+      if (this.panelPhase && version === this.noticeVersion) void this.refreshPanel();
+      return;
+    }
     if (r.status !== 200 || r.body === null) {
       this.withdraw('state_read_failed');
       return;

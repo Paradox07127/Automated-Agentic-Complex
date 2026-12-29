@@ -5,6 +5,7 @@ import { test } from 'node:test';
 import { type AttentionSample, type BlacklistRules, parseBlacklist } from '../src/common/attention.ts';
 import { attentionSample, type FakeAnswer } from './fake-helper.ts';
 import { LiveStream, type LiveStreamPorts } from '../src/main/stream/live.ts';
+import { collaborationEntry } from '../src/main/stream/entry.ts';
 import type { DesktopFrame, ShareOptions } from '../src/main/stream/frames.ts';
 import { TimelineRecorder } from '../src/main/timeline/recorder.ts';
 import { AxWatchMux } from '../src/main/attention/ax-watch.ts';
@@ -78,6 +79,7 @@ function harness(o: { panel?: LiveStreamPorts['panel']; enabled?: boolean; state
         await h.pending;
         return { status: 200, body: { taken: true } };
       }
+      if (method === 'POST' && path === '/live/stop') return { status: 200, body: { stopped: true } };
       if (method === 'POST' && path === '/live/input') {
         h.inputs.push(body);
         if ((body as { phase: string }).phase === 'interrupt') return { status: h.interruptStatus, body: {} };
@@ -330,7 +332,10 @@ test('the panel can stop the current action before a hint arrives and after reco
   h.feed?.({ event: 'live.notice', data: JSON.stringify({ session_id: 'session', code: 'acting', token: 'one' }) });
   h.state = { ...ON, panel_pending: true };
   h.reload!();
+  h.live({ ...ON, phase: 'acting' });
   await settle(8);
+  for (const at of [10, 10.1]) stream.event('input.activity', { key: 'escape', at });
+  assert.deepEqual(h.inputs.at(-1), { session_id: 'session', phase: 'interrupt', token: 'two' }, 'Escape must target the turn after the gap');
   h.feed?.({ event: 'live.notice', data: JSON.stringify({ session_id: 'session', code: 'interrupted' }) });
   assert.deepEqual(shown, [['acting', { token: 'one', label: '' }], ['acting', { token: 'two', label: 'Saving' }], ['interrupted', undefined]]);
   stream.agentd(false);
@@ -585,6 +590,18 @@ test('late frame acceptance cannot restore a view of the display before or a rev
   assert.equal(h.frames.at(-1)?.session_id, 'new');
   stream.withdraw('display_layout_changed');
   assert.deepEqual(h.inputs.at(-1), { session_id: 'new', phase: 'end' });
+  stream.agentd(false);
+});
+
+test('an acknowledged stop closes the share before the feed catches up', async () => {
+  const { h, stream, ports } = await streaming();
+  const enter = collaborationEntry({ client: ports.agentd, starting: stream.starting.bind(stream) } as Parameters<typeof collaborationEntry>[0]);
+  await enter('stop');
+  assert.equal(h.shares[0].stopped, true, 'capture still open after Stop');
+  stream.sampled(sample(640));
+  await h.push(frame(640));
+  assert.equal(h.shares.length, 1);
+  assert.deepEqual(h.frames, []);
   stream.agentd(false);
 });
 

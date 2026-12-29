@@ -108,6 +108,11 @@ test('agentd hears whether she is shown at each change while it runs, and when i
   assert.ok(await until(1, () => posted('/avatar/visibility').length === 3));
   const rest = { dock_open: false, weapon_hidden: false }, hidden = { visible: false, reason: 'user', ...rest };
   assert.deepEqual(posted('/avatar/visibility'), [hidden, hidden, { visible: true, reason: 'capture_end', ...rest }]);
+  reports.visibility(true, 'user');
+  reports.linkEvent({ kind: 'lost', reason: 'EOF' });
+  reports.visibility(false, 'user');
+  await settle();
+  assert.deepEqual(posted('/avatar/visibility').slice(-2), [hidden, { ...hidden, visible: true }], 'a queued hide must reach agentd before show');
 });
 
 test('agentd hears that her weapon is hidden when the switch changes, and not again when it does not', async () => {
