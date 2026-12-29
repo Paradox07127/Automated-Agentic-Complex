@@ -477,6 +477,17 @@ class GateDaemonTest(unittest.TestCase):
             self.assertEqual(gate_daemon.pack(self.daemon), 3)
             (self.ctl / f'{name}-exit').unlink()
 
+    def test_a_pack_of_a_commit_leaves_out_what_landed_after_it(self):
+        self.electron_pack()
+        frozen = self.git('rev-parse', 'main')
+        self.commit_file('note', 'x', 'Land another')
+        self.assertEqual(gate_daemon.pack(self.daemon, local=True, commit=frozen), 0)
+        self.assertEqual(gate_daemon.rev(self.daemon.pk, 'HEAD'), frozen)
+        (self.ctl / 'built').unlink()
+        self.git('checkout', '-q', '-b', 'side')
+        self.assertEqual(gate_daemon.pack(self.daemon, local=True, commit=self.commit_file('note', 'y', 'Not landed')), 1)
+        self.assertFalse((self.ctl / 'built').exists())
+
     def test_stopping_a_pack_releases_both_builds(self):
         self.enterContext(mock.patch.object(self.daemon, 'night', return_value=[]))
         self.write('app/' + 'build_app.sh', f'touch "{self.ctl}/mac"\nexec sleep 8\n')

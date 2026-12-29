@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """The one gate runner: the nightly full check, the GPU and Windows checks, and packaging, each in a checkout of its own.
 
-Usage: gate_daemon.py ensure | serve | night | status [--json] | link <worktree> | pack [--profile FILE] [--local] [--beta]
+Usage: gate_daemon.py ensure | serve | night | status [--json] | link <worktree> | pack [--commit SHA] [--profile FILE] [--local] [--beta]
 ensure  starts serve in the background, from the runner checkout, and prints the tiers that are red; land.py runs it after
         each landing.
 serve   polls every POLL_S; a FAIL reruns once:
@@ -19,7 +19,8 @@ link    gives a worktree the main checkout's ignored inputs and, on macOS, a clo
         On Windows only link runs locally and uses directory junctions. Run the other commands on the Mac that coordinates the two build hosts.
 pack    builds main in .claude/worktrees/pk, for publishing only when night finds nothing red, and then the Windows package on
         its host at the same time, with the same build version. --local signs without notarizing, checks nothing and builds only
-        the app for this Mac; --beta packs on the beta update channel; --profile builds only the Mac app, with that release profile.
+        the app for this Mac; --beta packs on the beta update channel; --profile builds only the Mac app, with that release profile;
+        --commit checks and builds that commit of main, whatever landed after it.
 State lives in <main checkout>/.local/gate-daemon/: status.json, events.jsonl, landed.jsonl, land-red.jsonl, flaky.jsonl, daemon.log,
 logs/.
 """
@@ -849,8 +850,11 @@ def prune_releases(kept):
             shutil.rmtree(old)
 
 
-def pack(daemon, profile=None, local=False, beta=False):
-    sha = rev(daemon.root, MAIN)
+def pack(daemon, profile=None, local=False, beta=False, commit=MAIN):
+    sha = rev(daemon.root, commit)
+    if sha is None or not ancestor(daemon.root, sha, MAIN):
+        print(f'pack: {commit} is no commit of main')
+        return 1
     if not local and (failed := daemon.night(sha)):
         print(f'pack {sha[:12]}: {", ".join(failed)} did not pass; see gate_daemon.py status. --local builds for this Mac without the checks')
         return 1
@@ -900,6 +904,7 @@ def main(argv=None):
     sub.add_parser('link').add_argument('checkout', type=Path)
     sub.add_parser('status').add_argument('--json', action='store_true')
     packed = sub.add_parser('pack')
+    packed.add_argument('--commit', default=MAIN, help='a commit of main; without it, main as it is now')
     packed.add_argument('--profile', type=Path)
     packed.add_argument('--local', action='store_true', help='for an app run on this Mac only: no checks, not notarized')
     packed.add_argument('--beta', action='store_true', help='pack on the beta update channel: it updates from beta and regular releases')
@@ -932,7 +937,7 @@ def main(argv=None):
         return 0 if daemon.win_check(args.sha) else 1
     if args.command == 'status':
         return status(daemon, args.json)
-    return pack(daemon, args.profile, args.local, args.beta)
+    return pack(daemon, args.profile, args.local, args.beta, args.commit)
 
 
 if __name__ == '__main__':
