@@ -880,12 +880,55 @@ REQUEST_SCHEMAS = {'agent-artifact-revert-request.json': {'type': 'object',
                                                                                   'seed': {'type': ['integer',
                                                                                                     'null'],
                                                                                            'minimum': 0,
-                                                                                           'maximum': 2147483647}},
+                                                                                           'maximum': 2147483647},
+                                                                                  'emotion_references': {'type': ['object',
+                                                                                                                  'null'],
+                                                                                                         'propertyNames': {'enum': ['happy',
+                                                                                                                                    'sad',
+                                                                                                                                    'angry',
+                                                                                                                                    'surprised',
+                                                                                                                                    'afraid',
+                                                                                                                                    'shy',
+                                                                                                                                    'worried',
+                                                                                                                                    'puzzled',
+                                                                                                                                    'serious',
+                                                                                                                                    'confident',
+                                                                                                                                    'sulky',
+                                                                                                                                    'disdain',
+                                                                                                                                    'hurt',
+                                                                                                                                    'sleepy']},
+                                                                                                         'additionalProperties': {'type': ['string',
+                                                                                                                                           'null']},
+                                                                                                         'description': 'the '
+                                                                                                                        'clip '
+                                                                                                                        'each '
+                                                                                                                        'emotion '
+                                                                                                                        'the '
+                                                                                                                        'user '
+                                                                                                                        'changed '
+                                                                                                                        'is '
+                                                                                                                        'spoken '
+                                                                                                                        'in, '
+                                                                                                                        'null '
+                                                                                                                        'for '
+                                                                                                                        'the '
+                                                                                                                        'one '
+                                                                                                                        'of '
+                                                                                                                        'reference_id; '
+                                                                                                                        'an '
+                                                                                                                        'emotion '
+                                                                                                                        'left '
+                                                                                                                        'out '
+                                                                                                                        'takes '
+                                                                                                                        'the '
+                                                                                                                        "package's "
+                                                                                                                        'own'}},
                                                                    'required': ['reference_id',
                                                                                 'emotion_strength',
                                                                                 'temperature',
                                                                                 'top_k',
-                                                                                'seed'],
+                                                                                'seed',
+                                                                                'emotion_references'],
                                                                    'additionalProperties': False}},
                                          'required': ['tuning'],
                                          'additionalProperties': False},
@@ -1896,8 +1939,26 @@ REQUEST_SCHEMAS = {'agent-artifact-revert-request.json': {'type': 'object',
                                   'properties': {'pcm_base64': {'type': 'string'},
                                                  'name': {'type': 'string'},
                                                  'text': {'type': 'string'},
-                                                 'language': {'enum': ['zh', 'en']}},
-                                  'required': ['pcm_base64', 'name', 'text', 'language'],
+                                                 'language': {'enum': ['zh', 'en']},
+                                                 'base': {'type': 'boolean',
+                                                          'description': 'she speaks what has no emotion in '
+                                                                         'it from now on'},
+                                                 'emotions': {'type': 'array',
+                                                              'items': {'enum': ['happy',
+                                                                                 'sad',
+                                                                                 'angry',
+                                                                                 'surprised',
+                                                                                 'afraid',
+                                                                                 'shy',
+                                                                                 'worried',
+                                                                                 'puzzled',
+                                                                                 'serious',
+                                                                                 'confident',
+                                                                                 'sulky',
+                                                                                 'disdain',
+                                                                                 'hurt',
+                                                                                 'sleepy']}}},
+                                  'required': ['pcm_base64', 'name', 'text', 'language', 'base', 'emotions'],
                                   'additionalProperties': False},
  'voice-test.json': {'type': 'object', 'properties': {'token': {'type': 'string'}}},
  'voice-token-request.json': {'type': 'object',

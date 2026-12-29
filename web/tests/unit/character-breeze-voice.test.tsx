@@ -10,13 +10,13 @@ import { BreezeVoice } from '../../src/pages/character/BreezeVoice';
 import { VoicePane } from '../../src/pages/character/VoicePane';
 import { FakeAudio } from './fakeAudio';
 
-const EMPTY: WireBreezeTuning = { reference_id: null, emotion_strength: null, temperature: null, top_k: null, seed: null };
+const EMPTY: WireBreezeTuning = { reference_id: null, emotion_strength: null, temperature: null, top_k: null, seed: null, emotion_references: null };
 type Clip = Omit<WireBreezeReference, 'default' | 'current'>;
 const PACKAGE: Clip[] = [
-  { id: 'reference-1', name: 'reference-1', text: '嗯，可你沉睡的这十年', source: 'package' },
-  { id: 'reference-2', name: 'reference-2', text: '今天天气真好', source: 'package' },
+  { id: 'reference-1', name: 'reference-1', text: '嗯，可你沉睡的这十年', source: 'package', emotions: [] },
+  { id: 'reference-2', name: 'reference-2', text: '今天天气真好', source: 'package', emotions: ['happy'] },
 ];
-const MINE: Clip = { id: 'user-0000aaaa', name: 'take', text: '夜深了，慢慢说', source: 'user', duration_s: 7.8 };
+const MINE: Clip = { id: 'user-0000aaaa', name: 'take', text: '夜深了，慢慢说', source: 'user', duration_s: 7.8, emotions: [] };
 
 let clips: Clip[];
 let tuning: WireBreezeTuning;
@@ -106,6 +106,13 @@ function draw(language: string | null = 'zh') {
 
 const click = (el: Element) => act(async () => void fireEvent.click(el));
 const row = async (id: string) => (await screen.findByText((_, el) => el?.getAttribute('data-clip') === id)) as HTMLElement;
+const usesKey = async (id: string) => within(await row(id)).getByRole('button', { name: /^用在/ });
+/** Ticks or unticks a use of clip `id` in its list, and closes the list. */
+const tick = async (id: string, use: string) => {
+  await click(await usesKey(id));
+  await click(screen.getByRole('menuitemcheckbox', { name: use }));
+  await click(await usesKey(id));
+};
 const puts = () => calls.filter(([m]) => m === 'PUT').map(([, , b]) => (b as { tuning: WireBreezeTuning }).tuning);
 
 beforeEach(() => {
@@ -199,9 +206,15 @@ describe('BreezeVoice upload draft', () => {
     await pick(3);
     expect(screen.queryByRole('alert')).toBeNull();
     fireEvent.change(await wordsBox(), { target: { value: '你好' } });
+    const uses = () => within(document.querySelector<HTMLElement>('[data-draft]')!).getByRole('button', { name: /^用在/ });
+    await click(uses());
+    await click(screen.getByRole('menuitemcheckbox', { name: '平时' }));
+    expect(addBtn().getAttribute('aria-disabled') ?? String((addBtn() as HTMLButtonElement).disabled)).toBe('true');
+    await click(screen.getByRole('menuitemcheckbox', { name: '生气' }));
     await click(addBtn());
     await waitFor(() => expect(calls.some(([m]) => m === 'POST')).toBe(true));
-    const sent = calls.find(([m]) => m === 'POST')![2] as { pcm_base64: string; name: string };
+    const sent = calls.find(([m]) => m === 'POST')![2] as { pcm_base64: string; name: string; base: boolean; emotions: string[] };
+    expect([sent.base, sent.emotions]).toEqual([false, ['angry']]);
     const bytes = Uint8Array.from(atob(sent.pcm_base64), (c) => c.charCodeAt(0));
     expect([sent.name, bytes.length, new DataView(bytes.buffer).getInt16(0, true)]).toEqual(['take', 144000, 8192]);
   });
@@ -231,7 +244,7 @@ describe('BreezeVoice clips', () => {
   });
 });
 
-it('keeps the clip chosen last as current when an earlier 使用 answers after it', async () => {
+it('keeps 平时 on the clip chosen last when an earlier choice answers after it', async () => {
   clips = [...PACKAGE, MINE];
   draw();
   const answers: Array<() => void> = [];
@@ -242,14 +255,29 @@ it('keeps the clip chosen last as current when an earlier 使用 answers after i
     if (method === 'PUT') await new Promise<void>((go) => answers.push(go));
     return reply as never;
   });
-  for (const id of ['reference-2', MINE.id]) await click(within(await row(id)).getByRole('button', { name: '使用' }));
+  for (const id of ['reference-2', MINE.id]) await tick(id, '平时');
   await waitFor(() => expect(answers).toHaveLength(2));
   await act(async () => answers[1]!());
   await act(async () => {
     answers[0]!();
     await new Promise((go) => setTimeout(go, 50));
   });
-  expect(within(await row(MINE.id)).getByText('当前')).toBeTruthy();
+  expect((await usesKey(MINE.id)).textContent).toBe('平时');
+});
+
+it('gives an emotion to one clip at a time, takes it back, and resets to what the package says', async () => {
+  clips = [...PACKAGE, MINE];
+  draw();
+  expect((await usesKey('reference-2')).textContent).toBe('开心');
+  await tick(MINE.id, '开心');
+  await tick(MINE.id, '生气');
+  await waitFor(async () => expect((await usesKey(MINE.id)).textContent).toBe('开心、生气'));
+  expect((await usesKey('reference-2')).textContent).toBe('未使用');
+  await tick(MINE.id, '开心');
+  expect(puts().at(-1)).toEqual({ ...EMPTY, emotion_references: { happy: null, angry: MINE.id } });
+  await click(screen.getByRole('button', { name: '恢复默认分配' }));
+  expect(puts().at(-1)).toEqual({ ...EMPTY, reference_id: 'reference-1' });
+  await waitFor(async () => expect((await usesKey('reference-2')).textContent).toBe('开心'));
 });
 
 describe('BreezeVoice parameters', () => {

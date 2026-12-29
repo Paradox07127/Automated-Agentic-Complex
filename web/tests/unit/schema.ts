@@ -5,6 +5,7 @@ export interface Schema {
   properties?: Record<string, Schema>;
   required?: string[];
   additionalProperties?: false | Schema;
+  propertyNames?: Schema;
   items?: false | Schema;
   prefixItems?: Schema[];
   minItems?: number;
@@ -25,7 +26,7 @@ const KINDS: Record<string, (v: unknown) => boolean> = {
   boolean: (v) => typeof v === 'boolean',
   null: (v) => v === null,
 };
-const KEYWORDS = new Set(['type', 'properties', 'required', 'additionalProperties', 'items', 'prefixItems', 'minItems', 'enum', 'const', 'anyOf', 'examples', 'description', 'minimum', 'maximum']);
+const KEYWORDS = new Set(['type', 'properties', 'required', 'additionalProperties', 'propertyNames', 'items', 'prefixItems', 'minItems', 'enum', 'const', 'anyOf', 'examples', 'description', 'minimum', 'maximum']);
 
 const kind = (value: unknown) => ['null', 'boolean', 'integer', 'number', 'string', 'array', 'object'].find((k) => KINDS[k]?.(value)) ?? typeof value;
 
@@ -54,6 +55,7 @@ export function problems(schema: Schema, value: unknown, path = ''): string[] {
     const found = (schema.required ?? []).filter((key) => !Object.hasOwn(record, key)).map((key) => `${name}: missing ${key}`);
     for (const [key, item] of Object.entries(record)) {
       const child = path ? `${path}.${key}` : key;
+      if (schema.propertyNames) found.push(...problems(schema.propertyNames, key, child));
       const own = properties[key];
       if (own) found.push(...problems(own, item, child));
       else if (schema.additionalProperties === false) found.push(`${child}: not allowed`);

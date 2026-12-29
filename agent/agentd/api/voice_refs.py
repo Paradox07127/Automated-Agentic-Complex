@@ -31,7 +31,8 @@ class VoiceRefsMixin:
         if references is None:
             return self.json(404, {"error": "unknown_character"})
         try:
-            entry = references.add(cid, pcm, body["name"], body["text"], body["language"])
+            entry = references.add(cid, pcm, body["name"], body["text"], body["language"],
+                                   body["base"], body["emotions"])
         except Refused as error:
             return self.json(400, {"error": error.reason})
         if cid == self.server.character:

@@ -18,6 +18,17 @@
   min-width: 0;
 }
 
+.draft {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: start;
+  gap: var(--ef-sp-8);
+}
+
+.uses {
+  composes: trigger from '../../ui/Menu.module.css';
+}
+
 /* A row whose title is long (a clip's words) or whose controls are few: the controls keep only their own width. */
 .fit.fit[data-stub='SRow'] {
   grid-template-columns: minmax(0, 1fr) auto;

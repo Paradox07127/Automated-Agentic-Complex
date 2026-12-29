@@ -55,7 +55,7 @@ Breeze 按一段参考音（24 kHz 单声道 WAV 加它说的原话）克隆声�
 
 - 包里的：角色包 `components.voice.model.languages.<语言>.references`，只读。可选 `default_for` 列出把这段当默认的 provider（见[角色包合同](../../protocol/character-library/README.md)）。
 - 用户的：`<角色库>/user/<角色>/imports/voice-refs/<user-xxxxxxxx>/`，里面是 24 kHz 16 bit 单声道的 `audio.wav` 和 `ref.json`（原话、语言、时长）。`imports/` 在包更新后保留，导出角色包时不带。页面自己解码选中的文件（WAV、MP3、M4A、OGG、FLAC），把 24 kHz 单声道 16 bit 采样以 base64 发来。上传要求 2 到 30 秒、原话非空，失败原因 `too_short`、`too_long`、`no_text`。
-- 当前参考音：只看这个声线语言下的参考音，包里的在前、用户的在后。默认是第一段 `default_for` 含 `breeze_cpp` 的包内参考音，没有就是第一段；角色的 Breeze 参数里有 `reference_id` 且这段还在时用它，否则用默认。删掉被选中的用户参考音会清掉这个选择。
+- 当前参考音：只看这个声线语言下的参考音，包里的在前、用户的在后。默认是第一段 `default_for` 含 `breeze_cpp` 的包内参考音，没有就是第一段；角色的 Breeze 参数里有 `reference_id` 且这段还在时用它，否则用默认。没有选择时，没有分给情绪的第一段用户参考音先于默认。带情绪的一句用 `emotion_references` 给这个情绪的那段（`null` 表示就用当前这段）；没给时，当前这段来自包就用包里第一段 `emotions` 含这个情绪的，来自用户就仍用当前这段。情绪参考音登记前把音量调到和当前这段一样，因为模型按参考音的响度说话。删掉用户参考音会清掉指向它的选择。
 - 一段也没有时，`unsupported:no_reference`，这个角色在 Breeze 下只出文字。角色是当前角色时，加上第一段或删去最后一段，她的语音随之重建。
 - 路由：`GET /characters/<id>/voice/references?language=`、`POST` 同路径、`DELETE /characters/<id>/voice/references/<ref id>`；`language` 取 `zh` 或 `en`。
 
@@ -65,7 +65,7 @@ Breeze 按一段参考音（24 kHz 单声道 WAV 加它说的原话）克隆声�
 
 - 分句没有情绪或是 `calm` 时是纯克隆：`instruction` 为空，`cfg_scale` 为 1。其他情绪取指令：文本语言以 `zh` 开头的用中文表，否则用英文表，都在 `breeze_instructions.json`。`cfg_scale` 是角色的情绪强度，没设置时 1.5，范围 1 到 3、步长 0.1；带行内声音、其余字数不超过 12（不含标点和空格）的短分句最多用 1。
 - `seed` 用角色设的，没设则每个请求随机取一个，免得 `breeze-server` 默认的固定种子让每句都说得一样。
-- 角色的 Breeze 参数存在状态目录的 `voice-tuning.json` 的 `breeze` 下，路由是 `GET`/`PUT /characters/<id>/voice/breeze`：`reference_id`、`emotion_strength`、`temperature`（0.1 到 2）、`top_k`（1 到 100）、`seed`（0 到 2^31−1）；`GET` 同时回引擎的默认值。以前存的 `instructions` 不读，也不删。
+- 角色的 Breeze 参数存在状态目录的 `voice-tuning.json` 的 `breeze` 下，路由是 `GET`/`PUT /characters/<id>/voice/breeze`：`reference_id`、`emotion_references`（情绪到参考音 id，只记用户改过的）、`emotion_strength`、`temperature`（0.1 到 2）、`top_k`（1 到 100）、`seed`（0 到 2^31−1）；`GET` 同时回引擎的默认值。以前存的 `instructions` 不读，也不删。
 
 ### 分句和行内声音
 

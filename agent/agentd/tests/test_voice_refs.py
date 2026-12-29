@@ -33,7 +33,7 @@ def silence(seconds):
 
 def source(root, version):
     """The package file of fixture at version whose zh voice model has two reference clips, each 3 s of silence."""
-    references = [dict(file="voice/zh/first.wav", text="第一段"), dict(file="voice/zh/second.wav", text="第二段")]
+    references = [dict(file="voice/zh/first.wav", text="第一段"), dict(file="voice/zh/second.wav", text="第二段", emotions=["happy"])]
     tree = root / f"src-{version}"
     fixture(tree, voice=True)
     doc = read_json(tree / "character.json")
@@ -61,18 +61,34 @@ class Case(unittest.TestCase):
 
 
 class LibraryTest(Case):
-    def test_first_upload_is_used_unless_a_clip_was_chosen(self):
+    def test_each_emotion_is_spoken_in_the_clip_it_is_given_else_in_her_package_s_of_it_else_in_the_plain_one(self):
         self.install()
-        first = self.refs.add("fixture", bytes(3 * 48000), "mine", "我的", "zh")
-        self.assertEqual(self.refs.current("fixture", "fixture", "zh")[1], "我的")
-        self.assertEqual([c["id"] for c in self.refs.list("fixture", "zh") if c["current"]], [first["id"]])
-        self.tuning.put_breeze("fixture", {**EMPTY_BREEZE, "reference_id": "second"})
-        self.refs.add("fixture", bytes(3 * 48000), "another", "另一段", "zh")
-        self.assertEqual(self.refs.current("fixture", "fixture", "zh")[1], "第二段")
+        said = lambda emotion: self.refs.current("fixture", "fixture", "zh", emotion)[1]  # noqa: E731
+        used = lambda: {c["id"]: c["emotions"] for c in self.refs.list("fixture", "zh")}  # noqa: E731
+        self.assertEqual([said(None), said("happy"), said("sad")], ["第一段", "第二段", "第一段"])
+        self.tuning.put_breeze("fixture", {**EMPTY_BREEZE, "reference_id": "first"})
+        self.assertEqual(said("happy"), "第二段")
+        self.tuning.put_breeze("fixture", {**EMPTY_BREEZE, "emotion_references": {"happy": None, "sad": "second", "shy": "gone"}})
+        self.assertEqual([said("happy"), said("sad"), said("shy")], ["第一段", "第二段", "第一段"])
+        self.assertEqual(used(), {"first": [], "second": ["sad"]})
+
+    def test_an_upload_takes_over_only_what_it_is_for(self):
+        self.install()
+        said = lambda *emotions: [self.refs.current("fixture", "fixture", "zh", e)[1] for e in emotions]  # noqa: E731
+        angry = self.refs.add("fixture", bytes(3 * 48000), "angry", "气话", "zh", base=False, emotions=["angry"])
+        self.assertEqual(said(None, "happy", "angry"), ["第一段", "第二段", "气话"])
+        # Her plain voice is another one now: the package's clips would bring the old one back.
+        plain = self.refs.add("fixture", bytes(3 * 48000), "mine", "我的", "zh", base=True, emotions=[])
+        self.assertEqual(said(None, "happy", "angry"), ["我的", "我的", "气话"])
+        self.refs.remove("fixture", plain["id"])
+        self.assertEqual(said(None, "happy", "angry"), ["第一段", "第二段", "气话"])
+        self.refs.remove("fixture", angry["id"])
+        self.assertEqual(self.tuning.breeze("fixture"), {**EMPTY_BREEZE, "emotion_references": {}})
+        self.assertEqual(said(None, "happy", "angry"), ["第一段", "第二段", "第一段"])
 
     def test_user_clips_survive_the_prune_of_an_old_version(self):
         self.install()
-        entry = self.refs.add("fixture", bytes(3 * 48000), "mine", "用户的一段", "zh")
+        entry = self.refs.add("fixture", bytes(3 * 48000), "mine", "用户的一段", "zh", base=True, emotions=[])
         self.install(version="1.0.1")
         self.assertEqual(Library.prune(self.library.root / "current.json", self.fail), "pruned")
         self.assertFalse((self.library.root / "user/fixture/1.0.0").exists())
@@ -98,7 +114,7 @@ class RoutesTest(Case):
         self.assertEqual([(e["id"], e["source"], e["current"]) for e in listed["references"]],
                          [("first", "package", True), ("second", "package", False)])
         add = lambda seconds: fetch(self.server, "POST", "/characters/fixture/voice/references", {
-            "pcm_base64": base64.b64encode(bytes(seconds * 48000)).decode(), "name": "mine", "text": "我的", "language": "zh"})
+            "pcm_base64": base64.b64encode(bytes(seconds * 48000)).decode(), "name": "mine", "text": "我的", "language": "zh", "base": True, "emotions": []})
         self.assertEqual([add(1), add(31)], [(400, {"error": "too_short"}), (400, {"error": "too_long"})])
         status, entry = add(3)
         self.assertEqual((status, entry["source"], entry["text"]), (201, "user", "我的"))

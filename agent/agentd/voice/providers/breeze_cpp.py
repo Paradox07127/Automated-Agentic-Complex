@@ -2,11 +2,13 @@
 the voice of a reference clip that POST /v1/voices registered once per server run. breeze-server drops the connection
 without the last HTTP chunk when generation fails, so a stream that ends without it fails the clause."""
 import http.client
+import io
 import json
 import os
 from pathlib import Path
 import secrets
 import time
+import wave
 
 from infra.platform import plain_path
 from voice.providers.base import AudioChunk, EngineError, pcm_chunks
@@ -53,15 +55,37 @@ def form(fields, clip=None):
     return b"".join(parts) + f"--{boundary}--\r\n".encode(), f"multipart/form-data; boundary={boundary}"
 
 
+def _samples(clip):
+    """(wave parameters, samples, RMS of its speech) of the 16-bit WAV bytes clip."""
+    import numpy as np  # not at module level: it slows agentd's start
+    with wave.open(io.BytesIO(clip)) as wav:
+        params, pcm = wav.getparams(), np.frombuffer(wav.readframes(wav.getnframes()), "<i2").astype(float)
+    frame = params.framerate * params.nchannels // 100
+    power = np.mean(pcm[:len(pcm) // frame * frame].reshape(-1, frame) ** 2, axis=1)
+    return params, pcm, np.sqrt(np.mean(power[power >= np.percentile(power, 95) / 100]))  # frames within 20 dB
+
+
+def as_loud(clip, like):
+    """The 16-bit WAV bytes clip with its speech as loud as that of like, short of clipping: the model speaks as loud as
+    its reference."""
+    params, pcm, level = _samples(clip)
+    gain = min(_samples(like)[2] / level, 32767 / abs(pcm).max())
+    out = io.BytesIO()
+    with wave.open(out, "wb") as wav:
+        wav.setparams(params)
+        wav.writeframes((pcm * gain).astype("<i2").tobytes())
+    return out.getvalue()
+
+
 class BreezeCppEngine(LocalEngine):
     provider, wire_provider = "breeze_cpp", "local-breeze"
 
     def __init__(self, processes, tuning, reference):
-        """tuning: the VoiceTuning; reference: reference(character, package, language), the (wav path, text) of the
-        clip to clone, None without one."""
+        """tuning: the VoiceTuning; reference: reference(character, package, language, emotion), the (wav path, text,
+        wav path of the clip to be as loud as) of the clip to clone, None without one."""
         super().__init__(processes)
         self.tuning, self.reference = tuning, reference
-        self._voices = {}  # (clip path, its mtime, text) -> the voice id the server gave it
+        self._voices = {}  # (clip path, its mtime, text, path it is as loud as) -> the voice id the server gave it
 
     def _forget(self):
         self._voices = {}
@@ -77,7 +101,7 @@ class BreezeCppEngine(LocalEngine):
         """What besides request decides how its clause sounds: the character's Breeze tuning and her reference clip as
         (path, mtime, text), None without one."""
         try:
-            found = self.reference(request.character, request.package, request.language)
+            found = self.reference(request.character, request.package, request.language, request.emotion)
             clip = None if found is None else (plain_path(Path(found[0])), os.stat(found[0]).st_mtime_ns, found[1])
         except OSError:
             clip = None
@@ -187,7 +211,7 @@ class _Stream(LocalStream):
     def _open(self):
         request, engine = self.request, self.engine
         try:
-            found = engine.reference(request.character, request.package, request.language)
+            found = engine.reference(request.character, request.package, request.language, request.emotion)
         except OSError:  # her package could not be read
             found = None
         if found is None:
@@ -203,7 +227,7 @@ class _Stream(LocalStream):
         return self._speak(endpoint(status.url, status.token), found)
 
     def _speak(self, server, found):
-        """The speech response in the voice of found, the reference's (wav path, text); None when closed first."""
+        """The speech response in the voice of found, the engine's reference; None when closed first."""
         voice = self._voice(server, *found)
         if voice is None:
             return None
@@ -212,14 +236,16 @@ class _Stream(LocalStream):
                                    "voice_id": voice})
         return self._post(server, "/v1/audio/speech", body, content_type)
 
-    def _voice(self, server, path, text):
-        """The voice id of the clip at path saying text, registered with the server unless it is; None when closed
-        first."""
+    def _voice(self, server, path, text, like):
+        """The voice id of the clip at path saying text, registered with the server as loud as the clip at like unless it
+        is; None when closed first."""
         try:
-            key = (plain_path(Path(path)), os.stat(path).st_mtime_ns, text)
+            key = (plain_path(Path(path)), os.stat(path).st_mtime_ns, text, str(like))
             if key in self.engine._voices:
                 return self.engine._voices[key]
             clip = Path(path).read_bytes()
+            if like != path:
+                clip = as_loud(clip, Path(like).read_bytes())
         except OSError as e:
             raise EngineError(UNSUPPORTED_NO_REFERENCE) from e
         response = self._post(server, "/v1/voices", *form({"ref_text": text}, clip))

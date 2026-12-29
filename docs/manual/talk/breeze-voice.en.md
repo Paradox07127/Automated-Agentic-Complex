@@ -31,8 +31,10 @@ When the Operator pack comes with reference audio, it works right away. To use a
 
 1. Open [Operator › Voice](app:character/voice) and go to “Voice Style”.
 2. Click “Choose File” and pick an audio file (WAV, MP3, M4A, OGG or FLAC).
-3. In “Reference Transcript”, enter exactly what it says, word for word, and click “Add”.
-4. Your first upload becomes the current clip automatically unless you’ve already chosen one. To switch clips, click “Use” in the list. Go to the “Audio Log” and click “Preview” to hear it.
+3. In “Reference Transcript”, enter exactly what it says, word for word, choose in the menu beside it when to use the clip, and click “Add”.
+4. Click “Preview” in “Audio Log” to hear the result.
+
+Beside each clip the list says when it is used: “Everyday” is for most lines, the rest are emotions such as happy or angry. Open the menu to change it. One clip can take several emotions, and each emotion belongs to one clip; an emotion without a clip uses the “Everyday” one. The Operator pack may come with its own assignment. Once “Everyday” is a voice you uploaded, the pack’s assignment no longer applies, so that she does not turn into someone else when her mood changes. To go back, click “Reset Clip Uses”.
 
 Good reference audio:
 

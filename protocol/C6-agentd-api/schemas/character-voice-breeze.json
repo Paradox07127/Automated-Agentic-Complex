@@ -29,7 +29,11 @@
         "emotion_strength": 2.3,
         "temperature": 0.7,
         "top_k": 40,
-        "seed": 2147483647
+        "seed": 2147483647,
+        "emotion_references": {
+          "angry": "mine-1",
+          "shy": null
+        }
       },
       "defaults": {
         "emotion_strength": 1.5

@@ -15,13 +15,40 @@
         "zh",
         "en"
       ]
+    },
+    "base": {
+      "type": "boolean",
+      "description": "she speaks what has no emotion in it from now on"
+    },
+    "emotions": {
+      "type": "array",
+      "items": {
+        "enum": [
+          "happy",
+          "sad",
+          "angry",
+          "surprised",
+          "afraid",
+          "shy",
+          "worried",
+          "puzzled",
+          "serious",
+          "confident",
+          "sulky",
+          "disdain",
+          "hurt",
+          "sleepy"
+        ]
+      }
     }
   },
   "required": [
     "pcm_base64",
     "name",
     "text",
-    "language"
+    "language",
+    "base",
+    "emotions"
   ],
   "additionalProperties": false,
   "examples": [
@@ -29,7 +56,11 @@
       "pcm_base64": "AAAAAA==",
       "name": "mine",
       "text": "用户的一段",
-      "language": "zh"
+      "language": "zh",
+      "base": false,
+      "emotions": [
+        "angry"
+      ]
     }
   ]
 }

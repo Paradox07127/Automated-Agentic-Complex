@@ -133,6 +133,7 @@ export interface CharacterVoiceBreezeResponse {
     temperature: number | null;
     top_k: number | null;
     seed: number | null;
+    emotion_references: Record<string, string | null> | null;
   };
   defaults: { emotion_strength: number };
 }
@@ -149,6 +150,7 @@ export interface VoiceReferencesResponse {
     duration_s?: number | null;
     default: boolean;
     current: boolean;
+    emotions: Array<'happy' | 'sad' | 'angry' | 'surprised' | 'afraid' | 'shy' | 'worried' | 'puzzled' | 'serious' | 'confident' | 'sulky' | 'disdain' | 'hurt' | 'sleepy'>;
   }>;
 }
 
@@ -2417,6 +2419,7 @@ export interface CharacterVoiceBreezeSavedResponse {
     temperature: number | null;
     top_k: number | null;
     seed: number | null;
+    emotion_references: Record<string, string | null> | null;
   };
 }
 
@@ -2775,7 +2778,14 @@ export interface VoicePreviewRequestRequest {
 }
 
 /** protocol/C6-agentd-api/schemas/voice-reference-request.json */
-export interface VoiceReferenceRequestRequest { pcm_base64: string; name: string; text: string; language: 'zh' | 'en' }
+export interface VoiceReferenceRequestRequest {
+  pcm_base64: string;
+  name: string;
+  text: string;
+  language: 'zh' | 'en';
+  base: boolean;
+  emotions: Array<'happy' | 'sad' | 'angry' | 'surprised' | 'afraid' | 'shy' | 'worried' | 'puzzled' | 'serious' | 'confident' | 'sulky' | 'disdain' | 'hurt' | 'sleepy'>;
+}
 
 /** protocol/C6-agentd-api/schemas/voice-token-request.json */
 export interface VoiceTokenRequestRequest { token: string; service: 'tts_api' | 'tts_openai' | 'tts_breeze' }
@@ -3273,6 +3283,7 @@ export interface CharacterVoiceBreezeRequestRequest {
     temperature: number | null;
     top_k: number | null;
     seed: number | null;
+    emotion_references: Record<string, string | null> | null;
   };
 }
 

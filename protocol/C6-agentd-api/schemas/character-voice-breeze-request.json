@@ -41,6 +41,37 @@
           ],
           "minimum": 0,
           "maximum": 2147483647
+        },
+        "emotion_references": {
+          "type": [
+            "object",
+            "null"
+          ],
+          "propertyNames": {
+            "enum": [
+              "happy",
+              "sad",
+              "angry",
+              "surprised",
+              "afraid",
+              "shy",
+              "worried",
+              "puzzled",
+              "serious",
+              "confident",
+              "sulky",
+              "disdain",
+              "hurt",
+              "sleepy"
+            ]
+          },
+          "additionalProperties": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "description": "the clip each emotion the user changed is spoken in, null for the one of reference_id; an emotion left out takes the package's own"
         }
       },
       "required": [
@@ -48,7 +79,8 @@
         "emotion_strength",
         "temperature",
         "top_k",
-        "seed"
+        "seed",
+        "emotion_references"
       ],
       "additionalProperties": false
     }
@@ -64,7 +96,11 @@
         "emotion_strength": 2.3,
         "temperature": 0.7,
         "top_k": 40,
-        "seed": 2147483647
+        "seed": 2147483647,
+        "emotion_references": {
+          "angry": "mine-1",
+          "shy": null
+        }
       }
     }
   ]

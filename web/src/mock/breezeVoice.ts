@@ -2,13 +2,13 @@
 import type { WireBreezeReference, WireBreezeTuning } from '../domain/wire';
 import type { MockRoute } from './types';
 
-const EMPTY: WireBreezeTuning = { reference_id: null, emotion_strength: null, temperature: null, top_k: null, seed: null };
+const EMPTY: WireBreezeTuning = { reference_id: null, emotion_strength: null, temperature: null, top_k: null, seed: null, emotion_references: null };
 
-type Clip = Omit<WireBreezeReference, 'default' | 'current'> & { language: string };
+type Clip = Omit<WireBreezeReference, 'default' | 'current' | 'emotions'> & { language: string; tags?: WireBreezeReference['emotions'] };
 
 const PACKAGE: Clip[] = [
   { id: 'reference-1', name: 'reference-1', text: '嗯，可你沉睡的这十年，外面的一切早就变了。', source: 'package', language: 'zh', duration_s: 6.2 },
-  { id: 'reference-2', name: 'reference-2', text: '今天天气真好，我们出去走走吧！', source: 'package', language: 'zh', duration_s: 4.2 },
+  { id: 'reference-2', name: 'reference-2', text: '今天天气真好，我们出去走走吧！', source: 'package', language: 'zh', duration_s: 4.2, tags: ['happy', 'confident'] },
   { id: 'reference-en', name: 'reference-en', text: 'Ten years have passed while you slept, and everything outside has changed.', source: 'package', language: 'en', duration_s: 5.4 },
 ];
 
@@ -28,7 +28,13 @@ const tuning = (cid: string) => tunings.get(cid) ?? EMPTY;
 function list(cid: string, language: string): WireBreezeReference[] {
   const clips = [...PACKAGE, ...mine(cid)].filter((c) => c.language === language);
   const chosen = clips.find((c) => c.id === tuning(cid).reference_id) ?? clips[0];
-  return clips.map((c) => ({ ...c, default: c === clips[0], current: c === chosen }));
+  const given = tuning(cid).emotion_references ?? {};
+  return clips.map(({ tags = [], ...c }) => ({
+    ...c,
+    default: c.id === clips[0]!.id,
+    current: c.id === chosen!.id,
+    emotions: [...new Set([...tags, ...(Object.keys(given) as typeof tags)])].filter((e) => (e in given ? given[e] === c.id : chosen!.source === 'package' && tags.includes(e))),
+  }));
 }
 
 export const routes: MockRoute[] = [
@@ -41,9 +47,12 @@ export const routes: MockRoute[] = [
     method: 'POST',
     path: '/characters/:character_id/voice/references',
     handler: ({ params, body }) => {
-      const sent = body as { pcm_base64: string; name: string; text: string; language: string };
+      const sent = body as { pcm_base64: string; name: string; text: string; language: string; base: boolean; emotions: WireBreezeReference['emotions'] };
       const clip: Clip = { id: `user-${(0x10000000 + ++n).toString(16)}`, name: sent.name, text: sent.text.trim(), source: 'user', language: sent.language, duration_s: atob(sent.pcm_base64).length / 48000 };
-      mine(params.character_id ?? '').push(clip);
+      const cid = params.character_id ?? '';
+      mine(cid).push(clip);
+      const now = tuning(cid);
+      tunings.set(cid, { ...now, reference_id: sent.base ? clip.id : now.reference_id, emotion_references: { ...now.emotion_references, ...Object.fromEntries(sent.emotions.map((e) => [e, clip.id])) } });
       return { status: 201, body: clip };
     },
   },

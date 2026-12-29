@@ -50,6 +50,27 @@
           },
           "current": {
             "type": "boolean"
+          },
+          "emotions": {
+            "type": "array",
+            "items": {
+              "enum": [
+                "happy",
+                "sad",
+                "angry",
+                "surprised",
+                "afraid",
+                "shy",
+                "worried",
+                "puzzled",
+                "serious",
+                "confident",
+                "sulky",
+                "disdain",
+                "hurt",
+                "sleepy"
+              ]
+            }
           }
         },
         "required": [
@@ -58,7 +79,8 @@
           "text",
           "source",
           "default",
-          "current"
+          "current",
+          "emotions"
         ],
         "additionalProperties": false
       }
@@ -77,7 +99,8 @@
           "text": "第一段",
           "source": "package",
           "default": true,
-          "current": true
+          "current": true,
+          "emotions": []
         },
         {
           "id": "second",
@@ -85,7 +108,10 @@
           "text": "第二段",
           "source": "package",
           "default": false,
-          "current": false
+          "current": false,
+          "emotions": [
+            "happy"
+          ]
         }
       ]
     }

@@ -24,7 +24,8 @@ import test_speech as speech_helpers  # noqa: E402
 
 FULL = {"reference_id": "ref-2", "temperature": 0.7, "top_k": 30,
         "sample_steps": 16, "cfg_rate": 1.5, "loudness_db": 2.5}
-BREEZE = {"reference_id": "mine-1", "emotion_strength": 2.3, "temperature": 0.7, "top_k": 40, "seed": 2**31 - 1}
+BREEZE = {"reference_id": "mine-1", "emotion_strength": 2.3, "temperature": 0.7, "top_k": 40, "seed": 2**31 - 1,
+          "emotion_references": {"happy": "mine-1"}}
 def wav(frames, rate=24000, width=2, channels=1):
     out = io.BytesIO()
     with wave.open(out, "wb") as clip:
