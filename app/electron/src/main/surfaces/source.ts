@@ -394,11 +394,11 @@ export class SurfaceSource {
   private front(c: Connection, input: SurfaceInput, body: Box): WindowScene['front'] {
     const pid = input.frontPid;
     if (pid === null || input.excludedPids.has(pid)) return null;
-    const id = input.windows.find((w) => w.pid === pid && w.layer === 0)?.id;
-    const at = id === undefined ? null : c.coverSurfaces.presence(id);
-    if (at?.kind !== 'listed') return null;
-    const overlap = boxIntersection(at.window.frame, body);
-    return { window_id: at.window.window_id, generation: at.window.generation, frame: at.window.frame, fraction: overlap ? Math.min(1, overlap.w * overlap.h / (body.w * body.h)) : 0 };
+    const ids = new Set(input.windows.filter((w) => w.pid === pid).map((w) => w.id));
+    const at = c.coverSurfaces.all.find((w) => ids.has(w.window_id));
+    if (at === undefined) return null;
+    const overlap = boxIntersection(at.frame, body);
+    return { window_id: at.window_id, generation: at.generation, frame: at.frame, fraction: overlap ? Math.min(1, overlap.w * overlap.h / (body.w * body.h)) : 0 };
   }
 
   private queueScene(c: Connection | null, scene: WindowScene | null, now: number, key = sceneKey(scene)): void {

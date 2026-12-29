@@ -113,6 +113,16 @@ test('a reply\'s mask ids follow the window\'s frame on later reads; a drag show
   assert.equal(s.scenes.at(-1)?.scene?.her, 'dragging');
 });
 
+test('the mark macOS puts on a window that is being shared does not hide that window from her', async () => {
+  const s = setup();
+  playing(s);
+  s.moved([{ id: 901, x: 206, y: 106, w: 66, h: 20 }, { id: 640, x: 200, y: 100, w: 900, h: 700 }]);
+  await s.step(200);
+  const front = s.scenes.at(-1)?.scene?.front;
+  assert.equal(front?.window_id, 640);
+  assert.equal(front?.fraction, 1);
+});
+
 test('a hung scene post: without a reply for 1 s she is shown unmasked, and the next reply applies again', async () => {
   const s = setup();
   s.decide(() => ({ mask: [640], why: 'full_cover_wait', recheck_s: 0.1 }));
