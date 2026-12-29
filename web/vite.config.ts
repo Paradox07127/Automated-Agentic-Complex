@@ -44,11 +44,6 @@ export default defineConfig(({ mode }) => ({
         }
       },
     },
-    {
-      // An import.meta.glob expansion changes when files are added or removed; vitest skips caching only `import.meta.glob(`, not `glob<T>(`.
-      name: 'glob-cache-key',
-      configureVitest: ({ defineCacheKeyGenerator }) => defineCacheKeyGenerator(({ sourceCode }) => (sourceCode.includes('import.meta.glob') ? false : undefined)),
-    },
   ],
   // It finds its worker and its WebAssembly beside itself.
   optimizeDeps: { exclude: ['jassub'], include: ['jassub > throughput'] },
