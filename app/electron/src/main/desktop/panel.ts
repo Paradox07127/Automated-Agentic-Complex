@@ -351,6 +351,8 @@ export class DesktopPanel implements FollowPanel {
       this.awaitingFrame = false;
       win.setBounds(bounds, false);
       this.poll();
+      // Else the key moves the page's focus from the field to the first element that takes it, as a scrolled log.
+      if (this.keyOnShow) win.webContents.focus();
       win.showInactive();
       this.desk(`shown (regions ${this.regions.length})`);
       if (this.keyOnShow) {

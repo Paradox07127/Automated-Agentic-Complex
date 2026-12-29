@@ -8,7 +8,7 @@ import { makeOverlay, type Overlay, overlayOptions, protectOverlays, watchForegr
 /** A window made with `options`, recording its focusable state and the calls that show or focus it. */
 function fakeWindow(options: BrowserWindowConstructorOptions) {
   const calls: string[] = [`made focusable ${options.focusable ?? true}`];
-  const contents = Object.assign(new EventEmitter(), { id: 7, send() {}, isDestroyed: () => false, setWindowOpenHandler() {} });
+  const contents = Object.assign(new EventEmitter(), { id: 7, send() {}, isDestroyed: () => false, setWindowOpenHandler() {}, focus: () => calls.push('page focus') });
   let bounds = { x: 0, y: 0, width: 100, height: 100 };
   const win = Object.assign(new EventEmitter(), {
     webContents: contents, loadURL: async () => {}, getBounds: () => bounds, isDestroyed: () => false, isFocused: () => false,
@@ -26,7 +26,7 @@ function panel(kind: 'bubble' | 'cmd', win: BrowserWindow) {
     guard: { origin: 'app://x', openExternal() {}, popUpMenu() {}, uiLog: '/nonexistent/ui.log', recordError() {} } });
 }
 
-test('overlay: on Windows her bubble shows without taking focus; 快速输入 turns focusable to take the keyboard', () => {
+test('overlay: on Windows her bubble shows without taking focus; 快速输入 turns focusable to take the keyboard, its page focused before it shows so the caret stays in the field', () => {
   const frame = { x: 400, y: 600, w: 380, h: 200 };
   const bubble = fakeWindow(overlayOptions('windows'));
   const b = panel('bubble', bubble.win);
@@ -42,7 +42,7 @@ test('overlay: on Windows her bubble shows without taking focus; 快速输入 tu
   q.takeKey();
   q.setInteractiveRegions([{ x: 0, y: 0, width: 380, height: 60, drag: false }], []);
   q.move(frame, false);
-  assert.deepEqual(input.calls, ['made focusable false', 'focusable false', 'showInactive', 'focusable true', 'focus']);
+  assert.deepEqual(input.calls, ['made focusable false', 'focusable false', 'page focus', 'showInactive', 'focusable true', 'focus']);
   q.stop();
 });
 
