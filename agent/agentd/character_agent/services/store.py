@@ -81,6 +81,7 @@ class RunStore:
         self._closed = False
         self._role_projection = None
         self._web_addresses = {}  # run id -> {page as the model reads it: its real address}; only in memory
+        self._extracting = {}  # run id -> sources deleted before keep_detail, which follows finish
         self._redacted_runs = {row[0] for row in self.db.execute('SELECT run_id FROM character_runs WHERE delivery_revoked=1')}
         self.expire()
 
@@ -286,6 +287,8 @@ class RunStore:
                             (run_id, conversation_id, character_id, generation, "running", scope_id, time.time(),
                              int(delivery_eligible is True), purpose, backend, model))
             self.db.commit()
+            if purpose == "memory_extract":
+                self._extracting[run_id] = set()
 
     def event(self, run_id, kind, metadata):
         """metadata: never model text, credentials or tool bodies."""
@@ -321,6 +324,8 @@ class RunStore:
                              json.dumps(result, ensure_ascii=False), time.time(), model,
                              json.dumps(usage) if usage else None, run_id))
             self.db.commit()
+            if state != "completed":
+                self._extracting.pop(run_id, None)
             return True
 
     def given_scopes(self):
@@ -338,7 +343,10 @@ class RunStore:
     def keep_detail(self, run_id, detail, current, *, outcome=None):
         """detail: what the run read and said. Nothing is kept once current() is False: the user took back what it read."""
         with self.lock:
+            deleted = self._extracting.pop(run_id, None)
             kept = detail is not None and current()
+            if kept and deleted:
+                kept = deleted.isdisjoint(source["source_id"] for source in detail["sources"])
             self.db.execute("UPDATE character_runs SET detail=?,redacted_reason=?,result=CASE WHEN ? IS NULL THEN result"
                             " ELSE json_set(COALESCE(NULLIF(result,'null'),'{}'),'$.outcome',?) END WHERE run_id=?",
                             (json.dumps(detail, ensure_ascii=False) if kept else None,
@@ -367,6 +375,18 @@ class RunStore:
             rows = self.db.execute("SELECT run_id,json_extract(result,'$.own_turns') FROM character_runs "
                                    "WHERE instr(result,'\"own_turns\"') ORDER BY rowid").fetchall()
         return [{"run_id": run_id, **turn} for run_id, turns in rows for turn in json.loads(turns or "[]")]
+
+    def redact_extractions(self, sources):
+        with self.lock:
+            for deleted in self._extracting.values():
+                deleted.update(sources)
+            runs = [row[0] for row in self.db.execute(
+                "SELECT run_id FROM character_runs WHERE purpose='memory_extract' AND detail IS NOT NULL AND EXISTS("
+                "SELECT 1 FROM json_each(detail,'$.sources') s WHERE json_extract(s.value,'$.source_id')"
+                " IN (SELECT value FROM json_each(?)))",
+                (json.dumps(list(sources)),))]
+            if runs:
+                self.redact_details("conversation_deleted", runs)
 
     def redact_details(self, reason, run_ids=None):
         """run_ids None: of every run."""
@@ -463,6 +483,7 @@ class RunStore:
             for table in RUN_TABLES: self.db.execute(f"DELETE FROM {table}")
             self.db.commit()
             self._redacted_runs.clear()
+            self._extracting.clear()
             self._web_addresses.clear()
             self.db.truncate_wal()
 

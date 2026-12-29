@@ -4,6 +4,17 @@ from character_agent.services.jobs import JobStore
 from character_agent.services.knowledge import DERIVED, GIVEN
 
 
+def forget_extractions(server, conversation_id):
+    """Conversations.delete holds both locks and still knows which turns and jobs belong to the conversation."""
+    db = server.history.db
+    sources = {f"history:{turn or ident}" for ident, turn in db.execute(
+        "SELECT h.id,h.turn_id FROM history_turns h JOIN conversation_turns t USING(event_id) WHERE t.conversation_id=?",
+        (conversation_id,))}
+    sources.update(f"job:{job}" for job, in db.execute("SELECT job_id FROM personal_jobs WHERE conversation_id=?", (conversation_id,)))
+    if sources:
+        server.runs.redact_extractions(sources)
+
+
 def revoke_deliveries(memory, run_ids=(), scope_id=None):
     """What an earlier version kept of the results of these runs, or of the work in a folder, goes."""
     with memory.lock:

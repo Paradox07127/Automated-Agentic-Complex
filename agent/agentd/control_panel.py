@@ -1,7 +1,7 @@
 from functools import wraps
 
 from api.views import _add_failures, _add_files, _add_guide_actions
-from character_agent.services.taken_back import stop_readers
+from character_agent.services.taken_back import forget_extractions, stop_readers
 from character_agent.services.work_list import many_changed, session_changed
 from daemon.constants import MAX_MESSAGE, say_text
 from daemon.lifecycle import line_end
@@ -205,8 +205,12 @@ def delete(h, ident):
     server.character_agent.end_waiting(ident)
     with server._write_lock:
         marked = set()
-        deleted, found = store.delete(ident, body, runs=server.runs, traces=server.trace,
-                                      before_delete=lambda: marked.update(server.inbox.mark_topic(ident, store, server.feed.since(0))),
+
+        def before_delete():
+            marked.update(server.inbox.mark_topic(ident, store, server.feed.since(0)))
+            forget_extractions(server, ident)
+
+        deleted, found = store.delete(ident, body, runs=server.runs, traces=server.trace, before_delete=before_delete,
                                       busy_character=server.character if present and _busy(server) else None)
         # A stopped reply can still have words on their way to the feed.
         for line in tuple(server._live_lines):

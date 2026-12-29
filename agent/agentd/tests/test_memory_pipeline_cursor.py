@@ -9,6 +9,7 @@ from unittest.mock import patch
 from types import SimpleNamespace
 
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
+import control_panel
 from character_agent.services.memory_pipeline import MemoryPipeline
 from support import clock_tick
 import test_character_agent_semantic as semantic_fixture
@@ -29,6 +30,34 @@ class MemoryCursorTests(unittest.TestCase):
         history.conversations.delete(topic, {'expected_version': history.conversations.get(topic)['revision']})
         self.source(ident='after-delete')
         self.assertEqual([s['source_id'] for s in self.pipeline.sources()], ['history:after-delete'])
+
+    def test_deleting_the_open_conversation_erases_its_finished_and_pending_extraction_details(self):
+        topics, runs = self.server.history.conversations, self.c.store
+        self.source('keep this', ident='kept')
+        kept = self.pipeline.run_once()['run_id']
+        runs.begin('other', runs.conversation_id, 'aster', 0, purpose='memory_extract')
+        current = self.pipeline._fence()
+        topics.create()
+        self.source('first words', ident='first')
+        finished = self.pipeline.run_once()['run_id']
+        self.source('last words', ident='last')
+        topic = topics.get(topics.active)
+        request = SimpleNamespace(server=self.server, body=lambda: {'expected_version': topic['revision']}, json=lambda *reply: reply)
+        save = runs.keep_detail
+
+        def delete_before_save(*args, **kwargs):
+            self.assertEqual(control_panel.delete(request, topic['id']), (200, {'deleted': True}))
+            with self.subTest('already saved'):
+                self.assertIsNone(runs.detail(finished)['detail'])
+            save(*args, **kwargs)
+
+        with patch.object(runs, 'keep_detail', delete_before_save):
+            pending = self.pipeline.run_once()['run_id']
+        self.assertIsNone(runs.detail(pending)['detail'])
+        self.assertEqual(runs.detail(kept)['detail']['sources'][0]['user'], 'keep this')
+        runs.finish('other', 'completed')
+        runs.keep_detail('other', runs.detail(kept)['detail'], current)
+        self.assertEqual(runs.detail('other')['detail'], runs.detail(kept)['detail'])
 
     def test_old_history_is_paged_oldest_first_and_cursor_survives_restart(self):
         now=time.time()
