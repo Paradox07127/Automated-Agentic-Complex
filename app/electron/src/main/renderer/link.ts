@@ -92,7 +92,7 @@ const captureFailure = (why: string) => new ActionFailure(['busy', 'unsupported'
 
 /** Seconds. `room` acks after its fades, the load and the first frame, a close after her leave chain. */
 export const LINK_TIMING = { tick: 0.1, ack: 2, reply: 2, playStart: 35, relink: 20, reconnect: 0.5, character: 20,
-  appearance: 10, capture: 10, looks: 60, cameraLive: 1 / 30, playBusy: 10, playRetry: 0.25, room: 15 } as const;
+  appearance: 10, capture: 10, looks: 60, cameraLive: 1 / 60, playBusy: 10, playRetry: 0.25, room: 15 } as const;
 /** A gap between ticks over this, in seconds, is the main process stalled, not the renderer; well above timer jitter under load. */
 const TICK_STALL = 1;
 /** A tick this late, in seconds, goes to the log. */

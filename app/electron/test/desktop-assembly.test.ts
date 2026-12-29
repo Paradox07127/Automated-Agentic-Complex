@@ -601,6 +601,39 @@ test('while the user has hidden the app an approval and a question come as syste
   h.done();
 });
 
+test('a panel by her is placed 60 times a second while she walks; it is 30 while she stands and while none shows', (t) => {
+  t.mock.timers.enable({ apis: ['setInterval'] });
+  let now = 0, reads = 0, moving = false;
+  t.mock.method(performance, 'now', () => now);
+  const h = setup({ moving: () => moving, hover: () => ({ present: true, within: () => false }), body: () => {
+    reads += 1;
+    return { x: 600, y: 100, w: 200, h: 400 };
+  } });
+  const second = () => {
+    reads = 0;
+    for (let i = 0; i < 1000; i++) {
+      now += 1;
+      t.mock.timers.tick(1);
+    }
+    return Math.round(reads / 10) * 10;
+  };
+  h.desktop.start();
+  moving = true;
+  assert.equal(second(), 30, 'she walks without a panel');
+  moving = false;
+  h.desktop.notice('开始');
+  confirmCard(h);
+  second();
+  assert.equal(second(), 30, 'she stands');
+  moving = true;
+  second();
+  assert.equal(second(), 60, 'she walks');
+  moving = false;
+  second();
+  assert.equal(second(), 30, 'she stands again');
+  h.done();
+});
+
 test('the page of a showing bubble hears when the user goes away and comes back', (t) => {
   t.mock.timers.enable({ apis: ['setInterval'] });
   let idle = 0, paused = false;

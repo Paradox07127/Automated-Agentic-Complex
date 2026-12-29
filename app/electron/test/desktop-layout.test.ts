@@ -173,6 +173,36 @@ test('her breath and her sway move nothing; as she sits down the bubble and the 
   }
 });
 
+test('the bubble goes at her frame rate while she is dragged, walks or her camera turns, not for her breath or under the pointer', () => {
+  const panel = new Panel({ w: 380, h: 200 }), f = new DesktopFollow({ bubble: panel }, () => {}, () => {}, () => {}, memoryStore(), () => 1);
+  let now = 0;
+  const run = (seconds: number, body: (t: number) => Rect, more: object = {}) => {
+    let fast = 0, all = 0;
+    for (const end = now + seconds; now < end; now += 1 / 30) {
+      f.tick({ ...sample(body(now), now), ...more }, { x: 0, y: 0 });
+      all += 1;
+      if (f.atFrameRate) fast += 1;
+    }
+    return fast / all;
+  };
+  const stands = () => r(600, 100, 200, 400);
+  run(1, stands);
+  assert.equal(run(4, (t) => r(600 + 4 * Math.sin(2 * t), 100, 200, 400 + 3 * Math.sin(3 * t))), 0, 'her breath');
+  assert.equal(run(1, stands, { dragging: true }), 1, 'dragged');
+  run(1, stands);
+  assert.equal(run(1, stands, { moving: true }), 1, 'she walks');
+  const from = now;
+  const turns = (t: number) => r(600 + 200 * (t - from), 100, 200, 400);
+  assert.ok(run(1, turns) > 0.8, 'the camera moves her head');
+  const at = turns(now);
+  run(1, () => at);
+  assert.equal(run(1, () => at), 0, 'at rest');
+  panel.isFrozen = true;
+  assert.equal(run(1, () => at, { moving: true }), 0, 'held still under the pointer');
+  panel.isFrozen = panel.isShown = false;
+  assert.equal(run(1, () => at, { moving: true }), 0, 'no panel shows');
+});
+
 test('while she walks the bubble comes along; the buttons wait until she has stopped', () => {
   for (const kind of ['bubble', 'dock'] as const) {
     const { panel, run } = follower(kind), at = (t: number) => r(300 + Math.min(500, 150 * Math.max(0, t - 1)), 100, 200, 400);

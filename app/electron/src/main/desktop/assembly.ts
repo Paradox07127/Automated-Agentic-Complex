@@ -90,6 +90,7 @@ export interface DesktopOptions {
 type Reads = Pick<DesktopOptions, 'sample' | 'mouse'>;
 
 const TICK_MS = 1000 / 30;
+const FRAME_MS = 1000 / 60;
 /** Without input this long, the user is not at the computer. */
 const AWAY_S = 60;
 /** An agentd away for less, as in a restart, is not told. */
@@ -148,6 +149,7 @@ export class DesktopAssembly {
   private readonly panels: Record<PanelKind, DesktopPanel>;
   private readonly follow: DesktopFollow;
   private timer: ReturnType<typeof setInterval> | null = null;
+  private tickMs: number | null = null;
   /** `toDip` changes only with the displays, and so does the array `screens` returns. */
   private units: { screens: ScreenInfo[]; unit: Map<ScreenInfo, number> } | null = null;
   private started = false;
@@ -385,7 +387,7 @@ export class DesktopAssembly {
     this.started = this.presenceWanted = false;
     this.resetOutsideClicks();
     if (this.timer) clearInterval(this.timer);
-    this.timer = null;
+    this.timer = this.tickMs = null;
     this.stopAwaiting();
     this.unlisten?.();
     this.unlisten = null;
@@ -614,12 +616,11 @@ export class DesktopAssembly {
   syncClock(): void {
     const hover = this.wantsHover();
     if (!hover && !dockOpen(this.dock) && this.dock.phase !== 'idle') this.dock = DOCK_IDLE;
-    const want = hover || this.wantsFollow();
-    if (want && this.timer === null) this.timer = setInterval(() => this.onTick(), TICK_MS);
-    else if (!want && this.timer !== null) {
-      clearInterval(this.timer);
-      this.timer = null;
-    }
+    const follow = this.wantsFollow(), ms = follow && this.follow.atFrameRate ? FRAME_MS : follow || hover ? TICK_MS : null;
+    if (ms === this.tickMs) return;
+    if (this.timer !== null) clearInterval(this.timer);
+    this.timer = ms === null ? null : setInterval(() => this.onTick(), ms);
+    this.tickMs = ms;
   }
 
   private onTick(): void {

@@ -146,6 +146,7 @@ export class DesktopFollow {
   private laidOut: { input: LayoutInput; placements: Partial<Record<PanelKind, PanelPlacement>>; memory: SideMemory | null; resting: boolean } | null = null;
   private made: Partial<Record<PanelKind, { from: unknown[]; screens: ScreenInfo[]; anchor: AnchorPayload }>> = {};
   private live: Rect | null = null;
+  private going = false;
   /** The chip page draws nothing without room, so its panel hides; it stays in the layout, which tells it of room again. */
   private chipWaits = false;
   /** Her gesture for the bubble; `side` is null until she got it. */
@@ -167,6 +168,9 @@ export class DesktopFollow {
   get wantsTicks(): boolean {
     return this.closesOnOutsideClick || this.chipWaits || KINDS.some((k) => this.panels[k]?.isShown);
   }
+
+  /** The panels go with her as she walks, is dragged or her camera turns: each of her frames needs a tick. */
+  get atFrameRate(): boolean { return this.going && this.wantsTicks; }
 
   get wheelOpen(): boolean { return this.openCommand !== null; }
 
@@ -341,6 +345,7 @@ export class DesktopFollow {
     }
     this.faceAt = now;
     const eases = !sameRect(faceWas, this.face);
+    this.going = next === 'dragging' || next === 'moving' || eases;
     const resized = new Set(shown.filter((k) => {
       const a = this.placedSize[k], s = this.size(k);
       return !!a && (a.w !== s.w || a.h !== s.h);
